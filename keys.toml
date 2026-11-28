@@ -1133,6 +1133,7 @@ tags = "Tags"
 toggleSelect = "Select"
 toggleWrap = "Wrap"
 zoomFit = "Zoom fit"
+previewBackground = "Background"
 
 # Consecutive pairs share the focused file identity; trash keeps its separate confirmation policy.
 [[sequence]]
@@ -2645,6 +2646,17 @@ key = "0"
 keys = "0"
 action = "zoomFit"
 label = "zoomFit"
+frontend = "all"
+context = "preview"
+
+# b cycles a Quick Look picture's ground: theme, white, black, checker.
+[[preset]]
+name = "all"
+mods = "text"
+key = "b"
+keys = "b"
+action = "previewBackground"
+label = "previewBackground"
 frontend = "all"
 context = "preview"
 
