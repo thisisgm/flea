@@ -764,78 +764,78 @@ b 499 y toggleHidden Taken("copy")
 b 502 - toggleHidden Unavailable
 b 505 + toggleHidden Unavailable
 b 508 0 toggleHidden Live
-b 511 e toggleHidden Taken("expand")
-b 514 escape toggleHidden Taken("escape")
-b 517 F toggleHidden Taken("previewPageForward")
-b 520 B toggleHidden Taken("previewPageBack")
-b 523 ctrl-d toggleHidden Taken("pageDown")
-b 526 ctrl-u toggleHidden Taken("pageUp")
-b 529 pagedown toggleHidden Unavailable
-b 532 pageup toggleHidden Unavailable
-b 535 ctrl-shift-n toggleHidden Taken("newFolder")
-b 538 ctrl-shift-plus toggleHidden Unavailable
-b 541 ctrl-shift-equal toggleHidden Unavailable
-b 544 ctrl-shift-minus toggleHidden Unavailable
-b 547 ctrl-shift-underscore toggleHidden Unavailable
-b 550 ctrl-shift-0 toggleHidden Taken("textSizeReset")
-b 553 ctrl-shift-greater copy Unavailable
-b 556 ctrl-shift-period copy Unavailable
-b 559 ctrl-shift-pageup toggleHidden Unavailable
-b 562 ctrl-shift-pagedown toggleHidden Unavailable
-b 565 ctrl-shift-c toggleHidden Taken("copyPath")
-b 568 ctrl-d toggleHidden Taken("pageDown")
-b 571 ctrl-u toggleHidden Taken("pageUp")
-b 574 ctrl-a toggleHidden Taken("selectAll")
-b 577 ctrl-c toggleHidden Taken("copy")
-b 580 ctrl-v toggleHidden Taken("paste")
-b 583 ctrl-x toggleHidden Taken("cut")
-b 586 ctrl-z toggleHidden Taken("undo")
-b 589 ctrl-f toggleHidden Taken("search")
-b 592 ctrl-g toggleHidden Taken("searchContents")
-b 595 ctrl-e toggleHidden Taken("eject")
-b 598 ctrl-b toggleHidden Taken("sidebar")
-b 601 ctrl-l toggleHidden Taken("pathBar")
-b 604 ctrl-t toggleHidden Taken("openTerminal")
-b 607 ctrl-enter toggleHidden Taken("openTab")
-b 610 ctrl-enter toggleHidden Unavailable
-b 613 ctrl-r toggleHidden Taken("reload")
-b 616 ctrl-comma toggleHidden Unavailable
-b 619 ctrl-plus toggleHidden Unavailable
-b 622 ctrl-equal toggleHidden Unavailable
-b 625 ctrl-minus toggleHidden Unavailable
-b 628 ctrl-0 toggleHidden Taken("textSizeReset")
-b 631 shift-down toggleHidden Unavailable
-b 634 shift-up toggleHidden Unavailable
-b 637 down toggleHidden Unavailable
-b 640 up toggleHidden Unavailable
-b 643 home toggleHidden Unavailable
-b 646 end toggleHidden Unavailable
-b 649 pageup toggleHidden Unavailable
-b 652 pagedown toggleHidden Unavailable
-b 655 enter toggleHidden Taken("open")
-b 658 enter toggleHidden Unavailable
-b 661 backspace toggleHidden Unavailable
-b 664 delete toggleHidden Unavailable
-b 667 escape toggleHidden Taken("escape")
-b 670 tab toggleHidden Taken("focusNext")
-b 673 space toggleHidden Taken("preview")
-b 676 f2 toggleHidden Taken("rename")
-b 679 f5 toggleHidden Taken("reload")
-b 682 left toggleHidden Unavailable
-b 685 right toggleHidden Unavailable
-b 688 j toggleHidden Taken("cursorDown")
-b 691 k toggleHidden Taken("cursorUp")
-b 694 g toggleHidden Taken("cursorFirst")
-b 697 G toggleHidden Taken("cursorLast")
-b 700 v toggleHidden Taken("toggleSelect")
-b 703 J toggleHidden Taken("extendDown")
-b 706 K toggleHidden Taken("extendUp")
-b 709 h toggleHidden Taken("parent")
-b 712 / toggleHidden Unavailable
-b 715 f toggleHidden Taken("search")
-b 718 o toggleHidden Taken("reveal")
-b 721 : toggleHidden Unavailable
-b 724 t toggleHidden Taken("tabNew")
+b 511 b toggleHidden Live
+b 514 e toggleHidden Taken("expand")
+b 517 escape toggleHidden Taken("escape")
+b 520 F toggleHidden Taken("previewPageForward")
+b 523 B toggleHidden Taken("previewPageBack")
+b 526 ctrl-d toggleHidden Taken("pageDown")
+b 529 ctrl-u toggleHidden Taken("pageUp")
+b 532 pagedown toggleHidden Unavailable
+b 535 pageup toggleHidden Unavailable
+b 538 ctrl-shift-n toggleHidden Taken("newFolder")
+b 541 ctrl-shift-plus toggleHidden Unavailable
+b 544 ctrl-shift-equal toggleHidden Unavailable
+b 547 ctrl-shift-minus toggleHidden Unavailable
+b 550 ctrl-shift-underscore toggleHidden Unavailable
+b 553 ctrl-shift-0 toggleHidden Taken("textSizeReset")
+b 556 ctrl-shift-greater copy Unavailable
+b 559 ctrl-shift-period copy Unavailable
+b 562 ctrl-shift-pageup toggleHidden Unavailable
+b 565 ctrl-shift-pagedown toggleHidden Unavailable
+b 568 ctrl-shift-c toggleHidden Taken("copyPath")
+b 571 ctrl-d toggleHidden Taken("pageDown")
+b 574 ctrl-u toggleHidden Taken("pageUp")
+b 577 ctrl-a toggleHidden Taken("selectAll")
+b 580 ctrl-c toggleHidden Taken("copy")
+b 583 ctrl-v toggleHidden Taken("paste")
+b 586 ctrl-x toggleHidden Taken("cut")
+b 589 ctrl-z toggleHidden Taken("undo")
+b 592 ctrl-f toggleHidden Taken("search")
+b 595 ctrl-g toggleHidden Taken("searchContents")
+b 598 ctrl-e toggleHidden Taken("eject")
+b 601 ctrl-b toggleHidden Taken("sidebar")
+b 604 ctrl-l toggleHidden Taken("pathBar")
+b 607 ctrl-t toggleHidden Taken("openTerminal")
+b 610 ctrl-enter toggleHidden Taken("openTab")
+b 613 ctrl-enter toggleHidden Unavailable
+b 616 ctrl-r toggleHidden Taken("reload")
+b 619 ctrl-comma toggleHidden Unavailable
+b 622 ctrl-plus toggleHidden Unavailable
+b 625 ctrl-equal toggleHidden Unavailable
+b 628 ctrl-minus toggleHidden Unavailable
+b 631 ctrl-0 toggleHidden Taken("textSizeReset")
+b 634 shift-down toggleHidden Unavailable
+b 637 shift-up toggleHidden Unavailable
+b 640 down toggleHidden Unavailable
+b 643 up toggleHidden Unavailable
+b 646 home toggleHidden Unavailable
+b 649 end toggleHidden Unavailable
+b 652 pageup toggleHidden Unavailable
+b 655 pagedown toggleHidden Unavailable
+b 658 enter toggleHidden Taken("open")
+b 661 enter toggleHidden Unavailable
+b 664 backspace toggleHidden Unavailable
+b 667 delete toggleHidden Unavailable
+b 670 escape toggleHidden Taken("escape")
+b 673 tab toggleHidden Taken("focusNext")
+b 676 space toggleHidden Taken("preview")
+b 679 f2 toggleHidden Taken("rename")
+b 682 f5 toggleHidden Taken("reload")
+b 685 left toggleHidden Unavailable
+b 688 right toggleHidden Unavailable
+b 691 j toggleHidden Taken("cursorDown")
+b 694 k toggleHidden Taken("cursorUp")
+b 697 g toggleHidden Taken("cursorFirst")
+b 700 G toggleHidden Taken("cursorLast")
+b 703 v toggleHidden Taken("toggleSelect")
+b 706 J toggleHidden Taken("extendDown")
+b 709 K toggleHidden Taken("extendUp")
+b 712 h toggleHidden Taken("parent")
+b 715 / toggleHidden Unavailable
+b 718 f toggleHidden Taken("search")
+b 721 o toggleHidden Taken("reveal")
+b 724 : toggleHidden Unavailable
 hint Args("settings.hint.key_taken", [Data("X"), Key("keys.action.carry")])
 hint Args("settings.hint.key_taken", [Data("ctrl-1"), Key("keys.action.viewList")])
 hint Args("settings.hint.key_taken", [Data("ctrl-2"), Key("keys.action.viewColumns")])
@@ -978,10 +978,11 @@ hint Args("settings.hint.key_layout", [Data("/")])
 hint Args("settings.hint.key_taken", [Data("f"), Key("keys.action.search")])
 hint Args("settings.hint.key_taken", [Data("o"), Key("keys.action.reveal")])
 hint Args("settings.hint.key_layout", [Data(":")])
-hint Args("settings.hint.key_taken", [Data("t"), Key("keys.action.tabNew")])
 row n Key("keys.action.toggleHidden") 
 row u Key("keys.action.toggleHidden") 
 row 0 Key("keys.action.toggleHidden") 
+row b Key("keys.action.toggleHidden") 
+find "b" "b" 0 511 toggleHidden
 find "n" "n" 0 448 toggleHidden
 find "u" "u" 0 457 toggleHidden
 find "0" "0" 0 508 toggleHidden
@@ -1115,78 +1116,78 @@ b 499 y toggleHidden Taken("copyArm")
 b 502 - toggleHidden Unavailable
 b 505 + toggleHidden Unavailable
 b 508 0 toggleHidden Live
-b 511 e toggleHidden Taken("expand")
-b 514 escape toggleHidden Taken("escape")
-b 517 F toggleHidden Taken("previewPageForward")
-b 520 B toggleHidden Taken("previewPageBack")
-b 523 ctrl-d toggleHidden Taken("pageDown")
-b 526 ctrl-u toggleHidden Taken("pageUp")
-b 529 pagedown toggleHidden Unavailable
-b 532 pageup toggleHidden Unavailable
-b 535 ctrl-shift-n toggleHidden Taken("newFolder")
-b 538 ctrl-shift-plus toggleHidden Unavailable
-b 541 ctrl-shift-equal toggleHidden Unavailable
-b 544 ctrl-shift-minus toggleHidden Unavailable
-b 547 ctrl-shift-underscore toggleHidden Unavailable
-b 550 ctrl-shift-0 toggleHidden Taken("textSizeReset")
-b 553 ctrl-shift-greater copy Unavailable
-b 556 ctrl-shift-period copy Unavailable
-b 559 ctrl-shift-pageup toggleHidden Unavailable
-b 562 ctrl-shift-pagedown toggleHidden Unavailable
-b 565 ctrl-shift-c toggleHidden Taken("copyPath")
-b 568 ctrl-d toggleHidden Taken("pageDown")
-b 571 ctrl-u toggleHidden Taken("pageUp")
-b 574 ctrl-a toggleHidden Taken("selectAll")
-b 577 ctrl-c toggleHidden Taken("copy")
-b 580 ctrl-v toggleHidden Taken("paste")
-b 583 ctrl-x toggleHidden Taken("cut")
-b 586 ctrl-z toggleHidden Taken("undo")
-b 589 ctrl-f toggleHidden Taken("search")
-b 592 ctrl-g toggleHidden Taken("searchContents")
-b 595 ctrl-e toggleHidden Taken("eject")
-b 598 ctrl-b toggleHidden Taken("sidebar")
-b 601 ctrl-l toggleHidden Taken("pathBar")
-b 604 ctrl-t toggleHidden Taken("openTerminal")
-b 607 ctrl-enter toggleHidden Taken("openTab")
-b 610 ctrl-enter toggleHidden Unavailable
-b 613 ctrl-r toggleHidden Taken("reload")
-b 616 ctrl-comma toggleHidden Unavailable
-b 619 ctrl-plus toggleHidden Unavailable
-b 622 ctrl-equal toggleHidden Unavailable
-b 625 ctrl-minus toggleHidden Unavailable
-b 628 ctrl-0 toggleHidden Taken("textSizeReset")
-b 631 shift-down toggleHidden Unavailable
-b 634 shift-up toggleHidden Unavailable
-b 637 down toggleHidden Unavailable
-b 640 up toggleHidden Unavailable
-b 643 home toggleHidden Unavailable
-b 646 end toggleHidden Unavailable
-b 649 pageup toggleHidden Unavailable
-b 652 pagedown toggleHidden Unavailable
-b 655 enter toggleHidden Taken("open")
-b 658 enter toggleHidden Unavailable
-b 661 backspace toggleHidden Unavailable
-b 664 delete toggleHidden Unavailable
-b 667 escape toggleHidden Taken("escape")
-b 670 tab toggleHidden Taken("focusNext")
-b 673 space toggleHidden Taken("preview")
-b 676 f2 toggleHidden Taken("rename")
-b 679 f5 toggleHidden Taken("reload")
-b 682 left toggleHidden Unavailable
-b 685 right toggleHidden Unavailable
-b 688 j toggleHidden Taken("cursorDown")
-b 691 k toggleHidden Taken("cursorUp")
-b 694 g toggleHidden Taken("cursorFirstArm")
-b 697 G toggleHidden Taken("cursorLast")
-b 700 v toggleHidden Taken("toggleSelect")
-b 703 J toggleHidden Taken("extendDown")
-b 706 K toggleHidden Taken("extendUp")
-b 709 h toggleHidden Taken("parent")
-b 712 / toggleHidden Unavailable
-b 715 f toggleHidden Taken("search")
-b 718 o toggleHidden Taken("reveal")
-b 721 : toggleHidden Unavailable
-b 724 t toggleHidden Taken("tabNew")
+b 511 b toggleHidden Live
+b 514 e toggleHidden Taken("expand")
+b 517 escape toggleHidden Taken("escape")
+b 520 F toggleHidden Taken("previewPageForward")
+b 523 B toggleHidden Taken("previewPageBack")
+b 526 ctrl-d toggleHidden Taken("pageDown")
+b 529 ctrl-u toggleHidden Taken("pageUp")
+b 532 pagedown toggleHidden Unavailable
+b 535 pageup toggleHidden Unavailable
+b 538 ctrl-shift-n toggleHidden Taken("newFolder")
+b 541 ctrl-shift-plus toggleHidden Unavailable
+b 544 ctrl-shift-equal toggleHidden Unavailable
+b 547 ctrl-shift-minus toggleHidden Unavailable
+b 550 ctrl-shift-underscore toggleHidden Unavailable
+b 553 ctrl-shift-0 toggleHidden Taken("textSizeReset")
+b 556 ctrl-shift-greater copy Unavailable
+b 559 ctrl-shift-period copy Unavailable
+b 562 ctrl-shift-pageup toggleHidden Unavailable
+b 565 ctrl-shift-pagedown toggleHidden Unavailable
+b 568 ctrl-shift-c toggleHidden Taken("copyPath")
+b 571 ctrl-d toggleHidden Taken("pageDown")
+b 574 ctrl-u toggleHidden Taken("pageUp")
+b 577 ctrl-a toggleHidden Taken("selectAll")
+b 580 ctrl-c toggleHidden Taken("copy")
+b 583 ctrl-v toggleHidden Taken("paste")
+b 586 ctrl-x toggleHidden Taken("cut")
+b 589 ctrl-z toggleHidden Taken("undo")
+b 592 ctrl-f toggleHidden Taken("search")
+b 595 ctrl-g toggleHidden Taken("searchContents")
+b 598 ctrl-e toggleHidden Taken("eject")
+b 601 ctrl-b toggleHidden Taken("sidebar")
+b 604 ctrl-l toggleHidden Taken("pathBar")
+b 607 ctrl-t toggleHidden Taken("openTerminal")
+b 610 ctrl-enter toggleHidden Taken("openTab")
+b 613 ctrl-enter toggleHidden Unavailable
+b 616 ctrl-r toggleHidden Taken("reload")
+b 619 ctrl-comma toggleHidden Unavailable
+b 622 ctrl-plus toggleHidden Unavailable
+b 625 ctrl-equal toggleHidden Unavailable
+b 628 ctrl-minus toggleHidden Unavailable
+b 631 ctrl-0 toggleHidden Taken("textSizeReset")
+b 634 shift-down toggleHidden Unavailable
+b 637 shift-up toggleHidden Unavailable
+b 640 down toggleHidden Unavailable
+b 643 up toggleHidden Unavailable
+b 646 home toggleHidden Unavailable
+b 649 end toggleHidden Unavailable
+b 652 pageup toggleHidden Unavailable
+b 655 pagedown toggleHidden Unavailable
+b 658 enter toggleHidden Taken("open")
+b 661 enter toggleHidden Unavailable
+b 664 backspace toggleHidden Unavailable
+b 667 delete toggleHidden Unavailable
+b 670 escape toggleHidden Taken("escape")
+b 673 tab toggleHidden Taken("focusNext")
+b 676 space toggleHidden Taken("preview")
+b 679 f2 toggleHidden Taken("rename")
+b 682 f5 toggleHidden Taken("reload")
+b 685 left toggleHidden Unavailable
+b 688 right toggleHidden Unavailable
+b 691 j toggleHidden Taken("cursorDown")
+b 694 k toggleHidden Taken("cursorUp")
+b 697 g toggleHidden Taken("cursorFirstArm")
+b 700 G toggleHidden Taken("cursorLast")
+b 703 v toggleHidden Taken("toggleSelect")
+b 706 J toggleHidden Taken("extendDown")
+b 709 K toggleHidden Taken("extendUp")
+b 712 h toggleHidden Taken("parent")
+b 715 / toggleHidden Unavailable
+b 718 f toggleHidden Taken("search")
+b 721 o toggleHidden Taken("reveal")
+b 724 : toggleHidden Unavailable
 hint Args("settings.hint.key_taken", [Data("X"), Key("keys.action.carry")])
 hint Args("settings.hint.key_taken", [Data("ctrl-1"), Key("keys.action.viewList")])
 hint Args("settings.hint.key_taken", [Data("ctrl-2"), Key("keys.action.viewColumns")])
@@ -1336,9 +1337,10 @@ hint Args("settings.hint.key_layout", [Data("/")])
 hint Args("settings.hint.key_taken", [Data("f"), Key("keys.action.search")])
 hint Args("settings.hint.key_taken", [Data("o"), Key("keys.action.reveal")])
 hint Args("settings.hint.key_layout", [Data(":")])
-hint Args("settings.hint.key_taken", [Data("t"), Key("keys.action.tabNew")])
 row n Key("keys.action.toggleHidden") 
 row 0 Key("keys.action.toggleHidden") 
+row b Key("keys.action.toggleHidden") 
+find "b" "b" 0 511 toggleHidden
 find "n" "n" 0 448 toggleHidden
 find "0" "0" 0 508 toggleHidden
 find "0" "0" 2 508 toggleHidden
@@ -1471,78 +1473,78 @@ b 499 y toggleHidden Taken("copy")
 b 502 - toggleHidden Unavailable
 b 505 + toggleHidden Unavailable
 b 508 0 toggleHidden Live
-b 511 e toggleHidden Taken("expand")
-b 514 escape toggleHidden Taken("escape")
-b 517 F toggleHidden Taken("previewPageForward")
-b 520 B toggleHidden Taken("previewPageBack")
-b 523 ctrl-d toggleHidden Taken("pageDown")
-b 526 ctrl-u toggleHidden Taken("pageUp")
-b 529 pagedown toggleHidden Unavailable
-b 532 pageup toggleHidden Unavailable
-b 535 ctrl-shift-n toggleHidden Taken("newFolder")
-b 538 ctrl-shift-plus toggleHidden Unavailable
-b 541 ctrl-shift-equal toggleHidden Unavailable
-b 544 ctrl-shift-minus toggleHidden Unavailable
-b 547 ctrl-shift-underscore toggleHidden Unavailable
-b 550 ctrl-shift-0 toggleHidden Taken("textSizeReset")
-b 553 ctrl-shift-greater copy Unavailable
-b 556 ctrl-shift-period copy Unavailable
-b 559 ctrl-shift-pageup toggleHidden Unavailable
-b 562 ctrl-shift-pagedown toggleHidden Unavailable
-b 565 ctrl-shift-c toggleHidden Taken("copyPath")
-b 568 ctrl-d toggleHidden Taken("pageDown")
-b 571 ctrl-u toggleHidden Taken("pageUp")
-b 574 ctrl-a toggleHidden Taken("selectAll")
-b 577 ctrl-c toggleHidden Taken("copy")
-b 580 ctrl-v toggleHidden Taken("paste")
-b 583 ctrl-x toggleHidden Taken("")
-b 586 ctrl-z toggleHidden Taken("undo")
-b 589 ctrl-f toggleHidden Taken("search")
-b 592 ctrl-g toggleHidden Taken("searchContents")
-b 595 ctrl-e toggleHidden Taken("eject")
-b 598 ctrl-b toggleHidden Taken("sidebar")
-b 601 ctrl-l toggleHidden Taken("pathBar")
-b 604 ctrl-t toggleHidden Taken("tabNew")
-b 607 ctrl-enter toggleHidden Taken("openTab")
-b 610 ctrl-enter toggleHidden Unavailable
-b 613 ctrl-r toggleHidden Taken("reload")
-b 616 ctrl-comma toggleHidden Unavailable
-b 619 ctrl-plus toggleHidden Unavailable
-b 622 ctrl-equal toggleHidden Unavailable
-b 625 ctrl-minus toggleHidden Unavailable
-b 628 ctrl-0 toggleHidden Taken("textSizeReset")
-b 631 shift-down toggleHidden Unavailable
-b 634 shift-up toggleHidden Unavailable
-b 637 down toggleHidden Unavailable
-b 640 up toggleHidden Unavailable
-b 643 home toggleHidden Unavailable
-b 646 end toggleHidden Unavailable
-b 649 pageup toggleHidden Unavailable
-b 652 pagedown toggleHidden Unavailable
-b 655 enter toggleHidden Taken("rename")
-b 658 enter toggleHidden Unavailable
-b 661 backspace toggleHidden Unavailable
-b 664 delete toggleHidden Unavailable
-b 667 escape toggleHidden Taken("escape")
-b 670 tab toggleHidden Taken("focusNext")
-b 673 space toggleHidden Taken("preview")
-b 676 f2 toggleHidden Taken("rename")
-b 679 f5 toggleHidden Taken("reload")
-b 682 left toggleHidden Unavailable
-b 685 right toggleHidden Unavailable
-b 688 j toggleHidden Taken("cursorDown")
-b 691 k toggleHidden Taken("cursorUp")
-b 694 g toggleHidden Taken("cursorFirst")
-b 697 G toggleHidden Taken("cursorLast")
-b 700 v toggleHidden Taken("toggleSelect")
-b 703 J toggleHidden Taken("extendDown")
-b 706 K toggleHidden Taken("extendUp")
-b 709 h toggleHidden Taken("parent")
-b 712 / toggleHidden Unavailable
-b 715 f toggleHidden Taken("search")
-b 718 o toggleHidden Taken("reveal")
-b 721 : toggleHidden Unavailable
-b 724 t toggleHidden Taken("tabNew")
+b 511 b toggleHidden Live
+b 514 e toggleHidden Taken("expand")
+b 517 escape toggleHidden Taken("escape")
+b 520 F toggleHidden Taken("previewPageForward")
+b 523 B toggleHidden Taken("previewPageBack")
+b 526 ctrl-d toggleHidden Taken("pageDown")
+b 529 ctrl-u toggleHidden Taken("pageUp")
+b 532 pagedown toggleHidden Unavailable
+b 535 pageup toggleHidden Unavailable
+b 538 ctrl-shift-n toggleHidden Taken("newFolder")
+b 541 ctrl-shift-plus toggleHidden Unavailable
+b 544 ctrl-shift-equal toggleHidden Unavailable
+b 547 ctrl-shift-minus toggleHidden Unavailable
+b 550 ctrl-shift-underscore toggleHidden Unavailable
+b 553 ctrl-shift-0 toggleHidden Taken("textSizeReset")
+b 556 ctrl-shift-greater copy Unavailable
+b 559 ctrl-shift-period copy Unavailable
+b 562 ctrl-shift-pageup toggleHidden Unavailable
+b 565 ctrl-shift-pagedown toggleHidden Unavailable
+b 568 ctrl-shift-c toggleHidden Taken("copyPath")
+b 571 ctrl-d toggleHidden Taken("pageDown")
+b 574 ctrl-u toggleHidden Taken("pageUp")
+b 577 ctrl-a toggleHidden Taken("selectAll")
+b 580 ctrl-c toggleHidden Taken("copy")
+b 583 ctrl-v toggleHidden Taken("paste")
+b 586 ctrl-x toggleHidden Taken("")
+b 589 ctrl-z toggleHidden Taken("undo")
+b 592 ctrl-f toggleHidden Taken("search")
+b 595 ctrl-g toggleHidden Taken("searchContents")
+b 598 ctrl-e toggleHidden Taken("eject")
+b 601 ctrl-b toggleHidden Taken("sidebar")
+b 604 ctrl-l toggleHidden Taken("pathBar")
+b 607 ctrl-t toggleHidden Taken("tabNew")
+b 610 ctrl-enter toggleHidden Taken("openTab")
+b 613 ctrl-enter toggleHidden Unavailable
+b 616 ctrl-r toggleHidden Taken("reload")
+b 619 ctrl-comma toggleHidden Unavailable
+b 622 ctrl-plus toggleHidden Unavailable
+b 625 ctrl-equal toggleHidden Unavailable
+b 628 ctrl-minus toggleHidden Unavailable
+b 631 ctrl-0 toggleHidden Taken("textSizeReset")
+b 634 shift-down toggleHidden Unavailable
+b 637 shift-up toggleHidden Unavailable
+b 640 down toggleHidden Unavailable
+b 643 up toggleHidden Unavailable
+b 646 home toggleHidden Unavailable
+b 649 end toggleHidden Unavailable
+b 652 pageup toggleHidden Unavailable
+b 655 pagedown toggleHidden Unavailable
+b 658 enter toggleHidden Taken("rename")
+b 661 enter toggleHidden Unavailable
+b 664 backspace toggleHidden Unavailable
+b 667 delete toggleHidden Unavailable
+b 670 escape toggleHidden Taken("escape")
+b 673 tab toggleHidden Taken("focusNext")
+b 676 space toggleHidden Taken("preview")
+b 679 f2 toggleHidden Taken("rename")
+b 682 f5 toggleHidden Taken("reload")
+b 685 left toggleHidden Unavailable
+b 688 right toggleHidden Unavailable
+b 691 j toggleHidden Taken("cursorDown")
+b 694 k toggleHidden Taken("cursorUp")
+b 697 g toggleHidden Taken("cursorFirst")
+b 700 G toggleHidden Taken("cursorLast")
+b 703 v toggleHidden Taken("toggleSelect")
+b 706 J toggleHidden Taken("extendDown")
+b 709 K toggleHidden Taken("extendUp")
+b 712 h toggleHidden Taken("parent")
+b 715 / toggleHidden Unavailable
+b 718 f toggleHidden Taken("search")
+b 721 o toggleHidden Taken("reveal")
+b 724 : toggleHidden Unavailable
 hint Args("settings.hint.key_taken", [Data("X"), Key("keys.action.carry")])
 hint Args("settings.hint.key_taken", [Data("ctrl-1"), Key("keys.action.viewList")])
 hint Args("settings.hint.key_taken", [Data("ctrl-2"), Key("keys.action.viewColumns")])
@@ -1701,12 +1703,13 @@ hint Args("settings.hint.key_layout", [Data("/")])
 hint Args("settings.hint.key_taken", [Data("f"), Key("keys.action.search")])
 hint Args("settings.hint.key_taken", [Data("o"), Key("keys.action.reveal")])
 hint Args("settings.hint.key_layout", [Data(":")])
-hint Args("settings.hint.key_taken", [Data("t"), Key("keys.action.tabNew")])
 row n Key("keys.action.toggleHidden") 
 row u Key("keys.action.toggleHidden") 
 row L Key("keys.action.toggleHidden") 
 row H Key("keys.action.toggleHidden") 
 row 0 Key("keys.action.toggleHidden") 
+row b Key("keys.action.toggleHidden") 
+find "b" "b" 0 511 toggleHidden
 find "n" "n" 0 448 toggleHidden
 find "u" "u" 0 457 toggleHidden
 find "0" "0" 0 508 toggleHidden
@@ -1842,78 +1845,78 @@ b 499 y toggleHidden Taken("copy")
 b 502 - toggleHidden Unavailable
 b 505 + toggleHidden Unavailable
 b 508 0 toggleHidden Live
-b 511 e toggleHidden Taken("expand")
-b 514 escape toggleHidden Taken("escape")
-b 517 F toggleHidden Taken("previewPageForward")
-b 520 B toggleHidden Taken("previewPageBack")
-b 523 ctrl-d toggleHidden Taken("trash")
-b 526 ctrl-u toggleHidden Taken("pageUp")
-b 529 pagedown toggleHidden Unavailable
-b 532 pageup toggleHidden Unavailable
-b 535 ctrl-shift-n toggleHidden Taken("newFolder")
-b 538 ctrl-shift-plus toggleHidden Unavailable
-b 541 ctrl-shift-equal toggleHidden Unavailable
-b 544 ctrl-shift-minus toggleHidden Unavailable
-b 547 ctrl-shift-underscore toggleHidden Unavailable
-b 550 ctrl-shift-0 toggleHidden Taken("textSizeReset")
-b 553 ctrl-shift-greater copy Unavailable
-b 556 ctrl-shift-period copy Unavailable
-b 559 ctrl-shift-pageup toggleHidden Unavailable
-b 562 ctrl-shift-pagedown toggleHidden Unavailable
-b 565 ctrl-shift-c toggleHidden Taken("copyPath")
-b 568 ctrl-d toggleHidden Taken("trash")
-b 571 ctrl-u toggleHidden Taken("pageUp")
-b 574 ctrl-a toggleHidden Taken("selectAll")
-b 577 ctrl-c toggleHidden Taken("copy")
-b 580 ctrl-v toggleHidden Taken("paste")
-b 583 ctrl-x toggleHidden Taken("cut")
-b 586 ctrl-z toggleHidden Taken("undo")
-b 589 ctrl-f toggleHidden Taken("search")
-b 592 ctrl-g toggleHidden Taken("searchContents")
-b 595 ctrl-e toggleHidden Taken("eject")
-b 598 ctrl-b toggleHidden Taken("sidebar")
-b 601 ctrl-l toggleHidden Taken("pathBar")
-b 604 ctrl-t toggleHidden Taken("tabNew")
-b 607 ctrl-enter toggleHidden Taken("openTab")
-b 610 ctrl-enter toggleHidden Unavailable
-b 613 ctrl-r toggleHidden Taken("reload")
-b 616 ctrl-comma toggleHidden Unavailable
-b 619 ctrl-plus toggleHidden Unavailable
-b 622 ctrl-equal toggleHidden Unavailable
-b 625 ctrl-minus toggleHidden Unavailable
-b 628 ctrl-0 toggleHidden Taken("textSizeReset")
-b 631 shift-down toggleHidden Unavailable
-b 634 shift-up toggleHidden Unavailable
-b 637 down toggleHidden Unavailable
-b 640 up toggleHidden Unavailable
-b 643 home toggleHidden Unavailable
-b 646 end toggleHidden Unavailable
-b 649 pageup toggleHidden Unavailable
-b 652 pagedown toggleHidden Unavailable
-b 655 enter toggleHidden Taken("open")
-b 658 enter toggleHidden Unavailable
-b 661 backspace toggleHidden Unavailable
-b 664 delete toggleHidden Unavailable
-b 667 escape toggleHidden Taken("escape")
-b 670 tab toggleHidden Taken("focusNext")
-b 673 space toggleHidden Taken("preview")
-b 676 f2 toggleHidden Taken("rename")
-b 679 f5 toggleHidden Taken("reload")
-b 682 left toggleHidden Unavailable
-b 685 right toggleHidden Unavailable
-b 688 j toggleHidden Taken("cursorDown")
-b 691 k toggleHidden Taken("cursorUp")
-b 694 g toggleHidden Taken("cursorFirst")
-b 697 G toggleHidden Taken("cursorLast")
-b 700 v toggleHidden Taken("toggleSelect")
-b 703 J toggleHidden Taken("extendDown")
-b 706 K toggleHidden Taken("extendUp")
-b 709 h toggleHidden Taken("parent")
-b 712 / toggleHidden Unavailable
-b 715 f toggleHidden Taken("search")
-b 718 o toggleHidden Taken("reveal")
-b 721 : toggleHidden Unavailable
-b 724 t toggleHidden Taken("tabNew")
+b 511 b toggleHidden Live
+b 514 e toggleHidden Taken("expand")
+b 517 escape toggleHidden Taken("escape")
+b 520 F toggleHidden Taken("previewPageForward")
+b 523 B toggleHidden Taken("previewPageBack")
+b 526 ctrl-d toggleHidden Taken("trash")
+b 529 ctrl-u toggleHidden Taken("pageUp")
+b 532 pagedown toggleHidden Unavailable
+b 535 pageup toggleHidden Unavailable
+b 538 ctrl-shift-n toggleHidden Taken("newFolder")
+b 541 ctrl-shift-plus toggleHidden Unavailable
+b 544 ctrl-shift-equal toggleHidden Unavailable
+b 547 ctrl-shift-minus toggleHidden Unavailable
+b 550 ctrl-shift-underscore toggleHidden Unavailable
+b 553 ctrl-shift-0 toggleHidden Taken("textSizeReset")
+b 556 ctrl-shift-greater copy Unavailable
+b 559 ctrl-shift-period copy Unavailable
+b 562 ctrl-shift-pageup toggleHidden Unavailable
+b 565 ctrl-shift-pagedown toggleHidden Unavailable
+b 568 ctrl-shift-c toggleHidden Taken("copyPath")
+b 571 ctrl-d toggleHidden Taken("trash")
+b 574 ctrl-u toggleHidden Taken("pageUp")
+b 577 ctrl-a toggleHidden Taken("selectAll")
+b 580 ctrl-c toggleHidden Taken("copy")
+b 583 ctrl-v toggleHidden Taken("paste")
+b 586 ctrl-x toggleHidden Taken("cut")
+b 589 ctrl-z toggleHidden Taken("undo")
+b 592 ctrl-f toggleHidden Taken("search")
+b 595 ctrl-g toggleHidden Taken("searchContents")
+b 598 ctrl-e toggleHidden Taken("eject")
+b 601 ctrl-b toggleHidden Taken("sidebar")
+b 604 ctrl-l toggleHidden Taken("pathBar")
+b 607 ctrl-t toggleHidden Taken("tabNew")
+b 610 ctrl-enter toggleHidden Taken("openTab")
+b 613 ctrl-enter toggleHidden Unavailable
+b 616 ctrl-r toggleHidden Taken("reload")
+b 619 ctrl-comma toggleHidden Unavailable
+b 622 ctrl-plus toggleHidden Unavailable
+b 625 ctrl-equal toggleHidden Unavailable
+b 628 ctrl-minus toggleHidden Unavailable
+b 631 ctrl-0 toggleHidden Taken("textSizeReset")
+b 634 shift-down toggleHidden Unavailable
+b 637 shift-up toggleHidden Unavailable
+b 640 down toggleHidden Unavailable
+b 643 up toggleHidden Unavailable
+b 646 home toggleHidden Unavailable
+b 649 end toggleHidden Unavailable
+b 652 pageup toggleHidden Unavailable
+b 655 pagedown toggleHidden Unavailable
+b 658 enter toggleHidden Taken("open")
+b 661 enter toggleHidden Unavailable
+b 664 backspace toggleHidden Unavailable
+b 667 delete toggleHidden Unavailable
+b 670 escape toggleHidden Taken("escape")
+b 673 tab toggleHidden Taken("focusNext")
+b 676 space toggleHidden Taken("preview")
+b 679 f2 toggleHidden Taken("rename")
+b 682 f5 toggleHidden Taken("reload")
+b 685 left toggleHidden Unavailable
+b 688 right toggleHidden Unavailable
+b 691 j toggleHidden Taken("cursorDown")
+b 694 k toggleHidden Taken("cursorUp")
+b 697 g toggleHidden Taken("cursorFirst")
+b 700 G toggleHidden Taken("cursorLast")
+b 703 v toggleHidden Taken("toggleSelect")
+b 706 J toggleHidden Taken("extendDown")
+b 709 K toggleHidden Taken("extendUp")
+b 712 h toggleHidden Taken("parent")
+b 715 / toggleHidden Unavailable
+b 718 f toggleHidden Taken("search")
+b 721 o toggleHidden Taken("reveal")
+b 724 : toggleHidden Unavailable
 hint Args("settings.hint.key_taken", [Data("X"), Key("keys.action.carry")])
 hint Args("settings.hint.key_taken", [Data("ctrl-h"), Key("keys.action.toggleHidden")])
 hint Args("settings.hint.key_taken", [Data("ctrl-shift-1"), Key("keys.action.viewList")])
@@ -2060,12 +2063,13 @@ hint Args("settings.hint.key_layout", [Data("/")])
 hint Args("settings.hint.key_taken", [Data("f"), Key("keys.action.search")])
 hint Args("settings.hint.key_taken", [Data("o"), Key("keys.action.reveal")])
 hint Args("settings.hint.key_layout", [Data(":")])
-hint Args("settings.hint.key_taken", [Data("t"), Key("keys.action.tabNew")])
 row n Key("keys.action.toggleHidden") 
 row u Key("keys.action.toggleHidden") 
 row L Key("keys.action.toggleHidden") 
 row H Key("keys.action.toggleHidden") 
 row 0 Key("keys.action.toggleHidden") 
+row b Key("keys.action.toggleHidden") 
+find "b" "b" 0 511 toggleHidden
 find "n" "n" 0 448 toggleHidden
 find "u" "u" 0 457 toggleHidden
 find "0" "0" 0 508 toggleHidden
@@ -2074,35 +2078,37 @@ find "l" "L" 2 463 toggleHidden
 find "0" "0" 2 508 toggleHidden
 == sweep-01
 -- default
-b 1 T toggleHidden Taken("tags")
-b 4 i toggleHidden Taken("factsToggle")
-b 7 w toggleHidden Taken("tabClose")
-b 10 y toggleHidden Taken("copy")
-b 13 Y toggleHidden Taken("copydirpath")
-b 16 x toggleHidden Taken("cut")
-b 19 p toggleHidden Taken("paste")
-b 22 d toggleHidden Taken("trashArm")
-b 25 r toggleHidden Taken("rename")
-b 28 z toggleHidden Taken("undo")
-b 31 s toggleHidden Taken("sortNext")
-b 34 S toggleHidden Taken("sortReverse")
-b 37 . copy Unavailable
-b 40 a toggleHidden Taken("addNetwork")
-b 43 A toggleHidden Taken("openAgent")
-b 46 m toggleHidden Taken("menu")
-b 49 c toggleHidden Taken("copyAs")
-b 52 P toggleHidden Taken("pasteAs")
-b 55 V toggleHidden Taken("invertSelection")
-b 58 , toggleHidden Unavailable
-b 61 ? toggleHidden Unavailable
-b 64 - toggleHidden Unavailable
-b 67 + toggleHidden Unavailable
-b 70 e toggleHidden Taken("expand")
-b 73 l toggleHidden Taken("pageForward")
-b 76 { toggleHidden Unavailable
-b 79 } toggleHidden Unavailable
-b 82 [ toggleHidden Unavailable
-b 85 ] toggleHidden Unavailable
+b 1 t toggleHidden Taken("tabNew")
+b 4 T toggleHidden Taken("tags")
+b 7 i toggleHidden Taken("factsToggle")
+b 10 w toggleHidden Taken("tabClose")
+b 13 y toggleHidden Taken("copy")
+b 16 Y toggleHidden Taken("copydirpath")
+b 19 x toggleHidden Taken("cut")
+b 22 p toggleHidden Taken("paste")
+b 25 d toggleHidden Taken("trashArm")
+b 28 r toggleHidden Taken("rename")
+b 31 z toggleHidden Taken("undo")
+b 34 s toggleHidden Taken("sortNext")
+b 37 S toggleHidden Taken("sortReverse")
+b 40 . copy Unavailable
+b 43 a toggleHidden Taken("addNetwork")
+b 46 A toggleHidden Taken("openAgent")
+b 49 m toggleHidden Taken("menu")
+b 52 c toggleHidden Taken("copyAs")
+b 55 P toggleHidden Taken("pasteAs")
+b 58 V toggleHidden Taken("invertSelection")
+b 61 , toggleHidden Unavailable
+b 64 ? toggleHidden Unavailable
+b 67 - toggleHidden Unavailable
+b 70 + toggleHidden Unavailable
+b 73 e toggleHidden Taken("expand")
+b 76 l toggleHidden Taken("pageForward")
+b 79 { toggleHidden Unavailable
+b 82 } toggleHidden Unavailable
+b 85 [ toggleHidden Unavailable
+b 88 ] toggleHidden Unavailable
+hint Args("settings.hint.key_taken", [Data("t"), Key("keys.action.tabNew")])
 hint Args("settings.hint.key_taken", [Data("T"), Key("keys.action.tags")])
 hint Args("settings.hint.key_taken", [Data("i"), Key("keys.action.factsToggle")])
 hint Args("settings.hint.key_taken", [Data("w"), Key("keys.action.tabClose")])
@@ -2133,35 +2139,37 @@ hint Args("settings.hint.key_layout", [Data("}")])
 hint Args("settings.hint.key_layout", [Data("[")])
 hint Args("settings.hint.key_layout", [Data("]")])
 -- vim
-b 1 T toggleHidden Taken("tags")
-b 4 i toggleHidden Taken("factsToggle")
-b 7 w toggleHidden Taken("tabClose")
-b 10 y toggleHidden Taken("copyArm")
-b 13 Y toggleHidden Taken("copydirpath")
-b 16 x toggleHidden Taken("cut")
-b 19 p toggleHidden Taken("pasteArm")
-b 22 d toggleHidden Taken("cutArm")
-b 25 r toggleHidden Taken("rename")
-b 28 z toggleHidden Taken("undo")
-b 31 s toggleHidden Taken("sortNext")
-b 34 S toggleHidden Taken("sortReverse")
-b 37 . copy Unavailable
-b 40 a toggleHidden Taken("addNetwork")
-b 43 A toggleHidden Taken("openAgent")
-b 46 m toggleHidden Taken("menu")
-b 49 c toggleHidden Taken("copyAs")
-b 52 P toggleHidden Taken("pasteAs")
-b 55 V toggleHidden Taken("invertSelection")
-b 58 , toggleHidden Unavailable
-b 61 ? toggleHidden Unavailable
-b 64 - toggleHidden Unavailable
-b 67 + toggleHidden Unavailable
-b 70 e toggleHidden Taken("expand")
-b 73 l toggleHidden Taken("open")
-b 76 { toggleHidden Unavailable
-b 79 } toggleHidden Unavailable
-b 82 [ toggleHidden Unavailable
-b 85 ] toggleHidden Unavailable
+b 1 t toggleHidden Taken("tabNew")
+b 4 T toggleHidden Taken("tags")
+b 7 i toggleHidden Taken("factsToggle")
+b 10 w toggleHidden Taken("tabClose")
+b 13 y toggleHidden Taken("copyArm")
+b 16 Y toggleHidden Taken("copydirpath")
+b 19 x toggleHidden Taken("cut")
+b 22 p toggleHidden Taken("pasteArm")
+b 25 d toggleHidden Taken("cutArm")
+b 28 r toggleHidden Taken("rename")
+b 31 z toggleHidden Taken("undo")
+b 34 s toggleHidden Taken("sortNext")
+b 37 S toggleHidden Taken("sortReverse")
+b 40 . copy Unavailable
+b 43 a toggleHidden Taken("addNetwork")
+b 46 A toggleHidden Taken("openAgent")
+b 49 m toggleHidden Taken("menu")
+b 52 c toggleHidden Taken("copyAs")
+b 55 P toggleHidden Taken("pasteAs")
+b 58 V toggleHidden Taken("invertSelection")
+b 61 , toggleHidden Unavailable
+b 64 ? toggleHidden Unavailable
+b 67 - toggleHidden Unavailable
+b 70 + toggleHidden Unavailable
+b 73 e toggleHidden Taken("expand")
+b 76 l toggleHidden Taken("open")
+b 79 { toggleHidden Unavailable
+b 82 } toggleHidden Unavailable
+b 85 [ toggleHidden Unavailable
+b 88 ] toggleHidden Unavailable
+hint Args("settings.hint.key_taken", [Data("t"), Key("keys.action.tabNew")])
 hint Args("settings.hint.key_taken", [Data("T"), Key("keys.action.tags")])
 hint Args("settings.hint.key_taken", [Data("i"), Key("keys.action.factsToggle")])
 hint Args("settings.hint.key_taken", [Data("w"), Key("keys.action.tabClose")])
@@ -2192,35 +2200,37 @@ hint Args("settings.hint.key_layout", [Data("}")])
 hint Args("settings.hint.key_layout", [Data("[")])
 hint Args("settings.hint.key_layout", [Data("]")])
 -- mac
-b 1 T toggleHidden Taken("tags")
-b 4 i toggleHidden Taken("factsToggle")
-b 7 w toggleHidden Taken("tabClose")
-b 10 y toggleHidden Taken("copy")
-b 13 Y toggleHidden Taken("copydirpath")
-b 16 x toggleHidden Taken("cut")
-b 19 p toggleHidden Taken("paste")
-b 22 d toggleHidden Taken("trashArm")
-b 25 r toggleHidden Taken("rename")
-b 28 z toggleHidden Taken("undo")
-b 31 s toggleHidden Taken("sortNext")
-b 34 S toggleHidden Taken("sortReverse")
-b 37 . copy Unavailable
-b 40 a toggleHidden Taken("addNetwork")
-b 43 A toggleHidden Taken("openAgent")
-b 46 m toggleHidden Taken("menu")
-b 49 c toggleHidden Taken("copyAs")
-b 52 P toggleHidden Taken("pasteAs")
-b 55 V toggleHidden Taken("invertSelection")
-b 58 , toggleHidden Unavailable
-b 61 ? toggleHidden Unavailable
-b 64 - toggleHidden Unavailable
-b 67 + toggleHidden Unavailable
-b 70 e toggleHidden Taken("expand")
-b 73 l toggleHidden Taken("pageForward")
-b 76 { toggleHidden Unavailable
-b 79 } toggleHidden Unavailable
-b 82 [ toggleHidden Unavailable
-b 85 ] toggleHidden Unavailable
+b 1 t toggleHidden Taken("tabNew")
+b 4 T toggleHidden Taken("tags")
+b 7 i toggleHidden Taken("factsToggle")
+b 10 w toggleHidden Taken("tabClose")
+b 13 y toggleHidden Taken("copy")
+b 16 Y toggleHidden Taken("copydirpath")
+b 19 x toggleHidden Taken("cut")
+b 22 p toggleHidden Taken("paste")
+b 25 d toggleHidden Taken("trashArm")
+b 28 r toggleHidden Taken("rename")
+b 31 z toggleHidden Taken("undo")
+b 34 s toggleHidden Taken("sortNext")
+b 37 S toggleHidden Taken("sortReverse")
+b 40 . copy Unavailable
+b 43 a toggleHidden Taken("addNetwork")
+b 46 A toggleHidden Taken("openAgent")
+b 49 m toggleHidden Taken("menu")
+b 52 c toggleHidden Taken("copyAs")
+b 55 P toggleHidden Taken("pasteAs")
+b 58 V toggleHidden Taken("invertSelection")
+b 61 , toggleHidden Unavailable
+b 64 ? toggleHidden Unavailable
+b 67 - toggleHidden Unavailable
+b 70 + toggleHidden Unavailable
+b 73 e toggleHidden Taken("expand")
+b 76 l toggleHidden Taken("pageForward")
+b 79 { toggleHidden Unavailable
+b 82 } toggleHidden Unavailable
+b 85 [ toggleHidden Unavailable
+b 88 ] toggleHidden Unavailable
+hint Args("settings.hint.key_taken", [Data("t"), Key("keys.action.tabNew")])
 hint Args("settings.hint.key_taken", [Data("T"), Key("keys.action.tags")])
 hint Args("settings.hint.key_taken", [Data("i"), Key("keys.action.factsToggle")])
 hint Args("settings.hint.key_taken", [Data("w"), Key("keys.action.tabClose")])
@@ -2251,35 +2261,37 @@ hint Args("settings.hint.key_layout", [Data("}")])
 hint Args("settings.hint.key_layout", [Data("[")])
 hint Args("settings.hint.key_layout", [Data("]")])
 -- windows
-b 1 T toggleHidden Taken("tags")
-b 4 i toggleHidden Taken("factsToggle")
-b 7 w toggleHidden Taken("tabClose")
-b 10 y toggleHidden Taken("copy")
-b 13 Y toggleHidden Taken("copydirpath")
-b 16 x toggleHidden Taken("cut")
-b 19 p toggleHidden Taken("paste")
-b 22 d toggleHidden Taken("trashArm")
-b 25 r toggleHidden Taken("rename")
-b 28 z toggleHidden Taken("undo")
-b 31 s toggleHidden Taken("sortNext")
-b 34 S toggleHidden Taken("sortReverse")
-b 37 . copy Unavailable
-b 40 a toggleHidden Taken("addNetwork")
-b 43 A toggleHidden Taken("openAgent")
-b 46 m toggleHidden Taken("menu")
-b 49 c toggleHidden Taken("copyAs")
-b 52 P toggleHidden Taken("pasteAs")
-b 55 V toggleHidden Taken("invertSelection")
-b 58 , toggleHidden Unavailable
-b 61 ? toggleHidden Unavailable
-b 64 - toggleHidden Unavailable
-b 67 + toggleHidden Unavailable
-b 70 e toggleHidden Taken("expand")
-b 73 l toggleHidden Taken("pageForward")
-b 76 { toggleHidden Unavailable
-b 79 } toggleHidden Unavailable
-b 82 [ toggleHidden Unavailable
-b 85 ] toggleHidden Unavailable
+b 1 t toggleHidden Taken("tabNew")
+b 4 T toggleHidden Taken("tags")
+b 7 i toggleHidden Taken("factsToggle")
+b 10 w toggleHidden Taken("tabClose")
+b 13 y toggleHidden Taken("copy")
+b 16 Y toggleHidden Taken("copydirpath")
+b 19 x toggleHidden Taken("cut")
+b 22 p toggleHidden Taken("paste")
+b 25 d toggleHidden Taken("trashArm")
+b 28 r toggleHidden Taken("rename")
+b 31 z toggleHidden Taken("undo")
+b 34 s toggleHidden Taken("sortNext")
+b 37 S toggleHidden Taken("sortReverse")
+b 40 . copy Unavailable
+b 43 a toggleHidden Taken("addNetwork")
+b 46 A toggleHidden Taken("openAgent")
+b 49 m toggleHidden Taken("menu")
+b 52 c toggleHidden Taken("copyAs")
+b 55 P toggleHidden Taken("pasteAs")
+b 58 V toggleHidden Taken("invertSelection")
+b 61 , toggleHidden Unavailable
+b 64 ? toggleHidden Unavailable
+b 67 - toggleHidden Unavailable
+b 70 + toggleHidden Unavailable
+b 73 e toggleHidden Taken("expand")
+b 76 l toggleHidden Taken("pageForward")
+b 79 { toggleHidden Unavailable
+b 82 } toggleHidden Unavailable
+b 85 [ toggleHidden Unavailable
+b 88 ] toggleHidden Unavailable
+hint Args("settings.hint.key_taken", [Data("t"), Key("keys.action.tabNew")])
 hint Args("settings.hint.key_taken", [Data("T"), Key("keys.action.tags")])
 hint Args("settings.hint.key_taken", [Data("i"), Key("keys.action.factsToggle")])
 hint Args("settings.hint.key_taken", [Data("w"), Key("keys.action.tabClose")])

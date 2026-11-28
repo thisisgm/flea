@@ -1,5 +1,6 @@
 //! Quick Look (pv1): the overlay's state, its ground policy and the card it draws over the listing.
 mod act;
+mod backdrop;
 pub mod bar;
 pub mod body;
 pub mod button;
@@ -133,6 +134,8 @@ pub struct QuickLook {
     gif: Option<crate::gif_clock::GifClock>,
     trace: Option<crate::preview_trace::Trace>,
     zoom: f64,
+    /// The picture's ground: 0 theme, 1 white, 2 black, 3 checker; kept across subjects so a folder of assets reads alike.
+    backdrop: u8,
     raster: Option<Rasterizer>,
     raster_latest: Arc<AtomicU64>,
     raster_in_flight: bool,
@@ -194,6 +197,7 @@ impl QuickLook {
             gif: None,
             trace: None,
             zoom: 1.,
+            backdrop: 0,
             raster: None,
             raster_latest: Arc::new(AtomicU64::new(0)),
             raster_in_flight: false,
