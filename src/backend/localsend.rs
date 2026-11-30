@@ -265,11 +265,11 @@ fn send_args(paths: &[String]) -> Vec<String> {
 
 // A job may queue behind another transfer for as long as that takes, because its cancel ends the wait.
 pub(crate) fn send_cancelled(name: &str, paths: &[String], cancel: &AtomicBool) -> Result<(), String> {
-    send_with_cancel(name, paths, SEND_LIMIT, cancel, None)
+    send_with_cancel(COMMAND, name, paths, SEND_LIMIT, cancel, None)
 }
 
 pub fn send(name: &str, paths: &[String], limit: Duration) -> Result<(), String> {
-    send_with_cancel(name, paths, limit, &AtomicBool::new(false), Some(limit))
+    send_with_cancel(COMMAND, name, paths, limit, &AtomicBool::new(false), Some(limit))
 }
 
 fn gone(name: &str) -> String {
@@ -312,7 +312,8 @@ fn choose(keys: &OwnedFd, seen: &Arc<Mutex<Screen>>, name: &str, deadline: Insta
     Err(gone(name))
 }
 
-fn send_with_cancel(name: &str, paths: &[String], limit: Duration, cancel: &AtomicBool, wait: Option<Duration>) -> Result<(), String> {
+// The program parameter is spawn()'s test seam; both production callers name COMMAND.
+fn send_with_cancel(program: &str, name: &str, paths: &[String], limit: Duration, cancel: &AtomicBool, wait: Option<Duration>) -> Result<(), String> {
     if paths.is_empty() {
         return Err("LocalSend was given nothing to send.".into());
     }
@@ -328,7 +329,7 @@ fn send_with_cancel(name: &str, paths: &[String], limit: Duration, cancel: &Atom
         Turn::Cancelled => return Err("Send cancelled.".into()),
     };
     let (master, slave) = open_pty()?;
-    let mut child = spawn(COMMAND, &args, &slave)?;
+    let mut child = spawn(program, &args, &slave)?;
     // The CLI holds the only slave end from here, so the pty closes, and the reader ends, when it exits.
     drop(slave);
     let keys = master.try_clone()

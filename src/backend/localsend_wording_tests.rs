@@ -47,3 +47,15 @@ fn an_argument_the_cli_refuses_is_its_reason_not_a_wait() {
     assert_eq!(refusal(log).as_deref(), Some("LocalSend could not start: unexpected argument '-f' found."));
     assert_eq!(refusal("Error: Address already in use (os error 98)").as_deref(), Some("LocalSend is already running. Close it, then try again."));
 }
+
+// A CLI that ends without drawing the device or an error line ends the send at once, not at its deadline (#516).
+#[test]
+fn a_cli_that_exits_before_listing_the_device_ends_the_send_at_once() {
+    let dir = crate::backend::testdir::TestDir::new("localsend-early-exit");
+    let file = dir.path().join("photo.jpg");
+    std::fs::write(&file, b"x").expect("a file to send");
+    let (limit, start) = (Duration::from_secs(20), Instant::now());
+    let result = send_with_cancel("/usr/bin/true", "Clean Lemon", &[file.to_string_lossy().into_owned()], limit, &AtomicBool::new(false), Some(limit));
+    assert_eq!(result.unwrap_err(), "LocalSend stopped before sending to Clean Lemon.");
+    assert!(start.elapsed() < Duration::from_secs(5), "the send waited {:?} for a CLI that had already exited", start.elapsed());
+}
