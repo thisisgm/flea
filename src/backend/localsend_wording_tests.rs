@@ -32,3 +32,18 @@ fn retired_localsend_wording_is_gone_from_the_live_source() {
         assert!(live.contains(&format!("setup_fault(\"{}\"", step)), "{} names itself in the log", step);
     }
 }
+
+// localsend-cli 1.19 dropped `-f FILE` (#516): the files follow its send subcommand, after `--`.
+#[test]
+fn a_send_names_its_files_after_the_send_subcommand() {
+    let paths = ["/home/a/photo.jpg".to_string(), "/home/a/-notes.txt".to_string()];
+    assert_eq!(send_args(&paths), ["send", "--", "/home/a/photo.jpg", "/home/a/-notes.txt"]);
+}
+
+// Measured on localsend-cli 1.19.0: its argument parser refuses in lower case, and that line is the reason shown.
+#[test]
+fn an_argument_the_cli_refuses_is_its_reason_not_a_wait() {
+    let log = "error: unexpected argument '-f' found\n\nUsage: localsend-cli [OPTIONS] [COMMAND]";
+    assert_eq!(refusal(log).as_deref(), Some("LocalSend could not start: unexpected argument '-f' found."));
+    assert_eq!(refusal("Error: Address already in use (os error 98)").as_deref(), Some("LocalSend is already running. Close it, then try again."));
+}

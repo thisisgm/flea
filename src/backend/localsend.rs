@@ -256,6 +256,13 @@ pub fn peers(limit: Duration) -> Result<Vec<Peer>, String> {
     }
 }
 
+// localsend-cli 1.19 takes the files after its send subcommand and refuses the 1.18 `-f FILE` pairs.
+// With no --to it opens the same device panel, so choose() still picks the row. `--` keeps a name
+// that starts with a dash a file.
+fn send_args(paths: &[String]) -> Vec<String> {
+    ["send", "--"].iter().map(|a| a.to_string()).chain(paths.iter().cloned()).collect()
+}
+
 // A job may queue behind another transfer for as long as that takes, because its cancel ends the wait.
 pub(crate) fn send_cancelled(name: &str, paths: &[String], cancel: &AtomicBool) -> Result<(), String> {
     send_with_cancel(name, paths, SEND_LIMIT, cancel, None)
@@ -314,11 +321,7 @@ fn send_with_cancel(name: &str, paths: &[String], limit: Duration, cancel: &Atom
         let leaf = flea::bytename::view(folder).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| folder.clone());
         return Err(format!("{} is a folder, and LocalSend sends only files.", leaf));
     }
-    let mut args: Vec<String> = Vec::new();
-    for path in paths {
-        args.push("-f".into());
-        args.push(path.clone());
-    }
+    let args = send_args(paths);
     let _turn = match take_turn(cancel, wait) {
         Turn::Held(file) => file,
         Turn::Busy => return Err(BUSY.into()),
@@ -345,7 +348,12 @@ fn send_with_cancel(name: &str, paths: &[String], limit: Duration, cancel: &Atom
             return Err(refusal)
         }
         found = listed.iter().any(|p| p.name == name);
-        if found { remember(&listed) } else { std::thread::sleep(POLL) }
+        if found { remember(&listed) } else if let Ok(Some(_)) = child.try_wait() {
+            // A CLI that refused its arguments ends at once; waiting out `limit` for its panel was the hang in #516.
+            let drained = Instant::now() + REDRAW;
+            while !reader.is_finished() && Instant::now() < drained { std::thread::sleep(GLANCE) }
+            return Err(look(&seen, |s| refusal(s.log())).unwrap_or_else(|| format!("LocalSend stopped before sending to {}.", name)))
+        } else { std::thread::sleep(POLL) }
     }
     let chosen = if found { choose(&keys, &seen, name, deadline) } else { Err(gone(name)) };
     if let Err(error) = chosen.and_then(|()| press(&keys, KEY_ENTER)) {

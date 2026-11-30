@@ -80,10 +80,11 @@ pub fn strip_ansi(raw: &str) -> String {
 
 // The CLI prints one line and gives up when it cannot start. The port is the case that happens here:
 // a LocalSend already running on this box owns 53317, and only one program can receive on it.
-// Sample: "Error: Address already in use (os error 98)"
+// Its argument parser says the same in lower case, as for an argument it no longer takes.
+// Samples: "Error: Address already in use (os error 98)", "error: unexpected argument '-f' found"
 pub fn refusal(text: &str) -> Option<String> {
-    let line = text.lines().find(|l| l.trim_start().starts_with("Error:"))?;
-    let said = line.trim().trim_start_matches("Error:").trim();
+    let line = text.lines().map(str::trim).find(|l| l.starts_with("Error:") || l.starts_with("error:"))?;
+    let said = line["error:".len()..].trim();
     if said.contains("Address already in use") {
         return Some("LocalSend is already running. Close it, then try again.".into())
     }
