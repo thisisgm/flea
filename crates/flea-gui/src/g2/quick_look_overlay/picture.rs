@@ -96,6 +96,11 @@ impl QuickLook {
             "zoomIn" => flea::ui_logic_preview_core::keys::zoom_step(self.zoom, 1),
             "zoomOut" => flea::ui_logic_preview_core::keys::zoom_step(self.zoom, -1),
             "zoomFit" => 1.,
+            "previewBackground" => {
+                self.backdrop = super::backdrop::next(self.backdrop);
+                cx.notify();
+                return true;
+            }
             _ => return false,
         };
         // As in PreviewImage.qml, a picture without its first frame cannot zoom in.
@@ -173,6 +178,7 @@ impl QuickLook {
                 |observed, bounds| observed.picture = Some(bounds),
             ))
             .debug_selector(|| "pv1-picture".into());
+        picture = super::backdrop::under(picture, self.backdrop);
         if let Some(image) = raster.image.clone() {
             if crate::bench_thumbs::enabled() {
                 let path = path.to_string_lossy().into_owned();

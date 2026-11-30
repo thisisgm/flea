@@ -134,6 +134,7 @@ pub static PRESET_KEYS: &[Binding] = &[
     Binding::new("all", "text", "-", "-", "zoomOut", "preview,pdf", "all", 0, 48, "keys.label.bc7b631a689b", true),
     Binding::new("all", "text", "+", "+", "zoomIn", "preview,pdf", "all", 0, 48, "keys.label.0e47f09a748f", true),
     Binding::new("all", "text", "0", "0", "zoomFit", "preview", "all", 0, 16, "keys.label.7099df1aef55", true),
+    Binding::new("all", "text", "b", "b", "previewBackground", "preview", "all", 0, 16, "keys.label.35d0cc8746d0", true),
     Binding::new("all", "text", "e", "e", "expand", "pdf", "all", 0, 32, "keys.label.07548c2c6511", true),
     Binding::new("all", "none", "Escape", "escape", "escape", "editor", "all", 0, 128, "keys.label.bd0b7be215ce", true),
     Binding::new("all", "text", "F", "F", "previewPageForward", "listing,preview,pdf", "gui", 0, 49, "keys.action.previewPageForward", true),
