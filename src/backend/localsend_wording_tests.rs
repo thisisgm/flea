@@ -55,7 +55,8 @@ fn a_cli_that_exits_before_listing_the_device_ends_the_send_at_once() {
     let file = dir.path().join("photo.jpg");
     std::fs::write(&file, b"x").expect("a file to send");
     let (limit, start) = (Duration::from_secs(20), Instant::now());
-    let result = send_with_cancel("/usr/bin/true", "Clean Lemon", &[file.to_string_lossy().into_owned()], limit, &AtomicBool::new(false), Some(limit));
+    // drive() is the run past the turn, so a transfer the person has running holds no lock this test waits on.
+    let result = drive("/usr/bin/true", "Clean Lemon", &[file.to_string_lossy().into_owned()], limit, &AtomicBool::new(false));
     assert_eq!(result.unwrap_err(), "LocalSend stopped before sending to Clean Lemon.");
     assert!(start.elapsed() < Duration::from_secs(5), "the send waited {:?} for a CLI that had already exited", start.elapsed());
 }
