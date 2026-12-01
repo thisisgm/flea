@@ -14,15 +14,19 @@ pub struct Sources<'a> {
 }
 
 impl Sources<'_> {
-    pub fn kinds(self, paths: &[PathBuf]) -> Result<Vec<super::printconvert::Kind>, String> {
+    pub fn validate_only(self, paths: &[PathBuf]) -> Result<(), String> {
         let selected = self.selection?;
         super::menu_actions::validate_sources(selected.as_deref(), paths)?;
-        inputs(paths)?;
+        inputs(paths)
+    }
+
+    pub fn kinds(self, paths: &[PathBuf]) -> Result<Vec<super::printconvert::Kind>, String> {
+        let mime = self.mime;
+        let aliases = self.aliases;
+        self.validate_only(paths)?;
         Ok(paths
             .iter()
-            .map(|path| {
-                super::printconvert::classify(&path.to_string_lossy(), self.mime, self.aliases)
-            })
+            .map(|path| super::printconvert::classify(&path.to_string_lossy(), mime, aliases))
             .collect())
     }
 }

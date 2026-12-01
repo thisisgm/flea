@@ -32,6 +32,7 @@ pub static PRESET_KEYS: &[Binding] = &[
     Binding::new("all", "ctrl", "P", "ctrl-p", "print", "listing", "gui", 1, 1, "keys.label.07c371255954", false),
     Binding::new("all", "text", ">", ">", "openInPlace", "listing", "gui", 0, 1, "keys.action.openInPlace", false),
     Binding::new("all", "text", "<", "<", "closeInPlace", "listing", "gui", 0, 1, "keys.action.closeInPlace", false),
+    Binding::new("all", "text", "W", "W", "actionWheel", "listing", "gui", 0, 1, "keys.action.actionWheel", true),
     Binding::new("default", "ctrl", "N", "ctrl-n", "windowNew", "listing,rail", "gui", 1, 3, "keys.action.windowNew", true),
     Binding::new("vim", "ctrl", "N", "ctrl-n", "windowNew", "listing,rail", "gui", 1, 3, "keys.action.windowNew", true),
     Binding::new("windows", "ctrl", "N", "ctrl-n", "windowNew", "listing,rail", "gui", 1, 3, "keys.action.windowNew", true),
@@ -258,6 +259,7 @@ pub static POINTER: &[PointerBinding] = &[
     PointerBinding::new("listing", "shift left x2", "any", "extendSelect", "keys.label.689055bb3fe6", "left", 2, 2),
     PointerBinding::new("listing", "left", "renaming", "commitRename", "keys.label.3ff8871c7111", "left", 0, 1),
     PointerBinding::new("listing", "right", "any", "menu", "keys.label.a22b048d011a", "right", 0, 1),
+    PointerBinding::new("listing", "alt right", "any", "wheel", "keys.label.60bffad0e191", "right", 4, 1),
     PointerBinding::new("listing", "middle", "dir", "openTab", "keys.label.17f30d3d5153", "middle", 0, 1),
     PointerBinding::new("listing", "middle", "file", "nothing", "keys.label.18bfdfc84ab4", "middle", 0, 1),
     PointerBinding::new("column", "left", "dir", "open", "keys.label.c5f15f85156b", "left", 0, 1),
@@ -307,6 +309,7 @@ pub static BASE_SHEET: &[SheetBinding] = &[
     SheetBinding { action: "toggleHidden", keys: ". ^>", label_key: "keys.action.toggleHidden" },
     SheetBinding { action: "addNetwork", keys: "a", label_key: "keys.action.addNetwork" },
     SheetBinding { action: "menu", keys: "m", label_key: "keys.action.menu" },
+    SheetBinding { action: "actionWheel", keys: "W", label_key: "keys.action.actionWheel" },
     SheetBinding { action: "eject", keys: "^e", label_key: "keys.action.eject" },
     SheetBinding { action: "openTerminal", keys: "^t", label_key: "keys.action.openTerminal" },
     SheetBinding { action: "textSizeUp", keys: "^+", label_key: "keys.action.textSizeUp" },
@@ -321,7 +324,7 @@ pub static SHEET_GROUPS: &[SheetGroup] = &[
     SheetGroup { id: "move", label_key: "keys.group.move", actions: &["cursorDown", "cursorUp", "cursorFirst", "cursorLast", "pageDown", "pageUp", "open", "parent", "pageForward", "historyBack", "historyForward", "focusNext", "focusPrevious", "focusPreview", "tabNew", "openTab", "tabClose", "tabNext", "tabPrevious", "tabMoveLeft", "tabMoveRight", "windowNew", "escape", "carry"] },
     SheetGroup { id: "look", label_key: "keys.group.look", actions: &["viewList", "viewColumns", "viewGrid", "viewDual", "togglePreview", "factsToggle", "loadPreview", "preview", "previewPageForward", "previewPageBack", "toggleHidden", "sidebar", "zoomIn", "zoomOut", "expand", "openInPlace", "closeInPlace", "mute", "textSizeUp", "textSizeDown", "textSizeReset", "keymapSheet"] },
     SheetGroup { id: "find", label_key: "keys.group.find", actions: &["filter", "search", "searchContents", "keepResults", "reveal", "sortNext", "sortReverse", "pathBar", "reload"] },
-    SheetGroup { id: "change", label_key: "keys.group.change", actions: &["copy", "cut", "paste", "movePaste", "duplicate", "rename", "trash", "deletePermanently", "undo", "redo", "newFolder", "copydirpath", "copyPath", "openAgent", "toggleSelect", "selectAll", "extendDown", "extendUp", "extendLeft", "extendRight", "menu", "properties", "addNetwork", "eject", "openTerminal", "settings", "autofitColumns", "copyAs", "pasteAs", "invertSelection", "tags", "print"] },
+    SheetGroup { id: "change", label_key: "keys.group.change", actions: &["copy", "cut", "paste", "movePaste", "duplicate", "rename", "trash", "deletePermanently", "undo", "redo", "newFolder", "copydirpath", "copyPath", "openAgent", "toggleSelect", "selectAll", "extendDown", "extendUp", "extendLeft", "extendRight", "menu", "properties", "addNetwork", "eject", "openTerminal", "settings", "autofitColumns", "copyAs", "pasteAs", "invertSelection", "tags", "print", "actionWheel"] },
 ];
 
 #[rustfmt::skip]

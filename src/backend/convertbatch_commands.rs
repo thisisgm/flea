@@ -63,6 +63,60 @@ pub fn image_argv(inputs: &[PathBuf], output: &Path, strip: bool) -> Vec<String>
     args
 }
 
+pub fn media_argv(input: &Path, output: &Path, strip: bool) -> Vec<String> {
+    crate::backend::convert::ffmpeg_argv(input, output, strip, true)
+}
+
+pub(super) fn validate_sources_and_format(
+    ask: &Ask,
+    sources: super::printtool::Sources<'_>,
+) -> Result<Option<super::Kind>, String> {
+    let is_media = ask.paths.len() == 1
+        && flea::ui_logic_print_convert::wheel::is_ffmpeg_conversion(&ask.paths[0], &ask.format);
+    if is_media {
+        sources.validate_only(&ask.paths)?;
+        let ext = printconvert::extension(&ask.paths[0]);
+        if !flea::ui_logic_print_convert::wheel::conversion_formats(&ext)
+            .contains(&ask.format.as_str())
+        {
+            return Err("Choose a supported output format.".into());
+        }
+        return Ok(None);
+    }
+    let kinds = sources.kinds(&ask.paths)?;
+    if !printconvert::can_convert(&kinds) {
+        return Err("Select images, one PDF or one office document to convert.".into());
+    }
+    if !kinds[0].formats().contains(&ask.format.as_str()) {
+        return Err("Choose a supported output format.".into());
+    }
+    super::Pages::parse(&ask.pages)?;
+    Ok(Some(kinds[0]))
+}
+
+pub(super) fn convert_media(
+    ask: &Ask,
+    work: &mut super::Work,
+    cancel: &std::sync::atomic::AtomicBool,
+    id: usize,
+    tx: &Sender<OpMsg>,
+) -> Result<Vec<super::Staged>, String> {
+    if !crate::backend::convert::ffmpeg_available() {
+        return Err("FFmpeg is not installed. Install it to convert media files.".into());
+    }
+    let source = &ask.paths[0];
+    let dest = destination(
+        source,
+        printconvert::converted_name(source, &ask.format),
+        false,
+    )?;
+    let inputs = super::staged_inputs(&ask.paths, work)?;
+    let output = work.dir.join(format!("output-0.{}", ask.format));
+    progress(tx, "convert", id, ask.request_id, 0, super::PROGRESS_TOTAL, &dest);
+    super::printtool::boxed(media_argv(&inputs[0], &output, ask.strip), work, cancel)?;
+    Ok(vec![(output, dest, source.clone())])
+}
+
 pub fn pdf_argv(input: &Path, prefix: &Path, page: u32, format: &str) -> Vec<String> {
     let codec = match format {
         "jpg" => "-jpeg",

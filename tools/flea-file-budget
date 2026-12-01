@@ -27,7 +27,7 @@ crates/flea-gui/src/g2/trash_browser/trashview_tests.rs 415
 crates/flea-gui/src/g2/listing_filter/tests_flow.rs 408
 crates/flea-gui/src/navigation/steps.rs 409
 crates/flea-gui/src/window/dispatch/fileops.rs 411
-crates/flea-gui/src/window/dispatch/mod.rs 408
+crates/flea-gui/src/window/dispatch/mod.rs 416
 crates/flea-gui/src/window/dispatch/openwith_tests.rs 449
 crates/flea-gui/src/window/dispatch/quick_look_state_tests.rs 427
 crates/flea-gui/src/window/events_ipc.rs 437
@@ -40,7 +40,7 @@ crates/flea-gui/src/window/composition.rs 401
 crates/flea-gui/src/g2/file_clipboard/join_tests.rs 447
 crates/flea-gui/src/tabs/join_tests.rs 449
 crates/flea-gui/src/feedback/spinner_surface_tests.rs 406
-crates/flea-gui/src/state.rs 408
+crates/flea-gui/src/state.rs 414
 crates/flea-gui/src/g2/picker_portal/view.rs 408
 crates/flea-gui/src/rail/element.rs 424
 crates/flea-gui/src/window/rename_field.rs 414
@@ -54,7 +54,7 @@ crates/flea-gui/src/g2/open_with_properties/shell/blocks.rs 410
 crates/flea-gui/src/g2/drag_drop/join.rs 406
 crates/flea-gui/src/g2/picker_portal/parity_tests.rs 420
 crates/flea-gui/src/window/rail_tests.rs 451
-crates/flea-gui/src/window/events.rs 421
+crates/flea-gui/src/window/events.rs 422
 crates/flea-gui/src/window/navigate.rs 409
 crates/flea-gui/src/window/rail.rs 411
 crates/flea-gui/src/window/search.rs 369
@@ -200,7 +200,7 @@ tests/js/network.js 307
 tests/js/ops.js 597
 tests/js/slowclick.js 309
 tests/js/settings.js 398
-tests/js/tap.js 407
+tests/js/tap.js 435
 tests/js/uistate.js 489
 tests/js/watch.js 541
 tests/js/xwwatch.js 299
@@ -241,10 +241,10 @@ ui/Backend.qml 606
 ui/MenuActionDialog.qml 396
 ui/ChromeBar.qml 352
 ui/ColumnsArea.qml 594
-ui/ColumnPane.qml 463
+ui/ColumnPane.qml 471
 ui/ContextMenu.qml 743
 ui/ConvertDialog.qml 456
-ui/GridArea.qml 667
+ui/GridArea.qml 674
 ui/Ipc.qml 1005
 tests/gridprebuild.qml 457
 tests/code-column.qml 416
@@ -253,7 +253,7 @@ tests/preview-layout-loop.qml 408
 tests/preview-scroll.qml 523
 tests/columnsprebuild.qml 416
 ui/KeymapSheet.qml 551
-ui/List.qml 482
+ui/List.qml 489
 tests/listprebuild.qml 410
 tests/poolpark.qml 419
 tests/touchpad-edge.qml 438
@@ -265,7 +265,7 @@ ui/NetworkDialog.qml 435
 ui/NetworkForm.qml 426
 ui/NetworkMounts.qml 913
 ui/OpenWithDialog.qml 613
-ui/Pane.qml 1236
+ui/Pane.qml 1259
 ui/PaneMenuActions.qml 526
 ui/PaneWire.qml 602
 ui/PermissionsDialog.qml 658
@@ -292,8 +292,8 @@ ui/js/Anchor.js 379
 ui/js/ColumnsCarry.js 103
 ui/js/Devices.js 440
 ui/js/Filter.js 284
-ui/js/Focus.js 493
-ui/js/Keymap.js 415
+ui/js/Focus.js 495
+ui/js/Keymap.js 416
 ui/js/Nav.js 328
 ui/js/Markdown.js 135
 ui/js/MdBlocks.js 437

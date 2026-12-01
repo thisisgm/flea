@@ -2,6 +2,44 @@
 use super::*;
 
 impl Shell {
+    /// Immediate ZIP compression from the action wheel, bypassing the context menu snapshot.
+    pub(crate) fn compress_zip_from_wheel(
+        &mut self,
+        side: usize,
+        paths: Vec<String>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(host) = self.panes.get(side).and_then(Option::as_ref) else {
+            return;
+        };
+        if host.backend.is_none() || paths.is_empty() {
+            return;
+        }
+        let base = host.path.clone();
+        let catalog = self.locale.catalog.clone();
+        let refs: Vec<&str> = paths.iter().map(String::as_str).collect();
+        let leaves = logic::path_leaves(&refs);
+        let stem = archive::archive_stem(
+            &leaves.iter().map(String::as_str).collect::<Vec<_>>(),
+            &logic::leaf_of(&base),
+        );
+        let line = wire::compress_request(&refs, &join(&base, &format!("{stem}.zip")), "zip", 0);
+        let sticky = logic::compress_sticky(&catalog, refs.len(), "zip");
+        self.archive_effects(
+            side,
+            vec![
+                Effect::Send(line),
+                Effect::Say {
+                    text: sticky,
+                    error: false,
+                },
+            ],
+            window,
+            cx,
+        );
+    }
+
     /// A captured menu choice this host owns; true once it claimed the snapshot.
     pub(crate) fn archive_chosen(
         &mut self,

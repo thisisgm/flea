@@ -22,7 +22,7 @@ const CONVERSION_PROGRESS: usize = PROGRESS_TOTAL / 2;
 
 #[path = "convertbatch_commands.rs"]
 mod commands;
-use commands::image_outputs;
+use commands::{convert_media, image_outputs, validate_sources_and_format};
 pub(crate) use commands::{finished, progress};
 pub use commands::{image_argv, pdf_argv, Ask};
 
@@ -292,14 +292,7 @@ pub fn run(
     let mut published = Vec::new();
     let mut journalled = Vec::new();
     let outcome = (|| {
-        let kinds = sources.kinds(&ask.paths)?;
-        if !printconvert::can_convert(&kinds) {
-            return Err("Select images, one PDF or one office document to convert.".into());
-        }
-        if !kinds[0].formats().contains(&ask.format.as_str()) {
-            return Err("Choose a supported output format.".into());
-        }
-        Pages::parse(&ask.pages)?;
+        let kind = validate_sources_and_format(&ask, sources)?;
         let parent = ask.paths[0]
             .parent()
             .ok_or("the source has no parent folder")?;
@@ -317,11 +310,12 @@ pub fn run(
                 super::archivework::workhome::files_bytes(&ask.paths).saturating_mul(2)
             })
             .map_err(|e| e.msg)?;
-        let staged = match kinds[0] {
-            Kind::Image => convert_images(&ask, &mut work, &cancel, id, tx)?,
-            Kind::Pdf => convert_pdf(&ask, &mut work, &cancel, id, tx)?,
-            Kind::Office => convert_office(&ask, &work, Arc::clone(&cancel))?,
-            _ => unreachable!(),
+        let staged = match kind {
+            None => convert_media(&ask, &mut work, &cancel, id, tx)?,
+            Some(Kind::Image) => convert_images(&ask, &mut work, &cancel, id, tx)?,
+            Some(Kind::Pdf) => convert_pdf(&ask, &mut work, &cancel, id, tx)?,
+            Some(Kind::Office) => convert_office(&ask, &work, Arc::clone(&cancel))?,
+            Some(_) => unreachable!(),
         };
         let mut destinations = std::collections::HashSet::new();
         for (made, dest, _) in &staged {

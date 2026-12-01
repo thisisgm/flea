@@ -13,6 +13,7 @@ impl Shell {
             || self.modal_card_holds_keyboard(cx)
             || self.menu_opened()
             || self.menu.presentation.at.is_some()
+            || self.action_wheel_opened()
             || self.input.blocked
             || self.panes[self.focus_side]
                 .as_ref()

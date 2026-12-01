@@ -85,6 +85,9 @@ pub struct Shell {
     pub(crate) open_with: Option<crate::window::open_with::Open>,
     /// Each side's menu id of a flyout application launch whose answer is still out.
     pub(crate) open_with_launch: [Option<u64>; 2],
+    pub(crate) action_wheel: Option<crate::g2::action_wheel::ActionWheel>,
+    pub(crate) wheel_convert: Option<crate::window::dispatch::WheelConvert>,
+    pub(crate) wheel_convert_serial: u64,
 }
 
 pub(crate) use crate::window::locale::labels;
@@ -169,6 +172,9 @@ impl Shell {
             run_card: None,
             open_with: None,
             open_with_launch: [None; 2],
+            action_wheel: None,
+            wheel_convert: None,
+            wheel_convert_serial: 0,
             dual_focus,
             dual_pending: false,
             dual_written: None,

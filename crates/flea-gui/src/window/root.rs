@@ -34,6 +34,10 @@ impl Render for Root {
             shell.menu_frame(window, cx);
         });
         let menu = crate::g2::context_menus::host_input::layer(&self.shell, window, cx);
+        let action_wheel = crate::g2::action_wheel::layer(&self.shell, window, cx).map(|layer| {
+            deferred(div().absolute().top_0().left_0().size_full().child(layer))
+                .with_priority(usize::MAX)
+        });
         let typeface = self.shell.read(cx).active_typeface();
         let foreground = cx
             .try_global::<Theme>()
@@ -155,7 +159,13 @@ impl Render for Root {
                         }
                         if shell.shown_view() != crate::window::startup::View::Columns {
                             for side in 0..2 {
-                                shell.menu_pointer_open(side, event, window, cx);
+                                if event.modifiers.alt {
+                                    if shell.action_wheel_pointer_open(side, event, window, cx) {
+                                        break;
+                                    }
+                                } else {
+                                    shell.menu_pointer_open(side, event, window, cx);
+                                }
                             }
                         }
                     });
@@ -173,6 +183,7 @@ impl Render for Root {
             // Pane marks paint over the cached shell and below deferred surfaces.
             .child(Overlay(self.shell.clone(), false))
             .children(menu)
+            .children(action_wheel)
             .child(Overlay(self.shell.clone(), true))
             .children(look)
             .children(overlay)

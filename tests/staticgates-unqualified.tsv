@@ -44,91 +44,78 @@ ui/CodeLines.qml	237	root	Declared QML id; Source and fence components read thei
 ui/CodeLines.qml	239	root	Declared QML id; Source and fence components read their creation context.
 ui/ColumnPane.qml	250	view	Declared QML id; component context access is valid at runtime.
 ui/ColumnPane.qml	251	root	Declared QML id; component context access is valid at runtime.
-ui/ColumnPane.qml	289	root	Declared QML id; component context access is valid at runtime.
-ui/ColumnPane.qml	289	root	Declared QML id; component context access is valid at runtime.
-ui/ColumnPane.qml	294	cursorMark	Declared QML id; component context access is valid at runtime.
 ui/ColumnPane.qml	294	root	Declared QML id; component context access is valid at runtime.
-ui/ColumnPane.qml	295	root	Declared QML id; component context access is valid at runtime.
 ui/ColumnPane.qml	294	root	Declared QML id; component context access is valid at runtime.
-ui/ColumnPane.qml	295	root	Declared QML id; component context access is valid at runtime.
-ui/ColumnPane.qml	294	root	Declared QML id; component context access is valid at runtime.
-ui/ColumnPane.qml	295	root	Declared QML id; component context access is valid at runtime.
-ui/ColumnPane.qml	296	root	Declared QML id; component context access is valid at runtime.
-ui/ColumnPane.qml	297	cursorMark	Declared QML id; component context access is valid at runtime.
-ui/ColumnPane.qml	299	view	Declared QML id; component context access is valid at runtime.
-ui/ColumnPane.qml	300	view	Declared QML id; component context access is valid at runtime.
-ui/ColumnPane.qml	303	root	Declared QML id; component context access is valid at runtime.
-ui/ColumnPane.qml	303	root	Declared QML id; component context access is valid at runtime.
-ui/ColumnPane.qml	303	root	Declared QML id; component context access is valid at runtime.
-ui/ColumnPane.qml	303	root	Declared QML id; component context access is valid at runtime.
-ui/ColumnPane.qml	304	root	Declared QML id; component context access is valid at runtime.
-ui/ColumnPane.qml	304	root	Declared QML id; component context access is valid at runtime.
-ui/ColumnPane.qml	305	root	Declared QML id; component context access is valid at runtime.
-ui/ColumnPane.qml	306	root	Declared QML id; component context access is valid at runtime.
-ui/ColumnPane.qml	296	root	Declared QML id; component context access is valid at runtime.
-ui/ColumnPane.qml	297	cursorMark	Declared QML id; component context access is valid at runtime.
-ui/ColumnPane.qml	299	view	Declared QML id; component context access is valid at runtime.
-ui/ColumnPane.qml	300	view	Declared QML id; component context access is valid at runtime.
-ui/ColumnPane.qml	303	root	Declared QML id; component context access is valid at runtime.
-ui/ColumnPane.qml	303	root	Declared QML id; component context access is valid at runtime.
-ui/ColumnPane.qml	303	root	Declared QML id; component context access is valid at runtime.
-ui/ColumnPane.qml	303	root	Declared QML id; component context access is valid at runtime.
-ui/ColumnPane.qml	304	root	Declared QML id; component context access is valid at runtime.
-ui/ColumnPane.qml	304	root	Declared QML id; component context access is valid at runtime.
-ui/ColumnPane.qml	305	root	Declared QML id; component context access is valid at runtime.
-ui/ColumnPane.qml	306	root	Declared QML id; component context access is valid at runtime.
-ui/ColumnPane.qml	306	root	Declared QML id; component context access is valid at runtime.
-ui/ColumnPane.qml	307	root	Declared QML id; component context access is valid at runtime.
+ui/ColumnPane.qml	302	cursorMark	Declared QML id; component context access is valid at runtime.
+ui/ColumnPane.qml	304	view	Declared QML id; component context access is valid at runtime.
+ui/ColumnPane.qml	305	view	Declared QML id; component context access is valid at runtime.
+ui/ColumnPane.qml	308	root	Declared QML id; component context access is valid at runtime.
+ui/ColumnPane.qml	308	root	Declared QML id; component context access is valid at runtime.
+ui/ColumnPane.qml	308	root	Declared QML id; component context access is valid at runtime.
+ui/ColumnPane.qml	308	root	Declared QML id; component context access is valid at runtime.
 ui/ColumnPane.qml	309	root	Declared QML id; component context access is valid at runtime.
 ui/ColumnPane.qml	309	root	Declared QML id; component context access is valid at runtime.
-ui/ColumnPane.qml	309	root	Declared QML id; component context access is valid at runtime.
-ui/ColumnPane.qml	309	root	Declared QML id; component context access is valid at runtime.
+ui/ColumnPane.qml	310	root	Declared QML id; component context access is valid at runtime.
 ui/ColumnPane.qml	311	root	Declared QML id; component context access is valid at runtime.
 ui/ColumnPane.qml	311	root	Declared QML id; component context access is valid at runtime.
-ui/ColumnPane.qml	312	dragSession	Declared QML id; component context access is valid at runtime.
-ui/ColumnPane.qml	312	dragSession	Declared QML id; component context access is valid at runtime.
-ui/ColumnPane.qml	313	dragSession	Declared QML id; component context access is valid at runtime.
-ui/ColumnPane.qml	314	dragSession	Declared QML id; component context access is valid at runtime.
+ui/ColumnPane.qml	312	root	Declared QML id; component context access is valid at runtime.
+ui/ColumnPane.qml	314	root	Declared QML id; component context access is valid at runtime.
+ui/ColumnPane.qml	314	root	Declared QML id; component context access is valid at runtime.
+ui/ColumnPane.qml	314	root	Declared QML id; component context access is valid at runtime.
+ui/ColumnPane.qml	314	root	Declared QML id; component context access is valid at runtime.
 ui/ColumnPane.qml	316	root	Declared QML id; component context access is valid at runtime.
 ui/ColumnPane.qml	316	root	Declared QML id; component context access is valid at runtime.
-ui/ColumnPane.qml	317	root	Declared QML id; component context access is valid at runtime.
-ui/ColumnPane.qml	319	root	Declared QML id; component context access is valid at runtime.
-ui/ColumnPane.qml	320	renameLoader	Declared QML id; component context access is valid at runtime.
-ui/ColumnPane.qml	320	renameLoader	Declared QML id; component context access is valid at runtime.
-ui/ColumnPane.qml	320	root	Declared QML id; component context access is valid at runtime.
-ui/ColumnPane.qml	320	root	Declared QML id; component context access is valid at runtime.
-ui/ColumnPane.qml	320	root	Declared QML id; component context access is valid at runtime.
+ui/ColumnPane.qml	317	dragSession	Declared QML id; component context access is valid at runtime.
+ui/ColumnPane.qml	317	dragSession	Declared QML id; component context access is valid at runtime.
+ui/ColumnPane.qml	318	dragSession	Declared QML id; component context access is valid at runtime.
+ui/ColumnPane.qml	319	dragSession	Declared QML id; component context access is valid at runtime.
+ui/ColumnPane.qml	321	root	Declared QML id; component context access is valid at runtime.
+ui/ColumnPane.qml	321	root	Declared QML id; component context access is valid at runtime.
 ui/ColumnPane.qml	322	root	Declared QML id; component context access is valid at runtime.
-ui/ColumnPane.qml	322	root	Declared QML id; component context access is valid at runtime.
-ui/ColumnPane.qml	331	root	Declared QML id; component context access is valid at runtime.
-ui/ColumnPane.qml	333	root	Declared QML id; component context access is valid at runtime.
+ui/ColumnPane.qml	324	root	Declared QML id; component context access is valid at runtime.
+ui/ColumnPane.qml	325	root	Declared QML id; component context access is valid at runtime.
+ui/ColumnPane.qml	325	root	Declared QML id; component context access is valid at runtime.
+ui/ColumnPane.qml	325	renameLoader	Declared QML id; component context access is valid at runtime.
+ui/ColumnPane.qml	325	renameLoader	Declared QML id; component context access is valid at runtime.
+ui/ColumnPane.qml	325	root	Declared QML id; component context access is valid at runtime.
+ui/ColumnPane.qml	327	root	Declared QML id; component context access is valid at runtime.
+ui/ColumnPane.qml	327	root	Declared QML id; component context access is valid at runtime.
+ui/ColumnPane.qml	299	root	Declared QML id; component context access is valid at runtime.
+ui/ColumnPane.qml	299	cursorMark	Declared QML id; component context access is valid at runtime.
+ui/ColumnPane.qml	300	root	Declared QML id; component context access is valid at runtime.
+ui/ColumnPane.qml	301	root	Declared QML id; component context access is valid at runtime.
 ui/ColumnPane.qml	336	root	Declared QML id; component context access is valid at runtime.
 ui/ColumnPane.qml	338	root	Declared QML id; component context access is valid at runtime.
-ui/ColumnPane.qml	340	root	Declared QML id; component context access is valid at runtime.
-ui/ColumnPane.qml	343	index	Delegate context supplies this model role at runtime.
-ui/ColumnPane.qml	343	root	Declared QML id; component context access is valid at runtime.
-ui/ColumnPane.qml	344	index	Delegate context supplies this model role at runtime.
+ui/ColumnPane.qml	341	root	Declared QML id; component context access is valid at runtime.
 ui/ColumnPane.qml	344	root	Declared QML id; component context access is valid at runtime.
-ui/ColumnPane.qml	344	root	Declared QML id; component context access is valid at runtime.
-ui/ColumnPane.qml	347	index	Delegate context supplies this model role at runtime.
-ui/ColumnPane.qml	347	root	Declared QML id; component context access is valid at runtime.
-ui/ColumnPane.qml	349	index	Delegate context supplies this model role at runtime.
-ui/ColumnPane.qml	349	root	Declared QML id; component context access is valid at runtime.
-ui/ColumnPane.qml	349	root	Declared QML id; component context access is valid at runtime.
-ui/ColumnPane.qml	351	index	Delegate context supplies this model role at runtime.
+ui/ColumnPane.qml	346	root	Declared QML id; component context access is valid at runtime.
+ui/ColumnPane.qml	348	root	Declared QML id; component context access is valid at runtime.
 ui/ColumnPane.qml	351	root	Declared QML id; component context access is valid at runtime.
-ui/ColumnPane.qml	351	root	Declared QML id; component context access is valid at runtime.
-ui/ColumnPane.qml	356	dragSession	Declared QML id; component context access is valid at runtime.
-ui/ColumnPane.qml	424	root	Declared QML id; component context access is valid at runtime.
-ui/ColumnPane.qml	425	root	Declared QML id; component context access is valid at runtime.
-ui/ColumnPane.qml	425	root	Declared QML id; component context access is valid at runtime.
-ui/ColumnPane.qml	426	root	Declared QML id; component context access is valid at runtime.
-ui/ColumnPane.qml	426	root	Declared QML id; component context access is valid at runtime.
-ui/ColumnPane.qml	426	root	Declared QML id; component context access is valid at runtime.
-ui/ColumnPane.qml	427	root	Declared QML id; component context access is valid at runtime.
-ui/ColumnPane.qml	427	root	Declared QML id; component context access is valid at runtime.
-ui/ColumnPane.qml	428	root	Declared QML id; component context access is valid at runtime.
-ui/ColumnPane.qml	429	root	Declared QML id; component context access is valid at runtime.
+ui/ColumnPane.qml	351	index	Declared QML property; enclosing component context supplies it.
+ui/ColumnPane.qml	352	root	Declared QML id; component context access is valid at runtime.
+ui/ColumnPane.qml	352	root	Declared QML id; component context access is valid at runtime.
+ui/ColumnPane.qml	352	index	Declared QML property; enclosing component context supplies it.
+ui/ColumnPane.qml	355	root	Declared QML id; component context access is valid at runtime.
+ui/ColumnPane.qml	355	index	Declared QML property; enclosing component context supplies it.
+ui/ColumnPane.qml	357	root	Declared QML id; component context access is valid at runtime.
+ui/ColumnPane.qml	357	root	Declared QML id; component context access is valid at runtime.
+ui/ColumnPane.qml	357	index	Declared QML property; enclosing component context supplies it.
+ui/ColumnPane.qml	359	root	Declared QML id; component context access is valid at runtime.
+ui/ColumnPane.qml	359	root	Declared QML id; component context access is valid at runtime.
+ui/ColumnPane.qml	359	index	Declared QML property; enclosing component context supplies it.
+ui/ColumnPane.qml	364	dragSession	Declared QML id; component context access is valid at runtime.
+ui/ColumnPane.qml	432	root	Declared QML id; component context access is valid at runtime.
+ui/ColumnPane.qml	433	root	Declared QML id; component context access is valid at runtime.
+ui/ColumnPane.qml	433	root	Declared QML id; component context access is valid at runtime.
+ui/ColumnPane.qml	434	root	Declared QML id; component context access is valid at runtime.
+ui/ColumnPane.qml	434	root	Declared QML id; component context access is valid at runtime.
+ui/ColumnPane.qml	434	root	Declared QML id; component context access is valid at runtime.
+ui/ColumnPane.qml	435	root	Declared QML id; component context access is valid at runtime.
+ui/ColumnPane.qml	435	root	Declared QML id; component context access is valid at runtime.
+ui/ColumnPane.qml	436	root	Declared QML id; component context access is valid at runtime.
+ui/ColumnPane.qml	437	root	Declared QML id; component context access is valid at runtime.
+ui/ColumnPane.qml	448	root	Declared QML id; component context access is valid at runtime.
+ui/ColumnPane.qml	449	root	Declared QML id; component context access is valid at runtime.
 ui/ColumnRow.qml	214	root	Declared QML id; component context access is valid at runtime.
 ui/ColumnRow.qml	214	root	Declared QML id; component context access is valid at runtime.
 ui/ColumnRow.qml	215	root	Declared QML id; component context access is valid at runtime.
@@ -399,10 +386,6 @@ ui/Glass.qml	37	root	Declared QML id; component context access is valid at runti
 ui/Glass.qml	39	root	Declared QML id; component context access is valid at runtime.
 ui/Glass.qml	40	root	Declared QML id; component context access is valid at runtime.
 ui/GridArea.qml	223	root	Declared QML id; component context access is valid at runtime.
-ui/GridArea.qml	229	root	Declared QML id; component context access is valid at runtime.
-ui/GridArea.qml	231	cursorMark	Declared QML id; component context access is valid at runtime.
-ui/GridArea.qml	231	root	Declared QML id; component context access is valid at runtime.
-ui/GridArea.qml	232	root	Declared QML id; component context access is valid at runtime.
 ui/GridArea.qml	233	root	Declared QML id; component context access is valid at runtime.
 ui/GridArea.qml	233	root	Declared QML id; component context access is valid at runtime.
 ui/GridArea.qml	234	cursorMark	Declared QML id; component context access is valid at runtime.
@@ -429,20 +412,25 @@ ui/GridArea.qml	252	root	Declared QML id; component context access is valid at r
 ui/GridArea.qml	252	root	Declared QML id; component context access is valid at runtime.
 ui/GridArea.qml	253	root	Declared QML id; component context access is valid at runtime.
 ui/GridArea.qml	254	root	Declared QML id; component context access is valid at runtime.
+ui/GridArea.qml	229	root	Declared QML id; component context access is valid at runtime.
+ui/GridArea.qml	231	root	Declared QML id; component context access is valid at runtime.
+ui/GridArea.qml	231	cursorMark	Declared QML id; component context access is valid at runtime.
+ui/GridArea.qml	232	root	Declared QML id; component context access is valid at runtime.
 ui/GridArea.qml	267	root	Declared QML id; component context access is valid at runtime.
 ui/GridArea.qml	271	root	Declared QML id; component context access is valid at runtime.
 ui/GridArea.qml	271	root	Declared QML id; component context access is valid at runtime.
 ui/GridArea.qml	271	root	Declared QML id; component context access is valid at runtime.
-ui/GridArea.qml	273	root	Declared QML id; component context access is valid at runtime.
-ui/GridArea.qml	273	root	Declared QML id; component context access is valid at runtime.
-ui/GridArea.qml	275	root	Declared QML id; component context access is valid at runtime.
+ui/GridArea.qml	274	root	Declared QML id; component context access is valid at runtime.
+ui/GridArea.qml	276	root	Declared QML id; component context access is valid at runtime.
 ui/GridArea.qml	276	root	Declared QML id; component context access is valid at runtime.
 ui/GridArea.qml	278	root	Declared QML id; component context access is valid at runtime.
-ui/GridArea.qml	279	dragSession	Declared QML id; component context access is valid at runtime.
 ui/GridArea.qml	279	root	Declared QML id; component context access is valid at runtime.
-ui/GridArea.qml	280	root	Declared QML id; component context access is valid at runtime.
-ui/GridArea.qml	289	dragSession	Declared QML id; component context access is valid at runtime.
-ui/GridArea.qml	389	root	Declared QML id; component context access is valid at runtime.
+ui/GridArea.qml	281	root	Declared QML id; component context access is valid at runtime.
+ui/GridArea.qml	282	root	Declared QML id; component context access is valid at runtime.
+ui/GridArea.qml	282	dragSession	Declared QML id; component context access is valid at runtime.
+ui/GridArea.qml	283	root	Declared QML id; component context access is valid at runtime.
+ui/GridArea.qml	292	dragSession	Declared QML id; component context access is valid at runtime.
+ui/GridArea.qml	392	root	Declared QML id; component context access is valid at runtime.
 ui/GridTile.qml	168	nameLabel	Declared QML id; component context access is valid at runtime.
 ui/GridTile.qml	170	nameLabel	Declared QML id; component context access is valid at runtime.
 ui/GridTile.qml	170	nameLabel	Declared QML id; component context access is valid at runtime.
@@ -1154,13 +1142,7 @@ ui/KindStack.qml	30	root	Declared QML id; component context access is valid at r
 ui/KindStack.qml	30	root	Declared QML id; component context access is valid at runtime.
 ui/KindStack.qml	31	root	Declared QML id; component context access is valid at runtime.
 ui/KindStack.qml	37	root	Declared QML id; component context access is valid at runtime.
-ui/List.qml	110	root	Declared QML id; component context access is valid at runtime.
-ui/List.qml	110	root	Declared QML id; component context access is valid at runtime.
-ui/List.qml	112	root	Declared QML id; component context access is valid at runtime.
-ui/List.qml	116	root	Declared QML id; component context access is valid at runtime.
 ui/List.qml	119	root	Declared QML id; component context access is valid at runtime.
-ui/List.qml	122	cursorMark	Declared QML id; component context access is valid at runtime.
-ui/List.qml	122	root	Declared QML id; component context access is valid at runtime.
 ui/List.qml	123	cursorMark	Declared QML id; component context access is valid at runtime.
 ui/List.qml	125	root	Declared QML id; component context access is valid at runtime.
 ui/List.qml	126	root	Declared QML id; component context access is valid at runtime.
@@ -1195,24 +1177,32 @@ ui/List.qml	156	dragSession	Declared QML id; component context access is valid a
 ui/List.qml	157	dragSession	Declared QML id; component context access is valid at runtime.
 ui/List.qml	159	root	Declared QML id; component context access is valid at runtime.
 ui/List.qml	160	root	Declared QML id; component context access is valid at runtime.
+ui/List.qml	110	root	Declared QML id; component context access is valid at runtime.
+ui/List.qml	110	root	Declared QML id; component context access is valid at runtime.
+ui/List.qml	112	root	Declared QML id; component context access is valid at runtime.
+ui/List.qml	116	root	Declared QML id; component context access is valid at runtime.
+ui/List.qml	122	root	Declared QML id; component context access is valid at runtime.
+ui/List.qml	122	cursorMark	Declared QML id; component context access is valid at runtime.
 ui/List.qml	165	root	Declared QML id; component context access is valid at runtime.
 ui/List.qml	176	root	Declared QML id; component context access is valid at runtime.
+ui/List.qml	179	root	Declared QML id; component context access is valid at runtime.
 ui/List.qml	179	listingIndex	Declared QML property; enclosing component context supplies it.
 ui/List.qml	179	root	Declared QML id; component context access is valid at runtime.
 ui/List.qml	179	root	Declared QML id; component context access is valid at runtime.
-ui/List.qml	179	root	Declared QML id; component context access is valid at runtime.
-ui/List.qml	181	listingIndex	Declared QML property; enclosing component context supplies it.
-ui/List.qml	181	root	Declared QML id; component context access is valid at runtime.
-ui/List.qml	181	root	Declared QML id; component context access is valid at runtime.
-ui/List.qml	183	listingIndex	Declared QML property; enclosing component context supplies it.
-ui/List.qml	183	root	Declared QML id; component context access is valid at runtime.
+ui/List.qml	182	listingIndex	Declared QML property; enclosing component context supplies it.
+ui/List.qml	182	root	Declared QML id; component context access is valid at runtime.
 ui/List.qml	184	listingIndex	Declared QML property; enclosing component context supplies it.
 ui/List.qml	184	root	Declared QML id; component context access is valid at runtime.
-ui/List.qml	185	root	Declared QML id; component context access is valid at runtime.
-ui/List.qml	186	dragSession	Declared QML id; component context access is valid at runtime.
+ui/List.qml	184	root	Declared QML id; component context access is valid at runtime.
+ui/List.qml	186	root	Declared QML id; component context access is valid at runtime.
 ui/List.qml	186	listingIndex	Declared QML property; enclosing component context supplies it.
-ui/List.qml	192	dragSession	Declared QML id; component context access is valid at runtime.
-ui/List.qml	202	root	Declared QML id; component context access is valid at runtime.
+ui/List.qml	187	listingIndex	Declared QML property; enclosing component context supplies it.
+ui/List.qml	187	root	Declared QML id; component context access is valid at runtime.
+ui/List.qml	188	root	Declared QML id; component context access is valid at runtime.
+ui/List.qml	189	listingIndex	Declared QML property; enclosing component context supplies it.
+ui/List.qml	189	dragSession	Declared QML id; component context access is valid at runtime.
+ui/List.qml	195	dragSession	Declared QML id; component context access is valid at runtime.
+ui/List.qml	205	root	Declared QML id; component context access is valid at runtime.
 ui/MarkdownBlockView.qml	54	view	Declared QML id; component context access is valid at runtime.
 ui/MarkdownBlockView.qml	55	view	Declared QML id; component context access is valid at runtime.
 ui/MarkdownBlockView.qml	56	view	Declared QML id; component context access is valid at runtime.
@@ -2423,8 +2413,80 @@ ui/RunCard.qml	258	root	Declared QML id; component context access is valid at ru
 ui/RunCard.qml	259	root	Declared QML id; component context access is valid at runtime.
 ui/RunCard.qml	260	root	Declared QML id; component context access is valid at runtime.
 # profile quickshell-present
-ui/ColumnPane.qml	440	root	Declared QML id; the loading signal crosses its component context and is exercised by columnsmoves.
-ui/ColumnPane.qml	441	root	Declared QML id; the loading signal crosses its component context and is exercised by columnsmoves.
+ui/ColumnPane.qml	250	view	Declared QML id; component context access is valid at runtime.
+ui/ColumnPane.qml	251	root	Declared QML id; component context access is valid at runtime.
+ui/ColumnPane.qml	294	root	Declared QML id; component context access is valid at runtime.
+ui/ColumnPane.qml	294	root	Declared QML id; component context access is valid at runtime.
+ui/ColumnPane.qml	302	cursorMark	Declared QML id; component context access is valid at runtime.
+ui/ColumnPane.qml	304	view	Declared QML id; component context access is valid at runtime.
+ui/ColumnPane.qml	305	view	Declared QML id; component context access is valid at runtime.
+ui/ColumnPane.qml	308	root	Declared QML id; component context access is valid at runtime.
+ui/ColumnPane.qml	308	root	Declared QML id; component context access is valid at runtime.
+ui/ColumnPane.qml	308	root	Declared QML id; component context access is valid at runtime.
+ui/ColumnPane.qml	308	root	Declared QML id; component context access is valid at runtime.
+ui/ColumnPane.qml	309	root	Declared QML id; component context access is valid at runtime.
+ui/ColumnPane.qml	309	root	Declared QML id; component context access is valid at runtime.
+ui/ColumnPane.qml	310	root	Declared QML id; component context access is valid at runtime.
+ui/ColumnPane.qml	311	root	Declared QML id; component context access is valid at runtime.
+ui/ColumnPane.qml	311	root	Declared QML id; component context access is valid at runtime.
+ui/ColumnPane.qml	312	root	Declared QML id; component context access is valid at runtime.
+ui/ColumnPane.qml	314	root	Declared QML id; component context access is valid at runtime.
+ui/ColumnPane.qml	314	root	Declared QML id; component context access is valid at runtime.
+ui/ColumnPane.qml	314	root	Declared QML id; component context access is valid at runtime.
+ui/ColumnPane.qml	314	root	Declared QML id; component context access is valid at runtime.
+ui/ColumnPane.qml	316	root	Declared QML id; component context access is valid at runtime.
+ui/ColumnPane.qml	316	root	Declared QML id; component context access is valid at runtime.
+ui/ColumnPane.qml	317	dragSession	Declared QML id; component context access is valid at runtime.
+ui/ColumnPane.qml	317	dragSession	Declared QML id; component context access is valid at runtime.
+ui/ColumnPane.qml	318	dragSession	Declared QML id; component context access is valid at runtime.
+ui/ColumnPane.qml	319	dragSession	Declared QML id; component context access is valid at runtime.
+ui/ColumnPane.qml	321	root	Declared QML id; component context access is valid at runtime.
+ui/ColumnPane.qml	321	root	Declared QML id; component context access is valid at runtime.
+ui/ColumnPane.qml	322	root	Declared QML id; component context access is valid at runtime.
+ui/ColumnPane.qml	324	root	Declared QML id; component context access is valid at runtime.
+ui/ColumnPane.qml	325	root	Declared QML id; component context access is valid at runtime.
+ui/ColumnPane.qml	325	root	Declared QML id; component context access is valid at runtime.
+ui/ColumnPane.qml	325	renameLoader	Declared QML id; component context access is valid at runtime.
+ui/ColumnPane.qml	325	renameLoader	Declared QML id; component context access is valid at runtime.
+ui/ColumnPane.qml	325	root	Declared QML id; component context access is valid at runtime.
+ui/ColumnPane.qml	327	root	Declared QML id; component context access is valid at runtime.
+ui/ColumnPane.qml	327	root	Declared QML id; component context access is valid at runtime.
+ui/ColumnPane.qml	299	root	Declared QML id; component context access is valid at runtime.
+ui/ColumnPane.qml	299	cursorMark	Declared QML id; component context access is valid at runtime.
+ui/ColumnPane.qml	300	root	Declared QML id; component context access is valid at runtime.
+ui/ColumnPane.qml	301	root	Declared QML id; component context access is valid at runtime.
+ui/ColumnPane.qml	336	root	Declared QML id; component context access is valid at runtime.
+ui/ColumnPane.qml	338	root	Declared QML id; component context access is valid at runtime.
+ui/ColumnPane.qml	341	root	Declared QML id; component context access is valid at runtime.
+ui/ColumnPane.qml	344	root	Declared QML id; component context access is valid at runtime.
+ui/ColumnPane.qml	346	root	Declared QML id; component context access is valid at runtime.
+ui/ColumnPane.qml	348	root	Declared QML id; component context access is valid at runtime.
+ui/ColumnPane.qml	351	root	Declared QML id; component context access is valid at runtime.
+ui/ColumnPane.qml	351	index	Declared QML property; enclosing component context supplies it.
+ui/ColumnPane.qml	352	root	Declared QML id; component context access is valid at runtime.
+ui/ColumnPane.qml	352	root	Declared QML id; component context access is valid at runtime.
+ui/ColumnPane.qml	352	index	Declared QML property; enclosing component context supplies it.
+ui/ColumnPane.qml	355	root	Declared QML id; component context access is valid at runtime.
+ui/ColumnPane.qml	355	index	Declared QML property; enclosing component context supplies it.
+ui/ColumnPane.qml	357	root	Declared QML id; component context access is valid at runtime.
+ui/ColumnPane.qml	357	root	Declared QML id; component context access is valid at runtime.
+ui/ColumnPane.qml	357	index	Declared QML property; enclosing component context supplies it.
+ui/ColumnPane.qml	359	root	Declared QML id; component context access is valid at runtime.
+ui/ColumnPane.qml	359	root	Declared QML id; component context access is valid at runtime.
+ui/ColumnPane.qml	359	index	Declared QML property; enclosing component context supplies it.
+ui/ColumnPane.qml	364	dragSession	Declared QML id; component context access is valid at runtime.
+ui/ColumnPane.qml	432	root	Declared QML id; component context access is valid at runtime.
+ui/ColumnPane.qml	433	root	Declared QML id; component context access is valid at runtime.
+ui/ColumnPane.qml	433	root	Declared QML id; component context access is valid at runtime.
+ui/ColumnPane.qml	434	root	Declared QML id; component context access is valid at runtime.
+ui/ColumnPane.qml	434	root	Declared QML id; component context access is valid at runtime.
+ui/ColumnPane.qml	434	root	Declared QML id; component context access is valid at runtime.
+ui/ColumnPane.qml	435	root	Declared QML id; component context access is valid at runtime.
+ui/ColumnPane.qml	435	root	Declared QML id; component context access is valid at runtime.
+ui/ColumnPane.qml	436	root	Declared QML id; component context access is valid at runtime.
+ui/ColumnPane.qml	437	root	Declared QML id; component context access is valid at runtime.
+ui/ColumnPane.qml	448	root	Declared QML id; component context access is valid at runtime.
+ui/ColumnPane.qml	449	root	Declared QML id; component context access is valid at runtime.
 ui/ColumnsArea.qml	422	neighbourLanding	Declared QML id; the loading signal crosses its component context and is exercised by columnsmoves.
 ui/ColumnsArea.qml	422	root	Declared QML id; the loading signal crosses its component context and is exercised by columnsmoves.
 ui/ColumnsArea.qml	451	neighbourLanding	Declared QML id; the loading signal crosses its component context and is exercised by columnsmoves.
@@ -2582,77 +2644,6 @@ ui/CodeLines.qml	232	root	Declared QML id; Source and fence components read thei
 ui/CodeLines.qml	235	root	Declared QML id; Source and fence components read their creation context.
 ui/CodeLines.qml	237	root	Declared QML id; Source and fence components read their creation context.
 ui/CodeLines.qml	239	root	Declared QML id; Source and fence components read their creation context.
-ui/ColumnPane.qml	250	view	Declared QML id or delegate property; component context access is valid at runtime.
-ui/ColumnPane.qml	251	root	Declared QML id or delegate property; component context access is valid at runtime.
-ui/ColumnPane.qml	289	root	Declared QML id or delegate property; component context access is valid at runtime.
-ui/ColumnPane.qml	289	root	Declared QML id or delegate property; component context access is valid at runtime.
-ui/ColumnPane.qml	294	cursorMark	Declared QML id or delegate property; component context access is valid at runtime.
-ui/ColumnPane.qml	294	root	Declared QML id or delegate property; component context access is valid at runtime.
-ui/ColumnPane.qml	295	root	Declared QML id or delegate property; component context access is valid at runtime.
-ui/ColumnPane.qml	296	root	Declared QML id or delegate property; component context access is valid at runtime.
-ui/ColumnPane.qml	297	cursorMark	Declared QML id or delegate property; component context access is valid at runtime.
-ui/ColumnPane.qml	299	view	Declared QML id or delegate property; component context access is valid at runtime.
-ui/ColumnPane.qml	300	view	Declared QML id or delegate property; component context access is valid at runtime.
-ui/ColumnPane.qml	303	root	Declared QML id or delegate property; component context access is valid at runtime.
-ui/ColumnPane.qml	303	root	Declared QML id or delegate property; component context access is valid at runtime.
-ui/ColumnPane.qml	303	root	Declared QML id or delegate property; component context access is valid at runtime.
-ui/ColumnPane.qml	303	root	Declared QML id or delegate property; component context access is valid at runtime.
-ui/ColumnPane.qml	304	root	Declared QML id or delegate property; component context access is valid at runtime.
-ui/ColumnPane.qml	304	root	Declared QML id or delegate property; component context access is valid at runtime.
-ui/ColumnPane.qml	305	root	Declared QML id or delegate property; component context access is valid at runtime.
-ui/ColumnPane.qml	306	root	Declared QML id or delegate property; component context access is valid at runtime.
-ui/ColumnPane.qml	306	root	Declared QML id or delegate property; component context access is valid at runtime.
-ui/ColumnPane.qml	307	root	Declared QML id or delegate property; component context access is valid at runtime.
-ui/ColumnPane.qml	309	root	Declared QML id or delegate property; component context access is valid at runtime.
-ui/ColumnPane.qml	309	root	Declared QML id or delegate property; component context access is valid at runtime.
-ui/ColumnPane.qml	309	root	Declared QML id or delegate property; component context access is valid at runtime.
-ui/ColumnPane.qml	309	root	Declared QML id or delegate property; component context access is valid at runtime.
-ui/ColumnPane.qml	311	root	Declared QML id or delegate property; component context access is valid at runtime.
-ui/ColumnPane.qml	311	root	Declared QML id or delegate property; component context access is valid at runtime.
-ui/ColumnPane.qml	312	dragSession	Declared QML id or delegate property; component context access is valid at runtime.
-ui/ColumnPane.qml	312	dragSession	Declared QML id or delegate property; component context access is valid at runtime.
-ui/ColumnPane.qml	313	dragSession	Declared QML id or delegate property; component context access is valid at runtime.
-ui/ColumnPane.qml	314	dragSession	Declared QML id or delegate property; component context access is valid at runtime.
-ui/ColumnPane.qml	316	root	Declared QML id or delegate property; component context access is valid at runtime.
-ui/ColumnPane.qml	316	root	Declared QML id or delegate property; component context access is valid at runtime.
-ui/ColumnPane.qml	317	root	Declared QML id or delegate property; component context access is valid at runtime.
-ui/ColumnPane.qml	319	root	Declared QML id or delegate property; component context access is valid at runtime.
-ui/ColumnPane.qml	320	renameLoader	Declared QML id or delegate property; component context access is valid at runtime.
-ui/ColumnPane.qml	320	renameLoader	Declared QML id or delegate property; component context access is valid at runtime.
-ui/ColumnPane.qml	320	root	Declared QML id or delegate property; component context access is valid at runtime.
-ui/ColumnPane.qml	320	root	Declared QML id or delegate property; component context access is valid at runtime.
-ui/ColumnPane.qml	320	root	Declared QML id or delegate property; component context access is valid at runtime.
-ui/ColumnPane.qml	322	root	Declared QML id or delegate property; component context access is valid at runtime.
-ui/ColumnPane.qml	322	root	Declared QML id or delegate property; component context access is valid at runtime.
-ui/ColumnPane.qml	331	root	Declared QML id or delegate property; component context access is valid at runtime.
-ui/ColumnPane.qml	333	root	Declared QML id or delegate property; component context access is valid at runtime.
-ui/ColumnPane.qml	336	root	Declared QML id or delegate property; component context access is valid at runtime.
-ui/ColumnPane.qml	338	root	Declared QML id or delegate property; component context access is valid at runtime.
-ui/ColumnPane.qml	340	root	Declared QML id or delegate property; component context access is valid at runtime.
-ui/ColumnPane.qml	343	index	Declared QML id or delegate property; component context access is valid at runtime.
-ui/ColumnPane.qml	343	root	Declared QML id or delegate property; component context access is valid at runtime.
-ui/ColumnPane.qml	344	index	Declared QML id or delegate property; component context access is valid at runtime.
-ui/ColumnPane.qml	344	root	Declared QML id or delegate property; component context access is valid at runtime.
-ui/ColumnPane.qml	344	root	Declared QML id or delegate property; component context access is valid at runtime.
-ui/ColumnPane.qml	347	index	Declared QML id or delegate property; component context access is valid at runtime.
-ui/ColumnPane.qml	347	root	Declared QML id or delegate property; component context access is valid at runtime.
-ui/ColumnPane.qml	349	index	Declared QML id or delegate property; component context access is valid at runtime.
-ui/ColumnPane.qml	349	root	Declared QML id or delegate property; component context access is valid at runtime.
-ui/ColumnPane.qml	349	root	Declared QML id or delegate property; component context access is valid at runtime.
-ui/ColumnPane.qml	351	index	Declared QML id or delegate property; component context access is valid at runtime.
-ui/ColumnPane.qml	351	root	Declared QML id or delegate property; component context access is valid at runtime.
-ui/ColumnPane.qml	351	root	Declared QML id or delegate property; component context access is valid at runtime.
-ui/ColumnPane.qml	356	dragSession	Declared QML id or delegate property; component context access is valid at runtime.
-ui/ColumnPane.qml	424	root	Declared QML id or delegate property; component context access is valid at runtime.
-ui/ColumnPane.qml	425	root	Declared QML id or delegate property; component context access is valid at runtime.
-ui/ColumnPane.qml	425	root	Declared QML id or delegate property; component context access is valid at runtime.
-ui/ColumnPane.qml	426	root	Declared QML id or delegate property; component context access is valid at runtime.
-ui/ColumnPane.qml	426	root	Declared QML id or delegate property; component context access is valid at runtime.
-ui/ColumnPane.qml	426	root	Declared QML id or delegate property; component context access is valid at runtime.
-ui/ColumnPane.qml	427	root	Declared QML id or delegate property; component context access is valid at runtime.
-ui/ColumnPane.qml	427	root	Declared QML id or delegate property; component context access is valid at runtime.
-ui/ColumnPane.qml	428	root	Declared QML id or delegate property; component context access is valid at runtime.
-ui/ColumnPane.qml	429	root	Declared QML id or delegate property; component context access is valid at runtime.
 ui/ColumnRow.qml	214	root	Declared QML id; component context access is valid at runtime.
 ui/ColumnRow.qml	214	root	Declared QML id; component context access is valid at runtime.
 ui/ColumnRow.qml	215	root	Declared QML id; component context access is valid at runtime.
@@ -2813,21 +2804,23 @@ ui/FlashDriveRows.qml	99	root	Declared QML id; component context access is valid
 ui/FlashDriveRows.qml	104	row	Declared QML property; enclosing component context supplies it.
 ui/FlashDriveRows.qml	110	row	Declared QML property; enclosing component context supplies it.
 ui/GridArea.qml	223	root	Declared QML id; component context access is valid at runtime.
-ui/GridArea.qml	229	root	Declared QML id; component context access is valid at runtime.
-ui/GridArea.qml	231	root	Declared QML id; component context access is valid at runtime.
-ui/GridArea.qml	231	cursorMark	Declared QML id; component context access is valid at runtime.
 ui/GridArea.qml	233	root	Declared QML id; component context access is valid at runtime.
 ui/GridArea.qml	233	root	Declared QML id; component context access is valid at runtime.
-ui/GridArea.qml	235	root	Declared QML id; component context access is valid at runtime.
 ui/GridArea.qml	234	cursorMark	Declared QML id; component context access is valid at runtime.
-ui/GridArea.qml	245	root	Declared QML id; component context access is valid at runtime.
-ui/GridArea.qml	247	root	Declared QML id; component context access is valid at runtime.
-ui/GridArea.qml	247	root	Declared QML id; component context access is valid at runtime.
-ui/GridArea.qml	247	root	Declared QML id; component context access is valid at runtime.
+ui/GridArea.qml	235	root	Declared QML id; component context access is valid at runtime.
+ui/GridArea.qml	236	root	Declared QML id; component context access is valid at runtime.
+ui/GridArea.qml	237	root	Declared QML id; component context access is valid at runtime.
+ui/GridArea.qml	239	root	Declared QML id; component context access is valid at runtime.
+ui/GridArea.qml	240	root	Declared QML id; component context access is valid at runtime.
+ui/GridArea.qml	241	root	Declared QML id; component context access is valid at runtime.
 ui/GridArea.qml	242	dragSession	Declared QML id; component context access is valid at runtime.
 ui/GridArea.qml	242	dragSession	Declared QML id; component context access is valid at runtime.
 ui/GridArea.qml	243	dragSession	Declared QML id; component context access is valid at runtime.
 ui/GridArea.qml	244	dragSession	Declared QML id; component context access is valid at runtime.
+ui/GridArea.qml	245	root	Declared QML id; component context access is valid at runtime.
+ui/GridArea.qml	247	root	Declared QML id; component context access is valid at runtime.
+ui/GridArea.qml	247	root	Declared QML id; component context access is valid at runtime.
+ui/GridArea.qml	247	root	Declared QML id; component context access is valid at runtime.
 ui/GridArea.qml	248	root	Declared QML id; component context access is valid at runtime.
 ui/GridArea.qml	248	root	Declared QML id; component context access is valid at runtime.
 ui/GridArea.qml	248	root	Declared QML id; component context access is valid at runtime.
@@ -2837,26 +2830,25 @@ ui/GridArea.qml	252	root	Declared QML id; component context access is valid at r
 ui/GridArea.qml	252	root	Declared QML id; component context access is valid at runtime.
 ui/GridArea.qml	253	root	Declared QML id; component context access is valid at runtime.
 ui/GridArea.qml	254	root	Declared QML id; component context access is valid at runtime.
+ui/GridArea.qml	229	root	Declared QML id; component context access is valid at runtime.
+ui/GridArea.qml	231	root	Declared QML id; component context access is valid at runtime.
+ui/GridArea.qml	231	cursorMark	Declared QML id; component context access is valid at runtime.
+ui/GridArea.qml	232	root	Declared QML id; component context access is valid at runtime.
 ui/GridArea.qml	267	root	Declared QML id; component context access is valid at runtime.
 ui/GridArea.qml	271	root	Declared QML id; component context access is valid at runtime.
 ui/GridArea.qml	271	root	Declared QML id; component context access is valid at runtime.
 ui/GridArea.qml	271	root	Declared QML id; component context access is valid at runtime.
-ui/GridArea.qml	273	root	Declared QML id; component context access is valid at runtime.
-ui/GridArea.qml	273	root	Declared QML id; component context access is valid at runtime.
-ui/GridArea.qml	275	root	Declared QML id; component context access is valid at runtime.
+ui/GridArea.qml	274	root	Declared QML id; component context access is valid at runtime.
 ui/GridArea.qml	276	root	Declared QML id; component context access is valid at runtime.
-ui/GridArea.qml	232	root	Declared QML id; component context access is valid at runtime.
+ui/GridArea.qml	276	root	Declared QML id; component context access is valid at runtime.
 ui/GridArea.qml	278	root	Declared QML id; component context access is valid at runtime.
 ui/GridArea.qml	279	root	Declared QML id; component context access is valid at runtime.
-ui/GridArea.qml	236	root	Declared QML id; component context access is valid at runtime.
-ui/GridArea.qml	237	root	Declared QML id; component context access is valid at runtime.
-ui/GridArea.qml	239	root	Declared QML id; component context access is valid at runtime.
-ui/GridArea.qml	240	root	Declared QML id; component context access is valid at runtime.
-ui/GridArea.qml	279	dragSession	Declared QML id; component context access is valid at runtime.
-ui/GridArea.qml	241	root	Declared QML id; component context access is valid at runtime.
-ui/GridArea.qml	289	dragSession	Declared QML id; component context access is valid at runtime.
-ui/GridArea.qml	280	root	Declared QML id; component context access is valid at runtime.
-ui/GridArea.qml	389	root	Declared QML id; component context access is valid at runtime.
+ui/GridArea.qml	281	root	Declared QML id; component context access is valid at runtime.
+ui/GridArea.qml	282	root	Declared QML id; component context access is valid at runtime.
+ui/GridArea.qml	282	dragSession	Declared QML id; component context access is valid at runtime.
+ui/GridArea.qml	283	root	Declared QML id; component context access is valid at runtime.
+ui/GridArea.qml	292	dragSession	Declared QML id; component context access is valid at runtime.
+ui/GridArea.qml	392	root	Declared QML id; component context access is valid at runtime.
 ui/GridTile.qml	170	nameLabel	Declared QML id; component context access is valid at runtime.
 ui/GridTile.qml	170	nameLabel	Declared QML id; component context access is valid at runtime.
 ui/GridTile.qml	170	nameLabel	Declared QML id; component context access is valid at runtime.
@@ -2941,13 +2933,7 @@ ui/KindStack.qml	30	root	Declared QML id; component context access is valid at r
 ui/KindStack.qml	30	root	Declared QML id; component context access is valid at runtime.
 ui/KindStack.qml	31	root	Declared QML id; component context access is valid at runtime.
 ui/KindStack.qml	37	root	Declared QML id; component context access is valid at runtime.
-ui/List.qml	110	root	Declared QML id; component context access is valid at runtime.
-ui/List.qml	110	root	Declared QML id; component context access is valid at runtime.
-ui/List.qml	112	root	Declared QML id; component context access is valid at runtime.
-ui/List.qml	116	root	Declared QML id; component context access is valid at runtime.
 ui/List.qml	119	root	Declared QML id; component context access is valid at runtime.
-ui/List.qml	122	root	Declared QML id; component context access is valid at runtime.
-ui/List.qml	122	cursorMark	Declared QML id; component context access is valid at runtime.
 ui/List.qml	123	cursorMark	Declared QML id; component context access is valid at runtime.
 ui/List.qml	125	root	Declared QML id; component context access is valid at runtime.
 ui/List.qml	126	root	Declared QML id; component context access is valid at runtime.
@@ -2982,24 +2968,32 @@ ui/List.qml	156	dragSession	Declared QML id; component context access is valid a
 ui/List.qml	157	dragSession	Declared QML id; component context access is valid at runtime.
 ui/List.qml	159	root	Declared QML id; component context access is valid at runtime.
 ui/List.qml	160	root	Declared QML id; component context access is valid at runtime.
+ui/List.qml	110	root	Declared QML id; component context access is valid at runtime.
+ui/List.qml	110	root	Declared QML id; component context access is valid at runtime.
+ui/List.qml	112	root	Declared QML id; component context access is valid at runtime.
+ui/List.qml	116	root	Declared QML id; component context access is valid at runtime.
+ui/List.qml	122	root	Declared QML id; component context access is valid at runtime.
+ui/List.qml	122	cursorMark	Declared QML id; component context access is valid at runtime.
 ui/List.qml	165	root	Declared QML id; component context access is valid at runtime.
 ui/List.qml	176	root	Declared QML id; component context access is valid at runtime.
 ui/List.qml	179	root	Declared QML id; component context access is valid at runtime.
-ui/List.qml	179	root	Declared QML id; component context access is valid at runtime.
-ui/List.qml	179	root	Declared QML id; component context access is valid at runtime.
 ui/List.qml	179	listingIndex	Declared QML property; enclosing component context supplies it.
-ui/List.qml	181	listingIndex	Declared QML property; enclosing component context supplies it.
-ui/List.qml	181	root	Declared QML id; component context access is valid at runtime.
-ui/List.qml	181	root	Declared QML id; component context access is valid at runtime.
-ui/List.qml	183	root	Declared QML id; component context access is valid at runtime.
-ui/List.qml	183	listingIndex	Declared QML property; enclosing component context supplies it.
+ui/List.qml	179	root	Declared QML id; component context access is valid at runtime.
+ui/List.qml	179	root	Declared QML id; component context access is valid at runtime.
+ui/List.qml	182	listingIndex	Declared QML property; enclosing component context supplies it.
+ui/List.qml	182	root	Declared QML id; component context access is valid at runtime.
 ui/List.qml	184	listingIndex	Declared QML property; enclosing component context supplies it.
 ui/List.qml	184	root	Declared QML id; component context access is valid at runtime.
-ui/List.qml	185	root	Declared QML id; component context access is valid at runtime.
+ui/List.qml	184	root	Declared QML id; component context access is valid at runtime.
+ui/List.qml	186	root	Declared QML id; component context access is valid at runtime.
 ui/List.qml	186	listingIndex	Declared QML property; enclosing component context supplies it.
-ui/List.qml	186	dragSession	Declared QML id; component context access is valid at runtime.
-ui/List.qml	192	dragSession	Declared QML id; component context access is valid at runtime.
-ui/List.qml	202	root	Declared QML id; component context access is valid at runtime.
+ui/List.qml	187	listingIndex	Declared QML property; enclosing component context supplies it.
+ui/List.qml	187	root	Declared QML id; component context access is valid at runtime.
+ui/List.qml	188	root	Declared QML id; component context access is valid at runtime.
+ui/List.qml	189	listingIndex	Declared QML property; enclosing component context supplies it.
+ui/List.qml	189	dragSession	Declared QML id; component context access is valid at runtime.
+ui/List.qml	195	dragSession	Declared QML id; component context access is valid at runtime.
+ui/List.qml	205	root	Declared QML id; component context access is valid at runtime.
 ui/MarkdownBlockView.qml	54	view	Declared QML id; component context access is valid at runtime.
 ui/MarkdownBlockView.qml	55	view	Declared QML id; component context access is valid at runtime.
 ui/MarkdownBlockView.qml	56	view	Declared QML id; component context access is valid at runtime.

@@ -69,6 +69,7 @@ DialogField 1.0 DialogField.qml
 DialogHeader 1.0 DialogHeader.qml
 DialogScrim 1.0 DialogScrim.qml
 DialogTitle 1.0 DialogTitle.qml
+ActionWheel 1.0 ActionWheel.qml
 Divider 1.0 Divider.qml
 EscapeHint 1.0 EscapeHint.qml
 ContextMenu 1.0 ContextMenu.qml
