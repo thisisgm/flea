@@ -48,7 +48,11 @@ fn g70_dual_escape_returns_from_tabbed_chrome(cx: &mut TestAppContext) {
                     "G70_TAB_REACHED_CHROME"
                 );
                 let chrome = shell.chrome.view.as_ref().unwrap().read(cx);
-                let glyph = if side == 0 { 9 } else { 1 };
+                let glyph = if side == 0 {
+                    9
+                } else {
+                    crate::path::chrome::SIDEBAR
+                };
                 assert!(chrome.focus[glyph].is_focused(window));
                 assert_eq!(shell.keyboard.context, flea::keys::Context::Panel);
                 assert_eq!(shell.focus_side, side);

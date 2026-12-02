@@ -9,6 +9,7 @@ fn review_u07_drag_beyond_the_oracle_threshold_cannot_rearm_a_tap(cx: &mut TestA
         let path = cx.new(|cx| PathView::new(Default::default(), Box::new(Unranked), cx));
         ChromeView::new(path, Inputs {
             view: super::startup::View::List,
+            sidebar: true,
             back: false,
             up: true,
             filter: true,

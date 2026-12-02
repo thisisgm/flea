@@ -30,17 +30,7 @@ impl Render for Shell {
         if let Some(renders) = cx.try_global::<EmptyOmiShellRenders>() {
             renders.0.set(renders.0.get() + 1);
         }
-        super::glass::rail_overlay(
-            window,
-            self.launch
-                .settings
-                .data
-                .get("places")
-                .and_then(|p| p.get("autoHide"))
-                .and_then(flea::jsondoc::Json::as_bool)
-                == Some(true),
-            cx,
-        );
+        super::glass::rail_overlay(window, self.rail_mode() == crate::rail::Mode::Overlay, cx);
         self.sync_font_settings(cx);
         self.keep_midnight_wake(cx);
         self.sync_search_text();
