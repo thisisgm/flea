@@ -54,6 +54,7 @@ pub(super) fn check(cx: &mut TestAppContext, corner: f32) {
                 path,
                 path::chrome::Inputs {
                     view: crate::window::startup::View::List,
+                    sidebar: true,
                     back: true,
                     up: true,
                     filter: true,

@@ -17,6 +17,7 @@ pub(super) fn open(cx: &mut TestAppContext) -> (Entity<ChromeView>, &mut VisualT
             path,
             Inputs {
                 view: super::startup::View::List,
+                sidebar: true,
                 back: false,
                 up: true,
                 filter: true,
@@ -283,6 +284,7 @@ fn review_u07_hover_clears_when_chrome_stops_taking_input(cx: &mut TestAppContex
             path,
             Inputs {
                 view: super::startup::View::List,
+                sidebar: true,
                 back: false,
                 up: true,
                 filter: true,
