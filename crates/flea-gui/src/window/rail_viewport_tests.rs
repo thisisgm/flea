@@ -396,13 +396,11 @@ fn sidebar_toolbar_button_toggles_in_autohide_and_docked_modes(cx: &mut TestAppC
     );
     assert_eq!(s.get("inset").and_then(jsondoc::Json::as_f64), Some(256.));
 
-    // Unrelated setting write must not unpin the sidebar.
-    shell.update(cx, |shell, cx| {
-        shell.rail_state(
-            &jsondoc::parse(r#"{"hidden":true,"places":{"autoHide":true,"sidebarWidth":256}}"#)
-                .unwrap(),
-            cx,
-        )
+    // Unrelated setting write through change_settings must not unpin the sidebar.
+    cx.update(|window, cx| {
+        shell.update(cx, |shell, cx| {
+            shell.change_settings(jsondoc::parse(r#"{"hidden":true}"#).unwrap(), window, cx);
+        });
     });
     frame(cx);
     let s = jsondoc::parse(&ipc(&shell, "railState", &[], cx).stdout).unwrap();
@@ -412,7 +410,35 @@ fn sidebar_toolbar_button_toggles_in_autohide_and_docked_modes(cx: &mut TestAppC
     );
     assert_eq!(s.get("inset").and_then(jsondoc::Json::as_f64), Some(256.));
 
-    // Second click collapses it back to overlay.
+    // Switching Auto-hide off and back on through change_settings must clear the old pin.
+    cx.update(|window, cx| {
+        shell.update(cx, |shell, cx| {
+            shell.change_settings(
+                jsondoc::parse(r#"{"places":{"autoHide":false}}"#).unwrap(),
+                window,
+                cx,
+            );
+            shell.change_settings(
+                jsondoc::parse(r#"{"places":{"autoHide":true}}"#).unwrap(),
+                window,
+                cx,
+            );
+        });
+    });
+    frame(cx);
+    let s = jsondoc::parse(&ipc(&shell, "railState", &[], cx).stdout).unwrap();
+    assert_eq!(s.get("hidden").and_then(jsondoc::Json::as_bool), Some(true));
+    assert_eq!(s.get("inset").and_then(jsondoc::Json::as_f64), Some(0.));
+
+    // Pin again, then verify a second click collapses it back to overlay.
+    click_sidebar(&shell, cx);
+    let s = jsondoc::parse(&ipc(&shell, "railState", &[], cx).stdout).unwrap();
+    assert_eq!(
+        s.get("hidden").and_then(jsondoc::Json::as_bool),
+        Some(false)
+    );
+    assert_eq!(s.get("inset").and_then(jsondoc::Json::as_f64), Some(256.));
+
     click_sidebar(&shell, cx);
     let s = jsondoc::parse(&ipc(&shell, "railState", &[], cx).stdout).unwrap();
     assert_eq!(s.get("hidden").and_then(jsondoc::Json::as_bool), Some(true));
