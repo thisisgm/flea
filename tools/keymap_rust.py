@@ -97,7 +97,7 @@ def pointer_parts(press):
         parts.pop()
     button = parts.pop() if parts else ''
     if (button not in ('left', 'right', 'middle', 'back', 'forward')
-            or len(set(parts)) != len(parts) or any(p not in ('ctrl', 'shift') for p in parts)):
+            or len(set(parts)) != len(parts) or any(p not in ('ctrl', 'shift', 'alt') for p in parts)):
         raise ValueError(f'invalid pointer press: {press}')
     return button, sum(MODIFIERS[p] for p in parts), taps
 

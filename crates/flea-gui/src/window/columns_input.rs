@@ -147,6 +147,10 @@ impl Shell {
         }
         if event.button == MouseButton::Right {
             let at = (event.position.x.into(), event.position.y.into());
+            if view.slot == Slot::Active && event.modifiers.alt {
+                self.open_action_wheel_at(side, row.map(|_| index), Some(at), window, cx);
+                return;
+            }
             if view.slot == Slot::Active {
                 if row.is_some() {
                     self.open_menu_in_place(side, index, at, window, cx);

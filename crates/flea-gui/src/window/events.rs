@@ -77,7 +77,7 @@ impl Shell {
                 return;
             }
         }
-        if self.output_event(side, &event, cx) {
+        if self.wheel_event(side, &event, window, cx) || self.output_event(side, &event, cx) {
             return;
         }
         if matches!(event, BackendEvent::Failed(_) | BackendEvent::Drained) {

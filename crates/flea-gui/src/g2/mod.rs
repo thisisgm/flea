@@ -1,4 +1,5 @@
 //! G2 surface families; each unit keeps its GUI half under its own module.
+pub mod action_wheel;
 pub mod archive_flash;
 pub mod context_menus;
 pub mod custom_actions;

@@ -310,3 +310,44 @@ fn a_taken_output_steps_through_duplicates_own_copy_names() {
         }
     }
 }
+
+#[test]
+fn media_batch_refuses_when_ffmpeg_is_missing_from_path() {
+    if std::env::var_os("FLEA_MEDIA_BATCH_MISSING_CHILD").is_none() {
+        let output = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "backend::convertbatch::tests::media_batch_refuses_when_ffmpeg_is_missing_from_path",
+            ])
+            .env("PATH", "")
+            .env("FLEA_MEDIA_BATCH_MISSING_CHILD", "1")
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+        return;
+    }
+    let d = TestDir::new("convertbatch-media-missing");
+    let clip = d.file("clip.mp4", "video");
+    let mut ask = Ask::parse(r#"{"format":"gif","requestId":41}"#);
+    ask.paths = vec![clip.clone()];
+    let mime = Db::from_str("50:video/mp4:*.mp4\n");
+    let (tx, _) = std::sync::mpsc::channel();
+    let _ = clip;
+    let aliases = Aliases::from_str("");
+    let (line, steps) = run(
+        ask,
+        printtool::Sources {
+            selection: Ok(None),
+            mime: &mime,
+            aliases: &aliases,
+        },
+        1,
+        Arc::new(AtomicBool::new(false)),
+        &tx,
+    );
+    assert!(steps.is_empty());
+    assert!(!crate::json::field_bool(&line, "ok"));
+    assert_eq!(crate::json::field_usize(&line, "requestId"), Some(41));
+    assert!(line.contains("FFmpeg is not installed. Install it to convert media files."));
+    assert!(!d.join("clip (converted).gif").exists());
+}

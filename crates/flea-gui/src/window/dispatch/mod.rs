@@ -39,7 +39,14 @@ mod tabs;
 mod tag_capability;
 mod tag_places;
 mod tags;
+mod wheel;
+mod wheel_convert;
+mod wheel_input;
+#[cfg(test)]
+mod wheel_tests;
 mod window;
+
+pub(crate) use wheel_convert::WheelConvert;
 
 use super::input::ActionEvent;
 use crate::{g2::context_menus::join::Chosen, state::Shell};
@@ -74,6 +81,7 @@ const FAMILIES: &[Family] = &[
     rail_menu::run,
     tags::run,
     clipboard::run,
+    wheel::run,
 ];
 
 mod run;

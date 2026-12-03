@@ -151,6 +151,10 @@ impl Shell {
         if self.menu_key(event, window, cx) {
             return;
         }
+        if self.action_wheel_key(event, window, cx) {
+            cx.stop_propagation();
+            return;
+        }
         if self.trash_key(event, window, cx) {
             cx.stop_propagation();
             return;

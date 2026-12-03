@@ -18,6 +18,7 @@ pub struct Gate {
     pub collision_pending: bool,
     pub paths_pending: bool,
     pub clip_pending: bool,
+    pub wheel_open: bool,
 }
 
 impl Gate {
@@ -34,6 +35,7 @@ impl Gate {
             || self.collision_pending
             || self.paths_pending
             || self.clip_pending
+            || self.wheel_open
     }
 }
 

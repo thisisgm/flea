@@ -783,6 +783,17 @@ context = "listing"
 frontend = "gui"
 sheet = false
 
+# Tangerine's drag wheel, bound to W in the GUI listing across all four presets.
+[[preset]]
+name = "all"
+mods = "text"
+key = "W"
+keys = "W"
+action = "actionWheel"
+label = "Action wheel"
+context = "listing"
+frontend = "gui"
+
 # KeymapSheet.html rule 1: a binding gets a group and the sheet reads it. The group is named by
 # action rather than written on every binding, because one action is spelled four different ways
 # across the presets and its group is the same in all four; the generator fails the build if an
@@ -803,7 +814,7 @@ change = ["copy", "cut", "paste", "movePaste", "duplicate", "rename", "trash",
           "deletePermanently", "undo", "redo", "newFolder", "copydirpath", "copyPath", "openAgent",
           "toggleSelect", "selectAll", "extendDown", "extendUp", "extendLeft", "extendRight", "menu", "properties", "addNetwork", "eject",
           "openTerminal", "settings", "autofitColumns", "copyAs", "pasteAs", "invertSelection", "tags",
-          "print"]
+          "print", "actionWheel"]
 
 # The digit range, expanded by the generator into tab1 through tab9.
 [digits]
@@ -1022,6 +1033,7 @@ text = "Print…"
 
 # Native presentation uses the approved action names; legacy generated JavaScript stays frozen.
 [native_labels]
+actionWheel = "Action wheel"
 carry = "Carry to another app"
 cursorDown = "Cursor down"
 cursorUp = "Cursor up"
@@ -1323,6 +1335,11 @@ action = "menu"
 label = "Menu"
 
 [[sheet]]
+keys = "W"
+action = "actionWheel"
+label = "Action wheel"
+
+[[sheet]]
 keys = "^e"
 action = "eject"
 label = "Eject"
@@ -1376,7 +1393,7 @@ label = "Keyboard Shortcuts"
 #                   whose segments are their own targets, both drawn by ui/Crumb.qml
 # press  the button, then any modifier before it, then "x2" for the second tap of a double click
 # row    which rows the line covers: any, dir, file, parent, inert, place, renaming or result
-# does   backOrParent commitRename extendSelect forward goToCrumb menu nothing open openTab pathBar reveal selectOnly toggleSelect
+# does   backOrParent commitRename extendSelect forward goToCrumb menu nothing open openTab pathBar reveal selectOnly toggleSelect wheel
 #
 # Enter opens and is in the [[code]] table above, not here: this is the pointer's half only. The rail
 # opens on one tap, as Finder's own sidebar does and as every other rail in Omarchy does, which is
@@ -1471,6 +1488,14 @@ press = "right"
 row = "any"
 does = "menu"
 label = "open the context menu at the pointer, on the selection the row is in"
+
+# Tangerine's wheel was raised with a modifier held; Flea opens the action wheel on Alt+right-click.
+[[pointer]]
+where = "listing"
+press = "alt right"
+row = "any"
+does = "wheel"
+label = "open the action wheel at the pointer, on the selection the row is in"
 
 # Middle click opens a directory in a new tab, the way a browser opens a link, and it is the mirror
 # of ui/TabBar.qml closing a tab on the same button. It moves neither the cursor nor the selection,

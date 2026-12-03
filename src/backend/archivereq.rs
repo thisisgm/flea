@@ -183,8 +183,15 @@ pub fn start_convert(out: &mut impl Write, ops: &mut Ops, request: ConvertReques
     let result = match &selection {
         Ok(items) => check_convert(&input, &dest, items.as_deref()),
         Err(error) => Err(error.clone()),
-    }.and_then(|collision| if collision || convert::available() { Ok(collision) }
-        else { Err("ImageMagick is not installed. Install it to convert images.".into()) });
+    }.and_then(|collision| if collision || convert::available_for(&input, &dest) { Ok(collision) }
+        else {
+            let msg = if convert::is_media(&input) || convert::is_media(&dest) {
+                "FFmpeg is not installed. Install it to convert media files."
+            } else {
+                "ImageMagick is not installed. Install it to convert images."
+            };
+            Err(msg.into())
+        });
     let collision = matches!(result, Ok(true));
     let error = if collision { collision_message(&dest) } else { result.as_ref().err().cloned().unwrap_or_default() };
     if check {
@@ -365,6 +372,14 @@ mod tests {
             assert!(reply.contains("ImageMagick is not installed. Install it to convert images."));
             assert!(!destination.exists());
         }
+        let mp4 = d.file("clip.mp4", "video");
+        let gif = d.join("clip.gif");
+        let mut out = Vec::new();
+        start_convert(&mut out, &mut ops, ConvertRequest { input: mp4, dest: gif.clone(), strip: false, request_id: 76 }, 0, true);
+        let media_reply = String::from_utf8(out).unwrap();
+        assert!(!crate::json::field_bool(&media_reply, "ok"));
+        assert!(media_reply.contains("FFmpeg is not installed. Install it to convert media files."));
+        assert!(!gif.exists());
     }
 }
 

@@ -152,22 +152,35 @@ pub fn wrap_readonly(inner: &[String], input: &Path) -> Vec<String> {
 pub use super::flashpipe::wrap_stream; // the flasher's stream jail; assembled beside its caller.
 // The same boundary with caller-chosen read-only binds and nothing writable, including a figure vendor tree or engine outside /usr.
 pub fn wrap_readonly_extra(inner: &[String], ro_binds: &[&Path]) -> Vec<String> {
-    wrap_extra(inner, ro_binds, None)
+    wrap_extra(inner, ro_binds, None, Some(CPU_SECONDS), ADDRESS_SPACE_BYTES)
 }
 
 // The figure compile jail: the readonly boundary plus one writable directory, the cache's own scratch for this build.
 pub fn wrap_compile(inner: &[String], ro_binds: &[&Path], writable: &Path) -> Vec<String> {
-    wrap_extra(inner, ro_binds, Some(writable))
+    wrap_extra(inner, ro_binds, Some(writable), Some(CPU_SECONDS), ADDRESS_SPACE_BYTES)
+}
+
+// Long-running FFmpeg media transcodes keep bwrap isolation and a finite address space without the 30 s CPU runaway cap.
+pub(crate) fn wrap_media(inner: &[String], writable: &Path) -> Vec<String> {
+    wrap_extra(inner, &[], Some(writable), None, OFFICE_ADDRESS_SPACE_BYTES)
 }
 
 pub use super::htmlsandbox::wrap_html;
 
-fn wrap_extra(inner: &[String], ro_binds: &[&Path], writable: Option<&Path>) -> Vec<String> {
+fn wrap_extra(
+    inner: &[String],
+    ro_binds: &[&Path],
+    writable: Option<&Path>,
+    cpu_seconds: Option<u32>,
+    address_space: u64,
+) -> Vec<String> {
     let head_and_binds = READONLY_PREFIX_ARGS + ro_binds.len() * READONLY_BIND_ARGS + usize::from(writable.is_some()) * READONLY_BIND_ARGS;
     let mut a: Vec<String> = Vec::with_capacity(inner.len() + BWRAP_FLAGS.len() + head_and_binds);
     a.push(PRLIMIT.to_string());
-    a.push(format!("--cpu={}", CPU_SECONDS));
-    a.push(format!("--as={}", ADDRESS_SPACE_BYTES));
+    if let Some(seconds) = cpu_seconds {
+        a.push(format!("--cpu={}", seconds));
+    }
+    a.push(format!("--as={}", address_space));
     a.push(BWRAP.to_string());
     for flag in BWRAP_FLAGS {
         a.push(flag.to_string());
@@ -313,6 +326,17 @@ mod tests {
         assert!(cleared < locale, "--clearenv must precede the locale or it clears it too");
         let readonly = wrap_readonly(&inner(), Path::new("/in/a.mp4"));
         assert!(readonly.windows(2).any(|w| w[0] == "LC_ALL" && w[1] == "C.UTF-8"));
+    }
+
+    #[test]
+    fn wrap_media_drops_cpu_cap_and_keeps_isolation() {
+        let inner = inner();
+        let got = wrap_media(&inner, Path::new("/work"));
+        assert!(!got.iter().any(|a| a.starts_with("--cpu=")), "media transcodes must not carry the 30 s image CPU cap: {:?}", got);
+        assert!(got.iter().any(|a| a == "--as=8589934592"), "finite address space cap stays armed: {:?}", got);
+        assert!(got.iter().any(|a| a == "--unshare-all"), "namespace confinement stays armed: {:?}", got);
+        assert!(got.windows(3).any(|w| w == ["--bind", "/work", "/work"]));
+        assert_eq!(&got[got.len() - inner.len()..], inner.as_slice());
     }
 
     #[test]

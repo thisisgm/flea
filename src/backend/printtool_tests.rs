@@ -70,3 +70,19 @@ fn a_missing_print_tool_is_named_as_not_installed() {
     assert_eq!(spawn_message(&["bwrap".into()], &gone), "bwrap: item not found");
     assert_eq!(spawn_message(&["/usr/bin/prlimit".into()], &gone), "/usr/bin/prlimit: item not found");
 }
+
+#[test]
+fn media_timeout_exceeds_image_cap_and_still_honors_cancellation() {
+    assert!(MEDIA_WAIT > TOOL_WAIT);
+    let d = TestDir::new("print-tool-media-cancel");
+    let stub = d.script("slow", "#!/bin/sh\nsleep 30 &\nwait\n");
+    let cancel = AtomicBool::new(false);
+    std::thread::scope(|s| {
+        s.spawn(|| {
+            std::thread::sleep(Duration::from_millis(60));
+            cancel.store(true, Ordering::Relaxed);
+        });
+        let error = run(&[stub.to_string_lossy().into_owned()], &cancel, MEDIA_WAIT).unwrap_err();
+        assert!(error.message.contains("cancelled"), "{}", error.message);
+    });
+}

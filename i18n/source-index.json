@@ -1,9 +1,9 @@
 {
-  "catalog_file_sha256": "aa899a59281d3bb390012839dd3f7b5c88c6b59f0a4f847c0f74b1b4d63e5e40",
-  "catalog_sha256": "369c70be7c7d32d11883c5c049024b4448bc928f2e848013fdd43e39d0d31066",
+  "catalog_file_sha256": "d0a183bb3c18e3142d6ccc6c5c02dca0c91caf8b5a204451607e24519a5e46cf",
+  "catalog_sha256": "82e1612d912581763f815a23983d776b5a9aca8fff64aa0da283599ac84d3cf6",
   "counts": {
     "direct_references": 0,
-    "keys": 2329,
+    "keys": 2331,
     "plurals": 114
   },
   "direct_references": {},
@@ -68094,6 +68094,28 @@
       "resolved_source_hash": "5474eef8d0f1",
       "source_hash": "5474eef8d0f1"
     },
+    "keys.action.actionWheel": {
+      "call_sites": [
+        {
+          "excerpt": "Binding::new(\"all\", \"text\", \"W\", \"W\", \"actionWheel\", \"listing\", \"gui\", 0, 1, \"keys.action.actionWheel\", true),",
+          "line": 35,
+          "path": "src/keys_generated.rs",
+          "surface": "generated/tooling",
+          "usage": "key-declaration"
+        }
+      ],
+      "context": "keys.action.actionWheel: src/keys_generated.rs:35",
+      "coverage": "occurrence-needs-owner-verification",
+      "english": "Action wheel",
+      "kind": "text",
+      "omarchy_reference": null,
+      "placeholders": [],
+      "plural_categories": [],
+      "resolved_english": "Action wheel",
+      "resolved_sha256": "e6e3ebd989ce091ec98ec9c95394cabb0b0efc8e08a5bd41bddd130be83d0a82",
+      "resolved_source_hash": "9acf81fa2457",
+      "source_hash": "9acf81fa2457"
+    },
     "keys.action.addNetwork": {
       "call_sites": [
         {
@@ -72363,6 +72385,28 @@
       "resolved_sha256": "217c85ec5ec96758a312fec7fca431564046c74824a8c2ac30e6a91619b66694",
       "resolved_source_hash": "5f7953f7c9b6",
       "source_hash": "5f7953f7c9b6"
+    },
+    "keys.label.60bffad0e191": {
+      "call_sites": [
+        {
+          "excerpt": "PointerBinding::new(\"listing\", \"alt right\", \"any\", \"wheel\", \"keys.label.60bffad0e191\", \"right\", 4, 1),",
+          "line": 262,
+          "path": "src/keys_generated.rs",
+          "surface": "generated/tooling",
+          "usage": "key-declaration"
+        }
+      ],
+      "context": "keys.label.60bffad0e191: src/keys_generated.rs:262",
+      "coverage": "occurrence-needs-owner-verification",
+      "english": "open the action wheel at the pointer, on the selection the row is in",
+      "kind": "text",
+      "omarchy_reference": null,
+      "placeholders": [],
+      "plural_categories": [],
+      "resolved_english": "open the action wheel at the pointer, on the selection the row is in",
+      "resolved_sha256": "7e6921596d13b5a3e4c9227cc2ed493dc4b002ab323a70069cfd6ddd234b8b33",
+      "resolved_source_hash": "60bffad0e191",
+      "source_hash": "60bffad0e191"
     },
     "keys.label.689055bb3fe6": {
       "call_sites": [
