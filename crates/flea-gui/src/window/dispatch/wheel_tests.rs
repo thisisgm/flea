@@ -90,7 +90,7 @@ fn keyboard_wheel_modal_flow_and_format_conversion_dispatch(cx: &mut TestAppCont
     cx.run_until_parked();
     shell.read_with(cx, |shell, _| {
         assert!(!shell.action_wheel_opened());
-        assert!(shell.wheel_convert.is_some());
+        assert_eq!(shell.wheel_converts.len(), 1);
     });
     let ops = sent();
     assert!(ops.iter().any(|l| l.contains(r#""c":"convertbatch""#)
@@ -98,7 +98,7 @@ fn keyboard_wheel_modal_flow_and_format_conversion_dispatch(cx: &mut TestAppCont
         && l.contains(r#""/files/photo.jpg""#)));
 
     // Simulate convertdone ok:true clearing wheel_convert.
-    let req = shell.read_with(cx, |s, _| s.wheel_convert.as_ref().unwrap().request_id);
+    let req = shell.read_with(cx, |s, _| s.wheel_converts[0].request_id);
     cx.update(|window, cx| {
         shell.update(cx, |s: &mut Shell, cx| {
             let line = format!(
@@ -108,7 +108,7 @@ fn keyboard_wheel_modal_flow_and_format_conversion_dispatch(cx: &mut TestAppCont
         });
     });
     cx.run_until_parked();
-    shell.read_with(cx, |s, _| assert!(s.wheel_convert.is_none()));
+    shell.read_with(cx, |s, _| assert!(s.wheel_converts.is_empty()));
 }
 
 #[gpui::test]
@@ -188,3 +188,60 @@ fn directory_and_multiselect_hide_convert_petal_and_alt_right_click_preserves_se
         assert_eq!(w.mode, Some(Mode::Convert));
     });
 }
+
+#[gpui::test]
+fn concurrent_wheel_conversions_track_multiple_requests_independently(cx: &mut TestAppContext) {
+    let (shell, cx) = open_root(cx, "default");
+    land(
+        &shell,
+        cx,
+        "/files",
+        vec![row("photo.jpg", false), row("clip.mp4", false)],
+        1,
+    );
+    let _ = sent();
+
+    cx.simulate_keystrokes("shift-w->W tab enter enter");
+    cx.run_until_parked();
+    set_cursor(&shell, cx, 1);
+    cx.simulate_keystrokes("shift-w->W tab enter enter");
+    cx.run_until_parked();
+
+    let (first_id, second_id) = shell.read_with(cx, |s, _| {
+        assert_eq!(s.wheel_converts.len(), 2);
+        (
+            s.wheel_converts[0].request_id,
+            s.wheel_converts[1].request_id,
+        )
+    });
+    assert_ne!(first_id, second_id);
+
+    // Completing the second conversion leaves the first conversion in flight.
+    cx.update(|window, cx| {
+        shell.update(cx, |s: &mut Shell, cx| {
+            let line = format!(
+                r#"{{"t":"convertdone","id":22,"requestId":{second_id},"ok":true,"path":"/files/clip (converted).mov"}}"#
+            );
+            s.receive(0, BackendEvent::Operations(line), window, cx);
+        });
+    });
+    cx.run_until_parked();
+    shell.read_with(cx, |s, _| {
+        assert_eq!(s.wheel_converts.len(), 1);
+        assert_eq!(s.wheel_converts[0].request_id, first_id);
+    });
+
+    cx.update(|window, cx| {
+        shell.update(cx, |s: &mut Shell, cx| {
+            let line = format!(
+                r#"{{"t":"convertdone","id":21,"requestId":{first_id},"ok":true,"path":"/files/photo (converted).png"}}"#
+            );
+            s.receive(0, BackendEvent::Operations(line), window, cx);
+        });
+    });
+    cx.run_until_parked();
+    shell.read_with(cx, |s, _| assert!(s.wheel_converts.is_empty()));
+}
+
+#[path = "wheel_snapshot_tests.rs"]
+mod snapshot_tests;

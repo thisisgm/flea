@@ -1,7 +1,7 @@
 use super::{
     geometry::{self, BACKDROP, INNER, OUTER},
     glyphs,
-    model::{ActionWheel, Mode, Target, WheelChoice},
+    model::{ActionWheel, Mode, Target, WheelCapture, WheelChoice},
 };
 use std::f32::consts::{FRAC_PI_2, PI};
 
@@ -10,6 +10,7 @@ fn sample_target(name: &str, ext: &str) -> Target {
         side: 0,
         path: Some(format!("/files/{name}")),
         ext: Some(ext.to_owned()),
+        capture: WheelCapture::default(),
     }
 }
 
@@ -88,6 +89,7 @@ fn non_convertible_target_hides_convert_and_office_stays_nondense() {
             side: 0,
             path: None,
             ext: None,
+            capture: WheelCapture::default(),
         },
         None,
         (800.0, 600.0),
@@ -140,4 +142,37 @@ fn hover_reuses_cached_sector_paths_and_step_wraps() {
     assert_eq!(wheel.highlighted, None);
     assert!(!glyphs::mark("music").1.is_empty());
     assert!(!glyphs::mark("film").1.is_empty());
+}
+
+#[test]
+fn geometry_and_hit_testing_scale_proportionally_with_typeface_size() {
+    let ui_scale = geometry::ui_scale_from_base(18.0);
+    assert!((ui_scale - 1.5).abs() < 1e-4);
+    let scaled = geometry::WheelMetrics::for_scale(ui_scale);
+    assert!((scaled.inner - INNER * 1.5).abs() < 1e-3);
+    assert!((scaled.outer - OUTER * 1.5).abs() < 1e-3);
+    assert!((scaled.backdrop - BACKDROP * 1.5).abs() < 1e-3);
+
+    let mut wheel = ActionWheel::default();
+    wheel.open_at(
+        sample_target("photo.jpg", "jpg"),
+        Some((400.0, 300.0)),
+        (1200.0, 900.0),
+        Mode::Actions,
+    );
+    wheel.sync_layout((1200.0, 900.0), ui_scale);
+    let mid = (scaled.inner + scaled.outer) * 0.5;
+    let (px, py) = geometry::point_at(mid, geometry::angle_for(0, wheel.items.len()));
+    wheel.pointer_at(wheel.center.0 + px, wheel.center.1 + py);
+    assert_eq!(wheel.highlighted, Some(0));
+    assert!(super::view::hit_outside_dial(
+        &wheel,
+        wheel.center.0 + scaled.backdrop + 2.0,
+        wheel.center.1
+    ));
+    assert!(!super::view::hit_outside_dial(
+        &wheel,
+        wheel.center.0 + scaled.backdrop - 2.0,
+        wheel.center.1
+    ));
 }

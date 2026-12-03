@@ -78,7 +78,7 @@ pub(crate) fn shell_with(backend: Backend, cx: &mut Context<Shell>) -> Shell {
         surfaces: Default::default(),
         menu: Default::default(),
         action_wheel: None,
-        wheel_convert: None,
+        wheel_converts: Vec::new(),
         wheel_convert_serial: 0,
         plugins: Default::default(),
         user_keys: Default::default(),

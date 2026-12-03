@@ -1,5 +1,5 @@
 //! Custom GPUI Element and overlay layer for the action wheel: zero per-hover path allocations.
-use super::geometry::{self, BACKDROP, INNER};
+use super::geometry::{self, WheelMetrics};
 use super::glyphs;
 use super::model::ActionWheel;
 use crate::{palette::Theme, state::Shell};
@@ -16,22 +16,24 @@ const DISC_BORDER_ALPHA: f32 = 0.65;
 const PETAL_ALPHA: f32 = 0.94;
 const PETAL_BORDER_ALPHA: f32 = 0.70;
 const HUB_ALPHA: f32 = 0.95;
-const HUB_WIDTH: f32 = 92.0;
-const HUB_HEIGHT: f32 = 42.0;
 
 pub fn layer(shell: &Entity<Shell>, window: &Window, cx: &mut App) -> Option<Div> {
     let now = cx.background_executor().now();
     let reduced = cx.reduce_motion();
     let viewport = window.viewport_size();
+    let ui_scale = geometry::ui_scale_from_base(f32::from(shell.read(cx).active_typeface().base));
     let (visible, opened, animating) = shell.update(cx, |state, _| {
         let Some(wheel) = state.action_wheel.as_mut() else {
             return (false, false, false);
         };
-        wheel.sync_viewport((f32::from(viewport.width), f32::from(viewport.height)));
+        wheel.sync_layout(
+            (f32::from(viewport.width), f32::from(viewport.height)),
+            ui_scale,
+        );
         let frame = wheel.sample_animation(now, reduced);
         let visible = wheel.visible();
         let opened = wheel.opened;
-        if !visible {
+        if !visible && wheel.pending.is_none() {
             state.action_wheel = None;
         }
         (visible, opened, frame.animating)
@@ -214,6 +216,8 @@ fn paint_wheel(
         return;
     }
     let scale = wheel.current_scale();
+    let total_scale = scale * wheel.ui_scale;
+    let metrics = WheelMetrics::for_scale(wheel.ui_scale);
     let (cx_pos, cy_pos) = wheel.center;
     let dense = wheel.is_dense();
     let highlighted = wheel.highlighted;
@@ -227,7 +231,7 @@ fn paint_wheel(
     ));
 
     // Glass disc under the petals.
-    let disc_r = BACKDROP * scale;
+    let disc_r = metrics.backdrop * scale;
     let disc_bounds = Bounds::new(
         point(px(cx_pos - disc_r), px(cy_pos - disc_r)),
         gpui::size(px(disc_r * 2.0), px(disc_r * 2.0)),
@@ -266,8 +270,8 @@ fn paint_wheel(
     }
 
     // Petal glyphs and labels.
-    let glyph_size = if dense { 13.0 } else { 15.0 } * scale;
-    let label_max_w = if dense { 78.0 } else { 92.0 } * scale;
+    let glyph_size = if dense { 13.0 } else { 15.0 } * total_scale;
+    let label_max_w = if dense { 78.0 } else { 92.0 } * total_scale;
     let label_px = if dense {
         px(f32::from(typeface.caption).max(9.0) * scale)
     } else {
@@ -275,7 +279,7 @@ fn paint_wheel(
     };
     for (idx, (label, glyph_name)) in items_snapshot.iter().enumerate() {
         let (lx, ly) = geometry::label_point(idx, count);
-        let center = point(px(cx_pos + lx * scale), px(cy_pos + ly * scale));
+        let center = point(px(cx_pos + lx * total_scale), px(cy_pos + ly * total_scale));
         let ink = with_alpha(
             if highlighted == Some(idx) {
                 theme.background
@@ -288,7 +292,7 @@ fn paint_wheel(
         let icon_bounds = Bounds::new(
             point(
                 center.x - px(glyph_size * 0.5),
-                center.y - px(glyph_size * 0.5 + 7.0 * scale),
+                center.y - px(glyph_size * 0.5 + 7.0 * total_scale),
             ),
             gpui::size(px(glyph_size), px(glyph_size)),
         );
@@ -302,7 +306,7 @@ fn paint_wheel(
         );
         paint_centered_text(
             label,
-            point(center.x, center.y + px(8.5 * scale)),
+            point(center.x, center.y + px(8.5 * total_scale)),
             LabelStyle {
                 max_width: label_max_w,
                 size: label_px,
@@ -316,8 +320,8 @@ fn paint_wheel(
     }
 
     // Center hub pill.
-    let hub_w = HUB_WIDTH * scale;
-    let hub_h = HUB_HEIGHT * scale;
+    let hub_w = metrics.hub_width * scale;
+    let hub_h = metrics.hub_height * scale;
     let hub_bounds = Bounds::new(
         point(px(cx_pos - hub_w * 0.5), px(cy_pos - hub_h * 0.5)),
         gpui::size(px(hub_w), px(hub_h)),
@@ -345,9 +349,9 @@ fn paint_wheel(
     );
     paint_centered_text(
         &center_text,
-        point(px(cx_pos), px(cy_pos - 6.0 * scale)),
+        point(px(cx_pos), px(cy_pos - 6.0 * total_scale)),
         LabelStyle {
-            max_width: 82.0 * scale,
+            max_width: 82.0 * total_scale,
             size: px(f32::from(typeface.body_small) * scale),
             weight: FontWeight::SEMIBOLD,
             color: title_ink,
@@ -359,9 +363,9 @@ fn paint_wheel(
     let sub_size = (f32::from(typeface.caption) - 2.0).max(8.0) * scale;
     paint_centered_text(
         &center_sub,
-        point(px(cx_pos), px(cy_pos + 8.5 * scale)),
+        point(px(cx_pos), px(cy_pos + 8.5 * total_scale)),
         LabelStyle {
-            max_width: 84.0 * scale,
+            max_width: 84.0 * total_scale,
             size: px(sub_size),
             weight: FontWeight::NORMAL,
             color: with_alpha(theme.muted, opacity),
@@ -373,13 +377,15 @@ fn paint_wheel(
 }
 
 pub fn hit_hub(wheel: &ActionWheel, x: f32, y: f32) -> bool {
+    let m = WheelMetrics::for_scale(wheel.ui_scale);
     let dx = x - wheel.center.0;
     let dy = y - wheel.center.1;
-    dx.hypot(dy) < INNER || (dx.abs() <= HUB_WIDTH * 0.5 && dy.abs() <= HUB_HEIGHT * 0.5)
+    dx.hypot(dy) < m.inner || (dx.abs() <= m.hub_width * 0.5 && dy.abs() <= m.hub_height * 0.5)
 }
 
 pub fn hit_outside_dial(wheel: &ActionWheel, x: f32, y: f32) -> bool {
+    let m = WheelMetrics::for_scale(wheel.ui_scale);
     let dx = x - wheel.center.0;
     let dy = y - wheel.center.1;
-    dx.hypot(dy) > BACKDROP
+    dx.hypot(dy) > m.backdrop
 }

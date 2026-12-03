@@ -14,6 +14,26 @@ var GEOMETRY = {
     labelInner: 40
 }
 
+function clampScale(scale) {
+    return scale > 0 ? Math.max(0.85, Math.min(2.0, scale)) : 1
+}
+
+function metrics(scale) {
+    var s = clampScale(scale)
+    return {
+        scale: s,
+        inner: GEOMETRY.inner * s,
+        outer: GEOMETRY.outer * s,
+        backdrop: GEOMETRY.backdrop * s,
+        gap: GEOMETRY.gap * s,
+        corner: GEOMETRY.corner * s,
+        labelInner: GEOMETRY.labelInner * s,
+        hubWidth: Math.round(92 * s),
+        hubHeight: Math.round(42 * s),
+        clampMargin: GEOMETRY.backdrop * s + Math.round(10 * s)
+    }
+}
+
 // Supported format categories and conversion targets matching src/ui_logic_print_convert/wheel.rs.
 var IMAGES = ["jpg", "jpeg", "png", "webp", "heic", "tiff", "svg", "avif", "bmp"]
 var IMAGE_TARGETS = ["jpg", "png", "webp", "heic", "tiff", "avif", "bmp", "pdf"]
@@ -143,12 +163,13 @@ function pointAt(radius, angle) {
     return { x: Math.cos(angle) * radius, y: -Math.sin(angle) * radius }
 }
 
-function gapAngle(radius) {
-    return Math.asin(Math.min(0.95, GEOMETRY.gap / 2 / Math.max(radius, GEOMETRY.gap / 2 + 0.01)))
+function gapAngle(radius, scale) {
+    var m = metrics(scale)
+    return Math.asin(Math.min(0.95, m.gap / 2 / Math.max(radius, m.gap / 2 + 0.01)))
 }
 
-function sectorPath(index, count, cx, cy) {
-    var geometry = GEOMETRY
+function sectorPath(index, count, cx, cy, scale) {
+    var geometry = metrics(scale)
     var middle = angleFor(index, count)
     var step = (Math.PI * 2) / count
     var left = middle - step / 2
@@ -185,10 +206,11 @@ function sectorPath(index, count, cx, cy) {
         + " Z"
 }
 
-function indexAt(x, y, count) {
+function indexAt(x, y, count, scale) {
     if (!count || count < 1) return -1
+    var m = metrics(scale)
     var radius = Math.hypot(x, y)
-    if (radius < GEOMETRY.inner || radius > GEOMETRY.outer)
+    if (radius < m.inner || radius > m.outer)
         return -1
     var angle = Math.atan2(-y, x)
     var step = (Math.PI * 2) / count
@@ -196,11 +218,12 @@ function indexAt(x, y, count) {
     var index = Math.round(turned / step) % count
     var middle = angleFor(index, count)
     var off = Math.abs(Math.atan2(Math.sin(angle - middle), Math.cos(angle - middle)))
-    return off > step / 2 - Math.asin(GEOMETRY.gap / 2 / radius) ? -1 : index
+    return off > step / 2 - Math.asin(m.gap / 2 / radius) ? -1 : index
 }
 
-function labelPoint(index, count) {
-    var radius = GEOMETRY.labelInner + (GEOMETRY.outer - GEOMETRY.labelInner) * 0.56
+function labelPoint(index, count, scale) {
+    var m = metrics(scale)
+    var radius = m.labelInner + (m.outer - m.labelInner) * 0.56
     return pointAt(radius, angleFor(index, count))
 }
 
@@ -237,12 +260,17 @@ function run(actionOrIndex, pane) {
         var row = index >= 0 && pane.rowFor ? pane.rowFor(index) : null
         var base = Search.baseOf ? Search.baseOf(pane) : (pane.searchBase || pane.path)
         var fullPath = row && row.n ? (pane.join ? pane.join(base, row.n) : row.n) : ""
-        var slash = fullPath.lastIndexOf("/")
-        var dot = fullPath.lastIndexOf(".")
-        var stem = dot > slash + 1 ? fullPath.substring(0, dot) : fullPath
-        var dest = fullPath ? stem + " (converted)." + format : ""
-        if (fullPath && pane.backend && pane.backend.convertImage) {
-            pane.backend.convertImage(fullPath, dest, false, 0, 0, false)
+        if (fullPath && pane.backend && pane.backend.send) {
+            pane.backend.send({
+                c: "convertbatch",
+                paths: [fullPath],
+                format: format,
+                strip: false,
+                combine: false,
+                pages: "All",
+                menuId: 0,
+                requestId: 0
+            })
         }
         return "convert:" + format
     }

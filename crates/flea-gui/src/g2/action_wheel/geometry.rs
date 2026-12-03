@@ -8,8 +8,47 @@ pub const BACKDROP: f32 = 125.92;
 pub const GAP: f32 = 4.0;
 pub const CORNER: f32 = 20.16;
 pub const LABEL_INNER: f32 = 40.0;
+pub const HUB_WIDTH: f32 = 92.0;
+pub const HUB_HEIGHT: f32 = 42.0;
+pub const BASE_FONT_SIZE: f32 = 12.0;
 pub const CLAMP_MARGIN: f32 = BACKDROP + 10.0;
 pub const CLOSED_SCALE: f32 = 0.78;
+
+#[derive(Clone, Copy, Debug)]
+pub struct WheelMetrics {
+    pub scale: f32,
+    pub inner: f32,
+    pub outer: f32,
+    pub backdrop: f32,
+    pub gap: f32,
+    pub corner: f32,
+    pub label_inner: f32,
+    pub clamp_margin: f32,
+    pub hub_width: f32,
+    pub hub_height: f32,
+}
+
+impl WheelMetrics {
+    pub fn for_scale(scale: f32) -> Self {
+        let s = scale.clamp(0.85, 2.0);
+        Self {
+            scale: s,
+            inner: INNER * s,
+            outer: OUTER * s,
+            backdrop: BACKDROP * s,
+            gap: GAP * s,
+            corner: CORNER * s,
+            label_inner: LABEL_INNER * s,
+            clamp_margin: (BACKDROP + 10.0) * s,
+            hub_width: HUB_WIDTH * s,
+            hub_height: HUB_HEIGHT * s,
+        }
+    }
+}
+
+pub fn ui_scale_from_base(base: f32) -> f32 {
+    (base / BASE_FONT_SIZE).clamp(0.85, 2.0)
+}
 
 /// Middle angle of `index` in math radians (`0` = right, `PI/2` = top, clockwise).
 pub fn angle_for(index: usize, count: usize) -> f32 {
@@ -27,17 +66,27 @@ fn corner_angle(radius: f32, gap: f32) -> f32 {
 }
 
 pub fn label_point(index: usize, count: usize) -> (f32, f32) {
-    let radius = LABEL_INNER + (OUTER - LABEL_INNER) * 0.56;
+    label_point_scaled(index, count, 1.0)
+}
+
+pub fn label_point_scaled(index: usize, count: usize, ui_scale: f32) -> (f32, f32) {
+    let m = WheelMetrics::for_scale(ui_scale);
+    let radius = m.label_inner + (m.outer - m.label_inner) * 0.56;
     point_at(radius, angle_for(index, count))
 }
 
 /// Returns the sector index under `(x, y)` relative to the wheel center, or `None`.
 pub fn index_at(x: f32, y: f32, count: usize) -> Option<usize> {
+    index_at_scaled(x, y, count, 1.0)
+}
+
+pub fn index_at_scaled(x: f32, y: f32, count: usize, ui_scale: f32) -> Option<usize> {
     if count == 0 {
         return None;
     }
+    let m = WheelMetrics::for_scale(ui_scale);
     let radius = x.hypot(y);
-    if !(INNER..=OUTER).contains(&radius) {
+    if !(m.inner..=m.outer).contains(&radius) {
         return None;
     }
     let angle = (-y).atan2(x);
@@ -46,19 +95,29 @@ pub fn index_at(x: f32, y: f32, count: usize) -> Option<usize> {
     let index = ((turned / step).round() as usize) % count;
     let middle = angle_for(index, count);
     let off = (angle - middle).sin().atan2((angle - middle).cos()).abs();
-    let max_off = step * 0.5 - (GAP * 0.5 / radius).min(0.95).asin();
+    let max_off = step * 0.5 - (m.gap * 0.5 / radius).min(0.95).asin();
     (off <= max_off).then_some(index)
 }
 
 pub fn clamp_center(at: Option<(f32, f32)>, width: f32, height: f32) -> (f32, f32) {
+    clamp_center_scaled(at, width, height, 1.0)
+}
+
+pub fn clamp_center_scaled(
+    at: Option<(f32, f32)>,
+    width: f32,
+    height: f32,
+    ui_scale: f32,
+) -> (f32, f32) {
+    let margin = WheelMetrics::for_scale(ui_scale).clamp_margin;
     let (x, y) = at.unwrap_or((width * 0.5, height * 0.5));
-    let cx = if width > CLAMP_MARGIN * 2.0 {
-        x.clamp(CLAMP_MARGIN, width - CLAMP_MARGIN)
+    let cx = if width > margin * 2.0 {
+        x.clamp(margin, width - margin)
     } else {
         width * 0.5
     };
-    let cy = if height > CLAMP_MARGIN * 2.0 {
-        y.clamp(CLAMP_MARGIN, height - CLAMP_MARGIN)
+    let cy = if height > margin * 2.0 {
+        y.clamp(margin, height - margin)
     } else {
         height * 0.5
     };

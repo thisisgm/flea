@@ -7,13 +7,19 @@ use flea::{
 };
 use gpui::{Context, Window};
 
-const WHEEL_ACTIVITY: u64 = (1 << 32) + 1;
+const WHEEL_ACTIVITY_BASE: u64 = 1 << 32;
 
 #[derive(Clone, Debug)]
 pub(crate) struct WheelConvert {
     pub side: usize,
     pub request_id: u64,
     pub operation_id: Option<u64>,
+}
+
+impl WheelConvert {
+    fn activity_id(&self) -> u64 {
+        WHEEL_ACTIVITY_BASE.wrapping_add(self.request_id)
+    }
 }
 
 fn num(doc: &Json, key: &str) -> Option<u64> {
@@ -49,7 +55,7 @@ impl Shell {
             cx.notify();
             return;
         }
-        self.wheel_convert = Some(WheelConvert {
+        self.wheel_converts.push(WheelConvert {
             side,
             request_id,
             operation_id: None,
@@ -68,27 +74,42 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
-        let Some(run) = self.wheel_convert.as_ref() else {
-            return false;
-        };
-        if run.side != side {
+        if !self.wheel_converts.iter().any(|run| run.side == side) {
             return false;
         }
         match event {
             crate::backend::Event::Drained | crate::backend::Event::Failed(_) => {
-                self.wheel_convert = None;
+                let mut cleared = Vec::new();
+                self.wheel_converts.retain(|run| {
+                    if run.side == side {
+                        cleared.push(run.activity_id());
+                        false
+                    } else {
+                        true
+                    }
+                });
                 self.status_messages(cx, |messages, now| {
-                    messages.set_activity(WHEEL_ACTIVITY, "", 0, false, false, now)
+                    for activity in cleared {
+                        messages.set_activity(activity, "", 0, false, false, now);
+                    }
                 });
                 return false;
             }
             crate::backend::Event::Refused {
                 operation, message, ..
             } if operation == "convert" || operation == "convertbatch" => {
-                self.wheel_convert = None;
+                let pos = self
+                    .wheel_converts
+                    .iter()
+                    .position(|run| run.side == side && run.operation_id.is_none())
+                    .or_else(|| self.wheel_converts.iter().position(|run| run.side == side));
+                let Some(pos) = pos else {
+                    return false;
+                };
+                let removed = self.wheel_converts.remove(pos);
                 let err = message.clone();
                 self.status_messages(cx, |messages, now| {
-                    messages.set_activity(WHEEL_ACTIVITY, "", 0, false, false, now);
+                    messages.set_activity(removed.activity_id(), "", 0, false, false, now);
                     messages.say(&err, true, "", Hint::None, now)
                 });
                 cx.notify();
@@ -103,29 +124,35 @@ impl Shell {
             return false;
         };
         let kind = doc.get("t").and_then(Json::as_str).unwrap_or("");
-        if num(&doc, "requestId") != Some(run.request_id) {
+        let Some(request_id) = num(&doc, "requestId") else {
             return false;
-        }
+        };
+        let Some(idx) = self
+            .wheel_converts
+            .iter()
+            .position(|run| run.side == side && run.request_id == request_id)
+        else {
+            return false;
+        };
         let id = num(&doc, "id").unwrap_or(0);
+        let activity = self.wheel_converts[idx].activity_id();
         match kind {
             "convertstarted" => {
-                if let Some(run) = self.wheel_convert.as_mut() {
-                    run.operation_id = Some(id);
-                }
+                self.wheel_converts[idx].operation_id = Some(id);
                 true
             }
             "convertprogress" => {
                 let name = doc.get("name").and_then(Json::as_str).unwrap_or("");
                 self.status_messages(cx, |messages, now| {
-                    messages.set_activity(WHEEL_ACTIVITY, name, 0, true, false, now)
+                    messages.set_activity(activity, name, 0, true, false, now)
                 });
                 cx.notify();
                 true
             }
             "convertdone" => {
-                self.wheel_convert = None;
+                self.wheel_converts.remove(idx);
                 self.status_messages(cx, |messages, now| {
-                    messages.set_activity(WHEEL_ACTIVITY, "", 0, false, false, now)
+                    messages.set_activity(activity, "", 0, false, false, now)
                 });
                 let ok = doc.get("ok").and_then(Json::as_bool) == Some(true);
                 let out_path = doc.get("path").and_then(Json::as_str).unwrap_or("");

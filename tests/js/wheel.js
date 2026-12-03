@@ -22,8 +22,8 @@ function pane() {
         act: function (action) { this.acted.push(action) },
         sheetMenuAction: function (action) { this.sheets.push(action) },
         backend: {
-            convertImage: function (path, dest, strip, menuId, reqId, check) {
-                lastConvert = { path: path, dest: dest }
+            send: function (obj) {
+                lastConvert = obj
             }
         }
     }
@@ -123,33 +123,47 @@ function run(check) {
     check("Shelf goes through the menu's selection snapshot", sink.sheets.join(","), "addToShelf")
     check("conversion route dispatches convert:<format>",
           Wheel.run({ id: "convert:png", format: "png" }, sink), "convert:png")
-    check("convertImage receives source path and dest with stem",
-          lastConvert ? lastConvert.path + " -> " + lastConvert.dest : "",
-          "/home/user/sample.jpg -> /home/user/sample (converted).png")
+    check("convertbatch receives source path and target format",
+          lastConvert ? lastConvert.c + ":" + lastConvert.paths.join(",") + " -> " + lastConvert.format : "",
+          "convertbatch:/home/user/sample.jpg -> png")
+
+    var officePane = pane()
+    officePane.rows = [{ n: "report.docx", d: false }]
+    Wheel.run({ id: "convert:pdf", format: "pdf" }, officePane)
+    check("office conversion routes through convertbatch as pdf",
+          lastConvert ? lastConvert.c + ":" + lastConvert.paths.join(",") + " -> " + lastConvert.format : "",
+          "convertbatch:/home/user/report.docx -> pdf")
 
     var dotDirPane = pane()
     dotDirPane.path = "/home/user/my.photos"
     dotDirPane.rows = [{ n: "img.jpg", d: false }]
     Wheel.run({ id: "convert:webp", format: "webp" }, dotDirPane)
-    check("destination removes extension from final path segment only",
-          lastConvert ? lastConvert.dest : "",
-          "/home/user/my.photos/img (converted).webp")
+    check("dot directory resolves full source path for convertbatch",
+          lastConvert ? lastConvert.paths.join(",") + " -> " + lastConvert.format : "",
+          "/home/user/my.photos/img.jpg -> webp")
 
     var dotFilePane = pane()
     dotFilePane.rows = [{ n: ".profile", d: false }]
     Wheel.run({ id: "convert:png", format: "png" }, dotFilePane)
-    check("destination preserves dotfile name without stripping leading dot",
-          lastConvert ? lastConvert.dest : "",
-          "/home/user/.profile (converted).png")
+    check("dotfile source resolves full path for convertbatch",
+          lastConvert ? lastConvert.paths.join(",") + " -> " + lastConvert.format : "",
+          "/home/user/.profile -> png")
 
     var searchPane = pane()
     searchPane.searchBase = "/home/user/Work"
     searchPane.rows = [{ n: "deep/nested.png", d: false }]
     Wheel.run({ id: "convert:jpg", format: "jpg" }, searchPane)
     check("search-result row resolves against searchBase",
-          lastConvert ? lastConvert.path : "",
-          "/home/user/Work/deep/nested.png")
+          lastConvert ? lastConvert.paths.join(",") + " -> " + lastConvert.format : "",
+          "/home/user/Work/deep/nested.png -> jpg")
 
     check("a missing sector runs nothing", Wheel.run(-1, sink), "")
     check("and a missing pane runs nothing", Wheel.run(0, null), "")
+
+    var big = Wheel.metrics(1.5)
+    check("metrics scale proportionally with text size ratio",
+          near(big.inner, Wheel.GEOMETRY.inner * 1.5) && near(big.outer, Wheel.GEOMETRY.outer * 1.5), true)
+    var bigMid = Wheel.pointAt((big.inner + big.outer) / 2, Wheel.angleFor(0, 7))
+    check("hit test matches scaled sector radius",
+          Wheel.indexAt(bigMid.x, bigMid.y, 7, 1.5), 0)
 }

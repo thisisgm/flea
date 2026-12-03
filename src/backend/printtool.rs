@@ -32,6 +32,7 @@ impl Sources<'_> {
 }
 
 pub const TOOL_WAIT: Duration = Duration::from_secs(60);
+pub const MEDIA_WAIT: Duration = Duration::from_secs(3600);
 pub const QUERY_WAIT: Duration = Duration::from_secs(10);
 const OUTPUT_CAP: usize = 64 * 1024;
 const STEP: Duration = Duration::from_millis(20);
@@ -117,14 +118,31 @@ pub fn run(argv: &[String], cancel: &AtomicBool, wait: Duration) -> Result<Strin
     String::from_utf8(out).map_err(|_| failure("the tool returned invalid text".into()))
 }
 
-pub fn boxed(argv: Vec<String>, work: &mut Work, cancel: &AtomicBool) -> Result<String, String> {
-    if !sandbox::available() { return Err(super::archivework::SANDBOX_MISSING.into()); }
-    let mut full = sandbox::wrap_compile(&argv, &[], &work.dir);
-    sandbox::add_status(&mut full, argv.len());
-    run(&full, cancel, TOOL_WAIT).map_err(|failure| {
+fn boxed_with(
+    mut full: Vec<String>,
+    argv_len: usize,
+    work: &mut Work,
+    cancel: &AtomicBool,
+    wait: Duration,
+) -> Result<String, String> {
+    sandbox::add_status(&mut full, argv_len);
+    run(&full, cancel, wait).map_err(|failure| {
         if failure.lingering { work.keep(); }
         failure.message
     })
+}
+
+pub fn boxed(argv: Vec<String>, work: &mut Work, cancel: &AtomicBool) -> Result<String, String> {
+    if !sandbox::available() { return Err(super::archivework::SANDBOX_MISSING.into()); }
+    let full = sandbox::wrap_compile(&argv, &[], &work.dir);
+    boxed_with(full, argv.len(), work, cancel, TOOL_WAIT)
+}
+
+/// Media transcodes can run past the 30 s CPU and 60 s wall limits used for still images while retaining sandbox confinement and cancellation.
+pub fn boxed_media(argv: Vec<String>, work: &mut Work, cancel: &AtomicBool) -> Result<String, String> {
+    if !sandbox::available() { return Err(super::archivework::SANDBOX_MISSING.into()); }
+    let full = sandbox::wrap_media(&argv, &work.dir);
+    boxed_with(full, argv.len(), work, cancel, MEDIA_WAIT)
 }
 
 // Copies have fixed, ordinary names: ImageMagick cannot interpret a source's brackets or coder prefix.

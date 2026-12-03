@@ -95,7 +95,7 @@ ShellRoot {
         function act(action) { acted.push(action) }
         function sheetMenuAction(action) { sheets.push(action) }
         property var backend: QtObject {
-            function convertImage(path, dest, strip, menuId, requestId, check) {}
+            function send(object) {}
         }
     }
 

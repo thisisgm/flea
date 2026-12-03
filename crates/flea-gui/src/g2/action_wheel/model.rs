@@ -31,11 +31,34 @@ pub enum WheelChoice {
     Convert { path: String, format: &'static str },
 }
 
+#[derive(Clone, Debug, Default)]
+pub struct WheelCapture {
+    pub side: usize,
+    pub id: u64,
+    pub listing: usize,
+    pub rows: Vec<usize>,
+    pub cursor: usize,
+    pub path: String,
+    pub identity: String,
+    pub held_paths: Vec<String>,
+    pub snapshot_paths: Option<Vec<String>>,
+    pub ready: bool,
+    pub failed: bool,
+}
+
+#[derive(Clone, Debug)]
+pub struct PendingWheelChoice {
+    pub capture_id: u64,
+    pub choice: WheelChoice,
+    pub validating: bool,
+}
+
 #[derive(Clone, Debug)]
 pub struct Target {
     pub side: usize,
     pub path: Option<String>,
     pub ext: Option<String>,
+    pub capture: WheelCapture,
 }
 
 struct CachedPaths {
@@ -46,20 +69,44 @@ struct CachedPaths {
     paths: Vec<(Path<Pixels>, Path<Pixels>)>,
 }
 
-#[derive(Default)]
 pub struct ActionWheel {
     pub opened: bool,
     pub mode: Option<Mode>,
     pub highlighted: Option<usize>,
     pub center: (f32, f32),
     pub requested_at: Option<(f32, f32)>,
+    pub ui_scale: f32,
     pub side: usize,
     pub target_path: Option<String>,
     pub target_ext: Option<String>,
+    pub capture: Option<WheelCapture>,
+    pub pending: Option<PendingWheelChoice>,
     pub items: Vec<WheelItem>,
     reveal: Reveal,
     pub(crate) frame: Frame,
     cache: Option<CachedPaths>,
+}
+
+impl Default for ActionWheel {
+    fn default() -> Self {
+        Self {
+            opened: false,
+            mode: None,
+            highlighted: None,
+            center: (0.0, 0.0),
+            requested_at: None,
+            ui_scale: 1.0,
+            side: 0,
+            target_path: None,
+            target_ext: None,
+            capture: None,
+            pending: None,
+            items: Vec::new(),
+            reveal: Reveal::default(),
+            frame: Frame::default(),
+            cache: None,
+        }
+    }
 }
 
 impl ActionWheel {
@@ -81,17 +128,51 @@ impl ActionWheel {
         self.side = target.side;
         self.target_path = target.path;
         self.target_ext = target.ext;
+        self.capture = Some(target.capture);
+        self.pending = None;
         self.requested_at = at;
-        self.center = geometry::clamp_center(at, viewport.0, viewport.1);
+        self.center = geometry::clamp_center_scaled(at, viewport.0, viewport.1, self.ui_scale);
         self.highlighted = None;
         self.mode = Some(initial);
         self.opened = true;
         self.rebuild_items();
     }
 
+    /// Incorporates resolved paths from the backend snapshot (including off-window single targets).
+    pub fn apply_snapshot(&mut self, names: Option<Vec<String>>, single_regular_file: bool) {
+        let Some(capture) = self.capture.as_mut() else {
+            return;
+        };
+        capture.ready = true;
+        let first_path = names.as_ref().and_then(|list| list.first().cloned());
+        capture.snapshot_paths = names;
+        if single_regular_file && capture.rows.len() == 1 && self.target_path.is_none() {
+            if let Some(path) = first_path {
+                let ext = wheel::extension_of(&path);
+                self.target_path = Some(path);
+                self.target_ext = (!ext.is_empty()).then_some(ext);
+                self.rebuild_items();
+            }
+        }
+    }
+
     pub fn sync_viewport(&mut self, viewport: (f32, f32)) {
+        self.sync_layout(viewport, self.ui_scale);
+    }
+
+    pub fn sync_layout(&mut self, viewport: (f32, f32), ui_scale: f32) {
+        let clamped = ui_scale.clamp(0.85, 2.0);
+        if (self.ui_scale - clamped).abs() > 1e-4 {
+            self.ui_scale = clamped;
+            self.cache = None;
+        }
         if self.opened {
-            self.center = geometry::clamp_center(self.requested_at, viewport.0, viewport.1);
+            self.center = geometry::clamp_center_scaled(
+                self.requested_at,
+                viewport.0,
+                viewport.1,
+                self.ui_scale,
+            );
         }
     }
 
@@ -121,7 +202,7 @@ impl ActionWheel {
 
     pub fn sector_paths(&mut self, stroke_width: f32) -> &[(Path<Pixels>, Path<Pixels>)] {
         let count = self.items.len();
-        let scale = self.current_scale();
+        let scale = self.current_scale() * self.ui_scale;
         let (cx, cy) = self.center;
         let hit = self.cache.as_ref().is_some_and(|c| {
             c.count == count
@@ -180,8 +261,12 @@ impl ActionWheel {
     }
 
     pub fn pointer_at(&mut self, x: f32, y: f32) {
-        self.highlighted =
-            geometry::index_at(x - self.center.0, y - self.center.1, self.items.len());
+        self.highlighted = geometry::index_at_scaled(
+            x - self.center.0,
+            y - self.center.1,
+            self.items.len(),
+            self.ui_scale,
+        );
     }
 
     pub fn choose(&mut self, index: usize) -> Option<WheelChoice> {

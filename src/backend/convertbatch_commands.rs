@@ -113,7 +113,7 @@ pub(super) fn convert_media(
     let inputs = super::staged_inputs(&ask.paths, work)?;
     let output = work.dir.join(format!("output-0.{}", ask.format));
     progress(tx, "convert", id, ask.request_id, 0, super::PROGRESS_TOTAL, &dest);
-    super::printtool::boxed(media_argv(&inputs[0], &output, ask.strip), work, cancel)?;
+    super::printtool::boxed_media(media_argv(&inputs[0], &output, ask.strip), work, cancel)?;
     Ok(vec![(output, dest, source.clone())])
 }
 

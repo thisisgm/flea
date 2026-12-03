@@ -20,9 +20,11 @@ Item {
     property string mode: "actions"
     readonly property var currentItems: Wheel.itemsFor(root.mode, root.pane)
     readonly property int actionCount: root.currentItems ? root.currentItems.length : 0
-    readonly property real inner: Wheel.GEOMETRY.inner
-    readonly property real outer: Wheel.GEOMETRY.outer
-    readonly property real backdrop: Wheel.GEOMETRY.backdrop
+    readonly property real wheelScale: Wheel.clampScale(Theme.sizeRatio)
+    readonly property var metrics: Wheel.metrics(root.wheelScale)
+    readonly property real inner: root.metrics.inner
+    readonly property real outer: root.metrics.outer
+    readonly property real backdrop: root.metrics.backdrop
 
     // The wheel's centre in this overlay's coordinates. It is put under the pointer when a click
     // asked for it and in the pane's middle when the key did, then clamped so no petal leaves.
@@ -36,7 +38,7 @@ Item {
     signal chosen(string action)
 
     function placeAt(point) {
-        var margin = root.backdrop + 10
+        var margin = root.metrics.clampMargin
         var x = point ? point.x : root.width / 2
         var y = point ? point.y : root.height / 2
         root.wheelX = root.width > margin * 2 ? Math.max(margin, Math.min(root.width - margin, x)) : root.width / 2
@@ -88,7 +90,7 @@ Item {
     }
 
     function pointerAt(x, y) {
-        root.highlighted = Wheel.indexAt(x - root.backdrop, y - root.backdrop, root.actionCount)
+        root.highlighted = Wheel.indexAt(x - root.backdrop, y - root.backdrop, root.actionCount, root.wheelScale)
     }
 
     anchors.fill: parent
@@ -98,12 +100,12 @@ Item {
     Accessible.role: Accessible.Dialog
     Accessible.name: "File action wheel"
 
-    // A quiet wash over the pane tells the eye where the wheel is and makes the closing click
+    // A quiet theme-derived wash over the pane tells the eye where the wheel is and makes a click
     // outside it read as a dismissal rather than a click on a row that happens to be there.
     Rectangle {
         anchors.fill: parent
-        color: Qt.rgba(0, 0, 0, 0.10)
-        opacity: dial.opacity
+        color: Theme.color.background
+        opacity: dial.opacity * 0.25
     }
 
     MouseArea {
@@ -150,7 +152,7 @@ Item {
                 required property var modelData
                 required property int index
 
-                readonly property string outlinePath: Wheel.sectorPath(petal.index, root.actionCount, root.backdrop, root.backdrop)
+                readonly property string outlinePath: Wheel.sectorPath(petal.index, root.actionCount, root.backdrop, root.backdrop, root.wheelScale)
                 width: root.backdrop * 2
                 height: root.backdrop * 2
                 antialiasing: true
@@ -177,9 +179,9 @@ Item {
                 required property var modelData
                 required property int index
 
-                readonly property point at: Wheel.labelPoint(caption.index, root.actionCount)
-                width: root.actionCount > 6 ? 80 : 92
-                height: 42
+                readonly property point at: Wheel.labelPoint(caption.index, root.actionCount, root.wheelScale)
+                width: Math.round((root.actionCount > 6 ? 80 : 92) * root.wheelScale)
+                height: root.metrics.hubHeight
                 x: root.backdrop + caption.at.x - width / 2
                 y: root.backdrop + caption.at.y - height / 2
 
@@ -193,16 +195,16 @@ Item {
 
                     Flea.Glyph {
                         anchors.horizontalCenter: parent.horizontalCenter
-                        width: root.actionCount > 6 ? 13 : 15
-                        height: root.actionCount > 6 ? 13 : 15
-                        maxSize: 15
+                        width: Math.round((root.actionCount > 6 ? 13 : 15) * root.wheelScale)
+                        height: Math.round((root.actionCount > 6 ? 13 : 15) * root.wheelScale)
+                        maxSize: Math.round(15 * root.wheelScale)
                         name: caption.modelData.glyph
                         color: caption.index === root.highlighted ? Theme.color.background : Theme.color.foreground
                     }
 
                     Text {
                         anchors.horizontalCenter: parent.horizontalCenter
-                        width: root.actionCount > 6 ? 78 : 92
+                        width: Math.round((root.actionCount > 6 ? 78 : 92) * root.wheelScale)
                         text: caption.modelData.label
                         horizontalAlignment: Text.AlignHCenter
                         elide: Text.ElideRight
@@ -221,8 +223,8 @@ Item {
             id: hub
             objectName: "actionWheelHub"
             anchors.centerIn: dial
-            width: 92
-            height: 42
+            width: root.metrics.hubWidth
+            height: root.metrics.hubHeight
             radius: height / 2
             color: Qt.rgba(Theme.color.surface.r, Theme.color.surface.g, Theme.color.surface.b, 0.95)
             border.width: Theme.spacing.hairline
@@ -234,7 +236,7 @@ Item {
 
                 Text {
                     anchors.horizontalCenter: parent.horizontalCenter
-                    width: 82
+                    width: Math.round(82 * root.wheelScale)
                     text: Wheel.centerText(root.highlighted, root.mode, root.currentItems)
                     horizontalAlignment: Text.AlignHCenter
                     elide: Text.ElideRight
@@ -276,7 +278,7 @@ Item {
             onPositionChanged: function (mouse) { root.pointerAt(mouse.x, mouse.y) }
             onExited: root.highlighted = -1
             onClicked: function (mouse) {
-                var index = Wheel.indexAt(mouse.x - root.backdrop, mouse.y - root.backdrop, root.actionCount)
+                var index = Wheel.indexAt(mouse.x - root.backdrop, mouse.y - root.backdrop, root.actionCount, root.wheelScale)
                 if (index >= 0) {
                     root.choose(index)
                 } else if (root.mode !== "actions") {
