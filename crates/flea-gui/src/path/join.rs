@@ -57,6 +57,7 @@ impl Shell {
         };
         let inputs = Inputs {
             view: self.view,
+            sidebar: self.rail_mode() == crate::rail::Mode::Docked,
             // Back and Up close Recent onto the folder it opened over, so both stand at full ink there, as v0.3.12 draws them.
             back: !host.nav.history.back.is_empty() || host.recent.on,
             up: host.nav.can_go_up(&host.pane) || host.recent.on,
@@ -134,7 +135,12 @@ impl Shell {
             }
             view.sync_frame(path_inputs);
         });
-        chrome.update(cx, |view, _| view.inputs = inputs);
+        chrome.update(cx, |view, cx| {
+            if view.inputs != inputs {
+                view.inputs = inputs;
+                cx.notify();
+            }
+        });
         for side in 0..2 {
             if self.view == View::Dual && self.chrome.panes[side].is_none() {
                 let strip = cx.new(|_| PanePath {
@@ -185,6 +191,8 @@ impl Shell {
             return;
         } else if action == "copyAddress" {
             self.copy_address(cx);
+        } else if action == "sidebar" {
+            self.toggle_sidebar(window, cx);
         } else if let Some(step) = match action {
             "back" => Some(Step::Back),
             "up" => Some(Step::Up),
