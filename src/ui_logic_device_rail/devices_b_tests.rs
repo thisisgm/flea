@@ -299,3 +299,16 @@ fn mounted_siblings_are_rows_only_off_the_system_mounts() {
     assert_eq!(parse_devices(home_disk, false).len(), 1, "a sibling mounted only at /home is no row with the switch off");
     assert_eq!(parse_devices(home_disk, true).len(), 1, "and it stays out with the switch on");
 }
+
+#[test]
+fn a_bind_mounted_volume_opens_its_filesystem_root() {
+    // A live LUKS volume mounted at /fast, its subfolders bind-mounted elsewhere; lsblk lists the root last.
+    let fast = concat!(
+        r#"{"blockdevices":[{"name":"nvme1n1","path":"/dev/nvme1n1","label":null,"mountpoints":[],"rm":false,"ro":false,"tran":"nvme","size":4000787030016,"type":"disk","model":"Samsung SSD 990 PRO 4TB","pttype":"gpt","#,
+        r#""children":[{"name":"nvme1n1p6","path":"/dev/nvme1n1p6","label":null,"mountpoints":[],"rm":false,"ro":false,"tran":"nvme","size":1099511627776,"type":"part","model":null,"fstype":"crypto_LUKS","fsver":"2","parttype":"ca7d7ccb-63ed-4c53-861c-1742536059cc","pttype":"gpt","partn":6,"#,
+        r#""children":[{"name":"fast","path":"/dev/mapper/fast","label":"fast","mountpoints":["/home/gm/.t3/worktrees","/home/gm/Work","/var/lib/libvirt/images","/var/lib/libvirt/boot","/var/lib/containerd","/var/lib/docker","/home/gm/.local/share/vm/cache","/fast"],"#,
+        r#""rm":false,"ro":false,"tran":null,"size":1099494850560,"type":"crypt","model":null,"fstype":"xfs"}]}]}]}"#,
+    );
+    let row = parse_devices(fast, false).into_iter().find(|e| e.device == "/dev/mapper/fast");
+    assert_eq!(row.map(|e| e.path).unwrap_or_default(), "/fast", "a bind-mounted volume opens its own mount, not a bind target");
+}
