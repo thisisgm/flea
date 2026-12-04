@@ -24,7 +24,9 @@ impl Shell {
                     || self.carry_paths(side, paths, window, cx)
                     || self.clipboard_paths(side, paths, window, cx)
             }
-            Event::Refused { operation, .. } if operation == "paths" => {
+            Event::Refused {
+                operation, path, ..
+            } if operation == "paths" || (operation == "stale" && path == "paths") => {
                 self.drag_paths_failed(side, window, cx)
                     || self.carry_paths_failed(side, window, cx)
                     || self.clipboard_paths_failed(side, window, cx)

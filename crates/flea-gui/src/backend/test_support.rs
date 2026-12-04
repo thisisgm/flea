@@ -38,8 +38,14 @@ impl Backend {
     pub(crate) fn test_lines() -> (Self, impl FnMut() -> Option<String>) {
         let (backend, receiver) = Self::test_controls();
         let receive = move || loop {
-            if let Control::Line(line) = receiver.try_recv().ok()? {
-                return Some(line);
+            match receiver.try_recv().ok()? {
+                Control::Line(line) => return Some(line),
+                Control::Rows { command, action } => {
+                    let mut bytes = Vec::new();
+                    transport::write_rows(&mut bytes, command, &action).unwrap();
+                    return Some(String::from_utf8(bytes).unwrap().trim_end().to_owned());
+                }
+                _ => {}
             }
         };
         (backend, receive)

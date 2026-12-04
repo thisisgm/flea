@@ -80,7 +80,7 @@ fn card_open(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> bool {
 // F2 on the marks asks their paths, and the backend's answer opens the card.
 fn f2_card(shell: &Entity<Shell>, cx: &mut VisualTestContext, lines: &mut Lines, paths: &[String]) {
     cx.simulate_keystrokes("f2");
-    // The paths request is a rows control, which the line probe does not carry; the Shell records the side it asked for.
+    // The probe includes typed row controls, so the only request is the marked rows' stamped path lookup.
     assert_eq!(
         shell.read_with(cx, |shell, _| shell.rename.paths),
         Some(0),
@@ -88,8 +88,8 @@ fn f2_card(shell: &Entity<Shell>, cx: &mut VisualTestContext, lines: &mut Lines,
     );
     assert_eq!(
         sent(lines),
-        Vec::<String>::new(),
-        "no line request before the paths answer"
+        vec![r#"{"c":"paths","listing":1,"rows":[0,331,332]}"#.to_owned()],
+        "only the paths request precedes its answer"
     );
     receive(shell, cx, BackendEvent::Paths(paths.to_vec()));
     assert!(card_open(shell, cx), "the bulk card opens");
