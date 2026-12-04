@@ -4,6 +4,9 @@ use crate::{backend::Backend, state::Shell};
 use flea::keys::{self, Frontend};
 use gpui::{Entity, TestAppContext, VisualTestContext};
 
+#[path = "search_copy_path_tests.rs"]
+mod search_copy_path_tests;
+
 // The table's own row for an action, pressed as the platform delivers it.
 fn press(cx: &mut VisualTestContext, preset: &str, action: &str, mods: &str, key: &str) {
     let binding = keys::binding_rows(preset, Frontend::Gui)
