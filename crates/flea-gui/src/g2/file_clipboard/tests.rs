@@ -216,7 +216,10 @@ fn copy_as_rows_resolve_through_the_backend() {
         &rig.wire,
         &mut rig.owner,
     );
-    assert_eq!(rig.set_lines(), vec![r#"{"c":"paths","rows":[3]}"#]);
+    assert_eq!(
+        rig.set_lines(),
+        vec![r#"{"c":"paths","listing":11,"rows":[3]}"#]
+    );
     rig.board.paths_resolved(
         &rig.en,
         7,
@@ -247,7 +250,10 @@ fn copy_as_with_an_empty_snapshot_falls_back_to_rows() {
         &mut rig.owner,
     );
     assert!(said.is_empty());
-    assert_eq!(rig.set_lines(), vec![r#"{"c":"paths","rows":[3]}"#]);
+    assert_eq!(
+        rig.set_lines(),
+        vec![r#"{"c":"paths","listing":11,"rows":[3]}"#]
+    );
     rig.board.paths_resolved(
         &rig.en,
         7,

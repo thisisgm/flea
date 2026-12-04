@@ -42,6 +42,17 @@ impl Wire for FakeWire {
         self.sent.borrow_mut().push(line);
         true
     }
+
+    fn paths(&self, listing: u64, rows: Vec<usize>) -> bool {
+        let rows = rows
+            .iter()
+            .map(usize::to_string)
+            .collect::<Vec<_>>()
+            .join(",");
+        self.send(format!(
+            r#"{{"c":"paths","listing":{listing},"rows":[{rows}]}}"#
+        ))
+    }
 }
 
 impl FakeSink {

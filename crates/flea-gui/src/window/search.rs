@@ -262,7 +262,7 @@ impl Shell {
         if !host.search.owner.typing() && !matches!(key, StripKey::Escape) {
             return false;
         }
-        // Focus.js leavesLine lets non-printable cursor keys reach the listing while the query keeps typing.
+        // Result navigation and Copy path reach the listing while the query keeps typing.
         let name = self
             .launch
             .settings

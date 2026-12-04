@@ -227,7 +227,7 @@ fn tree_outline_copy_path_and_trash_use_the_nested_row_numbering(cx: &mut TestAp
     key(cx, "ctrl-shift-c");
     assert!(sent()
         .iter()
-        .any(|line| line.contains(r#""c":"paths","rows":[1]"#)));
+        .any(|line| line == r#"{"c":"paths","listing":1,"rows":[1]}"#));
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             shell.receive(
