@@ -3,7 +3,7 @@ use super::devices::{mount_timer_start, parse_devices};
 use super::devices_tests::{LIVE, UNMOUNTED};
 use super::eject::{blockers, sentence, verdict, Verdict};
 use super::menu::{rail_menu, MenuRow};
-use super::mounts::parse_mounts;
+use super::mounts::{holding, parse_mounts};
 use super::power::{drives_holding, power_off_queue, sys_base, written_sectors, Queued};
 use super::{Kind, RailEntry};
 
@@ -309,6 +309,8 @@ fn a_bind_mounted_volume_opens_its_filesystem_root() {
         r#""children":[{"name":"fast","path":"/dev/mapper/fast","label":"fast","mountpoints":["/home/gm/.t3/worktrees","/home/gm/Work","/var/lib/libvirt/images","/var/lib/libvirt/boot","/var/lib/containerd","/var/lib/docker","/home/gm/.local/share/vm/cache","/fast"],"#,
         r#""rm":false,"ro":false,"tran":null,"size":1099494850560,"type":"crypt","model":null,"fstype":"xfs"}]}]}]}"#,
     );
-    let row = parse_devices(fast, false).into_iter().find(|e| e.device == "/dev/mapper/fast");
-    assert_eq!(row.map(|e| e.path).unwrap_or_default(), "/fast", "a bind-mounted volume opens its own mount, not a bind target");
+    let rows = parse_devices(fast, false);
+    let row = rows.iter().find(|e| e.device == "/dev/mapper/fast");
+    assert_eq!(row.map(|e| e.path.as_str()), Some("/fast"), "a bind-mounted volume opens its own mount, not a bind target");
+    assert_eq!(holding(&rows, "/fast/projects").map(|e| e.device.as_str()), Some("/dev/mapper/fast"), "Ctrl+E inside that mount finds the volume");
 }
