@@ -60,9 +60,9 @@ pub fn mountpoints(node: &Json) -> Vec<String> {
         .collect()
 }
 
-/// The first mountpoint that is a real path; swap and an unmounted volume answer "".
+/// The shortest real-path mountpoint, the filesystem root rather than a bind target; swap and an unmounted volume answer "".
 pub fn mount_of(node: &Json) -> String {
-    mountpoints(node).into_iter().find(|p| p.starts_with('/')).unwrap_or_default()
+    mountpoints(node).into_iter().filter(|p| p.starts_with('/')).min_by_key(String::len).unwrap_or_default()
 }
 
 /// lsblk's own PATH, else /dev/ and the kernel name.
