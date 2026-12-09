@@ -1,5 +1,7 @@
 //! One `owly browse` row read as a device: its name and the AWDL MAC `owly send --mac` takes.
 
+use super::airdrop::RECEIVE_PORT;
+
 // owly's `MacAddr::link_local` puts a MAC in fe80::/64 alone, so that is the only prefix `--mac` can knock.
 const LINK_LOCAL_PREFIX: [u8; 8] = [0xfe, 0x80, 0, 0, 0, 0, 0, 0];
 // Modified EUI-64 puts these two bytes between the MAC's halves.
@@ -19,16 +21,21 @@ pub struct Peer {
 }
 
 // Sample input: `3a9f0c2be41d   "Jane's iPhone" ([fe80::8408:4ff:fe8a:2bf4%4]:8770)`, the name in Rust's Debug quoting.
-// The id is the MAC the address encodes, the one `--mac` knocks; a row without one, or naming another MAC, is not listed.
 pub fn browse_line(line: &str) -> Option<Peer> {
     let quote = line.find('"')?;
     let row = line[..quote].trim();
     let (name, rest) = quoted(&line[quote..])?;
-    let rest = rest.trim();
-    if row.is_empty() || name.is_empty() || !rest.starts_with('(') || !rest.ends_with(')') {
+    let socket = rest.trim().strip_prefix("([")?.strip_suffix(')')?;
+    let (address, port) = socket.split_once(']')?;
+    let port = port.strip_prefix(':')?;
+    if row.is_empty()
+        || name.is_empty()
+        || !port.bytes().all(|byte| byte.is_ascii_digit())
+        || port.parse::<u16>().ok()? != RECEIVE_PORT
+    {
         return None;
     }
-    let id = eui64_mac(host(&rest[1..rest.len() - 1]))?;
+    let id = eui64_mac(address)?;
     if is_mac(row) && !row.eq_ignore_ascii_case(&id) {
         return None;
     }
@@ -37,16 +44,6 @@ pub fn browse_line(line: &str) -> Option<Peer> {
         .iter()
         .any(|word| lower.contains(word));
     Some(Peer { id, name, phone })
-}
-
-// Sample input: `[fe80::1%4]:8770` gives `fe80::1%4`; `10.0.0.7:8770` gives `10.0.0.7`.
-fn host(socket: &str) -> &str {
-    match socket.strip_prefix('[') {
-        Some(bracketed) => bracketed
-            .split_once(']')
-            .map_or(bracketed, |(addr, _)| addr),
-        None => socket.rsplit_once(':').map_or(socket, |(addr, _)| addr),
-    }
 }
 
 // Six pairs of hex digits joined by colons, as owly prints an AWDL peer's instance and `--mac` parses one.

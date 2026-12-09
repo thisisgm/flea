@@ -49,7 +49,7 @@ impl Wire for Wired {
 }
 
 // Two phones named alike, as owly 0.4.3 browsed them in the emulated F1 run: each row's link-local encodes its own MAC.
-const CHOSEN: &str = r#"d2f90f454d2e   "Jane's iPhone" ([fe80::8408:4ff:fe8a:2bf4%4]:8771)"#;
+const CHOSEN: &str = r#"d2f90f454d2e   "Jane's iPhone" ([fe80::8408:4ff:fe8a:2bf4%4]:8770)"#;
 const TWIN: &str = r#"941a516b49ad   "Jane's iPhone" ([fe80::8408:4ff:fe8a:2bf5%4]:8770)"#;
 
 #[test]

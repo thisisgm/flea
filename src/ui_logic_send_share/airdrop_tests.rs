@@ -110,7 +110,7 @@ fn a_browse_row_is_bound_by_the_mac_its_link_local_encodes() {
     let id = |line: &str| browse_line(line).map(|p| p.id);
     let jane = Some("86:08:04:8a:2b:f4".to_string());
     assert_eq!(
-        id(r#"4d3a1b90e59c   "Jane's iPhone" ([fe80::8408:4ff:fe8a:2bf4%4]:8771)"#),
+        id(r#"4d3a1b90e59c   "Jane's iPhone" ([fe80::8408:4ff:fe8a:2bf4%4]:8770)"#),
         jane,
         "the MAC the EUI-64 link-local encodes, universal bit flipped back"
     );
@@ -139,6 +139,22 @@ fn a_browse_row_is_bound_by_the_mac_its_link_local_encodes() {
             None,
             "no MAC the address agrees with, not offered: {unbound}"
         );
+    }
+}
+
+#[test]
+fn browse_omits_receivers_on_other_ports() {
+    for port in [8771, 443] {
+        let row = format!(r#"d2f90f454d2e "Jane's iPhone" ([fe80::8408:4ff:fe8a:2bf4%4]:{port})"#);
+        assert_eq!(browse_line(&row), None, "unreachable port {port}");
+    }
+}
+
+#[test]
+fn browse_omits_rows_with_missing_or_malformed_ports() {
+    for suffix in ["", ":", ":bad", ":+8770", ":8770junk", ":65536"] {
+        let row = format!(r#"d2f90f454d2e "Jane's iPhone" ([fe80::8408:4ff:fe8a:2bf4%4]{suffix})"#);
+        assert_eq!(browse_line(&row), None, "invalid address suffix {suffix:?}");
     }
 }
 
