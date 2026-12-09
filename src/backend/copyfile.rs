@@ -72,27 +72,26 @@ fn here(path: &Path) -> At<'_> {
     At { at: path, named: path }
 }
 
-// Copies one regular file, creating the destination exclusively so an existing file is never destroyed.
-// Test only: copy_any routes the product's copies, and copynode's fifo test is the last caller by path.
+// Test entry point for an exclusive regular-file copy.
 #[cfg(test)]
 pub fn copy_file(src: &Path, dst: &Path, total: u64, p: &mut Progress) -> Result<(), FleaError> {
     copy_file_at(here(src), here(dst), total, p, false)
 }
 
 fn copy_file_at(src: At, dst: At, total: u64, p: &mut Progress, inside: bool) -> Result<(), FleaError> {
-    // Anything reaching here that is not a regular file was swapped in after copy_any's stat:
-    // O_NOFOLLOW refuses a symlink, and regfile's non-blocking open and fstat refuse every other kind.
+    // A symlink or non-regular file swapped in after the initial stat is refused here.
     let (r, src_meta) = crate::backend::regfile::open_if_regular_with_meta(src.at, O_NOFOLLOW)
         .map_err(|e| from_io("copy", &src.named.to_string_lossy(), &e))?;
-    // A file the destination cannot hold is refused before a byte is written, so EFBIG never leaves a partial.
+    if let Some(result) = mtp::try_copy(src, &r, &src_meta, dst, p) {
+        return result;
+    }
+    // A file too large for this filesystem is refused before the destination is opened (EFBIG).
     let dest_magic = match precheck(dst, src_meta.len()) {
         Ok(magic) => magic,
         // The size limit belongs to this one file, the free room to the whole drive.
         Err(refusal) => return Err(if refusal == TOO_BIG { super::unheld::marked(dst.named, refusal) } else { copy_err(dst.named, &refusal) }),
     };
-    // Issue 109: a create takes the umask, so a 0600 source landed 0644 and the copy published what
-    // the original kept private. The source's own bits are carried by the create itself, so there is
-    // no window where the bytes are on disk under a wider mode, narrowed by the umask and never widened.
+    // Issue 109: start with the source mode so umask can narrow it without exposing private bytes.
     let source_magic = crate::backend::fsinfo::magic_of(src.at);
     let mode = mode_for_source(source_magic, src_meta.permissions().mode(), false);
     let mut r = super::copyread::Reader::new(r, src_meta.len(), source_magic)
@@ -533,8 +532,7 @@ fn copy_symlink_at(src: At, dst: At, p: &mut Progress) -> Result<(), FleaError> 
     Ok(())
 }
 
-// Copies a file, a symlink, a whole directory tree, or any other node by recreating it. The
-// destination must not already exist.
+// Copies any node or tree to a destination that must be free.
 pub fn copy_any(src: &Path, dst: &Path, p: &mut Progress) -> Result<(), FleaError> {
     // A move whose source its folder will not give up fails before the first byte, with the source whole.
     if p.for_move {
@@ -756,12 +754,14 @@ fn cancel_err(path: &Path) -> FleaError {
     }
 }
 
-#[path = "copytree.rs"]
-mod tree;
-#[path = "landed.rs"]
-pub(crate) mod landed;
 #[path = "deeptree.rs"]
 pub(crate) mod deep;
+#[path = "landed.rs"]
+pub(crate) mod landed;
+#[path = "mtpcopy.rs"]
+mod mtp;
+#[path = "copytree.rs"]
+mod tree;
 
 #[cfg(test)]
 #[path = "copyfile_tests.rs"]
