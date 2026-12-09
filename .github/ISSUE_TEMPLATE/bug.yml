@@ -88,5 +88,5 @@ body:
     id: logs
     attributes:
       label: Logs
-      description: For a crash, the output of `coredumpctl info` for it. For an error, Flea's lines from `journalctl --user -b`.
+      description: For a crash, the output of `coredumpctl info` for it. For an error, Flea's lines from `journalctl --user -b` (or terminal stderr). Required unless a screen recording demonstrating the bug is attached above. Issues without reproducible steps or proof (logs or screen recording), or already fixed on `main`/latest release, are closed immediately.
       render: text
