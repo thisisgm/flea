@@ -1,4 +1,4 @@
-// One parsed mount table and one serial remote lane per walk; a refused mount is not retried by its siblings.
+// Mount classification and the serial remote lane; a refused mount is not retried by its siblings.
 use super::{searchread::{Directory, OpenDirectory}, searchwalk::WalkProbes};
 use std::collections::{BTreeMap, HashSet};
 use std::fs::File;
@@ -51,6 +51,14 @@ impl<'a> Reader<'a> {
             #[cfg(test)]
             classified: Default::default(),
         }
+    }
+
+    pub(super) fn is_autofs(&self, dir: &Path) -> bool {
+        super::mountinfo::enclosing(dir, &self.mounts).is_some_and(|(_, kind)| kind == "autofs")
+    }
+
+    pub(super) fn with_refreshed_mounts(self, body: &str) -> Reader<'_> {
+        Reader { visited: self.visited, ..Reader::new(body) }
     }
 
     pub(super) fn skip_mount(&self, dir: &Path) -> bool {

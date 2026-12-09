@@ -17,33 +17,9 @@ mod probes;
 mod progress;
 #[path = "searchwalk_queue.rs"]
 mod queue;
+pub(crate) use probes::WalkProbes;
 use queue::next_dir;
 
-
-// How many directories the walk has opened; tests read it beside the cancel flag.
-pub(crate) struct WalkProbes {
-    pub opened: AtomicUsize,
-    pub cancel: Arc<AtomicBool>,
-    pub(super) progress_pending: AtomicBool,
-    pub(super) indexed: AtomicUsize,
-    pub(crate) watch: Mutex<Option<Arc<super::searchwatch::Core>>>,
-    // Test seam: parks this walk alone once it has opened `at` directories, until released.
-    #[cfg(test)]
-    pub(crate) hold: Arc<Mutex<Option<crate::backend::searchwalkhold::WalkHold>>>,
-    #[cfg(test)]
-    pub(crate) read_hold: Arc<Mutex<Option<crate::backend::searchwalkhold::ReadHold>>>,
-    #[cfg(test)]
-    pub(crate) remote_reads: AtomicUsize,
-    #[cfg(test)]
-    pub(crate) body: Mutex<Option<String>>,
-    #[cfg(test)]
-    pub(crate) landing_sent: AtomicBool,
-    // Test seam: the prior load this open reads instead of the process's own.
-    #[cfg(test)]
-    pub(crate) prior_load: Mutex<Option<&'static crate::backend::searchprior::Load>>,
-}
-
-// The whole walk: one mountinfo read, then the local or the remote walk.
 #[cfg(test)]
 pub(crate) fn walk(
     root: &Path,
@@ -62,15 +38,37 @@ pub(crate) fn fill(
     out: &Mutex<Index>,
     root: &Path,
     hidden: bool,
-    remote: bool,
+    mut remote: bool,
     body: &str,
     probes: &WalkProbes,
 ) -> usize {
     let reader = super::searchwalkread::Reader::new(body);
-    let dirs = if remote {
-        walk_remote(out, root, hidden, &reader, probes)
+    let (mut pending, roots_opened) = if reader.is_autofs(root) {
+        // Opening an idle automount can change which filesystem owns its descendants.
+        let children = open_directory(out, root, root, None, hidden, !remote, &reader, probes);
+        let opened = usize::from(children.is_some());
+        (children.unwrap_or_default(), opened)
     } else {
-        walk_local(out, root, hidden, &reader, probes)
+        (vec![(root.to_path_buf(), None)], 0)
+    };
+    let refreshed = (roots_opened != 0).then(|| probes.refresh_mountinfo());
+    let reader = if let Some(body) = refreshed.as_deref().filter(|body| !body.is_empty()) {
+        let reader = reader.with_refreshed_mounts(body);
+        let class = reader.class(root, None);
+        remote |= class.is_some();
+        for (_, parent) in &mut pending {
+            *parent = Some(class.clone());
+        }
+        reader
+    } else {
+        reader
+    };
+    let dirs = roots_opened + if pending.is_empty() {
+        0
+    } else if remote {
+        walk_remote(out, root, hidden, &reader, probes, pending)
+    } else {
+        walk_local(out, root, hidden, &reader, probes, pending)
     };
     let mut index = out.lock().unwrap();
     if probes.cancel.load(Ordering::Relaxed) { index.mark_partial("cancelled"); }
@@ -79,10 +77,10 @@ pub(crate) fn fill(
 }
 
 // Local scopes walk with bounded worker threads over a shared directory queue.
-fn walk_local(out: &Mutex<Index>, root: &Path, hidden: bool, reader: &super::searchwalkread::Reader<'_>, probes: &WalkProbes) -> usize {
+fn walk_local(out: &Mutex<Index>, root: &Path, hidden: bool, reader: &super::searchwalkread::Reader<'_>, probes: &WalkProbes, pending: Vec<Queued>) -> usize {
     let threads = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1).clamp(1, WALK_THREADS);
     // The queue beside how many threads hold a popped directory; a thread ends only when both are empty.
-    let work: Mutex<(VecDeque<Queued>, usize)> = Mutex::new((VecDeque::from([(root.to_path_buf(), None)]), 0));
+    let work = Mutex::new((VecDeque::from(pending), 0));
     let ready = Condvar::new();
     let dirs = AtomicUsize::new(0);
     std::thread::scope(|scope| {
@@ -171,8 +169,7 @@ fn open_directory(out: &Mutex<Index>, root: &Path, dir: &Path, parent: Option<&C
 }
 
 // A remote scope keeps today's single bounded worker, so one dead server costs one deadline, never the walk.
-fn walk_remote(out: &Mutex<Index>, root: &Path, hidden: bool, reader: &super::searchwalkread::Reader<'_>, probes: &WalkProbes) -> usize {
-    let mut pending: Vec<Queued> = vec![(root.to_path_buf(), None)];
+fn walk_remote(out: &Mutex<Index>, root: &Path, hidden: bool, reader: &super::searchwalkread::Reader<'_>, probes: &WalkProbes, mut pending: Vec<Queued>) -> usize {
     let mut dirs = 0;
     while let Some((dir, parent)) = pending.pop() {
         // A close cancels the walk at once: no directory opens after close.
