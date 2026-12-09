@@ -12,6 +12,9 @@ import time
 from contextlib import contextmanager
 
 
+LARGE_PAYLOAD_BYTES = 300 * 1024  # Exceeds Flea's 256 KiB single-property cap.
+
+
 @contextmanager
 def backend(binary, env=None):
     with subprocess.Popen(
@@ -22,7 +25,10 @@ def backend(binary, env=None):
 
         def read():
             for line in proc.stdout:
-                lines.put(json.loads(line))
+                try:
+                    lines.put(json.loads(line))
+                except json.JSONDecodeError:
+                    lines.put(line.rstrip("\n"))
             lines.put(None)
 
         threading.Thread(target=read, daemon=True).start()
@@ -52,6 +58,7 @@ def receive(lines, operation, expected=None):
         except queue.Empty:
             break
         assert message is not None, "backend exited while waiting for " + operation
+        assert isinstance(message, dict), f"invalid backend reply while waiting for {operation}: {message!r}"
         if message.get("t") == "clip" and message.get("op") == operation:
             last = message
             if expected is None or all(message.get(k) == v for k, v in expected.items()):
@@ -128,10 +135,12 @@ def exercise_clipboard(binary):
         assert (got["clip"], got["paths"], got["token"]) == ("none", [], ""), got
 
         # A detached CLI owner survives the CLI and serves an incremental transfer to a peer.
-        message = "/" + "a" * (300 * 1024)
+        message = "/" + "a" * LARGE_PAYLOAD_BYTES
         token = subprocess.check_output(
             [binary, "--clip", "set", "cut"], input=message.encode() + b"\0", timeout=5,
         ).decode().strip()
+        assert token.startswith("x11:"), token
+        changed(a_lines, "cut", [message], token)
         changed(b_lines, "cut", [message], token)
         assert xclip_read("x-special/gnome-copied-files") == b"cut\nfile://" + message.encode()
         send(b, c="clipClear", cut=[message])
@@ -147,7 +156,7 @@ def exercise_foreign_owner(binary):
         stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
     ) as external:
         try:
-            uri_list = b"file:///tmp/foreign%20file\r\n" + b"#" * (300 * 1024)
+            uri_list = b"file:///tmp/foreign%20file\r\n" + b"#" * LARGE_PAYLOAD_BYTES
             external.stdin.write(uri_list)
             external.stdin.close()
             deadline = time.monotonic() + 5
@@ -164,7 +173,7 @@ def exercise_foreign_owner(binary):
         finally:
             external.terminate()
             external.wait(timeout=5)
-    print("PASS foreign incremental URI list")
+    print("PASS large foreign xclip URI list")
 
 
 def exercise_socket_override(binary):

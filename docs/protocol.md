@@ -1989,9 +1989,11 @@ binary, writes it the payload and waits up to 2 s for its `ready`. Runs off the 
 thread, the way `clipGet` does, so an owner that never answers holds up no other request.
 Answers one `clip` line with `op` of `set`; see `clip` below.
 
-On X11 the detached owner sets its `x11:` clipboard token before publishing
-CLIPBOARD. It offers GNOME copied files, a URI list and the KDE cut marker on
-cuts. For `op:"text"` it offers UTF-8 text and the legacy Latin-1 `STRING` target.
+On X11 the detached owner sets its token before publishing CLIPBOARD. The token
+is `x11:` followed by 32 hexadecimal characters. Clients treat the entire token
+as opaque and pass it unchanged to `clipClear`. The owner offers GNOME copied
+files and a URI list for both copy and cut, plus the KDE cut marker for cut only.
+For `op:"text"` it offers UTF-8 text and the legacy Latin-1 `STRING` target.
 
 ### clipGet
 

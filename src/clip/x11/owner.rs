@@ -1,5 +1,6 @@
-use super::{format, own, Display, XResult};
-use std::collections::HashMap;
+use super::{format, own, Display, XResult, KIB};
+use std::collections::{HashMap, HashSet};
+use std::time::{Duration, Instant};
 use x11rb::connection::{Connection, RequestConnection};
 use x11rb::errors::ReplyError;
 use x11rb::protocol::xproto::{
@@ -9,6 +10,12 @@ use x11rb::protocol::xproto::{
 use x11rb::protocol::Event;
 use x11rb::wrapper::ConnectionExt as _;
 use x11rb::{CURRENT_TIME, NONE};
+
+const CHANGE_PROPERTY_REQUEST_SLACK: usize = 32;
+const INCR_CHUNK_CAP: usize = 256 * KIB;
+const INCR_TRANSFER_CAP: usize = 32;
+const INCR_IDLE_TIMEOUT: Duration = Duration::from_secs(10);
+const SEND_EVENT_BIT: u8 = 0x80;
 
 pub(in crate::clip) fn run(op: &str, paths: &[String], token: &str) -> Result<(), String> {
     serve(op, paths, token).map_err(super::clipboard_error)
@@ -63,20 +70,38 @@ fn serve(op: &str, paths: &[String], token: &str) -> XResult<()> {
         pending: HashMap::new(),
         chunk_size: conn
             .maximum_request_bytes()
-            .saturating_sub(32)
-            .min(256 * 1024),
+            .saturating_sub(CHANGE_PROPERTY_REQUEST_SLACK)
+            .min(INCR_CHUNK_CAP),
     };
+    let mut owns_selection = true;
     loop {
-        match conn.wait_for_event()? {
+        transfers.expire(Instant::now())?;
+        let event = if let Some(oldest) = transfers.pending.values().map(|t| t.last_activity).min()
+        {
+            let Some(event) = conn.poll_for_event()? else {
+                let remaining = INCR_IDLE_TIMEOUT.saturating_sub(oldest.elapsed());
+                display.poll_socket(remaining)?;
+                continue;
+            };
+            event
+        } else if owns_selection {
+            conn.wait_for_event()?
+        } else {
+            return Ok(());
+        };
+        match event {
+            // Only a server-generated clear ends ownership.
             Event::SelectionClear(event)
                 if event.owner == window
                     && event.selection == atoms.CLIPBOARD
-                    && event.response_type & 0x80 == 0 =>
+                    && event.response_type & SEND_EVENT_BIT == 0 =>
             {
-                return Ok(());
+                owns_selection = false;
             }
             Event::SelectionRequest(event)
-                if event.owner == window && event.selection == atoms.CLIPBOARD =>
+                if owns_selection
+                    && event.owner == window
+                    && event.selection == atoms.CLIPBOARD =>
             {
                 transfers.request(event, &targets)?;
             }
@@ -91,17 +116,45 @@ fn serve(op: &str, paths: &[String], token: &str) -> XResult<()> {
     }
 }
 
+struct Transfer {
+    target: Atom,
+    offset: usize,
+    last_activity: Instant,
+}
+
+type Pending = HashMap<(Window, Atom), Transfer>;
+
+fn expire_pending(pending: &mut Pending, now: Instant) -> HashSet<Window> {
+    let mut expired = HashSet::new();
+    pending.retain(|&(window, _), transfer| {
+        let active = now.duration_since(transfer.last_activity) < INCR_IDLE_TIMEOUT;
+        if !active {
+            expired.insert(window);
+        }
+        active
+    });
+    expired
+}
+
 struct Transfers<'a> {
     display: &'a Display,
     payloads: HashMap<Atom, Vec<u8>>,
-    pending: HashMap<(Window, Atom), (Atom, usize)>,
+    pending: Pending,
     chunk_size: usize,
 }
 
 impl Transfers<'_> {
+    fn expire(&mut self, now: Instant) -> XResult<()> {
+        for window in expire_pending(&mut self.pending, now) {
+            self.unwatch_if_idle(window)?;
+        }
+        Ok(())
+    }
+
     fn request(&mut self, request: SelectionRequestEvent, targets: &[Atom]) -> XResult<()> {
         let conn = &self.display.conn;
         let window = request.requestor;
+        // Older requestors without a property use the target atom as the property.
         let property = if request.property == NONE {
             request.target
         } else {
@@ -163,7 +216,7 @@ impl Transfers<'_> {
         target: Atom,
         length: usize,
     ) -> XResult<bool> {
-        if self.pending.len() >= 32 {
+        if self.pending.len() >= INCR_TRANSFER_CAP {
             return Ok(false);
         }
         let conn = &self.display.conn;
@@ -190,16 +243,23 @@ impl Transfers<'_> {
             self.finish(window, property)?;
             return Ok(false);
         }
-        self.pending.insert((window, property), (target, 0));
+        self.pending.insert(
+            (window, property),
+            Transfer {
+                target,
+                offset: 0,
+                last_activity: Instant::now(),
+            },
+        );
         Ok(true)
     }
 
     fn advance(&mut self, window: Window, property: Atom) -> XResult<()> {
-        let Some((target, offset)) = self.pending.get_mut(&(window, property)) else {
+        let Some(transfer) = self.pending.get_mut(&(window, property)) else {
             return Ok(());
         };
-        let bytes = &self.payloads[target];
-        let end = (*offset + self.chunk_size).min(bytes.len());
+        let bytes = &self.payloads[&transfer.target];
+        let end = (transfer.offset + self.chunk_size).min(bytes.len());
         let sent = checked(
             self.display
                 .conn
@@ -207,21 +267,26 @@ impl Transfers<'_> {
                     PropMode::REPLACE,
                     window,
                     property,
-                    *target,
-                    &bytes[*offset..end],
+                    transfer.target,
+                    &bytes[transfer.offset..end],
                 )?
                 .check(),
         )?;
-        if !sent || end == *offset {
+        if !sent || end == transfer.offset {
             self.finish(window, property)?;
         } else {
-            *offset = end;
+            transfer.offset = end;
+            transfer.last_activity = Instant::now();
         }
         Ok(())
     }
 
     fn finish(&mut self, window: Window, property: Atom) -> XResult<()> {
         self.pending.remove(&(window, property));
+        self.unwatch_if_idle(window)
+    }
+
+    fn unwatch_if_idle(&self, window: Window) -> XResult<()> {
         if !self
             .pending
             .keys()
@@ -246,5 +311,46 @@ fn checked(result: Result<(), ReplyError>) -> XResult<bool> {
         Ok(()) => Ok(true),
         Err(ReplyError::X11Error(_)) => Ok(false),
         Err(error) => Err(error.into()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn abandoned_transfer_releases_its_key_and_capacity() {
+        let start = Instant::now();
+        let deadline = start + INCR_IDLE_TIMEOUT;
+        let window = 1;
+        let abandoned = (window, 1);
+        let before_deadline = deadline - Duration::from_millis(1);
+        let mut pending: Pending = (1..=INCR_TRANSFER_CAP as Atom)
+            .map(|property| {
+                let key = (window, property);
+                let last_activity = if key == abandoned {
+                    start
+                } else {
+                    before_deadline
+                };
+                (
+                    key,
+                    Transfer {
+                        target: property,
+                        offset: 0,
+                        last_activity,
+                    },
+                )
+            })
+            .collect();
+
+        assert!(expire_pending(&mut pending, before_deadline).is_empty());
+        assert_eq!(pending.len(), INCR_TRANSFER_CAP);
+        assert_eq!(
+            expire_pending(&mut pending, deadline),
+            HashSet::from([window])
+        );
+        assert!(!pending.contains_key(&abandoned));
+        assert_eq!(pending.len(), INCR_TRANSFER_CAP - 1);
     }
 }

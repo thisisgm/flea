@@ -4,6 +4,7 @@ mod read;
 
 use super::{control::OfferFiles, format, own, reply};
 use crate::backend::opsreq::OpMsg;
+use std::os::fd::AsRawFd;
 use std::sync::mpsc::Sender;
 use std::time::Duration;
 use x11rb::connection::Connection;
@@ -16,7 +17,14 @@ use x11rb::{CURRENT_TIME, NONE};
 pub(super) use owner::run as run_owner;
 
 const TOKEN_PREFIX: &str = "x11:";
-const MAX_PAYLOAD: usize = 64 * 1024 * 1024;
+const KIB: usize = 1024;
+const MIB: usize = KIB * KIB;
+const MAX_PAYLOAD: usize = 64 * MIB;
+const BYTE_PROPERTY_FORMAT: u8 = u8::BITS as u8;
+const WORD_PROPERTY_FORMAT: u8 = u32::BITS as u8;
+const PROPERTY_LENGTH_UNIT: usize = std::mem::size_of::<u32>();
+const XFIXES_VERSION: (u32, u32) = (5, 0);
+const WATCH_POLL_INTERVAL: Duration = Duration::from_secs(1);
 type XResult<T> = Result<T, Box<dyn std::error::Error>>;
 
 x11rb::atom_manager! {
@@ -90,11 +98,11 @@ impl Display {
                 self.atoms.XFLEA_CLIP_TOKEN,
                 self.atoms.UTF8_STRING,
                 0,
-                8,
+                format::TOKEN_HEX_LEN.div_ceil(PROPERTY_LENGTH_UNIT) as u32,
             )?
             .reply();
         match property {
-            Ok(value) if value.format == 8 && value.bytes_after == 0 => {
+            Ok(value) if value.format == BYTE_PROPERTY_FORMAT && value.bytes_after == 0 => {
                 let token = std::str::from_utf8(&value.value)
                     .ok()
                     .filter(|token| format::is_token(token));
@@ -135,7 +143,10 @@ impl Display {
         {
             return Ok(false);
         }
-        let version = self.conn.xfixes_query_version(5, 0)?.reply()?;
+        let version = self
+            .conn
+            .xfixes_query_version(XFIXES_VERSION.0, XFIXES_VERSION.1)?
+            .reply()?;
         if version.major_version == 0 {
             return Ok(false);
         }
@@ -150,6 +161,14 @@ impl Display {
             )?
             .check()?;
         Ok(true)
+    }
+
+    fn poll_socket(&self, remaining: Duration) -> XResult<()> {
+        super::wire::poll_in(
+            self.conn.stream().as_raw_fd(),
+            remaining.as_millis().max(1) as u32,
+        )?;
+        Ok(())
     }
 }
 
@@ -214,7 +233,7 @@ fn watch_loop(replies: &Sender<OpMsg>) -> XResult<()> {
                 Event::XfixesSelectionNotify(_)
             ) {}
         } else {
-            std::thread::sleep(Duration::from_secs(1));
+            std::thread::sleep(WATCH_POLL_INTERVAL);
         }
     }
 }

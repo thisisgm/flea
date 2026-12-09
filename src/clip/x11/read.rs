@@ -1,6 +1,7 @@
-use super::{format, Display, OfferFiles, XResult, MAX_PAYLOAD};
-use crate::clip::wire;
-use std::os::fd::AsRawFd;
+use super::{
+    format, Display, OfferFiles, XResult, BYTE_PROPERTY_FORMAT, MAX_PAYLOAD, MIB,
+    PROPERTY_LENGTH_UNIT, WORD_PROPERTY_FORMAT,
+};
 use std::time::{Duration, Instant};
 use x11rb::connection::Connection;
 use x11rb::protocol::xproto::{
@@ -9,10 +10,13 @@ use x11rb::protocol::xproto::{
 use x11rb::protocol::Event;
 use x11rb::{CURRENT_TIME, NONE};
 
+const READ_TIMEOUT: Duration = Duration::from_secs(3);
+const READ_ATTEMPTS: usize = 2;
+
 pub(super) fn selection() -> XResult<(Display, Window, OfferFiles)> {
     let display = Display::open()?;
-    let deadline = Instant::now() + Duration::from_secs(3);
-    for _ in 0..2 {
+    let deadline = Instant::now() + READ_TIMEOUT;
+    for _ in 0..READ_ATTEMPTS {
         let owner = display.owner()?;
         if owner == NONE {
             return Ok((display, owner, OfferFiles::none()));
@@ -44,9 +48,9 @@ struct Reader<'a> {
 impl Reader<'_> {
     fn read(&self) -> XResult<OfferFiles> {
         let atoms = &self.display.atoms;
-        let targets = self
-            .target(atoms.TARGETS)?
-            .filter(|reply| reply.type_ == u32::from(AtomEnum::ATOM) && reply.format == 32);
+        let targets = self.target(atoms.TARGETS)?.filter(|reply| {
+            reply.type_ == u32::from(AtomEnum::ATOM) && reply.format == WORD_PROPERTY_FORMAT
+        });
         let offers = |atom| {
             targets.as_ref().is_none_or(|reply| {
                 reply
@@ -93,8 +97,7 @@ impl Reader<'_> {
             if let Some(event) = self.display.conn.poll_for_event()? {
                 return Ok(event);
             }
-            let fd = self.display.conn.stream().as_raw_fd();
-            wire::poll_in(fd, remaining.as_millis().max(1) as u32)?;
+            self.display.poll_socket(remaining)?;
         }
     }
 
@@ -137,11 +140,15 @@ impl Reader<'_> {
                 display.atoms.XFLEA_CLIP_DATA,
                 AtomEnum::ANY,
                 0,
-                cap.div_ceil(4) as u32,
+                cap.div_ceil(PROPERTY_LENGTH_UNIT) as u32,
             )?
             .reply()?;
         if reply.bytes_after != 0 || reply.value.len() > cap {
-            return Err("the X11 clipboard payload passed its 64 MiB cap".into());
+            return Err(format!(
+                "the X11 clipboard payload passed its {} MiB cap",
+                MAX_PAYLOAD / MIB
+            )
+            .into());
         }
         Ok(reply)
     }
@@ -151,7 +158,7 @@ impl Reader<'_> {
             return Ok(None);
         };
         if reply.type_ != self.display.atoms.INCR {
-            return Ok((reply.format == 8).then_some(reply.value));
+            return Ok((reply.format == BYTE_PROPERTY_FORMAT).then_some(reply.value));
         }
         let mut out = Vec::new();
         loop {
@@ -161,7 +168,7 @@ impl Reader<'_> {
                     && event.state == Property::NEW_VALUE
                 {
                     let chunk = self.property(MAX_PAYLOAD - out.len())?;
-                    if chunk.format != 8 {
+                    if chunk.format != BYTE_PROPERTY_FORMAT {
                         return Err("the X11 clipboard sent an invalid payload".into());
                     }
                     if chunk.value.is_empty() {
