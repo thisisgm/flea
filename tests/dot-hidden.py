@@ -14,6 +14,7 @@ import time
 TIMEOUT_SECONDS = 8
 IN_ACCESS = 0x00000001
 IN_OPEN = 0x00000020
+INOTIFY_READ_BYTES = 4096
 
 
 def watch_file_reads(path):
@@ -146,7 +147,7 @@ def run(sandbox):
                         send(c="searchopen", path=str(folder), folder=str(folder), hidden=show_hidden)
                         send(c="searchquery", query="desktop.ini", gen=gen, count=10, sizes=0)
                         search(2 if show_hidden else 0, generation=gen)
-                        events = reads.read(4096)
+                        events = reads.read(INOTIFY_READ_BYTES)
                         if show_hidden:
                             assert events is None, "search opened or read .hidden while showing hidden files"
                         else:
@@ -156,7 +157,9 @@ def run(sandbox):
                     (incoming / "desktop.ini").touch()
                     incoming.rename(folder / "incoming")
                     search(3, generation=43)
-                    assert reads.read(4096) is None, "search refresh opened or read .hidden"
+                    assert reads.read(INOTIFY_READ_BYTES) is None, "search refresh opened or read .hidden"
+            else:
+                raise AssertionError(f"unknown mode {sys.argv[2]}")
             send(c="quit")
             assert backend.wait(timeout=TIMEOUT_SECONDS) == 0
         finally:
