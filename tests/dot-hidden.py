@@ -148,16 +148,38 @@ def run(sandbox):
                         send(c="searchquery", query="desktop.ini", gen=gen, count=10, sizes=0)
                         search(2 if show_hidden else 0, generation=gen)
                         events = reads.read(INOTIFY_READ_BYTES)
+                        assert events, "search did not read .hidden"
                         if show_hidden:
-                            assert events is None, "search opened or read .hidden while showing hidden files"
-                        else:
-                            assert events, "search did not read .hidden while hiding hidden files"
+                            send(c="window", start=0, count=10, gen=gen)
+                            reply = receive("rows")
+                            hidden_by_name = {
+                                row["n"]: row.get("h") for row in reply["rows"]
+                            }
+                            assert hidden_by_name == {
+                                "desktop.ini": True,
+                                "sub/desktop.ini": None,
+                            }, reply
+                            assert reads.read(INOTIFY_READ_BYTES) is None, "window re-read .hidden"
                     incoming = sandbox / "incoming"
                     incoming.mkdir()
                     (incoming / "desktop.ini").touch()
                     incoming.rename(folder / "incoming")
                     search(3, generation=43)
-                    assert reads.read(INOTIFY_READ_BYTES) is None, "search refresh opened or read .hidden"
+                    assert reads.read(INOTIFY_READ_BYTES), "parent refresh did not re-read .hidden"
+                    send(c="window", start=0, count=10, gen=43)
+                    reply = receive("rows")
+                    hidden_by_name = {
+                        row["n"]: row.get("h") for row in reply["rows"]
+                    }
+                    assert hidden_by_name == {
+                        "desktop.ini": True,
+                        "sub/desktop.ini": None,
+                        "incoming/desktop.ini": None,
+                    }, reply
+                    assert reads.read(INOTIFY_READ_BYTES) is None, "window re-read .hidden"
+                    (folder / "incoming" / "desktop.ini").unlink()
+                    search(2, generation=43)
+                    assert reads.read(INOTIFY_READ_BYTES) is None, "child refresh re-read parent .hidden"
             else:
                 raise AssertionError(f"unknown mode {sys.argv[2]}")
             send(c="quit")
