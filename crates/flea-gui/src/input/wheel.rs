@@ -148,7 +148,7 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let blocked = self.wheel_blocked(cx);
+        let blocked = self.pointer_input_blocked(event.position, cx);
         let reduced = cx.reduce_motion();
         let now = cx.background_executor().now();
         let Some(host) = &mut self.panes[side] else {

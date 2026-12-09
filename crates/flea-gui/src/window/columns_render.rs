@@ -38,7 +38,8 @@ impl Shell {
                 columns.area.layout.width - columns.area.layout.active_x()
             });
         let no_match = self.no_match_hero(side, room, window, cx);
-        let blocked = self.input_blocked(cx) || cx.has_active_drag(); // No hover under a held drag, as List.
+        let blocked =
+            self.pointer_input_blocked(window.mouse_position(), cx) || cx.has_active_drag();
         let renaming = self.renaming_row(side);
         let grow = self.grows[side];
         let tag_slot = self.panes[side]

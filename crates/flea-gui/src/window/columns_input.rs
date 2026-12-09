@@ -26,7 +26,9 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.view != super::super::startup::View::Columns {
+        if self.view != super::super::startup::View::Columns
+            || self.jobs_card_at(event.position, cx)
+        {
             return;
         }
         // A typing line drawn over the track opens its own text menu.
@@ -218,7 +220,7 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let blocked = self.input_blocked(cx);
+        let blocked = self.pointer_input_blocked(event.position, cx);
         let Some(file) = self.panes[side]
             .as_mut()
             .and_then(|host| host.columns.as_mut())

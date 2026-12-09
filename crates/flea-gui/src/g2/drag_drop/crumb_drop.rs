@@ -8,6 +8,9 @@ impl Shell {
         point: Point<gpui::Pixels>,
         cx: &App,
     ) -> Option<(usize, usize, usize, String)> {
+        if self.jobs_card_at(point, cx) {
+            return None;
+        }
         let chrome = self.chrome.view.as_ref()?.read(cx);
         let view = chrome.path.read(cx);
         if view.inputs.blocked || view.editing() {

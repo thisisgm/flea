@@ -41,7 +41,7 @@ impl Shell {
         window: &Window,
         cx: &App,
     ) -> Option<Target> {
-        if self.input_blocked(cx) {
+        if self.pointer_input_blocked(point, cx) {
             return None;
         }
         if let Some((side, _, _, dest)) = self.file_crumb_hit(point, cx) {
@@ -190,7 +190,6 @@ impl Shell {
         let host = self.panes[cue.target.side].as_ref()?;
         (cx.has_active_drag()
             && *key == window_key(window)
-            && !self.input_blocked(cx)
             && host.path == cue.target.folder
             && host.pane.held.listing == cue.target.listing
             && !host.pane.busy()

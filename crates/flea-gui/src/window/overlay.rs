@@ -85,7 +85,7 @@ impl Shell {
                 .is_some_and(|overlay| overlay.read_with(cx, |card, cx| card.modal(cx)))
     }
 
-    /// The non-modal Jobs card blocks listing presses, but leaves listing keys and wheels beside it available.
+    /// The non-modal Jobs card occludes its own frame while leaving the surrounding listing usable.
     pub(crate) fn jobs_card_showing(&self, cx: &App) -> bool {
         self.overlay
             .as_ref()

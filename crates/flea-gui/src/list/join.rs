@@ -92,7 +92,7 @@ impl Shell {
                 host.input.pointer_origin
                     && host.input.band.is_none()
                     && !cx.has_active_drag()
-                    && !self.input_blocked(cx)
+                    && !self.pointer_input_blocked(window.mouse_position(), cx)
                     // PaneRail.qml: a revealed overlay rail holds the pointer, so the rows left of its edge light nothing.
                     && !self.rail.as_ref().is_some_and(|join| {
                         join.host

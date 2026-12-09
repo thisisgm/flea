@@ -60,7 +60,7 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let blocked = self.input_blocked(cx);
+        let blocked = self.pointer_input_blocked(event.position, cx);
         let Some(host) = &mut self.panes[side] else {
             return;
         };
@@ -162,7 +162,7 @@ impl Shell {
         {
             return;
         }
-        let blocked = self.input_blocked(cx);
+        let blocked = self.pointer_input_blocked(event.position, cx);
         let outline = self.panes[side]
             .as_ref()
             .and_then(|host| host.input.press.as_ref())

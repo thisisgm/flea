@@ -99,7 +99,7 @@ impl Shell {
         let Some(lifted) = carrying.riding() else {
             return carrying.active();
         };
-        if carrying.ipc.pending.is_some() {
+        if carrying.ipc.pending.is_some() || self.jobs_card_at(window.mouse_position(), cx) {
             return true;
         }
         let remote = (!carrying.ipc.owned)

@@ -180,8 +180,9 @@ fn viewport(
                 if phase == DispatchPhase::Bubble && hit.is_hovered(window) {
                     let _ = down.update(cx, |shell, cx| {
                         // A typing line drawn over the pane opens its own text menu.
-                        if event.button == gpui::MouseButton::Right
-                            && shell.text_line_at(event.position)
+                        if shell.jobs_card_at(event.position, cx)
+                            || (event.button == gpui::MouseButton::Right
+                                && shell.text_line_at(event.position))
                         {
                             return;
                         }

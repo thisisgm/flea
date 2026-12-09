@@ -47,6 +47,7 @@ impl Shell {
         self.chrome_move = Gesture::default();
         if event.button != MouseButton::Left
             || !inside(self.geometry(window).chrome, event.position)
+            || self.jobs_card_at(event.position, cx)
         {
             return;
         }

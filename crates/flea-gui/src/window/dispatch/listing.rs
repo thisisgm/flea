@@ -108,7 +108,7 @@ impl Shell {
         cx: &mut Context<Self>,
     ) {
         if !matches!(event.button, MouseButton::Navigate(_))
-            || self.input_blocked(cx)
+            || self.pointer_input_blocked(event.position, cx)
             || self.path_holds_keyboard(window, cx)
         {
             return;
