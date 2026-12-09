@@ -1,6 +1,7 @@
 use gpui::BackgroundExecutor;
 use std::cell::RefCell;
 
+// Keys are the in-place Rc<Held> addresses; registered values stay inside their Rc until Drop runs.
 thread_local! {
     static ON_DROP: RefCell<Vec<(*const (), BackgroundExecutor)>> = const { RefCell::new(Vec::new()) };
 }
@@ -10,7 +11,8 @@ pub(crate) fn schedule_give_back(executor: &BackgroundExecutor) {
 }
 
 pub(crate) fn trim_on_drop(key: *const (), executor: &BackgroundExecutor) {
-    ON_DROP.with_borrow_mut(|pending| {
+    let _ = ON_DROP.try_with(|pending| {
+        let mut pending = pending.borrow_mut();
         if !pending.iter().any(|(at, _)| *at == key) {
             pending.push((key, executor.clone()));
         }
@@ -18,13 +20,17 @@ pub(crate) fn trim_on_drop(key: *const (), executor: &BackgroundExecutor) {
 }
 
 pub(crate) fn finish_drop(key: *const ()) {
-    let executor = ON_DROP.with_borrow_mut(|pending| {
-        if pending.is_empty() {
-            return None;
-        }
-        let at = pending.iter().position(|(entry, _)| *entry == key)?;
-        Some(pending.swap_remove(at).1)
-    });
+    let executor = ON_DROP
+        .try_with(|pending| {
+            let mut pending = pending.borrow_mut();
+            if pending.is_empty() {
+                return None;
+            }
+            let at = pending.iter().position(|(entry, _)| *entry == key)?;
+            Some(pending.swap_remove(at).1)
+        })
+        .ok()
+        .flatten();
     if let Some(executor) = executor {
         schedule_give_back(&executor);
     }
