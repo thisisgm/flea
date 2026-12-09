@@ -85,7 +85,8 @@ pub(super) fn copy_dir_at(
         .ok()
         .map(|m| mode_for_source(source_magic, m.permissions().mode(), true));
     // A native MTP upload addresses the final folder by URI, so its folder must exist under that name.
-    let in_place = inside || mtp::uses_gio(src.named, dst.named);
+    let native_mtp = mtp::uses_gio(src.named, dst.named);
+    let in_place = inside || native_mtp;
     let folder = unheld::fault(dst.named, Kind::Entry)
         .and_then(|()| Folder::create(dst.at, keep.unwrap_or(0o700) | 0o700, in_place))
         .map_err(|e| unheld::refused(Kind::Entry, &e, dst, p.tree.is_some().then_some(src.at)))?;
@@ -127,6 +128,10 @@ pub(super) fn copy_dir_at(
     if let Err(e) = r {
         if folder.staged() {
             return Err(drop_folder(p, dst, &folder, e));
+        }
+        // A failed MTP tree can contain an unverified upload target, so leave it out of recursive cleanup and undo.
+        if native_mtp {
+            return Err(e);
         }
         if cancelled(p) {
             // A half-copied tree goes with the cancel, gated on the flag not the message.

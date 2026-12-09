@@ -6,6 +6,7 @@ use std::io::{self, Read};
 use std::os::fd::{AsRawFd, OwnedFd};
 use std::os::unix::fs::MetadataExt;
 use std::os::unix::net::UnixStream;
+use std::path::Path;
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
@@ -34,34 +35,29 @@ pub(super) fn try_copy(
     }
     // A local alias of an MTP source still shares the FUSE device and must not enter native push.
     let parent = dst.at.parent().expect("MTP file has a parent");
-    let outcome = fs::metadata(parent);
-    if outcome.as_ref().is_ok_and(|dir| dir.dev() == meta.dev())
+    let held = fs::metadata(parent);
+    if held.as_ref().is_ok_and(|dir| dir.dev() == meta.dev())
         && crate::backend::fsinfo::magic_of(&super::held_path(source))
             == Some(crate::backend::copyread::FUSE_MAGIC)
     {
         return None;
     }
-    // A path joined to a held tree descriptor must still reach that same folder by its URI name.
-    if dst.at != dst.named && !same_parent(dst, outcome) {
-        return Some(Err(copy_err(
-            dst.named,
-            "the destination folder moved during the copy",
-        )));
-    }
-    Some(copy(source, meta.len(), dst, progress))
+    Some(copy(source, meta, dst, parent, held, progress))
 }
 
-fn same_parent(dst: At<'_>, held: io::Result<Metadata>) -> bool {
+fn same_parent(dst: At<'_>, held: &Metadata) -> bool {
     let Some(named) = dst.named.parent().and_then(|path| fs::metadata(path).ok()) else {
         return false;
     };
-    held.is_ok_and(|held| (held.dev(), held.ino()) == (named.dev(), named.ino()))
+    (held.dev(), held.ino()) == (named.dev(), named.ino())
 }
 
 fn copy(
     source: &File,
-    len: u64,
+    before: &Metadata,
     dst: At<'_>,
+    parent: &Path,
+    held: io::Result<Metadata>,
     progress: &mut Progress<'_>,
 ) -> Result<(), FleaError> {
     if cancelled(progress) {
@@ -69,32 +65,38 @@ fn copy(
     }
     let uri = uri::target_uri(dst.named)
         .ok_or_else(|| copy_err(dst.named, "invalid MTP destination path"))?;
+    let folder_moved = || copy_err(dst.named, "the destination folder moved during the copy");
+    let held = held.map_err(|_| folder_moved())?;
+    // GVFS MTP takes a URI, so check its parent before and after GIO and confirm landing through the held tree path.
+    if !same_parent(dst, &held) {
+        return Err(folder_moved());
+    }
     // GVFS opens the source in its own process, so give it the backend's pinned regular-file descriptor.
     let source_path = format!("/proc/{}/fd/{}", std::process::id(), source.as_raw_fd());
-    // Only a name known to be absent before upload is eligible for partial handling.
-    let vacant = dst
-        .at
-        .symlink_metadata()
-        .is_err_and(|e| e.kind() == io::ErrorKind::NotFound);
     let (mut child, stdout, stderr) =
         start(&source_path, &uri).map_err(|message| copy_err(dst.named, &message))?;
-    let failure = match push(&mut child, stdout, stderr, progress) {
-        Ok(Push::Occupied) => return Err(copy_err(dst.named, "the destination already exists")),
-        Ok(Push::Cancelled) => Some((cancel_err(dst.named), true)),
-        Ok(Push::Completed) => landed::await_landed(dst.at, len, progress.cancel)
-            .err()
-            .map(|e| {
-                let discard = matches!(e, landed::Unlanded::Cancelled);
-                (e.error("copy", dst.named), discard)
-            }),
-        Err(message) => Some((copy_err(dst.named, &message), false)),
-    };
-    if let Some((error, discard)) = failure {
-        if vacant {
-            finish_partial(dst, progress, discard);
-        }
-        return Err(error);
+    // A failed or cancelled GIO upload cannot prove ownership of the target name, so leave it alone.
+    match push(&mut child, stdout, stderr, progress).map_err(|msg| copy_err(dst.named, &msg))? {
+        Push::Occupied => return Err(copy_err(dst.named, "the destination already exists")),
+        Push::Cancelled => return Err(cancel_err(dst.named)),
+        Push::Completed => {}
     }
+    let current = fs::metadata(parent).map_err(|_| folder_moved())?;
+    if (held.dev(), held.ino()) != (current.dev(), current.ino()) || !same_parent(dst, &current) {
+        return Err(folder_moved());
+    }
+    let after = source.metadata().map_err(|e| {
+        copy_err(
+            dst.named,
+            &format!("could not recheck the source file: {e}"),
+        )
+    })?;
+    let shape = |m: &Metadata| (m.dev(), m.ino(), m.len(), m.mtime(), m.mtime_nsec());
+    if shape(before) != shape(&after) {
+        return Err(copy_err(dst.named, "the source file changed during copy"));
+    }
+    let len = before.len();
+    landed::await_landed(dst.at, len, progress.cancel).map_err(|e| e.error("copy", dst.named))?;
     if let Some(writer) = progress.manifest.as_mut() {
         writer.record_stat(dst.at, dst.named);
     }
@@ -103,26 +105,6 @@ fn copy(
         *carried += len;
     }
     Ok(())
-}
-
-fn finish_partial(dst: At<'_>, progress: &mut Progress<'_>, discard: bool) {
-    let Ok(meta) = dst.at.symlink_metadata() else {
-        return;
-    };
-    if !meta.is_file() {
-        return;
-    }
-    if discard {
-        match fs::remove_file(dst.at) {
-            Ok(()) => return,
-            Err(e) if e.kind() == io::ErrorKind::NotFound => return,
-            Err(_) => {}
-        }
-    }
-    if let Some(writer) = progress.manifest.as_mut() {
-        writer.record(dst.named, &meta);
-    }
-    progress.partial = Some(dst.named.to_path_buf());
 }
 
 fn start(source: &str, uri: &str) -> Result<(Child, UnixStream, UnixStream), String> {
