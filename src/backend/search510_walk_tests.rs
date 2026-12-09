@@ -28,20 +28,53 @@ fn search_510_walk_skips_pseudo_submounts_and_allows_an_explicit_root() {
 #[test]
 fn search_510_walk_keeps_mounted_children_of_autofs_maps() {
     let fixture = TestDir::new("search-510-autofs");
-    fixture.dir("home/alice");
-    fixture.file("home/alice/mounted-probe", "");
+    fixture.dir("home/team/alice/docs");
+    fixture.file("home/team/alice/docs/mounted-probe", "");
+    fixture.dir("home/team/alice-other");
+    fixture.file("home/team/alice-other/unmounted-probe", "");
     fixture.dir("idle");
     fixture.file("idle/unmounted-probe", "");
     let root = fixture.path();
     let body = format!(
-        "1 0 8:1 / / rw - ext4 /dev/a rw\n2 1 0:3 / {0}/home rw - autofs autofs rw\n3 2 8:2 / {0}/home/alice rw - ext4 /dev/b rw\n4 1 0:4 / {0}/idle rw - autofs autofs rw\n",
+        concat!(
+            "1 0 8:1 / / rw - ext4 /dev/a rw\n",
+            "2 1 0:3 / {0}/home rw - autofs autofs rw\n",
+            "3 2 8:2 / {0}/home/team/alice rw - ext4 /dev/b rw\n",
+            "4 1 0:4 / {0}/idle rw - autofs autofs rw\n",
+        ),
         root.display()
     );
     let (index, dirs) = walk(root, false, false, &body, &WalkProbes::new());
     let mut paths: Vec<_> = (0..index.len()).map(|row| index.path(row)).collect();
     paths.sort();
+    assert_eq!(dirs, 5);
+    assert_eq!(paths, [
+        "home", "home/team", "home/team/alice", "home/team/alice-other", "home/team/alice/docs",
+        "home/team/alice/docs/mounted-probe", "idle",
+    ]);
+    let (index, dirs) = walk(&root.join("idle"), false, false, &body, &WalkProbes::new());
+    assert_eq!((dirs, index.len(), index.path(0).as_str()), (1, 1, "unmounted-probe"));
+}
+
+#[test]
+fn search_510_walk_never_opens_unmounted_autofs_keys() {
+    let fixture = TestDir::new("search-510-autofs-keys");
+    fixture.dir("auto/mounted");
+    fixture.file("auto/mounted/mounted-probe", "");
+    fixture.dir("auto/unmounted_key");
+    fixture.file("auto/unmounted_key/unmounted-probe", "");
+    let root = fixture.path();
+    let body = format!(
+        "1 0 8:1 / / rw - ext4 /dev/a rw\n2 1 0:3 / {0}/auto rw - autofs autofs rw\n3 2 8:2 / {0}/auto/mounted rw - ext4 /dev/b rw\n",
+        root.display()
+    );
+    let probes = WalkProbes::new();
+    let (index, dirs) = walk(root, false, false, &body, &probes);
+    let mut paths: Vec<_> = (0..index.len()).map(|row| index.path(row)).collect();
+    paths.sort();
+    assert_eq!(paths, ["auto", "auto/mounted", "auto/mounted/mounted-probe", "auto/unmounted_key"]);
+    assert_eq!(probes.opened.load(Ordering::Relaxed), 3);
     assert_eq!(dirs, 3);
-    assert_eq!(paths, ["home", "home/alice", "home/alice/mounted-probe", "idle"]);
 }
 
 #[test]

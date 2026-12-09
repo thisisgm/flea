@@ -1,6 +1,6 @@
 // One parsed mount table and one serial remote lane per walk; a refused mount is not retried by its siblings.
 use super::{searchread::{Directory, OpenDirectory}, searchwalk::WalkProbes};
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::fs::File;
 use std::os::unix::fs::MetadataExt;
 use std::os::unix::ffi::OsStrExt;
@@ -17,6 +17,8 @@ pub(super) struct Reader<'a> {
     mounts: Vec<(PathBuf, String)>,
     // Every mount point, sorted by component, so a walk finds a boundary without scanning the table.
     points: Vec<PathBuf>,
+    autofs_maps: HashSet<PathBuf>,
+    real_mounts: Vec<PathBuf>,
     remote: Mutex<HashSet<PathBuf>>,
     virtual_mounts: HashSet<PathBuf>,
     visited: Arc<Mutex<DirectoryIds>>,
@@ -28,23 +30,23 @@ pub(super) struct Reader<'a> {
 impl<'a> Reader<'a> {
     pub(super) fn new(body: &'a str) -> Self {
         let mounts = super::mountinfo::mounts_in(body);
-        let mut points: Vec<PathBuf> = mounts.iter().map(|(mount, _)| mount.clone()).collect();
-        points.sort();
-        points.dedup();
+        // Later entries replace covered mounts at the same path, matching mountinfo::enclosing.
+        let kinds: BTreeMap<_, _> = mounts.iter().map(|(point, kind)| (point, kind.as_str())).collect();
+        let points = kinds.keys().map(|&point| point.clone()).collect();
+        let mut autofs_maps = HashSet::new();
+        let mut real_mounts = Vec::new();
         let mut virtual_mounts = HashSet::new();
-        for (point, kind) in &mounts {
-            // An indirect autofs map must stay traversable when it contains a mounted filesystem.
-            let mounted_child = kind == "autofs" && mounts.iter().any(|(child, kind)| {
-                child != point && child.starts_with(point) && !is_virtual(kind)
-            });
-            if is_virtual(kind) && !mounted_child {
+        for (point, kind) in kinds {
+            if kind == "autofs" {
+                autofs_maps.insert(point.clone());
+            } else if is_virtual(kind) {
                 virtual_mounts.insert(point.clone());
             } else {
-                virtual_mounts.remove(point);
+                real_mounts.push(point.clone());
             }
         }
         Self {
-            body, mounts, points, virtual_mounts, remote: Mutex::new(HashSet::new()),
+            body, mounts, points, autofs_maps, real_mounts, virtual_mounts, remote: Mutex::new(HashSet::new()),
             visited: Arc::default(),
             #[cfg(test)]
             classified: Default::default(),
@@ -52,7 +54,13 @@ impl<'a> Reader<'a> {
     }
 
     pub(super) fn skip_mount(&self, dir: &Path) -> bool {
-        self.virtual_mounts.contains(dir)
+        if self.virtual_mounts.contains(dir) { return true; }
+        if !self.autofs_maps.iter().any(|point| dir.starts_with(point)) { return false; }
+        let owner = dir.ancestors().find(|path| self.is_mount_point(path));
+        if !owner.is_some_and(|point| self.autofs_maps.contains(point)) { return false; }
+        // Component order puts a mount's descendants together, so only the first candidate can qualify.
+        let first = self.real_mounts.partition_point(|point| point.as_path() < dir);
+        !self.real_mounts.get(first).is_some_and(|point| point.starts_with(dir))
     }
 
     // A child read from its parent's listing has its parent's class unless a mount or a gvfs share starts at it.
@@ -65,8 +73,12 @@ impl<'a> Reader<'a> {
 
     // Only a mount point can change the deepest enclosing mount of a one-name child, and only a text holding "gvfs" can name a share.
     fn boundary(&self, dir: &Path) -> bool {
-        self.points.binary_search_by(|point| point.as_path().cmp(dir)).is_ok()
+        self.is_mount_point(dir)
             || dir.as_os_str().as_bytes().windows(4).any(|part| part == b"gvfs")
+    }
+
+    fn is_mount_point(&self, dir: &Path) -> bool {
+        self.points.binary_search_by(|point| point.as_path().cmp(dir)).is_ok()
     }
 
     fn remote_mount(&self, dir: &Path) -> Option<PathBuf> {
