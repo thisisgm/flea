@@ -64,10 +64,10 @@ fn glass_rule_reads_the_last_matching_opacity() {
     let nautilus = r#"o.window("Nautilus", { opacity = "0.9" })"#;
     for (first, last, preferred, global) in [
         (GLASSY, flea, (0.8, 0.6), None),
-        (flea, GLASSY, (0.75, 0.75), None),
+        (flea, GLASSY, (0.8, 0.6), None),
         (GLASSY, nautilus, (0.9, 0.9), None),
         (nautilus, GLASSY_46, (0.75, 0.75), Some((0.75, 0.75))),
-        (GLASSY_46, nautilus, (0.9, 0.9), Some((0.75, 0.75))),
+        (GLASSY_46, nautilus, (0.75, 0.75), Some((0.75, 0.75))),
         (flea, GLASSY_46, (0.75, 0.75), Some((0.75, 0.75))),
         (GLASSY_46, flea, (0.8, 0.6), Some((0.75, 0.75))),
     ] {

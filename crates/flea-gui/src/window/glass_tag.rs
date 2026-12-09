@@ -174,11 +174,10 @@ pub(super) struct GlassyOpacity {
     pub global: Option<(f64, f64)>,
 }
 
-/// Uses the last relevant rule in Omarchy's Glassy toggle and retains the wildcard separately.
+/// Uses the last Flea match in Omarchy's Glassy toggle, with Nautilus as a fallback.
 // Sample input: `o.window(".*", { opacity = "0.75 0.75" })`.
 pub(super) fn glassy_opacity(toggle: &str) -> Option<GlassyOpacity> {
-    let mut preferred = None;
-    let mut global = None;
+    let (mut matched, mut nautilus, mut global) = (None, None, None);
     let mut comment_end = None::<String>;
     for mut line in toggle.lines() {
         if let Some(end) = &comment_end {
@@ -207,18 +206,19 @@ pub(super) fn glassy_opacity(toggle: &str) -> Option<GlassyOpacity> {
             .and_then(|s| s.strip_suffix('$'))
             .unwrap_or(class);
         match class {
-            ".*" => global = Some(opacity),
-            "Nautilus"
-            | "org.gnome.Nautilus"
-            | r"org\\.gnome\\.Nautilus"
-            | APP_ID
-            | r"com\\.thisisgm\\.flea" => {}
-            _ => continue,
+            ".*" => {
+                matched = Some(opacity);
+                global = Some(opacity);
+            }
+            "Nautilus" | "org.gnome.Nautilus" | r"org\\.gnome\\.Nautilus" => {
+                nautilus = Some(opacity)
+            }
+            APP_ID | r"com\\.thisisgm\\.flea" => matched = Some(opacity),
+            _ => {}
         }
-        preferred = Some(opacity);
     }
     Some(GlassyOpacity {
-        preferred: preferred?,
+        preferred: matched.or(nautilus)?,
         global,
     })
 }
