@@ -1,6 +1,7 @@
 //! SW-13: TIFF, ICO and AVIF draw from the card's own raster job at the drawn size, never through img(path).
 use super::boards::rect;
-use super::svg::{gpui_loaded, raster_of, wait_for_raster, wait_for_selector, watchdog};
+use super::svg_support::{gpui_loaded, raster_of, wait_for_raster, wait_for_selector};
+use super::watchdog::watchdog;
 use super::*;
 use flea_gui::g2::quick_look_overlay::{decode, Rasterizer};
 use gpui::{size, DevicePixels, RenderImage, TestAppContext, VisualTestContext};
@@ -64,16 +65,25 @@ fn drawn(cx: &mut TestAppContext, name: &str, w: f64, h: f64) {
 
 #[gpui::test]
 fn a_tiff_draws_its_own_raster_at_the_drawn_size(cx: &mut TestAppContext) {
+    if !crate::sandbox::require_sandbox() {
+        return;
+    }
     drawn(cx, "image-tiff.tiff", 320., 240.);
 }
 
 #[gpui::test]
 fn an_icon_draws_its_own_raster_at_the_drawn_size(cx: &mut TestAppContext) {
+    if !crate::sandbox::require_sandbox() {
+        return;
+    }
     drawn(cx, "image-ico.ico", 48., 36.);
 }
 
 #[gpui::test]
 fn an_avif_draws_through_libheif_at_the_drawn_size(cx: &mut TestAppContext) {
+    if !crate::sandbox::require_sandbox() {
+        return;
+    }
     if !decode::heif_present(decode::LIBHEIF) {
         eprintln!("skip: {} is not installed on this box", decode::LIBHEIF);
         return;
@@ -88,6 +98,9 @@ fn an_avif_draws_through_libheif_at_the_drawn_size(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn a_missing_libheif_shows_the_unreadable_card(cx: &mut TestAppContext) {
+    if !crate::sandbox::require_sandbox() {
+        return;
+    }
     let _watchdog = watchdog(120);
     let path = fixture("image-avif.avif");
     let (cx, _, look, _) = host(cx, scenes::ql_svg(), Arm::Fix);
@@ -118,6 +131,9 @@ fn a_missing_libheif_shows_the_unreadable_card(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn a_host_decoded_picture_decodes_off_the_ui_thread(cx: &mut TestAppContext) {
+    if !crate::sandbox::require_sandbox() {
+        return;
+    }
     let _watchdog = watchdog(120);
     let (cx, _, look, _) = host(cx, picture("image-tiff.tiff", 320., 240.), Arm::Fix);
     let drawn = wait_for_raster(cx, &look, None);

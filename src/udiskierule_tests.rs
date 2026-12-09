@@ -1,6 +1,6 @@
 use super::*;
 use crate::backend::testdir::TestDir;
-use std::os::unix::fs::PermissionsExt;
+use std::os::unix::fs::{symlink, PermissionsExt};
 
 // Every entry under the sandbox with its bytes, so set then restore can be compared whole.
 fn tree(root: &Path) -> Vec<(PathBuf, Option<Vec<u8>>)> {
@@ -111,6 +111,72 @@ fn release_preserves_a_config_replaced_after_the_ownership_check() {
     assert_eq!(fs::read_to_string(&config).expect("kept editor save"), theirs);
     assert!(matches!(outcome, Outcome::Unchanged(_)), "{outcome:?}");
     assert_eq!(fs::read_dir(&dir).expect("config dir").count(), 1);
+}
+
+#[test]
+fn release_preserves_an_in_place_save_after_the_ownership_check() {
+    let home = TestDir::new("udiskierule-in-place-save");
+    let dir = home.join("udiskie");
+    claim_in(&dir).expect("claim");
+    let config = dir.join("config.yml");
+    let original = fs::metadata(&config).expect("original config").ino();
+    let theirs = "program_options:\n  tray: true\n";
+
+    let outcome = release_in_with(&dir, || {
+        fs::write(&config, theirs).expect("editor writes in place");
+        assert_eq!(fs::metadata(&config).unwrap().ino(), original);
+    })
+    .expect("release");
+
+    assert_eq!(outcome, Outcome::Unchanged(changed_since(&config)));
+    assert_eq!(fs::read_to_string(&config).expect("kept editor save"), theirs);
+    assert_eq!(fs::metadata(&config).unwrap().ino(), original);
+    assert_eq!(fs::read_dir(&dir).expect("config dir").count(), 1);
+}
+
+#[test]
+fn release_preserves_a_replacement_with_identical_rule_text() {
+    let home = TestDir::new("udiskierule-identical-replacement");
+    let dir = home.join("udiskie");
+    claim_in(&dir).expect("claim");
+    let config = dir.join("config.yml");
+    let saved = dir.join("editor-save");
+    let text = rule_text();
+    fs::write(&saved, &text).expect("stage identical editor save");
+    let replacement = fs::metadata(&saved).expect("replacement config").ino();
+    assert_ne!(fs::metadata(&config).unwrap().ino(), replacement);
+
+    let outcome = release_in_with(&dir, || {
+        fs::rename(&saved, &config).expect("editor replaces config");
+    })
+    .expect("release");
+
+    assert_eq!(outcome, Outcome::Unchanged(changed_since(&config)));
+    assert_eq!(fs::read_to_string(&config).expect("kept editor save"), text);
+    assert_eq!(fs::metadata(&config).unwrap().ino(), replacement);
+    assert_eq!(fs::read_dir(&dir).expect("config dir").count(), 1);
+}
+
+#[test]
+fn release_preserves_a_symlink_and_its_rule_text_target() {
+    let home = TestDir::new("udiskierule-symlink");
+    let dir = home.dir("udiskie");
+    let config = dir.join("config.yml");
+    let text = rule_text();
+    let target = home.file("target.yml", &text);
+    symlink(&target, &config).expect("link config to target");
+    let link_inode = config.symlink_metadata().expect("original link").ino();
+    let target_inode = target.symlink_metadata().expect("original target").ino();
+
+    let outcome = release_in(&dir).expect("release");
+
+    assert_eq!(outcome, Outcome::Unchanged(left_config(&config)));
+    assert_eq!(fs::read_link(&config).expect("kept symlink"), target);
+    assert_eq!(config.symlink_metadata().unwrap().ino(), link_inode);
+    let meta = target.symlink_metadata().expect("kept target");
+    assert!(meta.is_file());
+    assert_eq!(meta.ino(), target_inode);
+    assert_eq!(fs::read_to_string(&target).expect("kept target text"), text);
 }
 
 #[test]

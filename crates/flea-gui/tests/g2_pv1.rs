@@ -28,12 +28,16 @@ mod lifecycle;
 mod marks;
 #[path = "g2_pv1/pixels.rs"]
 mod pixels;
+#[path = "g2_pv1/sandbox.rs"]
+mod sandbox;
 #[path = "g2_pv1/scenes.rs"]
 pub mod scenes;
 #[path = "g2_pv1/scroll.rs"]
 mod scroll;
 #[path = "g2_pv1/svg.rs"]
 pub mod svg;
+#[path = "g2_pv1/svg_support.rs"]
+mod svg_support;
 #[path = "g2_pv1/svgfit_join.rs"]
 mod svgfit_join;
 #[path = "g2_pv1/symlink.rs"]
