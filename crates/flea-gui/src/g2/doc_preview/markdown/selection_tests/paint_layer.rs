@@ -57,7 +57,7 @@ fn markdown_paint_layer_keeps_nested_masks_and_selection_order() {
         view.ops = vec![
             Op::Clip {
                 rect: outer,
-                len: 5,
+                len: 6,
             },
             quad(colors.code),
             Op::Clip {
@@ -70,6 +70,7 @@ fn markdown_paint_layer_keeps_nested_masks_and_selection_order() {
                 rect: (0., f32::from(start.y), 200., 1.),
                 color: colors.foreground,
             },
+            quad(colors.code),
             Op::Quad {
                 rect: (0., 95., 200., 5.),
                 color: colors.foreground,
@@ -84,20 +85,24 @@ fn markdown_paint_layer_keeps_nested_masks_and_selection_order() {
         let bounds =
             |(x, y, w, h)| Bounds::new(point(px(x), px(y)), size(px(w), px(h))).scale(scale);
         let quads = window.painted_quads();
-        let [outer_quad, inner_quad, outside_quad, wash, decoration] = quads.as_slice() else {
+        let [outer_quad, inner_quad, restored_quad, outside_quad, wash, decoration] =
+            quads.as_slice()
+        else {
             panic!(
-                "expected three document quads, the selection wash, and a decoration, got {}",
+                "expected four document quads, the selection wash, and a decoration, got {}",
                 quads.len()
             );
         };
         assert_eq!(outer_quad.content_mask.bounds, bounds(outer));
         assert_eq!(inner_quad.content_mask.bounds, bounds((45., 5., 35., 57.)));
+        assert_eq!(restored_quad.content_mask.bounds, bounds(outer));
         assert_eq!(
             outside_quad.content_mask.bounds,
             bounds((0., 0., 200., 100.))
         );
         assert_eq!(outer_quad.order, inner_quad.order);
-        assert_eq!(inner_quad.order, outside_quad.order);
+        assert_eq!(inner_quad.order, restored_quad.order);
+        assert_eq!(restored_quad.order, outside_quad.order);
         assert!(wash.order > inner_quad.order);
         assert!(decoration.order > wash.order);
         assert_eq!(
