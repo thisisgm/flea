@@ -86,9 +86,46 @@ fn compare_rule_hidden(items: &[Selected]) -> &'static str {
     let (Some(parent), Some(name)) = (path.parent(), path.file_name()) else {
         return "";
     };
-    if crate::backend::scan::dot_hidden::read(parent)
-        .is_some_and(|names| names.contains(name.as_bytes()))
-    {
+    #[cfg(test)]
+    if let Some(hook) = tests::take_compare_hook(parent) {
+        return compare_rule_hidden_with(
+            parent,
+            name.as_bytes(),
+            &hook.mounts,
+            hook.deadline,
+            hook.read,
+        );
+    }
+    let mounts = crate::backend::iomount::mount_body();
+    compare_rule_hidden_with(
+        parent,
+        name.as_bytes(),
+        &mounts,
+        crate::backend::iomount::CALL_DEADLINE,
+        crate::backend::scan::dot_hidden::read,
+    )
+}
+
+fn compare_rule_hidden_with(
+    parent: &Path,
+    name: &[u8],
+    mounts: &str,
+    deadline: std::time::Duration,
+    read: impl FnOnce(&Path) -> Option<HashSet<Vec<u8>>> + Send + 'static,
+) -> &'static str {
+    let owned = parent.to_path_buf();
+    let hidden = crate::backend::iomount::call_with(
+        parent,
+        mounts,
+        "menuaction",
+        deadline,
+        crate::backend::iomount::STUCK_TTL,
+        move || read(&owned),
+    )
+    .ok()
+    .flatten()
+    .is_some_and(|names| names.contains(name));
+    if hidden {
         r#","ruleHidden":true"#
     } else {
         ""
@@ -96,55 +133,5 @@ fn compare_rule_hidden(items: &[Selected]) -> &'static str {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::backend::{fifotest::BOUND, testdir::TestDir};
-    use crate::jsondoc::{parse, Json};
-
-    #[test]
-    fn menu_actions_compare_reports_only_the_first_items_hidden_rule() {
-        let dir = TestDir::new("menu-compare-hidden");
-        dir.file(".hidden", "quiet.txt\n");
-        let quiet = dir.file("quiet.txt", "quiet").exact_text().into_owned();
-        let plain = dir.file("plain.txt", "plain").exact_text().into_owned();
-        let (tx, rx) = std::sync::mpsc::channel();
-        let menu = MenuActions::new(tx);
-        let reply = || {
-            let OpMsg::Meta { line } = rx.recv_timeout(BOUND).unwrap() else {
-                panic!("expected a menu reply");
-            };
-            let doc = parse(&line).unwrap();
-            assert_eq!(doc.get("ok").and_then(Json::as_bool), Some(true), "{line}");
-            doc
-        };
-
-        for (id, first, second, expected) in
-            [(1, &quiet, &plain, Some(true)), (2, &plain, &quiet, None)]
-        {
-            assert!(menu.request(
-                format!(r#"{{"c":"menuaction","op":"snapshot","id":{id}}}"#),
-                vec![first.clone(), second.clone()],
-                None,
-            ));
-            assert!(reply().get("ruleHidden").is_none());
-            for op in ["validate", "activate"] {
-                assert!(menu.request(
-                    format!(r#"{{"c":"menuaction","op":"{op}","id":{id},"action":"compare"}}"#),
-                    Vec::new(),
-                    None,
-                ));
-                assert_eq!(
-                    reply().get("ruleHidden").and_then(Json::as_bool),
-                    expected,
-                    "{op} {first}"
-                );
-            }
-            assert!(menu.request(
-                format!(r#"{{"c":"menuaction","op":"validate","id":{id},"action":"copy"}}"#),
-                Vec::new(),
-                None,
-            ));
-            assert!(reply().get("ruleHidden").is_none());
-        }
-    }
-}
+#[path = "snapshot_tests.rs"]
+mod tests;
