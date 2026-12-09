@@ -128,14 +128,27 @@ type Reply = (usize, Sender<OpMsg>);
 static DISCOVERY: Mutex<Vec<Reply>> = Mutex::new(Vec::new());
 
 // Reply to all queued requests even if discovery unwinds before producing its result.
-struct DiscoveryReply(Peers);
+struct DiscoveryReply<'a> {
+    pending: &'a Mutex<Vec<Reply>>,
+    peers: Peers,
+}
 
-impl Drop for DiscoveryReply {
+impl<'a> DiscoveryReply<'a> {
+    fn new(pending: &'a Mutex<Vec<Reply>>) -> Self {
+        Self {
+            pending,
+            peers: Peers::empty(FAILED, "LocalSend discovery stopped unexpectedly."),
+        }
+    }
+}
+
+impl Drop for DiscoveryReply<'_> {
     fn drop(&mut self) {
-        let pending = std::mem::take(&mut *DISCOVERY.lock().expect("LocalSend discovery requests"));
+        let pending =
+            std::mem::take(&mut *self.pending.lock().expect("LocalSend discovery requests"));
         for (id, reply) in pending {
             let _ = reply.send(OpMsg::Meta {
-                line: self.0.line(id),
+                line: self.peers.line(id),
             });
         }
     }
@@ -148,11 +161,8 @@ pub(super) fn request(id: usize, reply: Sender<OpMsg>) {
         return;
     }
     std::thread::spawn(|| {
-        let mut reply = DiscoveryReply(Peers::empty(
-            FAILED,
-            "LocalSend discovery stopped unexpectedly.",
-        ));
-        reply.0 = super::super::providers::localsend_command()
+        let mut reply = DiscoveryReply::new(&DISCOVERY);
+        reply.peers = super::super::providers::localsend_command()
             .and_then(|program| {
                 let local = local_ips()
                     .map_err(|err| format!("LocalSend could not read local addresses: {err}."))?;
@@ -160,4 +170,39 @@ pub(super) fn request(id: usize, reply: Sender<OpMsg>) {
             })
             .unwrap_or_else(|err| Peers::empty(FAILED, err));
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::json::{field_str, field_usize};
+    use std::sync::mpsc;
+
+    #[test]
+    fn discovery_reply_drains_waiters_on_unwind() {
+        let (first, first_rx) = mpsc::channel();
+        let (second, second_rx) = mpsc::channel();
+        let pending = Mutex::new(vec![(1, first), (2, second)]);
+
+        let unwound = std::panic::catch_unwind(|| {
+            let _reply = DiscoveryReply::new(&pending);
+            panic!("discovery worker panicked");
+        });
+
+        assert!(unwound.is_err());
+        assert!(pending.lock().unwrap().is_empty());
+        for (id, rx) in [(1, first_rx), (2, second_rx)] {
+            let OpMsg::Meta { line } = rx.try_recv().expect("discovery failure reply") else {
+                panic!("expected discovery metadata");
+            };
+            assert_eq!(field_str(&line, "t").as_deref(), Some("localsendpeers"));
+            assert_eq!(field_usize(&line, "id"), Some(id));
+            assert_eq!(field_str(&line, "code").as_deref(), Some("failed"));
+            assert!(line.contains(r#""peers":[]"#));
+            assert_eq!(
+                field_str(&line, "reason").as_deref(),
+                Some("LocalSend discovery stopped unexpectedly.")
+            );
+        }
+    }
 }

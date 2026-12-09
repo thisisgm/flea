@@ -322,6 +322,26 @@ exit 1
 }
 
 #[test]
+fn colon_aliases_keep_free_text_failures_intact() {
+    let dir = TestDir::new("localsend-colon-alias");
+    let cli = dir.script(
+        "localsend-cli",
+        "#!/bin/sh\nprintf '%s\\n' 'S GM: laptop: Failed to upload: x'\nexit 1\n",
+    );
+    assert_eq!(
+        drive(
+            cli.to_str().unwrap(),
+            "GM: laptop",
+            "192.0.2.7",
+            &["file".into()],
+            SEND_LIMIT,
+            &AtomicBool::new(false),
+        ),
+        Err("LocalSend could not send to GM: laptop: Failed to upload: x.".into())
+    );
+}
+
+#[test]
 fn colon_aliases_keep_known_terminal_events_and_progress() {
     for (line, expected) in [
         ("S GM: laptop: Declined", "Twin declined the transfer."),
@@ -334,17 +354,28 @@ fn colon_aliases_keep_known_terminal_events_and_progress() {
             "Twin requires a PIN, which LocalSend CLI does not support.",
         ),
     ] {
-        let (event, moving) = transfer(line).unwrap();
+        let (event, moving) = transfer(line, "Twin").unwrap();
         assert!(!moving);
         assert_eq!(send_error("Twin", None, Some(event)), expected);
     }
     assert_eq!(
-        transfer("S GM: laptop [##--] 12.5 MB / 209.7 MB [ETA: 5s]"),
+        transfer(
+            "S GM: laptop [##--] 12.5 MB / 209.7 MB [ETA: 5s]",
+            "GM: laptop"
+        ),
         Some(("12.5 MB / 209.7 MB", true))
     );
     assert_eq!(
-        transfer("S Twin: Failed to upload: bad response"),
+        transfer("S Twin: Failed to upload: bad response", "Old name"),
         Some(("Failed to upload: bad response", false))
+    );
+    assert_eq!(
+        transfer("S GM: laptop: Failed to upload: x", "GM: laptop"),
+        Some(("Failed to upload: x", false))
+    );
+    assert_eq!(
+        transfer("S GM: laptop: Declined", "GM: laptop"),
+        Some(("Declined", false))
     );
     assert_eq!(
         send_error(

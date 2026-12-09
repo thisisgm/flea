@@ -134,7 +134,7 @@ fn drive(
                 return Err(CANCELLED.into());
             }
             let status = child.poll(|line| {
-                if let Some((text, moving)) = transfer(line) {
+                if let Some((text, moving)) = transfer(line, name) {
                     if moving {
                         watch.see(text);
                     } else {

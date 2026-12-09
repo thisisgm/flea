@@ -1,7 +1,6 @@
 import QtQuick
 
-// Directive 71: this follows ui/Taildrop.qml and supplies peers to ui/ContextMenu.qml.
-// The backend discovers peers and sends files through headless localsend-cli.
+// Directive 71: follows Taildrop.qml and supplies headless LocalSend peers to ContextMenu.qml.
 Item {
     id: root
 

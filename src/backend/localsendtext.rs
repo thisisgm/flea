@@ -107,7 +107,7 @@ fn without_url(text: &str) -> &str {
 
 // A headless send has one target, whose CLI alias may differ from the cached display name.
 // Sample input: "S GM: laptop: Declined" or "S GM: laptop [##--] 12.5 MB / 209.7 MB [ETA: 5s]".
-pub(super) fn transfer(line: &str) -> Option<(&str, bool)> {
+pub(super) fn transfer<'a>(line: &'a str, name: &str) -> Option<(&'a str, bool)> {
     let line = line.strip_prefix("S ")?;
     if let Some((_, moved)) = line
         .split(" [")
@@ -118,6 +118,12 @@ pub(super) fn transfer(line: &str) -> Option<(&str, bool)> {
         .filter(|(_, moved)| moved.contains(" / "))
     {
         return Some((moved.split(" [").next().unwrap_or(moved), true));
+    }
+    if let Some(event) = line
+        .strip_prefix(name)
+        .and_then(|tail| tail.strip_prefix(": "))
+    {
+        return Some((event.trim(), false));
     }
     // Aliases can contain colons, so match known terminal events from the end first.
     let (_, suffix) = line.rsplit_once(": ")?;
