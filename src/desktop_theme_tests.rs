@@ -160,3 +160,15 @@ fn settings_hints_and_cache_preserve_dark_default() {
         assert_eq!(PortalAppearance::from_cache(malformed), None);
     }
 }
+
+#[test]
+fn a_complete_gtk_sheet_raises_its_accent_against_the_view() {
+    let desktop = Desktop {
+        gtk4: ["@define-color window_bg_color #ffffff; @define-color window_fg_color #000000; @define-color accent_color #ffff00;", "", ""],
+        ..Desktop::default()
+    };
+    let colors = crate::theme::parse_colors(&resolve(None, false, &desktop, None).text);
+    let accent = colors["accent"];
+    assert_ne!(accent.hex(), "#ffff00");
+    assert!(crate::theme::ratio(accent, colors["background"]) >= ACCENT_RATIO);
+}

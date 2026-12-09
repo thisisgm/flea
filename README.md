@@ -116,7 +116,9 @@ background-alpha = 0.34
 
 **Desktop colors** follow Omarchy when installed. On other desktops, the GUI and TUI
 use `$XDG_CONFIG_HOME/flea/colors.toml` (default `~/.config/flea/colors.toml`) when
-present. It uses Omarchy's palette format and reloads while Flea is open.
+present. It uses Omarchy's palette format and reloads while Flea is open. Without
+that override, Flea follows KDE or GTK colors when available, then the desktop
+portal's light, dark, accent and high contrast settings.
 
 ## Performance
 

@@ -1,5 +1,6 @@
 //! GTK colour definitions converted to Flea palette text for sessions without Omarchy.
 
+use crate::desktop_theme::{ACCENT_RATIO, TEXT_RATIO};
 use crate::theme::{ensure_ratio, parse_colors, ratio, Color};
 use std::collections::HashMap;
 
@@ -106,14 +107,14 @@ pub(crate) fn complete(mut text: String) -> Option<String> {
     let colors = parse_colors(&text);
     let background = *colors.get("background")?;
     let foreground = *colors.get("foreground")?;
-    if ratio(foreground, background) < 4.5 {
+    if ratio(foreground, background) < TEXT_RATIO {
         return None;
     }
     if !colors.contains_key("dark_background") {
         push_color(&mut text, "dark_background", background);
     }
     if let Some(&accent) = colors.get("accent") {
-        let lifted = ensure_ratio(accent, background, 3.0);
+        let lifted = ensure_ratio(accent, background, ACCENT_RATIO);
         if lifted != accent {
             push_color(&mut text, "accent", lifted);
         }

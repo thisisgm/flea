@@ -189,7 +189,7 @@ impl Service {
             .spawn(move || {
                 let _closing = Closing(worker.state.clone());
                 before_watch();
-                worker.run();
+                worker.run(|error| log("input", error));
             });
         if let Err(error) = spawned {
             log("watcher", error);

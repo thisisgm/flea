@@ -44,6 +44,11 @@ const MASK: u32 =
 // A read buffer must fit at least one inotify event with a NAME_MAX name.
 const DRAIN_BYTES: usize = 4096;
 
+// Offsets in Linux struct inotify_event before the trailing, NUL-padded name.
+const EVENT_HEADER: usize = 16;
+const WD_BYTES: usize = size_of::<c_int>();
+const NAME_LEN_AT: usize = 12;
+
 pub(super) enum Signal {
     Wake,
     Portal(flea::desktop_theme::PortalAppearance),
@@ -125,12 +130,15 @@ impl Inotify {
     }
 }
 
-// The Linux event header contains wd, mask, cookie and name length, followed by a NUL-padded name.
 fn matches_event(mut bytes: &[u8], filters: &Filters) -> bool {
-    while let Some(header) = bytes.get(..16) {
-        let wd = c_int::from_ne_bytes(header[..4].try_into().expect("inotify wd"));
-        let length = u32::from_ne_bytes(header[12..].try_into().expect("inotify name length"));
-        let Some(name) = bytes[16..].get(..length as usize) else {
+    while let Some(header) = bytes.get(..EVENT_HEADER) {
+        let wd = c_int::from_ne_bytes(header[..WD_BYTES].try_into().expect("inotify wd"));
+        let length = u32::from_ne_bytes(
+            header[NAME_LEN_AT..]
+                .try_into()
+                .expect("inotify name length"),
+        );
+        let Some(name) = bytes[EVENT_HEADER..].get(..length as usize) else {
             return false;
         };
         let name = name.split(|&byte| byte == 0).next().unwrap_or_default();
@@ -145,7 +153,7 @@ fn matches_event(mut bytes: &[u8], filters: &Filters) -> bool {
         {
             return true;
         }
-        bytes = &bytes[16 + length as usize..];
+        bytes = &bytes[EVENT_HEADER + length as usize..];
     }
     false
 }
@@ -209,12 +217,14 @@ pub(super) fn start(
                 if fds[0].revents != 0 {
                     return;
                 }
-                let changed = fds[1].revents != 0 && inotify.changed(&filters);
-                if Instant::now() < due && !changed {
-                    continue;
-                }
-                if inotify.0 >= 0 {
+                let events = fds[1].revents != 0;
+                let changed = events && inotify.changed(&filters);
+                let ticked = Instant::now() >= due;
+                if inotify.0 >= 0 && (events || ticked) {
                     filters = inotify.arm(&mut dirs);
+                }
+                if !ticked && !changed {
+                    continue;
                 }
                 if wake.send(Signal::Wake).is_err() {
                     return;

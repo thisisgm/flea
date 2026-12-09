@@ -8,8 +8,8 @@ use super::{
 use crate::{navigation::folder_state::Order, palette::Theme};
 use gpui::{
     fill, point, px, relative, size, App, Bounds, ContentMask, Element, ElementId, Font,
-    GlobalElementId, GlyphRun, InspectorElementId, IntoElement, LayoutId, Pixels, Style, TextRun,
-    Window,
+    GlobalElementId, GlyphRun, Hsla, InspectorElementId, IntoElement, LayoutId, Pixels, Style,
+    TextRun, Window,
 };
 use std::{cell::RefCell, rc::Rc};
 
@@ -361,6 +361,7 @@ impl HeaderElement {
 #[derive(Clone, Copy)]
 pub struct HeaderFrame {
     palette: Palette,
+    hair: Hsla,
     metrics: Metrics,
     layout: Layout,
     line: Option<Column>,

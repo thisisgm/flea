@@ -3,6 +3,7 @@
 use crate::{desktop_ini::entries, theme::Color};
 use std::collections::HashMap;
 
+// Sample input: 239,240,241 or #232629.
 fn color(value: &str) -> Option<Color> {
     if value.starts_with('#') && value.len() == 7 {
         return Color::parse(value);

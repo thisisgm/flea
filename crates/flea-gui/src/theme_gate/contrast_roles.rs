@@ -3,6 +3,7 @@ use crate::{g2::file_ops::palette::CardPalette, list::Palette, palette::Theme};
 use gpui::{Hsla, TextStyle};
 
 pub(super) fn check(
+    label: &str,
     theme: Theme,
     list: &Palette,
     card: &CardPalette,
@@ -58,7 +59,7 @@ pub(super) fn check(
     floor("copy_progress", card.accent_frame, card.surface, 3.);
     // The rail stands on the surface (Sidebar.qml, the HIG boards), so its text and edge floor there.
     let rail = crate::g2::rail_places::rows::rail_palette(&TextStyle::default(), theme);
-    assert_eq!(rail.background, theme.surface, "rail ground");
+    assert_eq!(rail.background, theme.surface, "{label}: rail ground");
     floor("rail_label", rail.foreground, rail.background, 4.5);
     floor("rail_caption", rail.metadata, rail.background, 4.5);
     floor("rail_cursor_edge", rail.accent_frame, rail.background, 3.);

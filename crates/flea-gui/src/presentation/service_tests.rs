@@ -134,3 +134,66 @@ fn m9_integ_g05_a_subscribe_after_the_worker_exit_still_closes() {
     );
     assert!(closed, "the late reader stayed open after the worker died");
 }
+
+#[test]
+fn unreadable_required_input_after_omarchy_toggle_is_read_once() {
+    use super::{worker::Worker, Signal};
+    use crate::presentation::{fixture::Fixture, source::INPUT_CAP};
+
+    let fixture = Fixture::new("unreadable-after-toggle");
+    let dir = fixture.path();
+    let omarchy = dir.join("omarchy");
+    let required = dir.join("colors.toml");
+    fixture.write(&required, vec![b'x'; INPUT_CAP + 1]);
+    fixture.mkdir(&omarchy);
+    let sources = Sources::at(
+        std::array::from_fn(|at| {
+            if at == 0 {
+                required.clone()
+            } else {
+                PathBuf::new()
+            }
+        }),
+        dir.join("fc-match"),
+    )
+    .with_omarchy(omarchy);
+    let (service, _) = Service::start_with(
+        Sources::at(
+            std::array::from_fn(|_| PathBuf::new()),
+            dir.join("other-cache"),
+        ),
+        UNREACHED_TICK,
+        || {},
+    );
+    let (sender, stopping) = mpsc::channel();
+    let (report, errors) = mpsc::channel();
+    let worker = Worker {
+        state: service.state.clone(),
+        seen: sources.stamps(),
+        sources,
+        inputs: Default::default(),
+        reported: Default::default(),
+        retry: false,
+        appearance: None,
+        portal: None,
+        omarchy: false,
+        watching: None,
+        tick: Duration::from_millis(30),
+        stopping,
+        sender: sender.clone(),
+    };
+    let thread = std::thread::spawn(move || {
+        worker.run(|error| {
+            let _ = report.send(error.kind());
+        })
+    });
+    sender.send(Signal::Wake).unwrap();
+    let first = errors.recv_timeout(GUARD);
+    let repeat = errors.recv_timeout(Duration::from_millis(250));
+    let _ = sender.send(Signal::Stop);
+    thread.join().unwrap();
+    drop(service);
+    fixture.cleanup();
+    assert_eq!(first.unwrap(), std::io::ErrorKind::InvalidData);
+    assert_eq!(repeat, Err(mpsc::RecvTimeoutError::Timeout));
+}

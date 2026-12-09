@@ -51,7 +51,10 @@ impl TrackElement {
                 if let Some(plate) = focus.plate(&palette, view.slot, *index, lifted) {
                     window.paint_quad(fill(row_box(top, width, at), plate));
                 }
-                if focus.edge(view.slot, *index) {
+                let contrast_edge = theme.high_contrast
+                    && active
+                    && (cursor || focus.selected.binary_search(index).is_ok());
+                if focus.edge(view.slot, *index) || contrast_edge {
                     window.paint_quad(fill(row_box(top, EDGE, at), palette.edge()));
                 }
                 if focus.menu_target == Some((view.slot, *index)) {
@@ -260,7 +263,7 @@ impl TrackElement {
                 let at = point(bounds.origin.x + px(x - view.x), bounds.origin.y);
                 window.paint_quad(fill(
                     Bounds::new(at, size(px(DIVIDER), bounds.size.height)),
-                    palette.hairline(),
+                    theme.rule(palette.foreground, crate::columns::paint::HAIR),
                 ));
             }
         });

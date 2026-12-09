@@ -173,13 +173,8 @@ impl Sources {
             &self.desktop(input),
             portal,
         );
-        let (mut theme, parsed) = Theme::from_text_observed(&palette.text);
-        // On GTK, secondary inks use the palette's muted ink.
-        if palette.gtk {
-            theme.metadata = theme.muted;
-            theme.metadata_frame = theme.muted;
-            theme.gutter = theme.muted;
-        }
+        let (mut theme, parsed) =
+            Theme::from_desktop_palette(&palette, omarchy || input[OMARCHY_COLOURS].is_some());
         theme.glass = crate::window::glass::Inputs::resolve(
             text(OMARCHY_COLOURS),
             text(THEME_SHELL),

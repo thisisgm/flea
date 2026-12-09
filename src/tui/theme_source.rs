@@ -12,7 +12,7 @@ const THEME_POLL: Duration = Duration::from_millis(500);
 const THEME_SETTLE: Duration = Duration::from_millis(50);
 
 pub(super) struct DesktopPaths {
-    config: PathBuf,
+    pub(super) config: PathBuf,
     state: PathBuf,
     kde_first: bool,
 }
@@ -76,7 +76,7 @@ pub(super) fn path() -> PathBuf {
         .unwrap_or_default()
 }
 
-fn desktop_for(path: &Path) -> Option<DesktopPaths> {
+pub(super) fn desktop_for(path: &Path) -> Option<DesktopPaths> {
     (path == self::path()).then(DesktopPaths::current).flatten()
 }
 

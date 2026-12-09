@@ -50,12 +50,11 @@ impl Element for RailElement {
         cx: &mut App,
     ) {
         let palette = ready.palette;
-        let grounds = rail_palette(
-            &window.text_style(),
-            cx.try_global::<crate::palette::Theme>()
-                .copied()
-                .unwrap_or_default(),
-        );
+        let theme = cx
+            .try_global::<crate::palette::Theme>()
+            .copied()
+            .unwrap_or_default();
+        let grounds = rail_palette(&window.text_style(), theme);
         #[cfg(test)]
         {
             self.laid.borrow_mut().palette = Some(palette);
@@ -260,7 +259,7 @@ impl Element for RailElement {
                     point(px(left), bounds.top()),
                     size(px(right - left), bounds.size.height),
                 ),
-                palette.foreground.opacity(crate::list::HAIRLINE),
+                theme.rule(palette.foreground, crate::list::HAIRLINE),
             ));
         }
     }

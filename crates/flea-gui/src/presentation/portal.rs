@@ -2,10 +2,10 @@
 
 use super::{cache_file, wake::Signal};
 use async_io::Timer;
-use flea::desktop_theme::PortalAppearance;
+use flea::desktop_theme::{PortalAppearance, CHANNEL_MAX, CONTRAST_HIGH, SCHEME_LIGHT};
 use futures_lite::{future, Stream, StreamExt};
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     future::Future,
     io,
     path::{Path, PathBuf},
@@ -22,13 +22,14 @@ const DESTINATION: &str = "org.freedesktop.portal.Desktop";
 const PATH: &str = "/org/freedesktop/portal/desktop";
 const INTERFACE: &str = "org.freedesktop.portal.Settings";
 const APPEARANCE: &str = "org.freedesktop.appearance";
+const CACHE_BYTES: u64 = 1024;
 const LAUNCH: Duration = Duration::from_millis(40);
 const SETTLE: Duration = Duration::from_millis(30);
 
 type Settings = HashMap<String, OwnedValue>;
 
 pub(super) fn cached(path: &Path) -> Option<PortalAppearance> {
-    let text = flea::backend::regfile::read_text(path, 1024).ok()?;
+    let text = flea::backend::regfile::read_text(path, CACHE_BYTES).ok()?;
     PortalAppearance::from_cache(&text)
 }
 
@@ -74,7 +75,9 @@ fn start_with(
                     let _ = stopping.recv().await;
                 },
                 async {
-                    let _ = watch(path, previous, sender, answer, connect).await;
+                    if let Err(error) = watch(path, previous, sender, answer, connect).await {
+                        log::debug!("portal appearance: {error}");
+                    }
                 },
             ));
         })?;
@@ -94,7 +97,8 @@ async fn watch(
     let mut signals = proxy
         .receive_signal_with_args("SettingChanged", &[(0, APPEARANCE)])
         .await?;
-    let first = read_all(&proxy).await.ok().flatten();
+    let mut read_errors = HashSet::new();
+    let first = read_appearance(&proxy, &mut read_errors).await;
     if let Some(next) = first {
         let _ = answer.send(next);
         if !publish(&path, &mut previous, &sender, next) {
@@ -103,7 +107,7 @@ async fn watch(
     }
     drop(answer);
     while signals.next().await.is_some() && settled(&mut signals).await {
-        if let Ok(Some(next)) = read_all(&proxy).await {
+        if let Some(next) = read_appearance(&proxy, &mut read_errors).await {
             if !publish(&path, &mut previous, &sender, next) {
                 break;
             }
@@ -131,11 +135,28 @@ async fn settled<S: Stream + Unpin>(signals: &mut S) -> bool {
     .await
 }
 
-async fn read_all(proxy: &Proxy<'_>) -> zbus::Result<Option<PortalAppearance>> {
-    let settings: HashMap<String, Settings> = proxy.call("ReadAll", &(&[APPEARANCE][..],)).await?;
-    Ok(settings.get(APPEARANCE).map(parse))
+async fn read_appearance(
+    proxy: &Proxy<'_>,
+    read_errors: &mut HashSet<String>,
+) -> Option<PortalAppearance> {
+    let result: zbus::Result<HashMap<String, Settings>> =
+        proxy.call("ReadAll", &(&[APPEARANCE][..],)).await;
+    match result {
+        Ok(settings) => Some(
+            settings
+                .get(APPEARANCE)
+                .map_or_else(PortalAppearance::default, parse),
+        ),
+        Err(error) => {
+            if read_errors.insert(error.to_string()) {
+                log::debug!("portal appearance ReadAll: {error}");
+            }
+            None
+        }
+    }
 }
 
+// Sample input: {"color-scheme": <uint32 1>, "accent-color": <(0.21, 0.52, 0.89)>, "contrast": <uint32 0>}
 fn parse(settings: &Settings) -> PortalAppearance {
     let number = |key, max| {
         settings
@@ -145,12 +166,13 @@ fn parse(settings: &Settings) -> PortalAppearance {
             .unwrap_or_default()
     };
     PortalAppearance {
-        scheme: number("color-scheme", 2),
-        contrast: number("contrast", 1),
+        scheme: number("color-scheme", SCHEME_LIGHT),
+        contrast: number("contrast", CONTRAST_HIGH),
         accent: settings.get("accent-color").and_then(accent),
     }
 }
 
+// Sample input: (0.21, 0.52, 0.89) or [0.21, 0.52, 0.89] from older COSMIC.
 fn accent(value: &OwnedValue) -> Option<[u8; 3]> {
     let channels = match &**value {
         Value::Structure(value) => value.fields(),
@@ -163,7 +185,7 @@ fn accent(value: &OwnedValue) -> Option<[u8; 3]> {
     let rgb = [*r, *g, *b];
     rgb.iter()
         .all(|v| (0.0..=1.0).contains(v))
-        .then(|| rgb.map(|v| (v * 255.0).round() as u8))
+        .then(|| rgb.map(|v| (v * CHANNEL_MAX).round() as u8))
 }
 
 fn publish(

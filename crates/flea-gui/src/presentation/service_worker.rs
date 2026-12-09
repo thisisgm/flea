@@ -38,7 +38,7 @@ pub(super) fn watch_files(
 }
 
 impl Worker {
-    pub fn run(mut self) {
+    pub fn run(mut self, report_input_error: impl Fn(std::io::Error)) {
         let mut applied = self.appearance;
         // If a file moves during settle, restat immediately instead of waiting for a wake.
         let mut again = false;
@@ -72,6 +72,7 @@ impl Worker {
             }
             self.seen = stamps;
             let patient = std::mem::take(&mut self.retry);
+            let forced = std::mem::take(&mut resolve_again);
             let mut failed = [None; INPUT_COUNT];
             let changed = match self.sources.read(|at, path, error| {
                 failed[at] = Some(stamps[at]);
@@ -85,7 +86,7 @@ impl Worker {
                     changed
                 }
                 Err(error) => {
-                    log("input", error);
+                    report_input_error(error);
                     // The patient retry can use the previous font inputs if reading failed.
                     if !patient {
                         continue;
@@ -93,10 +94,9 @@ impl Worker {
                     self.inputs.clone()
                 }
             };
-            if changed == self.inputs && !patient && !resolve_again && self.appearance == applied {
+            if changed == self.inputs && !patient && !forced && self.appearance == applied {
                 continue;
             }
-            resolve_again = false;
             let family = self
                 .state
                 .lock()

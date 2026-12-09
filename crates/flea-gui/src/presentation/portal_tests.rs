@@ -79,6 +79,9 @@ impl Mock {
     fn read_all(&self, namespaces: Vec<String>) -> HashMap<String, Settings> {
         assert_eq!(namespaces, [APPEARANCE]);
         self.reads.fetch_add(1, Ordering::Relaxed);
+        if self.scheme.load(Ordering::Relaxed) == u32::MAX {
+            return HashMap::new();
+        }
         HashMap::from([(
             APPEARANCE.into(),
             HashMap::from([
@@ -128,10 +131,11 @@ fn private_portal_reads_authoritative_values_once_per_burst_and_caches_them() {
     let fixture = Fixture::new("portal-cache");
     let cache = fixture.path().join(flea::desktop_theme::PORTAL_CACHE);
     let (sender, signals) = mpsc::channel();
-    let (worker, _answer) = start_with(cache.clone(), None, sender, async move {
-        Builder::address(address.as_str())?.build().await
-    })
-    .unwrap();
+    let connect = || {
+        let address = address.clone();
+        async move { Builder::address(address.as_str())?.build().await }
+    };
+    let (worker, _answer) = start_with(cache.clone(), None, sender, connect()).unwrap();
     let update = || match signals.recv_timeout(Duration::from_secs(3)).unwrap() {
         Signal::Portal(next) => next,
         _ => panic!("expected portal state"),
@@ -157,6 +161,13 @@ fn private_portal_reads_authoritative_values_once_per_burst_and_caches_them() {
         )
         .await
         .unwrap();
+    });
+    assert!(matches!(
+        signals.recv_timeout(SETTLE * 3),
+        Err(mpsc::RecvTimeoutError::Timeout)
+    ));
+    assert_eq!(reads.load(Ordering::Relaxed), 1);
+    future::block_on(async {
         // Old COSMIC sent ad; duplicate/stale payloads are never the source of truth.
         for _ in 0..3 {
             Mock::setting_changed(
@@ -178,11 +189,35 @@ fn private_portal_reads_authoritative_values_once_per_burst_and_caches_them() {
         Err(mpsc::RecvTimeoutError::Timeout)
     ));
     assert_eq!(reads.load(Ordering::Relaxed), 2);
+
+    scheme.store(u32::MAX, Ordering::Relaxed);
+    future::block_on(Mock::setting_changed(
+        &emitter,
+        APPEARANCE,
+        "color-scheme",
+        0_u32.into(),
+    ))
+    .unwrap();
+    assert_eq!(update(), PortalAppearance::default());
+    assert_eq!(cached(&cache), Some(PortalAppearance::default()));
     drop(worker);
     assert!(matches!(
         signals.recv_timeout(Duration::from_secs(3)),
         Err(mpsc::RecvTimeoutError::Disconnected)
     ));
+    cache_file::store(&cache, &next.cache_text()).unwrap();
+    let (sender, signals) = mpsc::channel();
+    let (_worker, answer) = start_with(cache.clone(), Some(next), sender, connect()).unwrap();
+    let default = PortalAppearance::default();
+    assert_eq!(
+        answer.reply.recv_timeout(Duration::from_secs(3)).unwrap(),
+        default
+    );
+    assert!(matches!(
+        signals.recv_timeout(Duration::from_secs(3)),
+        Ok(Signal::Portal(value)) if value == default
+    ));
+    assert_eq!(cached(&cache), Some(default));
     fixture.cleanup();
 }
 

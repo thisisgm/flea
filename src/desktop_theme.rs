@@ -6,6 +6,14 @@ use crate::{
     theme::{ensure_ratio, Color},
 };
 
+pub const TEXT_RATIO: f64 = 4.5;
+pub const ACCENT_RATIO: f64 = 3.0;
+pub const HIGH_CONTRAST_ACCENT_RATIO: f64 = TEXT_RATIO;
+pub const SCHEME_DARK: u32 = 1;
+pub const SCHEME_LIGHT: u32 = 2;
+pub const CONTRAST_HIGH: u32 = 1;
+pub const CHANNEL_MAX: f64 = u8::MAX as f64;
+
 pub const PORTAL_CACHE: &str = "flea/portal-appearance";
 const CACHE_HEADER: &str = "flea-portal-appearance 1";
 
@@ -28,6 +36,7 @@ impl PortalAppearance {
         text
     }
 
+    // Sample input: flea-portal-appearance 1\nscheme=2\ncontrast=0\naccent = '#3584e4'
     pub fn from_cache(text: &str) -> Option<Self> {
         let (header, body) = text.split_once('\n')?;
         if header != CACHE_HEADER {
@@ -42,7 +51,7 @@ impl PortalAppearance {
         };
         let scheme = scheme.parse().ok()?;
         let contrast = contrast.parse().ok()?;
-        if scheme > 2 || contrast > 1 {
+        if scheme > SCHEME_LIGHT || contrast > CONTRAST_HIGH {
             return None;
         }
         let accent = match entries.next() {
@@ -52,7 +61,7 @@ impl PortalAppearance {
                     return None;
                 }
                 let c = Color::parse(value)?;
-                Some([c.r, c.g, c.b].map(|v| (v * 255.0).round() as u8))
+                Some([c.r, c.g, c.b].map(|v| (v * CHANNEL_MAX).round() as u8))
             }
             None => None,
             _ => return None,
@@ -67,9 +76,9 @@ impl PortalAppearance {
 
 fn rgb8([r, g, b]: [u8; 3]) -> Color {
     Color::rgb(
-        f64::from(r) / 255.0,
-        f64::from(g) / 255.0,
-        f64::from(b) / 255.0,
+        f64::from(r) / CHANNEL_MAX,
+        f64::from(g) / CHANNEL_MAX,
+        f64::from(b) / CHANNEL_MAX,
     )
 }
 
@@ -93,6 +102,7 @@ pub struct Desktop<'a> {
 pub struct Palette {
     pub text: String,
     pub gtk: bool,
+    pub high_contrast: bool,
 }
 
 impl Desktop<'_> {
@@ -115,7 +125,7 @@ impl Desktop<'_> {
             return (
                 Some(Palette {
                     text: self.user.into(),
-                    gtk: false,
+                    ..Palette::default()
                 }),
                 None,
             );
@@ -124,7 +134,11 @@ impl Desktop<'_> {
         let mut accent = None;
         self.native(|text, gtk| {
             accent = accent.or_else(|| extract_accent(&text));
-            palette = complete(text).map(|text| Palette { text, gtk });
+            palette = complete(text).map(|text| Palette {
+                text,
+                gtk,
+                ..Palette::default()
+            });
             palette.is_some()
         });
         (palette, accent)
@@ -145,7 +159,7 @@ pub fn resolve(
     if omarchy_dir || omarchy.is_some() {
         return Palette {
             text: omarchy.unwrap_or_default().into(),
-            gtk: false,
+            ..Palette::default()
         };
     }
     let (disk, partial_accent) = desktop.disk();
@@ -157,11 +171,11 @@ pub fn resolve(
         return hint.map_or_else(Palette::default, |dark| stock(!dark, false, None));
     };
     let light = match appearance.scheme {
-        1 => false,
-        2 => true,
+        SCHEME_DARK => false,
+        SCHEME_LIGHT => true,
         _ => hint == Some(false),
     };
-    let high_contrast = appearance.contrast == 1;
+    let high_contrast = appearance.contrast == CONTRAST_HIGH;
     let accent = appearance.accent.map(rgb8).or(partial_accent);
     if appearance.scheme == 0 && !high_contrast && accent.is_none() && hint.is_none() {
         return Palette::default();
@@ -169,6 +183,7 @@ pub fn resolve(
     stock(light, high_contrast, accent)
 }
 
+// Sample input: [Settings]\ngtk-application-prefer-dark-theme=1
 fn prefer_dark(ini: &str) -> Option<bool> {
     entries(ini)
         .filter(|&(group, key, _)| {
@@ -203,7 +218,11 @@ fn stock(light: bool, high_contrast: bool, tint: Option<Color>) -> Palette {
     let accent = ensure_ratio(
         tint.unwrap_or(accent),
         surface,
-        if high_contrast { 4.5 } else { 3.0 },
+        if high_contrast {
+            HIGH_CONTRAST_ACCENT_RATIO
+        } else {
+            ACCENT_RATIO
+        },
     );
     let mut text = String::new();
     for (key, color) in [
@@ -216,7 +235,11 @@ fn stock(light: bool, high_contrast: bool, tint: Option<Color>) -> Palette {
     ] {
         push_color(&mut text, key, color);
     }
-    Palette { text, gtk: false }
+    Palette {
+        text,
+        high_contrast,
+        ..Palette::default()
+    }
 }
 
 #[cfg(test)]

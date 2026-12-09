@@ -90,7 +90,8 @@ impl Element for StripElement {
         let palette = *palette;
         let labels = self.labels.borrow();
         let frame = &self.frame;
-        let hair = palette.foreground.opacity(HAIR);
+        let theme = crate::window::glass::producers::chrome_theme(window, cx);
+        let hair = theme.rule(palette.foreground, HAIR);
         let (left, top) = (bounds.origin.x, bounds.origin.y);
         let width = px(frame.tab_width);
         let count = frame.labels.len();

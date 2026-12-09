@@ -234,7 +234,8 @@ impl Render for ChromeView {
             ));
         }
         let cover = self.frame.borrow().cover.clone();
-        right = right.child(divider(palette.foreground, sizes.mark, cover.clone()));
+        let hair = theme.rule(palette.foreground, crate::list::HAIRLINE);
+        right = right.child(divider(hair, sizes.mark, cover.clone()));
         for (index, mode) in [
             (5, View::List),
             (6, View::Columns),
@@ -251,7 +252,7 @@ impl Render for ChromeView {
             ));
         }
         right = right
-            .child(divider(palette.foreground, sizes.mark, cover))
+            .child(divider(hair, sizes.mark, cover))
             .child(self.button(sizes, 9, true, palette.foreground, palette.foreground, cx));
         let frame = self.frame.clone();
         let pointer_frame = self.frame.clone();
@@ -302,14 +303,7 @@ impl Render for ChromeView {
             }
         }
         toolbar
-            .child(
-                div()
-                    .absolute()
-                    .bottom_0()
-                    .w_full()
-                    .h(px(1.))
-                    .bg(palette.foreground.opacity(0.12)),
-            )
+            .child(div().absolute().bottom_0().w_full().h(px(1.)).bg(hair))
             .child(
                 canvas(
                     move |bounds, _, _| frame.borrow_mut().bounds = Some(bounds),

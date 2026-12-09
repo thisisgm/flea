@@ -97,6 +97,7 @@ impl Element for HeaderElement {
         let active = !view.dual && !view.searching;
         HeaderFrame {
             palette,
+            hair: theme.rule(palette.foreground, HAIRLINE),
             metrics,
             layout,
             line: drag
@@ -118,6 +119,7 @@ impl Element for HeaderElement {
     ) {
         let HeaderFrame {
             palette,
+            hair,
             metrics,
             layout,
             line,
@@ -133,7 +135,7 @@ impl Element for HeaderElement {
             point(left, top + bounds.size.height - px(metrics.hairline)),
             size(bounds.size.width, px(metrics.hairline)),
         );
-        window.paint_quad(fill(rule, palette.foreground.opacity(HAIRLINE)));
+        window.paint_quad(fill(rule, hair));
         // The board's padding sits above the titles, so their line box is the header less that padding.
         let text_top = top + px(metrics.header_top);
         let text_height = metrics.header - metrics.header_top;

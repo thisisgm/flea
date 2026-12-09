@@ -100,7 +100,7 @@ fn theme_gate_stock_contrast_floors() {
                 }
             }
         };
-        let rail = roles::check(theme, &list, &card, &mut floor);
+        let rail = roles::check(&name, theme, &list, &card, &mut floor);
         legacy_failures += [theme.background, theme.surface]
             .into_iter()
             .filter(|&ground| contrast(theme.foreground.opacity(0.62), ground) < 4.5)
