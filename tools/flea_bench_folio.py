@@ -112,6 +112,7 @@ def identity(binary, source=None, query=run):
     built_at = binary.stat().st_mtime
     if built_at < int(committed_at):
         raise ValueError(f"stale Folio binary {binary} is older than HEAD {commit}; rebuild it")
+    # Sample git ls-files -z output: CMakeLists.txt\0src/main.cpp\0
     for entry in git("ls-files", "-z", "--", "CMakeLists.txt", "src").split("\0"):
         tracked = root / entry
         if entry and not tracked.exists():

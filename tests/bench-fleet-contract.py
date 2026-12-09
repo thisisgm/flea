@@ -185,6 +185,11 @@ probe = cap["entrants"][folio]["probe"]
 probe.update(argv=["git", "-C", str(ROOT), "describe", "--tags", "--always", "--dirty"],
              stdout=cap["entrants"][folio]["version_stdout"])
 run("Folio accepts a clean source git describe receipt", inv, cap)
+probe["argv"] = [cap["entrants"][folio]["binary"]["path"], "--version"]
+run("Folio rejects a capture running the executable with --version", inv, cap, "version command mismatch")
+probe["argv"] = ["git", "-C", str(ROOT), "describe", "--tags", "--always"]
+run("Folio rejects a source git describe probe without --dirty", inv, cap, "version command mismatch")
+probe["argv"] = ["git", "-C", str(ROOT), "describe", "--tags", "--always", "--dirty"]
 probe["stdout"] += "-dirty"
 run("Folio refuses a dirty checkout against a clean version", inv, cap, "actual version output mismatch")
 for data in (inv, cap):
