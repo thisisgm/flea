@@ -110,6 +110,7 @@ pub(crate) fn edge_listeners<E: InteractiveElement>(root: E, cx: &mut Context<Sh
 fn edge(cx: &mut Context<Shell>) -> impl IntoElement {
     div()
         .id("list-side-edge")
+        .debug_selector(|| "list-side-edge".into())
         .absolute()
         .left_0()
         .top_0()

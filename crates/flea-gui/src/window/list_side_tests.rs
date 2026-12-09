@@ -1,0 +1,146 @@
+//! Mounted List-preview splitter tests: default-off, narrow cutoff, drag clamps, saved width, double-click reset, and Alt+P.
+use crate::{
+    backend::Backend,
+    state::{tests::shell_with, Shell},
+    window::startup::View,
+};
+use flea::jsondoc::Json;
+use gpui::{px, size, AppContext, Modifiers, TestAppContext, VisualTestContext, WindowHandle};
+
+fn open(cx: &mut TestAppContext, width: f32, list_on: bool, list_width: Option<u32>) -> WindowHandle<Shell> {
+    let (backend, _requests) = Backend::test_channel();
+    cx.open_window(size(px(width), px(700.)), |window, cx| {
+        let mut shell = shell_with(backend, cx);
+        shell.view = View::List;
+        let mut preview = vec![
+            ("column".into(), Json::Bool(true)),
+            ("list".into(), Json::Bool(list_on)),
+        ];
+        if let Some(w) = list_width {
+            preview.push(("listWidth".into(), Json::Num(w.to_string())));
+        }
+        shell.change_settings(
+            Json::Obj(vec![("preview".into(), Json::Obj(preview))]),
+            window,
+            cx,
+        );
+        window.focus(&shell.focus, cx);
+        shell
+    })
+}
+
+fn draw(cx: &mut TestAppContext, handle: WindowHandle<Shell>) {
+    cx.update_window(handle.into(), |_, window, cx| {
+        window.refresh();
+        window.draw(cx).clear(cx);
+    })
+    .unwrap();
+}
+
+fn saved_list_width(cx: &mut TestAppContext, handle: WindowHandle<Shell>) -> Option<f64> {
+    handle
+        .read_with(cx, |shell, _| {
+            shell
+                .launch
+                .settings
+                .data
+                .get("preview")
+                .and_then(|p| p.get("listWidth"))
+                .and_then(Json::as_f64)
+        })
+        .unwrap()
+}
+
+#[gpui::test]
+fn default_off_layout_and_narrow_window_cutoff_omit_list_preview(cx: &mut TestAppContext) {
+    let off = open(cx, 1200., false, None);
+    let side_off = off
+        .update(cx, |shell, window, _| shell.geometry(window).side)
+        .unwrap();
+    assert!(side_off.is_none(), "preview beside List is off by default");
+
+    let narrow = open(cx, 380., true, None);
+    let side_narrow = narrow
+        .update(cx, |shell, window, _| shell.geometry(window).side)
+        .unwrap();
+    assert!(
+        side_narrow.is_none(),
+        "a narrow window drops the side preview below the minimum cutoff"
+    );
+
+    let wide = open(cx, 1200., true, Some(40));
+    let geom = wide
+        .update(cx, |shell, window, _| shell.geometry(window))
+        .unwrap();
+    let side = geom.side.expect("wide window draws side preview");
+    assert!(side.width > 0. && geom.panes[0].width > 0.);
+    assert_eq!(side.x, geom.panes[0].x + geom.panes[0].width + 1.);
+}
+
+#[gpui::test]
+fn splitter_drag_clamps_width_and_release_saves_preview_list_width(cx: &mut TestAppContext) {
+    let handle = open(cx, 1200., true, Some(40));
+    draw(cx, handle);
+
+    // Dragging past the left edge clamps to 70% and saves preview.listWidth = 70.
+    handle
+        .update(cx, |shell, window, cx| {
+            shell.list_side_drag(0., window, cx);
+            assert_eq!(shell.list_side_live.get(), Some(0.7));
+            shell.list_side_release(window, cx);
+            assert_eq!(shell.list_side_live.get(), None);
+        })
+        .unwrap();
+    assert_eq!(saved_list_width(cx, handle), Some(70.));
+
+    // Dragging past the right edge clamps to 20% and saves preview.listWidth = 20.
+    handle
+        .update(cx, |shell, window, cx| {
+            shell.list_side_drag(1200., window, cx);
+            assert_eq!(shell.list_side_live.get(), Some(0.2));
+            shell.list_side_release(window, cx);
+            assert_eq!(shell.list_side_live.get(), None);
+        })
+        .unwrap();
+    assert_eq!(saved_list_width(cx, handle), Some(20.));
+}
+
+#[gpui::test]
+fn double_clicking_splitter_edge_resets_saved_width_to_40(cx: &mut TestAppContext) {
+    let handle = open(cx, 1200., true, Some(65));
+    draw(cx, handle);
+    let mut visual = VisualTestContext::from_window(handle.into(), cx);
+    let edge = visual
+        .debug_bounds("list-side-edge")
+        .expect("splitter edge drawn");
+    visual.simulate_click(edge.center(), Modifiers::none());
+    visual.simulate_click(edge.center(), Modifiers::none());
+    visual.run_until_parked();
+    assert_eq!(saved_list_width(cx, handle), Some(40.));
+}
+
+#[gpui::test]
+fn alt_p_toggles_preview_column_and_hides_list_preview(cx: &mut TestAppContext) {
+    let handle = open(cx, 1200., true, Some(40));
+    draw(cx, handle);
+    assert!(handle
+        .update(cx, |shell, window, _| shell.geometry(window).side.is_some())
+        .unwrap());
+    let mut visual = VisualTestContext::from_window(handle.into(), cx);
+    visual.simulate_keystrokes("alt-p");
+    visual.run_until_parked();
+    assert!(
+        handle
+            .update(cx, |shell, window, _| shell.geometry(window).side.is_none())
+            .unwrap(),
+        "Alt+P hides the List preview along with the Columns preview"
+    );
+    visual.simulate_keystrokes("alt-p");
+    visual.run_until_parked();
+    assert!(
+        handle
+            .update(cx, |shell, window, _| shell.geometry(window).side.is_some())
+            .unwrap(),
+        "a second Alt+P brings the List preview back"
+    );
+}
