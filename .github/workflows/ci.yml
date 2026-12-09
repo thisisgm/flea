@@ -60,7 +60,7 @@ jobs:
                 packaging=true ;;
             esac
             case "$path" in
-              *.sh|tools/*|ci/*|packaging/*|tests/*|.github/workflows/ci.yml)
+              *.sh|tools/*|ci/*|packaging/*|tests/*|.github/workflows/ci.yml|.github/workflows/pr-policy.yml)
                 scripts=true ;;
             esac
           done <<< "$changed"
@@ -108,6 +108,10 @@ jobs:
           fi
           mapfile -t py_files <<< "$py_list"
           python3 -m py_compile "${py_files[@]}"
+
+      - name: PR policy tests
+        if: needs.changes.outputs.scripts == 'true'
+        run: python3 -B -m unittest discover -s tests -p 'test_pr_policy*.py' -v
 
       - name: PKGBUILD version and dependency parity
         if: needs.changes.outputs.packaging == 'true'
