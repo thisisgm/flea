@@ -82,15 +82,15 @@ fn copy_file_at(src: At, dst: At, total: u64, p: &mut Progress, inside: bool) ->
     // A symlink or non-regular file swapped in after the initial stat is refused here.
     let (r, src_meta) = crate::backend::regfile::open_if_regular_with_meta(src.at, O_NOFOLLOW)
         .map_err(|e| from_io("copy", &src.named.to_string_lossy(), &e))?;
-    if let Some(result) = mtp::try_copy(src, &r, &src_meta, dst, p) {
-        return result;
-    }
     // A file too large for this filesystem is refused before the destination is opened (EFBIG).
     let dest_magic = match precheck(dst, src_meta.len()) {
         Ok(magic) => magic,
         // The size limit belongs to this one file, the free room to the whole drive.
         Err(refusal) => return Err(if refusal == TOO_BIG { super::unheld::marked(dst.named, refusal) } else { copy_err(dst.named, &refusal) }),
     };
+    if let Some(result) = mtp::try_copy(src, &r, &src_meta, dst, p) {
+        return result;
+    }
     // Issue 109: start with the source mode so umask can narrow it without exposing private bytes.
     let source_magic = crate::backend::fsinfo::magic_of(src.at);
     let mode = mode_for_source(source_magic, src_meta.permissions().mode(), false);

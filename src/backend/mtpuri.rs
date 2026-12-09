@@ -108,6 +108,17 @@ mod tests {
     }
 
     #[test]
+    fn uses_gio_only_when_the_source_is_outside_mtp() {
+        let root = &Roots::current().standard;
+        let source = root.join("mtp:host=First/Storage/file");
+        let target = root.join("mtp:host=Second/Storage/file");
+        let local = Path::new("/tmp/local-file");
+        assert!(uses_gio(local, &target));
+        assert!(!uses_gio(&source, &target));
+        assert!(!uses_gio(&source, local));
+    }
+
+    #[test]
     fn encodes_path_bytes_and_preserves_the_escaped_gvfs_host() {
         let name = OsStr::from_bytes(b"-a #?%\xc3\xa9\xff");
         let path =

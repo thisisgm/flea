@@ -13,6 +13,15 @@ use std::time::{Duration, Instant};
 mod uri;
 pub(super) use uri::uses_gio;
 
+const LIMIT: usize = 16 * 1024;
+const POLL_INTERVAL: Duration = Duration::from_millis(25);
+
+enum Push {
+    Completed,
+    Cancelled,
+    Occupied,
+}
+
 pub(super) fn try_copy(
     src: At<'_>,
     source: &File,
@@ -62,13 +71,30 @@ fn copy(
         .ok_or_else(|| copy_err(dst.named, "invalid MTP destination path"))?;
     // GVFS opens the source in its own process, so give it the backend's pinned regular-file descriptor.
     let source_path = format!("/proc/{}/fd/{}", std::process::id(), source.as_raw_fd());
-    let result = push(&source_path, &uri, progress);
-    match result {
-        Ok(true) => {}
-        Ok(false) => return Err(cancel_err(dst.named)),
-        Err(message) => return Err(copy_err(dst.named, &message)),
+    // Only a name known to be absent before upload is eligible for partial handling.
+    let vacant = dst
+        .at
+        .symlink_metadata()
+        .is_err_and(|e| e.kind() == io::ErrorKind::NotFound);
+    let (mut child, stdout, stderr) =
+        start(&source_path, &uri).map_err(|message| copy_err(dst.named, &message))?;
+    let failure = match push(&mut child, stdout, stderr, progress) {
+        Ok(Push::Occupied) => return Err(copy_err(dst.named, "the destination already exists")),
+        Ok(Push::Cancelled) => Some((cancel_err(dst.named), true)),
+        Ok(Push::Completed) => landed::await_landed(dst.at, len, progress.cancel)
+            .err()
+            .map(|e| {
+                let discard = matches!(e, landed::Unlanded::Cancelled);
+                (e.error("copy", dst.named), discard)
+            }),
+        Err(message) => Some((copy_err(dst.named, &message), false)),
+    };
+    if let Some((error, discard)) = failure {
+        if vacant {
+            finish_partial(dst, progress, discard);
+        }
+        return Err(error);
     }
-    landed::await_landed(dst.at, len, progress.cancel).map_err(|e| e.error("copy", dst.named))?;
     if let Some(writer) = progress.manifest.as_mut() {
         writer.record_stat(dst.at, dst.named);
     }
@@ -79,11 +105,31 @@ fn copy(
     Ok(())
 }
 
-fn push(source: &str, uri: &str, progress: &Progress<'_>) -> Result<bool, String> {
-    let (mut stdout, out) = capture().map_err(|e| format!("could not capture gio output: {e}"))?;
-    let (mut stderr, err) = capture().map_err(|e| format!("could not capture gio errors: {e}"))?;
+fn finish_partial(dst: At<'_>, progress: &mut Progress<'_>, discard: bool) {
+    let Ok(meta) = dst.at.symlink_metadata() else {
+        return;
+    };
+    if !meta.is_file() {
+        return;
+    }
+    if discard {
+        match fs::remove_file(dst.at) {
+            Ok(()) => return,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return,
+            Err(_) => {}
+        }
+    }
+    if let Some(writer) = progress.manifest.as_mut() {
+        writer.record(dst.named, &meta);
+    }
+    progress.partial = Some(dst.named.to_path_buf());
+}
+
+fn start(source: &str, uri: &str) -> Result<(Child, UnixStream, UnixStream), String> {
+    let (stdout, out) = capture().map_err(|e| format!("could not capture gio output: {e}"))?;
+    let (stderr, err) = capture().map_err(|e| format!("could not capture gio errors: {e}"))?;
     // With stdin closed, --interactive prevents clobbering but an overwrite prompt still exits zero.
-    let mut child = Command::new("gio")
+    let child = Command::new("gio")
         .args([
             "copy",
             "--no-target-directory",
@@ -97,29 +143,38 @@ fn push(source: &str, uri: &str, progress: &Progress<'_>) -> Result<bool, String
         .stderr(err)
         .spawn()
         .map_err(|e| format!("could not start gio for MTP copy: {e}"))?;
+    Ok((child, stdout, stderr))
+}
+
+fn push(
+    child: &mut Child,
+    mut stdout: UnixStream,
+    mut stderr: UnixStream,
+    progress: &Progress<'_>,
+) -> Result<Push, String> {
     let mut prompt = Vec::new();
     let mut diagnostic = Vec::new();
     let status = loop {
         if let Err(e) =
             drain(&mut stdout, &mut prompt).and_then(|()| drain(&mut stderr, &mut diagnostic))
         {
-            stop(&mut child);
+            stop(child);
             return Err(format!("could not read gio output: {e}"));
         }
         if cancelled(progress) {
             match child.try_wait() {
                 Ok(Some(status)) => break status,
                 Ok(None) => {
-                    stop(&mut child);
-                    return Ok(false);
+                    stop(child);
+                    return Ok(Push::Cancelled);
                 }
                 Err(e) => {
-                    stop(&mut child);
+                    stop(child);
                     return Err(format!("could not wait for gio: {e}"));
                 }
             }
         }
-        match wait_for_exit(&child, Instant::now() + Duration::from_millis(25)) {
+        match wait_for_exit(child, Instant::now() + POLL_INTERVAL) {
             Woke::Deadline => {}
             Woke::Exited => {
                 break child
@@ -127,7 +182,7 @@ fn push(source: &str, uri: &str, progress: &Progress<'_>) -> Result<bool, String
                     .map_err(|e| format!("could not wait for gio: {e}"))?
             }
             Woke::Failed(e) => {
-                stop(&mut child);
+                stop(child);
                 return Err(format!("could not wait for gio: {e}"));
             }
         }
@@ -145,9 +200,9 @@ fn push(source: &str, uri: &str, progress: &Progress<'_>) -> Result<bool, String
         });
     }
     if !prompt.is_empty() {
-        return Err("the destination already exists".to_string());
+        return Ok(Push::Occupied);
     }
-    Ok(true)
+    Ok(Push::Completed)
 }
 
 fn capture() -> io::Result<(UnixStream, Stdio)> {
@@ -157,7 +212,6 @@ fn capture() -> io::Result<(UnixStream, Stdio)> {
 }
 
 fn drain(stream: &mut UnixStream, output: &mut Vec<u8>) -> io::Result<()> {
-    const LIMIT: usize = 16 * 1024;
     let mut buffer = [0; LIMIT];
     match stream.read(&mut buffer) {
         Ok(count) => output.extend_from_slice(&buffer[..count.min(LIMIT - output.len())]),
