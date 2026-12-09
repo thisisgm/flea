@@ -1,10 +1,8 @@
-# Development checks: hk hooks and the shared Clippy gate
+# Development checks
 
-One checker and one baseline serve both the local hooks and the external CI lane:
-`tools/flea-clippy` judges, `tools/clippy-baseline.txt` holds the per-lint ratchet.
-`tools/flea-commit-rules` judges commit ranges, `tools/flea-commit-msg` judges the
-proposed message through the same policy. No package or runtime dependency was added;
-every checker is stdlib-only Python 3; only the hook installer is POSIX shell.
+The local hooks and CI share `tools/flea-clippy` and its per-lint baseline.
+`tools/flea-commit-rules` and `tools/flea-commit-msg` apply the same policy to commit
+ranges and proposed messages respectively.
 
 ## Matching versions
 
@@ -20,10 +18,8 @@ Git 2.47.3 with per-repo legacy shims
 ```
 tools/flea-hooks-install            # per-repo legacy shims only, never global config
 HK_PKL_OFFLINE=1 hk validate        # config only
-HK_PKL_OFFLINE=1 hk check --all     # full local gate: clippy, file budget
+HK_PKL_OFFLINE=1 hk check --all     # full local gate
 ```
-
-Those two are the semantic check-hook CLI surface, confirmed against hk 2.4.0 `--help` on the host.
 
 Re-running the installer over its own shims updates them. It refuses to overwrite
 a hook file it did not install; move an unrelated hook aside and retry. A set
@@ -32,24 +28,27 @@ writing anything; linked worktrees without one install normally.
 
 ## What each hook runs
 
-Pre-commit is read-only (`fix = false`, `stage = false`, `stash = "none"`):
-the partial-index guard gates Clippy and the file budget, which run once it
-passes. The commit-msg hook runs the message adapter with the hook's own `{{commit_msg_file}}` argument and
+Both pre-commit and `hk check` run the following checks:
+
+- Clippy, file budget, `cargo fmt --package flea-gui -- --check`, and GPUI lint.
+- `tools/flea-ci-filter-check`, `tools/flea-dtneeded-check`, and `tools/flea-pkgbuild-parity`.
+- `tools/flea-keymap-lint keys.toml --baseline keys.toml` for duplicate chords within a layer.
+- `tools/flea-slop-ratchet`.
+- `PYTHONDONTWRITEBYTECODE=1 python3 -m unittest tools/test_determinism_tools.py`.
+
+Pre-commit is read-only (`fix = false`, `stage = false`, `stash = "none"`).
+Every check waits for the partial-index guard. The commit-msg hook runs the
+message adapter with the hook's own `{{commit_msg_file}}` argument and
 identity from `git var`; while git records a merge (`MERGE_HEAD` is set, including the `git commit` that
 concludes a conflicted one), the adapter judges the message by the merge policy CI applies to a merge commit.
 There is no pre-push hook and no formatter or autofix.
 
 ## Partial-staging refusal
 
-Clippy reads the working tree while the hook stashes nothing, so a change that is
-not fully staged to a gate or compile input (`src/`, `ui/`, `tests/`, `tools/`,
-`Cargo.*`, `hk.pkl`, `keys.toml`, `AGENTS.md`) would be judged instead of the
-staged commit. That covers untracked inputs too: staged code naming a module the
-index does not hold would not compile as committed. Ignored inputs are scanned
-as well, since the compiler reads them; only `target/` and `.flea-local/` are
-runtime artifacts and stay skipped. Build configuration counts
-as a compile input as well: `build.rs`, `rust-toolchain*`, and `.cargo/`. The guard refuses that commit
-in one sentence rather than validating other bytes:
+The gate commands read the working tree. The guard refuses unstaged changes in
+gate and compile inputs, including Rust files, packaging recipes, `Makefile`,
+`.config/nextest.toml`, and `.github/workflows/ci.yml`. It also checks untracked and
+ignored inputs. Ignored runtime artifacts under `target/` and `.flea-local/` are excluded.
 
 ```
 flea-hook-check: refused: <file> is not fully staged, so the hook would judge
@@ -118,10 +117,15 @@ with the range checker.
 
 ## CI authority
 
-The external CI lane adopts `tools/flea-clippy` and `tools/clippy-baseline.txt`
-after acceptance instead of carrying a second implementation. An archive carries
-no `.git`, so the commit-range lane stays beside the hooks. The checkers change
-no tracked file: each writes only its own private OUTDIR build and log artifacts.
+GitHub CI always runs file budget, GPUI lint, and the deterministic repository
+checks in Fast checks. The deterministic step includes the determinism and
+search benchmark parity test suites. CI checks Rust formatting on Rust changes
+and PKGBUILD versions on packaging changes. Script, desktop-entry, and workflow
+changes run Python syntax checks, ShellCheck on the listed scripts, desktop
+entry validation, and actionlint. Clippy runs in its own job on Rust changes.
+The CI filter checks cover embedded Rust build inputs, and the DT_NEEDED check
+covers source link declarations by default.
+
 `tests/hook-gate.sh` proves the parsers through stub transports (marked STUB) and
 the git/hk wiring where the pinned hk exists (marked REAL); the real image Clippy
 run with seeded reds runs outside this suite.
