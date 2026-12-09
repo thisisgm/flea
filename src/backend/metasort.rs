@@ -52,7 +52,7 @@ fn sort_by_stat_as(
     let t = Instant::now();
     // An index is sorted and the spans gathered after it, so Span stays the 8 bytes every listing pays.
     let mut order: Vec<u32> = (0..l.len() as u32).collect();
-    order.sort_unstable_by(|&a, &b| {
+    order.sort_by(|&a, &b| {
         let (a, b) = (a as usize, b as usize);
         // Hidden entries follow every visible one in both directions, outside the folder grouping, and no partition here reverses.
         if hidden_last {
@@ -69,15 +69,8 @@ fn sort_by_stat_as(
             (true, false) => Ordering::Less,
             (false, true) => Ordering::Greater,
             // desc is the exact reverse of asc inside each group, tie-break included, as name's is.
-            _ => {
-                let by_key = if desc {
-                    key_order(l, &stats, &walked, by, b, a)
-                } else {
-                    key_order(l, &stats, &walked, by, a, b)
-                };
-                // Identical GIO spellings keep their incoming order in both directions.
-                by_key.then_with(|| a.cmp(&b))
-            }
+            _ if desc => key_order(l, &stats, &walked, by, b, a),
+            _ => key_order(l, &stats, &walked, by, a, b),
         }
     });
     let seed: Vec<Option<DirSize>> = match by {
