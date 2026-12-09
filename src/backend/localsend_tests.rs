@@ -342,6 +342,18 @@ fn colon_aliases_keep_free_text_failures_intact() {
 }
 
 #[test]
+fn renamed_colon_alias_decline() {
+    let line = "S GM: laptop: Declined";
+    assert_eq!(transfer(line, "GM"), Some(("Declined", false)));
+}
+
+#[test]
+fn renamed_colon_alias_pin_required() {
+    let line = "S GM: laptop: PIN required";
+    assert_eq!(transfer(line, "GM"), Some(("PIN required", false)));
+}
+
+#[test]
 fn colon_aliases_keep_known_terminal_events_and_progress() {
     for (line, expected) in [
         ("S GM: laptop: Declined", "Twin declined the transfer."),

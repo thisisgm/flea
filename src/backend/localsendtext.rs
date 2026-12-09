@@ -119,12 +119,6 @@ pub(super) fn transfer<'a>(line: &'a str, name: &str) -> Option<(&'a str, bool)>
     {
         return Some((moved.split(" [").next().unwrap_or(moved), true));
     }
-    if let Some(event) = line
-        .strip_prefix(name)
-        .and_then(|tail| tail.strip_prefix(": "))
-    {
-        return Some((event.trim(), false));
-    }
     // Aliases can contain colons, so match known terminal events from the end first.
     let (_, suffix) = line.rsplit_once(": ")?;
     let suffix = suffix.trim();
@@ -137,5 +131,11 @@ pub(super) fn transfer<'a>(line: &'a str, name: &str) -> Option<(&'a str, bool)>
         return Some((suffix, false));
     }
     // An unstructured failure can itself contain colons.
+    if let Some(event) = line
+        .strip_prefix(name)
+        .and_then(|tail| tail.strip_prefix(": "))
+    {
+        return Some((event.trim(), false));
+    }
     Some((line.split_once(": ")?.1.trim(), false))
 }
