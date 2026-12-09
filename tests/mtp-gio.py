@@ -31,6 +31,11 @@ mount = root / "gvfs/mtp:host=Phone%25%23"
 target = mount / relative
 assert target.is_relative_to(mount) and ".." not in target.relative_to(mount).parts
 assert target.name != "oversized", "free-space refusal must happen before gio starts"
+if target.parent.name == "partial-tree" and any(target.parent.iterdir()):
+    with target.open("xb") as out:
+        out.write(b"external")
+    print("simulated MTP failure after a sibling landed", file=sys.stderr)
+    sys.exit(1)
 if target.name == "failure":
     if not target.exists():
         with target.open("xb") as out:
@@ -148,14 +153,18 @@ def run(binary, root, runtime, case):
         pid_file.unlink()
         return started["id"], pid
 
-    def cancel_transfer(source, op, late_target=None):
+    def cancel_transfer(source, op, target, *, late=False):
         job, pid = start_paused_transfer(source, op)
-        if late_target is not None:
-            with late_target.open("xb") as out:
+        if late:
+            with target.open("xb") as out:
                 out.write(b"external")
         send(c="transfercancel", id=job)
         done = until("transferdone")
-        assert done[-1]["cancelled"] and done[-1]["ok"] == 0, done
+        summary = done[-1]
+        assert summary["cancelled"], done
+        assert (summary["ok"], summary["failed"], summary["skipped"]) == (0, 0, 1), done
+        assert summary["retryPaths"] == [], done
+        assert_leftover(done, "cancelled", target)
         assert not Path(f"/proc/{pid}").exists(), "cancel left gio running"
 
     def assert_no_undo(kept):
@@ -164,10 +173,10 @@ def run(binary, root, runtime, case):
         assert reply["t"] == "error" and reply["msg"] == "there is nothing to undo", (
             kept.name, reply, kept.exists())
 
-    def assert_transfer_error(done, message):
-        items = [reply for reply in done if reply["t"] == "transferitem"]
-        assert done[-1]["failed"] == 1 and any(message in item.get("err", "") for item in items), (
-            done[-1], items)
+    def assert_leftover(done, message, target):
+        items = [reply.get("err", "") for reply in done if reply["t"] == "transferitem"]
+        notice = f'An incomplete copy may remain on the destination device for "{target}".'
+        assert any(message in error and notice in error for error in items), (done[-1], items)
 
     def rewrite_source(op):
         dest = storage / f"rewrite-{op}"
@@ -177,7 +186,8 @@ def run(binary, root, runtime, case):
         done = transfer(rewritten, dest=dest, op=op)
         target = dest / rewritten.name
         assert target.read_bytes() == b"souted"
-        assert_transfer_error(done, "the source file changed during copy")
+        assert done[-1]["failed"] == 1, done
+        assert_leftover(done, "the source file changed during copy", target)
         after = rewritten.stat()
         assert (before.st_ino, before.st_size) == (after.st_ino, after.st_size)
         assert before.st_mtime_ns ^ after.st_mtime_ns == 1
@@ -195,7 +205,7 @@ def run(binary, root, runtime, case):
             leaf = source = root / "late-cancel"
             target = storage / leaf.name
         leaf.write_text("source")
-        cancel_transfer(source, "move", target)
+        cancel_transfer(source, "move", target, late=True)
         assert leaf.read_text() == "source"
         assert target.exists(), f"cancel removed the concurrent file in {target.parent.name}"
         assert target.read_bytes() == b"external"
@@ -205,12 +215,12 @@ def run(binary, root, runtime, case):
         source = file("late-failure")
         target = storage / source.name
         start_paused_transfer(source, "move")
-        with target.open("xb") as out:
-            out.write(b"external")
+        staging = target.with_suffix(".ready")
+        staging.write_bytes(b"external")
+        os.replace(staging, target)
         done = until("transferdone")
         assert done[-1]["failed"] == 1 and source.read_text() == "source", done
-        assert any("simulated MTP failure after late collision" in reply.get("err", "")
-                   for reply in done), done
+        assert_leftover(done, "simulated MTP failure after late collision", target)
         assert_no_undo(target)
         assert target.read_bytes() == b"external"
 
@@ -223,7 +233,8 @@ def run(binary, root, runtime, case):
         held = storage / (timing + "-held") / "leaf"
         written, empty = (named, held) if timing == "swap-before-open" else (held, named)
         assert written.read_bytes() == b"source" and not empty.exists()
-        assert_transfer_error(done, "the destination folder moved during the copy")
+        assert done[-1]["failed"] == 1, done
+        assert_leftover(done, "the destination folder moved during the copy", named)
         assert (source / "leaf").read_text() == "source"
         assert_no_undo(written)
 
@@ -232,23 +243,38 @@ def run(binary, root, runtime, case):
         partial = storage / failed.name
         done = transfer(failed, op="move")
         assert done[-1]["failed"] == 1 and failed.read_text() == "source", done
-        assert any("simulated MTP failure" in reply.get("err", "") for reply in done), done
+        assert_leftover(done, "simulated MTP failure", partial)
         assert_no_undo(partial)
         assert partial.read_bytes() == b"part"
 
         partial.write_text("existing")
         done = transfer(failed)
         assert done[-1]["failed"] == 1, done
-        assert any("simulated MTP failure" in reply.get("err", "") for reply in done), done
+        assert_leftover(done, "simulated MTP failure", partial)
         assert_no_undo(partial)
         assert partial.read_text() == "existing"
 
         cancel = file("cancel")
-        cancel_transfer(cancel, "move")
-        assert cancel.read_text() == "source"
         partial = storage / cancel.name
+        cancel_transfer(cancel, "move", partial)
+        assert cancel.read_text() == "source"
         assert partial.read_bytes() == b"part"
         assert_no_undo(partial)
+
+    def partial_tree():
+        source = root / "partial-tree"
+        source.mkdir()
+        (source / "a").write_bytes(b"one")
+        (source / "b").write_bytes(b"two")
+        before = len(calls()) if (runtime / "gio-argv").exists() else 0
+        done = transfer(source)
+        assert done[-1]["failed"] == 1, done
+        first, second = (args[-1].rsplit("/", 1)[-1] for args in calls()[before:])
+        landed, failed = (storage / source.name / name for name in (first, second))
+        assert_leftover(done, "simulated MTP failure after a sibling landed", failed)
+        assert_no_undo(failed)
+        assert landed.read_bytes() == (source / first).read_bytes()
+        assert failed.read_bytes() == b"external"
 
     regressions = {
         "rewrite-copy-source": lambda: rewrite_source("copy"),
@@ -259,6 +285,7 @@ def run(binary, root, runtime, case):
         "swap-before-open": lambda: swapped_parent("swap-before-open"),
         "swap-after-write": lambda: swapped_parent("swap-after-write"),
         "keep-partials": keep_partials,
+        "partial-tree": partial_tree,
     }
 
     try:

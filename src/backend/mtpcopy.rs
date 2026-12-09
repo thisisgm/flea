@@ -1,5 +1,6 @@
 use super::{cancel_err, cancelled, copy_err, landed, report_landed, At, Progress};
 use crate::backend::child::{wait_for_exit, Woke};
+use crate::backend::collide::MTP_LEFTOVER;
 use crate::error::FleaError;
 use std::fs::{self, File, Metadata};
 use std::io::{self, Read};
@@ -45,11 +46,31 @@ pub(super) fn try_copy(
     Some(copy(source, meta, dst, parent, held, progress))
 }
 
-fn same_parent(dst: At<'_>, held: &Metadata) -> bool {
-    let Some(named) = dst.named.parent().and_then(|path| fs::metadata(path).ok()) else {
-        return false;
-    };
-    (held.dev(), held.ino()) == (named.dev(), named.ino())
+fn parent_error(path: &Path, error: &io::Error) -> FleaError {
+    copy_err(
+        path,
+        &format!("could not check the destination folder: {error}"),
+    )
+}
+
+fn check_parent(
+    path: &Path,
+    held: &Metadata,
+    current: io::Result<Metadata>,
+) -> Result<(), FleaError> {
+    let current = current.map_err(|e| parent_error(path, &e))?;
+    if (held.dev(), held.ino()) != (current.dev(), current.ino()) {
+        return Err(copy_err(
+            path,
+            "the destination folder moved during the copy",
+        ));
+    }
+    Ok(())
+}
+
+fn with_leftover(mut error: FleaError) -> FleaError {
+    error.msg = format!("{}{MTP_LEFTOVER}{:?}.", error.msg, error.path);
+    error
 }
 
 fn copy(
@@ -65,38 +86,40 @@ fn copy(
     }
     let uri = uri::target_uri(dst.named)
         .ok_or_else(|| copy_err(dst.named, "invalid MTP destination path"))?;
-    let folder_moved = || copy_err(dst.named, "the destination folder moved during the copy");
-    let held = held.map_err(|_| folder_moved())?;
+    let held = held.map_err(|e| parent_error(dst.named, &e))?;
+    let named_parent = dst.named.parent().expect("MTP file has a named parent");
     // GVFS MTP takes a URI, so check its parent before and after GIO and confirm landing through the held tree path.
-    if !same_parent(dst, &held) {
-        return Err(folder_moved());
-    }
+    check_parent(dst.named, &held, fs::metadata(named_parent))?;
     // GVFS opens the source in its own process, so give it the backend's pinned regular-file descriptor.
     let source_path = format!("/proc/{}/fd/{}", std::process::id(), source.as_raw_fd());
     let (mut child, stdout, stderr) =
         start(&source_path, &uri).map_err(|message| copy_err(dst.named, &message))?;
     // A failed or cancelled GIO upload cannot prove ownership of the target name, so leave it alone.
-    match push(&mut child, stdout, stderr, progress).map_err(|msg| copy_err(dst.named, &msg))? {
+    match push(&mut child, stdout, stderr, progress)
+        .map_err(|msg| with_leftover(copy_err(dst.named, &msg)))?
+    {
         Push::Occupied => return Err(copy_err(dst.named, "the destination already exists")),
-        Push::Cancelled => return Err(cancel_err(dst.named)),
+        Push::Cancelled => return Err(with_leftover(cancel_err(dst.named))),
         Push::Completed => {}
     }
-    let current = fs::metadata(parent).map_err(|_| folder_moved())?;
-    if (held.dev(), held.ino()) != (current.dev(), current.ino()) || !same_parent(dst, &current) {
-        return Err(folder_moved());
-    }
+    check_parent(dst.named, &held, fs::metadata(parent)).map_err(with_leftover)?;
+    check_parent(dst.named, &held, fs::metadata(named_parent)).map_err(with_leftover)?;
     let after = source.metadata().map_err(|e| {
-        copy_err(
+        with_leftover(copy_err(
             dst.named,
             &format!("could not recheck the source file: {e}"),
-        )
+        ))
     })?;
     let shape = |m: &Metadata| (m.dev(), m.ino(), m.len(), m.mtime(), m.mtime_nsec());
     if shape(before) != shape(&after) {
-        return Err(copy_err(dst.named, "the source file changed during copy"));
+        return Err(with_leftover(copy_err(
+            dst.named,
+            "the source file changed during copy",
+        )));
     }
     let len = before.len();
-    landed::await_landed(dst.at, len, progress.cancel).map_err(|e| e.error("copy", dst.named))?;
+    landed::await_landed(dst.at, len, progress.cancel)
+        .map_err(|e| with_leftover(e.error("copy", dst.named)))?;
     if let Some(writer) = progress.manifest.as_mut() {
         writer.record_stat(dst.at, dst.named);
     }
@@ -211,3 +234,7 @@ fn stop(child: &mut Child) {
     let _ = child.kill();
     crate::backend::jailreap::reap_or_hand_off(child);
 }
+
+#[cfg(test)]
+#[path = "mtpcopy_tests.rs"]
+mod tests;
