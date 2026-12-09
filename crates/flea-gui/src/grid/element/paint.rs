@@ -24,7 +24,7 @@ const CUT: f32 = 0.55;
 #[path = "ground.rs"]
 mod ground;
 pub(super) use ground::bounds_of;
-use ground::{baseline, caption_baseline, label_run, plate};
+use ground::{baseline, caption_baseline, label_run, paint_ground, plate};
 
 pub(super) fn caption_line<'a>(
     state: &'a GridState,
@@ -390,17 +390,14 @@ impl Element for GridElement {
                         .as_ref()
                         .map_or(drawn.cell, |layout| layout.frame(drawn.cell)),
                 );
-                if let Some(ground) = plate(
+                paint_ground(
+                    frame,
                     drawn,
                     &ink,
                     self.focus.focused(),
                     self.focus.selection_fill(),
-                ) {
-                    window.paint_quad(fill(frame, ground));
-                }
-                if drawn.cursor && self.focus.focused() {
-                    window.paint_quad(outline(frame, ink.accent_frame, BorderStyle::Solid));
-                }
+                    window,
+                );
                 if drawn.drop.is_some() {
                     let cell = bounds_of(origin, drawn.cell);
                     super::drop::paint(cell, &ink, window);

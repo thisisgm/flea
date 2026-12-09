@@ -1,0 +1,239 @@
+//! Desktop appearance via XDG Settings. All D-Bus I/O stays off the UI thread.
+
+use super::{cache_file, wake::Signal};
+use async_io::Timer;
+use flea::desktop_theme::{PortalAppearance, CHANNEL_MAX, CONTRAST_HIGH, SCHEME_LIGHT};
+use futures_lite::{future, Stream, StreamExt};
+use std::{
+    collections::{HashMap, HashSet},
+    future::Future,
+    io,
+    path::{Path, PathBuf},
+    sync::mpsc,
+    thread,
+    time::{Duration, Instant},
+};
+use zbus::{
+    proxy::SignalStream,
+    zvariant::{OwnedValue, Value},
+    Connection, Proxy,
+};
+
+const DESTINATION: &str = "org.freedesktop.portal.Desktop";
+const PATH: &str = "/org/freedesktop/portal/desktop";
+const INTERFACE: &str = "org.freedesktop.portal.Settings";
+const APPEARANCE: &str = "org.freedesktop.appearance";
+const CACHE_BYTES: u64 = 1024;
+const LAUNCH: Duration = Duration::from_millis(40);
+const SETTLE: Duration = Duration::from_millis(30);
+const RETRY_INITIAL: Duration = Duration::from_secs(1);
+const RETRY_MAX: Duration = Duration::from_secs(30);
+
+type Settings = HashMap<String, OwnedValue>;
+
+pub(super) fn cached(path: &Path) -> Option<PortalAppearance> {
+    let text = flea::backend::regfile::read_text(path, CACHE_BYTES).ok()?;
+    PortalAppearance::from_cache(&text)
+}
+
+pub(super) struct Worker {
+    _stop: async_channel::Sender<()>,
+}
+
+pub(super) struct Initial {
+    reply: mpsc::Receiver<PortalAppearance>,
+    deadline: Instant,
+}
+
+impl Initial {
+    pub(super) fn wait(self) -> Option<PortalAppearance> {
+        self.reply
+            .recv_timeout(self.deadline.saturating_duration_since(Instant::now()))
+            .ok()
+    }
+}
+
+pub(super) fn start(
+    path: PathBuf,
+    previous: Option<PortalAppearance>,
+    sender: async_channel::Sender<Signal>,
+) -> io::Result<(Worker, Initial)> {
+    start_with(path, previous, sender, Connection::session, RETRY_INITIAL)
+}
+
+fn start_with<Fut>(
+    path: PathBuf,
+    mut previous: Option<PortalAppearance>,
+    sender: async_channel::Sender<Signal>,
+    mut connect: impl FnMut() -> Fut + Send + 'static,
+    retry_initial: Duration,
+) -> io::Result<(Worker, Initial)>
+where
+    Fut: Future<Output = zbus::Result<Connection>> + Send + 'static,
+{
+    let (stop, stopping) = async_channel::bounded(1);
+    let (answer, reply) = mpsc::channel();
+    let deadline = Instant::now() + LAUNCH;
+    thread::Builder::new()
+        .name("flea-portal-appearance".into())
+        .spawn(move || {
+            let cancelled = future::or(
+                async {
+                    let _ = stopping.recv().await;
+                },
+                sender.closed(),
+            );
+            future::block_on(future::or(cancelled, async {
+                let mut answer = Some(answer);
+                let mut retry = retry_initial;
+                loop {
+                    let first_answer = answer.take();
+                    match subscribe(connect()).await {
+                        Ok((proxy, signals)) => {
+                            retry = retry_initial;
+                            watch(&path, &mut previous, &sender, first_answer, &proxy, signals)
+                                .await;
+                        }
+                        Err(error) => {
+                            drop(first_answer);
+                            log::debug!("portal appearance: {error}");
+                        }
+                    }
+                    Timer::after(retry).await;
+                    retry = (retry * 2).min(RETRY_MAX);
+                }
+            }));
+        })?;
+    Ok((Worker { _stop: stop }, Initial { reply, deadline }))
+}
+
+async fn subscribe(
+    connect: impl Future<Output = zbus::Result<Connection>>,
+) -> zbus::Result<(Proxy<'static>, SignalStream<'static>)> {
+    let proxy = Proxy::new_owned(connect.await?, DESTINATION, PATH, INTERFACE).await?;
+    // Subscribe before the first read so a racing settings change gets another read.
+    let signals = proxy
+        .receive_signal_with_args("SettingChanged", &[(0, APPEARANCE)])
+        .await?;
+    Ok((proxy, signals))
+}
+
+async fn watch(
+    path: &Path,
+    previous: &mut Option<PortalAppearance>,
+    sender: &async_channel::Sender<Signal>,
+    answer: Option<mpsc::Sender<PortalAppearance>>,
+    proxy: &Proxy<'_>,
+    mut signals: SignalStream<'_>,
+) {
+    let mut read_errors = HashSet::new();
+    let first = read_appearance(proxy, &mut read_errors).await;
+    if let Some(next) = first {
+        if let Some(answer) = &answer {
+            let _ = answer.send(next);
+        }
+        if !publish(path, previous, sender, next) {
+            return;
+        }
+    }
+    drop(answer);
+    while signals.next().await.is_some() && settled(&mut signals).await {
+        if let Some(next) = read_appearance(proxy, &mut read_errors).await {
+            if !publish(path, previous, sender, next) {
+                return;
+            }
+        }
+    }
+}
+
+async fn settled<S: Stream + Unpin>(signals: &mut S) -> bool {
+    let until = Instant::now() + SETTLE;
+    future::or(
+        async {
+            Timer::at(until).await;
+            true
+        },
+        async {
+            while signals.next().await.is_some() {
+                if Instant::now() >= until {
+                    return true;
+                }
+            }
+            false
+        },
+    )
+    .await
+}
+
+async fn read_appearance(
+    proxy: &Proxy<'_>,
+    read_errors: &mut HashSet<String>,
+) -> Option<PortalAppearance> {
+    let result: zbus::Result<HashMap<String, Settings>> =
+        proxy.call("ReadAll", &(&[APPEARANCE][..],)).await;
+    match result {
+        Ok(settings) => Some(
+            settings
+                .get(APPEARANCE)
+                .map_or_else(PortalAppearance::default, parse),
+        ),
+        Err(error) => {
+            if read_errors.insert(error.to_string()) {
+                log::debug!("portal appearance ReadAll: {error}");
+            }
+            None
+        }
+    }
+}
+
+// Sample input: {"color-scheme": <uint32 1>, "accent-color": <(0.21, 0.52, 0.89)>, "contrast": <uint32 0>}
+fn parse(settings: &Settings) -> PortalAppearance {
+    let number = |key, max| {
+        settings
+            .get(key)
+            .and_then(|v| u32::try_from(v).ok())
+            .filter(|&value| value <= max)
+            .unwrap_or_default()
+    };
+    PortalAppearance {
+        scheme: number("color-scheme", SCHEME_LIGHT),
+        contrast: number("contrast", CONTRAST_HIGH),
+        accent: settings.get("accent-color").and_then(accent),
+    }
+}
+
+// Sample input: (0.21, 0.52, 0.89) or [0.21, 0.52, 0.89] from older COSMIC.
+fn accent(value: &OwnedValue) -> Option<[u8; 3]> {
+    let channels = match &**value {
+        Value::Structure(value) => value.fields(),
+        Value::Array(value) => value.inner(),
+        _ => return None,
+    };
+    let [Value::F64(r), Value::F64(g), Value::F64(b)] = channels else {
+        return None;
+    };
+    let rgb = [*r, *g, *b];
+    rgb.iter()
+        .all(|v| (0.0..=1.0).contains(v))
+        .then(|| rgb.map(|v| (v * CHANNEL_MAX).round() as u8))
+}
+
+fn publish(
+    path: &Path,
+    previous: &mut Option<PortalAppearance>,
+    sender: &async_channel::Sender<Signal>,
+    next: PortalAppearance,
+) -> bool {
+    if *previous == Some(next) {
+        return true;
+    }
+    *previous = Some(next);
+    if let Err(error) = cache_file::store(path, &next.cache_text()) {
+        eprintln!("flea-gui: portal cache {}: {error}", path.display());
+    }
+    sender.try_send(Signal::Portal(next)).is_ok()
+}
+
+#[cfg(test)]
+#[path = "portal_tests.rs"]
+mod tests;

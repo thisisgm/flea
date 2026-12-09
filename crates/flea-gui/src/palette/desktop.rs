@@ -1,0 +1,93 @@
+use super::{role, ParsedTheme, Theme};
+use crate::list::{CURSOR_WASH, GREY_CURSOR, HOVER, MARK_FILL, NORMAL};
+use flea::{
+    desktop_theme::{Palette, ACCENT_RATIO, HIGH_CONTRAST_ACCENT_RATIO, TEXT_RATIO},
+    theme::{ensure_ratio, ratio, Color},
+};
+use gpui::{Hsla, Rgba};
+
+// Leave enough contrast for the thin anti-aliased strokes of small desktop labels.
+const LIGHT_SECONDARY_RATIO: f64 = 5.0;
+
+fn color(ink: Hsla) -> Color {
+    let ink = Rgba::from(ink);
+    Color::rgb(ink.r.into(), ink.g.into(), ink.b.into()).quantized()
+}
+
+impl Theme {
+    pub(crate) fn from_desktop_palette(palette: &Palette, omarchy: bool) -> (Self, ParsedTheme) {
+        let (mut theme, parsed) = Self::from_text_observed(&palette.text);
+        if !omarchy && parsed.0 {
+            theme.apply_desktop_roles(palette);
+        }
+        (theme, parsed)
+    }
+
+    fn apply_desktop_roles(&mut self, palette: &Palette) {
+        self.high_contrast = palette.high_contrast;
+        let view = color(self.background);
+        let foreground = color(self.foreground);
+        let surface = color(self.surface);
+        let chrome = color(self.chrome());
+        let header = view.mix(foreground, NORMAL.into()).quantized();
+        let accent = color(self.accent);
+        let light = view.luminance() > foreground.luminance();
+        if light {
+            let grounds = [
+                view,
+                surface,
+                chrome,
+                header,
+                view.mix(foreground, HOVER.into()),
+            ];
+            let floor = if palette.gtk {
+                TEXT_RATIO
+            } else {
+                LIGHT_SECONDARY_RATIO
+            };
+            self.muted = role(grounds.into_iter().fold(color(self.muted), |ink, ground| {
+                ensure_ratio(ink, ground.quantized(), floor)
+            }));
+            self.muted_frame = self.muted;
+            let muted = color(self.muted);
+            let error = |ink, ground| {
+                role(ensure_ratio(
+                    color(ink),
+                    ground,
+                    TEXT_RATIO.max(ratio(muted, ground)),
+                ))
+            };
+            self.error = error(self.error, view);
+            self.error_on_surface = error(self.error_on_surface, surface);
+        }
+        if light || palette.gtk {
+            self.metadata = self.muted;
+            self.metadata_frame = self.muted;
+            self.gutter = self.muted;
+        }
+
+        let accent_floor = if self.high_contrast {
+            HIGH_CONTRAST_ACCENT_RATIO
+        } else {
+            ACCENT_RATIO
+        };
+        let focus = view.mix(accent, CURSOR_WASH.into());
+        let cursor = view.mix(foreground, GREY_CURSOR.into());
+        let marked = view.mix(foreground, MARK_FILL.into());
+        self.accent_frame = role(
+            [view, surface, chrome, header, focus, cursor, marked]
+                .into_iter()
+                .fold(accent, |ink, ground| {
+                    ensure_ratio(ink, ground.quantized(), accent_floor)
+                }),
+        );
+    }
+
+    pub(crate) fn rule(&self, foreground: Hsla, opacity: f32) -> Hsla {
+        if self.high_contrast {
+            foreground
+        } else {
+            foreground.opacity(opacity)
+        }
+    }
+}

@@ -12,7 +12,6 @@ use crate::{
 use flea::{i18n::I18n, ui_logic_status_feedback::status::Hint};
 use gpui::{div, prelude::*, px, AppContext, Context, Entity, Render, SharedString, Window};
 use std::sync::Arc;
-
 #[path = "status_counts.rs"]
 mod counts;
 #[path = "status_detail.rs"]
@@ -22,7 +21,6 @@ mod filesystem;
 #[path = "status_footer.rs"]
 mod handoff;
 pub(crate) use filesystem::Filesystem;
-
 #[cfg(test)]
 #[path = "status_paint_tests.rs"]
 pub(crate) mod paint_tests;
@@ -297,6 +295,7 @@ impl Render for Footer {
         // HIG locked-menu lets the full notice use the count zone's unpainted space.
         let count_width = measure(&self.counts).min(self.zone_width);
         let room = (self.width - 28. - disk_width - (14. + count_width + 14.)).max(0.);
+        let hair = theme.rule(ink.foreground, crate::list::HAIRLINE);
         let counts_text = counts::elided(&self.counts, self.zone_width, measure);
         self.counts_text = counts_text.layout().clone();
         // A block zone, not a flex row: only a text given its zone's width is cut with the ellipsis StatusBar.qml draws.
@@ -339,14 +338,7 @@ impl Render for Footer {
             .font_family(typeface.font.family)
             .text_size(typeface.caption)
             .text_color(ink.foreground)
-            .child(
-                div()
-                    .absolute()
-                    .top_0()
-                    .w_full()
-                    .h(px(1.))
-                    .bg(ink.foreground.opacity(0.12)),
-            )
+            .child(div().absolute().top_0().w_full().h(px(1.)).bg(hair))
             .child(
                 text(
                     "counts",

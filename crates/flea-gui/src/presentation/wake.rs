@@ -1,10 +1,16 @@
 //! Wakes the presentation worker as soon as a folder holding one of its inputs changes, and at least once per tick.
+use async_channel::{Receiver, RecvError, Sender};
+use async_io::Timer;
+use futures_lite::future;
 use std::{
-    ffi::{c_char, c_int, c_void, CString},
+    collections::HashMap,
+    ffi::{c_char, c_int, c_void, CString, OsString},
     io,
-    os::unix::ffi::OsStrExt,
+    os::{
+        fd::AsRawFd,
+        unix::{ffi::OsStrExt, net::UnixStream},
+    },
     path::PathBuf,
-    sync::mpsc::{Receiver, RecvTimeoutError, Sender},
     thread,
     time::{Duration, Instant},
 };
@@ -37,45 +43,135 @@ const IN_DELETE: u32 = 0x200;
 // Every way Omarchy or an editor replaces a file.
 const MASK: u32 =
     IN_MODIFY | IN_ATTRIB | IN_CLOSE_WRITE | IN_MOVED_FROM | IN_MOVED_TO | IN_CREATE | IN_DELETE;
-// Events are drained, never parsed; read fails with EINVAL below one event with a NAME_MAX name, 272 bytes.
+// A read buffer must fit at least one inotify event with a NAME_MAX name.
 const DRAIN_BYTES: usize = 4096;
+
+// Offsets in Linux struct inotify_event before the trailing, NUL-padded name.
+const EVENT_HEADER: usize = 16;
+const WD_BYTES: usize = size_of::<c_int>();
+const NAME_LEN_AT: usize = 12;
 
 pub(super) enum Signal {
     Wake,
+    Portal(flea::desktop_theme::PortalAppearance),
     Stop,
 }
 
+pub(super) fn receive(
+    signals: &Receiver<Signal>,
+    until: Instant,
+) -> Result<Option<Signal>, RecvError> {
+    future::block_on(future::or(
+        async { signals.recv().await.map(Some) },
+        async {
+            Timer::at(until).await;
+            Ok(None)
+        },
+    ))
+}
+
 // Waits up to `pause`, or only until a wake when `woken` ends it; false once the service stopped.
-pub(super) fn waited(signals: &Receiver<Signal>, pause: Duration, woken: bool) -> bool {
+pub(super) fn waited(
+    signals: &Receiver<Signal>,
+    pause: Duration,
+    woken: bool,
+    portal: &mut Option<flea::desktop_theme::PortalAppearance>,
+) -> bool {
     let until = Instant::now() + pause;
     loop {
-        match signals.recv_timeout(until.saturating_duration_since(Instant::now())) {
-            Ok(Signal::Wake) if woken => return true,
-            Ok(Signal::Wake) => {}
-            Err(RecvTimeoutError::Timeout) => return true,
-            Ok(Signal::Stop) | Err(RecvTimeoutError::Disconnected) => return false,
+        match receive(signals, until) {
+            Ok(Some(Signal::Wake)) if woken => return true,
+            Ok(Some(Signal::Wake)) => {}
+            Ok(Some(Signal::Portal(next))) => {
+                *portal = Some(next);
+                if woken {
+                    return true;
+                }
+            }
+            Ok(None) => return true,
+            Ok(Some(Signal::Stop)) | Err(_) => return false,
         }
     }
+}
+
+#[derive(Eq, Ord, PartialEq, PartialOrd)]
+pub(super) struct DirWatch {
+    pub dir: PathBuf,
+    pub filter: Option<OsString>,
+}
+
+struct Watch {
+    dir: CString,
+    filter: Option<OsString>,
+    told: bool,
 }
 
 struct Inotify(c_int);
 
+type Filters = HashMap<c_int, Vec<Option<OsString>>>;
+
 impl Inotify {
-    // Re-arming watches a folder created since, or the new one a theme switch moved in; a folder not there yet is normal.
-    fn arm(&self, dirs: &[CString], told: &mut [bool]) {
-        for (dir, told) in dirs.iter().zip(told) {
-            if unsafe { inotify_add_watch(self.0, dir.as_ptr(), MASK) } >= 0 {
+    // Re-arm paths after a theme directory is replaced, or a missing directory is created.
+    fn arm(&self, dirs: &mut [Watch]) -> Filters {
+        let mut filters: Filters = HashMap::new();
+        for watch in dirs {
+            let wd = unsafe { inotify_add_watch(self.0, watch.dir.as_ptr(), MASK) };
+            if wd >= 0 {
+                filters.entry(wd).or_default().push(watch.filter.clone());
                 continue;
             }
             let error = io::Error::last_os_error();
-            if error.kind() != io::ErrorKind::NotFound && !std::mem::replace(told, true) {
+            if error.kind() != io::ErrorKind::NotFound && !std::mem::replace(&mut watch.told, true)
+            {
                 eprintln!(
                     "flea-gui: presentation wake: watch {}: {error}; its changes wait for the stat tick",
-                    dir.to_string_lossy()
+                    watch.dir.to_string_lossy()
                 );
             }
         }
+        filters
     }
+
+    fn changed(&self, filters: &Filters) -> bool {
+        let mut buf = [0u8; DRAIN_BYTES];
+        let mut changed = false;
+        loop {
+            let n = unsafe { read(self.0, buf.as_mut_ptr().cast(), buf.len()) };
+            if n <= 0 {
+                return changed;
+            }
+            changed |= matches_event(&buf[..n as usize], filters);
+        }
+    }
+}
+
+// Sample input: wd, mask, cookie, name length, then a NUL-padded name such as gtk-4.0\0.
+fn matches_event(mut bytes: &[u8], filters: &Filters) -> bool {
+    while let Some(header) = bytes.get(..EVENT_HEADER) {
+        let wd = c_int::from_ne_bytes(header[..WD_BYTES].try_into().expect("inotify wd"));
+        let length = u32::from_ne_bytes(
+            header[NAME_LEN_AT..]
+                .try_into()
+                .expect("inotify name length"),
+        );
+        let Some(name) = bytes[EVENT_HEADER..].get(..length as usize) else {
+            return false;
+        };
+        let name = name.split(|&byte| byte == 0).next().unwrap_or_default();
+        if wd == -1
+            || filters.get(&wd).is_some_and(|filters| {
+                filters.iter().any(|filter| {
+                    filter
+                        .as_ref()
+                        .is_none_or(|filter| filter.as_bytes() == name)
+                })
+            })
+        {
+            return true;
+        }
+        bytes = &bytes[EVENT_HEADER + length as usize..];
+    }
+    false
 }
 
 impl Drop for Inotify {
@@ -86,95 +182,75 @@ impl Drop for Inotify {
     }
 }
 
-/// Sends a wake per change and per quiet `tick`, and ends once the worker has gone; without inotify only the ticks remain.
-pub(super) fn start(dirs: Vec<PathBuf>, tick: Duration, wake: Sender<Signal>) {
-    let dirs: Vec<CString> = dirs
+/// The returned socket closes the worker's poll when its owner drops it.
+pub(super) fn start(
+    dirs: Vec<DirWatch>,
+    tick: Duration,
+    wake: Sender<Signal>,
+) -> io::Result<UnixStream> {
+    let (stop, stopping) = UnixStream::pair()?;
+    let mut dirs: Vec<_> = dirs
         .into_iter()
-        .filter_map(|dir| CString::new(dir.as_os_str().as_bytes()).ok())
+        .filter_map(|dir| {
+            Some(Watch {
+                dir: CString::new(dir.dir.as_os_str().as_bytes()).ok()?,
+                filter: dir.filter,
+                told: false,
+            })
+        })
         .collect();
-    let mut told = vec![false; dirs.len()];
     let inotify = Inotify(unsafe { inotify_init1(IN_NONBLOCK | IN_CLOEXEC) });
-    if inotify.0 < 0 {
+    let mut filters = if inotify.0 < 0 {
         eprintln!(
             "flea-gui: presentation wake: inotify: {}; theme changes wait for the stat tick",
             io::Error::last_os_error()
         );
+        Filters::new()
     } else {
-        // Armed before this returns, so a change made right after start is never missed.
-        inotify.arm(&dirs, &mut told);
-    }
-    let timeout = c_int::try_from(tick.as_millis()).unwrap_or(c_int::MAX);
-    let spawned = thread::Builder::new()
+        // Arm before returning so an immediate change is visible.
+        inotify.arm(&mut dirs)
+    };
+    thread::Builder::new()
         .name("flea-presentation-wake".into())
         .spawn(move || {
-            let mut buf = [0u8; DRAIN_BYTES];
+            let mut due = Instant::now() + tick;
             loop {
-                if inotify.0 < 0 {
-                    thread::sleep(tick);
-                } else {
-                    let mut fd = PollFd {
+                let mut fds = [
+                    PollFd {
+                        fd: stopping.as_raw_fd(),
+                        events: POLLIN,
+                        revents: 0,
+                    },
+                    PollFd {
                         fd: inotify.0,
                         events: POLLIN,
                         revents: 0,
-                    };
-                    unsafe { poll(&mut fd, 1, timeout) };
-                    while unsafe { read(inotify.0, buf.as_mut_ptr().cast(), buf.len()) } > 0 {}
-                    inotify.arm(&dirs, &mut told);
-                }
-                if wake.send(Signal::Wake).is_err() {
+                    },
+                ];
+                let left = due.saturating_duration_since(Instant::now()).as_millis();
+                let timeout = c_int::try_from(left).unwrap_or(c_int::MAX);
+                unsafe { poll(fds.as_mut_ptr(), fds.len(), timeout) };
+                if fds[0].revents != 0 {
                     return;
                 }
+                let events = fds[1].revents != 0;
+                let changed = events && inotify.changed(&filters);
+                let ticked = Instant::now() >= due;
+                if inotify.0 >= 0 && (events || ticked) {
+                    filters = inotify.arm(&mut dirs);
+                }
+                if !ticked && !changed {
+                    continue;
+                }
+                if wake.try_send(Signal::Wake).is_err() {
+                    return;
+                }
+                due = Instant::now() + tick;
             }
-        });
-    if let Err(error) = spawned {
-        eprintln!("flea-gui: presentation wake: {error}");
-    }
+        })?;
+    Ok(stop)
 }
 
 #[cfg(test)]
-mod tests {
-    use super::{start, Signal};
-    use crate::presentation::{fixture::Fixture, source::Sources};
-    use std::{sync::mpsc, time::Duration};
-
-    // A tick no test run reaches, so only an inotify event can send the wake.
-    const UNREACHED_TICK: Duration = Duration::from_secs(3600);
-    // Turns a dead inotify path into a failure instead of a hang.
-    const GUARD: Duration = Duration::from_secs(10);
-
-    // Omarchy swaps the theme folder by renaming it into place; that rename alone must wake the worker (THEME-GLASS, native2 GPUI 475 ms, v0.3.12 27 ms).
-    #[test]
-    fn theme_glass_a_theme_folder_rename_wakes_the_worker_without_a_tick() {
-        let fixture = Fixture::new("wake");
-        let dir = fixture.path().to_path_buf();
-        let current = dir.join("current");
-        let theme = current.join("theme");
-        let inputs = [
-            theme.join("colors.toml"),
-            theme.join("shell.toml"),
-            dir.join("config/shell.toml"),
-            dir.join("fontconfig/fonts.conf"),
-            dir.join("fontconfig/conf.d/im.conf"),
-            dir.join("toggles/window-opaque.lua"),
-            dir.join("toggles/window-glassy.lua"),
-            dir.join("gtk-4.0/gtk.css"),
-            dir.join("gtk-4.0/colors.css"),
-            dir.join("gtk-4.0/dank-colors.css"),
-            dir.join("gtk-4.0/settings.ini"),
-        ];
-        fixture.mkdir(&current.join("next"));
-        let (wake, woken) = mpsc::channel();
-        start(
-            Sources::at(inputs, dir.join("fc-match")).dirs(),
-            UNREACHED_TICK,
-            wake,
-        );
-        std::fs::rename(current.join("next"), &theme).unwrap();
-        assert!(
-            matches!(woken.recv_timeout(GUARD), Ok(Signal::Wake)),
-            "renaming the theme folder into a watched folder must wake the worker"
-        );
-        drop(woken);
-        fixture.cleanup();
-    }
-}
+#[path = "wake_tests.rs"]
+mod tests;

@@ -1,4 +1,5 @@
 //! Immutable presentation inputs, resolved off the UI thread and installed in one update.
+mod cache_file;
 pub mod epoch;
 #[cfg(test)]
 mod epoch_tests;
@@ -14,6 +15,7 @@ pub(crate) mod frame_gate;
 #[cfg(test)]
 mod frame_gate_tests;
 pub mod frames;
+mod portal;
 #[cfg(test)]
 mod regression_tests;
 mod service;

@@ -67,7 +67,7 @@ pub fn divider(ink: gpui::Hsla, mark: f32, cover: Cover) -> Div {
             |_, _, _| {},
             move |bounds, _, window, _| {
                 if !cover.hides(bounds) {
-                    window.paint_quad(gpui::fill(bounds, ink.opacity(0.12)));
+                    window.paint_quad(gpui::fill(bounds, ink));
                 }
             },
         )
