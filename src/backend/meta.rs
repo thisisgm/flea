@@ -1,5 +1,5 @@
 use crate::backend::listing::Listing;
-use std::os::unix::fs::MetadataExt;
+use crate::backend::statx;
 use std::path::Path;
 use std::time::Instant;
 
@@ -76,7 +76,7 @@ fn cached_or(base: &Path, l: &Listing, i: usize, stat: &(impl Fn(&Path, &str) ->
 
 // corner: a cached symlink pays meta_one's one follow-stat so a linked folder draws as one; no other kind stats.
 fn linked_dir(base: &Path, name: &str, is_symlink: bool) -> bool {
-    is_symlink && base.join(flea::bytename::text_path(name)).metadata().map(|t| t.is_dir()).unwrap_or(false)
+    is_symlink && statx::target(&base.join(flea::bytename::text_path(name))).is_some_and(|t| t.is_dir())
 }
 
 // Contiguous chunks, joined in order, so the rows come back exactly as the serial walk returns them.
@@ -106,22 +106,22 @@ thread_local! { pub(crate) static SEARCH_STAT_CALLS: std::cell::Cell<usize> = co
 fn meta_one(base: &Path, name: &str) -> Meta {
     #[cfg(test)]
     SEARCH_STAT_CALLS.with(|calls| calls.set(calls.get() + 1));
-    // corner: a row that vanished between listing and stat reports zeroes, see AGENTS.md.
+    // corner: a row that vanished between listing and stat reports zeroes, see AGENTS.md. No row stat mounts an automount point (#486).
     let path = base.join(flea::bytename::text_path(name));
-    match path.symlink_metadata() {
-        Ok(m) => {
+    match statx::entry(&path) {
+        Some(m) => {
             // corner: only a symlink pays a second stat, and only so its icon can be a folder; see AGENTS.md "Icons in the row".
-            let is_link = m.file_type().is_symlink();
-            let target_is_dir = is_link && path.metadata().map(|t| t.is_dir()).unwrap_or(false);
+            let is_link = m.is_symlink();
+            let target_is_dir = is_link && statx::target(&path).is_some_and(|t| t.is_dir());
             // corner: only a symlink pays the readlink, on the same row that already pays the second stat.
             let target = if is_link {
                 std::fs::read_link(&path).map(|t| t.to_string_lossy().to_string()).unwrap_or_default()
             } else {
                 String::new()
             };
-            Meta { ino: Some(m.ino()), birth: super::birthtime::of(&m), size: m.size(), mtime: m.mtime(), mode: m.mode(), target_is_dir, target, dev: m.dev() }
+            Meta { ino: Some(m.ino), birth: m.birth, size: m.size, mtime: m.mtime.0, mode: m.mode, target_is_dir, target, dev: m.dev }
         }
-        Err(_) => zeroes(),
+        None => zeroes(),
     }
 }
 
@@ -229,9 +229,9 @@ fn stat_all_with(base: &Path, l: &Listing, stat: impl Fn(&Path, &str) -> Stat + 
 
 // corner: a row that vanished between listing and stat reports zeroes, the same zeroes stat_range sends.
 fn stat_one(base: &Path, name: &str) -> Stat {
-    match base.join(flea::bytename::text_path(name)).symlink_metadata() {
-        Ok(m) => Stat { size: m.size(), mtime: m.mtime() },
-        Err(_) => Stat { size: 0, mtime: 0 },
+    match statx::entry(&base.join(flea::bytename::text_path(name))) {
+        Some(m) => Stat { size: m.size, mtime: m.mtime.0 },
+        None => Stat { size: 0, mtime: 0 },
     }
 }
 

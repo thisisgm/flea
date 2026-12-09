@@ -3,6 +3,7 @@ mod findnormalizer;
 pub mod linkheld;
 mod paritysort;
 pub mod birthtime;
+pub(crate) mod statx;
 mod peekdetail;
 pub(crate) mod locale;
 mod actionmanifest;

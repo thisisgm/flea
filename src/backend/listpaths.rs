@@ -6,7 +6,6 @@ use crate::backend::searchreq::finish_search;
 use crate::backend::state::{Held, State, Tables};
 use crate::backend::thumbs::Pool;
 use flea::bytename::ExactText as _;
-use std::fs;
 use std::io::Write;
 use std::path::PathBuf;
 use std::time::Instant;
@@ -38,14 +37,14 @@ pub fn listing_of(paths: &[String]) -> (Listing, f64) {
         let exact = flea::bytename::exact(path);
         let owned = exact.clone();
         let meta = match super::iomount::call(&exact, &body, "listpaths", move || {
-            fs::symlink_metadata(&owned)
+            super::statx::entry(&owned)
         }) {
-            Ok(Ok(meta)) => meta,
+            Ok(Some(meta)) => meta,
             _ => continue,
         };
         let index = l.len();
         l.push(name, meta.is_dir());
-        l.spans[index].is_symlink = meta.file_type().is_symlink();
+        l.spans[index].is_symlink = meta.is_symlink();
     }
     (l, t.elapsed().as_secs_f64() * 1000.0)
 }

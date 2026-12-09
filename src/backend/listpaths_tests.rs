@@ -3,6 +3,7 @@ use crate::backend::dirsizeworker::Worker;
 use crate::backend::state::{State, Tables};
 use crate::backend::testdir::TestDir;
 use crate::backend::thumbs::Pool;
+use std::fs;
 use std::sync::{mpsc::channel, Arc};
 
 const FIRST_ROWS: usize = 10;
@@ -67,6 +68,21 @@ fn lists_the_paths_that_exist_in_the_order_they_were_given() {
     assert_eq!(l.name(0), file.to_string_lossy().strip_prefix('/').unwrap());
     assert!(!l.is_dir(0));
     assert!(l.is_dir(1));
+}
+
+#[test]
+fn gh486_named_path_listings_stat_without_automount() {
+    let d = TestDir::new("listpaths-automount");
+    d.dir("autodir");
+    std::os::unix::fs::symlink("autodir", d.join("linkdir")).unwrap();
+    let watch = crate::backend::statx::calls::watch(d.path());
+    let paths = ["autodir", "linkdir"].map(|name| d.join(name).to_str().unwrap().to_owned());
+    let (listing, _) = listing_of(&paths);
+    assert_eq!(listing.len(), 2);
+    assert!(listing.spans[0].is_dir && listing.spans[1].is_symlink);
+    let flags = [libc::AT_SYMLINK_NOFOLLOW | libc::AT_NO_AUTOMOUNT];
+    assert_eq!(watch.flags_for("autodir"), flags);
+    assert_eq!(watch.flags_for("linkdir"), flags);
 }
 
 #[test]
