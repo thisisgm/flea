@@ -62,6 +62,42 @@ fn glassy_rule_wildcard_preserves_explicit_background_alpha() {
 }
 
 #[test]
+fn glassy_rule_opaque_wildcard_needs_no_override_for_explicit_alpha() {
+    let shell = "[flea]\nbackground-alpha = 0.5\n";
+    let inputs = Inputs::resolve("", "", shell, false, true);
+    let (root, tagger) = start_glassy(r#"o.window(".*", { opacity = "1 1" })"#, shell, inputs);
+    assert_eq!(recorded(&root).trim_end(), evaluated(None));
+    assert_eq!(tagger.lock().ruled, Some(false));
+}
+
+#[test]
+fn glassy_rule_warns_about_malformed_wildcard_with_explicit_alpha() {
+    // The process-wide warning starts fresh in the child, independent of parallel tests.
+    let thread = std::thread::current();
+    let name = thread.name().unwrap();
+    const CHILD: &str = "FLEA_GLASSY_PARSE_WARNING_CHILD";
+    if std::env::var(CHILD).as_deref() == Ok(name) {
+        let shell = "[flea]\nbackground-alpha = 0.5\n";
+        let inputs = Inputs::resolve("", "", shell, false, true);
+        let (root, _) = start_glassy(r#"o.window(".*", { opacity = "broken" })"#, shell, inputs);
+        assert_eq!(recorded(&root).trim_end(), evaluated(None));
+        return;
+    }
+    let child = std::process::Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", name, "--nocapture"])
+        .env(CHILD, name)
+        .output()
+        .unwrap();
+    assert!(child.status.success(), "{child:?}");
+    assert!(String::from_utf8_lossy(&child.stdout).contains("test result: ok. 1 passed;"));
+    let stderr = String::from_utf8_lossy(&child.stderr);
+    assert!(
+        stderr.contains("Omarchy's Glassy toggle has no opacity rule Flea can follow"),
+        "{stderr}"
+    );
+}
+
+#[test]
 fn glassy_rule_wildcard_rearms_after_reload_and_cleans_up_on_mode_switch() {
     for opaque in [false, true] {
         let inputs = Inputs::resolve("", "", "", false, true);
@@ -82,6 +118,39 @@ fn glassy_rule_wildcard_rearms_after_reload_and_cleans_up_on_mode_switch() {
             format!("{enabled}\n{enabled}\n{}\n", evaluated(None))
         );
     }
+}
+
+#[test]
+fn glassy_rule_runtime_switch_to_transparent_disables_the_rule() {
+    let root = crate::compositor::tests::Fixture::new();
+    let (home, state) = (root.0.join("home"), root.0.join("state"));
+    let toggles = state.join("omarchy/toggles/hypr");
+    std::fs::create_dir_all(&toggles).unwrap();
+    let glassy = toggles.join("window-glassy.lua");
+    std::fs::write(&glassy, GLASSY).unwrap();
+    std::fs::write(root.0.join("props"), "1 1\n").unwrap();
+    let tagger = Tagger::new(
+        std::process::id(),
+        fake_hyprctl(&root.0),
+        Sources::under(&home, &state),
+    );
+    tagger.pass();
+    assert_eq!(tagger.lock().ruled, Some(true));
+    assert_eq!(
+        std::fs::read_to_string(root.0.join("rule")).unwrap(),
+        "enabled\n"
+    );
+    std::fs::remove_file(&glassy).unwrap();
+    tagger.pass();
+    assert_eq!(tagger.lock().ruled, Some(false));
+    assert_eq!(
+        std::fs::read_to_string(root.0.join("rule")).unwrap(),
+        "disabled\n"
+    );
+    assert_eq!(
+        std::fs::read_to_string(root.0.join("evals")).unwrap(),
+        format!("{}\n{}\n", evaluated(Some((0.75, 0.75))), evaluated(None))
+    );
 }
 
 #[test]
@@ -190,6 +259,7 @@ fn exit_pair(retain_closed: bool) {
     let toggles = state.join("omarchy/toggles/hypr");
     std::fs::create_dir_all(&toggles).unwrap();
     std::fs::write(toggles.join("window-glassy.lua"), GLASSY_46).unwrap();
+    std::fs::write(root.0.join("base-props"), "0.75 0.75\n").unwrap();
     std::fs::write(root.0.join("props"), "0.75 0.75\n").unwrap();
     let hyprctl = fake_hyprctl(&root.0);
     let first = Tagger::new(

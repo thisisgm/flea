@@ -83,20 +83,18 @@ impl Sources {
 
     // Read on every pass so a mode switch or alpha edit is picked up.
     fn read(&self) -> (Mode, bool, Option<GlassyOpacity>) {
-        let glassy = fs::read_to_string(self.toggles.join("window-glassy.lua")).ok();
+        let glassy_path = self.toggles.join("window-glassy.lua");
+        let glassy = fs::read_to_string(&glassy_path).ok();
         let mode = Mode::from_toggles(
-            glassy.is_some(),
+            glassy.is_some() || glassy_path.is_file(),
             self.toggles.join("window-opaque.lua").is_file(),
         );
         let shell = |path: &Path| fs::read_to_string(path).unwrap_or_default();
         let uses = uses_default(&shell(&self.user_shell), &shell(&self.theme_shell));
-        let opacity = glassy.and_then(|text| {
-            let opacity = glassy_opacity(&text);
-            if uses && opacity.is_none() {
-                warn_once("Omarchy's Glassy toggle has no opacity rule Flea can follow");
-            }
-            opacity
-        });
+        let opacity = glassy.as_deref().and_then(glassy_opacity);
+        if mode == Mode::Glassy && opacity.is_none() {
+            warn_once("Omarchy's Glassy toggle has no opacity rule Flea can follow");
+        }
         (mode, uses, opacity)
     }
 }

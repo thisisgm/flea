@@ -174,9 +174,10 @@ pub(super) struct GlassyOpacity {
     pub global: Option<(f64, f64)>,
 }
 
-/// Reads the literal class rules in Omarchy's Glassy toggle, preferring an app rule over `o.window(".*", ...)`.
+/// Uses the last relevant rule in Omarchy's Glassy toggle and retains the wildcard separately.
+// Sample input: `o.window(".*", { opacity = "0.75 0.75" })`.
 pub(super) fn glassy_opacity(toggle: &str) -> Option<GlassyOpacity> {
-    let mut explicit = None;
+    let mut preferred = None;
     let mut global = None;
     let mut comment_end = None::<String>;
     for mut line in toggle.lines() {
@@ -211,18 +212,18 @@ pub(super) fn glassy_opacity(toggle: &str) -> Option<GlassyOpacity> {
             | "org.gnome.Nautilus"
             | r"org\\.gnome\\.Nautilus"
             | APP_ID
-            | r"com\\.thisisgm\\.flea" => {
-                explicit.get_or_insert(opacity);
-            }
-            _ => {}
+            | r"com\\.thisisgm\\.flea" => {}
+            _ => continue,
         }
+        preferred = Some(opacity);
     }
     Some(GlassyOpacity {
-        preferred: explicit.or(global)?,
+        preferred: preferred?,
         global,
     })
 }
 
+// Sample input: `"0.75 0.75"`.
 fn quoted(text: &str) -> Option<&str> {
     ['"', '\'']
         .into_iter()
@@ -230,6 +231,7 @@ fn quoted(text: &str) -> Option<&str> {
 }
 
 // Field separators inside Lua strings and nested tables belong to their values.
+// Sample input: `tag = "+glassy", opacity = "0.75 0.75"`.
 fn rule_fields(table: &str) -> impl Iterator<Item = &str> {
     let (mut quote, mut escaped, mut depth) = (None, false, 0_u32);
     table.split(move |ch| {
@@ -256,6 +258,7 @@ fn rule_fields(table: &str) -> impl Iterator<Item = &str> {
 }
 
 // Reads one o.window call with a literal class and opacity; one value sets active and inactive.
+// Sample input: `o.window("Nautilus", { opacity = "0.75" });`.
 fn glassy_window_opacity(line: &str) -> Option<(&str, (f64, f64))> {
     let method = line.strip_prefix('o')?.trim_start().strip_prefix('.')?;
     let args = method
