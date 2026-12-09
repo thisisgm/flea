@@ -301,8 +301,7 @@ pub fn radio_argv(owly: &str) -> Vec<String> {
     ]
 }
 
-// The receiver is bounded by the same window and asks before each request; airdrop_ask answers it.
-// It listens on RECEIVE_PORT, where Apple devices listen and where another Flea's `owly send --mac` knocks.
+// Bounded by WINDOW_SECS, listens on RECEIVE_PORT where Apple devices and `owly send --mac` knock, and asks via airdrop_ask.
 pub fn receive_argv(owly: &str, folder: &str) -> Vec<String> {
     vec![
         "timeout".into(),

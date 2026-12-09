@@ -241,8 +241,7 @@ fn every_run_is_bounded_and_files_follow_the_double_dash() {
     );
 }
 
-// owly 0.4.3's `send --mac` knocks port 8770 only (owly crates/owly-cli/src/airdrop.rs AIRDROP_PORT); a Flea receiver
-// left on owly's default 8771 refuses every send from another Flea.
+// owly 0.4.3's `send --mac` knocks port 8770 only, so leaving receive on default 8771 breaks Flea-to-Flea sends.
 #[test]
 fn the_receiver_listens_on_the_port_another_fleas_send_knocks() {
     let argv = receive_argv("owly", "/d");

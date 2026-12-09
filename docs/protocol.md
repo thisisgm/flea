@@ -3409,7 +3409,7 @@ Executable regular files directly under `$XDG_CONFIG_HOME/flea/scripts` remain A
 the files to one AirDrop device by its handle, since two devices can share a name, as a `send` job headed by `name` (the
 handle when `name` is absent or empty). A device's handle comes from its `owly browse` row
 (`<id> "<name>" ([<address>]:<port>)`): the AWDL MAC encoded in its EUI-64 link-local `<address>`. Flea
-omits rows without an encoded MAC and rows whose explicit MAC disagrees with the address. The backend runs
+omits rows without an encoded MAC and rows whose `<id>` is itself a MAC that disagrees with the address. The backend runs
 `owly send --mac=<peer> -- <paths>`, which knocks only the device's own link-local address on port 8770, so the device
 is still reached once its mDNS goes quiet, and no other device can take the files by naming itself like the handle
 (`owly send --to` would match a name too). A receiver that listens only on another port, such as `owly receive`'s default 8771, is not reached, so Flea's own
