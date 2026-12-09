@@ -6,7 +6,8 @@ use flea::jsondoc::{self, Json};
 fn plugin_runtime_snapshot_names_are_selected_basenames_in_kind_order() {
     let dir = TestDir::new("plugin-snapshot-names");
     let one = dir.file("notes.txt", "one");
-    let two = dir.file("quoted\"name.png", "two");
+    dir.dir("nested");
+    let two = dir.file("nested/quoted\"name.png", "two");
     dir.file("unselected-secret", "not selected");
     let reply = Snapshot::default().handle(
         r#"{"op":"snapshot","id":1}"#,
@@ -25,6 +26,13 @@ fn plugin_runtime_snapshot_names_are_selected_basenames_in_kind_order() {
         reply.get("kinds").and_then(Json::as_array).unwrap().len(),
         names.len()
     );
+    assert_eq!(
+        reply.get("paths").and_then(Json::as_array).unwrap(),
+        &[
+            Json::Str(flea::bytename::path_text(&two).into_owned()),
+            Json::Str(flea::bytename::path_text(&one).into_owned()),
+        ]
+    );
     assert!(!flea::ui_logic_plugin_settings::wire::compact(&reply).contains("unselected-secret"));
     assert!(names
         .iter()
@@ -41,6 +49,7 @@ fn plugin_runtime_snapshot_omits_optional_names_above_512_items() {
     );
     let reply = jsondoc::parse(&reply).unwrap();
     assert!(reply.get("names").is_none());
+    assert!(reply.get("paths").is_none());
     assert_eq!(
         reply.get("kinds").and_then(Json::as_array).unwrap().len(),
         513

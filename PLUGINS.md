@@ -277,6 +277,25 @@ folder. If supplied, `mime` is an array of at most 64 nonempty patterns of at mo
 match. Each menu block contains at most 64 actions with distinct ids. An action id cannot contain `:`.
 An empty array declares no rows.
 
+Use `when.under` to restrict an action to one or more folder trees. It takes a nonempty array of
+absolute paths, paths beginning with `~/` (or `~` alone), and references to declared settings.
+
+```json
+"when": {"under": ["~/Dropbox", "/srv/shared", {"setting": "syncRoot"}]}
+```
+
+Setting references must name a text or choice setting. Use multiple array entries for multiple roots.
+Empty, unset, or relative setting values supply no root. Flea expands `~` using `HOME`. A home-relative
+entry supplies no root when `HOME` is unset. If zero roots resolve, the action is hidden everywhere.
+Matching uses whole path components after folding `.`, `..`, and trailing slashes. For example,
+`~/Dropbox` matches that folder and its descendants. `~/Dropbox-old` falls outside that tree.
+Flea compares paths without following symlinks, probing storage, or calling the plugin.
+Remote URIs and GVfs paths never match `when.under`, so a scoped action is hidden for them.
+
+For the file menu, every captured item must match at least one root and the selection must be
+nonempty. For the background menu, the open folder must match a root. Set `when.minItems` to
+`0` to allow the background menu, which has no selected items. Other `when` conditions still apply.
+
 ### Menu actions that ask for text
 
 An action can declare one text input. Flea draws the title, field, Cancel and submit button with its ordinary card
