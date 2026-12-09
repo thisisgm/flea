@@ -89,3 +89,27 @@ fn s3_ey579_held_first_trash_browse_keeps_its_head_button_and_headers() {
     assert!(header.origin.y > back.origin.y);
     assert_eq!(line.center(), area.center());
 }
+
+#[test]
+fn trash_header_name_starts_at_header_padding() {
+    let mut cx = real_cx();
+    let window = root(&mut cx);
+    draw(&mut cx, window);
+    let pad_x = shell(&mut cx, window, |shell, window, cx| {
+        assert!(shell.trash_action("openTrash", window, cx));
+        shell.trash.as_ref().unwrap().pane.read(cx).board().pad_x
+    });
+    draw(&mut cx, window);
+    let mut visual = gpui::VisualTestContext::from_window(window.into(), &cx);
+    let header = visual
+        .debug_bounds("trash-header")
+        .expect("Trash header drawn");
+    let name = visual
+        .debug_bounds("trash-header-name")
+        .expect("Trash Name header drawn");
+    let offset = f32::from(name.origin.x - header.origin.x);
+    assert!(
+        (offset - pad_x).abs() < 0.5,
+        "Name must start at pad_x ({pad_x}), not offset past a mark spacer ({offset})"
+    );
+}

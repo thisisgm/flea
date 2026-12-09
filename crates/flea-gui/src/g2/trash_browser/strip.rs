@@ -190,6 +190,7 @@ impl TrashPane {
             // Name stands above the marks, as every folder's header sets it.
             .child(
                 div()
+                    .debug_selector(|| "trash-header-name".into())
                     .flex_1()
                     .min_w(px(0.))
                     .overflow_hidden()
