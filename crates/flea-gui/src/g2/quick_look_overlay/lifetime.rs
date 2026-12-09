@@ -81,6 +81,7 @@ impl QuickLook {
 fn text_subject(name: &str) -> Subject {
     Subject {
         name: name.into(),
+        hidden: false,
         icon: "text-plain".into(),
         mode: 0o100644,
         state: State::Text,

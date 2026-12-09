@@ -66,6 +66,7 @@ pub(super) fn run(
                 })
                 .unwrap_or_else(|| flea::protocol::RowFacts {
                     mode: chosen.captured.kinds.first().copied().unwrap_or(0),
+                    rule_hidden: chosen.rule_hidden,
                     ..flea::protocol::RowFacts::default()
                 });
             shell.open_compare_paths(

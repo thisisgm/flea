@@ -24,6 +24,7 @@ fn check(cx: &mut TestAppContext, name: &str, body: Body, state: State) {
     view.update(cx, |view, cx| {
         view.open(
             Subject {
+                hidden: false,
                 name: "photo.png".into(),
                 icon: "image-png".into(),
                 mode: 0o100644,

@@ -6,6 +6,18 @@ use flea::ui_logic_preview_core::{facts, kinds::State};
 #[path = "muted_ink_tests.rs"]
 mod muted_ink_tests;
 
+#[cfg(test)]
+thread_local! {
+    static NAME_INK: std::cell::Cell<Option<gpui::Hsla>> = const { std::cell::Cell::new(None) };
+}
+
+#[cfg(test)]
+pub(crate) fn capture_name_ink<T>(draw: impl FnOnce() -> T) -> (T, Option<gpui::Hsla>) {
+    NAME_INK.take();
+    let result = draw();
+    (result, NAME_INK.take())
+}
+
 // cols-preview-video.html, drawn at base and body 14 and caption 12; each value scales with its text size.
 const BOARD_BASE: f32 = 14.;
 const BOARD_BODY: f32 = 14.;
@@ -38,6 +50,28 @@ pub(crate) fn line_ink(roles: &crate::list::Palette) -> gpui::Hsla {
 }
 
 impl SelectionPreview {
+    pub(crate) fn name_ink(
+        &self,
+        frame: &Frame,
+        roles: &crate::list::Palette,
+        window: &gpui::Window,
+        cx: &gpui::App,
+    ) -> gpui::Hsla {
+        let color = if frame.kind != Kind::Multi && crate::row::is_hidden_row(&frame.subject.row) {
+            crate::window::glass::producers::listing_hidden_name(
+                roles.muted,
+                roles.background,
+                window,
+                cx,
+            )
+        } else {
+            roles.foreground
+        };
+        #[cfg(test)]
+        NAME_INK.set(Some(color));
+        color
+    }
+
     /// cols-preview-video.html: an 18 px fact row at caption 12, the name's 20 px line at body 14.
     pub(crate) fn fact_row(&self) -> (f32, f32) {
         (

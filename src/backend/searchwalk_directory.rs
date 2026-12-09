@@ -121,7 +121,6 @@ pub(super) fn scan_classed(
     };
     let options = crate::backend::searchread::ReadOptions {
         follow: dir == root,
-        show_hidden: hidden,
     };
     let read = match reader.read_classed(dir, class.clone(), options, !local_walk, probes, arm) {
         Ok(read) if read.skipped => return None,
@@ -150,9 +149,9 @@ pub(super) fn finish_scan(
     #[cfg(not(test))]
     let _ = probes;
     let mut subdirs = Vec::new();
-    for (name, is_dir) in read.visible_entries(hidden) {
+    for (name, flags) in read.visible_entries(hidden) {
         // A symlink reports its own type, so a link to a directory is never descended.
-        if is_dir {
+        if flags.is_dir() {
             subdirs.push((dir.join(name), Some(class.clone())));
         }
     }

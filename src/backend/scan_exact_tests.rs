@@ -131,7 +131,7 @@ fn multiple_getdents_batches_keep_exact_names_types_and_hidden_rules() {
         let actual = (0..l.len())
             .map(|i| {
                 let name = flea::bytename::text_name(l.name(i)).as_bytes().to_vec();
-                (name, (l.is_dir(i), l.spans[i].is_symlink))
+                (name, (l.is_dir(i), l.spans[i].is_symlink()))
             })
             .collect::<BTreeMap<_, _>>();
         assert_eq!(l.len(), expected.len());

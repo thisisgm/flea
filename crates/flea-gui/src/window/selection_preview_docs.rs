@@ -224,6 +224,7 @@ impl Doc {
                 let mut view = ArchiveView::new(
                     // PreviewArchive draws Theme.color.muted on a caption line box of 1.8, 22 px at 12 (EY-406).
                     doc_preview::archive::Palette {
+                        background: look.theme.background,
                         foreground: look.theme.foreground,
                         muted: look.theme.muted,
                         muted_frame: look.theme.muted_frame,
@@ -245,7 +246,7 @@ impl Doc {
                 view.column = true;
                 view.set_host(Some(Box::new(wire.clone())));
                 view.set_catalog(catalog.clone(), cx);
-                view.set_subject(&path, cx);
+                view.set_subject(&path, crate::row::is_hidden_row(&subject.row), cx);
                 view.set_active(true, cx);
                 view
             })),

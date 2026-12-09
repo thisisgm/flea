@@ -37,7 +37,7 @@ fn tier(score: i32) -> usize {
 
 struct Reference {
     all: Vec<usize>,
-    order: Vec<(String, bool)>,
+    order: Vec<crate::backend::searchreq::SearchRow>,
     raw: Vec<i32>,
     bonus: Vec<i32>,
 }
@@ -100,10 +100,7 @@ fn reference(session: &Session, text: &str) -> Reference {
     }
     Reference {
         all,
-        order: pairs
-            .iter()
-            .map(|&((_, row), _)| (index.path(row), index.is_dir(row)))
-            .collect(),
+        order: pairs.iter().map(|&(hit, _)| index.result(hit.1)).collect(),
         raw: pairs.iter().map(|&(_, raw)| raw).collect(),
         bonus: pairs
             .iter()

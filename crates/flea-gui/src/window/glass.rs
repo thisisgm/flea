@@ -14,6 +14,7 @@ mod samples;
 
 // WCAG body text contrast ratio.
 const TEXT_CONTRAST: f64 = 4.5;
+pub(crate) const HIDDEN_NAME_SLOT: usize = 12;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Inputs {
@@ -22,7 +23,7 @@ pub struct Inputs {
     pub pins_opaque: bool,
     pub wanted_alpha: u8,
     pub wanted_list_alpha: u8,
-    pub chrome_inks: Option<[gpui::Hsla; 12]>,
+    pub chrome_inks: Option<[gpui::Hsla; 13]>,
 }
 
 impl Default for Inputs {

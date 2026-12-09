@@ -12,6 +12,7 @@ use gpui::{
 /// What the bar names after the mark.
 pub struct Name<'a> {
     pub text: &'a str,
+    pub hidden: bool,
     /// The muted count ("4 lines") or the link's metadata-ink target ("→ photo.png").
     pub tail: Option<(&'a str, Hsla)>,
 }
@@ -50,26 +51,45 @@ pub(super) fn bar_mark(
         )
 }
 
+fn title_ink(hidden: bool, look: &Look) -> Hsla {
+    if hidden {
+        crate::palette::hidden_name_ink(look.muted, look.surface)
+    } else {
+        look.foreground
+    }
+}
+
+fn title_bounds(observations: &super::observations::Shared, _ink: Hsla) -> AnyElement {
+    super::observations::bounds(observations, move |observed, bounds| {
+        observed.title = Some(bounds);
+        #[cfg(test)]
+        {
+            observed.title_ink = Some(_ink);
+        }
+    })
+}
+
+fn name_label(name: &Name, look: &Look, observations: &super::observations::Shared) -> gpui::Div {
+    let ink = title_ink(name.hidden, look);
+    div()
+        .relative()
+        .child(title_bounds(observations, ink))
+        .min_w_0()
+        .overflow_hidden()
+        .whitespace_nowrap()
+        .text_ellipsis_middle()
+        .text_color(ink)
+        .child(SharedString::from(
+            flea::bytename::display(name.text).into_owned(),
+        ))
+}
+
 pub(super) fn name_parts(
     name: &Name,
     look: &Look,
     observations: &super::observations::Shared,
 ) -> Vec<AnyElement> {
-    let mut parts = vec![div()
-        .relative()
-        .child(super::observations::bounds(
-            observations,
-            |observed, bounds| observed.title = Some(bounds),
-        ))
-        .min_w_0()
-        .overflow_hidden()
-        .whitespace_nowrap()
-        .text_ellipsis_middle()
-        .text_color(look.foreground)
-        .child(SharedString::from(
-            flea::bytename::display(name.text).into_owned(),
-        ))
-        .into_any_element()];
+    let mut parts = vec![name_label(name, look, observations).into_any_element()];
     if let Some((tail, ink)) = name.tail {
         parts.push(
             div()
@@ -146,6 +166,7 @@ pub fn refusal_bar(
     state: &QuickLook,
     cx: &mut Context<QuickLook>,
 ) -> AnyElement {
+    let ink = title_ink(state.subject().is_some_and(|subject| subject.hidden), look);
     div()
         .id("pv1-bar")
         .debug_selector(|| "pv1-bar".into())
@@ -161,12 +182,9 @@ pub fn refusal_bar(
         .child(
             div()
                 .relative()
-                .child(super::observations::bounds(
-                    &state.observations,
-                    |observed, bounds| observed.title = Some(bounds),
-                ))
+                .child(title_bounds(&state.observations, ink))
                 .ml(px(look::GAP))
-                .text_color(look.foreground)
+                .text_color(ink)
                 .child(SharedString::from(title.to_owned())),
         )
         .child(div().flex_1())
@@ -324,4 +342,23 @@ fn word(text: &str, look: &Look, state: &QuickLook, cx: &mut Context<QuickLook>)
         );
     }
     word.into_any_element()
+}
+
+#[test]
+fn quick_look_bar_shades_only_a_hidden_name() {
+    let look = Look::of_text(
+        &gpui::TextStyle::default(),
+        crate::palette::Theme::default(),
+    );
+    let quiet = crate::palette::hidden_name_ink(look.muted, look.surface);
+    assert_ne!(quiet, look.foreground);
+    for (hidden, expected) in [(false, look.foreground), (true, quiet)] {
+        let name = Name {
+            text: "document.txt",
+            hidden,
+            tail: None,
+        };
+        let mut label = name_label(&name, &look, &Default::default());
+        assert_eq!(label.text_style().color, Some(expected));
+    }
 }

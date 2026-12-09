@@ -14,12 +14,14 @@ pub(super) fn mount(
     wire: &Wire,
     catalog: &Arc<I18n>,
     path: &str,
+    hidden: bool,
     cx: &mut Context<ArchiveView>,
 ) -> ArchiveView {
     let folder = crate::row::marks::Mark::Folder.svg();
     let file = crate::row::marks::Mark::File.svg();
     let mut view = ArchiveView::new(
         Palette {
+            background: look.theme.surface,
             foreground: look.theme.foreground,
             muted: look.muted,
             muted_frame: look.theme.muted_frame,
@@ -40,7 +42,7 @@ pub(super) fn mount(
     );
     view.set_host(Some(Box::new(wire.clone())));
     view.set_catalog(catalog.clone(), cx);
-    view.set_subject(path, cx);
+    view.set_subject(path, hidden, cx);
     view.set_active(true, cx);
     view
 }

@@ -259,7 +259,7 @@ fn search_q1_session_scores_only_previous_matches_on_admitted_extensions() {
             let head: Vec<_> = full
                 .iter()
                 .take(16)
-                .map(|&(_, row)| (index.path(row), index.is_dir(row)))
+                .map(|&(_, row)| index.result(row))
                 .collect();
             assert_eq!(answer.rows, head, "identical ranked head for {now:?}");
             assert_eq!(answer.total, full.len(), "identical recall for {now:?}");

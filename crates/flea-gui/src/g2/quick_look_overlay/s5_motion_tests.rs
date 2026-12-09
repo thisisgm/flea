@@ -13,6 +13,7 @@ fn s5_quick_look_picture_fade_waits_for_its_raster(cx: &mut TestAppContext) {
     look.update(cx, |look, cx| {
         look.open(
             Subject {
+                hidden: false,
                 name: "photo.png".into(),
                 icon: "image-png".into(),
                 mode: 0o100644,
@@ -78,6 +79,7 @@ fn s5_quick_look_picture_fade_waits_for_its_raster(cx: &mut TestAppContext) {
 
 fn picture(name: &str) -> Subject {
     Subject {
+        hidden: false,
         name: name.into(),
         icon: "image-png".into(),
         mode: 0o100644,
@@ -191,6 +193,7 @@ fn b17_quick_look_move_past_the_cap_shows_the_new_card_never_the_listing(cx: &mu
     look.update(cx, |look, cx| {
         look.open(
             Subject {
+                hidden: false,
                 name: "notes.txt".into(),
                 icon: "text-plain".into(),
                 mode: 0o100644,

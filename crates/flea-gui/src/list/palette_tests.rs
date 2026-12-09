@@ -109,3 +109,102 @@ fn inherited_background_keeps_its_text_colour() {
         (theme.foreground, theme.background)
     );
 }
+
+#[test]
+fn hidden_names_meet_aa_and_remain_quieter_than_primary_text() {
+    use crate::{
+        palette::{color, hidden_name_ink, Theme},
+        row::NameInk,
+    };
+    use flea::{
+        desktop_theme::{self, Desktop, PortalAppearance},
+        theme::ratio,
+    };
+
+    let portal = |scheme, contrast| {
+        let palette = desktop_theme::resolve(
+            None,
+            false,
+            &Desktop::default(),
+            Some(PortalAppearance {
+                scheme,
+                contrast,
+                accent: None,
+            }),
+        );
+        Theme::from_desktop_palette(&palette, false).0
+    };
+    let tokyo = Theme::from_text(
+        "background='#1a1b26'\ndark_background='#13141c'\nforeground='#a9b1d6'\nmuted='#414868'",
+    );
+    let latte = Theme::from_text(
+        "background='#eff1f5'\ndark_background='#e3e4e8'\nforeground='#4c4f69'\nmuted='#acb0be'",
+    );
+    let light = desktop_theme::SCHEME_LIGHT;
+    let high = desktop_theme::CONTRAST_HIGH;
+    for (name, theme) in [
+        ("Tokyo Night", tokyo),
+        ("Catppuccin Latte", latte),
+        ("Portal Stock Light", portal(light, 0)),
+        ("High Contrast light", portal(light, high)),
+        (
+            "High Contrast dark",
+            portal(desktop_theme::SCHEME_DARK, high),
+        ),
+    ] {
+        let palette = super::Palette::inherited(&gpui::TextStyle::default(), theme);
+        assert_eq!(palette.name(NameInk::Hidden, true), palette.foreground);
+        for (surface, ground, ink) in [
+            (
+                "listing",
+                palette.background,
+                palette.name(NameInk::Hidden, false),
+            ),
+            (
+                "card",
+                theme.surface,
+                hidden_name_ink(theme.muted, theme.surface),
+            ),
+        ] {
+            let (ground, ink) = (color(ground).quantized(), color(ink).quantized());
+            let hidden = ratio(ink, ground);
+            let primary = ratio(color(palette.foreground).quantized(), ground);
+            let original = ratio(
+                color(theme.muted).alpha(0.65).over(ground).quantized(),
+                ground,
+            );
+            println!("{name} {surface}: {} on {} = {hidden:.6}:1, primary {primary:.6}:1, original {original:.6}:1", ink.hex(), ground.hex());
+            assert!(
+                hidden >= 4.5 && hidden < primary,
+                "{name} {surface}: {hidden} vs {primary}"
+            );
+        }
+    }
+}
+
+#[test]
+fn the_list_palette_shades_hidden_links_and_executables() {
+    use crate::{
+        palette::{hidden_name_ink, Theme},
+        row::{name_ink, NameInk},
+    };
+    use flea::protocol::RowFacts;
+
+    let palette = super::Palette::inherited(&gpui::TextStyle::default(), Theme::default());
+    let quiet = hidden_name_ink(palette.muted, palette.background);
+    for (mode, role) in [
+        (0o120777, NameInk::Symlink),
+        (0o100755, NameInk::Executable),
+    ] {
+        let mut row = RowFacts {
+            name: "visible".into(),
+            mode,
+            real_modes: true,
+            ..RowFacts::default()
+        };
+        assert_eq!(name_ink(&row), role);
+        row.rule_hidden = true;
+        assert_eq!(palette.name(name_ink(&row), false), quiet);
+        assert_eq!(palette.name(name_ink(&row), true), palette.foreground);
+    }
+}

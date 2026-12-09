@@ -9,7 +9,7 @@ fn dot_hidden_updates_recursive_search() {
 }
 
 #[test]
-fn dot_hidden_search_skips_reads_when_showing_hidden() {
+fn dot_hidden_search_marks_hidden_rows_when_showing_hidden() {
     check_protocol("search-toggle");
 }
 

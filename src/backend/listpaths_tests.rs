@@ -79,7 +79,7 @@ fn gh486_named_path_listings_stat_without_automount() {
     let paths = ["autodir", "linkdir"].map(|name| d.join(name).to_str().unwrap().to_owned());
     let (listing, _) = listing_of(&paths);
     assert_eq!(listing.len(), 2);
-    assert!(listing.spans[0].is_dir && listing.spans[1].is_symlink);
+    assert!(listing.spans[0].is_dir && listing.spans[1].is_symlink());
     let flags = [libc::AT_SYMLINK_NOFOLLOW | libc::AT_NO_AUTOMOUNT];
     assert_eq!(watch.flags_for("autodir"), flags);
     assert_eq!(watch.flags_for("linkdir"), flags);

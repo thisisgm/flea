@@ -21,13 +21,9 @@ use super::{
     tile::{Line, Tile, TileCache},
     FocusFacts, GridView,
 };
-use crate::list::Palette;
-use crate::palette::Theme;
 use crate::pane::Held;
 use flea::{i18n::I18n, protocol::RowFacts};
-use gpui::{
-    font, Font, GlyphRun, Hsla, IntoElement, Pixels, RenderImage, SharedString, TextStyle, Window,
-};
+use gpui::{font, Font, GlyphRun, Hsla, IntoElement, Pixels, RenderImage, SharedString, Window};
 use std::{cell::RefCell, rc::Rc, sync::Arc};
 
 /// Which picture a sandboxed thumbnail is: an image's own pixels, a raw photo's embedded preview, or a print file's picture.
@@ -131,28 +127,13 @@ pub struct Overlay {
 pub struct Ink {
     pub background: Hsla,
     pub foreground: Hsla,
+    pub muted: Hsla,
     pub muted_frame: Hsla,
     pub accent: Hsla,
     pub accent_frame: Hsla,
     pub high_contrast: bool,
     /// Settings > View > Highlight on hover: the pointer's tile takes the 8% wash; the name tip shows either way.
     pub hover_wash: bool,
-}
-
-impl Ink {
-    pub fn inherited(style: &TextStyle, theme: Theme) -> Self {
-        // The list's roles, as its own tiles draw them: the theme sets the ground, never an inverted literal.
-        let base = Palette::inherited(style, theme);
-        Self {
-            background: base.background,
-            foreground: base.foreground,
-            muted_frame: base.muted_frame,
-            accent: base.accent,
-            accent_frame: base.accent_frame,
-            high_contrast: theme.high_contrast,
-            hover_wash: false,
-        }
-    }
 }
 
 /// One tile as the last frame drew it, in grid pixels; hits and the IPC seam read these, never a fresh layout.

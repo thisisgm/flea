@@ -63,6 +63,40 @@ fn listed(dir: &TestDir, paths: &[&str], extra: &str) -> iomount::ListOut {
 }
 
 #[test]
+fn tree_outline_preserves_rule_hidden_children() {
+    let dir = TestDir::new("tree-outline-hidden");
+    dir.dir("A");
+    dir.file("A/.hidden", "quiet.txt\n");
+    dir.file("A/quiet.txt", "");
+    dir.file("A/visible.txt", "");
+    let request = format!(
+        r#"{{"c":"list","hidden":true,"outlinePaths":["{}"]}}"#,
+        crate::json::escape(&dir.join("A").to_string_lossy())
+    );
+    let (tx, _) = events::channel();
+    let done = iomount::list_dir(
+        dir.path().to_string_lossy().into_owned(),
+        true,
+        32,
+        request,
+        Arc::new(Db::load()),
+        -1,
+        tx,
+        &iomount::mount_body(),
+    )
+    .unwrap();
+    let listing = done.listing;
+    let marked = |name| {
+        let index = (0..listing.len())
+            .find(|&index| listing.name(index) == name)
+            .unwrap();
+        listing.spans[index].rule_hidden()
+    };
+    assert!(marked("A/quiet.txt"));
+    assert!(!marked("A/visible.txt"));
+}
+
+#[test]
 fn tree_outline_nested_siblings_sort_and_rows_keep_their_real_paths() {
     let dir = TestDir::new("tree-outline-nested");
     dir.dir("A");
@@ -357,8 +391,8 @@ fn tree_outline_a_link_inside_an_open_folder_stays_a_link_through_a_sort() {
     every.sort();
     assert_eq!((names[0], every), ("A", vec!["A", "A/link", "A/plain", "A/target"]), "rows keep their full names under their parent");
     let link = names.iter().position(|&name| name == "A/link").unwrap();
-    assert!(listing.spans[link].is_symlink, "the copied row keeps the link bit through expand and the group sort");
-    assert!(!listing.spans[names.iter().position(|&name| name == "A/plain").unwrap()].is_symlink);
+    assert!(listing.spans[link].is_symlink(), "the copied row keeps the link bit through expand and the group sort");
+    assert!(!listing.spans[names.iter().position(|&name| name == "A/plain").unwrap()].is_symlink());
 }
 
 #[path = "tree_outline_request_tests.rs"]

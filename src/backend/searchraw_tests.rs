@@ -36,8 +36,14 @@ fn open(d: &TestDir) -> Session {
 }
 
 fn hits(s: &mut Session, gen: usize, query: &str) -> Vec<String> {
-    let answer = s.query(gen, query, 100).expect("a newer generation answers");
-    answer.rows.iter().map(|(path, _)| path.clone()).collect()
+    let answer = s
+        .query(gen, query, 100)
+        .expect("a newer generation answers");
+    answer
+        .rows
+        .iter()
+        .map(|(path, _, _)| path.clone())
+        .collect()
 }
 
 // A tag query on a session with no event receiver: the first ask starts the read, the second finds the names in.

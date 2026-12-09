@@ -114,6 +114,7 @@ fn distinct_palette() -> ListPalette {
     let theme = Theme::default();
     let foreground = theme.foreground;
     ListPalette {
+        hidden_name: None,
         background: theme.background,
         foreground,
         muted: foreground.opacity(0.65),

@@ -275,5 +275,5 @@ fn search_watch_row_swaps_discard_the_old_pageable_remainder() {
     assert!(s.take_rest_chunk(usize::MAX, 1).is_none());
     let current = s.re_answer_now().unwrap();
     assert_eq!((current.gen, current.total), (6, 4));
-    assert!(current.rows.iter().all(|(name, _)| name != "needle0"));
+    assert!(current.rows.iter().all(|(name, _, _)| name != "needle0"));
 }

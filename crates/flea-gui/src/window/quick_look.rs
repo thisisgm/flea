@@ -199,6 +199,7 @@ impl Shell {
         let state = kinds::quick_look_kind(&row.icon, &row.name, false);
         let subject = |state, body| Subject {
             name: row.name.clone(),
+            hidden: crate::row::is_hidden_row(row),
             icon: row.icon.clone(),
             mode: row.mode,
             state,

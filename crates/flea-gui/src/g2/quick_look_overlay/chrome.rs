@@ -89,7 +89,7 @@ fn word(
 /// The bar over a mounted view; a page kind's bar is filled, as the pane under it is bare.
 pub fn bar(
     glyph: Glyph,
-    name: &str,
+    subject: &super::Subject,
     chrome: &Chrome,
     filled: bool,
     look: &Look,
@@ -97,7 +97,8 @@ pub fn bar(
     cx: &mut Context<QuickLook>,
 ) -> AnyElement {
     let name = Name {
-        text: name,
+        text: &subject.name,
+        hidden: subject.hidden,
         tail: chrome.tail.as_deref().map(|tail| (tail, look.muted)),
     };
     let mut row = div()

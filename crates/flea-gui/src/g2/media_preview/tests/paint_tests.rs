@@ -158,6 +158,7 @@ impl Render for Card {
             level: 100,
         };
         let picture = Picture::Audio {
+            hidden: false,
             name: "tone.ogg".into(),
             facts: "Ogg audio \u{b7} 0:02 \u{b7} 44.1 kHz \u{b7} 6.9 kB".into(),
         };

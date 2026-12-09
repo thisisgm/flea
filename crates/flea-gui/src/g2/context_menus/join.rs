@@ -39,6 +39,7 @@ pub struct Chosen {
     pub action: String,
     pub leaf: String,
     pub paths: Vec<String>,
+    pub rule_hidden: bool,
     pub(crate) claimed: Rc<Cell<bool>>,
 }
 
