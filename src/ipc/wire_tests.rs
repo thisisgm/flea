@@ -133,3 +133,36 @@ fn nested_or_quoted_protocol_markers_keep_legacy_errors_and_calls() {
     assert!(is_long_line(&error));
     assert_eq!(cursor.position() as usize, REQUEST_LIMIT);
 }
+
+#[test]
+fn a_partial_agent_frame_tells_a_reset_from_eof() {
+    struct Reset<'a>(Cursor<&'a [u8]>);
+    impl io::Read for Reset<'_> {
+        fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+            io::Read::read(&mut self.0, buf)
+        }
+    }
+    impl io::BufRead for Reset<'_> {
+        fn fill_buf(&mut self) -> io::Result<&[u8]> {
+            if self.0.position() as usize == self.0.get_ref().len() {
+                return Err(io::ErrorKind::ConnectionReset.into());
+            }
+            self.0.fill_buf()
+        }
+        fn consume(&mut self, used: usize) {
+            self.0.consume(used)
+        }
+    }
+    let partial = b"{\"jsonrpc\":\"2.0\",".as_slice();
+    let Incoming::Agent(Err(ReadError::Io(error))) =
+        read_incoming(&mut Reset(Cursor::new(partial)))
+    else {
+        panic!("a reset mid-frame was not an I/O error");
+    };
+    assert_eq!(error.kind(), io::ErrorKind::ConnectionReset);
+    let Incoming::Agent(Err(ReadError::Protocol(fault))) = read_incoming(&mut Cursor::new(partial))
+    else {
+        panic!("a partial frame at EOF was not a protocol fault");
+    };
+    assert_eq!(fault.error.code, agent_wire::PARSE_ERROR);
+}

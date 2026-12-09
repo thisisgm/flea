@@ -20,17 +20,17 @@ pub(super) struct Clients {
     pub(super) agents: Arc<AtomicUsize>,
     idle: Sender<()>,
     role: &'static str,
-    idle_timeout: Option<Duration>,
+    idle_timeout: Duration,
 }
 
 impl Clients {
     pub(super) fn new(role: &'static str) -> (Self, Receiver<()>) {
-        Self::with_idle_timeout(role, Some(AGENT_IDLE_TIMEOUT))
+        Self::with_idle_timeout(role, AGENT_IDLE_TIMEOUT)
     }
 
     pub(super) fn with_idle_timeout(
         role: &'static str,
-        idle_timeout: Option<Duration>,
+        idle_timeout: Duration,
     ) -> (Self, Receiver<()>) {
         let (idle, receiver) = async_channel::bounded(1);
         (

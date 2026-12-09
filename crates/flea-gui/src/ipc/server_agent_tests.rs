@@ -53,8 +53,7 @@ fn wait_for_idle(server: &Server) {
 
 #[test]
 fn eight_persistent_agents_share_the_socket_with_all_legacy_slots() {
-    let endpoint = Endpoint::bind(&tests::root()).unwrap();
-    let server = Server::serve(endpoint, Clients::with_idle_timeout("browser", None)).unwrap();
+    let server = Server::bind(&tests::root()).unwrap();
     let mut agents = Vec::new();
     for _ in 0..agent::MAX_AGENT_CLIENTS {
         let mut socket = connect(&server);
@@ -191,12 +190,31 @@ fn malformed_and_oversized_frames_reply_and_close() {
 #[test]
 fn idle_session_releases_the_last_agent_slot() {
     let endpoint = Endpoint::bind(&tests::root()).unwrap();
-    let timeout = Some(Duration::from_millis(50));
+    let timeout = Duration::from_millis(50);
     let server = Server::serve(endpoint, Clients::with_idle_timeout("browser", timeout)).unwrap();
     let mut socket = connect(&server);
     send(&mut socket, PING);
     assert_eq!(read(&mut socket), PONG);
     assert_closed(&mut socket);
+    wait_for_idle(&server);
+}
+
+#[test]
+fn session_outlives_one_read_slice_and_then_closes_when_idle() {
+    let endpoint = Endpoint::bind(&tests::root()).unwrap();
+    let idle = CLIENT_TIMEOUT * 2;
+    let server = Server::serve(endpoint, Clients::with_idle_timeout("browser", idle)).unwrap();
+    let mut socket = connect(&server);
+    socket.get_ref().set_read_timeout(Some(idle * 2)).unwrap();
+    send(&mut socket, PING);
+    assert_eq!(read(&mut socket), PONG);
+    // Pause past one read slice so the session survives only through the re-poll.
+    thread::sleep(CLIENT_TIMEOUT + CLIENT_TIMEOUT / 4);
+    send(&mut socket, PING);
+    assert_eq!(read(&mut socket), PONG);
+    let started = std::time::Instant::now();
+    assert_closed(&mut socket);
+    assert!(started.elapsed() > CLIENT_TIMEOUT);
     wait_for_idle(&server);
 }
 

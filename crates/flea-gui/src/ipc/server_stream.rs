@@ -26,18 +26,17 @@ impl<'a> DeadlineStream<'a> {
 
     pub(super) fn wait_for_frame(
         input: &mut BufReader<Self>,
-        timeout: Option<Duration>,
+        timeout: Duration,
         stopping: &AtomicBool,
     ) -> io::Result<bool> {
-        let deadline = timeout.map(|timeout| Instant::now() + timeout);
+        let deadline = Instant::now() + timeout;
         while !stopping.load(Ordering::Acquire) {
             let now = Instant::now();
-            if deadline.is_some_and(|end| end <= now) {
+            if deadline <= now {
                 break;
             }
             // Check for server shutdown within one client timeout even during a longer idle wait.
-            let next = now + CLIENT_TIMEOUT;
-            input.get_mut().deadline = deadline.map_or(next, |end| end.min(next));
+            input.get_mut().deadline = deadline.min(now + CLIENT_TIMEOUT);
             match input.fill_buf() {
                 Ok(bytes) => return Ok(!bytes.is_empty()),
                 Err(error) => match error.kind() {

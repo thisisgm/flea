@@ -9,6 +9,7 @@ pub fn is_long_line(error: &io::Error) -> bool {
     error.kind() == io::ErrorKind::InvalidData && error.to_string() == "IPC line is too long"
 }
 
+// Sample input: {"jsonrpc":"2.0","method":"agent.ping"} and a newline, read up to limit bytes.
 pub(in crate::ipc) fn read_agent_frame(
     input: &mut impl BufRead,
     limit: usize,
@@ -28,6 +29,7 @@ pub(super) fn agent_frame_error(error: io::Error, partial: bool, too_long: &str)
     }
 }
 
+// Sample input: {"call":["flea","path"]} and a newline; the frame keeps its newline.
 pub(super) fn read_frame(
     input: &mut impl BufRead,
     bytes: &mut Vec<u8>,
