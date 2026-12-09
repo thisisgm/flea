@@ -6,6 +6,7 @@ import inspect
 import io
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tarfile
@@ -81,10 +82,10 @@ class StaticGateTests(unittest.TestCase):
     def test_ellipsis_rejects_three_stops_in_string_literals(self):
         self.write('ui/Busy.qml', 'Item {\n'
                    '    property string saving: "Saving..."\n'
-                   '    property string fixed: "Saving…"\n'
+                   '    property string fixed: "Saving\u2026"\n'
                    '    // "Saving..." is a comment\n'
                    '    property string uri: "smb://x..."\n'
-                   '    property string tail: "Saving…" // "Saving..." tail\n'
+                   '    property string tail: "Saving\u2026" // "Saving..." tail\n'
                    '    property string dots: "..."\n'
                    '}\n')
         self.write('ui/js/Busy.js', 'function label() { return "Working..." }\n')
@@ -99,7 +100,7 @@ class StaticGateTests(unittest.TestCase):
                    "    property string single: 'Working...'\n"
                    '    property string mixed: \'smb://h\' + "Loading..."\n'
                    '    property string escaped: "a\\"//b..."\n'
-                   '    property string fixed: "Saving…"\n'
+                   '    property string fixed: "Saving\u2026"\n'
                    '}\n')
         self.write('ui/js/Ticks.js', 'function label() { return `Saving...` }\n')
         self.write('ui/Block.qml', '/* "Saving..." */\n'
@@ -168,12 +169,48 @@ class StaticGateTests(unittest.TestCase):
         files = ['RESULT.md', 'REPORT-1.md', 'STUDY-1.md', 'RUN.md', 'PREMISE-1.txt',
                  '.superpowers/hyg1/NOTES.md', 'docs/notes.md']
         self.assertEqual(gates.worker_report(self.root, files),
-                         (7, ['RESULT.md:1: worker report tracked at root',
-                              'REPORT-1.md:1: worker report tracked at root',
-                              'STUDY-1.md:1: worker report tracked at root',
-                              'RUN.md:1: worker report tracked at root',
-                              'PREMISE-1.txt:1: worker report tracked at root',
-                              '.superpowers/hyg1/NOTES.md:1: worker report tracked at .superpowers']))
+                         (7, ['RESULT.md:1: worker report at root',
+                              'REPORT-1.md:1: worker report at root',
+                              'STUDY-1.md:1: worker report at root',
+                              'RUN.md:1: worker report at root',
+                              'PREMISE-1.txt:1: worker report at root',
+                              '.superpowers/hyg1/NOTES.md:1: worker report at .superpowers']))
+
+    @unittest.skipUnless(shutil.which('git'), 'Git inventory requires git')
+    def test_F18_worker_report_names_untracked_file_accurately(self):
+        subprocess.run(['git', 'init', '-q', str(self.root)], check=True)
+        self.write('RESULT.md', 'run notes\n')
+        result = subprocess.run(
+            [sys.executable, '-B', gates.__file__, '--gate', 'worker-report', '--root', str(self.root)],
+            capture_output=True, text=True,
+        )
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertEqual(result.stdout, 'STATICGATE worker-report FAIL RESULT.md:1: worker report at root\n'
+                                        'STATICGATES FAIL gates=1\n')
+
+    def test_F20_utf8_errors_name_the_file_and_keep_scanning(self):
+        cases = (
+            ('fused-line', 'bad.sh', 'later.sh', 'x    y\n', 'fused code gap (4 spaces)'),
+            ('del-printable', 'ui/bad.js', 'ui/later.js', 'if (event.text.length === 1) accept()\n',
+             'printable event.text decision bypasses Input.isPrintable'),
+            ('ellipsis', 'ui/bad.js', 'ui/later.js', 'const label = "Saving..."\n',
+             'three full stops after a letter, use the ellipsis character'),
+            ('extern-variadic', 'src/bad.rs', 'src/later.rs', 'extern "C" { fn syscall(number: i64) -> i64; }\n',
+             'fn syscall declared without its C variadic ... tail'),
+        )
+        for gate, bad, later, source, diagnostic in cases:
+            with self.subTest(gate=gate):
+                self.write(bad, '').write_bytes(b'\xe9\n')
+                self.write(later, source)
+                result = subprocess.run(
+                    [sys.executable, '-B', gates.__file__, '--gate', gate, '--sample', str(self.root)],
+                    capture_output=True, text=True,
+                )
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertEqual(result.stderr, '')
+                self.assertEqual(result.stdout, f'STATICGATE {gate} FAIL {bad}:1: not UTF-8\n'
+                                                f'STATICGATE {gate} FAIL {later}:1: {diagnostic}\n'
+                                                'STATICGATES FAIL gates=1\n')
 
     def test_F11_del_printable_skips_missing_inventory_entry_and_checks_live_file(self):
         self.write('ui/js/Live.js', 'function key(event) { return event.text.length === 1 }\n')
@@ -244,6 +281,22 @@ class StaticGateTests(unittest.TestCase):
                 self.assertEqual(gates.fused_line(self.root, ['sample.sh']),
                                  (1, ['sample.sh:4: fused code gap (4 spaces)']))
 
+    def test_F16_shell_heredoc_body_quotes_leave_following_code_visible(self):
+        for body in ("it's    here", 'an unbalanced "    quote'):
+            with self.subTest(body=body):
+                file = self.write('sample.sh', f'cat <<EOF\n{body}\nEOF\nx    y\n')
+                syntax = subprocess.run(['/bin/bash', '-n', str(file)], capture_output=True, text=True)
+                self.assertEqual(syntax.returncode, 0, syntax.stderr)
+                self.assertEqual(gates.fused_line(self.root, ['sample.sh']),
+                                 (1, ['sample.sh:4: fused code gap (4 spaces)']))
+
+    def test_F16_shell_masks_consecutive_heredocs_with_exact_delimiters(self):
+        source = "cat <<FIRST <<-'SECOND'\nFIRST \nit's    here\nFIRST\n\t\"also    here\n\tSECOND\nx    y\n"
+        file = self.write('sample.sh', source)
+        syntax = subprocess.run(['/bin/bash', '-n', str(file)], capture_output=True, text=True)
+        self.assertEqual(syntax.returncode, 0, syntax.stderr)
+        self.assertEqual(gates.fused_line(self.root, ['sample.sh']),
+                         (1, ['sample.sh:7: fused code gap (4 spaces)']))
 
 
 if __name__ == '__main__':

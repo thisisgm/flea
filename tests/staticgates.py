@@ -13,7 +13,11 @@ SUFFIXES = {'.rs', '.qml', '.js', '.sh'}
 # Bound alias propagation so pathological chains cannot keep a source gate running.
 ALIAS_FIXPOINT_CAP = 8
 
+# Sample input: cat <<-'EOF' queues EOF as a delimiter that can be indented with tabs.
+SHELL_HEREDOC = re.compile(r'''<<(?!<)(-?)[ \t]*(?:'([\w-]+)'|"([\w-]+)"|([\w-]+))(?=$|[ \t\n;&|<>()])''')
 
+
+# Sample input: README.md\0tests/staticgates.py\0 from git ls-files -z.
 def inventory(root, tracked=False):
     args = ['git', '-C', str(root), 'ls-files', '-z']
     if not tracked:
@@ -39,6 +43,8 @@ def inventory(root, tracked=False):
 def masked(source, suffix, fill='~'):
     # Keep offsets and newlines so diagnostics always point at the original source.
     out = list(source)
+    heredocs = []
+    arithmetic_depth = 0
     i = 0
     while i < len(source):
         start = i
@@ -46,6 +52,18 @@ def masked(source, suffix, fill='~'):
         if raw:
             end = source.find('"' + raw[1], i + len(raw[0]))
             i = len(source) if end < 0 else end + 1 + len(raw[1])
+        elif heredocs and source[i] == '\n':
+            # Consume each queued body before any of its quotes can affect shell code.
+            for delimiter, strip_tabs in heredocs:
+                while i < len(source):
+                    end = source.find('\n', i + 1)
+                    if end < 0:
+                        end = len(source)
+                    line = source[i + 1:end]
+                    i = end
+                    if (line.lstrip('\t') if strip_tabs else line) == delimiter:
+                        break
+            heredocs.clear()
         elif source.startswith('//', i) and suffix != '.sh' or source[i] == '#' and suffix == '.sh' and (i == 0 or source[i - 1].isspace()):
             i = source.find('\n', i)
             if i < 0:
@@ -65,6 +83,21 @@ def masked(source, suffix, fill='~'):
         elif suffix == '.sh' and source[i] == '\\':
             # Sample input: echo \' ; x    y keeps the quote literal and the following code visible.
             i += 2
+        elif suffix == '.sh' and source.startswith('((', i):
+            arithmetic_depth += 2
+            i += 2
+            continue
+        elif arithmetic_depth and source[i] in '()':
+            arithmetic_depth += 1 if source[i] == '(' else -1
+            i += 1
+            continue
+        elif suffix == '.sh' and not arithmetic_depth and source.startswith('<<', i):
+            match = SHELL_HEREDOC.match(source, i)
+            if match:
+                tabs, single, double, bare = match.groups()
+                heredocs.append((single or double or bare, bool(tabs)))
+            i += 3 if source.startswith('<<<', i) else 2
+            continue
         elif source[i] in '"\'`' and not (suffix == '.rs' and source[i] == "'" and not re.match(r"'(?:\\.|[^'\\\n])'", source[i:])):
             quote = source[i]
             # Sample input: $'it\'s' is ANSI-C; \$'a\' keeps its backslash literal.
@@ -110,39 +143,22 @@ def masked(source, suffix, fill='~'):
         for at in range(start, min(i, len(source))):
             if source[at] != '\n':
                 out[at] = fill
-    text = ''.join(out)
-    if suffix == '.sh':
-        # Literal heredoc bodies are fixture data or child-script strings, not shell tokens.
-        lines = text.splitlines(keepends=True)
-        originals = source.splitlines(keepends=True)
-        until = None
-        arithmetic_depth = 0
-        for n, line in enumerate(originals):
-            if until is not None:
-                lines[n] = re.sub(r'[^\n]', '~', line)
-                if line.strip() == until:
-                    until = None
-            else:
-                # Sample input: (( a << 2 )); cat <<'EOF' opens a heredoc only at the second <<.
-                for token in re.finditer(r'\(\(|[()]|(?<!<)<<-?(?!<)', lines[n]):
-                    if token[0] == '((':
-                        arithmetic_depth += len(token[0])
-                    elif arithmetic_depth:
-                        arithmetic_depth += (token[0] == '(') - (token[0] == ')')
-                    elif token[0].startswith('<<'):
-                        # Sample input: <<'EOF' reads its delimiter from the original opener position.
-                        match = re.match(r'<<-?[ \t]*[\'"]?(\w+)[\'"]?', line[token.start():])
-                        if match:
-                            until = match[1]
-                            break
-        text = ''.join(lines)
-    return text
+    return ''.join(out)
 
 
 def location(file, text, at):
     return f'{file}:{text.count(chr(10), 0, at) + 1}'
 
 
+def read_source(path, file, errors):
+    try:
+        return path.read_text(encoding='utf-8')
+    except UnicodeDecodeError:
+        errors.append(f'{file}:1: not UTF-8')
+        return None
+
+
+# Sample input: <<<<<<< left\nold\n=======\nnew\n>>>>>>> right.
 def conflict_marker(root, files):
     errors = []
     scanned = 0
@@ -181,7 +197,10 @@ def fused_line(root, files):
         if path.suffix not in SUFFIXES or not path.is_file():
             continue
         scanned += 1
-        code = masked(path.read_text(), path.suffix)
+        source = read_source(path, file, errors)
+        if source is None:
+            continue
+        code = masked(source, path.suffix)
         for m in re.finditer(r'(?<=[^\s~]) {4,}(?=[^\s~])', code):
             errors.append(f'{location(file, code, m.start())}: fused code gap ({len(m[0])} spaces)')
     return scanned, errors
@@ -196,11 +215,11 @@ def worker_report(root, files):
             continue
         scanned += 1
         if '.superpowers' in Path(file).parts:
-            errors.append(f'{file}:1: worker report tracked at .superpowers')
+            errors.append(f'{file}:1: worker report at .superpowers')
         elif '/' not in file and (re.fullmatch(r'RESULT.*\.md', file) or re.fullmatch(r'REPORT.*\.md', file)
                                   or re.fullmatch(r'STUDY.*\.md', file) or file == 'RUN.md'
                                   or re.fullmatch(r'PREMISE.*\.txt', file)):
-            errors.append(f'{file}:1: worker report tracked at root')
+            errors.append(f'{file}:1: worker report at root')
     return scanned, errors
 
 
@@ -224,7 +243,9 @@ def del_printable(root, files):
         if path.suffix not in ('.qml', '.js') or not file.startswith('ui/') or not path.is_file():
             continue
         scanned += 1
-        source = path.read_text()
+        source = read_source(path, file, errors)
+        if source is None:
+            continue
         code = masked(source, path.suffix)
         aliases = {'event.text'}
         for _ in range(ALIAS_FIXPOINT_CAP):
@@ -248,8 +269,8 @@ def del_printable(root, files):
     return scanned, sorted(set(errors))
 
 
+# Sample input: "smb://share" // comment retains the URI and drops the trailing comment.
 def ellipsis_code(line, quote=None):
-    # A // tail is a comment only outside a string literal, so a URI keeps its slashes.
     if quote != '`':
         quote = None
     out = ['`'] if quote == '`' else []
@@ -328,7 +349,7 @@ def ellipsis_blocks(text):
     return ''.join(out)
 
 
-# Sample input: label: 'Saving...' is rejected; "Saving…" and a /* "Saving..." */ block pass.
+# Sample input: label: 'Saving...' is rejected, while U+2026 and comments pass.
 def ellipsis(root, files):
     errors = []
     scanned = 0
@@ -337,8 +358,11 @@ def ellipsis(root, files):
         if path.suffix not in ('.qml', '.js') or not file.startswith('ui/') or not path.is_file():
             continue
         scanned += 1
+        source = read_source(path, file, errors)
+        if source is None:
+            continue
         quote = None
-        for n, line in enumerate(ellipsis_blocks(path.read_text()).splitlines(), 1):
+        for n, line in enumerate(ellipsis_blocks(source).splitlines(), 1):
             code, quote = ellipsis_code(line, quote)
             for m in re.finditer(r'["\'`][^"\'`\n]*[A-Za-z]\.\.\.[^"\'`\n]*["\'`]', code):
                 errors.append(f'{file}:{n}: three full stops after a letter, use the ellipsis character')
@@ -355,7 +379,10 @@ def extern_variadic(root, files):
         if path.suffix != '.rs' or not path.is_file() or path.is_symlink():
             continue
         scanned += 1
-        code = masked(path.read_text(), '.rs')
+        source = read_source(path, file, errors)
+        if source is None:
+            continue
+        code = masked(source, '.rs')
         # The "C" literal masks to tildes, so an extern block opens as extern ~~~ {.
         for block in re.finditer(r'\bextern\s*~+\s*\{', code):
             end = closing(code, block.end() - 1, '{', '}')
@@ -377,7 +404,7 @@ CHECKS = {
 GATES = tuple(CHECKS)
 
 
-def negative_controls(root):
+def negative_controls():
     samples = [
         ('conflict-marker', 'sample.txt', '<<<<<<< left\n', 'unresolved conflict marker'),
         ('fused-line', 'sample.sh', 'x    y\n', 'fused code gap'),
@@ -389,10 +416,10 @@ def negative_controls(root):
          'declared without its C variadic'),
         ('ellipsis', 'ui/Sample.qml', 'Item { property string busy: "Saving..." }\n', 'three full stops'),
     ]
-    samples += [('worker-report', file, 'run notes\n', 'worker report tracked at') for file in
+    samples += [('worker-report', file, 'run notes\n', 'worker report at') for file in
                 ('RESULT.md', 'REPORT-1.md', 'STUDY-1.md', 'RUN.md', 'PREMISE-1.txt', '.superpowers/hyg1/NOTES.md')]
     errors = []
-    script = root / 'tests/staticgates.py'
+    script = Path(__file__).resolve()
     with tempfile.TemporaryDirectory(prefix='staticgates-controls-') as scratch:
         (Path(scratch) / '.flea-test-sandbox').touch()
         for gate, file, text, expected in samples:
@@ -400,7 +427,7 @@ def negative_controls(root):
             path = sample / file
             path.parent.mkdir(parents=True)
             path.write_text(text)
-            result = subprocess.run([sys.executable, str(script), '--gate', gate, '--sample', str(sample)],
+            result = subprocess.run([sys.executable, '-B', str(script), '--gate', gate, '--sample', str(sample)],
                                     capture_output=True, text=True)
             prefix = f'STATICGATE {gate} FAIL '
             diagnostic = next((line.removeprefix(prefix) for line in result.stdout.splitlines() if line.startswith(prefix)), '')
@@ -425,7 +452,7 @@ def main():
         print(f'STATICGATE inventory FAIL {error}')
         print(f'STATICGATES FAIL gates={1 if args.gate else len(GATES)}')
         return 1
-    controls = [] if args.gate or args.sample else negative_controls(root)
+    controls = [] if args.gate or args.sample else negative_controls()
     for error in controls:
         print(f'STATICGATE negative-control FAIL {error}')
     failed = len(controls)

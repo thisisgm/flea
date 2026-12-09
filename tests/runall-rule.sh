@@ -11,7 +11,7 @@ box=$(mktemp -d) || exit 1
 # Removes only an absolute, non-empty root that still carries its marker.
 cleanup() {
     case $box in
-        /?*) [ -f "$box/$MARKER" ] && python3 -c 'import shutil, sys; shutil.rmtree(sys.argv[1])' "$box" ;;
+        /?*) [ -f "$box/$MARKER" ] && python3 -B -c 'import shutil, sys; shutil.rmtree(sys.argv[1])' "$box" ;;
     esac
 }
 trap cleanup EXIT
@@ -48,6 +48,7 @@ names=${names# }
 
 # Swap the entire quoted list while keeping the runner and its rule lines byte for byte.
 shipped=tests/run-all.sh
+# Sample input: headless="\nkeymap-gen\n".
 list=$(sed -n '/^headless="$/,/^"$/p' "$shipped")
 if [ "$(grep -c '^headless=' "$shipped")" -ne 1 ] || [[ "$list" != headless=\"$'\n'*$'\n'\" ]]; then
     printf 'runall-rule: FAIL expected one multiline headless list\n' >&2
@@ -85,7 +86,7 @@ done
 mkdir -p "$box/logs" || exit 1
 out=$(env PATH="$box/bin:$PATH" FLEA_CI_SUITES="$names" FLEA_CI_SUITE_LOGS="$box/logs" bash "$box/tests/run-all.sh" 2>&1)
 status=$?
-# The line run-all printed for one suite.
+# Sample input: "  stubctrl       ok     expected: failed x".
 line_of() { grep -a -E -- "^  $1 +" <<< "$out" | head -n 1; }
 expect() {
     local name=$1 pattern=$2 why=$3 got
@@ -102,6 +103,7 @@ expect stubloud ' FAIL +rc=0 but its output holds a FAIL line: suite: FAIL x$' "
 expect stubctrl ' ok +expected: failed x$' "the non-matching controls stay ok"
 expect stubexit1 ' FAIL +rc=1 +boom$' "a suite that exits 1 with no FAIL line is counted failed with rc=1"
 [ "$status" -ne 0 ] && check ok "run-all exits nonzero (status $status)" || check bad "run-all exits nonzero (status $status)"
+# Sample input: run-all: 5 suite(s) run, 3 failed.
 tally=$(grep -a -E '^run-all: [0-9]+ suite' <<< "$out")
 grep -qE '^run-all: 5 suite\(s\) run, 3 failed$' <<< "$tally" && check ok "the tally names three failed suites" \
     || check bad "the tally names three failed suites, run-all printed: $tally"

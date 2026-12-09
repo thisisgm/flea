@@ -7,10 +7,9 @@ probe_dir=$(mktemp -d /tmp/flea-keymap.XXXXXXXX) || exit 1
 : > "$probe_dir/.flea-test-sandbox"
 tmp=$probe_dir/Keymap.js
 cleanup() {
-  # The test owns this mktemp root; every deletion must still pass its absolute-path guard.
+  # Remove only the marked temporary root created by this test.
   case "$probe_dir" in /tmp/flea-keymap.?*) ;; *) return 1 ;; esac
-  local path=$probe_dir
-  case "$path" in "$probe_dir"|"$probe_dir"/*) [ -f "$probe_dir/.flea-test-sandbox" ] && rm -rf -- "${path:?}" ;; *) return 1 ;; esac
+  [ -f "$probe_dir/.flea-test-sandbox" ] && python3 -B -c 'import shutil, sys; shutil.rmtree(sys.argv[1])' "${probe_dir:?}"
 }
 trap cleanup EXIT
 
@@ -21,9 +20,7 @@ if ! cmp -s src/keys_generated.rs "$probe_dir/keys_generated.rs"; then
 fi
 echo "ok   src/keys_generated.rs matches keys.toml"
 
-# SettingsKeys.html says conflicts fail the build, and until now they did not: a second mac ctrl-1
-# claiming viewGrid emitted two overlay rows, exited 0, and let the first silently win. The broken
-# table is a copy inside the probe dir, so the one this repo ships is never edited to prove this.
+# A scratch copy proves a second mac ctrl-1 binding is rejected before either action can shadow the other.
 conflict=$probe_dir/conflict.toml
 cp keys.toml "$conflict"
 cat >> "$conflict" <<'CONFLICT'
@@ -65,10 +62,11 @@ for scope in 'frontend = "gui"' 'context = "media"'; do
 done
 echo "ok   a shared row scoped to a frontend or context fails the build"
 
+# Sample input: "# does   open reveal".
 legend=$(sed -n 's/^# does   *//p' keys.toml | tr ' ' '\n' | grep -v '^$' | sort -u | tr '\n' ' ')
+# Sample input: does = "open" in a pointer row.
 effects=$(sed -n 's/^does = "\(.*\)"$/\1/p' keys.toml | sort -u | tr '\n' ' ')
-# The denominator, because both extractions are sed against a format: shift either line's spelling
-# and that side yields nothing, and with both shifted empty equalled empty and this printed ok.
+# Require a parsed effect so two empty extractions cannot pass.
 effect_count=$(printf '%s' "$effects" | wc -w)
 if [ "$effect_count" -eq 0 ]; then
   echo "FAIL the pointer rows yielded no 'does' value at all, so the legend check compared nothing"
