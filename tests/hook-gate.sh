@@ -634,6 +634,17 @@ expect_grep "guard names the cargo config" "$root/fix/g11.out" ".cargo/config.to
 (cd "$root/guard" && rm -rf .cargo && mkdir -p target .flea-local && echo x > target/x.rmeta && echo y > .flea-local/y && "$repo/tools/flea-hook-check" guard) > "$root/fix/g12.out" 2>&1
 check "guard passes ignored runtime artifacts" 0 $?
 
+for path in .config/nextest.toml Makefile PKGBUILD packaging/flea-bin/PKGBUILD \
+            .github/workflows/ci.yml keys.toml i18n/source.json; do
+  (cd "$root/guard" && mkdir -p "$(dirname "$path")" && printf 'staged\n' > "$path" &&
+    git add -- "$path" && printf 'unstaged\n' >> "$path") || exit 1
+  (cd "$root/guard" && "$repo/tools/flea-hook-check" guard) > "$root/fix/new-input.out" 2>&1
+  check "guard refuses an unstaged edit to $path" 1 $?
+  expect_grep "guard names $path" "$root/fix/new-input.out" "$path is not fully staged"
+  (cd "$root/guard" && git add -- "$path" && "$repo/tools/flea-hook-check" guard) > "$root/fix/new-input.out" 2>&1
+  check "guard passes fully staged $path" 0 $?
+done
+
 # The installer in a real tiny git fixture.
 mkdir -p "$root/inst" && (cd "$root/inst" && git init -q -b main .)
 if command -v hk >/dev/null 2>&1 && [ "$(hk --version)" = "hk 2.4.0" ]; then
