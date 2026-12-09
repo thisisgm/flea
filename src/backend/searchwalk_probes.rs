@@ -7,6 +7,7 @@ pub(crate) struct WalkProbes {
     pub(super) progress_pending: AtomicBool,
     pub(super) indexed: AtomicUsize,
     pub(crate) watch: Mutex<Option<Arc<crate::backend::searchwatch::Core>>>,
+    pub(crate) refreshed_body: Mutex<Option<String>>,
     // Test seam: parks this walk alone once it has opened `at` directories, until released.
     #[cfg(test)]
     pub(crate) hold: Arc<Mutex<Option<crate::backend::searchwalkhold::WalkHold>>>,
@@ -33,6 +34,7 @@ impl WalkProbes {
             progress_pending: AtomicBool::new(false),
             indexed: AtomicUsize::new(0),
             watch: Mutex::new(None),
+            refreshed_body: Mutex::new(None),
             #[cfg(test)]
             hold: Arc::default(),
             #[cfg(test)]

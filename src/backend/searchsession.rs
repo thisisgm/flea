@@ -38,7 +38,7 @@ pub(crate) struct Session {
     pub hidden: bool,
     pub dev: u64,
     pub writable: bool,
-    // The mountinfo body read at open, so every patch is bounded with no second read.
+    // The mount table at open, updated once if opening an automount changes it.
     pub(crate) body: String,
     pub(crate) index: Arc<Mutex<Index>>,
     pub(crate) walk_done: Arc<AtomicBool>,
@@ -119,6 +119,15 @@ impl Session {
     // True while the walk is still running; a cancelled walk is over even before its thread has stopped.
     pub(crate) fn walking(&self) -> bool {
         !self.walk_done.load(Ordering::Relaxed) && !self.probes.cancel.load(Ordering::Relaxed)
+    }
+
+    pub(crate) fn sync_refreshed_body(&mut self) {
+        if let Some(body) = self.probes.refreshed_body.lock().unwrap().take() {
+            if crate::backend::iomount::is_remote(&self.scope, &body) {
+                self.sizes.disable_walks();
+            }
+            self.body = body;
+        }
     }
 
     // The standing query for the landing re-run; None unless it was answered while walking.
@@ -290,6 +299,7 @@ impl Session {
     // Patches one directory's entries when the open folder's watch reports it; false when its mount does not answer.
     pub(crate) fn patch_open_dir(&mut self, path: &Path) -> bool {
         if self.unmounted { return false; }
+        self.sync_refreshed_body();
         let Ok(rel) = path.strip_prefix(&self.scope) else { return false };
         let probe = path.to_path_buf();
         let Ok(is_dir) = crate::backend::iomount::call(path, &self.body, "search", move || probe.is_dir()) else {

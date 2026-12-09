@@ -43,16 +43,22 @@ pub(crate) fn fill(
     probes: &WalkProbes,
 ) -> usize {
     let reader = super::searchwalkread::Reader::new(body);
+    let mut refreshed = None;
     let (mut pending, roots_opened) = if reader.is_autofs(root) {
-        // Opening an idle automount can change which filesystem owns its descendants.
-        let children = open_directory(out, root, root, None, hidden, !remote, &reader, probes);
+        let children = open_directory(out, root, root, None, hidden, !remote, &reader, probes, || {
+            // Publish the new mount before any answer can see rows from it.
+            let body = probes.refresh_mountinfo();
+            if !body.is_empty() {
+                *probes.refreshed_body.lock().unwrap() = Some(body.clone());
+                refreshed = Some(body);
+            }
+        });
         let opened = usize::from(children.is_some());
         (children.unwrap_or_default(), opened)
     } else {
         (vec![(root.to_path_buf(), None)], 0)
     };
-    let refreshed = (roots_opened != 0).then(|| probes.refresh_mountinfo());
-    let reader = if let Some(body) = refreshed.as_deref().filter(|body| !body.is_empty()) {
+    let reader = if let Some(body) = refreshed.as_deref() {
         let reader = reader.with_refreshed_mounts(body);
         let class = reader.class(root, None);
         remote |= class.is_some();
@@ -87,7 +93,7 @@ fn walk_local(out: &Mutex<Index>, root: &Path, hidden: bool, reader: &super::sea
         for _ in 0..threads {
             scope.spawn(|| {
                 while let Some((dir, parent)) = next_dir(&work, &ready, &probes.cancel) {
-                    let subdirs = open_directory(out, root, &dir, parent.as_ref(), hidden, true, reader, probes);
+                    let subdirs = open_directory(out, root, &dir, parent.as_ref(), hidden, true, reader, probes, || {});
                     if subdirs.is_some() {
                         dirs.fetch_add(1, Ordering::Relaxed);
                     }
@@ -109,7 +115,7 @@ type Queued = (PathBuf, Option<Class>);
 
 // Opens one directory, pushes its rows, and returns its subdirectories; None once the walk is cancelled.
 #[allow(clippy::too_many_arguments)]
-fn open_directory(out: &Mutex<Index>, root: &Path, dir: &Path, parent: Option<&Class>, hidden: bool, local_walk: bool, reader: &super::searchwalkread::Reader<'_>, probes: &WalkProbes) -> Option<Vec<Queued>> {
+fn open_directory(out: &Mutex<Index>, root: &Path, dir: &Path, parent: Option<&Class>, hidden: bool, local_walk: bool, reader: &super::searchwalkread::Reader<'_>, probes: &WalkProbes, before_push: impl FnOnce()) -> Option<Vec<Queued>> {
     // A close cancels the walk at once: no directory opens after close.
     if probes.cancel.load(Ordering::Relaxed) || (dir != root && reader.skip_mount(dir)) {
         return None;
@@ -155,6 +161,7 @@ fn open_directory(out: &Mutex<Index>, root: &Path, dir: &Path, parent: Option<&C
     }
     #[cfg(test)]
     super::searchwalkhold::hold_walk_if_due(&probes.hold, probes.opened.load(Ordering::Relaxed), dir, true);
+    before_push();
     // Rows land before their subdirectories queue, so a directory's rows always precede its children's.
     let mut index = out.lock().unwrap();
     // A cancel stored before this lock was taken is seen here, so a patch taken after the cancel is never pushed over; see src/backend/searchpatch.rs.
@@ -176,7 +183,7 @@ fn walk_remote(out: &Mutex<Index>, root: &Path, hidden: bool, reader: &super::se
         if probes.cancel.load(Ordering::Relaxed) {
             break;
         }
-        if let Some(subdirs) = open_directory(out, root, &dir, parent.as_ref(), hidden, false, reader, probes) {
+        if let Some(subdirs) = open_directory(out, root, &dir, parent.as_ref(), hidden, false, reader, probes, || {}) {
             pending.extend(subdirs);
             dirs += 1;
         }
@@ -288,6 +295,7 @@ impl Session {
             self.walk_dirs = handle.join().unwrap_or(0);
         }
         self.walk_done.store(true, Ordering::Relaxed);
+        self.sync_refreshed_body();
         self.land_changes();
         self.announced = true;
         self.walk_ms = self.opened_at.elapsed().as_secs_f64() * 1000.0;
@@ -296,8 +304,10 @@ impl Session {
     // One wake can carry both a tag scan and a walk landing, as well as in-progress updates.
     pub(crate) fn poll_walked(&mut self) -> bool {
         self.probes.progress_pending.swap(false, Ordering::AcqRel);
+        let done = self.walk_done.load(Ordering::Acquire);
+        self.sync_refreshed_body();
         let tags_landed = self.tags.poll_read();
-        if !self.walk_done.load(Ordering::Acquire) {
+        if !done {
             return tags_landed || (self.standing_while_walking && self.held.is_none() && self.batch_due()
                 && self.index.lock().unwrap().len() != self.matched_index_len);
         }

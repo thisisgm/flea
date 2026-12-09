@@ -76,6 +76,55 @@ fn search_510_walked_scores_only_appended_rows_and_matches_full_ranking() {
     }
 }
 
+#[test]
+fn search_510_walked_defers_lower_classes_until_scroll() {
+    let root = TestDir::new("search-510-deferred-walk");
+    let scope = root.path().to_str().unwrap();
+    let mut session = Session::open_sync(scope, scope, false);
+    session.priors = None;
+    session.walk_done.store(false, Ordering::Relaxed);
+    let path_score = crate::backend::searchmatch::PENDING_PATH;
+    let count = 2;
+    {
+        let mut index = session.index.lock().unwrap();
+        index.push("alhpa", false);
+        for row in 0..450 { index.push(format!("old/al/pha-{row}"), false); }
+    }
+    assert!(session.query(1, "alpha", count).unwrap().typos);
+    {
+        let mut index = session.index.lock().unwrap();
+        for row in 0..40 { index.push(format!("rank-{row}/alpha"), false); }
+        index.path_dp.store(0, Ordering::Relaxed);
+    }
+    assert!(!session.re_answer_standing().unwrap().typos);
+    {
+        let mut index = session.index.lock().unwrap();
+        index.push("folder/alhpa", false);
+        for row in 0..450 { index.push(format!("new/al/pha-{row}"), false); }
+    }
+    let walked = session.re_answer_standing().unwrap();
+    assert!(!walked.typos);
+    assert_eq!(walked.total, 940);
+    assert_eq!(session.counters.rows_scored, 451);
+    let cache = session.walk_scores.as_ref().unwrap();
+    assert_eq!(cache.hits.iter().filter(|hit| hit.0 == path_score).count(), 900, "walk chunks must keep low-ranked scores deferred");
+    assert_eq!(session.index.lock().unwrap().path_dp.load(Ordering::Relaxed), 0, "an exact head needs no lower-class DP");
+
+    let mut fresh = Session::open_sync(scope, scope, false);
+    fresh.priors = None;
+    fresh.index = Arc::clone(&session.index);
+    let full = fresh.query(1, "alpha", count).unwrap();
+    assert_eq!(walked.rows, full.rows);
+    assert_eq!(walked.total, full.total);
+    let mut adopted = walked.rows.len();
+    while let Some(chunk) = session.take_rest_chunk(adopted + 1, adopted) {
+        assert_eq!(Some(&chunk), fresh.take_rest_chunk(adopted + 1, adopted).as_ref());
+        adopted += chunk.len();
+    }
+    assert_eq!(adopted, full.total);
+    assert!(fresh.take_rest_chunk(adopted + 1, adopted).is_none());
+}
+
 fn all_rows(session: &mut Session, answer: Answer) -> Vec<(String, bool)> {
     let mut rows = answer.rows;
     if let Some(rest) = session.take_rest_chunk(usize::MAX, rows.len()) {

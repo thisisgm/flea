@@ -33,10 +33,12 @@ impl Session {
         let started = Instant::now();
         let terms = crate::backend::searchtags::Tags::terms(query);
         let reuse_walk = walked && self.last_query == query;
-        let streaming = self.walking() || (reuse_walk && self.walk_scores.is_some());
+        let walking = self.walking();
+        let streaming = walking || (reuse_walk && self.walk_scores.is_some());
         let narrow = !walked && !streaming && self.narrows(query, &terms);
-        let unread = self.tags.prepare(&terms, &self.index, &self.scope, &self.body, self.walking());
-        // For a completed tagless index, defer exact scoring until the window reaches a match class.
+        self.sync_refreshed_body();
+        let unread = self.tags.prepare(&terms, &self.index, &self.scope, &self.body, walking);
+        // For a tagless query, defer exact scoring until the window reaches a match class.
         let fuzzy = if terms.tags.is_empty() { Matcher::deferred(&terms.text) } else { Matcher::new(&terms.text) };
         let priors = self.priors;
         #[cfg(test)]
@@ -207,10 +209,6 @@ impl Session {
                 let matcher = if cache.typos { fuzzy.clone() } else { fuzzy.strict() };
                 (searchindex::score_cached(&matcher, &rows, &index, &mut self.score_scratch), cache.typos)
             };
-            // Resolve just this chunk so a later, larger window can reuse its exact scores.
-            if fuzzy.defer {
-                searchindex::resolve(fuzzy, &index, &mut self.score_scratch, &mut hits);
-            }
             drop(index);
             if cache.typos && !typos {
                 // A new exact, prefix or word match suppresses every earlier typo.

@@ -154,6 +154,63 @@ fn search_510_walk_bounds_reads_after_an_autofs_root_refreshes_to_nfs4() {
 }
 
 #[test]
+fn search_510_autofs_session_uses_refreshed_mounts_for_tags_and_patches() {
+    use crate::backend::iomount;
+    use crate::backend::searchwalkhold::{is_delta, wait_landed, wait_walk_landed};
+    use std::time::Duration;
+
+    let fixture = TestDir::new("search-510-autofs-session");
+    let root = fixture.dir("auto/photos");
+    fixture.dir("auto/photos/child");
+    let tagged = fixture.file("auto/photos/probe.txt", "");
+    crate::backend::tags::write_names(&tagged, &["Red".into()]).unwrap();
+    let body = format!(
+        "1 0 8:1 / / rw - ext4 /dev/a rw\n2 1 0:3 / {} rw - autofs autofs rw\n",
+        root.parent().unwrap().display()
+    );
+    let mounted = format!("{body}3 2 0:50 / {} rw - nfs4 server:/photos rw\n", root.display());
+    let scope = root.to_str().unwrap();
+    let open = || {
+        let refreshed = mounted.clone();
+        let mut probes = WalkProbes::new();
+        *probes.body.lock().unwrap() = Some(body.clone());
+        probes.mountinfo_refresh = Some(Box::new(move || refreshed.clone()));
+        let (parked, release) = probes.test_hold_walk_late_in("child");
+        let (tx, rx) = crate::backend::events::channel();
+        let session = Session::open_async_with_probes(scope, scope, false, tx, Arc::new(probes));
+        parked.recv_timeout(Duration::from_secs(10)).unwrap();
+        (session, rx, release)
+    };
+
+    let (mut patch, _, release) = open();
+    assert!(patch.walking());
+    let stuck = iomount::test_hold_stuck(root.clone());
+    assert!(!patch.patch_open_dir(&tagged));
+    drop(stuck);
+    release.send(()).unwrap();
+    assert!(iomount::is_remote(&patch.scope, &patch.body), "patch must adopt the NFS4 mount while the walk runs");
+    assert!(patch.pending_patches.is_empty(), "the stuck mount must refuse even the directory probe");
+    patch.join_walk();
+
+    let (mut query, rx, release) = open();
+    release.send(()).unwrap();
+    wait_walk_landed(&rx, &query, Duration::from_secs(10), is_delta);
+    iomount::mark_stuck(&root);
+    query.tags.hold_read();
+    let first = query.query(1, "tag:Red", 10).unwrap();
+    query.tags.release_read();
+    wait_landed(&rx, Duration::from_secs(10));
+    iomount::clear_stuck(&root);
+    assert!(first.walking);
+    assert!(iomount::is_remote(&query.scope, &query.body), "query must adopt the NFS4 mount before the landing poll");
+    let retry = query.re_answer_now().unwrap();
+    assert!(retry.walking, "the stuck mount must leave tag rows unread for retry");
+    assert!(retry.rows.is_empty());
+    wait_landed(&rx, Duration::from_secs(10));
+    assert_eq!(query.re_answer_now().unwrap().rows, [("probe.txt".into(), false)]);
+}
+
+#[test]
 fn search_510_walk_reads_a_directory_identity_only_once() {
     let fixture = TestDir::new("search-510-inode");
     let dir = fixture.dir("dir");

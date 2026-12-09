@@ -31,6 +31,7 @@ impl Session {
             return true;
         }
         if self.walking() { return false; }
+        self.sync_refreshed_body();
         let before = self.index.lock().unwrap().partial;
         let delta = core.drain();
         let mut changed = delta.failed || delta.overflow;

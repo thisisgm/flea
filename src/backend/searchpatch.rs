@@ -32,6 +32,7 @@ impl Session {
     // A patch taken after a cancel locks the index, and a walker takes that lock to push, so the walker sees the cancel first and pushes nothing.
     fn patch_now(&mut self, rel: &Path) -> bool {
         if self.unmounted { return false; }
+        self.sync_refreshed_body();
         let mut index = self.index.lock().unwrap();
         let watch = self.watch.as_ref().map(|watch| watch.core.as_ref());
         if !index.patch_watched(&self.scope, rel, self.hidden, &self.body, watch) {
