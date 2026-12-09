@@ -7,6 +7,7 @@ use flea::ui_logic_send_share::airdrop_ask::{self, Heard};
 
 impl AirDrop {
     pub(super) fn radio_line(&mut self, text: &str, now_ms: u64, i18n: &I18n) -> Vec<Act> {
+        // Sample input from the handback's stderr: "flea: owly exited 3".
         if let Some(code) = text
             .strip_prefix(OWLY_EXITED)
             .and_then(|code| code.parse().ok())

@@ -19,6 +19,42 @@ impl Wire for ClosedWire {
 }
 
 #[test]
+fn owlys_nonzero_exit_reports_one_failure_before_the_handback_ends() {
+    let fixture = Fixture::new();
+    let i18n = I18n::load(Paths {
+        omarchy: fixture.path("omarchy"),
+        language_file: fixture.path("language"),
+        catalogs: Vec::new(),
+    });
+    let seen = Seen::default();
+    let failure = i18n.tr("send.providers.airdrop_radio_failed");
+
+    for radio in [Radio::Starting, Radio::On] {
+        let mut air = AirDrop::default();
+        air.facts("owly");
+        air.adapter.readiness = Readiness::Ready;
+        let Act::Start(Proc::Radio, generation, _) = air.turn_on("/downloads", &i18n, &seen)[0]
+        else {
+            panic!("expected radio start");
+        };
+        if radio == Radio::On {
+            air.line(Proc::Radio, generation, UP, 0, &i18n);
+        }
+        assert_eq!(air.radio, radio);
+        assert_eq!(
+            air.line(Proc::Radio, generation, "flea: owly exited 3", 0, &i18n),
+            [
+                Act::Say(failure.clone(), true),
+                Act::Stop(Proc::Receive),
+                Act::Stop(Proc::Browse),
+                Act::Refresh,
+            ]
+        );
+        assert!(air.ended(Proc::Radio, generation, 3, 0, &i18n).is_empty());
+    }
+}
+
+#[test]
 fn owlys_exit_disables_sending_while_the_handback_stays_live_and_cuttable() {
     for cut in [false, true] {
         check_exit_during_handback(cut);
