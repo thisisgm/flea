@@ -190,16 +190,17 @@ impl Shell {
         let rule = |class: &str| super::selection_preview::host::loads(preview, automatic, class);
         let loads = released || (class != "?" && rule(&class));
         if loads {
-            // Unreleased, the folder's own storage is checked too: a mount point under a local parent may be held.
-            let gate = (!released).then(|| super::list_peek::Gate {
-                parent: host.pane.path().to_owned(),
-                loads: super::list_mount::CLASSES.map(rule),
+            // Load releases this folder. Child link targets still follow the storage rules.
+            let target_loads = super::list_mount::CLASSES.map(|class| {
+                super::selection_preview::host::loads(preview, automatic || released, class)
             });
-            self.peek(&path, hidden, gate, cx);
+            self.peek(&path, hidden, released, target_loads, cx);
         } else {
             super::list_peek::leave();
         }
-        let name = row.map(|row| row.name.clone()).unwrap_or_default();
+        let name = row
+            .map(|row| flea::bytename::display(&row.name).into_owned())
+            .unwrap_or_default();
         let shown = super::list_peek::shown(&path, hidden, released);
         let hint = || {
             self.locale
@@ -210,6 +211,12 @@ impl Shell {
             None if !loads && (class != "?" || !automatic) => (hint(), Vec::new()),
             None => ("…".to_owned(), Vec::new()),
             Some(super::list_peek::Answer::Held) => (hint(), Vec::new()),
+            Some(super::list_peek::Answer::TimedOut) => {
+                (self.locale.catalog.tr("window.waiting"), Vec::new())
+            }
+            Some(super::list_peek::Answer::Busy) => {
+                (self.locale.catalog.tr("pane.busy"), Vec::new())
+            }
             Some(super::list_peek::Answer::Failed(error)) => (error, Vec::new()),
             Some(super::list_peek::Answer::Listed(entries, total)) => (
                 match total {

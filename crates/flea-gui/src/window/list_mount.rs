@@ -1,28 +1,45 @@
-//! The storage class of a folder a List view preview would read, from the mount table and sysfs alone.
-//!
-//! The folder's own mount decides, not its parent's: a mount point or a link onto another mount answers that
-//! mount's class. Links are followed one component at a time, and a component on a mount that may stall is
-//! classified from the table without being looked at.
-use std::path::{Component, Path, PathBuf};
+//! Resolve preview paths one component at a time, checking storage policy before each lookup.
+
+use flea::backend::{blockdev, netfs};
+use std::{
+    cell::OnceCell,
+    ffi::OsString,
+    fs::{self, Metadata},
+    io,
+    os::unix::ffi::OsStringExt,
+    path::{Component, Path, PathBuf},
+};
 
 /// The storage classes the preview's load rules name, as the backend's extclass words them.
 pub(super) const CLASSES: [&str; 4] = ["", "network", "phone", "usb"];
 
-struct Mount {
+#[derive(Clone, Copy)]
+enum Class {
+    Local,
+    Network,
+    Phone,
+    Usb,
+}
+
+struct Mount<'a> {
     point: PathBuf,
-    kind: String,
-    /// The block device's major:minor, empty for a mount that names none.
-    device: String,
+    kind: &'a str,
+    device: &'a str,
+    class: OnceCell<Class>,
 }
 
 /// The mount table's octal escapes (space, tab, newline, backslash) decoded.
-fn unescape(field: &str) -> String {
+fn unescape(field: &str) -> OsString {
     let bytes = field.as_bytes();
     let mut out = Vec::with_capacity(bytes.len());
     let mut at = 0;
     while at < bytes.len() {
         let octal = bytes.get(at + 1..at + 4).filter(|digits| {
-            bytes[at] == b'\\' && digits.iter().all(|digit| (b'0'..=b'7').contains(digit))
+            bytes[at] == b'\\'
+                && (b'0'..=b'3').contains(&digits[0])
+                && digits[1..]
+                    .iter()
+                    .all(|digit| (b'0'..=b'7').contains(digit))
         });
         match octal {
             Some(digits) => {
@@ -39,104 +56,126 @@ fn unescape(field: &str) -> String {
             }
         }
     }
-    String::from_utf8_lossy(&out).into_owned()
+    OsString::from_vec(out)
 }
 
-/// The mount holding a path, from /proc/self/mountinfo: the deepest mount point it lies under.
-fn holding(table: &str, path: &Path) -> Option<Mount> {
-    table
-        .lines()
-        .filter_map(|line| {
-            let (head, tail) = line.split_once(" - ")?;
-            let mut fields = head.split_whitespace();
-            let (device, point) = (fields.nth(2)?, fields.nth(1)?);
-            let point = PathBuf::from(unescape(point));
-            let kind = tail.split_whitespace().next()?.to_owned();
-            path.starts_with(&point).then(|| Mount {
-                point,
-                kind,
-                device: device.to_owned(),
-            })
-        })
-        .max_by_key(|mount| mount.point.components().count())
-}
-
-/// A filesystem that may answer slowly: network, FUSE, or an automount not yet triggered.
-fn slow(kind: &str) -> bool {
-    flea::backend::netfs::can_wedge(kind) || kind == "autofs"
-}
-
-fn class_of(mount: &Mount, path: &Path) -> &'static str {
-    let text = path.to_string_lossy();
-    if slow(&mount.kind) {
-        if text.contains("/gvfs/mtp:") || text.contains("/gvfs/gphoto2:") {
-            "phone"
-        } else {
-            "network"
+impl Mount<'_> {
+    fn class_at(&self, path: &Path, next: Option<&PathBuf>) -> Class {
+        if self.kind == "fuse.gvfsd-fuse" {
+            // The gvfs mount itself takes the rule of the share we are about to enter.
+            let share = path
+                .strip_prefix(&self.point)
+                .ok()
+                .and_then(|tail| tail.iter().next())
+                .or_else(|| next.map(|part| part.as_os_str()));
+            if share.is_some_and(|share| {
+                let share = share.as_encoded_bytes();
+                share.starts_with(b"mtp:") || share.starts_with(b"gphoto2:")
+            }) {
+                return Class::Phone;
+            }
         }
-    } else if flea::backend::blockdev::usb_for(Some(&mount.device)) {
-        // The device decides, wherever it is mounted: sysfs is read, never the mount.
-        "usb"
-    } else {
-        ""
+        *self
+            .class
+            .get_or_init(|| class_of(self.kind, || blockdev::usb_for(Some(self.device))))
     }
 }
 
-/// The class of the folder at `path` when it lies on another mount than `parent`, or on the same mount under
-/// another class (a phone's share under the gvfs folder); None when it shares the parent's mount and class or
-/// cannot be walked (the read then reports why).
-pub(super) fn crossing(table: &str, parent: &Path, path: &Path) -> Option<&'static str> {
-    let home = holding(table, parent).map(|mount| (class_of(&mount, parent), mount.point));
-    let differs =
-        |mount: &Mount, class: &'static str| home.as_ref() != Some(&(class, mount.point.clone()));
-    let mut pending: Vec<PathBuf> = path
-        .components()
-        .rev()
-        .map(|part| PathBuf::from(part.as_os_str()))
-        .collect();
-    let mut resolved = PathBuf::from("/");
-    let mut hops = 0;
-    while let Some(part) = pending.pop() {
-        match Path::new(&part).components().next()? {
-            Component::RootDir => resolved = PathBuf::from("/"),
-            Component::CurDir => {}
-            Component::ParentDir => {
-                resolved.pop();
-            }
-            Component::Normal(name) => {
-                let candidate = resolved.join(name);
-                // A slow mount is classified from the table, never looked at.
-                if let Some(mount) = holding(table, &candidate).filter(|mount| slow(&mount.kind)) {
-                    // The rest of the path still names it, as a phone's mtp: share below the gvfs mount.
-                    let whole: PathBuf = std::iter::once(candidate)
-                        .chain(pending.into_iter().rev())
-                        .collect();
-                    let class = class_of(&mount, &whole);
-                    return differs(&mount, class).then_some(class);
+fn class_of(kind: &str, usb: impl FnOnce() -> bool) -> Class {
+    if netfs::is_network_fstype(kind) || kind == "autofs" {
+        Class::Network
+    } else if usb() {
+        Class::Usb
+    } else {
+        Class::Local
+    }
+}
+
+pub(super) struct Mounts<'a>(Vec<Mount<'a>>);
+
+impl<'a> Mounts<'a> {
+    pub(super) fn parse(table: &'a str) -> Self {
+        Self(
+            table
+                .lines()
+                .filter_map(|line| {
+                    let (head, tail) = line.split_once(" - ")?;
+                    let mut fields = head.split_whitespace();
+                    Some(Mount {
+                        device: fields.nth(2)?,
+                        point: PathBuf::from(unescape(fields.nth(1)?)),
+                        kind: tail.split_whitespace().next()?,
+                        class: OnceCell::new(),
+                    })
+                })
+                .collect(),
+        )
+    }
+
+    fn allows(&self, path: &Path, next: Option<&PathBuf>, loads: [bool; 4]) -> bool {
+        self.0
+            .iter()
+            .filter(|mount| path.starts_with(&mount.point))
+            .max_by_key(|mount| mount.point.components().count())
+            .is_some_and(|mount| loads[mount.class_at(path, next) as usize])
+    }
+
+    /// The resolved path and final metadata, or None when a component's storage holds it.
+    /// No following stat is needed after the checked walk.
+    pub(super) fn resolve(
+        &self,
+        path: &Path,
+        loads: [bool; 4],
+    ) -> io::Result<Option<(PathBuf, Metadata)>> {
+        fn parts(path: &Path) -> impl Iterator<Item = PathBuf> + '_ {
+            path.components()
+                .rev()
+                .map(|component| PathBuf::from(component.as_os_str()))
+        }
+        let mut pending: Vec<_> = parts(path).collect();
+        let mut resolved = PathBuf::from("/");
+        let mut metadata = None;
+        let mut hops = 0;
+        while let Some(part) = pending.pop() {
+            match part.components().next() {
+                Some(Component::RootDir) => resolved = PathBuf::from("/"),
+                Some(Component::ParentDir) => {
+                    resolved.pop();
                 }
-                let meta = std::fs::symlink_metadata(&candidate).ok()?;
-                if !meta.file_type().is_symlink() {
+                Some(Component::Normal(name)) => {
+                    let candidate = resolved.join(name);
+                    if !self.allows(&candidate, pending.last(), loads) {
+                        return Ok(None);
+                    }
+                    let meta = fs::symlink_metadata(&candidate)?;
+                    if meta.is_symlink() {
+                        hops += 1;
+                        if hops > 40 {
+                            return Err(io::Error::other("Too many symbolic links"));
+                        }
+                        pending.extend(parts(&fs::read_link(candidate)?));
+                        continue;
+                    }
+                    if !pending.is_empty() && !meta.is_dir() {
+                        return Err(io::ErrorKind::NotADirectory.into());
+                    }
                     resolved = candidate;
+                    metadata = Some(meta);
                     continue;
                 }
-                hops += 1;
-                if hops > 40 {
-                    return None;
-                }
-                let target = std::fs::read_link(&candidate).ok()?;
-                pending.extend(
-                    target
-                        .components()
-                        .rev()
-                        .map(|part| PathBuf::from(part.as_os_str())),
-                );
+                _ => continue,
             }
-            Component::Prefix(_) => return None,
+            metadata = None;
         }
+        if let Some(metadata) = metadata {
+            return Ok(Some((resolved, metadata)));
+        }
+        if !self.allows(&resolved, None, loads) {
+            return Ok(None);
+        }
+        let metadata = fs::symlink_metadata(&resolved)?;
+        Ok(Some((resolved, metadata)))
     }
-    let mount = holding(table, &resolved)?;
-    let class = class_of(&mount, &resolved);
-    differs(&mount, class).then_some(class)
 }
 
 #[cfg(test)]
@@ -144,52 +183,49 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_folder_s_own_mount_decides_its_class() {
+    fn held_child_targets_are_rejected_before_the_first_lookup_on_their_mount() {
         let dir = std::env::temp_dir().join(format!("flea-list-mount-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(dir.join("plain")).unwrap();
-        for mount in ["disk", "share", "gvfs"] {
-            std::fs::create_dir_all(dir.join(mount)).unwrap();
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(dir.join("plain")).unwrap();
+        let link = |name, to: &Path| std::os::unix::fs::symlink(to, dir.join(name)).unwrap();
+        link("local", Path::new("plain"));
+        link("nas", Path::new("share/docs"));
+        link("chain", Path::new("nas"));
+        link("phone", &dir.join("gvfs/mtp:host=Pixel/DCIM"));
+        // These mount paths do not exist. Returning Held instead of ENOENT proves the mount is checked first.
+        let table = format!(
+            "21 1 0:20 / / rw - btrfs src rw
+57 1 0:50 / {0}/share rw - fuse.rclone src rw
+58 1 0:51 / {0}/gvfs rw - fuse.gvfsd-fuse src rw
+",
+            dir.display(),
+        );
+        let mounts = Mounts::parse(&table);
+        let local = [true, false, false, true];
+        assert!(mounts
+            .resolve(&dir.join("local"), local)
+            .unwrap()
+            .unwrap()
+            .1
+            .is_dir());
+        for name in ["nas", "chain", "phone"] {
+            assert!(mounts.resolve(&dir.join(name), local).unwrap().is_none());
         }
-        let at = |name: &str| dir.join(name).to_string_lossy().into_owned();
-        let link = |name: &str, to: String| std::os::unix::fs::symlink(to, dir.join(name)).unwrap();
-        link("nas", at("share/docs"));
-        link("phone", at("gvfs/mtp:host=Pixel/DCIM"));
-        let line = |id: u32, device: &str, point: String, kind: &str| {
-            format!("{id} 1 {device} / {point} rw - {kind} src rw\n")
-        };
-        let table = [
-            line(21, "0:20", "/".into(), "btrfs"),
-            line(57, "0:50", at("share"), "fuse.rclone"),
-            line(58, "0:51", at("gvfs"), "fuse.gvfsd-fuse"),
-            line(59, "0:999", at("disk"), "vfat"),
-        ]
-        .concat();
-        let class = |name: &str| crossing(&table, &dir, &dir.join(name));
-        // A folder on its parent's mount answers nothing; the read follows the parent's own rules.
-        assert_eq!(class("plain"), None);
-        // Links onto a share or a phone answer that storage without touching it; a local mount point its own.
-        assert_eq!(class("nas"), Some("network"));
-        assert_eq!(class("phone"), Some("phone"));
-        assert_eq!(class("disk"), Some(""));
-        // Inside the gvfs folder a phone's share keeps its own class though it shares the mount; a network
-        // share there follows the gvfs folder's own rule.
-        let gvfs = dir.join("gvfs");
+        let phone = [true, false, true, true];
         assert_eq!(
-            crossing(&table, &gvfs, &gvfs.join("mtp:host=Pixel")),
-            Some("phone")
+            mounts
+                .resolve(&dir.join("phone"), phone)
+                .unwrap_err()
+                .kind(),
+            io::ErrorKind::NotFound
         );
-        assert_eq!(
-            crossing(&table, &gvfs, &gvfs.join("smb-share:server=nas,share=docs")),
-            None
-        );
-        // Under /media or not, a disk sysfs does not call USB or removable is local.
-        let internal = Mount {
-            point: "/media/data".into(),
-            kind: "ext4".into(),
-            device: "0:999".into(),
-        };
-        assert_eq!(class_of(&internal, Path::new("/media/data/photos")), "");
-        let _ = std::fs::remove_dir_all(&dir);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn local_fuse_uses_block_device_detection() {
+        assert!(matches!(class_of("fuse.portal", || false), Class::Local));
+        assert!(matches!(class_of("fuseblk", || true), Class::Usb));
+        assert!(matches!(class_of("fuse.sshfs", || true), Class::Network));
     }
 }

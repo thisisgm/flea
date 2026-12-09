@@ -257,9 +257,9 @@ mod glass_tag_tests;
 #[cfg(test)]
 mod glass_tests;
 #[cfg(test)]
-mod pb_tags_tests;
-#[cfg(test)]
 mod list_side_tests;
+#[cfg(test)]
+mod pb_tags_tests;
 
 pub(crate) mod git_status;
 mod preview_text_selection;

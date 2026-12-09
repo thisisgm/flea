@@ -5,9 +5,17 @@ use crate::{
     window::startup::View,
 };
 use flea::jsondoc::Json;
-use gpui::{px, size, AppContext, Modifiers, TestAppContext, VisualTestContext, WindowHandle};
+use gpui::{
+    point, px, size, AppContext, Modifiers, MouseButton, MouseDownEvent, MouseUpEvent,
+    TestAppContext, VisualTestContext, WindowHandle,
+};
 
-fn open(cx: &mut TestAppContext, width: f32, list_on: bool, list_width: Option<u32>) -> WindowHandle<Shell> {
+fn open(
+    cx: &mut TestAppContext,
+    width: f32,
+    list_on: bool,
+    list_width: Option<u32>,
+) -> WindowHandle<Shell> {
     let (backend, _requests) = Backend::test_channel();
     cx.open_window(size(px(width), px(700.)), |window, cx| {
         let mut shell = shell_with(backend, cx);
@@ -38,17 +46,17 @@ fn draw(cx: &mut TestAppContext, handle: WindowHandle<Shell>) {
 }
 
 fn saved_list_width(cx: &mut TestAppContext, handle: WindowHandle<Shell>) -> Option<f64> {
-    handle
-        .read_with(cx, |shell, _| {
-            shell
-                .launch
-                .settings
-                .data
-                .get("preview")
-                .and_then(|p| p.get("listWidth"))
-                .and_then(Json::as_f64)
-        })
-        .unwrap()
+    handle.read_with(cx, |shell, _| list_width(shell)).unwrap()
+}
+
+fn list_width(shell: &Shell) -> Option<f64> {
+    shell
+        .launch
+        .settings
+        .data
+        .get("preview")
+        .and_then(|p| p.get("listWidth"))
+        .and_then(Json::as_f64)
 }
 
 #[gpui::test]
@@ -82,27 +90,39 @@ fn splitter_drag_clamps_width_and_release_saves_preview_list_width(cx: &mut Test
     let handle = open(cx, 1200., true, Some(40));
     draw(cx, handle);
 
-    // Dragging past the left edge clamps to 70% and saves preview.listWidth = 70.
-    handle
-        .update(cx, |shell, window, cx| {
-            shell.list_side_drag(0., window, cx);
-            assert_eq!(shell.list_side_live.get(), Some(0.7));
-            shell.list_side_release(window, cx);
-            assert_eq!(shell.list_side_live.get(), None);
-        })
-        .unwrap();
-    assert_eq!(saved_list_width(cx, handle), Some(70.));
+    let mut visual = VisualTestContext::from_window(handle.into(), cx);
+    let modifiers = Modifiers::none();
+    let left = MouseButton::Left;
+    for (x, live, before, saved) in [(0., 0.7, 40., 70.), (1199., 0.2, 70., 20.)] {
+        let edge = visual
+            .debug_bounds("list-side-edge")
+            .expect("splitter edge drawn");
+        let at = edge.center();
+        let outside = point(px(x), at.y);
+        assert!(!edge.contains(&outside));
+        visual.simulate_mouse_move(at, None, modifiers);
+        visual.simulate_mouse_down(at, left, modifiers);
+        // The first move starts the drag, and the next drives the mounted drag listener.
+        visual.simulate_mouse_move(at + point(px(16.), px(0.)), Some(left), modifiers);
+        visual.simulate_mouse_move(outside, Some(left), modifiers);
+        assert_eq!(
+            handle
+                .read_with(cx, |shell, _| shell.list_side_live.get())
+                .unwrap(),
+            Some(live)
+        );
+        assert_eq!(saved_list_width(cx, handle), Some(before));
 
-    // Dragging past the right edge clamps to 20% and saves preview.listWidth = 20.
-    handle
-        .update(cx, |shell, window, cx| {
-            shell.list_side_drag(1200., window, cx);
-            assert_eq!(shell.list_side_live.get(), Some(0.2));
-            shell.list_side_release(window, cx);
-            assert_eq!(shell.list_side_live.get(), None);
-        })
-        .unwrap();
-    assert_eq!(saved_list_width(cx, handle), Some(20.));
+        visual.simulate_mouse_up(outside, left, modifiers);
+        assert_eq!(
+            handle
+                .read_with(cx, |shell, _| shell.list_side_live.get())
+                .unwrap(),
+            None
+        );
+        assert_eq!(saved_list_width(cx, handle), Some(saved));
+        draw(cx, handle);
+    }
 }
 
 #[gpui::test]
@@ -113,8 +133,24 @@ fn double_clicking_splitter_edge_resets_saved_width_to_40(cx: &mut TestAppContex
     let edge = visual
         .debug_bounds("list-side-edge")
         .expect("splitter edge drawn");
-    visual.simulate_click(edge.center(), Modifiers::none());
-    visual.simulate_click(edge.center(), Modifiers::none());
+    let position = edge.center();
+    let modifiers = Modifiers::none();
+    let button = MouseButton::Left;
+    visual.simulate_mouse_move(position, None, modifiers);
+    visual.simulate_click(position, modifiers);
+    visual.simulate_event(MouseDownEvent {
+        position,
+        modifiers,
+        button,
+        click_count: 2,
+        first_mouse: false,
+    });
+    visual.simulate_event(MouseUpEvent {
+        position,
+        modifiers,
+        button,
+        click_count: 2,
+    });
     visual.run_until_parked();
     assert_eq!(saved_list_width(cx, handle), Some(40.));
 }
