@@ -150,9 +150,7 @@ impl Service {
                         eprintln!("flea-gui: catalogs wake: {error}; changes wait for the poll")
                     })
                     .ok();
-                    // Checked once before the first wait, so a change made before the watch was armed is not missed.
-                    // A change still settling is retried on the poll: its new files may lie in folders this
-                    // watch does not cover, such as another language's catalog.
+                    // Check for pre-watch edits before waiting, then poll while a new catalog settles.
                     while !catalog.poll_changed() {
                         let signal = if wake.is_some() && catalog.sources_unchanged() {
                             stopping.recv().ok()

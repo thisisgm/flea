@@ -181,8 +181,7 @@ fn u01_fix2_fixtures_preserve_unmarked_sentinels_and_refuse_unowned_paths() {
     fixture.cleanup();
 }
 
-// The launch stamps the inputs before its font probe and arms the watch after it, so an edit in
-// between reaches no watch; the worker must stat once before it first waits.
+// The worker must stat before waiting to catch edits during the launch probe, before the watch is armed.
 #[test]
 fn an_input_edited_during_the_launch_probe_is_published() {
     if let Some(_fixture) = child_fixture() {

@@ -26,8 +26,6 @@ impl Sources {
                     filter: None,
                 }),
         );
-        // Moving the state directory may leave watches on its children attached to the old tree.
-        dirs.extend(self.omarchy.as_deref().and_then(DirWatch::file));
         dirs.sort();
         dirs.dedup();
         dirs

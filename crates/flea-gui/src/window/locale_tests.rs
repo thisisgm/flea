@@ -109,8 +109,7 @@ fn launch_uses_the_session_locale_only_without_omarchy_state() {
     fixture.cleanup();
 }
 
-// A switch whose new catalog is still being written is not stable yet, and the folders the old
-// language's watch covers never report the new one's later edits, so the worker must retry on the poll.
+// Poll until the new catalog settles because the old watch cannot see its edits.
 #[test]
 fn a_language_switch_lands_while_its_catalog_is_still_being_written() {
     let fixture = crate::dirwake::tests::scratch("locale-switch");

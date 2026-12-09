@@ -1,5 +1,4 @@
-//! The wake thread's contract: no tick while every folder is watched, a late folder through its parent
-//! and then without it, a repointed link, the tick while inotify cannot watch, and a drop ends it.
+//! Checks idle sleep, watch re-arming, timed fallback, and shutdown.
 use super::{start, start_with, DirWatch};
 use std::{sync::mpsc, time::Duration};
 
@@ -127,7 +126,7 @@ fn ends(woken: &mpsc::Receiver<()>) -> bool {
 }
 
 #[test]
-fn the_parent_watched_for_a_missing_folder_is_dropped_once_the_folder_exists() {
+fn ancestor_watches_ignore_unrelated_children_after_a_missing_folder_appears() {
     let fixture = scratch("unwatch");
     let root = fixture.path().to_path_buf();
     let dir = root.join("state/flea");
@@ -145,12 +144,12 @@ fn the_parent_watched_for_a_missing_folder_is_dropped_once_the_folder_exists() {
         "creating the folder must wake"
     );
     while woken.recv_timeout(QUIET).is_ok() {}
-    // The root was watched while the folder was missing; another app's file there must not wake now.
+    // Each ancestor should report only events for the next component of the watched path.
     std::fs::write(root.join("other-app.state"), "x").unwrap();
     std::fs::create_dir(root.join("state/other")).unwrap();
     assert!(
         woken.recv_timeout(QUIET).is_err(),
-        "a parent kept watched after its folder appeared"
+        "unrelated ancestor entries must not wake"
     );
     std::fs::write(dir.join("ui.json"), "{}").unwrap();
     assert!(
@@ -197,6 +196,36 @@ fn a_repointed_folder_link_follows_its_new_target() {
     );
 }
 
+#[test]
+fn replacing_a_plain_parent_rearms_the_watched_folder() {
+    let fixture = scratch("ancestor-rename");
+    let parent = fixture.path().join("state");
+    let dir = parent.join("flea");
+    std::fs::create_dir_all(&dir).unwrap();
+    let (send, woken) = mpsc::channel();
+    let _wake = start(
+        "test",
+        vec![dir.clone().into()],
+        UNREACHED_TICK,
+        move || send.send(()).is_ok(),
+    )
+    .unwrap();
+
+    std::fs::rename(&parent, parent.with_extension("old")).unwrap();
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("ui.json"), "{}").unwrap();
+    assert!(
+        woken.recv_timeout(GUARD).is_ok(),
+        "replacing a plain parent must wake before the fallback tick"
+    );
+    while woken.recv_timeout(QUIET).is_ok() {}
+    std::fs::write(dir.join("ui.json"), "{\"changed\":true}").unwrap();
+    assert!(
+        woken.recv_timeout(GUARD).is_ok(),
+        "writes in the replacement folder must wake after it is armed"
+    );
+}
+
 const TICK: Duration = Duration::from_millis(20);
 
 fn ticks(woken: &mpsc::Receiver<()>) -> bool {
@@ -223,6 +252,29 @@ fn a_folder_inotify_refuses_falls_back_to_the_tick_and_a_drop_still_ends_it() {
     if let Some((ticked, stopped)) = proof {
         assert!(ticked, "a refused watch must keep the tick");
         assert!(stopped, "dropping the handle must end a ticking thread");
+    }
+}
+
+#[test]
+fn a_refused_ancestor_watch_keeps_the_tick_for_an_accessible_child() {
+    use std::os::unix::fs::PermissionsExt;
+    let fixture = scratch("refused-ancestor");
+    let parent = fixture.path().join("state");
+    let child = parent.join("flea");
+    std::fs::create_dir_all(&child).unwrap();
+    std::fs::set_permissions(&parent, std::fs::Permissions::from_mode(0o300)).unwrap();
+    let proof = std::fs::read_dir(&parent).is_err().then(|| {
+        let accessible = std::fs::read_dir(&child).is_ok();
+        let (send, woken) = mpsc::channel();
+        let wake = start("test", vec![child.into()], TICK, move || {
+            send.send(()).is_ok()
+        });
+        (accessible, wake.is_ok() && ticks(&woken))
+    });
+    std::fs::set_permissions(&parent, std::fs::Permissions::from_mode(0o700)).unwrap();
+    if let Some((accessible, ticked)) = proof {
+        assert!(accessible, "the child must still be readable");
+        assert!(ticked, "the refused ancestor watch must keep the tick");
     }
 }
 
