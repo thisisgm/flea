@@ -1,18 +1,59 @@
 use std::fs::{self, DirBuilder, Metadata};
 use std::io;
+use std::os::fd::AsRawFd;
 use std::os::unix::fs::{DirBuilderExt, FileTypeExt, MetadataExt, PermissionsExt};
-use std::os::unix::net::UnixListener;
+use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 extern "C" {
     fn geteuid() -> u32;
     fn kill(pid: i32, signal: i32) -> i32;
+    fn getsockopt(fd: i32, level: i32, name: i32, value: *mut PeerCred, len: *mut u32) -> i32;
 }
 
 pub fn uid() -> u32 {
     // geteuid has no arguments or failure case.
     unsafe { geteuid() }
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+#[repr(C)]
+pub struct PeerCred {
+    pub pid: u32,
+    pub uid: u32,
+    pub gid: u32,
+}
+
+pub fn verify_peer(stream: &UnixStream) -> io::Result<PeerCred> {
+    const SOL_SOCKET: i32 = 1;
+    const SO_PEERCRED: i32 = 17;
+    let mut peer = PeerCred::default();
+    let expected = std::mem::size_of::<PeerCred>() as u32;
+    let mut len = expected;
+    // Linux writes struct ucred into the initialized buffer and reports its size in len.
+    let status = unsafe {
+        getsockopt(
+            stream.as_raw_fd(),
+            SOL_SOCKET,
+            SO_PEERCRED,
+            &mut peer,
+            &mut len,
+        )
+    };
+    if status != 0 {
+        return Err(io::Error::last_os_error());
+    }
+    if len != expected {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "invalid IPC peer credentials",
+        ));
+    }
+    if peer.uid != uid() {
+        return Err(refuse("IPC peer belongs to a different user"));
+    }
+    Ok(peer)
 }
 
 fn private(metadata: &Metadata) -> bool {

@@ -82,3 +82,102 @@ fn an_interrupted_read_is_retried() {
     let mut input = Interrupted(true, Cursor::new(b"one\n".as_slice()));
     assert_eq!(read_line(&mut input, 8).unwrap(), "one\n");
 }
+
+#[test]
+fn a_large_first_agent_frame_can_declare_its_version_after_params() {
+    let line = format!(
+        "{{\"params\":[\"{}\"],\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"agent.ping\"}}\n",
+        "x".repeat(REQUEST_LIMIT),
+    );
+    let mut cursor = Cursor::new(line.as_bytes());
+    let Incoming::Agent(Ok(request)) = read_incoming(&mut cursor) else {
+        panic!("agent request went to the legacy lane");
+    };
+    assert_eq!(request.method, "agent.ping");
+}
+
+#[test]
+fn a_legacy_call_is_rejected_when_its_key_follows_the_legacy_limit() {
+    let padding = " ".repeat(REQUEST_LIMIT);
+    let line = format!("{{{padding}\"call\":[\"flea\",\"path\"]}}\n");
+    let mut cursor = Cursor::new(line);
+    let Incoming::Legacy(Err(error)) = read_incoming(&mut cursor) else {
+        panic!("oversized legacy call was accepted");
+    };
+    assert!(is_long_line(&error));
+    assert!(cursor.position() as usize > REQUEST_LIMIT);
+}
+
+#[test]
+fn a_large_first_agent_frame_can_follow_an_early_call_or_show_key() {
+    for prefix in [r#""call":null"#, r#""show":false"#] {
+        let line = format!(
+            "{{{prefix},\"extra\":\"{}\",\"jsonrpc\":\"2.0\",\"method\":\"agent.ping\",\"id\":1}}\n",
+            "x".repeat(REQUEST_LIMIT),
+        );
+        let mut cursor = Cursor::new(line.as_bytes());
+        let Incoming::Agent(Ok(request)) = read_incoming(&mut cursor) else {
+            panic!("json-rpc request after {prefix} was rejected as legacy");
+        };
+        assert_eq!(request.method, "agent.ping");
+    }
+}
+
+#[test]
+fn nested_or_quoted_protocol_markers_keep_legacy_errors_and_calls() {
+    let line = "{\"call\":[\"flea\",\"path\",\"\\\"jsonrpc\\\":\\\"2.0\\\"\"]}\n";
+    let Incoming::Legacy(Ok(request)) = read_incoming(&mut Cursor::new(line)) else {
+        panic!("quoted data changed the protocol");
+    };
+    assert_eq!(Request::decode(line).unwrap(), request);
+
+    let line = "{\"call\":[\"flea\",\"path\",{\"jsonrpc\":\"2.0\"}]}\n";
+    let Incoming::Legacy(Err(error)) = read_incoming(&mut Cursor::new(line)) else {
+        panic!("nested object changed the protocol");
+    };
+    assert_eq!(error.to_string(), Request::decode(line).unwrap_err());
+
+    let line = format!(
+        "{{\"call\":[\"flea\",\"path\",\"{}\"]}}\n",
+        "x".repeat(REQUEST_LIMIT)
+    );
+    let mut cursor = Cursor::new(line);
+    let Incoming::Legacy(Err(error)) = read_incoming(&mut cursor) else {
+        panic!("oversized legacy call was accepted");
+    };
+    assert!(is_long_line(&error));
+    assert!(cursor.position() as usize > REQUEST_LIMIT);
+}
+
+#[test]
+fn a_partial_agent_frame_tells_a_reset_from_eof() {
+    struct Reset<'a>(Cursor<&'a [u8]>);
+    impl io::Read for Reset<'_> {
+        fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+            io::Read::read(&mut self.0, buf)
+        }
+    }
+    impl io::BufRead for Reset<'_> {
+        fn fill_buf(&mut self) -> io::Result<&[u8]> {
+            if self.0.position() as usize == self.0.get_ref().len() {
+                return Err(io::ErrorKind::ConnectionReset.into());
+            }
+            self.0.fill_buf()
+        }
+        fn consume(&mut self, used: usize) {
+            self.0.consume(used)
+        }
+    }
+    let partial = b"{\"jsonrpc\":\"2.0\",".as_slice();
+    let Incoming::Agent(Err(ReadError::Io(error))) =
+        read_incoming(&mut Reset(Cursor::new(partial)))
+    else {
+        panic!("a reset mid-frame was not an I/O error");
+    };
+    assert_eq!(error.kind(), io::ErrorKind::ConnectionReset);
+    let Incoming::Agent(Err(ReadError::Protocol(fault))) = read_incoming(&mut Cursor::new(partial))
+    else {
+        panic!("a partial frame at EOF was not a protocol fault");
+    };
+    assert_eq!(fault.error.code, agent_wire::PARSE_ERROR);
+}
