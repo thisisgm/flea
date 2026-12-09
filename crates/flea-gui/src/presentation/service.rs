@@ -279,6 +279,10 @@ mod tests {
             dir.join("fontconfig/conf.d/im.conf"),
             dir.join("toggles/window-opaque.lua"),
             dir.join("toggles/window-glassy.lua"),
+            dir.join("gtk-4.0/gtk.css"),
+            dir.join("gtk-4.0/colors.css"),
+            dir.join("gtk-4.0/dank-colors.css"),
+            dir.join("gtk-4.0/settings.ini"),
         ];
         let (service, _) = Service::start_with(
             Sources::at(inputs, dir.join("fc-match")),

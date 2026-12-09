@@ -71,6 +71,56 @@ impl Drop for Fixture {
 }
 
 #[test]
+fn session_messages_select_japanese_han_when_lc_time_is_c() {
+    let f = Fixture::new();
+    f.write("source/i18n/ja/flea.json", r#"{"folder.empty":"空のフォルダー"}"#);
+    let session = [("LANG", "en_US.UTF-8"), ("LC_MESSAGES", "ja_JP.UTF-8"), ("LC_TIME", "C")]
+        .into_iter().map(|(key, value)| (key.to_owned(), value.to_owned())).collect();
+    let i = I18n::load_with_session(f.paths(), session);
+    assert_eq!(i.language(), "ja");
+    assert_eq!(i.locale().glibc_locale, "ja_JP.UTF-8");
+    assert_eq!(i.locale().time_locale.as_deref(), Some("C"));
+}
+
+#[test]
+fn standalone_shared_labels_are_translated_and_omarchy_keeps_its_words() {
+    let f = Fixture::new();
+    f.write("source/i18n/de/flea.json", include_str!("../../i18n/de/flea.json"));
+    f.write("config/omarchy/language", "de");
+    let session = vec![("LANG".into(), "de_DE.UTF-8".into())];
+    let standalone = I18n::load_with_session(f.paths(), session.clone());
+    assert_eq!(standalone.language(), "de");
+    assert_eq!(standalone.tr("dialogs.file.cancel"), "Abbrechen");
+    assert_eq!(standalone.tr("dialogs.file.apply"), "Anwenden");
+    assert_eq!(standalone.tr("omarchy:keybindings.Mute"), "Stummschalten");
+
+    let missing_registry = I18n::load_for_session(f.paths(), None);
+    assert_eq!(missing_registry.language(), "en");
+    assert_eq!(missing_registry.tr("dialogs.file.cancel"), "Cancel");
+
+    f.registry();
+    f.write("omarchy/default/i18n/en/shell.json", r#"{"common.cancel":"Cancel"}"#);
+    f.write("omarchy/default/i18n/de/shell.json", r#"{"common.cancel":"Verwerfen"}"#);
+    let omarchy = I18n::load_with_session(f.paths(), session);
+    assert_eq!(omarchy.language(), "de");
+    assert_eq!(omarchy.tr("dialogs.file.cancel"), "Verwerfen");
+    assert_eq!(omarchy.tr("dialogs.file.apply"), "Apply");
+}
+
+#[test]
+fn standalone_shared_labels_cover_every_shipped_translation() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("i18n");
+    for locale in locale::from_catalogs(&[root]).into_iter().filter(|l| l.code != "en") {
+        let words = desktop_words::for_locale(&locale.code).unwrap_or_else(|| panic!("{}", locale.code));
+        assert_eq!(words.len(), OMARCHY_ENGLISH.len(), "{}", locale.code);
+        for (reference, _) in OMARCHY_ENGLISH {
+            assert!(desktop_words::word(&locale.code, reference).is_some_and(|word| !word.trim().is_empty()),
+                "{}:{reference}", locale.code);
+        }
+    }
+}
+
+#[test]
 fn missing_or_unknown_language_is_english_and_missing_keys_stay_identifiable() {
     let f = Fixture::new();
     f.registry();
@@ -200,7 +250,7 @@ fn omarchy_references_draw_english_words_without_omarchy_catalogs() {
     assert_eq!(english.matches("\"omarchy:").count(), OMARCHY_REFERENCES.len(), "every omarchy: reference is pinned here");
     let f = Fixture::new();
     f.write("config/omarchy/language", "de");
-    // No Omarchy root at all, as on 4.0.x: no locales.json, so the roster is English only and the locale stays en.
+    // No registry or standalone translations in the fixture, so the locale stays en.
     let i = I18n::load(f.paths());
     assert_eq!(i.language(), "en");
     for (key, word) in OMARCHY_REFERENCES {
@@ -305,3 +355,41 @@ fn dates_keep_fixed_fields_and_use_digits_without_mutating_global_locale() {
 
 #[path = "test_contracts.rs"]
 mod contracts;
+
+#[test]
+fn without_omarchy_the_shipped_catalogs_and_the_session_language_choose() {
+    let f = Fixture::new();
+    f.write("source/i18n/es-MX/flea.json", r#"{"folder.empty":"Carpeta vacía"}"#);
+    f.write("source/i18n/bn/flea.json", r#"{"folder.empty":"খালি"}"#);
+    let mut paths = f.paths();
+    paths.omarchy = f.path("no-omarchy");
+    let session = |lang: &str| vec![("LANG".to_owned(), lang.to_owned())];
+    let i = I18n::load_with_session(paths.clone(), session("es_ES.UTF-8"));
+    assert_eq!(i.roster().iter().map(|l| l.code.as_str()).collect::<Vec<_>>(), ["en", "bn", "es-MX"]);
+    assert_eq!(i.language(), "es-MX");
+    assert_eq!(i.tr("folder.empty"), "Carpeta vacía");
+    assert_eq!(i.locale().format_locale, "es-ES");
+    // Formatting follows the chosen locale: Bengali draws its own digits, as Omarchy's roster gives them.
+    let bengali = I18n::load_with_session(paths.clone(), session("bn_BD.UTF-8"));
+    assert_eq!(bengali.language(), "bn");
+    assert_eq!(bengali.locale().localize_number("12"), "\u{09e7}\u{09e8}");
+    // C names no language, so English stays.
+    assert_eq!(I18n::load_with_session(paths, session("C.UTF-8")).language(), "en");
+}
+
+#[test]
+fn without_omarchy_its_language_file_is_ignored_and_a_new_catalog_is_seen() {
+    let f = Fixture::new();
+    f.write("source/i18n/fa/flea.json", r#"{"folder.empty":"خالی"}"#);
+    f.write("config/omarchy/language", "fa");
+    let mut paths = f.paths();
+    paths.omarchy = f.path("no-omarchy");
+    let mut i = I18n::load_with_session(paths, vec![("LANG".to_owned(), "C.UTF-8".to_owned())]);
+    // Omarchy's language file asks for Persian, but without Omarchy's roster the session decides.
+    assert_eq!(i.language(), "en");
+    assert!(i.roster().iter().any(|l| l.code == "fa" && l.right_to_left && l.zero_digit == '\u{06f0}'));
+    assert!(!i.roster().iter().any(|l| l.code == "de"));
+    f.write("installed/i18n/de/flea.json", r#"{"folder.empty":"Leer"}"#);
+    assert!(i.poll_changed());
+    assert!(i.roster().iter().any(|l| l.code == "de"));
+}

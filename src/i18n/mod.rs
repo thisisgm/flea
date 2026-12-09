@@ -1,5 +1,6 @@
 //! Shared catalogs and locale formatting; callers drive poll_changed from their own event loop.
 mod catalog;
+mod desktop_words;
 mod document;
 mod format;
 mod locale;
@@ -93,6 +94,9 @@ pub struct I18n {
     watched: Vec<(PathBuf, Option<Stamp>)>,
     language_text: Option<String>,
     paragraphs: bool,
+    // An Omarchy session uses its own settings even while the registry is missing.
+    session: Option<Vec<(String, String)>>,
+    standalone: bool,
 }
 
 impl Default for I18n {
@@ -101,12 +105,27 @@ impl Default for I18n {
 
 impl I18n {
     pub fn load(paths: Paths) -> Self {
+        let omarchy = env_path("HOME").is_some_and(|home| home.join(".local/state/omarchy").is_dir());
+        let session = (!omarchy).then(|| locale::SESSION_KEYS.iter()
+            .filter_map(|key| Some(((*key).to_owned(), std::env::var(key).ok()?)))
+            .collect());
+        Self::load_for_session(paths, session)
+    }
+
+    /// `load` with the session locale given, so a test never touches the process environment.
+    pub fn load_with_session(paths: Paths, session: Vec<(String, String)>) -> Self {
+        Self::load_for_session(paths, Some(session))
+    }
+
+    fn load_for_session(paths: Paths, session: Option<Vec<(String, String)>>) -> Self {
         let mut result = Self {
             paths, roster: Vec::new(), locale: Locale::default(),
             english: Catalog::new(), translated: Catalog::new(),
             omarchy_english: HashMap::new(), omarchy_translated: HashMap::new(), watched: Vec::new(),
             paragraphs: false,
             language_text: None,
+            session,
+            standalone: false,
         };
         result.reload();
         result
@@ -137,6 +156,11 @@ impl I18n {
         }
         for catalog in std::iter::once(&self.translated).chain(self.omarchy_translated.values()) {
             catalog.values().for_each(|value| walk(value, &mut chars));
+        }
+        if let Some(words) = self.standalone.then(|| desktop_words::for_locale(self.language())).flatten() {
+            for (_, value) in words {
+                walk(value, &mut chars);
+            }
         }
         chars.into_iter().collect()
     }
@@ -202,6 +226,7 @@ impl I18n {
             self.omarchy_english.get(kind)?, self.omarchy_translated.get(kind)?,
             key, self.language(), count,
         )
+        .or_else(|| self.standalone.then(|| desktop_words::word(self.language(), reference)).flatten())
         .or_else(|| OMARCHY_ENGLISH.iter().find(|(name, _)| *name == reference).map(|(_, word)| *word))
     }
 
@@ -252,9 +277,33 @@ impl I18n {
         // Stamp before reading so a concurrent edit remains visible to the next poll.
         let language_file = self.watch(self.paths.language_file.clone());
         let registry = self.watch(self.paths.omarchy.join("default/i18n/locales.json"));
-        self.roster = locale::parse(&catalog::read(&registry).unwrap_or_default(), &registry);
+        // Omarchy's roster and language file name the language; without Omarchy, Flea's own
+        // catalogs and the session's locale do.
+        let registry_text = catalog::read(&registry);
+        self.standalone = registry_text.is_none() && self.session.is_some();
+        self.roster = if self.standalone {
+            // Adding or removing a catalog changes the stamp of its root or language folder.
+            for root in self.paths.catalogs.clone() {
+                let entries: Vec<PathBuf> = std::fs::read_dir(self.watch(root)).into_iter().flatten().flatten()
+                    .map(|entry| entry.path()).filter(|path| path.is_dir()).collect();
+                for entry in entries {
+                    self.watch(entry);
+                }
+            }
+            locale::from_catalogs(&self.paths.catalogs)
+        } else {
+            locale::parse(registry_text.as_deref().unwrap_or_default(), &registry)
+        };
         self.language_text = catalog::read(&language_file);
-        let code = language_code(self.language_text.as_deref().unwrap_or_default());
+        let session;
+        let code = if let Some(values) = self.session.as_ref().filter(|_| self.standalone) {
+            let get = |key: &str| values.iter().find(|(k, _)| k == key).map(|(_, v)| v.clone());
+            session = locale::pick_from_session(&mut self.roster, get).unwrap_or_default();
+            session.as_str()
+        } else {
+            // A missing language file means English.
+            language_code(self.language_text.as_deref().unwrap_or_default())
+        };
         self.locale = self.roster.iter().find(|l| l.code == code).cloned()
             .unwrap_or_else(|| self.roster.iter().find(|l| l.code == "en").unwrap().clone());
         let code = self.locale.code.clone();

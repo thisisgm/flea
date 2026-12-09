@@ -1,6 +1,7 @@
 //! Desktop application icon lookup, called only on a worker before an icon reaches the painter.
 use std::collections::{HashMap, HashSet};
 use std::ffi::OsString;
+use std::io::Read;
 use std::path::{Component, Path, PathBuf};
 
 const MAX_VISITED_THEMES: usize = 64;
@@ -19,35 +20,39 @@ impl Icons {
             .filter(|s| Path::new(s).is_absolute())
             .map(PathBuf::from)
             .or_else(|| home.as_ref().map(|p| p.join(".config")));
-        let theme = std::env::var("QS_ICON_THEME")
-            .ok()
-            .filter(|s| !s.trim().is_empty())
-            .or_else(|| {
-                home.as_ref().and_then(|p| {
-                    std::fs::read_to_string(
-                        p.join(".local/state/omarchy/current/theme/icons.theme"),
-                    )
-                    .ok()
-                })
-            })
-            .filter(|s| !s.trim().is_empty())
-            .or_else(|| {
-                config
-                    .and_then(|p| std::fs::read_to_string(p.join("gtk-3.0/settings.ini")).ok())
-                    .and_then(|text| {
-                        key(&ini(&text), "Settings", "gtk-icon-theme-name").map(str::to_owned)
-                    })
-            })
-            .filter(|s| !s.trim().is_empty())
-            .unwrap_or_else(|| "hicolor".into())
-            .trim()
-            .to_string();
+        let explicit = std::env::var("QS_ICON_THEME").ok();
+        let theme = Self::session_theme(explicit, home.as_deref(), config.as_deref());
         Self::from_data(
             &theme,
             home.as_deref(),
             std::env::var_os("XDG_DATA_HOME").as_deref(),
             std::env::var_os("XDG_DATA_DIRS").as_deref(),
         )
+    }
+
+    fn session_theme(explicit: Option<String>, home: Option<&Path>, config: Option<&Path>) -> String {
+        let nonblank = |value: &String| !value.trim().is_empty();
+        let omarchy = home.map(|home| home.join(".local/state/omarchy"));
+        explicit
+            .filter(nonblank)
+            .or_else(|| {
+                let text = std::fs::read_to_string(omarchy.as_ref()?.join("current/theme/icons.theme"));
+                text.ok().filter(nonblank)
+            })
+            .or_else(|| {
+                let text = std::fs::read_to_string(config?.join("gtk-3.0/settings.ini")).ok()?;
+                key(&ini(&text), "Settings", "gtk-icon-theme-name").map(str::to_owned)
+            })
+            .filter(nonblank)
+            .or_else(|| {
+                if omarchy.as_deref().is_some_and(Path::is_dir) {
+                    return None;
+                }
+                let config = config?;
+                desktop_theme(&config.join("gtk-4.0/settings.ini"), "Settings", "gtk-icon-theme-name")
+                    .or_else(|| desktop_theme(&config.join("kdeglobals"), "Icons", "Theme"))
+            })
+            .map_or_else(|| "hicolor".into(), |theme| theme.trim().to_owned())
     }
 
     pub fn from_data(
@@ -178,6 +183,19 @@ impl Icons {
             .map(str::trim)
             .find_map(|parent| self.inherit(name, size, scale, parent, seen))
     }
+}
+
+fn desktop_theme(path: &Path, section: &str, setting: &str) -> Option<String> {
+    const CAP: u64 = 65536;
+    let file = crate::backend::regfile::open_regular(path)?;
+    let mut text = String::new();
+    file.take(CAP + 1).read_to_string(&mut text).ok()?;
+    if text.len() as u64 > CAP {
+        return None;
+    }
+    key(&ini(&text), section, setting)
+        .filter(|theme| component(theme))
+        .map(str::to_owned)
 }
 
 type Ini = HashMap<String, HashMap<String, String>>;

@@ -1,0 +1,394 @@
+{
+  "ar": {
+    "shell.common.cancel": "إلغاء",
+    "shell.common.apply": "تطبيق",
+    "shell.network.passphrase": "عبارة المرور",
+    "shell.dock.open": "فتح",
+    "keybindings.Network": "الشبكة",
+    "keybindings.Mute": "كتم الصوت"
+  },
+  "bg": {
+    "shell.common.cancel": "Отказ",
+    "shell.common.apply": "Прилагане",
+    "shell.network.passphrase": "Парола",
+    "shell.dock.open": "Отваряне",
+    "keybindings.Network": "Мрежа",
+    "keybindings.Mute": "Заглушаване"
+  },
+  "bn": {
+    "shell.common.cancel": "বাতিল",
+    "shell.common.apply": "প্রয়োগ",
+    "shell.network.passphrase": "পাসফ্রেজ",
+    "shell.dock.open": "খুলুন",
+    "keybindings.Network": "নেটওয়ার্ক",
+    "keybindings.Mute": "শব্দ বন্ধ করুন"
+  },
+  "ca": {
+    "shell.common.cancel": "Cancel·la",
+    "shell.common.apply": "Aplica",
+    "shell.network.passphrase": "Frase de pas",
+    "shell.dock.open": "Obre",
+    "keybindings.Network": "Xarxa",
+    "keybindings.Mute": "Silencia"
+  },
+  "cs": {
+    "shell.common.cancel": "Zrušit",
+    "shell.common.apply": "Použít",
+    "shell.network.passphrase": "Heslová fráze",
+    "shell.dock.open": "Otevřít",
+    "keybindings.Network": "Síť",
+    "keybindings.Mute": "Ztlumit"
+  },
+  "da": {
+    "shell.common.cancel": "Annuller",
+    "shell.common.apply": "Anvend",
+    "shell.network.passphrase": "Adgangssætning",
+    "shell.dock.open": "Åbn",
+    "keybindings.Network": "Netværk",
+    "keybindings.Mute": "Slå lyd fra"
+  },
+  "de": {
+    "shell.common.cancel": "Abbrechen",
+    "shell.common.apply": "Anwenden",
+    "shell.network.passphrase": "Passphrase",
+    "shell.dock.open": "Öffnen",
+    "keybindings.Network": "Netzwerk",
+    "keybindings.Mute": "Stummschalten"
+  },
+  "el": {
+    "shell.common.cancel": "Ακύρωση",
+    "shell.common.apply": "Εφαρμογή",
+    "shell.network.passphrase": "Φράση πρόσβασης",
+    "shell.dock.open": "Άνοιγμα",
+    "keybindings.Network": "Δίκτυο",
+    "keybindings.Mute": "Σίγαση"
+  },
+  "es-MX": {
+    "shell.common.cancel": "Cancelar",
+    "shell.common.apply": "Aplicar",
+    "shell.network.passphrase": "Frase de contraseña",
+    "shell.dock.open": "Abrir",
+    "keybindings.Network": "Red",
+    "keybindings.Mute": "Silenciar"
+  },
+  "et": {
+    "shell.common.cancel": "Loobu",
+    "shell.common.apply": "Rakenda",
+    "shell.network.passphrase": "Paroolifraas",
+    "shell.dock.open": "Ava",
+    "keybindings.Network": "Võrk",
+    "keybindings.Mute": "Vaigista"
+  },
+  "fa": {
+    "shell.common.cancel": "لغو",
+    "shell.common.apply": "اعمال",
+    "shell.network.passphrase": "عبارت عبور",
+    "shell.dock.open": "باز کردن",
+    "keybindings.Network": "شبکه",
+    "keybindings.Mute": "بی‌صدا کردن"
+  },
+  "fi": {
+    "shell.common.cancel": "Peruuta",
+    "shell.common.apply": "Käytä",
+    "shell.network.passphrase": "Tunnuslause",
+    "shell.dock.open": "Avaa",
+    "keybindings.Network": "Verkko",
+    "keybindings.Mute": "Mykistä"
+  },
+  "fil": {
+    "shell.common.cancel": "Kanselahin",
+    "shell.common.apply": "Ilapat",
+    "shell.network.passphrase": "Pariralang panseguridad",
+    "shell.dock.open": "Buksan",
+    "keybindings.Network": "Network",
+    "keybindings.Mute": "I-mute"
+  },
+  "fr": {
+    "shell.common.cancel": "Annuler",
+    "shell.common.apply": "Appliquer",
+    "shell.network.passphrase": "Phrase secrète",
+    "shell.dock.open": "Ouvrir",
+    "keybindings.Network": "Réseau",
+    "keybindings.Mute": "Couper le son"
+  },
+  "ga": {
+    "shell.common.cancel": "Cealaigh",
+    "shell.common.apply": "Cuir i bhfeidhm",
+    "shell.network.passphrase": "Frása faire",
+    "shell.dock.open": "Oscail",
+    "keybindings.Network": "Líonra",
+    "keybindings.Mute": "Balbhaigh"
+  },
+  "he": {
+    "shell.common.cancel": "ביטול",
+    "shell.common.apply": "החל",
+    "shell.network.passphrase": "ביטוי סיסמה",
+    "shell.dock.open": "פתיחה",
+    "keybindings.Network": "רשת",
+    "keybindings.Mute": "השתקה"
+  },
+  "hi": {
+    "shell.common.cancel": "रद्द करें",
+    "shell.common.apply": "लागू करें",
+    "shell.network.passphrase": "पासफ़्रेज़",
+    "shell.dock.open": "खोलें",
+    "keybindings.Network": "नेटवर्क",
+    "keybindings.Mute": "म्यूट करें"
+  },
+  "hr": {
+    "shell.common.cancel": "Odustani",
+    "shell.common.apply": "Primijeni",
+    "shell.network.passphrase": "Pristupni izraz",
+    "shell.dock.open": "Otvori",
+    "keybindings.Network": "Mreža",
+    "keybindings.Mute": "Utišaj"
+  },
+  "hu": {
+    "shell.common.cancel": "Mégse",
+    "shell.common.apply": "Alkalmaz",
+    "shell.network.passphrase": "Jelmondat",
+    "shell.dock.open": "Megnyitás",
+    "keybindings.Network": "Hálózat",
+    "keybindings.Mute": "Némítás"
+  },
+  "id": {
+    "shell.common.cancel": "Batal",
+    "shell.common.apply": "Terapkan",
+    "shell.network.passphrase": "Frasa sandi",
+    "shell.dock.open": "Buka",
+    "keybindings.Network": "Jaringan",
+    "keybindings.Mute": "Bisukan"
+  },
+  "is": {
+    "shell.common.cancel": "Hætta við",
+    "shell.common.apply": "Virkja",
+    "shell.network.passphrase": "Lykilsetning",
+    "shell.dock.open": "Opna",
+    "keybindings.Network": "Netkerfi",
+    "keybindings.Mute": "Slökkva á hljóði"
+  },
+  "it": {
+    "shell.common.cancel": "Annulla",
+    "shell.common.apply": "Applica",
+    "shell.network.passphrase": "Frase segreta",
+    "shell.dock.open": "Apri",
+    "keybindings.Network": "Rete",
+    "keybindings.Mute": "Disattiva audio"
+  },
+  "ja": {
+    "shell.common.cancel": "キャンセル",
+    "shell.common.apply": "適用",
+    "shell.network.passphrase": "パスフレーズ",
+    "shell.dock.open": "開く",
+    "keybindings.Network": "ネットワーク",
+    "keybindings.Mute": "ミュート"
+  },
+  "ko": {
+    "shell.common.cancel": "취소",
+    "shell.common.apply": "적용",
+    "shell.network.passphrase": "암호 문구",
+    "shell.dock.open": "열기",
+    "keybindings.Network": "네트워크",
+    "keybindings.Mute": "음소거"
+  },
+  "lt": {
+    "shell.common.cancel": "Atšaukti",
+    "shell.common.apply": "Taikyti",
+    "shell.network.passphrase": "Slaptafrazė",
+    "shell.dock.open": "Atverti",
+    "keybindings.Network": "Tinklas",
+    "keybindings.Mute": "Nutildyti"
+  },
+  "lv": {
+    "shell.common.cancel": "Atcelt",
+    "shell.common.apply": "Lietot",
+    "shell.network.passphrase": "Paroles frāze",
+    "shell.dock.open": "Atvērt",
+    "keybindings.Network": "Tīkls",
+    "keybindings.Mute": "Izslēgt skaņu"
+  },
+  "ms": {
+    "shell.common.cancel": "Batal",
+    "shell.common.apply": "Gunakan",
+    "shell.network.passphrase": "Frasa laluan",
+    "shell.dock.open": "Buka",
+    "keybindings.Network": "Rangkaian",
+    "keybindings.Mute": "Senyapkan"
+  },
+  "nl": {
+    "shell.common.cancel": "Annuleren",
+    "shell.common.apply": "Toepassen",
+    "shell.network.passphrase": "Wachtwoordzin",
+    "shell.dock.open": "Openen",
+    "keybindings.Network": "Netwerk",
+    "keybindings.Mute": "Dempen"
+  },
+  "no": {
+    "shell.common.cancel": "Avbryt",
+    "shell.common.apply": "Bruk",
+    "shell.network.passphrase": "Passordfrase",
+    "shell.dock.open": "Åpne",
+    "keybindings.Network": "Nettverk",
+    "keybindings.Mute": "Demp lyd"
+  },
+  "pl": {
+    "shell.common.cancel": "Anuluj",
+    "shell.common.apply": "Zastosuj",
+    "shell.network.passphrase": "Hasło",
+    "shell.dock.open": "Otwórz",
+    "keybindings.Network": "Sieć",
+    "keybindings.Mute": "Wycisz"
+  },
+  "pt": {
+    "shell.common.cancel": "Cancelar",
+    "shell.common.apply": "Aplicar",
+    "shell.network.passphrase": "Frase-passe",
+    "shell.dock.open": "Abrir",
+    "keybindings.Network": "Rede",
+    "keybindings.Mute": "Silenciar"
+  },
+  "pt-BR": {
+    "shell.common.cancel": "Cancelar",
+    "shell.common.apply": "Aplicar",
+    "shell.network.passphrase": "Frase secreta",
+    "shell.dock.open": "Abrir",
+    "keybindings.Network": "Rede",
+    "keybindings.Mute": "Silenciar"
+  },
+  "ro": {
+    "shell.common.cancel": "Anulează",
+    "shell.common.apply": "Aplică",
+    "shell.network.passphrase": "Frază de acces",
+    "shell.dock.open": "Deschide",
+    "keybindings.Network": "Rețea",
+    "keybindings.Mute": "Dezactivează sunetul"
+  },
+  "ru": {
+    "shell.common.cancel": "Отмена",
+    "shell.common.apply": "Применить",
+    "shell.network.passphrase": "Парольная фраза",
+    "shell.dock.open": "Открыть",
+    "keybindings.Network": "Сеть",
+    "keybindings.Mute": "Выключить звук"
+  },
+  "si": {
+    "shell.common.cancel": "අවලංගු කරන්න",
+    "shell.common.apply": "යොදන්න",
+    "shell.network.passphrase": "මුරවැකිය",
+    "shell.dock.open": "විවෘත කරන්න",
+    "keybindings.Network": "ජාලය",
+    "keybindings.Mute": "නිහඬ කරන්න"
+  },
+  "sk": {
+    "shell.common.cancel": "Zrušiť",
+    "shell.common.apply": "Použiť",
+    "shell.network.passphrase": "Prístupová fráza",
+    "shell.dock.open": "Otvoriť",
+    "keybindings.Network": "Sieť",
+    "keybindings.Mute": "Stlmiť"
+  },
+  "sl": {
+    "shell.common.cancel": "Prekliči",
+    "shell.common.apply": "Uporabi",
+    "shell.network.passphrase": "Geslo",
+    "shell.dock.open": "Odpri",
+    "keybindings.Network": "Omrežje",
+    "keybindings.Mute": "Utišaj"
+  },
+  "sr": {
+    "shell.common.cancel": "Откажи",
+    "shell.common.apply": "Примени",
+    "shell.network.passphrase": "Приступна фраза",
+    "shell.dock.open": "Отвори",
+    "keybindings.Network": "Мрежа",
+    "keybindings.Mute": "Утишај"
+  },
+  "sv": {
+    "shell.common.cancel": "Avbryt",
+    "shell.common.apply": "Verkställ",
+    "shell.network.passphrase": "Lösenfras",
+    "shell.dock.open": "Öppna",
+    "keybindings.Network": "Nätverk",
+    "keybindings.Mute": "Stäng av ljudet"
+  },
+  "sw": {
+    "shell.common.cancel": "Ghairi",
+    "shell.common.apply": "Tekeleza",
+    "shell.network.passphrase": "Kauli ya siri",
+    "shell.dock.open": "Fungua",
+    "keybindings.Network": "Mtandao",
+    "keybindings.Mute": "Nyamazisha"
+  },
+  "ta": {
+    "shell.common.cancel": "ரத்துசெய்",
+    "shell.common.apply": "பயன்படுத்து",
+    "shell.network.passphrase": "கடவுச்சொற்றொடர்",
+    "shell.dock.open": "திற",
+    "keybindings.Network": "பிணையம்",
+    "keybindings.Mute": "ஒலியை நிறுத்து"
+  },
+  "th": {
+    "shell.common.cancel": "ยกเลิก",
+    "shell.common.apply": "นำไปใช้",
+    "shell.network.passphrase": "วลีรหัสผ่าน",
+    "shell.dock.open": "เปิด",
+    "keybindings.Network": "เครือข่าย",
+    "keybindings.Mute": "ปิดเสียง"
+  },
+  "tr": {
+    "shell.common.cancel": "İptal",
+    "shell.common.apply": "Uygula",
+    "shell.network.passphrase": "Parola",
+    "shell.dock.open": "Aç",
+    "keybindings.Network": "Ağ",
+    "keybindings.Mute": "Sesi kapat"
+  },
+  "uk": {
+    "shell.common.cancel": "Скасувати",
+    "shell.common.apply": "Застосувати",
+    "shell.network.passphrase": "Парольна фраза",
+    "shell.dock.open": "Відкрити",
+    "keybindings.Network": "Мережа",
+    "keybindings.Mute": "Вимкнути звук"
+  },
+  "ur": {
+    "shell.common.cancel": "منسوخ کریں",
+    "shell.common.apply": "لاگو کریں",
+    "shell.network.passphrase": "پاس فریز",
+    "shell.dock.open": "کھولیں",
+    "keybindings.Network": "نیٹ ورک",
+    "keybindings.Mute": "آواز بند کریں"
+  },
+  "uz": {
+    "shell.common.cancel": "Bekor qilish",
+    "shell.common.apply": "Qo‘llash",
+    "shell.network.passphrase": "Parol iborasi",
+    "shell.dock.open": "Ochish",
+    "keybindings.Network": "Tarmoq",
+    "keybindings.Mute": "Ovozni o‘chirish"
+  },
+  "vi": {
+    "shell.common.cancel": "Hủy",
+    "shell.common.apply": "Áp dụng",
+    "shell.network.passphrase": "Cụm mật khẩu",
+    "shell.dock.open": "Mở",
+    "keybindings.Network": "Mạng",
+    "keybindings.Mute": "Tắt tiếng"
+  },
+  "zh-CN": {
+    "shell.common.cancel": "取消",
+    "shell.common.apply": "应用",
+    "shell.network.passphrase": "口令",
+    "shell.dock.open": "打开",
+    "keybindings.Network": "网络",
+    "keybindings.Mute": "静音"
+  },
+  "zh-TW": {
+    "shell.common.cancel": "取消",
+    "shell.common.apply": "套用",
+    "shell.network.passphrase": "通關密語",
+    "shell.dock.open": "開啟",
+    "keybindings.Network": "網路",
+    "keybindings.Mute": "靜音"
+  }
+}
