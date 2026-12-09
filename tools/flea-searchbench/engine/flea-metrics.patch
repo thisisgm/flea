@@ -25,7 +25,7 @@
 +                let query = crate::json::field_str(line, "query").unwrap_or_default();
 +                let target = crate::json::field_str(line, "target").unwrap_or_default();
 +                if let Some(answer) = session.query(gen, &query, count) {
-+                    let rank = answer.rows.iter().position(|(path, _)| path == &target).map_or(0, |rank| rank + 1);
++                    let rank = answer.rows.iter().position(|(path, _, _)| path == &target).map_or(0, |rank| rank + 1);
 +                    writeln!(out, r#"{{"t":"rank","gen":{},"rank":{},"n":{},"complete":{}}}"#, gen, rank, answer.total, answer.rows.len() == answer.total).ok();
 +                    out.flush().ok();
 +                }
