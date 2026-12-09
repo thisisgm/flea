@@ -122,6 +122,10 @@ jobs:
           mapfile -t py_files <<< "$py_list"
           python3 -m py_compile "${py_files[@]}"
 
+      - name: PR policy tests
+        if: needs.changes.outputs.scripts == 'true'
+        run: python3 -B -m unittest discover -s tests -p 'test_pr_policy*.py' -v
+
       - name: ShellCheck
         if: needs.changes.outputs.scripts == 'true'
         run: |

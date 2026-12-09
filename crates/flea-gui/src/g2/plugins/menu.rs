@@ -72,50 +72,6 @@ impl Shell {
         })
     }
 
-    pub(crate) fn plugin_menu_items(
-        &self,
-        side: usize,
-        background: bool,
-    ) -> Option<Vec<plugins::Item>> {
-        if background {
-            return Some(Vec::new());
-        }
-        let capture = self
-            .menu
-            .captured
-            .as_ref()
-            .filter(|c| c.side == side && !c.background)?;
-        let host = self.panes.get(side)?.as_ref()?;
-        if capture.identity != self.menu_identity() || capture.rows.len() > super::limits::SELECTION
-        {
-            return None;
-        }
-        if let Some(items) = self.captured_plugin_items(side, capture.id) {
-            return Some(items);
-        }
-        capture
-            .rows
-            .iter()
-            .map(|&index| {
-                let row = host.pane.held.row(index)?;
-                Some(plugins::Item {
-                    folder: row.dir,
-                    mime: if row.dir {
-                        "inode/directory".into()
-                    } else {
-                        self.menu
-                            .plugin_runtime
-                            .mimes
-                            .as_ref()
-                            .and_then(|db| db.lookup(&row.name))
-                            .unwrap_or("application/octet-stream")
-                            .into()
-                    },
-                })
-            })
-            .collect()
-    }
-
     pub(crate) fn plugin_action_rows(
         &self,
         side: usize,
@@ -127,9 +83,18 @@ impl Shell {
         };
         let contributions: Vec<_> = self
             .declared_menu_plugins("menu-action")
-            .flat_map(|p| contributions::menu_actions(&p.manifest).unwrap_or_default())
+            .flat_map(|p| {
+                contributions::menu_actions_with_settings(&p.manifest, &p.settings)
+                    .unwrap_or_default()
+            })
             .collect();
-        let shown = plugins::eligible(&contributions, background, &items)
+        let folder = self
+            .menu
+            .captured
+            .as_ref()
+            .filter(|capture| capture.side == side && capture.background)
+            .map_or("", |capture| capture.path.as_str());
+        let shown = plugins::eligible(&contributions, background, &items, folder)
             .into_iter()
             .filter(|c| {
                 c.when.mime.is_empty() || background || self.menu.plugin_runtime.mimes.is_some()

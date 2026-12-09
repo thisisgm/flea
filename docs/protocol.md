@@ -152,7 +152,9 @@ atomic. Omitting `menuId` preserves the existing keyboard and protocol entry pat
 from the active listing. A Columns neighbour menu instead sends explicit absolute `paths` and
 `cursorPath`, without navigating or changing that listing. Both forms accept the active `listing`
 stamp and return `count`, `modes` (complete mode bits), and `kinds`, an array of each captured item's own file
-type bits in request order, including symlinks without following them. `prepareDelete` with that
+type bits in request order, including symlinks without following them. For up to 512 items,
+the reply also includes `names` (basenames) and `paths` (exact absolute paths) in that order.
+`prepareDelete` with that
 `id` reviews the captured trees and returns a
 fresh `token`, selected `count`, and total `bytes`. `checkDelete` with the `id` and `token` returns
 `valid` without mutating files. A changed set requires `refreshDelete`: it reviews only the same
