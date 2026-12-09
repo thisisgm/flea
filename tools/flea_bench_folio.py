@@ -12,15 +12,17 @@ import sys
 UPSTREAM = "https://github.com/omacom/folio"
 COLLISION = "expected omacom/folio, the Omarchy file manager"
 VIEWS = ("columns", "list", "grid")
+PROBE_TIMEOUT_SECONDS = 10
 PROCESS_ERRORS = (OSError, subprocess.SubprocessError)
 
 
 def run(argv):
-    return subprocess.run(argv, capture_output=True, text=True, timeout=10,
+    return subprocess.run(argv, capture_output=True, text=True, timeout=PROBE_TIMEOUT_SECONDS,
                           env=dict(os.environ, LC_ALL="C.UTF-8", LANGUAGE=""))
 
 
 def field(output, name):
+    # Sample pacman -Qi field: URL            : https://github.com/omacom/folio
     match = re.search(rf"^{name}[ \t]*:[ \t]*([^\n]+)$", output, re.M)
     return match[1].strip() if match else ""
 
@@ -30,6 +32,7 @@ def upstream_url(url):
 
 
 def package_owner(result):
+    # Sample pacman -Qo output: /usr/bin/folio is owned by folio 0.8.6-1
     match = re.fullmatch(r".+ is owned by (\S+) (\S+)", result.stdout.strip())
     return match.groups() if result.returncode == 0 and match else None
 
@@ -78,6 +81,7 @@ def identity(binary, source=None, query=run):
         if installed.returncode or installed.stdout.strip().split() != [name, version]:
             raise ValueError(f"Folio package version changed during provenance check: {name}")
     help_result = query([str(binary), "--help"])
+    # Sample help line: "       folio chooser"
     if help_result.returncode or not any(line.strip() == "folio chooser" for line in
                                          (help_result.stdout + help_result.stderr).splitlines()):
         raise ValueError(f"{COLLISION}; {binary} does not advertise the Folio chooser")
@@ -102,9 +106,24 @@ def identity(binary, source=None, query=run):
     root = Path(git("rev-parse", "--show-toplevel"))
     if root != Path(source).resolve() or not binary.is_relative_to(root):
         raise ValueError(f"Folio binary {binary} is outside the FOLIO_SRC checkout {source}")
-    return dict(version=git("describe", "--tags", "--always"), version_source="git", sha256=digest,
-                folio_src=str(root), commit=git("rev-parse", "HEAD"),
-                committed=git("log", "-1", "--format=%cs"), dirty=bool(git("status", "--porcelain")))
+    commit = git("rev-parse", "HEAD")
+    # Sample git log fields: 1780000000 2026-05-28
+    committed_at, committed = git("log", "-1", "--format=%ct %cs", commit).split()
+    built_at = binary.stat().st_mtime
+    if built_at < int(committed_at):
+        raise ValueError(f"stale Folio binary {binary} is older than HEAD {commit}; rebuild it")
+    for entry in git("ls-files", "-z", "--", "CMakeLists.txt", "src").split("\0"):
+        tracked = root / entry
+        if entry and not tracked.exists():
+            raise ValueError(f"stale Folio binary {binary}: tracked input {tracked} is missing; rebuild it")
+        if entry and built_at < tracked.stat().st_mtime:
+            raise ValueError(f"stale Folio binary {binary} is older than tracked input {tracked}; rebuild it")
+    version = git("describe", "--tags", "--always", commit)
+    dirty = bool(git("status", "--porcelain"))
+    if git("rev-parse", "HEAD") != commit:
+        raise ValueError(f"Folio source HEAD changed during provenance check: {root}")
+    return dict(version=version, version_source="git", sha256=digest, folio_src=str(root), commit=commit,
+                committed=committed, dirty=dirty)
 
 
 def config(root, view):
@@ -120,7 +139,7 @@ def private_cache(root, thumbnails=None):
     root = Path(root)
     root.mkdir(parents=True)
     if thumbnails:
-        (root / "thumbnails").symlink_to(thumbnails, target_is_directory=True)
+        (root / "thumbnails").symlink_to(Path(thumbnails).resolve(strict=True), target_is_directory=True)
 
 
 def manifest_row(binary, kind):

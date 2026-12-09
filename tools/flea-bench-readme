@@ -283,14 +283,22 @@ def resolve_flea_label(explicit, blocks, cargo_toml):
     die("no Flea version in the manifest line: %s" % line)
 
 
-# The full version token from the manifest, never retyped; Flea names label and sha.
 def folio_version(fields):
+    # Sample package row: folio gui folio 1:0.8.6-1
+    # Sample source fields: source v0.8.6 committed 2026-12-06 (DIRTY), ...; commit <full sha>; sha256 <digest>
     value = fields[3]
     if fields[2] == "source":
-        return value.removeprefix("v")
+        match = re.fullmatch(r"\S+ committed \S+ \((clean|DIRTY)\), built locally from this checkout; "
+                             r"commit ([0-9a-f]{40}|[0-9a-f]{64}); sha256 [0-9a-f]{64}", " ".join(fields[3:]))
+        if not match:
+            die("invalid Folio source manifest line: " + " ".join(fields))
+        state, commit = match.groups()
+        dirty = ", dirty" if state == "DIRTY" else ""
+        return f"{value.removeprefix('v')}, source {commit[:7]}{dirty}"
     return re.sub(r"-\d+(?:\.\d+)?$", "", value.split(":", 1)[-1])
 
 
+# The full version token from the manifest, never retyped; Flea names label and sha.
 def section_version(entry, ent, flea_label):
     fields = ent["fields"]
     if entry in ("flea", "flea-tui") and len(fields) > 3 and fields[2] == "source":
@@ -887,12 +895,16 @@ def selftest():
         failures += ["known table" for x in [(got_a, want_a), (unknown_a, [])] if x[0] != x[1]]
         check_delims("known", got_a)
         folio_csv = head + "folio,1,500,1200,80000,0.45,0,0,1,1,1,-,0.50,-,yes,-,0.45\n"
-        for style, line in (("package", "folio gui folio 0.8.6-1"),
-                            ("source", "folio gui source v0.8.6 committed 2026-12-06 (clean)")):
+        commit = "abc1234" + "0" * 33
+        source = ("folio gui source v0.8.6 committed 2026-12-06 ({}), "
+                  f"built locally from this checkout; commit {commit}; sha256 {'0' * 64}")
+        for style, line, version in (("package", "folio gui folio 0.8.6-1", "0.8.6"),
+                                     ("source", source.format("clean"), "0.8.6, source abc1234"),
+                                     ("dirty", source.format("DIRTY"), "0.8.6, source abc1234, dirty")):
             got, unknown = table(write_run(tmp, "folio-" + style, folio_csv, manifest % (line, "0")))
-            if "| Folio | 0.8.6 | 500 ms |" not in got or unknown:
+            if f"| Folio | {version} | 500 ms |" not in got or unknown:
                 failures.append("folio table " + style)
-            if section_version("folio", {"fields": line.split()}, "") != "0.8.6":
+            if section_version("folio", {"fields": line.split()}, "") != version:
                 failures.append("folio section " + style)
         entrant_b = "stall gui stall 2.0-1"
         csv_b = (head + "ghost,1,100,2000,50000,1.00,0,unmeasurable,1,1,1,-,1.60,unmeasurable,yes,-,1.00\n"

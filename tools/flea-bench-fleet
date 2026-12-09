@@ -13,6 +13,7 @@ import sys
 import tarfile
 from urllib.parse import urlparse
 
+sys.dont_write_bytecode = True  # the sibling import would leave tools/__pycache__ behind
 from flea_bench_folio import COLLISION, upstream_url
 
 
@@ -155,13 +156,13 @@ def version_command(row):
     require(row["version_args"] == [], "Folio has no executable version flag")
     if package["method"] == "system-package":
         require(upstream_url(package.get("url", "")), COLLISION + " package URL")
-        require(row["version_stdout"] == f"{package['name']} {package['version']}",
-                "Folio package probe differs from its installed version")
-        return ["pacman", "-Q", "--", package["name"]]
+        require(row["version_stdout"] == f"{binary} is owned by {package['name']} {package['version']}",
+                "Folio package ownership does not match its binary and installed version")
+        return ["pacman", "-Qo", "--", binary]
     require(package["method"] == "source-build", "Folio requires a package or a source build")
     checkout = Path(text(source["checkout"]))
     require(checkout.is_absolute() and Path(binary).resolve().is_relative_to(checkout.resolve()), "Folio binary is outside its checkout")
-    return ["git", "-C", str(checkout), "describe", "--tags", "--always"]
+    return ["git", "-C", str(checkout), "describe", "--tags", "--always", "--dirty"]
 
 
 def validate_row(expected, observed, now, captured):

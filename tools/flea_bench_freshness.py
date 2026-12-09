@@ -8,13 +8,15 @@ import time
 
 from flea_bench_folio import PROCESS_ERRORS, field, package_owner, run, upstream_url
 
+SECONDS_PER_HOUR = 3600
+
 
 def report(peers, sync_dir, max_hours, now):
     print("## Peer version freshness\n")
     for repo in ("extra", "omarchy"):
         database = sync_dir / (repo + ".db")
         try:
-            age = (now - database.stat().st_mtime) / 3600
+            age = (now - database.stat().st_mtime) / SECONDS_PER_HOUR
             status = f"{age:.1f} hours old"
             if age < 0 or age > max_hours:
                 status += f" (WARNING: outside the {max_hours}-hour freshness window)"
@@ -60,4 +62,13 @@ if __name__ == "__main__":
     parser.add_argument("max_hours", type=int)
     parser.add_argument("--sync-dir", type=Path, default=Path("/var/lib/pacman/sync"))
     args = parser.parse_args()
-    report((line.rstrip("\n").split("\t", 1) for line in sys.stdin if line.strip()), args.sync_dir, args.max_hours, time.time())
+    peers = []
+    for number, line in enumerate(sys.stdin, start=1):
+        if not line.strip():
+            continue
+        # Sample stdin row: folio<TAB>/usr/bin/folio
+        peer, delimiter, binary = line.rstrip("\n").partition("\t")
+        if not delimiter or not peer.strip():
+            sys.exit(f"Flea peer freshness: malformed stdin line {number}, expected peer<TAB>binary")
+        peers.append((peer, binary))
+    report(peers, args.sync_dir, args.max_hours, time.time())

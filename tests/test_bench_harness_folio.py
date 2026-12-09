@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import shlex
 import sys
 from types import SimpleNamespace
@@ -76,8 +77,9 @@ exit 4
         for view in ("list", "grid"):
             bench = self.root / view
             config, cache = bench / "config", bench / "cache"
-            self.invoke(sys.executable, "-B", adapter, "prepare", config, view, cache, thumbnails)
+            self.invoke(sys.executable, "-B", adapter, "prepare", config, view, cache, os.path.relpath(thumbnails))
             self.assertEqual((config / "folio/folio.conf").read_text(), f"[General]\nviewMode={view}\nzoom=1\n")
+            self.assertEqual((cache / "thumbnails").readlink(), thumbnails)
             self.assertEqual((cache / "thumbnails").resolve(), thumbnails)
             self.assertFalse((cache / "folio/sharp").exists())
             (cache / "folio/sharp").mkdir(parents=True)
@@ -107,30 +109,76 @@ exit 4
         self.assertIn("omarchy sync database: unavailable", result.stdout)
         self.assertFalse((self.root / "folio-executed").exists())
 
+    def test_freshness_refuses_missing_tab_with_line_number(self):
+        result = self.invoke(sys.executable, "-B", TOOLS / "flea_bench_freshness.py", "24",
+                             data=f"folio\t{self.folio}\nmalformed row\n", rc=1)
+        self.assertEqual(result.stderr, "Flea peer freshness: malformed stdin line 2, expected peer<TAB>binary\n")
+
     def test_rejects_toolstack_package_and_binary(self):
         adapter = TOOLS / "flea_bench_folio.py"
         result = self.invoke(sys.executable, "-B", adapter, "binary", "--verify", env=dict(TEST_FOLIO_URL=WRONG), rc=1)
         self.assertIn(WRONG, result.stderr)
         result = self.manifest(env=dict(TEST_FOLIO_URL=WRONG, TEST_PACKAGE_VERSION="25.02-1"), rc=1)
         self.assertIn(WRONG, result.stderr)
-        wrong = self.folio.rename(self.folio.with_name("com.toolstack.Folio"))
+        self.folio.rename(self.folio.with_name("com.toolstack.Folio"))
         result = self.manifest(env=dict(TEST_FOLIO_URL=WRONG), rc=1)
         self.assertIn("expected omacom/folio", result.stderr)
-        result = self.manifest(env=dict(FOLIO_BIN=str(wrong)), rc=1)
-        self.assertIn("com.toolstack.Folio", result.stderr)
+
+        src, binary = self.source()
+        env = dict(FOLIO_SRC=str(src), TEST_PACKAGED="no")
+        self.manifest(env=env)
+        wrong = binary.with_name("com.toolstack.Folio")
+        wrong.hardlink_to(binary)
+        result = self.manifest(env=env | dict(FOLIO_BIN=str(wrong)), rc=1)
+        self.assertEqual(result.stderr, "Folio: expected omacom/folio, the Omarchy file manager; found com.toolstack.Folio\n")
+
+    def test_source_binary_stale_after_new_head(self):
+        src, binary = self.source()
+        env = dict(FOLIO_SRC=str(src), TEST_PACKAGED="no")
+        self.manifest(env=env)
+        timestamp = f"@{int(binary.stat().st_mtime) + 2} +0000"
+        self.commit(src, "--allow-empty", env=dict(GIT_AUTHOR_DATE=timestamp, GIT_COMMITTER_DATE=timestamp))
+        self.invoke("git", "-C", src, "tag", "v0.8.7")
+        head = self.invoke("git", "-C", src, "rev-parse", "HEAD").stdout.strip()
+        self.assertEqual(self.invoke("git", "-C", src, "status", "--porcelain").stdout, "")
+        result = self.manifest(env=env, rc=1)
+        self.assertIn(f"stale Folio binary {binary} is older than HEAD {head}", result.stderr)
+
+    def test_source_binary_stale_after_tracked_edit(self):
+        src, binary = self.source()
+        env = dict(FOLIO_SRC=str(src), TEST_PACKAGED="no")
+        source = src / "src/main.cpp"
+        source.write_text("// changed fixture\n")
+        newer = binary.stat().st_mtime + 2
+        os.utime(source, (newer, newer))
+        result = self.manifest(env=env, rc=1)
+        self.assertIn(f"stale Folio binary {binary} is older than tracked input {source}", result.stderr)
+        os.utime(binary, (newer, newer))
+        self.manifest(env=env)
+        self.assertIn("(DIRTY)", (self.root / "run.manifest.md").read_text())
+        source.unlink()
+        result = self.manifest(env=env, rc=1)
+        self.assertIn(f"stale Folio binary {binary}: tracked input {source} is missing", result.stderr)
 
     def test_source_manifest_and_product_bind_same_binary(self):
         src, binary = self.source()
+        alternate = self.script(binary.with_name("folio-alternate"), "printf '       folio chooser\\n'\n# alternate build\n")
         self.manifest(env=dict(FOLIO_SRC=str(src), TEST_PACKAGED="no"))
         receipt = (self.root / "run.manifest.md").read_text()
-        self.assertRegex(receipt, r"(?m)^folio +gui +source v0\.8\.6 committed")
+        match = re.search(r"^folio +gui +source v0\.8\.6 committed .*; commit ([0-9a-f]+); sha256 ([0-9a-f]+)$",
+                          receipt, re.M)
+        self.assertIsNotNone(match, receipt)
         self.assertIn("Folio view: list", receipt)
         product = module(TOOLS, "flea_bench_product.py")
         with patch.dict(os.environ, self.env | dict(TEST_PACKAGED="no")):
             bound = product.identity(dict(entrant="folio", folio_src=str(src)), [str(binary)])
         self.assertEqual(bound["version"], "v0.8.6")
         self.assertEqual(bound["version_source"], "git")
+        self.assertEqual(bound["binary"], str(binary))
         self.assertEqual(bound["sha256"], hashlib.sha256(binary.read_bytes()).hexdigest())
+        self.assertNotEqual(bound["sha256"], hashlib.sha256(alternate.read_bytes()).hexdigest())
+        self.assertEqual(match[1], bound["commit"])
+        self.assertEqual(match[2], bound["sha256"])
 
     def test_interactive_folio_adapter(self):
         search, nav = module(TOOLS, "flea-field-search"), module(TOOLS, "flea-field-nav")
@@ -204,12 +252,16 @@ exit 4
         tool = module(TOOLS, "flea-bench-readme")
         csv = self.root / "readme.csv"
         csv.write_text("id,run,mapped_ms,settled_ms,pss_kb,cpu_tree_s,thumbs_n,ranked\nfolio,1,500,1000,80000,0.50,0,yes\n")
-        for tail in ("folio 0.8.6-1", "source v0.8.6 committed 2026-12-06 (clean)"):
-            csv.with_suffix(".manifest.md").write_text(f"## Entrants\n\n```\nfolio gui {tail}\n```\n- thumbnailable denominator: 0\n")
-            result, unknown = tool.table(str(csv))
-            self.assertIn("| Folio | 0.8.6 |", result)
-            self.assertEqual(unknown, [])
-            self.assertEqual(tool.section_version("folio", {"fields": ("folio gui " + tail).split()}, ""), "0.8.6")
+        commit = "abc1234" + "0" * 33
+        source = f"source v0.8.6 committed 2026-12-06 ({{}}), built locally from this checkout; commit {commit}; sha256 {'0' * 64}"
+        for tail, version in (("folio 1:0.8.6-1", "0.8.6"), (source.format("clean"), "0.8.6, source abc1234"),
+                              (source.format("DIRTY"), "0.8.6, source abc1234, dirty")):
+            with self.subTest(version=version):
+                csv.with_suffix(".manifest.md").write_text(f"## Entrants\n\n```\nfolio gui {tail}\n```\n- thumbnailable denominator: 0\n")
+                result, unknown = tool.table(str(csv))
+                self.assertIn(f"| Folio | {version} |", result)
+                self.assertEqual(unknown, [])
+                self.assertEqual(tool.section_version("folio", {"fields": ("folio gui " + tail).split()}, ""), version)
 
 
 if __name__ == "__main__":

@@ -34,7 +34,8 @@ class Fixture(unittest.TestCase):
         self.env = dict(os.environ, HOME=str(self.root), PATH=str(self.bin) + ":/usr/bin:/bin",
                         FOLIO_BIN="", FOLIO_SRC="", FOLIO_VIEW="", TEST_FOLIO_URL=UPSTREAM,
                         TEST_PACKAGE_VERSION="0.8.5-1", TEST_SYNC_VERSION="0.8.6-1", TEST_PACKAGED="yes",
-                        FLEA_REPO=str(self.repo), ANCHOR_BIN="", FIELD_FRONTEND="", FLEA_FRONTEND="")
+                        FLEA_REPO=str(self.repo), ANCHOR_BIN="", FIELD_FRONTEND="", FLEA_FRONTEND="",
+                        PYTHONDONTWRITEBYTECODE="1")
         self.folio = self.script(self.bin / "folio", '''case "$1" in
   --help) printf 'usage: folio [PATH|URI]\\n       folio chooser\\n' ;;
   --version) printf 'unexpected version probe\\n' >> "$HOME/folio-executed"; exit 1 ;;
@@ -74,16 +75,24 @@ esac
     def source(self):
         src = self.root / "checkout"
         (src / "build").mkdir(parents=True)
+        (src / "src").mkdir()
         self.invoke("git", "init", "-q", src)
         (src / ".gitignore").write_text("build/\n")
-        self.invoke("git", "-C", src, "add", ".gitignore")
-        self.invoke("git", "-C", src, "-c", "user.name=GM", "-c", "user.email=gianmarcomorales@icloud.com",
-                    "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", "commit", "-qm", "fixture")
+        (src / "CMakeLists.txt").write_text("project(folio)\n")
+        (src / "src/main.cpp").write_text("// fixture\n")
+        self.invoke("git", "-C", src, "add", ".gitignore", "CMakeLists.txt", "src")
+        self.commit(src)
         self.invoke("git", "-C", src, "tag", "v0.8.6")
         binary = self.script(src / "build/folio", "printf '       folio chooser\\n'\n")
         return src, binary
 
+    def commit(self, src, *args, env=None):
+        self.invoke("git", "-C", src, "-c", "user.name=GM", "-c", "user.email=gianmarcomorales@icloud.com",
+                    "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", "commit", "-qm", "fixture",
+                    *args, env=env)
+
     def shell_function(self, filename, name):
+        # Sample function: "run_order() {\n  printf '0 1\\n'\n}"
         source = (self.repo / "tools" / filename).read_text()
         match = re.search(r"^" + re.escape(name) + r"\(\) \{\n.*?^\}$", source, re.M | re.S)
         self.assertIsNotNone(match, name)

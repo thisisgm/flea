@@ -32,6 +32,7 @@ def probe(ident, binary, prefix, env, cwd, folio_src=None):
                         version_method="source", source_commit=info["commit"], folio_src=info["folio_src"],
                         source_dirty=info["dirty"], version_commands=commands)
         package_version = info["package_version"]
+        # Sample pacman version: 1:0.8.6-1 becomes 0.8.6.
         version = package_version.split(":", 1)[-1].rsplit("-", 1)[0]
         return dict(version=version, version_output=info["version"], version_method="package",
                     package_name=info["package_name"], package_version=package_version,

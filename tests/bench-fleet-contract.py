@@ -96,7 +96,7 @@ def entrant(alias):
     if alias == "folio":
         row["source"]["url"] = row["package"]["url"] = "https://github.com/omacom/folio"
         row["version_args"] = []
-        row["version_stdout"] = "folio " + row["package"]["version"]
+        row["version_stdout"] = f"{binary} is owned by folio {row['package']['version']}"
     if alias.startswith("strata-"):
         row["package"]["method"] = "release-archive"
         row["artifact"] = artifact(row)
@@ -112,7 +112,7 @@ for row in CAPTURE["entrants"]:
     row["probe"] = {"argv": [row["binary"]["path"], "--version"], "exit": 0,
                     "stdout": row["version_stdout"] + "\n", "stderr": ""}
     if row["alias"] == "folio":
-        row["probe"]["argv"] = ["pacman", "-Q", "--", "folio"]
+        row["probe"]["argv"] = ["pacman", "-Qo", "--", row["binary"]["path"]]
 
 
 def run(label, inventory=None, capture=None, error=None, groups=None):
@@ -157,16 +157,43 @@ folio = ALIASES.index("folio")
 package = INVENTORY["entrants"][folio]["package"]
 inv, cap = change_both(folio, "package", {**package, "url": "https://github.com/toolstack/folio"})
 run("Folio rejects colliding package URL", inv, cap, "expected omacom/folio")
+inv, cap = change_both(folio, "version_args", ["--version"])
+run("packaged Folio has no executable version flag", inv, cap, "Folio has no executable version flag")
+
+developer_binary = write("folio-dev", b"#!/bin/sh\nexit 89\n# development build\n")
+developer_binary.chmod(0o700)
+inv, cap = change_both(folio, "binary", identity(developer_binary))
+run("Folio ownership output must name the bench binary", inv, cap, "Folio package ownership does not match its binary")
+for data in (inv, cap):
+    data["entrants"][folio]["version_stdout"] = f"{developer_binary} is owned by folio {package['version']}"
+probe = cap["entrants"][folio]["probe"]
+probe.update(argv=["pacman", "-Qo", "--", str(developer_binary)], exit=1, stdout="",
+             stderr=f"error: No package owns {developer_binary}")
+run("installed Folio package cannot vouch for an unowned executable", inv, cap, "version command failed")
+for data in (inv, cap):
+    data["entrants"][folio]["version_stdout"] = "folio " + package["version"]
+probe.update(argv=["pacman", "-Q", "--", "folio"], exit=0,
+             stdout=cap["entrants"][folio]["version_stdout"], stderr="")
+run("Folio rejects a package version receipt without ownership", inv, cap, "Folio package ownership does not match its binary")
+
 inv, cap = change_both(folio, "package", {**package, "method": "source-build"})
 for data in (inv, cap):
     row = data["entrants"][folio]
     row["source"]["checkout"] = str(ROOT)
     row["version_stdout"] = "v" + row["version"]
-cap["entrants"][folio]["probe"].update(argv=["git", "-C", str(ROOT), "describe", "--tags", "--always"],
-                                      stdout=cap["entrants"][folio]["version_stdout"])
-run("Folio accepts source git describe receipt", inv, cap)
-cap["entrants"][folio]["probe"]["argv"] = [cap["entrants"][folio]["binary"]["path"], "--version"]
-run("Folio refuses an executable version probe", inv, cap, "version command mismatch")
+probe = cap["entrants"][folio]["probe"]
+probe.update(argv=["git", "-C", str(ROOT), "describe", "--tags", "--always", "--dirty"],
+             stdout=cap["entrants"][folio]["version_stdout"])
+run("Folio accepts a clean source git describe receipt", inv, cap)
+probe["stdout"] += "-dirty"
+run("Folio refuses a dirty checkout against a clean version", inv, cap, "actual version output mismatch")
+for data in (inv, cap):
+    data["entrants"][folio]["version_stdout"] = probe["stdout"]
+run("Folio accepts a dirty checkout its inventory records as dirty", inv, cap)
+probe["stdout"] = cap["entrants"][folio]["version_stdout"]
+for data in (inv, cap):
+    data["entrants"][folio]["version_args"] = ["--version"]
+run("source Folio has no executable version flag", inv, cap, "Folio has no executable version flag")
 
 source = {**INVENTORY["entrants"][4]["source"], "tag": "release-1.1.0", "tag_version": "1.1.0"}
 inv, cap = change_both(4, "source", source)
