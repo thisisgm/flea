@@ -108,6 +108,10 @@ fn a_mid_read_error_fails_rather_than_a_short_success() {
         finish_raw(0, "d").is_ok(),
         "a clean end of readdir is success"
     );
+    assert!(
+        finish_raw(ENOENT, "d").is_ok(),
+        "an unlinked directory reaching ENOENT is EOF"
+    );
 }
 
 #[test]

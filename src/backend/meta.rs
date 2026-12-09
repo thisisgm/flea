@@ -24,8 +24,12 @@ pub fn thumbnailable(mode: u32) -> bool {
 // The pass runs serially until it has spent SLOW_PASS_MS; see AGENTS.md "Two-phase listing".
 pub const SLOW_PASS_MS: f64 = 10.0;
 const STAT_THREADS: usize = 8;
+// Stack scratch for one basename plus NUL; longer names fall back to a heap CString.
+const NAME_BUF_BYTES: usize = 512;
+// Initial readlinkat buffer; doubles when a symlink target fills it.
+const READLINK_INIT_BYTES: usize = 256;
 
-type NameBuffer = [u8; 512];
+type NameBuffer = [u8; NAME_BUF_BYTES];
 
 struct StatDirectory<'a> {
     base: &'a Path,
@@ -75,7 +79,7 @@ extern "C" {
 }
 
 fn link_text_at(fd: RawFd, name: &CStr) -> String {
-    let mut target = vec![0; 256];
+    let mut target = vec![0; READLINK_INIT_BYTES];
     loop {
         let len = unsafe { readlinkat(fd, name.as_ptr(), target.as_mut_ptr(), target.len()) };
         if len < 0 {
@@ -138,7 +142,7 @@ fn stat_pass(
 ) -> (Vec<Meta>, f64) {
     let t = Instant::now();
     let mut out = Vec::with_capacity(end - start);
-    let mut buf = [0; 512];
+    let mut buf = [0; NAME_BUF_BYTES];
     for i in start..end {
         out.push(row(i, &mut buf));
         let elapsed_ms = t.elapsed().as_secs_f64() * 1000.0;
@@ -198,7 +202,7 @@ fn stat_parallel(
                     from,
                     to,
                     s.spawn(move || {
-                        let mut buf = [0; 512];
+                        let mut buf = [0; NAME_BUF_BYTES];
                         (from..to).map(|i| row(i, &mut buf)).collect::<Vec<Meta>>()
                     }),
                 )
@@ -222,11 +226,13 @@ thread_local! { pub(crate) static SEARCH_STAT_CALLS: std::cell::Cell<usize> = co
 fn meta_one(dir: &StatDirectory<'_>, name: &str, buf: &mut NameBuffer) -> Meta {
     #[cfg(test)]
     SEARCH_STAT_CALLS.with(|calls| calls.set(calls.get() + 1));
-    // A vanished row answers zeroes. The link and its target use the same base directory.
+    // corner: a row that vanished between listing and stat reports zeroes, see AGENTS.md. No row stat mounts an automount point (#486).
     dir.with_entry(name, buf, |fd, name| {
         let m = statx::statx_at(fd, name, statx::STATX_ROW)?.facts();
         let is_link = m.is_symlink();
+        // corner: only a symlink pays a second stat, and only so its icon can be a folder; see AGENTS.md "Icons in the row".
         let target_is_dir = is_link && statx::target_is_dir_at(fd, name);
+        // corner: only a symlink pays the readlink, on the same row that already pays the second stat.
         let target = if is_link {
             link_text_at(fd, name)
         } else {
@@ -362,7 +368,7 @@ fn stat_all_with(
     let t = Instant::now();
     let n = l.len();
     if !l.gio_meta.is_empty() {
-        let mut buf = [0; 512];
+        let mut buf = [0; NAME_BUF_BYTES];
         let out: Vec<Stat> = (0..n)
             .map(|i| match l.gio_for(i) {
                 Some(g) => Stat {
@@ -385,7 +391,7 @@ fn stat_all_with(
         for (k, slots) in out.chunks_mut(per_worker).enumerate() {
             let first = k * per_worker;
             s.spawn(move || {
-                let mut buf = [0; 512];
+                let mut buf = [0; NAME_BUF_BYTES];
                 for (j, slot) in slots.iter_mut().enumerate() {
                     *slot = stat_ref(l.name(first + j), &mut buf);
                 }

@@ -329,3 +329,41 @@ fn unstable_name_sort_matches_stable_finder_order_for_every_rotation() {
         names.rotate_left(1);
     }
 }
+
+#[test]
+fn gio_name_sort_preserves_input_order_of_equal_names() {
+    use crate::backend::listing::GioMeta;
+    let mut l = Listing::new();
+    let mut seq = 0u64;
+    for i in 0..32u64 {
+        for (name, tag) in [
+            ("z.txt", 1000 + i),
+            ("same.txt", {
+                let id = seq;
+                seq += 1;
+                id
+            }),
+            ("a.txt", 2000 + i),
+            ("same.txt", {
+                let id = seq;
+                seq += 1;
+                id
+            }),
+        ] {
+            let idx = l.push_entry(name, false, false).unwrap();
+            let off = l.spans[idx].off;
+            l.gio_meta.push(GioMeta {
+                name_off: off,
+                mode: 0o100644,
+                size: tag,
+                mtime: 0,
+            });
+        }
+    }
+    sort_by_name(&mut l, false, false);
+    let same_sizes: Vec<u64> = (0..l.len())
+        .filter(|&i| l.name(i) == "same.txt")
+        .map(|i| l.gio_for(i).unwrap().size)
+        .collect();
+    assert_eq!(same_sizes, (0..64).collect::<Vec<u64>>());
+}

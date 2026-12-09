@@ -14,7 +14,9 @@ pub(super) const STATX_LEN: usize = 256;
 // Every field std's Metadata asks for (STATX_ALL), so a row reads what symlink_metadata read.
 pub(super) const STATX_ROW: u32 = 0xfff;
 const STATX_TYPE: u32 = 0x1;
-pub(super) const STATX_SORT: u32 = 0x200 | 0x40;
+const STATX_MTIME: u32 = 0x40;
+const STATX_SIZE: u32 = 0x200;
+pub(super) const STATX_SORT: u32 = STATX_SIZE | STATX_MTIME;
 const S_IFMT: u32 = 0o170000;
 const S_IFDIR: u32 = 0o040000;
 const S_IFLNK: u32 = 0o120000;
