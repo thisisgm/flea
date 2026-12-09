@@ -244,8 +244,7 @@ def run(binary, root, runtime):
         done = transfer(source, dest=local)
         assert done[-1]["ok"] == 1 and (local / name).read_text() == "source", done
         assert len(calls()) == before, "local copy invoked gio"
-        # The alias fallback checks statfs for FUSE as well as the device id. These fake
-        # GVFS paths live on tmpfs, so only a real FUSE mount can exercise that fallback.
+        # Fake GVFS paths sit on tmpfs, so the FUSE alias fallback needs a real FUSE mount.
         other_phone = runtime / "gvfs/mtp:host=Other/Storage"
         other_phone.mkdir(parents=True)
         phone_file = other_phone / "phone-file"
