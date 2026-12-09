@@ -332,10 +332,9 @@ fn g1_05_a_release_a_busy_pane_refuses_still_returns_the_overscroll(cx: &mut Tes
     let before = shell.update(cx, |shell, _| {
         let host = shell.panes[0].as_mut().unwrap();
         let row = host.input.press.as_ref().unwrap().row;
-        assert!(
-            host.selected.is_empty() && host.pane.cursor != row,
-            "a click on the pressed row would mark and move"
-        );
+        // A release would reduce this wider selection to the pressed row and move the cursor.
+        host.selected = vec![row, row + 1];
+        host.pane.cursor = row + 1;
         let now = host.pane.now();
         assert!(host.pane.begin("/next".into(), Default::default(), now));
         assert!(host.pane.busy());
@@ -353,6 +352,33 @@ fn g1_05_a_release_a_busy_pane_refuses_still_returns_the_overscroll(cx: &mut Tes
             host.input.kinetic.return_active(),
             "the refused release still starts the return"
         );
+    });
+}
+
+#[gpui::test]
+fn g1_05_a_busy_release_keeps_the_selection_from_an_unmarked_press(cx: &mut TestAppContext) {
+    let (shell, cx) = mounted(cx);
+    let at = inside(&shell, cx);
+    shell.read_with(cx, |shell, _| {
+        assert!(shell.panes[0].as_ref().unwrap().selected.is_empty());
+    });
+    cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::none());
+    shell.update(cx, |shell, _| {
+        let host = shell.panes[0].as_mut().unwrap();
+        let press = host.input.press.as_ref().unwrap();
+        assert_eq!(press.row, 2);
+        assert!(press.selected_on_press);
+        assert_eq!(host.selected, [2]);
+        let now = host.pane.now();
+        assert!(host.pane.begin("/next".into(), Default::default(), now));
+        assert!(host.pane.busy());
+    });
+    cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
+    shell.read_with(cx, |shell, _| {
+        let host = shell.panes[0].as_ref().unwrap();
+        assert!(host.input.press.is_none());
+        assert_eq!(host.selected, [2]);
+        assert_eq!(host.pane.cursor, 2);
     });
 }
 
