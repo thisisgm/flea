@@ -1,0 +1,37 @@
+id: ui-logic-no-io-or-gpui
+language: Rust
+severity: error
+message: Pass I/O results into UI logic and keep frontend imports in the caller.
+files:
+  - 'src/ui_logic_*/**/*.rs'
+ignores:
+  - 'src/ui_logic_*/**/*_tests.rs'
+  # These explicit test modules are declared with cfg(test) in their parent.
+  - 'src/ui_logic_file_ops/testcat.rs'
+  - 'src/ui_logic_rclone_send/tests.rs'
+  - 'src/ui_logic_status_feedback/tests.rs'
+  # Legacy AirDrop process adapter shared by the frontends.
+  - 'src/ui_logic_send_share/airdrop_ask.rs'
+rule:
+  any:
+    - kind: use_declaration
+      any:
+        - regex: '^use\s+(?:::)?gpui\w*\b'
+        - has:
+            stopBy: end
+            any:
+              - kind: scoped_identifier
+                regex: '^(?:::)?(?:std\s*::\s*(?:fs|process|net)\b|gpui\w*\s*::)'
+              - kind: identifier
+                regex: '^gpui\w*$'
+                inside:
+                  kind: use_list
+              - kind: scoped_use_list
+                regex: '^(?:::)?std\s*::\s*\{'
+                has:
+                  field: list
+                  kind: use_list
+                  has:
+                    regex: '^(?:fs|process|net)\b'
+    - kind: extern_crate_declaration
+      regex: '^extern\s+crate\s+gpui\w*\b'

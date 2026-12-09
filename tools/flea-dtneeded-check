@@ -1,0 +1,152 @@
+#!/usr/bin/env python3
+"""Check that linked libraries have runtime packages in both package and distro lanes."""
+import argparse
+import json
+import os
+from pathlib import Path
+import re
+import shlex
+import subprocess
+import sys
+
+sys.dont_write_bytecode = True
+from determinism import BIN_PACKAGE, CI, ROOT_PACKAGE, Input, InputError, job, line_at, package_array, read, rust_files
+from gpui_lint.lex import pairs, tokens
+
+
+RULE = "dtneeded"
+MAP = Path("tools/dtneeded-map.json")
+
+
+def source_libraries():
+    for path in rust_files("src", "crates"):
+        text = read(path)
+        if "dylib" not in text or "link" not in text:
+            continue
+        try:
+            stream = tokens(text)
+            matched = pairs(stream)
+        except ValueError as error:
+            raise InputError(Input(path), f"scan Rust link attributes ({error})") from error
+        values = [token.value for token in stream]
+        for index, token in enumerate(stream[:-1]):
+            if values[index:index + 2] != ["#", "["]:
+                continue
+            for link in range(index + 2, matched[index + 1]):
+                if values[link:link + 2] != ["link", "("]:
+                    continue
+                arguments = values[link + 2:matched[link + 1]]
+                fields = {key: value[1:-1] for key, equal, value in
+                          zip(arguments, arguments[1:], arguments[2:])
+                          if equal == "=" and value.startswith('"')}
+                if fields.get("kind") == "dylib":
+                    source = Input(path, stream[link].line)
+                    if not fields.get("name"):
+                        raise InputError(source, "name this dylib in its link attribute")
+                    yield fields["name"], source
+
+
+def elf_libraries(binary):
+    source = Input(binary)
+    try:
+        result = subprocess.run(["readelf", "-W", "-d", str(binary.absolute())],
+                                text=True, capture_output=True, check=False,
+                                env={**os.environ, "LC_ALL": "C"})
+    except OSError as error:
+        raise InputError(source, f"install readelf to inspect this ELF binary ({error})") from error
+    if result.returncode:
+        raise InputError(source, f"readelf could not read this ELF binary ({result.stderr.strip()})")
+    # Sample input: 0x0000000000000001 (NEEDED) Shared library: [libxcb.so.1].
+    for name in re.findall(r"\(NEEDED\)\s+Shared library: \[([^\]]+)\]", result.stdout):
+        yield name, source
+
+
+def distro_packages():
+    workflow = read(CI)
+    plan, plan_line = job(workflow, "distros-plan")
+    managers = set(re.findall(r'"manager":\s*"([\w-]+)"', plan))
+    if not managers:
+        raise InputError(Input(CI, plan_line), "list the distro matrix package managers")
+    distro, first = job(workflow, "distros")
+    case = re.search(r'(?ms)^[ \t]*case "\$MANAGER" in[ \t]*\n(.*?)^[ \t]*esac', distro)
+    if not case:
+        raise InputError(Input(CI, first), "restore the distro smoke package-manager case")
+    # Sample input: apt) apt-get install -y libxcb1 ;; or a continued install command.
+    arms = {match[1]: (match[2].replace("\\\n", ""), first + line_at(distro, case.start(1) + match.start()) - 1)
+            for match in re.finditer(r"(?ms)^[ \t]*(\w+)\)(.*?)\s*;;", case[1])}
+    commands = {
+        "pacman": ("pacman", r"-S\w*"),
+        "apt": ("apt-get", "install"),
+        "dnf": ("dnf", "install"),
+        "zypper": ("zypper", "install"),
+    }
+    for manager in sorted(managers):
+        if manager not in arms or manager not in commands:
+            raise InputError(Input(CI, first), f"declare a supported smoke install command for {manager}")
+        body, line = arms[manager]
+        program, verb = commands[manager]
+        install = re.search(rf"(?m)\b{program}\s+[^\n;]*?\b{verb}\s+([^\n;]+)" if manager != "pacman"
+                            else rf"(?m)\b{program}\s+{verb}\s+([^\n;]+)", body)
+        if not install:
+            raise InputError(Input(CI, line), f"restore the {manager} smoke install command")
+        try:
+            packages = set(shlex.split(install[1], comments=True))
+        except ValueError as error:
+            raise InputError(Input(CI, line), f"repair the {manager} command ({error})") from error
+        yield manager, Input(CI, line), packages
+
+
+def library_map():
+    try:
+        families = json.loads(read(MAP))
+        indexed = {}
+        for family in families.values():
+            for name in family["libraries"]:
+                if name in indexed:
+                    raise ValueError(f"remove duplicate mapping for {name}")
+                indexed[name] = family
+        return indexed
+    except (AttributeError, ValueError, KeyError, TypeError) as error:
+        if isinstance(error, InputError):
+            raise
+        raise InputError(Input(MAP), f"repair the runtime library map ({error})") from error
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--binary", type=Path, action="append", default=[])
+    args = parser.parse_args()
+    failures = set()
+    try:
+        providers = library_map()
+        arch = [package_array(path, read(path), "depends") for path in (ROOT_PACKAGE, BIN_PACKAGE)]
+        distros = list(distro_packages())
+        required = list(source_libraries())
+        for binary in args.binary:
+            required.extend(elf_libraries(binary))
+        for name, source in required:
+            family = providers.get(name)
+            if family is None:
+                failures.add(source.fail(RULE, f"map {name} in {MAP}"))
+                continue
+            for package, declared in arch:
+                names = {re.split(r"[<>=]", dependency, maxsplit=1)[0] for dependency in declared}
+                for missing in set(family["arch"]) - names:
+                    failures.add(package.fail(RULE, f"add {missing} to depends for {name} (linked at {source.path}:{source.line})"))
+            for manager, location, installed in distros:
+                alternatives = family["smoke"].get(manager)
+                if alternatives is None:
+                    failures.add(Input(MAP).fail(RULE, f"map {name} for {manager}"))
+                elif alternatives and not installed.intersection(alternatives):
+                    failures.add(location.fail(RULE, f"add {alternatives[0]} to {manager} install for {name}"))
+    except InputError as error:
+        failures.add(error.source.fail(RULE, str(error)))
+    except (KeyError, TypeError) as error:
+        failures.add(Input(MAP).fail(RULE, f"repair the runtime library map ({error})"))
+    for failure in sorted(failures):
+        print(failure)
+    return int(bool(failures))
+
+
+if __name__ == "__main__":
+    sys.exit(main())

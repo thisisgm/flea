@@ -344,6 +344,45 @@ crates/flea-gui/src/window/selection_preview_render.rs 402
 
 status=0
 
+# Remove a path from this list when its review test is removed.
+known_review_tests="crates/flea-gui/src/g2/context_menus/review_r2_tests.rs
+crates/flea-gui/src/g2/file_clipboard/review_r4_tests.rs
+crates/flea-gui/src/g2/file_ops/fix10_tests.rs
+crates/flea-gui/src/g2/file_ops/fix1_tests.rs
+crates/flea-gui/src/g2/file_ops/fix2_tests.rs
+crates/flea-gui/src/g2/file_ops/fix3_tests.rs
+crates/flea-gui/src/g2/file_ops/fix4_tests.rs
+crates/flea-gui/src/g2/file_ops/fix5_tests.rs
+crates/flea-gui/src/g2/file_ops/fix6_tests.rs
+crates/flea-gui/src/g2/file_ops/fix9_tests.rs
+crates/flea-gui/src/g2/network_shares/fix1_tests.rs
+crates/flea-gui/src/g2/network_shares/fix2_tests.rs
+crates/flea-gui/src/g2/print_convert/fix1_tests.rs
+crates/flea-gui/src/g2/rail_places/fix1_tests.rs
+crates/flea-gui/src/g2/status_feedback/fix9_tests.rs
+crates/flea-gui/src/grid/fix1_tests.rs
+crates/flea-gui/src/grid/fix2_tests.rs
+crates/flea-gui/src/grid/fix3_tests.rs
+crates/flea-gui/src/input/fix1_tests.rs
+crates/flea-gui/src/input/fix2_tests.rs
+crates/flea-gui/src/tabs/fix2_tests.rs
+crates/flea-gui/src/window/settings/fix1_tests.rs
+crates/flea-gui/tests/g2_pv2_office/review_r2.rs
+crates/flea-gui/tests/g2_pv2_office/review_r3.rs
+src/theme/review_r2_tests.rs
+src/ui_logic_network_shares/fix1_tests.rs
+src/ui_logic_rail_places/fix1_tests.rs
+src/ui_logic_rail_places/fix2_tests.rs"
+
+while IFS= read -r -d '' file; do
+  if [[ "${file##*/}" =~ ^(fix[0-9]+_tests|review_r[0-9]+.*)\.rs$ ]] &&
+    ! grep -Fxq -- "$file" <<< "$known_review_tests"; then
+    printf 'FAIL review-test-name %s:1 name the test after the behavior it covers\n' "$file"
+    status=1
+  fi
+done < <(find src crates tests -type d -name target -prune -o ! -type d \
+  \( -name 'fix[0-9]*_tests.rs' -o -name 'review_r[0-9]*.rs' \) -print0 2>/dev/null)
+
 # A file listed twice hands the ceiling lookup two numbers and breaks its comparison.
 duplicated=$(printf '%s\n' "$known_over_cap" | awk '{ print $1 }' | sort | uniq -d)
 if [ -n "$duplicated" ]; then

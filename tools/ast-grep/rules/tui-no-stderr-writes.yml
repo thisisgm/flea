@@ -1,0 +1,29 @@
+id: tui-no-stderr-writes
+language: Rust
+severity: error
+message: Keep stderr writes outside the active alternate screen.
+files:
+  - 'src/tui/**/*.rs'
+ignores:
+  - 'src/tui/**/*_tests.rs'
+  - 'src/tui/mod.rs'
+  - 'src/tui/terminal.rs'
+  - 'src/tui/terminal_editor.rs'
+  - 'src/tui/batch.rs'
+rule:
+  any:
+    - kind: macro_invocation
+      regex: '^(?:(?:::)?std::)?eprint(?:ln)?\s*!'
+    - kind: scoped_identifier
+      regex: '(?:^|::)io\s*::\s*stderr$'
+    - pattern:
+        context: 'example!($$$BEFORE io::stderr $$$AFTER)'
+        selector: token_tree
+  not:
+    any:
+      # The caption counter runs in a test module.
+      - pattern: 'eprintln!("TUI_CAPTION_CYCLE cycle={} caption_paints={paints} idle_paints=0", cycle + 1)'
+      # Keycap tracing writes only when explicitly enabled by the operator.
+      - pattern:
+          context: 'writeln!(std::io::stderr().lock(), "flea: keycaps {state}, generation {}", self.generation)'
+          selector: token_tree

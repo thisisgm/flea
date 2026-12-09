@@ -1,0 +1,103 @@
+#!/usr/bin/env python3
+"""Compare package dependencies and effective install recipes without executing them."""
+from difflib import unified_diff
+from pathlib import Path
+import re
+import sys
+
+sys.dont_write_bytecode = True
+from determinism import BIN_PACKAGE, ROOT_PACKAGE, Input, InputError, line_at, package_array, read
+
+
+RULE = "pkgbuild-parity"
+MAKEFILE = Path("Makefile")
+OPTIONAL_PACKAGES = (Path("packaging/flea/PKGBUILD"), Path("packaging/flea-git/PKGBUILD"))
+
+
+def recipe_lines(body):
+    return [line.strip() for line in body.splitlines() if line.strip() and not line.lstrip().startswith("#")]
+
+
+def make_install():
+    text = read(MAKEFILE)
+    # Sample input: install: followed by tab-indented commands and optional comments.
+    match = re.search(r"(?m)^install:[ \t]*\n((?:[\t#][^\n]*(?:\n|\Z)|\n)+)", text)
+    if not match:
+        raise InputError(Input(MAKEFILE), "restore the install recipe used by PKGBUILD")
+    return Input(MAKEFILE, line_at(text, match.start(1))), recipe_lines(match[1])
+
+
+def package_install(path, text):
+    # Sample input: top-level package() { ... }, closed at column one.
+    match = re.search(r"(?ms)^package\(\)[ \t]*\{[ \t]*\n(.*?)^\}", text)
+    if not match:
+        raise InputError(Input(path), "restore the package() function")
+    source = Input(path, line_at(text, match.start(1)))
+    lines = recipe_lines(match[1])
+    expected_cd = 'cd "$_pkgname-$pkgver-linux-$CARCH"' if path == BIN_PACKAGE else 'cd "$pkgname-$pkgver"'
+    if not lines or lines[0] != expected_cd:
+        raise InputError(source, f"start package() with {expected_cd}")
+    lines = lines[1:]
+    if path != BIN_PACKAGE and lines == ['make DESTDIR="$pkgdir" VERSION="$pkgver-$pkgrel" install']:
+        return make_install()
+    return source, lines
+
+
+def effective_recipe(lines, from_make):
+    normalized = []
+    for line in lines:
+        if from_make:
+            line = (line.replace("$(DESTDIR)", "$pkgdir").replace("$(VERSION)", "$pkgver-$pkgrel")
+                    .replace("$$", "$").replace("target/release/", ""))
+        # These two failure paths abort the install in their own enclosing shell/function.
+        if from_make and line.startswith("for catalog in i18n/*/flea.json; do install "):
+            line = line.replace(" || exit 1; done", "; done")
+        if line.startswith("grep -qF ") and (line.endswith("exit 1; }") or line.endswith("return 1; }")):
+            line = (line.replace('echo "flea:', 'echo "$pkgname:')
+                    .replace("exit 1; }", "return 1; }"))
+        # The prebuilt archive uses a fresh staging tree for these four Omarchy links.
+        if from_make and re.fullmatch(
+            r'ln -sfn /usr/share/omarchy/shell/(Commons|Ui) "\$pkgdir/usr/share/flea/ui/(boot/)?\1"', line
+        ):
+            line = line.replace("ln -sfn ", "ln -s ", 1)
+        normalized.append(line.replace('"$pkgdir/usr/share/licenses/flea"', '"$pkgdir/usr/share/licenses/$pkgname"'))
+    return normalized
+
+
+def compare(section, expected, actual):
+    left, left_lines = expected
+    right, right_lines = actual
+    if left_lines == right_lines:
+        return False
+    print(right.fail(RULE, f"align {section} with {left.path}:{left.line}"))
+    for line in unified_diff(left_lines, right_lines, str(left.path), str(right.path), lineterm=""):
+        print(line)
+    return True
+
+
+def main():
+    failed = False
+    try:
+        source = read(ROOT_PACKAGE)
+        left, expected_recipe = package_install(ROOT_PACKAGE, source)
+        if not expected_recipe:
+            raise InputError(left, "restore the package install commands")
+        for path in (BIN_PACKAGE, *(path for path in OPTIONAL_PACKAGES if path.exists())):
+            text = read(path)
+            for section in ("depends", "optdepends"):
+                failed |= compare(section, package_array(ROOT_PACKAGE, source, section),
+                                  package_array(path, text, section))
+            right, actual_recipe = package_install(path, text)
+            failed |= compare(
+                "package() install commands",
+                (left, effective_recipe(expected_recipe, left.path == MAKEFILE)),
+                (right, effective_recipe(actual_recipe, right.path == MAKEFILE)),
+            )
+    except InputError as error:
+        print(error.source.fail(RULE, str(error)))
+        return 1
+    return int(failed)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
