@@ -185,6 +185,38 @@ fn u01_a_failed_probe_keeps_the_fallback_family_and_a_stamp_moves_only_with_the_
 
 #[test]
 fn an_oversized_gtk_stylesheet_does_not_block_live_font_updates() {
+    const CHILD: &str = "FLEA_GUI_OVERSIZED_GTK_CHILD";
+    const BEFORE_REWRITE: &str = "gtk.css has not been rewritten since its first refusal";
+    let thread = std::thread::current();
+    let name = thread.name().unwrap();
+    if std::env::var(CHILD).as_deref() != Ok(name) {
+        let output = Command::new("timeout")
+            .arg("60s")
+            .arg(std::env::current_exe().unwrap())
+            .args(["--exact", name, "--nocapture"])
+            .env(CHILD, name)
+            .output()
+            .unwrap();
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(
+            output.status.success() && stdout.contains("1 passed;"),
+            "{stdout}\n{stderr}"
+        );
+        let refusals = |log: &str| {
+            log.lines()
+                .filter(|line| {
+                    line.starts_with("flea-gui: presentation input: ")
+                        && line.ends_with("/gtk.css: presentation input exceeds 64 KiB")
+                })
+                .count()
+        };
+        let (before, _) = stderr.split_once(BEFORE_REWRITE).unwrap();
+        assert_eq!(refusals(before), 1, "{stderr}");
+        assert_eq!(refusals(&stderr), 2, "{stderr}");
+        return;
+    }
+
     let fixture = crate::presentation::fixture::Fixture::new("oversized-gtk");
     let dir = fixture.path();
     let sheet = dir.join("gtk.css");
@@ -214,18 +246,24 @@ fn an_oversized_gtk_stylesheet_does_not_block_live_font_updates() {
         }
     });
 
+    let update_font = |size| {
+        fixture.write(
+            &settings,
+            format!("[Settings]\ngtk-font-name=Noto Sans {size}px\n"),
+        );
+        let updated = published
+            .recv_timeout(Duration::from_secs(10))
+            .expect("an oversized GTK stylesheet blocked a font update");
+        assert_eq!(updated.fonts.base, size);
+        assert!(updated.theme.background == initial.theme.background);
+    };
     fixture.write(&sheet, " ".repeat(INPUT_CAP + 1));
-    fixture.write(&settings, "[Settings]\ngtk-font-name=Noto Sans 18px\n");
-    let updated = published
-        .recv_timeout(Duration::from_secs(10))
-        .expect("an oversized GTK stylesheet blocked the font update");
-    assert_eq!(updated.fonts.base, 18);
-    assert!(updated.theme.background == initial.theme.background);
-    fixture.write(&settings, "[Settings]\ngtk-font-name=Noto Sans 20px\n");
-    let updated = published
-        .recv_timeout(Duration::from_secs(10))
-        .expect("an unchanged GTK refusal blocked the next font update");
-    assert_eq!(updated.fonts.base, 20);
+    update_font(18);
+    update_font(20);
+    update_font(22);
+    eprintln!("{BEFORE_REWRITE}");
+    fixture.write(&sheet, " ".repeat(INPUT_CAP + 2));
+    update_font(24);
     drop(service);
     fixture.cleanup();
 }

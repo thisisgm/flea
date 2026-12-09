@@ -87,11 +87,12 @@ fn launch_uses_the_session_locale_only_without_omarchy_state() {
         if expected == "en" {
             fixture.mkdir(&home.join(".local/state/omarchy"));
         }
-        let output = std::process::Command::new("/usr/bin/timeout")
+        let output = std::process::Command::new("timeout")
             .arg("10s")
             .arg(std::env::current_exe().unwrap())
             .args(["--exact", name, "--nocapture"])
             .env_clear()
+            .env("PATH", std::env::var_os("PATH").unwrap())
             .env("HOME", &home)
             .env("LANG", "en_US.UTF-8")
             .env("LC_MESSAGES", "de_DE.UTF-8")

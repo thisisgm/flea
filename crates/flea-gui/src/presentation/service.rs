@@ -122,6 +122,7 @@ impl Service {
                 before_watch();
                 // Set when an input moved during the settle, so it is stat'ed again without waiting for a wake.
                 let mut again = false;
+                let mut reported = seen;
                 let mut resolve_again = false;
                 loop {
                     if !std::mem::take(&mut again) && !wake::waited(&stopping, tick, true) {
@@ -139,12 +140,13 @@ impl Service {
                         continue;
                     }
                     // Attempt stamps suppress unchanged failures; accepted bytes move only after a stable resolve.
-                    let previous = std::mem::replace(&mut seen, stamps);
+                    seen = stamps;
                     resolve_again = false;
                     let patient = std::mem::take(&mut retry);
                     let changed = match sources.read(|at, path, error| {
-                        if stamps[at] != previous[at] {
+                        if stamps[at] != reported[at] {
                             log("input", format_args!("{}: {error}", path.display()));
+                            reported[at] = stamps[at];
                         }
                     }) {
                         Ok(changed) => changed,
