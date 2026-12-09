@@ -341,6 +341,7 @@
   "device.menu.eject": "Auswerfen",
   "device.menu.flash_image": "Abbild schreiben",
   "device.unlock.cancel": "omarchy:shell.common.cancel",
+  "device.unlock.filevault": "Flea kann FileVault nicht entsperren, öffne %1 daher auf einem Mac.",
   "device.blocked": {
     "one": "%2 konnte nicht ausgeworfen werden, weil %3 auf demselben Laufwerk noch eingebunden ist. Wirf stattdessen dieses Volume aus.",
     "other": "%2 konnte nicht ausgeworfen werden, weil %3 auf demselben Laufwerk noch eingebunden sind. Wirf stattdessen diese Volumes aus."

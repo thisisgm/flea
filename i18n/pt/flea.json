@@ -349,6 +349,7 @@
   "device.menu.eject": "Ejetar",
   "device.menu.flash_image": "Gravar imagem",
   "device.unlock.cancel": "omarchy:shell.common.cancel",
+  "device.unlock.filevault": "O Flea não consegue desbloquear o FileVault, por isso abre %1 num Mac.",
   "device.blocked": {
     "one": "Não foi possível ejetar %2 porque %3, na mesma unidade, ainda está montado. Ejeta esse volume.",
     "other": "Não foi possível ejetar %2 porque %3, na mesma unidade, ainda estão montados. Ejeta esses volumes.",

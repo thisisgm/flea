@@ -32,6 +32,11 @@ impl Shell {
                         )
                     });
                 }
+                Event::Device(Effect::Explain(note)) => {
+                    self.drop_device_focus_claim();
+                    let text = crate::g2::device_rail::words::say(&self.locale.catalog, note);
+                    self.menu_explain(text, cx);
+                }
                 Event::Device(Effect::Operation { headline, detail }) => {
                     self.drop_device_focus_claim();
                     let text = headline

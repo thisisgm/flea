@@ -237,6 +237,7 @@
   "device.unconfirmed": "خارج شدن ⁨%1⁩ تأیید نشد؛ هنوز آن را جدا نکنید.",
   "device.unlock.button": "باز کردن قفل",
   "device.unlock.cancel": "omarchy:shell.common.cancel",
+  "device.unlock.filevault": "Flea نمی‌تواند قفل FileVault را باز کند، پس ⁨%1⁩ را در یک Mac باز کنید.",
   "device.unlock.failed": "باز کردن قفل ⁨%1⁩ ممکن نشد.",
   "device.unlock.lock_failed": "⁨%1⁩ پیاده شد، اما قفل نشد؛ برنامه‌ای را که از آن استفاده می‌کند ببندید.",
   "device.unlock.mount_failed": "قفل ⁨%1⁩ باز شد، اما سوار کردن آن ممکن نشد.",

@@ -237,6 +237,7 @@
   "device.unconfirmed": "Hindi makumpirmang na-eject ang %1; huwag muna itong tanggalin sa saksakan.",
   "device.unlock.button": "I-unlock",
   "device.unlock.cancel": "omarchy:shell.common.cancel",
+  "device.unlock.filevault": "Hindi ma-unlock ng Flea ang FileVault, kaya buksan ang %1 sa isang Mac.",
   "device.unlock.failed": "Hindi ma-unlock ang %1.",
   "device.unlock.lock_failed": "Na-unmount ang %1 pero hindi ma-lock; isara ang gumagamit dito.",
   "device.unlock.mount_failed": "Na-unlock ang %1 pero hindi ma-mount.",

@@ -221,6 +221,7 @@
   "device.unconfirmed": "%1 の取り出しを確認できませんでした。まだ取り外さないでください。",
   "device.unlock.button": "ロック解除",
   "device.unlock.cancel": "omarchy:shell.common.cancel",
+  "device.unlock.filevault": "Flea は FileVault のロックを解除できないため、%1 は Mac で開いてください。",
   "device.unlock.failed": "%1 のロックを解除できませんでした。",
   "device.unlock.lock_failed": "%1 をアンマウントしましたが、ロックできませんでした。使用中のアプリを閉じてください。",
   "device.unlock.mount_failed": "%1 のロックを解除しましたが、マウントできませんでした。",

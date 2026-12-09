@@ -17,6 +17,10 @@ pub(crate) trait FieldView: gpui::EntityInputHandler + Sized {
     fn field_revealed(&self) -> bool {
         false
     }
+    /// The text a held eye shows, for a host whose entry carries only a mask of it.
+    fn field_shown(&self) -> Option<&str> {
+        None
+    }
     fn field_press(
         &mut self,
         event: &gpui::MouseDownEvent,
@@ -108,7 +112,7 @@ pub(crate) fn display<V: FieldView>(view: &V) -> std::borrow::Cow<'_, str> {
     if entry.text.is_empty() && view.field_held() > 0 {
         "\u{2022}".repeat(view.field_held()).into()
     } else if view.field_revealed() {
-        std::borrow::Cow::Borrowed(&entry.text)
+        std::borrow::Cow::Borrowed(view.field_shown().unwrap_or(&entry.text))
     } else {
         entry.display()
     }

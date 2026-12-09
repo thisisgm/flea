@@ -247,6 +247,7 @@
   "device.unconfirmed": "Impossible de confirmer l’éjection de %1 ; ne le débranchez pas encore.",
   "device.unlock.button": "Déverrouiller",
   "device.unlock.cancel": "omarchy:shell.common.cancel",
+  "device.unlock.filevault": "Flea ne peut pas déverrouiller FileVault, ouvrez donc %1 sur un Mac.",
   "device.unlock.failed": "Impossible de déverrouiller %1.",
   "device.unlock.lock_failed": "%1 a été démonté mais n’a pas pu être verrouillé ; fermez ce qui l’utilise.",
   "device.unlock.mount_failed": "%1 a été déverrouillé mais n’a pas pu être monté.",

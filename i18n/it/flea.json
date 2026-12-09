@@ -247,6 +247,7 @@
   "device.unconfirmed": "Impossibile confermare l'espulsione di %1; non scollegarlo ancora.",
   "device.unlock.button": "Sblocca",
   "device.unlock.cancel": "omarchy:shell.common.cancel",
+  "device.unlock.filevault": "Flea non può sbloccare FileVault, quindi apri %1 su un Mac.",
   "device.unlock.failed": "Impossibile sbloccare %1.",
   "device.unlock.lock_failed": "%1 è stato smontato ma non bloccato; chiudi ciò che lo sta usando.",
   "device.unlock.mount_failed": "%1 è stato sbloccato ma non montato.",

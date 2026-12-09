@@ -237,6 +237,7 @@
   "device.unconfirmed": "%1 නික්මවූ බව තහවුරු කළ නොහැකි විය; තවම එය විසන්ධි නොකරන්න.",
   "device.unlock.button": "අගුලු හරින්න",
   "device.unlock.cancel": "omarchy:shell.common.cancel",
+  "device.unlock.filevault": "Flea හට FileVault අගුලු හැරිය නොහැක, එබැවින් %1 Mac එකකින් විවෘත කරන්න.",
   "device.unlock.failed": "%1 අගුලු හැරිය නොහැකි විය.",
   "device.unlock.lock_failed": "%1 ගලවන ලදි නමුත් අගුලු දැමිය නොහැකි විය; එය භාවිත කරන දෑ වසන්න.",
   "device.unlock.mount_failed": "%1 අගුලු හරින ලදි නමුත් සවි කළ නොහැකි විය.",

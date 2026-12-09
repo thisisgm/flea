@@ -247,6 +247,7 @@
   "device.unconfirmed": "Nevarēja apstiprināt %1 izstumšanu; vēl neatvienojiet to.",
   "device.unlock.button": "Atbloķēt",
   "device.unlock.cancel": "omarchy:shell.common.cancel",
+  "device.unlock.filevault": "Flea nevar atbloķēt FileVault, tāpēc atveriet %1 Mac datorā.",
   "device.unlock.failed": "%1 nevarēja atbloķēt.",
   "device.unlock.lock_failed": "%1 tika atmontēts, bet to nevarēja bloķēt; aizveriet programmas, kas to izmanto.",
   "device.unlock.mount_failed": "%1 tika atbloķēts, bet to nevarēja piemontēt.",

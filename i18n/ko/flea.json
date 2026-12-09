@@ -22,6 +22,7 @@
   "dialogs.output.cancel": "omarchy:shell.common.cancel",
   "archive.cancel": "omarchy:shell.common.cancel",
   "device.unlock.cancel": "omarchy:shell.common.cancel",
+  "device.unlock.filevault": "Flea는 FileVault의 잠금을 해제할 수 없으므로 %1을(를) Mac에서 여세요.",
   "picker.portal.cancel": "omarchy:shell.common.cancel",
   "plugins.add.cancel": "omarchy:shell.common.cancel",
   "jobs.button.cancel": "omarchy:shell.common.cancel",

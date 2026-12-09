@@ -272,9 +272,10 @@ impl Shell {
             model.collide.pending.is_none() && !model.open()
         };
         let Some((outbox, mut said, mut sticky, spent_cut)) = pending else {
+            let changed = self.settle_overlay_mount(cx);
             self.sync_transfer_status(side, cx);
             self.clipboard_operations(side, false, idle, cx);
-            if self.settle_overlay_mount(cx) {
+            if changed {
                 cx.notify();
             }
             return;
@@ -315,6 +316,8 @@ impl Shell {
         }
         changed |= host.status != before;
         let spent_cut = spent_cut && sent;
+        // A queued modal takes over before a transfer can publish through the footer.
+        changed |= self.settle_overlay_mount(cx);
         self.sync_transfer_status(side, cx);
         self.clipboard_operations(side, spent_cut, idle, cx);
         // An empty frame publishes nothing, so the shell's cached view stays untouched.
@@ -327,7 +330,6 @@ impl Shell {
                 spent_cut,
             });
         }
-        changed |= self.settle_overlay_mount(cx);
         if changed {
             cx.notify();
         }

@@ -227,6 +227,7 @@
   "device.unconfirmed": "ยืนยันไม่ได้ว่านำ %1 ออกแล้ว อย่าเพิ่งถอดอุปกรณ์",
   "device.unlock.button": "ปลดล็อก",
   "device.unlock.cancel": "omarchy:shell.common.cancel",
+  "device.unlock.filevault": "Flea ปลดล็อก FileVault ไม่ได้ จึงควรเปิด %1 บน Mac",
   "device.unlock.failed": "ปลดล็อก %1 ไม่ได้",
   "device.unlock.lock_failed": "เลิกเมานต์ %1 แล้วแต่ล็อกไม่ได้ ปิดสิ่งที่ใช้อยู่",
   "device.unlock.mount_failed": "ปลดล็อก %1 แล้วแต่เมานต์ไม่ได้",

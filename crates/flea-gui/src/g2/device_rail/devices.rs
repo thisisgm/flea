@@ -3,6 +3,7 @@ use super::process::{Job, Outcome};
 use flea::ui_logic_device_rail::devices::{
     host_label, mount_timer_start, parse_devices, LSBLK_ARGV,
 };
+use flea::ui_logic_device_rail::encrypted::cannot_unlock;
 use flea::ui_logic_device_rail::mounts::same_entries;
 use flea::ui_logic_device_rail::power::{mount_detail, mount_error, Op, Queued};
 use flea::ui_logic_device_rail::{Kind, Note, RailEntry};
@@ -24,6 +25,8 @@ pub enum Effect {
     Kill(Proc),
     Opened(String),
     Message(Note, bool),
+    /// A known limit, not a failure: the footer says it with the dismiss key after it.
+    Explain(Note),
     Operation {
         headline: Option<Note>,
         detail: String,
@@ -269,6 +272,12 @@ impl Devices {
         };
         if let Some(note) = self.release_note(&e.device) {
             return vec![Effect::Message(note, false)];
+        }
+        if e.locked && cannot_unlock(&e.fstype) {
+            return vec![Effect::Explain(Note::new(
+                "device.unlock.filevault",
+                &[&e.label],
+            ))];
         }
         if e.locked {
             let request = Effect::UnlockRequested {

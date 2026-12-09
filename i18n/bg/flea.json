@@ -237,6 +237,7 @@
   "device.unconfirmed": "Няма потвърждение, че %1 е извадено. Все още не го разкачай.",
   "device.unlock.button": "Отключи",
   "device.unlock.cancel": "omarchy:shell.common.cancel",
+  "device.unlock.filevault": "Flea не може да отключи FileVault, затова отвори %1 на Mac.",
   "device.unlock.failed": "%1 не може да бъде отключено.",
   "device.unlock.lock_failed": "%1 бе демонтирано, но не може да бъде заключено. Затвори това, което го използва.",
   "device.unlock.mount_failed": "%1 бе отключено, но не може да бъде монтирано.",

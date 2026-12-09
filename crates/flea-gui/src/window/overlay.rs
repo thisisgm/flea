@@ -1,5 +1,6 @@
 //! The operations overlay slot: op1's Overlay over the panes under its scrim, built on first open.
 use crate::state::Shell;
+use flea::ui_logic_status_feedback::messages::Messages;
 use gpui::{App, Context, Window};
 
 impl Shell {
@@ -21,9 +22,55 @@ impl Shell {
 
     /// Every keyboard card that also blocks a wheel; the Jobs card is left to `jobs_card_showing`.
     pub(crate) fn modal_card_holds_keyboard(&self, cx: &App) -> bool {
-        self.settings.opened
-            || self.settings.sheet.is_some()
-            || self.output_showing(cx)
+        self.settings.opened || self.settings.sheet.is_some() || self.pane_card_showing(cx)
+    }
+
+    /// Every card esc closes, Settings' own page aside, which keeps its own strip and esc.
+    pub(crate) fn escape_card_showing(&self, cx: &App) -> bool {
+        self.settings.sheet.is_some()
+            || self.pane_card_showing(cx)
+            || self.operations.archive.card_open()
+            || self.quick_look_open(cx)
+    }
+
+    /// Under a card esc closes, no strip may offer esc dismisses; the card's opening answers what stood there.
+    pub(crate) fn sync_card_cover(&mut self, cx: &mut Context<Self>) {
+        let covered = self.escape_card_showing(cx);
+        let trash = self.trash.as_ref().map(|host| host.messages.clone());
+        let settings = self.settings.messages.clone();
+        let footer = self
+            .footer(cx)
+            .read_with(cx, |footer, _| footer.line.clone());
+        for line in [Some(footer), trash, settings].into_iter().flatten() {
+            if line.read(cx).messages().covered() != covered {
+                line.update(cx, |line, cx| {
+                    line.update(cx, |m, now| m.cover(covered, now))
+                });
+            }
+        }
+    }
+
+    /// Producers publish through the same service that the footer paints and the IPC readers observe.
+    pub fn status_messages<R>(
+        &mut self,
+        cx: &mut Context<Self>,
+        change: impl FnOnce(&mut Messages, u64) -> R,
+    ) -> R {
+        let covered = self.escape_card_showing(cx);
+        self.footer(cx)
+            .read_with(cx, |footer, _| footer.line.clone())
+            .update(cx, |line, cx| {
+                line.update(cx, |messages, now| {
+                    // A card can open and a new error can arrive before the next frame.
+                    messages.cover(covered, now);
+                    change(messages, now)
+                })
+            })
+    }
+
+    /// The keyboard cards that stand over the panes.
+    fn pane_card_showing(&self, cx: &App) -> bool {
+        self.output_showing(cx)
             || self.permissions_showing(cx)
             || self.network_holds_keyboard(cx)
             || self.rename.bulk.is_some()

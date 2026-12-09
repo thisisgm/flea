@@ -341,6 +341,7 @@
   "device.menu.eject": "Väljuta",
   "device.menu.flash_image": "Kirjuta tõmmis kettale",
   "device.unlock.cancel": "omarchy:shell.common.cancel",
+  "device.unlock.filevault": "Flea ei saa FileVaulti lukustust avada, seega ava %1 Macis.",
   "device.blocked": {
     "one": "%2 väljutamine ebaõnnestus, sest samal kettal on %3 veel haagitud. Väljuta hoopis see.",
     "other": "%2 väljutamine ebaõnnestus, sest samal kettal on %3 veel haagitud. Väljuta hoopis need."

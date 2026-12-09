@@ -9,10 +9,7 @@ use crate::{
     state::Shell,
     strips::status_host,
 };
-use flea::{
-    i18n::I18n,
-    ui_logic_status_feedback::{messages::Messages, status::Hint},
-};
+use flea::{i18n::I18n, ui_logic_status_feedback::status::Hint};
 use gpui::{div, prelude::*, px, AppContext, Context, Entity, Render, SharedString, Window};
 use std::sync::Arc;
 
@@ -114,17 +111,6 @@ impl Shell {
             self.surfaces[0].notice_watch = Some(ended);
         }
         footer
-    }
-
-    /// Producers publish through the same service that the footer paints and the IPC readers observe.
-    pub fn status_messages<R>(
-        &mut self,
-        cx: &mut Context<Self>,
-        change: impl FnOnce(&mut Messages, u64) -> R,
-    ) -> R {
-        self.footer(cx)
-            .read_with(cx, |footer, _| footer.line.clone())
-            .update(cx, |line, cx| line.update(cx, change))
     }
 
     pub(crate) fn status_refused(

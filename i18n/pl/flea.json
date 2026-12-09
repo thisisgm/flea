@@ -257,6 +257,7 @@
   "device.unconfirmed": "Nie udało się potwierdzić wysunięcia %1. Jeszcze go nie odłączaj.",
   "device.unlock.button": "Odblokuj",
   "device.unlock.cancel": "omarchy:shell.common.cancel",
+  "device.unlock.filevault": "Flea nie może odblokować FileVault, więc otwórz %1 na Macu.",
   "device.unlock.failed": "Nie udało się odblokować %1.",
   "device.unlock.lock_failed": "Odmontowano %1, ale nie udało się go zablokować. Zamknij programy, które z niego korzystają.",
   "device.unlock.mount_failed": "Odblokowano %1, ale nie udało się go zamontować.",

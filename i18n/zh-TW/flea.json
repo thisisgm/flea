@@ -227,6 +227,7 @@
   "device.unconfirmed": "無法確認 %1 是否已退出；請先不要拔除。",
   "device.unlock.button": "解鎖",
   "device.unlock.cancel": "omarchy:shell.common.cancel",
+  "device.unlock.filevault": "Flea 無法解鎖 FileVault，請在 Mac 上開啟 %1。",
   "device.unlock.failed": "無法解鎖 %1。",
   "device.unlock.lock_failed": "%1 已卸載，但無法鎖定；請關閉使用它的程式。",
   "device.unlock.mount_failed": "%1 已解鎖，但無法掛載。",

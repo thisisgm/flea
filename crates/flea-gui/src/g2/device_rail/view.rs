@@ -34,10 +34,13 @@ pub struct UnlockView {
     _readers: Vec<Task<()>>,
     _timer: Option<Task<()>>,
     _corner: gpui::Subscription,
+    _activation: Option<gpui::Subscription>,
 }
 
 impl EventEmitter<HostEvent> for UnlockView {}
 
+#[path = "view_eye.rs"]
+mod eye;
 #[path = "view_reading.rs"]
 mod reading;
 
@@ -60,6 +63,7 @@ impl UnlockView {
             _readers: Vec::new(),
             _timer: None,
             _corner: cx.observe_global::<crate::compositor::Corner>(|_, cx| cx.notify()),
+            _activation: None,
         }
     }
 
@@ -110,6 +114,7 @@ impl UnlockView {
 
     pub(super) fn refresh(&mut self, cx: &mut Context<Self>) {
         self.sync_input();
+        self.forget_shown();
         if let Some(card) = &self.host.card {
             self.text = CardText::of(card, &self.catalog);
         }
@@ -312,6 +317,13 @@ impl Render for UnlockView {
             self.probes.clear();
             return root;
         };
+        self._activation.get_or_insert_with(|| {
+            cx.observe_window_activation(window, |view, window, cx| {
+                if !window.is_window_active() {
+                    view.hold_eye(false, cx);
+                }
+            })
+        });
         let theme = cx
             .try_global::<crate::palette::Theme>()
             .copied()
@@ -333,7 +345,14 @@ impl Render for UnlockView {
             unlock: Box::new(unlock),
         };
         // The board's scrim: the window under the card at half the ground, its pointer held by the card.
+        let release = || cx.listener(|view: &mut Self, _, _, cx| view.hold_eye(false, cx));
         root.occlude()
+            .capture_any_mouse_down(
+                cx.listener(|view: &mut Self, event, _, cx| view.eye_down(event, cx)),
+            )
+            .capture_any_mouse_up(release())
+            // A release dragged off the window misses the scrim's hitbox, so the eye lets go here.
+            .on_mouse_up_out(gpui::MouseButton::Left, release())
             .bg(ink
                 .ground
                 .opacity(flea::ui_logic_file_ops::card::scrim_alpha(0)))

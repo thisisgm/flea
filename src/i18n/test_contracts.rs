@@ -140,6 +140,11 @@ fn no_test_resolves_the_host_language() {
             "flea plugin prints in the user's language",
         ),
         (
+            "src/unlock.rs",
+            1,
+            "the FileVault refusal uses the same language as the device rail",
+        ),
+        (
             "src/backend/plugins.rs",
             1,
             "the plugin hello reports the user's language",

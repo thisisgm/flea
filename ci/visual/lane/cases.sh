@@ -15,6 +15,7 @@
 . "$(dirname "${BASH_SOURCE[0]}")/link_drop.sh"
 . "$(dirname "${BASH_SOURCE[0]}")/mac_info.sh"
 . "$(dirname "${BASH_SOURCE[0]}")/picker_crumbs.sh"
+. "$(dirname "${BASH_SOURCE[0]}")/unlock_rows.sh"
 CASES+=("settings-plugin-source-row 1100x700 surface:SettingsPanel")
 # Print and print-no-printer boards: Ctrl+P opens the real card with fixture CUPS replies.
 CASES+=("print-card 1100x700 key:print"

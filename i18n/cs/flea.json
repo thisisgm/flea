@@ -247,6 +247,7 @@
   "device.unconfirmed": "Vysunutí %1 nelze potvrdit. Zatím zařízení fyzicky neodpojujte.",
   "device.unlock.button": "Odemknout",
   "device.unlock.cancel": "omarchy:shell.common.cancel",
+  "device.unlock.filevault": "Flea neumí odemknout FileVault, proto %1 otevřete na Macu.",
   "device.unlock.failed": "%1 nelze odemknout.",
   "device.unlock.lock_failed": "%1 bylo odpojeno, ale nelze ho zamknout. Zavřete vše, co zařízení používá.",
   "device.unlock.mount_failed": "%1 bylo odemčeno, ale nelze ho připojit.",

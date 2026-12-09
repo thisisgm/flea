@@ -237,6 +237,7 @@
   "device.unconfirmed": "Kohteen %1 turvallista poistamista ei voitu varmistaa. Älä irrota sitä vielä.",
   "device.unlock.button": "Avaa lukitus",
   "device.unlock.cancel": "omarchy:shell.common.cancel",
+  "device.unlock.filevault": "Flea ei voi avata FileVaultin lukitusta, joten avaa %1 Macilla.",
   "device.unlock.failed": "Kohteen %1 lukitusta ei voitu avata.",
   "device.unlock.lock_failed": "Kohteen %1 liitos irrotettiin, mutta sitä ei voitu lukita. Sulje sitä käyttävä ohjelma.",
   "device.unlock.mount_failed": "Kohteen %1 lukitus avattiin, mutta sitä ei voitu liittää.",

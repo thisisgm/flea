@@ -227,6 +227,7 @@
   "device.unconfirmed": "Không thể xác nhận %1 đã được đẩy ra; chưa được rút thiết bị.",
   "device.unlock.button": "Mở khóa",
   "device.unlock.cancel": "omarchy:shell.common.cancel",
+  "device.unlock.filevault": "Flea không thể mở khóa FileVault, vì vậy hãy mở %1 trên máy Mac.",
   "device.unlock.failed": "Không thể mở khóa %1.",
   "device.unlock.lock_failed": "Đã bỏ gắn kết %1 nhưng không thể khóa; hãy đóng ứng dụng đang sử dụng thiết bị.",
   "device.unlock.mount_failed": "Đã mở khóa %1 nhưng không thể gắn kết.",

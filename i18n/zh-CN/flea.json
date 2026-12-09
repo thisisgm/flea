@@ -332,6 +332,7 @@
   "device.menu.eject": "弹出",
   "device.menu.flash_image": "写入镜像",
   "device.unlock.cancel": "omarchy:shell.common.cancel",
+  "device.unlock.filevault": "Flea 无法解锁 FileVault，请在 Mac 上打开 %1。",
   "device.blocked": {
     "other": "无法弹出 %2，因为同一驱动器上的 %3 仍处于挂载状态。请改为弹出后者。"
   },

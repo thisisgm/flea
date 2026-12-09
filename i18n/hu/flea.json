@@ -341,6 +341,7 @@
   "device.menu.eject": "Kiadás",
   "device.menu.flash_image": "Lemezkép kiírása",
   "device.unlock.cancel": "omarchy:shell.common.cancel",
+  "device.unlock.filevault": "A Flea nem tudja feloldani a FileVaultot, ezért nyisd meg a(z) %1 kötetet egy Macen.",
   "device.blocked": {
     "one": "%2 kiadása sikertelen, mert ugyanazon a meghajtón %3 még csatolva van. Inkább azt add ki.",
     "other": "%2 kiadása sikertelen, mert ugyanazon a meghajtón %3 még csatolva van. Inkább azokat add ki."

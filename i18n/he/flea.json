@@ -247,6 +247,7 @@
   "device.unconfirmed": "לא ניתן היה לוודא ש-⁨%1⁩ הוצא; אין לנתק אותו עדיין.",
   "device.unlock.button": "ביטול נעילה",
   "device.unlock.cancel": "omarchy:shell.common.cancel",
+  "device.unlock.filevault": "Flea לא יכול לבטל את הנעילה של FileVault, לכן יש לפתוח את ⁨%1⁩ ב-Mac.",
   "device.unlock.failed": "לא ניתן היה לבטל את הנעילה של ⁨%1⁩.",
   "device.unlock.lock_failed": "העיגון של ⁨%1⁩ נותק, אך לא ניתן היה לנעול אותו; סגרו את מה שמשתמש בו.",
   "device.unlock.mount_failed": "הנעילה של ⁨%1⁩ בוטלה, אך לא ניתן היה לעגן אותו.",

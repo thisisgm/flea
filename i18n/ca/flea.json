@@ -247,6 +247,7 @@
   "device.unconfirmed": "No s'ha pogut confirmar l'expulsió de %1; encara no el desconnectis.",
   "device.unlock.button": "Desbloqueja",
   "device.unlock.cancel": "omarchy:shell.common.cancel",
+  "device.unlock.filevault": "Flea no pot desbloquejar FileVault, així que obre %1 en un Mac.",
   "device.unlock.failed": "No s'ha pogut desbloquejar %1.",
   "device.unlock.lock_failed": "S'ha desmuntat %1, però no s'ha pogut bloquejar; tanca el que el fa servir.",
   "device.unlock.mount_failed": "S'ha desbloquejat %1, però no s'ha pogut muntar.",

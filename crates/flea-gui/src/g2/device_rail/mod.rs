@@ -30,6 +30,8 @@ mod eject_restore_tests;
 #[cfg(test)]
 mod eject_tests;
 #[cfg(test)]
+mod field_keys_tests;
+#[cfg(test)]
 mod host_tests;
 #[cfg(test)]
 mod keys_tests;
@@ -39,6 +41,8 @@ mod listing_tests;
 mod lock_tests;
 #[cfg(test)]
 mod process_tests;
+#[cfg(test)]
+mod recovery_key_tests;
 #[cfg(test)]
 mod unlock_tests;
 #[cfg(test)]

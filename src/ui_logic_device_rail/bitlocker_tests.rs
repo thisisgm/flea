@@ -130,7 +130,6 @@ fn plain_and_unknown_volumes_keep_their_classification() {
         "BitLocker2",
         "preBitLocker",
         "apfs",
-        "cs_fvault2",
         "crypto",
     ] {
         let fixture = body(fstype, "");
