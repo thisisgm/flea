@@ -7,7 +7,7 @@ use crate::g2::{
 use flea::{
     jsondoc::{self, Json},
     ui_logic_doc_preview::markdown::{
-        markdown_layout::{FigureState, Geometry, Item},
+        markdown_layout::{FigureState, Geometry, Item, Metrics},
         Block, Figure, FigureKind, Table,
     },
 };
@@ -133,7 +133,29 @@ fn vf_readers_table_reports_painted_geometry_and_wheel_position(cx: &mut TestApp
     });
     VisualTestContext::from_window(handle.into(), cx).run_until_parked();
     let after = table(cx, handle);
-    assert!(after.get("scrollX").and_then(Json::as_f64).unwrap() > 0.);
+    assert_eq!(after.get("scrollX").and_then(Json::as_f64), Some(288.));
     assert_eq!(before.get("view"), after.get("view"));
     assert_ne!(before.get("row"), after.get("row"));
+
+    let row = view.update(cx, |view, _| {
+        view.doc.height = view.frame.1 + 600.;
+        Metrics::line(view.tokens.body)
+    });
+    let mut visual = VisualTestContext::from_window(handle.into(), cx);
+    let position = point(px(frame[0] + 5.), px(frame[1] + 5.));
+    for (delta, expected) in [
+        (ScrollDelta::Lines(point(0., -3.)), 3. * row),
+        (
+            ScrollDelta::Pixels(point(px(0.), px(-5.25))),
+            3. * row + 5.25,
+        ),
+    ] {
+        visual.simulate_event(ScrollWheelEvent {
+            position,
+            delta,
+            touch_phase: TouchPhase::Moved,
+            modifiers: Default::default(),
+        });
+        assert_eq!(visual.read(|cx| view.read(cx).scroll), expected);
+    }
 }

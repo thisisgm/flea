@@ -45,8 +45,15 @@ impl QuickLook {
                 }
             }
             Pointer::Wheel if self.revealed => {
-                for axis in wheel.map(|d| self.scroll.wheel(at, d)).unwrap_or_default() {
-                    self.hold(axis, cx);
+                if let Some(delta) = wheel {
+                    let row_height = match self.subject.as_ref().map(|subject| &subject.body) {
+                        Some(Body::Text { .. }) => Some(look::TEXT_LINE.into()),
+                        Some(Body::Diff { .. }) => Some(look::DIFF_LINE.into()),
+                        _ => None,
+                    };
+                    for axis in self.scroll.wheel(at, delta, row_height) {
+                        self.hold(axis, cx);
+                    }
                 }
             }
             _ => {}
