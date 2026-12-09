@@ -90,3 +90,48 @@ fn under_grid_the_tile_rows_offset_is_handed_back() {
     lines.grid = None;
     assert_eq!(lines.restore(&mut pane, "000100"), None);
 }
+
+#[test]
+fn navigator_restore_line_respects_keep_screen_line_flag() {
+    let mut pane = listed(320);
+    pane.cursor = 100;
+    pane.scroll_to(95. * ROW_HEIGHT);
+    let mut nav = super::super::Navigator::default();
+    nav.lines.remember(&pane);
+
+    pane.scroll_to(0.);
+    nav.keep_screen_line = false;
+    nav.restore_line(&mut pane, "000100");
+    assert_eq!(pane.scroll_y, 0., "off by default: scroll stays unchanged");
+    assert!(nav.grid_landing.is_none());
+
+    nav.keep_screen_line = true;
+    nav.restore_line(&mut pane, "000100");
+    assert_eq!(pane.scroll_y, 95. * ROW_HEIGHT);
+}
+
+#[test]
+fn navigator_restore_line_sets_grid_landing_and_ignores_mismatched_name() {
+    let mut pane = listed(320);
+    pane.cursor = 100;
+    let grid = super::super::anchor::Viewport {
+        columns: 6,
+        row_height: 120.,
+        origin: 0.,
+        scroll: 16. * 120. - 50.,
+        shown: None,
+    };
+    let mut nav = super::super::Navigator::default();
+    nav.keep_screen_line = true;
+    nav.lines.grid = Some(grid);
+    nav.lines.remember(&pane);
+
+    nav.restore_line(&mut pane, "000099");
+    assert!(
+        nav.grid_landing.is_none(),
+        "landing on a different row name does not restore the old offset"
+    );
+
+    nav.restore_line(&mut pane, "000100");
+    assert_eq!(nav.grid_landing, Some((pane.held.listing, 100, 50.)));
+}
