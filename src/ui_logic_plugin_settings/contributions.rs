@@ -1,6 +1,6 @@
 //! Kind blocks retained by the manifest and mapped to existing surface models.
 use super::manifest::{Invalid, Manifest, KINDS};
-use super::schema::{Field, Value};
+use super::schema::{Field, Kind, Value};
 use crate::jsondoc::Json;
 use crate::ui_logic_custom_actions::plugins::{normalize_local_path, Contribution, Menu, When};
 use std::path::{Path, PathBuf};
@@ -189,6 +189,7 @@ pub fn menu_actions_with_settings(
     )
 }
 
+// Sample input: "under":["~/Dropbox",{"setting":"syncRoot"}]
 fn under_roots(
     when: &Json,
     schema: &[Field],
@@ -211,7 +212,12 @@ fn under_roots(
                 let [(key, Json::Str(setting))] = fields.as_slice() else {
                     return Err(bad());
                 };
-                if key != "setting" || !schema.iter().any(|field| &field.key == setting) {
+                if key != "setting"
+                    || !schema.iter().any(|field| {
+                        &field.key == setting
+                            && matches!(field.kind, Kind::Text { .. } | Kind::Choice { .. })
+                    })
+                {
                     return Err(bad());
                 }
                 settings.iter().find_map(|(key, value)| match value {

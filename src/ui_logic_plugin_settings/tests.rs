@@ -227,6 +227,7 @@ fn plugin_when_under_rejects_bad_manifest_entries() {
         r#"["sftp://host/folder"]"#,
         r#"[{"setting":""}]"#,
         r#"[{"setting":"missing"}]"#,
+        r#"[{"setting":"copy"}]"#,
         r#"[{"setting":"sum","extra":true}]"#,
     ] {
         let text = CHECKSUMS.replacen(

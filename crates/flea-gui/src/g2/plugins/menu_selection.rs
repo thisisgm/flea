@@ -12,7 +12,7 @@ pub(super) struct Selection {
 
 impl Shell {
     /// True when a current capture's selected names were stored, so the open card must rebuild its rows.
-    // Sample input: {"t":"menuaction","op":"snapshot","id":7,"ok":true,"names":["notes.txt","Photos"],"kinds":[33188,16877]}
+    // Sample input: {"t":"menuaction","op":"snapshot","id":7,"ok":true,"names":["notes.txt","Photos"],"kinds":[33188,16877],"paths":["/home/gm/notes.txt","/home/gm/Photos"]}
     pub(crate) fn plugin_selection_reply(&mut self, side: usize, reply: &Json) -> bool {
         if reply.get("t").and_then(Json::as_str) != Some("menuaction")
             || reply.get("op").and_then(Json::as_str) != Some("snapshot")
