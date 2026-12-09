@@ -24,10 +24,14 @@ def make_install():
     match = re.search(r"(?m)^install:[ \t]*\n((?:[\t#][^\n]*(?:\n|\Z)|\n)+)", text)
     if not match:
         raise InputError(Input(MAKEFILE), "restore the install recipe used by PKGBUILD")
-    return Input(MAKEFILE, line_at(text, match.start(1))), recipe_lines(match[1])
+    source = Input(MAKEFILE, line_at(text, match.start(1)))
+    lines = recipe_lines(match[1])
+    if not lines:
+        raise InputError(source, "restore the package install commands")
+    return source, effective_recipe(lines, source)
 
 
-def package_install(path, text):
+def package_install(path, text, make_recipe):
     # Sample input: top-level package() { ... }, closed at column one.
     match = re.search(r"(?ms)^package\(\)[ \t]*\{[ \t]*\n(.*?)^\}", text)
     if not match:
@@ -39,8 +43,8 @@ def package_install(path, text):
         raise InputError(source, f"start package() with {expected_cd}")
     lines = lines[1:]
     if path != BIN_PACKAGE and lines == ['make DESTDIR="$pkgdir" VERSION="$pkgver-$pkgrel" install']:
-        return make_install()
-    return source, lines
+        return make_recipe
+    return source, effective_recipe(lines, source)
 
 
 def effective_recipe(lines, source):
@@ -83,20 +87,14 @@ def main():
     failed = False
     try:
         source = read(ROOT_PACKAGE)
-        left, expected_recipe = package_install(ROOT_PACKAGE, source)
-        if not expected_recipe:
-            raise InputError(left, "restore the package install commands")
+        make_recipe = make_install()
+        failed |= compare("package() install commands", make_recipe, package_install(ROOT_PACKAGE, source, make_recipe))
+        dependencies = {name: package_array(ROOT_PACKAGE, source, name) for name in ("depends", "optdepends")}
         for path in (BIN_PACKAGE, *(path for path in OPTIONAL_PACKAGES if path.exists())):
             text = read(path)
-            for section in ("depends", "optdepends"):
-                failed |= compare(section, package_array(ROOT_PACKAGE, source, section),
-                                  package_array(path, text, section))
-            right, actual_recipe = package_install(path, text)
-            failed |= compare(
-                "package() install commands",
-                (left, effective_recipe(expected_recipe, left)),
-                (right, effective_recipe(actual_recipe, right)),
-            )
+            for section, expected in dependencies.items():
+                failed |= compare(section, expected, package_array(path, text, section))
+            failed |= compare("package() install commands", make_recipe, package_install(path, text, make_recipe))
     except InputError as error:
         print(error.source.fail(RULE, str(error)))
         return 1

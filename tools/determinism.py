@@ -54,9 +54,16 @@ def job(workflow, name):
 
 def package_array(path, text, name):
     # Sample input: depends=('glib2' 'glibc') or the same array split across lines.
-    match = re.search(rf"(?m)^{name}=[ \t]*\(", text)
+    variable = re.escape(name)
+    match = re.search(rf"(?m)^{variable}=[ \t]*\(", text)
     if not match:
         raise InputError(Input(path), f"declare a literal {name} array")
+    # Reject extra assignments, including appends and writes to individual entries.
+    assignments = rf"(?m)^[ \t]*#[^\n]*|(?P<write>(?<![\w.-]){variable}(?:\[[^\n]*?\])?\+?=)"
+    for assignment in re.finditer(assignments, text):
+        if assignment["write"] and assignment.start() != match.start():
+            source = Input(path, line_at(text, assignment.start()))
+            raise InputError(source, f"keep {name} in one literal array without reassignment")
     source = Input(path, line_at(text, match.start()))
     lexer = shlex.shlex(text[match.end():], posix=True, punctuation_chars="()")
     lexer.whitespace_split = True

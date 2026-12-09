@@ -133,6 +133,20 @@ class DeterminismTools(unittest.TestCase):
         self.assert_result("flea-dtneeded-check", self.root, 1,
                            "add libglib-2_0-0 to zypper install for libglib-2.0.so.0")
 
+    def test_dtneeded_rejects_later_dependency_overwrite(self):
+        self.write_dtneeded_inputs()
+        self.write("src/link.rs", '#[link(name = "libglib-2.0.so.0")]\n')
+        self.write(PACKAGES, "depends=('glib2' 'glibc')\ndepends=('glibc')\n")
+        self.assert_result("flea-dtneeded-check", self.root, 1,
+                           f"FAIL dtneeded {PACKAGES}:2 keep depends in one literal array")
+
+    def test_dtneeded_rejects_later_dependency_append(self):
+        self.write_dtneeded_inputs()
+        self.write("src/link.rs", '#[link(name = "libglib-2.0.so.0")]\n')
+        self.write(PACKAGES, "depends=('glib2')\ndepends+=('glibc')\n")
+        self.assert_result("flea-dtneeded-check", self.root, 1,
+                           f"FAIL dtneeded {PACKAGES}:2 keep depends in one literal array")
+
     def test_pkgbuild_parity_rejects_dependency_and_install_drift(self):
         for path in ("PKGBUILD", "Makefile", PACKAGES):
             self.write(path, (ROOT / path).read_text())
@@ -152,6 +166,20 @@ class DeterminismTools(unittest.TestCase):
         makefile = (ROOT / "Makefile").read_text()
         self.write("Makefile", makefile.replace(" || exit 1; done", "; done"))
         self.assert_result("flea-pkgbuild-parity", self.root, 1, "FAIL pkgbuild-parity Makefile:")
+
+    def test_pkgbuild_parity_checks_makefile_even_with_inline_source_recipe(self):
+        source = (ROOT / "PKGBUILD").read_text()
+        prebuilt = (ROOT / PACKAGES).read_text()
+        inline_recipe = prebuilt.split('  cd "$_pkgname-$pkgver-linux-$CARCH"\n', 1)[1].rsplit("\n}", 1)[0]
+        self.write("PKGBUILD", source.replace('  make DESTDIR="$pkgdir" VERSION="$pkgver-$pkgrel" install',
+                                             inline_recipe))
+        self.write(PACKAGES, prebuilt)
+        makefile = (ROOT / "Makefile").read_text()
+        self.write("Makefile", makefile)
+        self.assert_result("flea-pkgbuild-parity", self.root, 0)
+        self.write("Makefile", makefile.replace(" || exit 1; done", "; done"))
+        self.assert_result("flea-pkgbuild-parity", self.root, 1,
+                           "keep the catalog install loop guarded with || exit 1")
 
     def test_core_dependency_rejects_transitive_and_aliased_packages(self):
         manifest = '[package]\nname = "flea"\nversion = "1.0.0"\n'
