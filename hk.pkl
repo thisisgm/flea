@@ -11,7 +11,7 @@ hooks {
     stage = false
     stash = "none"
     steps {
-      // First: with stash none Clippy reads the working tree, so unstaged gate inputs would mask staged bytes.
+      // With stash none, unstaged gate inputs would mask staged bytes.
       ["partial-index-guard"] {
         check = "tools/flea-hook-check guard"
       }
@@ -31,6 +31,30 @@ hooks {
       ["gpui-lint"] {
         depends = "partial-index-guard"
         check = "tools/flea-gpui-lint"
+      }
+      ["ci-filter"] {
+        depends = "partial-index-guard"
+        check = "tools/flea-ci-filter-check"
+      }
+      ["dtneeded"] {
+        depends = "partial-index-guard"
+        check = "tools/flea-dtneeded-check"
+      }
+      ["pkgbuild-parity"] {
+        depends = "partial-index-guard"
+        check = "tools/flea-pkgbuild-parity"
+      }
+      ["keymap-lint"] {
+        depends = "partial-index-guard"
+        check = "tools/flea-keymap-lint keys.toml --baseline keys.toml"
+      }
+      ["slop-ratchet"] {
+        depends = "partial-index-guard"
+        check = "tools/flea-slop-ratchet"
+      }
+      ["determinism-tests"] {
+        depends = "partial-index-guard"
+        check = "PYTHONDONTWRITEBYTECODE=1 python3 -m unittest tools/test_determinism_tools.py"
       }
     }
   }
@@ -57,6 +81,24 @@ hooks {
       }
       ["gpui-lint"] {
         check = "tools/flea-gpui-lint"
+      }
+      ["ci-filter"] {
+        check = "tools/flea-ci-filter-check"
+      }
+      ["dtneeded"] {
+        check = "tools/flea-dtneeded-check"
+      }
+      ["pkgbuild-parity"] {
+        check = "tools/flea-pkgbuild-parity"
+      }
+      ["keymap-lint"] {
+        check = "tools/flea-keymap-lint keys.toml --baseline keys.toml"
+      }
+      ["slop-ratchet"] {
+        check = "tools/flea-slop-ratchet"
+      }
+      ["determinism-tests"] {
+        check = "PYTHONDONTWRITEBYTECODE=1 python3 -m unittest tools/test_determinism_tools.py"
       }
     }
   }

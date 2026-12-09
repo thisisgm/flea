@@ -190,7 +190,7 @@
 +    writeln!(out, r#"{{"t":"searchcore","gen":{},"matcher_ms":{:.9},"answer_ms":{:.9}}}"#, answer.gen, answer.matcher_ms, answer.ms).ok();
      super::searchremap::landing(st, answer.gen, &answer.scope);
      st.base = answer.scope.clone();
-     let names = answer.rows.iter().map(|(path, _)| path.len()).sum();
+     let names = answer.rows.iter().map(|(path, _, _)| path.len()).sum();
 --- a/src/backend/searchanswer.rs
 +++ b/src/backend/searchanswer.rs
 @@ -244,6 +244,7 @@

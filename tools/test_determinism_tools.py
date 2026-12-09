@@ -94,8 +94,12 @@ class DeterminismTools(unittest.TestCase):
                            f"FAIL ci-filter {WORKFLOW}:3 keep the changes job's Rust case arm as simple Bash globs")
 
     def write_dtneeded_inputs(self):
-        for path in (WORKFLOW, "tools/dtneeded-map.json", "PKGBUILD", PACKAGES):
+        for path in (WORKFLOW, "tools/dtneeded-map.json"):
             self.write(path, (ROOT / path).read_text())
+        for path in ("PKGBUILD", PACKAGES):
+            # The fixture links GdkPixbuf directly, so declare its direct dependency.
+            package = (ROOT / path).read_text()
+            self.write(path, package.replace("depends=(", "depends=('gdk-pixbuf2' ", 1))
 
     def test_dtneeded_defaults_to_dylib_when_kind_is_omitted(self):
         self.write_dtneeded_inputs()
