@@ -53,6 +53,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 import flea_bench_product as Product
+import flea_bench_folio as Folio
 
 # Detector: pure functions over (presentation_ns, changed_rows) pairs, so a recorded log can be re-read.
 
@@ -465,6 +466,9 @@ ENTRANTS = {
     "flea": dict(kind="recursive fuzzy, ranked", cls=FLEA_CLASS, open=[["f"]], close=[["esc"]],
                  region=margins(top=56, bottom=34, left=192), masks=no_masks, filter_open=[["/"]], filter_close=[["esc"]],
                  filter_kind="in-folder filter (/), narrows the rows"),
+    "folio": dict(kind="recursive substring (/ search)", cls="folio", open=[["/"]], close=[["esc"]],
+                  region=margins(top=62, left=192), masks=no_masks, filter_open=[], filter_close=[["esc"]],
+                  filter_kind="in-folder narrow (type to filter), narrows the rows"),
     "nautilus": dict(kind="recursive substring (type to search)", cls="org.gnome.Nautilus", open=[], close=[["esc"]],
                      region=margins(top=61, left=242), masks=no_masks, filter_open=[], filter_close=[["esc"]],
                      filter_kind="none in-folder: typing opens the recursive search"),
@@ -532,6 +536,24 @@ def strata_bin(arm=None):
     return path
 
 
+def folio_bin(arm=None):
+    arm = arm or {}
+    path = Folio.resolve(arm.get("folio_bin"), arm.get("folio_src"))
+    if path is None:
+        raise ValueError("set FOLIO_BIN or FOLIO_SRC, or install omarchy/folio")
+    return path
+
+
+def folio_preflight():
+    try:
+        path = folio_bin()
+        print("ok       %-18s %s (%s)" % ("folio", path, Folio.identity(path)["version"]))
+        return True
+    except (ValueError, *Folio.PROCESS_ERRORS) as error:
+        print("MISSING  folio %s" % error)
+        return False
+
+
 def entrant_spec(arm):
     spec = dict(ENTRANTS[arm["entrant"]])
     if arm["entrant"] == "flea":
@@ -545,6 +567,8 @@ def arm_identity(arm):
         binary = Product.flea_binary(arm)
     elif entrant == "strata":
         binary = strata_bin(arm)
+    elif entrant == "folio":
+        binary = folio_bin(arm)
     else:
         binary = "yazi" if entrant == "yazi-z" else entrant
     return Product.identity(arm, [binary])
@@ -565,6 +589,12 @@ def entrant_argv(arm, fixture, ctx):
             env["QML_DISK_CACHE_PATH"] = qml_cache(env["FLEA_BIN"])
             os.makedirs(env["QML_DISK_CACHE_PATH"], exist_ok=True)
         return [env["FLEA_BIN"], "--gui", fixture], env
+    if e == "folio":
+        root = tempfile.mkdtemp(prefix="folio-field-", dir=ctx["out_dir"])
+        config, cache = (os.path.join(root, name) for name in ("config", "cache"))
+        Folio.config(config, arm.get("view", "list"))
+        os.mkdir(cache)
+        return [folio_bin(arm), fixture], {"XDG_CONFIG_HOME": config, "XDG_CACHE_HOME": cache}
     if e == "nautilus":
         return ["nautilus", "--new-window", fixture], {}
     if e == "dolphin":
@@ -597,7 +627,7 @@ def entrant_environment(extra):
 # comm, cmdline token, the same table as tools/flea-field-bench's KILL_TARGETS; a bare qs or flea-gui is never matched.
 KILL_TARGETS = [("flea-gui", ""), ("qs", "/ui"), ("flea", "--backend"), ("kitty", "--class " + TUI_CLASS), ("nautilus", ""),
                 ("org.gnome.Nauti", ""), ("thunar", ""), ("tumblerd", ""), ("pcmanfm", ""), ("nemo", ""),
-                ("dolphin", ""), ("strata", ""), ("yazi", ""), ("broot", ""), ("fzf", ""), ("localsearch-3", ""),
+                ("dolphin", ""), ("strata", ""), ("folio", ""), ("yazi", ""), ("broot", ""), ("fzf", ""), ("localsearch-3", ""),
                 ("localsearch-ext", ""), ("hyprland-dialog", "")]
 
 
@@ -2024,6 +2054,8 @@ def explore(argv):
     if flea:
         UI_TOKENS.append(flea + "/ui")
         GUI_BINARIES[:] = flea_gui_binaries([arm])
+    if ent == "folio":
+        arm_identity(arm)
     require_idle()
     opts = {"evidence": True, "fixture_name": "explore", "mode": "filter" if "--filter" in argv else "search",
             "enter_baseline": "--enter" in argv, "tag": "x"}
@@ -2063,6 +2095,7 @@ def preflight():
     except (SystemExit, RuntimeError, OSError) as error:
         print("MISSING  strata %s" % error)
         missing += 1
+    missing += not folio_preflight()
     sock = ydotool_socket()
     print("%-8s %-18s %s" % ("ok" if os.path.exists(sock) else "MISSING", "ydotool socket", sock))
     missing += 0 if os.path.exists(sock) else 1

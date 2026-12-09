@@ -147,6 +147,15 @@ run_once 'native launch' no
         for tool in set(search.PREFLIGHT_TOOLS) - {"qs"}:
             self.executable("bin/" + tool, "exit 0")
         runner = self.executable("strata", "printf 'strata 1.0\\n'")
+        folio = self.executable("bin/folio", "printf '       folio chooser\n'")
+        self.executable("bin/pacman", f'''
+case "$1" in
+  -Qo) printf '%s is owned by folio 0.8.6-1\n' {folio} ;;
+  -Qi) printf 'URL : https://github.com/omacom/folio\n' ;;
+  -Q) printf 'folio 0.8.6-1\n' ;;
+  *) exit 1 ;;
+esac
+''')
         protocol_dir = self.scratch / "staging"
         for xml in search.PREFLIGHT_XML:
             path = protocol_dir / (xml + ".xml")
@@ -155,7 +164,7 @@ run_once 'native launch' no
         sock = self.scratch / "ydotool"
         sock.touch()
         with patch.dict(os.environ, PATH=str(bindir), WAYLAND_PROTOCOLS=str(self.scratch),
-                        STRATA_BIN=runner, YDOTOOL_SOCKET=str(sock)):
+                        STRATA_BIN=runner, FOLIO_BIN=folio, YDOTOOL_SOCKET=str(sock)):
             for tool in (search, nav):
                 with self.subTest(tool=tool.__name__), redirect_stdout(io.StringIO()) as out:
                     self.assertEqual(tool.preflight(), 0, out.getvalue())
