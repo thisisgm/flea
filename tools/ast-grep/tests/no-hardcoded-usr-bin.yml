@@ -1,0 +1,8 @@
+id: no-hardcoded-usr-bin
+valid:
+  - 'fn launch() { Command::new("git"); }'
+  - 'fn launch() { Command::new(program); }'
+  - 'fn launch() { Command::new("git").arg("/usr/bin/git"); }'
+invalid:
+  - 'fn launch() { Command::new("/usr/bin/git"); }'
+  - 'fn launch() { std::process::Command::new(r#"/bin/sh"#); }'
