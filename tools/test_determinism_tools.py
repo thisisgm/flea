@@ -147,6 +147,33 @@ class DeterminismTools(unittest.TestCase):
         self.assert_result("flea-dtneeded-check", self.root, 1,
                            f"FAIL dtneeded {PACKAGES}:2 keep depends in one literal array")
 
+    def test_dtneeded_rejects_indexed_dependency_writes(self):
+        self.write_dtneeded_inputs()
+        self.write("src/link.rs", '#[link(name = "libglib-2.0.so.0")]\n')
+        for operator in ("=", "+="):
+            with self.subTest(operator=operator):
+                self.write(PACKAGES, f"depends=('glib2' 'glibc')\ndepends[1]{operator}'other'\n")
+                self.assert_result("flea-dtneeded-check", self.root, 1,
+                                   f"FAIL dtneeded {PACKAGES}:2 keep depends in one literal array")
+        self.write(PACKAGES, "depends=('glib2' 'glibc'); pkgdesc='# literal'; depends[1]='other'\n")
+        self.assert_result("flea-dtneeded-check", self.root, 1,
+                           f"FAIL dtneeded {PACKAGES}:1 keep depends in one literal array")
+
+    def test_dtneeded_ignores_dependency_writes_in_comments_and_quotes(self):
+        self.write_dtneeded_inputs()
+        self.write("src/link.rs", '#[link(name = "libglib-2.0.so.0")]\n')
+        declaration = "depends=('glib2' 'glibc')"
+        for contents in (
+            f"# depends=('old')\n{declaration}\n",
+            f"{declaration}  # was depends=('glib2')\n",
+            f"{declaration}\nextra=literal  # was depends=('glib2')\n",
+            f"{declaration}\npkgdesc='Example depends=quoted # literal'\n",
+            f'{declaration}\npkgdesc="Example depends=quoted # literal"\n',
+        ):
+            with self.subTest(contents=contents):
+                self.write(PACKAGES, contents)
+                self.assert_result("flea-dtneeded-check", self.root, 0)
+
     def test_pkgbuild_parity_rejects_dependency_and_install_drift(self):
         for path in ("PKGBUILD", "Makefile", PACKAGES):
             self.write(path, (ROOT / path).read_text())
@@ -171,12 +198,16 @@ class DeterminismTools(unittest.TestCase):
         source = (ROOT / "PKGBUILD").read_text()
         prebuilt = (ROOT / PACKAGES).read_text()
         inline_recipe = prebuilt.split('  cd "$_pkgname-$pkgver-linux-$CARCH"\n', 1)[1].rsplit("\n}", 1)[0]
-        self.write("PKGBUILD", source.replace('  make DESTDIR="$pkgdir" VERSION="$pkgver-$pkgrel" install',
-                                             inline_recipe))
+        inline_source = source.replace('  make DESTDIR="$pkgdir" VERSION="$pkgver-$pkgrel" install', inline_recipe)
+        self.write("PKGBUILD", inline_source)
         self.write(PACKAGES, prebuilt)
         makefile = (ROOT / "Makefile").read_text()
         self.write("Makefile", makefile)
         self.assert_result("flea-pkgbuild-parity", self.root, 0)
+        self.write("PKGBUILD", inline_source.replace("install -Dm755 flea-gui", "install -Dm644 flea-gui", 1))
+        self.assert_result("flea-pkgbuild-parity", self.root, 1,
+                           "align package() install commands with Makefile")
+        self.write("PKGBUILD", inline_source)
         self.write("Makefile", makefile.replace(" || exit 1; done", "; done"))
         self.assert_result("flea-pkgbuild-parity", self.root, 1,
                            "keep the catalog install loop guarded with || exit 1")

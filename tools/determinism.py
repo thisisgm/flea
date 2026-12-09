@@ -58,13 +58,33 @@ def package_array(path, text, name):
     match = re.search(rf"(?m)^{variable}=[ \t]*\(", text)
     if not match:
         raise InputError(Input(path), f"declare a literal {name} array")
-    # Reject extra assignments, including appends and writes to individual entries.
-    assignments = rf"(?m)^[ \t]*#[^\n]*|(?P<write>(?<![\w.-]){variable}(?:\[[^\n]*?\])?\+?=)"
-    for assignment in re.finditer(assignments, text):
-        if assignment["write"] and assignment.start() != match.start():
-            source = Input(path, line_at(text, assignment.start()))
-            raise InputError(source, f"keep {name} in one literal array without reassignment")
     source = Input(path, line_at(text, match.start()))
+    # Sample input: depends+=('x'), depends[0]=x, or # depends=('old').
+    write = re.compile(rf"(^|[^\w.-]){variable}(\[.*\])?\+?=")
+    quote = None
+    # Sample input: pkgdesc="depends=example # literal" # depends=('old')
+    for line_number, line in enumerate(text.splitlines(), start=1):
+        code = []
+        escaped = False
+        for char in line:
+            if escaped:
+                escaped = False
+            elif char == "\\" and quote != "'":
+                escaped = True
+            elif quote:
+                if char == quote:
+                    quote = None
+            elif char == "#":
+                break
+            elif char in "'\"":
+                quote = char
+            else:
+                code.append(char)
+                continue
+            code.append(" ")
+        start = match.end() - match.start() if line_number == source.line else 0
+        if write.search("".join(code[start:])):
+            raise InputError(Input(path, line_number), f"keep {name} in one literal array without reassignment")
     lexer = shlex.shlex(text[match.end():], posix=True, punctuation_chars="()")
     lexer.whitespace_split = True
     items = []
