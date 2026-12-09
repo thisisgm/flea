@@ -12,9 +12,9 @@ pub(crate) fn resolve_head(
     matcher: &Matcher,
     index: &Index,
     scratch: &mut QueryScratch,
-    head: &mut Vec<(i32, usize)>,
+    head: &mut Vec<(i32, u32)>,
     window: usize,
-) -> Vec<(i32, usize)> {
+) -> Vec<(i32, u32)> {
     // The head keeps its own buffer and order; only the path rows move out, into one exact allocation.
     let mut kept = std::mem::take(head);
     let mut paths = Vec::with_capacity(kept.iter().filter(|hit| hit.0 == PENDING_PATH).count());
@@ -67,7 +67,7 @@ pub(crate) fn resolve_head(
 }
 
 // The window-th best raw score: a row under it never reaches the window, because a prior adds under one raw point.
-fn window_floor(hits: &[(i32, usize)], window: usize) -> Option<i32> {
+fn window_floor(hits: &[(i32, u32)], window: usize) -> Option<i32> {
     if window == 0 || hits.len() < window {
         return None;
     }
@@ -101,10 +101,10 @@ fn path_bound<P: Parents>(
     index: &Index,
     parents: &mut P,
     letters: &mut Vec<Letter>,
-    row: usize,
+    row: u32,
     floor: i32,
 ) -> i32 {
-    let entry = &index.rows[row];
+    let entry = &index.rows[row as usize];
     let state = parents.parent_state(matcher, index, entry.parent);
     let len = matcher.needle.len();
     let bits = index.names.bits(entry.name as usize);
@@ -147,7 +147,7 @@ pub(crate) fn resolve(
     matcher: &Matcher,
     index: &Index,
     scratch: &mut QueryScratch,
-    hits: &mut [(i32, usize)],
+    hits: &mut [(i32, u32)],
 ) {
     let pending = hits.iter().filter(|hit| hit.0 < 0).count();
     // Each thread builds the parent states it reads, so the rows split across the name scorer's threads.
@@ -177,9 +177,9 @@ fn resolve_row<P: Parents>(
     parents: &mut P,
     temps: &mut RowTemps,
     owned: &scratch::Owned,
-    hit: &mut (i32, usize),
+    hit: &mut (i32, u32),
 ) {
-    let entry = &index.rows[hit.1];
+    let entry = &index.rows[hit.1 as usize];
     let tier = if hit.0 == PENDING_ALIGNED {
         ALIGNED
     } else {

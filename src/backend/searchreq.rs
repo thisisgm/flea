@@ -77,7 +77,7 @@ pub(crate) type SearchRow = (String, bool, bool);
 pub(crate) struct Answer {
     pub gen: usize,
     // Every match, whatever the window holds, less hidden typo rows when typos is false: narrowing scores this set, not the head.
-    pub all: Vec<usize>,
+    pub all: Vec<u32>,
     // True when all holds every typo match too; a strict answer leaves out the typo rows it could not show.
     pub typos: bool,
     pub rows: Vec<SearchRow>,

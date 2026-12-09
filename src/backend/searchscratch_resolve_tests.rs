@@ -227,7 +227,7 @@ fn search_t10_resolve_with_own_scores_is_the_path_dp() {
     ];
     let (mut saved, mut lifted, mut shared) = (0, false, false);
     for index in [&synthetic, &hand] {
-        let few: Vec<_> = (0..index.len()).step_by(7).collect();
+        let few: Vec<_> = (0..index.len() as u32).step_by(7).collect();
         for rows in [Rows::All(index.len()), Rows::Subset(&few)] {
             for query in queries {
                 for cores in [Some(1), Some(4)] {
@@ -241,7 +241,8 @@ fn search_t10_resolve_with_own_scores_is_the_path_dp() {
                     let pending = hits
                         .iter()
                         .filter(|hit| {
-                            hit.0 == PENDING_NAME && index.rows[hit.1].parent != searchindex::EMPTY
+                            hit.0 == PENDING_NAME
+                                && index.rows[hit.1 as usize].parent != searchindex::EMPTY
                         })
                         .count();
                     index.path_dp.store(0, Ordering::Relaxed);
@@ -255,7 +256,7 @@ fn search_t10_resolve_with_own_scores_is_the_path_dp() {
                     let score = |path: &str| {
                         exact
                             .iter()
-                            .find(|hit| index.path(hit.1) == path)
+                            .find(|hit| index.path(hit.1 as usize) == path)
                             .map(|hit| hit.0)
                     };
                     lifted |= query == "red" && score("red/xrxexdx.txt") > score("x/xrxexdx.txt");

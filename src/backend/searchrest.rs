@@ -6,9 +6,9 @@ use crate::backend::searchreq::SearchRow;
 use std::path::{Path, PathBuf};
 
 pub(crate) struct Rest {
-    pub(super) ranked: Vec<(i32, usize)>,
+    pub(super) ranked: Vec<(i32, u32)>,
     // Pass-1 or exact scores; every row here ranks below every row in `ranked`.
-    below: Vec<(i32, usize)>,
+    below: Vec<(i32, u32)>,
     query: String,
     priors: Option<&'static Priors>,
     scope: PathBuf,
@@ -17,9 +17,18 @@ pub(crate) struct Rest {
 }
 
 impl Rest {
-    pub(super) fn held(ranked: Vec<(i32, usize)>, below: Vec<(i32, usize)>, query: &str, priors: Option<&'static Priors>,
+    pub(super) fn held(mut ranked: Vec<(i32, u32)>, mut below: Vec<(i32, u32)>, query: &str, priors: Option<&'static Priors>,
         scope: &Path, folder: &Path, matched: usize) -> Option<Self> {
-        (!ranked.is_empty() || !below.is_empty()).then(|| Self {
+        if ranked.is_empty() && below.is_empty() {
+            return None;
+        }
+        // Row scoring and selection can leave a narrow tail in an allocation sized for the candidates.
+        for hits in [&mut ranked, &mut below] {
+            if hits.capacity() > 4096 && hits.capacity() / 4 > hits.len() {
+                hits.shrink_to_fit();
+            }
+        }
+        Some(Self {
             ranked, below, query: query.to_string(), priors, scope: scope.to_path_buf(), folder: folder.to_path_buf(), matched,
         })
     }
@@ -38,8 +47,8 @@ impl Rest {
         } else {
             ranked.sort_by(|a, b| order.cmp(index, a, b));
         }
-        let taken: Vec<(i32, usize)> = ranked.drain(..take).collect();
-        taken.iter().map(|&(_, row)| index.result(row)).collect()
+        let taken: Vec<(i32, u32)> = ranked.drain(..take).collect();
+        taken.iter().map(|&(_, row)| index.result(row as usize)).collect()
     }
 
     // Whole lower classes join the ranked part, best first, until it holds `need` rows, scored as the answer would have.
@@ -52,4 +61,14 @@ impl Rest {
         scale(self.priors, &self.scope, &self.folder, index, &mut joining, self.matched);
         self.ranked.append(&mut joining);
     }
+}
+
+#[test]
+fn search_rest_releases_capacity_after_a_sharp_narrowing() {
+    let mut narrowed = Vec::with_capacity(8192);
+    narrowed.push((1, 0));
+    let scope = Path::new("/");
+    let rest = Rest::held(narrowed, Vec::new(), "az", None, scope, scope, 2).unwrap();
+    assert_eq!(rest.len(), 1);
+    assert!(rest.ranked.capacity() <= 4096);
 }

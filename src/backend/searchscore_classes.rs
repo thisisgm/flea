@@ -26,7 +26,7 @@ pub(crate) fn class(score: i32) -> usize {
 }
 
 // The pass-1 hits of each class, best class first.
-pub(crate) fn class_counts(hits: &[(i32, usize)]) -> [usize; CLASSES] {
+pub(crate) fn class_counts(hits: &[(i32, u32)]) -> [usize; CLASSES] {
     let mut counts = [0usize; CLASSES];
     for hit in hits {
         counts[class(hit.0)] += 1;
@@ -35,7 +35,7 @@ pub(crate) fn class_counts(hits: &[(i32, usize)]) -> [usize; CLASSES] {
 }
 
 // The last class the best `window` hits reach; None when the window is empty.
-pub(crate) fn boundary(hits: &[(i32, usize)], window: usize) -> Option<usize> {
+pub(crate) fn boundary(hits: &[(i32, u32)], window: usize) -> Option<usize> {
     last_class(&class_counts(hits), window)
 }
 
@@ -53,7 +53,7 @@ pub(crate) fn last_class(counts: &[usize; CLASSES], window: usize) -> Option<usi
 
 // Shadow rows are never listed, and typo rows only when no basename holds the query exactly, as its prefix or at a word start.
 pub(crate) fn hide_typos(
-    hits: &mut Vec<(i32, usize)>,
+    hits: &mut Vec<(i32, u32)>,
     counts: &mut [usize; CLASSES],
     budget: usize,
 ) -> usize {
@@ -81,7 +81,7 @@ pub(crate) fn hide_typos(
 }
 
 // A matched path can fall back to its loose subsequence when an exact basename hides typos.
-pub(crate) fn drop_typos(hits: &mut Vec<(i32, usize)>) {
+pub(crate) fn drop_typos(hits: &mut Vec<(i32, u32)>) {
     hits.retain_mut(|hit| {
         if class(hit.0) != TYPO_CLASS {
             return true;

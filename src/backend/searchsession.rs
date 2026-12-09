@@ -27,7 +27,7 @@ pub(crate) struct Counters {
 pub(super) struct WalkScores {
     epoch: u64,
     typos: bool,
-    hits: Vec<(i32, usize)>,
+    hits: Vec<(i32, u32)>,
 }
 
 // The wire lines live in searchreq.rs and the walk thread that fills the index in searchwalk.rs.
@@ -55,7 +55,7 @@ pub(crate) struct Session {
     pub(crate) scored_len: usize,
     pub(super) walk_scores: Option<WalkScores>,
     pub(crate) cancel_pending: bool,
-    pub(crate) last_matches: Vec<usize>,
+    pub(crate) last_matches: Vec<u32>,
     // False when last_matches left out typo rows no answer could show, so a narrowed answer that needs typos rescores the index.
     pub(crate) last_typos: bool,
     pub(crate) score_scratch: searchindex::QueryScratch,
@@ -254,7 +254,7 @@ impl Session {
 
     pub(crate) fn clear_matches(&mut self) {
         self.last_query.clear();
-        self.last_matches.clear();
+        self.last_matches = Vec::new();
         self.scored_len = 0;
         self.walk_scores = None;
     }
