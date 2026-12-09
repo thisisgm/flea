@@ -130,6 +130,7 @@ impl Inotify {
     }
 }
 
+// Sample input: wd, mask, cookie, name length, then a NUL-padded name such as gtk-4.0\0.
 fn matches_event(mut bytes: &[u8], filters: &Filters) -> bool {
     while let Some(header) = bytes.get(..EVENT_HEADER) {
         let wd = c_int::from_ne_bytes(header[..WD_BYTES].try_into().expect("inotify wd"));

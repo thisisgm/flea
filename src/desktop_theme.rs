@@ -9,6 +9,7 @@ use crate::{
 pub const TEXT_RATIO: f64 = 4.5;
 pub const ACCENT_RATIO: f64 = 3.0;
 pub const HIGH_CONTRAST_ACCENT_RATIO: f64 = TEXT_RATIO;
+const SCHEME_DEFAULT: u32 = 0;
 pub const SCHEME_DARK: u32 = 1;
 pub const SCHEME_LIGHT: u32 = 2;
 pub const CONTRAST_HIGH: u32 = 1;
@@ -177,7 +178,7 @@ pub fn resolve(
     };
     let high_contrast = appearance.contrast == CONTRAST_HIGH;
     let accent = appearance.accent.map(rgb8).or(partial_accent);
-    if appearance.scheme == 0 && !high_contrast && accent.is_none() && hint.is_none() {
+    if appearance.scheme == SCHEME_DEFAULT && !high_contrast && accent.is_none() && hint.is_none() {
         return Palette::default();
     }
     stock(light, high_contrast, accent)

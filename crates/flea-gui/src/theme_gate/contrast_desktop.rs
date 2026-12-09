@@ -33,16 +33,21 @@ const ACCENTS: [[u8; 3]; 19] = [
 fn all_portal_bases_and_accents_meet_the_theme_gate_without_waivers() {
     let mut checks = 0;
     for scheme in [SCHEME_DARK, SCHEME_LIGHT] {
-        for high_contrast in [0, CONTRAST_HIGH] {
+        for contrast_mode in [0, CONTRAST_HIGH] {
             for accent in std::iter::once(None).chain(ACCENTS.map(Some)) {
-                let state = PortalAppearance {
+                let portal = PortalAppearance {
                     scheme,
-                    contrast: high_contrast,
+                    contrast: contrast_mode,
                     accent,
                 };
-                let body = resolve(None, false, &Desktop::default(), Some(state));
+                let requested = portal.contrast == CONTRAST_HIGH;
+                let body = resolve(None, false, &Desktop::default(), Some(portal));
                 let (theme, loaded) = Theme::from_desktop_palette(&body, false);
-                assert!(loaded.0, "{state:?}: portal palette did not load");
+                assert!(loaded.0, "{portal:?}: portal palette did not load");
+                assert_eq!(
+                    theme.high_contrast, requested,
+                    "{portal:?}: high contrast flag"
+                );
                 let list = Palette::inherited(&TextStyle::default(), theme);
                 let card = CardPalette::from_theme(&TextStyle::default(), theme, 8.);
                 let mut floor = |role: &str, ink, ground, need| {
@@ -50,12 +55,12 @@ fn all_portal_bases_and_accents_meet_the_theme_gate_without_waivers() {
                     let got = contrast(ink, ground);
                     assert!(
                         got + 0.00001 >= need,
-                        "{state:?} {role}: {got:.6} < {need:.6}"
+                        "{portal:?} {role}: {got:.6} < {need:.6}"
                     );
                 };
-                let label = format!("{state:?}");
+                let label = format!("{portal:?}");
                 roles::check(&label, theme, &list, &card, &mut floor);
-                let need = if theme.high_contrast {
+                let need = if requested {
                     HIGH_CONTRAST_ACCENT_RATIO
                 } else {
                     ACCENT_RATIO
@@ -65,7 +70,7 @@ fn all_portal_bases_and_accents_meet_the_theme_gate_without_waivers() {
                 }
                 for ground in structure_grounds(theme) {
                     floor("accent_edge", theme.accent_frame, ground, need);
-                    if theme.high_contrast {
+                    if requested {
                         floor(
                             "high_contrast_rule",
                             theme.rule(list.foreground, HAIRLINE),

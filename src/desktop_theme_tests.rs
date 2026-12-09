@@ -49,6 +49,11 @@ fn kde_native_sections_and_accent_order() {
 
 #[test]
 fn cascade_honors_omarchy_user_and_desktop_precedence() {
+    let portal = Some(PortalAppearance {
+        scheme: SCHEME_LIGHT,
+        contrast: CONTRAST_HIGH,
+        ..PortalAppearance::default()
+    });
     let mut desktop = Desktop {
         user: USER,
         kde: BREEZE,
@@ -56,27 +61,48 @@ fn cascade_honors_omarchy_user_and_desktop_precedence() {
         gtk3: [GTK3, ""],
         ..Desktop::default()
     };
-    assert_eq!(
-        resolve(Some("omarchy"), true, &desktop, None).text,
-        "omarchy"
-    );
-    assert!(resolve(None, true, &desktop, None).text.is_empty());
-    assert_eq!(resolve(None, false, &desktop, None).text, USER);
+    let omarchy = resolve(Some("omarchy"), true, &desktop, portal);
+    assert_eq!(omarchy.text, "omarchy");
+    assert!(!omarchy.high_contrast);
+    let omarchy_gap = resolve(None, true, &desktop, portal);
+    assert!(omarchy_gap.text.is_empty());
+    assert!(!omarchy_gap.high_contrast);
+    let user = resolve(None, false, &desktop, portal);
+    assert_eq!(user.text, USER);
+    assert!(!user.high_contrast);
     desktop.user = "";
-    let gtk = resolve(None, false, &desktop, None);
+    let gtk = resolve(None, false, &desktop, portal);
     assert!(gtk.gtk);
+    assert!(!gtk.high_contrast);
     assert_eq!(foreground_and_ground(&gtk), ["#e5e1e9", "#201f25"]);
     assert!(is_kde("KDE:Plasma"));
     assert!(!is_kde("GNOME:KDEX"));
     desktop.kde_first = true;
-    let kde = resolve(None, false, &desktop, None);
+    let kde = resolve(None, false, &desktop, portal);
     assert!(!kde.gtk);
+    assert!(!kde.high_contrast);
     assert_eq!(foreground_and_ground(&kde), ["#232629", "#ffffff"]);
     desktop.kde = "[General]\nAccentColor=#00ff00";
     desktop.gtk4 = ["@define-color accent_color #123456;", "", ""];
-    let gtk3 = resolve(None, false, &desktop, None);
+    let gtk3 = resolve(None, false, &desktop, portal);
+    assert!(!gtk3.high_contrast);
     assert_eq!(foreground_and_ground(&gtk3), ["#101010", "#ffffff"]);
     assert_eq!(parse_colors(&gtk3.text)["dark_background"].hex(), "#ffffff");
+}
+
+#[test]
+fn portal_palette_preserves_high_contrast_preference() {
+    let desktop = Desktop::default();
+    let portal = PortalAppearance {
+        scheme: SCHEME_LIGHT,
+        ..PortalAppearance::default()
+    };
+    assert!(!resolve(None, false, &desktop, Some(portal)).high_contrast);
+    let high = PortalAppearance {
+        contrast: CONTRAST_HIGH,
+        ..portal
+    };
+    assert!(resolve(None, false, &desktop, Some(high)).high_contrast);
 }
 
 #[test]
@@ -114,22 +140,20 @@ fn partial_or_low_contrast_css_only_tints_portal() {
 #[test]
 fn settings_hints_and_cache_preserve_dark_default() {
     let default = Desktop::default();
-    assert!(resolve(None, false, &default, None).text.is_empty());
-    assert!(
-        resolve(None, false, &default, Some(PortalAppearance::default()))
-            .text
-            .is_empty()
-    );
+    for portal in [None, Some(PortalAppearance::default())] {
+        let palette = resolve(None, false, &default, portal);
+        assert!(palette.text.is_empty());
+        assert!(!palette.high_contrast);
+    }
     let dark = "[Settings]\ngtk-application-prefer-dark-theme=1";
     let light = "[Settings]\ngtk-application-prefer-dark-theme=false";
     let desktop = Desktop {
         settings: ["", light],
         ..Desktop::default()
     };
-    assert_eq!(
-        foreground_and_ground(&resolve(None, false, &desktop, None)),
-        ["#1e2229", "#f6f7f9"]
-    );
+    let palette = resolve(None, false, &desktop, None);
+    assert_eq!(foreground_and_ground(&palette), ["#1e2229", "#f6f7f9"]);
+    assert!(!palette.high_contrast);
     let desktop = Desktop {
         settings: [dark, light],
         ..Desktop::default()

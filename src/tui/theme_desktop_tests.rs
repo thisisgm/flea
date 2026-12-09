@@ -29,11 +29,50 @@ fn desktop_paths(gtk: &std::path::Path) -> DesktopPaths {
 fn session_theme_uses_gtk_under_xdg_config_home() {
     use super::source::desktop_for;
 
-    let (_root, other_theme, _) = gtk_session("theme-gtk-path");
-    let desktop = desktop_for(&Theme::path()).unwrap();
-    assert_eq!(desktop.config, crate::userfile::config_home().unwrap());
+    let thread = std::thread::current();
+    let name = thread.name().unwrap();
+    if std::env::var("FLEA_TUI_XDG_CONFIG_CHILD").as_deref() != Ok(name) {
+        let root = crate::backend::testdir::TestDir::new("theme-gtk-path");
+        let home = root.dir("home");
+        root.dir("config/gtk-4.0");
+        root.file("config/gtk-4.0/gtk.css", GTK);
+        let output = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", name, "--nocapture"])
+            .env("FLEA_TUI_XDG_CONFIG_CHILD", name)
+            .env("HOME", home)
+            .env("XDG_CONFIG_HOME", root.join("config"))
+            .env("XDG_STATE_HOME", root.join("state"))
+            .output()
+            .unwrap();
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(
+            output.status.success() && stdout.contains("1 passed;"),
+            "{stdout}\n{stderr}"
+        );
+        return;
+    }
+    let theme = Theme::path();
+    let desktop = desktop_for(&theme).unwrap();
+    assert_eq!(desktop.config, std::env::var_os("XDG_CONFIG_HOME").unwrap());
+    assert_eq!(read(&theme).as_deref(), Some(GTK_PALETTE));
+    let other_theme = theme.with_file_name("other.toml");
     assert!(desktop_for(&other_theme).is_none());
     assert_eq!(read(&other_theme), None);
+}
+
+#[test]
+fn gtk_background_without_foreground_does_not_supply_a_palette() {
+    let (_root, theme, gtk) = gtk_session("theme-gtk-background-only");
+    std::fs::write(
+        gtk.join("gtk.css"),
+        "@define-color window_bg_color #201f25;",
+    )
+    .unwrap();
+    assert_eq!(
+        read_at(&theme, Some(&desktop_paths(&gtk))).as_deref(),
+        Some("")
+    );
 }
 
 #[test]
