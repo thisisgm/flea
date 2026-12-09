@@ -83,18 +83,20 @@ fn session_at(
     if running.len() >= MAX_PLUGINS {
         return Err(Invalid::new("start", "too many running plugins"));
     }
-    let hello = flea::jsondoc::parse(&plugins::hello(env, manifest))
-        .map_err(|e| Invalid::new("start", e))?;
     let runtime = Runtime::new(Config {
         folder,
         manifest: manifest.clone(),
-        hello,
+        hello: hello(env, manifest)?,
         ready_timeout: env.ready_deadline,
         request_timeout: Duration::from_secs(30),
         idle_timeout: Duration::from_secs(30),
     });
     running.insert(key, runtime.clone());
     Ok(runtime)
+}
+
+fn hello(env: &Env, manifest: &Manifest) -> Result<Json, Invalid> {
+    flea::jsondoc::parse(&plugins::hello(env, manifest)).map_err(|e| Invalid::new("start", e))
 }
 
 pub(super) fn failure(env: &Env, manifest: &Manifest) -> Option<Invalid> {
@@ -218,35 +220,31 @@ fn request_with_progress(
 }
 
 pub(super) fn settings(env: &Env, id: &str) {
-    let runtime = RUNNING
-        .lock()
-        .unwrap_or_else(|p| p.into_inner())
-        .live
-        .as_ref()
-        .and_then(|m| m.get(&key(env, id)).cloned());
-    let Some(runtime) = runtime else {
-        return;
-    };
     let Ok(found) = plugins::find(env, id) else {
         return;
     };
-    let settings = Json::Obj(
-        found
-            .plugin
-            .settings
-            .iter()
-            .map(|(k, v)| (k.clone(), v.to_json()))
-            .collect(),
-    );
-    if let Err(e) = runtime.request(Json::Obj(vec![
-        ("op".into(), Json::Str("settings".into())),
-        ("settings".into(), settings),
-    ])) {
-        if e != "plugin busy" {
-            plugins::record_start(id, Err(start_failure(&found.plugin.manifest, e)));
-        }
+    let manifest = &found.plugin.manifest;
+    if !found.plugin.enabled
+        || found.plugin.failure.is_some()
+        || found.folder.is_none()
+        || manifest.kinds.iter().all(|kind| kind == "previewer")
+    {
+        return;
     }
-    stop(env, id);
+    let result = session(env, &found).and_then(|runtime| {
+        runtime
+            .update_settings(hello(env, manifest)?)
+            .map_err(|e| start_failure(manifest, e))
+    });
+    if let Err(error) = result {
+        if error.detail == "plugin stopped" {
+            return;
+        }
+        if error.detail != "plugin busy" {
+            plugins::record_start(id, Err(error));
+        }
+        stop(env, id);
+    }
 }
 
 pub(super) fn reply_stream(env: &Env, request: &Json, progress: &mut dyn FnMut(String)) -> String {
