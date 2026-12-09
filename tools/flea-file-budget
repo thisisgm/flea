@@ -45,7 +45,6 @@ crates/flea-gui/src/g2/picker_portal/view.rs 408
 crates/flea-gui/src/rail/element.rs 424
 crates/flea-gui/src/window/rename_field.rs 414
 crates/flea-gui/src/window/selection_preview.rs 406
-crates/flea-gui/tests/g2_pv1/svg.rs 457
 crates/flea-gui/src/window/selection_preview_load.rs 431
 crates/flea-gui/src/window/columns_review_r2_tests.rs 409
 crates/flea-gui/src/g2/rail_places/producer.rs 408
@@ -95,12 +94,6 @@ crates/flea-gui/src/g2/file_search/contents.rs 430
 crates/flea-gui/src/grid/element/paint.rs 463
 crates/flea-gui/src/list/element.rs 667
 crates/flea-gui/src/path/paint.rs 451
-crates/flea-gui/tests/g1_07/cols_pwid.rs 420
-crates/flea-gui/tests/g1_07/track_frames.rs 429
-crates/flea-gui/tests/g1_08/frames.rs 441
-crates/flea-gui/tests/g1_08/pictures.rs 410
-crates/flea-gui/tests/g1_08/view.rs 420
-crates/flea-gui/tests/g1_12/view.rs 475
 crates/flea-gui/src/row/marks.rs 421
 crates/flea-gui/src/tabs/bar.rs 495
 crates/flea-gui/src/tabs/host.rs 422
@@ -108,13 +101,6 @@ crates/flea-gui/src/tabs/state.rs 871
 crates/flea-gui/src/tabs/transfer.rs 944
 crates/flea-gui/src/visual/state_tests.rs 652
 crates/flea-gui/src/list/tests.rs 434
-crates/flea-gui/tests/g1_06/element.rs 402
-crates/flea-gui/tests/g1_10.rs 543
-crates/flea-gui/tests/g1_10/restore.rs 429
-crates/flea-gui/tests/g1_10/strip.rs 778
-crates/flea-gui/tests/g1_10/transfer.rs 1277
-crates/flea-gui/tests/g1_03/sort.rs 472
-crates/flea-gui/tests/g1_03/sort_window.rs 508
 shelf/Panel.qml 443
 shelf/ShelfCard.qml 444
 shelf/ShelfService.qml 481
@@ -290,8 +276,6 @@ crates/flea-gui/src/input/fix1_tests.rs
 crates/flea-gui/src/input/fix2_tests.rs
 crates/flea-gui/src/tabs/fix2_tests.rs
 crates/flea-gui/src/window/settings/fix1_tests.rs
-crates/flea-gui/tests/g2_pv2_office/review_r2.rs
-crates/flea-gui/tests/g2_pv2_office/review_r3.rs
 src/theme/review_r2_tests.rs
 src/ui_logic_network_shares/fix1_tests.rs
 src/ui_logic_rail_places/fix1_tests.rs

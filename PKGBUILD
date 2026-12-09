@@ -102,7 +102,7 @@ check() {
   export CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16
 
   local -a test_args=() gui_targets=()
-  local pv1_runs=1
+  local svg_watchdogs=1
   if ! /usr/bin/prlimit --cpu=30 --as=1073741824 \
     /usr/bin/bwrap --unshare-all --die-with-parent --new-session --clearenv \
     --ro-bind /usr /usr --ro-bind /etc /etc \
@@ -110,14 +110,8 @@ check() {
     --symlink usr/bin /bin --symlink usr/bin /sbin \
     --proc /proc --dev /dev --tmpfs /tmp /usr/bin/true >/dev/null 2>&1; then
     printf 'Skipping sandbox integration tests: this builder cannot create an unprivileged namespace\n'
-    # g2_pv1 decodes every picture in the bubblewrapped preview worker, so only a builder with namespaces runs it.
-    local gui_suite
-    for gui_suite in crates/flea-gui/tests/*.rs; do
-      gui_suite=${gui_suite##*/}
-      [[ $gui_suite == g2_pv1.rs ]] || gui_targets+=(--test "${gui_suite%.rs}")
-    done
-    gui_targets+=(--lib --bins --examples)
-    pv1_runs=0
+    svg_watchdogs=0
+    gui_targets=(--lib --bins --tests --examples)
     test_args+=(
       --skip backend::archiveops::tests::a_silent_failure_names_the_operation_that_was_running
       --skip tui::job::tests::preview_worker_reads_held_source_in_readonly_sandbox
@@ -267,27 +261,36 @@ PYDEVICE
       --skip window::columns::review_r2::review_r3_render_expiry_does_not_cancel_the_only_release
     )
   fi
-  # g2_pv1 holds the SVG watchdogs, and only a builder with namespaces runs it.
-  if (( pv1_runs )); then
-    # Each SVG watchdog must end with its own test process, not kill a later case.
-    local -a svg_watchdog_tests=(
-      svg::a_fifo_named_svg_never_reaches_the_rasterizer
-      svg::io::an_unfed_fifo_named_svg_is_refused_without_blocking
-      svg::io::the_parse_reads_no_file_past_the_byte_bound
-      svg::io::an_svgz_inflates_and_draws_its_picture
-      svg::io::an_oversize_svgz_shows_the_too_large_card_and_loads_no_file
-      svg::io::a_svgz_bomb_is_refused_without_inflating_it_whole
-    )
+  # Each SVG watchdog must end with its own test process.
+  local -a svg_watchdog_tests=(
+    svg::a_fifo_named_svg_never_reaches_the_rasterizer
+    svg::io::an_unfed_fifo_named_svg_is_refused_without_blocking
+    svg::io::the_parse_reads_no_file_past_the_byte_bound
+    svg::io::an_svgz_inflates_and_draws_its_picture
+    svg::io::an_oversize_svgz_shows_the_too_large_card_and_loads_no_file
+    svg::io::a_svgz_bomb_is_refused_without_inflating_it_whole
+  )
+  if (( svg_watchdogs )); then
     for suite in "${svg_watchdog_tests[@]}"; do
       printf 'Running isolated SVG watchdog test: %s\n' "$suite"
-      cargo test --frozen -p flea-gui --test g2_pv1 -- --exact "$suite" \
+      cargo test --frozen -p flea-gui --test e2e_gui -- --exact "$suite" \
         --test-threads=1 "${gui_test_args[@]}" 2>&1 | tee "$srcdir/svg-watchdog.log"
       (( PIPESTATUS[0] == 0 )) || return 1
       # Sample: test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 41 filtered out; finished in 0.21s
       grep -q '^test result: ok\. 1 passed;' "$srcdir/svg-watchdog.log" || { printf 'SVG watchdog selector matched no test: %s\n' "$suite"; return 1; }
-      gui_test_args+=(--skip "$suite")
     done
+  else
+    gui_test_args+=(
+      --skip svg::a_pending_svg_is_never_handed_to_img_path
+      --skip svg::a_refused_svg_shows_the_too_large_card_and_loads_no_file
+      --skip svg::a_failed_svg_shows_the_unreadable_card_and_loads_no_file
+      --skip svg::an_oversize_svg_never_reaches_the_rasterizer
+      --skip svg_watchdog::a_watchdog_disarms_when_its_case_ends
+    )
   fi
+  for suite in "${svg_watchdog_tests[@]}"; do
+    gui_test_args+=(--skip "$suite")
+  done
   cargo test --frozen -p flea-gui "${gui_targets[@]}" --no-fail-fast -- --test-threads=1 "${gui_test_args[@]}" || return 1
   ./tests/keymap-gen.sh || return 1
   FLEA_FIXTURE_ROOT=/tmp/flea-package-verify ./tests/figure-package.sh

@@ -24,14 +24,14 @@ pkgrel-check sandbox capability-ownership gio-auth gvfs ops empty-trash fatcopy 
 locale protocol viewerorder-backend portal archive archive-threat unzip-progress thumbs thumbs-exec
 trashthumb-backend uistate media filemanager1 markdown-figures acceptance-matrix mtp-scan
 fs-matrix-smoke touchpad-tool hyprdispatch pointer-glide-proof menu-backend-hunt figure-package
-remote-start shelf-add-queue trash-locations shelf-mark html-preview g1-01 g1-02 g1-03 g1-06
-g1-07 g1-08 g1-10 g1-11 g1-12 g1-13 g2-mn1 g2-pl3 g2-sr1 g2-pv2-md g2-pv2-web g2-pv2-office
+remote-start shelf-add-queue trash-locations shelf-mark html-preview
+g1-12 g2-mn1 g2-pl3 g2-sr1 g2-pv2-md g2-pv2-web g2-pv2-office
 raw-corpus gpui-spinner gui-ipc gpui-theme-gate tui-cwd tui-battery tui-detail tui-owner-stall
 rename-lag field-write-guard field-prefetch-park tui-wake field-entrant-sweep field-tui-frame
 spinner-still unlock-lsblk-shim field-instant search-rawnames portal-startup
 portal-startup-abort tui-quit-playing tui-editor-stop mountfail-image mpris code-engine
 field-launch-order field-strata-src raw-fixture volume-udisks properties-multi properties-races
-print-office-real native-transport native-transport-r1 search-ci-lint searchprior-ci g1-14
+print-office-real native-transport native-transport-r1 search-ci-lint searchprior-ci
 i18n-quality third-party-licenses gpui-capture-smoke gpui-visual-scenes gui-render-fallback
 g2-op1 g2-op2 g2-dg1 g2-mn2 g2-pv2 g2-pl1 g2-st2 field-product field-localsearch cli-contract
 cli-contract-mutations legacy-upgrade legacy-helpers state-compat chooser-replies
