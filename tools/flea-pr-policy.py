@@ -10,8 +10,13 @@ from urllib.parse import urlencode
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 
-GREPTILE = "greptile-apps[bot]"
-POLICY = "Closed under [CONTRIBUTING.md](https://github.com/thisisgm/flea/blob/main/CONTRIBUTING.md): "
+GREPTILE_LOGINS = {"greptile-apps", "greptile-apps[bot]"}
+GREPTILE_SCORE = re.compile(
+    r"Confidence Score:[ \t]*(\d+)/5\b|<!--\s*greptile_confidence_score:\s*(\d+)\s*-->"
+)
+MAX_OPEN_PRS = 3
+DRAFT_HOURS = 24
+POLICY = "Policy notice under [CONTRIBUTING.md](https://github.com/thisisgm/flea/blob/main/CONTRIBUTING.md): "
 EXEMPT = {"OWNER", "MEMBER", "COLLABORATOR"}
 ASSOCIATIONS = EXEMPT | {"CONTRIBUTOR", "FIRST_TIMER", "FIRST_TIME_CONTRIBUTOR", "NONE", "MANNEQUIN"}
 CHECK_APPS = {"ci-ok": "github-actions", "CI": "github-actions", "Greptile Review": "greptile-apps"}
@@ -84,28 +89,24 @@ class GitHub:
         self.owner, self.name = repo.split("/")
         self.root = f"/repos/{repo}"
         self.opener = build_opener(NoRedirect())
-        self.token = token
         self.headers = {
-            "Accept": "application/vnd.github+json",
+            "Accept": "application/vnd.github+json", "Authorization": f"Bearer {token}",
             "Content-Type": "application/json", "X-GitHub-Api-Version": "2022-11-28",
         }
 
     # Sample input: GET /repos/thisisgm/flea/pulls/580 returns a JSON object.
-    def request(self, path, method="GET", data=None, *, public=False):
+    def request(self, path, method="GET", data=None):
         body = None if data is None else json.dumps(data).encode("utf-8")
-        headers = dict(self.headers)
-        if not public:
-            headers["Authorization"] = f"Bearer {self.token}"
-        request = Request("https://api.github.com" + path, body, headers, method=method)
+        request = Request("https://api.github.com" + path, body, self.headers, method=method)
         with self.opener.open(request, timeout=20) as response:
             return json.load(response), response.headers
 
     # Sample input: [{"number":580,...}] or {"check_runs":[...]} and Link: <...>; rel="next".
-    def pages(self, path, key=None, *, public=False):
-        sep = "&" if "?" in path else "?"
+    def pages(self, path, key=None):
+        separator = "&" if "?" in path else "?"
         page = 1
         while True:
-            payload, headers = self.request(f"{self.root}{path}{sep}per_page=100&page={page}", public=public)
+            payload, headers = self.request(f"{self.root}{path}{separator}per_page=100&page={page}")
             yield from typed(payload if key is None else payload[key], list)
             if 'rel="next"' not in headers.get("Link", ""):
                 return
@@ -150,7 +151,7 @@ class GitHub:
 
 
 def is_greptile(item):
-    return item["user"] is not None and login(item["user"]) == GREPTILE
+    return item["user"] is not None and login(item["user"]) in GREPTILE_LOGINS
 
 
 def check_runs(api, pr_number, head):
@@ -175,6 +176,33 @@ def completed(check):
     return status == "completed"
 
 
+def greptile_passes(head, reviews, comments):
+    verdicts = []
+    for review in reviews:
+        if not is_greptile(review):
+            continue
+        state = typed(review["state"], str)
+        if state == "PENDING" or sha(review["commit_id"]) != head:
+            continue
+        score = GREPTILE_SCORE.search(optional_text(review["body"]))
+        if score is None and state == "COMMENTED":
+            continue
+        passes = state in {"APPROVED", "COMMENTED"} and (
+            (score[1] or score[2]) == "5" if score else state == "APPROVED"
+        )
+        verdicts.append((timestamp(review["submitted_at"]), True, number(review["id"]), passes))
+    for comment in comments:
+        if not is_greptile(comment):
+            continue
+        body = optional_text(comment["body"])
+        score = GREPTILE_SCORE.search(body)
+        if score and head[:7] in body:
+            at = timestamp(comment.get("updated_at", comment["created_at"]))
+            verdicts.append((at, False, number(comment["id"]), (score[1] or score[2]) == "5"))
+    # At equal timestamps, use the review tied to GitHub's full commit ID.
+    return max(verdicts, default=(None, False, 0, False))[-1]
+
+
 def missing_requirements(api, pr, checks, reviews, comments):
     head = pr["head"]["sha"]
     ci = max((c for c in checks if c["name"] == "ci-ok"), key=lambda c: number(c["id"]), default=None)
@@ -182,22 +210,12 @@ def missing_requirements(api, pr, checks, reviews, comments):
     if conclusion not in {None, "success", "failure", "skipped", "neutral", "cancelled", "timed_out",
                           "action_required", "stale", "startup_failure"}:
         raise ValueError("invalid check run conclusion")
-    approved = [
-        typed(r["state"], str) == "APPROVED" and sha(r["commit_id"]) == head
-        for r in reviews if is_greptile(r)
-    ]
-    # Sample input: "<!-- greptile_confidence_score:5 --> for 63625e6".
-    texts = [optional_text(pr["body"])] + [optional_text(c["body"]) for c in comments if is_greptile(c)]
-    scored = any(
-        ("Confidence Score: 5/5" in text or "greptile_confidence_score:5" in text) and head[:7] in text
-        for text in texts
-    )
     unresolved = sum(
         not typed(thread["isResolved"], bool)
         for thread in api.pr_nodes(pr, "reviewThreads", THREADS)
     )
     return [label for ok, label in (
-        (conclusion == "success", "CI ci-ok"), (any(approved) or scored, "Greptile 5/5"),
+        (conclusion == "success", "CI ci-ok"), (greptile_passes(head, reviews, comments), "Greptile 5/5"),
         (unresolved == 0, "unresolved review threads"),
     ) if not ok]
 
@@ -210,8 +228,7 @@ def ci_workflow_reports(api, pr, heads, created):
     source = number(head["repo"]["id"])
     query = urlencode({"branch": typed(head["ref"], str), "event": "pull_request", "status": "completed",
                        "created": ">=" + created.isoformat()})
-    # Flea is public, so workflow history needs no additional token permission.
-    for run in api.pages(f"/actions/workflows/ci.yml/runs?{query}", "workflow_runs", public=True):
+    for run in api.pages(f"/actions/workflows/ci.yml/runs?{query}", "workflow_runs"):
         if sha(run["head_sha"]) not in heads or run["head_repository"] is None:
             continue
         if number(run["head_repository"]["id"]) != source:
@@ -242,11 +259,12 @@ def draft_clock(api, pr, checks, reviews, comments, deadline):
     for commit in sorted(heads):
         runs = checks if commit == head else check_runs(api, pr_number, commit)
         for check in runs:
-            if completed(check):
-                at = timestamp(check["completed_at"])
-                if at >= created:
-                    reports = greptile_reports if check["name"] == "Greptile Review" else ci_reports
-                    reports.append(at)
+            if not completed(check) or check["conclusion"] in (None, "action_required", "skipped", "cancelled", "stale"):
+                continue
+            at = timestamp(check["completed_at"])
+            if at >= created:
+                reports = greptile_reports if check["name"] == "Greptile Review" else ci_reports
+                reports.append(at)
 
     greptile_reports.extend(
         timestamp(r["submitted_at"]) for r in reviews
@@ -267,7 +285,7 @@ def same_snapshot(pr, live):
         live["state"] == "open" and live["draft"] == pr["draft"]
         and live["head"]["sha"] == pr["head"]["sha"]
         and sha(live["base"]["sha"]) == sha(pr["base"]["sha"])
-        and live["body"] == pr["body"] and author(live) == author(pr)
+        and author(live) == author(pr)
         and live["author_association"] == pr["author_association"]
         and live["user"]["type"] == pr["user"]["type"]
     )
@@ -277,14 +295,14 @@ def close(api, pr, comments, reason):
     pr_number = pr["number"]
     if not same_snapshot(pr, api.pull(pr_number)):
         return
-    existing = [
+    body = POLICY + reason
+    if not any(
         c["user"] is not None and login(c["user"]) == "github-actions[bot]"
-        and optional_text(c["body"]).startswith(POLICY)
+        and optional_text(c["body"]) == body
         for c in comments
-    ]
-    if not any(existing):
+    ):
         comment, _ = api.request(
-            f"{api.root}/issues/{pr_number}/comments", "POST", {"body": POLICY + reason},
+            f"{api.root}/issues/{pr_number}/comments", "POST", {"body": body},
         )
         number(comment["id"])
         if not same_snapshot(pr, api.pull(pr_number)):
@@ -300,22 +318,23 @@ def reason_to_close(api, pr, action, now, comments):
     if action in {"opened", "reopened"}:
         handle = author(pr)
         numbers = {number(p["number"]) for p in api.pages("/pulls?state=open") if author(p) == handle}
-        if pr_number in numbers and len(numbers) > 3:
-            return "3 open PRs per person. Please reopen after one of your other PRs merges or closes."
+        if pr_number in sorted(numbers)[MAX_OPEN_PRS:]:
+            return (f"{MAX_OPEN_PRS} open PRs per person. "
+                    "Open a new draft PR after one of your other PRs merges or closes.")
     if pr["draft"] != (action == "sweep"):
         return None
 
     reviews = list(api.pages(f"/pulls/{pr_number}/reviews"))
     checks = list(check_runs(api, pr_number, pr["head"]["sha"]))
     if action == "sweep":
-        deadline = now - timedelta(hours=24)
+        deadline = now - timedelta(hours=DRAFT_HOURS)
         start = draft_clock(api, pr, checks, reviews, comments, deadline)
         if start is None or start > deadline:
             return None
     missing = missing_requirements(api, pr, checks, reviews, comments)
     if not missing:
         return None
-    rule = ("24-hour draft window expired." if action == "sweep"
+    rule = (f"{DRAFT_HOURS}-hour draft window expired." if action == "sweep"
             else "Open as a Draft PR first and meet the review requirements before marking Ready.")
     return rule + " Outstanding: " + ", ".join(missing) + "."
 

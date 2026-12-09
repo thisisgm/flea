@@ -1,115 +1,21 @@
-import importlib.util
-from copy import deepcopy
-from datetime import datetime, timedelta, timezone
-from pathlib import Path
+from datetime import timedelta
 import unittest
 from unittest.mock import patch
 
-
-spec = importlib.util.spec_from_file_location(
-    "flea_pr_policy", Path(__file__).resolve().parents[1] / "tools/flea-pr-policy.py"
-)
-policy = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(policy)
-
-HEAD = "a" * 40
-OLD = "b" * 40
-NOW = datetime(2026, 12, 9, 20, tzinfo=timezone.utc)
-REPORT = NOW - timedelta(hours=25)
-GREPTILE = {"login": "greptile-apps[bot]", "type": "Bot"}
-BOT = {"login": "github-actions[bot]", "type": "Bot"}
-
-
-def pull(number=4, draft=False, login="contributor"):
-    return dict(
-        number=number, state="open", draft=draft, body=None,
-        user={"login": login, "type": "User"}, author_association="CONTRIBUTOR",
-        head={"sha": HEAD, "ref": "topic", "repo": {"id": 7}}, base={"sha": OLD},
-        created_at=(NOW - timedelta(days=3)).isoformat(),
-    )
-
-
-def check(name="ci-ok", app="github-actions", at=REPORT, conclusion="success", sha=HEAD):
-    return dict(
-        id=1, name=name, app={"slug": app}, head_sha=sha, status="completed",
-        conclusion=conclusion, completed_at=at.isoformat(), pull_requests=[],
-    )
-
-
-def score(text=None, user=GREPTILE, at=REPORT):
-    return dict(user=user, body=text, created_at=at.isoformat())
-
-
-class Fixture:
-    def __init__(self, draft=False):
-        self.pr = pull(draft=draft)
-        self.open = [self.pr]
-        self.checks = {HEAD: [check()]}
-        self.comments = []
-        self.reviews = [
-            dict(user=GREPTILE, state="APPROVED", commit_id=HEAD, submitted_at=REPORT.isoformat())
-        ]
-        self.inline = []
-        self.threads = [{"isResolved": True}]
-        self.commits = [HEAD]
-        self.force_pushes = []
-        self.workflows = []
-        self.writes = []
-        self.api = policy.GitHub("owner/flea", "test-token")
-
-    def request(self, path, method="GET", data=None, *, public=False):
-        if path == "/graphql":
-            connection = next(
-                field for field in ("reviewThreads", "commits", "timelineItems")
-                if field + "(" in data["query"]
-            )
-            nodes = {
-                "reviewThreads": self.threads,
-                "commits": [{"commit": {"oid": sha}} for sha in self.commits],
-                "timelineItems": self.force_pushes,
-            }[connection]
-            pr = {
-                "state": self.pr["state"].upper(),
-                "isDraft": self.pr["draft"], "headRefOid": self.pr["head"]["sha"],
-                connection: {"nodes": nodes, "pageInfo": {"hasNextPage": False, "endCursor": None}},
-            }
-            return {"data": {"repository": {"pullRequest": pr}}}, {}
-        if method != "GET":
-            self.writes.append((method, path, data))
-            if method == "POST":
-                self.comments.append(score(data["body"], user=BOT))
-                return {"id": 100}, {}
-            self.pr["state"] = "closed"
-            return deepcopy(self.pr), {}
-        path = path.removeprefix("/repos/owner/flea")
-        route = path.split("?")[0]
-        if route.startswith("/commits/"):
-            payload = {"check_runs": self.checks[route.split("/")[2]]}
-        elif route == "/actions/workflows/ci.yml/runs" and public:
-            payload = {"workflow_runs": self.workflows}
-        else:
-            payload = {
-                "/pulls": self.open, "/pulls/4": self.pr, "/issues/4/comments": self.comments,
-                "/pulls/4/reviews": self.reviews, "/pulls/4/comments": self.inline,
-            }[route]
-        return deepcopy(payload), {}
-
-    def run(self, action="ready_for_review"):
-        event = "schedule" if action is None else "pull_request_target"
-        payload = {} if action is None else {"action": action, "number": 4}
-        with patch.object(self.api, "request", side_effect=self.request), patch("sys.stdout"):
-            return policy.run(self.api, event, payload, NOW)
+from tests.pr_policy_fixture import HEAD, OLD, NOW, REPORT, GREPTILE, Fixture, check, pull, review, score
 
 
 class PolicyTests(unittest.TestCase):
     def assert_closed(self, fixture, reason):
+        self.assertEqual(len(fixture.writes), 2, fixture.writes)
         comment, close = fixture.writes
-        self.assertEqual(comment[:2], ("POST", "/repos/owner/flea/issues/4/comments"))
+        number = fixture.pr["number"]
+        self.assertEqual(comment[:2], ("POST", f"/repos/owner/flea/issues/{number}/comments"))
         body = comment[2]["body"]
         self.assertTrue(body.isascii() and len(body.splitlines()) == 1)
         self.assertIn("CONTRIBUTING.md", body)
         self.assertIn(reason, body)
-        self.assertEqual(close, ("PATCH", "/repos/owner/flea/pulls/4", {"state": "closed"}))
+        self.assertEqual(close, ("PATCH", f"/repos/owner/flea/pulls/{number}", {"state": "closed"}))
 
     def test_exemptions(self):
         for login, association, user_type in [
@@ -135,6 +41,17 @@ class PolicyTests(unittest.TestCase):
                 else:
                     self.assertEqual(fixture.writes, [])
 
+    def test_cap_preserves_oldest_and_closes_newest(self):
+        for number, action in [(4, "opened"), (7, "opened"), (7, "reopened")]:
+            with self.subTest(number=number, action=action):
+                fixture = Fixture(draft=True, number=number)
+                fixture.open = [fixture.pr if n == number else pull(n, draft=True) for n in (7, 6, 5, 4)]
+                self.assertEqual(fixture.run(action), 0)
+                if number == 4:
+                    self.assertEqual(fixture.writes, [])
+                else:
+                    self.assert_closed(fixture, "Open a new draft PR after one of your other PRs merges or closes.")
+
     def test_open_and_reopen_ready_without_bar(self):
         for action in ("opened", "reopened"):
             with self.subTest(action=action):
@@ -158,30 +75,72 @@ class PolicyTests(unittest.TestCase):
                 self.assert_closed(fixture, reason)
 
     def test_approved_or_current_head_score_passes(self):
-        for source in ("review", "marker", "comment", "body"):
+        for source in ("approval", "marker", "issue comment", "commented review"):
             with self.subTest(source=source):
                 fixture = Fixture()
-                if source != "review":
+                if source != "approval":
                     fixture.reviews = []
                     text = ("<!-- greptile_confidence_score:5 -->" if source == "marker"
                             else "Confidence Score: 5/5")
-                    text += " for " + HEAD[:7]
-                    if source == "body":
-                        fixture.pr["body"] = text
+                    if source == "commented review":
+                        fixture.reviews = [review("COMMENTED", text)]
                     else:
-                        fixture.comments = [score(text)]
+                        fixture.comments = [score(text + " for " + HEAD[:7])]
                 self.assertEqual(fixture.run(), 0)
                 self.assertEqual(fixture.writes, [])
 
+    def test_author_score_in_pr_body_does_not_pass(self):
+        for text in ("Confidence Score: 5/5", "<!-- greptile_confidence_score:5 -->"):
+            with self.subTest(text=text):
+                fixture = Fixture()
+                fixture.reviews = []
+                fixture.pr["body"] = text + " " + HEAD[:7]
+                self.assertEqual(fixture.run(), 0)
+                self.assert_closed(fixture, "Outstanding: Greptile 5/5.")
+
+    def test_latest_greptile_verdict_wins_across_reviews_and_issue_comments(self):
+        for source in ("review", "edited issue comment", "changes requested", "new approval"):
+            with self.subTest(source=source):
+                fixture = Fixture()
+                fixture.reviews = [review("COMMENTED", "Confidence Score: 5/5")]
+                if source == "review":
+                    fixture.reviews.insert(0, dict(review("COMMENTED", "Confidence Score: 4/5", NOW), id=2))
+                elif source == "edited issue comment":
+                    app = {**GREPTILE, "login": "greptile-apps"}
+                    fixture.comments = [dict(
+                        score(f"<!-- greptile_confidence_score:3 --> {HEAD[:7]}", user=app),
+                        updated_at=NOW.isoformat(),
+                    )]
+                elif source == "changes requested":
+                    fixture.reviews.append(dict(review("CHANGES_REQUESTED", at=NOW), id=2))
+                else:
+                    fixture.comments = [score(f"Confidence Score: 4/5 {HEAD[:7]}")]
+                    fixture.reviews = [review(at=NOW)]
+                self.assertEqual(fixture.run(), 0)
+                if source == "new approval":
+                    self.assertEqual(fixture.writes, [])
+                else:
+                    self.assert_closed(fixture, "Outstanding: Greptile 5/5.")
+
+    def test_pending_and_old_head_reviews_do_not_supersede_verdict(self):
+        fixture = Fixture()
+        fixture.reviews += [
+            dict(review("PENDING", "Confidence Score: 4/5", NOW), id=2, submitted_at=None, commit_id=None),
+            dict(review("CHANGES_REQUESTED", at=NOW), id=3, commit_id=OLD),
+        ]
+        self.assertEqual(fixture.run(), 0)
+        self.assertEqual(fixture.writes, [])
+
     def test_untrusted_comment_and_old_head_score_do_not_pass(self):
         fixture = Fixture()
+        fixture.checks[HEAD] = []
         fixture.reviews = []
         fixture.comments = [
             score("Confidence Score: 5/5 " + OLD[:7]),
             score("Confidence Score: 5/5 " + HEAD[:7], user=fixture.pr["user"]),
         ]
         self.assertEqual(fixture.run(), 0)
-        self.assert_closed(fixture, "Greptile 5/5")
+        self.assert_closed(fixture, "Outstanding: CI ci-ok, Greptile 5/5.")
 
     def test_draft_without_both_reports_stays_open(self):
         for missing in ("ci", "greptile"):
@@ -215,9 +174,34 @@ class PolicyTests(unittest.TestCase):
             OLD: [check(sha=OLD), check("Greptile Review", "greptile-apps", sha=OLD)],
             HEAD: [],
         })
-        fixture.reviews = []
         self.assertEqual(fixture.run(None), 0)
-        self.assert_closed(fixture, "24-hour draft window")
+        self.assert_closed(fixture, "24-hour draft window expired. Outstanding: CI ci-ok.")
+
+    def test_late_ci_report_controls_draft_clock(self):
+        fixture = Fixture(draft=True)
+        fixture.reviews = [review("COMMENTED", at=NOW - timedelta(hours=30))]
+        fixture.checks[HEAD] = [check(at=NOW - timedelta(hours=10), conclusion="failure")]
+        self.assertEqual(fixture.run(None), 0)
+        self.assertEqual(fixture.writes, [])
+
+    def test_ci_or_greptile_checks_that_did_not_run_do_not_start_clock(self):
+        for conclusion in ("action_required", "skipped", "cancelled", "stale", None):
+            for name, app in (("CI", "github-actions"), ("Greptile Review", "greptile-apps")):
+                with self.subTest(check=name, conclusion=conclusion):
+                    fixture = Fixture(draft=True)
+                    fixture.checks[HEAD] = [check(name, app, conclusion=conclusion)]
+                    if name == "Greptile Review":
+                        fixture.reviews = []
+                        fixture.checks[HEAD].append(check())
+                    self.assertEqual(fixture.run(None), 0)
+                    self.assertEqual(fixture.writes, [])
+
+    def test_greptile_issue_comment_starts_clock_without_a_check(self):
+        fixture = Fixture(draft=True)
+        fixture.reviews = []
+        fixture.comments = [score("Review finding")]
+        self.assertEqual(fixture.run(None), 0)
+        self.assert_closed(fixture, "24-hour draft window expired. Outstanding: Greptile 5/5.")
 
     def test_earliest_completed_ci_and_inline_report_start_clock(self):
         fixture = Fixture(draft=True)
@@ -237,6 +221,18 @@ class PolicyTests(unittest.TestCase):
         fixture.writes.clear()
         self.assertEqual(fixture.run(), 0)
         self.assertEqual([item[0] for item in fixture.writes], ["PATCH"])
+
+    def test_reopen_with_different_reason_posts_new_policy_comment(self):
+        fixture = Fixture(draft=True)
+        fixture.open += [pull(n) for n in (1, 2, 3)]
+        self.assertEqual(fixture.run("opened"), 0)
+        self.assert_closed(fixture, "Open a new draft PR")
+        fixture.pr.update(state="open", draft=False)
+        fixture.open.pop()
+        fixture.checks[HEAD] = []
+        fixture.writes.clear()
+        self.assertEqual(fixture.run("reopened"), 0)
+        self.assert_closed(fixture, "Outstanding: CI ci-ok.")
 
     def test_completed_ci_workflow_starts_clock_without_aggregate_job(self):
         for conclusion in ("cancelled", "action_required"):
@@ -318,9 +314,15 @@ class PolicyTests(unittest.TestCase):
 
     def test_newer_failed_ci_run_supersedes_success(self):
         fixture = Fixture()
-        fixture.checks[HEAD].append(dict(check(conclusion="failure"), id=2))
+        fixture.checks[HEAD].append(dict(check(at=NOW, conclusion="failure"), id=2))
         self.assertEqual(fixture.run(), 0)
         self.assert_closed(fixture, "CI ci-ok")
+
+    def test_newer_successful_ci_run_supersedes_failure(self):
+        fixture = Fixture()
+        fixture.checks[HEAD] = [check(conclusion="failure"), dict(check(at=NOW), id=2)]
+        self.assertEqual(fixture.run(), 0)
+        self.assertEqual(fixture.writes, [])
 
     def test_head_change_before_write_aborts_closure(self):
         fixture = Fixture()
@@ -336,6 +338,23 @@ class PolicyTests(unittest.TestCase):
         fixture.request = changed
         self.assertEqual(fixture.run(), 0)
         self.assertEqual(fixture.writes, [])
+
+    def test_head_change_after_comment_leaves_pr_open_with_notice(self):
+        fixture = Fixture()
+        fixture.reviews = []
+        request = fixture.request
+
+        def changed(path, method="GET", data=None):
+            response = request(path, method, data)
+            if method == "POST" and path.endswith("/issues/4/comments"):
+                fixture.pr["head"]["sha"] = OLD
+            return response
+
+        fixture.request = changed
+        self.assertEqual(fixture.run(), 0)
+        self.assertEqual([method for method, _, _ in fixture.writes], ["POST"])
+        self.assertTrue(fixture.comments[-1]["body"].startswith("Policy notice under "))
+        self.assertEqual(fixture.pr["state"], "open")
 
     def test_comment_write_error_prevents_closure(self):
         fixture = Fixture()

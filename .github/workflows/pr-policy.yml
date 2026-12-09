@@ -24,6 +24,7 @@ jobs:
       contents: read # Check out main and read PR commit history.
       pull-requests: write # Read review threads, comment and close PRs.
       checks: read # Read check runs on PR commits.
+      actions: read # Read CI workflow runs for the draft clock.
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
