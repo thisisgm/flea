@@ -35,6 +35,7 @@ impl Card {
             return Vec::new();
         }
         match attempt {
+            // ntfs3 refuses dirty or irregular NTFS volumes; probe FSTYPE so only NTFS gets one read-only retry.
             Some(MountAttempt::Default(mapped)) if outcome.code > 0 => {
                 self.deadline = Some(now + LIST_TIMEOUT_MS);
                 let argv = [
@@ -51,6 +52,7 @@ impl Card {
             }
             Some(MountAttempt::Detect(mapped)) => {
                 let in_time = self.deadline.take().is_some_and(|at| now < at);
+                // Sample lsblk -no FSTYPE stdout: "ntfs\n" (empty or another type skips retry).
                 if in_time
                     && outcome.code == 0
                     && outcome.stdout.trim().eq_ignore_ascii_case("ntfs")
