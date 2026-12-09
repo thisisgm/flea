@@ -150,9 +150,14 @@ class DeterminismTools(unittest.TestCase):
     def test_dtneeded_rejects_indexed_dependency_writes(self):
         self.write_dtneeded_inputs()
         self.write("src/link.rs", '#[link(name = "libglib-2.0.so.0")]\n')
-        for operator in ("=", "+="):
-            with self.subTest(operator=operator):
-                self.write(PACKAGES, f"depends=('glib2' 'glibc')\ndepends[1]{operator}'other'\n")
+        for write in (
+            "depends[1]='other'",
+            "depends[1]+='other'",
+            "depends[${#depends[@]}]='other'",
+            "x=$#; depends+=('other')",
+        ):
+            with self.subTest(write=write):
+                self.write(PACKAGES, f"depends=('glib2' 'glibc')\n{write}\n")
                 self.assert_result("flea-dtneeded-check", self.root, 1,
                                    f"FAIL dtneeded {PACKAGES}:2 keep depends in one literal array")
         self.write(PACKAGES, "depends=('glib2' 'glibc'); pkgdesc='# literal'; depends[1]='other'\n")
@@ -167,8 +172,12 @@ class DeterminismTools(unittest.TestCase):
             f"# depends=('old')\n{declaration}\n",
             f"{declaration}  # was depends=('glib2')\n",
             f"{declaration}\nextra=literal  # was depends=('glib2')\n",
+            f"{declaration}\nextra=literal;# was depends=('glib2')\n",
             f"{declaration}\npkgdesc='Example depends=quoted # literal'\n",
             f'{declaration}\npkgdesc="Example depends=quoted # literal"\n',
+            f'{declaration}\n' r'pkgdesc="say \"depends=x\" here"' '\n',
+            f'{declaration}\npkgdesc="Example\ndepends=x # still quoted"\n',
+            f"{declaration}\npkgdesc=\"it's depends=x\"\n",
         ):
             with self.subTest(contents=contents):
                 self.write(PACKAGES, contents)

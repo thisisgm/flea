@@ -59,14 +59,14 @@ def package_array(path, text, name):
     if not match:
         raise InputError(Input(path), f"declare a literal {name} array")
     source = Input(path, line_at(text, match.start()))
-    # Sample input: depends+=('x'), depends[0]=x, or # depends=('old').
+    # Sample input: depends+=('x'), depends[${#depends[@]}]=x, or # depends=('old').
     write = re.compile(rf"(^|[^\w.-]){variable}(\[.*\])?\+?=")
     quote = None
     # Sample input: pkgdesc="depends=example # literal" # depends=('old')
     for line_number, line in enumerate(text.splitlines(), start=1):
         code = []
         escaped = False
-        for char in line:
+        for column, char in enumerate(line):
             if escaped:
                 escaped = False
             elif char == "\\" and quote != "'":
@@ -74,7 +74,7 @@ def package_array(path, text, name):
             elif quote:
                 if char == quote:
                     quote = None
-            elif char == "#":
+            elif char == "#" and (column == 0 or line[column - 1] in " \t;&|()"):
                 break
             elif char in "'\"":
                 quote = char
