@@ -1,0 +1,186 @@
+use super::{format, Display, OfferFiles, XResult, MAX_PAYLOAD};
+use crate::clip::wire;
+use std::os::fd::AsRawFd;
+use std::time::{Duration, Instant};
+use x11rb::connection::Connection;
+use x11rb::protocol::xproto::{
+    Atom, AtomEnum, ConnectionExt as _, EventMask, GetPropertyReply, Property, Window,
+};
+use x11rb::protocol::Event;
+use x11rb::{CURRENT_TIME, NONE};
+
+pub(super) fn selection() -> XResult<(Display, Window, OfferFiles)> {
+    let display = Display::open()?;
+    let deadline = Instant::now() + Duration::from_secs(3);
+    for _ in 0..2 {
+        let owner = display.owner()?;
+        if owner == NONE {
+            return Ok((display, owner, OfferFiles::none()));
+        }
+        let token = display.token(owner)?;
+        let reader = Reader {
+            window: display.window(EventMask::PROPERTY_CHANGE)?,
+            display: &display,
+            deadline,
+        };
+        let offer = reader.read();
+        if display.owner()? == owner && display.token(owner)? == token {
+            let mut got = offer?;
+            if got.op != "none" {
+                got.token = token.unwrap_or_default();
+            }
+            return Ok((display, owner, got));
+        }
+    }
+    Err("the X11 clipboard changed while it was being read".into())
+}
+
+struct Reader<'a> {
+    window: Window,
+    display: &'a Display,
+    deadline: Instant,
+}
+
+impl Reader<'_> {
+    fn read(&self) -> XResult<OfferFiles> {
+        let atoms = &self.display.atoms;
+        let targets = self
+            .target(atoms.TARGETS)?
+            .filter(|reply| reply.type_ == u32::from(AtomEnum::ATOM) && reply.format == 32);
+        let offers = |atom| {
+            targets.as_ref().is_none_or(|reply| {
+                reply
+                    .value32()
+                    .is_some_and(|mut values| values.any(|value| value == atom))
+            })
+        };
+        if offers(atoms.GNOME) {
+            if let Some((op, paths, skipped)) = self
+                .bytes(atoms.GNOME)?
+                .as_deref()
+                .and_then(format::parse_gnome)
+            {
+                if !paths.is_empty() {
+                    return files(op, paths, skipped);
+                }
+            }
+        }
+        if offers(atoms.URI_LIST) {
+            if let Some(bytes) = self.bytes(atoms.URI_LIST)? {
+                let (paths, skipped) = format::parse_urilist(&bytes);
+                if !paths.is_empty() {
+                    let cut = offers(atoms.KDE_CUT)
+                        && self
+                            .bytes(atoms.KDE_CUT)?
+                            .is_some_and(|bytes| format::parse_kde_cut(&bytes));
+                    return files(if cut { "cut" } else { "copy" }.into(), paths, skipped);
+                }
+            }
+        }
+        let mut got = OfferFiles::none();
+        if targets.is_some() && offers(atoms.PNG) {
+            got.op = "image".into();
+        }
+        Ok(got)
+    }
+
+    fn next_event(&self) -> XResult<Event> {
+        loop {
+            let remaining = self.deadline.saturating_duration_since(Instant::now());
+            if remaining.is_zero() {
+                return Err("the X11 clipboard read timed out".into());
+            }
+            if let Some(event) = self.display.conn.poll_for_event()? {
+                return Ok(event);
+            }
+            let fd = self.display.conn.stream().as_raw_fd();
+            wire::poll_in(fd, remaining.as_millis().max(1) as u32)?;
+        }
+    }
+
+    fn target(&self, atom: Atom) -> XResult<Option<GetPropertyReply>> {
+        let display = self.display;
+        let property = display.atoms.XFLEA_CLIP_DATA;
+        display
+            .conn
+            .convert_selection(
+                self.window,
+                display.atoms.CLIPBOARD,
+                atom,
+                property,
+                CURRENT_TIME,
+            )?
+            .check()?;
+        loop {
+            if let Event::SelectionNotify(event) = self.next_event()? {
+                if event.requestor == self.window
+                    && event.selection == display.atoms.CLIPBOARD
+                    && event.target == atom
+                {
+                    return if event.property == property {
+                        self.property(MAX_PAYLOAD).map(Some)
+                    } else {
+                        Ok(None)
+                    };
+                }
+            }
+        }
+    }
+
+    fn property(&self, cap: usize) -> XResult<GetPropertyReply> {
+        let display = self.display;
+        let reply = display
+            .conn
+            .get_property(
+                true,
+                self.window,
+                display.atoms.XFLEA_CLIP_DATA,
+                AtomEnum::ANY,
+                0,
+                cap.div_ceil(4) as u32,
+            )?
+            .reply()?;
+        if reply.bytes_after != 0 || reply.value.len() > cap {
+            return Err("the X11 clipboard payload passed its 64 MiB cap".into());
+        }
+        Ok(reply)
+    }
+
+    fn bytes(&self, atom: Atom) -> XResult<Option<Vec<u8>>> {
+        let Some(reply) = self.target(atom)? else {
+            return Ok(None);
+        };
+        if reply.type_ != self.display.atoms.INCR {
+            return Ok((reply.format == 8).then_some(reply.value));
+        }
+        let mut out = Vec::new();
+        loop {
+            if let Event::PropertyNotify(event) = self.next_event()? {
+                if event.window == self.window
+                    && event.atom == self.display.atoms.XFLEA_CLIP_DATA
+                    && event.state == Property::NEW_VALUE
+                {
+                    let chunk = self.property(MAX_PAYLOAD - out.len())?;
+                    if chunk.format != 8 {
+                        return Err("the X11 clipboard sent an invalid payload".into());
+                    }
+                    if chunk.value.is_empty() {
+                        return Ok(Some(out));
+                    }
+                    out.extend(chunk.value);
+                }
+            }
+        }
+    }
+}
+
+fn files(op: String, paths: Vec<String>, skipped: usize) -> XResult<OfferFiles> {
+    format::check_path_cap(&paths)?;
+    Ok(OfferFiles {
+        op,
+        paths,
+        skipped,
+        token: String::new(),
+        owner_pid: None,
+    })
+}

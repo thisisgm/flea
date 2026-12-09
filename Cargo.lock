@@ -1444,6 +1444,7 @@ dependencies = [
  "toml_edit",
  "unicode-bidi",
  "unicode-normalization",
+ "x11rb",
 ]
 
 [[package]]

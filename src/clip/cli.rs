@@ -4,7 +4,7 @@ use super::own;
 use super::reply;
 
 pub fn get() -> i32 {
-    match control::get() {
+    match super::get() {
         Ok(got) => {
             println!("{}", reply::reply_get(Ok(&got)));
             0
@@ -31,7 +31,7 @@ pub fn set(op: &str) -> i32 {
             return 2;
         }
     };
-    match own::spawn_owner(op, &paths) {
+    match super::set(op, &paths) {
         Ok(token) => {
             println!("{}", token);
             0
@@ -48,7 +48,12 @@ pub fn clear(token: &str) -> i32 {
         eprintln!("flea: the token names the copy to clear");
         return 2;
     }
-    match control::clear(token, None) {
+    let result = if super::use_x11(None) {
+        super::x11::clear(token)
+    } else {
+        control::clear(token, None)
+    };
+    match result {
         Ok(cleared) => {
             println!("{}", reply::reply_clear(Ok(cleared)));
             0
