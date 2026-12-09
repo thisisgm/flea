@@ -1,6 +1,8 @@
 use super::process::spawn;
+use super::DEFAULT_PORT;
 use std::time::{Duration, Instant};
 
+const ESRCH: i32 = 3;
 const LIFECYCLE_MARKER: &str = "FLEA_LOCALSEND_LIFECYCLE_PROBE";
 const LIFECYCLE_TEST: &str =
     "backend::localsend::lifecycle::a_child_cli_does_not_outlive_its_parent";
@@ -9,7 +11,7 @@ const LIFECYCLE_TEST: &str =
 // Sample input: "4242 (localsend) S 4100 4242 4100 0 -1 4194560 812 0 0 0 3 1 0 0 20 0 4 0 9876543 ..." -> ("S", 9876543).
 fn proc_stat(pid: i32) -> Option<(String, u64)> {
     let stat = match std::fs::read_to_string(format!("/proc/{pid}/stat")) {
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound || e.raw_os_error() == Some(3) => {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound || e.raw_os_error() == Some(ESRCH) => {
             return None
         }
         other => {
@@ -66,6 +68,7 @@ fn a_child_cli_does_not_outlive_its_parent() {
         let ready = marker.with_extension("ready");
         let child = spawn(
             "/bin/sh",
+            DEFAULT_PORT,
             &[
                 "-c".to_string(),
                 "trap '' HUP; : > \"$1\"; exec sleep 600".to_string(),

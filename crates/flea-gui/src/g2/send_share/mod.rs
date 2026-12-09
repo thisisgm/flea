@@ -43,7 +43,7 @@ pub struct ProviderSend {
     hidden: Vec<String>,
     // The facts the open menu was handed, kept so a plugin toggle re-derives rows without a spawn.
     facts: Facts,
-    // LocalSend discovery: asked on menu open, kept warm, answered once.
+    // LocalSend discovery starts on menu open and can hold settled peers during a refresh.
     ls_asking: Option<u64>,
     ls_settled: Option<flea::ui_logic_context_menus::refresh::Settled>,
     ls_addresses: std::collections::HashMap<String, (String, String)>,
@@ -121,7 +121,7 @@ impl ProviderSend {
         }
     }
 
-    // The peers mn1 draws under the provider row, by device name; empty while reading.
+    // The peers mn1 draws under each row. LocalSend can keep its last answer while reading.
     pub fn peers_for(&self, role: Role) -> Vec<Peer> {
         match role {
             Role::LocalSend => self

@@ -21,26 +21,26 @@ const REDISCOVERY_DELAY: Duration = Duration::from_millis(250);
 const CANCELLED: &str = "Send cancelled.";
 pub(super) const COMMAND: &str = "localsend-cli";
 
-fn ephemeral() -> io::Result<u16> {
+fn ephemeral(default_port: u16) -> io::Result<u16> {
     let listener = TcpListener::bind(("0.0.0.0", 0))?;
     let port = listener.local_addr()?.port();
-    if port == DEFAULT_PORT {
+    if port == default_port {
         // Hold the first socket until the new one has a different port.
         return Ok(TcpListener::bind(("0.0.0.0", 0))?.local_addr()?.port());
     }
     Ok(port)
 }
 
-fn pick_port() -> io::Result<u16> {
-    match TcpListener::bind(("0.0.0.0", DEFAULT_PORT)) {
-        Ok(_) => Ok(DEFAULT_PORT),
-        Err(error) if error.kind() == io::ErrorKind::AddrInUse => ephemeral(),
+fn pick_port(default_port: u16) -> io::Result<u16> {
+    match TcpListener::bind(("0.0.0.0", default_port)) {
+        Ok(_) => Ok(default_port),
+        Err(error) if error.kind() == io::ErrorKind::AddrInUse => ephemeral(default_port),
         Err(error) => Err(error),
     }
 }
 
-fn next_port(port: Option<u16>) -> Result<u16, String> {
-    port.map_or_else(pick_port, |_| ephemeral())
+fn next_port(default_port: u16, port: Option<u16>) -> Result<u16, String> {
+    port.map_or_else(|| pick_port(default_port), |_| ephemeral(default_port))
         .map_err(|error| {
             format!(
                 "LocalSend could not choose a port: {}.",
@@ -49,13 +49,13 @@ fn next_port(port: Option<u16>) -> Result<u16, String> {
         })
 }
 
-fn cli(program: &str, port: u16, args: &[String]) -> Result<Cli, String> {
-    if port == DEFAULT_PORT {
-        return Cli::start(program, args);
+fn cli(program: &str, default_port: u16, port: u16, args: &[String]) -> Result<Cli, String> {
+    if port == default_port {
+        return Cli::start(program, default_port, args);
     }
     let mut argv = vec!["--port".into(), port.to_string()];
     argv.extend_from_slice(args);
-    Cli::start(program, &argv)
+    Cli::start(program, default_port, &argv)
 }
 
 fn sending_to(target: &str) -> Vec<String> {
@@ -72,11 +72,20 @@ pub(super) fn send_cancelled(
     cancel: &AtomicBool,
 ) -> Result<(), String> {
     let program = super::providers::localsend_command()?;
-    drive(&program, name, address, paths, SEND_LIMIT, cancel)
+    drive(
+        &program,
+        DEFAULT_PORT,
+        name,
+        address,
+        paths,
+        SEND_LIMIT,
+        cancel,
+    )
 }
 
 fn drive(
     program: &str,
+    default_port: u16,
     name: &str,
     address: &str,
     paths: &[String],
@@ -115,8 +124,8 @@ fn drive(
         if cancel.load(Ordering::Relaxed) {
             return Err(CANCELLED.into());
         }
-        let port = next_port(retry_port.take())?;
-        let mut child = cli(program, port, &args)?;
+        let port = next_port(default_port, retry_port.take())?;
+        let mut child = cli(program, default_port, port, &args)?;
         let mut watch = Watch::default();
         let mut event = None;
         loop {
@@ -134,6 +143,7 @@ fn drive(
                 }
             })?;
             if let Some(status) = status {
+                // Headless localsend-cli 1.19 send --to exits 0 only on SendEnded { success: true }, and nonzero on decline, block, PIN, rate-limit or upload errors.
                 if status.success() {
                     return Ok(());
                 }
@@ -167,6 +177,7 @@ struct Watch {
 }
 
 impl Watch {
+    // Sample input: "12.5 MB / 209.7 MB".
     fn see(&mut self, progress: &str) {
         let Some((moved, _)) = progress.split_once(" / ") else {
             return;

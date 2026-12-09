@@ -1,8 +1,7 @@
 import QtQuick
 
-// Directive 71: the menu's LocalSend row is the Taildrop row's twin, so this is ui/Taildrop.qml's
-// shape for the other one: the only thing here that knows about LocalSend, with ui/ContextMenu.qml
-// reading "peers" and rendering it. The backend runs headless localsend-cli; nothing here ever opens the LocalSend app.
+// Directive 71: this follows ui/Taildrop.qml and supplies peers to ui/ContextMenu.qml.
+// The backend discovers peers and sends files through headless localsend-cli.
 Item {
     id: root
 

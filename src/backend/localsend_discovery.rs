@@ -12,6 +12,8 @@ use std::time::{Duration, Instant};
 const LIMIT: Duration = Duration::from_secs(4);
 const SETTLE: Duration = Duration::from_millis(600);
 const NO_DEVICES: &str = "no devices are answering on this network";
+// Bound the memory and menu rows a noisy network can fill in one scan.
+const MAX_PEERS: usize = 256;
 
 #[derive(Debug)]
 pub(super) struct Peers {
@@ -47,28 +49,31 @@ impl Peers {
 
 pub(super) fn discover(
     program: &str,
+    default_port: u16,
     local: &HashSet<IpAddr>,
     limit: Duration,
 ) -> Result<Peers, String> {
     let sentinel = RandomState::new().hash_one((std::process::id(), Instant::now()));
     let mut args = sending_to(&format!("flea-discover-{sentinel:016x}"));
+    // --text x gives headless send a payload so it discovers peers while looking for the sentinel alias.
     args.extend(["--text".into(), "x".into()]);
     let mut previous_port = None;
     loop {
-        let port = next_port(previous_port)?;
-        let mut child = cli(program, port, &args)?;
+        let port = next_port(default_port, previous_port)?;
+        let mut child = cli(program, default_port, port, &args)?;
         let (mut found, mut started) = (HashMap::new(), false);
         let deadline = Instant::now() + limit;
         let mut settle = deadline;
         let exited = loop {
             let status = child.poll(|line| {
+                // Sample input: Discovering destination alias "flea-discover-0123456789abcdef"...
                 started |= line.starts_with("Discovering destination ");
                 if let Some((name, ip)) = peer(line) {
                     started = true;
                     if !ip.is_loopback()
                         && !ip.is_unspecified()
                         && !local.contains(&ip)
-                        && found.len() < 256
+                        && found.len() < MAX_PEERS
                         && found.insert(ip, name.to_owned()).is_none()
                     {
                         settle = Instant::now() + SETTLE;
@@ -105,7 +110,8 @@ pub(super) fn discover(
                 "LocalSend stopped before discovery finished.",
             ));
         }
-        if port != DEFAULT_PORT {
+        // An alternate port means the default was held, and peers may be unable to reply to it through the firewall.
+        if port != default_port {
             return Ok(Peers::empty(APP_OPEN, APP_OPEN_REASON));
         }
         if !started && exited.is_none() {
@@ -121,6 +127,20 @@ pub(super) fn discover(
 type Reply = (usize, Sender<OpMsg>);
 static DISCOVERY: Mutex<Vec<Reply>> = Mutex::new(Vec::new());
 
+// Reply to all queued requests even if discovery unwinds before producing its result.
+struct DiscoveryReply(Peers);
+
+impl Drop for DiscoveryReply {
+    fn drop(&mut self) {
+        let pending = std::mem::take(&mut *DISCOVERY.lock().expect("LocalSend discovery requests"));
+        for (id, reply) in pending {
+            let _ = reply.send(OpMsg::Meta {
+                line: self.0.line(id),
+            });
+        }
+    }
+}
+
 pub(super) fn request(id: usize, reply: Sender<OpMsg>) {
     let mut pending = DISCOVERY.lock().expect("LocalSend discovery requests");
     pending.push((id, reply));
@@ -128,18 +148,16 @@ pub(super) fn request(id: usize, reply: Sender<OpMsg>) {
         return;
     }
     std::thread::spawn(|| {
-        let result = super::super::providers::localsend_command()
+        let mut reply = DiscoveryReply(Peers::empty(
+            FAILED,
+            "LocalSend discovery stopped unexpectedly.",
+        ));
+        reply.0 = super::super::providers::localsend_command()
             .and_then(|program| {
                 let local = local_ips()
                     .map_err(|err| format!("LocalSend could not read local addresses: {err}."))?;
-                discover(&program, &local, LIMIT)
+                discover(&program, DEFAULT_PORT, &local, LIMIT)
             })
             .unwrap_or_else(|err| Peers::empty(FAILED, err));
-        let pending = std::mem::take(&mut *DISCOVERY.lock().expect("LocalSend discovery requests"));
-        for (id, reply) in pending {
-            let _ = reply.send(OpMsg::Meta {
-                line: result.line(id),
-            });
-        }
     });
 }

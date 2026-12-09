@@ -8,8 +8,10 @@ use std::time::{Duration, Instant};
 const POLL: Duration = Duration::from_millis(25);
 const DRAIN: Duration = Duration::from_millis(250);
 const MAX_LINE: usize = 4096;
+const MAX_READS_PER_TURN: usize = 32;
 const SIGINT: i32 = 2;
 const SIGKILL: i32 = 9;
+const ESRCH: i32 = 3;
 const PR_SET_PDEATHSIG: i32 = 1;
 
 extern "C" {
@@ -17,11 +19,12 @@ extern "C" {
     fn prctl(option: i32, ...) -> i32;
 }
 
-pub(super) fn spawn(program: &str, args: &[String]) -> io::Result<Child> {
+pub(super) fn spawn(program: &str, default_port: u16, args: &[String]) -> io::Result<Child> {
     let mut command = crate::backend::locale::command(flea::bytename::view(program).as_os_str());
     command
         .args(flea::bytename::args(args))
-        .env("LOCALSEND_PORT", super::DEFAULT_PORT.to_string())
+        // LOCALSEND_PORT pins the probed default over config.toml, while clap gives an explicit --port precedence.
+        .env("LOCALSEND_PORT", default_port.to_string())
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -32,8 +35,9 @@ pub(super) fn spawn(program: &str, args: &[String]) -> io::Result<Child> {
             if prctl(PR_SET_PDEATHSIG, SIGKILL as usize, 0usize, 0usize, 0usize) < 0 {
                 return Err(io::Error::last_os_error());
             }
+            // The parent can die before prctl arms the signal, so reject an already reparented child.
             if getppid() != parent {
-                return Err(io::Error::from_raw_os_error(3));
+                return Err(io::Error::from_raw_os_error(ESRCH));
             }
             Ok(())
         });
@@ -59,7 +63,7 @@ impl Lines {
     fn drain(&mut self, pipe: &mut impl Read, emit: &mut impl FnMut(&str)) -> io::Result<bool> {
         let mut buffer = [0; 8192];
         // Bound each read turn so a noisy stdout cannot starve stderr, cancellation or timers.
-        for _ in 0..32 {
+        for _ in 0..MAX_READS_PER_TURN {
             match pipe.read(&mut buffer) {
                 Ok(0) => {
                     self.finish_line(emit);
@@ -95,8 +99,8 @@ pub(super) struct Cli {
 }
 
 impl Cli {
-    pub fn start(program: &str, args: &[String]) -> Result<Self, String> {
-        let mut child = spawn(program, args).map_err(|err| {
+    pub fn start(program: &str, default_port: u16, args: &[String]) -> Result<Self, String> {
+        let mut child = spawn(program, default_port, args).map_err(|err| {
             format!(
                 "LocalSend could not start: {}.",
                 crate::error::io_message(&err)

@@ -139,6 +139,7 @@ pub enum Request {
     LocalSend {
         op: String,
         peer: String,
+        // The discovered IP selects the device. Older callers omit it and send by peer alias.
         address: String,
         paths: Vec<String>,
         id: usize,

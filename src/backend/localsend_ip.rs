@@ -66,3 +66,10 @@ pub(super) fn local_ips() -> io::Result<HashSet<IpAddr>> {
     }
     Ok(ips)
 }
+
+#[cfg(test)]
+#[test]
+fn address_families_match_libc() {
+    assert_eq!(i32::from(AF_INET), libc::AF_INET);
+    assert_eq!(i32::from(AF_INET6), libc::AF_INET6);
+}

@@ -3,6 +3,18 @@ use crate::backend::testdir::TestDir;
 use std::collections::HashSet;
 use std::net::{IpAddr, Ipv4Addr};
 
+fn drive(
+    program: &str,
+    name: &str,
+    address: &str,
+    paths: &[String],
+    limit: Duration,
+    cancel: &AtomicBool,
+) -> Result<(), String> {
+    let default_port = ephemeral(DEFAULT_PORT).unwrap();
+    super::drive(program, default_port, name, address, paths, limit, cancel)
+}
+
 #[test]
 fn discovery_filters_local_interfaces_and_uses_a_concrete_port_when_default_is_held() {
     let dir = TestDir::new("localsend-discover");
@@ -11,18 +23,26 @@ fn discovery_filters_local_interfaces_and_uses_a_concrete_port_when_default_is_h
         r#"#!/bin/sh
 [ ! -t 0 ] && [ ! -t 1 ] && [ ! -t 2 ] || exit 5
 [ "$#" = 7 ] && [ "$1" = --port ] && [ "$3" = send ] && [ "$4" = --to ] || exit 6
-[ "$2" -gt 0 ] && [ "$2" -ne 53317 ] || exit 7
+[ "$2" -gt 0 ] && [ "$2" -ne "$LOCALSEND_PORT" ] || exit 7
 [ "$6" = --text ] && [ "$7" = x ] || exit 8
 printf '\033[38;5;14mD\033[39m %s\r\n' "Twin (192.0.2.12)"
 printf 'D %s\r\n' "Twin (192.0.2.11)" "Twin (192.0.2.11)" "GUI (127.0.0.2)" "GUI (::1)" "GUI (::ffff:127.0.0.3)" "Interface (192.0.2.10)" "Interface (fe80::42%eth0)" "Offline (192.0.2.13): Announced itself, but could not be reached (192.0.2.13)"
 exec sleep 20
 "#,
     );
-    let _held =
-        TcpListener::bind(("0.0.0.0", DEFAULT_PORT)).expect("reserve LocalSend's default port");
+    let held = TcpListener::bind(("0.0.0.0", 0)).unwrap();
+    let test_default_port = held.local_addr().unwrap().port();
     let local = ["192.0.2.10".parse().unwrap(), "fe80::42".parse().unwrap()].into();
-    let devices =
-        discovery::discover(cli.to_str().unwrap(), &local, Duration::from_secs(4)).unwrap();
+    let discover = |program: &std::path::Path| {
+        discovery::discover(
+            program.to_str().unwrap(),
+            test_default_port,
+            &local,
+            Duration::from_secs(4),
+        )
+        .unwrap()
+    };
+    let devices = discover(&cli);
     assert_eq!(devices.code, "");
     assert_eq!(
         devices.devices,
@@ -39,22 +59,27 @@ printf '%s\n' 'Error: Destination alias was not discovered' >&2
 exit 1
 ",
     );
-    let app_open = discovery::discover(only_self.to_str().unwrap(), &local, SEND_LIMIT).unwrap();
+    let app_open = discover(&only_self);
     assert_eq!(app_open.code, "appOpen");
     assert!(app_open.devices.is_empty());
     let broken = dir.script(
         "old-cli",
         "#!/bin/sh
+printf '%s\n' called >> \"$0.calls\"
 printf '%s\n' 'error: unexpected argument --to' >&2
 exit 2
 ",
     );
-    let old = discovery::discover(broken.to_str().unwrap(), &local, SEND_LIMIT).unwrap();
+    let old = discover(&broken);
     assert_eq!(old.code, "failed");
     assert!(old.reason.contains("unexpected argument"));
+    assert_eq!(
+        std::fs::read_to_string(dir.join("old-cli.calls")).unwrap(),
+        "called\n"
+    );
 
-    drop(_held);
-    let empty = discovery::discover(only_self.to_str().unwrap(), &local, SEND_LIMIT).unwrap();
+    drop(held);
+    let empty = discover(&only_self);
     assert_eq!(empty.code, "noPeers");
 }
 
@@ -68,23 +93,33 @@ log="$0.calls"
 if [ "$1" = --port ]; then port="$2"; else port="$LOCALSEND_PORT"; fi
 printf '%s\n' "$port" >> "$log"
 if [ "$(wc -l < "$log")" = 1 ]; then
+    [ "$1" = send ] || exit 5
     printf '%s\n' 'Error: Address in use (os error 98)' >&2
     exit 1
 fi
+[ "$1" = --port ] || exit 6
 printf '%s\n' 'D Device (192.0.2.7)'
 exit 1
 "#,
     );
-    let result = discovery::discover(cli.to_str().unwrap(), &HashSet::new(), SEND_LIMIT).unwrap();
+    let test_default_port = ephemeral(DEFAULT_PORT).unwrap();
+    let result = discovery::discover(
+        cli.to_str().unwrap(),
+        test_default_port,
+        &HashSet::new(),
+        SEND_LIMIT,
+    )
+    .unwrap();
     let log = std::fs::read_to_string(dir.join("localsend-cli.calls")).unwrap();
     let ports: Vec<_> = log
         .lines()
         .map(|port| port.parse::<u16>().unwrap())
         .collect();
     assert_eq!(ports.len(), 2);
+    assert_eq!(ports[0], test_default_port);
     assert!(port_held("Address already in use (os error 98)"));
     assert_ne!(ports[1], 0);
-    assert_ne!(ports[1], DEFAULT_PORT);
+    assert_ne!(ports[1], test_default_port);
     assert_eq!(result.devices.len(), 1);
 }
 
@@ -199,7 +234,10 @@ fn first_nonzero_progress_switches_from_accept_to_stall() {
         .contains("did not accept"));
     watch.see("4 MB / 30 MB");
     assert_eq!(watch.late("Twin", passed), None);
-    watch.moved.as_mut().unwrap().1 -= STALL;
+    let (_, moved_at) = watch.moved.as_mut().unwrap();
+    *moved_at = moved_at
+        .checked_sub(STALL)
+        .expect("a past progress timestamp");
     watch.see("4 MB / 29 MB");
     assert!(watch
         .late("Twin", passed)
@@ -214,10 +252,16 @@ fn refusals_are_drained_and_explain_cli_failures() {
     let dir = TestDir::new("localsend-refusal");
     let cli = dir.script(
         "localsend-cli",
-        "#!/bin/sh
-printf '%s' 'error: unexpected argument --to' >&2
+        r#"#!/bin/sh
+parent=$$
+(
+    while read -r pid comm state rest < "/proc/$parent/stat" && [ "$state" != Z ]; do
+        sleep 0.01
+    done
+    printf '%s' 'error: unexpected argument --to' >&2
+) &
 exit 2
-",
+"#,
     );
     let result = drive(
         cli.to_str().unwrap(),
@@ -248,6 +292,7 @@ fn an_absent_legacy_alias_gets_another_scan_but_a_missing_ip_returns_its_error()
         "localsend-cli",
         r#"#!/bin/sh
 if [ "$1" = --port ]; then shift 2; fi
+printf '%s\n' "$3" >> "$0.calls"
 if [ "$3" = "Twin" ]; then
     if [ -f "$0.looked" ]; then exit 0; fi
     : > "$0.looked"
@@ -270,6 +315,43 @@ exit 1
         send("192.0.2.7").unwrap_err(),
         "Twin is not answering on this network any more."
     );
-    assert!(!dir.join("localsend-cli.looked").exists());
+    let calls = || std::fs::read_to_string(dir.join("localsend-cli.calls")).unwrap();
+    assert_eq!(calls(), "192.0.2.7\n");
     assert_eq!(send(""), Ok(()));
+    assert_eq!(calls(), "192.0.2.7\nTwin\nTwin\n");
+}
+
+#[test]
+fn colon_aliases_keep_known_terminal_events_and_progress() {
+    for (line, expected) in [
+        ("S GM: laptop: Declined", "Twin declined the transfer."),
+        (
+            "S GM: laptop: Blocked by another session",
+            "Twin is busy with another transfer. Try again when it ends.",
+        ),
+        (
+            "S GM: laptop: PIN required (not supported by the CLI)",
+            "Twin requires a PIN, which LocalSend CLI does not support.",
+        ),
+    ] {
+        let (event, moving) = transfer(line).unwrap();
+        assert!(!moving);
+        assert_eq!(send_error("Twin", None, Some(event)), expected);
+    }
+    assert_eq!(
+        transfer("S GM: laptop [##--] 12.5 MB / 209.7 MB [ETA: 5s]"),
+        Some(("12.5 MB / 209.7 MB", true))
+    );
+    assert_eq!(
+        transfer("S Twin: Failed to upload: bad response"),
+        Some(("Failed to upload: bad response", false))
+    );
+    assert_eq!(
+        send_error(
+            "Twin",
+            Some("Destination Twin is ambiguous (two devices)"),
+            None
+        ),
+        "More than one device is named Twin."
+    );
 }

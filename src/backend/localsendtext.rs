@@ -2,11 +2,13 @@ use std::net::IpAddr;
 
 pub(super) const APP_OPEN_REASON: &str = "LocalSend is already running. Close it, then try again.";
 
+// Sample input: "fe80::42%eth0".
 pub(super) fn ip(address: &str) -> Option<IpAddr> {
     let bare = address.split_once('%').map_or(address, |(bare, _)| bare);
     bare.parse::<IpAddr>().ok().map(|ip| ip.to_canonical())
 }
 
+// Sample input: "D Twin (192.0.2.7)" (D <alias> (<host>)).
 pub(super) fn peer(line: &str) -> Option<(&str, IpAddr)> {
     let (name, address) = line
         .strip_prefix("D ")?
@@ -19,6 +21,7 @@ pub(super) fn peer(line: &str) -> Option<(&str, IpAddr)> {
     Some((name, ip(address)?)).filter(|(name, _)| !name.is_empty())
 }
 
+// Sample input: "\u005cx1b[38;5;14mD\u005cx1b[39m Twin (192.0.2.7)".
 pub(super) fn strip_ansi(raw: &str) -> String {
     let mut out = String::with_capacity(raw.len());
     let mut chars = raw.chars();
@@ -36,6 +39,7 @@ pub(super) fn strip_ansi(raw: &str) -> String {
     out
 }
 
+// Sample input: "Error: Transfer failed".
 pub(super) fn error(line: &str) -> Option<&str> {
     let line = line.trim();
     line.strip_prefix("Error:")
@@ -43,10 +47,12 @@ pub(super) fn error(line: &str) -> Option<&str> {
         .map(str::trim)
 }
 
+// Sample input: "Address already in use (os error 98)".
 pub(super) fn port_held(error: &str) -> bool {
     error.starts_with("Address already in use") || error.starts_with("Address in use")
 }
 
+// Sample input: "Destination alias was not discovered".
 pub(super) fn not_discovered(error: &str) -> bool {
     error.starts_with("Destination ") && error.ends_with(" was not discovered")
 }
@@ -100,6 +106,7 @@ fn without_url(text: &str) -> &str {
 }
 
 // A headless send has one target, whose CLI alias may differ from the cached display name.
+// Sample input: "S GM: laptop: Declined" or "S GM: laptop [##--] 12.5 MB / 209.7 MB [ETA: 5s]".
 pub(super) fn transfer(line: &str) -> Option<(&str, bool)> {
     let line = line.strip_prefix("S ")?;
     if let Some((_, moved)) = line
@@ -112,6 +119,17 @@ pub(super) fn transfer(line: &str) -> Option<(&str, bool)> {
     {
         return Some((moved.split(" [").next().unwrap_or(moved), true));
     }
-    // The terminal event follows the alias, and a failure can contain colons of its own.
+    // Aliases can contain colons, so match known terminal events from the end first.
+    let (_, suffix) = line.rsplit_once(": ")?;
+    let suffix = suffix.trim();
+    if matches!(
+        suffix,
+        "Declined" | "all files were declined" | "Blocked by another session" | "Too many requests"
+    ) || suffix.starts_with("PIN required")
+        || suffix.starts_with("Sent ")
+    {
+        return Some((suffix, false));
+    }
+    // An unstructured failure can itself contain colons.
     Some((line.split_once(": ")?.1.trim(), false))
 }

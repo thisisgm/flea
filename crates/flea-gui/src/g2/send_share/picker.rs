@@ -37,8 +37,11 @@ impl ProviderSend {
         self.menu_open = true;
         self.derive_providers(states);
         self.send_command = facts.send_command.clone();
+        if facts.localsend_command.is_empty() {
+            self.ls_asking = None;
+        }
         // A row that left the menu keeps no peers from an earlier open, as Taildrop.qml and LocalSend.qml empty theirs.
-        if !self.row_on(Role::LocalSend) {
+        if facts.localsend_command.is_empty() || !self.row_on(Role::LocalSend) {
             self.clear_localsend();
         }
         if !self.row_on(Role::Tailscale) {
@@ -221,15 +224,8 @@ impl ProviderSend {
             return vec![Action::Say(i18n.tr("send.providers.menu_stale"), true)];
         }
         let id = self.request_id();
-        let (name, address) = match self.ls_addresses.get(peer) {
-            Some((name, address)) => (name.as_str(), address.as_str()),
-            None if self.localsend_answered()
-                || peer.starts_with("ip:")
-                || peer.starts_with("name:") =>
-            {
-                return vec![Action::Say(i18n.tr("send.providers.menu_stale"), true)];
-            }
-            None => (peer, ""),
+        let Some((name, address)) = self.ls_addresses.get(peer) else {
+            return vec![Action::Say(i18n.tr("send.providers.menu_stale"), true)];
         };
         if !wire.send(wire::send_line(id, name, address, paths)) {
             return Vec::new();
