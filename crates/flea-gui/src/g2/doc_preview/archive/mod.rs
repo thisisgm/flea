@@ -1,5 +1,8 @@
 //! Quick Look's archive page (ui/Preview.qml archivePane): the name, the index's count line, as many entries as the
 //! frame has room for, each with its file or folder mark, and the "+ N more" line; a failed index draws one sentence.
+#[cfg(test)]
+mod ink_tests;
+
 use super::code::shape::{self, Elide};
 use super::code::Mark;
 use flea::i18n::I18n;
@@ -285,6 +288,8 @@ impl ArchiveView {
             let baseline =
                 window.pixel_snap(top + (height - line.ascent - line.descent) / 2. + line.ascent);
             let _ = window.paint_glyph_run(point(x, baseline), run, ink);
+            #[cfg(test)]
+            ink_tests::record(ink);
         };
         let hidden_ink = || crate::palette::hidden_name_ink(p.muted, p.background);
         if let Some((_, name)) = &frame.name {

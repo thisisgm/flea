@@ -214,7 +214,7 @@ pub(crate) fn build_listing_before(
 ) -> Result<Listing, String> {
     let path = flea::bytename::text_path(path);
     let base_dev = std::fs::metadata(&path).map(|m| m.dev()).unwrap_or(0);
-    // Load rules before inserting rows so the filter sees raw names and the cache has no hidden rows.
+    // Load rules before inserting rows so the filter can match the raw names.
     let hidden_names = if text.lines().any(is_rule_row) {
         read_rules(&path, deadline)
     } else {

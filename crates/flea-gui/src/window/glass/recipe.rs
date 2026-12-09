@@ -50,7 +50,7 @@ pub(super) fn inks(colors: &ThemeColors, alpha: u8) -> [Hsla; 13] {
     // Accent fills keep the original palette; only glyph roles are strengthened here.
     lifted.accent = colors.accent;
     lifted.accentFrame = colors.accentFrame;
-    [
+    let chrome: [_; super::HIDDEN_NAME_SLOT] = [
         lifted.foreground,
         lifted.foregroundBright,
         lifted.muted,
@@ -63,9 +63,11 @@ pub(super) fn inks(colors: &ThemeColors, alpha: u8) -> [Hsla; 13] {
         lifted.executable,
         lifted.error,
         lifted.errorOnSurface,
-        hidden,
     ]
-    .map(role)
+    .map(role);
+    let mut inks = [role(hidden); super::HIDDEN_NAME_SLOT + 1];
+    inks[..super::HIDDEN_NAME_SLOT].copy_from_slice(&chrome);
+    inks
 }
 
 pub(super) fn apply(theme: &mut Theme, colors: [Hsla; 13]) {

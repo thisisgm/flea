@@ -1,5 +1,6 @@
 //! Track painting shares the row drop caption and keeps its name clear of that caption.
 use super::*;
+use gpui::Hsla;
 
 impl TrackElement {
     pub(super) fn paint_track(
@@ -168,19 +169,17 @@ impl TrackElement {
                             }
                             let name = prepared.name_for(chevron, cursor);
                             let name_x = left + px(geometry.name_x);
-                            use crate::window::glass::producers;
-                            inks.name = if !prepared.hidden {
-                                producers::text_ink(inks.name, window, cx)
-                            } else if focus.plate(&palette, view.slot, *index, lifted).is_some() {
-                                producers::text_ink(palette.foreground, window, cx)
-                            } else {
-                                producers::listing_hidden_name(
-                                    palette.muted,
-                                    palette.background,
-                                    window,
-                                    cx,
-                                )
-                            };
+                            inks.name = name_ink(
+                                &palette,
+                                inks.name,
+                                prepared.hidden
+                                    && focus.plate(&palette, view.slot, *index, lifted).is_none(),
+                                view.dim,
+                                window,
+                                cx,
+                            );
+                            #[cfg(test)]
+                            name_ink_tests::record(*index, inks.name);
                             paint_line(name, name_x, top, self.band, inks.name, window);
                             let mut name_width = f32::from(name.line().width);
                             if let Some(location) = prepared.location.as_ref() {
@@ -280,3 +279,33 @@ impl TrackElement {
         });
     }
 }
+
+fn name_ink(
+    palette: &Palette,
+    ordinary: Hsla,
+    shade: bool,
+    dim: bool,
+    window: &Window,
+    cx: &App,
+) -> Hsla {
+    use crate::{palette::color, window::glass::producers};
+    use flea::theme::ratio;
+
+    let ordinary = producers::text_ink(ordinary, window, cx);
+    if !shade {
+        return ordinary;
+    }
+    let hidden = producers::listing_hidden_name(palette.muted, palette.background, window, cx);
+    if dim {
+        let ground = color(palette.background).quantized();
+        let contrast = |ink| ratio(color(ink).over(ground).quantized(), ground);
+        if contrast(ordinary) <= contrast(hidden) {
+            return ordinary;
+        }
+    }
+    hidden
+}
+
+#[cfg(test)]
+#[path = "name_ink_tests.rs"]
+mod name_ink_tests;

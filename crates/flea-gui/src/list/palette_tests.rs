@@ -181,3 +181,30 @@ fn hidden_names_meet_aa_and_remain_quieter_than_primary_text() {
         }
     }
 }
+
+#[test]
+fn the_list_palette_shades_hidden_links_and_executables() {
+    use crate::{
+        palette::{hidden_name_ink, Theme},
+        row::{name_ink, NameInk},
+    };
+    use flea::protocol::RowFacts;
+
+    let palette = super::Palette::inherited(&gpui::TextStyle::default(), Theme::default());
+    let quiet = hidden_name_ink(palette.muted, palette.background);
+    for (mode, role) in [
+        (0o120777, NameInk::Symlink),
+        (0o100755, NameInk::Executable),
+    ] {
+        let mut row = RowFacts {
+            name: "visible".into(),
+            mode,
+            real_modes: true,
+            ..RowFacts::default()
+        };
+        assert_eq!(name_ink(&row), role);
+        row.rule_hidden = true;
+        assert_eq!(palette.name(name_ink(&row), false), quiet);
+        assert_eq!(palette.name(name_ink(&row), true), palette.foreground);
+    }
+}

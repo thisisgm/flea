@@ -80,6 +80,8 @@ enum Reveal {
 pub(crate) struct Observations {
     pub bar_mark: Option<(gpui::SharedString, gpui::Hsla, Bounds<Pixels>)>,
     pub title: Option<Bounds<Pixels>>,
+    #[cfg(test)]
+    pub title_ink: Option<gpui::Hsla>,
     pub copy: Option<Bounds<Pixels>>,
     pub copy_hovered: bool,
     pub close: Option<Bounds<Pixels>>,
@@ -103,6 +105,10 @@ impl Observations {
     pub fn opened(&mut self, now: u64, ready: bool) {
         self.bar_mark = None;
         self.title = None;
+        #[cfg(test)]
+        {
+            self.title_ink = None;
+        }
         self.copy = None;
         self.copy_hovered = false;
         if let Some(start) = self.swap.loading_since.take() {

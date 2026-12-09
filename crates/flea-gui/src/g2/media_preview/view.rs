@@ -291,6 +291,8 @@ impl Element for MediaElement {
                         0 => ink.foreground,
                         _ => ink.muted,
                     };
+                    #[cfg(test)]
+                    super::tests::audio_ink_tests::record(colour);
                     paint_centred_line(
                         run,
                         left + px(size::STATE_MARK + size::AUDIO_GAP),

@@ -224,11 +224,51 @@ fn hidden_names_keep_aa_after_fading_the_lifted_mute() {
     let material = Material::from_colors(&core.colors, true);
     let inputs = crate::window::glass::Inputs::resolve(LATTE, "", "", false, true);
     let inks = inputs.chrome_inks.unwrap();
-    let quiet = crate::palette::color(inks[12]).quantized();
+    let quiet = crate::palette::color(inks[crate::window::glass::HIDDEN_NAME_SLOT]).quantized();
     let primary = crate::palette::color(inks[0]).quantized();
     assert_eq!(quiet.a, 1.);
     let contrast = material.worst(quiet, inputs.wanted_list_alpha);
     println!("Latte glass: {} = {contrast:.6}:1", quiet.hex());
     assert!(contrast >= 4.5);
     assert!(contrast < material.worst(primary, inputs.wanted_list_alpha));
+}
+
+#[gpui::test]
+fn listing_hidden_name_uses_glass_only_for_the_listing_roles(cx: &mut TestAppContext) {
+    use crate::{
+        palette::{hidden_name_ink, Theme},
+        window::glass::{self, producers::listing_hidden_name, HIDDEN_NAME_SLOT},
+    };
+    use gpui::WindowBackgroundAppearance;
+
+    let window = cx.add_empty_window();
+    window.update(|window, cx| {
+        let theme = Theme {
+            glass: glass::Inputs::resolve(LATTE, "", "", false, true),
+            ..Theme::from_text(LATTE)
+        };
+        let cached = theme.glass.chrome_inks.unwrap()[HIDDEN_NAME_SLOT];
+        let opaque = hidden_name_ink(theme.muted, theme.background);
+        assert_ne!(cached, opaque, "the two recipes must differ");
+        cx.set_global(theme);
+        glass::mount(window, WindowBackgroundAppearance::Transparent, cx);
+        assert_eq!(
+            listing_hidden_name(theme.muted, theme.background, window, cx),
+            cached
+        );
+        for (muted, ground) in [
+            (theme.muted, theme.surface),
+            (theme.metadata, theme.background),
+        ] {
+            assert_eq!(
+                listing_hidden_name(muted, ground, window, cx),
+                hidden_name_ink(muted, ground)
+            );
+        }
+        glass::mount(window, WindowBackgroundAppearance::Opaque, cx);
+        assert_eq!(
+            listing_hidden_name(theme.muted, theme.background, window, cx),
+            opaque
+        );
+    });
 }

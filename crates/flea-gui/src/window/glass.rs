@@ -14,6 +14,7 @@ mod samples;
 
 // WCAG body text contrast ratio.
 const TEXT_CONTRAST: f64 = 4.5;
+pub(crate) const HIDDEN_NAME_SLOT: usize = 12;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Inputs {

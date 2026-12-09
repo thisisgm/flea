@@ -313,7 +313,7 @@ impl QuickLook {
             Body::Diff { title, copy, rows } => {
                 let name = Name {
                     text: title,
-                    hidden: false,
+                    hidden: subject.hidden,
                     tail: None,
                 };
                 let head = bar::bar(mark_of, name, Some(copy), false, look, self, cx);

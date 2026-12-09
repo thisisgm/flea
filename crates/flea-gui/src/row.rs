@@ -51,7 +51,7 @@ pub fn is_symlink(mode: u32) -> bool {
     mode & S_IFMT == S_IFLNK
 }
 
-/// Only the filename can make a path-named row a dotfile.
+/// Only the filename can make a path-named row a dotfile (`a/.b` and `.b/` are hidden).
 pub(crate) fn is_hidden_name(name: &str) -> bool {
     let leaf = name
         .trim_end_matches('/')
@@ -298,6 +298,32 @@ mod tests {
             ..row("\u{202e}txt.exe", 0o120777)
         };
         assert_eq!(decorated_name(&spoof), "txt.exe -> /tmp/evil");
+    }
+
+    #[test]
+    fn hidden_names_use_the_leaf_and_skip_dot_entries() {
+        for name in [".b", "a/.b", ".b/"] {
+            assert!(is_hidden_name(name), "{name:?}");
+        }
+        for name in [".", "..", "./a.txt", "", "/", ".dir/file"] {
+            assert!(!is_hidden_name(name), "{name:?}");
+        }
+    }
+
+    #[test]
+    fn hidden_name_ink_takes_precedence_over_other_file_roles() {
+        let link = row(".link", 0o120777);
+        let program = RowFacts {
+            rule_hidden: true,
+            ..row("program", 0o100755)
+        };
+        let folder = RowFacts {
+            dir: true,
+            ..row(".folder", 0o040755)
+        };
+        for row in [link, program, folder] {
+            assert_eq!(name_ink(&row), NameInk::Hidden, "{}", row.name);
+        }
     }
 
     #[test]

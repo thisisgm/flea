@@ -153,10 +153,11 @@ impl Shell {
         cx: &mut Context<Self>,
     ) {
         let catalog = self.locale.catalog.clone();
-        let title = compare::title(compare::leaf(&a), compare::leaf(&b), None, &catalog);
+        let first = compare::leaf(&a);
+        let title = compare::title(first, compare::leaf(&b), None, &catalog);
         let subject = Subject {
-            name: compare::leaf(&a).into(),
-            hidden: false,
+            name: first.into(),
+            hidden: crate::row::is_hidden_row(mark) || crate::row::is_hidden_name(first),
             icon: if mark.icon.is_empty() {
                 "text-x-generic".into()
             } else {

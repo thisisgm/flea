@@ -32,3 +32,91 @@ fn visual_geometry_grid_caption_ink_matches_both_docs_boards(cx: &mut gpui::Test
     })
     .unwrap();
 }
+
+#[gpui::test]
+fn grid_hidden_names_use_resting_ink_on_solid_and_glass(cx: &mut gpui::TestAppContext) {
+    use crate::{palette::hidden_name_ink, window::glass};
+    use flea::protocol::RowFacts;
+    use gpui::TextStyle;
+    use gpui::WindowBackgroundAppearance;
+
+    let window = cx.add_empty_window();
+    window.update(|window, cx| {
+        let colors = "mode='light'\nbackground='#eff1f5'\ndark_background='#e3e4e8'\nforeground='#4c4f69'\nmuted='#acb0be'";
+        let theme = Theme {
+            glass: glass::Inputs::resolve(colors, "", "", false, true),
+            ..Theme::from_text(colors)
+        };
+        let glass_hidden = theme.glass.chrome_inks.unwrap()[glass::HIDDEN_NAME_SLOT];
+        cx.set_global(theme);
+        let solid_hidden = hidden_name_ink(theme.muted, theme.background);
+        assert_ne!(glass_hidden, solid_hidden);
+        let ink = Ink::inherited(&TextStyle::default(), theme);
+        let plain = RowFacts {
+            name: "plain".into(),
+            ..RowFacts::default()
+        };
+        let dot = RowFacts {
+            name: ".dot".into(),
+            ..RowFacts::default()
+        };
+        let rule = RowFacts {
+            rule_hidden: true,
+            ..plain.clone()
+        };
+        for (appearance, hidden) in [
+            (WindowBackgroundAppearance::Opaque, solid_hidden),
+            (WindowBackgroundAppearance::Transparent, glass_hidden),
+        ] {
+            glass::mount(window, appearance, cx);
+            let primary = glass::producers::text_ink(ink.foreground, window, cx);
+            assert_ne!(primary, hidden);
+            for (cursor, selected, hovered, hover_wash) in [
+                (false, false, false, true),
+                (true, false, false, true),
+                (false, true, false, true),
+                (false, false, true, true),
+                (false, false, true, false),
+            ] {
+                let ink = Ink { hover_wash, ..ink };
+                let drawn = super::Drawn {
+                    view: 0,
+                    listing: 0,
+                    cell: Default::default(),
+                    slot: Default::default(),
+                    caption: Default::default(),
+                    painted: Default::default(),
+                    picture: None,
+                    decoded: None,
+                    kind: None,
+                    cursor,
+                    selected,
+                    hovered,
+                    editing: false,
+                    drop: None,
+                    lines: 1,
+                    washes: [None; 2],
+                    tile: None,
+                    image: None,
+                    clip: None,
+                    language: None,
+                    bold: false,
+                };
+                assert_eq!(ink.name(Some(&plain), &drawn, window, cx), primary);
+                let expected = if cursor || selected || hovered && hover_wash {
+                    primary
+                } else {
+                    hidden
+                };
+                for row in [&dot, &rule] {
+                    assert_eq!(
+                        ink.name(Some(row), &drawn, window, cx),
+                        expected,
+                        "{}",
+                        row.name
+                    );
+                }
+            }
+        }
+    });
+}

@@ -102,3 +102,57 @@ fn ey439_waits_stay_notices_and_failures_stay_errors() {
         assert_eq!(say_role(key), SayRole::Error, "{key}");
     }
 }
+
+#[gpui::test]
+fn selection_preview_name_ink_follows_the_selected_row(cx: &mut gpui::TestAppContext) {
+    use super::{Kind, Port, SelectionPreview, Subject};
+    use crate::{list::bench::bench_typeface, palette::hidden_name_ink};
+    use flea::protocol::RowFacts;
+    use gpui::AppContext;
+
+    let window = cx.add_empty_window();
+    window.update(|window, cx| {
+        let preview = cx.new(|cx| {
+            SelectionPreview::new(
+                Port::default(),
+                std::sync::Arc::new(crate::test_catalogs::english()),
+                bench_typeface(),
+                cx,
+            )
+        });
+        for (_, _, roles) in themes() {
+            let quiet = hidden_name_ink(roles.muted, roles.background);
+            assert_ne!(quiet, roles.foreground);
+            for (name, rule_hidden, count, expected) in [
+                ("plain.txt", false, 1, roles.foreground),
+                (".dotfile", false, 1, quiet),
+                ("quiet.txt", true, 1, quiet),
+                (".dotfile", false, 2, roles.foreground),
+            ] {
+                preview.update(cx, |preview, cx| {
+                    preview.follow(
+                        Some(Subject {
+                            directory: "/files".into(),
+                            listing: 1,
+                            index: 0,
+                            row: RowFacts {
+                                name: name.into(),
+                                rule_hidden,
+                                ..RowFacts::default()
+                            },
+                            selected: Vec::new(),
+                            selected_count: count,
+                        }),
+                        true,
+                        false,
+                        window,
+                        cx,
+                    );
+                    let frame = preview.pending.as_ref().or(preview.drawn.as_ref()).unwrap();
+                    assert_eq!(frame.kind == Kind::Multi, count == 2);
+                    assert_eq!(preview.name_ink(frame, &roles), expected, "{name}");
+                });
+            }
+        }
+    });
+}

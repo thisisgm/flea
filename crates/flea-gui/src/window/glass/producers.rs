@@ -87,11 +87,12 @@ pub(crate) fn text_ink(color: Hsla, window: &Window, cx: &App) -> Hsla {
 
 pub(crate) fn hidden_name(window: &Window, cx: &App) -> Option<Hsla> {
     let theme = cx.try_global::<Theme>()?;
-    glass_inks(theme, window, cx).map(|inks| inks[12])
+    glass_inks(theme, window, cx).map(|inks| inks[super::HIDDEN_NAME_SLOT])
 }
 
 pub(crate) fn listing_hidden_name(muted: Hsla, ground: Hsla, window: &Window, cx: &App) -> Hsla {
     let theme = cx.try_global::<Theme>().copied().unwrap_or_default();
+    // The cached glass ink is derived from the canonical listing roles.
     if muted == theme.muted && ground == theme.background {
         if let Some(ink) = hidden_name(window, cx) {
             return ink;

@@ -1,0 +1,166 @@
+use super::TrackElement;
+use crate::{
+    columns::{
+        geometry::Slot,
+        paint::{Focus, Palette, TrackPaint},
+        peeks::Peeked,
+        tracks::{TrackRows, TrackState, TrackView},
+    },
+    list::bench::{bench_typeface, held, real_cx},
+    palette::{color, hidden_name_ink, Theme},
+};
+use flea::{jsondoc, protocol::RowFacts, theme::ratio};
+use gpui::{div, prelude::*, px, rgb, size, Context, Hsla, TextStyle, Window};
+use std::{cell::RefCell, rc::Rc};
+
+thread_local! {
+    static INKS: RefCell<Option<Vec<(usize, Hsla)>>> = const { RefCell::new(None) };
+}
+
+pub(super) fn record(index: usize, ink: Hsla) {
+    INKS.with_borrow_mut(|inks| {
+        if let Some(inks) = inks {
+            inks.push((index, ink));
+        }
+    });
+}
+
+struct Track {
+    views: Rc<[TrackView]>,
+    held: Rc<crate::pane::Held>,
+    focus: Rc<Focus>,
+    paint: Rc<RefCell<TrackPaint>>,
+}
+
+impl Render for Track {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div().size_full().child(
+            TrackElement::new(
+                self.views.clone(),
+                0,
+                Some(self.held.clone()),
+                self.focus.clone(),
+                0.,
+                None,
+                self.paint.clone(),
+                Rc::default(),
+            )
+            .with_languages(false),
+        )
+    }
+}
+
+#[test]
+fn columns_hidden_names_respect_the_tracks_normal_ink() {
+    let reply = jsondoc::parse(
+        r#"{"t":"peeked","path":"/docs","n":4,"rows":[
+            {"n":"plain"},{"n":".dotfile"},{"n":"quiet","h":true},{"n":"shown","h":false}
+        ]}"#,
+    )
+    .unwrap();
+    let peek = Peeked::from_json(&reply).unwrap().unwrap();
+    let listing = held(
+        peek.rows
+            .iter()
+            .map(|row| RowFacts {
+                name: row.name.clone(),
+                rule_hidden: row.rule_hidden,
+                ..RowFacts::default()
+            })
+            .collect(),
+    );
+    let mut cx = real_cx();
+    for (slot, dim, rows) in [
+        (Slot::Active, false, TrackRows::Listing),
+        (Slot::Parent, true, TrackRows::Peek(peek.rows.clone())),
+    ] {
+        let window = cx.open_window(size(px(320.), px(200.)), |_, _| Track {
+            views: vec![TrackView {
+                slot,
+                x: 0.,
+                width: 320.,
+                path: "/docs".into(),
+                rows,
+                dim,
+                lifted: None,
+                lifted_at: None,
+                divider: false,
+                state: TrackState::Rows,
+                enabled: true,
+            }]
+            .into(),
+            held: listing.clone(),
+            focus: Rc::default(),
+            paint: Rc::new(RefCell::new(TrackPaint::new(bench_typeface()))),
+        });
+        for (ground, primary, muted, use_hidden) in [
+            (0x202020, 0xeeeeee, 0x555555, false),
+            (0x202020, 0xeeeeee, 0xaaaaaa, true),
+            (0xf4f4f4, 0x222222, 0xaaaaaa, false),
+            (0xf4f4f4, 0x222222, 0x444444, true),
+        ] {
+            let theme = Theme {
+                background: rgb(ground).into(),
+                foreground: rgb(primary).into(),
+                muted: rgb(muted).into(),
+                ..Theme::default()
+            };
+            cx.update(|cx| cx.set_global(theme));
+            let palette = Palette::inherited(&TextStyle::default(), theme);
+            let normal = if dim {
+                palette.muted
+            } else {
+                palette.foreground
+            };
+            let quiet = hidden_name_ink(palette.muted, palette.background);
+            let ground = color(palette.background).quantized();
+            let contrast = |ink| ratio(color(ink).over(ground).quantized(), ground);
+            for (selected, hover) in [(false, None), (true, None)]
+                .into_iter()
+                .chain((0..4).map(|index| (false, Some(index))))
+            {
+                window
+                    .update(&mut cx, |track, _, cx| {
+                        track.focus = Rc::new(Focus {
+                            selected: if selected {
+                                vec![0, 1, 2, 3].into()
+                            } else {
+                                Default::default()
+                            },
+                            hover: hover.map(|index| (slot, index)),
+                            hover_wash: true,
+                            ..Focus::default()
+                        });
+                        cx.notify();
+                    })
+                    .unwrap();
+                let inks = cx
+                    .update_window(window.into(), |_, window, cx| {
+                        window.refresh();
+                        INKS.with_borrow_mut(|inks| *inks = Some(Vec::new()));
+                        window.draw(cx).clear(cx);
+                        INKS.with_borrow_mut(|inks| inks.take().unwrap())
+                    })
+                    .unwrap();
+                assert_eq!(inks.len(), 4);
+                for (index, ink) in inks {
+                    let hidden = matches!(index, 1 | 2);
+                    let plated = hover == Some(index) || selected && !dim;
+                    let expected = if hidden && !plated && (!dim || use_hidden) {
+                        quiet
+                    } else {
+                        normal
+                    };
+                    assert_eq!(
+                        ink, expected,
+                        "{slot:?} row={index} selected={selected} hover={hover:?} muted={muted:x}"
+                    );
+                    assert!(contrast(ink) <= contrast(normal));
+                    if expected != normal {
+                        assert!(contrast(ink) < contrast(normal));
+                    }
+                }
+            }
+        }
+    }
+}
