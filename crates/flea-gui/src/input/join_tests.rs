@@ -346,3 +346,6 @@ mod pagekeys_tests;
 
 #[path = "fixlist_1101_tests.rs"]
 mod fixlist_1101_tests;
+
+#[path = "scrolloff_keys_tests.rs"]
+mod scrolloff_keys_tests;

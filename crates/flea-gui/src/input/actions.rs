@@ -255,11 +255,14 @@ impl Shell {
         }
         if let Some(mut frame) = frame {
             frame.scroll = host.pane.scroll_y;
-            host.pane.scroll_to(super::scroll::reveal(
-                frame,
-                host.input.view_index(host.pane.cursor),
-                3,
-            ));
+            let to = host.input.view_index(host.pane.cursor);
+            // Only an arrow keeps the view inside the margin; page keys, Home and End land with their whole context.
+            let scroll = if matches!(step, Move::Up | Move::Down) {
+                super::scroll::reveal_step(frame, host.input.view_index(from), to, 3)
+            } else {
+                super::scroll::reveal(frame, to, 3)
+            };
+            host.pane.scroll_to(scroll);
         }
         let extend = matches!(action, "extendUp" | "extendDown");
         let pulled = host.input.take_pull(from, host.pane.held.listing);

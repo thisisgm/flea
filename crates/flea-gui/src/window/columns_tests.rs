@@ -31,6 +31,8 @@ mod pointer;
 mod review;
 #[path = "columns_scroll_tests.rs"]
 pub(crate) mod scroll;
+#[path = "columns_scrolloff_tests.rs"]
+mod scrolloff;
 #[path = "columns_state_tests.rs"]
 mod state;
 #[path = "columns_tap_tests.rs"]
