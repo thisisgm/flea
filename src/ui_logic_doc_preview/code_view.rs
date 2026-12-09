@@ -242,7 +242,7 @@ impl Lines {
         if want.1 < want.0 || (self.answer.settled() && self.covered(want.0, want.1)) {
             return None;
         }
-        if self.token != 0 && self.asking == Some(want) {
+        if self.token != 0 && keeps_ask_out(self.asking, want) {
             return None;
         }
         self.asking = Some(want);
@@ -320,6 +320,11 @@ impl Lines {
             })
             .collect()
     }
+}
+
+/// Keep an overlapping request in flight so repeated scrolls cannot cancel every reply.
+pub fn keeps_ask_out(asking: Option<(usize, usize)>, want: (usize, usize)) -> bool {
+    asking.is_some_and(|(from, to)| from <= want.1 && want.0 <= to)
 }
 
 /// The page step for a viewport at a line height of `row`: one screen less a line, so the last line stays on top as

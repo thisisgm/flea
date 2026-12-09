@@ -21,6 +21,12 @@ impl QuickLook {
         }));
     }
 
+    /// End the first wait so later scrolls within the mounted document cannot show its loading mark.
+    pub(super) fn end_waiting(&mut self) {
+        self.waiting_due = false;
+        self.waiting_hold = None;
+    }
+
     /// A step inside the subject that takes its answer back, a sheet turn or a word, holds the mark as a new subject does.
     pub(super) fn rearm_waiting(&mut self, waiting: bool, cx: &mut Context<Self>) {
         if !waiting && self.waiting(cx) {
