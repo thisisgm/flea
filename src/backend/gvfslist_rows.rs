@@ -1,0 +1,251 @@
+use super::super::listing::{GioMeta, GioTarget, Listing};
+use super::super::{iomount, mountinfo, scan::dot_hidden};
+use std::collections::HashSet;
+use std::os::unix::fs::MetadataExt;
+use std::path::Path;
+use std::time::Instant;
+
+// Fallback modes for a gio that omits unix::mode, matching what the SMB FUSE stat reports.
+const MODE_FILE: u32 = 0o100700;
+const MODE_DIR: u32 = 0o40700;
+const MODE_LINK: u32 = 0o120777;
+
+pub struct GvfsRow {
+    pub name: String,
+    pub is_dir: bool,
+    pub is_symlink: bool,
+    pub size: u64,
+    pub mtime: i64,
+    pub target: String,
+    // Decimal st_mode as gio reported it, None when the backend omitted the key.
+    pub unix_mode: Option<u32>,
+}
+
+pub(super) fn mode_for(is_dir: bool, is_symlink: bool) -> u32 {
+    if is_dir {
+        MODE_DIR
+    } else if is_symlink {
+        MODE_LINK
+    } else {
+        MODE_FILE
+    }
+}
+
+// Sample input: "sp%20ace.txt" answers b"sp ace.txt"; "%FF" preserves the raw byte.
+fn percent_decode(segment: &str) -> Vec<u8> {
+    let bytes = segment.as_bytes();
+    let mut out: Vec<u8> = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' && i + 2 < bytes.len() {
+            let hi = (bytes[i + 1] as char).to_digit(16);
+            let lo = (bytes[i + 2] as char).to_digit(16);
+            if let (Some(h), Some(l)) = (hi, lo) {
+                out.push((h * 16 + l) as u8);
+                i += 3;
+                continue;
+            }
+        }
+        out.push(bytes[i]);
+        i += 1;
+    }
+    out
+}
+
+// Sample input: "tab\\x5ctname" answers "tab\\tname"; a plain "sp ace" passes through.
+fn unescape_target(raw: &str) -> String {
+    let bytes = raw.as_bytes();
+    let mut out: Vec<u8> = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'\\' && i + 3 < bytes.len() && bytes[i + 1] == b'x' {
+            let hi = (bytes[i + 2] as char).to_digit(16);
+            let lo = (bytes[i + 3] as char).to_digit(16);
+            if let (Some(h), Some(l)) = (hi, lo) {
+                out.push((h * 16 + l) as u8);
+                i += 4;
+                continue;
+            }
+        }
+        out.push(bytes[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+// Sample input: "smb://192.168.21.25/isos/flea-b036-nas-1790537810/fix-10k/file-00001.txt\t10\t(regular)\ttime::modified=1790537811"
+pub fn parse_line(line: &str, hidden: bool) -> Result<Option<GvfsRow>, String> {
+    parse_row(line, hidden, None)
+}
+
+fn parse_row(
+    line: &str,
+    hidden: bool,
+    hidden_names: Option<&HashSet<Vec<u8>>>,
+) -> Result<Option<GvfsRow>, String> {
+    let mut parts = line.splitn(4, '\t');
+    let uri = parts
+        .next()
+        .ok_or_else(|| "gio line has no uri".to_string())?;
+    let size_str = parts
+        .next()
+        .ok_or_else(|| format!("gio line has no size: {}", line))?;
+    let type_str = parts
+        .next()
+        .ok_or_else(|| format!("gio line has no type: {}", line))?;
+    let attrs = parts
+        .next()
+        .ok_or_else(|| format!("gio line has no attrs: {}", line))?;
+    // The URI is encoded, so a tab or newline in a name cannot split this line; decode only the last segment.
+    let slash = uri
+        .rfind('/')
+        .ok_or_else(|| format!("gio uri has no slash: {}", uri))?;
+    let segment = &uri[slash + 1..];
+    if segment.is_empty() {
+        return Err(format!("gio uri names nothing: {}", uri));
+    }
+    let name = percent_decode(segment);
+    if !hidden && name.starts_with(b".") {
+        return Ok(None);
+    }
+    let size: u64 = size_str
+        .parse()
+        .map_err(|_| format!("gio size is not a number: {}", size_str))?;
+    let (is_dir, is_symlink) = match type_str {
+        "(directory)" => (true, false),
+        "(symlink)" => (false, true),
+        "(regular)" | "(special)" | "(shortcut)" | "(mountable)" | "(unknown)" => (false, false),
+        _ => return Err(format!("gio type is not known: {}", type_str)),
+    };
+    // gio prints standard::* before time::* before unix::*, so the real keys follow the target.
+    let mut target = String::new();
+    let keys = match (is_symlink, attrs.find("standard::symlink-target=")) {
+        (true, Some(at)) => {
+            let rest = &attrs[at + "standard::symlink-target=".len()..];
+            match rest.rfind(" time::modified=") {
+                Some(rel) => {
+                    target = unescape_target(&rest[..rel]);
+                    &rest[rel + 1..]
+                }
+                None => {
+                    target = unescape_target(rest);
+                    ""
+                }
+            }
+        }
+        _ => attrs,
+    };
+    let mtime_key = "time::modified=";
+    let mtime_at = keys
+        .find(mtime_key)
+        .ok_or_else(|| format!("gio attrs name no mtime: {}", attrs))?;
+    let mtime_rest = &keys[mtime_at + mtime_key.len()..];
+    let mtime_end = mtime_rest.find(' ').unwrap_or(mtime_rest.len());
+    let mtime: i64 = mtime_rest[..mtime_end]
+        .parse()
+        .map_err(|_| format!("gio mtime is not a number: {}", mtime_rest))?;
+    // corner: only a parsed decimal unix::mode replaces the fallback; absent or garbled keeps it.
+    let mode_key = "unix::mode=";
+    let unix_mode = keys.find(mode_key).and_then(|at| {
+        let rest = &keys[at + mode_key.len()..];
+        rest[..rest.find(' ').unwrap_or(rest.len())]
+            .parse::<u32>()
+            .ok()
+    });
+    if hidden_names.is_some_and(|names| names.contains(&name)) {
+        return Ok(None);
+    }
+    Ok(Some(GvfsRow {
+        name: String::from_utf8_lossy(&name).into_owned(),
+        is_dir,
+        is_symlink,
+        size,
+        mtime,
+        target,
+        unix_mode,
+    }))
+}
+
+// Sample input: "smb://h/share/%2Ehidden\t16\t(regular)\ttime::modified=1".
+fn is_rule_row(line: &str) -> bool {
+    let mut fields = line.splitn(4, '\t');
+    let Some((_, segment)) = fields.next().and_then(|uri| uri.rsplit_once('/')) else {
+        return false;
+    };
+    (segment == dot_hidden::NAME
+        || (segment.starts_with(['.', '%'])
+            && percent_decode(segment) == dot_hidden::NAME.as_bytes()))
+        && fields.nth(1) == Some("(regular)")
+}
+
+fn read_rules(path: &Path, deadline: Instant) -> Option<HashSet<Vec<u8>>> {
+    if Instant::now() >= deadline {
+        return None;
+    }
+    let body = mountinfo::read_body();
+    let remaining = deadline.checked_duration_since(Instant::now())?;
+    let dir = path.to_path_buf();
+    iomount::call_with(
+        path,
+        &body,
+        "scan",
+        remaining.min(iomount::CALL_DEADLINE),
+        iomount::STUCK_TTL,
+        move || dot_hidden::read(&dir),
+    )
+    .ok()
+    .flatten()
+}
+
+#[cfg(test)]
+pub(crate) fn build_listing(text: &str, hidden: bool, path: &str) -> Result<Listing, String> {
+    build_listing_before(text, hidden, path, Instant::now() + super::GIO_TIMEOUT)
+}
+
+// Sample input: "smb://h/share/a.txt\t3\t(regular)\ttime::modified=100\n"
+pub(crate) fn build_listing_before(
+    text: &str,
+    hidden: bool,
+    path: &str,
+    deadline: Instant,
+) -> Result<Listing, String> {
+    let path = flea::bytename::text_path(path);
+    let base_dev = std::fs::metadata(&path).map(|m| m.dev()).unwrap_or(0);
+    // Load rules before inserting rows so the filter sees raw names and the cache has no hidden rows.
+    let hidden_names = if !hidden && text.lines().any(is_rule_row) {
+        read_rules(&path, deadline)
+    } else {
+        None
+    };
+    let mut l = Listing::new();
+    l.base_dev = base_dev;
+    for line in text.lines() {
+        if line.is_empty() {
+            continue;
+        }
+        let Some(row) = parse_row(line, hidden, hidden_names.as_ref())? else {
+            continue;
+        };
+        // A reported unix::mode is the backend's own stat; without it the SMB constants stay.
+        let mode = row
+            .unix_mode
+            .unwrap_or_else(|| mode_for(row.is_dir, row.is_symlink));
+        let index = l.push_entry(&row.name, row.is_dir, row.is_symlink);
+        let name_off = l.spans[index].off;
+        l.gio_meta.push(GioMeta {
+            name_off,
+            mode,
+            size: row.size,
+            mtime: row.mtime,
+        });
+        if row.is_symlink && !row.target.is_empty() {
+            l.gio_targets.push(GioTarget {
+                name_off,
+                target: row.target,
+            });
+        }
+    }
+    l.gio_meta.shrink_to_fit();
+    l.gio_targets.shrink_to_fit();
+    Ok(l)
+}

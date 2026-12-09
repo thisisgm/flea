@@ -1,0 +1,126 @@
+use super::*;
+use crate::backend::testdir::TestDir;
+
+pub(crate) fn read(dir: &Path) -> std::io::Result<Directory> {
+    read_with(dir, false)
+}
+
+// An explicitly chosen scope may be a symlink; recursively discovered directories may not.
+pub(crate) fn read_root(dir: &Path) -> std::io::Result<Directory> {
+    read_observing(
+        dir,
+        false,
+        |_| {},
+        ReadOptions {
+            follow: true,
+            ..ReadOptions::default()
+        },
+        || false,
+        |_| {
+            Ok(OpenDirectory::Read {
+                watch_failed: false,
+            })
+        },
+    )
+}
+
+fn read_with(dir: &Path, unknown: bool) -> std::io::Result<Directory> {
+    read_observing(
+        dir,
+        unknown,
+        |_| {},
+        ReadOptions::default(),
+        || false,
+        |_| {
+            Ok(OpenDirectory::Read {
+                watch_failed: false,
+            })
+        },
+    )
+}
+
+#[test]
+fn arm_oflags_search_refuses_symlinks_unless_following_is_requested() {
+    let dir = TestDir::new("arm-oflags-search");
+    let target = dir.dir("target");
+    std::fs::write(target.join("file"), "body").unwrap();
+    let link = dir.join("link");
+    std::os::unix::fs::symlink(&target, &link).unwrap();
+    assert!(
+        read(&link).is_err(),
+        "a directory symlink must be refused at open"
+    );
+    let followed = read_root(&link).unwrap();
+    assert!(followed.partial.is_none());
+    assert_eq!(followed.entries, vec![(OsString::from("file"), false)]);
+    let plain = dir.file("plain", "body");
+    assert!(
+        read(&plain).is_err(),
+        "a regular file must be refused as a directory"
+    );
+}
+
+#[test]
+fn search_typed_entries_never_call_the_metadata_fallback() {
+    for dtype in [1, 2, 4, 6, 8, 10, 12] {
+        assert_eq!(
+            directory_type(dtype, || panic!("typed entries must not stat")).unwrap(),
+            dtype == 4
+        );
+    }
+    let d = TestDir::new("searchtyped");
+    d.file("file", "");
+    d.dir("dir");
+    std::os::unix::fs::symlink(d.join("dir"), d.join("link")).unwrap();
+    let read = read(d.path()).unwrap();
+    assert_eq!(read.stats, 0);
+    assert!(read.partial.is_none());
+    let forced = read_with(d.path(), true).unwrap();
+    assert_eq!(forced.stats, forced.entries.len());
+    let mut normal = read.entries;
+    let mut unknown = forced.entries;
+    normal.sort();
+    unknown.sort();
+    assert_eq!(normal, unknown);
+    assert!(normal.contains(&(OsString::from("link"), false)));
+}
+
+#[test]
+fn search_read_spans_several_getdents_buffers() {
+    let d = TestDir::new("searchmany");
+    // 1200 names of 60 bytes take about 96 KiB of dirent records, three full reads.
+    for i in 0..1200 {
+        let name = format!("{i:04}-{}", "n".repeat(55));
+        if i % 7 == 0 {
+            d.dir(&name);
+        } else {
+            d.file(&name, "");
+        }
+    }
+    let read = read(d.path()).unwrap();
+    assert!(read.partial.is_none());
+    assert_eq!(read.stats, 0);
+    let mut got = read.entries;
+    got.sort();
+    let mut want: Vec<(OsString, bool)> = std::fs::read_dir(d.path())
+        .unwrap()
+        .map(|entry| {
+            let entry = entry.unwrap();
+            (entry.file_name(), entry.file_type().unwrap().is_dir())
+        })
+        .collect();
+    want.sort();
+    // The sandbox root also holds its own marker file.
+    assert_eq!(got.len(), 1201);
+    assert_eq!(got, want);
+    let forced = read_with(d.path(), true).unwrap();
+    assert_eq!(forced.stats, want.len());
+    let mut unknown = forced.entries;
+    unknown.sort();
+    assert_eq!(unknown, want);
+}
+
+#[test]
+fn search_unknown_type_failure_is_not_a_complete_entry() {
+    assert!(directory_type(0, || Err(std::io::Error::from_raw_os_error(13))).is_err());
+}

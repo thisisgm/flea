@@ -61,8 +61,15 @@ pub(crate) fn is_hidden(name: &OsStr) -> bool {
 impl Index {
     pub(crate) fn new() -> Self {
         Self {
-            names: Names::new(), blocks: Blocks::new(), rows: Vec::new(), kinds: Vec::new(),
-            partial: None, moves: Vec::new(), survivors: 0, epoch: 0, retired_bytes: 0,
+            names: Names::new(),
+            blocks: Blocks::new(),
+            rows: Vec::new(),
+            kinds: Vec::new(),
+            partial: None,
+            moves: Vec::new(),
+            survivors: 0,
+            epoch: 0,
+            retired_bytes: 0,
             #[cfg(test)]
             compactions: 0,
             #[cfg(test)]
@@ -106,7 +113,9 @@ impl Index {
 
     pub(crate) fn bytes(&self, allocated: bool) -> usize {
         let count = |len, capacity| if allocated { capacity } else { len };
-        std::mem::size_of::<Self>() + self.names.bytes(allocated) + self.blocks.bytes(allocated)
+        std::mem::size_of::<Self>()
+            + self.names.bytes(allocated)
+            + self.blocks.bytes(allocated)
             + count(self.rows.len(), self.rows.capacity()) * std::mem::size_of::<Row>()
             + count(self.kinds.len(), self.kinds.capacity())
             + count(self.moves.len(), self.moves.capacity()) * std::mem::size_of::<(usize, usize)>()
@@ -130,7 +139,8 @@ impl Index {
 
     fn reconstruct(&self, row: usize, scratch: &mut Scratch) {
         #[cfg(test)]
-        self.reconstructed.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        self.reconstructed
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let entry = &self.rows[row];
         self.blocks.ancestors(entry.parent, &mut scratch.ancestors);
         scratch.raw.clear();
@@ -145,7 +155,11 @@ impl Index {
         let row = &self.rows[row];
         // A name of known bytes only is ASCII, so its display length is its byte length and its bytes stay unread.
         let name = self.names.get(row.name);
-        let name = if self.names.bits(row.name as usize) & super::searchbits::UNKNOWN == 0 { name.len() } else { display_len(name) };
+        let name = if self.names.bits(row.name as usize) & super::searchbits::UNKNOWN == 0 {
+            name.len()
+        } else {
+            display_len(name)
+        };
         self.blocks.text_len(row.parent) as usize + usize::from(row.parent != EMPTY) + name
     }
 
@@ -156,7 +170,11 @@ impl Index {
     // The row's folder as a slot of a per-folder table: its directory block, or the last slot for the scope's top.
     pub(crate) fn folder_slot(&self, row: usize) -> usize {
         let parent = self.rows[row].parent;
-        if parent == EMPTY { self.blocks.len() } else { parent as usize }
+        if parent == EMPTY {
+            self.blocks.len()
+        } else {
+            parent as usize
+        }
     }
 
     pub(crate) fn folder_slots(&self) -> usize {
@@ -185,7 +203,11 @@ impl Index {
         Ok(parent)
     }
 
-    pub(crate) fn push_directory(&mut self, path: &OsStr, entries: &[(std::ffi::OsString, bool)]) -> bool {
+    pub(crate) fn push_directory(
+        &mut self,
+        path: &OsStr,
+        entries: &[(std::ffi::OsString, bool)],
+    ) -> bool {
         let result = (|| {
             let parent = self.parent(path.as_bytes())?;
             for (name, is_dir) in entries {
@@ -211,22 +233,37 @@ impl Index {
 
     fn push_name(&mut self, parent: u32, name: &[u8], is_dir: bool) -> Result<(), Refusal> {
         #[cfg(test)]
-        if self.rows.len() >= self.row_limit { return Err("capacity"); }
-        let row = u32::try_from(self.rows.len()).ok().filter(|&row| row != EMPTY).ok_or("capacity")?;
+        if self.rows.len() >= self.row_limit {
+            return Err("capacity");
+        }
+        let row = u32::try_from(self.rows.len())
+            .ok()
+            .filter(|&row| row != EMPTY)
+            .ok_or("capacity")?;
         let name = self.names.intern(name)?;
         self.rows.try_reserve(1).map_err(|_| "allocation")?;
         if row as usize / 8 == self.kinds.len() {
             self.kinds.try_reserve(1).map_err(|_| "allocation")?;
         }
-        if row as usize / 8 == self.kinds.len() { self.kinds.push(0); }
-        if is_dir { self.kinds[row as usize / 8] |= 1 << (row % 8); }
+        if row as usize / 8 == self.kinds.len() {
+            self.kinds.push(0);
+        }
+        if is_dir {
+            self.kinds[row as usize / 8] |= 1 << (row % 8);
+        }
         let next = self.blocks.head(parent);
-        self.rows.push(Row { name, parent, next, previous: EMPTY });
-        if next != EMPTY { self.rows[next as usize].previous = row; }
+        self.rows.push(Row {
+            name,
+            parent,
+            next,
+            previous: EMPTY,
+        });
+        if next != EMPTY {
+            self.rows[next as usize].previous = row;
+        }
         self.blocks.set_head(parent, row);
         Ok(())
     }
-
 }
 
 #[path = "searchindexpatch.rs"]
@@ -240,25 +277,41 @@ pub(crate) struct Scratch {
 
 #[path = "searchscore.rs"]
 mod scoring;
-pub(crate) use scoring::{boundary, class, class_counts, hide_typos, last_class, resolve, resolve_head, score_cached, score_shown, QueryScratch};
 #[cfg(test)]
 pub(crate) use scoring::score_all;
 pub(crate) use scoring::CLASSES;
+pub(crate) use scoring::{
+    boundary, class, class_counts, hide_typos, last_class, resolve, resolve_head, score_cached,
+    score_shown, QueryScratch,
+};
 
 // A patch distinguishes a vanished directory from a refused or incomplete read.
-fn read_bounded(dir: &Path, body: &str, follow: bool) -> Result<Option<super::searchread::Directory>, crate::error::FleaError> {
-    match super::searchread::bounded(dir, body, follow)? {
+fn read_bounded(
+    dir: &Path,
+    body: &str,
+    follow: bool,
+    show_hidden: bool,
+) -> Result<Option<super::searchread::Directory>, crate::error::FleaError> {
+    let options = super::searchread::ReadOptions {
+        follow,
+        show_hidden,
+    };
+    match super::searchread::bounded(dir, body, options)? {
         Ok(read) => Ok(Some(read)),
         Err(error) if matches!(error.raw_os_error(), Some(2 | 20 | 40)) => Ok(None),
-        Err(error) => Err(crate::error::from_io("search", &dir.to_string_lossy(), &error)),
+        Err(error) => Err(crate::error::from_io(
+            "search",
+            &dir.to_string_lossy(),
+            &error,
+        )),
     }
 }
 
 #[path = "searchorder.rs"]
 mod order;
-pub(crate) use order::{select_head, RankOrder};
 #[cfg(test)]
 pub(crate) use order::{cut_elapsed, rank_cmp};
+pub(crate) use order::{select_head, RankOrder};
 
 #[cfg(test)]
 #[path = "searchindex_tests.rs"]
