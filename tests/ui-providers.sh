@@ -232,14 +232,16 @@ case "$name:$#:${1:-}:${2:-}" in
         ;;
     wl-copy:1:https://fixture.invalid/share:) response=wl-copy ;;
     localsend-cli:*)
-        # Directive 71: no arguments is discovery and repeated -f pairs are a send, the product's own argv since --port was removed; this arm records its call before validation shifts the argv away.
+        # Directive 71: log the exact argv before validating discovery or `send -- FILE...`.
         jq -cn --arg helper "$name" --args '{helper:$helper,args:$ARGS.positional}' -- "$@" >> "$box/calls.jsonl"
-        while [[ $# -gt 0 ]]; do
-            [[ "$1" == -f && -n "${2:-}" ]] || exit 95
-            guard "$2"
-            [[ -f "$2" && ! -L "$2" ]] || exit 94
+        if [[ $# -gt 0 ]]; then
+            [[ $# -ge 3 && "$1" == send && "$2" == -- ]] || exit 95
             shift 2
-        done
+            for file in "$@"; do
+                guard "$file"
+                [[ -f "$file" && ! -L "$file" ]] || exit 94
+            done
+        fi
         printf '┌Devices──────────┐\r\n│Paired│\r\n│  (none)│\r\n│Discovered│\r\n│  [1] Fixture Phone (10.0.0.9)│\r\n└─────────────────┘\r\n'
         # Enter is the send; a discovery run ends when Flea stops this process, and the pty's ICRNL turns the carriage return into a newline.
         while IFS= read -r -n 1 -s key; do
@@ -514,7 +516,7 @@ providers_localsend_checks() {
     providers_localsend_diag cursor-only
     menus_message 'Sending a-marked.txt to Fixture Phone with LocalSend' 'a cursor-only send names the single cursor file'
     providers_localsend_release
-    providers_call localsend-cli "$(jq -cn --arg p "$menu_dir/a-marked.txt" '["-f", $p]')" 1
+    providers_call localsend-cli "$(jq -cn --arg p "$menu_dir/a-marked.txt" '["send", "--", $p]')" 1
     menus_message 'LocalSend finished the transfer.' 'and the verdict follows it'
     menus_equal 'a cursor-only LocalSend reads rather than moves its source' "$cursor_before" "$(cat "$menu_dir/a-marked.txt")"
     menus_acknowledge
@@ -539,8 +541,8 @@ providers_localsend_checks() {
     providers_localsend_diag two-selected
     menus_message 'Sending 2 items to Fixture Phone with LocalSend' 'the dispatch names the device the flyout chose'
     providers_localsend_release
-    # The send run names both selected sources as one -f pair each, in the selection's own order.
-    providers_call localsend-cli "$(jq -cn --arg a "$menu_dir/a-marked.txt" --arg b "$menu_dir/b-cursor.txt" '["-f", $a, "-f", $b]')" "$before"
+    # The send lists both sources after -- in selection order.
+    providers_call localsend-cli "$(jq -cn --arg a "$menu_dir/a-marked.txt" --arg b "$menu_dir/b-cursor.txt" '["send", "--", $a, $b]')" "$before"
     menus_message 'LocalSend finished the transfer.' 'and the verdict the CLI came back with follows it'
     menus_equal 'LocalSend reads rather than moves its first source' "$first_before" "$(cat "$menu_dir/a-marked.txt")"
     menus_equal 'LocalSend reads rather than moves its second source' "$second_before" "$(cat "$menu_dir/b-cursor.txt")"
