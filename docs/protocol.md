@@ -3405,17 +3405,24 @@ Executable regular files directly under `$XDG_CONFIG_HOME/flea/scripts` remain A
 
 ## AirDrop sends (0.4.1)
 
-`{"c":"airdrop","op":"send","id":1,"peer":"3a9f0c2be41d","name":"Jane's iPhone","paths":["/home/u/a.png"]}` sends the
-files to one AirDrop device by the service ID `owly browse` printed before its name, since two devices can share a name,
-as a `send` job headed by `name` (the service ID when `name` is absent or empty): the backend runs
-`owly send --to=<peer> -- <paths>`, turns its `<sent> / <total> bytes` progress into job progress, and kills it on
+`{"c":"airdrop","op":"send","id":1,"peer":"86:08:04:8a:2b:f4","name":"Jane's iPhone","paths":["/home/u/a.png"]}` sends
+the files to one AirDrop device by its handle, since two devices can share a name, as a `send` job headed by `name` (the
+handle when `name` is absent or empty). A device's handle comes from its `owly browse` row
+(`<id> "<name>" ([<address>]:<port>)`): the AWDL MAC encoded in its EUI-64 link-local `<address>`. Flea
+omits rows without an encoded MAC and rows whose explicit MAC disagrees with the address. The backend runs
+`owly send --mac=<peer> -- <paths>`, which knocks only the device's own link-local address on port 8770, so the device
+is still reached once its mDNS goes quiet, and no other device can take the files by naming itself like the handle
+(`owly send --to` would match a name too). A receiver that listens only on another port, such as `owly receive`'s default 8771, is not reached, so Flea's own
+receiver listens on 8770 as Apple devices do and another Flea reaches it; a host firewall has to let TCP 8770 in from
+`fe80::/10` on `awdl0` (owly's own guide names 8771, its default). A `peer` that is not a MAC is answered `stale`
+without running owly. The backend turns owly's `<sent> / <total> bytes` progress into job progress, and kills it on
 `{"c":"jobs","op":"cancel","id":<job>}`. It answers one line when the job ends:
 
 `{"t":"airdropsent","id":1,"ok":true,"code":"delivered","reason":""}`
 
 `code` is `delivered`, `declined` (the device refused), `failed` (with owly's own `reason`), `cancelled`, `missing`
-(owly is not on PATH) or `stale` (a path is gone). The window owns the radio, the receiver and discovery: it runs
-`owly doctor --json`, `owly radio up --for 600`, `owly receive --dir <folder>` and `owly browse` itself, and the
+(owly is not on PATH) or `stale` (a path is gone, or `peer` is not a MAC). The window owns the radio, the receiver and discovery: it runs
+`owly doctor --json`, `owly radio up --for 600`, `owly receive --dir <folder> --port 8770` and `owly browse` itself, and the
 backend's `providers` facts name `owly`'s path. The machine has one radio: the window that turns it on holds an
 exclusive lock on `$XDG_RUNTIME_DIR/flea/airdrop.lock` (with `FLEA_AIRDROP_DIR` set, the three files sit directly in that
 directory) and writes `airdrop.state` beside it, three lines: its token, `starting` or `on`, and the card. Every other

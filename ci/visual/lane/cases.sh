@@ -139,7 +139,7 @@ airdrop_owly() {
         fi
         printf 'radio) echo "awdl0 is up: fe80::1%%awdl0 (02:00:00:00:00:01). Ctrl-C takes it down." >&2; exec sleep 600 ;;\n'
         printf 'browse) echo %s; echo %s; echo %s; exec sleep 30 ;;\n' \
-            "'3a9f   \"iPhone\" ([fe80::1%7]:8770)'" "'0f1e   \"MacBook Air\" ([fe80::2%7]:8770)'" "'77c2   \"iPad mini\" ([fe80::3%7]:8770)'"
+            "'3a9f   \"iPhone\" ([fe80::ff:fe00:1%7]:8770)'" "'0f1e   \"MacBook Air\" ([fe80::ff:fe00:2%7]:8770)'" "'77c2   \"iPad mini\" ([fe80::ff:fe00:3%7]:8770)'"
         printf '*) exec sleep 600 ;;\nesac\n'
     } > "$bin/owly" || return 1
     chmod +x "$bin/owly" || return 1

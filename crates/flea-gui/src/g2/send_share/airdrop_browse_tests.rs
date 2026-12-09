@@ -38,3 +38,65 @@ fn a_browse_that_ran_its_whole_seconds_listens_again_at_once() {
     )
     .is_some());
 }
+
+#[derive(Default)]
+struct Wired(std::cell::RefCell<Vec<String>>);
+impl Wire for Wired {
+    fn send(&self, line: String) -> bool {
+        self.0.borrow_mut().push(line);
+        true
+    }
+}
+
+// Two phones named alike, as owly 0.4.3 browsed them in the emulated F1 run: each row's link-local encodes its own MAC.
+const CHOSEN: &str = r#"d2f90f454d2e   "Jane's iPhone" ([fe80::8408:4ff:fe8a:2bf4%4]:8771)"#;
+const TWIN: &str = r#"941a516b49ad   "Jane's iPhone" ([fe80::8408:4ff:fe8a:2bf5%4]:8770)"#;
+
+#[test]
+fn two_phones_with_one_name_are_listed_by_their_awdl_address_and_the_chosen_one_is_sent_to() {
+    let i18n = english();
+    let (mut air, browse) = browsing();
+    for row in [CHOSEN, TWIN] {
+        air.line(Proc::Browse, browse, row, 0, &i18n);
+    }
+    let ids: Vec<_> = air.devices().into_iter().map(|(p, _)| p.id).collect();
+    assert_eq!(ids, ["86:08:04:8a:2b:f4", "86:08:04:8a:2b:f5"]);
+    let wire = Wired::default();
+    air.send(&wire, "86:08:04:8a:2b:f4", &["/a/b.png".to_string()], &i18n);
+    assert_eq!(
+        wire.0.borrow().as_slice(),
+        [
+            r#"{"c":"airdrop","op":"send","id":1,"peer":"86:08:04:8a:2b:f4","name":"Jane's iPhone","paths":["/a/b.png"]}"#
+        ]
+    );
+}
+
+#[test]
+fn one_phone_answering_by_mdns_and_by_its_awdl_row_is_listed_once() {
+    let i18n = english();
+    let (mut air, browse) = browsing();
+    air.line(Proc::Browse, browse, CHOSEN, 0, &i18n);
+    air.line(
+        Proc::Browse,
+        browse,
+        r#"86:08:04:8a:2b:f4 "Jane's iPhone" ([fe80::8408:4ff:fe8a:2bf4%4]:8770)"#,
+        0,
+        &i18n,
+    );
+    assert_eq!(air.devices().len(), 1);
+}
+
+// A row with no AWDL MAC has no argv that a name cannot also match, so the flyout never offers it.
+#[test]
+fn a_row_without_an_awdl_mac_is_not_offered() {
+    let i18n = english();
+    let (mut air, browse) = browsing();
+    air.line(
+        Proc::Browse,
+        browse,
+        r#"5b2e00c1d9aa   "86:08:04:8a:2b:f4" ([fe80::1%4]:8770)"#,
+        0,
+        &i18n,
+    );
+    assert!(air.devices().is_empty());
+}

@@ -125,7 +125,7 @@ fn a_second_window_reads_the_first_windows_radio_and_never_starts_its_own() {
     second.line(
         Proc::Browse,
         browse,
-        r#"3a9f   "iPhone" ([fe80::1%7]:8770)"#,
+        r#"3a9f   "iPhone" ([fe80::ff:fe00:1%7]:8770)"#,
         0,
         &i18n,
     );
@@ -344,7 +344,7 @@ fn the_owners_radio_going_down_takes_the_readers_devices_and_browse_with_it() {
     second.line(
         Proc::Browse,
         browse,
-        r#"3a9f   "iPhone" ([fe80::1%7]:8770)"#,
+        r#"3a9f   "iPhone" ([fe80::ff:fe00:1%7]:8770)"#,
         0,
         &i18n,
     );
