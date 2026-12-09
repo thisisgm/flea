@@ -8,8 +8,13 @@ const NARROW_DIVISOR: usize = 2;
 impl Session {
     // An extension of the last query scores only its matches, unless a walk, a tag rewrite or a typo budget step forbids it.
     fn narrows(&self, query: &str, terms: &crate::backend::searchtags::Terms) -> bool {
-        self.tags.narrows(&self.last_query, query) && !self.walking() && !self.standing_while_walking
-            && Matcher::can_narrow(&crate::backend::searchtags::Tags::terms(&self.last_query).text, &terms.text)
+        self.tags.narrows(&self.last_query, query)
+            && !self.walking()
+            && !self.standing_while_walking
+            && Matcher::can_narrow(
+                &crate::backend::searchtags::Tags::terms(&self.last_query).text,
+                &terms.text,
+            )
     }
 
     // The last matches stand for the whole index only while it is complete and has not grown since they were scored.
@@ -20,8 +25,11 @@ impl Session {
     // A tagless narrowing of fewer matches than one parallel pass, whose last matches hold every typo row, costs less than the worker hop.
     pub(crate) fn answers_small(&self, query: &str) -> bool {
         let terms = crate::backend::searchtags::Tags::terms(query);
-        terms.tags.is_empty() && self.last_typos && self.last_matches.len() < searchindex::PARALLEL_SCORE_AT
-            && self.narrows(query, &terms) && self.index_unchanged(&self.index.lock().unwrap())
+        terms.tags.is_empty()
+            && self.last_typos
+            && self.last_matches.len() < searchindex::PARALLEL_SCORE_AT
+            && self.narrows(query, &terms)
+            && self.index_unchanged(&self.index.lock().unwrap())
     }
 
     // Scores the index and ranks only the first window; the callers own the generations.
@@ -41,9 +49,15 @@ impl Session {
         let streaming = walking || (reuse_walk && self.walk_scores.is_some());
         let narrow = !walked && !streaming && self.narrows(query, &terms);
         self.sync_refreshed_body();
-        let unread = self.tags.prepare(&terms, &self.index, &self.scope, &self.body, walking);
+        let unread = self
+            .tags
+            .prepare(&terms, &self.index, &self.scope, &self.body, walking);
         // For a tagless query, defer exact scoring until the window reaches a match class.
-        let fuzzy = if terms.tags.is_empty() { Matcher::deferred(&terms.text) } else { Matcher::new(&terms.text) };
+        let fuzzy = if terms.tags.is_empty() {
+            Matcher::deferred(&terms.text)
+        } else {
+            Matcher::new(&terms.text)
+        };
         let priors = self.priors;
         #[cfg(test)]
         let phase_started = Instant::now();
@@ -60,10 +74,19 @@ impl Session {
         // Only complete, unchanged extensions with stable matching rules can reuse their previous candidates.
         let subset = (narrow && self.index_unchanged(&index))
             .then(|| std::mem::take(&mut self.last_matches))
-            .filter(|rows| index.len() < searchindex::PARALLEL_ROWS_AT || rows.len() <= index.len() / NARROW_DIVISOR);
-        let candidates = subset.as_deref().map_or(Rows::All(index.len()), Rows::Subset);
+            .filter(|rows| {
+                index.len() < searchindex::PARALLEL_ROWS_AT
+                    || rows.len() <= index.len() / NARROW_DIVISOR
+            });
+        let candidates = subset
+            .as_deref()
+            .map_or(Rows::All(index.len()), Rows::Subset);
         #[cfg(test)]
-        let mut scored = if streaming { self.counters.rows_scored } else { candidates.len() };
+        let mut scored = if streaming {
+            self.counters.rows_scored
+        } else {
+            candidates.len()
+        };
         let (mut hits, typos) = if let Some(walk_hits) = walk_hits {
             walk_hits
         } else if fuzzy.defer {
@@ -72,18 +95,27 @@ impl Session {
                 (_, true) if subset.is_some() && !self.last_typos => {
                     let every = Rows::All(index.len());
                     #[cfg(test)]
-                    { scored += every.len(); }
+                    {
+                        scored += every.len();
+                    }
                     searchindex::score_shown(&fuzzy, every, &index, &mut self.score_scratch)
                 }
                 shown => shown,
             }
         } else {
-            (searchindex::score_cached(&fuzzy, candidates, &index, &mut self.score_scratch), true)
+            (
+                searchindex::score_cached(&fuzzy, candidates, &index, &mut self.score_scratch),
+                true,
+            )
         };
         #[cfg(test)]
-        { self.counters.phases.score = phase_started.elapsed(); }
+        {
+            self.counters.phases.score = phase_started.elapsed();
+        }
         #[cfg(test)]
-        { self.counters.rows_scored = scored; }
+        {
+            self.counters.rows_scored = scored;
+        }
         // Every match stays addressable for narrowing, whatever the window holds; a strict answer leaves out the typo rows it skipped.
         let (all, mut hits, below, hidden) = if fuzzy.defer {
             #[cfg(test)]
@@ -92,20 +124,40 @@ impl Session {
             let mut counts = searchindex::class_counts(&hits);
             let hidden = searchindex::hide_typos(&mut hits, &mut counts, fuzzy.budget);
             #[cfg(test)]
-            { self.counters.phases.all = phase_started.elapsed(); }
+            {
+                self.counters.phases.all = phase_started.elapsed();
+            }
             #[cfg(test)]
             let phase_started = Instant::now();
             let last = searchindex::last_class(&counts, count);
-            let (mut head, mut below): (Vec<_>, Vec<_>) = hits.into_iter()
+            let (mut head, mut below): (Vec<_>, Vec<_>) = hits
+                .into_iter()
                 .partition(|hit| last.is_some_and(|last| searchindex::class(hit.0) <= last));
-            below.append(&mut searchindex::resolve_head(&fuzzy, &index, &mut self.score_scratch, &mut head, count));
+            below.append(&mut searchindex::resolve_head(
+                &fuzzy,
+                &index,
+                &mut self.score_scratch,
+                &mut head,
+                count,
+            ));
             #[cfg(test)]
-            { self.counters.phases.resolve = phase_started.elapsed(); }
+            {
+                self.counters.phases.resolve = phase_started.elapsed();
+            }
             #[cfg(test)]
             let phase_started = Instant::now();
-            crate::backend::searchprior::scale(priors, &self.scope, &self.folder, &index, &mut head, all.len());
+            crate::backend::searchprior::scale(
+                priors,
+                &self.scope,
+                &self.folder,
+                &index,
+                &mut head,
+                all.len(),
+            );
             #[cfg(test)]
-            { self.counters.phases.prior = phase_started.elapsed(); }
+            {
+                self.counters.phases.prior = phase_started.elapsed();
+            }
             (all, head, below, hidden)
         } else {
             // Tags filter rows before the typo rule reads them; priors still count every match, as when they ranked first.
@@ -115,14 +167,25 @@ impl Session {
             let phase_started = Instant::now();
             let all: Vec<usize> = hits.iter().map(|(_, row)| *row).collect();
             #[cfg(test)]
-            { self.counters.phases.all = phase_started.elapsed(); }
+            {
+                self.counters.phases.all = phase_started.elapsed();
+            }
             let mut counts = searchindex::class_counts(&hits);
             let hidden = searchindex::hide_typos(&mut hits, &mut counts, fuzzy.budget);
             #[cfg(test)]
             let phase_started = Instant::now();
-            crate::backend::searchprior::scale(priors, &self.scope, &self.folder, &index, &mut hits, matched);
+            crate::backend::searchprior::scale(
+                priors,
+                &self.scope,
+                &self.folder,
+                &index,
+                &mut hits,
+                matched,
+            );
             #[cfg(test)]
-            { self.counters.phases.prior = phase_started.elapsed(); }
+            {
+                self.counters.phases.prior = phase_started.elapsed();
+            }
             (all, hits, Vec::new(), hidden)
         };
         let shown = all.len() - hidden;
@@ -146,19 +209,32 @@ impl Session {
         {
             self.counters.phases.select = phase_started.elapsed();
             self.counters.phases.cut = searchindex::cut_elapsed();
-            self.counters.phases.select_raw = index.reconstructed.load(Ordering::Relaxed) - raw_before;
+            self.counters.phases.select_raw =
+                index.reconstructed.load(Ordering::Relaxed) - raw_before;
         }
-        self.pending_rest = Rest::held(rest, below, &terms.text, priors, &self.scope, &self.folder, all.len());
+        self.pending_rest = Rest::held(
+            rest,
+            below,
+            &terms.text,
+            priors,
+            &self.scope,
+            &self.folder,
+            all.len(),
+        );
         #[cfg(test)]
         {
             self.counters.rank_compares = compares.get();
         }
         #[cfg(test)]
         let phase_started = Instant::now();
-        let rows: Vec<(String, bool)> =
-            hits[..window].iter().map(|&(_, row)| (index.path(row), index.is_dir(row))).collect();
+        let rows: Vec<(String, bool)> = hits[..window]
+            .iter()
+            .map(|&(_, row)| (index.path(row), index.is_dir(row)))
+            .collect();
         #[cfg(test)]
-        { self.counters.phases.rows = phase_started.elapsed(); }
+        {
+            self.counters.phases.rows = phase_started.elapsed();
+        }
         let total = shown;
         self.matched_index_len = indexed;
         let partial = index.partial;
@@ -192,26 +268,52 @@ impl Session {
             let index = self.index.lock().unwrap();
             (index.epoch, index.len())
         };
-        let mut cache = self.walk_scores.take().filter(|cache| reuse && cache.epoch == epoch && self.scored_len <= end)
+        let mut cache = self
+            .walk_scores
+            .take()
+            .filter(|cache| reuse && cache.epoch == epoch && self.scored_len <= end)
             .unwrap_or_else(|| {
                 self.scored_len = 0;
-                WalkScores { epoch, typos: true, hits: Vec::new() }
+                WalkScores {
+                    epoch,
+                    typos: true,
+                    hits: Vec::new(),
+                }
             });
         #[cfg(test)]
-        { self.counters.rows_scored = end - self.scored_len; }
+        {
+            self.counters.rows_scored = end - self.scored_len;
+        }
         for start in (self.scored_len..end).step_by(CHUNK_ROWS) {
             let rows: Vec<_> = (start..end.min(start + CHUNK_ROWS)).collect();
             let index = self.index.lock().unwrap();
             let (mut hits, typos) = if fuzzy.defer && cache.typos {
-                searchindex::score_shown(fuzzy, Rows::Subset(&rows), &index, &mut self.score_scratch)
+                searchindex::score_shown(
+                    fuzzy,
+                    Rows::Subset(&rows),
+                    &index,
+                    &mut self.score_scratch,
+                )
             } else {
-                let matcher = if cache.typos { fuzzy.clone() } else { fuzzy.strict() };
-                (searchindex::score_cached(&matcher, Rows::Subset(&rows), &index, &mut self.score_scratch), cache.typos)
+                let matcher = if cache.typos {
+                    fuzzy.clone()
+                } else {
+                    fuzzy.strict()
+                };
+                (
+                    searchindex::score_cached(
+                        &matcher,
+                        Rows::Subset(&rows),
+                        &index,
+                        &mut self.score_scratch,
+                    ),
+                    cache.typos,
+                )
             };
             drop(index);
             if cache.typos && !typos {
-                // A new exact, prefix or word match suppresses every earlier typo.
-                cache.hits.retain(|hit| searchindex::class(hit.0) < searchindex::CLASSES - 1);
+                // A new exact, prefix or word match hides earlier typos and keeps loose path matches.
+                searchindex::drop_typos(&mut cache.hits);
             }
             cache.typos = typos;
             cache.hits.append(&mut hits);

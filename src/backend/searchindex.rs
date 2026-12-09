@@ -302,14 +302,18 @@ pub(crate) struct Scratch {
     raw: Vec<u8>,
 }
 
+#[path = "searchtokens.rs"]
+pub(crate) mod tokens;
+
 #[path = "searchscore.rs"]
 mod scoring;
 #[cfg(test)]
 pub(crate) use scoring::score_all;
-pub(crate) use scoring::CLASSES;
+#[cfg(test)]
+pub(crate) use scoring::TYPO_CLASS;
 pub(crate) use scoring::{
-    boundary, class, class_counts, hide_typos, last_class, resolve, resolve_head, score_cached,
-    score_shown, QueryScratch, Rows, PARALLEL_ROWS_AT,
+    boundary, class, class_counts, drop_typos, hide_typos, last_class, resolve, resolve_head,
+    score_cached, score_shown, QueryScratch, Rows, PARALLEL_ROWS_AT,
 };
 
 // A patch distinguishes a vanished directory from a refused or incomplete read.
