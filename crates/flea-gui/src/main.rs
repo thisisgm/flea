@@ -20,6 +20,9 @@ mod renderer_tests;
 #[cfg(test)]
 mod backend_log_tests;
 
+// Override MALLOC_ARENA_MAX to bound retained heap while the UI and workers share two arenas.
+const GUI_ARENA_MAX: i32 = 2;
+
 fn finish_opening<T>(opened: Result<T, String>, notice: &DriverNotice) -> T {
     opened.unwrap_or_else(|error| {
         renderer::unavailable(&error, &backend_log::take_refusals(), notice);
@@ -31,6 +34,9 @@ fn finish_opening<T>(opened: Result<T, String>, notice: &DriverNotice) -> T {
 }
 
 fn main() {
+    flea::heap::pin_mmap_threshold();
+    flea::heap::cap_arenas(GUI_ARENA_MAX);
+
     let unlock_device = std::env::var("FLEA_UNLOCK")
         .ok()
         .filter(|value| !value.is_empty());

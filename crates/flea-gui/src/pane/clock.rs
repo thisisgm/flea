@@ -38,13 +38,16 @@ impl Clock {
         self.executor = Some(executor);
     }
 
+    pub(crate) fn executor(&self) -> Option<&BackgroundExecutor> {
+        self.executor.as_ref()
+    }
+
     pub fn elapsed(&self) -> Duration {
         #[cfg(test)]
         if let Some(manual) = &self.manual {
             return Duration::from_millis(manual.load(Ordering::Relaxed));
         }
-        self.executor
-            .as_ref()
+        self.executor()
             .map_or_else(Instant::now, BackgroundExecutor::now)
             .saturating_duration_since(self.origin)
     }

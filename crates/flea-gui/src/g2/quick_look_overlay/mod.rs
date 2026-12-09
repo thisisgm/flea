@@ -290,6 +290,7 @@ impl QuickLook {
     /// Opens on a subject; revealed is false while the swap still holds the card back.
     pub fn open(&mut self, subject: Subject, revealed: bool, cx: &mut Context<Self>) {
         self.close_task = None;
+        let interrupted_close = self.closing.is_some();
         if let Some(closing) = self.closing.take() {
             self.expanded = false;
             self.strip_shown = false;
@@ -337,6 +338,9 @@ impl QuickLook {
         self.reveal_strip(cx);
         self.arm_waiting(cx);
         self.retire_svg(cx);
+        if interrupted_close {
+            Self::trim_after_close(cx);
+        }
         self.zoom = 1.;
         self.revealed = revealed;
         self.focused = None;

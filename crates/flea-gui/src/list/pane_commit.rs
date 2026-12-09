@@ -1,7 +1,33 @@
 //! A complete answer publishes once; an in-place update retains the viewport.
 use super::*;
 
+// The GUI holds a window of rows, so use the old listing's total to identify large folders.
+const TRIM_MIN_ROWS: usize = 10_000;
+
+impl Drop for Held {
+    fn drop(&mut self) {
+        // Release row buffers before scheduling the background trim.
+        self.rows = Vec::new();
+        crate::heap_trim::finish_drop((self as *const Self).cast());
+    }
+}
+
 impl Pane {
+    pub(super) fn replace_listing(&mut self, held: Rc<Held>, leaving_folder: bool) {
+        let previous = std::mem::replace(&mut self.held, held);
+        let trim = leaving_folder && previous.total >= TRIM_MIN_ROWS;
+        let Some(executor) = self.clock.executor().filter(|_| trim) else {
+            return;
+        };
+        if Rc::strong_count(&previous) == 1 {
+            drop(previous);
+            crate::heap_trim::schedule_give_back(executor);
+        } else {
+            crate::heap_trim::trim_on_drop(Rc::as_ptr(&previous).cast(), executor);
+            drop(previous);
+        }
+    }
+
     /// A retained viewport needs its bounded replacement before any new numbering is published.
     pub(crate) fn retained_window(&self) -> Option<(usize, usize)> {
         if !self.swap.retains_rows() {
@@ -108,6 +134,7 @@ impl Pane {
         }
         self.cursor = cursor;
         self.scroll_extent = None;
+        let leaving_folder = self.listed.as_deref() != Some(pending.path.as_str());
         self.path = pending.path;
         self.named = true;
         self.listed = Some(self.path.clone());
@@ -125,7 +152,7 @@ impl Pane {
             search: pending.options.search,
             ..State::default()
         };
-        self.held = Rc::new(held);
+        self.replace_listing(Rc::new(held), leaving_folder);
         self.scroll_by(0.);
         self.requests.initial_first = Some((self.scroll_y / self.row_height).floor() as usize);
         self.swap.counters.commits += 1;
@@ -138,3 +165,7 @@ impl Pane {
 #[cfg(test)]
 #[path = "pane_filter_barrier_tests.rs"]
 mod filter_barrier_tests;
+
+#[cfg(test)]
+#[path = "pane_trim_tests.rs"]
+mod trim_tests;

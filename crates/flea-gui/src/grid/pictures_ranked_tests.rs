@@ -98,7 +98,8 @@ fn fx477_sparse_requests_sort_and_deduplicate_wanted_rows() {
     let held = Held {
         listing: 1,
         total: 100,
-        ..Default::default()
+        start: 0,
+        rows: Vec::new(),
     };
     let request = requests.wanted_sparse(&held, &[70, 5, 70]).unwrap();
     assert_eq!((request.start, request.count), (5, 66));

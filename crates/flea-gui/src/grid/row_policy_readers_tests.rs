@@ -103,7 +103,12 @@ fn policy_reader_cache_pending_class_and_current_identity_guards(cx: &mut TestAp
             let held = &mut shell.panes[0].as_mut().unwrap().pane.held;
             let mut rows = held.rows.clone();
             rows[1].mtime += 1;
-            *held = Rc::new(crate::list::pane::Held { rows, ..**held });
+            *held = Rc::new(crate::list::pane::Held {
+                listing: held.listing,
+                total: held.total,
+                start: held.start,
+                rows,
+            });
         })
         .unwrap();
     assert!(
@@ -228,7 +233,12 @@ fn policy_reader_terminal_raw_values_preserve_request_planning_and_source_identi
             let held = &mut shell.panes[0].as_mut().unwrap().pane.held;
             let mut rows = held.rows.clone();
             rows[1].mtime += 1;
-            *held = Rc::new(crate::list::pane::Held { rows, ..**held });
+            *held = Rc::new(crate::list::pane::Held {
+                listing: held.listing,
+                total: held.total,
+                start: held.start,
+                rows,
+            });
         })
         .unwrap();
     assert!(state(cx, handle).get("files").unwrap().get("1").is_none());
@@ -297,7 +307,12 @@ fn policy_reader_cache_miss_is_raw_cache_missed_without_a_decoder_or_new_request
             let held = &mut shell.panes[0].as_mut().unwrap().pane.held;
             let mut rows = held.rows.clone();
             rows[1].mtime += 1;
-            *held = Rc::new(crate::list::pane::Held { rows, ..**held });
+            *held = Rc::new(crate::list::pane::Held {
+                listing: held.listing,
+                total: held.total,
+                start: held.start,
+                rows,
+            });
         })
         .unwrap();
     assert!(state(cx, handle).get("files").unwrap().get("1").is_none());
