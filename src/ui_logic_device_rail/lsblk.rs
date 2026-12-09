@@ -60,9 +60,24 @@ pub fn mountpoints(node: &Json) -> Vec<String> {
         .collect()
 }
 
-/// The first mountpoint that is a real path; swap and an unmounted volume answer "".
+/// The filesystem roots in mountpoint order, empty when the column is absent.
+pub fn fsroots(node: &Json) -> &[Json] {
+    node.get("fsroots").and_then(Json::as_array).unwrap_or(&[])
+}
+
+/// The shortest absolute mount of the filesystem root, or the shortest absolute mount overall.
 pub fn mount_of(node: &Json) -> String {
-    mountpoints(node).into_iter().find(|p| p.starts_with('/')).unwrap_or_default()
+    let roots = fsroots(node);
+    mountpoints(node)
+        .into_iter()
+        .enumerate()
+        .filter(|(_, point)| point.starts_with('/'))
+        .min_by_key(|(index, point)| {
+            let is_root = roots.get(*index).and_then(Json::as_str) == Some("/");
+            (!is_root, point.len())
+        })
+        .map(|(_, point)| point)
+        .unwrap_or_default()
 }
 
 /// lsblk's own PATH, else /dev/ and the kernel name.
