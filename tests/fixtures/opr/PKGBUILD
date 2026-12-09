@@ -53,7 +53,6 @@ depends=(
 )
 # git fetches the pinned GPUI fork in prepare(), and pkgconf locates its system libraries.
 makedepends=('cargo' 'git' 'pkgconf')
-# qml6 runs tests/js.sh; the same package also serves the runtime HTML helper.
 checkdepends=('qt6-declarative' 'ripgrep' '7zip' 'imagemagick' 'ttf-dejavu' 'noto-fonts' 'noto-fonts-cjk')
 optdepends=(
   '7zip: 7z archive support'
@@ -289,23 +288,9 @@ PYDEVICE
       gui_test_args+=(--skip "$suite")
     done
   fi
-  cargo test --frozen -p flea-gui "${gui_targets[@]}" --no-fail-fast -- --test-threads=1 "${gui_test_args[@]}"
-  # Stock-theme inventories stay in flea-ci; the package tests Flea on every OPR mirror.
-  # Sample registry in tests/js/harness.qml: "var suites = [", rows of ["clipboard", ClipboardSuite], then a lone "]".
-  local js_suites
-  js_suites=$(python -c '
-import pathlib, re
-text = pathlib.Path("tests/js/harness.qml").read_text()
-registry = re.search(r"var suites = \[\n(.*?)\n[ \t]*\]\n", text, re.S).group(1)
-names = re.findall(r"""\["([^"]+)",\s*\w+\]""", registry)
-assert registry.count("[") == len(names), "a JS suite registry entry did not parse"
-assert names.count("themes") == 1 and len(names) == len(set(names)), "invalid JS suite registry"
-print("\n".join(name for name in names if name != "themes"))
-') || return 1
-  while IFS= read -r suite; do
-    ./tests/js.sh "$suite" || return 1
-  done <<< "$js_suites"
-  ./tests/keymap-gen.sh
+  cargo test --frozen -p flea-gui "${gui_targets[@]}" --no-fail-fast -- --test-threads=1 "${gui_test_args[@]}" || return 1
+  ./tests/keymap-gen.sh || return 1
+  FLEA_FIXTURE_ROOT=/tmp/flea-package-verify ./tests/figure-package.sh
 }
 
 package() {

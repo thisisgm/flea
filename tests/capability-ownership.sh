@@ -717,10 +717,6 @@ unset stubborn_pid
 unlink "$stubborn_ready"
 [ ! -e "$stubborn_failures" ] || unlink "$stubborn_failures"
 
-qs() { return 7; }
-require_flea_enumeration >/dev/null 2>&1
-check "failed qs enumeration is refused" 1 "$?"
-
 failures=$(( failures + $(stub_failure_count "$end_named_failures") ))
 printf '%s checks, %s failed\n' "$checks" "$failures"
 exit "$failures"

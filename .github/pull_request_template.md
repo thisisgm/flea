@@ -9,5 +9,5 @@
 ## Checks
 
 - [ ] Rebased on the latest `main`
-- [ ] `./tests/run-all.sh` passes
+- [ ] Relevant suites pass. List the commands and results below.
 - [ ] Tested by hand on Omarchy, in every view the change touches

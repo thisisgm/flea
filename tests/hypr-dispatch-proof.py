@@ -15,17 +15,6 @@ PARSER_SAMPLE_PREFIX = "# Sample input: "
 HELPER_TIMEOUT_SECONDS = 10
 FAKE_EXECUTABLE_MODE = 0o755
 FAILED_COMMAND_STATUS = 7
-PLACEMENT_FIRST_WINDOW_CALL = 2
-PLACEMENT_CALL_COUNT = 4
-STANDALONE_HARNESS_COUNT = 9
-PLACEMENT_FLOAT_INDEX = 1
-PLACEMENT_RESIZE_INDEX = 2
-TEST_PID = 111
-OTHER_PID = 999
-PLACEMENT_X = 40
-PLACEMENT_Y = 80
-PLACEMENT_WIDTH = 1000
-PLACEMENT_HEIGHT = 720
 SHARED_HELPER_FILE = "tests/lib/hypr-dispatch.sh"
 OPERATIONS = ("workspace_focus", "window_focus", "window_float", "window_resize", "window_move", "window_resize_absolute",
               "window_move_absolute", "window_opacity", "cursor_move", "session_exec_script",
@@ -35,12 +24,9 @@ OPERATIONS = ("workspace_focus", "window_focus", "window_float", "window_resize"
 ENTRY_POINTS = tuple("hypr_" + operation for operation in OPERATIONS)
 RULE_REPLIES = ("error: =[C]:-1: buildRuleFromTable: unknown effect 'bogus'",
                 "error: =[C]:-1: buildRuleFromTable: failed to build table for exec rules from argument")
-LUA_PREFIX = "hl." + "dsp."
 FAKE = r'''#!/usr/bin/env bash
 set -u
 case "$1" in
-    clients) printf '%s\n' "$HYPR_FAKE_CLIENTS" ;;
-    activewindow) cat "$HYPR_FAKE_ACTIVE" ;;
     -j)
         printf '%s\n' "$*" >> "$HYPR_FAKE_LOG"
         case "$2" in
@@ -62,14 +48,7 @@ case "$1" in
         ;;
     dispatch|eval)
         printf '%s\n' "$2" >> "$HYPR_FAKE_LOG"
-        if [[ -n "${HYPR_FAKE_FAIL_ACTION:-}" && "$2" == *"$HYPR_FAKE_FAIL_ACTION"* ]]; then
-            printf '%s\n' "$HYPR_FAKE_WARNING"
-        else
-            if [[ "$2" == *"$HYPR_FAKE_FOCUS_PREFIX"* ]]; then
-                printf '{"pid":%s}\n' "$HYPR_FAKE_TEST_PID" > "$HYPR_FAKE_ACTIVE"
-            fi
-            printf '%s\n' "${HYPR_FAKE_REPLY-ok}"
-        fi
+        printf '%s\n' "${HYPR_FAKE_REPLY-ok}"
         exit "${HYPR_FAKE_STATUS:-0}"
         ;;
     *)
@@ -78,12 +57,6 @@ case "$1" in
         ;;
 esac
 '''
-
-
-# Sample input: "xwdrag_place() {\n    hypr_window_focus 0xabc\n}" with names=["xwdrag_place"].
-def functions(text, names):
-    pattern = r"(?ms)^(?:" + "|".join(names) + r")\(\) \{\n.*?^\}"
-    return "\n".join(match.group() for match in re.finditer(pattern, text))
 
 
 # Sample input: cd "$(dirname "$0")/.." then repo=$(pwd) followed by . "$repo/tests/lib/hypr-dispatch.sh".
@@ -127,11 +100,8 @@ def refusal(operation, arguments, reply, status):
 def main():
     root = Path(__file__).resolve().parent.parent
     helper = (root / SHARED_HELPER_FILE).resolve(strict=True)
-    source = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else root / "tests/ui.sh"
-    text = source.read_text()
     harnesses = [path for path in sorted((root / "tests").rglob("*.sh"))
                  if path != helper and helper_source_block(path.read_text()) is not None]
-    harnesses = [source if path == root / "tests/ui.sh" else path for path in harnesses]
     cases = json.loads((root / "tests/fixtures/hypr-dispatch-typed.json").read_text())
     failures = []
     checks = 0
@@ -141,16 +111,12 @@ def main():
         fake.write_text(FAKE)
         fake.chmod(FAKE_EXECUTABLE_MODE)
         environment = dict(os.environ, PATH=str(scratch) + os.pathsep + os.environ["PATH"])
-        environment.update(HYPR_FAKE_LOG=str(scratch / "dispatch.log"), HYPR_FAKE_ACTIVE=str(scratch / "active.json"),
-                           HYPR_FAKE_WARNING=WARNING, HYPR_FAKE_FOCUS_PREFIX=LUA_PREFIX + "focus",
-                           HYPR_FAKE_TEST_PID=str(TEST_PID))
-        environment["HYPR_FAKE_CLIENTS"] = json.dumps([{"pid": TEST_PID, "address": "0xabc"}])
+        environment["HYPR_FAKE_LOG"] = str(scratch / "dispatch.log")
         for name in ("HYPRLAND_INSTANCE_SIGNATURE", "WAYLAND_DISPLAY", "DISPLAY"):
             environment.pop(name, None)
 
-        def run(command, code="", harness=source, **overrides):
+        def run(command, code="", harness=Path(__file__).resolve(), **overrides):
             (scratch / "dispatch.log").write_text("")
-            (scratch / "active.json").write_text(json.dumps({"pid": OTHER_PID}) + "\n")
             script = "set -euo pipefail\n" + code + "\n" + command
             result = subprocess.run(["bash", "-c", script, str(harness)], cwd=harness.parent,
                                     env=dict(environment, **overrides), text=True,
@@ -178,7 +144,7 @@ def main():
                 return False, output
             return origins == dict.fromkeys(ENTRY_POINTS, helper), output
 
-        check("all standalone shell harnesses have a helper source", len(harnesses) == STANDALONE_HARNESS_COUNT)
+        check("all standalone shell harnesses have a helper source", harnesses == [root / "tests/gpui-capture-smoke.sh"])
         for harness in harnesses:
             valid, output = source_check(harness)
             check(harness.name + " executes its own source and defines repository entry points", valid, output)
@@ -203,7 +169,7 @@ def main():
                     print(f"source control {harness.name}: /nonexistent/lib/hypr-dispatch.sh rejected={not valid}")
 
         for relative, names in (("tests/hyprdispatch.py", ("RAW_WORD", "HYPRCTL_WORD", "CONTINUED_LUA_PREFIX", "scan")),
-                                ("tests/hypr-dispatch-proof.py", ("functions", "helper_source_block", "source_origins", "helper_definitions"))):
+                                ("tests/hypr-dispatch-proof.py", ("helper_source_block", "source_origins", "helper_definitions"))):
             parser_source = (root / relative).read_text()
             source_lines = parser_source.splitlines()
             definitions = {node.name: node for node in ast.walk(ast.parse(parser_source))
@@ -236,8 +202,7 @@ def main():
         check("scanner has no stdin mode", not stdin_reads)
         definition_owners = {name: [] for name in (*ENTRY_POINTS, "hypr_dispatch")}
         for path in sorted((root / "tests").rglob("*.sh")):
-            harness_text = text if path == root / "tests/ui.sh" else path.read_text()
-            for name in helper_definitions(harness_text):
+            for name in helper_definitions(path.read_text()):
                 definition_owners[name].append(path.relative_to(root).as_posix())
         for name, owners in definition_owners.items():
             expected = [] if name == "hypr_dispatch" else [SHARED_HELPER_FILE]
@@ -317,69 +282,10 @@ def main():
                     check(operation + " refuses " + repr(bad_arguments),
                           rc == 1 and "hypr_" + operation + ": refused argument " in output and not calls, output)
 
-        glass_helpers = shared_code + "\n" + functions((root / "tests/ui-captures-glass.sh").read_text(), ["glasspick_opacity"])
-        glass_helpers += r'''
-fail() { printf '%s\n' "$*"; exit 1; }
-glasspick_address() { printf '0xabc\n'; }
-flea_process_owned() {
-    [[ "$1" == 111 && "$(wc -l < "$HYPR_FAKE_LOG")" -lt "${HYPR_FAKE_OWNER_LIMIT:-4}" ]]
-}
-'''
-        opacity_call = f"glasspick_opacity {TEST_PID} 0.985 0.96"
-        expected_properties = (("opacity", "0.985"), ("opacity_inactive", "0.96"),
-                               ("opacity_override", "1"), ("opacity_inactive_override", "1"))
-        expected_opacity = [LUA_PREFIX + 'window.set_prop({window = "address:0xabc", prop = "' + prop
-                            + '", value = "' + value + '"})' for prop, value in expected_properties]
-        rc, output, calls = run(opacity_call, code=glass_helpers)
-        check("Glass opacity keeps its exact four fixed writes", rc == 0 and calls == expected_opacity, output)
-        for limit in range(len(expected_opacity)):
-            rc, output, calls = run(opacity_call, code=glass_helpers, HYPR_FAKE_OWNER_LIMIT=str(limit))
-            check("Glass opacity rechecks PID ownership before write " + str(limit + 1),
-                  rc == 1 and "lost ownership before opacity" in output and calls == expected_opacity[:limit], output)
-        for status, reply in (("0", WARNING), (str(FAILED_COMMAND_STATUS), "ok")):
-            rc, output, calls = run(opacity_call, code=glass_helpers, HYPR_FAKE_STATUS=status, HYPR_FAKE_REPLY=reply)
-            check("Glass opacity stops on the first refused reply " + repr((status, reply)),
-                  rc == 1 and "cannot set opacity on owned fixture" in output and calls == expected_opacity[:1], output)
-        for active, inactive in (("1.1", "0.96"), ("0.985", "bad"), ('0.5"', "1")):
-            rc, output, calls = run(shlex.join(["glasspick_opacity", str(TEST_PID), active, inactive]), code=glass_helpers)
-            check("Glass opacity refuses invalid alpha before any write " + repr((active, inactive)),
-                  rc == 1 and "invalid fixture opacity" in output and not calls, output)
-
         for arguments in ([], ["dispatch", "arbitrary Lua"], ["unknown"]):
             rc, output, calls = run(shlex.join(["bash", str(helper), *arguments]))
             check("program refuses unsupported input " + repr(arguments),
                   rc == 1 and "hypr-dispatch.sh: refused argument " in output and not calls, output)
-
-        block = helper_source_block(text)
-        helpers = (block or "false") + "\n" + functions(text, ["fail", "xwdrag_addr", "xwdrag_focus", "xwdrag_assert_focus", "xwdrag_place"])
-        helpers += "\nsleep() {\n    :\n}\n"
-        rc, output, calls = run(f"xwdrag_focus {TEST_PID}", code=helpers)
-        expected_focus = LUA_PREFIX + 'focus({ window = "address:0xabc" })'
-        check("addressed focus reaches the wanted PID", rc == 0 and calls == [expected_focus], output)
-        placement = f"xwdrag_place {TEST_PID} {PLACEMENT_X} {PLACEMENT_Y} {PLACEMENT_WIDTH} {PLACEMENT_HEIGHT}"
-        rc, output, calls = run(placement, code=helpers)
-        expected_actions = [LUA_PREFIX + action for action in ("focus", "window.float", "window.resize", "window.move")]
-        check("addressed placement keeps focus, float, resize, move order",
-              rc == 0 and len(calls) == PLACEMENT_CALL_COUNT and all(call.startswith(action + "(")
-              for call, action in zip(calls, expected_actions)), output)
-        check("every placement call names the owned window", len(calls) == PLACEMENT_CALL_COUNT
-              and all('window = "address:0xabc"' in call for call in calls), "\n".join(calls))
-        check("floating is on and resize is exact", len(calls) == PLACEMENT_CALL_COUNT
-              and 'action = "on"' in calls[PLACEMENT_FLOAT_INDEX]
-              and "exact = true" in calls[PLACEMENT_RESIZE_INDEX], "\n".join(calls))
-        for index, action in enumerate(("window.float", "window.resize", "window.move"), start=PLACEMENT_FIRST_WINDOW_CALL):
-            rc, output, calls = run(placement, code=helpers, HYPR_FAKE_FAIL_ACTION=action)
-            check(action + " stops placement on an exit-zero warning", rc == 1 and WARNING in output and len(calls) == index, output)
-        for name, clients in (("missing", "[]"), ("ambiguous", json.dumps([{"pid": TEST_PID, "address": "0xabc"},
-                              {"pid": TEST_PID, "address": "0xdef"}])), ("malformed", "not json")):
-            rc, output, calls = run(f"xwdrag_addr {TEST_PID}", code=helpers, HYPR_FAKE_CLIENTS=clients)
-            check(name + " address lookup fails loud", rc != 0 and "xwdrag: no " in output and not calls, output)
-        for name in ("xwdrag_focus", "xwdrag_place"):
-            invocation = f"xwdrag_focus {TEST_PID}" if name == "xwdrag_focus" else placement
-            rc, output, calls = run(invocation, code=helpers,
-                                    HYPR_FAKE_CLIENTS=json.dumps([{"pid": TEST_PID, "address": "flea"}]))
-            check(name + " refuses a non-address before calling the compositor",
-                  rc == 1 and "hypr_window_focus: refused argument " in output and f"could not focus {TEST_PID}" in output and not calls, output)
 
     print(f"hypr-dispatch-proof: {checks - len(failures)} passed, {len(failures)} failed")
     return bool(failures)

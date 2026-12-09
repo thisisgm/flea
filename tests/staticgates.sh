@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Thirteen gates share one scanner (worker-report judges paths, the rest read source); controls run first.
+# Run scanner regression checks before the six static gates.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 python3 -B tests/staticgates_tests.py
