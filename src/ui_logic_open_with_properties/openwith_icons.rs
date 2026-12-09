@@ -202,17 +202,12 @@ type Ini = HashMap<String, HashMap<String, String>>;
 // Example input: "[Icon Theme]\nDirectories=18/apps\n[18/apps]\nSize=18\nType=Fixed\n".
 fn ini(text: &str) -> Ini {
     let mut entries = Ini::new();
-    let mut section = String::new();
-    for line in text.lines().map(str::trim).filter(|s| !s.starts_with('#')) {
-        if let Some(name) = line.strip_prefix('[').and_then(|s| s.strip_suffix(']')) {
-            section = name.into();
-        } else if let Some((key, value)) = line.split_once('=') {
-            entries
-                .entry(section.clone())
-                .or_default()
-                .entry(key.trim().into())
-                .or_insert_with(|| value.trim().into());
-        }
+    for (section, key, value) in crate::desktop_ini::entries(text) {
+        entries
+            .entry(section.into())
+            .or_default()
+            .entry(key.into())
+            .or_insert_with(|| value.into());
     }
     entries
 }

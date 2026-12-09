@@ -50,7 +50,7 @@ fn m9_integ_g05_first_publish_worker_exit_never_hangs() {
     );
     let (report, outcome) = mpsc::channel();
     std::thread::spawn(move || {
-        let launched = Service::launch(empty_paths()).map(|(service, first)| {
+        let launched = Service::launch_with(empty_paths(), || {}).map(|(service, first)| {
             let current = service.current().map(|snapshot| snapshot.revision);
             (first.revision, current)
         });

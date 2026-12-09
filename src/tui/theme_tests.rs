@@ -93,14 +93,22 @@ fn gtk_session(tag: &str) -> (crate::backend::testdir::TestDir, std::path::PathB
 }
 const GTK: &str = "@define-color window_bg_color #201f25;\n@define-color window_fg_color #e5e1e9;\n";
 #[test]
-fn without_omarchy_the_gtk_sheets_paint_and_a_later_sheet_wins() {
+fn session_theme_uses_gtk_under_xdg_config_home() {
+    let gtk = crate::userfile::config_home().unwrap().join("gtk-4.0");
+    assert_eq!(gtk_for(&Theme::path()), Some(gtk));
+}
+
+#[test]
+fn without_omarchy_gtk_css_overrides_the_auxiliary_sheets() {
     let (_root, theme, gtk) = gtk_session("theme-gtk-load");
     assert_eq!(read_at(&theme, Some(&gtk)), None, "an empty GTK folder painted");
-    std::fs::write(gtk.join("gtk.css"), GTK).unwrap();
+    std::fs::write(gtk.join("colors.css"), "@define-color window_bg_color #112233;").unwrap();
     std::fs::write(gtk.join("dank-colors.css"), "@define-color window_bg_color #101418;").unwrap();
+    assert_eq!(read_at(&theme, Some(&gtk)).as_deref(), Some("background = '#101418'\n"));
+    std::fs::write(gtk.join("gtk.css"), GTK).unwrap();
     let text = read_at(&theme, Some(&gtk)).unwrap();
-    assert_eq!(text, "background = '#101418'\nforeground = '#e5e1e9'\n");
-    assert_eq!(Theme::from_text(&text).ground, "#101418");
+    assert_eq!(text, "background = '#201f25'\nforeground = '#e5e1e9'\n");
+    assert_eq!(Theme::from_text(&text).ground, "#201f25");
     assert_eq!(read_at(&theme, None), None, "a path that is not the session theme read the GTK folder");
     assert_eq!(gtk_for(&gtk), None);
 }

@@ -24,9 +24,16 @@ impl Snapshot {
 
 /// How many files a presentation reads: seven Omarchy and fontconfig inputs, then three GTK 4 stylesheets and settings.ini.
 pub(super) const INPUT_COUNT: usize = 11;
-// The first of the three GTK 4 stylesheets in `Sources::inputs`.
-const GTK_SHEETS: usize = 7;
-const GTK_SETTINGS: usize = 10;
+const OMARCHY_COLOURS: usize = 0;
+const THEME_SHELL: usize = 1;
+const USER_SHELL: usize = 2;
+const FONTCONFIG: std::ops::Range<usize> = 3..5;
+const OPAQUE: usize = 5;
+const GLASSY: usize = 6;
+pub(super) const GTK_CSS: usize = 7;
+const GTK_COLOURS: usize = 8;
+const GTK_DANK: usize = 9;
+pub(super) const GTK_SETTINGS: usize = 10;
 pub(super) type Inputs = [Option<String>; INPUT_COUNT];
 /// The most bytes one input may hold; a larger file is refused, never cut.
 pub(super) const INPUT_CAP: usize = 65536;
@@ -56,13 +63,13 @@ impl Sources {
         self
     }
 
-    fn omarchy_dir(&self) -> bool {
+    pub(super) fn omarchy_dir(&self) -> bool {
         self.omarchy.as_deref().is_some_and(Path::is_dir)
     }
 
     /// GTK inputs are active only without an Omarchy install.
     fn active(at: usize, omarchy_dir: bool) -> bool {
-        at < GTK_SHEETS || !omarchy_dir
+        at < GTK_CSS || !omarchy_dir
     }
 
     pub fn current() -> Self {
@@ -90,9 +97,6 @@ impl Sources {
                 config.join("fontconfig/conf.d/50-omarchy-input-method.conf"),
                 state.join("omarchy/toggles/hypr/window-opaque.lua"),
                 state.join("omarchy/toggles/hypr/window-glassy.lua"),
-                // Without an Omarchy theme the palette comes from what GTK 4 apps are given:
-                // gtk.css, the colors.css a KDE or theme export imports into it, and the
-                // wallpaper palette DankMaterialShell writes beside them.
                 config.join("gtk-4.0/gtk.css"),
                 config.join("gtk-4.0/colors.css"),
                 config.join("gtk-4.0/dank-colors.css"),
@@ -116,7 +120,7 @@ impl Sources {
             .map(Path::to_path_buf)
             .collect();
         dirs.extend(
-            self.inputs[0]
+            self.inputs[OMARCHY_COLOURS]
                 .parent()
                 .and_then(Path::parent)
                 .map(Path::to_path_buf),
@@ -135,18 +139,29 @@ impl Sources {
         };
         file.take(INPUT_CAP as u64 + 1).read_to_string(&mut text)?;
         if text.len() > INPUT_CAP {
-            return Err(io::ErrorKind::InvalidData.into());
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "presentation input exceeds 64 KiB",
+            ));
         }
         Ok(Some(text))
     }
 
-    /// Every input or the first failure: a live change that cannot be read keeps the last complete snapshot.
-    /// On an Omarchy install GTK inputs cannot hold back an Omarchy change.
+    /// A failed GTK fallback counts as absent. Other input failures keep the last complete snapshot.
     pub fn read(&self) -> io::Result<Inputs> {
         let mut inputs: Inputs = std::array::from_fn(|_| None);
         let omarchy_dir = self.omarchy_dir();
-        for at in (0..INPUT_COUNT).filter(|&at| Self::active(at, omarchy_dir)) {
-            inputs[at] = Self::read_one(&self.inputs[at])?;
+        for (at, (path, input)) in self.inputs.iter().zip(&mut inputs).enumerate() {
+            if !Self::active(at, omarchy_dir) {
+                continue;
+            }
+            match Self::read_one(path) {
+                Ok(text) => *input = text,
+                Err(error) if at >= GTK_CSS => {
+                    log::debug!("flea-gui: presentation input {}: {error}", path.display());
+                }
+                Err(error) => return Err(error),
+            }
         }
         Ok(inputs)
     }
@@ -207,40 +222,47 @@ impl Sources {
         deadline: std::time::Duration,
     ) -> (Snapshot, Option<io::Error>) {
         let text = |at: usize| input[at].as_deref().unwrap_or("");
-        // An Omarchy theme names the palette; elsewhere the GTK sheets do, the imported colors.css
-        // first, gtk.css over it, and the DankMaterialShell palette last.
+        // An Omarchy theme supplies the palette. Otherwise gtk.css overrides the auxiliary GTK sheets.
         let desktop;
-        let colours = match input[0].as_deref() {
+        let colours = match input[OMARCHY_COLOURS].as_deref() {
             Some(omarchy) => omarchy,
             None => {
-                desktop = flea::desktop_palette::colours_text(&[text(8), text(7), text(9)]);
+                desktop = flea::desktop_palette::colours_text(&[
+                    text(GTK_COLOURS),
+                    text(GTK_DANK),
+                    text(GTK_CSS),
+                ]);
                 &desktop
             }
         };
         let (mut theme, parsed) = Theme::from_text_observed(colours);
         theme.glass = crate::window::glass::Inputs::resolve(
-            text(0),
-            text(1),
-            text(2),
-            input[5].is_some(),
-            input[6].is_some(),
+            text(OMARCHY_COLOURS),
+            text(THEME_SHELL),
+            text(USER_SHELL),
+            input[OPAQUE].is_some(),
+            input[GLASSY].is_some(),
         );
-        let (family, failure) =
-            match super::face_cache::family_within(&input[3..5], &self.cache, probe, deadline) {
-                Ok(family) => (family, None),
-                Err(error) => (fallback.to_owned(), Some(error)),
-            };
+        let (family, failure) = match super::face_cache::family_within(
+            &input[FONTCONFIG],
+            &self.cache,
+            probe,
+            deadline,
+        ) {
+            Ok(family) => (family, None),
+            Err(error) => (fallback.to_owned(), Some(error)),
+        };
         let desktop_font;
-        let shell = if input[1].is_none() && input[2].is_none() {
+        let shell = if input[THEME_SHELL].is_none() && input[USER_SHELL].is_none() {
             desktop_font = flea::desktop_font::shell_text(text(GTK_SETTINGS));
             &desktop_font
         } else {
-            text(1)
+            text(THEME_SHELL)
         };
         let snapshot = Snapshot {
             theme,
             parsed,
-            fonts: Fonts::from_sources(shell, text(2), family),
+            fonts: Fonts::from_sources(shell, text(USER_SHELL), family),
         };
         (snapshot, failure)
     }

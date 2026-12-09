@@ -139,7 +139,6 @@ impl Service {
                     if !std::mem::take(&mut again) && !waited(&stopping, tick, true) {
                         return;
                     }
-                    // One stat per input; nothing is read and no probe runs while they are unchanged.
                     let stamps = sources.stamps();
                     if Some(stamps) == seen && !retry {
                         continue;
@@ -175,7 +174,7 @@ impl Service {
                         .fonts
                         .family
                         .clone();
-                    let (snapshot, probe) = if patient {
+                    let (mut snapshot, probe) = if patient {
                         sources.resolve_patient(&changed, &family)
                     } else {
                         sources.resolve(&changed, &family)
@@ -192,7 +191,15 @@ impl Service {
                     inputs = changed;
                     let mut state = worker.lock().expect("presentation subscribers");
                     if !snapshot.parsed.0 && state.current.parsed.0 {
-                        continue;
+                        if sources.omarchy_dir() {
+                            continue;
+                        }
+                        // Hold the last GTK colours while applying independent font and window changes.
+                        snapshot.theme = crate::palette::Theme {
+                            glass: snapshot.theme.glass,
+                            ..state.current.theme
+                        };
+                        snapshot.parsed = state.current.parsed;
                     }
                     if state.current == snapshot {
                         continue;

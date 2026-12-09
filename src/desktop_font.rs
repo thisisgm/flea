@@ -1,17 +1,11 @@
-//! The text size a desktop gives its GTK apps, for a session without Omarchy's shell.toml.
-//!
-//! `gtk-font-name` in `~/.config/gtk-4.0/settings.ini` is what GTK 4 apps start from, and the
-//! desktops that set a font (DankMaterialShell, KDE's GTK export, nwg-look, GNOME's settings daemon
-//! mirror) write it there as a Pango description: a family, optional styles, then a size in points,
-//! or in pixels with a `px` suffix.
+//! GTK 4 text size from the Pango description in settings.ini, for sessions without Omarchy.
 
 // CSS and GTK both define a point as 1/72 inch and a pixel as 1/96 inch at the default DPI.
 const PX_PER_PT: f64 = 96.0 / 72.0;
 // A size outside this range is a typo or a joke, never a desktop's text size.
 const SANE_PX: std::ops::RangeInclusive<f64> = 6.0..=72.0;
 
-// Sample input: "Noto Sans,  10", "Adwaita Sans 11", "Inter Bold 10.5", "Cantarell 14px" or
-// "Inter 14 @wght=450 #tnum=1": Pango puts variations (@) and features (#) after the size.
+// Sample input: "Noto Sans,  10", "Cantarell 14px" or "Inter 14 @wght=450 #tnum=1".
 fn size_px(description: &str) -> Option<u32> {
     let last = description
         .split(|c: char| c.is_whitespace() || c == ',')
@@ -25,21 +19,13 @@ fn size_px(description: &str) -> Option<u32> {
     SANE_PX.contains(&px).then(|| px.round() as u32)
 }
 
-/// The base text size in px that `gtk-font-name` names in a settings.ini, if it names one.
+/// Sample input: "[Settings]\ngtk-font-name=Noto Sans 10\n" gives a base size of 13 pixels.
 pub fn base_px(settings_ini: &str) -> Option<u32> {
-    let mut section = "";
-    let mut found = None;
-    for line in settings_ini.lines().map(str::trim) {
-        if let Some(name) = line.strip_prefix('[').and_then(|s| s.strip_suffix(']')) {
-            section = name;
-        } else if section == "Settings" {
-            if let Some(value) = line.strip_prefix("gtk-font-name").and_then(|rest| rest.trim_start().strip_prefix('=')) {
-                // GTK keeps the last value of a repeated key.
-                found = size_px(value.trim().trim_matches('"'));
-            }
-        }
-    }
-    found
+    // GTK keeps the last value of a repeated key.
+    let (_, _, value) = crate::desktop_ini::entries(settings_ini)
+        .filter(|(section, key, _)| *section == "Settings" && *key == "gtk-font-name")
+        .last()?;
+    size_px(value.trim_matches('"'))
 }
 
 /// Omarchy shell.toml text that sets this base size, so the GUI's font reader stays the only one.

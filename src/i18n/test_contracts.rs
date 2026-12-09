@@ -53,7 +53,7 @@ fn no_test_loads_the_shipped_catalog_dir() {
             "FX-I18N2 reads a drive name refusal under the rename draft in the shipped German catalog",
         ),
         (
-            "src/i18n/tests.rs",
+            "src/i18n/standalone_tests.rs",
             "Standalone shared labels must cover every shipped locale",
         ),
         (

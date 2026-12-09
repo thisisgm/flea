@@ -269,5 +269,5 @@ impl Drop for Slot {
 }
 
 pub fn message(key: &str, reason: &str) -> String {
-    crate::i18n::I18n::load(crate::i18n::Paths::default()).tr_args(key, &[reason])
+    crate::i18n::I18n::load_for_current_session(crate::i18n::Paths::default()).tr_args(key, &[reason])
 }

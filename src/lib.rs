@@ -5,6 +5,7 @@ pub mod bytename;
 pub mod chooser_startup;
 pub mod colours;
 pub mod desktop_font;
+mod desktop_ini;
 pub mod desktop_palette;
 pub mod error;
 pub mod executable_file;

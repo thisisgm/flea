@@ -1,5 +1,6 @@
+use super::super::service::Service;
 use super::*;
-use std::process::Command;
+use std::{process::Command, sync::mpsc, time::Duration};
 
 fn sources(inputs: [PathBuf; INPUT_COUNT]) -> Sources {
     Sources {
@@ -42,7 +43,7 @@ fn the_omarchy_gate_is_the_folder_the_theme_is_read_from() {
         sources.omarchy,
         Some(PathBuf::from("/home/u/.local/state/omarchy"))
     );
-    assert!(sources.inputs[0].starts_with(sources.omarchy.as_ref().unwrap()));
+    assert!(sources.inputs[OMARCHY_COLOURS].starts_with(sources.omarchy.as_ref().unwrap()));
 }
 
 #[test]
@@ -52,8 +53,8 @@ fn on_omarchy_the_gtk_sheets_are_never_read() {
     fixture.write(&sheet, "@define-color accent_bg_color #c4c0ff;");
     let paths: [PathBuf; INPUT_COUNT] = std::array::from_fn(|at| match at {
         // A directory fails a regular-file read, as an oversized or unreadable sheet does.
-        7 => PathBuf::from("/proc/self"),
-        9 => sheet.clone(),
+        GTK_CSS => PathBuf::from("/proc/self"),
+        GTK_DANK => sheet.clone(),
         _ => PathBuf::from("/proc/self/flea-absent"),
     });
     let omarchy = sources(paths.clone()).with_omarchy(fixture.path().to_path_buf());
@@ -63,31 +64,34 @@ fn on_omarchy_the_gtk_sheets_are_never_read() {
         .expect("a broken sheet never holds back Omarchy");
     assert!(read.iter().all(Option::is_none));
     assert!(omarchy.read_for_launch().1.is_empty());
-    // Without Omarchy the sheets are live, so a broken one keeps the last snapshot.
     let elsewhere = sources(paths).with_omarchy(fixture.path().join("absent"));
-    assert!(elsewhere.read().is_err());
+    let live = elsewhere.read().unwrap();
+    assert!(live[GTK_CSS].is_none() && live[GTK_DANK].is_some());
     let (launch, failures) = elsewhere.read_for_launch();
-    assert!(launch[9].is_some() && failures.len() == 1);
+    assert_eq!(launch, live);
+    assert_eq!(failures.len(), 1);
     fixture.cleanup();
 }
 
 #[test]
-fn without_an_omarchy_theme_the_gtk_sheets_paint_and_dms_wins() {
+fn without_an_omarchy_theme_gtk_css_overrides_the_auxiliary_sheets() {
     let absent = sources(std::array::from_fn(|_| {
         PathBuf::from("/proc/self/flea-absent")
     }));
     let mut input: Inputs = std::array::from_fn(|_| None);
-    input[8] = Some(
-        "@define-color theme_bg_color_breeze #202326;\n@define-color accent_color_breeze #3daee9;"
-            .into(),
+    input[GTK_COLOURS] = Some(
+        "@define-color window_bg_color #202326; @define-color accent_bg_color #3daee9;".into(),
     );
-    input[9] = Some("@define-color accent_bg_color #c4c0ff;".into());
+    input[GTK_DANK] = Some("@define-color accent_bg_color #c4c0ff;".into());
+    input[GTK_CSS] = Some(
+        "@define-color window_bg_color #232425; @define-color accent_bg_color #ddeeff;".into(),
+    );
     let (snapshot, _) = absent.resolve(&input, "monospace");
-    let want = Theme::from_text("background = '#202326'\naccent = '#c4c0ff'\n");
+    let want = Theme::from_text("background = '#232425'\naccent = '#ddeeff'\n");
     assert!(snapshot.theme.background == want.background);
     assert!(snapshot.theme.accent == want.accent);
     // An Omarchy colors.toml, even one naming nothing, keeps the GTK sheets out.
-    input[0] = Some(String::new());
+    input[OMARCHY_COLOURS] = Some(String::new());
     let (omarchy, _) = absent.resolve(&input, "monospace");
     assert!(omarchy.theme.background == Theme::from_text("").background);
 }
@@ -108,9 +112,8 @@ fn on_omarchy_gtk_settings_are_never_read() {
     assert!(read.iter().all(Option::is_none));
     assert!(omarchy.read_for_launch().1.is_empty());
     assert_eq!(omarchy.stamps()[GTK_SETTINGS], None);
-    // Without Omarchy the settings are live, so a broken file keeps the last snapshot.
     let elsewhere = sources(paths).with_omarchy(fixture.path().join("absent"));
-    assert!(elsewhere.read().is_err());
+    assert!(elsewhere.read().unwrap()[GTK_SETTINGS].is_none());
     assert_eq!(elsewhere.read_for_launch().1.len(), 1);
     fixture.cleanup();
 }
@@ -123,8 +126,11 @@ fn without_an_omarchy_shell_toml_the_gtk_font_sizes_the_text() {
     let mut input: Inputs = std::array::from_fn(|_| None);
     input[GTK_SETTINGS] = Some("[Settings]\ngtk-font-name=Noto Sans,  10\n".into());
     assert_eq!(absent.resolve(&input, "monospace").0.fonts.base, 13);
-    // An Omarchy shell.toml, even one naming no size, keeps GTK's font out.
-    input[2] = Some(String::new());
+    input[THEME_SHELL] = Some("[font]\nbase-size=16\n".into());
+    assert_eq!(absent.resolve(&input, "monospace").0.fonts.base, 16);
+    // Either shell.toml keeps GTK out, even when the shell.toml has no size.
+    input[THEME_SHELL] = None;
+    input[USER_SHELL] = Some(String::new());
     assert_eq!(absent.resolve(&input, "monospace").0.fonts.base, 12);
 }
 
@@ -160,5 +166,47 @@ fn u01_a_failed_probe_keeps_the_fallback_family_and_a_stamp_moves_only_with_the_
     );
     assert_eq!(snapshot.fonts.family, "monospace");
     assert_eq!(failure.unwrap().kind(), io::ErrorKind::InvalidData);
+    fixture.cleanup();
+}
+
+#[test]
+fn an_oversized_gtk_stylesheet_does_not_block_live_font_updates() {
+    let fixture = crate::presentation::fixture::Fixture::new("oversized-gtk");
+    let dir = fixture.path();
+    let sheet = dir.join("gtk.css");
+    let settings = dir.join("settings.ini");
+    fixture.write(&sheet, "@define-color window_bg_color #223344;");
+    fixture.write(&settings, "[Settings]\ngtk-font-name=Noto Sans 10\n");
+    let inputs = std::array::from_fn(|at| match at {
+        GTK_CSS => sheet.clone(),
+        GTK_SETTINGS => settings.clone(),
+        _ => dir.join("absent"),
+    });
+    let (service, initial) = Service::start_with(
+        Sources::at(inputs, dir.join("fc-match")),
+        Duration::from_millis(50),
+        || {},
+    );
+    assert!(initial.parsed.0);
+    assert_eq!(initial.fonts.base, 13);
+    let reader = service.subscribe();
+    reader.try_recv().unwrap();
+    let (forward, published) = mpsc::channel();
+    std::thread::spawn(move || {
+        while let Ok(snapshot) = reader.recv_blocking() {
+            if forward.send(snapshot).is_err() {
+                break;
+            }
+        }
+    });
+
+    fixture.write(&sheet, " ".repeat(INPUT_CAP + 1));
+    fixture.write(&settings, "[Settings]\ngtk-font-name=Noto Sans 18px\n");
+    let updated = published
+        .recv_timeout(Duration::from_secs(10))
+        .expect("an oversized GTK stylesheet blocked the font update");
+    assert_eq!(updated.fonts.base, 18);
+    assert!(updated.theme.background == initial.theme.background);
+    drop(service);
     fixture.cleanup();
 }

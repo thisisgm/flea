@@ -71,56 +71,6 @@ impl Drop for Fixture {
 }
 
 #[test]
-fn session_messages_select_japanese_han_when_lc_time_is_c() {
-    let f = Fixture::new();
-    f.write("source/i18n/ja/flea.json", r#"{"folder.empty":"空のフォルダー"}"#);
-    let session = [("LANG", "en_US.UTF-8"), ("LC_MESSAGES", "ja_JP.UTF-8"), ("LC_TIME", "C")]
-        .into_iter().map(|(key, value)| (key.to_owned(), value.to_owned())).collect();
-    let i = I18n::load_with_session(f.paths(), session);
-    assert_eq!(i.language(), "ja");
-    assert_eq!(i.locale().glibc_locale, "ja_JP.UTF-8");
-    assert_eq!(i.locale().time_locale.as_deref(), Some("C"));
-}
-
-#[test]
-fn standalone_shared_labels_are_translated_and_omarchy_keeps_its_words() {
-    let f = Fixture::new();
-    f.write("source/i18n/de/flea.json", include_str!("../../i18n/de/flea.json"));
-    f.write("config/omarchy/language", "de");
-    let session = vec![("LANG".into(), "de_DE.UTF-8".into())];
-    let standalone = I18n::load_with_session(f.paths(), session.clone());
-    assert_eq!(standalone.language(), "de");
-    assert_eq!(standalone.tr("dialogs.file.cancel"), "Abbrechen");
-    assert_eq!(standalone.tr("dialogs.file.apply"), "Anwenden");
-    assert_eq!(standalone.tr("omarchy:keybindings.Mute"), "Stummschalten");
-
-    let missing_registry = I18n::load_for_session(f.paths(), None);
-    assert_eq!(missing_registry.language(), "en");
-    assert_eq!(missing_registry.tr("dialogs.file.cancel"), "Cancel");
-
-    f.registry();
-    f.write("omarchy/default/i18n/en/shell.json", r#"{"common.cancel":"Cancel"}"#);
-    f.write("omarchy/default/i18n/de/shell.json", r#"{"common.cancel":"Verwerfen"}"#);
-    let omarchy = I18n::load_with_session(f.paths(), session);
-    assert_eq!(omarchy.language(), "de");
-    assert_eq!(omarchy.tr("dialogs.file.cancel"), "Verwerfen");
-    assert_eq!(omarchy.tr("dialogs.file.apply"), "Apply");
-}
-
-#[test]
-fn standalone_shared_labels_cover_every_shipped_translation() {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("i18n");
-    for locale in locale::from_catalogs(&[root]).into_iter().filter(|l| l.code != "en") {
-        let words = desktop_words::for_locale(&locale.code).unwrap_or_else(|| panic!("{}", locale.code));
-        assert_eq!(words.len(), OMARCHY_ENGLISH.len(), "{}", locale.code);
-        for (reference, _) in OMARCHY_ENGLISH {
-            assert!(desktop_words::word(&locale.code, reference).is_some_and(|word| !word.trim().is_empty()),
-                "{}:{reference}", locale.code);
-        }
-    }
-}
-
-#[test]
 fn missing_or_unknown_language_is_english_and_missing_keys_stay_identifiable() {
     let f = Fixture::new();
     f.registry();

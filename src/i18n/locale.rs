@@ -10,7 +10,6 @@ pub struct Locale {
     pub format_locale: String,
     /// POSIX message locale, also used by the GUI to choose regional glyphs.
     pub glibc_locale: String,
-    pub(super) time_locale: Option<String>,
     pub decimal: String,
     pub zero_digit: char,
     pub right_to_left: bool,
@@ -23,7 +22,7 @@ impl Default for Locale {
         Self {
             code: "en".into(), name: "English".into(), english_name: "English".into(),
             format_locale: "en-US".into(), glibc_locale: "en_US.UTF-8".into(),
-            time_locale: None, decimal: ".".into(), zero_digit: '0', right_to_left: false,
+            decimal: ".".into(), zero_digit: '0', right_to_left: false,
             separator: ",".into(), grouping: vec![3],
         }
     }
@@ -48,17 +47,14 @@ fn right_to_left(code: &str) -> bool {
     languages.iter().any(|rtl| rtl == language)
 }
 
-// The zero digits other than '0' that Omarchy's locales.json gives a language
-// (src/i18n/fixtures/locales.json holds a copy, and a test keeps the two in step).
+// The non-ASCII zero digits from Omarchy's roster, checked against the roster fixture.
 const NATIVE_ZERO_DIGITS: [(&str, char); 2] = [("bn", '\u{09e6}'), ("fa", '\u{06f0}')];
 
 fn zero_digit(code: &str) -> char {
     NATIVE_ZERO_DIGITS.iter().find(|(language, _)| *language == code).map_or('0', |(_, zero)| *zero)
 }
 
-/// Without Omarchy's roster: one locale per catalog Flea ships, English first, so the session's
-/// language can still choose one. Names stay the codes, since only Omarchy's roster carries them;
-/// the direction comes from i18n/rtl-policy.json, the list Omarchy's roster agrees with.
+/// Build an English-first roster from Flea's catalogs, using codes as names and the shared RTL policy.
 pub(super) fn from_catalogs(dirs: &[std::path::PathBuf]) -> Vec<Locale> {
     let mut codes: Vec<String> = dirs
         .iter()
@@ -93,16 +89,14 @@ fn session_locale(value: &str) -> Option<(String, Option<String>)> {
     valid.then(|| (language.to_owned(), region.filter(|r| r.len() == 2).map(str::to_ascii_uppercase)))
 }
 
-/// The roster entry the session's own locale picks, LC_ALL over LC_MESSAGES over LANG as gettext
-/// reads them: the exact region, then the bare language, then any region of that language. Numbers
-/// and dates then follow the session's LC_NUMERIC and LC_TIME, since those are the user's choice.
-pub(super) const SESSION_KEYS: [&str; 5] = ["LC_ALL", "LC_MESSAGES", "LC_NUMERIC", "LC_TIME", "LANG"];
+pub(super) const SESSION_KEYS: [&str; 4] = ["LC_ALL", "LC_MESSAGES", "LC_NUMERIC", "LANG"];
 
 // POSIX reads one category from LC_ALL, then the category's own variable, then LANG; empty is unset.
 fn category(get: &impl Fn(&str) -> Option<String>, key: &str) -> Option<String> {
     ["LC_ALL", key, "LANG"].iter().find_map(|key| get(key).filter(|value| !value.is_empty()))
 }
 
+/// Pick the catalog using LC_ALL, LC_MESSAGES or LANG, and numbers using LC_NUMERIC category precedence.
 pub(super) fn pick_from_session(roster: &mut [Locale], get: impl Fn(&str) -> Option<String>) -> Option<String> {
     let message = category(&get, "LC_MESSAGES");
     let language = message.as_deref().and_then(session_locale);
@@ -114,13 +108,16 @@ pub(super) fn pick_from_session(roster: &mut [Locale], get: impl Fn(&str) -> Opt
         roster.iter().position(|l| Some(&l.code) == exact.as_ref())
             .or_else(|| roster.iter().position(|l| l.code == *language))
             .or_else(|| roster.iter().position(|l| l.code.starts_with(&regional)))
+            .or_else(|| match language.as_str() {
+                "nb" | "nn" => roster.iter().position(|l| l.code == "no"),
+                _ => None,
+            })
     });
     let at = matching.or_else(|| roster.iter().position(|l| l.code == "en"))?;
     let locale = &mut roster[at];
     if let Some(message) = message {
         locale.glibc_locale = message;
     }
-    locale.time_locale = category(&get, "LC_TIME");
     if let Some(format) = exact.or_else(|| language.map(|(language, _)| language)) {
         locale.format_locale = format;
     }
@@ -156,7 +153,7 @@ pub(super) fn parse(text: &str, path: &Path) -> Vec<Locale> {
                 english_name: string("englishName").unwrap_or(&code).into(),
                 format_locale: string("formatLocale").unwrap_or("en-US").into(),
                 glibc_locale: string("locale").unwrap_or("C").into(),
-                time_locale: None, decimal: string("decimal").unwrap_or(".").into(), zero_digit,
+                decimal: string("decimal").unwrap_or(".").into(), zero_digit,
                 right_to_left: string("direction") == Some("rtl"), code,
                 separator: String::new(), grouping: Vec::new(),
             };
@@ -194,27 +191,21 @@ mod session_tests {
     }
 
     #[test]
-    fn numbers_and_dates_follow_their_own_category_over_lang() {
-        let pairs = [("LC_NUMERIC", "en_US.UTF-8"), ("LC_TIME", ""), ("LANG", "de_DE.UTF-8")];
+    fn numbers_follow_their_own_category_over_lang() {
+        let pairs = [("LC_NUMERIC", "en_US.UTF-8"), ("LANG", "de_DE.UTF-8")];
         assert_eq!(super::category(&env(&pairs), "LC_NUMERIC").as_deref(), Some("en_US.UTF-8"));
-        assert_eq!(super::category(&env(&pairs), "LC_TIME").as_deref(), Some("de_DE.UTF-8"));
         let all = [("LC_ALL", "fr_FR.UTF-8"), ("LC_NUMERIC", "en_US.UTF-8"), ("LANG", "de_DE.UTF-8")];
         assert_eq!(super::category(&env(&all), "LC_NUMERIC").as_deref(), Some("fr_FR.UTF-8"));
         assert_eq!(super::category(&env(&[("LC_MESSAGES", "de_DE.UTF-8")]), "LC_NUMERIC"), None);
         // C is generated on every machine, so the mixed session is checked end to end with it.
         let mut list = roster(&["en", "de"]);
         list[1].decimal = ",".into();
-        let mixed = [("LANG", "de_DE.UTF-8"), ("LC_NUMERIC", "C"), ("LC_TIME", "C")];
+        let mixed = [("LANG", "de_DE.UTF-8"), ("LC_NUMERIC", "C")];
         assert_eq!(pick_from_session(&mut list, env(&mixed)).as_deref(), Some("de"));
         assert_eq!((list[1].decimal.as_str(), list[1].separator.as_str()), (".", ""));
         assert_eq!(list[1].format_size(22_100), "22.1 kB");
         assert_eq!(list[1].glibc_locale, "de_DE.UTF-8");
-        assert_eq!(list[1].time_locale.as_deref(), Some("C"));
         assert_eq!(list[1].format_locale, "de-DE");
-        // Without a numeric variable of its own, the message language's locale formats numbers too.
-        let mut list = roster(&["en", "de"]);
-        assert_eq!(pick_from_session(&mut list, env(&[("LC_MESSAGES", "de_DE.UTF-8")])).as_deref(), Some("de"));
-        assert_eq!(list[1].glibc_locale, "de_DE.UTF-8");
     }
 
     #[test]
@@ -228,7 +219,11 @@ mod session_tests {
     fn catalog_zero_digits_match_omarchys_roster_for_every_shipped_catalog() {
         let roster = super::parse(include_str!("fixtures/locales.json"), std::path::Path::new("fixture"));
         let catalogs = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("i18n");
-        for locale in super::from_catalogs(&[catalogs]) {
+        let standalone = super::from_catalogs(&[catalogs]);
+        for code in ["bn", "fa"] {
+            assert!(standalone.iter().any(|l| l.code == code), "{code}");
+        }
+        for locale in standalone {
             let omarchy = roster.iter().find(|l| l.code == locale.code).map_or('0', |l| l.zero_digit);
             assert_eq!(locale.zero_digit, omarchy, "{}", locale.code);
         }

@@ -54,7 +54,7 @@ pub(super) fn set_grouping(locale: &mut Locale) {
     set_grouping_from(locale, &numeric);
 }
 
-// A session can name one locale for numbers and another for dates, so the numeric one is given.
+// A session can name a numeric locale independently of its message locale.
 pub(super) fn set_grouping_from(locale: &mut Locale, numeric: &str) {
     if let Some(handle) = Handle::new(numeric, LC_NUMERIC_MASK) {
         unsafe {
@@ -123,11 +123,10 @@ impl Locale {
         format!("{number} {}", UNITS[unit])
     }
 
-    // The fixed date form is shared by all languages; only digits and the locale handle vary.
+    // The date layout is fixed across locales. Only the digits are localized.
     pub fn format_date(&self, timestamp: i64) -> Option<String> {
         let tm = local_time(timestamp)?;
-        let time = self.time_locale.as_deref().unwrap_or(&self.glibc_locale);
-        let locale = Handle::new(time, LC_TIME_MASK).or_else(|| Handle::new("C", LC_TIME_MASK))?;
+        let locale = Handle::new("C", LC_TIME_MASK)?;
         let mut out = [0u8; DATE_BUFFER_SIZE];
         let length = unsafe {
             strftime_l(out.as_mut_ptr().cast(), out.len(), c"%Y-%m-%d %H:%M".as_ptr(), &tm, locale.0)

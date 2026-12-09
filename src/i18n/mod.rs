@@ -100,11 +100,17 @@ pub struct I18n {
 }
 
 impl Default for I18n {
-    fn default() -> Self { Self::load(Paths::default()) }
+    fn default() -> Self { Self::load_for_current_session(Paths::default()) }
 }
 
 impl I18n {
+    /// Load the supplied Omarchy paths with the roster and language file as the only selectors.
     pub fn load(paths: Paths) -> Self {
+        Self::load_for_session(paths, None)
+    }
+
+    /// Load the supplied paths and fall back to the current session locale on standalone desktops.
+    pub fn load_for_current_session(paths: Paths) -> Self {
         let omarchy = env_path("HOME").is_some_and(|home| home.join(".local/state/omarchy").is_dir());
         let session = (!omarchy).then(|| locale::SESSION_KEYS.iter()
             .filter_map(|key| Some(((*key).to_owned(), std::env::var(key).ok()?)))
@@ -112,7 +118,7 @@ impl I18n {
         Self::load_for_session(paths, session)
     }
 
-    /// `load` with the session locale given, so a test never touches the process environment.
+    /// Load the supplied paths and fall back to the supplied session locale when the roster is missing.
     pub fn load_with_session(paths: Paths, session: Vec<(String, String)>) -> Self {
         Self::load_for_session(paths, Some(session))
     }
@@ -277,8 +283,7 @@ impl I18n {
         // Stamp before reading so a concurrent edit remains visible to the next poll.
         let language_file = self.watch(self.paths.language_file.clone());
         let registry = self.watch(self.paths.omarchy.join("default/i18n/locales.json"));
-        // Omarchy's roster and language file name the language; without Omarchy, Flea's own
-        // catalogs and the session's locale do.
+        // A standalone session without an Omarchy roster selects from Flea's catalogs.
         let registry_text = catalog::read(&registry);
         self.standalone = registry_text.is_none() && self.session.is_some();
         self.roster = if self.standalone {
@@ -351,6 +356,8 @@ fn opens_latin(template: &str) -> bool {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod standalone_tests;
 #[cfg(test)]
 pub(crate) mod test_catalogs;
 #[cfg(test)]

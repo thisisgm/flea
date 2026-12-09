@@ -1,5 +1,5 @@
 //! Test-only access to the production presentation input reader and resolver.
-use super::{Snapshot, Sources};
+use super::{Snapshot, Sources, GTK_CSS};
 use std::path::PathBuf;
 
 impl Snapshot {
@@ -7,10 +7,11 @@ impl Snapshot {
         let sources = Sources::at(
             std::array::from_fn(|at| {
                 // Fixtures name the seven Omarchy inputs; the GTK inputs after them stay absent.
-                paths
-                    .get(at)
-                    .cloned()
-                    .unwrap_or_else(|| PathBuf::from("/proc/self/flea-absent-gtk-input"))
+                if at < GTK_CSS {
+                    paths[at].clone()
+                } else {
+                    PathBuf::from("/proc/self/flea-absent-gtk-input")
+                }
             }),
             cache,
         );

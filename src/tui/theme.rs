@@ -1,7 +1,7 @@
 use flea::colours;
-use std::collections::HashMap;
-use std::sync::atomic::AtomicBool;
+use std::collections::{HashMap, HashSet};
 use std::io::Read;
+use std::sync::{atomic::AtomicBool, Mutex};
 
 // The one background fallback, and ui/Theme.qml carries the same literal for the same reason.
 const BACKGROUND_FALLBACK: &str = "#101315";
@@ -180,12 +180,12 @@ impl Theme {
         }
     }
 }
-// The Omarchy palette, or, without an Omarchy install, the one GTK 4 apps are given (src/desktop_palette.rs).
-// Omarchy's state folder, three levels above colors.toml, decides, so a theme swap's gap never paints GTK colours.
 #[cfg(test)]
 fn read(path: &std::path::Path) -> Option<String> { read_at(path, gtk_for(path).as_deref()) }
+
+// Omarchy's state directory keeps GTK colours out even during a theme swap.
 fn read_at(path: &std::path::Path, gtk: Option<&std::path::Path>) -> Option<String> {
-    read_file(path).or_else(|| {
+    read_file(path, || {}).or_else(|| {
         let omarchy = path.ancestors().nth(3).is_some_and(std::path::Path::is_dir);
         gtk.filter(|_| !omarchy).and_then(desktop_palette)
     })
@@ -194,17 +194,31 @@ fn read_at(path: &std::path::Path, gtk: Option<&std::path::Path>) -> Option<Stri
 fn gtk_for(path: &std::path::Path) -> Option<std::path::PathBuf> {
     (path == Theme::path()).then(|| crate::userfile::config_home().ok()).flatten().map(|config| config.join("gtk-4.0"))
 }
-// The same three sheets, in the same order, as the GUI's crates/flea-gui/src/presentation/source.rs.
+// Match the GUI's precedence: gtk.css overrides the auxiliary GTK sheets.
 fn desktop_palette(gtk: &std::path::Path) -> Option<String> {
-    let sheets = ["colors.css", "gtk.css", "dank-colors.css"].map(|name| read_file(&gtk.join(name)).unwrap_or_default());
+    static WARNED: std::sync::LazyLock<Mutex<HashSet<std::path::PathBuf>>> =
+        std::sync::LazyLock::new(|| Mutex::new(HashSet::new()));
+    let sheets = ["colors.css", "dank-colors.css", "gtk.css"].map(|name| {
+        let path = gtk.join(name);
+        read_file(&path, || {
+            if WARNED.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(path.clone()) {
+                eprintln!("flea: skipping GTK stylesheet {}: exceeds {THEME_BYTES} bytes", path.display());
+            }
+        }).unwrap_or_default()
+    });
     let text = flea::desktop_palette::colours_text(&sheets.each_ref().map(String::as_str));
     (!text.is_empty()).then_some(text)
 }
-fn read_file(path: &std::path::Path) -> Option<String> {
+
+fn read_file(path: &std::path::Path, oversized: impl FnOnce()) -> Option<String> {
     let file = crate::backend::regfile::open_if_regular(path, 0).ok()?;
     let mut bytes = Vec::new();
     file.take((THEME_BYTES + 1) as u64).read_to_end(&mut bytes).ok()?;
-    (bytes.len() <= THEME_BYTES).then(|| String::from_utf8_lossy(&bytes).into_owned())
+    if bytes.len() > THEME_BYTES {
+        oversized();
+        return None;
+    }
+    Some(String::from_utf8_lossy(&bytes).into_owned())
 }
 // A changed read is published only if it yields a colour, ui/js/Palette.js's isPalette test, and a second read after the pause matches it, so a rewrite caught empty or part way waits for the next poll.
 #[cfg(test)]

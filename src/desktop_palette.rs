@@ -1,10 +1,4 @@
-//! The palette a desktop hands its GTK 4 apps, for a session without an Omarchy theme.
-//!
-//! GTK 4 apps read `@define-color` lines from `~/.config/gtk-4.0`, so that folder is where theme
-//! generators that want every app to match write their colours: libadwaita names (`window_bg_color`,
-//! `accent_bg_color`), the older `theme_*` names, KDE's Breeze export with a `_breeze` suffix, and
-//! DankMaterialShell's wallpaper palette in `dank-colors.css`. The answer is colours.toml text, so the
-//! GUI and the TUI keep one parser, `crate::colours::entries`.
+//! GTK 4 colour definitions converted to Flea palette text for sessions without Omarchy.
 
 use std::collections::HashMap;
 
@@ -40,14 +34,8 @@ fn uncommented(sheet: &str) -> String {
 fn defines(text: &str) -> impl Iterator<Item = (&str, &str)> {
     text.split(';').filter_map(|chunk| {
         let (_, rest) = chunk.rsplit_once("@define-color")?;
-        let mut words = rest.split_whitespace();
-        let name = words.next()?;
-        let value = words.next()?;
-        // A value with a space, such as rgba(0, 0, 0, 0.5) or mix(...), is not a plain colour.
-        if words.next().is_some() {
-            return None;
-        }
-        Some((name, value))
+        let (name, value) = rest.trim().split_once(char::is_whitespace)?;
+        Some((name, value.trim_start()))
     })
 }
 
@@ -65,8 +53,7 @@ fn hex(value: &str) -> Option<String> {
     .map(|six| format!("#{}", six.to_ascii_lowercase()))
 }
 
-/// The colours.toml lines for these stylesheets, a later sheet overriding an earlier one name by
-/// name; empty when none of them names a colour Flea uses.
+/// Palette lines for supported colours, with each later definition replacing its earlier namesake.
 pub fn colours_text(sheets: &[&str]) -> String {
     let sheets: Vec<String> = sheets.iter().map(|sheet| uncommented(sheet)).collect();
     let mut named: HashMap<&str, &str> = HashMap::new();
@@ -152,6 +139,13 @@ mod tests {
             colours_text(&[sheet]),
             "background = '#ffffff'\nforeground = '#101010'\n"
         );
+    }
+
+    #[test]
+    fn a_later_function_hides_an_earlier_plain_colour_with_the_same_name() {
+        let earlier = "@define-color window_bg_color #000000;";
+        let later = "@define-color window_bg_color rgba(0, 0, 0, 0.5);";
+        assert_eq!(colours_text(&[earlier, later]), "");
     }
 
     #[test]
