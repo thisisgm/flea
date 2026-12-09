@@ -105,10 +105,11 @@ fn peek_line_details(path: &str, first: usize, details: bool, hidden: bool, orde
         }
         let name = listing.name(i);
         let dir = listing.is_dir(i);
+        let hidden = super::rows::hidden_field(listing.spans[i]);
         // Peek icons use filename facts; optional size metadata does not change their classification.
         let icon = icons.icon_for(mime.lookup(name), dir, 0);
         out.push_str(&format!(
-            r#"{{"n":"{}","d":{},"i":"{}"{}}}"#,
+            r#"{{"n":"{}","d":{},"i":"{}"{hidden}{}}}"#,
             escape(name), dir, escape(icon), super::peekdetail::fields(path, name, details)
         ));
     }

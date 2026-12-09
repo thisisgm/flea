@@ -1,8 +1,9 @@
 //! Shared tile geometry and ground ink, including a chooser whose entry holds focus.
 use super::{Drawn, GridState, Ink};
-use crate::grid::geometry::Rect;
+use crate::{grid::geometry::Rect, list::Palette, palette::Theme};
 use gpui::{
-    fill, outline, point, px, size, BorderStyle, Bounds, GlyphRun, Hsla, Pixels, TextRun, Window,
+    fill, outline, point, px, size, BorderStyle, Bounds, GlyphRun, Hsla, Pixels, TextRun,
+    TextStyle, Window,
 };
 
 pub(in crate::grid::element) fn bounds_of(
@@ -86,6 +87,41 @@ pub(super) fn paint_ground(
 }
 
 impl Ink {
+    pub fn inherited(style: &TextStyle, theme: Theme) -> Self {
+        // The list's roles, as its own tiles draw them: the theme sets the ground, never an inverted literal.
+        let base = Palette::inherited(style, theme);
+        Self {
+            background: base.background,
+            foreground: base.foreground,
+            muted: base.muted,
+            muted_frame: base.muted_frame,
+            accent: base.accent,
+            accent_frame: base.accent_frame,
+            high_contrast: theme.high_contrast,
+            hover_wash: false,
+        }
+    }
+
+    pub(super) fn name(
+        &self,
+        row: Option<&flea::protocol::RowFacts>,
+        drawn: &super::Drawn,
+        window: &Window,
+        cx: &gpui::App,
+    ) -> Hsla {
+        use crate::window::glass::producers;
+
+        let lit = drawn.cursor
+            || drawn.selected
+            || drawn.drop.is_some()
+            || (drawn.hovered && self.hover_wash);
+        if !lit && row.is_some_and(crate::row::is_hidden_row) {
+            producers::listing_hidden_name(self.muted, self.background, window, cx)
+        } else {
+            producers::text_ink(self.foreground, window, cx)
+        }
+    }
+
     /// The window's roles and Settings > View > Highlight on hover, read once per frame in prepaint.
     pub(super) fn for_window(window: &Window, cx: &gpui::App) -> Self {
         let theme = cx

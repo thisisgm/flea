@@ -393,3 +393,6 @@ fn a_superseded_or_closed_compare_snapshot_is_closed(cx: &mut gpui::TestAppConte
     );
     close(&shell, cx);
 }
+
+#[path = "compare_hidden_tests.rs"]
+mod hidden_tests;

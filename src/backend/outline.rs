@@ -133,7 +133,10 @@ pub fn request(
 
 fn append(out: &mut Listing, from: &Listing, index: usize, prefix: &str) -> Option<usize> {
     let name = format!("{prefix}{}", from.name(index));
-    let row = out.push_entry(&name, from.is_dir(index), from.spans[index].is_symlink)?;
+    let row = out.push_entry(&name, from.is_dir(index), from.spans[index].is_symlink())?;
+    if from.spans[index].rule_hidden() {
+        out.spans[row].mark_hidden();
+    }
     let off = out.spans[row].off;
     if let Some(meta) = from.gio_for(index) {
         out.gio_meta.push(super::listing::GioMeta {

@@ -112,7 +112,7 @@ fn search_a_permission_denied_local_subtree_stays_partial() {
             "this fixture must exercise EACCES"
         );
         assert!(
-            read_bounded(&denied, "", false, false).is_err(),
+            read_bounded(&denied, "", false).is_err(),
             "EACCES must not become a vanished directory"
         );
         let (events, _receiver) = crate::backend::events::channel();

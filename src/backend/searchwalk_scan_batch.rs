@@ -2,11 +2,7 @@ use super::{
     directory::{finish_scan, scan_classed, Scanned},
     rel_of, Index, Mutex, Ordering, Path, Queued, WalkProbes,
 };
-use crate::backend::{
-    searchread::{read_file, ReadOptions},
-    searchwalkread::Reader,
-    searchwatch::Core,
-};
+use crate::backend::{searchread::read_file, searchwalkread::Reader, searchwatch::Core};
 use std::fs::File;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -136,10 +132,6 @@ impl BatchReader<'_, '_> {
                     &dir.dir,
                     _count,
                 );
-            },
-            ReadOptions {
-                follow: false,
-                show_hidden: self.hidden,
             },
             || self.cancelled(),
             dir.watch_failed,

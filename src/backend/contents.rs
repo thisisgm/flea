@@ -6,6 +6,7 @@ mod worker;
 use super::events::{Event, Sender};
 use crate::jsondoc::{self, Json};
 use flea::ui_logic_file_search::ContentsMatch;
+use std::collections::HashSet;
 #[cfg(test)]
 use std::path::PathBuf;
 use std::sync::{
@@ -73,6 +74,7 @@ impl Ask {
 pub struct Snapshot {
     pub ask: Ask,
     pub matches: Vec<ContentsMatch>,
+    pub(super) rule_hidden: HashSet<usize>,
     pub scanned: usize,
     pub dev: u64,
     pub writable: bool,

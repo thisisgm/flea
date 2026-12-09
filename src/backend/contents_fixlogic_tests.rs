@@ -41,6 +41,7 @@ fn contentsreq_reports_oversized_match_and_keeps_unreadable_precedence() {
                     count: 10,
                 },
                 matches,
+                rule_hidden: Default::default(),
                 scanned: 2,
                 dev: 0,
                 writable: true,

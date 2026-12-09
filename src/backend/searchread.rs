@@ -15,6 +15,27 @@ pub(super) use bound::bounded;
 pub(super) use bound::bounded_observed;
 pub(super) use bound::bounded_opened;
 
+#[derive(Clone, Copy)]
+pub(crate) struct RowFlags(pub(super) u8);
+
+impl RowFlags {
+    const DIR: u8 = 1;
+    const RULE_HIDDEN: u8 = 2;
+    pub(super) const MASK: u8 = Self::DIR | Self::RULE_HIDDEN;
+
+    pub(crate) fn new(is_dir: bool, rule_hidden: bool) -> Self {
+        Self(u8::from(is_dir) | (u8::from(rule_hidden) * Self::RULE_HIDDEN))
+    }
+
+    pub(crate) fn is_dir(self) -> bool {
+        self.0 & Self::DIR != 0
+    }
+
+    pub(crate) fn rule_hidden(self) -> bool {
+        self.0 & Self::RULE_HIDDEN != 0
+    }
+}
+
 #[derive(Default)]
 pub(crate) struct Directory {
     names: Vec<u8>,
@@ -49,14 +70,14 @@ impl Directory {
     pub(super) fn visible_entries(
         &self,
         show_hidden: bool,
-    ) -> impl Iterator<Item = (&OsStr, bool)> {
-        self.entries().filter(move |(name, _)| {
-            show_hidden
-                || (!is_hidden(name)
-                    && !self
-                        .dot_hidden
-                        .as_ref()
-                        .is_some_and(|names| names.contains(name.as_bytes())))
+    ) -> impl Iterator<Item = (&OsStr, RowFlags)> {
+        self.entries().filter_map(move |(name, is_dir)| {
+            let rule_hidden = self
+                .dot_hidden
+                .as_ref()
+                .is_some_and(|names| names.contains(name.as_bytes()));
+            (show_hidden || (!rule_hidden && !is_hidden(name)))
+                .then_some((name, RowFlags::new(is_dir, rule_hidden)))
         })
     }
 
@@ -81,7 +102,6 @@ pub(super) enum OpenDirectory {
 #[derive(Clone, Copy, Default)]
 pub(super) struct ReadOptions {
     pub follow: bool,
-    pub show_hidden: bool,
 }
 
 const DENTS_BYTES: usize = 131072;
@@ -141,14 +161,7 @@ fn read_observing(
             ..Directory::default()
         });
     };
-    Ok(read_file(
-        &handle,
-        unknown,
-        progress,
-        options,
-        stop,
-        watch_failed,
-    ))
+    Ok(read_file(&handle, unknown, progress, stop, watch_failed))
 }
 
 pub(super) fn open_path(dir: &Path, follow: bool) -> std::io::Result<File> {
@@ -165,7 +178,6 @@ pub(super) fn read_file(
     handle: &File,
     unknown: bool,
     mut progress: impl FnMut(usize),
-    options: ReadOptions,
     stop: impl Fn() -> bool,
     watch_failed: bool,
 ) -> Directory {
@@ -216,7 +228,7 @@ pub(super) fn read_file(
             if bytes == b"." || bytes == b".." {
                 continue;
             }
-            has_dot_hidden |= !options.show_hidden && bytes == dot_hidden::NAME.as_bytes();
+            has_dot_hidden |= bytes == dot_hidden::NAME.as_bytes();
             let dtype = if unknown {
                 0
             } else {

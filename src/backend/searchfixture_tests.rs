@@ -57,12 +57,33 @@ pub(crate) fn synthetic(count: usize, audit: bool) -> (Index, Vec<(Vec<u8>, bool
         let mut entries = Vec::new();
         let mut present = HashSet::new();
         for i in (first..files).step_by(leaf_count) {
-            let stem = format!("{}_{}", WORDS[i % WORDS.len()], WORDS[(i / WORDS.len()) % WORDS.len()]);
-            let suffix = if i % 3 != 0 { format!("_{i:08}") } else { format!("_{:02}", i % 97) };
-            let name = format!("{stem}{suffix}{}.{}", "_detail".repeat(i % 5), EXTENSIONS[i % EXTENSIONS.len()]);
-            let name = if present.insert(name.clone()) { name } else { format!("{i:08}_{name}") };
-            if audit { expected.push((format!("{leaf}/{name}").into_bytes(), false)); }
-            entries.push((OsString::from(name), false));
+            let stem = format!(
+                "{}_{}",
+                WORDS[i % WORDS.len()],
+                WORDS[(i / WORDS.len()) % WORDS.len()]
+            );
+            let suffix = if i % 3 != 0 {
+                format!("_{i:08}")
+            } else {
+                format!("_{:02}", i % 97)
+            };
+            let name = format!(
+                "{stem}{suffix}{}.{}",
+                "_detail".repeat(i % 5),
+                EXTENSIONS[i % EXTENSIONS.len()]
+            );
+            let name = if present.insert(name.clone()) {
+                name
+            } else {
+                format!("{i:08}_{name}")
+            };
+            if audit {
+                expected.push((format!("{leaf}/{name}").into_bytes(), false));
+            }
+            entries.push((
+                OsString::from(name),
+                crate::backend::searchread::RowFlags::new(false, false),
+            ));
         }
         assert!(index.push_directory(OsStr::new(leaf), &entries));
     }

@@ -49,6 +49,8 @@ fn gio_dot_hidden_filters_exact_names_and_preserves_cached_rows() {
             "raw-\u{fffd}"
         ]
     );
+    let hidden: Vec<_> = all.spans.iter().map(|span| span.rule_hidden()).collect();
+    assert_eq!(hidden, [false, true, false, false, true, false]);
 }
 
 #[test]

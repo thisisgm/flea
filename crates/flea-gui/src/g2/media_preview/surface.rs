@@ -17,6 +17,7 @@ use std::{cell::RefCell, rc::Rc};
 /// The facts a host knows about an audio subject before the player does.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Facts {
+    pub hidden_name: bool,
     /// The backend's kind name, "Ogg audio"; empty falls back to the suffix.
     pub kind_name: String,
     pub rate_hz: i64,
@@ -28,6 +29,7 @@ impl Facts {
     /// What the row already says before the probe answers: the backend's kind name and the size, as PreviewMedia.qml reads them.
     pub fn of_row(row: &flea::protocol::RowFacts, catalog: &I18n) -> Self {
         Self {
+            hidden_name: crate::row::is_hidden_row(row),
             kind_name: row.kind.clone(),
             size_text: if row.size > 0 {
                 catalog.locale().format_size(row.size)
@@ -79,6 +81,7 @@ pub fn picture(player: &MediaPlayer, known: &Facts, catalog: &I18n) -> Picture {
     }
     Picture::Audio {
         name: file_name(&path).to_string(),
+        hidden: known.hidden_name || crate::row::is_hidden_name(&path),
         facts: facts_line(&path, known, player.duration, catalog),
     }
 }

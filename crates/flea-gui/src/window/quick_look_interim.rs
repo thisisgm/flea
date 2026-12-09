@@ -77,6 +77,7 @@ impl Shell {
         );
         let subject = Subject {
             name: row.name.clone(),
+            hidden: crate::row::is_hidden_row(row),
             icon: row.icon.clone(),
             mode: row.mode,
             state: State::Image,

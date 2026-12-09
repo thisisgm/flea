@@ -50,6 +50,7 @@ fn check(cx: &mut TestAppContext, extension: &str, dimensions: (u32, u32), borro
     look.update(cx, |look, cx| {
         look.open(
             Subject {
+                hidden: false,
                 name,
                 icon: "image-jpeg".into(),
                 mode: 0o100644,
@@ -179,6 +180,7 @@ fn over_bound(cx: &mut TestAppContext, borrowed: bool) {
     look.update(cx, |look, cx| {
         look.open(
             Subject {
+                hidden: false,
                 name: "large.jpg".into(),
                 icon: "image-jpeg".into(),
                 mode: 0o100644,

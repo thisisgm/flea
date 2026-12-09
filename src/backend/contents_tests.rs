@@ -197,6 +197,7 @@ fn m9_g2rows_01_cancel_reaps_and_stale_generation_is_ignored() {
             count: 1,
         },
         matches: Vec::new(),
+        rule_hidden: Default::default(),
         scanned: 0,
         dev: 0,
         writable: false,
@@ -384,3 +385,6 @@ fn m9_g2rows_01_missing_rg_and_failure_never_publish_success() {
     assert!(!f.text().contains("listed"));
     assert!(f.text().contains(r#""gen":2"#));
 }
+
+#[path = "search_hidden_rows_tests.rs"]
+mod hidden_rows;

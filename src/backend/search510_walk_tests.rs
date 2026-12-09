@@ -259,7 +259,7 @@ fn search_510_autofs_session_uses_refreshed_mounts_for_tags_and_patches() {
     wait_landed(&rx, Duration::from_secs(10));
     assert_eq!(
         query.re_answer_now().unwrap().rows,
-        [("probe.txt".into(), false)]
+        [("probe.txt".into(), false, false)]
     );
 }
 

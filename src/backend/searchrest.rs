@@ -2,6 +2,7 @@
 use crate::backend::searchindex::{boundary, class, resolve, Index, QueryScratch, RankOrder};
 use crate::backend::searchmatch::Matcher;
 use crate::backend::searchprior::{scale, Priors};
+use crate::backend::searchreq::SearchRow;
 use std::path::{Path, PathBuf};
 
 pub(crate) struct Rest {
@@ -28,7 +29,7 @@ impl Rest {
     }
 
     // Re-ranking the remaining dependency graph preserves the suffix of its stable total order.
-    pub(super) fn take_ranked(&mut self, take: usize, index: &Index) -> Vec<(String, bool)> {
+    pub(super) fn take_ranked(&mut self, take: usize, index: &Index) -> Vec<SearchRow> {
         let order = RankOrder::new(index, &self.ranked, self.query.contains('/'));
         let ranked = &mut self.ranked;
         if take < ranked.len() {
@@ -38,7 +39,7 @@ impl Rest {
             ranked.sort_by(|a, b| order.cmp(index, a, b));
         }
         let taken: Vec<(i32, usize)> = ranked.drain(..take).collect();
-        taken.iter().map(|&(_, row)| (index.path(row), index.is_dir(row))).collect()
+        taken.iter().map(|&(_, row)| index.result(row)).collect()
     }
 
     // Whole lower classes join the ranked part, best first, until it holds `need` rows, scored as the answer would have.

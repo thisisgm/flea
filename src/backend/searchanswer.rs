@@ -227,9 +227,9 @@ impl Session {
         }
         #[cfg(test)]
         let phase_started = Instant::now();
-        let rows: Vec<(String, bool)> = hits[..window]
+        let rows = hits[..window]
             .iter()
-            .map(|&(_, row)| (index.path(row), index.is_dir(row)))
+            .map(|&(_, row)| index.result(row))
             .collect();
         #[cfg(test)]
         {

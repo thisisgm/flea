@@ -70,6 +70,9 @@ pub(crate) fn searched_status_line(n: usize, scanned: usize, ms: f64, gen: usize
     )
 }
 
+// The relative wire name, directory kind and folder rule flag.
+pub(crate) type SearchRow = (String, bool, bool);
+
 // One answered query: the window head's rows in rank order, plus its populations.
 pub(crate) struct Answer {
     pub gen: usize,
@@ -77,7 +80,7 @@ pub(crate) struct Answer {
     pub all: Vec<usize>,
     // True when all holds every typo match too; a strict answer leaves out the typo rows it could not show.
     pub typos: bool,
-    pub rows: Vec<(String, bool)>,
+    pub rows: Vec<SearchRow>,
     pub total: usize,
     pub indexed: usize,
     pub walking: bool,
@@ -175,10 +178,10 @@ pub fn emit_session_answer_cancelled(
 ) {
     super::searchremap::landing(st, answer.gen, &answer.scope);
     st.base = answer.scope.clone();
-    let names = answer.rows.iter().map(|(path, _)| path.len()).sum();
+    let names = answer.rows.iter().map(|(path, _, _)| path.len()).sum();
     st.listing = crate::backend::listing::Listing::with_reserve(names, answer.rows.len());
-    for (path, is_dir) in &answer.rows {
-        st.listing.push(path, *is_dir);
+    for (path, is_dir, rule_hidden) in &answer.rows {
+        st.listing.push_search_entry(path, *is_dir, *rule_hidden);
     }
     // A session answer is a result list and not a directory, the walk's own Held.
     st.held = Held::Walk;

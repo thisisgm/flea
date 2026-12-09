@@ -193,6 +193,7 @@ fn m9_integ_output_effects_use_real_pages_thumbnails_and_origin(cx: &mut TestApp
             action: "convert".into(),
             leaf: String::new(),
             paths: vec!["/files/report.pdf".into()],
+            rule_hidden: false,
             claimed: Rc::new(Cell::new(false)),
         });
     });

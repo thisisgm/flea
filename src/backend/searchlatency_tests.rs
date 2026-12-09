@@ -260,8 +260,17 @@ fn l_search_tail_heldout_probe() {
             for end in 1..=query.len() {
                 gen += 1;
                 let answer = session.query(gen, &query[..end], 350).unwrap();
-                let rank = answer.rows.iter().position(|(path, _)| path == target).map_or(-1, |at| at as i32 + 1);
-                let file_rank = answer.rows.iter().filter(|(_, dir)| !dir).position(|(path, _)| path == target).map_or(-1, |at| at as i32 + 1);
+                let rank = answer
+                    .rows
+                    .iter()
+                    .position(|(path, _, _)| path == target)
+                    .map_or(-1, |at| at as i32 + 1);
+                let file_rank = answer
+                    .rows
+                    .iter()
+                    .filter(|(_, dir, _)| !dir)
+                    .position(|(path, _, _)| path == target)
+                    .map_or(-1, |at| at as i32 + 1);
                 first += usize::from(file_rank == 1);
                 censored += usize::from(rank == -1);
                 let mut digest = std::collections::hash_map::DefaultHasher::new();

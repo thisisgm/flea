@@ -30,7 +30,24 @@ pub struct Span {
     pub off: u32,
     pub len: u16,
     pub is_dir: bool,
-    pub is_symlink: bool,
+    flags: u8,
+}
+
+impl Span {
+    const SYMLINK: u8 = 1;
+    const HIDDEN: u8 = 2;
+
+    pub fn is_symlink(self) -> bool {
+        self.flags & Self::SYMLINK != 0
+    }
+
+    pub fn rule_hidden(self) -> bool {
+        self.flags & Self::HIDDEN != 0
+    }
+
+    pub fn mark_hidden(&mut self) {
+        self.flags |= Self::HIDDEN;
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -68,8 +85,22 @@ impl Listing {
     }
 
     // corner: u32 offsets cap the arena at 4 GiB of names, see AGENTS.md.
+    #[cfg(test)]
     pub fn push(&mut self, name: &str, is_dir: bool) {
         self.push_entry(name, is_dir, false);
+    }
+
+    pub(crate) fn push_search_entry(
+        &mut self,
+        name: &str,
+        is_dir: bool,
+        rule_hidden: bool,
+    ) -> Option<usize> {
+        let row = self.push_entry(name, is_dir, false)?;
+        if rule_hidden {
+            self.spans[row].mark_hidden();
+        }
+        Some(row)
     }
 
     // Returns the new row index if its name fits in the span and arena.
@@ -84,7 +115,7 @@ impl Listing {
             off,
             len,
             is_dir,
-            is_symlink,
+            flags: u8::from(is_symlink) * Span::SYMLINK,
         });
         Some(self.spans.len() - 1)
     }
@@ -134,7 +165,7 @@ impl Listing {
         (0..self.len())
             .find(|&i| {
                 !self.spans[i].is_dir
-                    && !self.spans[i].is_symlink
+                    && !self.spans[i].is_symlink()
                     && self.gio_for(i).is_none_or(|m| m.mode & S_IFMT == S_IFREG)
             })
             .map(|i| self.name(i))

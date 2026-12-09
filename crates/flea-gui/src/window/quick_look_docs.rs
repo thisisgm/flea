@@ -234,7 +234,8 @@ impl Mounting<'_> {
                 view
             })),
             Mount::Archive => {
-                View::Archive(cx.new(|cx| archive::mount(look, wire, catalog, path, cx)))
+                let hidden = crate::row::is_hidden_row(self.row);
+                View::Archive(cx.new(|cx| archive::mount(look, wire, catalog, path, hidden, cx)))
             }
             Mount::Office => View::Office(cx.new(|cx| {
                 let (palette, metrics) = look.pdf();

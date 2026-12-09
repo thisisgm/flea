@@ -1,5 +1,10 @@
 //! Quick Look's archive page (ui/Preview.qml archivePane): the name, the index's count line, as many entries as the
 //! frame has room for, each with its file or folder mark, and the "+ N more" line; a failed index draws one sentence.
+#[cfg(test)]
+mod ink_tests;
+#[cfg(test)]
+pub(crate) use ink_tests::capture_inks;
+
 use super::code::shape::{self, Elide};
 use super::code::Mark;
 use flea::i18n::I18n;
@@ -19,6 +24,7 @@ pub trait ArchiveHost {
 /// The roles the page draws with (board ql-archive: the name in the foreground, the rest muted).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Palette {
+    pub background: Hsla,
     pub foreground: Hsla,
     pub muted: Hsla,
     pub muted_frame: Hsla,
@@ -45,12 +51,19 @@ pub type Text = (String, Rc<GlyphRun>);
 pub struct Frame {
     pub name: Option<Text>,
     pub line: Option<Text>,
-    pub rows: Vec<(bool, Text)>,
+    rows: Vec<Entry>,
     pub more: Option<Text>,
+}
+
+struct Entry {
+    dir: bool,
+    hidden: bool,
+    text: Text,
 }
 
 pub struct ArchiveView {
     pub path: String,
+    hidden: bool,
     pub active: bool,
     pub meta: Option<Meta>,
     host: Option<Box<dyn ArchiveHost>>,
@@ -79,6 +92,7 @@ impl ArchiveView {
     ) -> Self {
         ArchiveView {
             path: String::new(),
+            hidden: false,
             active: false,
             meta: None,
             host: None,
@@ -109,7 +123,8 @@ impl ArchiveView {
     }
 
     /// A new row: the old index goes at once, so another archive's names never show under this name.
-    pub fn set_subject(&mut self, path: &str, cx: &mut Context<Self>) {
+    pub fn set_subject(&mut self, path: &str, hidden: bool, cx: &mut Context<Self>) {
+        self.hidden = hidden;
         if self.path != path {
             self.path = path.to_string();
             self.meta = None;
@@ -202,7 +217,7 @@ impl ArchiveView {
         let Some((_, frame)) = &self.frame else {
             return Vec::new();
         };
-        let rows = frame.rows.iter().map(|(_, text)| text);
+        let rows = frame.rows.iter().map(|entry| &entry.text);
         let all = frame
             .name
             .iter()
@@ -239,7 +254,11 @@ impl ArchiveView {
             line: head.then(|| text(archive::line(&catalog, meta), m.caption, full, Elide::End)),
             rows: archive::entries(meta, shown)
                 .iter()
-                .map(|(entry, dir)| (*dir, text(entry.clone(), m.caption, beside, Elide::End)))
+                .map(|(name, dir)| Entry {
+                    dir: *dir,
+                    hidden: crate::row::is_hidden_name(name),
+                    text: text(name.clone(), m.caption, beside, Elide::End),
+                })
                 .collect(),
             more: archive::more_line(&catalog, meta, shown)
                 .map(|more| text(more, m.caption, full, Elide::End)),
@@ -271,10 +290,30 @@ impl ArchiveView {
             let baseline =
                 window.pixel_snap(top + (height - line.ascent - line.descent) / 2. + line.ascent);
             let _ = window.paint_glyph_run(point(x, baseline), run, ink);
+            #[cfg(test)]
+            ink_tests::record(ink);
+        };
+        let hidden_ink = |window: &Window| {
+            if self.column {
+                crate::window::glass::producers::listing_hidden_name(
+                    p.muted,
+                    p.background,
+                    window,
+                    cx,
+                )
+            } else {
+                // Quick Look draws on the solid surface palette rather than translucent column glass.
+                crate::palette::hidden_name_ink(p.muted, p.background)
+            }
         };
         if let Some((_, name)) = &frame.name {
             let height = m.name * 1.3;
-            text(name, left, y, height, p.foreground, window);
+            let ink = if self.hidden {
+                hidden_ink(window)
+            } else {
+                p.foreground
+            };
+            text(name, left, y, height, ink, window);
             y += height + px(m.gap);
         }
         if let Some((_, line)) = &frame.line {
@@ -284,8 +323,8 @@ impl ArchiveView {
         }
         let row = px(m.row);
         let glyph = px(m.glyph);
-        for (dir, (_, run)) in &frame.rows {
-            let (key, data) = if *dir {
+        for entry in &frame.rows {
+            let (key, data) = if entry.dir {
                 &self.folder_mark
             } else {
                 &self.file_mark
@@ -299,7 +338,12 @@ impl ArchiveView {
                 p.muted_frame,
                 cx,
             );
-            text(run, left + glyph + px(m.gap), y, row, p.muted, window);
+            let ink = if entry.hidden {
+                hidden_ink(window)
+            } else {
+                p.muted
+            };
+            text(&entry.text.1, left + glyph + px(m.gap), y, row, ink, window);
             y += row;
         }
         if let Some((_, more)) = &frame.more {

@@ -158,6 +158,7 @@ impl QuickLook {
         let top = if let Body::Link { target, .. } = &subject.body {
             let name = Name {
                 text: &subject.name,
+                hidden: subject.hidden,
                 tail: Some((target, look.meta)),
             };
             parts.push(bar::bar(

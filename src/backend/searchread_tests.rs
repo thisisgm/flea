@@ -12,10 +12,7 @@ pub(crate) fn read_root(dir: &Path) -> std::io::Result<Directory> {
         dir,
         false,
         |_| {},
-        ReadOptions {
-            follow: true,
-            ..ReadOptions::default()
-        },
+        ReadOptions { follow: true },
         || false,
         |_| {
             Ok(OpenDirectory::Read {
@@ -152,12 +149,17 @@ fn search_read_arena_preserves_raw_names_and_dot_hidden() {
     }
     assert_eq!(offset, dir.names.len());
 
-    let visible: Vec<_> = dir.visible_entries(false).collect();
-    assert!(visible.contains(&(raw, false)));
+    let facts = |show| {
+        dir.visible_entries(show)
+            .map(|(name, flags)| (name, flags.is_dir(), flags.rule_hidden()))
+            .collect::<Vec<_>>()
+    };
+    let visible = facts(false);
+    assert!(visible.contains(&(raw, false, false)));
     assert!(!visible
         .iter()
-        .any(|(name, _)| *name == hidden || *name == ".hidden"));
-    let all: Vec<_> = dir.visible_entries(true).collect();
-    assert!(all.contains(&(hidden, true)));
-    assert!(all.contains(&(OsStr::new(".hidden"), false)));
+        .any(|(name, _, _)| *name == hidden || *name == ".hidden"));
+    let all = facts(true);
+    assert!(all.contains(&(hidden, true, true)));
+    assert!(all.contains(&(OsStr::new(".hidden"), false, false)));
 }

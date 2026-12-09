@@ -190,7 +190,7 @@ fn search_510_walked_defers_lower_classes_until_scroll() {
     assert!(fresh.take_rest_chunk(adopted + 1, adopted).is_none());
 }
 
-fn all_rows(session: &mut Session, answer: Answer) -> Vec<(String, bool)> {
+fn all_rows(session: &mut Session, answer: Answer) -> Vec<crate::backend::searchreq::SearchRow> {
     let mut rows = answer.rows;
     if let Some(rest) = session.take_rest_chunk(usize::MAX, rows.len()) {
         rows.extend(rest);
@@ -232,8 +232,8 @@ fn search_walk_drops_typos_but_keeps_the_cached_loose_path() {
     assert_eq!(
         updated.rows,
         [
-            ("archife.rs".into(), false),
-            ("archife/archive.rs".into(), false)
+            ("archife.rs".into(), false, false),
+            ("archife/archive.rs".into(), false, false)
         ]
     );
 }

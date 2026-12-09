@@ -15,7 +15,7 @@ fn bound_case(dir: &str, groups: &[(&str, usize)], needle: &str) -> (usize, usiz
     let order = reference(&session, needle)
         .order
         .into_iter()
-        .map(|(path, _)| path)
+        .map(|(path, _, _)| path)
         .collect();
     let (mut gen, mut seen) = (0, Seen::default());
     let (dp, pending) = check(&mut session, &mut gen, needle, CHUNK, &mut seen);
@@ -98,7 +98,7 @@ fn search_head_moves_below_every_row_scored_under_the_window_floor() {
     assert!(
         reference(&session, "red").order[..strong]
             .iter()
-            .all(|(path, _)| path.starts_with("a/r_e_d_")),
+            .all(|(path, _, _)| path.starts_with("a/r_e_d_")),
         "every r_e_d_ row ranks above every _rxxxx_exx_d_ row"
     );
     session.query(1, "red", CHUNK).unwrap();
@@ -208,8 +208,8 @@ fn search_typo_rows_answer_only_a_query_no_basename_holds() {
         let files: Vec<_> = reference(&session, query)
             .order
             .into_iter()
-            .filter(|(_, dir)| !dir)
-            .map(|(path, _)| path)
+            .filter(|(_, dir, _)| !dir)
+            .map(|(path, _, _)| path)
             .collect();
         let typo = files
             .iter()

@@ -1,5 +1,6 @@
 //! The snapshot reply carries captured kinds and modes from one inspection.
 use super::*;
+use std::os::unix::ffi::OsStrExt;
 
 // Past this many items the answer carries neither names nor paths.
 const MAX_NAMED_ITEMS: usize = 512;
@@ -79,7 +80,72 @@ impl Snapshot {
             Ok(String::new())
         } else {
             self.perform(id, &op, line, registry, cancel)
+                .map(|mut fields| {
+                    if matches!(op.as_str(), "validate" | "activate")
+                        && field_str(line, "action").as_deref() == Some("compare")
+                    {
+                        fields.push_str(compare_rule_hidden(&self.items));
+                    }
+                    fields
+                })
         };
         response(line, result)
     }
 }
+
+fn compare_rule_hidden(items: &[Selected]) -> &'static str {
+    let Some(path) = items.first().map(|item| item.path.as_path()) else {
+        return "";
+    };
+    let (Some(parent), Some(name)) = (path.parent(), path.file_name()) else {
+        return "";
+    };
+    #[cfg(test)]
+    if let Some(hook) = tests::take_compare_hook(parent) {
+        return compare_rule_hidden_with(
+            parent,
+            name.as_bytes(),
+            &hook.mounts,
+            hook.deadline,
+            hook.read,
+        );
+    }
+    let mounts = crate::backend::iomount::mount_body();
+    compare_rule_hidden_with(
+        parent,
+        name.as_bytes(),
+        &mounts,
+        crate::backend::iomount::CALL_DEADLINE,
+        crate::backend::scan::dot_hidden::read,
+    )
+}
+
+fn compare_rule_hidden_with(
+    parent: &Path,
+    name: &[u8],
+    mounts: &str,
+    deadline: std::time::Duration,
+    read: impl FnOnce(&Path) -> Option<HashSet<Vec<u8>>> + Send + 'static,
+) -> &'static str {
+    let owned = parent.to_path_buf();
+    let hidden = crate::backend::iomount::call_with(
+        parent,
+        mounts,
+        "menuaction",
+        deadline,
+        crate::backend::iomount::STUCK_TTL,
+        move || read(&owned),
+    )
+    .ok()
+    .flatten()
+    .is_some_and(|names| names.contains(name));
+    if hidden {
+        r#","ruleHidden":true"#
+    } else {
+        ""
+    }
+}
+
+#[cfg(test)]
+#[path = "snapshot_tests.rs"]
+mod tests;

@@ -79,6 +79,7 @@ impl Pending {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PeekRow {
     pub name: String,
+    pub rule_hidden: bool,
     pub dir: bool,
     pub icon: String,
 }
@@ -232,6 +233,7 @@ impl Peeked {
                         .and_then(Json::as_str)
                         .ok_or("columns.peek_row_name")?
                         .to_owned(),
+                    rule_hidden: row.get("h").and_then(Json::as_bool).unwrap_or(false),
                     dir: row.get("d").and_then(Json::as_bool).unwrap_or(false),
                     icon: row.get("i").and_then(Json::as_str).unwrap_or("").to_owned(),
                 })

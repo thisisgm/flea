@@ -117,6 +117,7 @@ impl Shell {
         let number = |key| answer.get(key).and_then(Json::as_f64).unwrap_or(0.);
         let subject = |state, body| Subject {
             name: row.name.clone(),
+            hidden: crate::row::is_hidden_row(row),
             icon: row.icon.clone(),
             mode: row.mode,
             state,

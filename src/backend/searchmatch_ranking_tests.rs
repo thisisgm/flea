@@ -83,7 +83,7 @@ fn search_tokens_keep_literal_spaces_and_find_terms_in_either_order() {
             while let Some(rest) = search.take_rest_chunk(usize::MAX, paths.len()) {
                 paths.extend(rest);
             }
-            assert!(paths.iter().any(|(name, _)| name == want), "{paths:?}");
+            assert!(paths.iter().any(|(name, _, _)| name == want), "{paths:?}");
         } else {
             assert_eq!(found.rows[0].0, want, "{query}");
         }
@@ -107,7 +107,7 @@ fn search_tokens_rescan_on_whitespace_and_keep_dot_hidden_rules() {
         .enumerate()
         {
             let rows = search.query(gen + 1, query, 128).unwrap().rows;
-            let has = |expected| rows.iter().any(|(path, _)| path == expected);
+            let has = |expected| rows.iter().any(|(path, _, _)| path == expected);
             assert_eq!(
                 has("notebooks/markdown/paint.rs"),
                 query != "markdown store",
@@ -163,8 +163,8 @@ fn search_loose_path_stays_visible_when_an_exact_basename_hides_typos() {
     let answer = search.query(1, "archife.rs", 1).unwrap();
     assert_eq!(answer.rows[0].0, "archife.rs");
     let tail = search.take_rest_chunk(usize::MAX, 1).unwrap();
-    assert!(tail.iter().any(|(name, _)| name == "archife/archive.rs"));
-    assert!(!tail.iter().any(|(name, _)| name == "src/archive.rs"));
+    assert!(tail.iter().any(|(name, _, _)| name == "archife/archive.rs"));
+    assert!(!tail.iter().any(|(name, _, _)| name == "src/archive.rs"));
 }
 
 #[test]
@@ -184,7 +184,7 @@ fn search_compact_prefix_keeps_shallow_short_names_visible_while_typing() {
     {
         let rows = search.query(gen + 1, query, 10).unwrap().rows;
         assert!(
-            rows.iter().any(|(name, _)| name == "ui/PreviewPdf.qml"),
+            rows.iter().any(|(name, _, _)| name == "ui/PreviewPdf.qml"),
             "{query}: {rows:?}"
         );
     }
