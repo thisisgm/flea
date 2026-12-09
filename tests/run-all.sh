@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run registered headless suites and account for suites with additional prerequisites.
+# Run registered headless suites. --bench runs the benchmark contracts without builds.
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 1
 
@@ -7,15 +7,17 @@ cd "$(dirname "$0")/.." || exit 1
 export QT_QPA_PLATFORMTHEME=generic
 export PYTHONDONTWRITEBYTECODE=1
 
-# Both profiles unconditionally, the debug binary for the suites that drive it and the release one for thumbs.sh: an `[ ! -x <path> ]` guard is satisfied by a stale binary from an older commit, and measured on 2026-09-05 the debug and release hashes were unchanged across a whole run-all over edited source.
-printf 'run-all: building target/debug/flea, the debug-binary suites need it\n'
-cargo build -q || { printf 'run-all: cargo build failed, nothing else was run\n' >&2; exit 1; }
-printf 'run-all: building target/release/flea, thumbs.sh needs it\n'
-cargo build -q --release || { printf 'run-all: release build failed, nothing else was run\n' >&2; exit 1; }
-printf 'run-all: building the headless IPC surface\n'
-cargo build --locked -q -p flea-gui --example ipc-fixture || { printf 'run-all: IPC fixture build failed\n' >&2; exit 1; }
+if [ "${1:-}" != --bench ]; then
+    # Both profiles unconditionally, the debug binary for the suites that drive it and the release one for thumbs.sh: an `[ ! -x <path> ]` guard is satisfied by a stale binary from an older commit, and measured on 2026-09-05 the debug and release hashes were unchanged across a whole run-all over edited source.
+    printf 'run-all: building target/debug/flea, the debug-binary suites need it\n'
+    cargo build -q || { printf 'run-all: cargo build failed, nothing else was run\n' >&2; exit 1; }
+    printf 'run-all: building target/release/flea, thumbs.sh needs it\n'
+    cargo build -q --release || { printf 'run-all: release build failed, nothing else was run\n' >&2; exit 1; }
+    printf 'run-all: building the headless IPC surface\n'
+    cargo build --locked -q -p flea-gui --example ipc-fixture || { printf 'run-all: IPC fixture build failed\n' >&2; exit 1; }
 
-cargo build --locked -q -p flea-gui || exit 1
+    cargo build --locked -q -p flea-gui || exit 1
+fi
 
 # Headless suites in execution order.
 headless="
@@ -35,7 +37,7 @@ print-office-real native-transport native-transport-r1 search-ci-lint searchprio
 i18n-quality third-party-licenses gpui-capture-smoke gpui-visual-scenes gui-render-fallback
 g2-op1 g2-op2 g2-dg1 g2-mn2 g2-pv2 g2-pl1 g2-st2 field-product field-localsearch cli-contract
 cli-contract-mutations legacy-upgrade legacy-helpers state-compat chooser-replies
-ui-uish-common-observers ui-gpui-headless bench-fleet-contract strata-bench bench-harness-gpui
+ui-uish-common-observers ui-gpui-headless bench-fleet-contract strata-bench bench-harness-gpui bench-harness-folio
 bench-markdown-matrix g2-sr2 search-fb5 bench-field-work bench-gate-provenance fs-instrument
 startup-order-tool bench-b3-capture native-runtime prove-ci-runner bench-raw-corpus-contract
 tool-preflight opr-recipe slop-ratchet bench-thumbs nvidia-gpui unicode-tables
@@ -45,7 +47,14 @@ fail_line='(^|[: ])FAIL[: ]'
 failed=0
 ran=0
 
-for name in $headless; do
+selected=$headless
+if [ "${1:-}" = --bench ]; then
+    selected=bench
+    for name in $headless; do
+        case $name in bench-*|field-*|strata-bench|capability-ownership|runall-rule) selected="$selected $name" ;; esac
+    done
+fi
+for name in $selected; do
     suite="tests/$name.sh"
     [ -x "$suite" ] || { printf '  %-14s FAIL   no executable at %s\n' "$name" "$suite"; failed=$((failed + 1)); continue; }
     out=$("./$suite" 2>&1)
@@ -94,7 +103,9 @@ named=""
 while IFS='|' read -r name reason; do
     [ -n "$name" ] || continue
     named="$named $name"
-    printf '  %-16s %s\n' "$name.sh" "$reason"
+    if [ "$name" != bench ] || [ "${1:-}" != --bench ]; then
+        printf '  %-16s %s\n' "$name.sh" "$reason"
+    fi
 done <<EOF
 $not_run
 EOF

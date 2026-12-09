@@ -93,7 +93,8 @@ def format_cpu(c):
 
 
 def manifest_versions(path):
-    text = open(path, encoding="utf-8").read()
+    with open(path, encoding="utf-8") as manifest:
+        text = manifest.read()
     start = text.find("## Entrants")
     block = re.search(r"```\n(.*?)```", text[start:], re.S)
     if start < 0 or not block:
@@ -104,7 +105,7 @@ def manifest_versions(path):
         fields = line.split()
         if len(fields) < 4:
             continue
-        kinds[fields[0]], versions[fields[0]] = fields[1], fields[3]
+        kinds[fields[0]], versions[fields[0]] = fields[1], folio_version(fields) if fields[0] == "folio" else fields[3]
     # Sample manifest denominator line: - thumbnailable denominator: 0, from 100000 visible entries less the 100000 above
     m = re.search(r"^- thumbnailable denominator: (\d+)", text, re.M)
     if not m:
@@ -128,7 +129,8 @@ def table(csv_path):
     if not os.path.isfile(manifest):
         die("no manifest beside the results at %s" % manifest)
     kinds, versions, thumbs = manifest_versions(manifest)
-    rows = list(csv.DictReader(open(csv_path, encoding="utf-8")))
+    with open(csv_path, encoding="utf-8") as handle:
+        rows = list(csv.DictReader(handle))
     if not rows:
         die("%s holds no rows" % csv_path)
     for col in COLS:
@@ -282,13 +284,20 @@ def resolve_flea_label(explicit, blocks, cargo_toml):
 
 
 # The full version token from the manifest, never retyped; Flea names label and sha.
+def folio_version(fields):
+    value = fields[3]
+    if fields[2] == "source":
+        return value.removeprefix("v")
+    return re.sub(r"-\d+(?:\.\d+)?$", "", value.split(":", 1)[-1])
+
+
 def section_version(entry, ent, flea_label):
     fields = ent["fields"]
     if entry in ("flea", "flea-tui") and len(fields) > 3 and fields[2] == "source":
         return "%s, source %s" % (flea_label, fields[3])
     if entry in ("flea-anchor", "flea-tui-anchor") and len(fields) > 3 and fields[2] == "source":
         return "%s, source %s" % (anchor_tag(ent), fields[3])
-    return fields[3]
+    return folio_version(fields) if entry == "folio" else fields[3]
 
 
 def section_display(entry):
@@ -877,6 +886,14 @@ def selftest():
         got_a, unknown_a = table(write_run(tmp, "a", csv_a, manifest % (entrant_a, "0")))
         failures += ["known table" for x in [(got_a, want_a), (unknown_a, [])] if x[0] != x[1]]
         check_delims("known", got_a)
+        folio_csv = head + "folio,1,500,1200,80000,0.45,0,0,1,1,1,-,0.50,-,yes,-,0.45\n"
+        for style, line in (("package", "folio gui folio 0.8.6-1"),
+                            ("source", "folio gui source v0.8.6 committed 2026-12-06 (clean)")):
+            got, unknown = table(write_run(tmp, "folio-" + style, folio_csv, manifest % (line, "0")))
+            if "| Folio | 0.8.6 | 500 ms |" not in got or unknown:
+                failures.append("folio table " + style)
+            if section_version("folio", {"fields": line.split()}, "") != "0.8.6":
+                failures.append("folio section " + style)
         entrant_b = "stall gui stall 2.0-1"
         csv_b = (head + "ghost,1,100,2000,50000,1.00,0,unmeasurable,1,1,1,-,1.60,unmeasurable,yes,-,1.00\n"
                  + "stall,1,500,-1,10000,0.40,0,5,1,1,1,-,0.50,-,yes,-,0.40\n")

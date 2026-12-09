@@ -69,6 +69,7 @@ FIXTURE_KIND=${FIXTURE_KIND:-}
 # re-derived by hand after an unrelated change is the same defect with a different constant.
 EXPECT_FILES=${EXPECT_FILES:-100000}
 DROP_THUMBS=${DROP_THUMBS:-no}
+export FOLIO_BIN=${FOLIO_BIN:-} FOLIO_SRC=${FOLIO_SRC:-} FOLIO_VIEW=${FOLIO_VIEW:-}
 export FLEA_UI="$FLEA_REPO/ui"
 export FLEA_BIN="${FLEA_BIN:-$FLEA_REPO/target/release/flea}"
 FIELD_FRONTEND=${FIELD_FRONTEND:-${FLEA_FRONTEND:-gpui}}
@@ -402,6 +403,14 @@ park_thumbs() {
     mv "$THUMBS" "$THUMBS_PARKED" || fail "could not park $THUMBS"
   fi
   THUMBS_PARKED_OK=yes
+}
+
+reset_folio_sharp() {
+  # Leave the shared thumbnail symlink intact when starting the next Folio trial.
+  [ "$DROP_THUMBS" = yes ] && [ -e "$FOLIO_CACHE/folio/sharp" ] || return 0
+  local previous_sharp
+  previous_sharp=$(mktemp -d "$TUI_CONF/folio-sharp.XXXXXX") || fail "could not isolate the previous Folio sharp cache"
+  mv -T "$FOLIO_CACHE/folio/sharp" "$previous_sharp" || fail "could not retire the previous Folio sharp cache"
 }
 
 # Only ever removes the empty tree this script made, because park_thumbs ran first.
@@ -916,11 +925,17 @@ build_entrants() {
   local strata_id=strata-stable
   local FLEA_FRONTEND=${FLEA_FRONTEND:-gpui}
   local flea_class=com.thisisgm.flea flea_comm=qs flea_token=$FLEA_UI
+  local folio_bin folio_config folio_cache folio_fixture
+  printf -v folio_bin %q "${FOLIO_BIN:-}"
+  printf -v folio_config %q "${FOLIO_CONF:-}"
+  printf -v folio_cache %q "${FOLIO_CACHE:-}"
+  printf -v folio_fixture %q "$FIXTURE"
   if [ "$FLEA_FRONTEND" = gpui ]; then flea_comm=flea-gui; flea_token=$(dirname "$FLEA_BIN")/flea-gui; fi
   # Fields: id|kind|class|comm|token|helper_comm|helper_token|command; the command holds any later pipe, and its \$TUI_DUMP_FLAG is read by each launch's eval.
   declare -ga ENTRANTS=(
     # Flea's real launcher sets prctl before exec; FLEA_UI avoids an installed shell overriding the checkout, and rows name any helper doing their work, Flea's backend or thunar's D-Bus activated tumblerd.
     "flea|gui|$flea_class|$flea_comm|$flea_token|flea|--backend|FLEA_FRONTEND=$FLEA_FRONTEND FLEA_BIN=$FLEA_BIN FLEA_UI=$FLEA_UI QML_DISK_CACHE_PATH=$FLEA_QMLCACHE XDG_STATE_HOME=$FLEA_STATE setsid nohup $FLEA_BIN --gui $FIXTURE"
+    "folio|gui|folio|folio||||XDG_CONFIG_HOME=$folio_config XDG_CACHE_HOME=$folio_cache setsid nohup $folio_bin $folio_fixture"
     "nautilus|gui|org.gnome.Nautilus|nautilus||||setsid nohup nautilus --new-window $FIXTURE"
     "thunar|gui|thunar|thunar||tumblerd||setsid nohup thunar $FIXTURE"
     "pcmanfm|gui|pcmanfm|pcmanfm||||setsid nohup pcmanfm $FIXTURE"
@@ -967,6 +982,7 @@ build_entrants
 
 # Fields: comm|token, in kill order, so clean_bench and the start-up refusal read one list and cannot drift apart.
 declare -a KILL_TARGETS=(
+  "folio|"
   "qs|$FLEA_UI"
   "flea-gui|$(dirname "${FLEA_BIN:-/nonexistent-flea-bench/flea}")/flea-gui"
   "flea|--backend"
@@ -1051,6 +1067,9 @@ validate_only() {
 # An ONLY naming the anchor without an anchor tree would silently run nothing of it.
 for one_only in "${ONLY_IDS[@]}"; do { [ "$one_only" = flea-anchor ] || [ "$one_only" = flea-tui-anchor ]; } && [ "$WITH_ANCHOR" = no ] && fail "ONLY names $one_only but ANCHOR_REPO is not a separate tree, so that arm would never launch"; done
 validate_only
+if only_has folio; then
+  FOLIO_BIN=$(python3 -B "$HARNESS_DIR/flea_bench_folio.py" binary --verify) || fail "Folio provenance refused"
+fi
 # Validate before run_order can filter absent entries out of its rotation.
 require_selected_entrants() {
   local row id kind class comm token helper helper_token command binary
@@ -1059,6 +1078,7 @@ require_selected_entrants() {
     only_has "$id" || continue
     case $id in
       flea|flea-tui) binary=$FLEA_BIN ;;
+      folio) binary=$FOLIO_BIN ;;
       flea-anchor|flea-tui-anchor) binary=$ANCHOR_BIN ;;
       strata-stable) binary=$STRATA_BIN ;;
       strata-nightly) binary=$STRATA_NIGHTLY_BIN ;;
@@ -1400,6 +1420,7 @@ run_one() {
     flea|flea-tui) prefetch_for "$FLEA_PREFETCH_SLOT" ;;
     flea-anchor|flea-tui-anchor) prefetch_for "$ANCHOR_PREFETCH_SLOT" ;;
   esac
+  [ "$id" != folio ] || reset_folio_sharp
   drop_caches
   drop_thumbs
   if [ "$FIELD_PROFILE" = engine ]; then sleep 3; fi
@@ -1729,6 +1750,17 @@ TUI_CONF_FS=$(LC_ALL=C.UTF-8 LANGUAGE= findmnt -no FSTYPE --target "$TUI_CONF")
 # the run materialises it. The manifest records the materialised copy, which is what actually ran.
 LC_ALL=C.UTF-8 LANGUAGE= find "$TUI_CONF" -type f -exec sed -i "s|\$XDG_CONFIG_HOME|$TUI_CONF|g" {} +
 materialize_tui_socket || fail "the copied kitty callback keeps a socket outside $TUI_CONF"
+if only_has folio; then
+  if [ -z "$FOLIO_VIEW" ]; then
+    if [ "$DROP_THUMBS" = yes ]; then FOLIO_VIEW=grid; else FOLIO_VIEW=list; fi
+  fi
+  FOLIO_CONF="$TUI_CONF/folio-config"
+  FOLIO_CACHE="$TUI_CONF/folio-cache"
+  folio_thumbnails=()
+  [ "$DROP_THUMBS" != yes ] || folio_thumbnails=("$THUMBS")
+  python3 -B "$HARNESS_DIR/flea_bench_folio.py" prepare "$FOLIO_CONF" "$FOLIO_VIEW" "$FOLIO_CACHE" "${folio_thumbnails[@]}" \
+    || fail "could not prepare Folio's private configuration and cache"
+fi
 # broot lists nothing until its first-run install question is answered (src/shell_install/state.rs), so a run with broot starts answered.
 if only_has broot && command -v broot > /dev/null 2>&1; then
   XDG_CONFIG_HOME=$TUI_CONF broot --write-default-conf "$TUI_CONF/broot" > /dev/null 2>&1 || fail "could not write broot's default configuration"
@@ -1840,7 +1872,7 @@ run_order() {
       IFS='|' read -r id row_kind _ comm _ <<< "${ENTRANTS[$i]}"
       [ "$row_kind" = "$kind" ] || continue
       only_has "$id" || continue
-      if [ "$id" = flea ] && [ "${FIELD_FRONTEND:-qml}" = gpui ]; then
+      if [ "$id" = flea ] && [ "${FIELD_FRONTEND:-gpui}" = gpui ]; then
         [ -x "$FLEA_BIN" ] && [ -x "${FLEA_BIN%/*}/flea-gui" ] || { absent+=("$i"); continue; }
       elif [ "$id" = flea-anchor ] && [ "${ANCHOR_FRONTEND:-qml}" = gpui ]; then
         [ -x "$ANCHOR_BIN" ] && [ -x "$ANCHOR_GUI" ] || { absent+=("$i"); continue; }
@@ -1852,6 +1884,8 @@ run_order() {
         [ -x "${STRATA_NIGHTLY_BIN:-}" ] || { absent+=("$i"); continue; }
       elif [ "$id" = strata-nightly-channel ]; then
         [ -x "${STRATA_NIGHTLY_CHANNEL_BIN:-}" ] || { absent+=("$i"); continue; }
+      elif [ "$id" = folio ]; then
+        [ -x "${FOLIO_BIN:-}" ] || { absent+=("$i"); continue; }
       elif [ "$id" = strata-stable ]; then
         [ -x "${STRATA_BIN:-}" ] || { absent+=("$i"); continue; }
       else
@@ -1984,7 +2018,7 @@ fi
 
 # warm jobs begin
 # Monitor mode gives each warm shell its own process group; its foreground setup children stay in that group with monitor mode off.
-if [ "${FIELD_FRONTEND:-qml}" = qml ] && only_has flea; then
+if [ "${FIELD_FRONTEND:-gpui}" = qml ] && only_has flea; then
   prefetch_for "$FLEA_PREFETCH_SLOT"
   ENTRANT_LAUNCHED=yes
   set -m
@@ -2031,6 +2065,8 @@ for RUN_INDEX in $(seq 1 "$RUNS"); do
       [ -x "${FLEA_BIN:-}" ] || fail "required entrant executable is absent: $id"
     elif [ "$id" = flea-tui-anchor ]; then
       [ -x "${ANCHOR_BIN:-}" ] || fail "required entrant executable is absent: $id"
+    elif [ "$id" = folio ]; then
+      [ -x "$FOLIO_BIN" ] || fail "required entrant executable is absent: folio"
     elif [ "$id" = strata-nightly ]; then
       [ -x "$STRATA_NIGHTLY_BIN" ] || { fail 'Strata nightly is missing'; }
     elif [ "$id" = strata-nightly-channel ]; then

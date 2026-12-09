@@ -63,7 +63,11 @@ def installed(root, b5_root, ids):
         override = os.environ.get(ident.upper().replace("-", "_") + "_BIN")
         if ident.startswith("strata") and not override:
             raise ValueError(f"{ident}: explicit B5 archive binary is required")
-        name = override or shutil.which(program)
+        if ident == "folio":
+            from flea_bench_folio import resolve
+            name = resolve(override)
+        else:
+            name = override or shutil.which(program)
         if not name:
             raise ValueError(f"installed entrant is absent: {ident}")
         binary = Path(name).resolve(strict=True)
@@ -83,6 +87,8 @@ def installed(root, b5_root, ids):
             if nightly != (ident == "strata-nightly") or re.search(r"(?:rc|alpha|beta)[.\d-]", version, re.I):
                 raise ValueError("stable and nightly require their literal release channels, not an RC")
             row.update(source="official release archive", archive=archive, release_url=archive["url"], channel=ident)
+        elif ident == "folio" and identity["version_method"] == "source":
+            row.update(source="local Folio build", build_sha=identity["source_commit"])
         elif ident != "flea-0312":
             package = versions["packages"].get(ident)
             if package is None:

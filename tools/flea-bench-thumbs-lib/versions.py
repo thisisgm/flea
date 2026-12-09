@@ -8,17 +8,34 @@ CLI = frozenset(("flea", "flea-0312", "strata-stable", "strata-nightly"))
 VERSION = re.compile(r"\d+\.\d+(?:\.\d+)?(?:[-.][A-Za-z0-9.]+)?")
 
 
-def probe(ident, binary, prefix, env, cwd):
+def probe(ident, binary, prefix, env, cwd, folio_src=None):
     commands = []
 
-    def query(argv):
+    def command(argv):
         result = subprocess.run(prefix + argv, env=env, cwd=cwd, capture_output=True, text=True, timeout=10)
-        record = dict(argv=prefix + argv, rc=result.returncode, stdout=result.stdout.strip(), stderr=result.stderr.strip())
-        commands.append(record)
+        commands.append(dict(argv=prefix + argv, rc=result.returncode, stdout=result.stdout.strip(),
+                             stderr=result.stderr.strip()))
+        return result
+
+    def query(argv):
+        result = command(argv)
+        record = commands[-1]
         if result.returncode:
             raise ValueError(f"cannot inventory {ident}: {record['stdout']} {record['stderr']}".strip())
         return record
 
+    if ident == "folio":
+        from flea_bench_folio import identity
+        info = identity(binary, folio_src, query=command)
+        if info["version_source"] == "git":
+            return dict(version=info["version"].removeprefix("v"), version_output=info["version"],
+                        version_method="source", source_commit=info["commit"], folio_src=info["folio_src"],
+                        source_dirty=info["dirty"], version_commands=commands)
+        package_version = info["package_version"]
+        version = package_version.split(":", 1)[-1].rsplit("-", 1)[0]
+        return dict(version=version, version_output=info["version"], version_method="package",
+                    package_name=info["package_name"], package_version=package_version,
+                    package_url=info["package_url"], version_commands=commands)
     if ident in PACKAGED:
         owner = query(["pacman", "-Qoq", "--", str(binary)])["stdout"]
         if owner != ident:
@@ -47,6 +64,10 @@ def check(expected, actual):
     ident = expected["id"]
     if actual["version"] != expected["version"]:
         raise ValueError(f"binary differs from inventoried version: {ident}: {actual['version_output']}")
+    if ident == "folio":
+        keys = ("source_commit", "source_dirty") if actual["version_method"] == "source" else ("package_url",)
+        if any(actual[key] != expected.get(key) for key in keys):
+            raise ValueError("Folio provenance differs from inventory")
     if actual["version_method"] == "package":
         for key in ("package_name", "package_version"):
             if actual[key] != expected.get(key):

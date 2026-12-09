@@ -293,6 +293,10 @@ def product_version(binary, version_command):
 def identity(arm, argv):
     binary = os.path.realpath(argv[0]) if os.path.isabs(argv[0]) else argv[0]
     binary = shutil.which(binary) or binary
+    if arm["entrant"] == "folio":
+        from flea_bench_folio import identity as folio_identity
+        return dict(binary=os.path.realpath(binary), kernel=platform.release(),
+                    **folio_identity(binary, arm.get("folio_src")))
     version_command = [binary, "--version"]
     if arm["entrant"] == "broot":
         version_command = ["broot", "--version"]

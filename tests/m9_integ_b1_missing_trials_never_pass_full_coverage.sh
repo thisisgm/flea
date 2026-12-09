@@ -81,10 +81,10 @@ for trial_spec in tool.trial_specs(plan):
 tool.write_json(root / 'annotations.json', annotations)
 invoke('report', root)
 report = json.loads((root / 'results.json').read_text())
-assert report['gate_passed'] and len(report['rows']) == 330 and not report['pending']
+assert report['gate_passed'] and len(report['rows']) == len(tool.IDS) * 33 and not report['pending']
 assert report['gate_scope'] == 'historical-b1' and report['release_scope_complete'] is False
 assert report['entrants'] == entrants
-print('b1-consumer: accepted CLI report consumes 420 matching trials and preserves product versions')
+print(f'b1-consumer: accepted CLI report consumes {len(annotations)} matching trials and preserves product versions')
 
 path = root / 'trials/strata-nightly.raw.3/trial.json'
 original = json.loads(path.read_text())
@@ -110,7 +110,7 @@ path.rename(path.with_name('withheld.json'))
 invoke('report', root, expected=2)
 report = json.loads((root / 'results.json').read_text())
 assert not report['gate_passed'] and len(report['pending']) == 1 and report['release_scope_complete'] is False
-assert len(report['rows']) == 330
+assert len(report['rows']) == len(tool.IDS) * 33
 print('b1-consumer: missing rival trial remains explicit and cannot pass full coverage')
 fixtures = (root / 'fixtures.json').read_bytes()
 (root / 'fixtures.json').write_text('{"edited": true}')
