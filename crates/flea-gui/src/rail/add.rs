@@ -7,9 +7,14 @@ pub(super) fn paint_add(add: Rect, ink: gpui::Hsla, window: &mut Window) {
     }
 }
 
+/// Plus arm span as a fraction of the add slot.
+const ADD_SPAN: f32 = 0.75;
+
 fn add_strokes(add: Rect, scale: f32) -> [Rect; 2] {
     let weight = scale.round().max(1.);
-    let reach = ((add.width * 0.75 * scale - weight) / 2.).round().max(0.);
+    let reach = ((add.width * ADD_SPAN * scale - weight) / 2.)
+        .round()
+        .max(0.);
     let stroke_start = |center: f32| {
         // Center on a logical pixel, then round the stroke edge to a device pixel.
         let center = center.ceil() - 0.5;
