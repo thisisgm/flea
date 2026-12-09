@@ -8,6 +8,22 @@ use std::time::Duration;
 
 // How long a catalog read that raced a file replacement waits before reading again.
 const SETTLE: Duration = Duration::from_millis(50);
+// How often the worker stats its files while inotify cannot watch their folders.
+const POLL: Duration = Duration::from_millis(500);
+
+enum Signal {
+    Wake,
+    Stop,
+}
+
+// The wake thread holds a sender too, so the service stops the worker with a message, not a disconnect.
+struct Stop(mpsc::Sender<Signal>);
+
+impl Drop for Stop {
+    fn drop(&mut self) {
+        let _ = self.0.send(Signal::Stop);
+    }
+}
 
 #[derive(Clone)]
 pub struct Snapshot {
@@ -50,7 +66,7 @@ impl Drop for Closing {
 #[derive(Clone)]
 pub struct Service {
     state: Arc<Mutex<State>>,
-    _stop: Arc<mpsc::Sender<()>>,
+    _stop: Arc<Stop>,
 }
 
 impl Service {
@@ -80,6 +96,7 @@ impl Service {
         }));
         let worker_state = state.clone();
         let (stop, stopping) = mpsc::channel();
+        let waker = stop.clone();
         thread::Builder::new()
             .name("flea-catalogs".into())
             .spawn(move || {
@@ -94,6 +111,7 @@ impl Service {
                     while !catalog.sources_unchanged() {
                         match stopping.recv_timeout(SETTLE) {
                             Err(mpsc::RecvTimeoutError::Timeout) => catalog.reload(),
+                            Ok(Signal::Wake) => {}
                             _ => return,
                         }
                     }
@@ -114,13 +132,39 @@ impl Service {
                             subscriber.sender.try_send(snapshot.clone()).is_ok()
                         });
                     }
-                    loop {
-                        match stopping.recv_timeout(Duration::from_millis(500)) {
-                            Err(mpsc::RecvTimeoutError::Timeout) => {}
-                            _ => return,
-                        }
-                        if catalog.poll_changed() {
-                            break;
+                    // A reload can name other files, so the watch follows the catalog it just published.
+                    let waker = waker.clone();
+                    let mut dirs: Vec<_> =
+                        catalog.watched_dirs().into_iter().map(Into::into).collect();
+                    dirs.extend(
+                        catalog
+                            .watched_paths()
+                            .filter_map(crate::dirwake::DirWatch::file),
+                    );
+                    dirs.sort();
+                    dirs.dedup();
+                    let wake = crate::dirwake::start("catalogs", dirs, POLL, move || {
+                        waker.send(Signal::Wake).is_ok()
+                    })
+                    .map_err(|error| {
+                        eprintln!("flea-gui: catalogs wake: {error}; changes wait for the poll")
+                    })
+                    .ok();
+                    // Checked once before the first wait, so a change made before the watch was armed is not missed.
+                    // A change still settling is retried on the poll: its new files may lie in folders this
+                    // watch does not cover, such as another language's catalog.
+                    while !catalog.poll_changed() {
+                        let signal = if wake.is_some() && catalog.sources_unchanged() {
+                            stopping.recv().ok()
+                        } else {
+                            match stopping.recv_timeout(POLL) {
+                                Ok(signal) => Some(signal),
+                                Err(mpsc::RecvTimeoutError::Timeout) => Some(Signal::Wake),
+                                Err(mpsc::RecvTimeoutError::Disconnected) => None,
+                            }
+                        };
+                        if !matches!(signal, Some(Signal::Wake)) {
+                            return;
                         }
                     }
                     revision += 1;
@@ -129,7 +173,7 @@ impl Service {
         Ok((
             Self {
                 state,
-                _stop: Arc::new(stop),
+                _stop: Arc::new(Stop(stop)),
             },
             initial,
         ))

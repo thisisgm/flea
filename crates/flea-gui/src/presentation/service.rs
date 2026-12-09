@@ -82,7 +82,7 @@ pub struct Service {
 
 /// The face a launch draws until fc-match answers: gpui finds no face named `monospace` and falls to sans, so this is Omarchy's default.
 pub(super) const FALLBACK_FAMILY: &str = "JetBrainsMono Nerd Font";
-/// How often the worker stats its inputs when no folder event woke it; the hung-probe test counts its margin in these.
+/// How often the worker checks inputs during watch fallback or a pending font probe retry.
 pub(super) const TICK: Duration = Duration::from_millis(500);
 
 // How long inputs must hold still before they are read; Omarchy's swap and an editor's save each land well inside it.

@@ -41,6 +41,7 @@ fn kde_atomic_save_and_user_override_deletion_publish_each_authoritative_palette
     let mut sources = Sources::from_dirs(home, config, state);
     sources.kde_first = true;
     sources.portal_cache = None;
+    let omarchy = sources.omarchy.clone().unwrap();
     let kde = sources.inputs[KDE_GLOBALS].clone();
     let user = sources.inputs[USER_COLORS].clone();
     let palette = |ground| Theme::from_text(&format!("background='{ground}'")).background;
@@ -81,6 +82,16 @@ fn kde_atomic_save_and_user_override_deletion_publish_each_authoritative_palette
     next("#abcdef");
     fixture.check(&user).unwrap();
     std::fs::remove_file(user).unwrap();
+    next("#cad4de");
+
+    let prepared = omarchy.with_extension("prepared");
+    fixture.write(
+        &prepared.join("current/theme/colors.toml"),
+        "background='#123456'",
+    );
+    std::fs::rename(&prepared, &omarchy).unwrap();
+    next("#123456");
+    std::fs::rename(&omarchy, prepared).unwrap();
     next("#cad4de");
     drop(service);
     fixture.cleanup();
