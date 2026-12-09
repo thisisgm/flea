@@ -190,7 +190,7 @@ impl Shell {
                 if destination.granted {
                     carrying.ipc.pending.as_deref() == Some(&offer.token)
                 } else {
-                    offer.live()
+                    offer.live(&carrying.ipc.clock)
                         && carrying
                             .ipc
                             .current
@@ -231,9 +231,12 @@ impl Shell {
                 if let Some(offer) = destination.remote.as_ref().filter(|_| !destination.granted) {
                     let offer = offer.clone();
                     let token = offer.token.clone();
-                    cx.global_mut::<Carrying>().ipc.pending = Some(token.clone());
+                    let ipc = &mut cx.global_mut::<Carrying>().ipc;
+                    ipc.pending = Some(token.clone());
+                    let bus = ipc.bus.clone();
                     let grant = cx.background_executor().spawn(async move {
-                        super::carry_bus::call(offer.pid, "carryClaim", vec![offer.token])
+                        bus.call(offer.pid, "carryClaim", vec![offer.token])
+                            .await
                             .is_some_and(|reply| reply.stdout.trim() == "true")
                     });
                     let (mut destination, lift, dest) =
