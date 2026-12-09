@@ -1,4 +1,3 @@
-//! Mount the production Quick Look overlay and exercise its SVG read limits.
 //! #336's SVG raster guarantees: bounded, off the UI thread, tile-freeing, never a vector to img(path).
 use super::svg_sandbox::require_sandbox;
 use super::svg_watchdog::watchdog;
