@@ -57,6 +57,8 @@ pub struct RowFacts {
     pub depth: usize,
     pub open: bool,
     pub name: String,
+    /// True if the folder's .hidden file lists this name.
+    pub rule_hidden: bool,
     pub dir: bool,
     pub size: u64,
     pub mtime: i64,
@@ -187,6 +189,7 @@ fn row_facts(row: &Json, kinds: &[Json]) -> Result<RowFacts, String> {
             })
             .transpose()?,
         name: string(row, "n")?.to_owned(),
+        rule_hidden: row.get("h").and_then(Json::as_bool).unwrap_or(false),
         dir: row
             .get("d")
             .and_then(Json::as_bool)

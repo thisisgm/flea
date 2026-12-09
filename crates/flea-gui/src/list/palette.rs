@@ -8,6 +8,7 @@ pub struct Palette {
     pub background: Hsla,
     pub foreground: Hsla,
     pub muted: Hsla,
+    pub(crate) hidden_name: Option<Hsla>,
     pub error: Hsla,
     pub error_on_surface: Hsla,
     pub metadata: Hsla,
@@ -38,6 +39,7 @@ impl Palette {
             background,
             foreground,
             muted: roles.muted,
+            hidden_name: None,
             error: roles.error,
             error_on_surface: roles.error_on_surface,
             metadata: roles.metadata,
@@ -59,6 +61,7 @@ impl Palette {
             return self;
         }
         let lift = |ink| crate::window::glass::producers::text_ink(ink, window, cx);
+        self.hidden_name = crate::window::glass::producers::hidden_name(window, cx);
         self.foreground = lift(self.foreground);
         self.muted = lift(self.muted);
         self.metadata = lift(self.metadata);
@@ -92,6 +95,9 @@ impl Palette {
     pub fn name(&self, ink: NameInk, lifted: bool) -> Hsla {
         match (lifted, ink) {
             (true, _) | (false, NameInk::Foreground) => self.foreground,
+            (false, NameInk::Hidden) => self
+                .hidden_name
+                .unwrap_or_else(|| crate::palette::hidden_name_ink(self.muted, self.background)),
             (false, NameInk::Symlink) => self.symlink,
             (false, NameInk::Executable) => self.executable,
         }

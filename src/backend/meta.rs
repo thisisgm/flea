@@ -68,7 +68,7 @@ fn stat_pass(
 fn cached_or(base: &Path, l: &Listing, i: usize, stat: &(impl Fn(&Path, &str) -> Meta + Sync)) -> Meta {
     let name = l.name(i);
     if let Some(g) = l.gio_for(i) {
-        let target_is_dir = linked_dir(base, name, l.spans.get(i).is_some_and(|s| s.is_symlink));
+        let target_is_dir = linked_dir(base, name, l.spans.get(i).is_some_and(|s| s.is_symlink()));
         return Meta { ino: None, birth: None, size: g.size, mtime: g.mtime, mode: g.mode, target_is_dir, target: l.gio_target(g.name_off).to_string(), dev: l.base_dev };
     }
     stat(base, name)
@@ -161,7 +161,7 @@ pub fn window_rows(l: &Listing, start: usize, count: usize) -> Vec<WindowRow> {
             mtime: g.mtime,
             mode: g.mode,
             target: l.gio_target(g.name_off).to_string(),
-            is_symlink: l.spans.get(i).is_some_and(|s| s.is_symlink),
+            is_symlink: l.spans.get(i).is_some_and(|s| s.is_symlink()),
             base_dev: l.base_dev,
         }),
     }).collect()

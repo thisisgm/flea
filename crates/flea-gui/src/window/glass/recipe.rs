@@ -13,7 +13,7 @@ pub(super) fn role(color: Color) -> Hsla {
     .into()
 }
 
-pub(super) fn inks(colors: &ThemeColors, alpha: u8) -> [Hsla; 12] {
+pub(super) fn inks(colors: &ThemeColors, alpha: u8) -> [Hsla; 13] {
     let mut lifted = colors.clone();
     let material = Material::from_colors(colors, true);
     material.apply(&mut lifted, alpha);
@@ -37,6 +37,16 @@ pub(super) fn inks(colors: &ThemeColors, alpha: u8) -> [Hsla; 12] {
     ] {
         *ink = material.lift_over_washes(*ink, alpha, 4.5, &washes);
     }
+    let hidden = material.lift_over_washes(
+        lifted
+            .muted
+            .alpha(crate::palette::HIDDEN_NAME_STRENGTH)
+            .over(colors.background)
+            .quantized(),
+        alpha,
+        crate::palette::NAME_CONTRAST,
+        &[],
+    );
     // Accent fills keep the original palette; only glyph roles are strengthened here.
     lifted.accent = colors.accent;
     lifted.accentFrame = colors.accentFrame;
@@ -53,11 +63,12 @@ pub(super) fn inks(colors: &ThemeColors, alpha: u8) -> [Hsla; 12] {
         lifted.executable,
         lifted.error,
         lifted.errorOnSurface,
+        hidden,
     ]
     .map(role)
 }
 
-pub(super) fn apply(theme: &mut Theme, colors: [Hsla; 12]) {
+pub(super) fn apply(theme: &mut Theme, colors: [Hsla; 13]) {
     [
         theme.foreground,
         theme.foreground_bright,
@@ -71,10 +82,10 @@ pub(super) fn apply(theme: &mut Theme, colors: [Hsla; 12]) {
         theme.executable,
         theme.error,
         theme.error_on_surface,
-    ] = colors;
+    ] = std::array::from_fn(|index| colors[index]);
 }
 
-pub(super) fn lookup(theme: &Theme, inks: [Hsla; 12], color: Hsla) -> Hsla {
+pub(super) fn lookup(theme: &Theme, inks: [Hsla; 13], color: Hsla) -> Hsla {
     [
         (theme.foreground, inks[0]),
         (theme.foreground_bright, inks[1]),

@@ -301,3 +301,40 @@ fn creation_time_is_serialized_from_the_window_metadata_without_a_filesystem_rea
     assert_eq!(row.get("b").unwrap().as_f64(),Some(123.0));
     assert_eq!(row.get("m").unwrap().as_f64(),Some(999.0));
 }
+
+#[test]
+fn dot_hidden_rules_mark_rows_and_peeks_when_shown() {
+    use flea::bytename::ExactText as _;
+
+    let root = super::super::testdir::TestDir::new("hidden-name-rows");
+    root.file(".hidden", "quiet.txt\n");
+    root.file("quiet.txt", "");
+    root.file("visible.txt", "");
+    let path = root.path().exact_text();
+    let (listing, _) = super::super::scan::scan(&path, true).unwrap();
+    let (metas, ms) = super::super::meta::stat_range(root.path(), &listing, 0, listing.len());
+    let (mime, icons, aliases, thumbs, mut kinds) = dbs();
+    let line = rows_line(
+        root.path(),
+        &listing,
+        &metas,
+        Window { start: 0, ms },
+        Services { mime: &mime, icons: &icons, aliases: &aliases, thumbs: &thumbs, kinds: &mut kinds },
+    );
+    let peek = super::super::peek::peek_line(
+        &path, 8, true, super::super::peek::Order::wire(false, None, false).unwrap(), "", &mime, &icons,
+    );
+    for reply in [line, peek] {
+        let document = flea::jsondoc::parse(&reply).unwrap();
+        let rows = document.get("rows").unwrap().as_array().unwrap();
+        let flag = |name| {
+            rows.iter()
+                .find(|row| row.get("n").and_then(flea::jsondoc::Json::as_str) == Some(name))
+                .unwrap()
+                .get("h")
+                .and_then(flea::jsondoc::Json::as_bool)
+        };
+        assert_eq!(flag("quiet.txt"), Some(true), "{reply}");
+        assert_eq!(flag("visible.txt"), None, "{reply}");
+    }
+}

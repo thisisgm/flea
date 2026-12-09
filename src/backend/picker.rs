@@ -349,7 +349,7 @@ pub fn filter_listing(listing: &mut Listing, db: &Db, line: &str) {
     // Keep every symlink: d_type identifies links without statting their targets outside the viewport.
     listing.spans.retain(|span| {
         span.is_dir
-            || span.is_symlink
+            || span.is_symlink()
             || matches(
                 &names[span.off as usize..span.off as usize + span.len as usize],
                 &globs,

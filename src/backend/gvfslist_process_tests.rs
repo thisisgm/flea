@@ -143,7 +143,7 @@ fn a_successful_gio_run_builds_the_listing_and_its_cache() {
     assert_eq!((l.name(0), l.name(1), l.name(2)), ("a.txt", "sub", "l"));
     assert!(l.is_dir(1) && !l.is_dir(0) && !l.is_dir(2));
     assert!(
-        l.spans[2].is_symlink,
+        l.spans[2].is_symlink(),
         "the symlink bit rides in the span like the readdir path"
     );
     let cached = l.gio_for(2).expect("every row is cached by offset");
@@ -174,7 +174,7 @@ fn a_gio_run_reporting_unix_mode_caches_real_modes() {
         "the link's own 0o120777"
     );
     assert!(
-        l.spans[1].is_symlink,
+        l.spans[1].is_symlink(),
         "the symlink bit still rides in the span"
     );
     assert_eq!(

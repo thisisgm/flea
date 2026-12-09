@@ -357,8 +357,8 @@ fn tree_outline_a_link_inside_an_open_folder_stays_a_link_through_a_sort() {
     every.sort();
     assert_eq!((names[0], every), ("A", vec!["A", "A/link", "A/plain", "A/target"]), "rows keep their full names under their parent");
     let link = names.iter().position(|&name| name == "A/link").unwrap();
-    assert!(listing.spans[link].is_symlink, "the copied row keeps the link bit through expand and the group sort");
-    assert!(!listing.spans[names.iter().position(|&name| name == "A/plain").unwrap()].is_symlink);
+    assert!(listing.spans[link].is_symlink(), "the copied row keeps the link bit through expand and the group sort");
+    assert!(!listing.spans[names.iter().position(|&name| name == "A/plain").unwrap()].is_symlink());
 }
 
 #[path = "tree_outline_request_tests.rs"]

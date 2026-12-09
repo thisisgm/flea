@@ -33,6 +33,7 @@ fn repo(path: &str) -> PathBuf {
 
 fn ql_svg() -> Subject {
     Subject {
+        hidden: false,
         name: "mark.svg".into(),
         icon: "image-x-generic".into(),
         mode: 0o100644,

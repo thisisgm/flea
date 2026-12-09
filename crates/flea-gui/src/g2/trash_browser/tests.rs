@@ -93,6 +93,7 @@ pub(super) fn ink() -> Ink {
     let theme = Theme::default();
     let foreground = theme.foreground;
     let palette = Palette {
+        hidden_name: None,
         background: theme.background,
         foreground,
         muted: foreground.opacity(0.65),

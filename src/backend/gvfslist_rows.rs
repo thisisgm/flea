@@ -14,6 +14,7 @@ pub struct GvfsRow {
     pub name: String,
     pub is_dir: bool,
     pub is_symlink: bool,
+    rule_hidden: bool,
     pub size: u64,
     pub mtime: i64,
     pub target: String,
@@ -152,13 +153,15 @@ fn parse_row(
             .parse::<u32>()
             .ok()
     });
-    if hidden_names.is_some_and(|names| names.contains(&name)) {
+    let rule_hidden = hidden_names.is_some_and(|names| names.contains(&name));
+    if !hidden && rule_hidden {
         return Ok(None);
     }
     Ok(Some(GvfsRow {
         name: String::from_utf8_lossy(&name).into_owned(),
         is_dir,
         is_symlink,
+        rule_hidden,
         size,
         mtime,
         target,
@@ -212,7 +215,7 @@ pub(crate) fn build_listing_before(
     let path = flea::bytename::text_path(path);
     let base_dev = std::fs::metadata(&path).map(|m| m.dev()).unwrap_or(0);
     // Load rules before inserting rows so the filter sees raw names and the cache has no hidden rows.
-    let hidden_names = if !hidden && text.lines().any(is_rule_row) {
+    let hidden_names = if text.lines().any(is_rule_row) {
         read_rules(&path, deadline)
     } else {
         None
@@ -233,6 +236,9 @@ pub(crate) fn build_listing_before(
         let Some(index) = l.push_entry(&row.name, row.is_dir, row.is_symlink) else {
             continue;
         };
+        if row.rule_hidden {
+            l.spans[index].mark_hidden();
+        }
         let name_off = l.spans[index].off;
         l.gio_meta.push(GioMeta {
             name_off,

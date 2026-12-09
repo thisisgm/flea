@@ -51,6 +51,7 @@ fn quick_look_text_wheel_moves_by_text_rows(cx: &mut TestAppContext) {
     look.update(cx, |look, cx| {
         look.open(
             Subject {
+                hidden: false,
                 name: "notes.txt".into(),
                 icon: "text-plain".into(),
                 mode: 0o100644,

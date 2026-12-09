@@ -168,8 +168,19 @@ impl TrackElement {
                             }
                             let name = prepared.name_for(chevron, cursor);
                             let name_x = left + px(geometry.name_x);
-                            inks.name =
-                                crate::window::glass::producers::text_ink(inks.name, window, cx);
+                            use crate::window::glass::producers;
+                            inks.name = if !prepared.hidden {
+                                producers::text_ink(inks.name, window, cx)
+                            } else if focus.plate(&palette, view.slot, *index, lifted).is_some() {
+                                producers::text_ink(palette.foreground, window, cx)
+                            } else {
+                                producers::listing_hidden_name(
+                                    palette.muted,
+                                    palette.background,
+                                    window,
+                                    cx,
+                                )
+                            };
                             paint_line(name, name_x, top, self.band, inks.name, window);
                             let mut name_width = f32::from(name.line().width);
                             if let Some(location) = prepared.location.as_ref() {

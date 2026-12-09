@@ -42,6 +42,7 @@ const ANY_EXECUTE_BIT: u32 = 0o111;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NameInk {
     Foreground,
+    Hidden,
     Symlink,
     Executable,
 }
@@ -50,9 +51,25 @@ pub fn is_symlink(mode: u32) -> bool {
     mode & S_IFMT == S_IFLNK
 }
 
-/// Row.qml nameColor(): a link, then a folder, then an executable file the mount reports real modes for.
+/// Only the filename can make a path-named row a dotfile.
+pub(crate) fn is_hidden_name(name: &str) -> bool {
+    let leaf = name
+        .trim_end_matches('/')
+        .rsplit('/')
+        .next()
+        .unwrap_or(name);
+    leaf.starts_with('.') && leaf != "." && leaf != ".."
+}
+
+pub(crate) fn is_hidden_row(row: &RowFacts) -> bool {
+    row.rule_hidden || is_hidden_name(&row.name)
+}
+
+/// Hidden names take precedence over the link and executable roles.
 pub fn name_ink(row: &RowFacts) -> NameInk {
-    if is_symlink(row.mode) {
+    if is_hidden_row(row) {
+        NameInk::Hidden
+    } else if is_symlink(row.mode) {
         NameInk::Symlink
     } else if row.dir {
         NameInk::Foreground

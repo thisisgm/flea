@@ -153,9 +153,11 @@ pub(super) fn scan_raw(path: &str, hidden: bool, l: &mut Listing) -> Result<(), 
         if name == "." || name == ".." {
             continue;
         }
-        if !hidden && name.starts_with('.') {
+        if name.starts_with('.') {
             has_dot_hidden |= name == dot_hidden::NAME;
-            continue;
+            if !hidden {
+                continue;
+            }
         }
         // corner: typeless entries resolve by fstatat on the open dir fd, so the order is built on true types.
         let (is_dir, is_link) = if dtype == DT_UNKNOWN {
@@ -167,9 +169,14 @@ pub(super) fn scan_raw(path: &str, hidden: bool, l: &mut Listing) -> Result<(), 
     };
     if code == 0 && has_dot_hidden {
         if let Some(hidden_names) = dot_hidden::read_at(fd) {
-            l.spans.retain(|span| {
+            l.spans.retain_mut(|span| {
                 let name = &l.names[span.off as usize..span.off as usize + span.len as usize];
-                !hidden_names.contains(flea::bytename::text_name(name).as_bytes())
+                if hidden_names.contains(flea::bytename::text_name(name).as_bytes()) {
+                    span.mark_hidden();
+                    hidden
+                } else {
+                    true
+                }
             });
         }
     }

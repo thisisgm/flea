@@ -22,7 +22,7 @@ pub struct Inputs {
     pub pins_opaque: bool,
     pub wanted_alpha: u8,
     pub wanted_list_alpha: u8,
-    pub chrome_inks: Option<[gpui::Hsla; 12]>,
+    pub chrome_inks: Option<[gpui::Hsla; 13]>,
 }
 
 impl Default for Inputs {

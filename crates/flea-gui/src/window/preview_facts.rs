@@ -38,6 +38,15 @@ pub(crate) fn line_ink(roles: &crate::list::Palette) -> gpui::Hsla {
 }
 
 impl SelectionPreview {
+    pub(crate) fn name_ink(&self, frame: &Frame, roles: &crate::list::Palette) -> gpui::Hsla {
+        let ink = if frame.kind != Kind::Multi && crate::row::is_hidden_row(&frame.subject.row) {
+            crate::row::NameInk::Hidden
+        } else {
+            crate::row::NameInk::Foreground
+        };
+        roles.name(ink, false)
+    }
+
     /// cols-preview-video.html: an 18 px fact row at caption 12, the name's 20 px line at body 14.
     pub(crate) fn fact_row(&self) -> (f32, f32) {
         (

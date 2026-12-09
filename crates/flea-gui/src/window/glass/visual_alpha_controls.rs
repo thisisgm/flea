@@ -215,3 +215,20 @@ fn glass_rail_highlight_fills_keep_the_original_palette(cx: &mut TestAppContext)
         fixture.cleanup();
     }
 }
+
+#[test]
+fn hidden_names_keep_aa_after_fading_the_lifted_mute() {
+    use flea::theme::Material;
+
+    let core = flea::theme::Theme::resolve(LATTE, "", "", None, "monospace");
+    let material = Material::from_colors(&core.colors, true);
+    let inputs = crate::window::glass::Inputs::resolve(LATTE, "", "", false, true);
+    let inks = inputs.chrome_inks.unwrap();
+    let quiet = crate::palette::color(inks[12]).quantized();
+    let primary = crate::palette::color(inks[0]).quantized();
+    assert_eq!(quiet.a, 1.);
+    let contrast = material.worst(quiet, inputs.wanted_list_alpha);
+    println!("Latte glass: {} = {contrast:.6}:1", quiet.hex());
+    assert!(contrast >= 4.5);
+    assert!(contrast < material.worst(primary, inputs.wanted_list_alpha));
+}

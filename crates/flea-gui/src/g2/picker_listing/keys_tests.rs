@@ -42,6 +42,7 @@ fn landed() -> Listing {
         0,
         vec![
             RowFacts {
+                rule_hidden: false,
                 listing_index: None,
                 source: None,
                 depth: 0,
@@ -60,6 +61,7 @@ fn landed() -> Listing {
                 tags: None,
             },
             RowFacts {
+                rule_hidden: false,
                 listing_index: None,
                 source: None,
                 depth: 0,

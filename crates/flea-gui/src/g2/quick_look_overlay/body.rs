@@ -123,6 +123,7 @@ impl Body {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Subject {
     pub name: String,
+    pub hidden: bool,
     pub icon: String,
     pub mode: u32,
     pub state: State,

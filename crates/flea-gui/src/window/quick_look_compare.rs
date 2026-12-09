@@ -156,6 +156,7 @@ impl Shell {
         let title = compare::title(compare::leaf(&a), compare::leaf(&b), None, &catalog);
         let subject = Subject {
             name: compare::leaf(&a).into(),
+            hidden: false,
             icon: if mark.icon.is_empty() {
                 "text-x-generic".into()
             } else {

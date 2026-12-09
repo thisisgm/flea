@@ -249,6 +249,7 @@ impl QuickLook {
             Body::Text { lines, count } => {
                 let name = Name {
                     text: &subject.name,
+                    hidden: subject.hidden,
                     tail: Some((count, look.muted)),
                 };
                 let mut parts = vec![bar::bar(mark_of, name, None, false, look, self, cx)];
@@ -297,6 +298,7 @@ impl QuickLook {
                 let (glyph, mark_ink, ink, top) = if *error {
                     let name = Name {
                         text: &subject.name,
+                        hidden: subject.hidden,
                         tail: None,
                     };
                     parts.push(bar::bar(mark_of, name, None, true, look, self, cx));
@@ -311,6 +313,7 @@ impl QuickLook {
             Body::Diff { title, copy, rows } => {
                 let name = Name {
                     text: title,
+                    hidden: false,
                     tail: None,
                 };
                 let head = bar::bar(mark_of, name, Some(copy), false, look, self, cx);

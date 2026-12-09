@@ -21,6 +21,13 @@ impl Row<'_> {
         }
     }
 
+    fn hidden(&self) -> bool {
+        match self {
+            Self::Peek(row) => row.rule_hidden || row::is_hidden_name(&row.name),
+            Self::Listing(row) => row::is_hidden_row(row),
+        }
+    }
+
     pub fn dir(&self) -> bool {
         match self {
             Self::Peek(row) => row.dir,
@@ -69,6 +76,7 @@ pub struct Prepared {
     pub location_label: String,
     pub mark: Mark,
     pub dir: bool,
+    pub hidden: bool,
     matches: [Option<MatchedName>; 2],
 }
 
@@ -285,6 +293,7 @@ fn prepare(
         size_label: size_label.unwrap_or_default(),
         mark: row.mark(shaping.languages),
         dir: row.dir(),
+        hidden: row.hidden(),
         matches: [plain_match, chevron_match],
     }
 }

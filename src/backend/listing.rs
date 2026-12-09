@@ -30,7 +30,24 @@ pub struct Span {
     pub off: u32,
     pub len: u16,
     pub is_dir: bool,
-    pub is_symlink: bool,
+    flags: u8,
+}
+
+impl Span {
+    const SYMLINK: u8 = 1;
+    const HIDDEN: u8 = 2;
+
+    pub fn is_symlink(self) -> bool {
+        self.flags & Self::SYMLINK != 0
+    }
+
+    pub fn rule_hidden(self) -> bool {
+        self.flags & Self::HIDDEN != 0
+    }
+
+    pub fn mark_hidden(&mut self) {
+        self.flags |= Self::HIDDEN;
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -76,7 +93,7 @@ impl Listing {
             off,
             len,
             is_dir,
-            is_symlink,
+            flags: u8::from(is_symlink) * Span::SYMLINK,
         });
         Some(self.spans.len() - 1)
     }
@@ -117,7 +134,7 @@ impl Listing {
     // The first row that is a plain file, never a folder, symlink or special file a gvfs row names by its mode.
     pub fn first_plain_file(&self) -> Option<&str> {
         (0..self.len())
-            .find(|&i| !self.spans[i].is_dir && !self.spans[i].is_symlink && self.gio_for(i).is_none_or(|m| m.mode & S_IFMT == S_IFREG))
+            .find(|&i| !self.spans[i].is_dir && !self.spans[i].is_symlink() && self.gio_for(i).is_none_or(|m| m.mode & S_IFMT == S_IFREG))
             .map(|i| self.name(i))
     }
 

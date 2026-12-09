@@ -81,6 +81,7 @@ fn codeicons_language_columns_peek_uses_setting_without_relisting() {
 #[test]
 fn codeicons_language_quick_look_header_keeps_language_and_symlink_identity() {
     let mut subject = Subject {
+        hidden: false,
         name: "main.rs".into(),
         icon: "text-plain".into(),
         mode: 0o100644,

@@ -210,7 +210,7 @@ impl QuickLook {
         let chrome = doc.chrome(&i18n, cx);
         let bar = chrome::bar(
             subject.mark_with_languages(self.languages),
-            &subject.name,
+            subject,
             &chrome,
             !doc.framed(cx),
             look,

@@ -12,6 +12,7 @@ use gpui::{
 /// What the bar names after the mark.
 pub struct Name<'a> {
     pub text: &'a str,
+    pub hidden: bool,
     /// The muted count ("4 lines") or the link's metadata-ink target ("→ photo.png").
     pub tail: Option<(&'a str, Hsla)>,
 }
@@ -55,6 +56,11 @@ pub(super) fn name_parts(
     look: &Look,
     observations: &super::observations::Shared,
 ) -> Vec<AnyElement> {
+    let ink = if name.hidden {
+        crate::palette::hidden_name_ink(look.muted, look.surface)
+    } else {
+        look.foreground
+    };
     let mut parts = vec![div()
         .relative()
         .child(super::observations::bounds(
@@ -65,7 +71,7 @@ pub(super) fn name_parts(
         .overflow_hidden()
         .whitespace_nowrap()
         .text_ellipsis_middle()
-        .text_color(look.foreground)
+        .text_color(ink)
         .child(SharedString::from(
             flea::bytename::display(name.text).into_owned(),
         ))

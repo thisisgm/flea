@@ -77,7 +77,7 @@ fn the_first_plain_file_skips_folders_symlinks_and_special_files() {
     l.push("bin", true);
     l.push("pipe", false);
     l.push("link", false);
-    l.spans[2].is_symlink = true;
+    l.spans[2].flags |= Span::SYMLINK;
     l.push("notes.txt", false);
     l.gio_meta.push(GioMeta {
         name_off: l.spans[1].off,

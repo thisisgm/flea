@@ -71,16 +71,33 @@ pub(crate) fn chrome_theme(window: &Window, cx: &App) -> Theme {
     theme
 }
 
+fn glass_inks(theme: &Theme, window: &Window, cx: &App) -> Option<[Hsla; 13]> {
+    if requested(window, cx) < 1. && theme.glass.automatic && theme.glass.mode == Mode::Glassy {
+        theme.glass.chrome_inks
+    } else {
+        None
+    }
+}
+
 /// Resolve glyph ink independently from fills, including selected-row washes.
 pub(crate) fn text_ink(color: Hsla, window: &Window, cx: &App) -> Hsla {
     let theme = cx.try_global::<Theme>().copied().unwrap_or_default();
-    if requested(window, cx) >= 1. || !theme.glass.automatic || theme.glass.mode != Mode::Glassy {
-        return color;
+    glass_inks(&theme, window, cx).map_or(color, |inks| super::recipe::lookup(&theme, inks, color))
+}
+
+pub(crate) fn hidden_name(window: &Window, cx: &App) -> Option<Hsla> {
+    let theme = cx.try_global::<Theme>()?;
+    glass_inks(theme, window, cx).map(|inks| inks[12])
+}
+
+pub(crate) fn listing_hidden_name(muted: Hsla, ground: Hsla, window: &Window, cx: &App) -> Hsla {
+    let theme = cx.try_global::<Theme>().copied().unwrap_or_default();
+    if muted == theme.muted && ground == theme.background {
+        if let Some(ink) = hidden_name(window, cx) {
+            return ink;
+        }
     }
-    let Some(inks) = theme.glass.chrome_inks else {
-        return color;
-    };
-    super::recipe::lookup(&theme, inks, color)
+    crate::palette::hidden_name_ink(muted, ground)
 }
 
 pub(crate) fn color(owner: Producer, mut color: Hsla, window: &Window, cx: &App) -> Hsla {

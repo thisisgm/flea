@@ -107,6 +107,37 @@ pub(crate) fn forget_inherited() {
     INHERITED_RESOLVES.set(0);
 }
 
+pub(crate) fn color(ink: Hsla) -> flea::theme::Color {
+    let ink = Rgba::from(ink);
+    flea::theme::Color::rgb(ink.r.into(), ink.g.into(), ink.b.into()).alpha(ink.a.into())
+}
+
+pub(crate) const NAME_CONTRAST: f64 = 4.5;
+pub(crate) const HIDDEN_NAME_STRENGTH: f64 = 0.65;
+
+/// Resolve an opaque ink so the contrast floor applies to the actual text colour.
+pub(crate) fn hidden_name_ink(muted: Hsla, ground: Hsla) -> Hsla {
+    let key = (muted, ground);
+    if let Some((cached, ink)) = HIDDEN_NAME.get() {
+        if cached == key {
+            return ink;
+        }
+    }
+    let ground = color(ground).quantized();
+    let faded = color(muted)
+        .alpha(HIDDEN_NAME_STRENGTH)
+        .over(ground)
+        .quantized();
+    let ink = role(flea::theme::ensure_ratio(faded, ground, NAME_CONTRAST));
+    HIDDEN_NAME.set(Some((key, ink)));
+    ink
+}
+
+type HiddenName = Option<((Hsla, Hsla), Hsla)>;
+thread_local! {
+    static HIDDEN_NAME: std::cell::Cell<HiddenName> = const { std::cell::Cell::new(None) };
+}
+
 fn role(color: flea::theme::Color) -> Hsla {
     Rgba {
         r: color.r as f32,
