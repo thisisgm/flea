@@ -145,6 +145,7 @@ impl Session {
         let tags_landed = self.tags.poll_read();
         if !done {
             return tags_landed
+                || self.early_hold_due()
                 || (self.standing_while_walking
                     && self.held.is_none()
                     && self.batch_due()

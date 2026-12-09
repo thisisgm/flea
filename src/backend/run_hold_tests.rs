@@ -4,6 +4,9 @@ use crate::backend::testdir::TestDir;
 
 const WIRE_DEADLINE: Duration = Duration::from_secs(30);
 
+#[path = "run_adaptive_hold_tests.rs"]
+mod adaptive;
+
 // One backend over a sandbox, driven line by line the way the loop drives it, with the walk parked at its last directory.
 struct Wire {
     tb: Tables,
@@ -33,6 +36,10 @@ impl Wire {
         }
         d.file("docs/bench-notes.txt", "");
         d.file("bench.txt", "");
+        Wire::parked_fixture(d)
+    }
+
+    fn parked_fixture(d: &TestDir) -> Wire {
         let root = d.path().to_str().expect("the sandbox path is utf-8").to_string();
         let tb = Tables::load();
         let (events, events_rx) = crate::backend::events::channel::<Event>();

@@ -58,7 +58,7 @@ pub(super) fn open_directory(
     }
     let mut subdirs = Vec::new();
     let pushed = scanned.publish(&mut index, hidden, &mut subdirs);
-    probes.indexed.store(index.len(), Ordering::Relaxed);
+    probes.publish_indexed(index.len());
     pushed.then_some(subdirs)
 }
 

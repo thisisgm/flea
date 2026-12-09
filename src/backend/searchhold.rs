@@ -1,7 +1,7 @@
-// A query asked while the session walk runs waits up to the listing swap's cap for the walk to land; see docs/protocol.md "searchquery".
+// A query waits for the walk to land, cross the large-walk threshold, or reach the listing swap's cap.
 use crate::backend::events::Event;
 use crate::backend::searchreq::{emit_session_answer, Answer};
-use crate::backend::searchsession::Session;
+use crate::backend::searchsession::{Session, WalkScores};
 use crate::backend::state::{State, Tables};
 use crate::backend::thumbs::Pool;
 use std::io::Write;
@@ -10,12 +10,18 @@ use std::time::{Duration, Instant};
 
 // The listing swap's cap, ui/js/Swap.js HOLD_MS, so a key waits no longer for a walk than a folder waits for a listing.
 pub(crate) const HOLD: Duration = Duration::from_millis(150);
+// Keep walks of up to 100,000 rows eligible for one settled answer.
+pub(crate) const EARLY_RELEASE_INDEXED: usize = 100_001;
+const EMPTY_RETRY_ROWS: usize = 50_000;
 
 // The newest query asked while the walk runs, not yet answered; the session's `hold_until` is its cap.
 pub(crate) struct Held {
     pub gen: usize,
     pub query: String,
     pub count: usize,
+    retry_at: usize,
+    scores: Option<WalkScores>,
+    scored: usize,
 }
 
 impl Session {
@@ -31,8 +37,12 @@ impl Session {
             panic!("injected panic after index mutation");
         }
         let now = Instant::now();
-        // An empty query answers the folder's own listing, and past the cap the walk is a slow source drawn from at once.
-        if query.is_empty() || !self.walking() || self.announced || self.hold_until.is_some_and(|until| until <= now) {
+        // An empty query answers the folder's listing. At the cap the partial index answers at once.
+        if query.is_empty()
+            || !self.walking()
+            || self.announced
+            || self.hold_until.is_some_and(|until| until <= now)
+        {
             self.held = None;
             return self.query(gen, query, count);
         }
@@ -46,14 +56,64 @@ impl Session {
                 let _ = timer.send(Event::SearchHeld);
             });
         }
-        self.held = Some(Held { gen, query: query.to_string(), count });
+        self.held = Some(Held {
+            gen,
+            query: query.to_string(),
+            count,
+            retry_at: EARLY_RELEASE_INDEXED,
+            scores: None,
+            scored: 0,
+        });
+        if self.early_hold_due() {
+            return self.answer_held();
+        }
         None
     }
 
-    // The held query answered now: from the whole index once the walk landed, from the partial one past the cap.
+    pub(crate) fn early_hold_due(&self) -> bool {
+        self.walking()
+            && self
+                .held
+                .as_ref()
+                .is_some_and(|held| self.probes.hold_wake_due(held.retry_at))
+    }
+
+    // Answer from the whole index on landing, or from the partial index on early release or at the cap.
     pub(crate) fn answer_held(&mut self) -> Option<Answer> {
-        let held = self.held.take()?;
-        self.query(held.gen, &held.query, held.count)
+        let mut held = self.held.take()?;
+        let early = self.walking()
+            && !self.announced
+            && self.hold_until.is_some_and(|until| Instant::now() < until);
+        if !early && held.scores.is_none() {
+            return self.query(held.gen, &held.query, held.count);
+        }
+        if early && !self.probes.hold_wake_due(held.retry_at) {
+            self.held = Some(held);
+            return None;
+        }
+
+        // An empty preview keeps the published answer and its scroll and scoring state live.
+        let rest = self.pending_rest.take();
+        std::mem::swap(&mut self.walk_scores, &mut held.scores);
+        std::mem::swap(&mut self.scored_len, &mut held.scored);
+        let matched = self.matched_index_len;
+        let published = std::mem::replace(&mut self.last_query, held.query.clone());
+        self.tags.arm();
+        let answer = self.answer_walked(&held.query, held.count);
+        if !early || !answer.walking || answer.total != 0 {
+            return Some(self.record_answer(held.gen, &held.query, held.count, answer));
+        }
+
+        self.pending_rest = rest;
+        std::mem::swap(&mut self.walk_scores, &mut held.scores);
+        std::mem::swap(&mut self.scored_len, &mut held.scored);
+        self.matched_index_len = matched;
+        self.last_query = published;
+        held.retry_at = answer.indexed.saturating_add(EMPTY_RETRY_ROWS);
+        let _index = self.index.lock().unwrap();
+        self.probes.rearm_hold_wake(held.retry_at);
+        self.held = Some(held);
+        None
     }
 
     // A stop answers the newest query asked, so a held one becomes the standing query unanswered.

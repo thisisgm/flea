@@ -168,7 +168,17 @@ impl Session {
             return None;
         }
         self.tags.arm();
-        let mut answer = self.answer(query, count);
+        let answer = self.answer(query, count);
+        Some(self.record_answer(gen, query, count, answer))
+    }
+
+    pub(super) fn record_answer(
+        &mut self,
+        gen: usize,
+        query: &str,
+        count: usize,
+        mut answer: Answer,
+    ) -> Answer {
         answer.gen = gen;
         self.last_query = query.to_string();
         #[cfg(test)]
@@ -181,7 +191,7 @@ impl Session {
         self.standing = Some((gen, query.to_string(), count));
         self.standing_while_walking = answer.walking;
         self.last_batch = Instant::now();
-        Some(answer)
+        answer
     }
 
     // Remembers the folder count an empty query answered, so the landing line repeats it.
@@ -204,7 +214,7 @@ impl Session {
         let (gen, query, count) = self.standing.clone()?;
         // A landed rewrite stands for one re-run of a tagged query, whatever answers came between the write and the landing.
         let rewritten = self.tags.rewrite_due(&query);
-        if query.is_empty() || !(self.standing_while_walking || rewritten) {
+        if self.held.is_some() || query.is_empty() || !(self.standing_while_walking || rewritten) {
             return None;
         }
         self.standing_while_walking = false;
