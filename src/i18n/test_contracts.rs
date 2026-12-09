@@ -57,7 +57,7 @@ fn no_test_loads_the_shipped_catalog_dir() {
             "Standalone shared labels must cover every shipped locale",
         ),
         (
-            "src/i18n/locale.rs",
+            "src/i18n/locale/session_tests.rs",
             "Catalog-only zero digits match Omarchy's roster for every shipped catalog",
         ),
     ];
