@@ -1,3 +1,4 @@
+use crate::backend::searchindex::Rows;
 // Head-bounded ranking must answer, head and rest alike, exactly what scoring every row and sorting every match answers.
 use crate::backend::searchindex::{fixture_tests, rank_cmp, score_cached, Index, QueryScratch};
 use crate::backend::searchindex::family_oracle;
@@ -62,7 +63,7 @@ fn reference(session: &Session, text: &str) -> Reference {
     let rows: Vec<usize> = (0..index.len()).collect();
     let terms = crate::backend::searchtags::Tags::terms(text);
     let text = terms.text;
-    let mut raw = score_cached(&Matcher::new(&text), &rows, &index, &mut QueryScratch::default());
+    let mut raw = score_cached(&Matcher::new(&text), Rows::Subset(&rows), &index, &mut QueryScratch::default());
     // Shadow rows never show, and typo rows only when no basename holds the query exactly, as its prefix or at a word start.
     let real = raw.iter().any(|hit| tier(hit.0) <= tier(WORD));
     // An untagged answer skips the typo rows it would hide, so its match list holds none of them.

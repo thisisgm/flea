@@ -1,12 +1,16 @@
 //! The unlock card's state machine: the passphrase goes to udisksctl on stdin, and every exit leaves the drive as found.
+#[path = "unlock_mount.rs"]
+mod mount;
+
 use super::field::Field;
 use super::process::{Job, Outcome};
 use super::secret::Secret;
 use flea::ui_logic_device_rail::unlock::{
-    crypto_name, lock_argv, lock_note, mount_note, parse_mounted, parse_unlocked, refusal_note,
-    unlock_argv, unlock_failed_note, unlocked_note, unlocking_note, wrong_note,
+    crypto_name, lock_argv, lock_note, mount_note, parse_unlocked, refusal_note, unlock_argv,
+    unlock_failed_note, unlocking_note, wrong_note,
 };
 use flea::ui_logic_device_rail::Note;
+use mount::MountAttempt;
 
 /// A child an unlock card runs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -79,6 +83,7 @@ pub struct Card {
     quiet_lock: bool,
     abandon_device: String,
     abandon_label: String,
+    mount_attempt: Option<MountAttempt>,
     queued: bool,
     started: bool,
     running: [bool; 3],
@@ -224,16 +229,16 @@ impl Card {
         self.abandon_label = self.label.clone();
     }
 
-    fn refuse(&mut self, note: Note) {
+    fn refuse(&mut self, note: Note, phase: Phase) {
         self.deadline = None;
         self.stage = Stage::Idle;
         self.secret.clear();
-        self.show_refusal(note);
+        self.show_refusal(note, phase);
     }
 
-    fn show_refusal(&mut self, note: Note) {
-        self.phase = Phase::Wrong;
-        self.field.error = true;
+    fn show_refusal(&mut self, note: Note, phase: Phase) {
+        self.phase = phase;
+        self.field.error = phase == Phase::Wrong;
         self.note = Some((note, true));
         self.focus = Some(Part::Field);
     }
@@ -259,7 +264,7 @@ impl Card {
             return Vec::new();
         }
         if self.field.is_empty() {
-            self.show_refusal(wrong_note());
+            self.show_refusal(wrong_note(), Phase::Wrong);
             return Vec::new();
         }
         self.secret = self.field.take();
@@ -295,7 +300,7 @@ impl Card {
         Effect::Start(Proc::Unlock, job)
     }
 
-    /// The bound ends a queued submit or a child that never started; a slow key derivation has none.
+    /// Bound the queued submit, unlock start and filesystem probe without timing out key derivation.
     pub fn tick(&mut self, now: u64) -> Vec<Effect> {
         if self.deadline.is_none_or(|at| now < at) {
             return Vec::new();
@@ -304,13 +309,17 @@ impl Card {
         if self.queued {
             self.queued = false;
             self.secret.clear();
-            self.show_refusal(unlock_failed_note(&self.label));
+            self.show_refusal(unlock_failed_note(&self.label), Phase::Wrong);
             return Vec::new();
+        }
+        if self.stage == Stage::Mount && matches!(self.mount_attempt, Some(MountAttempt::Detect(_)))
+        {
+            return vec![Effect::Kill(Proc::Mount)];
         }
         if self.started || self.stage != Stage::Unlock {
             return Vec::new();
         }
-        self.refuse(unlock_failed_note(&self.label));
+        self.refuse(unlock_failed_note(&self.label), Phase::Wrong);
         vec![Effect::Kill(Proc::Unlock)]
     }
 
@@ -330,7 +339,7 @@ impl Card {
         self.running[proc as usize] = false;
         match proc {
             Proc::Unlock => self.unlock_exited(outcome, now),
-            Proc::Mount => self.mount_exited(outcome),
+            Proc::Mount => self.mount_exited(outcome, now),
             Proc::Lock => {
                 let mut out = self.lock_exited(outcome.code);
                 out.extend(self.start_queued(now));
@@ -354,52 +363,15 @@ impl Card {
             return Vec::new();
         }
         if outcome.code != 0 {
-            self.refuse(refusal_note(&outcome.stderr, &self.label));
+            self.refuse(refusal_note(&outcome.stderr, &self.label), Phase::Wrong);
             return Vec::new();
         }
         let mapped = parse_unlocked(&outcome.stdout);
         if mapped.is_empty() {
-            self.refuse(wrong_note());
+            self.refuse(wrong_note(), Phase::Wrong);
             return Vec::new();
         }
-        self.stage = Stage::Mount;
-        self.running[Proc::Mount as usize] = true;
-        let argv = ["udisksctl", "mount", "--block-device", &mapped]
-            .iter()
-            .map(|s| s.to_string())
-            .collect();
-        vec![Effect::Start(Proc::Mount, Job::c_locale(argv))]
-    }
-
-    fn mount_exited(&mut self, outcome: &Outcome) -> Vec<Effect> {
-        if self.stage == Stage::Abandon {
-            let (device, label) = (self.abandon_device.clone(), self.abandon_label.clone());
-            return vec![self.lock_container(false, &device, &label)];
-        }
-        if self.stage != Stage::Mount {
-            return Vec::new();
-        }
-        let folder = if outcome.code == 0 {
-            parse_mounted(&outcome.stdout)
-        } else {
-            String::new()
-        };
-        if folder.is_empty() {
-            return vec![self.lock_container(true, "", "")];
-        }
-        let label = self.label.clone();
-        let note = unlocked_note(&label);
-        self.stage = Stage::Idle;
-        self.field.clear();
-        self.opened = false;
-        vec![
-            Effect::Closed,
-            Effect::Unlocked {
-                path: folder,
-                label,
-                note,
-            },
-        ]
+        vec![self.start_mount(mapped)]
     }
 
     fn lock_exited(&mut self, code: i32) -> Vec<Effect> {
@@ -407,7 +379,8 @@ impl Card {
         if self.stage == Stage::Relock {
             if self.opened && !quiet {
                 let label = self.lock_label.clone();
-                self.refuse(mount_note(&label));
+                self.field.clear();
+                self.refuse(mount_note(&label), Phase::Typing);
             } else {
                 self.stage = Stage::Idle;
             }

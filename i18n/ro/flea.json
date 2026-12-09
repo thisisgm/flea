@@ -2008,6 +2008,7 @@
   "send.providers.airdrop_unfinished": "AirDrop nu a putut termina transferul.",
   "send.providers.airdrop_reason": "AirDrop · %1",
   "send.providers.airdrop_radio_failed": "AirDrop nu a putut fi activat.",
+  "send.providers.airdrop_wifi_lost": "Wi-Fi nu s-a reconectat.",
   "send.providers.airdrop_asks": "%1 vrea să trimită %2",
   "send.providers.airdrop_accept": "Acceptă",
   "send.providers.airdrop_decline": "Refuză",

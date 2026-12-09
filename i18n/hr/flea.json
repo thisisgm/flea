@@ -2008,6 +2008,7 @@
   "send.providers.airdrop_unfinished": "AirDrop nije mogao dovršiti prijenos.",
   "send.providers.airdrop_reason": "AirDrop · %1",
   "send.providers.airdrop_radio_failed": "AirDrop se nije mogao uključiti.",
+  "send.providers.airdrop_wifi_lost": "Wi-Fi se nije ponovno povezao.",
   "send.providers.airdrop_asks": "%1 želi poslati %2",
   "send.providers.airdrop_accept": "Prihvati",
   "send.providers.airdrop_decline": "Odbij",

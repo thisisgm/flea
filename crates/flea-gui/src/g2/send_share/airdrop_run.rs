@@ -66,6 +66,14 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        // Outside tests the radio runs under its handback, a process of its own that gives Wi-Fi back even after a quit.
+        #[cfg(not(test))]
+        let argv = if matches!(proc, Proc::Radio) {
+            let body = self.locale.catalog.tr("send.providers.airdrop_wifi_lost");
+            super::airdrop_handback::argv("/proc/self/exe", &body, argv)
+        } else {
+            argv
+        };
         let mut command = Command::new(&argv[0]);
         command
             .args(&argv[1..])
@@ -73,7 +81,8 @@ impl Shell {
             .stdout(Stdio::null())
             .stderr(Stdio::null());
         match proc {
-            Proc::Radio => command.stderr(Stdio::piped()),
+            // Handback stdout logs Wi-Fi retries after Flea quits, and stderr reports owly's exit before the wrapper ends.
+            Proc::Radio => command.stdout(std::io::stderr()).stderr(Stdio::piped()),
             Proc::Browse => command.stdout(Stdio::piped()),
             Proc::Receive => command
                 .stdin(Stdio::piped())
@@ -83,6 +92,9 @@ impl Shell {
         // Ok carries one line of the run's output and Err its exit code, -1 when it never started or died on a signal.
         let (lines, heard) = async_channel::unbounded::<Result<String, i32>>();
         let run = self.menu.providers.airdrop_pids.claim(proc, generation);
+        if argv.get(1).map(String::as_str) == Some(super::airdrop_handback::FLAG) {
+            super::airdrop_pids::takes_cut(&run);
+        }
         let catalog = self.locale.catalog.clone();
         // The spawn and every read and wait run on this thread, never the window's.
         std::thread::spawn(move || {

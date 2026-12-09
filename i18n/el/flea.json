@@ -1922,6 +1922,7 @@
   "send.providers.airdrop_unfinished": "Το AirDrop δεν μπόρεσε να ολοκληρώσει τη μεταφορά.",
   "send.providers.airdrop_reason": "AirDrop · %1",
   "send.providers.airdrop_radio_failed": "Το AirDrop δεν μπόρεσε να ενεργοποιηθεί.",
+  "send.providers.airdrop_wifi_lost": "Το Wi-Fi δεν συνδέθηκε ξανά.",
   "send.providers.airdrop_asks": "%1 θέλει να στείλει %2",
   "send.providers.airdrop_accept": "Αποδοχή",
   "send.providers.airdrop_decline": "Απόρριψη",

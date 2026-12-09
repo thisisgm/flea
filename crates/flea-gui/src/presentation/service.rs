@@ -82,7 +82,7 @@ pub struct Service {
 
 /// The face a launch draws until fc-match answers: gpui finds no face named `monospace` and falls to sans, so this is Omarchy's default.
 pub(super) const FALLBACK_FAMILY: &str = "JetBrainsMono Nerd Font";
-/// How often the worker stats its inputs when no folder event woke it; the hung-probe test counts its margin in these.
+/// How often the worker checks inputs during watch fallback or a pending font probe retry.
 pub(super) const TICK: Duration = Duration::from_millis(500);
 
 // How long inputs must hold still before they are read; Omarchy's swap and an editor's save each land well inside it.
@@ -131,7 +131,7 @@ impl Service {
         Self::start_with(Sources::current(), TICK, || {})
     }
 
-    // `before_watch` runs on the worker before its first poll; a test passes one that panics.
+    // `before_watch` lets tests control what happens between the launch read and arming.
     pub(super) fn start_with(
         sources: Sources,
         tick: Duration,
@@ -168,7 +168,6 @@ impl Service {
             subscribers: Vec::new(),
             open: true,
         }));
-        let watching = worker::watch_files(&sources, tick, &stop);
         let worker = worker::Worker {
             state: state.clone(),
             sources,
@@ -179,7 +178,7 @@ impl Service {
             appearance,
             portal: portal_worker,
             omarchy,
-            watching,
+            watching: None,
             tick,
             stopping,
             sender: stop.clone(),
@@ -189,6 +188,8 @@ impl Service {
             .spawn(move || {
                 let _closing = Closing(worker.state.clone());
                 before_watch();
+                let mut worker = worker;
+                worker.watching = worker::watch_files(&worker.sources, worker.tick, &worker.sender);
                 worker.run(|error| log("input", error));
             });
         if let Err(error) = spawned {

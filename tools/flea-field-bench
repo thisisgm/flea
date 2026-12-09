@@ -60,16 +60,6 @@ fi
 
 export PATH="${B5_BENCH_PATH:-$HOME/.local/bin:$PATH}"
 eval "$(LC_ALL=C.UTF-8 LANGUAGE= omarchy-drive env)"
-# omarchy-drive env omits the Qt platform theme, so without this the field benches a Flea that resolves no icon.
-export QT_QPA_PLATFORMTHEME="$(LC_ALL=C.UTF-8 LANGUAGE= systemctl --user show-environment | LC_ALL=C.UTF-8 LANGUAGE= grep '^QT_QPA_PLATFORMTHEME=' | cut -d= -f2-)"
-# Omarchy sets this with hl.env in envs.lua, so it reaches a Hyprland-launched client and is not in
-# the systemd user environment at all; a live client is the only authoritative reader. Same fallback
-# ~/tmp/flea-launch.sh already uses.
-if [ -z "$QT_QPA_PLATFORMTHEME" ]; then
-  barpid=$(LC_ALL=C.UTF-8 LANGUAGE= pgrep -x quickshell | head -1)
-  [ -n "$barpid" ] && export QT_QPA_PLATFORMTHEME=$(LC_ALL=C.UTF-8 LANGUAGE= tr "\0" "\n" < "/proc/$barpid/environ" | LC_ALL=C.UTF-8 LANGUAGE= grep "^QT_QPA_PLATFORMTHEME=" | cut -d= -f2-)
-fi
-[ -n "$QT_QPA_PLATFORMTHEME" ] || { printf 'FAIL: no live client published QT_QPA_PLATFORMTHEME either, so every Qt entrant would be benched with no icon theme\n' >&2; exit 1; }
 
 FIXTURE=${FIXTURE:-$FIXTURE_ROOT/flea-bench-btrfs}
 # nas is a gvfs FUSE SMB mount and usb a removable stick; neither carries the btrfs marker checks.
@@ -100,6 +90,12 @@ fi
 WITH_ANCHOR=no
 if [ -n "$ANCHOR_REPO" ] && [ "$ANCHOR_REPO" != "$FLEA_REPO" ]; then WITH_ANCHOR=yes; fi
 export ANCHOR_BIN="${ANCHOR_BIN:-$ANCHOR_REPO/target/release/flea}"
+if ! ANCHOR_GUI=$(ANCHOR_FRONTEND="${ANCHOR_FRONTEND:-}" python3 -B "$HARNESS_DIR/flea_bench_product.py" anchor-gui "$ANCHOR_BIN"); then
+  printf 'FAIL: cannot resolve anchor front end for ANCHOR_BIN=%s\n' "$ANCHOR_BIN" >&2
+  exit 1
+fi
+if [ -n "$ANCHOR_GUI" ]; then ANCHOR_FRONTEND=gpui; else ANCHOR_FRONTEND=qml; fi
+export ANCHOR_FRONTEND
 export ANCHOR_UI="${ANCHOR_UI:-$ANCHOR_REPO/ui}"
 export ANCHOR_QMLCACHE="$ANCHOR_REPO/target/qmlcache"
 # anchor setup end
@@ -957,8 +953,13 @@ build_entrants() {
     done
   fi
   # The anchor entrant is the flea row with the anchor tree in place of the Flea tree, interleaved for the rank.
-  if [ "$WITH_ANCHOR" = yes ]; then ENTRANTS=("${ENTRANTS[0]}" "flea-anchor|gui|com.thisisgm.flea|qs|$ANCHOR_UI|flea|--backend|FLEA_FRONTEND=qml FLEA_BIN=$ANCHOR_BIN FLEA_UI=$ANCHOR_UI QML_DISK_CACHE_PATH=$ANCHOR_QMLCACHE XDG_STATE_HOME=$ANCHOR_STATE setsid nohup $ANCHOR_BIN --gui $FIXTURE" "${ENTRANTS[@]:1}"); fi
   if [ "$WITH_ANCHOR" = yes ]; then
+    local anchor_frontend=${ANCHOR_FRONTEND:-qml} anchor_comm=qs anchor_token=$ANCHOR_UI
+    local anchor_env="FLEA_UI=$ANCHOR_UI QML_DISK_CACHE_PATH=$ANCHOR_QMLCACHE"
+    if [ "$anchor_frontend" = gpui ]; then
+      anchor_comm=flea-gui anchor_token=$ANCHOR_GUI anchor_env="env -u FLEA_UI -u QML_DISK_CACHE_PATH"
+    fi
+    ENTRANTS=("${ENTRANTS[0]}" "flea-anchor|gui|com.thisisgm.flea|$anchor_comm|$anchor_token|flea|--backend|$anchor_env FLEA_FRONTEND=$anchor_frontend FLEA_BIN=$ANCHOR_BIN XDG_STATE_HOME=$ANCHOR_STATE setsid nohup $ANCHOR_BIN --gui $FIXTURE" "${ENTRANTS[@]:1}")
     ENTRANTS+=("flea-tui-anchor|tui|$TUI_CLASS|flea||||XDG_CONFIG_HOME=$TUI_CONF XDG_STATE_HOME=$ANCHOR_STATE setsid nohup $TUI_TERM --class $TUI_CLASS \$TUI_DUMP_FLAG $ANCHOR_BIN --tui $FIXTURE")
   fi
 }
@@ -1004,14 +1005,16 @@ declare -a KILL_TARGETS=(
   # The indexer's extractor, whose comm the kernel truncates to 15 characters.
   "localsearch-ext|"
 )
-# The anchor's qs carries ANCHOR_UI as its token, so an anchor run gives it a row of its own.
-if [ "$WITH_ANCHOR" = yes ]; then KILL_TARGETS=("${KILL_TARGETS[0]}" "qs|$ANCHOR_UI" "${KILL_TARGETS[@]:1}"); fi
+if [ "$WITH_ANCHOR" = yes ]; then
+  if [ "$ANCHOR_FRONTEND" = gpui ]; then KILL_TARGETS=("flea-gui|$ANCHOR_GUI" "${KILL_TARGETS[@]}");
+  else KILL_TARGETS=("qs|$ANCHOR_UI" "${KILL_TARGETS[@]}"); fi
+fi
 
 # The processes in KILL_TARGETS one entrant owns. Two ids are not named after their own process.
 kill_comms_for() {
   case $1 in
     flea) if [ "${FLEA_FRONTEND:-gpui}" = gpui ]; then printf 'flea-gui\nflea\n'; else printf 'qs\nflea\n'; fi ;;
-    flea-anchor) printf 'qs\nflea\n' ;;
+    flea-anchor) if [ "${ANCHOR_FRONTEND:-qml}" = gpui ]; then printf 'flea-gui\nflea\n'; else printf 'qs\nflea\n'; fi ;;
     strata-stable|strata-nightly|strata-nightly-channel) printf 'strata\n' ;;
     # tumblerd outlives thunar by 300 s, and a full-field start refuses to begin beside it.
     thunar) printf 'thunar\ntumblerd\n' ;;
@@ -1065,6 +1068,10 @@ require_selected_entrants() {
     [ -n "$binary" ] && [ -x "$binary" ] || fail "required entrant executable is absent: $id"
     if [ "$id" = flea ] && [ "$FIELD_FRONTEND" = gpui ]; then
       [ -x "${FLEA_BIN%/*}/flea-gui" ] || fail "candidate sibling flea-gui is absent"
+    elif [ "$id" = flea-anchor ] && [ "${ANCHOR_FRONTEND:-qml}" = gpui ]; then
+      [ -x "$ANCHOR_GUI" ] || fail "anchor sibling flea-gui is absent"
+    elif [ "$id" = flea ] || [ "$id" = flea-anchor ]; then
+      command -v qs >/dev/null || fail "legacy QML entrant $id requires qs"
     fi
   done
 }
@@ -1075,7 +1082,16 @@ if [ ${#ONLY_IDS[@]} -gt 0 ]; then
   for one_only in "${ONLY_IDS[@]}"; do
     while IFS= read -r only_comm; do
       for kill_row in "${KILL_TARGETS[@]}"; do
-        [ "${kill_row%%|*}" = "$only_comm" ] && scoped_targets+=("$kill_row")
+        [ "${kill_row%%|*}" = "$only_comm" ] || continue
+        if [ "$WITH_ANCHOR" = yes ]; then
+          case $one_only:$only_comm in
+            flea:flea-gui) [ "${kill_row#*|}" = "$(dirname "$FLEA_BIN")/flea-gui" ] || continue ;;
+            flea:qs) [ "${kill_row#*|}" = "$FLEA_UI" ] || continue ;;
+            flea-anchor:flea-gui) [ "${kill_row#*|}" = "$ANCHOR_GUI" ] || continue ;;
+            flea-anchor:qs) [ "${kill_row#*|}" = "$ANCHOR_UI" ] || continue ;;
+          esac
+        fi
+        scoped_targets+=("$kill_row")
       done
     done < <(kill_comms_for "$one_only")
   done
@@ -1084,6 +1100,33 @@ if [ ${#ONLY_IDS[@]} -gt 0 ]; then
   KILL_TARGETS=("${scoped_targets[@]}")
 fi
 # only scope end
+
+selected_entrants_need_qt_theme() {
+  local row id
+  for row in "${ENTRANTS[@]}"; do
+    id=${row%%|*}
+    only_has "$id" || continue
+    case $id in
+      dolphin|pcmanfm) return 0 ;;
+      flea) [ "$FIELD_FRONTEND" != qml ] || return 0 ;;
+      flea-anchor) [ "$ANCHOR_FRONTEND" != qml ] || return 0 ;;
+    esac
+  done
+  return 1
+}
+
+if selected_entrants_need_qt_theme; then
+  if [ -z "${QT_QPA_PLATFORMTHEME:-}" ]; then
+    QT_QPA_PLATFORMTHEME=$(LC_ALL=C.UTF-8 LANGUAGE= systemctl --user show-environment | LC_ALL=C.UTF-8 LANGUAGE= grep '^QT_QPA_PLATFORMTHEME=' | cut -d= -f2-)
+  fi
+  # A Hyprland-launched bar can have the theme even when the systemd user environment does not.
+  if [ -z "$QT_QPA_PLATFORMTHEME" ]; then
+    barpid=$(LC_ALL=C.UTF-8 LANGUAGE= pgrep -x quickshell | head -1)
+    [ -n "$barpid" ] && QT_QPA_PLATFORMTHEME=$(LC_ALL=C.UTF-8 LANGUAGE= tr '\0' '\n' < "/proc/$barpid/environ" | LC_ALL=C.UTF-8 LANGUAGE= grep '^QT_QPA_PLATFORMTHEME=' | cut -d= -f2-)
+  fi
+  [ -n "$QT_QPA_PLATFORMTHEME" ] || fail "no QT_QPA_PLATFORMTHEME found for the selected Qt entrants"
+  export QT_QPA_PLATFORMTHEME
+fi
 
 
 clean_bench() {
@@ -1799,6 +1842,8 @@ run_order() {
       only_has "$id" || continue
       if [ "$id" = flea ] && [ "${FIELD_FRONTEND:-qml}" = gpui ]; then
         [ -x "$FLEA_BIN" ] && [ -x "${FLEA_BIN%/*}/flea-gui" ] || { absent+=("$i"); continue; }
+      elif [ "$id" = flea-anchor ] && [ "${ANCHOR_FRONTEND:-qml}" = gpui ]; then
+        [ -x "$ANCHOR_BIN" ] && [ -x "$ANCHOR_GUI" ] || { absent+=("$i"); continue; }
       elif [ "$id" = flea-tui ]; then
         [ -x "${FLEA_BIN:-}" ] || { absent+=("$i"); continue; }
       elif [ "$id" = flea-tui-anchor ]; then
@@ -1952,7 +1997,7 @@ if [ "${FIELD_FRONTEND:-qml}" = qml ] && only_has flea; then
   wait "$WARM_PID" || exit 1
   WARM_PID=""
 fi
-if [ "$WITH_ANCHOR" = yes ] && only_has flea-anchor; then
+if [ "$WITH_ANCHOR" = yes ] && [ "${ANCHOR_FRONTEND:-qml}" = qml ] && only_has flea-anchor; then
   prefetch_for "$ANCHOR_PREFETCH_SLOT"
   ENTRANT_LAUNCHED=yes
   set -m
@@ -1980,6 +2025,8 @@ for RUN_INDEX in $(seq 1 "$RUNS"); do
     # An absent entrant is named and skipped, never silently dropped from the table, see hard rule 7.
     if [ "$id" = flea ] && [ "$FIELD_FRONTEND" = gpui ]; then
       [ -x "${FLEA_BIN%/*}/flea-gui" ] || fail "flea-gui is missing"
+    elif [ "$id" = flea-anchor ] && [ "${ANCHOR_FRONTEND:-qml}" = gpui ]; then
+      [ -x "$ANCHOR_GUI" ] || fail "anchor sibling flea-gui is absent"
     elif [ "$id" = flea-tui ]; then
       [ -x "${FLEA_BIN:-}" ] || fail "required entrant executable is absent: $id"
     elif [ "$id" = flea-tui-anchor ]; then

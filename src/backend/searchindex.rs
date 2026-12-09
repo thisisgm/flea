@@ -329,7 +329,7 @@ pub(crate) use scoring::score_all;
 pub(crate) use scoring::CLASSES;
 pub(crate) use scoring::{
     boundary, class, class_counts, hide_typos, last_class, resolve, resolve_head, score_cached,
-    score_shown, QueryScratch,
+    score_shown, QueryScratch, Rows, PARALLEL_ROWS_AT,
 };
 
 // A patch distinguishes a vanished directory from a refused or incomplete read.

@@ -65,7 +65,7 @@ fn on_with_menu() -> (AirDrop, u64) {
         receive,
         [
             "timeout",
-            "600",
+            "720",
             "/usr/bin/owly",
             "receive",
             "--dir",

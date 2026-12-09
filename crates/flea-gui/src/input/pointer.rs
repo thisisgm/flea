@@ -15,6 +15,8 @@ pub struct Press {
     pub name: Option<String>,
     pub event: MouseDownEvent,
     pub dragged: bool,
+    /// Whether the press selected a row that was previously outside the selection.
+    pub selected_on_press: bool,
 }
 
 pub struct Tap {
@@ -260,11 +262,12 @@ impl Shell {
                 return;
             }
             let from = host.pane.cursor;
-            let was_sole = super::slow::was_sole_selection(
-                host.selected.len(),
-                host.selected.binary_search(&row).is_ok(),
-                from == row,
-            );
+            let was_sole = !press.selected_on_press
+                && super::slow::was_sole_selection(
+                    host.selected.len(),
+                    host.selected.binary_search(&row).is_ok(),
+                    from == row,
+                );
             let pulled = host.input.take_pull(from, host.pane.held.listing);
             let selection = &mut host.input.selection;
             let mut marked = true;
@@ -326,6 +329,10 @@ impl Shell {
                         host.input.view_index(row),
                         0,
                     ));
+                } else if let Some(grid) = host.grid.as_mut().filter(|_| {
+                    self.view == crate::window::startup::View::Grid && press.selected_on_press
+                }) {
+                    grid.refollow();
                 }
             }
             host.input.pulled = None;

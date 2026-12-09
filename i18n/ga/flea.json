@@ -1724,6 +1724,7 @@
   "send.providers.airdrop_unfinished": "Níorbh fhéidir le AirDrop an t-aistriú a chríochnú.",
   "send.providers.airdrop_reason": "AirDrop · %1",
   "send.providers.airdrop_radio_failed": "Níorbh fhéidir AirDrop a chur air.",
+  "send.providers.airdrop_wifi_lost": "Níor athcheangail an Wi-Fi.",
   "send.providers.airdrop_asks": "Ba mhaith le %1 %2 a sheoladh",
   "send.providers.airdrop_accept": "Glac leis",
   "send.providers.airdrop_decline": "Diúltaigh",

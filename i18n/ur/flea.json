@@ -1962,6 +1962,7 @@
   "send.providers.airdrop_unfinished": "AirDrop منتقلی مکمل نہیں کر سکا۔",
   "send.providers.airdrop_reason": "AirDrop · ⁨%1⁩",
   "send.providers.airdrop_radio_failed": "AirDrop آن نہیں ہو سکا۔",
+  "send.providers.airdrop_wifi_lost": "Wi-Fi دوبارہ منسلک نہیں ہوا۔",
   "send.providers.airdrop_asks": "⁨%1⁩ ⁨%2⁩ بھیجنا چاہتا ہے",
   "send.providers.airdrop_accept": "قبول کریں",
   "send.providers.airdrop_decline": "مسترد کریں",

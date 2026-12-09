@@ -94,3 +94,48 @@ fn a_finished_listing_holds_no_capacity_past_its_rows() {
     assert_eq!(l.names.capacity(), l.names.len(), "names keep no slack");
     assert_eq!(l.spans.capacity(), l.spans.len(), "spans keep no slack");
 }
+
+#[test]
+fn multiple_getdents_batches_keep_exact_names_types_and_hidden_rules() {
+    use std::collections::BTreeMap;
+    use std::os::unix::fs::{symlink, MetadataExt};
+
+    let d = TestDir::new("scan-multiple-buffers");
+    let folder = d.dir("listing");
+    let suffix = "x".repeat(160);
+    let mut expected: BTreeMap<Vec<u8>, (bool, bool)> = BTreeMap::new();
+    // The filename bytes alone exceed one 128 KiB dirent buffer.
+    for i in 0..900 {
+        let name = format!("entry-{i:04}-{suffix}");
+        std::fs::File::create(folder.join(&name)).unwrap();
+        expected.insert(name.into_bytes(), (false, false));
+    }
+    std::fs::File::create(folder.join(OsStr::from_bytes(b"raw-\xff"))).unwrap();
+    expected.insert(b"raw-\xff".to_vec(), (false, false));
+    d.dir("listing/sub");
+    expected.insert(b"sub".to_vec(), (true, false));
+    symlink("sub", folder.join("link")).unwrap();
+    expected.insert(b"link".to_vec(), (false, true));
+
+    std::fs::File::create(folder.join(OsStr::from_bytes(b"hidden-\xfe"))).unwrap();
+    d.file("listing/.ordinary-dotfile", "");
+    std::fs::write(folder.join(".hidden"), b"hidden-\xfe\n").unwrap();
+
+    for hidden in [false, true] {
+        if hidden {
+            for name in [b".hidden".as_slice(), b".ordinary-dotfile", b"hidden-\xfe"] {
+                expected.insert(name.to_vec(), (false, false));
+            }
+        }
+        let (l, _) = scan(folder.to_str().unwrap(), hidden).unwrap();
+        let actual = (0..l.len())
+            .map(|i| {
+                let name = flea::bytename::text_name(l.name(i)).as_bytes().to_vec();
+                (name, (l.is_dir(i), l.spans[i].is_symlink()))
+            })
+            .collect::<BTreeMap<_, _>>();
+        assert_eq!(l.len(), expected.len());
+        assert_eq!(actual, expected);
+        assert_eq!(l.base_dev, std::fs::metadata(&folder).unwrap().dev());
+    }
+}

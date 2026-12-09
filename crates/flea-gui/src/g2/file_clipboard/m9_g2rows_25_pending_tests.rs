@@ -91,7 +91,9 @@ fn m9_g2rows_25_destination_snapshot_changed_during_facts_keeps_the_payload(
         let host = shell.panes[0].as_mut().unwrap();
         host.pane.held = std::rc::Rc::new(crate::list::pane::Held {
             listing: host.pane.held.listing + 1,
-            ..Default::default()
+            total: 0,
+            start: 0,
+            rows: Vec::new(),
         });
     });
     cx.run_until_parked();

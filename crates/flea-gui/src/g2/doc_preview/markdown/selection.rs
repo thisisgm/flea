@@ -191,15 +191,20 @@ impl MarkdownView {
                 origin - point(px(0.), run.line().ascent),
                 size(span.bounds.size.width, span.bounds.size.height),
             );
-            crate::g2::doc_preview::selection::paint(
-                run,
-                origin,
-                band,
-                part,
-                reach,
-                (accent, self.palette.foreground),
-                window,
-            );
+            let right = reach.map_or(band.right(), |reach| reach.max(band.right()));
+            let layer = Bounds::from_corners(band.origin, point(right, band.bottom()));
+            // The selection wash covers the original glyphs before the selected glyphs are redrawn.
+            window.paint_layer(layer, |window| {
+                crate::g2::doc_preview::selection::paint(
+                    run,
+                    origin,
+                    band,
+                    part,
+                    reach,
+                    (accent, self.palette.foreground),
+                    window,
+                );
+            });
         }
     }
 }

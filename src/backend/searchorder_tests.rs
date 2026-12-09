@@ -1,3 +1,4 @@
+use crate::backend::searchindex::Rows;
 use super::*;
 use super::super::{fixture_tests, score_cached, QueryScratch};
 use crate::backend::searchmatch::Matcher;
@@ -37,7 +38,7 @@ fn assert_heads_match_q2(count: usize) {
     for query in QUERIES {
         for end in 1..=query.len() {
             let text = &query[..end];
-            let mut hits = score_cached(&Matcher::new(text), &rows, &index, &mut scratch);
+            let mut hits = score_cached(&Matcher::new(text), Rows::Subset(&rows), &index, &mut scratch);
             let window = hits.len().min(FIRST_WINDOW_DEFAULT);
             let expected = q2_head(&index, &paths, &hits, window);
             select_head(&mut hits, window, |hit| index.path_len(hit.1), |a, b| rank_cmp(&index, a, b));

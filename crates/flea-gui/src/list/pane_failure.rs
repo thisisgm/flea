@@ -90,7 +90,7 @@ impl Pane {
         }
         let target = self.place().to_owned();
         self.requests.cancel();
-        self.clear_rows();
+        self.clear_rows(true);
         self.state = State {
             kind: if operation == "scan" && message.to_lowercase().contains("permission denied") {
                 Kind::Locked

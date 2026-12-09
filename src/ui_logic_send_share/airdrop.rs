@@ -17,6 +17,8 @@ pub const RECEIVE_PORT: u16 = 8770;
 pub const TIMEOUT_EXPIRED: i32 = 124;
 // Sample input: `owly: the radio went down: expired`, the line `owly radio up --for` prints, exiting 1, when its lease ends on time.
 pub const RADIO_EXPIRED: &str = "owly: the radio went down: expired";
+// This pad covers typical give-back time. After owly exits, the handback defers SIGTERM until restore finishes.
+pub const HANDBACK_SECS: u64 = 120;
 
 // What `owly doctor` says about this computer's Wi-Fi, in the order the page words it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -301,11 +303,11 @@ pub fn radio_argv(owly: &str) -> Vec<String> {
     ]
 }
 
-// Bounded by WINDOW_SECS, listens on RECEIVE_PORT where Apple devices and `owly send --mac` knock, and asks via airdrop_ask.
+// Receive on RECEIVE_PORT through the lease and handback, asking before each request via airdrop_ask.
 pub fn receive_argv(owly: &str, folder: &str) -> Vec<String> {
     vec![
         "timeout".into(),
-        WINDOW_SECS.to_string(),
+        (WINDOW_SECS + HANDBACK_SECS).to_string(),
         owly.into(),
         "receive".into(),
         "--dir".into(),

@@ -2008,6 +2008,7 @@
   "send.providers.airdrop_unfinished": "⁨AirDrop⁩ לא הצליח לסיים את ההעברה.",
   "send.providers.airdrop_reason": "⁨AirDrop⁩ · ⁨%1⁩",
   "send.providers.airdrop_radio_failed": "לא ניתן היה להפעיל את ⁨AirDrop⁩.",
+  "send.providers.airdrop_wifi_lost": "ה-⁨Wi-Fi⁩ לא התחבר מחדש.",
   "send.providers.airdrop_asks": "⁨%1⁩ רוצה לשלוח ⁨%2⁩",
   "send.providers.airdrop_accept": "קבלה",
   "send.providers.airdrop_decline": "דחייה",

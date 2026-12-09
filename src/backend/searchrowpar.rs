@@ -6,18 +6,19 @@ type Split = (Vec<(i32, usize)>, Vec<(i32, usize)>);
 
 impl QueryScratch {
     // Each thread takes one contiguous run of rows, so its one-parent cache holds through every row of a directory.
-    pub(in super::super) fn rows_parallel<F>(&mut self, index: &Index, rows: &[usize], threads: usize, body: F) -> Vec<(i32, usize)>
+    pub(in super::super) fn rows_parallel<F>(&mut self, index: &Index, rows: Rows<'_>, threads: usize, body: F) -> Vec<(i32, usize)>
     where F: Fn(&mut ParentCache, &mut RowTemps, usize, Option<i32>) -> Option<i32> + Sync {
         let chunk = rows.len().div_ceil(threads);
         if self.row_workers.len() < threads { self.row_workers.resize_with(threads, Default::default); }
-        let (names, body) = (&self.names, &body);
+        let (names, body, generation) = (&self.names, &body, self.generation);
         let mut parts: Vec<Vec<(i32, usize)>> = std::thread::scope(|scope| {
-            let jobs: Vec<_> = rows.chunks(chunk).zip(&mut self.row_workers).map(|(rows, (cache, temps))| scope.spawn(move || {
+            let jobs: Vec<_> = (0..rows.len()).step_by(chunk).zip(&mut self.row_workers).map(|(start, (cache, temps))| scope.spawn(move || {
                 cache.dir = None;
-                let mut hits = Vec::with_capacity(rows.len());
-                for &row in rows {
-                    let score = names[index.rows[row].name as usize].score;
-                    if let Some(score) = body(cache, temps, row, (score > TYPO_LATER).then_some(score)) { hits.push((score, row)); }
+                let end = (start + chunk).min(rows.len());
+                let mut hits = Vec::with_capacity(end - start);
+                for row in rows.iter(start..end) {
+                    let name = names[index.rows[row].name as usize].current_score(generation);
+                    if let Some(score) = body(cache, temps, row, name) { hits.push((score, row)); }
                 }
                 temps.flush(index);
                 hits

@@ -108,6 +108,10 @@ fn a_mid_read_error_fails_rather_than_a_short_success() {
         finish_raw(0, "d").is_ok(),
         "a clean end of readdir is success"
     );
+    assert!(
+        finish_raw(ENOENT, "d").is_ok(),
+        "an unlinked directory reaching ENOENT is EOF"
+    );
 }
 
 #[test]
@@ -162,15 +166,11 @@ fn a_typeless_entry_stats_on_the_open_dir_fd() {
     let d = TestDir::new("scan-typeless-fd");
     d.file("f.txt", "x");
     d.dir("sub");
-    let c = CString::new(d.path().to_str().unwrap()).unwrap();
-    let dir = unsafe { opendir(c.as_ptr()) };
-    assert!(!dir.is_null(), "fixture must open");
-    let fd = unsafe { dirfd(dir) };
-    assert!(fd >= 0, "an open dir has a descriptor");
-    let file_mode = stat_mode_at(fd, b"f.txt");
-    let dir_mode = stat_mode_at(fd, b"sub");
-    let gone_mode = stat_mode_at(fd, b"never-here.txt");
-    unsafe { closedir(dir) };
+    let dir = open_dir(d.path()).unwrap();
+    let fd = dir.as_raw_fd();
+    let file_mode = stat_mode_at(fd, c"f.txt");
+    let dir_mode = stat_mode_at(fd, c"sub");
+    let gone_mode = stat_mode_at(fd, c"never-here.txt");
     assert_eq!(
         file_mode.map(|m| m & S_IFMT),
         Some(0o100000),
@@ -183,7 +183,7 @@ fn a_typeless_entry_stats_on_the_open_dir_fd() {
     );
     assert_eq!(gone_mode, None, "a vanished name stats as nothing");
     assert_eq!(
-        stat_mode_at(-1, b"f.txt"),
+        stat_mode_at(-1, c"f.txt"),
         None,
         "a dead descriptor stats as nothing"
     );

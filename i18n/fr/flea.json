@@ -2008,6 +2008,7 @@
   "send.providers.airdrop_unfinished": "AirDrop n’a pas pu terminer le transfert.",
   "send.providers.airdrop_reason": "AirDrop · %1",
   "send.providers.airdrop_radio_failed": "AirDrop n’a pas pu être activé.",
+  "send.providers.airdrop_wifi_lost": "Le Wi-Fi ne s’est pas reconnecté.",
   "send.providers.airdrop_asks": "%1 souhaite envoyer %2",
   "send.providers.airdrop_accept": "Accepter",
   "send.providers.airdrop_decline": "Refuser",

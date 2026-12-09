@@ -1544,6 +1544,7 @@
   "send.providers.airdrop_unfinished": "Az AirDrop nem tudta befejezni az átvitelt.",
   "send.providers.airdrop_reason": "AirDrop · %1",
   "send.providers.airdrop_radio_failed": "Az AirDrop nem kapcsolható be.",
+  "send.providers.airdrop_wifi_lost": "A Wi-Fi nem csatlakozott újra.",
   "send.providers.airdrop_asks": "%1 el szeretné küldeni: %2",
   "send.providers.airdrop_accept": "Elfogadás",
   "send.providers.airdrop_decline": "Elutasítás",

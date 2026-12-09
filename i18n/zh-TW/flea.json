@@ -1875,6 +1875,7 @@
   "send.providers.airdrop_unfinished": "AirDrop 無法完成傳輸。",
   "send.providers.airdrop_reason": "AirDrop · %1",
   "send.providers.airdrop_radio_failed": "AirDrop 無法開啟。",
+  "send.providers.airdrop_wifi_lost": "Wi-Fi 未能重新連線。",
   "send.providers.airdrop_asks": "%1 想要傳送 %2",
   "send.providers.airdrop_accept": "接受",
   "send.providers.airdrop_decline": "拒絕",

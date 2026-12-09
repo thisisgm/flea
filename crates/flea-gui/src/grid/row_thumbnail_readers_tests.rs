@@ -128,7 +128,12 @@ fn thumbnail_readers_follow_policy_and_the_current_row_identity(cx: &mut TestApp
             let held = &mut shell.panes[0].as_mut().unwrap().pane.held;
             let mut rows = held.rows.clone();
             rows[0].mtime += 1;
-            *held = Rc::new(crate::list::pane::Held { rows, ..**held });
+            *held = Rc::new(crate::list::pane::Held {
+                listing: held.listing,
+                total: held.total,
+                start: held.start,
+                rows,
+            });
         })
         .unwrap();
     assert_eq!(

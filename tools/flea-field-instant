@@ -25,7 +25,7 @@ A key that changes nothing before the next input is a miss and counts as over ev
 
 Ops (row 6). The backend runs one write at a time and refuses a second as an error line, and the status bar draws only the
 oldest unacknowledged error, so a paste that starts under a running job or a queued error draws nothing of its own. Every op
-sample therefore starts on an idle status bar: statusActivityState (ui/Ipc.qml) is read, Esc dismisses each queued error and
+sample therefore starts on an idle status bar: statusActivityState is read, Esc dismisses each queued error and
 cancels a running transfer, and a bar that is not clear inside 20 s ends the sample with an error row, never a timing. A
 paste that does not finish inside its wait (120 s, 900 s for op.copy.long) is cancelled with Esc and given 60 s to leave
 the activity list before the next sample. Each op row carries errors_before and errors_after (queued errors), activity_after
@@ -49,8 +49,9 @@ Held key (row 2). j is held on a 10k folder for HOLD_REPEATS repeat periods plus
 the middle of a repeat slot. repeats drawn: slots of one repeat period, anchored on the first change after the first
 repeat is due, each needing a changed frame. overshoot: Flea's cursor steps between two IPC reads of the cursor index,
 one before the press and one after 2 s of quiet, minus the most key events an idle Qt client (tests/search-calib.qml)
-received for the same physical hold on the same host (repeat_probe). Qt's repeat timer never fires more often when the
-client is busy, so any step past that bound was handled after the release: a backlog cannot pass.
+received for the same physical hold on the same host (repeat_probe). With no qs, that bound is unavailable.
+Qt's repeat timer never fires more often when the client is busy, so any step past that bound was handled
+after the release: a backlog cannot pass.
 
 Sample input, one recorder line: "F 660389861257350 660389874933379 32 95 126 300 2400 61" (see tools/flea-framecap.c).
 Sample row: {"journey": "nav.list.down", "row": 1, "view": "list", "fixture": "local", "first_ms": 6.1, "settled_ms": 30.2}.
@@ -627,12 +628,18 @@ class Session:
         self.patch, self.taken = dict(ui_patch(view, fixture, right), **(ui or {})), []
         state = flea_state(ctx, self.patch)
         tree = ctx["tree"]
+        frontend = ctx.get("frontend") or S.Product.frontend({})
         env = dict(S.ENV, FLEA_BIN=ctx.get("binary") or tree + "/target/release/flea",
-                   FLEA_FRONTEND=ctx.get("frontend", S.Product.frontend({})), FLEA_UI=tree + "/ui", XDG_STATE_HOME=state,
-                   QML_DISK_CACHE_PATH=tree + "/target/qmlcache", HOME=ctx["sbx"] + "/home",
+                   FLEA_FRONTEND=frontend, XDG_STATE_HOME=state, HOME=ctx["sbx"] + "/home",
                    XDG_DATA_HOME=ctx["sbx"] + "/data", XDG_CACHE_HOME=ctx["sbx"] + "/cache",
                    XDG_CONFIG_HOME=ctx["config_home"])
-        os.makedirs(env["QML_DISK_CACHE_PATH"], exist_ok=True)
+        if frontend == "qml":
+            S.require_qs("a legacy QML Flea session")
+            env.update(FLEA_UI=tree + "/ui", QML_DISK_CACHE_PATH=tree + "/target/qmlcache")
+            os.makedirs(env["QML_DISK_CACHE_PATH"], exist_ok=True)
+        else:
+            env.pop("FLEA_UI", None)
+            env.pop("QML_DISK_CACHE_PATH", None)
         self.log = open(log or os.devnull, "a")
         self.proc = subprocess.Popen([env["FLEA_BIN"], "--gui", fixture], env=env, stdout=self.log,
                                      stderr=subprocess.STDOUT, start_new_session=True)
@@ -642,11 +649,12 @@ class Session:
             win = None
             while win is None and time.monotonic() - t0 < 60:
                 owned = S.descendants(self.proc.pid)
-                win = next((c for c in S.clients() if c.get("class") == S.Product.window_class({"frontend": env["FLEA_FRONTEND"]}) and c.get("pid") in owned), None)
+                win = next((c for c in S.clients() if c.get("class") == S.Product.window_class({"frontend": frontend}) and c.get("pid") in owned), None)
                 time.sleep(0.05)
             if win is None:
                 raise RuntimeError("no Flea window mapped in 60 s")
             self.address = win["address"]
+            window_pid = win["pid"]
             S.focus_window(self.address)
             S.park_cursor()
             time.sleep(0.5)
@@ -654,8 +662,8 @@ class Session:
             (wx, wy), (ww, wh) = win["at"], win["size"]
             self.win = (wx, wy, ww, wh)
             self.known = set(self.outsiders())
-            self.ipc_client = Client(env["FLEA_BIN"], frontend=env["FLEA_FRONTEND"])
-            self.qs_pid = qs_pid(ctx, self.proc, self.ipc_client)
+            self.ipc_client = Client(env["FLEA_BIN"], frontend=frontend)
+            self.ipc_pid = window_pid if frontend == "gpui" else qs_pid(ctx, self.proc, self.ipc_client)
             self.set_region(region)
         except BaseException:
             self.close()
@@ -674,7 +682,7 @@ class Session:
         self.rec.wait_quiet(int(1.5 * NS), time.monotonic_ns(), 30 * NS)
 
     def ipc(self, fn, *args):
-        out = subprocess.run(self.ipc_client.command("--pid", self.qs_pid, "call", "flea", fn) + [str(a) for a in args],
+        out = subprocess.run(self.ipc_client.command("--pid", self.ipc_pid, "call", "flea", fn) + [str(a) for a in args],
                              env=self.ipc_client.environment(S.parsed_env(S.ENV)), capture_output=True, text=True, timeout=10)
         return out.stdout.strip()
 
@@ -1184,7 +1192,7 @@ ISOLATE_CANCEL_GAP_S = 5.0  # s before a cancel that left the transfer running i
 
 
 def activity_state(sess):
-    """statusActivityState (ui/Ipc.qml) as a dict, or None when the call gave nothing parseable."""
+    """The shared statusActivityState IPC reply as a dict, or None when it cannot be parsed."""
     try:
         got = json.loads(sess.ipc("statusActivityState"))
     except (ValueError, subprocess.TimeoutExpired):
@@ -2253,7 +2261,10 @@ def run_part(part, root, tree, out_dir, samples=20, dry=False, evidence=True, on
         plan["only"] = only
     ctx["repeat"] = repeat_settings(plan)
     if part in ("p2-held", "smoke"):
-        ctx["repeat"].update(repeat_probe(keys, ctx["repeat"]))
+        if shutil.which("qs"):
+            ctx["repeat"].update(repeat_probe(keys, ctx["repeat"]))
+        else:
+            ctx["repeat"]["skipped"] = "Quickshell (qs) unavailable for the idle repeat bound"
     mon = S.monitor()
     rev = subprocess.run(["git", "-C", tree, "rev-parse", "HEAD"], capture_output=True, text=True, env=S.parsed_env())
     head = rev.stdout.strip()
@@ -3645,7 +3656,7 @@ def selftest():
     # A qs ipc call that outlives its timeout is an error row for its series, never an abort of the part.
     class HungIpc(Session):
         def __init__(self):
-            self.qs_pid, self.view, self.closed, self.load, self.taken = 1, "list", False, None, []
+            self.ipc_pid, self.view, self.closed, self.load, self.taken = 1, "list", False, None, []
             self.ipc_client = Client("qs")
 
         def close(self):
@@ -4123,6 +4134,7 @@ def main(argv):
     if cmd == "clean":
         return clean(rest[0])
     if cmd == "calibrate":
+        S.require_qs("flea-field-instant calibrate")
         return calibrate(int(opt("--runs", 10)))
     if cmd == "run":
         return run_part(rest[0], opt("--root"), opt("--flea"), opt("--out"), int(opt("--samples", 20)),

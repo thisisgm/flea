@@ -2136,6 +2136,7 @@
   "send.providers.airdrop_unfinished": "AirDrop ni mogel dokončati prenosa.",
   "send.providers.airdrop_reason": "AirDrop · %1",
   "send.providers.airdrop_radio_failed": "AirDrop ni bilo mogoče vklopiti.",
+  "send.providers.airdrop_wifi_lost": "Wi-Fi se ni znova povezal.",
   "send.providers.airdrop_asks": "%1 želi poslati %2",
   "send.providers.airdrop_accept": "Sprejmi",
   "send.providers.airdrop_decline": "Zavrni",

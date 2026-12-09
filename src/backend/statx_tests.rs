@@ -215,3 +215,49 @@ fn gh486_production_row_stats_use_the_no_automount_wrapper() {
         );
     }
 }
+
+#[test]
+fn relative_statx_matches_full_path_and_requests_only_the_fields_each_pass_reads() {
+    use super::calls::Call;
+    use std::fs::File;
+    use std::os::fd::AsRawFd;
+
+    let d = fixture("statx-relative");
+    let long = "x".repeat(240);
+    d.file(&long, "long");
+    let dir = File::open(d.path()).unwrap();
+    for name in [&long, "linkdir", "missing"] {
+        let c_name = CString::new(name).unwrap();
+        let direct = statx_at(dir.as_raw_fd(), &c_name, STATX_ROW).map(|out| out.facts());
+        assert_eq!(direct, entry(&d.join(name)), "{name}");
+        assert_eq!(
+            statx_at(dir.as_raw_fd(), &c_name, STATX_SORT).map(|out| out.size_and_mtime()),
+            direct.map(|facts| (facts.size, facts.mtime.0)),
+            "{name}"
+        );
+    }
+    assert_eq!(STATX_SORT, libc::STATX_SIZE | libc::STATX_MTIME);
+
+    let w = watch(d.path());
+    let l = listing(&[(&long, false, false), ("file.txt\0tail", false, false)]);
+    let (rows, _) = meta::stat_range(d.path(), &l, 0, 2);
+    let (stats, _) = meta::stat_all(d.path(), &l);
+    assert_eq!((rows[0].size, stats[0].size), (4, 4));
+    assert_eq!((rows[1].mode, stats[1].size, stats[1].mtime), (0, 0, 0));
+    assert!(w.for_name("file.txt").is_empty());
+    assert_eq!(
+        w.for_name(&long),
+        [
+            Call {
+                relative: true,
+                flags: LSTAT,
+                mask: STATX_ROW
+            },
+            Call {
+                relative: true,
+                flags: LSTAT,
+                mask: STATX_SORT
+            },
+        ]
+    );
+}

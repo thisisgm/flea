@@ -108,6 +108,7 @@ impl Shell {
                     self.airdrop_page(cx);
                 }
                 Act::AskStop => self.airdrop_ask_stop(cx),
+                Act::CutShort => self.menu.providers.airdrop_pids.cut_short(),
             }
         }
         self.airdrop_watch(window, cx);

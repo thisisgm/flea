@@ -76,7 +76,7 @@ fn filtered_directory_ignores_unrelated_saves_and_notices_atomic_rename() {
 }
 
 #[test]
-fn filtered_parent_creation_arms_a_new_gtk_directory_without_waking() {
+fn parent_creation_wakes_even_with_another_watch_filtered_on_the_same_directory() {
     let fixture = Fixture::new("new-gtk-watch");
     let config = fixture.path();
     let gtk = config.join("gtk-4.0");
@@ -98,23 +98,17 @@ fn filtered_parent_creation_arms_a_new_gtk_directory_without_waking() {
     .unwrap();
     fixture.mkdir(&gtk);
     assert!(matches!(
-        receive(&woken, Instant::now() + Duration::from_millis(80)),
-        Ok(None)
+        receive(&woken, Instant::now() + GUARD),
+        Ok(Some(Signal::Wake))
     ));
-    let woke = (0..10).any(|_| {
-        fixture.write(
-            &gtk.join("gtk.css"),
-            "@define-color window_bg_color #ffffff;",
-        );
-        matches!(
-            receive(&woken, Instant::now() + Duration::from_millis(100)),
-            Ok(Some(Signal::Wake))
-        )
-    });
+    fixture.write(
+        &gtk.join("gtk.css"),
+        "@define-color window_bg_color #ffffff;",
+    );
+    assert!(matches!(
+        receive(&woken, Instant::now() + GUARD),
+        Ok(Some(Signal::Wake))
+    ));
     drop(waker);
     fixture.cleanup();
-    assert!(
-        woke,
-        "the filtered parent event must arm the new GTK directory"
-    );
 }

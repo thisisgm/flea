@@ -324,19 +324,17 @@ fn failed_mount_relocks_and_says_so_then_a_retry_unlocks() {
     let mut card = opened();
     submit(&mut card, 0);
     card.exited(Proc::Unlock, &unlocked(), 5);
-    let effects = card.exited(Proc::Mount, &out(1, "", "Error mounting"), 10);
+    card.exited(Proc::Mount, &out(1, "", "Error mounting"), 10);
+    let effects = card.exited(Proc::Mount, &out(0, "ext4\n", ""), 12);
     assert_eq!(
         lock_of(&effects).as_deref(),
         Some("udisksctl lock --block-device /dev/sdb1")
     );
     assert_eq!(card.stage(), Stage::Relock);
     assert!(card.exited(Proc::Lock, &out(0, "", ""), 15).is_empty());
-    assert_eq!(card.phase, Phase::Wrong);
+    assert!(!card.field.error && card.phase == Phase::Typing);
     assert_eq!(note(&card), Some(mount_note("Backup")));
-    assert!(
-        holds_no_secret(&card),
-        "failed mount says so and holds no secret"
-    );
+    assert!(holds_no_secret(&card), "failed mount holds no secret");
     submit(&mut card, 20);
     card.exited(Proc::Unlock, &unlocked(), 25);
     let effects = card.exited(Proc::Mount, &mounted(), 30);
@@ -355,6 +353,7 @@ fn failed_mount_with_a_refused_lock_tells_both() {
     submit(&mut card, 0);
     card.exited(Proc::Unlock, &unlocked(), 5);
     card.exited(Proc::Mount, &out(1, "", ""), 10);
+    card.exited(Proc::Mount, &out(1, "", ""), 12);
     let effects = card.exited(Proc::Lock, &out(1, "", ""), 15);
     assert!(matches!(&effects[..], [Effect::LockFailed(n)] if *n == lock_note("Backup")));
     assert_eq!(note(&card), Some(mount_note("Backup")));

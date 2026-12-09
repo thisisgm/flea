@@ -2008,6 +2008,7 @@
   "send.providers.airdrop_unfinished": "AirDrop nevarēja pabeigt pārsūtīšanu.",
   "send.providers.airdrop_reason": "AirDrop · %1",
   "send.providers.airdrop_radio_failed": "AirDrop neizdevās ieslēgt.",
+  "send.providers.airdrop_wifi_lost": "Wi-Fi atkārtoti nepievienojās.",
   "send.providers.airdrop_asks": "%1 vēlas nosūtīt: %2",
   "send.providers.airdrop_accept": "Pieņemt",
   "send.providers.airdrop_decline": "Noraidīt",

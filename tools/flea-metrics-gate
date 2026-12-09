@@ -1,11 +1,9 @@
 #!/bin/bash
 . "$(dirname "${BASH_SOURCE[0]}")/../tools/flea-ipc"
 # Diffs the metrics contract against the running app's own seam, key by key, and fails on any drift.
-#   tools/flea-metrics-gate        against a Flea already running from this checkout's ui/
-# Start one first, on a listing of your own making, never a real directory (hard rule 9):
-#   QSG_RHI_BACKEND=vulkan FLEA_PATH=$(mktemp -d) FLEA_BIN=target/release/flea qs -p ui/boot &
-# The renderer is named because src/gui.rs owns that choice and a direct qs launch never runs it.
-# FLEA_RENDERER_AUTOMATIC stays unset, so no QML retry can relaunch Flea underneath the gate mid-run.
+# Start GPUI on a scratch listing, then select its window process with --pid:
+#   target/release/flea --gui "$(mktemp -d)" &
+#   FLEA_PID=$! tools/flea-metrics-gate
 # Reads the seam and never the source: a theme's shell.toml can pin body-small or row-padding-x, so
 # the only number that counts is the one the app resolved. A token that exists and is spelled right
 # can still be the wrong one, which is the defect this exists to catch.
@@ -15,13 +13,15 @@ set -u
 export LC_ALL=C.UTF-8
 unset LANGUAGE
 cd "$(dirname "$0")/.." || exit 1
-ui=$PWD/ui
-flea_ipc_init "${FLEA_BIN:-$PWD/target/release/flea}"
-# qs scopes its instances by runtime dir, and a plain ssh session does not export one.
+flea_ipc_init "${FLEA_BIN:-$PWD/target/release/flea}" || exit 1
+# GPUI sockets live under the runtime directory, which a plain ssh session may omit.
 export XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
-# A path is not an instance selector, so the gate reads the pid it resolved and never a path.
-. "$PWD/tools/flea-ipc-pid"
-flea_pid=$(flea_ipc_pid "$ui") || exit 1
+flea_pid=${FLEA_PID:-}
+if [ -z "$flea_pid" ]; then
+  . "$PWD/tools/flea-ipc-pid"
+  flea_pid=$(flea_ipc_pid "$PWD/ui") || { echo "flea-metrics-gate: set FLEA_PID to the Flea window process" >&2; exit 1; }
+fi
+[[ $flea_pid =~ ^[1-9][0-9]*$ ]] || { echo "flea-metrics-gate: FLEA_PID must be a positive pid" >&2; exit 1; }
 
 # Sample seam output, one key=value per line, in the Blueprint board's order:
 #   family=JetBrainsMono Nerd Font
@@ -50,11 +50,9 @@ value_of() {
   printf '%s\n' "$seam" | grep "^$1=" | cut -d= -f2-
 }
 
-# Anything without a baseSize line is qs explaining itself (no instance, dead instance, no such
-# function), and that explanation is the error.
+# A reply without baseSize is an IPC error, such as a missing window or tokens function.
 if [ -z "$(value_of baseSize)" ]; then
-  echo "flea-metrics-gate: Flea pid $flea_pid, from $ui, does not answer tokens():"
-  # qs follows its one-line reason with every dead instance it ever had, which is not evidence.
+  echo "flea-metrics-gate: Flea IPC --pid $flea_pid did not answer tokens()"
   printf '%s\n' "$seam" | head -2 | sed 's/^/  /'
   exit 1
 fi

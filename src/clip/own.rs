@@ -25,7 +25,10 @@ fn owners() -> &'static std::sync::Mutex<HashMap<String, u32>> {
 }
 
 fn remember(token: &str, pid: u32) {
-    owners().lock().unwrap_or_else(|e| e.into_inner()).insert(token.to_string(), pid);
+    owners()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .insert(token.to_string(), pid);
 }
 
 fn forget(token: &str, pid: u32) {
@@ -38,7 +41,9 @@ fn forget(token: &str, pid: u32) {
 // Kills the owner this process started for the token; a stale or foreign token answers false and signals nothing.
 pub fn withdraw(token: &str) -> bool {
     let mut owned = owners().lock().unwrap_or_else(|e| e.into_inner());
-    let Some(&pid) = owned.get(token) else { return false; };
+    let Some(&pid) = owned.get(token) else {
+        return false;
+    };
     // The lock keeps the pid unreaped while checking its exit and signalling only a live owner.
     if !owner_live(pid) {
         return false;
@@ -81,7 +86,9 @@ pub fn read_capped_stdin() -> Result<Vec<u8>, String> {
             Ok(n) => {
                 out.extend_from_slice(&chunk[..n]);
                 if out.len() as u64 > STDIN_CAP {
-                    return Err("the selection is too large for the clipboard (64 MiB at most)".to_string());
+                    return Err(
+                        "the selection is too large for the clipboard (64 MiB at most)".to_string(),
+                    );
                 }
             }
             Err(e) => return Err(format!("the clipboard paths could not be read ({})", e)),
@@ -102,15 +109,25 @@ pub fn run() -> i32 {
 fn run_inner() -> Result<(), String> {
     let payload = read_capped_stdin()?;
     let (op, token, paths) = split_payload(&payload)?;
+    if super::use_x11(None) {
+        return super::x11::run_owner(&op, &paths, &token);
+    }
     let mut conn = Conn::connect()?;
     control::handshake(&mut conn)?;
     let mut owner = owner::own_on(conn, &op, &paths, &token)?;
-    println!("ready");
+    announce_ready()?;
+    owner::serve_owner(&mut owner)?;
+    Ok(())
+}
+
+pub(super) fn announce_ready() -> Result<(), String> {
     use std::io::Write;
-    std::io::stdout().flush().map_err(|e| format!("the ready line could not be written ({})", e))?;
+    println!("ready");
+    std::io::stdout()
+        .flush()
+        .map_err(|e| format!("the ready line could not be written ({})", e))?;
     // From here no pipe of the parent is held open, as wl-copy leaves none either.
     owner::detach_stdio();
-    owner::serve_owner(&mut owner)?;
     Ok(())
 }
 
@@ -123,17 +140,23 @@ fn split_payload(payload: &[u8]) -> Result<(String, String, Vec<String>), String
     let [op, token, paths @ ..] = parts.as_slice() else {
         return Err("the clipboard payload names no operation".to_string());
     };
-    let op = std::str::from_utf8(op).map_err(|_| "the clipboard operation is not text".to_string())?;
+    let op =
+        std::str::from_utf8(op).map_err(|_| "the clipboard operation is not text".to_string())?;
     if op != "text" && !format::is_op(op) {
         return Err("the clipboard operation is copy or cut".to_string());
     }
-    let token = std::str::from_utf8(token).map_err(|_| "the clipboard token is not text".to_string())?;
+    let token =
+        std::str::from_utf8(token).map_err(|_| "the clipboard token is not text".to_string())?;
     if !format::is_token(token) {
         return Err("the clipboard token is 32 hex chars".to_string());
     }
     let mut out = Vec::with_capacity(paths.len());
     for p in paths {
-        out.push(std::str::from_utf8(p).map_err(|_| "a clipboard path is not text".to_string())?.to_string());
+        out.push(
+            std::str::from_utf8(p)
+                .map_err(|_| "a clipboard path is not text".to_string())?
+                .to_string(),
+        );
     }
     format::check_selection(op, &out)?;
     Ok((op.to_string(), token.to_string(), out))
@@ -142,7 +165,8 @@ fn split_payload(payload: &[u8]) -> Result<(String, String, Vec<String>), String
 // One copy's owner, detached into its own session; the copy outlives the window that made it.
 pub fn spawn_owner(op: &str, paths: &[String]) -> Result<String, String> {
     format::check_selection(op, paths)?;
-    let exe = std::env::current_exe().map_err(|e| format!("the clipboard owner could not start ({})", e))?;
+    let exe = std::env::current_exe()
+        .map_err(|e| format!("the clipboard owner could not start ({})", e))?;
     spawn_owner_with(&exe, op, paths, |rx| rx.recv_timeout(OWNER_READY_WAIT))
 }
 
@@ -152,24 +176,29 @@ type Ready = (bool, String);
 
 // The program and the ready wait are parameters so a test starts a real child and ends its wait at once.
 pub(crate) fn spawn_owner_with(
-    exe: &std::path::Path, op: &str, paths: &[String],
-    ready: impl FnOnce(&std::sync::mpsc::Receiver<Ready>) -> Result<Ready, std::sync::mpsc::RecvTimeoutError>,
+    exe: &std::path::Path,
+    op: &str,
+    paths: &[String],
+    ready: impl FnOnce(
+        &std::sync::mpsc::Receiver<Ready>,
+    ) -> Result<Ready, std::sync::mpsc::RecvTimeoutError>,
 ) -> Result<String, String> {
     let token = format::make_token()?;
     let mut child = unsafe {
         crate::backend::locale::command(exe)
-        .arg("--clip-own")
-        .stdin(std::process::Stdio::piped())
-        .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::piped())
-        .pre_exec(|| {
-            if setsid() < 0 {
-                return Err(std::io::Error::last_os_error());
-            }
-            Ok(())
-        })
-        .spawn()
-    }.map_err(|e| format!("the clipboard owner could not start ({})", e))?;
+            .arg("--clip-own")
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped())
+            .pre_exec(|| {
+                if setsid() < 0 {
+                    return Err(std::io::Error::last_os_error());
+                }
+                Ok(())
+            })
+            .spawn()
+    }
+    .map_err(|e| format!("the clipboard owner could not start ({})", e))?;
     // Every exit after a spawn kills then reaps the child once, so no path leaves a zombie.
     let abandon = |mut child: std::process::Child| {
         let _ = child.kill();
@@ -229,7 +258,10 @@ pub(crate) fn spawn_owner_with(
 }
 
 // A thread reaps the owner after it runs until replaced, so the caller never waits on it.
-pub(crate) fn start_reaper(child: std::process::Child, token: String) -> std::thread::JoinHandle<()> {
+pub(crate) fn start_reaper(
+    child: std::process::Child,
+    token: String,
+) -> std::thread::JoinHandle<()> {
     remember(&token, child.id());
     std::thread::spawn(move || reap_owner(child, &token, || {}))
 }
@@ -244,7 +276,14 @@ const SIGINFO_WORDS: usize = 16;
 pub(crate) fn owner_live(pid: u32) -> bool {
     loop {
         let mut info = [0u64; SIGINFO_WORDS];
-        let result = unsafe { waitid(P_PID, pid, info.as_mut_ptr().cast(), WEXITED | WNOHANG | WNOWAIT) };
+        let result = unsafe {
+            waitid(
+                P_PID,
+                pid,
+                info.as_mut_ptr().cast(),
+                WEXITED | WNOHANG | WNOWAIT,
+            )
+        };
         if result == 0 {
             // Linux clears si_signo at the start of siginfo when no exit is available.
             return info[0] == 0;

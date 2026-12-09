@@ -1,3 +1,4 @@
+use crate::backend::searchindex::Rows;
 use super::*;
 use crate::backend::searchindex::{self, Index, score_cached};
 use crate::backend::searchmatch::{Matcher, tests::reference};
@@ -27,12 +28,12 @@ fn search_q2_scratch_work_follows_candidates_not_index_size() {
         let (index, _) = searchindex::fixture_tests::synthetic(count, false);
         let rows: Vec<_> = (0..index.len()).collect();
         let mut scratch = QueryScratch::default();
-        score_cached(&Matcher::new("r"), &rows, &index, &mut scratch);
+        score_cached(&Matcher::new("r"), Rows::Subset(&rows), &index, &mut scratch);
         let target = target(&index);
         for candidates in [vec![target], vec![index.len() - 1], vec![0, target, index.len() - 1], vec![]] {
             let (names, parents) = bounds(&index, &candidates);
             for query in ["render_frame.rs", "qqqq", "editor/src/components/render", "redner_frame.rs"] {
-                score_cached(&Matcher::new(query), &candidates, &index, &mut scratch);
+                score_cached(&Matcher::new(query), Rows::Subset(&candidates), &index, &mut scratch);
                 let counters = &scratch.counters;
                 assert!(counters.names_scored <= names, "{count} {query}: {counters:?}, names={names}");
                 assert!(counters.directory_reach <= parents, "{count} {query}: {counters:?}, parents={parents}");
@@ -49,12 +50,12 @@ fn search_q2_warm_sparse_scoring_allocates_only_its_output() {
         let (index, _) = searchindex::fixture_tests::synthetic(count, false);
         let mut scratch = QueryScratch::default();
         let rows: Vec<_> = (0..index.len()).collect();
-        score_cached(&Matcher::new("r"), &rows, &index, &mut scratch);
+        score_cached(&Matcher::new("r"), Rows::Subset(&rows), &index, &mut scratch);
         let candidates = [target(&index)];
         for (query, expected) in [("qqqq", 0), ("render_frame.rs", 1), ("editor/src/components/render", 1)] {
             let matcher = Matcher::new(query);
-            score_cached(&matcher, &candidates, &index, &mut scratch);
-            let (hits, allocations) = count_allocations(|| score_cached(&matcher, &candidates, &index, &mut scratch));
+            score_cached(&matcher, Rows::Subset(&candidates), &index, &mut scratch);
+            let (hits, allocations) = count_allocations(|| score_cached(&matcher, Rows::Subset(&candidates), &index, &mut scratch));
             println!("Q2_ALLOC entries={count} query={query:?} allocations={allocations} hits={}", hits.len());
             assert_eq!(hits.len(), expected);
             assert!(allocations <= expected, "{count} {query}: {allocations} allocations, only the output may allocate");
@@ -79,10 +80,10 @@ fn search_q2_reused_scratch_preserves_full_first_query_and_changed_queries() {
         let rows: Vec<_> = (0..index.len()).rev().collect();
         for query in ["r", "redner_frame.rs", "editor/src/components/render", "dwnhelp", "café", "archive/2024", ".svg", "", "zzzz"] {
             let expected: Vec<_> = rows.iter().filter_map(|&row| reference(query, &index.raw(row)).map(|score| (score, row))).collect();
-            assert_eq!(score_cached(&Matcher::new(query), &rows, &index, &mut scratch), expected, "round={round} {query}");
+            assert_eq!(score_cached(&Matcher::new(query), Rows::Subset(&rows), &index, &mut scratch), expected, "round={round} {query}");
             let subset: Vec<_> = rows.iter().copied().step_by(3).collect();
             let expected: Vec<_> = subset.iter().filter_map(|&row| reference(query, &index.raw(row)).map(|score| (score, row))).collect();
-            assert_eq!(score_cached(&Matcher::new(query), &subset, &index, &mut scratch), expected, "subset round={round} {query}");
+            assert_eq!(score_cached(&Matcher::new(query), Rows::Subset(&subset), &index, &mut scratch), expected, "subset round={round} {query}");
         }
     }
 }
@@ -96,9 +97,9 @@ fn search_q2_replaced_arenas_and_generation_wrap_drop_query_results() {
         assert!(index.push(format!("{parent}/other.txt"), false));
         for query in ["aaaa/leaf", "zzzz/leaf", "leaf", "qqqq"] {
             let expected: Vec<_> = (0..index.len()).filter_map(|row| reference(query, &index.raw(row)).map(|score| (score, row))).collect();
-            assert_eq!(score_cached(&Matcher::new(query), &[0, 1], &index, &mut scratch), expected);
+            assert_eq!(score_cached(&Matcher::new(query), Rows::Subset(&[0, 1]), &index, &mut scratch), expected);
             scratch.generation = u32::MAX;
-            assert_eq!(score_cached(&Matcher::new(query), &[0, 1], &index, &mut scratch), expected);
+            assert_eq!(score_cached(&Matcher::new(query), Rows::Subset(&[0, 1]), &index, &mut scratch), expected);
         }
     }
 }
@@ -117,7 +118,7 @@ fn search_g1_path_text_and_states_keep_only_the_last_generation() {
     let (mut peak_text, mut peak_states) = (0, 0);
     for query in TYPED {
         for end in 1..=query.len() {
-            score_cached(&Matcher::new(&query[..end]), &rows, &index, &mut scratch);
+            score_cached(&Matcher::new(&query[..end]), Rows::Subset(&rows), &index, &mut scratch);
             peak_text = peak_text.max(scratch.texts.len());
             peak_states = peak_states.max(scratch.states_used);
             assert!(scratch.texts.capacity() <= SHRINK_ABOVE * scratch.texts.len(), "{:?}: text {} of {}",
@@ -133,7 +134,7 @@ fn search_g1_path_text_and_states_keep_only_the_last_generation() {
         scratch.names.capacity() * std::mem::size_of::<NameSlot>(), scratch.dirs.capacity() * std::mem::size_of::<Directory>(),
         scratch.jobs.capacity() * std::mem::size_of::<(u32, i32)>(), scratch.texts.capacity() * std::mem::size_of::<Letter>(),
         peak_text * std::mem::size_of::<Letter>());
-    score_cached(&Matcher::new("qqqq"), &rows, &index, &mut scratch);
+    score_cached(&Matcher::new("qqqq"), Rows::Subset(&rows), &index, &mut scratch);
     assert_eq!((scratch.texts.len(), scratch.states_used), (0, 0), "qqqq builds no path text and no states");
     assert_eq!((scratch.texts.capacity(), scratch.states.capacity()), (0, 0), "a query without path work frees the last one's");
 }
@@ -152,8 +153,8 @@ fn search_fs4_split_row_pass_matches_the_one_thread_pass() {
     for query in queries {
         for matcher in [Matcher::new(query), Matcher::deferred(query)] {
             for rows in [&all, &half] {
-                let expected = score_cached(&matcher, rows, &index, &mut one);
-                assert_eq!(score_cached(&matcher, rows, &index, &mut split), expected, "{query:?} defer={} rows={}", matcher.defer, rows.len());
+                let expected = score_cached(&matcher, Rows::Subset(rows), &index, &mut one);
+                assert_eq!(score_cached(&matcher, Rows::Subset(rows), &index, &mut split), expected, "{query:?} defer={} rows={}", matcher.defer, rows.len());
             }
         }
     }
@@ -186,9 +187,9 @@ fn search_fs4_strict_pass_matches_the_full_pass_wherever_typos_could_show() {
             for query in queries {
                 for matcher in [Matcher::new(query), Matcher::deferred(query)] {
                     for cores in [Some(1), None] {
-                        let full = score_cached(&matcher, rows, index, &mut QueryScratch { pinned_cores: cores, ..QueryScratch::default() });
+                        let full = score_cached(&matcher, Rows::Subset(rows), index, &mut QueryScratch { pinned_cores: cores, ..QueryScratch::default() });
                         let mut shown_scratch = QueryScratch { pinned_cores: cores, ..QueryScratch::default() };
-                        let (shown, typos) = score_shown(&matcher, rows, index, &mut shown_scratch);
+                        let (shown, typos) = score_shown(&matcher, Rows::Subset(rows), index, &mut shown_scratch);
                         assert_eq!(shown_scratch.whole, rows.len() == index.len(), "{query:?} whole-table arm, rows={}", rows.len());
                         let real = full.iter().any(|hit| class(hit.0) <= class(WORD));
                         assert_eq!(typos, !real || matcher.budget == 0, "{query:?} rows={}", rows.len());
@@ -297,9 +298,9 @@ fn search_t10_resolve_with_own_scores_is_the_path_dp() {
             for query in queries {
                 for cores in [Some(1), Some(4)] {
                     let mut scratch = QueryScratch { pinned_cores: cores, ..QueryScratch::default() };
-                    let mut exact = score_cached(&Matcher::new(query), rows, index, &mut scratch);
+                    let mut exact = score_cached(&Matcher::new(query), Rows::Subset(rows), index, &mut scratch);
                     let deferred = Matcher::deferred(query);
-                    let mut hits = score_cached(&deferred, rows, index, &mut scratch);
+                    let mut hits = score_cached(&deferred, Rows::Subset(rows), index, &mut scratch);
                     let pending = hits.iter().filter(|hit| hit.0 == PENDING_NAME && index.rows[hit.1].parent != searchindex::EMPTY).count();
                     index.path_dp.store(0, Ordering::Relaxed);
                     resolve(&deferred, index, &mut scratch, &mut hits);

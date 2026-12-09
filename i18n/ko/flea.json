@@ -1573,6 +1573,7 @@
   "send.providers.airdrop_unfinished": "AirDrop이 전송을 완료할 수 없습니다.",
   "send.providers.airdrop_reason": "AirDrop · %1",
   "send.providers.airdrop_radio_failed": "AirDrop을 켤 수 없습니다.",
+  "send.providers.airdrop_wifi_lost": "Wi-Fi가 다시 연결되지 않았습니다.",
   "send.providers.airdrop_asks": "%1에서 %2을(를) 보내려고 합니다",
   "send.providers.airdrop_accept": "수락",
   "send.providers.airdrop_decline": "거절",

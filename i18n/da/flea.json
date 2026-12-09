@@ -1922,6 +1922,7 @@
   "send.providers.airdrop_unfinished": "AirDrop kunne ikke afslutte overførslen.",
   "send.providers.airdrop_reason": "AirDrop · %1",
   "send.providers.airdrop_radio_failed": "AirDrop kunne ikke slås til.",
+  "send.providers.airdrop_wifi_lost": "Wi-Fi oprettede ikke forbindelse igen.",
   "send.providers.airdrop_asks": "%1 vil sende %2",
   "send.providers.airdrop_accept": "Accepter",
   "send.providers.airdrop_decline": "Afvis",

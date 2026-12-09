@@ -73,11 +73,21 @@ impl GridHost {
         }
     }
 
-    fn request(&mut self, pane: &mut Pane, shown: Shown) -> Option<(usize, usize)> {
+    fn request(
+        &mut self,
+        pane: &mut Pane,
+        shown: Shown,
+        defer_follow: bool,
+    ) -> Option<(usize, usize)> {
         if self.settle_refusal(pane) {
             return None;
         }
         let focus = Self::focus(pane);
+        let identity = (pane.held.listing, pane.cursor);
+        if defer_follow {
+            // The press owns this tile; even a pending landing must leave it under the pointer.
+            self.view.end_landing(shown, &focus, false);
+        }
         let narrowed = shown.narrowed();
         if !narrowed {
             let drawn = self.view.layout(shown).drawn(self.view.drawn_scroll());
@@ -86,8 +96,7 @@ impl GridHost {
         }
         if narrowed {
             self.view.end_landing(shown, &focus, true);
-            let identity = (pane.held.listing, pane.cursor);
-            if self.followed != Some(identity) {
+            if !defer_follow && self.followed != Some(identity) {
                 self.followed = Some(identity);
                 self.view.follow_cursor(pane, shown, &focus);
             }
@@ -96,13 +105,12 @@ impl GridHost {
         // Missing filtered facts still use listing coordinates to fetch their window.
         let listing = Shown::All(pane.held.total);
         let landed = self.view.rows_landed(pane, listing, &focus);
-        let identity = (pane.held.listing, pane.cursor);
         if self.failed == Some((identity.0, identity.1, self.view.scroll)) {
             return None;
         }
         self.failed = None;
         let missing = narrowed && !self.view.landing_wait && pane.held.row(pane.cursor).is_none();
-        let followed = if self.followed != Some(identity) || missing {
+        let followed = if !defer_follow && (self.followed != Some(identity) || missing) {
             self.followed = Some(identity);
             self.view.follow_cursor(pane, listing, &focus)
         } else {
@@ -249,10 +257,16 @@ impl PaneHost {
         let shown = filtered
             .as_deref()
             .map_or(Shown::All(self.pane.held.total), Shown::Only);
+        let defer_follow = self.input.press.as_ref().is_some_and(|press| {
+            press.selected_on_press
+                && press.listing == self.pane.held.listing
+                && press.row == self.pane.cursor
+        });
         if !self.stopped && grid.next_view.is_none() {
-            if let (Some((start, count)), Some(backend)) =
-                (grid.request(&mut self.pane, shown), &self.backend)
-            {
+            if let (Some((start, count)), Some(backend)) = (
+                grid.request(&mut self.pane, shown, defer_follow),
+                &self.backend,
+            ) {
                 if let Err(error) = backend.window(start, count) {
                     self.stopped = true;
                     grid.failure = Some(error);

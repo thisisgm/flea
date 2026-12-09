@@ -2136,6 +2136,7 @@
   "send.providers.airdrop_unfinished": "AirDrop не смог завершить передачу.",
   "send.providers.airdrop_reason": "AirDrop · %1",
   "send.providers.airdrop_radio_failed": "Не удалось включить AirDrop.",
+  "send.providers.airdrop_wifi_lost": "Wi-Fi не переподключился.",
   "send.providers.airdrop_asks": "%1 хочет отправить: %2",
   "send.providers.airdrop_accept": "Принять",
   "send.providers.airdrop_decline": "Отклонить",

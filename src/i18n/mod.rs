@@ -5,6 +5,7 @@ mod document;
 mod format;
 mod locale;
 pub mod plural;
+mod watch;
 
 pub use catalog::substitute;
 pub use locale::Locale;

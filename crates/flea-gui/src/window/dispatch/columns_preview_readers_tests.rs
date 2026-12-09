@@ -94,7 +94,9 @@ fn fx_uish_empty_search_hides_the_retained_preview_subject(cx: &mut TestAppConte
             host.pane.state.query = "missing".into();
             host.pane.held = std::rc::Rc::new(crate::list::pane::Held {
                 listing: host.pane.held.listing,
-                ..Default::default()
+                total: 0,
+                start: 0,
+                rows: Vec::new(),
             });
             assert!(host.preview.as_ref().unwrap().read(cx).visible);
             assert!(shell.no_match_headline(0).is_some());
