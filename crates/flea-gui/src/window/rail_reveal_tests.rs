@@ -18,10 +18,20 @@ use std::{cell::RefCell, rc::Rc, time::Duration};
 
 const SHARE_OUTPUT: &str = "Mount(0): NAS -> smb://nas/share\n";
 
-#[derive(Default)]
 struct Recorder {
+    blocks: &'static str,
     jobs: RefCell<Vec<Job>>,
     answers: RefCell<Vec<async_channel::Sender<Proc>>>,
+}
+
+impl Default for Recorder {
+    fn default() -> Self {
+        Self {
+            blocks: r#"{"blockdevices":[]}"#,
+            jobs: RefCell::default(),
+            answers: RefCell::default(),
+        }
+    }
 }
 
 impl Runner for Recorder {
@@ -30,7 +40,7 @@ impl Runner for Recorder {
         if job.argv.first().is_some_and(|program| program == "lsblk") {
             send.try_send(Proc::Exited(Outcome {
                 code: 0,
-                stdout: "{\"blockdevices\":[]}".into(),
+                stdout: self.blocks.into(),
                 stderr: String::new(),
             }))
             .unwrap();
@@ -245,58 +255,8 @@ fn docked_rail_draws_network_with_the_same_share(cx: &mut TestAppContext) {
     assert!(section.rows.contains(&share_row()));
 }
 
-#[gpui::test]
-fn docked_rail_with_no_share_draws_no_network(cx: &mut TestAppContext) {
-    let recorder = Rc::new(Recorder::default());
-    let (shell, cx) = open(r#"{"places":{}}"#, recorder.clone(), cx);
-    let listings = recorder.listings();
-    assert_eq!(
-        listings.len(),
-        1,
-        "the docked rail lists the shares at mount"
-    );
-    recorder.answer(listings[0], "");
-    frame(cx);
-    assert!(
-        !listing_running(&shell, cx),
-        "the docked listing has answered"
-    );
-    assert!(network_section(&shell, cx).is_none());
-}
-
-#[gpui::test]
-fn reveal_with_no_share_draws_no_network_as_docked_does(cx: &mut TestAppContext) {
-    let docked = docked_headings("", cx);
-    let recorder = Rc::new(Recorder::default());
-    let (shell, cx) = open(r#"{"places":{"autoHide":true}}"#, recorder.clone(), cx);
-    assert!(
-        recorder.listings().is_empty(),
-        "a hidden rail starts no share listing"
-    );
-    reveal(cx);
-    assert!(polling(&shell, cx), "the pointer revealed the rail");
-    let listings = recorder.listings();
-    assert_eq!(
-        listings.len(),
-        1,
-        "the reveal starts the share listing at once, not on the next poll tick"
-    );
-    recorder.answer(listings[0], "");
-    frame(cx);
-    assert!(
-        !listing_running(&shell, cx),
-        "the reveal listing has answered"
-    );
-    assert!(
-        network_section(&shell, cx).is_none(),
-        "with no share the docked rail draws no NETWORK section, and neither does the reveal"
-    );
-    assert_eq!(
-        headings(&shell, cx),
-        docked,
-        "the revealed rail lists the docked rail's sections in order"
-    );
-}
+#[path = "rail_empty_network_tests.rs"]
+mod empty_network;
 
 #[path = "rail_reveal_menu_tests.rs"]
 mod menu;

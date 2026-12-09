@@ -63,11 +63,7 @@ pub(super) fn layout(
             };
             let text_width = run.width;
             let rect = Rect::new(metrics.pad, y, text_width, height);
-            let network = section
-                .rows
-                .first()
-                .is_some_and(|row| row.group == flea::ui_logic_rail_places::rail::Group::Network);
-            let add = network.then(|| {
+            let add = section.has_add.then(|| {
                 Rect::new(
                     width - metrics.pad - metrics.slot,
                     y + top_padding + (text_height - metrics.slot) / 2.,

@@ -8,6 +8,7 @@ fn section(heading: &'static str, group: Group, labels: &[&str]) -> DrawnSection
     DrawnSection {
         heading: heading.into(),
         caseless: false,
+        has_add: group == Group::Network,
         rows: labels
             .iter()
             .map(|label| DrawnRow {

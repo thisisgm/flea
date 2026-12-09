@@ -3,7 +3,7 @@ use super::*;
 
 /// The rows the rail draws for the listing's shares; fstype and release identity stay on the join's own rows.
 pub fn section(rows: &[RailEntry], shown: bool) -> Vec<RailSection> {
-    if !shown || rows.is_empty() {
+    if !shown {
         return Vec::new();
     }
     vec![RailSection {

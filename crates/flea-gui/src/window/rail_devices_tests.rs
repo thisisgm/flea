@@ -241,7 +241,7 @@ fn rail_devices_show_devices_false_removes_rows_and_heading(cx: &mut TestAppCont
                 .iter()
                 .map(|s| s.heading.as_ref())
                 .collect::<Vec<_>>(),
-            ["PLACES"]
+            ["PLACES", "NETWORK"]
         )
     });
     let state = flea::jsondoc::parse(r#"{"places":{"showDevices":true}}"#).unwrap();

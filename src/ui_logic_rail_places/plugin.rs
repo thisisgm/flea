@@ -210,7 +210,7 @@ pub fn plugin_headings(
         heading: Heading::Key(PLUGINS_HEADING),
         rows: untitled,
     });
-    out.retain(|s| !s.rows.is_empty());
+    out.retain(RailSection::has_content);
     out
 }
 

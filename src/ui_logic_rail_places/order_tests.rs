@@ -186,3 +186,31 @@ fn an_inspection_status_marks_only_a_favourite_without_its_own_error() {
         Some(FavouriteError::Status("No such file or directory".into()))
     );
 }
+
+#[test]
+fn issue_529_only_empty_network_headings_survive_section_ordering() {
+    for network in ["places.heading.network", "settings.places.network"] {
+        let drawn = rail_sections(
+            &[],
+            Shown {
+                home: false,
+                trash: false,
+                tags: true,
+                ..Shown::default()
+            },
+            Vec::new(),
+            &[false; 7],
+            [network, "settings.places.devices"]
+                .map(|key| RailSection {
+                    heading: Heading::Key(key),
+                    rows: Vec::new(),
+                })
+                .into(),
+            &[],
+        );
+        assert_eq!(labels(&drawn), [format!("{network}:")]);
+        assert!(flat(&drawn).is_empty());
+        let grouped = super::plugin::plugin_headings(drawn.clone(), |_| String::new());
+        assert_eq!(grouped, drawn);
+    }
+}

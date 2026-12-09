@@ -50,6 +50,7 @@ pub struct DrawnSection {
     pub heading: SharedString,
     /// A caseless language's heading draws untracked, as its capitals are none.
     pub caseless: bool,
+    pub has_add: bool,
     pub rows: Vec<DrawnRow>,
 }
 
@@ -164,6 +165,7 @@ pub fn build(catalog: &I18n, sections: &[RailSection], theme: &TagTheme) -> Vec<
         .map(|s| DrawnSection {
             heading: heading_text(catalog, &s.heading),
             caseless: crate::g2::status_feedback::caption::caseless(catalog.language()),
+            has_add: s.heading.is_network(),
             rows: s.rows.iter().map(|e| row(catalog, theme, e)).collect(),
         })
         .collect()
