@@ -249,6 +249,7 @@ fn search_tokens_rank_literal_filename_prefix_above_word_start() {
         "e/my report.pdf",
         "f/my report 2024 final archive copy.pdf",
         "g/old my report 2024 final archive copy.pdf",
+        "h/my report/notes.txt",
     ];
     let mut index = Index::new();
     for path in paths {
@@ -262,11 +263,15 @@ fn search_tokens_rank_literal_filename_prefix_above_word_start() {
         hits.iter().find(|hit| hit.1 == row).unwrap().0
     };
     let split = score("notes/my/report.pdf");
+    let parent = score("h/my report/notes.txt");
     let inside = score("d/xmy report.pdf");
     assert_eq!(score("a/my report"), EXACT);
     assert!((PREFIX..EXACT).contains(&score("b/my reporter.pdf")));
     assert!((WORD..PREFIX).contains(&score("c/old my report.pdf")));
-    assert!(inside < WORD && inside > split, "{inside} {split}");
+    assert!(
+        inside < WORD && inside > parent && parent > split,
+        "{inside} {parent} {split}"
+    );
     assert!(score("e/my report.pdf") > score("f/my report 2024 final archive copy.pdf"));
     assert!(score("c/old my report.pdf") > score("g/old my report 2024 final archive copy.pdf"));
 }
