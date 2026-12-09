@@ -67,7 +67,7 @@ fn a_stage_from_a_terminal_answers_gitchanged_for_the_shown_folder() {
 
 #[test]
 fn a_checkout_before_arming_follows_the_new_branch_ref() {
-    if !Fixture::available() || !crate::backend::sandbox::available() {
+    if !Fixture::available() || crate::backend::sandboxprobe::skipped() {
         return;
     }
     let d = Fixture::new();
