@@ -116,3 +116,19 @@ fn sort_renumber_does_not_trim(cx: &mut TestAppContext) {
     cx.run_until_parked();
     assert_eq!(calls(), before);
 }
+
+#[gpui::test]
+fn waits_to_trim_until_a_held_snapshot_drops(cx: &mut TestAppContext) {
+    let mut pane = listed(cx, TRIM_MIN_ROWS);
+    let drawn = Rc::clone(&pane.held);
+    let before = calls();
+    assert!(pane.begin("/next".into(), Options::default(), 1));
+    land(&mut pane, "/next", 0, 2);
+    cx.run_until_parked();
+    assert_eq!(calls(), before);
+
+    drop(drawn);
+    assert_eq!(calls(), before);
+    cx.run_until_parked();
+    assert_eq!(calls(), before + 1);
+}

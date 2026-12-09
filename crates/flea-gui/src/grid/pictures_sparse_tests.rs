@@ -289,7 +289,12 @@ fn fx477_grid_clear_refills_indexed_facts_even_when_their_count_covers_the_viewp
                 row.listing_index = Some(at * 6);
                 row.name = format!("photo-{}.png", at * 6);
             }
-            pane.held = Rc::new(Held { rows, ..*pane.held });
+            pane.held = Rc::new(Held {
+                listing: pane.held.listing,
+                total: pane.held.total,
+                start: pane.held.start,
+                rows,
+            });
             assert!(pane.held.row(1).is_none());
         })
         .unwrap();

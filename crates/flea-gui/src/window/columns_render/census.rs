@@ -137,7 +137,9 @@ mod tests {
             host.pane.state.query = "missing".into();
             host.pane.held = std::rc::Rc::new(crate::list::pane::Held {
                 listing: host.pane.held.listing,
-                ..Default::default()
+                total: 0,
+                start: 0,
+                rows: Vec::new(),
             });
             assert!(shell.no_match_headline(0).is_some());
             cx.notify();

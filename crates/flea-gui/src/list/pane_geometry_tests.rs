@@ -8,7 +8,8 @@ fn pane(row: f32, height: f32, total: usize, header: Option<f32>) -> Pane {
     pane.held = Rc::new(Held {
         listing: 1,
         total,
-        ..Held::default()
+        start: 0,
+        rows: Vec::new(),
     });
     pane.scroll_extent = header.map(|header| total as f32 * row + header);
     pane

@@ -316,7 +316,12 @@ fn a_row_whose_facts_changed_never_draws_the_old_picture_and_is_asked_again(
             let pane = &mut shell.panes[0].as_mut().unwrap().pane;
             let mut rows = pane.held.rows.clone();
             rows[1].mtime += 60;
-            pane.held = Rc::new(Held { rows, ..*pane.held });
+            pane.held = Rc::new(Held {
+                listing: pane.held.listing,
+                total: pane.held.total,
+                start: pane.held.start,
+                rows,
+            });
         })
         .unwrap();
     step(cx, handle);

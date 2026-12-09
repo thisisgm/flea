@@ -4,13 +4,27 @@ use super::*;
 // The GUI holds a window of rows, so use the old listing's total to identify large folders.
 const TRIM_MIN_ROWS: usize = 10_000;
 
+impl Drop for Held {
+    fn drop(&mut self) {
+        // Release row buffers before scheduling the background trim.
+        self.rows = Vec::new();
+        crate::heap_trim::finish_drop((self as *const Self).cast());
+    }
+}
+
 impl Pane {
     pub(super) fn replace_listing(&mut self, held: Rc<Held>, leaving_folder: bool) {
         let previous = std::mem::replace(&mut self.held, held);
         let trim = leaving_folder && previous.total >= TRIM_MIN_ROWS;
-        drop(previous);
-        if let Some(executor) = self.clock.executor().filter(|_| trim) {
+        let Some(executor) = self.clock.executor().filter(|_| trim) else {
+            return;
+        };
+        if Rc::strong_count(&previous) == 1 {
+            drop(previous);
             crate::heap_trim::schedule_give_back(executor);
+        } else {
+            crate::heap_trim::trim_on_drop(Rc::as_ptr(&previous).cast(), executor);
+            drop(previous);
         }
     }
 
