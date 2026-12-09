@@ -146,17 +146,18 @@ fn vf6_picker_single_file_double_click_requests_checked_acceptance(cx: &mut Test
 }
 
 #[gpui::test]
-fn vf6_picker_multiple_double_click_marks_without_accepting(cx: &mut TestAppContext) {
+fn vf6_picker_multiple_double_click_marks_and_requests_acceptance(cx: &mut TestAppContext) {
     let mut f = fixture(cx, r#"{"folder":"/d","multiple":true}"#, None);
     seed(&mut f);
     double(&mut f, 1);
-    assert!(f
-        .checks
-        .sent()
-        .iter()
-        .any(|line| line.contains("/d/b.txt") && line.contains("\"op\":\"mark\"")));
-    assert!(f.written().is_none());
-    assert!(!f.read(|picker| picker.accept_marks));
+    assert!(f.checks.sent().iter().any(|line| line.contains("/d/b.txt")
+        && line.contains("\"op\":\"mark\"")
+        && line.contains("\"multiple\":true")));
+    assert!(
+        f.written().is_none(),
+        "acceptance waits for the backend's path check"
+    );
+    assert!(f.read(|picker| picker.accept_marks));
 }
 
 #[gpui::test]

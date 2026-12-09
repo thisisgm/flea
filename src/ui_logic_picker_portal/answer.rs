@@ -166,6 +166,7 @@ pub fn same_tap(first: &str, row: &str) -> bool {
 }
 
 // `row_directory` is None when no row stands at the index.
+// A double click on a file sends, also when several files may be chosen: an unmarked file joins the marks and every mark goes.
 pub fn double_action(
     req: &Request,
     row_directory: Option<bool>,
@@ -182,9 +183,8 @@ pub fn double_action(
     if req.mode != Mode::Open || req.directory || !same_tap(first_path, row_path) {
         return DoubleAction::None;
     }
-    if req.multiple {
-        DoubleAction::Mark
-    } else if marked {
+    // The backend's mark toggles, so a marked file sends as it stands instead of being marked again.
+    if marked {
         DoubleAction::Accept
     } else {
         DoubleAction::MarkAccept

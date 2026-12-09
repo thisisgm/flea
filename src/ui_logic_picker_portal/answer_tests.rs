@@ -245,11 +245,11 @@ fn a_double_click_marks_sends_or_opens_by_request() {
     );
     assert_eq!(
         double_action(&multi, file, "/a/c.txt", "/a/c.txt", false),
-        DoubleAction::Mark
+        DoubleAction::MarkAccept
     );
     assert_eq!(
         double_action(&multi, file, "/a/b.txt", "/a/b.txt", true),
-        DoubleAction::Mark
+        DoubleAction::Accept
     );
     assert_eq!(
         double_action(&single, folder, "/a/sub", "/a/sub", false),

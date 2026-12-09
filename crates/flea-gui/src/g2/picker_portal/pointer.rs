@@ -66,6 +66,11 @@ impl Picker {
             // A row click names Filename but keeps the keyboard on the listing, as v0.3.12 does.
             self.browse.focus_filename = false;
         } else if self.row_activates(event.click_count, &hit.first_path, &hit.path) {
+            // In single-click mode one click on a file only marks it when several may be chosen, so files are still gathered by clicking.
+            if self.preferences.followed.single_click && self.req.multiple && !hit.directory {
+                self.toggle_mark(hit.index, cx);
+                return;
+            }
             match self.double_activate(Some(hit.directory), &hit.path, &hit.path, cx) {
                 DoubleAction::Open => self.open_folder(&hit.path, cx),
                 DoubleAction::Mark => self.toggle_mark(hit.index, cx),

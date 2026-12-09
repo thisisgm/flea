@@ -164,6 +164,31 @@ fn a_double_click_marks_then_sends_and_refuses_while_checking(cx: &mut TestAppCo
     assert_eq!(f.checks.sent().len(), 1);
 }
 
+// A chooser that takes several files still sends on a double click: the file joins the marks and every mark goes.
+#[gpui::test]
+fn a_double_click_in_a_multiple_chooser_sends_the_marks_with_its_file(cx: &mut TestAppContext) {
+    let mut f = fixture(cx, r#"{"multiple":true}"#, None);
+    f.update(|picker, _| {
+        picker.accept_mark("/d/a", false, true);
+        picker.accept_marks = false;
+    });
+    f.checks.say(Line::Reply(r#"{"t":"picker","id":1,"op":"mark","ok":true,"marks":[{"path":"/d/a","bytes":3}],"removed":0}"#.into()));
+    f.settle(|f| f.read(|picker| picker.marks.len() == 1));
+    assert!(f.written().is_none(), "a plain mark sends nothing");
+    let action = f.update(|picker, cx| picker.double_activate(Some(false), "/d/b", "/d/b", cx));
+    assert_eq!(action, logic::DoubleAction::MarkAccept);
+    assert_eq!(
+        f.checks.sent()[1],
+        r#"{"op":"mark","path":"/d/b","directory":false,"multiple":true,"c":"picker","id":2}"#
+    );
+    f.checks.say(Line::Reply(r#"{"t":"picker","id":2,"op":"mark","ok":true,"marks":[{"path":"/d/a","bytes":3},{"path":"/d/b","bytes":5}],"removed":0}"#.into()));
+    f.settle(|f| f.written().is_some());
+    assert_eq!(
+        f.written().as_deref(),
+        Some(r#"{"response":0,"uris":["file:///d/a","file:///d/b"],"filter":-1}"#)
+    );
+}
+
 // picker-open and picker-save: the caller's title, Cancel then the default, and the hint in keys.toml spelling.
 #[gpui::test]
 fn the_boards_strings_draw_for_open_and_save(cx: &mut TestAppContext) {
