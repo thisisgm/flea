@@ -2,9 +2,11 @@
 use super::events::Event;
 use super::gitprobe::{self, Repository};
 use super::gitstatus::Snapshot;
+use super::iomount;
 use crate::json::{field_bool, field_str, field_str_array, field_usize};
 use flea::bytename::ExactText as _;
 use gitwatch::RepoWatch;
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, Sender};
 use std::sync::Arc;
@@ -184,11 +186,11 @@ impl Session {
     ) -> Result<(), String> {
         let target = flea::bytename::view(path).to_path_buf();
         let directory = target.clone();
-        let found = super::iomount::call(
+        let found = iomount::call(
             &target,
-            &super::iomount::mount_body(),
+            &iomount::mount_body(),
             "gitstatus",
-            move || -> Result<Option<(Repository, Vec<std::path::PathBuf>)>, String> {
+            move || -> Result<Option<(Repository, Vec<PathBuf>)>, String> {
                 let found = gitprobe::discover(&directory)?;
                 Ok(found.map(|repo| {
                     let dirs = repo.metadata_dirs();
@@ -198,20 +200,41 @@ impl Session {
         )
         .map_err(|error| error.msg)
         .and_then(|found| found);
-        let (repo, dirs) = match found {
-            Ok(Some((repo, dirs))) => (Some(repo), dirs),
-            Ok(None) => (None, Vec::new()),
-            Err(error) => {
+        match found {
+            Ok(Some((repo, dirs))) => self.load_repository(repo, dirs, path, cancelled, watch),
+            outcome => {
                 watch.follow(Vec::new(), path);
-                return Err(error);
+                outcome.map(|_| ())
             }
-        };
-        // Armed before the status runs, so a commit landing during it still answers a line afterwards.
-        watch.follow(dirs, path);
-        self.repo = repo;
-        if let Some(repo) = &self.repo {
-            self.snapshot = Some(gitprobe::status_with(repo, cancelled)?);
         }
+    }
+
+    fn load_repository(
+        &mut self,
+        repo: Repository,
+        dirs: Vec<PathBuf>,
+        path: &str,
+        cancelled: &dyn Fn() -> bool,
+        watch: &mut RepoWatch,
+    ) -> Result<(), String> {
+        watch.follow(dirs.clone(), path);
+        // A checkout before the watch was armed can leave the first read pointing at the old branch.
+        let mounts = iomount::mount_body();
+        let mount_path = dirs
+            .iter()
+            .find(|dir| iomount::is_remote(dir, &mounts))
+            .unwrap_or(&repo.directory)
+            .clone();
+        let (repo, after_dirs) = iomount::call(&mount_path, &mounts, "gitstatus", move || {
+            let dirs = repo.metadata_dirs();
+            (repo, dirs)
+        })
+        .map_err(|error| error.msg)?;
+        if after_dirs != dirs {
+            watch.follow(after_dirs, path);
+        }
+        let repo = self.repo.insert(repo);
+        self.snapshot = Some(gitprobe::status_with(repo, cancelled)?);
         Ok(())
     }
 

@@ -60,24 +60,20 @@ impl RepoWatch {
             // Inotify cannot see remote writes, and adding a watch on a stalled mount can block.
             dirs.retain(|dir| !iomount::is_remote(dir, &mounts));
         }
-        {
-            let mut shared = self.shared.lock().unwrap_or_else(PoisonError::into_inner);
-            shared.path = if dirs.is_empty() {
-                String::new()
-            } else {
-                path.to_string()
-            };
-            if !shared.overflowed && dirs == self.dirs && shared.wds.len() == dirs.len() {
-                return;
-            }
-            shared.overflowed = false;
-            let fd = self.pump.as_ref().map_or(-1, |pump| pump.fd);
-            for wd in std::mem::take(&mut shared.wds) {
-                unsafe { inotify_rm_watch(fd, wd) };
-            }
+        let mut shared = self.shared.lock().unwrap_or_else(PoisonError::into_inner);
+        shared.path = if dirs.is_empty() {
+            String::new()
+        } else {
+            path.to_string()
+        };
+        if !shared.overflowed && dirs == self.dirs && shared.wds.len() == dirs.len() {
+            return;
         }
-        self.dirs.clear();
+        shared.overflowed = false;
         if dirs.is_empty() {
+            shared.wds.clear();
+            drop(shared);
+            self.dirs.clear();
             self.pump = None;
             return;
         }
@@ -96,15 +92,20 @@ impl RepoWatch {
         } else {
             add_all(fd, &dirs)
         };
+        // A retained directory keeps its descriptor, including HEAD while the branch watch changes.
+        for wd in std::mem::replace(&mut shared.wds, wds) {
+            if !shared.wds.contains(&wd) {
+                unsafe { inotify_rm_watch(fd, wd) };
+            }
+        }
+        let armed = !shared.wds.is_empty();
+        drop(shared);
         // With no descriptors, drop the pump and retry on the next status.
-        if wds.is_empty() {
+        if !armed {
             self.pump = None;
+            self.dirs.clear();
             return;
         }
-        self.shared
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .wds = wds;
         self.dirs = dirs;
     }
 

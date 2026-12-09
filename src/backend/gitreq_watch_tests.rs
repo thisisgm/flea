@@ -64,3 +64,36 @@ fn a_stage_from_a_terminal_answers_gitchanged_for_the_shown_folder() {
         "with Git status off nothing is watched"
     );
 }
+
+#[test]
+fn a_checkout_before_arming_follows_the_new_branch_ref() {
+    if !Fixture::available() || !crate::backend::sandbox::available() {
+        return;
+    }
+    let d = Fixture::new();
+    d.repo();
+    d.git(&["commit", "-qm", "first", "--allow-empty"]);
+    d.git(&["commit", "-qm", "second", "--allow-empty"]);
+    d.git(&["branch", "topic/new"]);
+    d.git(&["switch", "-qc", "team/old"]);
+
+    let repo = gitprobe::discover(&d.0).unwrap().unwrap();
+    let dirs = repo.metadata_dirs();
+    assert!(dirs.contains(&d.path(".git/refs/heads/team")));
+    assert!(!dirs.contains(&d.path(".git/refs/heads/topic")));
+    d.git(&["switch", "-q", "topic/new"]);
+
+    let shown = d.0.to_str().unwrap();
+    let (tx, rx) = crate::backend::events::channel();
+    let mut watch = RepoWatch::new(tx);
+    let mut session = Session::default();
+    session
+        .load_repository(repo, dirs, shown, &|| false, &mut watch)
+        .unwrap();
+    assert_eq!(session.snapshot.unwrap().branch, "topic/new");
+
+    d.git(&["update-ref", "refs/heads/topic/new", "HEAD~1"]);
+    let line = changed(&rx, EVENT_WAIT).expect("moving the new branch ref answers a line");
+    assert_eq!(field_str(&line, "t").as_deref(), Some("gitchanged"));
+    assert_eq!(field_str(&line, "path").as_deref(), Some(shown));
+}
