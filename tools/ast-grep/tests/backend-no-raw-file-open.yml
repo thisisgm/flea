@@ -1,0 +1,7 @@
+id: backend-no-raw-file-open
+valid:
+  - 'fn read() { regfile::open_if_regular(path); }'
+  - 'fn read() { File::create(path); }'
+invalid:
+  - 'fn read() { File::open(path); }'
+  - 'fn read() { std::fs::File::open(path); }'

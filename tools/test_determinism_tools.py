@@ -51,24 +51,74 @@ class DeterminismTools(unittest.TestCase):
                    'const A: &str = include_str!(r"../LICENSE");\n')
         self.write("build.rs", 'fn main() { println!("cargo::rerun-if-changed=LICENSE"); }\n')
         self.assert_result("flea-ci-filter-check", self.root, 0)
-        self.write("src/module.rs", 'const A: &str = include_str!("../uncovered/input.txt");\n')
+        self.write("src/module.rs", '// fixture\n\nconst A: &str = include_str!("../uncovered/input.txt");\n')
         self.assert_result("flea-ci-filter-check", self.root, 1,
-                           "FAIL ci-filter uncovered/input.txt:1")
-        self.write("src/module.rs", 'const A: &[u8] = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/LICENSE"));\n')
+                           f"FAIL ci-filter src/module.rs:3 cover uncovered/input.txt in {WORKFLOW}")
+        self.write("src/module.rs", "")
         self.write("build.rs", 'fn main() { println!("cargo:rerun-if-changed=uncovered/input.txt"); }\n')
         self.assert_result("flea-ci-filter-check", self.root, 1,
-                           "FAIL ci-filter uncovered/input.txt:1")
+                           f"FAIL ci-filter build.rs:1 cover uncovered/input.txt in {WORKFLOW}")
+
+    def test_ci_filter_resolves_manifest_dir_concat(self):
+        self.write(WORKFLOW, (ROOT / WORKFLOW).read_text())
+        self.write("Cargo.toml", "")
+        include = 'const A: &[u8] = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/LICENSE"));\n'
+        self.write("src/module.rs", include)
+        self.assert_result("flea-ci-filter-check", self.root, 0)
+        self.write("src/module.rs", include.replace("/LICENSE", "/uncovered/x.txt"))
+        self.assert_result("flea-ci-filter-check", self.root, 1,
+                           f"FAIL ci-filter src/module.rs:1 cover uncovered/x.txt in {WORKFLOW}")
+
+    def test_ci_filter_checks_directory_watch_coverage(self):
+        self.write(WORKFLOW, (ROOT / WORKFLOW).read_text())
+        self.write("i18n/en/flea.json", "{}")
+        self.write("uncovered/x.txt", "")
+        self.write("build.rs", 'fn main() { println!("cargo:rerun-if-changed=i18n"); }\n')
+        self.assert_result("flea-ci-filter-check", self.root, 0)
+        self.write("build.rs", 'fn main() { println!("cargo:rerun-if-changed=uncovered"); }\n')
+        self.assert_result("flea-ci-filter-check", self.root, 1,
+                           f"FAIL ci-filter build.rs:1 cover uncovered in {WORKFLOW}")
 
     def test_ci_filter_fails_if_the_rust_arm_cannot_be_parsed(self):
-        self.write(WORKFLOW, "jobs:\n  changes:\n    outputs:\n      rust: false\n")
+        self.write(WORKFLOW, """jobs:
+  changes:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          case "$path" in
+            "$(choose_path)")
+              rust=true ;;
+          esac
+""")
         self.assert_result("flea-ci-filter-check", self.root, 1,
-                           "FAIL ci-filter .github/workflows/ci.yml:")
+                           f"FAIL ci-filter {WORKFLOW}:3 keep the changes job's Rust case arm as simple Bash globs")
+
+    def write_dtneeded_inputs(self):
+        for path in (WORKFLOW, "tools/dtneeded-map.json", "PKGBUILD", PACKAGES):
+            self.write(path, (ROOT / path).read_text())
+
+    def test_dtneeded_defaults_to_dylib_when_kind_is_omitted(self):
+        self.write_dtneeded_inputs()
+        link = '#[link(name = "zzzunmapped")] extern "C" { fn f(); }\n'
+        self.write("src/link.rs", link)
+        self.assert_result("flea-dtneeded-check", self.root, 1,
+                           "FAIL dtneeded src/link.rs:1 map zzzunmapped")
+        self.write("src/link.rs", link.replace('name = "zzzunmapped"', 'name = "zzzunmapped", kind = "static"'))
+        self.assert_result("flea-dtneeded-check", self.root, 0)
+
+    def test_dtneeded_ignores_packages_in_chained_commands(self):
+        self.write_dtneeded_inputs()
+        self.write("src/link.rs", '#[link(name = "libgdk_pixbuf-2.0.so.0", kind = "dylib")]\n')
+        workflow = (ROOT / WORKFLOW).read_text()
+        package = "libgdk_pixbuf-2_0-0"
+        for operator in ("&&", "||", "|", "&", ";", "\n"):
+            with self.subTest(operator=operator):
+                self.write(WORKFLOW, workflow.replace(package, f"{operator} zypper --non-interactive remove {package}"))
+                self.assert_result("flea-dtneeded-check", self.root, 1,
+                                   f"add {package} to zypper install for libgdk_pixbuf-2.0.so.0")
 
     def test_dtneeded_rejects_unmapped_library_and_package_drift(self):
-        self.write(WORKFLOW, (ROOT / WORKFLOW).read_text())
-        self.write("tools/dtneeded-map.json", (ROOT / "tools/dtneeded-map.json").read_text())
-        for path in ("PKGBUILD", PACKAGES):
-            self.write(path, (ROOT / path).read_text())
+        self.write_dtneeded_inputs()
         self.write("src/link.rs", '#[link(kind = "dylib", name = "libgdk_pixbuf-2.0.so.0")]\n')
         self.assert_result("flea-dtneeded-check", self.root, 0)
         self.write("src/link.rs", '#[link(name = "fixture_unmapped", kind = "dylib")]\n')
@@ -96,6 +146,13 @@ class DeterminismTools(unittest.TestCase):
             "install -Dm755 target/release/flea-gui", "install -Dm644 target/release/flea-gui"))
         self.assert_result("flea-pkgbuild-parity", self.root, 1, "-install -Dm644 flea-gui")
 
+    def test_pkgbuild_parity_requires_the_makefile_catalog_guard(self):
+        for path in ("PKGBUILD", "Makefile", PACKAGES):
+            self.write(path, (ROOT / path).read_text())
+        makefile = (ROOT / "Makefile").read_text()
+        self.write("Makefile", makefile.replace(" || exit 1; done", "; done"))
+        self.assert_result("flea-pkgbuild-parity", self.root, 1, "FAIL pkgbuild-parity Makefile:")
+
     def test_core_dependency_rejects_transitive_and_aliased_packages(self):
         manifest = '[package]\nname = "flea"\nversion = "1.0.0"\n'
         locked = ('[[package]]\nname = "flea"\nversion = "1.0.0"\n'
@@ -115,6 +172,17 @@ class DeterminismTools(unittest.TestCase):
         paths = [Path("Cargo.toml")]
         self.assertEqual(source_checks(self.root, paths, metadata, policy), [])
         self.write("Cargo.lock", locked.replace('"bridge 1.0.0"]', '"bridge 2.0.0"]'))
+        self.assertIn("core-deps Cargo.lock:1 remove forbidden dependency flea -> bridge -> zbus",
+                      source_checks(self.root, paths, metadata, policy))
+        registry = "registry+https://example.org/index"
+        alternate = (f'[[package]]\nname = "bridge"\nversion = "1.0.0"\nsource = "{registry}/alternate"\n'
+                     'dependencies = ["zbus"]\n')
+        qualified = locked.replace('"bridge 1.0.0"', f'"bridge 1.0.0 ({registry})"').replace(
+            'name = "bridge"\nversion = "1.0.0"\n',
+            f'name = "bridge"\nversion = "1.0.0"\nsource = "{registry}"\n')
+        self.write("Cargo.lock", qualified + alternate)
+        self.assertEqual(source_checks(self.root, paths, metadata, policy), [])
+        self.write("Cargo.lock", qualified.replace(f"({registry})", f"({registry}/alternate)") + alternate)
         self.assertIn("core-deps Cargo.lock:1 remove forbidden dependency flea -> bridge -> zbus",
                       source_checks(self.root, paths, metadata, policy))
         self.write("Cargo.lock", locked)

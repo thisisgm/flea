@@ -1,0 +1,8 @@
+id: no-unchecked-u16-len-cast
+snapshots:
+  "fn count() { let len = entries.len() as u16; }":
+    labels:
+    - source: entries.len() as u16
+      style: primary
+      start: 23
+      end: 43

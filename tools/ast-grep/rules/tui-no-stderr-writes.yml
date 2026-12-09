@@ -13,11 +13,22 @@ ignores:
 rule:
   any:
     - kind: macro_invocation
-      regex: '^(?:(?:::)?std::)?eprint(?:ln)?\s*!'
+      regex: '^(?:(?:::)?std\s*::\s*)?(?:eprint(?:ln)?|dbg)\s*!'
     - kind: scoped_identifier
       regex: '(?:^|::)io\s*::\s*stderr$'
+    - kind: scoped_use_list
+      regex: '^(?:(?:::)?std\s*::\s*)?io\s*::\s*\{'
+      has:
+        field: list
+        kind: use_list
+        has:
+          regex: '^stderr\b'
+    - pattern: 'stderr()'
     - pattern:
         context: 'example!($$$BEFORE io::stderr $$$AFTER)'
+        selector: token_tree
+    - pattern:
+        context: 'example!($$$BEFORE stderr() $$$AFTER)'
         selector: token_tree
   not:
     any:

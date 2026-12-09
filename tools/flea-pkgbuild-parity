@@ -43,7 +43,8 @@ def package_install(path, text):
     return source, lines
 
 
-def effective_recipe(lines, from_make):
+def effective_recipe(lines, source):
+    from_make = source.path == MAKEFILE
     normalized = []
     for line in lines:
         if from_make:
@@ -51,7 +52,10 @@ def effective_recipe(lines, from_make):
                     .replace("$$", "$").replace("target/release/", ""))
         # These two failure paths abort the install in their own enclosing shell/function.
         if from_make and line.startswith("for catalog in i18n/*/flea.json; do install "):
-            line = line.replace(" || exit 1; done", "; done")
+            guard = " || exit 1; done"
+            if not line.endswith(guard):
+                raise InputError(source, "keep the catalog install loop guarded with || exit 1")
+            line = line.removesuffix(guard) + "; done"
         if line.startswith("grep -qF ") and (line.endswith("exit 1; }") or line.endswith("return 1; }")):
             line = (line.replace('echo "flea:', 'echo "$pkgname:')
                     .replace("exit 1; }", "return 1; }"))
@@ -90,8 +94,8 @@ def main():
             right, actual_recipe = package_install(path, text)
             failed |= compare(
                 "package() install commands",
-                (left, effective_recipe(expected_recipe, left.path == MAKEFILE)),
-                (right, effective_recipe(actual_recipe, right.path == MAKEFILE)),
+                (left, effective_recipe(expected_recipe, left)),
+                (right, effective_recipe(actual_recipe, right)),
             )
     except InputError as error:
         print(error.source.fail(RULE, str(error)))

@@ -1,0 +1,21 @@
+id: ui-logic-no-io-or-gpui
+valid:
+  - 'use std::{fmt, path::Path};'
+  - 'use crate::process::Result;'
+  - 'fn logic(cx: &mut crate::Context) { cx.update(); }'
+invalid:
+  - 'use gpui::App;'
+  - 'use gpui::*;'
+  - 'pub use gpui::{Context, Window};'
+  - 'pub(crate) use gpui;'
+  - 'use {gpui};'
+  - 'use {gpui::{Context}};'
+  - 'extern crate gpui_platform;'
+  - 'pub extern crate gpui_platform;'
+  - 'use std::{fs::File, process};'
+  - 'use std::fs::{File, read_to_string};'
+  - 'fn logic() { std::fs::read_to_string(path); }'
+  - 'fn logic() { std::process::Command::new(program); }'
+  - 'fn logic() { ::std::net::TcpStream::connect(addr); }'
+  - 'fn logic(cx: &mut gpui::Context<Self>) {}'
+  - 'fn logic() -> std::net::SocketAddr { addr }'

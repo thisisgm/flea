@@ -14,6 +14,7 @@ from gpui_lint.lex import pairs, tokens
 
 RULE = "ci-filter"
 INCLUDES = ("include_str", "include_bytes")
+# Sample input: "cargo:rerun-if-changed=i18n"
 RERUN = re.compile(r'^"cargo:{1,2}rerun-if-changed=(.*)"$', re.S)
 ENV_ROOT = ["env", "!", "(", '"CARGO_MANIFEST_DIR"', ")"]
 
@@ -39,6 +40,7 @@ def string_path(token):
     return None
 
 
+# Sample input: concat!(env!("CARGO_MANIFEST_DIR"), "/LICENSE")
 def included_paths(arguments, path, source):
     if len(arguments) == 1 and (value := string_path(arguments[0])) is not None:
         return path.parent / value
@@ -59,6 +61,7 @@ def included_paths(arguments, path, source):
     raise InputError(source, "use a literal include path or a concat! of literals and CARGO_MANIFEST_DIR")
 
 
+# Sample input: include_bytes!("../LICENSE")
 def find_includes(path, stream, matched):
     for index, token in enumerate(stream[:-2]):
         opening = stream[index + 2].value
@@ -128,15 +131,15 @@ def main():
                 for source, target, watch in references(path):
                     name = posixpath.normpath(target.as_posix())
                     covered = not (name == ".." or name.startswith(("/", "../")))
-                    covered &= any(fnmatchcase(name, pattern) for pattern in patterns)
                     if watch and target.is_dir():
                         covered &= any(pattern == "*" or
                                        (pattern.endswith("/*") and not re.search(r"[*?]", pattern[:-1])
                                         and (name + "/").startswith(pattern[:-1]))
                                        for pattern in patterns)
+                    else:
+                        covered &= any(fnmatchcase(name, pattern) for pattern in patterns)
                     if not covered:
-                        location = Input(Path(name), source.line)
-                        print(location.fail(RULE, f"cover this Rust input in {CI} (used at {path}:{source.line})"))
+                        print(source.fail(RULE, f"cover {name} in {CI}"))
                         failed = True
             except InputError as error:
                 print(error.source.fail(RULE, str(error)))

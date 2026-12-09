@@ -1,0 +1,72 @@
+id: tui-no-stderr-writes
+snapshots:
+  "fn draw() { dbg!(1); }":
+    labels:
+    - source: dbg!(1)
+      style: primary
+      start: 12
+      end: 19
+  "fn draw() { eprintln!(\"x\"); }":
+    labels:
+    - source: eprintln!("x")
+      style: primary
+      start: 12
+      end: 26
+  "fn draw() { std::dbg!(1); }":
+    labels:
+    - source: std::dbg!(1)
+      style: primary
+      start: 12
+      end: 24
+  "fn draw() { std::io::stderr(); }":
+    labels:
+    - source: std::io::stderr
+      style: primary
+      start: 12
+      end: 27
+  "fn draw() { stderr(); }":
+    labels:
+    - source: stderr()
+      style: primary
+      start: 12
+      end: 20
+  "fn draw() { writeln!(std::io::stderr(), \"x\"); }":
+    labels:
+    - source: (std::io::stderr(), "x")
+      style: primary
+      start: 20
+      end: 44
+  "fn draw() { writeln!(stderr(), \"x\"); }":
+    labels:
+    - source: (stderr(), "x")
+      style: primary
+      start: 20
+      end: 35
+  "use std::io::{stderr as err, Write};":
+    labels:
+    - source: std::io::{stderr as err, Write}
+      style: primary
+      start: 4
+      end: 35
+    - source: stderr as err
+      style: secondary
+      start: 14
+      end: 27
+    - source: "{stderr as err, Write}"
+      style: secondary
+      start: 13
+      end: 35
+  "use std::io::{stderr, Write};":
+    labels:
+    - source: std::io::{stderr, Write}
+      style: primary
+      start: 4
+      end: 28
+    - source: stderr
+      style: secondary
+      start: 14
+      end: 20
+    - source: "{stderr, Write}"
+      style: secondary
+      start: 13
+      end: 28

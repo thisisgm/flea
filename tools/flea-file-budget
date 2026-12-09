@@ -374,14 +374,24 @@ src/ui_logic_network_shares/fix1_tests.rs
 src/ui_logic_rail_places/fix1_tests.rs
 src/ui_logic_rail_places/fix2_tests.rs"
 
-while IFS= read -r -d '' file; do
-  if [[ "${file##*/}" =~ ^(fix[0-9]+_tests|review_r[0-9]+.*)\.rs$ ]] &&
-    ! grep -Fxq -- "$file" <<< "$known_review_tests"; then
-    printf 'FAIL review-test-name %s:1 name the test after the behavior it covers\n' "$file"
-    status=1
+review_test_dirs=()
+for directory in src crates tests; do
+  if [[ -d "$directory" ]]; then
+    review_test_dirs+=("$directory")
   fi
-done < <(find src crates tests -type d -name target -prune -o ! -type d \
-  \( -name 'fix[0-9]*_tests.rs' -o -name 'review_r[0-9]*.rs' \) -print0 2>/dev/null)
+done
+
+if (( ${#review_test_dirs[@]} )); then
+  while IFS= read -r -d '' file; do
+    if [[ "${file##*/}" =~ ^(fix[0-9]+_tests|review_r[0-9]+.*)\.rs$ ]] &&
+      ! grep -Fxq -- "$file" <<< "$known_review_tests"; then
+      printf 'FAIL review-test-name %s:1 name the test after the behavior it covers\n' "$file"
+      status=1
+    fi
+  done < <(find "${review_test_dirs[@]}" -type d -name target -prune -o ! -type d \
+    \( -name 'fix[0-9]*_tests.rs' -o -name 'review_r[0-9]*.rs' \) -print0)
+  wait "$!" || status=1
+fi
 
 # A file listed twice hands the ceiling lookup two numbers and breaks its comparison.
 duplicated=$(printf '%s\n' "$known_over_cap" | awk '{ print $1 }' | sort | uniq -d)

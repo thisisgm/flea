@@ -49,8 +49,8 @@
   },
   "glibc": {
     "libraries": [
-      "c", "m", "dl", "pthread", "rt", "libc.so.6", "libm.so.6", "libdl.so.2",
-      "libpthread.so.0", "librt.so.1", "ld-linux-x86-64.so.2", "ld-linux-aarch64.so.1"
+      "c", "m", "dl", "pthread", "rt", "util", "libc.so.6", "libm.so.6", "libdl.so.2",
+      "libpthread.so.0", "librt.so.1", "libutil.so.1", "ld-linux-x86-64.so.2", "ld-linux-aarch64.so.1"
     ],
     "arch": ["glibc"],
     "smoke": {"pacman": [], "apt": [], "dnf": [], "zypper": []},

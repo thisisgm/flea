@@ -18,10 +18,11 @@ RULE = "dtneeded"
 MAP = Path("tools/dtneeded-map.json")
 
 
+# Sample input: #[link(name = "xcb")]
 def source_libraries():
     for path in rust_files("src", "crates"):
         text = read(path)
-        if "dylib" not in text or "link" not in text:
+        if "link" not in text:
             continue
         try:
             stream = tokens(text)
@@ -39,7 +40,7 @@ def source_libraries():
                 fields = {key: value[1:-1] for key, equal, value in
                           zip(arguments, arguments[1:], arguments[2:])
                           if equal == "=" and value.startswith('"')}
-                if fields.get("kind") == "dylib":
+                if fields.get("kind", "dylib") == "dylib":
                     source = Input(path, stream[link].line)
                     if not fields.get("name"):
                         raise InputError(source, "name this dylib in its link attribute")
@@ -64,6 +65,7 @@ def elf_libraries(binary):
 def distro_packages():
     workflow = read(CI)
     plan, plan_line = job(workflow, "distros-plan")
+    # Sample input: {"manager": "zypper"}
     managers = set(re.findall(r'"manager":\s*"([\w-]+)"', plan))
     if not managers:
         raise InputError(Input(CI, plan_line), "list the distro matrix package managers")
@@ -85,8 +87,8 @@ def distro_packages():
             raise InputError(Input(CI, first), f"declare a supported smoke install command for {manager}")
         body, line = arms[manager]
         program, verb = commands[manager]
-        install = re.search(rf"(?m)\b{program}\s+[^\n;]*?\b{verb}\s+([^\n;]+)" if manager != "pacman"
-                            else rf"(?m)\b{program}\s+{verb}\s+([^\n;]+)", body)
+        options = "" if manager == "pacman" else r"(?:[^\n;&|]*?[ \t])?"
+        install = re.search(rf"\b{program}[ \t]+{options}{verb}[ \t]+([^\n;&|]+)", body)
         if not install:
             raise InputError(Input(CI, line), f"restore the {manager} smoke install command")
         try:
