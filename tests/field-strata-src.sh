@@ -130,7 +130,7 @@ anchor_setup=$(sed -n '/^# anchor setup begin$/,/^# anchor setup end$/p' "$bench
 anchor_src=$(sed -n '/^anchor_line() {$/,/^}$/p' tools/flea-bench-manifest)
 mkdir -p "$scratch/tree" "$scratch/other"
 ln -s "$scratch/tree" "$scratch/tree-link"
-bench_anchor_case() { ( FLEA_REPO=$1; ANCHOR_REPO=$2; eval "$repo_resolve"; eval "$anchor_setup"; printf '%s|%s|%s' "$WITH_ANCHOR" "$FLEA_REPO" "$ANCHOR_REPO"; ); }
+bench_anchor_case() { ( FLEA_REPO=$1; ANCHOR_REPO=$2; HARNESS_DIR="$PWD/tools"; eval "$repo_resolve"; eval "$anchor_setup"; printf '%s|%s|%s' "$WITH_ANCHOR" "$FLEA_REPO" "$ANCHOR_REPO"; ); }
 manifest_anchor_case() { ( FLEA_REPO=$1; ANCHOR_REPO=$2; export GIT_CEILING_DIRECTORIES=$scratch; eval "$anchor_src"; anchor_line; ); }
 check "a trailing slash on the same bench tree creates no anchor" "no|$scratch/tree|$scratch/tree" "$(bench_anchor_case "$scratch/tree" "$scratch/tree/")"
 check "a symlink to the same bench tree creates no anchor" "no|$scratch/tree|$scratch/tree" "$(bench_anchor_case "$scratch/tree-link" "$scratch/tree")"

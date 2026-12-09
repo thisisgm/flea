@@ -269,15 +269,12 @@ FRONT_END=${FIELD_FRONTEND:-${FLEA_FRONTEND:-gpui}}
 [ "${FLEA_FRONTEND:-$FRONT_END}" = "$FRONT_END" ] \
   || { echo "flea-bench-manifest: FIELD_FRONTEND=$FIELD_FRONTEND and FLEA_FRONTEND=$FLEA_FRONTEND disagree" >&2; exit 1; }
 case $FRONT_END in gpui|qml) ;; *) echo "flea-bench-manifest: front end must be gpui or qml, not $FRONT_END" >&2; exit 1 ;; esac
-anchor_gui=
-if [ -n "${ANCHOR_BIN:-}" ]; then
-  anchor_gui=$(dirname "$ANCHOR_BIN")/flea-gui
-  if [ -z "${ANCHOR_FRONTEND:-}" ]; then
-    if [ -f "$anchor_gui" ]; then ANCHOR_FRONTEND=gpui; else ANCHOR_FRONTEND=qml; fi
-  fi
-  [ "$ANCHOR_FRONTEND" = gpui ] || anchor_gui=
-  export ANCHOR_FRONTEND
+if ! anchor_gui=$(python3 -B "$HARNESS_DIR/flea_bench_product.py" anchor-gui "${ANCHOR_BIN:-}" 2>&1); then
+  printf 'flea-bench-manifest: %s\n' "$anchor_gui" >&2
+  exit 1
 fi
+if [ -n "$anchor_gui" ]; then ANCHOR_FRONTEND=gpui; else ANCHOR_FRONTEND=qml; fi
+export ANCHOR_FRONTEND
 # The whole list first: a loop that reads stdin while calling other programs inside it is one
 # stdin-consuming helper away from skipping an entrant silently.
 mapfile -t ENTRANT_ROWS

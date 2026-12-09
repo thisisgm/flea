@@ -13,6 +13,7 @@ import shutil
 import socket
 import statistics
 import subprocess
+import sys
 import time
 
 
@@ -69,6 +70,11 @@ def ui_digest(path):
 
 def record_context(fixture):
     """Capture missing session/storage/build evidence inside the existing manifest."""
+    sys.dont_write_bytecode = True
+    from flea_bench_product import anchor_gui
+
+    anchor_bin = os.environ.get("ANCHOR_BIN")
+    companion = anchor_gui(anchor_bin, os.environ.get("ANCHOR_FRONTEND"))
     monitors = command_output("hyprctl", "-j", "monitors")
     storage = command_output("findmnt", "-J", "-T", str(fixture), "-o",
                              "SOURCE,FSTYPE,TARGET,FSROOT,UUID,MAJ:MIN")
@@ -86,15 +92,15 @@ def record_context(fixture):
     repo = os.environ["FLEA_REPO"]
     launcher = os.environ.get("FLEA_BIN", f"{repo}/target/release/flea")
     anchor = os.environ.get("ANCHOR_REPO")
-    anchor_launcher = binary_record(os.environ.get("ANCHOR_BIN"))
+    anchor_launcher = binary_record(anchor_bin)
     anchor_build = {"commit": command_output("git", "-C", anchor, "rev-parse", "HEAD") if anchor else None,
                     "launcher": anchor_launcher, "package": command_output("pacman", "-Qo", anchor_launcher["path"])
                     if anchor_launcher else None}
-    if anchor_launcher:
-        companion = Path(anchor_launcher["path"]).with_name("flea-gui")
-        if os.environ.get("ANCHOR_FRONTEND", "gpui" if companion.is_file() else "qml") == "gpui":
-            anchor_build["gui"] = binary_record(companion, read_version=False)
-    if "gui" not in anchor_build:
+    if companion:
+        anchor_build["gui"] = binary_record(companion, read_version=False)
+        if anchor_build["gui"] is None:
+            raise ValueError(f"ANCHOR_FRONTEND=gpui cannot record sibling flea-gui at {companion}")
+    else:
         anchor_build["ui_sha256"] = ui_digest(os.environ.get("ANCHOR_UI"))
     rivals = {}
     for name in FIELD_IDS[2:7]:
@@ -610,7 +616,12 @@ def main():
         print(json.dumps(archive_identity(args.receipt, args.asset_id, args.binary), indent=2))
         return 0
     if args.command == "record-context":
-        print(json.dumps(record_context(args.fixture), sort_keys=True))
+        try:
+            context = record_context(args.fixture)
+        except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
+            print(f"flea-bench-gate: {error}", file=sys.stderr)
+            return 2
+        print(json.dumps(context, sort_keys=True))
         return 0
     if args.runs < 3:
         parser.error("at least three runs are required")

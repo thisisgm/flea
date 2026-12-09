@@ -45,8 +45,12 @@ gui.chmod(0o755)
 ctx = {'states': {}, 'out_dir': str(root)}
 arms = [{'id': name, 'entrant': 'flea', 'flea_bin': binary, 'frontend': frontend, 'view': 'grid'}
         for name, binary, frontend in [('fresh', fresh, 'gpui'), ('anchor', old, 'qml')]]
-with patch.dict(os.environ, {'FLEA_FRONTEND': 'gpui'}), patch.object(S, 'require_qs'):
-    launches = [S.entrant_argv(arm, '/fixture with spaces', ctx) for arm in arms]
+with patch.dict(os.environ, {'FLEA_FRONTEND': 'gpui'}), patch.object(S, 'require_qs') as require_qs:
+    native_launch = S.entrant_argv(arms[0], '/fixture with spaces', ctx)
+    require_qs.assert_not_called()
+    legacy_launch = S.entrant_argv(arms[1], '/fixture with spaces', ctx)
+    require_qs.assert_called_once_with('a legacy QML Flea arm')
+    launches = [native_launch, legacy_launch]
     for arm, (argv, env) in zip(arms, launches):
         assert argv == [arm['flea_bin'], '--gui', '/fixture with spaces']
         assert env['FLEA_FRONTEND'] == arm['frontend']
@@ -337,7 +341,8 @@ selection = Path('tools/flea-field-bench').read_text().split('export FLEA_UI=', 
 selection = 'export FLEA_UI=' + selection
 for candidate, anchor, ok in ((str(built), '', True), (fresh, '', False), (str(built), fresh, False)):
     selected = subprocess.run(['bash', '-c', selection], env=dict(env, FLEA_REPO=str(tree), FLEA_BIN=candidate,
-                              ANCHOR_REPO=str(root / 'anchor'), ANCHOR_BIN=anchor), capture_output=True, text=True)
+                              ANCHOR_REPO=str(root / 'anchor'), ANCHOR_BIN=anchor,
+                              HARNESS_DIR=str(Path('tools').resolve())), capture_output=True, text=True)
     assert (selected.returncode == 0) == ok, (candidate, anchor, selected.returncode, selected.stderr)
     if not ok:
         assert 'is outside its source tree' in selected.stderr, selected.stderr
@@ -644,6 +649,7 @@ run, native = manifest('native-anchor', 'flea-anchor|gui|flea-gui\n', ANCHOR_BIN
                        ANCHOR_REPO=str(native_tree))
 assert run.returncode == 0, run.stderr
 assert '- Flea binary identity: ' + str(native_bin.with_name('flea-gui')) in native.read_text()
+# Sample input under "## Flea build identities": a json fence with one {"frontend":"gpui","ui":"absent"} line.
 native_identity = json.loads(native.read_text().split('## Flea build identities', 1)[1].split('```json\n', 1)[1].splitlines()[0])
 assert native_identity['frontend'] == 'gpui' and native_identity['ui'] == 'absent'
 # A third front end is refused by the manifest itself, even on a roster with no Flea row to refuse it.

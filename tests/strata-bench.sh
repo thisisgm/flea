@@ -8,7 +8,9 @@ scratch=$(mktemp -d "$repo/.superpowers/m9-integ-07/contracts.XXXXXXXX")
 touch "$scratch/.flea-test-sandbox"
 trap 'case $scratch in "$repo"/.superpowers/m9-integ-07/contracts.?*) [ -f "$scratch/.flea-test-sandbox" ] && rm -rf -- "$scratch" ;; esac' EXIT
 python3 -B "$repo/tools/flea-strata-bench" selftest "$scratch"
-python3 -B "$repo/tools/flea-strata-bench" init "$scratch"
+printf '#!/bin/sh\nprintf "0.3.12\\n"\n' > "$scratch/legacy-flea"
+chmod +x "$scratch/legacy-flea"
+python3 -B "$repo/tools/flea-strata-bench" init "$scratch" --anchor-bin "$scratch/legacy-flea"
 python3 -B "$repo/tools/flea-strata-bench" dry-run "$scratch"
 python3 -B "$repo/tools/flea-strata-bench" selftest "$scratch" > /dev/null ||
     { printf 'strata-bench: FAIL a second selftest on one ROOT\n' >&2; exit 1; }
@@ -63,6 +65,31 @@ spec = importlib.util.spec_from_loader(loader.name, loader)
 tool = importlib.util.module_from_spec(spec)
 loader.exec_module(tool)
 plan = tool.read_plan(root)
+legacy = plan['entrants']['flea-0.3.12']
+assert legacy['frontend'] == 'qml' and legacy['expected_version'] == '0.3.12'
+assert tool.inventory(plan)['flea-0.3.12']['version'] == '0.3.12'
+old_plan = root / 'legacy-plan'
+old_plan.mkdir()
+old_settings = copy.deepcopy(plan)
+old_settings['entrants']['flea-0.3.12']['frontend'] = None
+tool.write_json(old_plan / 'plan.json', old_settings)
+assert tool.read_plan(old_plan) == plan
+native = root / 'native-anchor'
+native.mkdir()
+(native / tool.MARKER).touch()
+for name in ('flea', 'flea-gui'):
+    binary = native / name
+    binary.write_text('#!/bin/sh\nprintf "0.4.3\\n"\n')
+    binary.chmod(0o755)
+subprocess.run([sys.executable, '-B', str(tool.__file__), 'init', str(native), '--anchor-bin', str(native / 'flea')], check=True)
+subprocess.run([sys.executable, '-B', str(tool.__file__), 'dry-run', str(native)], check=True)
+native_plan = tool.read_plan(native)
+native_run = json.loads((native / 'dry-run.json').read_text())
+assert 'flea-0.3.12' not in native_plan['entrants']
+assert native_plan['entrants']['flea-anchor']['frontend'] == 'gpui'
+assert native_run['entrants']['flea-anchor']['version'] == '0.4.3'
+assert sum(t['entrant'] == 'flea-anchor' for t in native_run['trials']) == 42
+print('strata-bench: the QML anchor stays pinned, and the native anchor has its own trial ID')
 for name, entrant, broken, field in (('archive', 'strata-stable', {'binary_path': '/x', 'expected_version': '1'}, 'binary_sha256'),
                                      ('package', 'dolphin', {'sha256': 7}, 'sha256')):
     nested = root / ('nested-' + name)
@@ -180,6 +207,18 @@ try:
     tool.run_trial = lambda root, plan, spec, native, binaries: captured.append(spec)
     tool.bind_products = lambda plan, data, selected: {'helper_sha256': 'e' * 64,
         'identities': {ident: {'binary': data['entrants'][ident]['binary']} for ident in selected}}
+    wrong_version = root / 'wrong-anchor-version'
+    wrong_version.mkdir()
+    edited_plan = copy.deepcopy(plan)
+    edited_plan['entrants']['flea-0.3.12']['expected_version'] = '0.4.3'
+    tool.write_json(wrong_version / 'plan.json', edited_plan)
+    try:
+        tool.run(wrong_version, only='flea-0.3.12', installed=True, raw_corpus=early / 'corpus')
+    except ValueError as error:
+        assert 'flea-0.3.12 requires 0.3.12' in str(error), error
+    else:
+        raise AssertionError('a plan edit let a non-0.3.12 release use the legacy ID')
+    assert not captured and not (wrong_version / 'manifest.json').exists()
     tool.run(early, only='flea-0.3.12', installed=True, raw_corpus=early / 'corpus')
     assert len(captured) == 42 and all(t['entrant'] == 'flea-0.3.12' for t in captured)
     assert json.loads((early / 'manifest.json').read_text())['latest_verified'] is False

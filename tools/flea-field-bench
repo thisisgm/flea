@@ -90,11 +90,11 @@ fi
 WITH_ANCHOR=no
 if [ -n "$ANCHOR_REPO" ] && [ "$ANCHOR_REPO" != "$FLEA_REPO" ]; then WITH_ANCHOR=yes; fi
 export ANCHOR_BIN="${ANCHOR_BIN:-$ANCHOR_REPO/target/release/flea}"
-ANCHOR_GUI=$(dirname "$ANCHOR_BIN")/flea-gui
-if [ -z "${ANCHOR_FRONTEND:-}" ]; then
-  if [ -f "$ANCHOR_GUI" ]; then ANCHOR_FRONTEND=gpui; else ANCHOR_FRONTEND=qml; fi
+if ! ANCHOR_GUI=$(ANCHOR_FRONTEND="${ANCHOR_FRONTEND:-}" python3 -B "$HARNESS_DIR/flea_bench_product.py" anchor-gui "$ANCHOR_BIN" 2>&1); then
+  printf 'FAIL: %s\n' "$ANCHOR_GUI" >&2
+  exit 1
 fi
-case $ANCHOR_FRONTEND in gpui|qml) ;; *) printf 'FAIL: invalid anchor frontend\n' >&2; exit 1 ;; esac
+if [ -n "$ANCHOR_GUI" ]; then ANCHOR_FRONTEND=gpui; else ANCHOR_FRONTEND=qml; fi
 export ANCHOR_FRONTEND
 export ANCHOR_UI="${ANCHOR_UI:-$ANCHOR_REPO/ui}"
 export ANCHOR_QMLCACHE="$ANCHOR_REPO/target/qmlcache"

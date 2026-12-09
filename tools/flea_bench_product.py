@@ -227,6 +227,34 @@ def frontend(arm):
     return value
 
 
+def anchor_gui(binary, requested=None):
+    """Find the GPUI anchor beside the resolved launcher, or select QML."""
+    if requested and requested not in ('gpui', 'qml'):
+        raise ValueError('invalid ANCHOR_FRONTEND=%s, want gpui or qml' % requested)
+    if requested == 'qml':
+        return None
+    launcher = Path(binary).resolve() if binary else None
+    gui = launcher.with_name('flea-gui') if launcher else None
+    if not gui or not gui.is_file() or not os.access(gui, os.X_OK):
+        if requested == 'gpui':
+            raise ValueError('ANCHOR_FRONTEND=gpui needs an executable sibling flea-gui for ANCHOR_BIN=%s'
+                             % (binary or '<unset>'))
+        return None
+    if not launcher.is_file():
+        if requested == 'gpui':
+            raise ValueError('ANCHOR_FRONTEND=gpui needs an anchor launcher at ANCHOR_BIN=%s' % binary)
+        return None
+    if not requested:
+        try:
+            version = output([str(launcher), '--version'])
+        except (OSError, RuntimeError, subprocess.SubprocessError) as error:
+            raise ValueError('cannot read anchor version for ANCHOR_BIN=%s: %s' % (binary, error)) from error
+        # Sample legacy versions: "0.3.12" and "flea 0.3.12"; ignore a stale native companion.
+        if re.fullmatch(r'(?:flea )?0\.[0-3]\.\d+(?:[-+]\S+)?', version):
+            return None
+    return gui
+
+
 def flea_binary(arm):
     return arm.get("flea_bin") or os.path.join(arm["flea_dir"], "target/release/flea")
 
@@ -334,6 +362,14 @@ if __name__ == '__main__':
         sys.exit(main_build(sys.argv[2:]))
     if sys.argv[1:2] == ['eligible']:
         sys.exit(main_eligible(sys.argv[2:]))
+    if sys.argv[1:2] == ['anchor-gui']:
+        try:
+            gui = anchor_gui(sys.argv[2], os.environ.get('ANCHOR_FRONTEND'))
+        except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
+            sys.exit(str(error))
+        if gui:
+            print(gui)
+        sys.exit(0)
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('receipt')
     parser.add_argument('archive_id')

@@ -201,24 +201,24 @@ run_once 'native launch' no
     def test_field_bench_anchor_roster_and_theme_follow_selected_frontends(self):
         setup = shell_source("flea-field-bench", "# anchor setup begin", "# anchor setup end")
         build = shell_source("flea-field-bench", "build_entrants() {", "}")
-        probe = ""
-        if "selected_entrants_need_qt_theme()" in (TOOLS / "flea-field-bench").read_text():
-            probe = shell_source("flea-field-bench", "selected_entrants_need_qt_theme() {", "}")
-        anchor = self.executable("anchor/flea", "exit 0")
-        for frontend in ("qml", "gpui"):
-            with self.subTest(frontend=frontend):
-                if frontend == "gpui":
-                    self.executable("anchor/flea-gui", "exit 0")
+        probe = shell_source("flea-field-bench", "selected_entrants_need_qt_theme() {", "}")
+        for version, companion, frontend in (("0.3.12", False, "qml"), ("0.3.12", True, "qml"),
+                                              ("0.4.3", True, "gpui")):
+            with self.subTest(version=version, companion=companion):
+                tree = f"anchor-{version}-{companion}"
+                anchor = self.executable(f"{tree}/bin/flea", f"printf '{version}\\n'")
+                link = self.scratch / tree / "flea"
+                link.symlink_to(anchor)
+                if companion:
+                    self.executable(f"{tree}/bin/flea-gui", "exit 0")
                 result = shell(setup + build + probe + """
 build_entrants
 printf '%s\n' "$ANCHOR_FRONTEND" "${ENTRANTS[1]}"
 only_has() { [[ $1 == "$selected" ]]; }
-if declare -F selected_entrants_need_qt_theme >/dev/null; then
-  for selected in flea flea-anchor dolphin pcmanfm; do
-    if selected_entrants_need_qt_theme; then printf '%s\n' "$selected"; fi
-  done
-fi
-""", ANCHOR_FRONTEND="", ANCHOR_BIN=anchor, ANCHOR_REPO=str(Path(anchor).parent),
+for selected in flea flea-anchor dolphin pcmanfm; do
+  if selected_entrants_need_qt_theme; then printf '%s\n' "$selected"; fi
+done
+""", ANCHOR_FRONTEND="", ANCHOR_BIN=str(link), ANCHOR_REPO=str(link.parent), HARNESS_DIR=str(TOOLS),
                                FLEA_REPO=str(self.scratch), FLEA_BIN="/candidate/flea", FLEA_FRONTEND="gpui",
                                FIELD_FRONTEND="gpui", FLEA_UI="/candidate/ui", FLEA_QMLCACHE="/cache",
                                FLEA_STATE="/state", ANCHOR_STATE="/anchor-state", FIXTURE="/fixture",
@@ -228,34 +228,89 @@ fi
                 detected, row, *need_theme = result.stdout.splitlines()
                 self.assertEqual(detected, frontend)
                 self.assertEqual(row.split("|")[3], "flea-gui" if frontend == "gpui" else "qs")
+                if frontend == "gpui":
+                    self.assertEqual(row.split("|")[4], str(Path(anchor).with_name("flea-gui")))
                 self.assertEqual(need_theme, (["flea-anchor"] if frontend == "qml" else []) + ["dolphin", "pcmanfm"])
 
-    def test_strata_binds_and_launches_native_anchor_without_qml_cache(self):
-        anchor = self.executable("anchor/flea", "printf '0.4.3\\n'")
-        gui = self.executable("anchor/flea-gui", "exit 0")
-        ident = "flea-0.3.12"
-        plan = {"entrants": {ident: {"binary": anchor, "frontend": None, "args": ["--gui"],
-                                      "version_args": ["--version"], "config_seed": None}}}
-        inventory = strata.inventory(plan)
-        checked = strata.bind_products(plan, {"entrants": inventory}, [ident])["identities"][ident]
-        self.assertEqual(checked["frontend"], "gpui")
-        self.assertEqual(checked["gui_sha256"], hashlib.sha256(Path(gui).read_bytes()).hexdigest())
+    def test_field_bench_invalid_anchor_frontend_names_input_and_choices(self):
+        setup = shell_source("flea-field-bench", "# anchor setup begin", "# anchor setup end")
+        result = shell(setup, ANCHOR_FRONTEND="GTK", ANCHOR_REPO="", ANCHOR_BIN="", HARNESS_DIR=str(TOOLS))
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("invalid ANCHOR_FRONTEND=GTK, want gpui or qml", result.stderr)
+
+    def test_strata_binds_and_launches_both_anchor_frontends(self):
+        qml_anchor = self.executable("qml/target/release/flea", "printf '0.3.12\\n'")
+        qml_ui = self.scratch / "qml/ui/boot"
+        qml_ui.mkdir(parents=True)
+        (qml_ui / "shell.qml").write_text("import QtQuick\n")
+        gpui_anchor = self.executable("gpui/flea", "printf '0.4.3\\n'")
+        gui = self.executable("gpui/flea-gui", "exit 0")
 
         class LaunchCaptured(Exception):
             pass
 
         (self.scratch / "trials").mkdir()
         native = SimpleNamespace(ENV={"QML_DISK_CACHE_PATH": "/inherited/cache"})
-        for frontend in ("gpui", "qml"):
-            inventory[ident]["product_identity"] = dict(checked, frontend=frontend)
-            group = SimpleNamespace(join=None, close=lambda: None)
-            with patch.object(strata, "AppGroup", return_value=group), \
-                 patch.object(strata.subprocess, "Popen", side_effect=LaunchCaptured) as launch, \
-                 self.assertRaises(LaunchCaptured):
-                strata.run_trial(self.scratch, plan, {"entrant": ident, "id": frontend}, native, inventory)
-            env = launch.call_args.kwargs["env"]
-            self.assertEqual(env["FLEA_FRONTEND"], frontend)
-            self.assertEqual("QML_DISK_CACHE_PATH" in env, frontend == "qml")
+        for frontend, anchor, ident, version in (("qml", qml_anchor, "flea-0.3.12", "0.3.12"),
+                                                 ("gpui", gpui_anchor, "flea-anchor", "0.4.3")):
+            with self.subTest(frontend=frontend):
+                root = self.scratch / (frontend + "-run")
+                root.mkdir()
+                (root / strata.MARKER).touch()
+                subprocess.run([sys.executable, "-B", str(TOOLS / "flea-strata-bench"), "init", str(root),
+                                "--anchor-bin", anchor], check=True, capture_output=True, text=True)
+                plan = strata.read_plan(root)
+                self.assertEqual(list(plan["entrants"])[1], ident)
+                self.assertEqual(plan["entrants"][ident]["frontend"], frontend)
+                if frontend == "qml":
+                    self.assertEqual(plan["entrants"][ident]["expected_version"], version)
+                    self.executable("qml/target/release/flea-gui", "exit 0")
+                inventory = strata.inventory(plan)
+                checked = strata.bind_products(plan, {"entrants": inventory}, [ident])["identities"][ident]
+                self.assertEqual(checked["version"], version)
+                self.assertEqual(checked["frontend"], frontend)
+                if frontend == "gpui":
+                    self.assertEqual(checked["gui_sha256"], hashlib.sha256(Path(gui).read_bytes()).hexdigest())
+                else:
+                    self.assertNotIn("gui", inventory[ident])
+                inventory[ident]["product_identity"] = checked
+                group = SimpleNamespace(join=None, close=lambda: None)
+                with patch.object(strata, "AppGroup", return_value=group), \
+                     patch.object(strata.subprocess, "Popen", side_effect=LaunchCaptured) as launch, \
+                     self.assertRaises(LaunchCaptured):
+                    strata.run_trial(self.scratch, plan, {"entrant": ident, "id": frontend}, native, inventory)
+                env = launch.call_args.kwargs["env"]
+                self.assertEqual(env["FLEA_FRONTEND"], frontend)
+                self.assertEqual("QML_DISK_CACHE_PATH" in env, frontend == "qml")
+                if frontend == "gpui":
+                    Path(gui).rename(Path(gui).with_suffix(".withheld"))
+                    with self.assertRaisesRegex(ValueError, "flea-anchor flea-gui companion is missing"):
+                        strata.bind_products(plan, {"entrants": strata.inventory(plan)}, [ident])
+                    incomplete = self.scratch / "incomplete-run"
+                    incomplete.mkdir()
+                    (incomplete / strata.MARKER).touch()
+                    result = subprocess.run([sys.executable, "-B", str(TOOLS / "flea-strata-bench"), "init", str(incomplete),
+                                             "--anchor-bin", anchor], capture_output=True, text=True)
+                    self.assertEqual(result.returncode, 3, result.stderr)
+                    self.assertIn("reports '0.4.3'; the anchor needs QML 0.3.12 or a GPUI sibling flea-gui", result.stderr)
+                    self.assertFalse((incomplete / "plan.json").exists())
+
+    def test_manifest_and_gate_reject_invalid_or_missing_gpui_anchor(self):
+        anchor = self.executable("anchor/flea", "printf '0.4.3\\n'")
+        manifest = self.scratch / "anchor.md"
+        commands = ([str(TOOLS / "flea-bench-manifest"), str(manifest), str(self.scratch)],
+                    [sys.executable, "-B", str(TOOLS / "flea-bench-gate"), "record-context", str(self.scratch)])
+        for requested, message in (("GTK", "invalid ANCHOR_FRONTEND=GTK, want gpui or qml"),
+                                   ("gpui", "ANCHOR_FRONTEND=gpui needs an executable sibling flea-gui")):
+            for command in commands:
+                with self.subTest(requested=requested, command=command):
+                    env = dict(os.environ, FLEA_REPO=str(REPO), FIELD_FRONTEND="gpui", FLEA_FRONTEND="gpui",
+                               ANCHOR_BIN=anchor, ANCHOR_FRONTEND=requested)
+                    result = subprocess.run(command, input="", env=env, capture_output=True, text=True)
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn(message, result.stderr)
+                    self.assertEqual(result.stdout, "")
+                    self.assertFalse(manifest.exists())
 
     def test_gate_records_gpui_anchor_without_boot_qml(self):
         candidate = self.executable("candidate/flea", "printf '0.4.4\\n'")
@@ -273,7 +328,7 @@ fi
         self.assertNotIn("ui_sha256", builds["flea"])
 
     def test_metrics_gate_routes_an_explicit_pid_without_looking_up_ui(self):
-        launcher = self.executable("flea", "printf '%s\\n' \"$@\" > \"$IPC_LOG\"\nprintf 'baseSize=15\\n'")
+        launcher = self.executable("flea", "printf '%s\\n' \"$@\" >> \"$IPC_LOG\"\nprintf 'baseSize=15\\n'")
         log = self.scratch / "ipc.log"
         env = dict(os.environ, FLEA_BIN=launcher, FLEA_FRONTEND="gpui", FLEA_PID="202",
                    IPC_LOG=str(log), XDG_RUNTIME_DIR=str(self.scratch))

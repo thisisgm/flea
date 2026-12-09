@@ -35,7 +35,7 @@ print-office-real native-transport native-transport-r1 search-ci-lint searchprio
 i18n-quality third-party-licenses gpui-capture-smoke gpui-visual-scenes gui-render-fallback
 g2-op1 g2-op2 g2-dg1 g2-mn2 g2-pv2 g2-pl1 g2-st2 field-product field-localsearch cli-contract
 cli-contract-mutations legacy-upgrade legacy-helpers state-compat chooser-replies
-ui-uish-common-observers ui-gpui-headless bench-fleet-contract strata-bench
+ui-uish-common-observers ui-gpui-headless bench-fleet-contract strata-bench bench-harness-gpui
 bench-markdown-matrix g2-sr2 search-fb5 bench-field-work bench-gate-provenance fs-instrument
 startup-order-tool bench-b3-capture native-runtime prove-ci-runner bench-raw-corpus-contract
 tool-preflight opr-recipe slop-ratchet bench-thumbs nvidia-gpui unicode-tables

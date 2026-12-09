@@ -50,7 +50,7 @@ def invoke(*args, expected=0):
     print(result.stdout.strip())
     return result
 
-invoke('init', root)
+invoke('init', root, '--anchor-bin', root / 'synthetic-legacy-flea')
 plan = tool.read_plan(root)
 products = {ident: {'binary': '/synthetic/' + ident, 'sha256': 'a' * 64, 'version': ident + ' 1.0',
                    'frontend': 'gpui' if ident == 'flea' else 'qml', 'gui_sha256': 'b' * 64} for ident in tool.IDS}

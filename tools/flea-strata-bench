@@ -41,8 +41,13 @@ MARKER = ".flea-test-sandbox"
 FORMATS = ("jpg", "png", "webp", "tiff", "mp4", "webm", "pdf", "raw")
 VISUAL = ("large-folder", "jpeg-2000", *FORMATS)
 CPU = ("cpu-entries", "cpu-mp4", "cpu-raw", "cpu-jpeg")
-IDS = ("flea", "flea-0.3.12", "strata-stable", "strata-nightly", "strata-nightly-channel", "krusader",
+LEGACY_VERSION = "0.3.12"
+LEGACY_ANCHOR = "flea-" + LEGACY_VERSION
+GPUI_ANCHOR = "flea-anchor"
+IDS = ("flea", LEGACY_ANCHOR, "strata-stable", "strata-nightly", "strata-nightly-channel", "krusader",
        "dolphin", "nautilus", "nemo", "thunar")
+GPUI_IDS = ("flea", GPUI_ANCHOR, *IDS[2:])
+FLEA_FRONTENDS = {"flea": "gpui", LEGACY_ANCHOR: "qml", GPUI_ANCHOR: "gpui"}
 METHOD = {
     "source": SOURCE + "/src/lib/benchmarks.ts",
     "method_source": SOURCE + "/src/components/benchmark-card.tsx",
@@ -128,30 +133,30 @@ def output(args):
         return "UNAVAILABLE: " + str(e)
 
 
-def product_frontend(ident, binary):
-    if ident == "flea":
-        return "gpui"
-    if ident == "flea-0.3.12":
-        path = Path(shutil.which(binary) or binary).resolve()
-        return "gpui" if path.with_name("flea-gui").is_file() else "qml"
-    return None
-
-
 def init(root, args):
+    product = load_module("strata_bench_product", REPO / "tools/flea_bench_product.py")
+    anchor_bin = shutil.which(args.anchor_bin)
+    anchor_gui = product.anchor_gui(anchor_bin or args.anchor_bin)
+    if anchor_bin and not anchor_gui:
+        version = output([anchor_bin, "--version"])
+        require(version == LEGACY_VERSION, "%s reports %r; the anchor needs QML %s or a GPUI sibling flea-gui"
+                % (anchor_bin, version, LEGACY_VERSION))
+    ids = GPUI_IDS if anchor_gui else IDS
     binaries = [args.flea_bin, args.anchor_bin, args.strata_stable, args.strata_nightly,
                 args.strata_nightly_channel,
                 "krusader", "dolphin", "nautilus", "nemo", "thunar"]
     entrants = {}
-    for ident, binary in zip(IDS, binaries):
-        entrants[ident] = {"binary": binary, "args": ["--gui"] if ident.startswith("flea") else [],
-                           "frontend": product_frontend(ident, binary),
+    for ident, binary in zip(ids, binaries):
+        frontend = FLEA_FRONTENDS.get(ident)
+        entrants[ident] = {"binary": binary, "args": ["--gui"] if frontend else [],
+                           "frontend": frontend,
                            "version_args": ["--version"], "expected_version": "B5_REQUIRED",
                            "latest_source": "B5_REQUIRED", "latest_checked_utc": "B5_REQUIRED",
                            "upstream_commit": None,
                            "config_seed": None, "setup_keys": [], "navigation_keys": ["ctrl", "l"]}
-    entrants["flea-0.3.12"]["latest_source"] = "installed release comparison"
-    if entrants["flea-0.3.12"]["frontend"] == "qml":
-        entrants["flea-0.3.12"]["expected_version"] = "0.3.12"
+    if not anchor_gui:
+        entrants[LEGACY_ANCHOR]["latest_source"] = "installed release comparison"
+        entrants[LEGACY_ANCHOR]["expected_version"] = LEGACY_VERSION
     plan = {"runs": 3, "visual_timeout_s": 60, "warmup_s": 3,
                "cache_state": "fresh private thumbnail cache; filesystem page cache uncontrolled",
                "before_trial": [], "entrants": entrants, "method": METHOD}
@@ -176,7 +181,7 @@ def pin_inventory(plan, path):
             spec.update(binary=asset["binary_path"], expected_version=asset["expected_version"],
                         upstream_commit=asset["source_commit"], latest_source=asset["url"],
                         latest_checked_utc=data["date_utc"], archive=asset)
-        elif ident not in ("flea", "flea-0.3.12"):
+        elif ident not in FLEA_FRONTENDS:
             package = data["packages"][ident]
             require(package["package"]["rc"] == 0 and package["owner"]["rc"] == 0,
                     "invalid installed package receipt: " + ident)
@@ -336,7 +341,7 @@ PLAN_FIELDS = (("runs", lambda value: type(value) is int and value >= 3, "an int
                ("method", lambda value: value == METHOD, "the harness METHOD"),
                ("before_trial", texts, "a list of strings"),
                ("cache_state", lambda value: type(value) is str, "a string"),
-               ("entrants", lambda value: type(value) is dict and tuple(value) == IDS, "every entrant in the declared order"))
+               ("entrants", lambda value: type(value) is dict and tuple(value) in (IDS, GPUI_IDS), "every entrant in the declared order"))
 ENTRANT_FIELDS = (("binary", lambda value: type(value) is str, "a string"),
                   ("args", texts, "a list of strings"),
                   ("frontend", optional(str), "a string or null"),
@@ -370,6 +375,11 @@ def read_plan(root):
     for ident, entrant in plan["entrants"].items():
         require(type(entrant) is dict, "plan %s: field entrants.%s must be an object" % (path, ident))
         check_fields(path, "entrants.%s." % ident, entrant, ENTRANT_FIELDS)
+        if ident == LEGACY_ANCHOR and entrant["frontend"] is None:
+            entrant["frontend"] = "qml"
+        frontend = FLEA_FRONTENDS.get(ident)
+        require(entrant["frontend"] == frontend,
+                "plan %s: field entrants.%s.frontend must be %s" % (path, ident, json.dumps(frontend)))
         for name, fields in (("archive", ARCHIVE_FIELDS), ("package", PACKAGE_FIELDS)):
             if entrant.get(name) is None:
                 continue
@@ -383,8 +393,9 @@ def read_plan(root):
 
 
 def trial_specs(plan):
+    ids = list(plan["entrants"])
     for run in range(1, plan["runs"] + 1):
-        order = list(IDS[run - 1:] + IDS[:run - 1])
+        order = ids[run - 1:] + ids[:run - 1]
         for workload in (*VISUAL, *CPU):
             for ident in order:
                 yield {"id": "%s.%s.%d" % (ident, workload, run), "entrant": ident,
@@ -405,10 +416,10 @@ def inventory(plan):
                     result[ident]["version"] == asset["expected_version"], "archive binary/version changed: " + ident)
         if spec.get("package"):
             require(result[ident]["sha256"] == spec["package"]["sha256"], "packaged binary changed: " + ident)
-        if ident == "flea" or (path and product_frontend(ident, path) == "gpui"):
+        if spec["frontend"] == "gpui":
             gui = Path(path).resolve().with_name("flea-gui") if path else None
-            if ident == "flea" and (not gui or not gui.is_file()):
-                gui_path = shutil.which("flea-gui")
+            if not gui or not gui.is_file():
+                gui_path = shutil.which("flea-gui") if ident == "flea" else None
                 gui = Path(gui_path).resolve() if gui_path else None
             result[ident]["gui"] = {"binary": str(gui) if gui else None, "sha256": sha(gui) if gui else None}
         seed = spec.get("config_seed")
@@ -579,15 +590,19 @@ def bind_products(plan, data, selected):
     identities = {}
     for ident in selected:
         item, settings = data["entrants"][ident], plan["entrants"][ident]
-        frontend = product_frontend(ident, item["binary"])
-        arm = {"entrant": "flea" if ident.startswith("flea") else ident, "frontend": frontend}
+        frontend = settings["frontend"]
+        arm = {"entrant": "flea" if frontend else ident, "frontend": frontend}
+        if frontend == "gpui":
+            require(item["gui"]["binary"], ident + " flea-gui companion is missing")
         if settings.get("archive"):
             arm.update(archive_id=ident, rival_manifest=plan["rival_inventory"]["path"])
         checked = product.identity(arm, [item["binary"], *settings["args"]])
         require(checked["binary"] == item["binary"] and checked["sha256"] == item["sha256"] and
                 checked["version"] == item["version"].splitlines()[0], "shared product identity differs: " + ident)
+        if frontend:
+            require(checked.get("frontend") == frontend, "shared product front end differs: " + ident)
         if frontend == "gpui":
-            require(checked.get("frontend") == "gpui" and checked.get("gui_sha256") == item["gui"]["sha256"],
+            require(checked.get("gui_sha256") == item["gui"]["sha256"],
                     "shared GPUI companion differs")
         if settings.get("archive"):
             require(checked.get("archive") == settings["archive"] and
@@ -715,19 +730,19 @@ def run(root, only=None, installed=False, raw_corpus=None):
     require(fixture_data["raw_corpus"] == corpus, "RAW corpus identity differs from the generated fixture")
     data = manifest(plan)
     data["raw_corpus"] = corpus
-    selected = only.split(",") if only else list(IDS)
-    require(selected and len(selected) == len(set(selected)) and all(i in IDS for i in selected), "invalid --only roster")
-    data["roster"] = list(IDS)
+    roster = list(plan["entrants"])
+    selected = only.split(",") if only else roster
+    require(selected and len(selected) == len(set(selected)) and all(i in roster for i in selected), "invalid --only roster")
+    data["roster"] = roster
     data["latest_verified"] = not installed
     data["phase"] = "installed-version baseline" if installed else "latest-version gate"
-    if "flea" in selected:
-        require(plan["entrants"]["flea"]["frontend"] == "gpui", "candidate must use the G-line GPUI launcher")
-        require(data["entrants"]["flea"]["gui"]["binary"], "candidate flea-gui companion is missing")
     for ident, item in data["entrants"].items():
         if ident not in selected:
             continue
         spec = plan["entrants"][ident]
         require(item["binary"], "missing entrant " + ident)
+        if ident == LEGACY_ANCHOR:
+            require(item["version"] == LEGACY_VERSION, "exact B5 version differs: %s requires %s" % (ident, LEGACY_VERSION))
         require(spec["expected_version"] == item["version"], "exact B5 version differs: " + ident)
         if not installed:
             require(all(spec[key] and "B5_REQUIRED" not in spec[key] for key in
@@ -857,8 +872,11 @@ def report(root):
                     product["version"] == item["version"].splitlines()[0], "shared product identity differs")
             require(isinstance(trial["argv"], list) and trial["argv"][:3] == ["dbus-run-session", "--", item["binary"]],
                     "trial launched the wrong product")
-            if item.get("gui"):
-                require(product.get("frontend") == "gpui" and product.get("gui_sha256") == item["gui"]["sha256"],
+            frontend = plan["entrants"][spec["entrant"]]["frontend"]
+            if frontend:
+                require(product.get("frontend") == frontend, "shared product front end differs")
+            if frontend == "gpui":
+                require(product.get("gui_sha256") == item["gui"]["sha256"],
                         "shared GPUI companion differs")
             if item["attestation"].get("archive"):
                 require(product.get("archive") == item["attestation"]["archive"] and
@@ -878,7 +896,7 @@ def report(root):
         metrics = ("quiet_s",) if workload in CPU else (("ready_s", "peak_mib") if workload == "large-folder" else ("first_s", "ready_s", "peak_mib"))
         for metric in metrics:
             rows = []
-            for ident in IDS:
+            for ident in plan["entrants"]:
                 values = groups.get((ident, workload), [])
                 complete = len(values) == plan["runs"]
                 numbers = [r["quiet"]["seconds"] if metric == "quiet_s" else r.get(metric) for r in values]
@@ -894,7 +912,7 @@ def report(root):
                        "incomplete_previews": any(a < b for a, b in coverage)}
                 rows.append(row)
             columns.extend(ranked(rows))
-    require(len(columns) == 33 * len(IDS), "measure count is not 33 per entrant")
+    require(len(columns) == 33 * len(plan["entrants"]), "measure count is not 33 per entrant")
     losses = []
     for row in columns:
         if row["entrant"] != "flea":
@@ -980,7 +998,7 @@ def main():
     parser.add_argument("action", choices=("init", "fixtures", "dry-run", "run", "report", "selftest"))
     parser.add_argument("root")
     parser.add_argument("--flea-bin", default=str(REPO / "target/release/flea"))
-    parser.add_argument("--anchor-bin", default="/usr/bin/flea")
+    parser.add_argument("--anchor-bin", default="/usr/bin/flea", help="QML 0.3.12 or GPUI with a sibling flea-gui")
     parser.add_argument("--strata-stable", default="/home/flea-sandbox/strata-stable/strata")
     parser.add_argument("--strata-nightly", default="/home/flea-sandbox/strata-nightly/strata")
     parser.add_argument("--strata-nightly-channel", default="/home/flea-sandbox/strata-nightly-channel/strata")
