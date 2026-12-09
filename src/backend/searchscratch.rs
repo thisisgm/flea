@@ -95,6 +95,9 @@ pub(crate) struct Counters {
 }
 
 impl QueryScratch {
+    // Release transient query buffers that grew past this capacity on broad queries.
+    pub(crate) const RETAIN_CAPACITY: usize = 4096;
+
     pub(crate) fn begin(&mut self, index: &Index) {
         self.generation = self.generation.wrapping_add(1);
         if self.generation == 0 {
@@ -112,7 +115,7 @@ impl QueryScratch {
     }
 
     pub(crate) fn end(&mut self) {
-        if self.jobs.capacity() > 4096 {
+        if self.jobs.capacity() > Self::RETAIN_CAPACITY {
             self.jobs = Vec::new();
         }
         if self.texts.capacity() > SHRINK_ABOVE * self.texts.len() { self.texts.shrink_to(self.texts.len()); }

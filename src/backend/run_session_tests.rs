@@ -98,6 +98,7 @@ fn a_session_answers_listed_rows_and_searched_with_its_generation() {
     st.held = super::super::state::Held::Walk;
     super::super::searchremap::landing(&mut st, 2, Path::new(&root));
     super::super::searchremap::freeze(&mut st);
+    assert!(crate::json::field_bool(&super::super::searchremap::answer(&mut st, 2, stamp, &[0], 0), "ok"));
     ask(r#"{"c":"searchclose"}"#, &mut out, &mut st, &mut ops, &mut watch, &mut peeks, &mut fsinfo, &poller);
     let lines: Vec<String> = String::from_utf8(std::mem::take(&mut out)).expect("utf-8").lines().map(str::to_string).collect();
     assert_eq!(lines.len(), 1);

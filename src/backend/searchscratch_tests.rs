@@ -233,7 +233,9 @@ mod resolve;
 #[test]
 fn search_scratch_releases_oversized_jobs() {
     let mut scratch = QueryScratch::default();
-    scratch.jobs.resize(8192, (0, NO_SCORE, Own::NONE));
+    scratch
+        .jobs
+        .resize(QueryScratch::RETAIN_CAPACITY * 2, (0, NO_SCORE, Own::NONE));
     scratch.end();
-    assert!(scratch.jobs.capacity() <= 4096);
+    assert!(scratch.jobs.capacity() <= QueryScratch::RETAIN_CAPACITY);
 }

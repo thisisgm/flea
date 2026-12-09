@@ -5,6 +5,9 @@ use crate::backend::searchprior::{scale, Priors};
 use crate::backend::searchreq::SearchRow;
 use std::path::{Path, PathBuf};
 
+// Shrink held tail buffers when capacity exceeds this multiple of the remaining hits.
+const NARROW_RATIO: usize = 4;
+
 pub(crate) struct Rest {
     pub(super) ranked: Vec<(i32, u32)>,
     // Pass-1 or exact scores; every row here ranks below every row in `ranked`.
@@ -24,7 +27,9 @@ impl Rest {
         }
         // Row scoring and selection can leave a narrow tail in an allocation sized for the candidates.
         for hits in [&mut ranked, &mut below] {
-            if hits.capacity() > 4096 && hits.capacity() / 4 > hits.len() {
+            if hits.capacity() > QueryScratch::RETAIN_CAPACITY
+                && hits.capacity() / NARROW_RATIO > hits.len()
+            {
                 hits.shrink_to_fit();
             }
         }
@@ -65,10 +70,10 @@ impl Rest {
 
 #[test]
 fn search_rest_releases_capacity_after_a_sharp_narrowing() {
-    let mut narrowed = Vec::with_capacity(8192);
+    let mut narrowed = Vec::with_capacity(QueryScratch::RETAIN_CAPACITY * 2);
     narrowed.push((1, 0));
     let scope = Path::new("/");
     let rest = Rest::held(narrowed, Vec::new(), "az", None, scope, scope, 2).unwrap();
     assert_eq!(rest.len(), 1);
-    assert!(rest.ranked.capacity() <= 4096);
+    assert!(rest.ranked.capacity() <= QueryScratch::RETAIN_CAPACITY);
 }
