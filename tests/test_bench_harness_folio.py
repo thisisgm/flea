@@ -263,6 +263,25 @@ exit 4
                 self.assertEqual(unknown, [])
                 self.assertEqual(tool.section_version("folio", {"fields": ("folio gui " + tail).split()}, ""), version)
 
+    def test_prepare_links_parked_thumbnail_cache(self):
+        shared_parent = self.root / "home-cache"
+        shared_parent.mkdir()
+        thumbs = shared_parent / "thumbnails"
+        thumbs.mkdir()
+        parked = shared_parent / "thumbnails-parked"
+        thumbs.rename(parked)
+        self.assertFalse(thumbs.exists())
+        config = self.root / "cap-config"
+        cache = self.root / "cap-cache"
+        self.invoke(sys.executable, "-B", TOOLS / "flea_bench_folio.py", "prepare", config, "grid", cache, thumbs)
+        link = cache / "thumbnails"
+        self.assertTrue(link.is_symlink())
+        self.assertTrue(link.readlink().is_absolute())
+        self.assertEqual(link.readlink(), thumbs.resolve(strict=False))
+        (thumbs / "large").mkdir(parents=True)
+        (link / "large" / "sample.png").write_bytes(b"png")
+        self.assertEqual((thumbs / "large" / "sample.png").read_bytes(), b"png")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -140,7 +140,8 @@ def private_cache(root, thumbnails=None):
     root = Path(root)
     root.mkdir(parents=True)
     if thumbnails:
-        (root / "thumbnails").symlink_to(Path(thumbnails).resolve(strict=True), target_is_directory=True)
+        # Allow a parked cache directory that drop_thumbs recreates before each trial.
+        (root / "thumbnails").symlink_to(Path(thumbnails).resolve(strict=False), target_is_directory=True)
 
 
 def manifest_row(binary, kind):
