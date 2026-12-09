@@ -13,10 +13,9 @@ impl QuickLook {
     pub(super) fn arm_waiting(&mut self, cx: &mut Context<Self>) {
         self.waiting_due = false;
         self.waiting_hold = Some(delay::wake(delay::SHOW_AFTER_MS, cx, |look, cx| {
+            look.waiting_due = true;
             look.waiting_hold = None;
-            // Only an answer still out when the hold ends draws the mark; one that landed inside it ended the wait.
-            look.waiting_due = look.waiting(cx);
-            if look.waiting_due {
+            if look.waiting(cx) {
                 cx.notify();
             }
         }));

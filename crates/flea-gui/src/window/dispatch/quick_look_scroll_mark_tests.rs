@@ -117,9 +117,9 @@ fn scrolling_an_open_text_never_draws_the_reading_mark(cx: &mut TestAppContext) 
     close(&shell, cx);
 }
 
-// Inside the first hold: the answer landed, so the hold's end finds a scroll's ask out and still draws nothing.
+// end_waiting cancels the first hold on readiness, so an early scroll draws no mark past the original deadline.
 #[gpui::test]
-fn a_scroll_inside_the_first_hold_draws_no_mark_when_the_hold_ends(cx: &mut TestAppContext) {
+fn a_ready_document_cancels_the_first_loading_hold(cx: &mut TestAppContext) {
     let (shell, cx, mut requests) = opened(cx);
     let code = open_long_text(&shell, cx, &mut requests);
     wait(cx, 100);
@@ -128,7 +128,7 @@ fn a_scroll_inside_the_first_hold_draws_no_mark_when_the_hold_ends(cx: &mut Test
     wait(cx, SHOW_AFTER_MS);
     assert!(
         !mark(cx),
-        "the hold of an answered text never draws the mark for a scroll"
+        "the cancelled first hold draws no mark while the scroll's answer is out"
     );
     close(&shell, cx);
 }
