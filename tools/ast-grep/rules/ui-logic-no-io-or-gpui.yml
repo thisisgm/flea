@@ -3,6 +3,7 @@ language: Rust
 severity: error
 message: Pass I/O results into UI logic and keep frontend imports in the caller.
 files:
+  - 'src/ui_logic_*.rs'
   - 'src/ui_logic_*/**/*.rs'
 ignores:
   - 'src/ui_logic_*/**/*_tests.rs'
@@ -26,6 +27,11 @@ utils:
       - kind: scoped_use_list
       - kind: use_wildcard
     regex: '^(?:::)?(?:std\s*::\s*(?:fs|process|net)\b|gpui\w*\s*::)'
+  non-comment-token:
+    not:
+      any:
+        - kind: line_comment
+        - kind: block_comment
 rule:
   any:
     - matches: forbidden-qualified-path
@@ -33,6 +39,39 @@ rule:
         inside:
           field: path
           matches: forbidden-qualified-path
+    # Rust macro arguments hold paths as sibling tokens.
+    - kind: identifier
+      inside:
+        kind: token_tree
+      any:
+        - regex: '^gpui\w*$'
+          precedes:
+            regex: '^::$'
+            stopBy: {matches: non-comment-token}
+        - regex: '^std$'
+          precedes:
+            regex: '^::$'
+            stopBy: {matches: non-comment-token}
+            precedes:
+              regex: '^(?:fs|process|net)$'
+              stopBy: {matches: non-comment-token}
+              precedes:
+                regex: '^::$'
+                stopBy: {matches: non-comment-token}
+      not:
+        any:
+          - follows:
+              regex: '^::$'
+              stopBy: {matches: non-comment-token}
+              follows:
+                stopBy: {matches: non-comment-token}
+                any:
+                  - kind: identifier
+                  - regex: '^(?:crate|self|super|Self)$'
+          # src/ui_logic_file_clipboard/payload.rs serializes its PID for clipboard ownership.
+          - inside:
+              stopBy: end
+              pattern: 'pub fn build_flea(op: &str, token: &str) -> Vec<u8> { format!("{op} {token} {}", std::process::id()).into_bytes() }'
     - kind: use_declaration
       any:
         - has:

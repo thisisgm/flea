@@ -88,6 +88,7 @@ def distro_packages():
         body, line = arms[manager]
         program, verb = commands[manager]
         options = "" if manager == "pacman" else r"(?:[^\n;&|]*?[ \t])?"
+        # Sample input: zypper --non-interactive install -y libxkbcommon-x11-0
         install = re.search(rf"\b{program}[ \t]+{options}{verb}[ \t]+([^\n;&|]+)", body)
         if not install:
             raise InputError(Input(CI, line), f"restore the {manager} smoke install command")
