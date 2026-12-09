@@ -1991,6 +1991,12 @@ binary, writes it the payload and waits up to 2 s for its `ready`. Runs off the 
 thread, the way `clipGet` does, so an owner that never answers holds up no other request.
 Answers one `clip` line with `op` of `set`; see `clip` below.
 
+On X11 the detached owner sets its token before publishing CLIPBOARD. The token
+is `x11:` followed by 32 hexadecimal characters. Clients treat the entire token
+as opaque and pass it unchanged to `clipClear`. The owner offers GNOME copied
+files and a URI list for both copy and cut, plus the KDE cut marker for cut only.
+For `op:"text"` it offers UTF-8 text and the legacy Latin-1 `STRING` target.
+
 ### clipGet
 
 `{"c":"clipGet"}`
@@ -2002,6 +2008,9 @@ uri-list with KDE's cut marker. With no file paths, an `image/png` offer answers
 `image` without reading its bytes, including when HTML or browser types are offered
 beside it. An empty or text-only selection answers `none`. Answers
 one `clip` line with `op` of `get`; see `clip` below.
+
+On X11 the reader tries GNOME copied files, then the URI list and KDE cut marker.
+Selection payloads are limited to 64 MiB and one 3-second transfer deadline.
 
 ### clipClear
 
@@ -2025,6 +2034,10 @@ so a copy made after that last round trip and before the null selection lands ca
 still be wiped. Answers one `clip` line with `op` of `clear`, saying whether it
 cleared; see `clip` below.
 
+On X11 a short server grab protects the final owner and token check and clear.
+The spent-cut form reads and checks the paths before the grab. An application
+can change a foreign cut while retaining the same owner window.
+
 ### clipWatch
 
 `{"c":"clipWatch"}`
@@ -2038,6 +2051,10 @@ empty or text-only selection as `none`, and
 two identical selections in a row emit once. No compositor or manager ends the thread
 after one `changed` `none` line carrying the error; a dropped connection reconnects at
 most once a second, at most 5 times.
+
+On X11 the watcher uses XFixes when available and reads the selection once a
+second on servers without it. An explicit Wayland socket takes precedence over
+`DISPLAY`.
 
 Flea's private `application/x-flea-clip` payload is `copy|cut TOKEN PID`, where TOKEN
 is 32 hex characters and PID is the detached owner's process id. The older

@@ -29,6 +29,7 @@ regex = "1.13.1"
 regex-syntax = "0.8.11"
 unicode-normalization = "0.1.25"
 unicode-bidi = "=0.3.18"
+x11rb = { version = "=0.13.2", default-features = false, features = ["xfixes"] }
 icu_properties = { version = "=2.3.0", default-features = false, features = ["compiled_data"] }
 # Finds each keys.toml block for the key writer; already in the lock through proc-macro-crate, so no new crate version.
 toml_edit = { version = "=0.25.17", default-features = false, features = ["parse"] }
