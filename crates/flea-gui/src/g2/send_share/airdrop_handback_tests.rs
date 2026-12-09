@@ -214,9 +214,10 @@ exec sleep 15
     }
     let giving_back = stopped && fixture.wait_for("give-back-started", Duration::ZERO);
     let again = air.turn_on("/downloads", &i18n, &Seen::default());
-    if giving_back && again.contains(&Act::CutShort) {
+    let cut_observed = giving_back && again.contains(&Act::CutShort) && {
         send_signal(&original, SIGUSR1);
-    }
+        fixture.wait_for("cut-observed", Duration::ZERO)
+    };
     let second_off = air.turn_off();
     let release = fs::write(fixture.path("continue-give-back"), "");
     if !stopped {
@@ -229,6 +230,7 @@ exec sleep 15
     assert!(first_off.contains(&Act::Stop(Proc::Radio)));
     assert!(giving_back);
     assert!(again.contains(&Act::CutShort));
+    assert!(cut_observed, "handback did not observe SIGUSR1");
     assert!(!second_off.iter().any(|act| matches!(
         act,
         Act::Stop(Proc::Radio) | Act::Start(Proc::Radio, ..) | Act::CutShort
@@ -269,7 +271,11 @@ fn dispatch_child() {
         "recover" => words(&[RECOVER, BODY]),
         "whole" => words(&[FLAG, BODY, "--", "/bin/sh", "-c", "exit 23"]),
         "warns" => words(&[FLAG, BODY, "--", "warns"]),
-        "cut" | "original" => words(&[FLAG, BODY, "--", "owly"]),
+        "cut" => words(&[FLAG, BODY, "--", "owly"]),
+        "original" => {
+            recovery::watch_cut(&root);
+            words(&[FLAG, BODY, "--", "owly"])
+        }
         "next" => words(&[FLAG, BODY, "--", "/bin/true"]),
         _ => panic!("unknown handback mode: {mode}"),
     };
@@ -367,14 +373,7 @@ exec "$FLEA_TEST_HANDBACK_EXE" --exact {CHILD_TEST} --nocapture
 
     fn wait_for(&self, name: &str, start_delay: Duration) -> bool {
         let path = self.path(name);
-        let deadline = std::time::Instant::now() + start_delay + recovery::POLL_TIMEOUT;
-        while !path.exists() {
-            if std::time::Instant::now() >= deadline {
-                return false;
-            }
-            std::thread::sleep(recovery::POLL_INTERVAL);
-        }
-        true
+        recovery::wait_until(start_delay, || path.exists())
     }
 
     fn up_modes(&self) -> String {
