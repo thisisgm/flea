@@ -89,6 +89,7 @@ impl Search {
             // The candidate is the whole relative path, not the base name, so one query can span a
             // separator: "dwnhelp" reaches "downloads/helper.txt", see docs/protocol.md "search".
             if let Some(score) = self.fuzzy.score(&flea::bytename::display(&text)) {
+                // corner: paths over u16::MAX bytes are skipped silently, like unreadable entries.
                 // Only stored rows get a score so ranking keeps scores aligned with their spans.
                 if listing.push_entry(&text, is_dir, false).is_some() {
                     self.scores.push(score);

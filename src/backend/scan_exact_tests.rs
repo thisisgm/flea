@@ -13,7 +13,7 @@ fn arena(l: &Listing) -> usize {
 }
 
 #[test]
-fn a_utf8_row_costs_what_it_always_did_and_a_raw_row_adds_its_exact_tail() {
+fn a_utf8_row_holds_its_name_and_an_eight_byte_span_and_a_raw_row_adds_its_exact_tail() {
     let d = TestDir::new("scan-exact-utf8");
     let utf8: Vec<String> = (0..500)
         .map(|i| format!("report_final_draft_{i:04}.txt"))

@@ -7,8 +7,8 @@ one for the spans, instead of 100,000 individual `String` allocations. Sorting m
 8-byte `Span` values (the `u16` length leaves room for both flags inside the `u32`
 alignment), never the name bytes themselves, so `sort_by_name` never touches the arena at
 all. Search hits and GVFS rows can carry a whole path. The arena skips rows whose wire
-text exceeds 65,535 bytes or would take the arena past `u32::MAX` bytes. See "A finished
-listing keeps no slack" for the layout measurements.
+text exceeds 65,535 bytes or would take the arena past `u32::MAX` bytes. See
+"A finished listing keeps no slack, but the slack was never resident" for the layout measurements.
 
 **The comparator is macOS Finder's, not a byte compare, and it costs about 2.3x.** Three properties
 apply per segment as two names are walked together: a run of digits compares by value so `file_2`

@@ -126,6 +126,8 @@ pub fn done(
             st.listing = super::listing::Listing::new();
             snapshot.matches.retain_mut(|hit| {
                 let Some(row) = st.listing.push_entry(&hit.path, false, false) else {
+                    // corner: rows over u16::MAX bytes or beyond arena capacity leave partial results.
+                    snapshot.partial = true;
                     return false;
                 };
                 hit.row = row;

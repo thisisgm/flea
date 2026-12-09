@@ -42,6 +42,7 @@ pub fn listing_of(paths: &[String]) -> (Listing, f64) {
             Ok(Some(meta)) => meta,
             _ => continue,
         };
+        // corner: paths over u16::MAX bytes are skipped silently, like unreadable entries.
         l.push_entry(name, meta.is_dir(), meta.is_symlink());
     }
     (l, t.elapsed().as_secs_f64() * 1000.0)

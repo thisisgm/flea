@@ -159,6 +159,7 @@ fn filters_keep_directories_and_matches_beyond_the_first_window() {
     listing.push("folder", true);
     for index in 0..150 { listing.push(&format!("file-{}.txt", index), false); }
     listing.push("last.PNG", false);
+    let names_capacity = listing.names.capacity();
     filter_listing(&mut listing, &Db::from_str(""), r#"{"pickerGlobs":["*.png"]}"#);
     assert_eq!(listing.len(), 2);
     assert_eq!(listing.name(1), "last.PNG");
@@ -167,6 +168,8 @@ fn filters_keep_directories_and_matches_beyond_the_first_window() {
         listing.spans.len(),
         "the 149 filtered rows leave no slots behind"
     );
+    assert!(listing.names.capacity() < names_capacity);
+    assert_eq!(listing.names.capacity(), listing.names.len());
 }
 
 #[test]

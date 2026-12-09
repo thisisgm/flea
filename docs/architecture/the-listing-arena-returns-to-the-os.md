@@ -177,15 +177,16 @@ quiet box, medians: read 116.7 ms trimmed against 118.95 untrimmed, sort 22.77 a
 both distributions overlap each other across their whole range. Both blocks stay above the
 threshold after shrinking, so glibc serves the shrink with `mremap` rather than a copy.
 
-**Two tests, both proven red by deleting one call each.** `scan::exact_tests`'
+**Three tests, each proven red by deleting its trim call.** `scan::exact_tests`'
 `a_finished_listing_holds_no_capacity_past_its_rows` fails with `names keep no slack, left 1048576,
 right 439`; `picker::tests`' `filters_keep_directories_and_matches_beyond_the_first_window` fails
 with `the 149 filtered rows leave no slots behind, left 4096, right 2`. The names a removed row
-leaves in the arena stay, because the kept spans index into them.
+leaves in the arena stay, because the kept spans index into them. `iomount::tests`'
+`an_expanded_listing_holds_no_spare_capacity` checks both buffers after adding child rows.
 
 **The span itself is the larger half of the same waste, at 4 bytes a row.** A `Span` was two `u32`
 fields and two `bool`s, which the alignment rounds to 12 bytes; the length now rides in a `u16` and
-the two flags fill the padding, for 8. That is 400 KiB of the span vector gone at 100,000 rows.
+the two flags fill the padding, for 8. That is 390.6 KiB of the span vector gone at 100,000 rows.
 Search and GVFS rows can hold a whole path. `push_entry` skips a row before changing the arena
 if its wire text exceeds 65,535 bytes or the appended arena would exceed `u32::MAX` bytes. Range
 calculations widen both fields to `usize` before adding them. The span size and the skipped-row

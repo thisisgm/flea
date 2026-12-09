@@ -23,6 +23,11 @@ fn assert_oversized_name_is_skipped(name: String) {
     assert_eq!(name.len(), 70_000);
     let bytes = listing.names.len();
 
+    let over_limit = "x".repeat(usize::from(u16::MAX) + 1);
+    assert!(listing.push_entry(&over_limit, false, false).is_none());
+    assert_eq!(listing.len(), 1);
+    assert_eq!(listing.names.len(), bytes);
+
     listing.push(&name, false);
 
     assert_eq!(listing.len(), 1);
@@ -39,6 +44,7 @@ fn search_index_skips_oversized_paths_before_counting_rows() {
     use std::os::unix::ffi::OsStringExt;
 
     let mut index = Index::new();
+    // 5 * 13_106 + 2 = 65_532, so {parent}/ok fits at 65,535 bytes and 0xff overflows only as exact text.
     let parent = "part/".repeat(13_106) + "xx";
     let rows = [
         (OsString::from("ok"), false),

@@ -233,9 +233,11 @@ impl Index {
 
     // Exact wire names expand to at most four times the directory's lossy length or six times a leaf's raw length.
     fn listing_name_fits(&self, mut parent: u32, name: &[u8]) -> bool {
-        let max = u16::MAX as usize;
-        let dir_bound = (self.blocks.text_len(parent) as usize).saturating_mul(4);
-        let leaf_bound = name.len().saturating_mul(6);
+        const LOSSY_DIR_EXPANSION: usize = 4;
+        const RAW_LEAF_EXPANSION: usize = 6;
+        let max = usize::from(u16::MAX);
+        let dir_bound = (self.blocks.text_len(parent) as usize).saturating_mul(LOSSY_DIR_EXPANSION);
+        let leaf_bound = name.len().saturating_mul(RAW_LEAF_EXPANSION);
         if dir_bound.saturating_add(leaf_bound) < max {
             return true;
         }

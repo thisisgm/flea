@@ -782,9 +782,11 @@ refused directory and no reported local recursive-watch failure. This certifies
 a snapshot, with no automatic remote freshness guarantee.
 While enumeration or tag loading continues, `walking:true` carries `partial:true`
 with reason `walking`, unless an earlier failure supplies a reason. Incomplete
-coverage carries `unreadable`, `capacity` or `allocation`; cancellation carries
-`cancelled:true`, `walking:false`, `partial:true` and reason `cancelled`. Watch
-registration, descriptor or unmount failure carries `watch_failed`. A queue
+coverage carries `unreadable`, `capacity`, `allocation` or `path-length`. The
+`path-length` reason means an entry was skipped because its path text exceeds
+65,535 bytes (`u16::MAX`). Cancellation carries `cancelled:true`, `walking:false`,
+`partial:true` and reason `cancelled`. Watch registration, descriptor or unmount
+failure carries `watch_failed`. A queue
 overflow reconciles all registered directory blocks and carries `watch_overflow`.
 Both watch failures remain partial until reopen, even if reconciliation recovers
 usable results, so no failed scope claims complete live coverage. For a nonempty
