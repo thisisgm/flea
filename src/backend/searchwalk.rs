@@ -3,10 +3,9 @@ use super::searchindex::{Index, WALK_THREADS};
 #[cfg(test)]
 use super::searchsession::Session;
 use super::searchwalkread::Class;
-use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::{Arc, Condvar, Mutex};
+use std::sync::{Arc, Mutex};
 #[cfg(test)]
 use std::time::Instant;
 
@@ -20,7 +19,11 @@ pub(crate) use probes::WalkProbes;
 #[path = "searchwalk_directory.rs"]
 mod directory;
 use directory::open_directory;
-use queue::next_dir;
+#[path = "searchwalk_local.rs"]
+mod local;
+use local::walk_local;
+#[path = "searchwalk_scan_batch.rs"]
+mod scan_batch;
 
 #[cfg(test)]
 pub(crate) fn walk(
@@ -99,54 +102,6 @@ pub(crate) fn fill(
     }
     index.finish();
     dirs
-}
-
-// Local scopes walk with bounded worker threads over a shared directory queue.
-fn walk_local(
-    out: &Mutex<Index>,
-    root: &Path,
-    hidden: bool,
-    reader: &super::searchwalkread::Reader<'_>,
-    probes: &WalkProbes,
-    pending: Vec<Queued>,
-) -> usize {
-    let threads = std::thread::available_parallelism()
-        .map(|n| n.get())
-        .unwrap_or(1)
-        .clamp(1, WALK_THREADS);
-    // The queue beside how many threads hold a popped directory; a thread ends only when both are empty.
-    let work = Mutex::new((VecDeque::from(pending), 0));
-    let ready = Condvar::new();
-    let dirs = AtomicUsize::new(0);
-    std::thread::scope(|scope| {
-        for _ in 0..threads {
-            scope.spawn(|| {
-                while let Some((dir, parent)) = next_dir(&work, &ready, &probes.cancel) {
-                    let subdirs = open_directory(
-                        out,
-                        root,
-                        &dir,
-                        parent.as_ref(),
-                        hidden,
-                        true,
-                        reader,
-                        probes,
-                        || {},
-                    );
-                    if subdirs.is_some() {
-                        dirs.fetch_add(1, Ordering::Relaxed);
-                    }
-                    let mut state = work.lock().unwrap();
-                    state.0.extend(subdirs.unwrap_or_default());
-                    state.1 -= 1;
-                    drop(state);
-                    ready.notify_all();
-                }
-            });
-        }
-    });
-    // No reorder after the walk: a query may already hold row ids, and ranking is total on its own.
-    dirs.load(Ordering::Relaxed)
 }
 
 // A queued directory and its parent's mount class; the scope has none, so it is classified in full.

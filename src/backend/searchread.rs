@@ -2,10 +2,10 @@
 use super::{scan::dot_hidden, searchindex::is_hidden};
 use crate::oflags::{O_DIRECTORY, O_NOFOLLOW};
 use std::collections::HashSet;
-use std::ffi::{c_char, c_int, CStr, CString, OsString};
+use std::ffi::{c_char, c_int, CStr, CString, OsStr};
 use std::fs::File;
 use std::os::fd::{AsRawFd, FromRawFd};
-use std::os::unix::ffi::{OsStrExt, OsStringExt};
+use std::os::unix::ffi::OsStrExt;
 use std::path::Path;
 
 #[path = "searchread_bound.rs"]
@@ -17,7 +17,8 @@ pub(super) use bound::bounded_opened;
 
 #[derive(Default)]
 pub(crate) struct Directory {
-    pub entries: Vec<(OsString, bool)>,
+    names: Vec<u8>,
+    spans: Vec<Span>,
     pub partial: Option<&'static str>,
     pub skipped: bool,
     pub watch_failed: bool,
@@ -26,12 +27,30 @@ pub(crate) struct Directory {
     pub stats: usize,
 }
 
+struct Span {
+    start: u32,
+    len: u16,
+    is_dir: bool,
+}
+
 impl Directory {
-    pub(super) fn into_visible_entries(
-        self,
+    pub(super) fn len(&self) -> usize {
+        self.spans.len()
+    }
+
+    pub(super) fn entries(&self) -> impl Iterator<Item = (&OsStr, bool)> {
+        self.spans.iter().map(|span| {
+            let start = span.start as usize;
+            let bytes = &self.names[start..start + usize::from(span.len)];
+            (OsStr::from_bytes(bytes), span.is_dir)
+        })
+    }
+
+    pub(super) fn visible_entries(
+        &self,
         show_hidden: bool,
-    ) -> impl Iterator<Item = (OsString, bool)> {
-        self.entries.into_iter().filter(move |(name, _)| {
+    ) -> impl Iterator<Item = (&OsStr, bool)> {
+        self.entries().filter(move |(name, _)| {
             show_hidden
                 || (!is_hidden(name)
                     && !self
@@ -39,6 +58,18 @@ impl Directory {
                         .as_ref()
                         .is_some_and(|names| names.contains(name.as_bytes())))
         })
+    }
+
+    fn push(&mut self, bytes: &[u8], is_dir: bool) -> Result<(), &'static str> {
+        let start = u32::try_from(self.names.len()).map_err(|_| "capacity")?;
+        let len = u16::try_from(bytes.len()).map_err(|_| "capacity")?;
+        self.names
+            .try_reserve(bytes.len())
+            .map_err(|_| "allocation")?;
+        self.spans.try_reserve(1).map_err(|_| "allocation")?;
+        self.names.extend_from_slice(bytes);
+        self.spans.push(Span { start, len, is_dir });
+        Ok(())
     }
 }
 
@@ -53,7 +84,7 @@ pub(super) struct ReadOptions {
     pub show_hidden: bool,
 }
 
-const DENTS_BYTES: usize = 32768;
+const DENTS_BYTES: usize = 131072;
 // A linux_dirent64 record: d_ino 1234 at 0, d_off at 8, d_reclen 32 at 16, d_type 8 (DT_REG) at 18, "a.txt\0" at 19, padded to 8 bytes.
 const RECLEN_AT: usize = 16;
 const TYPE_AT: usize = 18;
@@ -98,31 +129,57 @@ pub(super) fn read_interruptible(
 fn read_observing(
     dir: &Path,
     unknown: bool,
-    mut progress: impl FnMut(usize),
+    progress: impl FnMut(usize),
     options: ReadOptions,
     stop: impl Fn() -> bool,
     opened: impl FnOnce(&File) -> std::io::Result<OpenDirectory>,
 ) -> std::io::Result<Directory> {
+    let handle = open_path(dir, options.follow)?;
+    let OpenDirectory::Read { watch_failed } = opened(&handle)? else {
+        return Ok(Directory {
+            skipped: true,
+            ..Directory::default()
+        });
+    };
+    Ok(read_file(
+        &handle,
+        unknown,
+        progress,
+        options,
+        stop,
+        watch_failed,
+    ))
+}
+
+pub(super) fn open_path(dir: &Path, follow: bool) -> std::io::Result<File> {
     let path = CString::new(dir.as_os_str().as_bytes())?;
-    let flags = 0x80000 | O_DIRECTORY | if options.follow { 0 } else { O_NOFOLLOW };
+    let flags = 0x80000 | O_DIRECTORY | if follow { 0 } else { O_NOFOLLOW };
     let raw = unsafe { open(path.as_ptr(), flags) };
     if raw < 0 {
         return Err(std::io::Error::last_os_error());
     }
-    let handle = unsafe { File::from_raw_fd(raw) };
+    Ok(unsafe { File::from_raw_fd(raw) })
+}
+
+pub(super) fn read_file(
+    handle: &File,
+    unknown: bool,
+    mut progress: impl FnMut(usize),
+    options: ReadOptions,
+    stop: impl Fn() -> bool,
+    watch_failed: bool,
+) -> Directory {
     let fd = handle.as_raw_fd();
-    let mut out = Directory::default();
-    let OpenDirectory::Read { watch_failed } = opened(&handle)? else {
-        out.skipped = true;
-        return Ok(out);
+    let mut out = Directory {
+        watch_failed,
+        ..Directory::default()
     };
-    out.watch_failed = watch_failed;
     let mut has_dot_hidden = false;
     let mut buf = std::mem::MaybeUninit::<[u64; DENTS_BYTES / 8]>::uninit();
     loop {
         if stop() {
             out.partial = Some("cancelled");
-            return Ok(out);
+            return out;
         }
         let read = unsafe { getdents64(fd, buf.as_mut_ptr().cast(), DENTS_BYTES) };
         if read <= 0 {
@@ -133,7 +190,7 @@ fn read_observing(
             if has_dot_hidden && !stop() {
                 out.dot_hidden = dot_hidden::read_at(fd);
             }
-            return Ok(out);
+            return out;
         }
         let base = buf.as_ptr().cast::<u8>();
         let mut at = 0;
@@ -143,7 +200,7 @@ fn read_observing(
                 unsafe { std::ptr::read_unaligned(entry.add(RECLEN_AT).cast::<u16>()) } as usize;
             if reclen == 0 {
                 out.partial.get_or_insert("unreadable");
-                return Ok(out);
+                return out;
             }
             at += reclen;
             // glibc's readdir skips a record whose inode is 0, a deleted entry.
@@ -152,7 +209,7 @@ fn read_observing(
             }
             if stop() {
                 out.partial = Some("cancelled");
-                return Ok(out);
+                return out;
             }
             let name = unsafe { CStr::from_ptr(entry.add(NAME_AT).cast::<c_char>()) };
             let bytes = name.to_bytes();
@@ -193,16 +250,11 @@ fn read_observing(
             });
             match kind {
                 Ok(is_dir) => {
-                    let mut raw = Vec::new();
-                    if raw.try_reserve_exact(bytes.len()).is_err()
-                        || out.entries.try_reserve(1).is_err()
-                    {
-                        out.partial = Some("allocation");
-                        return Ok(out);
+                    if let Err(reason) = out.push(bytes, is_dir) {
+                        out.partial = Some(reason);
+                        return out;
                     }
-                    raw.extend_from_slice(bytes);
-                    out.entries.push((OsString::from_vec(raw), is_dir));
-                    progress(out.entries.len());
+                    progress(out.len());
                 }
                 Err(_) => {
                     out.partial.get_or_insert("unreadable");

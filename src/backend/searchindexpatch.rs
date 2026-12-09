@@ -111,7 +111,7 @@ impl Index {
             return true;
         };
         let mut wanted = HashMap::new();
-        for (name, kind) in listing.into_visible_entries(hidden) {
+        for (name, kind) in listing.visible_entries(hidden) {
             match self.names.intern(name.as_bytes()) {
                 Ok(name) => {
                     wanted.insert(name, kind);
@@ -216,11 +216,10 @@ impl Index {
             if let Some(reason) = entries.partial {
                 self.mark_partial(reason);
             }
-            let entries: Vec<_> = entries.into_visible_entries(hidden).collect();
-            if !self.push_directory(rel.as_os_str(), &entries) {
+            if !self.push_entries(rel.as_os_str(), entries.visible_entries(hidden)) {
                 return;
             }
-            for (name, is_dir) in entries {
+            for (name, is_dir) in entries.visible_entries(hidden) {
                 if is_dir {
                     pending.push(rel.join(name).as_os_str().as_bytes().to_vec());
                 }
