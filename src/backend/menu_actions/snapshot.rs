@@ -1,7 +1,7 @@
 //! The snapshot reply carries captured kinds and modes from one inspection.
 use super::*;
 
-// Past this many items the answer carries no names, so a huge selection stays one short line.
+// Past this many items the answer carries neither names nor paths.
 const MAX_NAMED_ITEMS: usize = 512;
 
 impl Snapshot {
@@ -50,8 +50,22 @@ impl Snapshot {
                             self.items.iter().map(|item| item.path.as_path()),
                             MAX_NAMED_ITEMS,
                         );
+                        let paths = if self.items.len() <= MAX_NAMED_ITEMS {
+                            let paths = self
+                                .items
+                                .iter()
+                                .map(|item| {
+                                    let path = flea::bytename::path_text(&item.path);
+                                    format!(r#""{}""#, crate::json::escape(&path))
+                                })
+                                .collect::<Vec<_>>()
+                                .join(",");
+                            format!(r#","paths":[{paths}]"#)
+                        } else {
+                            String::new()
+                        };
                         Ok(format!(
-                            r#""count":{},"kinds":[{}],"modes":[{}]{names}"#,
+                            r#""count":{},"kinds":[{}],"modes":[{}]{names}{paths}"#,
                             self.items.len(),
                             kinds,
                             modes

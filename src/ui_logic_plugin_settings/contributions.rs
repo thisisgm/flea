@@ -1,7 +1,9 @@
 //! Kind blocks retained by the manifest and mapped to existing surface models.
 use super::manifest::{Invalid, Manifest, KINDS};
+use super::schema::{Field, Value};
 use crate::jsondoc::Json;
-use crate::ui_logic_custom_actions::plugins::{Contribution, Menu, When};
+use crate::ui_logic_custom_actions::plugins::{normalize_local_path, Contribution, Menu, When};
+use std::path::{Path, PathBuf};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ActionInput {
@@ -110,7 +112,11 @@ fn count(value: &Json, key: &str, default: usize) -> Result<usize, Invalid> {
     }
 }
 
-pub(super) fn validate(doc: &Json, kinds: &[String]) -> Result<Vec<(String, Json)>, Invalid> {
+pub(super) fn validate(
+    doc: &Json,
+    kinds: &[String],
+    schema: &[Field],
+) -> Result<Vec<(String, Json)>, Invalid> {
     let mut blocks = Vec::new();
     for (kind, key) in KINDS {
         let Some(value) = doc.get(key) else {
@@ -121,7 +127,7 @@ pub(super) fn validate(doc: &Json, kinds: &[String]) -> Result<Vec<(String, Json
         }
         match kind {
             "menu-action" => {
-                actions("", value)?;
+                actions("", value, schema, &[])?;
             }
             _ => {
                 value
@@ -170,12 +176,83 @@ pub(super) fn validate(doc: &Json, kinds: &[String]) -> Result<Vec<(String, Json
 }
 
 pub fn menu_actions(manifest: &Manifest) -> Result<Vec<Contribution>, Invalid> {
-    manifest
-        .block("menu-action")
-        .map_or_else(|| Ok(Vec::new()), |block| actions(&manifest.id, block))
+    menu_actions_with_settings(manifest, &[])
 }
 
-fn actions(plugin: &str, block: &Json) -> Result<Vec<Contribution>, Invalid> {
+pub fn menu_actions_with_settings(
+    manifest: &Manifest,
+    settings: &[(String, Value)],
+) -> Result<Vec<Contribution>, Invalid> {
+    manifest.block("menu-action").map_or_else(
+        || Ok(Vec::new()),
+        |block| actions(&manifest.id, block, &manifest.schema, settings),
+    )
+}
+
+fn under_roots(
+    when: &Json,
+    schema: &[Field],
+    settings: &[(String, Value)],
+) -> Result<Option<Vec<PathBuf>>, Invalid> {
+    let Some(under) = when.get("under") else {
+        return Ok(None);
+    };
+    let bad = || Invalid::new("block", "when.under");
+    let entries = under
+        .as_array()
+        .filter(|entries| !entries.is_empty())
+        .ok_or_else(bad)?;
+    let home = crate::userfile::env_dir("HOME");
+    let mut roots = Vec::new();
+    for entry in entries {
+        let path = match entry {
+            Json::Str(path) if is_path_root(path) => Some(path.as_str()),
+            Json::Obj(fields) => {
+                let [(key, Json::Str(setting))] = fields.as_slice() else {
+                    return Err(bad());
+                };
+                if key != "setting" || !schema.iter().any(|field| &field.key == setting) {
+                    return Err(bad());
+                }
+                settings.iter().find_map(|(key, value)| match value {
+                    Value::Text(path) | Value::Choice(path) if key == setting => {
+                        Some(path.as_str())
+                    }
+                    _ => None,
+                })
+            }
+            _ => return Err(bad()),
+        };
+        if let Some(root) = path.and_then(|path| resolve_root(path, home.as_deref())) {
+            roots.push(root);
+        }
+    }
+    Ok(Some(roots))
+}
+
+fn is_path_root(path: &str) -> bool {
+    !path.contains('\0') && (Path::new(path).is_absolute() || path == "~" || path.starts_with("~/"))
+}
+
+fn resolve_root(path: &str, home: Option<&Path>) -> Option<PathBuf> {
+    if !is_path_root(path) {
+        return None;
+    }
+    let path = Path::new(path);
+    if let Ok(relative) = path.strip_prefix("~") {
+        let expanded = home.filter(|home| home.is_absolute())?.join(relative);
+        normalize_local_path(&expanded)
+    } else {
+        normalize_local_path(path)
+    }
+}
+
+fn actions(
+    plugin: &str,
+    block: &Json,
+    schema: &[Field],
+    settings: &[(String, Value)],
+) -> Result<Vec<Contribution>, Invalid> {
     let actions = block
         .as_array()
         .filter(|a| a.len() <= 64)
@@ -226,6 +303,7 @@ fn actions(plugin: &str, block: &Json) -> Result<Vec<Contribution>, Invalid> {
                 min_items,
                 max_items: Some(max_items),
                 folders,
+                under: under_roots(&when, schema, settings)?,
                 mime: if when.get("mime").is_some() {
                     string_list(&when, "mime")?
                 } else {
@@ -235,4 +313,22 @@ fn actions(plugin: &str, block: &Json) -> Result<Vec<Contribution>, Invalid> {
         });
     }
     Ok(found)
+}
+
+#[cfg(test)]
+#[test]
+fn plugin_when_under_expands_home_only_when_available() {
+    let home = Path::new("/home/flea");
+    assert_eq!(
+        resolve_root("~/Dropbox/./nested/..", Some(home)),
+        Some(home.join("Dropbox")),
+    );
+    assert_eq!(resolve_root("~", Some(home)).as_deref(), Some(home));
+    assert_eq!(resolve_root("~/Dropbox", None), None);
+    assert_eq!(resolve_root("~/Dropbox", Some(Path::new("relative"))), None);
+    assert_eq!(resolve_root("sftp://host/folder", Some(home)), None);
+    assert_eq!(
+        resolve_root("/run/user/1000/gvfs/sftp:host=example/folder", Some(home)),
+        None,
+    );
 }

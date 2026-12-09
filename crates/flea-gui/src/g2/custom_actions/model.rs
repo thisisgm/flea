@@ -305,7 +305,7 @@ impl Actions {
         items: &[plugins::Item],
     ) -> Vec<Entry> {
         let shown: Vec<plugins::Contribution> =
-            plugins::eligible(&self.contributions, background, items)
+            plugins::eligible(&self.contributions, background, items, "")
                 .into_iter()
                 .filter(|c| {
                     !hidden

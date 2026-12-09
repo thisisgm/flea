@@ -171,6 +171,7 @@ fn checksums() -> Contribution {
             min_items: 1,
             max_items: None,
             folders: true,
+            under: None,
         },
     }
 }
@@ -187,12 +188,14 @@ fn optimize() -> Contribution {
             min_items: 1,
             max_items: Some(500),
             folders: false,
+            under: None,
         },
     }
 }
 
 fn item(mime: &str, folder: bool) -> plugins::Item {
     plugins::Item {
+        path: String::new(),
         mime: mime.into(),
         folder,
     }
@@ -202,26 +205,26 @@ fn item(mime: &str, folder: bool) -> plugins::Item {
 fn mn2_a_plugin_row_shows_only_on_the_kinds_it_declares() {
     let offered = [optimize()];
     let images = [item("image/png", false), item("image/jpeg", false)];
-    assert_eq!(plugins::eligible(&offered, false, &images).len(), 1);
+    assert_eq!(plugins::eligible(&offered, false, &images, "").len(), 1);
     let notes = [item("text/plain", false)];
     assert_eq!(
-        plugins::eligible(&offered, false, &notes).len(),
+        plugins::eligible(&offered, false, &notes, "").len(),
         0,
         "an image/png-only row is not eligible on notes.txt"
     );
     let folder = [item("inode/directory", true)];
     assert_eq!(
-        plugins::eligible(&offered, false, &folder).len(),
+        plugins::eligible(&offered, false, &folder, "").len(),
         0,
         "folders:false keeps the row off a folder selection"
     );
     let many: Vec<plugins::Item> = (0..501).map(|_| item("image/png", false)).collect();
     assert_eq!(
-        plugins::eligible(&offered, false, &many).len(),
+        plugins::eligible(&offered, false, &many, "").len(),
         0,
         "maxItems caps the row"
     );
-    assert_eq!(plugins::eligible(&offered, false, &[]).len(), 0);
+    assert_eq!(plugins::eligible(&offered, false, &[], "").len(), 0);
 }
 
 #[test]
@@ -281,17 +284,17 @@ fn mn2_a_disabled_or_failed_plugin_draws_nothing() {
     assert!(rows::plugin_rows(&[]).is_empty());
     let offered = [checksums()];
     let one = [item("text/plain", false)];
-    let background: Vec<_> = plugins::eligible(&offered, true, &one);
+    let background: Vec<_> = plugins::eligible(&offered, true, &one, "");
     assert!(
         background.is_empty(),
         "a file row never lands in the background menu"
     );
-    let none: Vec<_> = plugins::eligible(&offered, false, &[]);
+    let none: Vec<_> = plugins::eligible(&offered, false, &[], "");
     assert!(
         none.is_empty(),
         "a one-item row never shows with nothing selected"
     );
-    let file: Vec<_> = plugins::eligible(&offered, false, &one);
+    let file: Vec<_> = plugins::eligible(&offered, false, &one, "");
     assert_eq!(file.len(), 1);
 }
 

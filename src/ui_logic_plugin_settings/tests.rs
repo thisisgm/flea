@@ -214,3 +214,85 @@ fn st2_a_disabled_or_failed_plugin_contributes_nothing() {
     let ids: Vec<&str> = pages::contributing(&plugins).map(|p| p.manifest.id.as_str()).collect();
     assert_eq!(ids, ["flea.localsend", "flea.tailscale", "flea.dropbox"], "the Shelf ships off, a failed start and a switched-off plugin draw no rows anywhere");
 }
+
+#[test]
+fn plugin_when_under_rejects_bad_manifest_entries() {
+    for under in [
+        r#"null"#,
+        r#""/srv/shared""#,
+        r#"[]"#,
+        r#"[42]"#,
+        r#"[""]"#,
+        r#"["relative/path"]"#,
+        r#"["sftp://host/folder"]"#,
+        r#"[{"setting":""}]"#,
+        r#"[{"setting":"missing"}]"#,
+        r#"[{"setting":"sum","extra":true}]"#,
+    ] {
+        let text = CHECKSUMS.replacen(
+            r#""minItems":1"#,
+            &format!(r#""minItems":1,"under":{under}"#),
+            1,
+        );
+        let invalid = manifest::parse(&text, false).expect_err(under);
+        assert_eq!(
+            (invalid.code, invalid.detail.as_str()),
+            ("block", "when.under"),
+            "{under}"
+        );
+    }
+}
+
+#[test]
+fn plugin_when_under_checks_all_paths_against_the_resolved_roots() {
+    use crate::ui_logic_custom_actions::plugins::{self, Item};
+
+    let raw = CHECKSUMS
+        .replace(
+            r#""label":"Verify Checksum"#,
+            r#""menus":["file","background"],"label":"Verify Checksum"#,
+        )
+        .replace(
+            r#""minItems":1"#,
+            r#""minItems":0,"under":["/srv/hold/../shared/./",{"setting":"root"}]"#,
+        )
+        .replace(
+            r#""schema":["#,
+            r#""schema":[{"key":"root","type":"string","label":"Sync folder"},"#,
+        );
+    let manifest = manifest::parse(&raw, false).unwrap();
+    let items = |paths: &[&str]| {
+        paths
+            .iter()
+            .map(|&path| Item {
+                path: path.into(),
+                mime: "text/plain".into(),
+                folder: false,
+            })
+            .collect::<Vec<_>>()
+    };
+    let settings = |path: &str| vec![("root".into(), Value::Text(path.into()))];
+    let configured =
+        super::contributions::menu_actions_with_settings(&manifest, &settings("/drop")).unwrap();
+    let file =
+        |paths: &[&str]| !plugins::eligible(&configured, false, &items(paths), "").is_empty();
+    let background = |folder| !plugins::eligible(&configured, true, &[], folder).is_empty();
+
+    assert!(file(&["/srv/shared", "/drop/a/b", "/drop/sub/../a"]));
+    for outside in [
+        "/drop-old/a",
+        "/drop2/a",
+        "/drop/../outside",
+        "sftp://host/drop/a",
+    ] {
+        assert!(!file(&["/srv/shared/a", outside]), "{outside}");
+    }
+    assert!(!file(&[]));
+    assert!(background("/drop/"));
+    assert!(!background("/drop-old"));
+    assert!(!background("sftp://host/drop"));
+
+    let unset = super::contributions::menu_actions_with_settings(&manifest, &settings("")).unwrap();
+    assert!(plugins::eligible(&unset, true, &[], "/drop").is_empty());
+    assert_eq!(plugins::eligible(&unset, true, &[], "/srv/shared").len(), 1);
+}
