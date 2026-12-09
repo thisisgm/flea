@@ -55,6 +55,9 @@ pub fn extension(path: &Path) -> String {
 
 pub const MAGICK_LITERAL: [&str; 2] = ["-define", "filename:literal=true"];
 
+// Bake orientation into the pixels before stripping profiles, then clear it where the format allows.
+pub const MAGICK_STRIP: [&str; 4] = ["-auto-orient", "-strip", "-orient", "Undefined"];
+
 // Pair with -read, whose argument bypasses property expansion (unlike --).
 pub fn magick_input(path: &Path) -> String {
     magick_output(path)

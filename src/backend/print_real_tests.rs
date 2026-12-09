@@ -10,6 +10,9 @@ mod review;
 #[path = "convert_codec_real_tests.rs"]
 mod codecs;
 
+#[path = "convert_orient_real_tests.rs"]
+mod orient;
+
 #[path = "magick_paths_tests.rs"]
 mod magick_paths;
 
