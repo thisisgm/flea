@@ -97,6 +97,18 @@ fn a_large_first_agent_frame_can_declare_its_version_after_params() {
 }
 
 #[test]
+fn a_legacy_call_is_rejected_when_its_key_follows_the_legacy_limit() {
+    let padding = " ".repeat(REQUEST_LIMIT);
+    let line = format!("{{{padding}\"call\":[\"flea\",\"path\"]}}\n");
+    let mut cursor = Cursor::new(line);
+    let Incoming::Legacy(Err(error)) = read_incoming(&mut cursor) else {
+        panic!("oversized legacy call was accepted");
+    };
+    assert!(is_long_line(&error));
+    assert!(cursor.position() as usize > REQUEST_LIMIT);
+}
+
+#[test]
 fn nested_or_quoted_protocol_markers_keep_legacy_errors_and_calls() {
     let line = "{\"call\":[\"flea\",\"path\",\"\\\"jsonrpc\\\":\\\"2.0\\\"\"]}\n";
     let Incoming::Legacy(Ok(request)) = read_incoming(&mut Cursor::new(line)) else {

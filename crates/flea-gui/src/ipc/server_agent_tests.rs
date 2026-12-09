@@ -53,7 +53,8 @@ fn wait_for_idle(server: &Server) {
 
 #[test]
 fn eight_persistent_agents_share_the_socket_with_all_legacy_slots() {
-    let server = Server::bind(&tests::root()).unwrap();
+    let endpoint = Endpoint::bind(&tests::root()).unwrap();
+    let server = Server::serve(endpoint, Clients::with_idle_timeout("browser", None)).unwrap();
     let mut agents = Vec::new();
     for _ in 0..agent::MAX_AGENT_CLIENTS {
         let mut socket = connect(&server);
@@ -188,14 +189,20 @@ fn malformed_and_oversized_frames_reply_and_close() {
 }
 
 #[test]
-fn idle_and_partial_requests_release_the_last_agent_slot() {
-    let server = Server::bind(&tests::root()).unwrap();
+fn idle_session_releases_the_last_agent_slot() {
+    let endpoint = Endpoint::bind(&tests::root()).unwrap();
+    let timeout = Some(Duration::from_millis(50));
+    let server = Server::serve(endpoint, Clients::with_idle_timeout("browser", timeout)).unwrap();
     let mut socket = connect(&server);
     send(&mut socket, PING);
     assert_eq!(read(&mut socket), PONG);
     assert_closed(&mut socket);
     wait_for_idle(&server);
+}
 
+#[test]
+fn partial_request_at_eof_replies_and_releases_the_last_agent_slot() {
+    let server = Server::bind(&tests::root()).unwrap();
     let mut socket = connect(&server);
     send(&mut socket, PING);
     assert_eq!(read(&mut socket), PONG);
@@ -203,5 +210,20 @@ fn idle_and_partial_requests_release_the_last_agent_slot() {
     socket.get_ref().shutdown(Shutdown::Write).unwrap();
     assert_eq!(code(&read(&mut socket)), rpc::PARSE_ERROR);
     assert_closed(&mut socket);
+    wait_for_idle(&server);
+}
+
+#[test]
+fn stalled_first_and_later_requests_close_without_a_reply() {
+    let server = Server::bind(&tests::root()).unwrap();
+    let mut later = connect(&server);
+    send(&mut later, PING);
+    assert_eq!(read(&mut later), PONG);
+    let mut first = connect(&server);
+    for socket in [&mut first, &mut later] {
+        send(socket, "{\"jsonrpc\":\"2.0\"");
+    }
+    assert_closed(&mut first);
+    assert_closed(&mut later);
     wait_for_idle(&server);
 }

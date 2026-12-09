@@ -1,7 +1,8 @@
 use super::CLIENT_TIMEOUT;
 use flea::i18n::I18n;
-use std::io::{self, Read, Write};
+use std::io::{self, BufRead, BufReader, Read, Write};
 use std::os::unix::net::UnixStream;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 pub(super) struct DeadlineStream<'a> {
@@ -21,6 +22,33 @@ impl<'a> DeadlineStream<'a> {
 
     pub(super) fn restart(&mut self) {
         self.deadline = Instant::now() + CLIENT_TIMEOUT;
+    }
+
+    pub(super) fn wait_for_frame(
+        input: &mut BufReader<Self>,
+        timeout: Option<Duration>,
+        stopping: &AtomicBool,
+    ) -> io::Result<bool> {
+        let deadline = timeout.map(|timeout| Instant::now() + timeout);
+        while !stopping.load(Ordering::Acquire) {
+            let now = Instant::now();
+            if deadline.is_some_and(|end| end <= now) {
+                break;
+            }
+            // Check for server shutdown within one client timeout even during a longer idle wait.
+            let next = now + CLIENT_TIMEOUT;
+            input.get_mut().deadline = deadline.map_or(next, |end| end.min(next));
+            match input.fill_buf() {
+                Ok(bytes) => return Ok(!bytes.is_empty()),
+                Err(error) => match error.kind() {
+                    io::ErrorKind::Interrupted
+                    | io::ErrorKind::TimedOut
+                    | io::ErrorKind::WouldBlock => {}
+                    _ => return Err(error),
+                },
+            }
+        }
+        Ok(false)
     }
 
     fn remaining(&self, message: impl FnOnce() -> String) -> io::Result<Duration> {

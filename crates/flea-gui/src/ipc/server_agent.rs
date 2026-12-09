@@ -1,7 +1,7 @@
 use super::{ClientGuard, DeadlineStream};
 use async_channel::{Receiver, Sender};
 use flea::ipc::{
-    agent_wire::{self as rpc, Error, Fault, ReadError, Request, Response},
+    agent_wire::{self as rpc, Error, ReadError, Request, Response},
     wire,
 };
 use flea::jsondoc::Json;
@@ -10,18 +10,28 @@ use std::sync::{
     atomic::{AtomicBool, AtomicUsize, Ordering},
     Arc,
 };
+use std::time::Duration;
 
 pub(super) const MAX_AGENT_CLIENTS: usize = 8;
+const AGENT_IDLE_TIMEOUT: Duration = Duration::from_secs(60);
 
 pub(super) struct Clients {
     pub(super) legacy: Arc<AtomicUsize>,
     pub(super) agents: Arc<AtomicUsize>,
     idle: Sender<()>,
     role: &'static str,
+    idle_timeout: Option<Duration>,
 }
 
 impl Clients {
     pub(super) fn new(role: &'static str) -> (Self, Receiver<()>) {
+        Self::with_idle_timeout(role, Some(AGENT_IDLE_TIMEOUT))
+    }
+
+    pub(super) fn with_idle_timeout(
+        role: &'static str,
+        idle_timeout: Option<Duration>,
+    ) -> (Self, Receiver<()>) {
         let (idle, receiver) = async_channel::bounded(1);
         (
             Self {
@@ -29,6 +39,7 @@ impl Clients {
                 agents: Default::default(),
                 idle,
                 role,
+                idle_timeout,
             },
             receiver,
         )
@@ -37,7 +48,7 @@ impl Clients {
 
 pub(super) fn serve(
     mut input: BufReader<DeadlineStream<'_>>,
-    first: Result<Request, Fault>,
+    first: Result<Request, ReadError>,
     slot: Option<ClientGuard>,
     clients: &Clients,
     stopping: &AtomicBool,
@@ -48,7 +59,8 @@ pub(super) fn serve(
     let Some(mut slot) = slot else {
         let id = match received {
             Ok(request) => request.id,
-            Err(fault) => fault.id,
+            Err(ReadError::Protocol(fault)) => fault.id,
+            Err(_) => None,
         };
         if let Some(id) = id {
             let outcome = Err(Error::new(rpc::OVERLOADED, "Too many agent clients"));
@@ -64,24 +76,21 @@ pub(super) fn serve(
                 dispatch(&request.method, request.params, clients.role),
                 false,
             ),
-            Err(fault) => {
+            Err(ReadError::Protocol(fault)) => {
                 let close = fault.closes_connection();
                 (fault.id, Err(fault.error), close)
             }
+            Err(ReadError::Closed) => break,
+            Err(ReadError::Io(error)) => return Err(error),
         };
         if let Some(id) = id {
             reply(&mut output, Response { id, outcome })?;
         }
-        if close {
+        if close || !DeadlineStream::wait_for_frame(&mut input, clients.idle_timeout, stopping)? {
             break;
         }
         input.get_mut().restart();
-        received = match rpc::read_request(&mut input) {
-            Ok(request) => Ok(request),
-            Err(ReadError::Protocol(fault)) => Err(fault),
-            Err(ReadError::Closed) => break,
-            Err(ReadError::Io(error)) => return Err(error),
-        };
+        received = rpc::read_request(&mut input);
     }
     Ok(())
 }

@@ -49,6 +49,7 @@ pub struct Request {
 }
 
 impl Request {
+    // Sample input: {"jsonrpc":"2.0","id":1,"method":"agent.ping"}
     pub fn decode(line: &str) -> Result<Self, Fault> {
         if line.len() > MAX_AGENT_REQ_BYTES {
             return Err(Fault::invalid("Request line is too long"));
@@ -56,11 +57,13 @@ impl Request {
         Self::decode_bytes(line.as_bytes())
     }
 
+    // Sample input: b"{\"jsonrpc\":\"2.0\",\"method\":\"agent.ping\"}\n".
     fn decode_bytes(bytes: &[u8]) -> Result<Self, Fault> {
         let line = validate_text(bytes)?;
         Self::from_json(jsondoc::parse(line).map_err(|_| Fault::parse())?)
     }
 
+    // Sample input: a Json object parsed from {"jsonrpc":"2.0","method":"agent.ping"}.
     pub(super) fn from_json(value: Json) -> Result<Self, Fault> {
         let invalid = || Fault::invalid("Invalid Request");
         if value.get("jsonrpc").and_then(Json::as_str) != Some(VERSION) {
@@ -194,18 +197,20 @@ pub enum ReadError {
     Protocol(Fault),
 }
 
+// Sample input: {"jsonrpc":"2.0","id":1,"method":"agent.ping"} followed by a newline.
 pub fn read_request(input: &mut impl BufRead) -> Result<Request, ReadError> {
-    let bytes = read(input, MAX_AGENT_REQ_BYTES)?;
+    let bytes = wire::read_agent_frame(input, MAX_AGENT_REQ_BYTES)?;
     Request::decode_bytes(&bytes).map_err(ReadError::Protocol)
 }
 
+// Sample input: {"jsonrpc":"2.0","id":1,"result":"pong"} followed by a newline.
 pub fn read_reply(input: &mut impl BufRead) -> Result<Json, ReadError> {
-    let bytes = read(input, MAX_AGENT_REPLY_BYTES)?;
+    let bytes = wire::read_agent_frame(input, MAX_AGENT_REPLY_BYTES)?;
     let line = validate_text(&bytes).map_err(ReadError::Protocol)?;
     jsondoc::parse(line).map_err(|_| ReadError::Protocol(Fault::parse()))
 }
 
-// The document parser also serves older state files that accept raw controls in strings.
+// Sample input: b"{\"result\":\"pong\"}", with raw string controls rejected for JSON-RPC.
 pub(super) fn validate_text(bytes: &[u8]) -> Result<&str, Fault> {
     let line = std::str::from_utf8(bytes).map_err(|_| Fault::parse())?;
     let mut quoted = false;
@@ -223,24 +228,6 @@ pub(super) fn validate_text(bytes: &[u8]) -> Result<&str, Fault> {
         }
     }
     Ok(line)
-}
-
-fn read(input: &mut impl BufRead, limit: usize) -> Result<Vec<u8>, ReadError> {
-    let mut bytes = Vec::new();
-    match wire::read_frame(input, &mut bytes, limit) {
-        Ok(()) => Ok(bytes),
-        Err(error) if error.kind() == io::ErrorKind::UnexpectedEof => {
-            if bytes.is_empty() {
-                Err(ReadError::Closed)
-            } else {
-                Err(ReadError::Protocol(Fault::parse()))
-            }
-        }
-        Err(error) if error.kind() == io::ErrorKind::InvalidData => {
-            Err(ReadError::Protocol(Fault::invalid("Line is too long")))
-        }
-        Err(error) => Err(ReadError::Io(error)),
-    }
 }
 
 #[cfg(test)]

@@ -1,6 +1,7 @@
 use async_channel::{Receiver, Sender};
 use flea::i18n::I18n;
 use flea::ipc::{
+    agent_wire::ReadError,
     endpoint::{self, Endpoint},
     wire::{self, Incoming, Reply, Request},
 };
@@ -22,6 +23,7 @@ use agent::Clients;
 use stream::DeadlineStream;
 
 const CLIENT_LIMIT: usize = 32;
+const READ_BUFFER_BYTES: usize = 4096;
 const CLIENT_TIMEOUT: Duration = Duration::from_secs(2);
 // A plugin action waits for its plugin to start and the menu to validate the row; the caller's own bound is five seconds.
 const ACTION_TIMEOUT: Duration = Duration::from_secs(4);
@@ -53,21 +55,21 @@ pub struct Server {
 impl Server {
     // Bind before entering the GUI event loop; no filesystem operation runs on a frame.
     pub fn bind(runtime: &Path) -> io::Result<Self> {
-        Self::serve(Endpoint::bind(runtime)?, "browser")
+        Self::serve(Endpoint::bind(runtime)?, Clients::new("browser"))
     }
 
     // A file chooser's endpoint, under the role default routing skips.
     pub fn bind_picker(runtime: &Path) -> io::Result<Self> {
-        Self::serve(Endpoint::bind_picker(runtime)?, "picker")
+        Self::serve(Endpoint::bind_picker(runtime)?, Clients::new("picker"))
     }
 
-    fn serve(endpoint: Endpoint, role: &'static str) -> io::Result<Self> {
+    fn serve(endpoint: Endpoint, connections: (Clients, Receiver<()>)) -> io::Result<Self> {
         let listener = endpoint.listener.try_clone()?;
         let i18n = Arc::new(I18n::default());
         let stopping = Arc::new(AtomicBool::new(false));
         let stopped = stopping.clone();
         let (requests, events) = async_channel::bounded(CLIENT_LIMIT);
-        let (clients, agent_idle) = Clients::new(role);
+        let (clients, agent_idle) = connections;
         let clients = Arc::new(clients);
         let agent_clients = clients.agents.clone();
         let worker = thread::Builder::new()
@@ -154,8 +156,9 @@ fn serve(
     pending: ClientGuard,
     stopping: &AtomicBool,
 ) -> io::Result<()> {
-    let mut input = BufReader::with_capacity(4096, DeadlineStream::new(&stream, i18n));
+    let mut input = BufReader::with_capacity(READ_BUFFER_BYTES, DeadlineStream::new(&stream, i18n));
     match wire::read_incoming(&mut input) {
+        Incoming::Agent(Err(ReadError::Io(error))) => Err(error),
         Incoming::Agent(first) => {
             let slot = ClientGuard::acquire(&clients.agents, agent::MAX_AGENT_CLIENTS);
             // A rejected connection keeps its admission slot until its error is written.

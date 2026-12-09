@@ -1,7 +1,13 @@
-use super::agent_wire;
+use super::agent_wire::{self, ReadError};
 use crate::json::escape;
 use crate::jsondoc::{self, Json};
 use std::io::{self, BufRead, Write};
+
+#[path = "wire_frame.rs"]
+mod frame;
+pub use frame::is_long_line;
+pub(super) use frame::read_agent_frame;
+use frame::{agent_frame_error, line_too_long, read_frame};
 
 pub const REQUEST_LIMIT: usize = 64 * 1024;
 pub const REPLY_LIMIT: usize = 16 * 1024 * 1024;
@@ -132,9 +138,10 @@ fn string(value: &Json, key: &str) -> Result<String, String> {
 
 pub enum Incoming {
     Legacy(io::Result<Request>),
-    Agent(Result<agent_wire::Request, agent_wire::Fault>),
+    Agent(Result<agent_wire::Request, ReadError>),
 }
 
+// Sample input: {"call":["flea","path"]} or {"jsonrpc":"2.0","method":"agent.ping"}, newline-terminated.
 pub fn read_incoming(input: &mut impl BufRead) -> Incoming {
     let mut bytes = Vec::new();
     let mut frame = read_frame(input, &mut bytes, REQUEST_LIMIT);
@@ -154,13 +161,15 @@ pub fn read_incoming(input: &mut impl BufRead) -> Incoming {
     }
     if agent {
         let result = match frame {
-            Err(error) if error.kind() == io::ErrorKind::InvalidData => {
-                Err(agent_wire::Fault::invalid("Request line is too long"))
-            }
-            Err(_) => Err(agent_wire::Fault::parse()),
+            Err(error) => Err(agent_frame_error(
+                error,
+                !bytes.is_empty(),
+                "Request line is too long",
+            )),
             Ok(()) => agent_wire::validate_text(&bytes)
                 .and(parsed.map_err(|_| agent_wire::Fault::parse()))
-                .and_then(agent_wire::Request::from_json),
+                .and_then(agent_wire::Request::from_json)
+                .map_err(ReadError::Protocol),
         };
         Incoming::Agent(result)
     } else if bytes.len() > REQUEST_LIMIT {
@@ -182,7 +191,7 @@ pub fn read_incoming(input: &mut impl BufRead) -> Incoming {
     }
 }
 
-// Retain top-level markers even when the rest of the frame is malformed or truncated.
+// Sample input: b"{\"jsonrpc\":\"2.0\",", which retains the marker despite the truncated object.
 fn parse_incoming(bytes: &[u8]) -> (Result<Json, String>, bool, bool) {
     let mut legacy = false;
     let mut agent = false;
@@ -197,54 +206,10 @@ fn invalid_data(error: String) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, error)
 }
 
-fn line_too_long() -> io::Error {
-    io::Error::new(io::ErrorKind::InvalidData, "IPC line is too long")
-}
-
-pub fn is_long_line(error: &io::Error) -> bool {
-    error.kind() == io::ErrorKind::InvalidData && error.to_string() == "IPC line is too long"
-}
-
 pub fn read_line(input: &mut impl BufRead, limit: usize) -> io::Result<String> {
     let mut bytes = Vec::new();
     read_frame(input, &mut bytes, limit)?;
     String::from_utf8(bytes).map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))
-}
-
-pub(super) fn read_frame(
-    input: &mut impl BufRead,
-    bytes: &mut Vec<u8>,
-    limit: usize,
-) -> io::Result<()> {
-    loop {
-        let chunk = match input.fill_buf() {
-            Ok(chunk) => chunk,
-            Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
-            Err(error) => return Err(error),
-        };
-        if chunk.is_empty() {
-            return Err(io::Error::new(
-                io::ErrorKind::UnexpectedEof,
-                "IPC line was incomplete",
-            ));
-        }
-        let used = chunk
-            .iter()
-            .position(|&b| b == b'\n')
-            .map_or(chunk.len(), |i| i + 1);
-        let remaining = limit - bytes.len();
-        if used > remaining {
-            bytes.extend_from_slice(&chunk[..remaining]);
-            input.consume(remaining);
-            return Err(line_too_long());
-        }
-        let complete = chunk[used - 1] == b'\n';
-        bytes.extend_from_slice(&chunk[..used]);
-        input.consume(used);
-        if complete {
-            return Ok(());
-        }
-    }
 }
 
 pub fn write_line(output: &mut impl Write, line: &str) -> io::Result<()> {
