@@ -216,7 +216,10 @@ fn copy_as_rows_resolve_through_the_backend() {
         &rig.wire,
         &mut rig.owner,
     );
-    assert_eq!(rig.set_lines(), vec![r#"{"c":"paths","rows":[3]}"#]);
+    assert_eq!(
+        rig.set_lines(),
+        vec![r#"{"c":"paths","listing":11,"rows":[3]}"#]
+    );
     rig.board.paths_resolved(
         &rig.en,
         7,
@@ -227,6 +230,43 @@ fn copy_as_rows_resolve_through_the_backend() {
         &mut rig.owner,
     );
     assert_eq!(rig.owner.texts.borrow().as_slice(), &["archive.tar"]);
+}
+
+#[test]
+fn a_refused_copy_as_send_releases_the_paths_slot() {
+    let mut rig = Rig::new();
+    rig.wire.refuse.set(true);
+    rig.board.copy_as(
+        &rig.en,
+        7,
+        Format::Path,
+        None,
+        vec![3],
+        Rig::take_facts("/dest"),
+        &rig.wire,
+        &mut rig.owner,
+    );
+    assert!(
+        !rig.board.paths_pending(7),
+        "refused send held the copy slot"
+    );
+
+    rig.wire.refuse.set(false);
+    let said = rig.board.copy_as(
+        &rig.en,
+        7,
+        Format::Path,
+        None,
+        vec![3],
+        Rig::take_facts("/dest"),
+        &rig.wire,
+        &mut rig.owner,
+    );
+    assert!(said.is_empty(), "the retry should send without a notice");
+    assert_eq!(
+        rig.set_lines(),
+        vec![r#"{"c":"paths","listing":11,"rows":[3]}"#]
+    );
 }
 
 // Ops.copyAs with no paths takes the pane's target rows, so an empty menu snapshot resolves through the backend (ui/js/Ops.js:434-441).
@@ -247,7 +287,10 @@ fn copy_as_with_an_empty_snapshot_falls_back_to_rows() {
         &mut rig.owner,
     );
     assert!(said.is_empty());
-    assert_eq!(rig.set_lines(), vec![r#"{"c":"paths","rows":[3]}"#]);
+    assert_eq!(
+        rig.set_lines(),
+        vec![r#"{"c":"paths","listing":11,"rows":[3]}"#]
+    );
     rig.board.paths_resolved(
         &rig.en,
         7,

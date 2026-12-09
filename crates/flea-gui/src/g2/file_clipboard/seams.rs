@@ -68,6 +68,8 @@ pub struct Foreign {
 /// The backend pipe for clipSet, clipGet, clipClear and clipWatch lines (B's clip authority, through G1.02's backend session).
 pub trait Wire {
     fn send(&self, line: String) -> bool;
+    /// Resolve rows only in the displayed listing's numbering.
+    fn paths(&self, listing: u64, rows: Vec<usize>) -> bool;
 }
 
 /// Paste operations (op1): the transfer, link and image asks land here and op1's collide host decides through them; a cut paste carries its captured clip so op1 clears exactly it.
