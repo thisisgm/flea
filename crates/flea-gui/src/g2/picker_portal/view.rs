@@ -79,8 +79,7 @@ impl Picker {
                     cx.stop_propagation();
                     return;
                 }
-                // Ctrl+L belongs to the dialog, but plain ":" remains filename text.
-                // The field's menu and an active composition still keep the keyboard.
+                // Ctrl+L leaves Filename for the location editor; ":" stays text, and a composition keeps the keyboard.
                 if (key != "escape" && !location_shortcut)
                     || filename.read(cx).entry.marked.is_some()
                 {
