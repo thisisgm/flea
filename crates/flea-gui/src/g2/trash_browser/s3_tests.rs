@@ -94,12 +94,10 @@ fn s3_ey579_held_first_trash_browse_keeps_its_head_button_and_headers() {
 fn trash_header_name_starts_at_header_padding() {
     let mut cx = real_cx();
     let window = root(&mut cx);
-    draw(&mut cx, window);
-    let pad_x = shell(&mut cx, window, |shell, window, cx| {
-        assert!(shell.trash_action("openTrash", window, cx));
+    opened(&mut cx, window);
+    let pad_x = shell(&mut cx, window, |shell, _, cx| {
         shell.trash.as_ref().unwrap().pane.read(cx).board().pad_x
     });
-    draw(&mut cx, window);
     let mut visual = gpui::VisualTestContext::from_window(window.into(), &cx);
     let header = visual
         .debug_bounds("trash-header")
