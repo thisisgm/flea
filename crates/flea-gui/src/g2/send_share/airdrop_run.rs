@@ -82,6 +82,7 @@ impl Shell {
             .stderr(Stdio::null());
         match proc {
             // The handback logs each Wi-Fi try on stdout, into Flea's own log, which stays open after a quit.
+            // Its owly exit line comes through stderr while the wrapper is still alive.
             Proc::Radio => command.stdout(std::io::stderr()).stderr(Stdio::piped()),
             Proc::Browse => command.stdout(Stdio::piped()),
             Proc::Receive => command

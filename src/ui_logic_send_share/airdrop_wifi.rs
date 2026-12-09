@@ -282,6 +282,8 @@ pub fn merge(first: Vec<Connection>, then: Vec<Connection>) -> Vec<Connection> {
 pub fn call(argv: &[String]) -> Option<Ran> {
     let out = Command::new(&argv[0])
         .args(&argv[1..])
+        .env("LC_ALL", "C.UTF-8")
+        .env_remove("LANGUAGE")
         .stdin(Stdio::null())
         .output()
         .ok()?;

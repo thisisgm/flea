@@ -69,7 +69,7 @@ pub struct AirDrop {
     // The folder of a Receiving On still waiting for its look, whose withdrawal an Off meanwhile asks again.
     pub(super) on_wait: Option<String>,
     watching: bool,
-    // The radio run sent SIGTERM and not yet exited: the machine's lock stays held until it has.
+    // The radio is stopping or down: the machine's lock stays held until the wrapper exits.
     stopping: Option<u64>,
     // Receiving On asked while the machine's radio was still going down: the folder it starts with once free.
     again: Option<String>,
@@ -212,19 +212,9 @@ impl AirDrop {
         if self.radio == Radio::Off {
             return self.stop_elsewhere(waited);
         }
-        self.radio = Radio::Off;
-        self.hold_until_exit();
-        self.browsing = false;
-        self.devices.clear();
-        for proc in Proc::ALL {
-            self.next_gen(proc);
-        }
-        vec![
-            Act::Stop(Proc::Radio),
-            Act::Stop(Proc::Receive),
-            Act::Stop(Proc::Browse),
-            Act::Refresh,
-        ]
+        let mut acts = self.radio_down();
+        acts.insert(0, Act::Stop(Proc::Radio));
+        acts
     }
 
     pub fn line(
@@ -244,19 +234,7 @@ impl AirDrop {
                 self.said.push('\n');
                 Vec::new()
             }
-            Proc::Radio if self.radio == Radio::Starting && owly::radio_is_up(text) => {
-                self.radio = Radio::On;
-                self.shared.publish(Radio::On, &self.adapter.card);
-                let generation = self.next_gen(Proc::Receive);
-                let mut acts = vec![Act::Start(
-                    Proc::Receive,
-                    generation,
-                    owly::receive_argv(&self.owly, &self.folder),
-                )];
-                acts.extend(self.browse(now_ms));
-                acts.push(Act::Refresh);
-                acts
-            }
+            Proc::Radio => self.radio_line(text, now_ms, i18n),
             Proc::Receive => self.received(text, now_ms, i18n),
             Proc::Browse => match owly::browse_line(text) {
                 Some(peer) if !self.devices.iter().any(|d| d.id == peer.id) => {
@@ -265,7 +243,6 @@ impl AirDrop {
                 }
                 _ => Vec::new(),
             },
-            _ => Vec::new(),
         }
     }
 
@@ -285,11 +262,7 @@ impl AirDrop {
         }
         match proc {
             // The radio never came up or went down early; only its lease ending on time is quiet.
-            Proc::Radio => {
-                let expired = self.said.lines().any(|line| line == owly::RADIO_EXPIRED);
-                let failed = self.radio == Radio::Starting || (exit_code != 0 && !expired);
-                self.stopped(proc, failed, i18n)
-            }
+            Proc::Radio => self.stopped(proc, self.radio_failed(exit_code), i18n),
             // Nothing receives once the receiver exits, so the radio goes down too; only a failure says a sentence.
             Proc::Receive => self.stopped(proc, exit_code != owly::TIMEOUT_EXPIRED, i18n),
             // A browse that ran its seconds listens again; one that failed or ended early waits for a later menu open.

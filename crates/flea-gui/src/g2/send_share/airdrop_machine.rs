@@ -1,10 +1,59 @@
 //! The machine's AirDrop as one window sees it: its own radio or another window's, and what the receiver saved.
+use super::super::airdrop_handback::OWLY_EXITED;
 use super::{owly, Act, AirDrop, Proc, Radio, Seen, RECEIVED_GROUP_MS};
 use flea::i18n::I18n;
 use flea::ui_logic_send_share::airdrop::{Adapter, Readiness};
 use flea::ui_logic_send_share::airdrop_ask::{self, Heard};
 
 impl AirDrop {
+    pub(super) fn radio_line(&mut self, text: &str, now_ms: u64, i18n: &I18n) -> Vec<Act> {
+        if let Some(code) = text
+            .strip_prefix(OWLY_EXITED)
+            .and_then(|code| code.parse().ok())
+        {
+            let failed = self.radio_failed(code);
+            let mut acts = self.radio_down();
+            if failed {
+                acts.insert(0, Act::Say(owly::radio_failed(i18n, &self.said), true));
+            }
+            return acts;
+        }
+        if self.radio != Radio::Starting || !owly::radio_is_up(text) {
+            return Vec::new();
+        }
+        self.radio = Radio::On;
+        self.shared.publish(Radio::On, &self.adapter.card);
+        let generation = self.next_gen(Proc::Receive);
+        let mut acts = vec![Act::Start(
+            Proc::Receive,
+            generation,
+            owly::receive_argv(&self.owly, &self.folder),
+        )];
+        acts.extend(self.browse(now_ms));
+        acts.push(Act::Refresh);
+        acts
+    }
+
+    pub(super) fn radio_failed(&self, exit_code: i32) -> bool {
+        let expired = self.said.lines().any(|line| line == owly::RADIO_EXPIRED);
+        self.radio == Radio::Starting || (exit_code != 0 && !expired)
+    }
+
+    pub(super) fn radio_down(&mut self) -> Vec<Act> {
+        self.radio = Radio::Off;
+        self.hold_until_exit();
+        self.browsing = false;
+        self.devices.clear();
+        for proc in Proc::ALL {
+            self.next_gen(proc);
+        }
+        vec![
+            Act::Stop(Proc::Receive),
+            Act::Stop(Proc::Browse),
+            Act::Refresh,
+        ]
+    }
+
     // The radio the machine has up: this window's own, else the one another window holds.
     pub(super) fn machine(&self) -> Radio {
         if self.radio != Radio::Off {

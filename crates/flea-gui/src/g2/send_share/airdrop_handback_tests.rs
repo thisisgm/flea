@@ -5,6 +5,8 @@ use std::process::{Child, Output};
 
 #[path = "airdrop_recover_tests.rs"]
 mod recovery;
+#[path = "airdrop_handback_state_tests.rs"]
+mod state;
 
 const HOME: &str = "8d2c9f8e-1b4f-4d47-9a45-3b0c2a6f1e10";
 const BODY: &str = "Wi-Fi did not reconnect.";
@@ -83,7 +85,7 @@ fn owlys_status_lines_and_warning_come_through_the_handback() {
     assert_eq!(forwarded, lines.as_bytes());
     let output = fixture.run("warns", None);
     assert_eq!(output.status.code(), Some(3), "{output:?}");
-    assert_eq!(output.stderr, lines.as_bytes());
+    assert_eq!(output.stderr, format!("{lines}{OWLY_EXITED}3\n").as_bytes());
 
     fixture.executable("dies", "#!/bin/sh\nkill -TERM $$\n");
     assert_eq!(
@@ -129,6 +131,24 @@ fn a_cut_with_a_failed_carry_write_shows_the_card_if_wifi_stays_down() {
         fs::read_to_string(fixture.path("notice")).unwrap(),
         format!("{BODY}\n")
     );
+}
+
+#[test]
+fn saving_the_notification_id_replaces_a_symlink_without_touching_its_target() {
+    use std::os::unix::fs::{symlink, PermissionsExt};
+
+    let fixture = Fixture::new();
+    let target = fixture.path("existing");
+    let card = fixture.path(CARD_FILE);
+    fs::write(&target, "keep this\n").unwrap();
+    symlink(&target, &card).unwrap();
+    let output = fixture.run("card", Some(&fixture.0));
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(fs::read_to_string(&target).unwrap(), "keep this\n");
+    assert_eq!(fs::read_to_string(&card).unwrap(), "42\n");
+    let metadata = fs::symlink_metadata(&card).unwrap();
+    assert!(metadata.is_file());
+    assert_eq!(metadata.permissions().mode() & 0o777, 0o600);
 }
 
 #[test]
@@ -242,6 +262,10 @@ fn dispatch_child() {
     };
     let root = PathBuf::from(std::env::var_os(FIXTURE).unwrap());
     let words = match mode.as_str() {
+        "card" => {
+            show_card(BODY, Some(&root.join(CARD_FILE)));
+            return;
+        }
         "recover" => words(&[RECOVER, BODY]),
         "whole" => words(&[FLAG, BODY, "--", "/bin/sh", "-c", "exit 23"]),
         "warns" => words(&[FLAG, BODY, "--", "warns"]),

@@ -209,6 +209,45 @@ case "$*" in
 esac
 "#;
 
+#[test]
+fn nmcli_inherits_the_parse_locale_even_under_a_french_session() {
+    const CHILD: &str = "FLEA_TEST_NMCLI_LOCALE";
+    if std::env::var_os(CHILD).is_some() {
+        assert_eq!(std::env::var("LC_ALL").unwrap(), "fr_FR.UTF-8");
+        assert_eq!(std::env::var("LANGUAGE").unwrap(), "fr");
+        let dir = crate::backend::testdir::TestDir::new("nmcli-locale");
+        let nmcli = dir.path().join("nmcli");
+        crate::executable_file::write(
+            &nmcli,
+            b"#!/bin/sh\nprintf '%s|%s' \"$LC_ALL\" \"${LANGUAGE-unset}\"\n",
+            0o755,
+        )
+        .unwrap();
+        let mut argv = active_argv();
+        argv[3] = nmcli.to_string_lossy().into_owned();
+        let ran = call(&argv).unwrap();
+        assert_eq!(ran.code, 0, "{}", ran.stderr);
+        assert_eq!(ran.stdout, "C.UTF-8|unset");
+        return;
+    }
+
+    let output = Command::new(std::env::current_exe().unwrap())
+        .args([
+            "--exact",
+            "ui_logic_send_share::airdrop_wifi::tests::nmcli_inherits_the_parse_locale_even_under_a_french_session",
+        ])
+        .env(CHILD, "1")
+        .env("LC_ALL", "fr_FR.UTF-8")
+        .env("LANGUAGE", "fr")
+        .output()
+        .unwrap();
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        output.status.success() && stdout.contains("1 passed"),
+        "{output:?}"
+    );
+}
+
 // Flea's own process path, bounded by coreutils timeout, against the stand-in in a marked sandbox.
 #[test]
 fn the_real_calls_note_and_bring_back_wifi_through_a_networkmanager_standin() {

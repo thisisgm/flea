@@ -6,10 +6,11 @@ use std::os::unix::fs::OpenOptionsExt;
 use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU64, Ordering};
 use std::time::Duration;
 
 pub const FLAG: &str = "--airdrop-radio";
+pub(super) const OWLY_EXITED: &str = "flea: owly exited ";
 const RECOVER: &str = "--airdrop-wifi-recover";
 const SIGHUP: i32 = 1;
 const SIGINT: i32 = 2;
@@ -110,7 +111,9 @@ fn run(body: &str, radio: &[String], exe: &Path) -> i32 {
     let locked = runtime.as_deref().and_then(|dir| {
         let _want =
             Want::mark(dir).inspect_err(|error| recovery_error("mark replacement waiting", error));
-        handback_lock(dir).ok()
+        handback_lock(dir)
+            .inspect_err(|error| recovery_error("take handback lock", error))
+            .ok()
     });
     let card = runtime.as_ref().map(|dir| dir.join(CARD_FILE));
     let carry = runtime
@@ -123,7 +126,9 @@ fn run(body: &str, radio: &[String], exe: &Path) -> i32 {
     // A replacement owes the Wi-Fi from before the previous lease as well as any it finds up.
     let carried = carry.as_deref().map(take_carry).unwrap_or_default();
     let noted = airdrop_wifi::merge(carried, airdrop_wifi::note());
-    let (code, warned) = owly(radio, &mut io::stderr());
+    let mut stderr = io::stderr();
+    let (code, warned) = owly(radio, &mut stderr);
+    let _ = writeln!(stderr, "{OWLY_EXITED}{code}");
     let give_back = airdrop_wifi::merge(noted, warned);
     let mut cut = || carry.is_some() && CUT.load(Ordering::SeqCst);
     let failed = airdrop_wifi::restore(&give_back, &mut cut);
@@ -324,8 +329,26 @@ fn show_card(body: &str, card: Option<&Path>) {
         .filter(|ran| ran.code == 0)
         .and_then(|ran| ran.stdout.trim().parse::<u32>().ok());
     if let (Some(id), Some(card)) = (id, card) {
-        let _ = std::fs::write(card, format!("{id}\n"));
+        if let Err(error) = save_card_id(card, id) {
+            recovery_error("save card ID", error);
+        }
     }
+}
+
+fn save_card_id(card: &Path, id: u32) -> io::Result<()> {
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    let serial = NEXT.fetch_add(1, Ordering::Relaxed);
+    let temp = card.with_file_name(format!(".{CARD_FILE}.{}.{serial}.tmp", std::process::id()));
+    let mut file = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(&temp)?;
+    let saved = writeln!(file, "{id}").and_then(|()| fs::rename(&temp, card));
+    if saved.is_err() {
+        let _ = fs::remove_file(&temp);
+    }
+    saved
 }
 
 #[cfg(test)]

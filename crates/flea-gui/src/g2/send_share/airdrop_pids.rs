@@ -91,9 +91,9 @@ impl Pids {
         }
     }
 
-    // SIGUSR1 to the stopped radio's handback, which ends its Wi-Fi tries and leaves what it owed to the next lease.
+    // SIGUSR1 reaches the handback after explicit stop or owly's own exit.
     pub(super) fn cut_short(&mut self) {
-        let Some((_, held)) = &self.1 else {
+        let Some((_, held)) = self.1.as_ref().or(self.0[Proc::Radio as usize].as_ref()) else {
             return;
         };
         let run = held.lock().unwrap_or_else(PoisonError::into_inner);
