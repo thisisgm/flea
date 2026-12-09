@@ -1,6 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 export LC_ALL=C.UTF-8
+export PYTHONDONTWRITEBYTECODE=1
 unset LANGUAGE
 H=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
 UNIT=$(dirname -- "$H")
@@ -20,31 +21,35 @@ PY
 )
     fi
     [[ $BUILD = "$UNIT"/build.* && -f $BUILD/.findbench-root && -f $BUILD/BUILD-COMPLETE ]] || exit 2
-    SOURCES=${FINDBENCH_SOURCES:-}
-    if [[ -z $SOURCES && -f $BUILD/source-root.txt ]]; then
-        IFS= read -r SOURCES < "$BUILD/source-root.txt"
+    fixtures=${FINDBENCH_FIXTURES:-100000,1000000,source}
+    source_mount=()
+    if [[ ,$fixtures, = *,source,* ]]; then
+        SOURCES=${FINDBENCH_SOURCES:-$(dirname -- "$W")/findbench/src}
+        [[ $SOURCES = /* && -d $SOURCES ]] || { echo 'absolute source fixture root required' >&2; exit 2; }
+        SOURCES=$(cd -- "$SOURCES" && pwd -P)
+        # The historical source fixture is independent of the current rival builds.
+        [[ $(git -C "$SOURCES/fff" rev-parse HEAD) = d978416f77aec3f9928d56e00c9e56ba39ca1fda ]]
+        [[ $(git -C "$SOURCES/fsearch" rev-parse HEAD) = cb6cd67f9ef12fedcf6a160b6a38faf492f7c989 ]]
+        for source in fff fsearch; do
+            [[ -z $(git -C "$SOURCES/$source" status --porcelain) ]] || exit 2
+        done
+        source_mount=(--volume "$SOURCES:/sources:ro")
     fi
-    SOURCES=${SOURCES:-$(dirname -- "$W")/findbench/src}
-    [[ $SOURCES = /* && -d $SOURCES ]] || { echo 'absolute source root required' >&2; exit 2; }
-    SOURCES=$(cd -- "$SOURCES" && pwd -P)
-    for source in fff fsearch fsearch-nd; do
-        [[ -d $SOURCES/$source ]] || { echo "source clone missing: $source" >&2; exit 2; }
-    done
     python3 -B "$H/provenance.py" check "$H" "$BUILD"
     RUN=$(mktemp -d "$UNIT/run.XXXXXXXX")
     printf '%s\n' findbench1 > "$RUN/.findbench-root"
     printf 'RUN_ROOT=%s\n' "$RUN"
     image_id=$(cat "$BUILD/image-id")
-    podman run --rm --network=none --userns=keep-id --cap-drop=all --security-opt=no-new-privileges \
-        --volume "$UNIT:/work/.superpowers/fb0:rw" \
-        --volume "$SOURCES:/sources:ro" \
+    podman run --rm --network=none --uts=host --userns=keep-id --cap-drop=all --security-opt=no-new-privileges \
+        --volume "$UNIT:/work/tools/flea-searchbench:rw" \
+        "${source_mount[@]}" \
         --env FINDBENCH_RUNS="${FINDBENCH_RUNS:-30}" \
-        --env FINDBENCH_FIXTURES="${FINDBENCH_FIXTURES:-100000,1000000,source}" \
+        --env FINDBENCH_FIXTURES="$fixtures" \
         --env FINDBENCH_STORAGE="${FINDBENCH_STORAGE:-local}" \
         --env FINDBENCH_CACHE="${FINDBENCH_CACHE:-warm}" \
-        "$image_id" /bin/bash /work/.superpowers/fb0/engine/run.sh --inside \
-        "/work/.superpowers/fb0/$(basename -- "$BUILD")" \
-        "/work/.superpowers/fb0/$(basename -- "$RUN")" \
+        "$image_id" /bin/bash /work/tools/flea-searchbench/engine/run.sh --inside \
+        "/work/tools/flea-searchbench/$(basename -- "$BUILD")" \
+        "/work/tools/flea-searchbench/$(basename -- "$RUN")" \
         > "$RUN/run.log" 2>&1
     printf 'RUN_ROOT=%s\n' "$RUN"
     exit 0

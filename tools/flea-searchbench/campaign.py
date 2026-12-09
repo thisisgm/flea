@@ -3,6 +3,7 @@ import argparse
 import importlib.util
 import json
 import os
+import re
 from pathlib import Path
 import socket
 import subprocess
@@ -13,10 +14,12 @@ import time
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
 sys.path.insert(0, str(HERE / 'engine'))
-from corpus import COMMIT, DEFAULT_ROOT, prepare, load
-from cold import cache_gate, clocks
+from corpus import DEFAULT_ROOT, prepare, load
+from cold import clocks
+from artifacts import resolve_candidate
 
 ENGINE_ROSTER = ['flea/native', 'flea-0.3.12/native', 'fff/bare', 'fff/rich', 'fsearch/native', 'fsearch-nd/linux-core'] + [name + '/' + profile for profile in ['fresh', 'equal-history'] for name in ['flea', 'flea-0.3.12', 'fff', 'fsearch', 'fsearch-nd']]
+CONTENTS_ROSTER = ['flea', 'rg']
 WALK_ROSTER = ['flea-search', 'std-serial', 'ignore-parallel', 'ignore-serial', 'jwalk', 'dua-core', 'fd', 'ripgrep']
 
 
@@ -47,11 +50,13 @@ def host_load():
                 at_ns=time.monotonic_ns())
 
 
-# Sample input: fzf "0.74.5 (hash)", fd "fd 10.5.0", rg "ripgrep 15.2.0".
-def pinned_version(name, value):
-    expected = {'fzf':['0.74.5'], 'fd':['fd','10.5.0'], 'rg':['ripgrep','15.2.0']}[name]
-    first_line = value.splitlines()[0].split() if value else []
-    return first_line[:len(expected)] == expected
+def host_allowed(host):
+    return host.split('.')[0] in {'ultra-36', 'ultra-27', 'minipc', 'minipc-flea'}
+
+
+def tool_version(name, value):
+    prefix = {'fzf': '', 'fd': 'fd ', 'rg': 'ripgrep '}[name]
+    return bool(value and re.match(re.escape(prefix) + r'\d+\.\d+\.\d+(?:\s|$)', value.splitlines()[0]))
 
 
 def capabilities(stage):
@@ -76,19 +81,20 @@ def marked(parent, prefix):
 
 
 def preflight(args, output):
-    result = dict(host=socket.gethostname(), candidate=COMMIT, load=host_load(), corpus_root=str(args.corpus_root),
-                  capabilities={s: capabilities(s) for s in ['engine', 'match', 'walk']}, blockers=[])
-    if result['host'] not in {'ultra-36', 'ultra-27'}:
-        result['blockers'].append('timing restricted to East2 and West')
+    commit = resolve_candidate(REPO, getattr(args, 'candidate_rev', 'HEAD'))
+    result = dict(host=socket.gethostname(), candidate_commit=commit, load=host_load(), corpus_root=str(args.corpus_root),
+                  capabilities={s: capabilities(s) for s in ['engine', 'match', 'walk', 'contents']}, blockers=[])
+    if not host_allowed(result['host']):
+        result['blockers'].append('timing requires East2, West or minipc')
     from artifacts import candidate, engine, roster
     stages = getattr(args, 'stages', 'engine,match,walk').split(',')
-    if not set(stages) <= {'engine','match','walk'}:
+    if not set(stages) <= {'engine', 'match', 'walk', 'contents'}:
         result['blockers'].append('unknown stages')
-    for name, path, check in [('candidate', args.flea_bin, candidate),
-                              ('engine', args.engine_build, engine),
+    for name, path, check in [('candidate', args.flea_bin, lambda path: candidate(path, commit)),
+                              ('engine', args.engine_build, lambda path: engine(path, commit)),
                               ('matcher', args.matcher_bin, roster),
                               ('walker', args.walker_bin, roster)]:
-        required = name == 'candidate' or {'engine':'engine','matcher':'match','walker':'walk'}[name] in stages
+        required = (name in {'candidate', 'engine'} if getattr(args, 'accuracy_gate', None) else name == 'candidate') or {'engine':'engine','matcher':'match','walker':'walk'}[name] in stages
         if not required:
             continue
         if path is None:
@@ -98,8 +104,10 @@ def preflight(args, output):
             result[name] = check(path)
         except (OSError, ValueError, KeyError) as error:
             result['blockers'].append(name + ': ' + str(error))
+    cli_releases = json.loads((HERE / 'upstream-inputs.json').read_text())['cli_releases']
     for name in ['fzf', 'fd', 'rg']:
-        if ('match' if name == 'fzf' else 'walk') not in stages:
+        needed = {'fzf': {'match'}, 'fd': {'walk'}, 'rg': {'walk', 'contents'}}[name]
+        if not needed.intersection(stages):
             continue
         path = getattr(args, name, None)
         if path is None or not path.is_file() or not os.access(path, os.X_OK):
@@ -108,10 +116,11 @@ def preflight(args, output):
             from artifacts import digest
             try:
                 version = subprocess.run([str(path), '--version'], check=True, capture_output=True, text=True, timeout=5).stdout.strip()
-                expected = {'fzf':'0.74.5', 'fd':'fd 10.5.0', 'rg':'ripgrep 15.2.0'}[name]
-                if not pinned_version(name, version):
-                    raise ValueError('expected ' + expected + ', observed ' + version)
-                result[name] = dict(path=str(path), sha256=digest(path), version=version)
+                if not tool_version(name, version):
+                    raise ValueError('unrecognized stable version: ' + version)
+                if name == 'rg' and 'contents' in stages and path.name != 'rg':
+                    raise ValueError('contents stage needs an executable named rg')
+                result[name] = dict(path=str(path), sha256=digest(path), version=version, upstream=cli_releases[name])
             except (OSError, ValueError, subprocess.SubprocessError) as error:
                 result['blockers'].append(name + ': ' + str(error))
     if args.engine_build is not None and 'engine' in result:
@@ -126,6 +135,8 @@ def preflight(args, output):
     try:
         from corpus import SOURCE_DIGEST, SOURCE_QUERIES
         from fixtures import TARGETS
+        if 'contents' in stages and 'flea-source' not in args.fixtures.split(','):
+            raise ValueError('contents requires the populated flea-source corpus')
         for label in getattr(args, 'fixtures', '100000,1000000,flea-source').split(','):
             fixture = load(args.corpus_root, label)
             expected_count = {'100000':100000, '1000000':1000000, 'flea-source':4902}[label]
@@ -137,6 +148,12 @@ def preflight(args, output):
             result.setdefault('corpora', {})[label] = dict(entries=expected_count, identity_sha256=fixture['identity_sha256'])
     except (OSError, ValueError, KeyError) as error:
         result['blockers'].append('corpus: ' + str(error))
+    if getattr(args, 'accuracy_gate', None):
+        evaluator = args.accuracy_gate
+        queries = args.accuracy_queries or evaluator.with_name('queries.json')
+        for name, path in [('evaluator', evaluator), ('queries', queries)]:
+            if not path.is_file():
+                result['blockers'].append(f'accuracy {name} missing: {path}')
     if args.cache == 'cold':
         result['cold_helper'] = str(HERE / 'cold-controller.py')
     (output / 'preflight.json').write_text(json.dumps(result, indent=2) + '\n')
@@ -145,22 +162,24 @@ def preflight(args, output):
 
 
 def run(args, output):
-    from engines import Engine, process_memory
-    from contracts import identities, inventory_report, quality_reason
+    from contracts import identities
     from priors import prepare as prior_prepare
-    from metrics import collect_engine, collect_match, collect_walk, summarize
+    from metrics import collect_contents, collect_engine, collect_match, collect_walk, summarize
     matcher = imported('matchbench_runner', HERE.parent / 'flea-matchbench/runner.py')
     allowed = sorted(os.sched_getaffinity(0))
-    if len(allowed) < 3:
-        raise ValueError('two engine CPUs and one client CPU required')
-    cpus = allowed[:2]
-    os.sched_setaffinity(0, {allowed[2]})
+    if len(allowed) <= args.cpus:
+        raise ValueError('one spare CPU is required for the client')
+    cpus = allowed[:args.cpus]
+    result = dict(engine_cpus=cpus, client_cpu=allowed[args.cpus])
+    (output / 'affinity.json').write_text(json.dumps(result) + '\n')
+    os.sched_setaffinity(0, {allowed[args.cpus]})
     os.environ['FLEA_SEARCH_BIN'] = str(args.flea_bin)
     args.run_output = output
     helper = subprocess.Popen([sys.executable, '-B', str(HERE / 'cold-controller.py'), str(output)]) if args.cache == 'cold' and not getattr(args, 'external_cold_helper', False) else None
     records = (output / 'runs.jsonl').open('x')
     samples = []
     finished = False
+    accuracy = None
     try:
         for label in args.fixtures.split(','):
             fixture = load(args.corpus_root, label)
@@ -171,8 +190,11 @@ def run(args, output):
                                        build=args.engine_build, native_profiles=['bare', 'rich', 'equal-history']) if 'engine' in args.stages else None
             phases = [('pilot-a', 5), ('pilot-b', 5), ('measured', args.runs)]
             for stage in args.stages.split(','):
-                entrants = ENGINE_ROSTER if stage == 'engine' else [f'{n}/{p}' for n, p in matcher.ENTRANTS] if stage == 'match' else WALK_ROSTER
-                reference = entrants[0]
+                if stage == 'contents' and label != 'flea-source':
+                    continue
+                roster = {'engine': ENGINE_ROSTER, 'match': [f'{n}/{p}' for n, p in matcher.ENTRANTS],
+                          'walk': WALK_ROSTER, 'contents': CONTENTS_ROSTER}
+                entrants = roster[stage]
                 for phase, count in phases:
                     for number in range(count):
                         for reference, rival, order in stage_pairs(stage, entrants, number):
@@ -187,6 +209,8 @@ def run(args, output):
                                         sample = collect_engine(args, state, fixture, cpus, entrant, prior_seed)
                                     elif stage == 'match':
                                         sample = collect_match(args, state, fixture, cpus, entrant, matcher)
+                                    elif stage == 'contents':
+                                        sample = collect_contents(args, state, fixture, cpus, entrant)
                                     else:
                                         sample = collect_walk(args, state, fixture, cpus, entrant)
                                     sample.update(context, status='ok')
@@ -201,6 +225,11 @@ def run(args, output):
                                         records.flush()
                                         raise
                                 pair_samples.append(sample)
+                            if stage == 'contents' and all(s['status'] == 'ok' for s in pair_samples):
+                                equal = pair_samples[0]['contents_counts'] == pair_samples[1]['contents_counts']
+                                for sample in pair_samples:
+                                    sample['eligible'] = equal and all(sample['contents_counts'])
+                                    sample['coverage_exact'] = int(sample['eligible'])
                             batch['after'] = host_load()
                             batch['above_4'] = batch['before']['above_4'] or batch['after']['above_4']
                             batch['order'] = order
@@ -210,12 +239,17 @@ def run(args, output):
                                 records.write(json.dumps(sample) + '\n')
                             records.flush()
                             print(json.dumps(dict(batch=batch, status=[s['status'] for s in pair_samples])), flush=True)
+        if args.accuracy_gate:
+            from accuracy import run_gate
+            accuracy = run_gate(args, output, cpus)
         finished = True
     finally:
         records.close()
         os.sched_setaffinity(0, set(allowed))
-        completed = finished and bool(samples) and all(s['status'] == 'ok' and s.get('eligible') for s in samples)
-        (output / 'completion.json').write_text(json.dumps(dict(complete=completed)) + '\n')
+        speed_complete = bool(samples) and all(s['status'] == 'ok' and s.get('eligible') for s in samples)
+        completed = finished and speed_complete and (accuracy is None or accuracy['passed'])
+        completion = dict(complete=completed, speed_complete=speed_complete, accuracy=accuracy)
+        (output / 'completion.json').write_text(json.dumps(completion) + '\n')
         if helper is not None:
             helper.wait(timeout=130)
         summarize(output, samples, args.runs)
@@ -225,8 +259,13 @@ def run(args, output):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--corpus-root', type=Path, default=DEFAULT_ROOT)
+    parser.add_argument('--output', type=Path, help='create this exact run directory')
     parser.add_argument('--output-parent', type=Path, default=REPO / '.superpowers/m9-fs-instrument')
     parser.add_argument('--fixtures', default='100000,1000000,flea-source')
+    parser.add_argument('--candidate-rev', default='HEAD')
+    parser.add_argument('--cpus', type=int, choices=[2, 4], default=2)
+    parser.add_argument('--accuracy-gate', type=Path, metavar='ACCURACY_BENCH_PY')
+    parser.add_argument('--accuracy-queries', type=Path, metavar='QUERIES_JSON')
     parser.add_argument('--runs', type=int, default=30)
     parser.add_argument('--stages', default='engine,match,walk')
     parser.add_argument('--cache', choices=['warm', 'cold'], default='warm')
@@ -245,7 +284,16 @@ def main():
     parser.add_argument('--resolve-locks', action='store_true')
     parser.add_argument('--smoke', action='store_true')
     args = parser.parse_args()
-    output = marked(args.output_parent.resolve(), 'run-')
+    for name in ('engine_build', 'flea_bin', 'matcher_bin', 'walker_bin', 'fzf', 'fd', 'rg'):
+        value = getattr(args, name)
+        if value is not None:
+            setattr(args, name, value.absolute())
+    if args.output is not None:
+        output = args.output.resolve()
+        output.mkdir()
+        (output / '.findbench-root').write_text('flea-searchbench\n')
+    else:
+        output = marked(args.output_parent.resolve(), 'run-')
     print('RUN_ROOT=' + str(output), flush=True)
     if args.resolve_locks:
         locks = {}
@@ -276,7 +324,7 @@ def main():
         return 0
     if args.build_stage:
         builder = imported('build_stage', HERE / 'build-stage.py')
-        print(json.dumps(builder.build(REPO, output)), flush=True)
+        print(json.dumps(builder.build(REPO, output, args.candidate_rev)), flush=True)
         return 0
     if args.prepare:
         print(json.dumps(prepare(args.corpus_root, REPO, args.fixtures.split(','))), flush=True)

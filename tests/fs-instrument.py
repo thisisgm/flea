@@ -81,7 +81,7 @@ class Instrument(unittest.TestCase):
                 mock.patch.object(pathlib.Path, 'read_text', side_effect=AssertionError('checkout read the package')), \
                 mock.patch.object(corpus.subprocess, 'run', return_value=reply) as run:
             self.assertEqual(corpus.source_manifest(pathlib.Path('/checkout')), [tuple(item) for item in items])
-        self.assertEqual(run.call_args.args[0], ['git', '-C', '/checkout', 'ls-tree', '-r', '-t', '-z', corpus.COMMIT])
+        self.assertEqual(run.call_args.args[0], ['git', '-C', '/checkout', 'ls-tree', '-r', '-t', '-z', corpus.SOURCE_COMMIT])
 
     def test_alternating_pairs(self):
         import campaign
@@ -172,12 +172,12 @@ class Evidence(unittest.TestCase):
         self.assertFalse((root / 'ui/Commons').exists())
         self.assertEqual((root / 'src/entry.rs').read_bytes(), b'test')
 
-    def test_versions_are_exact_tokens(self):
+    def test_recognizes_stable_tool_versions(self):
         import campaign
-        self.assertTrue(campaign.pinned_version('fzf', '0.74.5 (hash)'))
-        self.assertFalse(campaign.pinned_version('fzf', '0.74.50 (hash)'))
-        self.assertFalse(campaign.pinned_version('fd', 'fd 10.5.0-dev'))
-        self.assertTrue(campaign.pinned_version('rg', 'ripgrep 15.2.0 (hash)\nfeatures:default'))
+        self.assertTrue(campaign.tool_version('fzf', '0.74.5 (hash)'))
+        self.assertTrue(campaign.tool_version('fzf', '0.74.50 (hash)'))
+        self.assertFalse(campaign.tool_version('fd', 'fd 10.5.0-dev'))
+        self.assertTrue(campaign.tool_version('rg', 'ripgrep 15.2.0 (hash)\nfeatures:default'))
 
     def test_preflight_requires_external_roster_tools(self):
         import campaign

@@ -218,10 +218,10 @@ class ColdPublication(unittest.TestCase):
                 cold.clocks.cold_request(root, {'run':1})
         self.assertEqual(request.read_text(), 'existing payload')
 
-    def retry_partial(self, legacy):
+    def retry_partial(self, engine_entry):
         root = scratch(self)
-        helper = module('partial_helper_' + str(legacy), HERE / ('engine/cold-controller.py' if legacy else 'cold-controller.py'))
-        host = 'minipc' if legacy else 'ultra-36'
+        helper = module('partial_helper_' + str(engine_entry), HERE / ('engine/cold-controller.py' if engine_entry else 'cold-controller.py'))
+        host = 'minipc-flea' if engine_entry else 'ultra-36'
         identifier = 'c'*32
         request = root / ('cache-request-' + identifier + '.json')
         request.write_text('{"action":')
@@ -240,8 +240,8 @@ class ColdPublication(unittest.TestCase):
             (root / 'completion.json').write_text('{}')
             return SimpleNamespace(returncode=0, stderr='')
         stderr = io.StringIO()
-        with mock.patch.object(sys, 'argv', ['cold-controller.py', str(root)]), mock.patch.object(helper.socket, 'gethostname', return_value=host), mock.patch.object(helper.time, 'sleep', side_effect=complete), mock.patch.object(helper.subprocess, 'run', side_effect=cache_clear) as run, mock.patch('sys.stdout', new=io.StringIO()), mock.patch('sys.stderr', new=stderr):
-            self.assertEqual(helper.main(), None if legacy else 0)
+        with mock.patch.object(sys, 'argv', ['cold-controller.py', str(root)]), mock.patch('socket.gethostname', return_value=host), mock.patch('time.sleep', side_effect=complete), mock.patch('subprocess.run', side_effect=cache_clear) as run, mock.patch('sys.stdout', new=io.StringIO()), mock.patch('sys.stderr', new=stderr):
+            self.assertEqual(helper.main(), 0)
         run.assert_called_once()
         self.assertTrue(request.with_name(request.name.replace('request', 'response')).is_file())
         self.assertEqual(len(polls), 2)
@@ -250,7 +250,7 @@ class ColdPublication(unittest.TestCase):
     def test_current_controller_retries_partial_json(self):
         self.retry_partial(False)
 
-    def test_historical_controller_retries_partial_json(self):
+    def test_engine_controller_retries_partial_json_on_minipc(self):
         self.retry_partial(True)
 
     def test_current_controller_still_refuses_wrong_host(self):

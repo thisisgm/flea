@@ -20,7 +20,7 @@ def run_case(parent, case):
     root = marked_root(parent, case + '-')
     build = root / 'build'
     adapter = pathlib.Path(__file__).with_name('production_adapter.py').resolve()
-    for binary in ['flea-target/release/flea-engine', 'target/release/fff-driver']:
+    for binary in ['flea-target/release/flea', 'target/release/fff-driver']:
         path = build / binary
         path.parent.mkdir(parents=True, exist_ok=True)
         path.symlink_to(adapter)

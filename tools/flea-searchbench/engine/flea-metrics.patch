@@ -1,6 +1,6 @@
 --- a/src/backend/run.rs
 +++ b/src/backend/run.rs
-@@ -370,6 +370,51 @@
+@@ -405,6 +405,51 @@
          say(out, &refused);
          return Control::Continue;
      }
@@ -50,16 +50,15 @@
 +        _ => {}
 +    }
      let request = parse_request(line);
-     // A session answer adopts only its first window, so rows past the head join the listing before any arm reads them.
-     extend_search_listing(st, rows_needed(&request));
-@@ -930,6 +975,15 @@
- fn on_search_walked(out: &mut impl Write, st: &mut State, tb: &Tables, pool: &Pool) {
+     if super::contentsreq::intercept(line, &request, out, st, tb, pool) {
+         return Control::Continue;
+@@ -934,6 +979,14 @@
+     super::searchremap::freeze(st);
      if let Some(session) = st.search_session.as_mut() {
          if session.poll_walked() {
 +            // D10: whether this open fixed a loaded desktop prior snapshot; an open before the load reports false.
 +            let priors = session.priors.is_some();
 +            let index = session.index.lock().unwrap();
-+            // Base 0ebbcffae replaced the capped flag with a partial refusal; capped stays the harness key.
 +            writeln!(out, r#"{{"t":"searchready","n":{},"bytes":{},"ms":{:.6},"capped":{},"partial_reason":"{}","d10_priors":{}}}"#,
 +                index.len(), super::searchindex::index_bytes(&index),
 +                session.opened_at.elapsed().as_secs_f64() * 1000.0, index.partial.is_some(), index.partial.unwrap_or(""), priors).ok();
@@ -70,45 +69,45 @@
              } else if let Some((gen, n, scanned, ms)) = session.landing_empty() {
 --- a/src/backend/searchjobs.rs
 +++ b/src/backend/searchjobs.rs
-@@ -30,6 +30,7 @@
+@@ -34,6 +34,7 @@
      cancelled: Option<Cancelled>,
      empty: Option<(usize, usize, usize, f64)>,
      failed: Option<FleaError>,
 +    landed: bool,
  }
- 
+
  struct Worker {
-@@ -46,13 +47,16 @@
-             while let Ok((mut session, work)) = jobs.recv() {
-                 let mut cancelled = None;
-                 let mut empty = None;
-+                let mut landed = false;
-                 let ran = catch_unwind(AssertUnwindSafe(|| match work {
-                     Work::Query(query, gen, count, sizes) => {
-                         session.wish_sizes(sizes);
-                         session.ask(gen, &query, count, &events)
-                     }
-                     Work::Walked => {
-+                        let announced = session.announced;
-                         if session.poll_walked() {
-+                            landed = !announced && session.announced;
-                             let answer = session.answer_held().or_else(|| session.re_answer_standing());
-                             if answer.is_none() { empty = session.landing_empty(); }
-                             answer
-@@ -93,10 +97,11 @@
-                         session = Session::open_async(&scope.to_string_lossy(), &folder.to_string_lossy(), hidden, events.clone());
-                         cancelled = None;
-                         empty = None;
-+                        landed = false;
-                         (None, Some(error))
-                     }
-                 };
--                if done.send(Done { session, answer, cancelled, empty, failed }).is_err() { break; }
-+                if done.send(Done { session, answer, cancelled, empty, failed, landed }).is_err() { break; }
-                 if events.send(Event::SearchReady).is_err() { break; }
-             }
-         });
-@@ -224,6 +229,18 @@
+@@ -60,13 +61,16 @@
+ fn execute(mut session: Session, work: Work, events: &Sender<Event>) -> Done {
+     let mut cancelled = None;
+     let mut empty = None;
++    let mut landed = false;
+     let ran = catch_unwind(AssertUnwindSafe(|| match work {
+         Work::Query(query, gen, count, sizes) => {
+             session.wish_sizes(sizes);
+             session.ask(gen, &query, count, events)
+         }
+         Work::Walked => {
++            let announced = session.announced;
+             if session.poll_walked() {
++                landed = !announced && session.announced;
+                 let answer = session.answer_held().or_else(|| session.re_answer_standing());
+                 if answer.is_none() { empty = session.landing_empty(); }
+                 answer
+@@ -119,10 +123,11 @@
+             );
+             cancelled = None;
+             empty = None;
++            landed = false;
+             (None, Some(error))
+         }
+     };
+-    Done { session, answer, cancelled, empty, failed }
++    Done { session, answer, cancelled, empty, failed, landed }
+ }
+
+ struct Previous {
+@@ -276,6 +281,18 @@
              done.session.pending_rest = if rest_ids_valid { previous.rest } else { None };
          }
          st.search_session = Some(done.session);
@@ -129,8 +128,8 @@
                  super::searchreq::emit_session_answer(out, st, tb, pool, &answer);
 --- a/src/backend/searchprior.rs
 +++ b/src/backend/searchprior.rs
-@@ -20,6 +20,13 @@
- const SCALE: i32 = 64;
+@@ -22,6 +22,13 @@
+ const GRACE: Duration = Duration::from_secs(1);
  static GLOBAL: OnceLock<Load> = OnceLock::new();
  static STARTED: Once = Once::new();
 +// Bench-only provider timings in microseconds plus one; zero means not finished.
@@ -140,12 +139,12 @@
 +fn bench_mark(at: &std::sync::atomic::AtomicU64, since: Instant) {
 +    at.store(since.elapsed().as_micros() as u64 + 1, std::sync::atomic::Ordering::Release);
 +}
- 
+
  // One snapshot load on its own worker; an open reads whatever it has finished and never waits for it.
  #[derive(Default)]
-@@ -156,7 +163,10 @@
+@@ -182,7 +189,10 @@
  }
- 
+
  fn load() -> Priors {
 -    load_from(history_path(), PathBuf::from("zoxide"), LIMIT)
 +    let at = Instant::now();
@@ -153,9 +152,9 @@
 +    bench_mark(&BENCH_LOAD_US, at);
 +    priors
  }
- 
+
  fn load_from(path: Option<PathBuf>, program: PathBuf, limit: Duration) -> Priors {
-@@ -165,11 +175,16 @@
+@@ -191,11 +201,16 @@
      let files_tx = tx.clone();
      // Each source gets one worker: even opening a regular file or spawning an unavailable executable can block.
      let _ = std::thread::Builder::new().name("search-priors".into()).spawn(move || {
@@ -175,7 +174,7 @@
      for _ in 0..2 {
 --- a/src/backend/searchreq.rs
 +++ b/src/backend/searchreq.rs
-@@ -80,6 +80,7 @@
+@@ -83,6 +83,7 @@
      pub walking: bool,
      pub partial: Option<&'static str>,
      pub ms: f64,
@@ -183,26 +182,26 @@
      pub count: usize,
      pub scope: PathBuf,
      pub dev: u64,
-@@ -170,6 +171,8 @@
+@@ -173,6 +174,8 @@
      answer: &Answer,
      cancelled: bool,
  ) {
 +    // Bench-only matcher duration is separate from the answer field a landing replaces with walk time.
 +    writeln!(out, r#"{{"t":"searchcore","gen":{},"matcher_ms":{:.9},"answer_ms":{:.9}}}"#, answer.gen, answer.matcher_ms, answer.ms).ok();
+     super::searchremap::landing(st, answer.gen, &answer.scope);
      st.base = answer.scope.clone();
-     st.listing = crate::backend::listing::Listing::new();
-     for (path, is_dir) in &answer.rows {
---- a/src/backend/searchsession.rs
-+++ b/src/backend/searchsession.rs
-@@ -277,6 +277,7 @@
-         let partial = index.partial;
-         let walking = self.walking() || unread;
-         drop(index);
+     let names = answer.rows.iter().map(|(path, _)| path.len()).sum();
+--- a/src/backend/searchanswer.rs
++++ b/src/backend/searchanswer.rs
+@@ -244,6 +244,7 @@
+             self.walk_scores = None;
+             self.scored_len = 0;
+         }
 +        let matcher_ms = started.elapsed().as_secs_f64() * 1000.0;
          Answer {
              gen: 0,
              all,
-@@ -285,7 +286,8 @@
+@@ -253,7 +254,8 @@
              indexed,
              walking,
              partial,
@@ -212,3 +211,13 @@
              count,
              scope: self.scope.clone(),
              dev: self.dev,
+--- a/src/backend/contents_lifecycle_tests.rs
++++ b/src/backend/contents_lifecycle_tests.rs
+@@ -85,6 +85,7 @@
+         walking: false,
+         partial: None,
+         ms: 0.,
++        matcher_ms: 0.,
+         count: FIRST,
+         scope: f.root.clone(),
+         dev: 0,

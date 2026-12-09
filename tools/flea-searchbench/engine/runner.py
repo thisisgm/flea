@@ -3,10 +3,8 @@ import json
 import os
 import pathlib
 import platform
-import statistics
 import sys
 import time
-import uuid
 
 from engines import Engine, cpu_ticks, process_memory, process_cpu_ns
 from contracts import identities, inventory_report, quality_reason
@@ -17,36 +15,16 @@ from negative_controls import run_controls
 from fixtures import marked_root, source_fixture, synthetic
 from measure import Measurements, record_query, update_probe
 
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
+from cold import cache_gate, clocks
+from metrics import extra_queries, memory_lifecycle
+from engines import peak_memory
+
 LEGACY = [('flea', 'native'), ('flea-0.3.12', 'native'), ('fff', 'bare'), ('fff', 'rich'), ('flea', 'rich'), ('fsearch', 'native'),
           ('fsearch-nd', 'linux-core')]
 CONFIGURATIONS = LEGACY + [(name, profile) for profile in ['fresh', 'equal-history']
                   for name in ['flea', 'flea-0.3.12', 'fff', 'fsearch', 'fsearch-nd']]
 FLEA = ('flea', 'flea-0.3.12')
-
-
-class ColdGateError(RuntimeError):
-    pass
-
-
-def cache_gate(output, mode, context):
-    if mode == 'warm':
-        return
-    identifier = uuid.uuid4().hex
-    request = output / f'cache-request-{identifier}.json'
-    response = output / f'cache-response-{identifier}.json'
-    if not output.is_absolute() or not (output / '.findbench-root').is_file():
-        raise RuntimeError('cold request needs an absolute marked run root')
-    with request.open('x') as out:
-        json.dump(dict(action='drop-page-cache', mode='cold', context=context), out)
-    print(f'COLD_GATE pending: {request.name}; controller must run cold-controller.py on minipc', flush=True)
-    deadline = time.monotonic() + 600
-    while not response.exists():
-        if time.monotonic() >= deadline:
-            raise ColdGateError('cold controller acknowledgement timed out')
-        time.sleep(0.02)
-    receipt = json.loads(response.read_text())
-    if receipt.get('host') != 'minipc' or receipt.get('exit_code') != 0:
-        raise ColdGateError('cold cache clear failed: ' + json.dumps(receipt))
 
 
 def main(control=False):
@@ -119,10 +97,6 @@ def main(control=False):
                             index = engine.open()
                             rows.row(context, 'index_cpu_us', (process_cpu_ns(engine.process.pid) - index_cpu) / 1000, 'us')
                             index_ticks_ms = (cpu_ticks(engine.process.pid) - ticks) * 1000 / os.sysconf('SC_CLK_TCK')
-                            coverage = inventory_report(expected, engine.audit(), index['details'])
-                            (engine.state / 'inventory.json').write_text(json.dumps(coverage, indent=2) + '\n')
-                            if not coverage['eligible']:
-                                rows.invalidate(context, '; '.join(coverage['reasons']))
                             priors_supported = name == 'fff' or (name in FLEA and index['details'].get('d10_priors') is True)
                             if profile in ('equal-history', 'rich') and not priors_supported:
                                 rows.row(context, 'ranking_priors', None, 'supported', 'unsupported', 'engine has no advertised D10 provider integration')
@@ -180,6 +154,23 @@ def main(control=False):
                                     traces.append((query_context, result, target, kind, typed))
                             rows.row(context, 'typed_trace_cpu_ticks_ms', (cpu_ticks(engine.process.pid) - trace_ticks) * 1000 / os.sysconf('SC_CLK_TCK'), 'ms', 'coarse')
                             rows.row(context, 'typed_trace_cpu_us', (process_cpu_ns(engine.process.pid) - trace_cpu) / 1000, 'us')
+                            for track, answers in (extra_queries(engine, queries).items() if not control else []):
+                                for answer in answers:
+                                    probe = dict(context, query_kind=track)
+                                    rows.row(probe, 'full_returned_list_ms', answer['full_ms'], 'ms')
+                                    core = answer.get('comparable_core_ms')
+                                    rows.row(probe, 'native_core_ms', core, 'ms', 'ok' if core is not None else 'unsupported')
+                            post = process_memory(engine.process.pid)['pss']
+                            peak = peak_memory(engine.process.pid)
+                            after = engine.close_search() if not control else None
+                            if after is not None:
+                                engine.open()
+                            for metric, value in memory_lifecycle(index['memory']['pss'], post, peak, after).items():
+                                rows.row(context, metric, value, 'MiB', 'ok' if value is not None else 'unsupported')
+                            coverage = inventory_report(expected, engine.audit(), index['details'])
+                            (engine.state / 'inventory.json').write_text(json.dumps(coverage, indent=2) + '\n')
+                            if not coverage['eligible']:
+                                rows.invalidate(context, '; '.join(coverage['reasons']))
                             for query_context, result, target, kind, typed in traces:
                                 complete = engine.audit_rank(typed, target, info['entries'] + 16)
                                 engine.verify_head(result, complete)
@@ -215,7 +206,7 @@ def main(control=False):
                             rows.invalidate(context, 'execution failed: ' + str(error))
                             rows.row(context, 'execution', None, 'status', 'blocked', str(error))
                             print(f'BLOCKED {label} {phase} {run} {name}/{profile}: {error}', flush=True)
-                            if isinstance(error, ColdGateError):
+                            if isinstance(error, clocks.ColdGateError):
                                 raise
                         finally:
                             if engine:
@@ -250,7 +241,7 @@ def main(control=False):
                         except Exception as error:
                             rows.invalidate(context, 'startup execution failed: ' + str(error))
                             rows.row(dict(context, query_kind='startup-overlap'), 'execution', None, 'status', 'blocked', str(error))
-                            if isinstance(error, ColdGateError):
+                            if isinstance(error, clocks.ColdGateError):
                                 raise
                         finally:
                             if startup:

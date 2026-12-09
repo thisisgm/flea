@@ -1,8 +1,6 @@
 """Process-run reductions and paired, run-clustered bootstrap summaries."""
-import hashlib
 import json
 import math
-import os
 from pathlib import Path
 import random
 import statistics
@@ -13,8 +11,25 @@ from cold import cache_gate
 from fair.eligibility import compare
 
 
+PERCENTILES = (50, 90, 95, 99)
+MEMORY_FIELDS = ('indexed_pss_mib', 'post_query_pss_mib', 'peak_hwm_mib', 'after_close_pss_mib')
+
+
 def p95(values):
-    return sorted(values)[math.ceil(.95 * len(values)) - 1]
+    return latency_metrics(values, 'query')['query_p95_ms']
+
+
+def latency_metrics(values, prefix):
+    if not values:
+        return {}
+    ordered = sorted(values)
+    return {f'{prefix}_p{p}_ms': statistics.median(ordered) if p == 50 else ordered[math.ceil(p * len(ordered) / 100) - 1]
+            for p in PERCENTILES}
+
+
+def memory_lifecycle(indexed, post_query, peak, after_close):
+    return {key: value / 1024 ** 2 if value is not None else None
+            for key, value in zip(MEMORY_FIELDS, (indexed, post_query, peak, after_close))}
 
 
 def descendants(pid):
@@ -43,50 +58,101 @@ def validate_match_head(result, limit):
     checked_result(result, result['gen'], limit)
 
 
+def extra_queries(engine, queries):
+    from collections import defaultdict
+
+    tracks = defaultdict(list)
+    for _, text, _ in queries:
+        engine.query(text)
+        for offset in range(1, min(4, len(text))):
+            tracks['backspace'].append(engine.query(text[:-offset]))
+    tracks['empty_reset'].append(engine.query(''))
+    exact = queries[0][1]
+    parent = Path(queries[0][2]).parent.name
+    if parent:
+        tracks['multi_token'].append(engine.query(f'{parent} {exact}'))
+    return tracks
+
+
 def collect_engine(args, state, fixture, cpus, entrant, prior_seed):
-    from engines import Engine
+    from engines import Engine, peak_memory, process_memory
     from contracts import identities, inventory_report, quality_reason
+
     name, profile = entrant.split('/')
-    engine = Engine(name, profile, args.engine_build, state, Path(fixture['tree']), [q[2] for q in fixture['queries']], cpus, prior_seed=prior_seed)
+    tree = Path(fixture['tree'])
+    queries = fixture['queries']
+    context = dict(stage='engine', state=str(state), entrant=entrant)
+    engine = Engine(name, profile, args.engine_build, state, tree, [q[2] for q in queries], cpus,
+                    threads=len(cpus), prior_seed=prior_seed)
     try:
-        cache_gate(args.run_output, args.cache, dict(stage='engine', state=str(state), entrant=entrant))
+        cache_gate(args.run_output, args.cache, context)
         index = engine.open()
-        coverage = inventory_report(identities(Path(fixture['tree'])), engine.audit(), index['details'])
-        timings, native, quality, audits = [], [], [], []
-        for kind, text, target in fixture['queries']:
+        timings, native, finals, quality, audits = [], [], [], [], []
+        for _, text, _ in queries:
             engine.query('zz_no_match_9b2d7e61')
-            final = None
             for prefix in range(1, len(text) + 1):
                 result = engine.query(text[:prefix])
                 timings.append(result['full_ms'])
                 if result.get('comparable_core_ms') is not None:
                     native.append(result['comparable_core_ms'])
-                final = result
+            finals.append(result)
+        tracks = extra_queries(engine, queries)
+        post = process_memory(engine.process.pid)['pss']
+        peak = peak_memory(engine.process.pid)
+        after = engine.close_search()
+        if after is not None:
+            engine.open()
+        coverage = inventory_report(identities(tree), engine.audit(), index['details'])
+        for (kind, text, target), final in zip(queries, finals):
             complete = engine.audit_rank(text, target, fixture['info']['entries'] + 16)
             engine.verify_head(final, complete)
             rank = final['paths'].index(target) + 1 if target in final['paths'] else 0
             consistent = (not rank or rank == complete['rank']) and not (0 < complete['rank'] <= len(final['paths']) and not rank)
-            audits.append(dict(kind=kind, rank=rank, full_rank=complete['rank'], head_consistent=consistent, quality_error=quality_reason(kind, final['paths'], target)))
+            audits.append(dict(kind=kind, rank=rank, full_rank=complete['rank'], head_consistent=consistent,
+                               quality_error=quality_reason(kind, final['paths'], target)))
             quality.append(1 / rank if rank else 0)
         sample = dict(index_ms=index['observed_ms'], native_index_ms=index['native_ms'],
-                      query_p50_ms=statistics.median(timings), query_p95_ms=p95(timings),
-                      memory_bytes=index['memory']['pss'], memory_boundary='process PSS at ready',
+                      memory_bytes=index['memory']['pss'], memory_boundary='engine process, before full-rank and inventory audits',
                       coverage=coverage, quality_mrr=statistics.mean(quality), quality_audits=audits,
                       coverage_exact=int(coverage['eligible']), quality_pass=all(not a['quality_error'] for a in audits),
-                      eligible=coverage['eligible'] and all(a['head_consistent'] for a in audits))
-        if native:
-            sample['native_query_p50_ms'] = statistics.median(native)
-        return sample
+                      eligible=coverage['eligible'] and all(a['head_consistent'] for a in audits),
+                      post_query_pss_bytes=post, peak_rss_hwm_bytes=peak, after_close_pss_bytes=after)
+        sample.update(latency_metrics(timings, 'query'))
+        sample.update(latency_metrics(native, 'native_query'))
+        sample.update(memory_lifecycle(index['memory']['pss'], post, peak, after))
+        sample['query_tracks'] = {}
+        for track, results in tracks.items():
+            walls = [result['full_ms'] for result in results]
+            cores = [result['comparable_core_ms'] for result in results if result.get('comparable_core_ms') is not None]
+            sample.update(latency_metrics(walls, track))
+            sample.update(latency_metrics(cores, 'native_' + track))
+            if len(walls) == 1:
+                sample[track + '_ms'] = walls[0]
+            sample['query_tracks'][track] = [dict(n=result['n'], wall_ms=result['full_ms'],
+                                                  core_ms=result.get('comparable_core_ms')) for result in results]
     finally:
         completion = engine.close()
         if completion['exit_code']:
             raise RuntimeError('engine exited ' + str(completion))
 
+    startup = Engine(name, profile, args.engine_build, state, tree, [q[2] for q in queries], cpus,
+                     threads=len(cpus), prior_seed=prior_seed)
+    try:
+        cache_gate(args.run_output, args.cache, dict(context, track='startup'))
+        result = startup.startup(queries[0][1])
+        sample['open_to_first_result_ms'] = result['first_ms']
+        sample['open_to_full_returned_list_ms'] = result['full_ms']
+    finally:
+        completion = startup.close()
+        if completion['exit_code']:
+            raise RuntimeError('startup engine exited ' + str(completion))
+    return sample
+
 
 def collect_match(args, state, fixture, cpus, entrant, matcher):
     from engines import process_memory
     name, profile = entrant.split('/')
-    engine = matcher.Entrant(name, profile, args.matcher_bin, args.fzf, cpus, 2, state)
+    engine = matcher.Entrant(name, profile, args.matcher_bin, args.fzf, cpus, len(cpus), state)
     try:
         cache_gate(args.run_output, args.cache, dict(stage='match', state=str(state), entrant=entrant))
         index = engine.open(Path(fixture['paths']))
@@ -105,8 +171,8 @@ def collect_match(args, state, fixture, cpus, entrant, matcher):
             quality.append(1 / rank if rank else 0)
             audits.append(dict(kind=kind, rank=rank, full_rank=audit['rank'], head_consistent=consistent))
         return dict(index_ms=index['observed_ms'], native_index_ms=index['build_ms'],
-                    query_p50_ms=statistics.median(timings), query_p95_ms=p95(timings),
-                    native_query_p50_ms=statistics.median(native), memory_bytes=memory['pss'],
+                    **latency_metrics(timings, 'query'), **latency_metrics(native, 'native_query'),
+                    memory_bytes=memory['pss'],
                     memory_boundary='process tree PSS at ready, includes driver, matcher and path corpus',
                     coverage=dict(eligible=index['n'] == fixture['info']['entries'], expected=fixture['info']['entries'], observed=index['n'], boundary='matcher path count; no filesystem census'),
                     quality_mrr=statistics.mean(quality), quality_audits=audits,
@@ -130,7 +196,7 @@ def collect_walk(args, state, fixture, cpus, entrant):
         memory, memory_boundary = result['pss'], 'product PSS after compressed index build'
         files, dirs, errors = result['files'], result['dirs'], result['errors']
     else:
-        argv += [str(args.walker_bin), 'adapter', entrant, '--tree', fixture['tree'], '--mode', 'index', '--threads', '2']
+        argv += [str(args.walker_bin), 'adapter', entrant, '--tree', fixture['tree'], '--mode', 'index', '--threads', str(len(cpus))]
         tool = args.fd if entrant == 'fd' else args.rg if entrant == 'ripgrep' else None
         if tool:
             argv += ['--tool', str(tool)]
@@ -156,6 +222,39 @@ def collect_walk(args, state, fixture, cpus, entrant):
                 eligible=coverage['eligible'])
 
 
+def collect_contents(args, state, fixture, cpus, entrant):
+    from engines import Engine
+
+    tree = Path(fixture['tree'])
+    rg = args.rg
+    engine = (Engine('flea', 'native', state, state, tree, [], cpus, threads=len(cpus), rg=rg)
+              if entrant == 'flea' else None)
+    samples, counts = [], []
+    try:
+        for needle in ['fn open_async_inner', 'fn poll_walked']:
+            cache_gate(args.run_output, args.cache, dict(stage='contents', state=str(state), entrant=entrant, query=needle))
+            if engine:
+                elapsed, count = engine.contents(needle)
+            else:
+                at = time.perf_counter_ns()
+                result = subprocess.run(['taskset', '--cpu-list', ','.join(map(str, cpus)), str(rg),
+                                         '--no-config', '--json', '--fixed-strings', '--max-count=1',
+                                         '--no-mmap', f'--threads={len(cpus)}', '--no-require-git',
+                                         '--color=never', '--encoding=none', '--', needle, '.'],
+                                        cwd=tree, capture_output=True, timeout=3600)
+                elapsed = (time.perf_counter_ns() - at) / 1e6
+                if result.returncode not in {0, 1} or result.stderr:
+                    raise RuntimeError(result.stderr.decode(errors='replace') or f'rg exited {result.returncode}')
+                count = sum(json.loads(line)['type'] == 'match' for line in result.stdout.splitlines())
+            samples.append(elapsed)
+            counts.append(count)
+    finally:
+        if engine and engine.close()['exit_code']:
+            raise RuntimeError('contents backend exited unsuccessfully')
+    return dict(contents_ms=statistics.median(samples), contents_counts=counts, contents_samples_ms=samples,
+                **latency_metrics(samples, 'contents'))
+
+
 def interval(values, seed=20261025, resamples=10000):
     if not values:
         return None
@@ -166,7 +265,12 @@ def interval(values, seed=20261025, resamples=10000):
 
 def summarize(output, samples, required):
     required = max(30, required)
-    columns = ['index_ms', 'query_p50_ms', 'query_p95_ms', 'quality_mrr', 'coverage_exact', 'memory_bytes']
+    columns = ['index_ms', 'native_index_ms', 'quality_mrr', 'coverage_exact', 'memory_bytes',
+               'open_to_first_result_ms', 'open_to_full_returned_list_ms', 'empty_reset_ms', 'multi_token_ms',
+               'contents_ms', *MEMORY_FIELDS]
+    columns += [f'{prefix}_p{p}_ms' for prefix in (
+        'query', 'native_query', 'backspace', 'native_backspace', 'empty_reset',
+        'native_empty_reset', 'multi_token', 'native_multi_token', 'contents') for p in PERCENTILES]
     summary = []
     keys = sorted({(s['stage'], s['fixture'], s['cache'], s['rival']) for s in samples})
     for stage, fixture, cache, rival in keys:
@@ -176,16 +280,18 @@ def summarize(output, samples, required):
             continue
         reference = group[0].get('reference') or ('flea/native' if stage == 'engine' else 'flea-search/native' if stage == 'match' else 'flea-search')
         for metric in columns:
+            if not any(metric in sample for sample in group):
+                continue
             by_run = {}
             performance = metric not in {'quality_mrr', 'coverage_exact'}
-            unit = 'bytes' if metric == 'memory_bytes' else 'ms'
+            unit = 'bytes' if metric == 'memory_bytes' else 'MiB' if metric in MEMORY_FIELDS else 'ms'
             rows = []
             for sample in population:
                 if (sample['status'] == 'ok' and sample.get('eligible') and isinstance(sample.get(metric), (int, float))
                         and (not performance or (sample.get('quality_pass', True) and sample.get('comparable', True)))):
                     if sample['phase'] == 'measured':
                         by_run.setdefault(sample['run'], {}).setdefault(sample['entrant'], []).append(sample[metric])
-                    floor = 1024 if unit == 'bytes' else .000001
+                    floor = {'bytes': 1024, 'MiB': 1 / 1024}.get(unit, .000001)
                     resolution = sample.get('resolutions', {}).get(metric)
                     if resolution is not None and (not math.isfinite(resolution) or resolution <= 0):
                         raise ValueError(f"searchbench {sample['entrant']} {metric} {sample['phase']} run {sample['run']}: invalid instrument resolution {resolution!r}")

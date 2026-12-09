@@ -1,4 +1,4 @@
-// Bench-only entry points compile inside the pinned backend, never the packaged binary.
+// Bench-only entry points compile inside the candidate backend, never the packaged binary.
 use super::searchindex::Index;
 use super::searchsession::Session;
 use std::io::{self, BufRead, Write};
@@ -57,7 +57,9 @@ fn serve(threads: usize) -> Result<(), String> {
     }
     let empty = path.join("stage-empty");
     std::fs::create_dir(&empty).map_err(|e| e.to_string())?;
-    let (tx, _rx) = std::sync::mpsc::channel();
+    let counter = super::wake::Counter::open().map_err(|e| e.to_string())?;
+    let wake = super::wake::Wake::new(counter);
+    let (tx, _rx) = super::wake::waking(&wake);
     let mut session = Session::open_async(
         empty.to_str().ok_or("non-UTF8 root")?,
         empty.to_str().unwrap(),
@@ -75,7 +77,7 @@ fn serve(threads: usize) -> Result<(), String> {
         return Err("thread budget differs".into());
     }
     say(&format!(
-        r#"{{"t":"boot","cpus":{cpus},"engine":"flea-search","profile":"native","version":"0ebbcffae","parallel":"product session","licence":"MIT"}}"#
+        r#"{{"t":"boot","cpus":{cpus},"engine":"flea-search","profile":"native","version":"@CANDIDATE_COMMIT@","parallel":"product session","licence":"MIT"}}"#
     ));
     for line in io::stdin().lock().lines() {
         let line = line.map_err(|e| e.to_string())?;
