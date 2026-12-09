@@ -175,7 +175,6 @@ fn grid_high_contrast_outlines_cursor_and_selection_after_focus_moves(cx: &mut T
     let other = handle
         .update(cx, |shell, window, cx| {
             shell.set_view(View::Grid, window, cx);
-            shell.panes[0].as_mut().unwrap().selected = vec![1];
             window.activate_window();
             window.focus(&shell.focus, cx);
             cx.focus_handle()
@@ -183,13 +182,16 @@ fn grid_high_contrast_outlines_cursor_and_selection_after_focus_moves(cx: &mut T
         .unwrap();
     cx.run_until_parked();
 
-    for (focused, high_contrast, expected) in [
-        (true, false, [true, false, false]),
-        (false, false, [false, false, false]),
-        (false, true, [true, true, false]),
+    for (focused, high_contrast, selected, expected) in [
+        (true, false, [1].as_slice(), [true, false, false]),
+        (false, false, [1].as_slice(), [false, false, false]),
+        (true, true, [1].as_slice(), [true, true, false]),
+        (false, true, [1].as_slice(), [true, true, false]),
+        (false, true, [0, 1].as_slice(), [true, true, false]),
     ] {
         handle
             .update(cx, |shell, window, cx| {
+                shell.panes[0].as_mut().unwrap().selected = selected.to_vec();
                 let target = if focused { &shell.focus } else { &other };
                 window.focus(target, cx);
                 assert_eq!(shell.list_states(0, window, cx).focused, focused);
@@ -218,7 +220,10 @@ fn grid_high_contrast_outlines_cursor_and_selection_after_focus_moves(cx: &mut T
                 let quads = window.painted_quads();
                 for (row, outlined) in expected.into_iter().enumerate() {
                     let drawn = state.drawn_row(row).unwrap();
-                    assert_eq!((drawn.cursor, drawn.selected), (row == 0, row == 1));
+                    assert_eq!(
+                        (drawn.cursor, drawn.selected),
+                        (row == 0, selected.contains(&row))
+                    );
                     let frame = layout.frame(drawn.cell);
                     let close = |a: f32, b: f32| (a / scale - b).abs() < 0.1;
                     let has_outline = quads.iter().any(|quad| {
