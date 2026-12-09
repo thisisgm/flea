@@ -1,0 +1,104 @@
+use super::*;
+use crate::g2::doc_preview::markdown::paint::Op;
+use gpui::{canvas, Bounds};
+
+struct PaintOps(Entity<MarkdownView>);
+
+impl Render for PaintOps {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let view = self.0.clone();
+        canvas(
+            |_, _, _| (),
+            move |bounds, (), window, cx| {
+                view.read(cx).paint(bounds, window, cx);
+            },
+        )
+        .size_full()
+    }
+}
+
+#[test]
+fn markdown_paint_layer_keeps_nested_masks_and_selection_order() {
+    let (mut cx, handle, view) = mount(
+        false,
+        false,
+        "Selected text",
+        vec![Block::run("Selected text")],
+    );
+    let (start, end) = view.read_with(&cx, |view, _| {
+        let span = &view.selection.spans[0];
+        (
+            point(span.bounds.left(), span.bounds.center().y),
+            point(span.bounds.right(), span.bounds.center().y),
+        )
+    });
+    let mut visual = VisualTestContext::from_window(handle.into(), &cx);
+    visual.simulate_mouse_down(start, MouseButton::Left, Modifiers::none());
+    visual.simulate_mouse_move(end, Some(MouseButton::Left), Modifiers::none());
+    visual.simulate_mouse_up(end, MouseButton::Left, Modifiers::none());
+
+    let outer = (10., 5., 70., 90.);
+    let inner = (45., 2., 100., 60.);
+    let colors = palette();
+    let quad = |color| Op::Quad {
+        rect: (0., 0., 200., 100.),
+        color,
+    };
+    view.update(&mut cx, |view, _| {
+        assert!(view.selection.range().is_some());
+        let text = view.ops.pop().expect("paragraph glyph run");
+        assert!(matches!(
+            text,
+            Op::Text {
+                selected: Some(_),
+                ..
+            }
+        ));
+        view.ops = vec![
+            Op::Clip {
+                rect: outer,
+                len: 4,
+            },
+            quad(colors.code),
+            Op::Clip {
+                rect: inner,
+                len: 2,
+            },
+            quad(colors.accent_frame),
+            text,
+            Op::Quad {
+                rect: (0., 95., 200., 5.),
+                color: colors.foreground,
+            },
+        ];
+    });
+    let paint = cx.open_window(size(px(200.), px(100.)), |_, _| PaintOps(view));
+    cx.update_window(paint.into(), |_, window, cx| {
+        window.refresh();
+        window.draw(cx).clear(cx);
+        let scale = window.scale_factor();
+        let bounds =
+            |(x, y, w, h)| Bounds::new(point(px(x), px(y)), size(px(w), px(h))).scale(scale);
+        let quads = window.painted_quads();
+        let [outer_quad, inner_quad, outside_quad, wash] = quads.as_slice() else {
+            panic!(
+                "expected three document quads and the selection wash, got {}",
+                quads.len()
+            );
+        };
+        assert_eq!(outer_quad.content_mask.bounds, bounds(outer));
+        assert_eq!(inner_quad.content_mask.bounds, bounds((45., 5., 35., 57.)));
+        assert_eq!(
+            outside_quad.content_mask.bounds,
+            bounds((0., 0., 200., 100.))
+        );
+        assert_eq!(outer_quad.order, inner_quad.order);
+        assert_eq!(inner_quad.order, outside_quad.order);
+        assert!(wash.order > inner_quad.order);
+        let mask = wash.content_mask.bounds;
+        let clip = inner_quad.content_mask.bounds;
+        assert_eq!(mask, mask.intersect(&clip));
+        assert_eq!((mask.left(), mask.right()), (clip.left(), clip.right()));
+    })
+    .unwrap();
+}

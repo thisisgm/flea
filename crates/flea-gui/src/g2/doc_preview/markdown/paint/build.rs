@@ -137,26 +137,26 @@ impl Build<'_> {
                         previous = spans.len().checked_sub(1);
                         byte += text.len();
                         if look.underline {
-                            self.quad(
-                                (
+                            self.ops.push(Op::Decoration {
+                                rect: (
                                     x,
                                     baseline + (look.px * UNDERLINE_EM).round().max(1.),
                                     *width,
                                     self.hairline,
                                 ),
                                 color,
-                            );
+                            });
                         }
                         if look.strike {
-                            self.quad(
-                                (
+                            self.ops.push(Op::Decoration {
+                                rect: (
                                     x,
                                     baseline - (look.px * STRIKE_EM).round(),
                                     *width,
                                     self.hairline,
                                 ),
                                 color,
-                            );
+                            });
                         }
                         if let Some(url) = &look.link {
                             self.hits.push(Hit::Link {
