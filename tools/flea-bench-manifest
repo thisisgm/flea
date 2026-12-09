@@ -269,6 +269,12 @@ FRONT_END=${FIELD_FRONTEND:-${FLEA_FRONTEND:-gpui}}
 [ "${FLEA_FRONTEND:-$FRONT_END}" = "$FRONT_END" ] \
   || { echo "flea-bench-manifest: FIELD_FRONTEND=$FIELD_FRONTEND and FLEA_FRONTEND=$FLEA_FRONTEND disagree" >&2; exit 1; }
 case $FRONT_END in gpui|qml) ;; *) echo "flea-bench-manifest: front end must be gpui or qml, not $FRONT_END" >&2; exit 1 ;; esac
+if ! anchor_gui=$(python3 -B "$HARNESS_DIR/flea_bench_product.py" anchor-gui "${ANCHOR_BIN:-}"); then
+  printf 'flea-bench-manifest: cannot resolve anchor front end for ANCHOR_BIN=%s\n' "${ANCHOR_BIN:-}" >&2
+  exit 1
+fi
+if [ -n "$anchor_gui" ]; then ANCHOR_FRONTEND=gpui; else ANCHOR_FRONTEND=qml; fi
+export ANCHOR_FRONTEND
 # The whole list first: a loop that reads stdin while calling other programs inside it is one
 # stdin-consuming helper away from skipping an entrant silently.
 mapfile -t ENTRANT_ROWS
@@ -364,7 +370,7 @@ if [ -n "${FLEA_RIVAL_MANIFEST:-}" ]; then
   say ''
   say '```'
 fi
-for flea_binary in "$FLEA_BIN" "${FLEA_BIN%/*}/flea-gui" "${ANCHOR_BIN:-}"; do
+for flea_binary in "$FLEA_BIN" "${FLEA_BIN%/*}/flea-gui" "${ANCHOR_BIN:-}" "$anchor_gui"; do
   [ -f "$flea_binary" ] || continue
   say "- Flea binary identity: $flea_binary sha256 $(sha256sum "$flea_binary" | cut -d' ' -f1)"
 done
@@ -518,7 +524,7 @@ for row in "${ENTRANT_ROWS[@]}"; do
       printf '%-10s %-4s source %s %s (%s), release binary built %s, %s bytes\n' \
         "$id" "$kind" "${sha:-absent}" "$tag" "$dirty" "$built" "$size" >> "$OUT"
       row_front=$FRONT_END row_ui=${FLEA_UI:-}
-      { [ "$id" = flea-anchor ] || [ "$id" = flea-tui-anchor ]; } && row_front=qml row_ui=${ANCHOR_UI:-}
+      [ "$id" = flea-anchor ] && row_front=${ANCHOR_FRONTEND:-qml} row_ui=${ANCHOR_UI:-}
       # A TUI row draws no GUI, so its build needs no sibling and no interface files.
       [ "$kind" = tui ] && row_front=tui
       if [ -n "$bin" ] && [ -x "$bin" ] && [ "$row_front" != tui ]; then
