@@ -23,6 +23,9 @@ pub const LINKS_HERE: &str = "the incoming link points at the item already there
 pub const NO_FREE_NAME: &str = "every copy name for this item is already taken";
 // copyfile's own word for a cancelled item, which is what the transfer counts a cancel by.
 pub(crate) const CANCELLED: &str = "cancelled";
+// An MTP upload can report a leftover without changing the transfer's cancellation counts.
+pub(crate) const MTP_LEFTOVER: &str =
+    ". An incomplete copy may remain on the destination device for ";
 // What a failed put-back adds to the item's error, a cancel's included, so the old item is never reported as untouched.
 pub(crate) const STILL_IN_TRASH: &str = "; the item it replaced is still in the Trash";
 // Sample output: "the link at /d/b.txt could not be removed: stale; the item it replaced is still in the Trash".
@@ -283,9 +286,19 @@ pub(crate) fn put_back_vacant(dst: &Path, steps: &[Step], at: usize) -> bool {
     matches!(dst.symlink_metadata(), Err(e) if e.kind() == std::io::ErrorKind::NotFound) && steps.len() == at + 1
 }
 
-// A cancel, bare or with the put-back that failed after it: either way the batch stops, and only the bare one is a skip.
+// Every cancellation stops the batch, including one whose put-back failed.
 pub(crate) fn cancelled(msg: &str) -> bool {
-    msg.strip_prefix(CANCELLED).is_some_and(|rest| rest.is_empty() || rest.starts_with(STILL_IN_TRASH))
+    msg.strip_prefix(CANCELLED).is_some_and(|rest| {
+        rest.is_empty() || rest.starts_with(STILL_IN_TRASH) || rest.starts_with(MTP_LEFTOVER)
+    })
+}
+
+// Sample input: cancelled. An incomplete copy may remain on the destination device for "/run/user/1000/gvfs/mtp:host=Phone/Storage/a.jpg".
+pub(crate) fn cancelled_without_failed_restore(msg: &str) -> bool {
+    msg == CANCELLED
+        || msg
+            .strip_prefix(CANCELLED)
+            .is_some_and(|rest| rest.starts_with(MTP_LEFTOVER) && rest.ends_with("\"."))
 }
 
 // A test's hold on the next question's thread, released once the requests that must come first are sent.
