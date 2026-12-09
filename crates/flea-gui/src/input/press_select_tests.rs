@@ -274,3 +274,96 @@ fn gh506_grid_selects_the_pressed_tile_before_release(cx: &mut TestAppContext) {
     cx.run_until_parked();
     assert_eq!(selection(&shell, cx), (vec![2], 2), "the release keeps it");
 }
+
+fn clipped_grid_press_reveals_on_release(cx: &mut TestAppContext, filtered: bool) {
+    use crate::grid::Shown;
+
+    let (shell, cx) = mounted(cx);
+    named(&shell, cx);
+    cx.update(|window, cx| {
+        shell.update(cx, |shell, cx| {
+            if filtered {
+                let host = shell.panes[0].as_mut().unwrap();
+                host.filter.shown = Some(Rc::from((0..120).step_by(2).collect::<Vec<_>>()));
+            }
+            shell.set_view(View::Grid, window, cx);
+        });
+    });
+    cx.run_until_parked();
+    let (row, held_scroll, revealed_scroll) = shell.update(cx, |shell, cx| {
+        let host = shell.panes[0].as_mut().unwrap();
+        let shown = host
+            .filter
+            .shown
+            .as_deref()
+            .map_or(Shown::All(host.pane.held.total), Shown::Only);
+        assert_eq!(shown.narrowed(), filtered);
+        let grid = host.grid.as_mut().unwrap();
+        let layout = grid.view.layout(shown);
+        let index = layout.columns;
+        let row = shown.at(index).unwrap();
+        assert_ne!(host.pane.cursor, row);
+        assert!(!host.selected.contains(&row));
+        let cell = layout.cell(0., index);
+        let slot = layout.slot(cell);
+        let scroll = slot.y + slot.height / 2.;
+        grid.view.scroll = scroll;
+        cx.notify();
+        (row, scroll, layout.reveal(scroll, index))
+    });
+    cx.run_until_parked();
+    let at = shell.read_with(cx, |shell, _| {
+        let host = shell.panes[0].as_ref().unwrap();
+        let state = host.grid.as_ref().unwrap().state.borrow();
+        let slot = state.drawn_row(row).unwrap().slot;
+        assert!(slot.y < 0. && slot.y + slot.height > 4.);
+        let at = state.bounds.origin + point(px(slot.x + slot.width / 2.), px(4.));
+        assert_eq!(state.scroll, held_scroll);
+        assert_eq!(host.input.hit(at), Some(row));
+        at
+    });
+
+    cx.simulate_mouse_move(at, None, Modifiers::none());
+    cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::none());
+    cx.run_until_parked();
+    assert_eq!(selection(&shell, cx), (vec![row], row));
+    shell.read_with(cx, |shell, _| {
+        let host = shell.panes[0].as_ref().unwrap();
+        let state = host.grid.as_ref().unwrap().state.borrow();
+        assert_eq!(
+            state.scroll, held_scroll,
+            "Grid scrolled during the held press"
+        );
+        assert_eq!(
+            host.input.hit(at),
+            Some(row),
+            "tile stays under the pointer"
+        );
+        assert!(host.input.tap.is_none());
+    });
+
+    cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
+    cx.run_until_parked();
+    shell.read_with(cx, |shell, _| {
+        let host = shell.panes[0].as_ref().unwrap();
+        let state = host.grid.as_ref().unwrap().state.borrow();
+        assert!(
+            host.input.tap.is_some(),
+            "release passed the tile hit check"
+        );
+        assert!(host.input.press.is_none());
+        assert_ne!(revealed_scroll, held_scroll);
+        assert_eq!(state.scroll, revealed_scroll);
+        assert!(state.drawn_row(row).unwrap().cell.y >= 0.);
+    });
+}
+
+#[gpui::test]
+fn gh512_clipped_grid_tile_stays_under_a_held_press(cx: &mut TestAppContext) {
+    clipped_grid_press_reveals_on_release(cx, false);
+}
+
+#[gpui::test]
+fn gh512_clipped_filtered_grid_tile_stays_under_a_held_press(cx: &mut TestAppContext) {
+    clipped_grid_press_reveals_on_release(cx, true);
+}

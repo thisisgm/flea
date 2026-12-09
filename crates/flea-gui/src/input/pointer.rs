@@ -329,6 +329,10 @@ impl Shell {
                         host.input.view_index(row),
                         0,
                     ));
+                } else if let Some(grid) = host.grid.as_mut().filter(|_| {
+                    self.view == crate::window::startup::View::Grid && press.selected_on_press
+                }) {
+                    grid.refollow();
                 }
             }
             host.input.pulled = None;
