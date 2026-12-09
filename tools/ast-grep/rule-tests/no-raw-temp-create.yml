@@ -1,0 +1,15 @@
+id: no-raw-temp-create
+valid:
+  - 'fn make() { File::create_new("/tmp/flea-test"); }'
+  - 'fn make() { OpenOptions::new().write(true).create_new(true).open("/tmp/flea-test"); }'
+  - 'fn read() { File::open("/tmp/input"); }'
+  - 'fn read() { fs::copy("/tmp/input", target); }'
+  - 'fn store() { fs::write(private_dir.join("payload"), payload); }'
+  - '#[cfg(test)] mod tests { fn make() { File::create("/tmp/fixture"); } }'
+invalid:
+  - 'fn make() { std::fs::write("/tmp/flea-test", payload); }'
+  - 'fn make() { fs::copy(source, std::env::temp_dir().join("flea-copy")); }'
+  - 'fn make() { File::create(format!("/tmp/flea-{id}")); }'
+  - 'fn make() { let dest = Path::new("/tmp").join("flea"); File::create(dest); }'
+  - 'fn make() { OpenOptions::new().create(true).write(true).open("/tmp/flea"); }'
+  - 'fn make() { OpenOptions::new().write(true).open(std::env::temp_dir().join("flea")); }'

@@ -1,0 +1,20 @@
+id: no-lossy-filename-utf8
+snapshots:
+  "fn save() { store(PathBuf::from(home).join(\"name\").to_string_lossy()); }":
+    labels:
+    - source: PathBuf::from(home).join("name").to_string_lossy()
+      style: primary
+      start: 18
+      end: 68
+  "fn save(entry: DirEntry) { store(entry.file_name().to_string_lossy()); }":
+    labels:
+    - source: entry.file_name().to_string_lossy()
+      style: primary
+      start: 33
+      end: 68
+  "fn save(path: &Path) { store(path.to_string_lossy()); }":
+    labels:
+    - source: path.to_string_lossy()
+      style: primary
+      start: 29
+      end: 51

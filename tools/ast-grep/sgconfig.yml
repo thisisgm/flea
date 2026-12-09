@@ -2,3 +2,4 @@ ruleDirs:
   - rules
 testConfigs:
   - testDir: tests
+  - testDir: rule-tests

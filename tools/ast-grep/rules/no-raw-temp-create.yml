@@ -1,0 +1,76 @@
+id: no-raw-temp-create
+language: Rust
+severity: error
+message: Create temporary files exclusively or write them inside an already private directory.
+files:
+  - 'src/**/*.rs'
+  - 'crates/*/src/**/*.rs'
+ignores:
+  - '**/*_tests.rs'
+  - '**/tests.rs'
+  - '**/tests/**'
+  - '**/test_fixture.rs'
+utils:
+  test-code:
+    inside:
+      stopBy: end
+      any:
+        - kind: mod_item
+        - kind: function_item
+      follows:
+        stopBy:
+          not:
+            kind: attribute_item
+        kind: attribute_item
+        regex: '^#\s*\[\s*(?:cfg\s*\(\s*test\s*\)|test)\s*\]$'
+  temp-path:
+    regex: '(?:"/tmp(?:/|")|\btemp_dir\s*\(\s*\))'
+  temp-operand:
+    any:
+      - matches: temp-path
+      - all:
+          - kind: identifier
+          - pattern: '$PATH'
+          - inside:
+              stopBy: end
+              kind: function_item
+              has:
+                stopBy: end
+                kind: let_declaration
+                pattern: 'let $PATH = $TEMP;'
+                has:
+                  field: value
+                  matches: temp-path
+rule:
+  kind: call_expression
+  not:
+    matches: test-code
+  any:
+    - has:
+        field: function
+        regex: '^(?:(?:::)?std\s*::\s*)?(?:fs\s*::\s*)?(?:copy|hard_link)$'
+      all:
+        - has:
+            field: arguments
+            has:
+              nthChild: 2
+              matches: temp-operand
+    - all:
+        - any:
+            - has:
+                field: function
+                regex: '^(?:(?:::)?std\s*::\s*)?(?:fs\s*::\s*)?(?:write|File\s*::\s*create)$'
+            - has:
+                field: function
+                kind: field_expression
+                regex: '\.\s*open$'
+                has:
+                  field: value
+                  regex: '\.\s*(?:create|truncate|write|append)\s*\(\s*true\s*\)'
+                  not:
+                    regex: '\.\s*create_new\s*\(\s*true\s*\)'
+        - has:
+            field: arguments
+            has:
+              nthChild: 1
+              matches: temp-operand

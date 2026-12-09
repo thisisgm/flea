@@ -1,4 +1,5 @@
 //! Runs the AirDrop radio, restores Wi-Fi after owly exits, and can finish after the window closes.
+use flea::airdrop_wifi_io;
 use flea::ui_logic_send_share::{airdrop_ask, airdrop_wifi};
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, BufRead, BufReader, Read, Write};
@@ -125,13 +126,13 @@ fn run(body: &str, radio: &[String], exe: &Path) -> i32 {
     }
     // A replacement owes the Wi-Fi from before the previous lease as well as any it finds up.
     let carried = carry.as_deref().map(take_carry).unwrap_or_default();
-    let noted = airdrop_wifi::merge(carried, airdrop_wifi::note());
+    let noted = airdrop_wifi::merge(carried, airdrop_wifi_io::note());
     let mut stderr = io::stderr();
     let (code, warned) = owly(radio, &mut stderr);
     let _ = writeln!(stderr, "{OWLY_EXITED}{code}");
     let give_back = airdrop_wifi::merge(noted, warned);
     let mut cut = || carry.is_some() && CUT.load(Ordering::SeqCst);
-    let failed = airdrop_wifi::restore(&give_back, &mut cut);
+    let failed = airdrop_wifi_io::restore(&give_back, &mut cut);
     if failed.is_empty() {
         return code;
     }
@@ -262,7 +263,7 @@ fn leave_carry(
 }
 
 fn finish_restore(owed: &[airdrop_wifi::Connection], body: &str, card: Option<&Path>) {
-    if !airdrop_wifi::restore(owed, &mut || false).is_empty() {
+    if !airdrop_wifi_io::restore(owed, &mut || false).is_empty() {
         show_card(body, card);
     }
 }
@@ -318,13 +319,13 @@ fn close_card(card: &Path) {
     let id = std::fs::read_to_string(card).ok();
     let _ = std::fs::remove_file(card);
     if let Some(id) = id.and_then(|text| text.trim().parse::<u32>().ok()) {
-        let _ = airdrop_wifi::call(&airdrop_ask::close_argv(id));
+        let _ = airdrop_wifi_io::call(&airdrop_ask::close_argv(id));
     }
 }
 
 // Sample input from notify-send stdout: "42\n".
 fn show_card(body: &str, card: Option<&Path>) {
-    let shown = airdrop_wifi::call(&airdrop_wifi::lost_argv(body));
+    let shown = airdrop_wifi_io::call(&airdrop_wifi::lost_argv(body));
     let id = shown
         .filter(|ran| ran.code == 0)
         .and_then(|ran| ran.stdout.trim().parse::<u32>().ok());

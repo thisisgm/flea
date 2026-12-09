@@ -1,4 +1,5 @@
 """Positive controls and planted regressions for Tier 0 static checks."""
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -7,7 +8,10 @@ import tempfile
 import unittest
 
 sys.dont_write_bytecode = True
-from tools.gpui_lint.cargo import source_checks
+from tools.gpui_lint.cargo import resolved_core_checks, source_checks
+from tools.gpui_lint.checks import source_checks as rust_checks
+from tools.gpui_lint.lex import tokens
+from tools.gpui_lint.rust import functions
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -244,6 +248,78 @@ class DeterminismTools(unittest.TestCase):
         self.assert_result("flea-pkgbuild-parity", self.root, 1,
                            "keep the catalog install loop guarded with || exit 1")
 
+    def test_hot_surfaces_and_image_decode(self):
+        policy = json.loads((ROOT / "tools/gpui-lint.json").read_text())
+        policy["ui_callbacks"] = []
+        policy["blocking_exceptions"] = []
+        policy["color_modules"] = []
+
+        def unit(path, fmt, source, prefix=""):
+            module = "flea_gui::" + fmt
+            ts = tokens(prefix + source)
+            found, elements, _ = functions(ts, module, path)
+            return {"path": path, "module": module, "tokens": ts, "functions": found,
+                    "elements": elements}
+
+        def element(entry, paint=""):
+            e = entry["element"]
+            return (f"impl Element for {e} {{ fn request_layout() {{}} "
+                    f"fn prepaint() {{}} fn paint() {{ {paint} }} }}")
+
+        listing, columns, grid, menus = policy["hot_surfaces"]
+        units = [
+            unit(listing["path"], "list", element(listing), "const ROW_HEIGHT: f32 = 31.; "),
+            unit(columns["path"], "columns", element(columns), "use crate::list::ROW_HEIGHT; "),
+            unit(grid["path"], "grid", "struct GridElement;"),
+            unit(grid["implementation"], "grid::paint", element(grid)),
+            unit(menus["path"], "menu", "fn paint_card() {}"),
+        ]
+        self.assertEqual(rust_checks(units, policy), [])
+        for index in (1, 2, 3, 4):
+            with self.subTest(missing=units[index]["path"]):
+                self.assertTrue(rust_checks(units[:index] + units[index + 1:], policy))
+        for index, body in ((1, "div();"), (3, "uniform_list();"), (4, "child();")):
+            with self.subTest(child_tree=units[index]["path"]):
+                original = units[index]
+                source = "fn paint_card() { " + body + " }" if index == 4 else element(
+                    columns if index == 1 else grid, body)
+                edit = unit(original["path"], original["module"].removeprefix("flea_gui::"),
+                            source, "use crate::list::ROW_HEIGHT; " if index == 1 else "")
+                errors = rust_checks(units[:index] + [edit] + units[index + 1:], policy)
+                self.assertTrue(any("hot surface builds child tree" in error for error in errors), errors)
+
+        for source, symbol in (
+            ('fn prep() { image::open("file.png"); }', "image::open"),
+            ('use image::load_from_memory as decode; fn prep() { decode(bytes); }', "image::load_from_memory"),
+            ('fn prep() { png::Decoder::new(bytes).read_info(); }', "png::Decoder::new"),
+            ('fn prep(reader: image::ImageReader<T>) { reader.decode(); }', "image::ImageReader::decode"),
+        ):
+            with self.subTest(decode=symbol):
+                edit = unit(grid["path"], "grid", source)
+                errors = rust_checks([*units[:2], edit, *units[3:]], policy)
+                self.assertTrue(any(f"UI synchronous image decode {symbol}" in error for error in errors), errors)
+        for source in (
+            'fn worker() { image::open("file.png"); }',
+            'fn paint() { std::thread::spawn(|| image::open("file.png")); }',
+            'fn paint() { asset.decode(); image::RgbaImage::from_raw(w, h, pixels); }',
+        ):
+            worker = unit("crates/flea-gui/src/worker.rs", "worker", source)
+            self.assertEqual(rust_checks(units + [worker], policy), [])
+
+    def test_resolved_core_rejects_only_dependencies_reachable_from_flea(self):
+        names = ("flea", "bridge", "gpui", "gpui_platform", "gtk4", "zbus", "ashpd")
+        packages = [{"id": name, "name": name} for name in names]
+        nodes = [{"id": name, "dependencies": []} for name in names]
+        metadata = {"packages": packages, "workspace_members": ["flea"],
+                    "resolve": {"root": "flea", "nodes": nodes}}
+        nodes[1]["dependencies"] = list(names[2:])
+        self.assertEqual(resolved_core_checks(metadata), [])
+        nodes[0]["dependencies"] = ["bridge", "gpui"]
+        errors = resolved_core_checks(metadata)
+        self.assertEqual(len(errors), 5)
+        for name in names[2:]:
+            self.assertTrue(any(error.endswith(f" -> {name}") for error in errors), errors)
+
     def test_core_dependency_rejects_transitive_and_aliased_packages(self):
         manifest = '[package]\nname = "flea"\nversion = "1.0.0"\n'
         locked = ('[[package]]\nname = "flea"\nversion = "1.0.0"\n'
@@ -253,9 +329,11 @@ class DeterminismTools(unittest.TestCase):
                   'dependencies = ["zbus"]\n'
                   '[[package]]\nname = "zbus"\nversion = "1.0.0"\n')
         metadata = {
-            "packages": [{"id": "gui", "name": "gpui-pre", "version": "1.0.0",
+            "packages": [{"id": "core", "name": "flea", "version": "1.0.0"},
+                         {"id": "gui", "name": "gpui-pre", "version": "1.0.0",
                           "source": "git+https://example.org/gpui?rev=" + "a" * 40 + "#" + "a" * 40}],
-            "resolve": {"nodes": [{"id": "gui"}]},
+            "workspace_members": ["core"],
+            "resolve": {"root": "core", "nodes": [{"id": "core", "dependencies": []}, {"id": "gui"}]},
         }
         policy = {"fork": {"url": "https://example.org/gpui", "rev": "a" * 40}}
         self.write("Cargo.toml", manifest)

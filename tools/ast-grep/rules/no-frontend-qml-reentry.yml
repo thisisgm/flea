@@ -1,0 +1,42 @@
+id: no-frontend-qml-reentry
+language: Rust
+severity: error
+message: Keep QML and Quickshell dependencies and launchers out of flea-gui.
+files:
+  - 'crates/flea-gui/**/*.rs'
+utils:
+  retired-crate:
+    kind: identifier
+    regex: '^(?:qml|quickshell|qmetaobject|qt_qml|qtqml|cxx_qt|cxx_qt_lib|qml_engine)$'
+  launcher:
+    any:
+      - kind: string_literal
+      - kind: raw_string_literal
+    regex: '^(?:r#*)?"(?:[^"]*/)?(?:qs|quickshell)"#*$'
+rule:
+  any:
+    - kind: use_declaration
+      has:
+        stopBy: end
+        matches: retired-crate
+    - kind: extern_crate_declaration
+      has:
+        field: name
+        matches: retired-crate
+    - kind: scoped_identifier
+      has:
+        field: path
+        matches: retired-crate
+      not:
+        inside:
+          stopBy: end
+          kind: use_declaration
+    - kind: call_expression
+      has:
+        field: function
+        regex: '(?:^|::)Command\s*::\s*new$'
+      all:
+        - has:
+            field: arguments
+            has:
+              matches: launcher

@@ -1,0 +1,130 @@
+id: no-raw-temp-create
+snapshots:
+  "fn make() { File::create(format!(\"/tmp/flea-{id}\")); }":
+    labels:
+    - source: File::create(format!("/tmp/flea-{id}"))
+      style: primary
+      start: 12
+      end: 51
+    - source: File::create
+      style: secondary
+      start: 12
+      end: 24
+    - source: format!("/tmp/flea-{id}")
+      style: secondary
+      start: 25
+      end: 50
+    - source: format!("/tmp/flea-{id}")
+      style: secondary
+      start: 25
+      end: 50
+  "fn make() { OpenOptions::new().create(true).write(true).open(\"/tmp/flea\"); }":
+    labels:
+    - source: OpenOptions::new().create(true).write(true).open("/tmp/flea")
+      style: primary
+      start: 12
+      end: 73
+    - source: OpenOptions::new().create(true).write(true)
+      style: secondary
+      start: 12
+      end: 55
+    - source: OpenOptions::new().create(true).write(true).open
+      style: secondary
+      start: 12
+      end: 60
+    - source: "\"/tmp/flea\""
+      style: secondary
+      start: 61
+      end: 72
+    - source: "\"/tmp/flea\""
+      style: secondary
+      start: 61
+      end: 72
+  "fn make() { OpenOptions::new().write(true).open(std::env::temp_dir().join(\"flea\")); }":
+    labels:
+    - source: OpenOptions::new().write(true).open(std::env::temp_dir().join("flea"))
+      style: primary
+      start: 12
+      end: 82
+    - source: OpenOptions::new().write(true)
+      style: secondary
+      start: 12
+      end: 42
+    - source: OpenOptions::new().write(true).open
+      style: secondary
+      start: 12
+      end: 47
+    - source: std::env::temp_dir().join("flea")
+      style: secondary
+      start: 48
+      end: 81
+    - source: std::env::temp_dir().join("flea")
+      style: secondary
+      start: 48
+      end: 81
+  "fn make() { fs::copy(source, std::env::temp_dir().join(\"flea-copy\")); }":
+    labels:
+    - source: fs::copy(source, std::env::temp_dir().join("flea-copy"))
+      style: primary
+      start: 12
+      end: 68
+    - source: std::env::temp_dir().join("flea-copy")
+      style: secondary
+      start: 29
+      end: 67
+    - source: std::env::temp_dir().join("flea-copy")
+      style: secondary
+      start: 29
+      end: 67
+    - source: fs::copy
+      style: secondary
+      start: 12
+      end: 20
+  "fn make() { let dest = Path::new(\"/tmp\").join(\"flea\"); File::create(dest); }":
+    labels:
+    - source: File::create(dest)
+      style: primary
+      start: 55
+      end: 73
+    - source: File::create
+      style: secondary
+      start: 55
+      end: 67
+    - source: Path::new("/tmp").join("flea")
+      style: secondary
+      start: 23
+      end: 53
+    - source: let dest = Path::new("/tmp").join("flea");
+      style: secondary
+      start: 12
+      end: 54
+    - source: fn make() { let dest = Path::new("/tmp").join("flea"); File::create(dest); }
+      style: secondary
+      start: 0
+      end: 76
+    - source: dest
+      style: secondary
+      start: 68
+      end: 72
+    - source: dest
+      style: secondary
+      start: 68
+      end: 72
+  "fn make() { std::fs::write(\"/tmp/flea-test\", payload); }":
+    labels:
+    - source: std::fs::write("/tmp/flea-test", payload)
+      style: primary
+      start: 12
+      end: 53
+    - source: std::fs::write
+      style: secondary
+      start: 12
+      end: 26
+    - source: "\"/tmp/flea-test\""
+      style: secondary
+      start: 27
+      end: 43
+    - source: "\"/tmp/flea-test\""
+      style: secondary
+      start: 27
+      end: 43

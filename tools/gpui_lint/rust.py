@@ -191,7 +191,7 @@ def calls(function, known=None, fields=None, methods=()):
     statement = 0
     aliases = dict(function.aliases)
     scopes = environments(ts, aliases)
-    process_variables = set()
+    process_variables, image_readers = set(), {}
 
     def returns_command(path):
         if path == ("std", "process", "Command", "new"):
@@ -211,8 +211,13 @@ def calls(function, known=None, fields=None, methods=()):
             k = j + 1
             while k < len(signature) and signature[k].value in ("&", "mut"):
                 k += 1
-            if k < len(signature) and path_at(signature, k, aliases)[0] == ("std", "process", "Command"):
+            if k >= len(signature):
+                continue
+            kind, _ = path_at(signature, k, aliases)
+            if kind == ("std", "process", "Command"):
                 process_variables.add(signature[j - 1].value)
+            elif kind[:1] == ("image",) and (kind[-1] in ("ImageReader", "Reader", "ImageDecoder") or "codecs" in kind):
+                image_readers[signature[j - 1].value] = kind
     for i, token in enumerate(ts):
         if i in skipped:
             continue
@@ -246,6 +251,8 @@ def calls(function, known=None, fields=None, methods=()):
                                   for k in range(statement, i) if ts[k].kind == "ident")
             if (i > 1 and ts[i - 2].value in process_variables) or process_builder:
                 path = ("std", "process", "Command", "spawn")
+        if method and i > 1 and ts[i - 2].value in image_readers:
+            path = (*image_readers[ts[i - 2].value], path[-1])
         receiver = receiver_path(ts, i - 2, matched, aliases) if method else ()
         builder = receiver == ("std", "thread", "Builder", "new")
         background = path == ("std", "thread", "spawn") or (
