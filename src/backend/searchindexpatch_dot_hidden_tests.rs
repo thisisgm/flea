@@ -60,6 +60,12 @@ fn dot_hidden_patch_updates_visible_flags_across_row_moves() {
     assert!(flag(&index, "sub/quiet.txt"));
     assert!(flag(&index, "sub/.hidden"));
 
+    // Dropping quiet.txt from sub/.hidden clears its rule-hidden flag in place.
+    d.file("sub/.hidden", ".hidden\n");
+    assert!(index.patch_dir(d.path(), Path::new("sub"), true, ""));
+    assert!(!flag(&index, "sub/quiet.txt"));
+    assert!(flag(&index, "sub/.hidden"));
+
     d.file("new.txt", "");
     d.file(".hidden", "new.txt\n");
     assert!(index.patch_dir(d.path(), Path::new(""), true, ""));
