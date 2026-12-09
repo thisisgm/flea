@@ -277,6 +277,7 @@
   "device.unconfirmed": "تعذّر التأكد من إخراج ⁨%1⁩؛ لا تفصله بعد.",
   "device.unlock.button": "فتح القفل",
   "device.unlock.cancel": "omarchy:shell.common.cancel",
+  "device.unlock.filevault": "لا يستطيع Flea فتح قفل FileVault، لذا افتح ⁨%1⁩ على جهاز Mac.",
   "device.unlock.failed": "تعذّر فتح قفل ⁨%1⁩.",
   "device.unlock.lock_failed": "فُصل ⁨%1⁩ لكن تعذّر قفله؛ أغلق ما يستخدمه.",
   "device.unlock.mount_failed": "فُتح قفل ⁨%1⁩ لكن تعذّر وصله.",

@@ -47,7 +47,7 @@ pub(crate) fn replace(
     true
 }
 
-pub(crate) fn erase(entry: &mut Entry, secret: &mut Secret, forward: bool) {
+pub(crate) fn erase(entry: &mut Entry, secret: &mut Secret, forward: bool) -> bool {
     if entry.selected.is_empty() {
         let cursor = entry.cursor();
         let to = if forward {
@@ -60,5 +60,5 @@ pub(crate) fn erase(entry: &mut Entry, secret: &mut Secret, forward: bool) {
         };
         entry.select_to(to);
     }
-    replace(entry, secret, None, "", false);
+    replace(entry, secret, None, "", false)
 }

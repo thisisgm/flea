@@ -341,6 +341,7 @@
   "device.menu.eject": "Eject",
   "device.menu.flash_image": "Flash Image",
   "device.unlock.cancel": "omarchy:shell.common.cancel",
+  "device.unlock.filevault": "Flea cannot unlock FileVault, so open %1 on a Mac.",
   "device.blocked": {
     "one": "%2 could not be ejected because %3 on the same drive is still mounted. Eject that instead.",
     "other": "%2 could not be ejected because %3 on the same drive are still mounted. Eject those instead."

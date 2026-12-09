@@ -237,6 +237,7 @@
   "device.unconfirmed": "Kunne ikke bekræfte, at %1 er skubbet ud. Vent med at frakoble det.",
   "device.unlock.button": "Lås op",
   "device.unlock.cancel": "omarchy:shell.common.cancel",
+  "device.unlock.filevault": "Flea kan ikke låse FileVault op, så åbn %1 på en Mac.",
   "device.unlock.failed": "%1 kunne ikke låses op.",
   "device.unlock.lock_failed": "%1 blev afmonteret, men kunne ikke låses. Luk det, der bruger det.",
   "device.unlock.mount_failed": "%1 blev låst op, men kunne ikke monteres.",

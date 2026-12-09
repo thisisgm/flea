@@ -365,6 +365,7 @@
   "device.menu.eject": "Díchuir",
   "device.menu.flash_image": "Scríobh íomhá dhiosca",
   "device.unlock.cancel": "omarchy:shell.common.cancel",
+  "device.unlock.filevault": "Ní féidir le Flea FileVault a dhíghlasáil, mar sin oscail %1 ar Mac.",
   "device.blocked": {
     "one": "Níorbh fhéidir %2 a dhíchur toisc go bhfuil %3 ar an tiomántán céanna feistithe fós. Díchuir é sin ina ionad.",
     "two": "Níorbh fhéidir %2 a dhíchur toisc go bhfuil %3 ar an tiomántán céanna feistithe fós. Díchuir iad sin ina ionad.",

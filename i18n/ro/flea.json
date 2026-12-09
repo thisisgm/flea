@@ -247,6 +247,7 @@
   "device.unconfirmed": "Nu s-a putut confirma ejectarea lui %1; nu îl deconecta încă.",
   "device.unlock.button": "Deblochează",
   "device.unlock.cancel": "omarchy:shell.common.cancel",
+  "device.unlock.filevault": "Flea nu poate debloca FileVault, așa că deschide %1 pe un Mac.",
   "device.unlock.failed": "%1 nu a putut fi deblocat.",
   "device.unlock.lock_failed": "%1 a fost demontat, dar nu a putut fi blocat; închide aplicațiile care îl folosesc.",
   "device.unlock.mount_failed": "%1 a fost deblocat, dar nu a putut fi montat.",

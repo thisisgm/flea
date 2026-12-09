@@ -86,10 +86,10 @@ fn smbpath_incomplete_address_opens_a_failed_card_from_the_path_bar(cx: &mut Tes
         assert_eq!(call(&shell, "pathBarOpen", &[], cx), "false");
         assert_eq!(
             call(&shell, "statusPrimary", &[], cx),
-            expected,
-            "{uri}: the footer repeats the failure"
+            "",
+            "{uri}: the footer waits while the repair card is open"
         );
-        assert_eq!(call(&shell, "statusError", &[], cx), "true");
+        assert_eq!(call(&shell, "statusError", &[], cx), "false");
         assert_eq!(recorder.mounts().len(), 1, "one connection attempt");
         assert!(drain(&mut lines[0])
             .iter()
@@ -112,6 +112,10 @@ fn smbpath_incomplete_address_opens_a_failed_card_from_the_path_bar(cx: &mut Tes
                 "repairing a typed address never saves it"
             );
         });
+        cx.simulate_keystrokes("escape");
+        frame(cx);
+        assert_eq!(call(&shell, "statusPrimary", &[], cx), expected, "{uri}");
+        assert_eq!(call(&shell, "statusError", &[], cx), "true");
     }
 }
 

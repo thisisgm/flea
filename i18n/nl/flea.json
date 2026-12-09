@@ -47,6 +47,7 @@
   "archive.cancel": "omarchy:shell.common.cancel",
   "card.cancel": "omarchy:shell.common.cancel",
   "device.unlock.cancel": "omarchy:shell.common.cancel",
+  "device.unlock.filevault": "Flea kan FileVault niet ontgrendelen, dus open %1 op een Mac.",
   "dialogs.file.cancel": "omarchy:shell.common.cancel",
   "dialogs.output.cancel": "omarchy:shell.common.cancel",
   "jobs.button.cancel": "omarchy:shell.common.cancel",

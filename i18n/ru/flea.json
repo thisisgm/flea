@@ -257,6 +257,7 @@
   "device.unconfirmed": "Не удалось подтвердить извлечение %1. Пока не отключайте его физически.",
   "device.unlock.button": "Разблокировать",
   "device.unlock.cancel": "omarchy:shell.common.cancel",
+  "device.unlock.filevault": "Flea не может разблокировать FileVault, поэтому откройте %1 на Mac.",
   "device.unlock.failed": "Не удалось разблокировать %1.",
   "device.unlock.lock_failed": "%1 отключён от файловой системы, но заблокировать его не удалось. Закройте программы, использующие его.",
   "device.unlock.mount_failed": "%1 разблокирован, но подключить его не удалось.",

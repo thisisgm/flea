@@ -346,6 +346,11 @@ impl Producer {
         self.model.borrow_mut().pointer_focus = true;
         self.cancel_rename(cx);
         match event.button {
+            // A FileVault row opens nothing and no menu could act on it: either press says why and leaves the cursor.
+            MouseButton::Left | MouseButton::Right if entry.cannot_unlock => {
+                self.queue(Event::Activate(entry));
+                cx.notify();
+            }
             MouseButton::Left if self.reorder_press(index, &entry, f32::from(event.position.y)) => {
                 cx.notify()
             }

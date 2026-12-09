@@ -22,6 +22,7 @@
   "dialogs.output.cancel": "omarchy:shell.common.cancel",
   "archive.cancel": "omarchy:shell.common.cancel",
   "device.unlock.cancel": "omarchy:shell.common.cancel",
+  "device.unlock.filevault": "Flea tidak dapat membuka kunci FileVault, jadi buka %1 di Mac.",
   "picker.portal.cancel": "omarchy:shell.common.cancel",
   "plugins.add.cancel": "omarchy:shell.common.cancel",
   "jobs.button.cancel": "omarchy:shell.common.cancel",

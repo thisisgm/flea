@@ -349,6 +349,8 @@ fn rail_row(entry: &RailEntry) -> places::RailEntry {
         device: entry.device.clone(),
         mounted: Some(entry.mounted),
         releasable: flea::ui_logic_device_rail::eject::releasable(entry),
+        cannot_unlock: entry.locked
+            && flea::ui_logic_device_rail::encrypted::cannot_unlock(&entry.fstype),
         size: entry.size,
         glyph: match entry.glyph.as_str() {
             "lock" => "lock",

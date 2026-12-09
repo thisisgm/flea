@@ -237,6 +237,7 @@
   "device.unconfirmed": "%1 chiqarilganini tasdiqlab boʻlmadi; hali uzmang.",
   "device.unlock.button": "Qulfni ochish",
   "device.unlock.cancel": "omarchy:shell.common.cancel",
+  "device.unlock.filevault": "Flea FileVault qulfini ocha olmaydi, shuning uchun %1 ni Mac kompyuterida oching.",
   "device.unlock.failed": "%1 qulfini ochib boʻlmadi.",
   "device.unlock.lock_failed": "%1 fayl tizimidan ajratildi, lekin qulflanmadi; uni ishlatayotgan dasturni yoping.",
   "device.unlock.mount_failed": "%1 qulfi ochildi, lekin ulanmay qoldi.",

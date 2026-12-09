@@ -237,6 +237,7 @@
   "device.unconfirmed": "%1 বের হয়েছে কি না নিশ্চিত করা যায়নি; এখনই সংযোগ খুলবেন না।",
   "device.unlock.button": "আনলক করুন",
   "device.unlock.cancel": "omarchy:shell.common.cancel",
+  "device.unlock.filevault": "Flea FileVault আনলক করতে পারে না, তাই %1 একটি Mac-এ খুলুন।",
   "device.unlock.failed": "%1 আনলক করা যায়নি।",
   "device.unlock.lock_failed": "%1 আনমাউন্ট হয়েছে তবে লক করা যায়নি; এটি ব্যবহার করছে এমন অ্যাপ বন্ধ করুন।",
   "device.unlock.mount_failed": "%1 আনলক হয়েছে তবে মাউন্ট করা যায়নি।",

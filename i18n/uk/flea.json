@@ -257,6 +257,7 @@
   "device.unconfirmed": "Не вдалося підтвердити витягнення %1; ще не від’єднуйте пристрій.",
   "device.unlock.button": "Розблокувати",
   "device.unlock.cancel": "omarchy:shell.common.cancel",
+  "device.unlock.filevault": "Flea не може розблокувати FileVault, тому відкрийте %1 на Mac.",
   "device.unlock.failed": "Не вдалося розблокувати %1.",
   "device.unlock.lock_failed": "%1 демонтовано, але не вдалося заблокувати; закрийте програми, що його використовують.",
   "device.unlock.mount_failed": "%1 розблоковано, але не вдалося змонтувати.",

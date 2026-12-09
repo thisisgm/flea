@@ -1,6 +1,9 @@
 //! The DEVICES half of the rail: one lsblk listing turned into disk and volume rows.
-use super::lsblk::{bytes, children, device_path, has, is_true, mount_of, mountpoints, parse_hex, parse_nodes, raw_name, text};
-use super::encrypted::is_container;
+use super::encrypted::{cannot_unlock, is_container};
+use super::lsblk::{
+    bytes, children, device_path, has, is_true, mount_of, mountpoints, parse_hex, parse_nodes,
+    raw_name, text,
+};
 use super::{Group, Kind, RailEntry};
 use crate::jsondoc::Json;
 
@@ -216,9 +219,10 @@ pub fn dedupe(rows: Vec<RailEntry>) -> Vec<RailEntry> {
     head
 }
 
-/// A crypto container leaf with nothing mounted on it.
+/// A crypto container leaf with nothing mounted on it, or a FileVault volume, which stays locked.
 pub fn is_locked_node(n: &Json) -> bool {
-    children(n).is_empty() && mount_of(n).is_empty() && is_container(&text(n, "fstype"))
+    let fs = text(n, "fstype");
+    children(n).is_empty() && mount_of(n).is_empty() && (is_container(&fs) || cannot_unlock(&fs))
 }
 
 fn browsable(n: &Json) -> bool {

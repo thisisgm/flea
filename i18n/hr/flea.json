@@ -247,6 +247,7 @@
   "device.unconfirmed": "Nije moguće potvrditi da je %1 izbačeno; još ne odspajajte uređaj.",
   "device.unlock.button": "Otključaj",
   "device.unlock.cancel": "omarchy:shell.common.cancel",
+  "device.unlock.filevault": "Flea ne može otključati FileVault, pa otvorite %1 na Macu.",
   "device.unlock.failed": "Nije moguće otključati %1.",
   "device.unlock.lock_failed": "%1 je odmontirano, ali ga nije moguće zaključati; zatvorite sve što ga koristi.",
   "device.unlock.mount_failed": "%1 je otključano, ali ga nije moguće montirati.",

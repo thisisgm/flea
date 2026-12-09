@@ -333,6 +333,7 @@
   "device.menu.eject": "Keluarkan",
   "device.menu.flash_image": "Tulis imej",
   "device.unlock.cancel": "omarchy:shell.common.cancel",
+  "device.unlock.filevault": "Flea tidak dapat membuka kunci FileVault, jadi buka %1 pada Mac.",
   "device.blocked": {
     "other": "%2 tidak dapat dikeluarkan kerana %3 pada pemacu yang sama masih dilekapkan. Keluarkan yang itu sebaliknya."
   },

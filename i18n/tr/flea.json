@@ -237,6 +237,7 @@
   "device.unconfirmed": "%1 çıkarıldı mı doğrulanamadı; henüz bağlantısını kesmeyin.",
   "device.unlock.button": "Kilidi aç",
   "device.unlock.cancel": "omarchy:shell.common.cancel",
+  "device.unlock.filevault": "Flea, FileVault kilidini açamaz; bu nedenle %1 birimini bir Mac'te açın.",
   "device.unlock.failed": "%1 kilidi açılamadı.",
   "device.unlock.lock_failed": "%1 ayrıldı ancak kilitlenemedi; onu kullanan uygulamaları kapatın.",
   "device.unlock.mount_failed": "%1 kilidi açıldı ancak bağlanamadı.",

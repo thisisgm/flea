@@ -247,6 +247,7 @@
   "device.unconfirmed": "Não foi possível confirmar a ejeção de %1; não desconecte ainda.",
   "device.unlock.button": "Desbloquear",
   "device.unlock.cancel": "omarchy:shell.common.cancel",
+  "device.unlock.filevault": "O Flea não consegue desbloquear o FileVault, então abra %1 em um Mac.",
   "device.unlock.failed": "Não foi possível desbloquear %1.",
   "device.unlock.lock_failed": "%1 foi desmontado, mas não foi possível bloqueá-lo; feche o que está usando o volume.",
   "device.unlock.mount_failed": "%1 foi desbloqueado, mas não foi possível montá-lo.",

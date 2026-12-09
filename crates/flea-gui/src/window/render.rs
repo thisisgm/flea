@@ -333,6 +333,7 @@ impl Render for Shell {
             );
         }
         self.sync_footer(geometry.status.width, cx);
+        self.sync_card_cover(cx);
         let paths = self.path_labels.clone();
         let status = self
             .trash_message()

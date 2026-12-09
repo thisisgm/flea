@@ -67,17 +67,17 @@ fn fix_fileops_2_refused_saved_connection_keeps_the_footer_line(cx: &mut TestApp
     );
     assert_eq!(
         read(&shell, "lastMessage", cx),
-        refused,
-        "the footer says it"
+        "",
+        "the footer waits while the card owns Escape"
     );
-    assert_eq!(read(&shell, "statusError", cx), "true");
+    assert_eq!(read(&shell, "statusError", cx), "false");
     cx.update(|_, cx| card.update(cx, |card, cx| card.close(cx)));
     frame(cx);
     assert!(!cx.update(|_, cx| card.read(cx).model.opened));
     assert_eq!(
         read(&shell, "statusPrimary", cx),
         refused,
-        "the line outlives the card"
+        "the deferred error appears after the card closes"
     );
     assert_eq!(read(&shell, "statusError", cx), "true");
     shell.update(cx, |shell, _| shell.stop_for_app_quit());

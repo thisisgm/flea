@@ -109,11 +109,8 @@ fn gcomp_operations_first_submission_settles_queued_modal_after_backend_failure(
     cx.update(|cx| cx.set_global(Probe(Rc::clone(&probe))));
     drop(first_lines);
     visual.simulate_keystrokes("enter");
-    assert_eq!(
-        call(&mut cx, handle, "lastMessage"),
-        Reply::value("The backend stopped accepting requests")
-    );
-    assert_eq!(call(&mut cx, handle, "statusError"), Reply::value("true"));
+    assert_eq!(call(&mut cx, handle, "lastMessage"), Reply::value(""));
+    assert_eq!(call(&mut cx, handle, "statusError"), Reply::value("false"));
     assert_eq!(
         json(&mut cx, handle, "statusActivityState")
             .get("errors")
@@ -134,8 +131,17 @@ fn gcomp_operations_first_submission_settles_queued_modal_after_backend_failure(
         overlay.drawn_dialog(),
         Some(Dialog::Delete { .. })
     )));
-    edit(&mut cx, handle, |shell, _, cx| {
+    edit(&mut cx, handle, |shell, _, _| {
         assert_eq!(shell.overlay.as_ref(), Some(&second));
+    });
+    visual.simulate_keystrokes("escape");
+    frame(&mut cx, handle);
+    assert_eq!(
+        call(&mut cx, handle, "lastMessage"),
+        Reply::value("The backend stopped accepting requests")
+    );
+    assert_eq!(call(&mut cx, handle, "statusError"), Reply::value("true"));
+    edit(&mut cx, handle, |shell, _, cx| {
         let footer = shell.surfaces[0].footer.as_ref().unwrap().read(cx);
         let line = footer.line.read(cx);
         let primary = line

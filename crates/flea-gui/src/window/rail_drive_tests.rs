@@ -369,3 +369,6 @@ fn raildrive_rail_icon_size_answers_the_token(cx: &mut TestAppContext) {
         .expect("railIconSize token is numeric");
     assert_eq!(token_size, size);
 }
+
+#[path = "rail_filevault_tests.rs"]
+mod filevault;

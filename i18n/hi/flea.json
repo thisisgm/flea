@@ -237,6 +237,7 @@
   "device.unconfirmed": "%1 के बाहर निकलने की पुष्टि नहीं हो सकी; अभी इसे अलग न करें।",
   "device.unlock.button": "अनलॉक करें",
   "device.unlock.cancel": "omarchy:shell.common.cancel",
+  "device.unlock.filevault": "Flea FileVault को अनलॉक नहीं कर सकता, इसलिए %1 को Mac पर खोलें।",
   "device.unlock.failed": "%1 अनलॉक नहीं किया जा सका।",
   "device.unlock.lock_failed": "%1 अनमाउंट हुआ लेकिन लॉक नहीं हो सका; इसका उपयोग करने वाले प्रोग्राम बंद करें।",
   "device.unlock.mount_failed": "%1 अनलॉक हुआ लेकिन माउंट नहीं हो सका।",

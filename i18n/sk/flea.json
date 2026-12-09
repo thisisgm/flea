@@ -247,6 +247,7 @@
   "device.unconfirmed": "Nepodarilo sa potvrdiť vysunutie %1. Zatiaľ ho neodpájajte.",
   "device.unlock.button": "Odomknúť",
   "device.unlock.cancel": "omarchy:shell.common.cancel",
+  "device.unlock.filevault": "Flea nedokáže odomknúť FileVault, preto %1 otvorte na Macu.",
   "device.unlock.failed": "%1 sa nepodarilo odomknúť.",
   "device.unlock.lock_failed": "%1 bolo odpojené, ale nepodarilo sa ho zamknúť. Zatvorte aplikácie, ktoré ho používajú.",
   "device.unlock.mount_failed": "%1 bolo odomknuté, ale nepodarilo sa ho pripojiť.",

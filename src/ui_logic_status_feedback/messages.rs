@@ -5,6 +5,7 @@ use super::status::{
 };
 mod arm;
 mod clock;
+mod cover;
 mod line;
 pub use line::Line;
 
@@ -53,6 +54,8 @@ pub struct Messages {
     retry_line: String,
     /// The three edges the notice clock follows: an error drawn, a sticky line, a running search.
     edges: (bool, bool, bool),
+    /// A card that esc closes stands over the strip (cover.rs).
+    covered: bool,
 }
 
 impl Messages {
@@ -98,6 +101,9 @@ impl Messages {
     }
 
     pub fn shown(&self) -> Shown {
+        if self.covered {
+            return self.shown_under_card();
+        }
         transient_of(&self.errors, &self.notice, &self.prompt, self.arm_live())
     }
 

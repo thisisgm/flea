@@ -8,7 +8,9 @@ use crate::g2::file_ops::glyph::Tracked;
 use crate::g2::status_feedback::caption::{heading_for, tracking_for};
 use flea::i18n::I18n;
 use flea::ui_logic_device_rail::unlock::{subtitle, title};
-use gpui::{div, prelude::*, px, App, ClickEvent, FontWeight, Hsla, SharedString, Window};
+use gpui::{
+    div, prelude::*, px, relative, App, ClickEvent, FontWeight, Hsla, SharedString, Window,
+};
 
 /// The card's own width on the board, narrowed only by a narrow window.
 pub const CARD_WIDTH: f32 = 448.;
@@ -126,6 +128,8 @@ pub(super) fn card_with_input(
         .border_color(ink.frame)
         .rounded(px(ink.radius))
         .text_color(ink.foreground)
+        // The board's 1.2 line, as the archive cards set it; GPUI's own default stands the title and drive line taller.
+        .line_height(relative(1.2))
         .child(
             div()
                 .flex()

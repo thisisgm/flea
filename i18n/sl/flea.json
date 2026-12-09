@@ -257,6 +257,7 @@
   "device.unconfirmed": "Ni bilo mogoče potrditi izmeta %1; ne odklopite ga še iz računalnika.",
   "device.unlock.button": "Odkleni",
   "device.unlock.cancel": "omarchy:shell.common.cancel",
+  "device.unlock.filevault": "Flea ne more odkleniti FileVault, zato odprite %1 na Macu.",
   "device.unlock.failed": "%1 ni bilo mogoče odkleniti.",
   "device.unlock.lock_failed": "%1 je odklopljen, vendar ga ni bilo mogoče zakleniti; zaprite programe, ki ga uporabljajo.",
   "device.unlock.mount_failed": "%1 je odklenjen, vendar ga ni bilo mogoče priklopiti.",

@@ -247,6 +247,7 @@
   "device.unconfirmed": "Nepavyko patvirtinti, kad %1 išstumtas. Dar neatjunkite jo.",
   "device.unlock.button": "Atrakinti",
   "device.unlock.cancel": "omarchy:shell.common.cancel",
+  "device.unlock.filevault": "Flea negali atrakinti FileVault, todėl %1 atidarykite „Mac“ kompiuteryje.",
   "device.unlock.failed": "Nepavyko atrakinti %1.",
   "device.unlock.lock_failed": "%1 atjungtas nuo failų sistemos, bet nepavyko jo užrakinti. Uždarykite tai, kas jį naudoja.",
   "device.unlock.mount_failed": "%1 atrakintas, bet nepavyko jo prijungti.",

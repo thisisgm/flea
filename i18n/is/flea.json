@@ -237,6 +237,7 @@
   "device.unconfirmed": "Ekki tókst að staðfesta að %1 væri kastað út; ekki aftengja það strax.",
   "device.unlock.button": "Aflæsa",
   "device.unlock.cancel": "omarchy:shell.common.cancel",
+  "device.unlock.filevault": "Flea getur ekki aflæst FileVault, svo opnaðu %1 á Mac.",
   "device.unlock.failed": "Ekki tókst að aflæsa %1.",
   "device.unlock.lock_failed": "%1 var aftengt en ekki tókst að læsa því; lokaðu því sem notar það.",
   "device.unlock.mount_failed": "%1 var aflæst en ekki tókst að tengja það við skráakerfið.",

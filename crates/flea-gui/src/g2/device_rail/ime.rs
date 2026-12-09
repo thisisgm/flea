@@ -61,6 +61,14 @@ impl UnlockView {
     fn changed_input(&mut self, cx: &mut Context<Self>) {
         self.refresh(cx);
     }
+    fn pointer_index(&self, x: Pixels) -> usize {
+        let left = self
+            .drawn
+            .borrow()
+            .bounds
+            .map_or(gpui::px(0.), |b| b.left());
+        crate::g2::file_ops::field_view::index(self, x - left)
+    }
     pub(super) fn private_key(
         &mut self,
         event: &KeyDownEvent,
@@ -99,8 +107,11 @@ impl UnlockView {
                         entry.move_to(to);
                     }
                 }
+                // An erase is an edit: a refused try's frame and sentence clear, as typing clears them.
                 "backspace" | "delete" if !command && !held.alt => {
-                    private_entry::erase(entry, &mut field.text, key == "delete")
+                    if field.erase(key == "delete") {
+                        card.edited();
+                    }
                 }
                 "a" if command => entry.select_all(),
                 "c" | "x" if command => {}
@@ -151,20 +162,21 @@ impl FieldView for UnlockView {
             .as_ref()
             .map_or(0, |card| card.field.held_mask)
     }
+    fn field_revealed(&self) -> bool {
+        self.host
+            .card
+            .as_ref()
+            .is_some_and(|card| card.field.revealed)
+    }
+    fn field_shown(&self) -> Option<&str> {
+        self.host.card.as_ref().and_then(|card| card.field.shown())
+    }
     fn field_press(&mut self, event: &MouseDownEvent, _: &mut Window, cx: &mut Context<Self>) {
         if let Some(card) = &mut self.host.card {
             card.focus = Some(Part::Field);
         }
         self.sync_input();
-        let drawn = self.drawn.borrow();
-        let left = drawn.bounds.map_or(gpui::px(0.), |b| b.left());
-        let entry = &self.host.card.as_ref().unwrap().field.entry;
-        let at = entry.from_display(
-            drawn
-                .line
-                .index_for(event.position.x - left + drawn.line.scroll),
-        );
-        drop(drawn);
+        let at = self.pointer_index(event.position.x);
         let entry = &mut self.host.card.as_mut().unwrap().field.entry;
         if event.click_count > 1 {
             entry.select_all();
@@ -180,15 +192,7 @@ impl FieldView for UnlockView {
         if event.pressed_button != Some(gpui::MouseButton::Left) {
             return;
         }
-        let drawn = self.drawn.borrow();
-        let left = drawn.bounds.map_or(gpui::px(0.), |b| b.left());
-        let entry = &self.host.card.as_ref().unwrap().field.entry;
-        let at = entry.from_display(
-            drawn
-                .line
-                .index_for(event.position.x - left + drawn.line.scroll),
-        );
-        drop(drawn);
+        let at = self.pointer_index(event.position.x);
         self.host.card.as_mut().unwrap().field.entry.select_to(at);
         cx.notify();
     }

@@ -237,6 +237,7 @@
   "device.unconfirmed": "Haikuweza kuthibitisha kuwa %1 imetolewa kwa usalama; usiichomoe bado.",
   "device.unlock.button": "Fungua kufuli",
   "device.unlock.cancel": "omarchy:shell.common.cancel",
+  "device.unlock.filevault": "Flea haiwezi kufungua kufuli ya FileVault, kwa hivyo fungua %1 kwenye Mac.",
   "device.unlock.failed": "Kufuli ya %1 haikuweza kufunguliwa.",
   "device.unlock.lock_failed": "Upachikaji wa %1 umeondolewa lakini haikuweza kufungwa; funga kinachoitumia.",
   "device.unlock.mount_failed": "Kufuli ya %1 imefunguliwa lakini haikuweza kupachikwa.",
