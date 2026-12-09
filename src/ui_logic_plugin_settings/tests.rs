@@ -296,4 +296,36 @@ fn plugin_when_under_checks_all_paths_against_the_resolved_roots() {
     let unset = super::contributions::menu_actions_with_settings(&manifest, &settings("")).unwrap();
     assert!(plugins::eligible(&unset, true, &[], "/drop").is_empty());
     assert_eq!(plugins::eligible(&unset, true, &[], "/srv/shared").len(), 1);
+
+    let choice_raw = CHECKSUMS
+        .replace(
+            r#""label":"Verify Checksum"#,
+            r#""menus":["background"],"label":"Verify Checksum"#,
+        )
+        .replace(
+            r#""minItems":1"#,
+            r#""minItems":0,"under":[{"setting":"sum"}]"#,
+        )
+        .replace(r#""sha256""#, r#""/srv/a""#)
+        .replace(r#""sha1""#, r#""/srv/b""#);
+    let choice_manifest = manifest::parse(&choice_raw, false).unwrap();
+    let default_settings = schema::settings(&choice_manifest.schema, None);
+    let default_actions =
+        super::contributions::menu_actions_with_settings(&choice_manifest, &default_settings)
+            .unwrap();
+    assert_eq!(
+        plugins::eligible(&default_actions, true, &[], "/srv/a/sub").len(),
+        1
+    );
+    assert!(plugins::eligible(&default_actions, true, &[], "/srv/b/sub").is_empty());
+    let choice_actions = super::contributions::menu_actions_with_settings(
+        &choice_manifest,
+        &[("sum".into(), Value::Choice("/srv/b".into()))],
+    )
+    .unwrap();
+    assert_eq!(
+        plugins::eligible(&choice_actions, true, &[], "/srv/b/sub").len(),
+        1
+    );
+    assert!(plugins::eligible(&choice_actions, true, &[], "/srv/a/sub").is_empty());
 }
