@@ -1,7 +1,19 @@
 //! A complete answer publishes once; an in-place update retains the viewport.
 use super::*;
 
+// The GUI holds a window of rows, so use the old listing's total to identify large folders.
+const TRIM_MIN_ROWS: usize = 10_000;
+
 impl Pane {
+    pub(super) fn replace_listing(&mut self, held: Rc<Held>) {
+        let previous = std::mem::replace(&mut self.held, held);
+        let trim = previous.total >= TRIM_MIN_ROWS;
+        drop(previous);
+        if trim {
+            crate::heap_trim::give_back();
+        }
+    }
+
     /// A retained viewport needs its bounded replacement before any new numbering is published.
     pub(crate) fn retained_window(&self) -> Option<(usize, usize)> {
         if !self.swap.retains_rows() {
@@ -65,7 +77,7 @@ impl Pane {
             self.cursor = held.start;
             self.scroll_y = held.start as f32 * self.row_height;
         }
-        self.held = Rc::new(held);
+        self.replace_listing(Rc::new(held));
         self.scroll_by(0.);
         self.requests.initial_first = Some((self.scroll_y / self.row_height).floor() as usize);
         self.swap.counters.commits += 1;
@@ -125,7 +137,7 @@ impl Pane {
             search: pending.options.search,
             ..State::default()
         };
-        self.held = Rc::new(held);
+        self.replace_listing(Rc::new(held));
         self.scroll_by(0.);
         self.requests.initial_first = Some((self.scroll_y / self.row_height).floor() as usize);
         self.swap.counters.commits += 1;
@@ -138,3 +150,42 @@ impl Pane {
 #[cfg(test)]
 #[path = "pane_filter_barrier_tests.rs"]
 mod filter_barrier_tests;
+
+#[cfg(test)]
+#[test]
+fn pane_trims_only_when_replacing_a_large_listing() {
+    let calls = crate::heap_trim::calls();
+    for total in [TRIM_MIN_ROWS - 1, TRIM_MIN_ROWS, 100_000] {
+        let mut pane = Pane::new("/old".into(), 620.);
+        let land = |pane: &mut Pane, path: &str, total: usize, listing| {
+            assert!(!pane
+                .receive_at(
+                    Reply::Listed {
+                        path: path.into(),
+                        total
+                    },
+                    1
+                )
+                .unwrap());
+            assert!(pane
+                .receive_at(
+                    Reply::Rows {
+                        start: 0,
+                        rows: vec![RowFacts::default(); total.min(pane.first_count())],
+                        listing,
+                    },
+                    1,
+                )
+                .unwrap());
+        };
+        land(&mut pane, "/old", total, 1);
+        let before = crate::heap_trim::calls();
+        assert!(pane.begin("/next".into(), Options::default(), 1));
+        land(&mut pane, "/next", 0, 2);
+        assert_eq!(
+            crate::heap_trim::calls() - before,
+            usize::from(total >= TRIM_MIN_ROWS)
+        );
+    }
+    assert_eq!(crate::heap_trim::calls() - calls, 2);
+}

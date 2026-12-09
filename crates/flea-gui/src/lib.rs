@@ -16,6 +16,7 @@ mod font_gate;
 pub mod g2;
 pub(crate) mod gif_clock;
 pub mod grid;
+mod heap_trim;
 pub mod input;
 pub mod ipc;
 pub mod leaf;

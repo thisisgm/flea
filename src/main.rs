@@ -8,9 +8,10 @@ mod claims;
 mod clip;
 mod defaults;
 mod desktopid;
-use flea::error;
+use flea::{error, heap};
 mod gui;
-mod heap;
+#[cfg(test)]
+mod heap_tests;
 mod hyprkeys;
 // Tests swap in a catalog module that also carries the fixture catalogs.
 #[cfg(not(test))]

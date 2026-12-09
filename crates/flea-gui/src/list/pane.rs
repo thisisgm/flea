@@ -279,7 +279,7 @@ impl Pane {
 
     fn clear_rows(&mut self) {
         self.scroll_extent = None;
-        self.held = Rc::default();
+        self.replace_listing(Rc::default());
         self.cursor = 0;
         self.scroll_y = 0.;
         self.state = State::default();

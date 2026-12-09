@@ -45,16 +45,15 @@ impl QuickLook {
     }
 
     pub(super) fn finish_close(&mut self, cx: &mut Context<Self>) {
+        let Some(subject) = self.closing.take() else {
+            return;
+        };
         self.close_task = None;
         self.doc_watch = None;
-        if let Some(doc) = self
-            .closing
-            .take()
-            .and_then(|subject| subject.body.doc().cloned())
-            .filter(|doc| self.kept != Some(doc.id()))
-        {
+        if let Some(doc) = subject.body.doc().filter(|doc| self.kept != Some(doc.id())) {
             doc.close(cx);
         }
+        drop(subject);
         self.ground.reset();
         self.release_held(cx);
         self.retire_svg(cx);
@@ -69,5 +68,53 @@ impl QuickLook {
         self.pressed = None;
         self.chrome_armed = false;
         self.scroll = Scroll::default();
+        Self::trim_after_close(cx);
     }
+
+    pub(super) fn trim_after_close(cx: &mut Context<Self>) {
+        // Run after the queued retirement of the card's raster.
+        cx.defer(|_| crate::heap_trim::give_back());
+    }
+}
+
+#[cfg(test)]
+#[gpui::test]
+fn quick_look_trims_once_after_the_closing_subject_is_released(cx: &mut gpui::TestAppContext) {
+    use gpui::AppContext as _;
+
+    let look = cx.new(|_| QuickLook::new(std::sync::Arc::new(crate::test_catalogs::english())));
+    let calls = crate::heap_trim::calls();
+    look.update(cx, |look, cx| look.close(cx));
+    assert_eq!(crate::heap_trim::calls(), calls);
+
+    look.update(cx, |look, cx| {
+        look.open(
+            Subject {
+                name: "notes.txt".into(),
+                icon: "text-plain".into(),
+                mode: 0o100644,
+                state: State::Text,
+                shape: Shape::unknown(State::Text),
+                body: Body::Text {
+                    lines: vec!["a preview".into()],
+                    count: String::new(),
+                },
+            },
+            true,
+            cx,
+        );
+        look.close(cx);
+        assert!(look.closing.is_some());
+        look.close(cx);
+    });
+    assert_eq!(crate::heap_trim::calls(), calls);
+    cx.run_until_parked();
+    cx.executor().advance_clock(Duration::from_millis(
+        flea::ui_logic_status_feedback::CLOSE_MS,
+    ));
+    cx.run_until_parked();
+    look.read_with(cx, |look, _| assert!(!look.visible()));
+    assert_eq!(crate::heap_trim::calls(), calls + 1);
+    look.update(cx, |look, cx| look.close(cx));
+    assert_eq!(crate::heap_trim::calls(), calls + 1);
 }
