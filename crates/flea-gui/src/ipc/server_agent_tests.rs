@@ -34,10 +34,13 @@ fn code(text: &str) -> i32 {
 }
 
 fn assert_closed(socket: &mut BufReader<UnixStream>) {
-    match socket.read(&mut [0]) {
-        Ok(0) => (),
-        Err(error) if error.kind() == io::ErrorKind::ConnectionReset => (),
-        result => panic!("expected the peer to close, got {result:?}"),
+    loop {
+        match socket.read(&mut [0]) {
+            Ok(0) => return,
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+            Err(error) if error.kind() == io::ErrorKind::ConnectionReset => return,
+            result => panic!("expected the peer to close, got {result:?}"),
+        }
     }
 }
 
