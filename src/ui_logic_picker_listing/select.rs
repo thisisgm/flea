@@ -14,8 +14,14 @@ pub fn same_tap(first_path: &str, row_path: &str) -> bool {
     !row_path.is_empty() && row_path == first_path
 }
 
-// Sample: same-tap answers MarkAccept; rebuilt lists never retarget.
-pub fn double_action(mode: &str, multiple: bool, directory_req: bool, is_dir: bool, marked: bool, same: bool) -> DoubleAction {
+// Sample: same-tap answers MarkAccept for one file or several (#570); rebuilt lists never retarget.
+pub fn double_action(
+    mode: &str,
+    directory_req: bool,
+    is_dir: bool,
+    marked: bool,
+    same: bool,
+) -> DoubleAction {
     if is_dir {
         return DoubleAction::Open;
     }
@@ -24,9 +30,6 @@ pub fn double_action(mode: &str, multiple: bool, directory_req: bool, is_dir: bo
     }
     if !same {
         return DoubleAction::None;
-    }
-    if multiple {
-        return DoubleAction::Mark;
     }
     if marked {
         DoubleAction::Accept
@@ -47,7 +50,12 @@ pub fn activates(action: &str, key: i32, ret: i32, enter: i32) -> bool {
 }
 
 // Skipped note: one plural key; "and N more" its own.
-pub fn skipped_note(i18n: &I18n, selected: usize, total: usize, skipped: &[(&str, &str)]) -> String {
+pub fn skipped_note(
+    i18n: &I18n,
+    selected: usize,
+    total: usize,
+    skipped: &[(&str, &str)],
+) -> String {
     let Some((first_path, first_why)) = skipped.first() else {
         return String::new();
     };
@@ -61,6 +69,12 @@ pub fn skipped_note(i18n: &I18n, selected: usize, total: usize, skipped: &[(&str
     i18n.trn_args(
         "picker.browser.skipped",
         skipped.len() as i64,
-        &[&count(selected), &count(total), first_path, first_why, &tail],
+        &[
+            &count(selected),
+            &count(total),
+            first_path,
+            first_why,
+            &tail,
+        ],
     )
 }

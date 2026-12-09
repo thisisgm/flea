@@ -11,16 +11,39 @@ fn same_tap_names_the_file_never_another_row() {
 
 #[test]
 fn double_clicks_keep_their_mode_rules() {
-    assert_eq!(double_action("open", false, false, true, false, true), DoubleAction::Open);
-    assert_eq!(double_action("open", false, false, false, false, true), DoubleAction::MarkAccept);
-    assert_eq!(double_action("open", false, false, false, true, true), DoubleAction::Accept);
-    assert_eq!(double_action("open", true, false, false, false, true), DoubleAction::Mark);
-    assert_eq!(double_action("open", true, false, false, true, true), DoubleAction::Mark);
+    assert_eq!(
+        double_action("open", false, true, false, true),
+        DoubleAction::Open
+    );
+    assert_eq!(
+        double_action("open", false, false, false, true),
+        DoubleAction::MarkAccept
+    );
+    assert_eq!(
+        double_action("open", false, false, true, true),
+        DoubleAction::Accept
+    );
     // A rebuilt list between taps never retargets.
-    assert_eq!(double_action("open", false, false, false, false, false), DoubleAction::None);
-    assert_eq!(double_action("save", false, false, false, false, true), DoubleAction::None);
-    assert_eq!(double_action("open", false, true, false, false, true), DoubleAction::None);
-    assert_eq!(double_action("savefiles", false, false, false, false, true), DoubleAction::None);
+    assert_eq!(
+        double_action("open", false, false, false, false),
+        DoubleAction::None
+    );
+    assert_eq!(
+        double_action("save", false, false, false, true),
+        DoubleAction::None
+    );
+    assert_eq!(
+        double_action("open", true, false, false, true),
+        DoubleAction::None
+    );
+    assert_eq!(
+        double_action("open", true, true, false, true),
+        DoubleAction::Open
+    );
+    assert_eq!(
+        double_action("savefiles", false, false, false, true),
+        DoubleAction::None
+    );
 }
 
 #[test]
@@ -40,7 +63,16 @@ fn the_skipped_selection_uses_the_singular_and_plural_templates() {
         "Selected 2 of 3. 1 was left out: /a/gone.txt (deleted)."
     );
     assert_eq!(
-        skipped_note(&i18n, 2, 5, &[("/a/gone.txt", "deleted"), ("/a/other.txt", "moved"), ("/a/more.txt", "gone")]),
+        skipped_note(
+            &i18n,
+            2,
+            5,
+            &[
+                ("/a/gone.txt", "deleted"),
+                ("/a/other.txt", "moved"),
+                ("/a/more.txt", "gone")
+            ]
+        ),
         "Selected 2 of 5. 3 were left out: /a/gone.txt (deleted) and 2 more."
     );
     assert_eq!(skipped_note(&i18n, 2, 2, &[]), "");
@@ -54,5 +86,8 @@ fn the_skipped_note_is_one_cardinal_plural_key_not_two_keys() {
         "picker.browser.skipped_one",
         "no second singular key exists"
     );
-    assert_ne!(i18n.trn("picker.browser.skipped", 1), i18n.trn("picker.browser.skipped", 2));
+    assert_ne!(
+        i18n.trn("picker.browser.skipped", 1),
+        i18n.trn("picker.browser.skipped", 2)
+    );
 }
