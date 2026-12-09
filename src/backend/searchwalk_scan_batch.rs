@@ -30,8 +30,15 @@ struct Opened {
 }
 
 impl BatchReader<'_, '_> {
-    pub(super) fn scan(&self, pending: &mut Vec<Queued>, mut scanned: impl FnMut(Scanned)) {
+    pub(super) fn scan<T>(
+        &self,
+        pending: &mut Vec<Queued>,
+        output: &mut T,
+        mut scanned: impl FnMut(&mut T, Scanned),
+        mut flush: impl FnMut(&mut T),
+    ) {
         let mut local = Vec::with_capacity(pending.len());
+        let mut remote = Vec::new();
         for (dir, parent) in pending.drain(..) {
             if self.cancelled() {
                 return;
@@ -39,20 +46,8 @@ impl BatchReader<'_, '_> {
             if dir != self.root && self.reader.skip_mount(&dir) {
                 continue;
             }
-            let class = self.reader.class(&dir, parent.as_ref());
-            if class.is_some() {
-                if let Some(read) = scan_classed(
-                    self.index,
-                    self.root,
-                    &dir,
-                    class,
-                    self.hidden,
-                    true,
-                    self.reader,
-                    self.probes,
-                ) {
-                    scanned(read);
-                }
+            if let Some(class) = self.reader.class(&dir, parent.as_ref()) {
+                remote.push((dir, class));
             } else if let Some(dir) = self.open(dir) {
                 local.push(dir);
             }
@@ -70,7 +65,29 @@ impl BatchReader<'_, '_> {
             if self.cancelled() {
                 return;
             }
-            scanned(self.read(dir));
+            scanned(output, self.read(dir));
+        }
+        if !remote.is_empty() {
+            // Make even a short local batch visible before a remote read can block.
+            flush(output);
+        }
+        for (dir, class) in remote {
+            if self.cancelled() {
+                return;
+            }
+            if let Some(read) = scan_classed(
+                self.index,
+                self.root,
+                &dir,
+                Some(class),
+                self.hidden,
+                true,
+                self.reader,
+                self.probes,
+            ) {
+                scanned(output, read);
+                flush(output);
+            }
         }
     }
 

@@ -55,9 +55,13 @@ pub(super) fn walk_workers(
 
 fn worker(reader: &BatchReader<'_, '_>, queue: &Queue<Queued>) -> usize {
     let mut pending = Vec::with_capacity(BATCH_DIRS);
-    let mut scanned = Vec::with_capacity(BATCH_DIRS);
-    let mut children = Vec::new();
-    let mut dirs = 0;
+    let mut output = BatchOutput {
+        reader,
+        scanned: Vec::with_capacity(BATCH_DIRS),
+        children: Vec::new(),
+        dirs: 0,
+        rows: 0,
+    };
     loop {
         let limit = if reader.probes.indexed.load(Ordering::Relaxed) < EARLY_ROWS {
             1
@@ -65,19 +69,39 @@ fn worker(reader: &BatchReader<'_, '_>, queue: &Queue<Queued>) -> usize {
             BATCH_DIRS
         };
         if !queue.take(&mut pending, limit, &reader.probes.cancel) {
-            return dirs;
+            return output.dirs;
         }
-        let mut rows = 0;
-        reader.scan(&mut pending, |read| {
-            rows += read.len();
-            scanned.push(read);
-            if rows >= BATCH_ROWS {
-                dirs += publish(reader, &mut scanned, &mut children);
-                rows = 0;
-            }
-        });
-        dirs += publish(reader, &mut scanned, &mut children);
-        queue.complete(&mut children);
+        reader.scan(
+            &mut pending,
+            &mut output,
+            BatchOutput::scanned,
+            BatchOutput::flush,
+        );
+        output.flush();
+        queue.complete(&mut output.children);
+    }
+}
+
+struct BatchOutput<'a, 'reader, 'mounts> {
+    reader: &'a BatchReader<'reader, 'mounts>,
+    scanned: Vec<Scanned>,
+    children: Vec<Queued>,
+    dirs: usize,
+    rows: usize,
+}
+
+impl BatchOutput<'_, '_, '_> {
+    fn scanned(&mut self, read: Scanned) {
+        self.rows += read.len();
+        self.scanned.push(read);
+        if self.rows >= BATCH_ROWS {
+            self.flush();
+        }
+    }
+
+    fn flush(&mut self) {
+        self.dirs += publish(self.reader, &mut self.scanned, &mut self.children);
+        self.rows = 0;
     }
 }
 
