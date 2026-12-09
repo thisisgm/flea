@@ -1,3 +1,4 @@
+use crate::backend::searchindex::Rows;
 use super::*;
 use crate::backend::searchmatch::{Matcher, tests::reference};
 use std::sync::atomic::Ordering;
@@ -19,7 +20,7 @@ fn l_search_tail_resolved_bounds_equal_independent_raw_path_oracle() {
         expected.sort_by(|a, b| rank_cmp(&index, a, b));
         for window in [0, 1, 3, 350] {
             let matcher = Matcher::deferred(query);
-            let mut head = score_cached(&matcher, &rows, &index, &mut scratch);
+            let mut head = score_cached(&matcher, Rows::Subset(&rows), &index, &mut scratch);
             let mut tail = resolve_head(&matcher, &index, &mut scratch, &mut head, window);
             resolve(&matcher, &index, &mut scratch, &mut tail);
             head.extend(tail);
@@ -39,7 +40,7 @@ fn l_search_tail_slash_terminated_queries_reuse_the_completed_parent() {
         let mut scratch = QueryScratch::default();
         scratch.pinned_cores = Some(2);
         let matcher = Matcher::deferred("abc/");
-        let mut head = score_cached(&matcher, &rows, &index, &mut scratch);
+        let mut head = score_cached(&matcher, Rows::Subset(&rows), &index, &mut scratch);
         assert_eq!(head.len(), rows.len());
         index.path_dp.store(0, Ordering::Relaxed);
         let tail = resolve_head(&matcher, &index, &mut scratch, &mut head, 350);
@@ -170,7 +171,7 @@ fn search_resolve_splits_pending_rows_across_threads_and_matches_each_row_alone(
     let rows: Vec<_> = (0..index.len()).collect();
     let mut scratch = QueryScratch::default();
     scratch.pinned_cores = Some(WALK_THREADS);
-    let hits = score_cached(&matcher, &rows, &index, &mut scratch);
+    let hits = score_cached(&matcher, Rows::Subset(&rows), &index, &mut scratch);
     let marked = |marker| hits.iter().filter(|hit| hit.0 == marker).count();
     assert_eq!((marked(PENDING_NAME), marked(PENDING_PATH)), (2001, 1000), "the fixture marks every row for the DP");
     let resolved: Vec<_> = rows.iter().map(|&row| (NAME, row)).collect();

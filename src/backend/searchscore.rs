@@ -8,12 +8,35 @@ use crate::backend::searchbits;
 mod scratch;
 pub(crate) use scratch::QueryScratch;
 
-#[cfg(test)]
-pub(crate) fn score_all(matcher: &Matcher, rows: &[usize], index: &Index) -> Vec<(i32, usize)> {
-    score_cached(matcher, rows, index, &mut QueryScratch::default())
+#[derive(Clone, Copy)]
+pub(crate) enum Rows<'a> {
+    All(usize),
+    Subset(&'a [usize]),
 }
 
-pub(crate) fn score_cached(matcher: &Matcher, rows: &[usize], index: &Index, scratch: &mut QueryScratch) -> Vec<(i32, usize)> {
+impl<'a> Rows<'a> {
+    pub(crate) fn len(self) -> usize {
+        match self {
+            Self::All(len) => len,
+            Self::Subset(rows) => rows.len(),
+        }
+    }
+
+    fn iter(self, chunk: std::ops::Range<usize>) -> impl Iterator<Item = usize> + 'a {
+        let (range, subset) = match self {
+            Self::All(_) => (chunk, &[][..]),
+            Self::Subset(rows) => (0..0, &rows[chunk]),
+        };
+        range.chain(subset.iter().copied())
+    }
+}
+
+#[cfg(test)]
+pub(crate) fn score_all(matcher: &Matcher, rows: &[usize], index: &Index) -> Vec<(i32, usize)> {
+    score_cached(matcher, Rows::Subset(rows), index, &mut QueryScratch::default())
+}
+
+pub(crate) fn score_cached(matcher: &Matcher, rows: Rows<'_>, index: &Index, scratch: &mut QueryScratch) -> Vec<(i32, usize)> {
     #[cfg(test)]
     for counter in [&index.names_scored, &index.dirs_scored, &index.paths_scored] {
         counter.store(0, std::sync::atomic::Ordering::Relaxed);
@@ -26,7 +49,7 @@ pub(crate) fn score_cached(matcher: &Matcher, rows: &[usize], index: &Index, scr
 }
 
 // Pass 1, with typo work only when no basename holds the query exactly, as prefix or at a word start; true when hits hold every typo match.
-pub(crate) fn score_shown(matcher: &Matcher, rows: &[usize], index: &Index, scratch: &mut QueryScratch) -> (Vec<(i32, usize)>, bool) {
+pub(crate) fn score_shown(matcher: &Matcher, rows: Rows<'_>, index: &Index, scratch: &mut QueryScratch) -> (Vec<(i32, usize)>, bool) {
     if matcher.budget == 0 { return (score_cached(matcher, rows, index, scratch), true); }
     #[cfg(test)]
     for counter in [&index.names_scored, &index.dirs_scored, &index.paths_scored] {
@@ -50,28 +73,34 @@ pub(crate) fn score_shown(matcher: &Matcher, rows: &[usize], index: &Index, scra
 }
 
 // The row half of pass 1: each row's name score, lifted by its parents where a path check can.
-fn score_rows(matcher: &Matcher, rows: &[usize], index: &Index, scratch: &mut QueryScratch) -> Vec<(i32, usize)> {
-    let path_edits = if matcher.needle.contains(&'/') { matcher.budget } else { 0 };
+fn score_rows(matcher: &Matcher, rows: Rows<'_>, index: &Index, scratch: &mut QueryScratch) -> Vec<(i32, usize)> {
     let mut first = [0; 4];
-    let first_bits = matcher.needle.first().map_or(0, |c| searchbits::mask(c.encode_utf8(&mut first).as_bytes()));
+    let aligned = matcher.prefix != 0;
+    let gates = RowGates {
+        needle_len: matcher.needle.len(),
+        path_edits: if aligned { matcher.budget } else { 0 },
+        first_bits: matcher.needle.first().map_or(0, |c| searchbits::mask(c.encode_utf8(&mut first).as_bytes())),
+        pending: if aligned { PENDING_ALIGNED } else { PENDING_PATH },
+        tier: if aligned { ALIGNED } else { NAME },
+    };
     let threads = if rows.len() < PARALLEL_ROWS_AT { 1 } else { scratch.threads(rows.len()) };
     if threads == 1 {
         let mut hits = Vec::new();
         let mut temps = std::mem::take(&mut scratch.temps);
-        for &row in rows {
+        for row in rows.iter(0..rows.len()) {
             let name = scratch.name(index.rows[row].name);
-            if let Some(score) = score_row(matcher, index, &mut *scratch, &mut temps, row, name, path_edits, first_bits) { hits.push((score, row)); }
+            if let Some(score) = score_row(matcher, index, &mut *scratch, &mut temps, row, name, &gates) { hits.push((score, row)); }
         }
         temps.flush(index);
         scratch.temps = temps;
         hits
     } else {
-        scratch.rows_parallel(index, rows, threads, |cache, temps, row, name| score_row(matcher, index, cache, temps, row, name, path_edits, first_bits))
+        scratch.rows_parallel(index, rows, threads, |cache, temps, row, name| score_row(matcher, index, cache, temps, row, name, &gates))
     }
 }
 
 // Rows past this many split into contiguous runs, one per core, each with its own cache of the parent it is on.
-const PARALLEL_ROWS_AT: usize = 32_768;
+pub(crate) const PARALLEL_ROWS_AT: usize = 32_768;
 
 // What a row's path checks read from its parent directory, each computed at most once per directory and query.
 trait Parents {
@@ -109,37 +138,48 @@ impl RowTemps {
     }
 }
 
+struct RowGates {
+    needle_len: usize,
+    path_edits: usize,
+    first_bits: u64,
+    pending: i32,
+    tier: i32,
+}
+
 // One row's pass-1 score from its name's score and its parent's checks; None when the row does not match.
-#[allow(clippy::too_many_arguments)]
 fn score_row<P: Parents>(matcher: &Matcher, index: &Index, parents: &mut P, temps: &mut RowTemps, row: usize, name: Option<i32>,
-    path_edits: usize, first_bits: u64) -> Option<i32> {
+    gates: &RowGates) -> Option<i32> {
     let entry = &index.rows[row];
     let mut score = name;
-    let path_limit = index.blocks.text_len(entry.parent) as usize + usize::from(entry.parent != EMPTY)
-        + index.names.get(entry.name).len() + path_edits;
-    let bits = index.blocks.bits(entry.parent);
     // A basename subsequence still takes the whole-path DP, which holds every basename alignment, so its parents can lift it.
-    if matcher.needle.is_empty() || score.is_some_and(|score| score > NAME + HIT_SPAN || score == PENDING_NAME) || entry.parent == EMPTY
-        || matcher.needle.len() > path_limit
-        || !searchbits::possible(first_bits, bits, path_edits)
-        || !searchbits::possible(matcher.parent_bits, bits, path_edits)
-        || !searchbits::possible(matcher.bits, bits | index.names.bits(entry.name as usize), path_edits) {
+    if gates.needle_len == 0 || score.is_some_and(|score| score > NAME + HIT_SPAN || score == PENDING_NAME) || entry.parent == EMPTY {
+        return score;
+    }
+    let path_edits = gates.path_edits;
+    let bits = index.blocks.bits(entry.parent);
+    if !searchbits::possible(gates.first_bits, bits, path_edits)
+        || !searchbits::possible(matcher.parent_bits, bits, path_edits) {
+        return score;
+    }
+    let name_bits = index.names.bits(entry.name as usize);
+    let path_limit = index.blocks.text_len(entry.parent) as usize + 1 + index.names.byte_len(entry.name) + path_edits;
+    if gates.needle_len > path_limit || !searchbits::possible(matcher.bits, bits | name_bits, path_edits) {
         return score;
     }
     let reach = parents.parent_reach(matcher, index, entry.parent);
-    if path_edits == 0 && (!searchbits::possible(matcher.suffix_bits[reach], index.names.bits(entry.name as usize), 0)
-        || matcher.reach(index.names.get(entry.name), reach) != matcher.needle.len()) {
+    if path_edits == 0 && (!searchbits::possible(matcher.suffix_bits[reach], name_bits, 0)
+        || matcher.reach(index.names.get(entry.name), reach) != gates.needle_len) {
         return score;
     }
     let exact_prefix = reach >= matcher.prefix;
     let typo_prefix = !exact_prefix && path_edits > 0 && parents.parent_typo(matcher, index, entry.parent);
     if !exact_prefix && !typo_prefix { return score; }
-    if exact_prefix && matcher.reach(index.names.get(entry.name), reach) == matcher.needle.len() {
+    if exact_prefix && (path_edits == 0 || matcher.reach(index.names.get(entry.name), reach) == gates.needle_len) {
         // A path DP hit scores at least NAME - HIT_SPAN, above every typo score, so neither typo arm could change this row.
         if matcher.defer {
             #[cfg(test)]
             { temps.tally[PATHS_SCORED] += 1; }
-            return Some(if matcher.needle.contains(&'/') { PENDING_ALIGNED } else { PENDING_PATH });
+            return Some(gates.pending);
         }
         let parent = parents.parent_state(matcher, index, entry.parent);
         let state = temps.row_state.get_or_insert_with(|| State::new(matcher.needle.len()));
@@ -147,7 +187,7 @@ fn score_row<P: Parents>(matcher: &Matcher, index: &Index, parents: &mut P, temp
         matcher.advance(state, index.names.get(entry.name), &mut temps.letters, true);
         #[cfg(test)]
         { temps.tally[PATH_DP] += 1; }
-        score = score.max(state.score(if matcher.needle.contains(&'/') { ALIGNED } else { NAME }));
+        score = score.max(state.score(gates.tier));
     }
     if path_edits > 0 && !score.is_some_and(|score| score >= ALIGNED - HIT_SPAN) {
         temps.path_letters.clear();
