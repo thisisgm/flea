@@ -22,7 +22,8 @@ EXEMPT = {"OWNER", "MEMBER", "COLLABORATOR"}
 ASSOCIATIONS = EXEMPT | {"CONTRIBUTOR", "FIRST_TIMER", "FIRST_TIME_CONTRIBUTOR", "NONE", "MANNEQUIN"}
 CHECK_APPS = {"ci-ok": "github-actions", "CI": "github-actions", "Greptile Review": "greptile-apps"}
 CI_WORKFLOW = ".github/workflows/ci.yml"
-CI_EVENTS = {"pull_request", "pull_request_target", "merge_group"}
+# Only pull_request runs ci.yml as PR CI for the head SHA.
+CI_EVENTS = {"pull_request"}
 WORKFLOW_DIR = ".github/workflows"
 MAX_LISTED_FILES = 3000
 NON_REPORT_CONCLUSIONS = (None, "action_required", "skipped", "cancelled", "stale")
@@ -117,28 +118,30 @@ def greptile_passes(head, reviews, comments):
     return max(verdicts, default=(None, False, 0, False))[-1]
 
 
-def workflows_untouched(api, pr):
+def workflow_safety_issue(api, pr):
     expected = typed(pr["changed_files"], int)
     if expected > MAX_LISTED_FILES:
-        return False
+        return "PR exceeds 3,000 changed files so workflow safety cannot be verified"
     count = 0
     for entry in api.pages(f"/pulls/{pr['number']}/files"):
         count += 1
         filenames = (typed(entry["filename"], str), optional_text(entry.get("previous_filename")))
+        # pull_request runs ci.yml from the PR merge commit, where edited workflows could fabricate ci-ok.
         if any(name == WORKFLOW_DIR or name.startswith(WORKFLOW_DIR + "/") for name in filenames):
-            return False
+            return "workflow changes cannot self-verify CI (remove .github/workflows edits)"
     if count != expected:
         raise PolicyError("PR file list does not match changed_files")
-    return True
+    return None
 
 
-def ci_passes(api, pr):
-    if not workflows_untouched(api, pr):
-        return False
+def missing_ci_requirement(api, pr):
+    workflow_issue = workflow_safety_issue(api, pr)
+    if workflow_issue:
+        return workflow_issue
     head = pr["head"]["sha"]
     candidates = [check for check in check_runs(api, pr["number"], head) if check["name"] == "ci-ok"]
     if not candidates:
-        return False
+        return "CI ci-ok"
     query = urlencode({"head_sha": sha(head)})
     suites = {
         number(run["check_suite_id"])
@@ -152,22 +155,26 @@ def ci_passes(api, pr):
     if conclusion not in {None, "success", "failure", "skipped", "neutral", "cancelled", "timed_out",
                           "action_required", "stale", "startup_failure"}:
         raise ValueError("invalid check run conclusion")
-    return conclusion == "success"
+    return None if conclusion == "success" else "CI ci-ok"
 
 
 def missing_requirements(api, pr):
     pr_number = pr["number"]
-    ci_ok = ci_passes(api, pr)
+    ci_issue = missing_ci_requirement(api, pr)
     reviews = list(api.pages(f"/pulls/{pr_number}/reviews"))
     comments = list(api.pages(f"/issues/{pr_number}/comments"))
     unresolved = sum(
         not typed(thread["isResolved"], bool)
         for thread in api.pr_nodes(pr, "reviewThreads", THREADS)
     )
-    return [label for ok, label in (
-        (ci_ok, "CI ci-ok"), (greptile_passes(pr["head"]["sha"], reviews, comments), "Greptile 5/5"),
-        (unresolved == 0, "unresolved review threads"),
-    ) if not ok]
+    missing = []
+    if ci_issue:
+        missing.append(ci_issue)
+    if not greptile_passes(pr["head"]["sha"], reviews, comments):
+        missing.append("Greptile 5/5")
+    if unresolved:
+        missing.append("unresolved review threads")
+    return missing
 
 
 def ci_workflow_reports(api, pr, heads, created):

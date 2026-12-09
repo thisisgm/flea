@@ -17,7 +17,7 @@ concurrency:
 jobs:
   enforce:
     name: Enforce PR policy
-    # pull_request_target sets github.ref to the base branch ref.
+    # pull_request_target sets github.ref to the default branch (refs/heads/main). The if also checks the PR base is main.
     if: github.ref == 'refs/heads/main' && (github.event_name != 'pull_request_target' || github.event.pull_request.base.ref == 'main')
     runs-on: ubuntu-24.04
     timeout-minutes: 15

@@ -94,10 +94,10 @@ class SnapshotTests(unittest.TestCase):
 
 
 class CIProvenanceTests(unittest.TestCase):
-    def assert_missing_ci(self, fixture):
+    def assert_missing_ci(self, fixture, reason="CI ci-ok"):
         self.assertEqual(fixture.run(), 0)
         self.assertEqual([method for method, _, _ in fixture.writes], ["POST", "PATCH"])
-        self.assertEqual(fixture.comments[-1]["body"].split("Outstanding: ")[-1], "CI ci-ok.")
+        self.assertEqual(fixture.comments[-1]["body"].split("Outstanding: ")[-1], reason + ".")
 
     def test_unrelated_check_suite_cannot_satisfy_ci(self):
         fixture = Fixture()
@@ -106,28 +106,27 @@ class CIProvenanceTests(unittest.TestCase):
         self.assert_missing_ci(fixture)
 
     def test_workflow_run_must_match_head_and_pr_event(self):
-        for fields in ({"head_sha": OLD}, {"event": "push"}):
+        for fields in (
+            {"head_sha": OLD}, {"event": "push"}, {"event": "pull_request_target"}, {"event": "merge_group"},
+        ):
             with self.subTest(fields=fields):
                 fixture = Fixture()
                 fixture.workflows = [workflow_run(**fields)]
                 self.assert_missing_ci(fixture)
 
     def test_trusted_ci_passes_even_with_newer_unrelated_check(self):
-        for event in ("pull_request", "pull_request_target", "merge_group"):
-            with self.subTest(event=event):
-                fixture = Fixture()
-                fixture.workflows = [workflow_run(event=event)]
-                fixture.checks[HEAD].append(dict(check(conclusion="failure"), id=2, check_suite={"id": 43}))
-                request = fixture.request
+        fixture = Fixture()
+        fixture.checks[HEAD].append(dict(check(conclusion="failure"), id=2, check_suite={"id": 43}))
+        request = fixture.request
 
-                def run_for_head(path, method="GET", data=None):
-                    if "/actions/workflows/ci.yml/runs?" in path:
-                        self.assertIn(f"?head_sha={HEAD}&", path)
-                    return request(path, method, data)
+        def run_for_head(path, method="GET", data=None):
+            if "/actions/workflows/ci.yml/runs?" in path:
+                self.assertIn(f"?head_sha={HEAD}&", path)
+            return request(path, method, data)
 
-                fixture.request = run_for_head
-                self.assertEqual(fixture.run(), 0)
-                self.assertEqual(fixture.writes, [])
+        fixture.request = run_for_head
+        self.assertEqual(fixture.run(), 0)
+        self.assertEqual(fixture.writes, [])
 
     def test_workflow_edits_cannot_satisfy_ci(self):
         for entry in (
@@ -139,7 +138,9 @@ class CIProvenanceTests(unittest.TestCase):
             with self.subTest(entry=entry):
                 fixture = Fixture()
                 fixture.files = [entry]
-                self.assert_missing_ci(fixture)
+                self.assert_missing_ci(
+                    fixture, "workflow changes cannot self-verify CI (remove .github/workflows edits)"
+                )
 
     def test_workflow_changes_on_later_files_page_cannot_satisfy_ci(self):
         fixture = Fixture()
@@ -155,12 +156,12 @@ class CIProvenanceTests(unittest.TestCase):
             return request(path, method, data)
 
         fixture.request = paged
-        self.assert_missing_ci(fixture)
+        self.assert_missing_ci(fixture, "workflow changes cannot self-verify CI (remove .github/workflows edits)")
 
     def test_pr_beyond_file_listing_limit_cannot_satisfy_ci(self):
         fixture = Fixture()
         fixture.pr["changed_files"] = 3001
-        self.assert_missing_ci(fixture)
+        self.assert_missing_ci(fixture, "PR exceeds 3,000 changed files so workflow safety cannot be verified")
 
     def test_incomplete_changed_file_list_fails_without_writing(self):
         fixture = Fixture()
