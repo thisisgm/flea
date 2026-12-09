@@ -57,15 +57,19 @@ fn markdown_paint_layer_keeps_nested_masks_and_selection_order() {
         view.ops = vec![
             Op::Clip {
                 rect: outer,
-                len: 4,
+                len: 5,
             },
             quad(colors.code),
             Op::Clip {
                 rect: inner,
-                len: 2,
+                len: 3,
             },
             quad(colors.accent_frame),
             text,
+            Op::Decoration {
+                rect: (0., f32::from(start.y), 200., 1.),
+                color: colors.foreground,
+            },
             Op::Quad {
                 rect: (0., 95., 200., 5.),
                 color: colors.foreground,
@@ -80,9 +84,9 @@ fn markdown_paint_layer_keeps_nested_masks_and_selection_order() {
         let bounds =
             |(x, y, w, h)| Bounds::new(point(px(x), px(y)), size(px(w), px(h))).scale(scale);
         let quads = window.painted_quads();
-        let [outer_quad, inner_quad, outside_quad, wash] = quads.as_slice() else {
+        let [outer_quad, inner_quad, outside_quad, wash, decoration] = quads.as_slice() else {
             panic!(
-                "expected three document quads and the selection wash, got {}",
+                "expected three document quads, the selection wash, and a decoration, got {}",
                 quads.len()
             );
         };
@@ -95,6 +99,11 @@ fn markdown_paint_layer_keeps_nested_masks_and_selection_order() {
         assert_eq!(outer_quad.order, inner_quad.order);
         assert_eq!(inner_quad.order, outside_quad.order);
         assert!(wash.order > inner_quad.order);
+        assert!(decoration.order > wash.order);
+        assert_eq!(
+            decoration.content_mask.bounds,
+            inner_quad.content_mask.bounds
+        );
         let mask = wash.content_mask.bounds;
         let clip = inner_quad.content_mask.bounds;
         assert_eq!(mask, mask.intersect(&clip));
