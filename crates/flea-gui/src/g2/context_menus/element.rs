@@ -63,7 +63,7 @@ impl MenuElement {
 
 pub(super) fn paint_mark(
     key: gpui::SharedString,
-    data: &'static [u8],
+    data: &[u8],
     bounds: Bounds<Pixels>,
     color: Hsla,
     window: &mut Window,
@@ -154,6 +154,14 @@ fn paint_lead(
                 color,
             ));
         }
+        Lead::Plugin(own) => paint_mark(
+            format!("flea-menu-plugin:{:016x}", own.fingerprint).into(),
+            &own.svg,
+            slot(at, metrics.slot, metrics.slot, metrics),
+            mark,
+            window,
+            cx,
+        ),
         Lead::Icon(path)
             if app_icons::paint(
                 path,

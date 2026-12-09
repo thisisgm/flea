@@ -143,6 +143,7 @@ impl Shell {
                         .and_then(Json::as_str)
                         .unwrap_or("network"),
                 );
+                row.mark = self.menu.plugin_runtime.marks.get(&p.mark_path).cloned();
                 let targets = self
                     .menu
                     .plugin_runtime

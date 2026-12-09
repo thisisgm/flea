@@ -1,8 +1,12 @@
 use crate::backend::{Backend, Event};
 use flea::jsondoc::{self, Json};
-use flea::ui_logic_plugin_settings::wire::{self, Plugin, Reply, Source};
+use flea::ui_logic_plugin_settings::{
+    wire::{self, Plugin, Reply, Source},
+    PluginMark,
+};
 use gpui::{App, AppContext, Context, Entity, EventEmitter, Global, Subscription, Task};
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 struct Service(Entity<Host>);
 impl Global for Service {}
@@ -25,8 +29,8 @@ pub(crate) struct Response {
 pub(crate) struct Host {
     pub plugins: Vec<Plugin>,
     pub answers: HashMap<(String, String), Json>,
-    /// Each community plugin's mark.svg by path, none while it loads or when it cannot be read.
-    pub marks: HashMap<String, Option<std::sync::Arc<[u8]>>>,
+    pub(super) marks: Arc<HashMap<String, PluginMark>>,
+    pub(super) mark_reads: Vec<Task<()>>,
     ready: HashSet<String>,
     pending: HashMap<u64, (String, Json)>,
     waiters: HashMap<u64, async_channel::Sender<Response>>,
@@ -53,7 +57,8 @@ impl Host {
         let mut host = Self {
             plugins: Vec::new(),
             answers: HashMap::new(),
-            marks: HashMap::new(),
+            marks: Arc::default(),
+            mark_reads: Vec::new(),
             ready: HashSet::new(),
             pending: HashMap::new(),
             waiters: HashMap::new(),
@@ -266,6 +271,8 @@ impl Host {
         self.pending.clear();
         self.waiters.clear();
         self.plugins.clear();
+        self.mark_reads.clear();
+        self.marks = Arc::default();
         self.backend = None;
         cx.emit(Closed);
         cx.notify();

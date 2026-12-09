@@ -39,7 +39,9 @@ impl Fixture {
         cx.executor().allow_parking();
         let folder = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("../../examples/plugins")
-            .join(kind);
+            .join(kind)
+            .canonicalize()
+            .unwrap();
         let manifest = manifest::parse(
             &std::fs::read_to_string(folder.join("manifest.json")).unwrap(),
             false,

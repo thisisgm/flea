@@ -141,7 +141,7 @@ fn row(catalog: &I18n, theme: &TagTheme, entry: &RailEntry) -> DrawnRow {
         glyph: entry.glyph,
         owned: entry.mark.as_ref().map(|mark| {
             (
-                format!("flea-rail-mark:{}", mark.path).into(),
+                format!("flea-rail-mark:{:016x}", mark.fingerprint).into(),
                 Arc::clone(&mark.svg),
             )
         }),

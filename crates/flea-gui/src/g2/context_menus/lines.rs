@@ -9,6 +9,7 @@ use flea::ui_logic_context_menus::{
     fit::{self, RowParts},
     Brand, Entry,
 };
+use flea::ui_logic_plugin_settings::PluginMark;
 use gpui::{point, px, GlyphRun, Hsla, Pixels, TextRun, Window};
 use std::cell::Cell;
 
@@ -28,6 +29,7 @@ pub enum Lead {
     Check(bool),
     // An application's own icon name, which the icon theme unit resolves.
     Icon(String),
+    Plugin(PluginMark),
     // The busy row's 22px Omi in its thinking mode, centred on the slot.
     Busy,
 }
@@ -248,6 +250,9 @@ pub(super) fn lead(entry: &Entry) -> Lead {
     if let Some(icon) = &entry.icon {
         return Lead::Icon(icon.clone());
     }
+    if let Some(mark) = &entry.mark {
+        return Lead::Plugin(mark.clone());
+    }
     entry
         .glyph
         .filter(|name| glyphs::known(name))
@@ -382,3 +387,7 @@ pub(super) fn paint_text(
         window.pixel_snap(at.y + (px(row as f32) - line.ascent - line.descent) / 2. + line.ascent);
     let _ = window.paint_glyph_run(point(at.x, baseline), &shaped.run, color);
 }
+
+#[cfg(test)]
+#[path = "plugin_mark_tests.rs"]
+mod plugin_mark_tests;

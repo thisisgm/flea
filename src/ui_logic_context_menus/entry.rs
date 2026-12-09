@@ -1,5 +1,6 @@
 //! One menu row as data: what it says, which mark it wears, whether it can act, and the flyout it opens.
 use crate::i18n::I18n;
+use crate::ui_logic_plugin_settings::PluginMark;
 use std::borrow::Cow;
 
 pub type Id = Cow<'static, str>;
@@ -51,6 +52,7 @@ pub struct Entry {
     pub label: Option<Text>,
     pub glyph: Option<&'static str>,
     pub brand: Option<Brand>,
+    pub mark: Option<PluginMark>,
     // An application's own Icon= name or path, drawn in the mark slot by Open With rows.
     pub icon: Option<String>,
     // A tag flyout row's colour, 1 to 7, drawn as the filled square.
