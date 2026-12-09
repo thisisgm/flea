@@ -1922,6 +1922,7 @@
   "send.providers.airdrop_unfinished": "AirDrop gat ekki lokið flutningnum.",
   "send.providers.airdrop_reason": "AirDrop · %1",
   "send.providers.airdrop_radio_failed": "Ekki var hægt að kveikja á AirDrop.",
+  "send.providers.airdrop_wifi_lost": "Wi-Fi tengdist ekki aftur.",
   "send.providers.airdrop_asks": "%1 vill senda %2",
   "send.providers.airdrop_accept": "Samþykkja",
   "send.providers.airdrop_decline": "Hafna",

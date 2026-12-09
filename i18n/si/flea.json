@@ -1962,6 +1962,7 @@
   "send.providers.airdrop_unfinished": "AirDrop හට ගොනු මාරුව අවසන් කළ නොහැකි විය.",
   "send.providers.airdrop_reason": "AirDrop · %1",
   "send.providers.airdrop_radio_failed": "AirDrop සක්‍රිය කළ නොහැකි විය.",
+  "send.providers.airdrop_wifi_lost": "Wi-Fi නැවත සම්බන්ධ නොවීය.",
   "send.providers.airdrop_asks": "%1 හට %2 යැවීමට අවශ්‍යයි",
   "send.providers.airdrop_accept": "පිළිගන්න",
   "send.providers.airdrop_decline": "ප්‍රතික්ෂේප කරන්න",

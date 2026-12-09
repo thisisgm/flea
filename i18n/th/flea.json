@@ -1875,6 +1875,7 @@
   "send.providers.airdrop_unfinished": "AirDrop ถ่ายโอนให้เสร็จไม่ได้",
   "send.providers.airdrop_reason": "AirDrop · %1",
   "send.providers.airdrop_radio_failed": "เปิด AirDrop ไม่ได้",
+  "send.providers.airdrop_wifi_lost": "Wi-Fi ไม่ได้เชื่อมต่อใหม่",
   "send.providers.airdrop_asks": "%1 ต้องการส่ง %2",
   "send.providers.airdrop_accept": "ยอมรับ",
   "send.providers.airdrop_decline": "ปฏิเสธ",

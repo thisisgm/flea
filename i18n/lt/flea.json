@@ -2008,6 +2008,7 @@
   "send.providers.airdrop_unfinished": "AirDrop negalėjo baigti perdavimo.",
   "send.providers.airdrop_reason": "AirDrop · %1",
   "send.providers.airdrop_radio_failed": "AirDrop nepavyko įjungti.",
+  "send.providers.airdrop_wifi_lost": "Wi-Fi iš naujo neprisijungė.",
   "send.providers.airdrop_asks": "%1 nori atsiųsti: %2",
   "send.providers.airdrop_accept": "Priimti",
   "send.providers.airdrop_decline": "Atmesti",

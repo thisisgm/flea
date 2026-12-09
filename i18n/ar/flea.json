@@ -2310,6 +2310,7 @@
   "send.providers.airdrop_unfinished": "تعذّر على ⁦AirDrop⁩ إكمال النقل.",
   "send.providers.airdrop_reason": "⁦AirDrop⁩ · ⁨%1⁩",
   "send.providers.airdrop_radio_failed": "تعذّر تشغيل ⁦AirDrop⁩.",
+  "send.providers.airdrop_wifi_lost": "لم يُعِد ⁦Wi-Fi⁩ الاتصال.",
   "send.providers.airdrop_asks": "يريد ⁨%1⁩ إرسال ⁨%2⁩",
   "send.providers.airdrop_accept": "قبول",
   "send.providers.airdrop_decline": "رفض",

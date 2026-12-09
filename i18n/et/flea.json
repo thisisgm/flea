@@ -1544,6 +1544,7 @@
   "send.providers.airdrop_unfinished": "AirDrop ei saanud edastust lõpetada.",
   "send.providers.airdrop_reason": "AirDrop · %1",
   "send.providers.airdrop_radio_failed": "AirDropi ei saanud sisse lülitada.",
+  "send.providers.airdrop_wifi_lost": "Wi-Fi ei loonud uuesti ühendust.",
   "send.providers.airdrop_asks": "%1 soovib saata: %2",
   "send.providers.airdrop_accept": "Nõustu",
   "send.providers.airdrop_decline": "Keeldu",

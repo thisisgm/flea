@@ -46,6 +46,8 @@ pub enum Act {
     Refresh,
     // Another window owns the radio: its owner is asked to stop, off the window's thread.
     AskStop,
+    // Receiving On during the radio's give-back: its pending Wi-Fi tries end, and the next lease gives Wi-Fi back.
+    CutShort,
 }
 
 #[derive(Default)]

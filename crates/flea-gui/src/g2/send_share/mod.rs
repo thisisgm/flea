@@ -1,6 +1,7 @@
 //! LocalSend discovery and the Taildrop/provider send picker; every process runs through the host as an Action.
 mod activation;
 pub(crate) mod airdrop;
+pub mod airdrop_handback;
 pub(crate) mod airdrop_join;
 pub mod airdrop_pids;
 mod airdrop_run;

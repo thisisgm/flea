@@ -30,7 +30,12 @@ impl AirDrop {
         }
         // owly is still giving Wi-Fi back, and the radio is free once that run exits.
         if self.stopping.is_some() {
-            return self.retry_later(folder, seen);
+            let mut acts = self.retry_later(folder, seen);
+            // The radio goes to owly anyway, so the give-back stops waiting and the new lease carries what it owed.
+            if self.again.is_some() {
+                acts.insert(0, Act::CutShort);
+            }
+            return acts;
         }
         // The machine has one radio: one another window holds shows on here.
         let mut acts = self.look(seen);

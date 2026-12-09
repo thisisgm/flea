@@ -1,9 +1,9 @@
 {
-  "catalog_file_sha256": "343a383b5f751178de1d4245a6cce092812989445ed710e98d61fde302f7fe19",
-  "catalog_sha256": "570c4a2297a471e348509cb85259cc01e26e9ea070e8d522921a1612534d4046",
+  "catalog_file_sha256": "1cd00341ae06f23ad20250ba32b12757658ebbefa81ae69367b5e53ae4d345b2",
+  "catalog_sha256": "4879463fefb42c209424f8f2f57998a7b1898b57820ad0d893390d84d076def5",
   "counts": {
     "direct_references": 0,
-    "keys": 2332,
+    "keys": 2333,
     "plurals": 114
   },
   "direct_references": {},
@@ -1207,7 +1207,7 @@
       "blocks_removals": true,
       "coverage": "unresolved-key-expression",
       "expression": "error.key",
-      "line": 76,
+      "line": 80,
       "path": "crates/flea-gui/src/main.rs",
       "pattern": null,
       "possible_keys": [],
@@ -1217,7 +1217,7 @@
       "blocks_removals": true,
       "coverage": "unresolved-key-expression",
       "expression": "key",
-      "line": 115,
+      "line": 119,
       "path": "crates/flea-gui/src/main.rs",
       "pattern": null,
       "possible_keys": [],
@@ -3609,7 +3609,7 @@
       "blocks_removals": true,
       "coverage": "unresolved-key-expression",
       "expression": "key",
-      "line": 134,
+      "line": 141,
       "path": "src/ui_logic_send_share/airdrop.rs",
       "pattern": null,
       "possible_keys": [],
@@ -62505,7 +62505,7 @@
         },
         {
           "excerpt": ".map_err(|error| (\"ipc.start_failed\", error.to_string()))?;",
-          "line": 96,
+          "line": 100,
           "path": "crates/flea-gui/src/main.rs",
           "surface": "gui",
           "usage": "key-declaration"
@@ -62635,7 +62635,7 @@
         },
         {
           "excerpt": "_ => i18n.trn(\"items.count\", paths.len() as i64),",
-          "line": 250,
+          "line": 198,
           "path": "src/ui_logic_send_share/airdrop.rs",
           "surface": "core/backend",
           "usage": "translated-call"
@@ -88654,7 +88654,7 @@
       "call_sites": [
         {
           "excerpt": "Readiness::Broken => \"plugins.airdrop.adapter.broken\",",
-          "line": 129,
+          "line": 136,
           "path": "src/ui_logic_send_share/airdrop.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -88678,7 +88678,7 @@
       "call_sites": [
         {
           "excerpt": "Readiness::Checking => return i18n.tr(\"plugins.airdrop.adapter.checking\"),",
-          "line": 125,
+          "line": 132,
           "path": "src/ui_logic_send_share/airdrop.rs",
           "surface": "core/backend",
           "usage": "translated-call"
@@ -88700,14 +88700,14 @@
       "call_sites": [
         {
           "excerpt": "Readiness::Missing => return i18n.tr(\"plugins.airdrop.adapter.missing\"),",
-          "line": 126,
+          "line": 133,
           "path": "src/ui_logic_send_share/airdrop.rs",
           "surface": "core/backend",
           "usage": "translated-call"
         },
         {
           "excerpt": "&[&i18n.tr(\"plugins.airdrop.adapter.missing\")],",
-          "line": 315,
+          "line": 263,
           "path": "src/ui_logic_send_share/airdrop.rs",
           "surface": "core/backend",
           "usage": "translated-call"
@@ -88729,7 +88729,7 @@
       "call_sites": [
         {
           "excerpt": "Readiness::NoCard => return i18n.tr(\"plugins.airdrop.adapter.no_card\"),",
-          "line": 127,
+          "line": 134,
           "path": "src/ui_logic_send_share/airdrop.rs",
           "surface": "core/backend",
           "usage": "translated-call"
@@ -88751,7 +88751,7 @@
       "call_sites": [
         {
           "excerpt": "Readiness::NoService => \"plugins.airdrop.adapter.no_service\",",
-          "line": 131,
+          "line": 138,
           "path": "src/ui_logic_send_share/airdrop.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -88775,7 +88775,7 @@
       "call_sites": [
         {
           "excerpt": "Readiness::NotReady => \"plugins.airdrop.adapter.not_ready\",",
-          "line": 132,
+          "line": 139,
           "path": "src/ui_logic_send_share/airdrop.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -88799,7 +88799,7 @@
       "call_sites": [
         {
           "excerpt": "Readiness::Untested => \"plugins.airdrop.adapter.untested\",",
-          "line": 130,
+          "line": 137,
           "path": "src/ui_logic_send_share/airdrop.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -88823,7 +88823,7 @@
       "call_sites": [
         {
           "excerpt": "Readiness::Ready => \"plugins.airdrop.adapter.works\",",
-          "line": 128,
+          "line": 135,
           "path": "src/ui_logic_send_share/airdrop.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -88916,7 +88916,7 @@
       "call_sites": [
         {
           "excerpt": "self.locale.catalog.tr(\"plugins.airdrop.folder\"),",
-          "line": 259,
+          "line": 260,
           "path": "crates/flea-gui/src/g2/send_share/airdrop_join.rs",
           "surface": "gui",
           "usage": "translated-call"
@@ -95776,7 +95776,7 @@
       "call_sites": [
         {
           "excerpt": "Verdict::Declined => i18n.tr_args(\"send.providers.airdrop_declined\", &[peer]),",
-          "line": 259,
+          "line": 207,
           "path": "src/ui_logic_send_share/airdrop.rs",
           "surface": "core/backend",
           "usage": "translated-call"
@@ -95800,7 +95800,7 @@
       "call_sites": [
         {
           "excerpt": "Verdict::Delivered => i18n.tr(\"send.providers.airdrop_delivered\"),",
-          "line": 258,
+          "line": 206,
           "path": "src/ui_logic_send_share/airdrop.rs",
           "surface": "core/backend",
           "usage": "translated-call"
@@ -95822,7 +95822,7 @@
       "call_sites": [
         {
           "excerpt": "why if why.is_empty() => i18n.tr(\"send.providers.airdrop_radio_failed\"),",
-          "line": 270,
+          "line": 218,
           "path": "src/ui_logic_send_share/airdrop.rs",
           "surface": "core/backend",
           "usage": "translated-call"
@@ -95844,21 +95844,21 @@
       "call_sites": [
         {
           "excerpt": "Verdict::Failed(reason) => i18n.tr_args(\"send.providers.airdrop_reason\", &[reason]),",
-          "line": 263,
+          "line": 211,
           "path": "src/ui_logic_send_share/airdrop.rs",
           "surface": "core/backend",
           "usage": "translated-call"
         },
         {
           "excerpt": "why => i18n.tr_args(\"send.providers.airdrop_reason\", &[&why]),",
-          "line": 271,
+          "line": 219,
           "path": "src/ui_logic_send_share/airdrop.rs",
           "surface": "core/backend",
           "usage": "translated-call"
         },
         {
           "excerpt": "\"send.providers.airdrop_reason\",",
-          "line": 314,
+          "line": 262,
           "path": "src/ui_logic_send_share/airdrop.rs",
           "surface": "core/backend",
           "usage": "translated-call"
@@ -95913,7 +95913,7 @@
       "call_sites": [
         {
           "excerpt": "i18n.tr_args(\"send.providers.airdrop_sending\", &[&what, peer])",
-          "line": 252,
+          "line": 200,
           "path": "src/ui_logic_send_share/airdrop.rs",
           "surface": "core/backend",
           "usage": "translated-call"
@@ -95960,7 +95960,7 @@
       "call_sites": [
         {
           "excerpt": "i18n.tr(\"send.providers.airdrop_unfinished\")",
-          "line": 261,
+          "line": 209,
           "path": "src/ui_logic_send_share/airdrop.rs",
           "surface": "core/backend",
           "usage": "translated-call"
@@ -95984,6 +95984,28 @@
       "resolved_sha256": "323dccdbd6ac7366f35abc08634054ce1665541ae7e47c5438a63f1fc9ca2901",
       "resolved_source_hash": "fd27c6a70879",
       "source_hash": "fd27c6a70879"
+    },
+    "send.providers.airdrop_wifi_lost": {
+      "call_sites": [
+        {
+          "excerpt": "let body = self.locale.catalog.tr(\"send.providers.airdrop_wifi_lost\");",
+          "line": 72,
+          "path": "crates/flea-gui/src/g2/send_share/airdrop_run.rs",
+          "surface": "gui",
+          "usage": "translated-call"
+        }
+      ],
+      "context": "send.providers.airdrop_wifi_lost: crates/flea-gui/src/g2/send_share/airdrop_run.rs:72",
+      "coverage": "existing-translated-call",
+      "english": "Wi-Fi did not reconnect.",
+      "kind": "text",
+      "omarchy_reference": null,
+      "placeholders": [],
+      "plural_categories": [],
+      "resolved_english": "Wi-Fi did not reconnect.",
+      "resolved_sha256": "4ae0cc67ea52272d8aa1f207d2a28fd8cad6b945805084c49725c4afc2a92897",
+      "resolved_source_hash": "ed6cd59562ed",
+      "source_hash": "ed6cd59562ed"
     },
     "send.providers.dropbox_checking": {
       "call_sites": [
@@ -96077,14 +96099,14 @@
       "call_sites": [
         {
           "excerpt": "let stale = vec![Act::Say(i18n.tr(\"send.providers.menu_stale\"), true)];",
-          "line": 323,
+          "line": 325,
           "path": "crates/flea-gui/src/g2/send_share/airdrop.rs",
           "surface": "gui",
           "usage": "translated-call"
         },
         {
           "excerpt": "Act::Say(i18n.tr(\"send.providers.menu_stale\"), true),",
-          "line": 43,
+          "line": 48,
           "path": "crates/flea-gui/src/g2/send_share/airdrop_machine.rs",
           "surface": "gui",
           "usage": "translated-call"
@@ -96133,7 +96155,7 @@
         },
         {
           "excerpt": "\"stale\" => i18n.tr(\"send.providers.menu_stale\"),",
-          "line": 312,
+          "line": 260,
           "path": "src/ui_logic_send_share/airdrop.rs",
           "surface": "core/backend",
           "usage": "translated-call"
@@ -110931,21 +110953,21 @@
       "call_sites": [
         {
           "excerpt": "startup::load_settings().map_err(|error| (\"window.settings_failed\", error))?;",
-          "line": 86,
+          "line": 90,
           "path": "crates/flea-gui/src/main.rs",
           "surface": "gui",
           "usage": "key-declaration"
         },
         {
           "excerpt": ".map_err(|error| (\"window.settings_failed\", error.to_string()))?;",
-          "line": 88,
+          "line": 92,
           "path": "crates/flea-gui/src/main.rs",
           "surface": "gui",
           "usage": "key-declaration"
         },
         {
           "excerpt": ".tr_args(\"window.settings_failed\", &[&error.to_string()])",
-          "line": 107,
+          "line": 111,
           "path": "crates/flea-gui/src/main.rs",
           "surface": "gui",
           "usage": "translated-call"
@@ -120647,8 +120669,17 @@
       "surface": "gui"
     },
     {
+      "excerpt": "\"flea-gui: {FLAG} takes BODY -- OWLY ARGS...\"",
+      "line": 68,
+      "literal": "flea-gui: {FLAG} takes BODY -- OWLY ARGS...",
+      "owner": "I50-07",
+      "path": "crates/flea-gui/src/g2/send_share/airdrop_handback.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "gui"
+    },
+    {
       "excerpt": "eprintln!(\"flea: the folder chooser {binary:?} did not start: {error}\")",
-      "line": 271,
+      "line": 272,
       "literal": "flea: the folder chooser {binary:?} did not start: {error}",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/g2/send_share/airdrop_join.rs",
@@ -120666,7 +120697,7 @@
     },
     {
       "excerpt": "eprintln!(\"flea: AirDrop holds owly's process {pid} by its pid alone: {error}\");",
-      "line": 92,
+      "line": 123,
       "literal": "flea: AirDrop holds owly's process {pid} by its pid alone: {error}",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/g2/send_share/airdrop_pids.rs",
@@ -128154,7 +128185,7 @@
     },
     {
       "excerpt": "eprintln!(\"flea: graphics backend reporting could not start: {error}\");",
-      "line": 50,
+      "line": 54,
       "literal": "flea: graphics backend reporting could not start: {error}",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/main.rs",
@@ -138306,7 +138337,7 @@
     },
     {
       "excerpt": "return (\"cancelled\".into(), String::new());",
-      "line": 123,
+      "line": 127,
       "literal": "cancelled",
       "owner": "controller",
       "path": "src/backend/airdropsend.rs",
@@ -138315,7 +138346,7 @@
     },
     {
       "excerpt": "\"declined\" => \"The device declined the files.\".into(),",
-      "line": 158,
+      "line": 162,
       "literal": "The device declined the files.",
       "owner": "controller",
       "path": "src/backend/airdropsend.rs",
@@ -138324,7 +138355,7 @@
     },
     {
       "excerpt": "\"cancelled\" => \"Send cancelled.\".into(),",
-      "line": 159,
+      "line": 163,
       "literal": "cancelled",
       "owner": "controller",
       "path": "src/backend/airdropsend.rs",
@@ -138333,7 +138364,7 @@
     },
     {
       "excerpt": "\"cancelled\" => \"Send cancelled.\".into(),",
-      "line": 159,
+      "line": 163,
       "literal": "Send cancelled.",
       "owner": "controller",
       "path": "src/backend/airdropsend.rs",
@@ -138342,7 +138373,7 @@
     },
     {
       "excerpt": "\"missing\" => \"AirDrop needs the owly package.\".into(),",
-      "line": 160,
+      "line": 164,
       "literal": "missing",
       "owner": "controller",
       "path": "src/backend/airdropsend.rs",
@@ -138351,7 +138382,7 @@
     },
     {
       "excerpt": "\"missing\" => \"AirDrop needs the owly package.\".into(),",
-      "line": 160,
+      "line": 164,
       "literal": "AirDrop needs the owly package.",
       "owner": "controller",
       "path": "src/backend/airdropsend.rs",
@@ -138360,7 +138391,7 @@
     },
     {
       "excerpt": "_ => \"AirDrop could not finish the transfer.\".into(),",
-      "line": 161,
+      "line": 165,
       "literal": "AirDrop could not finish the transfer.",
       "owner": "controller",
       "path": "src/backend/airdropsend.rs",
@@ -140087,8 +140118,17 @@
       "surface": "core/backend"
     },
     {
+      "excerpt": "\". An incomplete copy may remain on the destination device for \";",
+      "line": 28,
+      "literal": ". An incomplete copy may remain on the destination device for ",
+      "owner": "controller",
+      "path": "src/backend/collide.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
       "excerpt": "pub(crate) const STILL_IN_TRASH: &str = \"; the item it replaced is still in the Trash\";",
-      "line": 27,
+      "line": 30,
       "literal": "; the item it replaced is still in the Trash",
       "owner": "controller",
       "path": "src/backend/collide.rs",
@@ -140664,7 +140704,7 @@
     },
     {
       "excerpt": "const TOO_BIG: &str = \"a file of 4 GiB or more does not fit on a FAT32 drive\";",
-      "line": 381,
+      "line": 380,
       "literal": "a file of 4 GiB or more does not fit on a FAT32 drive",
       "owner": "controller",
       "path": "src/backend/copyfile.rs",
@@ -140673,7 +140713,7 @@
     },
     {
       "excerpt": "return Some(format!(\"{name} needs {}, and the drive has {} free.\", format_size(size), format_size(free)));",
-      "line": 393,
+      "line": 392,
       "literal": "{name} needs {}, and the drive has {} free.",
       "owner": "controller",
       "path": "src/backend/copyfile.rs",
@@ -140682,7 +140722,7 @@
     },
     {
       "excerpt": "let e = super::unheld::marked(dst.named, if p.for_move { \"changed during the move\" } else { \"changed during the copy\" }.to_string());",
-      "line": 495,
+      "line": 494,
       "literal": "changed during the move",
       "owner": "controller",
       "path": "src/backend/copyfile.rs",
@@ -140691,7 +140731,7 @@
     },
     {
       "excerpt": "let e = super::unheld::marked(dst.named, if p.for_move { \"changed during the move\" } else { \"changed during the copy\" }.to_string());",
-      "line": 495,
+      "line": 494,
       "literal": "changed during the copy",
       "owner": "controller",
       "path": "src/backend/copyfile.rs",
@@ -140700,7 +140740,7 @@
     },
     {
       "excerpt": "_ => Unremoved::Part(FleaError { msg: format!(\"{}; part of it was removed, and the copy holds all of it\", e.msg), ..e }),",
-      "line": 722,
+      "line": 720,
       "literal": "{}; part of it was removed, and the copy holds all of it",
       "owner": "controller",
       "path": "src/backend/copyfile.rs",
@@ -140709,7 +140749,7 @@
     },
     {
       "excerpt": "msg: \"cancelled\".to_string(),",
-      "line": 755,
+      "line": 753,
       "literal": "cancelled",
       "owner": "controller",
       "path": "src/backend/copyfile.rs",
@@ -141393,7 +141433,7 @@
     },
     {
       "excerpt": "\"the copy walk has no parent folder\",",
-      "line": 275,
+      "line": 281,
       "literal": "the copy walk has no parent folder",
       "owner": "controller",
       "path": "src/backend/copytree.rs",
@@ -143652,7 +143692,7 @@
     },
     {
       "excerpt": "return Err(\"Git status needs an absolute directory.\".into());",
-      "line": 28,
+      "line": 64,
       "literal": "Git status needs an absolute directory.",
       "owner": "controller",
       "path": "src/backend/gitprobe.rs",
@@ -143661,7 +143701,7 @@
     },
     {
       "excerpt": ".map_err(|error| format!(\"Git status: {error}\"))?;",
-      "line": 32,
+      "line": 68,
       "literal": "Git status: {error}",
       "owner": "controller",
       "path": "src/backend/gitprobe.rs",
@@ -143670,7 +143710,7 @@
     },
     {
       "excerpt": "return Err(\"Git status needs a directory.\".into());",
-      "line": 34,
+      "line": 70,
       "literal": "Git status needs a directory.",
       "owner": "controller",
       "path": "src/backend/gitprobe.rs",
@@ -143679,7 +143719,7 @@
     },
     {
       "excerpt": "Err(error) => return Err(format!(\"Git status: {error}\")),",
-      "line": 41,
+      "line": 77,
       "literal": "Git status: {error}",
       "owner": "controller",
       "path": "src/backend/gitprobe.rs",
@@ -143688,7 +143728,7 @@
     },
     {
       "excerpt": ".ok_or(\"Git status found an invalid gitdir file.\")?;",
-      "line": 50,
+      "line": 86,
       "literal": "Git status found an invalid gitdir file.",
       "owner": "controller",
       "path": "src/backend/gitprobe.rs",
@@ -143697,7 +143737,7 @@
     },
     {
       "excerpt": "return Err(\"Git status found an unsupported .git entry.\".into());",
-      "line": 53,
+      "line": 89,
       "literal": "Git status found an unsupported .git entry.",
       "owner": "controller",
       "path": "src/backend/gitprobe.rs",
@@ -143706,7 +143746,7 @@
     },
     {
       "excerpt": ".map_err(|error| format!(\"Git status: {error}\"))?;",
-      "line": 57,
+      "line": 93,
       "literal": "Git status: {error}",
       "owner": "controller",
       "path": "src/backend/gitprobe.rs",
@@ -143715,7 +143755,7 @@
     },
     {
       "excerpt": ".map_err(|error| format!(\"Git status: {error}\"))?",
-      "line": 61,
+      "line": 97,
       "literal": "Git status: {error}",
       "owner": "controller",
       "path": "src/backend/gitprobe.rs",
@@ -143724,7 +143764,7 @@
     },
     {
       "excerpt": ".map_err(|error| format!(\"Git status: {error}\"))?",
-      "line": 67,
+      "line": 103,
       "literal": "Git status: {error}",
       "owner": "controller",
       "path": "src/backend/gitprobe.rs",
@@ -143733,7 +143773,7 @@
     },
     {
       "excerpt": "return Err(\"Git status needs UTF-8 repository directory names.\".into());",
-      "line": 75,
+      "line": 111,
       "literal": "Git status needs UTF-8 repository directory names.",
       "owner": "controller",
       "path": "src/backend/gitprobe.rs",
@@ -143742,7 +143782,7 @@
     },
     {
       "excerpt": ".ok_or(\"Git status could not read repository metadata.\")?",
-      "line": 95,
+      "line": 131,
       "literal": "Git status could not read repository metadata.",
       "owner": "controller",
       "path": "src/backend/gitprobe.rs",
@@ -143751,7 +143791,7 @@
     },
     {
       "excerpt": ".map_err(|error| format!(\"Git status: {error}\"))?;",
-      "line": 98,
+      "line": 134,
       "literal": "Git status: {error}",
       "owner": "controller",
       "path": "src/backend/gitprobe.rs",
@@ -143760,7 +143800,7 @@
     },
     {
       "excerpt": "return Err(\"Git status repository metadata is too large.\".into());",
-      "line": 100,
+      "line": 136,
       "literal": "Git status repository metadata is too large.",
       "owner": "controller",
       "path": "src/backend/gitprobe.rs",
@@ -143769,7 +143809,7 @@
     },
     {
       "excerpt": "return Err(\"Git status sandbox is unavailable.\".into());",
-      "line": 163,
+      "line": 199,
       "literal": "Git status sandbox is unavailable.",
       "owner": "controller",
       "path": "src/backend/gitprobe.rs",
@@ -143778,7 +143818,7 @@
     },
     {
       "excerpt": ".map_err(|_| \"Git status could not allocate its snapshot.\")?;",
-      "line": 176,
+      "line": 212,
       "literal": "Git status could not allocate its snapshot.",
       "owner": "controller",
       "path": "src/backend/gitprobe.rs",
@@ -143787,7 +143827,7 @@
     },
     {
       "excerpt": "return Err(\"Git status could not allocate its snapshot.\".into());",
-      "line": 178,
+      "line": 214,
       "literal": "Git status could not allocate its snapshot.",
       "owner": "controller",
       "path": "src/backend/gitprobe.rs",
@@ -143796,7 +143836,7 @@
     },
     {
       "excerpt": "Err(error) => return Err(format!(\"Git status: {error}\")),",
-      "line": 187,
+      "line": 223,
       "literal": "Git status: {error}",
       "owner": "controller",
       "path": "src/backend/gitprobe.rs",
@@ -143805,7 +143845,7 @@
     },
     {
       "excerpt": "return Err(\"Git status output is too large.\".into());",
-      "line": 194,
+      "line": 230,
       "literal": "Git status output is too large.",
       "owner": "controller",
       "path": "src/backend/gitprobe.rs",
@@ -143814,7 +143854,7 @@
     },
     {
       "excerpt": ".map_err(|error| format!(\"Git status: {error}\"))?;",
-      "line": 226,
+      "line": 262,
       "literal": "Git status: {error}",
       "owner": "controller",
       "path": "src/backend/gitprobe.rs",
@@ -143823,7 +143863,7 @@
     },
     {
       "excerpt": "Err(error) => break format!(\"Git status: {error}\"),",
-      "line": 250,
+      "line": 286,
       "literal": "Git status: {error}",
       "owner": "controller",
       "path": "src/backend/gitprobe.rs",
@@ -143832,7 +143872,7 @@
     },
     {
       "excerpt": "\"Git status failed ({status}): {}\",",
-      "line": 258,
+      "line": 294,
       "literal": "Git status failed ({status}): {}",
       "owner": "controller",
       "path": "src/backend/gitprobe.rs",
@@ -143841,7 +143881,7 @@
     },
     {
       "excerpt": "_ if cancelled() => Err(\"Git status was cancelled.\".into()),",
-      "line": 94,
+      "line": 105,
       "literal": "Git status was cancelled.",
       "owner": "controller",
       "path": "src/backend/gitreq.rs",
@@ -143850,7 +143890,7 @@
     },
     {
       "excerpt": "_ => Err(\"Git status is unavailable for this directory.\".into()),",
-      "line": 103,
+      "line": 114,
       "literal": "Git status is unavailable for this directory.",
       "owner": "controller",
       "path": "src/backend/gitreq.rs",
@@ -143859,7 +143899,7 @@
     },
     {
       "excerpt": "Err(\"Git status is unavailable for this directory.\".into())",
-      "line": 159,
+      "line": 172,
       "literal": "Git status is unavailable for this directory.",
       "owner": "controller",
       "path": "src/backend/gitreq.rs",
@@ -143868,7 +143908,7 @@
     },
     {
       "excerpt": "return Err(\"Git status accepts at most 400 visible rows.\".into());",
-      "line": 187,
+      "line": 244,
       "literal": "Git status accepts at most 400 visible rows.",
       "owner": "controller",
       "path": "src/backend/gitreq.rs",
@@ -143877,7 +143917,7 @@
     },
     {
       "excerpt": ".map_err(|_| \"Git status directory left the repository.\")?;",
-      "line": 193,
+      "line": 250,
       "literal": "Git status directory left the repository.",
       "owner": "controller",
       "path": "src/backend/gitreq.rs",
@@ -143886,7 +143926,7 @@
     },
     {
       "excerpt": ".ok_or(\"Git status rows must belong to the current directory.\")?;",
-      "line": 209,
+      "line": 266,
       "literal": "Git status rows must belong to the current directory.",
       "owner": "controller",
       "path": "src/backend/gitreq.rs",
@@ -143975,107 +144015,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "let uri = parts.next().ok_or_else(|| \"gio line has no uri\".to_string())?;",
-      "line": 103,
-      "literal": "gio line has no uri",
-      "owner": "controller",
-      "path": "src/backend/gvfslist.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "let size_str = parts.next().ok_or_else(|| format!(\"gio line has no size: {}\", line))?;",
-      "line": 104,
-      "literal": "gio line has no size: {}",
-      "owner": "controller",
-      "path": "src/backend/gvfslist.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "let type_str = parts.next().ok_or_else(|| format!(\"gio line has no type: {}\", line))?;",
-      "line": 105,
-      "literal": "gio line has no type: {}",
-      "owner": "controller",
-      "path": "src/backend/gvfslist.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "let attrs = parts.next().ok_or_else(|| format!(\"gio line has no attrs: {}\", line))?;",
-      "line": 106,
-      "literal": "gio line has no attrs: {}",
-      "owner": "controller",
-      "path": "src/backend/gvfslist.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "let slash = uri.rfind('/').ok_or_else(|| format!(\"gio uri has no slash: {}\", uri))?;",
-      "line": 108,
-      "literal": "gio uri has no slash: {}",
-      "owner": "controller",
-      "path": "src/backend/gvfslist.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "return Err(format!(\"gio uri names nothing: {}\", uri));",
-      "line": 111,
-      "literal": "gio uri names nothing: {}",
-      "owner": "controller",
-      "path": "src/backend/gvfslist.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "return Err(format!(\"gio uri decodes to nothing: {}\", uri));",
-      "line": 115,
-      "literal": "gio uri decodes to nothing: {}",
-      "owner": "controller",
-      "path": "src/backend/gvfslist.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "let size: u64 = size_str.parse().map_err(|_| format!(\"gio size is not a number: {}\", size_str))?;",
-      "line": 121,
-      "literal": "gio size is not a number: {}",
-      "owner": "controller",
-      "path": "src/backend/gvfslist.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "_ => return Err(format!(\"gio type is not known: {}\", type_str)),",
-      "line": 126,
-      "literal": "gio type is not known: {}",
-      "owner": "controller",
-      "path": "src/backend/gvfslist.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "let mtime_at = keys.find(mtime_key).ok_or_else(|| format!(\"gio attrs name no mtime: {}\", attrs))?;",
-      "line": 147,
-      "literal": "gio attrs name no mtime: {}",
-      "owner": "controller",
-      "path": "src/backend/gvfslist.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "mtime_rest[..mtime_end].parse().map_err(|_| format!(\"gio mtime is not a number: {}\", mtime_rest))?;",
-      "line": 151,
-      "literal": "gio mtime is not a number: {}",
-      "owner": "controller",
-      "path": "src/backend/gvfslist.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
       "excerpt": "let text = String::from_utf8(bytes).map_err(|_| \"gio output is not UTF-8\".to_string())?;",
-      "line": 168,
+      "line": 55,
       "literal": "gio output is not UTF-8",
       "owner": "controller",
       "path": "src/backend/gvfslist.rs",
@@ -144084,7 +144025,7 @@
     },
     {
       "excerpt": ".map_err(|e| format!(\"gio did not start: {}\", e))?;",
-      "line": 198,
+      "line": 101,
       "literal": "gio did not start: {}",
       "owner": "controller",
       "path": "src/backend/gvfslist.rs",
@@ -144093,7 +144034,7 @@
     },
     {
       "excerpt": "return Err(\"gio list timed out\".to_string());",
-      "line": 232,
+      "line": 135,
       "literal": "gio list timed out",
       "owner": "controller",
       "path": "src/backend/gvfslist.rs",
@@ -144101,8 +144042,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "return Err(if let Woke::Failed(e) = woke { format!(\"gio wait failed: {}\", e) } else { \"gio list timed out\".to_string() });",
-      "line": 241,
+      "excerpt": "format!(\"gio wait failed: {}\", e)",
+      "line": 146,
       "literal": "gio wait failed: {}",
       "owner": "controller",
       "path": "src/backend/gvfslist.rs",
@@ -144110,8 +144051,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "return Err(if let Woke::Failed(e) = woke { format!(\"gio wait failed: {}\", e) } else { \"gio list timed out\".to_string() });",
-      "line": 241,
+      "excerpt": "\"gio list timed out\".to_string()",
+      "line": 148,
       "literal": "gio list timed out",
       "owner": "controller",
       "path": "src/backend/gvfslist.rs",
@@ -144119,8 +144060,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "let status = child.wait().map_err(|e| format!(\"gio wait failed: {}\", e))?;",
-      "line": 244,
+      "excerpt": ".map_err(|e| format!(\"gio wait failed: {}\", e))?;",
+      "line": 154,
       "literal": "gio wait failed: {}",
       "owner": "controller",
       "path": "src/backend/gvfslist.rs",
@@ -144129,7 +144070,7 @@
     },
     {
       "excerpt": "reader.join().map_err(|_| \"gio reader failed\".to_string())?;",
-      "line": 246,
+      "line": 156,
       "literal": "gio reader failed",
       "owner": "controller",
       "path": "src/backend/gvfslist.rs",
@@ -144138,7 +144079,7 @@
     },
     {
       "excerpt": "return Err(format!(\"gio list exited {}\", status));",
-      "line": 248,
+      "line": 158,
       "literal": "gio list exited {}",
       "owner": "controller",
       "path": "src/backend/gvfslist.rs",
@@ -144146,434 +144087,92 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": ".unwrap().expect(\"regular row\");",
-      "line": 295,
-      "literal": "regular row",
+      "excerpt": ".ok_or_else(|| \"gio line has no uri\".to_string())?;",
+      "line": 89,
+      "literal": "gio line has no uri",
       "owner": "controller",
-      "path": "src/backend/gvfslist.rs",
+      "path": "src/backend/gvfslist_rows.rs",
       "reason": "untranslated-literal-candidate-needs-owner-verification",
       "surface": "core/backend"
     },
     {
-      "excerpt": "assert_eq!(row.unix_mode, None, \"no unix::mode key means the SMB fallback stays\");",
-      "line": 300,
-      "literal": "no unix::mode key means the SMB fallback stays",
+      "excerpt": ".ok_or_else(|| format!(\"gio line has no size: {}\", line))?;",
+      "line": 92,
+      "literal": "gio line has no size: {}",
       "owner": "controller",
-      "path": "src/backend/gvfslist.rs",
+      "path": "src/backend/gvfslist_rows.rs",
       "reason": "untranslated-literal-candidate-needs-owner-verification",
       "surface": "core/backend"
     },
     {
-      "excerpt": ".unwrap().expect(\"directory row\");",
-      "line": 307,
-      "literal": "directory row",
+      "excerpt": ".ok_or_else(|| format!(\"gio line has no type: {}\", line))?;",
+      "line": 95,
+      "literal": "gio line has no type: {}",
       "owner": "controller",
-      "path": "src/backend/gvfslist.rs",
+      "path": "src/backend/gvfslist_rows.rs",
       "reason": "untranslated-literal-candidate-needs-owner-verification",
       "surface": "core/backend"
     },
     {
-      "excerpt": "let row = parse_line(&format!(\"{}/link1\\t5\\t(symlink)\\tstandard::is-symlink=TRUE standard::symlink-target=a.txt time::modified=1790537811\", NAS), false)",
-      "line": 315,
-      "literal": "{}/link1\t5\t(symlink)\tstandard::is-symlink=TRUE standard::symlink-target=a.txt time::modified=1790537811",
+      "excerpt": ".ok_or_else(|| format!(\"gio line has no attrs: {}\", line))?;",
+      "line": 98,
+      "literal": "gio line has no attrs: {}",
       "owner": "controller",
-      "path": "src/backend/gvfslist.rs",
+      "path": "src/backend/gvfslist_rows.rs",
       "reason": "untranslated-literal-candidate-needs-owner-verification",
       "surface": "core/backend"
     },
     {
-      "excerpt": ".unwrap().expect(\"symlink row\");",
-      "line": 316,
-      "literal": "symlink row",
+      "excerpt": ".ok_or_else(|| format!(\"gio uri has no slash: {}\", uri))?;",
+      "line": 102,
+      "literal": "gio uri has no slash: {}",
       "owner": "controller",
-      "path": "src/backend/gvfslist.rs",
+      "path": "src/backend/gvfslist_rows.rs",
       "reason": "untranslated-literal-candidate-needs-owner-verification",
       "surface": "core/backend"
     },
     {
-      "excerpt": ".unwrap().expect(\"space row\");",
-      "line": 325,
-      "literal": "space row",
+      "excerpt": "return Err(format!(\"gio uri names nothing: {}\", uri));",
+      "line": 105,
+      "literal": "gio uri names nothing: {}",
       "owner": "controller",
-      "path": "src/backend/gvfslist.rs",
+      "path": "src/backend/gvfslist_rows.rs",
       "reason": "untranslated-literal-candidate-needs-owner-verification",
       "surface": "core/backend"
     },
     {
-      "excerpt": "assert_eq!(row.name, \"sp ace.txt\");",
-      "line": 326,
-      "literal": "sp ace.txt",
+      "excerpt": ".map_err(|_| format!(\"gio size is not a number: {}\", size_str))?;",
+      "line": 113,
+      "literal": "gio size is not a number: {}",
       "owner": "controller",
-      "path": "src/backend/gvfslist.rs",
+      "path": "src/backend/gvfslist_rows.rs",
       "reason": "untranslated-literal-candidate-needs-owner-verification",
       "surface": "core/backend"
     },
     {
-      "excerpt": ".unwrap().expect(\"tab row\");",
-      "line": 328,
-      "literal": "tab row",
+      "excerpt": "_ => return Err(format!(\"gio type is not known: {}\", type_str)),",
+      "line": 118,
+      "literal": "gio type is not known: {}",
       "owner": "controller",
-      "path": "src/backend/gvfslist.rs",
+      "path": "src/backend/gvfslist_rows.rs",
       "reason": "untranslated-literal-candidate-needs-owner-verification",
       "surface": "core/backend"
     },
     {
-      "excerpt": ".unwrap().expect(\"newline row\");",
-      "line": 331,
-      "literal": "newline row",
+      "excerpt": ".ok_or_else(|| format!(\"gio attrs name no mtime: {}\", attrs))?;",
+      "line": 141,
+      "literal": "gio attrs name no mtime: {}",
       "owner": "controller",
-      "path": "src/backend/gvfslist.rs",
+      "path": "src/backend/gvfslist_rows.rs",
       "reason": "untranslated-literal-candidate-needs-owner-verification",
       "surface": "core/backend"
     },
     {
-      "excerpt": "assert!(row.name.contains('\\u{FFFD}'), \"expected a replacement char, got {:?}\", row.name);",
-      "line": 339,
-      "literal": "expected a replacement char, got {:?}",
+      "excerpt": ".map_err(|_| format!(\"gio mtime is not a number: {}\", mtime_rest))?;",
+      "line": 146,
+      "literal": "gio mtime is not a number: {}",
       "owner": "controller",
-      "path": "src/backend/gvfslist.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "assert_eq!(parse_line(&line, true).unwrap().expect(\"hidden kept\").name, \".hidden\");",
-      "line": 346,
-      "literal": "hidden kept",
-      "owner": "controller",
-      "path": "src/backend/gvfslist.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "assert!(parse_line(line, false).is_err(), \"expected an error for {:?}\", line);",
-      "line": 352,
-      "literal": "expected an error for {:?}",
-      "owner": "controller",
-      "path": "src/backend/gvfslist.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "assert_eq!(l.len(), 1, \"gio sent the dotfile and the dot filter dropped it\");",
-      "line": 365,
-      "literal": "gio sent the dotfile and the dot filter dropped it",
-      "owner": "controller",
-      "path": "src/backend/gvfslist.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "let row = parse_line(&format!(\"{}/l\\t5\\t(symlink)\\tstandard::is-symlink=TRUE standard::symlink-target=x time::modified=5 unix::mode=16877 time::modified=7 unix::mode=41471\", NAS), false).unwrap().expect(\"spoof row\");",
-      "line": 371,
-      "literal": "{}/l\t5\t(symlink)\tstandard::is-symlink=TRUE standard::symlink-target=x time::modified=5 unix::mode=16877 time::modified=7 unix::mode=41471",
-      "owner": "controller",
-      "path": "src/backend/gvfslist.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "let row = parse_line(&format!(\"{}/l\\t5\\t(symlink)\\tstandard::is-symlink=TRUE standard::symlink-target=x time::modified=5 unix::mode=16877 time::modified=7 unix::mode=41471\", NAS), false).unwrap().expect(\"spoof row\");",
-      "line": 371,
-      "literal": "spoof row",
-      "owner": "controller",
-      "path": "src/backend/gvfslist.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "assert_eq!(l.len(), 3, \"progress, not total time, bounds the listing\");",
-      "line": 382,
-      "literal": "progress, not total time, bounds the listing",
-      "owner": "controller",
-      "path": "src/backend/gvfslist.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "assert!(e.contains(\"exited\"), \"expected an exit failure, got {}\", e);",
-      "line": 390,
-      "literal": "expected an exit failure, got {}",
-      "owner": "controller",
-      "path": "src/backend/gvfslist.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "assert!(e.contains(\"timed out\"), \"expected a timeout, got {}\", e);",
-      "line": 402,
-      "literal": "timed out",
-      "owner": "controller",
-      "path": "src/backend/gvfslist.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "assert!(t.elapsed() < Duration::from_secs(10), \"the deadline must fire, not the sleep\");",
-      "line": 403,
-      "literal": "the deadline must fire, not the sleep",
-      "owner": "controller",
-      "path": "src/backend/gvfslist.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "assert_eq!(crate::backend::child::POLL_WAITS.with(|v| v.get()) > 0, exit_waits, \"which deadline fired: {}\", body);",
-      "line": 404,
-      "literal": "which deadline fired: {}",
-      "owner": "controller",
-      "path": "src/backend/gvfslist.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "let bytes = raw_output(\"/run/user/1000/gvfs/smb-share:server=x,share=y/dir\", &fake, Duration::from_secs(5)).expect(\"fake gio\");",
-      "line": 419,
-      "literal": "fake gio",
-      "owner": "controller",
-      "path": "src/backend/gvfslist.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "assert_eq!(String::from_utf8(bytes).expect(\"fake gio is UTF-8\").lines().count(), 2, \"the drain answered both rows\");",
-      "line": 420,
-      "literal": "fake gio is UTF-8",
-      "owner": "controller",
-      "path": "src/backend/gvfslist.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "assert_eq!(String::from_utf8(bytes).expect(\"fake gio is UTF-8\").lines().count(), 2, \"the drain answered both rows\");",
-      "line": 420,
-      "literal": "the drain answered both rows",
-      "owner": "controller",
-      "path": "src/backend/gvfslist.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "assert_eq!(counts.as_slice(), &[(2, 1); 4], \"one chunk plus EOF, then one exit wait, at every sleep and linger\");",
-      "line": 423,
-      "literal": "one chunk plus EOF, then one exit wait, at every sleep and linger",
-      "owner": "controller",
-      "path": "src/backend/gvfslist.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "assert_eq!(e, format!(\"gio wait failed: {}\", std::io::Error::from_raw_os_error(EMFILE)), \"the failure names the OS error it got\");",
-      "line": 434,
-      "literal": "gio wait failed: {}",
-      "owner": "controller",
-      "path": "src/backend/gvfslist.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "assert_eq!(e, format!(\"gio wait failed: {}\", std::io::Error::from_raw_os_error(EMFILE)), \"the failure names the OS error it got\");",
-      "line": 434,
-      "literal": "the failure names the OS error it got",
-      "owner": "controller",
-      "path": "src/backend/gvfslist.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "let fake = fake_gio(&d, \"gio\", \"#!/bin/sh\\necho 'this is not a gio line'\\n\");",
-      "line": 440,
-      "literal": "#!/bin/sh\necho 'this is not a gio line'\n",
-      "owner": "controller",
-      "path": "src/backend/gvfslist.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "assert!(!e.is_empty(), \"garbage must be a parse error\");",
-      "line": 442,
-      "literal": "garbage must be a parse error",
-      "owner": "controller",
-      "path": "src/backend/gvfslist.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "let fake = fake_gio(&d, \"gio\", \"#!/bin/sh\\nprintf '%s\\\\n' 'smb://h/share/a.txt\\t3\\t(regular)\\ttime::modified=100' 'smb://h/share/sub\\t4096\\t(directory)\\ttime::modified=200' 'smb://h/share/l\\t1\\t(symlink)\\tstandard::is-symlink=TRUE standard::symlink-target=a.txt time::modified=300'\\n\");",
-      "line": 448,
-      "literal": "#!/bin/sh\nprintf '%s\\n' 'smb://h/share/a.txt\t3\t(regular)\ttime::modified=100' 'smb://h/share/sub\t4096\t(directory)\ttime::modified=200' 'smb://h/share/l\t1\t(symlink)\tstandard::is-symlink=TRUE standard::symlink-target=a.txt time::modified=300'\n",
-      "owner": "controller",
-      "path": "src/backend/gvfslist.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "assert!(l.spans[2].is_symlink, \"the symlink bit rides in the span like the readdir path\");",
-      "line": 453,
-      "literal": "the symlink bit rides in the span like the readdir path",
-      "owner": "controller",
-      "path": "src/backend/gvfslist.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "let cached = l.gio_for(2).expect(\"every row is cached by offset\");",
-      "line": 454,
-      "literal": "every row is cached by offset",
-      "owner": "controller",
-      "path": "src/backend/gvfslist.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "assert_eq!(l.gio_for(0).expect(\"file cached\").size, 3);",
-      "line": 457,
-      "literal": "file cached",
-      "owner": "controller",
-      "path": "src/backend/gvfslist.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "let fake = fake_gio(&d, \"gio\", \"#!/bin/sh\\nprintf '%s\\\\n' 'smb://h/share/plain.txt\\t6\\t(regular)\\ttime::modified=100 unix::mode=33188' 'smb://h/share/l\\t6\\t(symlink)\\tstandard::is-symlink=TRUE standard::symlink-target=plain.txt time::modified=100 unix::mode=41471' 'smb://h/share/odd.txt\\t6\\t(regular)\\ttime::modified=100 unix::mode=notanumber'\\n\");",
-      "line": 463,
-      "literal": "#!/bin/sh\nprintf '%s\\n' 'smb://h/share/plain.txt\t6\t(regular)\ttime::modified=100 unix::mode=33188' 'smb://h/share/l\t6\t(symlink)\tstandard::is-symlink=TRUE standard::symlink-target=plain.txt time::modified=100 unix::mode=41471' 'smb://h/share/odd.txt\t6\t(regular)\ttime::modified=100 unix::mode=notanumber'\n",
-      "owner": "controller",
-      "path": "src/backend/gvfslist.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "assert_eq!(l.gio_for(0).expect(\"file cached\").mode, 33188, \"0644, not the 0700 fallback\");",
-      "line": 465,
-      "literal": "file cached",
-      "owner": "controller",
-      "path": "src/backend/gvfslist.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "assert_eq!(l.gio_for(0).expect(\"file cached\").mode, 33188, \"0644, not the 0700 fallback\");",
-      "line": 465,
-      "literal": "0644, not the 0700 fallback",
-      "owner": "controller",
-      "path": "src/backend/gvfslist.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "assert_eq!(l.gio_for(1).expect(\"link cached\").mode, 41471, \"the link's own 0o120777\");",
-      "line": 466,
-      "literal": "link cached",
-      "owner": "controller",
-      "path": "src/backend/gvfslist.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "assert_eq!(l.gio_for(1).expect(\"link cached\").mode, 41471, \"the link's own 0o120777\");",
-      "line": 466,
-      "literal": "the link's own 0o120777",
-      "owner": "controller",
-      "path": "src/backend/gvfslist.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "assert!(l.spans[1].is_symlink, \"the symlink bit still rides in the span\");",
-      "line": 467,
-      "literal": "the symlink bit still rides in the span",
-      "owner": "controller",
-      "path": "src/backend/gvfslist.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "assert_eq!(l.gio_for(2).expect(\"odd row cached\").mode, 0o100700, \"a garbled mode keeps the fallback\");",
-      "line": 468,
-      "literal": "odd row cached",
-      "owner": "controller",
-      "path": "src/backend/gvfslist.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "assert_eq!(l.gio_for(2).expect(\"odd row cached\").mode, 0o100700, \"a garbled mode keeps the fallback\");",
-      "line": 468,
-      "literal": "a garbled mode keeps the fallback",
-      "owner": "controller",
-      "path": "src/backend/gvfslist.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "let text = \"smb://h/share/realdir\\t4096\\t(directory)\\ttime::modified=100 unix::mode=16832\\nsmb://h/share/linkdir\\t6\\t(symlink)\\tstandard::is-symlink=TRUE standard::symlink-target=realdir time::modified=100 unix::mode=41471\\nsmb://h/share/broken\\t6\\t(symlink)\\tstandard::is-symlink=TRUE standard::symlink-target=nowhere time::modified=100 unix::mode=41471\\n\";",
-      "line": 478,
-      "literal": "smb://h/share/realdir\t4096\t(directory)\ttime::modified=100 unix::mode=16832\nsmb://h/share/linkdir\t6\t(symlink)\tstandard::is-symlink=TRUE standard::symlink-target=realdir time::modified=100 unix::mode=41471\nsmb://h/share/broken\t6\t(symlink)\tstandard::is-symlink=TRUE standard::symlink-target=nowhere time::modified=100 unix::mode=41471\n",
-      "owner": "controller",
-      "path": "src/backend/gvfslist.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "assert!(!metas[0].target_is_dir, \"a real directory carries d itself, not the symlink flag\");",
-      "line": 481,
-      "literal": "a real directory carries d itself, not the symlink flag",
-      "owner": "controller",
-      "path": "src/backend/gvfslist.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "assert!(metas[1].target_is_dir, \"a cached symlink to a folder must draw the folder icon\");",
-      "line": 482,
-      "literal": "a cached symlink to a folder must draw the folder icon",
-      "owner": "controller",
-      "path": "src/backend/gvfslist.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "assert!(!metas[2].target_is_dir, \"a broken cached link resolves to nothing\");",
-      "line": 483,
-      "literal": "a broken cached link resolves to nothing",
-      "owner": "controller",
-      "path": "src/backend/gvfslist.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "assert_eq!(metas[1].mtime, 100, \"the gio mtime, never the local link's own, so the cache branch answered\");",
-      "line": 484,
-      "literal": "the gio mtime, never the local link's own, so the cache branch answered",
-      "owner": "controller",
-      "path": "src/backend/gvfslist.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "assert_eq!(std::mem::size_of::<crate::backend::listing::GioMeta>(), 24, \"one record per gio row is 24 bytes\");",
-      "line": 496,
-      "literal": "one record per gio row is 24 bytes",
-      "owner": "controller",
-      "path": "src/backend/gvfslist.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "assert_eq!(l.gio_meta.capacity(), l.gio_meta.len(), \"the store is shrunk to its length\");",
-      "line": 498,
-      "literal": "the store is shrunk to its length",
-      "owner": "controller",
-      "path": "src/backend/gvfslist.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "assert!(l.gio_meta.windows(2).all(|w| w[0].name_off < w[1].name_off), \"build order keeps offsets increasing for the binary search\");",
-      "line": 499,
-      "literal": "build order keeps offsets increasing for the binary search",
-      "owner": "controller",
-      "path": "src/backend/gvfslist.rs",
+      "path": "src/backend/gvfslist_rows.rs",
       "reason": "untranslated-literal-candidate-needs-owner-verification",
       "surface": "core/backend"
     },
@@ -153038,6 +152637,177 @@
       "surface": "core/backend"
     },
     {
+      "excerpt": "let parent = dst.at.parent().expect(\"MTP file has a parent\");",
+      "line": 38,
+      "literal": "MTP file has a parent",
+      "owner": "controller",
+      "path": "src/backend/mtpcopy.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "&format!(\"could not check the destination folder: {error}\"),",
+      "line": 52,
+      "literal": "could not check the destination folder: {error}",
+      "owner": "controller",
+      "path": "src/backend/mtpcopy.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "\"the destination folder moved during the copy\",",
+      "line": 65,
+      "literal": "the destination folder moved during the copy",
+      "owner": "controller",
+      "path": "src/backend/mtpcopy.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": ".push_str(\". An incomplete copy may remain in the destination folder or the moved folder.\");",
+      "line": 79,
+      "literal": ". An incomplete copy may remain in the destination folder or the moved folder.",
+      "owner": "controller",
+      "path": "src/backend/mtpcopy.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": ".ok_or_else(|| copy_err(dst.named, \"invalid MTP destination path\"))?;",
+      "line": 95,
+      "literal": "invalid MTP destination path",
+      "owner": "controller",
+      "path": "src/backend/mtpcopy.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "let named_parent = dst.named.parent().expect(\"MTP file has a named parent\");",
+      "line": 97,
+      "literal": "MTP file has a named parent",
+      "owner": "controller",
+      "path": "src/backend/mtpcopy.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "Push::Occupied => return Err(copy_err(dst.named, \"the destination already exists\")),",
+      "line": 108,
+      "literal": "the destination already exists",
+      "owner": "controller",
+      "path": "src/backend/mtpcopy.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "&format!(\"could not recheck the source file: {e}\"),",
+      "line": 117,
+      "literal": "could not recheck the source file: {e}",
+      "owner": "controller",
+      "path": "src/backend/mtpcopy.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "\"the source file changed during copy\",",
+      "line": 124,
+      "literal": "the source file changed during copy",
+      "owner": "controller",
+      "path": "src/backend/mtpcopy.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "let (stdout, out) = capture().map_err(|e| format!(\"could not capture gio output: {e}\"))?;",
+      "line": 141,
+      "literal": "could not capture gio output: {e}",
+      "owner": "controller",
+      "path": "src/backend/mtpcopy.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "let (stderr, err) = capture().map_err(|e| format!(\"could not capture gio errors: {e}\"))?;",
+      "line": 142,
+      "literal": "could not capture gio errors: {e}",
+      "owner": "controller",
+      "path": "src/backend/mtpcopy.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": ".map_err(|e| format!(\"could not start gio for MTP copy: {e}\"))?;",
+      "line": 157,
+      "literal": "could not start gio for MTP copy: {e}",
+      "owner": "controller",
+      "path": "src/backend/mtpcopy.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "return Err(format!(\"could not read gio output: {e}\"));",
+      "line": 174,
+      "literal": "could not read gio output: {e}",
+      "owner": "controller",
+      "path": "src/backend/mtpcopy.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "return Err(format!(\"could not wait for gio: {e}\"));",
+      "line": 185,
+      "literal": "could not wait for gio: {e}",
+      "owner": "controller",
+      "path": "src/backend/mtpcopy.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": ".map_err(|e| format!(\"could not wait for gio: {e}\"))?",
+      "line": 194,
+      "literal": "could not wait for gio: {e}",
+      "owner": "controller",
+      "path": "src/backend/mtpcopy.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "return Err(format!(\"could not wait for gio: {e}\"));",
+      "line": 198,
+      "literal": "could not wait for gio: {e}",
+      "owner": "controller",
+      "path": "src/backend/mtpcopy.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": ".map_err(|e| format!(\"could not read gio output: {e}\"))?;",
+      "line": 204,
+      "literal": "could not read gio output: {e}",
+      "owner": "controller",
+      "path": "src/backend/mtpcopy.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "format!(\"gio copy failed ({status})\")",
+      "line": 209,
+      "literal": "gio copy failed ({status})",
+      "owner": "controller",
+      "path": "src/backend/mtpcopy.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "Path::new(\"/run/user/1000/gvfs/mtp:host=Phone%25%23/5: SD Card install\").join(name);",
+      "line": 125,
+      "literal": "/run/user/1000/gvfs/mtp:host=Phone%25%23/5: SD Card install",
+      "owner": "controller",
+      "path": "src/backend/mtpuri.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
       "excerpt": "if self.worker.as_ref().expect(\"discovery worker\").send(Work::Start { id, ticket: self.ticket, deadline }).is_err() {",
       "line": 45,
       "literal": "discovery worker",
@@ -157017,7 +156787,7 @@
     },
     {
       "excerpt": "return Err(op_err(\"transfer\", dest, \"a destination must be an absolute path\"));",
-      "line": 184,
+      "line": 186,
       "literal": "a destination must be an absolute path",
       "owner": "controller",
       "path": "src/backend/opsreq.rs",
@@ -157026,7 +156796,7 @@
     },
     {
       "excerpt": "Ok(m) if m.is_dir() => Err(op_err(\"transfer\", &dest_owned, \"that folder cannot be written\")),",
-      "line": 191,
+      "line": 193,
       "literal": "that folder cannot be written",
       "owner": "controller",
       "path": "src/backend/opsreq.rs",
@@ -157035,7 +156805,7 @@
     },
     {
       "excerpt": "Ok(_) => Err(op_err(\"transfer\", &dest_owned, \"the destination is not a folder\")),",
-      "line": 192,
+      "line": 194,
       "literal": "the destination is not a folder",
       "owner": "controller",
       "path": "src/backend/opsreq.rs",
@@ -157044,7 +156814,7 @@
     },
     {
       "excerpt": "pub const INTO_ITSELF: &str = \"cannot move or copy a folder into itself\";",
-      "line": 206,
+      "line": 208,
       "literal": "cannot move or copy a folder into itself",
       "owner": "controller",
       "path": "src/backend/opsreq.rs",
@@ -157053,7 +156823,7 @@
     },
     {
       "excerpt": "pub const ALREADY_THERE: &str = \"already in that folder\";",
-      "line": 207,
+      "line": 209,
       "literal": "already in that folder",
       "owner": "controller",
       "path": "src/backend/opsreq.rs",
@@ -157062,7 +156832,7 @@
     },
     {
       "excerpt": "let _ = tx.send(OpMsg::Item { id, index, name, ok: false, err: \"a source must be an absolute path\".into() });",
-      "line": 347,
+      "line": 349,
       "literal": "a source must be an absolute path",
       "owner": "controller",
       "path": "src/backend/opsreq.rs",
@@ -157071,7 +156841,7 @@
     },
     {
       "excerpt": "err: \"Dropbox account folder changed or disappeared; this item was not moved.\".into() });",
-      "line": 378,
+      "line": 380,
       "literal": "Dropbox account folder changed or disappeared; this item was not moved.",
       "owner": "controller",
       "path": "src/backend/opsreq.rs",
@@ -158439,7 +158209,7 @@
     },
     {
       "excerpt": "assert!(wd >= 0, \"a local directory can be watched\");",
-      "line": 144,
+      "line": 106,
       "literal": "a local directory can be watched",
       "owner": "controller",
       "path": "src/backend/peekwatch.rs",
@@ -158447,8 +158217,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "let Event::PeekChanged(seen) = rx.recv_timeout(EVENT_WAIT).expect(\"a create answers an event\") else { panic!(\"not a peek event\") };",
-      "line": 147,
+      "excerpt": ".expect(\"a create answers an event\")",
+      "line": 111,
       "literal": "a create answers an event",
       "owner": "controller",
       "path": "src/backend/peekwatch.rs",
@@ -158456,8 +158226,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "let Event::PeekChanged(seen) = rx.recv_timeout(EVENT_WAIT).expect(\"a create answers an event\") else { panic!(\"not a peek event\") };",
-      "line": 147,
+      "excerpt": "panic!(\"not a peek event\")",
+      "line": 113,
       "literal": "not a peek event",
       "owner": "controller",
       "path": "src/backend/peekwatch.rs",
@@ -158465,8 +158235,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "assert_eq!(first, second, \"inotify answers the descriptor it already holds\");",
-      "line": 158,
+      "excerpt": "\"inotify answers the descriptor it already holds\"",
+      "line": 130,
       "literal": "inotify answers the descriptor it already holds",
       "owner": "controller",
       "path": "src/backend/peekwatch.rs",
@@ -158474,8 +158244,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "assert_eq!(watch.path_of(armed[0].0), None, \"the oldest watch was dropped\");",
-      "line": 177,
+      "excerpt": "\"the oldest watch was dropped\"",
+      "line": 153,
       "literal": "the oldest watch was dropped",
       "owner": "controller",
       "path": "src/backend/peekwatch.rs",
@@ -158483,8 +158253,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "assert_eq!(watch.path_of(anchor_wd), Some(anchor.as_path()), \"a column on screen keeps its watch\");",
-      "line": 213,
+      "excerpt": "\"a column on screen keeps its watch\"",
+      "line": 198,
       "literal": "a column on screen keeps its watch",
       "owner": "controller",
       "path": "src/backend/peekwatch.rs",
@@ -158493,7 +158263,7 @@
     },
     {
       "excerpt": "assert_eq!(watch.held.len(), 3, \"only the columns drawn are held\");",
-      "line": 214,
+      "line": 200,
       "literal": "only the columns drawn are held",
       "owner": "controller",
       "path": "src/backend/peekwatch.rs",
@@ -158501,8 +158271,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "let Event::PeekChanged(seen) = rx.recv_timeout(EVENT_WAIT).expect(\"a create in the still shown column answers an event\") else { continue };",
-      "line": 218,
+      "excerpt": ".expect(\"a create in the still shown column answers an event\")",
+      "line": 206,
       "literal": "a create in the still shown column answers an event",
       "owner": "controller",
       "path": "src/backend/peekwatch.rs",
@@ -158510,8 +158280,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "match rx.recv_timeout(EVENT_WAIT).expect(\"the kernel dropping a watch answers an event\") {",
-      "line": 251,
+      "excerpt": ".expect(\"the kernel dropping a watch answers an event\")",
+      "line": 244,
       "literal": "the kernel dropping a watch answers an event",
       "owner": "controller",
       "path": "src/backend/peekwatch.rs",
@@ -158519,8 +158289,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "assert!(changed_first, \"the column is told before its watch is forgotten\");",
-      "line": 261,
+      "excerpt": "\"the column is told before its watch is forgotten\"",
+      "line": 257,
       "literal": "the column is told before its watch is forgotten",
       "owner": "controller",
       "path": "src/backend/peekwatch.rs",
@@ -158528,7 +158298,7 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "assert_eq!(watch.held.len(), 0, \"a watch the kernel dropped is not held\");",
+      "excerpt": "\"a watch the kernel dropped is not held\"",
       "line": 262,
       "literal": "a watch the kernel dropped is not held",
       "owner": "controller",
@@ -158537,8 +158307,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "assert!(matches!(rx.recv_timeout(EVENT_WAIT), Err(std::sync::mpsc::RecvTimeoutError::Disconnected)), \"the thread still holds its sender\");",
-      "line": 270,
+      "excerpt": "\"the thread still holds its sender\"",
+      "line": 276,
       "literal": "the thread still holds its sender",
       "owner": "controller",
       "path": "src/backend/peekwatch.rs",
@@ -162930,343 +162700,10 @@
     },
     {
       "excerpt": "&std::io::Error::new(std::io::ErrorKind::InvalidInput, \"invalid input\"),",
-      "line": 146,
+      "line": 121,
       "literal": "invalid input",
       "owner": "controller",
-      "path": "src/backend/scan.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "assert!(seen_file, \"expected a.txt as a file\");",
-      "line": 235,
-      "literal": "expected a.txt as a file",
-      "owner": "controller",
-      "path": "src/backend/scan.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "assert!(seen_dir, \"expected sub as a directory\");",
-      "line": 236,
-      "literal": "expected sub as a directory",
-      "owner": "controller",
-      "path": "src/backend/scan.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "let empty = d.dir(\"empty\");",
-      "line": 242,
-      "literal": "empty",
-      "owner": "controller",
-      "path": "src/backend/scan.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "let missing = d.join(\"missing\");",
-      "line": 250,
-      "literal": "missing",
-      "owner": "controller",
-      "path": "src/backend/scan.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "assert!(listed.is_err(), \"a directory with no read bit cannot be listed\");",
-      "line": 269,
-      "literal": "a directory with no read bit cannot be listed",
-      "owner": "controller",
-      "path": "src/backend/scan.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "assert_eq!(mode & 0o777, 0o300, \"the stat answered the permission bits, got {:o}\", mode);",
-      "line": 270,
-      "literal": "the stat answered the permission bits, got {:o}",
-      "owner": "controller",
-      "path": "src/backend/scan.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "assert_eq!(mode & 0o170000, 0o040000, \"and the file-type bits say directory, got {:o}\", mode);",
-      "line": 271,
-      "literal": "and the file-type bits say directory, got {:o}",
-      "owner": "controller",
-      "path": "src/backend/scan.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "assert_eq!(mode_of(d.join(\"missing\").to_str().unwrap()), 0);",
-      "line": 277,
-      "literal": "missing",
-      "owner": "controller",
-      "path": "src/backend/scan.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "assert_eq!(crate::backend::fsinfo::statfs_calls(), 0, \"the fsinfo answer never blocks a listing, so scan makes no statfs call\");",
-      "line": 287,
-      "literal": "the fsinfo answer never blocks a listing, so scan makes no statfs call",
-      "owner": "controller",
-      "path": "src/backend/scan.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "assert!(finish_raw(5, \"d\").is_err(), \"EIO mid-readdir must fail, never a short listing as success\");",
-      "line": 293,
-      "literal": "EIO mid-readdir must fail, never a short listing as success",
-      "owner": "controller",
-      "path": "src/backend/scan.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "assert!(finish_raw(0, \"d\").is_ok(), \"a clean end of readdir is success\");",
-      "line": 294,
-      "literal": "a clean end of readdir is success",
-      "owner": "controller",
-      "path": "src/backend/scan.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "assert_eq!(dir_from_dtype(DT_UNKNOWN), (true, false), \"DT_UNKNOWN defaults to dir\");",
-      "line": 299,
-      "literal": "DT_UNKNOWN defaults to dir",
-      "owner": "controller",
-      "path": "src/backend/scan.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "assert_eq!(dir_from_dtype(8), (false, false), \"a regular d_type stays a file\");",
-      "line": 302,
-      "literal": "a regular d_type stays a file",
-      "owner": "controller",
-      "path": "src/backend/scan.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "assert_eq!(dir_from_dtype_resolved(DT_UNKNOWN, Some(0o100644)), (false, false), \"a typeless regular file is not a folder\");",
-      "line": 308,
-      "literal": "a typeless regular file is not a folder",
-      "owner": "controller",
-      "path": "src/backend/scan.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "assert_eq!(dir_from_dtype_resolved(DT_UNKNOWN, Some(0o040755)), (true, false), \"a typeless folder stays one\");",
-      "line": 309,
-      "literal": "a typeless folder stays one",
-      "owner": "controller",
-      "path": "src/backend/scan.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "assert_eq!(dir_from_dtype_resolved(DT_UNKNOWN, Some(0o120777)), (false, true), \"a typeless link stays one\");",
-      "line": 310,
-      "literal": "a typeless link stays one",
-      "owner": "controller",
-      "path": "src/backend/scan.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "assert_eq!(dir_from_dtype_resolved(DT_UNKNOWN, None), (true, false), \"an unstattable entry keeps the dir default\");",
-      "line": 311,
-      "literal": "an unstattable entry keeps the dir default",
-      "owner": "controller",
-      "path": "src/backend/scan.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "assert_eq!(dir_from_dtype_resolved(DT_DIR, Some(0o100644)), (true, false), \"a typed dir never consults the mode\");",
-      "line": 312,
-      "literal": "a typed dir never consults the mode",
-      "owner": "controller",
-      "path": "src/backend/scan.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "assert!(!dir.is_null(), \"fixture must open\");",
-      "line": 323,
-      "literal": "fixture must open",
-      "owner": "controller",
-      "path": "src/backend/scan.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "assert!(fd >= 0, \"an open dir has a descriptor\");",
-      "line": 325,
-      "literal": "an open dir has a descriptor",
-      "owner": "controller",
-      "path": "src/backend/scan.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "assert_eq!(file_mode.map(|m| m & S_IFMT), Some(0o100000), \"a file stats as a regular file\");",
-      "line": 330,
-      "literal": "a file stats as a regular file",
-      "owner": "controller",
-      "path": "src/backend/scan.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "assert_eq!(dir_mode.map(|m| m & S_IFMT), Some(S_IFDIR), \"a folder stats as a directory\");",
-      "line": 331,
-      "literal": "a folder stats as a directory",
-      "owner": "controller",
-      "path": "src/backend/scan.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "assert_eq!(gone_mode, None, \"a vanished name stats as nothing\");",
-      "line": 332,
-      "literal": "a vanished name stats as nothing",
-      "owner": "controller",
-      "path": "src/backend/scan.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "assert_eq!(stat_mode_at(-1, b\"f.txt\"), None, \"a dead descriptor stats as nothing\");",
-      "line": 333,
-      "literal": "a dead descriptor stats as nothing",
-      "owner": "controller",
-      "path": "src/backend/scan.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "d.path().to_str().expect(\"the sandbox path is utf-8\")",
-      "line": 157,
-      "literal": "the sandbox path is utf-8",
-      "owner": "controller",
-      "path": "src/backend/search.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "assert_eq!(crate::backend::iomount::test_calls(), DIRS_PER_TICK, \"one bound per directory read, never one per entry\");",
-      "line": 273,
-      "literal": "one bound per directory read, never one per entry",
-      "owner": "controller",
-      "path": "src/backend/search.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "super::super::tags::write_names(&d.join(\"holiday.jpg\"), &[\"Red\".to_string()]).unwrap();",
-      "line": 303,
-      "literal": "Red",
-      "owner": "controller",
-      "path": "src/backend/search.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "super::super::tags::write_names(&d.join(\"holiday.jpg\"), &[\"Red\".to_string()]).unwrap();",
-      "line": 313,
-      "literal": "Red",
-      "owner": "controller",
-      "path": "src/backend/search.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "let (l, _) = walk_all(root(&d), \"TAG:red holiday\", false);",
-      "line": 314,
-      "literal": "TAG:red holiday",
-      "owner": "controller",
-      "path": "src/backend/search.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "let (none, _) = walk_all(root(&d), \"TAG:red herring\", false);",
-      "line": 317,
-      "literal": "TAG:red herring",
-      "owner": "controller",
-      "path": "src/backend/search.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "assert_eq!(split_query(\"tag:Red holiday snaps\"), (vec![\"red\".to_string()], \"holiday snaps\".to_string()));",
-      "line": 323,
-      "literal": "tag:Red holiday snaps",
-      "owner": "controller",
-      "path": "src/backend/search.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "assert_eq!(split_query(\"tag:Red holiday snaps\"), (vec![\"red\".to_string()], \"holiday snaps\".to_string()));",
-      "line": 323,
-      "literal": "holiday snaps",
-      "owner": "controller",
-      "path": "src/backend/search.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "super::super::tags::write_names(&path, &[\"Red\".to_string()]).unwrap();",
-      "line": 346,
-      "literal": "Red",
-      "owner": "controller",
-      "path": "src/backend/search.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "assert_eq!(l.len(), 1, \"the tag is read at the entry's own path, never at a lossy copy of its name\");",
-      "line": 348,
-      "literal": "the tag is read at the entry's own path, never at a lossy copy of its name",
-      "owner": "controller",
-      "path": "src/backend/search.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "\"the folder is read at its own path, never at a lossy copy of its name\"",
-      "line": 367,
-      "literal": "the folder is read at its own path, never at a lossy copy of its name",
-      "owner": "controller",
-      "path": "src/backend/search.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "super::super::tags::write_names(&d.join(\"sub/holiday.jpg\"), &[\"Red\".to_string()]).unwrap();",
-      "line": 379,
-      "literal": "Red",
-      "owner": "controller",
-      "path": "src/backend/search.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "assert_eq!(crate::backend::iomount::test_calls(), 4, \"root and sub each cost the name read plus one chunk, never one per entry\");",
-      "line": 382,
-      "literal": "root and sub each cost the name read plus one chunk, never one per entry",
-      "owner": "controller",
-      "path": "src/backend/search.rs",
+      "path": "src/backend/scan_raw.rs",
       "reason": "untranslated-literal-candidate-needs-owner-verification",
       "surface": "core/backend"
     },
@@ -163370,92 +162807,38 @@
       "surface": "core/backend"
     },
     {
+      "excerpt": "partial: Some(\"cancelled\"),",
+      "line": 90,
+      "literal": "cancelled",
+      "owner": "controller",
+      "path": "src/backend/searchread.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "out.partial = Some(\"cancelled\");",
+      "line": 124,
+      "literal": "cancelled",
+      "owner": "controller",
+      "path": "src/backend/searchread.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "out.partial = Some(\"cancelled\");",
+      "line": 154,
+      "literal": "cancelled",
+      "owner": "controller",
+      "path": "src/backend/searchread.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
       "excerpt": "msg: format!(\"{} is not responding.\", mount.display()),",
-      "line": 26,
+      "line": 30,
       "literal": "{} is not responding.",
       "owner": "controller",
-      "path": "src/backend/searchread.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "return Ok(Directory { entries: Vec::new(), partial: Some(\"cancelled\"), skipped: false, watch_failed: false, #[cfg(test)] stats: 0 });",
-      "line": 96,
-      "literal": "cancelled",
-      "owner": "controller",
-      "path": "src/backend/searchread.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "if stop() { out.partial = Some(\"cancelled\"); return Ok(out); }",
-      "line": 152,
-      "literal": "cancelled",
-      "owner": "controller",
-      "path": "src/backend/searchread.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "if stop() { out.partial = Some(\"cancelled\"); return Ok(out); }",
-      "line": 168,
-      "literal": "cancelled",
-      "owner": "controller",
-      "path": "src/backend/searchread.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "let link = dir.join(\"link\");",
-      "line": 214,
-      "literal": "link",
-      "owner": "controller",
-      "path": "src/backend/searchread.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "\"a directory symlink must be refused at open\"",
-      "line": 218,
-      "literal": "a directory symlink must be refused at open",
-      "owner": "controller",
-      "path": "src/backend/searchread.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "\"a regular file must be refused as a directory\"",
-      "line": 226,
-      "literal": "a regular file must be refused as a directory",
-      "owner": "controller",
-      "path": "src/backend/searchread.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "assert_eq!(directory_type(dtype, || panic!(\"typed entries must not stat\")).unwrap(), dtype == 4);",
-      "line": 233,
-      "literal": "typed entries must not stat",
-      "owner": "controller",
-      "path": "src/backend/searchread.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "std::os::unix::fs::symlink(d.join(\"dir\"), d.join(\"link\")).unwrap();",
-      "line": 238,
-      "literal": "link",
-      "owner": "controller",
-      "path": "src/backend/searchread.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "assert!(normal.contains(&(OsString::from(\"link\"), false)));",
-      "line": 249,
-      "literal": "link",
-      "owner": "controller",
-      "path": "src/backend/searchread.rs",
+      "path": "src/backend/searchread_bound.rs",
       "reason": "untranslated-literal-candidate-needs-owner-verification",
       "surface": "core/backend"
     },
@@ -163658,8 +163041,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "if probes.cancel.load(Ordering::Relaxed) { index.mark_partial(\"cancelled\"); }",
-      "line": 80,
+      "excerpt": "index.mark_partial(\"cancelled\");",
+      "line": 98,
       "literal": "cancelled",
       "owner": "controller",
       "path": "src/backend/searchwalk.rs",
@@ -163668,10 +163051,10 @@
     },
     {
       "excerpt": "self.index.lock().unwrap().mark_partial(\"cancelled\");",
-      "line": 341,
+      "line": 187,
       "literal": "cancelled",
       "owner": "controller",
-      "path": "src/backend/searchwalk.rs",
+      "path": "src/backend/searchwalk_session.rs",
       "reason": "untranslated-literal-candidate-needs-owner-verification",
       "surface": "core/backend"
     },
@@ -163812,7 +163195,7 @@
     },
     {
       "excerpt": "return Err(std::io::Error::other(\"the mount did not answer this walk\"));",
-      "line": 136,
+      "line": 203,
       "literal": "the mount did not answer this walk",
       "owner": "controller",
       "path": "src/backend/searchwalkread.rs",
@@ -173999,8 +173382,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": ".map_err(|e| format!(\"gvfs prefetch dir {} could not be read ({:?})\", dir.display(), e.kind()))?;",
-      "line": 69,
+      "excerpt": "\"gvfs prefetch dir {} could not be read ({:?})\",",
+      "line": 92,
       "literal": "gvfs prefetch dir {} could not be read ({:?})",
       "owner": "controller",
       "path": "src/gvfsprefetch.rs",
@@ -174009,7 +173392,7 @@
     },
     {
       "excerpt": "return Err(format!(\"gvfs prefetch dir {} is a symlink\", dir.display()));",
-      "line": 71,
+      "line": 98,
       "literal": "gvfs prefetch dir {} is a symlink",
       "owner": "controller",
       "path": "src/gvfsprefetch.rs",
@@ -174017,8 +173400,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "return Err(format!(\"gvfs prefetch dir {} is not a directory\", dir.display()));",
-      "line": 74,
+      "excerpt": "\"gvfs prefetch dir {} is not a directory\",",
+      "line": 102,
       "literal": "gvfs prefetch dir {} is not a directory",
       "owner": "controller",
       "path": "src/gvfsprefetch.rs",
@@ -174027,7 +173410,7 @@
     },
     {
       "excerpt": "return Err(format!(\"gvfs prefetch dir {} is not 0700\", dir.display()));",
-      "line": 77,
+      "line": 107,
       "literal": "gvfs prefetch dir {} is not 0700",
       "owner": "controller",
       "path": "src/gvfsprefetch.rs",
@@ -174035,8 +173418,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "return Err(format!(\"gvfs prefetch dir {} is not owned by this user\", dir.display()));",
-      "line": 80,
+      "excerpt": "\"gvfs prefetch dir {} is not owned by this user\",",
+      "line": 111,
       "literal": "gvfs prefetch dir {} is not owned by this user",
       "owner": "controller",
       "path": "src/gvfsprefetch.rs",
@@ -174044,8 +173427,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": ".map_err(|e| format!(\"gvfs prefetch dir {} could not be created ({:?})\", dir.display(), e.kind()))?;",
-      "line": 89,
+      "excerpt": "\"gvfs prefetch dir {} could not be created ({:?})\",",
+      "line": 123,
       "literal": "gvfs prefetch dir {} could not be created ({:?})",
       "owner": "controller",
       "path": "src/gvfsprefetch.rs",
@@ -174053,8 +173436,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": ".map_err(|e| format!(\"gvfs prefetch dir {} could not be made 0700 ({:?})\", dir.display(), e.kind()))?;",
-      "line": 91,
+      "excerpt": "\"gvfs prefetch dir {} could not be made 0700 ({:?})\",",
+      "line": 130,
       "literal": "gvfs prefetch dir {} could not be made 0700 ({:?})",
       "owner": "controller",
       "path": "src/gvfsprefetch.rs",
@@ -174063,7 +173446,7 @@
     },
     {
       "excerpt": "eprintln!(\"flea: {}, so the share lists without a head start\", e);",
-      "line": 135,
+      "line": 182,
       "literal": "flea: {}, so the share lists without a head start",
       "owner": "controller",
       "path": "src/gvfsprefetch.rs",
@@ -174072,7 +173455,7 @@
     },
     {
       "excerpt": "eprintln!(\"flea: gvfs prefetch destination has no parent directory\");",
-      "line": 149,
+      "line": 201,
       "literal": "flea: gvfs prefetch destination has no parent directory",
       "owner": "controller",
       "path": "src/gvfsprefetch.rs",
@@ -174080,8 +173463,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "eprintln!(\"flea: gvfs prefetch destination {} is not inside the runtime dir\", dest.display());",
-      "line": 154,
+      "excerpt": "\"flea: gvfs prefetch destination {} is not inside the runtime dir\",",
+      "line": 207,
       "literal": "flea: gvfs prefetch destination {} is not inside the runtime dir",
       "owner": "controller",
       "path": "src/gvfsprefetch.rs",
@@ -174090,7 +173473,7 @@
     },
     {
       "excerpt": "eprintln!(\"flea: gvfs prefetch needs a gvfs path, got {}\", path);",
-      "line": 158,
+      "line": 213,
       "literal": "flea: gvfs prefetch needs a gvfs path, got {}",
       "owner": "controller",
       "path": "src/gvfsprefetch.rs",
@@ -174098,8 +173481,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "eprintln!(\"flea: gvfs prefetch for {} failed ({}), the window lists it itself\", path, e);",
-      "line": 176,
+      "excerpt": "\"flea: gvfs prefetch for {} failed ({}), the window lists it itself\",",
+      "line": 232,
       "literal": "flea: gvfs prefetch for {} failed ({}), the window lists it itself",
       "owner": "controller",
       "path": "src/gvfsprefetch.rs",
@@ -174107,29 +173490,29 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": ".map_err(|e| format!(\"gvfs prefetch temp {} could not be created ({:?})\", tmp.display(), e.kind()))",
-      "line": 191,
+      "excerpt": "\"gvfs prefetch temp {} could not be created ({:?})\",",
+      "line": 186,
       "literal": "gvfs prefetch temp {} could not be created ({:?})",
       "owner": "controller",
-      "path": "src/gvfsprefetch.rs",
+      "path": "src/gvfsprefetch_file.rs",
       "reason": "untranslated-literal-candidate-needs-owner-verification",
       "surface": "core/backend"
     },
     {
-      "excerpt": ".map_err(|e| format!(\"gvfs prefetch temp {} could not be written ({:?})\", tmp.display(), e.kind()))",
+      "excerpt": "\"gvfs prefetch temp {} could not be written ({:?})\",",
       "line": 195,
       "literal": "gvfs prefetch temp {} could not be written ({:?})",
       "owner": "controller",
-      "path": "src/gvfsprefetch.rs",
+      "path": "src/gvfsprefetch_file.rs",
       "reason": "untranslated-literal-candidate-needs-owner-verification",
       "surface": "core/backend"
     },
     {
-      "excerpt": ".map_err(|e| format!(\"gvfs prefetch {} could not be published ({:?})\", dest.display(), e.kind()))",
-      "line": 199,
+      "excerpt": "\"gvfs prefetch {} could not be published ({:?})\",",
+      "line": 206,
       "literal": "gvfs prefetch {} could not be published ({:?})",
       "owner": "controller",
-      "path": "src/gvfsprefetch.rs",
+      "path": "src/gvfsprefetch_file.rs",
       "reason": "untranslated-literal-candidate-needs-owner-verification",
       "surface": "core/backend"
     },
@@ -189714,7 +189097,7 @@
     },
     {
       "excerpt": "pub const RADIO_EXPIRED: &str = \"owly: the radio went down: expired\";",
-      "line": 14,
+      "line": 19,
       "literal": "owly: the radio went down: expired",
       "owner": "controller",
       "path": "src/ui_logic_send_share/airdrop.rs",
@@ -189723,7 +189106,7 @@
     },
     {
       "excerpt": "(\"8086:2725\", \"Intel AX210\"),",
-      "line": 51,
+      "line": 58,
       "literal": "Intel AX210",
       "owner": "controller",
       "path": "src/ui_logic_send_share/airdrop.rs",
@@ -189732,7 +189115,7 @@
     },
     {
       "excerpt": "(\"8086:2723\", \"Intel AX200\"),",
-      "line": 52,
+      "line": 59,
       "literal": "Intel AX200",
       "owner": "controller",
       "path": "src/ui_logic_send_share/airdrop.rs",
@@ -189741,7 +189124,7 @@
     },
     {
       "excerpt": "(\"8086:02f0\", \"Intel AX201\"),",
-      "line": 53,
+      "line": 60,
       "literal": "Intel AX201",
       "owner": "controller",
       "path": "src/ui_logic_send_share/airdrop.rs",
@@ -189750,7 +189133,7 @@
     },
     {
       "excerpt": "(\"8086:51f0\", \"Intel AX211\"),",
-      "line": 54,
+      "line": 61,
       "literal": "Intel AX211",
       "owner": "controller",
       "path": "src/ui_logic_send_share/airdrop.rs",
@@ -189759,7 +189142,7 @@
     },
     {
       "excerpt": "(\"8086:51f1\", \"Intel AX211\"),",
-      "line": 55,
+      "line": 62,
       "literal": "Intel AX211",
       "owner": "controller",
       "path": "src/ui_logic_send_share/airdrop.rs",
@@ -189768,7 +189151,7 @@
     },
     {
       "excerpt": "(\"8086:7a70\", \"Intel AX211\"),",
-      "line": 56,
+      "line": 63,
       "literal": "Intel AX211",
       "owner": "controller",
       "path": "src/ui_logic_send_share/airdrop.rs",
@@ -189777,7 +189160,7 @@
     },
     {
       "excerpt": "(\"8086:7740\", \"Intel AX211\"),",
-      "line": 57,
+      "line": 64,
       "literal": "Intel AX211",
       "owner": "controller",
       "path": "src/ui_logic_send_share/airdrop.rs",
@@ -189786,7 +189169,7 @@
     },
     {
       "excerpt": "(\"8086:272b\", \"Intel BE200\"),",
-      "line": 60,
+      "line": 67,
       "literal": "Intel BE200",
       "owner": "controller",
       "path": "src/ui_logic_send_share/airdrop.rs",
@@ -189795,7 +189178,7 @@
     },
     {
       "excerpt": "(\"8086:e440\", \"Intel BE\"),",
-      "line": 61,
+      "line": 68,
       "literal": "Intel BE",
       "owner": "controller",
       "path": "src/ui_logic_send_share/airdrop.rs",
@@ -189804,7 +189187,7 @@
     },
     {
       "excerpt": "(\"14c3:0717\", \"MediaTek MT7925\"),",
-      "line": 65,
+      "line": 72,
       "literal": "MediaTek MT7925",
       "owner": "controller",
       "path": "src/ui_logic_send_share/airdrop.rs",
@@ -189813,7 +189196,7 @@
     },
     {
       "excerpt": "(\"14c3:7961\", \"MediaTek MT7921\"),",
-      "line": 66,
+      "line": 73,
       "literal": "MediaTek MT7921",
       "owner": "controller",
       "path": "src/ui_logic_send_share/airdrop.rs",
@@ -189822,7 +189205,7 @@
     },
     {
       "excerpt": "(\"14c3:0616\", \"MediaTek MT7922\"),",
-      "line": 67,
+      "line": 74,
       "literal": "MediaTek MT7922",
       "owner": "controller",
       "path": "src/ui_logic_send_share/airdrop.rs",
@@ -189831,7 +189214,7 @@
     },
     {
       "excerpt": "(\"14c3:7927\", \"MediaTek MT7927\"),",
-      "line": 68,
+      "line": 75,
       "literal": "MediaTek MT7927",
       "owner": "controller",
       "path": "src/ui_logic_send_share/airdrop.rs",
@@ -189840,7 +189223,7 @@
     },
     {
       "excerpt": "(\"0e8d:7612\", \"MediaTek MT7612U\"),",
-      "line": 69,
+      "line": 76,
       "literal": "MediaTek MT7612U",
       "owner": "controller",
       "path": "src/ui_logic_send_share/airdrop.rs",
@@ -189849,7 +189232,7 @@
     },
     {
       "excerpt": "(\"10ec:b822\", \"Realtek RTL8822BE\"),",
-      "line": 70,
+      "line": 77,
       "literal": "Realtek RTL8822BE",
       "owner": "controller",
       "path": "src/ui_logic_send_share/airdrop.rs",
@@ -189858,7 +189241,7 @@
     },
     {
       "excerpt": "(\"10ec:b851\", \"Realtek RTL8851BE\"),",
-      "line": 71,
+      "line": 78,
       "literal": "Realtek RTL8851BE",
       "owner": "controller",
       "path": "src/ui_logic_send_share/airdrop.rs",
@@ -189867,7 +189250,7 @@
     },
     {
       "excerpt": "(\"10ec:8852\", \"Realtek RTL8852AE\"),",
-      "line": 72,
+      "line": 79,
       "literal": "Realtek RTL8852AE",
       "owner": "controller",
       "path": "src/ui_logic_send_share/airdrop.rs",
@@ -189876,7 +189259,7 @@
     },
     {
       "excerpt": "(\"10ec:b852\", \"Realtek RTL8852BE\"),",
-      "line": 73,
+      "line": 80,
       "literal": "Realtek RTL8852BE",
       "owner": "controller",
       "path": "src/ui_logic_send_share/airdrop.rs",
@@ -189885,7 +189268,7 @@
     },
     {
       "excerpt": "(\"10ec:c852\", \"Realtek RTL8852CE\"),",
-      "line": 74,
+      "line": 81,
       "literal": "Realtek RTL8852CE",
       "owner": "controller",
       "path": "src/ui_logic_send_share/airdrop.rs",
@@ -189894,7 +189277,7 @@
     },
     {
       "excerpt": "(\"10ec:8922\", \"Realtek RTL8922AE\"),",
-      "line": 75,
+      "line": 82,
       "literal": "Realtek RTL8922AE",
       "owner": "controller",
       "path": "src/ui_logic_send_share/airdrop.rs",
@@ -189903,7 +189286,7 @@
     },
     {
       "excerpt": "(\"35bc:0108\", \"Realtek RTL8852BU\"),",
-      "line": 76,
+      "line": 83,
       "literal": "Realtek RTL8852BU",
       "owner": "controller",
       "path": "src/ui_logic_send_share/airdrop.rs",
@@ -189912,7 +189295,7 @@
     },
     {
       "excerpt": "(\"10ec:c821\", \"Realtek RTL8821CE\"),",
-      "line": 77,
+      "line": 84,
       "literal": "Realtek RTL8821CE",
       "owner": "controller",
       "path": "src/ui_logic_send_share/airdrop.rs",
@@ -189921,7 +189304,7 @@
     },
     {
       "excerpt": "(\"2357:0120\", \"Realtek RTL8821AU\"),",
-      "line": 78,
+      "line": 85,
       "literal": "Realtek RTL8821AU",
       "owner": "controller",
       "path": "src/ui_logic_send_share/airdrop.rs",
@@ -189930,7 +189313,7 @@
     },
     {
       "excerpt": "(\"168c:002e\", \"Atheros AR9287\"),",
-      "line": 79,
+      "line": 86,
       "literal": "Atheros AR9287",
       "owner": "controller",
       "path": "src/ui_logic_send_share/airdrop.rs",
@@ -189939,7 +189322,7 @@
     },
     {
       "excerpt": "(\"17cb:1103\", \"Qualcomm WCN6855\"),",
-      "line": 80,
+      "line": 87,
       "literal": "Qualcomm WCN6855",
       "owner": "controller",
       "path": "src/ui_logic_send_share/airdrop.rs",
@@ -189948,7 +189331,7 @@
     },
     {
       "excerpt": ".get(\"missing\")",
-      "line": 102,
+      "line": 109,
       "literal": "missing",
       "owner": "controller",
       "path": "src/ui_logic_send_share/airdrop.rs",
@@ -189957,7 +189340,7 @@
     },
     {
       "excerpt": "line.split_once(\" is up: \")",
-      "line": 233,
+      "line": 181,
       "literal": " is up: ",
       "owner": "controller",
       "path": "src/ui_logic_send_share/airdrop.rs",
@@ -189966,7 +189349,7 @@
     },
     {
       "excerpt": "\"cancelled\" => return None,",
-      "line": 311,
+      "line": 259,
       "literal": "cancelled",
       "owner": "controller",
       "path": "src/ui_logic_send_share/airdrop.rs",
@@ -189975,7 +189358,7 @@
     },
     {
       "excerpt": "\"missing\" => i18n.tr_args(",
-      "line": 313,
+      "line": 261,
       "literal": "missing",
       "owner": "controller",
       "path": "src/ui_logic_send_share/airdrop.rs",
@@ -190015,6 +189398,78 @@
       "literal": "AirDrop",
       "owner": "controller",
       "path": "src/ui_logic_send_share/airdrop_ask.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "pub const CUT_SHORT: &str = \"a new lease took the radio first\";",
+      "line": 18,
+      "literal": "a new lease took the radio first",
+      "owner": "controller",
+      "path": "src/ui_logic_send_share/airdrop_wifi.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "return \"nmcli did not run\".into();",
+      "line": 106,
+      "literal": "nmcli did not run",
+      "owner": "controller",
+      "path": "src/ui_logic_send_share/airdrop_wifi.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": ".map_or_else(|| format!(\"nmcli exited {}\", ran.code), str::to_string)",
+      "line": 112,
+      "literal": "nmcli exited {}",
+      "owner": "controller",
+      "path": "src/ui_logic_send_share/airdrop_wifi.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "let (uuid, device) = tail.trim().split_once(\" didn't come back up on \")?;",
+      "line": 138,
+      "literal": " didn't come back up on ",
+      "owner": "controller",
+      "path": "src/ui_logic_send_share/airdrop_wifi.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "\"AirDrop\".into(),",
+      "line": 160,
+      "literal": "AirDrop",
+      "owner": "controller",
+      "path": "src/ui_logic_send_share/airdrop_wifi.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "log(\"flea: AirDrop stopped giving Wi-Fi back: a new lease takes the radio and gives it back after\");",
+      "line": 196,
+      "literal": "flea: AirDrop stopped giving Wi-Fi back: a new lease takes the radio and gives it back after",
+      "owner": "controller",
+      "path": "src/ui_logic_send_share/airdrop_wifi.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "\"flea: AirDrop brought Wi-Fi {uuid} back up on {device}\"",
+      "line": 229,
+      "literal": "flea: AirDrop brought Wi-Fi {uuid} back up on {device}",
+      "owner": "controller",
+      "path": "src/ui_logic_send_share/airdrop_wifi.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "\"flea: AirDrop could not bring Wi-Fi {uuid} back up on {device} (try {try_n} of {TRIES}): {said}\"",
+      "line": 236,
+      "literal": "flea: AirDrop could not bring Wi-Fi {uuid} back up on {device} (try {try_n} of {TRIES}): {said}",
+      "owner": "controller",
+      "path": "src/ui_logic_send_share/airdrop_wifi.rs",
       "reason": "untranslated-literal-candidate-needs-owner-verification",
       "surface": "core/backend"
     },
@@ -216111,7 +215566,7 @@
     },
     {
       "excerpt": "echo \"DUPLICATE ceiling: $duplicated\"",
-      "line": 322,
+      "line": 306,
       "literal": "DUPLICATE ceiling: $duplicated",
       "owner": "controller",
       "path": "tools/flea-file-budget",
@@ -216120,7 +215575,7 @@
     },
     {
       "excerpt": "echo \"UNREADABLE $file: cannot read it, so it has no line count\"",
-      "line": 345,
+      "line": 329,
       "literal": "UNREADABLE $file: cannot read it, so it has no line count",
       "owner": "controller",
       "path": "tools/flea-file-budget",
@@ -216129,7 +215584,7 @@
     },
     {
       "excerpt": "echo \"GREW      $file: $lines lines, recorded $recorded, cap $hard\"",
-      "line": 357,
+      "line": 341,
       "literal": "GREW      $file: $lines lines, recorded $recorded, cap $hard",
       "owner": "controller",
       "path": "tools/flea-file-budget",
@@ -216138,7 +215593,7 @@
     },
     {
       "excerpt": "echo \"GREW      $file: $lines lines, recorded $recorded, cap $hard\"",
-      "line": 362,
+      "line": 346,
       "literal": "GREW      $file: $lines lines, recorded $recorded, cap $hard",
       "owner": "controller",
       "path": "tools/flea-file-budget",
@@ -216147,7 +215602,7 @@
     },
     {
       "excerpt": "echo \"known     $file: $lines lines, recorded $recorded, cap $hard\"",
-      "line": 365,
+      "line": 349,
       "literal": "known     $file: $lines lines, recorded $recorded, cap $hard",
       "owner": "controller",
       "path": "tools/flea-file-budget",
@@ -216156,7 +215611,7 @@
     },
     {
       "excerpt": "echo \"OVER CAP  $file: $lines lines, cap $hard\"",
-      "line": 369,
+      "line": 353,
       "literal": "OVER CAP  $file: $lines lines, cap $hard",
       "owner": "controller",
       "path": "tools/flea-file-budget",
@@ -216165,7 +215620,7 @@
     },
     {
       "excerpt": "echo \"over soft $file: $lines lines, budget $soft, split it\"",
-      "line": 372,
+      "line": 356,
       "literal": "over soft $file: $lines lines, budget $soft, split it",
       "owner": "controller",
       "path": "tools/flea-file-budget",
@@ -256145,19 +255600,20 @@
     "crates/flea-gui/src/g2/rclone_send/seams.rs": "c73fcd8e41f136e07286ea6ee26a5cc6d3fca819c0c759eb40d42fefd58442e8",
     "crates/flea-gui/src/g2/rclone_send/sweep.rs": "913aaa354d59f360eac889f4062146d3f137c1bed901834afdc3eed324a610c9",
     "crates/flea-gui/src/g2/send_share/activation.rs": "752793714fabbadeb2473a18cb082481e3ef1e690267e4fa1c524f4ed903cd2d",
-    "crates/flea-gui/src/g2/send_share/airdrop.rs": "1373320a9f8ae1e7874779219d8a3727b4e8f5acfc7844dd8642d81e781e5a59",
-    "crates/flea-gui/src/g2/send_share/airdrop_join.rs": "699b2d4613675e9a1f89eebbd02f79bc4f76829edd868db51380807449b5eac6",
+    "crates/flea-gui/src/g2/send_share/airdrop.rs": "936e5fa3e701604480d6cc3da6907018015a032f77813424db775727cef99304",
+    "crates/flea-gui/src/g2/send_share/airdrop_handback.rs": "9fa154720cc250b017528eec138200011fa85869bf4c71dcae2d6296e55ef620",
+    "crates/flea-gui/src/g2/send_share/airdrop_join.rs": "5a4f09adb6294d407bdf82fddb03a127bbfd5b405c21096f5f4984a6229ecffe",
     "crates/flea-gui/src/g2/send_share/airdrop_lock.rs": "ed3700c35ca7ccdb4b359417f451d1da88d7e47df4a65f359902b06e6c030107",
-    "crates/flea-gui/src/g2/send_share/airdrop_machine.rs": "cb2903cfd814912474487b0ea1fa4b2beda15c1342bc7d1c408c78e8ab61a384",
-    "crates/flea-gui/src/g2/send_share/airdrop_pids.rs": "073314e00f6016c5c6bb69113909a7d288432b1fdcab70db408f3d76e42a510c",
-    "crates/flea-gui/src/g2/send_share/airdrop_run.rs": "e4752877c70c29962594714af528b6ad798861b2eb1917b174d882db6ffda516",
+    "crates/flea-gui/src/g2/send_share/airdrop_machine.rs": "228e10ea712048aa57f5fac36f9fa21f74b7a6b439cff38f37827a017127f0a2",
+    "crates/flea-gui/src/g2/send_share/airdrop_pids.rs": "0a23b3d28534eb50d64a687481eb9d44246b09dfc8ac89f9592534517a3caa5b",
+    "crates/flea-gui/src/g2/send_share/airdrop_run.rs": "b75c11c1ba43b72098a5ab159ba2a3f0e10e875d97c010787de9edf7e9a39e21",
     "crates/flea-gui/src/g2/send_share/airdrop_shared.rs": "6d2d8c8fdf5c430300985684b2190d7019897a8e63eeb48edafe5efbded1507e",
     "crates/flea-gui/src/g2/send_share/airdrop_writes.rs": "d3e86f4aa4b81f5d3c9d1bb5aea500533add5ea3a6f6e1c8d4946af9f51306e7",
     "crates/flea-gui/src/g2/send_share/dropbox_status.rs": "0ec2b8a3e9bd14d2eaf2e706f40a175a50b7cf67128e3430162e462349c4be36",
     "crates/flea-gui/src/g2/send_share/ipc.rs": "998b0efe47af0b80837dbb260ec6697db421af9e4d5adc59b1f212e5ecc5c1b6",
     "crates/flea-gui/src/g2/send_share/join.rs": "2b51c35db7d44dd775f640e88d822935d8a4ea656e6975e68270240ac01e7b50",
     "crates/flea-gui/src/g2/send_share/join_process.rs": "f170c1af9145ceb392be524758b6025223ba7da11a0a9aa0d562b440ef8bb070",
-    "crates/flea-gui/src/g2/send_share/mod.rs": "e98952a3ca9bd51bcbccc038eeac00fb1b4ecb216156f2cbcdbf58dd39e48d0c",
+    "crates/flea-gui/src/g2/send_share/mod.rs": "b63940766f744fe03d2fef9d2ef2d551c0bf514839b1990698f813135f2ace59",
     "crates/flea-gui/src/g2/send_share/picker.rs": "e817cf142cafbd846b53b0e8b95e14e70f4b816bc856d714b9d723a57031a0d4",
     "crates/flea-gui/src/g2/send_share/reader.rs": "e62ad58814451d02e9eb0fc33e6b5b067886f0d60f36e7e33d9586860d9bdb8a",
     "crates/flea-gui/src/g2/send_share/seams.rs": "5b862e299def3fe411b5a33afc037390d8738d169c74e6170006a617a32fd28f",
@@ -256273,7 +255729,7 @@
     "crates/flea-gui/src/grid/tile.rs": "360c1638bf4309dba845e69f865d636eb7e6043e83197b9d1cb361acf554d52a",
     "crates/flea-gui/src/grid/transition.rs": "e4008518161ec3b8d1993c095b4623e230a3f95b6ad311cea631be25a439d3f1",
     "crates/flea-gui/src/grid/zoom.rs": "02f800b6f0688d458b5c8fe123b55d6a365805140d81ad3e5d6168ec0f345dbd",
-    "crates/flea-gui/src/input/actions.rs": "48090924af203299cf9a4e81e4c964909e5eac985f739418419838a9d1472d61",
+    "crates/flea-gui/src/input/actions.rs": "1e703b845b61cb9f3b2b67954c74ab6e3bf8f0d2c99e12d999a3091a0bbb4ad3",
     "crates/flea-gui/src/input/band.rs": "c3f803690fc32446ef0b77a3d44ae345d9e7c0e4df48fbee72ddaa366e37cfbd",
     "crates/flea-gui/src/input/band/delta.rs": "dcad8148e593adbf08dafd733a5673e949032a6d0e6392282c88e80bf5ee6658",
     "crates/flea-gui/src/input/element.rs": "e20646b7df9578d30409ac84254690b1be1eef10dc64dac0798555b5504b99b4",
@@ -256283,7 +255739,7 @@
     "crates/flea-gui/src/input/pointer.rs": "e9d034cf53994552d63dcf4b567d000cb57be5ea148ff2ac6f6b2196aec3a0db",
     "crates/flea-gui/src/input/pointer_press.rs": "3a12dbb22bd6d477bc95b35aa98878aaf717dee88965d38d452c645cf67c12d8",
     "crates/flea-gui/src/input/positions.rs": "c2f2ddfd07660f21bb35222e5b5bfaac63246f560ad0847e542911d041ff11fe",
-    "crates/flea-gui/src/input/scroll.rs": "71915cc79a7d84a3d366449986908ccb76730e5fc776f8a7e5d573a8d9ee81f1",
+    "crates/flea-gui/src/input/scroll.rs": "7333c1f5732ba93a9d6d2c507bf3635f74df1ee15681522664a3848968fc6497",
     "crates/flea-gui/src/input/selection.rs": "822a8c2d6d99351600a7c2a980c9d1adbe34e667e8f44a3811197ba3c327236c",
     "crates/flea-gui/src/input/views.rs": "9ef68f58efa13f1a264ef50fc4c7e3a5c1a0f491db4c98b36874c833983d399f",
     "crates/flea-gui/src/input/wheel.rs": "7c19d28f38d453c7569ae41ac1eab143111a3f76e2d39525e195378b271d8b4e",
@@ -256392,7 +255848,7 @@
     "crates/flea-gui/src/list/text_revision.rs": "ffe2f422d576e7885af853480351c919a30ce02842bb86eb33451620c31e7cd8",
     "crates/flea-gui/src/list/typeface.rs": "def068a8d01ca204637ad4e07c72f010c22fff820ddbc26eeaee11d2d8f16afc",
     "crates/flea-gui/src/locale_geometry.rs": "fc3f1bc91397b097a8307f5cb05fab0f3575204604652f4e8b7addc167abd521",
-    "crates/flea-gui/src/main.rs": "94a330e71193ea8478b96f6c0e72bcfc7090cee5e757c2ca0d68de7188383585",
+    "crates/flea-gui/src/main.rs": "210830b5cbc3202d7f70a7afe8387e399851189bdc217a03d8818b877a2a5277",
     "crates/flea-gui/src/motion.rs": "28ea4584980522d583ab139b6466f594ab100ca70a0416a84d99ea64d98dd20a",
     "crates/flea-gui/src/name_tip/columns.rs": "bdc2d5bebd8d409118eeaced2a6e7ecae47b2af33c655370135178c2d18f0b73",
     "crates/flea-gui/src/name_tip/element.rs": "165193d6dbb00d589087b5ff43ee307e45aae137212d97f6108f643bec2b432b",
@@ -256629,7 +256085,7 @@
     "crates/flea-gui/src/window/frame_style.rs": "f63c40c84eaeb74e3bcd545e78ba157ad2027cebda64a0b683aea707af1a87f9",
     "crates/flea-gui/src/window/gcomp_live_fixture.rs": "e32c689d3ef0b7edb168ff6e77f01f1800e8008eb26a2f420e299b90f6f9a2d4",
     "crates/flea-gui/src/window/gcomp_menu_u13_fixture.rs": "45305f4228e4fb078b330e0a5836c3731ee7077872819ba33775b7dce2565a9e",
-    "crates/flea-gui/src/window/git_status.rs": "e96e65a3c030470721c1a67aa5be32d32da43a473a68270ca2b28b27714e30a0",
+    "crates/flea-gui/src/window/git_status.rs": "9f97aa03c3ce041fbfcf2f94122a1b0a9413fff6c093052600523fb44a3d5817",
     "crates/flea-gui/src/window/glass.rs": "455dfd3bf0bfef10905aa0eb052369882d2bc7ccea073c518b38cd9a0a10ef72",
     "crates/flea-gui/src/window/glass/cached_owner_controls.rs": "d0468c41154e4e50d1a252816e4ee10be70bf7c0471fdbc90bc554c9c081c112",
     "crates/flea-gui/src/window/glass/material_startup_controls.rs": "ea907d1204dbf8a7b49085a7758e1d7607429f70deeca32f5b53ecf291e40e68",
@@ -256789,7 +256245,7 @@
     "src/backend/actionpreview.rs": "00e8021f726984e2b5ee870b39ba802e284a6ab8eaa16241999c05ca6c21d782",
     "src/backend/actionrun.rs": "8673c8911e5f95da566cb1714b2d4920057cd1a868cf5a9690ef2ac2ed59f322",
     "src/backend/actions.rs": "327bd7ee1d1cb497bea014d86978fb9c9b0865d74766d81fed80841a926aaedc",
-    "src/backend/airdropsend.rs": "b048657297024298f0b4e8e6210e753133bc8f076556d2b87f866ebc14ac4322",
+    "src/backend/airdropsend.rs": "9cb879e4f56d558d78ed8516310fb333e29718f09a354a9f89a947e980a6cff6",
     "src/backend/aliases.rs": "93c0da23b3a1748c58a66c1ca0704a30eb9f1385b49c2fea76944def0fe2e92b",
     "src/backend/ancestry.rs": "402b382908e90c8108bab8681d146f32ed4e56f12b678996e533d8e78b55cc7b",
     "src/backend/answersizes.rs": "5b4c4ae7d71847ce8d73041185227f71396af15142047a7986f5e2087dd090a3",
@@ -256814,7 +256270,7 @@
     "src/backend/child.rs": "d15fb999aa1540c66feabf5f8c53618ed0cfe0bf00fc6421cc8ae95b36ffa919",
     "src/backend/clipreq.rs": "d3b67ba002230d2573d0581172dcb2841487aec730a9d97411c88a030a47d301",
     "src/backend/codereq.rs": "25716fe4e925ef591b901f31e6228bf2ab89a3f9ddbe28433d978b9e6da38ef4",
-    "src/backend/collide.rs": "2f65cf11161ec461545eed47f09838dce12b249b90877175a16f26eeb6843ea7",
+    "src/backend/collide.rs": "56b31bead8ff7e63faf93ecd1ea0540bcbdbcf1de57c72f93a417324011d8d75",
     "src/backend/collide_ask.rs": "940e61b118dfe748d30615fa4fc767f6b73696eca6b966542ab9fb88799d25a2",
     "src/backend/collide_table.rs": "d4825b13dd94d559374746652be6ef476f019cd91b939d98d96d5b119bb3c335",
     "src/backend/collidelink.rs": "13a50bae82bdc2b0a9193e5d2760044201d5ebdfebb1716154da3b8fdcaf8e07",
@@ -256829,13 +256285,13 @@
     "src/backend/convert.rs": "25a9623518832b6405f22a61f7058ea21b54447cb0e4a27887b3393a18ca3078",
     "src/backend/convertbatch.rs": "3cc1ff7442302c986014dd262a88d39edc3f9ba6b69ab6d16d77a5fc5cc0fac2",
     "src/backend/convertbatch_commands.rs": "991a97bf5e088af7ce38db0a0bcd03bb19f4560c4d3d3d135d7df962140e769f",
-    "src/backend/copyfile.rs": "43c0a7787ec763c5150cb63bc9b7a95ad392f6c05bc6c3b21c8fb87a098159d5",
+    "src/backend/copyfile.rs": "c5b21d5750ab00df4629680eb820f6d6b3830306bd9c8b41d6acf35c85618a46",
     "src/backend/copymanifest.rs": "7c5c09cb30cf1b2390f57acee2835931087f77cdc2bdc3c3d37e0be7efcee115",
     "src/backend/copynode.rs": "812e62829738a84e55d03dea80b5fbf9ae54ff775e01b319c3eddfa211b4411d",
     "src/backend/copyread.rs": "7c94acd9b2e14a175f63b44e8b85ddbd6781516ab824d89d5fbc27a3ae7564dc",
     "src/backend/copystage.rs": "5937fe76249f6913954b45496206e75eb6eb22b1d4cb1ff342cf52c11c0b25a5",
     "src/backend/copysweep.rs": "d7522b1952177646ee81899dfc02632553765801dcaef7b327f4a319a90c4d1b",
-    "src/backend/copytree.rs": "847dad0a8ea4284934ba70e946cd70170c02c18703b671ccd06b54d8c3eaf658",
+    "src/backend/copytree.rs": "abed04b24bdd0716076718255d3b1f71552d057cff49f0abf5686d6a20d781bb",
     "src/backend/created_request.rs": "e1a5426890d42ecd67109c5e55d910fec3ca77cf39190dab733c4d62705d174d",
     "src/backend/csvrange.rs": "1b00338fd1b22d9407e2b11cc5cc497bf7b411d072a7c556297d879eb4fb566c",
     "src/backend/deeptree.rs": "599fda24b2e2dea5b3803496ffdd9b19a8fd802e60d6d9d3f62fb38b10461b18",
@@ -256846,6 +256302,7 @@
     "src/backend/dirsizewalk.rs": "9ffd82c310e6b25ec6dc766a5109ff11e1ba82c49e153d253f1ebabc83f05643",
     "src/backend/dirsizewatch.rs": "5631fc4c1be68d748a21b68414c6985589407d54105c23aa7d21ed0abf38f13d",
     "src/backend/dirsizeworker.rs": "a9a6eb53d42e103d77d91fc75856d81d990532810e5ee23b9efb6fd7cee9dcdc",
+    "src/backend/dot_hidden.rs": "dd96edbd8edadbef5548ae445052dc10b67a361aaf4344d5f418661cca3d1760",
     "src/backend/durable.rs": "0b31fc2e73d5a0ad879ade588acd9f86f1b8dc5a77bb70bef9ebd50559f94ecd",
     "src/backend/events.rs": "9088762a16fd7b53a6fec5b7d5a919a1e82436e7ea114ec3808ab0d42f8ffde3",
     "src/backend/exiffacts.rs": "ffc31ed02e73a44adab1d21385be72ee4bb0d2c8dbfe0b0c1254c5d7e4ecf8ac",
@@ -256888,10 +256345,12 @@
     "src/backend/fuzzy.rs": "e76f083f0f9c39a602b41f8a2ab7ccf36ce4baf4ff0f568e261a69b83d8741d6",
     "src/backend/gitbudget.rs": "0a6bbac5774e68c8d86845bcf035a2cb0069c64c66bb60fea38acfe8978f3cf4",
     "src/backend/gitfixture.rs": "ca8e8ccdad0e320480703a1fdcf923431012c415b83b391e0fc293d1f6109817",
-    "src/backend/gitprobe.rs": "117dd4a94bca464155d47dc42027a7815ae21fef1797909c3f2e400e66aeaad7",
-    "src/backend/gitreq.rs": "5abc35d31d548b1e8575d3d2aba0446e9ee040adbcb294ae000f5171808bd2bd",
+    "src/backend/gitprobe.rs": "7450f9d8f12313e0bbca71830cf39bc0bd3dc9631204f89009045588e3990a2c",
+    "src/backend/gitreq.rs": "753c2b660728c45d8af8ea39f91d01bcd50eba5dd9a8cb5000900c9087c7e1ca",
     "src/backend/gitstatus.rs": "787e9de1b0a20741cd796a46b17ae602b5b22247be574136990649e32534c0ad",
-    "src/backend/gvfslist.rs": "91e37f445c46e37617d0064940331fffb16f885f063912a95b0ef68f99980f9f",
+    "src/backend/gitwatch.rs": "c3ae52b59b5c3048ee1db43dcd667842084bedf118b887aa18d74ad1a806325c",
+    "src/backend/gvfslist.rs": "444da00713ae90fde34ea8108dadac4d8c31338ebb11511309e6f586e2553757",
+    "src/backend/gvfslist_rows.rs": "4dbf193dfd8c4bcd63089f742136feda5a46e65b12ae90036b72a696068042ca",
     "src/backend/gvfsroot.rs": "35485a16b88f9e56cd1a8ebcbfcb1070d073314bedebf6fe1ee0b66d85a71795",
     "src/backend/homerestore.rs": "fffa5740f965e5459ee8085000f6b814427cc910f47e84d66d6f728124cfaead",
     "src/backend/hometrash.rs": "a1c1d34d898e9077144c9891ba7dc4e383c346050bd5bc2c9b3818a45aca096b",
@@ -256906,7 +256365,7 @@
     "src/backend/imagevector.rs": "5f732897be37dee98c8d9f838e28142e2bb66772e181564fdd762b870b70a4b3",
     "src/backend/inbox.rs": "204d1f90cb25063ba71cf4817a9449ea0bbc60e4d05c85032c969bad41488b98",
     "src/backend/inodereuse.rs": "18f68c415ee0c314befc777fe6e876f9d40df2614d7af8d3ed0c0c33417389f7",
-    "src/backend/inotifyburst.rs": "44b8ce97d0071f3361ff3dbe841c6552f14ed154896b06506ca643e3c2456331",
+    "src/backend/inotifyburst.rs": "b35933fdaf191952e0a6a3713dd4c530a68215fe280b8039187ecef007c437e9",
     "src/backend/iomount.rs": "ed7f6c540bfd24dd2325e8fcbca7e68eaf9ada3a552060f58a771c592bf7f6c5",
     "src/backend/iomount_listing.rs": "234fe133219a4d5b566412b361dd148ad18c6fafe3db8666832969d5ed8d9f4a",
     "src/backend/jail.rs": "9be341e5b267c6d39402e9b1ff98043c55a41ef8fb70ec78cf0b388d891a9a34",
@@ -256994,6 +256453,8 @@
     "src/backend/mountinfo.rs": "083ed89948a7d30d931a263e03dd921db98a271f76dcbccc2dc37e63588e4aff",
     "src/backend/mountinfo/topdir.rs": "e398050ef0877ade2c0cc25c81a695dfacb3a2f5d31f74aad3d3ac62ebd0a10d",
     "src/backend/movebatch.rs": "d4f256bbe22a226fa4829b21f46ffa03942d06eaf8942fff9a788e4a16493d3a",
+    "src/backend/mtpcopy.rs": "ece0be35f621fa90d3f33a58107de1e20d6030abb81e419a310ed23e5b420b2b",
+    "src/backend/mtpuri.rs": "a736c1bd8ec0a1a636c74025f8735a4a3eb12b2b3d03b4b584c8f735fa3755d0",
     "src/backend/nearby.rs": "fea7787215f1d6ebceedda2a1bf77f99212d0450ea716ef40b81c069c0b961db",
     "src/backend/nearbyjson.rs": "9cb0971ee7bf11bb1aced4a360a7b4a176da2067835fef74280d0f2cce4da56e",
     "src/backend/nearbyrows.rs": "d25c0dca1fe4ef939ec93868c48b7ca0e635690371f7d9d2e4b1bd0fa13d003b",
@@ -257016,7 +256477,7 @@
     "src/backend/opsname.rs": "d6a9f806c2f6c343e6fb8e1a645556e728c229f10369214c1e50f2c0ca7ab46d",
     "src/backend/opspace.rs": "6dba8573f53c68c2c35f193aabffd410f1a35b8f56ec32c309df21ac01e96bb7",
     "src/backend/opsprobe.rs": "515c27d465cdfe7b4a590812b775f3563ec3321382da7d0ff593c58039bb709f",
-    "src/backend/opsreq.rs": "23a0ed5cac8935abf1d5b775e0619970b95e2aef010d54ba14e9c7ad0d975221",
+    "src/backend/opsreq.rs": "7ee98b3f30bae03b53ad441d4dccb66406b1e5723f587b71aa940af1cf5c418f",
     "src/backend/ordering.rs": "cbaa57ddec1052d3a2f5d231c03b9b5c6981464337019007df92e3ce5e0d61a1",
     "src/backend/outline.rs": "81f3b5883ee6def31df58d69eedd740e90dd9570ab0263d5b9b516f9e759f95f",
     "src/backend/owner.rs": "2f664056d6a698a71a81976c1c9422282f7d59441c7278395c2af605aa624f48",
@@ -257026,8 +256487,8 @@
     "src/backend/pdfcopy.rs": "d61a94ea6601967071923c8931f6dc6a61c4da192d0546a20ad687ed1a9f758c",
     "src/backend/peek.rs": "4e8905cb7bd1b3df6880969364d2e47d91da8d24a8feb31b0a67d9a2264c61dd",
     "src/backend/peekdetail.rs": "ed1ac35dc026d726c502c7e343ebbb76773f6460f3b88d41ade1cdc2ac619557",
-    "src/backend/peekpump.rs": "8686f41e60351aa532aa67c8575f13e6cc78a09a15f0223c0d5e0b678dcc7dd3",
-    "src/backend/peekwatch.rs": "4413212e23d20c89f628026ea1eef804172f8fd2a1083adf1613c501741e420d",
+    "src/backend/peekpump.rs": "33ad440d0b2f819354cfd136cb8c7bdefd8fa3d9b277a62966d25d03583a03f4",
+    "src/backend/peekwatch.rs": "ee68dbd618897b568ef9fb72f935a9938e05f9a7ab743edff43c6afc5343af57",
     "src/backend/permissions.rs": "af9a2d629b9e5ab8236685a660ab8f6d9c53b21a143cefda230026e825f1091c",
     "src/backend/permissions/target.rs": "cdda58d4b822a8421c15cf2712fc9c357417f4092e72d72b53b8a2cd76c495a2",
     "src/backend/picker.rs": "00455baf6ebbdf1a9975d7568a45d41572037436992c42e50ba41c5bb8d3dd56",
@@ -257052,7 +256513,7 @@
     "src/backend/printreq.rs": "59020ba870f5c822135dd75a45a4d8edd09894c886f692626848a6de02cb5fcd",
     "src/backend/printtool.rs": "299de342a7eb5f5eafbb4b0e0a6d8d95cddfc5c8a0ea85e8c98058f3ad858a52",
     "src/backend/procwatch.rs": "02e48f8c21955f84b80ab07314f7d2fd33102cfbcf4f9b615ef20569eef01b20",
-    "src/backend/proto.rs": "307cd25f5ea419f3991456e7cb59e781dff513a4ebe4102df974f6934277e2da",
+    "src/backend/proto.rs": "1163e0c7410397ba7faed4e8818020a68e37478f580248e697936c7ac03cb3df",
     "src/backend/protoparse.rs": "ff920cfebe4f8a0aaa9204dee1c3dceaf5da646d38ab552820cfc207daed8c1a",
     "src/backend/protoreply.rs": "870d85417fe7313323c4f40050bcde855bb2831595b9dd05909a3380ef009db4",
     "src/backend/providers.rs": "fa0c076aa76041c32dbe1304ca4dec99932fe2f13ff1dffc50462f70432ec690",
@@ -257087,9 +256548,10 @@
     "src/backend/run_rows.rs": "51a92fb10fe14e3932492bf110328fed155a20ba665f4ff4658f3f41a4a24049",
     "src/backend/sandbox.rs": "44faae7734a66ff427e5299d971a4160734feacdae7357d48f4eb129be975746",
     "src/backend/sandboxprobe.rs": "ca4aefe6f785d644da7593dad73bafa88b84b92a9ad551dc922082172610c6d1",
-    "src/backend/scan.rs": "e0e7ca8e308186335ea9fa7a654ea7493d157afe3d362ad925395339262cfb5a",
+    "src/backend/scan.rs": "d00874413f4f3b3a5bdac96b9deb3f8e34efe73e5d6d82caa32d2da8f4eaaaa8",
+    "src/backend/scan_raw.rs": "ad8f2695d0848cf213d2baa6b0b4bf97b759dc453b1fb30e2b76cdc0ce1f2776",
     "src/backend/scanhold.rs": "4ed15a9909121bf037190571c25f7e1a8ac2684de219e9614be91f46438de45b",
-    "src/backend/search.rs": "34a81e61f6e91192b163e05b7ca7c5501134c36920658415f7c55cbb674e76c8",
+    "src/backend/search.rs": "d17303a916f9d70d25fa6158eb56f7db01b2d89d759265bd1aca907a58f53d58",
     "src/backend/searchanswer.rs": "f43525657665b5012beab6b07f841d21034a6b4e5fe57c580e789809fb12ddd6",
     "src/backend/searchascii.rs": "b8102e70822cb47591b740f8eec1c6d0a23ad9a02a6380347f4e92d3d91f203e",
     "src/backend/searchbits.rs": "b7842ff21afbe14065556b82760b4c4185798cb1c8d41e01ed4f7d4896c2b027",
@@ -257097,8 +256559,9 @@
     "src/backend/searchdelta.rs": "da00f724c38f32d7950ec104d2346ff65d37e647ac5c7e008c224f48afc3e26a",
     "src/backend/searchfamily.rs": "14cf22c9e51d62afa5a1486ecb7a8adb355beb1393b1e7c98570add6a4454eba",
     "src/backend/searchhold.rs": "4dd3e4cfbadfec591b74999576fa2f054450f3308b9641a1cc95fd37a070f08d",
-    "src/backend/searchindex.rs": "be6efcf6079b89294aee1307ea5a6ad2139450619d02d0b0612ecf0cfb30ddac",
-    "src/backend/searchindexpatch.rs": "ad22d146378052a2777d15a91e3163c8119ba714b5b6e38c9a7da9c1cca25523",
+    "src/backend/searchindex.rs": "b5f1ef71ba21682ff0c76344713f46627793ecc13542450c2288ebaee4afddbb",
+    "src/backend/searchindexpatch.rs": "b7351a8dfae1abc4b6d3c7dc543b7529a6c7a9e5a60dc0917353b604a99f58d3",
+    "src/backend/searchindexpatch_rows.rs": "e4a0b4d207ca2909999813166cc76aaa91856ec65917f68ff9c6e44f79fa5704",
     "src/backend/searchjobs.rs": "7eb2222104bb6e3b82c598edfdbda9462ef5a3b8c4670522f6c613f080ec2b77",
     "src/backend/searchmatch.rs": "36f4b69c2b1b144e8f493b77f82995c5438aee8e29f42a699c802e49b8f9955e",
     "src/backend/searchnames.rs": "89c8f92f680ee3f5bc50203e0d9aea4926194d00b8c5021f811b169a95df9d0e",
@@ -257107,7 +256570,8 @@
     "src/backend/searchphases_probe.rs": "12d200fb3c714daf879641bdf91195b85e13ee8613663d0cdcd499e93fdbf97f",
     "src/backend/searchprior.rs": "874b0b573aa7aed1bf82a87e36e434bd217c5add7ed242c8a715b700cf65594a",
     "src/backend/searchpriorxml.rs": "14df71fe8b032788ab7d594e01bcbc37f58b47f0e746fa6734ee6e464dd1f124",
-    "src/backend/searchread.rs": "5b7e7d788e3ca44c5b7c896253536fa9ea87c1d2232416b4301ad0317933c994",
+    "src/backend/searchread.rs": "a2516d4cfecaf9228e732523e2d45246d2925739e92d18f4a09f7a2d6507c241",
+    "src/backend/searchread_bound.rs": "b7edf48e47bf903e32e484519b020da66fb215a5872e10918156cbadec9f3b27",
     "src/backend/searchremap.rs": "0b580103e8ca1038f4e11ac71b00d40c68c71b2a75e4194275fb9e47f4024553",
     "src/backend/searchreq.rs": "4635625188f93aea489172c47ade456d801d5de1fab88e558855715b451b524b",
     "src/backend/searchrest.rs": "3fc4b6e4119cee9d5ad853bd2045b9b54d65c8fc49856e9aca855aa1ee999e7a",
@@ -257121,13 +256585,16 @@
     "src/backend/searchtags.rs": "186669fdc3d18d55f00b5ef0b4401ce324a47e60bf58902a240f36d7907041ed",
     "src/backend/searchtiming.rs": "3d64f62e1928021e4c5b2640b4207ba3c4a3f94d972b8d0700b5f5bc7a0f8b6a",
     "src/backend/searchtypo.rs": "b9ffde68ff784b3715b430629bb6e8a409c033f6d5e9d75f8b275d17bcc5bc35",
-    "src/backend/searchwalk.rs": "6ee2bc6c039ca6e679bb1e326ea2c2ee4700eb6b4721808ccbe9fb0b54a1ce77",
+    "src/backend/searchwalk.rs": "b6d7c6a355bd2082ae941b5c944bba11831538aef193f5187da03cdfaf50666e",
+    "src/backend/searchwalk_directory.rs": "6490cda2798fae521c51f1a266cdeef082e6b85a449f113b0fb3118e28f05065",
     "src/backend/searchwalk_probes.rs": "2ac606dd33f6c703d77d9576be9a547103483a973bf73ce1a3ac91f25e7e0266",
     "src/backend/searchwalk_progress.rs": "89f99119b0baca1a185833173dead6e5233f2b9f7d7790ec102d15d2b555f043",
     "src/backend/searchwalk_queue.rs": "3827687137be722744bce38020566dc0d80f9cc8c82dee7f09b49ed425ac784c",
+    "src/backend/searchwalk_session.rs": "4db730b8c0a88ff93ff97d5ad0bdba312a99467fb25bc07f56c019d2f21b6ad5",
     "src/backend/searchwalkhold.rs": "2211795c4ac971316c0bf1bb4282559b5f2573d18ba0c64cb5135ab399e3af7a",
-    "src/backend/searchwalkread.rs": "02ecc007b88ab25be4dfb5ecdfb5e88623598b228b01e298d3728960100d4861",
-    "src/backend/searchwatch.rs": "d0fcf6f5045311d9ca61fb00d38aab4ec2adef7cff794d84de86ce93ea8fdd1a",
+    "src/backend/searchwalkread.rs": "8ffd6e0653a62e050acf33ec1c9b62cc2b4b7fea189430c062581d9874da6bbd",
+    "src/backend/searchwatch.rs": "19290a39bfb7b58cc64a3e53e08651c69295176184f3b6797efbc4fa6be3a5ae",
+    "src/backend/searchwatch_events.rs": "226309b82d6025df4a377040d8d3b9496df0ebfdb9fb5a3cceb6e5a23045cd29",
     "src/backend/searchwatchpump.rs": "1985350aba2bd2937270e16a358b4263065bcf7ec1add6656114fcd1707cee62",
     "src/backend/sgr.rs": "e5c8557cc94cc56e7786ccd7fc68382c9488c62da12c417b545badfd389f6f71",
     "src/backend/shebang.rs": "653189eaa0785482ea56acdca440f0eac4d8bd6e00557f3c479656c07a466950",
@@ -257256,7 +256723,8 @@
     "src/gui/legacy.rs": "bd0ad79d3a2c335ce3bf5fc64ebd27d1513a3621ee6477d249af17fbf8ec9f4f",
     "src/gui/legacy_command.rs": "667aa077bbda89def46f5cf7fb1f53c79413d91e3e3f279717540514c6005f63",
     "src/gui/legacy_identity.rs": "c5560e64772efe3f7ce5dd16ebcf7a783bafebdfc467c5cad8cd6d40d78630ad",
-    "src/gvfsprefetch.rs": "76dbce1b9d7f7ad2ffbeceb2b4059649f485ff2e1acb59e5ad2bf31dd7aa91e6",
+    "src/gvfsprefetch.rs": "6c27924032f9ecb6718be86685523c1e99f0925167c40cda948857b52081ecbe",
+    "src/gvfsprefetch_file.rs": "f50e1e8256fb366748568c06c2650c660cb0ab13bacc8afd35861b0da6c41846",
     "src/heap.rs": "fb0e41cab93135f400298acf114d3fc3334505d31ebb1c03b3406e0d685ea6bd",
     "src/hyprkeys.rs": "69b1d8c427b580d3fe8fcd9e849375bd2ba9af0bdc4022b0d02f167abd2443ca",
     "src/i18n/catalog.rs": "47f84e1986eb647af8f511e73ad197e2d2e3f50b16073bb985cd3eebd6fdd580",
@@ -257448,7 +256916,7 @@
     "src/ui_logic_archive_flash/ops.rs": "48db7c377e948d80f96296413a18374eaabbdd3b052415400e728daededfa2f8",
     "src/ui_logic_archive_flash/wire.rs": "19f50d05adf2c11e175175a007eaa3f2cfca625464f257bd0cd79407b55d1c26",
     "src/ui_logic_context_menus.rs": "80ef9b0bc9e460cde3263ed52b301dda4a04e7c941d2852c11220df253910dc6",
-    "src/ui_logic_context_menus/airdrop.rs": "45e4cce87dc0a33e61621440df250bdf79578f407f88c6295588598ffc42fe42",
+    "src/ui_logic_context_menus/airdrop.rs": "7969ce4f7467b050e8755e6b0dec71bf798f781e2b1d59cf06b64628fb712b0c",
     "src/ui_logic_context_menus/archive.rs": "07fafcce588ad14256d7cd48b79671a67b3e046207d3a9d38bd562c0183233e6",
     "src/ui_logic_context_menus/build.rs": "9ff555b921f56311d7c37d3a34df001003990a6bdf0e740719b97cc7c1d0d342",
     "src/ui_logic_context_menus/build_context_default.rs": "f8236e671d39e623fdfb1ee66be01c638009cf61b720e1395ece6b53ea1452ed",
@@ -257731,9 +257199,11 @@
     "src/ui_logic_rclone_send/present.rs": "1f4272d6e801ef9d05408c77aa68ded8253536e87fd4fec990f48364fd02066b",
     "src/ui_logic_rclone_send/send.rs": "248846f43bb6f580a091ad5e9d9b984092a16151ec872d9ec5166f1c92d0b858",
     "src/ui_logic_rclone_send/wire.rs": "af6273f38f8308c43fde0b3910089cb853a3281d69b71f2e66bf6f6ccf4f0126",
-    "src/ui_logic_send_share.rs": "6b88e42aea2b3860511108c2995d92d27a6561d279ed601b052dc500701b7383",
-    "src/ui_logic_send_share/airdrop.rs": "0d5634a038a1a3124461f61d0ce827e935adaf67b8b4b8fd0513e768b6cab6aa",
+    "src/ui_logic_send_share.rs": "3667d3134cfc22db721c65c7b3d837e3fbb937ed51e9976e0792fa2135e0ad57",
+    "src/ui_logic_send_share/airdrop.rs": "27f887807aae95b3ff609b646a437f8f2bc8aecfa8c29154c8ab2e49eebf299b",
     "src/ui_logic_send_share/airdrop_ask.rs": "32092bdbc0234fd8fba149f957bfac4655c4614d67b953ac6de866f3bd6d5a7c",
+    "src/ui_logic_send_share/airdrop_browse.rs": "ec2559215b464191a62e25a6d7e08feb44fce124d393497e246544aeef4fba7b",
+    "src/ui_logic_send_share/airdrop_wifi.rs": "7514ec269482e17daee6a25c7e59e02ec7b8c7cdf026b593083a41526319b244",
     "src/ui_logic_send_share/dropbox.rs": "3c490ae288b6ad1f9b2fcb1b62097a8a8837623a2279e268c5524c56d5123759",
     "src/ui_logic_send_share/localsend.rs": "07c4e6ef659e9f21856b6b84267b7bfa34b46986bc0d2cad313660b19fca5a4a",
     "src/ui_logic_send_share/providers.rs": "9172b13a63be660f968fbe106e41a6417dddc201350879ed71a235fd4b2d9836",
@@ -257839,7 +257309,7 @@
     "tools/flea-field-nav": "b03ef8e3e406f6e90152e90996e3a6d608465c895b319364b807a7d448386855",
     "tools/flea-field-search": "08c51ffabc4e16d68b24d8bb0db63831dc78630502bc3e16db96fa2d1d4831da",
     "tools/flea-figure-bench": "60d312818e6af2fa0989d50275907d2a0f9e6019787caae93e8d8a4e440dc8e7",
-    "tools/flea-file-budget": "11bd98938a10e97e9c95862792fd147f2c0255afef893326506bcde82bca2fe7",
+    "tools/flea-file-budget": "4aa980885b885f995aaf9138797aed78b0ed260c625fa0df5dca565a4f1d1b62",
     "tools/flea-filemanager1": "ebccc20a6b2be787dcf7e817d353a21dcca5ff57de184161f12e28ee5b0322e1",
     "tools/flea-first-paint": "6b9555b0a20b6d4bec057bd9c405823a1b742c14d27304b83a5a95d801ac5526",
     "tools/flea-framecap-build": "7c9433d4c4774f8810fd4e4c8ee92d0b5810dcbc7645231205a8155d557f5f2e",
@@ -258380,13 +257850,13 @@
     "ui/js/UserDirs.js": "8491aa662ef9528159793b3be957309584495f8400118aa50c221091b0934f46"
   },
   "source_ref": "HEAD",
-  "source_ref_sha": "15fbb569998c5a430d4fbaf4932556e956a096c1",
-  "source_sha": "15fbb569998c5a430d4fbaf4932556e956a096c1",
+  "source_ref_sha": "56ff3084c35051bac2a1e61485eddc9dad304e86",
+  "source_sha": "56ff3084c35051bac2a1e61485eddc9dad304e86",
   "surface_coverage": {
     "core/backend": {
       "keys_with_occurrences": 1382,
-      "missing_literal_candidates": 5750,
-      "source_files": 919
+      "missing_literal_candidates": 5686,
+      "source_files": 933
     },
     "generated/tooling": {
       "keys_with_occurrences": 159,
@@ -258394,9 +257864,9 @@
       "source_files": 168
     },
     "gui": {
-      "keys_with_occurrences": 569,
-      "missing_literal_candidates": 2412,
-      "source_files": 1248
+      "keys_with_occurrences": 570,
+      "missing_literal_candidates": 2413,
+      "source_files": 1249
     },
     "qml-reference": {
       "keys_with_occurrences": 0,

@@ -233,7 +233,7 @@ fn every_run_is_bounded_and_files_follow_the_double_dash() {
         receive_argv("owly", "/home/u/Downloads"),
         [
             "timeout",
-            "600",
+            "720",
             "owly",
             "receive",
             "--dir",

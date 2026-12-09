@@ -1922,6 +1922,7 @@
   "send.providers.airdrop_unfinished": "Hindi matapos ng AirDrop ang paglilipat.",
   "send.providers.airdrop_reason": "AirDrop · %1",
   "send.providers.airdrop_radio_failed": "Hindi ma-on ang AirDrop.",
+  "send.providers.airdrop_wifi_lost": "Hindi muling kumonekta ang Wi-Fi.",
   "send.providers.airdrop_asks": "Gusto ng %1 na ipadala ang %2",
   "send.providers.airdrop_accept": "Tanggapin",
   "send.providers.airdrop_decline": "Tanggihan",

@@ -488,6 +488,7 @@
   "send.providers.airdrop_unfinished": "AirDrop kon de overdracht niet voltooien.",
   "send.providers.airdrop_reason": "AirDrop · %1",
   "send.providers.airdrop_radio_failed": "AirDrop kon niet worden ingeschakeld.",
+  "send.providers.airdrop_wifi_lost": "Wi-Fi is niet opnieuw verbonden.",
   "send.providers.airdrop_asks": "%1 wil %2 versturen",
   "send.providers.airdrop_accept": "Accepteren",
   "send.providers.airdrop_decline": "Weigeren",

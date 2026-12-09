@@ -1922,6 +1922,7 @@
   "send.providers.airdrop_unfinished": "AirDrop نتوانست انتقال را پایان دهد.",
   "send.providers.airdrop_reason": "AirDrop · ⁨%1⁩",
   "send.providers.airdrop_radio_failed": "AirDrop نتوانست روشن شود.",
+  "send.providers.airdrop_wifi_lost": "Wi-Fi دوباره وصل نشد.",
   "send.providers.airdrop_asks": "⁨%1⁩ می‌خواهد ⁨%2⁩ را بفرستد",
   "send.providers.airdrop_accept": "پذیرفتن",
   "send.providers.airdrop_decline": "رد کردن",
