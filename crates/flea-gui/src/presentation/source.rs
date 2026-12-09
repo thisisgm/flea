@@ -148,7 +148,10 @@ impl Sources {
     }
 
     /// A failed GTK fallback counts as absent. Other input failures keep the last complete snapshot.
-    pub fn read(&self) -> io::Result<Inputs> {
+    pub fn read(
+        &self,
+        mut report_optional: impl FnMut(usize, &Path, io::Error),
+    ) -> io::Result<Inputs> {
         let mut inputs: Inputs = std::array::from_fn(|_| None);
         let omarchy_dir = self.omarchy_dir();
         for (at, (path, input)) in self.inputs.iter().zip(&mut inputs).enumerate() {
@@ -157,9 +160,7 @@ impl Sources {
             }
             match Self::read_one(path) {
                 Ok(text) => *input = text,
-                Err(error) if at >= GTK_CSS => {
-                    log::debug!("flea-gui: presentation input {}: {error}", path.display());
-                }
+                Err(error) if at >= GTK_CSS => report_optional(at, path, error),
                 Err(error) => return Err(error),
             }
         }

@@ -15,10 +15,13 @@ fn u01_source_read_failure_stays_distinct_from_absent_font_inputs() {
     let absent = sources(std::array::from_fn(|_| {
         PathBuf::from("/proc/self/flea-u01-absent-input")
     }));
-    assert_eq!(absent.read().unwrap(), std::array::from_fn(|_| None));
+    assert_eq!(
+        absent.read(|_, _, _| unreachable!()).unwrap(),
+        std::array::from_fn(|_| None)
+    );
     let failed = sources(std::array::from_fn(|_| PathBuf::from("/proc/self")));
     assert_eq!(
-        failed.read().unwrap_err().kind(),
+        failed.read(|_, _, _| unreachable!()).unwrap_err().kind(),
         io::ErrorKind::InvalidInput
     );
     let (launch, failures) = failed.read_for_launch();
@@ -26,7 +29,7 @@ fn u01_source_read_failure_stays_distinct_from_absent_font_inputs() {
     assert_eq!(failures.len(), INPUT_COUNT);
     let valid = sources(std::array::from_fn(|_| PathBuf::from("/proc/self/status")));
     assert!(valid
-        .read()
+        .read(|_, _, _| unreachable!())
         .unwrap()
         .iter()
         .all(|value| value.as_ref().is_some_and(|text| !text.is_empty())));
@@ -60,12 +63,23 @@ fn on_omarchy_the_gtk_sheets_are_never_read() {
     let omarchy = sources(paths.clone()).with_omarchy(fixture.path().to_path_buf());
     // Neither a broken sheet nor a theme swap's missing colors.toml reaches the GTK colours.
     let read = omarchy
-        .read()
+        .read(|_, _, _| unreachable!())
         .expect("a broken sheet never holds back Omarchy");
     assert!(read.iter().all(Option::is_none));
     assert!(omarchy.read_for_launch().1.is_empty());
     let elsewhere = sources(paths).with_omarchy(fixture.path().join("absent"));
-    let live = elsewhere.read().unwrap();
+    let mut reported = Vec::new();
+    let live = elsewhere
+        .read(|at, path, error| reported.push((at, path.to_path_buf(), error.kind())))
+        .unwrap();
+    assert_eq!(
+        reported,
+        [(
+            GTK_CSS,
+            PathBuf::from("/proc/self"),
+            io::ErrorKind::InvalidInput
+        )]
+    );
     assert!(live[GTK_CSS].is_none() && live[GTK_DANK].is_some());
     let (launch, failures) = elsewhere.read_for_launch();
     assert_eq!(launch, live);
@@ -107,13 +121,13 @@ fn on_omarchy_gtk_settings_are_never_read() {
     let omarchy = sources(paths.clone()).with_omarchy(fixture.path().to_path_buf());
     // Neither a broken settings.ini nor a theme swap's missing shell.toml reaches GTK's font.
     let read = omarchy
-        .read()
+        .read(|_, _, _| unreachable!())
         .expect("a broken settings.ini never holds back Omarchy");
     assert!(read.iter().all(Option::is_none));
     assert!(omarchy.read_for_launch().1.is_empty());
     assert_eq!(omarchy.stamps()[GTK_SETTINGS], None);
     let elsewhere = sources(paths).with_omarchy(fixture.path().join("absent"));
-    assert!(elsewhere.read().unwrap()[GTK_SETTINGS].is_none());
+    assert!(elsewhere.read(|_, _, _| {}).unwrap()[GTK_SETTINGS].is_none());
     assert_eq!(elsewhere.read_for_launch().1.len(), 1);
     fixture.cleanup();
 }
@@ -153,7 +167,7 @@ fn u01_a_failed_probe_keeps_the_fallback_family_and_a_stamp_moves_only_with_the_
     assert_eq!(first, one.stamps());
     fixture.write(&file, "three");
     assert_ne!(first, one.stamps());
-    let inputs = one.read().unwrap();
+    let inputs = one.read(|_, _, _| unreachable!()).unwrap();
     let (snapshot, failure) = one.resolve_with(
         &inputs,
         "monospace",
@@ -207,6 +221,11 @@ fn an_oversized_gtk_stylesheet_does_not_block_live_font_updates() {
         .expect("an oversized GTK stylesheet blocked the font update");
     assert_eq!(updated.fonts.base, 18);
     assert!(updated.theme.background == initial.theme.background);
+    fixture.write(&settings, "[Settings]\ngtk-font-name=Noto Sans 20px\n");
+    let updated = published
+        .recv_timeout(Duration::from_secs(10))
+        .expect("an unchanged GTK refusal blocked the next font update");
+    assert_eq!(updated.fonts.base, 20);
     drop(service);
     fixture.cleanup();
 }

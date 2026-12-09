@@ -1,7 +1,7 @@
 use flea::colours;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::io::Read;
-use std::sync::{atomic::AtomicBool, Mutex};
+use std::sync::atomic::AtomicBool;
 
 // The one background fallback, and ui/Theme.qml carries the same literal for the same reason.
 const BACKGROUND_FALLBACK: &str = "#101315";
@@ -185,7 +185,7 @@ fn read(path: &std::path::Path) -> Option<String> { read_at(path, gtk_for(path).
 
 // Omarchy's state directory keeps GTK colours out even during a theme swap.
 fn read_at(path: &std::path::Path, gtk: Option<&std::path::Path>) -> Option<String> {
-    read_file(path, || {}).or_else(|| {
+    read_file(path).or_else(|| {
         let omarchy = path.ancestors().nth(3).is_some_and(std::path::Path::is_dir);
         gtk.filter(|_| !omarchy).and_then(desktop_palette)
     })
@@ -196,26 +196,19 @@ fn gtk_for(path: &std::path::Path) -> Option<std::path::PathBuf> {
 }
 // Match the GUI's precedence: gtk.css overrides the auxiliary GTK sheets.
 fn desktop_palette(gtk: &std::path::Path) -> Option<String> {
-    static WARNED: std::sync::LazyLock<Mutex<HashSet<std::path::PathBuf>>> =
-        std::sync::LazyLock::new(|| Mutex::new(HashSet::new()));
+    // Keep stderr quiet because the live theme watcher runs in the TUI's alternate screen.
     let sheets = ["colors.css", "dank-colors.css", "gtk.css"].map(|name| {
-        let path = gtk.join(name);
-        read_file(&path, || {
-            if WARNED.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(path.clone()) {
-                eprintln!("flea: skipping GTK stylesheet {}: exceeds {THEME_BYTES} bytes", path.display());
-            }
-        }).unwrap_or_default()
+        read_file(&gtk.join(name)).unwrap_or_default()
     });
     let text = flea::desktop_palette::colours_text(&sheets.each_ref().map(String::as_str));
     (!text.is_empty()).then_some(text)
 }
 
-fn read_file(path: &std::path::Path, oversized: impl FnOnce()) -> Option<String> {
+fn read_file(path: &std::path::Path) -> Option<String> {
     let file = crate::backend::regfile::open_if_regular(path, 0).ok()?;
     let mut bytes = Vec::new();
     file.take((THEME_BYTES + 1) as u64).read_to_end(&mut bytes).ok()?;
     if bytes.len() > THEME_BYTES {
-        oversized();
         return None;
     }
     Some(String::from_utf8_lossy(&bytes).into_owned())

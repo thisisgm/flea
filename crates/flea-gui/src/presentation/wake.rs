@@ -4,9 +4,9 @@ use std::{
     io,
     os::unix::ffi::OsStrExt,
     path::PathBuf,
-    sync::mpsc::Sender,
+    sync::mpsc::{Receiver, RecvTimeoutError, Sender},
     thread,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 unsafe extern "C" {
@@ -43,6 +43,19 @@ const DRAIN_BYTES: usize = 4096;
 pub(super) enum Signal {
     Wake,
     Stop,
+}
+
+// Waits up to `pause`, or only until a wake when `woken` ends it; false once the service stopped.
+pub(super) fn waited(signals: &Receiver<Signal>, pause: Duration, woken: bool) -> bool {
+    let until = Instant::now() + pause;
+    loop {
+        match signals.recv_timeout(until.saturating_duration_since(Instant::now())) {
+            Ok(Signal::Wake) if woken => return true,
+            Ok(Signal::Wake) => {}
+            Err(RecvTimeoutError::Timeout) => return true,
+            Ok(Signal::Stop) | Err(RecvTimeoutError::Disconnected) => return false,
+        }
+    }
 }
 
 struct Inotify(c_int);

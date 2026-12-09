@@ -16,7 +16,7 @@ impl Snapshot {
             cache,
         );
         let inputs = sources
-            .read()
+            .read(|_, _, _| unreachable!())
             .expect("the marked glass inputs are readable");
         sources.resolve(&inputs, "monospace").0
     }

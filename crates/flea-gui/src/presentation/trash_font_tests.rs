@@ -298,7 +298,10 @@ fn trash_font_isolated_refuses_a_child_that_ran_no_test() {
 fn trash_font_an_unreadable_input_does_not_spend_the_patient_retry() {
     if let Some((_service, snapshot)) = accepted() {
         // A live read that refuses the input leaves the read-error arm as the only way the late face arrives.
-        let refused = Sources::current().read().err().map(|error| error.kind());
+        let refused = Sources::current()
+            .read(|_, _, _| {})
+            .err()
+            .map(|error| error.kind());
         assert_eq!(
             refused,
             Some(std::io::ErrorKind::InvalidData),

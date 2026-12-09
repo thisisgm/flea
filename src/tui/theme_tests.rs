@@ -113,6 +113,30 @@ fn without_omarchy_gtk_css_overrides_the_auxiliary_sheets() {
     assert_eq!(gtk_for(&gtk), None);
 }
 #[test]
+fn an_oversized_gtk_css_leaves_both_auxiliary_sheets_in_the_tui_palette() {
+    let thread = std::thread::current();
+    let name = thread.name().unwrap();
+    if std::env::var("FLEA_TUI_OVERSIZED_GTK_CHILD").as_deref() != Ok(name) {
+        let output = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", name, "--nocapture"])
+            .env("FLEA_TUI_OVERSIZED_GTK_CHILD", name)
+            .output().unwrap();
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(output.status.success() && stdout.contains("1 passed;"), "{stdout}\n{stderr}");
+        assert!(stderr.is_empty(), "the live reader wrote over the alternate screen: {stderr}");
+        return;
+    }
+    let (_root, theme, gtk) = gtk_session("theme-gtk-oversized");
+    std::fs::write(gtk.join("colors.css"), "@define-color window_bg_color #201f25;").unwrap();
+    std::fs::write(gtk.join("dank-colors.css"), "@define-color window_fg_color #e5e1e9;").unwrap();
+    let oversized = format!("@define-color window_bg_color #ffffff;{}", " ".repeat(THEME_BYTES));
+    std::fs::write(gtk.join("gtk.css"), oversized).unwrap();
+    let palette = Theme::from_text(&read_at(&theme, Some(&gtk)).unwrap());
+    assert_eq!(palette.ground, "#201f25");
+    assert_eq!(palette.foreground, ansi("#e5e1e9", false));
+}
+#[test]
 fn without_omarchy_a_rewritten_gtk_sheet_reaches_the_live_theme() {
     let (_root, theme, gtk) = gtk_session("theme-gtk-live");
     std::fs::write(gtk.join("dank-colors.css"), GTK).unwrap();
