@@ -28,11 +28,13 @@ fn theme_glass_a_theme_folder_swap_publishes_the_swapped_in_theme() {
         dir.join("gtk-4.0/dank-colors.css"),
         dir.join("gtk-4.0/settings.ini"),
     ];
+    let (arm, before_arm) = mpsc::channel();
     let (service, _) = Service::start_with(
         Sources::at(inputs, dir.join("fc-match")),
         UNREACHED_TICK,
-        || {},
+        move || before_arm.recv_timeout(GUARD).unwrap(),
     );
+    let mut arm = Some(arm);
     let reader = service.subscribe();
     let (forward, published) = mpsc::channel();
     std::thread::spawn(move || {
@@ -54,6 +56,9 @@ fn theme_glass_a_theme_folder_swap_publishes_the_swapped_in_theme() {
         fixture.check(&theme).unwrap();
         std::fs::rename(&theme, dir.join(format!("old-{round}"))).unwrap();
         std::fs::rename(&next, &theme).unwrap();
+        if let Some(arm) = arm.take() {
+            arm.send(()).unwrap();
+        }
         let want = crate::palette::Theme::from_text_observed(&colors(background))
             .0
             .background;

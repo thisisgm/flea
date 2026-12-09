@@ -7,7 +7,6 @@ use crate::presentation::{
 use async_channel::{Receiver, Sender};
 use flea::desktop_theme::PortalAppearance;
 use std::{
-    os::unix::net::UnixStream,
     sync::{Arc, Mutex},
     time::Duration,
 };
@@ -22,7 +21,7 @@ pub(super) struct Worker {
     pub appearance: Option<PortalAppearance>,
     pub portal: Option<portal::Worker>,
     pub omarchy: bool,
-    pub watching: Option<UnixStream>,
+    pub watching: Option<crate::dirwake::DirWake>,
     pub tick: Duration,
     pub stopping: Receiver<Signal>,
     pub sender: Sender<Signal>,
@@ -32,7 +31,7 @@ pub(super) fn watch_files(
     sources: &Sources,
     tick: Duration,
     sender: &Sender<Signal>,
-) -> Option<UnixStream> {
+) -> Option<crate::dirwake::DirWake> {
     wake::start(sources.dirs(), tick, sender.clone())
         .map_err(|error| log("wake", error))
         .ok()
@@ -41,14 +40,19 @@ pub(super) fn watch_files(
 impl Worker {
     pub fn run(mut self, report_input_error: impl Fn(std::io::Error)) {
         let mut applied = self.appearance;
-        // If a file moves during settle, restat immediately instead of waiting for a wake.
-        let mut again = false;
+        // Catch changes before the watch armed and restat immediately after a race during settle.
+        let mut again = !self.retry;
         let mut resolve_again = false;
         loop {
-            if !std::mem::take(&mut again)
-                && !wake::waited(&self.stopping, self.tick, true, &mut self.appearance)
-            {
-                return;
+            if !std::mem::take(&mut again) {
+                let ready = if self.retry || self.watching.is_none() {
+                    wake::waited(&self.stopping, self.tick, true, &mut self.appearance)
+                } else {
+                    wake::wait_for_change(&self.stopping, &mut self.appearance)
+                };
+                if !ready {
+                    return;
+                }
             }
             let omarchy = self.sources.omarchy_dir();
             if omarchy != self.omarchy {
@@ -120,6 +124,7 @@ impl Worker {
             }
             if self.sources.stamps() != stamps || self.sources.omarchy_dir() != self.omarchy {
                 resolve_again = true;
+                again = true;
                 continue;
             }
             self.inputs = changed;

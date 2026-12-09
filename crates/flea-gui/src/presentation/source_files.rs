@@ -1,6 +1,4 @@
-use super::{
-    Inputs, Sources, Stamps, GTK_CSS, INPUT_CAP, KDE_GLOBALS, OMARCHY_COLOURS, USER_COLORS,
-};
+use super::{Inputs, Sources, Stamps, GTK_CSS, INPUT_CAP, OMARCHY_COLOURS};
 use crate::presentation::wake::DirWatch;
 use std::{
     io::{self, Read},
@@ -17,14 +15,7 @@ impl Sources {
             .iter()
             .enumerate()
             .filter(|(at, input)| Self::active(*at, omarchy_dir) && !input.as_os_str().is_empty())
-            .filter_map(|(at, input)| {
-                Some(DirWatch {
-                    dir: input.parent()?.into(),
-                    filter: matches!(at, KDE_GLOBALS | USER_COLORS)
-                        .then(|| input.file_name().map(ToOwned::to_owned))
-                        .flatten(),
-                })
-            })
+            .filter_map(|(_, input)| DirWatch::file(input))
             .collect();
         dirs.extend(
             self.inputs[OMARCHY_COLOURS]
