@@ -309,7 +309,7 @@ fn kind_breaks_ties_by_extension_then_name() {
 }
 
 #[test]
-fn unstable_name_sort_matches_stable_finder_order_for_every_rotation() {
+fn name_sort_matches_finder_order_for_every_rotation() {
     let mut names = vec![
         "A", "a", "file_001", "file_01", "file_1", "file_10", "file_2",
     ]

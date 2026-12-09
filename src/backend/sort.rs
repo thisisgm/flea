@@ -176,7 +176,7 @@ pub fn sort_by_name(l: &mut Listing, desc: bool, hidden_last: bool) -> f64 {
             }
         }
     };
-    // Keep stable sort_by: btrfs directories arrive in few ascending runs where driftsort beats sort_unstable_by (2.09 ms vs 14.50 ms at 100k).
+    // Stable: GIO lossy names can tie, and btrfs's few ascending runs make sort_by faster (2.09 vs 14.50 ms at 100k).
     l.spans.sort_by(compare);
     l.names = names;
     t.elapsed().as_secs_f64() * 1000.0
