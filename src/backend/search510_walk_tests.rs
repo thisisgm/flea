@@ -108,6 +108,49 @@ fn search_510_walk_refreshes_mountinfo_after_opening_an_autofs_root() {
     assert_eq!(paths, ["photos", "photos/probe.txt"]);
     assert_eq!(dirs, 2);
     assert_eq!(refreshes.load(Ordering::Relaxed), 1);
+    assert_eq!(probes.remote_reads.load(Ordering::Relaxed), 0);
+}
+
+#[test]
+fn search_510_walk_bounds_reads_after_an_autofs_root_refreshes_to_nfs4() {
+    let fixture = TestDir::new("search-510-triggered-nfs4");
+    let root = fixture.dir("idle");
+    fixture.dir("idle/photos/local/library");
+    fixture.file("idle/photos/nfs-probe", "");
+    fixture.file("idle/photos/local/library/local-probe", "");
+    let gone = fixture.dir("idle/gone");
+    let moved = fixture.join("moved");
+    fixture.assert_contains(&gone);
+    fixture.assert_contains(&moved);
+    let body = format!(
+        "1 0 8:1 / / rw - ext4 /dev/a rw\n2 1 0:3 / {} rw - autofs autofs rw\n",
+        root.display()
+    );
+    let mounted = format!(
+        concat!(
+            "{0}3 2 0:50 / {1} rw - nfs4 server:/photos rw\n",
+            "4 3 8:2 / {1}/photos/local rw - ext4 /dev/b rw\n",
+        ),
+        body,
+        root.display()
+    );
+    let mut probes = WalkProbes::new();
+    probes.mountinfo_refresh = Some(Box::new(move || {
+        // A queued NFS child that disappears must report a read error instead of a local skip.
+        std::fs::rename(&gone, &moved).unwrap();
+        mounted.clone()
+    }));
+    let (index, dirs) = walk(&root, false, false, &body, &probes);
+    let mut paths: Vec<_> = (0..index.len()).map(|row| index.path(row)).collect();
+    paths.sort();
+    assert_eq!(paths, [
+        "gone", "photos", "photos/local", "photos/local/library",
+        "photos/local/library/local-probe", "photos/nfs-probe",
+    ]);
+    assert_eq!(dirs, 4);
+    // The initial autofs read is local. Both NFS children, the ext4 mount and its child use the bounded path.
+    assert_eq!(probes.remote_reads.load(Ordering::Relaxed), 4);
+    assert_eq!(index.partial, Some("unreadable"));
 }
 
 #[test]
