@@ -35,7 +35,7 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.input_blocked(cx) || event.button != MouseButton::Left {
+        if event.button != MouseButton::Left || self.pointer_input_blocked(event.position, cx) {
             return;
         }
         let Some(host) = self.panes[side]
@@ -94,7 +94,7 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let blocked = self.input_blocked(cx);
+        let blocked = self.pointer_input_blocked(event.position, cx);
         let Some(host) = self.panes[side].as_mut() else {
             return;
         };

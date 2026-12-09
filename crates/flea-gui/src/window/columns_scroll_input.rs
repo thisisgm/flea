@@ -60,7 +60,7 @@ impl Shell {
         }
         let now = cx.background_executor().now();
         let reduced = cx.reduce_motion();
-        let blocked = self.wheel_blocked(cx);
+        let blocked = self.pointer_input_blocked(event.position, cx);
         let Some(host) = self.panes[side].as_mut() else {
             return;
         };
@@ -104,7 +104,7 @@ impl Shell {
         if self.view != super::super::startup::View::Columns {
             return;
         }
-        if event.button != MouseButton::Left || self.input_blocked(cx) {
+        if event.button != MouseButton::Left || self.pointer_input_blocked(event.position, cx) {
             return;
         }
         let Some(host) = self.panes[side].as_mut().filter(|host| !host.pane.busy()) else {
@@ -149,7 +149,7 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let blocked = self.input_blocked(cx);
+        let blocked = self.pointer_input_blocked(event.position, cx);
         let Some(host) = self.panes[side].as_mut() else {
             return;
         };

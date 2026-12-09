@@ -192,6 +192,7 @@ impl Shell {
         let target = cx
             .try_global::<Drags>()
             .and_then(|drags| drags.lifts.get(&key))
+            .filter(|_| !self.jobs_card_at(point, cx))
             .and_then(|lift| {
                 self.rail_target(point, lift, cx)
                     .map(|(row, side, name, place)| (Spot::Rail(row), side, name, place))
@@ -258,9 +259,11 @@ impl Shell {
         }
     }
 
-    // FileDrag.showTarget: the row's caption and the status line, from the keys held now; a folder waits for its facts.
     fn say_rail_aim(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let key = window_key(window);
+        if self.jobs_card_at(window.mouse_position(), cx) {
+            return self.clear_rail_aim(window, cx);
+        }
         let modifiers = window.modifiers();
         let catalog = self.locale.catalog.clone();
         let Some(drags) = cx.try_global::<Drags>() else {
@@ -269,7 +272,6 @@ impl Shell {
         let (Some(aim), Some(lift)) = (drags.aims.get(&key), drags.lifts.get(&key)) else {
             return;
         };
-        let count = lift.rows.len();
         let said = match &aim.place {
             Place::Trash => Some((
                 drop_label(&catalog, Verb::Move),
@@ -291,21 +293,19 @@ impl Shell {
                 };
                 Some((
                     drop_label(&catalog, verb),
-                    line_to(&catalog, count, &aim.name, verb),
+                    line_to(&catalog, lift.rows.len(), &aim.name, verb),
                 ))
             }),
         };
-        let spot = aim.spot;
-        // A folder still waiting for its facts, or one a link leads back to the sources' own, keeps the unnamed line.
+        let rail = match aim.spot {
+            Spot::Rail(row) => Some(row),
+            _ => None,
+        };
         let unnamed = matches!(aim.place, Place::Folder(_))
             && aim.facts.is_none_or(|facts| facts.refused.is_some());
         if let Some(aim) = cx.global_mut::<Drags>().aims.get_mut(&key) {
             aim.label = said.as_ref().map(|(label, _)| label.clone().into());
         }
-        let rail = match spot {
-            Spot::Rail(row) => Some(row),
-            Spot::Row(_) | Spot::Tab(_) => None,
-        };
         if unnamed {
             return self.say_held_drag(window, cx);
         }
@@ -405,7 +405,7 @@ impl Shell {
         let Some(lift) = cx.default_global::<Drags>().take(key) else {
             return;
         };
-        if !lift.travelled(at(point)) {
+        if !lift.travelled(at(point)) || self.jobs_card_at(point, cx) {
             return;
         }
         let Some((_, side, _, place)) = self.rail_target(point, &lift, cx) else {

@@ -4,10 +4,20 @@ use crate::state::Shell;
 use gpui::{Context, MouseButton, MouseDownEvent, Window};
 
 impl Shell {
-    pub(crate) fn input_blocked(&self, cx: &gpui::App) -> bool {
-        self.wheel_blocked(cx) || self.jobs_card_showing(cx)
+    /// Position-based input also respects the non-modal Jobs card's painted frame.
+    pub(crate) fn pointer_input_blocked(
+        &self,
+        point: gpui::Point<gpui::Pixels>,
+        cx: &gpui::App,
+    ) -> bool {
+        self.input_blocked(cx) || self.jobs_card_at(point, cx)
     }
-    /// `input_blocked` without the Jobs card: a wheel beside that non-modal card still moves its track.
+
+    pub(crate) fn input_blocked(&self, cx: &gpui::App) -> bool {
+        self.wheel_blocked(cx)
+    }
+
+    /// The modal cards, menus and fields that take the wheel.
     pub(crate) fn wheel_blocked(&self, cx: &gpui::App) -> bool {
         self.lifecycle.phase() != crate::window::lifecycle::Phase::Open
             || self.modal_card_holds_keyboard(cx)
@@ -30,7 +40,7 @@ impl Shell {
             host.filter.enter_after = None;
             host.search.enter_after = None;
         }
-        if self.input_blocked(cx) {
+        if self.pointer_input_blocked(event.position, cx) {
             return;
         }
         let outline = self.panes[side]

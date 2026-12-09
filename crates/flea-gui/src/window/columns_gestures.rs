@@ -59,11 +59,12 @@ pub(super) fn draggable(
         .size_full()
         .child(area)
         .capture_any_mouse_down(
-            cx.listener(move |shell, event: &gpui::MouseDownEvent, _, _| {
+            cx.listener(move |shell, event: &gpui::MouseDownEvent, _, cx| {
+                let covered = shell.jobs_card_at(event.position, cx);
                 let Some(host) = shell.panes[side].as_mut() else {
                     return;
                 };
-                let pressed = (event.button == gpui::MouseButton::Left)
+                let pressed = (event.button == gpui::MouseButton::Left && !covered)
                     .then(|| hover_at(host, event.position))
                     .flatten()
                     .map(|hover| (hover, event.modifiers));
@@ -96,7 +97,7 @@ impl Shell {
         };
         if event.down.click_count != 1
             || self.shown_view() != crate::window::startup::View::Columns
-            || self.input_blocked(cx)
+            || self.pointer_input_blocked(event.up.position, cx)
             || cx
                 .try_global::<crate::g2::file_clipboard::carry::Carrying>()
                 .is_some_and(|carrying| carrying.active())

@@ -12,7 +12,7 @@ impl Shell {
         if self.menu_wheel(event, window, cx) {
             return;
         }
-        if self.input_blocked(cx) || self.view != startup::View::Grid {
+        if self.view != startup::View::Grid || self.pointer_input_blocked(event.position, cx) {
             return;
         }
         let Some(host) = self.panes[self.focus_side].as_ref() else {

@@ -204,7 +204,7 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.view != View::Grid || self.input_blocked(cx) {
+        if self.view != View::Grid || self.pointer_input_blocked(event.position, cx) {
             return;
         }
         let Some(host) = self.panes[side].as_mut() else {

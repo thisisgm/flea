@@ -325,3 +325,6 @@ mod extracted;
 
 #[path = "jobs_modal_tests.rs"]
 mod modal;
+
+#[path = "jobs_browse_tests.rs"]
+mod browse;

@@ -9,7 +9,7 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if event.button != MouseButton::Middle || self.input_blocked(cx) {
+        if event.button != MouseButton::Middle || self.pointer_input_blocked(event.position, cx) {
             return;
         }
         for side in 0..2 {

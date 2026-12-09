@@ -230,7 +230,7 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.input_blocked(cx) {
+        if self.pointer_input_blocked(point, cx) {
             return;
         }
         if let Some((side, dest)) = self.file_crumb_destination(point, cx) {

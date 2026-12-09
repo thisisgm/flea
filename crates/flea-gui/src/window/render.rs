@@ -264,8 +264,8 @@ impl Render for Shell {
                     .children(lists.areas[side].take())
                     .on_mouse_down(
                         MouseButton::Left,
-                        cx.listener(move |shell, _, window, cx| {
-                            if !shell.input_blocked(cx) {
+                        cx.listener(move |shell, event: &gpui::MouseDownEvent, window, cx| {
+                            if !shell.pointer_input_blocked(event.position, cx) {
                                 shell.focus_pane(side, cx);
                                 window.focus(&shell.focus, cx);
                             }

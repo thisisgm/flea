@@ -18,13 +18,13 @@ impl Shell {
     }
 
     pub(super) fn name_tip_candidate(&self, window: &Window, cx: &App) -> Option<Candidate> {
-        if self.input_blocked(cx)
+        let at = window.mouse_position();
+        if self.pointer_input_blocked(at, cx)
             || self.carry_riding_or_pending(cx)
             || (0..2).any(|side| self.renaming_row(side).is_some())
         {
             return None;
         }
-        let at = window.mouse_position();
         let view = self.shown_view();
         let right = window.viewport_size().width
             - gpui::px(crate::list::Metrics::for_typeface(&self.active_typeface()).pad);

@@ -126,7 +126,8 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let active = cx.has_active_drag() && !self.input_blocked(cx);
+        let active =
+            cx.has_active_drag() && !self.pointer_input_blocked(window.mouse_position(), cx);
         let Some(host) = &mut self.panes[side] else {
             return;
         };

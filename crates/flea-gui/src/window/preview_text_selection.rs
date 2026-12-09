@@ -53,7 +53,10 @@ impl Shell {
         cx: &mut Context<Self>,
     ) {
         self.middle_tab_pointer(event, window, cx);
-        if event.button != MouseButton::Left || !self.path_holds_keyboard(window, cx) {
+        if event.button != MouseButton::Left
+            || self.jobs_card_at(event.position, cx)
+            || !self.path_holds_keyboard(window, cx)
+        {
             return;
         }
         let on_preview = (0..2)
