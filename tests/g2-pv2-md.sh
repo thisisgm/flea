@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Exercise the Markdown preview, its parser and layout in the core and its view in the GUI, without a controlling terminal.
+# Exercise the Markdown preview, its parser and layout in the core and the GUI scheduler, without a controlling terminal.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 mkdir -p "$PWD/.superpowers/g2-pv2-md"
@@ -16,10 +16,9 @@ isolated() {
         "$@" < /dev/null
 }
 isolated cargo test --locked -p flea --lib -- ui_logic_doc_preview::markdown
-isolated cargo test --locked -p flea-gui --test g2_pv2_md
 # The GPUI test scheduler finishes a timed block against a wake from another thread, under a watchdog.
-isolated cargo test --locked -p flea-gui --test gpui_scheduler_lock_order
+isolated cargo test --locked -p flea-gui --test e2e_gui -- gpui_scheduler_lock_order::
 clippy_root=$(mktemp -d "$PWD/.superpowers/g2-pv2-md/clippy.XXXXXXXX")
 : > "$clippy_root/.flea-test-sandbox"
 tools/flea-clippy tools/clippy-baseline.txt "$clippy_root"
-printf 'G2_PV2_MD PASS parser, layout, view and clippy\n'
+printf 'G2_PV2_MD PASS parser, layout, scheduler and clippy\n'

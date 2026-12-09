@@ -4,7 +4,7 @@
 draw from a file goes to `flea-gui --preview-worker`
 (`crates/flea-gui/src/g2/quick_look_overlay/jail/`), a copy of the GUI binary run inside bubblewrap. It loads every
 decoder once, then forks one confined child per picture, the way the thumbnail worker does for
-videos. The window links no decoder library and loads none for a preview, which `crates/flea-gui/tests/g2_pv1_jail.rs`
+videos. The window links no decoder library and loads none for a preview, which `crates/flea-gui/tests/e2e_gui/g2_pv1_jail.rs`
 checks against the binary's `DT_NEEDED` list and its own `/proc/self/maps` before and after every kind decodes. The one
 decoder in the window's maps is libpng16, which libfontconfig's libfreetype links for colour glyphs; no previewed
 file reaches it.
@@ -71,7 +71,7 @@ again.
 
 **No sandbox means no picture.** When bubblewrap is missing or cannot start, every picture answers
 `NoSandbox` and the card shows the existing "Preview sandbox unavailable." sentence. There is no
-in-process fallback, which `crates/flea-gui/tests/g2_pv1_jail_closed.rs` checks with an empty `PATH`.
+in-process fallback, which `crates/flea-gui/tests/e2e_gui/g2_pv1_jail_closed.rs` checks with an empty `PATH`.
 
 **Tests.** Unit tests decode in process through `jail::worker::decode_open`, the function the child
 runs. The integration suites point the client at the built binary with `jail::use_worker`, so they

@@ -59,7 +59,7 @@ setsid -w env -i PATH="$PATH" HOME="$root/home" \
     XDG_CACHE_HOME="$root/cache" XDG_RUNTIME_DIR="$root/runtime" \
     /bin/bash "$PWD/tests/ui-uish-common-observers.sh" --controls "$root" < /dev/null
 for target in integration mounted; do
-    args=(--test uish_04)
+    args=(--test e2e_gui theme_observers::)
     [[ "$target" != mounted ]] || args=(--lib native_reader_tests)
     setsid -w env -i PATH="$PATH" HOME="$root/home" \
         XDG_CONFIG_HOME="$root/config" XDG_STATE_HOME="$root/state" \
