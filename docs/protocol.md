@@ -256,8 +256,19 @@ before displaying them.
 The existing `changed` event drives refresh through the client's 400 ms absorbing timer: the
 first notification starts it, later notifications do not restart it, and expiry sends this request
 with `refresh:true`. Keep one status request in flight and preserve later watch debt until its
-reply. The existing non-recursive watch covers the displayed directory, not all repository paths
-or `.git` metadata; another directory change or explicit refresh discovers those other changes.
+reply. The existing non-recursive watch covers the displayed directory only. Local Git metadata is
+covered by a second watch, armed after discovery and before the status runs, on the metadata
+directory (index, HEAD), the common directory (packed-refs), `refs/heads`, the closest existing
+folder above the current branch's ref when its name has a slash, and `reftable` when present.
+It counts entries renamed into place or deleted and newly created directories, ignoring `.lock`
+names. A commit, checkout, stage, stash, reset or branch switch from another program answers
+`gitchanged`. A prompt's `git status` that
+only takes and drops `index.lock` answers nothing. Flea's own status cannot trigger it: the jail
+mounts the metadata read-only and `GIT_OPTIONAL_LOCKS=0` keeps Git from refreshing the index.
+An unstaged worktree edit that touches no Git metadata is picked up by the directory watch only
+for entries in the displayed directory itself. Edits elsewhere in the repository show up on the
+next metadata change, directory change or navigation.
+Outside a repository, or with the setting off, nothing is watched and no thread runs.
 
 The argv is `/usr/bin/git -c core.fsmonitor=false -c core.hooksPath=/dev/null -c core.untrackedCache=false
 -c status.renames=true status --porcelain=v2 -z --branch --untracked-files=all --ignore-submodules=none --`.
@@ -2253,7 +2264,20 @@ All three Git requests fail with their own `t`, echoed `id` and `path`, `ok:fals
 `error` sentence, for example `{"t":"gitstatus","id":1,"path":"/repo","ok":false,"error":"Git status timed out."}`.
 Errors include unavailable snapshots or sandbox, invalid paths or visible-row requests,
 cancellation, timeout, over-limit output, malformed porcelain and underlying I/O or Git diagnostics.
-These are requested replies; `changed` remains the only unsolicited notification.
+These are requested replies; `changed` and `gitchanged` are the only unsolicited notifications.
+
+### gitchanged
+
+`{"t":"gitchanged","path":"/repo/src"}`
+
+Unsolicited. The repository behind `path`, the directory of the last enabled `gitstatus`, changed
+its index, HEAD or a branch ref. Clients match `path` and answer with one `gitstatus` carrying
+`refresh:true`, keeping the marks already drawn until the new snapshot and rows replace them, and
+hold a line that arrives while a status is in flight until that reply. Lines follow bursts of
+change, not Git commands: the backend waits for 150 ms without a further change, never more than
+1 s from the first, and never sends two lines less than 1 s apart. A command that writes for
+longer than 1 s, or pauses 150 ms or more between writes, can emit more than one line, and a
+repository rewritten without pause costs at most one status a second.
 
 ### listed
 

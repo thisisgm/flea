@@ -17,14 +17,24 @@ pub(crate) struct Paint {
     pub marks: HashMap<String, Mark>,
     pub runs: std::cell::RefCell<Option<(crate::list::Typeface, crate::path::paint::Shapes)>>,
 }
+// Where the folder's status request stands: none usable, one in flight, or a snapshot the rows may read.
+#[derive(Clone, Copy, Default, PartialEq)]
+enum Status {
+    #[default]
+    Idle,
+    Asked,
+    Ready,
+}
 #[derive(Default)]
 pub(crate) struct Runtime {
     target: Option<(String, usize, bool)>,
     serial: usize,
     status_id: usize,
     rows_id: usize,
-    ready: bool,
+    status: Status,
     pending: bool,
+    // The repository changed under the folder; one refresh goes out once the status in flight answers.
+    stale: bool,
     paths: Vec<String>,
     pub paint: Rc<Paint>,
 }
@@ -50,22 +60,37 @@ impl Shell {
             if host.pane.busy() {
                 continue;
             }
+            // A watched re-read already owed asks the status itself when it lands, so one command costs one status.
+            let reread = host.nav.watch.stale;
             let git = &mut host.git;
-            if git.target.as_ref() != Some(&target) {
+            let refresh = on
+                && git.stale
+                && git.status != Status::Asked
+                && !reread
+                && git.target.as_ref() == Some(&target);
+            if git.target.as_ref() != Some(&target) || refresh {
                 let was_on = git.target.as_ref().is_some_and(|target| target.2);
+                // The same folder keeps its marks drawn until the new snapshot replaces them, so a refresh never blinks.
+                let same = on && was_on && git.target.as_ref().is_some_and(|old| old.0 == target.0);
                 git.target = Some(target);
                 git.serial += 1;
                 git.status_id = git.serial;
-                git.ready = false;
+                git.status = Status::Idle;
                 git.pending = false;
+                git.stale = false;
                 git.paths.clear();
-                git.paint = Rc::default();
-                host.list.borrow_mut().view.git = git.paint.clone();
+                if !same {
+                    git.paint = Rc::default();
+                    host.list.borrow_mut().view.git = git.paint.clone();
+                }
                 if let Some(backend) = host.backend.as_ref().filter(|_| on || was_on) {
-                    let _ = backend.line(format!("{{\"c\":\"gitstatus\",\"id\":{},\"path\":{},\"enabled\":{on},\"refresh\":true}}", git.status_id, quote(&host.path)));
+                    let line = format!("{{\"c\":\"gitstatus\",\"id\":{},\"path\":{},\"enabled\":{on},\"refresh\":true}}", git.status_id, quote(&host.path));
+                    if backend.line(line).is_ok() && on {
+                        git.status = Status::Asked;
+                    }
                 }
             }
-            if !on || !git.ready || git.pending {
+            if !on || git.status != Status::Ready || git.pending {
                 continue;
             }
             let paths: Vec<_> = host
@@ -103,7 +128,7 @@ impl Shell {
         };
         if !matches!(
             flea::json::field_str(line, "t").as_deref(),
-            Some("gitstatus" | "gitrows")
+            Some("gitstatus" | "gitrows" | "gitchanged")
         ) {
             return false;
         }
@@ -111,7 +136,7 @@ impl Shell {
             return false;
         };
         let kind = text(&doc, "t");
-        if !matches!(kind, "gitstatus" | "gitrows") {
+        if !matches!(kind, "gitstatus" | "gitrows" | "gitchanged") {
             return false;
         }
         let Some(host) = self.panes[side].as_mut() else {
@@ -127,14 +152,26 @@ impl Shell {
         {
             return true;
         }
+        if kind == "gitchanged" {
+            // The next frame's sync asks again; nothing is redrawn until that answer lands.
+            git.stale = true;
+            cx.notify();
+            return true;
+        }
         let ok = doc.get("ok").and_then(Json::as_bool) == Some(true);
         if kind == "gitstatus" && id == git.status_id {
-            git.ready = ok && !text(&doc, "root").is_empty();
+            let ready = ok && !text(&doc, "root").is_empty();
+            git.status = if ready { Status::Ready } else { Status::Idle };
             git.paint = Rc::new(Paint {
-                label: if git.ready {
+                label: if ready {
                     text(&doc, "label").into()
                 } else {
                     String::new()
+                },
+                marks: if ready {
+                    git.paint.marks.clone()
+                } else {
+                    HashMap::new()
                 },
                 ..Default::default()
             });

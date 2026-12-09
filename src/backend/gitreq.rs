@@ -1,9 +1,12 @@
 // One ordered worker owns the snapshot; navigation, refresh and visible-row requests cannot race it.
-use flea::bytename::ExactText as _;
 use super::events::Event;
 use super::gitprobe::{self, Repository};
 use super::gitstatus::Snapshot;
+use super::iomount;
 use crate::json::{field_bool, field_str, field_str_array, field_usize};
+use flea::bytename::ExactText as _;
+use gitwatch::RepoWatch;
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, Sender};
 use std::sync::Arc;
@@ -23,6 +26,7 @@ impl Worker {
         let current = Arc::clone(&epoch);
         std::thread::spawn(move || {
             let mut session = Session::default();
+            let mut watch = RepoWatch::new(replies.clone());
             let mut adopted = None;
             for (line, stamp) in rx {
                 let cancelled = || current.load(Ordering::SeqCst) != stamp;
@@ -31,7 +35,9 @@ impl Worker {
                     adopted = Some(stamp);
                 }
                 if replies
-                    .send(Event::Git(session.answer_with(&line, &cancelled)))
+                    .send(Event::Git(
+                        session.answer_with(&line, &cancelled, &mut watch),
+                    ))
                     .is_err()
                 {
                     break;
@@ -78,10 +84,15 @@ pub(super) struct Session {
 impl Session {
     #[cfg(test)]
     pub(super) fn answer(&mut self, line: &str) -> String {
-        self.answer_with(line, &|| false)
+        self.answer_with(line, &|| false, &mut RepoWatch::default())
     }
 
-    fn answer_with(&mut self, line: &str, cancelled: &dyn Fn() -> bool) -> String {
+    fn answer_with(
+        &mut self,
+        line: &str,
+        cancelled: &dyn Fn() -> bool,
+        watch: &mut RepoWatch,
+    ) -> String {
         let command = field_str(line, "c").unwrap_or_default();
         let path = field_str(line, "path").unwrap_or_default();
         let id = field_usize(line, "id").unwrap_or(0);
@@ -92,7 +103,7 @@ impl Session {
         };
         let result = match command.as_str() {
             _ if cancelled() => Err("Git status was cancelled.".into()),
-            "gitstatus" => self.status(line, &path, cancelled),
+            "gitstatus" => self.status(line, &path, cancelled, watch),
             _ if self.enabled && self.path == path && self.snapshot.is_some() => {
                 if command == "gitrows" {
                     self.rows(line)
@@ -122,10 +133,12 @@ impl Session {
         line: &str,
         path: &str,
         cancelled: &dyn Fn() -> bool,
+        watch: &mut RepoWatch,
     ) -> Result<String, String> {
         let enabled = field_bool(line, "enabled");
         if !enabled {
             *self = Self::default();
+            watch.follow(Vec::new(), path);
             return Ok(
                 "\"enabled\":false,\"root\":\"\",\"branch\":\"\",\"label\":\"\",\"changed\":0"
                     .into(),
@@ -138,7 +151,7 @@ impl Session {
             self.snapshot = None;
             self.repo = None;
             self.error = None;
-            let loaded = self.reload(path, cancelled);
+            let loaded = self.reload(path, cancelled, watch);
             if let Err(error) = loaded {
                 self.error = Some(error);
             }
@@ -165,19 +178,63 @@ impl Session {
         }
     }
 
-    fn reload(&mut self, path: &str, cancelled: &dyn Fn() -> bool) -> Result<(), String> {
+    fn reload(
+        &mut self,
+        path: &str,
+        cancelled: &dyn Fn() -> bool,
+        watch: &mut RepoWatch,
+    ) -> Result<(), String> {
         let target = flea::bytename::view(path).to_path_buf();
         let directory = target.clone();
-        self.repo = super::iomount::call(
+        let found = iomount::call(
             &target,
-            &super::iomount::mount_body(),
+            &iomount::mount_body(),
             "gitstatus",
-            move || gitprobe::discover(&directory),
+            move || -> Result<Option<(Repository, Vec<PathBuf>)>, String> {
+                let found = gitprobe::discover(&directory)?;
+                Ok(found.map(|repo| {
+                    let dirs = repo.metadata_dirs();
+                    (repo, dirs)
+                }))
+            },
         )
-        .map_err(|error| error.msg)??;
-        if let Some(repo) = &self.repo {
-            self.snapshot = Some(gitprobe::status_with(repo, cancelled)?);
+        .map_err(|error| error.msg)
+        .and_then(|found| found);
+        match found {
+            Ok(Some((repo, dirs))) => self.load_repository(repo, dirs, path, cancelled, watch),
+            outcome => {
+                watch.follow(Vec::new(), path);
+                outcome.map(|_| ())
+            }
         }
+    }
+
+    fn load_repository(
+        &mut self,
+        repo: Repository,
+        dirs: Vec<PathBuf>,
+        path: &str,
+        cancelled: &dyn Fn() -> bool,
+        watch: &mut RepoWatch,
+    ) -> Result<(), String> {
+        watch.follow(dirs.clone(), path);
+        // A checkout before the watch was armed can leave the first read pointing at the old branch.
+        let mounts = iomount::mount_body();
+        let mount_path = dirs
+            .iter()
+            .find(|dir| iomount::is_remote(dir, &mounts))
+            .unwrap_or(&repo.directory)
+            .clone();
+        let (repo, after_dirs) = iomount::call(&mount_path, &mounts, "gitstatus", move || {
+            let dirs = repo.metadata_dirs();
+            (repo, dirs)
+        })
+        .map_err(|error| error.msg)?;
+        if after_dirs != dirs {
+            watch.follow(after_dirs, path);
+        }
+        let repo = self.repo.insert(repo);
+        self.snapshot = Some(gitprobe::status_with(repo, cancelled)?);
         Ok(())
     }
 
@@ -259,6 +316,10 @@ impl Session {
 #[path = "gitreq_tests.rs"]
 mod tests;
 
+// The repository's index, HEAD and branch refs, watched while Git status is shown; see docs/protocol.md "gitchanged".
+#[path = "gitwatch.rs"]
+pub mod gitwatch;
+
 pub(super) fn quote(value: &str) -> String {
     format!("\"{}\"", crate::json::escape(value))
 }
@@ -274,3 +335,7 @@ mod multi_tests;
 #[cfg(test)]
 #[path = "gitreq_recovery_tests.rs"]
 mod recovery_tests;
+
+#[cfg(test)]
+#[path = "gitreq_watch_tests.rs"]
+mod watch_tests;
