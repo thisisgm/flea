@@ -231,6 +231,23 @@ impl Index {
         self.push_name(parent, name, is_dir)
     }
 
+    // Exact wire names expand to at most four times the directory's lossy length or six times a leaf's raw length.
+    fn listing_name_fits(&self, mut parent: u32, name: &[u8]) -> bool {
+        let max = u16::MAX as usize;
+        let dir_bound = (self.blocks.text_len(parent) as usize).saturating_mul(4);
+        let leaf_bound = name.len().saturating_mul(6);
+        if dir_bound.saturating_add(leaf_bound) < max {
+            return true;
+        }
+        let mut bytes = flea::bytename::name_text(name).len();
+        while parent != EMPTY && bytes <= max {
+            let (name, next) = self.blocks.record(parent);
+            bytes += 1 + flea::bytename::name_text(self.names.get(name)).len();
+            parent = next;
+        }
+        bytes <= max
+    }
+
     fn push_name(&mut self, parent: u32, name: &[u8], is_dir: bool) -> Result<(), Refusal> {
         #[cfg(test)]
         if self.rows.len() >= self.row_limit {
@@ -240,6 +257,14 @@ impl Index {
             .ok()
             .filter(|&row| row != EMPTY)
             .ok_or("capacity")?;
+        // Skip before ranking so session totals and lazy windows describe the same rows.
+        if !self.listing_name_fits(parent, name) {
+            if name.len() > super::searchnames::SLAB {
+                return Err("capacity");
+            }
+            self.mark_partial("path-length");
+            return Ok(());
+        }
         let name = self.names.intern(name)?;
         self.rows.try_reserve(1).map_err(|_| "allocation")?;
         if row as usize / 8 == self.kinds.len() {

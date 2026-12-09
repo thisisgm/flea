@@ -163,14 +163,12 @@ pub(super) fn scan_raw(path: &str, hidden: bool, l: &mut Listing) -> Result<(), 
         } else {
             dir_from_dtype(dtype)
         };
-        let index = l.len();
-        l.push(&name, is_dir);
-        l.spans[index].is_symlink = is_link;
+        l.push_entry(&name, is_dir, is_link);
     };
     if code == 0 && has_dot_hidden {
         if let Some(hidden_names) = dot_hidden::read_at(fd) {
             l.spans.retain(|span| {
-                let name = &l.names[span.off as usize..(span.off + span.len) as usize];
+                let name = &l.names[span.off as usize..span.off as usize + span.len as usize];
                 !hidden_names.contains(flea::bytename::text_name(name).as_bytes())
             });
         }

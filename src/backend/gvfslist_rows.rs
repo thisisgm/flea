@@ -230,7 +230,9 @@ pub(crate) fn build_listing_before(
         let mode = row
             .unix_mode
             .unwrap_or_else(|| mode_for(row.is_dir, row.is_symlink));
-        let index = l.push_entry(&row.name, row.is_dir, row.is_symlink);
+        let Some(index) = l.push_entry(&row.name, row.is_dir, row.is_symlink) else {
+            continue;
+        };
         let name_off = l.spans[index].off;
         l.gio_meta.push(GioMeta {
             name_off,

@@ -42,9 +42,7 @@ pub fn listing_of(paths: &[String]) -> (Listing, f64) {
             Ok(Some(meta)) => meta,
             _ => continue,
         };
-        let index = l.len();
-        l.push(name, meta.is_dir());
-        l.spans[index].is_symlink = meta.is_symlink();
+        l.push_entry(name, meta.is_dir(), meta.is_symlink());
     }
     (l, t.elapsed().as_secs_f64() * 1000.0)
 }

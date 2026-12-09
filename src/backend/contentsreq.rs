@@ -115,7 +115,7 @@ pub fn done(
         return;
     };
     match outcome {
-        Outcome::Ready(snapshot) => {
+        Outcome::Ready(mut snapshot) => {
             super::run::close_search_session(st);
             let _ = super::searchreq::finish_search(out, st, true);
             watches.0.stop();
@@ -124,9 +124,13 @@ pub fn done(
             st.base = flea::bytename::exact(&ask.path);
             st.held = Held::Walk;
             st.listing = super::listing::Listing::new();
-            for hit in &snapshot.matches {
-                st.listing.push(&hit.path, false);
-            }
+            snapshot.matches.retain_mut(|hit| {
+                let Some(row) = st.listing.push_entry(&hit.path, false, false) else {
+                    return false;
+                };
+                hit.row = row;
+                true
+            });
             let n = snapshot.matches.len();
             let scanned = snapshot.scanned;
             let listed = super::proto::listed_gen_line(
