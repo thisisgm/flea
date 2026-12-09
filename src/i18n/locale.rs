@@ -127,6 +127,7 @@ pub(super) fn pick_from_session(roster: &mut [Locale], get: impl Fn(&str) -> Opt
             locale.decimal = mark;
         }
         super::format::set_grouping_from(locale, &numeric);
+        locale.zero_digit = session_locale(&numeric).map_or('0', |(language, _)| zero_digit(&language));
     }
     matching.map(|_| locale.code.clone())
 }
@@ -173,7 +174,9 @@ mod session_tests {
     use super::{pick_from_session, Locale};
 
     fn roster(codes: &[&str]) -> Vec<Locale> {
-        codes.iter().map(|code| Locale { code: (*code).into(), ..Locale::default() }).collect()
+        codes.iter().map(|code| Locale {
+            code: (*code).into(), zero_digit: super::zero_digit(code), ..Locale::default()
+        }).collect()
     }
 
     fn env<'a>(pairs: &'a [(&'a str, &'a str)]) -> impl Fn(&str) -> Option<String> + 'a {
@@ -206,6 +209,34 @@ mod session_tests {
         assert_eq!(list[1].format_size(22_100), "22.1 kB");
         assert_eq!(list[1].glibc_locale, "de_DE.UTF-8");
         assert_eq!(list[1].format_locale, "de-DE");
+    }
+
+    #[test]
+    fn session_zero_digit_uses_ascii_for_c_and_english_numeric_locales() {
+        for numeric in ["C", "en_US.UTF-8"] {
+            let mut list = roster(&["en", "fa"]);
+            let pairs = [("LC_MESSAGES", "fa_IR.UTF-8"), ("LC_NUMERIC", numeric)];
+            assert_eq!(pick_from_session(&mut list, env(&pairs)).as_deref(), Some("fa"));
+            let locale = &list[1];
+            assert_eq!((locale.zero_digit, locale.format_size(22_100).as_str()), ('0', "22.1 kB"), "{numeric}");
+        }
+    }
+
+    #[test]
+    fn session_zero_digit_uses_persian_digits_with_english_messages() {
+        let mut list = roster(&["en", "fa"]);
+        let pairs = [("LC_MESSAGES", "en_US.UTF-8"), ("LC_NUMERIC", "fa_IR.UTF-8")];
+        assert_eq!(pick_from_session(&mut list, env(&pairs)).as_deref(), Some("en"));
+        assert_eq!(list[0].zero_digit, '\u{06f0}');
+    }
+
+    #[test]
+    fn session_zero_digit_falls_back_to_lang_or_messages() {
+        for key in ["LANG", "LC_MESSAGES"] {
+            let mut list = roster(&["en", "fa"]);
+            assert_eq!(pick_from_session(&mut list, env(&[(key, "fa_IR.UTF-8")])).as_deref(), Some("fa"));
+            assert_eq!(list[1].zero_digit, '\u{06f0}', "{key}");
+        }
     }
 
     #[test]
