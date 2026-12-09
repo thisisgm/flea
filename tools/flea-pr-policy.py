@@ -10,7 +10,7 @@ from urllib.parse import urlencode
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 
-GREPTILE_LOGINS = {"greptile-apps", "greptile-apps[bot]"}
+# Sample input: "<!-- greptile_confidence_score:5 -->" or "Confidence Score: 5/5".
 GREPTILE_SCORE = re.compile(
     r"Confidence Score:[ \t]*(\d+)/5\b|<!--\s*greptile_confidence_score:\s*(\d+)\s*-->"
 )
@@ -20,6 +20,7 @@ POLICY = "Policy notice under [CONTRIBUTING.md](https://github.com/thisisgm/flea
 EXEMPT = {"OWNER", "MEMBER", "COLLABORATOR"}
 ASSOCIATIONS = EXEMPT | {"CONTRIBUTOR", "FIRST_TIMER", "FIRST_TIME_CONTRIBUTOR", "NONE", "MANNEQUIN"}
 CHECK_APPS = {"ci-ok": "github-actions", "CI": "github-actions", "Greptile Review": "greptile-apps"}
+NON_REPORT_CONCLUSIONS = (None, "action_required", "skipped", "cancelled", "stale")
 THREADS = "reviewThreads(first:100, after:$cursor) { nodes { isResolved }"
 COMMITS = "commits(first:100, after:$cursor) { nodes { commit { oid } }"
 FORCE_PUSHES = """timelineItems(first:100, after:$cursor, itemTypes:[HEAD_REF_FORCE_PUSHED_EVENT]) {
@@ -151,7 +152,11 @@ class GitHub:
 
 
 def is_greptile(item):
-    return item["user"] is not None and login(item["user"]) in GREPTILE_LOGINS
+    user = item["user"]
+    if user is None:
+        return False
+    handle = login(user)
+    return handle == "greptile-apps[bot]" or (handle == "greptile-apps" and user.get("type") == "Bot")
 
 
 def check_runs(api, pr_number, head):
@@ -235,8 +240,9 @@ def ci_workflow_reports(api, pr, heads, created):
             continue
         if (run["status"], run["event"], run["head_branch"]) != ("completed", "pull_request", head["ref"]):
             raise ValueError("workflow run does not match requested filters")
-        if typed(run["conclusion"], str) == "action_required":
+        if run["conclusion"] in NON_REPORT_CONCLUSIONS:
             continue
+        typed(run["conclusion"], str)
         requests = {number(p["number"]) for p in typed(run["pull_requests"], list)}
         at = timestamp(run["updated_at"])
         if at >= created and (not requests or pr["number"] in requests):
@@ -259,7 +265,7 @@ def draft_clock(api, pr, checks, reviews, comments, deadline):
     for commit in sorted(heads):
         runs = checks if commit == head else check_runs(api, pr_number, commit)
         for check in runs:
-            if not completed(check) or check["conclusion"] in (None, "action_required", "skipped", "cancelled", "stale"):
+            if not completed(check) or check["conclusion"] in NON_REPORT_CONCLUSIONS:
                 continue
             at = timestamp(check["completed_at"])
             if at >= created:
@@ -318,7 +324,8 @@ def reason_to_close(api, pr, action, now, comments):
     if action in {"opened", "reopened"}:
         handle = author(pr)
         numbers = {number(p["number"]) for p in api.pages("/pulls?state=open") if author(p) == handle}
-        if pr_number in sorted(numbers)[MAX_OPEN_PRS:]:
+        excess = sorted(numbers)[MAX_OPEN_PRS:]
+        if excess and (action == "reopened" or pr_number in excess):
             return (f"{MAX_OPEN_PRS} open PRs per person. "
                     "Open a new draft PR after one of your other PRs merges or closes.")
     if pr["draft"] != (action == "sweep"):

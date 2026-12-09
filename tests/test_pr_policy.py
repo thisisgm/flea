@@ -52,6 +52,12 @@ class PolicyTests(unittest.TestCase):
                 else:
                     self.assert_closed(fixture, "Open a new draft PR after one of your other PRs merges or closes.")
 
+    def test_cap_closes_reopened_pr_even_when_oldest(self):
+        fixture = Fixture(draft=True, number=2)
+        fixture.open += [pull(n) for n in (5, 6, 7)]
+        self.assertEqual(fixture.run("reopened"), 0)
+        self.assert_closed(fixture, "3 open PRs per person")
+
     def test_open_and_reopen_ready_without_bar(self):
         for action in ("opened", "reopened"):
             with self.subTest(action=action):
@@ -99,7 +105,8 @@ class PolicyTests(unittest.TestCase):
                 self.assert_closed(fixture, "Outstanding: Greptile 5/5.")
 
     def test_latest_greptile_verdict_wins_across_reviews_and_issue_comments(self):
-        for source in ("review", "edited issue comment", "changes requested", "new approval"):
+        for source in ("review", "edited issue comment", "changes requested", "new approval",
+                       "tied issue comment", "scoreless review"):
             with self.subTest(source=source):
                 fixture = Fixture()
                 fixture.reviews = [review("COMMENTED", "Confidence Score: 5/5")]
@@ -108,16 +115,21 @@ class PolicyTests(unittest.TestCase):
                 elif source == "edited issue comment":
                     app = {**GREPTILE, "login": "greptile-apps"}
                     fixture.comments = [dict(
-                        score(f"<!-- greptile_confidence_score:3 --> {HEAD[:7]}", user=app),
+                        score(f"<!-- greptile_confidence_score:3 --> {HEAD[:7]}",
+                              user=app, at=REPORT - timedelta(minutes=1)),
                         updated_at=NOW.isoformat(),
                     )]
                 elif source == "changes requested":
                     fixture.reviews.append(dict(review("CHANGES_REQUESTED", at=NOW), id=2))
+                elif source == "tied issue comment":
+                    fixture.comments = [dict(score(f"Confidence Score: 4/5 {HEAD[:7]}"), id=2)]
+                elif source == "scoreless review":
+                    fixture.reviews.append(dict(review("COMMENTED", at=NOW), id=2))
                 else:
                     fixture.comments = [score(f"Confidence Score: 4/5 {HEAD[:7]}")]
                     fixture.reviews = [review(at=NOW)]
                 self.assertEqual(fixture.run(), 0)
-                if source == "new approval":
+                if source in {"new approval", "tied issue comment", "scoreless review"}:
                     self.assertEqual(fixture.writes, [])
                 else:
                     self.assert_closed(fixture, "Outstanding: Greptile 5/5.")
@@ -141,6 +153,14 @@ class PolicyTests(unittest.TestCase):
         ]
         self.assertEqual(fixture.run(), 0)
         self.assert_closed(fixture, "Outstanding: CI ci-ok, Greptile 5/5.")
+
+    def test_greptile_login_on_user_account_does_not_pass(self):
+        fixture = Fixture()
+        fixture.reviews = []
+        user = {"login": "greptile-apps", "type": "User"}
+        fixture.comments = [score(f"Confidence Score: 5/5 {HEAD[:7]}", user=user)]
+        self.assertEqual(fixture.run(), 0)
+        self.assert_closed(fixture, "Outstanding: Greptile 5/5.")
 
     def test_draft_without_both_reports_stays_open(self):
         for missing in ("ci", "greptile"):
@@ -203,6 +223,13 @@ class PolicyTests(unittest.TestCase):
         self.assertEqual(fixture.run(None), 0)
         self.assert_closed(fixture, "24-hour draft window expired. Outstanding: Greptile 5/5.")
 
+    def test_greptile_check_starts_clock_without_comments_or_reviews(self):
+        fixture = Fixture(draft=True)
+        fixture.reviews = []
+        fixture.checks[HEAD].append(check("Greptile Review", "greptile-apps"))
+        self.assertEqual(fixture.run(None), 0)
+        self.assert_closed(fixture, "24-hour draft window expired. Outstanding: Greptile 5/5.")
+
     def test_earliest_completed_ci_and_inline_report_start_clock(self):
         fixture = Fixture(draft=True)
         fixture.checks[HEAD] = [
@@ -235,7 +262,7 @@ class PolicyTests(unittest.TestCase):
         self.assert_closed(fixture, "Outstanding: CI ci-ok.")
 
     def test_completed_ci_workflow_starts_clock_without_aggregate_job(self):
-        for conclusion in ("cancelled", "action_required"):
+        for conclusion in ("failure", None, "action_required", "skipped", "cancelled", "stale"):
             with self.subTest(conclusion=conclusion):
                 fixture = Fixture(draft=True)
                 fixture.checks[HEAD] = []
@@ -245,7 +272,7 @@ class PolicyTests(unittest.TestCase):
                          conclusion=conclusion)
                 ]
                 self.assertEqual(fixture.run(None), 0)
-                if conclusion == "cancelled":
+                if conclusion == "failure":
                     self.assert_closed(fixture, "24-hour draft window")
                 else:
                     self.assertEqual(fixture.writes, [])
@@ -320,7 +347,8 @@ class PolicyTests(unittest.TestCase):
 
     def test_newer_successful_ci_run_supersedes_failure(self):
         fixture = Fixture()
-        fixture.checks[HEAD] = [check(conclusion="failure"), dict(check(at=NOW), id=2)]
+        # Run IDs decide recency even when the older run finished later.
+        fixture.checks[HEAD] = [dict(check(), id=2), check(at=NOW, conclusion="failure")]
         self.assertEqual(fixture.run(), 0)
         self.assertEqual(fixture.writes, [])
 
