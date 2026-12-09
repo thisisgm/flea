@@ -62,13 +62,7 @@ impl Shell {
             up: host.nav.can_go_up(&host.pane) || host.recent.on,
             filter: !host.search.owner.active() && !host.pane.state.search,
             sort: !host.search.owner.active() && !host.pane.state.search,
-            live: !self.card_holds_keyboard(cx)
-                && self.overlay.as_ref().is_none_or(|overlay| {
-                    overlay.read_with(cx, |card, _| {
-                        !(card.model.open()
-                            || (card.model.jobs.visible() && !card.model.jobs.folded))
-                    })
-                }),
+            live: !self.modal_card_holds_keyboard(cx),
             corner: self.corner,
         };
         if self.chrome.view.is_none() {

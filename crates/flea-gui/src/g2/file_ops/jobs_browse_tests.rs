@@ -121,9 +121,56 @@ fn jobs_browse_native_drop_respects_the_card_frame() {
         !std::iter::from_fn(&mut received).any(|line| line.contains(r#""c":"collisions""#)),
         "a drop on the Jobs card must not request a transfer"
     );
-    native_offer(&mut cx, handle, beside, true);
+    assert_native_transfer(&mut cx, handle, &mut received, beside, &dest);
+}
+
+#[test]
+fn jobs_browse_native_drop_reaches_the_breadcrumb_beside_the_card() {
+    let (mut cx, handle, mut received, covered, _) = list_of_folders();
+    let dest = "/files";
+    update(&mut cx, handle, |shell, _, cx| {
+        let path = format!("{dest}/child");
+        shell.path_labels[0] = path.clone().into();
+        shell.panes[0].as_mut().unwrap().path = path;
+        cx.notify();
+    });
+    frame(&mut cx, handle);
+    let beside = update(&mut cx, handle, |shell, _, cx| {
+        let view = shell.chrome.view.as_ref().unwrap().read(cx).path.read(cx);
+        let paint = view.paint.borrow();
+        let strip = &view.strips[0];
+        let index = strip.crumbs().iter().position(|c| c.path == dest).unwrap();
+        assert!(strip.crumbs()[index].parent());
+        let (left, width) = strip.extent(index).unwrap();
+        let bounds = paint.strips[0].unwrap();
+        let pad = crate::path::paint::strip_pad(false, &paint.scale());
+        point(
+            bounds.left() + px(pad + left + width / 2.),
+            bounds.center().y,
+        )
+    });
+    let jobs = bounds(&mut cx, handle, "op1-jobs");
+    assert!(jobs.contains(&covered) && !jobs.contains(&beside));
+    folder_at(&mut cx, handle, covered);
+    native_offer(&mut cx, handle, covered, true);
     cx.run_until_parked();
-    let probe = std::iter::from_fn(&mut received)
+    assert!(
+        !std::iter::from_fn(&mut received).any(|line| line.contains(r#""c":"collisions""#)),
+        "a drop on the Jobs card must not request a transfer"
+    );
+    assert_native_transfer(&mut cx, handle, &mut received, beside, dest);
+}
+
+fn assert_native_transfer(
+    cx: &mut TestAppContext,
+    handle: Handle,
+    received: &mut impl FnMut() -> Option<String>,
+    target: Point<Pixels>,
+    dest: &str,
+) {
+    native_offer(cx, handle, target, true);
+    cx.run_until_parked();
+    let probe = std::iter::from_fn(&mut *received)
         .find(|line| line.contains(r#""c":"collisions""#))
         .expect("a drop beside the Jobs card requests a transfer");
     assert!(probe.contains(&format!(r#""dest":"{dest}""#)), "{probe}");
@@ -133,11 +180,11 @@ fn jobs_browse_native_drop_respects_the_card_frame() {
         .and_then(flea::jsondoc::Json::as_f64)
         .unwrap();
     crate::g2::file_ops::atomic_tests::line(
-        &mut cx,
+        cx,
         handle,
         &format!(r#"{{"t":"collisions","id":{id},"total":0,"names":[],"mergeable":false}}"#),
     );
-    let transfer = std::iter::from_fn(&mut received)
+    let transfer = std::iter::from_fn(received)
         .find(|line| line.contains(r#""c":"transfer""#))
         .expect("the collision reply releases the transfer");
     assert!(
