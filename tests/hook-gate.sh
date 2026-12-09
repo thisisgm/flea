@@ -15,7 +15,9 @@ esac
 touch "$root/.flea-hook-gate-root" || exit 1
 trap 'case "$root" in /*/flea-hook-gate.?*) rm -rf -- "$root" ;; esac' EXIT
 
-# A private HOME so git and hk never read or write the operator's own config, state or hooks.
+# A private HOME and clean git env so fixture repos never touch an outer repo or index.
+mapfile -t git_env < <(git rev-parse --local-env-vars)
+unset "${git_env[@]}"
 export HOME="$root/home"
 mkdir -p "$HOME" "$root/out" "$root/fix"
 export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null
