@@ -205,16 +205,12 @@ impl AirDrop {
 
     // Receiving set to Off, the plugin switched off or a run that exited: every run stops and Wi-Fi comes back.
     pub fn turn_off(&mut self) -> Vec<Act> {
-        let cancelled = self.again.take().is_some();
+        self.again = None;
         self.asks += 1;
         // An On still waiting for its look has withdrawn the last stop asked, so this Off asks it again.
         let waited = self.on_wait.take().is_some();
         if self.radio == Radio::Off {
-            let mut acts = self.stop_elsewhere(waited);
-            if cancelled && self.stopping.is_some() {
-                acts.push(Act::Stop(Proc::Radio));
-            }
-            return acts;
+            return self.stop_elsewhere(waited);
         }
         self.radio = Radio::Off;
         self.hold_until_exit();

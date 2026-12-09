@@ -153,45 +153,73 @@ fn handback_lock(runtime: &Path) -> io::Result<File> {
     Ok(file)
 }
 
-struct Want(PathBuf);
+// The lock lasts as long as the waiter. Keep the inode for subsequent waiters.
+struct Want {
+    _lock: File,
+}
 
 impl Want {
     fn mark(runtime: &Path) -> io::Result<Self> {
-        let path = runtime.join(WANT_FILE);
-        OpenOptions::new()
+        let file = OpenOptions::new()
+            .read(true)
             .write(true)
             .create(true)
             .truncate(false)
             .mode(0o600)
-            .open(&path)?;
-        Ok(Self(path))
-    }
-}
-
-impl Drop for Want {
-    fn drop(&mut self) {
-        let _ = fs::remove_file(&self.0);
+            .open(runtime.join(WANT_FILE))?;
+        file.lock_shared()?;
+        Ok(Self { _lock: file })
     }
 }
 
 // Read once under the handback lock, held by either the replacement or the recovery process.
 fn take_carry(path: &Path) -> Vec<airdrop_wifi::Connection> {
-    let Ok(mut ticket) = File::open(path) else {
+    let Ok(mut ticket) = File::open(path).inspect_err(|error| carry_error(path, "open", error))
+    else {
         return Vec::new();
     };
-    let _ = fs::remove_file(path);
-    let fresh = ticket
+    let carried = read_carry(path, &mut ticket);
+    if let Err(error) = fs::remove_file(path) {
+        carry_error(path, "unlink", &error);
+    }
+    carried
+}
+
+fn carry_error(path: &Path, step: &str, error: &io::Error) {
+    if error.kind() != io::ErrorKind::NotFound {
+        recovery_error(&format!("{step} carry {}", path.display()), error);
+    }
+}
+
+fn read_carry(path: &Path, ticket: &mut File) -> Vec<airdrop_wifi::Connection> {
+    let age = ticket
         .metadata()
         .and_then(|meta| meta.modified())
-        .ok()
-        .and_then(|modified| modified.elapsed().ok())
-        .is_some_and(|age| age < CARRY_FRESH);
+        .and_then(|modified| modified.elapsed().map_err(io::Error::other));
+    let Ok(age) = age.inspect_err(|error| carry_error(path, "stat", error)) else {
+        return Vec::new();
+    };
     let mut text = String::new();
-    if fresh && ticket.read_to_string(&mut text).is_ok() {
-        airdrop_wifi::carried(&text)
-    } else {
-        Vec::new()
+    let carried = ticket
+        .read_to_string(&mut text)
+        .inspect_err(|error| carry_error(path, "read", error))
+        .ok()
+        .map(|_| airdrop_wifi::carried(&text));
+    if age >= CARRY_FRESH {
+        let count = carried.as_ref().map_or_else(
+            || "unknown".to_string(),
+            |connections| connections.len().to_string(),
+        );
+        recovery_error(
+            &format!("discard stale carry {}", path.display()),
+            format_args!(
+                "{} seconds old, dropping {count} connection(s)",
+                age.as_secs()
+            ),
+        );
+        return Vec::new();
     }
+    carried.unwrap_or_default()
 }
 
 fn write_carry(path: &Path, owed: &[airdrop_wifi::Connection]) -> io::Result<File> {

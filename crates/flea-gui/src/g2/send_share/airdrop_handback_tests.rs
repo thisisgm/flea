@@ -186,23 +186,33 @@ exec sleep 15
         .stdout(Stdio::piped())
         .spawn()
         .unwrap();
-    let started = fixture.wait_for("radio-started");
-    air.turn_off();
+    let started = fixture.wait_for("radio-started", Duration::ZERO);
+    let first_off = air.turn_off();
+    let stopped = started && first_off.contains(&Act::Stop(Proc::Radio));
+    if stopped {
+        send_signal(&original, SIGTERM);
+    }
+    let giving_back = stopped && fixture.wait_for("give-back-started", Duration::ZERO);
     let again = air.turn_on("/downloads", &i18n, &Seen::default());
-    if started && again.contains(&Act::CutShort) {
+    if giving_back && again.contains(&Act::CutShort) {
         send_signal(&original, SIGUSR1);
     }
-    let off = air.turn_off();
-    if started && off.contains(&Act::Stop(Proc::Radio)) {
-        send_signal(&original, SIGTERM);
-    } else {
+    let second_off = air.turn_off();
+    let release = fs::write(fixture.path("continue-give-back"), "");
+    if !stopped {
         original.kill().unwrap();
     }
     let status = original.wait().unwrap();
     drain_recovery(&mut original);
+    release.unwrap();
     assert!(started);
+    assert!(first_off.contains(&Act::Stop(Proc::Radio)));
+    assert!(giving_back);
     assert!(again.contains(&Act::CutShort));
-    assert!(off.contains(&Act::Stop(Proc::Radio)));
+    assert!(!second_off.iter().any(|act| matches!(
+        act,
+        Act::Stop(Proc::Radio) | Act::Start(Proc::Radio, ..) | Act::CutShort
+    )));
     let code = status.code().unwrap();
     assert_eq!(code, SIGNAL_EXIT_BASE + SIGTERM);
     assert!(air
@@ -263,26 +273,7 @@ impl Fixture {
         )
         .unwrap();
         fs::copy(fixture.path("up"), fixture.path("active")).unwrap();
-        fixture.executable(
-            "nmcli",
-            r#"#!/bin/sh
-case "$*" in
-*"connection show --active") cat "$FLEA_TEST_HANDBACK_ROOT/active" ;;
-*"connection up uuid "*)
-    printf '%s\n' "$FLEA_TEST_HANDBACK_MODE" >> "$FLEA_TEST_HANDBACK_ROOT/up-modes"
-    if [ "$FLEA_TEST_HANDBACK_MODE" = recover ] && [ -e "$FLEA_TEST_HANDBACK_ROOT/cut-in-recovery" ]; then
-        : > "$FLEA_TEST_HANDBACK_ROOT/recovery-up-started"
-        for _ in $(seq 500); do
-            [ -e "$FLEA_TEST_HANDBACK_ROOT/flea-airdrop-wifi-want" ] && exit 4
-            sleep 0.01
-        done
-    fi
-    [ -e "$FLEA_TEST_HANDBACK_ROOT/refuse" ] && exit 4
-    cp "$FLEA_TEST_HANDBACK_ROOT/up" "$FLEA_TEST_HANDBACK_ROOT/active" ;;
-*) exit 2 ;;
-esac
-"#,
-        );
+        recovery::install_nmcli(&fixture);
         fixture.executable(
             "owly",
             r#"#!/bin/sh
@@ -350,14 +341,14 @@ exec "$FLEA_TEST_HANDBACK_EXE" --exact {CHILD_TEST} --nocapture
         assert!(output.status.success(), "{output:?}");
     }
 
-    fn wait_for(&self, name: &str) -> bool {
+    fn wait_for(&self, name: &str, start_delay: Duration) -> bool {
         let path = self.path(name);
-        let deadline = std::time::Instant::now() + Duration::from_secs(15);
+        let deadline = std::time::Instant::now() + start_delay + recovery::POLL_TIMEOUT;
         while !path.exists() {
             if std::time::Instant::now() >= deadline {
                 return false;
             }
-            std::thread::sleep(Duration::from_millis(10));
+            std::thread::sleep(recovery::POLL_INTERVAL);
         }
         true
     }

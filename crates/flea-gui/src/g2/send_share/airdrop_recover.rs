@@ -2,18 +2,37 @@ use super::{
     finish_restore, handback_lock, show_card, write_carry, CARD_FILE, CARRY_FILE, WANT_FILE,
 };
 use flea::ui_logic_send_share::airdrop_wifi;
-use std::fs::{self, File};
+use std::fs::{self, File, TryLockError};
 use std::io::{self, Read, Seek, Write};
 use std::os::fd::AsFd;
 use std::os::unix::fs::MetadataExt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 // A replacement starts as soon as the old run exits. Give it time to take the carry before recovering it.
-const RECOVERY_DELAY: Duration = Duration::from_secs(5);
+pub(super) const RECOVERY_DELAY: Duration = Duration::from_secs(5);
 
 pub(super) fn recovery_error(step: &str, error: impl std::fmt::Display) {
     let _ = writeln!(io::stdout().lock(), "flea: AirDrop Wi-Fi {step}: {error}");
+}
+
+fn want_held(path: &Path) -> bool {
+    let file = match File::open(path) {
+        Ok(file) => file,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return false,
+        Err(error) => {
+            recovery_error("open replacement lock", error);
+            return false;
+        }
+    };
+    match file.try_lock() {
+        Ok(()) => false,
+        Err(TryLockError::WouldBlock) => true,
+        Err(TryLockError::Error(error)) => {
+            recovery_error("probe replacement lock", error);
+            false
+        }
+    }
 }
 
 pub(super) fn recover(body: &str) {
@@ -75,7 +94,7 @@ pub(super) fn recover(body: &str) {
     let want = runtime.join(WANT_FILE);
     let mut cut = false;
     let failed = airdrop_wifi::restore(&owed, &mut || {
-        cut = want.exists();
+        cut = want_held(&want);
         cut
     });
     if failed.is_empty() {
