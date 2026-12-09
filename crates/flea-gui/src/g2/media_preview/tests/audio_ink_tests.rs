@@ -1,6 +1,7 @@
 use crate::{
     g2::media_preview::{
         ink::MediaInk,
+        surface::Facts,
         view::{MediaElement, Picture},
     },
     list::bench::bench_typeface,
@@ -70,4 +71,19 @@ fn audio_preview_shades_the_hidden_title_and_keeps_the_facts_muted(cx: &mut Test
             .unwrap();
         assert_eq!(inks, [title, ink.muted]);
     }
+}
+
+#[test]
+fn facts_of_row_carries_rule_hidden_for_non_dot_audio_names() {
+    let catalog = crate::test_catalogs::english();
+    let plain = flea::protocol::RowFacts {
+        name: "tone.ogg".into(),
+        ..Default::default()
+    };
+    let hidden = flea::protocol::RowFacts {
+        rule_hidden: true,
+        ..plain.clone()
+    };
+    assert!(!Facts::of_row(&plain, &catalog).hidden_name);
+    assert!(Facts::of_row(&hidden, &catalog).hidden_name);
 }
