@@ -21,7 +21,7 @@ cargo build --locked -q -p flea-gui || exit 1
 headless="
 aur-versions preview-quality jobs rclone rclone-ci gpui-lint gpui-gates keymap-gen runall-rule staticgates charts budget
 pkgrel-check sandbox capability-ownership gio-auth gvfs ops empty-trash fatcopy modes update
-locale protocol viewerorder-backend portal archive unzip-progress thumbs thumbs-exec
+locale protocol viewerorder-backend portal archive archive-threat unzip-progress thumbs thumbs-exec
 trashthumb-backend uistate media filemanager1 markdown-figures acceptance-matrix mtp-scan
 fs-matrix-smoke touchpad-tool hyprdispatch pointer-glide-proof menu-backend-hunt figure-package
 remote-start shelf-add-queue trash-locations shelf-mark html-preview g1-01 g1-02 g1-03 g1-06
