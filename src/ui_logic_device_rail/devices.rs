@@ -10,7 +10,7 @@ pub const LSBLK_ARGV: &[&str] = &[
     "--bytes",
     "--json",
     "-o",
-    "NAME,PATH,LABEL,MOUNTPOINTS,RM,RO,TRAN,SIZE,TYPE,MODEL,FSTYPE,FSVER,PARTTYPENAME,PARTTYPE,PTTYPE,PARTN,UUID",
+    "NAME,PATH,LABEL,MOUNTPOINTS,FSROOTS,RM,RO,TRAN,SIZE,TYPE,MODEL,FSTYPE,FSVER,PARTTYPENAME,PARTTYPE,PTTYPE,PARTN,UUID",
 ];
 
 /// One disk row for the disk carrying /, then a volume row per browsable volume; an unparsable body is no rows.
