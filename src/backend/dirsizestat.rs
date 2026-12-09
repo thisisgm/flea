@@ -1,17 +1,15 @@
 //! Non-triggering metadata and pinned directory opens for folder-size walks.
 #[cfg(test)]
 use crate::backend::copyfile::held_path;
-use std::ffi::{c_char, CString, OsStr};
+use crate::backend::statx::{
+    self, Statx, AT_EMPTY_PATH, AT_FDCWD, AT_STATX_DONT_SYNC, AT_SYMLINK_NOFOLLOW, STATX_LEN,
+};
+use std::ffi::{CStr, CString, OsStr};
 use std::fs::{File, OpenOptions};
 use std::os::fd::AsRawFd;
 use std::os::unix::{ffi::OsStrExt, fs::OpenOptionsExt};
 use std::path::Path;
 
-const AT_FDCWD: i32 = -100;
-const AT_SYMLINK_NOFOLLOW: i32 = 0x100;
-const AT_NO_AUTOMOUNT: i32 = 0x800;
-const AT_EMPTY_PATH: i32 = 0x1000;
-const AT_STATX_DONT_SYNC: i32 = 0x4000;
 const STATX_BASIC_STATS: u32 = 0x7ff;
 const STATX_MNT_ID: u32 = 0x1000;
 const STATX_ATTR_AUTOMOUNT: u64 = 0x1000;
@@ -33,15 +31,7 @@ const STX_MODE: usize = 28;
 const STX_INO: usize = 32;
 const STX_SIZE: usize = 40;
 const STX_ATTRIBUTES_MASK: usize = 56;
-const STX_DEV_MAJOR: usize = 136;
-const STX_DEV_MINOR: usize = 140;
 const STX_MNT_ID: usize = 144;
-
-#[repr(C, align(8))]
-struct Statx([u8; 256]);
-extern "C" {
-    fn statx(fd: i32, path: *const c_char, flags: i32, mask: u32, out: *mut Statx) -> i32;
-}
 
 pub(super) type Identity = (u64, u64, Option<u64>);
 
@@ -101,36 +91,23 @@ pub(super) fn child(dir: &File, name: &OsStr, sync: bool) -> Option<Entry> {
     Some(entry)
 }
 
-fn query(fd: i32, path: &std::ffi::CStr, extra: i32) -> Option<Entry> {
-    query_with(fd, path, extra, |fd, path, flags, mask, out| {
-        // The path and output stay live for the call and Statx has the Linux layout on both supported architectures.
-        unsafe { statx(fd, path, flags, mask, out) }
-    })
+fn query(fd: i32, path: &CStr, extra: i32) -> Option<Entry> {
+    query_with(fd, path, extra, statx::call)
 }
 
+// The test seam: call is statx::call, or statx::call_with over a fake syscall, which adds AT_NO_AUTOMOUNT.
 fn query_with(
     fd: i32,
-    path: &std::ffi::CStr,
+    path: &CStr,
     extra: i32,
-    syscall: impl FnOnce(i32, *const c_char, i32, u32, *mut Statx) -> i32,
+    call: impl FnOnce(i32, &CStr, i32, u32) -> Option<Statx>,
 ) -> Option<Entry> {
-    let mut out = Statx([0; 256]);
-    let flags = AT_SYMLINK_NOFOLLOW | AT_NO_AUTOMOUNT | extra;
-    if syscall(
-        fd,
-        path.as_ptr(),
-        flags,
-        STATX_BASIC_STATS | STATX_MNT_ID,
-        &mut out,
-    ) != 0
-    {
-        return None;
-    }
-    decode(&out.0)
+    let mask = STATX_BASIC_STATS | STATX_MNT_ID;
+    decode(&call(fd, path, AT_SYMLINK_NOFOLLOW | extra, mask)?.0)
 }
 
-// Sample input: the 256-byte buffer statx(2) filled, read at the STX_* offsets; glibc's makedev packs the device.
-fn decode(bytes: &[u8; 256]) -> Option<Entry> {
+// Sample input: the 256-byte buffer statx(2) filled, read at the STX_* offsets; statx::device packs the device.
+fn decode(bytes: &[u8; STATX_LEN]) -> Option<Entry> {
     let u32_at = |at: usize| u32::from_ne_bytes(std::array::from_fn(|i| bytes[at + i]));
     let u64_at = |at: usize| u64::from_ne_bytes(std::array::from_fn(|i| bytes[at + i]));
     let mask = u32_at(STX_MASK);
@@ -138,13 +115,8 @@ fn decode(bytes: &[u8; 256]) -> Option<Entry> {
     if mask & STATX_REQUIRED != STATX_REQUIRED {
         return None;
     }
-    let major = u32_at(STX_DEV_MAJOR) as u64;
-    let minor = u32_at(STX_DEV_MINOR) as u64;
     Some(Entry {
-        dev: ((major & 0xfff) << 8)
-            | ((major & 0xffff_f000) << 32)
-            | (minor & 0xff)
-            | ((minor & 0xffff_ff00) << 12),
+        dev: statx::device(bytes),
         ino: u64_at(STX_INO),
         size: u64_at(STX_SIZE),
         nlink: u32_at(STX_NLINK) as u64,
