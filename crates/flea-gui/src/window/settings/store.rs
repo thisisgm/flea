@@ -142,6 +142,16 @@ impl Worker {
     }
 
     pub fn at(path: PathBuf, binary: PathBuf) -> std::io::Result<Self> {
+        Self::at_with(path, binary, POLL, || {}, || {})
+    }
+
+    pub(super) fn at_with(
+        path: PathBuf,
+        binary: PathBuf,
+        poll: Duration,
+        before_watch: impl FnOnce() + Send + 'static,
+        after_first_read: impl FnOnce() + Send + 'static,
+    ) -> std::io::Result<Self> {
         let (writes, queue) = mpsc::channel::<(u64, Json, Option<Json>)>();
         let (send, updates) = async_channel::unbounded();
         let corners = send.clone();
@@ -170,6 +180,7 @@ impl Worker {
                 let mut established = false;
                 let mut initial = true;
                 let mut at_start = true;
+                let mut after_first = Some(after_first_read);
                 // A lock another process keeps refuses every save, so the window says so before its first read.
                 if flea::uistore::lock_held_elsewhere(&path)
                     && send
@@ -178,8 +189,9 @@ impl Worker {
                 {
                     return;
                 }
+                before_watch();
                 let dirs = crate::dirwake::DirWatch::file(&path).into_iter().collect();
-                let wake = crate::dirwake::start("settings", dirs, POLL, move || {
+                let wake = crate::dirwake::start("settings", dirs, poll, move || {
                     requests.send(Request::Reread).is_ok()
                 })
                 .map_err(|error| {
@@ -196,7 +208,7 @@ impl Worker {
                             Err(_) => break,
                         }
                     } else {
-                        match inbox.recv_timeout(POLL) {
+                        match inbox.recv_timeout(poll) {
                             Ok(request) => request,
                             Err(mpsc::RecvTimeoutError::Timeout) => Request::Reread,
                             Err(mpsc::RecvTimeoutError::Disconnected) => break,
@@ -307,6 +319,11 @@ impl Worker {
                                 .is_err()
                             {
                                 break;
+                            }
+                            if first {
+                                if let Some(after_first) = after_first.take() {
+                                    after_first();
+                                }
                             }
                         }
                     }

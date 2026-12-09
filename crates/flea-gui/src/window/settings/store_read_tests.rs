@@ -25,8 +25,30 @@ fn an_edit_right_after_start_reaches_the_settings_worker() {
     let replacement = root.path().join("ui.next");
     std::fs::write(&path, r#"{"display":{"animations":true}}"#).unwrap();
     std::fs::write(&replacement, r#"{"display":{"animations":false}}"#).unwrap();
-    let worker = Worker::at(path.clone(), root.path().join("no-flea")).unwrap();
-    std::fs::rename(&replacement, &path).unwrap();
+    let (entered_tx, entered_rx) = std::sync::mpsc::channel();
+    let (arm_tx, arm_rx) = std::sync::mpsc::channel();
+    let (read_tx, read_rx) = std::sync::mpsc::channel();
+    let (resume_tx, resume_rx) = std::sync::mpsc::channel();
+    // Unreachable poll forces delivery through inotify rather than the fallback timer.
+    let worker = Worker::at_with(
+        path.clone(),
+        root.path().join("no-flea"),
+        Duration::from_secs(3600),
+        move || {
+            let _ = entered_tx.send(());
+            let _ = arm_rx.recv_timeout(Duration::from_secs(5));
+        },
+        move || {
+            let _ = read_tx.send(());
+            let _ = resume_rx.recv_timeout(Duration::from_secs(5));
+        },
+    )
+    .unwrap();
+    // Worker::at_with returned before arm_tx fired, proving watch setup stays off the caller thread.
+    entered_rx
+        .recv_timeout(Duration::from_secs(5))
+        .expect("settings worker never reached watch setup");
+    arm_tx.send(()).unwrap();
     let animations = || {
         let Update::Loaded {
             document,
@@ -41,13 +63,14 @@ fn an_edit_right_after_start_reaches_the_settings_worker() {
             .and_then(|display| display.get("animations"))
             .cloned()
     };
-    let first = animations();
-    let current = if first == Some(flea::jsondoc::Json::Bool(true)) {
-        animations()
-    } else {
-        first
-    };
-    assert_eq!(current, Some(flea::jsondoc::Json::Bool(false)));
+    assert_eq!(animations(), Some(flea::jsondoc::Json::Bool(true)));
+    read_rx
+        .recv_timeout(Duration::from_secs(5))
+        .expect("settings worker never finished its first read");
+    // Write while the worker is paused right after its first read so only an already-armed watch sees it.
+    std::fs::rename(&replacement, &path).unwrap();
+    resume_tx.send(()).unwrap();
+    assert_eq!(animations(), Some(flea::jsondoc::Json::Bool(false)));
 }
 
 #[test]
