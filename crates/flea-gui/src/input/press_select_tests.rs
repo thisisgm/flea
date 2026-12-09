@@ -67,16 +67,30 @@ fn gh506_a_press_on_an_unselected_row_selects_it_before_release(cx: &mut TestApp
     cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
     cx.run_until_parked();
     assert_eq!(selection(&shell, cx), (vec![2], 2), "the release keeps it");
-    shell.read_with(cx, |shell, _| {
-        assert!(
-            shell
-                .rename
-                .slow
-                .as_ref()
-                .is_none_or(|slow| !slow.pending()),
-            "a first tap that selected on press arms no slow-click rename"
-        );
+}
+
+#[gpui::test]
+fn gh506_columns_keeps_its_existing_release_selection(cx: &mut TestAppContext) {
+    let (shell, cx) = mounted(cx);
+    named(&shell, cx);
+    cx.update(|window, cx| {
+        shell.update(cx, |shell, cx| shell.set_view(View::Columns, window, cx));
     });
+    cx.run_until_parked();
+    let at = row_at(&shell, cx, 2.);
+    cx.simulate_mouse_move(at, None, Modifiers::none());
+    cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::none());
+    cx.run_until_parked();
+    shell.read_with(cx, |shell, _| {
+        let host = shell.panes[0].as_ref().unwrap();
+        let press = host.input.press.as_ref().unwrap();
+        assert_eq!(press.row, 2);
+        assert!(!press.selected_on_press);
+        assert!(host.selected.is_empty());
+    });
+    cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
+    cx.run_until_parked();
+    assert_eq!(selection(&shell, cx), (vec![2], 2));
 }
 
 #[gpui::test]

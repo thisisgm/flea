@@ -12,6 +12,7 @@ impl Shell {
         outline: Option<usize>,
         event: &MouseDownEvent,
     ) {
+        // Columns move their cursor on press already, and a directory press there opens a column on release.
         if event.button != MouseButton::Left || event.click_count != 1 || self.view == View::Columns
         {
             return;
