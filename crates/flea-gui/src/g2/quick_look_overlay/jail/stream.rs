@@ -5,6 +5,7 @@ use super::{fdpass, forkjail};
 use crate::g2::quick_look_overlay::{photo, photo_frames};
 use std::ffi::c_int;
 use std::fs::File;
+use std::io::Seek;
 use std::sync::mpsc;
 
 // Frames the decoder may run ahead of the writer: a few chunks' worth, so neither waits on the other.
@@ -19,7 +20,9 @@ pub(super) fn animation(
     target: (u32, u32),
     output: c_int,
 ) -> Option<i32> {
-    let format = photo::animation_format(input)?;
+    let Some(format) = photo::animation_format(input) else {
+        return rewind_for_picture(input);
+    };
     let file = input.try_clone().ok()?;
     let (frames, decoded) = mpsc::sync_channel::<image::Frame>(AHEAD);
     let (animated, sent) = std::thread::scope(|scope| {
@@ -33,12 +36,16 @@ pub(super) fn animation(
         (animated, writer.ok().and_then(|writer| writer.join().ok()))
     });
     match (animated, sent) {
-        // A still WebP decodes as a picture, and nothing was sent for it.
-        (Ok(false), Some(Some(0))) => None,
+        // The still WebP probe read through a clone that shares the input offset.
+        (Ok(false), Some(Some(0))) => rewind_for_picture(input),
         (Ok(true), Some(Some(count))) if count > 0 => Some(forkjail::CHILD_OK),
         (Ok(true) | Err(()), Some(Some(0))) => Some(forkjail::CHILD_REFUSED),
         _ => Some(forkjail::CHILD_MACHINE),
     }
+}
+
+fn rewind_for_picture(input: &mut File) -> Option<i32> {
+    input.rewind().err().map(|_| forkjail::CHILD_MACHINE)
 }
 
 // Sends the lead when asked, each chunk once it holds CHUNK_BYTES, then the rest and END; the count of frames, or None when a send failed.

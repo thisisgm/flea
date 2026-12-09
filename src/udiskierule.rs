@@ -1,7 +1,12 @@
 // flea --default's udiskie half: one rule in udiskie's user config stops its own passphrase prompt for a locked container only.
+mod release;
+
+use crate::backend::regfile::open_if_regular_with_meta;
 use crate::error::io_message;
+use crate::oflags::O_NOFOLLOW;
 use crate::userfile::{config_home, create_file};
 use std::fs;
+use std::io::Read;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -149,9 +154,16 @@ fn changed_since(path: &Path) -> String {
 
 // The claim only ever creates the file, so removing it is the whole undo.
 pub fn release_in(dir: &Path) -> Result<Outcome, String> {
+    release_in_with(dir, || {})
+}
+
+fn release_in_with(dir: &Path, before_remove: impl FnOnce()) -> Result<Outcome, String> {
     let path = dir.join(YAML);
-    let text = match fs::read_to_string(&path) {
-        Ok(t) => t,
+    if path.symlink_metadata().is_ok_and(|meta| meta.is_symlink()) {
+        return Ok(Outcome::Unchanged(left_config(&path)));
+    }
+    let (mut file, original) = match open_if_regular_with_meta(&path, O_NOFOLLOW) {
+        Ok(opened) => opened,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
             return Ok(Outcome::Unchanged(format!(
                 "{}: nothing to undo, {} does not exist",
@@ -167,7 +179,11 @@ pub fn release_in(dir: &Path) -> Result<Outcome, String> {
             ));
         }
     };
-    if text != rule_text() {
+    let mut text = String::new();
+    file.read_to_string(&mut text)
+        .map_err(|e| format!("{} could not be read: {}", path.display(), io_message(&e)))?;
+    let want = rule_text();
+    if text != want {
         return Ok(Outcome::Unchanged(if text.starts_with(MARK) {
             format!(
                 "{}: skipped, {} was changed after Flea wrote it, so it was left alone; to get udiskie's own prompt back, remove the device_config entry Flea wrote if it is still there",
@@ -175,20 +191,13 @@ pub fn release_in(dir: &Path) -> Result<Outcome, String> {
                 path.display()
             )
         } else {
-            format!(
-                "{}: nothing to undo, Flea did not write {}",
-                PROGRAM,
-                path.display()
-            )
+            left_config(&path)
         }));
     }
-    fs::remove_file(&path).map_err(|e| {
-        format!(
-            "{} could not be removed: {}",
-            path.display(),
-            io_message(&e)
-        )
-    })?;
+    before_remove();
+    if !release::remove_owned(dir, &path, &original, &want)? {
+        return Ok(Outcome::Unchanged(changed_since(&path)));
+    }
     // remove_dir refuses a folder that still holds anything, so a file of the user's keeps it.
     let pruned = if fs::remove_dir(dir).is_ok() {
         " and its folder"
@@ -201,6 +210,14 @@ pub fn release_in(dir: &Path) -> Result<Outcome, String> {
         pruned,
         path.display()
     )))
+}
+
+fn left_config(path: &Path) -> String {
+    format!(
+        "{}: nothing to undo, Flea did not write {}",
+        PROGRAM,
+        path.display()
+    )
 }
 
 // -c FILE, --config=FILE and -C, --no-config all mean the default config.yml is never read (udiskie/cli.py).

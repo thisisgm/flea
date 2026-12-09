@@ -94,6 +94,26 @@ fn the_release_puts_the_config_home_back_exactly_as_it_was() {
 }
 
 #[test]
+fn release_preserves_a_config_replaced_after_the_ownership_check() {
+    let home = TestDir::new("udiskierule-replaced");
+    let dir = home.join("udiskie");
+    claim_in(&dir).expect("claim");
+    let config = dir.join("config.yml");
+    let saved = dir.join("editor-save");
+    let theirs = "program_options:\n  tray: true\n";
+    fs::write(&saved, theirs).expect("stage editor save");
+
+    let outcome = release_in_with(&dir, || {
+        fs::rename(&saved, &config).expect("editor replaces config");
+    })
+    .expect("release");
+
+    assert_eq!(fs::read_to_string(&config).expect("kept editor save"), theirs);
+    assert!(matches!(outcome, Outcome::Unchanged(_)), "{outcome:?}");
+    assert_eq!(fs::read_dir(&dir).expect("config dir").count(), 1);
+}
+
+#[test]
 fn a_release_keeps_a_folder_that_holds_a_file_of_the_users() {
     let home = TestDir::new("udiskierule-keepdir");
     let dir = home.dir("udiskie");

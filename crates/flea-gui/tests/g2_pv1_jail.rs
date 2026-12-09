@@ -212,6 +212,29 @@ fn an_animation_crosses_in_chunks_frame_for_frame() {
 }
 
 #[test]
+fn a_still_webp_decodes_in_the_worker_after_the_animation_probe() {
+    if !capable() {
+        return;
+    }
+    jail::use_worker(PathBuf::from(env!("CARGO_BIN_EXE_flea-gui")));
+    let dir = Dir::new();
+    let webp = dir.path("still.webp");
+    image::RgbaImage::from_pixel(4, 3, image::Rgba([10, 20, 30, 255]))
+        .save(&webp)
+        .unwrap();
+    let pixels = [30, 20, 10, 255].repeat(12);
+
+    for mode in [Mode::Sharp, Mode::First] {
+        let sent = jail::sent_here();
+        let answer = jail::decode(&webp, (4, 3), mode, &|| true);
+        assert_eq!(jail::sent_here() - sent, 1, "{mode:?} reached the worker");
+        let image = answer.expect("worker should decode the still WebP");
+        assert_eq!(image.frame_count(), 1);
+        assert_eq!(image.as_bytes(0), Some(pixels.as_slice()));
+    }
+}
+
+#[test]
 fn a_decode_nobody_wants_any_more_returns_at_once() {
     if !capable() {
         return;
