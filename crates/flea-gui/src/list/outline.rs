@@ -129,4 +129,30 @@ mod tests {
             "and takes no mark click"
         );
     }
+
+    #[test]
+    fn outline_off_disables_closed_folder_mark_target_and_keeps_open_folder_closable() {
+        assert!(!off(&flea::uischema::defaults()));
+        assert!(off(&flea::jsondoc::parse(r#"{"outline":false}"#).unwrap()));
+        let metrics = Metrics::at(px(14.));
+        let mut view = ListView::default();
+        view.outline_off = true;
+        let closed = RowFacts {
+            dir: true,
+            ..Default::default()
+        };
+        assert!(
+            mark_target(&view, &closed, &metrics).is_none(),
+            "a closed folder takes a normal row click when outline is off"
+        );
+        let open = RowFacts {
+            dir: true,
+            open: true,
+            ..Default::default()
+        };
+        assert!(
+            mark_target(&view, &open, &metrics).is_some(),
+            "an already-open folder can still be closed by clicking its mark"
+        );
+    }
 }
