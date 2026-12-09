@@ -18,7 +18,19 @@ fn search_510_walk_skips_pseudo_submounts_and_allows_an_explicit_root() {
     let (index, dirs) = walk(root, false, false, &body, &WalkProbes::new());
     let mut paths: Vec<_> = (0..index.len()).map(|row| index.path(row)).collect();
     paths.sort();
-    assert_eq!((dirs, paths.as_slice()), (2, ["home".into(), "home/regular-probe".into(), "proc".into(), "sys".into()].as_slice()));
+    assert_eq!(
+        (dirs, paths.as_slice()),
+        (
+            2,
+            [
+                "home".into(),
+                "home/regular-probe".into(),
+                "proc".into(),
+                "sys".into()
+            ]
+            .as_slice()
+        )
+    );
     for (point, file) in [("proc", "process-probe"), ("sys", "device-probe")] {
         let (index, dirs) = walk(&root.join(point), false, false, &body, &WalkProbes::new());
         assert_eq!((dirs, index.len(), index.path(0).as_str()), (1, 1, file));
@@ -49,10 +61,18 @@ fn search_510_walk_keeps_mounted_children_of_autofs_maps() {
     let mut paths: Vec<_> = (0..index.len()).map(|row| index.path(row)).collect();
     paths.sort();
     assert_eq!(dirs, 5);
-    assert_eq!(paths, [
-        "home", "home/team", "home/team/alice", "home/team/alice-other", "home/team/alice/docs",
-        "home/team/alice/docs/mounted-probe", "idle",
-    ]);
+    assert_eq!(
+        paths,
+        [
+            "home",
+            "home/team",
+            "home/team/alice",
+            "home/team/alice-other",
+            "home/team/alice/docs",
+            "home/team/alice/docs/mounted-probe",
+            "idle",
+        ]
+    );
     let still_autofs = body.clone();
     let mut probes = WalkProbes::new();
     probes.mountinfo_refresh = Some(Box::new(move || still_autofs.clone()));
@@ -80,7 +100,15 @@ fn search_510_walk_never_opens_unmounted_autofs_keys() {
     let (index, dirs) = walk(root, false, false, &body, &probes);
     let mut paths: Vec<_> = (0..index.len()).map(|row| index.path(row)).collect();
     paths.sort();
-    assert_eq!(paths, ["auto", "auto/mounted", "auto/mounted/mounted-probe", "auto/unmounted_key"]);
+    assert_eq!(
+        paths,
+        [
+            "auto",
+            "auto/mounted",
+            "auto/mounted/mounted-probe",
+            "auto/unmounted_key"
+        ]
+    );
     assert_eq!(probes.opened.load(Ordering::Relaxed), 3);
     assert_eq!(dirs, 3);
 }
@@ -143,10 +171,17 @@ fn search_510_walk_bounds_reads_after_an_autofs_root_refreshes_to_nfs4() {
     let (index, dirs) = walk(&root, false, false, &body, &probes);
     let mut paths: Vec<_> = (0..index.len()).map(|row| index.path(row)).collect();
     paths.sort();
-    assert_eq!(paths, [
-        "gone", "photos", "photos/local", "photos/local/library",
-        "photos/local/library/local-probe", "photos/nfs-probe",
-    ]);
+    assert_eq!(
+        paths,
+        [
+            "gone",
+            "photos",
+            "photos/local",
+            "photos/local/library",
+            "photos/local/library/local-probe",
+            "photos/nfs-probe",
+        ]
+    );
     assert_eq!(dirs, 4);
     // The initial autofs read is local. Both NFS children, the ext4 mount and its child use the bounded path.
     assert_eq!(probes.remote_reads.load(Ordering::Relaxed), 4);
@@ -168,7 +203,10 @@ fn search_510_autofs_session_uses_refreshed_mounts_for_tags_and_patches() {
         "1 0 8:1 / / rw - ext4 /dev/a rw\n2 1 0:3 / {} rw - autofs autofs rw\n",
         root.parent().unwrap().display()
     );
-    let mounted = format!("{body}3 2 0:50 / {} rw - nfs4 server:/photos rw\n", root.display());
+    let mounted = format!(
+        "{body}3 2 0:50 / {} rw - nfs4 server:/photos rw\n",
+        root.display()
+    );
     let scope = root.to_str().unwrap();
     let open = || {
         let refreshed = mounted.clone();
@@ -188,8 +226,14 @@ fn search_510_autofs_session_uses_refreshed_mounts_for_tags_and_patches() {
     assert!(!patch.patch_open_dir(&tagged));
     drop(stuck);
     release.send(()).unwrap();
-    assert!(iomount::is_remote(&patch.scope, &patch.body), "patch must adopt the NFS4 mount while the walk runs");
-    assert!(patch.pending_patches.is_empty(), "the stuck mount must refuse even the directory probe");
+    assert!(
+        iomount::is_remote(&patch.scope, &patch.body),
+        "patch must adopt the NFS4 mount while the walk runs"
+    );
+    assert!(
+        patch.pending_patches.is_empty(),
+        "the stuck mount must refuse even the directory probe"
+    );
     patch.join_walk();
 
     let (mut query, rx, release) = open();
@@ -202,9 +246,15 @@ fn search_510_autofs_session_uses_refreshed_mounts_for_tags_and_patches() {
     wait_landed(&rx, Duration::from_secs(10));
     iomount::clear_stuck(&root);
     assert!(first.walking);
-    assert!(iomount::is_remote(&query.scope, &query.body), "query must adopt the NFS4 mount before the landing poll");
+    assert!(
+        iomount::is_remote(&query.scope, &query.body),
+        "query must adopt the NFS4 mount before the landing poll"
+    );
     let retry = query.re_answer_now().unwrap();
-    assert!(retry.walking, "the stuck mount must leave tag rows unread for retry");
+    assert!(
+        retry.walking,
+        "the stuck mount must leave tag rows unread for retry"
+    );
     assert!(retry.rows.is_empty());
     wait_landed(&rx, Duration::from_secs(10));
     assert_eq!(
@@ -222,6 +272,9 @@ fn search_510_walk_reads_a_directory_identity_only_once() {
     std::os::unix::fs::symlink(&dir, &alias).unwrap();
     let reader = super::super::searchwalkread::Reader::new("");
     let probes = WalkProbes::new();
-    assert_eq!(reader.read(&dir, false, false, &probes).unwrap().entries.len(), 1);
-    assert!(reader.read(&alias, true, false, &probes).unwrap().entries.is_empty(), "the same open directory identity must not be read twice");
+    assert_eq!(reader.read(&dir, false, false, &probes).unwrap().len(), 1);
+    assert!(
+        reader.read(&alias, true, false, &probes).unwrap().len() == 0,
+        "the same open directory identity must not be read twice"
+    );
 }

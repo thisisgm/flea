@@ -20,7 +20,9 @@ fn settle(session: &mut Session, rx: &mpsc::Receiver<Event>, query: &str, wanted
     let deadline = Instant::now() + Duration::from_secs(10);
     loop {
         session.apply_watch_deltas();
-        if session.answer(query, 100).total == wanted { return; }
+        if session.answer(query, 100).total == wanted {
+            return;
+        }
         assert!(Instant::now() < deadline, "{query} must reach {wanted}");
         if let Ok(Event::SearchDelta(token)) = rx.recv_timeout(Duration::from_millis(10)) {
             session.apply_watch_token(token);
@@ -52,7 +54,11 @@ fn search_watch_mutations_before_and_after_enumeration_are_replayed() {
         d.dir("deep");
         let old = d.file("deep/old", "");
         let probes = Arc::new(WalkProbes::new());
-        let (parked, release) = if late { probes.test_hold_walk_late_in("deep") } else { probes.test_hold_walk_in("deep") };
+        let (parked, release) = if late {
+            probes.test_hold_walk_late_in("deep")
+        } else {
+            probes.test_hold_walk_in("deep")
+        };
         let (tx, rx) = crate::backend::events::channel();
         let root = d.path().to_str().unwrap();
         let mut s = Session::open_async_with_probes(root, root, false, tx, probes);
@@ -103,12 +109,19 @@ fn search_watch_cookies_overflow_and_reused_descriptors_keep_their_boundaries() 
     core.ingest(&event(from, 0x100, 0, b"old\0"));
     assert!(core.drain().dirs.is_empty());
     core.ingest(&event(from, IGNORED, 0, b""));
-    assert!(core.state.lock().unwrap().dirs.contains_key(&from), "retirement barrier must preserve a new registration");
+    assert!(
+        core.state.lock().unwrap().dirs.contains_key(&from),
+        "retirement barrier must preserve a new registration"
+    );
     core.ingest(&event(from, 0x100, 0, b"new\0"));
     assert!(core.drain().dirs.contains(Path::new("from")));
     core.ingest(&event(-1, OVERFLOW, 0, b""));
     let delta = core.drain();
-    assert!(delta.overflow && delta.dirs.contains(Path::new("")) && delta.dirs.contains(Path::new("to")));
+    assert!(
+        delta.overflow
+            && delta.dirs.contains(Path::new(""))
+            && delta.dirs.contains(Path::new("to"))
+    );
 }
 
 #[test]
@@ -154,7 +167,9 @@ fn search_watch_close_joins_the_pump_and_rejects_old_session_tokens() {
 fn search_watch_mutation_mid_readdir_is_replayed_before_completion() {
     let d = TestDir::new("midscan");
     d.dir("deep");
-    for row in 0..100 { d.file(&format!("deep/file{row:03}"), ""); }
+    for row in 0..100 {
+        d.file(&format!("deep/file{row:03}"), "");
+    }
     let probes = Arc::new(WalkProbes::new());
     let (parked, release) = probes.test_hold_scan_in("deep", 3);
     let (tx, rx) = crate::backend::events::channel();
@@ -191,9 +206,18 @@ fn search_watch_closing_search_preserves_the_real_pane_and_peek_watches() {
     let deadline = Instant::now() + Duration::from_secs(10);
     let (mut pane_seen, mut peek_seen) = (false, false);
     while !(pane_seen && peek_seen) {
-        match rx.recv_timeout(deadline.saturating_duration_since(Instant::now())).unwrap() {
-            Event::Changed(wd) => { assert!(pane.is_current(wd)); pane_seen = true; }
-            Event::PeekChanged(wd) => { assert_eq!(peek.path_of(wd), Some(d.path())); peek_seen = true; }
+        match rx
+            .recv_timeout(deadline.saturating_duration_since(Instant::now()))
+            .unwrap()
+        {
+            Event::Changed(wd) => {
+                assert!(pane.is_current(wd));
+                pane_seen = true;
+            }
+            Event::PeekChanged(wd) => {
+                assert_eq!(peek.path_of(wd), Some(d.path()));
+                peek_seen = true;
+            }
             _ => panic!("unexpected watch event"),
         }
     }
@@ -227,14 +251,19 @@ fn search_watch_scoped_reader_preserves_explicit_roots_and_refuses_descendant_sy
     let alias = d.join("alias");
     std::os::unix::fs::symlink(d.join("target"), &alias).unwrap();
     let chosen = crate::backend::searchread::read_root(&alias).unwrap();
-    assert_eq!(chosen.entries, vec![(std::ffi::OsString::from("needle"), false)]);
+    assert_eq!(
+        chosen.entries().collect::<Vec<_>>(),
+        [(std::ffi::OsStr::new("needle"), false)]
+    );
     assert!(crate::backend::searchread::read(&alias).is_err());
 }
 
 #[test]
 fn search_watch_row_swaps_discard_the_old_pageable_remainder() {
     let d = TestDir::new("watchrest");
-    for row in 0..5 { d.file(&format!("needle{row}"), ""); }
+    for row in 0..5 {
+        d.file(&format!("needle{row}"), "");
+    }
     let (mut s, _rx) = fresh(&d);
     assert_eq!(s.query(6, "needle", 1).unwrap().total, 5);
     assert_eq!(s.pending_rest_len(), 4);

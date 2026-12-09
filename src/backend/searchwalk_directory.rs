@@ -2,6 +2,41 @@ use super::{rel_of, Class, Index, Mutex, Ordering, Path, Queued, WalkProbes};
 #[cfg(test)]
 use std::sync::Arc;
 
+use crate::backend::searchread::Directory;
+use std::path::PathBuf;
+
+pub(super) struct Scanned {
+    rel: PathBuf,
+    read: Directory,
+    subdirs: Vec<Queued>,
+}
+
+impl Scanned {
+    pub(super) fn len(&self) -> usize {
+        self.read.len()
+    }
+
+    pub(super) fn publish(
+        &mut self,
+        index: &mut Index,
+        hidden: bool,
+        subdirs: &mut Vec<Queued>,
+    ) -> bool {
+        if let Some(reason) = self.read.partial {
+            index.mark_partial(reason);
+        }
+        if self.read.watch_failed {
+            index.mark_partial("watch_failed");
+        }
+        // Publish the directory's rows before any worker can take its children.
+        let pushed = index.push_entries(self.rel.as_os_str(), self.read.visible_entries(hidden));
+        if pushed {
+            subdirs.append(&mut self.subdirs);
+        }
+        pushed
+    }
+}
+
 // Opens one directory, pushes its rows, and returns its subdirectories; None once the walk is cancelled.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn open_directory(
@@ -15,12 +50,57 @@ pub(super) fn open_directory(
     probes: &WalkProbes,
     before_push: impl FnOnce(),
 ) -> Option<Vec<Queued>> {
+    let mut scanned = scan_directory(out, root, dir, parent, hidden, local_walk, reader, probes)?;
+    before_push();
+    let mut index = out.lock().unwrap();
+    if probes.cancel.load(Ordering::Relaxed) {
+        return None;
+    }
+    let mut subdirs = Vec::new();
+    let pushed = scanned.publish(&mut index, hidden, &mut subdirs);
+    probes.indexed.store(index.len(), Ordering::Relaxed);
+    pushed.then_some(subdirs)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn scan_directory(
+    out: &Mutex<Index>,
+    root: &Path,
+    dir: &Path,
+    parent: Option<&Class>,
+    hidden: bool,
+    local_walk: bool,
+    reader: &crate::backend::searchwalkread::Reader<'_>,
+    probes: &WalkProbes,
+) -> Option<Scanned> {
     // A close cancels the walk at once: no directory opens after close.
     if probes.cancel.load(Ordering::Relaxed) || (dir != root && reader.skip_mount(dir)) {
         return None;
     }
+    scan_classed(
+        out,
+        root,
+        dir,
+        reader.class(dir, parent),
+        hidden,
+        local_walk,
+        reader,
+        probes,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn scan_classed(
+    out: &Mutex<Index>,
+    root: &Path,
+    dir: &Path,
+    class: Class,
+    hidden: bool,
+    local_walk: bool,
+    reader: &crate::backend::searchwalkread::Reader<'_>,
+    probes: &WalkProbes,
+) -> Option<Scanned> {
     let rel = rel_of(root, dir);
-    let class = reader.class(dir, parent);
     let remote = class.is_some();
     let watch = if local_walk && !remote {
         probes.watch.lock().unwrap().clone()
@@ -55,16 +135,25 @@ pub(super) fn open_directory(
             return None;
         }
     };
-    let mut rows = Vec::new();
+    Some(finish_scan(dir, rel, read, hidden, class, probes))
+}
+
+pub(super) fn finish_scan(
+    dir: &Path,
+    rel: PathBuf,
+    read: Directory,
+    hidden: bool,
+    class: Class,
+    probes: &WalkProbes,
+) -> Scanned {
+    #[cfg(not(test))]
+    let _ = probes;
     let mut subdirs = Vec::new();
-    let partial = read.partial;
-    let watch_failed = read.watch_failed;
-    for (name, flags) in read.into_visible_entries(hidden) {
+    for (name, flags) in read.visible_entries(hidden) {
         // A symlink reports its own type, so a link to a directory is never descended.
         if flags.is_dir() {
-            subdirs.push((dir.join(&name), Some(class.clone())));
+            subdirs.push((dir.join(name), Some(class.clone())));
         }
-        rows.push((name, flags));
     }
     #[cfg(test)]
     crate::backend::searchwalkhold::hold_walk_if_due(
@@ -73,20 +162,5 @@ pub(super) fn open_directory(
         dir,
         true,
     );
-    before_push();
-    // Rows land before their subdirectories queue, so a directory's rows always precede its children's.
-    let mut index = out.lock().unwrap();
-    // A cancel stored before this lock was taken is seen here, so a patch taken after the cancel is never pushed over; see src/backend/searchpatch.rs.
-    if probes.cancel.load(Ordering::Relaxed) {
-        return None;
-    }
-    if let Some(reason) = partial {
-        index.mark_partial(reason);
-    }
-    if watch_failed {
-        index.mark_partial("watch_failed");
-    }
-    let pushed = index.push_directory(rel.as_os_str(), &rows);
-    probes.indexed.store(index.len(), Ordering::Relaxed);
-    pushed.then_some(subdirs)
+    Scanned { rel, read, subdirs }
 }

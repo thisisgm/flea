@@ -163,6 +163,24 @@ impl Core {
             return false;
         }
         let mut state = self.state.lock().unwrap();
+        self.arm_locked(rel, &mut state)
+    }
+
+    pub(super) fn arm_batch<'a>(
+        &self,
+        paths: impl Iterator<Item = (&'a Path, &'a mut bool)>,
+        cancel: &AtomicBool,
+    ) {
+        let mut state = self.state.lock().unwrap();
+        for (rel, failed) in paths {
+            if cancel.load(Ordering::Relaxed) || self.stopped.load(Ordering::Acquire) {
+                break;
+            }
+            *failed = !self.arm_locked(rel, &mut state);
+        }
+    }
+
+    fn arm_locked(&self, rel: &Path, state: &mut State) -> bool {
         if state.paths.contains_key(rel) {
             return true;
         }
