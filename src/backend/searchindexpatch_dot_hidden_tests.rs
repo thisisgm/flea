@@ -71,3 +71,31 @@ fn dot_hidden_patch_updates_visible_flags_across_row_moves() {
     assert!(index.patch_dir(d.path(), Path::new(""), true, ""));
     assert!(flag(&index, "new.txt"));
 }
+
+#[test]
+fn dot_hidden_compaction_keeps_rule_hidden_flags() {
+    let d = TestDir::new("search-dot-hidden-compact");
+    d.file("gone.txt", "");
+    d.file("visible.txt", "");
+    d.file("quiet.txt", "");
+    d.file(".hidden", "quiet.txt\n");
+    let mut index = Index::new();
+    assert!(index.patch_dir(d.path(), Path::new(""), true, ""));
+
+    let flag = |index: &Index, name: &str| {
+        (0..index.len())
+            .map(|row| index.result(row))
+            .find(|row| row.0 == name)
+            .unwrap()
+            .2
+    };
+    assert!(flag(&index, "quiet.txt"));
+    assert!(!flag(&index, "visible.txt"));
+
+    std::fs::remove_file(d.join("gone.txt")).unwrap();
+    index.retired_bytes = 1024 * 1024;
+    assert!(index.patch_dir(d.path(), Path::new(""), true, ""));
+    assert_eq!(index.compactions, 1);
+    assert!(flag(&index, "quiet.txt"));
+    assert!(!flag(&index, "visible.txt"));
+}

@@ -23,7 +23,12 @@ fn unheld_selection(shell: &Entity<Shell>, cx: &mut VisualTestContext, requests:
     });
 }
 
-fn assert_unheld_subject(shell: &Entity<Shell>, cx: &mut VisualTestContext, requests: &mut Lines) {
+fn assert_unheld_subject(
+    shell: &Entity<Shell>,
+    cx: &mut VisualTestContext,
+    requests: &mut Lines,
+    expected_hidden: bool,
+) {
     let asked = sent(requests, "compare");
     assert_eq!(asked.len(), 1);
     answer(
@@ -38,16 +43,16 @@ fn assert_unheld_subject(shell: &Entity<Shell>, cx: &mut VisualTestContext, requ
         let view = shell.quick_look.as_ref().unwrap().view.read(cx);
         let subject = view.subject().unwrap();
         assert_eq!(subject.name.as_str(), "quiet.txt");
-        assert!(subject.hidden, "the unheld first row is listed in .hidden");
+        assert_eq!(subject.hidden, expected_hidden);
     });
     close(shell, cx);
 }
 
 const HIDDEN_PAIR: &str =
     r#""action":"compare","paths":["/files/quiet.txt","/files/notes-a.txt"],"ruleHidden":true"#;
+const PLAIN_PAIR: &str = r#""action":"compare","paths":["/files/quiet.txt","/files/notes-a.txt"]"#;
 
-#[gpui::test]
-fn quick_look_compare_shades_an_unheld_rule_hidden_first_row(cx: &mut gpui::TestAppContext) {
+fn assert_quick_look_compare(cx: &mut gpui::TestAppContext, payload: &str, expected_hidden: bool) {
     let (shell, cx, mut requests) = opened(cx);
     unheld_selection(&shell, cx, &mut requests);
     assert!(
@@ -62,17 +67,36 @@ fn quick_look_compare_shades_an_unheld_rule_hidden_first_row(cx: &mut gpui::Test
         r#""count":2,"kinds":[32768,32768]"#,
     );
     assert_eq!(token_of(&menu(&mut requests, "validate")[0]), id);
-    reply(&shell, cx, id, "validate", HIDDEN_PAIR);
-    assert_unheld_subject(&shell, cx, &mut requests);
+    reply(&shell, cx, id, "validate", payload);
+    assert_unheld_subject(&shell, cx, &mut requests, expected_hidden);
 }
 
-#[gpui::test]
-fn menus_compare_shades_an_unheld_rule_hidden_first_row(cx: &mut gpui::TestAppContext) {
+fn assert_menus_compare(cx: &mut gpui::TestAppContext, payload: &str, expected_hidden: bool) {
     let (shell, cx, mut requests) = opened(cx);
     unheld_selection(&shell, cx, &mut requests);
     menudeliver_tests::open_menu(&shell, cx, &[32768, 32768]);
     menus_tests::choose(&shell, cx, "compare");
     let id = token_of(&menu(&mut requests, "validate")[0]);
-    reply(&shell, cx, id, "validate", HIDDEN_PAIR);
-    assert_unheld_subject(&shell, cx, &mut requests);
+    reply(&shell, cx, id, "validate", payload);
+    assert_unheld_subject(&shell, cx, &mut requests, expected_hidden);
+}
+
+#[gpui::test]
+fn quick_look_compare_shades_an_unheld_rule_hidden_first_row(cx: &mut gpui::TestAppContext) {
+    assert_quick_look_compare(cx, HIDDEN_PAIR, true);
+}
+
+#[gpui::test]
+fn quick_look_compare_keeps_an_unheld_plain_first_row_unshaded(cx: &mut gpui::TestAppContext) {
+    assert_quick_look_compare(cx, PLAIN_PAIR, false);
+}
+
+#[gpui::test]
+fn menus_compare_shades_an_unheld_rule_hidden_first_row(cx: &mut gpui::TestAppContext) {
+    assert_menus_compare(cx, HIDDEN_PAIR, true);
+}
+
+#[gpui::test]
+fn menus_compare_keeps_an_unheld_plain_first_row_unshaded(cx: &mut gpui::TestAppContext) {
+    assert_menus_compare(cx, PLAIN_PAIR, false);
 }

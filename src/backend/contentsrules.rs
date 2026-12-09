@@ -4,6 +4,7 @@ use std::os::unix::ffi::OsStrExt;
 use std::path::Path;
 use std::rc::Rc;
 
+// Bound cached .hidden sets and map/set metadata overhead per contents search.
 const CACHE_BYTES_LIMIT: usize = 8 * 1024 * 1024;
 const ENTRY_OVERHEAD: usize = 64;
 
