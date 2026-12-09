@@ -131,10 +131,10 @@ pub fn request(
     Ok(encode(fields))
 }
 
-fn append(out: &mut Listing, from: &Listing, index: usize, prefix: &str) -> usize {
+fn append(out: &mut Listing, from: &Listing, index: usize, prefix: &str) -> Option<usize> {
     let name = format!("{prefix}{}", from.name(index));
-    let off = out.names.len() as u32;
-    let row = out.push_entry(&name, from.is_dir(index), from.spans[index].is_symlink);
+    let row = out.push_entry(&name, from.is_dir(index), from.spans[index].is_symlink)?;
+    let off = out.spans[row].off;
     if let Some(meta) = from.gio_for(index) {
         out.gio_meta.push(super::listing::GioMeta {
             name_off: off,
@@ -148,7 +148,7 @@ fn append(out: &mut Listing, from: &Listing, index: usize, prefix: &str) -> usiz
             target: target.to_owned(),
         });
     }
-    row
+    Some(row)
 }
 
 pub fn expand(
@@ -173,7 +173,9 @@ pub fn expand(
     let (mut read_ms, mut sort_ms) = (0., 0.);
     out.base_dev = listing.base_dev;
     for index in 0..listing.len() {
-        append(&mut out, listing, index, "");
+        if append(&mut out, listing, index, "").is_none() {
+            continue;
+        }
         let path = listing.path(base, index);
         if !listing.is_dir(index) || !paths.contains(&path) {
             continue;
@@ -250,10 +252,12 @@ pub fn ordered(
         let (parent, leaf) = name.rsplit_once('/').unwrap_or(("", name));
         let group = groups.entry(parent.to_owned()).or_insert_with(Listing::new);
         let before = group.names.len();
-        let row = append(group, listing, i, "");
+        let Some(row) = append(group, listing, i, "") else {
+            continue;
+        };
         let span = &mut group.spans[row];
         span.off += (name.len() - leaf.len()) as u32;
-        span.len = leaf.len() as u32;
+        span.len = leaf.len() as u16;
         // Offsets remain stable for cached GIO metadata while the span names only its leaf.
         for meta in &mut group.gio_meta {
             if meta.name_off == before as u32 {
@@ -292,7 +296,9 @@ pub fn ordered(
             format!("{parent}/")
         };
         for i in 0..group.len() {
-            append(out, group, i, &prefix);
+            if append(out, group, i, &prefix).is_none() {
+                continue;
+            }
             sized.push(seeds.get(parent).and_then(|seed| seed.get(i).copied().flatten()));
             flatten(&format!("{prefix}{}", group.name(i)), groups, seeds, out, sized);
         }

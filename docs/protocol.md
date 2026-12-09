@@ -782,7 +782,9 @@ refused directory and no reported local recursive-watch failure. This certifies
 a snapshot, with no automatic remote freshness guarantee.
 While enumeration or tag loading continues, `walking:true` carries `partial:true`
 with reason `walking`, unless an earlier failure supplies a reason. Incomplete
-coverage carries `unreadable`, `capacity` or `allocation`; cancellation carries
+coverage carries `unreadable`, `capacity`, `allocation` or `path-length`. The
+`path-length` reason means an entry was skipped because its exact wire text
+(non-UTF-8 bytes escaped) exceeds 65,535 bytes (`u16::MAX`). Cancellation carries
 `cancelled:true`, `walking:false`, `partial:true` and reason `cancelled`. Watch
 registration, descriptor or unmount failure carries `watch_failed`. A queue
 overflow reconciles all registered directory blocks and carries `watch_overflow`.
@@ -3542,6 +3544,11 @@ every line it wrote to stderr names a path with its OS error (`(os error 13)`),
 the snapshot publishes what it read and the terminal `searched` carries
 `partial:true` with `partial_reason:"unreadable"`. Any other stderr line makes the
 exit a failure.
+When a match does not fit in the listing, the snapshot skips it and reports
+`partial:true`. The first skipped match sets `partial_reason` to `path-length`
+if its exact wire text exceeds 65,535 bytes, or `capacity` if adding it would
+take the listing arena past `u32::MAX` bytes. An existing `unreadable` reason
+takes precedence.
 On missing ripgrep, a sandbox that refuses to start, any other exit failure,
 malformed output, output limits or the 30-second wall deadline, the backend emits
 a generation-keyed `error` and preserves the previous listing, with no success

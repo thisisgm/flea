@@ -89,9 +89,10 @@ impl Search {
             // The candidate is the whole relative path, not the base name, so one query can span a
             // separator: "dwnhelp" reaches "downloads/helper.txt", see docs/protocol.md "search".
             if let Some(score) = self.fuzzy.score(&flea::bytename::display(&text)) {
-                // The row's name is its path relative to the root, exact for a name that is not UTF-8; the query meets only its lossy spelling.
-                listing.push(&text, is_dir);
-                self.scores.push(score);
+                // corner: skip rows and their scores when wire text exceeds 65,535 bytes or the arena would exceed u32::MAX bytes.
+                if listing.push_entry(&text, is_dir, false).is_some() {
+                    self.scores.push(score);
+                }
             }
             // corner: a symlink reports its own type here, so a link to a directory is never descended and no loop is possible.
             if is_dir {
@@ -114,8 +115,8 @@ impl Search {
         let scores = &self.scores;
         let mut order: Vec<usize> = (0..spans.len()).collect();
         order.sort_by(|&a, &b| {
-            let an = &names[spans[a].off as usize..(spans[a].off + spans[a].len) as usize];
-            let bn = &names[spans[b].off as usize..(spans[b].off + spans[b].len) as usize];
+            let an = &names[spans[a].off as usize..spans[a].off as usize + spans[a].len as usize];
+            let bn = &names[spans[b].off as usize..spans[b].off as usize + spans[b].len as usize];
             rank_order(scores[a], an, scores[b], bn)
         });
         let ranked: Vec<_> = order.iter().map(|&i| spans[i]).collect();
