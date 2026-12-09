@@ -69,7 +69,9 @@ fn on_with_menu() -> (AirDrop, u64) {
             "/usr/bin/owly",
             "receive",
             "--dir",
-            "/home/u/Downloads"
+            "/home/u/Downloads",
+            "--port",
+            "8770"
         ]
     );
     let (browse, _) = started(&acts, Proc::Browse).expect("an open menu browses at once");
@@ -152,7 +154,7 @@ fn browse_lists_devices_as_each_answers_and_a_shut_menu_stops_it() {
         air.line(
             Proc::Browse,
             browse,
-            r#"3a9f   "Jane's iPhone" ([fe80::1%7]:8770)"#,
+            r#"3a9f   "Jane's iPhone" ([fe80::ff:fe00:1%7]:8770)"#,
             0,
             &english()
         ),
@@ -162,7 +164,7 @@ fn browse_lists_devices_as_each_answers_and_a_shut_menu_stops_it() {
         air.line(
             Proc::Browse,
             browse,
-            r#"3a9f   "Jane's iPhone" ([fe80::1%7]:8770)"#,
+            r#"3a9f   "Jane's iPhone" ([fe80::ff:fe00:1%7]:8770)"#,
             0,
             &english()
         )
@@ -172,7 +174,7 @@ fn browse_lists_devices_as_each_answers_and_a_shut_menu_stops_it() {
     air.line(
         Proc::Browse,
         browse,
-        r#"0f1e   "MacBook Air" ([fe80::2%7]:8770)"#,
+        r#"0f1e   "MacBook Air" ([fe80::ff:fe00:2%7]:8770)"#,
         0,
         &english(),
     );
@@ -180,7 +182,7 @@ fn browse_lists_devices_as_each_answers_and_a_shut_menu_stops_it() {
         air.line(
             Proc::Browse,
             browse - 1,
-            r#"aa   "Old" ([fe80::3%7]:8770)"#,
+            r#"aa   "Old" ([fe80::ff:fe00:3%7]:8770)"#,
             0,
             &english()
         )
@@ -227,14 +229,14 @@ fn a_send_goes_to_the_backend_as_a_job_and_its_answer_is_said_once() {
     air.line(
         Proc::Browse,
         browse,
-        r#"3a9f   "Jane's iPhone" ([fe80::1%7]:8770)"#,
+        r#"3a9f   "Jane's iPhone" ([fe80::ff:fe00:1%7]:8770)"#,
         0,
         &english(),
     );
     let wire = Lines::default();
     let paths = vec!["/a/b.png".to_string()];
     assert_eq!(
-        air.send(&wire, "3a9f", &paths, &i18n),
+        air.send(&wire, "02:00:00:00:00:01", &paths, &i18n),
         [Act::Say(
             "Sending b.png to Jane's iPhone with AirDrop".into(),
             false
@@ -242,7 +244,7 @@ fn a_send_goes_to_the_backend_as_a_job_and_its_answer_is_said_once() {
     );
     assert_eq!(
         wire.0.borrow()[0],
-        r#"{"c":"airdrop","op":"send","id":1,"peer":"3a9f","name":"Jane's iPhone","paths":["/a/b.png"]}"#
+        r#"{"c":"airdrop","op":"send","id":1,"peer":"02:00:00:00:00:01","name":"Jane's iPhone","paths":["/a/b.png"]}"#
     );
     let declined = r#"{"t":"airdropsent","id":1,"ok":false,"code":"declined","reason":""}"#;
     assert_eq!(
@@ -258,13 +260,13 @@ fn a_send_goes_to_the_backend_as_a_job_and_its_answer_is_said_once() {
     // A radio that is not on sends nothing, even to a device still listed.
     air.radio = Radio::Starting;
     assert!(matches!(
-        air.send(&wire, "3a9f", &paths, &i18n)[0],
+        air.send(&wire, "02:00:00:00:00:01", &paths, &i18n)[0],
         Act::Say(_, true)
     ));
     air.radio = Radio::On;
     // A pane whose backend is gone says its menu is out of date rather than nothing.
     assert_eq!(
-        air.send(&Gone, "3a9f", &paths, &i18n),
+        air.send(&Gone, "02:00:00:00:00:01", &paths, &i18n),
         [Act::Say(
             "That menu is out of date. Reopen it.".into(),
             true
@@ -281,28 +283,28 @@ impl Wire for Gone {
 }
 
 #[test]
-fn two_devices_with_one_name_are_both_listed_and_each_is_sent_to_by_its_service_id() {
+fn two_devices_with_one_name_are_both_listed_and_each_is_sent_to_by_its_awdl_mac() {
     let i18n = english();
     let (mut air, browse) = on_with_menu();
     air.line(
         Proc::Browse,
         browse,
-        r#"3a9f   "iPhone" ([fe80::1%7]:8770)"#,
+        r#"3a9f   "iPhone" ([fe80::ff:fe00:1%7]:8770)"#,
         0,
         &english(),
     );
     air.line(
         Proc::Browse,
         browse,
-        r#"0f1e   "iPhone" ([fe80::2%7]:8770)"#,
+        r#"0f1e   "iPhone" ([fe80::ff:fe00:2%7]:8770)"#,
         0,
         &english(),
     );
     let ids: Vec<_> = air.devices().into_iter().map(|(p, _)| p.id).collect();
-    assert_eq!(ids, ["3a9f", "0f1e"]);
+    assert_eq!(ids, ["02:00:00:00:00:01", "02:00:00:00:00:02"]);
     let wire = Lines::default();
-    air.send(&wire, "0f1e", &["/a/b.png".to_string()], &i18n);
-    assert!(wire.0.borrow()[0].contains(r#""peer":"0f1e""#));
+    air.send(&wire, "02:00:00:00:00:02", &["/a/b.png".to_string()], &i18n);
+    assert!(wire.0.borrow()[0].contains(r#""peer":"02:00:00:00:00:02""#));
 }
 
 #[test]
@@ -323,7 +325,7 @@ fn turning_off_stops_every_run_and_late_lines_change_nothing() {
         .line(
             Proc::Browse,
             browse,
-            r#"aa   "Late" ([fe80::3%7]:8770)"#,
+            r#"aa   "Late" ([fe80::ff:fe00:3%7]:8770)"#,
             0,
             &english()
         )

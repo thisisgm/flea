@@ -15,7 +15,7 @@ const SIGNAL_EXIT_BASE: i32 = 128;
 const READ_CHUNK: usize = 4096;
 
 pub(crate) struct Send {
-    // The service ID `owly browse` printed, which `owly send --to` takes.
+    // The device's AWDL MAC from its browse row, which `owly send --mac` takes.
     pub peer: String,
     pub paths: Vec<String>,
     pub request: usize,
@@ -92,6 +92,10 @@ pub(crate) fn run(
     let Some(program) = program else {
         return ("missing".into(), String::new());
     };
+    // --mac parses only a MAC; a client holding an older menu names a service ID, which no name-proof argv reaches.
+    if !airdrop::is_mac(&send.peer) {
+        return ("stale".into(), String::new());
+    }
     let argv = airdrop::send_argv(&program, &send.peer, &send.paths);
     let spawned = crate::backend::locale::command(&*flea::bytename::text_name(&argv[0]))
         .args(flea::bytename::args(&argv[1..]))
@@ -154,7 +158,7 @@ pub(crate) fn run(
 fn job_reason(code: &str, reason: &str) -> String {
     match code {
         _ if !reason.is_empty() => reason.to_string(),
-        // The backend holds only the device's service ID; the window's status line names the device.
+        // The backend holds only the device's handle; the window's status line names the device.
         "declined" => "The device declined the files.".into(),
         "cancelled" => "Send cancelled.".into(),
         "missing" => "AirDrop needs the owly package.".into(),
