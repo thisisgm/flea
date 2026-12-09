@@ -1,0 +1,31 @@
+use super::*;
+use crate::backend::testdir::TestDir;
+
+fn index_with_hidden_subtree() -> (TestDir, Index) {
+    let d = TestDir::new("search-dot-hidden-subtree");
+    d.dir("sub");
+    d.file("sub/old.txt", "");
+    let mut index = Index::new();
+    assert!(index.patch_dir(d.path(), Path::new(""), false, ""));
+    assert_eq!(index.len(), 2);
+
+    d.file(".hidden", "sub\n");
+    assert!(index.patch_dir(d.path(), Path::new(""), false, ""));
+    assert_eq!(index.len(), 0);
+    d.file("sub/new.txt", "");
+    (d, index)
+}
+
+#[test]
+fn dot_hidden_subtree_refuses_a_queued_patch() {
+    let (d, mut index) = index_with_hidden_subtree();
+    assert!(!index.patch_dir(d.path(), Path::new("sub"), false, ""));
+    assert_eq!(index.len(), 0);
+}
+
+#[test]
+fn dot_hidden_subtree_refuses_a_queued_reset() {
+    let (d, mut index) = index_with_hidden_subtree();
+    assert!(!index.reset_tree(d.path(), Path::new("sub"), false, "", None));
+    assert_eq!(index.len(), 0);
+}

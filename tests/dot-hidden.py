@@ -1,0 +1,136 @@
+"""Check the shipping backend's live listing and standing search protocol."""
+import json
+import os
+from pathlib import Path
+import queue
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+
+
+TIMEOUT_SECONDS = 8
+
+
+def run(sandbox):
+    folder = sandbox / "folder"
+    folder.mkdir()
+    (folder / "sub").mkdir()
+    (folder / "sub" / "desktop.ini").touch()
+    (folder / "desktop.ini").touch()
+    (folder / "Thumbs.db").touch()
+    hidden = folder / ".hidden"
+    env = dict(os.environ)
+    for key in ("CACHE", "CONFIG", "DATA", "STATE", "RUNTIME"):
+        path = sandbox / key.lower()
+        path.mkdir(mode=0o700)
+        env["XDG_RUNTIME_DIR" if key == "RUNTIME" else f"XDG_{key}_HOME"] = str(path)
+
+    with subprocess.Popen([sys.argv[1], "--backend"], stdin=subprocess.PIPE,
+                          stdout=subprocess.PIPE, text=True, env=env) as backend:
+        lines = queue.Queue()
+
+        def collect():
+            for line in backend.stdout:
+                lines.put(json.loads(line))
+            lines.put(None)
+
+        threading.Thread(target=collect, daemon=True).start()
+
+        def send(**request):
+            backend.stdin.write(json.dumps(request) + "\n")
+            backend.stdin.flush()
+
+        # Sample input: a {"t":"changed","path":"/tmp/fixture/folder"} line satisfies "changed".
+        def receive(kind, accept=lambda _: True):
+            deadline = time.monotonic() + TIMEOUT_SECONDS
+            while True:
+                line = lines.get(timeout=max(0.001, deadline - time.monotonic()))
+                assert line is not None and line.get("t") != "error", line
+                if line["t"] == kind and accept(line):
+                    return line
+                assert time.monotonic() < deadline, (kind, line)
+
+        def listing(expected, show_hidden=False):
+            send(c="list", path=str(folder), hidden=show_hidden, first=10)
+            receive("listed")
+            reply = receive("rows")
+            assert {row["n"] for row in reply["rows"]} == expected, reply
+
+        def search(expected, generation=41):
+            receive("searched", lambda line: not line["walking"] and line["gen"] == generation
+                    and not line["partial"] and line["n"] == expected)
+
+        def drain_events():
+            while True:
+                try:
+                    line = lines.get_nowait()
+                except queue.Empty:
+                    return
+                assert line is not None and line.get("t") != "error", line
+
+        def write_hidden(path, rules):
+            drain_events()
+            pending = sandbox / ".hidden-pending"
+            pending.write_text(rules)
+            pending.replace(path)
+
+        def clear_hidden(path):
+            drain_events()
+            assert path.is_absolute() and path.is_relative_to(sandbox)
+            assert (sandbox / ".flea-test-sandbox").is_file()
+            path.unlink()
+
+        def changed():
+            receive("changed", lambda line: line["path"] == str(folder))
+
+        try:
+            if sys.argv[2] == "listing":
+                listing({"desktop.ini", "Thumbs.db", "sub"})
+                write_hidden(hidden, "desktop.ini\nThumbs.db\n")
+                changed()
+                listing({"sub"})
+                listing({".hidden", "desktop.ini", "Thumbs.db", "sub"}, show_hidden=True)
+                write_hidden(hidden, "Thumbs.db\n")
+                changed()
+                listing({"desktop.ini", "sub"})
+                clear_hidden(hidden)
+                changed()
+                listing({"desktop.ini", "Thumbs.db", "sub"})
+
+            else:
+                send(c="searchopen", path=str(folder), folder=str(folder), hidden=False)
+                send(c="searchquery", query="desktop.ini", gen=41, count=10, sizes=0)
+                search(2)
+                nested_hidden = folder / "sub" / ".hidden"
+                write_hidden(nested_hidden, "desktop.ini\n")
+                search(1)
+                send(c="paths", rows=[0])
+                reply = receive("paths")
+                assert reply["paths"] == [str(folder / "desktop.ini")], reply
+                clear_hidden(nested_hidden)
+                search(2)
+                write_hidden(hidden, "desktop.ini\nsub\n")
+                search(0)
+                drain_events()
+                hidden.write_text("desktop.ini\n")
+                search(1)
+                clear_hidden(hidden)
+                search(2)
+                send(c="searchclose")
+                write_hidden(hidden, "desktop.ini\nsub\n")
+                send(c="searchopen", path=str(folder), folder=str(folder), hidden=False)
+                send(c="searchquery", query="desktop.ini", gen=42, count=10, sizes=0)
+                search(0, generation=42)
+            send(c="quit")
+            assert backend.wait(timeout=TIMEOUT_SECONDS) == 0
+        finally:
+            if backend.poll() is None:
+                backend.kill()
+
+
+with tempfile.TemporaryDirectory(prefix="flea-dot-hidden-", dir="/tmp") as name:
+    root = Path(name)
+    (root / ".flea-test-sandbox").touch()
+    run(root)
