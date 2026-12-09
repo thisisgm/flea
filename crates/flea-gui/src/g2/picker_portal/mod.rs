@@ -72,6 +72,8 @@ mod face_tests;
 #[cfg(test)]
 mod filter_fade_tests;
 #[cfg(test)]
+mod fix570_double_click_tests;
+#[cfg(test)]
 mod fix_picker_2b_tests;
 #[cfg(test)]
 mod fixchrome_tests;

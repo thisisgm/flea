@@ -7,8 +7,8 @@ mod lifetime;
 mod request;
 mod result;
 pub use answer::{
-    accept_step, can_accept, double_action, replace_allowed, same_tap, AcceptState, AcceptStep,
-    DoubleAction, Mark, SaveReview,
+    accept_step, can_accept, double_action, replace_allowed, same_tap, tap_action, AcceptState,
+    AcceptStep, DoubleAction, Mark, SaveReview,
 };
 pub use focus::{step_focus, tab_order, Stop};
 pub use lifetime::{check_line, Check, Child, Effect, Lifetime, CLOSE_LINE};
@@ -192,11 +192,11 @@ pub fn reply(response: i64, uris: &[String], filter: Option<i64>) -> String {
 #[path = "ui_logic_picker_portal/answer_tests.rs"]
 mod answer_tests;
 #[cfg(test)]
+#[path = "ui_logic_picker_portal/exact_name_tests.rs"]
+mod exact_name_tests;
+#[cfg(test)]
 #[path = "ui_logic_picker_portal/lifetime_tests.rs"]
 mod lifetime_tests;
 #[cfg(test)]
 #[path = "ui_logic_picker_portal/tests.rs"]
 mod tests;
-#[cfg(test)]
-#[path = "ui_logic_picker_portal/exact_name_tests.rs"]
-mod exact_name_tests;
