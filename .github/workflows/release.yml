@@ -110,7 +110,7 @@ jobs:
       # A master commit, because dtolnay recreates the version branches and orphans a commit pinned from one.
       - uses: dtolnay/rust-toolchain@02cb101ec7c40f2c49e1d9714d64511d8e1b74de # master, 2026-09-12
         with:
-          toolchain: stable
+          toolchain: 1.100.0
 
       # bsdtar, gio, libvulkan.so.1 and bwrap are what the suite calls beyond coreutils; it must run as a non-root user.
       - name: Install what GPUI and the test suite need
