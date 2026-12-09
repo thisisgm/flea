@@ -13,12 +13,19 @@ impl QuickLook {
     pub(super) fn arm_waiting(&mut self, cx: &mut Context<Self>) {
         self.waiting_due = false;
         self.waiting_hold = Some(delay::wake(delay::SHOW_AFTER_MS, cx, |look, cx| {
-            look.waiting_due = true;
             look.waiting_hold = None;
-            if look.waiting(cx) {
+            // Only an answer still out when the hold ends draws the mark; one that landed inside it ended the wait.
+            look.waiting_due = look.waiting(cx);
+            if look.waiting_due {
                 cx.notify();
             }
         }));
+    }
+
+    /// End the first wait so later scrolls within the mounted document cannot show its loading mark.
+    pub(super) fn end_waiting(&mut self) {
+        self.waiting_due = false;
+        self.waiting_hold = None;
     }
 
     /// A step inside the subject that takes its answer back, a sheet turn or a word, holds the mark as a new subject does.

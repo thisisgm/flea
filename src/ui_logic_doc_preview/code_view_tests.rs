@@ -81,6 +81,40 @@ fn code_scrolling_to_the_end_asks_the_view_and_one_screen_above() {
     );
 }
 
+// #488: overlapping scrolls keep the request in flight, but a jump replaces it.
+#[test]
+fn code_a_scroll_keeps_the_ask_out_while_it_meets_the_view() {
+    let mut lines = engine("/w/long.log");
+    lines.ask(Window { top: 1, rows: 30 }).unwrap();
+    lines.sent(1);
+    lines.answered(reply(1, Answer::Plain, 1, 5000, 60));
+    lines.ask(Window { top: 40, rows: 30 }).unwrap();
+    lines.sent(2);
+    for top in 41..=60 {
+        assert!(
+            lines.ask(Window { top, rows: 30 }).is_none(),
+            "a step at line {top} keeps the ask out"
+        );
+    }
+    assert_eq!(lines.asks, 2, "one ask per answer while scrolling");
+    assert!(
+        lines.answered(reply(2, Answer::Plain, 61, 5000, 99)),
+        "lines 61 to 159 land"
+    );
+    let next = lines
+        .ask(Window { top: 120, rows: 30 })
+        .expect("the answer asks again for the view it finds");
+    assert_eq!(next.first, 160, "from the first line not held");
+    lines.sent(3);
+    let jump = lines
+        .ask(Window {
+            top: 4000,
+            rows: 30,
+        })
+        .expect("a jump past the window out asks at once");
+    assert_eq!(jump.first, 3970, "one screen above the new view");
+}
+
 #[test]
 fn code_an_answer_for_another_token_is_dropped() {
     let mut lines = engine("/w/a.rs");

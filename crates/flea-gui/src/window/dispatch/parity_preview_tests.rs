@@ -7,6 +7,9 @@ use crate::window::u07_tests::read;
 use flea::jsondoc::{self, Json};
 use gpui::TestAppContext;
 
+#[path = "quick_look_scroll_mark_tests.rs"]
+mod scroll_mark;
+
 #[gpui::test]
 fn pb_preview_text_state_tracks_the_live_code_and_wrap_key(cx: &mut TestAppContext) {
     let (shell, cx, mut requests) = opened(cx);
