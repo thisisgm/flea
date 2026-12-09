@@ -5,7 +5,8 @@ use std::time::Duration;
 
 // nmcli waits this long for one activation, and coreutils timeout ends a call that hangs past it.
 const UP_WAIT_SECS: u64 = 10;
-const CALL_SECS: u64 = UP_WAIT_SECS + 5;
+const CALL_SLACK_SECS: u64 = 5;
+const CALL_SECS: u64 = UP_WAIT_SECS + CALL_SLACK_SECS;
 // A connection NetworkManager is still activating gets this many polls a second apart before Flea brings it up.
 const SETTLE_POLLS: u32 = 15;
 const POLL: Duration = Duration::from_secs(1);
@@ -15,7 +16,7 @@ const WIFI: &str = "802-11-wireless";
 // The notification that says Wi-Fi stayed down stays 30 s, then lives in Omarchy's history.
 const CARD_MS: u64 = 30_000;
 const CARD_CALL_SECS: u64 = 10;
-pub const CUT_SHORT: &str = "a new lease took the radio first";
+pub const CUT_SHORT: &str = "a replacement lease was requested";
 
 // One Wi-Fi connection NetworkManager had up, on the device it was up on.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -185,7 +186,7 @@ pub fn restore_with(
     restore_until(noted, run, sleep, &mut || false)
 }
 
-// If cut, return every outstanding connection for the next lease to restore.
+// If cut, return the outstanding connections for a replacement or delayed restore.
 pub fn restore_until(
     noted: &[Connection],
     run: &mut dyn FnMut(&[String]) -> Option<Ran>,
@@ -193,7 +194,7 @@ pub fn restore_until(
     cut: &mut dyn FnMut() -> bool,
 ) -> Vec<(Connection, String)> {
     let handed_on = |left: &[Connection]| {
-        log("flea: AirDrop stopped giving Wi-Fi back: a new lease takes the radio and gives it back after");
+        log("flea: AirDrop deferred its remaining Wi-Fi retries for a replacement lease");
         let why = |c: &Connection| (c.clone(), CUT_SHORT.to_string());
         left.iter().map(why).collect::<Vec<_>>()
     };

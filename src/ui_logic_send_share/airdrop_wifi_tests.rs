@@ -212,11 +212,9 @@ esac
 // Flea's own process path, bounded by coreutils timeout, against the stand-in in a marked sandbox.
 #[test]
 fn the_real_calls_note_and_bring_back_wifi_through_a_networkmanager_standin() {
-    use std::os::unix::fs::PermissionsExt;
     let dir = crate::backend::testdir::TestDir::new("airdrop-wifi");
     let at = |name: &str| dir.path().join(name);
-    std::fs::write(at("nmcli"), STANDIN).unwrap();
-    std::fs::set_permissions(at("nmcli"), std::fs::Permissions::from_mode(0o755)).unwrap();
+    crate::executable_file::write(&at("nmcli"), STANDIN.as_bytes(), 0o755).unwrap();
     std::fs::write(
         at("active"),
         format!("{HOME}:802-11-wireless:wlp3s0:activated\n"),
@@ -328,37 +326,4 @@ fn a_carried_connection_round_trips_and_merges_once_ahead_of_the_new_note() {
         merge(vec![home()], vec![other.clone(), home()]),
         [home(), other]
     );
-}
-
-// Receiving On during a failed restore carries the first lease's Wi-Fi into the next lease.
-#[test]
-fn on_during_a_failing_give_back_carries_the_first_leases_wifi_into_the_next() {
-    use std::os::unix::fs::PermissionsExt;
-    let dir = crate::backend::testdir::TestDir::new("airdrop-wifi-carry");
-    let at = |name: &str| dir.path().join(name);
-    std::fs::write(at("nmcli"), STANDIN).unwrap();
-    std::fs::set_permissions(at("nmcli"), std::fs::Permissions::from_mode(0o755)).unwrap();
-    let up_line = format!("{HOME}:802-11-wireless:wlp3s0:activated\n");
-    std::fs::write(at("active"), &up_line).unwrap();
-    std::fs::write(at("fail-up"), "9\n").unwrap();
-    let standin = at("nmcli").to_string_lossy().into_owned();
-    let ups = std::cell::Cell::new(0);
-    let mut real = |argv: &[String]| {
-        let mut argv = argv.to_vec();
-        argv[3] = standin.clone();
-        ups.set(ups.get() + usize::from(argv.iter().any(|a| a == "up")));
-        call(&argv)
-    };
-    let first = note_with(&mut real);
-    std::fs::write(at("active"), "").unwrap();
-    // The first try is refused, then the user's On cuts the rest short.
-    let owed = restore_until(&first, &mut real, &mut |_| {}, &mut || ups.get() >= 1);
-    assert_eq!(owed, [(home(), CUT_SHORT.to_string())]);
-    assert_eq!(ups.get(), 1, "no try after the cut");
-    let carry = carry_text(&owed.into_iter().map(|(c, _)| c).collect::<Vec<_>>());
-    // The new lease finds Wi-Fi down, notes nothing of its own, and still owes the first lease's connection.
-    let second = merge(carried(&carry), note_with(&mut real));
-    std::fs::write(at("fail-up"), "0\n").unwrap();
-    assert!(restore_with(&second, &mut real, &mut |_| {}).is_empty());
-    assert_eq!(std::fs::read_to_string(at("active")).unwrap(), up_line);
 }

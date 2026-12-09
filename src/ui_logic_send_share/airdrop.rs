@@ -17,7 +17,7 @@ pub const RECEIVE_PORT: u16 = 8770;
 pub const TIMEOUT_EXPIRED: i32 = 124;
 // Sample input: `owly: the radio went down: expired`, the line `owly radio up --for` prints, exiting 1, when its lease ends on time.
 pub const RADIO_EXPIRED: &str = "owly: the radio went down: expired";
-// owlyd gives Wi-Fi back before `owly radio up` exits; the receiver outlives the window by this much, so it never stops the radio mid-handback.
+// This pad covers typical give-back time. After owly exits, the handback defers SIGTERM until restore finishes.
 pub const HANDBACK_SECS: u64 = 120;
 
 // What `owly doctor` says about this computer's Wi-Fi, in the order the page words it.

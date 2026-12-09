@@ -1,25 +1,31 @@
 //! Runs the AirDrop radio, restores Wi-Fi after owly exits, and can finish after the window closes.
 use flea::ui_logic_send_share::{airdrop_ask, airdrop_wifi};
-use std::io::{BufRead, BufReader, Write};
-use std::os::unix::process::ExitStatusExt;
+use std::fs::{self, File, OpenOptions};
+use std::io::{self, BufRead, BufReader, Read, Seek, Write};
+use std::os::fd::AsFd;
+use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
+use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 use std::time::Duration;
 
 pub const FLAG: &str = "--airdrop-radio";
+const RECOVER: &str = "--airdrop-wifi-recover";
 const SIGHUP: i32 = 1;
 const SIGINT: i32 = 2;
 const SIGTERM: i32 = 15;
 // A shell's status for a program that could not run.
 const NOT_RUN: i32 = 127;
+const SIGNAL_EXIT_BASE: i32 = 128;
 // The card's id, kept for the next lease, which closes the card if it still shows.
 const CARD_FILE: &str = "flea-airdrop-wifi-card";
-// Flea sends SIGUSR1 when Receiving goes On during the give-back; the Wi-Fi still owed goes to the next lease in CARRY_FILE.
+// Receiving On asks the handback to leave its remaining Wi-Fi work to the replacement.
 const SIGUSR1: i32 = 10;
 const CARRY_FILE: &str = "flea-airdrop-wifi-carry";
-// The next lease starts as soon as this run exits; a carry older than this belonged to a lease that never started.
-const CARRY_FRESH: Duration = Duration::from_secs(60);
+const HANDBACK_LOCK: &str = "flea-airdrop-wifi-lock";
+// A replacement starts as soon as the old run exits. Give it time to take the carry before recovering it.
+const RECOVERY_DELAY: Duration = Duration::from_secs(5);
 
 // owly's pid while it runs; a stop that comes before owly does waits in PENDING and ends the run before it starts.
 static CHILD: AtomicI32 = AtomicI32::new(0);
@@ -58,10 +64,20 @@ pub fn argv(exe: &str, body: &str, radio: Vec<String>) -> Vec<String> {
 
 // main's first look: the exit status when this process is a handback, None otherwise.
 pub fn dispatch(words: &[String]) -> Option<i32> {
+    dispatch_with(words, Path::new("/proc/self/exe"))
+}
+
+fn dispatch_with(words: &[String], exe: &Path) -> Option<i32> {
     match words {
         [flag, body, dash, radio @ ..] if flag == FLAG && dash == "--" && !radio.is_empty() => {
-            Some(run(body, radio))
+            Some(run(body, radio, exe))
         }
+        [flag, body] if flag == RECOVER => {
+            stop_signals();
+            recover(body);
+            Some(0)
+        }
+        [flag, ..] if flag == RECOVER => Some(2),
         [flag, ..] if flag == FLAG => {
             let _ = writeln!(
                 std::io::stderr(),
@@ -73,60 +89,149 @@ pub fn dispatch(words: &[String]) -> Option<i32> {
     }
 }
 
-fn run(body: &str, radio: &[String]) -> i32 {
+fn stop_signals() {
     for signum in [SIGTERM, SIGINT, SIGHUP] {
         // SAFETY: on_signal is an extern "C" fn(i32) doing only async-signal-safe work.
         unsafe { signal(signum, on_signal as *const () as usize) };
     }
+}
+
+fn run(body: &str, radio: &[String], exe: &Path) -> i32 {
+    stop_signals();
     // SAFETY: on_cut is an extern "C" fn(i32) that only stores to an atomic.
     unsafe { signal(SIGUSR1, on_cut as *const () as usize) };
     let runtime = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from);
+    // Keep starts and delayed restores serialized even after the window releases its radio lock.
+    let locked = runtime.as_deref().and_then(|dir| handback_lock(dir).ok());
     let card = runtime.as_ref().map(|dir| dir.join(CARD_FILE));
-    let carry = runtime.as_ref().map(|dir| dir.join(CARRY_FILE));
+    let carry = runtime
+        .as_ref()
+        .filter(|_| locked.is_some())
+        .map(|dir| dir.join(CARRY_FILE));
     if let Some(card) = &card {
         close_card(card);
     }
-    // A lease that cut the last give-back short owes the Wi-Fi from before that lease, not the down state it finds.
+    // A replacement owes the Wi-Fi from before the previous lease as well as any it finds up.
     let carried = carry.as_deref().map(take_carry).unwrap_or_default();
     let noted = airdrop_wifi::merge(carried, airdrop_wifi::note());
-    let (code, warned) = owly(radio);
+    let (code, warned) = owly(radio, &mut io::stderr());
     let give_back = airdrop_wifi::merge(noted, warned);
-    let failed = airdrop_wifi::restore(&give_back, &mut || CUT.load(Ordering::SeqCst));
-    if CUT.load(Ordering::SeqCst) {
-        let owed: Vec<_> = failed
-            .into_iter()
-            .map(|(connection, _)| connection)
-            .collect();
-        if let Some(carry) = carry.as_ref().filter(|_| !owed.is_empty()) {
-            let _ = std::fs::write(carry, airdrop_wifi::carry_text(&owed));
+    let mut cut = || carry.is_some() && CUT.load(Ordering::SeqCst);
+    let failed = airdrop_wifi::restore(&give_back, &mut cut);
+    if failed.is_empty() {
+        return code;
+    }
+    if let Some(carry) = carry.as_deref().filter(|_| cut()) {
+        let owed: Vec<_> = failed.into_iter().map(|(c, _)| c).collect();
+        if leave_carry(carry, &owed, body, exe).is_ok() {
+            return code;
         }
-    } else if !failed.is_empty() {
+        finish_restore(&owed, body, card.as_deref());
+    } else {
         show_card(body, card.as_deref());
     }
     code
 }
 
-// What the cut-short give-back before this lease still owed, read once; a file older than CARRY_FRESH is dropped.
+fn handback_lock(runtime: &Path) -> io::Result<File> {
+    let file = OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .mode(0o600)
+        .open(runtime.join(HANDBACK_LOCK))?;
+    file.lock()?;
+    Ok(file)
+}
+
+// Read once under the handback lock, held by either the replacement or the recovery process.
 fn take_carry(path: &Path) -> Vec<airdrop_wifi::Connection> {
-    let fresh = std::fs::metadata(path)
-        .and_then(|meta| meta.modified())
-        .ok()
-        .and_then(|at| at.elapsed().ok())
-        .is_some_and(|age| age < CARRY_FRESH);
-    let text = std::fs::read_to_string(path).unwrap_or_default();
-    let _ = std::fs::remove_file(path);
-    if fresh {
-        airdrop_wifi::carried(&text)
-    } else {
-        Vec::new()
+    let Ok(text) = fs::read_to_string(path) else {
+        return Vec::new();
+    };
+    let _ = fs::remove_file(path);
+    airdrop_wifi::carried(&text)
+}
+
+// The recovery process holds this inode alive, so it can distinguish its carry from any later lease's.
+fn leave_carry(
+    path: &Path,
+    owed: &[airdrop_wifi::Connection],
+    body: &str,
+    exe: &Path,
+) -> io::Result<()> {
+    let mut ticket = OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(path)?;
+    let started = ticket
+        .write_all(airdrop_wifi::carry_text(owed).as_bytes())
+        .and_then(|()| {
+            Command::new(exe)
+                .args([RECOVER, body])
+                .process_group(0)
+                .stdin(Stdio::from(ticket))
+                .stderr(Stdio::null())
+                .spawn()
+        });
+    if started.is_err() {
+        let _ = fs::remove_file(path);
+    }
+    started.map(|_| ())
+}
+
+fn recover(body: &str) {
+    let Some(runtime) = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from) else {
+        return;
+    };
+    let Ok(ticket) = io::stdin().as_fd().try_clone_to_owned() else {
+        return;
+    };
+    let mut ticket = File::from(ticket);
+    let Ok(identity) = ticket.metadata() else {
+        return;
+    };
+    let carry = runtime.join(CARRY_FILE);
+    let unclaimed = || {
+        fs::metadata(&carry)
+            .is_ok_and(|meta| (meta.dev(), meta.ino()) == (identity.dev(), identity.ino()))
+    };
+    std::thread::sleep(RECOVERY_DELAY);
+    if !unclaimed() {
+        return;
+    }
+    let Ok(_locked) = handback_lock(&runtime) else {
+        return;
+    };
+    let mut text = String::new();
+    if unclaimed()
+        && ticket
+            .rewind()
+            .and_then(|()| ticket.read_to_string(&mut text))
+            .is_ok()
+    {
+        let _ = fs::remove_file(carry);
+        finish_restore(
+            &airdrop_wifi::carried(&text),
+            body,
+            Some(&runtime.join(CARD_FILE)),
+        );
+    }
+}
+
+fn finish_restore(owed: &[airdrop_wifi::Connection], body: &str, card: Option<&Path>) {
+    if !airdrop_wifi::restore(owed, &mut || false).is_empty() {
+        show_card(body, card);
     }
 }
 
 // owly's exit status, a signal's as a shell gives it, and the connections owly's own warning said it left down.
-pub(super) fn owly(radio: &[String]) -> (i32, Vec<airdrop_wifi::Connection>) {
+fn owly(radio: &[String], stderr_out: &mut impl Write) -> (i32, Vec<airdrop_wifi::Connection>) {
     let pending = PENDING.swap(0, Ordering::SeqCst);
     if pending != 0 {
-        return (128 + pending, Vec::new());
+        return (SIGNAL_EXIT_BASE + pending, Vec::new());
     }
     let spawned = Command::new(&radio[0])
         .args(&radio[1..])
@@ -138,7 +243,7 @@ pub(super) fn owly(radio: &[String]) -> (i32, Vec<airdrop_wifi::Connection>) {
         Ok(child) => child,
         Err(error) => {
             // Said like owly's own error line, so the window names the program and why.
-            let _ = writeln!(std::io::stderr(), "owly: {}: {error}", radio[0]);
+            let _ = writeln!(stderr_out, "owly: {}: {error}", radio[0]);
             return (NOT_RUN, Vec::new());
         }
     };
@@ -154,7 +259,7 @@ pub(super) fn owly(radio: &[String]) -> (i32, Vec<airdrop_wifi::Connection>) {
         // Each line goes on to the window; a window gone takes the line, never owly's run or the handback.
         for line in BufReader::new(stderr).lines().map_while(Result::ok) {
             warned.extend(airdrop_wifi::warned(&line));
-            let _ = writeln!(std::io::stderr(), "{line}");
+            let _ = writeln!(stderr_out, "{line}");
         }
     }
     // owly closed stderr on its way out; once reaped its pid may name another process, so no stop goes to it after.
@@ -162,12 +267,13 @@ pub(super) fn owly(radio: &[String]) -> (i32, Vec<airdrop_wifi::Connection>) {
     let code = match child.wait() {
         Ok(status) => status
             .code()
-            .unwrap_or_else(|| 128 + status.signal().unwrap_or(0)),
+            .unwrap_or_else(|| SIGNAL_EXIT_BASE + status.signal().unwrap_or(0)),
         Err(_) => NOT_RUN,
     };
     (code, warned)
 }
 
+// Sample input from the card file: "42\n".
 fn close_card(card: &Path) {
     let id = std::fs::read_to_string(card).ok();
     let _ = std::fs::remove_file(card);
@@ -176,6 +282,7 @@ fn close_card(card: &Path) {
     }
 }
 
+// Sample input from notify-send stdout: "42\n".
 fn show_card(body: &str, card: Option<&Path>) {
     let shown = airdrop_wifi::call(&airdrop_wifi::lost_argv(body));
     let id = shown
