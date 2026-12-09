@@ -223,17 +223,20 @@ pub(super) fn settings(env: &Env, id: &str) {
     let Ok(found) = plugins::find(env, id) else {
         return;
     };
-    let manifest = &found.plugin.manifest;
-    if !found.plugin.enabled
-        || found.plugin.failure.is_some()
-        || found.folder.is_none()
-        || manifest.kinds.iter().all(|kind| kind == "previewer")
-    {
+    if !found.plugin.enabled || found.plugin.failure.is_some() {
+        stop(env, id);
         return;
     }
-    let result = session(env, &found).and_then(|runtime| {
+    let manifest = &found.plugin.manifest;
+    if found.folder.is_none() || manifest.kinds.iter().all(|kind| kind == "previewer") {
+        return;
+    }
+    let Ok(runtime) = session(env, &found) else {
+        return;
+    };
+    let result = hello(env, manifest).and_then(|hello| {
         runtime
-            .update_settings(hello(env, manifest)?)
+            .update_settings(hello)
             .map_err(|e| start_failure(manifest, e))
     });
     if let Err(error) = result {

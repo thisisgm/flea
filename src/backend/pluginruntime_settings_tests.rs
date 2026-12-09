@@ -8,6 +8,9 @@ use flea::ui_logic_plugin_settings::{
     store,
     wire::{Listing, Outcome},
 };
+use std::fs;
+use std::os::unix::fs::PermissionsExt;
+use std::path::PathBuf;
 
 const ID: &str = "example.settings-hook";
 
@@ -20,16 +23,47 @@ fn set(env: &Env, value: u8) -> (Option<Outcome>, Listing) {
     )
 }
 
+fn settings_plugin(dir: &TestDir, env: &Env) -> PathBuf {
+    let source = format!(
+        "#!/bin/sh\necho $$ >> '{0}/starts'\nwhile IFS= read -r line; do\nprintf '%s\\n' \"$line\" >> '{0}/messages'\ncase $line in\n*'\"op\":\"hello\"'*) echo '{{\"op\":\"ready\"}}';;\n*'\"op\":\"settings\"'*|*'\"op\":\"run\"'*) echo '{{\"op\":\"done\"}}';;\n*) exit 1;;\nesac\ndone\n",
+        dir.path().display(),
+    );
+    let folder = plugin(dir, &format!("config/flea/plugins/{ID}"), ID, &source);
+    write(env, &store::enable_patch(ID, true)).unwrap();
+    folder.join("bin/run")
+}
+
+fn run(env: &Env) {
+    let lines = super::super::plugins::handle(
+        &format!(
+            r#"{{"c":"plugins","op":"runtime","id":3,"plugin":"{ID}","request":{{"op":"run","action":"go","paths":[]}}}}"#
+        ),
+        env,
+    );
+    let reply = jsondoc::parse(&lines[0]).unwrap();
+    assert_eq!(
+        reply.get("ok").and_then(Json::as_bool),
+        Some(true),
+        "{reply:?}"
+    );
+}
+
+fn latest_hello_setting(dir: &TestDir) -> Json {
+    let received = fs::read_to_string(dir.join("messages")).unwrap();
+    let hello = received
+        .lines()
+        .rev()
+        .map(|line| jsondoc::parse(line).unwrap())
+        .find(|message| message.get("op").and_then(Json::as_str) == Some("hello"))
+        .unwrap();
+    hello.get("settings").unwrap().get("n").unwrap().clone()
+}
+
 #[test]
 fn plugin_settings_starts_an_idle_enabled_plugin_and_delivers_after_ready() {
     let dir = TestDir::new("plugin-settings-idle");
     let env = env(&dir);
-    let source = format!(
-        "#!/bin/sh\necho $$ >> '{0}/starts'\nwhile IFS= read -r line; do\nprintf '%s\\n' \"$line\" >> '{0}/messages'\ncase $line in\n*'\"op\":\"hello\"'*) echo '{{\"op\":\"ready\"}}';;\n*'\"op\":\"settings\"'*) echo '{{\"op\":\"done\"}}';;\n*) exit 1;;\nesac\ndone\n",
-        dir.path().display(),
-    );
-    plugin(&dir, &format!("config/flea/plugins/{ID}"), ID, &source);
-    write(&env, &store::enable_patch(ID, true)).unwrap();
+    settings_plugin(&dir, &env);
 
     let (outcome, listing) = set(&env, 99);
     assert_eq!(code(outcome), "");
@@ -71,11 +105,39 @@ fn plugin_settings_starts_an_idle_enabled_plugin_and_delivers_after_ready() {
         updated.get("settings").unwrap().get("n"),
         Some(&Json::Num("7".into()))
     );
+    run(&env);
     super::super::pluginruntime::stop(&env, ID);
+    assert_eq!(latest_hello_setting(&dir), Json::Num("7".into()));
 }
 
 #[test]
-fn plugin_settings_skips_disabled_failed_and_previewer_only_plugins() {
+fn plugin_settings_evicts_a_live_runtime_when_its_entry_loses_execute_permission() {
+    let dir = TestDir::new("plugin-settings-entry");
+    let env = env(&dir);
+    let entry = settings_plugin(&dir, &env);
+    run(&env);
+    assert_eq!(latest_hello_setting(&dir), Json::Num("3".into()));
+
+    let permissions = fs::metadata(&entry).unwrap().permissions();
+    fs::set_permissions(
+        &entry,
+        fs::Permissions::from_mode(permissions.mode() & !0o111),
+    )
+    .unwrap();
+    let (outcome, listing) = set(&env, 7);
+    assert_eq!(code(outcome), "");
+    let found = get(&listing, ID);
+    assert_eq!(found.failure.as_ref().map(|error| error.code), Some("exec"));
+    assert_eq!(found.settings, [("n".into(), Value::Int(7))]);
+
+    fs::set_permissions(&entry, permissions).unwrap();
+    run(&env);
+    super::super::pluginruntime::stop(&env, ID);
+    assert_eq!(latest_hello_setting(&dir), Json::Num("7".into()));
+}
+
+#[test]
+fn plugin_settings_skips_disabled_failed_builtin_and_previewer_only_plugins() {
     for case in ["disabled", "failed", "previewer"] {
         let dir = TestDir::new("plugin-settings-excluded");
         let env = env(&dir);
@@ -121,6 +183,19 @@ fn plugin_settings_skips_disabled_failed_and_previewer_only_plugins() {
         );
         assert!(!dir.join("started").exists(), "{case}");
     }
+
+    let dir = TestDir::new("plugin-settings-builtin");
+    let env = env(&dir);
+    write(&env, &store::enable_patch("flea.shelf", true)).unwrap();
+    let (outcome, listing) = ask(
+        &env,
+        r#"{"c":"plugins","op":"set","id":2,"plugin":"flea.shelf","key":"rail","value":"left"}"#,
+    );
+    assert_eq!(code(outcome), "");
+    let shelf = get(&listing, "flea.shelf");
+    assert!(shelf.enabled);
+    assert!(shelf.failure.is_none());
+    assert_eq!(shelf.shelf.as_ref().unwrap().rail, "left");
 }
 
 #[test]
