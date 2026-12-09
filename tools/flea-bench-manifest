@@ -301,6 +301,12 @@ if runs_here strata || runs_here strata-stable || runs_here strata-nightly; then
   { runs_here strata || runs_here strata-stable; } && runs_here strata-nightly \
     || { echo "flea-bench-manifest: a run with Strata names both the stable and the nightly row" >&2; exit 1; }
 fi
+if runs_here folio; then
+  FOLIO_BIN=$(python3 -B "$HARNESS_DIR/flea_bench_folio.py" binary) || exit 1
+  if [ -n "$FOLIO_BIN" ]; then
+    folio_row=$(python3 -B "$HARNESS_DIR/flea_bench_folio.py" row "$FOLIO_BIN" gui) || exit 1
+  fi
+fi
 mkdir -p "$(dirname "$OUT")" || exit 1
 : > "$OUT" || exit 1
 
@@ -466,9 +472,16 @@ else
 fi
 say ""
 
+if runs_here folio && [ -n "$FOLIO_BIN" ]; then
+  folio_view=${FOLIO_VIEW:-list}
+  [ -n "${FOLIO_VIEW:-}" ] || [ "${DROP_THUMBS:-no}" != yes ] || folio_view=grid
+  say "- Folio view: $folio_view (private configuration and sharp cache)"
+  say ""
+fi
 say "## Entrants"
 say ""
 say '```'
+peer_rows=()
 for row in "${ENTRANT_ROWS[@]}"; do
   IFS='|' read -r id kind comm <<< "$row"
   # A row grepped out of the bench arrives indented where one expanded from the array does not, and
@@ -477,6 +490,18 @@ for row in "${ENTRANT_ROWS[@]}"; do
   kind=${kind//[[:space:]]/}
   comm=${comm//[[:space:]]/}
   [ -n "${id:-}" ] || continue
+  if runs_here "$id"; then
+    case $id in
+      flea|flea-tui) peer_path=$FLEA_BIN ;;
+      flea-anchor|flea-tui-anchor) peer_path=${ANCHOR_BIN:-} ;;
+      folio) peer_path=$FOLIO_BIN ;;
+      strata|strata-stable) peer_path=$STRATA_BIN ;;
+      strata-nightly) peer_path=${STRATA_NIGHTLY_BIN:-} ;;
+      strata-nightly-channel) peer_path=${STRATA_NIGHTLY_CHANNEL_BIN:-} ;;
+      *) peer_path=$(command -v "$comm" 2>/dev/null) ;;
+    esac
+    [ -z "$peer_path" ] || peer_rows+=("$id"$'\t'"$peer_path")
+  fi
   if [ -n "${B5_RIVAL_MANIFEST:-}" ]; then
     binary=
     case $id in
@@ -490,6 +515,15 @@ for row in "${ENTRANT_ROWS[@]}"; do
     esac
   fi
   case $id in
+    folio)
+      if ! runs_here folio; then
+        printf '%-10s %-4s NOT RUN\n' "$id" "$kind" >> "$OUT"
+      elif [ -n "${folio_row:-}" ]; then
+        say "$folio_row"
+      else
+        printf '%-10s %-4s NOT INSTALLED\n' "$id" "$kind" >> "$OUT"
+      fi
+      ;;
     flea|flea-tui|flea-anchor|flea-tui-anchor)
       # flea-tui is the arm's own binary run with --tui and flea-anchor the anchor arm, never the installed package.
       repo=$FLEA_REPO bin=$FLEA_BIN
@@ -578,6 +612,8 @@ for row in "${ENTRANT_ROWS[@]}"; do
   esac
 done
 say '```'
+say ""
+printf '%s\n' "${peer_rows[@]}" | python3 -B "$HARNESS_DIR/flea_bench_freshness.py" "$UPGRADE_STALE_HOURS" >> "$OUT" || exit 1
 say ""
 if [ -n "${BUILD_IDENTITIES:-}" ]; then
   say ""

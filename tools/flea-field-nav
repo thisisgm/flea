@@ -107,6 +107,14 @@ NAV = {
                       "back": "keys.toml:349-350 [[code]] Backspace parent (h parents too)",
                       "preview": "keys.toml:370-371 [[code]] Space preview",
                       "views": "keys.toml:158-180 preset default ctrl-1/2/3; GPUI dual layout in crates/flea-gui/src/dual/"}),
+    "folio": dict(cls="folio", cursor=["down"], enter=["enter"], back=["alt", "left"],
+                  preview_quicklook=["space"], preview_pane=[], preview_class="folio-preview",
+                  views={"columns": "ctrl-1", "list": "ctrl-2", "grid": "ctrl-3"},
+                  src={"cursor": "folio/src/Selecting.qml Down moves selection",
+                       "enter": "folio/src/Selecting.qml Return activates selection",
+                       "back": "folio/src/FolderPane.qml Alt+Left goes back",
+                       "preview": "folio/src/FolderPane.qml Space opens the folio-preview child",
+                       "views": "folio/src/FolderPane.qml Ctrl+1/2/3 selects columns/list/grid"}),
     "strata": dict(cls="io.github.lgse.Strata", cursor=["down"], enter=["enter"], back=["alt", "left"],
                    preview_quicklook=["i"], preview_pane=[],
                    views={"default": "single browser; Columns mode exists, switch key owed"},
@@ -497,6 +505,12 @@ def ensure_pane_panel(keys, rec, entrant):
                        "so the pane walk is refused" % (was, now))
 
 
+def preview_client(proc, cls):
+    owned = S.descendants(proc.pid) - {proc.pid}
+    return next((win for win in S.clients() if win.get("class") == cls
+                 and win.get("pid") in owned and win.get("mapped", True)), None)
+
+
 def run_preview(arm, fixture, ctx, keys, view, mode, kinds, opts, table=None):
     """One row per preview kind, or a no feature row where the entrant has no preview; table names the kind to file pairs."""
     if mode == "none":
@@ -506,6 +520,7 @@ def run_preview(arm, fixture, ctx, keys, view, mode, kinds, opts, table=None):
     if mode == "quicklook" and not NAV[arm["entrant"]]["preview_quicklook"]:
         raise RuntimeError("no quicklook key for %s, so the quicklook preview cannot open" % arm["entrant"])
     files = sorted(os.listdir(fixture))
+    child_class = NAV[arm["entrant"]].get("preview_class") if mode == "quicklook" else None
     proc, rec = None, None
     try:
         proc, win = launch(arm, fixture, ctx)
@@ -523,6 +538,10 @@ def run_preview(arm, fixture, ctx, keys, view, mode, kinds, opts, table=None):
                 continue
             pane = mode == "pane"
             region, masks, whole = content_region(arm["entrant"], win, pane)
+            if child_class:
+                mon = S.monitor()
+                whole = region = (0, 0, mon["width"], mon["height"])
+                masks = [(0, 0, mon["width"], BAR_STRIP)]
             dump_dir = os.path.join(ctx["out_dir"], "dump-%s-%s" % (arm["id"], opts["tag"]))
             os.makedirs(dump_dir, exist_ok=True)
             rec = S.Recorder(ctx["rec_bin"], region, masks, os.path.join(dump_dir, "d"), whole)
@@ -548,8 +567,15 @@ def run_preview(arm, fixture, ctx, keys, view, mode, kinds, opts, table=None):
                     keys.chord("down")
                     time.sleep(PREVIEW_FAST_STEP_S)
                 time.sleep(PREVIEW_STEP_S)
+                if child_class:
+                    rec.wait_quiet(MAP_QUIET_NS, time.monotonic_ns(), MAP_QUIET_CAP_NS)
                 t_key = keys.chord(*NAV[arm["entrant"]]["preview_quicklook"])
             rec.wait_quiet(NAV_QUIET_NS, t_key, NAV_CAP_NS)
+            child = None
+            if child_class:
+                child = preview_client(proc, child_class)
+                if child is None:
+                    raise RuntimeError("Quick Look did not map an owned " + child_class + " window")
             cols = S.search_columns(rec.snapshot(), [t_key], time.monotonic_ns(),
                                     NAV_QUIET_NS, NAV_CAP_NS)
             row = {"arm": arm["id"], "entrant": arm["entrant"], "view": view,
@@ -559,8 +585,14 @@ def run_preview(arm, fixture, ctx, keys, view, mode, kinds, opts, table=None):
                 row["evidence"] = dump_evidence(rec, region, masks, whole, ctx["out_dir"],
                                                 "%s-%s-preview-%s" % (arm["id"], opts["tag"], kind))
             if not pane:
+                if child:
+                    S.focus_window(child["address"])
                 keys.chord("esc")
                 time.sleep(FOCUS_IDLE_S)
+                if child:
+                    if preview_client(proc, child_class):
+                        raise RuntimeError("Escape did not close " + child_class)
+                    S.focus_window(win["address"])
             rows.append(row)
             rec.stop()
             rec = None
@@ -710,14 +742,15 @@ def make_ctx(out_dir):
 
 
 def arm_view(arm):
-    return arm.get("view", "list") if arm["entrant"] == "flea" else "default"
+    return arm.get("view", "list") if arm["entrant"] in ("flea", "folio") else "default"
 
 
 def check_arm_view(arm):
-    """Refuse a flea arm naming a view outside the key table; other entrants always run default."""
-    if arm["entrant"] == "flea" and arm_view(arm) not in NAV["flea"]["views"]:
+    """Validate the view of entrants with an isolated view setting."""
+    entrant = arm["entrant"]
+    if entrant in ("flea", "folio") and arm_view(arm) not in NAV[entrant]["views"]:
         raise SystemExit("arm %s wants view %s, the key table names %s"
-                         % (arm.get("id"), arm.get("view"), sorted(NAV["flea"]["views"])))
+                         % (arm.get("id"), arm.get("view"), sorted(NAV[entrant]["views"])))
 
 
 def preview_default(entrant):
@@ -1431,6 +1464,7 @@ def preflight():
         print("%-8s %-12s %s" % ("ok" if good else "MISSING", "strata", sbin))
     except SystemExit as e:
         print("MISSING   strata %s" % e)
+    S.folio_preflight()
     sock = os.environ.get("YDOTOOL_SOCKET") or os.path.join(os.environ.get("XDG_RUNTIME_DIR", ""), ".ydotool_socket")
     print("%-8s %-12s %s" % ("ok" if os.path.exists(sock) else "MISSING", "ydotool socket", sock))
     return 0
@@ -1451,6 +1485,8 @@ def explore(argv):
     check_arm_view(arm)
     if flea:
         S.UI_TOKENS.append(flea + "/ui")
+    if ent == "folio":
+        S.arm_identity(arm)
     S.require_idle()
     ctx = make_ctx(out)
     keys = ctx["keys"]

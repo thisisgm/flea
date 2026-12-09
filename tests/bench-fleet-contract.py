@@ -17,7 +17,7 @@ TOOL = Path.cwd() / "tools/flea-bench-fleet"
 NOW = "2026-10-24T12:00:00Z"
 ALIASES = ("flea-candidate", "flea-0.3.12", "strata-stable", "strata-nightly", "dolphin", "nautilus",
            "nemo", "thunar", "krusader", "pcmanfm", "yazi", "mc", "broot", "nnn", "lf", "ranger",
-           "xplr", "superfile", "fsearch-nd", "fff-bare", "fff-rich", "fsearch")
+           "xplr", "superfile", "fsearch-nd", "fff-bare", "fff-rich", "fsearch", "folio")
 count = 0
 
 
@@ -93,6 +93,10 @@ def entrant(alias):
            "thumbnailers": {"policy": "external", "packages": ["thumbnailer"]},
            "latest": {"channel": kind, "version": version, "checked_at": "2026-10-24T11:00:00Z",
                       "url": "https://example.org/releases", "evidence": evidence}}
+    if alias == "folio":
+        row["source"]["url"] = row["package"]["url"] = "https://github.com/omacom/folio"
+        row["version_args"] = []
+        row["version_stdout"] = f"{binary} is owned by folio {row['package']['version']}"
     if alias.startswith("strata-"):
         row["package"]["method"] = "release-archive"
         row["artifact"] = artifact(row)
@@ -107,6 +111,8 @@ CAPTURE["captured_at"] = "2026-10-24T11:30:00Z"
 for row in CAPTURE["entrants"]:
     row["probe"] = {"argv": [row["binary"]["path"], "--version"], "exit": 0,
                     "stdout": row["version_stdout"] + "\n", "stderr": ""}
+    if row["alias"] == "folio":
+        row["probe"]["argv"] = ["pacman", "-Qo", "--", row["binary"]["path"]]
 
 
 def run(label, inventory=None, capture=None, error=None, groups=None):
@@ -130,9 +136,10 @@ def run(label, inventory=None, capture=None, error=None, groups=None):
         assert len(report["entrants"]) == 6 and not report["errors"], report
     else:
         assert report["complete_fleet"], report
-        assert len(report["entrants"]) == 22 and not report["errors"], report
+        assert len(report["entrants"]) == 23 and not report["errors"], report
         assert "krusader" in report["rosters"]["B1"] and "pcmanfm" in report["rosters"]["field"]
         assert {"krusader", "pcmanfm"} <= set(report["rosters"]["B7"])
+        assert all("folio" in report["rosters"][name] for name in ("B1", "field", "B7"))
         assert report["entrants"][2]["source"]["build_commit"] != report["entrants"][2]["source"]["tag_commit"]
     count += 1
     print("PASS bench-fleet-contract: " + label)
@@ -146,6 +153,53 @@ def change_both(index, field, value):
 
 
 run("full roster, separate signed source and peeled tag, no entrant execution")
+folio = ALIASES.index("folio")
+package = INVENTORY["entrants"][folio]["package"]
+inv, cap = change_both(folio, "package", {**package, "url": "https://github.com/toolstack/folio"})
+run("Folio rejects colliding package URL", inv, cap, "expected omacom/folio")
+inv, cap = change_both(folio, "version_args", ["--version"])
+run("packaged Folio has no executable version flag", inv, cap, "Folio has no executable version flag")
+
+developer_binary = write("folio-dev", b"#!/bin/sh\nexit 89\n# development build\n")
+developer_binary.chmod(0o700)
+inv, cap = change_both(folio, "binary", identity(developer_binary))
+run("Folio ownership output must name the bench binary", inv, cap, "Folio package ownership does not match its binary")
+for data in (inv, cap):
+    data["entrants"][folio]["version_stdout"] = f"{developer_binary} is owned by folio {package['version']}"
+probe = cap["entrants"][folio]["probe"]
+probe.update(argv=["pacman", "-Qo", "--", str(developer_binary)], exit=1, stdout="",
+             stderr=f"error: No package owns {developer_binary}")
+run("installed Folio package cannot vouch for an unowned executable", inv, cap, "version command failed")
+for data in (inv, cap):
+    data["entrants"][folio]["version_stdout"] = "folio " + package["version"]
+probe.update(argv=["pacman", "-Q", "--", "folio"], exit=0,
+             stdout=cap["entrants"][folio]["version_stdout"], stderr="")
+run("Folio rejects a package version receipt without ownership", inv, cap, "Folio package ownership does not match its binary")
+
+inv, cap = change_both(folio, "package", {**package, "method": "source-build"})
+for data in (inv, cap):
+    row = data["entrants"][folio]
+    row["source"]["checkout"] = str(ROOT)
+    row["version_stdout"] = "v" + row["version"]
+probe = cap["entrants"][folio]["probe"]
+probe.update(argv=["git", "-C", str(ROOT), "describe", "--tags", "--always", "--dirty"],
+             stdout=cap["entrants"][folio]["version_stdout"])
+run("Folio accepts a clean source git describe receipt", inv, cap)
+probe["argv"] = [cap["entrants"][folio]["binary"]["path"], "--version"]
+run("Folio rejects a capture running the executable with --version", inv, cap, "version command mismatch")
+probe["argv"] = ["git", "-C", str(ROOT), "describe", "--tags", "--always"]
+run("Folio rejects a source git describe probe without --dirty", inv, cap, "version command mismatch")
+probe["argv"] = ["git", "-C", str(ROOT), "describe", "--tags", "--always", "--dirty"]
+probe["stdout"] += "-dirty"
+run("Folio refuses a dirty checkout against a clean version", inv, cap, "actual version output mismatch")
+for data in (inv, cap):
+    data["entrants"][folio]["version_stdout"] = probe["stdout"]
+run("Folio accepts a dirty checkout its inventory records as dirty", inv, cap)
+probe["stdout"] = cap["entrants"][folio]["version_stdout"]
+for data in (inv, cap):
+    data["entrants"][folio]["version_args"] = ["--version"]
+run("source Folio has no executable version flag", inv, cap, "Folio has no executable version flag")
+
 source = {**INVENTORY["entrants"][4]["source"], "tag": "release-1.1.0", "tag_version": "1.1.0"}
 inv, cap = change_both(4, "source", source)
 run("explicit upstream tag/version mapping for nonstandard tag names", inv, cap)

@@ -11,7 +11,7 @@ pub use events::{follow, start, stop};
 
 /// The Hyprland tag Omarchy's transparency hotkey sets; Omarchy's own rule then draws the window at its Transparent opacity.
 pub const TAG: &str = "transparent";
-/// The Hyprland rule that gives Flea Nautilus's Glassy opacity; one name, so a later pass updates or disables it.
+/// The Hyprland rule that controls Flea's Glassy opacity; one name, so a later pass updates or disables it.
 pub const RULE: &str = "flea-glassy";
 // The key under [flea] in shell.toml that sets Flea's own background alpha.
 const ALPHA_KEY: &str = "background-alpha";
@@ -168,30 +168,125 @@ pub fn lua_tag(window: &str, tag: &str) -> String {
     format!("hl.dsp.window.tag({{ window = \"{window}\", tag = \"{tag}\" }})")
 }
 
-/// The opacity Omarchy's Glassy toggle gives Nautilus, as (active, inactive); one value sets both, as in Hyprland.
-/// Sample input: `o.window("org\\.gnome\\.Nautilus", { opacity = "0.75 0.75" })`.
-pub fn nautilus_opacity(toggle: &str) -> Option<(f64, f64)> {
-    let unit = |v: &f64| (0. ..=1.).contains(v);
-    toggle
-        .lines()
-        .filter_map(|line| line.split("--").next())
-        .filter(|line| line.contains("Nautilus"))
-        .find_map(|line| {
-            let quoted = line.split_once("opacity")?.1.split('"').nth(1)?;
-            let values: Vec<f64> = quoted
-                .split_whitespace()
-                .map(str::parse)
-                .collect::<Result<_, _>>()
-                .ok()?;
-            match values.as_slice() {
-                [both] if unit(both) => Some((*both, *both)),
-                [active, inactive] if unit(active) && unit(inactive) => Some((*active, *inactive)),
-                _ => None,
-            }
-        })
+#[derive(Debug, PartialEq)]
+pub(super) struct GlassyOpacity {
+    pub preferred: (f64, f64),
+    pub global: Option<(f64, f64)>,
 }
 
-/// The Lua `hyprctl eval` runs: Nautilus's Glassy opacity on every Flea window, or with None that rule disabled until the next reload drops it.
+/// Uses the last Flea match in Omarchy's Glassy toggle, with Nautilus as a fallback.
+// Sample input: `o.window(".*", { opacity = "0.75 0.75" })`.
+pub(super) fn glassy_opacity(toggle: &str) -> Option<GlassyOpacity> {
+    let (mut matched, mut nautilus, mut global) = (None, None, None);
+    let mut comment_end = None::<String>;
+    for mut line in toggle.lines() {
+        if let Some(end) = &comment_end {
+            let Some((_, rest)) = line.split_once(end.as_str()) else {
+                continue;
+            };
+            line = rest;
+            comment_end = None;
+        }
+        if let Some((code, comment)) = line.split_once("--") {
+            line = code;
+            if let Some((level, rest)) = comment.strip_prefix('[').and_then(|s| s.split_once('[')) {
+                if level.bytes().all(|b| b == b'=') {
+                    let end = format!("]{level}]");
+                    if !rest.contains(&end) {
+                        comment_end = Some(end);
+                    }
+                }
+            }
+        }
+        let Some((class, opacity)) = glassy_window_opacity(line.trim()) else {
+            continue;
+        };
+        let class = class
+            .strip_prefix('^')
+            .and_then(|s| s.strip_suffix('$'))
+            .unwrap_or(class);
+        match class {
+            ".*" => {
+                matched = Some(opacity);
+                global = Some(opacity);
+            }
+            "Nautilus" | "org.gnome.Nautilus" | r"org\\.gnome\\.Nautilus" => {
+                nautilus = Some(opacity)
+            }
+            APP_ID | r"com\\.thisisgm\\.flea" => matched = Some(opacity),
+            _ => {}
+        }
+    }
+    Some(GlassyOpacity {
+        preferred: matched.or(nautilus)?,
+        global,
+    })
+}
+
+// Sample input: `"0.75 0.75"`.
+fn quoted(text: &str) -> Option<&str> {
+    ['"', '\'']
+        .into_iter()
+        .find_map(|quote| text.strip_prefix(quote)?.strip_suffix(quote))
+}
+
+// Field separators inside Lua strings and nested tables belong to their values.
+// Sample input: `tag = "+glassy", opacity = "0.75 0.75"`.
+fn rule_fields(table: &str) -> impl Iterator<Item = &str> {
+    let (mut quote, mut escaped, mut depth) = (None, false, 0_u32);
+    table.split(move |ch| {
+        if let Some(end) = quote {
+            if std::mem::take(&mut escaped) {
+                return false;
+            }
+            match ch {
+                '\\' => escaped = true,
+                ch if ch == end => quote = None,
+                _ => {}
+            }
+            return false;
+        }
+        match ch {
+            '"' | '\'' => quote = Some(ch),
+            '{' | '[' | '(' => depth += 1,
+            '}' | ']' | ')' => depth = depth.saturating_sub(1),
+            ',' if depth == 0 => return true,
+            _ => {}
+        }
+        false
+    })
+}
+
+// Reads one o.window call with a literal class and opacity; one value sets active and inactive.
+// Sample input: `o.window("Nautilus", { opacity = "0.75" });`.
+fn glassy_window_opacity(line: &str) -> Option<(&str, (f64, f64))> {
+    let method = line.strip_prefix('o')?.trim_start().strip_prefix('.')?;
+    let args = method
+        .trim_start()
+        .strip_prefix("window")?
+        .trim_start()
+        .strip_prefix('(')?
+        .trim_end_matches(';')
+        .trim_end()
+        .strip_suffix(')')?;
+    let (class, rules) = args.split_once(',')?;
+    let class = quoted(class.trim())?;
+    let fields = rules.trim().strip_prefix('{')?.strip_suffix('}')?;
+    let opacity = rule_fields(fields).find_map(|field| {
+        let (key, value) = field.split_once('=')?;
+        (key.trim() == "opacity")
+            .then(|| quoted(value.trim()))
+            .flatten()
+    })?;
+    let mut values = opacity.split_whitespace().map(str::parse::<f64>);
+    let active = values.next()?.ok()?;
+    let inactive = values.next().transpose().ok()?.unwrap_or(active);
+    let unit = |v: &f64| (0. ..=1.).contains(v);
+    (unit(&active) && unit(&inactive) && values.next().is_none())
+        .then_some((class, (active, inactive)))
+}
+
+/// The Lua `hyprctl eval` runs after the toggle loads, so this rule wins on Flea windows.
 pub fn lua_rule(opacity: Option<(f64, f64)>) -> String {
     match opacity {
         Some((active, inactive)) => format!(
@@ -252,7 +347,9 @@ pub fn rule_step(
     let Some((active, inactive)) = wanted else {
         return (ruled != Some(false)).then_some(None);
     };
-    let off = |seen: f64, want: f64| seen.is_finite() && (seen - want).abs() > 1e-3;
+    let off = |seen: f64, want: f64| {
+        seen.is_finite() && ((want == 1. && seen < 1.) || (seen - want).abs() > 1e-3)
+    };
     windows
         .iter()
         .any(|window| {

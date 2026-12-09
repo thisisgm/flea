@@ -35,6 +35,7 @@ import time
 import traceback
 
 REPO = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO / "tools"))
 SOURCE_SHA = "e6b79c11f45621f80cb0a082f6985ffaa06dec0d"
 SOURCE = "https://github.com/lgse/strata-website/blob/" + SOURCE_SHA
 MARKER = ".flea-test-sandbox"
@@ -45,7 +46,7 @@ LEGACY_VERSION = "0.3.12"
 LEGACY_ANCHOR = "flea-" + LEGACY_VERSION
 GPUI_ANCHOR = "flea-anchor"
 IDS = ("flea", LEGACY_ANCHOR, "strata-stable", "strata-nightly", "strata-nightly-channel", "krusader",
-       "dolphin", "nautilus", "nemo", "thunar")
+       "dolphin", "nautilus", "nemo", "thunar", "folio")
 GPUI_IDS = ("flea", GPUI_ANCHOR, *IDS[2:])
 FLEA_FRONTENDS = {"flea": "gpui", LEGACY_ANCHOR: "qml", GPUI_ANCHOR: "gpui"}
 METHOD = {
@@ -144,13 +145,13 @@ def init(root, args):
     ids = GPUI_IDS if anchor_gui else IDS
     binaries = [args.flea_bin, args.anchor_bin, args.strata_stable, args.strata_nightly,
                 args.strata_nightly_channel,
-                "krusader", "dolphin", "nautilus", "nemo", "thunar"]
+                "krusader", "dolphin", "nautilus", "nemo", "thunar", args.folio_bin]
     entrants = {}
     for ident, binary in zip(ids, binaries):
         frontend = FLEA_FRONTENDS.get(ident)
         entrants[ident] = {"binary": binary, "args": ["--gui"] if frontend else [],
                            "frontend": frontend,
-                           "version_args": ["--version"], "expected_version": "B5_REQUIRED",
+                           "version_args": [] if ident == "folio" else ["--version"], "expected_version": "B5_REQUIRED",
                            "latest_source": "B5_REQUIRED", "latest_checked_utc": "B5_REQUIRED",
                            "upstream_commit": None,
                            "config_seed": None, "setup_keys": [], "navigation_keys": ["ctrl", "l"]}
@@ -181,6 +182,24 @@ def pin_inventory(plan, path):
             spec.update(binary=asset["binary_path"], expected_version=asset["expected_version"],
                         upstream_commit=asset["source_commit"], latest_source=asset["url"],
                         latest_checked_utc=data["date_utc"], archive=asset)
+        elif ident == "folio":
+            from flea_bench_folio import identity as folio_identity
+            package = data["packages"].get(ident)
+            binary = shutil.which(spec["binary"])
+            if not binary and not package:
+                continue
+            info = folio_identity(binary or package["realpath"])
+            if info["version_source"] == "pacman":
+                require(package and Path(binary or package["realpath"]).resolve() == Path(package["realpath"]) and
+                        package["sha256"] == info["sha256"] and package["package"]["rc"] == 0 and
+                        package["owner"]["rc"] == 0 and package["package"]["stdout"] == info["version"],
+                        "Folio package differs from B5 receipt")
+                spec.update(package=package, latest_source="rival inventory: " + info["version"],
+                            latest_checked_utc=data["date_utc"])
+            else:
+                spec.update(folio_src=info["folio_src"], upstream_commit=info["commit"])
+            spec.update(binary=str(Path(binary or package["realpath"]).resolve()), expected_version=info["version"],
+                        folio_sha256=info["sha256"])
         elif ident not in FLEA_FRONTENDS:
             package = data["packages"][ident]
             require(package["package"]["rc"] == 0 and package["owner"]["rc"] == 0,
@@ -341,7 +360,7 @@ PLAN_FIELDS = (("runs", lambda value: type(value) is int and value >= 3, "an int
                ("method", lambda value: value == METHOD, "the harness METHOD"),
                ("before_trial", texts, "a list of strings"),
                ("cache_state", lambda value: type(value) is str, "a string"),
-               ("entrants", lambda value: type(value) is dict and tuple(value) in (IDS, GPUI_IDS), "every entrant in the declared order"))
+               ("entrants", lambda value: type(value) is dict and tuple(value) in (IDS, GPUI_IDS, IDS[:-1], GPUI_IDS[:-1]), "every entrant in the declared order"))
 ENTRANT_FIELDS = (("binary", lambda value: type(value) is str, "a string"),
                   ("args", texts, "a list of strings"),
                   ("frontend", optional(str), "a string or null"),
@@ -406,9 +425,20 @@ def inventory(plan):
     result = {}
     for ident, spec in plan["entrants"].items():
         path = shutil.which(spec["binary"])
+        folio = {}
+        if path and ident == "folio":
+            from flea_bench_folio import identity as folio_identity
+            folio = folio_identity(path, spec.get("folio_src"))
+            require(not spec.get("folio_sha256") or folio["sha256"] == spec["folio_sha256"],
+                    "Folio binary changed after pinning")
+            require(not spec.get("upstream_commit") or folio.get("commit") == spec["upstream_commit"],
+                    "Folio source commit changed after pinning")
+        version = folio["version"] if folio else output([path, *spec["version_args"]]) if path else "MISSING"
         result[ident] = {"requested_binary": spec["binary"], "binary": str(Path(path).resolve()) if path else None,
-                         "version": output([path, *spec["version_args"]]) if path else "MISSING",
+                         "version": version,
                          "sha256": sha(path) if path else None, "attestation": spec}
+        if folio:
+            result[ident]["folio_identity"] = folio
         if spec.get("archive"):
             asset = spec["archive"]
             require(path and str(Path(path).resolve()) == asset["binary_path"] and
@@ -594,6 +624,8 @@ def bind_products(plan, data, selected):
         arm = {"entrant": "flea" if frontend else ident, "frontend": frontend}
         if frontend == "gpui":
             require(item["gui"]["binary"], ident + " flea-gui companion is missing")
+        if ident == "folio":
+            arm["folio_src"] = settings.get("folio_src")
         if settings.get("archive"):
             arm.update(archive_id=ident, rival_manifest=plan["rival_inventory"]["path"])
         checked = product.identity(arm, [item["binary"], *settings["args"]])
@@ -635,6 +667,9 @@ def run_trial(root, plan, spec, native, binaries):
     home.mkdir()
     if entrant["config_seed"]:
         copy_settings(entrant["config_seed"], trial / "config")
+    if spec["entrant"] == "folio":
+        from flea_bench_folio import config as folio_config
+        folio_config(trial / "config", "list" if spec["workload"] in ("large-folder", "cpu-entries") else "grid")
     env["GSETTINGS_BACKEND"] = "keyfile"
     env.pop("QML_DISK_CACHE_PATH", None)
     if frontend == "qml":
@@ -1002,6 +1037,9 @@ def main():
     parser.add_argument("--strata-stable", default="/home/flea-sandbox/strata-stable/strata")
     parser.add_argument("--strata-nightly", default="/home/flea-sandbox/strata-nightly/strata")
     parser.add_argument("--strata-nightly-channel", default="/home/flea-sandbox/strata-nightly-channel/strata")
+    folio_src = os.environ.get("FOLIO_SRC")
+    parser.add_argument("--folio-bin", default=os.environ.get("FOLIO_BIN") or
+                        (str(Path(folio_src) / "build/folio") if folio_src else "folio"))
     parser.add_argument("--rival-manifest", help="verified package/archive inventory JSON to pin at init")
     parser.add_argument("--raw-corpus", help="verified real RAW corpus parent containing twelve/ and hundred/")
     parser.add_argument("--only", help="comma-separated entrant IDs for a bounded capture")

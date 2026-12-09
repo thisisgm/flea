@@ -241,9 +241,12 @@ DEFAULT_DECLINES = {
 
 
 def prepare_rival_state(root, ident):
-    """The state a user's account already has when the rival first runs; no setting of the rival is written."""
+    """Write any required entrant settings inside the trial root."""
     if ident in KIO_ENTRANTS:
         (root / "cache/thumbnails").mkdir(mode=0o700)
+    if ident == "folio":
+        from flea_bench_folio import config
+        config(root / "config", "grid")
 
 
 def declined_by_default(ident, fixture):
@@ -316,7 +319,7 @@ def run_one(repo, parent, display, fixture, entrant, round_number, timeout):
         raise ValueError(f"binary checksum differs from inventory: {ident}")
     if ident == "flea" and digest(Path(binary).with_name("flea-gui")) != entrant.get("gui_sha256"):
         raise ValueError("GPUI sibling checksum differs from candidate inventory")
-    identity = version_probe.probe(ident, binary, prefix, env, root)
+    identity = version_probe.probe(ident, binary, prefix, env, root, entrant.get("folio_src"))
     version_probe.check(entrant, identity)
     version_output = identity["version_output"]
     prepare_rival_state(root, ident)
@@ -368,7 +371,7 @@ def run_one(repo, parent, display, fixture, entrant, round_number, timeout):
         mapped = time.monotonic()
         (root / "window.json").write_text(json.dumps(dict(token=token, launcher_pid=process.pid, **{k: window.get(k) for k in ("address", "pid", "class", "title", "at", "size")})) + "\n")
         display.focus(window, token)
-        if ident != "krusader":
+        if ident not in ("krusader", "folio"):
             key = "ctrl+3" if ident.startswith("flea") else "ctrl+2" if ident.startswith("strata") else "ctrl+1"
             display.key(window, token, key)
         # A rival that declines by its own default writes nothing, so it gets a short look rather than the full wait.

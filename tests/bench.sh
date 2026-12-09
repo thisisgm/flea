@@ -22,6 +22,7 @@ esac
 : > "$scratch/.flea-test-sandbox"
 # The manifest defaults FLEA_REPO to the operator's checkout; this suite binds no build of the host's.
 export FLEA_REPO="$scratch/no-flea-tree"
+mkdir -p "$FLEA_REPO/target/release" || exit 1
 trap 'case $scratch in /*/*) [ -f "$scratch/.flea-test-sandbox" ] && rm -rf -- "$scratch" ;; esac' EXIT
 
 fail=0
@@ -237,7 +238,7 @@ holds "a missing cache dir reads absent too" "tested Flea's own QML cache at end
 command -v git >/dev/null 2>&1 || { echo "FAIL git is required for the anchor manifest checks"; fail=1; }
 flea_repo="$scratch/flea-repo"
 anchor_repo="$scratch/anchor-repo"
-mkdir -p "$flea_repo" "$anchor_repo"
+mkdir -p "$flea_repo/target/release" "$anchor_repo"
 # Fixture repos read no operator config, so a signing or hook setting cannot fail their commits.
 fixture_git() { GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 git -c user.email=t@t -c user.name=t "$@"; }
 fixture_git -C "$flea_repo" init -q
@@ -262,7 +263,7 @@ printf '%s\n' "flea-anchor|gui|qs" \
 check "a manifest run with no anchor repo writes" 0 $?
 holds "and the anchor arm reads absent without one" "^flea-anchor .*source absent absent (absent)" "$noanchor_man"
 badrepo_man="$scratch/badrepo.manifest.md"
-mkdir -p "$scratch/not-a-repo"
+mkdir -p "$scratch/not-a-repo/target/release"
 printf '%s\n' "flea|gui|qs" \
   | GIT_CEILING_DIRECTORIES="$scratch" FLEA_REPO="$scratch/not-a-repo" "$tool" "$badrepo_man" "$fixture" >/dev/null 2>&1
 check "a manifest run with an unreadable repo writes" 0 $?
@@ -391,11 +392,7 @@ case $flea_cmd in
   *"--gui"*) echo "ok   the flea launch line is derived and names --gui" ;;
   *) echo "FAIL the flea launch line derived to '$flea_cmd'"; fail=1 ;;
 esac
-if [ -n "$tui_term" ] && command -v "$tui_term" >/dev/null 2>&1; then
-  echo "ok   the TUI terminal is derived and installed: $tui_term"
-else
-  echo "FAIL the TUI terminal derived to '$tui_term', which is not an installed program"; fail=1
-fi
+check "the launch roster uses Kitty for its TUI arms" kitty "$tui_term"
 
 # The harness's control-group helpers, pulled out whole: only a field run executed them before, and it lost thunar and yazi.
 eval "$(sed -n '/^pids_for() {/,/^}/p; /^cpu_ticks() {/,/^}/p; /^find_helper() {/,/^}/p; /^settle_ticks() {/,/^}/p; /^entrant_cg() {/,/^}/p; /^cg_empty() {/,/^}/p; /^sweep_cg() {/,/^}/p; /^release_run_cg() {/,/^}/p' "$bench")"

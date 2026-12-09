@@ -13,9 +13,12 @@ import sys
 import tarfile
 from urllib.parse import urlparse
 
+sys.dont_write_bytecode = True  # the sibling import would leave tools/__pycache__ behind
+from flea_bench_folio import COLLISION, upstream_url
+
 
 ANCHORS = ("flea-candidate", "flea-0.3.12")
-DESKTOP = ("strata-stable", "strata-nightly", "dolphin", "nautilus", "nemo", "thunar")
+DESKTOP = ("strata-stable", "strata-nightly", "folio", "dolphin", "nautilus", "nemo", "thunar")
 ROSTERS = {
     "B1": ANCHORS + DESKTOP + ("krusader",),
     "field": ANCHORS + DESKTOP + ("pcmanfm",),
@@ -144,6 +147,24 @@ def signed_artifact(row):
             require(actual == expected, "archive binary/source mismatch")
 
 
+def version_command(row):
+    binary = row["binary"]["path"]
+    if row["alias"] != "folio":
+        return [binary] + row["version_args"]
+    package, source = row["package"], row["source"]
+    require(Path(binary).name != "com.toolstack.Folio" and upstream_url(source["url"]), COLLISION)
+    require(row["version_args"] == [], "Folio has no executable version flag")
+    if package["method"] == "system-package":
+        require(upstream_url(package.get("url", "")), COLLISION + " package URL")
+        require(row["version_stdout"] == f"{binary} is owned by {package['name']} {package['version']}",
+                "Folio package ownership does not match its binary and installed version")
+        return ["pacman", "-Qo", "--", binary]
+    require(package["method"] == "source-build", "Folio requires a package or a source build")
+    checkout = Path(text(source["checkout"]))
+    require(checkout.is_absolute() and Path(binary).resolve().is_relative_to(checkout.resolve()), "Folio binary is outside its checkout")
+    return ["git", "-C", str(checkout), "describe", "--tags", "--always", "--dirty"]
+
+
 def validate_row(expected, observed, now, captured):
     alias = expected["alias"]
     version = text(expected["version"])
@@ -190,7 +211,7 @@ def validate_row(expected, observed, now, captured):
     verify_file(latest["evidence"])
     verify_file(expected["binary"], executable=True)
     probe = observed["probe"]
-    require(probe["argv"] == [expected["binary"]["path"]] + expected["version_args"], "version command mismatch")
+    require(probe["argv"] == version_command(expected), "version command mismatch")
     require(type(probe["exit"]) is int and probe["exit"] == 0, "version command failed")
     require(text(probe["stdout"]).strip() == text(expected["version_stdout"]).strip(), "actual version output mismatch")
     require(version in probe["stdout"], "version output does not identify build")

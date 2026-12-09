@@ -334,14 +334,18 @@ pub(crate) struct Scratch {
     raw: Vec<u8>,
 }
 
+#[path = "searchtokens.rs"]
+pub(crate) mod tokens;
+
 #[path = "searchscore.rs"]
 mod scoring;
 #[cfg(test)]
 pub(crate) use scoring::score_all;
-pub(crate) use scoring::CLASSES;
+#[cfg(test)]
+pub(crate) use scoring::TYPO_CLASS;
 pub(crate) use scoring::{
-    boundary, class, class_counts, hide_typos, last_class, resolve, resolve_head, score_cached,
-    score_shown, QueryScratch, Rows, PARALLEL_ROWS_AT,
+    boundary, class, class_counts, drop_typos, hide_typos, last_class, resolve, resolve_head,
+    score_cached, score_shown, QueryScratch, Rows, PARALLEL_ROWS_AT,
 };
 
 // A patch distinguishes a vanished directory from a refused or incomplete read.
@@ -369,33 +373,26 @@ pub(crate) use order::{cut_elapsed, rank_cmp};
 pub(crate) use order::{select_head, RankOrder};
 
 #[cfg(test)]
-#[path = "searchindex_tests.rs"]
-mod tests;
-
-#[cfg(test)]
-#[path = "searchraw_tests.rs"]
-mod raw_tests;
-
-#[cfg(test)]
 #[path = "searchcoverage_tests.rs"]
 mod coverage_tests;
-
-#[cfg(test)]
-#[path = "searchfixture_tests.rs"]
-pub(crate) mod fixture_tests;
-
 #[cfg(test)]
 #[path = "searchfamily_oracle_tests.rs"]
 pub(crate) mod family_oracle;
-
+#[cfg(test)]
+#[path = "searchfixture_tests.rs"]
+pub(crate) mod fixture_tests;
 #[cfg(test)]
 #[path = "searchlatency_tests.rs"]
 mod latency_tests;
-
 #[cfg(test)]
 #[path = "searchprune_tests.rs"]
 mod prune_tests;
-
+#[cfg(test)]
+#[path = "searchraw_tests.rs"]
+mod raw_tests;
 #[cfg(test)]
 #[path = "searchreview_tests.rs"]
 mod review_tests;
+#[cfg(test)]
+#[path = "searchindex_tests.rs"]
+mod tests;

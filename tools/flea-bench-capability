@@ -151,7 +151,7 @@ select_process_targets() {
     PROCESS_TARGETS=(
       "flea-gui|$(dirname "${FLEA_BIN:-/nonexistent-flea-bench/flea}")/flea-gui"
       "qs|$FLEA_UI" "flea|" "nautilus|" "thunar|" "pcmanfm|" "nemo|"
-      "dolphin|" "strata|" "tumblerd|"
+      "dolphin|" "strata|" "tumblerd|" "folio|"
     )
   fi
 }
@@ -435,6 +435,16 @@ trap 'cap_cleanup' EXIT
 trap 'cap_terminate 130' INT
 trap 'cap_terminate 143' TERM
 park_thumbs
+if [ -z "$CAP_ONLY" ] || [ "$CAP_ONLY" = folio ]; then
+  folio_adapter="$FLEA_REPO/tools/flea_bench_folio.py"
+  FOLIO_BIN=$(python3 -B "$folio_adapter" binary --verify) || fail "Folio provenance refused"
+  if [ -n "$FOLIO_BIN" ]; then
+    FOLIO_CONF="$SB/folio-config"
+    FOLIO_CACHE="$SB/folio-cache"
+    python3 -B "$folio_adapter" prepare "$FOLIO_CONF" grid "$FOLIO_CACHE" "$THUMBS" \
+      || fail "could not prepare Folio's private configuration and cache"
+  fi
+fi
 
 FIXTURE="$SB/files"
 mkdir -p "$FIXTURE" || fail "could not make $FIXTURE"
@@ -525,6 +535,8 @@ for cap_row in "${CAP_ROWS[@]}"; do
   [ -z "$CAP_ONLY" ] || [ "$id" = "$CAP_ONLY" ] || continue
   if [ "$id" = flea ] && [ "${FLEA_FRONTEND:-gpui}" = gpui ]; then
     [ -x "$(dirname "$FLEA_BIN")/flea-gui" ] || fail "GPUI binary is absent beside $FLEA_BIN"
+  elif [ "$id" = folio ]; then
+    [ -x "${FOLIO_BIN:-}" ] || { printf 'SKIP: folio is not installed\n' >&2; continue; }
   elif [ "$id" = strata-nightly ]; then
     [ -x "${STRATA_NIGHTLY_BIN:-}" ] || fail "Strata nightly binary is absent"
   elif [ "$id" = strata-nightly-channel ]; then

@@ -1,7 +1,7 @@
 //! The hyprctl chain and Hyprland's event socket, run off the UI thread; the decisions come from glass_tag.
 use super::{
-    dispatch_ran, lua_exit_rule, lua_owned_rule, lua_tag, nautilus_opacity, own_addresses,
-    parse_props, plan, rule_step, uses_default, Action, Mode, RULE, TAG,
+    dispatch_ran, glassy_opacity, lua_exit_rule, lua_owned_rule, lua_tag, own_addresses,
+    parse_props, plan, rule_step, uses_default, Action, GlassyOpacity, Mode, RULE, TAG,
 };
 use std::collections::BTreeSet;
 use std::ffi::OsString;
@@ -81,23 +81,21 @@ impl Sources {
         }
     }
 
-    // Read on every pass, so a Window Transparency switch shows on the next one; Nautilus's Glassy opacity is wanted only at the default alpha.
-    fn read(&self) -> (Mode, bool, Option<(f64, f64)>) {
-        let glassy = fs::read_to_string(self.toggles.join("window-glassy.lua")).ok();
+    // Read on every pass so a mode switch or alpha edit is picked up.
+    fn read(&self) -> (Mode, bool, Option<GlassyOpacity>) {
+        let glassy_path = self.toggles.join("window-glassy.lua");
+        let glassy = fs::read_to_string(&glassy_path).ok();
         let mode = Mode::from_toggles(
-            glassy.is_some(),
+            glassy.is_some() || glassy_path.is_file(),
             self.toggles.join("window-opaque.lua").is_file(),
         );
         let shell = |path: &Path| fs::read_to_string(path).unwrap_or_default();
         let uses = uses_default(&shell(&self.user_shell), &shell(&self.theme_shell));
-        let wanted = glassy.filter(|_| uses).and_then(|text| {
-            let opacity = nautilus_opacity(&text);
-            if opacity.is_none() {
-                warn_once("Omarchy's Glassy toggle gives Nautilus no opacity Flea can follow");
-            }
-            opacity
-        });
-        (mode, uses, wanted)
+        let opacity = glassy.as_deref().and_then(glassy_opacity);
+        if mode == Mode::Glassy && opacity.is_none() {
+            warn_once("Omarchy's Glassy toggle has no opacity rule Flea can follow");
+        }
+        (mode, uses, opacity)
     }
 }
 
@@ -177,20 +175,25 @@ impl Tagger {
         if self.lock().stopped {
             return;
         }
-        let (mode, uses_default, wanted) = self.sources.read();
-        // The app paints the original translucent fills; fading the whole surface would dim text twice.
-        let wanted = if mode == Mode::Glassy
-            && uses_default
-            && wanted.is_some()
-            && self
+        let (mode, uses_default, glassy) = self.sources.read();
+        // A parsed rule implies Glassy mode. Keep the compositor at 1 when Flea paints its own glass.
+        let wanted = glassy.and_then(|rule| {
+            if !uses_default {
+                return rule
+                    .global
+                    .filter(|&(active, inactive)| active < 1. || inactive < 1.)
+                    .map(|_| (1., 1.));
+            }
+            let paints_glass = self
                 .lock()
                 .followed
-                .is_some_and(|input| input.chrome_inks.is_some() && input.wanted_alpha < 255)
-        {
-            Some((1., 1.))
-        } else {
-            wanted
-        };
+                .is_some_and(|input| input.chrome_inks.is_some());
+            Some(if paints_glass {
+                (1., 1.)
+            } else {
+                rule.preferred
+            })
+        });
         // Clear a stale global rule even before a client has mapped or its properties can be read.
         if wanted.is_none() && rule_step(wanted, &[], self.lock().ruled).is_some() {
             self.set_rule(None);
