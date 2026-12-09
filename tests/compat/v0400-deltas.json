@@ -59,6 +59,11 @@
       "from": "  \"wrapAtEnds\": false,\n",
       "to": "  \"wrapAtEnds\": false,\n  \"gridWrapRows\": false,\n",
       "reason": "0402-settings-cursor (design-hig/CHANGES.md:4364) approves gridWrapRows=false."
+    },
+    {
+      "from": "    \"hyprlandIcons\": false\n  },\n",
+      "to": "    \"hyprlandIcons\": false,\n    \"animations\": true\n  },\n",
+      "reason": "d4f91664b adds the approved Animations row (design-hig 0404-display-motion-a) with its fresh-install default on, the motion 0.3.12 drew."
     }
   ],
   "cli:ui-state-write": [
@@ -121,6 +126,11 @@
       "from": "  \"wrapAtEnds\": false,\n",
       "to": "  \"wrapAtEnds\": false,\n  \"gridWrapRows\": false,\n",
       "reason": "0402-settings-cursor (design-hig/CHANGES.md:4364) approves gridWrapRows=false."
+    },
+    {
+      "from": "    \"hyprlandIcons\": false\n  },\n",
+      "to": "    \"hyprlandIcons\": false,\n    \"animations\": true\n  },\n",
+      "reason": "d4f91664b adds the approved Animations row (design-hig 0404-display-motion-a) with its fresh-install default on, the motion 0.3.12 drew."
     }
   ],
   "state:ui-state": [
@@ -183,6 +193,11 @@
       "from": "  \"wrapAtEnds\": false,\n",
       "to": "  \"wrapAtEnds\": false,\n  \"gridWrapRows\": false,\n",
       "reason": "0402-settings-cursor (design-hig/CHANGES.md:4364) approves gridWrapRows=false."
+    },
+    {
+      "from": "    \"hyprlandIcons\": false\n  },\n",
+      "to": "    \"hyprlandIcons\": false,\n    \"animations\": true\n  },\n",
+      "reason": "d4f91664b adds the approved Animations row (design-hig 0404-display-motion-a) with its fresh-install default on, the motion 0.3.12 drew."
     }
   ],
   "cli:gui-desktop": [

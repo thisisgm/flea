@@ -131,7 +131,7 @@ fn active_decoder_cancel_protocol_reaps_only_the_requested_job() {
             create_image_data: create_image,
             to_buffer,
         };
-        std::process::exit(serve(&requests, &decoder, abi));
+        std::process::exit(serve(&requests, abi, &|payload| plan(payload, &decoder)));
     }
     if landlock_abi().is_none() {
         eprintln!("SKIP cancellation protocol: no Landlock truncation support");

@@ -4,6 +4,9 @@ use crate::strips::query_input;
 use flea::ui_logic_listing_filter::{self as logic, Counts, Narrowed, Refusal, Scope};
 use std::rc::Rc;
 
+#[path = "ahead.rs"]
+mod ahead;
+
 /// What the filter needs of the pane it narrows; G1 implements it on the real pane, tests on a stub.
 pub trait PaneSeam {
     /// The listing stamp in force, the numbering every answer must name.
@@ -41,6 +44,18 @@ pub struct Drawn {
 }
 
 impl Drawn {
+    fn of(answer: Answer) -> Self {
+        Self {
+            query: answer.query,
+            listing: answer.listing,
+            tested: answer.total,
+            narrowed: Narrowed {
+                exact: answer.exact.unwrap_or_default(),
+                close: answer.close,
+            },
+        }
+    }
+
     /// The rows a view draws: the exact ones, or with none the close ones in rank order.
     pub fn rows(&self) -> &[usize] {
         if self.narrowed.exact.is_empty() {
@@ -81,6 +96,8 @@ pub struct Filter {
     // Every keystroke's request still awaited, oldest first; Filter.js narrows on each one.
     asked: Vec<Asked>,
     drawn: Option<Rc<Drawn>>,
+    // The request for a numbering the pane holds but has not committed, and what came of it.
+    ahead: Option<ahead::Ahead>,
 }
 
 impl Filter {
@@ -161,6 +178,7 @@ impl Filter {
     // The match list goes and the unfiltered viewport refills; marks the filter already pruned stay as they are.
     fn clear(&mut self, pane: &mut dyn PaneSeam) {
         self.asked.clear();
+        self.ahead = None;
         if self.drawn.take().is_some() {
             pane.refill();
         }
@@ -292,6 +310,9 @@ impl Filter {
             .position(|asked| asked.id == answer.id)
             .ok_or(Refused::Stale)?;
         let asked = &self.asked[at];
+        if self.is_ahead(asked.id) {
+            return self.receive_ahead(at, answer);
+        }
         if answer.query != asked.query
             || answer.listing != asked.listing
             || answer.listing != pane.listing()
@@ -299,15 +320,12 @@ impl Filter {
             return Err(Refused::Stale);
         }
         self.asked.drain(..=at);
-        let drawn = Rc::new(Drawn {
-            query: answer.query,
-            listing: answer.listing,
-            tested: answer.total,
-            narrowed: Narrowed {
-                exact: answer.exact.unwrap_or_default(),
-                close: answer.close,
-            },
-        });
+        self.land(Rc::new(Drawn::of(answer)), pane);
+        Ok(())
+    }
+
+    // The drawn answer takes over: marks it hides drop out, and a hidden cursor takes the first row standing.
+    fn land(&mut self, drawn: Rc<Drawn>, pane: &mut dyn PaneSeam) {
         let rows = drawn.rows();
         let hidden = logic::pruned(&pane.selected(), Some(rows));
         if !hidden.is_empty() {
@@ -321,12 +339,15 @@ impl Filter {
             pane.show_view(0);
         }
         self.drawn = Some(drawn);
-        Ok(())
     }
 
-    /// A sort or re-read renumbers the listing: a standing query asks again against the new numbering.
+    /// A sort or re-read renumbers the listing: the answer already in hand for it lands, or the standing query asks again.
     pub fn renumbered(&mut self, pane: &mut dyn PaneSeam) -> Option<Asked> {
         if self.query.is_empty() {
+            return None;
+        }
+        if let Some(drawn) = self.ahead_for(pane.listing()) {
+            self.land(drawn, pane);
             return None;
         }
         self.ask(pane)

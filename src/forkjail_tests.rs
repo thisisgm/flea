@@ -1,0 +1,138 @@
+use super::*;
+use std::fs::File;
+use std::io::Read;
+
+extern "C" {
+    fn getpid() -> c_int;
+    fn pause() -> c_int;
+    fn pipe(fds: *mut [c_int; 2]) -> c_int;
+    fn write(fd: c_int, buf: *const std::ffi::c_void, count: usize) -> isize;
+}
+
+const THIS_TEST: &str =
+    "forkjail::tests::a_caller_that_hangs_up_ends_its_child_before_the_deadline";
+// Far past CHILD_WAIT_MS, so only the hang-up branch can end the child in time.
+const DEADLINE: Duration = Duration::from_secs(600);
+const CHILD_WAIT_MS: c_int = 5000;
+// No address-space cap: the forked test process already maps more than a job would.
+const LIMITS: Limits = Limits {
+    cpu_seconds: 60,
+    address_space: u64::MAX,
+};
+
+// The job tells the test its pid on OUTPUT_FD, then waits forever.
+fn report_pid_then_wait() -> i32 {
+    let pid = unsafe { getpid() }.to_le_bytes();
+    unsafe { write(OUTPUT_FD, pid.as_ptr().cast(), pid.len()) };
+    loop {
+        unsafe { pause() };
+    }
+}
+
+#[test]
+fn a_caller_that_hangs_up_ends_its_child_before_the_deadline() {
+    let Some(abi) = landlock_abi() else {
+        eprintln!("SKIP {THIS_TEST}: this kernel has no Landlock that can deny a truncation");
+        return;
+    };
+    let (requests, worker_end) = fdpass::pair().unwrap();
+    let serving = std::thread::spawn(move || {
+        serve(&worker_end, abi, &|_| {
+            Some(Plan {
+                limits: LIMITS,
+                deadline: DEADLINE,
+                work: Box::new(report_pid_then_wait),
+            })
+        })
+    });
+    let mut ends = [0; 2];
+    assert_eq!(
+        unsafe { pipe(&mut ends) },
+        0,
+        "the test could not make a pipe"
+    );
+    let (pid_reader, pid_writer) =
+        unsafe { (File::from_raw_fd(ends[0]), OwnedFd::from_raw_fd(ends[1])) };
+    let input = File::open("/dev/null").unwrap();
+    let (caller_reply, worker_reply) = fdpass::pair().unwrap();
+    let job = [
+        input.as_raw_fd(),
+        pid_writer.as_raw_fd(),
+        worker_reply.as_raw_fd(),
+    ];
+    fdpass::send(requests.as_raw_fd(), &[0], &job).unwrap();
+    drop((input, pid_writer, worker_reply));
+    let mut pid = [0u8; 4];
+    (&pid_reader)
+        .read_exact(&mut pid)
+        .expect("the job never reported its pid");
+    let raw = unsafe { pidfd_open(i32::from_le_bytes(pid), 0) };
+    assert!(raw >= 0, "the test could not open the job's pidfd");
+    let pidfd = unsafe { OwnedFd::from_raw_fd(raw) };
+    let mut ended = PollFd {
+        fd: pidfd.as_raw_fd(),
+        events: POLLIN,
+        revents: 0,
+    };
+    assert_eq!(
+        unsafe { poll(&mut ended, 1, 0) },
+        0,
+        "the job ended before its caller hung up"
+    );
+    drop(caller_reply);
+    assert_eq!(
+        unsafe { poll(&mut ended, 1, CHILD_WAIT_MS) },
+        1,
+        "a hung-up caller's child ran on toward its deadline"
+    );
+    drop(requests);
+    assert_eq!(
+        serving.join().unwrap(),
+        0,
+        "serve did not end when the caller closed its requests"
+    );
+}
+
+#[test]
+fn idle_steps_run_between_requests_and_stop_when_none_remain() {
+    let (requests, worker_end) = fdpass::pair().unwrap();
+    let (told, heard) = std::sync::mpsc::channel();
+    let (go, gone) = std::sync::mpsc::channel::<()>();
+    let planned = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let seen = planned.clone();
+    let serving = std::thread::spawn(move || {
+        let mut steps = 0;
+        let plan = |_: &[u8]| -> Option<Plan<'static>> {
+            seen.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            None
+        };
+        let code = serve_idle(&worker_end, 0, &plan, &mut || {
+            steps += 1;
+            let _ = told.send((steps, seen.load(std::sync::atomic::Ordering::SeqCst)));
+            gone.recv_timeout(Duration::from_secs(5)).is_ok() && steps < 3
+        });
+        (code, steps)
+    });
+    let step = || heard.recv_timeout(Duration::from_secs(5));
+    assert_eq!(step(), Ok((1, 0)));
+    // During step 1: a packet without descriptors, then a real job; step 2 must see the job planned.
+    let (reply, theirs) = fdpass::pair().unwrap();
+    let fds = [theirs.as_raw_fd(), theirs.as_raw_fd(), theirs.as_raw_fd()];
+    fdpass::send(requests.as_raw_fd(), &[0], &[]).unwrap();
+    fdpass::send(requests.as_raw_fd(), &[1], &fds).unwrap();
+    drop(theirs);
+    go.send(()).unwrap();
+    assert_eq!(step(), Ok((2, 1)), "the job waited behind the idle steps");
+    let refused = fdpass::recv(reply.as_raw_fd()).unwrap().unwrap();
+    assert_eq!(
+        refused.payload,
+        [NOT_STARTED],
+        "a job its plan refused did not start"
+    );
+    go.send(()).unwrap();
+    assert_eq!(step(), Ok((3, 1)));
+    go.send(()).unwrap();
+    drop(requests);
+    assert_eq!(serving.join().unwrap(), (0, 3));
+    assert!(heard.try_recv().is_err(), "an idle step ran after the last");
+}

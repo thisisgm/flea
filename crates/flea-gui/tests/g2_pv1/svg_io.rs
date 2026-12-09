@@ -3,6 +3,9 @@ use super::*;
 
 #[gpui::test]
 fn an_unfed_fifo_named_svg_is_refused_without_blocking(cx: &mut TestAppContext) {
+    if !crate::sandbox::require_sandbox() {
+        return;
+    }
     let _watchdog = watchdog(100);
     let root = sandbox("unfed-fifo");
     let path = root.join("pipe.svg");
@@ -39,6 +42,9 @@ fn an_unfed_fifo_named_svg_is_refused_without_blocking(cx: &mut TestAppContext) 
 
 #[gpui::test]
 fn the_parse_reads_no_file_past_the_byte_bound(cx: &mut TestAppContext) {
+    if !crate::sandbox::require_sandbox() {
+        return;
+    }
     let _watchdog = watchdog(120);
     let root = sandbox("feed");
     let feed = root.join("feed");
@@ -125,6 +131,9 @@ fn the_parse_reads_no_file_past_the_byte_bound(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn an_svgz_inflates_and_draws_its_picture(cx: &mut TestAppContext) {
+    if !crate::sandbox::require_sandbox() {
+        return;
+    }
     let _watchdog = watchdog(100);
     let root = sandbox("svgz");
     let path = root.join("mark.svgz");
@@ -282,6 +291,9 @@ fn a_svgz_bomb_is_refused_without_inflating_it_whole(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn a_raster_past_one_second_is_drawn(cx: &mut TestAppContext) {
+    if !crate::sandbox::require_sandbox() {
+        return;
+    }
     let (cx, _, look, _) = host(cx, ql_svg(), Arm::Fix);
     let first = wait_for_raster(cx, &look, None);
     let renderer = cx.update(|_, cx| cx.svg_renderer());
@@ -341,6 +353,9 @@ fn card(cx: &mut Context<Mount>) -> Entity<QuickLook> {
 
 #[gpui::test]
 fn a_closed_svg_frees_its_tile_with_a_host_that_unmounts_the_card(cx: &mut TestAppContext) {
+    if !crate::sandbox::require_sandbox() {
+        return;
+    }
     let (mount, cx) = cx.add_window_view(|_, cx| Mount { look: card(cx) });
     cx.simulate_resize(size(px(1100.), px(700.)));
     let look = mount.read_with(cx, |mount, _| mount.look.clone());

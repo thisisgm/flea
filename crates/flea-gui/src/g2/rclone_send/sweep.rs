@@ -16,7 +16,7 @@ pub const BOARD_AT: f32 = 0.38;
 #[derive(Default)]
 pub struct Counters {
     pub frames: Cell<usize>,
-    /// Frames the bar asked for; none while pinned.
+    /// Frames the bar asked for; none while pinned or while motion is off.
     pub requests: Cell<usize>,
 }
 
@@ -40,8 +40,15 @@ impl Sweep {
         self.drawn.get()
     }
 
+    /// Where a still segment stands: the pinned share, or the board's own while Flea's motion switch is off.
+    fn still(&self, cx: &App) -> Option<f32> {
+        self.pinned
+            .get()
+            .or_else(|| cx.reduce_motion().then_some(BOARD_AT))
+    }
+
     fn segment(&self, cx: &App) -> (f32, f32) {
-        if let Some(at) = self.pinned.get() {
+        if let Some(at) = self.still(cx) {
             return (at, SWEEP_SHARE.min(1. - at));
         }
         let now = cx.background_executor().now();
@@ -122,7 +129,7 @@ impl Element for SweepBar {
             );
             window.paint_quad(fill(segment, self.segment));
         }
-        if sweep.pinned.get().is_none() {
+        if sweep.still(cx).is_none() {
             sweep
                 .counters
                 .requests
@@ -131,3 +138,7 @@ impl Element for SweepBar {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "sweep_tests.rs"]
+mod tests;

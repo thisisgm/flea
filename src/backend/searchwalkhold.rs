@@ -83,17 +83,58 @@ pub(crate) fn wait_walk_landed(
             .recv_timeout(deadline.saturating_duration_since(std::time::Instant::now()))
             .expect("the walk lands");
         if !matches!(event, crate::backend::events::Event::SearchWalked) {
-            assert!(skip(&event), "the walk announces itself");
+            assert!(
+                skip(&event),
+                "the walk announces itself, not {}",
+                event_name(&event)
+            );
         } else if session.walk_done.load(std::sync::atomic::Ordering::Acquire) {
             while !session.probes.landing_sent.load(std::sync::atomic::Ordering::Acquire) {
                 assert!(std::time::Instant::now() < deadline, "the walk sends its landing");
                 std::thread::sleep(std::time::Duration::from_millis(1));
             }
             for event in rx.try_iter() {
-                assert!(matches!(event, crate::backend::events::Event::SearchWalked) || skip(&event), "only expected events follow walk progress");
+                assert!(
+                    matches!(event, crate::backend::events::Event::SearchWalked) || skip(&event),
+                    "only expected events follow walk progress, not {}",
+                    event_name(&event)
+                );
             }
             return;
         }
+    }
+}
+
+// Names an unexpected event in a failed landing wait, so a flake says which source raced the walk.
+pub(crate) fn event_name(event: &crate::backend::events::Event) -> String {
+    use crate::backend::events::Event;
+    match event {
+        Event::Contents(_) => "Contents".into(),
+        Event::Git(_) => "Git".into(),
+        Event::Request(line) => format!("Request({line})"),
+        Event::Nearby { .. } => "Nearby".into(),
+        Event::Thumb(_) => "Thumb".into(),
+        Event::DirSize(_) => "DirSize".into(),
+        Event::FsInfo(_) => "FsInfo".into(),
+        Event::Op(_) => "Op".into(),
+        Event::List(_) => "List".into(),
+        Event::Flash(_) => "Flash".into(),
+        Event::Changed(wd) => format!("Changed({wd})"),
+        Event::Unmounted(wd) => format!("Unmounted({wd})"),
+        Event::Vanished(wd) => format!("Vanished({wd})"),
+        Event::Gone(_) => "Gone".into(),
+        Event::PollChanged(path) => format!("PollChanged({})", path.display()),
+        Event::AbandonWatch(wd) => format!("AbandonWatch({wd})"),
+        Event::PeekArmed(wd, path) => format!("PeekArmed({wd}, {})", path.display()),
+        Event::PeekChanged(wd) => format!("PeekChanged({wd})"),
+        Event::PeekGone(wd) => format!("PeekGone({wd})"),
+        Event::SearchWalked => "SearchWalked".into(),
+        Event::SearchDelta(token) => format!("SearchDelta({token})"),
+        Event::SearchHeld => "SearchHeld".into(),
+        Event::SearchReady => "SearchReady".into(),
+        Event::SearchRefresh => "SearchRefresh".into(),
+        Event::ReadError(_) => "ReadError".into(),
+        Event::Closed => "Closed".into(),
     }
 }
 

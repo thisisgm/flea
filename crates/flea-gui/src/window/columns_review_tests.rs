@@ -131,7 +131,7 @@ fn u09_review_r1_3_an_ancestor_past_the_cap_mounts_as_a_loading_tile() {
     advance(
         &mut cx,
         window,
-        Duration::from_millis(crate::pane::swap::CAP_MS + 20),
+        Duration::from_millis(crate::feedback::delay::SHOW_AFTER_MS + 20),
     );
     cx.executor().advance_clock(Duration::from_secs(1));
     cx.run_until_parked();

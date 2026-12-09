@@ -1,8 +1,23 @@
-//! The pending column keeps its frame and facts while the shared Omi marks its wait.
+//! The pending column keeps its frame and facts while the shared Omi marks its wait, once the wait has lasted the delay.
 use super::*;
 use gpui::{div, prelude::*, px};
 
 impl SelectionPreview {
+    /// A wait starts with its pending subject; the mark and caption may draw once it has lasted `delay::SHOW_AFTER_MS`.
+    pub(super) fn reveal(&mut self, cx: &mut Context<Self>) -> bool {
+        let now = self.now(cx);
+        let waiting = self.visible && (self.pending.is_some() || self.drawn.is_none());
+        let mut swap = self.port.0.borrow_mut();
+        let due = swap.wait.observe(waiting, now);
+        let later = swap.wait.held_until(now);
+        drop(swap);
+        // poll() folds the same time into its cap and minimum timer; a wait with no pending subject arms it here.
+        if self.timer.is_none() && later.is_some() {
+            self.arm(later, cx);
+        }
+        due
+    }
+
     pub(crate) fn loading(&self) -> bool {
         self.pending.is_some() && (!self.port.0.borrow().holding || self.drawn.is_none())
     }
@@ -26,6 +41,10 @@ impl SelectionPreview {
 
     pub(super) fn loading_view(&self, ink: gpui::Hsla) -> gpui::Div {
         *self.play_rect.borrow_mut() = None;
+        // render() shows the mark only once the wait is due; until then the waiting area draws nothing.
+        if !self.loading_mark.shown() {
+            return div().size_full();
+        }
         let port = self.port.clone();
         let epoch = self.epoch;
         let loading_mark = gpui::canvas(
@@ -74,3 +93,7 @@ impl SelectionPreview {
             .child(loading_mark)
     }
 }
+
+#[cfg(test)]
+#[path = "selection_preview_delay_tests.rs"]
+mod delay_tests;

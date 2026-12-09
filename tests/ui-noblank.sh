@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # Defines the native listing-swap and searchnoblank cases; tests/ui.sh supplies the guarded fixture and IPC helpers.
 
 # Stub delays: 20 ms swaps inside Swap.js CAP_MS, 120 ms falls back inside the mark's minimum, 2.5 s outlasts the cap and its reads.
@@ -342,7 +343,7 @@ lookopen_launch() {
     local dir="$1" view="$2" label="$3" patch="$4"
     seed_ui_state "$fixture_root/lookopen-state-$view-$label" "$patch"
     launch "$dir"
-    wait_listing 4
+    wait_listing 5
     settle
     [[ "$(ipc viewMode)" == "$view" ]] || fail "lookopen: fixture did not open its $view view"
 }

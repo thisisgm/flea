@@ -175,7 +175,8 @@ fn rate_atomic_full_shell_coherence_across_frame_schedules(cx: &mut TestAppConte
 fn rate_atomic_unpresented_loading_never_arms_minimum_or_waits_forever(cx: &mut TestAppContext) {
     let (shell, cx, _requests) = root(cx);
     navigate(&shell, cx, "/next", false);
-    cx.executor().advance_clock(Duration::from_millis(CAP_MS));
+    cx.executor()
+        .advance_clock(Duration::from_millis(crate::feedback::delay::SHOW_AFTER_MS));
     cx.run_until_parked();
     draw(cx);
     shell.read_with(cx, |shell, _| {

@@ -102,18 +102,18 @@ pub fn open(
     .map_err(|error| error.to_string())
 }
 
-// The rounding reader and the corners it publishes; the service stops when this is dropped.
+// The compositor reader and the readings it publishes; the service stops when this is dropped.
 pub(super) type CornerSource = (
     Option<crate::compositor::Service>,
-    async_channel::Receiver<f32>,
+    async_channel::Receiver<crate::compositor::Reading>,
 );
 
 // The chooser is its own process, so it reads Hyprland's rounding and follows reloads as the Shell's settings service does.
 pub(super) fn corner_source(socket: Option<PathBuf>, command: PathBuf) -> CornerSource {
     let (send, corners) = async_channel::unbounded();
     let shown = command.display().to_string();
-    let service = crate::compositor::Service::at(socket, command, move |corner| {
-        send.send_blocking(corner).is_ok()
+    let service = crate::compositor::Service::at(socket, command, move |reading| {
+        send.send_blocking(reading).is_ok()
     })
     .map_err(|error| {
         eprintln!("flea: the chooser's rounding reader for {shown} did not start: {error}")
@@ -122,13 +122,14 @@ pub(super) fn corner_source(socket: Option<PathBuf>, command: PathBuf) -> Corner
     (service, corners)
 }
 
-// Each rounding the source reads becomes the chooser's corner global; the reader holds the service for the window's life.
+// Each reading becomes the chooser's corner global and its motion switch; the reader holds the service for the window's life.
 pub(super) fn follow_corner((service, corners): CornerSource, cx: &mut App) -> Task<()> {
     cx.spawn(async move |cx| {
         let _service = service;
-        while let Ok(corner) = corners.recv().await {
+        while let Ok(reading) = corners.recv().await {
             cx.update(|cx| {
-                cx.set_global(crate::compositor::Corner(corner));
+                crate::motion::follow_hyprland(reading.animations, cx);
+                cx.set_global(crate::compositor::Corner(reading.corner));
                 cx.refresh_windows();
             });
         }

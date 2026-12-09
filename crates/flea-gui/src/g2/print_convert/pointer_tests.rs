@@ -30,6 +30,7 @@ fn op4_pointer_hover_on_a_clipped_format_row_leaves_the_body_scroll_alone(cx: &m
         )
     });
     vcx.simulate_resize(gpui::size(gpui::px(800.), gpui::px(400.)));
+    vcx.update(|_, cx| cx.set_global(crate::list::hover_wash::HoverWash(true)));
     view.update_in(vcx, |view, window, cx| {
         assert!(view.open(
             Action::Convert,
@@ -227,4 +228,66 @@ fn op4_pointer_a_plain_click_on_a_scrolled_preview_never_reorders(cx: &mut TestA
         before, after,
         "a click without pointer motion reordered the combined images"
     );
+}
+
+// The format list under a resting pointer: off, its cursor and focus stay where the keys left them; on, the row takes both.
+#[gpui::test]
+fn highlight_hover_governs_the_convert_format_list(cx: &mut TestAppContext) {
+    let (view, vcx) = cx.add_window_view(|window, cx| {
+        let p =
+            crate::list::Palette::inherited(&window.text_style(), crate::palette::Theme::default());
+        OutputView::new(
+            Arc::new(crate::test_catalogs::english()),
+            crate::g2::file_ops::palette::CardPalette::from_list(&p, 8.),
+            cx,
+        )
+    });
+    vcx.simulate_resize(gpui::size(gpui::px(800.), gpui::px(700.)));
+    view.update_in(vcx, |view, window, cx| {
+        assert!(view.open(
+            Action::Convert,
+            selected(Kind::Image, &["a.png"]),
+            window,
+            cx
+        ));
+    });
+    vcx.run_until_parked();
+    let state = |vcx: &mut gpui::VisualTestContext| {
+        view.read_with(vcx, |v, _| {
+            (
+                v.model.focus,
+                match &v.model.card {
+                    Some(Card::Convert(c)) => c.cursor,
+                    _ => usize::MAX,
+                },
+            )
+        })
+    };
+    let before = state(vcx);
+    let index = (0..ROWS.len())
+        .find(|&i| i != before.1 && i > 0)
+        .expect("a format row away from the cursor");
+    let row = vcx.debug_bounds(ROWS[index]).unwrap();
+    for (on, x) in [(false, 0.25), (true, 0.5)] {
+        vcx.update(|_, cx| cx.set_global(crate::list::hover_wash::HoverWash(on)));
+        vcx.simulate_mouse_move(
+            gpui::point(row.origin.x + row.size.width * x, row.center().y),
+            None,
+            Modifiers::none(),
+        );
+        vcx.run_until_parked();
+        if on {
+            assert_eq!(
+                state(vcx),
+                (Some(Focus::Formats), index),
+                "on, the pointer's row takes the cursor"
+            );
+        } else {
+            assert_eq!(
+                state(vcx),
+                before,
+                "off, a resting pointer moves neither cursor nor focus"
+            );
+        }
+    }
 }

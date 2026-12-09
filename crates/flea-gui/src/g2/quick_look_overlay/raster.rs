@@ -1,4 +1,5 @@
 //! One bounded job rasterizes SVG or decodes images through their own format decoder off the UI thread (#336, SW-13).
+use super::jail::Mode;
 use flea::ui_logic_preview_core::pixels::{
     decode_byte_bound, is_compressed_vector, is_heif_name, is_vector_name, svg_within_byte_bound,
     within_decode_bound, MAX_SVG_BYTES,
@@ -23,6 +24,8 @@ pub type Rasterizer =
 pub enum RasterRefusal {
     TooLarge,
     Unreadable,
+    /// The preview worker's sandbox could not start, so nothing was decoded.
+    NoSandbox,
 }
 
 /// A picture's raster as its host holds it (#336): keyed by the device size it was made for.
@@ -42,7 +45,8 @@ pub struct Job {
     pub size: (u32, u32),
     pub epoch: u64,
     pub latest: Arc<AtomicU64>,
-    pub raster: Rasterizer,
+    /// An in-process rasterizer for host-decoded kinds, which tests and app icons inject; None decodes in the preview worker.
+    pub raster: Option<Rasterizer>,
 }
 
 /// A job's outcome: a raster, a refusal the card can name, or work a newer request replaced.
@@ -67,10 +71,16 @@ pub fn default_raster(renderer: SvgRenderer) -> Rasterizer {
 
 /// The decoder a host-decoded file takes by its name: SVG renderer, libheif for HEIF containers, image crate otherwise.
 pub fn for_path(path: &std::path::Path, renderer: SvgRenderer) -> Rasterizer {
-    let name = path
-        .file_name()
-        .and_then(|n| n.to_str())
-        .unwrap_or_default();
+    for_name(
+        path.file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or_default(),
+        renderer,
+    )
+}
+
+/// The decoder for a host-decoded file name.
+pub fn for_name(name: &str, renderer: SvgRenderer) -> Rasterizer {
     if is_vector_name(name) {
         default_raster(renderer)
     } else if is_heif_name(name) {
@@ -95,15 +105,20 @@ fn read_bounded(path: &Path) -> Result<Vec<u8>, RasterRefusal> {
         .custom_flags(flea::oflags::O_NONBLOCK)
         .open(path)
         .map_err(|_| RasterRefusal::Unreadable)?;
+    let name = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or_default();
+    read_open(file, name)
+}
+
+/// The bounded bytes of an open file, judged by the bounds of the kind `name` types.
+pub fn read_open(file: std::fs::File, name: &str) -> Result<Vec<u8>, RasterRefusal> {
     let meta = file.metadata().map_err(|_| RasterRefusal::Unreadable)?;
     // The kind is typed by name; only a regular file can be a preview the user asked to look at.
     if !meta.file_type().is_file() {
         return Err(RasterRefusal::Unreadable);
     }
-    let name = path
-        .file_name()
-        .and_then(|n| n.to_str())
-        .unwrap_or_default();
     if !within_decode_bound(name, meta.len()) {
         return Err(RasterRefusal::TooLarge);
     }
@@ -145,17 +160,23 @@ pub fn run(job: &Job) -> RasterOutcome {
         .file_name()
         .and_then(|n| n.to_str())
         .is_some_and(flea::ui_logic_preview_core::pixels::is_host_decoded);
-    if !own {
-        return match super::photo::decode(&job.path, job.size, &|| {
-            job.latest.load(Ordering::SeqCst) == job.epoch
-        }) {
-            Ok(image) if job.latest.load(Ordering::SeqCst) == job.epoch => {
-                RasterOutcome::Raster(image)
-            }
-            Ok(_) => RasterOutcome::Superseded,
-            Err(_) => RasterOutcome::Refused(RasterRefusal::Unreadable),
-        };
-    }
+    let raster = match &job.raster {
+        Some(raster) if own => raster,
+        // Every picture the user previews decodes in the sandboxed worker.
+        _ => {
+            let mode = if own {
+                Mode::host(&job.path)
+            } else {
+                Mode::First
+            };
+            let current = || job.latest.load(Ordering::SeqCst) == job.epoch;
+            return match super::jail::decode(&job.path, job.size, mode, &current) {
+                Ok(image) if current() => RasterOutcome::Raster(image),
+                Ok(_) => RasterOutcome::Superseded,
+                Err(refusal) => RasterOutcome::Refused(refusal),
+            };
+        }
+    };
     let bytes = match read_bounded(&job.path) {
         Ok(bytes) => bytes,
         Err(refusal) => return RasterOutcome::Refused(refusal),
@@ -163,7 +184,7 @@ pub fn run(job: &Job) -> RasterOutcome {
     if job.latest.load(Ordering::SeqCst) != job.epoch {
         return RasterOutcome::Superseded;
     }
-    match (job.raster)(&bytes, job.size) {
+    match raster(&bytes, job.size) {
         Ok(image) => RasterOutcome::Raster(image),
         Err(reason) => {
             // One line per failed picture; the card shows the could-not-be-read sentence.

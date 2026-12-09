@@ -1,6 +1,7 @@
 // flea --default: the per-user steps pacman cannot own, see docs/install.md "Make Flea the default".
 use crate::error::io_message;
 use crate::hyprkeys;
+use crate::udiskierule;
 use crate::userfile::{config_home, create_file, data_file, data_home, replace_file};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -49,18 +50,18 @@ fn claim_from(entry: Option<PathBuf>) -> i32 {
         );
         return EXIT_UNINSTALLED;
     }
-    report(claim_mime(), claim_service(), hyprkeys::claim())
+    report(claim_mime(), [claim_service(), hyprkeys::claim(), udiskierule::claim()])
 }
 
 // flea --default off
 pub fn release() -> i32 {
-    report(release_mime(), release_service(), hyprkeys::release())
+    report(release_mime(), [release_service(), hyprkeys::release(), udiskierule::release()])
 }
 
 // Each half stands on its own, so a failure in one still leaves the others' lines on screen.
-fn report(mime: Result<String, Refusal>, reveal: Result<String, String>, keys: Result<String, String>) -> i32 {
+fn report(mime: Result<String, Refusal>, rest: [Result<String, String>; 3]) -> i32 {
     let mut status = 0;
-    for half in [mime, reveal.map_err(Refusal::from), keys.map_err(Refusal::from)] {
+    for half in std::iter::once(mime).chain(rest.map(|r| r.map_err(Refusal::from))) {
         match half {
             Ok(line) => println!("{}", line),
             Err(refusal) => {
@@ -325,9 +326,13 @@ mod tests {
     #[test]
     fn the_first_refusal_picks_the_exit_status_and_a_clean_run_exits_zero() {
         let xdg = || Refusal { text: "xdg-mime".to_string(), status: EXIT_XDG_MIME };
-        assert_eq!(report(Err(xdg()), Ok("a".to_string()), Err("keys".to_string())), EXIT_XDG_MIME);
-        assert_eq!(report(Ok("a".to_string()), Err("reveal".to_string()), Err("keys".to_string())), REFUSED);
-        assert_eq!(report(Ok("a".to_string()), Ok("b".to_string()), Ok("c".to_string())), 0);
+        fn ok<E>(s: &str) -> Result<String, E> {
+            Ok(s.to_string())
+        }
+        assert_eq!(report(Err(xdg()), [ok("a"), Err("keys".to_string()), ok("u")]), EXIT_XDG_MIME);
+        assert_eq!(report(ok("a"), [Err("reveal".to_string()), Err("keys".to_string()), ok("u")]), REFUSED);
+        assert_eq!(report(ok("a"), [ok("b"), ok("c"), Err("udiskie".to_string())]), REFUSED);
+        assert_eq!(report(ok("a"), [ok("b"), ok("c"), ok("d")]), 0);
     }
 
     #[test]

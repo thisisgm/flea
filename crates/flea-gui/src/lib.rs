@@ -14,12 +14,14 @@ pub mod feedback;
 #[cfg(test)]
 mod font_gate;
 pub mod g2;
+pub(crate) mod gif_clock;
 pub mod grid;
 pub mod input;
 pub mod ipc;
 pub mod leaf;
 pub mod list;
 pub mod locale_geometry;
+pub(crate) mod motion;
 pub(crate) mod name_tip;
 pub mod navigation;
 pub mod palette;

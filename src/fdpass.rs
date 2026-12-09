@@ -225,7 +225,7 @@ mod tests {
     use std::os::unix::fs::MetadataExt;
 
     const CHILD_ENV: &str = "FLEA_FD_TRUNC_CHILD";
-    const TEST_NAME: &str = "backend::fdpass::tests::truncated_stream_descriptors_are_closed";
+    const TEST_NAME: &str = "fdpass::tests::truncated_stream_descriptors_are_closed";
     const ONE_TEST_PASSED: &str = "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured;";
 
     fn assert_truncation_child_passed(test_name: &str) {
@@ -242,7 +242,7 @@ mod tests {
 
     #[test]
     fn a_missing_truncation_child_test_is_rejected() {
-        const MISSING_TEST: &str = concat!("backend::fdpass::tests::truncated_stream_descriptors_are_closed", "_missing");
+        const MISSING_TEST: &str = concat!("fdpass::tests::truncated_stream_descriptors_are_closed", "_missing");
         let rejected = std::panic::catch_unwind(|| assert_truncation_child_passed(MISSING_TEST));
         assert!(rejected.is_err(), "a child that ran no tests must not pass");
     }

@@ -41,7 +41,9 @@ that number; nothing else in Flea maps them.
 
 **One job sees one file, and can write nothing else or signal anyone.** The backend opens the
 input read-only and the pre-created temp write-only and passes both, with a reply socket, over the
-worker's stdin as `SCM_RIGHTS` (`backend/fdpass.rs`). The child the worker forks for it then:
+worker's stdin as `SCM_RIGHTS` (`src/fdpass.rs`). The fork, the confinement and the serve loop
+live in `src/forkjail.rs` (the seccomp table in `forkjail_filter.rs`), which the GUI's preview
+worker shares; see "Preview worker". The child the worker forks for it then:
 
 - keeps `/dev/null` on 0 to 2, the input on 3 and the output on 4, and closes everything else, which
   is the request socket, every other job's reply socket and every sibling's pidfd;

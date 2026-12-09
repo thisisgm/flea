@@ -193,11 +193,12 @@ impl Shell {
                         &shell.launch.settings.data,
                         &typeface,
                     );
-                    host.menu.borrow_mut().hover(
+                    host.menu.borrow_mut().pointer_moved(
                         event.position.x.into(),
                         event.position.y.into(),
                         &env,
                         window,
+                        cx,
                     );
                     cx.notify();
                     cx.stop_propagation();

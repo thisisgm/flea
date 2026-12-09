@@ -1,0 +1,20 @@
+[[ctrlshift]]
+key = "K"
+action = "launchRockets"
+[[ctrlshift]]
+key = "J"
+action = "toggleHidden"
+[[ctrlshift]]
+key = "T"
+action = "none"
+[[ctrl]]
+key = "T"
+action = "none"
+[[ctrlshift]]
+key = "U"
+action = "example.checksums:typo"
+[[preset]]
+name = "windows"
+mods = "alt"
+key = "X"
+action = "none"

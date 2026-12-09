@@ -1,28 +1,32 @@
+// The worker's loop: one forked child per job, each reaped by its pidfd and answered once; see forkjail.rs.
 use super::*;
 
-pub(super) struct Running {
-    pub(super) pid: c_int,
-    pub(super) pidfd: OwnedFd,
-    pub(super) reply: OwnedFd,
-    pub(super) deadline: Instant,
-    pub(super) stop: Option<Stop>,
+/// A forked job child: its pid and pidfd, the caller's reply socket, when its wall clock runs out, and why it was stopped.
+pub struct Running {
+    pub pid: c_int,
+    pub pidfd: OwnedFd,
+    pub reply: OwnedFd,
+    pub deadline: Instant,
+    pub stop: Option<Stop>,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum Stop {
+/// Why the worker killed a child: its caller cancelled or left, or its wall clock ran out.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Stop {
     Cancelled,
     Deadline,
 }
 
 impl Running {
-    pub(super) fn stop(&mut self, reason: Stop) {
+    /// Kills the child; its verdict is sent once its pidfd says it has ended, so a verdict never precedes the reap.
+    pub fn stop(&mut self, reason: Stop) {
         self.stop = Some(reason);
         let _ = crate::procsignal::signal_process(self.pid, SIGKILL);
     }
 }
 
-// Reaps one child and answers its job; a child killed by a signal, the deadline's included, ran on the file and failed.
-pub(super) fn finish(job: Running) {
+/// Reaps one ended child and answers its job; a child killed by a signal, the deadline's included, ran on the file and failed.
+pub fn finish(job: Running) {
     let mut status: c_int = 0;
     let reaped = loop {
         let result = unsafe { waitpid(job.pid, &mut status, 0) };
@@ -36,7 +40,7 @@ pub(super) fn finish(job: Running) {
     let verdict = if !reaped {
         NOT_STARTED
     } else if job.stop == Some(Stop::Cancelled) {
-        VIDEO_CANCELLED
+        CANCELLED
     } else {
         match std::process::ExitStatus::from_raw(status).code() {
             Some(CHILD_OK) if job.stop.is_none() => SUCCEEDED,
@@ -44,39 +48,35 @@ pub(super) fn finish(job: Running) {
             _ => FAILED,
         }
     };
-    // corner: a backend that gave up on this job has closed its end, and there is no one left to tell.
+    // corner: a caller that gave up on this job has closed its end, and there is no one left to tell.
     let _ = fdpass::send_byte(&job.reply, verdict);
 }
 
-// Sample request: payload [0, 1, 0, 0, 1] (size 256, film strip on), descriptors [input, output, reply].
-fn start(message: fdpass::Received, decoder: &Decoder, abi: i64, running: &mut Vec<Running>) {
+// Sample request: the caller's payload with descriptors [input, output, reply]; the plan judges the payload.
+fn start<'a>(
+    message: fdpass::Received,
+    plan: &dyn Fn(&[u8]) -> Option<Plan<'a>>,
+    abi: i64,
+    running: &mut Vec<Running>,
+) {
     let mut fds = message.fds.into_iter();
     let (Some(input), Some(output), Some(reply), None) =
         (fds.next(), fds.next(), fds.next(), fds.next())
     else {
         return;
     };
-    let payload = message.payload;
-    let size = if payload.len() == REQUEST_BYTES {
-        u32::from_le_bytes([payload[0], payload[1], payload[2], payload[3]])
-    } else {
-        0
-    };
-    if size == 0 || size > MAX_SIZE {
+    let Some(Plan {
+        limits,
+        deadline,
+        work,
+    }) = plan(&message.payload)
+    else {
         let _ = fdpass::send_byte(&reply, NOT_STARTED);
         return;
-    }
-    let film_strip = payload[4] != 0;
+    };
     let pid = unsafe { fork() };
     if pid == 0 {
-        child(
-            input.as_raw_fd(),
-            output.as_raw_fd(),
-            size as c_int,
-            film_strip,
-            decoder,
-            abi,
-        );
+        child(input.as_raw_fd(), output.as_raw_fd(), abi, limits, work);
     }
     if pid < 0 {
         let _ = fdpass::send_byte(&reply, NOT_STARTED);
@@ -98,7 +98,7 @@ fn start(message: fdpass::Received, decoder: &Decoder, abi: i64, running: &mut V
         pid,
         pidfd,
         reply,
-        deadline: Instant::now() + JOB_TIMEOUT,
+        deadline: Instant::now() + deadline,
         stop: None,
     });
 }
@@ -120,8 +120,20 @@ fn poll_timeout(running: &[Running]) -> c_int {
     }
 }
 
-pub(super) fn serve(requests: &OwnedFd, decoder: &Decoder, abi: i64) -> i32 {
+/// Serves jobs until the caller closes its end; `plan` turns a request's payload into a job, or None to refuse it.
+pub fn serve<'a>(requests: &OwnedFd, abi: i64, plan: &dyn Fn(&[u8]) -> Option<Plan<'a>>) -> i32 {
+    serve_idle(requests, abi, plan, &mut || false)
+}
+
+/// As `serve`, running `idle` one step at a time while no request waits and no child runs; it answers whether a step remains.
+pub fn serve_idle<'a>(
+    requests: &OwnedFd,
+    abi: i64,
+    plan: &dyn Fn(&[u8]) -> Option<Plan<'a>>,
+    idle: &mut dyn FnMut() -> bool,
+) -> i32 {
     let mut running: Vec<Running> = Vec::new();
+    let mut steps_left = true;
     loop {
         let mut fds: Vec<PollFd> = Vec::with_capacity(running.len() * 2 + 1);
         fds.push(PollFd {
@@ -129,6 +141,7 @@ pub(super) fn serve(requests: &OwnedFd, decoder: &Decoder, abi: i64) -> i32 {
             events: POLLIN,
             revents: 0,
         });
+        // A pidfd reads as ready when its child ends; a reply reads as ready for a cancel or a caller that hung up.
         for job in &running {
             fds.push(PollFd {
                 fd: job.pidfd.as_raw_fd(),
@@ -145,7 +158,10 @@ pub(super) fn serve(requests: &OwnedFd, decoder: &Decoder, abi: i64) -> i32 {
                 revents: 0,
             });
         }
-        let ready = unsafe { poll(fds.as_mut_ptr(), fds.len(), poll_timeout(&running)) };
+        // With idle steps left and no child running the poll only looks, so a request waits for one step at most.
+        let idle_now = steps_left && running.is_empty();
+        let timeout = if idle_now { 0 } else { poll_timeout(&running) };
+        let ready = unsafe { poll(fds.as_mut_ptr(), fds.len(), timeout) };
         if ready < 0 {
             if std::io::Error::last_os_error().raw_os_error() == Some(EINTR) {
                 continue;
@@ -157,11 +173,10 @@ pub(super) fn serve(requests: &OwnedFd, decoder: &Decoder, abi: i64) -> i32 {
         let mut still = Vec::with_capacity(running.len());
         for (mut job, polled) in running.into_iter().zip(fds[1..].as_chunks::<2>().0) {
             if polled[1].revents != 0 {
+                // A caller that hung up wants no answer either, so its child is ended rather than left to run to the deadline.
                 let cancel = match fdpass::recv(job.reply.as_raw_fd()) {
                     Ok(None) => true,
-                    Ok(Some(message)) => {
-                        message.payload == [CANCEL_VIDEO] && message.fds.is_empty()
-                    }
+                    Ok(Some(message)) => message.payload == [CANCEL] && message.fds.is_empty(),
                     Err(_) => false,
                 };
                 if cancel {
@@ -180,14 +195,17 @@ pub(super) fn serve(requests: &OwnedFd, decoder: &Decoder, abi: i64) -> i32 {
         running = still;
         if fds[0].revents != 0 {
             match fdpass::recv(requests.as_raw_fd()) {
-                Ok(Some(message)) => start(message, decoder, abi, &mut running),
-                // The backend closed its end, so there will be no more work; bwrap's own init ends any child still running.
+                Ok(Some(message)) => start(message, plan, abi, &mut running),
+                // The caller closed its end, so there will be no more work; bwrap's own init ends any child still running.
                 Ok(None) => return 0,
                 Err(e) if e.raw_os_error() == Some(EINTR) => {}
                 // A malformed packet is dropped with its descriptors; anything else is a socket that no longer works.
                 Err(e) if e.kind() == std::io::ErrorKind::InvalidData => {}
                 Err(_) => return 1,
             }
+        }
+        if ready == 0 && idle_now {
+            steps_left = idle();
         }
     }
 }

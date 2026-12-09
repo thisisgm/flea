@@ -362,9 +362,9 @@ function run(check) {
         nets.some(function (n) { return n.path === "/home/u/gdrive" && n.fstype === "fuse.rclone" }), true)
     check("the gvfs root never becomes a row",
         nets.some(function (n) { return n.path.indexOf("/run/") === 0 }), false)
-    // The portal, the bridge, the server proc and a local FUSE mount never become rows.
+    // The portal, the bridge (under a runtime dir outside /run too), the server proc and a local FUSE mount never become rows.
     var narrowBody = "10 1 0:50 / /run/user/1000/doc rw - fuse.portal portal rw\n"
-        + "11 1 0:40 / /run/user/1000/gvfs rw - fuse.gvfsd-fuse gvfsd-fuse rw\n"
+        + "11 1 0:40 / /home/s/runtime/gvfs rw - fuse.gvfsd-fuse gvfsd-fuse rw\n"
         + "12 1 0:51 / /proc/fs/nfsd rw - nfsd nfsd rw\n"
         + "13 1 8:1 / /mnt/merge rw - fuse.mergerfs merge rw\n"
         + "14 1 0:45 / /mnt/nas rw - nfs nas:/share rw\n"

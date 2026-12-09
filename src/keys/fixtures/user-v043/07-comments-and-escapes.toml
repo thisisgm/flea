@@ -1,0 +1,22 @@
+# Flea keys, kept by hand.
+#
+# Leading comment block.
+
+[[ctrlshift]]   # trailing header comment
+key = "K"       # the key
+action = "toggleHidden"
+
+   [[ ctrlshift ]]
+   key = "H"
+   action = "copy"
+
+# a quoted escape the parser takes
+[[text]]
+key = "\\"
+action = "paste"
+
+[[text]]
+key = "\""
+action = "copy"
+
+# trailing comment at the end

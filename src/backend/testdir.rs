@@ -117,6 +117,14 @@ impl TestDir {
         p
     }
 
+    // Child-written, so no sibling fork's inherited descriptor can close it after a recursive watch arms and raise a change.
+    pub fn isolated_file(&self, name: &str, body: &str) -> PathBuf {
+        let p = self.join(name);
+        self.assert_contains(&p);
+        flea::executable_file::write(&p, body.as_bytes(), 0o644).expect("test fixture writer");
+        p
+    }
+
     pub fn script(&self, name: &str, body: &str) -> PathBuf {
         self.executable(name, body.as_bytes(), 0o755)
     }

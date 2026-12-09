@@ -2,9 +2,24 @@
 use super::super::lines::Env;
 use super::{Card, Menu, Outcome};
 use flea::ui_logic_context_menus::{fit, Entry};
-use gpui::Window;
+use gpui::{App, Window};
 
 impl Menu {
+    /// A pointer move over an open menu: with Highlight on hover off the cursor and the flyouts stay where the keys left them.
+    pub fn pointer_moved(
+        &mut self,
+        x: f32,
+        y: f32,
+        env: &Env,
+        window: &Window,
+        cx: &App,
+    ) -> Outcome {
+        if !crate::list::hover_wash::HoverWash::on(cx) {
+            return Outcome::Nothing;
+        }
+        self.hover(x, y, env, window)
+    }
+
     /// The pointer over the cards: the row under it takes the cursor, and a flyout parent opens its flyout lit.
     pub fn hover(&mut self, x: f32, y: f32, env: &Env, window: &Window) -> Outcome {
         if let Some(flyout) = &mut self.flyout {
@@ -119,3 +134,7 @@ impl Menu {
         Outcome::Redraw
     }
 }
+
+#[cfg(test)]
+#[path = "pointer_tests.rs"]
+mod tests;

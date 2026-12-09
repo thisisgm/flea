@@ -27,7 +27,7 @@ impl Store for SessionStore {
 }
 
 pub enum Update {
-    Corner(f32),
+    Compositor(crate::compositor::Reading),
     // One footer sentence about the state file itself, by catalog key.
     Notice(&'static str),
     Loaded {
@@ -46,6 +46,17 @@ pub enum Update {
     FavouriteCommitted {
         through: u64,
     },
+}
+
+impl Update {
+    /// A compositor reading that only moves the corner, with Hyprland animating.
+    #[cfg(test)]
+    pub fn corner(corner: f32) -> Self {
+        Self::Compositor(crate::compositor::Reading {
+            corner,
+            animations: true,
+        })
+    }
 }
 
 pub struct Worker {
@@ -123,8 +134,8 @@ impl Worker {
         let (writes, queue) = mpsc::channel::<(u64, Json, Option<Json>)>();
         let (send, updates) = async_channel::unbounded();
         let corners = send.clone();
-        let compositor = crate::compositor::Service::start(move |corner| {
-            corners.send_blocking(Update::Corner(corner)).is_ok()
+        let compositor = crate::compositor::Service::start(move |reading| {
+            corners.send_blocking(Update::Compositor(reading)).is_ok()
         })?;
         std::thread::Builder::new()
             .name("flea-settings".into())

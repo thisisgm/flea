@@ -221,7 +221,7 @@ fn gcomp_batch_u09_loading_uses_omi_preparation_and_paint_then_stops_when_hidden
         frame(&mut cx, handle);
         cx.run_until_parked();
         cx.executor()
-            .advance_clock(Duration::from_millis(crate::pane::swap::CAP_MS));
+            .advance_clock(Duration::from_millis(crate::feedback::delay::SHOW_AFTER_MS));
         cx.run_until_parked();
         frame(&mut cx, handle);
         assert_eq!(call(&mut cx, handle, "viewMode"), Reply::value("columns"));

@@ -256,7 +256,9 @@ fn gcomp_batch7_loading_menu_prepares_omi_after_its_real_slot_is_placed() {
     });
     right_press(&mut cx, handle, at);
     cx.executor()
-        .advance_clock(std::time::Duration::from_millis(160));
+        .advance_clock(std::time::Duration::from_millis(
+            crate::feedback::delay::SHOW_AFTER_MS + 10,
+        ));
     cx.run_until_parked();
     frame(&mut cx, handle);
     edit(&mut cx, handle, |shell, _, _| {

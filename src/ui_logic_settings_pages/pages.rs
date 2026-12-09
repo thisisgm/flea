@@ -10,7 +10,7 @@ mod places;
 #[path = "pages_view.rs"]
 mod view;
 
-pub use display::{display_rows, key_preview, key_rows, scale_label, user_binding_refusals, user_key_refusals, user_key_rows, UserKeyFacts, USER_KEYS};
+pub use display::{animations_on, display_rows, key_preview, key_rows, scale_label, user_binding_refusals, user_key_refusals, user_key_rows, UserKeyFacts, USER_KEYS};
 pub use places::{favourite_entries, places_rows, sidebar_width, Favourite, WIDTH_STOPS};
 pub use view::{preview_rows, view_rows};
 
@@ -44,6 +44,8 @@ pub struct State<'a> {
     pub preset: &'a str,
     pub base_size: u32,
     pub monitor_scale: f64,
+    // Hyprland's animations:enabled; off, Flea's motion is off whatever the Animations row stores.
+    pub hypr_animations: bool,
     // None reads Saved; a failed write names itself and takes the error role.
     pub save_error: Option<Text>,
     pub favourite_statuses: &'a [Text],
@@ -53,7 +55,7 @@ pub struct State<'a> {
 
 impl<'a> State<'a> {
     pub fn new(data: &'a Json) -> Self {
-        Self { data, home: "", preset: "default", base_size: 14, monitor_scale: 1., save_error: None, favourite_statuses: &[], user_keys: None }
+        Self { data, home: "", preset: "default", base_size: 14, monitor_scale: 1., hypr_animations: true, save_error: None, favourite_statuses: &[], user_keys: None }
     }
 }
 

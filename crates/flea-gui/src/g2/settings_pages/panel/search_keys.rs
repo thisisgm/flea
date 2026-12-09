@@ -160,7 +160,7 @@ impl Panel {
 }
 
 impl Rows<'_> {
-    /// Result hover moves the highlight; its real controls retain their normal writers.
+    /// Result hover moves the highlight with Highlight on hover on; its real controls retain their normal writers.
     pub(in crate::g2::settings_pages) fn pointer(
         &self,
         base: Stateful<Div>,
@@ -176,7 +176,7 @@ impl Rows<'_> {
         if let Some(hit) = line.hit {
             return base
                 .on_mouse_move(cx.listener(move |view, _: &MouseMoveEvent, _, cx| {
-                    if view.panel.hit != hit {
+                    if view.panel.hit != hit && crate::list::hover_wash::HoverWash::on(cx) {
                         view.panel.hit = hit;
                         cx.notify();
                     }
@@ -196,7 +196,9 @@ impl Rows<'_> {
         };
         base.cursor_pointer()
             .on_mouse_move(cx.listener(move |view, _: &MouseMoveEvent, _, cx| {
-                if view.panel.cursor != index || view.panel.side != Side::Pane {
+                if (view.panel.cursor != index || view.panel.side != Side::Pane)
+                    && crate::list::hover_wash::HoverWash::on(cx)
+                {
                     view.panel.pointer(index);
                     cx.notify();
                 }

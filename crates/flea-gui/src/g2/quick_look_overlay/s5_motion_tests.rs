@@ -1,6 +1,6 @@
 //! The image reveal clock starts with drawable pixels, including late decodes and refusals.
 use super::*;
-use crate::g2::quick_look_overlay::{Body, Subject};
+use crate::g2::quick_look_overlay::{Body, RasterState, Subject};
 use flea::ui_logic_preview_core::{kinds::State, rect::Shape};
 use gpui::{RenderImage, TestAppContext};
 use std::{sync::Arc, time::Duration};
@@ -225,5 +225,68 @@ fn b17_quick_look_move_past_the_cap_shows_the_new_card_never_the_listing(cx: &mu
     draw(cx);
     let closing = look.read_with(cx, |look, _| look.motion.drawn());
     assert!(closing.opacity < 1., "a close still fades: {closing:?}");
+    cx.update(|window, _| window.remove_window());
+}
+
+// NO-MOTION: an animated GIF is the file's content, so Quick Look steps its frames on its own clock with motion off.
+#[gpui::test]
+fn an_animated_picture_plays_on_its_own_clock_with_motion_off(cx: &mut TestAppContext) {
+    cx.update(|cx| cx.set_reduce_motion(true));
+    let (look, cx) =
+        cx.add_window_view(|_, _| QuickLook::new(Arc::new(crate::test_catalogs::english())));
+    look.update(cx, |look, cx| {
+        look.open(picture("loop.gif"), true, cx);
+        look.raster_in_flight = true;
+    });
+    draw(cx);
+    let held = |ms| {
+        let delay = image::Delay::from_numer_denom_ms(ms, 1);
+        image::Frame::from_parts(image::RgbaImage::new(32, 24), 0, 0, delay)
+    };
+    let image = Arc::new(RenderImage::new(vec![held(500), held(500)]));
+    // The decode lands in the card's own slot, so every render between the reads keeps the same picture.
+    look.update(cx, |look, cx| {
+        look.svg.as_mut().expect("the decode was requested").image = Some(Arc::clone(&image));
+        cx.notify();
+    });
+    let raster = RasterState {
+        size: Some((32, 24)),
+        image: Some(image),
+        refusal: None,
+    };
+    // The card's render paints the frame; the selector names the frame its canvas painted.
+    let painted = |cx: &mut gpui::VisualTestContext| {
+        cx.run_until_parked();
+        draw(cx);
+        ["pv1-picture-frame-0", "pv1-picture-frame-1"]
+            .iter()
+            .position(|selector| cx.debug_bounds(selector).is_some())
+    };
+    assert_eq!(painted(cx), Some(0));
+    cx.executor().advance_clock(Duration::from_millis(550));
+    assert_eq!(
+        painted(cx),
+        Some(1),
+        "the second frame paints after the first one's 500 ms"
+    );
+    cx.executor().advance_clock(Duration::from_millis(500));
+    assert_eq!(painted(cx), Some(0), "and the loop starts over");
+    assert_eq!(
+        look.update(cx, |look, cx| look.picture_frame(&raster, 600., 400., cx)),
+        0
+    );
+    let still = RasterState {
+        size: Some((32, 24)),
+        image: Some(Arc::new(RenderImage::new(vec![held(500)]))),
+        refusal: None,
+    };
+    assert_eq!(
+        look.update(cx, |look, cx| look.picture_frame(&still, 600., 400., cx)),
+        0
+    );
+    assert!(
+        look.read_with(cx, |look, _| look.gif.is_none()),
+        "a still keeps no clock"
+    );
     cx.update(|window, _| window.remove_window());
 }

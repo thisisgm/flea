@@ -38,6 +38,16 @@ case "${1-} ${2-}" in
 esac
 SH
 chmod +x "$test_root/bin/gio" || exit 1
+# The rail's device poll sees no disk: a host or container volume landing before or after the census moved it by two rows.
+cat > "$test_root/bin/lsblk" <<'SH'
+#!/usr/bin/env bash
+# Sample input: lsblk --bytes --json -o NAME,PATH,...; the JSON listing answers no block devices.
+case " $* " in
+    *' --json '*) printf '{"blockdevices": []}\n' ;;
+    *) exec /usr/bin/lsblk "$@" ;;
+esac
+SH
+chmod +x "$test_root/bin/lsblk" || exit 1
 # One probe run: run_probe LOG BACKEND HANG EARLY, where EARLY exercises cold or in-flight menu demand.
 run_probe() {
     if [[ "${5:-}" == off ]]; then printf '{"langMarks":false}\n' > "$test_root/state/flea/ui.json";

@@ -67,6 +67,21 @@ fn entry_retargets_without_restarting_its_original_cap() {
     });
     frame(&mut cx, window);
     change(&mut cx, window, |shell, _, _| {
+        let columns = shell.panes[0].as_ref().unwrap().columns.as_ref().unwrap();
+        assert!(
+            columns.area.landing.loading("/srv/a/b/c/d02", "/srv/a/b/c"),
+            "the original entry cap expired the requested child"
+        );
+    });
+    // The tile itself waits out the mark's delay from the entry's start.
+    advance(
+        &mut cx,
+        window,
+        Duration::from_millis(crate::feedback::delay::SHOW_AFTER_MS),
+    );
+    change(&mut cx, window, |shell, _, _| tick(shell));
+    frame(&mut cx, window);
+    change(&mut cx, window, |shell, _, _| {
         assert_eq!(shell.shown_view(), View::Columns);
         let columns = shell.panes[0].as_ref().unwrap().columns.as_ref().unwrap();
         let child = columns
@@ -168,7 +183,7 @@ fn minimum_release_rebuilds_for_both_dispatch_orders_without_another_reply() {
         advance(
             &mut cx,
             window,
-            Duration::from_millis(crate::pane::swap::CAP_MS + 20),
+            Duration::from_millis(crate::feedback::delay::SHOW_AFTER_MS + 20),
         );
         change(&mut cx, window, |shell, _, _| tick(shell));
         frame(&mut cx, window);

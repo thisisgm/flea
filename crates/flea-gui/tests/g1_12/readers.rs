@@ -7,6 +7,7 @@ use super::{
 };
 use flea_gui::{
     ipc::{path::PathAdapter, Adapter},
+    list::hover_wash::HoverWash,
     path::{
         rank::Jump,
         render::pane_strip,
@@ -189,6 +190,7 @@ fn the_cursor_reader_follows_the_highlight_and_reads_minus_one_with_no_popup(
 
 #[gpui::test]
 fn the_hover_takes_the_cursor_only_on_a_second_distinct_move(cx: &mut TestAppContext) {
+    cx.update(|cx| cx.set_global(HoverWash(true)));
     // The FIX6 hover scenes (200,92) then (200,128): row 1 is y 73 to 110, row 2 y 110 to 147.
     let mut bar = bar(cx, Box::new(Jump::default()), inputs(HOME));
     bar.update(|view, window, cx| view.open(window, cx));

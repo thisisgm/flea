@@ -102,7 +102,8 @@ case_convertdesign() (
     menus_guard "$jpeg"
     printf 'original JPEG collision\n' > "$jpeg"
     export XDG_STATE_HOME="$menu_box/state" XDG_CONFIG_HOME="$menu_box/config" XDG_CACHE_HOME="$menu_box/cache" XDG_DATA_HOME="$menu_box/data"
-    "$flea_bin" --ui-state '{"view":"list","keys":"default","menu":{"hidden":[]}}' >/dev/null || fail "convert: fixture settings failed"
+    # Highlight on hover on, so the pointer motion check below can light a format row; off it lights none.
+    "$flea_bin" --ui-state '{"view":"list","keys":"default","menu":{"hidden":[]},"highlightHover":true}' >/dev/null || fail "convert: fixture settings failed"
     launch "$permissions_listing"
     wait_listing 2
     permissions_viewport

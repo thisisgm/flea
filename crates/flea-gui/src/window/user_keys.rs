@@ -1,4 +1,4 @@
-//! The user's key file (`$XDG_CONFIG_HOME/flea/keys.toml`): read at start and on change, consulted after the key table leaves a listing key unbound.
+//! The user's key file (`$XDG_CONFIG_HOME/flea/keys.toml`): read at start and on change, consulted after the key table leaves a listing key unbound, and before it where an entry's `replaces` takes the chord.
 use crate::state::Shell;
 use flea::{
     jsondoc::Json,
@@ -302,12 +302,39 @@ impl Shell {
             .into_iter()
             .flatten()
             .find_map(|input| facts.keys.find(preset, input, &declares, verdicts));
-        found.and_then(|binding| {
-            if binding.is_plugin() {
-                Some(Bound::Plugin(binding.action.clone()))
-            } else {
-                user::builtin(&binding.action).map(Bound::Builtin)
-            }
-        })
+        found.and_then(bound)
+    }
+
+    /// A user entry taking a listing key from `dispatched` (`replaces`), `Some(None)` for a Remove entry, else None.
+    pub(crate) fn user_override(
+        &self,
+        preset: &str,
+        event: &KeyDownEvent,
+        held: Modifiers,
+        dispatched: &str,
+    ) -> Option<Option<Bound>> {
+        let facts = &self.user_keys.facts;
+        if facts.keys.bindings.is_empty() || self.keyboard.composing(event) {
+            return None;
+        }
+        let verdicts = facts.current_verdicts(preset)?;
+        let declares = |id: &str| facts.declares(id);
+        let found = crate::window::input::event_inputs(event, held)
+            .into_iter()
+            .flatten()
+            .find_map(|input| {
+                facts
+                    .keys
+                    .find_override(preset, input, dispatched, &declares, verdicts)
+            })?;
+        Some(found.and_then(bound))
+    }
+}
+
+fn bound(binding: &UserBinding) -> Option<Bound> {
+    if binding.is_plugin() {
+        Some(Bound::Plugin(binding.action.clone()))
+    } else {
+        user::builtin(&binding.action).map(Bound::Builtin)
     }
 }

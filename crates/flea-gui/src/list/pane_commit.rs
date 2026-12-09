@@ -25,7 +25,68 @@ impl Pane {
             .then_some((start, cursor))
     }
 
+    /// The numbering a standing filter still owes the ready same-folder listing; no frame draws that listing before it.
+    pub(crate) fn filter_owed(&self, now: u64) -> Option<usize> {
+        let barrier = self.swap.filter;
+        let listing = match (&self.swap.pending, &self.swap.unheld_ready) {
+            (Some(pending), _) => {
+                pending
+                    .ready
+                    .as_ref()
+                    .filter(|_| pending.path == self.path && !pending.options.search)?
+                    .listing
+            }
+            // A sort's pair renumbers this folder without a swap.
+            (None, Some((held, _))) => held.listing,
+            (None, None) => return None,
+        };
+        (barrier.standing && barrier.settled != Some(listing) && now < barrier.until)
+            .then_some(listing)
+    }
+
+    /// Lands the unheld pair a sort renumbered with, unless the filter barrier still holds it back.
+    pub(crate) fn land_unheld(&mut self, now: u64) -> bool {
+        if self.filter_owed(now).is_some() {
+            return false;
+        }
+        let Some((held, own)) = self.swap.unheld_ready.take() else {
+            return false;
+        };
+        // A window asked while the barrier held the pair named the old numbering, so it can never be answered.
+        self.requests.cancel();
+        self.greatest_listing = held.listing;
+        self.state.kind = if held.total == 0 {
+            Kind::Empty
+        } else {
+            Kind::Ready
+        };
+        // Its own window lands the view at its first row (ui/PaneSwap.qml land); a scroll's answer leaves it (takeRows).
+        if own != Own::Asked {
+            self.cursor = held.start;
+            self.scroll_y = held.start as f32 * self.row_height;
+        }
+        self.held = Rc::new(held);
+        self.scroll_by(0.);
+        self.requests.initial_first = Some((self.scroll_y / self.row_height).floor() as usize);
+        self.swap.counters.commits += 1;
+        self.swap.stamp_rows(now);
+        true
+    }
+
+    /// The swap's next deadline, or the filter barrier's while it holds the ready listing back.
+    pub(crate) fn deadline(&self, now: u64) -> Option<std::time::Duration> {
+        if self.filter_owed(now).is_some() {
+            return Some(std::time::Duration::from_millis(
+                self.swap.filter.until.saturating_sub(now),
+            ));
+        }
+        self.swap.deadline(now)
+    }
+
     pub(crate) fn commit(&mut self, now: u64) -> bool {
+        if self.filter_owed(now).is_some() {
+            return false;
+        }
         let Some(mut pending) = self.swap.pending.take() else {
             return false;
         };
@@ -73,3 +134,7 @@ impl Pane {
         true
     }
 }
+
+#[cfg(test)]
+#[path = "pane_filter_barrier_tests.rs"]
+mod filter_barrier_tests;

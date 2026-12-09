@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # GPUI overrides for UISH-16; seeded from the unchanged oracle at 2faf8d099.
 case_open() {
     local dir="$fixture_root/open"
@@ -358,9 +359,10 @@ case_lookopen() {
     ffmpeg -y -f lavfi -i "testsrc=size=320x240" -frames:v 1 "$dir/b-image.jpg" >/dev/null 2>&1 || fail "lookopen: ffmpeg could not make b-image.jpg"
     printf 'hello from flea\n' > "$dir/c-notes.txt"
     ffmpeg -y -f lavfi -i "testsrc=size=8000x8000" -frames:v 1 "$dir/d-large.png" >/dev/null 2>&1 || fail "lookopen: ffmpeg could not make d-large.png"
+    ffmpeg -y -f lavfi -i "testsrc=duration=1:size=160x120:rate=10" -pix_fmt yuv420p "$dir/e-clip.mp4" >/dev/null 2>&1 || fail "lookopen: ffmpeg could not make e-clip.mp4"
     for view in list columns; do
         lookopen_launch "$dir" "$view" default "{\"keys\":\"default\",\"view\":\"$view\"}"
-        for name in a-doc.pdf b-image.jpg c-notes.txt; do lookopen_step "$view" "$name" 0; done
+        for name in a-doc.pdf b-image.jpg c-notes.txt e-clip.mp4; do lookopen_step "$view" "$name" 0; done
         lookopen_launch "$dir" "$view" thumbsoff "{\"keys\":\"default\",\"view\":\"$view\",\"preview\":{\"thumbnails\":\"off\"}}"
         if [[ "$view" == columns ]]; then want=0; wait=1; else want=1; wait=0; fi
         lookopen_step "$view" d-large.png "$want" "$wait"

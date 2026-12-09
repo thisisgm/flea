@@ -79,6 +79,8 @@ pub const VISUAL: &[Function] = &[
     function!("flea", "searchQuery", "string", &[]),
     function!("flea", "searchRect", "string", &[]),
     function!("flea", "paneListAreaRect", "string", &[("side", "int")]),
+    // The chooser's path crumb centre, as flea.crumbCentre reads the window's, for the crumb hover and click cases.
+    function!("fleapicker", "crumbCentre", "string", &[("i", "int")]),
 ];
 
 /// The action entry point behind `flea --action` and `flea --actions`; see PLUGINS.md "Run an action from outside".

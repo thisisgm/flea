@@ -30,18 +30,18 @@ ui/ChromeModes.qml	37	root	Declared QML id; component context access is valid at
 ui/ChromeModes.qml	38	root	Declared QML id; component context access is valid at runtime.
 ui/ChromeModes.qml	39	root	Declared QML id; component context access is valid at runtime.
 ui/ChromeModes.qml	40	root	Declared QML id; component context access is valid at runtime.
-ui/CodeLines.qml	210	root	Declared QML id; Source and fence components read their creation context.
-ui/CodeLines.qml	211	view	Declared QML id; Source and fence components read their creation context.
-ui/CodeLines.qml	212	root	Declared QML id; Source and fence components read their creation context.
-ui/CodeLines.qml	215	root	Declared QML id; component context access is valid at runtime.
-ui/CodeLines.qml	216	root	Declared QML id; Source and fence components read their creation context.
-ui/CodeLines.qml	229	root	Declared QML id; Source and fence components read their creation context.
-ui/CodeLines.qml	229	root	Declared QML id; Source and fence components read their creation context.
-ui/CodeLines.qml	231	metrics	Declared QML id; Source and fence components read their creation context.
-ui/CodeLines.qml	232	root	Declared QML id; Source and fence components read their creation context.
-ui/CodeLines.qml	235	root	Declared QML id; Source and fence components read their creation context.
+ui/CodeLines.qml	218	root	Declared QML id; Source and fence components read their creation context.
+ui/CodeLines.qml	219	view	Declared QML id; Source and fence components read their creation context.
+ui/CodeLines.qml	220	root	Declared QML id; Source and fence components read their creation context.
+ui/CodeLines.qml	223	root	Declared QML id; component context access is valid at runtime.
+ui/CodeLines.qml	224	root	Declared QML id; Source and fence components read their creation context.
 ui/CodeLines.qml	237	root	Declared QML id; Source and fence components read their creation context.
-ui/CodeLines.qml	239	root	Declared QML id; Source and fence components read their creation context.
+ui/CodeLines.qml	237	root	Declared QML id; Source and fence components read their creation context.
+ui/CodeLines.qml	239	metrics	Declared QML id; Source and fence components read their creation context.
+ui/CodeLines.qml	240	root	Declared QML id; Source and fence components read their creation context.
+ui/CodeLines.qml	243	root	Declared QML id; Source and fence components read their creation context.
+ui/CodeLines.qml	245	root	Declared QML id; Source and fence components read their creation context.
+ui/CodeLines.qml	247	root	Declared QML id; Source and fence components read their creation context.
 ui/ColumnPane.qml	250	view	Declared QML id; component context access is valid at runtime.
 ui/ColumnPane.qml	251	root	Declared QML id; component context access is valid at runtime.
 ui/ColumnPane.qml	289	root	Declared QML id; component context access is valid at runtime.
@@ -1863,7 +1863,7 @@ ui/PreviewMarkdown.qml	652	index	Delegate context supplies this model role at ru
 ui/PreviewMarkdown.qml	653	root	Declared QML id; Source and fence components read their creation context.
 ui/PreviewMarkdown.qml	654	root	Declared QML id; Source and fence components read their creation context.
 ui/PreviewMarkdown.qml	655	root	Declared QML id; Source and fence components read their creation context.
-ui/PreviewScroll.qml	192	bars	Declared QML id; Loader context access is valid at runtime.
+ui/PreviewScroll.qml	196	bars	Declared QML id; Loader context access is valid at runtime.
 ui/PreviewSwap.qml	266	content	Declared QML id; component context access is valid at runtime.
 ui/PreviewSwap.qml	266	root	Declared QML id; component context access is valid at runtime.
 ui/PreviewSwap.qml	266	root	Declared QML id; component context access is valid at runtime.
@@ -2570,18 +2570,18 @@ ui/ChromeModes.qml	38	root	Declared QML id; component context access is valid at
 ui/ChromeModes.qml	39	root	Declared QML id; component context access is valid at runtime.
 ui/ChromeModes.qml	37	root	Declared QML id; component context access is valid at runtime.
 ui/ChromeModes.qml	40	root	Declared QML id; component context access is valid at runtime.
-ui/CodeLines.qml	210	root	Declared QML id; Source and fence components read their creation context.
-ui/CodeLines.qml	211	view	Declared QML id; Source and fence components read their creation context.
-ui/CodeLines.qml	212	root	Declared QML id; Source and fence components read their creation context.
-ui/CodeLines.qml	215	root	Declared QML id; component context access is valid at runtime.
-ui/CodeLines.qml	216	root	Declared QML id; Source and fence components read their creation context.
-ui/CodeLines.qml	229	root	Declared QML id; Source and fence components read their creation context.
-ui/CodeLines.qml	229	root	Declared QML id; Source and fence components read their creation context.
-ui/CodeLines.qml	231	metrics	Declared QML id; Source and fence components read their creation context.
-ui/CodeLines.qml	232	root	Declared QML id; Source and fence components read their creation context.
-ui/CodeLines.qml	235	root	Declared QML id; Source and fence components read their creation context.
+ui/CodeLines.qml	218	root	Declared QML id; Source and fence components read their creation context.
+ui/CodeLines.qml	219	view	Declared QML id; Source and fence components read their creation context.
+ui/CodeLines.qml	220	root	Declared QML id; Source and fence components read their creation context.
+ui/CodeLines.qml	223	root	Declared QML id; component context access is valid at runtime.
+ui/CodeLines.qml	224	root	Declared QML id; Source and fence components read their creation context.
 ui/CodeLines.qml	237	root	Declared QML id; Source and fence components read their creation context.
-ui/CodeLines.qml	239	root	Declared QML id; Source and fence components read their creation context.
+ui/CodeLines.qml	237	root	Declared QML id; Source and fence components read their creation context.
+ui/CodeLines.qml	239	metrics	Declared QML id; Source and fence components read their creation context.
+ui/CodeLines.qml	240	root	Declared QML id; Source and fence components read their creation context.
+ui/CodeLines.qml	243	root	Declared QML id; Source and fence components read their creation context.
+ui/CodeLines.qml	245	root	Declared QML id; Source and fence components read their creation context.
+ui/CodeLines.qml	247	root	Declared QML id; Source and fence components read their creation context.
 ui/ColumnPane.qml	250	view	Declared QML id or delegate property; component context access is valid at runtime.
 ui/ColumnPane.qml	251	root	Declared QML id or delegate property; component context access is valid at runtime.
 ui/ColumnPane.qml	289	root	Declared QML id or delegate property; component context access is valid at runtime.
@@ -3587,7 +3587,7 @@ ui/PreviewMarkdown.qml	652	index	Delegate context supplies this model role at ru
 ui/PreviewMarkdown.qml	653	root	Declared QML id; Source and fence components read their creation context.
 ui/PreviewMarkdown.qml	654	root	Declared QML id; Source and fence components read their creation context.
 ui/PreviewMarkdown.qml	655	root	Declared QML id; Source and fence components read their creation context.
-ui/PreviewScroll.qml	192	bars	Declared QML id; Loader context access is valid at runtime.
+ui/PreviewScroll.qml	196	bars	Declared QML id; Loader context access is valid at runtime.
 ui/PreviewSwap.qml	266	content	Declared QML id; component context access is valid at runtime.
 ui/PreviewSwap.qml	266	root	Declared QML id; component context access is valid at runtime.
 ui/PreviewSwap.qml	266	root	Declared QML id; component context access is valid at runtime.

@@ -409,7 +409,7 @@ impl Shell {
                 self.providers_menu_opened(side, capture.id, window, cx);
             }
             if self.menu.captured.is_some() {
-                self.arm_menu_loading(window, cx);
+                self.arm_menu_loading(cx);
             }
         } else {
             self.refresh_menu(window, cx);

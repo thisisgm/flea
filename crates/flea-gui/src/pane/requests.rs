@@ -241,6 +241,7 @@ impl Pane {
                 rows,
             };
             self.swap.pending.as_mut().expect("pending listing").ready = Some(held);
+            self.swap.filter.until = now.saturating_add(super::swap::PARKED_WAIT_MS);
             if let Some((start, cursor)) = self.retained_window() {
                 let pending = self.swap.pending.as_mut().expect("pending listing");
                 pending.retained_start = Some(start);
@@ -311,29 +312,15 @@ impl Pane {
                 return Err(message);
             }
             self.requests.cancel();
-            self.greatest_listing = listing;
-            self.held = Rc::new(Held {
+            let held = Held {
                 listing,
                 total,
                 start,
                 rows,
-            });
-            self.state.kind = if total == 0 {
-                super::Kind::Empty
-            } else {
-                super::Kind::Ready
             };
-            // Its own window lands the view at its first row (ui/PaneSwap.qml land); a scroll's answer leaves it (takeRows).
-            if own != Own::Asked {
-                self.cursor = start;
-                self.scroll_y = start as f32 * self.row_height();
-            }
-            self.scroll_by(0.);
-            self.requests.initial_first =
-                Some((self.scroll_y / self.row_height()).floor() as usize);
-            self.swap.counters.commits += 1;
-            self.swap.stamp_rows(now);
-            return Ok(true);
+            self.swap.unheld_ready = Some((held, own));
+            self.swap.filter.until = now.saturating_add(super::swap::PARKED_WAIT_MS);
+            return Ok(self.land_unheld(now));
         }
         if listing == self.held.listing {
             let bound = self

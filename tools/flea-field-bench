@@ -137,12 +137,6 @@ export B5_RIVAL_MANIFEST FLEA_RIVAL_MANIFEST
 # The harness's own file, so the manifest can record its sha256 and whether a copy was patched.
 HARNESS_TOOL=$(readlink -f "$0")
 export ANCHOR_REPO ANCHOR_BIN ANCHOR_UI ANCHOR_QMLCACHE HARNESS_TOOL MANIFEST_TOOL
-# The one entrant here that persists no thumbnail. strata renders each one in a sandboxed helper
-# that writes result.png into /tmp/strata-preview-<pid>-<n> and deletes the directory on drop, so it
-# fills the screen and leaves the cache this harness counts empty. Same two names, and the same live
-# watch, as tools/flea-bench-capability.
-TRANSIENT_ID=${TRANSIENT_ID:-strata}
-TRANSIENT_PREFIX=${TRANSIENT_PREFIX:-/tmp/strata-preview-}
 # The TUI group's own XDG_CONFIG_HOME: a copy of the committed configuration in a mktemp -d of
 # this run's own, so an entrant reads the bench's settings and never the operator's, this repo never
 # collects the state files entrants write, and each run starts from the same clean tree. Provenance
@@ -442,95 +436,6 @@ count_thumbs() {
     THUMBS_BY_DIR="${THUMBS_BY_DIR:+$THUMBS_BY_DIR;}$name=$n"
   done
   [ -n "$THUMBS_BY_DIR" ] || THUMBS_BY_DIR=none
-}
-
-WATCH_PIDS=()
-WATCH_RENDERS=""
-WATCH_OPENS=""
-WATCH_RENDERED=""
-WATCH_N=0
-# Why the last watch_stop could not count, empty when it could; it holds no comma because it lands in a CSV column.
-WATCH_REFUSED=""
-# How long to wait for inotifywait to report its watches up. /tmp is walked recursively, so this is
-# a real wait, and a render that lands before the watch is armed is invisible to the count.
-WATCH_ARM_TIMEOUT_MS=${WATCH_ARM_TIMEOUT_MS:-30000}
-
-# Sample input, the line inotifywait writes to stderr once it is ready: "Watches established."
-watch_armed() {
-  local err=$1 deadline
-  now_ms; deadline=$(( NOW_MS + WATCH_ARM_TIMEOUT_MS ))
-  while ! LC_ALL=C.UTF-8 LANGUAGE= grep -q 'Watches established' "$err" 2>/dev/null; do
-    now_ms
-    [ "$NOW_MS" -gt "$deadline" ] && return 1
-    sleep 0.05
-  done
-}
-
-# Two watches, because neither answers both questions: /tmp records a render finishing and the
-# fixture records which file earned it. bwrap binds the input into the helper's namespace without
-# moving the dentry, so the helper's open still reports against the fixture's own directory watch.
-watch_start() {
-  local id=$1
-  WATCH_RENDERS="$KEYS_DIR/$id-run$RUN_INDEX.renders"
-  WATCH_OPENS="$KEYS_DIR/$id-run$RUN_INDEX.opens"
-  WATCH_RENDERED="$KEYS_DIR/$id-run$RUN_INDEX.rendered"
-  : > "$WATCH_RENDERS"
-  : > "$WATCH_OPENS"
-  : > "$WATCH_RENDERS.err"
-  : > "$WATCH_OPENS.err"
-  LC_ALL=C.UTF-8 LANGUAGE= inotifywait -m -r -e close_write --format '%w%f' /tmp > "$WATCH_RENDERS" 2> "$WATCH_RENDERS.err" &
-  WATCH_PIDS=("$!")
-  LC_ALL=C.UTF-8 LANGUAGE= inotifywait -m -e open --format '%f' "$FIXTURE" > "$WATCH_OPENS" 2> "$WATCH_OPENS.err" &
-  WATCH_PIDS+=("$!")
-  watch_armed "$WATCH_RENDERS.err" || fail "the render watch never armed on /tmp"
-  watch_armed "$WATCH_OPENS.err" || fail "the fixture watch never armed on $FIXTURE"
-}
-
-# Kills the watches without reading them, for a run that never reached its count.
-watch_kill() {
-  local pid
-  for pid in ${WATCH_PIDS[*]:-}; do kill "$pid" 2>/dev/null; done
-  WATCH_PIDS=()
-}
-
-# Sample input, one render line: /tmp/strata-preview-1145070-38/result.png
-# Sample input, one open line: clip_1006.mp4
-watch_stop() {
-  local id=$1 pid pids opens_n
-  for pid in ${WATCH_PIDS[*]:-}; do
-    kill -0 "$pid" 2>/dev/null || fail "a $id watch died during the run, so nothing it wrote is a count"
-  done
-  watch_kill
-  WATCH_N=$(LC_ALL=C LANGUAGE= grep -c "^$TRANSIENT_PREFIX[0-9]*-[0-9]*/result\.png\$" "$WATCH_RENDERS") # locale-bytes: count raw event paths
-  # Two entrant processes in one window would let one run's renders be counted for another.
-  pids=$(LC_ALL=C.UTF-8 LANGUAGE= grep -o "^$TRANSIENT_PREFIX[0-9]*" "$WATCH_RENDERS" | LC_ALL=C.UTF-8 LANGUAGE= sort -u | LC_ALL=C.UTF-8 LANGUAGE= grep -c .)
-  [ "$pids" -le 1 ] || fail "$pids $id processes wrote renders in this run, so no count from it is attributable"
-  opens_n=$(LC_ALL=C LANGUAGE= grep -c . "$WATCH_OPENS") # locale-bytes: count nonempty raw filename records
-  WATCH_REFUSED=""
-  # corner: the pairing holds for a strata that renders one file at a time into a per-render dir, and v0.19.0's reused workers write none.
-  if [ "$opens_n" -lt "$WATCH_N" ] || [ $(( opens_n - WATCH_N )) -gt 1 ]; then
-    WATCH_REFUSED="its watches saw $WATCH_N renders for $opens_n opened fixture files so neither is a count"
-    return 0
-  fi
-  LC_ALL=C LANGUAGE= grep . "$WATCH_OPENS" | head -n "$WATCH_N" > "$WATCH_RENDERED" # locale-bytes: select raw filename records for comparison
-}
-
-# The extension of every name the entrant rendered, in the fixture map's own extension order, so a
-# format it never reached still gets a zero row exactly as flea-bench-keys classify gives one.
-watch_classify() {
-  local name ext n out="" total=0
-  local -A count=()
-  while IFS= read -r name; do
-    case $name in *.*) ext=${name##*.} ;; *) ext=none ;; esac
-    count[$ext]=$(( ${count[$ext]:-0} + 1 ))
-  done < "$WATCH_RENDERED"
-  for ext in $(cut -d' ' -f2 "$KEY_MAP" | LC_ALL=C.UTF-8 LANGUAGE= sort -u); do
-    n=${count[$ext]:-0}
-    out="${out:+$out;}$ext=$n"
-    total=$(( total + n ))
-  done
-  # A name the fixture map does not explain is work on something else, named and never folded in.
-  printf '%s;unknown=%s\n' "$out" "$(( WATCH_N - total ))"
 }
 
 # The thumbnails a format string credits to the fixture's own formats, so work on files the fixture does not hold proves nothing.
@@ -1429,8 +1334,6 @@ engine_memory_sample() {
 # One run of one entrant: cold caches, launch, then poll until neither the watched set nor its live descendants earn a tick for a whole gap.
 run_one() {
   local id=$1 kind=$2 class=$3 comm=$4 token=$5 shift_cmd=$8
-  local TRANSIENT_ID=${TRANSIENT_ID:-strata-stable}
-  case "$id" in strata-stable|strata-nightly|strata-nightly-channel) TRANSIENT_ID=$id ;; esac
   local t0 deadline mapped=-1 settled=-1 last_settle=-1 last_change=0 best_pss=0 pid
   # A GUI entrant is judged on its thumbnails and never enters the preview pass, so its column reads
   # not-applicable rather than -1, which in a TUI row means the preview never arrived.
@@ -1447,9 +1350,6 @@ run_one() {
   HELPER_SIDE=""
 
   clean_bench
-  # Above drop_caches, not below it: arming the watch walks /tmp and opens the fixture directory, so
-  # the cache that costs has to be dropped with everything else rather than handed to this entrant.
-  [ "$DROP_THUMBS" = yes ] && { [ "$id" = "$TRANSIENT_ID" ] || [[ $id = strata-nightly* ]]; } && watch_start "$id"
   # PRE_LAUNCH evens out gvfsd's own listing memory, which drop_caches never reaches.
   if [ -n "${PRE_LAUNCH:-}" ]; then bash -c "$PRE_LAUNCH" > /dev/null 2>&1 || fail "PRE_LAUNCH failed: $PRE_LAUNCH"; fi
   # The build's own list is in place before its launch, and the cache drop below does not touch it.
@@ -1539,11 +1439,11 @@ run_one() {
   fi
   if [ "$RUN_MODE" = rows ]; then
     FIRST_ROWS_PROBE=$first_rows
-    watch_kill; clean_bench; release_run_cg
+    clean_bench; release_run_cg
     return 0
   fi
 
-  wait_for_pid "$comm" "$token" "$deadline" || { watch_kill; printf '%s,%s,ERROR,no-process\n' "$id" "$RUN_INDEX"; clean_bench; release_run_cg; return 1; }
+  wait_for_pid "$comm" "$token" "$deadline" || { printf '%s,%s,ERROR,no-process\n' "$id" "$RUN_INDEX"; clean_bench; release_run_cg; return 1; }
   pid=$ENTRANT_PID
   entrant_cg "$pid" "$kind" \
     || fail "$id pid $pid is not in its control group $RUN_CG, so its CPU column would count nothing"
@@ -1625,24 +1525,9 @@ run_one() {
     count_thumbs
     thumbs_n=$THUMBS_N
     thumbs_dirs=$THUMBS_BY_DIR
-    if [ "$id" = "$TRANSIENT_ID" ] || [[ $id = strata-nightly* ]]; then
-      # The cache reading above stays in thumbs_by_dir, where it is a true statement about the cache
-      # and a false one about this entrant; the count and the formats come off the live watch.
-      watch_stop "$id"
-      # A count the watches cannot vouch for leaves this row unranked rather than ending every row after it.
-      if [ -n "$WATCH_REFUSED" ]; then
-        thumbs_n=unmeasurable
-        thumbs_fmt=unmeasurable
-        ranked="unranked: $WATCH_REFUSED"
-        printf 'UNRANKED: %s %s, so its work was not measured and its time is not a result\n' "$id" "$WATCH_REFUSED" >&2
-      else
-        thumbs_n=$WATCH_N
-        thumbs_fmt=$(watch_classify)
-      fi
-    else
-      capture_keys "$id"
-      thumbs_fmt=$("$HARNESS_DIR/flea-bench-keys" classify "$KEY_MAP" "$KEYS_FILE")
-    fi
+    # Every GUI entrant, Strata included, is counted off the shared cache it writes into.
+    capture_keys "$id"
+    thumbs_fmt=$("$HARNESS_DIR/flea-bench-keys" classify "$KEY_MAP" "$KEYS_FILE")
     # A nas or usb run may go on without a key map, so its formats are unknown, never "no fixture file".
     [ "${KEY_MAP_OK:-yes}" = yes ] || [ "$thumbs_fmt" = unmeasurable ] || thumbs_fmt=unclassified
     if [ "$kind" = tui ]; then
@@ -1653,8 +1538,7 @@ run_one() {
       thumbs_fmt=n/a
       ranked="n/a: tui in $TUI_TERM"
     elif [ "$thumbs_n" = 0 ]; then
-      # This is the live watch's count for transient entrants, the cache count for everyone else.
-      # Neither zero proves media work. Only the report's verified synthetic fixture permits it.
+      # A zero in the cache never proves media work. Only the report's verified synthetic fixture permits it.
       thumbs_n=unmeasurable
       thumbs_fmt=unmeasurable
       ranked="unranked: no thumbnail work was measured"
@@ -1759,7 +1643,6 @@ bench_cleanup() {
   local prior=$? cleanup_rc=0
   stop_warm_job || cleanup_rc=1
   # A run that fails mid-entrant ends that entrant here, or it stays resident through every run after it.
-  watch_kill
   if [ -n "${MAP_PID:-}" ]; then kill "$MAP_PID" 2>/dev/null || true; wait "$MAP_PID" 2>/dev/null || true; fi
   [ -n "$ROWS_PID" ] && kill "$ROWS_PID" 2>/dev/null
   # Subshells, because each of these can fail and an exit inside this trap would skip every step after it.

@@ -67,7 +67,7 @@ fn a_verdict_is_read_from_how_the_child_ended() {
         let (mine, theirs) = fdpass::pair().unwrap();
         let mut job = job_that(&ends, mine);
         if past_deadline {
-            job.stop(jobs::Stop::Deadline);
+            job.stop(Stop::Deadline);
         }
         finish(job);
         let answer = fdpass::recv(theirs.as_raw_fd())

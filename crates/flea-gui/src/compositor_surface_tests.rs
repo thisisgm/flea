@@ -133,7 +133,7 @@ fn mounted<V: Render>(
         // The compositor answers before the surface mounts, as in production.
         let view = shell.update(cx, |shell, cx| {
             shell.receive_settings(
-                crate::window::settings::store::Update::Corner(corner),
+                crate::window::settings::store::Update::corner(corner),
                 window,
                 cx,
             );
@@ -154,7 +154,7 @@ fn update(shell: &Entity<Shell>, cx: &mut VisualTestContext, corner: f32) {
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             shell.receive_settings(
-                crate::window::settings::store::Update::Corner(corner),
+                crate::window::settings::store::Update::corner(corner),
                 window,
                 cx,
             );

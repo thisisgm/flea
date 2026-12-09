@@ -128,7 +128,7 @@ pub(crate) fn open_device_at(path: &str, dev: &str, serial: &str, bytes: u64, sp
     if !std::path::Path::new(path).is_file() {
         return Err(OpenFail::Helper(format!("{path} is not installed")));
     }
-    let (ours, theirs) = crate::backend::fdpass::pair().map_err(|e| OpenFail::Helper(e.to_string()))?;
+    let (ours, theirs) = crate::fdpass::pair().map_err(|e| OpenFail::Helper(e.to_string()))?;
     // The command owns the peer end until it drops, so it drops at once: a dead helper then hangs up the socket.
     let mut child = {
         let mut cmd = std::process::Command::new(path);
@@ -284,7 +284,7 @@ fn wait_fd(sock: &OwnedFd, limit: Duration) -> Option<(u8, Vec<OwnedFd>)> {
         if ready == 0 {
             continue;
         }
-        return match crate::backend::fdpass::recv(raw) {
+        return match crate::fdpass::recv(raw) {
             Ok(Some(got)) if !got.payload.is_empty() => Some((got.payload[0], got.fds)),
             _ => None,
         };

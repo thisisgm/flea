@@ -234,7 +234,7 @@ impl PluginsPane {
         self.interactive(row, index, cursor, switch.is_some() || action.is_some(), cx)
     }
 
-    // Hover and the pane cursor both draw the boards' --hover fill; a click acts as Enter.
+    // The pane cursor draws the boards' --hover fill, as hover does with Highlight on hover on; a click acts as Enter.
     fn interactive(
         &self,
         row: Stateful<Div>,
@@ -248,7 +248,9 @@ impl PluginsPane {
         }
         let hover = self.tokens.hover();
         row.when(cursor, |row| row.bg(hover))
-            .hover(move |style| style.bg(hover))
+            .when(crate::list::hover_wash::HoverWash::on(cx), |row| {
+                row.hover(move |style| style.bg(hover))
+            })
             .on_click(cx.listener(move |pane, _, _, cx| {
                 let effect = pane.page.click(index, pane.wire.as_ref());
                 pane.after(effect, cx);

@@ -318,11 +318,12 @@ impl Shell {
                         {
                             let mut menu = network.menu.borrow_mut();
                             let before = menu.card.as_ref().map(|card| card.cursor);
-                            menu.hover(
+                            menu.pointer_moved(
                                 event.position.x.into(),
                                 event.position.y.into(),
                                 &env,
                                 window,
+                                cx,
                             );
                             moved = menu.card.as_ref().map(|card| card.cursor) != before;
                         }

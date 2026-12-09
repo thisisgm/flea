@@ -181,6 +181,11 @@ pub(crate) fn trash_announcing(paths: &[PathBuf], selection: Option<&[super::men
             None => rest.push(i),
         }
     }
+    // A batch renamed whole already shows its outcome on disk, so its line goes before the folder syncs, as gio's goes before its settle list.
+    if rest.is_empty() {
+        let moved: Vec<PathBuf> = present.iter().zip(&entries).filter(|(_, entry)| entry.is_some()).map(|(path, _)| path.to_path_buf()).collect();
+        announce(&moved, failed, &trash_reason(failed, false, 0, &None, !moved.is_empty()));
+    }
     super::hometrash::sync_folders(&mut unsynced);
     let mut output: Option<std::process::Output> = None;
     let mut still_here = 0;

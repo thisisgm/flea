@@ -9,7 +9,7 @@ use flea::{
 use gpui::{TestAppContext, VisualTestContext};
 use std::{path::PathBuf, process::Command, time::Duration};
 
-fn scratch() -> PathBuf {
+pub(super) fn scratch() -> PathBuf {
     let made = Command::new("mktemp")
         .args(["-d", "/tmp/flea-user-keys.XXXXXX"])
         .output()
@@ -21,7 +21,7 @@ fn scratch() -> PathBuf {
     root
 }
 
-fn cleanup(root: &PathBuf) {
+pub(super) fn cleanup(root: &PathBuf) {
     assert!(
         root.is_absolute() && root.starts_with("/tmp") && root.join(".flea-test-sandbox").is_file()
     );
@@ -41,7 +41,7 @@ fn checksums() -> Plugin {
     }
 }
 
-fn settings_open(
+pub(super) fn settings_open(
     shell: &mut Shell,
     window: &mut gpui::Window,
     cx: &mut gpui::Context<Shell>,
@@ -56,7 +56,10 @@ fn settings_open(
     receive.try_recv().unwrap().reply
 }
 
-fn mount(cx: &mut TestAppContext, file: PathBuf) -> (gpui::Entity<Shell>, &mut VisualTestContext) {
+pub(super) fn mount(
+    cx: &mut TestAppContext,
+    file: PathBuf,
+) -> (gpui::Entity<Shell>, &mut VisualTestContext) {
     let (backend, _requests) = Backend::test_channel();
     let (shell, cx) = cx.add_window_view(|window, cx| {
         let mut shell = crate::state::tests::shell_with(backend, cx);
@@ -71,7 +74,7 @@ fn mount(cx: &mut TestAppContext, file: PathBuf) -> (gpui::Entity<Shell>, &mut V
     (shell, cx)
 }
 
-fn settle(cx: &mut VisualTestContext) {
+pub(super) fn settle(cx: &mut VisualTestContext) {
     cx.executor().advance_clock(Duration::from_secs(3));
     cx.run_until_parked();
 }

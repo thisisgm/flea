@@ -424,7 +424,7 @@ impl SelectionPreview {
         let due = swap
             .cap
             .filter(|at| *at > now)
-            .or(minimum.filter(|at| *at > now));
+            .or(minimum.filter(|at| *at > now).or(swap.wait.held_until(now)));
         drop(swap);
         self.arm(due, cx);
     }
