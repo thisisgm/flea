@@ -101,22 +101,34 @@ fn gh336_decode_memory_child() {
     let Some(path) = std::env::var_os("FLEA_QL336_MEMORY_INPUT") else {
         return;
     };
+    let path = std::path::PathBuf::from(path);
+    let full = std::env::var("FLEA_QL336_MEMORY_MODE").unwrap() == "full";
+    let run = |path: &std::path::Path, target: (u32, u32)| {
+        if full {
+            let pixels = image::ImageReader::open(path)
+                .unwrap()
+                .decode()
+                .unwrap()
+                .into_rgba8();
+            std::hint::black_box(pixels);
+        } else {
+            let pixels = decode(path, target, &|| true).unwrap();
+            assert_eq!(
+                (pixels.size(0).width.0, pixels.size(0).height.0),
+                (target.0 as i32, target.1 as i32)
+            );
+            std::hint::black_box(pixels);
+        }
+    };
+    // A small decode of the same kind first, so the peak counts only what the large decode allocates.
+    run(
+        &path
+            .with_file_name("warm")
+            .with_extension(path.extension().unwrap()),
+        (60, 45),
+    );
     let start = high_water_kib();
-    if std::env::var("FLEA_QL336_MEMORY_MODE").unwrap() == "full" {
-        let pixels = image::ImageReader::open(&path)
-            .unwrap()
-            .decode()
-            .unwrap()
-            .into_rgba8();
-        std::hint::black_box(pixels);
-    } else {
-        let pixels = decode(std::path::Path::new(&path), (765, 574), &|| true).unwrap();
-        assert_eq!(
-            (pixels.size(0).width.0, pixels.size(0).height.0),
-            (765, 574)
-        );
-        std::hint::black_box(pixels);
-    }
+    run(&path, (765, 574));
     println!(
         "QL336_MEMORY start_kib={start} peak_kib={}",
         high_water_kib()
@@ -129,8 +141,12 @@ fn gh336_physical_fit_avoids_full_photo_allocation_in_fresh_processes() {
 }
 
 #[test]
-#[ignore = "glycin hands the host the full JPEG frame before the fit; the sandboxed decode helper owns it"]
 fn gh336_jpeg_fit_avoids_full_photo_allocation_in_fresh_processes() {
+    // A scaled JPEG decode is libturbojpeg's, which the package depends on and a bare test host may lack.
+    if !crate::g2::quick_look_overlay::jail::turbo::warm() {
+        eprintln!("skipped jpg: libturbojpeg is not installed on this host");
+        return;
+    }
     assert_fit_allocation("jpg");
 }
 
@@ -139,6 +155,9 @@ fn assert_fit_allocation(extension: &str) {
     let path = root.0.join(format!("large.{extension}"));
     image::RgbImage::from_pixel(4000, 3000, image::Rgb([40, 100, 200]))
         .save(&path)
+        .unwrap();
+    image::RgbImage::from_pixel(1600, 1200, image::Rgb([40, 100, 200]))
+        .save(root.0.join(format!("warm.{extension}")))
         .unwrap();
     let mut peaks = [Vec::new(), Vec::new()];
     for (arm, mode) in ["full", "fit"].iter().enumerate() {

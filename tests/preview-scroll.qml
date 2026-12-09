@@ -45,7 +45,7 @@ ShellRoot {
     property var htmlFirstFrame: null
     readonly property int htmlSavedY: 217
     readonly property int htmlMovedY: 341
-    readonly property var ops: ["open", "listing-ready", "seams", "html-restore", "html-move", "html-source", "html-source-ready", "html-finish", "supersede-scroll", "supersede-page", "supersede-return", "cancel-scroll", "cancel-return", "cancel-page", "cancel-reset", "capture-code-rest", "code-click", "code-wheel", "forward", "capture-code-paged", "back", "code-save", "code-next", "code-return",
+    readonly property var ops: ["open", "listing-ready", "seams", "html-restore", "html-move", "html-source", "html-source-ready", "html-finish", "stale-setup", "stale-move", "stale-notice", "supersede-scroll", "supersede-page", "supersede-return", "cancel-scroll", "cancel-return", "cancel-page", "cancel-reset", "capture-code-rest", "code-click", "code-wheel", "forward", "capture-code-paged", "back", "code-save", "code-next", "code-return",
         "code-memory", "code-end", "forward-end", "code-top", "back-top", "short", "short-check", "markdown",
         "capture-markdown-rest", "markdown-click", "markdown-wheel", "forward", "capture-markdown-paged", "back", "markdown-save", "markdown-next", "markdown-return", "markdown-memory",
         "markdown-end", "forward-end", "markdown-top", "back-top", "csv", "csv-seams", "capture-csv-rest", "csv-wheel", "forward", "capture-csv-paged", "back", "csv-save",
@@ -234,6 +234,43 @@ ShellRoot {
             }
         } else if (op === "html-finish") {
             root.htmlActive = false
+        } else if (op === "stale-setup") {
+            firstMarkdown.linesItem.viewport = sourceViewport
+            firstMarkdown.linesItem.code = staleCode
+            firstMarkdown.linesItem.visible = true
+            firstMarkdown.swap = staleSwap
+            firstMarkdown.isHtmlRow = false
+            root.waiting = function () {
+                root.check("stale code stub drives the scroll host", [coldScroll.code === staleCode, coldScroll.viewport === sourceViewport,
+                    coldScroll.pendingRestore, coldScroll.contentReady, staleCode.firstScreen, staleCode.covers], [true, true, false, true, false, true])
+                return true
+            }
+        } else if (op === "stale-move") {
+            // firstScreen still says false while coversScreen() already answers true, as when the handler runs before the binding.
+            staleSwap.holds = 0
+            staleSwap.capturing = false
+            var stalePrior = staleCode.calls
+            var staleTarget = coldScroll.drawnY + 40
+            sourceViewport.contentY = staleTarget
+            coldScroll.moved()
+            root.check("moved() trusts the fresh coversScreen() over a stale firstScreen", [sourceViewport.contentY, coldScroll.drawnY,
+                staleSwap.holds, staleCode.calls > stalePrior], [staleTarget, staleTarget, 0, true])
+        } else if (op === "stale-notice") {
+            staleCode.firstScreen = true
+            var staleDrawn = coldScroll.drawnY
+            coldScroll.applying = true
+            sourceViewport.contentY = staleDrawn + 60
+            coldScroll.applying = false
+            staleCode.covers = false
+            staleSwap.holds = 0
+            staleSwap.capturing = false
+            staleCode.firstScreen = false
+            root.check("firstScreen notice writes no contentY and starts no hold", [sourceViewport.contentY, staleSwap.holds], [staleDrawn + 60, 0])
+            root.waiting = function () {
+                root.check("deferred moved() holds the cold move after the notice", [staleSwap.holds, sourceViewport.contentY, coldScroll.scrollPending],
+                    [1, staleDrawn, true])
+                return true
+            }
         } else if (op === "supersede-scroll" || op === "cancel-scroll") {
             root.col().pageBy(1)
             root.check("cold page starts a pending capture", [root.memory().scrollPending, root.col().swap.capturing], [true, true])
@@ -448,12 +485,14 @@ ShellRoot {
         id: htmlSourceCode
         property bool settled: true
         property bool firstScreen: false
+        function coversScreen() { return htmlSourceCode.firstScreen }
         readonly property var viewport: sourceViewport
     }
     QtObject {
         id: inactiveCode
         property bool settled: false
         property bool firstScreen: false
+        function coversScreen() { return inactiveCode.firstScreen }
     }
     QtObject {
         id: htmlDocument
@@ -471,6 +510,24 @@ ShellRoot {
         property bool holding: false
         property string key: ""
         function hold(callback, key, wheel) { htmlSwap.holds++; htmlSwap.key = key; htmlSwap.capturing = true }
+        function start(ready) {}
+    }
+    QtObject {
+        id: staleCode
+        property bool settled: true
+        property bool firstScreen: false
+        property bool covers: true
+        property int calls: 0
+        function coversScreen() { staleCode.calls++; return staleCode.covers }
+        readonly property var viewport: sourceViewport
+    }
+    QtObject {
+        id: staleSwap
+        property int holds: 0
+        property bool capturing: false
+        property bool holding: false
+        property string key: ""
+        function hold(callback, key, wheel) { staleSwap.holds++; staleSwap.key = key; staleSwap.capturing = true }
         function start(ready) {}
     }
     QtObject {

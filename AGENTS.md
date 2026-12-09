@@ -233,6 +233,10 @@ Each link names the destination of the original top-level section. The
 
 - [Thumbnail worker](docs/architecture/thumbnail-worker.md)
 
+<a id="preview-worker"></a>
+
+- [Preview worker](docs/architecture/preview-worker.md)
+
 <a id="markdown-figures"></a>
 
 - [Markdown figures](docs/architecture/markdown-figures.md)

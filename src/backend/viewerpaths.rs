@@ -31,6 +31,11 @@ pub fn ordered(base: &Path, listing: &Listing, mime: &Db, ask: &Ask) -> Vec<Stri
         }
         None => Box::new((ask.start..listing.len()).chain(0..ask.start)),
     };
+    let image = |name: &str| mime.lookup(name).is_some_and(|kind| kind.starts_with("image/"));
+    // The opened row leads: one the window drew as an image whose type is not (a .blend shares image-x-generic) opens alone.
+    if !ask.selected && !listing.is_dir(ask.start) && !image(listing.name(ask.start)) {
+        return vec![base.join(listing.name(ask.start)).exact_text().into_owned()];
+    }
     let mut budget = crate::imageopen::Budget::new();
     let mut out = Vec::new();
     for row in rows {
@@ -38,10 +43,7 @@ pub fn ordered(base: &Path, listing: &Listing, mime: &Db, ask: &Ask) -> Vec<Stri
             continue;
         }
         let name = listing.name(row);
-        if !mime
-            .lookup(name)
-            .is_some_and(|kind| kind.starts_with("image/"))
-        {
+        if !image(name) {
             continue;
         }
         let path = base.join(name);
@@ -90,6 +92,43 @@ mod tests {
                 "/does-not-exist/z.png"
             ]
         );
+    }
+    // B128: .blend draws image-x-generic but is application/x-blender, so Enter on it opened the next .dxf instead.
+    #[test]
+    fn b128_an_opened_row_whose_type_is_not_an_image_opens_alone_and_first() {
+        let mut listing = Listing::new();
+        for (name, directory) in [
+            ("FROM RHINO", true),
+            ("New Folder", true),
+            ("OLD", true),
+            ("test", true),
+            ("parete 5.blend1", false),
+            ("parete 4 realize.20261107-191215.FCBak", false),
+            ("parete 4 realize.FCStd", false),
+            ("parete 2.blend", false),
+            ("parete 3.blend", false),
+            ("parete 4.blend", false),
+            ("parete 5.blend", false),
+            ("parete 6.blend", false),
+            ("parete.blend", false),
+            ("parete 4 realize.dxf", false),
+            ("parete 4 realize2.dxf", false),
+        ] {
+            listing.push(name, directory);
+        }
+        let mime = Db::from_str("50:application/x-blender:*.blend\n50:image/vnd.dxf:*.dxf\n");
+        let base = Path::new("/d");
+        for (start, name) in (7..=12).map(|row| (row, listing.name(row).to_owned())) {
+            for rows in [None, Some((0..listing.len()).collect::<Vec<_>>())] {
+                let ask = Ask { start, rows, selected: false };
+                assert_eq!(ordered(base, &listing, &mime, &ask), [format!("/d/{name}")], "{ask:?}");
+            }
+        }
+        let dxf = Ask { start: 13, rows: None, selected: false };
+        assert_eq!(ordered(base, &listing, &mime, &dxf), ["/d/parete 4 realize.dxf", "/d/parete 4 realize2.dxf"]);
+        // A selection asks from its first mark, not from a row the user opened, so it keeps only its images.
+        let marked = Ask { start: 7, rows: Some(vec![7, 13, 14]), selected: true };
+        assert_eq!(ordered(base, &listing, &mime, &marked), ["/d/parete 4 realize.dxf", "/d/parete 4 realize2.dxf"]);
     }
     #[test]
     fn filter_and_selection_keep_only_their_rows_in_listing_order() {

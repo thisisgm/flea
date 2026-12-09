@@ -10,6 +10,10 @@
 . "$(dirname "${BASH_SOURCE[0]}")/name_tip.sh"
 . "$(dirname "${BASH_SOURCE[0]}")/grid_wrap.sh"
 . "$(dirname "${BASH_SOURCE[0]}")/settings_keys.sh"
+. "$(dirname "${BASH_SOURCE[0]}")/motion.sh"
+. "$(dirname "${BASH_SOURCE[0]}")/link_drop.sh"
+. "$(dirname "${BASH_SOURCE[0]}")/mac_info.sh"
+. "$(dirname "${BASH_SOURCE[0]}")/picker_crumbs.sh"
 CASES+=("settings-plugin-source-row 1100x700 surface:SettingsPanel")
 # Print and print-no-printer boards: Ctrl+P opens the real card with fixture CUPS replies.
 CASES+=("print-card 1100x700 key:print"
@@ -602,6 +606,35 @@ case_crumb_hover() { hover_surface list crumb true; }
 case_crumb_hover_off() { hover_surface list crumb false; }
 case_tab_hover() { tab_pointer_shot close true; }
 case_tab_hover_off() { tab_pointer_shot body false; }
+
+# Board 0401-settings-hover: pointer resting on the file menu's first flyout parent; on lights it and opens the flyout, off moves nothing.
+CASES+=("menu-hover 1100x700" "menu-hover-off 1100x700")
+menu_rest_surface() (
+    local on=$1 parent at state
+    [ "$VISUAL_FRONTEND" = gpui ] || return 77
+    LAUNCH_STATE=",\"highlightHover\":$on" launch list "$W" || return 1
+    size_window 1100 700 || return 1
+    cursor_to notes.txt || return 1
+    key m
+    wait_ipc contextMenuVisible true || return 1
+    wait_ipc contextMenuCursor 0 || return 1
+    # Sample input: {"opened":true,"cursor":0,"submenu":false,"entries":[{"action":"open"},{"action":"openWith","submenu":[{"label":"Text editor"}]}]}
+    parent=$(ipc menuState | jq -er '[.entries | to_entries[] | select((.value.submenu | length) > 0 and .value.disabled != true) | .key][0]') \
+        || { state_failure "the file menu has no enabled flyout parent"; return 1; }
+    at=$(ipc contextMenuRowCentre "$parent") && [ -n "$at" ] \
+        || { state_failure "contextMenuRowCentre $parent answered nothing: the flyout parent is not drawn"; return 1; }
+    hover_rest_shot "$at" || return 1
+    state=$(ipc menuState)
+    if [ "$on" = true ]; then
+        jq -e --argjson row "$parent" '.cursor == $row and .submenu == true' <<< "$state" > /dev/null \
+            || { state_failure "a resting pointer did not light row $parent and open its flyout: $state"; return 1; }
+    else
+        jq -e '.cursor == 0 and .submenu != true' <<< "$state" > /dev/null \
+            || { state_failure "a resting pointer moved the menu cursor or opened a flyout: $state"; return 1; }
+    fi
+)
+case_menu_hover() { menu_rest_surface true; }
+case_menu_hover_off() { menu_rest_surface false; }
 
 # FX-ADDRCOPY: board 0401-address-copy-a; hover and keyboard focus show the mark, list-populated covers rest.
 CASES+=("address-copy-hover 1100x700 surface:ChromeBar"

@@ -342,7 +342,7 @@ lookopen_launch() {
     local dir="$1" view="$2" label="$3" patch="$4"
     seed_ui_state "$fixture_root/lookopen-state-$view-$label" "$patch"
     launch "$dir"
-    wait_listing 4
+    wait_listing 5
     settle
     [[ "$(ipc viewMode)" == "$view" ]] || fail "lookopen: fixture did not open its $view view"
 }

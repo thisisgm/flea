@@ -59,7 +59,7 @@ pub const DEFAULTS: &str = r#"{
   },
   "previewFacts": "compact",
   "keys": "default",
-  "display": { "textSize": { "mode": "system" }, "hyprlandIcons": false },
+  "display": { "textSize": { "mode": "system" }, "hyprlandIcons": false, "animations": true },
   "menu": { "hidden": ["delete", "openTerminal", "placeMenu", "runScript",
             "moveto", "copyto", "copyAs", "pasteAs",
             "invertSelection", "extThumbs", "run", "openAsText", "openAgent",
@@ -196,6 +196,8 @@ pub const TEXT_SIZE: &[(&str, Rule)] = &[("mode", Rule::TextSize)];
 pub const DISPLAY: &[(&str, Rule)] = &[
     ("textSize", Rule::Group(TEXT_SIZE)),
     ("hyprlandIcons", Rule::Bool),
+    // Off draws every Flea animation's end state at once; Hyprland's own animations:enabled off does the same.
+    ("animations", Rule::Bool),
 ];
 
 // hidden is the whole of the Menus section's state: the master row SettingsMenus draws over the six

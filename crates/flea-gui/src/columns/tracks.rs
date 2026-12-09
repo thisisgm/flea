@@ -105,7 +105,7 @@ impl Tracks {
             Rc::from([])
         };
         let waiting = landing.waiting(path, here);
-        let loading = stands && landing.loading(path, here);
+        let loading = stands && landing.loading(path, here) && landing.revealed(path, here);
         let mode = if shown {
             landing.mode(path, here, peeks.denied(&key))
         } else {

@@ -1,0 +1,90 @@
+//! Quick Look decodes every picture in flea-gui's bubblewrapped preview worker, one confined child per picture, and an animation streams in sealed chunks.
+mod answer;
+#[cfg(test)]
+mod answer_tests;
+#[cfg(not(test))]
+mod client;
+#[cfg(not(test))]
+mod rest;
+mod stream;
+pub(crate) mod turbo;
+pub mod wire;
+#[cfg(test)]
+mod wire_tests;
+pub mod worker;
+
+use super::photo::regfile;
+use super::RasterRefusal;
+use flea::{fdpass, forkjail};
+use gpui::RenderImage;
+use std::path::Path;
+use std::sync::Arc;
+pub use wire::Mode;
+
+impl Mode {
+    /// The host-decoded mode a file's name types: vector, compressed vector, HEIF container, or TIFF and ICO.
+    pub fn host(path: &Path) -> Self {
+        let name = path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or_default();
+        use flea::ui_logic_preview_core::pixels::{
+            is_compressed_vector, is_heif_name, is_vector_name,
+        };
+        if is_compressed_vector(name) {
+            Mode::CompressedVector
+        } else if is_vector_name(name) {
+            Mode::Vector
+        } else if is_heif_name(name) {
+            Mode::Heif
+        } else {
+            Mode::Picture
+        }
+    }
+}
+
+/// Runs the worker when the process was started as one.
+pub fn dispatch(args: &[String]) -> Option<i32> {
+    (args.first().map(String::as_str) == Some(worker::FLAG)).then(worker::run)
+}
+
+/// Names the executable the window starts as its worker; integration tests name the built flea-gui.
+pub fn use_worker(executable: std::path::PathBuf) {
+    #[cfg(not(test))]
+    client::use_worker(executable);
+    #[cfg(test)]
+    let _ = executable;
+}
+
+/// Starts the worker ahead of the first picture, off the thread that asks.
+pub fn warm() {
+    #[cfg(not(test))]
+    client::warm();
+}
+
+/// How many jobs the calling thread has handed the worker; integration tests read it to prove a reuse.
+#[cfg(not(test))]
+pub use client::sent_here;
+
+/// `path` decoded by `mode` at `target` in the worker; `current` going false abandons the decode.
+pub fn decode(
+    path: &Path,
+    target: (u32, u32),
+    mode: Mode,
+    current: &dyn Fn() -> bool,
+) -> Result<Arc<RenderImage>, RasterRefusal> {
+    #[cfg(not(test))]
+    let image = client::decode(path, target, mode, current);
+    // Unit tests judge the decoders themselves, in process; the jail has its own integration tests.
+    #[cfg(test)]
+    let image = {
+        let _ = current;
+        let file = regfile::open_regular(path).ok_or(RasterRefusal::Unreadable)?;
+        let renderer = gpui::SvgRenderer::new(Arc::new(()));
+        worker::decode_open(file, mode, target, &renderer)
+    };
+    if image.is_ok() && matches!(mode, Mode::First | Mode::Sharp) {
+        crate::preview_quality::reuse::decoded(path);
+    }
+    image
+}

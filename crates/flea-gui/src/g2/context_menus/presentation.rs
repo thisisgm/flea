@@ -9,8 +9,6 @@ use std::{
     time::{Duration, Instant},
 };
 
-const HOLD_MS: u64 = 150;
-
 #[derive(Default)]
 pub struct Presentation {
     pub at: Option<(f32, f32)>,
@@ -72,27 +70,27 @@ impl Shell {
         }
     }
 
-    pub(crate) fn arm_menu_loading(&mut self, window: &Window, cx: &mut Context<Self>) {
+    /// A menu whose snapshot is still out after `delay::SHOW_AFTER_MS` shows its mark at the pointer; the layer inks it.
+    pub(crate) fn arm_menu_loading(&mut self, cx: &mut Context<Self>) {
         let id = self.menu.sequence;
-        self.menu.presentation.timer = Some(cx.spawn_in(window, async move |this, cx| {
-            cx.background_executor()
-                .timer(Duration::from_millis(HOLD_MS))
-                .await;
-            let _ = this.update_in(cx, |shell, window, cx| {
-                if shell.menu.sequence != id || shell.menu.presentation.at.is_none() {
-                    return;
-                }
-                let theme = cx.try_global::<Theme>().copied().unwrap_or_default();
-                let palette = Palette::inherited(&window.text_style(), theme);
+        let after = crate::feedback::delay::SHOW_AFTER_MS;
+        let wake = crate::feedback::delay::wake(after, cx, move |shell: &mut Self, cx| {
+            if shell.menu.sequence == id && shell.menu.presentation.at.is_some() {
                 shell.menu.presentation.loading = true;
-                shell
-                    .menu
-                    .presentation
-                    .mark
-                    .show(true, MenuInk::from_palette(&palette).muted);
                 cx.notify();
-            });
-        }));
+            }
+        });
+        self.menu.presentation.timer = Some(wake);
+    }
+
+    /// The pointer mark takes the menu's muted ink from the window it draws in.
+    pub(crate) fn ink_menu_loading(&self, window: &Window, cx: &gpui::App) {
+        if self.menu.presentation.loading {
+            let theme = cx.try_global::<Theme>().copied().unwrap_or_default();
+            let palette = Palette::inherited(&window.text_style(), theme);
+            let ink = MenuInk::from_palette(&palette).muted;
+            self.menu.presentation.mark.show(true, ink);
+        }
     }
 
     pub(crate) fn refresh_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {

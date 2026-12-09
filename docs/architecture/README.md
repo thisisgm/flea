@@ -47,6 +47,7 @@ extracted top-level sections lead to their section routes.
 - [Thumbnailer specs](thumbnailer-specs.md#thumbnailer-specs)
 - [Thumbnail sandbox](thumbnail-sandbox.md#thumbnail-sandbox)
 - [Thumbnail worker](thumbnail-worker.md#thumbnail-worker)
+- [Preview worker](preview-worker.md#preview-worker)
 - [Markdown figures](markdown-figures.md#markdown-figures)
 - [Thumbnail pool](thumbnail-pool.md#thumbnail-pool)
 - [Thumbnail trace](thumbnail-trace.md#thumbnail-trace)
@@ -99,4 +100,5 @@ extracted top-level sections lead to their section routes.
   - [A single-flight guard needs a deadline, and a refusal the user can see](deliberate-corners.md#a-single-flight-guard-needs-a-deadline-and-a-refusal-the-user-can-see)
   - [Closing the window quits the backend, and a copy in flight is cancelled](deliberate-corners.md#closing-the-window-quits-the-backend-and-a-copy-in-flight-is-cancelled)
   - [A list scans off the event loop, so a slow mount cannot freeze progress or cancel](deliberate-corners.md#a-list-scans-off-the-event-loop-so-a-slow-mount-cannot-freeze-progress-or-cancel)
+  - [A server-side replacement with the same metadata passes the permanent delete claim on a path-keyed FUSE mount](deliberate-corners.md#a-server-side-replacement-with-the-same-metadata-passes-the-permanent-delete-claim-on-a-path-keyed-fuse-mount)
 - [The image flasher](the-image-flasher.md#the-image-flasher)

@@ -129,9 +129,12 @@ impl Shell {
             } else {
                 columns.area.drawn.contains(&view.path)
             };
+            // A loading column held back by the mark's delay is blank on purpose, never a lost tile.
             view.slot != Slot::Active
                 && requested
                 && view.state == TrackState::Rows
+                && !(columns.area.landing.loading(&view.path, host.pane.path())
+                    && !columns.area.landing.revealed(&view.path, host.pane.path()))
                 && match &view.rows {
                     TrackRows::Blank => true,
                     TrackRows::Peek(rows) => rows.is_empty(),

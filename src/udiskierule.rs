@@ -1,0 +1,358 @@
+// flea --default's udiskie half: one rule in udiskie's user config stops its own passphrase prompt for a locked container only.
+use crate::error::io_message;
+use crate::userfile::{config_home, create_file};
+use std::fs;
+use std::os::unix::fs::MetadataExt;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
+
+const MARK: &str = "# Written by `flea --default`; `flea --default off` removes it.";
+const PROGRAM: &str = "udiskie";
+// Omarchy's helper runs `pkill -x udiskie`, then starts the command again in the background, so its exit status says nothing.
+const RESTARTER: &str = "omarchy-restart-app";
+// udiskie reads config.yml first and config.json only when there is no config.yml (udiskie/config.py).
+const YAML: &str = "config.yml";
+const JSON: &str = "config.json";
+// The same rule as a key of a user's own config.json object.
+const JSON_RULE: &str =
+    r#""device_config": [{"is_crypto": true, "is_unlocked": false, "automount": false}]"#;
+const RESTART_WAIT: Duration = Duration::from_secs(5);
+const RESTART_POLL: Duration = Duration::from_millis(50);
+
+pub fn rule_text() -> String {
+    format!(
+        "{}\n# Flea asks for the passphrase itself, so udiskie no longer prompts for a locked drive; it still mounts what is unlocked.\ndevice_config:\n- is_crypto: true\n  is_unlocked: false\n  automount: false\n",
+        MARK
+    )
+}
+
+// What a claim or a release did to the config folder; only a change asks udiskie to read it again.
+#[derive(Debug, PartialEq)]
+pub enum Outcome {
+    Changed(String),
+    Unchanged(String),
+}
+
+// One running udiskie: its pid, its arguments after the script, and the config folder its own environment names.
+pub struct Running {
+    pid: u32,
+    args: Vec<String>,
+    config: Option<PathBuf>,
+}
+
+pub fn claim() -> Result<String, String> {
+    let dir = config_home()?.join(PROGRAM);
+    let running = readers(&dir);
+    let installed = !running.is_empty() || on_path(PROGRAM);
+    applied(claim_for(&dir, installed, &running)?, &running)
+}
+
+// Split from claim() so a test can answer for a box with no udiskie, or one started on another config.
+fn claim_for(dir: &Path, installed: bool, running: &[Running]) -> Result<Outcome, String> {
+    if !installed {
+        return Ok(Outcome::Unchanged(format!(
+            "{}: skipped, it is not installed, so nothing else asks for a drive's passphrase",
+            PROGRAM
+        )));
+    }
+    if let Some(other) = running.iter().find(|r| names_config(&r.args)) {
+        return Ok(Outcome::Unchanged(format!(
+            "{}: skipped, it runs as \"{}\", which reads no {}; add this rule to its own config instead:\n{}",
+            PROGRAM,
+            command_line(other),
+            dir.join(YAML).display(),
+            rule_body()
+        )));
+    }
+    claim_in(dir)
+}
+
+pub fn release() -> Result<String, String> {
+    let dir = config_home()?.join(PROGRAM);
+    let running = readers(&dir);
+    applied(release_in(&dir)?, &running)
+}
+
+// A udiskie that was stopped and did not come back is a failed step, so the Settings switch shows the line.
+fn applied(outcome: Outcome, running: &[Running]) -> Result<String, String> {
+    match outcome {
+        Outcome::Unchanged(line) => Ok(line),
+        Outcome::Changed(line) => match restart(running) {
+            Ok(tail) => Ok(format!("{}{}", line, tail)),
+            Err(tail) => Err(format!("{}{}", line, tail)),
+        },
+    }
+}
+
+// The rule without its comment lines, which is what a user adds to a config file of their own.
+fn rule_body() -> String {
+    rule_text()
+        .lines()
+        .filter(|l| !l.starts_with('#'))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+// Flea's file is identified by its whole text, so a line the user added makes it theirs.
+pub fn claim_in(dir: &Path) -> Result<Outcome, String> {
+    let path = dir.join(YAML);
+    let want = rule_text();
+    match fs::read_to_string(&path) {
+        Ok(held) if held == want => Ok(Outcome::Unchanged(format!(
+            "{}: already Flea's, in {}",
+            PROGRAM,
+            path.display()
+        ))),
+        Ok(held) if held.starts_with(MARK) => Ok(Outcome::Unchanged(changed_since(&path))),
+        Ok(_) => Ok(Outcome::Unchanged(left_alone(&path, &rule_body()))),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            // A new config.yml would hide the user's config.json from udiskie, so that file is theirs to change.
+            let json = dir.join(JSON);
+            if json.exists() {
+                return Ok(Outcome::Unchanged(left_alone(&json, JSON_RULE)));
+            }
+            fs::create_dir_all(dir).map_err(|e| {
+                format!("{} could not be created: {}", dir.display(), io_message(&e))
+            })?;
+            create_file(&path, &want)?;
+            Ok(Outcome::Changed(format!(
+                "{}: no passphrase prompt of its own for a locked drive, so Flea asks; written to {}",
+                PROGRAM,
+                path.display()
+            )))
+        }
+        Err(e) => Err(format!(
+            "{} could not be read: {}",
+            path.display(),
+            io_message(&e)
+        )),
+    }
+}
+
+fn left_alone(path: &Path, rule: &str) -> String {
+    format!(
+        "{}: skipped, {} is already there and Flea did not write it, so it was left alone; add this rule to it yourself:\n{}",
+        PROGRAM,
+        path.display(),
+        rule
+    )
+}
+
+fn changed_since(path: &Path) -> String {
+    format!(
+        "{}: skipped, {} was changed after Flea wrote it, so it is yours now and was left alone",
+        PROGRAM,
+        path.display()
+    )
+}
+
+// The claim only ever creates the file, so removing it is the whole undo.
+pub fn release_in(dir: &Path) -> Result<Outcome, String> {
+    let path = dir.join(YAML);
+    let text = match fs::read_to_string(&path) {
+        Ok(t) => t,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            return Ok(Outcome::Unchanged(format!(
+                "{}: nothing to undo, {} does not exist",
+                PROGRAM,
+                path.display()
+            )));
+        }
+        Err(e) => {
+            return Err(format!(
+                "{} could not be read: {}",
+                path.display(),
+                io_message(&e)
+            ));
+        }
+    };
+    if text != rule_text() {
+        return Ok(Outcome::Unchanged(if text.starts_with(MARK) {
+            format!(
+                "{}: skipped, {} was changed after Flea wrote it, so it was left alone; to get udiskie's own prompt back, remove the device_config entry Flea wrote if it is still there",
+                PROGRAM,
+                path.display()
+            )
+        } else {
+            format!(
+                "{}: nothing to undo, Flea did not write {}",
+                PROGRAM,
+                path.display()
+            )
+        }));
+    }
+    fs::remove_file(&path).map_err(|e| {
+        format!(
+            "{} could not be removed: {}",
+            path.display(),
+            io_message(&e)
+        )
+    })?;
+    // remove_dir refuses a folder that still holds anything, so a file of the user's keeps it.
+    let pruned = if fs::remove_dir(dir).is_ok() {
+        " and its folder"
+    } else {
+        ""
+    };
+    Ok(Outcome::Changed(format!(
+        "{}: Flea's rule{} removed from {}, so udiskie prompts for a locked drive again",
+        PROGRAM,
+        pruned,
+        path.display()
+    )))
+}
+
+// -c FILE, --config=FILE and -C, --no-config all mean the default config.yml is never read (udiskie/cli.py).
+pub fn names_config(args: &[String]) -> bool {
+    args.iter().any(|a| {
+        a == "--config"
+            || a.starts_with("--config=")
+            || a == "--no-config"
+            || (a.starts_with("-c") && !a.starts_with("--"))
+            || a == "-C"
+    })
+}
+
+// /proc/<pid>/cmdline of a script started through its shebang: "/usr/bin/python\0/usr/bin/udiskie\0--automount\0".
+pub fn udiskie_args(cmdline: &[u8]) -> Option<Vec<String>> {
+    let words: Vec<String> = cmdline
+        .split(|b| *b == 0)
+        .filter(|w| !w.is_empty())
+        .map(|w| String::from_utf8_lossy(w).into_owned())
+        .collect();
+    let at = words
+        .iter()
+        .position(|w| Path::new(w).file_name().is_some_and(|n| n == PROGRAM))?;
+    Some(words[at + 1..].to_vec())
+}
+
+// /proc/<pid>/environ: "HOME=/home/gm\0XDG_CONFIG_HOME=/home/gm/.config\0".
+// An empty or missing XDG_CONFIG_HOME falls back to HOME/.config, as userfile::config_home() reads it.
+pub fn config_of(environ: &[u8]) -> Option<PathBuf> {
+    let value = |name: &str| {
+        environ
+            .split(|b| *b == 0)
+            .find_map(|kv| {
+                kv.strip_prefix(name.as_bytes())
+                    .and_then(|rest| rest.strip_prefix(b"="))
+            })
+            .filter(|v| !v.is_empty())
+            .map(|v| PathBuf::from(String::from_utf8_lossy(v).into_owned()))
+    };
+    value("XDG_CONFIG_HOME")
+        .or_else(|| value("HOME").map(|h| h.join(".config")))
+        .map(|c| c.join(PROGRAM))
+}
+
+// Every udiskie of this user that reads `dir`; a udiskie under another HOME, a test's or another login's, is never touched.
+fn readers(dir: &Path) -> Vec<Running> {
+    processes()
+        .into_iter()
+        .filter(|r| r.config.as_deref() == Some(dir))
+        .collect()
+}
+
+fn processes() -> Vec<Running> {
+    let Ok(me) = fs::metadata("/proc/self").map(|m| m.uid()) else {
+        return Vec::new();
+    };
+    let Ok(entries) = fs::read_dir("/proc") else {
+        return Vec::new();
+    };
+    let mut found = Vec::new();
+    for entry in entries.flatten() {
+        let Some(pid) = entry
+            .file_name()
+            .to_str()
+            .and_then(|n| n.parse::<u32>().ok())
+        else {
+            continue;
+        };
+        let proc_dir = entry.path();
+        let owned = fs::metadata(&proc_dir).is_ok_and(|m| m.uid() == me);
+        let named =
+            fs::read_to_string(proc_dir.join("comm")).is_ok_and(|c| c.trim_end() == PROGRAM);
+        if !owned || !named {
+            continue;
+        }
+        let Some(args) = fs::read(proc_dir.join("cmdline"))
+            .ok()
+            .and_then(|c| udiskie_args(&c))
+        else {
+            continue;
+        };
+        let config = fs::read(proc_dir.join("environ"))
+            .ok()
+            .and_then(|e| config_of(&e));
+        found.push(Running { pid, args, config });
+    }
+    found
+}
+
+fn on_path(program: &str) -> bool {
+    std::env::var_os("PATH")
+        .is_some_and(|p| std::env::split_paths(&p).any(|d| d.join(program).is_file()))
+}
+
+fn command_line(running: &Running) -> String {
+    std::iter::once(PROGRAM)
+        .chain(running.args.iter().map(String::as_str))
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+// pkill -x would also stop a udiskie that reads another config, which this step leaves running.
+fn another_udiskie(readers: &[u32], all: &[Running]) -> bool {
+    all.iter().any(|r| !readers.contains(&r.pid))
+}
+
+// udiskie reads its config once, at startup, so a running one is started again with its own arguments.
+fn restart(running: &[Running]) -> Result<String, String> {
+    let Some(first) = running.first() else {
+        return Ok(String::new());
+    };
+    let before: Vec<u32> = running.iter().map(|r| r.pid).collect();
+    if another_udiskie(&before, &processes()) || !on_path(RESTARTER) {
+        return Ok(format!(
+            ". udiskie reads its config when it starts, so restart it yourself: {}",
+            command_line(first)
+        ));
+    }
+    // status() fails only before the helper runs, so nothing was stopped.
+    if let Err(e) = Command::new(RESTARTER)
+        .arg(PROGRAM)
+        .args(&first.args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+    {
+        return Ok(format!(
+            ". {} could not be started: {}, so restart udiskie yourself: {}",
+            RESTARTER,
+            io_message(&e),
+            command_line(first)
+        ));
+    }
+    let dir = first.config.clone();
+    let deadline = Instant::now() + RESTART_WAIT;
+    while Instant::now() < deadline {
+        if processes()
+            .iter()
+            .any(|r| r.config == dir && !before.contains(&r.pid))
+        {
+            return Ok(", and udiskie restarted".to_string());
+        }
+        std::thread::sleep(RESTART_POLL);
+    }
+    Err(format!(
+        ". udiskie did not come back from {}, so start it again: {}",
+        RESTARTER,
+        command_line(first)
+    ))
+}
+
+#[cfg(test)]
+#[path = "udiskierule_tests.rs"]
+mod tests;

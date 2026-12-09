@@ -72,6 +72,8 @@ mod transitions;
 mod unlock;
 pub(crate) mod user_keys;
 #[cfg(test)]
+mod user_keys_replace_tests;
+#[cfg(test)]
 mod user_keys_tests;
 #[cfg(test)]
 mod vf6_tests;
@@ -141,6 +143,8 @@ pub fn open(
         window.set_rem_size(crate::list::Typeface::omarchy_default().body);
         // Every menu's key hints draw the active keyboard group from the first frame.
         crate::g2::context_menus::keycaps::watch(cx);
+        // The stored Animations row holds from the first frame; the settings worker's later reads keep it current.
+        crate::motion::follow_settings(&launch.settings.data, cx);
         let shell = cx.new(|cx| Shell::new(launch, locale, events, window, cx));
         shell.update(cx, |shell, cx| {
             shell.follow_settings(window, cx);
@@ -149,6 +153,16 @@ pub fn open(
             shell.start_update_polling(window, cx);
         });
         gpu_report::start(&shell, window, cx);
+        // The preview worker starts a second after the first frame, off the listing's path; a picture opened sooner starts it itself.
+        window.on_next_frame(|_, cx| {
+            let executor = cx.background_executor().clone();
+            cx.background_executor()
+                .spawn(async move {
+                    executor.timer(std::time::Duration::from_secs(1)).await;
+                    crate::g2::quick_look_overlay::jail::warm();
+                })
+                .detach();
+        });
         let weak = shell.downgrade();
         window.on_window_should_close(cx, move |window, cx| {
             weak.update(cx, |shell, cx| {
@@ -180,6 +194,8 @@ mod ipc_cold_tests;
 #[cfg(test)]
 #[path = "../list/join_tests.rs"]
 mod list_tests;
+#[cfg(test)]
+mod load_delay_tests;
 #[cfg(test)]
 mod media_volume_tests;
 #[cfg(test)]

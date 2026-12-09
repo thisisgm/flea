@@ -4,8 +4,8 @@ use super::super::test_shell::land;
 use super::{open_workbook, rows, sheet};
 use crate::{
     backend::Event as BackendEvent,
+    feedback::delay::SHOW_AFTER_MS,
     g2::quick_look_overlay::{doc::View, Body, Hit},
-    pane::swap::HOLD_MS,
     state::Shell,
 };
 use gpui::{Entity, TestAppContext, VisualTestContext};
@@ -77,7 +77,7 @@ fn a_turned_sheet_clears_the_reading_mark_on_the_frame_its_rows_draw(cx: &mut Te
     land(&shell, cx, "/files", rows(), 1);
     open_workbook(&shell, cx, &mut requests, 1, &["First", "Second"]);
     answer_sheet(&shell, cx, &mut requests, &["a,b", "1,2"]);
-    wait(cx, HOLD_MS + 50);
+    wait(cx, SHOW_AFTER_MS + 50);
     assert_eq!(sheet(&shell, cx), (0, 2));
     assert!(drawn_rows(&shell, cx) > 0, "First's rows draw");
     assert!(!mark(cx), "a drawn sheet draws no mark");
@@ -86,7 +86,7 @@ fn a_turned_sheet_clears_the_reading_mark_on_the_frame_its_rows_draw(cx: &mut Te
     draw(cx);
     assert_eq!(sheet(&shell, cx), (1, 2), "] turns to Second");
     assert!(!mark(cx), "nothing flashes inside the turn's hold");
-    wait(cx, HOLD_MS + 50);
+    wait(cx, SHOW_AFTER_MS + 50);
     assert!(mark(cx), "a sheet still out past the hold draws the mark");
     answer_sheet_one_frame(&shell, cx, &mut requests, &["x,y", "3,4", "5,6"]);
     assert!(drawn_rows(&shell, cx) > 0, "Second's rows draw");
@@ -104,7 +104,7 @@ fn a_turned_sheet_clears_the_reading_mark_on_the_frame_its_rows_draw(cx: &mut Te
     assert!(!mark(cx), "nothing flashes inside the word's hold");
     answer_sheet(&shell, cx, &mut requests, &["a,b", "1,2"]);
     assert!(drawn_rows(&shell, cx) > 0, "First's rows draw again");
-    wait(cx, HOLD_MS + 50);
+    wait(cx, SHOW_AFTER_MS + 50);
     assert!(
         !mark(cx),
         "a sheet that drew inside the hold never draws the mark"

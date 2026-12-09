@@ -130,6 +130,8 @@ pub struct Facts {
     pub home: String,
     pub base_size: u32,
     pub monitor_scale: f64,
+    /// Hyprland's animations:enabled; off, the Animations row is greyed and says so.
+    pub hypr_animations: bool,
     pub language: String,
     /// The focused pane's folder, which Chosen folder stores; seam for G1's pane state.
     pub pane_path: String,
@@ -143,6 +145,7 @@ impl Default for Facts {
             home: String::new(),
             base_size: 14,
             monitor_scale: f64::NAN,
+            hypr_animations: true,
             language: String::new(),
             pane_path: String::new(),
             about: about::Facts {

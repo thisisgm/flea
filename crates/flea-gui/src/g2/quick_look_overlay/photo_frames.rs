@@ -9,6 +9,28 @@ pub(super) fn animated(
     target: (u32, u32),
     current: &dyn Fn() -> bool,
 ) -> Result<Option<Arc<RenderImage>>, ()> {
+    let mut scaled = Vec::new();
+    if !each_frame(file, format, target, current, &mut |frame| {
+        scaled.push(frame);
+        true
+    })? {
+        return Ok(None);
+    }
+    if scaled.is_empty() {
+        Err(())
+    } else {
+        Ok(Some(Arc::new(RenderImage::new(scaled))))
+    }
+}
+
+/// Hands `sink` each frame of an animated GIF or WebP as it decodes, sized for the card; false for a still WebP.
+pub(crate) fn each_frame(
+    file: File,
+    format: ImageFormat,
+    target: (u32, u32),
+    current: &dyn Fn() -> bool,
+    sink: &mut dyn FnMut(image::Frame) -> bool,
+) -> Result<bool, ()> {
     let frames = match format {
         ImageFormat::Gif => image::codecs::gif::GifDecoder::new(BufReader::new(file))
             .map_err(|_| ())?
@@ -17,16 +39,15 @@ pub(super) fn animated(
             let mut decoder =
                 image::codecs::webp::WebPDecoder::new(BufReader::new(file)).map_err(|_| ())?;
             if !decoder.has_animation() {
-                return Ok(None);
+                return Ok(false);
             }
             decoder
                 .set_background_color(image::Rgba([0, 0, 0, 0]))
                 .map_err(|_| ())?;
             decoder.into_frames()
         }
-        _ => return Ok(None),
+        _ => return Ok(false),
     };
-    let mut scaled = Vec::new();
     for frame in frames {
         if !current() {
             return Err(());
@@ -37,14 +58,12 @@ pub(super) fn animated(
             let buffer = frame.into_buffer();
             let size = within_source(buffer.dimensions(), target);
             let pixels = resized_bgra(buffer, size);
-            scaled.push(image::Frame::from_parts(pixels, 0, 0, delay));
+            if !sink(image::Frame::from_parts(pixels, 0, 0, delay)) {
+                return Err(());
+            }
         }
     }
-    if scaled.is_empty() {
-        Err(())
-    } else {
-        Ok(Some(Arc::new(RenderImage::new(scaled))))
-    }
+    Ok(true)
 }
 
 pub(super) fn static_image(

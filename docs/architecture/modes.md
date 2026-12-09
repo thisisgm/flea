@@ -93,15 +93,27 @@ and counts that as no failure: that is what a source build gets, because only th
 installs that file. With one installed it runs `chooser::claim()` too, which writes its one key into
 the portal file the session reads, `~/.config/xdg-desktop-portal/portals.conf` or the desktop's own
 `hyprland-portals.conf` when one exists, and a second markered block in the same
-`~/.config/hypr/bindings.lua`. So a full `--default` touches four files, not two:
+`~/.config/hypr/bindings.lua`. So a full `--default` touches five files, not two:
 `~/.config/mimeapps.list`, `~/.local/share/dbus-1/services/org.freedesktop.FileManager1.service`,
-`~/.config/hypr/bindings.lua` and that portal file.
+`~/.config/hypr/bindings.lua`, `~/.config/udiskie/config.yml` and that portal file.
+
+**The udiskie half creates its file or writes nothing.** Omarchy's autostart runs
+`udiskie --automount`, whose own passphrase dialog would open for a plugged-in encrypted drive before
+Flea's Unlock. `src/udiskierule.rs` writes a `device_config` rule that turns udiskie's automount off
+for a locked crypto container only, and only when no `config.yml` or `config.json` is there and the
+running udiskie reads the default config; any other case is an `Ok` line that names the rule to add
+by hand, never an edit of the user's file. Flea's file is known by its whole text, so a line the user
+adds makes it theirs and neither half touches it again. A change restarts the udiskie whose own `HOME`
+and `XDG_CONFIG_HOME` name that folder, through `omarchy-restart-app` with its own arguments, and only
+when no other udiskie of this user runs, because that helper's `pkill -x` stops every one; a udiskie
+that does not come back is a failed step. The release removes the file, prunes the folder when it is
+empty and restarts udiskie the same way.
 **A refused handler claim stops the command there**, so
 the chooser half never writes behind a step that wrote nothing. `release_both()` is
 unconditional and runs every step back, each half a no-op when it was never claimed; no half's
 failure blocks another, see `defaults::report` and `chooser::report`. **Running a step back is not
 always restoring it.** The key block and the picker's window rule are marked blocks, the chooser
-routing is one key, and the registration is a whole file of Flea's own, so cutting them leaves what
+routing is one key, and the registration and the udiskie rule are whole files of Flea's own, so cutting them leaves what
 was there before; the handler half is
 `release_mime()`, which only calls `drop_default()` to delete Flea's line and then reports what
 `xdg-mime query default` answers next. Nothing persists the `was <id>` that `claim_mime()` printed,

@@ -1,39 +1,10 @@
 //! An animated GIF's moving layer, fitted inside the frame's border; the still is fitted::fitted.
 use super::{Frame, Kind, SelectionPreview};
 use flea::ui_logic_preview_core::{pixels::is_vector_name, thumbs};
-use gpui::{
-    canvas, div, prelude::*, px, AnyElement, Context, Corners, IntoElement, RenderImage, Task,
-};
-use std::{sync::Arc, time::Duration};
+use gpui::{canvas, div, prelude::*, px, AnyElement, Context, Corners, IntoElement, RenderImage};
+use std::sync::Arc;
 
 use super::render::FRAME_BORDER;
-
-/// A GIF frame delay under 20 ms plays at 100 ms, the rule browsers and Qt's movie reader follow.
-const SHORT_DELAY_MS: u64 = 20;
-const DEFAULT_DELAY_MS: u64 = 100;
-
-/// The preview's own clock for the drawn GIF: gpui's img only advances while its window holds keyboard focus, and v0.3.12 plays regardless.
-pub(crate) struct GifClock {
-    generation: u64,
-    start: u64,
-    _wake: Task<()>,
-}
-
-/// The frame shown `elapsed` ms into a looping animation, and the ms until the next one.
-pub(crate) fn frame_at(delays: &[u64], elapsed: u64) -> (usize, u64) {
-    let total: u64 = delays.iter().sum();
-    if total == 0 {
-        return (0, DEFAULT_DELAY_MS);
-    }
-    let mut left = elapsed % total;
-    for (at, &delay) in delays.iter().enumerate() {
-        if left < delay {
-            return (at, delay - left);
-        }
-        left -= delay;
-    }
-    (0, delays[0])
-}
 
 impl SelectionPreview {
     /// The drawn GIF's frame for this render, waking the next render when that frame's delay runs out.
@@ -48,32 +19,7 @@ impl SelectionPreview {
             self.gif = None;
             return 0;
         };
-        let now = self.now(cx);
-        let start = match &self.gif {
-            Some(clock) if clock.generation == generation => clock.start,
-            _ => now,
-        };
-        let delays: Vec<u64> = (0..image.frame_count())
-            .map(
-                |at| match Duration::from(image.delay(at)).as_millis() as u64 {
-                    short if short < SHORT_DELAY_MS => DEFAULT_DELAY_MS,
-                    delay => delay,
-                },
-            )
-            .collect();
-        let (shown, wait) = frame_at(&delays, now.saturating_sub(start));
-        let wake = cx.spawn(async move |this, cx| {
-            cx.background_executor()
-                .timer(Duration::from_millis(wait))
-                .await;
-            let _ = this.update(cx, |_, cx| cx.notify());
-        });
-        self.gif = Some(GifClock {
-            generation,
-            start,
-            _wake: wake,
-        });
-        shown
+        crate::gif_clock::frame(&mut self.gif, generation, &image, cx)
     }
 }
 

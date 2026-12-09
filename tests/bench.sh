@@ -659,13 +659,12 @@ cleanup_out=$((
   eval "$(sed -n '/^restore_thumbs() {/,/^}/p' "$bench")"
   eval "$(sed -n '/^restore_prefetch() {/,/^}/p' "$bench")"
   eval "$(sed -n '/^prefetch_keep() {/,/^}/p' "$bench")"
-  eval "$(sed -n '/^watch_kill() {/,/^}/p' "$bench")"
   eval "$(sed -n '/^safe_rm_tmpdir() {/,/^}/p' "$bench")"
   eval "$(sed -n '/^stop_warm_job() {/,/^}/p' "$bench")"
   eval "$(sed -n '/^bench_cleanup() {/,/^}/p' "$bench")"
   BENCH_TOKEN="bench-clean-$$-$RANDOM"
   SWEEP_TERM_POLLS=20 SWEEP_KILL_POLLS=20
-  KILL_TARGETS=() ENTRANTS=() WATCH_PIDS=()
+  KILL_TARGETS=() ENTRANTS=()
   ROWS_PID="" ENTRANT_LAUNCHED=yes RUN_CG="" ENTRANT_SCOPE=""
   BENCH_CG="$scratch/cg"
   THUMBS="$HOME/.cache/thumbnails" THUMBS_PARKED="$scratch/thumb-parked" THUMBS_PARKED_OK=no

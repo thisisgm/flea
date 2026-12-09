@@ -47,7 +47,6 @@ cleanup() {
   [ ! -e "$test_root/rolling-captures" ] || unlink "$test_root/rolling-captures"
   [ ! -e "$test_root/escape-guardian/guardian" ] || unlink "$test_root/escape-guardian/guardian"
   [ ! -e "$test_root/escape-member/flea" ] || unlink "$test_root/escape-member/flea"
-  [ ! -e "$test_root/stale-watch/flea" ] || unlink "$test_root/stale-watch/flea"
   [ ! -e "$test_root/interrupted/flea" ] || unlink "$test_root/interrupted/flea"
   [ ! -e "$test_root/term-state" ] || unlink "$test_root/term-state"
   [ ! -e "$test_root/term-report" ] || unlink "$test_root/term-report"
@@ -68,7 +67,6 @@ cleanup() {
   [ ! -d "$test_root/rolling-child2" ] || rmdir "$test_root/rolling-child2"
   [ ! -d "$test_root/escape-guardian" ] || rmdir "$test_root/escape-guardian"
   [ ! -d "$test_root/escape-member" ] || rmdir "$test_root/escape-member"
-  [ ! -d "$test_root/stale-watch" ] || rmdir "$test_root/stale-watch"
   [ ! -d "$test_root/interrupted" ] || rmdir "$test_root/interrupted"
   [ -z "${stubborn_pid:-}" ] || command kill -KILL "$stubborn_pid" 2>/dev/null
   [ ! -e "$test_root/stubborn-ready" ] || unlink "$test_root/stubborn-ready"
@@ -198,7 +196,7 @@ for function_name in \
   read_boundary_pids boundary_contains pids_for_target select_process_targets owned_recorded \
   owned_matches remember_owned_pid owned_alive capture_owned_boundary require_no_foreign_processes \
   start_unit_boundary start_owned_entrant stop_unit_boundary owned_unit_stopped \
-  owned_boundary_empty stop_owned_entrants kill_entrants watch_owned remember_watch stop_watches \
+  owned_boundary_empty stop_owned_entrants kill_entrants \
   require_flea_enumeration cap_terminate
 do
   function_body=$(sed -n "/^${function_name}()/,/^}/p" "$tool")
@@ -668,19 +666,6 @@ stop_named "$escape_member_pid"
 unlink "$test_root/escape-guardian/guardian"
 unlink "$test_root/escape-member/flea"
 rmdir "$test_root/escape-guardian" "$test_root/escape-member"
-
-declare -A WATCH_STARTS=()
-named_sleep flea stale-watch
-stale_watch_pid=$NAMED_PID
-remember_watch "$stale_watch_pid" || exit 1
-test_starts[$stale_watch_pid]=reused-watch-incarnation
-stop_watches
-sleep 0.1
-named_running "$stale_watch_pid"
-check "stale watcher PID is not signaled" 0 "$?"
-stop_named "$stale_watch_pid"
-unlink "$test_root/stale-watch/flea"
-rmdir "$test_root/stale-watch"
 
 named_sleep flea interrupted
 interrupted_pid=$NAMED_PID

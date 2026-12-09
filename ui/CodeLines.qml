@@ -44,7 +44,7 @@ Item {
     readonly property bool settled: root.answer === "styled" || root.answer === "plain"
     readonly property int shown: root.limit > 0 ? Math.min(root.total, root.limit) : root.total
     // True when the lines in view are all held.
-    readonly property bool firstScreen: root.settled && root.covered(root.needed().from, root.needed().to)
+    readonly property bool firstScreen: root.coversScreen()
     // The plain text of the lines drawn, for the readers that check what is on screen.
     readonly property var lines: {
         var out = []
@@ -115,6 +115,14 @@ Item {
         if (root.settled)
             to = Math.min(to, root.total)
         return { from: Math.max(1, top - rows * root.margin), to: to }
+    }
+
+    // firstScreen's answer read now, so a scroll handler that runs before the binding hears the move sees the new window.
+    function coversScreen() {
+        if (!root.settled)
+            return false
+        var need = root.needed()
+        return root.covered(need.from, need.to)
     }
 
     function covered(from, to) {

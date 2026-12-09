@@ -55,7 +55,7 @@ fn surface_after_painted_rows(view: View, kind: Kind) {
             match kind {
                 Kind::Loading => {
                     let pane = &mut shell.panes[0].as_mut().unwrap().pane;
-                    assert!(pane.tick(pane.now() + crate::pane::swap::CAP_MS));
+                    assert!(pane.fall_back_revealed(pane.now()));
                     assert!(pane.swap.fell_back, "the real cap expired");
                 }
                 Kind::Empty => {

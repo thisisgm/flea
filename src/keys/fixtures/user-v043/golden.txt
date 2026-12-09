@@ -1,0 +1,2311 @@
+== 01-shared-and-preset.toml
+-- default
+b 2 ctrl-shift-k example.checksums:sha256 Live
+b 6 Q toggleHidden Inactive
+row ctrl-shift-k Data("Verify Checksum…") hash
+find "k" "" 3 2 example.checksums:sha256
+-- vim
+b 2 ctrl-shift-k example.checksums:sha256 Live
+b 6 Q toggleHidden Live
+row ctrl-shift-k Data("Verify Checksum…") hash
+row Q Key("keys.action.toggleHidden") 
+find "q" "Q" 2 6 toggleHidden
+find "k" "" 3 2 example.checksums:sha256
+-- mac
+b 2 ctrl-shift-k example.checksums:sha256 Live
+b 6 Q toggleHidden Inactive
+row ctrl-shift-k Data("Verify Checksum…") hash
+find "k" "" 3 2 example.checksums:sha256
+-- windows
+b 2 ctrl-shift-k example.checksums:sha256 Live
+b 6 Q toggleHidden Inactive
+row ctrl-shift-k Data("Verify Checksum…") hash
+find "k" "" 3 2 example.checksums:sha256
+== 02-malformed.toml
+problem 1 unknown key Nope
+problem 4 missing action
+problem 6 unknown table hyper
+problem 9 not a key = "value" line inside a [[table]] block
+problem 10 unreadable action a:b:c
+problem 13 unknown preset emacs
+problem 18 unknown field label
+problem 28 not a key = "value" line inside a [[table]] block
+problem 30 not a key = "value" line inside a [[table]] block
+problem 32 not a key = "value" line inside a [[table]] block
+problem 34 not a key = "value" line inside a [[table]] block
+problem 35 unknown key F024
+-- default
+b 22 ctrl-shift-y example.checksums:sha256 Live
+hint Args("settings.hint.key_malformed", [Data("1")])
+hint Args("settings.hint.key_malformed", [Data("4")])
+hint Args("settings.hint.key_malformed", [Data("6")])
+hint Args("settings.hint.key_malformed", [Data("9")])
+hint Args("settings.hint.key_malformed", [Data("10")])
+hint Args("settings.hint.key_malformed", [Data("13")])
+hint Args("settings.hint.key_malformed", [Data("18")])
+hint Args("settings.hint.key_malformed", [Data("28")])
+hint Args("settings.hint.key_malformed", [Data("30")])
+hint Args("settings.hint.key_malformed", [Data("32")])
+hint Args("settings.hint.key_malformed", [Data("34")])
+hint Args("settings.hint.key_malformed", [Data("35")])
+row ctrl-shift-y Data("Verify Checksum…") hash
+find "y" "" 3 22 example.checksums:sha256
+-- vim
+b 22 ctrl-shift-y example.checksums:sha256 Live
+hint Args("settings.hint.key_malformed", [Data("1")])
+hint Args("settings.hint.key_malformed", [Data("4")])
+hint Args("settings.hint.key_malformed", [Data("6")])
+hint Args("settings.hint.key_malformed", [Data("9")])
+hint Args("settings.hint.key_malformed", [Data("10")])
+hint Args("settings.hint.key_malformed", [Data("13")])
+hint Args("settings.hint.key_malformed", [Data("18")])
+hint Args("settings.hint.key_malformed", [Data("28")])
+hint Args("settings.hint.key_malformed", [Data("30")])
+hint Args("settings.hint.key_malformed", [Data("32")])
+hint Args("settings.hint.key_malformed", [Data("34")])
+hint Args("settings.hint.key_malformed", [Data("35")])
+row ctrl-shift-y Data("Verify Checksum…") hash
+find "y" "" 3 22 example.checksums:sha256
+-- mac
+b 22 ctrl-shift-y example.checksums:sha256 Live
+hint Args("settings.hint.key_malformed", [Data("1")])
+hint Args("settings.hint.key_malformed", [Data("4")])
+hint Args("settings.hint.key_malformed", [Data("6")])
+hint Args("settings.hint.key_malformed", [Data("9")])
+hint Args("settings.hint.key_malformed", [Data("10")])
+hint Args("settings.hint.key_malformed", [Data("13")])
+hint Args("settings.hint.key_malformed", [Data("18")])
+hint Args("settings.hint.key_malformed", [Data("28")])
+hint Args("settings.hint.key_malformed", [Data("30")])
+hint Args("settings.hint.key_malformed", [Data("32")])
+hint Args("settings.hint.key_malformed", [Data("34")])
+hint Args("settings.hint.key_malformed", [Data("35")])
+row ctrl-shift-y Data("Verify Checksum…") hash
+find "y" "" 3 22 example.checksums:sha256
+-- windows
+b 22 ctrl-shift-y example.checksums:sha256 Live
+hint Args("settings.hint.key_malformed", [Data("1")])
+hint Args("settings.hint.key_malformed", [Data("4")])
+hint Args("settings.hint.key_malformed", [Data("6")])
+hint Args("settings.hint.key_malformed", [Data("9")])
+hint Args("settings.hint.key_malformed", [Data("10")])
+hint Args("settings.hint.key_malformed", [Data("13")])
+hint Args("settings.hint.key_malformed", [Data("18")])
+hint Args("settings.hint.key_malformed", [Data("28")])
+hint Args("settings.hint.key_malformed", [Data("30")])
+hint Args("settings.hint.key_malformed", [Data("32")])
+hint Args("settings.hint.key_malformed", [Data("34")])
+hint Args("settings.hint.key_malformed", [Data("35")])
+row ctrl-shift-y Data("Verify Checksum…") hash
+find "y" "" 3 22 example.checksums:sha256
+== 03-taken-and-reserved.toml
+-- default
+b 1 ctrl-c example.checksums:sha256 Taken("copy")
+b 4 j toggleHidden Taken("cursorDown")
+b 7 ctrl-q copy Taken("")
+b 10 ctrl-p settings Taken("")
+b 13 ctrl-k example.checksums:sha256 Inactive
+b 18 G example.checksums:sha256 Taken("cursorLast")
+b 21 shift-g copy Taken("cursorLast")
+b 24 j copy Taken("cursorDown")
+b 27 ctrl-e openTerminal Taken("eject")
+b 30 ctrl-t eject Taken("openTerminal")
+b 33 delete copy Unavailable
+b 36 ctrl-shift-z copy Taken("redo")
+hint Args("settings.hint.key_taken", [Data("ctrl-c"), Key("keys.action.copy")])
+hint Args("settings.hint.key_taken", [Data("j"), Key("keys.label.104788780cb6")])
+hint Args("settings.hint.key_reserved", [Data("ctrl-q")])
+hint Args("settings.hint.key_reserved", [Data("ctrl-p")])
+hint Args("settings.hint.key_taken", [Data("G"), Key("keys.action.cursorLast")])
+hint Args("settings.hint.key_taken", [Data("shift-g"), Key("keys.action.cursorLast")])
+hint Args("settings.hint.key_taken", [Data("j"), Key("keys.label.104788780cb6")])
+hint Args("settings.hint.key_taken", [Data("ctrl-e"), Key("keys.action.eject")])
+hint Args("settings.hint.key_taken", [Data("ctrl-t"), Key("keys.action.openTerminal")])
+hint Args("settings.hint.key_layout", [Data("delete")])
+hint Args("settings.hint.key_taken", [Data("ctrl-shift-z"), Key("keys.action.redo")])
+-- vim
+b 1 ctrl-c example.checksums:sha256 Taken("copy")
+b 4 j toggleHidden Taken("cursorDown")
+b 7 ctrl-q copy Taken("")
+b 10 ctrl-p settings Taken("")
+b 13 ctrl-k example.checksums:sha256 Inactive
+b 18 G example.checksums:sha256 Taken("cursorLast")
+b 21 shift-g copy Taken("cursorLast")
+b 24 j copy Taken("cursorDown")
+b 27 ctrl-e openTerminal Taken("eject")
+b 30 ctrl-t eject Taken("openTerminal")
+b 33 delete copy Unavailable
+b 36 ctrl-shift-z copy Live
+hint Args("settings.hint.key_taken", [Data("ctrl-c"), Key("keys.action.copy")])
+hint Args("settings.hint.key_taken", [Data("j"), Key("keys.label.104788780cb6")])
+hint Args("settings.hint.key_reserved", [Data("ctrl-q")])
+hint Args("settings.hint.key_reserved", [Data("ctrl-p")])
+hint Args("settings.hint.key_taken", [Data("G"), Key("keys.action.cursorLast")])
+hint Args("settings.hint.key_taken", [Data("shift-g"), Key("keys.action.cursorLast")])
+hint Args("settings.hint.key_taken", [Data("j"), Key("keys.label.104788780cb6")])
+hint Args("settings.hint.key_taken", [Data("ctrl-e"), Key("keys.action.eject")])
+hint Args("settings.hint.key_taken", [Data("ctrl-t"), Key("keys.action.openTerminal")])
+hint Args("settings.hint.key_layout", [Data("delete")])
+row ctrl-shift-z Key("keys.action.copy") 
+find "z" "" 3 36 copy
+-- mac
+b 1 ctrl-c example.checksums:sha256 Taken("copy")
+b 4 j toggleHidden Taken("cursorDown")
+b 7 ctrl-q copy Taken("")
+b 10 ctrl-p settings Taken("")
+b 13 ctrl-k example.checksums:sha256 Taken("addNetwork")
+b 18 G example.checksums:sha256 Taken("cursorLast")
+b 21 shift-g copy Taken("cursorLast")
+b 24 j copy Taken("cursorDown")
+b 27 ctrl-e openTerminal Taken("eject")
+b 30 ctrl-t eject Taken("tabNew")
+b 33 delete copy Unavailable
+b 36 ctrl-shift-z copy Live
+hint Args("settings.hint.key_taken", [Data("ctrl-c"), Key("keys.action.copy")])
+hint Args("settings.hint.key_taken", [Data("j"), Key("keys.label.104788780cb6")])
+hint Args("settings.hint.key_reserved", [Data("ctrl-q")])
+hint Args("settings.hint.key_reserved", [Data("ctrl-p")])
+hint Args("settings.hint.key_taken", [Data("ctrl-k"), Key("keys.action.addNetwork")])
+hint Args("settings.hint.key_taken", [Data("G"), Key("keys.action.cursorLast")])
+hint Args("settings.hint.key_taken", [Data("shift-g"), Key("keys.action.cursorLast")])
+hint Args("settings.hint.key_taken", [Data("j"), Key("keys.label.104788780cb6")])
+hint Args("settings.hint.key_taken", [Data("ctrl-e"), Key("keys.action.eject")])
+hint Args("settings.hint.key_taken", [Data("ctrl-t"), Key("keys.action.tabNew")])
+hint Args("settings.hint.key_layout", [Data("delete")])
+row ctrl-shift-z Key("keys.action.copy") 
+find "z" "" 3 36 copy
+-- windows
+b 1 ctrl-c example.checksums:sha256 Taken("copy")
+b 4 j toggleHidden Taken("cursorDown")
+b 7 ctrl-q copy Taken("")
+b 10 ctrl-p settings Taken("")
+b 13 ctrl-k example.checksums:sha256 Inactive
+b 18 G example.checksums:sha256 Taken("cursorLast")
+b 21 shift-g copy Taken("cursorLast")
+b 24 j copy Taken("cursorDown")
+b 27 ctrl-e openTerminal Taken("eject")
+b 30 ctrl-t eject Taken("tabNew")
+b 33 delete copy Unavailable
+b 36 ctrl-shift-z copy Live
+hint Args("settings.hint.key_taken", [Data("ctrl-c"), Key("keys.action.copy")])
+hint Args("settings.hint.key_taken", [Data("j"), Key("keys.label.104788780cb6")])
+hint Args("settings.hint.key_reserved", [Data("ctrl-q")])
+hint Args("settings.hint.key_reserved", [Data("ctrl-p")])
+hint Args("settings.hint.key_taken", [Data("G"), Key("keys.action.cursorLast")])
+hint Args("settings.hint.key_taken", [Data("shift-g"), Key("keys.action.cursorLast")])
+hint Args("settings.hint.key_taken", [Data("j"), Key("keys.label.104788780cb6")])
+hint Args("settings.hint.key_taken", [Data("ctrl-e"), Key("keys.action.eject")])
+hint Args("settings.hint.key_taken", [Data("ctrl-t"), Key("keys.action.tabNew")])
+hint Args("settings.hint.key_layout", [Data("delete")])
+row ctrl-shift-z Key("keys.action.copy") 
+find "z" "" 3 36 copy
+== 04-repeated.toml
+-- default
+b 1 ctrl-shift-k example.checksums:sha256 Live
+b 4 ctrl-shift-k toggleHidden Repeated
+b 7 q copy Live
+b 10 q paste Repeated
+b 13 shift-1 copy Live
+b 16 ! paste Repeated
+b 19 ctrl-shift-k settings Repeated
+hint Args("settings.hint.key_repeated", [Data("ctrl-shift-k")])
+hint Args("settings.hint.key_repeated", [Data("q")])
+hint Args("settings.hint.key_repeated", [Data("!")])
+hint Args("settings.hint.key_repeated", [Data("ctrl-shift-k")])
+row ctrl-shift-k Data("Verify Checksum…") hash
+row q Key("keys.action.copy") 
+row shift-1 Key("keys.action.copy") 
+find "q" "q" 0 7 copy
+find "1" "1" 2 13 copy
+find "k" "" 3 1 example.checksums:sha256
+-- vim
+b 1 ctrl-shift-k example.checksums:sha256 Live
+b 4 ctrl-shift-k toggleHidden Repeated
+b 7 q copy Live
+b 10 q paste Repeated
+b 13 shift-1 copy Live
+b 16 ! paste Repeated
+b 19 ctrl-shift-k settings Repeated
+hint Args("settings.hint.key_repeated", [Data("ctrl-shift-k")])
+hint Args("settings.hint.key_repeated", [Data("q")])
+hint Args("settings.hint.key_repeated", [Data("!")])
+hint Args("settings.hint.key_repeated", [Data("ctrl-shift-k")])
+row ctrl-shift-k Data("Verify Checksum…") hash
+row q Key("keys.action.copy") 
+row shift-1 Key("keys.action.copy") 
+find "q" "q" 0 7 copy
+find "1" "1" 2 13 copy
+find "k" "" 3 1 example.checksums:sha256
+-- mac
+b 1 ctrl-shift-k example.checksums:sha256 Live
+b 4 ctrl-shift-k toggleHidden Repeated
+b 7 q copy Live
+b 10 q paste Repeated
+b 13 shift-1 copy Live
+b 16 ! paste Repeated
+b 19 ctrl-shift-k settings Repeated
+hint Args("settings.hint.key_repeated", [Data("ctrl-shift-k")])
+hint Args("settings.hint.key_repeated", [Data("q")])
+hint Args("settings.hint.key_repeated", [Data("!")])
+hint Args("settings.hint.key_repeated", [Data("ctrl-shift-k")])
+row ctrl-shift-k Data("Verify Checksum…") hash
+row q Key("keys.action.copy") 
+row shift-1 Key("keys.action.copy") 
+find "q" "q" 0 7 copy
+find "1" "1" 2 13 copy
+find "k" "" 3 1 example.checksums:sha256
+-- windows
+b 1 ctrl-shift-k example.checksums:sha256 Live
+b 4 ctrl-shift-k toggleHidden Repeated
+b 7 q copy Live
+b 10 q paste Repeated
+b 13 shift-1 copy Live
+b 16 ! paste Repeated
+b 19 ctrl-shift-k settings Repeated
+hint Args("settings.hint.key_repeated", [Data("ctrl-shift-k")])
+hint Args("settings.hint.key_repeated", [Data("q")])
+hint Args("settings.hint.key_repeated", [Data("!")])
+hint Args("settings.hint.key_repeated", [Data("ctrl-shift-k")])
+row ctrl-shift-k Data("Verify Checksum…") hash
+row q Key("keys.action.copy") 
+row shift-1 Key("keys.action.copy") 
+find "q" "q" 0 7 copy
+find "1" "1" 2 13 copy
+find "k" "" 3 1 example.checksums:sha256
+== 05-unknown-and-none.toml
+-- default
+b 1 ctrl-shift-k launchRockets Unknown
+b 4 ctrl-shift-j toggleHidden Live
+b 7 ctrl-shift-t none Unknown
+b 10 ctrl-t none Unknown
+b 13 ctrl-shift-u example.checksums:typo Inactive
+b 16 alt-x none Inactive
+hint Args("settings.hint.key_unknown", [Data("ctrl-shift-k"), Data("launchRockets")])
+hint Args("settings.hint.key_unknown", [Data("ctrl-shift-t"), Data("none")])
+hint Args("settings.hint.key_unknown", [Data("ctrl-t"), Data("none")])
+hint Args("settings.hint.key_unknown", [Data("ctrl-shift-u"), Data("example.checksums:typo")])
+row ctrl-shift-j Key("keys.action.toggleHidden") 
+find "j" "" 3 4 toggleHidden
+-- vim
+b 1 ctrl-shift-k launchRockets Unknown
+b 4 ctrl-shift-j toggleHidden Live
+b 7 ctrl-shift-t none Unknown
+b 10 ctrl-t none Unknown
+b 13 ctrl-shift-u example.checksums:typo Inactive
+b 16 alt-x none Inactive
+hint Args("settings.hint.key_unknown", [Data("ctrl-shift-k"), Data("launchRockets")])
+hint Args("settings.hint.key_unknown", [Data("ctrl-shift-t"), Data("none")])
+hint Args("settings.hint.key_unknown", [Data("ctrl-t"), Data("none")])
+hint Args("settings.hint.key_unknown", [Data("ctrl-shift-u"), Data("example.checksums:typo")])
+row ctrl-shift-j Key("keys.action.toggleHidden") 
+find "j" "" 3 4 toggleHidden
+-- mac
+b 1 ctrl-shift-k launchRockets Unknown
+b 4 ctrl-shift-j toggleHidden Live
+b 7 ctrl-shift-t none Unknown
+b 10 ctrl-t none Unknown
+b 13 ctrl-shift-u example.checksums:typo Inactive
+b 16 alt-x none Inactive
+hint Args("settings.hint.key_unknown", [Data("ctrl-shift-k"), Data("launchRockets")])
+hint Args("settings.hint.key_unknown", [Data("ctrl-shift-t"), Data("none")])
+hint Args("settings.hint.key_unknown", [Data("ctrl-t"), Data("none")])
+hint Args("settings.hint.key_unknown", [Data("ctrl-shift-u"), Data("example.checksums:typo")])
+row ctrl-shift-j Key("keys.action.toggleHidden") 
+find "j" "" 3 4 toggleHidden
+-- windows
+b 1 ctrl-shift-k launchRockets Unknown
+b 4 ctrl-shift-j toggleHidden Live
+b 7 ctrl-shift-t none Unknown
+b 10 ctrl-t none Unknown
+b 13 ctrl-shift-u example.checksums:typo Inactive
+b 16 alt-x none Unknown
+hint Args("settings.hint.key_unknown", [Data("ctrl-shift-k"), Data("launchRockets")])
+hint Args("settings.hint.key_unknown", [Data("ctrl-shift-t"), Data("none")])
+hint Args("settings.hint.key_unknown", [Data("ctrl-t"), Data("none")])
+hint Args("settings.hint.key_unknown", [Data("ctrl-shift-u"), Data("example.checksums:typo")])
+hint Args("settings.hint.key_unknown", [Data("alt-x"), Data("none")])
+row ctrl-shift-j Key("keys.action.toggleHidden") 
+find "j" "" 3 4 toggleHidden
+== 06-every-table.toml
+-- default
+b 1 alt-k toggleHidden Live
+b 6 super-k copy Live
+b 11 super-shift-pagedown paste Unavailable
+b 16 super-alt-k settings Live
+b 21 ctrl-j toggleHidden Live
+b 26 f7 toggleHidden Inactive
+b 31 shift-f7 copy Inactive
+b 36 ctrl-shift-y paste Inactive
+b 41 f9 toggleHidden Live
+b 44 shift-f9 copy Live
+b 47 ctrl-f9 paste Live
+b 50 ctrl-shift-f9 settings Live
+b 53 § toggleHidden Unavailable
+hint Args("settings.hint.key_layout", [Data("super-shift-pagedown")])
+hint Args("settings.hint.key_layout", [Data("§")])
+row alt-k Key("keys.action.toggleHidden") 
+row super-k Key("keys.action.copy") 
+row super-alt-k Key("keys.action.settings") 
+row ctrl-j Key("keys.action.toggleHidden") 
+row f9 Key("keys.action.toggleHidden") 
+row shift-f9 Key("keys.action.copy") 
+row ctrl-f9 Key("keys.action.paste") 
+row ctrl-shift-f9 Key("keys.action.settings") 
+find "F9" "" 0 41 toggleHidden
+find "j" "" 1 21 toggleHidden
+find "F9" "" 1 47 paste
+find "F9" "" 2 44 copy
+find "F9" "" 3 50 settings
+find "k" "" 4 1 toggleHidden
+find "k" "" 8 6 copy
+find "k" "" 12 16 settings
+-- vim
+b 1 alt-k toggleHidden Live
+b 6 super-k copy Live
+b 11 super-shift-pagedown paste Unavailable
+b 16 super-alt-k settings Live
+b 21 ctrl-j toggleHidden Inactive
+b 26 f7 toggleHidden Live
+b 31 shift-f7 copy Inactive
+b 36 ctrl-shift-y paste Inactive
+b 41 f9 toggleHidden Live
+b 44 shift-f9 copy Live
+b 47 ctrl-f9 paste Live
+b 50 ctrl-shift-f9 settings Live
+b 53 § toggleHidden Unavailable
+hint Args("settings.hint.key_layout", [Data("super-shift-pagedown")])
+hint Args("settings.hint.key_layout", [Data("§")])
+row alt-k Key("keys.action.toggleHidden") 
+row super-k Key("keys.action.copy") 
+row super-alt-k Key("keys.action.settings") 
+row f7 Key("keys.action.toggleHidden") 
+row f9 Key("keys.action.toggleHidden") 
+row shift-f9 Key("keys.action.copy") 
+row ctrl-f9 Key("keys.action.paste") 
+row ctrl-shift-f9 Key("keys.action.settings") 
+find "F7" "" 0 26 toggleHidden
+find "F9" "" 0 41 toggleHidden
+find "F9" "" 1 47 paste
+find "F9" "" 2 44 copy
+find "F9" "" 3 50 settings
+find "k" "" 4 1 toggleHidden
+find "k" "" 8 6 copy
+find "k" "" 12 16 settings
+-- mac
+b 1 alt-k toggleHidden Live
+b 6 super-k copy Live
+b 11 super-shift-pagedown paste Unavailable
+b 16 super-alt-k settings Live
+b 21 ctrl-j toggleHidden Inactive
+b 26 f7 toggleHidden Inactive
+b 31 shift-f7 copy Live
+b 36 ctrl-shift-y paste Inactive
+b 41 f9 toggleHidden Live
+b 44 shift-f9 copy Live
+b 47 ctrl-f9 paste Live
+b 50 ctrl-shift-f9 settings Live
+b 53 § toggleHidden Unavailable
+hint Args("settings.hint.key_layout", [Data("super-shift-pagedown")])
+hint Args("settings.hint.key_layout", [Data("§")])
+row alt-k Key("keys.action.toggleHidden") 
+row super-k Key("keys.action.copy") 
+row super-alt-k Key("keys.action.settings") 
+row shift-f7 Key("keys.action.copy") 
+row f9 Key("keys.action.toggleHidden") 
+row shift-f9 Key("keys.action.copy") 
+row ctrl-f9 Key("keys.action.paste") 
+row ctrl-shift-f9 Key("keys.action.settings") 
+find "F9" "" 0 41 toggleHidden
+find "F9" "" 1 47 paste
+find "F7" "" 2 31 copy
+find "F9" "" 2 44 copy
+find "F9" "" 3 50 settings
+find "k" "" 4 1 toggleHidden
+find "k" "" 8 6 copy
+find "k" "" 12 16 settings
+-- windows
+b 1 alt-k toggleHidden Live
+b 6 super-k copy Live
+b 11 super-shift-pagedown paste Unavailable
+b 16 super-alt-k settings Live
+b 21 ctrl-j toggleHidden Inactive
+b 26 f7 toggleHidden Inactive
+b 31 shift-f7 copy Inactive
+b 36 ctrl-shift-y paste Live
+b 41 f9 toggleHidden Live
+b 44 shift-f9 copy Live
+b 47 ctrl-f9 paste Live
+b 50 ctrl-shift-f9 settings Live
+b 53 § toggleHidden Unavailable
+hint Args("settings.hint.key_layout", [Data("super-shift-pagedown")])
+hint Args("settings.hint.key_layout", [Data("§")])
+row alt-k Key("keys.action.toggleHidden") 
+row super-k Key("keys.action.copy") 
+row super-alt-k Key("keys.action.settings") 
+row ctrl-shift-y Key("keys.action.paste") 
+row f9 Key("keys.action.toggleHidden") 
+row shift-f9 Key("keys.action.copy") 
+row ctrl-f9 Key("keys.action.paste") 
+row ctrl-shift-f9 Key("keys.action.settings") 
+find "F9" "" 0 41 toggleHidden
+find "F9" "" 1 47 paste
+find "F9" "" 2 44 copy
+find "y" "" 3 36 paste
+find "F9" "" 3 50 settings
+find "k" "" 4 1 toggleHidden
+find "k" "" 8 6 copy
+find "k" "" 12 16 settings
+== 07-comments-and-escapes.toml
+-- default
+b 5 ctrl-shift-k toggleHidden Live
+b 9 ctrl-shift-h copy Live
+b 14 \ paste Unavailable
+b 18 " copy Unavailable
+hint Args("settings.hint.key_layout", [Data("\\")])
+hint Args("settings.hint.key_layout", [Data("\"")])
+row ctrl-shift-k Key("keys.action.toggleHidden") 
+row ctrl-shift-h Key("keys.action.copy") 
+find "h" "" 3 9 copy
+find "k" "" 3 5 toggleHidden
+-- vim
+b 5 ctrl-shift-k toggleHidden Live
+b 9 ctrl-shift-h copy Live
+b 14 \ paste Unavailable
+b 18 " copy Unavailable
+hint Args("settings.hint.key_layout", [Data("\\")])
+hint Args("settings.hint.key_layout", [Data("\"")])
+row ctrl-shift-k Key("keys.action.toggleHidden") 
+row ctrl-shift-h Key("keys.action.copy") 
+find "h" "" 3 9 copy
+find "k" "" 3 5 toggleHidden
+-- mac
+b 5 ctrl-shift-k toggleHidden Live
+b 9 ctrl-shift-h copy Live
+b 14 \ paste Unavailable
+b 18 " copy Unavailable
+hint Args("settings.hint.key_layout", [Data("\\")])
+hint Args("settings.hint.key_layout", [Data("\"")])
+row ctrl-shift-k Key("keys.action.toggleHidden") 
+row ctrl-shift-h Key("keys.action.copy") 
+find "h" "" 3 9 copy
+find "k" "" 3 5 toggleHidden
+-- windows
+b 5 ctrl-shift-k toggleHidden Live
+b 9 ctrl-shift-h copy Live
+b 14 \ paste Unavailable
+b 18 " copy Unavailable
+hint Args("settings.hint.key_layout", [Data("\\")])
+hint Args("settings.hint.key_layout", [Data("\"")])
+row ctrl-shift-k Key("keys.action.toggleHidden") 
+row ctrl-shift-h Key("keys.action.copy") 
+find "h" "" 3 9 copy
+find "k" "" 3 5 toggleHidden
+== 08-plugin-mix.toml
+-- default
+b 1 ctrl-shift-k example.checksums:sha256 Live
+b 4 ctrl-shift-k toggleHidden Repeated
+b 7 ctrl-f10 example.checksums:sha256 Live
+b 10 alt-c example.checksums:sha256 Inactive
+b 15 ctrl-shift-j other.plugin:run Inactive
+hint Args("settings.hint.key_repeated", [Data("ctrl-shift-k")])
+row ctrl-shift-k Data("Verify Checksum…") hash
+row ctrl-f10 Data("Verify Checksum…") hash
+find "F10" "" 1 7 example.checksums:sha256
+find "k" "" 3 1 example.checksums:sha256
+-- vim
+b 1 ctrl-shift-k example.checksums:sha256 Live
+b 4 ctrl-shift-k toggleHidden Repeated
+b 7 ctrl-f10 example.checksums:sha256 Live
+b 10 alt-c example.checksums:sha256 Live
+b 15 ctrl-shift-j other.plugin:run Inactive
+hint Args("settings.hint.key_repeated", [Data("ctrl-shift-k")])
+row ctrl-shift-k Data("Verify Checksum…") hash
+row ctrl-f10 Data("Verify Checksum…") hash
+row alt-c Data("Verify Checksum…") hash
+find "F10" "" 1 7 example.checksums:sha256
+find "k" "" 3 1 example.checksums:sha256
+find "c" "" 4 10 example.checksums:sha256
+-- mac
+b 1 ctrl-shift-k example.checksums:sha256 Live
+b 4 ctrl-shift-k toggleHidden Repeated
+b 7 ctrl-f10 example.checksums:sha256 Live
+b 10 alt-c example.checksums:sha256 Inactive
+b 15 ctrl-shift-j other.plugin:run Inactive
+hint Args("settings.hint.key_repeated", [Data("ctrl-shift-k")])
+row ctrl-shift-k Data("Verify Checksum…") hash
+row ctrl-f10 Data("Verify Checksum…") hash
+find "F10" "" 1 7 example.checksums:sha256
+find "k" "" 3 1 example.checksums:sha256
+-- windows
+b 1 ctrl-shift-k example.checksums:sha256 Live
+b 4 ctrl-shift-k toggleHidden Repeated
+b 7 ctrl-f10 example.checksums:sha256 Live
+b 10 alt-c example.checksums:sha256 Inactive
+b 15 ctrl-shift-j other.plugin:run Inactive
+hint Args("settings.hint.key_repeated", [Data("ctrl-shift-k")])
+row ctrl-shift-k Data("Verify Checksum…") hash
+row ctrl-f10 Data("Verify Checksum…") hash
+find "F10" "" 1 7 example.checksums:sha256
+find "k" "" 3 1 example.checksums:sha256
+== 09-function-keys.toml
+-- default
+b 1 f24 copy Live
+b 4 f1 toggleHidden Live
+b 7 f5 toggleHidden Taken("reload")
+b 10 ctrl-f5 toggleHidden Live
+b 13 shift-enter copy Live
+b 16 tab copy Taken("focusNext")
+b 19 ctrl-space copy Taken("loadPreview")
+hint Args("settings.hint.key_taken", [Data("f5"), Key("keys.action.reload")])
+hint Args("settings.hint.key_taken", [Data("tab"), Key("keys.label.96752e223cbf")])
+hint Args("settings.hint.key_taken", [Data("ctrl-space"), Key("keys.action.loadPreview")])
+row f24 Key("keys.action.copy") 
+row f1 Key("keys.action.toggleHidden") 
+row ctrl-f5 Key("keys.action.toggleHidden") 
+row shift-enter Key("keys.action.copy") 
+find "F1" "" 0 4 toggleHidden
+find "F24" "" 0 1 copy
+find "F5" "" 1 10 toggleHidden
+find "Return" "" 2 13 copy
+-- vim
+b 1 f24 copy Live
+b 4 f1 toggleHidden Live
+b 7 f5 toggleHidden Taken("reload")
+b 10 ctrl-f5 toggleHidden Live
+b 13 shift-enter copy Live
+b 16 tab copy Taken("focusNext")
+b 19 ctrl-space copy Taken("loadPreview")
+hint Args("settings.hint.key_taken", [Data("f5"), Key("keys.action.reload")])
+hint Args("settings.hint.key_taken", [Data("tab"), Key("keys.label.96752e223cbf")])
+hint Args("settings.hint.key_taken", [Data("ctrl-space"), Key("keys.action.loadPreview")])
+row f24 Key("keys.action.copy") 
+row f1 Key("keys.action.toggleHidden") 
+row ctrl-f5 Key("keys.action.toggleHidden") 
+row shift-enter Key("keys.action.copy") 
+find "F1" "" 0 4 toggleHidden
+find "F24" "" 0 1 copy
+find "F5" "" 1 10 toggleHidden
+find "Return" "" 2 13 copy
+-- mac
+b 1 f24 copy Live
+b 4 f1 toggleHidden Live
+b 7 f5 toggleHidden Taken("reload")
+b 10 ctrl-f5 toggleHidden Live
+b 13 shift-enter copy Live
+b 16 tab copy Taken("focusNext")
+b 19 ctrl-space copy Taken("loadPreview")
+hint Args("settings.hint.key_taken", [Data("f5"), Key("keys.action.reload")])
+hint Args("settings.hint.key_taken", [Data("tab"), Key("keys.label.96752e223cbf")])
+hint Args("settings.hint.key_taken", [Data("ctrl-space"), Key("keys.action.loadPreview")])
+row f24 Key("keys.action.copy") 
+row f1 Key("keys.action.toggleHidden") 
+row ctrl-f5 Key("keys.action.toggleHidden") 
+row shift-enter Key("keys.action.copy") 
+find "F1" "" 0 4 toggleHidden
+find "F24" "" 0 1 copy
+find "F5" "" 1 10 toggleHidden
+find "Return" "" 2 13 copy
+-- windows
+b 1 f24 copy Live
+b 4 f1 toggleHidden Live
+b 7 f5 toggleHidden Taken("reload")
+b 10 ctrl-f5 toggleHidden Live
+b 13 shift-enter copy Live
+b 16 tab copy Taken("focusNext")
+b 19 ctrl-space copy Taken("loadPreview")
+hint Args("settings.hint.key_taken", [Data("f5"), Key("keys.action.reload")])
+hint Args("settings.hint.key_taken", [Data("tab"), Key("keys.label.96752e223cbf")])
+hint Args("settings.hint.key_taken", [Data("ctrl-space"), Key("keys.action.loadPreview")])
+row f24 Key("keys.action.copy") 
+row f1 Key("keys.action.toggleHidden") 
+row ctrl-f5 Key("keys.action.toggleHidden") 
+row shift-enter Key("keys.action.copy") 
+find "F1" "" 0 4 toggleHidden
+find "F24" "" 0 1 copy
+find "F5" "" 1 10 toggleHidden
+find "Return" "" 2 13 copy
+== 10-empty.toml
+-- default
+-- vim
+-- mac
+-- windows
+== 11-comment-only.toml
+-- default
+-- vim
+-- mac
+-- windows
+== sweep-00
+-- default
+b 1 X toggleHidden Taken("carry")
+b 4 ctrl-1 toggleHidden Taken("viewList")
+b 9 ctrl-2 toggleHidden Taken("viewColumns")
+b 14 ctrl-3 toggleHidden Taken("viewGrid")
+b 19 ctrl-4 toggleHidden Taken("viewDual")
+b 24 ctrl-1 toggleHidden Inactive
+b 29 ctrl-2 toggleHidden Inactive
+b 34 ctrl-3 toggleHidden Inactive
+b 39 ctrl-4 toggleHidden Inactive
+b 44 ctrl-1 toggleHidden Inactive
+b 49 ctrl-2 toggleHidden Inactive
+b 54 ctrl-3 toggleHidden Inactive
+b 59 ctrl-4 toggleHidden Inactive
+b 64 ctrl-up toggleHidden Inactive
+b 69 ctrl-down toggleHidden Inactive
+b 74 ctrl-delete toggleHidden Inactive
+b 79 ctrl-k toggleHidden Inactive
+b 84 ctrl-h copy Inactive
+b 89 ctrl-shift-1 toggleHidden Inactive
+b 94 ctrl-shift-2 toggleHidden Inactive
+b 99 ctrl-shift-3 toggleHidden Inactive
+b 104 ctrl-shift-4 toggleHidden Inactive
+b 109 shift-left toggleHidden Unavailable
+b 112 shift-right toggleHidden Unavailable
+b 115 ctrl-right toggleHidden Unavailable
+b 118 ctrl-left toggleHidden Unavailable
+b 121 ctrl-p toggleHidden Taken("")
+b 124 > toggleHidden Unavailable
+b 127 < toggleHidden Unavailable
+b 130 ctrl-n toggleHidden Taken("windowNew")
+b 135 ctrl-n toggleHidden Inactive
+b 140 ctrl-n toggleHidden Inactive
+b 145 ctrl-t toggleHidden Inactive
+b 150 ctrl-t toggleHidden Inactive
+b 155 shift-delete toggleHidden Unavailable
+b 158 alt-p toggleHidden Taken("togglePreview")
+b 163 ctrl-space toggleHidden Taken("loadPreview")
+b 166 ctrl-w toggleHidden Taken("tabClose")
+b 169 ctrl-pagedown toggleHidden Unavailable
+b 172 ctrl-pageup toggleHidden Unavailable
+b 175 ctrl-tab toggleHidden Taken("focusPreview")
+b 178 H toggleHidden Taken("historyBack")
+b 183 H toggleHidden Inactive
+b 188 L toggleHidden Taken("historyForward")
+b 193 L toggleHidden Inactive
+b 198 y toggleHidden Inactive
+b 203 d toggleHidden Inactive
+b 208 p toggleHidden Inactive
+b 213 g toggleHidden Inactive
+b 218 D toggleHidden Inactive
+b 223 u toggleHidden Inactive
+b 228 l toggleHidden Inactive
+b 233 enter toggleHidden Inactive
+b 238 enter toggleHidden Inactive
+b 243 left toggleHidden Inactive
+b 248 right toggleHidden Inactive
+b 253 super-c toggleHidden Inactive
+b 258 super-v toggleHidden Inactive
+b 263 super-alt-v toggleHidden Inactive
+b 268 super-d toggleHidden Inactive
+b 273 super-z toggleHidden Inactive
+b 278 ctrl-shift-z toggleHidden Taken("redo")
+b 283 super-shift-z toggleHidden Inactive
+b 288 super-a toggleHidden Inactive
+b 293 super-i toggleHidden Inactive
+b 298 super-n toggleHidden Inactive
+b 303 super-bracketleft toggleHidden Inactive
+b 308 super-bracketright toggleHidden Inactive
+b 313 super-shift-period copy Inactive
+b 318 super-shift-greater copy Inactive
+b 323 ctrl-d toggleHidden Inactive
+b 328 ctrl-y toggleHidden Inactive
+b 333 alt-enter toggleHidden Inactive
+b 338 alt-enter toggleHidden Inactive
+b 343 alt-left toggleHidden Inactive
+b 348 alt-right toggleHidden Inactive
+b 353 alt-up toggleHidden Inactive
+b 358 escape toggleHidden Taken("escape")
+b 361 menu toggleHidden Unavailable
+b 364 f3 toggleHidden Taken("viewDual")
+b 367 f4 toggleHidden Taken("autofitColumns")
+b 370 shift-f10 toggleHidden Taken("menu")
+b 373 down toggleHidden Unavailable
+b 376 up toggleHidden Unavailable
+b 379 j toggleHidden Taken("cursorDown")
+b 382 p toggleHidden Taken("paste")
+b 385 m toggleHidden Taken("menu")
+b 388 k toggleHidden Taken("cursorUp")
+b 391 enter toggleHidden Taken("open")
+b 394 enter toggleHidden Unavailable
+b 397 space toggleHidden Taken("preview")
+b 400 tab toggleHidden Taken("focusNext")
+b 403 shift-tab toggleHidden Taken("focusPrevious")
+b 406 shift-backtab toggleHidden Unavailable
+b 409 right toggleHidden Unavailable
+b 412 left toggleHidden Unavailable
+b 415 l toggleHidden Taken("pageForward")
+b 418 1 toggleHidden Taken("tab1")
+b 421 2 toggleHidden Taken("tab2")
+b 424 3 toggleHidden Taken("tab3")
+b 427 4 toggleHidden Taken("tab4")
+b 430 5 toggleHidden Taken("tab5")
+b 433 6 toggleHidden Taken("tab6")
+b 436 7 toggleHidden Taken("tab7")
+b 439 h toggleHidden Taken("parent")
+b 442 p toggleHidden Taken("paste")
+b 445 r toggleHidden Taken("rename")
+b 448 n toggleHidden Live
+b 451 e toggleHidden Taken("expand")
+b 454 f toggleHidden Taken("search")
+b 457 u toggleHidden Live
+b 460 s toggleHidden Taken("sortNext")
+b 463 L toggleHidden Taken("historyForward")
+b 466 a toggleHidden Taken("addNetwork")
+b 469 H toggleHidden Taken("historyBack")
+b 472 ctrl-tab toggleHidden Taken("focusPreview")
+b 475 left toggleHidden Unavailable
+b 478 right toggleHidden Unavailable
+b 481 h toggleHidden Taken("parent")
+b 484 l toggleHidden Taken("pageForward")
+b 487 r toggleHidden Taken("rename")
+b 490 w toggleHidden Taken("tabClose")
+b 493 [ toggleHidden Unavailable
+b 496 ] toggleHidden Unavailable
+b 499 y toggleHidden Taken("copy")
+b 502 - toggleHidden Unavailable
+b 505 + toggleHidden Unavailable
+b 508 0 toggleHidden Live
+b 511 e toggleHidden Taken("expand")
+b 514 escape toggleHidden Taken("escape")
+b 517 F toggleHidden Taken("previewPageForward")
+b 520 B toggleHidden Taken("previewPageBack")
+b 523 ctrl-d toggleHidden Taken("pageDown")
+b 526 ctrl-u toggleHidden Taken("pageUp")
+b 529 pagedown toggleHidden Unavailable
+b 532 pageup toggleHidden Unavailable
+b 535 ctrl-shift-n toggleHidden Taken("newFolder")
+b 538 ctrl-shift-plus toggleHidden Unavailable
+b 541 ctrl-shift-equal toggleHidden Unavailable
+b 544 ctrl-shift-minus toggleHidden Unavailable
+b 547 ctrl-shift-underscore toggleHidden Unavailable
+b 550 ctrl-shift-0 toggleHidden Taken("textSizeReset")
+b 553 ctrl-shift-greater copy Unavailable
+b 556 ctrl-shift-period copy Unavailable
+b 559 ctrl-shift-pageup toggleHidden Unavailable
+b 562 ctrl-shift-pagedown toggleHidden Unavailable
+b 565 ctrl-shift-c toggleHidden Taken("copyPath")
+b 568 ctrl-d toggleHidden Taken("pageDown")
+b 571 ctrl-u toggleHidden Taken("pageUp")
+b 574 ctrl-a toggleHidden Taken("selectAll")
+b 577 ctrl-c toggleHidden Taken("copy")
+b 580 ctrl-v toggleHidden Taken("paste")
+b 583 ctrl-x toggleHidden Taken("cut")
+b 586 ctrl-z toggleHidden Taken("undo")
+b 589 ctrl-f toggleHidden Taken("search")
+b 592 ctrl-g toggleHidden Taken("searchContents")
+b 595 ctrl-e toggleHidden Taken("eject")
+b 598 ctrl-b toggleHidden Taken("sidebar")
+b 601 ctrl-l toggleHidden Taken("pathBar")
+b 604 ctrl-t toggleHidden Taken("openTerminal")
+b 607 ctrl-enter toggleHidden Taken("openTab")
+b 610 ctrl-enter toggleHidden Unavailable
+b 613 ctrl-r toggleHidden Taken("reload")
+b 616 ctrl-comma toggleHidden Unavailable
+b 619 ctrl-plus toggleHidden Unavailable
+b 622 ctrl-equal toggleHidden Unavailable
+b 625 ctrl-minus toggleHidden Unavailable
+b 628 ctrl-0 toggleHidden Taken("textSizeReset")
+b 631 shift-down toggleHidden Unavailable
+b 634 shift-up toggleHidden Unavailable
+b 637 down toggleHidden Unavailable
+b 640 up toggleHidden Unavailable
+b 643 home toggleHidden Unavailable
+b 646 end toggleHidden Unavailable
+b 649 pageup toggleHidden Unavailable
+b 652 pagedown toggleHidden Unavailable
+b 655 enter toggleHidden Taken("open")
+b 658 enter toggleHidden Unavailable
+b 661 backspace toggleHidden Unavailable
+b 664 delete toggleHidden Unavailable
+b 667 escape toggleHidden Taken("escape")
+b 670 tab toggleHidden Taken("focusNext")
+b 673 space toggleHidden Taken("preview")
+b 676 f2 toggleHidden Taken("rename")
+b 679 f5 toggleHidden Taken("reload")
+b 682 left toggleHidden Unavailable
+b 685 right toggleHidden Unavailable
+b 688 j toggleHidden Taken("cursorDown")
+b 691 k toggleHidden Taken("cursorUp")
+b 694 g toggleHidden Taken("cursorFirst")
+b 697 G toggleHidden Taken("cursorLast")
+b 700 v toggleHidden Taken("toggleSelect")
+b 703 J toggleHidden Taken("extendDown")
+b 706 K toggleHidden Taken("extendUp")
+b 709 h toggleHidden Taken("parent")
+b 712 / toggleHidden Unavailable
+b 715 f toggleHidden Taken("search")
+b 718 o toggleHidden Taken("reveal")
+b 721 : toggleHidden Unavailable
+b 724 t toggleHidden Taken("tabNew")
+hint Args("settings.hint.key_taken", [Data("X"), Key("keys.action.carry")])
+hint Args("settings.hint.key_taken", [Data("ctrl-1"), Key("keys.action.viewList")])
+hint Args("settings.hint.key_taken", [Data("ctrl-2"), Key("keys.action.viewColumns")])
+hint Args("settings.hint.key_taken", [Data("ctrl-3"), Key("keys.action.viewGrid")])
+hint Args("settings.hint.key_taken", [Data("ctrl-4"), Key("keys.action.viewDual")])
+hint Args("settings.hint.key_layout", [Data("shift-left")])
+hint Args("settings.hint.key_layout", [Data("shift-right")])
+hint Args("settings.hint.key_layout", [Data("ctrl-right")])
+hint Args("settings.hint.key_layout", [Data("ctrl-left")])
+hint Args("settings.hint.key_reserved", [Data("ctrl-p")])
+hint Args("settings.hint.key_layout", [Data(">")])
+hint Args("settings.hint.key_layout", [Data("<")])
+hint Args("settings.hint.key_taken", [Data("ctrl-n"), Key("keys.action.windowNew")])
+hint Args("settings.hint.key_layout", [Data("shift-delete")])
+hint Args("settings.hint.key_taken", [Data("alt-p"), Key("keys.action.togglePreview")])
+hint Args("settings.hint.key_taken", [Data("ctrl-space"), Key("keys.action.loadPreview")])
+hint Args("settings.hint.key_taken", [Data("ctrl-w"), Key("keys.action.tabClose")])
+hint Args("settings.hint.key_layout", [Data("ctrl-pagedown")])
+hint Args("settings.hint.key_layout", [Data("ctrl-pageup")])
+hint Args("settings.hint.key_taken", [Data("ctrl-tab"), Key("keys.action.focusPreview")])
+hint Args("settings.hint.key_taken", [Data("H"), Key("keys.action.historyBack")])
+hint Args("settings.hint.key_taken", [Data("L"), Key("keys.action.historyForward")])
+hint Args("settings.hint.key_taken", [Data("ctrl-shift-z"), Key("keys.action.redo")])
+hint Args("settings.hint.key_taken", [Data("escape"), Key("keys.label.037c968467aa")])
+hint Args("settings.hint.key_layout", [Data("menu")])
+hint Args("settings.hint.key_taken", [Data("f3"), Key("keys.action.viewDual")])
+hint Args("settings.hint.key_taken", [Data("f4"), Key("keys.action.autofitColumns")])
+hint Args("settings.hint.key_taken", [Data("shift-f10"), Key("keys.action.menu")])
+hint Args("settings.hint.key_layout", [Data("down")])
+hint Args("settings.hint.key_layout", [Data("up")])
+hint Args("settings.hint.key_taken", [Data("j"), Key("keys.label.104788780cb6")])
+hint Args("settings.hint.key_taken", [Data("p"), Key("keys.action.paste")])
+hint Args("settings.hint.key_taken", [Data("m"), Key("keys.action.menu")])
+hint Args("settings.hint.key_taken", [Data("k"), Key("keys.label.949098c84f5d")])
+hint Args("settings.hint.key_taken", [Data("enter"), Key("keys.action.open")])
+hint Args("settings.hint.key_layout", [Data("enter")])
+hint Args("settings.hint.key_taken", [Data("space"), Key("keys.label.324b134f57c7")])
+hint Args("settings.hint.key_taken", [Data("tab"), Key("keys.label.96752e223cbf")])
+hint Args("settings.hint.key_taken", [Data("shift-tab"), Key("keys.action.focusPrevious")])
+hint Args("settings.hint.key_layout", [Data("shift-backtab")])
+hint Args("settings.hint.key_layout", [Data("right")])
+hint Args("settings.hint.key_layout", [Data("left")])
+hint Args("settings.hint.key_taken", [Data("l"), Key("keys.label.fa0d5464127e")])
+hint Args("settings.hint.key_taken", [Data("1"), Data("tab1")])
+hint Args("settings.hint.key_taken", [Data("2"), Data("tab2")])
+hint Args("settings.hint.key_taken", [Data("3"), Data("tab3")])
+hint Args("settings.hint.key_taken", [Data("4"), Data("tab4")])
+hint Args("settings.hint.key_taken", [Data("5"), Data("tab5")])
+hint Args("settings.hint.key_taken", [Data("6"), Data("tab6")])
+hint Args("settings.hint.key_taken", [Data("7"), Data("tab7")])
+hint Args("settings.hint.key_taken", [Data("h"), Key("keys.action.parent")])
+hint Args("settings.hint.key_taken", [Data("p"), Key("keys.action.paste")])
+hint Args("settings.hint.key_taken", [Data("r"), Key("keys.action.rename")])
+hint Args("settings.hint.key_taken", [Data("e"), Key("keys.label.07548c2c6511")])
+hint Args("settings.hint.key_taken", [Data("f"), Key("keys.action.search")])
+hint Args("settings.hint.key_taken", [Data("s"), Key("keys.action.sortNext")])
+hint Args("settings.hint.key_taken", [Data("L"), Key("keys.action.historyForward")])
+hint Args("settings.hint.key_taken", [Data("a"), Key("keys.action.addNetwork")])
+hint Args("settings.hint.key_taken", [Data("H"), Key("keys.action.historyBack")])
+hint Args("settings.hint.key_taken", [Data("ctrl-tab"), Key("keys.action.focusPreview")])
+hint Args("settings.hint.key_layout", [Data("left")])
+hint Args("settings.hint.key_layout", [Data("right")])
+hint Args("settings.hint.key_taken", [Data("h"), Key("keys.action.parent")])
+hint Args("settings.hint.key_taken", [Data("l"), Key("keys.label.fa0d5464127e")])
+hint Args("settings.hint.key_taken", [Data("r"), Key("keys.action.rename")])
+hint Args("settings.hint.key_taken", [Data("w"), Key("keys.action.tabClose")])
+hint Args("settings.hint.key_layout", [Data("[")])
+hint Args("settings.hint.key_layout", [Data("]")])
+hint Args("settings.hint.key_taken", [Data("y"), Key("keys.action.copy")])
+hint Args("settings.hint.key_layout", [Data("-")])
+hint Args("settings.hint.key_layout", [Data("+")])
+hint Args("settings.hint.key_taken", [Data("e"), Key("keys.label.07548c2c6511")])
+hint Args("settings.hint.key_taken", [Data("escape"), Key("keys.label.037c968467aa")])
+hint Args("settings.hint.key_taken", [Data("F"), Key("keys.action.previewPageForward")])
+hint Args("settings.hint.key_taken", [Data("B"), Key("keys.action.previewPageBack")])
+hint Args("settings.hint.key_taken", [Data("ctrl-d"), Key("keys.label.72a825fc6b84")])
+hint Args("settings.hint.key_taken", [Data("ctrl-u"), Key("keys.label.43f41b59d842")])
+hint Args("settings.hint.key_layout", [Data("pagedown")])
+hint Args("settings.hint.key_layout", [Data("pageup")])
+hint Args("settings.hint.key_taken", [Data("ctrl-shift-n"), Key("keys.action.newFolder")])
+hint Args("settings.hint.key_layout", [Data("ctrl-shift-plus")])
+hint Args("settings.hint.key_layout", [Data("ctrl-shift-equal")])
+hint Args("settings.hint.key_layout", [Data("ctrl-shift-minus")])
+hint Args("settings.hint.key_layout", [Data("ctrl-shift-underscore")])
+hint Args("settings.hint.key_taken", [Data("ctrl-shift-0"), Key("keys.action.textSizeReset")])
+hint Args("settings.hint.key_layout", [Data("ctrl-shift-greater")])
+hint Args("settings.hint.key_layout", [Data("ctrl-shift-period")])
+hint Args("settings.hint.key_layout", [Data("ctrl-shift-pageup")])
+hint Args("settings.hint.key_layout", [Data("ctrl-shift-pagedown")])
+hint Args("settings.hint.key_taken", [Data("ctrl-shift-c"), Key("keys.label.720ff4160412")])
+hint Args("settings.hint.key_taken", [Data("ctrl-d"), Key("keys.label.72a825fc6b84")])
+hint Args("settings.hint.key_taken", [Data("ctrl-u"), Key("keys.label.43f41b59d842")])
+hint Args("settings.hint.key_taken", [Data("ctrl-a"), Key("keys.action.selectAll")])
+hint Args("settings.hint.key_taken", [Data("ctrl-c"), Key("keys.action.copy")])
+hint Args("settings.hint.key_taken", [Data("ctrl-v"), Key("keys.action.paste")])
+hint Args("settings.hint.key_taken", [Data("ctrl-x"), Key("keys.action.cut")])
+hint Args("settings.hint.key_taken", [Data("ctrl-z"), Key("keys.action.undo")])
+hint Args("settings.hint.key_taken", [Data("ctrl-f"), Key("keys.action.search")])
+hint Args("settings.hint.key_taken", [Data("ctrl-g"), Key("keys.action.searchContents")])
+hint Args("settings.hint.key_taken", [Data("ctrl-e"), Key("keys.action.eject")])
+hint Args("settings.hint.key_taken", [Data("ctrl-b"), Key("keys.action.sidebar")])
+hint Args("settings.hint.key_taken", [Data("ctrl-l"), Key("keys.action.pathBar")])
+hint Args("settings.hint.key_taken", [Data("ctrl-t"), Key("keys.action.openTerminal")])
+hint Args("settings.hint.key_taken", [Data("ctrl-enter"), Key("keys.action.openTab")])
+hint Args("settings.hint.key_layout", [Data("ctrl-enter")])
+hint Args("settings.hint.key_taken", [Data("ctrl-r"), Key("keys.action.reload")])
+hint Args("settings.hint.key_layout", [Data("ctrl-comma")])
+hint Args("settings.hint.key_layout", [Data("ctrl-plus")])
+hint Args("settings.hint.key_layout", [Data("ctrl-equal")])
+hint Args("settings.hint.key_layout", [Data("ctrl-minus")])
+hint Args("settings.hint.key_taken", [Data("ctrl-0"), Key("keys.action.textSizeReset")])
+hint Args("settings.hint.key_layout", [Data("shift-down")])
+hint Args("settings.hint.key_layout", [Data("shift-up")])
+hint Args("settings.hint.key_layout", [Data("down")])
+hint Args("settings.hint.key_layout", [Data("up")])
+hint Args("settings.hint.key_layout", [Data("home")])
+hint Args("settings.hint.key_layout", [Data("end")])
+hint Args("settings.hint.key_layout", [Data("pageup")])
+hint Args("settings.hint.key_layout", [Data("pagedown")])
+hint Args("settings.hint.key_taken", [Data("enter"), Key("keys.action.open")])
+hint Args("settings.hint.key_layout", [Data("enter")])
+hint Args("settings.hint.key_layout", [Data("backspace")])
+hint Args("settings.hint.key_layout", [Data("delete")])
+hint Args("settings.hint.key_taken", [Data("escape"), Key("keys.label.037c968467aa")])
+hint Args("settings.hint.key_taken", [Data("tab"), Key("keys.label.96752e223cbf")])
+hint Args("settings.hint.key_taken", [Data("space"), Key("keys.label.324b134f57c7")])
+hint Args("settings.hint.key_taken", [Data("f2"), Key("keys.action.rename")])
+hint Args("settings.hint.key_taken", [Data("f5"), Key("keys.action.reload")])
+hint Args("settings.hint.key_layout", [Data("left")])
+hint Args("settings.hint.key_layout", [Data("right")])
+hint Args("settings.hint.key_taken", [Data("j"), Key("keys.label.104788780cb6")])
+hint Args("settings.hint.key_taken", [Data("k"), Key("keys.label.949098c84f5d")])
+hint Args("settings.hint.key_taken", [Data("g"), Key("keys.action.cursorFirst")])
+hint Args("settings.hint.key_taken", [Data("G"), Key("keys.action.cursorLast")])
+hint Args("settings.hint.key_taken", [Data("v"), Key("keys.action.toggleSelect")])
+hint Args("settings.hint.key_taken", [Data("J"), Key("keys.action.extendDown")])
+hint Args("settings.hint.key_taken", [Data("K"), Key("keys.action.extendUp")])
+hint Args("settings.hint.key_taken", [Data("h"), Key("keys.action.parent")])
+hint Args("settings.hint.key_layout", [Data("/")])
+hint Args("settings.hint.key_taken", [Data("f"), Key("keys.action.search")])
+hint Args("settings.hint.key_taken", [Data("o"), Key("keys.action.reveal")])
+hint Args("settings.hint.key_layout", [Data(":")])
+hint Args("settings.hint.key_taken", [Data("t"), Key("keys.action.tabNew")])
+row n Key("keys.action.toggleHidden") 
+row u Key("keys.action.toggleHidden") 
+row 0 Key("keys.action.toggleHidden") 
+find "n" "n" 0 448 toggleHidden
+find "u" "u" 0 457 toggleHidden
+find "0" "0" 0 508 toggleHidden
+find "0" "0" 2 508 toggleHidden
+-- vim
+b 1 X toggleHidden Taken("carry")
+b 4 ctrl-1 toggleHidden Inactive
+b 9 ctrl-2 toggleHidden Inactive
+b 14 ctrl-3 toggleHidden Inactive
+b 19 ctrl-4 toggleHidden Inactive
+b 24 ctrl-1 toggleHidden Taken("viewList")
+b 29 ctrl-2 toggleHidden Taken("viewColumns")
+b 34 ctrl-3 toggleHidden Taken("viewGrid")
+b 39 ctrl-4 toggleHidden Taken("viewDual")
+b 44 ctrl-1 toggleHidden Inactive
+b 49 ctrl-2 toggleHidden Inactive
+b 54 ctrl-3 toggleHidden Inactive
+b 59 ctrl-4 toggleHidden Inactive
+b 64 ctrl-up toggleHidden Inactive
+b 69 ctrl-down toggleHidden Inactive
+b 74 ctrl-delete toggleHidden Inactive
+b 79 ctrl-k toggleHidden Inactive
+b 84 ctrl-h copy Inactive
+b 89 ctrl-shift-1 toggleHidden Inactive
+b 94 ctrl-shift-2 toggleHidden Inactive
+b 99 ctrl-shift-3 toggleHidden Inactive
+b 104 ctrl-shift-4 toggleHidden Inactive
+b 109 shift-left toggleHidden Unavailable
+b 112 shift-right toggleHidden Unavailable
+b 115 ctrl-right toggleHidden Unavailable
+b 118 ctrl-left toggleHidden Unavailable
+b 121 ctrl-p toggleHidden Taken("")
+b 124 > toggleHidden Unavailable
+b 127 < toggleHidden Unavailable
+b 130 ctrl-n toggleHidden Inactive
+b 135 ctrl-n toggleHidden Taken("windowNew")
+b 140 ctrl-n toggleHidden Inactive
+b 145 ctrl-t toggleHidden Inactive
+b 150 ctrl-t toggleHidden Inactive
+b 155 shift-delete toggleHidden Unavailable
+b 158 alt-p toggleHidden Taken("togglePreview")
+b 163 ctrl-space toggleHidden Taken("loadPreview")
+b 166 ctrl-w toggleHidden Taken("tabClose")
+b 169 ctrl-pagedown toggleHidden Unavailable
+b 172 ctrl-pageup toggleHidden Unavailable
+b 175 ctrl-tab toggleHidden Taken("focusPreview")
+b 178 H toggleHidden Inactive
+b 183 H toggleHidden Taken("historyBack")
+b 188 L toggleHidden Inactive
+b 193 L toggleHidden Taken("historyForward")
+b 198 y toggleHidden Taken("copyArm")
+b 203 d toggleHidden Taken("cutArm")
+b 208 p toggleHidden Taken("pasteArm")
+b 213 g toggleHidden Taken("cursorFirstArm")
+b 218 D toggleHidden Taken("trash")
+b 223 u toggleHidden Taken("undo")
+b 228 l toggleHidden Taken("open")
+b 233 enter toggleHidden Inactive
+b 238 enter toggleHidden Inactive
+b 243 left toggleHidden Inactive
+b 248 right toggleHidden Inactive
+b 253 super-c toggleHidden Inactive
+b 258 super-v toggleHidden Inactive
+b 263 super-alt-v toggleHidden Inactive
+b 268 super-d toggleHidden Inactive
+b 273 super-z toggleHidden Inactive
+b 278 ctrl-shift-z toggleHidden Inactive
+b 283 super-shift-z toggleHidden Inactive
+b 288 super-a toggleHidden Inactive
+b 293 super-i toggleHidden Inactive
+b 298 super-n toggleHidden Inactive
+b 303 super-bracketleft toggleHidden Inactive
+b 308 super-bracketright toggleHidden Inactive
+b 313 super-shift-period copy Inactive
+b 318 super-shift-greater copy Inactive
+b 323 ctrl-d toggleHidden Inactive
+b 328 ctrl-y toggleHidden Inactive
+b 333 alt-enter toggleHidden Inactive
+b 338 alt-enter toggleHidden Inactive
+b 343 alt-left toggleHidden Inactive
+b 348 alt-right toggleHidden Inactive
+b 353 alt-up toggleHidden Inactive
+b 358 escape toggleHidden Taken("escape")
+b 361 menu toggleHidden Unavailable
+b 364 f3 toggleHidden Taken("viewDual")
+b 367 f4 toggleHidden Taken("autofitColumns")
+b 370 shift-f10 toggleHidden Taken("menu")
+b 373 down toggleHidden Unavailable
+b 376 up toggleHidden Unavailable
+b 379 j toggleHidden Taken("cursorDown")
+b 382 p toggleHidden Taken("pasteArm")
+b 385 m toggleHidden Taken("menu")
+b 388 k toggleHidden Taken("cursorUp")
+b 391 enter toggleHidden Taken("open")
+b 394 enter toggleHidden Unavailable
+b 397 space toggleHidden Taken("preview")
+b 400 tab toggleHidden Taken("focusNext")
+b 403 shift-tab toggleHidden Taken("focusPrevious")
+b 406 shift-backtab toggleHidden Unavailable
+b 409 right toggleHidden Unavailable
+b 412 left toggleHidden Unavailable
+b 415 l toggleHidden Taken("open")
+b 418 1 toggleHidden Taken("tab1")
+b 421 2 toggleHidden Taken("tab2")
+b 424 3 toggleHidden Taken("tab3")
+b 427 4 toggleHidden Taken("tab4")
+b 430 5 toggleHidden Taken("tab5")
+b 433 6 toggleHidden Taken("tab6")
+b 436 7 toggleHidden Taken("tab7")
+b 439 h toggleHidden Taken("parent")
+b 442 p toggleHidden Taken("pasteArm")
+b 445 r toggleHidden Taken("rename")
+b 448 n toggleHidden Live
+b 451 e toggleHidden Taken("expand")
+b 454 f toggleHidden Taken("search")
+b 457 u toggleHidden Taken("undo")
+b 460 s toggleHidden Taken("sortNext")
+b 463 L toggleHidden Taken("historyForward")
+b 466 a toggleHidden Taken("addNetwork")
+b 469 H toggleHidden Taken("historyBack")
+b 472 ctrl-tab toggleHidden Taken("focusPreview")
+b 475 left toggleHidden Unavailable
+b 478 right toggleHidden Unavailable
+b 481 h toggleHidden Taken("parent")
+b 484 l toggleHidden Taken("open")
+b 487 r toggleHidden Taken("rename")
+b 490 w toggleHidden Taken("tabClose")
+b 493 [ toggleHidden Unavailable
+b 496 ] toggleHidden Unavailable
+b 499 y toggleHidden Taken("copyArm")
+b 502 - toggleHidden Unavailable
+b 505 + toggleHidden Unavailable
+b 508 0 toggleHidden Live
+b 511 e toggleHidden Taken("expand")
+b 514 escape toggleHidden Taken("escape")
+b 517 F toggleHidden Taken("previewPageForward")
+b 520 B toggleHidden Taken("previewPageBack")
+b 523 ctrl-d toggleHidden Taken("pageDown")
+b 526 ctrl-u toggleHidden Taken("pageUp")
+b 529 pagedown toggleHidden Unavailable
+b 532 pageup toggleHidden Unavailable
+b 535 ctrl-shift-n toggleHidden Taken("newFolder")
+b 538 ctrl-shift-plus toggleHidden Unavailable
+b 541 ctrl-shift-equal toggleHidden Unavailable
+b 544 ctrl-shift-minus toggleHidden Unavailable
+b 547 ctrl-shift-underscore toggleHidden Unavailable
+b 550 ctrl-shift-0 toggleHidden Taken("textSizeReset")
+b 553 ctrl-shift-greater copy Unavailable
+b 556 ctrl-shift-period copy Unavailable
+b 559 ctrl-shift-pageup toggleHidden Unavailable
+b 562 ctrl-shift-pagedown toggleHidden Unavailable
+b 565 ctrl-shift-c toggleHidden Taken("copyPath")
+b 568 ctrl-d toggleHidden Taken("pageDown")
+b 571 ctrl-u toggleHidden Taken("pageUp")
+b 574 ctrl-a toggleHidden Taken("selectAll")
+b 577 ctrl-c toggleHidden Taken("copy")
+b 580 ctrl-v toggleHidden Taken("paste")
+b 583 ctrl-x toggleHidden Taken("cut")
+b 586 ctrl-z toggleHidden Taken("undo")
+b 589 ctrl-f toggleHidden Taken("search")
+b 592 ctrl-g toggleHidden Taken("searchContents")
+b 595 ctrl-e toggleHidden Taken("eject")
+b 598 ctrl-b toggleHidden Taken("sidebar")
+b 601 ctrl-l toggleHidden Taken("pathBar")
+b 604 ctrl-t toggleHidden Taken("openTerminal")
+b 607 ctrl-enter toggleHidden Taken("openTab")
+b 610 ctrl-enter toggleHidden Unavailable
+b 613 ctrl-r toggleHidden Taken("reload")
+b 616 ctrl-comma toggleHidden Unavailable
+b 619 ctrl-plus toggleHidden Unavailable
+b 622 ctrl-equal toggleHidden Unavailable
+b 625 ctrl-minus toggleHidden Unavailable
+b 628 ctrl-0 toggleHidden Taken("textSizeReset")
+b 631 shift-down toggleHidden Unavailable
+b 634 shift-up toggleHidden Unavailable
+b 637 down toggleHidden Unavailable
+b 640 up toggleHidden Unavailable
+b 643 home toggleHidden Unavailable
+b 646 end toggleHidden Unavailable
+b 649 pageup toggleHidden Unavailable
+b 652 pagedown toggleHidden Unavailable
+b 655 enter toggleHidden Taken("open")
+b 658 enter toggleHidden Unavailable
+b 661 backspace toggleHidden Unavailable
+b 664 delete toggleHidden Unavailable
+b 667 escape toggleHidden Taken("escape")
+b 670 tab toggleHidden Taken("focusNext")
+b 673 space toggleHidden Taken("preview")
+b 676 f2 toggleHidden Taken("rename")
+b 679 f5 toggleHidden Taken("reload")
+b 682 left toggleHidden Unavailable
+b 685 right toggleHidden Unavailable
+b 688 j toggleHidden Taken("cursorDown")
+b 691 k toggleHidden Taken("cursorUp")
+b 694 g toggleHidden Taken("cursorFirstArm")
+b 697 G toggleHidden Taken("cursorLast")
+b 700 v toggleHidden Taken("toggleSelect")
+b 703 J toggleHidden Taken("extendDown")
+b 706 K toggleHidden Taken("extendUp")
+b 709 h toggleHidden Taken("parent")
+b 712 / toggleHidden Unavailable
+b 715 f toggleHidden Taken("search")
+b 718 o toggleHidden Taken("reveal")
+b 721 : toggleHidden Unavailable
+b 724 t toggleHidden Taken("tabNew")
+hint Args("settings.hint.key_taken", [Data("X"), Key("keys.action.carry")])
+hint Args("settings.hint.key_taken", [Data("ctrl-1"), Key("keys.action.viewList")])
+hint Args("settings.hint.key_taken", [Data("ctrl-2"), Key("keys.action.viewColumns")])
+hint Args("settings.hint.key_taken", [Data("ctrl-3"), Key("keys.action.viewGrid")])
+hint Args("settings.hint.key_taken", [Data("ctrl-4"), Key("keys.action.viewDual")])
+hint Args("settings.hint.key_layout", [Data("shift-left")])
+hint Args("settings.hint.key_layout", [Data("shift-right")])
+hint Args("settings.hint.key_layout", [Data("ctrl-right")])
+hint Args("settings.hint.key_layout", [Data("ctrl-left")])
+hint Args("settings.hint.key_reserved", [Data("ctrl-p")])
+hint Args("settings.hint.key_layout", [Data(">")])
+hint Args("settings.hint.key_layout", [Data("<")])
+hint Args("settings.hint.key_taken", [Data("ctrl-n"), Key("keys.action.windowNew")])
+hint Args("settings.hint.key_layout", [Data("shift-delete")])
+hint Args("settings.hint.key_taken", [Data("alt-p"), Key("keys.action.togglePreview")])
+hint Args("settings.hint.key_taken", [Data("ctrl-space"), Key("keys.action.loadPreview")])
+hint Args("settings.hint.key_taken", [Data("ctrl-w"), Key("keys.action.tabClose")])
+hint Args("settings.hint.key_layout", [Data("ctrl-pagedown")])
+hint Args("settings.hint.key_layout", [Data("ctrl-pageup")])
+hint Args("settings.hint.key_taken", [Data("ctrl-tab"), Key("keys.action.focusPreview")])
+hint Args("settings.hint.key_taken", [Data("H"), Key("keys.action.historyBack")])
+hint Args("settings.hint.key_taken", [Data("L"), Key("keys.action.historyForward")])
+hint Args("settings.hint.key_taken", [Data("y"), Key("keys.action.copy")])
+hint Args("settings.hint.key_taken", [Data("d"), Key("keys.action.cut")])
+hint Args("settings.hint.key_taken", [Data("p"), Key("keys.action.paste")])
+hint Args("settings.hint.key_taken", [Data("g"), Key("keys.action.cursorFirst")])
+hint Args("settings.hint.key_taken", [Data("D"), Key("keys.action.trash")])
+hint Args("settings.hint.key_taken", [Data("u"), Key("keys.action.undo")])
+hint Args("settings.hint.key_taken", [Data("l"), Key("keys.action.open")])
+hint Args("settings.hint.key_taken", [Data("escape"), Key("keys.label.037c968467aa")])
+hint Args("settings.hint.key_layout", [Data("menu")])
+hint Args("settings.hint.key_taken", [Data("f3"), Key("keys.action.viewDual")])
+hint Args("settings.hint.key_taken", [Data("f4"), Key("keys.action.autofitColumns")])
+hint Args("settings.hint.key_taken", [Data("shift-f10"), Key("keys.action.menu")])
+hint Args("settings.hint.key_layout", [Data("down")])
+hint Args("settings.hint.key_layout", [Data("up")])
+hint Args("settings.hint.key_taken", [Data("j"), Key("keys.label.104788780cb6")])
+hint Args("settings.hint.key_taken", [Data("p"), Key("keys.action.paste")])
+hint Args("settings.hint.key_taken", [Data("m"), Key("keys.action.menu")])
+hint Args("settings.hint.key_taken", [Data("k"), Key("keys.label.949098c84f5d")])
+hint Args("settings.hint.key_taken", [Data("enter"), Key("keys.action.open")])
+hint Args("settings.hint.key_layout", [Data("enter")])
+hint Args("settings.hint.key_taken", [Data("space"), Key("keys.label.324b134f57c7")])
+hint Args("settings.hint.key_taken", [Data("tab"), Key("keys.label.96752e223cbf")])
+hint Args("settings.hint.key_taken", [Data("shift-tab"), Key("keys.action.focusPrevious")])
+hint Args("settings.hint.key_layout", [Data("shift-backtab")])
+hint Args("settings.hint.key_layout", [Data("right")])
+hint Args("settings.hint.key_layout", [Data("left")])
+hint Args("settings.hint.key_taken", [Data("l"), Key("keys.action.open")])
+hint Args("settings.hint.key_taken", [Data("1"), Data("tab1")])
+hint Args("settings.hint.key_taken", [Data("2"), Data("tab2")])
+hint Args("settings.hint.key_taken", [Data("3"), Data("tab3")])
+hint Args("settings.hint.key_taken", [Data("4"), Data("tab4")])
+hint Args("settings.hint.key_taken", [Data("5"), Data("tab5")])
+hint Args("settings.hint.key_taken", [Data("6"), Data("tab6")])
+hint Args("settings.hint.key_taken", [Data("7"), Data("tab7")])
+hint Args("settings.hint.key_taken", [Data("h"), Key("keys.action.parent")])
+hint Args("settings.hint.key_taken", [Data("p"), Key("keys.action.paste")])
+hint Args("settings.hint.key_taken", [Data("r"), Key("keys.action.rename")])
+hint Args("settings.hint.key_taken", [Data("e"), Key("keys.label.07548c2c6511")])
+hint Args("settings.hint.key_taken", [Data("f"), Key("keys.action.search")])
+hint Args("settings.hint.key_taken", [Data("u"), Key("keys.action.undo")])
+hint Args("settings.hint.key_taken", [Data("s"), Key("keys.action.sortNext")])
+hint Args("settings.hint.key_taken", [Data("L"), Key("keys.action.historyForward")])
+hint Args("settings.hint.key_taken", [Data("a"), Key("keys.action.addNetwork")])
+hint Args("settings.hint.key_taken", [Data("H"), Key("keys.action.historyBack")])
+hint Args("settings.hint.key_taken", [Data("ctrl-tab"), Key("keys.action.focusPreview")])
+hint Args("settings.hint.key_layout", [Data("left")])
+hint Args("settings.hint.key_layout", [Data("right")])
+hint Args("settings.hint.key_taken", [Data("h"), Key("keys.action.parent")])
+hint Args("settings.hint.key_taken", [Data("l"), Key("keys.action.open")])
+hint Args("settings.hint.key_taken", [Data("r"), Key("keys.action.rename")])
+hint Args("settings.hint.key_taken", [Data("w"), Key("keys.action.tabClose")])
+hint Args("settings.hint.key_layout", [Data("[")])
+hint Args("settings.hint.key_layout", [Data("]")])
+hint Args("settings.hint.key_taken", [Data("y"), Key("keys.action.copy")])
+hint Args("settings.hint.key_layout", [Data("-")])
+hint Args("settings.hint.key_layout", [Data("+")])
+hint Args("settings.hint.key_taken", [Data("e"), Key("keys.label.07548c2c6511")])
+hint Args("settings.hint.key_taken", [Data("escape"), Key("keys.label.037c968467aa")])
+hint Args("settings.hint.key_taken", [Data("F"), Key("keys.action.previewPageForward")])
+hint Args("settings.hint.key_taken", [Data("B"), Key("keys.action.previewPageBack")])
+hint Args("settings.hint.key_taken", [Data("ctrl-d"), Key("keys.label.72a825fc6b84")])
+hint Args("settings.hint.key_taken", [Data("ctrl-u"), Key("keys.label.43f41b59d842")])
+hint Args("settings.hint.key_layout", [Data("pagedown")])
+hint Args("settings.hint.key_layout", [Data("pageup")])
+hint Args("settings.hint.key_taken", [Data("ctrl-shift-n"), Key("keys.action.newFolder")])
+hint Args("settings.hint.key_layout", [Data("ctrl-shift-plus")])
+hint Args("settings.hint.key_layout", [Data("ctrl-shift-equal")])
+hint Args("settings.hint.key_layout", [Data("ctrl-shift-minus")])
+hint Args("settings.hint.key_layout", [Data("ctrl-shift-underscore")])
+hint Args("settings.hint.key_taken", [Data("ctrl-shift-0"), Key("keys.action.textSizeReset")])
+hint Args("settings.hint.key_layout", [Data("ctrl-shift-greater")])
+hint Args("settings.hint.key_layout", [Data("ctrl-shift-period")])
+hint Args("settings.hint.key_layout", [Data("ctrl-shift-pageup")])
+hint Args("settings.hint.key_layout", [Data("ctrl-shift-pagedown")])
+hint Args("settings.hint.key_taken", [Data("ctrl-shift-c"), Key("keys.label.720ff4160412")])
+hint Args("settings.hint.key_taken", [Data("ctrl-d"), Key("keys.label.72a825fc6b84")])
+hint Args("settings.hint.key_taken", [Data("ctrl-u"), Key("keys.label.43f41b59d842")])
+hint Args("settings.hint.key_taken", [Data("ctrl-a"), Key("keys.action.selectAll")])
+hint Args("settings.hint.key_taken", [Data("ctrl-c"), Key("keys.action.copy")])
+hint Args("settings.hint.key_taken", [Data("ctrl-v"), Key("keys.action.paste")])
+hint Args("settings.hint.key_taken", [Data("ctrl-x"), Key("keys.action.cut")])
+hint Args("settings.hint.key_taken", [Data("ctrl-z"), Key("keys.action.undo")])
+hint Args("settings.hint.key_taken", [Data("ctrl-f"), Key("keys.action.search")])
+hint Args("settings.hint.key_taken", [Data("ctrl-g"), Key("keys.action.searchContents")])
+hint Args("settings.hint.key_taken", [Data("ctrl-e"), Key("keys.action.eject")])
+hint Args("settings.hint.key_taken", [Data("ctrl-b"), Key("keys.action.sidebar")])
+hint Args("settings.hint.key_taken", [Data("ctrl-l"), Key("keys.action.pathBar")])
+hint Args("settings.hint.key_taken", [Data("ctrl-t"), Key("keys.action.openTerminal")])
+hint Args("settings.hint.key_taken", [Data("ctrl-enter"), Key("keys.action.openTab")])
+hint Args("settings.hint.key_layout", [Data("ctrl-enter")])
+hint Args("settings.hint.key_taken", [Data("ctrl-r"), Key("keys.action.reload")])
+hint Args("settings.hint.key_layout", [Data("ctrl-comma")])
+hint Args("settings.hint.key_layout", [Data("ctrl-plus")])
+hint Args("settings.hint.key_layout", [Data("ctrl-equal")])
+hint Args("settings.hint.key_layout", [Data("ctrl-minus")])
+hint Args("settings.hint.key_taken", [Data("ctrl-0"), Key("keys.action.textSizeReset")])
+hint Args("settings.hint.key_layout", [Data("shift-down")])
+hint Args("settings.hint.key_layout", [Data("shift-up")])
+hint Args("settings.hint.key_layout", [Data("down")])
+hint Args("settings.hint.key_layout", [Data("up")])
+hint Args("settings.hint.key_layout", [Data("home")])
+hint Args("settings.hint.key_layout", [Data("end")])
+hint Args("settings.hint.key_layout", [Data("pageup")])
+hint Args("settings.hint.key_layout", [Data("pagedown")])
+hint Args("settings.hint.key_taken", [Data("enter"), Key("keys.action.open")])
+hint Args("settings.hint.key_layout", [Data("enter")])
+hint Args("settings.hint.key_layout", [Data("backspace")])
+hint Args("settings.hint.key_layout", [Data("delete")])
+hint Args("settings.hint.key_taken", [Data("escape"), Key("keys.label.037c968467aa")])
+hint Args("settings.hint.key_taken", [Data("tab"), Key("keys.label.96752e223cbf")])
+hint Args("settings.hint.key_taken", [Data("space"), Key("keys.label.324b134f57c7")])
+hint Args("settings.hint.key_taken", [Data("f2"), Key("keys.action.rename")])
+hint Args("settings.hint.key_taken", [Data("f5"), Key("keys.action.reload")])
+hint Args("settings.hint.key_layout", [Data("left")])
+hint Args("settings.hint.key_layout", [Data("right")])
+hint Args("settings.hint.key_taken", [Data("j"), Key("keys.label.104788780cb6")])
+hint Args("settings.hint.key_taken", [Data("k"), Key("keys.label.949098c84f5d")])
+hint Args("settings.hint.key_taken", [Data("g"), Key("keys.action.cursorFirst")])
+hint Args("settings.hint.key_taken", [Data("G"), Key("keys.action.cursorLast")])
+hint Args("settings.hint.key_taken", [Data("v"), Key("keys.action.toggleSelect")])
+hint Args("settings.hint.key_taken", [Data("J"), Key("keys.action.extendDown")])
+hint Args("settings.hint.key_taken", [Data("K"), Key("keys.action.extendUp")])
+hint Args("settings.hint.key_taken", [Data("h"), Key("keys.action.parent")])
+hint Args("settings.hint.key_layout", [Data("/")])
+hint Args("settings.hint.key_taken", [Data("f"), Key("keys.action.search")])
+hint Args("settings.hint.key_taken", [Data("o"), Key("keys.action.reveal")])
+hint Args("settings.hint.key_layout", [Data(":")])
+hint Args("settings.hint.key_taken", [Data("t"), Key("keys.action.tabNew")])
+row n Key("keys.action.toggleHidden") 
+row 0 Key("keys.action.toggleHidden") 
+find "n" "n" 0 448 toggleHidden
+find "0" "0" 0 508 toggleHidden
+find "0" "0" 2 508 toggleHidden
+-- mac
+b 1 X toggleHidden Taken("carry")
+b 4 ctrl-1 toggleHidden Inactive
+b 9 ctrl-2 toggleHidden Inactive
+b 14 ctrl-3 toggleHidden Inactive
+b 19 ctrl-4 toggleHidden Inactive
+b 24 ctrl-1 toggleHidden Inactive
+b 29 ctrl-2 toggleHidden Inactive
+b 34 ctrl-3 toggleHidden Inactive
+b 39 ctrl-4 toggleHidden Inactive
+b 44 ctrl-1 toggleHidden Taken("viewList")
+b 49 ctrl-2 toggleHidden Taken("viewColumns")
+b 54 ctrl-3 toggleHidden Taken("viewGrid")
+b 59 ctrl-4 toggleHidden Taken("viewDual")
+b 64 ctrl-up toggleHidden Unavailable
+b 69 ctrl-down toggleHidden Unavailable
+b 74 ctrl-delete toggleHidden Unavailable
+b 79 ctrl-k toggleHidden Taken("addNetwork")
+b 84 ctrl-h copy Inactive
+b 89 ctrl-shift-1 toggleHidden Inactive
+b 94 ctrl-shift-2 toggleHidden Inactive
+b 99 ctrl-shift-3 toggleHidden Inactive
+b 104 ctrl-shift-4 toggleHidden Inactive
+b 109 shift-left toggleHidden Unavailable
+b 112 shift-right toggleHidden Unavailable
+b 115 ctrl-right toggleHidden Unavailable
+b 118 ctrl-left toggleHidden Unavailable
+b 121 ctrl-p toggleHidden Taken("")
+b 124 > toggleHidden Unavailable
+b 127 < toggleHidden Unavailable
+b 130 ctrl-n toggleHidden Inactive
+b 135 ctrl-n toggleHidden Inactive
+b 140 ctrl-n toggleHidden Inactive
+b 145 ctrl-t toggleHidden Taken("tabNew")
+b 150 ctrl-t toggleHidden Inactive
+b 155 shift-delete toggleHidden Unavailable
+b 158 alt-p toggleHidden Taken("togglePreview")
+b 163 ctrl-space toggleHidden Taken("loadPreview")
+b 166 ctrl-w toggleHidden Taken("tabClose")
+b 169 ctrl-pagedown toggleHidden Unavailable
+b 172 ctrl-pageup toggleHidden Unavailable
+b 175 ctrl-tab toggleHidden Taken("focusPreview")
+b 178 H toggleHidden Inactive
+b 183 H toggleHidden Inactive
+b 188 L toggleHidden Inactive
+b 193 L toggleHidden Inactive
+b 198 y toggleHidden Inactive
+b 203 d toggleHidden Inactive
+b 208 p toggleHidden Inactive
+b 213 g toggleHidden Inactive
+b 218 D toggleHidden Inactive
+b 223 u toggleHidden Inactive
+b 228 l toggleHidden Inactive
+b 233 enter toggleHidden Taken("rename")
+b 238 enter toggleHidden Unavailable
+b 243 left toggleHidden Unavailable
+b 248 right toggleHidden Unavailable
+b 253 super-c toggleHidden Taken("copy")
+b 258 super-v toggleHidden Taken("paste")
+b 263 super-alt-v toggleHidden Taken("movePaste")
+b 268 super-d toggleHidden Taken("duplicate")
+b 273 super-z toggleHidden Taken("undo")
+b 278 ctrl-shift-z toggleHidden Inactive
+b 283 super-shift-z toggleHidden Taken("redo")
+b 288 super-a toggleHidden Taken("selectAll")
+b 293 super-i toggleHidden Taken("properties")
+b 298 super-n toggleHidden Taken("windowNew")
+b 303 super-bracketleft toggleHidden Unavailable
+b 308 super-bracketright toggleHidden Unavailable
+b 313 super-shift-period copy Unavailable
+b 318 super-shift-greater copy Unavailable
+b 323 ctrl-d toggleHidden Inactive
+b 328 ctrl-y toggleHidden Inactive
+b 333 alt-enter toggleHidden Inactive
+b 338 alt-enter toggleHidden Inactive
+b 343 alt-left toggleHidden Inactive
+b 348 alt-right toggleHidden Inactive
+b 353 alt-up toggleHidden Inactive
+b 358 escape toggleHidden Taken("escape")
+b 361 menu toggleHidden Unavailable
+b 364 f3 toggleHidden Taken("viewDual")
+b 367 f4 toggleHidden Taken("autofitColumns")
+b 370 shift-f10 toggleHidden Taken("menu")
+b 373 down toggleHidden Unavailable
+b 376 up toggleHidden Unavailable
+b 379 j toggleHidden Taken("cursorDown")
+b 382 p toggleHidden Taken("paste")
+b 385 m toggleHidden Taken("menu")
+b 388 k toggleHidden Taken("cursorUp")
+b 391 enter toggleHidden Taken("rename")
+b 394 enter toggleHidden Unavailable
+b 397 space toggleHidden Taken("preview")
+b 400 tab toggleHidden Taken("focusNext")
+b 403 shift-tab toggleHidden Taken("focusPrevious")
+b 406 shift-backtab toggleHidden Unavailable
+b 409 right toggleHidden Unavailable
+b 412 left toggleHidden Unavailable
+b 415 l toggleHidden Taken("pageForward")
+b 418 1 toggleHidden Taken("tab1")
+b 421 2 toggleHidden Taken("tab2")
+b 424 3 toggleHidden Taken("tab3")
+b 427 4 toggleHidden Taken("tab4")
+b 430 5 toggleHidden Taken("tab5")
+b 433 6 toggleHidden Taken("tab6")
+b 436 7 toggleHidden Taken("tab7")
+b 439 h toggleHidden Taken("parent")
+b 442 p toggleHidden Taken("paste")
+b 445 r toggleHidden Taken("rename")
+b 448 n toggleHidden Live
+b 451 e toggleHidden Taken("expand")
+b 454 f toggleHidden Taken("search")
+b 457 u toggleHidden Live
+b 460 s toggleHidden Taken("sortNext")
+b 463 L toggleHidden Live
+b 466 a toggleHidden Taken("addNetwork")
+b 469 H toggleHidden Live
+b 472 ctrl-tab toggleHidden Taken("focusPreview")
+b 475 left toggleHidden Unavailable
+b 478 right toggleHidden Unavailable
+b 481 h toggleHidden Taken("parent")
+b 484 l toggleHidden Taken("pageForward")
+b 487 r toggleHidden Taken("rename")
+b 490 w toggleHidden Taken("tabClose")
+b 493 [ toggleHidden Unavailable
+b 496 ] toggleHidden Unavailable
+b 499 y toggleHidden Taken("copy")
+b 502 - toggleHidden Unavailable
+b 505 + toggleHidden Unavailable
+b 508 0 toggleHidden Live
+b 511 e toggleHidden Taken("expand")
+b 514 escape toggleHidden Taken("escape")
+b 517 F toggleHidden Taken("previewPageForward")
+b 520 B toggleHidden Taken("previewPageBack")
+b 523 ctrl-d toggleHidden Taken("pageDown")
+b 526 ctrl-u toggleHidden Taken("pageUp")
+b 529 pagedown toggleHidden Unavailable
+b 532 pageup toggleHidden Unavailable
+b 535 ctrl-shift-n toggleHidden Taken("newFolder")
+b 538 ctrl-shift-plus toggleHidden Unavailable
+b 541 ctrl-shift-equal toggleHidden Unavailable
+b 544 ctrl-shift-minus toggleHidden Unavailable
+b 547 ctrl-shift-underscore toggleHidden Unavailable
+b 550 ctrl-shift-0 toggleHidden Taken("textSizeReset")
+b 553 ctrl-shift-greater copy Unavailable
+b 556 ctrl-shift-period copy Unavailable
+b 559 ctrl-shift-pageup toggleHidden Unavailable
+b 562 ctrl-shift-pagedown toggleHidden Unavailable
+b 565 ctrl-shift-c toggleHidden Taken("copyPath")
+b 568 ctrl-d toggleHidden Taken("pageDown")
+b 571 ctrl-u toggleHidden Taken("pageUp")
+b 574 ctrl-a toggleHidden Taken("selectAll")
+b 577 ctrl-c toggleHidden Taken("copy")
+b 580 ctrl-v toggleHidden Taken("paste")
+b 583 ctrl-x toggleHidden Taken("")
+b 586 ctrl-z toggleHidden Taken("undo")
+b 589 ctrl-f toggleHidden Taken("search")
+b 592 ctrl-g toggleHidden Taken("searchContents")
+b 595 ctrl-e toggleHidden Taken("eject")
+b 598 ctrl-b toggleHidden Taken("sidebar")
+b 601 ctrl-l toggleHidden Taken("pathBar")
+b 604 ctrl-t toggleHidden Taken("tabNew")
+b 607 ctrl-enter toggleHidden Taken("openTab")
+b 610 ctrl-enter toggleHidden Unavailable
+b 613 ctrl-r toggleHidden Taken("reload")
+b 616 ctrl-comma toggleHidden Unavailable
+b 619 ctrl-plus toggleHidden Unavailable
+b 622 ctrl-equal toggleHidden Unavailable
+b 625 ctrl-minus toggleHidden Unavailable
+b 628 ctrl-0 toggleHidden Taken("textSizeReset")
+b 631 shift-down toggleHidden Unavailable
+b 634 shift-up toggleHidden Unavailable
+b 637 down toggleHidden Unavailable
+b 640 up toggleHidden Unavailable
+b 643 home toggleHidden Unavailable
+b 646 end toggleHidden Unavailable
+b 649 pageup toggleHidden Unavailable
+b 652 pagedown toggleHidden Unavailable
+b 655 enter toggleHidden Taken("rename")
+b 658 enter toggleHidden Unavailable
+b 661 backspace toggleHidden Unavailable
+b 664 delete toggleHidden Unavailable
+b 667 escape toggleHidden Taken("escape")
+b 670 tab toggleHidden Taken("focusNext")
+b 673 space toggleHidden Taken("preview")
+b 676 f2 toggleHidden Taken("rename")
+b 679 f5 toggleHidden Taken("reload")
+b 682 left toggleHidden Unavailable
+b 685 right toggleHidden Unavailable
+b 688 j toggleHidden Taken("cursorDown")
+b 691 k toggleHidden Taken("cursorUp")
+b 694 g toggleHidden Taken("cursorFirst")
+b 697 G toggleHidden Taken("cursorLast")
+b 700 v toggleHidden Taken("toggleSelect")
+b 703 J toggleHidden Taken("extendDown")
+b 706 K toggleHidden Taken("extendUp")
+b 709 h toggleHidden Taken("parent")
+b 712 / toggleHidden Unavailable
+b 715 f toggleHidden Taken("search")
+b 718 o toggleHidden Taken("reveal")
+b 721 : toggleHidden Unavailable
+b 724 t toggleHidden Taken("tabNew")
+hint Args("settings.hint.key_taken", [Data("X"), Key("keys.action.carry")])
+hint Args("settings.hint.key_taken", [Data("ctrl-1"), Key("keys.action.viewList")])
+hint Args("settings.hint.key_taken", [Data("ctrl-2"), Key("keys.action.viewColumns")])
+hint Args("settings.hint.key_taken", [Data("ctrl-3"), Key("keys.action.viewGrid")])
+hint Args("settings.hint.key_taken", [Data("ctrl-4"), Key("keys.action.viewDual")])
+hint Args("settings.hint.key_layout", [Data("ctrl-up")])
+hint Args("settings.hint.key_layout", [Data("ctrl-down")])
+hint Args("settings.hint.key_layout", [Data("ctrl-delete")])
+hint Args("settings.hint.key_taken", [Data("ctrl-k"), Key("keys.action.addNetwork")])
+hint Args("settings.hint.key_layout", [Data("shift-left")])
+hint Args("settings.hint.key_layout", [Data("shift-right")])
+hint Args("settings.hint.key_layout", [Data("ctrl-right")])
+hint Args("settings.hint.key_layout", [Data("ctrl-left")])
+hint Args("settings.hint.key_reserved", [Data("ctrl-p")])
+hint Args("settings.hint.key_layout", [Data(">")])
+hint Args("settings.hint.key_layout", [Data("<")])
+hint Args("settings.hint.key_taken", [Data("ctrl-t"), Key("keys.action.tabNew")])
+hint Args("settings.hint.key_layout", [Data("shift-delete")])
+hint Args("settings.hint.key_taken", [Data("alt-p"), Key("keys.action.togglePreview")])
+hint Args("settings.hint.key_taken", [Data("ctrl-space"), Key("keys.action.loadPreview")])
+hint Args("settings.hint.key_taken", [Data("ctrl-w"), Key("keys.action.tabClose")])
+hint Args("settings.hint.key_layout", [Data("ctrl-pagedown")])
+hint Args("settings.hint.key_layout", [Data("ctrl-pageup")])
+hint Args("settings.hint.key_taken", [Data("ctrl-tab"), Key("keys.action.focusPreview")])
+hint Args("settings.hint.key_taken", [Data("enter"), Key("keys.action.rename")])
+hint Args("settings.hint.key_layout", [Data("enter")])
+hint Args("settings.hint.key_layout", [Data("left")])
+hint Args("settings.hint.key_layout", [Data("right")])
+hint Args("settings.hint.key_taken", [Data("super-c"), Key("keys.action.copy")])
+hint Args("settings.hint.key_taken", [Data("super-v"), Key("keys.action.paste")])
+hint Args("settings.hint.key_taken", [Data("super-alt-v"), Key("keys.action.movePaste")])
+hint Args("settings.hint.key_taken", [Data("super-d"), Key("keys.action.duplicate")])
+hint Args("settings.hint.key_taken", [Data("super-z"), Key("keys.action.undo")])
+hint Args("settings.hint.key_taken", [Data("super-shift-z"), Key("keys.action.redo")])
+hint Args("settings.hint.key_taken", [Data("super-a"), Key("keys.action.selectAll")])
+hint Args("settings.hint.key_taken", [Data("super-i"), Key("keys.action.properties")])
+hint Args("settings.hint.key_taken", [Data("super-n"), Key("keys.action.windowNew")])
+hint Args("settings.hint.key_layout", [Data("super-bracketleft")])
+hint Args("settings.hint.key_layout", [Data("super-bracketright")])
+hint Args("settings.hint.key_layout", [Data("super-shift-period")])
+hint Args("settings.hint.key_layout", [Data("super-shift-greater")])
+hint Args("settings.hint.key_taken", [Data("escape"), Key("keys.label.037c968467aa")])
+hint Args("settings.hint.key_layout", [Data("menu")])
+hint Args("settings.hint.key_taken", [Data("f3"), Key("keys.action.viewDual")])
+hint Args("settings.hint.key_taken", [Data("f4"), Key("keys.action.autofitColumns")])
+hint Args("settings.hint.key_taken", [Data("shift-f10"), Key("keys.action.menu")])
+hint Args("settings.hint.key_layout", [Data("down")])
+hint Args("settings.hint.key_layout", [Data("up")])
+hint Args("settings.hint.key_taken", [Data("j"), Key("keys.label.104788780cb6")])
+hint Args("settings.hint.key_taken", [Data("p"), Key("keys.action.paste")])
+hint Args("settings.hint.key_taken", [Data("m"), Key("keys.action.menu")])
+hint Args("settings.hint.key_taken", [Data("k"), Key("keys.label.949098c84f5d")])
+hint Args("settings.hint.key_taken", [Data("enter"), Key("keys.action.rename")])
+hint Args("settings.hint.key_layout", [Data("enter")])
+hint Args("settings.hint.key_taken", [Data("space"), Key("keys.label.324b134f57c7")])
+hint Args("settings.hint.key_taken", [Data("tab"), Key("keys.label.96752e223cbf")])
+hint Args("settings.hint.key_taken", [Data("shift-tab"), Key("keys.action.focusPrevious")])
+hint Args("settings.hint.key_layout", [Data("shift-backtab")])
+hint Args("settings.hint.key_layout", [Data("right")])
+hint Args("settings.hint.key_layout", [Data("left")])
+hint Args("settings.hint.key_taken", [Data("l"), Key("keys.label.fa0d5464127e")])
+hint Args("settings.hint.key_taken", [Data("1"), Data("tab1")])
+hint Args("settings.hint.key_taken", [Data("2"), Data("tab2")])
+hint Args("settings.hint.key_taken", [Data("3"), Data("tab3")])
+hint Args("settings.hint.key_taken", [Data("4"), Data("tab4")])
+hint Args("settings.hint.key_taken", [Data("5"), Data("tab5")])
+hint Args("settings.hint.key_taken", [Data("6"), Data("tab6")])
+hint Args("settings.hint.key_taken", [Data("7"), Data("tab7")])
+hint Args("settings.hint.key_taken", [Data("h"), Key("keys.action.parent")])
+hint Args("settings.hint.key_taken", [Data("p"), Key("keys.action.paste")])
+hint Args("settings.hint.key_taken", [Data("r"), Key("keys.action.rename")])
+hint Args("settings.hint.key_taken", [Data("e"), Key("keys.label.07548c2c6511")])
+hint Args("settings.hint.key_taken", [Data("f"), Key("keys.action.search")])
+hint Args("settings.hint.key_taken", [Data("s"), Key("keys.action.sortNext")])
+hint Args("settings.hint.key_taken", [Data("a"), Key("keys.action.addNetwork")])
+hint Args("settings.hint.key_taken", [Data("ctrl-tab"), Key("keys.action.focusPreview")])
+hint Args("settings.hint.key_layout", [Data("left")])
+hint Args("settings.hint.key_layout", [Data("right")])
+hint Args("settings.hint.key_taken", [Data("h"), Key("keys.action.parent")])
+hint Args("settings.hint.key_taken", [Data("l"), Key("keys.label.fa0d5464127e")])
+hint Args("settings.hint.key_taken", [Data("r"), Key("keys.action.rename")])
+hint Args("settings.hint.key_taken", [Data("w"), Key("keys.action.tabClose")])
+hint Args("settings.hint.key_layout", [Data("[")])
+hint Args("settings.hint.key_layout", [Data("]")])
+hint Args("settings.hint.key_taken", [Data("y"), Key("keys.action.copy")])
+hint Args("settings.hint.key_layout", [Data("-")])
+hint Args("settings.hint.key_layout", [Data("+")])
+hint Args("settings.hint.key_taken", [Data("e"), Key("keys.label.07548c2c6511")])
+hint Args("settings.hint.key_taken", [Data("escape"), Key("keys.label.037c968467aa")])
+hint Args("settings.hint.key_taken", [Data("F"), Key("keys.action.previewPageForward")])
+hint Args("settings.hint.key_taken", [Data("B"), Key("keys.action.previewPageBack")])
+hint Args("settings.hint.key_taken", [Data("ctrl-d"), Key("keys.label.72a825fc6b84")])
+hint Args("settings.hint.key_taken", [Data("ctrl-u"), Key("keys.label.43f41b59d842")])
+hint Args("settings.hint.key_layout", [Data("pagedown")])
+hint Args("settings.hint.key_layout", [Data("pageup")])
+hint Args("settings.hint.key_taken", [Data("ctrl-shift-n"), Key("keys.action.newFolder")])
+hint Args("settings.hint.key_layout", [Data("ctrl-shift-plus")])
+hint Args("settings.hint.key_layout", [Data("ctrl-shift-equal")])
+hint Args("settings.hint.key_layout", [Data("ctrl-shift-minus")])
+hint Args("settings.hint.key_layout", [Data("ctrl-shift-underscore")])
+hint Args("settings.hint.key_taken", [Data("ctrl-shift-0"), Key("keys.action.textSizeReset")])
+hint Args("settings.hint.key_layout", [Data("ctrl-shift-greater")])
+hint Args("settings.hint.key_layout", [Data("ctrl-shift-period")])
+hint Args("settings.hint.key_layout", [Data("ctrl-shift-pageup")])
+hint Args("settings.hint.key_layout", [Data("ctrl-shift-pagedown")])
+hint Args("settings.hint.key_taken", [Data("ctrl-shift-c"), Key("keys.label.720ff4160412")])
+hint Args("settings.hint.key_taken", [Data("ctrl-d"), Key("keys.label.72a825fc6b84")])
+hint Args("settings.hint.key_taken", [Data("ctrl-u"), Key("keys.label.43f41b59d842")])
+hint Args("settings.hint.key_taken", [Data("ctrl-a"), Key("keys.action.selectAll")])
+hint Args("settings.hint.key_taken", [Data("ctrl-c"), Key("keys.action.copy")])
+hint Args("settings.hint.key_taken", [Data("ctrl-v"), Key("keys.action.paste")])
+hint Args("settings.hint.key_reserved", [Data("ctrl-x")])
+hint Args("settings.hint.key_taken", [Data("ctrl-z"), Key("keys.action.undo")])
+hint Args("settings.hint.key_taken", [Data("ctrl-f"), Key("keys.action.search")])
+hint Args("settings.hint.key_taken", [Data("ctrl-g"), Key("keys.action.searchContents")])
+hint Args("settings.hint.key_taken", [Data("ctrl-e"), Key("keys.action.eject")])
+hint Args("settings.hint.key_taken", [Data("ctrl-b"), Key("keys.action.sidebar")])
+hint Args("settings.hint.key_taken", [Data("ctrl-l"), Key("keys.action.pathBar")])
+hint Args("settings.hint.key_taken", [Data("ctrl-t"), Key("keys.action.tabNew")])
+hint Args("settings.hint.key_taken", [Data("ctrl-enter"), Key("keys.action.openTab")])
+hint Args("settings.hint.key_layout", [Data("ctrl-enter")])
+hint Args("settings.hint.key_taken", [Data("ctrl-r"), Key("keys.action.reload")])
+hint Args("settings.hint.key_layout", [Data("ctrl-comma")])
+hint Args("settings.hint.key_layout", [Data("ctrl-plus")])
+hint Args("settings.hint.key_layout", [Data("ctrl-equal")])
+hint Args("settings.hint.key_layout", [Data("ctrl-minus")])
+hint Args("settings.hint.key_taken", [Data("ctrl-0"), Key("keys.action.textSizeReset")])
+hint Args("settings.hint.key_layout", [Data("shift-down")])
+hint Args("settings.hint.key_layout", [Data("shift-up")])
+hint Args("settings.hint.key_layout", [Data("down")])
+hint Args("settings.hint.key_layout", [Data("up")])
+hint Args("settings.hint.key_layout", [Data("home")])
+hint Args("settings.hint.key_layout", [Data("end")])
+hint Args("settings.hint.key_layout", [Data("pageup")])
+hint Args("settings.hint.key_layout", [Data("pagedown")])
+hint Args("settings.hint.key_taken", [Data("enter"), Key("keys.action.rename")])
+hint Args("settings.hint.key_layout", [Data("enter")])
+hint Args("settings.hint.key_layout", [Data("backspace")])
+hint Args("settings.hint.key_layout", [Data("delete")])
+hint Args("settings.hint.key_taken", [Data("escape"), Key("keys.label.037c968467aa")])
+hint Args("settings.hint.key_taken", [Data("tab"), Key("keys.label.96752e223cbf")])
+hint Args("settings.hint.key_taken", [Data("space"), Key("keys.label.324b134f57c7")])
+hint Args("settings.hint.key_taken", [Data("f2"), Key("keys.action.rename")])
+hint Args("settings.hint.key_taken", [Data("f5"), Key("keys.action.reload")])
+hint Args("settings.hint.key_layout", [Data("left")])
+hint Args("settings.hint.key_layout", [Data("right")])
+hint Args("settings.hint.key_taken", [Data("j"), Key("keys.label.104788780cb6")])
+hint Args("settings.hint.key_taken", [Data("k"), Key("keys.label.949098c84f5d")])
+hint Args("settings.hint.key_taken", [Data("g"), Key("keys.action.cursorFirst")])
+hint Args("settings.hint.key_taken", [Data("G"), Key("keys.action.cursorLast")])
+hint Args("settings.hint.key_taken", [Data("v"), Key("keys.action.toggleSelect")])
+hint Args("settings.hint.key_taken", [Data("J"), Key("keys.action.extendDown")])
+hint Args("settings.hint.key_taken", [Data("K"), Key("keys.action.extendUp")])
+hint Args("settings.hint.key_taken", [Data("h"), Key("keys.action.parent")])
+hint Args("settings.hint.key_layout", [Data("/")])
+hint Args("settings.hint.key_taken", [Data("f"), Key("keys.action.search")])
+hint Args("settings.hint.key_taken", [Data("o"), Key("keys.action.reveal")])
+hint Args("settings.hint.key_layout", [Data(":")])
+hint Args("settings.hint.key_taken", [Data("t"), Key("keys.action.tabNew")])
+row n Key("keys.action.toggleHidden") 
+row u Key("keys.action.toggleHidden") 
+row L Key("keys.action.toggleHidden") 
+row H Key("keys.action.toggleHidden") 
+row 0 Key("keys.action.toggleHidden") 
+find "n" "n" 0 448 toggleHidden
+find "u" "u" 0 457 toggleHidden
+find "0" "0" 0 508 toggleHidden
+find "h" "H" 2 469 toggleHidden
+find "l" "L" 2 463 toggleHidden
+find "0" "0" 2 508 toggleHidden
+-- windows
+b 1 X toggleHidden Taken("carry")
+b 4 ctrl-1 toggleHidden Inactive
+b 9 ctrl-2 toggleHidden Inactive
+b 14 ctrl-3 toggleHidden Inactive
+b 19 ctrl-4 toggleHidden Inactive
+b 24 ctrl-1 toggleHidden Inactive
+b 29 ctrl-2 toggleHidden Inactive
+b 34 ctrl-3 toggleHidden Inactive
+b 39 ctrl-4 toggleHidden Inactive
+b 44 ctrl-1 toggleHidden Inactive
+b 49 ctrl-2 toggleHidden Inactive
+b 54 ctrl-3 toggleHidden Inactive
+b 59 ctrl-4 toggleHidden Inactive
+b 64 ctrl-up toggleHidden Inactive
+b 69 ctrl-down toggleHidden Inactive
+b 74 ctrl-delete toggleHidden Inactive
+b 79 ctrl-k toggleHidden Inactive
+b 84 ctrl-h copy Taken("toggleHidden")
+b 89 ctrl-shift-1 toggleHidden Taken("viewList")
+b 94 ctrl-shift-2 toggleHidden Taken("viewColumns")
+b 99 ctrl-shift-3 toggleHidden Taken("viewGrid")
+b 104 ctrl-shift-4 toggleHidden Taken("viewDual")
+b 109 shift-left toggleHidden Unavailable
+b 112 shift-right toggleHidden Unavailable
+b 115 ctrl-right toggleHidden Unavailable
+b 118 ctrl-left toggleHidden Unavailable
+b 121 ctrl-p toggleHidden Taken("")
+b 124 > toggleHidden Unavailable
+b 127 < toggleHidden Unavailable
+b 130 ctrl-n toggleHidden Inactive
+b 135 ctrl-n toggleHidden Inactive
+b 140 ctrl-n toggleHidden Taken("windowNew")
+b 145 ctrl-t toggleHidden Inactive
+b 150 ctrl-t toggleHidden Taken("tabNew")
+b 155 shift-delete toggleHidden Unavailable
+b 158 alt-p toggleHidden Taken("togglePreview")
+b 163 ctrl-space toggleHidden Taken("loadPreview")
+b 166 ctrl-w toggleHidden Taken("tabClose")
+b 169 ctrl-pagedown toggleHidden Unavailable
+b 172 ctrl-pageup toggleHidden Unavailable
+b 175 ctrl-tab toggleHidden Taken("focusPreview")
+b 178 H toggleHidden Inactive
+b 183 H toggleHidden Inactive
+b 188 L toggleHidden Inactive
+b 193 L toggleHidden Inactive
+b 198 y toggleHidden Inactive
+b 203 d toggleHidden Inactive
+b 208 p toggleHidden Inactive
+b 213 g toggleHidden Inactive
+b 218 D toggleHidden Inactive
+b 223 u toggleHidden Inactive
+b 228 l toggleHidden Inactive
+b 233 enter toggleHidden Inactive
+b 238 enter toggleHidden Inactive
+b 243 left toggleHidden Inactive
+b 248 right toggleHidden Inactive
+b 253 super-c toggleHidden Inactive
+b 258 super-v toggleHidden Inactive
+b 263 super-alt-v toggleHidden Inactive
+b 268 super-d toggleHidden Inactive
+b 273 super-z toggleHidden Inactive
+b 278 ctrl-shift-z toggleHidden Inactive
+b 283 super-shift-z toggleHidden Inactive
+b 288 super-a toggleHidden Inactive
+b 293 super-i toggleHidden Inactive
+b 298 super-n toggleHidden Inactive
+b 303 super-bracketleft toggleHidden Inactive
+b 308 super-bracketright toggleHidden Inactive
+b 313 super-shift-period copy Inactive
+b 318 super-shift-greater copy Inactive
+b 323 ctrl-d toggleHidden Taken("trash")
+b 328 ctrl-y toggleHidden Taken("redo")
+b 333 alt-enter toggleHidden Taken("properties")
+b 338 alt-enter toggleHidden Unavailable
+b 343 alt-left toggleHidden Unavailable
+b 348 alt-right toggleHidden Unavailable
+b 353 alt-up toggleHidden Unavailable
+b 358 escape toggleHidden Taken("escape")
+b 361 menu toggleHidden Unavailable
+b 364 f3 toggleHidden Taken("viewDual")
+b 367 f4 toggleHidden Taken("autofitColumns")
+b 370 shift-f10 toggleHidden Taken("menu")
+b 373 down toggleHidden Unavailable
+b 376 up toggleHidden Unavailable
+b 379 j toggleHidden Taken("cursorDown")
+b 382 p toggleHidden Taken("paste")
+b 385 m toggleHidden Taken("menu")
+b 388 k toggleHidden Taken("cursorUp")
+b 391 enter toggleHidden Taken("open")
+b 394 enter toggleHidden Unavailable
+b 397 space toggleHidden Taken("preview")
+b 400 tab toggleHidden Taken("focusNext")
+b 403 shift-tab toggleHidden Taken("focusPrevious")
+b 406 shift-backtab toggleHidden Unavailable
+b 409 right toggleHidden Unavailable
+b 412 left toggleHidden Unavailable
+b 415 l toggleHidden Taken("pageForward")
+b 418 1 toggleHidden Taken("tab1")
+b 421 2 toggleHidden Taken("tab2")
+b 424 3 toggleHidden Taken("tab3")
+b 427 4 toggleHidden Taken("tab4")
+b 430 5 toggleHidden Taken("tab5")
+b 433 6 toggleHidden Taken("tab6")
+b 436 7 toggleHidden Taken("tab7")
+b 439 h toggleHidden Taken("parent")
+b 442 p toggleHidden Taken("paste")
+b 445 r toggleHidden Taken("rename")
+b 448 n toggleHidden Live
+b 451 e toggleHidden Taken("expand")
+b 454 f toggleHidden Taken("search")
+b 457 u toggleHidden Live
+b 460 s toggleHidden Taken("sortNext")
+b 463 L toggleHidden Live
+b 466 a toggleHidden Taken("addNetwork")
+b 469 H toggleHidden Live
+b 472 ctrl-tab toggleHidden Taken("focusPreview")
+b 475 left toggleHidden Unavailable
+b 478 right toggleHidden Unavailable
+b 481 h toggleHidden Taken("parent")
+b 484 l toggleHidden Taken("pageForward")
+b 487 r toggleHidden Taken("rename")
+b 490 w toggleHidden Taken("tabClose")
+b 493 [ toggleHidden Unavailable
+b 496 ] toggleHidden Unavailable
+b 499 y toggleHidden Taken("copy")
+b 502 - toggleHidden Unavailable
+b 505 + toggleHidden Unavailable
+b 508 0 toggleHidden Live
+b 511 e toggleHidden Taken("expand")
+b 514 escape toggleHidden Taken("escape")
+b 517 F toggleHidden Taken("previewPageForward")
+b 520 B toggleHidden Taken("previewPageBack")
+b 523 ctrl-d toggleHidden Taken("trash")
+b 526 ctrl-u toggleHidden Taken("pageUp")
+b 529 pagedown toggleHidden Unavailable
+b 532 pageup toggleHidden Unavailable
+b 535 ctrl-shift-n toggleHidden Taken("newFolder")
+b 538 ctrl-shift-plus toggleHidden Unavailable
+b 541 ctrl-shift-equal toggleHidden Unavailable
+b 544 ctrl-shift-minus toggleHidden Unavailable
+b 547 ctrl-shift-underscore toggleHidden Unavailable
+b 550 ctrl-shift-0 toggleHidden Taken("textSizeReset")
+b 553 ctrl-shift-greater copy Unavailable
+b 556 ctrl-shift-period copy Unavailable
+b 559 ctrl-shift-pageup toggleHidden Unavailable
+b 562 ctrl-shift-pagedown toggleHidden Unavailable
+b 565 ctrl-shift-c toggleHidden Taken("copyPath")
+b 568 ctrl-d toggleHidden Taken("trash")
+b 571 ctrl-u toggleHidden Taken("pageUp")
+b 574 ctrl-a toggleHidden Taken("selectAll")
+b 577 ctrl-c toggleHidden Taken("copy")
+b 580 ctrl-v toggleHidden Taken("paste")
+b 583 ctrl-x toggleHidden Taken("cut")
+b 586 ctrl-z toggleHidden Taken("undo")
+b 589 ctrl-f toggleHidden Taken("search")
+b 592 ctrl-g toggleHidden Taken("searchContents")
+b 595 ctrl-e toggleHidden Taken("eject")
+b 598 ctrl-b toggleHidden Taken("sidebar")
+b 601 ctrl-l toggleHidden Taken("pathBar")
+b 604 ctrl-t toggleHidden Taken("tabNew")
+b 607 ctrl-enter toggleHidden Taken("openTab")
+b 610 ctrl-enter toggleHidden Unavailable
+b 613 ctrl-r toggleHidden Taken("reload")
+b 616 ctrl-comma toggleHidden Unavailable
+b 619 ctrl-plus toggleHidden Unavailable
+b 622 ctrl-equal toggleHidden Unavailable
+b 625 ctrl-minus toggleHidden Unavailable
+b 628 ctrl-0 toggleHidden Taken("textSizeReset")
+b 631 shift-down toggleHidden Unavailable
+b 634 shift-up toggleHidden Unavailable
+b 637 down toggleHidden Unavailable
+b 640 up toggleHidden Unavailable
+b 643 home toggleHidden Unavailable
+b 646 end toggleHidden Unavailable
+b 649 pageup toggleHidden Unavailable
+b 652 pagedown toggleHidden Unavailable
+b 655 enter toggleHidden Taken("open")
+b 658 enter toggleHidden Unavailable
+b 661 backspace toggleHidden Unavailable
+b 664 delete toggleHidden Unavailable
+b 667 escape toggleHidden Taken("escape")
+b 670 tab toggleHidden Taken("focusNext")
+b 673 space toggleHidden Taken("preview")
+b 676 f2 toggleHidden Taken("rename")
+b 679 f5 toggleHidden Taken("reload")
+b 682 left toggleHidden Unavailable
+b 685 right toggleHidden Unavailable
+b 688 j toggleHidden Taken("cursorDown")
+b 691 k toggleHidden Taken("cursorUp")
+b 694 g toggleHidden Taken("cursorFirst")
+b 697 G toggleHidden Taken("cursorLast")
+b 700 v toggleHidden Taken("toggleSelect")
+b 703 J toggleHidden Taken("extendDown")
+b 706 K toggleHidden Taken("extendUp")
+b 709 h toggleHidden Taken("parent")
+b 712 / toggleHidden Unavailable
+b 715 f toggleHidden Taken("search")
+b 718 o toggleHidden Taken("reveal")
+b 721 : toggleHidden Unavailable
+b 724 t toggleHidden Taken("tabNew")
+hint Args("settings.hint.key_taken", [Data("X"), Key("keys.action.carry")])
+hint Args("settings.hint.key_taken", [Data("ctrl-h"), Key("keys.action.toggleHidden")])
+hint Args("settings.hint.key_taken", [Data("ctrl-shift-1"), Key("keys.action.viewList")])
+hint Args("settings.hint.key_taken", [Data("ctrl-shift-2"), Key("keys.action.viewColumns")])
+hint Args("settings.hint.key_taken", [Data("ctrl-shift-3"), Key("keys.action.viewGrid")])
+hint Args("settings.hint.key_taken", [Data("ctrl-shift-4"), Key("keys.action.viewDual")])
+hint Args("settings.hint.key_layout", [Data("shift-left")])
+hint Args("settings.hint.key_layout", [Data("shift-right")])
+hint Args("settings.hint.key_layout", [Data("ctrl-right")])
+hint Args("settings.hint.key_layout", [Data("ctrl-left")])
+hint Args("settings.hint.key_reserved", [Data("ctrl-p")])
+hint Args("settings.hint.key_layout", [Data(">")])
+hint Args("settings.hint.key_layout", [Data("<")])
+hint Args("settings.hint.key_taken", [Data("ctrl-n"), Key("keys.action.windowNew")])
+hint Args("settings.hint.key_taken", [Data("ctrl-t"), Key("keys.action.tabNew")])
+hint Args("settings.hint.key_layout", [Data("shift-delete")])
+hint Args("settings.hint.key_taken", [Data("alt-p"), Key("keys.action.togglePreview")])
+hint Args("settings.hint.key_taken", [Data("ctrl-space"), Key("keys.action.loadPreview")])
+hint Args("settings.hint.key_taken", [Data("ctrl-w"), Key("keys.action.tabClose")])
+hint Args("settings.hint.key_layout", [Data("ctrl-pagedown")])
+hint Args("settings.hint.key_layout", [Data("ctrl-pageup")])
+hint Args("settings.hint.key_taken", [Data("ctrl-tab"), Key("keys.action.focusPreview")])
+hint Args("settings.hint.key_taken", [Data("ctrl-d"), Key("keys.action.trash")])
+hint Args("settings.hint.key_taken", [Data("ctrl-y"), Key("keys.action.redo")])
+hint Args("settings.hint.key_taken", [Data("alt-enter"), Key("keys.action.properties")])
+hint Args("settings.hint.key_layout", [Data("alt-enter")])
+hint Args("settings.hint.key_layout", [Data("alt-left")])
+hint Args("settings.hint.key_layout", [Data("alt-right")])
+hint Args("settings.hint.key_layout", [Data("alt-up")])
+hint Args("settings.hint.key_taken", [Data("escape"), Key("keys.label.037c968467aa")])
+hint Args("settings.hint.key_layout", [Data("menu")])
+hint Args("settings.hint.key_taken", [Data("f3"), Key("keys.action.viewDual")])
+hint Args("settings.hint.key_taken", [Data("f4"), Key("keys.action.autofitColumns")])
+hint Args("settings.hint.key_taken", [Data("shift-f10"), Key("keys.action.menu")])
+hint Args("settings.hint.key_layout", [Data("down")])
+hint Args("settings.hint.key_layout", [Data("up")])
+hint Args("settings.hint.key_taken", [Data("j"), Key("keys.label.104788780cb6")])
+hint Args("settings.hint.key_taken", [Data("p"), Key("keys.action.paste")])
+hint Args("settings.hint.key_taken", [Data("m"), Key("keys.action.menu")])
+hint Args("settings.hint.key_taken", [Data("k"), Key("keys.label.949098c84f5d")])
+hint Args("settings.hint.key_taken", [Data("enter"), Key("keys.action.open")])
+hint Args("settings.hint.key_layout", [Data("enter")])
+hint Args("settings.hint.key_taken", [Data("space"), Key("keys.label.324b134f57c7")])
+hint Args("settings.hint.key_taken", [Data("tab"), Key("keys.label.96752e223cbf")])
+hint Args("settings.hint.key_taken", [Data("shift-tab"), Key("keys.action.focusPrevious")])
+hint Args("settings.hint.key_layout", [Data("shift-backtab")])
+hint Args("settings.hint.key_layout", [Data("right")])
+hint Args("settings.hint.key_layout", [Data("left")])
+hint Args("settings.hint.key_taken", [Data("l"), Key("keys.label.fa0d5464127e")])
+hint Args("settings.hint.key_taken", [Data("1"), Data("tab1")])
+hint Args("settings.hint.key_taken", [Data("2"), Data("tab2")])
+hint Args("settings.hint.key_taken", [Data("3"), Data("tab3")])
+hint Args("settings.hint.key_taken", [Data("4"), Data("tab4")])
+hint Args("settings.hint.key_taken", [Data("5"), Data("tab5")])
+hint Args("settings.hint.key_taken", [Data("6"), Data("tab6")])
+hint Args("settings.hint.key_taken", [Data("7"), Data("tab7")])
+hint Args("settings.hint.key_taken", [Data("h"), Key("keys.action.parent")])
+hint Args("settings.hint.key_taken", [Data("p"), Key("keys.action.paste")])
+hint Args("settings.hint.key_taken", [Data("r"), Key("keys.action.rename")])
+hint Args("settings.hint.key_taken", [Data("e"), Key("keys.label.07548c2c6511")])
+hint Args("settings.hint.key_taken", [Data("f"), Key("keys.action.search")])
+hint Args("settings.hint.key_taken", [Data("s"), Key("keys.action.sortNext")])
+hint Args("settings.hint.key_taken", [Data("a"), Key("keys.action.addNetwork")])
+hint Args("settings.hint.key_taken", [Data("ctrl-tab"), Key("keys.action.focusPreview")])
+hint Args("settings.hint.key_layout", [Data("left")])
+hint Args("settings.hint.key_layout", [Data("right")])
+hint Args("settings.hint.key_taken", [Data("h"), Key("keys.action.parent")])
+hint Args("settings.hint.key_taken", [Data("l"), Key("keys.label.fa0d5464127e")])
+hint Args("settings.hint.key_taken", [Data("r"), Key("keys.action.rename")])
+hint Args("settings.hint.key_taken", [Data("w"), Key("keys.action.tabClose")])
+hint Args("settings.hint.key_layout", [Data("[")])
+hint Args("settings.hint.key_layout", [Data("]")])
+hint Args("settings.hint.key_taken", [Data("y"), Key("keys.action.copy")])
+hint Args("settings.hint.key_layout", [Data("-")])
+hint Args("settings.hint.key_layout", [Data("+")])
+hint Args("settings.hint.key_taken", [Data("e"), Key("keys.label.07548c2c6511")])
+hint Args("settings.hint.key_taken", [Data("escape"), Key("keys.label.037c968467aa")])
+hint Args("settings.hint.key_taken", [Data("F"), Key("keys.action.previewPageForward")])
+hint Args("settings.hint.key_taken", [Data("B"), Key("keys.action.previewPageBack")])
+hint Args("settings.hint.key_taken", [Data("ctrl-d"), Key("keys.action.trash")])
+hint Args("settings.hint.key_taken", [Data("ctrl-u"), Key("keys.label.43f41b59d842")])
+hint Args("settings.hint.key_layout", [Data("pagedown")])
+hint Args("settings.hint.key_layout", [Data("pageup")])
+hint Args("settings.hint.key_taken", [Data("ctrl-shift-n"), Key("keys.action.newFolder")])
+hint Args("settings.hint.key_layout", [Data("ctrl-shift-plus")])
+hint Args("settings.hint.key_layout", [Data("ctrl-shift-equal")])
+hint Args("settings.hint.key_layout", [Data("ctrl-shift-minus")])
+hint Args("settings.hint.key_layout", [Data("ctrl-shift-underscore")])
+hint Args("settings.hint.key_taken", [Data("ctrl-shift-0"), Key("keys.action.textSizeReset")])
+hint Args("settings.hint.key_layout", [Data("ctrl-shift-greater")])
+hint Args("settings.hint.key_layout", [Data("ctrl-shift-period")])
+hint Args("settings.hint.key_layout", [Data("ctrl-shift-pageup")])
+hint Args("settings.hint.key_layout", [Data("ctrl-shift-pagedown")])
+hint Args("settings.hint.key_taken", [Data("ctrl-shift-c"), Key("keys.label.720ff4160412")])
+hint Args("settings.hint.key_taken", [Data("ctrl-d"), Key("keys.action.trash")])
+hint Args("settings.hint.key_taken", [Data("ctrl-u"), Key("keys.label.43f41b59d842")])
+hint Args("settings.hint.key_taken", [Data("ctrl-a"), Key("keys.action.selectAll")])
+hint Args("settings.hint.key_taken", [Data("ctrl-c"), Key("keys.action.copy")])
+hint Args("settings.hint.key_taken", [Data("ctrl-v"), Key("keys.action.paste")])
+hint Args("settings.hint.key_taken", [Data("ctrl-x"), Key("keys.action.cut")])
+hint Args("settings.hint.key_taken", [Data("ctrl-z"), Key("keys.action.undo")])
+hint Args("settings.hint.key_taken", [Data("ctrl-f"), Key("keys.action.search")])
+hint Args("settings.hint.key_taken", [Data("ctrl-g"), Key("keys.action.searchContents")])
+hint Args("settings.hint.key_taken", [Data("ctrl-e"), Key("keys.action.eject")])
+hint Args("settings.hint.key_taken", [Data("ctrl-b"), Key("keys.action.sidebar")])
+hint Args("settings.hint.key_taken", [Data("ctrl-l"), Key("keys.action.pathBar")])
+hint Args("settings.hint.key_taken", [Data("ctrl-t"), Key("keys.action.tabNew")])
+hint Args("settings.hint.key_taken", [Data("ctrl-enter"), Key("keys.action.openTab")])
+hint Args("settings.hint.key_layout", [Data("ctrl-enter")])
+hint Args("settings.hint.key_taken", [Data("ctrl-r"), Key("keys.action.reload")])
+hint Args("settings.hint.key_layout", [Data("ctrl-comma")])
+hint Args("settings.hint.key_layout", [Data("ctrl-plus")])
+hint Args("settings.hint.key_layout", [Data("ctrl-equal")])
+hint Args("settings.hint.key_layout", [Data("ctrl-minus")])
+hint Args("settings.hint.key_taken", [Data("ctrl-0"), Key("keys.action.textSizeReset")])
+hint Args("settings.hint.key_layout", [Data("shift-down")])
+hint Args("settings.hint.key_layout", [Data("shift-up")])
+hint Args("settings.hint.key_layout", [Data("down")])
+hint Args("settings.hint.key_layout", [Data("up")])
+hint Args("settings.hint.key_layout", [Data("home")])
+hint Args("settings.hint.key_layout", [Data("end")])
+hint Args("settings.hint.key_layout", [Data("pageup")])
+hint Args("settings.hint.key_layout", [Data("pagedown")])
+hint Args("settings.hint.key_taken", [Data("enter"), Key("keys.action.open")])
+hint Args("settings.hint.key_layout", [Data("enter")])
+hint Args("settings.hint.key_layout", [Data("backspace")])
+hint Args("settings.hint.key_layout", [Data("delete")])
+hint Args("settings.hint.key_taken", [Data("escape"), Key("keys.label.037c968467aa")])
+hint Args("settings.hint.key_taken", [Data("tab"), Key("keys.label.96752e223cbf")])
+hint Args("settings.hint.key_taken", [Data("space"), Key("keys.label.324b134f57c7")])
+hint Args("settings.hint.key_taken", [Data("f2"), Key("keys.action.rename")])
+hint Args("settings.hint.key_taken", [Data("f5"), Key("keys.action.reload")])
+hint Args("settings.hint.key_layout", [Data("left")])
+hint Args("settings.hint.key_layout", [Data("right")])
+hint Args("settings.hint.key_taken", [Data("j"), Key("keys.label.104788780cb6")])
+hint Args("settings.hint.key_taken", [Data("k"), Key("keys.label.949098c84f5d")])
+hint Args("settings.hint.key_taken", [Data("g"), Key("keys.action.cursorFirst")])
+hint Args("settings.hint.key_taken", [Data("G"), Key("keys.action.cursorLast")])
+hint Args("settings.hint.key_taken", [Data("v"), Key("keys.action.toggleSelect")])
+hint Args("settings.hint.key_taken", [Data("J"), Key("keys.action.extendDown")])
+hint Args("settings.hint.key_taken", [Data("K"), Key("keys.action.extendUp")])
+hint Args("settings.hint.key_taken", [Data("h"), Key("keys.action.parent")])
+hint Args("settings.hint.key_layout", [Data("/")])
+hint Args("settings.hint.key_taken", [Data("f"), Key("keys.action.search")])
+hint Args("settings.hint.key_taken", [Data("o"), Key("keys.action.reveal")])
+hint Args("settings.hint.key_layout", [Data(":")])
+hint Args("settings.hint.key_taken", [Data("t"), Key("keys.action.tabNew")])
+row n Key("keys.action.toggleHidden") 
+row u Key("keys.action.toggleHidden") 
+row L Key("keys.action.toggleHidden") 
+row H Key("keys.action.toggleHidden") 
+row 0 Key("keys.action.toggleHidden") 
+find "n" "n" 0 448 toggleHidden
+find "u" "u" 0 457 toggleHidden
+find "0" "0" 0 508 toggleHidden
+find "h" "H" 2 469 toggleHidden
+find "l" "L" 2 463 toggleHidden
+find "0" "0" 2 508 toggleHidden
+== sweep-01
+-- default
+b 1 T toggleHidden Taken("tags")
+b 4 i toggleHidden Taken("factsToggle")
+b 7 w toggleHidden Taken("tabClose")
+b 10 y toggleHidden Taken("copy")
+b 13 Y toggleHidden Taken("copydirpath")
+b 16 x toggleHidden Taken("cut")
+b 19 p toggleHidden Taken("paste")
+b 22 d toggleHidden Taken("trashArm")
+b 25 r toggleHidden Taken("rename")
+b 28 z toggleHidden Taken("undo")
+b 31 s toggleHidden Taken("sortNext")
+b 34 S toggleHidden Taken("sortReverse")
+b 37 . copy Unavailable
+b 40 a toggleHidden Taken("addNetwork")
+b 43 A toggleHidden Taken("openAgent")
+b 46 m toggleHidden Taken("menu")
+b 49 c toggleHidden Taken("copyAs")
+b 52 P toggleHidden Taken("pasteAs")
+b 55 V toggleHidden Taken("invertSelection")
+b 58 , toggleHidden Unavailable
+b 61 ? toggleHidden Unavailable
+b 64 - toggleHidden Unavailable
+b 67 + toggleHidden Unavailable
+b 70 e toggleHidden Taken("expand")
+b 73 l toggleHidden Taken("pageForward")
+b 76 { toggleHidden Unavailable
+b 79 } toggleHidden Unavailable
+b 82 [ toggleHidden Unavailable
+b 85 ] toggleHidden Unavailable
+hint Args("settings.hint.key_taken", [Data("T"), Key("keys.action.tags")])
+hint Args("settings.hint.key_taken", [Data("i"), Key("keys.action.factsToggle")])
+hint Args("settings.hint.key_taken", [Data("w"), Key("keys.action.tabClose")])
+hint Args("settings.hint.key_taken", [Data("y"), Key("keys.action.copy")])
+hint Args("settings.hint.key_taken", [Data("Y"), Key("keys.label.a6064fd8c0b2")])
+hint Args("settings.hint.key_taken", [Data("x"), Key("keys.action.cut")])
+hint Args("settings.hint.key_taken", [Data("p"), Key("keys.action.paste")])
+hint Args("settings.hint.key_taken", [Data("d"), Key("keys.action.trash")])
+hint Args("settings.hint.key_taken", [Data("r"), Key("keys.action.rename")])
+hint Args("settings.hint.key_taken", [Data("z"), Key("keys.action.undo")])
+hint Args("settings.hint.key_taken", [Data("s"), Key("keys.action.sortNext")])
+hint Args("settings.hint.key_taken", [Data("S"), Key("keys.action.sortReverse")])
+hint Args("settings.hint.key_layout", [Data(".")])
+hint Args("settings.hint.key_taken", [Data("a"), Key("keys.action.addNetwork")])
+hint Args("settings.hint.key_taken", [Data("A"), Key("keys.action.openAgent")])
+hint Args("settings.hint.key_taken", [Data("m"), Key("keys.action.menu")])
+hint Args("settings.hint.key_taken", [Data("c"), Key("keys.action.copyAs")])
+hint Args("settings.hint.key_taken", [Data("P"), Key("keys.action.pasteAs")])
+hint Args("settings.hint.key_taken", [Data("V"), Key("keys.action.invertSelection")])
+hint Args("settings.hint.key_layout", [Data(",")])
+hint Args("settings.hint.key_layout", [Data("?")])
+hint Args("settings.hint.key_layout", [Data("-")])
+hint Args("settings.hint.key_layout", [Data("+")])
+hint Args("settings.hint.key_taken", [Data("e"), Key("keys.label.07548c2c6511")])
+hint Args("settings.hint.key_taken", [Data("l"), Key("keys.label.fa0d5464127e")])
+hint Args("settings.hint.key_layout", [Data("{")])
+hint Args("settings.hint.key_layout", [Data("}")])
+hint Args("settings.hint.key_layout", [Data("[")])
+hint Args("settings.hint.key_layout", [Data("]")])
+-- vim
+b 1 T toggleHidden Taken("tags")
+b 4 i toggleHidden Taken("factsToggle")
+b 7 w toggleHidden Taken("tabClose")
+b 10 y toggleHidden Taken("copyArm")
+b 13 Y toggleHidden Taken("copydirpath")
+b 16 x toggleHidden Taken("cut")
+b 19 p toggleHidden Taken("pasteArm")
+b 22 d toggleHidden Taken("cutArm")
+b 25 r toggleHidden Taken("rename")
+b 28 z toggleHidden Taken("undo")
+b 31 s toggleHidden Taken("sortNext")
+b 34 S toggleHidden Taken("sortReverse")
+b 37 . copy Unavailable
+b 40 a toggleHidden Taken("addNetwork")
+b 43 A toggleHidden Taken("openAgent")
+b 46 m toggleHidden Taken("menu")
+b 49 c toggleHidden Taken("copyAs")
+b 52 P toggleHidden Taken("pasteAs")
+b 55 V toggleHidden Taken("invertSelection")
+b 58 , toggleHidden Unavailable
+b 61 ? toggleHidden Unavailable
+b 64 - toggleHidden Unavailable
+b 67 + toggleHidden Unavailable
+b 70 e toggleHidden Taken("expand")
+b 73 l toggleHidden Taken("open")
+b 76 { toggleHidden Unavailable
+b 79 } toggleHidden Unavailable
+b 82 [ toggleHidden Unavailable
+b 85 ] toggleHidden Unavailable
+hint Args("settings.hint.key_taken", [Data("T"), Key("keys.action.tags")])
+hint Args("settings.hint.key_taken", [Data("i"), Key("keys.action.factsToggle")])
+hint Args("settings.hint.key_taken", [Data("w"), Key("keys.action.tabClose")])
+hint Args("settings.hint.key_taken", [Data("y"), Key("keys.action.copy")])
+hint Args("settings.hint.key_taken", [Data("Y"), Key("keys.label.a6064fd8c0b2")])
+hint Args("settings.hint.key_taken", [Data("x"), Key("keys.action.cut")])
+hint Args("settings.hint.key_taken", [Data("p"), Key("keys.action.paste")])
+hint Args("settings.hint.key_taken", [Data("d"), Key("keys.action.cut")])
+hint Args("settings.hint.key_taken", [Data("r"), Key("keys.action.rename")])
+hint Args("settings.hint.key_taken", [Data("z"), Key("keys.action.undo")])
+hint Args("settings.hint.key_taken", [Data("s"), Key("keys.action.sortNext")])
+hint Args("settings.hint.key_taken", [Data("S"), Key("keys.action.sortReverse")])
+hint Args("settings.hint.key_layout", [Data(".")])
+hint Args("settings.hint.key_taken", [Data("a"), Key("keys.action.addNetwork")])
+hint Args("settings.hint.key_taken", [Data("A"), Key("keys.action.openAgent")])
+hint Args("settings.hint.key_taken", [Data("m"), Key("keys.action.menu")])
+hint Args("settings.hint.key_taken", [Data("c"), Key("keys.action.copyAs")])
+hint Args("settings.hint.key_taken", [Data("P"), Key("keys.action.pasteAs")])
+hint Args("settings.hint.key_taken", [Data("V"), Key("keys.action.invertSelection")])
+hint Args("settings.hint.key_layout", [Data(",")])
+hint Args("settings.hint.key_layout", [Data("?")])
+hint Args("settings.hint.key_layout", [Data("-")])
+hint Args("settings.hint.key_layout", [Data("+")])
+hint Args("settings.hint.key_taken", [Data("e"), Key("keys.label.07548c2c6511")])
+hint Args("settings.hint.key_taken", [Data("l"), Key("keys.action.open")])
+hint Args("settings.hint.key_layout", [Data("{")])
+hint Args("settings.hint.key_layout", [Data("}")])
+hint Args("settings.hint.key_layout", [Data("[")])
+hint Args("settings.hint.key_layout", [Data("]")])
+-- mac
+b 1 T toggleHidden Taken("tags")
+b 4 i toggleHidden Taken("factsToggle")
+b 7 w toggleHidden Taken("tabClose")
+b 10 y toggleHidden Taken("copy")
+b 13 Y toggleHidden Taken("copydirpath")
+b 16 x toggleHidden Taken("cut")
+b 19 p toggleHidden Taken("paste")
+b 22 d toggleHidden Taken("trashArm")
+b 25 r toggleHidden Taken("rename")
+b 28 z toggleHidden Taken("undo")
+b 31 s toggleHidden Taken("sortNext")
+b 34 S toggleHidden Taken("sortReverse")
+b 37 . copy Unavailable
+b 40 a toggleHidden Taken("addNetwork")
+b 43 A toggleHidden Taken("openAgent")
+b 46 m toggleHidden Taken("menu")
+b 49 c toggleHidden Taken("copyAs")
+b 52 P toggleHidden Taken("pasteAs")
+b 55 V toggleHidden Taken("invertSelection")
+b 58 , toggleHidden Unavailable
+b 61 ? toggleHidden Unavailable
+b 64 - toggleHidden Unavailable
+b 67 + toggleHidden Unavailable
+b 70 e toggleHidden Taken("expand")
+b 73 l toggleHidden Taken("pageForward")
+b 76 { toggleHidden Unavailable
+b 79 } toggleHidden Unavailable
+b 82 [ toggleHidden Unavailable
+b 85 ] toggleHidden Unavailable
+hint Args("settings.hint.key_taken", [Data("T"), Key("keys.action.tags")])
+hint Args("settings.hint.key_taken", [Data("i"), Key("keys.action.factsToggle")])
+hint Args("settings.hint.key_taken", [Data("w"), Key("keys.action.tabClose")])
+hint Args("settings.hint.key_taken", [Data("y"), Key("keys.action.copy")])
+hint Args("settings.hint.key_taken", [Data("Y"), Key("keys.label.a6064fd8c0b2")])
+hint Args("settings.hint.key_taken", [Data("x"), Key("keys.action.cut")])
+hint Args("settings.hint.key_taken", [Data("p"), Key("keys.action.paste")])
+hint Args("settings.hint.key_taken", [Data("d"), Key("keys.action.trash")])
+hint Args("settings.hint.key_taken", [Data("r"), Key("keys.action.rename")])
+hint Args("settings.hint.key_taken", [Data("z"), Key("keys.action.undo")])
+hint Args("settings.hint.key_taken", [Data("s"), Key("keys.action.sortNext")])
+hint Args("settings.hint.key_taken", [Data("S"), Key("keys.action.sortReverse")])
+hint Args("settings.hint.key_layout", [Data(".")])
+hint Args("settings.hint.key_taken", [Data("a"), Key("keys.action.addNetwork")])
+hint Args("settings.hint.key_taken", [Data("A"), Key("keys.action.openAgent")])
+hint Args("settings.hint.key_taken", [Data("m"), Key("keys.action.menu")])
+hint Args("settings.hint.key_taken", [Data("c"), Key("keys.action.copyAs")])
+hint Args("settings.hint.key_taken", [Data("P"), Key("keys.action.pasteAs")])
+hint Args("settings.hint.key_taken", [Data("V"), Key("keys.action.invertSelection")])
+hint Args("settings.hint.key_layout", [Data(",")])
+hint Args("settings.hint.key_layout", [Data("?")])
+hint Args("settings.hint.key_layout", [Data("-")])
+hint Args("settings.hint.key_layout", [Data("+")])
+hint Args("settings.hint.key_taken", [Data("e"), Key("keys.label.07548c2c6511")])
+hint Args("settings.hint.key_taken", [Data("l"), Key("keys.label.fa0d5464127e")])
+hint Args("settings.hint.key_layout", [Data("{")])
+hint Args("settings.hint.key_layout", [Data("}")])
+hint Args("settings.hint.key_layout", [Data("[")])
+hint Args("settings.hint.key_layout", [Data("]")])
+-- windows
+b 1 T toggleHidden Taken("tags")
+b 4 i toggleHidden Taken("factsToggle")
+b 7 w toggleHidden Taken("tabClose")
+b 10 y toggleHidden Taken("copy")
+b 13 Y toggleHidden Taken("copydirpath")
+b 16 x toggleHidden Taken("cut")
+b 19 p toggleHidden Taken("paste")
+b 22 d toggleHidden Taken("trashArm")
+b 25 r toggleHidden Taken("rename")
+b 28 z toggleHidden Taken("undo")
+b 31 s toggleHidden Taken("sortNext")
+b 34 S toggleHidden Taken("sortReverse")
+b 37 . copy Unavailable
+b 40 a toggleHidden Taken("addNetwork")
+b 43 A toggleHidden Taken("openAgent")
+b 46 m toggleHidden Taken("menu")
+b 49 c toggleHidden Taken("copyAs")
+b 52 P toggleHidden Taken("pasteAs")
+b 55 V toggleHidden Taken("invertSelection")
+b 58 , toggleHidden Unavailable
+b 61 ? toggleHidden Unavailable
+b 64 - toggleHidden Unavailable
+b 67 + toggleHidden Unavailable
+b 70 e toggleHidden Taken("expand")
+b 73 l toggleHidden Taken("pageForward")
+b 76 { toggleHidden Unavailable
+b 79 } toggleHidden Unavailable
+b 82 [ toggleHidden Unavailable
+b 85 ] toggleHidden Unavailable
+hint Args("settings.hint.key_taken", [Data("T"), Key("keys.action.tags")])
+hint Args("settings.hint.key_taken", [Data("i"), Key("keys.action.factsToggle")])
+hint Args("settings.hint.key_taken", [Data("w"), Key("keys.action.tabClose")])
+hint Args("settings.hint.key_taken", [Data("y"), Key("keys.action.copy")])
+hint Args("settings.hint.key_taken", [Data("Y"), Key("keys.label.a6064fd8c0b2")])
+hint Args("settings.hint.key_taken", [Data("x"), Key("keys.action.cut")])
+hint Args("settings.hint.key_taken", [Data("p"), Key("keys.action.paste")])
+hint Args("settings.hint.key_taken", [Data("d"), Key("keys.action.trash")])
+hint Args("settings.hint.key_taken", [Data("r"), Key("keys.action.rename")])
+hint Args("settings.hint.key_taken", [Data("z"), Key("keys.action.undo")])
+hint Args("settings.hint.key_taken", [Data("s"), Key("keys.action.sortNext")])
+hint Args("settings.hint.key_taken", [Data("S"), Key("keys.action.sortReverse")])
+hint Args("settings.hint.key_layout", [Data(".")])
+hint Args("settings.hint.key_taken", [Data("a"), Key("keys.action.addNetwork")])
+hint Args("settings.hint.key_taken", [Data("A"), Key("keys.action.openAgent")])
+hint Args("settings.hint.key_taken", [Data("m"), Key("keys.action.menu")])
+hint Args("settings.hint.key_taken", [Data("c"), Key("keys.action.copyAs")])
+hint Args("settings.hint.key_taken", [Data("P"), Key("keys.action.pasteAs")])
+hint Args("settings.hint.key_taken", [Data("V"), Key("keys.action.invertSelection")])
+hint Args("settings.hint.key_layout", [Data(",")])
+hint Args("settings.hint.key_layout", [Data("?")])
+hint Args("settings.hint.key_layout", [Data("-")])
+hint Args("settings.hint.key_layout", [Data("+")])
+hint Args("settings.hint.key_taken", [Data("e"), Key("keys.label.07548c2c6511")])
+hint Args("settings.hint.key_taken", [Data("l"), Key("keys.label.fa0d5464127e")])
+hint Args("settings.hint.key_layout", [Data("{")])
+hint Args("settings.hint.key_layout", [Data("}")])
+hint Args("settings.hint.key_layout", [Data("[")])
+hint Args("settings.hint.key_layout", [Data("]")])

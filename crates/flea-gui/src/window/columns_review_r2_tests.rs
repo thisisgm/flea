@@ -7,6 +7,22 @@ use crate::{
 };
 use std::time::Duration;
 
+// The entry cap expired `child` as a held-back blank column; its tile draws once the mark's delay has passed.
+fn reveal(cx: &mut gpui::TestAppContext, window: gpui::WindowHandle<Shell>, child: &str) {
+    change(cx, window, |shell, _, _| {
+        let columns = shell.panes[0].as_ref().unwrap().columns.as_ref().unwrap();
+        assert!(columns.area.landing.loading(child, "/srv/a/b/c"));
+        assert!(!columns.area.landing.revealed(child, "/srv/a/b/c"));
+    });
+    advance(
+        cx,
+        window,
+        Duration::from_millis(crate::feedback::delay::SHOW_AFTER_MS),
+    );
+    change(cx, window, |shell, _, _| tick(shell));
+    frame(cx, window);
+}
+
 // Run the timer's production state update without driving GPUI's automatic frame executor.
 fn tick(shell: &mut Shell) {
     let host = shell.panes[0].as_mut().unwrap();
@@ -46,6 +62,7 @@ fn review_r2_cap_draws_a_loading_tile_in_the_unanswered_child() {
         tick(shell);
     });
     frame(&mut cx, window);
+    reveal(&mut cx, window, "/srv/a/b/c/d01");
     change(&mut cx, window, |shell, _, _| {
         assert_eq!(shell.shown_view(), View::Columns);
         let columns = shell.panes[0].as_ref().unwrap().columns.as_ref().unwrap();
@@ -103,7 +120,7 @@ fn review_r2_loading_minimum_starts_at_the_first_drawn_tile() {
     advance(
         &mut cx,
         window,
-        Duration::from_millis(crate::pane::swap::CAP_MS + 20),
+        Duration::from_millis(crate::feedback::delay::SHOW_AFTER_MS + 20),
     );
     change(&mut cx, window, |shell, _, _| {
         tick(shell);
@@ -221,7 +238,7 @@ fn review_r3_render_expiry_does_not_cancel_the_only_release() {
     advance(
         &mut cx,
         window,
-        Duration::from_millis(crate::pane::swap::CAP_MS + 20),
+        Duration::from_millis(crate::feedback::delay::SHOW_AFTER_MS + 20),
     );
     change(&mut cx, window, |shell, _, _| tick(shell));
     frame(&mut cx, window);
@@ -364,6 +381,7 @@ fn review_r3_entry_cap_follows_the_current_requested_child() {
         tick(shell);
     });
     frame(&mut cx, window);
+    reveal(&mut cx, window, "/srv/a/b/c/d02");
     change(&mut cx, window, |shell, _, _| {
         assert_eq!(shell.shown_view(), View::Columns);
         let columns = shell.panes[0].as_ref().unwrap().columns.as_ref().unwrap();

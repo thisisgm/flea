@@ -51,7 +51,39 @@ pub fn arguments(
     input_fd: c_int,
     pulse: Option<&Path>,
 ) -> Vec<String> {
-    let mut words: Vec<String> = [
+    let mut words = jail();
+    words.extend([
+        "--ro-bind".into(),
+        executable.display().to_string(),
+        HELPER.into(),
+    ]);
+    words.extend(["--ro-bind-fd".into(), input_fd.to_string(), INPUT.into()]);
+    if let Some(socket) = pulse {
+        words.extend([
+            "--ro-bind".into(),
+            socket.display().to_string(),
+            "/pulse-native".into(),
+        ]);
+        words.extend([
+            "--setenv".into(),
+            "PULSE_SERVER".into(),
+            "unix:/pulse-native".into(),
+        ]);
+    }
+    let options = Options {
+        box_w: request.box_w,
+        box_h: request.box_h,
+        audio: pulse.is_some(),
+        autoplay: request.autoplay,
+    };
+    words.extend(["--".into(), HELPER.into(), FLAG.into()]);
+    words.extend(options.words());
+    words
+}
+
+/// The jail every decoder helper shares: no network, no home, no runtime dir, read-only system files.
+pub fn jail() -> Vec<String> {
+    [
         "--unshare-all",
         "--die-with-parent",
         "--new-session",
@@ -90,34 +122,22 @@ pub fn arguments(
         "C",
     ]
     .map(String::from)
-    .into();
-    words.extend([
-        "--ro-bind".into(),
-        executable.display().to_string(),
-        HELPER.into(),
-    ]);
-    words.extend(["--ro-bind-fd".into(), input_fd.to_string(), INPUT.into()]);
-    if let Some(socket) = pulse {
-        words.extend([
-            "--ro-bind".into(),
-            socket.display().to_string(),
-            "/pulse-native".into(),
-        ]);
-        words.extend([
-            "--setenv".into(),
-            "PULSE_SERVER".into(),
-            "unix:/pulse-native".into(),
-        ]);
+    .into()
+}
+
+/// Marks every descriptor from 3 up close-on-exec, so bubblewrap passes on only what a spawn sets up after this.
+///
+/// # Safety
+/// Async-signal-safe calls only, so it may run in a `pre_exec` hook.
+pub unsafe fn inherit_none() {
+    // SAFETY: plain syscalls on descriptor numbers; a closed one only fails.
+    unsafe {
+        if close_range(3, u32::MAX, CLOSE_RANGE_CLOEXEC) != 0 {
+            for each in 3..FALLBACK_FD_MAX {
+                fcntl(each, F_SETFD, FD_CLOEXEC);
+            }
+        }
     }
-    let options = Options {
-        box_w: request.box_w,
-        box_h: request.box_h,
-        audio: pulse.is_some(),
-        autoplay: request.autoplay,
-    };
-    words.extend(["--".into(), HELPER.into(), FLAG.into()]);
-    words.extend(options.words());
-    words
 }
 
 /// The sound server socket the helper may play into, when the session has one.
@@ -170,11 +190,7 @@ fn spawn(request: &Request, executable: &Path, bwrap: &Path) -> Result<Child, (F
     // SAFETY: async-signal-safe calls only; bubblewrap passes on all it inherits, so 3 and up are marked close-on-exec, then the input is cleared.
     unsafe {
         command.pre_exec(move || {
-            if close_range(3, u32::MAX, CLOSE_RANGE_CLOEXEC) != 0 {
-                for each in 3..FALLBACK_FD_MAX {
-                    fcntl(each, F_SETFD, FD_CLOEXEC);
-                }
-            }
+            inherit_none();
             if fcntl(fd, F_SETFD, 0) < 0 {
                 return Err(io::Error::last_os_error());
             }

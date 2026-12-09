@@ -1,7 +1,7 @@
 use super::spinner::{Crawl, HERO};
 use crate::{
     backend::{Backend, Event as BackendEvent},
-    pane::swap::{Options, CAP_MS, MIN_SHOW_MS},
+    pane::swap::{Options, MIN_SHOW_MS},
     state::{tests::shell_with, Shell},
     window::{root::Root, startup::View},
 };
@@ -77,7 +77,7 @@ fn load_side<V: Holds>(cx: &mut TestAppContext, handle: WindowHandle<V>, side: u
     shell(cx, handle, |shell, window, cx| {
         assert!(shell.navigate(side, "/slow".into(), None, Options::default(), window, cx));
         let host = shell.panes[side].as_mut().unwrap();
-        assert!(host.pane.tick(host.pane.now() + CAP_MS));
+        assert!(host.pane.fall_back_revealed(host.pane.now()));
         host.changed(&shell.locale);
         cx.notify();
         Rc::clone(&host.pane.swap.mark)

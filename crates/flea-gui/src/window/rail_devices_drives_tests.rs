@@ -392,3 +392,6 @@ fn retained_frame(fixture: &Fixture) -> crate::window::selection_preview::Frame 
         _watch: None,
     }
 }
+
+#[path = "rail_devices_apple_disk_tests.rs"]
+mod apple_disk;

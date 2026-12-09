@@ -1,5 +1,6 @@
 //! Catmull-Rom reduction with image's own weights and summation order, streamed so no source-sized float copy exists.
 use std::collections::VecDeque;
+use std::sync::Mutex;
 
 /// One output pixel's first source index and its normalised weights, as imageops::sample computes them.
 struct Taps {
@@ -52,8 +53,8 @@ pub(crate) fn reduce<const N: usize>(
     target: (u32, u32),
     order: [usize; 4],
 ) -> Vec<u8> {
-    // Bands only pay for their threads on a large source; each output row is summed exactly as one band sums it.
-    let large = u64::from(size.0) * u64::from(size.1) >= 4_000_000;
+    // Each output row is summed exactly as one band sums it.
+    let large = u64::from(size.0) * u64::from(size.1) >= BAND_SOURCE_PIXELS;
     let threads = std::thread::available_parallelism().map_or(1, |n| n.get());
     reduce_in::<N>(
         source,
@@ -65,6 +66,10 @@ pub(crate) fn reduce<const N: usize>(
 }
 
 const BANDS: usize = 4;
+// Bands only pay for their threads on a source of at least this many pixels.
+const BAND_SOURCE_PIXELS: u64 = 1_000_000;
+// Default 2 MiB stacks raised a photo's decode peak by about 1 MiB under always-on huge pages; this size matched one band's peak.
+const BAND_STACK: usize = 256 * 1024;
 
 pub(crate) fn reduce_in<const N: usize>(
     source: &[u8],
@@ -83,25 +88,34 @@ pub(crate) fn reduce_in<const N: usize>(
     let mut out = vec![0u8; tw as usize * th as usize * 4];
     let line = tw as usize * 4;
     let per = (th as usize).div_ceil(bands.max(1));
-    std::thread::scope(|scope| {
-        let mut chunks = out.chunks_mut(per * line).enumerate();
-        let first = chunks.next();
-        for (index, chunk) in chunks {
-            let (rows, columns) = (&rows, &columns);
-            scope.spawn(move || {
-                band::<N>(
-                    source,
-                    sw as usize,
-                    rows,
-                    columns,
-                    index * per,
-                    chunk,
-                    order,
-                )
-            });
+    let slots: Vec<Mutex<&mut [u8]>> = out.chunks_mut(per * line).map(Mutex::new).collect();
+    let (rows, columns, slots) = (&rows, &columns, &slots);
+    // A band thread panicking poisons nothing that is read again: the scope re-raises its panic.
+    let run = move |index: usize| {
+        if let Ok(mut chunk) = slots[index].lock() {
+            band::<N>(
+                source,
+                sw as usize,
+                rows,
+                columns,
+                index * per,
+                &mut chunk,
+                order,
+            );
         }
-        if let Some((_, chunk)) = first {
-            band::<N>(source, sw as usize, &rows, &columns, 0, chunk, order);
+    };
+    std::thread::scope(|scope| {
+        for index in 1..slots.len() {
+            let started = std::thread::Builder::new()
+                .stack_size(BAND_STACK)
+                .spawn_scoped(scope, move || run(index));
+            // A band whose thread cannot start is summed here instead.
+            if started.is_err() {
+                run(index);
+            }
+        }
+        if !slots.is_empty() {
+            run(0);
         }
     });
     out

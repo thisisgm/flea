@@ -30,7 +30,7 @@ fn sol_gap64_columns_loading_uses_the_accent_omi_player() {
     host::advance(
         &mut cx,
         handle,
-        std::time::Duration::from_millis(crate::pane::swap::CAP_MS + 20),
+        std::time::Duration::from_millis(crate::feedback::delay::SHOW_AFTER_MS + 20),
     );
     host::frame(&mut cx, handle);
     host::change(&mut cx, handle, |shell, window, cx| {

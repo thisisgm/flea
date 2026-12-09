@@ -11,10 +11,17 @@ use std::sync::{Arc, LazyLock, Mutex};
 /// The soname libheif 1.x ships; a box without it shows AVIF as a file that could not be read.
 pub const LIBHEIF: &str = "libheif.so.1";
 
-// heif_colorspace_RGB, heif_chroma_interleaved_RGBA and heif_channel_interleaved from libheif's heif.h.
+// heif_colorspace_RGB, heif_chroma_interleaved_RGB and _RGBA, and heif_channel_interleaved from libheif's heif.h.
 const COLORSPACE_RGB: c_int = 1;
+const CHROMA_RGB: c_int = 10;
 const CHROMA_RGBA: c_int = 11;
 const CHANNEL_INTERLEAVED: c_int = 10;
+
+#[cfg(test)]
+thread_local! {
+    // Whether this thread's last decode read the RGB plane, which the plane test pins.
+    static PLANE_RAN: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
 
 // struct heif_error, returned by value: code 0 is heif_error_Ok, and the message is owned by libheif.
 #[repr(C)]
@@ -63,6 +70,7 @@ struct Heif {
     primary: Primary,
     handle_width: Side,
     handle_height: Side,
+    has_alpha: Side,
     decode: Decode,
     image_width: ChannelSide,
     image_height: ChannelSide,
@@ -87,6 +95,7 @@ impl Heif {
                 primary: Primary = "heif_context_get_primary_image_handle",
                 handle_width: Side = "heif_image_handle_get_width",
                 handle_height: Side = "heif_image_handle_get_height",
+                has_alpha: Side = "heif_image_handle_has_alpha_channel",
                 decode: Decode = "heif_decode_image",
                 image_width: ChannelSide = "heif_image_get_width",
                 image_height: ChannelSide = "heif_image_get_height",
@@ -100,8 +109,18 @@ impl Heif {
         Ok(heif)
     }
 
-    /// The primary image, upright (libheif applies irot and imir), as straight RGBA rows.
-    fn decode(&self, bytes: &[u8]) -> Result<RgbaImage, String> {
+    /// The primary image, upright (libheif applies irot and imir), held at `at`.
+    fn decode(&self, bytes: &[u8], at: (u32, u32)) -> Result<Arc<RenderImage>, String> {
+        self.decode_with(bytes, at, true)
+    }
+
+    // An opaque image that shrinks reads libheif's RGB plane in place; `plane` false forces the RGBA path the test compares it with.
+    fn decode_with(
+        &self,
+        bytes: &[u8],
+        at: (u32, u32),
+        plane: bool,
+    ) -> Result<Arc<RenderImage>, String> {
         struct Owned<'a>(&'a Heif, *mut c_void, *mut c_void, *mut c_void);
         impl Drop for Owned<'_> {
             fn drop(&mut self) {
@@ -136,14 +155,23 @@ impl Heif {
         unsafe { (self.primary)(held.1, &mut held.2) }.check("primary image")?;
         // SAFETY: a live handle.
         let sides = unsafe { ((self.handle_width)(held.2), (self.handle_height)(held.2)) };
-        bounded(sides)?;
+        let size = bounded(sides)?;
+        // SAFETY: a live handle.
+        let opaque = plane
+            && unsafe { (self.has_alpha)(held.2) } == 0
+            && super::photo_frames::within_source(size, at) != size;
+        let (chroma, channels) = if opaque {
+            (CHROMA_RGB, 3)
+        } else {
+            (CHROMA_RGBA, 4)
+        };
         // SAFETY: a live handle, an out pointer, and libheif's documented RGB/RGBA enums; null options take defaults.
         unsafe {
             (self.decode)(
                 held.2,
                 &mut held.3,
                 COLORSPACE_RGB,
-                CHROMA_RGBA,
+                chroma,
                 std::ptr::null(),
             )
         }
@@ -158,19 +186,41 @@ impl Heif {
         let mut stride: c_int = 0;
         // SAFETY: a live decoded image; the plane lives until heif_image_release in `held`'s drop.
         let plane = unsafe { (self.plane)(held.3, CHANNEL_INTERLEAVED, &mut stride) };
-        let row = w as usize * 4;
+        let row = w as usize * channels;
         let stride = usize::try_from(stride).map_err(|_| "negative stride")?;
         if plane.is_null() || stride < row {
-            return Err("no interleaved RGBA plane".into());
+            return Err("no interleaved plane".into());
         }
-        let mut pixels = Vec::with_capacity(row * h as usize);
-        for y in 0..h as usize {
-            // SAFETY: libheif's plane holds `h` rows of `stride` bytes, each at least `row` long (checked above).
-            pixels.extend_from_slice(unsafe {
-                std::slice::from_raw_parts(plane.add(y * stride), row)
-            });
+        // SAFETY: libheif's plane holds `h` rows of `stride` bytes, each at least `row` long (checked above).
+        let line = |y: usize| unsafe { std::slice::from_raw_parts(plane.add(y * stride), row) };
+        let fit = super::photo_frames::within_source((w, h), at);
+        #[cfg(test)]
+        PLANE_RAN.set(opaque && fit != (w, h));
+        if !opaque || fit == (w, h) {
+            // A clean-aperture crop can leave an opaque image at its held size; it widens to RGBA like any other.
+            let mut pixels = Vec::with_capacity(w as usize * 4 * h as usize);
+            for y in 0..h as usize {
+                if opaque {
+                    for [r, g, b] in line(y).as_chunks::<3>().0 {
+                        pixels.extend_from_slice(&[*r, *g, *b, 255]);
+                    }
+                } else {
+                    pixels.extend_from_slice(line(y));
+                }
+            }
+            let upright = RgbaImage::from_raw(w, h, pixels).ok_or("plane size mismatch")?;
+            return Ok(held_at(upright, at));
         }
-        RgbaImage::from_raw(w, h, pixels).ok_or_else(|| "plane size mismatch".into())
+        let bgra = if stride == row {
+            // SAFETY: packed rows, so the whole plane is one slice of `h` rows, alive until `held` drops.
+            let rows = unsafe { std::slice::from_raw_parts(plane, row * h as usize) };
+            super::resize::reduce::<3>(rows, (w, h), fit, [2, 1, 0, 3])
+        } else {
+            let rows: Vec<u8> = (0..h as usize).flat_map(line).copied().collect();
+            super::resize::reduce::<3>(&rows, (w, h), fit, [2, 1, 0, 3])
+        };
+        let held = RgbaImage::from_raw(fit.0, fit.1, bgra).ok_or("held size mismatch")?;
+        Ok(Arc::new(RenderImage::new(vec![image::Frame::new(held)])))
     }
 }
 
@@ -187,6 +237,11 @@ fn bounded((w, h): (c_int, c_int)) -> Result<(u32, u32), String> {
 /// Whether the named library file loads at all; a box without it skips the AVIF decode tests.
 pub fn heif_present(library: &str) -> bool {
     Library::open(library).is_ok()
+}
+
+/// Opens libheif for the process once, so the preview worker's children inherit it loaded.
+pub fn heif_warm(library: &'static str) -> bool {
+    heif(library).is_ok()
 }
 
 /// Whether the named libheif loads, initialises and names every entry point the decode uses.
@@ -210,10 +265,7 @@ fn heif(library: &'static str) -> Result<Heif, String> {
 
 /// AVIF through `library`, decoded whole (AV1 has no reduced-size decode) and held at the requested size.
 pub fn heif_raster(library: &'static str) -> Rasterizer {
-    Arc::new(move |bytes: &[u8], at: (u32, u32)| {
-        let upright = heif(library)?.decode(bytes)?;
-        Ok(held_at(upright, at))
-    })
+    Arc::new(move |bytes: &[u8], at: (u32, u32)| heif(library)?.decode(bytes, at))
 }
 
 /// TIFF and ICO through the image crate, turned upright by the file's orientation as GPUI's own loader does.
@@ -240,3 +292,7 @@ fn held_at(source: RgbaImage, (w, h): (u32, u32)) -> Arc<RenderImage> {
     let held = super::photo_frames::resized_bgra(source, size);
     Arc::new(RenderImage::new(vec![image::Frame::new(held)]))
 }
+
+#[cfg(test)]
+#[path = "decode_tests.rs"]
+mod tests;

@@ -3,6 +3,11 @@ use crate::preview_quality::reuse;
 
 #[test]
 fn preview_quality_reuse_jpeg_bounded_first_frame_requires_sharp_refinement() {
+    // A scaled JPEG first frame is libturbojpeg's, which the package depends on and a bare test host may lack.
+    if !super::jail::turbo::warm() {
+        eprintln!("skipped: libturbojpeg is not installed on this host");
+        return;
+    }
     let made = std::process::Command::new("mktemp")
         .arg("-d")
         .arg(std::env::temp_dir().join("flea-preview-reuse.XXXXXXXX"))

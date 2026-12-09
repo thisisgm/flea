@@ -1,6 +1,7 @@
 //! Replacement accounting through the real thumb and thumbcancel request parser.
 use super::*;
-use crate::backend::{fdpass, thumbreq::identity, thumbs::Job};
+use crate::backend::{thumbreq::identity, thumbs::Job};
+use crate::fdpass;
 use std::os::fd::AsRawFd;
 
 fn cancelled(l: &mut Loop, job: Job) {

@@ -72,6 +72,8 @@ fn walk(cx: &mut TestAppContext, busy: bool) {
         view.width = 280.;
         view.height = 600.;
         view.visible = true;
+        // A loading mark drawn at the start holds every next subject behind its minimum, so the stopped frame stays drawn.
+        view.port.0.borrow_mut().loading_at = Some(view.now(cx));
         view
     });
     let mut posters = Vec::new();

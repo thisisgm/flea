@@ -13,6 +13,7 @@ mod doc_card;
 mod doc_keys;
 pub mod glyph;
 mod hold;
+pub mod jail;
 mod lifetime;
 pub mod look;
 mod media_strip;
@@ -130,6 +131,8 @@ pub struct QuickLook {
     pub(crate) look: Option<Look>,
     pub(crate) subject: Option<Subject>,
     svg: Option<SvgPicture>,
+    /// An animated GIF or WebP's frame clock; the file plays whatever Flea's motion switch says.
+    gif: Option<crate::gif_clock::GifClock>,
     trace: Option<crate::preview_trace::Trace>,
     zoom: f64,
     raster: Option<Rasterizer>,
@@ -182,6 +185,7 @@ impl QuickLook {
             look: None,
             subject: None,
             svg: None,
+            gif: None,
             trace: None,
             zoom: 1.,
             raster: None,

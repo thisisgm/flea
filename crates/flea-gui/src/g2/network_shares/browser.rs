@@ -317,6 +317,7 @@ impl Element for Rows {
         window: &mut Window,
         cx: &mut App,
     ) {
+        let hover_wash = crate::list::hover_wash::HoverWash::on(cx);
         let view = self.0.read(cx);
         let p = view.palette;
         let cache = view.cache.borrow();
@@ -328,7 +329,8 @@ impl Element for Rows {
             for (index, row) in cache.lines.lines.iter().enumerate() {
                 let top = bounds.origin.y + px(index as f32 * 37.);
                 let picked = view.model.cursor == cache.start + index;
-                if picked || view.hovered == Some(cache.start + index) {
+                let hovered = hover_wash && view.hovered == Some(cache.start + index);
+                if picked || hovered {
                     window.paint_quad(fill(
                         Bounds::new(
                             point(bounds.origin.x, top),

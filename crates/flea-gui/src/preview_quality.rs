@@ -48,9 +48,8 @@ impl Asset for Loader {
     type Output = Result<Arc<RenderImage>, ()>;
     fn load(
         request: Request,
-        cx: &mut App,
+        _cx: &mut App,
     ) -> impl std::future::Future<Output = Self::Output> + Send + 'static {
-        let renderer = cx.svg_renderer();
         let wake = request.wake.clone();
         // A request queued behind a decode of the same file keeps that decode for its own size.
         let source = crate::g2::quick_look_overlay::photo_source::hold(&request.path);
@@ -64,7 +63,7 @@ impl Asset for Loader {
                     return Err(());
                 }
                 let identity = reuse::file_identity(&request.path);
-                let image = render::run(&request, renderer);
+                let image = render::run(&request);
                 if let Ok(image) = &image {
                     reuse::keep(
                         &request.path,

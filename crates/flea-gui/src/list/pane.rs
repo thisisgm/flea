@@ -330,11 +330,15 @@ impl Pane {
     }
 
     pub fn tick(&mut self, now: u64) -> bool {
+        if self.swap.unheld_ready.is_some() {
+            return self.land_unheld(now);
+        }
         if self.swap.pending.as_ref().is_some_and(|pending| {
             pending.ready.is_some()
                 && pending.retained_start.is_none()
                 && pending.parked_until.is_none_or(|until| now >= until)
         }) && self.swap.can_land(now)
+            && self.filter_owed(now).is_none()
         {
             if self
                 .swap
@@ -348,9 +352,10 @@ impl Pane {
         }
         if self.swap.expire(now) {
             self.clear_rows();
+            self.swap.reveal(now);
             return true;
         }
-        false
+        self.swap.reveal(now)
     }
 
     pub fn frame(&mut self, now: u64, loading_mark_drawn: bool) {

@@ -15,7 +15,7 @@ fn m9_corner_configreloaded_repaints_settings_controls(cx: &mut TestAppContext) 
     let listener = UnixListener::bind(&socket).unwrap();
     let (send, updates) = mpsc::channel();
     let _service = Service::at(Some(socket), fixture.command(0), move |radius| {
-        send.send(Update::Corner(radius)).is_ok()
+        send.send(Update::Compositor(radius)).is_ok()
     })
     .unwrap();
     let (mut stream, _) = listener.accept().unwrap();

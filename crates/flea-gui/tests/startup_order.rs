@@ -1,7 +1,7 @@
 //! crates/flea-gui/startup-order.txt feeds the release link script build.rs writes, one section pattern a line.
 use std::collections::HashSet;
 
-// Sample crate root: "Cs9k3SxhrAWiO_3std", which a new toolchain or dependency version renames.
+// Sample crate roots: whole "Cs9k3SxhrAWiO_3std", and "CseYs*_5taffy" cut short by an impl-number wildcard.
 fn names_a_crate_hash(name: &str) -> bool {
     let bytes = name.as_bytes();
     (0..bytes.len().saturating_sub(2)).any(|at| {
@@ -9,10 +9,15 @@ fn names_a_crate_hash(name: &str) -> bool {
             .iter()
             .take_while(|b| b.is_ascii_alphanumeric())
             .count();
+        let end = at + 2 + run;
+        let whole = run >= 9 && bytes.get(end) == Some(&b'_');
+        let cut_at_impl =
+            run >= 2 && matches!(bytes[end - 2], b'M' | b'X' | b'Y') && bytes[end - 1] == b's';
+        let partial = cut_at_impl && bytes[end..].starts_with(b"*_");
+        let digit = if partial { end + 2 } else { end + 1 };
         bytes[at..].starts_with(b"Cs")
-            && run >= 9
-            && bytes.get(at + 2 + run) == Some(&b'_')
-            && bytes.get(at + 3 + run).is_some_and(u8::is_ascii_digit)
+            && (whole || partial)
+            && bytes.get(digit).is_some_and(u8::is_ascii_digit)
     })
 }
 
@@ -42,11 +47,42 @@ fn startup_order_lines_are_hash_free_section_patterns() {
     }
 }
 
+// A list recorded with another compiler places less of the launch: impl numbers and inlined helpers move.
+#[test]
+fn startup_order_was_recorded_with_the_pinned_compiler() {
+    let list =
+        std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/startup-order.txt")).unwrap();
+    let toolchain = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../rust-toolchain.toml"
+    ))
+    .unwrap();
+    let channel = toolchain
+        .lines()
+        .find_map(|line| line.trim().strip_prefix("channel"))
+        .and_then(|rest| rest.trim().strip_prefix('='))
+        .map(|value| value.trim().trim_matches('"'));
+    let recorded = list
+        .lines()
+        .take_while(|line| line.starts_with('#'))
+        .find_map(|line| line.strip_prefix("# rustc "));
+    assert!(channel.is_some(), "rust-toolchain.toml names no channel");
+    assert_eq!(
+        recorded,
+        channel,
+        "record the list again with tools/flea-startup-order and an unstripped release build of this tree"
+    );
+}
+
 #[test]
 fn a_crate_hash_is_told_from_a_name_that_merely_starts_with_cs() {
     assert!(names_a_crate_hash("_RNvCs9k3SxhrAWiO_3std4main"));
     assert!(!names_a_crate_hash("_RNvCs*_3std4main"));
     assert!(!names_a_crate_hash("_RNvNtCs*_4flea9CsvReader_4read"));
+    assert!(names_a_crate_hash("_RNvNtNtCseYs*_5taffy4tree"));
+    assert!(!names_a_crate_hash(
+        "_RNvXs*_NtB*_9CsvReaderNtNtCs*_4core3fmt"
+    ));
 }
 
 #[test]

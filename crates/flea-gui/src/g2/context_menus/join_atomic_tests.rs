@@ -73,7 +73,9 @@ fn u06_live_menu_slow_preparation_holds_loading_for_its_minimum_stand(cx: &mut T
     let handle = fixture.handle;
     VisualTestContext::from_window(handle.into(), cx).simulate_keystrokes("m");
     cx.run_until_parked();
-    cx.executor().advance_clock(Duration::from_millis(149));
+    cx.executor().advance_clock(Duration::from_millis(
+        crate::feedback::delay::SHOW_AFTER_MS - 1,
+    ));
     cx.run_until_parked();
     handle
         .update(cx, |root, _, cx| {

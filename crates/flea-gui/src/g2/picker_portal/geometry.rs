@@ -213,6 +213,15 @@ impl PickerGeometry for Live<'_> {
             .editing()
     }
 
+    fn crumb_centre(&self, index: usize) -> String {
+        let path = self.picker.browse.path_view(self.cx);
+        crate::ipc::path::PathAdapter {
+            view: path.read(self.cx),
+        }
+        .call("crumbCentre", &[index.to_string()])
+        .map_or_else(String::new, |reply| reply.stdout.trim_end().into())
+    }
+
     fn save_field_centre(&self) -> String {
         self.picker
             .browse
