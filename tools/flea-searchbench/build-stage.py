@@ -1,14 +1,15 @@
 """Patch only a fresh marked archive of the exact candidate, then build it."""
 import argparse
-import hashlib
+import io
 import json
+import os
 from pathlib import Path
 import subprocess
 import tarfile
-import io
+
+from artifacts import digest, resolve_candidate
 
 HERE = Path(__file__).resolve().parent
-COMMIT = '0ebbcffae14609a3663c90db6d5f73c5e86c97a4'
 
 
 def extract_source(data, destination):
@@ -17,57 +18,58 @@ def extract_source(data, destination):
         stream.extractall(destination, members=members, filter='data')
 
 
-def build(repo, root):
+def build(repo, root, candidate_rev="HEAD"):
     if not root.is_absolute() or root != root.resolve() or not (root / '.findbench-root').is_file():
         raise ValueError('absolute marked build root required')
+    commit = resolve_candidate(repo, candidate_rev)
     source = root / 'candidate'
     source.mkdir()
-    archive = subprocess.run(['git', '-C', str(repo), 'archive', COMMIT], check=True, capture_output=True).stdout
+    archive = subprocess.run(['git', '-C', str(repo), 'archive', commit], check=True, capture_output=True).stdout
     extract_source(archive, source)
     patch = HERE / 'engine/flea-metrics.patch'
-    subprocess.run(['patch', '-p1', '--directory', str(source), '-i', str(patch)], check=True)
-    (source / 'src/backend/stagebench.rs').write_bytes((HERE / 'stage.rs').read_bytes())
+    instrument(source, commit)
+    target = root / 'candidate-target'
+    subprocess.run(['cargo', 'build', '--locked', '--offline', '--release', '--bin', 'flea',
+                    '--target-dir', str(target)], cwd=source, check=True)
+    binary = target / 'release/flea'
+    identity = dict(commit=commit, binary=str(binary), sha256=digest(binary),
+                    metrics_patch_sha256=digest(patch), stage_sha256=digest(HERE / 'stage.rs'))
+    (root / 'candidate.json').write_text(json.dumps(identity, indent=2) + '\n')
+    return identity
+
+
+def instrument(source, commit):
+    patch = HERE / 'engine/flea-metrics.patch'
+    env = dict(os.environ, GIT_CEILING_DIRECTORIES=str(source.parent))
+    subprocess.run(['git', 'apply', str(patch)], cwd=source, env=env, check=True)
+    (source / 'src/backend/stagebench.rs').write_text((HERE / 'stage.rs').read_text().replace('@CANDIDATE_COMMIT@', commit[:12]))
     mod = source / 'src/backend/mod.rs'
     mod.write_text(mod.read_text() + '\npub(crate) mod stagebench;\n')
     main = source / 'src/main.rs'
-    main.write_text(main.read_text().replace('fn main() {', '''fn main() {
-    let bench_args: Vec<String> = std::env::args().collect();
-    if bench_args.get(1).map(String::as_str) == Some("--search-stage") {
-        if let Err(error) = backend::stagebench::main(&bench_args) { eprintln!("{error}"); std::process::exit(2); }
+    walk = source / 'src/backend/searchwalk.rs'
+    entry = '    if args.get(1).map(String::as_str) == Some("--plugin-host") {'
+    walk_test = '#[cfg(test)]\npub(crate) fn walk('
+    stage = """    if args.get(1).map(String::as_str) == Some("--search-stage") {
+        if let Err(error) = backend::stagebench::main(&args) {
+            eprintln!("{error}");
+            std::process::exit(2);
+        }
         return;
     }
-''', 1))
-    walk = source / 'src/backend/searchwalk.rs'
-    walk.write_text(walk.read_text().replace('#[cfg(test)]\npub(crate) fn walk(', 'pub(crate) fn walk(', 1))
-    manifest = source / 'Cargo.toml'
-    manifest.write_text('''[package]
-name = "flea"
-version = "0.4.0"
-edition = "2021"
-[workspace]
-[dependencies]
-[features]
-flash-test-seam = []
-[profile.release]
-lto = true
-codegen-units = 1
-strip = true
-''')
-    lock = source / 'Cargo.lock'
-    lock.write_text('version = 4\n[[package]]\nname = "flea"\nversion = "0.4.0"\n')
-    target = root / 'candidate-target'
-    subprocess.run(['cargo', 'build', '--locked', '--release', '--manifest-path', str(manifest), '--target-dir', str(target)], check=True)
-    binary = target / 'release/flea'
-    identity = dict(commit=COMMIT, binary=str(binary), sha256=hashlib.sha256(binary.read_bytes()).hexdigest(),
-                    metrics_patch_sha256=hashlib.sha256(patch.read_bytes()).hexdigest(),
-                    stage_sha256=hashlib.sha256((HERE / 'stage.rs').read_bytes()).hexdigest())
-    (root / 'candidate.json').write_text(json.dumps(identity, indent=2) + '\n')
-    return identity
+
+"""
+    for path, anchor, replacement in [(main, entry, stage + entry), (walk, walk_test, 'pub(crate) fn walk(')]:
+        text = path.read_text()
+        if text.count(anchor) != 1:
+            raise ValueError(f'stage instrumentation anchor differs in {path}')
+        path.write_text(text.replace(anchor, replacement))
+
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('root', type=Path)
     parser.add_argument('--repo', type=Path, default=HERE.parents[1])
+    parser.add_argument('--candidate-rev', default='HEAD')
     args = parser.parse_args()
-    print(json.dumps(build(args.repo, args.root)))
+    print(json.dumps(build(args.repo, args.root, args.candidate_rev)))

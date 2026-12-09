@@ -1,4 +1,32 @@
 {
+  "cli_releases": {
+    "fd": {
+      "version": "10.5.2",
+      "release": "https://github.com/sharkdp/fd/releases/tag/v10.5.2"
+    },
+    "rg": {
+      "version": "16.0.0",
+      "release": "https://github.com/BurntSushi/ripgrep/releases/tag/16.0.0"
+    },
+    "fzf": {
+      "version": "0.75.0",
+      "release": "https://github.com/junegunn/fzf/releases/tag/v0.75.0"
+    }
+  },
+  "rivals": {
+    "fff": {
+      "version": "v0.9.6",
+      "commit": "00999514be020a3b5236131849c85206681cbf72"
+    },
+    "fsearch": {
+      "version": "0.3.2",
+      "commit": "4113a5bb44f2217ebba53658ba19a1efa764bf21"
+    },
+    "fsearch-nd": {
+      "version": "v0.2.2",
+      "commit": "4bc11cef48db33c45cff6578037cadb3a22bdd91"
+    }
+  },
   "tools/flea-searchbench/engine/presentation.py": {
     "source": "/home/gm/.t3/worktrees/flea-release/t3-59ba78a0/.superpowers/m9-bench-07/fb0/harness/presentation.py",
     "sha256": "c3d01104b6ca4de6e2d83346b2e87b74bd9b17bbf8c65658c488d39ca30a13de"

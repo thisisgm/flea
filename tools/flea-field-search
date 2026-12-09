@@ -9,7 +9,7 @@
   flea-field-search preflight                                   name every tool, socket and protocol file a run needs
   flea-field-search measure JSON                                run a plan: see measure()'s docstring for its JSON
 
-The method in one line: framecap stamps the presented frames, keys are stamped before the write, and the detector reads the first change after a key and the last change before a quiet gap; tests/search-calib.qml proves it.
+The method in one line: framecap stamps the presented frames, keys are stamped before the write, and the detector reads the first change after a key and the last change before a quiet gap; the native Wayland calibration client checks it.
 Sample input, one recorder line: "F 660389861257350 660389874933379 32 95 126 0 1919 40" (presentation ns, received ns, changed rows, first row, last row, first column, last column, ink rows).
 """
 import atexit
@@ -392,6 +392,22 @@ def build_recorder(workdir):
     if out.returncode != 0:
         raise RuntimeError(out.stderr.strip())
     return out.stdout.strip()
+
+
+def build_calibration_client(workdir):
+    protocols = os.path.join(os.environ.get("WAYLAND_PROTOCOLS", "/usr/share/wayland-protocols"), "stable")
+    sources = [os.path.join(HERE, "flea-search-calib.c")]
+    for name in ("xdg-shell", "presentation-time"):
+        xml = os.path.join(protocols, name, name + ".xml")
+        header = os.path.join(workdir, name + "-client-protocol.h")
+        source = os.path.join(workdir, name + "-protocol.c")
+        subprocess.run(["wayland-scanner", "client-header", xml, header], check=True)
+        subprocess.run(["wayland-scanner", "private-code", xml, source], check=True)
+        sources.append(source)
+    binary = os.path.join(workdir, "flea-search-calib")
+    subprocess.run(["gcc", "-O2", "-Wall", "-Wextra", "-Werror", "-I", workdir, *sources,
+                    "-lwayland-client", "-o", binary], check=True)
+    return binary
 
 
 # Pictures: a recorder dump (P6) as a PNG, with the regions drawn on it, for the evidence a number stands on.
@@ -1419,6 +1435,20 @@ def report(path):
                         elif col == "settled_ms" and (capped_a or capped_b):
                             out.append("self-pair %s vs %s L%d %s: capped, no spread" % (a, b, length, col))
             out.append("")
+    if groups:
+        out.extend(["### Query tail latency (ms)", "",
+                    "| fixture | mode | arm | L | clock | p50 | p90 | p95 | p99 |",
+                    "|---|---|---|---|---|---|---|---|---|"])
+        for (fixture, mode, arm, length), group in sorted(groups.items()):
+            for metric in ("first_ms", "settled_ms"):
+                if metric == "settled_ms" and ((mode == "filter" and arm in popup) or col_caps(group, metric)):
+                    continue
+                values = sorted(row[metric] for row in group if row.get(metric) is not None)
+                if values:
+                    tails = [values[(p * len(values) + 99) // 100 - 1] for p in (90, 95, 99)]
+                    out.append("| %s | %s | %s | %d | %s | %.2f | %.2f | %.2f | %.2f |" %
+                               (fixture, mode, arm, length, metric, statistics.median(values), *tails))
+        out.append("")
     out.extend(verdict_lines(groups, manifest))
     mem_rows = [r for r in rows if "mem_settled" in r]
     if mem_rows:
@@ -1562,14 +1592,11 @@ def calibrate_score_row(delay_ms, samples, swaps, floor, floor_share, frame_ms):
     return row
 
 
-def calibrate(delays, runs, keep=None):
+def calibrate(delays, runs):
     """A client that changes its results a known delay after a key; the method must read that delay back."""
     work = tempfile.mkdtemp(prefix="flea-calib-")
     rec_bin = build_recorder(os.path.join(work, "rec"))
-    shell_dir = os.path.join(work, "shell")
-    os.makedirs(shell_dir)
-    with open(os.path.join(REPO, "tests", "search-calib.qml")) as f, open(os.path.join(shell_dir, "shell.qml"), "w") as g:
-        g.write(f.read())
+    client_bin = build_calibration_client(work)
     keys = Keys()
     mon = monitor()
     frame_ms = 1000.0 / mon.get("refreshRate", 60.0)
@@ -1579,13 +1606,13 @@ def calibrate(delays, runs, keep=None):
         swaps = []
         spent = []
         for run in range(runs):
-            env = dict(ENV, CALIB_DELAY_MS=str(d), QT_FORCE_STDERR_LOGGING="1")
-            logf = open(os.path.join(work, "client-%d-%d.log" % (d, run)), "w")
-            client = subprocess.Popen(["qs", "-p", shell_dir, "-n"], env=env, stdout=logf, stderr=subprocess.STDOUT)
+            log_path = os.path.join(work, "client-%d-%d.log" % (d, run))
+            with open(log_path, "w") as logf:
+                client = subprocess.Popen([client_bin, str(d)], env=ENV, stdout=logf, stderr=subprocess.STDOUT)
             try:
                 win = window_by_pid({client.pid} | descendants(client.pid), 20)
                 if win is None:
-                    raise RuntimeError("the calibration window never mapped")
+                    raise RuntimeError("the calibration window never mapped, see " + log_path)
                 focus_window(win["address"])
                 park_cursor()
                 time.sleep(1.0)
@@ -1614,8 +1641,7 @@ def calibrate(delays, runs, keep=None):
                     raise RuntimeError("no result frame seen after the key (delay %d, run %d)" % (d, run))
                 samples.append((t_first - t_key) / MS)
                 spent.append(frames_before_result(frames, t_key, t_first))
-                logf.flush()
-                with open(os.path.join(work, "client-%d-%d.log" % (d, run))) as f:
+                with open(log_path) as f:
                     for line in f:
                         # Sample input, one client line: "CALIB swap key=12.3 swapped=45.6" (detector ms, client ms).
                         if "CALIB swap" in line:
@@ -1627,7 +1653,7 @@ def calibrate(delays, runs, keep=None):
                     client.wait(5)
                 except subprocess.TimeoutExpired:
                     client.kill()
-                logf.close()
+                    client.wait(5)
                 time.sleep(0.5)
         results.append((d, samples, swaps, spent))
     floor = statistics.median(results[0][1]) if results and results[0][0] == 0 else None
@@ -1857,6 +1883,7 @@ def selftest():
                                          detail=[], detail_snapshot=lambda: [])
 
         stubs = {"tempfile": types.SimpleNamespace(mkdtemp=lambda prefix: td), "build_recorder": lambda d: "rec",
+                 "build_calibration_client": lambda d: "native-calib",
                  "Keys": lambda: types.SimpleNamespace(chord=lambda *k: sent.append(k) or t_key),
                  "monitor": lambda: {"refreshRate": 120.0}, "window_by_pid": lambda pids, s: {"address": "0x1"},
                  "subprocess": types.SimpleNamespace(Popen=popen, STDOUT=subprocess.STDOUT,
@@ -2120,8 +2147,9 @@ def main(argv):
         return preflight()
     if cmd in ("selftest", "report"):
         return selftest() if cmd == "selftest" else report(argv[1])
-    if cmd == "calibrate":
-        require_qs("flea-field-search calibrate")
+    if cmd == "calibrate" and ("--qml" in argv[1:] or os.environ.get("FLEA_FRONTEND") == "qml"):
+        print("QML calibration is retired. Use native Wayland calibration.", file=sys.stderr)
+        return 2
     ENV = session_env()
     os.environ.update(ENV)
     if cmd == "measure":
@@ -2140,6 +2168,9 @@ def main(argv):
                 print("unknown option " + rest[0], file=sys.stderr)
                 return 2
             rest = rest[2:]
+        if not delays or delays[0] != 0 or any(d < 0 or d > 4000 for d in delays) or runs < 1:
+            print("Calibration needs a zero-delay control first, delays from 0 to 4000 ms, and positive runs.", file=sys.stderr)
+            return 2
         rep = calibrate(delays, runs)
         ok = all(r.get("within_one_frame", False) for r in rep["rows"])
         return 0 if ok else 1

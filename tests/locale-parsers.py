@@ -275,7 +275,7 @@ def main():
         launch = next(n for n in ast.walk(fn) if isinstance(n, ast.Call)
                       and ast.unparse(n.func) == "subprocess.Popen")
         env_expr = next((k.value for k in launch.keywords if k.arg == "env"), None)
-        namespace = {"env": inherited, "S": type("Session", (), {"ENV": inherited}),
+        namespace = {"env": inherited, "ENV": inherited, "S": type("Session", (), {"ENV": inherited}),
                      "delay": 0, "str": str, "dict": dict}
         actual_env = inherited if env_expr is None else eval(compile(ast.Expression(env_expr), tool, "eval"), namespace)
         result = subprocess.run(["/bin/bash", "-c", probe], env=actual_env, capture_output=True, text=True)

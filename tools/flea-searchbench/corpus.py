@@ -14,7 +14,7 @@ from fixtures import synthetic, inventory
 from contracts import identities
 
 DEFAULT_ROOT = Path('/home/gm/flea-work/bench-corpora')
-COMMIT = '0ebbcffae14609a3663c90db6d5f73c5e86c97a4'
+SOURCE_COMMIT = '0ebbcffae14609a3663c90db6d5f73c5e86c97a4'
 SOURCE_DIGEST = '13e5fe5a7904f9a5474d5fa915968d42070060d8741bc26a01423c05b3cefaa9'
 SOURCE_COUNT = 4902
 SOURCE_MANIFEST = HERE / 'source-manifest.json'
@@ -47,12 +47,12 @@ def checked_source(result, origin):
 
 
 def source_manifest(repo):
-    # A source archive has no Git history, so it reads COMMIT's inventory packaged beside this file.
+    # A source archive has no Git history, so it reads SOURCE_COMMIT's inventory packaged beside this file.
     if not (Path(repo) / '.git').exists():
         # Sample input: [["Cargo.lock", "f"], ["src", "d"], ["src/main.rs", "f"]]
         packaged = [tuple(item) for item in json.loads(SOURCE_MANIFEST.read_text())]
         return checked_source(packaged, SOURCE_MANIFEST)
-    records = subprocess.run(['git', '-C', str(repo), 'ls-tree', '-r', '-t', '-z', COMMIT],
+    records = subprocess.run(['git', '-C', str(repo), 'ls-tree', '-r', '-t', '-z', SOURCE_COMMIT],
                              check=True, capture_output=True).stdout.split(b'\0')
     result = []
     for record in filter(None, records):
@@ -62,7 +62,7 @@ def source_manifest(repo):
             continue
         result.append((os.fsdecode(name), 'd' if kind == b'tree' else 'f'))
     result.sort()
-    return checked_source(result, f'git ls-tree {COMMIT}')
+    return checked_source(result, f'git ls-tree {SOURCE_COMMIT}')
 
 
 def source_fixture(root, repo):
@@ -78,11 +78,11 @@ def source_fixture(root, repo):
             path.mkdir(parents=True, exist_ok=True)
         else:
             path.parent.mkdir(parents=True, exist_ok=True)
-            content = subprocess.run(['git', '-C', str(repo), 'show', COMMIT + ':' + rel],
+            content = subprocess.run(['git', '-C', str(repo), 'show', SOURCE_COMMIT + ':' + rel],
                                      check=True, capture_output=True).stdout
             with path.open('xb') as out:
                 out.write(content)
-    return fixture, tree, SOURCE_QUERIES, dict(inventory(tree), kind='flea-source', commit=COMMIT)
+    return fixture, tree, SOURCE_QUERIES, dict(inventory(tree), kind='flea-source', commit=SOURCE_COMMIT)
 
 
 def prepare(root, repo, labels):
