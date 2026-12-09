@@ -207,7 +207,10 @@ fn search_510_autofs_session_uses_refreshed_mounts_for_tags_and_patches() {
     assert!(retry.walking, "the stuck mount must leave tag rows unread for retry");
     assert!(retry.rows.is_empty());
     wait_landed(&rx, Duration::from_secs(10));
-    assert_eq!(query.re_answer_now().unwrap().rows, [("probe.txt".into(), false)]);
+    assert_eq!(
+        query.re_answer_now().unwrap().rows,
+        [("probe.txt".into(), false, false)]
+    );
 }
 
 #[test]

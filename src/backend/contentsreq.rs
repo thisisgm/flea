@@ -125,8 +125,12 @@ pub fn done(
             st.held = Held::Walk;
             st.listing = super::listing::Listing::new();
             let mut partial_reason = snapshot.partial.then_some("unreadable");
+            let rule_hidden = std::mem::take(&mut snapshot.rule_hidden);
             snapshot.matches.retain_mut(|hit| {
-                let Some(row) = st.listing.push_entry(&hit.path, false, false) else {
+                let Some(row) =
+                    st.listing
+                        .push_search_entry(&hit.path, false, rule_hidden.contains(&hit.row))
+                else {
                     partial_reason.get_or_insert(if hit.path.len() > usize::from(u16::MAX) {
                         "path-length"
                     } else {

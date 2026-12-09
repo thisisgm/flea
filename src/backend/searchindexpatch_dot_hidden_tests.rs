@@ -29,3 +29,30 @@ fn dot_hidden_subtree_refuses_a_queued_reset() {
     assert!(!index.reset_tree(d.path(), Path::new("sub"), false, "", None));
     assert_eq!(index.len(), 0);
 }
+
+#[test]
+fn dot_hidden_patch_updates_visible_flags_across_row_moves() {
+    let d = TestDir::new("search-dot-hidden-flags");
+    d.file("quiet.txt", "");
+    d.file("old.txt", "");
+    d.file(".hidden", "quiet.txt\n");
+    let mut index = Index::new();
+    assert!(index.patch_dir(d.path(), Path::new(""), true, ""));
+
+    let flag = |index: &Index, name: &str| {
+        (0..index.len())
+            .map(|row| index.result(row))
+            .find(|row| row.0 == name)
+            .unwrap()
+            .2
+    };
+    assert!(flag(&index, "quiet.txt"));
+    assert!(!flag(&index, "old.txt"));
+
+    std::fs::remove_file(d.join("old.txt")).unwrap();
+    d.file("new.txt", "");
+    d.file(".hidden", "new.txt\n");
+    assert!(index.patch_dir(d.path(), Path::new(""), true, ""));
+    assert!(!flag(&index, "quiet.txt"));
+    assert!(flag(&index, "new.txt"));
+}

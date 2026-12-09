@@ -41,7 +41,6 @@ pub(super) fn open_directory(
     };
     let options = crate::backend::searchread::ReadOptions {
         follow: dir == root,
-        show_hidden: hidden,
     };
     let read = match reader.read_classed(dir, class.clone(), options, !local_walk, probes, arm) {
         Ok(read) if read.skipped => return None,
@@ -60,12 +59,12 @@ pub(super) fn open_directory(
     let mut subdirs = Vec::new();
     let partial = read.partial;
     let watch_failed = read.watch_failed;
-    for (name, is_dir) in read.into_visible_entries(hidden) {
+    for (name, flags) in read.into_visible_entries(hidden) {
         // A symlink reports its own type, so a link to a directory is never descended.
-        if is_dir {
+        if flags.is_dir() {
             subdirs.push((dir.join(&name), Some(class.clone())));
         }
-        rows.push((name, is_dir));
+        rows.push((name, flags));
     }
     #[cfg(test)]
     crate::backend::searchwalkhold::hold_walk_if_due(

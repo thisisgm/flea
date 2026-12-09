@@ -1,6 +1,7 @@
 // The session snapshot stores basename ids and parents; paths exist only in caller scratch.
 use super::searchblocks::{display_len, Blocks};
 use super::searchnames::{Names, Refusal, EMPTY};
+use super::searchread::RowFlags;
 use std::cmp::Ordering as CmpOrdering;
 use std::collections::HashMap;
 #[cfg(test)]
@@ -23,7 +24,7 @@ pub(crate) struct Index {
     names: Names,
     blocks: Blocks,
     rows: Vec<Row>,
-    kinds: Vec<u8>,
+    flags: Vec<u8>,
     pub(crate) partial: Option<Refusal>,
     moves: Vec<(usize, usize)>,
     survivors: usize,
@@ -64,7 +65,7 @@ impl Index {
             names: Names::new(),
             blocks: Blocks::new(),
             rows: Vec::new(),
-            kinds: Vec::new(),
+            flags: Vec::new(),
             partial: None,
             moves: Vec::new(),
             survivors: 0,
@@ -117,7 +118,7 @@ impl Index {
             + self.names.bytes(allocated)
             + self.blocks.bytes(allocated)
             + count(self.rows.len(), self.rows.capacity()) * std::mem::size_of::<Row>()
-            + count(self.kinds.len(), self.kinds.capacity())
+            + count(self.flags.len(), self.flags.capacity())
             + count(self.moves.len(), self.moves.capacity()) * std::mem::size_of::<(usize, usize)>()
     }
 
@@ -164,7 +165,22 @@ impl Index {
     }
 
     pub(crate) fn is_dir(&self, row: usize) -> bool {
-        self.kinds[row / 8] & (1 << (row % 8)) != 0
+        self.row_flags(row).is_dir()
+    }
+
+    fn row_flags(&self, row: usize) -> RowFlags {
+        RowFlags((self.flags[row / 4] >> (2 * (row % 4))) & RowFlags::MASK)
+    }
+
+    fn set_flags(&mut self, row: usize, flags: RowFlags) {
+        let shift = 2 * (row % 4);
+        let packed = &mut self.flags[row / 4];
+        *packed = (*packed & !(RowFlags::MASK << shift)) | (flags.0 << shift);
+    }
+
+    pub(crate) fn result(&self, row: usize) -> super::searchreq::SearchRow {
+        let flags = self.row_flags(row);
+        (self.path(row), flags.is_dir(), flags.rule_hidden())
     }
 
     // The row's folder as a slot of a per-folder table: its directory block, or the last slot for the scope's top.
@@ -181,11 +197,16 @@ impl Index {
         self.blocks.len() + 1
     }
 
+    #[cfg(test)]
     pub(crate) fn push(&mut self, path: impl AsRef<OsStr>, is_dir: bool) -> bool {
+        self.push_path(path.as_ref().as_bytes(), RowFlags::new(is_dir, false))
+    }
+
+    fn push_path(&mut self, path: &[u8], flags: RowFlags) -> bool {
         if self.storage_refused() {
             return false;
         }
-        if let Err(reason) = self.try_push(path.as_ref().as_bytes(), is_dir) {
+        if let Err(reason) = self.try_push(path, flags) {
             self.mark_partial(reason);
             return false;
         }
@@ -206,12 +227,12 @@ impl Index {
     pub(crate) fn push_directory(
         &mut self,
         path: &OsStr,
-        entries: &[(std::ffi::OsString, bool)],
+        entries: &[(std::ffi::OsString, RowFlags)],
     ) -> bool {
         let result = (|| {
             let parent = self.parent(path.as_bytes())?;
-            for (name, is_dir) in entries {
-                self.push_name(parent, name.as_bytes(), *is_dir)?;
+            for (name, flags) in entries {
+                self.push_name(parent, name.as_bytes(), *flags)?;
             }
             Ok::<(), Refusal>(())
         })();
@@ -222,13 +243,13 @@ impl Index {
         true
     }
 
-    fn try_push(&mut self, path: &[u8], is_dir: bool) -> Result<(), Refusal> {
+    fn try_push(&mut self, path: &[u8], flags: RowFlags) -> Result<(), Refusal> {
         let (directory, name) = match path.iter().rposition(|&byte| byte == b'/') {
             Some(at) => (&path[..at], &path[at + 1..]),
             None => (&b""[..], path),
         };
         let parent = self.parent(directory)?;
-        self.push_name(parent, name, is_dir)
+        self.push_name(parent, name, flags)
     }
 
     // Exact wire names expand to at most four times the directory's lossy length or six times a leaf's raw length.
@@ -250,7 +271,7 @@ impl Index {
         bytes <= max
     }
 
-    fn push_name(&mut self, parent: u32, name: &[u8], is_dir: bool) -> Result<(), Refusal> {
+    fn push_name(&mut self, parent: u32, name: &[u8], flags: RowFlags) -> Result<(), Refusal> {
         #[cfg(test)]
         if self.rows.len() >= self.row_limit {
             return Err("capacity");
@@ -269,15 +290,11 @@ impl Index {
         }
         let name = self.names.intern(name)?;
         self.rows.try_reserve(1).map_err(|_| "allocation")?;
-        if row as usize / 8 == self.kinds.len() {
-            self.kinds.try_reserve(1).map_err(|_| "allocation")?;
+        if row as usize / 4 == self.flags.len() {
+            self.flags.try_reserve(1).map_err(|_| "allocation")?;
+            self.flags.push(0);
         }
-        if row as usize / 8 == self.kinds.len() {
-            self.kinds.push(0);
-        }
-        if is_dir {
-            self.kinds[row as usize / 8] |= 1 << (row % 8);
-        }
+        self.set_flags(row as usize, flags);
         let next = self.blocks.head(parent);
         self.rows.push(Row {
             name,
@@ -317,12 +334,8 @@ fn read_bounded(
     dir: &Path,
     body: &str,
     follow: bool,
-    show_hidden: bool,
 ) -> Result<Option<super::searchread::Directory>, crate::error::FleaError> {
-    let options = super::searchread::ReadOptions {
-        follow,
-        show_hidden,
-    };
+    let options = super::searchread::ReadOptions { follow };
     match super::searchread::bounded(dir, body, options)? {
         Ok(read) => Ok(Some(read)),
         Err(error) if matches!(error.raw_os_error(), Some(2 | 20 | 40)) => Ok(None),

@@ -51,7 +51,7 @@ fn tier(score: i32) -> usize {
 
 struct Reference {
     all: Vec<usize>,
-    order: Vec<(String, bool)>,
+    order: Vec<crate::backend::searchreq::SearchRow>,
     raw: Vec<i32>,
     bonus: Vec<i32>,
 }
@@ -77,7 +77,7 @@ fn reference(session: &Session, text: &str) -> Reference {
     else { pairs.sort_by(|a, b| rank_cmp(&index, &a.0, &b.0)); }
     Reference {
         all,
-        order: pairs.iter().map(|&((_, row), _)| (index.path(row), index.is_dir(row))).collect(),
+        order: pairs.iter().map(|&(hit, _)| index.result(hit.1)).collect(),
         raw: pairs.iter().map(|&(_, raw)| raw).collect(),
         bonus: pairs.iter().map(|&((ranked, _), raw)| if applied { ranked - raw * SCALE } else { 0 }).collect(),
     }
@@ -295,7 +295,7 @@ fn bound_case(dir: &str, groups: &[(&str, usize)], needle: &str) -> (usize, usiz
     let mut index = Index::new();
     for &(stem, count) in groups { for i in 0..count { index.push(format!("{stem}{i:04}.txt"), false); } }
     *session.index.lock().unwrap() = index;
-    let order = reference(&session, needle).order.into_iter().map(|(path, _)| path).collect();
+    let order = reference(&session, needle).order.into_iter().map(|row| row.0).collect();
     let (mut gen, mut seen) = (0, Seen::default());
     let (dp, pending) = check(&mut session, &mut gen, needle, CHUNK, &mut seen);
     (dp, pending, order)
@@ -338,7 +338,7 @@ fn search_head_moves_below_every_row_scored_under_the_window_floor() {
     let mut index = Index::new();
     for (stem, count) in [("a/r_e_d_", strong), ("a/rxxxx_exx_d_", weak)] { for i in 0..count { index.push(format!("{stem}{i:04}.txt"), false); } }
     *session.index.lock().unwrap() = index;
-    assert!(reference(&session, "red").order[..strong].iter().all(|(path, _)| path.starts_with("a/r_e_d_")), "every r_e_d_ row ranks above every rxxxx_exx_d_ row");
+    assert!(reference(&session, "red").order[..strong].iter().all(|row| row.0.starts_with("a/r_e_d_")), "every r_e_d_ row ranks above every rxxxx_exx_d_ row");
     session.query(1, "red", CHUNK).unwrap();
     assert_eq!(session.pending_rest.as_ref().map_or(0, |rest| rest.ranked.len()), strong - CHUNK, "only the r_e_d_ rows past the window wait ranked");
     let (mut gen, mut seen) = (1, Seen::default());
@@ -384,7 +384,7 @@ fn search_typo_rows_answer_only_a_query_no_basename_holds() {
     let (mut gen, mut seen) = (0, Seen::default());
     for (query, want) in [("flea", &["Flea-notes.md", "notes/flea.txt"][..]), ("frame", &["src/render_frame.rs"]), ("flae", &["notes/flea.txt", "fleet.txt"])] {
         check(&mut session, &mut gen, query, CHUNK, &mut seen);
-        let files: Vec<_> = reference(&session, query).order.into_iter().filter(|(_, dir)| !dir).map(|(path, _)| path).collect();
+        let files: Vec<_> = reference(&session, query).order.into_iter().filter(|row| !row.1).map(|row| row.0).collect();
         let typo = files.iter().filter(|path| !want.iter().any(|name| path.ends_with(name))).count();
         assert!(want.iter().all(|name| files.iter().any(|path| path.ends_with(name))), "{query:?} lists {want:?}: {files:?}");
         assert!(query == "flae" || typo == 0, "{query:?} lists no typo row beside its real hits: {files:?}");

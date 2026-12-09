@@ -156,8 +156,10 @@ impl Session {
         }
         #[cfg(test)]
         let phase_started = Instant::now();
-        let rows: Vec<(String, bool)> =
-            hits[..window].iter().map(|&(_, row)| (index.path(row), index.is_dir(row))).collect();
+        let rows = hits[..window]
+            .iter()
+            .map(|&(_, row)| index.result(row))
+            .collect();
         #[cfg(test)]
         { self.counters.phases.rows = phase_started.elapsed(); }
         let total = shown;

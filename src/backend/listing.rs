@@ -77,8 +77,22 @@ impl Listing {
     }
 
     // corner: u32 offsets cap the arena at 4 GiB of names, see AGENTS.md.
+    #[cfg(test)]
     pub fn push(&mut self, name: &str, is_dir: bool) {
         self.push_entry(name, is_dir, false);
+    }
+
+    pub(crate) fn push_search_entry(
+        &mut self,
+        name: &str,
+        is_dir: bool,
+        rule_hidden: bool,
+    ) -> Option<usize> {
+        let row = self.push_entry(name, is_dir, false)?;
+        if rule_hidden {
+            self.spans[row].mark_hidden();
+        }
+        Some(row)
     }
 
     // Returns the new row index if its name fits in the span and arena.

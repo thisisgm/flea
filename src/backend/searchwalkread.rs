@@ -145,10 +145,7 @@ impl<'a> Reader<'a> {
         force_bound: bool,
         probes: &WalkProbes,
     ) -> std::io::Result<Directory> {
-        let options = ReadOptions {
-            follow,
-            ..ReadOptions::default()
-        };
+        let options = ReadOptions { follow };
         self.read_classed(
             dir,
             self.remote_mount(dir),

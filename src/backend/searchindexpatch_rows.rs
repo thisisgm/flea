@@ -35,7 +35,7 @@ impl Index {
         if next != EMPTY {
             self.rows[next as usize].previous = previous;
         }
-        let kind = self.is_dir(last);
+        let flags = self.row_flags(last);
         self.rows.swap_remove(at);
         if at != last {
             let row = &self.rows[at];
@@ -48,14 +48,9 @@ impl Index {
             if next != EMPTY {
                 self.rows[next as usize].previous = at as u32;
             }
-            if kind {
-                self.kinds[at / 8] |= 1 << (at % 8);
-            } else {
-                self.kinds[at / 8] &= !(1 << (at % 8));
-            }
+            self.set_flags(at, flags);
         }
-        self.kinds[last / 8] &= !(1 << (last % 8));
-        self.kinds.truncate(self.rows.len().div_ceil(8));
+        self.flags.truncate(self.rows.len().div_ceil(4));
         self.moves.push((at, last));
     }
 
@@ -79,7 +74,7 @@ impl Index {
         }
         let mut next = Index::new();
         for row in 0..self.rows.len() {
-            if !next.push(OsStr::from_bytes(&self.raw(row)), self.is_dir(row)) {
+            if !next.push_path(&self.raw(row), self.row_flags(row)) {
                 self.mark_partial(next.partial.unwrap_or("allocation"));
                 return;
             }

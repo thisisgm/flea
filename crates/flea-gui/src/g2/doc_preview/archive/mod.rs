@@ -2,6 +2,8 @@
 //! frame has room for, each with its file or folder mark, and the "+ N more" line; a failed index draws one sentence.
 #[cfg(test)]
 mod ink_tests;
+#[cfg(test)]
+pub(crate) use ink_tests::capture_inks;
 
 use super::code::shape::{self, Elide};
 use super::code::Mark;
@@ -291,11 +293,22 @@ impl ArchiveView {
             #[cfg(test)]
             ink_tests::record(ink);
         };
-        let hidden_ink = || crate::palette::hidden_name_ink(p.muted, p.background);
+        let hidden_ink = |window: &Window| {
+            if self.column {
+                crate::window::glass::producers::listing_hidden_name(
+                    p.muted,
+                    p.background,
+                    window,
+                    cx,
+                )
+            } else {
+                crate::palette::hidden_name_ink(p.muted, p.background)
+            }
+        };
         if let Some((_, name)) = &frame.name {
             let height = m.name * 1.3;
             let ink = if self.hidden {
-                hidden_ink()
+                hidden_ink(window)
             } else {
                 p.foreground
             };
@@ -324,7 +337,11 @@ impl ArchiveView {
                 p.muted_frame,
                 cx,
             );
-            let ink = if entry.hidden { hidden_ink() } else { p.muted };
+            let ink = if entry.hidden {
+                hidden_ink(window)
+            } else {
+                p.muted
+            };
             text(&entry.text.1, left + glyph + px(m.gap), y, row, ink, window);
             y += row;
         }

@@ -365,3 +365,6 @@ fn columns_play_button_keeps_listing_keys_and_selection_retires_the_player(
     );
     assert_eq!(read(&shell, cx, "columnPlayerLoaded", &[]), "false");
 }
+
+#[path = "columns_preview_glass_tests.rs"]
+mod glass_tests;

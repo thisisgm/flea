@@ -79,7 +79,10 @@ fn names_query(f: &mut Fixture) {
         gen: 2,
         all: vec![0, 1, 2],
         typos: true,
-        rows: NAMES.iter().map(|name| ((*name).into(), false)).collect(),
+        rows: NAMES
+            .iter()
+            .map(|name| ((*name).into(), false, false))
+            .collect(),
         total: NAMES.len(),
         indexed: NAMES.len(),
         walking: false,

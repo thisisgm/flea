@@ -40,6 +40,7 @@ fn assert_oversized_name_is_skipped(name: String) {
 #[test]
 fn search_index_skips_oversized_paths_before_counting_rows() {
     use crate::backend::searchindex::Index;
+    use crate::backend::searchread::RowFlags;
     use std::ffi::{OsStr, OsString};
     use std::os::unix::ffi::OsStringExt;
 
@@ -52,6 +53,7 @@ fn search_index_skips_oversized_paths_before_counting_rows() {
         (OsString::from("z"), false),
     ];
 
+    let rows = rows.map(|(name, is_dir)| (name, RowFlags::new(is_dir, false)));
     assert!(index.push_directory(OsStr::new(&parent), &rows));
     assert_eq!(index.len(), 2);
     assert_eq!(index.path(0), format!("{parent}/ok"));

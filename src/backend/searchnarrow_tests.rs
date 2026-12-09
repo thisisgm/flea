@@ -157,8 +157,14 @@ fn search_q1_session_scores_only_previous_matches_on_admitted_extensions() {
                 let mut pairs: Vec<_> = full.iter().map(|&hit| (hit, hit.0)).collect();
                 family_oracle::order(&index, &mut pairs);
                 full = pairs.into_iter().map(|pair| pair.0).collect();
-            } else { full.sort_unstable_by(|a, b| rank_cmp(&index, a, b)); }
-            let head: Vec<_> = full.iter().take(16).map(|&(_, row)| (index.path(row), index.is_dir(row))).collect();
+            } else {
+                full.sort_unstable_by(|a, b| rank_cmp(&index, a, b));
+            }
+            let head: Vec<_> = full
+                .iter()
+                .take(16)
+                .map(|&(_, row)| index.result(row))
+                .collect();
             assert_eq!(answer.rows, head, "identical ranked head for {now:?}");
             assert_eq!(answer.total, full.len(), "identical recall for {now:?}");
             previous = session.last_matches.len();

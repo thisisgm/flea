@@ -266,7 +266,11 @@ impl Session {
     }
 
     // Ranks and materializes the next chunk past the adopted prefix; None when nothing is held.
-    pub(crate) fn take_rest_chunk(&mut self, end: usize, adopted: usize) -> Option<Vec<(String, bool)>> {
+    pub(crate) fn take_rest_chunk(
+        &mut self,
+        end: usize,
+        adopted: usize,
+    ) -> Option<Vec<super::searchreq::SearchRow>> {
         let held = self.pending_rest.as_ref()?.len();
         if held == 0 {
             self.pending_rest = None;

@@ -25,7 +25,12 @@ fn all(session: &mut Session, gen: &mut usize, query: &str, window: usize) -> (u
         rows.extend(next);
     }
     assert_eq!(rows.len(), total);
-    (total, rows)
+    (
+        total,
+        rows.into_iter()
+            .map(|(path, is_dir, _)| (path, is_dir))
+            .collect(),
+    )
 }
 
 #[test]

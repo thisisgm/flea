@@ -1,6 +1,6 @@
 use super::*;
 use crate::{list::bench::bench_typeface, palette::hidden_name_ink, row::marks::Mark as FileMark};
-use gpui::{rgb, AppContext, TestAppContext};
+use gpui::{AppContext, TestAppContext};
 use std::cell::RefCell;
 
 thread_local! {
@@ -15,13 +15,20 @@ pub(super) fn record(ink: Hsla) {
     });
 }
 
+pub(crate) fn capture_inks(draw: impl FnOnce()) -> Vec<Hsla> {
+    INKS.with_borrow_mut(|inks| *inks = Some(Vec::new()));
+    draw();
+    INKS.with_borrow_mut(|inks| inks.take().unwrap())
+}
+
 #[gpui::test]
 fn archive_hidden_heading_and_entries_use_the_archive_ground(cx: &mut TestAppContext) {
+    let theme = crate::palette::Theme::default();
     let palette = Palette {
-        background: rgb(0x202020).into(),
-        foreground: rgb(0xf0f0f0).into(),
-        muted: rgb(0xaaaaaa).into(),
-        muted_frame: rgb(0x888888).into(),
+        background: theme.surface,
+        foreground: theme.foreground,
+        muted: theme.muted,
+        muted_frame: theme.muted_frame,
     };
     let metrics = Metrics {
         inset: 14.,
@@ -65,9 +72,7 @@ fn archive_hidden_heading_and_entries_use_the_archive_ground(cx: &mut TestAppCon
         let inks = cx
             .update_window(window.into(), |_, window, cx| {
                 window.refresh();
-                INKS.with_borrow_mut(|inks| *inks = Some(Vec::new()));
-                window.draw(cx).clear(cx);
-                INKS.with_borrow_mut(|inks| inks.take().unwrap())
+                capture_inks(|| window.draw(cx).clear(cx))
             })
             .unwrap();
         assert_eq!(inks, [heading, palette.muted, quiet, palette.muted]);

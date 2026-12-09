@@ -150,7 +150,11 @@ fn selection_preview_name_ink_follows_the_selected_row(cx: &mut gpui::TestAppCon
                     );
                     let frame = preview.pending.as_ref().or(preview.drawn.as_ref()).unwrap();
                     assert_eq!(frame.kind == Kind::Multi, count == 2);
-                    assert_eq!(preview.name_ink(frame, &roles), expected, "{name}");
+                    assert_eq!(
+                        preview.name_ink(frame, &roles, window, cx),
+                        expected,
+                        "{name}"
+                    );
                 });
             }
         }

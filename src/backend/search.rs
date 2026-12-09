@@ -60,7 +60,7 @@ impl Search {
         // One bound for opendir, getdents and d_type together, so a dead server costs one deadline, never one per entry.
         let owned = dir.clone();
         let show_hidden = self.hidden;
-        let entries = match super::iomount::call(&dir, &body, "search", move || {
+        let (entries, hidden_names) = match super::iomount::call(&dir, &body, "search", move || {
             read_entries(&owned, show_hidden)
         }) {
             Ok(entries) => entries,
@@ -90,7 +90,13 @@ impl Search {
             // separator: "dwnhelp" reaches "downloads/helper.txt", see docs/protocol.md "search".
             if let Some(score) = self.fuzzy.score(&flea::bytename::display(&text)) {
                 // corner: skip rows and their scores when wire text exceeds 65,535 bytes or the arena would exceed u32::MAX bytes.
-                if listing.push_entry(&text, is_dir, false).is_some() {
+                let rule_hidden = hidden_names
+                    .as_ref()
+                    .is_some_and(|names| names.contains(raw.as_bytes()));
+                if listing
+                    .push_search_entry(&text, is_dir, rule_hidden)
+                    .is_some()
+                {
                     self.scores.push(score);
                 }
             }
@@ -156,26 +162,33 @@ pub(crate) fn names_carry(have: &[String], tags: &[String]) -> bool {
 
 // One directory as (name, is_dir) pairs, the name as the kernel spelled it; d_type is free and answers is_dir with no stat.
 // Sample input: a directory holding "a.txt" and a "sub" directory.
-fn read_entries(dir: &Path, show_hidden: bool) -> Vec<(std::ffi::OsString, bool)> {
+type DirectoryEntries = (
+    Vec<(std::ffi::OsString, bool)>,
+    Option<std::collections::HashSet<Vec<u8>>>,
+);
+
+fn read_entries(dir: &Path, show_hidden: bool) -> DirectoryEntries {
     // corner: an unreadable directory answers empty in silence, as scan.rs's phase one skips an unreadable entry.
     let mut out = Vec::new();
     let Ok(rd) = std::fs::read_dir(dir) else {
-        return out;
+        return (out, None);
     };
+    let mut has_dot_hidden = false;
     for entry in rd.flatten() {
+        let name = entry.file_name();
+        has_dot_hidden |= name == super::scan::dot_hidden::NAME;
         let is_dir = entry.file_type().map(|kind| kind.is_dir()).unwrap_or(false);
-        out.push((entry.file_name(), is_dir));
+        out.push((name, is_dir));
     }
-    if !show_hidden
-        && out
-            .iter()
-            .any(|(name, _)| name == super::scan::dot_hidden::NAME)
-    {
-        if let Some(hidden_names) = super::scan::dot_hidden::read(dir) {
-            out.retain(|(name, _)| !hidden_names.contains(name.as_bytes()));
+    let hidden_names = has_dot_hidden
+        .then(|| super::scan::dot_hidden::read(dir))
+        .flatten();
+    if !show_hidden {
+        if let Some(names) = &hidden_names {
+            out.retain(|(name, _)| !names.contains(name.as_bytes()));
         }
     }
-    out
+    (out, hidden_names)
 }
 
 #[cfg(test)]

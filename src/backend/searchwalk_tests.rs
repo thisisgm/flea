@@ -74,7 +74,11 @@ fn a_cancelled_walk_that_lands_keeps_every_row_id() {
     release.send(()).expect("the parked walk takes its release");
     wait_walk_landed(&walked_rx, &s, Duration::from_secs(30), |_| false);
     let narrowed = s.query(2, "bench-1", 100).expect("generation 2 answers");
-    let mut names: Vec<String> = narrowed.rows.iter().map(|(path, _)| path.clone()).collect();
+    let mut names: Vec<String> = narrowed
+        .rows
+        .iter()
+        .map(|(path, _, _)| path.clone())
+        .collect();
     names.sort();
     assert_eq!(names, bench_one_matches(), "the held matches still name the same rows after the walk lands");
 }

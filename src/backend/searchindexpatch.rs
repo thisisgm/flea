@@ -81,7 +81,7 @@ impl Index {
                 self.mark_partial("watch_failed");
             }
         }
-        let Ok(listing) = read_bounded(&dir, body, rel.as_os_str().is_empty(), hidden) else {
+        let Ok(listing) = read_bounded(&dir, body, rel.as_os_str().is_empty()) else {
             self.mark_partial("unreadable");
             return false;
         };
@@ -111,10 +111,10 @@ impl Index {
             return true;
         };
         let mut wanted = HashMap::new();
-        for (name, kind) in listing.into_visible_entries(hidden) {
+        for (name, flags) in listing.into_visible_entries(hidden) {
             match self.names.intern(name.as_bytes()) {
                 Ok(name) => {
-                    wanted.insert(name, kind);
+                    wanted.insert(name, flags);
                 }
                 Err(reason) => {
                     self.mark_partial(reason);
@@ -126,7 +126,9 @@ impl Index {
         let mut removed_trees = Vec::new();
         while row != EMPTY {
             let entry = &self.rows[row as usize];
-            if self.is_dir(row as usize) && wanted.get(&entry.name) != Some(&true) {
+            if self.is_dir(row as usize)
+                && !wanted.get(&entry.name).is_some_and(|flags| flags.is_dir())
+            {
                 removed_trees.push(entry.name);
             }
             row = entry.next;
@@ -146,7 +148,11 @@ impl Index {
                 .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             let entry = &self.rows[row as usize];
             let (name, next) = (entry.name, entry.next);
-            if wanted.get(&name) == Some(&self.is_dir(row as usize)) {
+            if let Some(&flags) = wanted
+                .get(&name)
+                .filter(|flags| flags.is_dir() == self.is_dir(row as usize))
+            {
+                self.set_flags(row as usize, flags);
                 wanted.remove(&name);
                 row = next;
             } else {
@@ -159,13 +165,13 @@ impl Index {
         }
         self.survivors = self.rows.len();
         let mut added_dirs = Vec::new();
-        for (name, is_dir) in wanted {
+        for (name, flags) in wanted {
             let bytes = self.names.get(name).to_vec();
-            if let Err(reason) = self.push_name(parent, &bytes, is_dir) {
+            if let Err(reason) = self.push_name(parent, &bytes, flags) {
                 self.mark_partial(reason);
                 break;
             }
-            if is_dir {
+            if flags.is_dir() {
                 added_dirs.push(
                     rel.join(OsStr::from_bytes(&bytes))
                         .as_os_str()
@@ -198,21 +204,20 @@ impl Index {
                     self.mark_partial("watch_failed");
                 }
             }
-            let entries =
-                match read_bounded(&root.join(rel), body, rel.as_os_str().is_empty(), hidden) {
-                    Ok(Some(entries)) => entries,
-                    // The walk's rule: a local directory gone since its parent was read is not unreadable, and the parent's watch reports it.
-                    Ok(None)
-                        if !rel.as_os_str().is_empty()
-                            && !super::super::iomount::is_remote(&root.join(rel), body) =>
-                    {
-                        continue
-                    }
-                    _ => {
-                        self.mark_partial("unreadable");
-                        continue;
-                    }
-                };
+            let entries = match read_bounded(&root.join(rel), body, rel.as_os_str().is_empty()) {
+                Ok(Some(entries)) => entries,
+                // The walk's rule: a local directory gone since its parent was read is not unreadable, and the parent's watch reports it.
+                Ok(None)
+                    if !rel.as_os_str().is_empty()
+                        && !super::super::iomount::is_remote(&root.join(rel), body) =>
+                {
+                    continue
+                }
+                _ => {
+                    self.mark_partial("unreadable");
+                    continue;
+                }
+            };
             if let Some(reason) = entries.partial {
                 self.mark_partial(reason);
             }
@@ -220,8 +225,8 @@ impl Index {
             if !self.push_directory(rel.as_os_str(), &entries) {
                 return;
             }
-            for (name, is_dir) in entries {
-                if is_dir {
+            for (name, flags) in entries {
+                if flags.is_dir() {
                     pending.push(rel.join(name).as_os_str().as_bytes().to_vec());
                 }
             }

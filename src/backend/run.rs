@@ -912,8 +912,8 @@ pub(crate) fn extend_search_listing(st: &mut State, end: usize) -> bool {
     }
     match st.search_session.as_mut().and_then(|session| session.take_rest_chunk(end, adopted)) {
         Some(rows) if !rows.is_empty() => {
-            for (path, is_dir) in &rows {
-                st.listing.push(path, *is_dir);
+            for (path, is_dir, rule_hidden) in &rows {
+                st.listing.push_search_entry(path, *is_dir, *rule_hidden);
             }
             true
         }
