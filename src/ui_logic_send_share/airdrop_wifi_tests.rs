@@ -311,6 +311,19 @@ fn a_cut_before_the_first_poll_runs_nothing_and_owes_every_connection() {
 }
 
 #[test]
+fn a_cut_after_a_failed_up_owes_the_connection_without_retrying() {
+    let nm = Nm::new(&[], vec![refused(), ok("")]);
+    let failed = restore_until(
+        &[home()],
+        &mut |argv| nm.run(argv),
+        &mut |_| {},
+        &mut || nm.ups() > 0,
+    );
+    assert_eq!(failed, [(home(), CUT_SHORT.to_string())]);
+    assert_eq!(nm.ups(), 1);
+}
+
+#[test]
 fn a_carried_connection_round_trips_and_merges_once_ahead_of_the_new_note() {
     let other = Connection {
         uuid: "0e1c2b3a-4d5e-6f70-8192-a3b4c5d6e7f8".into(),

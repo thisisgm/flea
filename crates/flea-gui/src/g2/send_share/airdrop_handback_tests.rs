@@ -1,7 +1,10 @@
 use super::*;
 use std::fs;
 use std::os::unix::ffi::OsStringExt;
-use std::process::Output;
+use std::process::{Child, Output};
+
+#[path = "airdrop_recover_tests.rs"]
+mod recovery;
 
 const HOME: &str = "8d2c9f8e-1b4f-4d47-9a45-3b0c2a6f1e10";
 const BODY: &str = "Wi-Fi did not reconnect.";
@@ -138,21 +141,6 @@ fn a_cut_when_recovery_cannot_start_finishes_giving_wifi_back() {
 }
 
 #[test]
-fn a_cut_carries_owed_wifi_into_the_next_lease() {
-    let fixture = Fixture::new();
-    fixture.cut_requested(Some(&fixture.0));
-    assert_eq!(
-        fs::read_to_string(fixture.path(CARRY_FILE)).unwrap(),
-        format!("{HOME} wlp3s0\n")
-    );
-    assert_eq!(fs::read_to_string(fixture.path("active")).unwrap(), "");
-    let next = fixture.run("next", Some(&fixture.0));
-    assert!(next.status.success(), "{next:?}");
-    fixture.assert_restored();
-    assert!(!fixture.path(CARRY_FILE).exists());
-}
-
-#[test]
 fn a_cut_with_no_replacement_restores_wifi_after_the_parent_has_exited() {
     let fixture = Fixture::new();
     let output = fixture
@@ -185,21 +173,55 @@ fn receiving_on_then_off_restores_the_cancelled_replacements_carry() {
     let Act::Start(Proc::Radio, generation, _) = requests[0] else {
         panic!("expected the first radio");
     };
-    air.turn_off();
-    let again = air.turn_on("/downloads", &i18n, &Seen::default());
-    assert!(again.contains(&Act::CutShort));
+    fixture.executable(
+        "owly",
+        r#"#!/bin/sh
+: > "$FLEA_TEST_HANDBACK_ROOT/active"
+: > "$FLEA_TEST_HANDBACK_ROOT/radio-started"
+exec sleep 15
+"#,
+    );
     let mut original = fixture
-        .command("cut", Some(&fixture.0))
+        .command("original", Some(&fixture.0))
         .stdout(Stdio::piped())
         .spawn()
         .unwrap();
+    let started = fixture.wait_for("radio-started");
     air.turn_off();
-    assert!(original.wait().unwrap().success());
-    assert!(air.ended(Proc::Radio, generation, 0, 0, &i18n).is_empty());
-    // The detached recovery inherits stdout, so EOF marks the end of its restore.
-    std::io::copy(&mut original.stdout.take().unwrap(), &mut std::io::sink()).unwrap();
+    let again = air.turn_on("/downloads", &i18n, &Seen::default());
+    if started && again.contains(&Act::CutShort) {
+        send_signal(&original, SIGUSR1);
+    }
+    let off = air.turn_off();
+    if started && off.contains(&Act::Stop(Proc::Radio)) {
+        send_signal(&original, SIGTERM);
+    } else {
+        original.kill().unwrap();
+    }
+    let status = original.wait().unwrap();
+    drain_recovery(&mut original);
+    assert!(started);
+    assert!(again.contains(&Act::CutShort));
+    assert!(off.contains(&Act::Stop(Proc::Radio)));
+    let code = status.code().unwrap();
+    assert_eq!(code, SIGNAL_EXIT_BASE + SIGTERM);
+    assert!(air
+        .ended(Proc::Radio, generation, code, 0, &i18n)
+        .is_empty());
     fixture.assert_restored();
+    assert_eq!(fixture.up_modes(), "recover\n");
     assert!(!fixture.path(CARRY_FILE).exists());
+}
+
+fn send_signal(child: &Child, signal: i32) {
+    let pid = i32::try_from(child.id()).unwrap();
+    // SAFETY: the child is still unreaped, so its PID cannot have been reused.
+    assert_eq!(unsafe { kill(pid, signal) }, 0);
+}
+
+fn drain_recovery(child: &mut Child) {
+    // The detached recovery inherits stdout, so EOF marks the end of its restore.
+    io::copy(&mut child.stdout.take().unwrap(), &mut io::sink()).unwrap();
 }
 
 // Each handback gets its own signal handlers and command lookup in a subprocess.
@@ -213,7 +235,7 @@ fn dispatch_child() {
         "recover" => words(&[RECOVER, BODY]),
         "whole" => words(&[FLAG, BODY, "--", "/bin/sh", "-c", "exit 23"]),
         "warns" => words(&[FLAG, BODY, "--", "warns"]),
-        "cut" => words(&[FLAG, BODY, "--", "owly"]),
+        "cut" | "original" => words(&[FLAG, BODY, "--", "owly"]),
         "next" => words(&[FLAG, BODY, "--", "/bin/true"]),
         _ => panic!("unknown handback mode: {mode}"),
     };
@@ -247,6 +269,14 @@ impl Fixture {
 case "$*" in
 *"connection show --active") cat "$FLEA_TEST_HANDBACK_ROOT/active" ;;
 *"connection up uuid "*)
+    printf '%s\n' "$FLEA_TEST_HANDBACK_MODE" >> "$FLEA_TEST_HANDBACK_ROOT/up-modes"
+    if [ "$FLEA_TEST_HANDBACK_MODE" = recover ] && [ -e "$FLEA_TEST_HANDBACK_ROOT/cut-in-recovery" ]; then
+        : > "$FLEA_TEST_HANDBACK_ROOT/recovery-up-started"
+        for _ in $(seq 500); do
+            [ -e "$FLEA_TEST_HANDBACK_ROOT/flea-airdrop-wifi-want" ] && exit 4
+            sleep 0.01
+        done
+    fi
     [ -e "$FLEA_TEST_HANDBACK_ROOT/refuse" ] && exit 4
     cp "$FLEA_TEST_HANDBACK_ROOT/up" "$FLEA_TEST_HANDBACK_ROOT/active" ;;
 *) exit 2 ;;
@@ -268,16 +298,21 @@ printf '%s\n' "$last" >> "$FLEA_TEST_HANDBACK_ROOT/notice"
 printf '42\n'
 "#,
         );
-        fixture.executable(
+        fixture.recovery_script("");
+        fixture
+    }
+
+    fn recovery_script(&self, before: &str) {
+        self.executable(
             "recover",
             &format!(
                 r#"#!/bin/sh
+{before}
 export {CHILD_MODE}=recover
 exec "$FLEA_TEST_HANDBACK_EXE" --exact {CHILD_TEST} --nocapture
 "#
             ),
         );
-        fixture
     }
 
     fn path(&self, name: &str) -> PathBuf {
@@ -313,6 +348,22 @@ exec "$FLEA_TEST_HANDBACK_EXE" --exact {CHILD_TEST} --nocapture
     fn cut_requested(&self, runtime: Option<&Path>) {
         let output = self.run("cut", runtime);
         assert!(output.status.success(), "{output:?}");
+    }
+
+    fn wait_for(&self, name: &str) -> bool {
+        let path = self.path(name);
+        let deadline = std::time::Instant::now() + Duration::from_secs(15);
+        while !path.exists() {
+            if std::time::Instant::now() >= deadline {
+                return false;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        true
+    }
+
+    fn up_modes(&self) -> String {
+        fs::read_to_string(self.path("up-modes")).unwrap()
     }
 
     fn assert_restored(&self) {

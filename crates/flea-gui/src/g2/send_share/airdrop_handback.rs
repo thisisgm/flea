@@ -1,9 +1,8 @@
 //! Runs the AirDrop radio, restores Wi-Fi after owly exits, and can finish after the window closes.
 use flea::ui_logic_send_share::{airdrop_ask, airdrop_wifi};
 use std::fs::{self, File, OpenOptions};
-use std::io::{self, BufRead, BufReader, Read, Seek, Write};
-use std::os::fd::AsFd;
-use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
+use std::io::{self, BufRead, BufReader, Read, Write};
+use std::os::unix::fs::OpenOptionsExt;
 use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -24,8 +23,11 @@ const CARD_FILE: &str = "flea-airdrop-wifi-card";
 const SIGUSR1: i32 = 10;
 const CARRY_FILE: &str = "flea-airdrop-wifi-carry";
 const HANDBACK_LOCK: &str = "flea-airdrop-wifi-lock";
-// A replacement starts as soon as the old run exits. Give it time to take the carry before recovering it.
-const RECOVERY_DELAY: Duration = Duration::from_secs(5);
+const WANT_FILE: &str = "flea-airdrop-wifi-want";
+const CARRY_FRESH: Duration = Duration::from_secs(60);
+#[path = "airdrop_recover.rs"]
+mod recovery;
+use recovery::{recover, recovery_error};
 
 // owly's pid while it runs; a stop that comes before owly does waits in PENDING and ends the run before it starts.
 static CHILD: AtomicI32 = AtomicI32::new(0);
@@ -77,7 +79,10 @@ fn dispatch_with(words: &[String], exe: &Path) -> Option<i32> {
             recover(body);
             Some(0)
         }
-        [flag, ..] if flag == RECOVER => Some(2),
+        [flag, ..] if flag == RECOVER => {
+            let _ = writeln!(io::stderr(), "flea-gui: {RECOVER} takes BODY");
+            Some(2)
+        }
         [flag, ..] if flag == FLAG => {
             let _ = writeln!(
                 std::io::stderr(),
@@ -102,7 +107,11 @@ fn run(body: &str, radio: &[String], exe: &Path) -> i32 {
     unsafe { signal(SIGUSR1, on_cut as *const () as usize) };
     let runtime = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from);
     // Keep starts and delayed restores serialized even after the window releases its radio lock.
-    let locked = runtime.as_deref().and_then(|dir| handback_lock(dir).ok());
+    let locked = runtime.as_deref().and_then(|dir| {
+        let _want =
+            Want::mark(dir).inspect_err(|error| recovery_error("mark replacement waiting", error));
+        handback_lock(dir).ok()
+    });
     let card = runtime.as_ref().map(|dir| dir.join(CARD_FILE));
     let carry = runtime
         .as_ref()
@@ -144,13 +153,59 @@ fn handback_lock(runtime: &Path) -> io::Result<File> {
     Ok(file)
 }
 
+struct Want(PathBuf);
+
+impl Want {
+    fn mark(runtime: &Path) -> io::Result<Self> {
+        let path = runtime.join(WANT_FILE);
+        OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .mode(0o600)
+            .open(&path)?;
+        Ok(Self(path))
+    }
+}
+
+impl Drop for Want {
+    fn drop(&mut self) {
+        let _ = fs::remove_file(&self.0);
+    }
+}
+
 // Read once under the handback lock, held by either the replacement or the recovery process.
 fn take_carry(path: &Path) -> Vec<airdrop_wifi::Connection> {
-    let Ok(text) = fs::read_to_string(path) else {
+    let Ok(mut ticket) = File::open(path) else {
         return Vec::new();
     };
     let _ = fs::remove_file(path);
-    airdrop_wifi::carried(&text)
+    let fresh = ticket
+        .metadata()
+        .and_then(|meta| meta.modified())
+        .ok()
+        .and_then(|modified| modified.elapsed().ok())
+        .is_some_and(|age| age < CARRY_FRESH);
+    let mut text = String::new();
+    if fresh && ticket.read_to_string(&mut text).is_ok() {
+        airdrop_wifi::carried(&text)
+    } else {
+        Vec::new()
+    }
+}
+
+fn write_carry(path: &Path, owed: &[airdrop_wifi::Connection]) -> io::Result<File> {
+    let mut ticket = OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(path)?;
+    if let Err(error) = ticket.write_all(airdrop_wifi::carry_text(owed).as_bytes()) {
+        let _ = fs::remove_file(path);
+        return Err(error);
+    }
+    Ok(ticket)
 }
 
 // The recovery process holds this inode alive, so it can distinguish its carry from any later lease's.
@@ -160,65 +215,17 @@ fn leave_carry(
     body: &str,
     exe: &Path,
 ) -> io::Result<()> {
-    let mut ticket = OpenOptions::new()
-        .read(true)
-        .write(true)
-        .create_new(true)
-        .mode(0o600)
-        .open(path)?;
-    let started = ticket
-        .write_all(airdrop_wifi::carry_text(owed).as_bytes())
-        .and_then(|()| {
-            Command::new(exe)
-                .args([RECOVER, body])
-                .process_group(0)
-                .stdin(Stdio::from(ticket))
-                .stderr(Stdio::null())
-                .spawn()
-        });
+    let ticket = write_carry(path, owed)?;
+    let started = Command::new(exe)
+        .args([RECOVER, body])
+        .process_group(0)
+        .stdin(Stdio::from(ticket))
+        .stderr(Stdio::null())
+        .spawn();
     if started.is_err() {
         let _ = fs::remove_file(path);
     }
     started.map(|_| ())
-}
-
-fn recover(body: &str) {
-    let Some(runtime) = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from) else {
-        return;
-    };
-    let Ok(ticket) = io::stdin().as_fd().try_clone_to_owned() else {
-        return;
-    };
-    let mut ticket = File::from(ticket);
-    let Ok(identity) = ticket.metadata() else {
-        return;
-    };
-    let carry = runtime.join(CARRY_FILE);
-    let unclaimed = || {
-        fs::metadata(&carry)
-            .is_ok_and(|meta| (meta.dev(), meta.ino()) == (identity.dev(), identity.ino()))
-    };
-    std::thread::sleep(RECOVERY_DELAY);
-    if !unclaimed() {
-        return;
-    }
-    let Ok(_locked) = handback_lock(&runtime) else {
-        return;
-    };
-    let mut text = String::new();
-    if unclaimed()
-        && ticket
-            .rewind()
-            .and_then(|()| ticket.read_to_string(&mut text))
-            .is_ok()
-    {
-        let _ = fs::remove_file(carry);
-        finish_restore(
-            &airdrop_wifi::carried(&text),
-            body,
-            Some(&runtime.join(CARD_FILE)),
-        );
-    }
 }
 
 fn finish_restore(owed: &[airdrop_wifi::Connection], body: &str, card: Option<&Path>) {
