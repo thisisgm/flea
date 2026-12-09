@@ -1,8 +1,8 @@
 // One buffer plus a span each, see AGENTS.md "Why the listing is an arena".
+use super::scan::{S_IFMT, S_IFREG};
 use std::collections::HashMap;
 use std::path::{Component, Path, PathBuf};
 use std::sync::OnceLock;
-use super::scan::{S_IFMT, S_IFREG};
 
 // One gio row's figures in 24 bytes, keyed by its span's name offset, which every sort carries along.
 #[derive(Clone, Copy, Debug)]
@@ -55,8 +55,16 @@ impl Listing {
 
     // A result list sized to its rows: a short answer's arena stays under the mmap threshold, so it costs no mmap.
     pub fn with_reserve(names: usize, rows: usize) -> Listing {
-        Listing { outline_open: Default::default(), outline_watches: Vec::new(), names: String::with_capacity(names), spans: Vec::with_capacity(rows),
-            gio_meta: Vec::new(), gio_targets: Vec::new(), base_dev: 0, thread_hint: OnceLock::new() }
+        Listing {
+            outline_open: Default::default(),
+            outline_watches: Vec::new(),
+            names: String::with_capacity(names),
+            spans: Vec::with_capacity(rows),
+            gio_meta: Vec::new(),
+            gio_targets: Vec::new(),
+            base_dev: 0,
+            thread_hint: OnceLock::new(),
+        }
     }
 
     // corner: u32 offsets cap the arena at 4 GiB of names, see AGENTS.md.
@@ -106,18 +114,29 @@ impl Listing {
     // A cached gio row by its listing index: the span's offset binary searched in build order.
     pub fn gio_for(&self, i: usize) -> Option<&GioMeta> {
         let off = self.spans.get(i)?.off;
-        self.gio_meta.binary_search_by_key(&off, |m| m.name_off).ok().map(|at| &self.gio_meta[at])
+        self.gio_meta
+            .binary_search_by_key(&off, |m| m.name_off)
+            .ok()
+            .map(|at| &self.gio_meta[at])
     }
 
     // A cached symlink's target by the same offset; empty for every other row.
     pub fn gio_target(&self, name_off: u32) -> &str {
-        self.gio_targets.binary_search_by_key(&name_off, |t| t.name_off).ok().map(|at| self.gio_targets[at].target.as_str()).unwrap_or("")
+        self.gio_targets
+            .binary_search_by_key(&name_off, |t| t.name_off)
+            .ok()
+            .map(|at| self.gio_targets[at].target.as_str())
+            .unwrap_or("")
     }
 
     // The first row that is a plain file, never a folder, symlink or special file a gvfs row names by its mode.
     pub fn first_plain_file(&self) -> Option<&str> {
         (0..self.len())
-            .find(|&i| !self.spans[i].is_dir && !self.spans[i].is_symlink && self.gio_for(i).is_none_or(|m| m.mode & S_IFMT == S_IFREG))
+            .find(|&i| {
+                !self.spans[i].is_dir
+                    && !self.spans[i].is_symlink
+                    && self.gio_for(i).is_none_or(|m| m.mode & S_IFMT == S_IFREG)
+            })
             .map(|i| self.name(i))
     }
 
@@ -135,18 +154,28 @@ impl Listing {
     // Sample input: on 668 rows with first 330, "/d/north-300.txt" at row 667 answers 338 and a name at row 167 answers 0.
     pub fn first_start(&self, base: &Path, select: Option<&str>, first: usize) -> usize {
         match select.and_then(|path| self.index_of(base, Path::new(path))) {
-            Some(at) if first > 0 && at >= first => at.saturating_sub(first / 2).min(self.len() - first),
+            Some(at) if first > 0 && at >= first => {
+                at.saturating_sub(first / 2).min(self.len() - first)
+            }
             _ => 0,
         }
     }
 
     pub fn indices_of<'a>(&self, base: &Path, paths: &'a [String]) -> Vec<(&'a str, usize)> {
-        let mut wanted: HashMap<std::borrow::Cow<'a, str>, &str> = paths.iter().filter_map(|path|
-            relative_name(base, Path::new(path)).map(|name| (name, path.as_str()))).collect();
+        let mut wanted: HashMap<std::borrow::Cow<'a, str>, &str> = paths
+            .iter()
+            .filter_map(|path| {
+                relative_name(base, Path::new(path)).map(|name| (name, path.as_str()))
+            })
+            .collect();
         let mut found = Vec::new();
         for index in 0..self.len() {
-            if let Some(path) = wanted.remove(self.name(index)) { found.push((path, index)); }
-            if wanted.is_empty() { break; }
+            if let Some(path) = wanted.remove(self.name(index)) {
+                found.push((path, index));
+            }
+            if wanted.is_empty() {
+                break;
+            }
         }
         found
     }
@@ -188,7 +217,9 @@ impl Listing {
     // Cached per listing, and only a slow pass asks: one stat of the folder and one mountinfo read, never a statfs.
     pub fn threaded_cached(&self, base: &Path) -> bool {
         *self.thread_hint.get_or_init(|| {
-            let dev = std::fs::metadata(base).map(|m| std::os::unix::fs::MetadataExt::dev(&m)).unwrap_or(0);
+            let dev = std::fs::metadata(base)
+                .map(|m| std::os::unix::fs::MetadataExt::dev(&m))
+                .unwrap_or(0);
             let body = std::fs::read_to_string("/proc/self/mountinfo").unwrap_or_default();
             decide(dev, &body)
         })
@@ -202,8 +233,9 @@ impl Listing {
 
 // Added plus removed names between two listings of one path, so a reload names rows changed rather than net delta.
 pub fn changed_count(old: &Listing, new: &Listing) -> usize {
+    use foldhash::quality::RandomState;
     use std::collections::HashSet;
-    let mut missing: HashSet<&str> = HashSet::with_capacity(old.len());
+    let mut missing = HashSet::with_capacity_and_hasher(old.len(), RandomState::default());
     for i in 0..old.len() {
         missing.insert(old.name(i));
     }

@@ -1,9 +1,13 @@
 use super::dot_hidden;
 use crate::backend::listing::Listing;
 use crate::error::{from_io, FleaError};
-use std::ffi::{c_char, c_int, CString};
-use std::fs;
-use std::os::unix::{ffi::OsStrExt, fs::MetadataExt};
+use crate::oflags::O_DIRECTORY;
+use std::ffi::{c_char, c_int, c_void, CStr, CString};
+use std::fs::File;
+use std::io;
+use std::os::fd::{AsRawFd, FromRawFd, RawFd};
+use std::os::unix::ffi::OsStrExt;
+use std::path::Path;
 
 // d_type values from dirent.h: unknown 0, dir 4, link 10; only these decide the listing.
 const DT_UNKNOWN: u8 = 0;
@@ -45,127 +49,118 @@ fn dir_from_dtype_resolved(dtype: u8, mode: Option<u32>) -> (bool, bool) {
     }
 }
 
-// Sample input: code 5 answers Err, code 0 answers Ok; scan_raw returns exactly this.
+// Like readdir, a directory unlinked while held reaches EOF. Other read errors fail the scan.
 fn finish_raw(code: c_int, path: &str) -> Result<(), FleaError> {
-    if code != 0 {
-        return Err(from_io(
-            "scan",
-            path,
-            &std::io::Error::from_raw_os_error(code),
-        ));
+    if matches!(code, 0 | ENOENT) {
+        return Ok(());
     }
-    Ok(())
+    Err(from_io("scan", path, &io::Error::from_raw_os_error(code)))
 }
 
-// dirent as the kernel lays it: ino, off, reclen, type, then the NUL-terminated name.
-#[repr(C)]
-struct Dirent {
-    ino: u64,
-    off: i64,
-    reclen: u16,
-    dtype: u8,
-    name: [c_char; 256],
-}
+const DENTS_BYTES: usize = 128 * 1024;
+// Byte offsets in linux_dirent64, as used by searchread.
+const RECLEN_AT: usize = 16;
+const TYPE_AT: usize = 18;
+const NAME_AT: usize = 19;
+const ENOENT: c_int = 2;
+const O_CLOEXEC: c_int = 0o2000000;
 
 extern "C" {
-    fn opendir(path: *const c_char) -> *mut std::ffi::c_void;
-    fn readdir(dir: *mut std::ffi::c_void) -> *mut Dirent;
-    fn closedir(dir: *mut std::ffi::c_void) -> c_int;
-    fn dirfd(dir: *mut std::ffi::c_void) -> c_int;
-    fn fstatat(
-        dirfd: c_int,
-        path: *const c_char,
-        buf: *mut std::ffi::c_void,
-        flags: c_int,
-    ) -> c_int;
-    fn __errno_location() -> *mut c_int;
+    fn open(path: *const c_char, flags: c_int, ...) -> c_int;
+    fn getdents64(fd: c_int, buf: *mut c_void, count: usize) -> isize;
+    fn fstat(fd: c_int, buf: *mut c_void) -> c_int;
+    fn fstatat(fd: c_int, path: *const c_char, buf: *mut c_void, flags: c_int) -> c_int;
 }
 
-// Sample input: raw bytes "f.txt" under an open dir fd answer Some(0o100644); vanished answers None.
-fn stat_mode_at(fd: c_int, raw: &[u8]) -> Option<u32> {
+fn open_dir(path: &Path) -> io::Result<File> {
+    let path =
+        CString::new(path.as_os_str().as_bytes()).map_err(|_| io::ErrorKind::InvalidInput)?;
+    let fd = unsafe { open(path.as_ptr(), O_DIRECTORY | O_CLOEXEC) };
     if fd < 0 {
-        return None;
+        return Err(io::Error::last_os_error());
     }
-    let name = CString::new(raw).ok()?;
-    let mut buf = [0u8; 512];
+    Ok(unsafe { File::from_raw_fd(fd) })
+}
+
+fn base_dev(fd: RawFd) -> u64 {
+    // struct stat starts with st_dev on x86_64 and aarch64.
+    let mut buf = [0u64; 64];
+    if unsafe { fstat(fd, buf.as_mut_ptr().cast()) } == 0 {
+        buf[0]
+    } else {
+        0
+    }
+}
+
+fn stat_mode_at(fd: RawFd, name: &CStr) -> Option<u32> {
+    let mut buf = [0u64; 64];
     if unsafe {
         fstatat(
             fd,
             name.as_ptr(),
-            buf.as_mut_ptr() as *mut std::ffi::c_void,
+            buf.as_mut_ptr().cast(),
             AT_SYMLINK_NOFOLLOW,
         )
     } != 0
     {
         return None;
     }
-    Some(u32::from_ne_bytes([
-        buf[ST_MODE_OFF],
-        buf[ST_MODE_OFF + 1],
-        buf[ST_MODE_OFF + 2],
-        buf[ST_MODE_OFF + 3],
-    ]))
+    let mode = unsafe {
+        buf.as_ptr()
+            .cast::<u8>()
+            .add(ST_MODE_OFF)
+            .cast::<u32>()
+            .read_unaligned()
+    };
+    Some(mode)
 }
 
-// Raw getdents with an fstatat fallback for typeless entries only, so xfs ftype=0 resolves before any order.
+fn dirent(buf: &[u8]) -> Option<(usize, u8, &CStr)> {
+    let len = u16::from_ne_bytes(buf.get(RECLEN_AT..TYPE_AT)?.try_into().ok()?) as usize;
+    let name = CStr::from_bytes_until_nul(buf.get(NAME_AT..len)?).ok()?;
+    Some((len, buf[TYPE_AT], name))
+}
+
 pub(super) fn scan_raw(path: &str, hidden: bool, l: &mut Listing) -> Result<(), FleaError> {
-    // The folder's exact bytes, so a folder whose own name is not UTF-8 lists like any other.
-    let c = match CString::new(std::os::unix::ffi::OsStrExt::as_bytes(
-        flea::bytename::text_path(path).as_os_str(),
-    )) {
-        Ok(c) => c,
-        Err(_) => {
-            return Err(from_io(
-                "scan",
-                path,
-                &std::io::Error::new(std::io::ErrorKind::InvalidInput, "invalid input"),
-            ))
-        }
-    };
-    let dir = unsafe { opendir(c.as_ptr()) };
-    if dir.is_null() {
-        return Err(from_io("scan", path, &std::io::Error::last_os_error()));
-    }
-    let fd = unsafe { dirfd(dir) };
-    // The held folder's device reaches window metadata even when the initial pass never needed its threading gate.
-    l.base_dev = fs::metadata(format!("/proc/self/fd/{fd}"))
-        .map(|meta| meta.dev())
-        .unwrap_or(0);
+    let dir =
+        open_dir(&flea::bytename::text_path(path)).map_err(|err| from_io("scan", path, &err))?;
+    let fd = dir.as_raw_fd();
+    l.base_dev = base_dev(fd);
+
     let mut has_dot_hidden = false;
-    let code = loop {
-        unsafe { *__errno_location() = 0 };
-        let entry = unsafe { readdir(dir) };
-        if entry.is_null() {
-            break unsafe { *__errno_location() };
+    let mut buf = [0u8; DENTS_BYTES];
+    loop {
+        let read = unsafe { getdents64(fd, buf.as_mut_ptr().cast(), buf.len()) };
+        if read <= 0 {
+            if read < 0 {
+                let err = io::Error::last_os_error();
+                finish_raw(err.raw_os_error().unwrap_or_default(), path)?;
+            }
+            break;
         }
-        let dtype = unsafe { (*entry).dtype };
-        let bytes: Vec<u8> = unsafe {
-            (*entry)
-                .name
-                .iter()
-                .take_while(|&&b| b != 0)
-                .map(|&b| b as u8)
-                .collect()
-        };
-        // A name that is not UTF-8 keeps its exact bytes in its text, so a row never names its lossy twin.
-        let name = flea::bytename::name_text(&bytes);
-        // readdir returns . and .. like any other entry, while ReadDir filters them.
-        if name == "." || name == ".." {
-            continue;
+        let mut entries = &buf[..read as usize];
+        while !entries.is_empty() {
+            let (len, dtype, name) = dirent(entries).ok_or_else(|| {
+                from_io("scan", path, &io::Error::from(io::ErrorKind::InvalidData))
+            })?;
+            entries = &entries[len..];
+            let bytes = name.to_bytes();
+            if matches!(bytes, b"." | b"..") {
+                continue;
+            }
+            if !hidden && bytes.starts_with(b".") {
+                has_dot_hidden |= bytes == dot_hidden::NAME.as_bytes();
+                continue;
+            }
+            let (is_dir, is_link) = if dtype == DT_UNKNOWN {
+                dir_from_dtype_resolved(dtype, stat_mode_at(fd, name))
+            } else {
+                dir_from_dtype(dtype)
+            };
+            l.push_entry(&flea::bytename::name_text(bytes), is_dir, is_link);
         }
-        if !hidden && name.starts_with('.') {
-            has_dot_hidden |= name == dot_hidden::NAME;
-            continue;
-        }
-        // corner: typeless entries resolve by fstatat on the open dir fd, so the order is built on true types.
-        let (is_dir, is_link) = if dtype == DT_UNKNOWN {
-            dir_from_dtype_resolved(dtype, stat_mode_at(fd, &bytes))
-        } else {
-            dir_from_dtype(dtype)
-        };
-        l.push_entry(&name, is_dir, is_link);
-    };
-    if code == 0 && has_dot_hidden {
+    }
+    if has_dot_hidden {
         if let Some(hidden_names) = dot_hidden::read_at(fd) {
             l.spans.retain(|span| {
                 let name = &l.names[span.off as usize..span.off as usize + span.len as usize];
@@ -173,8 +168,7 @@ pub(super) fn scan_raw(path: &str, hidden: bool, l: &mut Listing) -> Result<(), 
             });
         }
     }
-    unsafe { closedir(dir) };
-    finish_raw(code, path)
+    Ok(())
 }
 
 #[cfg(test)]
