@@ -224,19 +224,21 @@ impl Sources {
     ) -> (Snapshot, Option<io::Error>) {
         let text = |at: usize| input[at].as_deref().unwrap_or("");
         // An Omarchy theme supplies the palette. Otherwise gtk.css overrides the auxiliary GTK sheets.
-        let desktop;
-        let colours = match input[OMARCHY_COLOURS].as_deref() {
-            Some(omarchy) => omarchy,
+        let (mut theme, parsed) = match input[OMARCHY_COLOURS].as_deref() {
+            Some(omarchy) => Theme::from_text_observed(omarchy),
             None => {
-                desktop = flea::desktop_palette::colours_text(&[
+                let desktop = flea::desktop_palette::colours_text(&[
                     text(GTK_COLOURS),
                     text(GTK_DANK),
                     text(GTK_CSS),
                 ]);
-                &desktop
+                let (mut theme, parsed) = Theme::from_text_observed(&desktop);
+                if flea::theme::parse_colors(&desktop).contains_key("muted") {
+                    theme.metadata = theme.muted;
+                }
+                (theme, parsed)
             }
         };
-        let (mut theme, parsed) = Theme::from_text_observed(colours);
         theme.glass = crate::window::glass::Inputs::resolve(
             text(OMARCHY_COLOURS),
             text(THEME_SHELL),

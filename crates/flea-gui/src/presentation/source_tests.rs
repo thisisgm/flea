@@ -111,6 +111,23 @@ fn without_an_omarchy_theme_gtk_css_overrides_the_auxiliary_sheets() {
 }
 
 #[test]
+fn standalone_gtk_list_metadata_uses_the_muted_ink() {
+    let absent = sources(std::array::from_fn(|_| {
+        PathBuf::from("/proc/self/flea-absent")
+    }));
+    let mut input: Inputs = std::array::from_fn(|_| None);
+    input[GTK_CSS] = Some(
+        "@define-color window_bg_color #fafafa;\n\
+         @define-color window_fg_color #1e1e1e;\n\
+         @define-color sidebar_bg_color #ebebeb;"
+            .into(),
+    );
+    let (snapshot, _) = absent.resolve(&input, "monospace");
+    assert!(snapshot.theme.muted.l > snapshot.theme.foreground.l);
+    assert_eq!(snapshot.theme.metadata, snapshot.theme.muted);
+}
+
+#[test]
 fn on_omarchy_gtk_settings_are_never_read() {
     let fixture = super::super::fixture::Fixture::new("gtk-settings");
     // A directory fails a regular-file read, as an oversized or unreadable file does.

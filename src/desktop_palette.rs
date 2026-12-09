@@ -1,15 +1,7 @@
 //! GTK 4 colour definitions converted to Flea palette text for sessions without Omarchy.
 
+use crate::theme::Color;
 use std::collections::HashMap;
-
-/// For each colours.toml key Flea reads, the GTK names that fill it, preferred first.
-const ROLES: [(&str, &[&str]); 5] = [
-    ("background", &["window_bg_color", "theme_bg_color"]),
-    ("foreground", &["window_fg_color", "theme_fg_color"]),
-    ("accent", &["accent_bg_color", "accent_color", "theme_selected_bg_color"]),
-    ("dark_background", &["sidebar_bg_color", "view_bg_color", "theme_base_color"]),
-    ("red", &["error_color", "destructive_bg_color", "error_bg_color"]),
-];
 
 // `@a` naming `@b` naming `@a` must end, and real themes chain two or three names at most.
 const MAX_HOPS: usize = 8;
@@ -61,7 +53,12 @@ pub fn colours_text(sheets: &[&str]) -> String {
         named.extend(defines(sheet));
     }
     // A name as written, or KDE's Breeze export of it; the two stay apart so one can name the other.
-    let lookup = |name: &str| named.get(name).or_else(|| named.get(format!("{name}_breeze").as_str())).copied();
+    let lookup = |name: &str| {
+        named
+            .get(name)
+            .or_else(|| named.get(format!("{name}_breeze").as_str()))
+            .copied()
+    };
     let resolve = |name: &str| {
         let mut value = lookup(name)?;
         for _ in 0..MAX_HOPS {
@@ -72,18 +69,72 @@ pub fn colours_text(sheets: &[&str]) -> String {
         }
         None
     };
-    ROLES
-        .iter()
-        .filter_map(|(key, names)| {
-            let colour = names.iter().find_map(|name| resolve(name))?;
-            Some(format!("{key} = '{colour}'\n"))
-        })
-        .collect()
+    let preferred = |names: &[&str]| names.iter().find_map(|name| resolve(name));
+    let background = preferred(&["window_bg_color", "theme_bg_color"]);
+    let foreground = preferred(&["window_fg_color", "theme_fg_color"]);
+    let muted = foreground
+        .as_deref()
+        .and_then(Color::parse)
+        .zip(background.as_deref().and_then(Color::parse))
+        .map(|(ink, ground)| ink.mix(ground, 1.0 / 3.0).hex());
+    [
+        ("background", background),
+        ("foreground", foreground),
+        (
+            "accent",
+            preferred(&["accent_bg_color", "accent_color", "theme_selected_bg_color"]),
+        ),
+        (
+            "dark_background",
+            preferred(&["sidebar_bg_color", "view_bg_color", "theme_base_color"]),
+        ),
+        (
+            "red",
+            preferred(&["error_color", "destructive_bg_color", "error_bg_color"]),
+        ),
+        ("muted", muted),
+    ]
+    .into_iter()
+    .filter_map(|(key, colour)| Some(format!("{key} = '{}'\n", colour?)))
+    .collect()
 }
 
 #[cfg(test)]
 mod tests {
     use super::colours_text;
+    use crate::theme::{ratio, Theme};
+
+    fn assert_muted_ink(background: &str, foreground: &str, surface: &str) {
+        let sheet = format!(
+            "@define-color window_bg_color {background};\n\
+             @define-color window_fg_color {foreground};\n\
+             @define-color sidebar_bg_color {surface};"
+        );
+        let text = colours_text(&[&sheet]);
+        let colors = Theme::resolve(&text, "", "", None, "monospace").colors;
+        let primary = ratio(colors.foreground, colors.background);
+        for ink in [colors.muted, colors.mutedFrame] {
+            let contrast = ratio(ink, colors.background);
+            assert!(
+                contrast < primary,
+                "{} on {background} is {contrast:.2}:1, foreground {foreground} is {primary:.2}:1",
+                ink.hex()
+            );
+        }
+        for ground in [colors.background, colors.surface] {
+            assert!(ratio(colors.muted, ground) >= 4.5);
+        }
+    }
+
+    #[test]
+    fn gtk_light_muted_ink_recedes_from_foreground() {
+        assert_muted_ink("#fafafa", "#1e1e1e", "#ebebeb");
+    }
+
+    #[test]
+    fn gtk_dark_muted_ink_recedes_from_foreground() {
+        assert_muted_ink("#242424", "#ffffff", "#303030");
+    }
 
     #[test]
     fn libadwaita_names_fill_every_key_and_a_reference_resolves() {
@@ -98,7 +149,7 @@ mod tests {
         assert_eq!(
             colours_text(&[sheet]),
             "background = '#201f25'\nforeground = '#e5e1e9'\naccent = '#c4c0ff'\n\
-             dark_background = '#1c1b21'\nred = '#f2b8b5'\n"
+             dark_background = '#1c1b21'\nred = '#f2b8b5'\nmuted = '#a3a0a8'\n"
         );
     }
 
@@ -126,18 +177,19 @@ mod tests {
             @define-color theme_hover_color_breeze #3daee9;";
         assert_eq!(
             colours_text(&[sheet]),
-            "background = '#202326'\nforeground = '#eeeeee'\naccent = '#3daee9'\n"
+            "background = '#202326'\nforeground = '#eeeeee'\naccent = '#3daee9'\nmuted = '#a9aaab'\n"
         );
     }
 
     #[test]
     fn a_commented_out_define_never_paints() {
-        let sheet = "@define-color window_bg_color #ffffff; /* @define-color window_bg_color #000000; */\n\
+        let sheet =
+            "@define-color window_bg_color #ffffff; /* @define-color window_bg_color #000000; */\n\
             /* @define-color accent_bg_color #ff0000; */ @define-color window_fg_color #101010;\n\
             /* unclosed @define-color view_bg_color #00ff00;";
         assert_eq!(
             colours_text(&[sheet]),
-            "background = '#ffffff'\nforeground = '#101010'\n"
+            "background = '#ffffff'\nforeground = '#101010'\nmuted = '#606060'\n"
         );
     }
 
