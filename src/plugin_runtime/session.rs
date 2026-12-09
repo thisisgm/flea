@@ -46,6 +46,7 @@ pub struct Reply {
 
 struct Call {
     message: Option<Json>,
+    hello: Option<Json>,
     answer: mpsc::SyncSender<Event>,
 }
 
@@ -86,11 +87,25 @@ impl Runtime {
     }
 
     pub fn ensure_ready(&self) -> Result<(), String> {
-        self.call(None, &mut |_| {}).map(|_| ())
+        self.call(None, None, &mut |_| {}).map(|_| ())
     }
 
     pub fn request(&self, message: Json) -> Result<Reply, String> {
-        self.call(Some(message), &mut |_| {})
+        self.call(Some(message), None, &mut |_| {})
+    }
+
+    /// Delivers saved settings and refreshes the greeting for any subsequent spawn.
+    pub fn update_settings(&self, hello: Json) -> Result<(), String> {
+        let settings = hello
+            .get("settings")
+            .ok_or("missing plugin settings")?
+            .clone();
+        let message = Json::Obj(vec![
+            ("op".into(), Json::Str("settings".into())),
+            ("settings".into(), settings),
+        ]);
+        self.call(Some(message), Some(hello), &mut |_| {})
+            .map(|_| ())
     }
 
     pub fn request_stream(
@@ -98,7 +113,7 @@ impl Runtime {
         message: Json,
         progress: &mut dyn FnMut(Json),
     ) -> Result<Reply, String> {
-        self.call(Some(message), progress)
+        self.call(Some(message), None, progress)
     }
 
     pub fn failure(&self) -> Option<String> {
@@ -109,7 +124,12 @@ impl Runtime {
             .clone()
     }
 
-    fn call(&self, message: Option<Json>, progress: &mut dyn FnMut(Json)) -> Result<Reply, String> {
+    fn call(
+        &self,
+        message: Option<Json>,
+        hello: Option<Json>,
+        progress: &mut dyn FnMut(Json),
+    ) -> Result<Reply, String> {
         if self.0.stop.load(Ordering::Acquire) {
             return Err("plugin stopped".into());
         }
@@ -120,7 +140,11 @@ impl Runtime {
         let result = self
             .0
             .requests
-            .try_send(Call { message, answer })
+            .try_send(Call {
+                message,
+                hello,
+                answer,
+            })
             .map_err(|_| "plugin stopped".to_string())
             .and_then(|_| {
                 let deadline = Instant::now() + self.0.timeout;
@@ -161,6 +185,7 @@ impl Inner {
         let (answer, _) = mpsc::sync_channel(1);
         let _ = self.requests.try_send(Call {
             message: None,
+            hello: None,
             answer,
         });
     }
@@ -187,7 +212,7 @@ impl Drop for Inner {
 }
 
 fn work(
-    config: Config,
+    mut config: Config,
     requests: mpsc::Receiver<Call>,
     stop: Arc<AtomicBool>,
     failure: Arc<Mutex<Option<String>>>,
@@ -233,6 +258,13 @@ fn work(
                 continue;
             }
         };
+        let stop_after_settings = if let Some(hello) = call.hello {
+            config.hello = hello;
+            // A session that was already live is retired after the settings exchange.
+            process.is_some()
+        } else {
+            false
+        };
         let started = if process.is_none() {
             Process::start(&config, &stop).map(|p| {
                 process = Some(p);
@@ -250,12 +282,10 @@ fn work(
                 &call.answer,
             )
         });
-        if let Err(error) = &result {
+        if stop_after_settings || result.is_err() {
             process = None;
-            *failure.lock().unwrap_or_else(|p| p.into_inner()) = Some(error.clone());
-        } else {
-            *failure.lock().unwrap_or_else(|p| p.into_inner()) = None;
         }
+        *failure.lock().unwrap_or_else(|p| p.into_inner()) = result.as_ref().err().cloned();
         last_use = Instant::now();
         send(
             &call.answer,

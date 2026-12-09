@@ -260,6 +260,48 @@ fn plugin_runtime_idle_stop_is_clean_and_next_request_restarts() {
 }
 
 #[test]
+fn plugin_settings_restarts_an_idle_worker_and_idles_again() {
+    let dir = TestDir::new("plugin-settings-idle-worker");
+    let script = format!(
+        "#!/bin/sh\necho $$ >> '{0}/starts'\nread hello\nprintf '%s\\n' \"$hello\" >> '{0}/messages'\necho '{{\"op\":\"ready\"}}'\nwhile IFS= read -r line; do\nprintf '%s\\n' \"$line\" >> '{0}/messages'\necho '{{\"op\":\"done\"}}'\ndone\n",
+        dir.path().display(),
+    );
+    let mut config = config(&dir, &script);
+    config.idle_timeout = Duration::from_millis(40);
+    let runtime = Runtime::new(config);
+    runtime.ensure_ready().unwrap();
+
+    let wait_for_idle = || {
+        let pids = std::fs::read_to_string(dir.join("starts")).unwrap();
+        let pid = pids.lines().last().unwrap();
+        let process = std::path::PathBuf::from(format!("/proc/{pid}"));
+        let deadline = Instant::now() + Duration::from_secs(2);
+        while process.exists() && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert!(!process.exists());
+        assert!(runtime.failure().is_none());
+        pids.lines().count()
+    };
+
+    assert_eq!(wait_for_idle(), 1);
+    runtime
+        .update_settings(json(r#"{"op":"hello","settings":{"receiving":true}}"#))
+        .unwrap();
+    let received = std::fs::read_to_string(dir.join("messages")).unwrap();
+    let messages: Vec<_> = received.lines().map(json).collect();
+    assert_eq!(messages.len(), 3);
+    for (message, op) in messages[1..].iter().zip(["hello", "settings"]) {
+        assert_eq!(message.get("op").and_then(Json::as_str), Some(op));
+        assert_eq!(
+            message.get("settings").unwrap().get("receiving"),
+            Some(&Json::Bool(true))
+        );
+    }
+    assert_eq!(wait_for_idle(), 2);
+}
+
+#[test]
 fn plugin_runtime_declared_action_input_is_validated_before_delivery() {
     let raw = r#"{"schemaVersion":1,"id":"example.verify","name":"Verify","version":"1","author":"Example","description":"Verify a checksum.","kinds":["menu-action"],"entryPoints":{"run":"run"},"menuActions":[{"id":"verify","label":"Verify Checksum…","input":{"key":"checksum","title":"Verify Checksum","label":"Checksum","submit":"Verify","maxChars":128}}]}"#;
     let manifest = manifest::parse(raw, false).unwrap();

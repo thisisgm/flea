@@ -246,9 +246,11 @@ Saved values live in `$XDG_STATE_HOME/flea/ui.json` (`~/.local/state/flea/ui.jso
 under `plugins.<id>.settings`.
 Flea clamps values both when writing settings through its plugin API and when listing them.
 A value of the wrong type is not refused: it is stored as the field's default.
-After a change, an active session receives one `settings` message with the clamped values, then Flea stops it.
-The next request starts a new process, and its hello carries the new settings.
-A plugin that fails to answer the `settings` message is marked failed.
+After a change, an enabled plugin with no recorded failure receives one `settings` message with the clamped
+values. Built-ins and previewer-only plugins have no host session for this message.
+An active session receives the message directly, then Flea stops it. For an idle plugin, Flea starts a session
+with the new settings in `hello`, waits for `ready`, and sends `settings`. This session follows the normal
+30-second idle timeout. A plugin that fails to start or answer is marked failed.
 
 ## 4. Contribution kinds
 
@@ -639,8 +641,9 @@ If supplied, the version must be 1. A malformed first response, unsupported vers
 
 After readiness, each plugin handles one request at a time. A second request that arrives while one is running is
 not queued: it is refused at once with `plugins.error.busy`. One process is reused until it is idle for 30 seconds,
-is disabled or removed, its settings change, or it fails. After an idle stop or a settings change, the next request
-starts it again. Stay running between requests: a process that exits on its own is a failure.
+is disabled or removed, a settings change is delivered to an already running process, or it fails. A settings
+change can also start a process as described above. Stay running between requests: a process that exits on its
+own is a failure.
 A request has a 30-second deadline.
 Each message is limited to 65,536 bytes, a selection to 512 paths and a result to 256 rows.
 An answer's `op`, `message` and `png`, and each field a kind's rows need, are at most 4,096 bytes with no NUL.
@@ -772,8 +775,8 @@ Shelf uses the `shelf.enabled` setting rather than a separate `plugins` switch.
 
 Enable restarts the supervised session and checks readiness when no validation failure prevents it.
 Updating an enabled Git plugin stops the old session before rereading and checking the new one.
-Opening a contribution starts its executable on demand. A settings change reaches an active session, which then
-stops; the next request starts a new process.
+Opening a contribution starts its executable on demand. Saving a setting can also start a session for delivery
+as described in the settings section.
 Disable, removal and application exit stop the owner's plugin processes.
 
 ## 7. Security model
