@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # GPUI overrides for UISH-16; seeded from the unchanged oracle at 2faf8d099.
 case_open() {
     local dir="$fixture_root/open"

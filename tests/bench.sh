@@ -644,7 +644,7 @@ holds "and names the entrant's version line" "the manifest version line for entr
 # The EXIT trap on a clean run: every teardown step already ran once, so each helper stays 0 with nothing parked.
 cleanup_home="$scratch/cleanup-home"
 mkdir -p "$cleanup_home/.cache/flea" "$cleanup_home/.cache/thumbnails"
-cleanup_out=$((
+cleanup_out=$( (
   HOME="$cleanup_home"
   fail() { echo "refused: $*"; exit 3; }
   eval "$(sed -n '/^token_pids() {/,/^}/p' "$bench")"
@@ -696,7 +696,7 @@ cleanup_rc=$?
 check "a repeated teardown stays 0 and the clean-run trap exits 0" 0 "$cleanup_rc"
 
 # safe_rm_tmpdir removes only a directory this run made; symlink, foreign and missing markers refuse.
-tmpdir_out=$((
+tmpdir_out=$( (
   fail() { echo "refused: $*"; exit 3; }
   eval "$(sed -n '/^safe_rm_tmpdir() {/,/^}/p' "$bench")"
   eval "$(sed -n '/^materialize_tui_socket() {/,/^}/p' "$bench")"

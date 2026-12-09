@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # Defines the native listing-swap and searchnoblank cases; tests/ui.sh supplies the guarded fixture and IPC helpers.
 
 # Stub delays: 20 ms swaps inside Swap.js CAP_MS, 120 ms falls back inside the mark's minimum, 2.5 s outlasts the cap and its reads.

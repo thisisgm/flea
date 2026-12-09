@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # Board 0402-picker-crumbs: a parent crumb hovered in Open and Save (lit only with Highlight on hover), and clicked.
 CASES+=("picker-crumb-hover 1100x700 surface:PickerWindow"
         "picker-crumb-hover-off 1100x700 surface:PickerWindow"

@@ -285,7 +285,11 @@ mod tests {
         // The reference reads only these bytes, never the host's `monospace` (a Nerd Font in the flea-ci image).
         let face = include_bytes!("../../../tests/fonts/JetBrainsMono-Regular.ttf").as_slice();
         let mut cx = crate::list::bench::real_cx();
-        cx.update(|cx| cx.text_system().add_fonts(vec![std::borrow::Cow::Borrowed(face)]).unwrap());
+        cx.update(|cx| {
+            cx.text_system()
+                .add_fonts(vec![std::borrow::Cow::Borrowed(face)])
+                .unwrap()
+        });
         let root = Root::new("flock-pixels");
         let (handle, _) = open(&mut cx, root.src());
         handle.update(&mut cx, |shell, window, cx| {

@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # Settings > Display's Animations row: stored off, and greyed with its hint while Hyprland's animations are off.
 CASES+=("settings-display-animations-off 1100x700 surface:SettingsPanel"
         "settings-display-hyprland-still 1100x700 surface:SettingsPanel")

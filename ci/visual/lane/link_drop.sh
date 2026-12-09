@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # FX-DROPTARGET (0.4.3): a file held over a link to a folder lights that row and names it, as a folder row does.
 CASES+=("link-row-lit 1100x700 view:list")
 

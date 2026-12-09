@@ -39,7 +39,7 @@ lib_tests -- "${hold_filters[@]}" > "$hold_log" 2>&1 \
   || { tail -40 "$hold_log" >&2; printf 'gpui-spinner: FAIL the loading-mark hold tests\n'; exit 1; }
 # Reads cargo's per-test line, for example "test window::load_delay_tests::a_listing_that_lands_inside_the_delay_never_draws_its_mark ... ok".
 for filter in "${hold_filters[@]}"; do
-  grep -q "^test [a-z0-9_:]*$filter[a-z0-9_:]* \.\.\. ok$" "$hold_log" \
+  grep -q "^test [a-z0-9_:]*${filter}[a-z0-9_:]* \.\.\. ok$" "$hold_log" \
     || { printf 'gpui-spinner: FAIL hold filter %s ran no test\n' "$filter"; exit 1; }
 done
 held=$(passed "$hold_log")

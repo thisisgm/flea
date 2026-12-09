@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # Boards 0404-mac-info-a and 0404-folder-space-wording-a: the Mac preset's Ctrl+I opens Properties, and the sheet names it Properties.
 CASES+=("mac-info-ctrl-i 1100x700 surface:MenuDialog key:properties"
         "keymap-mac-properties 1100x700 surface:KeymapSheet key:properties")
