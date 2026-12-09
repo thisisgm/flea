@@ -206,7 +206,7 @@ fn search_mount_walk_classifies_only_the_scope_and_each_mount_boundary() {
     let reader = super::super::searchwalkread::Reader::new(&body);
     let index = Mutex::new(Index::new());
     let probes = WalkProbes::new();
-    let opened = walk_local(&index, d.path(), false, &body, &reader, &probes);
+    let opened = walk_local(&index, d.path(), false, &reader, &probes);
     // The scope, then nas and nas/island where mounts start, then x/gvfs-like and x/gvfs-like/y, whose text holds "gvfs".
     assert_eq!(reader.classified.load(Ordering::Relaxed), 5, "{opened} directories, classified once per boundary");
     assert!(reader.is_remote(&d.join("nas/far")), "a child below a remote mount stays remote");

@@ -41,8 +41,7 @@ impl Session {
         let added = self.tags.carry(&index);
         index.release_patch();
         drop(index);
-        self.last_query.clear();
-        self.last_matches.clear();
+        self.clear_matches();
         self.pending_rest = None;
         self.tags.read_added(added, &self.index);
         true

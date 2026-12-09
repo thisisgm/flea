@@ -32,17 +32,20 @@ impl WalkProbes {
         held
     }
 
-    // Parks this walk once it has opened `at` directories, or as it opens the directory the hold names; other walks never see the hold.
-    pub(crate) fn hold_if_due(&self, opened: usize, dir: &Path, late: bool) {
-        let named = |hold: &WalkHold| hold.dir.as_deref().is_some_and(|name| dir.file_name() == Some(std::ffi::OsStr::new(name)));
-        let due = self.hold.lock().unwrap().as_ref().is_some_and(|hold| hold.late == late && (opened >= hold.at || named(hold)));
-        if due {
-            let hold = self.hold.lock().unwrap().take();
-            if let Some(hold) = hold {
-                let _ = hold.parked.send(());
-                let _ = hold.release.recv();
-            }
-        }
+}
+
+// Parks one walk after opening the named directory or reaching the requested count.
+pub(crate) fn hold_walk_if_due(slot: &std::sync::Mutex<Option<WalkHold>>, opened: usize, dir: &Path, late: bool) {
+    let mut slot = slot.lock().unwrap();
+    let due = slot.as_ref().is_some_and(|hold| {
+        let named = hold.dir.as_deref().is_some_and(|name| dir.file_name() == Some(std::ffi::OsStr::new(name)));
+        hold.late == late && (opened >= hold.at || named)
+    });
+    if due {
+        let hold = slot.take().unwrap();
+        drop(slot);
+        let _ = hold.parked.send(());
+        let _ = hold.release.recv();
     }
 }
 

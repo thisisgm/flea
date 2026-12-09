@@ -1,6 +1,8 @@
 // Name/type enumeration with explicit read failures and a stat fallback only for DT_UNKNOWN.
 use std::ffi::{c_char, c_int, CStr, CString, OsString};
 use std::collections::HashSet;
+use std::fs::File;
+use std::os::fd::{AsRawFd, FromRawFd};
 use std::os::unix::ffi::{OsStrExt, OsStringExt};
 use std::path::{Path, PathBuf};
 use std::sync::{LazyLock, Mutex};
@@ -37,8 +39,15 @@ impl Drop for MountRead {
 pub(crate) struct Directory {
     pub entries: Vec<(OsString, bool)>,
     pub partial: Option<&'static str>,
+    pub skipped: bool,
+    pub watch_failed: bool,
     #[cfg(test)]
     pub stats: usize,
+}
+
+pub(super) enum OpenDirectory {
+    Read { watch_failed: bool },
+    Skip,
 }
 
 const DENTS_BYTES: usize = 32768;
@@ -47,19 +56,13 @@ const RECLEN_AT: usize = 16;
 const TYPE_AT: usize = 18;
 const NAME_AT: usize = 19;
 const ENOENT: i32 = 2;
+const AT_SYMLINK_NOFOLLOW: c_int = 0x100;
+const AT_NO_AUTOMOUNT: c_int = 0x800;
 
 extern "C" {
     fn open(path: *const c_char, flags: c_int, ...) -> c_int;
-    fn close(fd: c_int) -> c_int;
     fn getdents64(fd: c_int, buf: *mut std::ffi::c_void, count: usize) -> isize;
     fn fstatat(fd: c_int, path: *const c_char, buf: *mut std::ffi::c_void, flags: c_int) -> c_int;
-}
-
-struct OpenFd(c_int);
-impl Drop for OpenFd {
-    fn drop(&mut self) {
-        unsafe { close(self.0) };
-    }
 }
 
 fn directory_type(dtype: u8, fallback: impl FnOnce() -> std::io::Result<u32>) -> std::io::Result<bool> {
@@ -77,28 +80,42 @@ pub(crate) fn read(dir: &Path) -> std::io::Result<Directory> {
 // An explicitly chosen scope may be a symlink; recursively discovered directories may not.
 #[cfg(test)]
 pub(crate) fn read_root(dir: &Path) -> std::io::Result<Directory> {
-    read_observing(dir, false, |_| {}, true, || false)
+    read_observing(dir, false, |_| {}, true, || false, |_| Ok(OpenDirectory::Read { watch_failed: false }))
 }
 
 #[cfg(test)]
 fn read_with(dir: &Path, unknown: bool) -> std::io::Result<Directory> {
-    read_observing(dir, unknown, |_| {}, false, || false)
+    read_observing(dir, unknown, |_| {}, false, || false, |_| Ok(OpenDirectory::Read { watch_failed: false }))
 }
 
-pub(crate) fn read_interruptible(dir: &Path, follow: bool, stop: impl Fn() -> bool, progress: impl FnMut(usize)) -> std::io::Result<Directory> {
-    if stop() { return Ok(Directory { entries: Vec::new(), partial: Some("cancelled"), #[cfg(test)] stats: 0 }); }
-    read_observing(dir, false, progress, follow, stop)
+pub(super) fn read_interruptible(
+    dir: &Path, follow: bool, stop: impl Fn() -> bool, progress: impl FnMut(usize),
+    opened: impl FnOnce(&File) -> std::io::Result<OpenDirectory>,
+) -> std::io::Result<Directory> {
+    if stop() {
+        return Ok(Directory { entries: Vec::new(), partial: Some("cancelled"), skipped: false, watch_failed: false, #[cfg(test)] stats: 0 });
+    }
+    read_observing(dir, false, progress, follow, stop, opened)
 }
 
 // An abandoned remote reader stops before its next entry when its blocked syscall returns.
 pub(crate) fn bounded(dir: &Path, body: &str, follow: bool) -> Result<std::io::Result<Directory>, crate::error::FleaError> {
-    bounded_observed(dir, body, follow, || false, |_| {})
+    bounded_opened(dir, body, follow, || false, |_| {}, |_| Ok(OpenDirectory::Read { watch_failed: false }))
 }
 
-pub(crate) fn bounded_observed(
+#[cfg(test)]
+pub(super) fn bounded_observed(
+    dir: &Path, body: &str, follow: bool,
+    stop: impl Fn() -> bool + Send + 'static, progress: impl FnMut(usize) + Send + 'static,
+) -> Result<std::io::Result<Directory>, crate::error::FleaError> {
+    bounded_opened(dir, body, follow, stop, progress, |_| Ok(OpenDirectory::Read { watch_failed: false }))
+}
+
+pub(super) fn bounded_opened(
     dir: &Path, body: &str, follow: bool,
     stop: impl Fn() -> bool + Send + 'static,
     progress: impl FnMut(usize) + Send + 'static,
+    opened: impl FnOnce(&File) -> std::io::Result<OpenDirectory> + Send + 'static,
 ) -> Result<std::io::Result<Directory>, crate::error::FleaError> {
     use std::sync::{atomic::{AtomicBool, Ordering}, Arc};
     let lease = MountRead::take(dir, body)?;
@@ -107,21 +124,29 @@ pub(crate) fn bounded_observed(
     let owned = dir.to_path_buf();
     let result = super::iomount::call(dir, body, "search", move || {
         let _lease = lease;
-        read_interruptible(&owned, follow, || stop() || worker.load(Ordering::Acquire), progress)
+        read_interruptible(&owned, follow, || stop() || worker.load(Ordering::Acquire), progress, opened)
     });
     abandoned.store(true, Ordering::Release);
     result
 }
 
 // Raw getdents64 into a stack buffer: fdopendir would add an fstat, two fcntl calls and a 32 KiB heap buffer per directory.
-fn read_observing(dir: &Path, unknown: bool, mut progress: impl FnMut(usize), follow: bool, stop: impl Fn() -> bool) -> std::io::Result<Directory> {
+fn read_observing(
+    dir: &Path, unknown: bool, mut progress: impl FnMut(usize), follow: bool, stop: impl Fn() -> bool,
+    opened: impl FnOnce(&File) -> std::io::Result<OpenDirectory>,
+) -> std::io::Result<Directory> {
     let path = CString::new(dir.as_os_str().as_bytes())?;
     let flags = 0x80000 | O_DIRECTORY | if follow { 0 } else { O_NOFOLLOW };
     let raw = unsafe { open(path.as_ptr(), flags) };
     if raw < 0 { return Err(std::io::Error::last_os_error()); }
-    let handle = OpenFd(raw);
-    let fd = handle.0;
-    let mut out = Directory { entries: Vec::new(), partial: None, #[cfg(test)] stats: 0 };
+    let handle = unsafe { File::from_raw_fd(raw) };
+    let fd = handle.as_raw_fd();
+    let mut out = Directory { entries: Vec::new(), partial: None, skipped: false, watch_failed: false, #[cfg(test)] stats: 0 };
+    let OpenDirectory::Read { watch_failed } = opened(&handle)? else {
+        out.skipped = true;
+        return Ok(out);
+    };
+    out.watch_failed = watch_failed;
     let mut buf = std::mem::MaybeUninit::<[u64; DENTS_BYTES / 8]>::uninit();
     loop {
         if stop() { out.partial = Some("cancelled"); return Ok(out); }
@@ -149,7 +174,7 @@ fn read_observing(dir: &Path, unknown: bool, mut progress: impl FnMut(usize), fo
                 #[cfg(test)]
                 { out.stats += 1; }
                 let mut buf = [0u64; 64];
-                if unsafe { fstatat(fd, name.as_ptr(), buf.as_mut_ptr().cast(), 0x100) } != 0 {
+                if unsafe { fstatat(fd, name.as_ptr(), buf.as_mut_ptr().cast(), AT_SYMLINK_NOFOLLOW | AT_NO_AUTOMOUNT) } != 0 {
                     return Err(std::io::Error::last_os_error());
                 }
                 #[cfg(target_arch = "x86_64")]

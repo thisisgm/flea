@@ -9,10 +9,12 @@ use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 #[path = "searchwalk_probes.rs"]
 mod probes;
+#[path = "searchwalk_progress.rs"]
+mod progress;
 #[path = "searchwalk_queue.rs"]
 mod queue;
 use queue::next_dir;
@@ -22,10 +24,12 @@ use queue::next_dir;
 pub(crate) struct WalkProbes {
     pub opened: AtomicUsize,
     pub cancel: Arc<AtomicBool>,
+    pub(super) progress_pending: AtomicBool,
+    pub(super) indexed: AtomicUsize,
     pub(crate) watch: Mutex<Option<Arc<super::searchwatch::Core>>>,
     // Test seam: parks this walk alone once it has opened `at` directories, until released.
     #[cfg(test)]
-    pub(crate) hold: Mutex<Option<crate::backend::searchwalkhold::WalkHold>>,
+    pub(crate) hold: Arc<Mutex<Option<crate::backend::searchwalkhold::WalkHold>>>,
     #[cfg(test)]
     pub(crate) read_hold: Arc<Mutex<Option<crate::backend::searchwalkhold::ReadHold>>>,
     #[cfg(test)]
@@ -66,7 +70,7 @@ pub(crate) fn fill(
     let dirs = if remote {
         walk_remote(out, root, hidden, &reader, probes)
     } else {
-        walk_local(out, root, hidden, body, &reader, probes)
+        walk_local(out, root, hidden, &reader, probes)
     };
     let mut index = out.lock().unwrap();
     if probes.cancel.load(Ordering::Relaxed) { index.mark_partial("cancelled"); }
@@ -75,7 +79,7 @@ pub(crate) fn fill(
 }
 
 // Local scopes walk with bounded worker threads over a shared directory queue.
-fn walk_local(out: &Mutex<Index>, root: &Path, hidden: bool, body: &str, reader: &super::searchwalkread::Reader<'_>, probes: &WalkProbes) -> usize {
+fn walk_local(out: &Mutex<Index>, root: &Path, hidden: bool, reader: &super::searchwalkread::Reader<'_>, probes: &WalkProbes) -> usize {
     let threads = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1).clamp(1, WALK_THREADS);
     // The queue beside how many threads hold a popped directory; a thread ends only when both are empty.
     let work: Mutex<(VecDeque<Queued>, usize)> = Mutex::new((VecDeque::from([(root.to_path_buf(), None)]), 0));
@@ -85,7 +89,7 @@ fn walk_local(out: &Mutex<Index>, root: &Path, hidden: bool, body: &str, reader:
         for _ in 0..threads {
             scope.spawn(|| {
                 while let Some((dir, parent)) = next_dir(&work, &ready, &probes.cancel) {
-                    let subdirs = open_directory(out, root, &dir, parent.as_ref(), hidden, Some(body), reader, probes);
+                    let subdirs = open_directory(out, root, &dir, parent.as_ref(), hidden, true, reader, probes);
                     if subdirs.is_some() {
                         dirs.fetch_add(1, Ordering::Relaxed);
                     }
@@ -107,27 +111,29 @@ type Queued = (PathBuf, Option<Class>);
 
 // Opens one directory, pushes its rows, and returns its subdirectories; None once the walk is cancelled.
 #[allow(clippy::too_many_arguments)]
-fn open_directory(out: &Mutex<Index>, root: &Path, dir: &Path, parent: Option<&Class>, hidden: bool, watch_body: Option<&str>, reader: &super::searchwalkread::Reader<'_>, probes: &WalkProbes) -> Option<Vec<Queued>> {
+fn open_directory(out: &Mutex<Index>, root: &Path, dir: &Path, parent: Option<&Class>, hidden: bool, local_walk: bool, reader: &super::searchwalkread::Reader<'_>, probes: &WalkProbes) -> Option<Vec<Queued>> {
     // A close cancels the walk at once: no directory opens after close.
-    if probes.cancel.load(Ordering::Relaxed) {
+    if probes.cancel.load(Ordering::Relaxed) || (dir != root && reader.skip_mount(dir)) {
         return None;
     }
     let rel = rel_of(root, dir);
     let class = reader.class(dir, parent);
-    let watch_failed = if let (Some(body), Some(watch)) = (watch_body, probes.watch.lock().unwrap().as_ref()) {
-        if class.is_some() { !watch.arm_local(&rel, body) }
-        else { !watch.arm(&rel) }
-    } else { false };
-    probes.opened.fetch_add(1, Ordering::Relaxed);
-    #[cfg(test)]
-    probes.hold_if_due(probes.opened.load(Ordering::Relaxed), dir, false);
-    if probes.cancel.load(Ordering::Relaxed) {
-        return None;
-    }
-    let mut rows = Vec::new();
-    let mut subdirs = Vec::new();
     let remote = class.is_some();
-    let read = match reader.read_classed(dir, class.clone(), dir == root, watch_body.is_none(), probes) {
+    let watch = if local_walk && !remote { probes.watch.lock().unwrap().clone() } else { None };
+    let watch_rel = rel.clone();
+    let opened = probes.opened.fetch_add(1, Ordering::Relaxed) + 1;
+    #[cfg(not(test))]
+    let _ = opened;
+    #[cfg(test)]
+    let (hold, held_dir) = (Arc::clone(&probes.hold), dir.to_path_buf());
+    let arm = move || {
+        let failed = watch.is_some_and(|watch| !watch.arm(&watch_rel));
+        #[cfg(test)]
+        super::searchwalkhold::hold_walk_if_due(&hold, opened, &held_dir, false);
+        failed
+    };
+    let read = match reader.read_classed(dir, class.clone(), dir == root, !local_walk, probes, arm) {
+        Ok(read) if read.skipped => return None,
         Ok(read) => read,
         Err(error) if dir != root && !remote && matches!(error.raw_os_error(), Some(2 | 20 | 40)) => return None,
         Err(_) => {
@@ -135,6 +141,8 @@ fn open_directory(out: &Mutex<Index>, root: &Path, dir: &Path, parent: Option<&C
             return None;
         }
     };
+    let mut rows = Vec::new();
+    let mut subdirs = Vec::new();
     let partial = read.partial;
     for (name, is_dir) in read.entries {
         // A dot-prefixed name is dropped before it is counted, matching scan.rs's own hidden rule.
@@ -148,7 +156,7 @@ fn open_directory(out: &Mutex<Index>, root: &Path, dir: &Path, parent: Option<&C
         rows.push((name, is_dir));
     }
     #[cfg(test)]
-    probes.hold_if_due(probes.opened.load(Ordering::Relaxed), dir, true);
+    super::searchwalkhold::hold_walk_if_due(&probes.hold, probes.opened.load(Ordering::Relaxed), dir, true);
     // Rows land before their subdirectories queue, so a directory's rows always precede its children's.
     let mut index = out.lock().unwrap();
     // A cancel stored before this lock was taken is seen here, so a patch taken after the cancel is never pushed over; see src/backend/searchpatch.rs.
@@ -156,9 +164,10 @@ fn open_directory(out: &Mutex<Index>, root: &Path, dir: &Path, parent: Option<&C
         return None;
     }
     if let Some(reason) = partial { index.mark_partial(reason); }
-    if watch_failed { index.mark_partial("watch_failed"); }
-    if !index.push_directory(rel.as_os_str(), &rows) { return None; }
-    Some(subdirs)
+    if read.watch_failed { index.mark_partial("watch_failed"); }
+    let pushed = index.push_directory(rel.as_os_str(), &rows);
+    probes.indexed.store(index.len(), Ordering::Relaxed);
+    pushed.then_some(subdirs)
 }
 
 // A remote scope keeps today's single bounded worker, so one dead server costs one deadline, never the walk.
@@ -170,7 +179,7 @@ fn walk_remote(out: &Mutex<Index>, root: &Path, hidden: bool, reader: &super::se
         if probes.cancel.load(Ordering::Relaxed) {
             break;
         }
-        if let Some(subdirs) = open_directory(out, root, &dir, parent.as_ref(), hidden, None, reader, probes) {
+        if let Some(subdirs) = open_directory(out, root, &dir, parent.as_ref(), hidden, false, reader, probes) {
             pending.extend(subdirs);
             dirs += 1;
         }
@@ -214,26 +223,12 @@ impl Session {
         let watch = (!remote).then(|| super::searchwatch::Watch::new(&scope_buf, hidden, walked.clone()));
         *probes.watch.lock().unwrap() = watch.as_ref().map(|watch| Arc::clone(&watch.core));
         let tags = crate::backend::searchtags::Tags::new(walked.clone());
-        let progress_stop = Arc::new((Mutex::new(false), Condvar::new()));
-        let progress_wait = Arc::clone(&progress_stop);
-        let progress_cancel = Arc::clone(&probes);
-        let progress_events = walked.clone();
-        let progress = std::thread::spawn(move || {
-            let (lock, ready) = &*progress_wait;
-            let mut stop = lock.lock().unwrap();
-            while !*stop && !progress_cancel.cancel.load(Ordering::Relaxed) {
-                let waited = ready.wait_timeout(stop, Duration::from_millis(super::searchsession::BATCH_MS)).unwrap();
-                stop = waited.0;
-                if !*stop && waited.1.timed_out() && progress_events.send(crate::backend::events::Event::SearchWalked).is_err() { break; }
-            }
-        });
+        let progress = progress::Progress::start(Arc::clone(&probes), walked.clone());
         let handle = std::thread::spawn(move || {
             let dirs = fill(&thread_index, &thread_scope, hidden, remote, &thread_body, &thread_probes);
-            *progress_stop.0.lock().unwrap() = true;
-            progress_stop.1.notify_all();
-            let _ = progress.join();
+            progress.stop();
             thread_done.store(true, Ordering::Release);
-            let _ = walked.send(crate::backend::events::Event::SearchWalked);
+            thread_probes.notify_walked(&walked);
             #[cfg(test)]
             thread_probes.landing_sent.store(true, Ordering::Release);
             dirs
@@ -264,6 +259,9 @@ impl Session {
             unmounted: false,
             last_query: String::new(),
             matched_index_len: 0,
+            scored_len: 0,
+            walk_scores: None,
+            cancel_pending: false,
             last_matches: Vec::new(),
             last_typos: true,
             score_scratch: crate::backend::searchindex::QueryScratch::default(),
@@ -300,11 +298,12 @@ impl Session {
 
     // True once after the walk lands, so the loop re-runs the standing query exactly once.
     pub(crate) fn poll_walked(&mut self) -> bool {
+        self.probes.progress_pending.swap(false, Ordering::AcqRel);
         // The tag worker lands through the same event, so the standing tagged query is re-run once its names are in.
         if self.tags.poll_read() {
             return true;
         }
-        if !self.walk_done.load(Ordering::Relaxed) {
+        if !self.walk_done.load(Ordering::Acquire) {
             return self.standing_while_walking && self.held.is_none() && self.batch_due()
                 && self.index.lock().unwrap().len() != self.matched_index_len;
         }
@@ -329,8 +328,8 @@ impl Session {
 
     // Stops a running walk and keeps the session with its partial index; None when no walk runs.
     pub(crate) fn cancel_walk(&mut self) -> Option<Cancelled> {
-        // A cancelled walk is not a running one, so a second cancel stays silent too.
-        if !self.walking() || self.probes.cancel.load(Ordering::Relaxed) {
+        // The gate may have signalled the walker before this queued request could run.
+        if !std::mem::take(&mut self.cancel_pending) && !self.walking() {
             return None;
         }
         self.probes.cancel.store(true, Ordering::Relaxed);
@@ -388,3 +387,7 @@ mod mount_tests;
 #[cfg(test)]
 #[path = "searchmountprobe_tests.rs"]
 mod mount_probe;
+
+#[cfg(test)]
+#[path = "search510_walk_tests.rs"]
+mod walk_regressions;

@@ -243,7 +243,6 @@ mod scoring;
 pub(crate) use scoring::{boundary, class, class_counts, hide_typos, last_class, resolve, resolve_head, score_cached, score_shown, QueryScratch};
 #[cfg(test)]
 pub(crate) use scoring::score_all;
-#[cfg(test)]
 pub(crate) use scoring::CLASSES;
 
 // A patch distinguishes a vanished directory from a refused or incomplete read.
