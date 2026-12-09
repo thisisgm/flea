@@ -1,9 +1,11 @@
 use super::{Index, Rows, Scratch};
 use crate::backend::searchbits;
-use crate::backend::searchmatch::{fold, subsequence_reach, Letter, Matcher, EXACT, WORD};
+use crate::backend::searchmatch::{fold, subsequence_reach, Letter, Matcher};
 use std::ops::Range;
 
 const AND: i32 = 3_250_000;
+// A literal inside a word or in a parent ranks below word starts and above split terms.
+const LITERAL: i32 = 3_400_000;
 const STEM: i32 = 640;
 const STEM_END: i32 = 550;
 const PREFIX: i32 = 480;
@@ -110,21 +112,20 @@ impl Tokens {
                     .iter()
                     .rposition(|c| c.lower == '/')
                     .map_or(0, |at| at + 1);
-                self.rank(&matcher.needle, &path, base, index.is_dir(row))
+                self.rank(matcher, &path, base, index.is_dir(row))
                     .map(|score| (score, row))
             })
             .collect()
     }
 
-    fn rank(&self, literal: &[char], path: &[Letter], base: usize, dir: bool) -> Option<i32> {
+    fn rank(&self, matcher: &Matcher, path: &[Letter], base: usize, dir: bool) -> Option<i32> {
         let (parents, name) = path.split_at(base);
-        let literal_name = match_text(name, literal);
-        if literal_name >= SUBSTRING || match_text(path, literal) >= SUBSTRING {
-            return Some(if literal_name == STEM && name.len() == literal.len() {
-                EXACT
-            } else {
-                WORD + literal_name
-            });
+        if let Some(score) = matcher.literal_name(name) {
+            return Some(score);
+        }
+        let literal_name = match_text(name, &matcher.needle);
+        if literal_name >= SUBSTRING || match_text(path, &matcher.needle) >= SUBSTRING {
+            return Some(LITERAL + literal_name);
         }
 
         let mut earlier = 0;

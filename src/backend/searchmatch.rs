@@ -199,15 +199,8 @@ impl Matcher {
         budget == edit_budget(now) && (budget == 0 || before.contains('/') || !now.contains('/'))
     }
 
-    pub(crate) fn name(
-        &self,
-        letters: &[Letter],
-        state: &mut State,
-        edits: &mut super::searchtypo::Scratch,
-    ) -> Option<i32> {
-        if self.needle.is_empty() {
-            return Some(0);
-        }
+    // A filename that starts with the literal query, or holds it at a word start.
+    pub(crate) fn literal_name(&self, letters: &[Letter]) -> Option<i32> {
         let prefix = |at: usize| {
             letters.get(at..at + self.needle.len()).is_some_and(|part| {
                 part.iter()
@@ -218,8 +211,22 @@ impl Matcher {
         if prefix(0) {
             return Some(self.prefix_score(letters));
         }
-        if (1..letters.len()).any(|at| letters[at].boundary && prefix(at)) {
-            return Some(self.compact(WORD, letters.len()));
+        (1..letters.len())
+            .any(|at| letters[at].boundary && prefix(at))
+            .then(|| self.compact(WORD, letters.len()))
+    }
+
+    pub(crate) fn name(
+        &self,
+        letters: &[Letter],
+        state: &mut State,
+        edits: &mut super::searchtypo::Scratch,
+    ) -> Option<i32> {
+        if self.needle.is_empty() {
+            return Some(0);
+        }
+        if let Some(score) = self.literal_name(letters) {
+            return Some(score);
         }
         let mut at = 0;
         for letter in letters {

@@ -234,3 +234,39 @@ fn search_hide_typos_moves_loose_fallback_to_its_own_class() {
     assert_eq!(counts[TYPO_CLASS], 0);
     assert_eq!(counts[class(LOOSE)], 1);
 }
+
+#[test]
+fn search_tokens_rank_literal_filename_prefix_above_word_start() {
+    use crate::backend::searchindex::{score_all, Index};
+    use crate::backend::searchmatch::{Matcher, EXACT, PREFIX, WORD};
+
+    let paths = [
+        "a/my report",
+        "b/my reporter.pdf",
+        "c/old my report.pdf",
+        "d/xmy report.pdf",
+        "notes/my/report.pdf",
+        "e/my report.pdf",
+        "f/my report 2024 final archive copy.pdf",
+        "g/old my report 2024 final archive copy.pdf",
+    ];
+    let mut index = Index::new();
+    for path in paths {
+        assert!(index.push(path, false));
+    }
+    index.finish();
+    let rows: Vec<usize> = (0..paths.len()).collect();
+    let hits = score_all(&Matcher::new("my report"), &rows, &index);
+    let score = |path: &str| {
+        let row = paths.iter().position(|p| *p == path).unwrap();
+        hits.iter().find(|hit| hit.1 == row).unwrap().0
+    };
+    let split = score("notes/my/report.pdf");
+    let inside = score("d/xmy report.pdf");
+    assert_eq!(score("a/my report"), EXACT);
+    assert!((PREFIX..EXACT).contains(&score("b/my reporter.pdf")));
+    assert!((WORD..PREFIX).contains(&score("c/old my report.pdf")));
+    assert!(inside < WORD && inside > split, "{inside} {split}");
+    assert!(score("e/my report.pdf") > score("f/my report 2024 final archive copy.pdf"));
+    assert!(score("c/old my report.pdf") > score("g/old my report 2024 final archive copy.pdf"));
+}
