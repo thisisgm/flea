@@ -232,9 +232,12 @@ def run(binary, root, runtime, case):
         named = storage / timing / "leaf"
         held = storage / (timing + "-held") / "leaf"
         written, empty = (named, held) if timing == "swap-before-open" else (held, named)
-        assert written.read_bytes() == b"source" and not empty.exists()
+        assert written.read_bytes() == b"source" and not empty.exists(), (timing, written, empty)
         assert done[-1]["failed"] == 1, done
-        assert_leftover(done, "the destination folder moved during the copy", named)
+        items = [reply.get("err", "") for reply in done if reply["t"] == "transferitem"]
+        notice = ("the destination folder moved during the copy. "
+                  "An incomplete copy may remain in the destination folder or the moved folder.")
+        assert items == [notice], (timing, items)
         assert (source / "leaf").read_text() == "source"
         assert_no_undo(written)
 

@@ -293,7 +293,7 @@ pub(crate) fn cancelled(msg: &str) -> bool {
     })
 }
 
-// A failed restore appends a separate clause after the upload's quoted target.
+// Sample input: cancelled. An incomplete copy may remain on the destination device for "/run/user/1000/gvfs/mtp:host=Phone/Storage/a.jpg".
 pub(crate) fn cancelled_without_failed_restore(msg: &str) -> bool {
     msg == CANCELLED
         || msg

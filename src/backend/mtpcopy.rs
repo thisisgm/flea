@@ -73,6 +73,13 @@ fn with_leftover(mut error: FleaError) -> FleaError {
     error
 }
 
+fn with_uncertain_leftover(mut error: FleaError) -> FleaError {
+    error
+        .msg
+        .push_str(". An incomplete copy may remain in the destination folder or the moved folder.");
+    error
+}
+
 fn copy(
     source: &File,
     before: &Metadata,
@@ -102,8 +109,8 @@ fn copy(
         Push::Cancelled => return Err(with_leftover(cancel_err(dst.named))),
         Push::Completed => {}
     }
-    check_parent(dst.named, &held, fs::metadata(parent)).map_err(with_leftover)?;
-    check_parent(dst.named, &held, fs::metadata(named_parent)).map_err(with_leftover)?;
+    check_parent(dst.named, &held, fs::metadata(parent)).map_err(with_uncertain_leftover)?;
+    check_parent(dst.named, &held, fs::metadata(named_parent)).map_err(with_uncertain_leftover)?;
     let after = source.metadata().map_err(|e| {
         with_leftover(copy_err(
             dst.named,
