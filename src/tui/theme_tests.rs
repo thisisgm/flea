@@ -92,6 +92,7 @@ fn gtk_session(tag: &str) -> (crate::backend::testdir::TestDir, std::path::PathB
     (root, theme, gtk)
 }
 const GTK: &str = "@define-color window_bg_color #201f25;\n@define-color window_fg_color #e5e1e9;\n";
+const GTK_PALETTE: &str = "background = '#201f25'\nforeground = '#e5e1e9'\nmuted = '#a3a0a8'\n";
 #[test]
 fn session_theme_uses_gtk_under_xdg_config_home() {
     let gtk = crate::userfile::config_home().unwrap().join("gtk-4.0");
@@ -107,7 +108,7 @@ fn without_omarchy_gtk_css_overrides_the_auxiliary_sheets() {
     assert_eq!(read_at(&theme, Some(&gtk)).as_deref(), Some("background = '#101418'\n"));
     std::fs::write(gtk.join("gtk.css"), GTK).unwrap();
     let text = read_at(&theme, Some(&gtk)).unwrap();
-    assert_eq!(text, "background = '#201f25'\nforeground = '#e5e1e9'\n");
+    assert_eq!(text, GTK_PALETTE);
     assert_eq!(Theme::from_text(&text).ground, "#201f25");
     assert_eq!(read_at(&theme, None), None, "a path that is not the session theme read the GTK folder");
     assert_eq!(gtk_for(&gtk), None);
@@ -141,7 +142,13 @@ fn without_omarchy_a_rewritten_gtk_sheet_reaches_the_live_theme() {
     let (_root, theme, gtk) = gtk_session("theme-gtk-live");
     std::fs::write(gtk.join("dank-colors.css"), GTK).unwrap();
     let watch = Watch::start_at(theme, Some(gtk.clone()));
-    assert_eq!(watch.updates.recv_timeout(std::time::Duration::from_secs(3)).unwrap(), "background = '#201f25'\nforeground = '#e5e1e9'\n");
+    assert_eq!(
+        watch
+            .updates
+            .recv_timeout(std::time::Duration::from_secs(3))
+            .unwrap(),
+        GTK_PALETTE
+    );
     std::fs::write(gtk.join("dank-colors.css"), "@define-color window_bg_color #ffffff;").unwrap();
     assert_eq!(watch.updates.recv_timeout(std::time::Duration::from_secs(3)).unwrap(), "background = '#ffffff'\n");
 }
@@ -163,7 +170,7 @@ fn an_unreadable_gtk_sheet_is_skipped_and_the_others_still_paint() {
     root.dir("home/.config/gtk-4.0/gtk.css");
     assert_eq!(read_at(&theme, Some(&gtk)), None, "an oversized sheet or a folder was read");
     std::fs::write(gtk.join("dank-colors.css"), GTK).unwrap();
-    assert_eq!(read_at(&theme, Some(&gtk)).as_deref(), Some("background = '#201f25'\nforeground = '#e5e1e9'\n"));
+    assert_eq!(read_at(&theme, Some(&gtk)).as_deref(), Some(GTK_PALETTE));
     assert_eq!(read_at(&theme, Some(&root.join("home/.config/absent"))), None);
 }
 // The prompt field is the foreground's 7% over the background; its stem wash eases from 24% only as far as foreground text needs.

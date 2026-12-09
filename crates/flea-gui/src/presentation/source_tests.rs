@@ -123,8 +123,53 @@ fn standalone_gtk_list_metadata_uses_the_muted_ink() {
             .into(),
     );
     let (snapshot, _) = absent.resolve(&input, "monospace");
-    assert!(snapshot.theme.muted.l > snapshot.theme.foreground.l);
-    assert_eq!(snapshot.theme.metadata, snapshot.theme.muted);
+    let muted = gpui::rgb(0x676767).into();
+    assert_eq!(snapshot.theme.muted, muted);
+    assert_eq!(snapshot.theme.metadata, muted);
+    assert_eq!(
+        (snapshot.theme.metadata_frame, snapshot.theme.gutter),
+        (muted, muted)
+    );
+}
+
+#[test]
+fn omarchy_keeps_its_metadata_and_gutter_inks() {
+    let absent = sources(std::array::from_fn(|_| {
+        PathBuf::from("/proc/self/flea-absent")
+    }));
+    let omarchy = "background = '#242424'\nforeground = '#ffffff'\nmuted = '#888888'\n";
+    let mut input: Inputs = std::array::from_fn(|_| None);
+    input[OMARCHY_COLOURS] = Some(omarchy.into());
+    let (snapshot, _) = absent.resolve(&input, "monospace");
+    let want = Theme::from_text(omarchy);
+    assert_eq!(snapshot.theme.metadata, want.metadata);
+    assert_eq!(snapshot.theme.metadata_frame, want.metadata_frame);
+    assert_eq!(snapshot.theme.gutter, want.gutter);
+}
+
+#[test]
+fn standalone_gtk_needs_both_colours_to_replace_fallback_inks() {
+    let absent = sources(std::array::from_fn(|_| {
+        PathBuf::from("/proc/self/flea-absent")
+    }));
+    for (sheet, fallback) in [
+        (
+            "@define-color window_bg_color #fafafa;",
+            "background = '#fafafa'\n",
+        ),
+        (
+            "@define-color window_fg_color #242424;",
+            "foreground = '#242424'\n",
+        ),
+    ] {
+        let mut input: Inputs = std::array::from_fn(|_| None);
+        input[GTK_CSS] = Some(sheet.into());
+        let theme = absent.resolve(&input, "monospace").0.theme;
+        let want = Theme::from_text(fallback);
+        assert_eq!(theme.metadata, want.metadata, "{sheet}");
+        assert_eq!(theme.metadata_frame, want.metadata_frame, "{sheet}");
+        assert_eq!(theme.gutter, want.gutter, "{sheet}");
+    }
 }
 
 #[test]

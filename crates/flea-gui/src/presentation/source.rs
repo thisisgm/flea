@@ -233,8 +233,11 @@ impl Sources {
                     text(GTK_CSS),
                 ]);
                 let (mut theme, parsed) = Theme::from_text_observed(&desktop);
+                // Use resolved GTK muted for secondary inks while Omarchy keeps its theme's own inks.
                 if flea::theme::parse_colors(&desktop).contains_key("muted") {
                     theme.metadata = theme.muted;
+                    theme.metadata_frame = theme.muted;
+                    theme.gutter = theme.muted;
                 }
                 (theme, parsed)
             }

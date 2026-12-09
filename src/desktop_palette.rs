@@ -6,6 +6,9 @@ use std::collections::HashMap;
 // `@a` naming `@b` naming `@a` must end, and real themes chain two or three names at most.
 const MAX_HOPS: usize = 8;
 
+// Move GTK foreground one third toward its background to soften secondary ink on light and dark palettes.
+const MUTED_BLEND_TOWARD_BACKGROUND: f64 = 1.0 / 3.0;
+
 // Sample input: "a /* b */ c" gives "a   c"; an unclosed comment runs to the end, as in CSS.
 fn uncommented(sheet: &str) -> String {
     let mut out = String::with_capacity(sheet.len());
@@ -76,7 +79,7 @@ pub fn colours_text(sheets: &[&str]) -> String {
         .as_deref()
         .and_then(Color::parse)
         .zip(background.as_deref().and_then(Color::parse))
-        .map(|(ink, ground)| ink.mix(ground, 1.0 / 3.0).hex());
+        .map(|(ink, ground)| ink.mix(ground, MUTED_BLEND_TOWARD_BACKGROUND).hex());
     [
         ("background", background),
         ("foreground", foreground),
