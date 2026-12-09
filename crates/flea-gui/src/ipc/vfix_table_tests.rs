@@ -7,7 +7,7 @@ use crate::g2::{
 use flea::{
     jsondoc::{self, Json},
     ui_logic_doc_preview::markdown::{
-        markdown_layout::{FigureState, Geometry, Item},
+        markdown_layout::{FigureState, Geometry, Item, Metrics},
         Block, Figure, FigureKind, Table,
     },
 };
@@ -133,7 +133,77 @@ fn vf_readers_table_reports_painted_geometry_and_wheel_position(cx: &mut TestApp
     });
     VisualTestContext::from_window(handle.into(), cx).run_until_parked();
     let after = table(cx, handle);
-    assert!(after.get("scrollX").and_then(Json::as_f64).unwrap() > 0.);
+    assert_eq!(after.get("scrollX").and_then(Json::as_f64), Some(288.));
     assert_eq!(before.get("view"), after.get("view"));
     assert_ne!(before.get("row"), after.get("row"));
+
+    let row = view.update(cx, |view, _| {
+        view.doc.height = view.frame.1 + 600.;
+        Metrics::line(view.tokens.body)
+    });
+    let mut visual = VisualTestContext::from_window(handle.into(), cx);
+    let position = point(px(frame[0] + 5.), px(frame[1] + 5.));
+    for (delta, expected) in [
+        (ScrollDelta::Lines(point(0., -3.)), 3. * row),
+        (
+            ScrollDelta::Pixels(point(px(0.), px(-5.25))),
+            3. * row + 5.25,
+        ),
+    ] {
+        visual.simulate_event(ScrollWheelEvent {
+            position,
+            delta,
+            touch_phase: TouchPhase::Moved,
+            modifiers: Default::default(),
+        });
+        assert_eq!(visual.read(|cx| view.read(cx).scroll), expected);
+    }
+}
+
+#[gpui::test]
+fn vfix_table_markdown_source_wheel_moves_by_source_rows(cx: &mut TestAppContext) {
+    use crate::g2::doc_preview::markdown::{self, Answer};
+
+    let handle = open(cx);
+    let doc = crate::g2::doc_preview::render::without_markdown_threads(|| {
+        super::reader_port_b_tests::document(cx, handle, "long.md", "text-markdown")
+    });
+    let View::Markdown(view) = doc.view else {
+        panic!("mounted Markdown");
+    };
+    view.update(cx, |view, cx| {
+        let text: Arc<str> = "Markdown source row\n".repeat(120).into();
+        let starts = Arc::new(markdown::line_starts(&text));
+        view.doc.seq += 1;
+        view.doc.status = Status::Ready;
+        view.doc.shown = true;
+        view.doc.complete = true;
+        view.source.set_text(text, starts.clone());
+        view.source.total = starts.len();
+        view.source.answer = Answer::Plain;
+        view.set_view(markdown::View::Source, cx);
+    });
+
+    let mut visual = VisualTestContext::from_window(handle.into(), cx);
+    visual.run_until_parked();
+    let position = visual.debug_bounds("pv1-doc").unwrap().center();
+    let line = visual.read(|cx| view.read(cx).source.frame.line);
+    assert!(line > 0., "Source rows are laid out");
+    let scroll_y = |visual: &VisualTestContext| visual.read(|cx| view.read(cx).source.scroll_y());
+    assert_eq!(scroll_y(&visual), 0.);
+    visual.simulate_event(ScrollWheelEvent {
+        position,
+        delta: ScrollDelta::Lines(point(0., -3.)),
+        touch_phase: TouchPhase::Moved,
+        modifiers: Default::default(),
+    });
+    let after_notch = scroll_y(&visual);
+    assert_eq!(after_notch, 3. * line, "Source wheel detent");
+    visual.simulate_event(ScrollWheelEvent {
+        position,
+        delta: ScrollDelta::Pixels(point(px(0.), px(-5.25))),
+        touch_phase: TouchPhase::Moved,
+        modifiers: Default::default(),
+    });
+    assert_eq!(scroll_y(&visual) - after_notch, 5.25, "Source touchpad");
 }
