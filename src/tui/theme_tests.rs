@@ -85,7 +85,8 @@ fn t3_live_theme_reads_only_bounded_regular_files_and_follows_changes() {
         watch
             .updates
             .recv_timeout(std::time::Duration::from_secs(2))
-            .unwrap(),
+            .unwrap()
+            .text,
         BENCH
     );
     let saved = root.file("colors.next", "background='#ffffff'");
@@ -95,7 +96,8 @@ fn t3_live_theme_reads_only_bounded_regular_files_and_follows_changes() {
         watch
             .updates
             .recv_timeout(std::time::Duration::from_secs(2))
-            .unwrap(),
+            .unwrap()
+            .text,
         "background='#ffffff'"
     );
     assert!(read(root.path()).is_none());
@@ -112,7 +114,8 @@ fn in_place_rewrite_keeps_previous_palette() {
         watch
             .updates
             .recv_timeout(std::time::Duration::from_secs(3))
-            .unwrap(),
+            .unwrap()
+            .text,
         BENCH
     );
     let _writer = std::fs::OpenOptions::new()
@@ -135,7 +138,7 @@ fn in_place_rewrite_keeps_previous_palette() {
         .recv_timeout(std::time::Duration::from_secs(3))
         .unwrap();
     println!("transient {transient:?}; partial {partial:?}; complete {complete:?}");
-    assert_eq!(complete, "background='#ffffff'");
+    assert_eq!(complete.text, "background='#ffffff'");
     assert_eq!(
         (transient, partial),
         (None, None),

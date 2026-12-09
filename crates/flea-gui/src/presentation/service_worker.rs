@@ -4,10 +4,11 @@ use crate::presentation::{
     source::{Inputs, Sources, Stamps, INPUT_COUNT},
     wake::{self, Signal},
 };
+use async_channel::{Receiver, Sender};
 use flea::desktop_theme::PortalAppearance;
 use std::{
     os::unix::net::UnixStream,
-    sync::{mpsc, Arc, Mutex},
+    sync::{Arc, Mutex},
     time::Duration,
 };
 
@@ -23,14 +24,14 @@ pub(super) struct Worker {
     pub omarchy: bool,
     pub watching: Option<UnixStream>,
     pub tick: Duration,
-    pub stopping: mpsc::Receiver<Signal>,
-    pub sender: mpsc::Sender<Signal>,
+    pub stopping: Receiver<Signal>,
+    pub sender: Sender<Signal>,
 }
 
 pub(super) fn watch_files(
     sources: &Sources,
     tick: Duration,
-    sender: &mpsc::Sender<Signal>,
+    sender: &Sender<Signal>,
 ) -> Option<UnixStream> {
     wake::start(sources.dirs(), tick, sender.clone())
         .map_err(|error| log("wake", error))

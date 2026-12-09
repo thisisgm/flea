@@ -6,7 +6,7 @@ use super::{
 };
 use async_channel::{Receiver, Sender};
 use std::{
-    sync::{mpsc, Arc, Mutex, PoisonError},
+    sync::{Arc, Mutex, PoisonError},
     thread,
     time::Duration,
 };
@@ -66,11 +66,11 @@ impl Drop for Closing {
 }
 
 // Dropped with the last Service clone, so the worker stops at once though the waker still holds a sender.
-struct Stop(mpsc::Sender<Signal>);
+struct Stop(Sender<Signal>);
 
 impl Drop for Stop {
     fn drop(&mut self) {
-        let _ = self.0.send(Signal::Stop);
+        let _ = self.0.try_send(Signal::Stop);
     }
 }
 
@@ -106,7 +106,7 @@ fn timed_out(probe: &Option<std::io::Error>) -> bool {
 
 fn launch_portal(
     sources: &Sources,
-    sender: &mpsc::Sender<Signal>,
+    sender: &Sender<Signal>,
 ) -> (
     Option<portal::Worker>,
     Option<flea::desktop_theme::PortalAppearance>,
@@ -144,7 +144,7 @@ impl Service {
             log("input", failure);
             reported[at] = Some(seen[at]);
         }
-        let (stop, stopping) = mpsc::channel();
+        let (stop, stopping) = async_channel::unbounded();
         let omarchy = sources.omarchy_dir();
         let (portal_worker, mut appearance, reply) = launch_portal(&sources, &stop);
         if !omarchy && !sources.desktop(&inputs).has_disk_palette() {

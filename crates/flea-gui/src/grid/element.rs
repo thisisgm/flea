@@ -134,6 +134,7 @@ pub struct Ink {
     pub muted_frame: Hsla,
     pub accent: Hsla,
     pub accent_frame: Hsla,
+    pub high_contrast: bool,
     /// Settings > View > Highlight on hover: the pointer's tile takes the 8% wash; the name tip shows either way.
     pub hover_wash: bool,
 }
@@ -148,6 +149,7 @@ impl Ink {
             muted_frame: base.muted_frame,
             accent: base.accent,
             accent_frame: base.accent_frame,
+            high_contrast: theme.high_contrast,
             hover_wash: false,
         }
     }

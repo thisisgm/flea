@@ -11,6 +11,21 @@ pub(super) const THEME_BYTES: usize = 64 * 1024;
 const THEME_POLL: Duration = Duration::from_millis(500);
 const THEME_SETTLE: Duration = Duration::from_millis(50);
 
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(in crate::tui) struct PaletteSource {
+    pub(super) text: String,
+    pub(super) explicit_ground: bool,
+}
+
+impl PaletteSource {
+    fn terminal(text: String) -> Self {
+        Self {
+            text,
+            explicit_ground: false,
+        }
+    }
+}
+
 pub(super) struct DesktopPaths {
     pub(super) config: PathBuf,
     state: PathBuf,
@@ -85,15 +100,26 @@ pub(super) fn read(path: &Path) -> Option<String> {
     read_at(path, desktop_for(path).as_ref())
 }
 
+#[cfg(test)]
 pub(super) fn read_at(path: &Path, desktop: Option<&DesktopPaths>) -> Option<String> {
+    read_palette(path, desktop).map(|palette| palette.text)
+}
+
+fn read_palette(path: &Path, desktop: Option<&DesktopPaths>) -> Option<PaletteSource> {
     let Some(desktop) = desktop else {
-        return read_file(path);
+        return read_file(path).map(PaletteSource::terminal);
     };
     // Omarchy's state directory keeps desktop reads out during a theme swap as well.
     if path.ancestors().nth(3).is_some_and(Path::is_dir) {
-        return read_file(path).filter(|text| !parse(text).is_empty());
+        return read_file(path)
+            .filter(|text| !parse(text).is_empty())
+            .map(PaletteSource::terminal);
     }
-    Some(desktop.palette())
+    let text = desktop.palette();
+    Some(PaletteSource {
+        explicit_ground: !text.is_empty(),
+        text,
+    })
 }
 
 fn read_file(path: &Path) -> Option<String> {
@@ -110,27 +136,28 @@ fn read_file(path: &Path) -> Option<String> {
 
 #[cfg(test)]
 pub(super) fn settled(path: &Path, previous: Option<&str>, pause: impl FnOnce()) -> Option<String> {
-    settled_at(path, None, previous, pause)
+    let previous = previous.map(|text| PaletteSource::terminal(text.to_owned()));
+    settled_at(path, None, previous.as_ref(), pause).map(|palette| palette.text)
 }
 
 // Two matching reads guard against catching an in-place rewrite mid-save.
 pub(super) fn settled_at(
     path: &Path,
     desktop: Option<&DesktopPaths>,
-    previous: Option<&str>,
+    previous: Option<&PaletteSource>,
     pause: impl FnOnce(),
-) -> Option<String> {
-    let first = read_at(path, desktop)?;
-    if previous == Some(first.as_str()) || (desktop.is_none() && parse(&first).is_empty()) {
+) -> Option<PaletteSource> {
+    let first = read_palette(path, desktop)?;
+    if previous == Some(&first) || (desktop.is_none() && parse(&first.text).is_empty()) {
         return None;
     }
     pause();
-    (read_at(path, desktop)? == first).then_some(first)
+    (read_palette(path, desktop)? == first).then_some(first)
 }
 
 /// A single worker follows theme switches without file reads in the event loop.
 pub struct Watch {
-    pub updates: mpsc::Receiver<String>,
+    pub(in crate::tui) updates: mpsc::Receiver<PaletteSource>,
     stop: mpsc::Sender<()>,
 }
 
@@ -147,12 +174,12 @@ impl Watch {
             let mut previous = None;
             loop {
                 let mut stopped = false;
-                let next = settled_at(&path, desktop.as_ref(), previous.as_deref(), || {
+                let next = settled_at(&path, desktop.as_ref(), previous.as_ref(), || {
                     stopped = wait.recv_timeout(THEME_SETTLE).is_ok();
                 });
-                if let Some(text) = next {
-                    if tx.try_send(text.clone()).is_ok() {
-                        previous = Some(text);
+                if let Some(palette) = next {
+                    if tx.try_send(palette.clone()).is_ok() {
+                        previous = Some(palette);
                     }
                 }
                 if stopped || wait.recv_timeout(THEME_POLL).is_ok() {
@@ -204,11 +231,11 @@ mod tests {
         );
         let watcher = Watch::start_at(theme, Some(DesktopPaths::at(config, state, true)));
         let ground = || {
-            let text = watcher
+            let palette = watcher
                 .updates
                 .recv_timeout(Duration::from_secs(3))
                 .unwrap();
-            super::super::Theme::from_text(&text).ground
+            super::super::Theme::from_source(&palette, super::super::Depth::Truecolor).ground
         };
         assert_eq!(ground(), "#abcdef");
         fixture.replace_file(&override_file, "");

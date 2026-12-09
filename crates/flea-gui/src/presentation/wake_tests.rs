@@ -1,6 +1,6 @@
-use super::{start, DirWatch, Signal};
+use super::{receive, start, DirWatch, Signal};
 use crate::presentation::{fixture::Fixture, source::Sources};
-use std::{sync::mpsc, time::Duration};
+use std::time::{Duration, Instant};
 
 // A tick no test run reaches, so only an inotify event can send the wake.
 const UNREACHED_TICK: Duration = Duration::from_secs(3600);
@@ -28,7 +28,7 @@ fn theme_glass_a_theme_folder_rename_wakes_the_worker_without_a_tick() {
         dir.join("gtk-4.0/settings.ini"),
     ];
     fixture.mkdir(&current.join("next"));
-    let (wake, woken) = mpsc::channel();
+    let (wake, woken) = async_channel::unbounded();
     let _waker = start(
         Sources::at(inputs, dir.join("fc-match")).dirs(),
         UNREACHED_TICK,
@@ -37,7 +37,10 @@ fn theme_glass_a_theme_folder_rename_wakes_the_worker_without_a_tick() {
     .unwrap();
     std::fs::rename(current.join("next"), &theme).unwrap();
     assert!(
-        matches!(woken.recv_timeout(GUARD), Ok(Signal::Wake)),
+        matches!(
+            receive(&woken, Instant::now() + GUARD),
+            Ok(Some(Signal::Wake))
+        ),
         "renaming the theme folder into a watched folder must wake the worker"
     );
     drop(woken);
@@ -48,7 +51,7 @@ fn theme_glass_a_theme_folder_rename_wakes_the_worker_without_a_tick() {
 fn filtered_directory_ignores_unrelated_saves_and_notices_atomic_rename() {
     let fixture = Fixture::new("filtered-wake");
     let dir = fixture.path();
-    let (wake, woken) = mpsc::channel();
+    let (wake, woken) = async_channel::unbounded();
     let _waker = start(
         vec![DirWatch {
             dir: dir.into(),
@@ -61,11 +64,14 @@ fn filtered_directory_ignores_unrelated_saves_and_notices_atomic_rename() {
     let temporary = dir.join("kdeglobals.QSaveFile");
     fixture.write(&temporary, "[General]\nAccentColor=10,11,12");
     assert!(matches!(
-        woken.recv_timeout(Duration::from_millis(80)),
-        Err(mpsc::RecvTimeoutError::Timeout)
+        receive(&woken, Instant::now() + Duration::from_millis(80)),
+        Ok(None)
     ));
     std::fs::rename(temporary, dir.join("kdeglobals")).unwrap();
-    assert!(matches!(woken.recv_timeout(GUARD), Ok(Signal::Wake)));
+    assert!(matches!(
+        receive(&woken, Instant::now() + GUARD),
+        Ok(Some(Signal::Wake))
+    ));
     fixture.cleanup();
 }
 
@@ -74,7 +80,7 @@ fn filtered_parent_creation_arms_a_new_gtk_directory_without_waking() {
     let fixture = Fixture::new("new-gtk-watch");
     let config = fixture.path();
     let gtk = config.join("gtk-4.0");
-    let (wake, woken) = mpsc::channel();
+    let (wake, woken) = async_channel::unbounded();
     let waker = start(
         vec![
             DirWatch {
@@ -92,8 +98,8 @@ fn filtered_parent_creation_arms_a_new_gtk_directory_without_waking() {
     .unwrap();
     fixture.mkdir(&gtk);
     assert!(matches!(
-        woken.recv_timeout(Duration::from_millis(80)),
-        Err(mpsc::RecvTimeoutError::Timeout)
+        receive(&woken, Instant::now() + Duration::from_millis(80)),
+        Ok(None)
     ));
     let woke = (0..10).any(|_| {
         fixture.write(
@@ -101,8 +107,8 @@ fn filtered_parent_creation_arms_a_new_gtk_directory_without_waking() {
             "@define-color window_bg_color #ffffff;",
         );
         matches!(
-            woken.recv_timeout(Duration::from_millis(100)),
-            Ok(Signal::Wake)
+            receive(&woken, Instant::now() + Duration::from_millis(100)),
+            Ok(Some(Signal::Wake))
         )
     });
     drop(waker);

@@ -8,6 +8,7 @@ use depth::color;
 #[cfg(test)]
 pub(super) use depth::no_color;
 pub use depth::Depth;
+pub(super) use source::PaletteSource;
 pub use source::Watch;
 #[cfg(test)]
 use source::{read, read_at, settled, settled_at, DesktopPaths, THEME_BYTES};
@@ -84,9 +85,18 @@ impl Theme {
     #[cfg(test)]
     pub(super) fn from_text(text: &str) -> Self { Self::with_depth(text, Depth::Truecolor) }
     pub fn with_depth(text: &str, depth: Depth) -> Self {
-        Self { dim: Some(Box::new(Self::build(text, depth, true))), ..Self::build(text, depth, false) }
+        Self::with_ground(text, depth, false)
     }
-    fn build(text: &str, depth: Depth, scrim: bool) -> Self {
+    pub(super) fn from_source(source: &PaletteSource, depth: Depth) -> Self {
+        Self::with_ground(&source.text, depth, source.explicit_ground)
+    }
+    fn with_ground(text: &str, depth: Depth, explicit_ground: bool) -> Self {
+        Self {
+            dim: Some(Box::new(Self::build(text, depth, true, explicit_ground))),
+            ..Self::build(text, depth, false, explicit_ground)
+        }
+    }
+    fn build(text: &str, depth: Depth, scrim: bool, explicit_ground: bool) -> Self {
         let values = parse(text);
         let pick = |keys: &[&str], fallback: &str| {
             keys.iter().find_map(|key| values.get(*key)).map(String::as_str).unwrap_or(fallback).to_owned()
@@ -116,7 +126,11 @@ impl Theme {
         Self {
             foreground: encode(&foreground, false), muted: encode(&muted, false), meta: encode(&meta, false),
             accent: encode(&ensure(&accent, &surface, FRAME_CONTRAST), false), error: encode(&error, false),
-            background: GROUND.into(),
+            background: if explicit_ground {
+                encode(&background, true)
+            } else {
+                GROUND.into()
+            },
             symlink: encode(&contrast(&pick(&["cyan", "color6"], "#94e2d5"), &background), false),
             executable: encode(&contrast(&pick(&["green", "color2"], "#a6e3a1"), &background), false),
             selected: encode(&blend(&foreground, &background, SELECTED_ALPHA), true),

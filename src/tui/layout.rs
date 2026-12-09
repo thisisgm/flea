@@ -1,4 +1,9 @@
-use super::{cells::{self, ellipsis, fit, text_width}, icons, model::Model, theme::{Depth, Theme}};
+use super::{
+    cells::{self, ellipsis, fit, text_width},
+    icons,
+    model::Model,
+    theme::{Depth, PaletteSource, Theme},
+};
 use std::time::{Duration, Instant};
 
 pub const BODY_ROW: usize = 3;
@@ -221,7 +226,7 @@ pub use super::pane::preview;
 
 pub struct Live {
     pub theme: Theme,
-    source: String,
+    source: PaletteSource,
     depth: Depth,
     probe: icons::Probe,
     watcher: super::theme::Watch,
@@ -230,8 +235,14 @@ impl Live {
     pub fn new(model: &mut Model) -> Self {
         model.font_marks = icons::builtin();
         model.force_text_marks = std::env::var_os("FLEA_TUI_TEST_NO_ICONS").is_some_and(|value| value == "1");
-        Self { theme: Theme::with_depth("", Depth::initial()), source: String::new(), depth: Depth::initial(),
-            probe: icons::Probe::start(), watcher: super::theme::Watch::start(Theme::path()) }
+        let depth = Depth::initial();
+        Self {
+            theme: Theme::with_depth("", depth),
+            source: PaletteSource::default(),
+            depth,
+            probe: icons::Probe::start(),
+            watcher: super::theme::Watch::start(Theme::path()),
+        }
     }
     pub fn prepare(&mut self, model: &mut Model, wire: &mut super::wire::Wire) -> std::io::Result<()> {
         self.poll(model);
@@ -249,8 +260,13 @@ impl Live {
     fn poll(&mut self, model: &mut Model) {
         let mut changed = false;
         if let Ok((marks, depth)) = self.probe.result.try_recv() { model.font_marks = marks; self.depth = depth; changed = true; }
-        while let Ok(text) = self.watcher.updates.try_recv() { self.source = text; changed = true; }
-        if changed { self.theme = Theme::with_depth(&self.source, self.depth); }
+        while let Ok(source) = self.watcher.updates.try_recv() {
+            self.source = source;
+            changed = true;
+        }
+        if changed {
+            self.theme = Theme::from_source(&self.source, self.depth);
+        }
     }
 }
 

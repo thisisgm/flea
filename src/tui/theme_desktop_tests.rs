@@ -154,7 +154,8 @@ fn without_omarchy_a_rewritten_gtk_sheet_reaches_the_live_theme() {
         watch
             .updates
             .recv_timeout(std::time::Duration::from_secs(3))
-            .unwrap(),
+            .unwrap()
+            .text,
         GTK_PALETTE
     );
     std::fs::write(
@@ -162,11 +163,49 @@ fn without_omarchy_a_rewritten_gtk_sheet_reaches_the_live_theme() {
         "@define-color window_bg_color #ffffff; @define-color window_fg_color #000000;",
     )
     .unwrap();
-    let text = watch
+    let source = watch
         .updates
         .recv_timeout(std::time::Duration::from_secs(3))
         .unwrap();
-    assert_eq!(Theme::from_text(&text).ground, "#ffffff");
+    assert_eq!(
+        Theme::from_source(&source, Depth::Truecolor).ground,
+        "#ffffff"
+    );
+}
+
+#[test]
+fn light_desktop_theme_paints_its_ground_even_in_a_dark_terminal() {
+    let (root, path, gtk) = gtk_session("theme-desktop-terminal-ground");
+    std::fs::write(
+        gtk.join("gtk.css"),
+        "@define-color window_bg_color #f0f0f0; @define-color window_fg_color #171717;",
+    )
+    .unwrap();
+    let watch = Watch::start_at(path.clone(), Some(desktop_paths(&gtk)));
+    let next = || {
+        watch
+            .updates
+            .recv_timeout(std::time::Duration::from_secs(3))
+            .unwrap()
+    };
+    let desktop = next();
+    let theme = Theme::from_source(&desktop, Depth::Truecolor);
+    assert_eq!(
+        theme.base(),
+        "\x1b[0m\x1b[48;2;240;240;240m\x1b[38;2;23;23;23m"
+    );
+    assert_eq!(theme.dim.unwrap().background, theme.background);
+    assert!(Theme::from_source(&desktop, Depth::Mono)
+        .background
+        .is_empty());
+
+    root.dir("home/.local/state/omarchy/current/theme");
+    std::fs::write(path, &desktop.text).unwrap();
+    assert_eq!(
+        Theme::from_source(&next(), Depth::Truecolor).background,
+        GROUND
+    );
+    assert_eq!(Theme::from_text(&desktop.text).background, GROUND);
 }
 #[test]
 fn on_omarchy_the_gtk_sheets_are_never_read() {

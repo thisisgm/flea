@@ -1,4 +1,7 @@
 //! Wakes the presentation worker as soon as a folder holding one of its inputs changes, and at least once per tick.
+use async_channel::{Receiver, RecvError, Sender};
+use async_io::Timer;
+use futures_lite::future;
 use std::{
     collections::HashMap,
     ffi::{c_char, c_int, c_void, CString, OsString},
@@ -8,7 +11,6 @@ use std::{
         unix::{ffi::OsStrExt, net::UnixStream},
     },
     path::PathBuf,
-    sync::mpsc::{Receiver, RecvTimeoutError, Sender},
     thread,
     time::{Duration, Instant},
 };
@@ -55,6 +57,19 @@ pub(super) enum Signal {
     Stop,
 }
 
+pub(super) fn receive(
+    signals: &Receiver<Signal>,
+    until: Instant,
+) -> Result<Option<Signal>, RecvError> {
+    future::block_on(future::or(
+        async { signals.recv().await.map(Some) },
+        async {
+            Timer::at(until).await;
+            Ok(None)
+        },
+    ))
+}
+
 // Waits up to `pause`, or only until a wake when `woken` ends it; false once the service stopped.
 pub(super) fn waited(
     signals: &Receiver<Signal>,
@@ -64,17 +79,17 @@ pub(super) fn waited(
 ) -> bool {
     let until = Instant::now() + pause;
     loop {
-        match signals.recv_timeout(until.saturating_duration_since(Instant::now())) {
-            Ok(Signal::Wake) if woken => return true,
-            Ok(Signal::Wake) => {}
-            Ok(Signal::Portal(next)) => {
+        match receive(signals, until) {
+            Ok(Some(Signal::Wake)) if woken => return true,
+            Ok(Some(Signal::Wake)) => {}
+            Ok(Some(Signal::Portal(next))) => {
                 *portal = Some(next);
                 if woken {
                     return true;
                 }
             }
-            Err(RecvTimeoutError::Timeout) => return true,
-            Ok(Signal::Stop) | Err(RecvTimeoutError::Disconnected) => return false,
+            Ok(None) => return true,
+            Ok(Some(Signal::Stop)) | Err(_) => return false,
         }
     }
 }
@@ -227,7 +242,7 @@ pub(super) fn start(
                 if !ticked && !changed {
                     continue;
                 }
-                if wake.send(Signal::Wake).is_err() {
+                if wake.try_send(Signal::Wake).is_err() {
                     return;
                 }
                 due = Instant::now() + tick;

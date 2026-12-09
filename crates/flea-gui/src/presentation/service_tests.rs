@@ -165,7 +165,7 @@ fn unreadable_required_input_after_omarchy_toggle_is_read_once() {
         UNREACHED_TICK,
         || {},
     );
-    let (sender, stopping) = mpsc::channel();
+    let (sender, stopping) = async_channel::unbounded();
     let (report, errors) = mpsc::channel();
     let worker = Worker {
         state: service.state.clone(),
@@ -187,10 +187,10 @@ fn unreadable_required_input_after_omarchy_toggle_is_read_once() {
             let _ = report.send(error.kind());
         })
     });
-    sender.send(Signal::Wake).unwrap();
+    sender.try_send(Signal::Wake).unwrap();
     let first = errors.recv_timeout(GUARD);
     let repeat = errors.recv_timeout(Duration::from_millis(250));
-    let _ = sender.send(Signal::Stop);
+    let _ = sender.try_send(Signal::Stop);
     thread.join().unwrap();
     drop(service);
     fixture.cleanup();

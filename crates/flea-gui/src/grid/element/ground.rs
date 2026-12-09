@@ -1,7 +1,9 @@
 //! Shared tile geometry and ground ink, including a chooser whose entry holds focus.
 use super::{Drawn, GridState, Ink};
 use crate::grid::geometry::Rect;
-use gpui::{point, px, size, Bounds, GlyphRun, Hsla, Pixels, TextRun, Window};
+use gpui::{
+    fill, outline, point, px, size, BorderStyle, Bounds, GlyphRun, Hsla, Pixels, TextRun, Window,
+};
 
 pub(in crate::grid::element) fn bounds_of(
     origin: gpui::Point<Pixels>,
@@ -64,6 +66,22 @@ pub(super) fn plate(
         Some(ink.foreground.opacity(super::HOVER))
     } else {
         None
+    }
+}
+
+pub(super) fn paint_ground(
+    frame: Bounds<Pixels>,
+    drawn: &Drawn,
+    ink: &Ink,
+    focused: bool,
+    selected: Option<Hsla>,
+    window: &mut Window,
+) {
+    if let Some(ground) = plate(drawn, ink, focused, selected) {
+        window.paint_quad(fill(frame, ground));
+    }
+    if (drawn.cursor && focused) || (ink.high_contrast && (drawn.cursor || drawn.selected)) {
+        window.paint_quad(outline(frame, ink.accent_frame, BorderStyle::Solid));
     }
 }
 
