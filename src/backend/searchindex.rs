@@ -203,15 +203,27 @@ impl Index {
         Ok(parent)
     }
 
+    #[cfg(test)]
     pub(crate) fn push_directory(
         &mut self,
         path: &OsStr,
         entries: &[(std::ffi::OsString, bool)],
     ) -> bool {
+        self.push_entries(
+            path,
+            entries.iter().map(|(name, kind)| (name.as_os_str(), *kind)),
+        )
+    }
+
+    pub(super) fn push_entries<'a>(
+        &mut self,
+        path: &OsStr,
+        entries: impl Iterator<Item = (&'a OsStr, bool)>,
+    ) -> bool {
         let result = (|| {
             let parent = self.parent(path.as_bytes())?;
             for (name, is_dir) in entries {
-                self.push_name(parent, name.as_bytes(), *is_dir)?;
+                self.push_name(parent, name.as_bytes(), is_dir)?;
             }
             Ok::<(), Refusal>(())
         })();

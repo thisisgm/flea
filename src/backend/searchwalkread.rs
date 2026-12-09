@@ -159,6 +159,11 @@ impl<'a> Reader<'a> {
         )
     }
 
+    pub(super) fn open_local(&self, dir: &Path, follow: bool) -> std::io::Result<Option<File>> {
+        let file = super::searchread::open_path(dir, follow)?;
+        Ok(visit(&self.visited, &file)?.then_some(file))
+    }
+
     pub(super) fn read_classed(
         &self,
         dir: &Path,
