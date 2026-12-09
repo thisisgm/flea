@@ -296,7 +296,7 @@ impl Gate {
             }
         }
         self.waiting.append(buffered);
-        // A progress wake observes current state, so one replay after ordinary events covers every queued wake.
+        // One replay after ordinary events checks both tag and walk completion, regardless of which wake was queued first.
         let mut walked = self.discard && !previous.announced;
         self.waiting.retain(|event| {
             let tick = matches!(event, Event::SearchWalked);

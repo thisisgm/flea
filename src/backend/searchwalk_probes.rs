@@ -24,8 +24,7 @@ impl WalkProbes {
         }
     }
 
-    pub(super) fn notify_walked(&self, events: &crate::backend::events::Sender<crate::backend::events::Event>) -> bool {
-        // A pending wake also observes the final walk state, published before this swap.
+    pub(super) fn notify_progress(&self, events: &crate::backend::events::Sender<crate::backend::events::Event>) -> bool {
         self.progress_pending.swap(true, super::Ordering::AcqRel)
             || events.send(crate::backend::events::Event::SearchWalked).is_ok()
     }

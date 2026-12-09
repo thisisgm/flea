@@ -33,7 +33,11 @@ impl<'a> Reader<'a> {
         points.dedup();
         let mut virtual_mounts = HashSet::new();
         for (point, kind) in &mounts {
-            if is_virtual(kind) {
+            // An indirect autofs map must stay traversable when it contains a mounted filesystem.
+            let mounted_child = kind == "autofs" && mounts.iter().any(|(child, kind)| {
+                child != point && child.starts_with(point) && !is_virtual(kind)
+            });
+            if is_virtual(kind) && !mounted_child {
                 virtual_mounts.insert(point.clone());
             } else {
                 virtual_mounts.remove(point);

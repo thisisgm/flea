@@ -228,7 +228,7 @@ impl Session {
             let dirs = fill(&thread_index, &thread_scope, hidden, remote, &thread_body, &thread_probes);
             progress.stop();
             thread_done.store(true, Ordering::Release);
-            thread_probes.notify_walked(&walked);
+            let _ = walked.send(crate::backend::events::Event::SearchWalked);
             #[cfg(test)]
             thread_probes.landing_sent.store(true, Ordering::Release);
             dirs
@@ -296,21 +296,18 @@ impl Session {
         self.walk_ms = self.opened_at.elapsed().as_secs_f64() * 1000.0;
     }
 
-    // True once after the walk lands, so the loop re-runs the standing query exactly once.
+    // One wake can carry both a tag scan and a walk landing, as well as in-progress updates.
     pub(crate) fn poll_walked(&mut self) -> bool {
         self.probes.progress_pending.swap(false, Ordering::AcqRel);
-        // The tag worker lands through the same event, so the standing tagged query is re-run once its names are in.
-        if self.tags.poll_read() {
-            return true;
-        }
+        let tags_landed = self.tags.poll_read();
         if !self.walk_done.load(Ordering::Acquire) {
-            return self.standing_while_walking && self.held.is_none() && self.batch_due()
-                && self.index.lock().unwrap().len() != self.matched_index_len;
+            return tags_landed || (self.standing_while_walking && self.held.is_none() && self.batch_due()
+                && self.index.lock().unwrap().len() != self.matched_index_len);
         }
-        if self.announced { return false; }
+        if self.announced { return tags_landed; }
         self.announced = true;
         if let Some(handle) = self.handle.take() {
-            // The event arrived, so the walker already sent and joining ends at once.
+            // The walker stopped progress before publishing completion and has only its final send left.
             self.walk_dirs = handle.join().unwrap_or(0);
         }
         self.walk_ms = self.opened_at.elapsed().as_secs_f64() * 1000.0;
@@ -326,7 +323,7 @@ impl Session {
         }
     }
 
-    // Stops a running walk and keeps the session with its partial index; None when no walk runs.
+    // Keeps the session with its partial index; None unless a walk was running when cancellation was requested.
     pub(crate) fn cancel_walk(&mut self) -> Option<Cancelled> {
         // The gate may have signalled the walker before this queued request could run.
         if !std::mem::take(&mut self.cancel_pending) && !self.walking() {

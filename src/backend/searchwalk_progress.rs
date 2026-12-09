@@ -21,7 +21,7 @@ impl Progress {
                 let interval = progress_interval(probes.indexed.load(Ordering::Relaxed));
                 let waited = ready.wait_timeout(stopped, interval).unwrap();
                 stopped = waited.0;
-                if !*stopped && waited.1.timed_out() && !probes.notify_walked(&events) {
+                if !*stopped && waited.1.timed_out() && !probes.notify_progress(&events) {
                     break;
                 }
             }
@@ -37,10 +37,18 @@ impl Progress {
 }
 
 fn progress_interval(indexed: usize) -> Duration {
+    const MEDIUM_INDEX_ROWS: usize = 10_000;
+    const LARGE_INDEX_ROWS: usize = 100_000;
+    const HUGE_INDEX_ROWS: usize = 1_000_000;
+    const MEDIUM_INDEX_INTERVAL_MS: u64 = 250;
+    const LARGE_INDEX_INTERVAL_MS: u64 = 500;
+    const HUGE_INDEX_INTERVAL_MS: u64 = 1000;
+
+    // Space out re-answers as the index grows to limit contention for the walker's index lock.
     Duration::from_millis(match indexed {
-        0..10_000 => super::super::searchsession::BATCH_MS,
-        10_000..100_000 => 250,
-        100_000..1_000_000 => 500,
-        _ => 1000,
+        0..MEDIUM_INDEX_ROWS => super::super::searchsession::BATCH_MS,
+        MEDIUM_INDEX_ROWS..LARGE_INDEX_ROWS => MEDIUM_INDEX_INTERVAL_MS,
+        LARGE_INDEX_ROWS..HUGE_INDEX_ROWS => LARGE_INDEX_INTERVAL_MS,
+        _ => HUGE_INDEX_INTERVAL_MS,
     })
 }
