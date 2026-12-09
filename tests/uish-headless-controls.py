@@ -64,14 +64,33 @@ def pane_state(window):
                     for name, reply in replies.items())
 
 
+HELD_KEY_WAIT_S = 10
+UNHELD_KEY_WAIT_S = 0.25
+CURSOR_POLL_S = 0.005
+
+
 def cursor_moves(window, deliver):
     before, requests = int(window.value("cursor")), window.value("listRequests")
+    in_flight_before = window.value("listInFlight") == "true"
     deliver()
     after = int(window.value("cursor"))
-    moved = after == before + 1
-    # A key that meets a same-folder re-read is queued until it lands, so a miss names the pane's state.
-    check(moved, "" if moved else f"Window event did not move the IPC cursor: before={before} after={after} "
-          f"listRequests before={requests} {pane_state(window)}")
+    if after == before + 1:
+        check(True, "")
+        return
+    # A key held behind a same-folder re-read (src input/actions.rs) lands with it; only such a re-read excuses a miss.
+    reread = (in_flight_before or window.value("listInFlight") == "true"
+              or window.value("listRequests") != requests)
+    state = pane_state(window)
+    started = time.monotonic()
+    while after == before and time.monotonic() - started < (HELD_KEY_WAIT_S if reread else UNHELD_KEY_WAIT_S):
+        time.sleep(CURSOR_POLL_S)
+        after = int(window.value("cursor"))
+    landed = after == before + 1
+    waited_ms = round((time.monotonic() - started) * 1000)
+    check(landed and reread, f"Window event did not move the IPC cursor: before={before} after={after}, "
+          f"{'landed' if landed else 'never landed'} after {waited_ms} ms "
+          f"{'behind a re-read' if reread else 'with no re-read in flight'}; "
+          f"listRequests before={requests}, at the miss {state}")
 
 
 def real_window(driver):

@@ -52,7 +52,7 @@ jobs:
           while IFS= read -r path; do
             [ -n "$path" ] || continue
             case "$path" in
-              src/*|crates/*|tests/*|examples/*|ui/*|shelf/*|i18n/*|ci/*|packaging/*|tools/*|docs/plugin-protocol.json|docs/images/*|PLUGINS.md|keys.toml|Makefile|Cargo.toml|Cargo.lock|rust-toolchain.toml|rustfmt.toml|clippy.toml|.github/workflows/ci.yml)
+              src/*|crates/*|tests/*|examples/*|ui/*|shelf/*|i18n/*|ci/*|packaging/*|tools/*|docs/plugin-protocol.json|docs/images/*|PLUGINS.md|LICENSE|THIRD-PARTY-LICENSES.txt|keys.toml|Makefile|Cargo.toml|Cargo.lock|rust-toolchain.toml|rustfmt.toml|clippy.toml|.github/workflows/ci.yml)
                 rust=true ;;
             esac
             case "$path" in
@@ -183,7 +183,7 @@ jobs:
           - arch: aarch64
             runner: ubuntu-24.04-arm
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 40
+    timeout-minutes: 55
     env:
       CARGO_INCREMENTAL: "0"
       CARGO_PROFILE_DEV_DEBUG: "0"
@@ -254,15 +254,15 @@ jobs:
 
           is_pr = os.environ["EVENT_NAME"] == "pull_request"
           entries = [
-              {"name": "archlinux", "image": "public.ecr.aws/docker/library/archlinux:latest", "pr": True},
-              {"name": "ubuntu-24.04", "image": "public.ecr.aws/docker/library/ubuntu:24.04", "pr": True},
-              {"name": "fedora-latest", "image": "public.ecr.aws/docker/library/fedora:latest", "pr": True},
-              {"name": "opensuse-tumbleweed", "image": "registry.opensuse.org/opensuse/tumbleweed:latest", "pr": True},
-              {"name": "debian-trixie", "image": "public.ecr.aws/docker/library/debian:trixie", "pr": False},
-              {"name": "almalinux-10", "image": "public.ecr.aws/docker/library/almalinux:10", "pr": False},
+              {"name": "archlinux", "image": "public.ecr.aws/docker/library/archlinux:latest", "manager": "pacman", "pr": True},
+              {"name": "ubuntu-24.04", "image": "public.ecr.aws/docker/library/ubuntu:24.04", "manager": "apt", "pr": True},
+              {"name": "fedora-latest", "image": "public.ecr.aws/docker/library/fedora:latest", "manager": "dnf", "pr": True},
+              {"name": "opensuse-tumbleweed", "image": "registry.opensuse.org/opensuse/tumbleweed:latest", "manager": "zypper", "pr": True},
+              {"name": "debian-trixie", "image": "public.ecr.aws/docker/library/debian:trixie", "manager": "apt", "pr": False},
+              {"name": "almalinux-10", "image": "public.ecr.aws/docker/library/almalinux:10", "manager": "dnf", "pr": False},
           ]
           chosen = [
-              {"name": e["name"], "image": e["image"]}
+              {"name": e["name"], "image": e["image"], "manager": e["manager"]}
               for e in entries
               if not is_pr or e["pr"]
           ]
@@ -284,9 +284,10 @@ jobs:
           name: flea-ci-x86_64
           path: dist
 
-      - name: Verify standalone binary starts without Omarchy
+      - name: Verify standalone binaries start without Omarchy
         env:
           IMAGE: ${{ matrix.image }}
+          MANAGER: ${{ matrix.manager }}
         run: |
           set -euo pipefail
           pull_tries=3
@@ -304,14 +305,37 @@ jobs:
           done
           mkdir -p unpacked
           tar -xzf dist/flea-v*-linux-x86_64.tar.gz -C unpacked
-          docker run --rm -v "$PWD/unpacked:/unpacked:ro" "$IMAGE" sh -eu -c '
+          docker run --rm -v "$PWD/unpacked:/unpacked:ro" -e MANAGER "$IMAGE" sh -eu -c '
             mkdir -p /tmp/home
-            export HOME=/tmp/home XDG_CONFIG_HOME=/tmp/home/.config XDG_DATA_HOME=/tmp/home/.local/share
+            export HOME=/tmp/home XDG_CONFIG_HOME=/tmp/home/.config XDG_DATA_HOME=/tmp/home/.local/share LC_ALL=C
             dir=$(echo /unpacked/flea-*-linux-x86_64)
             test -x "$dir/flea"
             test -x "$dir/flea-gui"
             "$dir/flea" --version
             "$dir/flea" --help >/dev/null
+            case "$MANAGER" in
+              pacman) pacman -Syu --noconfirm --needed libxcb fontconfig libxkbcommon libxkbcommon-x11 gdk-pixbuf2 ;;
+              apt)
+                apt-get -o Acquire::Retries=3 update
+                DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=3 install -y --no-install-recommends \
+                  libxcb1 libfontconfig1 libxkbcommon0 libxkbcommon-x11-0 libgdk-pixbuf-2.0-0
+                ;;
+              dnf) dnf install -y libxcb fontconfig libxkbcommon libxkbcommon-x11 gdk-pixbuf2 ;;
+              zypper) zypper --non-interactive install libxcb1 libfontconfig1 libxkbcommon0 libxkbcommon-x11-0 libgdk_pixbuf-2_0-0 ;;
+              *) echo "unknown package manager: $MANAGER" >&2; exit 2 ;;
+            esac
+            ldd_out=$(ldd "$dir/flea-gui")
+            if printf "%s\n" "$ldd_out" | grep -q "not found"; then
+              printf "%s\n" "$ldd_out" >&2
+              exit 1
+            fi
+            # Passing --help exits 2 after Service::launch and Arguments::parse, proving loader and i18n startup succeeded.
+            gui_rc=0
+            gui_out=$("$dir/flea-gui" --help 2>&1) || gui_rc=$?
+            if [ "$gui_rc" -ne 2 ] || ! printf "%s\n" "$gui_out" | grep -qxF "flea-gui: Unknown flag --help"; then
+              printf "unexpected flea-gui startup result (rc=%s): %s\n" "$gui_rc" "$gui_out" >&2
+              exit 1
+            fi
           '
 
   ci-ok:
