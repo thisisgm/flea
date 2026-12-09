@@ -136,6 +136,27 @@ fn a_folder_outside_a_repository_starts_no_thread_and_watches_nothing() {
 }
 
 #[test]
+fn the_same_repository_renames_its_line_for_a_new_folder() {
+    let (tx, rx) = channel();
+    let mut watch = RepoWatch::new(tx);
+    let d = Fixture::new();
+    d.write(".git/HEAD", b"ref: refs/heads/main\n");
+    d.write(".git/index", b"old index\n");
+    let dirs = vec![d.path(".git")];
+    let subfolder = d.path("src");
+    std::fs::create_dir(&subfolder).unwrap();
+    let shown = subfolder.to_str().unwrap();
+    watch.follow(dirs.clone(), d.0.to_str().unwrap());
+    watch.follow(dirs, shown);
+    while changed(&rx, GAP + QUIET).is_some() {}
+
+    d.write(".git/index.lock", b"new index\n");
+    std::fs::rename(d.path(".git/index.lock"), d.path(".git/index")).unwrap();
+    let line = changed(&rx, EVENT_WAIT).expect("the index rename answers a line");
+    assert_eq!(field_str(&line, "path").as_deref(), Some(shown));
+}
+
+#[test]
 fn a_watch_that_could_not_arm_retries_on_the_next_status() {
     let (tx, _rx) = channel();
     let mut watch = RepoWatch::new(tx);
