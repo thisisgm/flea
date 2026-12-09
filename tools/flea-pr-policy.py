@@ -7,7 +7,8 @@ import os
 import re
 import sys
 from urllib.parse import urlencode
-from urllib.request import HTTPRedirectHandler, Request, build_opener
+
+from flea_pr_policy_github import GitHub, number, sha, timestamp, typed
 
 
 # Sample input: "<!-- greptile_confidence_score:5 -->" or "Confidence Score: 5/5".
@@ -20,6 +21,10 @@ POLICY = "Policy notice under [CONTRIBUTING.md](https://github.com/thisisgm/flea
 EXEMPT = {"OWNER", "MEMBER", "COLLABORATOR"}
 ASSOCIATIONS = EXEMPT | {"CONTRIBUTOR", "FIRST_TIMER", "FIRST_TIME_CONTRIBUTOR", "NONE", "MANNEQUIN"}
 CHECK_APPS = {"ci-ok": "github-actions", "CI": "github-actions", "Greptile Review": "greptile-apps"}
+CI_WORKFLOW = ".github/workflows/ci.yml"
+CI_EVENTS = {"pull_request", "pull_request_target", "merge_group"}
+WORKFLOW_DIR = ".github/workflows"
+MAX_LISTED_FILES = 3000
 NON_REPORT_CONCLUSIONS = (None, "action_required", "skipped", "cancelled", "stale")
 THREADS = "reviewThreads(first:100, after:$cursor) { nodes { isResolved }"
 COMMITS = "commits(first:100, after:$cursor) { nodes { commit { oid } }"
@@ -27,31 +32,8 @@ FORCE_PUSHES = """timelineItems(first:100, after:$cursor, itemTypes:[HEAD_REF_FO
   nodes { ... on HeadRefForcePushedEvent { beforeCommit { oid } afterCommit { oid } } }"""
 
 
-def typed(value, kind):
-    if type(value) is not kind:
-        raise ValueError(f"expected {kind.__name__}")
-    return value
-
-
-def number(value):
-    if typed(value, int) < 1:
-        raise ValueError("expected positive GitHub ID")
-    return value
-
-
-# Sample input: "63625e6243a2e225e12776b77a69ca40d1506b8e".
-def sha(value):
-    if not re.fullmatch(r"[0-9a-f]{40}", typed(value, str)):
-        raise ValueError("invalid commit SHA")
-    return value
-
-
-# Sample input: "2026-12-09T18:30:00Z".
-def timestamp(value):
-    parsed = datetime.fromisoformat(typed(value, str))
-    if parsed.utcoffset() is None:
-        raise ValueError("timestamp lacks time zone")
-    return parsed
+class PolicyError(ValueError):
+    """The policy cannot safely act on the current PR."""
 
 
 def login(user):
@@ -76,79 +58,6 @@ def exempt(pr, owner):
 
 def optional_text(value):
     return "" if value is None else typed(value, str)
-
-
-class NoRedirect(HTTPRedirectHandler):
-    def redirect_request(self, request, fp, code, message, headers, newurl):
-        return None
-
-
-class GitHub:
-    def __init__(self, repo, token):
-        if not re.fullmatch(r"[A-Za-z0-9-]+/[A-Za-z0-9_.-]+", repo) or not token:
-            raise ValueError("invalid GitHub repository or absent API token")
-        self.owner, self.name = repo.split("/")
-        self.root = f"/repos/{repo}"
-        self.opener = build_opener(NoRedirect())
-        self.headers = {
-            "Accept": "application/vnd.github+json", "Authorization": f"Bearer {token}",
-            "Content-Type": "application/json", "X-GitHub-Api-Version": "2022-11-28",
-        }
-
-    # Sample input: GET /repos/thisisgm/flea/pulls/580 returns a JSON object.
-    def request(self, path, method="GET", data=None):
-        body = None if data is None else json.dumps(data).encode("utf-8")
-        request = Request("https://api.github.com" + path, body, self.headers, method=method)
-        with self.opener.open(request, timeout=20) as response:
-            return json.load(response), response.headers
-
-    # Sample input: [{"number":580,...}] or {"check_runs":[...]} and Link: <...>; rel="next".
-    def pages(self, path, key=None):
-        separator = "&" if "?" in path else "?"
-        page = 1
-        while True:
-            payload, headers = self.request(f"{self.root}{path}{separator}per_page=100&page={page}")
-            yield from typed(payload if key is None else payload[key], list)
-            if 'rel="next"' not in headers.get("Link", ""):
-                return
-            page += 1
-
-    # Sample input: {"nodes":[{"isResolved":false}],"pageInfo":{"hasNextPage":false,"endCursor":null}}.
-    def pr_nodes(self, pr, field, selection):
-        query = (
-            "query($owner:String!, $name:String!, $number:Int!, $cursor:String) {"
-            " repository(owner:$owner,name:$name) { pullRequest(number:$number) {"
-            " headRefOid state isDraft " + selection + " pageInfo { hasNextPage endCursor } } } } }"
-        )
-        variables = {"owner": self.owner, "name": self.name, "number": pr["number"], "cursor": None}
-        seen = set()
-        while True:
-            payload, _ = self.request("/graphql", "POST", {"query": query, "variables": variables})
-            if payload.get("errors"):
-                raise ValueError("GraphQL returned errors")
-            live = payload["data"]["repository"]["pullRequest"]
-            if (sha(live["headRefOid"]), live["state"], typed(live["isDraft"], bool)) != (
-                pr["head"]["sha"], "OPEN", pr["draft"]
-            ):
-                raise ValueError("PR changed during GraphQL read")
-            connection = live[field]
-            yield from typed(connection["nodes"], list)
-            page = connection["pageInfo"]
-            if not typed(page["hasNextPage"], bool):
-                return
-            cursor = typed(page["endCursor"], str)
-            if not cursor or cursor in seen:
-                raise ValueError("invalid pagination cursor")
-            seen.add(cursor)
-            variables["cursor"] = cursor
-
-    def pull(self, pr_number):
-        pr, _ = self.request(f"{self.root}/pulls/{number(pr_number)}")
-        if number(pr["number"]) != pr_number or pr["state"] not in {"open", "closed"}:
-            raise ValueError("invalid pull request")
-        typed(pr["draft"], bool)
-        sha(pr["head"]["sha"])
-        return pr
 
 
 def is_greptile(item):
@@ -208,19 +117,55 @@ def greptile_passes(head, reviews, comments):
     return max(verdicts, default=(None, False, 0, False))[-1]
 
 
-def missing_requirements(api, pr, checks, reviews, comments):
+def workflows_untouched(api, pr):
+    expected = typed(pr["changed_files"], int)
+    if expected > MAX_LISTED_FILES:
+        return False
+    count = 0
+    for entry in api.pages(f"/pulls/{pr['number']}/files"):
+        count += 1
+        filenames = (typed(entry["filename"], str), optional_text(entry.get("previous_filename")))
+        if any(name == WORKFLOW_DIR or name.startswith(WORKFLOW_DIR + "/") for name in filenames):
+            return False
+    if count != expected:
+        raise PolicyError("PR file list does not match changed_files")
+    return True
+
+
+def ci_passes(api, pr):
+    if not workflows_untouched(api, pr):
+        return False
     head = pr["head"]["sha"]
-    ci = max((c for c in checks if c["name"] == "ci-ok"), key=lambda c: number(c["id"]), default=None)
+    candidates = [check for check in check_runs(api, pr["number"], head) if check["name"] == "ci-ok"]
+    if not candidates:
+        return False
+    query = urlencode({"head_sha": sha(head)})
+    suites = {
+        number(run["check_suite_id"])
+        for run in api.pages(f"/actions/workflows/ci.yml/runs?{query}", "workflow_runs")
+        if typed(run["path"], str) == CI_WORKFLOW and typed(run["event"], str) in CI_EVENTS
+        and sha(run["head_sha"]) == head
+    }
+    trusted = (check for check in candidates if number(check["check_suite"]["id"]) in suites)
+    ci = max(trusted, key=lambda c: number(c["id"]), default=None)
     conclusion = typed(ci["conclusion"], str) if ci is not None and completed(ci) else None
     if conclusion not in {None, "success", "failure", "skipped", "neutral", "cancelled", "timed_out",
                           "action_required", "stale", "startup_failure"}:
         raise ValueError("invalid check run conclusion")
+    return conclusion == "success"
+
+
+def missing_requirements(api, pr):
+    pr_number = pr["number"]
+    ci_ok = ci_passes(api, pr)
+    reviews = list(api.pages(f"/pulls/{pr_number}/reviews"))
+    comments = list(api.pages(f"/issues/{pr_number}/comments"))
     unresolved = sum(
         not typed(thread["isResolved"], bool)
         for thread in api.pr_nodes(pr, "reviewThreads", THREADS)
     )
     return [label for ok, label in (
-        (conclusion == "success", "CI ci-ok"), (greptile_passes(head, reviews, comments), "Greptile 5/5"),
+        (ci_ok, "CI ci-ok"), (greptile_passes(pr["head"]["sha"], reviews, comments), "Greptile 5/5"),
         (unresolved == 0, "unresolved review threads"),
     ) if not ok]
 
@@ -249,7 +194,7 @@ def ci_workflow_reports(api, pr, heads, created):
             yield at
 
 
-def draft_clock(api, pr, checks, reviews, comments, deadline):
+def draft_clock(api, pr, deadline):
     pr_number = pr["number"]
     head = pr["head"]["sha"]
     created = timestamp(pr["created_at"])
@@ -263,8 +208,7 @@ def draft_clock(api, pr, checks, reviews, comments, deadline):
     ci_reports = []
     greptile_reports = []
     for commit in sorted(heads):
-        runs = checks if commit == head else check_runs(api, pr_number, commit)
-        for check in runs:
+        for check in check_runs(api, pr_number, commit):
             if not completed(check) or check["conclusion"] in NON_REPORT_CONCLUSIONS:
                 continue
             at = timestamp(check["completed_at"])
@@ -273,12 +217,13 @@ def draft_clock(api, pr, checks, reviews, comments, deadline):
                 reports.append(at)
 
     greptile_reports.extend(
-        timestamp(r["submitted_at"]) for r in reviews
+        timestamp(r["submitted_at"]) for r in api.pages(f"/pulls/{pr_number}/reviews")
         if is_greptile(r) and typed(r["state"], str) != "PENDING"
     )
-    inline = api.pages(f"/pulls/{pr_number}/comments")
-    for items in (comments, inline):
-        greptile_reports.extend(timestamp(item["created_at"]) for item in items if is_greptile(item))
+    for path in (f"/issues/{pr_number}/comments", f"/pulls/{pr_number}/comments"):
+        greptile_reports.extend(
+            timestamp(item["created_at"]) for item in api.pages(path) if is_greptile(item)
+        )
     if not greptile_reports or min(greptile_reports) > deadline:
         return None
     if not ci_reports or min(ci_reports) > deadline:
@@ -297,10 +242,11 @@ def same_snapshot(pr, live):
     )
 
 
-def close(api, pr, comments, reason):
+def close(api, pr, reason):
     pr_number = pr["number"]
+    comments = list(api.pages(f"/issues/{pr_number}/comments"))
     if not same_snapshot(pr, api.pull(pr_number)):
-        return
+        raise PolicyError("PR changed before policy notice")
     body = POLICY + reason
     if not any(
         c["user"] is not None and login(c["user"]) == "github-actions[bot]"
@@ -311,15 +257,15 @@ def close(api, pr, comments, reason):
             f"{api.root}/issues/{pr_number}/comments", "POST", {"body": body},
         )
         number(comment["id"])
-        if not same_snapshot(pr, api.pull(pr_number)):
-            return
+    if not same_snapshot(pr, api.pull(pr_number)):
+        raise PolicyError("PR changed before closure")
     closed, _ = api.request(f"{api.root}/pulls/{pr_number}", "PATCH", {"state": "closed"})
     if number(closed["number"]) != pr_number or closed["state"] != "closed":
         raise ValueError("GitHub did not confirm PR closure")
     print(f"Closed PR #{pr_number} under CONTRIBUTING.md")
 
 
-def reason_to_close(api, pr, action, now, comments):
+def reason_to_close(api, pr, action, now):
     pr_number = pr["number"]
     if action in {"opened", "reopened"}:
         handle = author(pr)
@@ -331,14 +277,12 @@ def reason_to_close(api, pr, action, now, comments):
     if pr["draft"] != (action == "sweep"):
         return None
 
-    reviews = list(api.pages(f"/pulls/{pr_number}/reviews"))
-    checks = list(check_runs(api, pr_number, pr["head"]["sha"]))
     if action == "sweep":
         deadline = now - timedelta(hours=DRAFT_HOURS)
-        start = draft_clock(api, pr, checks, reviews, comments, deadline)
+        start = draft_clock(api, pr, deadline)
         if start is None or start > deadline:
             return None
-    missing = missing_requirements(api, pr, checks, reviews, comments)
+    missing = missing_requirements(api, pr)
     if not missing:
         return None
     rule = (f"{DRAFT_HOURS}-hour draft window expired." if action == "sweep"
@@ -375,10 +319,9 @@ def run(api, event, payload, now):
             pr = api.pull(pr_number)
             if pr["state"] != "open" or exempt(pr, api.owner):
                 continue
-            comments = list(api.pages(f"/issues/{pr_number}/comments"))
-            reason = reason_to_close(api, pr, action, now, comments)
+            reason = reason_to_close(api, pr, action, now)
             if reason:
-                close(api, pr, comments, reason)
+                close(api, pr, reason)
         except API_ERRORS as error:
             print(f"Could not enforce policy for PR #{pr_number}: {error!a}", file=sys.stderr)
             failed = True

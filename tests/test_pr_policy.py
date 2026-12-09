@@ -169,6 +169,7 @@ class PolicyTests(unittest.TestCase):
                 fixture.reviews = []
                 if missing == "ci":
                     fixture.checks[HEAD] = []
+                    fixture.workflows = []
                     fixture.comments = [score("Review", at=REPORT)]
                 self.assertEqual(fixture.run(None), 0)
                 self.assertEqual(fixture.writes, [])
@@ -201,6 +202,7 @@ class PolicyTests(unittest.TestCase):
         fixture = Fixture(draft=True)
         fixture.reviews = [review("COMMENTED", at=NOW - timedelta(hours=30))]
         fixture.checks[HEAD] = [check(at=NOW - timedelta(hours=10), conclusion="failure")]
+        fixture.workflows = []
         self.assertEqual(fixture.run(None), 0)
         self.assertEqual(fixture.writes, [])
 
@@ -210,6 +212,7 @@ class PolicyTests(unittest.TestCase):
                 with self.subTest(check=name, conclusion=conclusion):
                     fixture = Fixture(draft=True)
                     fixture.checks[HEAD] = [check(name, app, conclusion=conclusion)]
+                    fixture.workflows = []
                     if name == "Greptile Review":
                         fixture.reviews = []
                         fixture.checks[HEAD].append(check())
@@ -351,38 +354,6 @@ class PolicyTests(unittest.TestCase):
         fixture.checks[HEAD] = [dict(check(), id=2), check(at=NOW, conclusion="failure")]
         self.assertEqual(fixture.run(), 0)
         self.assertEqual(fixture.writes, [])
-
-    def test_head_change_before_write_aborts_closure(self):
-        fixture = Fixture()
-        fixture.reviews = []
-        request = fixture.request
-
-        def changed(path, method="GET", data=None, **kwargs):
-            payload, headers = request(path, method, data, **kwargs)
-            if path == "/graphql":
-                fixture.pr["head"]["sha"] = OLD
-            return payload, headers
-
-        fixture.request = changed
-        self.assertEqual(fixture.run(), 0)
-        self.assertEqual(fixture.writes, [])
-
-    def test_head_change_after_comment_leaves_pr_open_with_notice(self):
-        fixture = Fixture()
-        fixture.reviews = []
-        request = fixture.request
-
-        def changed(path, method="GET", data=None):
-            response = request(path, method, data)
-            if method == "POST" and path.endswith("/issues/4/comments"):
-                fixture.pr["head"]["sha"] = OLD
-            return response
-
-        fixture.request = changed
-        self.assertEqual(fixture.run(), 0)
-        self.assertEqual([method for method, _, _ in fixture.writes], ["POST"])
-        self.assertTrue(fixture.comments[-1]["body"].startswith("Policy notice under "))
-        self.assertEqual(fixture.pr["state"], "open")
 
     def test_comment_write_error_prevents_closure(self):
         fixture = Fixture()

@@ -2,14 +2,17 @@ import importlib.util
 from copy import deepcopy
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+import sys
 from unittest.mock import patch
 
 
+TOOLS = Path(__file__).resolve().parents[1] / "tools"
 spec = importlib.util.spec_from_file_location(
-    "flea_pr_policy", Path(__file__).resolve().parents[1] / "tools/flea-pr-policy.py"
+    "flea_pr_policy", TOOLS / "flea-pr-policy.py"
 )
 policy = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(policy)
+with patch.object(sys, "path", [str(TOOLS), *sys.path]):
+    spec.loader.exec_module(policy)
 
 HEAD = "a" * 40
 OLD = "b" * 40
@@ -17,6 +20,7 @@ NOW = datetime(2026, 12, 9, 20, tzinfo=timezone.utc)
 REPORT = NOW - timedelta(hours=25)
 GREPTILE = {"login": "greptile-apps[bot]", "type": "Bot"}
 BOT = {"login": "github-actions[bot]", "type": "Bot"}
+CI_SUITE = 42
 
 
 def pull(number=4, draft=False, login="contributor"):
@@ -24,7 +28,7 @@ def pull(number=4, draft=False, login="contributor"):
         number=number, state="open", draft=draft, body=None,
         user={"login": login, "type": "User"}, author_association="CONTRIBUTOR",
         head={"sha": HEAD, "ref": "topic", "repo": {"id": 7}}, base={"sha": OLD},
-        created_at=(NOW - timedelta(days=3)).isoformat(),
+        created_at=(NOW - timedelta(days=3)).isoformat(), changed_files=1,
     )
 
 
@@ -32,7 +36,18 @@ def check(name="ci-ok", app="github-actions", at=REPORT, conclusion="success", s
     return dict(
         id=1, name=name, app={"slug": app}, head_sha=sha, status="completed",
         conclusion=conclusion, completed_at=at.isoformat(), pull_requests=[],
+        check_suite={"id": CI_SUITE},
     )
+
+
+def workflow_run(**fields):
+    run = dict(
+        status="completed", event="pull_request", head_branch="topic", head_sha=HEAD,
+        head_repository={"id": 7}, pull_requests=[], updated_at=REPORT.isoformat(),
+        conclusion="success", path=".github/workflows/ci.yml", check_suite_id=CI_SUITE,
+    )
+    run.update(fields)
+    return run
 
 
 def score(text=None, user=GREPTILE, at=REPORT):
@@ -55,7 +70,8 @@ class Fixture:
         self.threads = [{"isResolved": True}]
         self.commits = [HEAD]
         self.force_pushes = []
-        self.workflows = []
+        self.workflows = [workflow_run()]
+        self.files = [{"filename": "README.md"}]
         self.writes = []
         self.api = policy.GitHub("owner/flea", "test-token")
 
@@ -94,6 +110,7 @@ class Fixture:
             payload = {
                 "/pulls": self.open, f"/pulls/{number}": self.pr, f"/issues/{number}/comments": self.comments,
                 f"/pulls/{number}/reviews": self.reviews, f"/pulls/{number}/comments": self.inline,
+                f"/pulls/{number}/files": self.files,
             }[route]
         return deepcopy(payload), {}
 

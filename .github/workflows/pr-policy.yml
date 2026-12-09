@@ -17,14 +17,15 @@ concurrency:
 jobs:
   enforce:
     name: Enforce PR policy
-    if: github.ref == 'refs/heads/main'
+    # pull_request_target sets github.ref to the base branch ref.
+    if: github.ref == 'refs/heads/main' && (github.event_name != 'pull_request_target' || github.event.pull_request.base.ref == 'main')
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
       contents: read # Check out main and read PR commit history.
       pull-requests: write # Read review threads, comment and close PRs.
       checks: read # Read check runs on PR commits.
-      actions: read # Read CI workflow runs for the draft clock.
+      actions: read # Identify CI workflow runs and their check suites.
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
