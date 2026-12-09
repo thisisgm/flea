@@ -48,6 +48,7 @@ fn menu_open_on(
         action: "open".into(),
         leaf: String::new(),
         paths: paths.iter().map(|path| path.to_string()).collect(),
+        rule_hidden: false,
         claimed: claimed.clone(),
     };
     cx.update(|window, cx| {
@@ -275,6 +276,7 @@ fn ey379_neighbour_archive_open_waits_for_its_own_row_and_never_opens_a_replacem
             action: "open".into(),
             leaf: String::new(),
             paths: vec!["/parent/neighbour.zip".into()],
+            rule_hidden: false,
             claimed: Rc::new(std::cell::Cell::new(false)),
         };
         cx.update(|window, cx| {
@@ -319,6 +321,7 @@ fn ey379_neighbour_image_open_requests_its_own_folder_gallery(cx: &mut TestAppCo
         action: "open".into(),
         leaf: String::new(),
         paths: vec!["/parent/neighbour.png".into()],
+        rule_hidden: false,
         claimed: Rc::new(std::cell::Cell::new(false)),
     };
     cx.update(|window, cx| {

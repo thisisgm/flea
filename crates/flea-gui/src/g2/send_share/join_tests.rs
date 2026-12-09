@@ -189,6 +189,7 @@ fn m9_integ_two_provider_backends_cannot_consume_each_others_reply(cx: &mut Test
         action: "localsend".into(),
         leaf: "Phone A".into(),
         paths: vec!["/files/a.txt".into()],
+        rule_hidden: false,
         claimed: Rc::clone(&claimed),
     };
     shell.update_in(cx, |_, _, cx| cx.emit(chosen));

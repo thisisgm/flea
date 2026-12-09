@@ -128,6 +128,7 @@ fn finder_menu_row_actions_adopt_the_right_clicked_target() {
                     action: action.into(),
                     leaf: String::new(),
                     paths: vec!["/srv/a/b/c/b.txt".into()],
+                    rule_hidden: false,
                     claimed: claimed.clone(),
                 }),
                 window,

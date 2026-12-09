@@ -225,7 +225,7 @@ fn ruling34_a_locked_tile_row_nobody_runs_says_the_action_is_not_available_yet(
                 "the row is outside the Locked whitelist"
             );
             shell.menu.pending = Some((action.into(), String::new()));
-            shell.deliver_menu(vec!["/files".into()], window, cx);
+            shell.deliver_menu(vec!["/files".into()], false, window, cx);
         })
         .unwrap();
     frame(cx, handle);

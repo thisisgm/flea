@@ -9,6 +9,23 @@ use gpui::{Context, Window};
 use std::path::Path;
 
 impl Shell {
+    // The pane's keys and watch go back to the listing once its menu has no snapshot left to answer.
+    pub(super) fn free_menu_gate(
+        &mut self,
+        side: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(host) = &self.panes[side] {
+            let gate = crate::navigation::watch::Gate {
+                menu_open: false,
+                menu_pending: false,
+                ..host.nav.gate
+            };
+            self.set_gate(side, gate, window, cx);
+        }
+    }
+
     // PaneMenuActions.qml targets: a menu without a selection means the cursor row under the listing's base.
     fn menu_targets(&self, capture: &Captured, paths: &[String]) -> Vec<String> {
         if !paths.is_empty() {

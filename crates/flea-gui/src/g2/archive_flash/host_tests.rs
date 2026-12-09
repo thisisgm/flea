@@ -189,6 +189,7 @@ fn chosen(id: u64, action: &str, leaf: &str, paths: &[&str]) -> Chosen {
         action: action.into(),
         leaf: leaf.into(),
         paths: paths.iter().map(|path| (*path).to_owned()).collect(),
+        rule_hidden: false,
         claimed: Rc::new(Cell::new(false)),
     }
 }

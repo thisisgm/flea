@@ -131,6 +131,7 @@ impl Shell {
                     self.quick_look_send(side, close_line(id));
                     let mark = mark.unwrap_or(RowFacts {
                         mode: kinds[0],
+                        rule_hidden: doc.get("ruleHidden").and_then(Json::as_bool) == Some(true),
                         ..RowFacts::default()
                     });
                     self.open_compare_paths(side, a, b, &mark, window, cx);
