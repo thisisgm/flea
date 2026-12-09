@@ -166,9 +166,8 @@ where
     }
 }
 
-// Tied rows past this many read their lengths on every core, up to CUT_THREADS of them, as the scorer does.
+// Large ties split path-length reads across the query workers.
 const PARALLEL_CUT_AT: usize = 32_768;
-const CUT_THREADS: usize = 16;
 
 #[cfg(test)]
 thread_local! {
@@ -179,7 +178,9 @@ fn cut_threads(rows: usize) -> usize {
     if rows < PARALLEL_CUT_AT { return 1; }
     #[cfg(test)]
     if let Some(threads) = CUT_THREADS_PINNED.with(std::cell::Cell::get) { return threads; }
-    std::thread::available_parallelism().map_or(1, |n| n.get()).clamp(1, CUT_THREADS)
+    std::thread::available_parallelism()
+        .map_or(1, |n| n.get())
+        .clamp(1, searchpool::MAX_THREADS)
 }
 
 // Each row's length goes into its score slot and its count; a length read misses cache, so a large tie splits across threads.
@@ -196,13 +197,14 @@ fn count_lengths<F: Fn(&(i32, usize)) -> usize + Sync>(rows: &mut [(i32, usize)]
     let threads = cut_threads(rows.len());
     if threads == 1 { return count(rows); }
     let chunk = rows.len().div_ceil(threads);
-    std::thread::scope(|scope| {
-        let jobs: Vec<_> = rows.chunks_mut(chunk).map(|rows| scope.spawn(move || count(rows))).collect();
-        jobs.into_iter().fold([0usize; CUT_LENGTHS + 1], |mut all, job| {
-            for (sum, part) in all.iter_mut().zip(job.join().unwrap()) { *sum += part; }
+    searchpool::run(rows.chunks_mut(chunk).map(|rows| move || count(rows)))
+        .into_iter()
+        .fold([0usize; CUT_LENGTHS + 1], |mut all, part| {
+            for (sum, count) in all.iter_mut().zip(part) {
+                *sum += count;
+            }
             all
         })
-    })
 }
 
 // The head moves to the end, so the rest keeps its storage and only the window is copied out.

@@ -1,5 +1,5 @@
 // Query generations invalidate logical slots without clearing the index-sized backing storage.
-use super::super::{Index, EMPTY, PARALLEL_SCORE_AT};
+use super::super::{searchpool, Index, EMPTY, PARALLEL_SCORE_AT};
 use super::{Parents, RowTemps, Rows};
 use crate::backend::searchnames::GROUP_NAMES;
 use crate::backend::searchmatch::ascii::Own;
@@ -14,8 +14,6 @@ use name_scoring::{eligible, Worker};
 pub(super) const NO_SCORE: i32 = i32::MIN;
 // A name only an edit could match, scored only once a query shows its typo rows.
 const TYPO_LATER: i32 = i32::MIN + 1;
-// A query's CPU work splits across up to this many cores; the walk keeps its own, smaller, I/O-bound count.
-const QUERY_THREADS: usize = 16;
 // Generation storage holding more than this multiple of its last use shrinks back to that use.
 const SHRINK_ABOVE: usize = 2;
 
@@ -151,11 +149,12 @@ impl QueryScratch {
             work(&mut self.workers[0], &mut self.jobs);
         } else {
             let chunk = self.jobs.len().div_ceil(threads);
-            std::thread::scope(|scope| {
-                for (jobs, worker) in self.jobs.chunks_mut(chunk).zip(&mut self.workers) {
-                    scope.spawn(move || work(worker, jobs));
-                }
-            });
+            searchpool::run(
+                self.jobs
+                    .chunks_mut(chunk)
+                    .zip(&mut self.workers)
+                    .map(|(jobs, worker)| move || work(worker, jobs)),
+            );
         }
         for &(id, score, own) in &self.jobs { (self.names[id as usize].score, self.names[id as usize].own) = (score, own); }
     }
@@ -167,12 +166,17 @@ impl QueryScratch {
         let (scored, real, touched) = if threads == 1 {
             self.workers[0].score_slots(matcher, strict, index, 0, &mut self.names, generation)
         } else {
-            std::thread::scope(|scope| {
-                let jobs: Vec<_> = self.names.chunks_mut(chunk).zip(&mut self.workers).enumerate()
-                    .map(|(at, (slots, worker))| scope.spawn(move || worker.score_slots(matcher, strict, index, at * chunk, slots, generation)))
-                    .collect();
-                jobs.into_iter().map(|job| job.join().unwrap())
-                    .fold((0, 0, 0), |(scored, real, touched), (s, r, t)| (scored + s, real + r, touched + t))
+            let jobs = self
+                .names
+                .chunks_mut(chunk)
+                .zip(&mut self.workers)
+                .enumerate();
+            searchpool::run(jobs.map(|(at, (slots, worker))| {
+                move || worker.score_slots(matcher, strict, index, at * chunk, slots, generation)
+            }))
+            .into_iter()
+            .fold((0, 0, 0), |(scored, real, touched), (s, r, t)| {
+                (scored + s, real + r, touched + t)
             })
         };
         #[cfg(test)]
@@ -198,11 +202,14 @@ impl QueryScratch {
         if threads == 1 {
             self.workers[0].fill_slots(matcher, index, 0, &mut self.names);
         } else {
-            std::thread::scope(|scope| {
-                for (at, (slots, worker)) in self.names.chunks_mut(chunk).zip(&mut self.workers).enumerate() {
-                    scope.spawn(move || worker.fill_slots(matcher, index, at * chunk, slots));
-                }
-            });
+            let jobs = self
+                .names
+                .chunks_mut(chunk)
+                .zip(&mut self.workers)
+                .enumerate();
+            searchpool::run(jobs.map(|(at, (slots, worker))| {
+                move || worker.fill_slots(matcher, index, at * chunk, slots)
+            }));
         }
     }
 
@@ -215,9 +222,13 @@ impl QueryScratch {
         self.names = owned.names;
     }
 
-    // One thread under PARALLEL_SCORE_AT jobs, else the machine's cores up to QUERY_THREADS, each with its Worker ready.
+    // Large passes use the machine's available cores up to the pool limit.
     pub(super) fn threads(&mut self, jobs: usize) -> usize {
-        let threads = if jobs < PARALLEL_SCORE_AT { 1 } else { self.cores().clamp(1, QUERY_THREADS) };
+        let threads = if jobs < PARALLEL_SCORE_AT {
+            1
+        } else {
+            self.cores().clamp(1, searchpool::MAX_THREADS)
+        };
         if self.workers.len() < threads { self.workers.resize_with(threads, Worker::new); }
         threads
     }

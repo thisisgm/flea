@@ -327,6 +327,8 @@ impl Index {
 
 #[path = "searchindexpatch.rs"]
 mod patch;
+#[path = "searchpool.rs"]
+mod searchpool;
 
 #[derive(Default)]
 pub(crate) struct Scratch {

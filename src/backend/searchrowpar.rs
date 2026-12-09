@@ -11,20 +11,22 @@ impl QueryScratch {
         let chunk = rows.len().div_ceil(threads);
         if self.row_workers.len() < threads { self.row_workers.resize_with(threads, Default::default); }
         let (names, body, generation) = (&self.names, &body, self.generation);
-        let mut parts: Vec<Vec<(i32, usize)>> = std::thread::scope(|scope| {
-            let jobs: Vec<_> = (0..rows.len()).step_by(chunk).zip(&mut self.row_workers).map(|(start, (cache, temps))| scope.spawn(move || {
+        let jobs = (0..rows.len()).step_by(chunk).zip(&mut self.row_workers);
+        let mut parts = searchpool::run(jobs.map(|(start, (cache, temps))| {
+            move || {
                 cache.dir = None;
                 let end = (start + chunk).min(rows.len());
                 let mut hits = Vec::with_capacity(end - start);
                 for row in rows.iter(start..end) {
                     let name = names[index.rows[row].name as usize].current_score(generation);
-                    if let Some(score) = body(cache, temps, row, name) { hits.push((score, row)); }
+                    if let Some(score) = body(cache, temps, row, name) {
+                        hits.push((score, row));
+                    }
                 }
                 temps.flush(index);
                 hits
-            })).collect();
-            jobs.into_iter().map(|job| job.join().unwrap()).collect()
-        });
+            }
+        }));
         // The first run's buffer grows in place to hold the rest, so only the later runs are copied.
         let total: usize = parts.iter().map(Vec::len).sum();
         let mut hits = std::mem::take(&mut parts[0]);
@@ -46,21 +48,29 @@ impl QueryScratch {
         #[cfg(test)]
         let mut largest = 0;
         let workers = self.row_workers(threads);
-        std::thread::scope(|scope| {
-            let mut rest = hits;
-            for (cache, temps) in workers {
-                let cut = rest.iter().enumerate().filter(|(_, hit)| hit.0 < 0).nth(share - 1).map_or(rest.len(), |(at, _)| at + 1);
-                let (chunk, tail) = std::mem::take(&mut rest).split_at_mut(cut);
-                rest = tail;
-                #[cfg(test)]
-                { largest = largest.max(chunk.iter().filter(|hit| hit.0 < 0).count()); }
-                scope.spawn(move || {
-                    cache.dir = None;
-                    for hit in chunk.iter_mut().filter(|hit| hit.0 < 0) { body(cache, temps, hit); }
-                    temps.flush(index);
-                });
+        let mut rest = hits;
+        let jobs = workers.iter_mut().map(|(cache, temps)| {
+            let cut = rest
+                .iter()
+                .enumerate()
+                .filter(|(_, hit)| hit.0 < 0)
+                .nth(share - 1)
+                .map_or(rest.len(), |(at, _)| at + 1);
+            let (chunk, tail) = std::mem::take(&mut rest).split_at_mut(cut);
+            rest = tail;
+            #[cfg(test)]
+            {
+                largest = largest.max(chunk.iter().filter(|hit| hit.0 < 0).count());
+            }
+            move || {
+                cache.dir = None;
+                for hit in chunk.iter_mut().filter(|hit| hit.0 < 0) {
+                    body(cache, temps, hit);
+                }
+                temps.flush(index);
             }
         });
+        searchpool::run(jobs);
         #[cfg(test)]
         { self.counters.resolve_largest_share = self.counters.resolve_largest_share.max(largest); }
     }
@@ -70,13 +80,16 @@ impl QueryScratch {
     where F: Fn(&mut ParentCache, &mut RowTemps, usize) -> bool + Sync {
         let chunk = hits.len().div_ceil(threads);
         let (keep, workers) = (&keep, self.row_workers(threads));
-        let parts: Vec<Split> = std::thread::scope(|scope| {
-            let jobs: Vec<_> = hits.chunks(chunk).zip(workers).map(|(hits, (cache, temps))| scope.spawn(move || {
-                cache.dir = None;
-                hits.iter().copied().partition::<Vec<_>, _>(|hit| keep(cache, temps, hit.1))
-            })).collect();
-            jobs.into_iter().map(|job| job.join().unwrap()).collect()
-        });
+        let parts = searchpool::run(hits.chunks(chunk).zip(workers).map(
+            |(hits, (cache, temps))| {
+                move || {
+                    cache.dir = None;
+                    hits.iter()
+                        .copied()
+                        .partition::<Vec<_>, _>(|hit| keep(cache, temps, hit.1))
+                }
+            },
+        ));
         let (mut kept, mut dropped) = (Vec::with_capacity(parts.iter().map(|part| part.0.len()).sum()), Vec::with_capacity(parts.iter().map(|part| part.1.len()).sum()));
         for (yes, no) in parts {
             kept.extend(yes);
