@@ -124,10 +124,14 @@ impl Shell {
                         .rows
                         .retain(|row| row.kind != flea::ui_logic_rail_places::rail::Kind::Dropbox);
                 }
-                tail.retain(|section| !section.rows.is_empty());
             }
         }
-        tail.extend(join.devices.read(cx).sections.iter().cloned());
+        let devices = &join.devices.read(cx).sections;
+        // A populated snapshot from the device source already supplies the NETWORK heading.
+        if devices.iter().any(|section| section.heading.is_network()) {
+            tail.retain(|section| !section.rows.is_empty());
+        }
+        tail.extend(devices.iter().cloned());
         if let Some(host) = &self.plugins.host {
             tail.extend(crate::g2::plugins::rail::sections(host.read(cx)));
         }
