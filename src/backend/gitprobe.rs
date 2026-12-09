@@ -1,7 +1,7 @@
 // Repository discovery never starts Git, and the status process sees only read-only mounts.
-use flea::bytename::ExactText as _;
 use super::gitstatus::budget::Budget;
 use super::{jail, regfile, sandbox};
+use flea::bytename::ExactText as _;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
@@ -21,6 +21,42 @@ pub struct Repository {
     pub directory: PathBuf,
     git: PathBuf,
     common: PathBuf,
+}
+
+impl Repository {
+    // The folders whose entries Git replaces when the index, HEAD or the current branch move.
+    pub fn metadata_dirs(&self) -> Vec<PathBuf> {
+        let mut dirs = vec![self.git.clone()];
+        let mut keep = |dir: PathBuf| {
+            if !dirs.contains(&dir) && dir.is_dir() {
+                dirs.push(dir);
+            }
+        };
+        keep(self.common.clone());
+        let refs = self.common.join("refs/heads");
+        keep(refs.clone());
+        keep(self.common.join("reftable"));
+        // Sample input: b"ref: refs/heads/feature/login\n" keeps refs/heads/feature, its own folder.
+        let branch = small_file(&self.git.join("HEAD")).ok().and_then(|head| {
+            let name = head.strip_prefix(b"ref: refs/heads/")?;
+            let name = raw_path(name.strip_suffix(b"\n").unwrap_or(name));
+            let plain = name
+                .components()
+                .all(|part| matches!(part, std::path::Component::Normal(_)));
+            plain.then(|| refs.join(name))
+        });
+        if let Some(parent) = branch.as_deref().and_then(Path::parent) {
+            // An unborn branch may need Git to create its ref folder beneath the nearest existing ancestor.
+            if let Some(dir) = parent
+                .ancestors()
+                .take_while(|dir| dir.starts_with(&refs))
+                .find(|dir| dir.is_dir())
+            {
+                keep(dir.to_path_buf());
+            }
+        }
+        dirs
+    }
 }
 
 pub fn discover(directory: &Path) -> Result<Option<Repository>, String> {
