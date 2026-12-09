@@ -9,8 +9,8 @@ CASES+=("dialog-unlock-backspace 1100x700 surface:UnlockDialog"
 
 # A udisksctl on PATH that refuses every passphrase for /dev/sdb1 as the daemon does.
 unlock_refusing_bin() {
-    local bin=/tmp/visual-unlock-refusing
-    mkdir -p "$bin" || return 1
+    local bin
+    bin=$(mktemp -d "${TMPDIR:-/tmp}/visual-unlock-refusing.XXXXXX") || return 1
     printf '%s\n' '#!/bin/bash' \
         'if [[ $# != 5 || $1 != unlock || $2 != --block-device || $3 != /dev/sdb1 || $4 != --key-file || $5 != /dev/stdin ]]; then' \
         "    printf '%s\\n' 'udisksctl unlock fixture: unexpected arguments' >&2" \
@@ -67,14 +67,14 @@ case_dialog_unlock_eye() {
 
 # An lsblk on PATH that adds a USB drive holding a FileVault partition, Backup, and a LUKS one, Archive.
 make_filevault_drive() {
-    local shim=/tmp/vshim-filevault
-    mkdir -p "$shim" || return 1
+    local shim
+    shim=$(mktemp -d "${TMPDIR:-/tmp}/vshim-filevault.XXXXXX") || return 1
     printf '%s\n' '#!/bin/bash' \
         'case " $* " in *" --json "*) ;; *) exec /usr/bin/lsblk "$@" ;; esac' \
         'out=$(/usr/bin/lsblk "$@") || exit $?' \
         "jq '.blockdevices += [{\"name\":\"sdy\",\"path\":\"/dev/sdy\",\"type\":\"disk\",\"model\":\"Portable SSD\",\"rm\":true,\"tran\":\"usb\",\"size\":128000000000,\"mountpoints\":[null],\"children\":[{\"name\":\"sdy1\",\"path\":\"/dev/sdy1\",\"type\":\"part\",\"label\":\"Backup\",\"fstype\":\"cs_fvault2\",\"fsver\":\"1\",\"rm\":true,\"size\":64000000000,\"mountpoints\":[null]},{\"name\":\"sdy2\",\"path\":\"/dev/sdy2\",\"type\":\"part\",\"label\":\"Archive\",\"fstype\":\"crypto_LUKS\",\"fsver\":\"2\",\"rm\":true,\"size\":64000000000,\"mountpoints\":[null]}]}]' <<< \"\$out\"" \
         > "$shim/lsblk" || return 1
-    chmod 755 "$shim/lsblk" || return 1
+    chmod 700 "$shim/lsblk" || return 1
     printf '%s\n' "$shim"
 }
 
