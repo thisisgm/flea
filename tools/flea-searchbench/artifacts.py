@@ -37,6 +37,7 @@ def engine(root, commit=None):
         raise ValueError('engine candidate source commit differs')
     if (root / 'anchor-commit.txt').read_text().strip() != ANCHOR:
         raise ValueError('tagged anchor source commit differs')
+    # Sample input: fff<TAB>00999514be020a3b5236131849c85206681cbf72
     expected_pins = dict(line.split('\t') for line in (HERE / 'engine/rival-pins.tsv').read_text().splitlines())
     actual = dict(line.split('\t') for line in (root / 'current-sources.tsv').read_text().splitlines())
     for name in ['fff', 'fsearch', 'fsearch-nd']:

@@ -377,13 +377,19 @@ class Engine:
         self.flush_events()
         return obj['ms']
 
-    def close_search(self):
+    def close_search(self, *, cancel=False, sample_memory=True):
         if self.name != 'flea':
-            return None
+            return None, None
+        at = time.perf_counter_ns()
+        if cancel:
+            self.send(dict(c='searchcancel'))
         self.send(dict(c='searchclose'))
-        self.until(lambda obj: obj.get('t') == 'searchclosed', timeout=15)
+        _, stamp = self.until(lambda obj: obj.get('t') == 'searchclosed', timeout=3 if cancel else 15)
+        cancel_us = (stamp - at) / 1000 if cancel else None
+        if not sample_memory:
+            return None, cancel_us
         time.sleep(POST_CLOSE_SETTLE_S)
-        return process_memory(self.process.pid)['pss']
+        return process_memory(self.process.pid)['pss'], cancel_us
 
     def contents(self, text):
         self.generation += 1

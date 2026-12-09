@@ -89,7 +89,7 @@ def event_probe(engine, rows, context, root, directory, timeout=3):
             checked_mutation(root, owned).unlink(missing_ok=True)
 
 
-def cancellation_probe(engine, rows, context, text):
+def cancellation_probe(engine, rows, context, text, *, sample_memory):
     if engine.name != 'flea':
         rows.row(context, 'supersession_current_result_us', None, 'us', 'unsupported')
         rows.row(context, 'cancel_to_close_ack_us', None, 'us', 'unsupported')
@@ -102,12 +102,10 @@ def cancellation_probe(engine, rows, context, text):
     result = engine.finish_query(gen, at)
     rows.row(context, 'supersession_current_result_us', result['full_ms'] * 1000, 'us')
     rows.row(context, 'stale_replies_rejected', engine.stale_replies - before, 'replies')
-    at = time.perf_counter_ns()
-    engine.send(dict(c='searchcancel'))
-    engine.send(dict(c='searchclose'))
-    _, stamp = engine.until(lambda obj: obj.get('t') == 'searchclosed', timeout=3)
-    rows.row(context, 'cancel_to_close_ack_us', (stamp - at) / 1000, 'us', note='acknowledged session close, not proof of worker idle')
+    after_close, cancel_us = engine.close_search(cancel=True, sample_memory=sample_memory)
+    rows.row(context, 'cancel_to_close_ack_us', cancel_us, 'us', note='acknowledged session close, not proof of worker idle')
     rows.row(context, 'cancel_to_idle_us', None, 'us', 'unsupported', 'no shipping worker-idle counter')
+    return after_close
 
 
 def build_cancel_probe(engine, rows, context, text):

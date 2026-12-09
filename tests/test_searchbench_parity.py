@@ -1,17 +1,48 @@
 """Offline contracts for the current search benchmark harness."""
+import contextlib
+import io
+from itertools import chain, repeat
 import json
 from pathlib import Path
 import subprocess
 import sys
+import tempfile
+from types import SimpleNamespace
 import unittest
+from unittest.mock import Mock, patch
 
 REPO = Path(__file__).resolve().parents[1]
 BENCH = REPO / 'tools/flea-searchbench'
 sys.path[:0] = [str(BENCH), str(BENCH / 'engine')]
 
 import accuracy
+import artifacts
 import campaign
+import engines
 import metrics
+import runner
+
+
+def timed_engine(root):
+    engine = Mock(name='timed Engine')
+    engine.name = 'flea'
+    engine.state = root
+    engine.process.pid = 123
+    engine.native_priors = engine.prior_load = None
+    engine.stale_replies = 0
+    engine.open.return_value = dict(indexed=1, observed_ms=1, native_ms=1, details={'n': 1},
+                                    memory={'pss': 1024, 'rss': 2048})
+    engine.baseline_memory = {'pss': 512, 'rss': 1024}
+    engine.query.return_value = engine.finish_query.return_value = dict(
+        paths=['alpha'], n=1, full_ms=1, comparable_core_ms=1)
+    engine.startup.return_value = dict(engine.query.return_value, first_ms=1, partial_answers=0)
+    engine.ready = {'n': 1}
+    engine.ping.return_value = engine.empty_window.return_value = 1
+    engine.audit.return_value = [(b'alpha', 'f')]
+    engine.audit_rank.return_value = {'rank': 1}
+    engine.close_search.return_value = (512, 1)
+    engine.close.return_value = {'exit_code': 0, 'cpu_ms': 0}
+    return engine
 
 
 class SearchbenchParity(unittest.TestCase):
@@ -36,41 +67,140 @@ class SearchbenchParity(unittest.TestCase):
         expected = {'fsearch-nd': ('v0.2.2', '4bc11cef48db33c45cff6578037cadb3a22bdd91'),
                     'fff': ('v0.9.6', '00999514be020a3b5236131849c85206681cbf72'),
                     'fsearch': ('0.3.2', '4113a5bb44f2217ebba53658ba19a1efa764bf21')}
+        # Sample input: fff<TAB>00999514be020a3b5236131849c85206681cbf72
         build_pins = dict(row.split('\t') for row in (BENCH / 'engine/rival-pins.tsv').read_text().splitlines())
         for name, (tag, commit) in expected.items():
             self.assertEqual((pins[name]['version'], pins[name]['commit'], build_pins[name]), (tag, commit, commit))
         self.assertNotIn('fsearch_database_index_event.c',
                          (BENCH / 'engine/fsearch-driver/sources.txt').read_text().splitlines())
 
-    def test_host_and_candidate_source(self):
+    def test_timing_hosts(self):
         self.assertTrue(campaign.host_allowed('minipc'))
         self.assertTrue(campaign.host_allowed('minipc-flea'))
         self.assertTrue(campaign.host_allowed('ultra-36'))
         self.assertFalse(campaign.host_allowed('other'))
-        for path in ['campaign.py', 'artifacts.py', 'build-stage.py', 'stage.rs', 'engine/build.sh']:
-            self.assertNotIn('0ebbcffae', (BENCH / path).read_text())
-        build = (BENCH / 'build-stage.py').read_text()
-        self.assertNotIn('lock.write_text', build)
-        self.assertIn("'--bin', 'flea'", build)
-        self.assertNotIn('git_lock_packages', (BENCH / 'engine/build.sh').read_text())
+
+    def test_stage_build_uses_selected_archive_and_original_lock(self):
+        builder = campaign.imported('build_stage_parity', BENCH / 'build-stage.py')
+        rev = 'origin/main'
+        commit = subprocess.check_output(['git', 'rev-parse', rev], cwd=REPO, text=True).strip()
+        lock = subprocess.check_output(['git', 'show', f'{commit}:Cargo.lock'], cwd=REPO)
+        manifest = subprocess.check_output(['git', 'show', f'{commit}:Cargo.toml'], cwd=REPO)
+        original_run = subprocess.run
+
+        def fake_compile(command, **kwargs):
+            if command[0] == 'git':
+                return original_run(command, **kwargs)
+            self.assertEqual(command[:-1], [
+                'cargo', 'build', '--locked', '--offline', '--release', '--bin', 'flea', '--target-dir',
+            ])
+            source = kwargs['cwd']
+            self.assertEqual((source / 'Cargo.lock').read_bytes(), lock)
+            self.assertEqual((source / 'Cargo.toml').read_bytes(), manifest)
+            binary = Path(command[-1]) / 'release/flea'
+            binary.parent.mkdir(parents=True)
+            binary.write_bytes(b'stage binary')
+
+        with tempfile.TemporaryDirectory() as path:
+            root = Path(path)
+            (root / '.findbench-root').touch()
+            with patch.object(builder.subprocess, 'run', side_effect=fake_compile):
+                identity = builder.build(REPO, root, rev)
+            self.assertEqual(identity['commit'], commit)
+            self.assertEqual(artifacts.candidate(Path(identity['binary']), commit), identity)
+            with self.assertRaisesRegex(ValueError, 'candidate binary identity differs'):
+                artifacts.candidate(Path(identity['binary']), '0' * 40)
+
+    def assert_audited_before_close(self, engine, order, rank_audits):
+        events = [entry[0] for entry in order.mock_calls
+                  if entry[0] in ('open', 'memory', 'peak', 'audit', 'audit_rank', 'verify_head', 'close_search')]
+        self.assertEqual(events[:4], ['open', 'memory', 'peak', 'audit'])
+        self.assertEqual(events[4:4 + 2 * rank_audits], ['audit_rank', 'verify_head'] * rank_audits)
+        self.assertEqual(events[-1], 'close_search')
+        engine.open.assert_called_once_with()
+        engine.close_search.assert_called_once()
+
+    def track_samples(self, engine):
+        order = Mock()
+        for name in ('open', 'audit', 'audit_rank', 'verify_head', 'close_search'):
+            order.attach_mock(getattr(engine, name), name)
+        order.memory.return_value = {'pss': 2048, 'rss': 4096}
+        order.peak.return_value = 8192
+        return order
+
+    def test_campaign_audits_timed_index_before_close(self):
+        with tempfile.TemporaryDirectory() as path:
+            root = Path(path)
+            (root / '.findbench-root').touch()
+            tree = root / 'tree'
+            tree.mkdir()
+            (tree / 'alpha').touch()
+            engine, startup = timed_engine(root), timed_engine(root)
+            order = self.track_samples(engine)
+            fixture = dict(tree=tree, queries=[('exact', 'alpha', 'alpha')], info={'entries': 1})
+            args = SimpleNamespace(engine_build=tree, cache='warm', run_output=tree)
+            with patch.multiple(engines, Engine=Mock(side_effect=[engine, startup]),
+                                process_memory=order.memory, peak_memory=order.peak):
+                sample = metrics.collect_engine(args, root, fixture, [0], 'flea/native', None)
+            self.assert_audited_before_close(engine, order, 1)
+            self.assertTrue(sample['eligible'])
+            self.assertEqual(sample['after_close_pss_bytes'], 512)
+
+    def test_runner_audits_timed_index_before_cancellation_close(self):
+        with tempfile.TemporaryDirectory() as path:
+            root = Path(path)
+            (root / '.findbench-root').touch()
+            tree = root / 'tree'
+            tree.mkdir()
+            (tree / 'alpha').touch()
+            engine = timed_engine(root)
+            other = timed_engine(root)
+            other.process.pid += 1
+            selected = chain([engine], repeat(other))
+            order = self.track_samples(engine)
+            rows = Mock(blocked=False)
+            fixture = root, tree, [('exact', 'alpha', 'alpha')], {'entries': 1}
+            argv = ['runner.py', '--build', path, '--output', path, '--fixtures', '1', '--runs', '5']
+            with patch.object(sys, 'argv', argv), contextlib.redirect_stdout(io.StringIO()), patch.multiple(
+                runner, Engine=Mock(side_effect=selected), Measurements=Mock(return_value=rows),
+                CONFIGURATIONS=[('flea', 'native')], run_controls=Mock(), prepare=Mock(), synthetic=Mock(return_value=fixture),
+                cpu_ticks=Mock(return_value=0), process_cpu_ns=Mock(return_value=0),
+                process_memory=lambda pid: order.memory(pid) if pid == engine.process.pid else order.memory.return_value,
+                peak_memory=lambda pid: order.peak(pid) if pid == engine.process.pid else order.peak.return_value,
+                record_query=Mock(),
+                update_probe=Mock(), event_probe=Mock(), build_cancel_probe=Mock(),
+            ), patch.object(runner.os, 'sched_setaffinity'), patch.object(runner.os, 'sched_getaffinity', return_value={0, 1}):
+                self.assertEqual(runner.main(), 0)
+            rows.invalidate.assert_not_called()
+            self.assert_audited_before_close(engine, order, 6)
+            engine.close_search.assert_called_once_with(cancel=True, sample_memory=True)
 
     def test_accuracy_floor_accepts_complete_receipt_and_rejects_regression(self):
-        overall = dict(accuracy.FLOORS, count=86, zero_misses=0)
-        hidden = {'flea': {'count': 6, 'zero_misses': 5}, 'flea_hidden_on': {'count': 6, 'hit1_pct': 100}}
-        category = {key: {'flea': {'count': count, 'hit1_pct': 100}} for key, count in [
-            ('05_subseq_fuzzy', 8), ('06_typo_1char', 9), ('10_multi_token', 6),
-        ]}
+        suite = {
+            'queries': [
+                {'category': '05_subseq_fuzzy', 'corpus': '1000000'},
+                {'category': '05_subseq_fuzzy', 'corpus': 'flea-source'},
+                {'category': '14_hidden', 'corpus': 'hidden-micro', 'targets': {'hidden_dir/inside.rs': 3}},
+                {'category': '14_hidden', 'corpus': 'hidden-micro', 'targets': {'visible_note.txt': 3}},
+            ],
+            'incremental': [{'id': 'inc_1m_render_frame', 'steps': ['ren']}],
+        }
+        overall = dict(accuracy.FLOORS, count=2, zero_misses=0)
+        hidden = {'flea': {'count': 2, 'zero_misses': 1}, 'flea_hidden_on': {'count': 2, 'hit1_pct': 100}}
+        category = {'05_subseq_fuzzy': {'flea': {'count': 2, 'hit1_pct': 100}}}
         result = {
             'summary': {'overall_main': {'flea': overall}, 'by_corpus': {'hidden-micro': hidden},
                         'by_category': category},
             'incremental': {'inc_1m_render_frame': {'flea': {'steps': [{'step': 'ren', 'rank': 1}]}}},
         }
-        self.assertTrue(accuracy.verdict(result)['passed'])
-        overall.update(hit10_pct=96.4, zero_misses=1)
-        failed = accuracy.verdict(result)
+        self.assertTrue(accuracy.verdict(result, suite)['passed'])
+        overall.update(hit10_pct=96.4, count=1)
+        hidden['flea']['zero_misses'] = 0
+        failed = accuracy.verdict(result, suite)
         self.assertFalse(failed['passed'])
         self.assertIn('hit10_pct', failed['failures'])
-
+        self.assertIn('expected 2 main queries with no zero-result misses', failed['failures'])
+        self.assertIn('hidden visibility toggle', failed['failures'])
 
 
 if __name__ == '__main__':

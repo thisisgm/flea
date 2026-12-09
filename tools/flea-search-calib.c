@@ -140,12 +140,15 @@ static void global(void *data, struct wl_registry *registry, uint32_t id, const 
         compositor = wl_registry_bind(registry, id, &wl_compositor_interface, 1);
     else if (!strcmp(name, wl_shm_interface.name))
         shm = wl_registry_bind(registry, id, &wl_shm_interface, 1);
-    else if (!strcmp(name, wl_seat_interface.name) && !seat)
+    else if (!strcmp(name, wl_seat_interface.name) && !seat) {
         seat = wl_registry_bind(registry, id, &wl_seat_interface, 1);
-    else if (!strcmp(name, xdg_wm_base_interface.name))
+        wl_seat_add_listener(seat, &seat_listener, NULL);
+    } else if (!strcmp(name, xdg_wm_base_interface.name))
         wm = wl_registry_bind(registry, id, &xdg_wm_base_interface, 1);
-    else if (!strcmp(name, wp_presentation_interface.name))
+    else if (!strcmp(name, wp_presentation_interface.name)) {
         presentation = wl_registry_bind(registry, id, &wp_presentation_interface, 1);
+        wp_presentation_add_listener(presentation, &presentation_listener, NULL);
+    }
 }
 
 static void remove_global(void *data, struct wl_registry *registry, uint32_t id)
@@ -246,9 +249,7 @@ int main(int argc, char **argv)
         fputs("Wayland lacks xdg-shell, shared memory, keyboard seat or presentation feedback\n", stderr);
         return 1;
     }
-    wl_seat_add_listener(seat, &seat_listener, NULL);
     xdg_wm_base_add_listener(wm, &wm_listener, NULL);
-    wp_presentation_add_listener(presentation, &presentation_listener, NULL);
     if (!make_frames())
         return 1;
     surface = wl_compositor_create_surface(compositor);

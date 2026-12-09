@@ -174,10 +174,14 @@ class Evidence(unittest.TestCase):
 
     def test_recognizes_stable_tool_versions(self):
         import campaign
-        self.assertTrue(campaign.tool_version('fzf', '0.74.5 (hash)'))
-        self.assertTrue(campaign.tool_version('fzf', '0.74.50 (hash)'))
-        self.assertFalse(campaign.tool_version('fd', 'fd 10.5.0-dev'))
-        self.assertTrue(campaign.tool_version('rg', 'ripgrep 15.2.0 (hash)\nfeatures:default'))
+        self.assertFalse(campaign.tool_version('fzf', '0.74.50 (hash)'))
+        self.assertTrue(campaign.tool_version('fzf', '0.75.0 (hash)'))
+        self.assertTrue(campaign.tool_version('fzf', '0.75.1 (hash)'))
+        self.assertFalse(campaign.tool_version('fd', 'fd 9.0.0'))
+        self.assertFalse(campaign.tool_version('fd', 'fd 10.5.3-dev'))
+        self.assertTrue(campaign.tool_version('fd', 'fd 10.5.3'))
+        self.assertFalse(campaign.tool_version('rg', 'ripgrep 14.1.1'))
+        self.assertTrue(campaign.tool_version('rg', 'ripgrep 16.0.1 (hash)\nfeatures:default'))
 
     def test_preflight_requires_external_roster_tools(self):
         import campaign

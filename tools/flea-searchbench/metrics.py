@@ -99,9 +99,6 @@ def collect_engine(args, state, fixture, cpus, entrant, prior_seed):
         tracks = extra_queries(engine, queries)
         post = process_memory(engine.process.pid)['pss']
         peak = peak_memory(engine.process.pid)
-        after = engine.close_search()
-        if after is not None:
-            engine.open()
         coverage = inventory_report(identities(tree), engine.audit(), index['details'])
         for (kind, text, target), final in zip(queries, finals):
             complete = engine.audit_rank(text, target, fixture['info']['entries'] + 16)
@@ -111,6 +108,7 @@ def collect_engine(args, state, fixture, cpus, entrant, prior_seed):
             audits.append(dict(kind=kind, rank=rank, full_rank=complete['rank'], head_consistent=consistent,
                                quality_error=quality_reason(kind, final['paths'], target)))
             quality.append(1 / rank if rank else 0)
+        after, _ = engine.close_search()
         sample = dict(index_ms=index['observed_ms'], native_index_ms=index['native_ms'],
                       memory_bytes=index['memory']['pss'], memory_boundary='engine process, before full-rank and inventory audits',
                       coverage=coverage, quality_mrr=statistics.mean(quality), quality_audits=audits,
@@ -245,6 +243,7 @@ def collect_contents(args, state, fixture, cpus, entrant):
                 elapsed = (time.perf_counter_ns() - at) / 1e6
                 if result.returncode not in {0, 1} or result.stderr:
                     raise RuntimeError(result.stderr.decode(errors='replace') or f'rg exited {result.returncode}')
+                # Sample input: {"type":"match","data":{"path":{"text":"./src/main.rs"}}}
                 count = sum(json.loads(line)['type'] == 'match' for line in result.stdout.splitlines())
             samples.append(elapsed)
             counts.append(count)

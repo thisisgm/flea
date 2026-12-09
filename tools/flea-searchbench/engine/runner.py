@@ -3,6 +3,7 @@ import json
 import os
 import pathlib
 import platform
+import statistics
 import sys
 import time
 
@@ -162,11 +163,6 @@ def main(control=False):
                                     rows.row(probe, 'native_core_ms', core, 'ms', 'ok' if core is not None else 'unsupported')
                             post = process_memory(engine.process.pid)['pss']
                             peak = peak_memory(engine.process.pid)
-                            after = engine.close_search() if not control else None
-                            if after is not None:
-                                engine.open()
-                            for metric, value in memory_lifecycle(index['memory']['pss'], post, peak, after).items():
-                                rows.row(context, metric, value, 'MiB', 'ok' if value is not None else 'unsupported')
                             coverage = inventory_report(expected, engine.audit(), index['details'])
                             (engine.state / 'inventory.json').write_text(json.dumps(coverage, indent=2) + '\n')
                             if not coverage['eligible']:
@@ -201,7 +197,10 @@ def main(control=False):
                             final_memory = process_memory(engine.process.pid)
                             for metric, value in final_memory.items():
                                 rows.row(context, metric + '_after_queries_updates_bytes', value, 'bytes')
-                            cancellation_probe(engine, rows, dict(context, query_kind='cancellation'), queries[0][1])
+                            after = cancellation_probe(engine, rows, dict(context, query_kind='cancellation'),
+                                                       queries[0][1], sample_memory=not control)
+                            for metric, value in memory_lifecycle(index['memory']['pss'], post, peak, after).items():
+                                rows.row(context, metric, value, 'MiB', 'ok' if value is not None else 'unsupported')
                         except Exception as error:
                             rows.invalidate(context, 'execution failed: ' + str(error))
                             rows.row(context, 'execution', None, 'status', 'blocked', str(error))

@@ -13,6 +13,7 @@ if [[ ${1:-} != --inside ]]; then
     CURRENT=${FINDBENCH_CURRENT_SOURCES:?absolute current rival source root required}
     [[ $CURRENT = /* && -d $CURRENT ]] || exit 2
     CURRENT=$(cd -- "$CURRENT" && pwd -P)
+    # Sample input: flea-0.3.12<TAB>f21789e56cc4b0877caa3156fff7bce52a8dd9c2
     while IFS=$'\t' read -r source expected; do
         [[ $source = flea-0.3.12 ]] && continue
         [[ $(git -C "$CURRENT/$source" rev-parse HEAD) = "$expected" ]] || exit 2
@@ -58,6 +59,8 @@ cp -a "$H" "$BUILD/project"
 cp /current/fff/Cargo.lock "$BUILD/project/Cargo.lock"
 GIT_CEILING_DIRECTORIES="$BUILD" git -C "$BUILD/flea-source" apply "$H/flea-metrics.patch"
 GIT_CEILING_DIRECTORIES="$BUILD" git -C "$BUILD/anchor-source" apply "$H/flea-metrics.patch.v0.3.12"
+# Keep the standalone tag out of the enclosing candidate workspace.
+printf '\n[workspace]\n' >> "$BUILD/anchor-source/Cargo.toml"
 rustc -Vv > "$BUILD/rustc.txt"
 cargo -V > "$BUILD/cargo.txt"
 pacman -Q > "$BUILD/packages.txt"

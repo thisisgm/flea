@@ -18,6 +18,7 @@ from corpus import DEFAULT_ROOT, prepare, load
 from cold import clocks
 from artifacts import resolve_candidate
 
+CLI_RELEASES = json.loads((HERE / 'upstream-inputs.json').read_text())['cli_releases']
 ENGINE_ROSTER = ['flea/native', 'flea-0.3.12/native', 'fff/bare', 'fff/rich', 'fsearch/native', 'fsearch-nd/linux-core'] + [name + '/' + profile for profile in ['fresh', 'equal-history'] for name in ['flea', 'flea-0.3.12', 'fff', 'fsearch', 'fsearch-nd']]
 CONTENTS_ROSTER = ['flea', 'rg']
 WALK_ROSTER = ['flea-search', 'std-serial', 'ignore-parallel', 'ignore-serial', 'jwalk', 'dua-core', 'fd', 'ripgrep']
@@ -54,9 +55,12 @@ def host_allowed(host):
     return host.split('.')[0] in {'ultra-36', 'ultra-27', 'minipc', 'minipc-flea'}
 
 
+# Sample input: ripgrep 16.0.1 (rev abc123)
 def tool_version(name, value):
     prefix = {'fzf': '', 'fd': 'fd ', 'rg': 'ripgrep '}[name]
-    return bool(value and re.match(re.escape(prefix) + r'\d+\.\d+\.\d+(?:\s|$)', value.splitlines()[0]))
+    minimum = tuple(map(int, CLI_RELEASES[name]['version'].split('.')))
+    match = value and re.match(re.escape(prefix) + r'([0-9]+)\.([0-9]+)\.([0-9]+)(?:\s|$)', value.splitlines()[0])
+    return bool(match and tuple(map(int, match.groups())) >= minimum)
 
 
 def capabilities(stage):
@@ -104,7 +108,6 @@ def preflight(args, output):
             result[name] = check(path)
         except (OSError, ValueError, KeyError) as error:
             result['blockers'].append(name + ': ' + str(error))
-    cli_releases = json.loads((HERE / 'upstream-inputs.json').read_text())['cli_releases']
     for name in ['fzf', 'fd', 'rg']:
         needed = {'fzf': {'match'}, 'fd': {'walk'}, 'rg': {'walk', 'contents'}}[name]
         if not needed.intersection(stages):
@@ -117,10 +120,10 @@ def preflight(args, output):
             try:
                 version = subprocess.run([str(path), '--version'], check=True, capture_output=True, text=True, timeout=5).stdout.strip()
                 if not tool_version(name, version):
-                    raise ValueError('unrecognized stable version: ' + version)
+                    raise ValueError(f'expected stable version {CLI_RELEASES[name]["version"]} or newer, got {version!r}')
                 if name == 'rg' and 'contents' in stages and path.name != 'rg':
                     raise ValueError('contents stage needs an executable named rg')
-                result[name] = dict(path=str(path), sha256=digest(path), version=version, upstream=cli_releases[name])
+                result[name] = dict(path=str(path), sha256=digest(path), version=version, upstream=CLI_RELEASES[name])
             except (OSError, ValueError, subprocess.SubprocessError) as error:
                 result['blockers'].append(name + ': ' + str(error))
     if args.engine_build is not None and 'engine' in result:

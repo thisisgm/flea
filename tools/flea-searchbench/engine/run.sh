@@ -28,10 +28,15 @@ PY
         [[ $SOURCES = /* && -d $SOURCES ]] || { echo 'absolute source fixture root required' >&2; exit 2; }
         SOURCES=$(cd -- "$SOURCES" && pwd -P)
         # The historical source fixture is independent of the current rival builds.
-        [[ $(git -C "$SOURCES/fff" rev-parse HEAD) = d978416f77aec3f9928d56e00c9e56ba39ca1fda ]]
-        [[ $(git -C "$SOURCES/fsearch" rev-parse HEAD) = cb6cd67f9ef12fedcf6a160b6a38faf492f7c989 ]]
+        [[ $(git -C "$SOURCES/fff" rev-parse HEAD) = d978416f77aec3f9928d56e00c9e56ba39ca1fda ]] ||
+            { echo 'source fixture pin mismatch: fff' >&2; exit 2; }
+        [[ $(git -C "$SOURCES/fsearch" rev-parse HEAD) = cb6cd67f9ef12fedcf6a160b6a38faf492f7c989 ]] ||
+            { echo 'source fixture pin mismatch: fsearch' >&2; exit 2; }
         for source in fff fsearch; do
-            [[ -z $(git -C "$SOURCES/$source" status --porcelain) ]] || exit 2
+            if ! status=$(git -C "$SOURCES/$source" status --porcelain) || [[ -n $status ]]; then
+                printf 'source fixture checkout is not clean: %s\n' "$source" >&2
+                exit 2
+            fi
         done
         source_mount=(--volume "$SOURCES:/sources:ro")
     fi
