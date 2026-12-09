@@ -272,14 +272,14 @@ impl Pane {
         self.list_requests += 1;
         self.requests.cancel();
         if !self.swap.holding {
-            self.clear_rows();
+            self.clear_rows(self.listed.as_deref() != Some(self.place()));
         }
         true
     }
 
-    fn clear_rows(&mut self) {
+    fn clear_rows(&mut self, leaving_folder: bool) {
         self.scroll_extent = None;
-        self.replace_listing(Rc::default());
+        self.replace_listing(Rc::default(), leaving_folder);
         self.cursor = 0;
         self.scroll_y = 0.;
         self.state = State::default();
@@ -351,7 +351,7 @@ impl Pane {
             return self.commit(now);
         }
         if self.swap.expire(now) {
-            self.clear_rows();
+            self.clear_rows(self.listed.as_deref() != Some(self.place()));
             self.swap.reveal(now);
             return true;
         }

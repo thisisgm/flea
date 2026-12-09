@@ -1,5 +1,11 @@
+use gpui::BackgroundExecutor;
+
+pub(crate) fn schedule_give_back(executor: &BackgroundExecutor) {
+    executor.spawn(async { give_back() }).detach();
+}
+
 #[cfg(not(test))]
-pub(crate) use flea::heap::give_back;
+use flea::heap::give_back;
 
 #[cfg(test)]
 thread_local! {
@@ -7,7 +13,7 @@ thread_local! {
 }
 
 #[cfg(test)]
-pub(crate) fn give_back() {
+fn give_back() {
     CALLS.set(CALLS.get() + 1);
 }
 

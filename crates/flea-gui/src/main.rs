@@ -20,6 +20,7 @@ mod renderer_tests;
 #[cfg(test)]
 mod backend_log_tests;
 
+// Override MALLOC_ARENA_MAX to bound retained heap while the UI and workers share two arenas.
 const GUI_ARENA_MAX: i32 = 2;
 
 fn finish_opening<T>(opened: Result<T, String>, notice: &DriverNotice) -> T {

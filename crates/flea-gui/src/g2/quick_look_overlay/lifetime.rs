@@ -73,7 +73,22 @@ impl QuickLook {
 
     pub(super) fn trim_after_close(cx: &mut Context<Self>) {
         // Run after the queued retirement of the card's raster.
-        cx.defer(|_| crate::heap_trim::give_back());
+        cx.defer(|cx| crate::heap_trim::schedule_give_back(cx.background_executor()));
+    }
+}
+
+#[cfg(test)]
+fn text_subject(name: &str) -> Subject {
+    Subject {
+        name: name.into(),
+        icon: "text-plain".into(),
+        mode: 0o100644,
+        state: State::Text,
+        shape: Shape::unknown(State::Text),
+        body: Body::Text {
+            lines: vec!["a preview".into()],
+            count: String::new(),
+        },
     }
 }
 
@@ -88,21 +103,7 @@ fn quick_look_trims_once_after_the_closing_subject_is_released(cx: &mut gpui::Te
     assert_eq!(crate::heap_trim::calls(), calls);
 
     look.update(cx, |look, cx| {
-        look.open(
-            Subject {
-                name: "notes.txt".into(),
-                icon: "text-plain".into(),
-                mode: 0o100644,
-                state: State::Text,
-                shape: Shape::unknown(State::Text),
-                body: Body::Text {
-                    lines: vec!["a preview".into()],
-                    count: String::new(),
-                },
-            },
-            true,
-            cx,
-        );
+        look.open(text_subject("notes.txt"), true, cx);
         look.close(cx);
         assert!(look.closing.is_some());
         look.close(cx);
@@ -116,5 +117,42 @@ fn quick_look_trims_once_after_the_closing_subject_is_released(cx: &mut gpui::Te
     look.read_with(cx, |look, _| assert!(!look.visible()));
     assert_eq!(crate::heap_trim::calls(), calls + 1);
     look.update(cx, |look, cx| look.close(cx));
+    assert_eq!(crate::heap_trim::calls(), calls + 1);
+}
+
+#[cfg(test)]
+#[gpui::test]
+fn quick_look_reopen_trims_once_when_it_interrupts_the_fade(cx: &mut gpui::TestAppContext) {
+    use gpui::AppContext as _;
+
+    cx.update(|cx| cx.set_reduce_motion(false));
+    let look = cx.new(|_| QuickLook::new(std::sync::Arc::new(crate::test_catalogs::english())));
+    let calls = crate::heap_trim::calls();
+    look.update(cx, |look, cx| {
+        look.open(text_subject("old.txt"), true, cx);
+        look.close(cx);
+        assert_eq!(look.closing.as_ref().unwrap().name, "old.txt");
+        assert!(look.close_task.is_some());
+    });
+    cx.run_until_parked();
+    assert_eq!(crate::heap_trim::calls(), calls);
+
+    look.update(cx, |look, cx| {
+        look.open(text_subject("new.txt"), true, cx);
+        assert!(look.closing.is_none());
+        assert!(look.close_task.is_none());
+        assert_eq!(look.subject.as_ref().unwrap().name, "new.txt");
+    });
+    assert_eq!(crate::heap_trim::calls(), calls);
+    cx.run_until_parked();
+    assert_eq!(crate::heap_trim::calls(), calls + 1);
+
+    cx.executor().advance_clock(Duration::from_millis(
+        flea::ui_logic_status_feedback::CLOSE_MS,
+    ));
+    cx.run_until_parked();
+    look.read_with(cx, |look, _| {
+        assert_eq!(look.subject.as_ref().unwrap().name, "new.txt");
+    });
     assert_eq!(crate::heap_trim::calls(), calls + 1);
 }
