@@ -11,8 +11,11 @@ use x11rb::rust_connection::RustConnection;
 use x11rb::{COPY_DEPTH_FROM_PARENT, CURRENT_TIME, NONE};
 
 const SHORT_WAIT: Duration = Duration::from_secs(3);
+// Must exceed the owner's 10 s INCR_IDLE_TIMEOUT.
 const IDLE_WAIT: Duration = Duration::from_secs(15);
 const LARGE_BYTES: usize = 300 * 1024;
+// The 16-byte clipboard token is sent as hex to --clip-own on stdin.
+const TOKEN_HEX_LEN: usize = 32;
 
 fn wait<T>(timeout: Duration, description: &str, mut check: impl FnMut() -> Option<T>) -> T {
     let deadline = Instant::now() + timeout;
@@ -41,7 +44,7 @@ impl Owner {
                 .unwrap(),
         );
         let mut stdin = owner.0.stdin.take().unwrap();
-        write!(stdin, "cut\0{}\0{path}\0", "a".repeat(32)).unwrap();
+        write!(stdin, "cut\0{}\0{path}\0", "a".repeat(TOKEN_HEX_LEN)).unwrap();
         owner
     }
 }
@@ -111,13 +114,13 @@ impl Selection {
         assert_eq!(self.owner(), self.window);
     }
 
-    fn request(&self) -> Atom {
+    fn request(&self, property: Atom) -> Atom {
         self.conn
             .convert_selection(
                 self.window,
                 self.clipboard,
                 self.target,
-                self.property,
+                property,
                 CURRENT_TIME,
             )
             .unwrap()
@@ -147,7 +150,7 @@ impl Selection {
     }
 
     fn start(&self) {
-        assert_eq!(self.request(), self.property);
+        assert_eq!(self.request(self.property), self.property);
         assert_eq!(self.read(false).type_, self.incr);
     }
 
@@ -200,15 +203,28 @@ fn abandoned_incr_reuses_property_and_selection_clear_drains() {
     });
     client.start();
     assert_eq!(
-        client.request(),
+        client.request(client.property),
         NONE,
         "in-flight property must be reserved"
+    );
+    let other_property = client
+        .conn
+        .intern_atom(false, b"XFLEA_TEST_INCR_OTHER")
+        .unwrap()
+        .reply()
+        .unwrap()
+        .atom;
+    assert_eq!(
+        client.request(other_property),
+        other_property,
+        "a different property on the same requestor must accept a transfer"
     );
     assert!(client.subscribed());
     wait(IDLE_WAIT, "abandoned INCR to expire", || {
         (!client.subscribed()).then_some(())
     });
     assert_eq!(client.owner(), original);
+    client.read(true);
     client.start();
     println!("PASS stalled INCR expires and the same property accepts a retry");
 

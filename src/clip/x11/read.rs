@@ -165,9 +165,7 @@ impl Reader<'_> {
                     && event.target == atom
                 {
                     return if event.property == property {
-                        // Even a small payload limit leaves room for the INCR size word.
-                        self.property(self.max_bytes.max(PROPERTY_LENGTH_UNIT))
-                            .map(Some)
+                        self.property(self.max_bytes).map(Some)
                     } else {
                         Ok(None)
                     };
@@ -200,9 +198,6 @@ impl Reader<'_> {
             return Ok(None);
         };
         if reply.type_ != self.display.atoms.INCR {
-            if reply.value.len() > self.max_bytes {
-                return Err(ReadLimit::Size(self.max_bytes).into());
-            }
             return Ok((reply.format == BYTE_PROPERTY_FORMAT).then_some(reply.value));
         }
         let mut out = Vec::new();

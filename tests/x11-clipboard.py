@@ -247,16 +247,26 @@ def exercise_image_paste(binary):
 
 
 def exercise_watch_reconnect(binary):
-    with x11_proxy(os.environ["DISPLAY"]) as proxy:
-        env = dict(os.environ, DISPLAY=proxy.display)
+    upstream_display = os.environ["DISPLAY"]
+    with x11_proxy(upstream_display) as proxy:
+        def accept_connection():
+            try:
+                return proxy.accepted.get(timeout=5)
+            except queue.Empty as error:
+                raise AssertionError(
+                    f"X11 proxy {proxy.display} timed out waiting for a connection to upstream "
+                    f"DISPLAY {upstream_display}. Use isolated Xvfb with -ac and no XAUTHORITY cookie."
+                ) from error
+
+        env = dict(os.environ, DISPLAY=proxy.display, XAUTHORITY=os.devnull)
         with backend(binary, env) as (watcher, lines), backend(binary) as (owner, owner_lines):
             send(watcher, c="clipWatch")
+            initial_watch = accept_connection()
+            accept_connection()  # The separate connection that read the selection.
             changed(lines, "none", [], "")
-            initial_watch = proxy.accepted.get(timeout=5)
-            proxy.accepted.get(timeout=5)  # The separate connection that read the selection.
             initial_watch.shutdown(socket.SHUT_RDWR)
-            proxy.accepted.get(timeout=5)  # Reconnected watcher.
-            proxy.accepted.get(timeout=5)  # Reconnected watcher's first selection read.
+            accept_connection()  # Reconnected watcher.
+            accept_connection()  # Reconnected watcher's first selection read.
             try:
                 raise AssertionError(f"watcher repeated its initial state: {lines.get(timeout=0.3)}")
             except queue.Empty:
@@ -273,9 +283,21 @@ def exercise_watch_reconnect(binary):
 
 
 def main():
-    if not os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"):
-        raise SystemExit("run with DISPLAY set to an isolated X server and WAYLAND_DISPLAY unset")
+    display = os.environ.get("DISPLAY")
+    usage = "Run with DISPLAY set to isolated Xvfb started with -ac and WAYLAND_DISPLAY unset."
+    if not display or os.environ.get("WAYLAND_DISPLAY"):
+        raise SystemExit(usage)
     binary = sys.argv[1] if len(sys.argv) > 1 else "./target/debug/flea"
+    try:
+        subprocess.run(
+            [binary, "--clip", "get"], env=dict(os.environ, XAUTHORITY=os.devnull),
+            stdout=subprocess.DEVNULL, check=True, timeout=5,
+        )
+    except subprocess.SubprocessError as error:
+        raise SystemExit(
+            f"X11 clipboard probe failed on DISPLAY {display} without an XAUTHORITY cookie "
+            f"({error}). {usage}"
+        ) from error
     exercise_clipboard(binary)
     exercise_foreign_owner(binary)
     exercise_socket_override(binary)
