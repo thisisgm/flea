@@ -1,5 +1,6 @@
 //! Path strip navigation, editing and suggestion interaction.
 use super::*;
+use flea_gui::list::hover_wash::HoverWash;
 
 #[gpui::test]
 fn a_parent_crumb_opens_on_the_press_and_a_rapid_second_tap_with_a_slow_backend_does_nothing(
@@ -189,6 +190,7 @@ fn a_suggestion_is_chosen_by_the_keyboard(cx: &mut TestAppContext) {
 fn a_suggestion_is_chosen_by_the_pointer_and_a_resting_pointer_takes_no_row(
     cx: &mut TestAppContext,
 ) {
+    cx.update(|cx| cx.set_global(HoverWash(true)));
     let mut bar = ranked(cx, "o");
     let popup = bar
         .read(|view| view.paint.borrow().popup)

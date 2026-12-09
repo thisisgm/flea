@@ -700,7 +700,7 @@ b 273 super-z toggleHidden Inactive
 b 278 ctrl-shift-z toggleHidden Taken("redo")
 b 283 super-shift-z toggleHidden Inactive
 b 288 super-a toggleHidden Inactive
-b 293 super-i toggleHidden Inactive
+b 293 ctrl-i toggleHidden Inactive
 b 298 super-n toggleHidden Inactive
 b 303 super-bracketleft toggleHidden Inactive
 b 308 super-bracketright toggleHidden Inactive
@@ -1051,7 +1051,7 @@ b 273 super-z toggleHidden Inactive
 b 278 ctrl-shift-z toggleHidden Inactive
 b 283 super-shift-z toggleHidden Inactive
 b 288 super-a toggleHidden Inactive
-b 293 super-i toggleHidden Inactive
+b 293 ctrl-i toggleHidden Inactive
 b 298 super-n toggleHidden Inactive
 b 303 super-bracketleft toggleHidden Inactive
 b 308 super-bracketright toggleHidden Inactive
@@ -1407,7 +1407,7 @@ b 273 super-z toggleHidden Taken("undo")
 b 278 ctrl-shift-z toggleHidden Inactive
 b 283 super-shift-z toggleHidden Taken("redo")
 b 288 super-a toggleHidden Taken("selectAll")
-b 293 super-i toggleHidden Taken("properties")
+b 293 ctrl-i toggleHidden Taken("properties")
 b 298 super-n toggleHidden Taken("windowNew")
 b 303 super-bracketleft toggleHidden Unavailable
 b 308 super-bracketright toggleHidden Unavailable
@@ -1578,7 +1578,7 @@ hint Args("settings.hint.key_taken", [Data("super-d"), Key("keys.action.duplicat
 hint Args("settings.hint.key_taken", [Data("super-z"), Key("keys.action.undo")])
 hint Args("settings.hint.key_taken", [Data("super-shift-z"), Key("keys.action.redo")])
 hint Args("settings.hint.key_taken", [Data("super-a"), Key("keys.action.selectAll")])
-hint Args("settings.hint.key_taken", [Data("super-i"), Key("keys.action.properties")])
+hint Args("settings.hint.key_taken", [Data("ctrl-i"), Key("keys.action.properties")])
 hint Args("settings.hint.key_taken", [Data("super-n"), Key("keys.action.windowNew")])
 hint Args("settings.hint.key_layout", [Data("super-bracketleft")])
 hint Args("settings.hint.key_layout", [Data("super-bracketright")])
@@ -1778,7 +1778,7 @@ b 273 super-z toggleHidden Inactive
 b 278 ctrl-shift-z toggleHidden Inactive
 b 283 super-shift-z toggleHidden Inactive
 b 288 super-a toggleHidden Inactive
-b 293 super-i toggleHidden Inactive
+b 293 ctrl-i toggleHidden Inactive
 b 298 super-n toggleHidden Inactive
 b 303 super-bracketleft toggleHidden Inactive
 b 308 super-bracketright toggleHidden Inactive

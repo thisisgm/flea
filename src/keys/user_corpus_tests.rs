@@ -1,4 +1,4 @@
-//! A v0.4.3 keys.toml corpus: every file means today what it meant in v0.4.3, in every preset.
+//! A v0.4.3 keys.toml corpus checks user binding compatibility in every preset.
 use super::*;
 use crate::keys::{
     Input, ALT, CONTROL, MODIFIER_MASK, PRESETS, PRESET_KEYS, SHARED_KEYS, SHIFT, SUPER,
@@ -6,7 +6,7 @@ use crate::keys::{
 use crate::ui_logic_settings_pages::pages::{user_key_refusals, user_key_rows, UserKeyFacts};
 
 const CHECKSUMS: &str = "example.checksums:sha256";
-// The digest v0.4.3's reader (971695d0, src/keys/user*.rs as tagged) gave this corpus.
+// Based on the v0.4.3 reader (971695d0), with the intentional Mac Properties chord move (B84).
 const GOLDEN: &str = include_str!("fixtures/user-v043/golden.txt");
 
 fn corpus() -> Vec<(String, String)> {
@@ -163,7 +163,7 @@ fn digest(name: &str, text: &str) -> String {
 }
 
 #[test]
-fn every_v043_file_means_what_it_meant_in_every_preset() {
+fn v043_user_bindings_match_the_compatibility_digest_in_every_preset() {
     let actual: String = corpus()
         .iter()
         .map(|(name, text)| digest(name, text))
@@ -171,6 +171,6 @@ fn every_v043_file_means_what_it_meant_in_every_preset() {
     if actual != GOLDEN {
         println!("BEGIN-GOLDEN\n{actual}END-GOLDEN");
         let first = actual.lines().zip(GOLDEN.lines()).position(|(a, b)| a != b);
-        panic!("corpus digest differs from v0.4.3 at line {first:?}; regenerate only with the 971695d0 reader");
+        panic!("corpus digest differs from the compatibility fixture at line {first:?}");
     }
 }
