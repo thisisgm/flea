@@ -7,6 +7,8 @@ BIN=${FLEA_BIN:-./target/debug/flea}
 [ -x "$BIN" ] || { echo "archive-threat.sh: $BIN is missing or not executable. Set FLEA_BIN to a built flea" >&2; exit 1; }
 CANARY=S3cr3t-canary-1006
 WRONG=Not-The-Password-77
+readonly AWAIT_POLLS=300 AWAIT_COUNT_POLLS=600
+readonly BACKEND_POLL_SECONDS=0.1 SAMPLE_POLL_SECONDS=0.02
 D="$FIXTURE_ROOT/flea-archive-threat-$$"
 fail=0
 
@@ -53,13 +55,19 @@ send() { printf '%s\n' "$1" >&3; }
 # Sample input: a backend line starting {"t":"formats", followed by the available formats.
 await() {
   local pattern="$1" i
-  for i in $(seq 1 300); do grep -q -- "$pattern" "$D/out" && return 0; sleep 0.1; done
+  for i in $(seq 1 "$AWAIT_POLLS"); do
+    grep -q -- "$pattern" "$D/out" && return 0
+    sleep "$BACKEND_POLL_SECONDS"
+  done
   echo "  TIMEOUT waiting for: $pattern"; return 1
 }
 # Sample input: one {"t":"archivedone","ok":true} per completed job. Count replies to wait for the current job.
 await_count() {
   local pattern="$1" want="$2" i
-  for i in $(seq 1 600); do [ "$(grep -c -- "$pattern" "$D/out")" -ge "$want" ] 2>/dev/null && return 0; sleep 0.1; done
+  for i in $(seq 1 "$AWAIT_COUNT_POLLS"); do
+    [ "$(grep -c -- "$pattern" "$D/out")" -ge "$want" ] 2>/dev/null && return 0
+    sleep "$BACKEND_POLL_SECONDS"
+  done
   echo "  TIMEOUT waiting for $want lines of: $pattern"; return 1
 }
 
@@ -85,18 +93,48 @@ extract() { # archive dest, then the password when there is one
 # Sample input: {"t":"archivedone","ok":false,"err":"encrypted"} when the archive needs a password.
 answered() { printf '%s\n' "$ANSWER" | grep -c -- "$1"; }
 
-# Sample input: pgrep returns one PID per line, such as "12345". The corresponding proc files are NUL-delimited.
+# Sample input: NUL-delimited proc data such as "7z\0x\0archive.7z\0" or "LANG=C\0".
+sample_7z() {
+  local pid="$1" cmdline environ result=unreadable
+  if cmdline=$(tr '\0' ' ' 2>/dev/null < "/proc/$pid/cmdline") && [ -n "$cmdline" ] &&
+     environ=$(tr '\0' ' ' 2>/dev/null < "/proc/$pid/environ") && [ -n "$environ" ]; then
+    result=0
+    [[ "$cmdline" == *"$CANARY"* || "$environ" == *"$CANARY"* ]] && result=1
+  fi
+  printf '%s %s\n' "$pid" "$result" >> "$D/sample.log"
+}
+
+# Sample input: a task's children file holds space-separated host PIDs such as "12345 12346 " without a newline.
 sample_children() {
-  local pid
-  for pid in $(pgrep -x '7z|7zz|7za'); do
-    if cat "/proc/$pid/cmdline" "/proc/$pid/environ" >/dev/null 2>&1; then
-      echo "$pid $(cat "/proc/$pid/cmdline" "/proc/$pid/environ" 2>/dev/null | grep -a -c -- "$CANARY")" >> "$D/sample.log"
-    else
-      echo "$pid unreadable" >> "$D/sample.log"
-    fi
+  local parent="$1" task_children pid comm children
+  for task_children in /proc/"$parent"/task/*/children; do
+    children=()
+    IFS=' ' read -r -a children 2>/dev/null < "$task_children" || :
+    for pid in "${children[@]}"; do
+      if IFS= read -r comm 2>/dev/null < "/proc/$pid/comm"; then
+        case "$comm" in 7z|7zz|7za) sample_7z "$pid" ;; esac
+      fi
+      sample_children "$pid"
+    done
   done
 }
-sample_until_stopped() { while [ ! -e "$D/sample.stop" ]; do sample_children; sleep 0.02; done; }
+sample_until_stopped() {
+  while [ ! -e "$D/sample.stop" ]; do
+    sample_children "$BACKEND_PID"
+    sleep "$SAMPLE_POLL_SECONDS"
+  done
+}
+
+check_no_canary() {
+  local label="$1" status=0
+  shift
+  grep -Fl -e "$CANARY" "$@" >/dev/null || status=$?
+  case "$status" in
+    0) check "$label" "no matches" "match found" ;;
+    1) check "$label" "no matches" "no matches" ;;
+    *) check "$label" "no matches" "grep exited $status" ;;
+  esac
+}
 
 check_backend() {
   head -c $((64 * 1024 * 1024)) /dev/urandom > "$D/src/big.bin" || { echo "FAIL archive-threat.sh: cannot write the 64 MiB fixture $D/src/big.bin"; exit 1; }
@@ -188,9 +226,9 @@ check_backend() {
   stop_backend
   check "every job answered" "$dones" "$(count_in '"t":"archivedone"' "$D/out")"
   # Sample input: an archivedone JSON line on stdout, or a diagnostic line on stderr.
-  check "the wire never repeats the secret" "0" "$(grep -c -- "$CANARY" "$D/out" | tr -d ' ')"
-  check "stderr never repeats the secret" "0" "$(grep -c -- "$CANARY" "$D/err" | tr -d ' ')"
-  check "no file anywhere under the sandbox root holds the secret" "0" "$(grep -r -l -a -D skip -- "$CANARY" "$D" 2>/dev/null | wc -l | tr -d ' ')"
+  check_no_canary "the wire never repeats the secret" "$D/out"
+  check_no_canary "stderr never repeats the secret" "$D/err"
+  check_no_canary "no file anywhere under the sandbox root holds the secret" -r -a -D skip "$D"
 }
 missing=""
 for tool in 7z bwrap bsdtar; do command -v "$tool" >/dev/null 2>&1 || missing="${missing:+$missing, }$tool"; done
