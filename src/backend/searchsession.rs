@@ -24,6 +24,7 @@ pub(crate) struct Counters {
 }
 
 // Keep scores before tags, priors, and window selection, all of which depend on the combined hit set.
+#[cfg_attr(test, derive(Clone, Debug, PartialEq, Eq))]
 pub(super) struct WalkScores {
     epoch: u64,
     typos: bool,

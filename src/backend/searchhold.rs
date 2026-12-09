@@ -1,4 +1,4 @@
-// A query waits for the walk to land, cross the large-walk threshold, or reach the listing swap's cap.
+// The adaptive query hold is documented under "searchquery" in docs/protocol.md.
 use crate::backend::events::Event;
 use crate::backend::searchreq::{emit_session_answer, Answer};
 use crate::backend::searchsession::{Session, WalkScores};

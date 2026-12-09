@@ -708,12 +708,15 @@ intersecting identities stay covered. Overflow or failed watch coverage forces
 fresh reads, as do remote paths, symlinks and names requiring lossy display
 conversion. Reuse changes no row fields or response-local kind indices.
 
-A query asked while the walk still runs waits for the walk to land, up to
-150 ms after the first query held, the search hold (`ui/js/Swap.js`
-`HOLD_MS`, not the listing swap's cap `Swap.CAP_MS`, 66 ms), so it is answered once from the whole index; a newer query asked
-meanwhile replaces it and answers in its place. Past `HOLD_MS` the held query
-is answered from the partial index with `walking` true, and every later query
-of that walk is answered at once. A `searchcancel` answers a held query as
+A query asked while the walk still runs can wait up to 150 ms after the first
+query held (`HOLD_MS` in `ui/js/Swap.js`). A newer query replaces a held one.
+A walk of up to 100,000 indexed rows that lands within the hold window answers
+once from the whole index. At 100,001 indexed rows or more, the walk can answer
+early from the partial index with `walking:true` and answer again when it lands.
+If the early preview is empty, the query stays held and retries after each
+additional 50,000 indexed rows, on landing, or when the hold expires.
+At expiry, a still-held query is answered from the partial index, and later
+queries on that walk answer at once. A `searchcancel` answers a held query as
 its stop.
 
 An empty query keeps the session and its index and answers the open folder's

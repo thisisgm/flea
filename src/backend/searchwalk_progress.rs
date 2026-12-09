@@ -46,6 +46,10 @@ impl Progress {
         let stop = Arc::new((Mutex::new(false), Condvar::new()));
         let wait = Arc::clone(&stop);
         let handle = std::thread::spawn(move || {
+            #[cfg(test)]
+            if probes.skip_progress_ticks {
+                return;
+            }
             let (lock, ready) = &*wait;
             let mut stopped = lock.lock().unwrap();
             while !*stopped && !probes.cancel.load(Ordering::Relaxed) {
