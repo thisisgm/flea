@@ -269,8 +269,8 @@ FRONT_END=${FIELD_FRONTEND:-${FLEA_FRONTEND:-gpui}}
 [ "${FLEA_FRONTEND:-$FRONT_END}" = "$FRONT_END" ] \
   || { echo "flea-bench-manifest: FIELD_FRONTEND=$FIELD_FRONTEND and FLEA_FRONTEND=$FLEA_FRONTEND disagree" >&2; exit 1; }
 case $FRONT_END in gpui|qml) ;; *) echo "flea-bench-manifest: front end must be gpui or qml, not $FRONT_END" >&2; exit 1 ;; esac
-if ! anchor_gui=$(python3 -B "$HARNESS_DIR/flea_bench_product.py" anchor-gui "${ANCHOR_BIN:-}" 2>&1); then
-  printf 'flea-bench-manifest: %s\n' "$anchor_gui" >&2
+if ! anchor_gui=$(python3 -B "$HARNESS_DIR/flea_bench_product.py" anchor-gui "${ANCHOR_BIN:-}"); then
+  printf 'flea-bench-manifest: cannot resolve anchor front end for ANCHOR_BIN=%s\n' "${ANCHOR_BIN:-}" >&2
   exit 1
 fi
 if [ -n "$anchor_gui" ]; then ANCHOR_FRONTEND=gpui; else ANCHOR_FRONTEND=qml; fi

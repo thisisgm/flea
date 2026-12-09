@@ -74,6 +74,18 @@ old_settings = copy.deepcopy(plan)
 old_settings['entrants']['flea-0.3.12']['frontend'] = None
 tool.write_json(old_plan / 'plan.json', old_settings)
 assert tool.read_plan(old_plan) == plan
+for bad_ident, bad_front, want in (('flea-0.3.12', 'gpui', '"qml"'), ('dolphin', 'qml', 'null')):
+    wrong_front = root / ('wrong-front-' + bad_ident)
+    wrong_front.mkdir()
+    bad_plan = copy.deepcopy(plan)
+    bad_plan['entrants'][bad_ident]['frontend'] = bad_front
+    tool.write_json(wrong_front / 'plan.json', bad_plan)
+    try:
+        tool.read_plan(wrong_front)
+    except ValueError as error:
+        assert 'field entrants.%s.frontend must be %s' % (bad_ident, want) in str(error), error
+    else:
+        raise AssertionError('mismatched frontend %r for %s was accepted' % (bad_front, bad_ident))
 native = root / 'native-anchor'
 native.mkdir()
 (native / tool.MARKER).touch()
