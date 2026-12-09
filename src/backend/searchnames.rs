@@ -6,7 +6,7 @@ pub(crate) type Seeded = foldhash::quality::RandomState;
 
 pub(crate) const SLAB: usize = 64 * 1024;
 // One u64 of letter bits covers this many consecutive name ids, so a query can skip a whole group.
-const GROUP_NAMES: u32 = 64;
+pub(crate) const GROUP_NAMES: usize = 64;
 pub(crate) const EMPTY: u32 = u32::MAX;
 pub(crate) type Refusal = &'static str;
 
@@ -49,7 +49,7 @@ impl Names {
     pub(crate) fn get(&self, id: u32) -> &[u8] {
         let name = self.refs[id as usize];
         let off = name.off as usize;
-        &self.slabs[off / SLAB][off % SLAB..off % SLAB + name.len as usize]
+        &self.slabs[off / SLAB][off % SLAB..off % SLAB + self.byte_len(id)]
     }
 
     pub(crate) fn intern(&mut self, bytes: &[u8]) -> Result<u32, Refusal> {
@@ -73,7 +73,8 @@ impl Names {
             }
             self.lookup = lookup;
         }
-        if id % GROUP_NAMES == 0 { self.groups.try_reserve(1).map_err(|_| "allocation")?; }
+        let group_start = (id as usize).is_multiple_of(GROUP_NAMES);
+        if group_start { self.groups.try_reserve(1).map_err(|_| "allocation")?; }
         self.refs.try_reserve(1).map_err(|_| "allocation")?;
         if self.slabs.last().is_none_or(|slab| slab.len() + bytes.len() > SLAB) {
             self.slabs.try_reserve(1).map_err(|_| "allocation")?;
@@ -90,8 +91,8 @@ impl Names {
         slab.extend_from_slice(bytes);
         let bits = super::searchbits::mask(bytes);
         self.refs.push(Name { off, len: bytes.len() as u32, bits });
-        if id % GROUP_NAMES == 0 { self.groups.push(0); }
-        self.groups[(id / GROUP_NAMES) as usize] |= bits;
+        if group_start { self.groups.push(0); }
+        self.groups[id as usize / GROUP_NAMES] |= bits;
         self.lookup[at] = id;
         Ok(id)
     }
@@ -114,7 +115,13 @@ impl Names {
 
     pub(crate) fn bits(&self, id: usize) -> u64 { self.refs[id].bits }
 
-    pub(crate) fn group_bits(&self, id: u32) -> u64 { self.groups[(id / GROUP_NAMES) as usize] }
+    pub(crate) fn byte_len(&self, id: u32) -> usize {
+        self.refs[id as usize].len as usize
+    }
+
+    pub(crate) fn group_bits(&self, group: usize) -> u64 {
+        self.groups[group]
+    }
 
     pub(crate) fn len(&self) -> usize {
         self.refs.len()

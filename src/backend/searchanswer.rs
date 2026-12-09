@@ -1,5 +1,9 @@
 // Answer construction is unchanged; test clocks expose the cost of each phase.
 use super::*;
+use searchindex::Rows;
+
+// Keep at most half the index as candidates when a full row scan can run in parallel.
+const NARROW_DIVISOR: usize = 2;
 
 impl Session {
     // An extension of the last query scores only its matches, unless a walk, a tag rewrite or a typo budget step forbids it.
@@ -54,32 +58,27 @@ impl Session {
         let index = self.index.lock().unwrap();
         let indexed = if streaming { walk_len } else { index.len() };
         // Only complete, unchanged extensions with stable matching rules can reuse their previous candidates.
-        let narrowed = narrow && self.index_unchanged(&index);
-        // Every caller replaces the last matches with this answer's, so a narrowed pass moves them out instead of copying.
-        let candidates: Vec<usize> = if streaming {
-            Vec::new()
-        } else if narrowed {
-            std::mem::take(&mut self.last_matches)
-        } else {
-            (0..index.len()).collect()
-        };
+        let subset = (narrow && self.index_unchanged(&index))
+            .then(|| std::mem::take(&mut self.last_matches))
+            .filter(|rows| index.len() < searchindex::PARALLEL_ROWS_AT || rows.len() <= index.len() / NARROW_DIVISOR);
+        let candidates = subset.as_deref().map_or(Rows::All(index.len()), Rows::Subset);
         #[cfg(test)]
         let mut scored = if streaming { self.counters.rows_scored } else { candidates.len() };
         let (mut hits, typos) = if let Some(walk_hits) = walk_hits {
             walk_hits
         } else if fuzzy.defer {
-            match searchindex::score_shown(&fuzzy, &candidates, &index, &mut self.score_scratch) {
+            match searchindex::score_shown(&fuzzy, candidates, &index, &mut self.score_scratch) {
                 // Matches that left out their typo rows hold none to narrow to, so an answer that shows typos scores the index.
-                (_, true) if narrowed && !self.last_typos => {
-                    let every: Vec<usize> = (0..index.len()).collect();
+                (_, true) if subset.is_some() && !self.last_typos => {
+                    let every = Rows::All(index.len());
                     #[cfg(test)]
                     { scored += every.len(); }
-                    searchindex::score_shown(&fuzzy, &every, &index, &mut self.score_scratch)
+                    searchindex::score_shown(&fuzzy, every, &index, &mut self.score_scratch)
                 }
                 shown => shown,
             }
         } else {
-            (searchindex::score_cached(&fuzzy, &candidates, &index, &mut self.score_scratch), true)
+            (searchindex::score_cached(&fuzzy, candidates, &index, &mut self.score_scratch), true)
         };
         #[cfg(test)]
         { self.counters.phases.score = phase_started.elapsed(); }
@@ -204,10 +203,10 @@ impl Session {
             let rows: Vec<_> = (start..end.min(start + CHUNK_ROWS)).collect();
             let index = self.index.lock().unwrap();
             let (mut hits, typos) = if fuzzy.defer && cache.typos {
-                searchindex::score_shown(fuzzy, &rows, &index, &mut self.score_scratch)
+                searchindex::score_shown(fuzzy, Rows::Subset(&rows), &index, &mut self.score_scratch)
             } else {
                 let matcher = if cache.typos { fuzzy.clone() } else { fuzzy.strict() };
-                (searchindex::score_cached(&matcher, &rows, &index, &mut self.score_scratch), cache.typos)
+                (searchindex::score_cached(&matcher, Rows::Subset(&rows), &index, &mut self.score_scratch), cache.typos)
             };
             drop(index);
             if cache.typos && !typos {

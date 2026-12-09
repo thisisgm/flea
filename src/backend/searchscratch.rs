@@ -1,12 +1,15 @@
 // Query generations invalidate logical slots without clearing the index-sized backing storage.
 use super::super::{Index, EMPTY, PARALLEL_SCORE_AT};
-use super::{Parents, RowTemps};
-use crate::backend::searchmatch::ascii::{Bits, Own};
+use super::{Parents, RowTemps, Rows};
+use crate::backend::searchnames::GROUP_NAMES;
+use crate::backend::searchmatch::ascii::Own;
 use crate::backend::searchmatch::{fold, separator, Letter, Matcher, State, PENDING_NAME};
-#[cfg(test)]
-use crate::backend::searchmatch::{HIT_SPAN, NAME};
 use crate::backend::searchmatch::WORD;
 use crate::backend::searchtypo;
+
+#[path = "searchnamescore.rs"]
+mod name_scoring;
+use name_scoring::{eligible, Worker};
 
 pub(super) const NO_SCORE: i32 = i32::MIN;
 // A name only an edit could match, scored only once a query shows its typo rows.
@@ -26,6 +29,12 @@ struct NameSlot {
 
 impl Default for NameSlot {
     fn default() -> Self { Self { generation: 0, score: NO_SCORE, own: Own::NONE } }
+}
+
+impl NameSlot {
+    fn current_score(&self, generation: u32) -> Option<i32> {
+        (self.generation == generation && self.score > TYPO_LATER).then_some(self.score)
+    }
 }
 
 // The name slots resolve reads a PENDING_NAME row's own score from, lent while the scratch serves as its parent cache.
@@ -52,80 +61,6 @@ pub(super) struct Directory {
     pub parent_edits: Option<bool>,
 }
 
-pub(super) struct Worker {
-    pub(super) letters: Vec<Letter>,
-    pub(super) state: State,
-    edits: searchtypo::Scratch,
-    bits: Box<Bits>,
-}
-
-impl Worker {
-    fn new() -> Self {
-        Self { letters: Vec::new(), state: State::new(0), edits: searchtypo::Scratch::default(), bits: Box::new(Bits::new()) }
-    }
-
-    fn score(&mut self, matcher: &Matcher, strict: Option<&Matcher>, index: &Index, jobs: &mut [(u32, i32, Own)]) {
-        self.state.resize(matcher.needle.len());
-        for (id, score, own) in jobs { (*score, *own) = self.score_split(matcher, strict, index, *id); }
-    }
-
-    // With a strict matcher, a name it cannot score waits as TYPO_LATER; the caller checked it against the full one.
-    fn score_split(&mut self, matcher: &Matcher, strict: Option<&Matcher>, index: &Index, id: u32) -> (i32, Own) {
-        let Some(strict) = strict else { return self.score_one(matcher, index, id) };
-        let (score, own) = if eligible(strict, index, id) { self.score_one(strict, index, id) } else { (NO_SCORE, Own::NONE) };
-        if score == NO_SCORE { (TYPO_LATER, own) } else { (score, own) }
-    }
-
-    fn score_one(&mut self, matcher: &Matcher, index: &Index, id: u32) -> (i32, Own) {
-        let (score, own) = matcher.name_own(index.names.get(id), &mut self.letters, &mut self.state, &mut self.edits, &mut self.bits);
-        let (score, own) = (score.unwrap_or(NO_SCORE), own.unwrap_or(Own::NONE));
-        // The DP budget counts a scored NAME row; a deferred name's own score comes with its class read.
-        #[cfg(test)]
-        if (NAME - HIT_SPAN..=NAME + HIT_SPAN).contains(&score) {
-            index.name_dp.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        }
-        (score, own)
-    }
-
-    // A whole-index pass scores its share of the name table by id, so no row is visited to find its names.
-    fn score_slots(&mut self, matcher: &Matcher, strict: Option<&Matcher>, index: &Index, first: usize, slots: &mut [NameSlot], generation: u32)
-        -> (usize, usize) {
-        self.state.resize(matcher.needle.len());
-        let (mut scored, mut real) = (0, 0);
-        for (id, slot) in (first as u32..).zip(slots) {
-            *slot = NameSlot { generation, ..NameSlot::default() };
-            if eligible(matcher, index, id) {
-                (slot.score, slot.own) = self.score_split(matcher, strict, index, id);
-                scored += 1;
-                real += usize::from(slot.score >= WORD);
-            }
-        }
-        (scored, real)
-    }
-
-    // The typo scores a strict pass left for later: only the typo arm is left to run on them.
-    fn fill_slots(&mut self, matcher: &Matcher, index: &Index, first: usize, slots: &mut [NameSlot]) {
-        for (id, slot) in (first as u32..).zip(slots) {
-            if slot.score == TYPO_LATER { slot.score = self.score_typo(matcher, index, id); }
-        }
-    }
-
-    fn fill(&mut self, matcher: &Matcher, index: &Index, jobs: &mut [(u32, i32, Own)]) {
-        for (id, score, _) in jobs { *score = self.score_typo(matcher, index, *id); }
-    }
-
-    fn score_typo(&mut self, matcher: &Matcher, index: &Index, id: u32) -> i32 {
-        matcher.typo_bytes(index.names.get(id), &mut self.letters, &mut self.edits).unwrap_or(NO_SCORE)
-    }
-}
-
-// The bit and length gates a name passes before its scorer runs.
-fn eligible(matcher: &Matcher, index: &Index, id: u32) -> bool {
-    super::searchbits::possible(matcher.bits, index.names.group_bits(id), matcher.budget)
-        && super::searchbits::possible(matcher.bits, index.names.bits(id as usize), matcher.budget)
-        && matcher.needle.len() <= index.names.get(id).len().saturating_add(matcher.budget)
-}
-
 // Index-sized slots and the job list stay for the session, so a keystroke allocates only its output.
 #[derive(Default)]
 pub(crate) struct QueryScratch {
@@ -134,7 +69,7 @@ pub(crate) struct QueryScratch {
     jobs: Vec<(u32, i32, Own)>,
     // The last name pass scored the whole name table rather than the jobs list.
     whole: bool,
-    pub(super) workers: Vec<Worker>,
+    workers: Vec<Worker>,
     pub(super) dirs: Vec<Directory>,
     pub(super) texts: Vec<Letter>,
     pub(super) states: Vec<State>,
@@ -185,11 +120,11 @@ impl QueryScratch {
     }
 
     // A strict matcher leaves names only an edit could match to fill_typos; returns how many hold the query exactly, as prefix or word start.
-    pub(super) fn names(&mut self, matcher: &Matcher, strict: Option<&Matcher>, rows: &[usize], index: &Index) -> usize {
+    pub(super) fn names(&mut self, matcher: &Matcher, strict: Option<&Matcher>, rows: Rows<'_>, index: &Index) -> usize {
         // Distinct candidates as many as the rows are every row, so every name a row holds is in the table.
         self.whole = rows.len() == index.len() && rows.len() >= PARALLEL_SCORE_AT;
         if self.whole { return self.all_names(matcher, strict, index); }
-        for &row in rows {
+        for row in rows.iter(0..rows.len()) {
             let id = index.rows[row].name;
             let slot = &mut self.names[id as usize];
             if slot.generation == self.generation { continue; }
@@ -228,24 +163,25 @@ impl QueryScratch {
     fn all_names(&mut self, matcher: &Matcher, strict: Option<&Matcher>, index: &Index) -> usize {
         let (count, generation) = (self.names.len(), self.generation);
         let threads = self.threads(count);
-        let chunk = count.div_ceil(threads);
-        let (scored, real) = if threads == 1 {
+        let chunk = count.div_ceil(threads).next_multiple_of(GROUP_NAMES);
+        let (scored, real, touched) = if threads == 1 {
             self.workers[0].score_slots(matcher, strict, index, 0, &mut self.names, generation)
         } else {
             std::thread::scope(|scope| {
                 let jobs: Vec<_> = self.names.chunks_mut(chunk).zip(&mut self.workers).enumerate()
                     .map(|(at, (slots, worker))| scope.spawn(move || worker.score_slots(matcher, strict, index, at * chunk, slots, generation)))
                     .collect();
-                jobs.into_iter().map(|job| job.join().unwrap()).fold((0, 0), |(scored, real), (s, r)| (scored + s, real + r))
+                jobs.into_iter().map(|job| job.join().unwrap())
+                    .fold((0, 0, 0), |(scored, real, touched), (s, r, t)| (scored + s, real + r, touched + t))
             })
         };
         #[cfg(test)]
         {
             self.counters.names_scored = scored;
-            self.counters.scratch_touched += count;
+            self.counters.scratch_touched += touched;
             index.names_scored.store(scored, std::sync::atomic::Ordering::Relaxed);
         }
-        let _ = scored;
+        let _ = (scored, touched);
         real
     }
 
@@ -294,8 +230,7 @@ impl QueryScratch {
     }
 
     pub(super) fn name(&self, id: u32) -> Option<i32> {
-        let score = self.names[id as usize].score;
-        (score > TYPO_LATER).then_some(score)
+        self.names[id as usize].current_score(self.generation)
     }
 
     fn directory(&mut self, id: u32) -> &mut Directory {
@@ -382,3 +317,7 @@ pub(super) use rowpar::ParentCache;
 #[cfg(test)]
 #[path = "searchscratch_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "searchfast_tests.rs"]
+mod fast_tests;

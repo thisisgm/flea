@@ -1,3 +1,4 @@
+use crate::backend::searchindex::Rows;
 use super::*;
 
 #[test]
@@ -37,7 +38,7 @@ fn search_fs2_query_phase_probe() {
                 let mut narrow_ids = vec![];
                 for _ in 0..7 {
                     let t = std::time::Instant::now();
-                    let mut hits = score_cached(&matcher, &rows, &index, &mut full_scratch);
+                    let mut hits = score_cached(&matcher, Rows::Subset(&rows), &index, &mut full_scratch);
                     score.push(t.elapsed().as_secs_f64() * 1e3);
                     let t = std::time::Instant::now();
                     let all: Vec<usize> = hits.iter().map(|(_, row)| *row).collect();
@@ -49,7 +50,7 @@ fn search_fs2_query_phase_probe() {
                     full_ids = all;
                     if let Some(prev) = &previous {
                         let t = std::time::Instant::now();
-                        let hits = score_cached(&matcher, prev, &index, &mut narrow_scratch);
+                        let hits = score_cached(&matcher, Rows::Subset(prev), &index, &mut narrow_scratch);
                         narrow.push(t.elapsed().as_secs_f64() * 1e3);
                         narrow_ids = hits.iter().map(|(_, row)| *row).collect();
                     }
