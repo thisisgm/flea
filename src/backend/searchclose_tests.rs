@@ -1,4 +1,5 @@
 use super::Session;
+use crate::backend::tagreadprobe::Hold;
 use crate::backend::{dirsizeworker, events, run::close_search_session, state::State};
 use crate::backend::{searchwalk::WalkProbes, searchwalkhold::wait_walk_landed, testdir::TestDir};
 use std::sync::{mpsc, Arc};
@@ -9,7 +10,7 @@ const DEADLINE: Duration = Duration::from_secs(30);
 fn record_trim(session: &Session) -> mpsc::Receiver<bool> {
     let sentinel = Arc::new(());
     let dropped = Arc::downgrade(&sentinel);
-    // The last field drops after the index's slabs and buffers, even when its Arc count reaches zero earlier.
+    // This sentinel drops after the index's slabs and before its trim guard.
     session.index.lock().unwrap().drop_probe = Some(sentinel);
     let (tx, rx) = mpsc::channel();
     *session.probes.close_trim.lock().unwrap() = Some(Box::new(move || {
@@ -20,8 +21,12 @@ fn record_trim(session: &Session) -> mpsc::Receiver<bool> {
 
 fn close(session: Session, events: events::Sender<events::Event>) {
     let mut state = State::new(dirsizeworker::Worker::new(events));
+    let probes = Arc::clone(&session.probes);
     state.search_session = Some(session);
-    close_search_session(&mut state);
+    flea::heap::with_give_back_probe(
+        move || probes.observe_close_trim(),
+        || close_search_session(&mut state),
+    );
     assert!(state.search_session.is_none());
 }
 
@@ -62,6 +67,43 @@ fn search_close_trims_after_the_detached_walk_drops_the_index() {
 }
 
 #[test]
+fn search_close_trims_after_the_detached_tag_worker_drops_the_index() {
+    let fixture = TestDir::new("search-tag-trim");
+    fixture.isolated_file("root.txt", "");
+    let root = fixture.path().to_str().unwrap();
+    let (events, _rx) = events::channel();
+    let mut session = Session::open_async(root, root, false, events.clone());
+    session.join_walk();
+    assert!(session.indexed() > 0);
+    let trims = record_trim(&session);
+    let hold = Hold::new(fixture.path().to_path_buf());
+    assert!(session.query(1, "tag:red", 1).unwrap().walking);
+    hold.wait();
+
+    let (closed, wait_closed) = mpsc::channel();
+    let closer = std::thread::spawn(move || {
+        close(session, events);
+        closed.send(()).unwrap();
+    });
+    wait_closed
+        .recv_timeout(DEADLINE)
+        .expect("close returns with the tag read still parked");
+    assert_eq!(
+        trims.try_recv(),
+        Err(mpsc::TryRecvError::Empty),
+        "trim must wait for the parked tag worker to drop its index"
+    );
+    hold.release();
+    assert!(trims.recv_timeout(DEADLINE).expect("detached close trims"));
+    assert_eq!(
+        trims.recv_timeout(DEADLINE),
+        Err(mpsc::RecvTimeoutError::Disconnected),
+        "detached close trims exactly once"
+    );
+    closer.join().unwrap();
+}
+
+#[test]
 fn search_close_trims_after_a_settled_session_drops_the_index() {
     let fixture = TestDir::new("search-settled-trim");
     fixture.isolated_file("root.txt", "");
@@ -78,4 +120,34 @@ fn search_close_trims_after_a_settled_session_drops_the_index() {
         Err(mpsc::RecvTimeoutError::Disconnected),
         "settled close trims exactly once"
     );
+}
+
+#[test]
+fn search_close_trims_after_a_compacted_index_drops() {
+    let fixture = TestDir::new("search-compacted-trim");
+    fixture.isolated_file("root.txt", "");
+    let root = fixture.path().to_str().unwrap();
+    let (events, _rx) = events::channel();
+    let mut session = Session::open_async(root, root, false, events.clone());
+    session.join_walk();
+    let trims = record_trim(&session);
+
+    // Rows absent from disk retire over 1 MiB of names when the root is patched.
+    let suffix = "x".repeat(250);
+    {
+        let mut index = session.index.lock().unwrap();
+        for row in 0..5000 {
+            assert!(index.push(format!("{row:04}{suffix}"), false));
+        }
+    }
+    assert!(session.patch(std::path::Path::new("")));
+    assert_eq!(session.index.lock().unwrap().compactions, 1);
+    assert_eq!(trims.try_recv(), Err(mpsc::TryRecvError::Empty));
+    close(session, events);
+    assert_eq!(
+        trims.try_recv(),
+        Ok(true),
+        "compacted close trims after drop"
+    );
+    assert_eq!(trims.try_recv(), Err(mpsc::TryRecvError::Disconnected));
 }

@@ -1,5 +1,5 @@
 use super::{fill, progress, WalkProbes};
-use crate::backend::searchindex::{index_bytes, Index};
+use crate::backend::searchindex::Index;
 use crate::backend::searchreq::Cancelled;
 #[cfg(test)]
 use crate::backend::searchsession::Counters;
@@ -37,14 +37,15 @@ impl Session {
                 )
             })
             .unwrap_or((0, false));
-        let index = Arc::new(Mutex::new(Index::new()));
-        let walk_done = Arc::new(AtomicBool::new(false));
-        let close_trim = Arc::new(CloseTrim {
-            requested: AtomicBool::new(false),
+        let close_trim_requested = Arc::new(AtomicBool::new(false));
+        let mut index = Index::new();
+        index.close_trim = CloseTrim {
+            requested: Some(Arc::clone(&close_trim_requested)),
             #[cfg(test)]
-            probes: Arc::clone(&probes),
-        });
-        let thread_trim = Arc::clone(&close_trim);
+            probes: Some(Arc::clone(&probes)),
+        };
+        let index = Arc::new(Mutex::new(index));
+        let walk_done = Arc::new(AtomicBool::new(false));
         let thread_index = Arc::clone(&index);
         let thread_probes = Arc::clone(&probes);
         let thread_done = Arc::clone(&walk_done);
@@ -61,7 +62,6 @@ impl Session {
             let landing_probes = Arc::clone(&thread_probes);
             let dirs = {
                 // Drop the walk's data before handing off the trim or publishing completion.
-                let _trim = thread_trim;
                 let (index, scope, body, probes) =
                     (thread_index, thread_scope, thread_body, thread_probes);
                 let dirs = fill(&index, &scope, hidden, remote, &body, &probes);
@@ -96,7 +96,6 @@ impl Session {
             dev,
             writable,
             body,
-            index,
             walk_done,
             opened_at,
             walk_dirs: 0,
@@ -129,7 +128,8 @@ impl Session {
             priors,
             #[cfg(test)]
             counters,
-            close_trim,
+            close_trim_requested,
+            index,
         }
     }
 
@@ -227,15 +227,9 @@ impl Session {
         })
     }
 
-    // Close cancels and detaches; the last trim reference returns the heap after both owners drop their data.
-    pub(crate) fn close(mut self) -> usize {
-        self.close_trim.requested.store(true, Ordering::Relaxed);
+    // Close cancels and detaches. The last index owner returns the heap.
+    pub(crate) fn close(self) {
+        self.close_trim_requested.store(true, Ordering::Release);
         self.probes.cancel.store(true, Ordering::Relaxed);
-        self.watch.take();
-        if self.walk_done.load(Ordering::Acquire) {
-            self.index.try_lock().map_or(0, |index| index_bytes(&index))
-        } else {
-            0
-        }
     }
 }

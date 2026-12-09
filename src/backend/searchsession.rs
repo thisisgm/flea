@@ -1,11 +1,11 @@
 // One live search session: the scope's snapshot index plus the standing query and its generation.
-use crate::backend::searchmatch::Matcher;
 use crate::backend::searchindex::{self, select_head, Index};
+use crate::backend::searchmatch::Matcher;
 use crate::backend::searchreq::Answer;
 use crate::backend::searchwalk::WalkProbes;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 // The first window when a query names none, the list's own first-window default.
@@ -30,22 +30,31 @@ pub(super) struct WalkScores {
     hits: Vec<(i32, u32)>,
 }
 
-// The session and walker each hold one reference, dropped after their search buffers.
+#[derive(Default)]
 pub(super) struct CloseTrim {
-    pub(super) requested: AtomicBool,
+    pub(super) requested: Option<Arc<AtomicBool>>,
     #[cfg(test)]
-    pub(super) probes: Arc<WalkProbes>,
+    pub(super) probes: Option<Arc<WalkProbes>>,
 }
 
 impl Drop for CloseTrim {
     fn drop(&mut self) {
-        if *self.requested.get_mut() {
-            #[cfg(test)]
-            if let Some(probe) = self.probes.close_trim.lock().unwrap().as_ref() {
-                probe();
-            }
-            flea::heap::give_back();
+        if !self
+            .requested
+            .as_ref()
+            .is_some_and(|requested| requested.load(Ordering::Acquire))
+        {
+            return;
         }
+        #[cfg(test)]
+        if let Some(probes) = self.probes.clone() {
+            flea::heap::with_give_back_probe(
+                move || probes.observe_close_trim(),
+                flea::heap::give_back,
+            );
+            return;
+        }
+        flea::heap::give_back();
     }
 }
 
@@ -59,7 +68,6 @@ pub(crate) struct Session {
     pub writable: bool,
     // The mount table at open, updated once if opening an automount changes it.
     pub(crate) body: String,
-    pub(crate) index: Arc<Mutex<Index>>,
     pub(crate) walk_done: Arc<AtomicBool>,
     pub(crate) opened_at: Instant,
     pub(crate) walk_dirs: usize,
@@ -101,8 +109,9 @@ pub(crate) struct Session {
     pub(crate) priors: Option<&'static crate::backend::searchprior::Priors>,
     #[cfg(test)]
     pub counters: Counters,
-    // Keep last so a settled close frees every session field before trimming.
-    pub(super) close_trim: Arc<CloseTrim>,
+    pub(super) close_trim_requested: Arc<AtomicBool>,
+    // Release the index after the session's own buffers and tag state.
+    pub(crate) index: Arc<Mutex<Index>>,
 }
 
 impl Session {

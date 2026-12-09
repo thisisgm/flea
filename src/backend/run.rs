@@ -924,7 +924,7 @@ pub(crate) fn extend_search_listing(st: &mut State, end: usize) -> bool {
 pub(crate) fn close_search_session(st: &mut State) {
     st.search_remap = Default::default();
     if let Some(session) = st.search_session.take() {
-        let _ = session.close();
+        session.close();
     }
 }
 

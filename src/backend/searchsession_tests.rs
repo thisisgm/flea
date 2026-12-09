@@ -209,9 +209,11 @@ fn close_frees_the_arena_to_zero_bytes() {
     assert!(bytes > 0, "the arena holds {} bytes over {} rows", bytes, indexed);
     eprintln!("session index: {} bytes over {} rows, {} bytes per entry", bytes, indexed, bytes / indexed);
     let arena = Arc::downgrade(&s.index);
-    let freed = s.close();
-    assert_eq!(freed, bytes, "close frees the {} arena bytes it held", bytes);
-    assert!(arena.upgrade().is_none(), "no owner holds the arena after close");
+    s.close();
+    assert!(
+        arena.upgrade().is_none(),
+        "no owner holds the arena after close"
+    );
 }
 
 #[test]

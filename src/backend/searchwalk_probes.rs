@@ -64,6 +64,13 @@ impl WalkProbes {
         crate::backend::mountinfo::read_body()
     }
 
+    #[cfg(test)]
+    pub(crate) fn observe_close_trim(&self) {
+        if let Some(probe) = self.close_trim.lock().unwrap().as_ref() {
+            probe();
+        }
+    }
+
     pub(super) fn notify_progress(&self, events: &crate::backend::events::Sender<crate::backend::events::Event>) -> bool {
         self.progress_pending.swap(true, super::Ordering::AcqRel)
             || events.send(crate::backend::events::Event::SearchWalked).is_ok()

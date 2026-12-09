@@ -1,6 +1,7 @@
 // The session snapshot stores basename ids and parents; paths exist only in caller scratch.
 use super::searchblocks::{display_len, Blocks};
 use super::searchnames::{Names, Refusal, EMPTY};
+pub(crate) use super::searchread::is_hidden;
 use super::searchread::RowFlags;
 use std::cmp::Ordering as CmpOrdering;
 use std::collections::HashMap;
@@ -53,14 +54,12 @@ pub(crate) struct Index {
     pub(crate) path_dp: std::sync::atomic::AtomicUsize,
     #[cfg(test)]
     pub(super) drop_probe: Option<std::sync::Arc<()>>,
+    pub(super) close_trim: super::searchsession::CloseTrim, // Drop after index storage.
 }
 
+#[cfg(test)]
 pub(crate) fn index_bytes(index: &Index) -> usize {
     index.bytes(false)
-}
-
-pub(crate) fn is_hidden(name: &OsStr) -> bool {
-    name.as_bytes().first() == Some(&b'.')
 }
 
 impl Index {
@@ -95,6 +94,7 @@ impl Index {
             path_dp: std::sync::atomic::AtomicUsize::new(0),
             #[cfg(test)]
             drop_probe: None,
+            close_trim: Default::default(),
         }
     }
 
