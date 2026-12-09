@@ -256,9 +256,7 @@ pub fn peers(limit: Duration) -> Result<Vec<Peer>, String> {
     }
 }
 
-// localsend-cli 1.19 takes the files after its send subcommand and refuses the 1.18 `-f FILE` pairs.
-// With no --to it opens the same device panel, so choose() still picks the row. `--` keeps a name
-// that starts with a dash a file.
+// localsend-cli 1.19 opens the device panel for `send`, and `--` keeps leading-dash names as paths.
 fn send_args(paths: &[String]) -> Vec<String> {
     ["send", "--"].iter().map(|a| a.to_string()).chain(paths.iter().cloned()).collect()
 }
@@ -316,7 +314,7 @@ fn send_with_cancel(name: &str, paths: &[String], limit: Duration, cancel: &Atom
     if paths.is_empty() {
         return Err("LocalSend was given nothing to send.".into());
     }
-    // localsend-cli takes files only and refuses a folder with "Not a file", so the folder is named here.
+    // Flea's LocalSend action accepts only files, so name any folder before launching the CLI.
     if let Some(folder) = paths.iter().find(|p| flea::bytename::view(p).is_dir()) {
         let leaf = flea::bytename::view(folder).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| folder.clone());
         return Err(format!("{} is a folder, and LocalSend sends only files.", leaf));

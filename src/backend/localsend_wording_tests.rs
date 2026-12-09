@@ -60,3 +60,37 @@ fn a_cli_that_exits_before_listing_the_device_ends_the_send_at_once() {
     assert_eq!(result.unwrap_err(), "LocalSend stopped before sending to Clean Lemon.");
     assert!(start.elapsed() < Duration::from_secs(5), "the send waited {:?} for a CLI that had already exited", start.elapsed());
 }
+
+#[test]
+fn a_cli_refusal_is_drained_after_exit() {
+    let dir = crate::backend::testdir::TestDir::new("localsend-refusal");
+    let file = dir.file("photo.jpg", "x");
+    // Keep stderr readable after the child is reaped to model a reader that has not caught up yet.
+    let cli = dir.script(
+        "localsend-cli",
+        r#"#!/bin/sh
+trap '' HUP
+parent=$$
+(
+    while kill -0 "$parent" 2>/dev/null; do sleep 0.01; done
+    sleep 0.1
+    printf '%s\n' "error: unexpected argument '-f' found" >&2
+) </dev/null &
+exit 2
+"#,
+    );
+    let limit = Duration::from_secs(5);
+    let start = Instant::now();
+    let result = drive(
+        cli.to_str().unwrap(),
+        "Clean Lemon",
+        &[file.to_string_lossy().into_owned()],
+        limit,
+        &AtomicBool::new(false),
+    );
+    assert_eq!(
+        result.unwrap_err(),
+        "LocalSend could not start: unexpected argument '-f' found."
+    );
+    assert!(start.elapsed() < limit);
+}
