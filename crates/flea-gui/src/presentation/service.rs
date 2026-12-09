@@ -1,5 +1,5 @@
 use super::{
-    source::Sources,
+    source::{Sources, INPUT_COUNT},
     wake::{self, Signal},
     Snapshot,
 };
@@ -91,8 +91,10 @@ impl Service {
     ) -> (Self, Snapshot) {
         let mut seen = sources.stamps();
         let (mut inputs, failures) = sources.read_for_launch();
-        for failure in failures {
+        let mut reported = [None; INPUT_COUNT];
+        for (at, failure) in failures {
             log("input", failure);
+            reported[at] = Some(seen[at]);
         }
         let (initial, probe) = sources.resolve(&inputs, FALLBACK_FAMILY);
         // A quick probe that missed its deadline earns one patient retry on the worker, and that retry earns none.
@@ -122,7 +124,6 @@ impl Service {
                 before_watch();
                 // Set when an input moved during the settle, so it is stat'ed again without waiting for a wake.
                 let mut again = false;
-                let mut reported = seen;
                 let mut resolve_again = false;
                 loop {
                     if !std::mem::take(&mut again) && !wake::waited(&stopping, tick, true) {
@@ -139,17 +140,21 @@ impl Service {
                         again = true;
                         continue;
                     }
-                    // Attempt stamps suppress unchanged failures; accepted bytes move only after a stable resolve.
                     seen = stamps;
                     resolve_again = false;
                     let patient = std::mem::take(&mut retry);
+                    let mut failed = [None; INPUT_COUNT];
                     let changed = match sources.read(|at, path, error| {
-                        if stamps[at] != reported[at] {
+                        failed[at] = Some(stamps[at]);
+                        if failed[at] != reported[at] {
                             log("input", format_args!("{}: {error}", path.display()));
-                            reported[at] = stamps[at];
+                            reported[at] = failed[at];
                         }
                     }) {
-                        Ok(changed) => changed,
+                        Ok(changed) => {
+                            reported = failed;
+                            changed
+                        }
                         Err(error) => {
                             log("input", error);
                             // The retry re-asks fontconfig for the inputs already held, so a failed read cannot spend it.

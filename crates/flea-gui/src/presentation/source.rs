@@ -168,7 +168,7 @@ impl Sources {
     }
 
     /// The launch read: an input that cannot be read counts as absent and is reported, never refused.
-    pub fn read_for_launch(&self) -> (Inputs, Vec<String>) {
+    pub fn read_for_launch(&self) -> (Inputs, Vec<(usize, String)>) {
         let mut inputs = std::array::from_fn(|_| None);
         let mut failures = Vec::new();
         let omarchy_dir = self.omarchy_dir();
@@ -178,7 +178,7 @@ impl Sources {
             }
             match Self::read_one(path) {
                 Ok(text) => *input = text,
-                Err(error) => failures.push(format!("{}: {error}", path.display())),
+                Err(error) => failures.push((at, format!("{}: {error}", path.display()))),
             }
         }
         (inputs, failures)
