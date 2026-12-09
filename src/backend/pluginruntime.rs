@@ -228,9 +228,6 @@ pub(super) fn settings(env: &Env, id: &str) {
         return;
     }
     let manifest = &found.plugin.manifest;
-    if found.folder.is_none() || manifest.kinds.iter().all(|kind| kind == "previewer") {
-        return;
-    }
     let Ok(runtime) = session(env, &found) else {
         return;
     };
