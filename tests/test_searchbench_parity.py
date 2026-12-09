@@ -5,6 +5,7 @@ from itertools import chain, repeat
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -176,8 +177,9 @@ class SearchbenchParity(unittest.TestCase):
                 sample = metrics.collect_engine(args, root, fixture, [0], 'flea/native', None)
             self.assert_audited_before_close(engine, order, 1)
             startup.audit.assert_called_once_with()
-            startup.audit_rank.assert_called_once_with('alpha', 'alpha', 17)
-            startup.verify_head.assert_called_once()
+            startup.audit_rank.assert_called_once_with('alpha', 'alpha', 1 + metrics.AUDIT_RANK_HEADROOM)
+            startup.verify_head.assert_called_once_with(
+                startup.startup.return_value, startup.audit_rank.return_value)
             self.assertTrue(sample['eligible'])
             self.assertTrue(sample['quality_pass'])
             self.assertEqual(sample['coverage_exact'], 1)
@@ -205,17 +207,34 @@ class SearchbenchParity(unittest.TestCase):
             self.assertEqual(sample['coverage_exact'], 0)
             self.assertIsNotNone(sample['startup_audit']['quality_error'])
 
+    def test_startup_head_inconsistency_blocks_eligibility(self):
+        with tempfile.TemporaryDirectory() as path:
+            root = Path(path)
+            (root / '.findbench-root').touch()
+            tree = root / 'tree'
+            tree.mkdir()
+            (tree / 'alpha').touch()
+            engine, startup = timed_engine(root), timed_engine(root)
+            startup.startup.return_value = dict(
+                paths=['beta', 'alpha'], n=2, full_ms=1, first_ms=1, comparable_core_ms=1, partial_answers=0)
+            startup.audit_rank.return_value = {'rank': 1}
+            order = self.track_samples(engine)
+            fixture = dict(tree=tree, queries=[('exact', 'alpha', 'alpha')], info={'entries': 1})
+            args = SimpleNamespace(engine_build=tree, cache='warm', run_output=tree)
+            with patch.multiple(engines, Engine=Mock(side_effect=[engine, startup]),
+                                process_memory=order.memory, peak_memory=order.peak):
+                sample = metrics.collect_engine(args, root, fixture, [0], 'flea/native', None)
+            self.assertEqual(sample['coverage_exact'], 1)
+            self.assertFalse(sample['startup_audit']['head_consistent'])
+            self.assertFalse(sample['eligible'])
+
     def test_contents_rg_flags_match_flea_worker(self):
         worker_src = (REPO / 'src/backend/contentsworker.rs').read_text()
         start = worker_src.index('fn argv(')
-        end = worker_src.index('\n}', start)
-        worker_body = worker_src[start:end]
-        # Extract literal flags before the optional --hidden and -- separator.
-        import re
-        worker_flags = tuple(
-            flag for flag in re.findall(r'"(--[^"]+)"', worker_body)
-            if flag not in ('--hidden', '--')
-        )
+        end = worker_src.index('if ask.hidden', start)
+        worker_head = worker_src[start:end]
+        # Sample input: "--no-config".into(),
+        worker_flags = tuple(re.findall(r'"(--[^"]+)"', worker_head))
         for cpus in ([0, 1], [0, 1, 2, 3]):
             argv = metrics.contents_rg_argv(Path('/usr/bin/rg'), 'needle', cpus)
             sep = argv.index('--')

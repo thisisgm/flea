@@ -12,6 +12,7 @@ from fair.eligibility import compare
 
 
 PERCENTILES = (50, 90, 95, 99)
+AUDIT_RANK_HEADROOM = 16
 MEMORY_FIELDS = ('indexed_pss_mib', 'post_query_pss_mib', 'peak_hwm_mib', 'after_close_pss_mib')
 
 
@@ -101,7 +102,7 @@ def collect_engine(args, state, fixture, cpus, entrant, prior_seed):
         peak = peak_memory(engine.process.pid)
         coverage = inventory_report(identities(tree), engine.audit(), index['details'])
         for (kind, text, target), final in zip(queries, finals):
-            complete = engine.audit_rank(text, target, fixture['info']['entries'] + 16)
+            complete = engine.audit_rank(text, target, fixture['info']['entries'] + AUDIT_RANK_HEADROOM)
             engine.verify_head(final, complete)
             rank = final['paths'].index(target) + 1 if target in final['paths'] else 0
             consistent = (not rank or rank == complete['rank']) and not (0 < complete['rank'] <= len(final['paths']) and not rank)
@@ -140,7 +141,7 @@ def collect_engine(args, state, fixture, cpus, entrant, prior_seed):
         kind0, text0, target0 = queries[0]
         result = startup.startup(text0)
         startup_coverage = inventory_report(identities(tree), startup.audit(), startup.ready)
-        startup_complete = startup.audit_rank(text0, target0, fixture['info']['entries'] + 16)
+        startup_complete = startup.audit_rank(text0, target0, fixture['info']['entries'] + AUDIT_RANK_HEADROOM)
         startup.verify_head(result, startup_complete)
         startup_rank = result['paths'].index(target0) + 1 if target0 in result['paths'] else 0
         startup_consistent = (
