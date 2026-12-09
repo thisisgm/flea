@@ -23,6 +23,13 @@ pub(crate) struct Counters {
     pub phases: timing::Phases,
 }
 
+// Keep scores before tags, priors, and window selection, all of which depend on the combined hit set.
+pub(super) struct WalkScores {
+    epoch: u64,
+    typos: bool,
+    hits: Vec<(i32, usize)>,
+}
+
 // The wire lines live in searchreq.rs and the walk thread that fills the index in searchwalk.rs.
 
 pub(crate) struct Session {
@@ -31,7 +38,7 @@ pub(crate) struct Session {
     pub hidden: bool,
     pub dev: u64,
     pub writable: bool,
-    // The mountinfo body read at open, so every patch is bounded with no second read.
+    // The mount table at open, updated once if opening an automount changes it.
     pub(crate) body: String,
     pub(crate) index: Arc<Mutex<Index>>,
     pub(crate) walk_done: Arc<AtomicBool>,
@@ -45,6 +52,9 @@ pub(crate) struct Session {
     pub(crate) unmounted: bool,
     pub(crate) last_query: String,
     pub(crate) matched_index_len: usize,
+    pub(crate) scored_len: usize,
+    pub(super) walk_scores: Option<WalkScores>,
+    pub(crate) cancel_pending: bool,
     pub(crate) last_matches: Vec<usize>,
     // False when last_matches left out typo rows no answer could show, so a narrowed answer that needs typos rescores the index.
     pub(crate) last_typos: bool,
@@ -109,6 +119,15 @@ impl Session {
     // True while the walk is still running; a cancelled walk is over even before its thread has stopped.
     pub(crate) fn walking(&self) -> bool {
         !self.walk_done.load(Ordering::Relaxed) && !self.probes.cancel.load(Ordering::Relaxed)
+    }
+
+    pub(crate) fn sync_refreshed_body(&mut self) {
+        if let Some(body) = self.probes.refreshed_body.lock().unwrap().take() {
+            if crate::backend::iomount::is_remote(&self.scope, &body) {
+                self.sizes.disable_walks();
+            }
+            self.body = body;
+        }
     }
 
     // The standing query for the landing re-run; None unless it was answered while walking.
@@ -189,10 +208,7 @@ impl Session {
             return None;
         }
         self.standing_while_walking = false;
-        // The index grew under the partial answer, so narrowing to its matches would keep the blind spot.
-        self.last_query.clear();
-        self.last_matches.clear();
-        let mut answer = self.answer(&query, count);
+        let mut answer = self.answer_walked(&query, count);
         answer.gen = gen;
         if !answer.walking { answer.ms = self.walk_ms; }
         // A tagged query whose names are still being read stands for one more re-run.
@@ -229,11 +245,18 @@ impl Session {
         self.standing = Some((gen, query.to_string(), count));
         self.standing_while_walking = self.walking();
         self.last_batch = Instant::now();
-        self.last_query.clear();
+        self.clear_matches();
         self.held = None;
         // A folder listing replaces the result rows, so no held rest survives it.
         self.pending_rest = None;
         true
+    }
+
+    pub(crate) fn clear_matches(&mut self) {
+        self.last_query.clear();
+        self.last_matches.clear();
+        self.scored_len = 0;
+        self.walk_scores = None;
     }
 
     // How many unranked matches wait past the head; production spends them through take_rest_chunk.
@@ -276,6 +299,7 @@ impl Session {
     // Patches one directory's entries when the open folder's watch reports it; false when its mount does not answer.
     pub(crate) fn patch_open_dir(&mut self, path: &Path) -> bool {
         if self.unmounted { return false; }
+        self.sync_refreshed_body();
         let Ok(rel) = path.strip_prefix(&self.scope) else { return false };
         let probe = path.to_path_buf();
         let Ok(is_dir) = crate::backend::iomount::call(path, &self.body, "search", move || probe.is_dir()) else {
@@ -318,3 +342,7 @@ pub(crate) use rest::Rest;
 #[cfg(test)]
 #[path = "searchtiming.rs"]
 pub(crate) mod timing;
+
+#[cfg(test)]
+#[path = "search510_answer_tests.rs"]
+mod walk_answer_tests;
