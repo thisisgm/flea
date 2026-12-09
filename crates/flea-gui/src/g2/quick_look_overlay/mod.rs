@@ -138,6 +138,8 @@ pub struct QuickLook {
     zoom: f64,
     /// A pinch in progress: the zoom it is scaling from and the fingers' scale since it began.
     pinch: Option<(f64, f64)>,
+    /// preview.ctrlZoom: ctrl and the wheel zoom a picture, as they zoom the grid.
+    ctrl_zoom: bool,
     raster: Option<Rasterizer>,
     raster_latest: Arc<AtomicU64>,
     raster_in_flight: bool,
@@ -192,6 +194,7 @@ impl QuickLook {
             trace: None,
             zoom: 1.,
             pinch: None,
+            ctrl_zoom: true,
             raster: None,
             raster_latest: Arc::new(AtomicU64::new(0)),
             raster_in_flight: false,

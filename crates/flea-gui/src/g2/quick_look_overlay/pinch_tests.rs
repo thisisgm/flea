@@ -33,3 +33,26 @@ fn a_collapsed_scale_holds_at_the_fit_without_dividing_by_zero() {
     assert_eq!(scaled(&mut start, 0.), ZOOM_MIN);
     assert!(start.is_finite());
 }
+
+#[test]
+fn a_wheel_notch_is_one_key_step_from_the_fit() {
+    use super::wheel_factor;
+    use gpui::{point, px, ScrollDelta};
+    let close = |a: f64, b: f64| (a - b).abs() < 1e-9;
+    assert!(
+        close(wheel_factor(ScrollDelta::Lines(point(0., 3.))), 1.25),
+        "a notch up zooms in"
+    );
+    assert!(
+        close(wheel_factor(ScrollDelta::Lines(point(0., -3.))), 0.8),
+        "a notch down undoes it"
+    );
+    assert!(close(
+        wheel_factor(ScrollDelta::Pixels(point(px(0.), px(48.)))),
+        1.25
+    ));
+    assert!(
+        close(wheel_factor(ScrollDelta::Lines(point(3., 0.))), 1.),
+        "a sideways turn does not zoom"
+    );
+}

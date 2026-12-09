@@ -17,6 +17,8 @@ pub struct Hand {
     pub wheel: Option<ScrollDelta>,
     /// A move made with the left button down; a held knob or pan ends on a move without it.
     pub held: bool,
+    /// Ctrl held on a wheel turn, so the turn may zoom a picture instead of scrolling it.
+    pub control: bool,
     /// A touchpad pinch's phase and its scale change since the last event.
     pub pinch: Option<(TouchPhase, f32)>,
     /// The card in window coordinates, as the shield was painted with it.
@@ -100,14 +102,15 @@ impl Leaf for Shield {
                         return;
                     }
                     cx.stop_propagation();
-                    let read: fn(&$event) -> (Pointer, Option<ScrollDelta>, bool) = $pointer;
-                    let (pointer, wheel, held) = read(event);
+                    let read: fn(&$event) -> (Pointer, Option<ScrollDelta>, bool, bool) = $pointer;
+                    let (pointer, wheel, held, control) = read(event);
                     let hand = Hand {
                         pointer,
                         at: event.position,
                         inside: card.contains(&event.position),
                         wheel,
                         held,
+                        control,
                         pinch: None,
                         card,
                     };
@@ -121,6 +124,7 @@ impl Leaf for Shield {
                 clicks: e.click_count
             },
             None,
+            false,
             false
         ));
         end!(MouseUpEvent, true, |e| (
@@ -128,17 +132,20 @@ impl Leaf for Shield {
                 button: button(e.button)
             },
             None,
+            false,
             false
         ));
         end!(MouseMoveEvent, true, |e| (
             Pointer::Move,
             None,
-            e.pressed_button == Some(MouseButton::Left)
+            e.pressed_button == Some(MouseButton::Left),
+            false
         ));
         end!(ScrollWheelEvent, false, |e| (
             Pointer::Wheel,
             Some(e.delta),
-            false
+            false,
+            e.modifiers.control
         ));
         // A pinch carries its own phase and scale, so it is handed on here rather than through end!.
         let on_pointer = Rc::clone(&self.on_pointer);
@@ -153,6 +160,7 @@ impl Leaf for Shield {
                 inside: card.contains(&event.position),
                 wheel: None,
                 held: false,
+                control: false,
                 pinch: Some((event.phase, event.delta)),
                 card,
             };
