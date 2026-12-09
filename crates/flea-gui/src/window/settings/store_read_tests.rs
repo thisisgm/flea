@@ -19,6 +19,38 @@ fn next(worker: &Worker) -> Update {
 }
 
 #[test]
+fn an_edit_right_after_start_reaches_the_settings_worker() {
+    let root = crate::dirwake::tests::scratch("settings-start");
+    let path = root.path().join("ui.json");
+    let replacement = root.path().join("ui.next");
+    std::fs::write(&path, r#"{"display":{"animations":true}}"#).unwrap();
+    std::fs::write(&replacement, r#"{"display":{"animations":false}}"#).unwrap();
+    let worker = Worker::at(path.clone(), root.path().join("no-flea")).unwrap();
+    std::fs::rename(&replacement, &path).unwrap();
+    let animations = || {
+        let Update::Loaded {
+            document,
+            saved: false,
+            ..
+        } = next(&worker)
+        else {
+            panic!("the settings worker must load the edited document");
+        };
+        document
+            .get("display")
+            .and_then(|display| display.get("animations"))
+            .cloned()
+    };
+    let first = animations();
+    let current = if first == Some(flea::jsondoc::Json::Bool(true)) {
+        animations()
+    } else {
+        first
+    };
+    assert_eq!(current, Some(flea::jsondoc::Json::Bool(false)));
+}
+
+#[test]
 fn fxuish2b_live_store_removal_reports_once_and_distinct_bad_bytes_report_then_recover() {
     let root = Root::new();
     let path = root.0.join("ui.json");

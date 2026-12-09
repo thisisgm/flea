@@ -8,41 +8,9 @@ const GUARD: Duration = Duration::from_secs(10);
 // Long enough for a stray tick or event to land if one were coming.
 const QUIET: Duration = Duration::from_millis(300);
 
-pub(crate) struct Scratch(std::path::PathBuf);
-
-const MARKER: &str = ".flea-test-sandbox";
-
-impl Scratch {
-    pub(crate) fn path(&self) -> &std::path::Path {
-        &self.0
-    }
-}
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        let path = self.path();
-        assert!(path.is_absolute() && !path.as_os_str().is_empty());
-        assert_eq!(path.parent(), Some(std::path::Path::new("/tmp")));
-        assert_eq!(path.canonicalize().unwrap(), path);
-        assert!(std::fs::symlink_metadata(path.join(MARKER))
-            .unwrap()
-            .is_file());
-        std::fs::remove_dir_all(path).unwrap();
-    }
-}
-
-pub(crate) fn scratch(name: &str) -> Scratch {
-    assert!(!name.is_empty() && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-'));
-    let output = std::process::Command::new("/usr/bin/mktemp")
-        .args(["-d", "--", &format!("/tmp/flea-dirwake-{name}.XXXXXXXX")])
-        .output()
-        .unwrap();
-    assert!(output.status.success());
-    let path = std::path::PathBuf::from(String::from_utf8(output.stdout).unwrap().trim());
-    assert!(path.is_absolute() && !path.as_os_str().is_empty());
-    std::fs::write(path.join(MARKER), "directory wake fixture\n").unwrap();
-    Scratch(path)
-}
+#[path = "dirwake/test_fixture.rs"]
+mod fixture;
+pub(crate) use fixture::scratch;
 
 #[test]
 fn a_watched_folder_sleeps_until_a_file_in_it_changes() {
@@ -362,6 +330,43 @@ fn writing_through_a_separate_file_link_target_wakes_the_worker() {
         woken.recv_timeout(GUARD).is_ok(),
         "creating the target must wake"
     );
+}
+
+#[test]
+fn writing_through_a_hard_link_in_an_unwatched_folder_wakes_the_worker() {
+    for link_exists_at_start in [true, false] {
+        let fixture = scratch("hard-link");
+        let watched = fixture.path().join("watched");
+        let unwatched = fixture.path().join("unwatched");
+        std::fs::create_dir(&watched).unwrap();
+        std::fs::create_dir(&unwatched).unwrap();
+        let file = watched.join("ui.json");
+        let alias = unwatched.join("alias.json");
+        std::fs::write(&file, "{}").unwrap();
+        if link_exists_at_start {
+            std::fs::hard_link(&file, &alias).unwrap();
+        }
+        let (send, woken) = mpsc::channel();
+        let wake = start(
+            "test",
+            vec![DirWatch::file(&file).unwrap()],
+            UNREACHED_TICK,
+            move || send.send(()).is_ok(),
+        )
+        .unwrap();
+        if !link_exists_at_start {
+            std::fs::hard_link(&file, &alias).unwrap();
+            // Drain the link count change before checking the write.
+            while woken.recv_timeout(QUIET).is_ok() {}
+        }
+        std::fs::write(&alias, r#"{"changed":true}"#).unwrap();
+        assert!(
+            woken.recv_timeout(GUARD).is_ok(),
+            "the hard-link write must wake without the fallback poll"
+        );
+        drop(wake);
+        assert!(ends(&woken));
+    }
 }
 
 #[test]

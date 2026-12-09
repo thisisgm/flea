@@ -41,7 +41,9 @@ impl Worker {
     pub fn run(mut self, report_input_error: impl Fn(std::io::Error)) {
         let mut applied = self.appearance;
         // Catch changes before the watch armed and restat immediately after a race during settle.
-        let mut again = !self.retry;
+        let mut again = !self.retry
+            || self.sources.stamps() != self.seen
+            || self.sources.omarchy_dir() != self.omarchy;
         let mut resolve_again = false;
         loop {
             if !std::mem::take(&mut again) {

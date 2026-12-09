@@ -160,12 +160,6 @@ impl Worker {
                 }
                 let _ = forward.send(Request::Closed);
             })?;
-        let dirs = crate::dirwake::DirWatch::file(&path).into_iter().collect();
-        let wake = crate::dirwake::start("settings", dirs, POLL, move || {
-            requests.send(Request::Reread).is_ok()
-        })
-        .map_err(|error| eprintln!("flea-gui: settings wake: {error}; changes wait for the poll"))
-        .ok();
         std::thread::Builder::new()
             .name("flea-settings".into())
             .spawn(move || {
@@ -184,6 +178,14 @@ impl Worker {
                 {
                     return;
                 }
+                let dirs = crate::dirwake::DirWatch::file(&path).into_iter().collect();
+                let wake = crate::dirwake::start("settings", dirs, POLL, move || {
+                    requests.send(Request::Reread).is_ok()
+                })
+                .map_err(|error| {
+                    eprintln!("flea-gui: settings wake: {error}; changes wait for the poll")
+                })
+                .ok();
                 loop {
                     let launch = std::mem::take(&mut initial);
                     let request = if launch {

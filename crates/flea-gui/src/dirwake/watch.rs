@@ -22,7 +22,7 @@ const IN_MOVE_SELF: u32 = 0x800;
 const IN_ONLYDIR: u32 = 1 << 24;
 const IN_DONT_FOLLOW: u32 = 1 << 25;
 // File edits and directory moves both require a fresh read of the input.
-const MASK: u32 = IN_MODIFY
+const DIR_MASK: u32 = IN_MODIFY
     | IN_ATTRIB
     | IN_CLOSE_WRITE
     | IN_MOVED_FROM
@@ -33,6 +33,8 @@ const MASK: u32 = IN_MODIFY
     | IN_MOVE_SELF
     | IN_ONLYDIR
     | IN_DONT_FOLLOW;
+const FILE_MASK: u32 =
+    IN_MODIFY | IN_ATTRIB | IN_CLOSE_WRITE | IN_DELETE_SELF | IN_MOVE_SELF | IN_DONT_FOLLOW;
 // Linux resolves at most 40 symbolic links in a path lookup.
 const MAX_SYMLINK_HOPS: usize = 40;
 // Bound the number of ancestor watches in one directory lookup, including expanded links.
@@ -45,25 +47,39 @@ struct WatchPath<'a> {
     links_left: usize,
 }
 
-impl WatchPath<'_> {
-    fn place(&mut self, path: &Path, filter: Option<&OsStr>) -> io::Result<()> {
-        let path = CString::new(path.as_os_str().as_bytes())?;
-        let wd = unsafe { inotify_add_watch(self.inotify, path.as_ptr(), MASK) };
-        if wd < 0 {
-            return Err(io::Error::last_os_error());
-        }
-        let filters = self.placed.entry(wd).or_default();
-        if !filters.iter().any(|existing| existing.as_deref() == filter) {
-            filters.push(filter.map(ToOwned::to_owned));
-        }
-        Ok(())
-    }
+fn at_path(path: &Path, error: io::Error) -> io::Error {
+    io::Error::new(error.kind(), format!("{}: {error}", path.display()))
+}
 
+fn place(
+    inotify: c_int,
+    placed: &mut Watches,
+    path: &Path,
+    mask: u32,
+    filter: Option<&OsStr>,
+) -> io::Result<()> {
+    let raw =
+        CString::new(path.as_os_str().as_bytes()).map_err(|error| at_path(path, error.into()))?;
+    let wd = unsafe { inotify_add_watch(inotify, raw.as_ptr(), mask) };
+    if wd < 0 {
+        return Err(at_path(path, io::Error::last_os_error()));
+    }
+    let filters = placed.entry(wd).or_default();
+    if !filters.iter().any(|existing| existing.as_deref() == filter) {
+        filters.push(filter.map(ToOwned::to_owned));
+    }
+    Ok(())
+}
+
+impl WatchPath<'_> {
     // A missing component is already covered by its parent, so the next wake can continue the walk.
     fn resolve(&mut self, path: &Path, at: &mut PathBuf) -> io::Result<bool> {
         for component in path.components() {
             self.components_left = self.components_left.checked_sub(1).ok_or_else(|| {
-                io::Error::new(io::ErrorKind::InvalidInput, "watch path is too deep")
+                at_path(
+                    path,
+                    io::Error::new(io::ErrorKind::InvalidInput, "watch path is too deep"),
+                )
             })?;
             match component {
                 Component::RootDir => *at = PathBuf::from(component.as_os_str()),
@@ -79,20 +95,23 @@ impl WatchPath<'_> {
 
     fn descend(&mut self, at: &mut PathBuf, name: &OsStr) -> io::Result<bool> {
         // Arm the parent first so replacements during lookup queue another wake.
-        self.place(at, Some(name))?;
+        place(self.inotify, self.placed, at, DIR_MASK, Some(name))?;
         at.push(name);
         let meta = match fs::symlink_metadata(&*at) {
             Ok(meta) => meta,
             Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(false),
-            Err(error) => return Err(error),
+            Err(error) => return Err(at_path(at, error)),
         };
         if !meta.file_type().is_symlink() {
             return Ok(meta.is_dir());
         }
         self.links_left = self.links_left.checked_sub(1).ok_or_else(|| {
-            io::Error::new(io::ErrorKind::InvalidInput, "too many directory symlinks")
+            at_path(
+                at,
+                io::Error::new(io::ErrorKind::InvalidInput, "too many directory symlinks"),
+            )
         })?;
-        let target = fs::read_link(&*at)?;
+        let target = fs::read_link(&*at).map_err(|error| at_path(at, error))?;
         at.pop();
         self.resolve(&target, at)
     }
@@ -111,8 +130,9 @@ fn arm_dir(inotify: c_int, spec: &DirWatch, placed: &mut Watches) -> io::Result<
         links_left: MAX_SYMLINK_HOPS,
     };
     let mut at = PathBuf::new();
-    if watch.resolve(&std::path::absolute(path)?, &mut at)? {
-        watch.place(&at, spec.filter.as_deref())?;
+    let absolute = std::path::absolute(path).map_err(|error| at_path(path, error))?;
+    if watch.resolve(&absolute, &mut at)? {
+        place(inotify, placed, &at, DIR_MASK, spec.filter.as_deref())?;
     }
     Ok(())
 }
@@ -123,9 +143,26 @@ fn arm_input(inotify: c_int, spec: &DirWatch, placed: &mut Watches) -> io::Resul
         return Ok(());
     };
     let mut path = spec.dir.join(file);
-    for _ in 0..MAX_SYMLINK_HOPS {
-        let Ok(target) = fs::read_link(&path) else {
+    for hop in 0..=MAX_SYMLINK_HOPS {
+        let meta = match fs::symlink_metadata(&path) {
+            Ok(meta) => meta,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+            Err(error) => return Err(at_path(&path, error)),
+        };
+        if meta.is_file() {
+            // The inode reports writes through hard links outside the watched directories.
+            return match place(inotify, placed, &path, FILE_MASK, None) {
+                Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+                result => result,
+            };
+        }
+        if !meta.file_type().is_symlink() || hop == MAX_SYMLINK_HOPS {
             break;
+        }
+        let target = match fs::read_link(&path) {
+            Ok(target) => target,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+            Err(error) => return Err(at_path(&path, error)),
         };
         path.set_file_name(target);
         if let Some(target) = DirWatch::file(&path) {
@@ -148,10 +185,7 @@ pub(super) fn arm(
         if let Err(error) = arm_input(inotify, spec, &mut placed) {
             all = false;
             if !std::mem::replace(told, true) {
-                eprintln!(
-                    "flea-gui: {name} wake: watch {}: {error}; its changes wait for the poll",
-                    spec.dir.display()
-                );
+                eprintln!("flea-gui: {name} wake: watch {error}; its changes wait for the poll");
             }
         }
     }
