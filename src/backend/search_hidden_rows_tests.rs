@@ -55,9 +55,28 @@ fn filename_search_carries_hidden_names_in_head_and_later_rows() {
         Duration::from_secs(10),
         |_| false,
     );
-    f.request(r#"{"c":"searchquery","query":"txt","gen":1,"count":1}"#);
+    f.request(r#"{"c":"searchquery","query":"quiet.txt","gen":1,"count":1}"#);
     f.finish();
-    f.request(r#"{"c":"window","start":1,"count":4,"gen":1}"#);
+    let head_rows: Vec<_> = f
+        .text()
+        .lines()
+        .filter_map(|line| {
+            let doc = parse(line).unwrap();
+            doc.get("rows")?.as_array().map(<[_]>::to_vec)
+        })
+        .flatten()
+        .collect();
+    assert_eq!(head_rows.len(), 1);
+    assert_eq!(
+        head_rows[0].get("n").and_then(Json::as_str),
+        Some("quiet.txt")
+    );
+    assert_eq!(head_rows[0].get("h").and_then(Json::as_bool), Some(true));
+
+    f.out.clear();
+    f.request(r#"{"c":"searchquery","query":"txt","gen":2,"count":1}"#);
+    f.finish();
+    f.request(r#"{"c":"window","start":1,"count":4,"gen":2}"#);
     assert_hidden_rows(&f.text());
 }
 

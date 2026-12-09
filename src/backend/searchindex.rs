@@ -12,6 +12,8 @@ use std::path::Path;
 
 pub(crate) const WALK_THREADS: usize = 4;
 pub(crate) const PARALLEL_SCORE_AT: usize = 2048;
+pub(super) const FLAG_BITS_PER_ROW: usize = 2;
+pub(super) const FLAG_ROWS_PER_BYTE: usize = u8::BITS as usize / FLAG_BITS_PER_ROW;
 
 struct Row {
     name: u32,
@@ -169,12 +171,13 @@ impl Index {
     }
 
     fn row_flags(&self, row: usize) -> RowFlags {
-        RowFlags((self.flags[row / 4] >> (2 * (row % 4))) & RowFlags::MASK)
+        let shift = FLAG_BITS_PER_ROW * (row % FLAG_ROWS_PER_BYTE);
+        RowFlags((self.flags[row / FLAG_ROWS_PER_BYTE] >> shift) & RowFlags::MASK)
     }
 
     fn set_flags(&mut self, row: usize, flags: RowFlags) {
-        let shift = 2 * (row % 4);
-        let packed = &mut self.flags[row / 4];
+        let shift = FLAG_BITS_PER_ROW * (row % FLAG_ROWS_PER_BYTE);
+        let packed = &mut self.flags[row / FLAG_ROWS_PER_BYTE];
         *packed = (*packed & !(RowFlags::MASK << shift)) | (flags.0 << shift);
     }
 
@@ -290,7 +293,7 @@ impl Index {
         }
         let name = self.names.intern(name)?;
         self.rows.try_reserve(1).map_err(|_| "allocation")?;
-        if row as usize / 4 == self.flags.len() {
+        if row as usize / FLAG_ROWS_PER_BYTE == self.flags.len() {
             self.flags.try_reserve(1).map_err(|_| "allocation")?;
             self.flags.push(0);
         }

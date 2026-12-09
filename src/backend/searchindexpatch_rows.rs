@@ -50,7 +50,8 @@ impl Index {
             }
             self.set_flags(at, flags);
         }
-        self.flags.truncate(self.rows.len().div_ceil(4));
+        self.flags
+            .truncate(self.rows.len().div_ceil(FLAG_ROWS_PER_BYTE));
         self.moves.push((at, last));
     }
 

@@ -33,11 +33,13 @@ fn dot_hidden_subtree_refuses_a_queued_reset() {
 #[test]
 fn dot_hidden_patch_updates_visible_flags_across_row_moves() {
     let d = TestDir::new("search-dot-hidden-flags");
-    d.file("quiet.txt", "");
     d.file("old.txt", "");
-    d.file(".hidden", "quiet.txt\n");
+    d.dir("sub");
+    d.file("sub/quiet.txt", "");
+    d.file("sub/.hidden", "quiet.txt\n.hidden\n");
     let mut index = Index::new();
     assert!(index.patch_dir(d.path(), Path::new(""), true, ""));
+    assert!(index.patch_dir(d.path(), Path::new("sub"), true, ""));
 
     let flag = |index: &Index, name: &str| {
         (0..index.len())
@@ -46,13 +48,20 @@ fn dot_hidden_patch_updates_visible_flags_across_row_moves() {
             .unwrap()
             .2
     };
-    assert!(flag(&index, "quiet.txt"));
     assert!(!flag(&index, "old.txt"));
+    assert!(flag(&index, "sub/quiet.txt"));
+    assert!(flag(&index, "sub/.hidden"));
 
+    // Removing old.txt swaps one of sub's rule-hidden tail rows into old.txt's slot without re-reading sub.
     std::fs::remove_file(d.join("old.txt")).unwrap();
+    assert!(index.patch_dir(d.path(), Path::new(""), true, ""));
+    let (moves, _) = index.last_patch();
+    assert!(moves.iter().any(|&(at, last)| at != last));
+    assert!(flag(&index, "sub/quiet.txt"));
+    assert!(flag(&index, "sub/.hidden"));
+
     d.file("new.txt", "");
     d.file(".hidden", "new.txt\n");
     assert!(index.patch_dir(d.path(), Path::new(""), true, ""));
-    assert!(!flag(&index, "quiet.txt"));
     assert!(flag(&index, "new.txt"));
 }

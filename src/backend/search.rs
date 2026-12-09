@@ -160,13 +160,13 @@ pub(crate) fn names_carry(have: &[String], tags: &[String]) -> bool {
         .all(|want| have.iter().any(|got| super::tags::name_matches(got, want)))
 }
 
-// One directory as (name, is_dir) pairs, the name as the kernel spelled it; d_type is free and answers is_dir with no stat.
-// Sample input: a directory holding "a.txt" and a "sub" directory.
 type DirectoryEntries = (
     Vec<(std::ffi::OsString, bool)>,
     Option<std::collections::HashSet<Vec<u8>>>,
 );
 
+// One directory as (name, is_dir) pairs plus optional .hidden names; d_type answers is_dir with no stat.
+// Sample input: a directory holding "a.txt", a "sub" directory, and ".hidden" returns (entries, Some(names)).
 fn read_entries(dir: &Path, show_hidden: bool) -> DirectoryEntries {
     // corner: an unreadable directory answers empty in silence, as scan.rs's phase one skips an unreadable entry.
     let mut out = Vec::new();

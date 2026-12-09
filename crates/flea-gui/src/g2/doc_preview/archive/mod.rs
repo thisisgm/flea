@@ -302,6 +302,7 @@ impl ArchiveView {
                     cx,
                 )
             } else {
+                // Quick Look draws on the solid surface palette rather than translucent column glass.
                 crate::palette::hidden_name_ink(p.muted, p.background)
             }
         };
