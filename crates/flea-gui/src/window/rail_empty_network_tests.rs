@@ -63,13 +63,23 @@ fn issue_529_network_off_hides_the_header_and_add_button(cx: &mut TestAppContext
                 .all(|header| header.text != "NETWORK" && header.add.is_none()));
         });
     };
-    assert_hidden(cx);
-    for state in [ENABLED, DISABLED] {
+    let apply_state = |state, cx: &mut VisualTestContext| {
         shell.update(cx, |shell, cx| {
             shell.rail_state(&jsondoc::parse(state).unwrap(), cx);
         });
         frame(cx);
-    }
+    };
+    assert_hidden(cx);
+    apply_state(ENABLED, cx);
+    shell.read_with(cx, |shell, cx| {
+        let laid = shell.rail.as_ref().unwrap().places.read(cx).laid.borrow();
+        assert!(laid.painted);
+        assert!(laid
+            .headers
+            .iter()
+            .any(|header| header.text == "NETWORK" && header.add.is_some()));
+    });
+    apply_state(DISABLED, cx);
     assert_hidden(cx);
 }
 

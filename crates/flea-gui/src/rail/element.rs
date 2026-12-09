@@ -81,17 +81,9 @@ impl Element for RailElement {
                     heading_ink(&palette),
                     window,
                 );
-                if let Some((add, (key, data))) = header.add.zip(super::glyph::svg("plus")) {
-                    let at = box_of(add);
-                    if !model.cover.hides(at) {
-                        let _ = window.paint_svg(
-                            at,
-                            key,
-                            Some(data),
-                            TransformationMatrix::unit(),
-                            palette.muted_frame,
-                            cx,
-                        );
+                if let Some(add) = header.add {
+                    if !model.cover.hides(box_of(add)) {
+                        super::add::paint_add(add, palette.muted, window);
                     }
                     self.listen_add(add, window);
                 }
