@@ -1484,6 +1484,7 @@
   "send.providers.airdrop_unfinished": "AirDrop tidak dapat menyelesaikan pemindahan.",
   "send.providers.airdrop_reason": "AirDrop · %1",
   "send.providers.airdrop_radio_failed": "AirDrop tidak dapat dihidupkan.",
+  "send.providers.airdrop_wifi_lost": "Wi-Fi tidak bersambung semula.",
   "send.providers.airdrop_asks": "%1 mahu menghantar %2",
   "send.providers.airdrop_accept": "Terima",
   "send.providers.airdrop_decline": "Tolak",

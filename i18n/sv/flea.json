@@ -1962,6 +1962,7 @@
   "send.providers.airdrop_unfinished": "AirDrop kunde inte slutföra överföringen.",
   "send.providers.airdrop_reason": "AirDrop · %1",
   "send.providers.airdrop_radio_failed": "AirDrop kunde inte slås på.",
+  "send.providers.airdrop_wifi_lost": "Wi-Fi anslöt inte igen.",
   "send.providers.airdrop_asks": "%1 vill skicka %2",
   "send.providers.airdrop_accept": "Acceptera",
   "send.providers.airdrop_decline": "Avböj",

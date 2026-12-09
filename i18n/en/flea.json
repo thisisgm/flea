@@ -1569,6 +1569,7 @@
   "send.providers.airdrop_unfinished": "AirDrop could not finish the transfer.",
   "send.providers.airdrop_reason": "AirDrop · %1",
   "send.providers.airdrop_radio_failed": "AirDrop could not turn on.",
+  "send.providers.airdrop_wifi_lost": "Wi-Fi did not reconnect.",
   "send.providers.airdrop_asks": "%1 wants to send %2",
   "send.providers.airdrop_accept": "Accept",
   "send.providers.airdrop_decline": "Decline",

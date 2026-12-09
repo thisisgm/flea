@@ -1962,6 +1962,7 @@
   "send.providers.airdrop_unfinished": "AirDrop aktarımı tamamlayamadı.",
   "send.providers.airdrop_reason": "AirDrop · %1",
   "send.providers.airdrop_radio_failed": "AirDrop açılamadı.",
+  "send.providers.airdrop_wifi_lost": "Wi-Fi yeniden bağlanmadı.",
   "send.providers.airdrop_asks": "%1, %2 göndermek istiyor",
   "send.providers.airdrop_accept": "Kabul et",
   "send.providers.airdrop_decline": "Reddet",

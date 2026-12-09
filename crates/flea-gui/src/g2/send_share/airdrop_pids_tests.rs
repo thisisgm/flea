@@ -215,3 +215,47 @@ fn a_stop_after_the_reap_never_signals_the_pids_next_owner() {
         "the reap leaves nothing a later Stop could signal"
     );
 }
+
+// A radio that ignores SIGTERM, as a handback giving Wi-Fi back carries on; SIGUSR1 is the only signal that ends it.
+fn deaf_radio() -> std::process::Child {
+    use std::io::BufRead;
+    let mut child = Command::new("sh")
+        .args(["-c", "trap '' TERM; echo up; exec sleep 30"])
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .spawn()
+        .expect("sh starts");
+    let mut line = String::new();
+    let stdout = child.stdout.take().expect("stdout is piped");
+    std::io::BufReader::new(stdout)
+        .read_line(&mut line)
+        .expect("the trap is set");
+    child
+}
+
+#[test]
+fn receiving_on_during_the_give_back_cuts_only_the_handback_short() {
+    let mut handback = deaf_radio();
+    let mut pids = Pids::default();
+    let run = pids.claim(Proc::Radio, 1);
+    takes_cut(&run);
+    started(&run, handback.id());
+    pids.stop(Proc::Radio);
+    pids.cut_short();
+    assert_eq!(ended_by(&mut handback), Some(SIGUSR1));
+    pids.ended(Proc::Radio, 1);
+    assert!(pids.1.is_none(), "the exit lets go of the stopped radio");
+    // Omdrop's radio is not the handback, so it never gets a signal it may not take.
+    let mut omdrop = deaf_radio();
+    started(&pids.claim(Proc::Radio, 2), omdrop.id());
+    pids.stop(Proc::Radio);
+    pids.cut_short();
+    std::thread::sleep(Duration::from_millis(300));
+    let alive = omdrop
+        .try_wait()
+        .expect("the child can be waited on")
+        .is_none();
+    let _ = omdrop.kill();
+    let _ = omdrop.wait();
+    assert!(alive, "a radio that is not the handback was cut");
+}

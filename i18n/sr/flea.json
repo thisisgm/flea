@@ -2049,6 +2049,7 @@
   "send.providers.airdrop_unfinished": "AirDrop не може да заврши пренос.",
   "send.providers.airdrop_reason": "AirDrop · %1",
   "send.providers.airdrop_radio_failed": "AirDrop није могао да се укључи.",
+  "send.providers.airdrop_wifi_lost": "Wi-Fi се није поново повезао.",
   "send.providers.airdrop_asks": "%1 жели да пошаље %2",
   "send.providers.airdrop_accept": "Прихвати",
   "send.providers.airdrop_decline": "Одбиј",

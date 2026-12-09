@@ -1604,6 +1604,7 @@
   "send.providers.airdrop_unfinished": "O AirDrop não conseguiu terminar a transferência.",
   "send.providers.airdrop_reason": "AirDrop · %1",
   "send.providers.airdrop_radio_failed": "Não foi possível ativar o AirDrop.",
+  "send.providers.airdrop_wifi_lost": "O Wi-Fi não voltou a estabelecer ligação.",
   "send.providers.airdrop_asks": "%1 pretende enviar %2",
   "send.providers.airdrop_accept": "Aceitar",
   "send.providers.airdrop_decline": "Recusar",

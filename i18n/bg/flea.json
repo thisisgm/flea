@@ -1962,6 +1962,7 @@
   "send.providers.airdrop_unfinished": "AirDrop не може да завърши прехвърлянето.",
   "send.providers.airdrop_reason": "AirDrop · %1",
   "send.providers.airdrop_radio_failed": "AirDrop не може да се включи.",
+  "send.providers.airdrop_wifi_lost": "Wi-Fi не се свърза отново.",
   "send.providers.airdrop_asks": "%1 иска да изпрати %2",
   "send.providers.airdrop_accept": "Приемане",
   "send.providers.airdrop_decline": "Отказ",

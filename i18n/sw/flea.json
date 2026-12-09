@@ -1962,6 +1962,7 @@
   "send.providers.airdrop_unfinished": "AirDrop haikuweza kumaliza uhamisho.",
   "send.providers.airdrop_reason": "AirDrop · %1",
   "send.providers.airdrop_radio_failed": "AirDrop haikuweza kuwashwa.",
+  "send.providers.airdrop_wifi_lost": "Wi-Fi haikuunganishwa tena.",
   "send.providers.airdrop_asks": "%1 anataka kutuma %2",
   "send.providers.airdrop_accept": "Kubali",
   "send.providers.airdrop_decline": "Kataa",

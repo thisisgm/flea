@@ -46,6 +46,10 @@ fn main() {
     {
         std::process::exit(status);
     }
+    // The AirDrop radio under its handback, before any window service starts.
+    if let Some(status) = flea_gui::g2::send_share::airdrop_handback::dispatch(&words) {
+        std::process::exit(status);
+    }
     if let Err(error) = backend_log::install() {
         eprintln!("flea: graphics backend reporting could not start: {error}");
     }

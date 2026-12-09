@@ -1962,6 +1962,7 @@
   "send.providers.airdrop_unfinished": "AirDrop স্থানান্তর শেষ করতে পারেনি।",
   "send.providers.airdrop_reason": "AirDrop · %1",
   "send.providers.airdrop_radio_failed": "AirDrop চালু হতে পারেনি।",
+  "send.providers.airdrop_wifi_lost": "Wi-Fi আবার সংযুক্ত হয়নি।",
   "send.providers.airdrop_asks": "%1 %2 পাঠাতে চায়",
   "send.providers.airdrop_accept": "গ্রহণ করুন",
   "send.providers.airdrop_decline": "প্রত্যাখ্যান করুন",

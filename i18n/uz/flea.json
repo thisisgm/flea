@@ -1962,6 +1962,7 @@
   "send.providers.airdrop_unfinished": "AirDrop fayl uzatishni tugata olmadi.",
   "send.providers.airdrop_reason": "AirDrop · %1",
   "send.providers.airdrop_radio_failed": "AirDrop yoqilmadi.",
+  "send.providers.airdrop_wifi_lost": "Wi-Fi qayta ulanmadi.",
   "send.providers.airdrop_asks": "%1 %2 yubormoqchi",
   "send.providers.airdrop_accept": "Qabul qilish",
   "send.providers.airdrop_decline": "Rad etish",

@@ -7,6 +7,7 @@ use std::time::{Duration, Instant};
 // How long a closing window, a quit or a SIGTERM waits for owly to give Wi-Fi back before Flea goes on.
 pub const TEARDOWN: Duration = Duration::from_secs(5);
 pub(super) const SIGTERM: i32 = 15;
+pub(super) const SIGUSR1: i32 = 10;
 const SIGHUP: i32 = 1;
 const SIGINT: i32 = 2;
 const SIG_DFL: usize = 0;
@@ -45,12 +46,15 @@ pub(crate) struct Run {
     // Only on a kernel without pidfd_open: the pid, until the run's thread reaps it.
     pid: Option<u32>,
     stopped: bool,
+    // The run is Flea's own Wi-Fi handback, which takes SIGUSR1 as a cut; any other radio, such as Omdrop's, never gets one.
+    cuts: bool,
 }
 
 pub(crate) type Held = Arc<Mutex<Run>>;
 
+// The current run of each kind, then the radio a Stop sent into its give-back, held until its exit.
 #[derive(Default)]
-pub(crate) struct Pids([Option<(u64, Held)>; Proc::ALL.len()]);
+pub(crate) struct Pids([Option<(u64, Held)>; Proc::ALL.len()], Option<(u64, Held)>);
 
 impl Pids {
     // Claimed before the spawn, so a Stop that comes first still reaches the run.
@@ -61,8 +65,11 @@ impl Pids {
     }
 
     pub(super) fn stop(&mut self, proc: Proc) {
-        if let Some((_, run)) = self.0[proc as usize].take() {
-            let mut run = run.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some((generation, held)) = self.0[proc as usize].take() {
+            if proc == Proc::Radio {
+                self.1 = Some((generation, held.clone()));
+            }
+            let mut run = held.lock().unwrap_or_else(PoisonError::into_inner);
             run.stopped = true;
             if let Some(pidfd) = run.pidfd {
                 terminate(pidfd);
@@ -79,7 +86,31 @@ impl Pids {
         {
             self.0[proc as usize] = None;
         }
+        if proc == Proc::Radio && self.1.as_ref().is_some_and(|(held, _)| *held == generation) {
+            self.1 = None;
+        }
     }
+
+    // SIGUSR1 reaches the handback after explicit stop or owly's own exit.
+    pub(super) fn cut_short(&mut self) {
+        let Some((_, held)) = self.1.as_ref().or(self.0[Proc::Radio as usize].as_ref()) else {
+            return;
+        };
+        let run = held.lock().unwrap_or_else(PoisonError::into_inner);
+        if !run.cuts {
+            return;
+        }
+        if let Some(pidfd) = run.pidfd {
+            send(pidfd, SIGUSR1);
+        } else if let Some(pid) = run.pid {
+            send_pid(pid, SIGUSR1);
+        }
+    }
+}
+
+// The run about to start is the Wi-Fi handback, so a cut may reach it.
+pub(super) fn takes_cut(run: &Held) {
+    run.lock().unwrap_or_else(PoisonError::into_inner).cuts = true;
 }
 
 // The spawning thread records its child here before it can reap it; a run stopped before it started is terminated at once.
@@ -135,12 +166,16 @@ fn forget(fd: i32) {
 
 // SIGTERM lets `owly radio up` give Wi-Fi back; a pidfd never names a reused pid, and a process already gone answers ESRCH.
 fn terminate(pidfd: i32) {
+    send(pidfd, SIGTERM);
+}
+
+fn send(pidfd: i32, signum: i32) {
     // SAFETY: pidfd_send_signal takes the descriptor, the signal, a null info and no flags.
     unsafe {
         syscall(
             SYS_PIDFD_SEND_SIGNAL,
             i64::from(pidfd),
-            i64::from(SIGTERM),
+            i64::from(signum),
             0i64,
             0i64,
         )
@@ -148,12 +183,16 @@ fn terminate(pidfd: i32) {
 }
 
 fn terminate_pid(pid: u32) {
+    send_pid(pid, SIGTERM);
+}
+
+fn send_pid(pid: u32, signum: i32) {
     let Ok(pid) = i32::try_from(pid) else {
         return;
     };
     if pid > 1 {
         // SAFETY: kill takes a pid above 1 and a signal; the pid is this run's own child, not yet reaped.
-        unsafe { kill(pid, SIGTERM) };
+        unsafe { kill(pid, signum) };
     }
 }
 

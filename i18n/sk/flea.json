@@ -2049,6 +2049,7 @@
   "send.providers.airdrop_unfinished": "AirDrop nedokázal dokončiť prenos.",
   "send.providers.airdrop_reason": "AirDrop · %1",
   "send.providers.airdrop_radio_failed": "AirDrop sa nepodarilo zapnúť.",
+  "send.providers.airdrop_wifi_lost": "Wi-Fi sa znova nepripojila.",
   "send.providers.airdrop_asks": "%1 chce poslať %2",
   "send.providers.airdrop_accept": "Prijať",
   "send.providers.airdrop_decline": "Odmietnuť",

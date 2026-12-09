@@ -1922,6 +1922,7 @@
   "send.providers.airdrop_unfinished": "AirDrop स्थानांतरण पूरा नहीं कर सका।",
   "send.providers.airdrop_reason": "AirDrop · %1",
   "send.providers.airdrop_radio_failed": "AirDrop चालू नहीं हो सका।",
+  "send.providers.airdrop_wifi_lost": "Wi-Fi फिर से कनेक्ट नहीं हुआ।",
   "send.providers.airdrop_asks": "%1 %2 भेजना चाहता है",
   "send.providers.airdrop_accept": "स्वीकार करें",
   "send.providers.airdrop_decline": "अस्वीकार करें",

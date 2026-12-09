@@ -1922,6 +1922,7 @@
   "send.providers.airdrop_unfinished": "AirDrop ei voinut suorittaa siirtoa loppuun.",
   "send.providers.airdrop_reason": "AirDrop · %1",
   "send.providers.airdrop_radio_failed": "AirDropia ei voitu ottaa käyttöön.",
+  "send.providers.airdrop_wifi_lost": "Wi-Fi-yhteys ei palannut.",
   "send.providers.airdrop_asks": "%1 haluaa lähettää: %2",
   "send.providers.airdrop_accept": "Hyväksy",
   "send.providers.airdrop_decline": "Hylkää",

@@ -1805,6 +1805,7 @@
   "send.providers.airdrop_unfinished": "AirDrop が転送を完了できませんでした。",
   "send.providers.airdrop_reason": "AirDrop · %1",
   "send.providers.airdrop_radio_failed": "AirDrop をオンにできませんでした。",
+  "send.providers.airdrop_wifi_lost": "Wi-Fi に再接続できませんでした。",
   "send.providers.airdrop_asks": "%1 が %2 を送信しようとしています",
   "send.providers.airdrop_accept": "受け入れる",
   "send.providers.airdrop_decline": "拒否",

@@ -1875,6 +1875,7 @@
   "send.providers.airdrop_unfinished": "AirDrop không thể truyền xong.",
   "send.providers.airdrop_reason": "AirDrop · %1",
   "send.providers.airdrop_radio_failed": "Không thể bật AirDrop.",
+  "send.providers.airdrop_wifi_lost": "Wi-Fi không kết nối lại.",
   "send.providers.airdrop_asks": "%1 muốn gửi %2",
   "send.providers.airdrop_accept": "Chấp nhận",
   "send.providers.airdrop_decline": "Từ chối",
