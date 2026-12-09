@@ -1,5 +1,6 @@
 //! tests/js/match.js and Fuzzy.js ported, then Filter040's wildcards and close matches.
 use super::*;
+use crate::fuzzy_test_scores::SCORES;
 
 fn run(name: &str, query: &str) -> Option<Run> {
     Matcher::new(query)?.exact(name)
@@ -30,25 +31,7 @@ fn match_js_paints_the_run_where_the_folded_query_sits() {
 
 #[test]
 fn the_close_scorer_keeps_the_backend_scorers_exact_scores() {
-    let bounded = format!("{}ab", "ax".repeat(16));
-    let scores = [
-        ("report.txt", "rep", 34),
-        ("raspberry-pie.txt", "rep", 16),
-        ("my-notes.txt", "notes", 58),
-        ("bignotes.txt", "notes", 52),
-        ("SearchStrip.qml", "strip", 58),
-        ("searchstrip.qml", "strip", 52),
-        ("notes/bench.txt", "bench", 58),
-        ("bench/notes.txt", "bench", 38),
-        ("axxab", "ab", 16),
-        ("axxb", "ab", 12),
-        (bounded.as_str(), "ab", 6),
-        ("downloads/helper.txt", "dwnhelp", 53),
-        ("~/Documents/claude/omarchy", "o", 10),
-        ("~/Documents/claude/omarchy", "src", 5),
-        ("~/Projects/homelab/nix", "tax", -7),
-    ];
-    for (name, query, expected) in scores {
+    for &(name, query, expected) in SCORES {
         assert_eq!(fuzzy_score(name, query), Some(expected), "{query} against {name}");
     }
     assert_eq!(fuzzy_score("report.txt", "xyz"), None, "a query out of the name is no subsequence");

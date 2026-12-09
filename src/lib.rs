@@ -7,6 +7,8 @@ pub mod colours;
 pub mod error;
 pub mod executable_file;
 pub mod favourites;
+#[cfg(test)]
+mod fuzzy_test_scores;
 pub mod i18n;
 pub mod ipc;
 pub mod json;

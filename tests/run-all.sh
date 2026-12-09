@@ -19,7 +19,7 @@ cargo build --locked -q -p flea-gui || exit 1
 
 # Headless suites in execution order.
 headless="
-aur-versions preview-quality jobs rclone rclone-ci gpui-lint gpui-gates keymap-gen charts budget
+aur-versions preview-quality jobs rclone rclone-ci gpui-lint gpui-gates keymap-gen runall-rule staticgates charts budget
 pkgrel-check sandbox capability-ownership gio-auth gvfs ops empty-trash fatcopy modes update
 locale protocol viewerorder-backend portal archive unzip-progress thumbs thumbs-exec
 trashthumb-backend uistate media filemanager1 markdown-figures acceptance-matrix mtp-scan
@@ -40,6 +40,7 @@ bench-markdown-matrix g2-sr2 search-fb5 bench-field-work bench-gate-provenance f
 startup-order-tool bench-b3-capture native-runtime prove-ci-runner bench-raw-corpus-contract
 tool-preflight opr-recipe slop-ratchet bench-thumbs nvidia-gpui unicode-tables
 "
+# Sample input: "FAIL x", "suite: FAIL x" and "a FAIL: x" match, "ok FAILED" and "xFAIL x" do not; the flea-ci contract.
 fail_line='(^|[: ])FAIL[: ]'
 failed=0
 ran=0

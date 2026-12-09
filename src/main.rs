@@ -24,6 +24,8 @@ mod i18n {
 mod cachewrite;
 mod captures;
 mod favourites;
+#[cfg(test)]
+mod fuzzy_test_scores;
 mod figurebuild;
 mod figurecache;
 mod figurehelper;

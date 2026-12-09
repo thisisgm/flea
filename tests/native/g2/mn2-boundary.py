@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Check both native adapter arms against the real fixture guard without a display."""
 from pathlib import Path
-import re
 import shlex
 import shutil
 import subprocess
@@ -15,22 +14,16 @@ if not (parent.is_relative_to(repo / ".superpowers/g2-mn2")
     sys.exit(f"mn2-boundary: refusing unmarked root {parent}")
 root = Path(tempfile.mkdtemp(prefix="native-boundary.", dir=parent))
 (root / ".flea-test-sandbox").touch()
-names = ("fixture_root", "thumb_fixture", "hash_fixture", "stale_fixture")
-assignments = []
-source = (repo / "tests/ui.sh").read_text()
-for name in names:
-    lines = re.findall(rf"^{name}=.*$", source, re.MULTILINE)
-    assert len(lines) == 1, f"tests/ui.sh must define {name} once"
-    assignments.extend(lines)
+fixture_names = ("fixtures", "thumbs", "hash", "stale")
 probe = "\n".join([
     "#!/bin/bash",
     "set -euo pipefail",
     ". " + shlex.quote(str(repo / "tools/flea-sandbox-guard")),
-    *assignments,
     'expected=$(realpath -m -- "$HOME/../fixtures")',
     'test -f "$HOME/../../.flea-test-sandbox"',
     "status=0",
-    'for path in "$fixture_root" "$thumb_fixture" "$hash_fixture" "$stale_fixture"; do',
+    "for fixture in " + " ".join(fixture_names) + "; do",
+    '    path="$FIXTURE_ROOT/flea-ui-$fixture-$$"',
     '    sandbox_require "$path"',
     '    if [[ $SANDBOX_ROOT == "$expected" && $SANDBOX_PATH == "$expected/"* ]]; then',
     '        printf "containment: INSIDE %s\\n" "$SANDBOX_PATH"',
@@ -49,6 +42,7 @@ for inherited in (False, True):
     (stage / "tests/native/g2").mkdir(parents=True)
     (stage / ".flea-test-sandbox").touch()
     shutil.copyfile(repo / "tests/native/g2/mn2.sh", stage / "tests/native/g2/mn2.sh")
+    # Supply the adapter's retired UI entry point only inside this probe.
     (stage / "tests/ui.sh").write_text(probe)
     env = {
         "PATH": "/usr/bin:/bin",
@@ -75,7 +69,7 @@ for inherited in (False, True):
     assert (adapter / ".flea-test-sandbox").is_file()
     for arm in ("qml", "gpui"):
         output = (adapter / arm / "ui.log").read_text()
-        passed = output.count("containment: INSIDE ") == len(names)
+        passed = output.count("containment: INSIDE ") == len(fixture_names)
         print(f"{label}/{arm}: {'PASS' if passed else 'FAIL'}", flush=True)
         print(output, end="", flush=True)
         if not passed:
