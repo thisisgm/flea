@@ -137,7 +137,25 @@ def collect_engine(args, state, fixture, cpus, entrant, prior_seed):
                      threads=len(cpus), prior_seed=prior_seed)
     try:
         cache_gate(args.run_output, args.cache, dict(context, track='startup'))
-        result = startup.startup(queries[0][1])
+        kind0, text0, target0 = queries[0]
+        result = startup.startup(text0)
+        startup_coverage = inventory_report(identities(tree), startup.audit(), startup.ready)
+        startup_complete = startup.audit_rank(text0, target0, fixture['info']['entries'] + 16)
+        startup.verify_head(result, startup_complete)
+        startup_rank = result['paths'].index(target0) + 1 if target0 in result['paths'] else 0
+        startup_consistent = (
+            (not startup_rank or startup_rank == startup_complete['rank'])
+            and not (0 < startup_complete['rank'] <= len(result['paths']) and not startup_rank)
+        )
+        startup_quality_error = quality_reason(kind0, result['paths'], target0)
+        sample['startup_audit'] = dict(
+            kind=kind0, rank=startup_rank, full_rank=startup_complete['rank'],
+            head_consistent=startup_consistent, quality_error=startup_quality_error,
+            coverage=startup_coverage,
+        )
+        sample['coverage_exact'] = int(coverage['eligible'] and startup_coverage['eligible'])
+        sample['quality_pass'] = sample['quality_pass'] and not startup_quality_error
+        sample['eligible'] = sample['eligible'] and startup_coverage['eligible'] and startup_consistent
         sample['open_to_first_result_ms'] = result['first_ms']
         sample['open_to_full_returned_list_ms'] = result['full_ms']
     finally:
@@ -220,6 +238,17 @@ def collect_walk(args, state, fixture, cpus, entrant):
                 eligible=coverage['eligible'])
 
 
+CONTENTS_RG_FLAGS = (
+    '--no-config', '--json', '--fixed-strings', '--max-count=1',
+    '--no-mmap', '--threads=1', '--no-require-git', '--color=never', '--encoding=none',
+)
+
+
+def contents_rg_argv(rg, needle, cpus):
+    return ['taskset', '--cpu-list', ','.join(map(str, cpus)), str(rg),
+            *CONTENTS_RG_FLAGS, '--', needle, '.']
+
+
 def collect_contents(args, state, fixture, cpus, entrant):
     from engines import Engine
 
@@ -235,10 +264,7 @@ def collect_contents(args, state, fixture, cpus, entrant):
                 elapsed, count = engine.contents(needle)
             else:
                 at = time.perf_counter_ns()
-                result = subprocess.run(['taskset', '--cpu-list', ','.join(map(str, cpus)), str(rg),
-                                         '--no-config', '--json', '--fixed-strings', '--max-count=1',
-                                         '--no-mmap', f'--threads={len(cpus)}', '--no-require-git',
-                                         '--color=never', '--encoding=none', '--', needle, '.'],
+                result = subprocess.run(contents_rg_argv(rg, needle, cpus),
                                         cwd=tree, capture_output=True, timeout=3600)
                 elapsed = (time.perf_counter_ns() - at) / 1e6
                 if result.returncode not in {0, 1} or result.stderr:
