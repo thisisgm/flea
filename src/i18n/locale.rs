@@ -8,6 +8,7 @@ pub struct Locale {
     pub name: String,
     pub english_name: String,
     pub format_locale: String,
+    /// POSIX message locale, also used by the GUI to choose regional glyphs.
     pub glibc_locale: String,
     pub decimal: String,
     pub zero_digit: char,
@@ -32,6 +33,103 @@ pub(super) fn valid_code(code: &str) -> bool {
     let (language, region) = code.split_once('-').map_or((code, None), |(a, b)| (a, Some(b)));
     (2..=3).contains(&language.len()) && language.bytes().all(|b| b.is_ascii_lowercase())
         && region.is_none_or(|r| r.len() == 2 && r.bytes().all(|b| b.is_ascii_alphabetic()))
+}
+
+// Sample input: i18n/rtl-policy.json, whose rtl_languages list is ["ar", "fa", "he", "ur"].
+fn right_to_left(code: &str) -> bool {
+    static RTL: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
+    let languages = RTL.get_or_init(|| {
+        let policy = document::parse(include_str!("../../i18n/rtl-policy.json")).unwrap_or(Json::Null);
+        policy.get("rtl_languages").and_then(Json::as_array).unwrap_or_default()
+            .iter().filter_map(Json::as_str).map(str::to_owned).collect()
+    });
+    let language = code.split('-').next().unwrap_or(code);
+    languages.iter().any(|rtl| rtl == language)
+}
+
+// The non-ASCII zero digits from Omarchy's roster, checked against the roster fixture.
+const NATIVE_ZERO_DIGITS: [(&str, char); 2] = [("bn", '\u{09e6}'), ("fa", '\u{06f0}')];
+
+fn zero_digit(code: &str) -> char {
+    NATIVE_ZERO_DIGITS.iter().find(|(language, _)| *language == code).map_or('0', |(_, zero)| *zero)
+}
+
+/// Build an English-first roster from Flea's catalogs, using codes as names and the shared RTL policy.
+pub(super) fn from_catalogs(dirs: &[std::path::PathBuf]) -> Vec<Locale> {
+    let mut codes: Vec<String> = dirs
+        .iter()
+        .filter_map(|dir| std::fs::read_dir(dir).ok())
+        .flatten()
+        .flatten()
+        .filter(|entry| entry.path().join("flea.json").is_file())
+        .filter_map(|entry| entry.file_name().into_string().ok())
+        .filter(|code| valid_code(code) && code != "en")
+        .collect();
+    codes.sort();
+    codes.dedup();
+    let mut locales = vec![Locale::default()];
+    locales.extend(codes.into_iter().map(|code| Locale {
+        name: code.clone(),
+        english_name: code.clone(),
+        format_locale: code.clone(),
+        glibc_locale: "C".into(),
+        right_to_left: right_to_left(&code),
+        zero_digit: zero_digit(&code),
+        code,
+        ..Locale::default()
+    }));
+    locales
+}
+
+// Sample input: "es_ES.UTF-8" or "pt_BR.utf8@euro"; C and POSIX name no language.
+fn session_locale(value: &str) -> Option<(String, Option<String>)> {
+    let name = value.split(['.', '@']).next()?;
+    let (language, region) = name.split_once('_').map_or((name, None), |(l, r)| (l, Some(r)));
+    let valid = (2..=3).contains(&language.len()) && language.bytes().all(|b| b.is_ascii_lowercase());
+    valid.then(|| (language.to_owned(), region.filter(|r| r.len() == 2).map(str::to_ascii_uppercase)))
+}
+
+pub(super) const SESSION_KEYS: [&str; 4] = ["LC_ALL", "LC_MESSAGES", "LC_NUMERIC", "LANG"];
+
+// POSIX reads one category from LC_ALL, then the category's own variable, then LANG; empty is unset.
+fn category(get: &impl Fn(&str) -> Option<String>, key: &str) -> Option<String> {
+    ["LC_ALL", key, "LANG"].iter().find_map(|key| get(key).filter(|value| !value.is_empty()))
+}
+
+/// Pick the catalog using LC_ALL, LC_MESSAGES or LANG, and numbers using LC_NUMERIC category precedence.
+pub(super) fn pick_from_session(roster: &mut [Locale], get: impl Fn(&str) -> Option<String>) -> Option<String> {
+    let message = category(&get, "LC_MESSAGES");
+    let language = message.as_deref().and_then(session_locale);
+    let exact = language.as_ref().and_then(|(language, region)| {
+        region.as_ref().map(|region| format!("{language}-{region}"))
+    });
+    let matching = language.as_ref().and_then(|(language, _)| {
+        let regional = format!("{language}-");
+        roster.iter().position(|l| Some(&l.code) == exact.as_ref())
+            .or_else(|| roster.iter().position(|l| l.code == *language))
+            .or_else(|| roster.iter().position(|l| l.code.starts_with(&regional)))
+            .or_else(|| match language.as_str() {
+                "nb" | "nn" => roster.iter().position(|l| l.code == "no"),
+                _ => None,
+            })
+    });
+    let at = matching.or_else(|| roster.iter().position(|l| l.code == "en"))?;
+    let locale = &mut roster[at];
+    if let Some(message) = message {
+        locale.glibc_locale = message;
+    }
+    if let Some(format) = exact.or_else(|| language.map(|(language, _)| language)) {
+        locale.format_locale = format;
+    }
+    let numeric = category(&get, "LC_NUMERIC").or_else(|| category(&get, "LC_MESSAGES"));
+    if let Some(numeric) = numeric {
+        if let Some(mark) = super::format::decimal_mark(&numeric) {
+            locale.decimal = mark;
+        }
+        super::format::set_grouping_from(locale, &numeric);
+        locale.zero_digit = session_locale(&numeric).map_or('0', |(language, _)| zero_digit(&language));
+    }
+    matching.map(|_| locale.code.clone())
 }
 
 // Sample input: {"de":{"name":"Deutsch","formatLocale":"de-DE","locale":"de_DE.UTF-8","decimal":","}}.
@@ -70,3 +168,6 @@ pub(super) fn parse(text: &str, path: &Path) -> Vec<Locale> {
     locales.sort_by(|a, b| (a.code != "en", &a.english_name).cmp(&(b.code != "en", &b.english_name)));
     locales
 }
+
+#[cfg(test)]
+mod session_tests;

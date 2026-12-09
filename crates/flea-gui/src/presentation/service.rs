@@ -1,5 +1,5 @@
 use super::{
-    source::Sources,
+    source::{Sources, INPUT_COUNT},
     wake::{self, Signal},
     Snapshot,
 };
@@ -77,19 +77,6 @@ fn log(what: &str, error: impl std::fmt::Display) {
     eprintln!("flea-gui: presentation {what}: {error}");
 }
 
-// Waits up to `pause`, or only until a wake when `woken` ends it; false once the service stopped.
-fn waited(signals: &mpsc::Receiver<Signal>, pause: Duration, woken: bool) -> bool {
-    let until = std::time::Instant::now() + pause;
-    loop {
-        match signals.recv_timeout(until.saturating_duration_since(std::time::Instant::now())) {
-            Ok(Signal::Wake) if woken => return true,
-            Ok(Signal::Wake) => {}
-            Err(mpsc::RecvTimeoutError::Timeout) => return true,
-            Ok(Signal::Stop) | Err(mpsc::RecvTimeoutError::Disconnected) => return false,
-        }
-    }
-}
-
 impl Service {
     /// Never refuses a launch: an unreadable input counts as absent and a failed font probe keeps the fallback family, each logged, so the first frame is already complete.
     pub fn start() -> (Self, Snapshot) {
@@ -102,10 +89,12 @@ impl Service {
         tick: Duration,
         before_watch: impl FnOnce() + Send + 'static,
     ) -> (Self, Snapshot) {
-        let mut seen = Some(sources.stamps());
+        let mut seen = sources.stamps();
         let (mut inputs, failures) = sources.read_for_launch();
-        for failure in failures {
+        let mut reported = [None; INPUT_COUNT];
+        for (at, failure) in failures {
             log("input", failure);
+            reported[at] = Some(seen[at]);
         }
         let (initial, probe) = sources.resolve(&inputs, FALLBACK_FAMILY);
         // A quick probe that missed its deadline earns one patient retry on the worker, and that retry earns none.
@@ -135,27 +124,37 @@ impl Service {
                 before_watch();
                 // Set when an input moved during the settle, so it is stat'ed again without waiting for a wake.
                 let mut again = false;
+                let mut resolve_again = false;
                 loop {
-                    if !std::mem::take(&mut again) && !waited(&stopping, tick, true) {
+                    if !std::mem::take(&mut again) && !wake::waited(&stopping, tick, true) {
                         return;
                     }
-                    // One stat per input; nothing is read and no probe runs while they are unchanged.
                     let stamps = sources.stamps();
-                    if Some(stamps) == seen && !retry {
+                    if stamps == seen && !retry && !resolve_again {
                         continue;
                     }
-                    if !waited(&stopping, SETTLE, false) {
+                    if !wake::waited(&stopping, SETTLE, false) {
                         return;
                     }
                     if sources.stamps() != stamps {
                         again = true;
                         continue;
                     }
-                    // Attempt stamps suppress unchanged failures; accepted bytes move only after a stable resolve.
-                    seen = Some(stamps);
+                    seen = stamps;
+                    resolve_again = false;
                     let patient = std::mem::take(&mut retry);
-                    let changed = match sources.read() {
-                        Ok(changed) => changed,
+                    let mut failed = [None; INPUT_COUNT];
+                    let changed = match sources.read(|at, path, error| {
+                        failed[at] = Some(stamps[at]);
+                        if failed[at] != reported[at] {
+                            log("input", format_args!("{}: {error}", path.display()));
+                            reported[at] = failed[at];
+                        }
+                    }) {
+                        Ok(changed) => {
+                            reported = failed;
+                            changed
+                        }
                         Err(error) => {
                             log("input", error);
                             // The retry re-asks fontconfig for the inputs already held, so a failed read cannot spend it.
@@ -175,7 +174,7 @@ impl Service {
                         .fonts
                         .family
                         .clone();
-                    let (snapshot, probe) = if patient {
+                    let (mut snapshot, probe) = if patient {
                         sources.resolve_patient(&changed, &family)
                     } else {
                         sources.resolve(&changed, &family)
@@ -186,13 +185,21 @@ impl Service {
                     }
                     if sources.stamps() != stamps {
                         // An input moved while resolving: the next tick sees it as a change and resolves again.
-                        seen = None;
+                        resolve_again = true;
                         continue;
                     }
                     inputs = changed;
                     let mut state = worker.lock().expect("presentation subscribers");
                     if !snapshot.parsed.0 && state.current.parsed.0 {
-                        continue;
+                        if sources.omarchy_dir() {
+                            continue;
+                        }
+                        // Hold the last GTK colours while applying independent font and window changes.
+                        snapshot.theme = crate::palette::Theme {
+                            glass: snapshot.theme.glass,
+                            ..state.current.theme
+                        };
+                        snapshot.parsed = state.current.parsed;
                     }
                     if state.current == snapshot {
                         continue;
@@ -279,6 +286,10 @@ mod tests {
             dir.join("fontconfig/conf.d/im.conf"),
             dir.join("toggles/window-opaque.lua"),
             dir.join("toggles/window-glassy.lua"),
+            dir.join("gtk-4.0/gtk.css"),
+            dir.join("gtk-4.0/colors.css"),
+            dir.join("gtk-4.0/dank-colors.css"),
+            dir.join("gtk-4.0/settings.ini"),
         ];
         let (service, _) = Service::start_with(
             Sources::at(inputs, dir.join("fc-match")),

@@ -265,7 +265,9 @@ pub fn run(words: &[String]) -> Result<(), String> {
         .append(true)
         .open(&records)
         .map_err(|error| error.to_string())?;
-    let catalog = Arc::new(flea::i18n::I18n::load(flea::i18n::Paths::default()));
+    let catalog = Arc::new(flea::i18n::I18n::load_for_current_session(
+        flea::i18n::Paths::default(),
+    ));
     let (lines, received) = async_channel::unbounded::<String>();
     std::thread::spawn(move || loop {
         let Ok(file) = std::fs::File::open(&fifo) else {

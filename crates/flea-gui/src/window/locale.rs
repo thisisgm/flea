@@ -63,6 +63,13 @@ impl Service {
         paths: Paths,
         before_first: impl FnOnce() + Send + 'static,
     ) -> io::Result<(Self, Receiver<Snapshot>)> {
+        Self::start_loading(move || I18n::load(paths), before_first)
+    }
+
+    fn start_loading(
+        load: impl FnOnce() -> I18n + Send + 'static,
+        before_first: impl FnOnce() + Send + 'static,
+    ) -> io::Result<(Self, Receiver<Snapshot>)> {
         let (send, initial) = async_channel::bounded(1);
         let state = Arc::new(Mutex::new(State {
             current: None,
@@ -78,7 +85,7 @@ impl Service {
             .spawn(move || {
                 let _closing = Closing(worker_state.clone());
                 before_first();
-                let mut catalog = I18n::load(paths);
+                let mut catalog = load();
                 catalog.mark_paragraphs();
                 let _ = catalog.locale().format_date(0);
                 let mut revision = 1;
@@ -130,14 +137,21 @@ impl Service {
 
     /// The service and its first snapshot, or Err when the worker could not start or died before publishing.
     pub fn launch(paths: Paths) -> io::Result<(Self, Snapshot)> {
-        Self::launch_with(paths, || {})
+        Self::first(Self::start_loading(
+            move || I18n::load_for_current_session(paths),
+            || {},
+        )?)
     }
 
+    #[cfg(test)]
     pub(crate) fn launch_with(
         paths: Paths,
         before_first: impl FnOnce() + Send + 'static,
     ) -> io::Result<(Self, Snapshot)> {
-        let (service, initial) = Self::start_with(paths, before_first)?;
+        Self::first(Self::start_with(paths, before_first)?)
+    }
+
+    fn first((service, initial): (Self, Receiver<Snapshot>)) -> io::Result<(Self, Snapshot)> {
         // A worker that ended before publishing closed the channel; main refuses the launch with exit 2.
         let first = initial
             .recv_blocking()

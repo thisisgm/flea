@@ -17,7 +17,8 @@ fn sol_gap64_picker_open_refusal_quits_its_running_loop_without_a_reply() {
             let reply =
                 std::path::PathBuf::from(std::env::var_os("HOME").unwrap()).join("reply.json");
             let launch = PickLaunch::resolve(Some("{}"), reply.to_str().unwrap(), None).unwrap();
-            let (service, locale) = Service::launch(crate::test_catalogs::english_paths()).unwrap();
+            let (service, locale) =
+                Service::launch_with(crate::test_catalogs::english_paths(), || {}).unwrap();
             let code = run(
                 launch,
                 service,
