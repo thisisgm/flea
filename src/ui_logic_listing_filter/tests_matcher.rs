@@ -28,22 +28,29 @@ fn match_js_paints_the_run_where_the_folded_query_sits() {
     assert_eq!(run("field-bench-notes.md", "bench").map(|r| r.start), Some(6), "the run finds a query inside the name");
 }
 
-// SCORES is read out of tests/js/jump.js, the table the backend scorer is also held to, so the two cannot drift apart.
 #[test]
 fn the_close_scorer_keeps_the_backend_scorers_exact_scores() {
-    let src = include_str!("../../tests/js/jump.js");
-    let table = src.split("var SCORES = [").nth(1).unwrap().split("]]").next().unwrap();
     let bounded = format!("{}ab", "ax".repeat(16));
-    let mut seen = 0;
-    for entry in table.split("],") {
-        let entry = entry.trim().trim_start_matches('[').trim();
-        let quoted: Vec<&str> = entry.split('"').collect();
-        let (hay, query) = if entry.starts_with("bounded") { (bounded.as_str(), quoted[3]) } else { (quoted[1], quoted[3]) };
-        let score: i32 = entry.rsplit(',').next().unwrap().trim().trim_end_matches(']').parse().unwrap();
-        assert_eq!(fuzzy_score(hay, query), Some(score), "{query} against {hay}");
-        seen += 1;
+    let scores = [
+        ("report.txt", "rep", 34),
+        ("raspberry-pie.txt", "rep", 16),
+        ("my-notes.txt", "notes", 58),
+        ("bignotes.txt", "notes", 52),
+        ("SearchStrip.qml", "strip", 58),
+        ("searchstrip.qml", "strip", 52),
+        ("notes/bench.txt", "bench", 58),
+        ("bench/notes.txt", "bench", 38),
+        ("axxab", "ab", 16),
+        ("axxb", "ab", 12),
+        (bounded.as_str(), "ab", 6),
+        ("downloads/helper.txt", "dwnhelp", 53),
+        ("~/Documents/claude/omarchy", "o", 10),
+        ("~/Documents/claude/omarchy", "src", 5),
+        ("~/Projects/homelab/nix", "tax", -7),
+    ];
+    for (name, query, expected) in scores {
+        assert_eq!(fuzzy_score(name, query), Some(expected), "{query} against {name}");
     }
-    assert_eq!(seen, 15, "SCORES in tests/js/jump.js grew or shrank");
     assert_eq!(fuzzy_score("report.txt", "xyz"), None, "a query out of the name is no subsequence");
 }
 

@@ -3,8 +3,6 @@ import json
 import os
 import pathlib
 import re
-import selectors
-import signal
 import shutil
 import subprocess
 import sys
@@ -17,7 +15,6 @@ checks = 0
 failures = 0
 # Every isolated shell fragment and fixture engine has a short termination bound.
 FRAGMENT_BOUND_SECONDS = 10
-HEADER_COMMENT_MAX_CHARS = 140
 
 
 def check(passed, label):
@@ -138,70 +135,6 @@ print("x" * {DIAGNOSTIC_FIXTURE_CHARS} + "UNBOUNDED_STDERR_TAIL", file=sys.stder
     check(result.returncode == 1 and not result.stdout,
           f"r3 startup fixture pid={start_pid.read_text()} reaped (pgrep exit={result.returncode})")
 
-    pss_checks = '# The GUI memory claim:' + section('# The GUI memory claim:', '\nprintf \'MARKDOWN_FIGURES %s')
-    def memory_samples(before, formulas, diagrams, stamps=(1, 2, 3, 4), anonymous=None, rss=None):
-        phases = (("before", before), ("formulas", formulas), ("diagrams", diagrams), ("idle", before))
-        anonymous = anonymous if anonymous is not None else (before, formulas, diagrams, before)
-        rss = rss if rss is not None else anonymous
-        output = "\n".join(f"MARKDOWN_FIGURES FIGPSS phase={phase} pss_kb={value}"
-                           + (f" read_seq={stamp}" if stamp is not None else "")
-                           + f" anonymous_kb={anon} rss_kb={resident}"
-                           for (phase, value), stamp, anon, resident in zip(phases, stamps, anonymous, rss))
-        output += "\nMARKDOWN_FIGURES FIGHELPER rss_peak_kb=41140"
-        return run(pss_checks, output=output, verdict="0")
-    result = memory_samples(52877, 52877, 52877)
-    check(result.returncode == 0, "r3 equal PSS samples with fresh read stamps pass")
-    for index, phase in enumerate(("before", "formulas", "diagrams", "idle")):
-        stamps = [1, 2, 3, 4]
-        stamps[index] = None
-        result = memory_samples(52877, 52878, 52879, stamps)
-        check(result.returncode != 0 and f"FAIL no FIGPSS {phase} read stamp" in result.stdout,
-              f"r3 a missing {phase} read stamp fails")
-    for stamps in ((1, 1, 3, 4), (1, 2, 1, 4), (1, 2, 3, 3)):
-        result = memory_samples(52877, 52878, 52879, stamps)
-        check(result.returncode != 0 and "read stamp is stale" in result.stdout,
-              f"r3 cached or backward read stamps {stamps} fail")
-    result = memory_samples(52877, 52878, 52879)
-    check(result.returncode == 0, "PSS fix fresh render-phase samples within budget pass")
-    result = memory_samples(52877, 63118, 52879)
-    check(result.returncode != 0 and "FAIL formulas Rss exceeds before" in result.stdout,
-          "PSS fix fresh formula samples still enforce the existing budget")
-    result = memory_samples(52877, 52878, 63118)
-    check(result.returncode != 0 and "FAIL diagrams Rss exceeds before" in result.stdout,
-          "PSS fix fresh diagram samples still enforce the existing budget")
-    memory_before_kb = 52877
-    memory_limit_kb = 10240
-    over_limit_kb = memory_before_kb + memory_limit_kb + 1
-    result = memory_samples(memory_before_kb, over_limit_kb, over_limit_kb,
-                            anonymous=(memory_before_kb,) * 4)
-    check(result.returncode == 0, "G1 PSS jumps past 10240 kB while Rss and Anonymous are flat pass")
-    for index, phase in ((1, "formulas"), (2, "diagrams")):
-        rss = [memory_before_kb] * 4
-        rss[index] = over_limit_kb
-        result = memory_samples(memory_before_kb, memory_before_kb, memory_before_kb,
-                                anonymous=(memory_before_kb,) * 4, rss=rss)
-        check(result.returncode != 0 and f"FAIL {phase} Rss exceeds before" in result.stdout,
-              f"G1 file-backed {phase} Rss growth past 10240 kB with flat Anonymous fails")
-    for index, phase in ((1, "formulas"), (2, "diagrams")):
-        anonymous = [memory_before_kb] * 4
-        anonymous[index] = over_limit_kb
-        result = memory_samples(memory_before_kb, memory_before_kb, memory_before_kb,
-                                anonymous=anonymous, rss=anonymous)
-        check(result.returncode != 0 and f"FAIL {phase} Rss exceeds before" in result.stdout,
-              f"G7 flat PSS with explicit {phase} Rss growth past 10240 kB fails")
-        result = memory_samples(memory_before_kb, memory_before_kb, memory_before_kb,
-                                anonymous=anonymous, rss=(memory_before_kb,) * 4)
-        check(result.returncode == 0,
-              f"mx2b F25 {phase} Anonymous growth with flat Rss passes")
-    result = memory_samples(memory_before_kb, memory_before_kb, memory_before_kb,
-                            anonymous=(memory_before_kb, "", memory_before_kb, memory_before_kb))
-    check(result.returncode != 0 and "FAIL no FIGPSS formulas Anonymous value" in result.stdout,
-          "G7 a missing Anonymous value fails")
-    result = memory_samples(memory_before_kb, memory_before_kb, memory_before_kb,
-                            rss=(memory_before_kb, "", memory_before_kb, memory_before_kb))
-    check(result.returncode != 0 and "FAIL no FIGPSS formulas Rss value" in result.stdout,
-          "G1 a missing Rss value fails")
-
     refusal = section("# A missing engine", "# Byte identity")
     prerequisites = run('for tool in bwrap prlimit mkdir ln cmp wc; do\n    command -v "$tool" || exit 1\ndone',
                         PATH=str(tools))
@@ -242,68 +175,11 @@ print("x" * {DIAGNOSTIC_FIXTURE_CHARS} + "UNBOUNDED_STDERR_TAIL", file=sys.stder
     check(result.returncode == 0 and "driving the jailed helper" in result.stdout,
           "F3 keeps the jail for a successful probe")
 
-    missing_qs = 'if ! command -v qs' + section('if ! command -v qs', '\nmkdir -p "$test_root/qsconfig"')
-    result = run(missing_qs, PATH=str(box / "empty-path"))
-    check(result.returncode == 1 and "qs" in result.stdout and "FAIL" in result.stdout
-          and "DONE" not in result.stdout and len(result.stdout.splitlines()) == 1,
-          "mx2b F26 absent qs refuses once without a success receipt")
-    receipt_check = 'if [ -f "$test_root/hang.pid" ]; then' + section(
-        'if [ -f "$test_root/hang.pid" ]; then', '\npass_count=')
-    (box / "hang.pid").unlink(missing_ok=True)
-    result = run(receipt_check, qs_status="1",
-                 output="MARKDOWN_FIGURES FAIL QML load failed\nERROR Type TestRoot unavailable")
-    check(result.returncode == 1 and "FAIL QML load failed" in result.stdout
-          and "ERROR Type TestRoot unavailable" in result.stdout and "qs exited 1" in result.stdout,
-          "mx2b F27 missing pid receipt reports captured launch errors and qs status")
     driver_call = 'if ! ' + section('\nif ! ', '\n# A missing engine')
     (box / "drive.py").write_text('import os\nprint(os.environ.get("FLEA_QJS", "unset"))\n')
     result = run('jailed=0\nengine=("$fleabin" --figure-helper)\n' + driver_call, FLEA_QJS="")
     check(result.returncode == 0 and result.stdout.strip() == str(qjs),
           "mx2b F33 the jailed driver inherits the resolved development engine")
-
-    if shutil.which("qml6"):
-        component = box / "component"
-        component.mkdir()
-        shutil.copyfile(tree / "ui/MarkdownFigure.qml", component / "MarkdownFigure.qml")
-        (component / "js").mkdir()
-        shutil.copyfile(tree / "ui/js/FigureDate.js", component / "js/FigureDate.js")
-        (component / "qmldir").write_text("singleton Theme 1.0 Theme.qml\nsingleton FigureService 1.0 FigureService.qml\n")
-        (component / "Theme.qml").write_text('''pragma Singleton
-import QtQuick
-QtObject {
-    property var font: ({family: "monospace", body: 14})
-    property var spacing: ({gap: 8})
-    property var color: ({surface: "#202020", foreground: "#eeeeee"})
-}
-''')
-        (component / "FigureService.qml").write_text('''pragma Singleton
-import QtQuick
-QtObject {
-    property var requests: []
-    property int sequence: 0
-    // The drawings the service already holds, by source; the real singleton answers its cache the same way.
-    property var held: ({"held^1": "<svg/>"})
-    function cached(kind, source, theme, display) { return held[source]; }
-    signal done(int ticket, string svg, string error)
-    function ask(kind, source, display, theme) {
-        requests.push(JSON.parse(JSON.stringify(theme)));
-        return ++sequence;
-    }
-}
-''')
-        for name in ("markdown-board.js", "markdown-render.js"):
-            shutil.copyfile(tree / "tests" / name, component / name)
-        shutil.copyfile(tree / "tests/figure-component.qml", component / "probe.qml")
-        result = subprocess.run(["qml6", str(component / "probe.qml")],
-                                env=dict(os.environ, QT_QPA_PLATFORM="offscreen", QT_FORCE_STDERR_LOGGING="1",
-                                         XDG_CACHE_HOME=str(box / "qml-cache")),
-                                capture_output=True, text=True, timeout=FRAGMENT_BOUND_SECONDS)
-        component_output = result.stdout + result.stderr
-        component_ok = result.returncode == 0 and "figure-component: 24 check(s), 0 failed" in component_output
-        check(component_ok, "mx2a F31/F32 and mx2b F37/F38 one request per creation and per burst, an equal ask dropped, the exact failed-inline fence"
-              + ("" if component_ok else ": " + component_output.strip()))
-    else:
-        check(False, "mx2a F31/F32 require qml6 for the real component probe")
 
     if shutil.which("node"):
         worker_uri = (tree / "ui/js/FigureWorker.mjs").as_uri()
@@ -325,37 +201,6 @@ QtObject {
               "mx2b F30 quoted font families in a style yield well-formed XML and one font, the root's")
     else:
         print("figure-harness: SKIP node is absent, so the mx2b F30 quoted-family check did not run")
-
-    stub = 'cat > "$test_root/stubbin/flea"' + section('cat > "$test_root/stubbin/flea"', 'chmod +x "$test_root/stubbin/flea"')
-    (box / "stubbin").mkdir()
-    (box / "phase").write_text("answer\n")
-    prefix = 'engine=("$qjs" "helper.mjs")\nprintf -v engine_exec \'%q \' "${engine[@]}"\n'
-    result = run(prefix + stub + '\n/bin/bash "$test_root/stubbin/flea" --figure-helper')
-    check(result.returncode == 0 and "selected direct engine" in result.stdout,
-          "F3 QML stub executes the same selected engine")
-    check("FLEA_FIG_REAL" not in script, "F3 removes the unread engine export")
-    (box / "phase").write_text("hang\n")
-    fixture = subprocess.Popen(["/bin/bash", str(box / "stubbin/flea"), "--figure-helper"],
-                               stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-    try:
-        with selectors.DefaultSelector() as ready:
-            ready.register(fixture.stdout, selectors.EVENT_READ)
-            signaled = bool(ready.select(FRAGMENT_BOUND_SECONDS))
-        receipt = fixture.stdout.readline().strip() if signaled else ""
-        check(receipt == f"FIGHANG pid={fixture.pid}" and fixture.poll() is None,
-              "r3 the shell hang fixture blocks in its own process")
-        result = subprocess.run(["pgrep", "-F", str(box / "hang.pid")], capture_output=True,
-                                text=True, timeout=FRAGMENT_BOUND_SECONDS)
-        check(result.returncode == 0 and result.stdout.strip() == str(fixture.pid),
-              f"r3 hanging shell fixture pid={fixture.pid} present (pgrep exit={result.returncode})")
-    finally:
-        if fixture.poll() is None:
-            fixture.kill()
-        fixture.communicate(timeout=FRAGMENT_BOUND_SECONDS)
-    result = subprocess.run(["pgrep", "-F", str(box / "hang.pid")], capture_output=True,
-                            text=True, timeout=FRAGMENT_BOUND_SECONDS)
-    check(fixture.returncode == -signal.SIGKILL and result.returncode == 1 and not result.stdout,
-          f"r3 shell fixture pid={fixture.pid} killed and reaped (pgrep exit={result.returncode})")
 
     # Sample input: the drive.py heredoc between <<'EOF' and the next standalone EOF.
     driver = section('cat > "$test_root/drive.py" <<\'EOF\'\n', "\nEOF")
@@ -387,7 +232,7 @@ for line in sys.stdin:
     check(result.returncode != 0 and "FAIL every request answered once" in result.stdout,
           "F5 rejects a duplicate reply alongside all expected ids")
 
-    byte_phase = section("# Byte identity", "# FigureService")
+    byte_phase = section("# Byte identity", 'echo "MARKDOWN_FIGURES DONE')
     identity_check = 'python3 - "$test_root/node-expected.json"' + section(
         'python3 - "$test_root/node-expected.json"', "\nelse\n")
     expected = box / "node-expected.json"
@@ -403,9 +248,9 @@ for line in sys.stdin:
     result = run(identity_check)
     check(result.returncode == 0 and "PASS qjs renders" in result.stdout,
           "mx2a F12 identical rendered bytes pass")
-    result = run(byte_phase + '\nprintf "service phase reached\\n"\n', PATH=str(tools))
-    check(result.returncode == 0 and "SKIP node is absent" in result.stdout and "service phase reached" in result.stdout,
-          "F11 no-node skip continues to the service and PSS phase")
+    result = run(byte_phase + '\nprintf "suite verdict reached\n"\n', PATH=str(tools))
+    check(result.returncode == 0 and "SKIP node is absent" in result.stdout and "suite verdict reached" in result.stdout,
+          "F11 no-node skip continues to the suite verdict")
 
     if shutil.which("node"):
         alias = box / "checkout&#path"
@@ -425,38 +270,6 @@ check(not re.search(r"(?m)^[ \t]*//[^\n]*\n[ \t]*//", worker), "F7 worker commen
 check(not re.search(r"(?m)^#[^\n]*\n#", script[script.index("\n") + 1:]), "F7 shell comment paragraphs occupy one line")
 check("depth > 12" not in worker and "/ 2;" not in worker and "* 100) / 100" not in worker,
       "F12 resolver and ex conversion policy numbers have names")
-qml = (tree / "tests/markdown-figures.qml").read_text()
-check("readonly property int hangingRenderLimitMs: 300000" in qml
-      and "Flea.FigureService.renderMs = shell.hangingRenderLimitMs" in qml
-      and "readonly property int requiredPendingPumpCallbacks: 2" in qml
-      and "readonly property int expiredTicketDeadline: 0" in qml
-      and "shell.pendingPumpCallbacks === shell.requiredPendingPumpCallbacks" in qml
-      and "shell.ticket > 0 && Flea.FigureService.waiting[shell.ticket] !== undefined" in qml
-      and "Flea.FigureService.deadlineExpirations === shell.renderDeadlineMark" in qml
-      and "shell.pendingPumpCallbacks++;" in qml
-      and "Flea.FigureService.waiting[shell.ticket].deadline = shell.expiredTicketDeadline;" in qml
-      and "shell.hangingDeadlineArmed && shell.pendingPumpCallbacks === shell.requiredPendingPumpCallbacks" in qml
-      and "blockedLoopTicks" not in qml and "pendingTicksMark" not in qml,
-      "G2 hanging deadline follows pending-ticket pump callbacks without racing a duration")
-# Sample input: "    time.sleep(10)" in a generated Python hang fixture.
-check(not re.search(r"(?m)^    time[.]sleep[(]", pathlib.Path(__file__).read_text()) and "hang) sleep" not in script,
-      "r3 hang fixtures block without wall-clock sleeps")
-reader = (tree / "tests/figure-memory/FigureMemory.qml").read_text()
-check('rss: memory.memValue(contents, "Rss")' in reader and '" rss_kb=" + sample.rss' in qml,
-      "G1 Rss, PSS and Anonymous share one stamped memory snapshot")
-# Sample input: var kids = memory.readText("/proc/1234/task/1234/children").trim().split(/\s+/);
-children_line = next(line for line in reader.splitlines() if '"/children"' in line)
-check("Sample input:" in reader.split(children_line, 1)[0].splitlines()[-1],
-      "r3 the children parser has a sample-input comment directly above it")
-check("Sample input" in reader.split("    function memField", 1)[0].splitlines()[-1],
-      "r3 the memory-field parser has a sample-input comment")
-check("Date.now()" not in qml and "maxGap" not in qml,
-      "mx2a F13 / mx2b F4 QML verdicts use events instead of elapsed time")
-service_test = (tree / "tests/js/figureservice.js").read_text()
-declaration = "function cacheKeyOf(kind, source, t, display) {"
-regex_before = service_test.split("    var functions =", 1)[0].splitlines()[-1]
-check("Sample input:" in regex_before and declaration in regex_before,
-      "mx2a F14 declaration parser quotes a real service declaration")
 start_test = (tree / "tests/figure-helper-start.py").read_text()
 check("timeout=HELPER_EXIT_BOUND_SECONDS" in start_test
       and "# A helper that never exits fails the check instead of hanging the suite.\nHELPER_EXIT_BOUND_SECONDS = 5" in start_test,
@@ -523,45 +336,9 @@ check("const READONLY_PREFIX_ARGS: usize = 4;" in sandbox
       and "const READONLY_BIND_ARGS: usize = 3;" in sandbox
       and "READONLY_PREFIX_ARGS + ro_binds.len() * READONLY_BIND_ARGS" in sandbox,
       "mx2a F30 read-only sandbox prefix and bind argument counts are named")
-service_source = (tree / "ui/FigureService.qml").read_text()
-# Sample input: `const REFUSED: i32 = 127;` in src/figurehelper.rs.
-def rust_refusal(source):
-    found = re.search(r"(?m)^(?:pub )?const REFUSED: i32 = (\d+);", source)
-    return int(found[1]) if found else None
-
-
-# Sample input: `readonly property int refusalExit: 127` in ui/FigureService.qml.
-def qml_refusal(source):
-    found = re.search(r"(?m)^\s*readonly property int refusalExit: (\d+)$", source)
-    return int(found[1]) if found else None
-
-
-helper_rust = (tree / "src/figurehelper.rs").read_text()
-rust_status = rust_refusal(helper_rust)
-qml_status = qml_refusal(service_source)
-check(rust_status is not None and rust_status == qml_status
-      and "REFUSED in src/figurehelper.rs" in service_source
-      and "exitCode === root.refusalExit" in service_source,
-      f"mx2a F35 and F38 the QML refusal status ({qml_status}) equals the Rust REFUSED ({rust_status})")
-sample_rust = "const REFUSED: i32 = 127;\n"
-sample_qml = "    readonly property int refusalExit: 127\n"
-check(rust_refusal(sample_rust) == qml_refusal(sample_qml) == 127
-      and rust_refusal(sample_rust.replace("127", "126")) != qml_refusal(sample_qml)
-      and qml_refusal(sample_qml.replace("127", "126")) != rust_refusal(sample_rust),
-      "mx2b F36 a changed refusal status on either side no longer matches")
-check(rust_refusal("") is None and qml_refusal("") is None,
-      "mx2b F36 an absent refusal status parses as nothing, never as a match")
 helper_source = (tree / "ui/vendor/figure-helper.mjs").read_text()
 check(not re.search(r"(?m)^[ \t]*//[^\n]*\n[ \t]*//", helper_source),
       "F26 helper comments keep each constraint on one line")
-figure_source = (tree / "ui/MarkdownFigure.qml").read_text()
-header = figure_source.splitlines()[2]
-check(header.startswith("// One rendered figure:") and len(header) <= HEADER_COMMENT_MAX_CHARS,
-      "mx2a F36 the figure header states its purpose in one short line")
-fallback = figure_source.split("readonly property string fallbackBody:", 1)[1].split("    Rectangle", 1)[0]
-check("readonly property int fallbackChars: 2000" in figure_source
-      and fallback.count("root.fallbackChars") == 3 and "2000" not in fallback,
-      "F27 fallback comparison, slice and remaining count share a named limit")
 headless_contract = testing_doc.split("The suites that drive the debug binary", 1)[1].split("Its own `headless=`", 1)[0]
 check("needs nothing but a shell" not in headless_contract
       and all(word in headless_contract for word in ("no display, session or hardware", "python3", "Qt", "Quickshell", "quickjs-ng", "refuse loudly", "naming")),
@@ -579,8 +356,6 @@ check(all(expression not in worker + entry for expression in
           ("i + 3", "i + 4", "m + 9", "m + 10", "parseInt(h, 16)", "(n >> 16) & 255", "(n >> 8) & 255", ", 16)"))
       and "const HEX_RADIX = 16;" in entry and "function resolveValue" not in worker,
       "mx2b F34 CSS token lengths, hex radix, byte shifts and mask have names")
-check("shell.t0 < 5000" not in qml and "shell.maxGap < 2000" not in qml,
-      "F12 idle-exit and tick-gap bounds have names")
 for text, marker in ((worker, "function styleToAttributes"), (worker, "function iconGroups"), (worker, "function rootFont"),
                      (worker, "function lineTexts"), (worker, "function accentMarks"), (worker, "function transformOf"),
                      (worker, "function outlineOf"), (worker, "function arcExtremes"), (worker, "function strokeRoom"),

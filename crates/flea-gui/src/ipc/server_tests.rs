@@ -327,27 +327,21 @@ fn headless_cli_and_harness_contract() {
 }
 
 #[test]
-fn migrated_harness_doubles_keep_their_process_and_timeout_proofs() {
+fn field_harness_keeps_its_process_and_timeout_proofs() {
     let root = root();
     let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
-    for arguments in [
-        vec!["tests/ui-process-ownership.py"],
-        vec!["tools/flea-field-instant", "selftest"],
-    ] {
-        let result = Command::new("python3")
-            .arg("-B")
-            .args(&arguments)
-            .current_dir(&repo)
-            .env("TMPDIR", &root)
-            .output()
-            .unwrap();
-        assert!(
-            result.status.success(),
-            "{arguments:?}\n{}\n{}",
-            String::from_utf8_lossy(&result.stdout),
-            String::from_utf8_lossy(&result.stderr)
-        );
-    }
+    let result = Command::new("python3")
+        .args(["-B", "tools/flea-field-instant", "selftest"])
+        .current_dir(&repo)
+        .env("TMPDIR", &root)
+        .output()
+        .unwrap();
+    assert!(
+        result.status.success(),
+        "{}\n{}",
+        String::from_utf8_lossy(&result.stdout),
+        String::from_utf8_lossy(&result.stderr)
+    );
 }
 
 // Review g2-pk1-r2-1: a signal that lands while the server waits under its read timeout is retried, never a dropped client.

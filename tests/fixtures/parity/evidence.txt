@@ -1,1 +1,0 @@
-Synthetic evidence for status-overlay fixture validation.
