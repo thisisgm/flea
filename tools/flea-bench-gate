@@ -87,6 +87,15 @@ def record_context(fixture):
     launcher = os.environ.get("FLEA_BIN", f"{repo}/target/release/flea")
     anchor = os.environ.get("ANCHOR_REPO")
     anchor_launcher = binary_record(os.environ.get("ANCHOR_BIN"))
+    anchor_build = {"commit": command_output("git", "-C", anchor, "rev-parse", "HEAD") if anchor else None,
+                    "launcher": anchor_launcher, "package": command_output("pacman", "-Qo", anchor_launcher["path"])
+                    if anchor_launcher else None}
+    if anchor_launcher:
+        companion = Path(anchor_launcher["path"]).with_name("flea-gui")
+        if os.environ.get("ANCHOR_FRONTEND", "gpui" if companion.is_file() else "qml") == "gpui":
+            anchor_build["gui"] = binary_record(companion, read_version=False)
+    if "gui" not in anchor_build:
+        anchor_build["ui_sha256"] = ui_digest(os.environ.get("ANCHOR_UI"))
     rivals = {}
     for name in FIELD_IDS[2:7]:
         binary = binary_record(shutil.which(name), read_version=False)
@@ -112,11 +121,7 @@ def record_context(fixture):
             "flea": {"commit": command_output("git", "-C", repo, "rev-parse", "HEAD"),
                      "launcher": binary_record(launcher),
                      "gui": binary_record(str(Path(launcher).with_name("flea-gui")), read_version=False)},
-            "flea-anchor": {"commit": command_output("git", "-C", anchor, "rev-parse", "HEAD") if anchor else None,
-                            "launcher": anchor_launcher,
-                            "package": command_output("pacman", "-Qo", anchor_launcher["path"])
-                            if anchor_launcher else None,
-                            "ui_sha256": ui_digest(os.environ.get("ANCHOR_UI"))}},
+            "flea-anchor": anchor_build},
         "rivals": rivals, "drop_thumbs": os.environ.get("DROP_THUMBS"),
     }
 

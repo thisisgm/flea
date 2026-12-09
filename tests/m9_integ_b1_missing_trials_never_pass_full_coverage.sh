@@ -54,8 +54,8 @@ invoke('init', root)
 plan = tool.read_plan(root)
 products = {ident: {'binary': '/synthetic/' + ident, 'sha256': 'a' * 64, 'version': ident + ' 1.0',
                    'frontend': 'gpui' if ident == 'flea' else 'qml', 'gui_sha256': 'b' * 64} for ident in tool.IDS}
-entrants = {ident: dict(value, gui={'binary': '/synthetic/flea-gui', 'sha256': 'b' * 64}, attestation={})
-            for ident, value in products.items()}
+entrants = {ident: dict(value, attestation={}) for ident, value in products.items()}
+entrants['flea']['gui'] = {'binary': '/synthetic/flea-gui', 'sha256': 'b' * 64}
 tool.write_json(root / 'fixtures.json', {})
 manifest = {'plan': plan, 'harness_sha256': tool.sha(tool.__file__), 'latest_verified': True,
             'fixture_manifest_sha256': tool.sha(root / 'fixtures.json'), 'entrants': entrants,

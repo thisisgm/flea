@@ -128,6 +128,15 @@ def output(args):
         return "UNAVAILABLE: " + str(e)
 
 
+def product_frontend(ident, binary):
+    if ident == "flea":
+        return "gpui"
+    if ident == "flea-0.3.12":
+        path = Path(shutil.which(binary) or binary).resolve()
+        return "gpui" if path.with_name("flea-gui").is_file() else "qml"
+    return None
+
+
 def init(root, args):
     binaries = [args.flea_bin, args.anchor_bin, args.strata_stable, args.strata_nightly,
                 args.strata_nightly_channel,
@@ -135,13 +144,14 @@ def init(root, args):
     entrants = {}
     for ident, binary in zip(IDS, binaries):
         entrants[ident] = {"binary": binary, "args": ["--gui"] if ident.startswith("flea") else [],
-                           "frontend": "gpui" if ident == "flea" else None,
+                           "frontend": product_frontend(ident, binary),
                            "version_args": ["--version"], "expected_version": "B5_REQUIRED",
                            "latest_source": "B5_REQUIRED", "latest_checked_utc": "B5_REQUIRED",
                            "upstream_commit": None,
                            "config_seed": None, "setup_keys": [], "navigation_keys": ["ctrl", "l"]}
     entrants["flea-0.3.12"]["latest_source"] = "installed release comparison"
-    entrants["flea-0.3.12"]["expected_version"] = "0.3.12"
+    if entrants["flea-0.3.12"]["frontend"] == "qml":
+        entrants["flea-0.3.12"]["expected_version"] = "0.3.12"
     plan = {"runs": 3, "visual_timeout_s": 60, "warmup_s": 3,
                "cache_state": "fresh private thumbnail cache; filesystem page cache uncontrolled",
                "before_trial": [], "entrants": entrants, "method": METHOD}
@@ -395,9 +405,9 @@ def inventory(plan):
                     result[ident]["version"] == asset["expected_version"], "archive binary/version changed: " + ident)
         if spec.get("package"):
             require(result[ident]["sha256"] == spec["package"]["sha256"], "packaged binary changed: " + ident)
-        if ident == "flea":
+        if ident == "flea" or (path and product_frontend(ident, path) == "gpui"):
             gui = Path(path).resolve().with_name("flea-gui") if path else None
-            if not gui or not gui.is_file():
+            if ident == "flea" and (not gui or not gui.is_file()):
                 gui_path = shutil.which("flea-gui")
                 gui = Path(gui_path).resolve() if gui_path else None
             result[ident]["gui"] = {"binary": str(gui) if gui else None, "sha256": sha(gui) if gui else None}
@@ -569,14 +579,14 @@ def bind_products(plan, data, selected):
     identities = {}
     for ident in selected:
         item, settings = data["entrants"][ident], plan["entrants"][ident]
-        arm = {"entrant": "flea" if ident.startswith("flea") else ident,
-               "frontend": "gpui" if ident == "flea" else "qml"}
+        frontend = product_frontend(ident, item["binary"])
+        arm = {"entrant": "flea" if ident.startswith("flea") else ident, "frontend": frontend}
         if settings.get("archive"):
             arm.update(archive_id=ident, rival_manifest=plan["rival_inventory"]["path"])
         checked = product.identity(arm, [item["binary"], *settings["args"]])
         require(checked["binary"] == item["binary"] and checked["sha256"] == item["sha256"] and
                 checked["version"] == item["version"].splitlines()[0], "shared product identity differs: " + ident)
-        if ident == "flea":
+        if frontend == "gpui":
             require(checked.get("frontend") == "gpui" and checked.get("gui_sha256") == item["gui"]["sha256"],
                     "shared GPUI companion differs")
         if settings.get("archive"):
@@ -597,8 +607,9 @@ def run_trial(root, plan, spec, native, binaries):
     home = trial / "home"
     env = {k: v for k, v in native.ENV.items() if not k.startswith("FLEA_")}
     env["HOME"] = str(home)
-    if entrant["frontend"]:
-        env["FLEA_FRONTEND"] = entrant["frontend"]
+    frontend = binaries[spec["entrant"]]["product_identity"].get("frontend")
+    if frontend:
+        env["FLEA_FRONTEND"] = frontend
     if spec["entrant"].startswith("flea"):
         env["FLEA_BIN"] = binaries[spec["entrant"]]["binary"]
     for key, suffix in (("XDG_CONFIG_HOME", "config"), ("XDG_CACHE_HOME", "cache"),
@@ -610,7 +621,9 @@ def run_trial(root, plan, spec, native, binaries):
     if entrant["config_seed"]:
         copy_settings(entrant["config_seed"], trial / "config")
     env["GSETTINGS_BACKEND"] = "keyfile"
-    env["QML_DISK_CACHE_PATH"] = str(trial / "cache" / "qml")
+    env.pop("QML_DISK_CACHE_PATH", None)
+    if frontend == "qml":
+        env["QML_DISK_CACHE_PATH"] = str(trial / "cache" / "qml")
     group = AppGroup(spec["id"])
     proc, sampler, keys = None, None, None
     try:
@@ -844,7 +857,7 @@ def report(root):
                     product["version"] == item["version"].splitlines()[0], "shared product identity differs")
             require(isinstance(trial["argv"], list) and trial["argv"][:3] == ["dbus-run-session", "--", item["binary"]],
                     "trial launched the wrong product")
-            if spec["entrant"] == "flea":
+            if item.get("gui"):
                 require(product.get("frontend") == "gpui" and product.get("gui_sha256") == item["gui"]["sha256"],
                         "shared GPUI companion differs")
             if item["attestation"].get("archive"):

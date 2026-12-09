@@ -111,7 +111,8 @@ tool.write_json(complete / 'fixtures.json', {})
 products = {ident: {'binary': '/synthetic/' + ident, 'version': ident + ' 1.0', 'sha256': 'c' * 64,
                    'frontend': 'gpui' if ident == 'flea' else 'qml', 'gui_sha256': 'd' * 64}
             for ident in tool.IDS}
-entrants = {ident: dict(product, gui={'sha256': 'd' * 64}, attestation={}) for ident, product in products.items()}
+entrants = {ident: dict(product, attestation={}) for ident, product in products.items()}
+entrants['flea']['gui'] = {'sha256': 'd' * 64}
 tool.write_json(complete / 'manifest.json', {'plan': plan, 'harness_sha256': tool.sha(tool.__file__),
                 'entrants': entrants, 'product_helper_sha256': 'e' * 64,
                 'fixture_manifest_sha256': tool.sha(complete / 'fixtures.json'), 'latest_verified': True,

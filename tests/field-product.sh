@@ -45,7 +45,7 @@ gui.chmod(0o755)
 ctx = {'states': {}, 'out_dir': str(root)}
 arms = [{'id': name, 'entrant': 'flea', 'flea_bin': binary, 'frontend': frontend, 'view': 'grid'}
         for name, binary, frontend in [('fresh', fresh, 'gpui'), ('anchor', old, 'qml')]]
-with patch.dict(os.environ, {'FLEA_FRONTEND': 'gpui'}):
+with patch.dict(os.environ, {'FLEA_FRONTEND': 'gpui'}), patch.object(S, 'require_qs'):
     launches = [S.entrant_argv(arm, '/fixture with spaces', ctx) for arm in arms]
     for arm, (argv, env) in zip(arms, launches):
         assert argv == [arm['flea_bin'], '--gui', '/fixture with spaces']
@@ -54,11 +54,12 @@ with patch.dict(os.environ, {'FLEA_FRONTEND': 'gpui'}):
         assert S.entrant_spec(arm)['cls'] == S.FLEA_CLASS
         N.require_seeded_view(arm, env)
     assert launches[0][1]['XDG_STATE_HOME'] != launches[1][1]['XDG_STATE_HOME']
-    # The QML cache outlives the run's state, one per binary by its sha256.
-    for arm, (argv, env) in zip(arms, launches):
-        digest = hashlib.sha256(Path(arm['flea_bin']).read_bytes()).hexdigest()
-        assert env['QML_DISK_CACHE_PATH'] == str(root / 'harness-state/qmlcache' / digest), env
-        assert S.entrant_argv(arm, '/fixture', {'states': {}, 'out_dir': str(root)})[1]['QML_DISK_CACHE_PATH'] == env['QML_DISK_CACHE_PATH']
+    # Only the legacy arm persists a QML cache keyed by its binary.
+    assert 'QML_DISK_CACHE_PATH' not in launches[0][1]
+    cache = launches[1][1]['QML_DISK_CACHE_PATH']
+    digest = hashlib.sha256(Path(old).read_bytes()).hexdigest()
+    assert cache == str(root / 'harness-state/qmlcache' / digest)
+    assert S.entrant_argv(arms[1], '/fixture', {'states': {}, 'out_dir': str(root)})[1]['QML_DISK_CACHE_PATH'] == cache
     with patch.object(S.Product, 'output', wraps=S.Product.output) as observed:
         identities = {arm['id']: S.arm_identity(arm) for arm in arms}
     assert identities['fresh']['version'] == 'flea 0.4.0'
@@ -69,7 +70,7 @@ with patch.dict(os.environ, {'FLEA_FRONTEND': 'gpui'}):
     assert S.entrant_argv({'entrant': 'strata', 'strata_bin': old}, '/fixture', {})[0][0] == old
     assert I.external_clients([{'class': 'com.thisisgm.flea', 'pid': 7}, {'class': 'com.thisisgm.flea', 'pid': 8}], {7}) == [{'class': 'com.thisisgm.flea', 'pid': 8}]
 
-# The actual list adapter must discover the owned native instance, not invoke qs.
+# Legacy IPC discovery selects the owned instance of the requested QML tree.
 proc = type('Process', (), {'pid': os.getpid()})()
 with patch.dict(os.environ, {}, clear=True):
     assert I.Client(fresh).kind == 'gpui'
@@ -77,11 +78,11 @@ with patch.dict(os.environ, {}, clear=True):
 with patch.dict(os.environ, {'FLEA_FRONTEND': ''}, clear=True):
     assert I.Client(fresh).kind == 'gpui'
     assert I.Client('qs').kind == 'qml'
-client = I.Client(fresh, frontend='gpui')
+client = I.Client(old, frontend='qml')
 reply = 'Instance 9:\n  Process ID: 9\n  Config path: /fixture/ui/boot/shell.qml\n'
 with patch.object(I.subprocess, 'run', return_value=subprocess.CompletedProcess([], 0, stdout=reply)), patch.object(I.S, 'descendants', return_value={9}):
     assert I.qs_pid({'tree': '/fixture'}, proc, client) == 9
-assert client.environment({})['FLEA_IPC_KIND'] == 'gpui'
+assert client.environment({})['FLEA_IPC_KIND'] == 'qml'
 
 # Read the real entrant builder, including both Strata channels and the TUI anchor.
 text = Path('tools/flea-field-bench').read_text()
@@ -595,7 +596,8 @@ bindir.mkdir()
 base_env = dict(os.environ, FLEA_REPO=str(cand_tree), FLEA_BIN=str(cand), ANCHOR_REPO=str(anchor_tree),
                 ANCHOR_BIN=str(anchor), STRATA_BIN=stable['binary_path'], STRATA_NIGHTLY_BIN=nightly['binary_path'],
                 PATH=str(bindir) + ':' + os.environ['PATH'], MANIFEST_TOOL=MANIFEST)
-for key in ('FIELD_FRONTEND', 'FLEA_FRONTEND', 'B5_RIVAL_MANIFEST', 'FLEA_RIVAL_MANIFEST', 'FLEA_UI', 'ANCHOR_UI'):
+for key in ('FIELD_FRONTEND', 'FLEA_FRONTEND', 'B5_RIVAL_MANIFEST', 'FLEA_RIVAL_MANIFEST', 'FLEA_UI',
+            'ANCHOR_UI', 'ANCHOR_FRONTEND'):
     base_env.pop(key, None)
 FULL = 'flea|gui|flea-gui\nflea-anchor|gui|qs\nflea-tui-anchor|tui|flea\nstrata|gui|strata\nstrata-nightly|gui|strata\nxplr|tui|xplr\n'
 
@@ -637,6 +639,13 @@ controls = {
 for label, extra in controls.items():
     rows = extra.pop('rows', FULL)
     assert manifest('control', rows, **extra)[0].returncode != 0, 'accepted ' + label
+native_tree, native_bin = build('native-anchor', '0.4.3', ui=False, gui=b'GPUI anchor fixture')
+run, native = manifest('native-anchor', 'flea-anchor|gui|flea-gui\n', ANCHOR_BIN=str(native_bin),
+                       ANCHOR_REPO=str(native_tree))
+assert run.returncode == 0, run.stderr
+assert '- Flea binary identity: ' + str(native_bin.with_name('flea-gui')) in native.read_text()
+native_identity = json.loads(native.read_text().split('## Flea build identities', 1)[1].split('```json\n', 1)[1].splitlines()[0])
+assert native_identity['frontend'] == 'gpui' and native_identity['ui'] == 'absent'
 # A third front end is refused by the manifest itself, even on a roster with no Flea row to refuse it.
 gtk_run = manifest('gtk', 'xplr|tui|xplr\n', FIELD_FRONTEND='gtk')[0]
 assert gtk_run.returncode != 0 and 'front end must be gpui or qml' in gtk_run.stderr, gtk_run.stderr
