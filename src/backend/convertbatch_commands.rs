@@ -52,7 +52,7 @@ pub fn image_argv(inputs: &[PathBuf], output: &Path, strip: bool) -> Vec<String>
         ]);
     }
     if strip {
-        args.push("-strip".into());
+        args.extend(printconvert::MAGICK_STRIP.map(String::from));
     }
     // A suffix can silently fall back to the input codec when its encoder is missing.
     args.push(format!(

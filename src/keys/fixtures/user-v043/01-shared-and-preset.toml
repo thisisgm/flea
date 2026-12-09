@@ -1,0 +1,10 @@
+# mine
+[[ctrlshift]]
+key = "K"
+action = "example.checksums:sha256" # verify
+
+[[preset]]
+name = "vim"
+mods = "text"
+key = "Q"
+action = "toggleHidden"

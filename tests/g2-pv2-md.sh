@@ -17,6 +17,8 @@ isolated() {
 }
 isolated cargo test --locked -p flea --lib -- ui_logic_doc_preview::markdown
 isolated cargo test --locked -p flea-gui --test g2_pv2_md
+# The GPUI test scheduler finishes a timed block against a wake from another thread, under a watchdog.
+isolated cargo test --locked -p flea-gui --test gpui_scheduler_lock_order
 clippy_root=$(mktemp -d "$PWD/.superpowers/g2-pv2-md/clippy.XXXXXXXX")
 : > "$clippy_root/.flea-test-sandbox"
 tools/flea-clippy tools/clippy-baseline.txt "$clippy_root"

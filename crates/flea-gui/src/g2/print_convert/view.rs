@@ -209,7 +209,10 @@ fn convert(
             }
             let row = row.on_mouse_move(cx.listener(
                 move |view, event: &gpui::MouseMoveEvent, _, cx| {
-                    if view.model.editable() && view.pointer_position != Some(event.position) {
+                    if view.model.editable()
+                        && view.pointer_position != Some(event.position)
+                        && crate::list::hover_wash::HoverWash::on(cx)
+                    {
                         view.pointer_position = Some(event.position);
                         if let Some(Card::Convert(c)) = &mut view.model.card {
                             c.cursor = i;

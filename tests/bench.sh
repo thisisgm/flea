@@ -644,7 +644,7 @@ holds "and names the entrant's version line" "the manifest version line for entr
 # The EXIT trap on a clean run: every teardown step already ran once, so each helper stays 0 with nothing parked.
 cleanup_home="$scratch/cleanup-home"
 mkdir -p "$cleanup_home/.cache/flea" "$cleanup_home/.cache/thumbnails"
-cleanup_out=$((
+cleanup_out=$( (
   HOME="$cleanup_home"
   fail() { echo "refused: $*"; exit 3; }
   eval "$(sed -n '/^token_pids() {/,/^}/p' "$bench")"
@@ -659,13 +659,12 @@ cleanup_out=$((
   eval "$(sed -n '/^restore_thumbs() {/,/^}/p' "$bench")"
   eval "$(sed -n '/^restore_prefetch() {/,/^}/p' "$bench")"
   eval "$(sed -n '/^prefetch_keep() {/,/^}/p' "$bench")"
-  eval "$(sed -n '/^watch_kill() {/,/^}/p' "$bench")"
   eval "$(sed -n '/^safe_rm_tmpdir() {/,/^}/p' "$bench")"
   eval "$(sed -n '/^stop_warm_job() {/,/^}/p' "$bench")"
   eval "$(sed -n '/^bench_cleanup() {/,/^}/p' "$bench")"
   BENCH_TOKEN="bench-clean-$$-$RANDOM"
   SWEEP_TERM_POLLS=20 SWEEP_KILL_POLLS=20
-  KILL_TARGETS=() ENTRANTS=() WATCH_PIDS=()
+  KILL_TARGETS=() ENTRANTS=()
   ROWS_PID="" ENTRANT_LAUNCHED=yes RUN_CG="" ENTRANT_SCOPE=""
   BENCH_CG="$scratch/cg"
   THUMBS="$HOME/.cache/thumbnails" THUMBS_PARKED="$scratch/thumb-parked" THUMBS_PARKED_OK=no
@@ -697,7 +696,7 @@ cleanup_rc=$?
 check "a repeated teardown stays 0 and the clean-run trap exits 0" 0 "$cleanup_rc"
 
 # safe_rm_tmpdir removes only a directory this run made; symlink, foreign and missing markers refuse.
-tmpdir_out=$((
+tmpdir_out=$( (
   fail() { echo "refused: $*"; exit 3; }
   eval "$(sed -n '/^safe_rm_tmpdir() {/,/^}/p' "$bench")"
   eval "$(sed -n '/^materialize_tui_socket() {/,/^}/p' "$bench")"

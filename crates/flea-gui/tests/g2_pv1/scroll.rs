@@ -62,7 +62,7 @@ fn compare_wheel_scrolls_a_long_patch_and_the_listing_stays_still(cx: &mut TestA
     assert!(drawn(cx, "pv1-diff-40") && !drawn(cx, "pv1-diff-0"));
     assert_eq!(rect(cx, "pv1-diff-30").1, 102. + 30. * 22. - 660.);
     assert!(drawn(cx, "pv1-scroll-knob"));
-    // a wheel notch is 3 lines of 24 px times 4; far past the end it rests on the last row and the bottom margin
+    // A wheel notch moves three 22 px diff rows (66 px). A large delta clamps at the bottom margin.
     wheel(cx, card.center(), ScrollDelta::Lines(point(0., -300.)));
     let (_, y, _, h) = rect(cx, "pv1-diff-80");
     assert_eq!(y + h, 63. + 574. - 1. - 12.);
@@ -145,11 +145,11 @@ fn a_short_patch_takes_the_wheel_and_moves_nothing(cx: &mut TestAppContext) {
 fn the_text_card_scrolls_its_lines(cx: &mut TestAppContext) {
     let (cx, seen, _, _) = host(cx, long_text(&english()), Arm::Fix);
     let card = cx.debug_bounds("pv1-card").unwrap();
-    assert!(!drawn(cx, "pv1-line-40"));
+    assert!(!drawn(cx, "pv1-line-31"));
     wheel(cx, card.center(), ScrollDelta::Lines(point(0., -3.)));
-    // one notch is 288 px
-    assert_eq!(rect(cx, "pv1-line-20").1, 66. + 20. * 20. - 288.);
-    assert!(drawn(cx, "pv1-line-40") && drawn(cx, "pv1-scroll-knob"));
+    // One notch moves three 20 px text lines.
+    assert_eq!(rect(cx, "pv1-line-20").1, 66. + 20. * 20. - 60.);
+    assert!(drawn(cx, "pv1-line-31") && drawn(cx, "pv1-scroll-knob"));
     wheel(cx, card.center(), ScrollDelta::Lines(point(0., -300.)));
     // the last line rests 14 px over the card's inner bottom, PreviewText's margin
     let (_, y, _, h) = rect(cx, "pv1-line-99");

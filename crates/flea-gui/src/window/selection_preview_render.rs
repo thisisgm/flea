@@ -45,8 +45,9 @@ impl Render for SelectionPreview {
             .unwrap_or_default();
         let roles = crate::list::Palette::inherited(&window.text_style(), theme);
         let loading = self.loading();
+        let due = self.reveal(cx);
         self.loading_mark.show(
-            self.visible && (loading || self.drawn.is_none()),
+            due && self.visible && (loading || self.drawn.is_none()),
             theme.accent,
         );
         let ink = media_preview::ink::MediaInk::inherited(&window.text_style(), theme);

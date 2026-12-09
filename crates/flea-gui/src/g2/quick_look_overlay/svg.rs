@@ -168,10 +168,7 @@ impl QuickLook {
                 .and_then(|name| name.to_str())
                 .is_some_and(flea::ui_logic_preview_core::pixels::is_host_decoded);
         let epoch = self.raster_latest.load(Ordering::SeqCst);
-        let raster = self
-            .raster
-            .clone()
-            .unwrap_or_else(|| raster::for_path(&path, cx.svg_renderer()));
+        let raster = self.raster.clone();
         self.raster_in_flight = true;
         // The read, parse and raster run on the background executor, never in the frame that asked.
         let job = raster::Job {
@@ -187,7 +184,7 @@ impl QuickLook {
             }
             let identity = crate::preview_quality::reuse::file_identity(&job.path);
             let current = || job.latest.load(Ordering::SeqCst) == job.epoch;
-            let image = photo::decode_sharp(&job.path, job.size, &current);
+            let image = jail::decode(&job.path, job.size, jail::Mode::Sharp, &current);
             if !current() {
                 return (raster::RasterOutcome::Superseded, false);
             }
@@ -203,7 +200,7 @@ impl QuickLook {
                     (raster::RasterOutcome::Raster(image), true)
                 }
                 // A scaled-readable source may exceed the full decoder's bound or codec support.
-                Err(()) => (raster::run(&job), false),
+                Err(_) => (raster::run(&job), false),
             }
         });
         cx.spawn(async move |this, cx| {

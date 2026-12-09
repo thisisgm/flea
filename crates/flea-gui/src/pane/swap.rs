@@ -7,6 +7,7 @@ use std::{
     time::Duration,
 };
 
+mod landing;
 mod progress;
 pub use progress::{Clock, Progress};
 
@@ -100,6 +101,15 @@ impl Frames {
     }
 }
 
+/// A standing filter's numbered barrier: a same-folder listing commits only once the filter settled its numbering.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct FilterBarrier {
+    pub standing: bool,
+    pub settled: Option<usize>,
+    // When a filter that never answers stops holding the ready listing back.
+    pub until: u64,
+}
+
 // What answers an armed pair, set each time a listed line arms it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum Own {
@@ -119,6 +129,8 @@ pub struct Swap {
     pub pending: Option<Pending>,
     pub(crate) unheld_total: Option<usize>,
     pub(crate) unheld_own: Own,
+    // A complete unheld pair the filter barrier holds back until it settles that numbering.
+    pub(crate) unheld_ready: Option<(Held, Own)>,
     // The first-window count the committed listing asked for.
     pub(crate) listing_first: usize,
     // The search generation and first-window count its query sent, including walking reanswers.
@@ -128,12 +140,15 @@ pub struct Swap {
     pub session: Session,
     pub holding: bool,
     pub fell_back: bool,
+    /// The fallen-back mark and caption may draw: the listing has been out `delay::SHOW_AFTER_MS`.
+    pub revealed: bool,
     pub since: u64,
     pub mark_since: Option<u64>,
     pub(crate) observed: Rc<RefCell<super::presentation::Observed>>,
     pub counters: Counters,
     pub frames: Rc<Frames>,
     pub mark: Rc<crate::feedback::spinner::Crawl>,
+    pub(crate) filter: FilterBarrier,
     pub input_at: u64,
     pub rows_at: u64,
 }
@@ -177,10 +192,13 @@ impl Swap {
             self.counters.holds += 1;
         }
         self.fell_back = false;
+        // Only a superseded busy wait is still revealed here; its mark already drew, so the next wait shows it at its cap.
+        self.revealed &= self.busy();
         self.since = now;
         self.input_at = now;
         self.rows_at = 0;
         self.unheld_total = None;
+        self.unheld_ready = None;
         self.sorts_out.clear();
         self.pending = Some(Pending {
             path,
@@ -225,6 +243,19 @@ impl Swap {
         self.fell_back = true;
         self.counters.last_ms = now.saturating_sub(self.since);
         self.counters.last_end = "expired";
+        true
+    }
+
+    /// A fallen-back listing still out `delay::SHOW_AFTER_MS` after its request may draw its mark; true only when that changes.
+    pub fn reveal(&mut self, now: u64) -> bool {
+        if self.revealed
+            || !self.fell_back
+            || !self.busy()
+            || !crate::feedback::delay::due(self.since, now)
+        {
+            return false;
+        }
+        self.revealed = true;
         true
     }
 
@@ -275,7 +306,8 @@ impl Swap {
             return Some(Duration::from_millis(self.show_left(now)));
         }
         let at = if self.fell_back {
-            pending.parked_until?
+            let reveal = (!self.revealed).then(|| crate::feedback::delay::due_at(self.since));
+            pending.parked_until.into_iter().chain(reveal).min()?
         } else {
             self.since.saturating_add(CAP_MS)
         };
@@ -288,6 +320,7 @@ impl Swap {
         }
         self.pending = None;
         self.unheld_total = None;
+        self.unheld_ready = None;
         self.sorts_out.clear();
         // The trace measures the hold, which already ended when its cap expired.
         if !self.fell_back {
@@ -296,77 +329,7 @@ impl Swap {
         }
         self.holding = false;
         self.fell_back = false;
+        self.revealed = false;
         self.mark_shown(false, now);
-    }
-}
-
-impl super::Pane {
-    // A live search re-answer keeps the cursor's file, as PaneSwap.qml does; any other landing starts at the window.
-    pub(crate) fn landing_cursor(
-        &self,
-        pending: &Pending,
-        held: &crate::list::pane::Held,
-    ) -> usize {
-        if pending.options.in_place {
-            return pending
-                .options
-                .restore_name
-                .as_ref()
-                .and_then(|name| held.rows.iter().position(|row| &row.name == name))
-                .map(|at| held.index_at(at))
-                .unwrap_or(self.cursor)
-                .min(held.total.saturating_sub(1));
-        }
-        let reanswer = pending.options.search
-            && self.state.search
-            && self.path() == pending.path
-            && self.state.query == pending.options.kept_query;
-        let kept = reanswer.then(|| self.held.row(self.cursor)).flatten();
-        flea::ui_logic_file_search::Session::kept_index(
-            kept.map(|row| row.name.as_str()),
-            held.rows.iter().map(|row| row.name.as_str()),
-            held.start,
-        )
-    }
-
-    pub fn receive_session(
-        &mut self,
-        reply: flea::protocol::Reply,
-        generation: usize,
-        now: u64,
-    ) -> Result<bool, String> {
-        if self.swap.session.drops(generation) {
-            return Ok(false);
-        }
-        if generation == 0 {
-            return self.receive_at(reply, now);
-        }
-        if let flea::protocol::Reply::Listed { path, total } = &reply {
-            if self.busy() {
-                return Ok(false);
-            }
-            self.swap.unheld_total = None;
-            self.swap.pending = Some(Pending {
-                path: path.clone(),
-                total: Some(*total),
-                first: self
-                    .swap
-                    .search_first
-                    .filter(|(sent, _)| *sent == generation)
-                    .map_or_else(|| self.first_count(), |(_, first)| first),
-                ready: None,
-                following: None,
-                parked_until: None,
-                retained_start: None,
-                retained_cursor: None,
-                options: Options {
-                    search: true,
-                    kept_query: self.swap.session.query.clone(),
-                    ..Options::default()
-                },
-            });
-            return Ok(false);
-        }
-        self.receive_at(reply, now)
     }
 }

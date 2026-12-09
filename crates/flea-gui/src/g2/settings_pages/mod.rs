@@ -16,6 +16,8 @@ mod geometry_tests;
 pub(crate) mod glyphs;
 pub(crate) mod hint_bidi;
 #[cfg(test)]
+mod hover_tests;
+#[cfg(test)]
 mod ime_tests;
 pub(crate) mod input;
 mod input_host;

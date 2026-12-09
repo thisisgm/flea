@@ -95,6 +95,7 @@ impl Element for Viewport {
     ) -> Hitbox {
         let host = seam::Host {
             focused: self.host.focused && window.is_window_active(),
+            animations: self.host.animations && !cx.reduce_motion(),
             ..self.host
         };
         let theme = cx

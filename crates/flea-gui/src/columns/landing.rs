@@ -6,6 +6,8 @@ use std::{
     collections::{hash_map::Entry, HashMap},
     rc::Rc,
 };
+#[path = "landing_reveal.rs"]
+mod reveal;
 
 /// One incoming ancestor slot's stand-in: the rows the slot drew before, until its own reply or the cap.
 #[derive(Clone, Debug, PartialEq)]
@@ -25,6 +27,8 @@ struct State {
     minimum: bool,
     started_at: u64,
     mark_since: u64,
+    reveal_from: u64,
+    revealed: bool,
 }
 
 impl State {
@@ -86,6 +90,7 @@ impl Landing {
         let here = lens.here;
         let mut next = HashMap::new();
         let mut inherited = 0;
+        let mut reveal_from = now;
         if let Some(carry) = carry {
             for (path, from) in asks
                 .iter()
@@ -103,6 +108,7 @@ impl Landing {
                 let since = which
                     .filter(|_| reading)
                     .and_then(|which| self.state(which)?.held.get(from.as_str())?.shown_at);
+                reveal_from = reveal_from.min(self.reveal_from(which, reading, now));
                 next.insert(
                     path.clone(),
                     Stand {
@@ -136,6 +142,8 @@ impl Landing {
             minimum: inherited > 0 && inherited + MIN_SHOW_MS > now,
             started_at: now,
             mark_since: inherited,
+            reveal_from,
+            revealed: crate::feedback::delay::due(reveal_from, now),
         };
         self.version += 1;
     }
@@ -157,6 +165,7 @@ impl Landing {
             target: here.to_owned(),
             held: out.iter().map(|path| (path.clone(), stand())).collect(),
             started_at: now,
+            reveal_from: now,
             ..State::default()
         };
         self.version += 1;
@@ -358,12 +367,14 @@ impl Landing {
         if self.minimum_deadline().is_some_and(|at| at <= now) {
             self.release_minimum(now);
         }
+        self.reveal(now);
     }
 
     pub fn next_deadline(&self) -> Option<u64> {
         self.cap_deadline()
             .into_iter()
             .chain(self.minimum_deadline())
+            .chain(self.reveal_deadline())
             .min()
     }
 }

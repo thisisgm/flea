@@ -30,6 +30,7 @@ fn op4_pointer_hover_after_a_chord_leaves_the_body_scroll_alone(cx: &mut TestApp
         )
     });
     vcx.simulate_resize(gpui::size(gpui::px(800.), gpui::px(400.)));
+    vcx.update(|_, cx| cx.set_global(crate::list::hover_wash::HoverWash(true)));
     view.update_in(vcx, |view, window, cx| {
         assert!(view.open(
             Action::Convert,

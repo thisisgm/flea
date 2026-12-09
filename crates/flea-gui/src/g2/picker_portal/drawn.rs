@@ -80,7 +80,7 @@ impl Drawn {
 
     // Only these reads wait for a painted frame.
     pub(super) fn reads_frame(request: &Request) -> bool {
-        matches!(request, Request::Call { target, function, .. } if target == "fleapicker" && matches!(function.as_str(), "snapshot" | "controls" | "rowCentre" | "cohesionControls" | "saveState" | "pathBarOpen"))
+        matches!(request, Request::Call { target, function, .. } if target == "fleapicker" && matches!(function.as_str(), "snapshot" | "controls" | "rowCentre" | "cohesionControls" | "saveState" | "pathBarOpen" | "crumbCentre"))
     }
 
     // Runs `answer` after the next frame whose probes have all recorded.

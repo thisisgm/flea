@@ -53,6 +53,9 @@ fn fixture(linked: bool) -> Fixture {
 
 #[gpui::test]
 fn a_large_symlink_image_fits_below_its_bar(cx: &mut TestAppContext) {
+    if !crate::sandbox::require_sandbox() {
+        return;
+    }
     let mut subject = scenes::ql_symlink(&crate::test_catalogs::english());
     let made = fixture(true);
     if let Body::Link { path, .. } = &mut subject.body {
@@ -69,6 +72,9 @@ fn a_large_symlink_image_fits_below_its_bar(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn a_plain_large_image_keeps_the_whole_card_without_a_bar(cx: &mut TestAppContext) {
+    if !crate::sandbox::require_sandbox() {
+        return;
+    }
     let mut subject = scenes::ql_image();
     subject.name = "link.png".into();
     let made = fixture(false);

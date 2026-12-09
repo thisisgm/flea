@@ -311,7 +311,9 @@ fn mac_modifier_chords_and_default_redo() {
     key("mac", "Z", "", SUPER | SHIFT, "redo");
     key("default", "Z", "", CTRL_SHIFT, "redo");
     key("mac", "A", "", SUPER, "selectAll");
-    key("mac", "I", "", SUPER, "properties");
+    // Omarchy binds SUPER+I, so Get info reads Cmd as Ctrl.
+    key("mac", "I", "", CTRL, "properties");
+    key("mac", "I", "", SUPER, "");
     key("mac", "BracketLeft", "", SUPER, "historyBack");
     key("mac", "BracketRight", "", SUPER, "historyForward");
     key("mac", "Period", ".", SUPER | SHIFT, "toggleHidden");

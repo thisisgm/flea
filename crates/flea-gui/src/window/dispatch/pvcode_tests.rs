@@ -76,18 +76,27 @@ fn pvcode_quick_look_wheel_reveals_then_retires_the_scroll_thumb(cx: &mut TestAp
         "no thumb at rest"
     );
     let at = cx.debug_bounds("pv1-doc").unwrap().center();
-    for _ in 0..6 {
+    cx.simulate_event(ScrollWheelEvent {
+        position: at,
+        delta: ScrollDelta::Pixels(point(px(0.), px(-5.25))),
+        ..Default::default()
+    });
+    assert_eq!(cx.read(|cx| code.read(cx).offset), 5.25);
+    let mut top = 0;
+    for lines in [crate::input::WHEEL_LINES, 5] {
         cx.simulate_event(ScrollWheelEvent {
             position: at,
-            delta: ScrollDelta::Lines(point(0., -3.)),
+            delta: ScrollDelta::Lines(point(0., -(lines as f32))),
             ..Default::default()
         });
+        top += lines as usize;
+        assert_eq!(
+            cx.read(|cx| (code.read(cx).top, code.read(cx).offset)),
+            (top, 5.25),
+            "one wheel detent at {lines} lines per click"
+        );
     }
     super::preview_tests::draw(cx);
-    assert!(
-        cx.read(|cx| code.read(cx).top > 0),
-        "wheel reaches the mounted code view"
-    );
     assert!(
         cx.debug_bounds("pv1-scroll-knob").is_some(),
         "wheel reveals the code scroll thumb"
@@ -114,6 +123,9 @@ fn pvcode_quick_look_wheel_reveals_then_retires_the_scroll_thumb(cx: &mut TestAp
         "leaving the code clears hover"
     );
 }
+
+#[path = "pvcode_wheel_tests.rs"]
+mod wheel;
 
 // EY-428: at a Quick Look text's end the last line keeps the top pad below it, and the thumb ends where the lines do.
 #[gpui::test]

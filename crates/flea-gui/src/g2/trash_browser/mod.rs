@@ -58,6 +58,9 @@ mod trash_tab_tests;
 mod join_atomic_tests;
 
 #[cfg(test)]
+mod join_delay_tests;
+
+#[cfg(test)]
 mod gcomp_join_tests;
 
 #[cfg(test)]

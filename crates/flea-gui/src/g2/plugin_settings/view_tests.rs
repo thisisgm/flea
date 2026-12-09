@@ -236,3 +236,49 @@ fn vf4_r1_localsend_mark_fills_its_disc_inside_the_dashed_ring() {
     assert_eq!(alpha(7.3), 0, "the disc carries no stroke past r 6.62");
     assert!(alpha(11.2) > 100, "the dashed ring at r 11.18 stays");
 }
+
+#[gpui::test]
+fn plugin_rows_wash_under_a_resting_pointer_only_with_highlight_on_hover(cx: &mut TestAppContext) {
+    let (entity, _, _, cx) = pane(cx);
+    draw(cx);
+    cx.update(|_, cx| entity.update(cx, |pane, cx| pane.receive(&listing(1, builtins("{}")), cx)));
+    draw(cx);
+    let id = cx.update(|_, cx| {
+        let page = entity.read(cx).page();
+        page.rows()
+            .iter()
+            .enumerate()
+            .filter(|(index, row)| {
+                Some(*index) != page.cursor()
+                    && matches!(
+                        row,
+                        flea::ui_logic_plugin_settings::pages::Row::Plugin { .. }
+                    )
+            })
+            .map(|(_, row)| row.id().to_owned())
+            .next_back()
+            .expect("a plugin row away from the cursor")
+    });
+    let row = cx
+        .update(|_, cx| entity.read(cx).probe.bounds(&format!("row:{id}")))
+        .expect("the plugin row is drawn");
+    let hover = tokens().hover();
+    for on in [false, true, false] {
+        cx.update(|_, cx| cx.set_global(crate::list::hover_wash::HoverWash(on)));
+        cx.simulate_mouse_move(row.center(), None, Modifiers::none());
+        let washed = cx.update(|window, cx| {
+            window.refresh();
+            window.draw(cx).clear(cx);
+            let scale = window.scale_factor();
+            window.painted_quads().iter().any(|quad| {
+                (quad.bounds.top().0 / scale - f32::from(row.top())).abs() < 0.5
+                    && (quad.bounds.size.height.0 / scale - f32::from(row.size.height)).abs() < 0.5
+                    && quad.background.as_solid() == Some(hover)
+            })
+        });
+        assert_eq!(
+            washed, on,
+            "Highlight on hover={on}: the {id} row under the pointer washes only when on"
+        );
+    }
+}

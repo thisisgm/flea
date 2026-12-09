@@ -25,6 +25,8 @@ ShellRoot {
     readonly property int watchdogMs: 25000
     // A step that holds nothing still waits this long after its rest, which outlasts the unit timer.
     readonly property int nothingMs: 3000
+    // A held unit lands in 20 to 50 ms on an idle host, near the product's 66 ms cap, so a loaded CI host stretches it; tests/quicklook-hold.qml pins the cap itself.
+    readonly property int capBoundMs: 2000
 
     property int stage: 0
     property int step: -1
@@ -62,6 +64,20 @@ ShellRoot {
         return null
     }
     function warm() { return body.item ? root.find(body.item, "QuickLookWarm") : null }
+    // Quick Look's reveal cap, found again when the first Space builds Quick Look.
+    readonly property var capTimer: {
+        var kids = root.pv() ? root.pv().resources : []
+        for (var i = 0; i < kids.length; i++)
+            if (kids[i].objectName === "revealCap") return kids[i]
+        return null
+    }
+    // Restarts the cap at capBoundMs the moment it arms, inside the key, so only a source slower than that, not a busy host, draws the loading frame.
+    Connections {
+        target: root.capTimer
+        function onRunningChanged() {
+            if (root.capTimer.running && root.capTimer.interval !== root.capBoundMs) root.capTimer.interval = root.capBoundMs
+        }
+    }
     // A fresh blocking FileView per read: reload() on one view answers the previous read.
     function proc(path) {
         var f = Qt.createQmlObject('import Quickshell.Io\nFileView { blockLoading: true }', root, "read.qml")
@@ -193,7 +209,7 @@ ShellRoot {
         if (!root.unitsAtKey.preview || !root.unitsAtKey.swap || !root.unitsAtKey.kind)
             root.fail("a unit was not Component.Ready before the Space: preview=" + root.unitsAtKey.preview + " swap=" + root.unitsAtKey.swap + " kind=" + root.unitsAtKey.kind)
         root.startOpen()
-        root.log("KEYRETURNED " + root.leg + " active=" + (root.pv() !== null && root.pv().active) + " keyMs=" + (Date.now() - root.keyAt))
+        root.log("KEYRETURNED " + root.leg + " active=" + (root.pv() !== null && root.pv().active) + " keyMs=" + (Date.now() - root.keyAt) + " capMs=" + (root.capTimer ? root.capTimer.interval : "none"))
         if (root.pv() === null || !root.pv().active) root.fail("Space returned without Quick Look open")
     }
 
@@ -204,6 +220,7 @@ ShellRoot {
         var cold = root.opened === 1
         root.log("CAP " + root.leg + " open=" + root.opened + (cold ? " cold" : " warm") + " seq=" + (cap ? cap.seq : "none") + " shownSeq=" + state.shownSeq + " caps=" + state.revealCaps + " early=" + state.revealedEarly)
         if (!cap) { root.fail("open " + root.opened + " never started the reveal cap"); return }
+        if (root.capTimer === null || root.capTimer.interval !== root.capBoundMs) root.fail("open " + root.opened + " ran the reveal cap unstretched at " + (root.capTimer ? root.capTimer.interval : "none") + " ms")
         if (cold && cap.seq < state.shownSeq) root.fail("a kind's first build was inside the reveal cap: it armed at " + cap.seq + ", before show() returned at " + state.shownSeq)
         if (!cold && cap.seq > state.shownSeq) root.fail("a warm open's reveal cap armed at " + cap.seq + ", after show() returned at " + state.shownSeq + ", not from the key")
         if (!cold && cap.seq <= root.firstCapSeq) root.fail("the second open read the first open's cap stamp " + cap.seq)

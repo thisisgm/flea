@@ -110,11 +110,7 @@ fn u26_dual_activation_uses_the_existing_fallback_and_shows_a_stopped_secondary(
         entity.update(cx, |shell, cx| {
             shell.panes[1] = Some(PaneHost::new("/right".into(), None, 620., &shell.locale));
             shell.set_view(View::Dual, window, cx);
-            shell.panes[1]
-                .as_mut()
-                .unwrap()
-                .pane
-                .tick(crate::pane::swap::CAP_MS);
+            shell.panes[1].as_mut().unwrap().pane.fall_back_revealed(0);
             shell.settle_dual(window, cx);
             assert_eq!(shell.view, View::Dual);
             assert!(shell.mark_drawn(1));

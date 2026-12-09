@@ -4,7 +4,7 @@ use crate::backend::searchwalkhold::wait_walk_landed;
 #[test]
 fn search_fix4_landing_wait_consumes_the_final_wake_after_queued_progress() {
     let root = TestDir::new("walk-queued-progress");
-    root.file("alpha.txt", "a");
+    root.isolated_file("alpha.txt", "a");
     let (tx, rx) = crate::backend::events::channel();
     tx.send(crate::backend::events::Event::SearchWalked).unwrap();
     let scope = root.path().to_str().unwrap();
@@ -25,13 +25,13 @@ use std::time::Duration;
 fn fixture(tag: &str) -> TestDir {
     let d = TestDir::new(tag);
     for i in 0..30 {
-        d.file(&format!("bench-{:02}.txt", i), "");
+        d.isolated_file(&format!("bench-{:02}.txt", i), "");
     }
     for i in 0..10 {
         d.dir(&format!("d{}", i));
     }
     for i in 0..30 {
-        d.file(&format!("other-{:02}.txt", i), "");
+        d.isolated_file(&format!("other-{:02}.txt", i), "");
     }
     d
 }
@@ -156,7 +156,7 @@ fn search_memtime_watch_registration_has_no_mount_proportional_allocations() {
     *probes.watch.lock().unwrap() = Some(Arc::clone(&watch.core));
     let index = Mutex::new(Index::new());
     let (opened, allocations) = count_allocations(|| {
-        open_directory(&index, d.path(), &child, None, false, Some(&body), &reader, &probes)
+        open_directory(&index, d.path(), &child, None, false, true, &reader, &probes, || {})
     });
     assert!(opened.is_some());
     eprintln!("SEARCH_WALK_MOUNT_ALLOCATIONS mounts={} allocations={allocations}", UNRELATED_MOUNTS + 1);

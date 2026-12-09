@@ -6,7 +6,7 @@ fn next(worker: &Worker) -> Update {
     let until = Instant::now() + Duration::from_secs(5);
     loop {
         if let Ok(update) = worker.updates.try_recv() {
-            if !matches!(update, Update::Corner(_)) {
+            if !matches!(update, Update::Compositor(_)) {
                 return update;
             }
         }
@@ -35,7 +35,7 @@ fn fxuish2b_live_store_removal_reports_once_and_distinct_bad_bytes_report_then_r
     while Instant::now() < until {
         if let Ok(update) = worker.updates.try_recv() {
             assert!(
-                matches!(update, Update::Corner(_)),
+                matches!(update, Update::Compositor(_)),
                 "one missing store must report only once"
             );
         }

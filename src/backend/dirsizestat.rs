@@ -76,7 +76,7 @@ pub(super) fn probe(path: &Path, sync: bool) -> Option<Entry> {
     Some(entry)
 }
 
-pub(super) fn of(dir: &File) -> Option<Entry> {
+pub(in crate::backend) fn of(dir: &File) -> Option<Entry> {
     let entry = query(dir.as_raw_fd(), c"", AT_EMPTY_PATH | AT_STATX_DONT_SYNC)?;
     #[cfg(test)]
     let entry = fake::apply_held(dir, entry);

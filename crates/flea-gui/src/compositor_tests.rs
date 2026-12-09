@@ -74,13 +74,13 @@ impl Drop for Fixture {
 fn from_command(answer: &str, status: u8) -> f32 {
     let root = Fixture::new();
     root.answer(answer);
-    read(&mut Command::new(root.command(status)))
+    read(&root.command(status)).corner
 }
 
 #[test]
 fn m9_corner_missing_hyprctl_is_square() {
     let root = Fixture::new();
-    assert_eq!(read(&mut Command::new(root.0.join("missing-hyprctl"))), 0.);
+    assert_eq!(read(&root.0.join("missing-hyprctl")).corner, 0.);
 }
 
 #[test]
@@ -147,7 +147,7 @@ fn m9_corner_socket_loss_returns_to_square_and_drop_closes_reader() {
     let listener = UnixListener::bind(&socket).unwrap();
     let (send, updates) = mpsc::channel();
     let service = Service::at(Some(socket.clone()), root.command(0), move |value| {
-        send.send(value).is_ok()
+        send.send(value.corner).is_ok()
     })
     .unwrap();
     let (stream, _) = listener.accept().unwrap();
@@ -157,7 +157,7 @@ fn m9_corner_socket_loss_returns_to_square_and_drop_closes_reader() {
     drop(service);
     let (send, updates) = mpsc::channel();
     let service = Service::at(Some(socket), root.command(0), move |value| {
-        send.send(value).is_ok()
+        send.send(value.corner).is_ok()
     })
     .unwrap();
     let (mut stream, _) = listener.accept().unwrap();
@@ -196,7 +196,7 @@ fn m9_corner_non_utf8_event_does_not_lose_reload() {
     let listener = UnixListener::bind(&socket).unwrap();
     let (send, updates) = mpsc::channel();
     let _service = Service::at(Some(socket), root.command(0), move |value| {
-        send.send(value).is_ok()
+        send.send(value.corner).is_ok()
     })
     .unwrap();
     let mut stream = accept(&listener);
@@ -224,7 +224,7 @@ fn m9_corner_missing_and_lost_socket_reconnects_and_rereads() {
     let socket = root.socket();
     let (send, updates) = mpsc::channel();
     let service = Service::at(Some(socket.clone()), root.command(0), move |value| {
-        send.send(value).is_ok()
+        send.send(value.corner).is_ok()
     })
     .unwrap();
     assert_eq!(updates.recv_timeout(Duration::from_secs(5)).unwrap(), 0.);
@@ -259,7 +259,7 @@ fn m9_corner_reload_buffered_after_drop_is_ignored() {
     let mut calls = 0;
     let service = Service::at(Some(socket), root.command(0), move |value| {
         calls += 1;
-        let sent = send.send(value).is_ok();
+        let sent = send.send(value.corner).is_ok();
         // The first reload holds the reader until the service is dropped.
         if calls == 2 {
             let _ = opened.recv();
@@ -279,5 +279,36 @@ fn m9_corner_reload_buffered_after_drop_is_ignored() {
         updates.recv_timeout(Duration::from_secs(5)),
         Err(mpsc::RecvTimeoutError::Disconnected),
         "a reload read after Drop must not publish"
+    );
+}
+
+fn animations_from(answer: &str, status: u8) -> bool {
+    let root = Fixture::new();
+    root.answer(answer);
+    read(&root.command(status)).animations
+}
+
+#[test]
+fn hyprland_animations_off_is_read_and_anything_unreadable_keeps_motion() {
+    assert!(!animations_from(
+        r#"{"option": "animations:enabled", "bool": false, "set": true }"#,
+        0
+    ));
+    assert!(animations_from(
+        r#"{"option": "animations:enabled", "bool": true, "set": true }"#,
+        0
+    ));
+    assert!(animations_from(
+        r#"{"option": "animations:enabled", "bool": false, "set": true }"#,
+        1
+    ));
+    assert!(animations_from("garbage", 0));
+    assert!(animations_from(r#"{"int":8}"#, 0));
+    assert_eq!(
+        UNREAD,
+        Reading {
+            corner: CORNER_DEFAULT,
+            animations: true
+        }
     );
 }

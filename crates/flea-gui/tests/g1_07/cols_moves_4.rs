@@ -3,6 +3,7 @@ use super::check::Checks;
 use super::cols_moves::{answered, Sim};
 use super::cols_moves_2::{denied, BASE, ELSEWHERE, ELSEWHERE_RAIL, FIXTURE, GROUP, OTHER};
 use flea_gui::columns::{geometry::Slot, TrackState};
+use flea_gui::feedback::delay;
 use flea_gui::pane::swap::{CAP_MS, MIN_SHOW_MS};
 use std::rc::Rc;
 
@@ -125,7 +126,7 @@ fn supersede(c: &mut Checks, sim: &mut Sim) {
     );
 }
 
-/// timedFallback(): the cap turns held rows into the reading tile, and a reply inside its minimum stays covered.
+/// timedFallback(): the cap clears held rows, the reveal draws the reading tile, and a reply inside its minimum stays covered.
 fn timed_fallback(c: &mut Checks, sim: &mut Sim) {
     sim.freeze_peeks = true;
     let began = sim.now;
@@ -139,20 +140,34 @@ fn timed_fallback(c: &mut Checks, sim: &mut Sim) {
         "pending ancestor starts with held rows",
         parent.is_some_and(|view| view.path == ELSEWHERE) && !sim.rows_for(ELSEWHERE).is_empty(),
     );
-    // The probe hides the column here; a track has no hidden state, so its tile counts as shown when the cap draws it.
+    // The probe hides the column here; a track has no hidden state, so its tile counts as shown when the reveal draws it.
     sim.advance_to(began + CAP_MS + 35);
     c.ok(
         246,
         "real cap timer replaces held rows with reading",
         sim.loading(ELSEWHERE) && sim.rows_for(ELSEWHERE).is_empty(),
     );
+    // The GPUI tile holds its mark until the landing has waited delay::SHOW_AFTER_MS; the QML probe drew it at the cap.
+    let reveal = began + delay::SHOW_AFTER_MS;
+    c.ok(
+        248,
+        "the cap holds the LoadingState back until the reveal",
+        !parent_reads(sim) && sim.area.landing.minimum_deadline().is_none(),
+    );
+    sim.advance_to(reveal - 1);
+    c.ok(
+        248,
+        "no LoadingState one millisecond before the reveal",
+        !parent_reads(sim),
+    );
+    sim.advance_to(reveal);
     c.eq(
         248,
-        "cap builds the LoadingState",
+        "reveal builds the LoadingState",
         sim.track(Slot::Parent).map(|view| view.state),
         Some(TrackState::Loading),
     );
-    let shown_at = began + CAP_MS;
+    let shown_at = reveal;
     c.eq(
         252,
         "LoadingState reports when its mark is shown",
@@ -191,11 +206,18 @@ fn loading_supersede(c: &mut Checks, sim: &mut Sim) {
         Sim::settled,
     );
     sim.freeze_peeks = true;
+    let began = sim.now;
     sim.open(ELSEWHERE_RAIL, "");
     until(c, sim, "ancestor's real cap shows reading", |s| {
         !s.pane.in_flight && parent_reads(s)
     });
     let appeared_at = sim.now;
+    c.eq(
+        273,
+        "the reading tile first shows at the reveal, not the cap",
+        appeared_at,
+        began + delay::SHOW_AFTER_MS,
+    );
     sim.open(OTHER, "");
     c.ok(
         278,
@@ -304,5 +326,42 @@ fn a_landing_holds_supersedes_and_releases_its_ancestors() {
     no_carry(&mut c, &mut sim);
     // The control log line and the chain from one control to the next are this test's own steps.
     c.covers(&[195, 231, 243, 259, 286, 298]);
+    c.finish();
+}
+
+#[test]
+fn a_reply_between_the_cap_and_the_reveal_never_draws_the_reading_tile() {
+    let mut c = Checks::new(SOURCE);
+    let mut sim = after_arrow(&mut c);
+    sim.open(BASE, "");
+    sim.settle(&mut c, "refresh", 5, 0);
+    sim.freeze_peeks = true;
+    let began = sim.now;
+    sim.open(ELSEWHERE_RAIL, "");
+    until(&mut c, &mut sim, "early reply landing lands", |s| {
+        s.landed_at(ELSEWHERE_RAIL)
+    });
+    sim.advance_to(began + CAP_MS + 35);
+    c.ok(
+        246,
+        "the cap clears held rows before the early reply",
+        sim.loading(ELSEWHERE) && sim.rows_for(ELSEWHERE).is_empty() && !parent_reads(&sim),
+    );
+    let reveal = began + delay::SHOW_AFTER_MS;
+    sim.freeze_peeks = false;
+    let now = sim.now;
+    sim.advance_to(now);
+    c.ok(
+        254,
+        "a reply before the reveal releases at once with no tile and no minimum",
+        sim.now < reveal
+            && answered(&sim.area, &sim.pane, ELSEWHERE)
+            && !sim.waiting(ELSEWHERE)
+            && !parent_reads(&sim)
+            && sim.area.landing.minimum_deadline().is_none()
+            && !sim.rows_for(ELSEWHERE).is_empty(),
+    );
+    sim.advance_to(reveal);
+    c.ok(254, "the reveal draws no late tile", !parent_reads(&sim));
     c.finish();
 }

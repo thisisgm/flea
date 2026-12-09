@@ -1,5 +1,5 @@
 // The Wayland wire: header word 1 is the object id, word 2 is (size << 16) | opcode with the header counted.
-use crate::backend::fdpass;
+use crate::fdpass;
 use std::collections::VecDeque;
 use std::os::fd::{AsRawFd, OwnedFd, RawFd};
 use std::os::raw::c_int;

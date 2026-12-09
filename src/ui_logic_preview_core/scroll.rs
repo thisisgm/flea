@@ -1,6 +1,6 @@
 // Quick Look's text and diff scrolling: Scroll.js's wheel arithmetic and overlay scroller over one viewport.
 
-// One notch is the platform's lines times notchPx times the multiplier (Theme.scroll, PR 16's pair).
+// Panning uses the list's distance per wheel line (Theme.scroll, PR 16's pair).
 pub const NOTCH_PX: f64 = 24.0;
 pub const MULTIPLIER: f64 = 4.0;
 // Touchpad pixels move at GTK4's 2.5 gain, Finder's feel (decided 2026-10-01).
@@ -34,10 +34,10 @@ pub enum Delta {
     Pixels(f64),
 }
 
-// The travel toward the start one event asks for.
-pub fn distance(delta: Delta) -> f64 {
+// Wheel lines use the view's step. Touchpad strokes keep their existing gain.
+pub fn distance(delta: Delta, pixels_per_line: f64) -> f64 {
     match delta {
-        Delta::Lines(lines) => lines * NOTCH_PX * MULTIPLIER,
+        Delta::Lines(lines) => lines * pixels_per_line,
         Delta::Pixels(pixels) => pixels * TOUCH_GAIN,
     }
 }
@@ -48,7 +48,9 @@ pub fn range(content: f64, viewport: f64) -> f64 { (content - viewport.max(0.0))
 pub fn bounded(at: f64, content: f64, viewport: f64) -> f64 { at.clamp(0.0, range(content, viewport)) }
 
 // Where one wheel event leaves the view.
-pub fn scrolled(at: f64, delta: Delta, content: f64, viewport: f64) -> f64 { bounded(at - distance(delta), content, viewport) }
+pub fn scrolled(at: f64, delta: Delta, pixels_per_line: f64, content: f64, viewport: f64) -> f64 {
+    bounded(at - distance(delta, pixels_per_line), content, viewport)
+}
 
 pub fn overflows(content: f64, viewport: f64) -> bool { range(content, viewport) > OVERFLOW_PX }
 

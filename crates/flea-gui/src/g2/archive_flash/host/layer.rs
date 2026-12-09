@@ -261,7 +261,7 @@ impl Shell {
         let now = cx.background_executor().now();
         let reduced = cx.reduce_motion();
         let press = *archive.flash.press_anim(now);
-        if press.at(now) != press.to {
+        if !reduced && press.at(now) != press.to {
             window.request_animation_frame();
         }
         let drawn = StandIn.present_flash(FlashFrame {

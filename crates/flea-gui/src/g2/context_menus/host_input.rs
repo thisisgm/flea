@@ -14,6 +14,7 @@ pub(crate) fn layer(shell: &Entity<Shell>, window: &Window, cx: &mut App) -> Opt
         state.load_app_icons(window, cx);
     });
     let state = shell.read(cx);
+    state.ink_menu_loading(window, cx);
     let fading = state.menu.menu.borrow().faded.as_ref().map(|faded| {
         let id = faded.id;
         let from = faded.from;
@@ -318,11 +319,12 @@ impl Shell {
                     .expect("the menu's pane")
                     .list
                     .borrow();
-                let outcome = self.menu.menu.borrow_mut().hover(
+                let outcome = self.menu.menu.borrow_mut().pointer_moved(
                     point.0,
                     point.1,
                     &self.menu_env(&list.typeface),
                     window,
+                    cx,
                 );
                 drop(list);
                 self.menu_outcome(outcome, window, cx);

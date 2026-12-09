@@ -292,7 +292,10 @@ fn loading(shell: &Entity<Shell>, cx: &mut VisualTestContext) {
         cx.set_reduce_motion(false);
         assert!(shell.navigate(0, "/waiting".into(), None, Default::default(), window, cx));
     });
-    callback(cx, Duration::from_millis(crate::pane::swap::CAP_MS + 1));
+    callback(
+        cx,
+        Duration::from_millis(crate::feedback::delay::SHOW_AFTER_MS + 1),
+    );
     shell.read_with(cx, |shell, _| assert!(shell.mark_drawn(0)));
 }
 

@@ -1,10 +1,10 @@
-//! Hyprland rounding is read off the UI thread at startup and on config reloads.
+//! Hyprland rounding and animations:enabled are read off the UI thread at startup and on config reloads.
 use flea::jsondoc::{self, Json};
 use std::{
     io::{BufRead, BufReader},
     net::Shutdown,
     os::unix::net::UnixStream,
-    path::PathBuf,
+    path::{Path, PathBuf},
     process::Command,
     sync::{Arc, Condvar, Mutex},
     time::Duration,
@@ -42,15 +42,43 @@ fn rounding(answer: &str) -> f32 {
         .map_or(CORNER_DEFAULT, valid_corner)
 }
 
-fn read(command: &mut Command) -> f32 {
-    command
-        .args(["getoption", "decoration:rounding", "-j"])
+// Sample input: {"option": "animations:enabled", "bool": false, "set": true }; anything unreadable leaves motion on.
+fn animating(answer: &str) -> bool {
+    jsondoc::parse(answer)
+        .ok()
+        .and_then(|value| value.get("bool").and_then(Json::as_bool))
+        != Some(false)
+}
+
+fn option(command: &Path, name: &str) -> Option<String> {
+    Command::new(command)
+        .args(["getoption", name, "-j"])
         .output()
         .ok()
         .filter(|out| out.status.success())
-        .map_or(CORNER_DEFAULT, |out| {
-            rounding(&String::from_utf8_lossy(&out.stdout))
-        })
+        .map(|out| String::from_utf8_lossy(&out.stdout).into_owned())
+}
+
+/// What one read of the compositor answers.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Reading {
+    pub corner: f32,
+    /// Hyprland's animations:enabled; Flea's motion switch follows it.
+    pub animations: bool,
+}
+
+/// The reading a lost or absent compositor leaves: square corners and motion on.
+pub(crate) const UNREAD: Reading = Reading {
+    corner: CORNER_DEFAULT,
+    animations: true,
+};
+
+fn read(command: &Path) -> Reading {
+    Reading {
+        corner: option(command, "decoration:rounding")
+            .map_or(CORNER_DEFAULT, |answer| rounding(&answer)),
+        animations: option(command, "animations:enabled").is_none_or(|answer| animating(&answer)),
+    }
 }
 
 // Hyprland's event socket for this session, absent outside one.
@@ -81,7 +109,7 @@ fn reload(line: &[u8]) -> bool {
 
 impl Service {
     pub(crate) fn start(
-        publish: impl FnMut(f32) -> bool + Send + 'static,
+        publish: impl FnMut(Reading) -> bool + Send + 'static,
     ) -> std::io::Result<Self> {
         Self::at(socket(), PathBuf::from("hyprctl"), publish)
     }
@@ -89,7 +117,7 @@ impl Service {
     pub(crate) fn at(
         path: Option<PathBuf>,
         command: PathBuf,
-        mut publish: impl FnMut(f32) -> bool + Send + 'static,
+        mut publish: impl FnMut(Reading) -> bool + Send + 'static,
     ) -> std::io::Result<Self> {
         let service = Self(Arc::default());
         let control = service.0.clone();
@@ -110,7 +138,7 @@ impl Service {
                         }
                         state.socket = stream.as_ref().and_then(|stream| stream.try_clone().ok());
                     }
-                    if (first || stream.is_some()) && !publish(read(&mut Command::new(&command))) {
+                    if (first || stream.is_some()) && !publish(read(&command)) {
                         return;
                     }
                     first = false;
@@ -124,8 +152,7 @@ impl Service {
                                 Ok(0) | Err(_) => break,
                                 Ok(_) if reload(&line) => {
                                     // A reload still buffered after Drop is never acted on.
-                                    if control.0.lock().unwrap().stopped
-                                        || !publish(read(&mut Command::new(&command)))
+                                    if control.0.lock().unwrap().stopped || !publish(read(&command))
                                     {
                                         return;
                                     }
@@ -139,7 +166,7 @@ impl Service {
                             return;
                         }
                         drop(state);
-                        if !publish(CORNER_DEFAULT) {
+                        if !publish(UNREAD) {
                             return;
                         }
                     }

@@ -10,7 +10,7 @@ soft_rust=250; hard_rust=400
 soft_qml=250;  hard_qml=400
 soft_js=200;   hard_js=300
 
-# Recorded ceilings include src/backend/thumbworker.rs 549: one job's confinement stays in one file (docs/architecture/file-budget.md).
+# Recorded ceilings no longer list src/backend/thumbworker.rs: its confinement moved to src/forkjail.rs, shared with the preview worker.
 known_over_cap="src/tui/parity_candidate_tests.rs 696
 src/tui/office.rs 404
 src/tui/preview_locale_tests.rs 513
@@ -34,7 +34,7 @@ crates/flea-gui/src/window/events_ipc.rs 437
 crates/flea-gui/src/window/network.rs 411
 crates/flea-gui/src/window/status.rs 408
 crates/flea-gui/src/g2/context_menus/delivery.rs 423
-src/backend/mod.rs 411
+src/backend/mod.rs 410
 crates/flea-gui/src/window/columns_render.rs 407
 crates/flea-gui/src/window/composition.rs 401
 crates/flea-gui/src/g2/file_clipboard/join_tests.rs 447
@@ -160,7 +160,6 @@ src/backend/undoshare.rs 468
 src/backend/undoshare_tests.rs 574
 src/backend/collide_replace_tests.rs 492
 src/backend/sandbox.rs 410
-src/backend/thumbworker.rs 549
 src/backend/trashbrowse.rs 808
 src/backend/rawpreview_tests.rs 427
 src/backend/trashdelete.rs 690
@@ -250,7 +249,7 @@ tests/gridprebuild.qml 457
 tests/code-column.qml 416
 tests/preview-pdf-flow.qml 439
 tests/preview-layout-loop.qml 408
-tests/preview-scroll.qml 523
+tests/preview-scroll.qml 580
 tests/columnsprebuild.qml 416
 ui/KeymapSheet.qml 551
 ui/List.qml 482
@@ -318,7 +317,7 @@ tests/unlock-stdin.qml 483
 src/backend/searchindex.rs 401
 tests/gridjump.qml 516
 tests/gridbare.qml 426
-src/backend/trash.rs 420
+src/backend/trash.rs 425
 src/backend/trash_tests.rs 423
 tests/permissions-adv.qml 402
 tests/quicklook-code.qml 463

@@ -111,7 +111,7 @@ ORACLE = {name: {"path": path, "sha256": digest} for name, path, digest in (
     ('previewswap', 'tests/ui-uish/preview-swap.sh', 'd37b2b985578a8e4671c1878ac2b911f5f8f3b328abf3ac95c5d20cc65ce5ed0'),
     # norz has close matches; norzqqqq is empty. The six search keys type norzzq.
     ('searchnoblank', 'tests/ui-noblank.sh', '597182d96bfca42e123f0c04a8c097a86f8eaa66d2678647f9ed5dc45f401b50'),
-    ('lookopen', 'tests/ui-uish/quick-look.sh', '5968e8013a36fc437b137927383aef690250db9798d82d958214bcf33b322df0'),
+    ('lookopen', 'tests/ui-uish/quick-look.sh', 'e2a79c78c44cf4fa80815ca8af6e95bef6d659467273a67e1ef1c683fd0bc9d8'),
     ('transferlive', 'tests/ui-uish/operations.sh', 'f120fb42982fb7412c3e9782164ea69bb4eacd7a9d24d3b787ebd5ec817f4ae6'),
     ('recent', 'tests/ui-uish/places.sh', 'ad3c5eab2586339c7dc85227721c68fde052cd4b75343e8febb05fca398d35d0'),
     ('middleclick', 'tests/ui-uish/tabs.sh', 'e1b5401d6e9a82ef4ccb8aaf8e81f878a8f9426d51921906fc165b9dcd4824df'),

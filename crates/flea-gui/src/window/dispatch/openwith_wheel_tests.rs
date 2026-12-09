@@ -131,17 +131,8 @@ fn openwith_wheel_pointer_takes_the_row_before_notches_without_taking_focus(
     cx: &mut TestAppContext,
 ) {
     let (shell, cx, mut sent) = prepared(cx, &applications());
-    let position = shell.read_with(cx, |shell, _| {
-        shell
-            .open_with
-            .as_ref()
-            .unwrap()
-            .frame
-            .part("row3")
-            .unwrap()
-            .bounds
-            .center()
-    });
+    cx.update(|_, cx| cx.set_global(crate::list::hover_wash::HoverWash(true)));
+    let position = row3(&shell, cx);
     cx.simulate_mouse_move(position, None, gpui::Modifiers::none());
     settle(cx);
     shell.read_with(cx, |shell, _| {
@@ -166,6 +157,51 @@ fn openwith_wheel_pointer_takes_the_row_before_notches_without_taking_focus(
         assert_eq!(
             open.cursor, 5,
             "two notches follow the pointer's row, as EY-480's shipped arm does"
+        );
+        assert_eq!(open.focus, Stop::Search);
+    });
+    assert!(sent().is_empty());
+    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+}
+
+fn row3(
+    shell: &gpui::Entity<crate::state::Shell>,
+    cx: &mut gpui::VisualTestContext,
+) -> gpui::Point<gpui::Pixels> {
+    shell.read_with(cx, |shell, _| {
+        shell
+            .open_with
+            .as_ref()
+            .unwrap()
+            .frame
+            .part("row3")
+            .unwrap()
+            .bounds
+            .center()
+    })
+}
+
+// Highlight on hover off, the default: a resting pointer leaves the list cursor where the keys left it.
+#[gpui::test]
+fn openwith_pointer_takes_no_row_with_highlight_on_hover_off(cx: &mut TestAppContext) {
+    let (shell, cx, mut sent) = prepared(cx, &applications());
+    cx.update(|_, cx| cx.set_global(crate::list::hover_wash::HoverWash(false)));
+    let position = row3(&shell, cx);
+    let before = shell.read_with(cx, |shell, _| shell.open_with.as_ref().unwrap().card.cursor);
+    assert_ne!(before, 3, "row 3 is away from the cursor");
+    for nudge in [0., 2.] {
+        cx.simulate_mouse_move(
+            point(position.x + px(nudge), position.y),
+            None,
+            gpui::Modifiers::none(),
+        );
+        settle(cx);
+    }
+    shell.read_with(cx, |shell, _| {
+        let open = &shell.open_with.as_ref().unwrap().card;
+        assert_eq!(
+            open.cursor, before,
+            "a resting pointer takes no application"
         );
         assert_eq!(open.focus, Stop::Search);
     });

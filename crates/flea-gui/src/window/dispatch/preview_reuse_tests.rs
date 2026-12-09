@@ -204,6 +204,11 @@ fn preview_quality_reuse_column_going_back_draws_the_kept_picture(cx: &mut TestA
 #[gpui::test]
 fn preview_quality_reuse_quick_look_jpeg_ends_on_sharp_full_source_frame(cx: &mut TestAppContext) {
     use super::preview_tests::{press, sent, token};
+    // A scaled JPEG first frame is libturbojpeg's, which the package depends on and a bare test host may lack.
+    if !crate::g2::quick_look_overlay::jail::turbo::warm() {
+        eprintln!("skipped: libturbojpeg is not installed on this host");
+        return;
+    }
     cx.executor().allow_parking();
     let root = Root::new();
     // Larger than the card's device fit, so the first decode is already a reduction, as for a camera photo.
@@ -269,7 +274,9 @@ fn preview_quality_reuse_quick_look_jpeg_ends_on_sharp_full_source_frame(cx: &mu
             size: target,
             epoch: 1,
             latest: std::sync::Arc::new(std::sync::atomic::AtomicU64::new(1)),
-            raster: std::sync::Arc::new(|_, _| panic!("JPEG must use the bounded photo decoder")),
+            raster: Some(std::sync::Arc::new(|_, _| {
+                panic!("JPEG must use the bounded photo decoder")
+            })),
         });
     let crate::g2::quick_look_overlay::raster::RasterOutcome::Raster(bounded) = bounded else {
         panic!("the JPEG first-frame job decodes its bounded negative control");

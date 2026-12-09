@@ -22,12 +22,6 @@ MEDIA=${MEDIA:-$FIXTURE_ROOT/flea-media-btrfs}
 FLEA_UI="$FLEA_REPO/ui"
 FLEA_BIN="${FLEA_BIN:-$FLEA_REPO/target/release/flea}"
 STRATA_BIN=${STRATA_STABLE_BIN:-${STRATA_BIN:-}}
-# The one entrant in this field that persists no thumbnail. strata renders each one in a sandboxed
-# helper that writes result.png into /tmp/strata-preview-<pid>-<n> and deletes the directory on drop
-# (src/sandbox.rs:382 names it, :53 the file, :397 removes it), so it fills the screen and leaves
-# this tool's cache empty. A live watch sees that work; a cache count is structurally blind to it.
-TRANSIENT_ID=${TRANSIENT_ID:-strata}
-TRANSIENT_PREFIX=${TRANSIENT_PREFIX:-/tmp/strata-preview-}
 # Generous on purpose. A capability answer must not be a timing answer in disguise, so an entrant
 # gets far longer than it could possibly need for eight files.
 CAP_TIMEOUT_S=${CAP_TIMEOUT_S:-45}
@@ -43,8 +37,6 @@ declare -a TARGET_PIDS=()
 declare -a OWNED_PIDS=()
 declare -a BOUNDARY_PIDS=()
 declare -A OWNED_STARTS=()
-declare -a WATCH_PIDS=()
-declare -A WATCH_STARTS=()
 OWNED_ROOT_PID=
 OWNED_UNIT=
 OWNED_BOUNDARY_VERIFIED=no
@@ -141,12 +133,6 @@ pids_for_target() {
     fi
     TARGET_PIDS+=("$pid")
   done
-}
-
-# Strata renders to a temporary file and deletes it, so each of its rows is measured by live watch.
-cap_is_transient() {
-  case $1 in "$TRANSIENT_ID"|strata-stable|strata-nightly|strata-nightly-channel) return 0 ;; esac
-  return 1
 }
 
 select_process_targets() {
@@ -364,32 +350,6 @@ kill_entrants() {
   [ "$foreign_status" -eq 0 ] && [ "$stop_status" -eq 0 ]
 }
 
-remember_watch() {
-  local pid=$1
-  process_identity "$pid" || return 1
-  WATCH_PIDS+=("$pid")
-  WATCH_STARTS[$pid]=$PROCESS_START
-}
-
-watch_owned() {
-  local pid=$1
-  [ -n "${WATCH_STARTS[$pid]:-}" ] || return 1
-  process_identity "$pid" || return 1
-  [ "$PROCESS_START" = "${WATCH_STARTS[$pid]}" ]
-}
-
-stop_watches() {
-  local pid
-  for pid in "${WATCH_PIDS[@]}"; do
-    if watch_owned "$pid"; then
-      kill "$pid" 2>/dev/null || true
-      wait "$pid" 2>/dev/null || true
-    fi
-    unset 'WATCH_STARTS[$pid]'
-  done
-  WATCH_PIDS=()
-}
-
 require_flea_enumeration() {
   local shells status=0
   local listing="qs list --all"
@@ -466,7 +426,6 @@ kill_entrants || fail "a capability entrant already runs or appeared outside thi
 # The operator's cache comes back first and the sandbox goes second: the cache is theirs and the
 # sandbox is ours.
 cap_cleanup() {
-  stop_watches
   stop_owned_entrants
   restore_thumbs
   sandbox_remove "$SB"
@@ -475,11 +434,7 @@ sandbox_make "$SB"
 trap 'cap_cleanup' EXIT
 trap 'cap_terminate 130' INT
 trap 'cap_terminate 143' TERM
-# A transient entrant is measured by live watch and never writes this cache, so a run for it alone
-# has no reason to move the operator's real one out from under whatever else is on screen.
-if [ -z "$CAP_ONLY" ] || ! cap_is_transient "$CAP_ONLY"; then
-  park_thumbs
-fi
+park_thumbs
 
 FIXTURE="$SB/files"
 mkdir -p "$FIXTURE" || fail "could not make $FIXTURE"
@@ -521,55 +476,6 @@ cap_fail_keys() {
   local out=$1
   LC_ALL=C.UTF-8 LANGUAGE= find "$THUMBS/fail" -type f -name '*.png' -printf '%f\n' 2>/dev/null \
     | LC_ALL=C.UTF-8 LANGUAGE= sed 's/\.png$//' | LC_ALL=C.UTF-8 LANGUAGE= sort -u > "$out"
-}
-
-# One directory per format holding exactly one file, so a render can only be that format's, and one
-# short run each. Counting a single mixed directory would say how many renders happened and never
-# which format earned them, because the scratch directory is named by a counter and not by the file.
-cap_transient() {
-  local id=$1 cmd=$2 ext dir n can="" cannot="" raw="" watch_pid log pids
-  log="$SB/$id.transient"
-  for ext in $formats; do
-    dir="$SB/fmt-$ext"
-    mkdir -p "$dir" || fail "could not make $dir"
-    cp "$FIXTURE/sample.$ext" "$dir/sample.$ext" || fail "could not copy the $ext sample"
-
-    : > "$log"
-    LC_ALL=C.UTF-8 LANGUAGE= inotifywait -m -q -r -e close_write --format '%w%f' /tmp > "$log" 2>/dev/null &
-    watch_pid=$!
-    remember_watch "$watch_pid" || fail "the $id $ext render watch exited before this run recorded it"
-    sleep 2
-    watch_owned "$watch_pid" || fail "the $id $ext render watch died before the entrant launched"
-    # The entrant's own launch line, pointed at this format's directory rather than the mixed one.
-    start_owned_entrant "${cmd//$FIXTURE/$dir}"
-    sleep "$CAP_TIMEOUT_S"
-    capture_owned_boundary \
-      || fail "the $id $ext capability unit changed identity, so no result from it is attributable"
-    watch_owned "$watch_pid" || fail "the $id $ext render watch died during the capability window"
-    require_no_foreign_processes \
-      || fail "an unowned process appeared during the $id $ext capability window, so no result from it is attributable"
-
-    n=$(LC_ALL=C LANGUAGE= grep -c "^${TRANSIENT_PREFIX}[0-9]*-[0-9]*/result\.png\$" "$log") # locale-bytes: count raw event paths
-    # Two entrant processes in one window would let one format's renders be counted for another.
-    pids=$(LC_ALL=C.UTF-8 LANGUAGE= grep -o "^${TRANSIENT_PREFIX}[0-9]*" "$log" | LC_ALL=C.UTF-8 LANGUAGE= sort -u | wc -l)
-    [ "$pids" -le 1 ] || fail "$pids $id processes wrote renders during the $ext window, so no count from it is attributable"
-    stop_watches
-    kill_entrants \
-      || fail "an unowned process appeared during the $id $ext cleanup, so no result from it is attributable"
-    sleep 2
-
-    raw="${raw:+$raw;}$ext=$n"
-    if [ "$n" -gt 0 ]; then can="${can:+$can, }$ext"; else cannot="${cannot:+$cannot, }$ext"; fi
-  done
-  {
-    printf -- '- **%s** thumbnails %s\n' "$id" "${can:-nothing}"
-    printf -- '  - cannot produce: %s\n' "${cannot:-nothing, it did all of them}"
-    printf -- '  - raw: rendered `%s`; counted live, one format at a time, %ss each\n' "$raw" "$CAP_TIMEOUT_S"
-    printf -- '  - **measured by live watch, not by cache count.** This entrant writes each thumbnail\n'
-    printf -- '    to a scratch directory it deletes immediately, so it persists nothing a cache count\n'
-    printf -- '    can see and a cache count reports it as capable of nothing.\n'
-  } >> "$OUT"
-  printf '%-10s can %s | cannot %s (live watch)\n' "$id" "${can:-nothing}" "${cannot:-nothing}"
 }
 
 repo_sha=$(LC_ALL=C.UTF-8 LANGUAGE= git -C "$FLEA_REPO" rev-parse --short HEAD 2>/dev/null || printf unknown)
@@ -629,11 +535,6 @@ for cap_row in "${CAP_ROWS[@]}"; do
     command -v "$comm" >/dev/null 2>&1 || { printf 'SKIP: %s is not installed\n' "$id" >&2; continue; }
   fi
 
-  if cap_is_transient "$id"; then
-    cap_transient "$id" "$cmd"
-    continue
-  fi
-
   # Cold for every entrant, and the parked cache means none of this is the operator's.
   drop_thumbs
   start_owned_entrant "$cmd"
@@ -683,7 +584,6 @@ for cap_row in "${CAP_ROWS[@]}"; do
       printf -- '- **%s** left this cache untouched, so it is **not measured** here\n' "$id"
       printf -- '  - neither a thumbnail nor a refusal marker was written in %ss, which is what an\n' "$CAP_TIMEOUT_S"
       printf -- '    entrant that keeps its thumbnails in memory looks like to a cache count.\n'
-      printf -- '    Add it to TRANSIENT_ID to measure it by live watch instead.\n'
     } >> "$OUT"
     printf '%-10s NOT MEASURED, it left the cache untouched\n' "$id"
     kill_entrants \

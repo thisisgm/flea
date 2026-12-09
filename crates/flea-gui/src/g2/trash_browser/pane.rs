@@ -46,6 +46,8 @@ pub struct TrashPane {
     pub width: f32,
     pub(super) height: f32,
     pub presentation_loading: bool,
+    /// Reading Trash… may draw from this instant, once the opening has waited `delay::SHOW_AFTER_MS`; the list is blank before.
+    pub reading_from: Option<Instant>,
     pub loading_at: Option<Instant>,
     rows_request: u64,
     /// Menu rows hidden by the menu settings; Delete permanently is hidden by default.
@@ -97,6 +99,7 @@ impl TrashPane {
             width: 0.,
             height: 0.,
             presentation_loading: false,
+            reading_from: None,
             loading_at: None,
             rows_request: 0,
             hidden: vec!["delete".into()],

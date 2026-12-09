@@ -28,12 +28,16 @@ mod lifecycle;
 mod marks;
 #[path = "g2_pv1/pixels.rs"]
 mod pixels;
+#[path = "g2_pv1/sandbox.rs"]
+mod sandbox;
 #[path = "g2_pv1/scenes.rs"]
 pub mod scenes;
 #[path = "g2_pv1/scroll.rs"]
 mod scroll;
 #[path = "g2_pv1/svg.rs"]
 pub mod svg;
+#[path = "g2_pv1/svg_support.rs"]
+mod svg_support;
 #[path = "g2_pv1/svgfit_join.rs"]
 mod svgfit_join;
 #[path = "g2_pv1/symlink.rs"]
@@ -191,6 +195,10 @@ pub type Host<'a> = (
 
 /// A 1100 by 700 window: the listing under Quick Look open on subject.
 pub fn host(cx: &mut TestAppContext, subject: Subject, arm: Arm) -> Host<'_> {
+    // Pictures decode in the built flea-gui run as the preview worker, as they do in the app.
+    flea_gui::g2::quick_look_overlay::jail::use_worker(PathBuf::from(env!(
+        "CARGO_BIN_EXE_flea-gui"
+    )));
     let seen = Rc::new(RefCell::new(Seen::default()));
     let events = Rc::new(RefCell::new(Vec::new()));
     let (held, heard) = (seen.clone(), events.clone());

@@ -7,10 +7,10 @@ const WIRE_DEADLINE: Duration = Duration::from_secs(30);
 fn review_job_undo_patches_the_session() {
     use crate::backend::undo::{Entry, ItemIdentity, Step};
     let d = TestDir::new("review-job-sessionundo");
-    d.file("alpha-new.txt", "a");
-    d.file("alpha-old.txt", "squatter");
-    d.file("beta-new.txt", "b");
-    d.file("gamma-new.txt", "c");
+    d.isolated_file("alpha-new.txt", "a");
+    d.isolated_file("alpha-old.txt", "squatter");
+    d.isolated_file("beta-new.txt", "b");
+    d.isolated_file("gamma-new.txt", "c");
     let root = d
         .path()
         .to_str()
