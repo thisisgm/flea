@@ -1,0 +1,84 @@
+{
+  "strictness": 1,
+  "commentTypes": ["logic", "syntax"],
+  "ignorePatterns": "/Cargo.lock\n/THIRD-PARTY-LICENSES.txt\n/docs/bench/*.csv\n/docs/images/**\n/i18n/source-index.json\n/tests/fixtures/**/*.b64\n/tests/fixtures/**/*.json\n/tools/ast-grep/tests/__snapshots__/**\n/ui/vendor/**",
+  "rules": [
+    {
+      "id": "single-concern",
+      "rule": "Keep each PR focused on one concern. Flag unrelated refactors, documentation edits, or independent fixes that obscure the change under review."
+    },
+    {
+      "id": "regression-proof",
+      "rule": "Require a reproducible regression test for a bug fix, or a concrete explanation of why the regression cannot be tested in CI."
+    },
+    {
+      "id": "evidence-matches-claims",
+      "rule": "Check claims against the diff and its evidence. For performance comparisons, use comparable workloads and measurement boundaries, including sandboxed workers when reporting total CPU use. Distinguish a view-only result from a whole-app result."
+    },
+    {
+      "id": "reuse-and-cleanup",
+      "rule": "Flag dead code, leftover debug hooks, and new helpers that duplicate behavior already owned by another module or script."
+    },
+    {
+      "id": "private-data",
+      "rule": "Flag embedded secrets, personal absolute paths, private hostnames, and machine-specific assumptions in tracked files."
+    },
+    {
+      "id": "authorship",
+      "rule": "Flag AI attribution and model or assistant metadata in tracked code, comments, documentation, and configuration."
+    },
+    {
+      "id": "public-contracts",
+      "rule": "Keep public docs, package recipes, the Makefile, and desktop, portal, and service definitions in sync with the behavior they expose."
+    },
+    {
+      "id": "file-and-module-budgets",
+      "rule": "Check new growth against tools/flea-file-budget and preserve module ownership and the boundaries in tools/gpui-lint.md and tools/ast-grep. Flag compressed code or weakened gates used to hide overages."
+    },
+    {
+      "id": "house-text",
+      "rule": "Use plain ASCII in new source, comments, documentation, scripts, and config prose. Preserve translations, UI text, Unicode test cases, and quoted data where the characters are part of the contract."
+    },
+    {
+      "id": "viewport-work",
+      "rule": "In interactive listings, keep per-entry stat calls, MIME sniffing, icon lookup, and thumbnail work scoped to the visible window. Flag eager work proportional to the full directory."
+    },
+    {
+      "id": "inactive-views",
+      "rule": "Avoid introducing hidden views that still do model work or retain keyboard focus. In legacy QML, visibility alone does not stop model work. Keep the stable integer-count model for file delegates and avoid rebuilding it from each fetched row array."
+    },
+    {
+      "id": "first-paint",
+      "rule": "Preserve the first viewport in the list response, including its requested selection offset. Do not add a first-paint round trip or enable production prewarm without a freshness guarantee and a measured improvement over live listing."
+    },
+    {
+      "id": "renderer-and-icd",
+      "rule": "Leave adapter selection and the Vulkan-to-OpenGL fallback to GPUI's surface checks and keep fallback diagnostics. Strip Qt-only renderer variables such as QSG_RHI_BACKEND from flea-gui. Respect operator values for VK_DRIVER_FILES, VK_ICD_FILENAMES, VK_LOADER_DRIVERS_DISABLE, and loader settings. Use FLEA_VK_PIN and FLEA_VK_DISABLE to identify Flea's own ICD pins and exclusions so spawned apps receive the operator's unmarked choices. Preserve PRIME and FLEA_VK_KEEP_NVIDIA opt-outs."
+    },
+    {
+      "id": "bounded-background-work",
+      "rule": "Keep blocking filesystem, process, and IPC work off GUI callbacks, paint, and prepaint. Bound reads and allocations from filesystem metadata, files, archives, previews, and manifests. Release listing arenas when no longer in use. Preserve nonblocking regular-file checks in src/backend/regfile.rs so special files cannot stall readers."
+    },
+    {
+      "id": "safe-failure",
+      "rule": "Reject production panic, unwrap, or expect paths reachable from untrusted filesystem names, IPC, portal requests, archive entries, or manifests. Propagate actionable errors or report deliberate recovery. Require a SAFETY comment stating the invariants and relevant bounds at each unsafe operation."
+    },
+    {
+      "id": "prefix-portability",
+      "rule": "Resolve installed executables and data via their configured prefix, libexec and data directories, PATH, or XDG_DATA_DIRS as appropriate. Flag runtime dependencies on fixed /usr or /usr/share/omarchy paths. Preserve support for alternate prefixes, including user installs."
+    },
+    {
+      "id": "untrusted-plugin-and-worker-input",
+      "rule": "Keep sandboxed workers fail-closed if bwrap, prlimit, or required AppArmor confinement is unavailable. Preserve namespace, network, write, and resource limits and report startup failures. Scope Flea's AppArmor profile to its launcher and never to system-wide /usr/bin/bwrap. Refuse symlinks, FIFOs, other special files, and paths outside the plugin root when resolving plugin assets."
+    },
+    {
+      "id": "install-ownership",
+      "rule": "Replace or remove desktop, service, portal, and config files only after verifying Flea's ownership. Preserve user edits and avoid traversing foreign symlinks. Verify replacement semantics on GNU and uutils rather than assuming mv -Tf handles a symlink destination identically."
+    },
+    {
+      "id": "workflow-trust",
+      "scope": [".github/workflows/**"],
+      "rule": "Pin external GitHub Actions to full commit SHAs. Use persist-credentials: false for checkout and grant only the permissions each job needs. Keep security and ancestry guards fail-closed. Pass expression values to run scripts via environment variables and quote expansions instead of interpolating ${{ }} into shell source."
+    }
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "files": [
+    {"path": "AGENTS.md", "description": "Flea's load-bearing rules and architecture routes."},
+    {"path": "PLUGINS.md", "description": "Plugin manifests, asset handling, installation, and runtime contracts."},
+    {"path": "CONTRIBUTING.md", "description": "Contribution scope, regression proof, and review requirements."},
+    {"path": "SECURITY.md", "description": "Supported versions and security reporting policy."},
+    {"path": "docs/architecture/README.md", "description": "Index of architecture contracts and subsystems."},
+    {"path": "docs/architecture/exact-names.md", "description": "Preservation of non-UTF-8 file names."},
+    {"path": "docs/architecture/file-budget.md", "description": "Source file limits and exception policy."},
+    {"path": "docs/architecture/module-map.md", "description": "Ownership boundaries and implementation entry points."},
+    {"path": "docs/architecture/predictable-path-writes.md", "description": "Write destinations and path safety invariants."},
+    {"path": "docs/architecture/prewarm.md", "description": "Prewarm producer, freshness, and first-paint constraints."},
+    {"path": "docs/architecture/testing.md", "description": "Verification lanes, workload fixtures, and benchmark accounting."},
+    {"path": "docs/architecture/the-file-chooser-portal.md", "description": "Portal protocol, picker lifecycle, and request isolation."},
+    {"path": "docs/architecture/the-first-window.md", "description": "Initial viewport delivery and first-paint behavior."},
+    {"path": "docs/architecture/the-list-model.md", "description": "Stable count-based delegates in the legacy QML file views."},
+    {"path": "docs/architecture/the-listing-arena-returns-to-the-os.md", "description": "Listing lifetime and memory reclamation."},
+    {"path": "docs/architecture/thumbnail-sandbox.md", "description": "Mandatory containment, worker resource limits, and failure behavior."},
+    {"path": "docs/architecture/two-phase-listing.md", "description": "Viewport requests and lazy per-file work."},
+    {"path": "hk.pkl", "description": "Local verification steps and their scope."},
+    {"path": "tools/gpui-lint.md", "description": "GPUI architecture gates and UI-thread constraints."}
+  ]
+}
