@@ -30,6 +30,25 @@ pub(super) struct WalkScores {
     hits: Vec<(i32, u32)>,
 }
 
+// The session and walker each hold one reference, dropped after their search buffers.
+pub(super) struct CloseTrim {
+    pub(super) requested: AtomicBool,
+    #[cfg(test)]
+    pub(super) probes: Arc<WalkProbes>,
+}
+
+impl Drop for CloseTrim {
+    fn drop(&mut self) {
+        if *self.requested.get_mut() {
+            #[cfg(test)]
+            if let Some(probe) = self.probes.close_trim.lock().unwrap().as_ref() {
+                probe();
+            }
+            flea::heap::give_back();
+        }
+    }
+}
+
 // The wire lines live in searchreq.rs and the walk thread that fills the index in searchwalk.rs.
 
 pub(crate) struct Session {
@@ -82,6 +101,8 @@ pub(crate) struct Session {
     pub(crate) priors: Option<&'static crate::backend::searchprior::Priors>,
     #[cfg(test)]
     pub counters: Counters,
+    // Keep last so a settled close frees every session field before trimming.
+    pub(super) close_trim: Arc<CloseTrim>,
 }
 
 impl Session {
@@ -327,6 +348,10 @@ impl Session {
 #[cfg(test)]
 #[path = "searchsession_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "searchclose_tests.rs"]
+mod close_tests;
 
 #[cfg(test)]
 #[path = "searchconservative_tests.rs"]

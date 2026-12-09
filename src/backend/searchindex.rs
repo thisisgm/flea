@@ -51,6 +51,8 @@ pub(crate) struct Index {
     pub(crate) name_dp: std::sync::atomic::AtomicUsize,
     #[cfg(test)]
     pub(crate) path_dp: std::sync::atomic::AtomicUsize,
+    #[cfg(test)]
+    pub(super) drop_probe: Option<std::sync::Arc<()>>,
 }
 
 pub(crate) fn index_bytes(index: &Index) -> usize {
@@ -91,6 +93,8 @@ impl Index {
             name_dp: std::sync::atomic::AtomicUsize::new(0),
             #[cfg(test)]
             path_dp: std::sync::atomic::AtomicUsize::new(0),
+            #[cfg(test)]
+            drop_probe: None,
         }
     }
 
@@ -339,14 +343,12 @@ pub(crate) mod tokens;
 
 #[path = "searchscore.rs"]
 mod scoring;
-#[cfg(test)]
-pub(crate) use scoring::score_all;
-#[cfg(test)]
-pub(crate) use scoring::TYPO_CLASS;
 pub(crate) use scoring::{
     boundary, class, class_counts, drop_typos, hide_typos, last_class, resolve, resolve_head,
     score_cached, score_shown, QueryScratch, Rows, PARALLEL_ROWS_AT,
 };
+#[cfg(test)]
+pub(crate) use scoring::{score_all, TYPO_CLASS};
 
 // A patch distinguishes a vanished directory from a refused or incomplete read.
 fn read_bounded(

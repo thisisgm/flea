@@ -3,7 +3,7 @@ use crate::backend::searchindex::{index_bytes, Index};
 use crate::backend::searchreq::Cancelled;
 #[cfg(test)]
 use crate::backend::searchsession::Counters;
-use crate::backend::searchsession::Session;
+use crate::backend::searchsession::{CloseTrim, Session};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
@@ -39,6 +39,12 @@ impl Session {
             .unwrap_or((0, false));
         let index = Arc::new(Mutex::new(Index::new()));
         let walk_done = Arc::new(AtomicBool::new(false));
+        let close_trim = Arc::new(CloseTrim {
+            requested: AtomicBool::new(false),
+            #[cfg(test)]
+            probes: Arc::clone(&probes),
+        });
+        let thread_trim = Arc::clone(&close_trim);
         let thread_index = Arc::clone(&index);
         let thread_probes = Arc::clone(&probes);
         let thread_done = Arc::clone(&walk_done);
@@ -51,19 +57,21 @@ impl Session {
         let tags = crate::backend::searchtags::Tags::new(walked.clone());
         let progress = progress::Progress::start(Arc::clone(&probes), walked.clone());
         let handle = std::thread::spawn(move || {
-            let dirs = fill(
-                &thread_index,
-                &thread_scope,
-                hidden,
-                remote,
-                &thread_body,
-                &thread_probes,
-            );
-            progress.stop();
+            #[cfg(test)]
+            let landing_probes = Arc::clone(&thread_probes);
+            let dirs = {
+                // Drop the walk's data before handing off the trim or publishing completion.
+                let _trim = thread_trim;
+                let (index, scope, body, probes) =
+                    (thread_index, thread_scope, thread_body, thread_probes);
+                let dirs = fill(&index, &scope, hidden, remote, &body, &probes);
+                progress.stop();
+                dirs
+            };
             thread_done.store(true, Ordering::Release);
             let _ = walked.send(crate::backend::events::Event::SearchWalked);
             #[cfg(test)]
-            thread_probes.landing_sent.store(true, Ordering::Release);
+            landing_probes.landing_sent.store(true, Ordering::Release);
             dirs
         });
         #[cfg(test)]
@@ -121,6 +129,7 @@ impl Session {
             priors,
             #[cfg(test)]
             counters,
+            close_trim,
         }
     }
 
@@ -218,16 +227,13 @@ impl Session {
         })
     }
 
-    // Close cancels a running walk at once; a landed walk frees its arena bytes, a running one detaches and frees none yet.
+    // Close cancels and detaches; the last trim reference returns the heap after both owners drop their data.
     pub(crate) fn close(mut self) -> usize {
+        self.close_trim.requested.store(true, Ordering::Relaxed);
         self.probes.cancel.store(true, Ordering::Relaxed);
         self.watch.take();
-        // A landed walk's thread is already gone, so joining ends at once; a running one detaches behind cancel.
-        if self.walk_done.load(Ordering::Relaxed) {
-            if let Some(handle) = self.handle.take() {
-                let _ = handle.join();
-            }
-            index_bytes(&self.index.lock().unwrap())
+        if self.walk_done.load(Ordering::Acquire) {
+            self.index.try_lock().map_or(0, |index| index_bytes(&index))
         } else {
             0
         }

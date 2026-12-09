@@ -925,7 +925,6 @@ pub(crate) fn close_search_session(st: &mut State) {
     st.search_remap = Default::default();
     if let Some(session) = st.search_session.take() {
         let _ = session.close();
-        heap::give_back();
     }
 }
 
