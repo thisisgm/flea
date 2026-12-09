@@ -5,7 +5,7 @@ use flea::{
     jsondoc::Json,
     ui_logic_context_menus::Entry,
     ui_logic_custom_actions::{plugins, rows},
-    ui_logic_plugin_settings::{contributions, store, wire::Plugin},
+    ui_logic_plugin_settings::{contributions, store, wire::Plugin, PluginMark},
 };
 use gpui::{Context, Subscription, Task, Window};
 use std::{
@@ -42,6 +42,7 @@ type Dispatch = Box<dyn FnMut(&str, Json) -> Result<Json, String>>;
 pub(crate) struct Menus {
     pub(super) plugins: Vec<Plugin>,
     pub(super) targets: HashMap<String, Json>,
+    pub(super) marks: Arc<HashMap<String, PluginMark>>,
     pub(super) pending: HashMap<u64, usize>,
     errors: HashMap<verdict::Owner, Vec<u64>>,
     attempts: verdict::Attempts,
@@ -166,6 +167,7 @@ impl Shell {
                         .filter(|((_, op), _)| op == "targets")
                         .map(|((id, _), answer)| (id.clone(), answer.clone()))
                         .collect();
+                    shell.menu.plugin_runtime.marks = host.marks.clone();
                     shell.plugin_provider_states();
                     shell.airdrop_plugin_off(window, cx);
                     shell.ask_plugin_targets(cx);
@@ -256,20 +258,20 @@ impl Shell {
             ));
         }
         {
+            let host = host.read(cx);
             self.menu.plugin_runtime.plugins = host
-                .read(cx)
                 .plugins
                 .iter()
-                .filter(|p| host.read(cx).healthy(p))
+                .filter(|p| host.healthy(p))
                 .cloned()
                 .collect();
             self.menu.plugin_runtime.targets = host
-                .read(cx)
                 .answers
                 .iter()
                 .filter(|((_, op), _)| op == "targets")
                 .map(|((id, _), answer)| (id.clone(), answer.clone()))
                 .collect();
+            self.menu.plugin_runtime.marks = host.marks.clone();
         }
         host.update(cx, |host, cx| {
             host.prepare("menu-action", cx);

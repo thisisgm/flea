@@ -136,18 +136,18 @@ fn st2_gui_view_a_click_opens_a_row_and_a_click_on_its_box_only_toggles(cx: &mut
 fn st2_gui_view_a_plugin_mark_is_read_off_the_ui_thread(cx: &mut TestAppContext) {
     let (entity, _, _, cx) = pane(cx);
     let mut gitted = checksums(true, None);
-    gitted.mark_path = concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../packaging/com.thisisgm.flea.svg"
-    )
-    .into();
+    let packaging = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../packaging")
+        .canonicalize()
+        .unwrap();
+    gitted.mark_path = packaging
+        .join("com.thisisgm.flea.svg")
+        .to_str()
+        .unwrap()
+        .into();
     let mut missing = checksums(false, None);
     missing.manifest.id = "mtorvik.gone".into();
-    missing.mark_path = concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../packaging/no-such-mark.svg"
-    )
-    .into();
+    missing.mark_path = packaging.join("no-such-mark.svg").to_str().unwrap().into();
     let mut plugins = builtins("{}");
     plugins.extend([gitted, missing]);
     cx.update(|_, cx| entity.update(cx, |pane, cx| pane.receive(&listing(1, plugins), cx)));
