@@ -2273,11 +2273,11 @@ These are requested replies; `changed` and `gitchanged` are the only unsolicited
 Unsolicited. The repository behind `path`, the directory of the last enabled `gitstatus`, changed
 its index, HEAD or a branch ref. Clients match `path` and answer with one `gitstatus` carrying
 `refresh:true`, keeping the marks already drawn until the new snapshot and rows replace them, and
-hold a line that arrives while a status is in flight until that reply. A Git command that settles
-within 1 s emits one line. A longer burst can emit one line per second because
-the backend waits for 150 ms without a further change, never more than 1 s from the first, and
-never sends two lines less than 1 s apart, so a repository rewritten without pause costs at most
-one status a second.
+hold a line that arrives while a status is in flight until that reply. Lines follow bursts of
+change, not Git commands: the backend waits for 150 ms without a further change, never more than
+1 s from the first, and never sends two lines less than 1 s apart. A command that writes for
+longer than 1 s, or pauses 150 ms or more between writes, can emit more than one line, and a
+repository rewritten without pause costs at most one status a second.
 
 ### listed
 
