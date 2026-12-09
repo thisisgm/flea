@@ -1,0 +1,187 @@
+//! Desktop appearance via XDG Settings. All D-Bus I/O stays off the UI thread.
+
+use super::{cache_file, wake::Signal};
+use async_io::Timer;
+use flea::desktop_theme::PortalAppearance;
+use futures_lite::{future, Stream, StreamExt};
+use std::{
+    collections::HashMap,
+    future::Future,
+    io,
+    path::{Path, PathBuf},
+    sync::mpsc,
+    thread,
+    time::{Duration, Instant},
+};
+use zbus::{
+    zvariant::{OwnedValue, Value},
+    Connection, Proxy,
+};
+
+const DESTINATION: &str = "org.freedesktop.portal.Desktop";
+const PATH: &str = "/org/freedesktop/portal/desktop";
+const INTERFACE: &str = "org.freedesktop.portal.Settings";
+const APPEARANCE: &str = "org.freedesktop.appearance";
+const LAUNCH: Duration = Duration::from_millis(40);
+const SETTLE: Duration = Duration::from_millis(30);
+
+type Settings = HashMap<String, OwnedValue>;
+
+pub(super) fn cached(path: &Path) -> Option<PortalAppearance> {
+    let text = flea::backend::regfile::read_text(path, 1024).ok()?;
+    PortalAppearance::from_cache(&text)
+}
+
+pub(super) struct Worker {
+    _stop: async_channel::Sender<()>,
+}
+
+pub(super) struct Initial {
+    reply: mpsc::Receiver<PortalAppearance>,
+    deadline: Instant,
+}
+
+impl Initial {
+    pub(super) fn wait(self) -> Option<PortalAppearance> {
+        self.reply
+            .recv_timeout(self.deadline.saturating_duration_since(Instant::now()))
+            .ok()
+    }
+}
+
+pub(super) fn start(
+    path: PathBuf,
+    previous: Option<PortalAppearance>,
+    sender: mpsc::Sender<Signal>,
+) -> io::Result<(Worker, Initial)> {
+    start_with(path, previous, sender, Connection::session())
+}
+
+fn start_with(
+    path: PathBuf,
+    previous: Option<PortalAppearance>,
+    sender: mpsc::Sender<Signal>,
+    connect: impl Future<Output = zbus::Result<Connection>> + Send + 'static,
+) -> io::Result<(Worker, Initial)> {
+    let (stop, stopping) = async_channel::bounded(1);
+    let (answer, reply) = mpsc::channel();
+    let deadline = Instant::now() + LAUNCH;
+    thread::Builder::new()
+        .name("flea-portal-appearance".into())
+        .spawn(move || {
+            future::block_on(future::or(
+                async {
+                    let _ = stopping.recv().await;
+                },
+                async {
+                    let _ = watch(path, previous, sender, answer, connect).await;
+                },
+            ));
+        })?;
+    Ok((Worker { _stop: stop }, Initial { reply, deadline }))
+}
+
+async fn watch(
+    path: PathBuf,
+    mut previous: Option<PortalAppearance>,
+    sender: mpsc::Sender<Signal>,
+    answer: mpsc::Sender<PortalAppearance>,
+    connect: impl Future<Output = zbus::Result<Connection>>,
+) -> zbus::Result<()> {
+    let connection = connect.await?;
+    let proxy = Proxy::new(&connection, DESTINATION, PATH, INTERFACE).await?;
+    // Subscribe before the first read so a racing settings change gets another read.
+    let mut signals = proxy
+        .receive_signal_with_args("SettingChanged", &[(0, APPEARANCE)])
+        .await?;
+    let first = read_all(&proxy).await.ok().flatten();
+    if let Some(next) = first {
+        let _ = answer.send(next);
+        if !publish(&path, &mut previous, &sender, next) {
+            return Ok(());
+        }
+    }
+    drop(answer);
+    while signals.next().await.is_some() && settled(&mut signals).await {
+        if let Ok(Some(next)) = read_all(&proxy).await {
+            if !publish(&path, &mut previous, &sender, next) {
+                break;
+            }
+        }
+    }
+    Ok(())
+}
+
+async fn settled<S: Stream + Unpin>(signals: &mut S) -> bool {
+    let until = Instant::now() + SETTLE;
+    future::or(
+        async {
+            Timer::at(until).await;
+            true
+        },
+        async {
+            while signals.next().await.is_some() {
+                if Instant::now() >= until {
+                    return true;
+                }
+            }
+            false
+        },
+    )
+    .await
+}
+
+async fn read_all(proxy: &Proxy<'_>) -> zbus::Result<Option<PortalAppearance>> {
+    let settings: HashMap<String, Settings> = proxy.call("ReadAll", &(&[APPEARANCE][..],)).await?;
+    Ok(settings.get(APPEARANCE).map(parse))
+}
+
+fn parse(settings: &Settings) -> PortalAppearance {
+    let number = |key, max| {
+        settings
+            .get(key)
+            .and_then(|v| u32::try_from(v).ok())
+            .filter(|&value| value <= max)
+            .unwrap_or_default()
+    };
+    PortalAppearance {
+        scheme: number("color-scheme", 2),
+        contrast: number("contrast", 1),
+        accent: settings.get("accent-color").and_then(accent),
+    }
+}
+
+fn accent(value: &OwnedValue) -> Option<[u8; 3]> {
+    let channels = match &**value {
+        Value::Structure(value) => value.fields(),
+        Value::Array(value) => value.inner(),
+        _ => return None,
+    };
+    let [Value::F64(r), Value::F64(g), Value::F64(b)] = channels else {
+        return None;
+    };
+    let rgb = [*r, *g, *b];
+    rgb.iter()
+        .all(|v| (0.0..=1.0).contains(v))
+        .then(|| rgb.map(|v| (v * 255.0).round() as u8))
+}
+
+fn publish(
+    path: &Path,
+    previous: &mut Option<PortalAppearance>,
+    sender: &mpsc::Sender<Signal>,
+    next: PortalAppearance,
+) -> bool {
+    if *previous == Some(next) {
+        return true;
+    }
+    *previous = Some(next);
+    if let Err(error) = cache_file::store(path, &next.cache_text()) {
+        eprintln!("flea-gui: portal cache {}: {error}", path.display());
+    }
+    sender.send(Signal::Portal(next)).is_ok()
+}
+
+#[cfg(test)]
+#[path = "portal_tests.rs"]
+mod tests;

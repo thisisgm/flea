@@ -1,6 +1,6 @@
-//! GTK 4 colour definitions converted to Flea palette text for sessions without Omarchy.
+//! GTK colour definitions converted to Flea palette text for sessions without Omarchy.
 
-use crate::theme::Color;
+use crate::theme::{ensure_ratio, parse_colors, ratio, Color};
 use std::collections::HashMap;
 
 // `@a` naming `@b` naming `@a` must end, and real themes chain two or three names at most.
@@ -100,6 +100,34 @@ pub fn colours_text(sheets: &[&str]) -> String {
     .into_iter()
     .filter_map(|(key, colour)| Some(format!("{key} = '{}'\n", colour?)))
     .collect()
+}
+
+pub(crate) fn complete(mut text: String) -> Option<String> {
+    let colors = parse_colors(&text);
+    let background = *colors.get("background")?;
+    let foreground = *colors.get("foreground")?;
+    if ratio(foreground, background) < 4.5 {
+        return None;
+    }
+    if !colors.contains_key("dark_background") {
+        push_color(&mut text, "dark_background", background);
+    }
+    if let Some(&accent) = colors.get("accent") {
+        let lifted = ensure_ratio(accent, background, 3.0);
+        if lifted != accent {
+            push_color(&mut text, "accent", lifted);
+        }
+    }
+    Some(text)
+}
+
+pub(crate) fn extract_accent(text: &str) -> Option<Color> {
+    parse_colors(text).remove("accent")
+}
+
+pub(crate) fn push_color(text: &mut String, key: &str, color: Color) {
+    use std::fmt::Write;
+    writeln!(text, "{key} = '{}'", color.hex()).expect("writing to String");
 }
 
 #[cfg(test)]

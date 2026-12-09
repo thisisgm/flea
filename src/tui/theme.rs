@@ -1,17 +1,21 @@
 use flea::colours;
 use std::collections::HashMap;
-use std::io::Read;
-use std::sync::atomic::AtomicBool;
+#[path = "theme_depth.rs"]
+mod depth;
+#[path = "theme_source.rs"]
+mod source;
+use depth::color;
+#[cfg(test)]
+pub(super) use depth::no_color;
+pub use depth::Depth;
+pub use source::Watch;
+#[cfg(test)]
+use source::{read, read_at, settled, settled_at, DesktopPaths, THEME_BYTES};
 
 // The one background fallback, and ui/Theme.qml carries the same literal for the same reason.
 const BACKGROUND_FALLBACK: &str = "#101315";
 // The ground is the terminal's own default background, so its padding and the strip past the last whole cell match the cells.
 const GROUND: &str = "\x1b[49m";
-// A theme file larger than 64 KiB is refused, and the watcher reads the file again every half second.
-const THEME_BYTES: usize = 64 * 1024;
-const THEME_POLL: std::time::Duration = std::time::Duration::from_millis(500);
-// A changed read counts only when a second read this much later matches it, longer than a rewrite in place takes.
-const THEME_SETTLE: std::time::Duration = std::time::Duration::from_millis(50);
 // ui/Theme.qml's textContrast, frameContrast and hueFloor, and the Qt.darker step its metadata ink takes.
 const TEXT_CONTRAST: f64 = 4.5;
 const FRAME_CONTRAST: f64 = 3.0;
@@ -36,53 +40,6 @@ const FIELD_ALPHA: f64 = 0.07;
 const STEM_ALPHA_MAX: f64 = 0.24;
 const STEM_ALPHA_MIN: f64 = 0.06;
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Depth { Mono, Sixteen, Indexed, #[default] Truecolor }
-impl Depth {
-    // NO_COLOR, set and not empty, asks for no colour at all, so it is read before any probe and before the first frame.
-    pub fn initial() -> Self {
-        if no_color(std::env::var_os("NO_COLOR")) { Self::Mono } else { Self::Sixteen }
-    }
-    // Without a fill to tell it apart, the cursor row reads as reverse video.
-    pub fn reverses(self) -> bool { matches!(self, Self::Mono | Self::Sixteen) }
-    // The row attribute that stands in for a missing fill: reverse video on the cursor, underline on a NO_COLOR mark.
-    pub fn row_attribute(self, cursor: bool, marked: bool) -> &'static str {
-        if cursor && self.reverses() { "\x1b[7m" } else if marked && self == Self::Mono { "\x1b[4m" } else { "" }
-    }
-    // Overlays keep their colour recipes; only NO_COLOR needs the listing's attribute fallback.
-    pub fn overlay_attribute(self, cursor: bool, marked: bool) -> &'static str {
-        if self == Self::Mono {
-            self.row_attribute(cursor, marked)
-        } else {
-            ""
-        }
-    }
-    // Without colour a disabled control dims and drops its selection mark, but keeps its focus cue.
-    pub fn control_attribute(self, enabled: bool, cursor: bool, marked: bool) -> &'static str {
-        match (self, enabled, cursor) {
-            (Self::Mono, false, true) => "\x1b[2;7m",
-            (Self::Mono, false, false) => "\x1b[2m",
-            _ => self.overlay_attribute(cursor, marked),
-        }
-    }
-    pub fn detect(cancel: &AtomicBool) -> Self {
-        if Self::initial() == Self::Mono { return Self::Mono; }
-        let output = |name: &str, arguments: &[&str]| {
-            let mut command = std::process::Command::new(name);
-            command.args(arguments);
-            super::icons::output(&mut command, cancel).unwrap_or_default()
-        };
-        let tmux = std::env::var_os("TMUX").is_some_and(|value| !value.is_empty());
-        let rgb = if tmux {
-            output("tmux", &["display-message", "-p", "#{client_termfeatures}"]).split(',').any(|s| s.trim() == "RGB")
-        } else {
-            matches!(std::env::var("COLORTERM").unwrap_or_default().as_str(), "truecolor" | "24bit")
-        };
-        if rgb { Self::Truecolor }
-        else if output("tput", &["colors"]).trim().parse::<usize>().unwrap_or(0) >= 256 { Self::Indexed }
-        else { Self::Sixteen }
-    }
-}
 #[derive(Clone, PartialEq, Eq)]
 pub struct Theme {
     pub foreground: String,
@@ -119,8 +76,7 @@ pub struct Theme {
 }
 impl Theme {
     pub fn path() -> std::path::PathBuf {
-        std::env::var_os("HOME").filter(|s| !s.is_empty()).map(std::path::PathBuf::from)
-            .map(|home| home.join(".local/state/omarchy/current/theme/colors.toml")).unwrap_or_default()
+        source::path()
     }
     #[cfg(test)]
     pub fn load() -> Self { Self::from_text(&read(&Self::path()).unwrap_or_default()) }
@@ -180,74 +136,6 @@ impl Theme {
         }
     }
 }
-#[cfg(test)]
-fn read(path: &std::path::Path) -> Option<String> { read_at(path, gtk_for(path).as_deref()) }
-
-// Omarchy's state directory keeps GTK colours out even during a theme swap.
-fn read_at(path: &std::path::Path, gtk: Option<&std::path::Path>) -> Option<String> {
-    read_file(path).or_else(|| {
-        let omarchy = path.ancestors().nth(3).is_some_and(std::path::Path::is_dir);
-        gtk.filter(|_| !omarchy).and_then(desktop_palette)
-    })
-}
-// Only the session's own theme path falls back to the GTK folder; any other path is read as it is.
-fn gtk_for(path: &std::path::Path) -> Option<std::path::PathBuf> {
-    (path == Theme::path()).then(|| crate::userfile::config_home().ok()).flatten().map(|config| config.join("gtk-4.0"))
-}
-// Match the GUI's precedence: gtk.css overrides the auxiliary GTK sheets.
-fn desktop_palette(gtk: &std::path::Path) -> Option<String> {
-    // Keep stderr quiet because the live theme watcher runs in the TUI's alternate screen.
-    let sheets = ["colors.css", "dank-colors.css", "gtk.css"].map(|name| {
-        read_file(&gtk.join(name)).unwrap_or_default()
-    });
-    let text = flea::desktop_palette::colours_text(&sheets.each_ref().map(String::as_str));
-    (!text.is_empty()).then_some(text)
-}
-
-fn read_file(path: &std::path::Path) -> Option<String> {
-    let file = crate::backend::regfile::open_if_regular(path, 0).ok()?;
-    let mut bytes = Vec::new();
-    file.take((THEME_BYTES + 1) as u64).read_to_end(&mut bytes).ok()?;
-    if bytes.len() > THEME_BYTES {
-        return None;
-    }
-    Some(String::from_utf8_lossy(&bytes).into_owned())
-}
-// A changed read is published only if it yields a colour, ui/js/Palette.js's isPalette test, and a second read after the pause matches it, so a rewrite caught empty or part way waits for the next poll.
-#[cfg(test)]
-fn settled(path: &std::path::Path, previous: Option<&str>, pause: impl FnOnce()) -> Option<String> { settled_at(path, None, previous, pause) }
-fn settled_at(path: &std::path::Path, gtk: Option<&std::path::Path>, previous: Option<&str>, pause: impl FnOnce()) -> Option<String> {
-    let first = read_at(path, gtk).filter(|text| previous != Some(text.as_str()) && !parse(text).is_empty())?;
-    pause();
-    (read_at(path, gtk)? == first).then_some(first)
-}
-// A single worker follows theme switches without file reads in the event loop.
-pub struct Watch {
-    pub updates: std::sync::mpsc::Receiver<String>,
-    stop: std::sync::mpsc::Sender<()>,
-}
-impl Watch {
-    pub fn start(path: std::path::PathBuf) -> Self {
-        let gtk = gtk_for(&path);
-        Self::start_at(path, gtk)
-    }
-    fn start_at(path: std::path::PathBuf, gtk: Option<std::path::PathBuf>) -> Self {
-        let (tx, updates) = std::sync::mpsc::sync_channel(1);
-        let (stop, wait) = std::sync::mpsc::channel();
-        std::thread::spawn(move || {
-            let mut previous: Option<String> = None;
-            loop {
-                let mut stopped = false;
-                if let Some(text) = settled_at(&path, gtk.as_deref(), previous.as_deref(), || stopped = wait.recv_timeout(THEME_SETTLE).is_ok()) {
-                    if tx.try_send(text.clone()).is_ok() { previous = Some(text); }
-                }
-                if stopped || wait.recv_timeout(THEME_POLL).is_ok() { break; }
-            }
-        });
-        Self { updates, stop }
-    }
-}
-impl Drop for Watch { fn drop(&mut self) { let _ = self.stop.send(()); } }
 fn blend(foreground: &str, background: &str, opacity: f64) -> String {
     let channel = |i| {
         let fg = u8::from_str_radix(&foreground[i..i + 2], 16).unwrap_or(0) as f64;
@@ -306,28 +194,6 @@ fn ansi(hex: &str, bg: bool) -> String {
     )
 }
 
-pub(super) fn no_color(value: Option<std::ffi::OsString>) -> bool { value.is_some_and(|value| !value.is_empty()) }
-fn color(hex: &str, background: bool, depth: Depth) -> String {
-    if depth == Depth::Mono { return String::new(); }
-    if depth == Depth::Truecolor { return ansi(hex, background); }
-    let target = rgb(hex).map(|v| (v * 255.0).round() as i32);
-    let range = if depth == Depth::Indexed { 16..256 } else { 0..16 };
-    let index = range.min_by_key(|&index| {
-        let candidate = indexed(index);
-        target.into_iter().zip(candidate).map(|(a, b)| (a - b).pow(2)).sum::<i32>()
-    }).unwrap_or(7);
-    if depth == Depth::Indexed { format!("\x1b[{};5;{index}m", if background { 48 } else { 38 }) }
-    else { format!("\x1b[{}m", if background { 40 } else { 30 } + index % 8 + if index >= 8 { 60 } else { 0 }) }
-}
-fn indexed(index: usize) -> [i32; 3] {
-    const BASIC: [[i32; 3]; 16] = [[0,0,0],[128,0,0],[0,128,0],[128,128,0],[0,0,128],[128,0,128],[0,128,128],[192,192,192],
-        [128,128,128],[255,0,0],[0,255,0],[255,255,0],[0,0,255],[255,0,255],[0,255,255],[255,255,255]];
-    if index < 16 { BASIC[index] }
-    else if index < 232 {
-        let n = index - 16;
-        [n / 36, n / 6 % 6, n % 6].map(|c| if c == 0 { 0 } else { 55 + c as i32 * 40 })
-    } else { [8 + (index as i32 - 232) * 10; 3] }
-}
 #[cfg(test)]
 #[path = "theme_tests.rs"]
 mod tests;

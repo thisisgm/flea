@@ -1451,8 +1451,10 @@ name = "flea-gui"
 version = "0.4.4"
 dependencies = [
  "async-channel",
+ "async-io",
  "flate2",
  "flea",
+ "futures-lite",
  "gpui-pre",
  "gpui-pre-platform",
  "image",
@@ -1461,6 +1463,7 @@ dependencies = [
  "png",
  "unicode-bidi",
  "unicode-segmentation",
+ "zbus",
 ]
 
 [[package]]

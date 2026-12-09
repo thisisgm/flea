@@ -2,8 +2,7 @@
 use super::face;
 use flea::backend::regfile::open_if_regular;
 use std::{
-    io::{self, Read, Write},
-    os::unix::fs::{DirBuilderExt, OpenOptionsExt},
+    io::{self, Read},
     path::Path,
     process::Command,
 };
@@ -38,29 +37,6 @@ fn lookup(path: &Path, key: u64) -> Option<String> {
         .then(|| family.to_owned())
 }
 
-/// An exclusive temporary file renamed into place, so a crash or a second launch never leaves a half-written record.
-fn store(path: &Path, key: u64, family: &str) -> io::Result<()> {
-    if let Some(dir) = path.parent() {
-        std::fs::DirBuilder::new()
-            .recursive(true)
-            .mode(0o700)
-            .create(dir)?;
-    }
-    let temporary = path.with_extension(format!("{}.tmp", std::process::id()));
-    let _ = std::fs::remove_file(&temporary);
-    let written = std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .mode(0o600)
-        .open(&temporary)
-        .and_then(|mut file| file.write_all(format!("{MAGIC} {key:016x}\n{family}\n").as_bytes()))
-        .and_then(|()| std::fs::rename(&temporary, path));
-    if written.is_err() {
-        let _ = std::fs::remove_file(&temporary);
-    }
-    written
-}
-
 /// The cached family when the inputs match, else one bounded probe whose answer is cached. A failed store is logged, never fatal.
 #[cfg(test)]
 pub(super) fn family(
@@ -82,7 +58,8 @@ pub(super) fn family_within(
         return Ok(family);
     }
     let family = face::probe_within(command(), deadline)?;
-    if let Err(error) = store(cache, key, &family) {
+    if let Err(error) = super::cache_file::store(cache, &format!("{MAGIC} {key:016x}\n{family}\n"))
+    {
         eprintln!("flea-gui: font cache {}: {error}", cache.display());
     }
     Ok(family)

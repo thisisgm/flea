@@ -12,6 +12,9 @@ png = "=0.18.1"
 gpui = { workspace = true }
 gpui_platform = { workspace = true }
 async-channel = "=2.5.0"
+async-io = "=2.6.0"
+futures-lite = "=2.6.1"
+zbus = { version = "=5.19.0", default-features = false }
 omi = "=1.0.0"
 log = "=0.4.34"
 # RenderImage's frame type, in the lock through gpui: PNG for the HTML and font helpers, TIFF and ICO for Quick Look.
