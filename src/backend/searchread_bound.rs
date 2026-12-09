@@ -1,4 +1,4 @@
-use super::{read_interruptible, Directory, OpenDirectory};
+use super::{read_interruptible, Directory, OpenDirectory, ReadOptions};
 use crate::backend::iomount;
 use std::collections::HashSet;
 use std::fs::File;
@@ -44,15 +44,15 @@ impl Drop for MountRead {
 }
 
 // An abandoned remote reader stops before its next entry when its blocked syscall returns.
-pub(crate) fn bounded(
+pub(in crate::backend) fn bounded(
     dir: &Path,
     body: &str,
-    follow: bool,
+    options: ReadOptions,
 ) -> Result<std::io::Result<Directory>, crate::error::FleaError> {
     bounded_opened(
         dir,
         body,
-        follow,
+        options,
         || false,
         |_| {},
         |_| {
@@ -71,7 +71,11 @@ pub(in crate::backend) fn bounded_observed(
     stop: impl Fn() -> bool + Send + 'static,
     progress: impl FnMut(usize) + Send + 'static,
 ) -> Result<std::io::Result<Directory>, crate::error::FleaError> {
-    bounded_opened(dir, body, follow, stop, progress, |_| {
+    let options = ReadOptions {
+        follow,
+        ..ReadOptions::default()
+    };
+    bounded_opened(dir, body, options, stop, progress, |_| {
         Ok(OpenDirectory::Read {
             watch_failed: false,
         })
@@ -81,7 +85,7 @@ pub(in crate::backend) fn bounded_observed(
 pub(in crate::backend) fn bounded_opened(
     dir: &Path,
     body: &str,
-    follow: bool,
+    options: ReadOptions,
     stop: impl Fn() -> bool + Send + 'static,
     progress: impl FnMut(usize) + Send + 'static,
     opened: impl FnOnce(&File) -> std::io::Result<OpenDirectory> + Send + 'static,
@@ -98,7 +102,7 @@ pub(in crate::backend) fn bounded_opened(
         let _lease = lease;
         read_interruptible(
             &owned,
-            follow,
+            options,
             || stop() || worker.load(Ordering::Acquire),
             progress,
             opened,

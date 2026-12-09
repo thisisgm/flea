@@ -8,6 +8,11 @@ fn dot_hidden_updates_recursive_search() {
     check_protocol("search");
 }
 
+#[test]
+fn dot_hidden_search_skips_reads_when_showing_hidden() {
+    check_protocol("search-toggle");
+}
+
 fn check_protocol(mode: &str) {
     let output = std::process::Command::new("python3")
         .args([

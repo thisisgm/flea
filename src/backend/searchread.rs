@@ -10,7 +10,7 @@ use std::path::Path;
 
 #[path = "searchread_bound.rs"]
 mod bound;
-pub(crate) use bound::bounded;
+pub(super) use bound::bounded;
 #[cfg(test)]
 pub(super) use bound::bounded_observed;
 pub(super) use bound::bounded_opened;
@@ -47,6 +47,12 @@ pub(super) enum OpenDirectory {
     Skip,
 }
 
+#[derive(Clone, Copy, Default)]
+pub(super) struct ReadOptions {
+    pub follow: bool,
+    pub show_hidden: bool,
+}
+
 const DENTS_BYTES: usize = 32768;
 // A linux_dirent64 record: d_ino 1234 at 0, d_off at 8, d_reclen 32 at 16, d_type 8 (DT_REG) at 18, "a.txt\0" at 19, padded to 8 bytes.
 const RECLEN_AT: usize = 16;
@@ -74,7 +80,7 @@ fn directory_type(
 
 pub(super) fn read_interruptible(
     dir: &Path,
-    follow: bool,
+    options: ReadOptions,
     stop: impl Fn() -> bool,
     progress: impl FnMut(usize),
     opened: impl FnOnce(&File) -> std::io::Result<OpenDirectory>,
@@ -85,7 +91,7 @@ pub(super) fn read_interruptible(
             ..Directory::default()
         });
     }
-    read_observing(dir, false, progress, follow, stop, opened)
+    read_observing(dir, false, progress, options, stop, opened)
 }
 
 // Raw getdents64 into a stack buffer: fdopendir would add an fstat, two fcntl calls and a 32 KiB heap buffer per directory.
@@ -93,12 +99,12 @@ fn read_observing(
     dir: &Path,
     unknown: bool,
     mut progress: impl FnMut(usize),
-    follow: bool,
+    options: ReadOptions,
     stop: impl Fn() -> bool,
     opened: impl FnOnce(&File) -> std::io::Result<OpenDirectory>,
 ) -> std::io::Result<Directory> {
     let path = CString::new(dir.as_os_str().as_bytes())?;
-    let flags = 0x80000 | O_DIRECTORY | if follow { 0 } else { O_NOFOLLOW };
+    let flags = 0x80000 | O_DIRECTORY | if options.follow { 0 } else { O_NOFOLLOW };
     let raw = unsafe { open(path.as_ptr(), flags) };
     if raw < 0 {
         return Err(std::io::Error::last_os_error());
@@ -153,7 +159,7 @@ fn read_observing(
             if bytes == b"." || bytes == b".." {
                 continue;
             }
-            has_dot_hidden |= bytes == dot_hidden::NAME.as_bytes();
+            has_dot_hidden |= !options.show_hidden && bytes == dot_hidden::NAME.as_bytes();
             let dtype = if unknown {
                 0
             } else {

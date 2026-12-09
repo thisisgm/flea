@@ -39,8 +39,11 @@ pub(super) fn open_directory(
         crate::backend::searchwalkhold::hold_walk_if_due(&hold, opened, &held_dir, false);
         failed
     };
-    let read = match reader.read_classed(dir, class.clone(), dir == root, !local_walk, probes, arm)
-    {
+    let options = crate::backend::searchread::ReadOptions {
+        follow: dir == root,
+        show_hidden: hidden,
+    };
+    let read = match reader.read_classed(dir, class.clone(), options, !local_walk, probes, arm) {
         Ok(read) if read.skipped => return None,
         Ok(read) => read,
         Err(error)

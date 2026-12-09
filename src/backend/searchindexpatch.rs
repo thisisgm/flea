@@ -81,7 +81,7 @@ impl Index {
                 self.mark_partial("watch_failed");
             }
         }
-        let Ok(listing) = read_bounded(&dir, body, rel.as_os_str().is_empty()) else {
+        let Ok(listing) = read_bounded(&dir, body, rel.as_os_str().is_empty(), hidden) else {
             self.mark_partial("unreadable");
             return false;
         };
@@ -198,20 +198,21 @@ impl Index {
                     self.mark_partial("watch_failed");
                 }
             }
-            let entries = match read_bounded(&root.join(rel), body, rel.as_os_str().is_empty()) {
-                Ok(Some(entries)) => entries,
-                // The walk's rule: a local directory gone since its parent was read is not unreadable, and the parent's watch reports it.
-                Ok(None)
-                    if !rel.as_os_str().is_empty()
-                        && !super::super::iomount::is_remote(&root.join(rel), body) =>
-                {
-                    continue
-                }
-                _ => {
-                    self.mark_partial("unreadable");
-                    continue;
-                }
-            };
+            let entries =
+                match read_bounded(&root.join(rel), body, rel.as_os_str().is_empty(), hidden) {
+                    Ok(Some(entries)) => entries,
+                    // The walk's rule: a local directory gone since its parent was read is not unreadable, and the parent's watch reports it.
+                    Ok(None)
+                        if !rel.as_os_str().is_empty()
+                            && !super::super::iomount::is_remote(&root.join(rel), body) =>
+                    {
+                        continue
+                    }
+                    _ => {
+                        self.mark_partial("unreadable");
+                        continue;
+                    }
+                };
             if let Some(reason) = entries.partial {
                 self.mark_partial(reason);
             }

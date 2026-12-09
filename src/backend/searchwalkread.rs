@@ -1,9 +1,12 @@
 // Mount classification and the serial remote lane; a refused mount is not retried by its siblings.
-use super::{searchread::{Directory, OpenDirectory}, searchwalk::WalkProbes};
+use super::{
+    searchread::{Directory, OpenDirectory, ReadOptions},
+    searchwalk::WalkProbes,
+};
 use std::collections::{BTreeMap, HashSet};
 use std::fs::File;
-use std::os::unix::fs::MetadataExt;
 use std::os::unix::ffi::OsStrExt;
+use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::sync::{atomic::Ordering, Arc, Mutex};
 
@@ -31,7 +34,10 @@ impl<'a> Reader<'a> {
     pub(super) fn new(body: &'a str) -> Self {
         let mounts = super::mountinfo::mounts_in(body);
         // Later entries replace covered mounts at the same path, matching mountinfo::enclosing.
-        let kinds: BTreeMap<_, _> = mounts.iter().map(|(point, kind)| (point, kind.as_str())).collect();
+        let kinds: BTreeMap<_, _> = mounts
+            .iter()
+            .map(|(point, kind)| (point, kind.as_str()))
+            .collect();
         let points = kinds.keys().map(|&point| point.clone()).collect();
         let mut autofs_maps = HashSet::new();
         let mut real_mounts = Vec::new();
@@ -46,7 +52,13 @@ impl<'a> Reader<'a> {
             }
         }
         Self {
-            body, mounts, points, autofs_maps, real_mounts, virtual_mounts, remote: Mutex::new(HashSet::new()),
+            body,
+            mounts,
+            points,
+            autofs_maps,
+            real_mounts,
+            virtual_mounts,
+            remote: Mutex::new(HashSet::new()),
             visited: Arc::default(),
             #[cfg(test)]
             classified: Default::default(),
@@ -58,17 +70,31 @@ impl<'a> Reader<'a> {
     }
 
     pub(super) fn with_refreshed_mounts(self, body: &str) -> Reader<'_> {
-        Reader { visited: self.visited, ..Reader::new(body) }
+        Reader {
+            visited: self.visited,
+            ..Reader::new(body)
+        }
     }
 
     pub(super) fn skip_mount(&self, dir: &Path) -> bool {
-        if self.virtual_mounts.contains(dir) { return true; }
-        if !self.autofs_maps.iter().any(|point| dir.starts_with(point)) { return false; }
+        if self.virtual_mounts.contains(dir) {
+            return true;
+        }
+        if !self.autofs_maps.iter().any(|point| dir.starts_with(point)) {
+            return false;
+        }
         let owner = dir.ancestors().find(|path| self.is_mount_point(path));
-        if !owner.is_some_and(|point| self.autofs_maps.contains(point)) { return false; }
+        if !owner.is_some_and(|point| self.autofs_maps.contains(point)) {
+            return false;
+        }
         // Component order puts a mount's descendants together, so only the first candidate can qualify.
-        let first = self.real_mounts.partition_point(|point| point.as_path() < dir);
-        !self.real_mounts.get(first).is_some_and(|point| point.starts_with(dir))
+        let first = self
+            .real_mounts
+            .partition_point(|point| point.as_path() < dir);
+        !self
+            .real_mounts
+            .get(first)
+            .is_some_and(|point| point.starts_with(dir))
     }
 
     // A child read from its parent's listing has its parent's class unless a mount or a gvfs share starts at it.
@@ -82,19 +108,28 @@ impl<'a> Reader<'a> {
     // Only a mount point can change the deepest enclosing mount of a one-name child, and only a text holding "gvfs" can name a share.
     fn boundary(&self, dir: &Path) -> bool {
         self.is_mount_point(dir)
-            || dir.as_os_str().as_bytes().windows(4).any(|part| part == b"gvfs")
+            || dir
+                .as_os_str()
+                .as_bytes()
+                .windows(4)
+                .any(|part| part == b"gvfs")
     }
 
     fn is_mount_point(&self, dir: &Path) -> bool {
-        self.points.binary_search_by(|point| point.as_path().cmp(dir)).is_ok()
+        self.points
+            .binary_search_by(|point| point.as_path().cmp(dir))
+            .is_ok()
     }
 
     fn remote_mount(&self, dir: &Path) -> Option<PathBuf> {
         #[cfg(test)]
         self.classified.fetch_add(1, Ordering::Relaxed);
-        if super::extclass::gvfs_class(dir).is_some() { return Some(super::iomount::mount_key(dir, self.body)); }
+        if super::extclass::gvfs_class(dir).is_some() {
+            return Some(super::iomount::mount_key(dir, self.body));
+        }
         super::mountinfo::enclosing(dir, &self.mounts)
-            .filter(|(_, kind)| super::netfs::can_wedge(kind)).map(|(mount, _)| mount.clone())
+            .filter(|(_, kind)| super::netfs::can_wedge(kind))
+            .map(|(mount, _)| mount.clone())
     }
 
     #[cfg(test)]
@@ -103,12 +138,34 @@ impl<'a> Reader<'a> {
     }
 
     #[cfg(test)]
-    pub(super) fn read(&self, dir: &Path, follow: bool, force_bound: bool, probes: &WalkProbes) -> std::io::Result<Directory> {
-        self.read_classed(dir, self.remote_mount(dir), follow, force_bound, probes, || false)
+    pub(super) fn read(
+        &self,
+        dir: &Path,
+        follow: bool,
+        force_bound: bool,
+        probes: &WalkProbes,
+    ) -> std::io::Result<Directory> {
+        let options = ReadOptions {
+            follow,
+            ..ReadOptions::default()
+        };
+        self.read_classed(
+            dir,
+            self.remote_mount(dir),
+            options,
+            force_bound,
+            probes,
+            || false,
+        )
     }
 
     pub(super) fn read_classed(
-        &self, dir: &Path, mount: Class, follow: bool, force_bound: bool, probes: &WalkProbes,
+        &self,
+        dir: &Path,
+        mount: Class,
+        options: ReadOptions,
+        force_bound: bool,
+        probes: &WalkProbes,
         watch_failed: impl FnOnce() -> bool + Send + 'static,
     ) -> std::io::Result<Directory> {
         let cancel = Arc::clone(&probes.cancel);
@@ -122,26 +179,45 @@ impl<'a> Reader<'a> {
         };
         let visited = Arc::clone(&self.visited);
         let opened = move |dir: &File| {
-            if !visit(&visited, dir)? { return Ok(OpenDirectory::Skip); }
-            Ok(OpenDirectory::Read { watch_failed: watch_failed() })
+            if !visit(&visited, dir)? {
+                return Ok(OpenDirectory::Skip);
+            }
+            Ok(OpenDirectory::Read {
+                watch_failed: watch_failed(),
+            })
         };
         if mount.is_none() && !force_bound {
-            return super::searchread::read_interruptible(dir, follow, || cancel.load(Ordering::Relaxed), progress, opened);
+            return super::searchread::read_interruptible(
+                dir,
+                options,
+                || cancel.load(Ordering::Relaxed),
+                progress,
+                opened,
+            );
         }
         let mut refused = self.remote.lock().unwrap();
         if cancel.load(Ordering::Relaxed) {
-            return super::searchread::read_interruptible(dir, follow, || true, |_| {}, opened);
+            return super::searchread::read_interruptible(dir, options, || true, |_| {}, opened);
         }
         if mount.as_ref().is_some_and(|mount| refused.contains(mount)) {
             return Err(std::io::Error::other("the mount did not answer this walk"));
         }
         #[cfg(test)]
         probes.remote_reads.fetch_add(1, Ordering::Relaxed);
-        let result = super::searchread::bounded_opened(dir, self.body, follow, move || cancel.load(Ordering::Relaxed), progress, opened);
+        let result = super::searchread::bounded_opened(
+            dir,
+            self.body,
+            options,
+            move || cancel.load(Ordering::Relaxed),
+            progress,
+            opened,
+        );
         match result {
             Ok(read) => read,
             Err(error) => {
-                if let Some(mount) = mount { refused.insert(mount); }
+                if let Some(mount) = mount {
+                    refused.insert(mount);
+                }
                 Err(std::io::Error::other(error.msg))
             }
         }
@@ -149,8 +225,26 @@ impl<'a> Reader<'a> {
 }
 
 fn is_virtual(kind: &str) -> bool {
-    matches!(kind, "proc" | "sysfs" | "devtmpfs" | "devpts" | "cgroup" | "cgroup2" | "pstore" | "bpf"
-        | "tracefs" | "debugfs" | "securityfs" | "configfs" | "efivarfs" | "hugetlbfs" | "mqueue" | "autofs" | "rpc_pipefs")
+    matches!(
+        kind,
+        "proc"
+            | "sysfs"
+            | "devtmpfs"
+            | "devpts"
+            | "cgroup"
+            | "cgroup2"
+            | "pstore"
+            | "bpf"
+            | "tracefs"
+            | "debugfs"
+            | "securityfs"
+            | "configfs"
+            | "efivarfs"
+            | "hugetlbfs"
+            | "mqueue"
+            | "autofs"
+            | "rpc_pipefs"
+    )
 }
 
 fn visit(visited: &Mutex<DirectoryIds>, dir: &File) -> std::io::Result<bool> {

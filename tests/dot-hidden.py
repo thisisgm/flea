@@ -1,4 +1,5 @@
 """Check the shipping backend's live listing and standing search protocol."""
+import ctypes
 import json
 import os
 from pathlib import Path
@@ -11,6 +12,20 @@ import time
 
 
 TIMEOUT_SECONDS = 8
+IN_ACCESS = 0x00000001
+IN_OPEN = 0x00000020
+
+
+def watch_file_reads(path):
+    libc = ctypes.CDLL(None, use_errno=True)
+    fd = libc.inotify_init1(os.O_NONBLOCK | os.O_CLOEXEC)
+    assert fd >= 0, os.strerror(ctypes.get_errno())
+    events = os.fdopen(fd, "rb", buffering=0)
+    if libc.inotify_add_watch(fd, os.fsencode(path), IN_OPEN | IN_ACCESS) < 0:
+        error = ctypes.get_errno()
+        events.close()
+        raise OSError(error, os.strerror(error), path)
+    return events
 
 
 def run(sandbox):
@@ -99,7 +114,7 @@ def run(sandbox):
                 changed()
                 listing({"desktop.ini", "Thumbs.db", "sub"})
 
-            else:
+            elif sys.argv[2] == "search":
                 send(c="searchopen", path=str(folder), folder=str(folder), hidden=False)
                 send(c="searchquery", query="desktop.ini", gen=41, count=10, sizes=0)
                 search(2)
@@ -114,6 +129,7 @@ def run(sandbox):
                 write_hidden(hidden, "desktop.ini\nsub\n")
                 search(0)
                 drain_events()
+                # Write in place to exercise IN_CLOSE_WRITE.
                 hidden.write_text("desktop.ini\n")
                 search(1)
                 clear_hidden(hidden)
@@ -123,6 +139,24 @@ def run(sandbox):
                 send(c="searchopen", path=str(folder), folder=str(folder), hidden=False)
                 send(c="searchquery", query="desktop.ini", gen=42, count=10, sizes=0)
                 search(0, generation=42)
+            elif sys.argv[2] == "search-toggle":
+                hidden.write_text("desktop.ini\nsub\n")
+                with watch_file_reads(hidden) as reads:
+                    for gen, show_hidden in enumerate((True, False, True), start=41):
+                        send(c="searchopen", path=str(folder), folder=str(folder), hidden=show_hidden)
+                        send(c="searchquery", query="desktop.ini", gen=gen, count=10, sizes=0)
+                        search(2 if show_hidden else 0, generation=gen)
+                        events = reads.read(4096)
+                        if show_hidden:
+                            assert events is None, "search opened or read .hidden while showing hidden files"
+                        else:
+                            assert events, "search did not read .hidden while hiding hidden files"
+                    incoming = sandbox / "incoming"
+                    incoming.mkdir()
+                    (incoming / "desktop.ini").touch()
+                    incoming.rename(folder / "incoming")
+                    search(3, generation=43)
+                    assert reads.read(4096) is None, "search refresh opened or read .hidden"
             send(c="quit")
             assert backend.wait(timeout=TIMEOUT_SECONDS) == 0
         finally:

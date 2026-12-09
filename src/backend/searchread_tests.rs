@@ -11,7 +11,10 @@ pub(crate) fn read_root(dir: &Path) -> std::io::Result<Directory> {
         dir,
         false,
         |_| {},
-        true,
+        ReadOptions {
+            follow: true,
+            ..ReadOptions::default()
+        },
         || false,
         |_| {
             Ok(OpenDirectory::Read {
@@ -26,7 +29,7 @@ fn read_with(dir: &Path, unknown: bool) -> std::io::Result<Directory> {
         dir,
         unknown,
         |_| {},
-        false,
+        ReadOptions::default(),
         || false,
         |_| {
             Ok(OpenDirectory::Read {
