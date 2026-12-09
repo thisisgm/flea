@@ -171,6 +171,34 @@ pub fn build(catalog: &I18n, sections: &[RailSection], theme: &TagTheme) -> Vec<
         .collect()
 }
 
+#[cfg(test)]
+#[test]
+fn plugin_mark_cache_key_changes_when_svg_is_replaced_at_the_same_path() {
+    use flea::ui_logic_plugin_settings::PluginMark;
+
+    let catalog = crate::row::fit_tests::catalog("en");
+    let theme = TagTheme::default();
+    let path = "/plugins/example/mark.svg".to_owned();
+    let mut entry = RailEntry {
+        kind: Kind::PluginRow,
+        mark: Some(PluginMark {
+            path: path.clone(),
+            svg: Arc::from(&b"<svg><circle/></svg>"[..]),
+            fingerprint: 1,
+        }),
+        ..RailEntry::default()
+    };
+    let (first, _) = row(&catalog, &theme, &entry).owned.unwrap();
+    entry.mark = Some(PluginMark {
+        path,
+        svg: Arc::from(&b"<svg><rect/></svg>"[..]),
+        fingerprint: 2,
+    });
+    let (second, _) = row(&catalog, &theme, &entry).owned.unwrap();
+    assert_eq!(first.as_ref(), "flea-rail-mark:0000000000000001");
+    assert_eq!(second.as_ref(), "flea-rail-mark:0000000000000002");
+}
+
 /// Rebuilds only when its inputs change, so the rail repaints once per real change and never per frame.
 #[derive(Debug, Default)]
 pub struct Provider {

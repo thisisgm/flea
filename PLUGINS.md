@@ -162,7 +162,8 @@ Use a self-contained SVG with a `viewBox`, transparent background and simple opa
 Colors in the SVG do not provide a multicolor row icon.
 The manifest validator does not parse SVG, check its extension or require the mark file to exist.
 An absent or unreadable mark falls back to the named glyph; malformed loaded SVG can draw nothing.
-The file menu and rail reload marks when the plugin host relists. Reopening Settings can retain the view's cached mark.
+The file menu and rail reload marks when Flea refreshes the plugin list after changes in Settings or when Flea restarts.
+Restart Flea to see a changed mark in the Settings row, which can keep its cached mark when Settings is reopened.
 
 ### Rail headings
 
@@ -357,10 +358,11 @@ flea plugin enable example.checksums
 Flea asks for targets when a file menu opens, at most once per `refreshSec` seconds, and draws one row per target
 under the provider's own row. A `refreshSec` outside 1 to 3,600 is clamped; the default is 10. The provider row appears
 in the file menu only, never in the background menu. Its `glyph` takes a menu mark name (see menu-action) and defaults
-to `network`. If the plugin declares a top-level `mark`, Flea reads its SVG in the background, up to 65,536 bytes,
-and paints it as an alpha mask in the provider row's ink. The named glyph stays visible while the file is loading or
-if Flea cannot read it. Each target needs `id`, `label` and `state` strings. A missing one, one longer than 4,096 bytes or
-holding a NUL, or an empty or repeated `id` fails the whole answer as described under Runtime protocol. Flea drops a
+to `network`. If the plugin declares a top-level `mark`, Flea reads its SVG in the background and paints it as an
+alpha mask in the provider row's ink. Flea ignores the entire file if it exceeds 65,536 bytes. The named glyph
+appears when no cached mark is available or when Flea rejects the file. Each target needs `id`, `label` and `state`
+strings. A missing one, one longer than 4,096 bytes or holding a NUL, or an empty or repeated `id` fails the whole
+answer as described under Runtime protocol. Flea drops a
 target whose `label` or `state` is empty, or whose `id`, `label` or `state` is longer than 512 characters or holds
 another control character, and keeps the others. `state` is `ready` or any other word; a target that is not `ready` draws as
 unavailable. Choosing a ready target sends the menu's captured selection.

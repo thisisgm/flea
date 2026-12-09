@@ -12,15 +12,17 @@ use std::{
 
 impl Host {
     pub(super) fn load_marks(&mut self, cx: &mut Context<Self>) {
-        // A relist can replace an asset at the same path. Drop pending reads with the old marks.
+        // A relist can replace an asset at the same path. Keep its mark until the new read lands.
         self.mark_reads.clear();
-        self.marks = Arc::default();
         let wanted: HashSet<String> = self
             .plugins
             .iter()
             .map(|p| p.mark_path.clone())
             .filter(|p| !p.is_empty())
             .collect();
+        if self.marks.keys().any(|path| !wanted.contains(path)) {
+            Arc::make_mut(&mut self.marks).retain(|path, _| wanted.contains(path));
+        }
         for path in wanted {
             self.mark_reads.push(cx.spawn(async move |this, cx| {
                 let data = cx
@@ -38,9 +40,16 @@ impl Host {
                         (path, mark)
                     })
                     .await;
-                let (path, Some(mark)) = data else { return };
+                let (path, mark) = data;
                 let _ = this.update(cx, |host, cx| {
-                    Arc::make_mut(&mut host.marks).insert(path, mark);
+                    if host.marks.get(&path) == mark.as_ref() {
+                        return;
+                    }
+                    let marks = Arc::make_mut(&mut host.marks);
+                    match mark {
+                        Some(mark) => marks.insert(path, mark),
+                        None => marks.remove(&path),
+                    };
                     cx.notify();
                 });
             }));
