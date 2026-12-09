@@ -2,6 +2,68 @@
 use super::Fixture;
 
 #[test]
+fn contentsreq_reports_oversized_match_and_keeps_unreadable_precedence() {
+    use super::super::super::contents::{Ask, Done, Outcome, Snapshot};
+    use super::Event;
+    use flea::ui_logic_file_search::ContentsMatch;
+    use std::time::Duration;
+
+    for (partial, reason) in [(false, "path-length"), (true, "unreadable")] {
+        let mut f = Fixture::new();
+        f.st.contents.program = Some(f.root.join("missing-rg"));
+        f.search(false, 1, 10);
+        let Event::Contents(Done { ticket, .. }) =
+            f.rx.recv_timeout(Duration::from_secs(5)).unwrap()
+        else {
+            panic!("expected contents completion");
+        };
+        let path = "a".repeat(usize::from(u16::MAX) + 1);
+        let matches = [path, "kept.txt".into()]
+            .into_iter()
+            .enumerate()
+            .map(|(row, path)| ContentsMatch {
+                row,
+                path_bytes: path.as_bytes().to_vec(),
+                path,
+                line_no: 1,
+                line: "needle".into(),
+                operable: true,
+            })
+            .collect();
+        f.event(Event::Contents(Done {
+            ticket,
+            result: Outcome::Ready(Snapshot {
+                ask: Ask {
+                    path: f.root.to_string_lossy().into_owned(),
+                    query: "needle".into(),
+                    hidden: false,
+                    gen: 1,
+                    count: 10,
+                },
+                matches,
+                scanned: 2,
+                dev: 0,
+                writable: true,
+                ms: 0.,
+                partial,
+            }),
+        }));
+        let out = f.text();
+        let searched = out
+            .lines()
+            .find(|line| line.contains(r#""t":"searched""#))
+            .unwrap();
+        assert!(searched.contains(r#""n":1"#), "{searched}");
+        assert!(
+            searched.contains(&format!(r#""partial":true,"partial_reason":"{reason}""#)),
+            "{searched}"
+        );
+        assert_eq!(f.st.listing.name(0), "kept.txt");
+        assert_eq!(f.st.contents.held.as_ref().unwrap().matches[0].row, 0);
+    }
+}
+
+#[test]
 fn fixlogic_ey484_the_searched_folders_own_hit_leads_then_nearer_then_by_name() {
     if crate::backend::sandboxprobe::skipped() {
         return;

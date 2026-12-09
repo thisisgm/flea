@@ -124,10 +124,14 @@ pub fn done(
             st.base = flea::bytename::exact(&ask.path);
             st.held = Held::Walk;
             st.listing = super::listing::Listing::new();
+            let mut partial_reason = snapshot.partial.then_some("unreadable");
             snapshot.matches.retain_mut(|hit| {
                 let Some(row) = st.listing.push_entry(&hit.path, false, false) else {
-                    // corner: rows over u16::MAX bytes or beyond arena capacity leave partial results.
-                    snapshot.partial = true;
+                    partial_reason.get_or_insert(if hit.path.len() > usize::from(u16::MAX) {
+                        "path-length"
+                    } else {
+                        "capacity"
+                    });
                     return false;
                 };
                 hit.row = row;
@@ -152,8 +156,8 @@ pub fn done(
             let unsafe_n = st.contents.held.as_ref().map_or(0, |held| {
                 held.matches.iter().filter(|hit| !hit.operable).count()
             });
-            let partial = st.contents.held.as_ref().is_some_and(|held| held.partial);
-            let reason = if partial { "unreadable" } else { "" };
+            let partial = partial_reason.is_some();
+            let reason = partial_reason.unwrap_or_default();
             super::run::say(
                 out,
                 &format!(
