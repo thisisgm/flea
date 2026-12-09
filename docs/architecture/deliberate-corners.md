@@ -2272,6 +2272,10 @@ The tall Quick Look rect (`ui/js/QuickLookRect.js`) moves `ui/Preview.qml` from 
 - The kernel folds more widely than lower case. exFAT reads its own up-case table and ext4 casefold compares Unicode-normalized folded names, so two names that differ only in Unicode normalization (NFC against NFD) or in a fold that lower case does not make are not seen as twins in advance. A copy or move of such a pair still never writes one over the other: the second name finds the first entry when it lands and is refused with `already exists`, since the collisions question never counted it. An extract of such a pair is not refused up front and lands as the extract tool writes it.
 - A cifs or smb3 mount reads as not folding. A Samba or Windows share folds case on the server, under a rule the client cannot read, so twins sent to a share are found only when they land, with the same `already exists` refusal, and the collisions question does not count them beforehand.
 
+### A server-side replacement with the same metadata passes the permanent delete claim on a path-keyed FUSE mount
+
+`src/backend/trashdelete/file_claim.rs` unlinks a staged payload only while it matches the reviewed file in size, mode and mtime, and, when the inode number changed or the item is a directory, only while it is the same kernel inode as the held descriptor (`same_kernel_inode`, an inotify watch compared through the held fd). A replacement made through the mount gets a new kernel inode and is refused with `ItemChanged`. On a path-keyed FUSE mount (sshfs, gvfs sftp, rclone `mount`), a file replaced on the server by another client between the review and the staging, with the same size, mode and mtime, keeps the client's FUSE node: the inode number, the kernel inode and the held handle all still match, so the claim cannot tell it from the reviewed file and the replacement is deleted. Only a content proof, bytes read at review and compared before the unlink, would tell them apart, at the cost of reading every payload over the network on each delete; it is not taken.
+
 ---
 
 Navigation: [architecture index](README.md),

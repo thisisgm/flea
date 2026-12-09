@@ -1,7 +1,10 @@
 use super::{backend_extern_args, core_library, locked_dependencies};
 use std::{
+    ffi::OsStr,
+    os::unix::ffi::OsStrExt,
     path::{Path, PathBuf},
-    time::{SystemTime, UNIX_EPOCH},
+    process::Command,
+    time::UNIX_EPOCH,
 };
 
 const LOCK: &str = r#"
@@ -43,13 +46,16 @@ struct Scratch(PathBuf);
 
 impl Scratch {
     fn new() -> Self {
-        let stamp = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
-        let root = std::env::temp_dir().join(format!(
-            "flea-backend-dependencies-{}-{}",
-            std::process::id(),
-            stamp.as_nanos()
-        ));
-        std::fs::create_dir(&root).unwrap();
+        let parent = std::env::temp_dir().canonicalize().unwrap();
+        let created = Command::new("mktemp")
+            .arg("-d")
+            .arg(parent.join("flea-backend-dependencies.XXXXXXXX"))
+            .output()
+            .unwrap();
+        assert!(created.status.success());
+        let path = created.stdout.strip_suffix(b"\n").unwrap();
+        let root = PathBuf::from(OsStr::from_bytes(path));
+        assert_eq!(root.parent(), Some(parent.as_path()));
         std::fs::write(root.join(".flea-test-sandbox"), "").unwrap();
         Self(root)
     }
@@ -57,7 +63,7 @@ impl Scratch {
 
 impl Drop for Scratch {
     fn drop(&mut self) {
-        assert!(self.0.join(".flea-test-sandbox").is_file());
+        assert!(self.0.is_absolute() && self.0.join(".flea-test-sandbox").is_file());
         std::fs::remove_dir_all(&self.0).unwrap();
     }
 }

@@ -34,7 +34,7 @@ fn labels(row: &Row) -> Vec<String> {
 fn display_is_text_size_then_scale_then_appearance() {
     let rows = display(r#"{"mode":"system"}"#, 14, 1.);
     use Kind::*;
-    assert_eq!(kinds(&rows), [Group, Choice, Ruler, Hint, Fact, Group, Fact, Hint, Group, Check]);
+    assert_eq!(kinds(&rows), [Group, Choice, Ruler, Hint, Fact, Group, Fact, Hint, Group, Check, Check]);
     assert_eq!(say(&find(&rows, "textMode").value), "Follow Omarchy");
     assert_eq!(labels(find(&rows, "textMode")), ["Follow Omarchy", "Override"]);
     assert_eq!(rows[2].stops, [9, 10, 11, 12, 14, 16, 20]);
@@ -51,6 +51,25 @@ fn display_is_text_size_then_scale_then_appearance() {
     assert_eq!(say(&display(r#"{"mode":"system"}"#, 14, f64::NAN)[6].value), "not reported");
     assert_eq!(say(&rows[7].label), "Flea follows Hyprland's scale and does not change it.");
     assert_eq!((rows[9].id.as_str(), rows[9].on), ("display.hyprlandIcons", false));
+}
+
+#[test]
+fn animations_is_checked_until_the_row_or_hyprland_turns_it_off() {
+    let rows = display(r#"{"mode":"system"}"#, 14, 1.);
+    let row = find(&rows, "display.animations");
+    assert_eq!((say(&row.label).as_str(), row.on, row.available), ("Animations", true, true));
+    assert_eq!(rows.last().map(|row| row.id.as_str()), Some("display.animations"));
+    let off = json(r#"{"display":{"animations":false}}"#);
+    assert!(!find(&display_rows(&State::new(&off)), "display.animations").on);
+    let on = json(r#"{"display":{"animations":true}}"#);
+    let hypr_off = display_rows(&State { hypr_animations: false, ..State::new(&on) });
+    let row = find(&hypr_off, "display.animations");
+    assert_eq!((row.on, row.available), (false, false), "Hyprland's switch greys the row and reads unchecked");
+    let hint = hypr_off.last().expect("a hint follows the greyed row");
+    assert_eq!((hint.kind, say(&hint.label).as_str()), (Kind::Hint, "Hyprland's animations are off, so Flea's are too."));
+    assert!(!focusable(row));
+    assert!(animations_on(&json("{}"), true), "a document from before the row animates");
+    assert!(!animations_on(&on, false));
 }
 
 #[test]
@@ -71,6 +90,7 @@ fn display_cursor_skips_read_only_rows() {
     let follow = display(r#"{"mode":"system"}"#, 14, 1.);
     assert_eq!(first_row(&follow), 1);
     assert_eq!(step_row(&follow, 1, 1), 9);
+    assert_eq!(step_row(&follow, 9, 1), 10);
     let pinned = display(r#"{"mode":16}"#, 16, 1.);
     assert_eq!(step_row(&pinned, 1, 1), 2);
     assert_eq!(step_row(&pinned, 2, 1), 9);

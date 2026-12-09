@@ -305,7 +305,25 @@ impl Shell {
                 cx.stop_propagation();
                 return;
             }
-            Dispatch::Action(action) => action,
+            Dispatch::Action(action) => {
+                let user = if listing {
+                    self.user_override(name, event, window.modifiers(), action)
+                } else {
+                    None
+                };
+                match user {
+                    None => action,
+                    Some(Some(crate::window::user_keys::Bound::Builtin(action))) => action,
+                    Some(Some(crate::window::user_keys::Bound::Plugin(id))) => {
+                        self.run_user_plugin_key(&id, event, window, cx);
+                        return;
+                    }
+                    Some(None) => {
+                        self.unbound_listing_key(event, cx);
+                        return;
+                    }
+                }
+            }
         };
         // A focused column preview keeps Tab and Shift+Tab on its own surface.
         if column_focused && matches!(action, "focusNext" | "focusPrevious") {

@@ -1,6 +1,7 @@
 //! Marks a surface draws while it waits; each one repaints only itself.
 #[cfg(test)]
 mod bench_tests;
+pub mod delay;
 #[cfg(test)]
 mod fit_tests;
 #[cfg(test)]

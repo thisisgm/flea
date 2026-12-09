@@ -1,6 +1,5 @@
 // The backend's side of `flea --thumb-worker`: one worker for the pool, started on the first video that qualifies and retired for good at its first failure; see AGENTS.md "Thumbnail worker".
 use crate::backend::child::Ran;
-use crate::backend::fdpass;
 use crate::backend::sandbox;
 use crate::backend::thumbreq::identity;
 use crate::backend::thumbspec::Spec;
@@ -8,6 +7,7 @@ use crate::backend::thumbworker::{
     FAILED, NOT_STARTED, NO_LANDLOCK, NO_LIBRARY, READY, REQUEST_BYTES, SONAME, SUCCEEDED,
     VIDEO_CANCELLED,
 };
+use crate::fdpass;
 use crate::oflags::{O_NOFOLLOW, O_NONBLOCK};
 use std::os::fd::{AsRawFd, OwnedFd};
 use std::os::unix::fs::OpenOptionsExt;

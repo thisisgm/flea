@@ -22,23 +22,52 @@ impl Session {
 
     // Scores the index and ranks only the first window; the callers own the generations.
     pub(crate) fn answer(&mut self, query: &str, count: usize) -> Answer {
+        self.answer_query(query, count, false)
+    }
+
+    pub(super) fn answer_walked(&mut self, query: &str, count: usize) -> Answer {
+        self.answer_query(query, count, true)
+    }
+
+    fn answer_query(&mut self, query: &str, count: usize, walked: bool) -> Answer {
         let started = Instant::now();
         let terms = crate::backend::searchtags::Tags::terms(query);
-        let narrow = self.narrows(query, &terms);
-        let unread = self.tags.prepare(&terms, &self.index, &self.scope, &self.body, self.walking());
-        // Without tag terms the match set is final after pass 1, so only the classes the window reaches get their DP.
+        let reuse_walk = walked && self.last_query == query;
+        let walking = self.walking();
+        let streaming = walking || (reuse_walk && self.walk_scores.is_some());
+        let narrow = !walked && !streaming && self.narrows(query, &terms);
+        self.sync_refreshed_body();
+        let unread = self.tags.prepare(&terms, &self.index, &self.scope, &self.body, walking);
+        // For a tagless query, defer exact scoring until the window reaches a match class.
         let fuzzy = if terms.tags.is_empty() { Matcher::deferred(&terms.text) } else { Matcher::new(&terms.text) };
         let priors = self.priors;
+        #[cfg(test)]
+        let phase_started = Instant::now();
+        let (walk_hits, walk_len) = if streaming {
+            let hits = self.score_walk(&fuzzy, reuse_walk);
+            (Some(hits), self.scored_len)
+        } else {
+            self.walk_scores = None;
+            self.scored_len = 0;
+            (None, 0)
+        };
         let index = self.index.lock().unwrap();
+        let indexed = if streaming { walk_len } else { index.len() };
         // Only complete, unchanged extensions with stable matching rules can reuse their previous candidates.
         let narrowed = narrow && self.index_unchanged(&index);
         // Every caller replaces the last matches with this answer's, so a narrowed pass moves them out instead of copying.
-        let candidates: Vec<usize> = if narrowed { std::mem::take(&mut self.last_matches) } else { (0..index.len()).collect() };
+        let candidates: Vec<usize> = if streaming {
+            Vec::new()
+        } else if narrowed {
+            std::mem::take(&mut self.last_matches)
+        } else {
+            (0..index.len()).collect()
+        };
         #[cfg(test)]
-        let mut scored = candidates.len();
-        #[cfg(test)]
-        let phase_started = Instant::now();
-        let (mut hits, typos) = if fuzzy.defer {
+        let mut scored = if streaming { self.counters.rows_scored } else { candidates.len() };
+        let (mut hits, typos) = if let Some(walk_hits) = walk_hits {
+            walk_hits
+        } else if fuzzy.defer {
             match searchindex::score_shown(&fuzzy, &candidates, &index, &mut self.score_scratch) {
                 // Matches that left out their typo rows hold none to narrow to, so an answer that shows typos scores the index.
                 (_, true) if narrowed && !self.last_typos => {
@@ -132,11 +161,14 @@ impl Session {
         #[cfg(test)]
         { self.counters.phases.rows = phase_started.elapsed(); }
         let total = shown;
-        let indexed = index.len();
         self.matched_index_len = indexed;
         let partial = index.partial;
-        let walking = self.walking() || unread;
+        let walking = self.walking() || indexed < index.len() || unread;
         drop(index);
+        if !walking {
+            self.walk_scores = None;
+            self.scored_len = 0;
+        }
         Answer {
             gen: 0,
             all,
@@ -152,6 +184,43 @@ impl Session {
             dev: self.dev,
             writable: self.writable,
         }
+    }
+
+    fn score_walk(&mut self, fuzzy: &Matcher, reuse: bool) -> (Vec<(i32, usize)>, bool) {
+        // Keep each lock hold bounded so directory workers can publish between chunks.
+        const CHUNK_ROWS: usize = 8192;
+        let (epoch, end) = {
+            let index = self.index.lock().unwrap();
+            (index.epoch, index.len())
+        };
+        let mut cache = self.walk_scores.take().filter(|cache| reuse && cache.epoch == epoch && self.scored_len <= end)
+            .unwrap_or_else(|| {
+                self.scored_len = 0;
+                WalkScores { epoch, typos: true, hits: Vec::new() }
+            });
+        #[cfg(test)]
+        { self.counters.rows_scored = end - self.scored_len; }
+        for start in (self.scored_len..end).step_by(CHUNK_ROWS) {
+            let rows: Vec<_> = (start..end.min(start + CHUNK_ROWS)).collect();
+            let index = self.index.lock().unwrap();
+            let (mut hits, typos) = if fuzzy.defer && cache.typos {
+                searchindex::score_shown(fuzzy, &rows, &index, &mut self.score_scratch)
+            } else {
+                let matcher = if cache.typos { fuzzy.clone() } else { fuzzy.strict() };
+                (searchindex::score_cached(&matcher, &rows, &index, &mut self.score_scratch), cache.typos)
+            };
+            drop(index);
+            if cache.typos && !typos {
+                // A new exact, prefix or word match suppresses every earlier typo.
+                cache.hits.retain(|hit| searchindex::class(hit.0) < searchindex::CLASSES - 1);
+            }
+            cache.typos = typos;
+            cache.hits.append(&mut hits);
+        }
+        self.scored_len = end;
+        let hits = (cache.hits.clone(), cache.typos);
+        self.walk_scores = Some(cache);
+        hits
     }
 }
 

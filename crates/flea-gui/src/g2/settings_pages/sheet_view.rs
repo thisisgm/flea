@@ -240,7 +240,7 @@ impl SheetView {
                 .whitespace_nowrap()
                 .when(lifted, |line| line.bg(ink.hover))
                 .on_mouse_move(cx.listener(move |view, _, _, cx| {
-                    if view.sheet.cursor != index {
+                    if view.sheet.cursor != index && crate::list::hover_wash::HoverWash::on(cx) {
                         view.sheet.point(index, false);
                         cx.notify();
                     }

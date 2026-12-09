@@ -1,0 +1,37 @@
+[[ctrl]]
+key = "Nope"
+action = "copy"
+[[ctrlshift]]
+key = "K"
+[[hyper]]
+key = "K"
+action = "copy"
+loose = 1
+[[ctrlshift]]
+key = "J"
+action = "a:b:c"
+[[preset]]
+name = "emacs"
+mods = "ctrl"
+key = "J"
+action = "copy"
+[[ctrlshift]]
+key = "H"
+action = "example.checksums:sha256"
+label = "Mine"
+[[ctrlshift]]
+key = "Y"
+action = "example.checksums:sha256"
+[[ctrl]]
+key = "K"
+action = "copy"
+action = "paste"
+[[ctrl]]
+key = 'L'
+action = "copy"
+[[not-closed
+key = "M"
+action = "copy"
+[[shift]]
+key = "F024"
+action = "copy"

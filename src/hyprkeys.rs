@@ -24,19 +24,19 @@ const MODMASKS: [u32; 2] = [65, 73];
 pub fn claim() -> Result<String, String> {
     let path = bindings_path()?;
     let text = read(&path)?;
-    if has_block(&text) {
+    let Some((claimed, placed)) = claimed(&text)? else {
         return Ok(format!("keys: already Flea's, the flea --default block is in {}", path.display()));
-    }
+    };
     if let Some(errors) = configerrors().filter(|e| !e.is_empty()) {
         return Err(already_broken(&errors));
     }
     let were = were_line(current_descriptions());
-    replace_file(&path, &with_block(&text))?;
+    replace_file(&path, &claimed)?;
     let keys = format!("{} and {}", BINDS[0].0, BINDS[1].0);
     if !reload() {
         return Ok(format!(
-            "keys: {} open Flea, {}; block appended to {}. Hyprland could not be reached, so run hyprctl reload inside the session.",
-            keys, were, path.display()
+            "keys: {} open Flea, {}; block {} {}. Hyprland could not be reached, so run hyprctl reload inside the session.",
+            keys, were, placed, path.display()
         ));
     }
     if let Some(errors) = configerrors().filter(|e| !e.is_empty()) {
@@ -45,7 +45,7 @@ pub fn claim() -> Result<String, String> {
         reload();
         return Err(block_broke(&errors));
     }
-    Ok(format!("keys: {} open Flea, {}; block appended to {} and reloaded", keys, were, path.display()))
+    Ok(format!("keys: {} open Flea, {}; block {} {} and reloaded", keys, were, placed, path.display()))
 }
 
 pub fn release() -> Result<String, String> {
@@ -126,25 +126,31 @@ fn block_broke(errors: &str) -> String {
     format!("The new block caused a Hyprland config error, so it was removed. Hyprland said: {}", errors)
 }
 
-// The unbind comes first, or both bindings fire: the override shape the Omarchy manual documents.
+// o.rebind exists from Omarchy 4.5; 4.0 gets its unbind then bind, inside do so the local shadows nothing after it.
 pub fn block() -> String {
-    let mut out = format!("\n{}\n", BEGIN);
+    let mut out = format!("\n{}\ndo\n", BEGIN);
+    out.push_str("  local rebind = o.rebind or function(keys, ...) hl.unbind(keys) o.bind(keys, ...) end\n");
     for (key, description, command) in BINDS {
-        out.push_str(&format!("hl.unbind(\"{}\")\n", key));
-        out.push_str(&format!("o.bind(\"{}\", \"{}\", {{ launch = '{}' }})\n", key, description, command));
+        out.push_str(&format!("  rebind(\"{}\", \"{}\", {{ launch = '{}' }})\n", key, description, command));
     }
+    out.push_str("end\n");
     out.push_str(END);
     out.push('\n');
     out
 }
 
+// An earlier Flea's block is replaced where it stands, so lines the user put after it keep their order.
+pub fn claimed(text: &str) -> Result<Option<(String, &'static str)>, String> {
+    match span(text, BEGIN, END)? {
+        Some((start, end)) if text[start..end].trim_end_matches('\n') == block().trim_matches('\n') => Ok(None),
+        Some((start, end)) => Ok(Some((format!("{}{}{}", &text[..start], &block()[1..], &text[end..]), "updated in"))),
+        None => Ok(Some((with_block(text), "appended to"))),
+    }
+}
+
 // The marker counts only at the start of a line, so a comment that quotes it is not a block.
 fn begin_at(text: &str, begin: &str) -> Option<usize> {
     text.match_indices(begin).map(|(i, _)| i).find(|&i| i == 0 || text.as_bytes()[i - 1] == b'\n')
-}
-
-pub fn has_block(text: &str) -> bool {
-    begin_at(text, BEGIN).is_some()
 }
 
 pub fn with_block(text: &str) -> String {
@@ -166,7 +172,20 @@ pub fn without_block(text: &str) -> Result<Option<String>, String> {
 }
 
 fn cut(text: &str, begin: &str, end_marker: &str) -> Result<Option<String>, String> {
-    let Some(mut start) = begin_at(text, begin) else {
+    let Some((mut start, end)) = span(text, begin, end_marker)? else {
+        return Ok(None);
+    };
+    let bytes = text.as_bytes();
+    let after_blank_line = start >= 1 && bytes[start - 1] == b'\n' && (start == 1 || bytes[start - 2] == b'\n');
+    if after_blank_line {
+        start -= 1;
+    }
+    Ok(Some(format!("{}{}", &text[..start], &text[end..])))
+}
+
+// The block from its begin marker through the end marker's line break; Err names a begin marker with no end.
+fn span(text: &str, begin: &str, end_marker: &str) -> Result<Option<(usize, usize)>, String> {
+    let Some(start) = begin_at(text, begin) else {
         return Ok(None);
     };
     let Some(end_offset) = text[start..].find(end_marker) else {
@@ -176,12 +195,7 @@ fn cut(text: &str, begin: &str, end_marker: &str) -> Result<Option<String>, Stri
     if text[end..].starts_with('\n') {
         end += 1;
     }
-    let bytes = text.as_bytes();
-    let after_blank_line = start >= 1 && bytes[start - 1] == b'\n' && (start == 1 || bytes[start - 2] == b'\n');
-    if after_blank_line {
-        start -= 1;
-    }
-    Ok(Some(format!("{}{}", &text[..start], &text[end..])))
+    Ok(Some((start, end)))
 }
 
 // One record per binding, blank-line separated, as hyprctl binds prints it:
@@ -246,101 +260,5 @@ fn configerrors() -> Option<String> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    const KEYS: [&str; 2] = ["SUPER + SHIFT + F", "SUPER + ALT + SHIFT + F"];
-
-    #[test]
-    fn the_float_block_asks_for_omarchys_own_tag_and_names_only_the_picker() {
-        let b = float_block();
-        assert!(b.contains("o.window(\"com.thisisgm.flea.picker\", { tag = \"+floating-window\" })"));
-        // The window's own app id is a prefix of the picker's, so a rule naming it would take both.
-        assert!(!b.contains("\"com.thisisgm.flea\""));
-        assert_eq!(b.matches("o.window(").count(), 1);
-        // Its own markers, so flea --picker off cannot take flea --default's block with it.
-        assert!(b.contains(FLOAT_BEGIN) && b.contains(FLOAT_END) && !b.contains(BEGIN));
-    }
-
-    #[test]
-    fn the_two_blocks_are_removed_one_at_a_time() {
-        let both = with_block(&appended("-- user\n", &float_block()));
-        let without_float = cut(&both, FLOAT_BEGIN, FLOAT_END).expect("float cut").expect("the float block is there");
-        assert!(!without_float.contains(FLOAT_BEGIN) && without_float.contains(BEGIN));
-        let without_keys = without_block(&both).expect("keys cut").expect("the keys block is there");
-        assert!(without_keys.contains(FLOAT_BEGIN) && !without_keys.contains(BEGIN));
-    }
-
-    #[test]
-    fn the_block_unbinds_each_key_before_it_binds_it_and_touches_no_other() {
-        let b = block();
-        for key in KEYS {
-            let unbind = b.find(&format!("hl.unbind(\"{}\")", key)).expect("unbind");
-            let bind = b.find(&format!("o.bind(\"{}\", ", key)).expect("bind");
-            assert!(unbind < bind, "{} is bound before it is unbound", key);
-        }
-        assert_eq!(b.matches("hl.unbind(").count(), 2);
-        assert_eq!(b.matches("o.bind(").count(), 2);
-        // The same launcher Omarchy's own { launch = } bindings use, and the cwd one reads the terminal's directory.
-        assert!(b.contains("{ launch = 'flea --gui' }"));
-        assert!(b.contains("{ launch = 'flea --gui \"$(omarchy-cmd-terminal-cwd)\"' }"));
-    }
-
-    #[test]
-    fn adding_then_removing_the_block_is_the_identity() {
-        for text in ["", "a\n", "-- a comment\no.bind(\"SUPER + X\", nil, \"x\")\n"] {
-            let added = with_block(text);
-            assert!(has_block(&added));
-            assert_eq!(without_block(&added).expect("well formed"), Some(text.to_string()), "round trip of {:?}", text);
-        }
-        // A file with no final newline gains one, and nothing else.
-        assert_eq!(without_block(&with_block("a")).expect("well formed"), Some("a\n".to_string()));
-    }
-
-    #[test]
-    fn a_line_the_user_added_after_the_block_survives_its_removal() {
-        let text = format!("{}o.bind(\"SUPER + Y\", nil, \"y\")\n", with_block("a\n"));
-        assert_eq!(without_block(&text).expect("well formed"), Some("a\no.bind(\"SUPER + Y\", nil, \"y\")\n".to_string()));
-    }
-
-    #[test]
-    fn a_file_without_the_block_has_nothing_to_remove() {
-        assert!(!has_block("a\n"));
-        assert_eq!(without_block("a\n").expect("well formed"), None);
-        // The marker counts only at the start of a line.
-        let quoted = format!("-- do not write {} here\n", block().lines().nth(1).expect("begin"));
-        assert!(!has_block(&quoted));
-    }
-
-    #[test]
-    fn a_begin_marker_with_no_end_marker_is_refused() {
-        let begin = block().lines().nth(1).expect("begin").to_string();
-        assert!(without_block(&format!("a\n{}\nhl.unbind(\"SUPER + SHIFT + F\")\n", begin)).is_err());
-    }
-
-    // Read off this box's hyprctl binds, with SUPER + F's fullscreen record as the distractor.
-    const BINDS_TEXT: &str = "bindd\n\tmodmask: 64\n\tsubmap: \n\tkey: F\n\tkeycode: 0\n\tcatchall: false\n\tdescription: Full screen\n\tdispatcher: __lua\n\targ: 27\n\nbindd\n\tmodmask: 65\n\tsubmap: \n\tkey: F\n\tkeycode: 0\n\tcatchall: false\n\tdescription: File manager\n\tdispatcher: __lua\n\targ: 272\n\nbindd\n\tmodmask: 73\n\tsubmap: \n\tkey: F\n\tkeycode: 0\n\tcatchall: false\n\tdescription: File manager (cwd)\n\tdispatcher: __lua\n\targ: 274\n\n";
-
-    #[test]
-    fn a_config_error_is_told_apart_from_the_one_this_change_caused() {
-        assert_eq!(already_broken("line 3"), "Hyprland already reports a config error, so nothing was changed. Fix it first: line 3");
-        assert_eq!(block_broke("line 3"), "The new block caused a Hyprland config error, so it was removed. Hyprland said: line 3");
-    }
-
-    #[test]
-    fn a_bindings_file_that_cannot_be_read_says_why_and_where_the_keys_go() {
-        let dir = crate::backend::testdir::TestDir::new("hyprkeysunreadable");
-        let folder = dir.dir("bindings.lua");
-        assert_eq!(
-            read(&folder).unwrap_err(),
-            format!("{} could not be read: item is a folder. Omarchy keeps the key bindings there.", folder.display())
-        );
-    }
-
-    #[test]
-    fn descriptions_are_read_off_hyprctl_binds_by_chord() {
-        assert_eq!(descriptions(BINDS_TEXT), [Some("File manager".to_string()), Some("File manager (cwd)".to_string())]);
-        assert_eq!(descriptions("bindd\n\tmodmask: 65\n\tkey: G\n\tdescription: Other\n\n"), [None, None]);
-        assert_eq!(descriptions(""), [None, None]);
-    }
-}
+#[path = "hyprkeys_tests.rs"]
+mod tests;

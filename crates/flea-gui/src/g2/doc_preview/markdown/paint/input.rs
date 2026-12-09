@@ -6,7 +6,7 @@ use flea::ui_logic_doc_preview::markdown::{
     markdown_layout::Metrics,
     markdown_resolve::is_external_link,
 };
-use gpui::{Context, MouseUpEvent, Pixels, ScrollWheelEvent, TouchPhase};
+use gpui::{px, Context, MouseUpEvent, Pixels, ScrollWheelEvent, TouchPhase};
 
 impl MarkdownView {
     fn local(&self, at: gpui::Point<Pixels>) -> (f32, f32) {
@@ -17,14 +17,15 @@ impl MarkdownView {
     }
 
     pub(super) fn wheel(&mut self, event: &ScrollWheelEvent, cx: &mut Context<Self>) {
-        let delta = crate::input::scroll::wheel_delta(&event.delta);
-        let (dx, dy) = (f32::from(delta.x), f32::from(delta.y));
         if self.shown_view() == View::Source {
+            let dy = f32::from(event.delta.pixel_delta(px(self.source.frame.line)).y);
             self.source.scroll_by(-dy);
             self.source_pump(cx);
             cx.notify();
             return;
         }
+        let delta = crate::input::scroll::wheel_delta(&event.delta);
+        let (dx, dy) = (f32::from(delta.x), f32::from(delta.y));
         let at = self.local(event.position);
         let table = self.hits.iter().find_map(|hit| match hit {
             Hit::Table { rect, id, most, .. } if *most > 0. && inside(*rect, at) => {
@@ -66,7 +67,11 @@ impl MarkdownView {
                 *x = (*x - across(dx, dy, shift)).clamp(0., most);
                 cx.notify();
             }
-            None => self.scroll_to(self.scroll - dy, cx),
+            None => {
+                let line = px(Metrics::line(self.tokens.body));
+                let dy = f32::from(event.delta.pixel_delta(line).y);
+                self.scroll_to(self.scroll - dy, cx);
+            }
         }
     }
 

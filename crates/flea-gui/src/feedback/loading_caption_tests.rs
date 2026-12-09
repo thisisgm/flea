@@ -131,7 +131,7 @@ fn feedback_remainder_ey516_columns_loading_caption_paints_muted() {
         assert!(host
             .pane
             .begin("/srv/a/b/c/d01".into(), Default::default(), now));
-        assert!(host.pane.tick(now + crate::pane::swap::CAP_MS));
+        assert!(host.pane.fall_back_revealed(now));
         host.changed(&shell.locale);
         cx.notify();
     });

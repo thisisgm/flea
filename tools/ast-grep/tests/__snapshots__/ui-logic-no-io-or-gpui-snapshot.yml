@@ -1,0 +1,264 @@
+id: ui-logic-no-io-or-gpui
+snapshots:
+  extern crate gpui_platform;:
+    labels:
+    - source: extern crate gpui_platform;
+      style: primary
+      start: 0
+      end: 27
+    - source: gpui_platform
+      style: secondary
+      start: 13
+      end: 26
+  "fn logic() -> std::net::SocketAddr { addr }":
+    labels:
+    - source: std::net::SocketAddr
+      style: primary
+      start: 14
+      end: 34
+  "fn logic() { ::std::net::TcpStream::connect(addr); }":
+    labels:
+    - source: "::std::net::TcpStream::connect"
+      style: primary
+      start: 13
+      end: 43
+  "fn logic() { assert!(::std::process::Command::new(program).status().is_ok()); }":
+    labels:
+    - source: std
+      style: primary
+      start: 23
+      end: 26
+    - source: "::"
+      style: secondary
+      start: 35
+      end: 37
+    - source: process
+      style: secondary
+      start: 28
+      end: 35
+    - source: "::"
+      style: secondary
+      start: 26
+      end: 28
+    - source: (::std::process::Command::new(program).status().is_ok())
+      style: secondary
+      start: 20
+      end: 76
+  "fn logic() { dbg!(Some(std::net::TcpStream::connect(addr))); }":
+    labels:
+    - source: std
+      style: primary
+      start: 23
+      end: 26
+    - source: "::"
+      style: secondary
+      start: 31
+      end: 33
+    - source: net
+      style: secondary
+      start: 28
+      end: 31
+    - source: "::"
+      style: secondary
+      start: 26
+      end: 28
+    - source: (std::net::TcpStream::connect(addr))
+      style: secondary
+      start: 22
+      end: 58
+  "fn logic() { example! { gpui_platform /* comment */ ::value() }; }":
+    labels:
+    - source: gpui_platform
+      style: primary
+      start: 24
+      end: 37
+    - source: "::"
+      style: secondary
+      start: 52
+      end: 54
+    - source: "{ gpui_platform /* comment */ ::value() }"
+      style: secondary
+      start: 22
+      end: 63
+  "fn logic() { format!(\"{op} {token} {}\", std::process::id()); }":
+    labels:
+    - source: std
+      style: primary
+      start: 40
+      end: 43
+    - source: "::"
+      style: secondary
+      start: 52
+      end: 54
+    - source: process
+      style: secondary
+      start: 45
+      end: 52
+    - source: "::"
+      style: secondary
+      start: 43
+      end: 45
+    - source: ("{op} {token} {}", std::process::id())
+      style: secondary
+      start: 20
+      end: 59
+  "fn logic() { format!(\"{}\", std::fs::read_to_string(path).unwrap()); }":
+    labels:
+    - source: std
+      style: primary
+      start: 27
+      end: 30
+    - source: "::"
+      style: secondary
+      start: 34
+      end: 36
+    - source: fs
+      style: secondary
+      start: 32
+      end: 34
+    - source: "::"
+      style: secondary
+      start: 30
+      end: 32
+    - source: ("{}", std::fs::read_to_string(path).unwrap())
+      style: secondary
+      start: 20
+      end: 66
+  "fn logic() { std::fs::read_to_string(path); }":
+    labels:
+    - source: std::fs::read_to_string
+      style: primary
+      start: 13
+      end: 36
+  "fn logic() { std::process::Command::new(program); }":
+    labels:
+    - source: std::process::Command::new
+      style: primary
+      start: 13
+      end: 39
+  "fn logic() { vec![gpui::px(1.0)]; }":
+    labels:
+    - source: gpui
+      style: primary
+      start: 18
+      end: 22
+    - source: "::"
+      style: secondary
+      start: 22
+      end: 24
+    - source: "[gpui::px(1.0)]"
+      style: secondary
+      start: 17
+      end: 32
+  "fn logic(cx: &mut gpui::Context<Self>) {}":
+    labels:
+    - source: gpui::Context
+      style: primary
+      start: 18
+      end: 31
+  pub extern crate gpui_platform;:
+    labels:
+    - source: pub extern crate gpui_platform;
+      style: primary
+      start: 0
+      end: 31
+    - source: gpui_platform
+      style: secondary
+      start: 17
+      end: 30
+  "pub use gpui::{Context, Window};":
+    labels:
+    - source: gpui::{Context, Window}
+      style: primary
+      start: 8
+      end: 31
+  pub(crate) use gpui;:
+    labels:
+    - source: pub(crate) use gpui;
+      style: primary
+      start: 0
+      end: 20
+    - source: gpui
+      style: secondary
+      start: 15
+      end: 19
+  use gpui as g;:
+    labels:
+    - source: use gpui as g;
+      style: primary
+      start: 0
+      end: 14
+    - source: gpui as g
+      style: secondary
+      start: 4
+      end: 13
+  "use gpui::*;":
+    labels:
+    - source: gpui::*
+      style: primary
+      start: 4
+      end: 11
+  "use gpui::App;":
+    labels:
+    - source: gpui::App
+      style: primary
+      start: 4
+      end: 13
+  "use std::fs::{File, read_to_string};":
+    labels:
+    - source: std::fs::{File, read_to_string}
+      style: primary
+      start: 4
+      end: 35
+  "use std::{fs::File, process};":
+    labels:
+    - source: use std::{fs::File, process};
+      style: primary
+      start: 0
+      end: 29
+    - source: fs::File
+      style: secondary
+      start: 10
+      end: 18
+    - source: "{fs::File, process}"
+      style: secondary
+      start: 9
+      end: 28
+    - source: std::{fs::File, process}
+      style: secondary
+      start: 4
+      end: 28
+  "use {gpui as g};":
+    labels:
+    - source: use {gpui as g};
+      style: primary
+      start: 0
+      end: 16
+    - source: "{gpui as g}"
+      style: secondary
+      start: 4
+      end: 15
+    - source: gpui as g
+      style: secondary
+      start: 5
+      end: 14
+  "use {gpui::{Context}};":
+    labels:
+    - source: gpui::{Context}
+      style: primary
+      start: 5
+      end: 20
+  "use {gpui};":
+    labels:
+    - source: use {gpui};
+      style: primary
+      start: 0
+      end: 11
+    - source: "{gpui}"
+      style: secondary
+      start: 4
+      end: 10
+    - source: gpui
+      style: secondary
+      start: 5
+      end: 9

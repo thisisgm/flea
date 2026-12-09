@@ -154,6 +154,11 @@ fn b03_list_jpeg_retains_scaled_decode_when_full_source_is_over_bound(cx: &mut T
 }
 
 fn over_bound(cx: &mut TestAppContext, borrowed: bool) {
+    // A scaled JPEG decode is libturbojpeg's, which the package depends on and a bare test host may lack.
+    if !crate::g2::quick_look_overlay::jail::turbo::warm() {
+        eprintln!("skipped: libturbojpeg is not installed on this host");
+        return;
+    }
     cx.executor().allow_parking();
     let root = Root::new();
     let path = root.0.join("large.jpg");

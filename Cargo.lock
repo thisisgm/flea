@@ -1434,20 +1434,21 @@ dependencies = [
 
 [[package]]
 name = "flea"
-version = "0.4.3"
+version = "0.4.4"
 dependencies = [
  "foldhash 0.2.0",
  "icu_properties",
  "libc",
  "regex",
  "regex-syntax",
+ "toml_edit",
  "unicode-bidi",
  "unicode-normalization",
 ]
 
 [[package]]
 name = "flea-gui"
-version = "0.4.3"
+version = "0.4.4"
 dependencies = [
  "async-channel",
  "flate2",
@@ -1866,7 +1867,7 @@ dependencies = [
 [[package]]
 name = "gpui-pre"
 version = "0.3.9"
-source = "git+https://github.com/thisisgm/gpui-omarchy?rev=9b2f11b9e3abfdaa6ac68e8b57f9a598b835a3c9#9b2f11b9e3abfdaa6ac68e8b57f9a598b835a3c9"
+source = "git+https://github.com/thisisgm/gpui-omarchy?rev=678281cf46ce567e9f9d4d2dfd9d4b15398b0572#678281cf46ce567e9f9d4d2dfd9d4b15398b0572"
 dependencies = [
  "accesskit",
  "anyhow",
@@ -1935,7 +1936,7 @@ dependencies = [
 [[package]]
 name = "gpui-pre-collections"
 version = "0.3.9"
-source = "git+https://github.com/thisisgm/gpui-omarchy?rev=9b2f11b9e3abfdaa6ac68e8b57f9a598b835a3c9#9b2f11b9e3abfdaa6ac68e8b57f9a598b835a3c9"
+source = "git+https://github.com/thisisgm/gpui-omarchy?rev=678281cf46ce567e9f9d4d2dfd9d4b15398b0572#678281cf46ce567e9f9d4d2dfd9d4b15398b0572"
 dependencies = [
  "gpui-pre-util",
  "indexmap",
@@ -1945,7 +1946,7 @@ dependencies = [
 [[package]]
 name = "gpui-pre-derive-refineable"
 version = "0.3.9"
-source = "git+https://github.com/thisisgm/gpui-omarchy?rev=9b2f11b9e3abfdaa6ac68e8b57f9a598b835a3c9#9b2f11b9e3abfdaa6ac68e8b57f9a598b835a3c9"
+source = "git+https://github.com/thisisgm/gpui-omarchy?rev=678281cf46ce567e9f9d4d2dfd9d4b15398b0572#678281cf46ce567e9f9d4d2dfd9d4b15398b0572"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -1955,7 +1956,7 @@ dependencies = [
 [[package]]
 name = "gpui-pre-http-client"
 version = "0.3.9"
-source = "git+https://github.com/thisisgm/gpui-omarchy?rev=9b2f11b9e3abfdaa6ac68e8b57f9a598b835a3c9#9b2f11b9e3abfdaa6ac68e8b57f9a598b835a3c9"
+source = "git+https://github.com/thisisgm/gpui-omarchy?rev=678281cf46ce567e9f9d4d2dfd9d4b15398b0572#678281cf46ce567e9f9d4d2dfd9d4b15398b0572"
 dependencies = [
  "anyhow",
  "bytes",
@@ -1973,7 +1974,7 @@ dependencies = [
 [[package]]
 name = "gpui-pre-linux"
 version = "0.3.9"
-source = "git+https://github.com/thisisgm/gpui-omarchy?rev=9b2f11b9e3abfdaa6ac68e8b57f9a598b835a3c9#9b2f11b9e3abfdaa6ac68e8b57f9a598b835a3c9"
+source = "git+https://github.com/thisisgm/gpui-omarchy?rev=678281cf46ce567e9f9d4d2dfd9d4b15398b0572#678281cf46ce567e9f9d4d2dfd9d4b15398b0572"
 dependencies = [
  "accesskit",
  "accesskit_unix",
@@ -2017,7 +2018,7 @@ dependencies = [
 [[package]]
 name = "gpui-pre-macros"
 version = "0.3.9"
-source = "git+https://github.com/thisisgm/gpui-omarchy?rev=9b2f11b9e3abfdaa6ac68e8b57f9a598b835a3c9#9b2f11b9e3abfdaa6ac68e8b57f9a598b835a3c9"
+source = "git+https://github.com/thisisgm/gpui-omarchy?rev=678281cf46ce567e9f9d4d2dfd9d4b15398b0572#678281cf46ce567e9f9d4d2dfd9d4b15398b0572"
 dependencies = [
  "heck",
  "proc-macro-crate",
@@ -2029,7 +2030,7 @@ dependencies = [
 [[package]]
 name = "gpui-pre-platform"
 version = "0.3.9"
-source = "git+https://github.com/thisisgm/gpui-omarchy?rev=9b2f11b9e3abfdaa6ac68e8b57f9a598b835a3c9#9b2f11b9e3abfdaa6ac68e8b57f9a598b835a3c9"
+source = "git+https://github.com/thisisgm/gpui-omarchy?rev=678281cf46ce567e9f9d4d2dfd9d4b15398b0572#678281cf46ce567e9f9d4d2dfd9d4b15398b0572"
 dependencies = [
  "anyhow",
  "gpui-pre",
@@ -2040,7 +2041,7 @@ dependencies = [
 [[package]]
 name = "gpui-pre-refineable"
 version = "0.3.9"
-source = "git+https://github.com/thisisgm/gpui-omarchy?rev=9b2f11b9e3abfdaa6ac68e8b57f9a598b835a3c9#9b2f11b9e3abfdaa6ac68e8b57f9a598b835a3c9"
+source = "git+https://github.com/thisisgm/gpui-omarchy?rev=678281cf46ce567e9f9d4d2dfd9d4b15398b0572#678281cf46ce567e9f9d4d2dfd9d4b15398b0572"
 dependencies = [
  "gpui-pre-derive-refineable",
 ]
@@ -2048,7 +2049,7 @@ dependencies = [
 [[package]]
 name = "gpui-pre-scheduler"
 version = "0.3.9"
-source = "git+https://github.com/thisisgm/gpui-omarchy?rev=9b2f11b9e3abfdaa6ac68e8b57f9a598b835a3c9#9b2f11b9e3abfdaa6ac68e8b57f9a598b835a3c9"
+source = "git+https://github.com/thisisgm/gpui-omarchy?rev=678281cf46ce567e9f9d4d2dfd9d4b15398b0572#678281cf46ce567e9f9d4d2dfd9d4b15398b0572"
 dependencies = [
  "async-task",
  "backtrace",
@@ -2063,7 +2064,7 @@ dependencies = [
 [[package]]
 name = "gpui-pre-shared-string"
 version = "0.3.9"
-source = "git+https://github.com/thisisgm/gpui-omarchy?rev=9b2f11b9e3abfdaa6ac68e8b57f9a598b835a3c9#9b2f11b9e3abfdaa6ac68e8b57f9a598b835a3c9"
+source = "git+https://github.com/thisisgm/gpui-omarchy?rev=678281cf46ce567e9f9d4d2dfd9d4b15398b0572#678281cf46ce567e9f9d4d2dfd9d4b15398b0572"
 dependencies = [
  "schemars",
  "serde",
@@ -2073,7 +2074,7 @@ dependencies = [
 [[package]]
 name = "gpui-pre-sum-tree"
 version = "0.3.9"
-source = "git+https://github.com/thisisgm/gpui-omarchy?rev=9b2f11b9e3abfdaa6ac68e8b57f9a598b835a3c9#9b2f11b9e3abfdaa6ac68e8b57f9a598b835a3c9"
+source = "git+https://github.com/thisisgm/gpui-omarchy?rev=678281cf46ce567e9f9d4d2dfd9d4b15398b0572#678281cf46ce567e9f9d4d2dfd9d4b15398b0572"
 dependencies = [
  "gpui-pre-ztracing",
  "heapless",
@@ -2084,7 +2085,7 @@ dependencies = [
 [[package]]
 name = "gpui-pre-util"
 version = "0.3.9"
-source = "git+https://github.com/thisisgm/gpui-omarchy?rev=9b2f11b9e3abfdaa6ac68e8b57f9a598b835a3c9#9b2f11b9e3abfdaa6ac68e8b57f9a598b835a3c9"
+source = "git+https://github.com/thisisgm/gpui-omarchy?rev=678281cf46ce567e9f9d4d2dfd9d4b15398b0572#678281cf46ce567e9f9d4d2dfd9d4b15398b0572"
 dependencies = [
  "anyhow",
  "log",
@@ -2094,7 +2095,7 @@ dependencies = [
 [[package]]
 name = "gpui-pre-wgpu"
 version = "0.3.9"
-source = "git+https://github.com/thisisgm/gpui-omarchy?rev=9b2f11b9e3abfdaa6ac68e8b57f9a598b835a3c9#9b2f11b9e3abfdaa6ac68e8b57f9a598b835a3c9"
+source = "git+https://github.com/thisisgm/gpui-omarchy?rev=678281cf46ce567e9f9d4d2dfd9d4b15398b0572#678281cf46ce567e9f9d4d2dfd9d4b15398b0572"
 dependencies = [
  "anyhow",
  "bytemuck",
@@ -2122,7 +2123,7 @@ dependencies = [
 [[package]]
 name = "gpui-pre-ztracing"
 version = "0.3.9"
-source = "git+https://github.com/thisisgm/gpui-omarchy?rev=9b2f11b9e3abfdaa6ac68e8b57f9a598b835a3c9#9b2f11b9e3abfdaa6ac68e8b57f9a598b835a3c9"
+source = "git+https://github.com/thisisgm/gpui-omarchy?rev=678281cf46ce567e9f9d4d2dfd9d4b15398b0572#678281cf46ce567e9f9d4d2dfd9d4b15398b0572"
 dependencies = [
  "gpui-pre-ztracing-macro",
  "tracing",
@@ -2131,7 +2132,7 @@ dependencies = [
 [[package]]
 name = "gpui-pre-ztracing-macro"
 version = "0.3.9"
-source = "git+https://github.com/thisisgm/gpui-omarchy?rev=9b2f11b9e3abfdaa6ac68e8b57f9a598b835a3c9#9b2f11b9e3abfdaa6ac68e8b57f9a598b835a3c9"
+source = "git+https://github.com/thisisgm/gpui-omarchy?rev=678281cf46ce567e9f9d4d2dfd9d4b15398b0572#678281cf46ce567e9f9d4d2dfd9d4b15398b0572"
 
 [[package]]
 name = "half"

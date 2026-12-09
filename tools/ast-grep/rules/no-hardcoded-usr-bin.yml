@@ -1,0 +1,95 @@
+id: no-hardcoded-usr-bin
+language: Rust
+severity: error
+message: Give Command::new a program name and resolve it through PATH.
+files:
+  - 'src/**/*.rs'
+  - 'crates/**/*.rs'
+# Existing fixed paths include test fixtures and system integrations. Remove each exemption after migration.
+ignores:
+  - 'crates/flea-gui/examples/memory-probe.rs'
+  - 'crates/flea-gui/src/backend/lifetime_tests.rs'
+  - 'crates/flea-gui/src/backend/tests.rs'
+  - 'crates/flea-gui/src/compositor_tests.rs'
+  - 'crates/flea-gui/src/font_gate/isolation.rs'
+  - 'crates/flea-gui/src/g2/archive_flash/host_tests/flash.rs'
+  - 'crates/flea-gui/src/g2/context_menus/ey339_writable_tests.rs'
+  - 'crates/flea-gui/src/g2/device_rail/bfx_net_tests.rs'
+  - 'crates/flea-gui/src/g2/media_preview/tests/fake.rs'
+  - 'crates/flea-gui/src/g2/network_shares/bfx_net_tests.rs'
+  - 'crates/flea-gui/src/g2/network_shares/store_tests.rs'
+  - 'crates/flea-gui/src/g2/picker_portal/process_tests.rs'
+  - 'crates/flea-gui/src/g2/picker_portal/tests.rs'
+  - 'crates/flea-gui/src/ipc/server_tests.rs'
+  - 'crates/flea-gui/src/presentation/face.rs'
+  - 'crates/flea-gui/src/presentation/face_cache.rs'
+  - 'crates/flea-gui/src/presentation/fixture.rs'
+  - 'crates/flea-gui/src/presentation/regression_tests.rs'
+  - 'crates/flea-gui/src/presentation/source.rs'
+  - 'crates/flea-gui/src/presentation/trash_font_tests.rs'
+  - 'crates/flea-gui/src/preview_quality/helper.rs'
+  - 'crates/flea-gui/src/window/gcomp_live_tests.rs'
+  - 'crates/flea-gui/src/window/glass_rule_tests.rs'
+  - 'crates/flea-gui/src/window/presentation_fault_tests.rs'
+  - 'crates/flea-gui/tests/m9_g1rows_02.rs'
+  - 'crates/flea-gui/tests/m9_g1rows_02/startup.rs'
+  - 'crates/flea-gui/tests/uish_04.rs'
+  - 'src/backend/actionpreview_tests.rs'
+  - 'src/backend/archivepass_tests.rs'
+  - 'src/backend/archivequit_tests.rs'
+  - 'src/backend/archivework_tests.rs'
+  - 'src/backend/child.rs'
+  - 'src/backend/contents_review_tests.rs'
+  - 'src/backend/contents_roundtrip_tests.rs'
+  - 'src/backend/contents_tests.rs'
+  - 'src/backend/copyfolder_tests.rs'
+  - 'src/backend/flashimage_tests.rs'
+  - 'src/backend/git_review_tests.rs'
+  - 'src/backend/gitfixture.rs'
+  - 'src/backend/gitreq_recovery_tests.rs'
+  - 'src/backend/jail_tests.rs'
+  - 'src/backend/locale.rs'
+  - 'src/backend/menu_registry.rs'
+  - 'src/backend/menu_registry_wording_tests.rs'
+  - 'src/backend/rcloneproc.rs'
+  - 'src/backend/renamework_tests.rs'
+  - 'src/backend/run_search_landing_tests.rs'
+  - 'src/backend/tagsreq_menu_tests.rs'
+  - 'src/backend/testdir.rs'
+  - 'src/chooser_startup.rs'
+  - 'src/clip/own_tests.rs'
+  - 'src/clip/watch_end_race_tests.rs'
+  - 'src/clip/watch_owner_tests.rs'
+  - 'src/executable_file.rs'
+  - 'src/figurebuild.rs'
+  - 'src/gui/legacy_command.rs'
+  - 'src/runfile_tests.rs'
+  - 'src/tui/chafa_job_tests.rs'
+  - 'src/tui/chafa_test_support.rs'
+  - 'src/tui/combine_process_tests.rs'
+  - 'src/tui/combine_tests.rs'
+  - 'src/tui/contents_process_tests.rs'
+  - 'src/tui/convert_process_tests.rs'
+  - 'src/tui/model3d_transport_fixture.rs'
+  - 'src/tui/model3d_transport_tests.rs'
+  - 'src/tui/mpv.rs'
+  - 'src/tui/office_page_tests.rs'
+  - 'src/tui/print_process_tests.rs'
+  - 'src/tui/terminal.rs'
+  - 'src/tui/terminal_suspend_fixture.rs'
+  - 'src/tui/terminal_tests.rs'
+rule:
+  kind: call_expression
+  has:
+    field: function
+    kind: scoped_identifier
+    regex: '(?:^|::)Command\s*::\s*new$'
+  all:
+    - has:
+        field: arguments
+        kind: arguments
+        has:
+          any:
+            - kind: string_literal
+            - kind: raw_string_literal
+          regex: '^(?:r#*)?"/(?:usr/)?bin/'

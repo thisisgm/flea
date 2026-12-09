@@ -1,0 +1,154 @@
+#!/usr/bin/env python3
+"""Check that the PR Rust path filter covers embedded and build-script inputs."""
+from fnmatch import fnmatchcase
+from itertools import chain
+from pathlib import Path
+import posixpath
+import re
+import sys
+
+sys.dont_write_bytecode = True
+from determinism import CI, Input, InputError, job, read, rust_files
+from gpui_lint.lex import pairs, tokens
+
+
+RULE = "ci-filter"
+INCLUDES = ("include_str", "include_bytes")
+# Sample input: "cargo:rerun-if-changed=i18n"
+RERUN = re.compile(r'^"cargo:{1,2}rerun-if-changed=(.*)"$', re.S)
+ENV_ROOT = ["env", "!", "(", '"CARGO_MANIFEST_DIR"', ")"]
+
+
+def rust_patterns():
+    text, first = job(read(CI), "changes")
+    # Sample input: case "$path" in, followed by src/*|Cargo.toml) and rust=true ;;.
+    cases = re.findall(r'(?ms)^\s*case "\$path" in[ \t]*\n(.*?)^[ \t]*esac', text)
+    arms = [match for case in cases for match in
+            re.findall(r"(?m)^[ \t]*([^\n]+)\)[ \t]*\n[ \t]*rust=true[ \t]*;;", case)]
+    if len(arms) != 1 or not re.fullmatch(r"[-./\w*?]+(?:\|[-./\w*?]+)*", arms[0]):
+        raise InputError(Input(CI, first), "keep the changes job's Rust case arm as simple Bash globs")
+    return arms[0].split("|")
+
+
+def manifest_directory(path):
+    return next((parent for parent in path.parents if (parent / "Cargo.toml").is_file()), Path("."))
+
+
+def string_path(token):
+    if token.kind == "string" and "\\" not in token.value:
+        return token.value[1:-1]
+    return None
+
+
+# Sample input: concat!(env!("CARGO_MANIFEST_DIR"), "/LICENSE")
+def included_paths(arguments, path, source):
+    if len(arguments) == 1 and (value := string_path(arguments[0])) is not None:
+        return path.parent / value
+    values = [token.value for token in arguments]
+    if values[:3] == ["concat", "!", "("] and values[-1:] == [")"]:
+        parts = arguments[3:-1]
+        base = path.parent
+        manifest = [token.value for token in parts[:5]] == ENV_ROOT
+        if manifest:
+            if len(parts) < 7 or parts[5].value != ",":
+                raise InputError(source, "add a path suffix after CARGO_MANIFEST_DIR")
+            base, parts = manifest_directory(path), parts[6:]
+        if parts and all(string_path(token) is not None for token in parts[::2]) and all(
+            token.value == "," for token in parts[1::2]
+        ):
+            value = "".join(string_path(token) for token in parts[::2])
+            return base / (value.removeprefix("/") if manifest else value)
+    raise InputError(source, "use a literal include path or a concat! of literals and CARGO_MANIFEST_DIR")
+
+
+# Sample input: include_bytes!("../LICENSE")
+def find_includes(path, stream, matched):
+    for index, token in enumerate(stream[:-2]):
+        opening = stream[index + 2].value
+        if token.value not in INCLUDES or stream[index + 1].value != "!" or opening not in ("(", "[", "{"):
+            continue
+        source = Input(path, token.line)
+        arguments = stream[index + 3:matched[index + 2]]
+        if arguments and arguments[-1].value == ",":
+            arguments = arguments[:-1]
+        yield source, included_paths(arguments, path, source), False
+
+
+def watched_paths(path, stream):
+    values = [token.value for token in stream]
+    definitions = {}
+    for index, token in enumerate(stream):
+        if token.value == "let" and values[index + 2:index + 3] == ["="]:
+            name = values[index + 1]
+            end = values.index(";", index + 3) if ";" in values[index + 3:] else len(values)
+            expression = stream[index + 3:end]
+            value = string_path(expression[0]) if len(expression) == 1 else None
+            # Sample input: let list = PathBuf::from(env::var_os("CARGO_MANIFEST_DIR").expect("...")).join("startup-order.txt");
+            if len(expression) > 4 and [item.value for item in expression[-5:-2]] == [".", "join", "("]:
+                if '"CARGO_MANIFEST_DIR"' in values[index + 3:end - 5]:
+                    value = string_path(expression[-2])
+            definitions[name] = value
+        if token.kind != "string" or not (match := RERUN.fullmatch(token.value)):
+            continue
+        source = Input(path, token.line)
+        value = match[1]
+        if value == "{}":
+            name = values[index + 2] if values[index + 1:index + 2] == [","] else ""
+            value = definitions.get(name)
+        elif capture := re.fullmatch(r"{(\w+)}", value):
+            value = definitions.get(capture[1])
+        if not value or any(character in value for character in "{}\\"):
+            raise InputError(source, "use a literal rerun-if-changed path or a local path rooted at CARGO_MANIFEST_DIR")
+        yield source, manifest_directory(path) / value, True
+
+
+def references(path):
+    text = read(path)
+    wants_build = path.name == "build.rs" and "rerun-if-changed=" in text
+    wants_includes = "include_str" in text or "include_bytes" in text
+    if not wants_build and not wants_includes:
+        return
+    try:
+        stream = tokens(text)
+        if wants_includes:
+            yield from find_includes(path, stream, pairs(stream))
+        if wants_build:
+            yield from watched_paths(path, stream)
+    except ValueError as error:
+        if isinstance(error, InputError):
+            raise
+        raise InputError(Input(path), f"scan Rust inputs ({error})") from error
+
+
+def main():
+    failed = False
+    try:
+        patterns = rust_patterns()
+        build = Path("build.rs")
+        paths = chain((build,) if build.is_file() else (), rust_files("src", "crates", "tests"))
+        for path in paths:
+            try:
+                for source, target, watch in references(path):
+                    name = posixpath.normpath(target.as_posix())
+                    covered = not (name == ".." or name.startswith(("/", "../")))
+                    if watch and target.is_dir():
+                        covered &= any(pattern == "*" or
+                                       (pattern.endswith("/*") and not re.search(r"[*?]", pattern[:-1])
+                                        and (name + "/").startswith(pattern[:-1]))
+                                       for pattern in patterns)
+                    else:
+                        covered &= any(fnmatchcase(name, pattern) for pattern in patterns)
+                    if not covered:
+                        print(source.fail(RULE, f"cover {name} in {CI}"))
+                        failed = True
+            except InputError as error:
+                print(error.source.fail(RULE, str(error)))
+                failed = True
+    except InputError as error:
+        print(error.source.fail(RULE, str(error)))
+        return 1
+    return int(failed)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

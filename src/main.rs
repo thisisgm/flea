@@ -24,8 +24,6 @@ mod i18n {
 mod cachewrite;
 mod captures;
 mod favourites;
-#[cfg(test)]
-mod fuzzy_test_scores;
 mod figurebuild;
 mod figurecache;
 mod figurehelper;
@@ -46,6 +44,8 @@ mod persistdoc;
 mod plugincli;
 mod prefetch;
 mod procsignal;
+// Descriptor passing for the thumbnail worker, the backend link and the clipboard helper.
+mod fdpass;
 #[cfg(test)]
 mod qsregistry;
 mod runfile;
@@ -64,6 +64,7 @@ mod tearoff;
 mod terminal;
 mod thp;
 mod tui;
+mod udiskierule;
 mod uimigrate;
 mod uiplugins;
 mod uischema;

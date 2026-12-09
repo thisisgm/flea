@@ -1,0 +1,8 @@
+id: no-unchecked-u16-len-cast
+language: Rust
+severity: error
+message: Keep the search length as usize or use a checked conversion.
+files:
+  - 'src/backend/search*.rs'
+rule:
+  pattern: '$VALUE.len() as u16'

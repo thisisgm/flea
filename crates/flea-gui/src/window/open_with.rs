@@ -350,10 +350,11 @@ impl Shell {
                         control
                     {
                         let _ = hover.update(cx, |shell, cx| {
-                            if shell
-                                .open_with
-                                .as_mut()
-                                .is_some_and(|open| open.card.hover(at))
+                            if crate::list::hover_wash::HoverWash::on(cx)
+                                && shell
+                                    .open_with
+                                    .as_mut()
+                                    .is_some_and(|open| open.card.hover(at))
                             {
                                 cx.notify();
                             }

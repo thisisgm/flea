@@ -270,12 +270,13 @@ impl Render for TrashPane {
         self.set_face(&face, cx);
         self.sync_keys_away(window, cx);
         let ink = self.paint.borrow().ink;
-        if self.presentation_loading {
-            self.loading_at
-                .get_or_insert(cx.background_executor().now());
+        let now = cx.background_executor().now();
+        let reading = self.presentation_loading && self.reading_from.is_some_and(|at| now >= at);
+        if reading {
+            self.loading_at.get_or_insert(now);
         }
         let empty = if self.presentation_loading {
-            Some((self.catalog.tr("trash.reading"), false))
+            reading.then(|| (self.catalog.tr("trash.reading"), false))
         } else {
             self.empty_line()
         }

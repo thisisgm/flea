@@ -26,12 +26,12 @@ impl Session {
                 self.standing_while_walking = true;
             }
             self.sizes.forget();
-            self.last_query.clear();
-            self.last_matches.clear();
+            self.clear_matches();
             self.pending_rest = None;
             return true;
         }
         if self.walking() { return false; }
+        self.sync_refreshed_body();
         let before = self.index.lock().unwrap().partial;
         let delta = core.drain();
         let mut changed = delta.failed || delta.overflow;
@@ -60,8 +60,7 @@ impl Session {
         changed |= self.index.lock().unwrap().partial != before;
         if changed {
             self.sizes.forget();
-            self.last_query.clear();
-            self.last_matches.clear();
+            self.clear_matches();
             self.pending_rest = None;
         }
         // A watch that failed while reconciling is reported by the next queued delta as well.

@@ -123,7 +123,10 @@ impl Shell {
                 );
             }
             store::Update::Notice(key) => self.settings_error(key, cx),
-            store::Update::Corner(corner) => self.apply_corner(corner, window, cx),
+            store::Update::Compositor(reading) => {
+                self.apply_motion(reading.animations, cx);
+                self.apply_corner(reading.corner, window, cx);
+            }
             store::Update::Failed { through, keep } => {
                 self.finish_network_favourite(through, Err(""), cx);
                 if self
@@ -234,6 +237,7 @@ impl Shell {
         .iter()
         .any(|key| old.get(key) != data.get(key));
         let hidden_changed = old.get("hidden") != data.get("hidden");
+        crate::motion::follow_settings(&data, cx);
         let newest = self.launch.settings.newest.clone();
         let mut settings = Settings::from_json(data.clone());
         settings.newest = newest.clone();
@@ -343,6 +347,20 @@ impl Shell {
         let name = host.nav.folders.borrow().view_for(&host.path, fallback);
         self.view = view_kind(name);
         cx.notify();
+    }
+
+    /// Hyprland's animations:enabled reached the motion switch; an open Settings panel restates its Animations row.
+    pub(crate) fn apply_motion(&mut self, animations: bool, cx: &mut Context<Self>) {
+        crate::motion::follow_hyprland(animations, cx);
+        if let Some(view) = &self.settings.panel {
+            view.update(cx, |view, cx| {
+                if view.panel.facts.hypr_animations != animations {
+                    view.panel.facts.hypr_animations = animations;
+                    view.panel.rebuild();
+                    cx.notify();
+                }
+            });
+        }
     }
 }
 

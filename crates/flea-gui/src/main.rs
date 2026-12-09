@@ -41,7 +41,9 @@ fn main() {
         .skip(1)
         .map(|word| flea::bytename::path_text(std::path::Path::new(&word)).into_owned())
         .collect();
-    if let Some(status) = flea_gui::g2::media_preview::dispatch(&words) {
+    if let Some(status) = flea_gui::g2::media_preview::dispatch(&words)
+        .or_else(|| flea_gui::g2::quick_look_overlay::jail::dispatch(&words))
+    {
         std::process::exit(status);
     }
     if let Err(error) = backend_log::install() {

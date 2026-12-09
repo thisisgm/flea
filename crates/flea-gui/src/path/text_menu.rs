@@ -276,11 +276,12 @@ impl TextMenu {
                     press(self.menu.clone(), face, view.clone()),
                 )
                 .on_mouse_move(move |event: &MouseMoveEvent, window, cx| {
-                    let outcome = hover.borrow_mut().hover(
+                    let outcome = hover.borrow_mut().pointer_moved(
                         event.position.x.into(),
                         event.position.y.into(),
                         &env(&hover_face.0, &hover_face.1),
                         window,
+                        cx,
                     );
                     if outcome == Outcome::Redraw {
                         hover_view.update(cx, |_, cx| cx.notify());

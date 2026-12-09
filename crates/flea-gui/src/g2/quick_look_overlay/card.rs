@@ -177,9 +177,19 @@ impl QuickLook {
             f64::from(f32::from(card.size.height)),
         );
         let raster = raster.unwrap_or_else(|| self.picture_raster(w, h, window, cx));
+        let frame = self.picture_frame(&raster, w, h, cx);
         let subject = self.subject.as_ref().expect("an open card has a subject");
         // A refused or unreadable host-decoded picture shows the kind's can't-show card, never img(path).
         let shown: Cow<'_, Body> = match (&subject.body, raster.refusal) {
+            // With no sandbox nothing was decoded, and the card says so rather than calling the file unreadable.
+            (
+                Body::Image { .. } | Body::Link { .. } | Body::Raw { .. },
+                Some(RasterRefusal::NoSandbox),
+            ) => Cow::Owned(Body::CannotShow {
+                sentence: self.i18n.tr("actions.preview.no_sandbox"),
+                error: true,
+                controls: Vec::new(),
+            }),
             (Body::Image { .. } | Body::Link { .. } | Body::Raw { .. }, Some(refusal)) => {
                 let too_large = refusal == RasterRefusal::TooLarge;
                 match Body::cannot_show(
@@ -278,7 +288,7 @@ impl QuickLook {
                 parts
             }
             Body::Image { .. } | Body::Link { .. } | Body::Raw { .. } => {
-                self.picture_parts(subject, w, h, &raster, look, cx)
+                self.picture_parts(subject, w, h, &raster, frame, look, cx)
             }
             Body::CannotShow {
                 sentence, error, ..

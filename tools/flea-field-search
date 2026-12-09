@@ -605,6 +605,8 @@ def pids_for(comm, token=""):
 UI_TOKENS = []
 # The flea-gui beside each Flea binary this run launches; a flea-gui is matched by its executable and never bare.
 GUI_BINARIES = []
+# The Flea binaries whose backends this run owns; when set, a flea --backend is matched by its executable, so a desktop's own Flea is never ended.
+BACKEND_BINARIES = []
 
 
 def flea_gui_binaries(arms):
@@ -632,6 +634,8 @@ def alive_targets():
             out += [(c, p) for tok in UI_TOKENS for p in pids_for(c, tok)]
         elif c == "flea-gui":
             out += [(c, p) for p in pids_for_exe(c, GUI_BINARIES)]
+        elif c == "flea" and BACKEND_BINARIES:
+            out += [(c, p) for p in pids_for_exe(c, BACKEND_BINARIES) if p in pids_for(c, t)]
         else:
             out += [(c, p) for p in pids_for(c, t)]
     return out

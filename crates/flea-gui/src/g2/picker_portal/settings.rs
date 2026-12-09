@@ -56,6 +56,7 @@ impl Default for Preferences {
 
 impl Picker {
     pub(crate) fn apply_settings(&mut self, data: &Json, cx: &mut Context<Self>) {
+        crate::motion::follow_settings(data, cx);
         // The file chooser's empty folder and rows follow Settings > View, as the window's do.
         crate::g2::status_feedback::hero::EmptyLook::apply(data, cx);
         crate::list::hover_wash::HoverWash::apply(data, cx);

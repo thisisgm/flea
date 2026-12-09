@@ -54,6 +54,8 @@ mod cohesion_tests;
 #[cfg(test)]
 mod corner_tests;
 #[cfg(test)]
+mod crumb_click_tests;
+#[cfg(test)]
 mod ey200_chrome_tests;
 #[cfg(test)]
 mod ey263_field_tests;
@@ -122,6 +124,8 @@ mod fix_picker_2a_tests;
 mod frame_gate_tests;
 #[cfg(test)]
 mod gm338_hidden_tests;
+#[cfg(test)]
+mod path_shortcut_tests;
 #[cfg(test)]
 mod recent_parity_tests;
 #[cfg(test)]

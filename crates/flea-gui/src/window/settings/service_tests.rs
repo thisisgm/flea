@@ -45,7 +45,7 @@ fn next(worker: &Worker) -> Update {
     let until = Instant::now() + Duration::from_secs(5);
     loop {
         if let Ok(update) = worker.updates.try_recv() {
-            if !matches!(update, Update::Corner(_)) {
+            if !matches!(update, Update::Compositor(_)) {
                 return update;
             }
         }

@@ -52,7 +52,10 @@ fn multiple_images_keep_the_listing_order_and_combine_by_default() {
             "/x/b.png",
             "-read",
             "/x/a.jpg",
+            "-auto-orient",
             "-strip",
+            "-orient",
+            "Undefined",
             "tiff:/out.tiff"
         ]
     );

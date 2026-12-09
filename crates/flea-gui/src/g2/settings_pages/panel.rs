@@ -121,6 +121,7 @@ impl Panel {
             preset: self.preset(),
             base_size: self.facts.base_size,
             monitor_scale: self.facts.monitor_scale,
+            hypr_animations: self.facts.hypr_animations,
             save_error: self.save_error.clone(),
             user_keys: self.user_keys.as_ref(),
             ..State::new(data)

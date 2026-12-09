@@ -62,6 +62,46 @@ fn click(cx: &mut VisualTestContext, at: Point<Pixels>, button: MouseButton) {
 }
 
 #[gpui::test]
+fn highlight_hover_governs_the_text_menu_cursor(cx: &mut TestAppContext) {
+    let (view, cx) = field(cx);
+    cx.write_to_clipboard(ClipboardItem::new_string("/menu".into()));
+    click(cx, point(px(200.), px(33.)), MouseButton::Right);
+    let cursor = |view: &Entity<PathView>, cx: &mut VisualTestContext| {
+        view.read_with(cx, |v, _| {
+            v.text_menu
+                .menu
+                .borrow()
+                .card
+                .as_ref()
+                .and_then(|card| card.cursor)
+        })
+    };
+    let before = cursor(&view, cx);
+    let target = ROWS.iter().position(|id| *id == "edit:selectAll");
+    assert_ne!(before, target, "the menu opens away from Select All");
+    let at = view.read_with(cx, |v, _| {
+        row_point(&v.text_menu.menu.borrow(), "edit:selectAll")
+    });
+    for (on, nudge) in [(false, 0.), (true, 4.)] {
+        cx.update(|_, cx| cx.set_global(crate::list::hover_wash::HoverWash(on)));
+        cx.simulate_mouse_move(point(at.x + px(nudge), at.y), None, Modifiers::none());
+        draw(cx);
+        let now = cursor(&view, cx);
+        if on {
+            assert_eq!(
+                now, target,
+                "on, the row under the pointer takes the cursor"
+            );
+        } else {
+            assert_eq!(
+                now, before,
+                "off, a resting pointer leaves the text menu cursor"
+            );
+        }
+    }
+}
+
+#[gpui::test]
 fn a_right_press_in_the_path_field_opens_the_text_menu(cx: &mut TestAppContext) {
     let (view, cx) = field(cx);
     cx.write_to_clipboard(ClipboardItem::new_string("/menu".into()));

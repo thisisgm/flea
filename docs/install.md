@@ -158,7 +158,8 @@ and the second run says every step it ran is already Flea's and rewrites nothing
 because every file it writes is yours, and it takes no argument, because Omarchy's `default` verbs
 take one to name which program and here the program is Flea. The files it writes are
 `~/.config/mimeapps.list`, `~/.local/share/dbus-1/services/org.freedesktop.FileManager1.service`,
-`~/.config/hypr/bindings.lua` and `~/.config/xdg-desktop-portal/portals.conf`.
+`~/.config/hypr/bindings.lua`, `~/.config/udiskie/config.yml` and
+`~/.config/xdg-desktop-portal/portals.conf`.
 
 1. **The `inode/directory` handler.** `xdg-mime default com.thisisgm.flea.desktop inode/directory`,
    the stock tool, which writes one line to `~/.config/mimeapps.list`. The line printed names the
@@ -196,17 +197,23 @@ take one to name which program and here the program is Flea. The files it writes
 3. **Omarchy's two file-manager keys.** `SUPER + SHIFT + F` and `SUPER + ALT + SHIFT + F` are bound
    to Nautilus in `/usr/share/omarchy/default/hypr/bindings/applications.lua`, which
    `omarchy update` overwrites, so the override goes where the Omarchy manual says an override
-   goes: appended to `~/.config/hypr/bindings.lua`, between two marker lines, in the manual's own
-   `hl.unbind` then `o.bind` shape:
+   goes: appended to `~/.config/hypr/bindings.lua`, between two marker lines, through the manual's
+   own `o.rebind`, which replaces a default binding in place:
 
    ```lua
    -- flea --default: begin. Written by `flea --default`; `flea --default off` removes the block whole.
-   hl.unbind("SUPER + SHIFT + F")
-   o.bind("SUPER + SHIFT + F", "File manager", { launch = 'flea --gui' })
-   hl.unbind("SUPER + ALT + SHIFT + F")
-   o.bind("SUPER + ALT + SHIFT + F", "File manager (cwd)", { launch = 'flea --gui "$(omarchy-cmd-terminal-cwd)"' })
+   do
+     local rebind = o.rebind or function(keys, ...) hl.unbind(keys) o.bind(keys, ...) end
+     rebind("SUPER + SHIFT + F", "File manager", { launch = 'flea --gui' })
+     rebind("SUPER + ALT + SHIFT + F", "File manager (cwd)", { launch = 'flea --gui "$(omarchy-cmd-terminal-cwd)"' })
+   end
    -- flea --default: end.
    ```
+
+   Omarchy added `o.rebind` in 4.5. On 4.0 the block takes the two steps `o.rebind` stands for,
+   `hl.unbind` then `o.bind`, so the same block loads on both. A block an earlier Flea wrote in the
+   `hl.unbind` then `o.bind` shape is replaced where it stands by the next `flea --default`, so
+   lines you added after it keep their order, and `flea --default off` removes either shape.
 
    The cwd key keeps its meaning: `omarchy-cmd-terminal-cwd` is the helper Omarchy's own Nautilus
    binding reads the active terminal's directory with, and Flea's positional argument is a path.
@@ -216,7 +223,38 @@ take one to name which program and here the program is Flea. The files it writes
    where `hyprctl` cannot be reached, the block is still written and the output says to run
    `hyprctl reload` yourself.
 
-4. **The file chooser.** Everything `flea --picker` does, described in the next section. A box
+4. **udiskie's passphrase prompt.** Omarchy's `autostart.lua` starts `udiskie --automount`, which
+   opens its own GTK passphrase dialog, titled `udiskie`, the moment an encrypted drive is plugged
+   in, before Flea is asked anything. Nautilus is not involved: it is not running, and it has no
+   automount of its own. The step writes udiskie's user config instead:
+
+   ```yaml
+   # Written by `flea --default`; `flea --default off` removes it.
+   # Flea asks for the passphrase itself, so udiskie no longer prompts for a locked drive; it still mounts what is unlocked.
+   device_config:
+   - is_crypto: true
+     is_unlocked: false
+     automount: false
+   ```
+
+   The rule matches only a locked container, so udiskie leaves an inserted encrypted drive for Flea's
+   own Unlock and still mounts every plain drive. Once the container is unlocked, by Flea or by
+   anything else, udiskie walks from the new cleartext device up to that container, which no longer
+   matches, so it mounts the cleartext as before. udiskie reads its config once, at startup, so the
+   step then runs Omarchy's own `omarchy-restart-app udiskie` with the arguments the running
+   udiskie was started with, and waits up to 5 seconds for it to come back; a udiskie that does not
+   come back fails the step, and the line names the command that starts it again. Only a udiskie whose
+   `HOME` and `XDG_CONFIG_HOME` name this config is restarted, and only when no other udiskie of yours
+   is running, because that helper stops every one; otherwise, or without the helper, the line names
+   the command to run yourself. The step writes nothing and says why when udiskie is not installed,
+   when a `config.yml` or `config.json` that Flea did not write is already there (udiskie would stop
+   reading a `config.json` once a `config.yml` exists), when you changed Flea's own file in any way, or
+   when udiskie runs with `-c`, `--config` or `--no-config`; for a file that is not Flea's, and for
+   those flags, it prints the rule to add yourself, as JSON for a `config.json`. `flea --default off`
+   removes the file only while it holds exactly what Flea wrote, and otherwise tells you to remove
+   Flea's `device_config` entry from it yourself if it is still there.
+
+5. **The file chooser.** Everything `flea --picker` does, described in the next section. A box
    updating from 0.1.3 has a Flea with no chooser routing, and one command should finish the job.
 
    **This step is the skipped-not-failed one, and no other step is.** It needs
@@ -226,7 +264,7 @@ take one to name which program and here the program is Flea. The files it writes
    and carries on. On such a box the honest-about-state line above is a claim about the steps that
    ran alone: the chooser was never claimed, so a second run cannot say it is already Flea's. That
    box has no packaged `com.thisisgm.flea.FileManager1.service` either, and step 2 says so and fails
-   rather than skipping, so the command exits 1 having done steps 1 and 3. With no Flea package
+   rather than skipping, so the command exits 1 having done steps 1, 3 and 4. With no Flea package
    installed at all, step 1 refuses first and nothing is written, because
    `com.thisisgm.flea.desktop` is the proof the package landed.
 
@@ -237,7 +275,7 @@ also restarts xdg-desktop-portal, as described under the file chooser below.
 
 Settings > About has the same switch, "Make Flea the default", directly under the File manager row.
 Ticking it runs `flea --default` and unticking it runs `flea --default off`: the same commands, the
-same steps, and the same four files. After either one goes through, the switch also runs
+same steps, and the same five files. After either one goes through, the switch also runs
 `systemctl --user try-restart xdg-desktop-portal.service`, so file dialogs follow at once instead of
 at the next login; `try-restart` leaves a portal that is not running alone. If that restart fails
 the switch still stands, and the line under it says "File dialogs follow after xdg-desktop-portal
@@ -247,7 +285,7 @@ ticked when `xdg-mime query default inode/directory` answers `com.thisisgm.flea.
 answer is read again after every run, so the box shows what the desktop will do rather than what was
 clicked. The line under it says what happened: that
 folders, Show in folder and file dialogs open Flea; that file dialogs were left out because the
-package's portal files are missing (step 4's skip); or the first line flea printed when a step failed.
+package's portal files are missing (step 5's skip); or the first line flea printed when a step failed.
 On a build with no Flea desktop entry installed the switch is greyed and asks you to install a
 package first, which is step 1's refusal said before you press it. It stores nothing in Flea's
 settings.
@@ -263,7 +301,9 @@ whatever the system default is (Nautilus on stock Omarchy), deletes
 `~/.local/share/dbus-1/services/org.freedesktop.FileManager1.service` and the two directories it
 created when nothing else is in them, so "Show in folder" goes back to whichever packaged
 registration D-Bus reads first, and removes the marked block from
-`~/.config/hypr/bindings.lua` byte for byte, then reloads, and undoes the file-chooser step exactly
+`~/.config/hypr/bindings.lua` byte for byte, then reloads, deletes `~/.config/udiskie/config.yml`
+and the `udiskie` folder when nothing else is in it, then restarts udiskie the same way, so its
+own passphrase dialog is back, and undoes the file-chooser step exactly
 as `flea --picker off` does. Unticking "Make Flea the default" in Settings > About runs the same
 command. If you had pinned another handler in
 `~/.config/mimeapps.list` before running `flea --default`, the first run printed its id as
@@ -291,6 +331,11 @@ the next section:
   `org.freedesktop.DBus.Error.Spawn.ExecFailed: Failed to execute program`, and the packaged
   registration behind it never runs. Its first line says it was written by `flea --default`; delete
   it, or run `flea --default off` while the binary is still there.
+
+- `~/.config/udiskie/config.yml`. Not inert either: with Flea gone, udiskie still leaves a locked
+  drive alone, and nothing asks for its passphrase. Its first line says it was written by
+  `flea --default`; delete it and run `omarchy-restart-app udiskie --automount --no-notify --no-tray`,
+  or run `flea --default off` while the binary is still there.
 
 The clean order is `flea --default off` before `sudo pacman -Rns flea`, after which there is nothing
 to do by hand. `flea --default off` leaves `~/.config/mimeapps.list` in place even when it was the

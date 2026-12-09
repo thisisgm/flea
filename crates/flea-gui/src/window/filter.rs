@@ -146,11 +146,16 @@ impl crate::window::pane::PaneHost {
         } else {
             self.filter.owner.renumbered(&mut seam)
         };
+        // The answer the barrier held the re-read for lands with it.
+        if self.filter.owner.drawn(self.pane.held.listing).is_some() {
+            self.filter.narrowed_at = wall_ms().max(self.filter.key_at);
+        }
         self.filter.sync(self.pane.held.listing);
         self.input.set_shown(self.filter.shown.clone());
         if let (Some(asked), Some(backend)) = (asked, &self.backend) {
             let _ = backend.line(wire::request(asked.id, &asked.query).trim_end().to_owned());
         }
+        self.filter_barrier();
     }
 }
 
@@ -205,12 +210,13 @@ impl Shell {
                 host.record_error(error, &self.locale);
             }
         }
+        host.filter_barrier();
         self.filter_refresh(side, cx);
         cx.notify();
     }
 
     // The strip slot, its words, the status count and the rows views read, all from the answer in force.
-    fn filter_refresh(&mut self, side: usize, cx: &mut Context<Self>) {
+    pub(crate) fn filter_refresh(&mut self, side: usize, cx: &mut Context<Self>) {
         let Some(host) = self.panes.get_mut(side).and_then(Option::as_mut) else {
             return;
         };

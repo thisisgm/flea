@@ -145,6 +145,8 @@ def run(binary, root):
         start = listing.index(str(images / "image-0500.png"))
         marked = [listing.index(str(images / name)) for name in ["image-0900.png", "image-0002.png", "image-0500.png"]]
         scope = sorted(marked)
+        # B128: a gallery asked on a row whose type is no image (the window drew it as one) answers that row alone.
+        lone = listing.index(str(images / "notes.txt"))
         commands = [
             dict(c="list", path=str(images), first=0, by="name", desc=descending, hidden=hidden),
             dict(c="paths", rows=list(range(len(listing))), listing=1),
@@ -152,6 +154,8 @@ def run(binary, root):
             dict(c="paths", images=start, listing=1, scoped=True, rows=marked),
             dict(c="paths", images=scope[0], listing=1, scoped=True, rows=[*marked, marked[0]], selected=True),
             dict(c="paths", images=start, listing=1, scoped=True, rows=[]),
+            dict(c="paths", images=lone, listing=1),
+            dict(c="paths", images=lone, listing=1, scoped=True, rows=[start, lone]),
             dict(c="paths", images=start, listing=0),
             dict(c="quit"),
         ]
@@ -170,7 +174,7 @@ def run(binary, root):
                                    if path.endswith(".png") and not path.endswith("/folder.png")], env)
         rotated = [row for row in scope if row >= start] + [row for row in scope if row < start]
         wanted = [listing, expected, gallery_prefix([listing[row] for row in rotated], env),
-                  gallery_prefix([listing[row] for row in scope], env), []]
+                  gallery_prefix([listing[row] for row in scope], env), [], [listing[lone]], [listing[lone]]]
         assert paths == wanted, [(len(actual), len(want)) for actual, want in zip(paths, wanted)]
         assert len([row for row in replies if row.get("where") == "stale" and row.get("path") == "paths"]) == 1, replies
         if trace is not None:

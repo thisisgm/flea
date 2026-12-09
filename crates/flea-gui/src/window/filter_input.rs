@@ -1,6 +1,30 @@
 //! Keyboard and wire routing for the live filter owner.
 use super::*;
 
+impl crate::window::pane::PaneHost {
+    /// The numbered barrier across a same-folder swap: the ready numbering is asked for once and commits beside its answer.
+    pub(crate) fn filter_barrier(&mut self) {
+        let owner = &mut self.filter.owner;
+        self.pane.swap.filter.standing = !owner.query().is_empty();
+        self.pane.swap.filter.settled = owner.ahead_settled();
+        let (Some(listing), Some(backend)) =
+            (self.pane.filter_owed(self.pane.now()), &self.backend)
+        else {
+            return;
+        };
+        let Some(asked) = owner.ask_ahead(listing) else {
+            return;
+        };
+        if backend
+            .line(wire::request(asked.id, &asked.query).trim_end().to_owned())
+            .is_err()
+        {
+            owner.refuse_ahead();
+            self.pane.swap.filter.settled = owner.ahead_settled();
+        }
+    }
+}
+
 /// The unmodified Enter a waited-on answer or search rows replay once they land.
 pub(crate) fn plain_enter() -> KeyDownEvent {
     KeyDownEvent {
@@ -132,13 +156,17 @@ impl Shell {
         consumed
     }
 
-    /// The answer an Enter waited on landed: the row it highlights acts as if Enter came now.
+    /// A re-read the answer settled commits beside it; then the row an Enter waited on acts as if Enter came now.
     pub(crate) fn filter_answered(
         &mut self,
         side: usize,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if let Some(host) = self.panes[side].as_mut() {
+            host.filter_barrier();
+        }
+        self.retick_feedback(side, window, cx);
         let Some(host) = self.panes[side].as_mut() else {
             return;
         };
@@ -218,6 +246,7 @@ impl Shell {
                 true
             }
             Err(detail) => {
+                host.filter.owner.refuse_ahead();
                 host.record_error(
                     crate::backend::Failure {
                         key: "window.backend_protocol",

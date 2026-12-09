@@ -1,7 +1,7 @@
 //! The code viewport reuses the content lane's geometry, pointer handling and idle hold.
 use super::CodeView;
 use crate::g2::quick_look_overlay::scroller::{Axis, View};
-use gpui::{Bounds, Context, Pixels, Point, ScrollWheelEvent};
+use gpui::{px, Bounds, Context, Pixels, Point, ScrollWheelEvent};
 use std::time::Duration;
 
 impl CodeView {
@@ -170,7 +170,7 @@ impl CodeView {
     }
 
     pub(super) fn wheel(&mut self, event: &ScrollWheelEvent, cx: &mut Context<Self>) {
-        let delta = f32::from(crate::input::scroll::wheel_delta(&event.delta).y);
+        let delta = f32::from(event.delta.pixel_delta(px(self.metrics.row)).y);
         self.scroll_by(-delta, cx);
     }
 }

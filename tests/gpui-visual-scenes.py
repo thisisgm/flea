@@ -173,14 +173,24 @@ try:
         view='list', density='compact', display=dict(textSize=dict(mode=14)))))
     empty = root / 'omi-empty'
     empty.mkdir()
-    # Capture mode forces reduced motion, which stops the caption rotation this case measures.
-    window = Window.start(empty, parent=root, frontend='gpui',
-                          log=logs / 'omi-caption-app.log', timeout=15,
-                          wrap=('/usr/bin/env', 'FLEA_GPUI_CAPTURE=0'))
-    windows.append(window)
-    wait(window, 'total', '0')
-    omi_fit.caption_case(window, call, grab, logs)
-    window.quit()
+    # Capture mode and Hyprland's animations switch both stop the caption rotation, so only this case turns animations on.
+    run('hyprctl', 'eval', 'hl.config({ animations = { enabled = true } })')
+    try:
+        scenes.require(json.loads(run('hyprctl', 'getoption', 'animations:enabled', '-j')).get('bool') is True,
+                       'Hyprland animations did not turn on for the Omi case')
+        window = Window.start(empty, parent=root, frontend='gpui',
+                              log=logs / 'omi-caption-app.log', timeout=15,
+                              wrap=('/usr/bin/env', 'FLEA_GPUI_CAPTURE=0'))
+        windows.append(window)
+        wait(window, 'total', '0')
+        # The first frames draw at the client's own size; the window rule's 1100x700 arrives with the first configure.
+        wait(window, 'windowSize', '1100 700')
+        omi_fit.caption_case(window, call, grab, logs)
+        window.quit()
+    finally:
+        run('hyprctl', 'eval', 'hl.config({ animations = { enabled = false } })')
+    scenes.require(json.loads(run('hyprctl', 'getoption', 'animations:enabled', '-j')).get('bool') is False,
+                   'Hyprland animations did not turn off after the Omi case')
     print('GPUI_SCENES PASS scenes=9 controls=5', flush=True)
 finally:
     for window in windows:

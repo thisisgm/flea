@@ -1,5 +1,7 @@
 use super::*;
-use crate::fuzzy_test_scores::SCORES;
+#[path = "../fuzzy_test_scores.rs"]
+mod fuzzy_test_scores;
+use fuzzy_test_scores::SCORES;
 
 fn score(hay: &str, query: &str) -> Option<i32> {
     Fuzzy::new(query).score(hay)

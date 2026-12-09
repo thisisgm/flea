@@ -115,12 +115,38 @@ impl QuickLook {
         true
     }
 
+    /// An animated picture's frame on the shared clock; the file's own path keys it, so a zoom re-decode keeps the loop.
+    pub(super) fn picture_frame(
+        &mut self,
+        raster: &RasterState,
+        w: f64,
+        h: f64,
+        cx: &mut Context<Self>,
+    ) -> usize {
+        let device = self.svg.as_ref().map_or(1., |picture| picture.scale);
+        let image = raster
+            .image
+            .as_ref()
+            .filter(|image| image.frame_count() > 1);
+        let Some((image, (path, _, _))) = image.zip(self.picture_fit(w, h, device)) else {
+            self.gif = None;
+            return 0;
+        };
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        std::hash::Hash::hash(path, &mut hasher);
+        let key = std::hash::Hasher::finish(&hasher);
+        let image = std::sync::Arc::clone(image);
+        crate::gif_clock::frame(&mut self.gif, key, &image, cx)
+    }
+
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn picture_parts(
         &self,
         subject: &Subject,
         w: f64,
         h: f64,
         raster: &RasterState,
+        frame: usize,
         look: &Look,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
@@ -189,7 +215,7 @@ impl QuickLook {
                                     bounds,
                                     gpui::Corners::default(),
                                     image,
-                                    0,
+                                    frame,
                                     false,
                                 )
                                 .is_ok();
@@ -205,6 +231,29 @@ impl QuickLook {
                         },
                     )
                     .size_full(),
+                );
+            } else if image.frame_count() > 1 {
+                // gpui's img stops an animation under reduce motion and in an inactive window; the file's own frames play on.
+                picture = picture.child(
+                    div()
+                        .size_full()
+                        .debug_selector(move || format!("pv1-picture-frame-{frame}"))
+                        .child(
+                            gpui::canvas(
+                                |_, _, _| {},
+                                move |bounds, _, window, _| {
+                                    let _ = window.paint_image(
+                                        bounds,
+                                        bounds,
+                                        gpui::Corners::default(),
+                                        image,
+                                        frame,
+                                        false,
+                                    );
+                                },
+                            )
+                            .size_full(),
+                        ),
                 );
             } else {
                 picture = picture.child(img(image).size_full().object_fit(ObjectFit::Fill));

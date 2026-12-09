@@ -42,6 +42,9 @@ fn ql_text_is_the_tall_card_with_its_bar_and_lines(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn ql_image_is_the_picture_alone(cx: &mut TestAppContext) {
+    if !crate::sandbox::require_sandbox() {
+        return;
+    }
     let (cx, _, _, _) = host(cx, ql_image(), Arm::Fix);
     at_board_scale(cx);
     assert_eq!(rect(cx, "pv1-card"), (99., 63., 902., 574.));
@@ -51,6 +54,9 @@ fn ql_image_is_the_picture_alone(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn ql_svg_draws_the_picture_at_the_logical_fit(cx: &mut TestAppContext) {
+    if !crate::sandbox::require_sandbox() {
+        return;
+    }
     // #336: the vector raster changes pixels, never layout, so the fit matches ql-image exactly.
     let (cx, _, _, _) = host(cx, ql_svg(), Arm::Fix);
     assert_eq!(rect(cx, "pv1-picture"), (99. + 69., 63., 765., 574.));
@@ -70,6 +76,9 @@ fn small_picture(vector: bool) -> Subject {
 
 #[gpui::test]
 fn ql_small_svg_fills_the_card_and_small_png_keeps_its_own_pixels(cx: &mut TestAppContext) {
+    if !crate::sandbox::require_sandbox() {
+        return;
+    }
     // EY-64: a 60x40 vector in the 902x574 card fills along the limiting axis, aspect kept.
     let (cx, _, _, _) = host(cx, small_picture(true), Arm::Fix);
     assert_eq!(rect(cx, "pv1-card"), (99., 63., 902., 574.));
@@ -91,6 +100,9 @@ fn sized(w: f64, h: f64, vector: bool) -> Subject {
 
 #[gpui::test]
 fn ql_picture_size_matrix_never_enlarges_a_raster(cx: &mut TestAppContext) {
+    if !crate::sandbox::require_sandbox() {
+        return;
+    }
     // Geometry matrix (EY-330): source class x window size; a raster fits down or stays 1:1, a vector fills.
     let sources = [(60., 40.), (800., 600.), (600., 2000.), (4000., 3000.)];
     for (window_w, window_h) in [(1100., 700.), (2560., 1400.)] {
@@ -122,6 +134,9 @@ fn ql_picture_size_matrix_never_enlarges_a_raster(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn ql_native_pixels_survive_an_odd_centered_room(cx: &mut TestAppContext) {
+    if !crate::sandbox::require_sandbox() {
+        return;
+    }
     for (sw, sh) in [(60., 40.), (3., 3.)] {
         let (cx, _, _, _) = host(cx, sized(sw, sh, false), Arm::Fix);
         cx.update(|window, _| window.set_scale_factor(1.));
@@ -160,6 +175,9 @@ fn small_link(vector: bool) -> Subject {
 fn ql_small_svg_link_fills_under_the_bar_and_small_png_link_keeps_its_size(
     cx: &mut TestAppContext,
 ) {
+    if !crate::sandbox::require_sandbox() {
+        return;
+    }
     // The 547 px room under the 27 px bar limits a 60x40 vector: it draws 547 tall, aspect kept.
     let (cx, _, _, _) = host(cx, small_link(true), Arm::Fix);
     let (_, y, w, h) = rect(cx, "pv1-picture");
@@ -175,6 +193,9 @@ fn ql_small_svg_link_fills_under_the_bar_and_small_png_link_keeps_its_size(
 
 #[gpui::test]
 fn ql_symlink_puts_the_target_under_the_filled_bar(cx: &mut TestAppContext) {
+    if !crate::sandbox::require_sandbox() {
+        return;
+    }
     let (cx, _, _, _) = host(cx, ql_symlink(&english()), Arm::Fix);
     at_board_scale(cx);
     assert_eq!(rect(cx, "pv1-bar"), (99., 63., 902., 27.));
@@ -184,6 +205,9 @@ fn ql_symlink_puts_the_target_under_the_filled_bar(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn ql_raw_draws_the_embedded_picture_over_its_caption(cx: &mut TestAppContext) {
+    if !crate::sandbox::require_sandbox() {
+        return;
+    }
     let i18n = english();
     let subject = ql_raw(&i18n);
     assert!(

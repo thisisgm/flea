@@ -1,4 +1,5 @@
 use super::*;
+use flea_gui::feedback::delay;
 use flea_gui::pane::swap::{CAP_MS, MIN_SHOW_MS};
 
 #[test]
@@ -173,6 +174,17 @@ fn a_missing_restore_name_parks_the_first_pair_until_its_own_deadline() {
     assert!(!answer(&mut pane, 0, 320, 2, 1040));
     assert_eq!(pane.path(), "/fixture/a");
     assert!(pane.tick(1066));
+    // The fallen-back wait wakes once more at its reveal, which only lets the mark draw.
+    let reveal = 1000 + delay::SHOW_AFTER_MS;
+    assert_eq!(
+        pane.swap.deadline(1066),
+        Some(std::time::Duration::from_millis(reveal - 1066))
+    );
+    assert!(!pane.tick(reveal - 1));
+    assert!(!pane.swap.revealed);
+    assert!(pane.tick(reveal));
+    assert!(pane.swap.revealed);
+    assert_eq!(pane.path(), "/fixture/a");
     assert!(!pane.tick(11039));
     assert!(pane.tick(11040));
     assert_eq!((pane.path(), pane.held.start), ("/fixture/b", 0));

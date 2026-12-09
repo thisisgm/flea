@@ -18,7 +18,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parent.parent
 BENCH = Path(os.environ.get("FIELD_WORK_BENCH", REPO / "tools" / "flea-field-bench"))
 KEYS_TOOL = REPO / "tools" / "flea-bench-keys"
-REAL = ("run_one", "watch_stop", "watch_kill", "watch_classify", "known_formats", "count_thumbs",
+REAL = ("run_one", "known_formats", "count_thumbs",
         "capture_keys", "settle_ticks", "find_helper", "cgroup_usage_usec", "mount_ticks_start",
         "mount_ticks_delta", "sys_seconds", "write_guard_ranked")
 FIXTURE_FILES = ("a.jpg", "b.png", "c.mp4")
@@ -49,18 +49,7 @@ wait_for_window() {
   WINDOW_PID=$ENTRANT_FAKE
   [ "$SC_MAP" = yes ]
 }
-# The renders and opens a transient entrant's two watches would have seen, from the scenario's own files.
-watch_start() {
-  local id=$1
-  WATCH_RENDERS="$KEYS_DIR/$id-run$RUN_INDEX.renders"
-  WATCH_OPENS="$KEYS_DIR/$id-run$RUN_INDEX.opens"
-  WATCH_RENDERED="$KEYS_DIR/$id-run$RUN_INDEX.rendered"
-  cp -- "$SC_DIR/renders" "$WATCH_RENDERS"
-  cp -- "$SC_DIR/opens" "$WATCH_OPENS"
-  command sleep 600 & WATCH_PIDS=("$!")
-  command sleep 600 & WATCH_PIDS+=("$!")
-}
-# The cache a cached entrant leaves, written where count_thumbs and capture_keys read it.
+# The cache an entrant leaves, written where count_thumbs and capture_keys read it.
 drop_thumbs() {
   [ "$DROP_THUMBS" = yes ] || return 0
   case $THUMBS in "$ROOT"/thumbnails) ;; *) fail "thumbnail cache $THUMBS is outside the marked root" ;; esac
@@ -104,16 +93,13 @@ HELPER_A="" HELPER_B="" KEY_MAP_OK=$SC_KEYMAP
 if [ "$SC_HELPER" = yes ]; then command sleep 600 & HELPER_A=$!; command sleep 600 & HELPER_B=$!; fi
 run_one "$SC_ID" gui "$SC_ID.class" "$SC_ID" "" "$SC_HELPER_COMM" "" :
 rc=$?
-# A mutant that skips watch_stop leaves its watches running, and they hold the replay's output open.
-watch_kill
 for pid in $HELPER_A $HELPER_B; do kill "$pid" 2>/dev/null; done
 exit $rc
 '''
 
 
 def functions(text):
-    # The bench's own transient defaults, so the replay names the same entrant the bench does.
-    out = re.findall(r"^TRANSIENT_(?:ID|PREFIX)=.*\n", text, re.M)
+    out = []
     for name in REAL:
         m = re.search(r"^%s\(\) \{\n.*?^\}\n" % re.escape(name), text, re.S | re.M)
         if m is None:
@@ -136,7 +122,7 @@ def fixture_key(root, name):
 
 
 class Scenario:
-    def __init__(self, label, entrant, renders=0, opens=(), cache=(), foreign=0, drop="yes",
+    def __init__(self, label, entrant, cache=(), foreign=0, drop="yes",
                  helper=False, mapped=True, die_at="", timeout=None, busy=40, keymap=True):
         self.__dict__.update(locals())
 
@@ -151,8 +137,6 @@ def replay(source, scen, base):
     if scen.keymap:
         subprocess.run([str(KEYS_TOOL), "map", str(root / "fixture"), str(root / "keys/fixture.map")], check=True)
     sc = root / "sc"
-    (sc / "renders").write_text("".join(f"/tmp/strata-preview-4242-{i}/result.png\n" for i in range(scen.renders)))
-    (sc / "opens").write_text("".join(f"{n}\n" for n in scen.opens))
     for name in scen.cache:
         (sc / "cache" / f"{fixture_key(root, name)}.png").write_text("")
     for i in range(scen.foreign):
@@ -183,21 +167,21 @@ def replay(source, scen, base):
 
 def scenarios():
     full = ("a.jpg", "b.png", "c.mp4")
-    yield Scenario("an empty transient watch on strata-stable", "strata-stable"), \
+    # Strata writes the shared large/ cache under the freedesktop key, so its rows are read like any rival's.
+    yield Scenario("an empty cache on strata-stable", "strata-stable"), \
         {"ranked": EMPTY_WORK, "thumbs_n": "unmeasurable"}
-    yield Scenario("an empty transient watch on strata-nightly", "strata-nightly"), \
+    yield Scenario("an empty cache on strata-nightly", "strata-nightly"), \
         {"ranked": EMPTY_WORK, "thumbs_n": "unmeasurable"}
-    yield Scenario("an empty transient watch on strata-nightly-channel", "strata-nightly-channel"), \
+    yield Scenario("an empty cache on strata-nightly-channel", "strata-nightly-channel"), \
         {"ranked": EMPTY_WORK, "thumbs_n": "unmeasurable"}
-    yield Scenario("one stray fixture open and no render", "strata-nightly", opens=("a.jpg",)), \
-        {"ranked": EMPTY_WORK, "thumbs_n": "unmeasurable"}
-    yield Scenario("renders the fixture watch never saw opened", "strata-stable", renders=3), \
-        {"ranked": "unranked: its watches saw 3 renders for 0 opened fixture files so neither is a count",
-         "thumbs_n": "unmeasurable"}
-    yield Scenario("complete transient work", "strata-stable", renders=3, opens=full), \
-        {"ranked": "yes", "thumbs_n": "3", "thumbs_by_format": "jpg=1;mp4=1;png=1;unknown=0"}
-    yield Scenario("transient work on one format of three", "strata-nightly", renders=2, opens=("a.jpg", "a.jpg")), \
-        {"ranked": "yes", "thumbs_n": "2", "thumbs_by_format": "jpg=2;mp4=0;png=0;unknown=0"}
+    yield Scenario("complete Strata work in the cache", "strata-stable", cache=full), \
+        {"ranked": "yes", "thumbs_n": "3", "thumbs_by_dir": "fail=0;large=3",
+         "thumbs_by_format": "jpg=1;mp4=1;png=1;unknown=0"}
+    yield Scenario("Strata work on one format of three", "strata-nightly", cache=("a.jpg",)), \
+        {"ranked": "yes", "thumbs_n": "1", "thumbs_by_format": "jpg=1;mp4=0;png=0;unknown=0"}
+    yield Scenario("a Strata cache holding no fixture file", "strata-nightly-channel", foreign=2), \
+        {"ranked": "unranked: none of its thumbnails were of a fixture file", "thumbs_n": "2",
+         "thumbs_by_format": "jpg=0;mp4=0;png=0;unknown=2"}
     yield Scenario("an empty cache on a cached entrant", "dolphin"), \
         {"ranked": EMPTY_WORK, "thumbs_n": "unmeasurable"}
     yield Scenario("complete cached work", "dolphin", cache=full), \
@@ -209,8 +193,7 @@ def scenarios():
          "thumbs_by_format": "jpg=0;mp4=0;png=0;unknown=2"}
     yield Scenario("the synthetic fixture, no thumbnail drop", "dolphin", drop="no"), \
         {"ranked": "yes", "thumbs_n": "n/a", "thumbs_by_format": "-"}
-    yield Scenario("media work by an entrant that died before settling", "strata-stable", renders=3, opens=full,
-                   die_at=10), \
+    yield Scenario("media work by an entrant that died before settling", "strata-stable", cache=full, die_at=10), \
         {"ranked": "unranked: it never settled so its media work did not finish", "settled_ms": "-1"}
     yield Scenario("media work that never settled by the deadline", "dolphin", cache=full, timeout=1500,
                    busy=10**9), \
@@ -225,7 +208,7 @@ def scenarios():
     # A nas or usb run tolerates a key map that did not build; its rows say unclassified, never "no fixture file".
     yield Scenario("cached work with no fixture key map", "dolphin", cache=full, keymap=False), \
         {"ranked": "yes", "thumbs_n": "3", "thumbs_by_format": UNCLASSIFIED}
-    yield Scenario("transient work with no fixture key map", "strata-stable", renders=3, opens=full, keymap=False), \
+    yield Scenario("Strata work with no fixture key map", "strata-stable", cache=full, keymap=False), \
         {"ranked": "yes", "thumbs_n": "3", "thumbs_by_format": UNCLASSIFIED}
     yield Scenario("no helper adds nothing to the leaf", "dolphin", cache=full, busy=80), \
         {"ranked": "yes", "cpu_tree_s": "1.00", "cpu_main_s": "0.80"}
@@ -234,9 +217,9 @@ def scenarios():
 # Each mutant removes one refusal from the bench; the label is a scenario that must catch it.
 MUTANTS = [
     ("the zero-work refusal", r'elif \[ "\$thumbs_n" = 0 \]; then', 'elif false; then',
-     "an empty transient watch on strata-nightly"),
-    ("the transient watch count", r'    if \[ "\$id" = "\$TRANSIENT_ID" \] \|\| \[\[ \$id = strata-nightly\* \]\]; then',
-     '    if false; then', "complete transient work"),
+     "an empty cache on strata-nightly"),
+    ("the cache count for Strata", r'    thumbs_n=\$THUMBS_N\n',
+     '    thumbs_n=$THUMBS_N; [[ $id = strata* ]] && thumbs_n=0\n', "complete Strata work in the cache"),
     ("the fixture-file refusal", r'\[ "\$\(known_formats "\$thumbs_fmt"\)" = 0 \]', 'false',
      "a cache holding no fixture file"),
     ("the unclassified format without a key map",
@@ -318,37 +301,71 @@ def drm_readings(source, base, quiet=False):
     return [] if ok else ["drm readings"]
 
 
-def capability_rows(source):
-    """Every Strata row the field roster can name is a live-watch row in the capability pass too."""
-    cap = (REPO / "tools" / "flea-bench-capability").read_text()
+CAP_STUBS = r'''
+fail() { printf 'FAIL: %s\n' "$*" >&2; exit 1; }
+sleep() { :; }
+capture_owned_boundary() { :; }
+require_no_foreign_processes() { :; }
+kill_entrants() { :; }
+# The cache an entrant leaves: Strata stores jpg and mp4 under the freedesktop key, the control only png.
+start_owned_entrant() {
+  local ext
+  case $id in strata*) set -- jpg mp4 ;; *) set -- png ;; esac
+  for ext in "$@"; do
+    : > "$THUMBS/large/$(printf 'file://%s/sample.%s' "$FIXTURE" "$ext" | md5sum | cut -d' ' -f1).png"
+  done
+}
+'''
+
+
+def capability_rows(source, base):
+    """The capability pass's own per-entrant loop counts every Strata row of the roster off the shared cache."""
+    # CAP_WORK_TOOL points the replay at an older copy of the tool, the negative control that must fail.
+    cap = Path(os.environ.get("CAP_WORK_TOOL", REPO / "tools" / "flea-bench-capability")).read_text()
     # The stable row's id comes from a variable in the roster, so it is named here.
     ids = sorted(set(re.findall(r'"(strata[-a-z]*)\|gui\|', source)) | {"strata-stable"})
     funcs = ""
-    for name in ("cap_is_transient", "select_process_targets"):
+    # The live-watch names are read too, so a copy that still dispatches Strata to the watch runs it and fails.
+    for name in ("drop_thumbs", "cap_keys", "cap_fail_keys", "process_command", "process_identity",
+                 "cap_is_transient", "cap_transient", "remember_watch", "watch_owned", "stop_watches"):
         m = re.search(r"^%s\(\) \{\n.*?^\}\n" % name, cap, re.S | re.M)
         funcs += m.group(0) if m else ""
-    script = funcs + r'''
-TRANSIENT_ID=strata
-for id in "$@"; do
-  CAP_ONLY=$id
-  select_process_targets
-  if cap_is_transient "$id"; then t=transient; else t=cached; fi
-  printf '%s %s %s\n' "$id" "$t" "${PROCESS_TARGETS[*]}"
-done
+    loop = re.search(r"^# The rows were read whole above.*?^done\n", cap, re.S | re.M)
+    if loop is None:
+        print("FAIL the capability pass has no per-entrant loop")
+        return ["capability rows"]
+    root = Path(tempfile.mkdtemp(prefix="cap.", dir=base))
+    (root / ".flea-test-sandbox").write_text("")
+    fixture = root / "sb" / "files"
+    fixture.mkdir(parents=True)
+    for ext in ("jpg", "png", "mp4"):
+        (fixture / f"sample.{ext}").write_text("")
+    subprocess.run([str(KEYS_TOOL), "map", str(fixture), str(root / "sb" / "fixture.map")], check=True)
+    rows = [f"{i}|gui|io.github.lgse.Strata|strata||||setsid nohup /bin/true {fixture}" for i in ids]
+    rows.append(f"dolphin|gui|org.kde.dolphin|true||||setsid nohup /bin/true {fixture}")
+    driver = f'''set -u
+FLEA_REPO={REPO} SB={root}/sb FIXTURE={fixture} MAP={root}/sb/fixture.map OUT={root}/cap.md
+THUMBS={root}/thumbnails THUMBS_PARKED_OK=yes CAP_TIMEOUT_S=2 CAP_ONLY="" formats="jpg png mp4"
+STRATA_BIN=/bin/true STRATA_NIGHTLY_BIN=/bin/true STRATA_NIGHTLY_CHANNEL_BIN=/bin/true
+TRANSIENT_ID=strata TRANSIENT_PREFIX=/tmp/strata-preview- WATCH_PIDS=() ; declare -A WATCH_STARTS=()
+mkdir -p "$THUMBS"
+CAP_ROWS=("$@")
 '''
-    run = subprocess.run(["bash", "-c", script, "cap", *ids], capture_output=True, text=True, timeout=30)
-    got = run.stdout.splitlines()
-    # The per-row dispatch and the cache park run only on a display, so both must ask the same helper.
-    sites = {"dispatch": r'^  if cap_is_transient "\$id"; then\n    cap_transient "\$id" "\$cmd"$',
-             "park": r'^if \[ -z "\$CAP_ONLY" \] \|\| ! cap_is_transient "\$CAP_ONLY"; then\n  park_thumbs$'}
-    for site, pattern in sites.items():
-        if not re.search(pattern, cap, re.M):
-            got.append(f"the {site} site does not ask cap_is_transient")
-    want = [f"{i} transient strata|" for i in ids]
-    ok = run.returncode == 0 and "strata-nightly-channel" in ids and got == want
-    print(f"{'ok  ' if ok else 'FAIL'} the capability pass watches every Strata row of the roster live ({' '.join(ids)})")
+    script = root / "cap.sh"
+    script.write_text(driver + funcs + CAP_STUBS + loop.group(0))
+    try:
+        run = subprocess.run(["bash", str(script), *rows], capture_output=True, text=True, timeout=120,
+                             stdin=subprocess.DEVNULL, start_new_session=True,
+                             env={"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "LC_ALL": "C.UTF-8"})
+        got, err = run.stdout.splitlines(), run.stderr.strip()[-300:]
+    except subprocess.TimeoutExpired:
+        got, err = ["<timeout>"], "the capability replay ran past 120 s"
+    report = (root / "cap.md").read_text() if (root / "cap.md").exists() else ""
+    want = [f"{i:<10} can jpg, mp4 | cannot png" for i in ids] + [f"{'dolphin':<10} can png | cannot jpg, mp4"]
+    ok = got == want and "live watch" not in report and "strata-nightly-channel" in ids
+    print(f"{'ok  ' if ok else 'FAIL'} the capability pass counts every Strata row of the roster off the shared cache ({' '.join(ids)})")
     if not ok:
-        print(f"  expected {want}\n  got      {got} rc {run.returncode} {run.stderr.strip()[-200:]}")
+        print(f"  expected {want}\n  got      {got} {err}")
     return [] if ok else ["capability rows"]
 
 
@@ -426,7 +443,7 @@ def main():
         fail |= bool(check(source, base))
         fail |= bool(companions(base))
         fail |= bool(engine_sample(source))
-        fail |= bool(capability_rows(source))
+        fail |= bool(capability_rows(source, base))
         fail |= bool(drm_readings(source, base))
         if "FIELD_WORK_BENCH" not in os.environ:
             for label, pattern, repl, catcher in MUTANTS:

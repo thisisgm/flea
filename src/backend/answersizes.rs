@@ -33,6 +33,10 @@ impl AnswerSizes {
         AnswerSizes { wish: 0, walkable: !remote, budget: Duration::from_millis(BUDGET_MS), walk: walk_until, known: HashMap::new(), walks: 0 }
     }
 
+    pub(crate) fn disable_walks(&mut self) {
+        self.walkable = false;
+    }
+
     // A write under the scope can change the size of every folder above it, so the session forgets them all.
     pub fn forget(&mut self) {
         self.known.clear();

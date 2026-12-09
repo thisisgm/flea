@@ -51,11 +51,25 @@ pub struct Motion {
     inertia: Option<Inertia>,
     tween: Option<Tween>,
     last: Option<f64>,
+    // Flea's motion switch is off: no turn or glide starts, and a tween lands on the next frame.
+    still: bool,
 }
 
 impl Motion {
-    /// Starts the turntable from rest at `now`, easing in.
+    /// Follows Flea's motion switch; held still, the turn and any glide stop where they are.
+    pub fn hold(&mut self, still: bool) {
+        self.still = still;
+        if still {
+            self.spin = None;
+            self.inertia = None;
+        }
+    }
+
+    /// Starts the turntable from rest at `now`, easing in; never while held still.
     pub fn start_spin(&mut self, now: f64) {
+        if self.still {
+            return;
+        }
         self.spin = Some(now);
         self.inertia = None;
         self.last = Some(now);
@@ -98,12 +112,16 @@ impl Motion {
         let turn = to.az - from.az;
         to.az = from.az + turn.sin().atan2(turn.cos());
         self.inertia = None;
+        let ms = if self.still { 0. } else { ms };
         self.tween = Some(Tween { from, to, t0: now, ms });
         self.last = Some(now);
     }
 
     /// A released drag carries on at this angular velocity in radians per second.
     pub fn glide(&mut self, v_az: f32, v_el: f32, now: f64) {
+        if self.still {
+            return;
+        }
         self.inertia = Some(Inertia { v_az, v_el, t0: now });
         self.last = Some(now);
     }
@@ -130,7 +148,7 @@ impl Motion {
             }
         }
         if let Some(tw) = self.tween {
-            let t = out_cubic((now - tw.t0) as f32 * 1000. / tw.ms.max(1.));
+            let t = if tw.ms <= 0. { 1. } else { out_cubic((now - tw.t0) as f32 * 1000. / tw.ms) };
             let lerp = |a: f32, b: f32| a + (b - a) * t;
             *view = View {
                 az: lerp(tw.from.az, tw.to.az),

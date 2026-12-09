@@ -173,9 +173,14 @@ pub(crate) fn load<T: 'static>(
         let (name, renderer) = (icon.clone(), cx.svg_renderer());
         let work = cx.background_executor().spawn(async move {
             let path = Icons::session().resolve(&name, size, scale)?;
+            // An SVG icon renders here; any other kind, an absolute Icon= path included, decodes in the preview worker.
+            let vector = path
+                .file_name()
+                .and_then(|n| n.to_str())
+                .is_some_and(flea::ui_logic_preview_core::pixels::is_vector_name);
             Some(quick_look_overlay::raster_run(
                 &quick_look_overlay::RasterJob {
-                    raster: quick_look_overlay::raster_for_path(&path, renderer),
+                    raster: vector.then(|| quick_look_overlay::raster_for_path(&path, renderer)),
                     path,
                     size: (side, side),
                     epoch: 0,

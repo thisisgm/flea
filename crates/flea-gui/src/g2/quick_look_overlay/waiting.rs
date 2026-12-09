@@ -1,28 +1,23 @@
-//! LoadingState.qml for every card kind: nothing for HOLD_MS, then the kind's mark over "reading" until the first answer lands.
+//! LoadingState.qml for every card kind: nothing for `delay::SHOW_AFTER_MS`, then the kind's mark over "reading" until the first answer lands.
 use super::{
     bar::mark,
     card::text,
     look::{self, Look},
     Body, QuickLook,
 };
+use crate::feedback::delay;
 use gpui::{div, prelude::*, px, AnyElement, App, Context};
-use std::time::Duration;
 
 impl QuickLook {
-    /// A new subject starts its hold; the mark may draw once HOLD_MS passes with the answer still out.
+    /// A new subject starts its hold; the mark may draw once `delay::SHOW_AFTER_MS` passes with the answer still out.
     pub(super) fn arm_waiting(&mut self, cx: &mut Context<Self>) {
         self.waiting_due = false;
-        self.waiting_hold = Some(cx.spawn(async move |this, cx| {
-            cx.background_executor()
-                .timer(Duration::from_millis(crate::pane::swap::HOLD_MS))
-                .await;
-            let _ = this.update(cx, |look, cx| {
-                look.waiting_due = true;
-                look.waiting_hold = None;
-                if look.waiting(cx) {
-                    cx.notify();
-                }
-            });
+        self.waiting_hold = Some(delay::wake(delay::SHOW_AFTER_MS, cx, |look, cx| {
+            look.waiting_due = true;
+            look.waiting_hold = None;
+            if look.waiting(cx) {
+                cx.notify();
+            }
         }));
     }
 
