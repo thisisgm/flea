@@ -46,6 +46,7 @@ hooks {
       }
       ["keymap-lint"] {
         depends = "partial-index-guard"
+        // Using the file as its own baseline skips cross-revision findings and still rejects duplicate chords within a layer.
         check = "tools/flea-keymap-lint keys.toml --baseline keys.toml"
       }
       ["slop-ratchet"] {
@@ -92,6 +93,7 @@ hooks {
         check = "tools/flea-pkgbuild-parity"
       }
       ["keymap-lint"] {
+        // Using the file as its own baseline skips cross-revision findings and still rejects duplicate chords within a layer.
         check = "tools/flea-keymap-lint keys.toml --baseline keys.toml"
       }
       ["slop-ratchet"] {

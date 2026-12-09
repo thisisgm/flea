@@ -14,7 +14,7 @@ PARSER_ENV.pop("LANGUAGE", None)
 # Sample input (a repo-relative name): "src/backend/run.rs"
 RELEVANT = ("src/*", "crates/*", "ui/*", "tests/*", "tools/*", "Cargo.*", "deny.toml", "hk.pkl", "keys.toml", "AGENTS.md",
             "*.rs", "i18n/*", "PKGBUILD", "packaging/*", "Makefile", ".github/workflows/ci.yml",
-            "rust-toolchain*", "*/rust-toolchain*", ".cargo/*", "*/.cargo/*")
+            "rust-toolchain*", "*/rust-toolchain*", ".cargo/*", "*/.cargo/*", ".config/nextest.toml")
 
 
 def die(msg):

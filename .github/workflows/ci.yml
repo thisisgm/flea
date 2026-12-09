@@ -105,9 +105,10 @@ jobs:
           tools/flea-ci-filter-check
           tools/flea-dtneeded-check
           tools/flea-pkgbuild-parity
+          # Using the file as its own baseline skips cross-revision findings and still rejects duplicate chords within a layer.
           tools/flea-keymap-lint keys.toml --baseline keys.toml
           tools/flea-slop-ratchet
-          python3 -m unittest tools/test_determinism_tools.py
+          python3 -B -m unittest tools/test_determinism_tools.py tests/test_searchbench_parity.py
 
       - name: Python syntax checks
         if: needs.changes.outputs.scripts == 'true'
@@ -120,12 +121,6 @@ jobs:
           fi
           mapfile -t py_files <<< "$py_list"
           python3 -m py_compile "${py_files[@]}"
-
-      - name: Search benchmark parity tests
-        if: needs.changes.outputs.scripts == 'true'
-        env:
-          PYTHONDONTWRITEBYTECODE: "1"
-        run: python3 -m unittest tests/test_searchbench_parity.py
 
       - name: ShellCheck
         if: needs.changes.outputs.scripts == 'true'

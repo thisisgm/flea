@@ -47,8 +47,8 @@ There is no pre-push hook and no formatter or autofix.
 
 The gate commands read the working tree. The guard refuses unstaged changes in
 gate and compile inputs, including Rust files, packaging recipes, `Makefile`,
-and `.github/workflows/ci.yml`. It also checks untracked and ignored inputs.
-Ignored runtime artifacts under `target/` and `.flea-local/` are excluded.
+`.config/nextest.toml`, and `.github/workflows/ci.yml`. It also checks untracked and
+ignored inputs. Ignored runtime artifacts under `target/` and `.flea-local/` are excluded.
 
 ```
 flea-hook-check: refused: <file> is not fully staged, so the hook would judge
@@ -117,13 +117,14 @@ with the range checker.
 
 ## CI authority
 
-GitHub CI runs file budget, GPUI lint, and the deterministic repository checks
-in Fast checks. It also checks Rust formatting on Rust changes and PKGBUILD
-versions on packaging changes. Script, desktop-entry, and workflow changes run
-Python syntax checks, search benchmark parity tests, ShellCheck on the listed
-scripts, desktop entry validation, and actionlint. Clippy runs in its own job
-on Rust changes. The CI filter checks cover embedded Rust build inputs, and the
-DT_NEEDED check covers source link declarations by default.
+GitHub CI always runs file budget, GPUI lint, and the deterministic repository
+checks in Fast checks. The deterministic step includes the determinism and
+search benchmark parity test suites. CI checks Rust formatting on Rust changes
+and PKGBUILD versions on packaging changes. Script, desktop-entry, and workflow
+changes run Python syntax checks, ShellCheck on the listed scripts, desktop
+entry validation, and actionlint. Clippy runs in its own job on Rust changes.
+The CI filter checks cover embedded Rust build inputs, and the DT_NEEDED check
+covers source link declarations by default.
 
 `tests/hook-gate.sh` proves the parsers through stub transports (marked STUB) and
 the git/hk wiring where the pinned hk exists (marked REAL); the real image Clippy
