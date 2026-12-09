@@ -151,3 +151,17 @@ fn a_picker_socket_is_listed_apart_and_skipped_by_default_routing() {
     );
     served.join().unwrap();
 }
+
+#[test]
+fn peer_credentials_are_the_current_process_and_effective_ids() {
+    extern "C" {
+        fn getegid() -> u32;
+    }
+
+    let (socket, _) = UnixStream::pair().unwrap();
+    let peer = verify_peer(&socket).unwrap();
+    assert_eq!(peer.pid, std::process::id());
+    assert_eq!(peer.uid, uid());
+    // getegid has no arguments or failure case.
+    assert_eq!(peer.gid, unsafe { getegid() });
+}

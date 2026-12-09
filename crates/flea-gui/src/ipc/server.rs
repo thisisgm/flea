@@ -1,10 +1,10 @@
 use async_channel::{Receiver, Sender};
 use flea::i18n::I18n;
 use flea::ipc::{
-    endpoint::Endpoint,
-    wire::{self, Reply, Request},
+    endpoint::{self, Endpoint},
+    wire::{self, Incoming, Reply, Request},
 };
-use std::io::{self, Read};
+use std::io::{self, BufReader};
 use std::os::unix::net::UnixStream;
 use std::path::Path;
 use std::sync::{
@@ -12,7 +12,14 @@ use std::sync::{
     mpsc, Arc,
 };
 use std::thread::{self, JoinHandle};
-use std::time::{Duration, Instant};
+use std::time::Duration;
+
+#[path = "server_agent.rs"]
+mod agent;
+#[path = "server_stream.rs"]
+mod stream;
+use agent::Clients;
+use stream::DeadlineStream;
 
 const CLIENT_LIMIT: usize = 32;
 const CLIENT_TIMEOUT: Duration = Duration::from_secs(2);
@@ -38,48 +45,57 @@ pub struct Server {
     stopping: Arc<AtomicBool>,
     worker: Option<JoinHandle<()>>,
     pub events: Receiver<Event>,
+    // A coalesced signal on the last disconnect, independent of the legacy event queue.
+    pub agent_idle: Receiver<()>,
+    agent_clients: Arc<AtomicUsize>,
 }
 
 impl Server {
     // Bind before entering the GUI event loop; no filesystem operation runs on a frame.
     pub fn bind(runtime: &Path) -> io::Result<Self> {
-        Self::serve(Endpoint::bind(runtime)?)
+        Self::serve(Endpoint::bind(runtime)?, "browser")
     }
 
     // A file chooser's endpoint, under the role default routing skips.
     pub fn bind_picker(runtime: &Path) -> io::Result<Self> {
-        Self::serve(Endpoint::bind_picker(runtime)?)
+        Self::serve(Endpoint::bind_picker(runtime)?, "picker")
     }
 
-    fn serve(endpoint: Endpoint) -> io::Result<Self> {
+    fn serve(endpoint: Endpoint, role: &'static str) -> io::Result<Self> {
         let listener = endpoint.listener.try_clone()?;
         let i18n = Arc::new(I18n::default());
         let stopping = Arc::new(AtomicBool::new(false));
         let stopped = stopping.clone();
         let (requests, events) = async_channel::bounded(CLIENT_LIMIT);
+        let (clients, agent_idle) = Clients::new(role);
+        let clients = Arc::new(clients);
+        let agent_clients = clients.agents.clone();
         let worker = thread::Builder::new()
             .name("flea-ipc".into())
             .spawn(move || {
-                let clients = Arc::new(AtomicUsize::new(0));
                 for stream in listener.incoming() {
                     if stopped.load(Ordering::Acquire) {
                         break;
                     }
                     let Ok(stream) = stream else { continue };
-                    if clients.load(Ordering::Acquire) >= CLIENT_LIMIT {
+                    if endpoint::verify_peer(&stream).is_err() {
                         continue;
                     }
-                    let count = clients.clone();
-                    let requests = requests.clone();
-                    let i18n = i18n.clone();
-                    count.fetch_add(1, Ordering::AcqRel);
-                    let guard = ClientGuard(count);
+                    let Some(pending) = ClientGuard::acquire(&clients.legacy, CLIENT_LIMIT) else {
+                        continue;
+                    };
+                    let (clients, requests, i18n, stopped) = (
+                        clients.clone(),
+                        requests.clone(),
+                        i18n.clone(),
+                        stopped.clone(),
+                    );
                     let _ =
                         thread::Builder::new()
                             .name("flea-ipc-client".into())
                             .spawn(move || {
-                                let _guard = guard;
-                                let _ = serve(stream, &requests, &i18n);
+                                let _ =
+                                    serve(stream, &requests, &i18n, &clients, pending, &stopped);
                             });
                 }
             })?;
@@ -88,7 +104,13 @@ impl Server {
             stopping,
             worker: Some(worker),
             events,
+            agent_idle,
+            agent_clients,
         })
+    }
+
+    pub fn agents_idle(&self) -> bool {
+        self.agent_clients.load(Ordering::Acquire) == 0
     }
 
     pub fn path(&self) -> &Path {
@@ -96,68 +118,85 @@ impl Server {
     }
 }
 
-struct ClientGuard(Arc<AtomicUsize>);
+struct ClientGuard {
+    count: Arc<AtomicUsize>,
+    idle: Option<Sender<()>>,
+}
+
+impl ClientGuard {
+    fn acquire(count: &Arc<AtomicUsize>, limit: usize) -> Option<Self> {
+        count
+            .try_update(Ordering::AcqRel, Ordering::Acquire, |used| {
+                (used < limit).then_some(used + 1)
+            })
+            .ok()?;
+        Some(Self {
+            count: count.clone(),
+            idle: None,
+        })
+    }
+}
 
 impl Drop for ClientGuard {
     fn drop(&mut self) {
-        self.0.fetch_sub(1, Ordering::AcqRel);
-    }
-}
-
-fn read_request(stream: &mut UnixStream, i18n: &I18n) -> io::Result<Request> {
-    let deadline = Instant::now() + CLIENT_TIMEOUT;
-    let mut bytes = Vec::new();
-    let mut chunk = [0; 4096];
-    loop {
-        let remaining = deadline
-            .checked_duration_since(Instant::now())
-            .ok_or_else(|| {
-                io::Error::new(io::ErrorKind::TimedOut, i18n.tr("ipc.request_timed_out"))
-            })?;
-        stream.set_read_timeout(Some(remaining))?;
-        let count = match stream.read(&mut chunk) {
-            Ok(count) => count,
-            Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
-            Err(error) => return Err(error),
-        };
-        if count == 0 {
-            return Err(io::ErrorKind::UnexpectedEof.into());
-        }
-        let end = chunk[..count].iter().position(|&b| b == b'\n');
-        let used = end.map_or(count, |index| index + 1);
-        if bytes.len() + used > wire::REQUEST_LIMIT {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidData,
-                i18n.tr("ipc.line_too_long"),
-            ));
-        }
-        bytes.extend_from_slice(&chunk[..used]);
-        if end.is_some() {
-            let line = std::str::from_utf8(&bytes)
-                .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
-            return Request::decode(line)
-                .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error));
+        let last = self.count.fetch_sub(1, Ordering::AcqRel) == 1;
+        if let Some(idle) = self.idle.as_ref().filter(|_| last) {
+            let _ = idle.try_send(());
         }
     }
 }
 
-fn serve(mut stream: UnixStream, requests: &Sender<Event>, i18n: &I18n) -> io::Result<()> {
+fn serve(
+    mut stream: UnixStream,
+    requests: &Sender<Event>,
+    i18n: &I18n,
+    clients: &Clients,
+    pending: ClientGuard,
+    stopping: &AtomicBool,
+) -> io::Result<()> {
+    let mut input = BufReader::with_capacity(4096, DeadlineStream::new(&stream, i18n));
+    match wire::read_incoming(&mut input) {
+        Incoming::Agent(first) => {
+            let slot = ClientGuard::acquire(&clients.agents, agent::MAX_AGENT_CLIENTS);
+            // A rejected connection keeps its admission slot until its error is written.
+            let _rejection = if slot.is_none() {
+                Some(pending)
+            } else {
+                drop(pending);
+                None
+            };
+            agent::serve(input, first, slot, clients, stopping)
+        }
+        Incoming::Legacy(request) => {
+            let _slot = pending;
+            serve_legacy(&mut stream, request, requests, i18n)
+        }
+    }
+}
+
+fn serve_legacy(
+    stream: &mut UnixStream,
+    request: io::Result<Request>,
+    requests: &Sender<Event>,
+    i18n: &I18n,
+) -> io::Result<()> {
     stream.set_write_timeout(Some(CLIENT_TIMEOUT))?;
-    let request = match read_request(&mut stream, i18n) {
+    let request = match request {
         Ok(request) => request,
         Err(error) => {
+            let message = if wire::is_long_line(&error) {
+                i18n.tr("ipc.line_too_long")
+            } else {
+                error.to_string()
+            };
             return wire::write_line(
-                &mut stream,
-                &Reply::error(
-                    2,
-                    i18n.tr_args("ipc.invalid_request", &[&error.to_string()]),
-                )
-                .encode(),
-            )
+                stream,
+                &Reply::error(2, i18n.tr_args("ipc.invalid_request", &[&message])).encode(),
+            );
         }
     };
     if request == Request::Show {
-        return wire::write_line(&mut stream, &flea::ipc::registry::show().encode());
+        return wire::write_line(stream, &flea::ipc::registry::show().encode());
     }
     let wait = match &request {
         Request::Call { function, .. } if function == "runAction" => ACTION_TIMEOUT,
@@ -166,14 +205,14 @@ fn serve(mut stream: UnixStream, requests: &Sender<Event>, i18n: &I18n) -> io::R
     let (answer, incoming) = mpsc::sync_channel(1);
     if requests.try_send(Event::Call { request, answer }).is_err() {
         return wire::write_line(
-            &mut stream,
+            stream,
             &Reply::error(255, i18n.tr("ipc.window_busy")).encode(),
         );
     }
     let answer = incoming
         .recv_timeout(wait)
         .map_err(|error| io::Error::new(io::ErrorKind::TimedOut, error))?;
-    let result = wire::write_line(&mut stream, &answer.reply.encode());
+    let result = wire::write_line(stream, &answer.reply.encode());
     // Quit only after the reply is flushed; a disconnected caller cannot hold shutdown hostage.
     if answer.quit {
         let _ = requests.send_blocking(Event::Quit);
@@ -198,3 +237,7 @@ mod tests;
 #[cfg(test)]
 #[path = "server_fixture_child_tests.rs"]
 mod fixture_child;
+
+#[cfg(test)]
+#[path = "server_agent_tests.rs"]
+mod agent_tests;

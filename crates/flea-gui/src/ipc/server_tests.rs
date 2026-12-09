@@ -5,11 +5,13 @@ use flea::ipc::{
     endpoint,
 };
 use std::fs;
+use std::io::Read;
 use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 use std::process::{Child, Command};
+use std::time::Instant;
 
-fn root() -> PathBuf {
+pub(super) fn root() -> PathBuf {
     let output = Command::new("mktemp")
         .arg("-d")
         .arg("/tmp/flea-ipc-server.XXXXXX")
@@ -97,7 +99,17 @@ fn ipc_errors_use_the_selected_catalog_and_keep_the_wire_status() {
         let (requests, events) = async_channel::bounded(1);
         drop(events);
         client.write_all(line.as_bytes()).unwrap();
-        serve(server, &requests, &i18n).unwrap();
+        let (clients, _) = Clients::new("browser");
+        let pending = ClientGuard::acquire(&clients.legacy, CLIENT_LIMIT).unwrap();
+        serve(
+            server,
+            &requests,
+            &i18n,
+            &clients,
+            pending,
+            &AtomicBool::new(false),
+        )
+        .unwrap();
         let line = wire::read_line(&mut io::BufReader::new(client), wire::REPLY_LIMIT).unwrap();
         let reply = Reply::decode(&line).unwrap();
         assert_eq!(reply.code, code);
@@ -357,8 +369,11 @@ fn a_signal_during_a_request_read_is_retried() {
         unsafe { signal(SIGUSR1, woken as *const () as usize) },
         usize::MAX
     );
-    let (mut client, mut server) = UnixStream::pair().unwrap();
-    let reader = thread::spawn(move || read_request(&mut server, &crate::test_catalogs::english()));
+    let (mut client, server) = UnixStream::pair().unwrap();
+    let reader = thread::spawn(move || {
+        let i18n = crate::test_catalogs::english();
+        wire::read_incoming(&mut BufReader::new(DeadlineStream::new(&server, &i18n)))
+    });
     let thread = std::os::unix::thread::JoinHandleExt::as_pthread_t(&reader);
     for _ in 0..10 {
         thread::sleep(Duration::from_millis(20));
@@ -366,5 +381,5 @@ fn a_signal_during_a_request_read_is_retried() {
     }
     let _ = wire::write_line(&mut client, &request("ready").encode());
     let read = reader.join().unwrap();
-    assert!(read.is_ok(), "the signal failed the read: {read:?}");
+    assert!(matches!(read, Incoming::Legacy(Ok(_))));
 }

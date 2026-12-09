@@ -80,9 +80,19 @@ impl Json {
 
 // Sample input: {"view":"list","columns":["name","size"],"places":{"sidebarWidth":192}}
 pub fn parse(text: &str) -> Result<Json, String> {
-    let bytes = text.as_bytes();
+    parse_with_root_keys(text.as_bytes(), |_| {})
+}
+
+pub(crate) fn parse_with_root_keys(
+    bytes: &[u8],
+    mut visit: impl FnMut(&str),
+) -> Result<Json, String> {
     let mut at = skip_space(bytes, 0);
-    let value = parse_value(bytes, &mut at, 0)?;
+    let value = if bytes.get(at) == Some(&b'{') {
+        parse_object(bytes, &mut at, 0, &mut visit)?
+    } else {
+        parse_value(bytes, &mut at, 0)?
+    };
     at = skip_space(bytes, at);
     if at != bytes.len() {
         return Err(format!("trailing text at byte {}", at));
@@ -92,19 +102,25 @@ pub fn parse(text: &str) -> Result<Json, String> {
 
 pub fn render(value: &Json) -> String {
     let mut out = String::new();
-    write_value(&mut out, value, 0);
+    write_value(&mut out, value, Some(0));
     out.push('\n');
+    out
+}
+
+pub fn render_compact(value: &Json) -> String {
+    let mut out = String::new();
+    write_value(&mut out, value, None);
     out
 }
 
 // One value as it renders at `depth` inside a larger document, with no trailing newline.
 pub fn render_at(value: &Json, depth: usize) -> String {
     let mut out = String::new();
-    write_value(&mut out, value, depth);
+    write_value(&mut out, value, Some(depth));
     out
 }
 
-fn write_value(out: &mut String, value: &Json, depth: usize) {
+fn write_value(out: &mut String, value: &Json, depth: Option<usize>) {
     match value {
         Json::Null => out.push_str("null"),
         Json::Bool(true) => out.push_str("true"),
@@ -115,16 +131,10 @@ fn write_value(out: &mut String, value: &Json, depth: usize) {
             out.push_str(&escape(s));
             out.push('"');
         }
-        Json::Arr(items) => write_items(
-            out,
-            items.iter().map(|v| (None, v)).collect(),
-            depth,
-            '[',
-            ']',
-        ),
+        Json::Arr(items) => write_items(out, items.iter().map(|v| (None, v)), depth, '[', ']'),
         Json::Obj(pairs) => write_items(
             out,
-            pairs.iter().map(|(k, v)| (Some(k.as_str()), v)).collect(),
+            pairs.iter().map(|(k, v)| (Some(k.as_str()), v)),
             depth,
             '{',
             '}',
@@ -133,33 +143,40 @@ fn write_value(out: &mut String, value: &Json, depth: usize) {
 }
 
 // An empty container stays on one line, because {} reads better than a brace with nothing between.
-fn write_items(
+fn write_items<'a>(
     out: &mut String,
-    items: Vec<(Option<&str>, &Json)>,
-    depth: usize,
+    items: impl ExactSizeIterator<Item = (Option<&'a str>, &'a Json)>,
+    depth: Option<usize>,
     open: char,
     close: char,
 ) {
     out.push(open);
-    if items.is_empty() {
+    if items.len() == 0 {
         out.push(close);
         return;
     }
-    for (i, (key, value)) in items.iter().enumerate() {
+    for (i, (key, value)) in items.enumerate() {
         if i > 0 {
             out.push(',');
         }
-        out.push('\n');
-        out.push_str(&INDENT.repeat(depth + 1));
+        if let Some(depth) = depth {
+            out.push('\n');
+            out.push_str(&INDENT.repeat(depth + 1));
+        }
         if let Some(k) = key {
             out.push('"');
             out.push_str(&escape(k));
-            out.push_str("\": ");
+            out.push_str("\":");
+            if depth.is_some() {
+                out.push(' ');
+            }
         }
-        write_value(out, value, depth + 1);
+        write_value(out, value, depth.map(|depth| depth + 1));
     }
-    out.push('\n');
-    out.push_str(&INDENT.repeat(depth));
+    if let Some(depth) = depth {
+        out.push('\n');
+        out.push_str(&INDENT.repeat(depth));
+    }
     out.push(close);
 }
 
@@ -176,7 +193,7 @@ fn parse_value(bytes: &[u8], at: &mut usize, depth: usize) -> Result<Json, Strin
     }
     match bytes.get(*at) {
         None => Err(format!("the document ended before a value at byte {}", at)),
-        Some(b'{') => parse_object(bytes, at, depth),
+        Some(b'{') => parse_object(bytes, at, depth, &mut |_| {}),
         Some(b'[') => parse_array(bytes, at, depth),
         Some(b'"') => parse_string(bytes, at).map(Json::Str),
         Some(b't') => literal(bytes, at, "true", Json::Bool(true)),
@@ -194,7 +211,12 @@ fn literal(bytes: &[u8], at: &mut usize, word: &str, value: Json) -> Result<Json
     Err(format!("{} expected at byte {}", word, at))
 }
 
-fn parse_object(bytes: &[u8], at: &mut usize, depth: usize) -> Result<Json, String> {
+fn parse_object(
+    bytes: &[u8],
+    at: &mut usize,
+    depth: usize,
+    visit: &mut impl FnMut(&str),
+) -> Result<Json, String> {
     *at += 1;
     // A hashed name-to-slot index keeps a wide or duplicate-heavy object linear; an emptied slot is a replaced name.
     let mut slots: Vec<Option<(ObjectName, Json)>> = Vec::new();
@@ -207,6 +229,7 @@ fn parse_object(bytes: &[u8], at: &mut usize, depth: usize) -> Result<Json, Stri
     loop {
         *at = skip_space(bytes, *at);
         let key = parse_string(bytes, at)?;
+        visit(&key);
         #[cfg(test)]
         let key = cost::Name::from(key);
         *at = skip_space(bytes, *at);

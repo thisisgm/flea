@@ -1,0 +1,207 @@
+use super::*;
+use flea::ipc::{agent_wire as rpc, registry};
+use flea::jsondoc::Json;
+use std::io::{Read, Write};
+use std::net::Shutdown;
+
+const PING: &str = "{\"jsonrpc\":\"2.0\",\"method\":\"agent.ping\",\"id\":1}\n";
+const PONG: &str = "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":\"pong\"}\n";
+
+fn connect(server: &Server) -> BufReader<UnixStream> {
+    let stream = UnixStream::connect(server.path()).unwrap();
+    let timeout = Some(Duration::from_secs(5));
+    stream.set_read_timeout(timeout).unwrap();
+    stream.set_write_timeout(timeout).unwrap();
+    BufReader::new(stream)
+}
+
+fn send(socket: &mut BufReader<UnixStream>, text: &str) {
+    wire::write_line(socket.get_mut(), text).unwrap();
+}
+
+fn read(socket: &mut BufReader<UnixStream>) -> String {
+    wire::read_line(socket, rpc::MAX_AGENT_REPLY_BYTES).unwrap()
+}
+
+fn code(text: &str) -> i32 {
+    flea::jsondoc::parse(text)
+        .unwrap()
+        .get("error")
+        .unwrap()
+        .get("code")
+        .and_then(Json::as_f64)
+        .unwrap() as i32
+}
+
+fn assert_closed(socket: &mut BufReader<UnixStream>) {
+    match socket.read(&mut [0]) {
+        Ok(0) => (),
+        Err(error) if error.kind() == io::ErrorKind::ConnectionReset => (),
+        result => panic!("expected the peer to close, got {result:?}"),
+    }
+}
+
+fn wait_for_idle(server: &Server) {
+    let receiver = server.agent_idle.clone();
+    let (signal, idle) = mpsc::sync_channel(1);
+    thread::spawn(move || {
+        let _ = signal.send(receiver.recv_blocking());
+    });
+    idle.recv_timeout(Duration::from_secs(5)).unwrap().unwrap();
+    assert!(server.agents_idle());
+}
+
+#[test]
+fn eight_persistent_agents_share_the_socket_with_all_legacy_slots() {
+    let server = Server::bind(&tests::root()).unwrap();
+    let mut agents = Vec::new();
+    for _ in 0..agent::MAX_AGENT_CLIENTS {
+        let mut socket = connect(&server);
+        send(&mut socket, PING);
+        assert_eq!(read(&mut socket), PONG);
+        agents.push(socket);
+    }
+    assert!(!server.agents_idle());
+
+    let mut ninth = connect(&server);
+    send(&mut ninth, PING);
+    assert_eq!(
+        read(&mut ninth),
+        "{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":-32000,\"message\":\"Too many agent clients\"}}\n"
+    );
+    assert_closed(&mut ninth);
+    assert!(server.agent_idle.is_empty());
+
+    let mut show = connect(&server);
+    send(&mut show, "{\"show\":true}\n");
+    assert_eq!(
+        wire::read_line(&mut show, wire::REPLY_LIMIT).unwrap(),
+        registry::show().encode()
+    );
+    assert_closed(&mut show);
+
+    let mut calls = Vec::new();
+    let request = Request::Call {
+        target: "flea".into(),
+        function: "path".into(),
+        arguments: vec!["a\n\"\\\u{e9}".into()],
+    };
+    for _ in 0..CLIENT_LIMIT {
+        let mut legacy = connect(&server);
+        send(&mut legacy, &request.encode());
+        calls.push(legacy);
+    }
+    let events = server.events.clone();
+    let answerer = thread::spawn(move || {
+        for _ in 0..CLIENT_LIMIT {
+            let Event::Call {
+                request: received,
+                answer,
+            } = events.recv_blocking().unwrap()
+            else {
+                panic!("unexpected legacy event");
+            };
+            assert_eq!(received, request);
+            answer
+                .send(Answer {
+                    reply: Reply::value("a\n\"\\\u{e9}"),
+                    quit: false,
+                })
+                .unwrap();
+        }
+    });
+    for mut legacy in calls {
+        assert_eq!(
+            read(&mut legacy),
+            "{\"code\":0,\"stdout\":\"a\\n\\\"\\\\\u{e9}\\n\",\"stderr\":\"\"}\n"
+        );
+        assert_closed(&mut legacy);
+    }
+    answerer.join().unwrap();
+    for socket in &mut agents {
+        send(socket, PING);
+        assert_eq!(read(socket), PONG);
+    }
+
+    drop(agents);
+    wait_for_idle(&server);
+    let mut reopened = connect(&server);
+    send(&mut reopened, PING);
+    assert_eq!(read(&mut reopened), PONG);
+}
+
+#[test]
+fn pipelined_requests_keep_session_and_hello_reports_picker_role() {
+    let server = Server::bind_picker(&tests::root()).unwrap();
+    let mut socket = connect(&server);
+    send(
+        &mut socket,
+        concat!(
+            "{\"id\":\"hello\",\"method\":\"agent.hello\",\"jsonrpc\":\"2.0\"}\n",
+            "{\"jsonrpc\":\"2.0\",\"method\":\"agent.ping\"}\n",
+            "{\"jsonrpc\":\"2.0\",\"method\":\"agent.snapshot\",\"id\":null}\n",
+            "{\"jsonrpc\":\"2.0\",\"method\":\"agent.ping\",\"id\":1}\n",
+        ),
+    );
+    let hello = rpc::read_reply(&mut socket).unwrap();
+    assert_eq!(hello.get("id").and_then(Json::as_str), Some("hello"));
+    let info = hello.get("result").unwrap();
+    assert_eq!(
+        info.get("protocol").and_then(Json::as_str),
+        Some("flea-agent")
+    );
+    assert_eq!(info.get("role").and_then(Json::as_str), Some("picker"));
+    assert_eq!(
+        info.get("pid"),
+        Some(&Json::Num(std::process::id().to_string()))
+    );
+    assert_eq!(code(&read(&mut socket)), rpc::METHOD_NOT_FOUND);
+    assert_eq!(read(&mut socket), PONG);
+}
+
+#[test]
+fn malformed_and_oversized_frames_reply_and_close() {
+    let server = Server::bind(&tests::root()).unwrap();
+    let oversized = format!(
+        "{{\"jsonrpc\":\"2.0\",\"method\":\"agent.ping\",\"params\":[\"{}\"]}}\n",
+        "x".repeat(rpc::MAX_AGENT_REQ_BYTES)
+    );
+    for (line, expected) in [
+        ("{\"jsonrpc\":\"2.0\",\n", rpc::PARSE_ERROR),
+        (
+            "{\"jsonrpc\":\"1.0\",\"method\":\"agent.ping\"}\n",
+            rpc::INVALID_REQUEST,
+        ),
+        (&oversized, rpc::INVALID_REQUEST),
+    ] {
+        let mut socket = connect(&server);
+        send(&mut socket, line);
+        assert_eq!(code(&read(&mut socket)), expected);
+        assert_closed(&mut socket);
+    }
+    let mut socket = connect(&server);
+    send(&mut socket, PING);
+    assert_eq!(read(&mut socket), PONG);
+    socket.get_mut().write_all(b"\xff\n").unwrap();
+    assert_eq!(code(&read(&mut socket)), rpc::PARSE_ERROR);
+    assert_closed(&mut socket);
+}
+
+#[test]
+fn idle_and_partial_requests_release_the_last_agent_slot() {
+    let server = Server::bind(&tests::root()).unwrap();
+    let mut socket = connect(&server);
+    send(&mut socket, PING);
+    assert_eq!(read(&mut socket), PONG);
+    assert_closed(&mut socket);
+    wait_for_idle(&server);
+
+    let mut socket = connect(&server);
+    send(&mut socket, PING);
+    assert_eq!(read(&mut socket), PONG);
+    send(&mut socket, "{\"jsonrpc\":\"2.0\"");
+    socket.get_ref().shutdown(Shutdown::Write).unwrap();
+    assert_eq!(code(&read(&mut socket)), rpc::PARSE_ERROR);
+    assert_closed(&mut socket);
+    wait_for_idle(&server);
+}

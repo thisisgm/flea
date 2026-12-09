@@ -82,3 +82,42 @@ fn an_interrupted_read_is_retried() {
     let mut input = Interrupted(true, Cursor::new(b"one\n".as_slice()));
     assert_eq!(read_line(&mut input, 8).unwrap(), "one\n");
 }
+
+#[test]
+fn a_large_first_agent_frame_can_declare_its_version_after_params() {
+    let line = format!(
+        "{{\"params\":[\"{}\"],\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"agent.ping\"}}\n",
+        "x".repeat(REQUEST_LIMIT),
+    );
+    let mut cursor = Cursor::new(line.as_bytes());
+    let Incoming::Agent(Ok(request)) = read_incoming(&mut cursor) else {
+        panic!("agent request went to the legacy lane");
+    };
+    assert_eq!(request.method, "agent.ping");
+}
+
+#[test]
+fn nested_or_quoted_protocol_markers_keep_legacy_errors_and_calls() {
+    let line = "{\"call\":[\"flea\",\"path\",\"\\\"jsonrpc\\\":\\\"2.0\\\"\"]}\n";
+    let Incoming::Legacy(Ok(request)) = read_incoming(&mut Cursor::new(line)) else {
+        panic!("quoted data changed the protocol");
+    };
+    assert_eq!(Request::decode(line).unwrap(), request);
+
+    let line = "{\"call\":[\"flea\",\"path\",{\"jsonrpc\":\"2.0\"}]}\n";
+    let Incoming::Legacy(Err(error)) = read_incoming(&mut Cursor::new(line)) else {
+        panic!("nested object changed the protocol");
+    };
+    assert_eq!(error.to_string(), Request::decode(line).unwrap_err());
+
+    let line = format!(
+        "{{\"call\":[\"flea\",\"path\",\"{}\"]}}\n",
+        "x".repeat(REQUEST_LIMIT)
+    );
+    let mut cursor = Cursor::new(line);
+    let Incoming::Legacy(Err(error)) = read_incoming(&mut cursor) else {
+        panic!("oversized legacy call was accepted");
+    };
+    assert!(is_long_line(&error));
+    assert_eq!(cursor.position() as usize, REQUEST_LIMIT);
+}
