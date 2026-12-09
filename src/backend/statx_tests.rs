@@ -201,6 +201,7 @@ fn gh486_production_row_stats_use_the_no_automount_wrapper() {
         ("meta.rs", include_str!("meta.rs")),
         ("listpaths.rs", include_str!("listpaths.rs")),
         ("peekdetail.rs", include_str!("peekdetail.rs")),
+        ("searchrowcache.rs", include_str!("searchrowcache.rs")),
         ("searchrowstamp.rs", include_str!("searchrowstamp.rs")),
     ] {
         let production = source.split("\n#[cfg(test)]\nmod tests {").next().unwrap();
