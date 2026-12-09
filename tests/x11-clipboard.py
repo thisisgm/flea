@@ -4,12 +4,18 @@
 import json
 import os
 import queue
+import socket
+import struct
 import subprocess
 import sys
 import tempfile
 import threading
 import time
+import zlib
 from contextlib import contextmanager
+from pathlib import Path
+
+from x11_clipboard_proxy import x11_proxy
 
 
 LARGE_PAYLOAD_BYTES = 300 * 1024  # Exceeds Flea's 256 KiB single-property cap.
@@ -49,7 +55,7 @@ def send(proc, **request):
     proc.stdin.flush()
 
 
-def receive(lines, operation, expected=None):
+def receive(lines, operation, expected=None, *, kind="clip"):
     deadline = time.monotonic() + 5
     last = None
     while (remaining := deadline - time.monotonic()) > 0:
@@ -57,13 +63,13 @@ def receive(lines, operation, expected=None):
             message = lines.get(timeout=remaining)
         except queue.Empty:
             break
-        assert message is not None, "backend exited while waiting for " + operation
-        assert isinstance(message, dict), f"invalid backend reply while waiting for {operation}: {message!r}"
-        if message.get("t") == "clip" and message.get("op") == operation:
-            last = message
+        assert message is not None, f"backend exited while waiting for {kind} {operation}"
+        assert isinstance(message, dict), f"invalid backend reply while waiting for {kind} {operation}: {message!r}"
+        last = message
+        if message.get("t") == kind and (operation is None or message.get("op") == operation):
             if expected is None or all(message.get(k) == v for k, v in expected.items()):
                 return message
-    raise AssertionError(f"timed out waiting for {operation} {expected}, last reply: {last}")
+    raise AssertionError(f"timed out waiting for {kind} {operation} {expected}, last reply: {last}")
 
 
 def changed(lines, op, paths, token):
@@ -150,29 +156,35 @@ def exercise_clipboard(binary):
     print("PASS file and text targets, watcher tokens, guarded clears, and incremental transfer")
 
 
-def exercise_foreign_owner(binary):
+@contextmanager
+def xclip_owner(target, data):
     with subprocess.Popen(
-        ["xclip", "-selection", "clipboard", "-target", "text/uri-list", "-in", "-quiet"],
+        ["xclip", "-selection", "clipboard", "-target", target, "-in", "-quiet"],
         stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
     ) as external:
         try:
-            uri_list = b"file:///tmp/foreign%20file\r\n" + b"#" * LARGE_PAYLOAD_BYTES
-            external.stdin.write(uri_list)
+            external.stdin.write(data)
             external.stdin.close()
-            deadline = time.monotonic() + 5
-            while time.monotonic() < deadline:
-                candidate = subprocess.run(
-                    [binary, "--clip", "get"], capture_output=True, check=True, timeout=5,
-                )
-                got = json.loads(candidate.stdout)
-                if got["paths"] == ["/tmp/foreign file"]:
-                    break
-            else:
-                raise AssertionError(got)
-            assert got["clip"] == "copy" and not got["token"], got
+            yield
         finally:
             external.terminate()
             external.wait(timeout=5)
+
+
+def exercise_foreign_owner(binary):
+    uri_list = b"file:///tmp/foreign%20file\r\n" + b"#" * LARGE_PAYLOAD_BYTES
+    with xclip_owner("text/uri-list", uri_list):
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline:
+            candidate = subprocess.run(
+                [binary, "--clip", "get"], capture_output=True, check=True, timeout=5,
+            )
+            got = json.loads(candidate.stdout)
+            if got["paths"] == ["/tmp/foreign file"]:
+                break
+        else:
+            raise AssertionError(got)
+        assert got["clip"] == "copy" and not got["token"], got
     print("PASS large foreign xclip URI list")
 
 
@@ -193,6 +205,73 @@ def exercise_socket_override(binary):
     print("PASS explicit Wayland socket override for set, get, clear, and watch")
 
 
+def png(width, height):
+    def chunk(kind, data):
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+
+    header = struct.pack(">IIBBBBB", width, height, 8, 0, 0, 0, 0)
+    rows = bytes(width + 1) * height
+    return (
+        b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header)
+        + chunk(b"IDAT", zlib.compress(rows, level=0)) + chunk(b"IEND", b"")
+    )
+
+
+def exercise_image_paste(binary):
+    with tempfile.TemporaryDirectory(prefix="flea-x11-image-") as directory, backend(binary) as (proc, lines):
+        name = "clipboard.png"
+        image = Path(directory) / name
+        send(proc, c="clipWatch")
+        changed(lines, "none", [], "")
+        send(proc, c="pasteimage", dest=directory, name=name)
+        empty = receive(lines, None, kind="error")
+        assert empty["code"] == "emptyclipboard" and not list(Path(directory).iterdir()), empty
+
+        # The second PNG exceeds Xvfb's 16 MiB request cap and needs INCR.
+        for width, height in [(1, 1), (4096, 4352)]:
+            data = png(width, height)
+            with xclip_owner("image/png", data):
+                changed(lines, "image", [], "")
+                send(proc, c="clipGet")
+                got = receive(lines, "get")
+                assert got["ok"] and got["clip"] == "image", got
+                send(proc, c="pasteimage", dest=directory, name=name)
+                made = receive(lines, None, kind="made")
+                assert made["ok"] and made["path"] == str(image), made
+                assert image.read_bytes() == data, "landed PNG differs from clipboard"
+                send(proc, c="undo")
+                undone = receive(lines, "paste", kind="undone")
+                assert undone["ok"] and not list(Path(directory).iterdir()), undone
+            changed(lines, "none", [], "")
+    print("PASS direct and INCR PNG paste, undo, and empty clipboard")
+
+
+def exercise_watch_reconnect(binary):
+    with x11_proxy(os.environ["DISPLAY"]) as proxy:
+        env = dict(os.environ, DISPLAY=proxy.display)
+        with backend(binary, env) as (watcher, lines), backend(binary) as (owner, owner_lines):
+            send(watcher, c="clipWatch")
+            changed(lines, "none", [], "")
+            initial_watch = proxy.accepted.get(timeout=5)
+            proxy.accepted.get(timeout=5)  # The separate connection that read the selection.
+            initial_watch.shutdown(socket.SHUT_RDWR)
+            proxy.accepted.get(timeout=5)  # Reconnected watcher.
+            proxy.accepted.get(timeout=5)  # Reconnected watcher's first selection read.
+            try:
+                raise AssertionError(f"watcher repeated its initial state: {lines.get(timeout=0.3)}")
+            except queue.Empty:
+                pass
+
+            paths = ["/tmp/after-reconnect"]
+            send(owner, c="clipSet", op="copy", paths=paths)
+            token = receive(owner_lines, "set")["token"]
+            got = receive(lines, "changed")
+            assert (got["clip"], got["paths"], got["token"]) == ("copy", paths, token), got
+            send(owner, c="clipClear", token=token)
+            assert receive(owner_lines, "clear")["cleared"]
+    print("PASS watcher reconnects and reports a selection change without repeating the initial state")
+
+
 def main():
     if not os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"):
         raise SystemExit("run with DISPLAY set to an isolated X server and WAYLAND_DISPLAY unset")
@@ -200,6 +279,8 @@ def main():
     exercise_clipboard(binary)
     exercise_foreign_owner(binary)
     exercise_socket_override(binary)
+    exercise_image_paste(binary)
+    exercise_watch_reconnect(binary)
 
 
 if __name__ == "__main__":

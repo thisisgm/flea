@@ -1,5 +1,5 @@
 use super::{
-    format, Display, OfferFiles, XResult, BYTE_PROPERTY_FORMAT, MAX_PAYLOAD, MIB,
+    clipboard_error, format, Display, OfferFiles, XResult, BYTE_PROPERTY_FORMAT, MAX_PAYLOAD, MIB,
     PROPERTY_LENGTH_UNIT, WORD_PROPERTY_FORMAT,
 };
 use std::time::{Duration, Instant};
@@ -12,6 +12,27 @@ use x11rb::{CURRENT_TIME, NONE};
 
 const READ_TIMEOUT: Duration = Duration::from_secs(3);
 const READ_ATTEMPTS: usize = 2;
+
+pub fn read_png(max_bytes: usize, timeout: Duration) -> Result<Vec<u8>, String> {
+    let read = || -> XResult<Vec<u8>> {
+        let display = Display::open()?;
+        if display.owner()? == NONE {
+            return Ok(Vec::new());
+        }
+        let reader = Reader {
+            window: display.window(EventMask::PROPERTY_CHANGE)?,
+            display: &display,
+            deadline: Instant::now() + timeout,
+            max_bytes,
+        };
+        Ok(reader.bytes(display.atoms.PNG)?.unwrap_or_default())
+    };
+    read().map_err(|error| match error.downcast_ref::<ReadLimit>() {
+        Some(ReadLimit::Size(_)) => "the clipboard image is too large to paste".into(),
+        Some(ReadLimit::Timeout) => "the clipboard did not answer".into(),
+        None => clipboard_error(error),
+    })
+}
 
 pub(super) fn selection() -> XResult<(Display, Window, OfferFiles)> {
     let display = Display::open()?;
@@ -26,6 +47,7 @@ pub(super) fn selection() -> XResult<(Display, Window, OfferFiles)> {
             window: display.window(EventMask::PROPERTY_CHANGE)?,
             display: &display,
             deadline,
+            max_bytes: MAX_PAYLOAD,
         };
         let offer = reader.read();
         if display.owner()? == owner && display.token(owner)? == token {
@@ -43,7 +65,29 @@ struct Reader<'a> {
     window: Window,
     display: &'a Display,
     deadline: Instant,
+    max_bytes: usize,
 }
+
+#[derive(Debug)]
+enum ReadLimit {
+    Size(usize),
+    Timeout,
+}
+
+impl std::fmt::Display for ReadLimit {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Size(cap) => write!(
+                f,
+                "the X11 clipboard payload passed its {} MiB cap",
+                cap / MIB
+            ),
+            Self::Timeout => f.write_str("the X11 clipboard read timed out"),
+        }
+    }
+}
+
+impl std::error::Error for ReadLimit {}
 
 impl Reader<'_> {
     fn read(&self) -> XResult<OfferFiles> {
@@ -92,7 +136,7 @@ impl Reader<'_> {
         loop {
             let remaining = self.deadline.saturating_duration_since(Instant::now());
             if remaining.is_zero() {
-                return Err("the X11 clipboard read timed out".into());
+                return Err(ReadLimit::Timeout.into());
             }
             if let Some(event) = self.display.conn.poll_for_event()? {
                 return Ok(event);
@@ -121,7 +165,9 @@ impl Reader<'_> {
                     && event.target == atom
                 {
                     return if event.property == property {
-                        self.property(MAX_PAYLOAD).map(Some)
+                        // Even a small payload limit leaves room for the INCR size word.
+                        self.property(self.max_bytes.max(PROPERTY_LENGTH_UNIT))
+                            .map(Some)
                     } else {
                         Ok(None)
                     };
@@ -144,11 +190,7 @@ impl Reader<'_> {
             )?
             .reply()?;
         if reply.bytes_after != 0 || reply.value.len() > cap {
-            return Err(format!(
-                "the X11 clipboard payload passed its {} MiB cap",
-                MAX_PAYLOAD / MIB
-            )
-            .into());
+            return Err(ReadLimit::Size(self.max_bytes).into());
         }
         Ok(reply)
     }
@@ -158,6 +200,9 @@ impl Reader<'_> {
             return Ok(None);
         };
         if reply.type_ != self.display.atoms.INCR {
+            if reply.value.len() > self.max_bytes {
+                return Err(ReadLimit::Size(self.max_bytes).into());
+            }
             return Ok((reply.format == BYTE_PROPERTY_FORMAT).then_some(reply.value));
         }
         let mut out = Vec::new();
@@ -167,7 +212,7 @@ impl Reader<'_> {
                     && event.atom == self.display.atoms.XFLEA_CLIP_DATA
                     && event.state == Property::NEW_VALUE
                 {
-                    let chunk = self.property(MAX_PAYLOAD - out.len())?;
+                    let chunk = self.property(self.max_bytes - out.len())?;
                     if chunk.format != BYTE_PROPERTY_FORMAT {
                         return Err("the X11 clipboard sent an invalid payload".into());
                     }

@@ -15,6 +15,7 @@ use x11rb::rust_connection::RustConnection;
 use x11rb::{CURRENT_TIME, NONE};
 
 pub(super) use owner::run as run_owner;
+pub use read::read_png;
 
 const TOKEN_PREFIX: &str = "x11:";
 const KIB: usize = 1024;
@@ -25,6 +26,8 @@ const WORD_PROPERTY_FORMAT: u8 = u32::BITS as u8;
 const PROPERTY_LENGTH_UNIT: usize = std::mem::size_of::<u32>();
 const XFIXES_VERSION: (u32, u32) = (5, 0);
 const WATCH_POLL_INTERVAL: Duration = Duration::from_secs(1);
+const WATCH_RETRIES: usize = 5;
+const WATCH_RETRY_EVERY: Duration = Duration::from_secs(1);
 type XResult<T> = Result<T, Box<dyn std::error::Error>>;
 
 x11rb::atom_manager! {
@@ -212,17 +215,24 @@ pub fn clear_cut(paths: &[String]) -> Result<bool, String> {
     .map_err(clipboard_error)
 }
 
-fn watch_loop(replies: &Sender<OpMsg>) -> XResult<()> {
-    let display = Display::open()?;
-    let events = display.watch_selection()?;
-    let mut last = String::new();
+fn watch_loop(
+    display: Display,
+    events: bool,
+    replies: &Sender<OpMsg>,
+    last: &mut String,
+    retries_left: &mut usize,
+) -> XResult<()> {
     loop {
         let line = match get() {
             Ok(got) => reply::changed(&got.op, &got.paths, &got.token, got.skipped),
-            Err(error) => reply::none_error(&error),
+            Err(error) => {
+                // Separate an unreadable selection from a dropped watcher connection.
+                display.owner()?;
+                reply::none_error(&error)
+            }
         };
-        if line != last {
-            last = line.clone();
+        if line != *last {
+            *last = line.clone();
             if replies.send(OpMsg::Meta { line }).is_err() {
                 return Ok(());
             }
@@ -234,15 +244,48 @@ fn watch_loop(replies: &Sender<OpMsg>) -> XResult<()> {
             ) {}
         } else {
             std::thread::sleep(WATCH_POLL_INTERVAL);
+            display.owner()?;
         }
+        *retries_left = WATCH_RETRIES;
+    }
+}
+
+fn watch_with_retry(replies: Sender<OpMsg>, retry_every: Duration) {
+    let connect = || -> XResult<(Display, bool)> {
+        let display = Display::open()?;
+        let events = display.watch_selection()?;
+        Ok((display, events))
+    };
+    let mut session = match connect() {
+        Ok(session) => Ok(session),
+        Err(error) => {
+            let line = reply::none_error(&clipboard_error(error));
+            let _ = replies.send(OpMsg::Meta { line });
+            return;
+        }
+    };
+    let mut last = String::new();
+    let mut retries_left = WATCH_RETRIES;
+    loop {
+        let Err(error) = session.and_then(|(display, events)| {
+            watch_loop(display, events, &replies, &mut last, &mut retries_left)
+        }) else {
+            return;
+        };
+        if retries_left == 0 {
+            let line = reply::none_error(&format!(
+                "the clipboard connection was lost: {}",
+                clipboard_error(error)
+            ));
+            let _ = replies.send(OpMsg::Meta { line });
+            return;
+        }
+        retries_left -= 1;
+        std::thread::sleep(retry_every);
+        session = connect();
     }
 }
 
 pub fn watch(replies: Sender<OpMsg>) {
-    std::thread::spawn(move || {
-        if let Err(error) = watch_loop(&replies) {
-            let line = reply::none_error(&clipboard_error(error));
-            let _ = replies.send(OpMsg::Meta { line });
-        }
-    });
+    std::thread::spawn(move || watch_with_retry(replies, WATCH_RETRY_EVERY));
 }
