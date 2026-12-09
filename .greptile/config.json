@@ -1,7 +1,7 @@
 {
   "strictness": 1,
   "commentTypes": ["logic", "syntax"],
-  "ignorePatterns": "/Cargo.lock\n/THIRD-PARTY-LICENSES.txt\n/docs/bench/*.csv\n/docs/images/**\n/i18n/source-index.json\n/tests/fixtures/**/*.b64\n/tests/fixtures/**/*.json\n/tools/ast-grep/tests/__snapshots__/**\n/ui/vendor/**",
+  "ignorePatterns": "/Cargo.lock\n/THIRD-PARTY-LICENSES.txt\n/docs/bench/*.csv\n/docs/images/**\n/i18n/source-index.json\n/tests/fixtures/**/*.b64\n/tools/ast-grep/tests/__snapshots__/**\n/ui/vendor/math.mjs\n/ui/vendor/mermaid.mjs\n/ui/vendor/LICENSES/**",
   "rules": [
     {
       "id": "single-concern",
@@ -53,7 +53,7 @@
     },
     {
       "id": "renderer-and-icd",
-      "rule": "Leave adapter selection and the Vulkan-to-OpenGL fallback to GPUI's surface checks and keep fallback diagnostics. Strip Qt-only renderer variables such as QSG_RHI_BACKEND from flea-gui. Respect operator values for VK_DRIVER_FILES, VK_ICD_FILENAMES, VK_LOADER_DRIVERS_DISABLE, and loader settings. Use FLEA_VK_PIN and FLEA_VK_DISABLE to identify Flea's own ICD pins and exclusions so spawned apps receive the operator's unmarked choices. Preserve PRIME and FLEA_VK_KEEP_NVIDIA opt-outs."
+      "rule": "Leave adapter selection and the Vulkan-to-OpenGL fallback to GPUI's surface checks and keep fallback diagnostics. Strip Qt-only renderer variables such as QSG_RHI_BACKEND from flea-gui. Respect operator values for VK_DRIVER_FILES, VK_ICD_FILENAMES, VK_LOADER_DRIVERS_DISABLE, and loader settings. Flea adds no display GPU pin: drop an inherited legacy FLEA_VK_PIN and its ICD list, and use FLEA_VK_DISABLE to mark Flea's own driver exclusions so spawned apps keep the operator's unmarked choices. Preserve PRIME and FLEA_VK_KEEP_NVIDIA opt-outs."
     },
     {
       "id": "bounded-background-work",
@@ -61,19 +61,19 @@
     },
     {
       "id": "safe-failure",
-      "rule": "Reject production panic, unwrap, or expect paths reachable from untrusted filesystem names, IPC, portal requests, archive entries, or manifests. Propagate actionable errors or report deliberate recovery. Require a SAFETY comment stating the invariants and relevant bounds at each unsafe operation."
+      "rule": "Reject production panic, unwrap, or expect paths reachable from untrusted filesystem names, IPC, portal requests, archive entries, or manifests. Propagate actionable errors or report deliberate recovery. Require a SAFETY comment stating the invariants and relevant bounds on new or changed unsafe blocks."
     },
     {
       "id": "prefix-portability",
-      "rule": "Resolve installed executables and data via their configured prefix, libexec and data directories, PATH, or XDG_DATA_DIRS as appropriate. Flag runtime dependencies on fixed /usr or /usr/share/omarchy paths. Preserve support for alternate prefixes, including user installs."
+      "rule": "Resolve installed executables and data via configured prefix, lib/flea and share directories, PATH, or XDG_DATA_DIRS as appropriate. Flag new hard-coded /usr or /usr/share/omarchy dependencies that lack an environment or fallback path. Preserve Omarchy-first defaults with standalone fallbacks and alternate prefixes."
     },
     {
       "id": "untrusted-plugin-and-worker-input",
-      "rule": "Keep sandboxed workers fail-closed if bwrap, prlimit, or required AppArmor confinement is unavailable. Preserve namespace, network, write, and resource limits and report startup failures. Scope Flea's AppArmor profile to its launcher and never to system-wide /usr/bin/bwrap. Refuse symlinks, FIFOs, other special files, and paths outside the plugin root when resolving plugin assets."
+      "rule": "Keep sandboxed workers fail-closed when bwrap or prlimit confinement is unavailable. Preserve namespace, network, write, and resource limits and report startup failures. If Flea ships an AppArmor profile, attach it to Flea's own binaries and never to system-wide /usr/bin/bwrap. Refuse symlinks, FIFOs, other special files, and paths outside the plugin root when resolving plugin assets."
     },
     {
       "id": "install-ownership",
-      "rule": "Replace or remove desktop, service, portal, and config files only after verifying Flea's ownership. Preserve user edits and avoid traversing foreign symlinks. Verify replacement semantics on GNU and uutils rather than assuming mv -Tf handles a symlink destination identically."
+      "rule": "When creating a new file, refuse a planted symlink with O_EXCL. When updating an existing user config file, preserve user edits and write through a user's own symlink as src/userfile.rs replace_file does. Replace or remove desktop, service, and portal files only after verifying Flea's ownership."
     },
     {
       "id": "workflow-trust",

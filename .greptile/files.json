@@ -17,6 +17,7 @@
     {"path": "docs/architecture/the-listing-arena-returns-to-the-os.md", "description": "Listing lifetime and memory reclamation."},
     {"path": "docs/architecture/thumbnail-sandbox.md", "description": "Mandatory containment, worker resource limits, and failure behavior."},
     {"path": "docs/architecture/two-phase-listing.md", "description": "Viewport requests and lazy per-file work."},
+    {"path": "docs/gui-renderer.md", "description": "GPUI renderer selection, Vulkan-to-OpenGL fallback, and ICD filtering."},
     {"path": "hk.pkl", "description": "Local verification steps and their scope."},
     {"path": "tools/gpui-lint.md", "description": "GPUI architecture gates and UI-thread constraints."}
   ]
