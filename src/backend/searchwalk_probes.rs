@@ -1,13 +1,19 @@
 // Construction of the shared walk probes, including the test seams.
 use super::{Arc, AtomicBool, AtomicUsize, Mutex};
+use crate::backend::events::{Event, Sender};
+use std::sync::OnceLock;
 
 pub(crate) struct WalkProbes {
     pub opened: AtomicUsize,
     pub cancel: Arc<AtomicBool>,
     pub(super) progress_pending: AtomicBool,
+    pub(super) progress_events: OnceLock<Sender<Event>>,
     pub(super) indexed: AtomicUsize,
+    pub(super) next_hold_wake: AtomicUsize,
     pub(crate) watch: Mutex<Option<Arc<crate::backend::searchwatch::Core>>>,
     pub(crate) refreshed_body: Mutex<Option<String>>,
+    #[cfg(test)]
+    pub(crate) skip_progress_ticks: bool,
     // Test seam: parks this walk alone once it has opened `at` directories, until released.
     #[cfg(test)]
     pub(crate) hold: Arc<Mutex<Option<crate::backend::searchwalkhold::WalkHold>>>,
@@ -32,9 +38,13 @@ impl WalkProbes {
             opened: AtomicUsize::new(0),
             cancel: Arc::new(AtomicBool::new(false)),
             progress_pending: AtomicBool::new(false),
+            progress_events: OnceLock::new(),
             indexed: AtomicUsize::new(0),
+            next_hold_wake: AtomicUsize::new(crate::backend::searchhold::EARLY_RELEASE_INDEXED),
             watch: Mutex::new(None),
             refreshed_body: Mutex::new(None),
+            #[cfg(test)]
+            skip_progress_ticks: false,
             #[cfg(test)]
             hold: Arc::default(),
             #[cfg(test)]

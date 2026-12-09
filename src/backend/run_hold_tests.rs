@@ -1,8 +1,12 @@
 use super::*;
+use crate::backend::searchwalk::WalkProbes;
 use crate::backend::searchwalkhold::wait_walk_landed;
 use crate::backend::testdir::TestDir;
 
 const WIRE_DEADLINE: Duration = Duration::from_secs(30);
+
+#[path = "run_adaptive_hold_tests.rs"]
+mod adaptive;
 
 // One backend over a sandbox, driven line by line the way the loop drives it, with the walk parked at its last directory.
 struct Wire {
@@ -33,6 +37,10 @@ impl Wire {
         }
         d.file("docs/bench-notes.txt", "");
         d.file("bench.txt", "");
+        Wire::parked_fixture(d, WalkProbes::new())
+    }
+
+    fn parked_fixture(d: &TestDir, probes: WalkProbes) -> Wire {
         let root = d.path().to_str().expect("the sandbox path is utf-8").to_string();
         let tb = Tables::load();
         let (events, events_rx) = crate::backend::events::channel::<Event>();
@@ -42,7 +50,7 @@ impl Wire {
         let (tx, _rx) = channel();
         let (watch, peeks) = (Watch::start(events.clone()), PeekWatch::start(events.clone()));
         let (fsinfo, poller) = (FsInfo::new(events.clone()), super::super::watchpoll::Poller::new(events.clone()));
-        let probes = Arc::new(crate::backend::searchwalk::WalkProbes::new());
+        let probes = Arc::new(probes);
         let (parked, release) = probes.test_hold_walk_in("docs");
         st.search_session = Some(Session::open_async_with_probes(&root, &root, false, events.clone(), probes));
         parked.recv_timeout(WIRE_DEADLINE).expect("the walk parks at docs");

@@ -37,7 +37,7 @@ impl Session {
         self.answer_query(query, count, false)
     }
 
-    pub(super) fn answer_walked(&mut self, query: &str, count: usize) -> Answer {
+    pub(in crate::backend) fn answer_walked(&mut self, query: &str, count: usize) -> Answer {
         self.answer_query(query, count, true)
     }
 
