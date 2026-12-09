@@ -109,6 +109,21 @@ fn a_legacy_call_is_rejected_when_its_key_follows_the_legacy_limit() {
 }
 
 #[test]
+fn a_large_first_agent_frame_can_follow_an_early_call_or_show_key() {
+    for prefix in [r#""call":null"#, r#""show":false"#] {
+        let line = format!(
+            "{{{prefix},\"extra\":\"{}\",\"jsonrpc\":\"2.0\",\"method\":\"agent.ping\",\"id\":1}}\n",
+            "x".repeat(REQUEST_LIMIT),
+        );
+        let mut cursor = Cursor::new(line.as_bytes());
+        let Incoming::Agent(Ok(request)) = read_incoming(&mut cursor) else {
+            panic!("json-rpc request after {prefix} was rejected as legacy");
+        };
+        assert_eq!(request.method, "agent.ping");
+    }
+}
+
+#[test]
 fn nested_or_quoted_protocol_markers_keep_legacy_errors_and_calls() {
     let line = "{\"call\":[\"flea\",\"path\",\"\\\"jsonrpc\\\":\\\"2.0\\\"\"]}\n";
     let Incoming::Legacy(Ok(request)) = read_incoming(&mut Cursor::new(line)) else {
@@ -131,7 +146,7 @@ fn nested_or_quoted_protocol_markers_keep_legacy_errors_and_calls() {
         panic!("oversized legacy call was accepted");
     };
     assert!(is_long_line(&error));
-    assert_eq!(cursor.position() as usize, REQUEST_LIMIT);
+    assert!(cursor.position() as usize > REQUEST_LIMIT);
 }
 
 #[test]

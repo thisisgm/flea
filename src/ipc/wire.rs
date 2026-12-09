@@ -145,8 +145,8 @@ pub enum Incoming {
 pub fn read_incoming(input: &mut impl BufRead) -> Incoming {
     let mut bytes = Vec::new();
     let mut frame = read_frame(input, &mut bytes, REQUEST_LIMIT);
-    let (mut parsed, legacy, mut agent) = parse_incoming(&bytes);
-    // A legacy operation keeps its original cap. Other objects can still declare JSON-RPC later.
+    let (mut parsed, mut agent) = parse_incoming(&bytes);
+    // Any JSON object can still declare JSON-RPC past the legacy limit, even after an earlier call or show key.
     if frame
         .as_ref()
         .is_err_and(|error| error.kind() == io::ErrorKind::InvalidData)
@@ -154,9 +154,9 @@ pub fn read_incoming(input: &mut impl BufRead) -> Incoming {
         let object = bytes
             .iter()
             .find(|&&byte| !matches!(byte, b' ' | b'\t' | b'\r'));
-        if agent || (!legacy && object.is_none_or(|&byte| byte == b'{')) {
+        if agent || object.is_none_or(|&byte| byte == b'{') {
             frame = read_frame(input, &mut bytes, agent_wire::MAX_AGENT_REQ_BYTES);
-            (parsed, _, agent) = parse_incoming(&bytes);
+            (parsed, agent) = parse_incoming(&bytes);
         }
     }
     if agent {
@@ -192,14 +192,12 @@ pub fn read_incoming(input: &mut impl BufRead) -> Incoming {
 }
 
 // Sample input: b"{\"jsonrpc\":\"2.0\",", which retains the marker despite the truncated object.
-fn parse_incoming(bytes: &[u8]) -> (Result<Json, String>, bool, bool) {
-    let mut legacy = false;
+fn parse_incoming(bytes: &[u8]) -> (Result<Json, String>, bool) {
     let mut agent = false;
     let value = jsondoc::parse_with_root_keys(bytes, |key| {
-        legacy |= matches!(key, "call" | "show");
         agent |= matches!(key, "jsonrpc" | "method");
     });
-    (value, legacy, agent)
+    (value, agent)
 }
 
 fn invalid_data(error: String) -> io::Error {
