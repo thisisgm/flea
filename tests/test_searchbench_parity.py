@@ -3,6 +3,7 @@ import contextlib
 import io
 from itertools import chain, repeat
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -82,30 +83,61 @@ class SearchbenchParity(unittest.TestCase):
 
     def test_stage_build_uses_selected_archive_and_original_lock(self):
         builder = campaign.imported('build_stage_parity', BENCH / 'build-stage.py')
-        rev = 'origin/main'
-        commit = subprocess.check_output(['git', 'rev-parse', rev], cwd=REPO, text=True).strip()
-        lock = subprocess.check_output(['git', 'show', f'{commit}:Cargo.lock'], cwd=REPO)
-        manifest = subprocess.check_output(['git', 'show', f'{commit}:Cargo.toml'], cwd=REPO)
+        patched = [line[6:] for line in (BENCH / 'engine/flea-metrics.patch').read_text().splitlines()
+                   if line.startswith('+++ b/')]
+        needed = sorted({'Cargo.toml', 'Cargo.lock', 'src/main.rs', 'src/backend/mod.rs',
+                         'src/backend/searchwalk.rs', *patched})
         original_run = subprocess.run
 
-        def fake_compile(command, **kwargs):
-            if command[0] == 'git':
-                return original_run(command, **kwargs)
-            self.assertEqual(command[:-1], [
-                'cargo', 'build', '--locked', '--offline', '--release', '--bin', 'flea', '--target-dir',
-            ])
-            source = kwargs['cwd']
-            self.assertEqual((source / 'Cargo.lock').read_bytes(), lock)
-            self.assertEqual((source / 'Cargo.toml').read_bytes(), manifest)
-            binary = Path(command[-1]) / 'release/flea'
-            binary.parent.mkdir(parents=True)
-            binary.write_bytes(b'stage binary')
+        def git_ok(repo, *args):
+            return original_run(
+                ['git', '-C', str(repo), *args],
+                check=True, capture_output=True, text=True,
+                env={**os.environ, 'GIT_AUTHOR_NAME': 'Test', 'GIT_AUTHOR_EMAIL': 'test@example.invalid',
+                     'GIT_COMMITTER_NAME': 'Test', 'GIT_COMMITTER_EMAIL': 'test@example.invalid'},
+            ).stdout.strip()
 
         with tempfile.TemporaryDirectory() as path:
-            root = Path(path)
-            (root / '.findbench-root').touch()
+            base = Path(path)
+            temp_repo = base / 'repo'
+            build_root = base / 'build'
+            temp_repo.mkdir()
+            build_root.mkdir()
+            (build_root / '.findbench-root').touch()
+            git_ok(temp_repo, 'init', '-q')
+            for rel in needed:
+                dst = temp_repo / rel
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                dst.write_bytes((REPO / rel).read_bytes())
+            manifest = (temp_repo / 'Cargo.toml').read_bytes() + b'\n# selected-rev-manifest\n'
+            lock = (temp_repo / 'Cargo.lock').read_bytes() + b'\n# selected-rev-lock\n'
+            (temp_repo / 'Cargo.toml').write_bytes(manifest)
+            (temp_repo / 'Cargo.lock').write_bytes(lock)
+            git_ok(temp_repo, 'add', '.')
+            git_ok(temp_repo, 'commit', '-q', '-m', 'selected revision')
+            commit = git_ok(temp_repo, 'rev-parse', 'HEAD')
+            (temp_repo / 'Cargo.toml').write_bytes(manifest + b'# newer-head-manifest\n')
+            (temp_repo / 'Cargo.lock').write_bytes(lock + b'# newer-head-lock\n')
+            git_ok(temp_repo, 'add', 'Cargo.toml', 'Cargo.lock')
+            git_ok(temp_repo, 'commit', '-q', '-m', 'newer head')
+            head_commit = git_ok(temp_repo, 'rev-parse', 'HEAD')
+            self.assertNotEqual(commit, head_commit)
+
+            def fake_compile(command, **kwargs):
+                if command[0] == 'git':
+                    return original_run(command, **kwargs)
+                self.assertEqual(command[:-1], [
+                    'cargo', 'build', '--locked', '--offline', '--release', '--bin', 'flea', '--target-dir',
+                ])
+                source = kwargs['cwd']
+                self.assertEqual((source / 'Cargo.lock').read_bytes(), lock)
+                self.assertEqual((source / 'Cargo.toml').read_bytes(), manifest)
+                binary = Path(command[-1]) / 'release/flea'
+                binary.parent.mkdir(parents=True)
+                binary.write_bytes(b'stage binary')
+
             with patch.object(builder.subprocess, 'run', side_effect=fake_compile):
-                identity = builder.build(REPO, root, rev)
+                identity = builder.build(temp_repo, build_root, commit)
             self.assertEqual(identity['commit'], commit)
             self.assertEqual(artifacts.candidate(Path(identity['binary']), commit), identity)
             with self.assertRaisesRegex(ValueError, 'candidate binary identity differs'):
