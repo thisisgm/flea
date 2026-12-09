@@ -227,7 +227,7 @@ impl QueryScratch {
         let threads = if jobs < PARALLEL_SCORE_AT {
             1
         } else {
-            self.cores().clamp(1, searchpool::MAX_THREADS)
+            self.cores().clamp(1, searchpool::MAX_WORKERS)
         };
         if self.workers.len() < threads { self.workers.resize_with(threads, Worker::new); }
         threads

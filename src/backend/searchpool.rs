@@ -1,10 +1,11 @@
 // The search execution thread runs one partition while idle helpers run the others.
 use std::panic::{catch_unwind, resume_unwind, AssertUnwindSafe};
-use std::sync::{Arc, Condvar, LazyLock, Mutex, MutexGuard, PoisonError, TryLockError};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, TryLockError};
 use std::thread;
 use std::time::Duration;
 
-pub(super) const MAX_THREADS: usize = 4;
+// Preserve the query and tie-cut limit of one caller and up to fifteen helpers.
+pub(super) const MAX_WORKERS: usize = 16;
 const IDLE_TIMEOUT: Duration = Duration::from_secs(2);
 
 type Task<'a> = Box<dyn FnOnce() + Send + 'a>;
@@ -14,6 +15,8 @@ struct State {
     jobs: Vec<Task<'static>>,
     pending: usize,
     live: usize,
+    #[cfg(test)]
+    completed: usize,
 }
 
 #[derive(Default)]
@@ -32,24 +35,37 @@ impl Shared {
 struct Pool {
     dispatch: Mutex<()>,
     shared: Arc<Shared>,
+    max_workers: usize,
     idle_timeout: Duration,
 }
 
-static POOL: LazyLock<Pool> = LazyLock::new(|| Pool::new(IDLE_TIMEOUT));
+#[cfg(not(test))]
+static POOL: std::sync::LazyLock<Pool> =
+    std::sync::LazyLock::new(|| Pool::new(MAX_WORKERS, IDLE_TIMEOUT));
+
+#[cfg(test)]
+thread_local! {
+    // Isolate test callers so a golden query cannot race another test for dispatch.
+    static POOL: Pool = Pool::new(MAX_WORKERS, IDLE_TIMEOUT);
+}
 
 pub(super) fn run<F, R>(jobs: impl ExactSizeIterator<Item = F>) -> Vec<R>
 where
     F: FnOnce() -> R + Send,
     R: Send,
 {
-    POOL.run(jobs)
+    #[cfg(not(test))]
+    return POOL.run(jobs);
+    #[cfg(test)]
+    POOL.with(|pool| pool.run(jobs))
 }
 
 impl Pool {
-    fn new(idle_timeout: Duration) -> Self {
+    fn new(max_workers: usize, idle_timeout: Duration) -> Self {
         Self {
             dispatch: Mutex::new(()),
             shared: Arc::new(Shared::default()),
+            max_workers,
             idle_timeout,
         }
     }
@@ -59,7 +75,7 @@ impl Pool {
         F: FnOnce() -> R + Send,
         R: Send,
     {
-        if jobs.len() <= 1 {
+        if self.max_workers <= 1 || jobs.len() <= 1 {
             return jobs.map(|job| job()).collect();
         }
         // An overlapping caller can keep working without waiting for this batch.
@@ -82,7 +98,8 @@ impl Pool {
 
         let batch = Batch(&self.shared);
         let mut state = self.shared.lock();
-        let helpers = tasks.len().min(MAX_THREADS - 1);
+        // Callers partition work by available cores, so only spare partitions need helpers.
+        let helpers = tasks.len().min(self.max_workers - 1);
         while state.live < helpers {
             let shared = Arc::clone(&self.shared);
             let idle_timeout = self.idle_timeout;
@@ -102,9 +119,7 @@ impl Pool {
             }
         } else {
             state.pending = tasks.len();
-            // SAFETY: Each task owns a distinct borrowed result slot and a Send closure.
-            // Batch waits on every exit path until each closure has run and been consumed.
-            // The dispatch lock prevents another batch from sharing that completion count.
+            // SAFETY: Batch drains all tasks before their borrows end, and dispatch excludes other batches.
             state.jobs = unsafe { std::mem::transmute::<Vec<Task<'_>>, Vec<Task<'static>>>(tasks) };
             self.shared.ready.notify_all();
             drop(state);
@@ -134,6 +149,10 @@ fn work(shared: &Shared, idle_timeout: Duration) {
             drop(state);
             task();
             state = shared.lock();
+            #[cfg(test)]
+            {
+                state.completed += 1;
+            }
             state.pending -= 1;
             if state.pending == 0 {
                 shared.done.notify_one();

@@ -180,7 +180,7 @@ fn cut_threads(rows: usize) -> usize {
     if let Some(threads) = CUT_THREADS_PINNED.with(std::cell::Cell::get) { return threads; }
     std::thread::available_parallelism()
         .map_or(1, |n| n.get())
-        .clamp(1, searchpool::MAX_THREADS)
+        .clamp(1, searchpool::MAX_WORKERS)
 }
 
 // Each row's length goes into its score slot and its count; a length read misses cache, so a large tie splits across threads.
