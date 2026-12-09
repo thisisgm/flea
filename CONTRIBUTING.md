@@ -63,13 +63,15 @@ the maintainer:
 
 ### 1. Open as a Draft PR first (24-hour window)
 
-Every pull request must be opened as a **Draft PR** first. Do not mark it Ready for review until:
+Every pull request must be opened as a **Draft PR** first. Comment `@greptileai review` if
+automated review has not run on the draft yet. Do not mark it Ready for review until:
 - all CI checks pass, and
-- Greptile scores it **5/5** with every review thread addressed and resolved.
+- Greptile scores it **5/5** with every review thread addressed and resolved (if a finding is a
+  false positive, reply explaining why it does not apply and re-run `@greptileai review`).
 
 A PR opened as Ready (or marked Ready) before CI is green and Greptile reaches 5/5 is **closed
-immediately**. A Draft PR that stays open for more than **24 hours** without meeting this bar is
-**closed automatically**.
+immediately**. A Draft PR that stays open for more than **24 hours** after CI and Greptile first
+report without meeting this bar is **closed**.
 
 ### 2. Before and after screenshots for every UI change
 
@@ -81,8 +83,8 @@ closed immediately.**
 ### 3. Address every automated review finding yourself
 
 When Greptile flags issues on your PR, fix them (or reply clearly explaining why a finding does
-not apply) and resolve the threads yourself. **PRs where review findings are left for the
-maintainer to clean up are closed.**
+not apply and re-run `@greptileai review`) and resolve the threads yourself. **PRs where review
+findings are left for the maintainer to clean up are closed.**
 
 ### 4. One problem per PR, with real proof
 
@@ -95,8 +97,8 @@ maintainer to clean up are closed.**
 
 ### 5. Keep the queue manageable
 
-- **3 open PRs per person.** A fourth open PR is closed until one of your open PRs merges or
-  closes.
+- **3 open PRs per person.** A fourth open PR is closed; open it again once one of your open PRs
+  merges or closes.
 - **Keep your PR mergeable.** A PR with merge conflicts that stays un-rebased for 7 days is
   closed.
 - **No spam or hostility.** Automated PR spam, repeated pings, or arguing over closures will
