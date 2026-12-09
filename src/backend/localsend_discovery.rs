@@ -1,0 +1,145 @@
+use super::interfaces::local_ips;
+use super::localsendtext::{could_not_start, not_discovered, peer, port_held, APP_OPEN_REASON};
+use super::{cli, next_port, sending_to, DEFAULT_PORT};
+use crate::backend::opsreq::OpMsg;
+use flea::ui_logic_send_share::localsend::{APP_OPEN, FAILED, NO_PEERS};
+use std::collections::{HashMap, HashSet};
+use std::hash::{BuildHasher, RandomState};
+use std::net::IpAddr;
+use std::sync::{mpsc::Sender, Mutex};
+use std::time::{Duration, Instant};
+
+const LIMIT: Duration = Duration::from_secs(4);
+const SETTLE: Duration = Duration::from_millis(600);
+const NO_DEVICES: &str = "no devices are answering on this network";
+
+#[derive(Debug)]
+pub(super) struct Peers {
+    pub devices: Vec<(IpAddr, String)>,
+    pub code: &'static str,
+    pub reason: String,
+}
+
+impl Peers {
+    fn empty(code: &'static str, reason: impl Into<String>) -> Self {
+        Self {
+            devices: Vec::new(),
+            code,
+            reason: reason.into(),
+        }
+    }
+
+    fn line(&self, id: usize) -> String {
+        use crate::json::escape;
+        let rows = self
+            .devices
+            .iter()
+            .map(|(ip, name)| format!(r#"{{"name":"{}","address":"{ip}"}}"#, escape(name)))
+            .collect::<Vec<_>>();
+        format!(
+            r#"{{"t":"localsendpeers","id":{id},"peers":[{}],"reason":"{}","code":"{}"}}"#,
+            rows.join(","),
+            escape(&self.reason),
+            self.code,
+        )
+    }
+}
+
+pub(super) fn discover(
+    program: &str,
+    local: &HashSet<IpAddr>,
+    limit: Duration,
+) -> Result<Peers, String> {
+    let sentinel = RandomState::new().hash_one((std::process::id(), Instant::now()));
+    let mut args = sending_to(&format!("flea-discover-{sentinel:016x}"));
+    args.extend(["--text".into(), "x".into()]);
+    let mut previous_port = None;
+    loop {
+        let port = next_port(previous_port)?;
+        let mut child = cli(program, port, &args)?;
+        let (mut found, mut started) = (HashMap::new(), false);
+        let deadline = Instant::now() + limit;
+        let mut settle = deadline;
+        let exited = loop {
+            let status = child.poll(|line| {
+                started |= line.starts_with("Discovering destination ");
+                if let Some((name, ip)) = peer(line) {
+                    started = true;
+                    if !ip.is_loopback()
+                        && !ip.is_unspecified()
+                        && !local.contains(&ip)
+                        && found.len() < 256
+                        && found.insert(ip, name.to_owned()).is_none()
+                    {
+                        settle = Instant::now() + SETTLE;
+                    }
+                }
+            })?;
+            if status.is_some() || Instant::now() >= deadline.min(settle) {
+                break status;
+            }
+        };
+        if !found.is_empty() {
+            let mut devices: Vec<_> = found.into_iter().collect();
+            devices.sort_by_cached_key(|(ip, name)| (name.to_lowercase(), name.clone(), *ip));
+            return Ok(Peers {
+                devices,
+                code: "",
+                reason: String::new(),
+            });
+        }
+        let error = child.error.as_deref();
+        if error.is_some_and(port_held) {
+            if previous_port.is_none() {
+                previous_port = Some(port);
+                continue;
+            }
+            return Ok(Peers::empty(APP_OPEN, APP_OPEN_REASON));
+        }
+        if let Some(error) = error.filter(|error| !not_discovered(error)) {
+            return Ok(Peers::empty(FAILED, could_not_start(error)));
+        }
+        if exited.is_some() && error.is_none() {
+            return Ok(Peers::empty(
+                FAILED,
+                "LocalSend stopped before discovery finished.",
+            ));
+        }
+        if port != DEFAULT_PORT {
+            return Ok(Peers::empty(APP_OPEN, APP_OPEN_REASON));
+        }
+        if !started && exited.is_none() {
+            return Ok(Peers::empty(
+                FAILED,
+                "LocalSend discovery did not start in time.",
+            ));
+        }
+        return Ok(Peers::empty(NO_PEERS, NO_DEVICES));
+    }
+}
+
+type Reply = (usize, Sender<OpMsg>);
+static DISCOVERY: Mutex<Vec<Reply>> = Mutex::new(Vec::new());
+
+pub(super) fn request(id: usize, reply: Sender<OpMsg>) {
+    let mut pending = DISCOVERY.lock().expect("LocalSend discovery requests");
+    pending.push((id, reply));
+    if pending.len() > 1 {
+        return;
+    }
+    std::thread::spawn(|| {
+        let result = super::super::providers::localsend_command()
+            .and_then(|program| {
+                let local = local_ips()
+                    .map_err(|err| format!("LocalSend could not read local addresses: {err}."))?;
+                discover(&program, &local, LIMIT)
+            })
+            .unwrap_or_else(|err| Peers::empty(FAILED, err));
+        let pending = std::mem::take(&mut *DISCOVERY.lock().expect("LocalSend discovery requests"));
+        for (id, reply) in pending {
+            let _ = reply.send(OpMsg::Meta {
+                line: result.line(id),
+            });
+        }
+    });
+}

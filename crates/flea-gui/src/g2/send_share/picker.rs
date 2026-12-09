@@ -39,27 +39,15 @@ impl ProviderSend {
         self.send_command = facts.send_command.clone();
         // A row that left the menu keeps no peers from an earlier open, as Taildrop.qml and LocalSend.qml empty theirs.
         if !self.row_on(Role::LocalSend) {
-            self.ls_peers.clear();
+            self.clear_localsend();
         }
         if !self.row_on(Role::Tailscale) {
             self.td_peers.clear();
             self.td_addresses.clear();
         }
         let mut out = Vec::new();
-        // LocalSend.qml refresh(installed): an uninstalled CLI empties the peers and forgets the answer.
-        if facts.localsend_command.is_empty() {
-            self.ls_peers.clear();
-            self.ls_answered_once = false;
-            self.ls_reason.clear();
-        } else if self.row_on(Role::LocalSend)
-            && only.is_none()
-            && localsend::should_refresh(true, self.ls_checking, self.ls_asked_at_ms, now_ms)
-        {
-            let id = self.request_id();
-            if wire.send(wire::peers_line(id)) {
-                self.ls_asking = Some(id);
-                self.ls_checking = true;
-            }
+        if only.is_none() {
+            self.refresh_localsend(wire, now_ms);
         }
         // One status process at a time, as ui/Taildrop.qml holds; a menu opened over it waits.
         if self.row_on(Role::Tailscale) && only.is_none_or(|role| role == Role::Tailscale) {
@@ -90,7 +78,7 @@ impl ProviderSend {
         self.derive_providers(states);
         // A switch that hides a row also forgets the peers that row was offering.
         if !self.row_on(Role::LocalSend) {
-            self.ls_peers.clear();
+            self.clear_localsend();
         }
         if !self.row_on(Role::Tailscale) {
             self.td_peers.clear();
@@ -126,22 +114,14 @@ impl ProviderSend {
     pub fn line(&mut self, text: &str, i18n: &I18n, now_ms: u64) -> Vec<Action> {
         let mut out = Vec::new();
         match wire::parse_line(text) {
-            Some(wire::Event::Peers { id, peers, reason }) if self.ls_asking == Some(id) => {
-                self.ls_asking = None;
-                self.ls_checking = false;
-                self.ls_answered_once = true;
-                self.ls_asked_at_ms = Some(now_ms);
-                self.builds.set(self.builds.get() + 1);
-                self.ls_peers = peers
-                    .iter()
-                    .map(|peer| Peer {
-                        id: localsend::row_id(&peer.name).into(),
-                        label: peer.name.clone(),
-                    })
-                    .collect();
-                self.ls_reason = reason;
+            Some(wire::Event::Peers {
+                id,
+                peers,
+                code,
+                reason,
+            }) => {
+                self.finish_localsend(id, peers, code, reason, now_ms);
             }
-            Some(wire::Event::Peers { .. }) => {}
             Some(wire::Event::Sent { id, ok, reason }) => {
                 let mut said = None;
                 if let Some(send) = self
@@ -241,11 +221,21 @@ impl ProviderSend {
             return vec![Action::Say(i18n.tr("send.providers.menu_stale"), true)];
         }
         let id = self.request_id();
-        if !wire.send(wire::send_line(id, peer, paths)) {
+        let (name, address) = match self.ls_addresses.get(peer) {
+            Some((name, address)) => (name.as_str(), address.as_str()),
+            None if self.localsend_answered()
+                || peer.starts_with("ip:")
+                || peer.starts_with("name:") =>
+            {
+                return vec![Action::Say(i18n.tr("send.providers.menu_stale"), true)];
+            }
+            None => (peer, ""),
+        };
+        if !wire.send(wire::send_line(id, name, address, paths)) {
             return Vec::new();
         }
-        self.sends.push(Send::new(id, peer, paths));
-        vec![Action::Say(localsend::sending(i18n, peer, paths), false)]
+        self.sends.push(Send::new(id, name, paths));
+        vec![Action::Say(localsend::sending(i18n, name, paths), false)]
     }
 
     // The menu chose a Taildrop peer: only the cursor file is sent, and a stale pick refuses.
@@ -345,7 +335,7 @@ impl ProviderSend {
     // The backend ended: live sends are lost, while the Taildrop status run is a host process and still lands.
     pub fn backend_dead(&mut self) {
         self.ls_asking = None;
-        self.ls_checking = false;
+        self.clear_localsend();
         for send in &mut self.sends {
             send.backend_dead();
         }

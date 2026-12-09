@@ -70,7 +70,7 @@ fn a_stale_peer_reply_is_dropped_and_the_matching_one_lands() {
     );
     let peers = send.peers_for(Role::LocalSend);
     assert_eq!(peers.len(), 1);
-    assert_eq!(peers[0].id, "Clean Lemon");
+    assert_eq!(peers[0].id, "ip:192.168.21.23");
     assert_eq!(peers[0].label, "Clean Lemon");
     assert!(!send.localsend_checking());
 }
@@ -277,4 +277,89 @@ fn a_dead_backend_ends_discovery_and_loses_live_sends() {
             0
         )
         .is_empty());
+}
+
+#[test]
+fn retryable_errors_coalesce_and_reopen_immediately() {
+    let i18n = english();
+    for code in ["appOpen", "failed", "noPeers", ""] {
+        let mut sender = ProviderSend::default();
+        let wire = Fake::default();
+        let open = |sender: &mut ProviderSend, at| {
+            sender.menu_opened(&wire, &facts(), Some(&states()), &[], at);
+        };
+        open(&mut sender, 0);
+        sender.menu_closed();
+        open(&mut sender, 1);
+        sender.menu_closed();
+        open(&mut sender, 2);
+        assert_eq!(wire.lines.borrow().len(), 1, "{code}");
+        sender.line(
+            &format!(r#"{{"t":"localsendpeers","id":1,"peers":[],"code":"{code}","reason":""}}"#),
+            &i18n,
+            3,
+        );
+        sender.localsend_followup(&wire, 3);
+        sender.localsend_followup(&wire, 4);
+        let retryable = matches!(code, "appOpen" | "failed");
+        assert_eq!(
+            wire.lines.borrow().len(),
+            if retryable { 2 } else { 1 },
+            "{code}"
+        );
+        assert_eq!(sender.localsend_checking(), retryable);
+    }
+}
+
+#[test]
+fn a_reopen_holds_the_last_peers_and_their_distinct_addresses() {
+    let mut sender = ProviderSend::default();
+    let wire = Fake::default();
+    let i18n = english();
+    sender.menu_opened(&wire, &facts(), Some(&states()), &[], 0);
+    sender.line(
+        r#"{"t":"localsendpeers","id":1,"peers":[{"name":"Twin","address":"192.0.2.7"},{"name":"Twin","address":"192.0.2.8"}],"code":""}"#,
+        &i18n,
+        0,
+    );
+    let peers = sender.peers_for(Role::LocalSend);
+    assert_eq!(
+        peers
+            .iter()
+            .map(|peer| peer.label.as_str())
+            .collect::<Vec<_>>(),
+        ["Twin (192.0.2.7)", "Twin (192.0.2.8)"]
+    );
+    sender.menu_closed();
+    sender.menu_opened(&wire, &facts(), Some(&states()), &[], 15000);
+    assert_eq!(sender.peers_for(Role::LocalSend), peers);
+    sender.send_localsend(&wire, &peers[1].id, &["/files/photo.jpg".into()], &i18n);
+    let lines = wire.lines.borrow();
+    assert!(lines
+        .last()
+        .unwrap()
+        .contains(r#""peer":"Twin","address":"192.0.2.8""#));
+}
+
+#[test]
+fn a_finished_retryable_discovery_reopens_now() {
+    let i18n = english();
+    for code in ["appOpen", "failed"] {
+        let mut sender = ProviderSend::default();
+        let wire = Fake::default();
+        sender.menu_opened(&wire, &facts(), Some(&states()), &[], 0);
+        sender.menu_closed();
+        sender.line(
+            &format!(r#"{{"t":"localsendpeers","id":1,"peers":[],"code":"{code}","reason":"unavailable"}}"#),
+            &i18n,
+            50,
+        );
+        assert_eq!(wire.lines.borrow().len(), 1);
+        sender.menu_opened(&wire, &facts(), Some(&states()), &[], 51);
+        assert_eq!(
+            wire.lines.borrow().len(),
+            2,
+            "{code} should retry before the warm window"
+        );
+    }
 }

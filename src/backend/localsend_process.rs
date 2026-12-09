@@ -1,0 +1,192 @@
+use super::localsendtext::strip_ansi;
+use crate::backend::child::{wait_for_exit, Woke};
+use std::io::{self, Read};
+use std::os::unix::process::CommandExt;
+use std::process::{Child, ChildStderr, ChildStdout, ExitStatus, Stdio};
+use std::time::{Duration, Instant};
+
+const POLL: Duration = Duration::from_millis(25);
+const DRAIN: Duration = Duration::from_millis(250);
+const MAX_LINE: usize = 4096;
+const SIGINT: i32 = 2;
+const SIGKILL: i32 = 9;
+const PR_SET_PDEATHSIG: i32 = 1;
+
+extern "C" {
+    fn getppid() -> i32;
+    fn prctl(option: i32, ...) -> i32;
+}
+
+pub(super) fn spawn(program: &str, args: &[String]) -> io::Result<Child> {
+    let mut command = crate::backend::locale::command(flea::bytename::view(program).as_os_str());
+    command
+        .args(flea::bytename::args(args))
+        .env("LOCALSEND_PORT", super::DEFAULT_PORT.to_string())
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .process_group(0);
+    let parent = std::process::id() as i32;
+    unsafe {
+        command.pre_exec(move || {
+            if prctl(PR_SET_PDEATHSIG, SIGKILL as usize, 0usize, 0usize, 0usize) < 0 {
+                return Err(io::Error::last_os_error());
+            }
+            if getppid() != parent {
+                return Err(io::Error::from_raw_os_error(3));
+            }
+            Ok(())
+        });
+    }
+    command.spawn()
+}
+
+#[derive(Default)]
+struct Lines {
+    pending: Vec<u8>,
+    oversized: bool,
+}
+
+impl Lines {
+    fn finish_line(&mut self, emit: &mut impl FnMut(&str)) {
+        if !self.oversized && !self.pending.is_empty() {
+            emit(&strip_ansi(&String::from_utf8_lossy(&self.pending)));
+        }
+        self.pending.clear();
+        self.oversized = false;
+    }
+
+    fn drain(&mut self, pipe: &mut impl Read, emit: &mut impl FnMut(&str)) -> io::Result<bool> {
+        let mut buffer = [0; 8192];
+        // Bound each read turn so a noisy stdout cannot starve stderr, cancellation or timers.
+        for _ in 0..32 {
+            match pipe.read(&mut buffer) {
+                Ok(0) => {
+                    self.finish_line(emit);
+                    return Ok(true);
+                }
+                Ok(count) => {
+                    for &byte in &buffer[..count] {
+                        if matches!(byte, b'\n' | b'\r') {
+                            self.finish_line(emit);
+                        } else if self.pending.len() == MAX_LINE {
+                            self.oversized = true;
+                        } else {
+                            self.pending.push(byte);
+                        }
+                    }
+                }
+                Err(err) if err.kind() == io::ErrorKind::WouldBlock => break,
+                Err(err) if err.kind() == io::ErrorKind::Interrupted => continue,
+                Err(err) => return Err(err),
+            }
+        }
+        Ok(false)
+    }
+}
+
+pub(super) struct Cli {
+    child: Option<Child>,
+    stdout: ChildStdout,
+    stderr: ChildStderr,
+    output: Lines,
+    errors: Lines,
+    pub error: Option<String>,
+}
+
+impl Cli {
+    pub fn start(program: &str, args: &[String]) -> Result<Self, String> {
+        let mut child = spawn(program, args).map_err(|err| {
+            format!(
+                "LocalSend could not start: {}.",
+                crate::error::io_message(&err)
+            )
+        })?;
+        let cli = Self {
+            stdout: child.stdout.take().expect("piped stdout"),
+            stderr: child.stderr.take().expect("piped stderr"),
+            child: Some(child),
+            output: Lines::default(),
+            errors: Lines::default(),
+            error: None,
+        };
+        crate::backend::nearbytool::nonblocking(&cli.stdout)
+            .and_then(|()| crate::backend::nearbytool::nonblocking(&cli.stderr))
+            .map_err(output_error)?;
+        Ok(cli)
+    }
+
+    fn drain(&mut self, read: &mut impl FnMut(&str)) -> Result<bool, String> {
+        let stdout = self.output.drain(&mut self.stdout, read);
+        let stderr = self.errors.drain(&mut self.stderr, &mut |line| {
+            if let Some(error) = super::localsendtext::error(line) {
+                self.error.get_or_insert_with(|| error.to_owned());
+            }
+        });
+        Ok(stdout.map_err(output_error)? && stderr.map_err(output_error)?)
+    }
+
+    pub fn poll(&mut self, mut read: impl FnMut(&str)) -> Result<Option<ExitStatus>, String> {
+        self.drain(&mut read)?;
+        let Some(child) = self.child.as_ref() else {
+            return Ok(None);
+        };
+        match wait_for_exit(child, Instant::now() + POLL) {
+            Woke::Deadline => Ok(None),
+            Woke::Failed(err) => Err(output_error(err)),
+            Woke::Exited => {
+                // Drain output written right before exit. Keep the group leader unreaped until cleanup.
+                let deadline = Instant::now() + DRAIN;
+                while !self.drain(&mut read)? && Instant::now() < deadline {
+                    std::thread::sleep(POLL);
+                }
+                self.reap().map(Some).map_err(output_error)
+            }
+        }
+    }
+
+    pub fn interrupt(&mut self) {
+        if let Some(child) = self.child.as_ref() {
+            let _ = crate::procsignal::signal_group(child.id() as i32, SIGINT);
+            let _ = wait_for_exit(child, Instant::now() + DRAIN);
+            self.stop();
+        }
+    }
+
+    fn stop(&mut self) {
+        if let Some(mut child) = self.child.take() {
+            kill_group(&child);
+            if matches!(wait_for_exit(&child, Instant::now() + DRAIN), Woke::Exited) {
+                let _ = child.wait();
+            } else {
+                // Uninterruptible I/O can delay SIGKILL. Reap without holding the caller.
+                std::thread::spawn(move || {
+                    let _ = child.wait();
+                });
+            }
+        }
+    }
+
+    fn reap(&mut self) -> io::Result<ExitStatus> {
+        let mut child = self.child.take().expect("unreaped child");
+        kill_group(&child);
+        child.wait()
+    }
+}
+
+impl Drop for Cli {
+    fn drop(&mut self) {
+        self.stop();
+    }
+}
+
+fn kill_group(child: &Child) {
+    let _ = crate::procsignal::signal_group(child.id() as i32, SIGKILL);
+}
+
+fn output_error(err: io::Error) -> String {
+    format!(
+        "LocalSend output could not be read: {}.",
+        crate::error::io_message(&err)
+    )
+}

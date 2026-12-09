@@ -187,7 +187,7 @@ fn m9_integ_two_provider_backends_cannot_consume_each_others_reply(cx: &mut Test
             ..first
         },
         action: "localsend".into(),
-        leaf: "Phone A".into(),
+        leaf: "ip:10.0.0.2".into(),
         paths: vec!["/files/a.txt".into()],
         rule_hidden: false,
         claimed: Rc::clone(&claimed),
@@ -199,7 +199,7 @@ fn m9_integ_two_provider_backends_cannot_consume_each_others_reply(cx: &mut Test
     assert_eq!(
         sent,
         vec![
-            r#"{"c":"localsend","op":"send","peer":"Phone A","paths":["/files/a.txt"],"id":2}"#
+            r#"{"c":"localsend","op":"send","peer":"Phone A","address":"10.0.0.2","paths":["/files/a.txt"],"id":2}"#
                 .to_string()
         ]
     );
