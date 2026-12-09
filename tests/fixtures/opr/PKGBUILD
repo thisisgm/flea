@@ -285,6 +285,10 @@ PYDEVICE
       --skip svg::a_refused_svg_shows_the_too_large_card_and_loads_no_file
       --skip svg::a_failed_svg_shows_the_unreadable_card_and_loads_no_file
       --skip svg::an_oversize_svg_never_reaches_the_rasterizer
+      --skip svg::raster::a_replaced_svg_raster_frees_its_atlas_tile
+      --skip svg::raster::the_svg_raster_runs_off_the_ui_thread
+      --skip svg::raster::a_raster_past_one_second_is_drawn
+      --skip svg::raster::a_closed_svg_frees_its_tile_with_a_host_that_unmounts_the_card
       --skip svg_watchdog::a_watchdog_disarms_when_its_case_ends
     )
   fi

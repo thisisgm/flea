@@ -1,4 +1,5 @@
 //! Mount the production Quick Look overlay and exercise its SVG read limits.
+//! #336's SVG raster guarantees: bounded, off the UI thread, tile-freeing, never a vector to img(path).
 use super::svg_sandbox::require_sandbox;
 use super::svg_watchdog::watchdog;
 use flea::ui_logic_preview_core::{kinds::State, pixels::MAX_SVG_BYTES, rect::Shape};
@@ -19,6 +20,8 @@ use std::{
 
 #[path = "svg_io.rs"]
 mod io;
+#[path = "svg_raster.rs"]
+mod raster;
 #[path = "svg_support.rs"]
 mod support;
 use support::*;
@@ -58,10 +61,14 @@ impl Render for Root {
     }
 }
 
-fn host(cx: &mut TestAppContext, subject: Subject) -> (&mut VisualTestContext, Entity<QuickLook>) {
+fn use_preview_worker() {
     flea_gui::g2::quick_look_overlay::jail::use_worker(PathBuf::from(env!(
         "CARGO_BIN_EXE_flea-gui"
     )));
+}
+
+fn host(cx: &mut TestAppContext, subject: Subject) -> (&mut VisualTestContext, Entity<QuickLook>) {
+    use_preview_worker();
     let (root, cx) = cx.add_window_view(|_, cx| {
         Root(cx.new(|_| QuickLook::new(Arc::new(crate::test_catalogs::english()))))
     });
