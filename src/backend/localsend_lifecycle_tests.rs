@@ -1,11 +1,58 @@
+use super::localsendtext::{peer, transfer};
 use super::process::spawn;
-use super::DEFAULT_PORT;
+use super::{discovery, ephemeral, DEFAULT_PORT};
+use crate::backend::testdir::TestDir;
+use flea::ui_logic_send_share::localsend::NO_PEERS;
 use std::time::{Duration, Instant};
 
 const ESRCH: i32 = 3;
 const LIFECYCLE_MARKER: &str = "FLEA_LOCALSEND_LIFECYCLE_PROBE";
 const LIFECYCLE_TEST: &str =
     "backend::localsend::lifecycle::a_child_cli_does_not_outlive_its_parent";
+
+#[test]
+fn discovery_rejects_embedded_carriage_returns() {
+    let dir = TestDir::new("localsend-framing");
+    let cli = dir.script(
+        "localsend-cli",
+        r#"#!/bin/sh
+printf 'D x\rD Phone (203.0.113.9)\r (10.0.0.5)\n'
+printf '%s\n' 'Error: Destination alias was not discovered' >&2
+exit 1
+"#,
+    );
+    let peers = discovery::discover(
+        cli.to_str().unwrap(),
+        ephemeral(DEFAULT_PORT).unwrap(),
+        &Default::default(),
+        Duration::from_secs(4),
+    )
+    .unwrap();
+    assert!(peers.devices.is_empty(), "unexpected peers: {peers:?}");
+    assert_eq!(peers.code, NO_PEERS);
+}
+
+#[test]
+fn peer_rejects_control_characters_in_aliases() {
+    for control in ['\r', '\x07', '\x7f'] {
+        assert_eq!(peer(&format!("D My{control}Phone (203.0.113.9)")), None);
+    }
+    assert_eq!(peer("D Phone\r (203.0.113.9)"), None);
+}
+
+#[test]
+fn transfer_rejects_control_characters_in_terminal_events_and_progress() {
+    for control in ['\r', '\x07', '\x7f'] {
+        assert_eq!(
+            transfer(&format!("S Pho{control}ne: Declined"), "Phone"),
+            None
+        );
+        assert_eq!(
+            transfer(&format!("S Phone [##--] 1{control} MB / 4 MB"), "Phone"),
+            None
+        );
+    }
+}
 
 // Field 3 (state) and field 22 (start time) of /proc/pid/stat, split after the last ')' so a comm cannot shift them.
 // Sample input: "4242 (localsend) S 4100 4242 4100 0 -1 4194560 812 0 0 0 3 1 0 0 20 0 4 0 9876543 ..." -> ("S", 9876543).

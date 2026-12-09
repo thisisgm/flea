@@ -14,10 +14,12 @@ pub(super) fn peer(line: &str) -> Option<(&str, IpAddr)> {
         .strip_prefix("D ")?
         .strip_suffix(')')?
         .rsplit_once(" (")?;
-    let name = name.trim();
-    if name.contains("): Announced itself, but could not be reached") {
+    if name.chars().any(char::is_control)
+        || name.contains("): Announced itself, but could not be reached")
+    {
         return None;
     }
+    let name = name.trim();
     Some((name, ip(address)?)).filter(|(name, _)| !name.is_empty())
 }
 
@@ -108,6 +110,9 @@ fn without_url(text: &str) -> &str {
 // A headless send has one target, whose CLI alias may differ from the cached display name.
 // Sample input: "S GM: laptop: Declined" or "S GM: laptop [##--] 12.5 MB / 209.7 MB [ETA: 5s]".
 pub(super) fn transfer<'a>(line: &'a str, name: &str) -> Option<(&'a str, bool)> {
+    if line.chars().any(char::is_control) {
+        return None;
+    }
     let line = line.strip_prefix("S ")?;
     if let Some((_, moved)) = line
         .split(" [")

@@ -42,6 +42,7 @@ extern "C" {
 pub(super) fn local_ips() -> io::Result<HashSet<IpAddr>> {
     let mut list = ptr::null();
     let mut ips = HashSet::new();
+    // SAFETY: On success getifaddrs keeps the list and its aligned non-null sockaddrs valid until freeifaddrs; the family picks the matching C layout.
     unsafe {
         if getifaddrs(&mut list) != 0 {
             return Err(io::Error::last_os_error());

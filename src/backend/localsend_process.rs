@@ -30,6 +30,7 @@ pub(super) fn spawn(program: &str, default_port: u16, args: &[String]) -> io::Re
         .stderr(Stdio::piped())
         .process_group(0);
     let parent = std::process::id() as i32;
+    // SAFETY: The post-fork closure uses only the async-signal-safe prctl and getppid syscalls, with no allocations or locks.
     unsafe {
         command.pre_exec(move || {
             if prctl(PR_SET_PDEATHSIG, SIGKILL as usize, 0usize, 0usize, 0usize) < 0 {
@@ -53,8 +54,9 @@ struct Lines {
 
 impl Lines {
     fn finish_line(&mut self, emit: &mut impl FnMut(&str)) {
-        if !self.oversized && !self.pending.is_empty() {
-            emit(&strip_ansi(&String::from_utf8_lossy(&self.pending)));
+        let line = self.pending.strip_suffix(b"\r").unwrap_or(&self.pending);
+        if !self.oversized && !line.is_empty() && line.len() <= MAX_LINE {
+            emit(&strip_ansi(&String::from_utf8_lossy(line)));
         }
         self.pending.clear();
         self.oversized = false;
@@ -70,10 +72,11 @@ impl Lines {
                     return Ok(true);
                 }
                 Ok(count) => {
+                    // Allow one extra byte for the CR in a CRLF delimiter.
                     for &byte in &buffer[..count] {
-                        if matches!(byte, b'\n' | b'\r') {
+                        if byte == b'\n' {
                             self.finish_line(emit);
-                        } else if self.pending.len() == MAX_LINE {
+                        } else if self.pending.len() > MAX_LINE {
                             self.oversized = true;
                         } else {
                             self.pending.push(byte);
@@ -193,4 +196,40 @@ fn output_error(err: io::Error) -> String {
         "LocalSend output could not be read: {}.",
         crate::error::io_message(&err)
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Lines, MAX_LINE};
+
+    #[test]
+    fn crlf_trims_one_trailing_carriage_return() {
+        let mut input =
+            &b"\x1b[36mD\x1b[0m Phone (203.0.113.9)\r\nS Phone: Declined\r\r\nx\ry\ntail"[..];
+        let mut output = Vec::new();
+        assert!(Lines::default()
+            .drain(&mut input, &mut |line| output.push(line.to_owned()))
+            .unwrap());
+        assert_eq!(
+            output,
+            [
+                "D Phone (203.0.113.9)",
+                "S Phone: Declined\r",
+                "x\ry",
+                "tail"
+            ]
+        );
+    }
+
+    #[test]
+    fn crlf_keeps_the_payload_limit() {
+        let payload = "x".repeat(MAX_LINE);
+        let input = format!("{payload}\r\n{payload}x\r\n");
+        let mut output = Vec::new();
+        assert!(Lines::default()
+            .drain(&mut input.as_bytes(), &mut |line| output
+                .push(line.to_owned()))
+            .unwrap());
+        assert_eq!(output, [payload]);
+    }
 }
