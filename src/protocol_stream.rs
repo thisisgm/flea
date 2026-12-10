@@ -95,6 +95,7 @@ pub(crate) fn decode_envelope(line: &str) -> Result<ReplyEnvelope<'_>, String> {
     }
 }
 
+// Sample input: "path":"/files", with the cursor at the value.
 fn parse_root_field<'a>(
     line: &'a str,
     at: &mut usize,
@@ -289,6 +290,7 @@ fn finalize_rows(
     })
 }
 
+// Sample input: ["Folder","Text"].
 fn decode_kinds(line: &str, at: &mut usize, depth: usize) -> Result<Vec<String>, String> {
     let bytes = line.as_bytes();
     if bytes.get(*at) != Some(&b'[') {
@@ -315,6 +317,7 @@ fn decode_kinds(line: &str, at: &mut usize, depth: usize) -> Result<Vec<String>,
     }
 }
 
+// Sample input: [[11,512],[9,1]].
 fn decode_z(line: &str, at: &mut usize, depth: usize) -> Result<ZState, String> {
     let bytes = line.as_bytes();
     if bytes.get(*at) != Some(&b'[') {
@@ -349,6 +352,7 @@ fn decode_z(line: &str, at: &mut usize, depth: usize) -> Result<ZState, String> 
     }
 }
 
+// Sample input: [11,512].
 fn decode_z_pair(line: &str, at: &mut usize, depth: usize) -> Result<Option<(usize, u64)>, String> {
     let bytes = line.as_bytes();
     *at = skip_ws(bytes, *at + 1);

@@ -285,16 +285,13 @@ impl<'a> Worker<'a> {
         Ok(count != 0)
     }
 
-    fn garbled(&self, error: impl ToString) {
-        let _ = self
-            .output
-            .try_send(Event::Garbled(failure("window.backend_protocol", error)));
-    }
-
     fn line(&self, bytes: &[u8]) {
         let line = match std::str::from_utf8(bytes) {
             Ok(line) => line,
-            Err(error) => return self.garbled(error),
+            Err(error) => {
+                let _ = self.output.try_send(transport::garbled(error));
+                return;
+            }
         };
         // A roots line only feeds the eject check, so it is never parsed for an owner downstream.
         if self
@@ -305,10 +302,7 @@ impl<'a> Worker<'a> {
         {
             return;
         }
-        let parsed = match transport::parse_line(line) {
-            Ok(parsed) => parsed,
-            Err(error) => return self.garbled(error),
-        };
+        let parsed = transport::wire_line(line);
         // The folder fact lands before its listed event, so a menu built on that landing reads it.
         if let Some((folder, writable)) = parsed.listed_folder {
             self.folders
@@ -389,11 +383,8 @@ fn reap(mut child: Child, released: bool) -> io::Result<()> {
     Ok(())
 }
 
-// One reply line as the pane receives it; a line that is not protocol stays one bad line.
+// Return the event for one wire line, including a garbled reply on parse failure.
 #[cfg(test)]
 pub(super) fn wire_event(line: &str) -> Event {
-    match transport::parse(line) {
-        Ok(event) => event,
-        Err(error) => Event::Garbled(failure("window.backend_protocol", error)),
-    }
+    transport::wire_line(line).event
 }

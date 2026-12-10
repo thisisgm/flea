@@ -3,6 +3,9 @@
 use crate::jsondoc::MAX_DEPTH;
 use std::borrow::Cow;
 
+// An integer of up to 308 decimal digits fits in finite f64.
+const FINITE_DECIMAL_DIGITS: usize = 308;
+
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum NumVal {
     Unsigned(u64),
@@ -230,7 +233,7 @@ pub(crate) fn scan_number(text: &str, at: &mut usize) -> Result<NumVal, String> 
     ) {
         return Err(format!("a value that is not JSON at byte {}", start));
     }
-    if has_exp || (*at - start) > 308 {
+    if has_exp || (*at - start) > FINITE_DECIMAL_DIGITS {
         match text[start..*at].parse::<f64>() {
             Ok(n) if n.is_finite() => {}
             _ => return Err(format!("a value that is not JSON at byte {}", start)),
@@ -337,6 +340,7 @@ fn skip_array(text: &str, at: &mut usize, depth: usize) -> Result<(), String> {
     }
 }
 
+// Sample input: n after the backslash in \n.
 fn unescape_char(bytes: &[u8], at: &mut usize) -> Result<char, String> {
     let Some(&code) = bytes.get(*at) else {
         return Err(format!("an escape ran off the end at byte {}", *at));
@@ -357,6 +361,7 @@ fn unescape_char(bytes: &[u8], at: &mut usize) -> Result<char, String> {
     Ok(decoded)
 }
 
+// Sample input: D83D\uDE00 after the first \u.
 fn decode_u_escape(bytes: &[u8], at: &mut usize) -> Result<char, String> {
     let code = read_hex4(bytes, at)?;
     if (0xd800..=0xdbff).contains(&code)
@@ -375,6 +380,7 @@ fn decode_u_escape(bytes: &[u8], at: &mut usize) -> Result<char, String> {
     Ok(char::from_u32(code).unwrap_or(char::REPLACEMENT_CHARACTER))
 }
 
+// Sample input: 0041.
 fn read_hex4(bytes: &[u8], at: &mut usize) -> Result<u32, String> {
     let Some(quad) = bytes.get(*at..*at + 4) else {
         return Err(format!("a short \\u escape at byte {}", *at));

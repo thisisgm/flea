@@ -1,5 +1,5 @@
 //! Wire adapters keep the optional denied-directory mode and captured row numbering intact.
-use super::{Event, Failure, Located};
+use super::{failure, Event, Failure, Located};
 use crate::navigation::{folder_state::Order, Command, Listing};
 use crate::pane::requests::RowAction;
 use flea::{json::escape, jsondoc, protocol::parse_reply_envelope, protocol::Reply};
@@ -32,6 +32,18 @@ fn fallback_other(line: &str, kind: &str) -> Event {
 
 pub(super) fn parse(line: &str) -> Result<Event, String> {
     parse_line(line).map(|parsed| parsed.event)
+}
+
+pub(super) fn garbled(error: impl ToString) -> Event {
+    Event::Garbled(failure("window.backend_protocol", error))
+}
+
+pub(super) fn wire_line(line: &str) -> ParsedLine {
+    parse_line(line).unwrap_or_else(|error| ParsedLine {
+        event: garbled(error),
+        listed_folder: None,
+        reload_changed: None,
+    })
 }
 
 // Sample input: {"t":"listed","path":"/files","n":4,"w":false,"gen":2,"changed":1}
@@ -68,10 +80,10 @@ pub(super) fn parse_line(line: &str) -> Result<ParsedLine, String> {
                 "trashbrowse" | "trashthumbed" | "trashdeletestarted" => {
                     Event::TrashLine(line.to_owned())
                 }
-                "fsinfo" | "dirsized" | "peeked" | "jumped" | "changed" | "paths" | "located" => {
-                    other(line)?.unwrap_or_else(|| fallback_other(line, kind))
-                }
-                _ => fallback_other(line, kind),
+                _ => match OTHER_TYPED_KINDS.iter().find(|(name, _)| *name == kind) {
+                    Some((_, route)) => other(line, *route)?,
+                    None => fallback_other(line, kind),
+                },
             };
             Ok(ParsedLine {
                 event,
@@ -108,15 +120,6 @@ pub(super) fn parse_line(line: &str) -> Result<ParsedLine, String> {
     }
 }
 
-// The changed count a wantChanged re-list carries on its listed line.
-#[cfg(test)]
-pub(super) fn reload_changed(event: &Event, line: &str) -> Option<usize> {
-    match event {
-        Event::Reply(Reply::Listed { .. }) => parse_line(line).ok()?.reload_changed,
-        _ => None,
-    }
-}
-
 pub(super) fn write_rows(
     output: &mut impl Write,
     command: &str,
@@ -137,69 +140,64 @@ pub(super) fn write_rows(
     output.flush()
 }
 
+#[derive(Clone, Copy)]
+enum OtherKind {
+    Filesystem,
+    DirectorySize,
+    Peek,
+    Jump,
+    Changed,
+    Paths,
+    Located,
+}
+
+const OTHER_TYPED_KINDS: &[(&str, OtherKind)] = &[
+    ("fsinfo", OtherKind::Filesystem),
+    ("dirsized", OtherKind::DirectorySize),
+    ("peeked", OtherKind::Peek),
+    ("jumped", OtherKind::Jump),
+    ("changed", OtherKind::Changed),
+    ("paths", OtherKind::Paths),
+    ("located", OtherKind::Located),
+];
+
 // Unsolicited and pathed replies the listing parser has no variant for.
-pub(super) fn other(line: &str) -> Result<Option<Event>, String> {
+fn other(line: &str, kind: OtherKind) -> Result<Event, String> {
     let document = jsondoc::parse(line)?;
-    // A figures-bearing fsinfo is a status fact even without a class; class-only lines go to sizes.
-    if document.get("t").and_then(jsondoc::Json::as_str) == Some("fsinfo")
-        && (document.get("fs").is_some() || document.get("free").is_some())
-    {
-        let facts = super::status::Filesystem::parse(&document)?;
-        let reply = match document.get("class") {
-            Some(class) => Event::FilesystemDetails {
-                facts,
-                class: class
-                    .as_str()
-                    .map(str::to_owned)
-                    .ok_or("class must be a string")?,
-            },
-            None => Event::Filesystem(facts),
-        };
-        return Ok(Some(match document.get("system") {
-            Some(system) => Event::FilesystemSystem {
-                system: system.as_bool().ok_or("system must be a boolean")?,
-                reply: Box::new(reply),
-            },
-            None => reply,
-        }));
-    }
-    if let Some(reply) = crate::list::sizes::parse(&document)? {
-        return Ok(Some(match reply {
-            crate::list::sizes::Reply::Filesystem { class, .. }
-                if document.get("fs").is_some() || document.get("free").is_some() =>
-            {
-                Event::FilesystemDetails {
-                    facts: super::status::Filesystem::parse(&document)?,
-                    class,
-                }
-            }
-            reply => Event::ListDetails(reply),
-        }));
-    }
-    // Preserve every peek field for the path-to-Columns claim chain in Shell::receive.
-    if document.get("t").and_then(jsondoc::Json::as_str) == Some("peeked") {
-        return Ok(Some(Event::Peeked(document)));
-    }
-    if let Some(answer) = crate::path::answer(&document) {
-        return Ok(Some(Event::Path(answer)));
-    }
-    let text = |key| match document.get(key) {
-        Some(jsondoc::Json::Str(value)) => Ok(value.clone()),
-        _ => Err(format!("{key} must be a string")),
-    };
-    let number = |value: Option<&jsondoc::Json>| match value {
-        Some(jsondoc::Json::Num(value)) => value.parse::<i64>().ok(),
-        _ => None,
-    };
-    Ok(match document.get("t") {
-        Some(jsondoc::Json::Str(kind)) if kind == "fsinfo" => Some(Event::Filesystem(
-            super::status::Filesystem::parse(&document)?,
-        )),
-        Some(jsondoc::Json::Str(kind)) if kind == "peeked" => Some(Event::Peeked(document)),
-        Some(jsondoc::Json::Str(kind)) if kind == "changed" => Some(Event::Changed {
-            path: text("path")?,
+    match kind {
+        // A figures-bearing fsinfo is a status fact even without a class.
+        OtherKind::Filesystem if document.get("fs").is_some() || document.get("free").is_some() => {
+            let facts = super::status::Filesystem::parse(&document)?;
+            let reply = match document.get("class") {
+                Some(class) => Event::FilesystemDetails {
+                    facts,
+                    class: class
+                        .as_str()
+                        .map(str::to_owned)
+                        .ok_or("class must be a string")?,
+                },
+                None => Event::Filesystem(facts),
+            };
+            Ok(match document.get("system") {
+                Some(system) => Event::FilesystemSystem {
+                    system: system.as_bool().ok_or("system must be a boolean")?,
+                    reply: Box::new(reply),
+                },
+                None => reply,
+            })
+        }
+        OtherKind::Filesystem | OtherKind::DirectorySize => crate::list::sizes::parse(&document)?
+            .map(Event::ListDetails)
+            .ok_or_else(|| "list details answer is malformed".into()),
+        // Preserve every peek field for the path-to-Columns claim chain in Shell::receive.
+        OtherKind::Peek => Ok(Event::Peeked(document)),
+        OtherKind::Jump => crate::path::answer(&document)
+            .map(Event::Path)
+            .ok_or_else(|| "path answer is malformed".into()),
+        OtherKind::Changed => Ok(Event::Changed {
+            path: other_text(&document, "path")?,
         }),
-        Some(jsondoc::Json::Str(kind)) if kind == "paths" => Some(Event::Paths(
+        OtherKind::Paths => Ok(Event::Paths(
             document
                 .get("paths")
                 .and_then(jsondoc::Json::as_array)
@@ -212,32 +210,41 @@ pub(super) fn other(line: &str) -> Result<Option<Event>, String> {
                 })
                 .collect::<Result<_, _>>()?,
         )),
-        Some(jsondoc::Json::Str(kind)) if kind == "located" => {
-            let matches = match document.get("matches").and_then(jsondoc::Json::as_array) {
-                Some(found) => found
-                    .iter()
-                    .filter_map(|found| {
-                        let index = usize::try_from(number(found.get("index"))?).ok()?;
-                        Some((found.get("path")?.as_str()?.to_owned(), index))
-                    })
-                    .collect(),
-                None => Vec::new(),
-            };
-            Some(Event::Located(Located {
-                directory: text("directory")?,
-                path: text("path").unwrap_or_default(),
-                index: number(document.get("index")).unwrap_or(-1),
-                id: number(document.get("id")).and_then(|id| u64::try_from(id).ok()),
-                transfer: number(document.get("transferId")).unwrap_or(0),
-                ok: document.get("ok").and_then(jsondoc::Json::as_bool) != Some(false),
-                matches,
-            }))
-        }
-        Some(jsondoc::Json::Str(kind)) if kind == "peeked" || kind == "jumped" => Some(
-            Event::Path(crate::path::answer(&document).ok_or("path answer is malformed")?),
-        ),
+        OtherKind::Located => located(&document),
+    }
+}
+
+fn other_text(document: &jsondoc::Json, key: &str) -> Result<String, String> {
+    match document.get(key) {
+        Some(jsondoc::Json::Str(value)) => Ok(value.clone()),
+        _ => Err(format!("{key} must be a string")),
+    }
+}
+
+fn located(document: &jsondoc::Json) -> Result<Event, String> {
+    let number = |value: Option<&jsondoc::Json>| match value {
+        Some(jsondoc::Json::Num(value)) => value.parse::<i64>().ok(),
         _ => None,
-    })
+    };
+    let matches = match document.get("matches").and_then(jsondoc::Json::as_array) {
+        Some(found) => found
+            .iter()
+            .filter_map(|found| {
+                let index = usize::try_from(number(found.get("index"))?).ok()?;
+                Some((found.get("path")?.as_str()?.to_owned(), index))
+            })
+            .collect(),
+        None => Vec::new(),
+    };
+    Ok(Event::Located(Located {
+        directory: other_text(document, "directory")?,
+        path: other_text(document, "path").unwrap_or_default(),
+        index: number(document.get("index")).unwrap_or(-1),
+        id: number(document.get("id")).and_then(|id| u64::try_from(id).ok()),
+        transfer: number(document.get("transferId")).unwrap_or(0),
+        ok: document.get("ok").and_then(jsondoc::Json::as_bool) != Some(false),
+        matches,
+    }))
 }
 
 fn order_fields(

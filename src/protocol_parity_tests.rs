@@ -234,21 +234,6 @@ fn parity_handles_unicode_escapes_surrogates_and_escaped_keys() {
 
 #[test]
 fn parity_covers_number_boundaries_and_invalid_json() {
-    let deep_ok = format!(
-        r#"{{"t":"listed","path":"/p","n":1,"x":{}{}}}"#,
-        "[".repeat(MAX_DEPTH - 2),
-        "]".repeat(MAX_DEPTH - 2)
-    );
-    let deep_bad = format!(
-        r#"{{"t":"listed","path":"/p","n":1,"x":{}{}}}"#,
-        "[".repeat(MAX_DEPTH),
-        "]".repeat(MAX_DEPTH)
-    );
-    let row_deep_bad = format!(
-        r#"{{"t":"rows","start":0,"listing":1,"rows":[{{"n":"a","d":false,"s":0,"m":0,"p":0,"i":"f","u":{}{}}}]}}"#,
-        "[".repeat(MAX_DEPTH - 2),
-        "]".repeat(MAX_DEPTH - 2)
-    );
     for line in [
         r#"{"t":"rows","start":0,"listing":1,"rows":[{"n":"a","d":false,"s":0,"m":-0,"p":0,"i":"f"}]}"#,
         r#"{"t":"rows","start":0,"listing":1,"rows":[{"n":"a","d":false,"s":-0,"m":0,"p":0,"i":"f"}]}"#,
@@ -282,11 +267,37 @@ fn parity_covers_number_boundaries_and_invalid_json() {
         r#"true"#,
         r#"{}"#,
         r#""#,
-        deep_ok.as_str(),
-        deep_bad.as_str(),
-        row_deep_bad.as_str(),
     ] {
         assert_parity(line);
+    }
+}
+
+#[test]
+fn parity_enforces_the_exact_depth_limit_for_unknown_values() {
+    let nested = |arrays| format!("{}{}", "[".repeat(arrays), "]".repeat(arrays));
+    let root = |depth| {
+        let value = nested(depth);
+        format!(r#"{{"t":"listed","path":"/p","n":1,"x":{value}}}"#)
+    };
+    let row = |depth| {
+        // The root object, rows array and row object have depths 0, 1 and 2.
+        let value = nested(depth - 2);
+        format!(
+            r#"{{"t":"rows","start":0,"listing":1,"rows":[{{"n":"a","d":false,"s":0,"m":0,"p":0,"i":"f","u":{value}}}]}}"#
+        )
+    };
+    let deep_ok = root(MAX_DEPTH - 1);
+    let deep_bad = root(MAX_DEPTH);
+    let row_deep_ok = row(MAX_DEPTH - 1);
+    let row_deep_bad = row(MAX_DEPTH);
+    for (line, accepted) in [
+        (deep_ok, true),
+        (deep_bad, false),
+        (row_deep_ok, true),
+        (row_deep_bad, false),
+    ] {
+        assert_parity(&line);
+        assert_eq!(parse_reply_envelope(&line).is_ok(), accepted, "{line}");
     }
 }
 

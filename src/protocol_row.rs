@@ -120,6 +120,13 @@ impl RowBuilder {
     }
 }
 
+// Estimate initial capacity from a typical serialized row size.
+const ESTIMATED_ROW_BYTES: usize = 140;
+// Give small nonempty replies a few slots without an immediate growth.
+const MIN_ROW_CAPACITY: usize = 4;
+// Bound speculative allocation when the remaining wire data is large.
+const MAX_ROW_CAPACITY: usize = 512;
+
 // Sample input: [{"n":"a.txt","d":false,"s":12,"m":0,"p":33188,"i":"text-plain","k":0}]
 pub(crate) fn decode_rows(line: &str, at: &mut usize, depth: usize) -> Result<RowsState, String> {
     let bytes = line.as_bytes();
@@ -132,7 +139,8 @@ pub(crate) fn decode_rows(line: &str, at: &mut usize, depth: usize) -> Result<Ro
         *at += 1;
         return Ok(RowsState::Decoded(Vec::new(), Vec::new()));
     }
-    let cap = (bytes.len().saturating_sub(*at) / 140).clamp(4, 512);
+    let cap = (bytes.len().saturating_sub(*at) / ESTIMATED_ROW_BYTES)
+        .clamp(MIN_ROW_CAPACITY, MAX_ROW_CAPACITY);
     let mut rows = Vec::with_capacity(cap);
     let mut kind_indices = Vec::with_capacity(cap);
     let mut row_err: Option<String> = None;
@@ -224,6 +232,7 @@ fn decode_row(
     }
 }
 
+// Sample input: ["Red","Blue"].
 fn decode_tags(line: &str, at: &mut usize, depth: usize) -> Result<Field<Vec<String>>, String> {
     let bytes = line.as_bytes();
     if bytes.get(*at) != Some(&b'[') {
