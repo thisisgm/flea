@@ -5,10 +5,14 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import sys
 import tempfile
 import unittest
 
 TOOLS = Path(__file__).resolve().parent
+if str(TOOLS) not in sys.path:
+    sys.path.insert(0, str(TOOLS))
+import flea_bench_observer as obs  # noqa: E402
 BENCH = TOOLS / "flea-field-bench"
 RUN_ONE_FUNCTIONS = (
     "pss_kb",
@@ -280,6 +284,62 @@ class RunOneContractTests(unittest.TestCase):
         fields = run.stdout.strip().split(",")
         self.assertEqual(fields[SETTLED_COLUMN], "-1")
         self.assertIn("WARNING: tree PSS observer exited", run.stderr)
+
+    def test_run_one_tui_counts_worker_in_moved_kitty_scope(self):
+        worker = subprocess.Popen(["sleep", "30"])
+        try:
+            kitty_cg = self.root / "kitty-scope"
+            kitty_cg.mkdir()
+            (kitty_cg / "cgroup.procs").write_text(f"{os.getpid()}\n{worker.pid}\n", encoding="ascii")
+            (kitty_cg / "cpu.stat").write_text("usage_usec 1000000\n", encoding="ascii")
+            obs_json = self.keys_dir / "flea-tui-run1.observer.json"
+            stubs = (
+                f'ENTRANT_FAKE={os.getpid()}\n'
+                + 'MOVED=0\n'
+                + f'entrant_cg() {{ if [ "$MOVED" -eq 0 ]; then ENTRANT_CG=$RUN_CG; else ENTRANT_CG="{kitty_cg}"; fi; return 0; }}\n'
+                + 'POLL_N=0\n'
+                + 'sleep() { command sleep 0.06; }\n'
+                + 'cpu_ticks() { POLL_N=$(( POLL_N + 1 )); if [ "$POLL_N" -ge 2 ]; then MOVED=1; fi; CPU_TICKS=$(( POLL_N < 5 ? POLL_N * 5 : 25 )); CPU_TREE_TICKS=$CPU_TICKS; return 0; }\n'
+            )
+            run = self.run_harness(
+                stubs, 'run_one flea-tui tui flea.class flea "" "" "" :', env_extra={"FLEA_BENCH_OBSERVE_TREE_PSS": "1"}
+            )
+            self.assertEqual(run.returncode, 0, run.stderr)
+            data = json.loads(obs_json.read_text(encoding="ascii"))
+            self.assertEqual(data["eligibility"], "eligible")
+            self.assertGreater(data["peak_helper_pss_kb"], 0)
+            self.assertGreater(data["peak_tree_pss_kb"], data["peak_main_pss_kb"])
+        finally:
+            worker.terminate()
+            worker.wait()
+
+    def test_observer_reused_pid_and_symlink_safe_atomic_write(self):
+        self.write_proc(100, smaps_text(LIVE_MAIN_PSS), comm="main")
+        (self.cgroup / "cgroup.procs").write_text("100\n200\n", encoding="ascii")
+        out = self.root / "out.json"
+        sentinel = self.root / "sentinel.txt"
+        sentinel.write_text("KEEP", encoding="ascii")
+        pred_link = out.with_name(f".{out.name}.{os.getpid()}.tmp")
+        os.symlink(sentinel, pred_link)
+        tick = {"n": 0}
+        real_sleep = obs.time.sleep
+
+        def revive_on_tick(_sec):
+            tick["n"] += 1
+            if tick["n"] == 1:
+                self.write_proc(200, smaps_text(LIVE_HELPER_PSS), comm="reused")
+
+        obs.time.sleep = revive_on_tick
+        try:
+            res = obs.observe_cgroup(self.cgroup, 100, out, interval_ms=1, proc_root=self.proc, max_samples=2)
+        finally:
+            obs.time.sleep = real_sleep
+        self.assertEqual(res["eligibility"], "eligible")
+        self.assertEqual(res["transient_exit_pids"], [200])
+        self.assertEqual(res["peak_helper_pss_kb"], LIVE_HELPER_PSS)
+        self.assertEqual(res["peak_tree_pss_kb"], LIVE_MAIN_PSS + LIVE_HELPER_PSS)
+        self.assertEqual(sentinel.read_text(encoding="ascii"), "KEEP")
+        self.assertEqual(json.loads(out.read_text(encoding="ascii"))["peak_helper_pss_kb"], LIVE_HELPER_PSS)
 
     def test_engine_memory_sample_tolerates_gone_and_fails_on_error(self):
         code = extract_functions(BENCH, ("pss_kb", "engine_memory_sample"))

@@ -1560,23 +1560,39 @@ run_one() {
   entrant_cg "$pid" "$kind" \
     || fail "$id pid $pid is not in its control group $RUN_CG, so its CPU column would count nothing"
 
-  local obs_stop="" obs_extra="" obs_json="" obs_line="" obs_rc=0 obs_last_helper="" obs_next_helper="" obs_interval_ms=100
+  local obs_stop="" obs_extra="" obs_cgroups="" obs_json="" obs_line="" obs_rc=0 obs_last_helper="" obs_next_helper="" obs_last_cg="" obs_interval_ms=100
   OBS_PID=""
   if [ "${FLEA_BENCH_OBSERVE_TREE_PSS:-0}" = 1 ]; then
     [ -r "$RUN_CG/cgroup.procs" ] || fail "tree PSS observer enabled but $RUN_CG/cgroup.procs is unreadable"
     [ -f "$HARNESS_DIR/flea_bench_observer.py" ] || fail "tree PSS observer enabled but $HARNESS_DIR/flea_bench_observer.py is missing"
     obs_stop="$TUI_CONF/obs-stop-$id-$RUN_INDEX-$RERUN_N"
     obs_extra="$TUI_CONF/obs-extra-$id-$RUN_INDEX-$RERUN_N"
+    obs_cgroups="$TUI_CONF/obs-cgroups-$id-$RUN_INDEX-$RERUN_N"
     obs_json="$KEYS_DIR/$id-run$RUN_INDEX.observer.json"
-    rm -f -- "$obs_stop" "$obs_extra" "$obs_json" "$obs_json.log"
+    rm -f -- "$obs_stop" "$obs_extra" "$obs_cgroups" "$obs_json" "$obs_json.log"
+    if [ "$ENTRANT_CG" != "$RUN_CG" ]; then
+      printf '%s\n' "$ENTRANT_CG" > "$obs_cgroups" 2>/dev/null || true
+      obs_last_cg=$ENTRANT_CG
+    fi
     PYTHONDONTWRITEBYTECODE=1 LC_ALL=C.UTF-8 LANGUAGE= python3 -B "$HARNESS_DIR/flea_bench_observer.py" observe \
       --cgroup "$RUN_CG" --main-pid "$pid" --output "$obs_json" --stop-file "$obs_stop" \
-      --extra-pid-file "$obs_extra" --interval-ms "$obs_interval_ms" > "$obs_json.log" 2>&1 &
+      --extra-pid-file "$obs_extra" --extra-cgroup-file "$obs_cgroups" --interval-ms "$obs_interval_ms" > "$obs_json.log" 2>&1 &
     OBS_PID=$!
   fi
 
   while :; do
     if ! settle_ticks "$pid"; then break; fi
+    if [ "$kind" = tui ] && [ "$ENTRANT_CG" = "$RUN_CG" ]; then
+      entrant_cg "$pid" "$kind" 2>/dev/null || true
+    fi
+    if [ -n "$obs_cgroups" ] && [ "$ENTRANT_CG" != "$obs_last_cg" ]; then
+      if [ "$ENTRANT_CG" != "$RUN_CG" ]; then
+        printf '%s\n' "$ENTRANT_CG" > "$obs_cgroups" 2>/dev/null || true
+      else
+        : > "$obs_cgroups" 2>/dev/null || true
+      fi
+      obs_last_cg=$ENTRANT_CG
+    fi
     if [ -n "$obs_extra" ]; then
       obs_next_helper=""
       [ "$HELPER_SIDE" = outside ] && obs_next_helper=$HELPER_PID
@@ -1722,7 +1738,7 @@ run_one() {
       obs_line=$(head -1 "$obs_json.log")
       printf '%s id=%s run=%s helper_transient_exits=%s\n' "$obs_line" "$id" "$RUN_INDEX" "$helper_transient_exits" >&2
     fi
-    rm -f -- "$obs_stop" "$obs_extra"
+    rm -f -- "$obs_stop" "$obs_extra" "$obs_cgroups"
     if [ "$obs_rc" -ne 0 ]; then
       if [ -r "$obs_json" ] && LC_ALL=C.UTF-8 LANGUAGE= grep -q 'PermissionError:' "$obs_json" 2>/dev/null; then
         fail "tree PSS observer permission error for $id run $RUN_INDEX ($obs_json, log $obs_json.log)"

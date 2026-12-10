@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import signal
 import sys
+import tempfile
 import time
 
 DEAD_STATES = frozenset(("Z", "X", "x"))
@@ -32,15 +33,12 @@ class MainProcessUnavailableError(ObserverError):
 # Sample input: "55a0-7fff ---p 0 0:0 0 [rollup]\nPss: 342220 kB\nPss_Anon: 12000 kB\nPrivate_Clean: 100 kB\nPrivate_Dirty: 11900 kB\n"
 def parse_smaps_rollup(text):
     """Parse Pss, Pss_Anon, and USS in KiB from /proc/<pid>/smaps_rollup text."""
-    pss = None
-    pss_anon = 0
-    private_clean = 0
-    private_dirty = 0
+    vals = {"Pss": None, "Pss_Anon": 0, "Private_Clean": 0, "Private_Dirty": 0}
     for line in text.splitlines():
         if ":" not in line:
             continue
         key, raw = line.split(":", 1)
-        if key not in ("Pss", "Pss_Anon", "Private_Clean", "Private_Dirty"):
+        if key not in vals:
             continue
         parts = raw.split()
         if len(parts) < SMAPS_VALUE_PARTS or parts[1] != "kB":
@@ -51,21 +49,10 @@ def parse_smaps_rollup(text):
             raise ValueError(f"non-integer smaps_rollup value for {key}: {line!r}") from err
         if value < 0:
             raise ValueError(f"negative smaps_rollup value for {key}: {value}")
-        if key == "Pss":
-            pss = value
-        elif key == "Pss_Anon":
-            pss_anon = value
-        elif key == "Private_Clean":
-            private_clean = value
-        elif key == "Private_Dirty":
-            private_dirty = value
-    if pss is None:
+        vals[key] = value
+    if vals["Pss"] is None:
         raise ValueError("smaps_rollup missing Pss field")
-    return {
-        "pss_kb": pss,
-        "pss_anon_kb": pss_anon,
-        "uss_kb": private_clean + private_dirty,
-    }
+    return {"pss_kb": vals["Pss"], "pss_anon_kb": vals["Pss_Anon"], "uss_kb": vals["Private_Clean"] + vals["Private_Dirty"]}
 
 
 # Sample input: cgroup.procs "100\n200\n", one positive decimal PID per line.
@@ -75,12 +62,7 @@ def read_cgroup_procs(cgroup_dir):
     if not root.exists():
         raise FileNotFoundError(f"cgroup directory does not exist: {root}")
     root_procs = root / "cgroup.procs"
-    paths = [root_procs]
-    seen_paths = {root_procs}
-    for nested in sorted(root.rglob("cgroup.procs")):
-        if nested not in seen_paths:
-            seen_paths.add(nested)
-            paths.append(nested)
+    paths = [root_procs] + [p for p in sorted(root.rglob("cgroup.procs")) if p != root_procs]
     pids = set()
     for path in paths:
         try:
@@ -110,8 +92,6 @@ def read_cgroup_memory_peak_kb(cgroup_dir):
         raw = peak_path.read_text(encoding="ascii").strip()
     except FileNotFoundError:
         return None
-    except PermissionError:
-        raise
     if not raw or raw == "max":
         return None
     try:
@@ -146,15 +126,47 @@ def _read_pid_smaps(pid, proc_root):
     return raw, parse_smaps_rollup(raw)
 
 
+# Sample input: extra cgroup file "/sys/fs/cgroup/.../kitty-1-2.scope\n", one path per line.
+def _read_extra_cgroups(extra_cgroup_dirs, extra_cgroup_file):
+    """Combine explicit extra cgroup directories with non-empty lines from extra_cgroup_file."""
+    dirs = [Path(path) for path in extra_cgroup_dirs if path]
+    if extra_cgroup_file:
+        try:
+            dirs.extend(Path(line.strip()) for line in Path(extra_cgroup_file).read_text(encoding="ascii").splitlines() if line.strip())
+        except FileNotFoundError:
+            pass
+    return list(dict.fromkeys(dirs))
+
+
+def _write_json_atomic(output_path, payload):
+    """Atomically write JSON via an exclusive random temp file in the target directory."""
+    out = Path(output_path)
+    fd_path = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w", encoding="ascii", dir=out.parent, prefix=f".{out.name}.", suffix=".tmp", delete=False
+        ) as handle:
+            fd_path = handle.name
+            handle.write(json.dumps(payload, indent=2, sort_keys=True) + "\n")
+        os.replace(fd_path, out)
+        fd_path = None
+    finally:
+        if fd_path is not None:
+            try:
+                os.unlink(fd_path)
+            except OSError:
+                pass
+
+
 def sample_tree_pss(
     cgroup_dir,
     main_pid,
     proc_root="/proc",
     extra_pids=(),
     max_retries=DEFAULT_MAX_RETRIES,
-    ignore_pids=(),
+    extra_cgroup_dirs=(),
 ):
-    """Sample simultaneous live process-tree PSS across a delegated cgroup."""
+    """Sample simultaneous live process-tree PSS across primary and extra cgroups."""
     main_pid = int(main_pid)
     if main_pid <= 0:
         raise ValueError(f"main_pid must be positive, got {main_pid}")
@@ -162,23 +174,28 @@ def sample_tree_pss(
         raise ValueError(f"max_retries must be non-negative, got {max_retries}")
     proc_path = Path(proc_root)
     cgroup_path = Path(cgroup_dir)
+    extra_cgroups = [path for path in (Path(d) for d in extra_cgroup_dirs) if str(path) != str(cgroup_path)]
     extra = {int(pid) for pid in extra_pids if int(pid) > 0}
-    seen_exited = {int(pid) for pid in ignore_pids if int(pid) > 0 and int(pid) != main_pid}
+    seen_exited = set()
     transient_exit_pids = []
     retries = 0
 
     for attempt in range(max_retries + 1):
-        cgroup_pids = read_cgroup_procs(cgroup_path)
-        candidate_pids = sorted(set(cgroup_pids) | extra | {main_pid})
+        cgroup_pids_set = set(read_cgroup_procs(cgroup_path))
+        for extra_cg in extra_cgroups:
+            try:
+                cgroup_pids_set.update(read_cgroup_procs(extra_cg))
+            except FileNotFoundError:
+                continue
+        cgroup_pids = sorted(cgroup_pids_set)
+        candidate_pids = sorted(cgroup_pids_set | extra | {main_pid})
 
         try:
             _, main_metrics = _read_pid_smaps(main_pid, proc_path)
         except PermissionError:
             raise
         except (FileNotFoundError, ProcessLookupError, ValueError) as err:
-            raise MainProcessUnavailableError(
-                f"main process {main_pid} PSS unavailable: {err}"
-            ) from err
+            raise MainProcessUnavailableError(f"main process {main_pid} PSS unavailable: {err}") from err
 
         metrics_by_pid = {main_pid: main_metrics}
         attempt_exited = []
@@ -203,9 +220,7 @@ def sample_tree_pss(
                     seen_exited.add(child_pid)
                     transient_exit_pids.append(child_pid)
                     continue
-                raise ObserverError(
-                    f"child process {child_pid} smaps_rollup invalid: {err}"
-                ) from err
+                raise ObserverError(f"child process {child_pid} smaps_rollup invalid: {err}") from err
             metrics_by_pid[child_pid] = child_metrics
 
         if attempt_exited and attempt < max_retries:
@@ -213,7 +228,8 @@ def sample_tree_pss(
             continue
         break
 
-    memory_peak_kb = read_cgroup_memory_peak_kb(cgroup_path)
+    peaks = [val for val in (read_cgroup_memory_peak_kb(cg) for cg in [cgroup_path, *extra_cgroups]) if val is not None]
+    memory_peak_kb = sum(peaks) if peaks else None
     pss_by_pid = {pid: metrics["pss_kb"] for pid, metrics in metrics_by_pid.items()}
     main_pss_kb = pss_by_pid[main_pid]
     tree_pss_kb = sum(pss_by_pid.values())
@@ -226,8 +242,8 @@ def sample_tree_pss(
         "main_pss_kb": main_pss_kb,
         "helper_pss_kb": tree_pss_kb - main_pss_kb,
         "tree_pss_kb": tree_pss_kb,
-        "tree_anon_kb": sum(metrics["pss_anon_kb"] for metrics in metrics_by_pid.values()),
-        "tree_uss_kb": sum(metrics["uss_kb"] for metrics in metrics_by_pid.values()),
+        "tree_anon_kb": sum(m["pss_anon_kb"] for m in metrics_by_pid.values()),
+        "tree_uss_kb": sum(m["uss_kb"] for m in metrics_by_pid.values()),
         "memory_peak_kb": memory_peak_kb,
         "transient_exits": len(transient_exit_pids),
         "transient_exit_pids": transient_exit_pids,
@@ -250,15 +266,9 @@ def _read_extra_pids(extra_pids, extra_pid_file):
 
 
 def observe_cgroup(
-    cgroup_dir,
-    main_pid,
-    output_path,
-    stop_file=None,
-    interval_ms=DEFAULT_INTERVAL_MS,
-    proc_root="/proc",
-    extra_pids=(),
-    extra_pid_file=None,
-    max_samples=DEFAULT_MAX_SAMPLES,
+    cgroup_dir, main_pid, output_path, stop_file=None, interval_ms=DEFAULT_INTERVAL_MS,
+    proc_root="/proc", extra_pids=(), extra_pid_file=None, max_samples=DEFAULT_MAX_SAMPLES,
+    extra_cgroup_dirs=(), extra_cgroup_file=None,
 ):
     """Poll simultaneous process-tree PSS until stop_file appears or signal arrives."""
     stop_requested = False
@@ -271,35 +281,36 @@ def observe_cgroup(
     prev_int = signal.signal(signal.SIGINT, _handle_stop)
     peak = dict(tree=0, main=0, helper=0, anon=0, uss=0)
     cgroup_memory_peak_kb = None
-    known_exited = set()
+    exited_pids = set()
+    dead_extra_pids = set()
     sample_count = 0
     errors = []
+    last_extra_cgroups = []
 
     try:
         while True:
             try:
-                live_extra = [
-                    pid for pid in _read_extra_pids(extra_pids, extra_pid_file)
-                    if pid not in known_exited
-                ]
+                live_extra = [pid for pid in _read_extra_pids(extra_pids, extra_pid_file) if pid not in dead_extra_pids]
+                last_extra_cgroups = _read_extra_cgroups(extra_cgroup_dirs, extra_cgroup_file)
                 sample = sample_tree_pss(
-                    cgroup_dir,
-                    main_pid,
-                    proc_root=proc_root,
-                    extra_pids=live_extra,
-                    ignore_pids=known_exited,
+                    cgroup_dir, main_pid, proc_root=proc_root, extra_pids=live_extra,
+                    extra_cgroup_dirs=last_extra_cgroups,
                 )
             except (MainProcessUnavailableError, PermissionError, ObserverError, OSError, ValueError) as err:
                 errors.append(f"{type(err).__name__}: {err}")
                 break
             sample_count += 1
-            known_exited.update(sample["transient_exit_pids"])
+            dead_extra_pids.difference_update(sample["live_pids"])
+            cg_set = set(sample["cgroup_pids"])
+            for pid in sample["transient_exit_pids"]:
+                exited_pids.add(pid)
+                if pid not in cg_set:
+                    dead_extra_pids.add(pid)
             if sample["tree_pss_kb"] >= peak["tree"]:
-                peak["tree"] = sample["tree_pss_kb"]
-                peak["main"] = sample["main_pss_kb"]
-                peak["helper"] = sample["helper_pss_kb"]
-                peak["anon"] = sample["tree_anon_kb"]
-                peak["uss"] = sample["tree_uss_kb"]
+                peak.update(
+                    tree=sample["tree_pss_kb"], main=sample["main_pss_kb"], helper=sample["helper_pss_kb"],
+                    anon=sample["tree_anon_kb"], uss=sample["tree_uss_kb"],
+                )
             memory_peak = sample["memory_peak_kb"]
             if memory_peak is not None and (cgroup_memory_peak_kb is None or memory_peak > cgroup_memory_peak_kb):
                 cgroup_memory_peak_kb = memory_peak
@@ -315,9 +326,10 @@ def observe_cgroup(
         signal.signal(signal.SIGINT, prev_int)
 
     try:
-        final_peak = read_cgroup_memory_peak_kb(cgroup_dir)
-        if final_peak is not None and (cgroup_memory_peak_kb is None or final_peak > cgroup_memory_peak_kb):
-            cgroup_memory_peak_kb = final_peak
+        cg_list = [Path(cgroup_dir)] + [p for p in last_extra_cgroups if str(p) != str(Path(cgroup_dir))]
+        peaks = [val for val in (read_cgroup_memory_peak_kb(p) for p in cg_list) if val is not None]
+        if peaks and (cgroup_memory_peak_kb is None or sum(peaks) > cgroup_memory_peak_kb):
+            cgroup_memory_peak_kb = sum(peaks)
     except (OSError, ValueError):
         pass
 
@@ -331,16 +343,13 @@ def observe_cgroup(
         "peak_tree_anon_kb": peak["anon"],
         "peak_tree_uss_kb": peak["uss"],
         "cgroup_memory_peak_kb": cgroup_memory_peak_kb,
-        "total_transient_exits": len(known_exited),
-        "transient_exit_pids": sorted(known_exited),
+        "total_transient_exits": len(exited_pids),
+        "transient_exit_pids": sorted(exited_pids),
         "eligibility": "eligible" if (sample_count > 0 and not errors) else "failed",
         "errors": errors,
     }
     if output_path:
-        out = Path(output_path)
-        tmp = out.with_name(f".{out.name}.{os.getpid()}.tmp")
-        tmp.write_text(json.dumps(result, indent=2, sort_keys=True) + "\n", encoding="ascii")
-        tmp.replace(out)
+        _write_json_atomic(output_path, result)
     return result
 
 
@@ -348,7 +357,6 @@ def main(argv=None):
     """Run the observe CLI subcommand and emit a one-line TREE_PSS summary."""
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
-
     observe_parser = sub.add_parser("observe")
     observe_parser.add_argument("--cgroup", required=True)
     observe_parser.add_argument("--main-pid", type=int, required=True)
@@ -358,19 +366,14 @@ def main(argv=None):
     observe_parser.add_argument("--proc-root", default="/proc")
     observe_parser.add_argument("--extra-pid", type=int, action="append", default=[])
     observe_parser.add_argument("--extra-pid-file")
+    observe_parser.add_argument("--extra-cgroup", action="append", default=[])
+    observe_parser.add_argument("--extra-cgroup-file")
     observe_parser.add_argument("--max-samples", type=int, default=DEFAULT_MAX_SAMPLES)
-
     args = parser.parse_args(argv)
     data = observe_cgroup(
-        args.cgroup,
-        args.main_pid,
-        args.output,
-        stop_file=args.stop_file,
-        interval_ms=args.interval_ms,
-        proc_root=args.proc_root,
-        extra_pids=args.extra_pid,
-        extra_pid_file=args.extra_pid_file,
-        max_samples=args.max_samples,
+        args.cgroup, args.main_pid, args.output, stop_file=args.stop_file, interval_ms=args.interval_ms,
+        proc_root=args.proc_root, extra_pids=args.extra_pid, extra_pid_file=args.extra_pid_file,
+        max_samples=args.max_samples, extra_cgroup_dirs=args.extra_cgroup, extra_cgroup_file=args.extra_cgroup_file,
     )
     peak_memory = data["cgroup_memory_peak_kb"] if data["cgroup_memory_peak_kb"] is not None else "n/a"
     print(
