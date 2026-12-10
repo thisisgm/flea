@@ -193,7 +193,7 @@ fn glass_p1_views_paint_marked_rows_and_drop_captions() {
                     (marks, DROP_CAPTIONS.take().expect("capture was set"))
                 })
                 .expect("row paint window");
-            let drop_ink = if appearance == Transparent && view != View::List {
+            let drop_ink = if appearance == Transparent {
                 glass_drop.clone()
             } else {
                 solid_drop.clone()
