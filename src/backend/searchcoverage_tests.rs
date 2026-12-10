@@ -31,10 +31,10 @@ fn search_raw_names_never_collide_with_lossy_or_unicode_names() {
         assert_eq!(index.path_len(row), String::from_utf8_lossy(path).len());
     }
     let fuzzy = crate::backend::searchmatch::Matcher::new("caf");
-    let hits = score_all(&fuzzy, &(0..paths.len()).collect::<Vec<_>>(), &index);
+    let hits = score_all(&fuzzy, &(0..paths.len() as u32).collect::<Vec<_>>(), &index);
     let direct = crate::backend::searchmatch::Matcher::new("caf");
     for (score, row) in hits {
-        assert_eq!(Some(score), direct.full(paths[row]));
+        assert_eq!(Some(score), direct.full(paths[row as usize]));
     }
 }
 

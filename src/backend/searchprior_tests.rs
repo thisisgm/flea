@@ -3,13 +3,15 @@ use crate::backend::searchindex::{rank_cmp, score_all};
 use crate::backend::searchmatch::Matcher;
 use crate::backend::testdir::TestDir;
 
-fn hits(index: &Index, query: &str) -> Vec<(i32, usize)> {
-    score_all(&Matcher::new(query), &(0..index.len()).collect::<Vec<_>>(), index)
+fn hits(index: &Index, query: &str) -> Vec<(i32, u32)> {
+    score_all(&Matcher::new(query), &(0..index.len() as u32).collect::<Vec<_>>(), index)
 }
 
-fn ordered(index: &Index, mut hits: Vec<(i32, usize)>) -> Vec<String> {
+fn ordered(index: &Index, mut hits: Vec<(i32, u32)>) -> Vec<String> {
     hits.sort_by(|a, b| rank_cmp(index, a, b));
-    hits.into_iter().map(|(_, row)| index.path(row)).collect()
+    hits.into_iter()
+        .map(|(_, row)| index.path(row as usize))
+        .collect()
 }
 
 #[test]
@@ -172,9 +174,9 @@ fn searchprior_apply_scores_every_row_as_an_apply_of_that_row_alone() {
     let files = vec![b"/work/near/f005.rs".to_vec(), b"/work/far/x/y/old.rs".to_vec(), b"/work/top.rs".to_vec(), b"/work/near/deep/f011.rs".to_vec()];
     let prior = Priors::new(files, vec![b"/work/near/deep".to_vec(), b"/work/far".to_vec()]);
     for folder in ["/work/near/deep", "/work/far/x/y/z", "/work", "/elsewhere"] {
-        let mut batch: Vec<(i32, usize)> = (0..index.len()).map(|row| (3, row)).collect();
+        let mut batch: Vec<(i32, u32)> = (0..index.len() as u32).map(|row| (3, row)).collect();
         prior.apply(Path::new("/work"), Path::new(folder), &index, &mut batch);
-        let alone: Vec<(i32, usize)> = (0..index.len()).map(|row| {
+        let alone: Vec<(i32, u32)> = (0..index.len() as u32).map(|row| {
             let mut one = [(3, row)];
             prior.apply(Path::new("/work"), Path::new(folder), &index, &mut one);
             one[0]
@@ -217,7 +219,7 @@ fn searchprior_scale_probe() {
         let apply_us = started.elapsed().as_secs_f64() * 1e6;
         let fresh = hits(&index, ".rs");
         let target = 99_999;
-        assert_eq!(index.raw(target), b"d0999/report099.rs");
+        assert_eq!(index.raw(target as usize), b"d0999/report099.rs");
         let base_target = fresh.iter().find(|(_, row)| *row == target).unwrap();
         let prior_target = ranked.iter().find(|(_, row)| *row == target).unwrap();
         let before = fresh.iter().filter(|hit| rank_cmp(&index, hit, base_target).is_lt()).count() + 1;

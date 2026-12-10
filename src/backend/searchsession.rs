@@ -1,11 +1,11 @@
 // One live search session: the scope's snapshot index plus the standing query and its generation.
-use crate::backend::searchmatch::Matcher;
 use crate::backend::searchindex::{self, select_head, Index};
+use crate::backend::searchmatch::Matcher;
 use crate::backend::searchreq::Answer;
 use crate::backend::searchwalk::WalkProbes;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 // The first window when a query names none, the list's own first-window default.
@@ -28,7 +28,35 @@ pub(crate) struct Counters {
 pub(super) struct WalkScores {
     epoch: u64,
     typos: bool,
-    hits: Vec<(i32, usize)>,
+    hits: Vec<(i32, u32)>,
+}
+
+#[derive(Default)]
+pub(super) struct CloseTrim {
+    pub(super) requested: Option<Arc<AtomicBool>>,
+    #[cfg(test)]
+    pub(super) probes: Option<Arc<WalkProbes>>,
+}
+
+impl Drop for CloseTrim {
+    fn drop(&mut self) {
+        if !self
+            .requested
+            .as_ref()
+            .is_some_and(|requested| requested.load(Ordering::Acquire))
+        {
+            return;
+        }
+        #[cfg(test)]
+        if let Some(probes) = self.probes.clone() {
+            flea::heap::with_give_back_probe(
+                move || probes.observe_close_trim(),
+                flea::heap::give_back,
+            );
+            return;
+        }
+        flea::heap::give_back();
+    }
 }
 
 // The wire lines live in searchreq.rs and the walk thread that fills the index in searchwalk.rs.
@@ -41,7 +69,6 @@ pub(crate) struct Session {
     pub writable: bool,
     // The mount table at open, updated once if opening an automount changes it.
     pub(crate) body: String,
-    pub(crate) index: Arc<Mutex<Index>>,
     pub(crate) walk_done: Arc<AtomicBool>,
     pub(crate) opened_at: Instant,
     pub(crate) walk_dirs: usize,
@@ -56,7 +83,7 @@ pub(crate) struct Session {
     pub(crate) scored_len: usize,
     pub(super) walk_scores: Option<WalkScores>,
     pub(crate) cancel_pending: bool,
-    pub(crate) last_matches: Vec<usize>,
+    pub(crate) last_matches: Vec<u32>,
     // False when last_matches left out typo rows no answer could show, so a narrowed answer that needs typos rescores the index.
     pub(crate) last_typos: bool,
     pub(crate) score_scratch: searchindex::QueryScratch,
@@ -83,6 +110,9 @@ pub(crate) struct Session {
     pub(crate) priors: Option<&'static crate::backend::searchprior::Priors>,
     #[cfg(test)]
     pub counters: Counters,
+    pub(super) close_trim_requested: Arc<AtomicBool>,
+    // Release the index after the session's own buffers and tag state.
+    pub(crate) index: Arc<Mutex<Index>>,
 }
 
 impl Session {
@@ -265,7 +295,7 @@ impl Session {
 
     pub(crate) fn clear_matches(&mut self) {
         self.last_query.clear();
-        self.last_matches.clear();
+        self.last_matches = Vec::new();
         self.scored_len = 0;
         self.walk_scores = None;
     }
@@ -338,6 +368,10 @@ impl Session {
 #[cfg(test)]
 #[path = "searchsession_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "searchclose_tests.rs"]
+mod close_tests;
 
 #[cfg(test)]
 #[path = "searchconservative_tests.rs"]

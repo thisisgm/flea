@@ -27,6 +27,8 @@ pub(crate) struct WalkProbes {
     pub(crate) mountinfo_refresh: Option<Box<dyn Fn() -> String + Send + Sync>>,
     #[cfg(test)]
     pub(crate) landing_sent: AtomicBool,
+    #[cfg(test)]
+    pub(crate) close_trim: Mutex<Option<Box<dyn Fn() + Send>>>,
     // Test seam: the prior load this open reads instead of the process's own.
     #[cfg(test)]
     pub(crate) prior_load: Mutex<Option<&'static crate::backend::searchprior::Load>>,
@@ -58,6 +60,8 @@ impl WalkProbes {
             #[cfg(test)]
             landing_sent: AtomicBool::new(false),
             #[cfg(test)]
+            close_trim: Mutex::new(None),
+            #[cfg(test)]
             prior_load: Mutex::new(None),
         }
     }
@@ -68,6 +72,13 @@ impl WalkProbes {
             return refresh();
         }
         crate::backend::mountinfo::read_body()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn observe_close_trim(&self) {
+        if let Some(probe) = self.close_trim.lock().unwrap().as_ref() {
+            probe();
+        }
     }
 
     pub(super) fn notify_progress(&self, events: &crate::backend::events::Sender<crate::backend::events::Event>) -> bool {

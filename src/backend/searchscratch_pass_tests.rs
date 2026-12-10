@@ -75,7 +75,7 @@ fn search_g1_path_text_and_states_keep_only_the_last_generation() {
 #[test]
 fn search_fs4_split_row_pass_matches_the_one_thread_pass() {
     let (index, _) = searchindex::fixture_tests::synthetic(TYPED_ROWS, false);
-    let half: Vec<_> = (0..index.len()).filter(|row| row % 3 != 1).collect();
+    let half: Vec<_> = (0..index.len() as u32).filter(|row| row % 3 != 1).collect();
     assert!(
         half.len() >= crate::backend::searchindex::scoring::PARALLEL_ROWS_AT,
         "the subset must take the split arm too"
@@ -184,7 +184,7 @@ fn search_fs4_strict_pass_matches_the_full_pass_wherever_typos_could_show() {
     ];
     let (mut strict, mut full_answers, mut fallbacks) = (0, 0, 0);
     for index in [&synthetic, &hand] {
-        let few: Vec<_> = (0..index.len()).step_by(7).collect();
+        let few: Vec<_> = (0..index.len() as u32).step_by(7).collect();
         for rows in [Rows::All(index.len()), Rows::Subset(&few)] {
             for query in queries {
                 for matcher in [Matcher::new(query), Matcher::deferred(query)] {

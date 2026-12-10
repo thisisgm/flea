@@ -1,6 +1,7 @@
 // The session snapshot stores basename ids and parents; paths exist only in caller scratch.
 use super::searchblocks::{display_len, Blocks};
 use super::searchnames::{Names, Refusal, EMPTY};
+pub(crate) use super::searchread::is_hidden;
 use super::searchread::RowFlags;
 use std::cmp::Ordering as CmpOrdering;
 use std::collections::HashMap;
@@ -51,14 +52,14 @@ pub(crate) struct Index {
     pub(crate) name_dp: std::sync::atomic::AtomicUsize,
     #[cfg(test)]
     pub(crate) path_dp: std::sync::atomic::AtomicUsize,
+    #[cfg(test)]
+    pub(super) drop_probe: Option<std::sync::Arc<()>>,
+    pub(super) close_trim: super::searchsession::CloseTrim, // Drop after index storage.
 }
 
+#[cfg(test)]
 pub(crate) fn index_bytes(index: &Index) -> usize {
     index.bytes(false)
-}
-
-pub(crate) fn is_hidden(name: &OsStr) -> bool {
-    name.as_bytes().first() == Some(&b'.')
 }
 
 impl Index {
@@ -91,6 +92,9 @@ impl Index {
             name_dp: std::sync::atomic::AtomicUsize::new(0),
             #[cfg(test)]
             path_dp: std::sync::atomic::AtomicUsize::new(0),
+            #[cfg(test)]
+            drop_probe: None,
+            close_trim: Default::default(),
         }
     }
 
@@ -339,14 +343,12 @@ pub(crate) mod tokens;
 
 #[path = "searchscore.rs"]
 mod scoring;
-#[cfg(test)]
-pub(crate) use scoring::score_all;
-#[cfg(test)]
-pub(crate) use scoring::TYPO_CLASS;
 pub(crate) use scoring::{
     boundary, class, class_counts, drop_typos, hide_typos, last_class, resolve, resolve_head,
     score_cached, score_shown, QueryScratch, Rows, PARALLEL_ROWS_AT,
 };
+#[cfg(test)]
+pub(crate) use scoring::{score_all, TYPO_CLASS};
 
 // A patch distinguishes a vanished directory from a refused or incomplete read.
 fn read_bounded(

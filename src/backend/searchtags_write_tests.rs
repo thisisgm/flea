@@ -261,10 +261,10 @@ fn assert_survivor_tag_queue(add: bool) {
     carried.sort();
     assert_eq!(carried, expected, "surviving identities keep their cached tags");
     for (query, raw) in [("tag:blue", b"b"), ("tag:green", b"c")] {
-        let mut hits = (0..index.len()).map(|row| (1, row)).collect::<Vec<_>>();
+        let mut hits = (0..index.len() as u32).map(|row| (1, row)).collect::<Vec<_>>();
         tags.keep(&mut hits, &Tags::terms(query));
         assert_eq!(hits.len(), 1);
-        assert_eq!(index.raw(hits[0].1), raw);
+        assert_eq!(index.raw(hits[0].1 as usize), raw);
     }
     let expected_queue = if add { vec![b"d".to_vec()] } else { Vec::new() };
     assert_eq!(queued, expected_queue, "only new identities need tag reads");

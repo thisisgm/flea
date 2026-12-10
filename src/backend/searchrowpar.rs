@@ -2,22 +2,22 @@
 use super::*;
 
 // Rows a partition keeps, then the rest.
-type Split = (Vec<(i32, usize)>, Vec<(i32, usize)>);
+type Split = (Vec<(i32, u32)>, Vec<(i32, u32)>);
 
 impl QueryScratch {
     // Each thread takes one contiguous run of rows, so its one-parent cache holds through every row of a directory.
-    pub(in super::super) fn rows_parallel<F>(&mut self, index: &Index, rows: Rows<'_>, threads: usize, body: F) -> Vec<(i32, usize)>
-    where F: Fn(&mut ParentCache, &mut RowTemps, usize, Option<i32>) -> Option<i32> + Sync {
+    pub(in super::super) fn rows_parallel<F>(&mut self, index: &Index, rows: Rows<'_>, threads: usize, body: F) -> Vec<(i32, u32)>
+    where F: Fn(&mut ParentCache, &mut RowTemps, u32, Option<i32>) -> Option<i32> + Sync {
         let chunk = rows.len().div_ceil(threads);
         if self.row_workers.len() < threads { self.row_workers.resize_with(threads, Default::default); }
         let (names, body, generation) = (&self.names, &body, self.generation);
-        let mut parts: Vec<Vec<(i32, usize)>> = std::thread::scope(|scope| {
+        let mut parts: Vec<Vec<(i32, u32)>> = std::thread::scope(|scope| {
             let jobs: Vec<_> = (0..rows.len()).step_by(chunk).zip(&mut self.row_workers).map(|(start, (cache, temps))| scope.spawn(move || {
                 cache.dir = None;
                 let end = (start + chunk).min(rows.len());
                 let mut hits = Vec::with_capacity(end - start);
                 for row in rows.iter(start..end) {
-                    let name = names[index.rows[row].name as usize].current_score(generation);
+                    let name = names[index.rows[row as usize].name as usize].current_score(generation);
                     if let Some(score) = body(cache, temps, row, name) { hits.push((score, row)); }
                 }
                 temps.flush(index);
@@ -39,8 +39,8 @@ impl QueryScratch {
     }
 
     // Each thread takes an equal share of the pending rows, wherever they sit among the resolved ones.
-    pub(in super::super) fn resolve_parallel<F>(&mut self, index: &Index, hits: &mut [(i32, usize)], threads: usize, pending: usize, body: F)
-    where F: Fn(&mut ParentCache, &mut RowTemps, &mut (i32, usize)) + Sync {
+    pub(in super::super) fn resolve_parallel<F>(&mut self, index: &Index, hits: &mut [(i32, u32)], threads: usize, pending: usize, body: F)
+    where F: Fn(&mut ParentCache, &mut RowTemps, &mut (i32, u32)) + Sync {
         let share = pending.div_ceil(threads);
         let body = &body;
         #[cfg(test)]
@@ -66,8 +66,8 @@ impl QueryScratch {
     }
 
     // Splits hits into those the test keeps and the rest, each side in its original order, one contiguous run per thread.
-    pub(in super::super) fn partition_parallel<F>(&mut self, hits: Vec<(i32, usize)>, threads: usize, keep: F) -> Split
-    where F: Fn(&mut ParentCache, &mut RowTemps, usize) -> bool + Sync {
+    pub(in super::super) fn partition_parallel<F>(&mut self, hits: Vec<(i32, u32)>, threads: usize, keep: F) -> Split
+    where F: Fn(&mut ParentCache, &mut RowTemps, u32) -> bool + Sync {
         let chunk = hits.len().div_ceil(threads);
         let (keep, workers) = (&keep, self.row_workers(threads));
         let parts: Vec<Split> = std::thread::scope(|scope| {
