@@ -18,9 +18,9 @@ struct Fixture {
 impl Fixture {
     fn new(sets: &[&str]) -> Self {
         let root = TestDir::new("omarchy-icons");
-        root.dir("system");
+        root.dir("system/icons");
         for set in sets {
-            root.dir(&format!("system/{set}"));
+            root.dir(&format!("system/icons/{set}"));
         }
         root.file("calls", "");
         let program = root.script("omarchy-theme-set-icons", FAKE_HELPER);
@@ -136,6 +136,37 @@ fn skips_absent_sets_and_never_creates_phantom_set_directories() {
 }
 
 #[test]
+fn repeat_claim_retains_ownership_of_templates_from_a_missing_set() {
+    let fx = Fixture::new(&["papercraft", "arcade"]);
+    assert_eq!(
+        fx.claim().unwrap(),
+        "icons: installed 4 templates (papercraft, arcade)"
+    );
+    let before = fs::read(fx.record()).unwrap();
+    fs::remove_dir(fx.system().join("icons/arcade")).unwrap();
+
+    assert_eq!(fx.claim().unwrap(), ALREADY_INSTALLED);
+    assert_eq!(fs::read(fx.record()).unwrap(), before);
+
+    let missing = fx.user().join("papercraft").join(ICON_FILE);
+    fs::remove_file(&missing).unwrap();
+    fx.root.file("fail-helper", "");
+    assert!(fx.claim().unwrap_err().contains("exit status: 27"));
+    assert!(!missing.exists());
+    assert_eq!(fs::read(fx.record()).unwrap(), before);
+
+    fs::remove_file(fx.root.join("fail-helper")).unwrap();
+    assert_eq!(
+        fx.claim().unwrap(),
+        "icons: installed 4 templates (papercraft, arcade)"
+    );
+    assert_eq!(fs::read(fx.record()).unwrap(), before);
+    assert_eq!(fx.release().unwrap(), "icons: removed 4 templates");
+    assert!(!fx.user().exists());
+    assert!(!fx.record().exists());
+}
+
+#[test]
 fn preserves_user_modified_templates_on_both_claim_and_release() {
     let fx = Fixture::new(&["papercraft", "arcade"]);
     let custom = "<svg xmlns=\"http://www.w3.org/2000/svg\"><!-- user --></svg>\n";
@@ -155,7 +186,9 @@ fn preserves_user_modified_templates_on_both_claim_and_release() {
     let edited_after_claim = fx.user().join("arcade").join(LOGO_FILE);
     let user_edit = "<svg xmlns=\"http://www.w3.org/2000/svg\"><!-- edited --></svg>\n";
     fs::write(&edited_after_claim, user_edit).unwrap();
+    fs::remove_dir(fx.system().join("icons/arcade")).unwrap();
 
+    assert!(fx.claim().unwrap().contains("left 1 user template alone"));
     assert_eq!(
         fx.release().unwrap(),
         "icons: removed 2 templates, left 1 user-modified template alone"

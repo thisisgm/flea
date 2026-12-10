@@ -52,12 +52,9 @@ const ALREADY_INSTALLED: &str = "icons: already installed";
 const NO_RECORD: &str = "icons: nothing to undo, no flea --default icon record";
 
 pub(super) fn claim() -> Result<String, String> {
-    let system_icons = env_dir("OMARCHY_PATH")
-        .unwrap_or_else(|| PathBuf::from("/usr/share/omarchy"))
-        .join("icons");
     claim_with(
         Path::new(HELPER),
-        &system_icons,
+        &omarchy_root(),
         || Ok(home()?.join(".config/omarchy/icons")),
         record_dir,
     )
@@ -69,6 +66,10 @@ pub(super) fn release() -> Result<String, String> {
         &home()?.join(".config/omarchy/icons"),
         &record_dir()?,
     )
+}
+
+fn omarchy_root() -> PathBuf {
+    env_dir("OMARCHY_PATH").unwrap_or_else(|| PathBuf::from("/usr/share/omarchy"))
 }
 
 fn record_dir() -> Result<PathBuf, String> {
@@ -90,17 +91,17 @@ enum ReleasePlan {
 
 fn claim_with(
     program: &Path,
-    system_icons: &Path,
+    omarchy_root: &Path,
     user_icons: impl FnOnce() -> Result<PathBuf, String>,
     record_dir: impl FnOnce() -> Result<PathBuf, String>,
 ) -> Result<String, String> {
     if !program_exists(program) {
         return Ok(SKIPPED.to_string());
     }
+    let system_icons = omarchy_root.join("icons");
     let active_sets: Vec<&str> = SETS
-        .iter()
-        .copied()
-        .filter(|set| fs::metadata(system_icons.join(set)).is_ok_and(|m| m.is_dir()))
+        .into_iter()
+        .filter(|set| system_icons.join(set).is_dir())
         .collect();
     if active_sets.is_empty() {
         return Ok(NO_SETS.to_string());
@@ -111,13 +112,15 @@ fn claim_with(
     let _lock = lock_state(&state_dir)?;
     let record_path = state_dir.join(RECORD);
     let previous = read_record(&record_path)?;
-    let prev_map = previous.clone().unwrap_or_default();
+    let empty_record = BTreeMap::new();
+    let prev_map = previous.as_ref().unwrap_or(&empty_record);
     check_existing_dir(&user_root)?;
     for set in &active_sets {
         check_existing_dir(&user_root.join(set))?;
     }
-    let plans = build_claim_plans(&user_root, &active_sets, &prev_map)?;
-    let mut next_record: BTreeMap<String, String> = BTreeMap::new();
+    let plans = build_claim_plans(&user_root, &active_sets, prev_map)?;
+    let mut next_record = prev_map.clone();
+    next_record.retain(|rel, _| split_rel(rel).is_some_and(|(set, _)| !active_sets.contains(&set)));
     let (mut created_n, mut updated_n, mut custom_n) = (0usize, 0usize, 0usize);
     for plan in &plans {
         match plan {
@@ -135,7 +138,7 @@ fn claim_with(
             ClaimPlan::KeepCustom => custom_n += 1,
         }
     }
-    if previous.is_some() && created_n == 0 && updated_n == 0 && next_record == prev_map {
+    if previous.is_some() && created_n == 0 && updated_n == 0 && next_record == *prev_map {
         return Ok(if custom_n == 0 {
             ALREADY_INSTALLED.to_string()
         } else {
@@ -172,16 +175,15 @@ fn claim_with(
         let rb = rollback_claim(&applied, &created_dirs, &record_path, previous.as_ref());
         return Err(combine_rollback(err, rb));
     }
-    let owned_sets: Vec<&str> = active_sets
-        .iter()
-        .copied()
+    let owned_sets: Vec<&str> = SETS
+        .into_iter()
         .filter(|set| {
             next_record
                 .keys()
                 .any(|rel| rel.starts_with(&format!("{set}/")))
         })
         .collect();
-    match run_helper(program) {
+    match run_helper(program, omarchy_root) {
         Ok(Some(())) => Ok(format_claim_ok(
             created_n + updated_n,
             next_record.len(),
@@ -239,7 +241,7 @@ fn release_with(program: &Path, user_root: &Path, state_dir: &Path) -> Result<St
     }
     prune_empty_dirs(user_root, &sets_touched);
     let helper_ran = if !removed.is_empty() || missing_n > 0 {
-        match run_helper(program) {
+        match run_helper(program, &omarchy_root()) {
             Ok(ran) => ran.is_some(),
             Err(err) => {
                 let rb = rollback_release(&removed);

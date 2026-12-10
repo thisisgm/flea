@@ -81,6 +81,7 @@ pub(super) fn read_bounded_bytes(path: &Path) -> Result<Vec<u8>, String> {
     Ok(bytes)
 }
 
+// Sample input: papercraft/com.thisisgm.flea.svg.tpl e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
 pub(super) fn read_record(path: &Path) -> Result<Option<BTreeMap<String, String>>, String> {
     match fs::symlink_metadata(path) {
         Ok(meta) if meta.file_type().is_file() => {}
@@ -246,8 +247,9 @@ pub(super) fn program_exists(program: &Path) -> bool {
         .any(|dir| is_exec(&dir.join(program)))
 }
 
-pub(super) fn run_helper(program: &Path) -> Result<Option<()>, String> {
+pub(super) fn run_helper(program: &Path, omarchy_root: &Path) -> Result<Option<()>, String> {
     let output = command(program)
+        .env("OMARCHY_PATH", omarchy_root)
         .stdin(Stdio::null())
         .stderr(Stdio::inherit())
         .output();
@@ -290,4 +292,54 @@ pub(super) fn icon_err(path: &Path, action: &str, error: &io::Error) -> String {
         path.display(),
         io_message(error)
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::backend::testdir::TestDir;
+    use std::process::Command;
+
+    #[test]
+    fn helper_receives_omarchy_path() {
+        const EXPECTED: &str = "FLEA_TEST_HELPER_OMARCHY_PATH";
+        if std::env::var_os(EXPECTED).is_some() {
+            let dir = TestDir::new("omarchy-helper-env");
+            let helper = dir.script(
+                HELPER,
+                "#!/bin/sh\nset -eu\n[ \"$OMARCHY_PATH\" = \"$FLEA_TEST_HELPER_OMARCHY_PATH\" ]\n",
+            );
+            assert_eq!(
+                run_helper(&helper, &super::super::omarchy_root()).unwrap(),
+                Some(())
+            );
+            return;
+        }
+
+        for configured in [None, Some(""), Some("/custom/omarchy")] {
+            let mut child = Command::new(std::env::current_exe().unwrap());
+            child.args([
+                "--exact",
+                "defaults::omarchyicons::store::tests::helper_receives_omarchy_path",
+            ]);
+            if let Some(path) = configured {
+                child.env("OMARCHY_PATH", path);
+            } else {
+                child.env_remove("OMARCHY_PATH");
+            }
+            child.env(
+                EXPECTED,
+                configured
+                    .filter(|p| !p.is_empty())
+                    .unwrap_or("/usr/share/omarchy"),
+            );
+            let output = child.output().unwrap();
+            let stdout = String::from_utf8_lossy(&output.stdout);
+            assert!(
+                output.status.success() && stdout.contains("test result: ok. 1 passed;"),
+                "{configured:?}: {stdout}{}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+        }
+    }
 }
