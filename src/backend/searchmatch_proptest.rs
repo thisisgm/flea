@@ -1,14 +1,9 @@
 use super::{fold, Matcher, State};
 use crate::backend::searchtypo::Scratch;
 use proptest::prelude::*;
-use proptest::test_runner::RngSeed;
 
 proptest! {
-    #![proptest_config(ProptestConfig {
-        rng_seed: RngSeed::Fixed(0x4445_5409),
-        failure_persistence: None,
-        ..ProptestConfig::with_cases(256)
-    })]
+    #![proptest_config(crate::proptest_support::proptest_config())]
 
     #[test]
     fn arbitrary_query_scores_repeat(
@@ -31,6 +26,7 @@ proptest! {
         name in "[a-fA-F._-]{0,72}",
     ) {
         let matcher = Matcher::new(&query);
+        prop_assert!(matcher.ascii.is_some());
         let mut letters = Vec::new();
         let mut state = State::new(matcher.needle.len());
         let mut edits = Scratch::default();
@@ -54,6 +50,6 @@ proptest! {
         let exact = matcher.full(query.as_bytes()).expect("exact match");
         let prefix = matcher.full(prefix.as_bytes()).expect("prefix match");
         let gapped = matcher.full(gapped.as_bytes()).expect("subsequence match");
-        prop_assert!(exact >= prefix && prefix >= gapped, "{exact} >= {prefix} >= {gapped}");
+        prop_assert!(exact > prefix && prefix > gapped, "expected {exact} > {prefix} > {gapped}");
     }
 }

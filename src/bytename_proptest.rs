@@ -1,13 +1,8 @@
 use super::*;
 use proptest::prelude::*;
-use proptest::test_runner::RngSeed;
 
 proptest! {
-    #![proptest_config(ProptestConfig {
-        rng_seed: RngSeed::Fixed(0x4445_5409),
-        failure_persistence: None,
-        ..ProptestConfig::with_cases(256)
-    })]
+    #![proptest_config(crate::proptest_support::proptest_config())]
 
     #[test]
     fn a_nul_free_name_keeps_its_exact_bytes(raw in proptest::collection::vec(

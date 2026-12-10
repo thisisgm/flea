@@ -184,31 +184,22 @@ impl Reader<'_> {
     }
 }
 
-// Linear wildcard matching with one remembered star, with no recursion or exponential backtracking.
+#[cfg(test)]
+#[path = "../ui_logic_custom_actions/mimeglob.rs"]
+mod mimeglob;
+#[cfg(not(test))]
+use flea::ui_logic_custom_actions::plugins::mime_match;
+#[cfg(test)]
+use mimeglob::mime_match;
+
+// Use the same byte-oriented MIME glob matcher as plugin menu actions.
 pub(crate) fn matches(pattern: &str, value: &str) -> bool {
-    let (p, v) = (pattern.as_bytes(), value.as_bytes());
-    let (mut pi, mut vi, mut star, mut retry) = (0, 0, None, 0);
-    while vi < v.len() {
-        if pi < p.len() && (p[pi] == b'?' || p[pi] == v[vi]) {
-            pi += 1;
-            vi += 1;
-        } else if pi < p.len() && p[pi] == b'*' {
-            star = Some(pi);
-            pi += 1;
-            retry = vi;
-        } else if let Some(at) = star {
-            retry += 1;
-            vi = retry;
-            pi = at + 1;
-        } else {
-            return false;
-        }
-    }
-    while pi < p.len() && p[pi] == b'*' {
-        pi += 1;
-    }
-    pi == p.len()
+    mime_match(pattern, value)
 }
+
+#[cfg(test)]
+#[path = "../ui_logic_custom_actions/mimeglob_proptest.rs"]
+mod proptests;
 
 #[cfg(test)]
 mod tests {

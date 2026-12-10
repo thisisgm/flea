@@ -2,7 +2,6 @@ use super::*;
 use crate::ui_logic_custom_actions::plugins::{self, Item};
 use crate::ui_logic_plugin_settings::{contributions, manifest};
 use proptest::prelude::*;
-use proptest::test_runner::RngSeed;
 
 fn menu_manifest(when: &str) -> String {
     format!(
@@ -13,14 +12,10 @@ fn menu_manifest(when: &str) -> String {
 }
 
 proptest! {
-    #![proptest_config(ProptestConfig {
-        rng_seed: RngSeed::Fixed(0x4445_5409),
-        failure_persistence: None,
-        ..ProptestConfig::with_cases(256)
-    })]
+    #![proptest_config(crate::proptest_support::proptest_config())]
 
     #[test]
-    fn jsonl_accepts_one_complete_object_through_64_kib(pad in 0usize..8, ascii in b'a'..=b'z') {
+    fn parse_checks_the_byte_cap_for_each_split_line(pad in 0usize..8, ascii in b'a'..=b'z') {
         for size in [MAX_MESSAGE - pad, MAX_MESSAGE, MAX_MESSAGE + 1 + pad] {
             let mut frame = br#"{"op":"ready","padding":""#.to_vec();
             frame.resize(size - 2, ascii);
@@ -40,7 +35,10 @@ proptest! {
     }
 
     #[test]
-    fn place_uris_refuse_traversal_and_nuls(leaf in "[a-zA-Z0-9._-]{1,48}", size in 4094usize..4099) {
+    fn place_uris_refuse_traversal_and_nuls(
+        leaf in "[a-zA-Z0-9._-]{1,48}",
+        tail_len in MAX_PLACE_PATH_BYTES - 2..=MAX_PLACE_PATH_BYTES + 2,
+    ) {
         let uri = format!("plugin://example.test/photos/x{leaf}");
         let path = format!("/photos/x{leaf}");
         prop_assert_eq!(place_path(&uri), Some(("example.test", path.as_str())));
@@ -48,8 +46,12 @@ proptest! {
             let bad = format!("plugin://example.test/photos/{illegal}/x{leaf}");
             prop_assert_eq!(place_path(&bad), None);
         }
-        let uri = format!("plugin://example.test/{}", "x".repeat(size));
-        prop_assert_eq!(place_path(&uri).is_some(), size <= MAX_PLACE_PATH_BYTES);
+        // The cap counts the tail after plugin://id/. The returned path includes the slash.
+        let tail = "x".repeat(tail_len);
+        let uri = format!("plugin://example.test/{tail}");
+        let path = format!("/{tail}");
+        let expected = (tail_len <= MAX_PLACE_PATH_BYTES).then_some(("example.test", path.as_str()));
+        prop_assert_eq!(place_path(&uri), expected);
     }
 
     #[test]
@@ -87,27 +89,6 @@ proptest! {
         for size in [manifest::MAX_BYTES - pad, manifest::MAX_BYTES, manifest::MAX_BYTES + 1 + pad] {
             let input = format!("{template}{}", " ".repeat(size - template.len()));
             prop_assert_eq!(manifest::parse(&input, false).is_ok(), size <= manifest::MAX_BYTES);
-        }
-    }
-
-    #[test]
-    fn alternating_mime_wildcards_do_linear_work(repeats in 16usize..161, extra in 0usize..65) {
-        let pattern = format!("image/{}b", "a*".repeat(repeats));
-        let value = format!("image/{}c", "a".repeat(repeats + extra));
-        let (matched, steps) = plugins::counted_mime_match(&pattern, &value);
-        prop_assert!(!matched);
-        prop_assert!(steps <= pattern.len() + value.len(), "{steps} matching steps");
-    }
-
-    #[test]
-    fn alternating_mime_wildcards_with_a_literal_tail_do_linear_work(repeats in 16usize..161) {
-        let pattern = format!("image/{}{}b", "a*".repeat(repeats), "a".repeat(repeats));
-        for (end, expected) in [('c', false), ('b', true)] {
-            let value = format!("image/{}{end}", "a".repeat(3 * repeats));
-            let (matched, steps) = plugins::counted_mime_match(&pattern, &value);
-            prop_assert_eq!(matched, expected);
-            let bound = 4 * (pattern.len() + value.len());
-            prop_assert!(steps <= bound, "{steps} matching steps exceed {bound}");
         }
     }
 }

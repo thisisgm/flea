@@ -137,5 +137,5 @@ mod tests {
 }
 
 #[cfg(test)]
-#[path = "desktop_palette_proptest.rs"]
+#[path = "vulkan_proptest.rs"]
 mod proptests;

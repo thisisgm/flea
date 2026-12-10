@@ -53,85 +53,15 @@ impl Menu {
     }
 }
 
-#[cfg(test)]
-thread_local! {
-    static MIME_STEPS: std::cell::Cell<Option<usize>> = const { std::cell::Cell::new(None) };
-}
+#[path = "mimeglob.rs"]
+mod mimeglob;
+pub use mimeglob::mime_match;
 
 #[cfg(test)]
-pub(crate) fn counted_mime_match(pattern: &str, value: &str) -> (bool, usize) {
-    MIME_STEPS.set(Some(0));
-    let matched = mime_match(pattern, value);
-    (matched, MIME_STEPS.replace(None).unwrap_or_default())
-}
-
-// One glob over one kind, `*` for a run and `?` for one byte.
-pub fn mime_match(pattern: &str, value: &str) -> bool {
-    let (p, v) = (pattern.as_bytes(), value.as_bytes());
-    let Some(first_star) = p.iter().copied().position(is_mime_star) else {
-        return mime_bytes_match(p, v);
-    };
-    let last_star = p[first_star + 1..]
-        .iter()
-        .copied()
-        .rposition(is_mime_star)
-        .map_or(first_star, |offset| first_star + 1 + offset);
-    let (prefix, suffix) = (&p[..first_star], &p[last_star + 1..]);
-    let Some((head, rest)) = v.split_at_checked(prefix.len()) else {
-        return false;
-    };
-    let Some(suffix_start) = rest.len().checked_sub(suffix.len()) else {
-        return false;
-    };
-    let (middle, tail) = rest.split_at(suffix_start);
-    mime_bytes_match(prefix, head)
-        && mime_bytes_match(suffix, tail)
-        && (first_star == last_star || mime_match_middle(&p[first_star..=last_star], middle))
-}
-
-fn is_mime_star(byte: u8) -> bool {
-    #[cfg(test)]
-    MIME_STEPS.update(|steps| steps.map(|steps| steps + 1));
-    byte == b'*'
-}
-
-fn mime_bytes_match(pattern: &[u8], value: &[u8]) -> bool {
-    pattern.len() == value.len()
-        && pattern.iter().zip(value).all(|(&p, &v)| {
-            #[cfg(test)]
-            MIME_STEPS.update(|steps| steps.map(|steps| steps + 1));
-            p == b'?' || p == v
-        })
-}
-
-// Anchor both ends before retrying stars so a retry never rescans either end.
-fn mime_match_middle(p: &[u8], v: &[u8]) -> bool {
-    let (mut pi, mut vi, mut star, mut retry) = (0, 0, None, 0);
-    while vi < v.len() {
-        #[cfg(test)]
-        MIME_STEPS.update(|steps| steps.map(|steps| steps + 1));
-        if pi < p.len() && (p[pi] == b'?' || p[pi] == v[vi]) {
-            pi += 1;
-            vi += 1;
-        } else if pi < p.len() && p[pi] == b'*' {
-            star = Some(pi);
-            pi += 1;
-            retry = vi;
-        } else if let Some(at) = star {
-            retry += 1;
-            vi = retry;
-            pi = at + 1;
-        } else {
-            return false;
-        }
-    }
-    while pi < p.len() && p[pi] == b'*' {
-        #[cfg(test)]
-        MIME_STEPS.update(|steps| steps.map(|steps| steps + 1));
-        pi += 1;
-    }
-    pi == p.len()
-}
+use mime_match as matches;
+#[cfg(test)]
+#[path = "mimeglob_proptest.rs"]
+mod proptests;
 
 // Only lexical operations are allowed here. A scoped row never probes a selection's storage.
 pub(crate) fn normalize_local_path(path: &Path) -> Option<PathBuf> {

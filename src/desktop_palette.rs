@@ -241,3 +241,7 @@ mod tests {
         assert_eq!(colours_text(&[]), "");
     }
 }
+
+#[cfg(test)]
+#[path = "desktop_palette_proptest.rs"]
+mod proptests;
