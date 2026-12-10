@@ -1,4 +1,4 @@
-//! `flea-gui --preview-worker`: the picture decoders warmed once inside bubblewrap, then one forked, confined child per picture.
+//! `flea-gui --preview-worker`: picture decoders loaded as needed inside bubblewrap, then one forked, confined child per picture.
 use super::fdpass;
 use super::forkjail::{self, Limits, Plan};
 use super::wire::{self, Mode};
@@ -35,7 +35,7 @@ extern "C" {
     fn fcntl(fd: c_int, command: c_int, ...) -> c_int;
 }
 
-// A one-word SVG, rendered by the worker at warm-up so the font database is built once and every child inherits it.
+// A one-word SVG builds the font database before the first SVG child forks.
 const WARM_SVG: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><text y="12">Aa</text></svg>"#;
 
 /// The worker process: stdin is the request socket, and the first byte says whether it can serve.
@@ -51,55 +51,40 @@ pub fn run() -> i32 {
     if fdpass::send_byte(&requests, forkjail::READY).is_err() {
         return 1;
     }
-    // The decoders load after READY one at a time between requests; a job that needs one first loads it in plan.
-    let mut step = 0;
-    forkjail::serve_idle(
-        &requests,
-        abi,
-        &|payload| plan(payload, &renderer),
-        &mut || {
-            step += 1;
-            warm(step, &renderer)
-        },
-    )
+    forkjail::serve(&requests, abi, &|payload| plan(payload, &renderer))
 }
 
 extern "C" {
     fn malloc_trim(pad: usize) -> c_int;
 }
 
-/// Loads the decoders into the worker itself, one per idle step, so each child starts with them; false once all are in.
-fn warm(step: usize, renderer: &SvgRenderer) -> bool {
-    match step {
-        1 => warm_for(Mode::First, renderer),
-        2 => warm_for(Mode::Heif, renderer),
-        3 => warm_for(Mode::Vector, renderer),
-        _ => {
-            // SAFETY: malloc_trim only returns the warm-up's freed heap to the system, so a child never copies those pages.
-            unsafe { malloc_trim(0) };
-            return false;
-        }
-    }
-    true
-}
-
-// What a job of `mode` decodes with, loaded in the worker before the fork: the confined child cannot load it.
+// The confined child cannot load libraries or scan fonts, so the worker does it before the fork.
 fn warm_for(mode: Mode, renderer: &SvgRenderer) {
+    static TURBO: Once = Once::new();
+    static HEIF: Once = Once::new();
     static FONTS: Once = Once::new();
     match mode {
-        Mode::First | Mode::Sharp => {
+        Mode::First | Mode::Sharp => warm_once(&TURBO, || {
             super::turbo::warm();
-        }
-        Mode::Heif => {
+        }),
+        Mode::Heif => warm_once(&HEIF, || {
             crate::g2::quick_look_overlay::decode::heif_warm(
                 crate::g2::quick_look_overlay::decode::LIBHEIF,
             );
-        }
-        Mode::Vector | Mode::CompressedVector => FONTS.call_once(|| {
+        }),
+        Mode::Vector | Mode::CompressedVector => warm_once(&FONTS, || {
             let _ = raster::default_raster(renderer.clone())(WARM_SVG, (16, 16));
         }),
         Mode::Picture => {}
     }
+}
+
+fn warm_once(once: &Once, load: impl FnOnce()) {
+    once.call_once(|| {
+        load();
+        // SAFETY: malloc_trim releases free glibc heap pages and leaves live allocations intact.
+        unsafe { malloc_trim(0) };
+    });
 }
 
 fn plan<'a>(payload: &[u8], renderer: &'a SvgRenderer) -> Option<Plan<'a>> {

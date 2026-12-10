@@ -155,16 +155,6 @@ pub fn open(
             shell.start_update_polling(window, cx);
         });
         gpu_report::start(&shell, window, cx);
-        // The preview worker starts a second after the first frame, off the listing's path; a picture opened sooner starts it itself.
-        window.on_next_frame(|_, cx| {
-            let executor = cx.background_executor().clone();
-            cx.background_executor()
-                .spawn(async move {
-                    executor.timer(std::time::Duration::from_secs(1)).await;
-                    crate::g2::quick_look_overlay::jail::warm();
-                })
-                .detach();
-        });
         let weak = shell.downgrade();
         window.on_window_should_close(cx, move |window, cx| {
             weak.update(cx, |shell, cx| {

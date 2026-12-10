@@ -60,6 +60,18 @@ pub fn use_worker(executable: std::path::PathBuf) {
 pub fn warm() {
     #[cfg(not(test))]
     client::warm();
+    #[cfg(test)]
+    WARM_CALLS.with(|calls| calls.set(calls.get() + 1));
+}
+
+#[cfg(test)]
+thread_local! {
+    static WARM_CALLS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+#[cfg(test)]
+pub(crate) fn warm_calls() -> usize {
+    WARM_CALLS.with(std::cell::Cell::get)
 }
 
 /// How many jobs the calling thread has handed the worker; integration tests read it to prove a reuse.
