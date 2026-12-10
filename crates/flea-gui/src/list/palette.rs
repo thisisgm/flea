@@ -74,6 +74,17 @@ impl Palette {
         self
     }
 
+    pub(crate) fn mark_inks(mut self, window: &gpui::Window, cx: &gpui::App) -> Self {
+        if let Some(marks) =
+            crate::window::glass::producers::row_marks(self.background, self.foreground, window, cx)
+        {
+            self.foreground = marks.active;
+            self.metadata_frame = marks.metadata_frame;
+            self.muted_frame = marks.muted_frame;
+        }
+        self
+    }
+
     /// v0.3.12's quiet text: a caption in effect in the foreground, every other one in Theme.color.muted.
     pub fn caption(&self, lit: bool) -> Hsla {
         if lit {

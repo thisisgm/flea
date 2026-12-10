@@ -5,6 +5,7 @@ use super::{
     ground::{baseline, bounds_of, caption_baseline},
     CUT,
 };
+use crate::window::glass::producers::{self, RowMarks};
 use gpui::{point, px, App, ContentMask, Corners, Pixels, TransformationMatrix, Window};
 
 impl GridElement {
@@ -13,10 +14,15 @@ impl GridElement {
         state: &GridState,
         drawn: &Drawn,
         origin: gpui::Point<Pixels>,
-        ink: &Ink,
+        inks: (&Ink, Option<RowMarks>),
         window: &mut Window,
         cx: &App,
     ) {
+        let (ink, marks) = inks;
+        let frame_ink = marks.map_or_else(
+            || producers::text_ink(ink.muted_frame, window, cx),
+            |marks| marks.muted_frame,
+        );
         let Some(layout) = state.layout.as_ref() else {
             panic!("prepaint laid the grid out");
         };
@@ -39,9 +45,9 @@ impl GridElement {
                     .svg()
             });
             let mark_ink = if drawn.cursor || drawn.selected {
-                ink.foreground
+                marks.map_or(ink.foreground, |marks| marks.active)
             } else {
-                crate::window::glass::producers::text_ink(ink.muted_frame, window, cx)
+                frame_ink
             };
             let slot = bounds_of(origin, layout.mark(drawn.slot));
             if window
@@ -103,7 +109,7 @@ impl GridElement {
                 clip.key.clone(),
                 Some(clip.svg),
                 TransformationMatrix::unit(),
-                crate::window::glass::producers::text_ink(ink.muted_frame, window, cx),
+                frame_ink,
                 cx,
             );
         }
@@ -111,7 +117,7 @@ impl GridElement {
             let run = &labels[kind as usize];
             let top = caption.origin.y + px(line);
             let x = caption.origin.x + (caption.size.width - run.line().width) / 2.;
-            let accent = crate::window::glass::producers::drop_caption(ink.accent, window, cx);
+            let accent = producers::drop_caption(ink.accent, window, cx);
             #[cfg(test)]
             crate::window::glass::record_drop_caption(accent);
             let _ = window.paint_glyph_run(point(x, baseline(run, top, line, window)), run, accent);

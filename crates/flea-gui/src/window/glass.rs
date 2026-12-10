@@ -13,7 +13,7 @@ mod recipe;
 mod samples;
 
 #[cfg(test)]
-pub(crate) use super::glass_tests::row_paint_controls::record_drop_caption;
+pub(crate) use super::glass_tests::row_paint_controls::{record_chevron, record_drop_caption};
 
 // WCAG body text contrast ratio.
 pub(super) const TEXT_CONTRAST: f64 = 4.5;

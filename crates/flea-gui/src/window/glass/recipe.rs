@@ -106,6 +106,23 @@ pub(super) fn apply_document(theme: &mut Theme, inks: [Hsla; INK_COUNT]) {
     theme.gutter = inks[GUTTER];
 }
 
+#[derive(Clone, Copy)]
+pub(crate) struct RowMarks {
+    pub active: Hsla,
+    pub metadata_frame: Hsla,
+    pub muted_frame: Hsla,
+}
+
+pub(super) fn row_marks(inks: [Hsla; INK_COUNT]) -> RowMarks {
+    // Active marks use the secondary text rung so the file name stays brighter.
+    RowMarks {
+        active: inks[2],
+        // A saturated metadata frame can land on the primary ink, as in White.
+        metadata_frame: if inks[4] == inks[0] { inks[5] } else { inks[4] },
+        muted_frame: inks[5],
+    }
+}
+
 pub(super) fn drop_caption(inks: [Hsla; INK_COUNT]) -> Hsla {
     inks[DROP_CAPTION]
 }
