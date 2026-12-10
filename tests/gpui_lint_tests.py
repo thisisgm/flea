@@ -190,19 +190,29 @@ impl Reader { fn read(&self) { std::fs::read("x"); } }
 
     def test_image_reader_decode_uses_the_current_local_binding(self):
         self.policy["ui_callbacks"] = ["flea_gui::list::prep"]
-        for body, expected in (
-            ("let reader = custom_reader; reader.decode();", 0),
-            ("reader.decode();", 1),
-            ('let reader = custom_reader; let reader = image::ImageReader::open("x")?; reader.decode();', 1),
-            ("{ let reader = custom_reader; reader.decode(); }\nreader.decode();", 1),
-            ("let reader = { reader.decode(); custom_reader };\nreader.decode();", 1),
-            ('let local = image::ImageReader::open("x").unwrap(); local.decode();', 1),
+        base_line = LIST.count("\n") + 1
+        for body, expected_lines in (
+            ("let reader = custom_reader; reader.decode();", []),
+            ("reader.decode();", [base_line]),
+            ('let reader = custom_reader; let reader = image::ImageReader::open("x")?; reader.decode();', [base_line]),
+            ("{ let reader = custom_reader; reader.decode(); }\nreader.decode();", [base_line + 1]),
+            ("let reader = { reader.decode(); custom_reader };\nreader.decode();", [base_line]),
+            ('let local = image::ImageReader::open("x").unwrap(); local.decode();', [base_line]),
+            ("let reader = reader.with_guessed_format()?; reader.decode();", [base_line]),
+            ("let reader = reader.with_guessed_format().unwrap(); reader.decode();", [base_line]),
+            ('let reader = reader.with_guessed_format().expect("fmt"); reader.decode();', [base_line]),
+            ("let reader = reader.with_guessed_format(); reader.decode();", [base_line]),
+            ("let other = reader.with_guessed_format()?; other.decode();", [base_line]),
+            ("let reader = custom_reader.with_guessed_format()?; reader.decode();", []),
+            ("other.reader.decode();", []),
+            ("m::reader.decode();", []),
         ):
             with self.subTest(body=body):
                 self.write("crates/flea-gui/src/list.rs", LIST +
                            "fn prep<T>(reader: image::ImageReader<T>) { " + body + " }")
-                errors = self.errors()
-                self.assertEqual(expected, sum("image::ImageReader::decode in" in e for e in errors), errors)
+                errors = [e for e in self.errors() if "image::ImageReader::decode in" in e]
+                self.assertEqual([f"crates/flea-gui/src/list.rs:{line}:" for line in expected_lines],
+                                 [e.split(" ", 1)[0] for e in errors], errors)
 
     def test_registered_callbacks_helpers_and_exact_exceptions(self):
         self.write("crates/flea-gui/src/callback.rs", 'fn update() { crate::slow::probe(); }')

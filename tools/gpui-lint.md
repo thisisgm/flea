@@ -19,7 +19,7 @@ In registered hot-surface files, every integer token spelled as 0x plus six or e
 - `blocking_exceptions` requires an exact `caller`, exact called `symbol` and nonempty `reason`. Wildcards fail.
 - `color_modules` requires an exact `module`, `kind` of `palette` or `content`, and a `reason`. Drawing and callback modules cannot be exempted.
 - `non_color_hex_constants` permits a genuine non-colour mask through an exact module-level constant `symbol`, exact hex `literal` and nonempty `reason`. It exempts that declaration only; constructor literal arguments remain forbidden. The product currently needs no entries.
-- `hot_surfaces` records each surface's file, custom `element` and fixed `row_height` constant. An optional `row_height_path` names the sibling file that declares the constant; the Element file must still use it. A pending surface must be registered when its file appears.
+- `hot_surfaces` records each surface's file, custom `element` and fixed `row_height` constant. An optional `row_height_path` names the sibling file that declares the constant; the Element file must still use it. Every required hot surface must be registered.
 
 Run `tests/gpui-lint.sh` and `tests/budget.sh` for mutants and controls.
 The lint suite includes full-CLI review regressions in `tests/gpui_lint_regressions.py`, with a metadata-only Cargo fixture.

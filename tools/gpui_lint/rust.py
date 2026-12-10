@@ -186,13 +186,20 @@ def image_reader_type(path):
     return path[:1] == ("image",) and (path[-1] in ("ImageReader", "Reader", "ImageDecoder") or "codecs" in path)
 
 
+# Sample input: tokens of "image::ImageReader::open(\"x\")?" or "reader.with_guessed_format()?".
 def bound_image_reader(expression, path, end, local_types):
     if len(expression) == 1 and expression[0].kind == "ident":
         return local_types.get(expression[0].value)
-    kind = path[:-1]
-    if not image_reader_type(kind) or path[-1] not in ("open", "new", "with_format"):
-        return None
-    opening = generic_end(expression, end)
+    if (len(expression) >= 4 and expression[0].kind == "ident"
+            and expression[0].value in local_types
+            and expression[1].value == "." and expression[2].value == "with_guessed_format"):
+        kind = local_types[expression[0].value]
+        opening = generic_end(expression, 3)
+    else:
+        kind = path[:-1]
+        if not image_reader_type(kind) or path[-1] not in ("open", "new", "with_format"):
+            return None
+        opening = generic_end(expression, end)
     if opening == len(expression) or expression[opening].value != "(":
         return None
     matched = pairs(expression)
