@@ -128,5 +128,17 @@ fn gh505_ctrl_wheel_zooms_the_picture_about_the_pointer(cx: &mut TestAppContext)
         look.read_with(cx, |look, _| look.scroll.view.is_none()),
         "at the fit nothing scrolls"
     );
+    // Settings turned off while the picture stays open reach it at once, as they reach the grid.
+    cx.update(|window, cx| {
+        shell.update(cx, |shell, cx| {
+            let mut data = shell.launch.settings.data.clone();
+            let off = flea::jsondoc::parse(r#"{"preview":{"ctrlZoom":false}}"#).unwrap();
+            crate::g2::settings_pages::seams::merge(&mut data, &off);
+            shell.apply_settings(data, window, cx);
+        })
+    });
+    cx.simulate_event(gh505_wheel_event(at, 1., true));
+    draw(cx);
+    assert_eq!(picture_rect(cx), initial, "with preview.ctrlZoom off, ctrl and the wheel do not zoom");
     close(&shell, cx);
 }
