@@ -294,6 +294,43 @@ fn multi_step_diff_matches_full_redraw_cell_grid_across_navigation_search_overla
 }
 
 #[test]
+fn mono_combine_tiles_match_full_redraw_when_focus_moves_and_card_closes() {
+    use crate::tui::{combine, graphics::Protocol, theme::Depth, wire};
+
+    let mut m = fixture_model();
+    m.capabilities.graphics = Protocol::None;
+    m.rows.insert(7, entry("photo.png", false, 99));
+    m.rows.insert(8, entry("sunset.jpg", false, 99));
+    m.selected = [7, 8].into_iter().collect();
+    m.remember_selection();
+    let theme = Theme::with_ground("", Depth::Mono, false);
+    let map = Map::load();
+    let now = Instant::now();
+    let (mut screen, mut term) = (Screen::new(), Terminal::new(130, 31));
+    let mut check = |m: &Model, label: &str| {
+        let (_, diff) = draw_bytes(&mut screen, m, &theme, &map, 130, 31, now);
+        term.apply(&diff);
+        let full = super::super::frame_at(m, &theme, &map, 130, 31, Duration::ZERO, now);
+        let mut expected = Terminal::new(130, 31);
+        expected.apply(&cells::visual::frame(&full));
+        term.assert_matches(&expected, label);
+    };
+    let (mut wire, reader) = wire::echo_wire();
+    combine::open(&mut m, &mut wire, false).expect("open Combine Images");
+    wire::finish(wire, reader);
+    let card = m.combining.card.as_mut().expect("card opened");
+    card.paths = vec!["/files/photo.png".into(), "/files/sunset.jpg".into()];
+    card.sizes = vec![(100, 100); 2];
+    card.focus = 0;
+    assert_eq!(combine::geometry(&m).tiles.len(), 2);
+    check(&m, "first tile focused");
+    m.combining.card.as_mut().expect("card is open").image = 1;
+    check(&m, "second tile focused");
+    m.combining.card = None;
+    check(&m, "card closed");
+}
+
+#[test]
 fn identical_unroutable_overlay_skips_until_it_changes_or_is_invalidated() {
     let mut m = listing_model(40, 120, 40);
     m.deletion = Some(Deletion {

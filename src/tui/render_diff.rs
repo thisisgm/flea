@@ -223,36 +223,64 @@ fn prepare_rows(rows: &mut Vec<String>, lines: usize) {
 fn emit(frame: &str, writer: &mut impl Write) -> io::Result<bool> {
     let visual = cells::visual::frame_cow(frame);
     writer.write_all(visual.as_bytes())?;
-    writer.write_all(b"\x1b[0m")?;
+    writer.write_all(SGR_RESET.as_bytes())?;
     writer.flush()?;
     Ok(true)
 }
 
+fn parse_csi(text: &str) -> Option<(&str, u8)> {
+    let body = text.strip_prefix("\x1b[")?;
+    let end = body.bytes().position(|b| (0x40..=0x7e).contains(&b))?;
+    Some((&body[..end], body.as_bytes()[end]))
+}
+
 // Sample input: "\x1b[12;5H" returns (row 12, length 7).
 fn parse_csi_h(text: &str) -> Option<(usize, usize)> {
-    let bytes = text.as_bytes();
-    if bytes.len() < 3 || bytes[0] != 0x1b || bytes[1] != b'[' {
+    let (params, b'H') = parse_csi(text)? else {
         return None;
-    }
-    let mut i = 2;
-    while i < bytes.len() {
-        let b = bytes[i];
-        if (0x40..=0x7e).contains(&b) {
-            if b != b'H' {
-                return None;
-            }
-            let params = &text[2..i];
-            let row_str = params.split(';').next().unwrap_or("");
-            let row = if row_str.is_empty() {
-                1
-            } else {
-                row_str.parse::<usize>().ok()?
-            };
-            return Some((row, i + 1));
+    };
+    let row_str = params.split(';').next().unwrap_or("");
+    let row = if row_str.is_empty() {
+        1
+    } else {
+        row_str.parse::<usize>().ok()?
+    };
+    Some((row, params.len() + 3))
+}
+
+const SGR_RESET: &str = "\x1b[0m";
+
+// Sample input: "\x1b[0;7m" clears the replay buffer and sets reverse video.
+fn track_sgr(text: &str, style: &mut String) {
+    let Some((args, b'm')) = parse_csi(text) else {
+        return;
+    };
+    let mut params = args.split(';').map(|param| param.trim_start_matches('0'));
+    let mut keep = false;
+    while let Some(param) = params.next() {
+        if param.is_empty() {
+            style.clear();
+            keep = false;
+            continue;
         }
-        i += 1;
+        keep = true;
+        // Extended color components can be zero without resetting the style.
+        if matches!(param, "38" | "48" | "58") {
+            match params.next() {
+                Some("2") => {
+                    params.nth(2);
+                }
+                Some("5") => {
+                    params.next();
+                }
+                _ => {}
+            }
+        }
     }
-    None
+    let sequence = &text[..args.len() + 3];
+    if keep && !style.ends_with(sequence) {
+        style.push_str(sequence);
+    }
 }
 
 // Sample input: "\x1b[5;9Hab\x1b[6;9Hcd" appends one chunk each to rows 5 and 6.
@@ -283,10 +311,56 @@ fn route_overlay_rows(overlay: &str, rows: &mut [String]) -> bool {
         return false;
     };
     segments.push((last_row, start, overlay.len()));
+    // Preserve the overlay's original rendition while making each routed row independent.
+    let mut style = String::new();
     for (row_idx, start, end) in segments {
-        rows[row_idx].push_str(&overlay[start..end]);
+        let row = &mut rows[row_idx];
+        let segment = &overlay[start..end];
+        let has_incoming_style = !style.is_empty();
+        if has_incoming_style {
+            row.push_str(SGR_RESET);
+            row.push_str(&style);
+        }
+        for (offset, _) in segment.match_indices('\x1b') {
+            track_sgr(&segment[offset..], &mut style);
+        }
+        let has_outgoing_style = !style.is_empty();
+        if !has_incoming_style && has_outgoing_style {
+            row.push_str(SGR_RESET);
+        }
+        row.push_str(segment);
+        if has_outgoing_style {
+            row.push_str(SGR_RESET);
+        }
     }
     true
+}
+
+#[cfg(test)]
+#[test]
+fn routed_segments_replay_style_and_resets_in_overlay_order() {
+    let overlay = concat!(
+        "\x1b[2;1H\x1b[0;7mA",
+        "\x1b[1;1HB\x1b[38;2;0;0;0m",
+        "\x1b[2;2HC\x1b[m",
+        "\x1b[1;2HD\x1b[7;0m",
+        "\x1b[2;3H\x1b[7mE\x1b[0m",
+        "\x1b[2;4HF",
+    );
+    let mut rows = [String::new(), String::new()];
+    assert!(route_overlay_rows(overlay, &mut rows));
+    assert_eq!(
+        rows[0],
+        "\x1b[0m\x1b[0;7m\x1b[1;1HB\x1b[38;2;0;0;0m\x1b[0m\x1b[1;2HD\x1b[7;0m"
+    );
+    assert_eq!(
+        rows[1],
+        concat!(
+            "\x1b[0m\x1b[2;1H\x1b[0;7mA\x1b[0m",
+            "\x1b[0m\x1b[0;7m\x1b[38;2;0;0;0m\x1b[2;2HC\x1b[m",
+            "\x1b[2;3H\x1b[7mE\x1b[0m\x1b[2;4HF",
+        )
+    );
 }
 
 #[cfg(test)]
