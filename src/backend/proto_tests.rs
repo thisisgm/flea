@@ -238,16 +238,23 @@ fn a_listed_line_says_when_the_directory_cannot_be_written() {
 #[test]
 fn a_thumb_request_carries_its_rows_in_order() {
     match parse_request(r#"{"c":"thumb","rows":[2,17,140]}"#) {
-        Request::Thumb { rows, cache_only, .. } => {
+        Request::Thumb { rows, cache_only, refresh, .. } => {
             assert_eq!(rows, vec![2, 17, 140]);
-            assert!(!cache_only, "absent is today's full path");
+            assert!(!cache_only && !refresh, "absent is today's full path");
         }
         _ => panic!("expected Thumb"),
     }
     match parse_request(r#"{"c":"thumb","rows":[2],"cacheOnly":true}"#) {
-        Request::Thumb { rows, cache_only, .. } => {
+        Request::Thumb { rows, cache_only, refresh, .. } => {
             assert_eq!(rows, vec![2]);
-            assert!(cache_only, "an off class names it");
+            assert!(cache_only && !refresh, "an off class names it");
+        }
+        _ => panic!("expected Thumb"),
+    }
+    match parse_request(r#"{"c":"thumb","rows":[2],"cacheOnly":false,"refresh":true}"#) {
+        Request::Thumb { rows, cache_only, refresh, .. } => {
+            assert_eq!(rows, vec![2]);
+            assert!(!cache_only && refresh, "a corrupt-cache recovery asks to refresh");
         }
         _ => panic!("expected Thumb"),
     }

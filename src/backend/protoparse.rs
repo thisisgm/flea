@@ -137,7 +137,12 @@ pub fn parse_request(line: &str) -> Request {
             rows: field_usize_array(line, "rows"), cursor: field_usize(line, "cursor").unwrap_or(usize::MAX),
         },
         Some("thumb") => match crate::backend::thumbreq::identity::Tag::parse(line) {
-            Ok(identity) => Request::Thumb { rows: field_usize_array(line, "rows"), cache_only: field_bool(line, "cacheOnly"), identity },
+            Ok(identity) => Request::Thumb {
+                rows: field_usize_array(line, "rows"),
+                cache_only: field_bool(line, "cacheOnly"),
+                refresh: field_bool(line, "refresh"),
+                identity,
+            },
             Err(_) => Request::Unknown,
         },
         Some("thumbcancel") => Request::ThumbCancel {

@@ -864,6 +864,12 @@ or not the source can still be opened, and thumbnails another application alread
 still show. Absent `cacheOnly` is today's full path, so a local folder and an older
 client are unchanged.
 
+Optional `"refresh":true` (default `false`) bypasses an existing cached thumbnail
+(`Hit::Ready`) so a client whose decode of a cached PNG failed can ask the backend to
+regenerate and atomically replace it from the source file. Recorded failures (`fail/`)
+still answer empty, and `"cacheOnly":true` still never starts a decoder (a refresh under
+`cacheOnly` answers an empty `file` instead of returning the rejected cache entry).
+
 Each index is clamped to the listing: a row past the end is skipped in silence, because
 there is no row to answer for. A missing or malformed `rows` is an empty array and the
 request does nothing. Indices may repeat and need not be sorted; the newest request for a

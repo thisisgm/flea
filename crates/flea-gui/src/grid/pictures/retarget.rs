@@ -183,6 +183,7 @@ impl Pictures {
             }
             Outcome::Forget => {
                 map.forget(row);
+                map.refresh.insert(row);
                 map.key = None;
             }
             Outcome::None => {}

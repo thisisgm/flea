@@ -20,11 +20,12 @@ pub(crate) struct Demand<'a> {
 }
 
 // One request line naming rows, the way Backend.qml writes thumb and thumbcancel: {"c":"thumb","rows":[4,5],"cacheOnly":false}.
-fn rows_line(command: &str, rows: &[usize], cache: Option<bool>) -> String {
+fn rows_line(command: &str, rows: &[usize], cache: Option<bool>, refresh: bool) -> String {
     let rows: Vec<String> = rows.iter().map(usize::to_string).collect();
     let cache = cache.map_or(String::new(), |cache| format!(",\"cacheOnly\":{cache}"));
+    let refresh = if refresh { ",\"refresh\":true" } else { "" };
     format!(
-        "{{\"c\":\"{command}\",\"rows\":[{}]{cache}}}",
+        "{{\"c\":\"{command}\",\"rows\":[{}]{cache}{refresh}}}",
         rows.join(",")
     )
 }
@@ -54,7 +55,7 @@ impl Pictures {
             let pending = map.release();
             if !pending.is_empty() && map.listing == held.listing {
                 map.counters.cancelled += pending.len();
-                lines.push(rows_line("thumbcancel", &pending, None));
+                lines.push(rows_line("thumbcancel", &pending, None, false));
             }
         } else if !busy {
             let target_changed = map.target != target;
@@ -107,7 +108,13 @@ impl Pictures {
                 for row in decoding {
                     map.forget(row);
                 }
-                let super::Map { slots, drawn, .. } = &mut *map;
+                let super::Map {
+                    slots,
+                    drawn,
+                    refresh,
+                    ..
+                } = &mut *map;
+                refresh.retain(|row| drawn.as_ref().is_some_and(|want| want.contains(*row)));
                 for (&row, slot) in slots {
                     if !drawn.as_ref().is_some_and(|want| want.contains(row)) {
                         if let Slot::Ready { redecoding, .. } = slot {
@@ -217,16 +224,23 @@ impl Pictures {
             };
             map.remember(row, slot);
         }
+        let (refresh_ask, normal_ask): (Vec<usize>, Vec<usize>) = ask
+            .into_iter()
+            .partition(|row| map.refresh.remove(row) && !cache);
+        map.refresh.retain(|row| wanted.contains(row));
         map.counters.cancelled += gone.len();
-        map.counters.asked += ask.len();
-        map.settled |= !ask.is_empty();
+        map.counters.asked += normal_ask.len() + refresh_ask.len();
+        map.settled |= !normal_ask.is_empty() || !refresh_ask.is_empty();
         drop(map);
         let mut lines = Vec::new();
         if !gone.is_empty() {
-            lines.push(rows_line("thumbcancel", &gone, None));
+            lines.push(rows_line("thumbcancel", &gone, None, false));
         }
-        if !ask.is_empty() {
-            lines.push(rows_line("thumb", &ask, Some(cache)));
+        if !normal_ask.is_empty() {
+            lines.push(rows_line("thumb", &normal_ask, Some(cache), false));
+        }
+        if !refresh_ask.is_empty() {
+            lines.push(rows_line("thumb", &refresh_ask, Some(false), true));
         }
         lines
     }

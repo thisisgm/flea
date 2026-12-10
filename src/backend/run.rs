@@ -674,8 +674,8 @@ fn handle_line(
             }
             out.flush().ok();
         }
-        Request::Thumb { rows, cache_only, identity } => {
-            thumb_rows(out, &rows, st, tb, pool, cache, super::thumbreq::identity::Options { cache_only, identity });
+        Request::Thumb { rows, cache_only, refresh, identity } => {
+            thumb_rows(out, &rows, st, tb, pool, cache, super::thumbreq::identity::Options { cache_only, refresh, identity });
             out.flush().ok();
         }
         Request::ThumbCancel { rows } => {

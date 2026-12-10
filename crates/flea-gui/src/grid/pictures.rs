@@ -34,6 +34,9 @@ mod slot_decode_formats_tests;
 #[path = "pictures/slot_decode_tests.rs"]
 mod slot_decode_tests;
 #[cfg(test)]
+#[path = "pictures/slot_refresh_tests.rs"]
+mod slot_refresh_tests;
+#[cfg(test)]
 #[path = "pictures/slot_tests.rs"]
 mod slot_tests;
 #[path = "pictures/surface.rs"]
@@ -51,7 +54,7 @@ use flea::protocol::RowFacts;
 use gpui::{RenderImage, Task};
 use std::{
     cell::RefCell,
-    collections::{HashMap, VecDeque},
+    collections::{HashMap, HashSet, VecDeque},
     rc::{Rc, Weak},
     sync::Arc,
 };
@@ -164,6 +167,8 @@ struct Map {
     faded: HashMap<usize, Faded>,
     // Physical pixel ceiling for the active surface: Some(slot_pixels) in List/Dual/Columns, None in Grid.
     target: Option<u32>,
+    // Rows whose capped upgrade failed once: drained into one backend refresh ask without looping.
+    refresh: HashSet<usize>,
 }
 
 impl Map {
@@ -175,6 +180,7 @@ impl Map {
     }
 
     fn forget(&mut self, row: usize) {
+        self.refresh.remove(&row);
         self.traces.remove(&row);
         self.bases.remove(&row);
         if let Some(mut refinement) = self.refinements.remove(&row) {
@@ -334,6 +340,7 @@ impl Map {
             self.forget(row);
         }
         self.slots.clear();
+        self.refresh.clear();
         self.key = None;
         self.drawn = None;
         self.settle = None;

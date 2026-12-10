@@ -386,10 +386,12 @@ fn failed_upgrade_forgets_capped_slot_and_reasks_backend(cx: &mut TestAppContext
             assert!(!m.slots.contains_key(&0) && !p.own_pixels(0) && m.counters.retired >= 1);
         })
         .unwrap();
+    while lines().is_some() {}
     cx.executor().advance_clock(Duration::from_millis(130));
     cx.run_until_parked();
     step(cx, handle);
     let sent: Vec<String> = std::iter::from_fn(&mut lines).collect();
-    assert!(sent.iter().any(|l| l.contains(r#""c":"thumb""#)
-        && (l.contains(r#""rows":[0,"#) || l.contains(r#""rows":[0]"#))));
+    assert!(sent
+        .iter()
+        .any(|l| l == r#"{"c":"thumb","rows":[0],"cacheOnly":false,"refresh":true}"#));
 }

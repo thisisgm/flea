@@ -65,12 +65,14 @@ impl Tag {
 
 pub struct Options {
     pub cache_only: bool,
+    pub refresh: bool,
     pub identity: Option<Tag>,
 }
 impl From<bool> for Options {
     fn from(cache_only: bool) -> Self {
         Self {
             cache_only,
+            refresh: false,
             identity: None,
         }
     }

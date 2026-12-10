@@ -268,19 +268,36 @@ fn decode_target_uses_dual_mark_and_columns_picture_box(cx: &mut TestAppContext)
 fn corrupt_cache_file_on_hidpi_upgrade_forgets_slot_and_reasks(cx: &mut TestAppContext) {
     let dir = Sandbox::new("hidpi-corrupt");
     let raw = [60u8, 120, 90, 255].repeat(256 * 256);
-    let big = write_png(&dir, "corrupt.png", 256, 256, png::ColorType::Rgba, &raw);
+    let big = dir.0.join("corrupt.png");
+    let write_stamped = |path: &Path| {
+        let mut enc = png::Encoder::new(BufWriter::new(File::create(path).unwrap()), 256, 256);
+        enc.set_color(png::ColorType::Rgba);
+        enc.set_depth(png::BitDepth::Eight);
+        enc.add_text_chunk("Thumb::MTime".into(), "1700000000".into())
+            .unwrap();
+        enc.write_header().unwrap().write_image_data(&raw).unwrap();
+    };
+    write_stamped(&big);
+    let big_str = big.to_string_lossy().into_owned();
     let (handle, mut lines) = open(cx, View::List);
     {
         let visual = VisualTestContext::from_window(handle.into(), cx);
         visual.simulate_scale_factor_change(1.);
     }
     settle_local(cx, handle, &mut lines);
-    deliver(cx, handle, &thumbed(0, &big));
+    deliver(cx, handle, &thumbed(0, &big_str));
     cx.run_until_parked();
     step(cx, handle);
 
-    // Truncate cached PNG to a corrupt header so the 1x -> 2x upgrade decode returns None.
-    std::fs::write(&big, b"\x89PNG\r\n\x1a\ncorrupt").unwrap();
+    // Keep IHDR and Thumb::MTime intact, truncating pixel data inside IDAT.
+    let valid_bytes = std::fs::read(&big).unwrap();
+    let idat_at = valid_bytes
+        .windows(4)
+        .position(|w| w == b"IDAT")
+        .expect("IDAT chunk");
+    std::fs::write(&big, &valid_bytes[..idat_at + 12]).unwrap();
+    assert!(decode_png(&big, None).is_none());
+
     {
         let visual = VisualTestContext::from_window(handle.into(), cx);
         visual.simulate_scale_factor_change(2.);
@@ -301,10 +318,29 @@ fn corrupt_cache_file_on_hidpi_upgrade_forgets_slot_and_reasks(cx: &mut TestAppC
         .unwrap();
     assert!(!has_slot && !own && retired >= 1);
 
+    while lines().is_some() {}
     cx.executor().advance_clock(Duration::from_millis(130));
     cx.run_until_parked();
     step(cx, handle);
     let sent: Vec<String> = std::iter::from_fn(&mut lines).collect();
-    assert!(sent.iter().any(|l| l.contains(r#""c":"thumb""#)
-        && (l.contains(r#""rows":[0,"#) || l.contains(r#""rows":[0]"#))));
+    assert!(sent
+        .iter()
+        .any(|l| l == r#"{"c":"thumb","rows":[0],"cacheOnly":false,"refresh":true}"#));
+
+    // After backend regeneration, the refreshed PNG decodes cleanly and restores the 2x slot.
+    write_stamped(&big);
+    assert!(decode_png(&big, None).is_some());
+    deliver(cx, handle, &thumbed(0, &big_str));
+    cx.run_until_parked();
+    step(cx, handle);
+    let s2 = slot_px(cx, handle);
+    let recovered = handle
+        .update(cx, |shell, _, _| {
+            match pictures(shell).map.borrow().slots.get(&0) {
+                Some(Slot::Ready { picture, .. }) => Some(picture.decoded()),
+                _ => None,
+            }
+        })
+        .unwrap();
+    assert_eq!(recovered, Some((s2, s2)));
 }

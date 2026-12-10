@@ -55,8 +55,9 @@ pub enum Request {
     SearchClose,
     SearchRemap { gen: usize, from: usize, rows: Vec<usize>, cursor: usize },
     // cacheOnly answers from the shared cache alone and never starts a decoder, for a
-    // storage class whose switch is off; absent is today's full path, see docs/protocol.md "thumb".
-    Thumb { rows: Vec<usize>, cache_only: bool, identity: Option<super::thumbreq::identity::Tag> },
+    // storage class whose switch is off; refresh bypasses Hit::Ready to regenerate a
+    // corrupt thumbnail when cacheOnly is false; see docs/protocol.md "thumb".
+    Thumb { rows: Vec<usize>, cache_only: bool, refresh: bool, identity: Option<super::thumbreq::identity::Tag> },
     ThumbCancel { rows: Vec<usize> },
     TrashThumb { line: String },
     TrashThumbCancel { ids: Vec<usize> },
