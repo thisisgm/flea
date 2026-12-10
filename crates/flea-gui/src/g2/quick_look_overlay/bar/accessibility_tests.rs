@@ -29,6 +29,80 @@ fn subject(name: &str) -> Subject {
     }
 }
 
+#[cfg(target_os = "linux")]
+#[test]
+#[ignore = "requires a native window and an enabled private AT-SPI session"]
+fn quick_look_accessibility_rendered_bar_advertises_only_supported_clicks() {
+    use flea::jsondoc::{self, Json};
+    use gpui::{AnyWindowHandle, AppContext, WindowOptions};
+    use std::time::{Duration, Instant};
+
+    let tree = Rc::new(RefCell::new(None));
+    let captured = tree.clone();
+    gpui_platform::application().run(move |cx| {
+        let window = cx
+            .open_window(
+                WindowOptions {
+                    focus: false,
+                    ..Default::default()
+                },
+                |_, cx| {
+                    cx.new(|cx| {
+                        let mut look = QuickLook::new(Arc::new(crate::test_catalogs::english()));
+                        look.open(subject("first"), true, cx);
+                        look
+                    })
+                },
+            )
+            .expect("native Quick Look window");
+        let window = AnyWindowHandle::from(window);
+        cx.spawn(async move |cx| {
+            let deadline = Instant::now() + Duration::from_secs(5);
+            while Instant::now() < deadline {
+                if let Ok(Some(tree)) = window.update(cx, |_, window, cx| {
+                    window.refresh();
+                    window.draw(cx).clear(cx);
+                    window.debug_a11y_tree_json()
+                }) {
+                    *captured.borrow_mut() = Some(tree);
+                    break;
+                }
+                cx.background_executor()
+                    .timer(Duration::from_millis(10))
+                    .await;
+            }
+            cx.update(|cx| cx.quit());
+        })
+        .detach();
+    });
+    let tree = tree.borrow();
+    let tree = tree.as_deref().expect("AT-SPI did not activate AccessKit");
+
+    // Sample tree entry: {"nodes":{"a":{"aria":{"label":"Close","on_action":["Click"],"role":"Button"}}}}
+    let tree = jsondoc::parse(tree).expect("AccessKit tree JSON");
+    let nodes = tree
+        .get("nodes")
+        .and_then(Json::as_object)
+        .expect("AccessKit nodes");
+    for (label, clickable) in [("Close", true), ("Expand", true), ("Zoom in", false)] {
+        let aria = nodes
+            .iter()
+            .filter_map(|(_, node)| node.get("aria"))
+            .find(|aria| aria.get("label").and_then(Json::as_str) == Some(label))
+            .unwrap_or_else(|| panic!("missing rendered {label} button"));
+        assert_eq!(aria.get("role").and_then(Json::as_str), Some("Button"));
+        let advertises_click =
+            aria.get("on_action")
+                .and_then(Json::as_array)
+                .is_some_and(|actions| {
+                    actions
+                        .iter()
+                        .any(|action| action.as_str() == Some("Click"))
+                });
+        assert_eq!(advertises_click, clickable, "rendered {label} Click");
+    }
+}
+
 #[gpui::test]
 fn quick_look_accessibility_advertises_and_executes_only_supported_clicks(cx: &mut TestAppContext) {
     let (look, cx) =
@@ -47,8 +121,15 @@ fn quick_look_accessibility_advertises_and_executes_only_supported_clicks(cx: &m
             (Hit::OpenWith, "Open with", false),
             (Hit::Close, "Close", true),
         ] {
-            let control =
-                accessible_control(div().id("test"), Some(hit), label.into(), false, look, cx);
+            let control = accessible_control(
+                div().id("test"),
+                Some(hit),
+                label.into(),
+                false,
+                None,
+                look,
+                cx,
+            );
             let mut node = Node::new(control.a11y_role().expect("named chrome button"));
             control.write_a11y_info(&mut node);
             assert_eq!(node.label(), Some(label));

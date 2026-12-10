@@ -1,5 +1,6 @@
 //! Quick Look's 27 px bar and Compare's 26 px refusal bar: the kind mark, the name, its tail and the chrome controls.
 use super::{
+    doc::Chrome,
     glyph::Glyph,
     look::{self, Look},
     Hit, QuickLook,
@@ -243,7 +244,7 @@ fn slot(
 
 /// A chrome slot whose focus ring the caller decides, for a strip whose view keeps its own focus.
 pub(super) fn ring_slot(
-    (glyph, label): (Glyph, Option<&str>),
+    (glyph, document): (Glyph, Option<(&str, &Chrome)>),
     hit: Option<Hit>,
     height: f32,
     ring: bool,
@@ -255,7 +256,7 @@ pub(super) fn ring_slot(
     let hit = hit.filter(|&hit| {
         !matches!(hit, Hit::Control(_) | Hit::OpenWith)
             || !state.is_revealed()
-            || state.accessible_chrome_clickable(hit, "", cx)
+            || state.accessible_chrome_clickable(hit, "", None)
     });
     let id = match hit {
         Some(Hit::Close) => "pv1-close".to_owned(),
@@ -280,11 +281,12 @@ pub(super) fn ring_slot(
         .flex()
         .items_center()
         .justify_center();
-    let label = label
-        .map(str::to_owned)
-        .or_else(|| glyph.access_key().map(|key| state.i18n.tr(key)));
+    let (label, chrome) = match document {
+        Some((label, chrome)) => (Some(label.to_owned()), Some(chrome)),
+        None => (glyph.access_key().map(|key| state.i18n.tr(key)), None),
+    };
     if let Some(label) = label {
-        slot = accessible_control(slot, hit, label, ring, state, cx);
+        slot = accessible_control(slot, hit, label, ring, chrome, state, cx);
     }
     match hit {
         Some(hit) => {
@@ -358,6 +360,7 @@ fn word(text: &str, look: &Look, state: &QuickLook, cx: &mut Context<QuickLook>)
         Some(Hit::CopyPatch),
         text.to_owned(),
         focused,
+        None,
         state,
         cx,
     )
