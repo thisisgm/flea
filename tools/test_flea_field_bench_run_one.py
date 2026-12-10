@@ -28,6 +28,8 @@ RUN_ONE_FUNCTIONS = (
     "sys_seconds",
     "write_guard_ranked",
 )
+# Above Linux PID_MAX_LIMIT (4194304) so no live /proc process can hold this PID.
+MISSING_FAKE_PID = 99999999
 FAIL_EXIT_CODE = 9
 LIVE_MAIN_PSS = 50000
 LIVE_HELPER_PSS = 12000
@@ -185,7 +187,7 @@ class RunOneContractTests(unittest.TestCase):
 
     def test_run_one_observer_nonzero_fails_loudly_and_keeps_log(self):
         obs_json = self.keys_dir / "flea-run1.observer.json"
-        stubs = 'ENTRANT_FAKE=99999999\n'
+        stubs = f'ENTRANT_FAKE={MISSING_FAKE_PID}\n'
         run = self.run_harness(
             stubs,
             'run_one flea gui flea.class flea "" "" "" :',
@@ -270,7 +272,7 @@ class RunOneContractTests(unittest.TestCase):
 
     def test_run_one_observer_allows_unsettled_main_exit_without_abort(self):
         crash_stubs = (
-            'ENTRANT_FAKE=99999999\n'
+            f'ENTRANT_FAKE={MISSING_FAKE_PID}\n'
             + 'wait_for_window() { NOW_MS=$(( NOW_MS + 50 )); printf "usage_usec 1000000\\n" > "$RUN_CG/cpu.stat"; WINDOW_PID=$ENTRANT_FAKE; return 0; }\n'
             + 'cpu_ticks() { return 1; }\n'
             + 'LAUNCH_TIMEOUT_MS=200\n'
