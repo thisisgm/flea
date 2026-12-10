@@ -12,6 +12,8 @@ use crate::backend::watchpoll::Poller;
 use std::io::Write;
 use std::path::Path;
 use std::sync::Arc;
+#[path = "listwork_folder.rs"]
+pub(super) mod folder;
 #[path = "listwork_scanner.rs"]
 mod scanner;
 
@@ -114,10 +116,17 @@ pub fn start(
     }
     let body = super::iomount::mount_body();
     if !threaded(&flea::bytename::view(&job.path), &job.line, &body) {
+        if let Some(listed) = folder::restore(st, &job) {
+            return Started::Inline(Box::new(Landed {
+                job,
+                done: Done { result: Ok(listed) },
+            }));
+        }
+        let stamp = folder::Stamp::arm(&job);
         // A local scan runs inline and a panic ends the process, as v0.3.8 did.
         let fd = watch.raw_fd();
         let tx = gate.answers();
-        let result = super::iomount::list_dir(
+        let mut result = super::iomount::list_dir(
             job.path.clone(),
             job.hidden,
             job.first,
@@ -127,6 +136,9 @@ pub fn start(
             tx,
             &body,
         );
+        if let Ok(listed) = &mut result {
+            folder::Stamp::attach(stamp, listed);
+        }
         return Started::Inline(Box::new(Landed {
             job,
             done: Done { result },

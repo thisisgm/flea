@@ -60,17 +60,28 @@ impl Palette {
         if self.background != theme.background || self.foreground != theme.foreground {
             return self;
         }
-        let lift = |ink| crate::window::glass::producers::text_ink(ink, window, cx);
+        let lifted = crate::window::glass::producers::chrome_theme(window, cx);
         self.hidden_name = crate::window::glass::producers::hidden_name(window, cx);
-        self.foreground = lift(self.foreground);
-        self.muted = lift(self.muted);
-        self.metadata = lift(self.metadata);
-        self.metadata_frame = lift(self.metadata_frame);
-        self.muted_frame = lift(self.muted_frame);
-        self.symlink = lift(self.symlink);
-        self.executable = lift(self.executable);
-        self.error = lift(self.error);
-        self.error_on_surface = lift(self.error_on_surface);
+        self.foreground = lifted.foreground;
+        self.muted = lifted.muted;
+        self.metadata = lifted.metadata;
+        self.metadata_frame = lifted.metadata_frame;
+        self.muted_frame = lifted.muted_frame;
+        self.symlink = lifted.symlink;
+        self.executable = lifted.executable;
+        self.error = lifted.error;
+        self.error_on_surface = lifted.error_on_surface;
+        self
+    }
+
+    pub(crate) fn mark_inks(mut self, window: &gpui::Window, cx: &gpui::App) -> Self {
+        if let Some(marks) =
+            crate::window::glass::producers::row_marks(self.background, self.foreground, window, cx)
+        {
+            self.foreground = marks.active;
+            self.metadata_frame = marks.metadata_frame;
+            self.muted_frame = marks.muted_frame;
+        }
         self
     }
 

@@ -25,9 +25,7 @@ use std::process::Command;
 fn dummy_jailed(child: std::process::Child) -> crate::backend::jail::Jailed {
     crate::backend::jail::Jailed {
         child,
-        sandbox_pid: std::sync::Arc::new(std::sync::atomic::AtomicI32::new(
-            crate::backend::jail::GONE,
-        )),
+        sandbox_pid: std::sync::Arc::new(crate::backend::jail::AtomicSandboxPid::pending()),
     }
 }
 

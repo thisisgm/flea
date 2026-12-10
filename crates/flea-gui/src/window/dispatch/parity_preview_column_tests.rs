@@ -255,7 +255,6 @@ fn sol_preview_remainder_ey545_held_html_keeps_frame_mark_name_and_facts(cx: &mu
 
 fn held_column(cx: &mut TestAppContext, held: &str) {
     use super::previewtypes_kinds_tests::Root;
-    cx.executor().allow_parking();
     for colors in [
         "background='#141414'\nforeground='#d0cbc7'",
         "background='#eff1f5'\nforeground='#4c4f69'",

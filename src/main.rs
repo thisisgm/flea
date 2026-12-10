@@ -45,6 +45,8 @@ mod persistdoc;
 mod plugincli;
 mod prefetch;
 mod procsignal;
+#[cfg(test)]
+mod proptest_support;
 // Descriptor passing for the thumbnail worker, the backend link and the clipboard helper.
 mod fdpass;
 #[cfg(test)]
@@ -101,9 +103,7 @@ pub(crate) fn flash_picker(args: &[String]) -> bool {
     args.get(1).map(String::as_str) == Some("flash")
         && args.get(2).map(String::as_str) == Some("choose")
 }
-
 #[cfg(test)]
-#[path = "copysrc_tests.rs"]
 mod copysrc_tests;
 
 fn main() {

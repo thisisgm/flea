@@ -1,9 +1,9 @@
 use super::{fill, progress, WalkProbes};
-use crate::backend::searchindex::{index_bytes, Index};
+use crate::backend::searchindex::Index;
 use crate::backend::searchreq::Cancelled;
 #[cfg(test)]
 use crate::backend::searchsession::Counters;
-use crate::backend::searchsession::Session;
+use crate::backend::searchsession::{CloseTrim, Session};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
@@ -37,7 +37,14 @@ impl Session {
                 )
             })
             .unwrap_or((0, false));
-        let index = Arc::new(Mutex::new(Index::new()));
+        let close_trim_requested = Arc::new(AtomicBool::new(false));
+        let mut index = Index::new();
+        index.close_trim = CloseTrim {
+            requested: Some(Arc::clone(&close_trim_requested)),
+            #[cfg(test)]
+            probes: Some(Arc::clone(&probes)),
+        };
+        let index = Arc::new(Mutex::new(index));
         let walk_done = Arc::new(AtomicBool::new(false));
         let thread_index = Arc::clone(&index);
         let thread_probes = Arc::clone(&probes);
@@ -51,19 +58,20 @@ impl Session {
         let tags = crate::backend::searchtags::Tags::new(walked.clone());
         let progress = progress::Progress::start(Arc::clone(&probes), walked.clone());
         let handle = std::thread::spawn(move || {
-            let dirs = fill(
-                &thread_index,
-                &thread_scope,
-                hidden,
-                remote,
-                &thread_body,
-                &thread_probes,
-            );
-            progress.stop();
+            #[cfg(test)]
+            let landing_probes = Arc::clone(&thread_probes);
+            let dirs = {
+                // Drop the walk's data before handing off the trim or publishing completion.
+                let (index, scope, body, probes) =
+                    (thread_index, thread_scope, thread_body, thread_probes);
+                let dirs = fill(&index, &scope, hidden, remote, &body, &probes);
+                progress.stop();
+                dirs
+            };
             thread_done.store(true, Ordering::Release);
             let _ = walked.send(crate::backend::events::Event::SearchWalked);
             #[cfg(test)]
-            thread_probes.landing_sent.store(true, Ordering::Release);
+            landing_probes.landing_sent.store(true, Ordering::Release);
             dirs
         });
         #[cfg(test)]
@@ -88,7 +96,6 @@ impl Session {
             dev,
             writable,
             body,
-            index,
             walk_done,
             opened_at,
             walk_dirs: 0,
@@ -104,10 +111,12 @@ impl Session {
             cancel_pending: false,
             last_matches: Vec::new(),
             last_typos: true,
+            history: Default::default(),
             score_scratch: crate::backend::searchindex::QueryScratch::default(),
             pending_rest: None,
             pending_patches: Default::default(),
             folder_n: 0,
+            folder_listing: None,
             last_answered_gen: 0,
             standing: None,
             standing_while_walking: false,
@@ -121,6 +130,8 @@ impl Session {
             priors,
             #[cfg(test)]
             counters,
+            close_trim_requested,
+            index,
         }
     }
 
@@ -219,18 +230,9 @@ impl Session {
         })
     }
 
-    // Close cancels a running walk at once; a landed walk frees its arena bytes, a running one detaches and frees none yet.
-    pub(crate) fn close(mut self) -> usize {
+    // Close cancels and detaches. The last index owner returns the heap.
+    pub(crate) fn close(self) {
+        self.close_trim_requested.store(true, Ordering::Release);
         self.probes.cancel.store(true, Ordering::Relaxed);
-        self.watch.take();
-        // A landed walk's thread is already gone, so joining ends at once; a running one detaches behind cancel.
-        if self.walk_done.load(Ordering::Relaxed) {
-            if let Some(handle) = self.handle.take() {
-                let _ = handle.join();
-            }
-            index_bytes(&self.index.lock().unwrap())
-        } else {
-            0
-        }
     }
 }

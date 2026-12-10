@@ -9,7 +9,13 @@ use std::{
 
 mod landing;
 mod progress;
+mod session;
 pub use progress::{Clock, Progress};
+pub use session::{Generation, Session};
+
+#[cfg(test)]
+#[path = "swap_proptest.rs"]
+mod swap_proptest;
 
 pub const CAP_MS: u64 = 66;
 pub const HOLD_MS: u64 = 150;
@@ -48,25 +54,6 @@ pub struct Pending {
     pub retained_start: Option<usize>,
     pub retained_cursor: Option<usize>,
     pub options: Options,
-}
-
-#[derive(Default)]
-pub struct Session {
-    pub open: bool,
-    pub leaving: bool,
-    pub generation: usize,
-    pub opened_generation: usize,
-    pub query: String,
-}
-
-impl Session {
-    pub fn drops(&self, generation: usize) -> bool {
-        generation > 0
-            && (self.leaving
-                || !self.open
-                || generation != self.generation
-                || generation <= self.opened_generation)
-    }
 }
 
 #[derive(Default, Debug)]
@@ -134,7 +121,7 @@ pub struct Swap {
     // The first-window count the committed listing asked for.
     pub(crate) listing_first: usize,
     // The search generation and first-window count its query sent, including walking reanswers.
-    pub(crate) search_first: Option<(usize, usize)>,
+    pub(crate) search_first: Option<(Generation, usize)>,
     // The first-window count each sort still out asked for, oldest first.
     pub(crate) sorts_out: VecDeque<usize>,
     pub session: Session,
@@ -155,8 +142,10 @@ pub struct Swap {
 
 impl Swap {
     pub(crate) fn publish_search(&mut self, session: Session, first: usize) {
-        if session.generation != self.session.generation {
-            self.search_first = Some((session.generation, first));
+        let generation = session.generation();
+        debug_assert!(generation >= self.session.generation());
+        if generation != self.session.generation() {
+            self.search_first = Some((generation, first));
         }
         self.session = session;
     }

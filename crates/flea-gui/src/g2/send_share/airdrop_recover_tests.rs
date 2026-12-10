@@ -1,7 +1,29 @@
 use super::*;
 
 pub(super) const POLL_TIMEOUT: Duration = Duration::from_secs(5);
-pub(super) const POLL_INTERVAL: Duration = Duration::from_millis(10);
+const POLL_INTERVAL: Duration = Duration::from_millis(10);
+
+pub(super) fn wait_until(start_delay: Duration, ready: impl Fn() -> bool) -> bool {
+    let deadline = std::time::Instant::now() + start_delay + POLL_TIMEOUT;
+    while !ready() {
+        if std::time::Instant::now() >= deadline {
+            return false;
+        }
+        std::thread::sleep(POLL_INTERVAL);
+    }
+    true
+}
+
+pub(super) fn watch_cut(root: &Path) {
+    let observed = root.join("cut-observed");
+    // Observe the real handler outside signal context. Dispatch exits the subprocess.
+    std::thread::spawn(move || {
+        while !CUT.load(Ordering::SeqCst) {
+            std::thread::sleep(POLL_INTERVAL);
+        }
+        fs::write(observed, "").unwrap();
+    });
+}
 
 fn shell_poll(check: &str) -> String {
     let polls = POLL_TIMEOUT.as_millis() / POLL_INTERVAL.as_millis();

@@ -42,7 +42,6 @@ pub(super) fn check() -> Vec<String> {
         ("disk.img", "application-octet-stream"),
     ] {
         let (mut cx, recorder) = context();
-        cx.executor().allow_parking();
         recorder.begin();
         let handle = open(&mut cx);
         edit(&mut cx, handle, |shell, window, cx| {

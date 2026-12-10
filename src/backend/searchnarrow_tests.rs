@@ -4,6 +4,7 @@ use crate::backend::searchmatch::{
 };
 use crate::backend::searchsession::Session;
 use crate::backend::testdir::TestDir;
+use std::collections::HashSet;
 
 const QUERIES: [&str; 5] = [
     "render_frame.rs",
@@ -14,7 +15,7 @@ const QUERIES: [&str; 5] = [
 ];
 
 fn extensions(index: &Index, queries: &[String]) -> usize {
-    let rows: Vec<_> = (0..index.len()).collect();
+    let rows: Vec<_> = (0..index.len() as u32).collect();
     let mut admitted = 0;
     for query in queries {
         let ends: Vec<_> = std::iter::once(0)
@@ -38,7 +39,7 @@ fn extensions(index: &Index, queries: &[String]) -> usize {
                     assert!(
                         members.contains(&row),
                         "{before:?} to {now:?} gained {:?}",
-                        index.path(row)
+                        index.path(row as usize)
                     );
                 }
                 assert_eq!(
@@ -158,7 +159,7 @@ fn search_q1_admitted_extensions_preserve_synthetic_and_random_hits() {
 #[test]
 fn search_q1_first_slash_and_budget_steps_really_gain_hits() {
     let (index, _) = fixture_tests::synthetic(10_000, false);
-    let rows: Vec<_> = (0..index.len()).collect();
+    let rows: Vec<_> = (0..index.len() as u32).collect();
     let previous: HashSet<_> = score_all(&Matcher::new("redner_f"), &rows, &index)
         .into_iter()
         .map(|(_, row)| row)
@@ -198,9 +199,11 @@ fn search_q1_session_scores_only_previous_matches_on_admitted_extensions() {
             gen += 1;
             let answer = session.query(gen, now, 16).unwrap();
             // Matches that left out hidden typo rows narrow the strict pass; an answer that shows typos then scores the index too.
-            let expected = if !before.is_empty() && Matcher::can_narrow(before, now) {
+            let equal_budget = Matcher::can_narrow(before, now);
+            let strict_step = !equal_budget && !now.contains('/');
+            let expected = if !before.is_empty() && (equal_budget || strict_step) {
                 narrowed += 1;
-                if !previous_typos && answer.typos {
+                if (strict_step || !previous_typos) && answer.typos {
                     rescored += 1;
                     previous + session.indexed()
                 } else {
@@ -214,7 +217,7 @@ fn search_q1_session_scores_only_previous_matches_on_admitted_extensions() {
                 "{before:?} to {now:?}"
             );
             let index = session.index.lock().unwrap();
-            let rows: Vec<_> = (0..index.len()).collect();
+            let rows: Vec<_> = (0..index.len() as u32).collect();
             let matcher = Matcher::new(now);
             let mut full = score_all(&matcher, &rows, &index);
             let fallback = |score| (TYPO - score) % TYPO_EDIT == LOOSE_FALLBACK_PENALTY;
@@ -259,7 +262,7 @@ fn search_q1_session_scores_only_previous_matches_on_admitted_extensions() {
             let head: Vec<_> = full
                 .iter()
                 .take(16)
-                .map(|&(_, row)| index.result(row))
+                .map(|&(_, row)| index.result(row as usize))
                 .collect();
             assert_eq!(answer.rows, head, "identical ranked head for {now:?}");
             assert_eq!(answer.total, full.len(), "identical recall for {now:?}");

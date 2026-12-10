@@ -319,6 +319,7 @@ fn real_stalled_children_are_reaped_after_a_cancel(cx: &mut TestAppContext) {
             self.child.lines()
         }
     }
+    cx.executor().allow_parking();
     let began = std::rc::Rc::new(std::cell::Cell::new(None));
     let stalled = || {
         let mut command = std::process::Command::new("/bin/sh");
@@ -339,17 +340,14 @@ fn real_stalled_children_are_reaped_after_a_cancel(cx: &mut TestAppContext) {
         }),
     );
     f.update(|picker, cx| picker.cancel(cx));
-    // Record the first quit before synchronous teardown; missing quits must still fail within the guard.
-    f.settle(|f| began.get().is_some() || f.exits.get() != 0);
+    f.settle_children(|f| f.exits.get() == 1);
+    let began = began
+        .get()
+        .expect("cancellation exited without quitting either child");
     assert!(
-        began.get().is_some(),
-        "cancellation exited without quitting either child"
-    );
-    f.settle(|f| f.exits.get() == 1);
-    assert!(
-        began.get().unwrap().elapsed() < Duration::from_secs(2),
+        began.elapsed() < Duration::from_secs(2),
         "the stalled children held the exit {:?}",
-        began.get().unwrap().elapsed()
+        began.elapsed()
     );
     assert_eq!(f.written().as_deref(), Some(r#"{"response":1}"#));
 }

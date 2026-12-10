@@ -1,4 +1,4 @@
-use super::{Index, Rows, Scratch};
+use super::{searchpool, Index, Row, Rows, Scratch};
 use crate::backend::searchbits;
 use crate::backend::searchmatch::{fold, subsequence_reach, Letter, Matcher};
 use std::ops::Range;
@@ -51,23 +51,16 @@ impl Tokens {
         index: &Index,
         rows: Rows<'_>,
         threads: usize,
-    ) -> Vec<(i32, usize)> {
+    ) -> Vec<(i32, u32)> {
         if threads == 1 {
             return self.score_rows(matcher, index, rows, 0..rows.len());
         }
-        std::thread::scope(|scope| {
-            let chunk = rows.len().div_ceil(threads);
-            let jobs: Vec<_> = (0..rows.len())
-                .step_by(chunk)
-                .map(|start| {
-                    let end = (start + chunk).min(rows.len());
-                    scope.spawn(move || self.score_rows(matcher, index, rows, start..end))
-                })
-                .collect();
-            jobs.into_iter()
-                .flat_map(|job| job.join().unwrap())
-                .collect()
-        })
+        let chunk = rows.len().div_ceil(threads);
+        let jobs = (0..rows.len()).step_by(chunk).map(|start| {
+            let end = (start + chunk).min(rows.len());
+            move || self.score_rows(matcher, index, rows, start..end)
+        });
+        searchpool::run(jobs).into_iter().flatten().collect()
     }
 
     fn score_rows(
@@ -76,46 +69,53 @@ impl Tokens {
         index: &Index,
         rows: Rows<'_>,
         chunk: Range<usize>,
-    ) -> Vec<(i32, usize)> {
+    ) -> Vec<(i32, u32)> {
         let mut raw = Scratch::default();
         let mut path = Vec::new();
         let mut reach = vec![0; self.terms.len()];
         let mut parent = None;
-        rows.iter(chunk)
-            .filter_map(|row| {
-                let entry = &index.rows[row];
-                let name_bits = index.names.bits(entry.name as usize);
-                if !searchbits::possible(self.bits, name_bits | index.blocks.bits(entry.parent), 0)
-                {
-                    return None;
-                }
-                if parent != Some(entry.parent) {
-                    parent = Some(entry.parent);
-                    index.blocks.ancestors(entry.parent, &mut raw.ancestors);
-                    for (term, at) in self.terms.iter().zip(&mut reach) {
-                        *at = 0;
-                        for &name in raw.ancestors.iter().rev() {
-                            *at = subsequence_reach(&term.needle, index.names.get(name), *at);
-                            *at += usize::from(term.needle.get(*at) == Some(&'/'));
-                        }
+        let score = |(row, entry): (u32, &Row)| {
+            let name_bits = index.names.bits(entry.name as usize);
+            if !searchbits::possible(self.bits, name_bits | index.blocks.bits(entry.parent), 0) {
+                return None;
+            }
+            if parent != Some(entry.parent) {
+                parent = Some(entry.parent);
+                index.blocks.ancestors(entry.parent, &mut raw.ancestors);
+                for (term, at) in self.terms.iter().zip(&mut reach) {
+                    *at = 0;
+                    for &name in raw.ancestors.iter().rev() {
+                        *at = subsequence_reach(&term.needle, index.names.get(name), *at);
+                        *at += usize::from(term.needle.get(*at) == Some(&'/'));
                     }
                 }
-                let name = index.names.get(entry.name);
-                if self.terms.iter().zip(&reach).any(|(term, &at)| {
-                    !searchbits::possible(term.suffix_bits[at], name_bits, 0)
-                        || subsequence_reach(&term.needle, name, at) != term.needle.len()
-                }) {
-                    return None;
-                }
-                fold(index.raw_into(row, &mut raw), &mut path);
-                let base = path
-                    .iter()
-                    .rposition(|c| c.lower == '/')
-                    .map_or(0, |at| at + 1);
-                self.rank(matcher, &path, base, index.is_dir(row))
-                    .map(|score| (score, row))
-            })
-            .collect()
+            }
+            let name = index.names.get(entry.name);
+            if self.terms.iter().zip(&reach).any(|(term, &at)| {
+                !searchbits::possible(term.suffix_bits[at], name_bits, 0)
+                    || subsequence_reach(&term.needle, name, at) != term.needle.len()
+            }) {
+                return None;
+            }
+            fold(index.raw_into(row as usize, &mut raw), &mut path);
+            let base = path
+                .iter()
+                .rposition(|c| c.lower == '/')
+                .map_or(0, |at| at + 1);
+            self.rank(matcher, &path, base, index.is_dir(row as usize))
+                .map(|score| (score, row))
+        };
+        match rows {
+            Rows::All(_) => {
+                let ids = chunk.start as u32..chunk.end as u32;
+                ids.zip(&index.rows[chunk]).filter_map(score).collect()
+            }
+            Rows::Subset(subset) => subset[chunk]
+                .iter()
+                .map(|&row| (row, &index.rows[row as usize]))
+                .filter_map(score)
+                .collect(),
+        }
     }
 
     fn rank(&self, matcher: &Matcher, path: &[Letter], base: usize, dir: bool) -> Option<i32> {
@@ -207,3 +207,7 @@ impl Token {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "searchtokens_bitmap_tests.rs"]
+mod bitmap_tests;

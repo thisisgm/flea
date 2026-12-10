@@ -40,7 +40,6 @@ fn fixpreview_drag(cx: &mut VisualTestContext, from: gpui::Point<Pixels>, to: gp
 #[gpui::test]
 fn fixpreview_ey403_zoom_is_own_pixels_centred_and_a_drag_pans(cx: &mut TestAppContext) {
     let _watchdog = watchdog(300);
-    cx.executor().allow_parking();
     let root = root();
     let (shell, cx, mut requests) = opened_at(cx, &root.0);
     land(
@@ -134,7 +133,6 @@ fn fixpreview_ey403_zoom_is_own_pixels_centred_and_a_drag_pans(cx: &mut TestAppC
 #[gpui::test]
 fn fixpreview_ey521_a_held_meta_reply_still_draws_the_picture(cx: &mut TestAppContext) {
     let _watchdog = watchdog(300);
-    cx.executor().allow_parking();
     let root = root();
     let (shell, cx, mut requests) = opened_at(cx, &root.0);
     land(

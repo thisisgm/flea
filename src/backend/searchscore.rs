@@ -25,7 +25,7 @@ pub(crate) use resolve::{resolve, resolve_head};
 #[derive(Clone, Copy)]
 pub(crate) enum Rows<'a> {
     All(usize),
-    Subset(&'a [usize]),
+    Subset(&'a [u32]),
 }
 
 impl<'a> Rows<'a> {
@@ -36,17 +36,18 @@ impl<'a> Rows<'a> {
         }
     }
 
-    pub(super) fn iter(self, chunk: std::ops::Range<usize>) -> impl Iterator<Item = usize> + 'a {
+    pub(super) fn iter(self, chunk: std::ops::Range<usize>) -> impl Iterator<Item = u32> + 'a {
         let (range, subset) = match self {
             Self::All(_) => (chunk, &[][..]),
             Self::Subset(rows) => (0..0, &rows[chunk]),
         };
-        range.chain(subset.iter().copied())
+        // Index::push_name rejects row IDs at or above the u32 sentinel.
+        (range.start as u32..range.end as u32).chain(subset.iter().copied())
     }
 }
 
 #[cfg(test)]
-pub(crate) fn score_all(matcher: &Matcher, rows: &[usize], index: &Index) -> Vec<(i32, usize)> {
+pub(crate) fn score_all(matcher: &Matcher, rows: &[u32], index: &Index) -> Vec<(i32, u32)> {
     score_cached(
         matcher,
         Rows::Subset(rows),
@@ -60,7 +61,7 @@ pub(crate) fn score_cached(
     rows: Rows<'_>,
     index: &Index,
     scratch: &mut QueryScratch,
-) -> Vec<(i32, usize)> {
+) -> Vec<(i32, u32)> {
     #[cfg(test)]
     for counter in [&index.names_scored, &index.dirs_scored, &index.paths_scored] {
         counter.store(0, std::sync::atomic::Ordering::Relaxed);
@@ -86,29 +87,42 @@ pub(crate) fn score_shown(
     rows: Rows<'_>,
     index: &Index,
     scratch: &mut QueryScratch,
-) -> (Vec<(i32, usize)>, bool) {
-    if matcher.budget == 0 {
-        return (score_cached(matcher, rows, index, scratch), true);
-    }
-    #[cfg(test)]
-    for counter in [&index.names_scored, &index.dirs_scored, &index.paths_scored] {
-        counter.store(0, std::sync::atomic::Ordering::Relaxed);
-    }
-    scratch.begin(index);
-    let strict = matcher.strict();
-    let real = scratch.names(matcher, Some(&strict), rows, index);
-    // A name table can hold names no row uses any more, so the rows confirm a real match.
-    if real > 0 {
-        let hits = score_rows(&strict, rows, index, scratch);
-        if hits.iter().any(|hit| class(hit.0) <= class(WORD)) {
-            scratch.end();
-            return (hits, false);
+) -> (Vec<(i32, u32)>, bool) {
+    scratch.score_shown_using(matcher, rows, rows, index)
+}
+
+impl QueryScratch {
+    // Score names from the full candidate pool, then use the strict subset if typos stay hidden.
+    pub(crate) fn score_shown_using(
+        &mut self,
+        matcher: &Matcher,
+        rows: Rows<'_>,
+        strict_rows: Rows<'_>,
+        index: &Index,
+    ) -> (Vec<(i32, u32)>, bool) {
+        if matcher.budget == 0 {
+            return (score_cached(matcher, rows, index, self), true);
         }
+        #[cfg(test)]
+        for counter in [&index.names_scored, &index.dirs_scored, &index.paths_scored] {
+            counter.store(0, std::sync::atomic::Ordering::Relaxed);
+        }
+        self.begin(index);
+        let strict = matcher.strict();
+        let real = self.names(matcher, Some(&strict), rows, index);
+        // A name table can hold names no row uses any more, so the rows confirm a real match.
+        if real > 0 {
+            let hits = score_rows(&strict, strict_rows, index, self);
+            if hits.iter().any(|hit| class(hit.0) <= class(WORD)) {
+                self.end();
+                return (hits, false);
+            }
+        }
+        self.fill_typos(matcher, index);
+        let hits = score_rows(matcher, rows, index, self);
+        self.end();
+        (hits, true)
     }
-    scratch.fill_typos(matcher, index);
-    let hits = score_rows(matcher, rows, index, scratch);
-    scratch.end();
-    (hits, true)
 }
 
 // The row half of pass 1: each row's name score, lifted by its parents where a path check can.
@@ -117,7 +131,7 @@ fn score_rows(
     rows: Rows<'_>,
     index: &Index,
     scratch: &mut QueryScratch,
-) -> Vec<(i32, usize)> {
+) -> Vec<(i32, u32)> {
     let mut first = [0; 4];
     let aligned = matcher.prefix != 0;
     let gates = RowGates {
@@ -142,7 +156,7 @@ fn score_rows(
         let mut hits = Vec::new();
         let mut temps = std::mem::take(&mut scratch.temps);
         for row in rows.iter(0..rows.len()) {
-            let name = scratch.name(index.rows[row].name);
+            let name = scratch.name(index.rows[row as usize].name);
             if let Some(score) =
                 score_row(matcher, index, &mut *scratch, &mut temps, row, name, &gates)
             {
@@ -215,11 +229,11 @@ fn score_row<P: Parents>(
     index: &Index,
     parents: &mut P,
     temps: &mut RowTemps,
-    row: usize,
+    row: u32,
     name: Option<i32>,
     gates: &RowGates,
 ) -> Option<i32> {
-    let entry = &index.rows[row];
+    let entry = &index.rows[row as usize];
     let mut score = name;
     // A basename subsequence still takes the whole-path DP, which holds every basename alignment, so its parents can lift it.
     if gates.needle_len == 0

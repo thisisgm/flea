@@ -36,7 +36,6 @@ impl Fixture {
         kind: &str,
         cx: &'a mut TestAppContext,
     ) -> (Self, Entity<Shell>, &'a mut VisualTestContext) {
-        cx.executor().allow_parking();
         let folder = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("../../examples/plugins")
             .join(kind)

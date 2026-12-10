@@ -111,6 +111,7 @@ pub(super) fn find(runtime: &Path) -> Result<Vec<Instance>, String> {
         {
             continue;
         }
+        let lock = lock.into_inner();
         let Some(pid) = holder(&lock) else { continue };
         if fs::read_link(base.join("by-pid").join(pid.to_string()))
             .ok()

@@ -126,27 +126,23 @@ fn main() {
             std::process::exit(2);
         });
     let events = server.events.clone();
-    gpui_platform::application().run(move |cx: &mut App| {
-        cx.set_text_rendering_mode(gpui::TextRenderingMode::Grayscale);
-        presentation.install(cx);
-        presentation::epoch::launch(&locale.catalog, &presentation.fonts.family, cx);
-        cx.on_window_closed(|cx, _| {
-            if cx.windows().is_empty() {
-                cx.quit();
-            }
-        })
-        .detach();
-        let notice = DriverNotice::new(&locale.catalog);
-        let window = finish_opening(window::open(launch, locale, events, cx), &notice);
-        window::glass_tag::start(presentation.theme.glass);
-        let _ = window.update(cx, |root, window, cx| {
-            root.shell.update(cx, |shell, cx| {
-                shell.follow_locale(&service, cx);
-                shell.follow_presentation(&presentation_service, window, cx);
-            })
+    gpui_platform::application()
+        .with_quit_mode(gpui::QuitMode::LastWindowClosed)
+        .run(move |cx: &mut App| {
+            cx.set_text_rendering_mode(gpui::TextRenderingMode::Grayscale);
+            presentation.install(cx);
+            presentation::epoch::launch(&locale.catalog, &presentation.fonts.family, cx);
+            let notice = DriverNotice::new(&locale.catalog);
+            let window = finish_opening(window::open(launch, locale, events, cx), &notice);
+            window::glass_tag::start(presentation.theme.glass);
+            let _ = window.update(cx, |root, window, cx| {
+                root.shell.update(cx, |shell, cx| {
+                    shell.follow_locale(&service, cx);
+                    shell.follow_presentation(&presentation_service, window, cx);
+                })
+            });
+            cx.activate(true);
         });
-        cx.activate(true);
-    });
     window::glass_tag::stop();
     flea_gui::g2::doc_preview::reap();
     flea_gui::g2::send_share::settle_stops();

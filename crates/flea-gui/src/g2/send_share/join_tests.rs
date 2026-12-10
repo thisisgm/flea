@@ -136,6 +136,42 @@ fn peer_names(shell: &Entity<Shell>, cx: &mut VisualTestContext, side: usize) ->
 }
 
 #[gpui::test]
+fn a_waiting_localsend_discovery_retries_only_while_the_menu_is_open(cx: &mut TestAppContext) {
+    for close in [false, true] {
+        let (left, mut lines) = Backend::test_lines();
+        let (shell, cx) = cx.add_window_view(|_, cx| shell_with(left, cx));
+        open(&shell, cx, 0, &mut lines);
+        assert_eq!(with(&drain(&mut lines), r#""op":"peers""#).len(), 1);
+        open(&shell, cx, 0, &mut lines);
+        assert!(with(&drain(&mut lines), r#""op":"peers""#).is_empty());
+        if close {
+            shell.update_in(cx, |shell, window, cx| shell.retire_menu(window, cx));
+        }
+
+        feed(
+            &shell,
+            cx,
+            0,
+            r#"{"t":"localsendpeers","id":1,"peers":[],"code":"appOpen","reason":"unavailable"}"#,
+        );
+        let asks = with(&drain(&mut lines), r#""op":"peers""#);
+        if close {
+            assert!(asks.is_empty());
+        } else {
+            assert_eq!(
+                asks,
+                [r#"{"c":"localsend","op":"peers","peer":"","paths":[],"id":2}"#]
+            );
+        }
+        assert_eq!(
+            shell.read_with(cx, |shell, _| shell.menu.providers.sides[0]
+                .localsend_checking()),
+            !close
+        );
+    }
+}
+
+#[gpui::test]
 fn m9_integ_two_provider_backends_cannot_consume_each_others_reply(cx: &mut TestAppContext) {
     let (left, mut left_lines) = Backend::test_lines();
     let (other, mut right_lines) = Backend::test_lines();
@@ -187,7 +223,7 @@ fn m9_integ_two_provider_backends_cannot_consume_each_others_reply(cx: &mut Test
             ..first
         },
         action: "localsend".into(),
-        leaf: "Phone A".into(),
+        leaf: "ip:10.0.0.2".into(),
         paths: vec!["/files/a.txt".into()],
         rule_hidden: false,
         claimed: Rc::clone(&claimed),
@@ -199,7 +235,7 @@ fn m9_integ_two_provider_backends_cannot_consume_each_others_reply(cx: &mut Test
     assert_eq!(
         sent,
         vec![
-            r#"{"c":"localsend","op":"send","peer":"Phone A","paths":["/files/a.txt"],"id":2}"#
+            r#"{"c":"localsend","op":"send","peer":"Phone A","address":"10.0.0.2","paths":["/files/a.txt"],"id":2}"#
                 .to_string()
         ]
     );

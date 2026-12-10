@@ -159,20 +159,22 @@ because every file it writes is yours, and it takes no argument, because Omarchy
 take one to name which program and here the program is Flea. The files it writes are
 `~/.config/mimeapps.list`, `~/.local/share/dbus-1/services/org.freedesktop.FileManager1.service`,
 `~/.config/hypr/bindings.lua`, `~/.config/udiskie/config.yml` and
-`~/.config/xdg-desktop-portal/portals.conf`.
+`~/.config/xdg-desktop-portal/hyprland-portals.conf` on Omarchy 4.6 (otherwise `portals.conf`
+when there is no desktop-specific file).
 
 1. **The `inode/directory` handler.** `xdg-mime default com.thisisgm.flea.desktop inode/directory`,
    the stock tool, which writes one line to `~/.config/mimeapps.list`. The line printed names the
-   previous handler, `org.gnome.Nautilus.desktop` on a stock Omarchy, which comes from
-   `/usr/share/applications/mimeapps.list`. Only that one type: the entry registers nothing else,
+   previous handler, `folio.desktop` on stock Omarchy 4.6, which comes from
+   `/usr/share/omarchy/default/applications/mimeapps.list`. Only that one type: the entry registers nothing else,
    and a file manager that takes image or archive types is a bad citizen. The answer is read back
    with `xdg-mime query default` rather than trusted, because `xdg-mime default` exits 0 whatever it
-   wrote.
+   wrote. If a desktop-specific file such as `~/.config/hyprland-mimeapps.list` overrides the
+   directory handler, the error names that file.
 2. **"Show in folder".** Chromium, Firefox, Steam and everything else that reveals a downloaded
    file call `org.freedesktop.FileManager1` on the session bus. Installing Flea registers for that
-   name in `/usr/share/dbus-1/services`, but so do nautilus, dolphin, thunar and nemo, each in a
-   file of its own in that same directory, and D-Bus keeps whichever registration it reads first.
-   Omarchy ships nautilus in `omarchy-base.packages`, so a stock box always has a second claimant,
+   name in `/usr/share/dbus-1/services`, as do Folio, Nautilus, Dolphin, Thunar and Nemo.
+   D-Bus keeps whichever registration it reads first. Omarchy 4.6 ships Folio,
+   so a stock box always has a second claimant,
    and which one wins inside a directory is the bus's business: dbus-broker sorts it, dbus-daemon
    takes it in readdir order, and neither can be steered by installing a package. So this step
    writes one more registration, in the directory that is read before every system one:
@@ -192,10 +194,13 @@ take one to name which program and here the program is Flea. The files it writes
    trace; `dbus-broker` and `dbus-daemon` both accept it, measured on this box. The `Exec` is copied
    out of the registration the package installed rather than written down by the command, so a box
    with no `com.thisisgm.flea.FileManager1.service` installed has nothing to put in front and this
-   step refuses instead of naming a path that is not there.
+   step skips the write. When a session bus is available, Flea asks it to reload its configuration
+   on claim, including repeat claims, and after removing the registration. If the reload fails,
+   the command reports how to retry it and keeps the registration change.
 
 3. **Omarchy's two file-manager keys.** `SUPER + SHIFT + F` and `SUPER + ALT + SHIFT + F` are bound
-   to Nautilus in `/usr/share/omarchy/default/hypr/bindings/applications.lua`, which
+   to Folio in Omarchy 4.6 through the `files` and `files-cwd` launchers, in
+   `/usr/share/omarchy/default/hypr/bindings/applications.lua`, which
    `omarchy update` overwrites, so the override goes where the Omarchy manual says an override
    goes: appended to `~/.config/hypr/bindings.lua`, between two marker lines, through the manual's
    own `o.rebind`, which replaces a default binding in place:
@@ -215,7 +220,7 @@ take one to name which program and here the program is Flea. The files it writes
    `hl.unbind` then `o.bind` shape is replaced where it stands by the next `flea --default`, so
    lines you added after it keep their order, and `flea --default off` removes either shape.
 
-   The cwd key keeps its meaning: `omarchy-cmd-terminal-cwd` is the helper Omarchy's own Nautilus
+   The cwd key keeps its meaning: `omarchy-cmd-terminal-cwd` is the helper Omarchy's own Folio
    binding reads the active terminal's directory with, and Flea's positional argument is a path.
    After writing, `hyprctl reload` runs and `hyprctl configerrors` is read; if the config no longer
    loads, the file is put back as it was and the command fails saying what `configerrors` said. The
@@ -225,8 +230,7 @@ take one to name which program and here the program is Flea. The files it writes
 
 4. **udiskie's passphrase prompt.** Omarchy's `autostart.lua` starts `udiskie --automount`, which
    opens its own GTK passphrase dialog, titled `udiskie`, the moment an encrypted drive is plugged
-   in, before Flea is asked anything. Nautilus is not involved: it is not running, and it has no
-   automount of its own. The step writes udiskie's user config instead:
+   in, before Flea is asked anything. The step writes udiskie's user config:
 
    ```yaml
    # Written by `flea --default`; `flea --default off` removes it.
@@ -257,15 +261,11 @@ take one to name which program and here the program is Flea. The files it writes
 5. **The file chooser.** Everything `flea --picker` does, described in the next section. A box
    updating from 0.1.3 has a Flea with no chooser routing, and one command should finish the job.
 
-   **This step is the skipped-not-failed one, and no other step is.** It needs
-   `flea.portal`, which only the package installs. Run a binary you built with `cargo build` on a
-   box whose installed package predates the chooser, which is every box updating from 0.1.3, and
-   the command prints `flea: no file chooser service is installed, so Flea could not become the file chooser`
-   and carries on. On such a box the honest-about-state line above is a claim about the steps that
-   ran alone: the chooser was never claimed, so a second run cannot say it is already Flea's. That
-   box has no packaged `com.thisisgm.flea.FileManager1.service` either, and step 2 says so and fails
-   rather than skipping, so the command exits 1 having done steps 1, 3 and 4. With no Flea package
-   installed at all, step 1 refuses first and nothing is written, because
+   This step skips if the installed package lacks `flea.portal`, as on a box updating from 0.1.3.
+   The command reports that no file chooser service is installed and continues. On such a box step 2
+   also skips if the packaged `com.thisisgm.flea.FileManager1.service` is missing. Step 4 skips
+   when udiskie is absent. Skipped steps do not change the exit status. With no Flea package
+   installed at all, step 1 refuses before any writes because
    `com.thisisgm.flea.desktop` is the proof the package landed.
 
 Run it from a terminal inside the session, so the keys and file dialogs take effect at once: there it
@@ -297,7 +297,7 @@ flea --default off
 ```
 
 Removes Flea's `inode/directory` line from `~/.config/mimeapps.list`, so the handler falls back to
-whatever the system default is (Nautilus on stock Omarchy), deletes
+whatever the system default is (Folio on stock Omarchy 4.6), deletes
 `~/.local/share/dbus-1/services/org.freedesktop.FileManager1.service` and the two directories it
 created when nothing else is in them, so "Show in folder" goes back to whichever packaged
 registration D-Bus reads first, and removes the marked block from
@@ -315,11 +315,9 @@ Everything the package installed goes, as above. The edits `flea --default` made
 and pacman neither knows nor should know about them, so they stay. Its chooser edits are covered by
 the next section:
 
-- `inode/directory=com.thisisgm.flea.desktop` in `~/.config/mimeapps.list`. Inert once the binary
-  is gone: `xdg-mime query default` skips an entry whose `Exec` is not on `PATH`, and answered
-  `org.gnome.Nautilus.desktop` with that line in place when this was exercised without a `flea` on
-  `PATH`. Still litter. Delete the line, or run
-  `xdg-mime default org.gnome.Nautilus.desktop inode/directory`.
+- `inode/directory=com.thisisgm.flea.desktop` in `~/.config/mimeapps.list`. Once the binary is
+  gone, `xdg-mime query default` skips the entry when its `Exec` is missing from `PATH`.
+  Delete the line, or run `xdg-mime default folio.desktop inode/directory` on Omarchy 4.6.
 - The block between `-- flea --default: begin` and `-- flea --default: end` in
   `~/.config/hypr/bindings.lua`. With no `flea` on `PATH` the two keys would do nothing. Delete the
   block and run `hyprctl reload`.
@@ -346,9 +344,9 @@ other tools write to it too, and an empty section is harmless.
 
 Every application that asks the desktop to pick a file, from `omarchy tailscale send` to a Flatpak,
 goes through the XDG portal: it calls `org.freedesktop.portal.FileChooser`, and xdg-desktop-portal
-hands that to whichever backend the configuration prefers. On a stock Omarchy box that is
-xdg-desktop-portal-gtk, which is why a GTK dialog appears in the middle of Omarchy. Installing Flea
-registers a backend; it does not prefer it. That is a per-user preference, so:
+hands that to whichever backend the configuration prefers. Omarchy 4.6 prefers Folio and falls
+back to GTK (`folio;gtk`). Older Omarchy releases and other setups may use xdg-desktop-portal-gtk.
+The Flea package registers its backend. Set the per-user preference with:
 
 ```
 flea --picker
@@ -362,12 +360,16 @@ org.freedesktop.impl.portal.FileChooser=flea;gtk
 ```
 
 If `~/.config/xdg-desktop-portal/hyprland-portals.conf` exists, xdg-desktop-portal reads that file and
-ignores `portals.conf`, so the same key goes there instead. A backend it replaces, such as the GNOME
-portal's Nautilus chooser, is kept on a comment above Flea's line for `flea --picker off` to restore:
+ignores `portals.conf`, so the same key goes there instead. Omarchy 4.6 sets `folio;gtk` in that
+file. The claim saves that route in a comment for `flea --picker off` to restore and keeps the
+existing `default` and `Secret` routes:
 
 ```
-# flea replaced: org.freedesktop.impl.portal.FileChooser=gnome;gtk
+[preferred]
+default=hyprland;gtk
+# flea replaced: org.freedesktop.impl.portal.FileChooser=folio;gtk
 org.freedesktop.impl.portal.FileChooser=flea;gtk
+org.freedesktop.impl.portal.Secret=gnome-keyring
 ```
 
 and it writes one more thing, an additive block in `~/.config/hypr/bindings.lua` beside the one

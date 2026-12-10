@@ -43,6 +43,7 @@ pub(crate) mod multi;
 pub(crate) mod observation;
 #[path = "selection_preview_owner.rs"]
 mod owner;
+pub use owner::SelectionPreview;
 #[path = "selection_preview_picture.rs"]
 pub(crate) mod picture;
 #[path = "selection_preview_play.rs"]
@@ -371,35 +372,3 @@ impl PreviewProducer for Port {
 }
 
 pub(crate) type Outbox = Rc<RefCell<Vec<String>>>;
-pub struct SelectionPreview {
-    pub(crate) port: Port,
-    pub(crate) outbox: Outbox,
-    pub(crate) pending: Option<Frame>,
-    pub(crate) manual_subject: Option<Subject>,
-    pub(crate) drawn: Option<Frame>,
-    pub(crate) visible: bool,
-    pub(crate) mode: super::startup::View,
-    pub(crate) class: Option<(String, String)>,
-    pub(crate) rect: Rc<RefCell<Option<gpui::Bounds<gpui::Pixels>>>>,
-    pub(crate) frame_rect: Rc<RefCell<Option<gpui::Bounds<gpui::Pixels>>>>,
-    pub(crate) play_rect: Rc<RefCell<Option<gpui::Bounds<gpui::Pixels>>>>,
-    pub(crate) width: f32,
-    pub(crate) height: f32,
-    pub(crate) catalog: Arc<flea::i18n::I18n>,
-    pub(crate) face: crate::list::Typeface,
-    pub(crate) corner: f32,
-    pub(crate) full_facts: bool,
-    pub(crate) automatic: bool,
-    pub(crate) media_backend: Option<Rc<dyn crate::g2::media_preview::engine::Backend>>,
-    pub(crate) caches: crate::g2::media_preview::surface::Caches,
-    pub(crate) loading_mark: Rc<crate::feedback::spinner::Crawl>,
-    pub(crate) epoch: Instant,
-    pub(crate) timer: Option<(u64, Task<()>)>,
-    pub(crate) gif: Option<crate::gif_clock::GifClock>,
-    pub(crate) retired: Vec<Frame>,
-    pub(crate) focus: gpui::FocusHandle,
-    pub(crate) frames: Rc<RefCell<frame_feedback::Frames>>,
-    pub(crate) frame_feedback: Option<Subscription>,
-    // The plugin host watch and the last frame generation a previewer was asked about.
-    pub(crate) previewer: (Option<Subscription>, u64),
-}

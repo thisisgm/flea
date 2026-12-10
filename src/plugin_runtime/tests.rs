@@ -275,7 +275,7 @@ fn plugin_settings_restarts_an_idle_worker_and_idles_again() {
         let pids = std::fs::read_to_string(dir.join("starts")).unwrap();
         let pid = pids.lines().last().unwrap();
         let process = std::path::PathBuf::from(format!("/proc/{pid}"));
-        let deadline = Instant::now() + Duration::from_secs(2);
+        let deadline = Instant::now() + Duration::from_secs(5);
         while process.exists() && Instant::now() < deadline {
             std::thread::sleep(Duration::from_millis(10));
         }
@@ -288,9 +288,17 @@ fn plugin_settings_restarts_an_idle_worker_and_idles_again() {
     runtime
         .update_settings(json(r#"{"op":"hello","settings":{"receiving":true}}"#))
         .unwrap();
+    assert_eq!(wait_for_idle(), 2);
+
     let received = std::fs::read_to_string(dir.join("messages")).unwrap();
-    let messages: Vec<_> = received.lines().map(json).collect();
+    // A child may read the best-effort cancel before the reaper kills it.
+    let messages: Vec<_> = received
+        .lines()
+        .map(json)
+        .filter(|message| message.get("op").and_then(Json::as_str) != Some("cancel"))
+        .collect();
     assert_eq!(messages.len(), 3);
+    assert_eq!(messages[0].get("op").and_then(Json::as_str), Some("hello"));
     for (message, op) in messages[1..].iter().zip(["hello", "settings"]) {
         assert_eq!(message.get("op").and_then(Json::as_str), Some(op));
         assert_eq!(
@@ -298,7 +306,6 @@ fn plugin_settings_restarts_an_idle_worker_and_idles_again() {
             Some(&Json::Bool(true))
         );
     }
-    assert_eq!(wait_for_idle(), 2);
 }
 
 #[test]

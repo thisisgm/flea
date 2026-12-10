@@ -45,7 +45,6 @@ fn edges(text: &str) -> [f32; 4] {
 
 #[gpui::test]
 fn fixreaders_ey190_picture_and_surface_rects_read_the_open_quick_look(cx: &mut TestAppContext) {
-    cx.executor().allow_parking();
     let parent = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("../../.superpowers/fixreaders-ey190");
     std::fs::create_dir_all(&parent).unwrap();

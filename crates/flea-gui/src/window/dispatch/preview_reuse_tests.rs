@@ -79,7 +79,6 @@ fn preview_quality_reuse_decode_count_rejects_numeric_prefixes() {
 }
 
 fn landed(cx: &mut TestAppContext) -> (Root, Entity<Shell>, &mut VisualTestContext, Vec<String>) {
-    cx.executor().allow_parking();
     let root = Root::new();
     let dir = root.0.to_string_lossy().into_owned();
     let (shell, cx) = open(cx, &dir);
@@ -124,7 +123,6 @@ fn preview_quality_reuse_column_jpeg_draws_sharp_before_any_thumbnail(cx: &mut T
 
 #[gpui::test]
 fn preview_quality_reuse_column_thumbnail_drawn_first_keeps_its_geometry(cx: &mut TestAppContext) {
-    cx.executor().allow_parking();
     let root = Root::new();
     // A thumbnail whose rounded aspect is not the source's: the sharp picture must take the drawn one's place.
     image::RgbaImage::from_pixel(48, 31, image::Rgba([240, 10, 10, 255]))
@@ -165,7 +163,6 @@ fn preview_quality_reuse_column_thumbnail_drawn_first_keeps_its_geometry(cx: &mu
 
 #[gpui::test]
 fn preview_quality_reuse_column_going_back_draws_the_kept_picture(cx: &mut TestAppContext) {
-    cx.executor().allow_parking();
     let root = Root::new();
     image::RgbImage::from_pixel(30, 20, image::Rgb([20, 200, 90]))
         .save(root.0.join("other.jpg"))
@@ -209,7 +206,6 @@ fn preview_quality_reuse_quick_look_jpeg_ends_on_sharp_full_source_frame(cx: &mu
         eprintln!("skipped: libturbojpeg is not installed on this host");
         return;
     }
-    cx.executor().allow_parking();
     let root = Root::new();
     // Larger than the card's device fit, so the first decode is already a reduction, as for a camera photo.
     image::RgbImage::from_fn(2400, 1600, |x, y| {

@@ -65,7 +65,7 @@ fn a_zip_member_named_with_brackets_streams_itself() {
     if !crate::backend::sandbox::available() && crate::backend::sandboxprobe::skipped() { return; }
     let cancel = std::sync::atomic::AtomicBool::new(false);
     let dest = std::fs::File::open(d.join("disk[1].img")).unwrap();
-    let job = Job::new(&zip, "zip", "disk[1].img", &dest, 0, &cancel);
+    let job = Job::for_test(&zip, "zip", "disk[1].img", &dest, 0, &cancel);
     let (mut child, _input) = spawn_producer(&job).map_err(|_| "the producer did not spawn").unwrap();
     let mut pipe = child.stdout.take().expect("the producer's stdout reaches the writer");
     let mut out = Vec::new();
@@ -89,7 +89,7 @@ fn the_production_arm_keeps_the_producers_stdout() {
     let cancel = std::sync::atomic::AtomicBool::new(false);
     let dest = std::fs::File::open(d.join("a.img")).unwrap();
     let packed = d.join("a.img.gz");
-    let job = Job::new(&packed, "gz", "", &dest, 0, &cancel);
+    let job = Job::for_test(&packed, "gz", "", &dest, 0, &cancel);
     let (mut child, _input) = spawn_producer(&job).map_err(|_| "the producer did not spawn").unwrap();
     let mut pipe = child.stdout.take().expect("the producer's stdout reaches the writer");
     let mut out = Vec::new();

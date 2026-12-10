@@ -111,16 +111,16 @@ fn path_order(index: &Index, a: usize, b: usize) -> CmpOrdering {
 }
 
 // The one rank comparator for answers and rest chunks, so a scrolled window only extends the head's order.
-pub(crate) fn rank_cmp(index: &Index, a: &(i32, usize), b: &(i32, usize)) -> CmpOrdering {
-    b.0.cmp(&a.0).then_with(|| index.path_len(a.1).cmp(&index.path_len(b.1)))
-        .then_with(|| path_order(index, a.1, b.1))
+pub(crate) fn rank_cmp(index: &Index, a: &(i32, u32), b: &(i32, u32)) -> CmpOrdering {
+    b.0.cmp(&a.0).then_with(|| index.path_len(a.1 as usize).cmp(&index.path_len(b.1 as usize)))
+        .then_with(|| path_order(index, a.1 as usize, b.1 as usize))
 }
 
 // The best `window` hits in rank order, the rest unranked; `cmp` orders score descending, then `len` ascending, as `rank_cmp` does.
-pub(crate) fn select_head<F, C>(hits: &mut Vec<(i32, usize)>, window: usize, len: F, cmp: C) -> Vec<(i32, usize)>
+pub(crate) fn select_head<F, C>(hits: &mut Vec<(i32, u32)>, window: usize, len: F, cmp: C) -> Vec<(i32, u32)>
 where
-    F: Fn(&(i32, usize)) -> usize + Sync,
-    C: Fn(&(i32, usize), &(i32, usize)) -> CmpOrdering,
+    F: Fn(&(i32, u32)) -> usize + Sync,
+    C: Fn(&(i32, u32), &(i32, u32)) -> CmpOrdering,
 {
     #[cfg(test)]
     let cut_started = std::time::Instant::now();
@@ -145,10 +145,10 @@ where
 const CUT_LENGTHS: usize = 1024;
 
 // The `need` best of rows tied on `score`: one length per row, held in its score slot, and only rows at the cut length meet `cmp`.
-fn cut_tied<F, C>(rows: &mut [(i32, usize)], need: usize, score: i32, len: &F, cmp: &C)
+fn cut_tied<F, C>(rows: &mut [(i32, u32)], need: usize, score: i32, len: &F, cmp: &C)
 where
-    F: Fn(&(i32, usize)) -> usize + Sync,
-    C: Fn(&(i32, usize), &(i32, usize)) -> CmpOrdering,
+    F: Fn(&(i32, u32)) -> usize + Sync,
+    C: Fn(&(i32, u32), &(i32, u32)) -> CmpOrdering,
 {
     let counts = count_lengths(rows, len);
     let (mut cut, mut shorter) = (0, 0);
@@ -166,9 +166,8 @@ where
     }
 }
 
-// Tied rows past this many read their lengths on every core, up to CUT_THREADS of them, as the scorer does.
+// Large ties split path-length reads across the query workers.
 const PARALLEL_CUT_AT: usize = 32_768;
-const CUT_THREADS: usize = 16;
 
 #[cfg(test)]
 thread_local! {
@@ -179,12 +178,14 @@ fn cut_threads(rows: usize) -> usize {
     if rows < PARALLEL_CUT_AT { return 1; }
     #[cfg(test)]
     if let Some(threads) = CUT_THREADS_PINNED.with(std::cell::Cell::get) { return threads; }
-    std::thread::available_parallelism().map_or(1, |n| n.get()).clamp(1, CUT_THREADS)
+    std::thread::available_parallelism()
+        .map_or(1, |n| n.get())
+        .clamp(1, searchpool::MAX_WORKERS)
 }
 
 // Each row's length goes into its score slot and its count; a length read misses cache, so a large tie splits across threads.
-fn count_lengths<F: Fn(&(i32, usize)) -> usize + Sync>(rows: &mut [(i32, usize)], len: &F) -> [usize; CUT_LENGTHS + 1] {
-    let count = |rows: &mut [(i32, usize)]| {
+fn count_lengths<F: Fn(&(i32, u32)) -> usize + Sync>(rows: &mut [(i32, u32)], len: &F) -> [usize; CUT_LENGTHS + 1] {
+    let count = |rows: &mut [(i32, u32)]| {
         let mut counts = [0usize; CUT_LENGTHS + 1];
         for hit in rows.iter_mut() {
             let length = len(hit).min(CUT_LENGTHS);
@@ -196,17 +197,18 @@ fn count_lengths<F: Fn(&(i32, usize)) -> usize + Sync>(rows: &mut [(i32, usize)]
     let threads = cut_threads(rows.len());
     if threads == 1 { return count(rows); }
     let chunk = rows.len().div_ceil(threads);
-    std::thread::scope(|scope| {
-        let jobs: Vec<_> = rows.chunks_mut(chunk).map(|rows| scope.spawn(move || count(rows))).collect();
-        jobs.into_iter().fold([0usize; CUT_LENGTHS + 1], |mut all, job| {
-            for (sum, part) in all.iter_mut().zip(job.join().unwrap()) { *sum += part; }
+    searchpool::run(rows.chunks_mut(chunk).map(|rows| move || count(rows)))
+        .into_iter()
+        .fold([0usize; CUT_LENGTHS + 1], |mut all, part| {
+            for (sum, count) in all.iter_mut().zip(part) {
+                *sum += count;
+            }
             all
         })
-    })
 }
 
 // The head moves to the end, so the rest keeps its storage and only the window is copied out.
-fn split_rest(hits: &mut Vec<(i32, usize)>, window: usize) -> Vec<(i32, usize)> {
+fn split_rest(hits: &mut Vec<(i32, u32)>, window: usize) -> Vec<(i32, u32)> {
     let window = window.min(hits.len());
     let kept = hits.len() - window;
     if kept <= window { return hits.split_off(window); }
@@ -216,7 +218,7 @@ fn split_rest(hits: &mut Vec<(i32, usize)>, window: usize) -> Vec<(i32, usize)> 
 }
 
 // Moves the rows `keep` accepts to the front, in place, and returns how many there are.
-fn to_front(rows: &mut [(i32, usize)], keep: impl Fn(&(i32, usize)) -> bool) -> usize {
+fn to_front(rows: &mut [(i32, u32)], keep: impl Fn(&(i32, u32)) -> bool) -> usize {
     let mut kept = 0;
     for at in 0..rows.len() {
         if keep(&rows[at]) {

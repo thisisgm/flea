@@ -52,7 +52,7 @@ mod tests;
 #[path = "search_contents.rs"]
 mod contents;
 #[path = "search_host.rs"]
-mod host;
+pub(super) mod host;
 #[path = "search_keep.rs"]
 mod keep;
 #[path = "search_lines.rs"]
@@ -61,7 +61,7 @@ pub(crate) use keep::Kept;
 #[path = "search_tag.rs"]
 mod tag;
 pub(crate) use host::Runtime;
-use host::{Effect, Pending};
+use host::{first_search_count, Effect, Pending};
 impl Shell {
     pub(crate) fn search_update(
         &mut self,
@@ -86,7 +86,7 @@ impl Shell {
                 path: &path,
                 home: &home,
                 hidden: host.nav.folders.borrow().hidden,
-                count: host.pane.first_count(),
+                count: first_search_count(host, self.view),
                 listing: host.pane.held.listing,
                 sizes: 0,
                 cursor_name: cursor.as_deref(),

@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Five leak lifecycle tests span window/leak_tests.rs (4) and picker_portal/leak_tests.rs (1).
+min_passed=5
+
+output=$(mktemp)
+trap 'rm -f -- "$output"' EXIT
+
+GPUI_LEAK_DETECTION=1 LEAK_BACKTRACE=1 \
+    "${CARGO:-cargo}" test --locked -p flea-gui --lib leak_tests:: "$@" | tee "$output"
+
+# Sample input: "test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 5773 filtered out; finished in 0.61s"
+summary='^test result: ok\. ([0-9]+) passed; 0 failed; 0 ignored;( [0-9]+ measured; [0-9]+ filtered out; finished in [0-9]+\.[0-9]+s)?$'
+passed=''
+while IFS= read -r line || [[ -n "$line" ]]; do
+    if [[ "$line" =~ $summary ]]; then
+        passed="${BASH_REMATCH[1]}"
+    elif [[ "$line" == 'test result:'* ]]; then
+        passed=''
+    fi
+done < "$output"
+
+if [[ -z "$passed" ]] || (( 10#$passed < min_passed )); then
+    printf 'GPUI leak gate: expected at least %d passing tests, with 0 failed and 0 ignored.\n' "$min_passed" >&2
+    exit 1
+fi

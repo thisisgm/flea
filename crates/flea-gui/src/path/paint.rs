@@ -2,9 +2,9 @@
 use super::{menu::Piece, scale::Scale, strip::Strip, suggestions::Popup, view::PathView};
 use crate::list::{Palette, Typeface};
 use gpui::{
-    fill, point, px, relative, size, App, Bounds, ContentMask, CursorStyle, Element, ElementId,
-    Entity, FontWeight, GlobalElementId, GlyphRun, Hitbox, HitboxBehavior, Hsla,
-    InspectorElementId, IntoElement, LayoutId, Pixels, Style, TextRun, Window,
+    fill, point, px, size, App, Bounds, ContentMask, CursorStyle, Element, ElementId, Entity,
+    FontWeight, GlobalElementId, GlyphRun, Hitbox, HitboxBehavior, Hsla, InspectorElementId,
+    IntoElement, LayoutId, Pixels, TextRun, Window,
 };
 use std::rc::Rc;
 
@@ -24,6 +24,7 @@ pub struct Ink {
 // Board inks: hover is the foreground at 8%, the hairline 12%.
 const HOVER: f32 = 0.08;
 const HAIR: f32 = 0.12;
+const PANE_HAIRLINE: Pixels = px(1.);
 
 impl Ink {
     pub fn of(palette: Palette) -> Self {
@@ -331,11 +332,16 @@ pub fn strip_pad(pane: bool, scale: &Scale) -> f32 {
 pub struct CrumbElement {
     view: Entity<PathView>,
     place: Place,
+    a11y_visible: bool,
 }
 
 impl CrumbElement {
     pub fn new(view: Entity<PathView>, place: Place) -> Self {
-        Self { view, place }
+        Self {
+            view,
+            place,
+            a11y_visible: true,
+        }
     }
 
     fn pad(&self, scale: &Scale) -> f32 {
@@ -352,3 +358,6 @@ impl IntoElement for CrumbElement {
 
 #[path = "paint_element.rs"]
 mod element;
+
+#[path = "accessibility.rs"]
+mod accessibility;

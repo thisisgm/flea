@@ -169,7 +169,7 @@ impl Document {
     pub fn open(path: &Path) -> Result<Self, Failure> {
         let api = api()?;
         let file = flea::backend::regfile::open_regular(path).ok_or(Failure::Unreadable)?;
-        let fd = file.into_raw_fd();
+        let fd = file.into_inner().into_raw_fd();
         let mut error: *mut GError = std::ptr::null_mut();
         // SAFETY: Poppler takes ownership of the descriptor, and error is either left null or set to an owned GError.
         let raw = unsafe { (api.new_from_fd)(fd, std::ptr::null(), &mut error) };

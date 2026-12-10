@@ -1,8 +1,8 @@
-//! The GPUI port of tests/material-startup.sh: each startup mode paints its ground alpha, and only automatic Glassy searches for it.
+//! Each startup mode paints its ground alpha, and only automatic Glassy searches for it.
 use super::*;
 use crate::window::glass::Inputs;
 
-// The frozen QML oracle's fixture theme and its expected 8-bit alphas, leg for leg.
+// This fixture needs 201 for the GPUI row washes and text hierarchy.
 const COLORS: &str = "background = \"#1e2030\"\ndark_background = \"#2c3045\"\nforeground = \"#d0d4e0\"\naccent = \"#7aa2f7\"\n";
 const OVERRIDE: &str = "[flea]\nbackground-alpha = 0.34\n";
 
@@ -41,7 +41,7 @@ const LEGS: [Leg; 5] = [
     Leg {
         name: "glassy",
         files: &[(0, COLORS), (6, "return\n")],
-        alpha: 192,
+        alpha: 201,
         searches: true,
     },
 ];

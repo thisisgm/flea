@@ -41,19 +41,30 @@ pub fn finish_search(out: &mut impl Write, st: &mut State, cancelled: bool) -> b
     };
     let reordered = s.rank(&mut st.listing);
     let ms = since(s.started);
-    writeln!(out, "{}", searched_line(st.listing.len(), s.scanned, ms, cancelled)).ok();
+    writeln!(
+        out,
+        "{}",
+        searched_line(st.listing.len(), s.scanned, ms, cancelled)
+    )
+    .ok();
     out.flush().ok();
     reordered
 }
 
 // A session answer's own open line: the walk starts at once and no rows change.
 pub fn searchopened_line(path: &str) -> String {
-    format!(r#"{{"t":"searchopened","path":"{}"}}"#, crate::json::escape(path))
+    format!(
+        r#"{{"t":"searchopened","path":"{}"}}"#,
+        crate::json::escape(path)
+    )
 }
 
 // A session answer's own close line, after the index is dropped.
 pub fn searchclosed_line(path: &str) -> String {
-    format!(r#"{{"t":"searchclosed","path":"{}"}}"#, crate::json::escape(path))
+    format!(
+        r#"{{"t":"searchclosed","path":"{}"}}"#,
+        crate::json::escape(path)
+    )
 }
 
 // Sample output: {"t":"searched","n":11,"scanned":1040,"ms":12.400,"cancelled":false,"gen":7,"walking":false}
@@ -62,11 +73,24 @@ pub fn searched_gen_line(n: usize, scanned: usize, ms: f64, gen: usize, walking:
     searched_status_line(n, scanned, ms, gen, walking, None)
 }
 
-pub(crate) fn searched_status_line(n: usize, scanned: usize, ms: f64, gen: usize, walking: bool, reason: Option<&str>) -> String {
+pub(crate) fn searched_status_line(
+    n: usize,
+    scanned: usize,
+    ms: f64,
+    gen: usize,
+    walking: bool,
+    reason: Option<&str>,
+) -> String {
     let reason = reason.unwrap_or(if walking { "walking" } else { "" });
     format!(
         r#"{{"t":"searched","n":{},"scanned":{},"ms":{:.3},"cancelled":false,"gen":{},"walking":{},"partial":{},"partial_reason":"{}"}}"#,
-        n, scanned, ms, gen, walking, !reason.is_empty(), reason
+        n,
+        scanned,
+        ms,
+        gen,
+        walking,
+        !reason.is_empty(),
+        reason
     )
 }
 
@@ -77,7 +101,7 @@ pub(crate) type SearchRow = (String, bool, bool);
 pub(crate) struct Answer {
     pub gen: usize,
     // Every match, whatever the window holds, less hidden typo rows when typos is false: narrowing scores this set, not the head.
-    pub all: Vec<usize>,
+    pub all: Vec<u32>,
     // True when all holds every typo match too; a strict answer leaves out the typo rows it could not show.
     pub typos: bool,
     pub rows: Vec<SearchRow>,
@@ -116,8 +140,16 @@ pub fn parse_search_query(line: &str) -> (String, usize, Option<usize>) {
 // The collapsed newest query back on the wire, so it answers through the one query arm.
 #[cfg(test)]
 pub fn render_search_query(query: &(String, usize, Option<usize>)) -> String {
-    let count = query.2.map(|count| format!(r#","count":{}"#, count)).unwrap_or_default();
-    format!(r#"{{"c":"searchquery","query":"{}","gen":{}{}}}"#, crate::json::escape(&query.0), query.1, count)
+    let count = query
+        .2
+        .map(|count| format!(r#","count":{}"#, count))
+        .unwrap_or_default();
+    format!(
+        r#"{{"c":"searchquery","query":"{}","gen":{}{}}}"#,
+        crate::json::escape(&query.0),
+        query.1,
+        count
+    )
 }
 
 // Drains a burst in arrival order, returning its highest generation even when its newest line waits behind a sibling.
@@ -177,9 +209,10 @@ pub fn emit_session_answer_cancelled(
     cancelled: bool,
 ) {
     super::searchremap::landing(st, answer.gen, &answer.scope);
-    st.base = answer.scope.clone();
     let names = answer.rows.iter().map(|(path, _, _)| path.len()).sum();
-    st.listing = crate::backend::listing::Listing::with_reserve(names, answer.rows.len());
+    let listing = super::listing::Listing::with_reserve(names, answer.rows.len());
+    super::listwork::folder::replace(st, listing);
+    st.base = answer.scope.clone();
     for (path, is_dir, rule_hidden) in &answer.rows {
         st.listing.push_search_entry(path, *is_dir, *rule_hidden);
     }
@@ -203,9 +236,26 @@ pub fn emit_session_answer_cancelled(
     .ok();
     super::run::write_window_gen(out, st, 0, answer.count, tb, Some(answer.gen));
     if cancelled {
-        writeln!(out, "{}", searched_cancelled_line(answer.total, answer.indexed, answer.ms, answer.gen)).ok();
+        writeln!(
+            out,
+            "{}",
+            searched_cancelled_line(answer.total, answer.indexed, answer.ms, answer.gen)
+        )
+        .ok();
     } else {
-        writeln!(out, "{}", searched_status_line(answer.total, answer.indexed, answer.ms, answer.gen, answer.walking, answer.partial)).ok();
+        writeln!(
+            out,
+            "{}",
+            searched_status_line(
+                answer.total,
+                answer.indexed,
+                answer.ms,
+                answer.gen,
+                answer.walking,
+                answer.partial
+            )
+        )
+        .ok();
     }
     out.flush().ok();
 }
@@ -228,9 +278,14 @@ pub fn op_write_paths(msg: &crate::backend::opsreq::OpMsg) -> Vec<PathBuf> {
         | OpMsg::MergeDone { entry, .. }
         | OpMsg::Trashed { entry, .. }
         | OpMsg::Linked { entry, .. }
-        | OpMsg::Pasted { entry: Some(entry), .. } => paths.extend(Journal::touched_paths(&entry.steps)),
+        | OpMsg::Pasted {
+            entry: Some(entry), ..
+        } => paths.extend(Journal::touched_paths(&entry.steps)),
         // The landed steps count whether or not the batch finished.
-        OpMsg::BulkRenameDone { result: Ok((steps, _)), .. } => paths.extend(Journal::touched_paths(steps)),
+        OpMsg::BulkRenameDone {
+            result: Ok((steps, _)),
+            ..
+        } => paths.extend(Journal::touched_paths(steps)),
         OpMsg::Duplicated { path, .. } => paths.push(flea::bytename::exact(path)),
         OpMsg::RenameDone { result, .. } | OpMsg::MkdirDone { result, .. } => {
             if let Ok((path, steps)) = result {
@@ -248,151 +303,19 @@ pub fn op_write_paths(msg: &crate::backend::opsreq::OpMsg) -> Vec<PathBuf> {
 pub fn op_tag_paths(msg: &crate::backend::opsreq::OpMsg) -> Vec<PathBuf> {
     use crate::backend::opsreq::OpMsg;
     match msg {
-        OpMsg::SetTagsDone { result: Ok((_, steps, _, _)), .. } => crate::backend::undo::Reached::of(steps).tags,
+        OpMsg::SetTagsDone {
+            result: Ok((_, steps, _, _)),
+            ..
+        } => crate::backend::undo::Reached::of(steps).tags,
         OpMsg::RedoDone { touched, .. } => touched.tags.clone(),
         _ => Vec::new(),
     }
 }
 
-
-
-
+#[cfg(test)]
+#[path = "searchreq_tests.rs"]
+mod tests;
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_session_lines_carry_their_generation() {
-        let searched = searched_gen_line(11, 1040, 12.4, 7, false);
-        assert_eq!(crate::json::field_str(&searched, "t").as_deref(), Some("searched"));
-        assert_eq!(crate::json::field_usize(&searched, "gen"), Some(7));
-        assert_eq!(crate::json::field_usize(&searched, "n"), Some(11));
-        let opened = searchopened_line("/scope");
-        assert_eq!(crate::json::field_str(&opened, "t").as_deref(), Some("searchopened"));
-        let closed = searchclosed_line("/scope");
-        assert_eq!(crate::json::field_str(&closed, "t").as_deref(), Some("searchclosed"));
-    }
-
-    #[test]
-    fn a_query_line_parses_and_renders_back() {
-        let line = r#"{"c":"searchquery","query":"bench","gen":7,"count":100}"#;
-        assert!(is_search_query_line(line));
-        assert!(!is_search_query_line(r#"{"c":"search","query":"bench"}"#));
-        let parsed = parse_search_query(line);
-        assert_eq!(parsed, ("bench".to_string(), 7, Some(100)));
-        let rendered = render_search_query(&parsed);
-        assert_eq!(parse_search_query(&rendered), parsed, "a collapsed query re-parses");
-        assert_eq!(parse_search_query(r#"{"c":"searchquery","query":"b"}"#).1, 0, "a missing gen never answers");
-    }
-
-    // The request lines a drained burst left in `buffered`, in the order the loop runs them.
-    fn queued(buffered: &std::collections::VecDeque<crate::backend::events::Event>) -> Vec<String> {
-        buffered.iter().map(|event| match event {
-            crate::backend::events::Event::Request(line) => line.clone(),
-            _ => String::from("other"),
-        }).collect()
-    }
-
-    #[test]
-    fn a_burst_of_five_queries_keeps_only_the_last() {
-        let (tx, rx) = std::sync::mpsc::channel();
-        for gen in 1..=5 {
-            tx.send(crate::backend::events::Event::Request(format!(
-                r#"{{"c":"searchquery","query":"bench{}","gen":{}}}"#,
-                gen, gen
-            )))
-            .expect("the burst queues");
-        }
-        let mut buffered = std::collections::VecDeque::new();
-        let now = collapse_query_burst(&rx, r#"{"c":"searchquery","query":"bench0","gen":0}"#.to_string(), &mut buffered).0;
-        assert!(now.is_none(), "the first query is superseded");
-        assert_eq!(queued(&buffered), [r#"{"c":"searchquery","query":"bench5","gen":5}"#], "only the last of the 5 answers");
-    }
-
-    #[test]
-    fn a_collapsed_query_answers_in_its_own_place_among_its_siblings() {
-        let (tx, rx) = std::sync::mpsc::channel();
-        for line in [r#"{"c":"thumbcancel","rows":[]}"#, r#"{"c":"searchquery","query":"b2","gen":2}"#, r#"{"c":"searchclose"}"#] {
-            tx.send(crate::backend::events::Event::Request(line.to_string())).expect("the burst queues");
-        }
-        let mut buffered = std::collections::VecDeque::new();
-        let now = collapse_query_burst(&rx, r#"{"c":"searchquery","query":"b1","gen":1}"#.to_string(), &mut buffered).0;
-        assert!(now.is_none(), "the newer generation wins");
-        assert_eq!(queued(&buffered), [r#"{"c":"thumbcancel","rows":[]}"#, r#"{"c":"searchquery","query":"b2","gen":2}"#, r#"{"c":"searchclose"}"#],
-            "the sibling sent before b2 runs before it, the close sent after runs after it");
-    }
-
-    #[test]
-    fn a_newest_first_query_answers_before_the_siblings_drained_after_it() {
-        let (tx, rx) = std::sync::mpsc::channel();
-        tx.send(crate::backend::events::Event::Request(r#"{"c":"searchopen","path":"/other"}"#.to_string())).expect("the open queues");
-        let mut buffered = std::collections::VecDeque::new();
-        let first = r#"{"c":"searchquery","query":"b5","gen":5}"#.to_string();
-        let now = collapse_query_burst(&rx, first.clone(), &mut buffered).0;
-        assert_eq!(now, Some(first), "gen 5 answers now, against the scope it was sent for");
-        assert_eq!(queued(&buffered), [r#"{"c":"searchopen","path":"/other"}"#], "the open sent after it waits");
-    }
-
-    #[test]
-    fn landed_writes_map_to_their_touched_paths() {
-        use crate::backend::opsreq::OpMsg;
-        use crate::backend::undo::{Entry, Step};
-        fn identity() -> crate::backend::undo::ItemIdentity {
-            crate::backend::undo::ItemIdentity::from_parts(1, 2, 0o100000, 3, (4, 5), (6, 7), None)
-        }
-        let moved = OpMsg::TransferDone {
-            id: 1,
-            ok: 1,
-            failed: 0,
-            skipped: 0,
-            cancelled: false,
-            entry: Entry {
-                op: "move".to_string(),
-                steps: vec![Step::Moved {
-                    from: PathBuf::from("/scope/a.txt"),
-                    to: PathBuf::from("/scope/sub/b.txt"),
-                    before: identity(),
-                    after: identity(),
-                    rename_fat: false,
-                }],
-            },
-            retry: Vec::new(),
-            durable: false,
-            note: String::new(),
-            refused: Vec::new(),
-        };
-        let dirs = op_write_paths(&moved);
-        assert_eq!(dirs, vec![PathBuf::from("/scope/a.txt"), PathBuf::from("/scope/sub/b.txt")], "both touched paths patch");
-        let progress: OpMsg = OpMsg::SlotDone { line: String::new() };
-        assert!(op_write_paths(&progress).is_empty(), "a terminal line with no paths patches nothing");
-        let redone: OpMsg = OpMsg::RedoDone {
-            journal: Box::new(crate::backend::undo::Journal::new()),
-            result: Ok("rename".to_string()),
-            touched: crate::backend::undo::Reached { dirs: vec![PathBuf::from("/scope/back.txt")], tags: Vec::new() },
-        };
-        assert_eq!(op_write_paths(&redone), vec![PathBuf::from("/scope/back.txt")], "a redo patches its snapshot");
-    }
-
-    #[test]
-    fn a_merge_a_paste_and_a_bulk_rename_patch_the_session_like_a_transfer() {
-        use crate::backend::opsreq::OpMsg;
-        use crate::backend::undo::{Entry, Step};
-        let identity = || crate::backend::undo::ItemIdentity::from_parts(1, 2, 0o100000, 3, (4, 5), (6, 7), None);
-        let moved = || Step::Moved { from: PathBuf::from("/scope/a.txt"), to: PathBuf::from("/scope/sub/b.txt"), before: identity(), after: identity(), rename_fat: false };
-        let both = vec![PathBuf::from("/scope/a.txt"), PathBuf::from("/scope/sub/b.txt")];
-        let merged = OpMsg::MergeDone {
-            id: 1, ok: 1, failed: 0, skipped: 0, cancelled: false,
-            entry: Entry { op: "merge".to_string(), steps: vec![moved()] },
-            retry: Vec::new(), durable: false, note: String::new(), merged: 1, kept_both: 0, into: "sub".to_string(), refused: Vec::new(),
-        };
-        assert_eq!(op_write_paths(&merged), both, "a merge patches the folders it moved and filled");
-        let pasted = OpMsg::Pasted { line: String::new(), entry: Some(Entry { op: "paste".to_string(), steps: vec![moved()] }) };
-        assert_eq!(op_write_paths(&pasted), both, "a pasted image patches the folder it landed in");
-        assert!(op_write_paths(&OpMsg::Pasted { line: String::new(), entry: None }).is_empty(), "a refused paste patches nothing");
-        let renamed = OpMsg::BulkRenameDone { id: 2, result: Ok((vec![moved()], Ok((1, 0)))) };
-        assert_eq!(op_write_paths(&renamed), both, "a late bulk rename patches what it renamed");
-        let partial = OpMsg::BulkRenameDone { id: 3, result: Ok((vec![moved()], Err(crate::error::FleaError { where_: "bulkrename".into(), path: String::new(), msg: "x".into() }))) };
-        assert_eq!(op_write_paths(&partial), both, "a batch that failed part way patches what landed");
-    }
-}
+#[path = "searchreq_op_tests.rs"]
+mod op_tests;

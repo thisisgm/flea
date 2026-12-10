@@ -42,7 +42,7 @@ static ALLOCATOR: Counting = Counting;
 fn searchprior_fix1_no_per_match_path_allocations() {
     let mut index = Index::new();
     for row in 0..100_000 { assert!(index.push(format!("near/report{row:06}.rs"), false)); }
-    let mut hits: Vec<_> = (0..index.len()).map(|row| (3_500_000, row)).collect();
+    let mut hits: Vec<_> = (0..index.len() as u32).map(|row| (3_500_000, row)).collect();
     let prior = Priors::new(vec![b"/work/near/unrelated.txt".to_vec()], Vec::new());
     ALLOCATIONS.with(|count| count.set(Some(0)));
     prior.apply(Path::new("/work"), Path::new("/work/near"), &index, &mut hits);

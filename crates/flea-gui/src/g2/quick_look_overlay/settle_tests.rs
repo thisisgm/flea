@@ -31,7 +31,6 @@ impl Drop for Root {
 }
 
 fn check(cx: &mut TestAppContext, extension: &str, dimensions: (u32, u32), borrowed: bool) {
-    cx.executor().allow_parking();
     let root = Root::new();
     let name = format!("picture.{extension}");
     let path = root.0.join(&name);
@@ -160,7 +159,6 @@ fn over_bound(cx: &mut TestAppContext, borrowed: bool) {
         eprintln!("skipped: libturbojpeg is not installed on this host");
         return;
     }
-    cx.executor().allow_parking();
     let root = Root::new();
     let path = root.0.join("large.jpg");
     image::GrayImage::new(12000, 9000).save(&path).unwrap();

@@ -64,7 +64,6 @@ fn gh336_space_svg_rasterizes_at_physical_pixels_at_scale_2_and_1_and_on_each_sc
     cx: &mut TestAppContext,
 ) {
     let _watchdog = watchdog(300);
-    cx.executor().allow_parking();
     let root = root();
     let (shell, cx, mut requests) = opened_at(cx, &root.0);
     land(
@@ -131,7 +130,6 @@ fn gh336_space_svg_rasterizes_at_physical_pixels_at_scale_2_and_1_and_on_each_sc
 #[gpui::test]
 fn gh336_space_svg_zoomed_2x_at_scale_2_rasterizes_at_4x_its_fit(cx: &mut TestAppContext) {
     let _watchdog = watchdog(300);
-    cx.executor().allow_parking();
     let root = root();
     let (shell, cx, mut requests) = opened_at(cx, &root.0);
     land(
@@ -199,7 +197,6 @@ fn gh336_space_raster_pictures_decode_at_the_fit_times_scale_bounded_by_the_sour
     cx: &mut TestAppContext,
 ) {
     let _watchdog = watchdog(300);
-    cx.executor().allow_parking();
     let root = root();
     let (shell, cx, mut requests) = opened_at(cx, &root.0);
     land(
@@ -252,7 +249,6 @@ fn gh336_raster_zoom_requests_larger_pixels_retains_on_zoom_out_and_releases_at_
     cx: &mut TestAppContext,
 ) {
     let _watchdog = watchdog(300);
-    cx.executor().allow_parking();
     let root = root();
     let (shell, cx, mut requests) = opened_at(cx, &root.0);
     land(
@@ -338,7 +334,6 @@ include!("mdlook_tests.rs");
 #[gpui::test]
 fn preview_quality_look_picture_refines_in_place_at_its_device_pixels(cx: &mut TestAppContext) {
     let _watchdog = watchdog(300);
-    cx.executor().allow_parking();
     let root = root();
     let (shell, cx, mut requests) = opened_at(cx, &root.0);
     land(

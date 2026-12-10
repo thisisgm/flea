@@ -1,25 +1,16 @@
 //! The List Element: one custom Element for the whole pane, fixed-height rows painted as quads, marks and pre-shaped lines.
 pub use super::painted_row::{DropLine, Shown};
-use super::row_text::{bold_name, prepare};
 pub use super::row_text::{drawn_letters, drawn_name};
-use super::{
-    columns::{Column, Layout},
-    pane::Held,
-    ListState, Metrics, Palette, RowStates, CACHE_SCREENS, CUT_DIM,
-};
-use crate::palette::Theme;
-use crate::row::{
-    cache::{Extra, Shaping},
-    marks::ClipMark,
-};
+use super::{columns::Layout, pane::Held, ListState, Metrics, Palette, RowStates};
 use gpui::{
-    point, px, relative, size, App, Bounds, Element, ElementId, GlobalElementId, GlyphRun, Hsla,
-    InspectorElementId, IntoElement, LayoutId, Pixels, SharedString, Style, TransformationMatrix,
-    Window,
+    point, px, size, App, Bounds, Element, ElementId, GlobalElementId, GlyphRun, Hsla,
+    InspectorElementId, IntoElement, LayoutId, Pixels, SharedString, TransformationMatrix, Window,
 };
 use std::{cell::RefCell, rc::Rc};
 
+mod accessibility;
 mod paint;
+mod prepaint;
 
 pub use super::loading::loading_bar;
 
@@ -33,6 +24,8 @@ pub struct ListElement {
     state: Rc<RefCell<ListState>>,
     search_feedback: Option<crate::window::search::Draw>,
     shown: Option<Rc<[usize]>>,
+    owner: Option<crate::accessibility::PaneOwner>,
+    accessible_path: Option<String>,
 }
 
 impl ListElement {
@@ -60,7 +53,19 @@ impl ListElement {
             state,
             search_feedback: None,
             shown: None,
+            owner: None,
+            accessible_path: None,
         }
+    }
+
+    pub(crate) fn with_accessibility(
+        mut self,
+        owner: crate::accessibility::PaneOwner,
+        path: Option<&str>,
+    ) -> Self {
+        self.owner = Some(owner);
+        self.accessible_path = path.map(str::to_owned);
+        self
     }
 
     /// A filter's drawn rows, None for every row; a view position then draws the listing row at that place.
@@ -149,10 +154,32 @@ impl IntoElement for ListElement {
 
 impl Element for ListElement {
     type RequestLayoutState = ();
-    type PrepaintState = Frame;
+    type PrepaintState = (Frame, accessibility::Accessible);
 
     fn id(&self) -> Option<ElementId> {
-        None
+        Some(
+            (
+                "file-list",
+                self.owner.as_ref().map_or(0, |owner| owner.side),
+            )
+                .into(),
+        )
+    }
+
+    fn a11y_role(&self) -> Option<gpui::Role> {
+        Some(gpui::Role::List)
+    }
+
+    fn write_a11y_info(&self, node: &mut gpui::accesskit::Node) {
+        node.set_multiselectable();
+    }
+
+    fn a11y_synthetic_children(
+        &mut self,
+        (_, accessible): &mut Self::PrepaintState,
+        builder: &mut gpui::A11ySubtreeBuilder,
+    ) {
+        self.accessible_rows(accessible, builder);
     }
     fn source_location(&self) -> Option<&'static core::panic::Location<'static>> {
         None
@@ -165,11 +192,7 @@ impl Element for ListElement {
         window: &mut Window,
         cx: &mut App,
     ) -> (LayoutId, ()) {
-        let style = Style {
-            size: size(relative(1.).into(), relative(1.).into()),
-            ..Style::default()
-        };
-        (window.request_layout(style, None, cx), ())
+        (crate::accessibility::fill_layout(window, cx), ())
     }
 
     fn prepaint(
@@ -180,186 +203,10 @@ impl Element for ListElement {
         _: &mut (),
         window: &mut Window,
         cx: &mut App,
-    ) -> Frame {
-        let mut state = self.state.borrow_mut();
-        let (metrics, _, layout) = state.layout(f32::from(bounds.size.width), window);
-        let advance = state.advance(window);
-        let theme = cx.try_global::<Theme>().copied().unwrap_or_default();
-        let palette = state.palette(window, theme);
-        state.drawn_cursor = self.states.cursor;
-        state.drawn_focused = self.states.focused;
-        state.drawn_rows = Rc::clone(&self.held);
-        state.drawn_filter = self.shown.clone();
-        let held = &*self.held;
-        let ListState {
-            typeface,
-            rows,
-            visible,
-            view,
-            drawn,
-            blank,
-            drop_line,
-            pictures,
-            ..
-        } = &mut *state;
-        let shaping = Shaping {
-            listing: held.listing,
-            font: typeface.font.clone(),
-            body: typeface.body,
-            caption: typeface.caption,
-            name_cells: cells(layout.name.width, advance.body),
-            advance: advance.body,
-            clip_cells: cells(layout.name.width - metrics.gap - metrics.clip, advance.body),
-            cells: Column::ALL.map(|column| {
-                layout
-                    .cell(column)
-                    .map_or(0, |cell| cells(cell.width, advance.caption))
-            }),
-            scale: window.scale_factor(),
-            text: view.text_revision(),
-            languages: view.lang_marks,
-        };
-        let row_width = f32::from(bounds.size.width) - metrics.lane;
-        let caption = f32::from(typeface.caption);
-        // drag-cut-move: the drop caption takes the cells' place, right-aligned, and narrows the name only where it would cover it.
-        let dropping = self
-            .states
-            .drop_target
-            .filter(|_| self.states.listing == held.listing)
-            .zip(self.states.drop_label.as_ref());
-        let drop_box = dropping.map(|(index, label)| {
-            let width = f32::from(
-                DropLine::shaped(drop_line, label, &typeface.font, typeface.caption, window)
-                    .line()
-                    .width,
-            );
-            let x = row_width - metrics.pad - width;
-            let room = x - metrics.gap - layout.name.x;
-            // Row.qml narrows a cut name by its scissors and the caption together, so the mark stays clear of the label.
-            let clipped = room - metrics.gap - metrics.clip;
-            let cells = (room < layout.name.width).then(|| {
-                (
-                    cells(room.max(0.), advance.body),
-                    cells(clipped.max(0.), advance.body),
-                )
-            });
-            (index, x, width, cells)
-        });
-        let height = f32::from(bounds.size.height);
-        let drawn_total = self.shown.as_ref().map_or(held.total, |rows| rows.len());
-        // A refused rename grows its row and moves the rows below it down by the band.
-        let grow = self.states.grow;
-        let (first, last) = grow.span(self.scroll_y, height, metrics.row, drawn_total);
-        rows.begin(
-            &shaping,
-            ((height / metrics.row).ceil() as usize).max(1) * CACHE_SCREENS,
-        );
-        visible.clear();
-        let revision = view.mark_revision(held.listing);
-        let mut loading = 0;
-        // A thumbnail is filtered to the mark slot's device pixels, the side super::picker::paint_icon draws it at.
-        let side = if view.dual {
-            metrics.mark
-        } else {
-            metrics.slot
-        };
-        let slot_pixels = (side * window.scale_factor()).ceil() as u32;
-        for view_at in first..last.max(first) {
-            let index = self.shown.as_ref().map_or(view_at, |rows| rows[view_at]);
-            let marks = self.states.row(index, held.listing);
-            let Some(facts) = held.row(index) else {
-                loading += 1;
-                visible.push(Shown {
-                    index,
-                    view: view_at,
-                    prepared: None,
-                    clip: None,
-                    state: marks,
-                    bold_match: false,
-                    picture: None,
-                });
-                continue;
-            };
-            let drop = drop_box.and_then(|(at, _, _, cells)| cells.filter(|_| at == index));
-            // A held clipboard or walk is looked up once per change or per entered row, never on a still frame.
-            let resolve = || {
-                let clip = view.clip.mark_for(&facts.name);
-                let walked = if facts.dir {
-                    view.walked_for(held.listing, index)
-                } else {
-                    None
-                };
-                (
-                    Extra {
-                        walked,
-                        clipped: clip.is_some(),
-                        drop: None,
-                    },
-                    clip,
-                )
-            };
-            let (prepared, _extra, clip) =
-                rows.get_or_prepare_marked(index, facts, revision, drop, resolve, |extra| {
-                    let shaping = super::outline::shaping(&shaping, facts, &metrics, advance.body);
-                    prepare(facts, extra, &shaping, view, &layout, blank, window)
-                });
-            let bold_match = marks.cursor && (view.searching || !marks.selected);
-            if bold_match && prepared.run.is_some() {
-                prepared
-                    .bold
-                    .get_or_init(|| bold_name(&prepared, &shaping, window));
-            }
-            visible.push(Shown {
-                index,
-                view: view_at,
-                prepared: Some(prepared),
-                clip,
-                state: marks,
-                bold_match,
-                // Row.qml dims a cut row's thumbnail with the rest of its mark.
-                picture: pictures.lend(index, facts).map(|picture| {
-                    let dim = if clip == Some(ClipMark::Cut) {
-                        CUT_DIM
-                    } else {
-                        1.
-                    };
-                    pictures.slotted(picture, slot_pixels, dim)
-                }),
-            });
-        }
-        *drawn = super::Drawn {
-            bounds,
-            mask: bounds,
-            layout,
-            metrics,
-            palette: Some(palette.text_inks(window, cx)),
-            scroll_y: self.scroll_y,
-            listing: held.listing,
-            frames: drawn.frames + 1,
-            mirrored: window.layout_mirrored(),
-            grow,
-            drop: drop_box.map(|(index, x, width, _)| {
-                let top = bounds.origin.y + px(grow.top(index, metrics.row) - self.scroll_y);
-                (
-                    index,
-                    Bounds::new(
-                        point(bounds.origin.x + px(x), top),
-                        size(px(width), px(metrics.row)),
-                    ),
-                )
-            }),
-            loading,
-            count: drawn_total,
-        };
-        // The probe reads this frame's rows, so it runs after the visible rows are rebuilt above.
-        crate::visual::geometry::rows(&state, bounds, self.scroll_y, metrics.row, window);
-        Frame {
-            palette,
-            metrics,
-            layout,
-            row_width,
-            caption,
-        }
+    ) -> (Frame, accessibility::Accessible) {
+        let mut accessible = accessibility::Accessible::new(bounds, window);
+        let frame = self.prepaint_rows(bounds, &mut accessible, window, cx);
+        (frame, accessible)
     }
 
     fn paint(
@@ -368,10 +215,11 @@ impl Element for ListElement {
         _: Option<&InspectorElementId>,
         bounds: Bounds<Pixels>,
         _: &mut (),
-        frame: &mut Frame,
+        (frame, accessible): &mut Self::PrepaintState,
         window: &mut Window,
         cx: &mut App,
     ) {
+        self.accessible_actions(accessible, window);
         self.paint_rows(bounds, *frame, window, cx);
     }
 }

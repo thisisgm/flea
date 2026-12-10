@@ -1,12 +1,14 @@
 // The flash worker's decisions: layer 6, every ending's drive state, the progress totals and the answers.
 use super::*;
+#[cfg(not(feature = "flash-test-seam"))]
+use crate::backend::flashdesc::check_descriptor;
 use crate::backend::flashdesc::{majmin, node_number};
-use std::os::unix::fs::MetadataExt;
 use crate::backend::flasheject::eject_with;
 use crate::backend::flashfake::*;
 use crate::backend::flashmeter::Meter;
 use crate::backend::flashwrite::Job;
 use crate::backend::testdir::TestDir;
+use std::os::unix::fs::MetadataExt;
 use std::sync::mpsc::channel;
 
 // A disk name no sysfs lists, so a failed write reads as gone rather than depending on this box.
@@ -46,7 +48,7 @@ fn raw_flash(tag: &str, hook: impl Fn(&std::path::Path, &AtomicBool, &str) + 'st
     let path = d.join("drive.img");
     let flag = &cancel;
     meter.hook = Some(Box::new(move |phase, _| hook(&path, flag, phase)));
-    let job = Job::new(&src, "img", "", &dest, DRIVE_BYTES as u64, &cancel);
+    let job = Job::for_test(&src, "img", "", &dest, DRIVE_BYTES as u64, &cancel);
     let end = flash_body(&job, GONE_DEV, &mut meter);
     drop(meter);
     drop(tx);
@@ -76,9 +78,18 @@ fn a_regular_file_is_refused_as_a_descriptor() {
     let d = TestDir::new("flashop-regular");
     let path = d.join("drive.img");
     std::fs::write(&path, vec![0u8; 4096]).unwrap();
-    let file = std::fs::OpenOptions::new().read(true).write(true).open(&path).unwrap();
-    let req = FlashReq { id: 1, image: String::new(), dev: "sda".to_string(), seq: 0, serial: String::new(), bytes: 0 };
-    assert_eq!(check_descriptor(&file, &req), Err("changed"));
+    let file = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(&path)
+        .unwrap();
+    let chosen = crate::backend::flasheligible::Chosen {
+        dev: "sda",
+        seq: 0,
+        serial: "",
+        bytes: 0,
+    };
+    assert_eq!(check_descriptor(&file, &chosen), Err("changed"));
 }
 
 // A1: layer 6 compares st_rdev, the node's own number, never st_dev, the filesystem holding the node.
@@ -224,7 +235,7 @@ fn flush_and_verify_measure_against_the_written_total() {
             std::thread::sleep(PAST_THROTTLE);
         }
     }));
-    let mut job = Job::new(&src, "gz", "", &dest, DRIVE_BYTES as u64, &cancel);
+    let mut job = Job::for_test(&src, "gz", "", &dest, DRIVE_BYTES as u64, &cancel);
     job.decompressor = Some(vec!["/bin/sh".to_string(), "-c".to_string(), format!("head -c {IMAGE_BYTES} /dev/zero")]);
     let end = flash_body(&job, GONE_DEV, &mut meter);
     drop(meter);
@@ -290,14 +301,24 @@ fn eject_never_runs_the_helper_for_a_system_disk_or_a_path() {
     let mut ran: Vec<String> = Vec::new();
     for dev in ["nvme0n1", "sda/../nvme0n1", "../block/nvme0n1"] {
         let mut out = Vec::new();
-        eject_with(&mut out, dev, 9, &r, (&info, NO_SWAPS), &mut |d| { ran.push(d.to_string()); Ok(()) });
+        eject_with(&mut out, dev, 9, &r, (&info, NO_SWAPS), &mut |d| {
+            ran.push(d.dev().to_string());
+            Ok(())
+        });
         let text = String::from_utf8(out).unwrap();
         assert!(text.contains("\"ok\":false"), "{dev} is refused: {text}");
     }
     assert!(ran.is_empty(), "the helper never ran for a system disk or a traversing name: {ran:?}");
     let mut out = Vec::new();
-    eject_with(&mut out, "sda", 2, &r, (&info, NO_SWAPS), &mut |d| { ran.push(d.to_string()); Ok(()) });
-    assert_eq!(ran, vec!["sda".to_string()], "the listed stick still ejects");
+    eject_with(&mut out, "sda", 2, &r, (&info, NO_SWAPS), &mut |d| {
+        ran.push(d.dev().to_string());
+        Ok(())
+    });
+    assert_eq!(
+        ran,
+        vec!["sda".to_string()],
+        "the listed stick still ejects"
+    );
     assert!(String::from_utf8(out).unwrap().contains("\"ok\":true"));
 }
 
@@ -322,7 +343,7 @@ fn probe_checked_flash(tag: &str, streamed: usize) -> (Ending, String, String) {
     let cancel = AtomicBool::new(false);
     let (tx, rx) = channel::<FlashMsg>();
     let mut meter = Meter::new(1, &tx, true, IMAGE_BYTES as u64, IMAGE_BYTES as u64);
-    let mut job = Job::new(&src, "gz", "", &dest, DRIVE_BYTES as u64, &cancel);
+    let mut job = Job::for_test(&src, "gz", "", &dest, DRIVE_BYTES as u64, &cancel);
     job.decompressor = Some(vec!["/bin/sh".to_string(), "-c".to_string(), format!("head -c {streamed} /dev/zero")]);
     job.probe_total = IMAGE_BYTES as u64;
     job.probe_known = true;

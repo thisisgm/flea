@@ -10,6 +10,7 @@ pub struct Look {
     pub foreground: Hsla,
     pub bright: Hsla,
     pub muted: Hsla,
+    pub(super) hidden_name: Option<Hsla>,
     pub meta: Hsla,
     pub muted_frame: Hsla,
     pub error: Hsla,
@@ -30,6 +31,7 @@ impl Look {
             foreground: palette.foreground,
             bright: palette.foreground,
             muted: palette.muted,
+            hidden_name: None,
             meta: palette.metadata,
             muted_frame: crate::presentation::frames::Frames::from_palette(palette, 0.).ink,
             error: palette.error,
@@ -54,6 +56,30 @@ impl Look {
         self.muted_frame = frames.ink;
         self.corner = px(frames.radius);
         self.control_corner = self.corner;
+        self
+    }
+
+    pub(super) fn on_ground(mut self, framed: bool, window: &gpui::Window, cx: &gpui::App) -> Self {
+        use crate::{palette::Theme, window::glass::producers};
+
+        if !framed && crate::window::glass::ground(self.background, window, cx).a < 1. {
+            let raw = cx.try_global::<Theme>().copied().unwrap_or_default();
+            let lifted = producers::document_theme(window, cx);
+            if self.background == raw.background
+                && self.foreground == raw.foreground
+                && raw != lifted
+            {
+                self.foreground = lifted.foreground;
+                self.bright = lifted.foreground_bright;
+                self.muted = lifted.muted;
+                self.hidden_name = producers::hidden_name(window, cx);
+                self.meta = lifted.metadata;
+                self.muted_frame = lifted.muted_frame;
+                self.error = lifted.error;
+                self.green = lifted.code_inks[1];
+                self.cyan = lifted.code_inks[5];
+            }
+        }
         self
     }
 
@@ -132,6 +158,24 @@ pub const FACT_LINE: f32 = 16.;
 pub const STACK_STEP_X: f32 = 10.;
 pub const STACK_STEP_Y: f32 = 4.;
 pub const STACK_FADE: f32 = 0.3;
+
+impl super::QuickLook {
+    pub(super) fn window_look(&self, window: &gpui::Window, cx: &gpui::App) -> Look {
+        let theme = cx
+            .try_global::<crate::palette::Theme>()
+            .copied()
+            .unwrap_or_default();
+        let mut look = self.look(&window.text_style(), theme);
+        if self.look.is_none() {
+            let palette = crate::list::Palette::inherited(&window.text_style(), theme);
+            look = look.with_frames(crate::presentation::frames::Frames::from_palette(
+                &palette,
+                crate::compositor::corner(cx),
+            ));
+        }
+        look
+    }
+}
 
 #[cfg(test)]
 mod tests {

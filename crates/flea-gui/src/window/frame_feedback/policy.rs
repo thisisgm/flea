@@ -58,6 +58,6 @@ pub(super) fn current(host: &PaneHost, frame: &PaneFrame) -> bool {
     host.pane.identity() == content.identity
         && Rc::ptr_eq(&host.pane.held, &content.held)
         && host.pane.list_requests == content.generation
-        && host.pane.swap.session.generation == content.search_generation
+        && host.pane.swap.session.generation() == content.search_generation
         && Rc::ptr_eq(&host.pane.swap.observed, &frame.observed)
 }

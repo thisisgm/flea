@@ -1,10 +1,7 @@
 //! The real asset path must retain its first pixels, then cover the physical rect after resizing.
 use super::*;
 use gpui::{div, img, prelude::*, px, Render, TestAppContext, VisualTestContext};
-use std::{
-    path::Path,
-    time::{Duration, Instant},
-};
+use std::{path::Path, time::Duration};
 
 struct Probe {
     refinement: Refinement,
@@ -78,22 +75,24 @@ fn draw(cx: &mut VisualTestContext) {
     cx.run_until_parked();
 }
 fn wait(view: &gpui::Entity<Probe>, cx: &mut VisualTestContext, size: (u32, u32)) {
-    let start = Instant::now();
-    loop {
-        draw(cx);
-        let actual = view.read_with(cx, |view, _| {
+    let pixels = |cx: &mut VisualTestContext| {
+        view.read_with(cx, |view, _| {
             let size = view.image.size(0);
             (size.width.0 as u32, size.height.0 as u32)
-        });
-        if actual == size {
+        })
+    };
+    for _ in 0..16 {
+        draw(cx);
+        if pixels(cx) == size {
             return;
         }
-        assert!(
-            start.elapsed() < Duration::from_secs(10),
-            "wanted {size:?}, got {actual:?}"
-        );
-        std::thread::sleep(Duration::from_millis(5));
+        cx.executor().advance_clock(Duration::from_millis(1));
     }
+    assert_eq!(
+        pixels(cx),
+        size,
+        "the refinement must draw at its target size"
+    );
 }
 fn svg(path: &Path) {
     std::fs::write(path, r#"<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="800"><path d="M0 0L1200 800M0 800L1200 0" stroke="black" stroke-width="0.7"/></svg>"#).unwrap();
@@ -101,7 +100,6 @@ fn svg(path: &Path) {
 
 #[gpui::test]
 fn preview_quality_refines_without_a_blank_or_geometry_change(cx: &mut TestAppContext) {
-    cx.executor().allow_parking();
     let root = Root::new();
     let path = root.0.join("fine.svg");
     svg(&path);
@@ -139,7 +137,6 @@ fn preview_quality_refines_without_a_blank_or_geometry_change(cx: &mut TestAppCo
 
 #[gpui::test]
 fn preview_quality_vectors_rasterize_again_for_size_and_cancel_old_work(cx: &mut TestAppContext) {
-    cx.executor().allow_parking();
     let root = Root::new();
     let path = root.0.join("fine.svg");
     svg(&path);
@@ -202,7 +199,6 @@ fn preview_quality_refined_picture_keeps_the_basis_it_was_sized_from() {
 
 #[gpui::test]
 fn preview_quality_a_dropped_refinement_releases_its_picture(cx: &mut TestAppContext) {
-    cx.executor().allow_parking();
     let root = Root::new();
     let path = root.0.join("fine.svg");
     svg(&path);

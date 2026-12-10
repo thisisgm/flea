@@ -93,7 +93,11 @@ pub fn probe(path: &Path) -> Media {
 }
 
 // One thread, one timed wait, one signal, waking the instant the probe is reaped rather than at the end of a sleep; the same shape metareq.rs uses to bound an archive listing.
-fn watchdog(pid: i32, sandbox_pid: Arc<std::sync::atomic::AtomicI32>, watch: Arc<Watch>) -> std::thread::JoinHandle<()> {
+fn watchdog(
+    pid: i32,
+    sandbox_pid: Arc<crate::backend::jail::AtomicSandboxPid>,
+    watch: Arc<Watch>,
+) -> std::thread::JoinHandle<()> {
     std::thread::spawn(move || {
         let deadline = Instant::now() + PROBE_LIMIT;
         let mut reaped = watch.reaped.lock().unwrap();

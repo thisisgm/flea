@@ -60,19 +60,19 @@ fn search_a42_family_comparator_is_total_and_keeps_scores_and_unconstrained_orde
     for (path, kind) in [(b"a/bad\xff".as_slice(), true), (b"a/bad\xff/file".as_slice(), false)] {
         assert!(index.push(OsStr::from_bytes(path), kind));
     }
-    let hits: Vec<_> = (0..index.len()).map(|row| (if index.path(row) == "else/strong" { 200 } else { 100 }, row)).collect();
+    let hits: Vec<_> = (0..index.len()).map(|row| (if index.path(row) == "else/strong" { 200 } else { 100 }, row as u32)).collect();
     let order = RankOrder::new(&index, &hits, true);
     let mut expected: Vec<_> = hits.iter().map(|&hit| (hit, hit.0)).collect();
     super::family_oracle::order(&index, &mut expected);
     let mut sorted = hits.clone();
     sorted.sort_by(|a, b| order.cmp(&index, a, b));
     assert_eq!(sorted, expected.iter().map(|pair| pair.0).collect::<Vec<_>>());
-    assert_eq!(index.path(sorted[0].1), "else/strong", "stronger lexical/prior scores cannot be crossed");
+    assert_eq!(index.path(sorted[0].1 as usize), "else/strong", "stronger lexical/prior scores cannot be crossed");
     for a in &hits {
         assert_eq!(order.cmp(&index, a, a), std::cmp::Ordering::Equal);
         for b in &hits {
             assert_eq!(order.cmp(&index, a, b), order.cmp(&index, b, a).reverse());
-            if !index.is_dir(a.1) && !index.is_dir(b.1) { assert_eq!(order.cmp(&index, a, b), rank_cmp(&index, a, b)); }
+            if !index.is_dir(a.1 as usize) && !index.is_dir(b.1 as usize) { assert_eq!(order.cmp(&index, a, b), rank_cmp(&index, a, b)); }
             for c in &hits {
                 if !order.cmp(&index, a, b).is_gt() && !order.cmp(&index, b, c).is_gt() {
                     assert!(!order.cmp(&index, a, c).is_gt(), "transitivity");
@@ -83,11 +83,11 @@ fn search_a42_family_comparator_is_total_and_keeps_scores_and_unconstrained_orde
     let plain = RankOrder::new(&index, &hits, false);
     for a in &hits { for b in &hits { assert_eq!(plain.cmp(&index, a, b), rank_cmp(&index, a, b)); } }
     let mut higher_ancestor = hits.clone();
-    let ancestor = higher_ancestor.iter_mut().find(|hit| index.path(hit.1) == "a/x").unwrap();
+    let ancestor = higher_ancestor.iter_mut().find(|hit| index.path(hit.1 as usize) == "a/x").unwrap();
     ancestor.0 = 101;
     let order = RankOrder::new(&index, &higher_ancestor, true);
     higher_ancestor.sort_by(|a, b| order.cmp(&index, a, b));
-    assert_eq!(index.path(higher_ancestor[1].1), "a/x", "an unequal higher ancestor keeps its score priority");
+    assert_eq!(index.path(higher_ancestor[1].1 as usize), "a/x", "an unequal higher ancestor keeps its score priority");
 }
 
 #[test]

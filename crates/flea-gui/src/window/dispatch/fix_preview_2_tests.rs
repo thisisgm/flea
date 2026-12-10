@@ -8,8 +8,6 @@ const REFUSAL: &str = "That action is not available yet";
 
 #[gpui::test]
 fn fix_preview_2_e_on_a_column_image_is_quiet_focused_or_not(cx: &mut TestAppContext) {
-    // The picture decodes on the asset loader's thread, outside the deterministic scheduler.
-    cx.executor().allow_parking();
     let root = Root::new("fixpv2-expand");
     let dir = root.0.to_string_lossy().into_owned();
     std::fs::write(root.0.join("image-png.png"), b"not a picture").unwrap();

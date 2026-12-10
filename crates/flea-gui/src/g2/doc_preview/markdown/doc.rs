@@ -257,7 +257,12 @@ impl MarkdownView {
                 if !off_ui {
                     self.counts.ui_parse_bytes += bytes;
                 }
-                self.doc.take(parsed, true);
+                if std::mem::take(&mut self.restyling) && self.doc.complete {
+                    // The same text keeps its block ordinals and old height estimates until relayout.
+                    self.doc.parsed = parsed;
+                } else {
+                    self.doc.take(parsed, true);
+                }
                 self.doc.status = Status::Ready;
                 self.warm(cx);
             }
@@ -293,6 +298,9 @@ impl MarkdownView {
 
     /// Lays out what the frame shows and its cache first, then the rest a chunk at a time; asks for what those blocks draw.
     pub(super) fn pump(&mut self, cx: &mut Context<Self>) {
+        if self.restyling && self.shown_view() == super::View::Rendered {
+            return;
+        }
         if !self.active
             || self.doc.blocks().is_empty()
             || self.shown_view() != super::View::Rendered

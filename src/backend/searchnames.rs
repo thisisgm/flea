@@ -1,12 +1,17 @@
 // Interned raw basenames, with no retained full path or lossy identity key.
 use std::hash::BuildHasher;
 
+#[path = "searchnamebits.rs"]
+mod name_bits;
+pub(super) use name_bits::Filter;
+use name_bits::NameBits;
+
 // Keyed per process and per table, so a directory of crafted names cannot force colliding probes.
 pub(crate) type Seeded = foldhash::quality::RandomState;
 
 pub(crate) const SLAB: usize = 64 * 1024;
-// One u64 of letter bits covers this many consecutive name ids, so a query can skip a whole group.
-pub(crate) const GROUP_NAMES: usize = 64;
+// Each bitmap word covers this many consecutive name IDs.
+pub(crate) const GROUP_NAMES: usize = u64::BITS as usize;
 pub(crate) const EMPTY: u32 = u32::MAX;
 pub(crate) type Refusal = &'static str;
 
@@ -22,7 +27,7 @@ pub(crate) struct Names {
     refs: Vec<Name>,
     lookup: Vec<u32>,
     hash: Seeded,
-    groups: Vec<u64>,
+    columns: NameBits,
 }
 
 // Fallible table allocation keeps allocation refusal distinguishable from a complete walk.
@@ -43,7 +48,13 @@ pub(crate) fn slot(slots: &[u32], hash: u64, same: impl Fn(u32) -> bool) -> usiz
 
 impl Names {
     pub(crate) fn new() -> Self {
-        Self { slabs: Vec::new(), refs: Vec::new(), lookup: Vec::new(), hash: Seeded::default(), groups: Vec::new() }
+        Self {
+            slabs: Vec::new(),
+            refs: Vec::new(),
+            lookup: Vec::new(),
+            hash: Seeded::default(),
+            columns: NameBits::new(),
+        }
     }
 
     pub(crate) fn get(&self, id: u32) -> &[u8] {
@@ -74,7 +85,9 @@ impl Names {
             self.lookup = lookup;
         }
         let group_start = (id as usize).is_multiple_of(GROUP_NAMES);
-        if group_start { self.groups.try_reserve(1).map_err(|_| "allocation")?; }
+        if group_start {
+            self.columns.reserve_group()?;
+        }
         self.refs.try_reserve(1).map_err(|_| "allocation")?;
         if self.slabs.last().is_none_or(|slab| slab.len() + bytes.len() > SLAB) {
             self.slabs.try_reserve(1).map_err(|_| "allocation")?;
@@ -90,9 +103,12 @@ impl Names {
         slab.try_reserve_exact(SLAB - slab.len()).map_err(|_| "allocation")?;
         slab.extend_from_slice(bytes);
         let bits = super::searchbits::mask(bytes);
-        self.refs.push(Name { off, len: bytes.len() as u32, bits });
-        if group_start { self.groups.push(0); }
-        self.groups[id as usize / GROUP_NAMES] |= bits;
+        self.refs.push(Name {
+            off,
+            len: bytes.len() as u32,
+            bits,
+        });
+        self.columns.insert(id as usize, bits);
         self.lookup[at] = id;
         Ok(id)
     }
@@ -110,7 +126,7 @@ impl Names {
             + count(self.slabs.len(), self.slabs.capacity()) * std::mem::size_of::<Vec<u8>>()
             + count(self.refs.len(), self.refs.capacity()) * std::mem::size_of::<Name>()
             + self.lookup.capacity() * std::mem::size_of::<u32>()
-            + count(self.groups.len(), self.groups.capacity()) * std::mem::size_of::<u64>()
+            + self.columns.bytes(allocated)
     }
 
     pub(crate) fn bits(&self, id: usize) -> u64 { self.refs[id].bits }
@@ -119,8 +135,8 @@ impl Names {
         self.refs[id as usize].len as usize
     }
 
-    pub(crate) fn group_bits(&self, group: usize) -> u64 {
-        self.groups[group]
+    pub(super) fn filter(&self, query: u64, budget: usize) -> Filter<'_> {
+        self.columns.filter(query, budget)
     }
 
     pub(crate) fn len(&self) -> usize {

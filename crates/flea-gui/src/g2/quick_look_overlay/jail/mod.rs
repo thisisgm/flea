@@ -81,7 +81,7 @@ pub fn decode(
         let _ = current;
         let file = regfile::open_regular(path).ok_or(RasterRefusal::Unreadable)?;
         let renderer = gpui::SvgRenderer::new(Arc::new(()));
-        worker::decode_open(file, mode, target, &renderer)
+        worker::decode_open(file.into_inner(), mode, target, &renderer)
     };
     if image.is_ok() && matches!(mode, Mode::First | Mode::Sharp) {
         crate::preview_quality::reuse::decoded(path);

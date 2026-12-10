@@ -166,7 +166,7 @@ pub fn held(path: &Path) -> io::Result<std::fs::File> {
             "Selected item changed",
         ));
     }
-    Ok(input)
+    Ok(input.into_inner())
 }
 // The decoder's output when it exited cleanly inside the limit, and a plain refusal otherwise.
 fn decoded(status: std::process::ExitStatus, bytes: Vec<u8>) -> io::Result<Vec<u8>> {

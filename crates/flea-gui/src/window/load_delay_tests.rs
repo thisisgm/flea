@@ -190,3 +190,44 @@ fn a_listing_still_out_at_the_delay_draws_its_mark_then_and_never_before(cx: &mu
         assert!(!shell.mark_drawn(0));
     });
 }
+
+thread_local! {
+    static LOADING_INK: std::cell::Cell<Option<gpui::Hsla>> = const { std::cell::Cell::new(None) };
+}
+
+pub(super) fn record_loading_ink(ink: gpui::Hsla) {
+    LOADING_INK.set(Some(ink));
+}
+
+#[gpui::test]
+fn glass_p1_loading_hero_uses_the_listing_muted_ink(cx: &mut TestAppContext) {
+    use crate::{palette::Theme, window::glass};
+    use gpui::WindowBackgroundAppearance as Appearance;
+
+    let (handle, _requests) = open(cx);
+    let colors =
+        "background='#2e3440'\ndark_background='#222730'\nforeground='#d8dee9'\naccent='#81a1c1'";
+    let theme = Theme {
+        glass: glass::Inputs::resolve(colors, "", "", false, true),
+        ..Theme::from_text(colors)
+    };
+    let muted = theme.glass.chrome_inks.expect("glass inks")[2];
+    assert_ne!(theme.muted, muted);
+    let (since, _) = navigate(cx, handle);
+    assert!(tick(cx, handle, since + CAP_MS));
+    assert!(tick(cx, handle, since + SHOW_AFTER_MS));
+    for (appearance, expected) in [
+        (Appearance::Transparent, muted),
+        (Appearance::Opaque, theme.muted),
+    ] {
+        shell(cx, handle, |shell, window, cx| {
+            assert!(shell.mark_drawn(0));
+            cx.set_global(theme);
+            glass::mount(window, appearance, cx);
+            cx.notify();
+        });
+        LOADING_INK.set(None);
+        frames(cx, handle, 1);
+        assert_eq!(LOADING_INK.get(), Some(expected), "{appearance:?}");
+    }
+}

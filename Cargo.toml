@@ -16,8 +16,8 @@ rust-version = "1.99"
 
 [workspace.dependencies]
 # Keep both fork revisions together here; members inherit these declarations.
-gpui = { package = "gpui-pre", git = "https://github.com/thisisgm/gpui-omarchy", rev = "678281cf46ce567e9f9d4d2dfd9d4b15398b0572" }
-gpui_platform = { package = "gpui-pre-platform", git = "https://github.com/thisisgm/gpui-omarchy", rev = "678281cf46ce567e9f9d4d2dfd9d4b15398b0572", features = ["font-kit", "x11", "wayland", "runtime_shaders"] }
+gpui = { package = "gpui-pre", git = "https://github.com/thisisgm/gpui-omarchy", rev = "3be5cc8fbe75427fb7eb2ef3fc6dd5c31fbf8473" }
+gpui_platform = { package = "gpui-pre-platform", git = "https://github.com/thisisgm/gpui-omarchy", rev = "3be5cc8fbe75427fb7eb2ef3fc6dd5c31fbf8473", features = ["x11", "wayland", "runtime_shaders"] }
 
 [lib]
 path = "src/lib.rs"
@@ -37,6 +37,7 @@ toml_edit = { version = "=0.25.17", default-features = false, features = ["parse
 [dev-dependencies]
 # An independent target ABI oracle for the hand-declared Linux flags.
 libc = "=0.2.191"
+proptest = { version = "=1.12.0", default-features = false, features = ["std"] }
 
 [features]
 # Bench-only: the flasher's loop-device seam for a marked root, never enabled by packaging or any default build.

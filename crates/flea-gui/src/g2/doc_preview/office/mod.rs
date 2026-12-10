@@ -357,7 +357,7 @@ fn sniff_file(path: &str) -> (bool, usize) {
     let size = file.metadata().map_or(0, |m| m.len());
     office_sniff::sniff(path, size, &mut |at, len| {
         let mut buf = vec![0; len];
-        let read = file.read_at(&mut buf, at).ok()?;
+        let read = file.as_file().read_at(&mut buf, at).ok()?;
         buf.truncate(read);
         Some(buf)
     })

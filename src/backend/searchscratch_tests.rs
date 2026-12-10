@@ -4,12 +4,12 @@ use crate::backend::searchmatch::{tests::reference, Matcher};
 use crate::backend::searchprior::alloc_tests::count_allocations;
 use std::collections::HashSet;
 
-fn bounds(index: &Index, rows: &[usize]) -> (usize, usize) {
+fn bounds(index: &Index, rows: &[u32]) -> (usize, usize) {
     let mut names = HashSet::new();
     let mut parents = HashSet::new();
     for &row in rows {
-        names.insert(index.rows[row].name);
-        let mut parent = index.rows[row].parent;
+        names.insert(index.rows[row as usize].name);
+        let mut parent = index.rows[row as usize].parent;
         while parent != searchindex::EMPTY && parents.insert(parent) {
             parent = index.blocks.record(parent).1;
         }
@@ -17,12 +17,12 @@ fn bounds(index: &Index, rows: &[usize]) -> (usize, usize) {
     (names.len(), parents.len())
 }
 
-fn target(index: &Index) -> usize {
+fn target(index: &Index) -> u32 {
     index
         .rows
         .iter()
         .position(|row| index.names.get(row.name) == b"render_frame.rs")
-        .unwrap()
+        .unwrap() as u32
 }
 
 #[test]
@@ -39,8 +39,8 @@ fn search_q2_scratch_work_follows_candidates_not_index_size() {
         let target = target(&index);
         for candidates in [
             vec![target],
-            vec![index.len() - 1],
-            vec![0, target, index.len() - 1],
+            vec![index.len() as u32 - 1],
+            vec![0, target, index.len() as u32 - 1],
             vec![],
         ] {
             let (names, parents) = bounds(&index, &candidates);
@@ -137,7 +137,7 @@ fn search_q2_reused_scratch_preserves_full_first_query_and_changed_queries() {
             index.epoch = round;
             assert!(index.push("new-parent/renamed.txt", false));
         }
-        let rows: Vec<_> = (0..index.len()).rev().collect();
+        let rows: Vec<_> = (0..index.len() as u32).rev().collect();
         for query in [
             "r",
             "redner_frame.rs",
@@ -151,7 +151,9 @@ fn search_q2_reused_scratch_preserves_full_first_query_and_changed_queries() {
         ] {
             let expected: Vec<_> = rows
                 .iter()
-                .filter_map(|&row| reference(query, &index.raw(row)).map(|score| (score, row)))
+                .filter_map(|&row| {
+                    reference(query, &index.raw(row as usize)).map(|score| (score, row))
+                })
                 .collect();
             assert_eq!(
                 score_cached(
@@ -166,7 +168,9 @@ fn search_q2_reused_scratch_preserves_full_first_query_and_changed_queries() {
             let subset: Vec<_> = rows.iter().copied().step_by(3).collect();
             let expected: Vec<_> = subset
                 .iter()
-                .filter_map(|&row| reference(query, &index.raw(row)).map(|score| (score, row)))
+                .filter_map(|&row| {
+                    reference(query, &index.raw(row as usize)).map(|score| (score, row))
+                })
                 .collect();
             assert_eq!(
                 score_cached(
@@ -190,8 +194,10 @@ fn search_q2_replaced_arenas_and_generation_wrap_drop_query_results() {
         assert!(index.push(format!("{parent}/leaf.txt"), false));
         assert!(index.push(format!("{parent}/other.txt"), false));
         for query in ["aaaa/leaf", "zzzz/leaf", "leaf", "qqqq"] {
-            let expected: Vec<_> = (0..index.len())
-                .filter_map(|row| reference(query, &index.raw(row)).map(|score| (score, row)))
+            let expected: Vec<_> = (0..index.len() as u32)
+                .filter_map(|row| {
+                    reference(query, &index.raw(row as usize)).map(|score| (score, row))
+                })
                 .collect();
             assert_eq!(
                 score_cached(
@@ -223,3 +229,13 @@ mod passes;
 
 #[path = "searchscratch_resolve_tests.rs"]
 mod resolve;
+
+#[test]
+fn search_scratch_releases_oversized_jobs() {
+    let mut scratch = QueryScratch::default();
+    scratch
+        .jobs
+        .resize(QueryScratch::RETAIN_CAPACITY * 2, (0, NO_SCORE, Own::NONE));
+    scratch.end();
+    assert!(scratch.jobs.capacity() <= QueryScratch::RETAIN_CAPACITY);
+}

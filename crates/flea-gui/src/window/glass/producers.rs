@@ -1,5 +1,6 @@
 //! Explicit ground owners: unknown or inherited grounds retain their opaque floor.
-use super::{Mode, Windows};
+pub(crate) use super::recipe::RowMarks;
+use super::{Mode, Windows, INK_COUNT};
 use crate::palette::Theme;
 use gpui::{canvas, fill, prelude::*, App, Bounds, Hsla, IntoElement, Pixels, Window};
 
@@ -63,15 +64,13 @@ pub(crate) fn requested(window: &Window, cx: &App) -> f32 {
 
 pub(crate) fn chrome_theme(window: &Window, cx: &App) -> Theme {
     let mut theme = cx.try_global::<Theme>().copied().unwrap_or_default();
-    if requested(window, cx) < 1. && theme.glass.automatic && theme.glass.mode == Mode::Glassy {
-        if let Some(inks) = theme.glass.chrome_inks {
-            super::recipe::apply(&mut theme, inks);
-        }
+    if let Some(inks) = glass_inks(&theme, window, cx) {
+        super::recipe::apply(&mut theme, inks);
     }
     theme
 }
 
-fn glass_inks(theme: &Theme, window: &Window, cx: &App) -> Option<[Hsla; 13]> {
+fn glass_inks(theme: &Theme, window: &Window, cx: &App) -> Option<[Hsla; INK_COUNT]> {
     if requested(window, cx) < 1. && theme.glass.automatic && theme.glass.mode == Mode::Glassy {
         theme.glass.chrome_inks
     } else {
@@ -85,6 +84,45 @@ pub(crate) fn text_ink(color: Hsla, window: &Window, cx: &App) -> Hsla {
     glass_inks(&theme, window, cx).map_or(color, |inks| super::recipe::lookup(&theme, inks, color))
 }
 
+pub(crate) fn row_marks(
+    background: Hsla,
+    foreground: Hsla,
+    window: &Window,
+    cx: &App,
+) -> Option<RowMarks> {
+    let theme = cx.try_global::<Theme>()?;
+    if background != theme.background || foreground != theme.foreground {
+        return None;
+    }
+    glass_inks(theme, window, cx).map(super::recipe::row_marks)
+}
+
+pub(crate) fn document_theme(window: &Window, cx: &App) -> Theme {
+    let mut theme = chrome_theme(window, cx);
+    if let Some(inks) = glass_inks(&theme, window, cx) {
+        super::recipe::apply_document(&mut theme, inks);
+    }
+    theme
+}
+
+pub(crate) fn marked_wash(plate: Hsla, window: &Window, cx: &App) -> Hsla {
+    let theme = cx.try_global::<Theme>().copied().unwrap_or_default();
+    if plate == theme.foreground.opacity(crate::list::MARK_FILL)
+        && glass_inks(&theme, window, cx).is_some()
+    {
+        theme.foreground.opacity(super::MARKED_WASH)
+    } else {
+        plate
+    }
+}
+
+pub(crate) fn drop_caption(accent: Hsla, window: &Window, cx: &App) -> Hsla {
+    let theme = cx.try_global::<Theme>().copied().unwrap_or_default();
+    glass_inks(&theme, window, cx)
+        .filter(|_| accent == theme.accent)
+        .map_or(accent, super::recipe::drop_caption)
+}
+
 pub(crate) fn hidden_name(window: &Window, cx: &App) -> Option<Hsla> {
     let theme = cx.try_global::<Theme>()?;
     glass_inks(theme, window, cx).map(|inks| inks[super::HIDDEN_NAME_SLOT])
@@ -92,10 +130,11 @@ pub(crate) fn hidden_name(window: &Window, cx: &App) -> Option<Hsla> {
 
 pub(crate) fn listing_hidden_name(muted: Hsla, ground: Hsla, window: &Window, cx: &App) -> Hsla {
     let theme = cx.try_global::<Theme>().copied().unwrap_or_default();
-    // The cached glass ink is derived from the canonical listing roles.
-    if muted == theme.muted && ground == theme.background {
-        if let Some(ink) = hidden_name(window, cx) {
-            return ink;
+    if ground == theme.background {
+        if let Some(inks) = glass_inks(&theme, window, cx) {
+            if muted == theme.muted || muted == inks[2] {
+                return inks[super::HIDDEN_NAME_SLOT];
+            }
         }
     }
     crate::palette::hidden_name_ink(muted, ground)

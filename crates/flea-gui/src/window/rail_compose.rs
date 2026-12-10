@@ -35,9 +35,11 @@ pub(crate) fn mount_with_source(
             cx,
         )
     });
+    let a11y_owner = cx.entity().downgrade();
     producer.update(cx, |producer, _| {
         producer.polling = mode == Mode::Docked;
         producer.side = side;
+        producer.a11y_owner = Some(a11y_owner);
     });
     let observe = cx.observe(&producer, |_, _, cx| cx.notify());
     let device_runner = runner.clone();

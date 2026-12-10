@@ -14,7 +14,7 @@ Loader {
     required property var pane
 
     // Directive 71: the only thing that knows about LocalSend, the way ui/Taildrop.qml is for the
-    // other one. The work is the backend's, which drives localsend-cli on a pty of its own.
+    // other one. The backend runs headless localsend-cli.
     readonly property alias localSend: localSend
 
     Flea.LocalSend {

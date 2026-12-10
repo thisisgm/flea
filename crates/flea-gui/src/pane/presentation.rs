@@ -6,7 +6,7 @@ use std::{rc::Rc, time::Duration};
 pub(crate) struct Content {
     pub identity: u64,
     pub generation: usize,
-    pub search_generation: usize,
+    pub search_generation: super::swap::Generation,
     /// The search generation whose own rows this scene holds, and whether its answer had settled.
     pub search_scene: Option<(u64, bool)>,
     pub held: Rc<super::Held>,
@@ -42,7 +42,7 @@ impl Content {
         object([
             ("pane", number(self.identity)),
             ("generation", number(self.generation)),
-            ("searchGeneration", number(self.search_generation)),
+            ("searchGeneration", number(self.search_generation.raw())),
             ("path", Json::Str(self.path.to_string())),
             ("listing", number(self.held.listing)),
             ("total", number(self.held.total)),

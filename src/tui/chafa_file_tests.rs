@@ -79,7 +79,9 @@ fn symlink_swapped_after_open_uses_held_descriptor_and_unlinked_input_fails_clos
     let replacement = fixture.file("replacement", b"wrong\n");
     let link = fixture.path("selected");
     symlink(&original, &link).unwrap();
-    let input = crate::backend::regfile::open_if_regular(&link, 0).unwrap();
+    let input = crate::backend::regfile::open_if_regular(&link, 0)
+        .unwrap()
+        .into_inner();
     let swapped = fixture.path("swapped");
     symlink(&replacement, &swapped).unwrap();
     std::fs::rename(fixture.path("swapped"), fixture.path("selected")).unwrap();

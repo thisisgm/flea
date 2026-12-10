@@ -135,6 +135,7 @@ pub struct MarkdownView {
     pub frame: (f32, f32),
     preparing: bool,
     confirming: bool,
+    restyling: bool,
     read_limit: u64,
     pub scale: f32,
     workers: worker::Workers,
@@ -205,6 +206,7 @@ impl MarkdownView {
             frame: (0., 0.),
             preparing: false,
             confirming: false,
+            restyling: false,
             read_limit: MAX_BYTES,
             scale: 1.,
             workers,
@@ -340,6 +342,8 @@ impl MarkdownView {
     }
 }
 
+#[cfg(test)]
+mod restyle_tests;
 #[cfg(test)]
 mod table_layout_tests;
 #[cfg(test)]

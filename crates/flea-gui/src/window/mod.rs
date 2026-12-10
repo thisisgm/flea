@@ -21,6 +21,8 @@ pub mod glass_tag;
 mod gpu_report;
 pub mod input;
 pub(crate) mod key_delivery;
+#[cfg(test)]
+mod leak_tests;
 pub mod lifecycle;
 #[path = "../list/join.rs"]
 mod list_join;

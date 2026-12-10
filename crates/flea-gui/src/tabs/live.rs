@@ -179,7 +179,7 @@ impl Live for Pane<'_> {
             || owner.session.live()
             || (owner.active() && owner.session.gen > owner.session.opened_gen);
         if search {
-            self.host.pane.swap.session.leaving = true;
+            self.host.pane.swap.session.leave();
             self.host.pane.state.search = false;
             self.host.pane.state.query.clear();
         }

@@ -93,6 +93,7 @@ impl Render for Shell {
             )
         });
         let palette = Palette::inherited(&window.text_style(), theme);
+        let loading_ink = palette.text_inks(window, cx).muted;
         let drawn = [self.mark_drawn(0), self.mark_drawn(1)];
         for (side, &drawn) in drawn.iter().enumerate() {
             let Some(host) = &self.panes[side] else {
@@ -220,17 +221,21 @@ impl Render for Shell {
                 rows.clone(),
                 Rc::clone(&host.list),
             )
+            .with_accessibility(
+                crate::accessibility::PaneOwner::new(side, cx),
+                window.is_a11y_active().then(|| host.pane.path()),
+            )
             .with_filter(host.filter.shown.clone())
             .with_search_feedback(
                 (host.search.owner.session.stamps.first_rows_at == 0
-                    && host.search.rows_generation == host.pane.swap.session.generation)
-                    .then(|| super::search::Draw {
-                        side,
-                        generation: host.search.rows_generation,
-                        listing: host.pane.held.listing,
-                        clock: host.pane.clock.clone(),
-                        shell: cx.entity().downgrade(),
-                    }),
+                    && host.search.rows_generation == host.pane.swap.session.generation())
+                .then(|| super::search::Draw {
+                    side,
+                    generation: host.search.rows_generation,
+                    listing: host.pane.held.listing,
+                    clock: host.pane.clock.clone(),
+                    shell: cx.entity().downgrade(),
+                }),
             );
             let contents_scroll = host.input.drawn(host.pane.scroll_y);
             let blocks = Shell::contents_element(
@@ -281,6 +286,8 @@ impl Render for Shell {
                     })
                     .children(state_view)
                     .when(drawn[side], |div| {
+                        #[cfg(test)]
+                        super::load_delay_tests::record_loading_ink(loading_ink);
                         div.child(
                             gpui::div()
                                 .absolute()
@@ -296,7 +303,7 @@ impl Render for Shell {
                                         .font_family(
                                             host.list.borrow().typeface.font.family.clone(),
                                         )
-                                        .text_color(palette.muted)
+                                        .text_color(loading_ink)
                                         .child(host.state_text.message.clone()),
                                     &host.list.borrow().typeface,
                                     window,

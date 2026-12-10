@@ -1,7 +1,7 @@
 //! Effect staging keeps the real session published before navigation consumes it.
 use crate::{
     g2::file_search::{self, Host, HostPane, Search},
-    pane::swap::Session as PaneSession,
+    pane::swap::{Generation, Session as PaneSession},
 };
 use flea::ui_logic_file_search::Wire;
 use std::{cell::RefCell, rc::Rc};
@@ -9,7 +9,7 @@ pub(crate) struct Runtime {
     pub(crate) kept: Option<super::Kept>,
     pub owner: Search,
     pub input: Option<gpui::Entity<file_search::input::QueryInput>>,
-    pub rows_generation: usize,
+    pub rows_generation: Generation,
     /// The generation an Enter committed before its rows landed; the row acts when they do.
     pub(crate) enter_after: Option<u64>,
     pub strip: Rc<RefCell<file_search::strip::StripState>>,
@@ -40,7 +40,7 @@ impl Runtime {
                 ..Wire::default()
             }),
             input: None,
-            rows_generation: 0,
+            rows_generation: Generation::ZERO,
             enter_after: None,
             strip: Rc::new(RefCell::new(file_search::strip::StripState::new(face))),
             origin: None,
@@ -126,4 +126,21 @@ impl crate::state::Shell {
         }
         host.search.input.clone()
     }
+}
+
+// Extra results beyond the visible viewport in the first search reply.
+pub(in crate::window) const SEARCH_FIRST_BUFFER: usize = 16;
+
+pub(in crate::window) fn first_search_count(
+    host: &crate::window::pane::PaneHost,
+    view: crate::window::startup::View,
+) -> usize {
+    let visible = match (view, &host.grid) {
+        (crate::window::startup::View::Grid, Some(grid)) => {
+            let layout = grid.view.layout(crate::grid::Shown::All(0));
+            layout.visible_rows().saturating_mul(layout.columns)
+        }
+        _ => host.pane.visible_rows(),
+    };
+    visible.saturating_add(SEARCH_FIRST_BUFFER)
 }

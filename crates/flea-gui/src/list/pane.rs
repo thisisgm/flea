@@ -122,9 +122,9 @@ impl Grow {
             }
     }
 
-    /// The first and end positions a viewport of `height` at `scroll` draws, the end capped at `count`.
+    /// The first and end positions a viewport of `height` at `scroll` draws, both capped at `count`.
     pub fn span(self, scroll: f32, height: f32, row: f32, count: usize) -> (usize, usize) {
-        let first = self.position_at(scroll, row);
+        let first = self.position_at(scroll, row).min(count);
         let end = self.end_at(scroll + height, row).min(count);
         (first, end.max(first))
     }

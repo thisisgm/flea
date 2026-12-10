@@ -93,10 +93,19 @@ fn a_session_answers_listed_rows_and_searched_with_its_generation() {
     assert!(out.is_empty(), "gen 1 after gen 2 answers nothing");
 
     // Close drops the index; a later query answers nothing until a session opens again.
+    let index = Arc::downgrade(&st.search_session.as_ref().unwrap().index);
+    let stamp = st.generation as usize;
+    st.held = super::super::state::Held::Walk;
+    super::super::searchremap::landing(&mut st, 2, Path::new(&root));
+    super::super::searchremap::freeze(&mut st);
+    assert!(crate::json::field_bool(&super::super::searchremap::answer(&mut st, 2, stamp, &[0], 0), "ok"));
     ask(r#"{"c":"searchclose"}"#, &mut out, &mut st, &mut ops, &mut watch, &mut peeks, &mut fsinfo, &poller);
     let lines: Vec<String> = String::from_utf8(std::mem::take(&mut out)).expect("utf-8").lines().map(str::to_string).collect();
     assert_eq!(lines.len(), 1);
     assert_eq!(crate::json::field_str(&lines[0], "t").as_deref(), Some("searchclosed"));
+    assert!(st.search_session.is_none() && index.upgrade().is_none());
+    let remap = super::super::searchremap::answer(&mut st, 2, stamp, &[0], 0);
+    assert!(!crate::json::field_bool(&remap, "ok"), "{remap}");
     ask(r#"{"c":"searchquery","query":"bench","gen":3}"#, &mut out, &mut st, &mut ops, &mut watch, &mut peeks, &mut fsinfo, &poller);
     assert!(out.is_empty(), "no session open answers nothing");
 

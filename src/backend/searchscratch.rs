@@ -1,5 +1,5 @@
 // Query generations invalidate logical slots without clearing the index-sized backing storage.
-use super::super::{Index, EMPTY, PARALLEL_SCORE_AT};
+use super::super::{searchpool, Index, EMPTY, PARALLEL_SCORE_AT};
 use super::{Parents, RowTemps, Rows};
 use crate::backend::searchnames::GROUP_NAMES;
 use crate::backend::searchmatch::ascii::Own;
@@ -14,8 +14,6 @@ use name_scoring::{eligible, Worker};
 pub(super) const NO_SCORE: i32 = i32::MIN;
 // A name only an edit could match, scored only once a query shows its typo rows.
 const TYPO_LATER: i32 = i32::MIN + 1;
-// A query's CPU work splits across up to this many cores; the walk keeps its own, smaller, I/O-bound count.
-const QUERY_THREADS: usize = 16;
 // Generation storage holding more than this multiple of its last use shrinks back to that use.
 const SHRINK_ABOVE: usize = 2;
 
@@ -61,7 +59,7 @@ pub(super) struct Directory {
     pub parent_edits: Option<bool>,
 }
 
-// Index-sized slots and the job list stay for the session, so a keystroke allocates only its output.
+// Index-sized slots and small jobs buffers are reused across queries.
 #[derive(Default)]
 pub(crate) struct QueryScratch {
     generation: u32,
@@ -95,6 +93,9 @@ pub(crate) struct Counters {
 }
 
 impl QueryScratch {
+    // Release transient query buffers that grew past this capacity on broad queries.
+    pub(crate) const RETAIN_CAPACITY: usize = 4096;
+
     pub(crate) fn begin(&mut self, index: &Index) {
         self.generation = self.generation.wrapping_add(1);
         if self.generation == 0 {
@@ -112,6 +113,9 @@ impl QueryScratch {
     }
 
     pub(crate) fn end(&mut self) {
+        if self.jobs.capacity() > Self::RETAIN_CAPACITY {
+            self.jobs = Vec::new();
+        }
         if self.texts.capacity() > SHRINK_ABOVE * self.texts.len() { self.texts.shrink_to(self.texts.len()); }
         if self.states.len() > SHRINK_ABOVE * self.states_used {
             self.states.truncate(self.states_used);
@@ -123,9 +127,11 @@ impl QueryScratch {
     pub(super) fn names(&mut self, matcher: &Matcher, strict: Option<&Matcher>, rows: Rows<'_>, index: &Index) -> usize {
         // Distinct candidates as many as the rows are every row, so every name a row holds is in the table.
         self.whole = rows.len() == index.len() && rows.len() >= PARALLEL_SCORE_AT;
-        if self.whole { return self.all_names(matcher, strict, index); }
+        if self.whole {
+            return self.all_names(strict.unwrap_or(matcher), index);
+        }
         for row in rows.iter(0..rows.len()) {
-            let id = index.rows[row].name;
+            let id = index.rows[row as usize].name;
             let slot = &mut self.names[id as usize];
             if slot.generation == self.generation { continue; }
             *slot = NameSlot { generation: self.generation, ..NameSlot::default() };
@@ -151,58 +157,67 @@ impl QueryScratch {
             work(&mut self.workers[0], &mut self.jobs);
         } else {
             let chunk = self.jobs.len().div_ceil(threads);
-            std::thread::scope(|scope| {
-                for (jobs, worker) in self.jobs.chunks_mut(chunk).zip(&mut self.workers) {
-                    scope.spawn(move || work(worker, jobs));
-                }
-            });
+            searchpool::run(
+                self.jobs
+                    .chunks_mut(chunk)
+                    .zip(&mut self.workers)
+                    .map(|(jobs, worker)| move || work(worker, jobs)),
+            );
         }
         for &(id, score, own) in &self.jobs { (self.names[id as usize].score, self.names[id as usize].own) = (score, own); }
     }
 
-    fn all_names(&mut self, matcher: &Matcher, strict: Option<&Matcher>, index: &Index) -> usize {
+    fn all_names(&mut self, matcher: &Matcher, index: &Index) -> usize {
         let (count, generation) = (self.names.len(), self.generation);
         let threads = self.threads(count);
         let chunk = count.div_ceil(threads).next_multiple_of(GROUP_NAMES);
-        let (scored, real, touched) = if threads == 1 {
-            self.workers[0].score_slots(matcher, strict, index, 0, &mut self.names, generation)
+        let (scored, real) = if threads == 1 {
+            self.workers[0].score_slots(matcher, index, 0, &mut self.names, generation)
         } else {
-            std::thread::scope(|scope| {
-                let jobs: Vec<_> = self.names.chunks_mut(chunk).zip(&mut self.workers).enumerate()
-                    .map(|(at, (slots, worker))| scope.spawn(move || worker.score_slots(matcher, strict, index, at * chunk, slots, generation)))
-                    .collect();
-                jobs.into_iter().map(|job| job.join().unwrap())
-                    .fold((0, 0, 0), |(scored, real, touched), (s, r, t)| (scored + s, real + r, touched + t))
-            })
+            let jobs = self
+                .names
+                .chunks_mut(chunk)
+                .zip(&mut self.workers)
+                .enumerate();
+            searchpool::run(jobs.map(|(at, (slots, worker))| {
+                move || worker.score_slots(matcher, index, at * chunk, slots, generation)
+            }))
+            .into_iter()
+            .fold((0, 0), |(scored, real), (s, r)| (scored + s, real + r))
         };
         #[cfg(test)]
         {
             self.counters.names_scored = scored;
-            self.counters.scratch_touched += touched;
-            index.names_scored.store(scored, std::sync::atomic::Ordering::Relaxed);
+            self.counters.scratch_touched += scored;
+            index
+                .names_scored
+                .store(scored, std::sync::atomic::Ordering::Relaxed);
         }
-        let _ = (scored, touched);
+        let _ = scored;
         real
     }
 
-    // Scores every name the last strict pass left as TYPO_LATER, so a full row pass reads the names as the full matcher scores them.
+    // Supply typo scores for names the strict pass left unscored.
     pub(super) fn fill_typos(&mut self, matcher: &Matcher, index: &Index) {
         if !self.whole {
             self.jobs.retain(|job| job.1 == TYPO_LATER);
             self.score_jobs(matcher, None, true, index);
             return;
         }
-        let count = self.names.len();
+        let (count, generation) = (self.names.len(), self.generation);
         let threads = self.threads(count);
-        let chunk = count.div_ceil(threads);
+        let chunk = count.div_ceil(threads).next_multiple_of(GROUP_NAMES);
         if threads == 1 {
-            self.workers[0].fill_slots(matcher, index, 0, &mut self.names);
+            self.workers[0].fill_slots(matcher, index, 0, &mut self.names, generation);
         } else {
-            std::thread::scope(|scope| {
-                for (at, (slots, worker)) in self.names.chunks_mut(chunk).zip(&mut self.workers).enumerate() {
-                    scope.spawn(move || worker.fill_slots(matcher, index, at * chunk, slots));
-                }
-            });
+            let jobs = self
+                .names
+                .chunks_mut(chunk)
+                .zip(&mut self.workers)
+                .enumerate();
+            searchpool::run(jobs.map(|(at, (slots, worker))| {
+                move || worker.fill_slots(matcher, index, at * chunk, slots, generation)
+            }));
         }
     }
 
@@ -215,9 +230,13 @@ impl QueryScratch {
         self.names = owned.names;
     }
 
-    // One thread under PARALLEL_SCORE_AT jobs, else the machine's cores up to QUERY_THREADS, each with its Worker ready.
+    // Large passes use the machine's available cores up to the pool limit.
     pub(super) fn threads(&mut self, jobs: usize) -> usize {
-        let threads = if jobs < PARALLEL_SCORE_AT { 1 } else { self.cores().clamp(1, QUERY_THREADS) };
+        let threads = if jobs < PARALLEL_SCORE_AT {
+            1
+        } else {
+            self.cores().clamp(1, searchpool::MAX_WORKERS)
+        };
         if self.workers.len() < threads { self.workers.resize_with(threads, Worker::new); }
         threads
     }

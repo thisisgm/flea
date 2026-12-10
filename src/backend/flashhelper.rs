@@ -1,5 +1,6 @@
 // The flea-udisks helper client: one process per flash, the descriptor back over a socket pair.
-use crate::backend::flashop::FlashReq;
+use super::flasheject::EjectTarget;
+use super::flasheligible::Chosen;
 use std::os::fd::{AsRawFd, OwnedFd};
 use std::os::raw::c_int;
 use std::time::{Duration, Instant};
@@ -110,8 +111,19 @@ pub(crate) fn confirm_at(path: &str, dev: &str, limit: Duration) -> bool {
 }
 
 // The descriptor behind a flash, or the flashdone word for why it never came; spawned runs once the helper is up.
-pub(crate) fn open_target(path: &str, req: &FlashReq, spawned: &mut dyn FnMut()) -> Result<std::fs::File, &'static str> {
-    match open_device_at(path, &req.dev, &req.serial, req.bytes, spawned, OPEN_TIMEOUT) {
+pub(crate) fn open_target(
+    path: &str,
+    chosen: &Chosen,
+    spawned: &mut dyn FnMut(),
+) -> Result<std::fs::File, &'static str> {
+    match open_device_at(
+        path,
+        chosen.dev,
+        chosen.serial,
+        chosen.bytes,
+        spawned,
+        OPEN_TIMEOUT,
+    ) {
         Ok(fd) => Ok(std::fs::File::from(fd)),
         Err(OpenFail::Denied) => Err("denied"),
         Err(OpenFail::Busy) => Err("busy"),
@@ -124,7 +136,14 @@ pub(crate) fn open_target(path: &str, req: &FlashReq, spawned: &mut dyn FnMut())
 }
 
 // Asks polkit first, unmounts, locks, opens, and hands back the exclusive descriptor.
-pub(crate) fn open_device_at(path: &str, dev: &str, serial: &str, bytes: u64, spawned: &mut dyn FnMut(), limit: Duration) -> Result<OwnedFd, OpenFail> {
+fn open_device_at(
+    path: &str,
+    dev: &str,
+    serial: &str,
+    bytes: u64,
+    spawned: &mut dyn FnMut(),
+    limit: Duration,
+) -> Result<OwnedFd, OpenFail> {
     if !std::path::Path::new(path).is_file() {
         return Err(OpenFail::Helper(format!("{path} is not installed")));
     }
@@ -179,11 +198,11 @@ pub(crate) fn open_device_at(path: &str, dev: &str, serial: &str, bytes: u64, sp
 }
 
 // Unmounts the drive's new volumes, then powers it off; the rail's own verdict still decides.
-pub fn eject(dev: &str) -> Result<(), String> {
-    eject_at(&helper_path(), dev, HELPER_TIMEOUT)
+pub(crate) fn eject(target: &EjectTarget<'_>) -> Result<(), String> {
+    eject_at(&helper_path(), target.dev(), HELPER_TIMEOUT)
 }
 
-pub(crate) fn eject_at(path: &str, dev: &str, limit: Duration) -> Result<(), String> {
+fn eject_at(path: &str, dev: &str, limit: Duration) -> Result<(), String> {
     let mut cmd = crate::backend::locale::command(path);
     cmd.arg("eject");
     seam_args(&mut cmd, crate::backend::flasheligible::seam_root().as_deref());

@@ -149,8 +149,16 @@ impl Shell {
             }
             return true;
         }
-        let actions = self.menu.providers.sides[side].line(line, &self.locale.catalog, now_ms());
-        let peers = matches!(kind, "localsendpeers");
+        let sender = &mut self.menu.providers.sides[side];
+        let now = now_ms();
+        let actions = sender.line(line, &self.locale.catalog, now);
+        let peers = kind == "localsendpeers";
+        if peers {
+            let backend = self.panes[side]
+                .as_ref()
+                .and_then(|host| host.backend.as_ref());
+            sender.localsend_followup(&Pipe(backend), now);
+        }
         self.provider_actions(side, actions, window, cx);
         if peers {
             self.provider_refresh(window, cx);

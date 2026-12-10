@@ -26,6 +26,7 @@ impl ListElement {
             caption,
         } = frame;
         let text = palette.text_inks(window, cx);
+        let mark_palette = palette.mark_inks(window, cx);
         let theme = cx.try_global::<Theme>().copied().unwrap_or_default();
         let state = self.state.borrow();
         state.language_paint.borrow_mut().clear();
@@ -66,7 +67,7 @@ impl ListElement {
                         Some(if self.states.other_pane && !focused {
                             palette.foreground.opacity(GREY_CURSOR)
                         } else {
-                            palette.marked
+                            crate::window::glass::producers::marked_wash(palette.marked, window, cx)
                         })
                     } else if s.hover_lit {
                         Some(palette.foreground.opacity(HOVER))
@@ -132,7 +133,7 @@ impl ListElement {
                         checks_painted += list::picker::paint_check(
                             shown, view, metrics, palette, origin, window, cx,
                         );
-                        let ink = list::picker::mark_ink(shown, view, palette, &self.states);
+                        let ink = list::picker::mark_ink(shown, view, mark_palette, &self.states);
                         let (marks, pictures) = list::picker::paint_icon(
                             shown,
                             (view, metrics),
@@ -240,12 +241,19 @@ impl ListElement {
                     list::git::paint(&state, &self.held, bounds, &theme, window);
                     // RowDropTarget.qml: the label is an accent caption at the row's right padding, in place of the hidden cells.
                     if let (Some((_, caption)), Some(line)) = (state.drawn.drop, &state.drop_line) {
+                        let ink = crate::window::glass::producers::drop_caption(
+                            palette.accent,
+                            window,
+                            cx,
+                        );
+                        #[cfg(test)]
+                        crate::window::glass::record_drop_caption(ink);
                         paint_line(
                             &line.run,
                             caption.origin.x,
                             caption.origin.y,
                             row,
-                            palette.accent,
+                            ink,
                             window,
                         );
                     }
@@ -267,15 +275,10 @@ impl ListElement {
                             continue;
                         };
                         let (key, data) = clip.svg();
-                        paint_mark(
-                            key,
-                            data,
-                            mark.origin,
-                            metrics.clip,
-                            palette.muted_frame,
-                            window,
-                            cx,
-                        );
+                        let ink = mark_palette.muted_frame;
+                        #[cfg(test)]
+                        crate::window::glass::record_clipboard_mark(shown.index, &key, ink);
+                        paint_mark(key, data, mark.origin, metrics.clip, ink, window, cx);
                     }
                 });
                 state.painted_marks.set(marks_painted);

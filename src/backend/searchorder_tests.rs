@@ -22,18 +22,18 @@ const FNV_OFFSET: u64 = 0xcbf29ce484222325;
 const FNV_PRIME: u64 = 0x100000001b3;
 
 // Q2's head: a full sort by score, path length, then the natural order of each built path.
-fn q2_head(index: &Index, paths: &[Vec<u8>], hits: &[(i32, usize)], window: usize) -> Vec<(i32, usize)> {
+fn q2_head(index: &Index, paths: &[Vec<u8>], hits: &[(i32, u32)], window: usize) -> Vec<(i32, u32)> {
     let mut sorted = hits.to_vec();
-    sorted.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| index.path_len(a.1).cmp(&index.path_len(b.1)))
-        .then_with(|| name_order(&paths[a.1], &paths[b.1])));
+    sorted.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| index.path_len(a.1 as usize).cmp(&index.path_len(b.1 as usize)))
+        .then_with(|| name_order(&paths[a.1 as usize], &paths[b.1 as usize])));
     sorted.truncate(window);
     sorted
 }
 
 fn assert_heads_match_q2(count: usize) {
     let (index, _) = fixture_tests::synthetic(count, false);
-    let rows: Vec<_> = (0..index.len()).collect();
-    let paths: Vec<_> = rows.iter().map(|&row| index.raw(row)).collect();
+    let rows: Vec<_> = (0..index.len() as u32).collect();
+    let paths: Vec<_> = rows.iter().map(|&row| index.raw(row as usize)).collect();
     let mut scratch = QueryScratch::default();
     for query in QUERIES {
         for end in 1..=query.len() {
@@ -41,7 +41,7 @@ fn assert_heads_match_q2(count: usize) {
             let mut hits = score_cached(&Matcher::new(text), Rows::Subset(&rows), &index, &mut scratch);
             let window = hits.len().min(FIRST_WINDOW_DEFAULT);
             let expected = q2_head(&index, &paths, &hits, window);
-            select_head(&mut hits, window, |hit| index.path_len(hit.1), |a, b| rank_cmp(&index, a, b));
+            select_head(&mut hits, window, |hit| index.path_len(hit.1 as usize), |a, b| rank_cmp(&index, a, b));
             assert_eq!(hits, expected, "{count} rows, query {text:?}");
         }
     }
@@ -103,10 +103,10 @@ fn search_q3_cut_has_no_path_builds_and_linear_comparison_bound() {
         // One thread: a split length pass allocates its threads, which this gate does not count.
         CUT_THREADS_PINNED.with(|pinned| pinned.set(Some(1)));
         let (rest, allocations) = count_allocations(|| select_head(&mut hits, window,
-            |hit| index.path_len(hit.1),
+            |hit| index.path_len(hit.1 as usize),
             |a, b| { compares.set(compares.get() + 1); rank_cmp(&index, a, b) }));
         let levels = (usize::BITS - window.leading_zeros()) as usize;
-        let bound = SELECT_COMPARES_PER_HIT * count + HEAD_SORT_COMPARES_PER_LEVEL * window * levels;
+        let bound = SELECT_COMPARES_PER_HIT * count as usize + HEAD_SORT_COMPARES_PER_LEVEL * window * levels;
         println!("Q3_CUT variant={variant} compares={} bound={bound} raw={} allocations={allocations}", compares.get(), index.reconstructed.load(Ordering::Relaxed));
         assert_eq!(index.reconstructed.load(Ordering::Relaxed), 0, "zero raw calls throughout cut and head sort");
         assert!(compares.get() <= bound, "bounded selection comparisons");
@@ -133,7 +133,7 @@ fn search_cut_keys_only_the_rows_tied_at_the_heads_last_score() {
     let rest = select_head(&mut hits, window, |hit| {
         let keyed = if hit.0 == last { &keyed_tied } else { &keyed_elsewhere };
         keyed.fetch_add(1, Ordering::Relaxed);
-        index.path_len(hit.1)
+        index.path_len(hit.1 as usize)
     }, |a, b| rank_cmp(&index, a, b));
     assert!(keyed_tied.load(Ordering::Relaxed) > 0, "the rows tied at the head's last score were keyed");
     assert_eq!(hits, expected[..window], "the head is the first window of the full rank order");
@@ -149,17 +149,17 @@ fn search_cut_orders_tied_rows_past_the_counted_lengths_by_the_full_comparator()
     // Paths both sides of the counted lengths, tied on score, with the cut landing among the longest.
     let mut index = Index::new();
     let window = FIRST_WINDOW_DEFAULT;
-    let count = 4 * window;
+    let count = 4 * window as u32;
     for row in 0..count {
         let depth = if row % 8 == 0 { 1 } else { 110 + row % 7 };
-        assert!(index.push(format!("{}f{row:05}", "abcdefghi/".repeat(depth)), false));
+        assert!(index.push(format!("{}f{row:05}", "abcdefghi/".repeat(depth as usize)), false));
     }
     for score in [7, -1] {
         let mut hits: Vec<_> = (0..count).map(|row| (score, row)).collect();
         let mut expected = hits.clone();
         expected.sort_by(|a, b| rank_cmp(&index, a, b));
-        assert!(index.path_len(expected[window].1) > CUT_LENGTHS, "the cut lands among the longest rows");
-        let rest = select_head(&mut hits, window, |hit| index.path_len(hit.1), |a, b| rank_cmp(&index, a, b));
+        assert!(index.path_len(expected[window].1 as usize) > CUT_LENGTHS, "the cut lands among the longest rows");
+        let rest = select_head(&mut hits, window, |hit| index.path_len(hit.1 as usize), |a, b| rank_cmp(&index, a, b));
         assert_eq!(hits, expected[..window], "score {score}");
         let mut actual: Vec<_> = hits.iter().chain(&rest).copied().collect();
         actual.sort_unstable();
@@ -179,7 +179,7 @@ fn search_fs4_split_length_pass_selects_as_one_thread() {
         assert!(index.push(format!("{}/{name}", "d/".repeat(row % 13)), false));
     }
     let mut seed = 17u64;
-    let mut hits: Vec<_> = (0..count).map(|row| (i32::from(row % 3 != 0), row)).collect();
+    let mut hits: Vec<_> = (0..count).map(|row| (i32::from(row % 3 != 0), row as u32)).collect();
     for at in (1..hits.len()).rev() {
         seed = seed.wrapping_mul(LCG_MULTIPLIER).wrapping_add(1);
         hits.swap(at, (seed >> u32::BITS) as usize % (at + 1));
@@ -188,7 +188,7 @@ fn search_fs4_split_length_pass_selects_as_one_thread() {
     for threads in [1, 4, 5] {
         CUT_THREADS_PINNED.with(|pinned| pinned.set(Some(threads)));
         let mut head = hits.clone();
-        let mut rest = select_head(&mut head, window, |hit| index.path_len(hit.1), |a, b| rank_cmp(&index, a, b));
+        let mut rest = select_head(&mut head, window, |hit| index.path_len(hit.1 as usize), |a, b| rank_cmp(&index, a, b));
         rest.sort_unstable();
         results.push((head, rest));
     }

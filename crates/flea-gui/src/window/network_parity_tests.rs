@@ -103,7 +103,6 @@ fn pb_network_2_opened_share_draws_its_saved_label_as_a_root_crumb(cx: &mut Test
     });
     land(&shell, cx, "/mounted/share", Vec::new(), 2);
     assert_eq!(read(&shell, cx, "crumbText", &[]), "NAS");
-    cx.executor().allow_parking();
     let scratch =
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.superpowers/PB-NETWORK-2");
     std::fs::create_dir_all(&scratch).unwrap();
@@ -134,15 +133,13 @@ fn pb_network_2_opened_share_draws_its_saved_label_as_a_root_crumb(cx: &mut Test
     cx.simulate_keystrokes("ctrl-a");
     cx.simulate_input("Work files");
     cx.simulate_keystrokes("enter");
-    let deadline = std::time::Instant::now() + Duration::from_secs(10);
-    while read(&shell, cx, "crumbText", &[]) != "Work files" {
-        assert!(
-            std::time::Instant::now() < deadline,
-            "a persisted rename relabels the crumb"
-        );
-        frame(cx);
-        std::thread::sleep(Duration::from_millis(10));
-    }
+    cx.run_until_parked();
+    frame(cx);
+    assert_eq!(
+        read(&shell, cx, "crumbText", &[]),
+        "Work files",
+        "a persisted rename relabels the crumb"
+    );
     assert!(std::fs::read_to_string(&marks)
         .unwrap()
         .contains("Work files"));
@@ -163,7 +160,6 @@ fn remove_from_network(
     land(&shell, cx, "/files", Vec::new(), 1);
     shell.update(cx, |shell, cx| shell.network_publish(Some(vec![row]), cx));
     frame(cx);
-    cx.executor().allow_parking();
     let scratch =
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.superpowers/FIX-NETPLACE");
     std::fs::create_dir_all(&scratch).unwrap();
@@ -208,15 +204,9 @@ fn remove_from_network(
     }
     assert_eq!(read(&shell, cx, "contextMenuCursor", &[]), remove);
     cx.simulate_keystrokes("enter");
-    let deadline = std::time::Instant::now() + Duration::from_secs(10);
-    while read(&shell, cx, "lastMessage", &[]) != said {
-        assert!(
-            std::time::Instant::now() < deadline,
-            "Remove from Network says: {said}"
-        );
-        frame(cx);
-        std::thread::sleep(Duration::from_millis(10));
-    }
+    cx.run_until_parked();
+    frame(cx);
+    assert_eq!(read(&shell, cx, "lastMessage", &[]), said);
     assert_eq!(read(&shell, cx, "contextMenuVisible", &[]), "false");
     let after = std::fs::read_to_string(&marks).unwrap();
     assert!(sandbox.is_absolute() && sandbox.join(".flea-test-sandbox").is_file());

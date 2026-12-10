@@ -1,5 +1,5 @@
 //! The pane side of a listing swap: where a landing puts the cursor and how a search session reply opens its pair.
-use super::{Options, Pending};
+use super::{Generation, Options, Pending};
 
 impl super::super::Pane {
     // A live search re-answer keeps the cursor's file, as PaneSwap.qml does; any other landing starts at the window.
@@ -33,13 +33,13 @@ impl super::super::Pane {
     pub fn receive_session(
         &mut self,
         reply: flea::protocol::Reply,
-        generation: usize,
+        generation: Generation,
         now: u64,
     ) -> Result<bool, String> {
         if self.swap.session.drops(generation) {
             return Ok(false);
         }
-        if generation == 0 {
+        if generation == Generation::ZERO {
             return self.receive_at(reply, now);
         }
         if let flea::protocol::Reply::Listed { path, total } = &reply {

@@ -1,7 +1,17 @@
 //! Cached contrast recipes for the independent chrome and listing producers.
-use crate::palette::Theme;
+use super::{HIDDEN_NAME_SLOT, INK_COUNT, MARKED_WASH, TEXT_CONTRAST};
+use crate::{
+    list,
+    palette::{self, Theme},
+};
 use flea::theme::{Color, Material, ThemeColors};
 use gpui::{Hsla, Rgba};
+
+// Non-text frames and row clip marks need 3:1 contrast over row washes.
+const FRAME_CONTRAST: f64 = 3.0;
+const DROP_CAPTION: usize = HIDDEN_NAME_SLOT + 1;
+const CODE_INKS: std::ops::Range<usize> = DROP_CAPTION + 1..GUTTER;
+const GUTTER: usize = INK_COUNT - 1;
 
 pub(super) fn role(color: Color) -> Hsla {
     Rgba {
@@ -13,64 +23,67 @@ pub(super) fn role(color: Color) -> Hsla {
     .into()
 }
 
-pub(super) fn inks(colors: &ThemeColors, alpha: u8) -> [Hsla; 13] {
-    let mut lifted = colors.clone();
+pub(super) fn row_washes(colors: &ThemeColors) -> [Color; 3] {
+    [
+        colors.accent.alpha(f64::from(list::CURSOR_WASH)),
+        colors.foreground.alpha(f64::from(list::GREY_CURSOR)),
+        colors.foreground.alpha(f64::from(MARKED_WASH)),
+    ]
+}
+
+pub(super) fn inks(
+    colors: &ThemeColors,
+    alpha: u8,
+    washes: &[Color],
+    theme: Theme,
+) -> [Hsla; INK_COUNT] {
     let material = Material::from_colors(colors, true);
-    material.apply(&mut lifted, alpha);
-    let washes = [
-        colors.foreground.alpha(0.),
-        colors.accent.alpha(crate::list::CURSOR_WASH as f64),
-        colors.foreground.alpha(crate::list::MARK_FILL as f64),
-    ];
-    // Text is tested against the actual glass plus the existing cursor/selection washes.
-    for ink in [
-        &mut lifted.foreground,
-        &mut lifted.foregroundBright,
-        &mut lifted.muted,
-        &mut lifted.metadata,
-        &mut lifted.metadataFrame,
-        &mut lifted.mutedFrame,
-        &mut lifted.symlink,
-        &mut lifted.executable,
-        &mut lifted.error,
-        &mut lifted.errorOnSurface,
-    ] {
-        *ink = material.lift_over_washes(*ink, alpha, 4.5, &washes);
-    }
+    let (foreground, muted, metadata) = material.inks_over_washes(alpha, TEXT_CONTRAST, washes);
+    let lift = |ink| material.lift_over_washes(ink, alpha, TEXT_CONTRAST, washes);
+    let lift_frame = |ink| material.lift_over_washes(ink, alpha, FRAME_CONTRAST, washes);
+    let bright = material.lift_ink(
+        colors.opaqueForegroundBright,
+        alpha,
+        TEXT_CONTRAST,
+        Some(foreground),
+    );
     let hidden = material.lift_over_washes(
-        lifted
-            .muted
-            .alpha(crate::palette::HIDDEN_NAME_STRENGTH)
+        muted
+            .alpha(palette::HIDDEN_NAME_STRENGTH)
             .over(colors.background)
             .quantized(),
         alpha,
-        crate::palette::NAME_CONTRAST,
+        palette::NAME_CONTRAST,
         &[],
     );
-    // Accent fills keep the original palette; only glyph roles are strengthened here.
-    lifted.accent = colors.accent;
-    lifted.accentFrame = colors.accentFrame;
-    let chrome: [_; super::HIDDEN_NAME_SLOT] = [
-        lifted.foreground,
-        lifted.foregroundBright,
-        lifted.muted,
-        lifted.metadata,
-        lifted.metadataFrame,
-        lifted.mutedFrame,
-        lifted.accent,
-        lifted.accentFrame,
-        lifted.symlink,
-        lifted.executable,
-        lifted.error,
-        lifted.errorOnSurface,
+    // Accent fills keep the original palette; a separate ink lifts drop captions.
+    let chrome: [_; HIDDEN_NAME_SLOT] = [
+        foreground,
+        bright,
+        muted,
+        metadata,
+        lift_frame(colors.opaqueMetadataFrame),
+        lift_frame(colors.opaqueMutedFrame),
+        colors.accent,
+        colors.accentFrame,
+        lift(colors.opaqueSymlink),
+        lift(colors.opaqueExecutable),
+        lift(colors.opaqueError),
+        lift(colors.opaqueErrorOnSurface),
     ]
     .map(role);
-    let mut inks = [role(hidden); super::HIDDEN_NAME_SLOT + 1];
-    inks[..super::HIDDEN_NAME_SLOT].copy_from_slice(&chrome);
+    let mut inks = [role(hidden); INK_COUNT];
+    inks[..HIDDEN_NAME_SLOT].copy_from_slice(&chrome);
+    inks[DROP_CAPTION] = role(lift(colors.accent));
+    inks[CODE_INKS].copy_from_slice(&theme.code_inks.map(|ink| {
+        role(material.lift_over_washes(palette::color(ink), alpha, TEXT_CONTRAST, &[]))
+    }));
+    inks[GUTTER] =
+        role(material.lift_over_washes(palette::color(theme.gutter), alpha, TEXT_CONTRAST, &[]));
     inks
 }
 
-pub(super) fn apply(theme: &mut Theme, colors: [Hsla; 13]) {
+pub(super) fn apply(theme: &mut Theme, colors: [Hsla; INK_COUNT]) {
     [
         theme.foreground,
         theme.foreground_bright,
@@ -78,16 +91,43 @@ pub(super) fn apply(theme: &mut Theme, colors: [Hsla; 13]) {
         theme.metadata,
         theme.metadata_frame,
         theme.muted_frame,
-        theme.accent,
-        theme.accent_frame,
+        _,
+        _,
         theme.symlink,
         theme.executable,
         theme.error,
         theme.error_on_surface,
-    ] = std::array::from_fn(|index| colors[index]);
+        ..,
+    ] = colors;
 }
 
-pub(super) fn lookup(theme: &Theme, inks: [Hsla; 13], color: Hsla) -> Hsla {
+pub(super) fn apply_document(theme: &mut Theme, inks: [Hsla; INK_COUNT]) {
+    theme.code_inks.copy_from_slice(&inks[CODE_INKS]);
+    theme.gutter = inks[GUTTER];
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct RowMarks {
+    pub active: Hsla,
+    pub metadata_frame: Hsla,
+    pub muted_frame: Hsla,
+}
+
+pub(super) fn row_marks(inks: [Hsla; INK_COUNT]) -> RowMarks {
+    // Active marks use the secondary text rung so the file name stays brighter.
+    RowMarks {
+        active: inks[2],
+        // A saturated metadata frame can land on the primary ink, as in White.
+        metadata_frame: if inks[4] == inks[0] { inks[5] } else { inks[4] },
+        muted_frame: inks[5],
+    }
+}
+
+pub(super) fn drop_caption(inks: [Hsla; INK_COUNT]) -> Hsla {
+    inks[DROP_CAPTION]
+}
+
+pub(super) fn lookup(theme: &Theme, inks: [Hsla; INK_COUNT], color: Hsla) -> Hsla {
     [
         (theme.foreground, inks[0]),
         (theme.foreground_bright, inks[1]),

@@ -1,4 +1,7 @@
-use super::{Inputs, Sources, Stamps, GTK_CSS, INPUT_CAP, OMARCHY_COLOURS};
+use super::{
+    Inputs, OptionalInputs, OptionalOutcome, RequiredFailure, RequiredInputs, Sources, Stamps,
+    INPUT_CAP, OMARCHY_COLOURS, REQUIRED_COUNT,
+};
 use crate::presentation::wake::DirWatch;
 use std::{
     io::{self, Read},
@@ -48,41 +51,54 @@ impl Sources {
         Ok(Some(text))
     }
 
-    /// A failed GTK fallback counts as absent. Other input failures keep the last complete snapshot.
-    pub fn read(
-        &self,
-        mut report_optional: impl FnMut(usize, &Path, io::Error),
-    ) -> io::Result<Inputs> {
-        let mut inputs: Inputs = std::array::from_fn(|_| None);
-        let omarchy_dir = self.omarchy_dir();
-        for (at, (path, input)) in self.inputs.iter().zip(&mut inputs).enumerate() {
-            if !Self::active(at, omarchy_dir) {
-                continue;
-            }
-            match Self::read_one(path) {
-                Ok(text) => *input = text,
-                Err(error) if at >= GTK_CSS => report_optional(at, path, error),
-                Err(error) => return Err(error),
-            }
+    pub(in crate::presentation) fn read_required(&self) -> Result<RequiredInputs, RequiredFailure> {
+        let mut inputs = RequiredInputs::default();
+        for (at, input) in inputs.0.iter_mut().enumerate() {
+            *input =
+                Self::read_one(&self.inputs[at]).map_err(|error| RequiredFailure { at, error })?;
         }
         Ok(inputs)
     }
 
-    /// The launch read: an input that cannot be read counts as absent and is reported, never refused.
-    pub fn read_for_launch(&self) -> (Inputs, Vec<(usize, String)>) {
-        let mut inputs = std::array::from_fn(|_| None);
-        let mut failures = Vec::new();
-        let omarchy_dir = self.omarchy_dir();
-        for (at, (path, input)) in self.inputs.iter().zip(&mut inputs).enumerate() {
-            if !Self::active(at, omarchy_dir) {
-                continue;
-            }
-            match Self::read_one(path) {
-                Ok(text) => *input = text,
-                Err(error) => failures.push((at, format!("{}: {error}", path.display()))),
+    /// An unreadable desktop fallback counts as absent and cannot abort the required read.
+    pub(in crate::presentation) fn read_optional(
+        &self,
+        mut report: impl FnMut(usize, &Path, io::Error),
+    ) -> OptionalOutcome {
+        let mut outcome = OptionalOutcome {
+            inputs: OptionalInputs::default(),
+            had_failure: false,
+        };
+        if !self.omarchy_dir() {
+            for (at, input) in (REQUIRED_COUNT..).zip(&mut outcome.inputs.0) {
+                let path = &self.inputs[at];
+                match Self::read_one(path) {
+                    Ok(text) => *input = text,
+                    Err(error) => {
+                        outcome.had_failure = true;
+                        report(at, path, error);
+                    }
+                }
             }
         }
-        (inputs, failures)
+        outcome
+    }
+
+    /// Launch tolerates unreadable required inputs too, so there is always a snapshot.
+    pub fn read_for_launch(&self) -> (Inputs, Vec<(usize, String)>) {
+        let mut failures = Vec::new();
+        let mut report = |at, path: &Path, error| {
+            failures.push((at, format!("{}: {error}", path.display())));
+        };
+        let required = RequiredInputs(std::array::from_fn(|at| {
+            let path = &self.inputs[at];
+            Self::read_one(path)
+                .map_err(|error| report(at, path, error))
+                .ok()
+                .flatten()
+        }));
+        let optional = self.read_optional(report).inputs;
+        (Inputs { required, optional }, failures)
     }
 
     /// What identifies each input without reading it, so an unchanged input costs one stat and no probe.

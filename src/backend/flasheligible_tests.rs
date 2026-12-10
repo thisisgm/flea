@@ -310,3 +310,33 @@ fn c21_a_drive_that_holds_or_cannot_fit_the_image_is_changed_at_flash_time() {
     assert!(!identity_changed(&r, &info, NO_SWAPS, &chosen, Some(&elsewhere), Some(1)), "an image on another disk is fine");
     assert!(identity_changed(&r, &info, NO_SWAPS, &chosen, Some(&elsewhere), Some(STICK_BYTES + 1)), "the image no longer fits");
 }
+
+#[test]
+fn image_refusals_keep_the_listing_order() {
+    let mut facts = CandidateFacts {
+        readonly: true,
+        held: true,
+        holds_image: true,
+        drive_bytes: 1,
+        image_bytes: Some(2),
+    };
+    assert_eq!(evaluate_candidate(&facts), Err(REFUSED_READONLY));
+    facts.readonly = false;
+    assert_eq!(evaluate_candidate(&facts), Err(REFUSED_MEMBER));
+    facts.held = false;
+    assert_eq!(evaluate_candidate(&facts), Err(REFUSED_HOLDSIMAGE));
+    facts.holds_image = false;
+    assert_eq!(evaluate_candidate(&facts), Err(REFUSED_SMALL));
+    facts.drive_bytes = 2;
+    assert_eq!(evaluate_candidate(&facts), Ok(()));
+}
+
+#[test]
+fn listing_names_refuse_pseudo_disks_except_the_loop_seam() {
+    for prefix in EXCLUDED_PREFIXES {
+        assert!(name_excluded(&format!("{prefix}0"), false));
+    }
+    assert!(name_excluded("", false));
+    assert!(!name_excluded("loop0", true));
+    assert!(!name_excluded("sda", false));
+}

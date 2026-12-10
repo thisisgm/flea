@@ -144,6 +144,7 @@ pub fn run() -> i32 {
             break;
         }
     }
+    close_search_session(&mut st);
     st.nearby.close();
     st.contents.clear();
     st.dirsize_worker.cancel();
@@ -449,29 +450,11 @@ fn handle_line(
         Request::LocalSend {
             op,
             peer,
+            address,
             paths,
             id,
         } => {
-            if op == "send" {
-                let job = ops.claim_id();
-                ops.jobs.submit(
-                    out,
-                    job,
-                    super::jobwork::Spec { kind: "send", label: "Sending", target: None },
-                    super::jobwork::Work::Send {
-                        peer,
-                        name: String::new(),
-                        paths,
-                        request: id,
-                        selection: None,
-                        airdrop: false,
-                    },
-                    &ops.detached,
-                    &ops.tx,
-                );
-            } else {
-                super::localsend::request(op, peer, paths, id, ops.tx.clone());
-            }
+            super::localsend::request(out, ops, op, peer, address, paths, id);
         }
         Request::TrashBrowse { line } => {
             super::trashbrowse::request(out, ops, line);
@@ -634,9 +617,8 @@ fn handle_line(
             out.flush().ok();
         }
         Request::SearchClose => {
-            if let Some(session) = st.search_session.take() {
-                let scope = session.scope.clone();
-                let _ = session.close();
+            if let Some(scope) = st.search_session.as_ref().map(|session| session.scope.clone()) {
+                close_search_session(st);
                 say(out, &searchclosed_line(&scope.exact_text()));
                 out.flush().ok();
             }
@@ -921,11 +903,10 @@ pub(crate) fn extend_search_listing(st: &mut State, end: usize) -> bool {
     }
 }
 
-// A navigation drops the session and frees its arena; Esc reaches this through searchclose.
 pub(crate) fn close_search_session(st: &mut State) {
     st.search_remap = Default::default();
     if let Some(session) = st.search_session.take() {
-        let _ = session.close();
+        session.close();
     }
 }
 

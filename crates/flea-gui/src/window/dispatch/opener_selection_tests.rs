@@ -265,9 +265,13 @@ fn offscreen_archive(cx: &mut TestAppContext, session: bool) {
         host.backend = Some(backend);
         host.selected = vec![900];
         if session {
-            host.pane.swap.session.open = true;
-            host.pane.swap.session.generation = 3;
-            host.pane.swap.session.opened_generation = 2;
+            use flea::ui_logic_file_search::{Mode, Session};
+            host.pane.swap.session = crate::pane::swap::Session::from_search(&Session {
+                mode: Mode::Typing,
+                gen: 3,
+                opened_gen: 2,
+                ..Session::default()
+            });
         }
     });
     cx.simulate_keystrokes("enter");

@@ -257,7 +257,7 @@ impl Shell {
                         content: Rc::new(Content {
                             identity: host.pane.identity(),
                             generation: host.pane.list_requests,
-                            search_generation: host.pane.swap.session.generation,
+                            search_generation: host.pane.swap.session.generation(),
                             search_scene: host.search_scene(),
                             held: host.pane.held.clone(),
                             path: self.path_labels[side].clone(),

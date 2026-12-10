@@ -315,19 +315,26 @@ impl Work {
             }
             Self::Send {
                 peer,
+                name,
                 paths,
                 request,
                 selection,
                 airdrop: false,
-                ..
             } => {
-                let (peer, paths, request, selection) =
-                    (peer.clone(), paths.clone(), *request, selection.clone());
+                let (peer, name, paths, request, selection) = (
+                    peer.clone(),
+                    name.clone(),
+                    paths.clone(),
+                    *request,
+                    selection.clone(),
+                );
                 std::thread::spawn(move || {
                     let items = selection.unwrap_or_else(|| capture(&paths));
                     let source_paths: Vec<_> = paths.iter().map(flea::bytename::exact).collect();
                     let result = super::menu_actions::validate_sources(Some(&items), &source_paths)
-                        .and_then(|()| super::localsend::send_cancelled(&peer, &paths, &cancel));
+                        .and_then(|()| {
+                            super::localsend::send_cancelled(&name, &peer, &paths, &cancel)
+                        });
                     let error = result.err().unwrap_or_default();
                     let line = format!(
                         r#"{{"t":"localsendsent","id":{},"ok":{},"reason":"{}"}}"#,

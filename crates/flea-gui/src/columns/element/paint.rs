@@ -1,5 +1,6 @@
 //! Track painting shares the row drop caption and keeps its name clear of that caption.
 use super::*;
+use crate::window::glass::producers;
 use gpui::Hsla;
 
 impl TrackElement {
@@ -11,6 +12,7 @@ impl TrackElement {
         cx: &mut App,
     ) {
         let theme = cx.try_global::<Theme>().copied().unwrap_or_default();
+        let marks = producers::row_marks(palette.background, palette.foreground, window, cx);
         let paint = self.paint.borrow();
         paint.language_paint.borrow_mut().clear();
         let focus = &paint.drawn.as_ref().expect("prepainted track").focus;
@@ -50,6 +52,7 @@ impl TrackElement {
                 let lifted = (!cursor && lifted_row(view, held, *index))
                     || focus.dropping(view.slot, *index);
                 if let Some(plate) = focus.plate(&palette, view.slot, *index, lifted) {
+                    let plate = crate::window::glass::producers::marked_wash(plate, window, cx);
                     window.paint_quad(fill(row_box(top, width, at), plate));
                 }
                 let contrast_edge = theme.high_contrast
@@ -110,12 +113,13 @@ impl TrackElement {
                             let lifted = (!cursor && lifted_row(view, held, *index))
                                 || focus.dropping(view.slot, *index);
                             let chevron = prepared.dir && (cursor || lifted);
-                            let mut inks = palette.row_ink(
-                                *clip,
-                                cursor || focus.dropping(view.slot, *index),
-                                lifted,
-                                view.dim,
-                            );
+                            let lit = cursor || focus.dropping(view.slot, *index);
+                            let mut inks = palette.row_ink(*clip, lit, lifted, view.dim);
+                            if let Some(marks) = marks {
+                                inks.chevron = if lit { marks.active } else { marks.muted_frame };
+                                inks.mark = inks.chevron.opacity(inks.mark.a);
+                                inks.clip = marks.muted_frame;
+                            }
                             let geometry = cells_in(width, lane, active, chevron);
                             // ColumnRow.qml: a thumbnail fills the whole mark slot, fitted whole, in place of the glyph.
                             if let Some(picture) = picture {
@@ -239,6 +243,8 @@ impl TrackElement {
                                 } else {
                                     CHEVRON_SVG
                                 };
+                                #[cfg(test)]
+                                crate::window::glass::record_chevron(*index, inks.chevron);
                                 paint_svg(chevron, at, inks.chevron, window, cx);
                             }
                             if *clip != Clip::None {
@@ -252,17 +258,27 @@ impl TrackElement {
                                 } else {
                                     COPY_SVG
                                 };
-                                paint_svg(glyph, at, inks.clip, window, cx);
+                                let ink = inks.clip;
+                                #[cfg(test)]
+                                crate::window::glass::record_clipboard_mark(*index, glyph.0, ink);
+                                paint_svg(glyph, at, ink, window, cx);
                             }
                         },
                     );
                     if let Some(caption) = caption {
+                        let ink = crate::window::glass::producers::drop_caption(
+                            palette.accent,
+                            window,
+                            cx,
+                        );
+                        #[cfg(test)]
+                        crate::window::glass::record_drop_caption(ink);
                         paint_line(
                             caption,
                             bounds.right() - px(PAD_X) - caption.line().width,
                             top,
                             self.band,
-                            palette.accent,
+                            ink,
                             window,
                         );
                     }

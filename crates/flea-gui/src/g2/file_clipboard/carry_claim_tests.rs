@@ -1,6 +1,7 @@
 //! A peer's claim in flight: the peer's own lease expiry keeps it, Escape drops its lift, and a closed window frees it.
 use super::carry::Carrying;
-use super::carry_wire::{now, Offer, LIFETIME_MS};
+use super::carry_clock::CarryClock;
+use super::carry_wire::{Offer, LIFETIME_MS};
 use super::m9_g2rows_25_rig::{answer, edit, open, Handle};
 use gpui::TestAppContext;
 use std::time::Duration;
@@ -31,8 +32,7 @@ fn peer_offer(
     let offer = cx.update(|cx| {
         let carrying = cx.global_mut::<Carrying>();
         let lifted = carrying.carry.riding().cloned().expect("the lift rides");
-        let mut offer = Offer::new(lifted, (*carrying.flock).clone(), 0);
-        offer.pid = std::process::id().wrapping_add(1);
+        let offer = Offer::new(lifted, (*carrying.flock).clone(), 0, 2, &carrying.ipc.clock);
         carrying.carry.cancel();
         carrying.ipc.owned = false;
         carrying.ipc.current = Some(offer.clone());
@@ -75,7 +75,8 @@ fn carry_claim_window_closed_mid_claim_frees_the_peer_carry(cx: &mut TestAppCont
 #[gpui::test]
 fn carry_claim_peer_expiry_keeps_the_offer_so_escape_drops_the_lift(cx: &mut TestAppContext) {
     let (from, to, mut offer, _from_lines, _to_lines) = peer_offer(cx);
-    offer.expires = now() + PEER_LEASE_MS;
+    let clock = cx.update(|cx| cx.global::<Carrying>().ipc.clock.clone());
+    offer.expires = clock.now() + PEER_LEASE_MS;
     cx.update(|cx| {
         let ipc = &mut cx.global_mut::<Carrying>().ipc;
         ipc.current = Some(offer.clone());
@@ -85,6 +86,8 @@ fn carry_claim_peer_expiry_keeps_the_offer_so_escape_drops_the_lift(cx: &mut Tes
     edit(cx, to, |shell, window, cx| {
         shell.carry_expiry(expiring, window, cx)
     });
+    cx.run_until_parked();
+    clock.advance(PAST_THE_PEER_LEASE);
     cx.executor().advance_clock(PAST_THE_PEER_LEASE);
     cx.run_until_parked();
     let kept = cx.update(|cx| {
@@ -103,7 +106,7 @@ fn carry_claim_peer_expiry_keeps_the_offer_so_escape_drops_the_lift(cx: &mut Tes
     let mut refresh = offer.clone();
     refresh.stamp += 1;
     refresh.token = format!("{}-refresh", offer.token);
-    refresh.expires = now() + LIFETIME_MS;
+    refresh.expires = clock.now() + LIFETIME_MS;
     let accepted = cx.update(|cx| cx.global_mut::<Carrying>().ipc.admit(&refresh));
     assert!(!accepted, "ESCAPE_MID_CLAIM_MUST_DROP_THE_LIFT");
     edit(cx, from, |shell, _, _| shell.stop_for_app_quit());

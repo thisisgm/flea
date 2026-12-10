@@ -1,5 +1,5 @@
 use super::{Index, NameSlot, NO_SCORE, TYPO_LATER};
-use crate::backend::searchbits::{self, UNKNOWN};
+use crate::backend::searchbits;
 use crate::backend::searchmatch::ascii::{Bits, Own};
 use crate::backend::searchmatch::{Letter, Matcher, State, WORD};
 #[cfg(test)]
@@ -83,51 +83,59 @@ impl Worker {
     pub(super) fn score_slots(
         &mut self,
         matcher: &Matcher,
-        strict: Option<&Matcher>,
         index: &Index,
         first: usize,
         slots: &mut [NameSlot],
         generation: u32,
-    ) -> (usize, usize, usize) {
+    ) -> (usize, usize) {
         self.state.resize(matcher.needle.len());
-        let filter_groups = matcher.budget == 0 && matcher.bits & UNKNOWN == 0;
-        let (mut scored, mut real, mut touched) = (0, 0, 0);
+        let filter = index.names.filter(matcher.bits, matcher.budget);
+        let (mut scored, mut real) = (0, 0);
         for (group, slots) in (first / GROUP_NAMES..).zip(slots.chunks_mut(GROUP_NAMES)) {
-            if filter_groups {
-                let bits = index.names.group_bits(group);
-                // Unknown bytes can fold to ASCII, so they keep the whole group eligible.
-                if bits & UNKNOWN == 0 && matcher.bits & !bits != 0 {
+            let first = (group * GROUP_NAMES) as u32;
+            for at in filter.names(group, slots.len()) {
+                let id = first + at as u32;
+                if !length_eligible(matcher, index, id) {
                     continue;
                 }
-            }
-            touched += slots.len();
-            let first = (group * GROUP_NAMES) as u32;
-            for (id, slot) in (first..).zip(slots) {
-                *slot = NameSlot {
+                let (score, own) = self.score_one(matcher, index, id);
+                slots[at] = NameSlot {
                     generation,
-                    ..NameSlot::default()
+                    score,
+                    own,
                 };
-                if eligible(matcher, index, id) {
-                    (slot.score, slot.own) = self.score_split(matcher, strict, index, id);
-                    scored += 1;
-                    real += usize::from(slot.score >= WORD);
-                }
+                scored += 1;
+                real += usize::from(score >= WORD);
             }
         }
-        (scored, real, touched)
+        (scored, real)
     }
 
-    // The typo scores a strict pass left for later: only the typo arm is left to run on them.
+    // Names without a strict score still need the typo arm when the row pass asks for typos.
     pub(super) fn fill_slots(
         &mut self,
         matcher: &Matcher,
         index: &Index,
         first: usize,
         slots: &mut [NameSlot],
+        generation: u32,
     ) {
-        for (id, slot) in (first as u32..).zip(slots) {
-            if slot.score == TYPO_LATER {
-                slot.score = self.score_typo(matcher, index, id);
+        let filter = index.names.filter(matcher.bits, matcher.budget);
+        for (group, slots) in (first / GROUP_NAMES..).zip(slots.chunks_mut(GROUP_NAMES)) {
+            let first = (group * GROUP_NAMES) as u32;
+            for at in filter.names(group, slots.len()) {
+                let id = first + at as u32;
+                let slot = &mut slots[at];
+                if slot.current_score(generation).is_none() && length_eligible(matcher, index, id) {
+                    let score = self.score_typo(matcher, index, id);
+                    if score != NO_SCORE {
+                        *slot = NameSlot {
+                            generation,
+                            score,
+                            own: Own::NONE,
+                        };
+                    }
+                }
             }
         }
     }
@@ -148,5 +156,13 @@ impl Worker {
 // The bit and length gates a name passes before its scorer runs.
 pub(super) fn eligible(matcher: &Matcher, index: &Index, id: u32) -> bool {
     searchbits::possible(matcher.bits, index.names.bits(id as usize), matcher.budget)
-        && matcher.needle.len() <= index.names.byte_len(id).saturating_add(matcher.budget)
+        && length_eligible(matcher, index, id)
 }
+
+fn length_eligible(matcher: &Matcher, index: &Index, id: u32) -> bool {
+    matcher.needle.len() <= index.names.byte_len(id).saturating_add(matcher.budget)
+}
+
+#[cfg(test)]
+#[path = "searchnamebits_tests.rs"]
+mod tests;

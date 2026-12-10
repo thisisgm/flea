@@ -66,6 +66,8 @@ fn contentsreq_reports_oversized_match_and_keeps_unreadable_precedence() {
 
 #[test]
 fn fixlogic_ey484_the_searched_folders_own_hit_leads_then_nearer_then_by_name() {
+    use std::os::unix::fs::PermissionsExt;
+
     if crate::backend::sandboxprobe::skipped() {
         return;
     }
@@ -97,4 +99,27 @@ fn fixlogic_ey484_the_searched_folders_own_hit_leads_then_nearer_then_by_name() 
             "Code/deep/a.txt"
         ]
     );
+
+    let expected = f.st.contents.held.as_ref().unwrap().matches.clone();
+    let tool = f.root.join(".rg-with-thread-count");
+    for (gen, threads) in [(2, 1), (3, 4)] {
+        // Replace only the worker's thread flag before running real rg in the jail.
+        let script = format!(
+            r#"#!/bin/sh
+for arg do
+    shift
+    case "$arg" in --threads=*) arg=--threads={threads} ;; esac
+    set -- "$@" "$arg"
+done
+exec rg "$@"
+"#
+        );
+        std::fs::write(&tool, script).unwrap();
+        std::fs::set_permissions(&tool, std::fs::Permissions::from_mode(0o755)).unwrap();
+        f.st.contents.program = Some(tool.clone());
+        f.out.clear();
+        f.search(false, gen, 10);
+        f.finish();
+        assert_eq!(f.st.contents.held.as_ref().unwrap().matches, expected);
+    }
 }

@@ -53,31 +53,15 @@ impl Menu {
     }
 }
 
-// One glob over one kind, `*` for a run and `?` for one byte, the same linear shape `src/backend/actionmanifest.rs` matches manifest MIME globs with.
-pub fn mime_match(pattern: &str, value: &str) -> bool {
-    let (p, v) = (pattern.as_bytes(), value.as_bytes());
-    let (mut pi, mut vi, mut star, mut retry) = (0, 0, None, 0);
-    while vi < v.len() {
-        if pi < p.len() && (p[pi] == b'?' || p[pi] == v[vi]) {
-            pi += 1;
-            vi += 1;
-        } else if pi < p.len() && p[pi] == b'*' {
-            star = Some(pi);
-            pi += 1;
-            retry = vi;
-        } else if let Some(at) = star {
-            retry += 1;
-            vi = retry;
-            pi = at + 1;
-        } else {
-            return false;
-        }
-    }
-    while pi < p.len() && p[pi] == b'*' {
-        pi += 1;
-    }
-    pi == p.len()
-}
+#[path = "mimeglob.rs"]
+mod mimeglob;
+pub use mimeglob::mime_match;
+
+#[cfg(test)]
+use mime_match as matches;
+#[cfg(test)]
+#[path = "mimeglob_proptest.rs"]
+mod proptests;
 
 // Only lexical operations are allowed here. A scoped row never probes a selection's storage.
 pub(crate) fn normalize_local_path(path: &Path) -> Option<PathBuf> {
