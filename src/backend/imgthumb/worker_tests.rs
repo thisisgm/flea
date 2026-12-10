@@ -248,10 +248,62 @@ fn confined_image_child_enforces_landlock_seccomp_nofile_and_no_new_privs() {
 }
 
 #[test]
+fn serve_until_idle_drains_request_queued_at_deadline() {
+    let Some(abi) = landlock_abi() else {
+        eprintln!("SKIP serve_until_idle_drains_request_queued_at_deadline: no Landlock");
+        return;
+    };
+    let codecs = Codecs::load().expect("codecs");
+    let dir = TestDir::new("imgthumb-idle-boundary");
+    let pixels = vec![120u8; 64 * 32 * 3];
+    let src = dir.join("in.png");
+    std::fs::write(&src, codecs.png.encode(&pixels, 64, 32, 3).unwrap()).unwrap();
+    let out = dir.file("out.png", "");
+    let (mine, theirs) = fdpass::pair().unwrap();
+    let in_f = std::fs::File::open(&src).unwrap();
+    let out_f = std::fs::OpenOptions::new().write(true).open(&out).unwrap();
+    let (reply, reply_worker) = fdpass::pair().unwrap();
+    let mut payload = [0u8; REQUEST_BYTES];
+    payload[..4].copy_from_slice(&256u32.to_le_bytes());
+    payload[4] = ImageFormat::Png.as_byte();
+    fdpass::send(
+        mine.as_raw_fd(),
+        &payload,
+        &[
+            in_f.as_raw_fd(),
+            out_f.as_raw_fd(),
+            reply_worker.as_raw_fd(),
+        ],
+    )
+    .unwrap();
+    drop(reply_worker);
+    // SAFETY: fork runs serve_until_idle with a zero idle deadline while a request is already queued.
+    let pid = unsafe { fork() };
+    assert!(pid >= 0, "fork failed");
+    if pid == 0 {
+        drop(mine);
+        drop(reply);
+        let code = serve_until_idle(&theirs, abi, Duration::ZERO, &|p| plan(p, codecs));
+        // SAFETY: forked worker child exits directly without running parent destructors.
+        unsafe { _exit(code) };
+    }
+    drop(theirs);
+    let heard = read_byte(&reply, Duration::from_secs(10));
+    assert!(matches!(heard, Heard::Byte(SUCCEEDED)));
+    assert!(std::fs::metadata(&out).unwrap().len() > 0);
+    let mut status: c_int = 0;
+    // SAFETY: pid is the forked test worker child created above.
+    assert_eq!(unsafe { waitpid(pid, &mut status, 0) }, pid);
+    assert_eq!(std::process::ExitStatus::from_raw(status).code(), Some(0));
+}
+
+#[test]
 fn link_starts_lazily_and_rejects_non_regular_inputs_without_spawning() {
     let dir = TestDir::new("imgthumb-lazy");
     let link = link::ImageWorkerLink::new();
-    if std::env::var("FLEA_THUMB_WORKER").is_ok_and(|v| v == "off") {
+    let off = std::env::var("FLEA_THUMB_WORKER").is_ok_and(|v| v == "off")
+        || std::env::var("FLEA_IMAGE_THUMB_WORKER").is_ok_and(|v| v == "off");
+    if off {
         assert!(link.is_gone());
         return;
     }

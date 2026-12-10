@@ -146,6 +146,23 @@ pub fn serve_idle<'a>(
     serve_loop(requests, abi, plan, idle, None)
 }
 
+// Returns true when the request socket already has a message or hangup waiting without blocking.
+fn request_pending(requests: &OwnedFd) -> bool {
+    let mut fd = PollFd {
+        fd: requests.as_raw_fd(),
+        events: POLLIN,
+        revents: 0,
+    };
+    loop {
+        // SAFETY: fd is a single valid PollFd entry for a zero-timeout poll(2) check.
+        let ready = unsafe { poll(&mut fd, 1, 0) };
+        if ready < 0 && std::io::Error::last_os_error().raw_os_error() == Some(EINTR) {
+            continue;
+        }
+        return ready > 0 && fd.revents != 0;
+    }
+}
+
 fn serve_loop<'a>(
     requests: &OwnedFd,
     abi: i64,
@@ -157,11 +174,15 @@ fn serve_loop<'a>(
     let mut steps_left = true;
     let mut idle_deadline: Option<Instant> = None;
     loop {
+        let mut drain_only = false;
         if running.is_empty() {
             if let Some(limit) = idle_limit {
                 let deadline = *idle_deadline.get_or_insert_with(|| Instant::now() + limit);
                 if Instant::now() >= deadline {
-                    return 0;
+                    if !request_pending(requests) {
+                        return 0;
+                    }
+                    drain_only = true;
                 }
             }
         } else {
@@ -192,7 +213,7 @@ fn serve_loop<'a>(
         }
         // With idle steps left and no child running the poll only looks, so a request waits for one step at most.
         let idle_now = steps_left && running.is_empty() && idle_limit.is_none();
-        let timeout = if idle_now {
+        let timeout = if idle_now || drain_only {
             0
         } else {
             poll_timeout(&running, idle_deadline)

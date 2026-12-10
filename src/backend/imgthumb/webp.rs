@@ -1,4 +1,5 @@
 // Optional zero-dependency dlopen wrapper for libwebp.so.7 with native scaled RGBA/RGB decode.
+use super::exif::{RIFF_MAGIC, WEBP_HEADER_BYTES, WEBP_MAGIC};
 use super::scale::fit_box;
 use super::{checked_pixel_len, dims_allowed, load_sym, open_lib, DecodedImage};
 use std::ffi::CStr;
@@ -128,7 +129,10 @@ impl WebpLib {
 
     /// Decodes a static WebP image directly at aspect-preserving target size; rejects animations for fallback.
     pub(crate) fn decode(&self, bytes: &[u8], target_size: u32) -> Option<DecodedImage> {
-        if bytes.len() < 12 || &bytes[0..4] != b"RIFF" || &bytes[8..12] != b"WEBP" {
+        if bytes.len() < WEBP_HEADER_BYTES
+            || &bytes[0..4] != RIFF_MAGIC
+            || &bytes[8..12] != WEBP_MAGIC
+        {
             return None;
         }
         // SAFETY: WebPDecoderConfig is plain C data initialized via WebPInitDecoderConfigInternal below.

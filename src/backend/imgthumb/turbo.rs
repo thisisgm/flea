@@ -1,4 +1,5 @@
 // Zero-dependency dlopen wrapper for libturbojpeg.so.0 with hardware DCT scaling and CMYK rejection.
+use super::exif::JPEG_SOI;
 use super::scale::fit_box;
 use super::{checked_pixel_len, dims_allowed, load_sym, open_lib, DecodedImage};
 use std::ffi::{c_void, CStr};
@@ -117,7 +118,7 @@ impl TurboLib {
 
     /// Decodes a JPEG into RGB at the smallest hardware DCT scale covering `fit_box(sw, sh, size)`.
     pub(crate) fn decode(&self, bytes: &[u8], target_size: u32) -> Option<DecodedImage> {
-        if bytes.len() < 4 || bytes[0] != 0xFF || bytes[1] != 0xD8 {
+        if bytes.len() < 4 || !bytes.starts_with(&JPEG_SOI) {
             return None;
         }
         // SAFETY: tjInitDecompress takes no arguments and returns a fresh handle or NULL.

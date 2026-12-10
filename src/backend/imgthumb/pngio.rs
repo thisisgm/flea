@@ -10,7 +10,12 @@ const PNG_FORMAT_FLAG_ALPHA: u32 = 0x01;
 const PNG_FORMAT_RGB: u32 = 0x02;
 const PNG_FORMAT_RGBA: u32 = 0x03;
 const PNG_IMAGE_FLAG_FAST: u32 = 0x02;
-const PNG_SIG: [u8; 8] = [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
+const PNG_IMAGE_ERROR_MASK: u32 = 0x03;
+const PNG_IMAGE_WARNING: u32 = 1;
+const PNG_MESSAGE_BYTES: usize = 64;
+const PNG_ENCODE_SLACK_DIVISOR: usize = 8;
+const PNG_ENCODE_BASE_OVERHEAD: usize = 4096;
+pub(crate) const PNG_SIG: [u8; 8] = [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
 const MAX_OUT_PNG_BYTES: usize = 8 * 1024 * 1024;
 
 // Matches struct png_image in libpng 1.6 (version 1, frozen ABI since 1.6.0).
@@ -24,7 +29,7 @@ struct PngImage {
     flags: u32,
     colormap_entries: u32,
     warning_or_error: u32,
-    message: [u8; 64],
+    message: [u8; PNG_MESSAGE_BYTES],
 }
 
 impl PngImage {
@@ -38,12 +43,12 @@ impl PngImage {
             flags: 0,
             colormap_entries: 0,
             warning_or_error: 0,
-            message: [0u8; 64],
+            message: [0u8; PNG_MESSAGE_BYTES],
         }
     }
 
     fn failed(&self) -> bool {
-        (self.warning_or_error & 0x03) > 1
+        (self.warning_or_error & PNG_IMAGE_ERROR_MASK) > PNG_IMAGE_WARNING
     }
 }
 
@@ -102,7 +107,7 @@ impl PngLib {
 
     /// Decodes a PNG from memory into 8-bit RGB or RGBA, enforcing strict dimension and pixel caps before allocation.
     pub(crate) fn decode(&self, bytes: &[u8]) -> Option<DecodedImage> {
-        if bytes.len() < PNG_SIG.len() || bytes[..8] != PNG_SIG {
+        if bytes.len() < PNG_SIG.len() || !bytes.starts_with(&PNG_SIG) {
             return None;
         }
         let mut guard = ImageGuard {
@@ -172,8 +177,8 @@ impl PngLib {
             PNG_FORMAT_RGB
         };
         let mut cap = expected
-            .saturating_add(expected / 8)
-            .saturating_add(4096)
+            .saturating_add(expected / PNG_ENCODE_SLACK_DIVISOR)
+            .saturating_add(PNG_ENCODE_BASE_OVERHEAD)
             .min(MAX_OUT_PNG_BYTES);
         let mut out = vec![0u8; cap];
         for attempt in 0..2 {

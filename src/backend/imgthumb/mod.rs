@@ -136,18 +136,24 @@ pub(crate) fn process_bytes(
     }
     let (decoded, orient) = match format {
         ImageFormat::Jpeg => {
-            let orient = exif::jpeg_orientation(bytes);
+            let orient = exif::jpeg_metadata(bytes)?;
             let dec = match codecs.jpeg? {
                 JpegCodec::Turbo(lib) => lib.decode(bytes, size)?,
                 JpegCodec::Jpeg62(lib) => lib.decode(bytes, size)?,
             };
             (dec, orient)
         }
-        ImageFormat::Png => (codecs.png.decode(bytes)?, 1),
+        ImageFormat::Png => {
+            if exif::png_needs_fallback(bytes) {
+                return None;
+            }
+            (codecs.png.decode(bytes)?, 1)
+        }
         ImageFormat::Webp => {
-            let orient = exif::webp_orientation(bytes);
-            let dec = codecs.webp?.decode(bytes, size)?;
-            (dec, orient)
+            if exif::webp_needs_fallback(bytes) {
+                return None;
+            }
+            (codecs.webp?.decode(bytes, size)?, 1)
         }
     };
     let (tw, th) = scale::fit_box(decoded.width, decoded.height, size);
@@ -275,3 +281,7 @@ mod tests;
 #[cfg(test)]
 #[path = "worker_tests.rs"]
 mod worker_tests;
+
+#[cfg(test)]
+#[path = "metadata_tests.rs"]
+mod metadata_tests;

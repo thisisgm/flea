@@ -224,6 +224,16 @@ impl WorkerLink {
         &self.image
     }
 
+    #[cfg(test)]
+    pub(crate) fn with_image_for_test(
+        image: crate::backend::imgthumb::link::ImageWorkerLink,
+    ) -> Self {
+        WorkerLink {
+            state: Mutex::new(State::Gone),
+            image,
+        }
+    }
+
     // The pool asks under its queue lock, so a link busy with another job counts as accepting and generate decides.
     pub(crate) fn may_accept(&self) -> bool {
         !self

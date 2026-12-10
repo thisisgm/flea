@@ -7,29 +7,45 @@ use crate::backend::workerlink::{
 };
 use crate::fdpass;
 use flea::forkjail::{FAILED, SUCCEEDED};
+use std::io::Seek;
 use std::os::fd::{AsRawFd, OwnedFd};
 use std::path::Path;
 use std::sync::Mutex;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 const REPLY_GRACE: Duration = Duration::from_secs(5);
+const IDLE_EXIT_WAIT: Duration = Duration::from_millis(200);
+const IDLE_EXIT_POLL: Duration = Duration::from_millis(5);
 const WORKER_OFF_SWITCH: &str = "FLEA_THUMB_WORKER";
 const IMAGE_OFF_SWITCH: &str = "FLEA_IMAGE_THUMB_WORKER";
+
+#[cfg(test)]
+type TestSpawner = std::sync::Arc<
+    dyn Fn() -> Result<(crate::backend::jail::Jailed, OwnedFd), String> + Send + Sync,
+>;
 
 enum State {
     Unstarted,
     Running {
         jailed: crate::backend::jail::Jailed,
         requests: OwnedFd,
+        generation: u64,
     },
     Gone,
 }
 
-pub struct ImageWorkerLink {
-    state: Mutex<State>,
+struct Inner {
+    state: State,
+    next_gen: u64,
 }
 
-/// Accepts standard glycin-thumbnailer or gdk-pixbuf-thumbnailer specs for JPEG, PNG, and WebP.
+pub struct ImageWorkerLink {
+    inner: Mutex<Inner>,
+    #[cfg(test)]
+    spawner: Option<TestSpawner>,
+}
+
+// Sample input: Spec { exec: ["/usr/bin/glycin-thumbnailer", "--input", "%u", "--output", "%o", "--size", "%s"] } with canonical MIME "image/jpeg".
 pub fn image_worker_shape(spec: &Spec, canonical_mime: &str) -> Option<ImageFormat> {
     let format = match canonical_mime {
         "image/jpeg" => ImageFormat::Jpeg,
@@ -46,6 +62,7 @@ pub fn image_worker_shape(spec: &Spec, canonical_mime: &str) -> Option<ImageForm
     }
 }
 
+// Sample input: ["--input", "%u", "--output", "%o", "--size", "%s"] or ["-i", "%i", "-o", "%o", "-s", "%s"] or ["--input=%u", "--output=%o", "--size=%s"].
 fn valid_glycin_args(args: &[String]) -> bool {
     let (mut input, mut output, mut size) = (false, false, false);
     let mut i = 0;
@@ -70,6 +87,7 @@ fn valid_glycin_args(args: &[String]) -> bool {
     input && output && size
 }
 
+// Sample input: ["-s", "%s", "%u", "%o"] or ["--size=%s", "%i", "%o"] from gdk-pixbuf-thumbnailer.thumbnailer.
 fn valid_gdk_args(args: &[String]) -> bool {
     let (mut input, mut output, mut size) = (false, false, false);
     let mut i = 0;
@@ -97,21 +115,49 @@ impl ImageWorkerLink {
         let off = std::env::var(WORKER_OFF_SWITCH).is_ok_and(|v| v == "off")
             || std::env::var(IMAGE_OFF_SWITCH).is_ok_and(|v| v == "off");
         Self {
-            state: Mutex::new(if off { State::Gone } else { State::Unstarted }),
+            inner: Mutex::new(Inner {
+                state: if off { State::Gone } else { State::Unstarted },
+                next_gen: 1,
+            }),
+            #[cfg(test)]
+            spawner: None,
         }
     }
 
     #[cfg(test)]
     pub(crate) fn disabled() -> Self {
         Self {
-            state: Mutex::new(State::Gone),
+            inner: Mutex::new(Inner {
+                state: State::Gone,
+                next_gen: 1,
+            }),
+            spawner: None,
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn with_running_and_spawner(
+        jailed: crate::backend::jail::Jailed,
+        requests: OwnedFd,
+        spawner: Option<TestSpawner>,
+    ) -> Self {
+        Self {
+            inner: Mutex::new(Inner {
+                state: State::Running {
+                    jailed,
+                    requests,
+                    generation: 1,
+                },
+                next_gen: 2,
+            }),
+            spawner,
         }
     }
 
     #[cfg(test)]
     pub(crate) fn is_running(&self) -> bool {
         matches!(
-            *self.state.lock().unwrap_or_else(|e| e.into_inner()),
+            self.inner.lock().unwrap_or_else(|e| e.into_inner()).state,
             State::Running { .. }
         )
     }
@@ -119,7 +165,7 @@ impl ImageWorkerLink {
     #[cfg(test)]
     pub(crate) fn is_unstarted(&self) -> bool {
         matches!(
-            *self.state.lock().unwrap_or_else(|e| e.into_inner()),
+            self.inner.lock().unwrap_or_else(|e| e.into_inner()).state,
             State::Unstarted
         )
     }
@@ -127,12 +173,24 @@ impl ImageWorkerLink {
     #[cfg(test)]
     pub(crate) fn is_gone(&self) -> bool {
         matches!(
-            *self.state.lock().unwrap_or_else(|e| e.into_inner()),
+            self.inner.lock().unwrap_or_else(|e| e.into_inner()).state,
             State::Gone
         )
     }
 
-    fn spawn() -> Result<(crate::backend::jail::Jailed, OwnedFd), String> {
+    #[cfg(test)]
+    pub(crate) fn generation(&self) -> Option<u64> {
+        match self.inner.lock().unwrap_or_else(|e| e.into_inner()).state {
+            State::Running { generation, .. } => Some(generation),
+            _ => None,
+        }
+    }
+
+    fn spawn(&self) -> Result<(crate::backend::jail::Jailed, OwnedFd), String> {
+        #[cfg(test)]
+        if let Some(spawner) = &self.spawner {
+            return spawner();
+        }
         let idle_val = std::env::var(IDLE_ENV)
             .ok()
             .filter(|v| v.parse::<u64>().is_ok());
@@ -140,10 +198,20 @@ impl ImageWorkerLink {
         spawn_worker_process("--image-thumb-worker", env_pair, "libpng16.so.16")
     }
 
-    fn recycle_if_idle_exited(state: &mut State) -> bool {
+    // Waits up to wait_limit for bwrap teardown after an idle exit so a clean exit 0 recycles instead of retiring.
+    fn recycle_if_idle_exited(state: &mut State, wait_limit: Duration) -> bool {
         let exited_ok = match state {
             State::Running { jailed, .. } => {
-                matches!(jailed.child.try_wait(), Ok(Some(status)) if status.success())
+                let deadline = Instant::now() + wait_limit;
+                loop {
+                    match jailed.child.try_wait() {
+                        Ok(Some(status)) => break status.success(),
+                        Ok(None) if Instant::now() < deadline => {
+                            std::thread::sleep(IDLE_EXIT_POLL);
+                        }
+                        _ => break false,
+                    }
+                }
             }
             _ => false,
         };
@@ -153,13 +221,21 @@ impl ImageWorkerLink {
         exited_ok
     }
 
-    fn send(&self, payload: &[u8], fds: &[i32]) -> bool {
-        let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
-        Self::recycle_if_idle_exited(&mut state);
+    fn send(&self, payload: &[u8], fds: &[i32]) -> Option<u64> {
+        let mut inner = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+        Self::recycle_if_idle_exited(&mut inner.state, Duration::ZERO);
         for attempt in 0..2 {
-            if matches!(*state, State::Unstarted) {
-                *state = match Self::spawn() {
-                    Ok((jailed, requests)) => State::Running { jailed, requests },
+            if matches!(inner.state, State::Unstarted) {
+                inner.state = match self.spawn() {
+                    Ok((jailed, requests)) => {
+                        let generation = inner.next_gen;
+                        inner.next_gen = inner.next_gen.wrapping_add(1);
+                        State::Running {
+                            jailed,
+                            requests,
+                            generation,
+                        }
+                    }
                     Err(why) => {
                         eprintln!(
                             "flea: the image thumbnail worker did not start ({}), so images use the thumbnailer program",
@@ -169,22 +245,27 @@ impl ImageWorkerLink {
                     }
                 };
             }
-            let sent = match &*state {
-                State::Running { requests, .. } => {
-                    fdpass::send(requests.as_raw_fd(), payload, fds).is_ok()
-                }
-                _ => return false,
+            let (sent, generation) = match &inner.state {
+                State::Running {
+                    requests,
+                    generation,
+                    ..
+                } => (
+                    fdpass::send(requests.as_raw_fd(), payload, fds).is_ok(),
+                    *generation,
+                ),
+                _ => return None,
             };
             if sent {
-                return true;
+                return Some(generation);
             }
-            if attempt == 0 && Self::recycle_if_idle_exited(&mut state) {
+            if attempt == 0 && Self::recycle_if_idle_exited(&mut inner.state, IDLE_EXIT_WAIT) {
                 continue;
             }
-            Self::retire(&mut state, "stopped taking requests");
-            return false;
+            Self::retire(&mut inner.state, "stopped taking requests");
+            return None;
         }
-        false
+        None
     }
 
     fn retire(state: &mut State, why: &str) {
@@ -208,12 +289,12 @@ impl ImageWorkerLink {
         limit: Duration,
     ) -> Option<Ran> {
         if matches!(
-            *self.state.lock().unwrap_or_else(|e| e.into_inner()),
+            self.inner.lock().unwrap_or_else(|e| e.into_inner()).state,
             State::Gone
         ) {
             return None;
         }
-        let (input_file, output_file) = match open_job_files(input, output) {
+        let (input_file, mut output_file) = match open_job_files(input, output) {
             JobFiles::Ready(i, o) => (i, o),
             JobFiles::NotRegular => return Some(Ran::NotStarted),
             JobFiles::OutputUnopened => return None,
@@ -225,37 +306,54 @@ impl ImageWorkerLink {
             let Ok((reply, theirs)) = fdpass::pair() else {
                 return None;
             };
-            if !self.send(
+            let sent_gen = self.send(
                 &payload,
                 &[
                     input_file.as_raw_fd(),
                     output_file.as_raw_fd(),
                     theirs.as_raw_fd(),
                 ],
-            ) {
-                return None;
-            }
+            )?;
             drop(theirs);
             match read_byte(&reply, limit + REPLY_GRACE) {
                 Heard::Byte(SUCCEEDED) => return Some(Ran::Succeeded),
                 Heard::Byte(FAILED) => {
                     let _ = output_file.set_len(0);
+                    let _ = output_file.rewind();
                     return None;
                 }
                 Heard::Closed if attempt == 0 => {
-                    let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
-                    if Self::recycle_if_idle_exited(&mut state) {
-                        let _ = output_file.set_len(0);
+                    let mut inner = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+                    let retry = match inner.state {
+                        State::Unstarted => true,
+                        State::Running { generation, .. } if generation != sent_gen => true,
+                        State::Running { .. } => {
+                            if Self::recycle_if_idle_exited(&mut inner.state, IDLE_EXIT_WAIT) {
+                                true
+                            } else {
+                                Self::retire(&mut inner.state, gone_because(&Heard::Closed));
+                                false
+                            }
+                        }
+                        State::Gone => false,
+                    };
+                    let _ = output_file.set_len(0);
+                    let _ = output_file.rewind();
+                    if retry {
                         continue;
                     }
-                    Self::retire(&mut state, gone_because(&Heard::Closed));
-                    let _ = output_file.set_len(0);
                     return None;
                 }
                 heard => {
-                    let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
-                    Self::retire(&mut state, gone_because(&heard));
+                    let mut inner = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+                    if matches!(
+                        inner.state,
+                        State::Running { generation, .. } if generation == sent_gen
+                    ) {
+                        Self::retire(&mut inner.state, gone_because(&heard));
+                    }
                     let _ = output_file.set_len(0);
+                    let _ = output_file.rewind();
                     return None;
                 }
             }
@@ -266,10 +364,14 @@ impl ImageWorkerLink {
 
 impl Drop for ImageWorkerLink {
     fn drop(&mut self) {
-        let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
-        if let State::Running { jailed, .. } = &mut *state {
+        let mut inner = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+        if let State::Running { jailed, .. } = &mut inner.state {
             crate::backend::jail::kill_tree(jailed);
         }
-        *state = State::Gone;
+        inner.state = State::Gone;
     }
 }
+
+#[cfg(test)]
+#[path = "link_tests.rs"]
+mod link_tests;

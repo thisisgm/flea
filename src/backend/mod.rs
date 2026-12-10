@@ -233,8 +233,9 @@ pub mod thumbdefer;
 #[cfg(test)]
 mod thumbdefer_tests;
 pub mod thumbwrite;
-// The pre-linked video thumbnailer and the backend's link to it; see AGENTS.md "Thumbnail worker".
+// The pre-linked image thumbnailer and its backend link; see docs/architecture/thumbnail-worker.md.
 pub mod imgthumb;
+// The pre-linked video thumbnailer and the backend's link to it; see AGENTS.md "Thumbnail worker".
 pub mod thumbworker;
 pub mod workerlink;
 // File operations and the undo journal they record into.

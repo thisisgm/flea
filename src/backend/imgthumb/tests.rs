@@ -278,7 +278,7 @@ fn jpeg_all_eight_exif_orientations_match_exact_corner_colors() {
     for &(orient, ew, eh, tl, tr, bl, br) in &cases {
         for little in [true, false] {
             let tagged = inject_exif_orientation(&plain_jpg, orient, little);
-            assert_eq!(exif::jpeg_orientation(&tagged), orient);
+            assert_eq!(exif::jpeg_metadata(&tagged), Some(orient));
             let out = process_bytes(&codecs, &tagged, 256, ImageFormat::Jpeg)
                 .unwrap_or_else(|| panic!("orient {orient} little={little} failed"));
             let dec = codecs.png.decode(&out).unwrap();

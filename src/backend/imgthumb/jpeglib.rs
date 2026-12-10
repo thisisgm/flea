@@ -1,4 +1,5 @@
 // Zero-dependency dlopen fallback for libjpeg.so.62 (libjpeg62-turbo ABI 62) when libturbojpeg.so.0 is absent.
+use super::exif::JPEG_SOI;
 use super::scale::fit_box;
 use super::turbo::pick_scaling;
 use super::{checked_pixel_len, dims_allowed, load_sym, open_lib, DecodedImage};
@@ -68,6 +69,15 @@ extern "C" fn refuse_on_error(_cinfo: *mut c_void) -> ! {
 }
 
 extern "C" fn silent_message(_cinfo: *mut c_void) {}
+
+struct ErrorMgrGuard(*mut RawErrorMgr);
+
+impl Drop for ErrorMgrGuard {
+    fn drop(&mut self) {
+        // SAFETY: self.0 came from Box::into_raw and is dropped after DecompressGuard finishes with it.
+        unsafe { drop(Box::from_raw(self.0)) };
+    }
+}
 
 struct DecompressGuard {
     cinfo: Box<RawDecompress>,
@@ -147,22 +157,28 @@ impl JpegLib {
 
     /// Decodes a JPEG into RGB with hardware DCT scaling via libjpeg62-turbo ABI 62.
     pub(crate) fn decode(&self, bytes: &[u8], target_size: u32) -> Option<DecodedImage> {
-        if bytes.len() < 4 || bytes[0] != 0xFF || bytes[1] != 0xD8 {
+        if bytes.len() < 4 || !bytes.starts_with(&JPEG_SOI) {
             return None;
         }
-        let mut jerr = Box::new(RawErrorMgr([0u8; ERROR_MGR_SIZE]));
-        // SAFETY: jerr points to ERROR_MGR_SIZE aligned bytes matching struct jpeg_error_mgr.
-        let err_ptr = unsafe { (self.std_error)(&mut *jerr) };
-        write_usize(
-            &mut jerr.0,
-            OFF_ERROR_EXIT,
-            refuse_on_error as *const () as usize,
-        );
-        write_usize(
-            &mut jerr.0,
-            OFF_OUTPUT_MESSAGE,
-            silent_message as *const () as usize,
-        );
+        let jerr = ErrorMgrGuard(Box::into_raw(Box::new(RawErrorMgr([0u8; ERROR_MGR_SIZE]))));
+        // SAFETY: jerr.0 points to ERROR_MGR_SIZE aligned bytes matching struct jpeg_error_mgr.
+        let err_ptr = unsafe { (self.std_error)(jerr.0) };
+        if err_ptr.is_null() {
+            return None;
+        }
+        // SAFETY: err_ptr is non-null and points to an initialized jpeg_error_mgr; writing through err_ptr preserves provenance.
+        unsafe {
+            err_ptr
+                .cast::<u8>()
+                .add(OFF_ERROR_EXIT)
+                .cast::<usize>()
+                .write_unaligned(refuse_on_error as *const () as usize);
+            err_ptr
+                .cast::<u8>()
+                .add(OFF_OUTPUT_MESSAGE)
+                .cast::<usize>()
+                .write_unaligned(silent_message as *const () as usize);
+        }
         let mut cinfo = Box::new(RawDecompress([0u8; DECOMPRESS_SIZE]));
         write_usize(&mut cinfo.0, OFF_ERR, err_ptr as usize);
         // SAFETY: cinfo has exact ABI 62 size and alignment; jerr outlives guard below.
