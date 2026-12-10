@@ -7,7 +7,7 @@ Flea installs it at `$XDG_CONFIG_HOME/flea/plugins/<id>/`.
 If `XDG_CONFIG_HOME` is unset or empty, the base is `$HOME/.config`.
 Use an absolute path when setting `XDG_CONFIG_HOME`.
 
-In Flea 0.4.0, GPUI shows third-party plugins in Settings > Plugins.
+Flea shows third-party plugins in Settings > Plugins.
 Each plugin has a switch and a page containing its description, generated settings, declared access and source.
 A supervised executable handles its declared contribution requests over the versioned JSON-lines protocol.
 Flea owns the surfaces and draws every label as plain text.
@@ -144,8 +144,8 @@ For the Settings row, Flea uses the first string-valued block glyph it finds, in
 GPUI's Settings glyph names are:
 
 ```text
-shelf localsend tailscale dropbox maximize image film list download plus
-plug chevron-right folder file
+hash shelf localsend tailscale dropbox airdrop maximize image film list download
+plus plug chevron-left chevron-right folder file
 ```
 
 A menu row's mark name, listed under menu-action below, also draws on the Settings row. For example, Checksums'
@@ -192,6 +192,9 @@ File actions receive only the selection captured when their menu opens. Discover
 | `shelf:pile` | Reading the files in the Shelf pile. |
 | `shelf:bar` | Showing the Shelf on the bar. |
 | `shelf:captures` | Collecting screenshots and recordings. |
+| `airdrop:send` | Reading the files you send over AirDrop. |
+| `airdrop:wifi` | Using Wi-Fi to reach nearby Apple devices. |
+| `airdrop:receive` | Saving accepted AirDrop files to the receive folder. |
 
 An unknown entry is shown in the sentence "Declares access to <entry>". It does not add capabilities.
 An `exec:` entry with no program name is not shown.
@@ -303,7 +306,7 @@ controls. The plugin supplies data, never UI code:
 
 ```json
 {
-  "id": "verify",
+  "id": "sha256",
   "label": "Verify Checksum…",
   "input": {
     "key": "checksum",
@@ -326,17 +329,18 @@ After submission Flea validates the original captured selection again and checks
 It does not substitute a newer selection. The run request adds exactly one `input` key matching the declaration:
 
 ```json
-{"op":"run","action":"verify","paths":["/selected/notes.txt"],"settings":{},"input":{"checksum":"expected SHA-256 sum"}}
+{"op":"run","action":"sha256","paths":["/selected/notes.txt"],"settings":{},"input":{"checksum":"expected SHA-256 sum"}}
 ```
 
 The executable compares that value with its computed sum and answers `done` or an ordinary operation `error`.
 An operation error does not mark a healthy executable as failed.
 
-### Keys for menu actions
+### Custom keys and menu-action keys
 
 A user can bind a key to any enabled plugin's menu action, or to a built-in action, in
 `$XDG_CONFIG_HOME/flea/keys.toml` (`~/.config/flea/keys.toml` when the variable is unset). The file uses the
-table shape of Flea's own `keys.toml`. A `[[ctrl]]`, `[[ctrlshift]]`, `[[shift]]`, `[[code]]` or `[[text]]` block
+table shape of Flea's own `keys.toml`, except every table (`[[text]]` included) names the chord with `key`
+(not `char`). A `[[ctrl]]`, `[[ctrlshift]]`, `[[shift]]`, `[[code]]` or `[[text]]` block
 holds `key` and `action` and applies to every preset. A `[[preset]]` block adds `name` (`default`, `vim`, `mac`,
 `windows` or `all`) and `mods` (`none`, `text`, `ctrl`, `shift`, `ctrlshift`, `alt`, `super`, `supershift` or
 `superalt`). A plugin action is named `plugin-id:action-id`. This binds Ctrl+Shift+K to the checksums example's
@@ -352,8 +356,24 @@ Flea reads the file at start and again within two seconds of a change. A bound k
 choosing its menu row does, on the focused pane's selection or cursor row, with the same `when` check, input card
 and refusals. An action offered only in the background menu runs on the open folder.
 
+In 0.4.4 and later, to take a chord away from an existing built-in binding, add
+`replaces = "<the built-in action bound to that chord>"`. To unbind a built-in chord without
+assigning a replacement, set `action = "none"` alongside `replaces`:
+
+```toml
+[[ctrl]]
+key = "E"
+action = "openTerminal"
+replaces = "eject"
+
+[[text]]
+key = "."
+action = "none"
+replaces = "toggleHidden"
+```
+
 Settings > Keys lists each live binding under Your Keys, with the plugin's own label. A binding whose chord the
-active preset already uses, that repeats an earlier chord in the file, or that names no built-in or installed plugin action stays
+active preset already uses (unless its `replaces` names the built-in action that holds that chord), that repeats an earlier chord in the file, or that names no built-in or installed plugin action stays
 unbound. Settings > Keys and stderr each state why in one line. Ctrl+Q and Ctrl+P are reserved. A binding to a
 disabled or removed plugin is dropped from the list and from the keyboard until the plugin is enabled again.
 
@@ -494,7 +514,7 @@ those words is ignored. Activating a row opens its location in the pane. This ex
 
 #### place
 
-A place adds one rail row labelled `place.label`, with a `glyph` from the rail-section list, under the heading
+A place adds one rail row labeled `place.label`, with a `glyph` from the rail-section list, under the heading
 `place.title` names or under PLUGINS without one (see Rail headings). A supplied `title` is a nonempty string of at most
 512 characters with no control character, as `railSection.title` is; anything else is `plugins.invalid.block`. A plugin
 with its own `mark` draws it on the row in place of the glyph. With `place.path` set to
@@ -792,10 +812,10 @@ GPUI asks for confirmation before Remove; the CLI removes immediately.
 
 ### Built-ins and restarts
 
-Shelf, LocalSend, Tailscale and Dropbox ship inside Flea and update with the package.
+Shelf, LocalSend, Tailscale, Dropbox and AirDrop ship inside Flea and update with the package.
 Their reserved ids start with `flea.`. Their switches appear in Settings > Plugins.
 They cannot be removed or updated with the plugin verbs.
-Shelf is off by default; the other three are on by default and depend on their installed applications or accounts.
+Shelf and AirDrop are off by default; LocalSend, Tailscale and Dropbox are on by default and depend on their installed applications or accounts.
 Shelf uses the `shelf.enabled` setting rather than a separate `plugins` switch.
 
 Enable restarts the supervised session and checks readiness when no validation failure prevents it.
@@ -829,9 +849,10 @@ Use isolated XDG folders to keep development installs separate from your normal 
 plugin_test_root=$(mktemp -d)
 printf '%s\n' 'flea-plugin-development' >"$plugin_test_root/.flea-test-sandbox"
 export XDG_CONFIG_HOME="$plugin_test_root/config"
+export XDG_STATE_HOME="$plugin_test_root/state"
 export XDG_DATA_HOME="$plugin_test_root/data"
 export XDG_CACHE_HOME="$plugin_test_root/cache"
-mkdir -p "$XDG_CONFIG_HOME" "$XDG_DATA_HOME" "$XDG_CACHE_HOME"
+mkdir -p "$XDG_CONFIG_HOME" "$XDG_STATE_HOME" "$XDG_DATA_HOME" "$XDG_CACHE_HOME"
 flea plugin validate "$HOME/flea-plugin-hello"
 flea plugin add "$HOME/flea-plugin-hello"
 flea plugin enable example.hello

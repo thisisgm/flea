@@ -13,49 +13,46 @@
 </p>
 
 <p align="center">
-  <a href="#install">Install</a> ·
-  <a href="#views">Views</a> ·
-  <a href="#performance">Performance</a> ·
-  <a href="#keyboard">Keyboard</a> ·
+  <a href="#install">Install</a> |
+  <a href="#views-and-quick-look">Views</a> |
+  <a href="#desktop-and-appearance">Desktop</a> |
+  <a href="#performance">Performance</a> |
+  <a href="#keyboard">Keyboard</a> |
+  <a href="#build">Build</a> |
+  <a href="docs/README.md">Docs</a> |
   <a href="https://github.com/thisisgm/flea/releases">Releases</a>
 </p>
 
 <p align="center">
-  <img src="docs/images/release-0.4.0-themes.gif" alt="Flea 0.4.0 cycling through eight dark Omarchy themes at different transparencies, with a photo in the preview column">
+  <img src="docs/images/release-0.4.0-themes.gif" alt="Flea cycling through dark Omarchy themes at different transparencies, with a photo in the preview column">
 </p>
 
-- **Four views.** List, columns, grid and two panes, with tabs and natural sorting.
-- **Quick Look.** Space previews images, PDFs, text, media, archives and 3D model thumbnails.
-- **File operations.** Copy, move, rename, trash, compress and extract, with undo. Rename many files at once.
-- **Tags.** Seven tags in your theme's colours, set with `T` then `1` to `7`, found with `tag:red`.
-- **Search.** Ranked results as you type.
-- **Network and sharing.** SMB, SFTP, FTPS, WebDAV, NFS, Dropbox and Taildrop.
-- **Devices.** USB and encrypted drives, phones and cameras, mounted from the sidebar.
-- **Disk images.** Write an ISO or IMG to a USB drive, even compressed or zipped, and verify every byte.
-- **Desktop integration.** Default file manager, “Show in folder” and Open/Save dialogs.
-- **Your settings.** Omarchy text sizes, configurable menus, and Default, Vim, Mac or Windows keys.
+- **Four views.** List, columns, grid, and dual pane, with tabs and natural sorting.
+- **Quick Look.** `Space` previews images, PDFs, text, media, archives, and 3D models.
+- **File operations.** Copy, move, rename, bulk rename, trash, compress, and extract, with undo.
+- **Tags and search.** Seven theme-colored tags, searchable with `tag:red`, and ranked search as you type.
+- **Network and sharing.** SMB, SFTP, FTPS, WebDAV, NFS, Dropbox, Taildrop, AirDrop, and LocalSend.
+- **Devices and disk images.** USB and encrypted drives, phones, and cameras in the sidebar; flash and byte-verify ISO or IMG files to USB.
+- **Desktop integration.** Default file manager, "Show in folder", Open/Save dialogs, and the Omarchy bar shelf.
+- **Plugins.** Extend file menus, folder actions, and send targets ([PLUGINS.md](PLUGINS.md)).
+- **Terminal interface.** `flea --tui` runs Flea in a terminal.
+- **Your settings.** 50 languages, Omarchy themes and text sizes, configurable menus, and Default, Vim, Mac, or Windows keys.
 
 ## Install
 
-Flea is available only from the Omarchy Package Repository. Install it and make it your default
-file manager, file chooser and the app opened by **Super+Shift+F**:
+Flea ships in the [Omarchy](https://omarchy.org) Package Repository. Install it and make it your
+default file manager, file chooser, and `Super+Shift+F` app:
 
 ```bash
 omarchy pkg add flea && flea --default
 ```
 
-Run `flea --default` from a terminal in your session so file dialogs switch at once. `flea --default off`
-undoes it, and Settings > About has the same switch. To try Flea without changing your defaults, run
-only `omarchy pkg add flea`. Updates come with `omarchy update`.
-
-On an AUR `flea-bin` or `flea-git` install, run this and answer `y` when pacman asks to remove it:
-
-```bash
-sudo pacman -S flea
-```
+Run `flea --default` from a terminal in your desktop session so file dialogs switch immediately.
+`flea --default off` or Settings > About undoes it. Run only `omarchy pkg add flea` to try it
+without changing defaults. Updates arrive with `omarchy update`.
 
 <details>
-<summary>File chooser only, development build and removal</summary>
+<summary>File chooser only, AUR migration, source build, and removal</summary>
 
 Use Flea for portal Open/Save dialogs without changing your default file manager:
 
@@ -63,7 +60,10 @@ Use Flea for portal Open/Save dialogs without changing your default file manager
 flea --picker
 ```
 
-To try unreleased changes from `main`, [build Flea from source](#build).
+Moving from an older AUR `flea-bin` or `flea-git` install? Run `sudo pacman -S flea` and answer `y`
+when pacman asks whether to remove it.
+
+To test unreleased changes from `main`, [build Flea from source](#build).
 
 Before removing Flea, undo its desktop integration, then drop the package:
 
@@ -72,64 +72,45 @@ flea --default off
 omarchy pkg drop flea
 ```
 
-[Installation details](docs/install.md) cover dependencies, desktop integration and removal.
+See [docs/install.md](docs/install.md) for dependencies, desktop integration, and removal details.
 
 </details>
 
-## Views
+## Views and Quick Look
 
 **List** for details, **grid** for photos and clips, **columns** for browsing with a preview, and
-**two panes** (`Ctrl+4`) for two folders side by side. Flea can remember the view for each folder.
+**dual pane** (`Ctrl+4`) for two folders side by side. Flea can remember the view for each folder.
 
 <p align="center">
   <img src="docs/images/grid.png" width="49%" alt="Grid view with image and video thumbnails">
-  <img src="docs/images/list.png" width="49%" alt="Columns view with the preview column and file details">
+  <img src="docs/images/columns.png" width="49%" alt="Columns view with the preview column and file details">
 </p>
 
-**Space** opens Quick Look in any view. Page through a PDF, play media, zoom an image with `+` and
-`-`, or look inside an archive, ISO image or package.
+`Space` opens Quick Look in any view.
 
 <p align="center">
   <img src="docs/images/pdf.png" alt="PDF preview with page navigation">
 </p>
 
-**The shelf** in the Omarchy bar holds files you send to it from any menu. Drag them out into any
-app, or pin the ones you reuse.
+## Desktop and appearance
 
-**Dragging** moves files within a device and copies them across devices. Hold Ctrl to copy, Shift to
-move, or both to link. Drop files on Trash in the sidebar to trash them, and `z` brings them back.
-Drag a file into a terminal to paste its path.
+**The shelf** in the Omarchy bar holds files sent from any menu so you can drag them into other apps
+or pin the ones you reuse; turn it on in Settings > Plugins > Shelf ([shelf guide](shelf/README.md)).
+Flea follows Omarchy's theme and window transparency, and supports custom background opacity, desktop
+color fallbacks (0.4.4+), and drag modifiers ([appearance and desktop guide](docs/appearance.md)).
 
 <p align="center">
-  <img src="docs/images/shelf.png" width="49%" alt="The shelf card open over Flea, with thumbnails, pins and the latest recordings">
-  <img src="docs/images/iphone.png" width="49%" alt="An iPhone camera roll browsed over AFC, with HEIC thumbnails and a preview">
+  <img src="docs/images/shelf.png" alt="The Omarchy bar shelf open over Flea, with thumbnails, pins, and recent recordings">
 </p>
-
-**Transparency** follows Omarchy's Window Transparency (Trigger > Appearance > Window
-Transparency). To set Flea's own, give a value from 0 to 1 in a theme's `shell.toml`, or in
-`~/.config/omarchy/shell.toml` for every theme:
-
-```toml
-[flea]
-background-alpha = 0.34
-```
-
-**Desktop colors** follow Omarchy when installed. On other desktops, the GUI and TUI
-use `$XDG_CONFIG_HOME/flea/colors.toml` (default `~/.config/flea/colors.toml`) when
-present. It uses Omarchy's palette format and reloads while Flea is open. Without
-that override, Flea follows KDE or GTK colors when available, then the desktop
-portal's light, dark, accent and high contrast settings.
 
 ## Performance
 
-Measured on 2 November 2026 with the 0.4.0 candidate at `8a7fd82f`, before the final
-release cut. Tables show medians; [full observed ranges, versions and methodology](docs/bench/0.4.0-20261102.md)
-are recorded with the data.
+Medians measured 2026-11-02 on the 0.4.0 release candidate (`8a7fd82f`).
 
 ### 100,000 files
 
-One folder of empty files on btrfs, three runs per app. Flea and Strata use List;
-the other apps use their installed icon views.
+Empty files on btrfs, three runs per app. Flea and Strata use List; the remaining apps use their
+installed icon views. Flea's runs are fresh; all six compared apps reuse an earlier matched run.
 
 | File manager | Version | First window | Settled | PSS | CPU |
 | --- | --- | ---: | ---: | ---: | ---: |
@@ -141,122 +122,115 @@ the other apps use their installed icon views.
 | Strata | 1.1.1 | 835 ms | 1.80 s | 159.1 MiB | 1.83 s |
 | Thunar | 4.20.10 | 601 ms | 19.71 s | 394.9 MiB | 19.82 s |
 
-Flea's samples are fresh; unchanged rival measurements were reused after matching the
-machine, session, versions and fixture. First window means compositor registration;
-settled means 500 ms of process-tree CPU quiet. Neither measures paint or input readiness.
+*First window: time until the compositor registers the window; Settled: time until CPU stays quiet
+for 500 ms; PSS: peak Proportional Set Size of the window process plus its helper and backend
+processes; CPU: control-group CPU time until settled, helpers included.*
 
 ### Search across one million files
 
-Thirty measured runs per engine, plus two five-round noise batches.
+Thirty runs per engine on a separate machine, timed from the backend search request to its first
+results (process start and initial listing excluded), against standalone file-search tools. Flea
+and `noahdunnagan/fsearch` both place all five test targets at rank 1; on the benchmark's combined
+quality score, Flea (39.4%) trails it (48.5%) and `fff` (56.6%)
+([details](docs/bench/0.4.0-20261102.md#method-and-scope)).
 
 | Search engine | Version | First result | Backend PSS after indexing |
 | --- | --- | ---: | ---: |
 | **Flea** | 0.4.0 | 166 ms | 75.7 MiB |
-| nd | 0.2.1 | 1617 ms | 145.6 MiB |
-| fff | 0.11.1 | 3172 ms | 221.2 MiB |
-| FSearch | 0.3.0 | 4938 ms | 157.0 MiB |
+| [noahdunnagan/fsearch](https://github.com/noahdunnagan/fsearch) | 0.2.1 | 1617 ms | 145.6 MiB |
+| [fff](https://github.com/dmtrKovalenko/fff) | 0.11.1 | 3172 ms | 221.2 MiB |
+| [FSearch](https://github.com/cboxdoerfer/fsearch) | 0.3.0 | 4938 ms | 157.0 MiB |
 
-The clock runs from backend `searchopen` to the first nonempty current-generation IPC rows.
-Process creation and initial listing are outside it. These are backend measurements, not
-GUI-open timings. Flea's mixed typed-first quality still trails nd and fff;
-[the results include those losses](docs/bench/0.4.0-20261102.md#method-and-scope).
+*`noahdunnagan/fsearch` (`nd` in the CSVs, source `88e63fdf`) is a macOS tool whose core search
+library was driven on Linux.*
 
-### Compared with 0.3.12
+<details>
+<summary>0.3.12 comparison and media notes</summary>
 
-Three interleaved cold runs per build on the same minipc.
+**Compared with 0.3.12.** Three interleaved cold runs of both builds on one machine, measured from
+launch to Hyprland's window-open event, with memory sampled 3 s after map. This is a separate run, so
+its first-window times are not directly comparable with the 100,000-file table:
 
 | Metric | 0.4.0 | 0.3.12 |
-|---|---:|---:|
+| --- | ---: | ---: |
 | First window | 348 ms | 525 ms |
 | GUI + backend PSS | 58.6 MiB | 88.4 MiB |
 | Resident GPU memory | 83.4 MiB | 142.7 MiB |
 
-The baseline is a frozen copy of the 0.3.12 package. PSS and GPU memory are sampled
-three seconds after mapping.
+**Media.** 2,000 entries (1,800 media files, 200 text controls). Flea medians across three valid runs
+are 326 ms first window, 1.54 s settled, and 4.47 s CPU. Memory had two valid samples
+(160.3 to 168.5 MiB), higher than Thunar and Nemo, and incomplete runs from other apps prevent a full
+ranking.
 
-### Media
+</details>
 
-The 2,000-entry fixture contains 1,800 thumbnailable media files and 200 text controls.
-Flea's first-window, settled and CPU values have three valid samples. Memory has only
-two, and its observed use is higher than Thunar's and Nemo's. Incomplete measurements
-for the other apps prevent a complete media ranking. [Recorded values and gaps](docs/bench/0.4.0-20261102.md#media).
-
-[Data and provenance](docs/bench/0.4.0-20261102.md) · [Method](docs/benchmarks.md) ·
-[Historical results](docs/bench/local-0.3.10-20261012.manifest.md)
+[Data, ranges, and exact builds](docs/bench/0.4.0-20261102.md) | [Version format](docs/bench/0.4.0-20261102.md#readme-version-format) | [Field method](docs/benchmarks.md)
 
 ## Keyboard
 
-Press **?** for the full keymap, or **,** to change settings.
+Default preset keys in the GUI window. Press `?` for the full keymap, or `,` to change settings.
 
 | Action | Keys |
-|---|---|
-| Move / parent / enter | `j` `k` / `h` / `l` |
-| Open with the default app | `Enter` |
+| --- | --- |
+| Move / parent / open folder | `j` `k` / `h` / `l` |
+| Open with default app | `Enter` |
 | Quick Look | `Space` |
 | Select / extend selection | `v` / `Shift` + arrows |
-| Copy / cut / paste | `y` `x` `p`, or `Ctrl+C` `Ctrl+X` `Ctrl+V` |
-| Rename / trash / undo / redo | `r` or `F2` / `dd` or `Delete` / `z` / `Ctrl+Shift+Z` |
-| Tag the selection | `T`, then `1` to `7` |
+| Copy / cut / paste | `y` `x` `p` or `Ctrl+C` `Ctrl+X` `Ctrl+V` |
+| Rename / trash | `r` or `F2` / `dd` or `Delete` |
+| Undo / redo | `z` / `Ctrl+Shift+Z` |
+| Tag selection | `T`, then `1` to `7` |
 | New folder | `Ctrl+Shift+N` |
-| Search / filter the list | `f` / `/` |
-| Enter a path, or jump to a folder by name | `:` or `Ctrl+L`, then a path or a name |
-| List / columns / grid / two panes | `Ctrl+1` / `Ctrl+2` / `Ctrl+3` / `Ctrl+4` |
-| Next / previous area | `Tab` / `Shift+Tab` |
-| New tab / close tab / switch tab | `t` / `w` / `1` to `9` |
+| Search | `f` |
+| Filter list | `/` |
+| Enter path or jump by name | `:` or `Ctrl+L` |
+| List / columns / grid / dual pane | `Ctrl+1` / `Ctrl+2` / `Ctrl+3` / `Ctrl+4` |
+| New / close / switch tab | `t` / `w` / `1` to `9` |
 | Open terminal / context menu | `Ctrl+T` / `m` |
 | Show hidden files | `.` |
-| Zoom an image in Quick Look / fit | `+` `-` / `0` |
 
-The Windows preset uses `Ctrl+Shift+1/2/3/4` for views and `Ctrl+Y` for redo.
-See [the full key table](keys.toml) for preset bindings and pointer actions.
+Other built-in presets differ from the table above:
 
-## Scripts and agents
+- **Vim:** doubles `yy`/`dd`/`pp` for copy, cut, and paste; `D` trashes, `u` undoes, and redo is unbound.
+- **Mac:** `Ctrl+T` opens a new tab, `Enter` renames (`Ctrl+Down` or `Right` opens), `Super+C`/`Super+V`/`Super+Z`/`Super+Shift+Z` copy, paste, undo, and redo, and `Ctrl+X` is unbound (`x` cuts).
+- **Windows:** `Ctrl+T` opens a new tab, `Ctrl+Shift+1/2/3/4` switch views, `Ctrl+D` trashes, and `Ctrl+Y` redoes.
 
-Every Flea window is titled Flea. To find which folder each one shows, ask it over IPC by its process id:
-
-```sh
-for p in $(hyprctl clients -j | jq -r '.[] | select(.class == "com.thisisgm.flea") | .pid'); do
-    echo "$p $(flea ipc --pid "$p" call flea path)"
-done
-```
-
-To open a folder and know when a window shows it, run `flea /path/to/folder`, then poll
-`flea ipc --pid PID call flea path` until it prints that path.
+Customize bindings in `~/.config/flea/keys.toml` (see [PLUGINS.md](PLUGINS.md#custom-keys-and-menu-action-keys)).
 
 ## Build
 
-Requires Omarchy and Rust. See
-[installation details](docs/install.md) for runtime and optional dependencies.
+Requires Rust 1.99 or later (rustup selects the pinned 1.100.0 in [rust-toolchain.toml](rust-toolchain.toml)),
+`git`, `pkgconf`, and the system libraries in [docs/install.md](docs/install.md#dependencies).
+Prebuilt packages target Omarchy; source builds also run on other Wayland or X11 Linux desktops.
 
 ```bash
 cargo build --locked --release --workspace
 ./target/release/flea --gui
 ```
 
-Pass a directory to open it, or `--select <path>` to reveal a file.
+Pass a folder path to open it, or `--select <path>` to reveal a file. Run `./tests/run-all.sh` for
+the headless suites. Query or drive windows from scripts with `flea ipc` and `flea --action`
+([docs/ipc.md](docs/ipc.md)).
 
-`./tests/run-all.sh` runs the headless suites, and [the protocol guide](docs/protocol.md) documents
-the backend.
+## More
 
-See [PLUGINS.md](PLUGINS.md) to write, validate, install and debug a Flea plugin, with a working example for each kind.
+[Docs](docs/README.md) | [Plugins](PLUGINS.md) | [Contributing](CONTRIBUTING.md) | [Changelog](CHANGELOG.md) | [Security](SECURITY.md)
 
 ## Support
 
-If this saved you an afternoon, you can
-[sponsor me on GitHub](https://github.com/sponsors/thisisgm) or
-[buy me a coffee](https://buymeacoffee.com/thisisgm).
+If Flea saved you an afternoon, you can [sponsor me on GitHub](https://github.com/sponsors/thisisgm)
+or [buy me a coffee](https://buymeacoffee.com/thisisgm).
 
 <p>
   <a href="https://buymeacoffee.com/thisisgm"><img src="https://img.shields.io/badge/Buy_me_a_coffee-FFDD00?style=flat-square&logo=buymeacoffee&logoColor=black" height="20" alt="Buy me a coffee"></a>
   <a href="https://www.greptile.com/?utm_source=oss_badge&utm_medium=readme&utm_campaign=greptile_for_open_source"><img src="https://www.greptile.com/badge.svg" height="20" alt="Greptile: The War on Bugs"></a>
 </p>
 
-## Licence
+## License
 
-[MIT](LICENSE).
+[MIT](LICENSE). See [THIRD-PARTY-LICENSES.txt](THIRD-PARTY-LICENSES.txt) for bundled and linked dependencies.
 
-The AirDrop plugin is built on [owly](https://github.com/t4t5/owly) by Tristan
-([t4t5](https://github.com/t4t5)), MIT, which Flea runs as a separate program.
-
-The language marks in `ui/js/LangMarkPaths.js` use [simple-icons](https://github.com/simple-icons/simple-icons)
-geometry (CC0 1.0) and remain their owners' trademarks.
+- AirDrop plugin: built on [owly](https://github.com/t4t5/owly) by Tristan ([t4t5](https://github.com/t4t5)), MIT, run as a separate process.
+- Icons: [Lucide](https://lucide.dev) path data (ISC) in `crates/flea-gui`.
+- Language marks: [simple-icons](https://github.com/simple-icons/simple-icons) geometry (CC0 1.0) in `crates/flea-gui/src/row/marks.rs`; marks remain their owners' trademarks.
+- Search normalizer: adapted from [yazi](https://github.com/sxyazi/yazi) (MIT) in `src/backend/findnormalizer.rs`; notice in [docs/licenses/yazi-normalizer-MIT.txt](docs/licenses/yazi-normalizer-MIT.txt).

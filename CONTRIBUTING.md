@@ -12,12 +12,12 @@ request than it does to generate one.
 - Plugin-system hooks that let third-party plugins build more without bloating core
   ([PLUGINS.md](PLUGINS.md)).
 
-**What we are NOT interested in (and will close):**
+**What will be closed:**
 - UI or feature additions that can live as a plugin (action wheels, cloud providers, sync badges,
   specialized workflows) unless explicitly asked for in core. Build a plugin under
   [PLUGINS.md](PLUGINS.md) or propose the missing plugin hook instead.
-- One-off keybind requests or custom key presets. Custom keybinds are tracked under
-  [#435](https://github.com/thisisgm/flea/pull/435).
+- One-off keybind requests or custom key presets. User keybinds are already configurable in
+  `$XDG_CONFIG_HOME/flea/keys.toml` (see [PLUGINS.md](PLUGINS.md#custom-keys-and-menu-action-keys)).
 - Unrequested UI overhauls or sweeping refactors.
 
 A PR that follows every rule below can still be closed. Opening a PR does not guarantee a review
@@ -35,22 +35,21 @@ Help keep the tracker clean:
 ## Reporting a bug
 
 Try the [latest release](https://github.com/thisisgm/flea/releases/latest) and `main` first.
-**Issues already fixed there, and bug reports without reproducible steps or proof (logs or a
-screen recording), are closed immediately.**
+**Issues already fixed there, and bug reports without reproducible steps or proof (a screenshot,
+screen recording, or logs), are closed immediately.**
 
 Open an issue with the bug report form (one bug per issue) and include:
-- exact steps from a fresh Flea window, with the shell commands that create any files needed,
-- a screenshot or screen recording (`Print` takes a screenshot, `Alt+Print` records the screen),
-- the output of `flea --version`, `omarchy-version` and `omarchy-theme-current`,
-- logs: `coredumpctl info` for a crash, or `journalctl --user -b` / stderr for an error.
+- exact steps from a fresh Flea window or terminal session, with the shell commands that create any files needed,
+- a screenshot or screen recording (on Omarchy, `Print` takes a screenshot and `Alt+Print` records the screen),
+- the output of `flea --version` plus `omarchy-version` and `omarchy-theme-current` (or on other desktops: distro, desktop or compositor, and Wayland or X11),
+- logs when relevant: `coredumpctl info` for a crash, or `journalctl --user -b` / stderr for an error.
 
 Report security issues through the [security policy](SECURITY.md), never in a public issue.
 
 ## Requesting a feature
 
-Before filing a feature request, check [PLUGINS.md](PLUGINS.md). UI and feature requests that can
-be built as a plugin are closed in favor of the plugin system unless explicitly wanted in core.
-New keybind requests are redirected to custom keybinds ([#435](https://github.com/thisisgm/flea/pull/435)).
+Check "What will be closed" above before filing a feature request (plugin candidates and one-off
+keybind requests are closed).
 
 If a request belongs in core (or asks for a missing plugin hook), describe the problem you are
 trying to solve, not only the control you picture. Flea keeps defaults stable, so new options
@@ -66,12 +65,14 @@ the maintainer:
 Every pull request must be opened as a **Draft PR** first. Comment `@greptileai review` if
 automated review has not run on the draft yet. Do not mark it Ready for review until:
 - all CI checks pass, and
-- Greptile scores it **5/5** with every review thread addressed and resolved (if a finding is a
-  false positive, reply explaining why it does not apply and re-run `@greptileai review`).
+- Greptile scores it **5/5** with every review thread addressed and resolved by the author (if a
+  finding is a false positive, reply clearly explaining why it does not apply and re-run
+  `@greptileai review`).
 
-A PR opened as Ready (or marked Ready) before CI is green and Greptile reaches 5/5 is **closed
-immediately**. A Draft PR that stays open for more than **24 hours** after CI and Greptile first
-report without meeting this bar is **closed**.
+A PR opened as Ready (or marked Ready) before CI is green and Greptile reaches 5/5, or where
+automated review findings are left for the maintainer to clean up, is **closed immediately**. A
+Draft PR that stays open for more than **24 hours** after CI and Greptile first report without
+meeting this bar is **closed**.
 
 ### 2. Before and after screenshots for every UI change
 
@@ -80,13 +81,7 @@ overlays) must include before and after screenshots in the PR body (or a short v
 timing). Upload them to the PR; do not commit them to `main`. **UI PRs without screenshots are
 closed immediately.**
 
-### 3. Address every automated review finding yourself
-
-When Greptile flags issues on your PR, fix them (or reply clearly explaining why a finding does
-not apply and re-run `@greptileai review`) and resolve the threads yourself. **PRs where review
-findings are left for the maintainer to clean up are closed.**
-
-### 4. One problem per PR, with real proof
+### 3. One problem per PR, with real proof
 
 - Fix one problem, rebased on the latest `main`, with its issue linked when there is one. Cleanup
   and unrelated formatting go in separate PRs.
@@ -95,7 +90,7 @@ findings are left for the maintainer to clean up are closed.**
   suites before marking Ready.
 - Follow Flea's existing design and file-size budgets (`tools/flea-file-budget`).
 
-### 5. Keep the queue manageable
+### 4. Keep the queue manageable
 
 - **3 open PRs per person.** A fourth open PR is closed; open it again once one of your open PRs
   merges or closes.

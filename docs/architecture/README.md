@@ -1,13 +1,18 @@
 # Architecture index
 
-Read the [front file](../../AGENTS.md) for section-routing instructions and the
-[seven load-bearing rules](../../AGENTS.md#the-seven-load-bearing-rules).
-The sections below preserve the architecture reference text. Source paths in
-that text remain relative to the repository root. Navigation links are relative
-to the document containing them.
+Start with [AGENTS.md](../../AGENTS.md) for the high-level architecture overview and the
+[seven load-bearing rules](../../AGENTS.md#the-seven-load-bearing-rules). Every original
+`AGENTS.md` heading and subsection has one destination below. Source paths inside the
+architecture notes are relative to the repository root, and links between documents are relative to
+each document.
 
-Every original heading has one destination below. Front-file fragments for
-extracted top-level sections lead to their section routes.
+> **Frontend status note:** Flea's shipped GUI has been native GPUI (`crates/flea-gui`, launched by
+> `src/gui/`) since 0.4.0; `FLEA_FRONTEND=qml` is refused. Backend, protocol, storage, thumbnail,
+> and sandbox sections below remain current. Sections focused on the retired Quickshell/QML UI
+> (such as `every-component-needs-a-qmldir-line.md`, `where-the-ui-patterns-come-from.md`,
+> `how-the-list-renders.md`, `the-list-model.md`, and QML references inside `file-budget.md` or
+> `deliberate-corners.md`) are preserved as pre-0.4.0 historical rationale until legacy QML cleanup
+> completes.
 
 ## Sections
 

@@ -1,8 +1,17 @@
 # CLI compatibility with 0.3.12
 
-The reference is tag `v0.3.12` (`f21789e56`), built from source. Each row below is exercised by `tests/cli-contract.sh`. Exact exit status, stdout and stderr live in `tests/compat/cli-v0312.json`, captured from that binary. Only sandbox, executable and repository paths use substitution tokens; version output must equal the current package version plus one newline. Every other byte is compared directly, including whitespace and stderr usage text.
+The reference is tag `v0.3.12` (`f21789e56`), built from source. Each row below is exercised by
+`tests/cli-contract.sh`. Exact exit status, stdout, and stderr live in `tests/compat/cli-v0312.json`,
+with deliberate `0.4.0+` behavior changes recorded in `tests/compat/v0400-deltas.json`. Only
+sandbox, executable, and repository paths use substitution tokens; version output must equal the
+current package version plus one newline. Every other byte is compared directly, including
+whitespace and stderr usage text.
 
-GUI rows use recording `qs` and `flea-gui` children. They assert the launch environment carrying path, selection, picker request, reply file and unlock device. The candidate suite repeats the inventory with `FLEA_FRONTEND=gpui`; `flea-gui` takes path and selection only as `--select <target> -- <path>` arguments and the chooser reply file as `--pick <reply>`, so its recorder maps them onto the same fields and fails if either arrives through the environment. Child implementation argv are private; public `flea` argv remain unchanged.
+GUI rows run against a recording `flea-gui` child (the shipped GPUI frontend; `src/gui/launch.rs`
+refuses `FLEA_FRONTEND=qml`). `flea-gui` receives path and selection as `--select <target> -- <path>`
+arguments and the chooser reply file as `--pick <reply>`, so its recorder maps them onto the same
+fields and fails if either arrives through the environment. Child implementation argv are private;
+public `flea` argv remain unchanged.
 
 | Case | Invocation after `flea` | Exit | Stdout |
 | --- | --- | --- | --- |
@@ -28,7 +37,7 @@ GUI rows use recording `qs` and `flea-gui` children. They assert the launch envi
 | `unlock` | `--unlock /dev/contract` | 0 | recorded child environment |
 | `ui-state` | `--ui-state` | 0 | full JSON document |
 | `ui-state-write` | `--ui-state {"view":"grid"}` | 0 | full JSON document |
-| `favourites` | `--favourites {"op":"inspect","indices":[]}` | 0 | { \n   "statuses": [] \n } |
+| `favourites` | `--favourites {"op":"inspect","indices":[]}` | 0 | exact bytes in golden record |
 | `default` | `--default` | 3 | empty |
 | `default-off` | `--default off` | 1 | exact bytes in golden record |
 | `default-alias` | `--youleftmeforstrata` | 1 | exact bytes in golden record |
@@ -37,7 +46,7 @@ GUI rows use recording `qs` and `flea-gui` children. They assert the launch envi
 | `prewarm` | `--prewarm <sandbox>/files 2 <sandbox>/prewarm` | 0 | empty |
 | `launch-warm` | `--launch-warm - - -` | 0 | empty |
 | `clip-empty` | `--clip set copy` | 2 | empty |
-| `clip-clear` | `--clip clear ` | 2 | empty |
+| `clip-clear` | `--clip clear ""` | 2 | empty |
 | `clip-own` | `--clip-own` | 2 | empty |
 | `run` | `--run "<sandbox>/files/a b.txt" 0 0 0 0 0` | 2 | empty |
 | `run-terminal` | `--run-terminal "<sandbox>/files/a b.txt" 0 0 0 0 0` | 2 | empty |
@@ -94,14 +103,40 @@ GUI rows use recording `qs` and `flea-gui` children. They assert the launch envi
 | `shelf-toggle` | `shelf toggle` | 0 | empty |
 | `shelf-bad` | `shelf bad` | 2 | empty |
 
-The desktop entry is `flea --gui %f`. FileManager1 `ShowItems` deduplicates by parent and invokes `flea --select <path>`; `ShowFolders` invokes `flea <dir>`. Its URI validation and NotSupported property request remain covered by `tests/filemanager1.sh`. The helper source and registration are unchanged.
+The desktop entry is `flea --gui %f`. FileManager1 `ShowItems` deduplicates by parent and invokes
+`flea --select <path>`; `ShowFolders` invokes `flea <dir>`. Its URI validation and NotSupported
+property request remain covered by `tests/filemanager1.sh`. The helper source and registration are
+unchanged.
 
-`tools/flea-portal` invokes `flea --pick <reply.json>` with the request JSON in `FLEA_PICKER`. The chooser writes its answer to the reply file before exiting. Stdout is not its answer channel. The helper returns D-Bus response 0 with URIs, 1 for user cancellation, or 2 for failure. `packaging/flea.portal` and both service helpers remain unchanged. `tests/portal.sh` owns the real D-Bus request/reply checks.
+`tools/flea-portal` invokes `flea --pick <reply.json>` with the request JSON in `FLEA_PICKER`. The
+chooser writes its answer to the reply file before exiting. Stdout is not its answer channel. The
+helper returns D-Bus response 0 with URIs, 1 for user cancellation, or 2 for failure.
+`packaging/flea.portal` and both service helpers remain unchanged. `tests/portal.sh` owns the real
+D-Bus request/reply checks.
 
-`--cwd-file` is not parsed by 0.3.12. Its existing status 2 and usage output are deliberately preserved. There is no new flag of that name in this unit. Bare file arguments retain the old launcher behavior; unlike `--select`, they do not implicitly become a parent/selection pair.
+`--cwd-file`, `--chooser-file`, and `--tui-keymap` are supported TUI launch flags
+(`src/tui/cwd.rs`, `src/usage.rs`); the `cwd-file` row above exits 2 because stdin and stdout are
+piped (non-TTY), matching the `v0.3.12` golden status under piped stdio. Bare file arguments retain
+the launcher behavior; unlike `--select`, they do not implicitly become a parent/selection pair.
 
-`--help` and `-h` are launch flags: they print the usage text on stdout and exit 0. An argv that `ipc`, `--action`, `--backend` or a private worker claims first never reads them, so `flea --backend --help` still runs the backend. `-V` is only the whole command `flea -V`, which prints the version as `flea --version` does; anywhere else before `--` it is an unknown flag. In the launch arguments, a word that starts with `-` and is not a launch flag this file names is an unknown flag with status 2, never a start folder, so `flea --tui -V` and `flea -x` are refused. After `--`, every launch argument is a path, so `flea --tui -- -h` opens a folder named `-h`. `--version` takes nothing: anywhere but alone, even after `--`, it is refused with status 2. A plain word stays a path, so a folder named `help` still opens. `flea --tui` refuses `TERM=dumb` with status 2, and `NO_COLOR` set to any non-empty value draws the terminal interface without colour.
+`--help` and `-h` are launch flags: they print the usage text on stdout and exit 0. An argv that
+`ipc`, `--action`, `--backend`, or a private worker claims first never reads them, so
+`flea --backend --help` still runs the backend. `-V` is only the whole command `flea -V`, which
+prints the version as `flea --version` does; anywhere else before `--` it is an unknown flag. In
+the launch arguments, a word that starts with `-` and is not a launch flag this file names is an
+unknown flag with status 2, never a start folder, so `flea --tui -V` and `flea -x` are refused.
+After `--`, every launch argument is a path, so `flea --tui -- -h` opens a folder named `-h`.
+`--version` takes nothing: anywhere but alone, even after `--`, it is refused with status 2. A plain
+word stays a path, so a folder named `help` still opens. `flea --tui` refuses `TERM=dumb` with
+status 2, and `NO_COLOR` set to any non-empty value draws the terminal interface without color.
 
-`--backend` wins over ordinary flags; `--version` is checked first. Private thumbnail/figure workers retain their argv. Malformed private-worker shapes are included; valid figure SVG persistence is covered by the state fixture. Valid multimedia workers, clipboard ownership on a live compositor, update networking, interactive TUI input, and external updater handoff require their existing subsystem/native suites. This inventory does not claim to simulate those services.
+`--backend` wins over ordinary flags; `--version` is checked first. Private thumbnail/figure
+workers retain their argv. Malformed private-worker shapes are included; valid figure SVG
+persistence is covered by the state fixture. Valid multimedia workers, clipboard ownership on a
+live compositor, update networking, interactive TUI input, and external updater handoff require
+their existing subsystem/native suites. This inventory does not claim to simulate those services.
 
-`tests/cli-contract-mutations.sh` builds eight temporary source mutants: usage exit, backend dispatch, GUI mode, TUI pipe refusal, selection, picker reply path, open-directory exit and state stdout. Each must fail its corresponding byte comparison. No production source is edited by the mutation suite.
+`tests/cli-contract-mutations.sh` builds nine temporary source mutants: usage exit, shelf usage,
+backend dispatch, GUI mode, TUI pipe refusal, selection, picker reply path, open-directory exit,
+and state stdout. Each must fail its corresponding byte comparison. No production source is edited
+by the mutation suite.

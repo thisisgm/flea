@@ -1,9 +1,10 @@
 # Flea backend protocol
 
 One JSON object per line, newline-delimited, over the `flea --backend` child's stdin
-and stdout. No batching, no length prefix: `Quickshell.Io.Process` reads with a
-`SplitParser` on `\n`. Implemented in `src/backend/proto.rs` over the field scanner and
-escaper in `src/json.rs`, dispatched by `src/backend/run.rs`.
+and stdout. No batching, no length prefix: clients (the shipped GPUI window `flea-gui`,
+`flea --tui`, and earlier pre-0.4.0 QML clients) read one JSON line per `\n`. Implemented
+in `src/backend/proto.rs` over the field scanner and escaper in `src/json.rs`, dispatched
+by `src/backend/run.rs`.
 
 ## Invariants
 
@@ -56,7 +57,7 @@ Requests without `pickerGen` retain their existing reply format.
 
 `{"c":"list","path":"<string>","first":<uint>,"hidden":<bool>}`
 
-Example: `{"c":"list","path":"/home/gm","first":350,"hidden":false}`
+Example: `{"c":"list","path":"/home/user","first":350,"hidden":false}`
 
 Scans `path` (phase 1: names and the directory bit only), applies ordering, and
 answers a `listed` line followed immediately by a `rows` line
@@ -91,14 +92,14 @@ Optional `wantChanged`, `false` unless `true`: with it on, a `list` that re-read
 directory already listed names added plus removed rows in `changed`. Absent is off, so
 every navigation and watched re-read stays silent and pays no count.
 
-Optional `keep`, an array of full folder paths such as `["/home/gm/Music"]`: the folders the
+Optional `keep`, an array of full folder paths such as `["/home/user/Music"]`: the folders the
 client's other tabs show. Settled folder sizes (see `dirsize`) for rows of those folders, and of
 the folder this `list` lands on, outlive the new listing; every other settled size is dropped
 when it lands. Absent keeps only the listed folder's own, so an older client still reuses sizes
 across a re-read, a sort or a `hidden` change of the same folder. The TUI names every tab but the
 current one.
 
-Optional `select`, a full path such as `"/home/gm/notes.txt"`: when it names a row of the new
+Optional `select`, a full path such as `"/home/user/notes.txt"`: when it names a row of the new
 listing at index `first` or past it, the `rows` line covers the `first` rows that hold that row
 near their middle, starting at `index - first / 2` and clamped so the window ends at the last
 row, instead of `0..first`; its `start` says where. A row inside `0..first`, a name the listing
@@ -149,7 +150,7 @@ batch handoff. These checks do not make subsequent external-helper filesystem op
 atomic. Omitting `menuId` preserves the existing keyboard and protocol entry paths.
 
 `{"c":"menuaction","op":"snapshot","id":4,"rows":[0,2]}` captures the selected identities
-from the active listing. A Columns neighbour menu instead sends explicit absolute `paths` and
+from the active listing. A Columns neighbor menu instead sends explicit absolute `paths` and
 `cursorPath`, without navigating or changing that listing. Both forms accept the active `listing`
 stamp and return `count`, `modes` (complete mode bits), and `kinds`, an array of each captured item's own file
 type bits in request order, including symlinks without following them. For up to 512 items,
@@ -220,7 +221,7 @@ The walk runs under the request's own cancellation, so `close` or a newer `snaps
 read, and a remote one is answered at once. It answers a progress line every 150 ms while it walks, and none for a folder that
 finishes sooner: `{"t":"menuaction","id":4,"op":"contents","ok":true,"bytes":2104332800,"items":812,"partial":false,"done":false}`.
 The last line carries `done:true`. `partial` is true when the walk could not read a directory or one vanished, and the
-numbers are then a floor. A cancelled walk answers once with `cancelled:true` and `"done":false`. An `id` that is not the
+numbers are then a floor. A canceled walk answers once with `cancelled:true` and `"done":false`. An `id` that is not the
 captured snapshot, a selection of several items, or an item that is not a directory (a symbolic link to one is a link)
 answers `ok:false` with an `error`.
 
@@ -233,7 +234,7 @@ Every field is raw and a fact the file does not have is `""` or `0` (`[0,0]` for
 `codec_name`; the first video and the first audio stream name the file), and only for a video container by extension. The photo
 fields come from the file's own EXIF, read from the head and never decoded: a JPEG's first Exif APP1, a TIFF-based RAW (CR2, NEF,
 ARW, DNG) from its IFD0 and Exif IFD in the first MiB, and a CR3 from the CMT1, CMT2 and CMT3 boxes of its Canon `uuid` box in the
-`moov`. Text is cut to 120 characters with control characters turned to spaces. A cancelled request answers `ok:true` with
+`moov`. Text is cut to 120 characters with control characters turned to spaces. A canceled request answers `ok:true` with
 `cancelled:true` and no facts. An `id` that is not the captured snapshot, a selection of several items, or an item that is not a
 regular file answers `ok:false` with an `error`; a fifo or a device is never opened.
 
@@ -332,7 +333,7 @@ current request without changing replies to callers that omit the field.
 
 `{"c":"listpaths","paths":[<string>,...],"first":<uint>}`
 
-Example: `{"c":"listpaths","paths":["/home/gm/Pictures/a.png","/home/gm/Downloads"],"first":80}`
+Example: `{"c":"listpaths","paths":["/home/user/Pictures/a.png","/home/user/Downloads"],"first":80}`
 
 Builds a fresh listing out of the paths the client names, replacing the current one, and answers a
 `listed` line followed immediately by a `rows` line covering rows `0..first`, exactly as `list`
@@ -384,7 +385,6 @@ An invalid pattern returns its diagnostic in `error`. The client accepts only it
 latest id, query and listing generation. Initial traversal includes a matching
 current row; subsequent next/previous steps exclude it and wrap. Its state is
 separate from the live filter.
-
 
 `{"c":"filter","query":"<string>","id":<uint>}`
 
@@ -508,7 +508,7 @@ order. `sort` never emits a `rows` line on its own;
 follow it with `window` to see the reordered rows. A missing `desc` defaults to `false`.
 
 An optional `anchor` names the cursor's logical row for this re-sort as an absolute path,
-`{"c":"sort","by":"size","anchor":"/home/gm/amber"}`, and the `listed` line answers it with
+`{"c":"sort","by":"size","anchor":"/home/user/amber"}`, and the `listed` line answers it with
 `"anchor"` echoing that path and `"anchorIndex"` carrying its index in the new order, or `-1`
 when that path is not in the listing. Each reply answers only its own request's anchor, so a
 burst of re-sorts needs no shared generation count: the client moves the cursor only when the
@@ -524,7 +524,7 @@ Settings value. `mode` is not a supported sort key.
 
 `{"c":"search","path":"<string>","query":"<string>","hidden":<bool>}`
 
-Example: `{"c":"search","path":"/home/gm","query":"dwnhelp","hidden":false}`
+Example: `{"c":"search","path":"/home/user","query":"dwnhelp","hidden":false}`
 
 Walks the whole subtree under `path` and streams every entry whose path relative to `path`
 contains `query` as a case-insensitive subsequence, into a fresh listing that replaces the
@@ -711,7 +711,7 @@ fresh reads, as do remote paths, symlinks and names requiring lossy display
 conversion. Reuse changes no row fields or response-local kind indices.
 
 A query asked while the walk still runs can wait up to 150 ms after the first
-query held (`HOLD_MS` in `ui/js/Swap.js`). A newer query replaces a held one.
+query held (pre-0.4.0 reference: `HOLD_MS` in `ui/js/Swap.js`). A newer query replaces a held one.
 A walk of up to 100,000 indexed rows that lands within the hold window answers
 once from the whole index. At 100,001 indexed rows or more, the walk can answer
 early from the partial index with `walking:true` and answer again when it lands.
@@ -761,7 +761,7 @@ query caches and any pageable remainder before another answer.
 
 The backend's own writes and the open folder's existing watch retain their patch
 paths. A remote-root session uses bounded enumeration and own-write/manual
-reconciliation; it does not claim recursive notification. Closing or cancelling a
+reconciliation; it does not claim recursive notification. Closing or canceling a
 running walk stops and joins the recursive pump and closes its descriptors. A new
 scope rejects queued events carrying the old session's token.
 An unmount event from any recursively watched directory stops the whole scope's
@@ -878,7 +878,7 @@ row replaces the older one.
 Four of the answers cost no work at all and come back on the same line the request
 arrived on. A directory row, a row that is not a regular file, and a row whose MIME type no
 validated thumbnailer declares all answer immediately with an empty `file`; that is the same
-condition the `t` flag in a `rows` object reports, so a client that honours `t` never asks.
+condition the `t` flag in a `rows` object reports, so a client that honors `t` never asks.
 A row already in the shared cache at the file's current mtime answers immediately with that
 entry's path, and a row recorded as failed at that mtime answers immediately with an empty
 `file`. Only a genuine cache miss is queued, and its `thumbed` line arrives later.
@@ -887,11 +887,11 @@ The queue is bounded, and a request larger than it is still answered in full. Wh
 is full the oldest job in it is dropped to make room, and the row that job belonged to is
 answered at once with an empty `file` rather than left waiting.
 
-**What the shipped client sends.** `ui/Pane.qml` sends `thumb` only when the list settles,
-which is a 120 ms timer restarted by every scroll and by every arriving window of rows, so a
-fling issues nothing at all until it stops. One request names only rows currently visible,
-only rows whose `rows` object carried `t:true`, and only rows the client's own map does not
-already hold.
+**What the shipped client sends.** The GUI client sends `thumb` only when the list settles,
+waiting 70 ms for the first settle in a listing and 120 ms after that (restarted by every scroll
+and by every arriving window of rows), so a fling issues nothing at all until it stops. One
+request names only rows currently visible, only rows whose `rows` object carried `t:true`, and
+only rows the client's own map does not already hold.
 
 **That map has four states and only two of them are terminal.** Absent means unknown, `null`
 means asked and waiting, a non-empty string is the answer's path, and an empty string is a
@@ -899,16 +899,16 @@ real answer meaning this row has no thumbnail. The two string states are termina
 answer is recorded, an empty `file` included, and an answered row is never asked about again
 while this listing stands. The other two are not. Rows that left the viewport while still
 waiting are named in a `thumbcancel` sent immediately before the same settle's `thumb`, and a
-cancelled row drops back to absent rather than to a terminal state, because the backend
+canceled row drops back to absent rather than to a terminal state, because the backend
 forgets the job it drops and would otherwise never answer it. **A row that scrolls out while
 waiting and scrolls back is therefore asked for a second time, and that is correct.** A client
 that treats "asked once" as terminal leaves a permanently empty slot on every such row.
-`ui/js/Thumbs.js` is the shipped implementation, its `forget` is the drop back to absent, and
-`tests/js/thumbs.js` holds it under the name "a cancelled row can be asked for again".
+The client's thumbnail state tracker drops canceled entries back to absent so they are
+re-requested when they scroll back into view (originally prototyped in `ui/js/Thumbs.js`).
 
 Neither request is ever sent with an empty `rows`, because that form cancels everything.
 Opening a directory clears the client's whole map, since an index names a different file
-afterwards. See AGENTS.md "Thumbnail requests in the GUI".
+afterwards. See [Thumbnail requests in the GUI](architecture/thumbnail-requests.md#thumbnail-requests-in-the-gui).
 
 ### thumbcancel
 
@@ -917,11 +917,11 @@ afterwards. See AGENTS.md "Thumbnail requests in the GUI".
 Example: `{"c":"thumbcancel","rows":[17,140]}`
 
 Drops queued jobs for those rows. An empty or missing `rows` cancels everything queued.
-A job that a worker has already started cannot be cancelled and still answers with a
-`thumbed` line; only work still in the queue is dropped. A cancelled row is not answered,
+A job that a worker has already started cannot be canceled and still answers with a
+`thumbed` line; only work still in the queue is dropped. A canceled row is not answered,
 so a client that cancels must stop waiting for it. No response line.
 
-A cancelled row can be asked for again straight away, in either form of the request: cancelling
+A canceled row can be asked for again straight away, in either form of the request: canceling
 forgets the row as well as its job, so a later `thumb` for it queues fresh work rather than
 being deduplicated against the job that was just dropped.
 
@@ -979,7 +979,7 @@ walked. A row that is not a directory, or past the end of the listing, is skippe
 
 One persistent background worker walks one directory at a time. The event loop remains
 available for navigation while a walk runs. A list, sort or `dirsizecancel` invalidates
-unfinished size work using a generation counter. Cancelled or stale replies cannot populate
+unfinished size work using a generation counter. Canceled or stale replies cannot populate
 the current listing's cache. Cancellation and the 2000 ms deadline are checked between
 filesystem calls; a blocked filesystem call may delay further sizes but never holds up the
 navigation event loop. No replacement worker is spawned while the old one is still busy.
@@ -995,13 +995,14 @@ the folder itself moving or going, retires the size, so the next `dirsize` walks
 the path coming to name another folder, as when a folder above it is renamed, which no watch
 below sees. A directory's mtime alone would miss a write several levels down, which is why every
 level is watched. A walk that would take the backend past 8192 watched folders, counting every
-kept size's, a FUSE or network tree, or a box with no inotify is answered as before and never
+kept size's, a FUSE or network tree, or a machine with no inotify is answered as before and never
 kept. Which settled sizes survive a new listing is the `list`
 request's `keep` field.
 
-**What the shipped client sends.** `ui/List.qml` sends `dirsize` only when the list settles, the
-same 120&nbsp;ms timer `thumb` already waits on, so a fling issues nothing at all. One request
-names only the directory rows currently visible and not already known.
+**What the shipped client sends.** The GUI client (List, Dual, and Columns views) sends `dirsize`
+only when the list settles, using the same 70 ms first-settle and 120 ms subsequent-settle timing
+as `thumb`, so a fling issues nothing at all. One request names only the directory rows currently
+visible and not already known.
 
 ### dirsizecancel
 
@@ -1018,14 +1019,14 @@ An optional `listing` field names the numbering the rows were read from. A `dirs
 response line, since its rows may name other folders now. A request without `listing` always
 applies.
 
-A directory a `dirsizecancel` dropped can be asked for again straight away: cancelling forgets
+A directory a `dirsizecancel` dropped can be asked for again straight away: canceling forgets
 the row, so a later `dirsize` for it queues fresh work.
 
 ### transfer
 
 `{"c":"transfer","op":"<string>","paths":["<string>",...],"dest":"<string>"}`
 
-Example: `{"c":"transfer","op":"copy","paths":["/home/gm/a.txt","/home/gm/photos"],"dest":"/home/gm/backup"}`
+Example: `{"c":"transfer","op":"copy","paths":["/home/user/a.txt","/home/user/photos"],"dest":"/home/user/backup"}`
 
 Copies or moves each top-level path into `dest`. `op` of `"move"` moves; **anything else, including a
 missing `op`, copies**, so a malformed request can never remove a source. `paths` are absolute; `dest`
@@ -1097,7 +1098,7 @@ name (an SD card in a PCI reader, a drive behind a Thunderbolt or USB4 port, a b
 see `src/backend/removable.rs`), or its filesystem is vfat, exfat or ntfs, each file is
 fsync'd after its last write and every directory Flea created or wrote into is fsync'd before the
 transfer reports done. An rclone mount is the exception: the copy lands in rclone's cache first,
-so no fsync forces its upload and the done line names the background upload instead. Local btrfs and ext4 targets keep today's behaviour. A failed file fsync fails
+so no fsync forces its upload and the done line names the background upload instead. Local btrfs and ext4 targets keep today's behavior. A failed file fsync fails
 that item like any other copy error and journals the partial for undo. The same rule covers a
 same-directory duplicate, a redo of a copy, and a same-filesystem rename onto a durable target:
 the new files are fsync'd, and the destination directory (and the source directory for a move)
@@ -1106,12 +1107,12 @@ would lie about what happened.
 
 **A choice for names that already exist rides on two optional fields**, `collide` and `collideId`:
 
-Example: `{"c":"transfer","op":"copy","paths":["/home/gm/Desktop/screenshot.png"],"dest":"/home/gm/Pictures","collide":"replace","collideId":7}`
+Example: `{"c":"transfer","op":"copy","paths":["/home/user/Desktop/screenshot.png"],"dest":"/home/user/Pictures","collide":"replace","collideId":7}`
 
 `collide` is `"keep"`, `"replace"`, `"skip"`, `"refuse"` or `"merge"`, and `collideId` is the `id` of the
 `collisions` question it answers. A merge carries one more field, `inner`, the second card's answer
 for files that exist in both, with the same four words and no `merge` of its own.
-Example: `{"c":"transfer","op":"copy","paths":["/home/gm/trip"],"dest":"/home/gm/Pictures","collide":"merge","collideId":8,"inner":"keep"}`.
+Example: `{"c":"transfer","op":"copy","paths":["/home/user/trip"],"dest":"/home/user/Pictures","collide":"merge","collideId":8,"inner":"keep"}`.
 A missing `collide` is the transfer exactly as it was before this
 field existed, so an older client is unchanged; any word but those five refuses, so a malformed choice
 can never replace. **The choice covers only what the question listed**: an item whose source that
@@ -1154,7 +1155,7 @@ and that item is counted in `failed`, not `skipped`, because its name no longer 
 
 `{"c":"collisions","id":<uint>,"paths":["<string>",...],"dest":"<string>"}`
 
-Example: `{"c":"collisions","id":7,"paths":["/home/gm/Desktop/screenshot.png","/home/gm/Desktop/notes"],"dest":"/home/gm/Pictures"}`
+Example: `{"c":"collisions","id":7,"paths":["/home/user/Desktop/screenshot.png","/home/user/Desktop/notes"],"dest":"/home/user/Pictures"}`
 
 Asks, before a `transfer` is sent, which of the items it would name already have their name taken in
 `dest`, and answers one `collisions` line carrying the same `id`, unless a later `collisions` is sent
@@ -1162,7 +1163,7 @@ before it is done, below. `rows` may be sent instead of
 `paths` and is resolved against the listing exactly as `transfer` resolves it, and a `menuId` asks
 about that menu's captured selection instead, the one a `transfer` with that `menuId` runs on.
 
-Example: `{"c":"collisions","id":8,"menuId":31,"dest":"/home/gm/Pictures"}`
+Example: `{"c":"collisions","id":8,"menuId":31,"dest":"/home/user/Pictures"}`
 
 It is read-only and never walks a tree: one `lstat` per source, one per destination name and a resolve
 of each source's folder. That still measured 0.9 s for 100,000 local sources, and a network mount pays a
@@ -1208,7 +1209,7 @@ is asked about under the name the transfer writes, and a renamed name that meets
 
 `{"c":"mergecollisions","id":<uint>,"paths":["<string>",...],"dest":"<string>"}`
 
-Example: `{"c":"mergecollisions","id":8,"paths":["/home/gm/trip"],"dest":"/home/gm/Pictures"}`
+Example: `{"c":"mergecollisions","id":8,"paths":["/home/user/trip"],"dest":"/home/user/Pictures"}`
 
 Asks, after the first card answered `merge`, which files inside the merging folders already have
 their name taken in `dest`, and answers one `mergecollisions` line carrying the same `id`. `rows`
@@ -1224,7 +1225,7 @@ the walk, or whose item was swapped since, is refused exactly as before whatever
 
 `{"c":"pasteimage","dest":"<string>","name":"<string>"}`
 
-Example: `{"c":"pasteimage","dest":"/home/gm/Pictures","name":"Pasted image 2026-09-23 at 10.14.32.png"}`
+Example: `{"c":"pasteimage","dest":"/home/user/Pictures","name":"Pasted image 2026-09-23 at 10.14.32.png"}`
 
 Writes the clipboard's image as a named file in `dest`, the p key with no paths on the
 clipboard. The bytes never cross this wire: the backend runs `wl-paste --type image/png`
@@ -1249,10 +1250,9 @@ array. The link worker checks each source against it before any destination acti
 a missing or changed source fails without creating its link. Existing clients may
 omit `held`. Every successful link still records the existing journal step.
 
-
 `{"c":"link","op":"<string>","paths":["<string>",...],"dest":"<string>"}`
 
-Example: `{"c":"link","op":"relative","paths":["/home/gm/a.png"],"dest":"/home/gm/Pictures"}`
+Example: `{"c":"link","op":"relative","paths":["/home/user/a.png"],"dest":"/home/user/Pictures"}`
 
 Creates one link per top-level path inside `dest`. `op` of `"absolute"` stores
 the full path, `"hard"` creates a hard link, and anything else, including a
@@ -1296,10 +1296,9 @@ The optional `target` string is the selected link's held readlink value. If the
 worker reads a different value, it refuses rather than following the replacement.
 TUI replies must also match the held request id, source path and listing generation.
 
-
 `{"c":"linktarget","path":"<string>","id":<uint>}`
 
-Example: `{"c":"linktarget","path":"/home/gm/latest","id":3}`
+Example: `{"c":"linktarget","path":"/home/user/latest","id":3}`
 
 Answers one `linktarget` line,
 `{"t":"linktarget","path":"<string>","directory":"<string>","name":"<string>","id":<uint>}`,
@@ -1316,7 +1315,7 @@ line with `where` of `linktarget` and touches nothing.
 
 `{"c":"permissionsBatch","paths":["<string>",...],"modes":["<string>",...],"id":<uint>}`
 
-Example: `{"c":"permissionsBatch","paths":["/home/gm/a.txt","/home/gm/b.txt"],"modes":["600","600"],"id":7}`
+Example: `{"c":"permissionsBatch","paths":["/home/user/a.txt","/home/user/b.txt"],"modes":["600","600"],"id":7}`
 
 Changes the mode of every named path to its own target mode, each following
 the same three-or-leading-zero-four octal rule the dialog's own `apply`
@@ -1337,15 +1336,15 @@ Example: `{"c":"transfercancel","id":12}`
 
 Cancels the waiting or running job named by `id`, including a transfer, archive `extract`, or
 compression, and does nothing for a stale id. Other jobs keep running or waiting independently.
-A convert is not a jobs operation and cannot be cancelled by this request. There is no response line
+A convert is not a jobs operation and cannot be canceled by this request. There is no response line
 of its own: a transfer answers with its own `transferdone` carrying `cancelled` true, and an extract
-answers its own `archivedone` with `ok` false and an `err` of `cancelled`, including when cancelled
+answers its own `archivedone` with `ok` false and an `err` of `cancelled`, including when canceled
 before it runs.
 
 **The item in flight is stopped rather than allowed to finish, and what it had already written is
 removed: a partial file by `copy_file`, a partly-copied directory by `copy_dir`.** A cancel that waited out a multi-gigabyte copy would not be a cancel, and a half-written file
 at the destination is not a result anyone asked for. That item is reported `ok:false` with an `err` of
-`cancelled`; every item not yet started is counted in `skipped`. A cancelled extract stops and reaps
+`cancelled`; every item not yet started is counted in `skipped`. A canceled extract stops and reaps
 its sandboxed child, removes its staging directory and publishes no destination, so the same rule holds
 there without a partial tree. When the archive tool has not exited ten seconds after the cancel, its work
 folder is left in place rather than deleted under a live writer, and the `err` names that folder.
@@ -1363,7 +1362,7 @@ and its terminal `err` names it; one still running when the budget ends is aband
 
 `{"c":"flashimage","path":"<string>"}`
 
-Example: `{"c":"flashimage","path":"/home/gm/Downloads/raspios-arm64.img.xz"}`
+Example: `{"c":"flashimage","path":"/home/user/Downloads/raspios-arm64.img.xz"}`
 
 Classifies one image and answers one `flashimage` line. The kind comes from the name and is
 confirmed by magic bytes: `.iso` (ISO 9660 `CD001` at 32769), `.img` and `.raw` (anything),
@@ -1386,12 +1385,12 @@ refused row answers `"kind":""` with `unpacked` 0, `known` false and `member` em
 
 `{"c":"flashtargets","image":"<string>"}`
 
-Example: `{"c":"flashtargets","image":"/home/gm/Downloads/debian-13.iso"}`
+Example: `{"c":"flashtargets","image":"/home/user/Downloads/debian-13.iso"}`
 
 Answers one `flashtargets` line listing every eligible drive in `/sys/block` order, with
 the refusals the image causes. `image` may be empty, which is a pane opened from a drive:
 every drive then lists with no `small` refusal. Never lists a drive the safety model
-excludes; see "The image flasher" in `AGENTS.md`.
+excludes; see [The image flasher](architecture/the-image-flasher.md).
 
 `{"t":"flashtargets","drives":[{"dev":"sda","seq":<uint>,"serial":"<string>","label":"128GB","model":"General USB Flash Disk","bytes":<uint>,"volumes":["128GB"],"refused":""}]}`
 
@@ -1405,7 +1404,7 @@ names the drive's partitions. `refused` is one of `small`, `readonly`, `holdsima
 
 `{"c":"flash","id":<uint>,"image":"<string>","dev":"<string>","seq":<uint>,"serial":"<string>","bytes":<uint>}`
 
-Example: `{"c":"flash","id":31,"image":"/home/gm/Downloads/debian-13.iso","dev":"sda","seq":2,"serial":"2003007157171692","bytes":124623257600}`
+Example: `{"c":"flash","id":31,"image":"/home/user/Downloads/debian-13.iso","dev":"sda","seq":2,"serial":"2003007157171692","bytes":124623257600}`
 
 Writes the image to the drive the Flash step named and verifies it. The identity fields
 are the ones the Flash step showed when it was pressed; if any differs when the backend
@@ -1477,7 +1476,7 @@ not a bare kernel name, or a drive the flasher would not list (a system disk), a
 
 `id` is the client's request id; the `trashed` line that answers it echoes it. Omitted, it is 0.
 
-Example: `{"c":"trash","id":3,"paths":["/home/gm/old.txt"]}`
+Example: `{"c":"trash","id":3,"paths":["/home/user/old.txt"]}`
 Example: `{"c":"trash","id":4,"rows":[4,9]}`
 
 `rows` is the same alternative to `paths` that `transfer` documents above, resolved the same way.
@@ -1501,9 +1500,9 @@ There is no confirmation step anywhere in this request, because the undo journal
 
 An accepted request first flushes `{"t":"trashstarted","id":<uint>,"n":<uint>,"cancellable":false}`,
 before the worker touches the Trash or the client re-lists. `n` counts the resolved top-level paths.
-This acknowledgement lets the client draw its pending operation immediately. It is followed by the
+This acknowledgment lets the client draw its pending operation immediately. It is followed by the
 existing `trashed` outcome; journal settlement and its ordering are unchanged. Ordinary trashing does
-not poll a cancel flag, so this acknowledgement must not expose a Cancel action.
+not poll a cancel flag, so this acknowledgment must not expose a Cancel action.
 
 ### trashbrowse
 
@@ -1562,13 +1561,13 @@ re-list, so displaying progress and completion never waits for that re-list.
 
 Accepting delete supersedes earlier browser reads and confirmation checks through the browser's
 request generation. Its independent operation flag accepts cancel while the job is still queued;
-later browser reads cannot cancel the delete. A superseded check answers its ordinary cancelled error.
+later browser reads cannot cancel the delete. A superseded check answers its ordinary canceled error.
 
 ### rename
 
 `{"c":"rename","path":"<string>","to":"<string>"}`
 
-Example: `{"c":"rename","path":"/home/gm/old.txt","to":"new.txt"}`
+Example: `{"c":"rename","path":"/home/user/old.txt","to":"new.txt"}`
 
 Inline editors preserve the displayed row's optional `source` string, encoded as decimal
 `device:inode:file-type`, and send it on commit. The backend checks that identity in the rename
@@ -1610,16 +1609,16 @@ hidden name.
 Unlike the three above, this answers on the loop's own thread on a local mount: the ordinary
 case is one `renameat2`, which costs less than spawning a thread. On a remote mount it runs on its
 own worker with the single-call deadline and answers `slow` first, then its `renamed` line when the
-write lands, journalled exactly as the in-time path would journal it; see `slow`. The compatibility
+write lands, journaled exactly as the in-time path would journal it; see `slow`. The compatibility
 paths above are not one syscall, and on a remote mount they run on that worker too, so a directory
-rename on rclone or MEGA no longer holds the loop while it copies. See `AGENTS.md`, "Write operations
-and the undo journal".
+rename on rclone or MEGA no longer holds the loop while it copies. See
+[Write operations and the undo journal](architecture/write-operations-and-the-undo-journal.md).
 
 ### bulkrename
 
 {`"c":"bulkrename","paths":["<string>",...],"names":["<string>",...]`}
 
-Example: `{"c":"bulkrename","paths":["/home/gm/a.txt","/home/gm/b.txt"],"names":["b.txt","a.txt"]}`
+Example: `{"c":"bulkrename","paths":["/home/user/a.txt","/home/user/b.txt"],"names":["b.txt","a.txt"]}`
 
 Renames every named path to its bare new name in the same directory and answers one `bulkrenamed` line,
 `{"t":"bulkrenamed","ok":<uint>,"unchanged":<uint>}`. The two arrays run in parallel: `names[i]` is the new bare name for `paths[i]`. The whole batch is validated before anything moves: an empty batch, a length mismatch, a non-absolute or repeated path, paths in more than one folder, a missing source or one replaced by another item before the first move, an empty name, `.`, `..`, a name containing `/`, NUL, CR or LF, a name over 255 bytes, two new names that collide, or a destination that already exists outside the batch all refuse the whole batch with an `error` line whose `where` is `bulkrename`, and nothing on disk moves. A destination that is itself one of the batch sources is allowed: swaps and cycles move through temporary names in the same folder, so a to b and b to a works. A name equal to its own source is unchanged rather than work: it counts in `unchanged` and records nothing. The whole batch is one journal entry, so one `undo` reverses every rename it made, newest first; a failure partway journals what landed the same way, so `undo` still reverts the partial batch. Like rename it answers inline on a local mount and on a remote mount runs on its own worker with the single-call deadline, answering `slow` first and its `bulkrenamed` line when the batch lands; see `slow`.
@@ -1628,7 +1627,7 @@ Renames every named path to its bare new name in the same directory and answers 
 
 `{"c":"duplicate","path":"<string>"}`
 
-Example: `{"c":"duplicate","path":"/home/gm/photo.jpg"}`
+Example: `{"c":"duplicate","path":"/home/user/photo.jpg"}`
 
 Copies one path to a free sibling name and answers one `duplicated` line. The name walks
 `"<stem> copy<ext>"`, `"<stem> copy 2<ext>"` and so on until one is free; `Path`'s own stem and
@@ -1649,8 +1648,8 @@ meaning. Both completion lines are published together before quit can observe a 
 
 `{"c":"mkdir","path":"<string>","name":"<string>"}`
 
-Example: `{"c":"mkdir","path":"/home/gm","name":"Invoices"}`
-Example: `{"c":"mkdir","path":"/home/gm"}`
+Example: `{"c":"mkdir","path":"/home/user","name":"Invoices"}`
+Example: `{"c":"mkdir","path":"/home/user"}`
 
 Makes one empty directory inside `path` and answers one `made` line. `path` is the absolute parent: a
 relative or missing `path` is refused before any syscall, because a bare name would otherwise land in
@@ -1697,7 +1696,7 @@ lines whatever `text` says, because the newlines in a bitmap are a number nothin
 
 `{"c":"shebang","path":"<string>","id":<uint>}`
 
-Example: `{"c":"shebang","path":"/home/gm/run.sh","id":3}`
+Example: `{"c":"shebang","path":"/home/user/run.sh","id":3}`
 
 The cursor row's two-byte `#!` probe behind the Make executable menu row, for **one path the
 client named**, never a sweep: only a regular file without its owner execute bit is ever asked
@@ -1711,15 +1710,16 @@ or that cannot be read, answers `hasShebang` false rather than an error, so the 
 
 `{"c":"code","token":<uint>,"slot":"<string>","path":"<string>"|"text":"<string>","name":"<string>","lang":"<string>","first":<uint>,"count":<uint>,"raw":<bool>,"csv":"<delimiter>","record":<uint>}`
 
-Example: `{"c":"code","token":4,"slot":"look","path":"/home/gm/a.rs","first":40,"count":20}` and
+Example: `{"c":"code","token":4,"slot":"look","path":"/home/user/a.rs","first":40,"count":20}` and
 `{"c":"code","token":5,"slot":"fence:2","text":"fn main() {}","name":"x.rs","lang":"","first":1,"count":10}`
 
-The syntax-coloured lines `first` to `first + count - 1` of **one file or one text a client
+The syntax-colored lines `first` to `first + count - 1` of **one file or one text a client
 actually asked for**, never a sweep. A request holding `text` sends the bytes the client already
 holds, with `name` picking the language when `lang` is empty (a Markdown info string names it in
 its first word); without `text` the backend opens `path`, which a client never sends for a file on
-a network or phone mount. `first` counts from 1 and `count` is capped at 400 lines (the line cap,
-`lineCap` in `ui/CodeLines.qml`, which asks a longer window in parts), absent meaning the cap. `raw` true skips the colouring and answers the lines plain. Answers one `code` line on a
+a network or phone mount. `first` counts from 1 and `count` is capped at 400 lines (a longer window
+is requested in parts; pre-0.4.0 reference: `lineCap` in `ui/CodeLines.qml`), absent meaning the
+cap. `raw` true skips the coloring and answers the lines plain. Answers one `code` line on a
 thread. A newer request on the same `slot` ends the older job and the older reply is never sent,
 so a client matches the `token` of what it last sent and drops any other. At most 1,048,576 bytes
 of a file are ever read, and `bat` runs in the same read-only jail as the other helpers, on the
@@ -1745,7 +1745,7 @@ valid raw `csv` delimiter; zero is clamped to 1. A record beyond EOF returns no 
 
 `{"c":"html","token":<uint>,"slot":"<string>","path":"<absolute path>","width":<uint>,"height":<uint>,"cancel":<bool>}`
 
-Example: `{"c":"html","token":3,"slot":"look","path":"/home/gm/index.html","width":984,"height":625}`.
+Example: `{"c":"html","token":3,"slot":"look","path":"/home/user/index.html","width":984,"height":625}`.
 
 Renders the single page a client is previewing, never a listing. Width is the frame's device
 width, clamped to 1 through 4096 pixels. Optional height is the viewport's height at that width;
@@ -1773,7 +1773,7 @@ of 4096 files and 512 MiB, with a 60-second reader grace and one scan per 32 pub
 
 `{"c":"compare","token":<uint>,"a":"<string>","b":"<string>"}`
 
-Example: `{"c":"compare","token":3,"a":"/home/gm/notes-a.md","b":"/home/gm/notes-b.md"}`
+Example: `{"c":"compare","token":3,"a":"/home/user/notes-a.md","b":"/home/user/notes-b.md"}`
 
 The unified diff of two regular files a client actually named, never a sweep; `a` is the first of the
 pair in the listing's order and `b` the second. Absolute paths and readable regular files are checked
@@ -1793,15 +1793,15 @@ one it last sent and drops any other.
 
 `{"c":"pdfcopy","id":<uint>,"slot":"<string>","path":"<string>"}`
 
-Example: `{"c":"pdfcopy","id":3,"slot":"column","path":"/run/media/gm/128GB/doc.pdf"}`
+Example: `{"c":"pdfcopy","id":3,"slot":"column","path":"/run/media/user/128GB/doc.pdf"}`
 
 Fetches one PDF the preview actually opened into a session-private copy under an 8 s deadline, and
 answers one `pdfcopied` line: `{"t":"pdfcopied","id":3,"path":"<local copy>"}` on success, or
 `{"t":"pdfcopied","id":3,"err":"that file is not responding","stalled":true}` when the wait
 runs out. `err` rides only on a failure, and `stalled` only on the wait that ran out, so a client
-never reads `err` to tell the two apart. The `id` is minted by the one counter in `ui/Backend.qml`,
-so two viewers never share one; `slot` names the viewer, so a newer fetch supersedes only its own
-viewer's copy.
+never reads `err` to tell the two apart. The `id` is minted by the client's monotonic request
+counter, so two viewers never share one; `slot` names the viewer, so a newer fetch supersedes only
+its own viewer's copy.
 The copy runs beside the loop, so a dead mount costs the viewer a sentence and
 never the window; a stale reply is dropped by its `id`, the way a superseded listing's result is.
 
@@ -1809,7 +1809,7 @@ never the window; a stale reply is dropped by its `id`, the way a superseded lis
 
 `{"c":"officepdf","id":<uint>,"path":"<string>"}`
 
-Example: `{"c":"officepdf","id":4,"path":"/home/gm/Documents/report.docx"}`
+Example: `{"c":"officepdf","id":4,"path":"/home/user/Documents/report.docx"}`
 
 Converts one DOCX, ODT, XLSX, ODS, PPTX or RTF file to a cached PDF with LibreOffice and answers
 `officepdf` lines carrying the request `id`: `{"t":"officepdf","id":4,"state":"ready","path":"<cached pdf>"}`
@@ -1822,7 +1822,7 @@ convert the whole document under their own cache entry. A `converting`
 line is always followed by one `ready` or `failed` line for the same `id` once the job ends, so
 a client waits for that second line and treats `converting` as progress only. A request that
 needs no conversion answers `ready` or `failed` at once and sends no follow-up.
-`unavailable` rides on a `failed` line only when this file or this box will never convert:
+`unavailable` rides on a `failed` line only when this file or this system will never convert:
 `{"t":"officepdf","id":4,"state":"failed","err":"LibreOffice is not installed on this box.","unavailable":true}`.
 A client that reads it keeps its existing preview and does not ask again; a `failed` line without
 it (a converter error, a timeout, a request replaced by a newer one, a mount that is not
@@ -1836,7 +1836,7 @@ newest request replaces the one queued behind it, whichever request finished its
 
 `{"c":"officesheets","id":<uint>,"path":"<string>"}`
 
-Example: `{"c":"officesheets","id":5,"path":"/home/gm/Documents/budget.xlsx"}`
+Example: `{"c":"officesheets","id":5,"path":"/home/user/Documents/budget.xlsx"}`
 
 Converts one XLSX, ODS or XLS workbook to one cached CSV per sheet with LibreOffice's CSV filter
 (UTF-8, comma separated, values as the spreadsheet shows them) and answers `officesheets` lines
@@ -1921,7 +1921,7 @@ place, and is spent like any failed reversal, so the next `undo` reaches the ope
 
 **Only what an operation actually created or moved is recorded**, never a path it merely read, so an
 undo can never delete a file the operation did not put there. An operation that changed nothing records
-nothing, and a cancelled batch records only the items that succeeded. An item that failed short of a
+nothing, and a canceled batch records only the items that succeeded. An item that failed short of a
 cancel, and had already created its destination, records that partial destination too: the failure
 leaves it on disk, because removing it on a transient error would destroy data, and the journal is what
 lets `undo` remove it. A destination that already existed is never recorded, because nothing was created
@@ -1933,14 +1933,14 @@ nothing recording which half, except a `Mode` step, which is skipped with a note
 
 `{"c":"jump","id":<uint>,"ranking":<uint>,"favourites":[<string>,...],"recent":[<string>,...]}`
 
-Example: `{"c":"jump","id":3,"favourites":["/home/gm/Projects"],"recent":["/home/gm/Pictures/screenshots/shot.png"]}`
+Example: `{"c":"jump","id":3,"favourites":["/home/user/Projects"],"recent":["/home/user/Pictures/screenshots/shot.png"]}`
 
-A whole ask that follows a provisional one names it: `{"c":"jump","id":4,"ranking":3,"favourites":["/home/gm/Projects"],"recent":["/home/gm/Pictures/screenshots/shot.png"]}`.
+A whole ask that follows a provisional one names it: `{"c":"jump","id":4,"ranking":3,"favourites":["/home/user/Projects"],"recent":["/home/user/Pictures/screenshots/shot.png"]}`.
 
 The path bar's folder jump, asked **once per open of the bar**, never per keystroke: the client filters
-the answer itself as the line changes. `favourites` are Flea's own favourites in their rail order, and
-`recent` is the desktop's `recently-used.xbel` newest first, which the client reads with Qt's XML reader
-because the backend has none, and keeps until the file changes. The backend adds the third source,
+the answer itself as the line changes. `favourites` are Flea's own favorites in their rail order, and
+`recent` is the desktop's `recently-used.xbel` newest first, which the client reads because the
+backend does not parse XBEL, and keeps until the file changes. The backend adds the third source,
 zoxide's ranking, from one `zoxide query --list --all --score`, and answers one `jumped` line from a thread, because zoxide is a subprocess
 and a stat can block on a network mount. `id` is the client's own number for this open and comes back
 on the answer, so an answer to an earlier open is told apart from this one's. `ranking` is optional (absent
@@ -1969,13 +1969,13 @@ check merely slow inside its budget is run again rather than skipped.
 
 `{"c":"devs","paths":[<string>,...],"id":<uint optional>}`
 
-Example: `{"c":"devs","paths":["/","/home/gm","/home/gm/Documents"]}`
+Example: `{"c":"devs","paths":["/","/home/user","/home/user/Documents"]}`
 
 The device number of each path named, symlinks followed, so a path reached through a link names the volume the
 link points at. The device is the number `listed`'s `v` already gives for the listing itself, which is what lets
 a client compare the two without a table of mounts: a plain drop onto a path moves when its device equals the
 drag's source device and copies otherwise. The client asks **once per listing** for the ancestors of the listed
-path, the breadcrumb's drop targets, and **once per drag** for the visible folder rows of the neighbour columns,
+path, the breadcrumb's drop targets, and **once per drag** for the visible folder rows of the neighbor columns,
 whose peeked rows carry no device, and keeps the answers by path. Answers one `devs` line from a thread of its
 own, because a stat on a mount that stopped answering never returns and the loop waits on nothing. A path on a
 network or FUSE mount runs under the same 5 s bound a listing has, then the mount is marked stuck for 30 s and
@@ -1984,15 +1984,7 @@ Rail hover requests include a positive `id`, echoed in the answer, so leaving or
 
 ### clipSet
 
-`"op":"text"` uses the same queued detached owner with `paths` containing exactly
-one NUL-free text value. It offers only `text/plain;charset=utf-8`, `text/plain` and
-`UTF8_STRING`, with no file URI list, copy/cut marker or file token. It never changes
-the TUI's copied-file selection. TUI copy-as-text joins held selected paths, URIs,
-parent paths/URIs, filenames or stems with newlines. URI encoding preserves UTF-8
-bytes and escapes every byte outside the unreserved set and slash.
-
-
-`{"c":"clipSet","op":"copy"|"cut","paths":[<string>,...]}`
+`{"c":"clipSet","op":"copy"|"cut"|"text","paths":[<string>,...]}`
 
 Owns the system clipboard for those files, so another Flea window (or Nautilus, or
 Thunar) pastes what this one copied. `paths` are absolute; anything relative, holding a
@@ -2001,6 +1993,13 @@ owned. The backend makes a token, spawns a detached `flea --clip-own` holding th
 binary, writes it the payload and waits up to 2 s for its `ready`. Runs off the request
 thread, the way `clipGet` does, so an owner that never answers holds up no other request.
 Answers one `clip` line with `op` of `set`; see `clip` below.
+
+`"op":"text"` uses the same queued detached owner with `paths` containing exactly
+one NUL-free text value. It offers only `text/plain;charset=utf-8`, `text/plain` and
+`UTF8_STRING`, with no file URI list, copy/cut marker or file token. It never changes
+the TUI's copied-file selection. TUI copy-as-text joins held selected paths, URIs,
+parent paths/URIs, filenames or stems with newlines. URI encoding preserves UTF-8
+bytes and escapes every byte outside the unreserved set and slash.
 
 On X11 the detached owner sets its token before publishing CLIPBOARD. The token
 is `x11:` followed by 32 hexadecimal characters. Clients treat the entire token
@@ -2032,7 +2031,7 @@ answered with or `clipGet` read from another Flea process. A live owner started 
 this backend is withdrawn first. Otherwise, including when that owner has exited,
 the token form uses the same token check, queued-selection drain and null selection
 as `flea --clip clear`, so it can clear a selection another Flea process owns.
-`cleared:true` means a live owner was signalled or the verified clear sent the null
+`cleared:true` means a live owner was signaled or the verified clear sent the null
 selection. Both clear forms run on the clipboard mutation queue, off the request
 thread. The `cut` form is a spent cut from another application, which
 Nautilus and Thunar clear after pasting: it clears only when the current selection is
@@ -2272,7 +2271,7 @@ An unmerged record uses its worktree mode: a present conflicted path uses `M`, i
 `DU` modify/delete conflicts, while a zero worktree mode uses `D`. No per-file stat is needed.
 A coalesced index-deletion/untracked pair instead emits one `?`, as described under `gitstatus`.
 A folder square takes precedence over a simultaneous
-letter for a submodule or embedded repository. The window square is 6 px, yellow and centred
+letter for a submodule or embedded repository. The window square is 6 px, yellow and centered
 in the 14 px mark column. Resting letters use yellow, green, error and muted roles respectively,
 each at least 4.5:1; cursor-row text uses foreground. `folder` supplies the same yellow `■`
 to the TUI's one-cell column. No marks outside the viewport are requested or painted.
@@ -2313,7 +2312,7 @@ repository rewritten without pause costs at most one status a second.
 
 `{"t":"listed","n":<uint>,"read":<float>,"sort":<float>,"v":<uint>,"w":<bool>,"path":<string>}`
 
-Example: `{"t":"listed","n":100000,"read":26.400,"sort":2.500,"v":56,"w":true,"path":"/home/gm"}`
+Example: `{"t":"listed","n":100000,"read":26.400,"sort":2.500,"v":56,"w":true,"path":"/home/user"}`
 
 `n` is the row count. `read` and `sort` are milliseconds, formatted to three decimal
 places (`{:.3}`). Sent after a successful `list` and after a successful `sort`. `read` is
@@ -2332,7 +2331,7 @@ omits `w` is an older backend, and a client reads that the same as true.
 
 `path` is the directory exactly as the `list` that made this listing spelled it, byte for byte, with a
 trailing slash, a symlink or a `..` left unresolved, because a client drops any `listed` line whose
-`path` differs from the one it asked for (`ui/js/Swap.js` `onListed`).
+`path` differs from the one it asked for (pre-0.4.0 reference: `ui/js/Swap.js` `onListed`).
 
 `changed` rides only on a `list` with `wantChanged` that re-read the directory
 already listed, and on a `listpaths` that re-read the listing it already held, and names
@@ -2354,7 +2353,6 @@ a creation-time fact report null. TUI Creation
 detail displays a localized date or the localized unavailable value. Properties'
 single-item `menuaction` payload carries the same optional value as `birth`.
 
-
 `{"t":"rows","start":<uint>,"rows":[{"n":<string>,"d":<bool>,"s":<uint>,"m":<int>,"p":<uint>,"i":<string>,"t":<bool>,"k":<uint>[,"l":<string>][,"v":<uint>][,"tg":[<string>,...]][,"a":true][,"x":false]},...],"kinds":[<string>,...],"ms":<float>,"listing":<uint>}`
 
 Example:
@@ -2375,9 +2373,9 @@ mtime as a unix timestamp (`m`), a raw `st_mode` (`p`), a freedesktop icon name
 `kinds` array).
 
 **`x:false` means the reported execute bits do not establish per-file executable status.** Only those
-rows carry it; ordinary rows gain no wire bytes. The icon and executable name colour use
+rows carry it; ordinary rows gain no wire bytes. The icon and executable name color use
 the same backend decision, while `p` stays the reported mode for permission display and
-operations. A symlink's name still uses symlink colour, and a lifted name uses foreground.
+operations. A symlink's name still uses symlink color, and a lifted name uses foreground.
 
 **`l` is where a symlink points, and only a symlink row carries it.** It is the link's own bytes,
 verbatim and unresolved, so a relative target stays relative and a broken link still names where it
@@ -2421,7 +2419,7 @@ strings even at 100,000 files (a handful of file types, plus `"Folder"`), so eve
 paying one integer instead of a repeated string keeps the response small without a
 second round trip. A directory's Kind is always the literal `"Folder"`; a file's Kind
 is `src/backend/kind.rs`'s freedesktop `<comment>` for its resolved MIME type,
-canonicalised through `/usr/share/mime/aliases` the same way the thumbnailer spec
+canonicalized through `/usr/share/mime/aliases` the same way the thumbnailer spec
 lookup already is, falling back to the literal `"Data"` both for a type with no comment
 at all (`application/x-ms-dos-executable` is the one shipped example) and for a name no
 glob matched. **An icon name is an internal string and this column is a human
@@ -2437,7 +2435,7 @@ bytes. Other languages select an exact language and region, then the base langua
 then that untranslated comment.** Underscores and hyphens name the same locale;
 the roster's Chinese regions and Cyrillic Serbian also match their explicit XML
 script tags. Translated XML entities are decoded before display. 8 of the first 200
-`/usr/share/mime/*.xml` files on this box open with a translated comment before their
+`/usr/share/mime/*.xml` files on a stock Omarchy install open with a translated comment before their
 untranslated one; `application/msword.xml` is one of them, opening `xml:lang="zh-Hant-TW"`
 with its untranslated comment further down the file, after every alias and glob line. A type
 whose file carries no matching translated or untranslated comment,
@@ -2445,17 +2443,16 @@ answers `None`, which is why `Kinds::comment` returns `Option<String>` rather th
 string.
 
 An explicit `mime.markdown` catalog value overrides the localized Markdown comment
-outside English. Only Japanese supplies one: `Markdown 文書`, as HIG
-`CHANGES.md:2800` requires, correcting the installed incomplete `Markdown ` comment.
-Every other locale continues through the MIME selection and fallback above.
+outside English. Only Japanese supplies one: `Markdown 文書`, correcting the installed incomplete
+`Markdown ` comment. Every other locale continues through the MIME selection and fallback above.
 
 **No wording in that file is a property of the format, and nothing may assert one.** Every
 `/usr/share/mime/<type>.xml` is generated by `update-mime-database` from the files in
 `/usr/share/mime/packages/`, and no package owns the generated file, so the untranslated
-string is whatever the applications installed on the box supply. `application/msword` reads
+string is whatever the installed applications supply. `application/msword` reads
 `Word document` from `shared-mime-info`'s own `freedesktop.org.xml` and `Microsoft Word
-Document` from `libreoffice-fresh`'s `libreoffice.xml`, which outranks it; a box with
-LibreOffice and a box without therefore disagree on the same distribution and the same
+Document` from `libreoffice-fresh`'s `libreoffice.xml`, which outranks it; a system with
+LibreOffice and a system without therefore disagree on the same distribution and the same
 `shared-mime-info` version. Issue 1 was a test asserting the second string. The parser is
 tested against a fixture and the live database is asserted only for shape: reachable, ASCII,
 and free of markup.
@@ -2477,7 +2474,7 @@ directory reports `d:false`, because `d` is what the client navigates on, and `i
 because that is what the row looks like. Only symlink rows pay for it, through one extra stat
 inside the window the client asked for. **An `application/*` type with no `generic-icons` entry
 resolves by the row's own execute bit**, not by its class: 190 of the 613 such types in
-`globs2` have no entry on this box, so the execute bits in `p` decide between
+`globs2` have no entry on a stock Omarchy install, so the execute bits in `p` decide between
 `application-x-executable` and `application-x-generic`. Both counts move with the installed
 applications, the same merge described above: a root built from `freedesktop.org.xml` alone
 gives 138 of 552. Without that rule every one of the 190 drew as a program, which is
@@ -2486,7 +2483,7 @@ how a `.pem` came to look executable.
 `t` is true only when a validated thumbnailer declares the row's MIME type or an alias
 of it. The backend resolves the row's name to a MIME type the same way it resolves the
 icon, then looks that type up in the thumbnailer specs read from the freedesktop search
-path, whose declarations and queries are both canonicalised through
+path, whose declarations and queries are both canonicalized through
 `/usr/share/mime/aliases`, so either side of an alias pair matches. A spec whose
 program is not a runnable executable is dropped when the table is built, so `t` is
 false for a declared type with no working thumbnailer. `t` also reads the file type out of the
@@ -2533,7 +2530,7 @@ written, so a client holding a window from before it has stale indices and re-re
 
 `{"t":"thumbed","row":<uint>,"file":"<string>","ms":<float>}`
 
-Example: `{"t":"thumbed","row":2,"file":"/home/gm/.cache/thumbnails/large/b98fa4082faa4a9cbb9728c94831a4b5.png","ms":75.823}`
+Example: `{"t":"thumbed","row":2,"file":"/home/user/.cache/thumbnails/large/b98fa4082faa4a9cbb9728c94831a4b5.png","ms":75.823}`
 
 Answers one row of one `thumb` request. `row` is the index that was asked for. `file` is
 the absolute path of the PNG in the shared thumbnail cache, JSON-escaped like every other
@@ -2546,7 +2543,7 @@ row that will not arrive. Every reason a row cannot be thumbnailed reads the sam
 wire: a directory, a file that is not a regular file, no thumbnailer for the type, a recorded
 failure, a thumbnailer that failed, hung, or exited successfully having written nothing, or a
 shutdown that cut the job short. A client that asked for a row
-therefore gets exactly one `thumbed` line for it, unless it cancelled the row itself or
+therefore gets exactly one `thumbed` line for it, unless it canceled the row itself or
 replaced the listing under it.
 
 **A result for a superseded listing is dropped, never reported against the current one.**
@@ -2571,7 +2568,7 @@ own small size rather than their target's), and `ms` is the walk's own wall-cloc
 target's own directory entry counts too, matching what `du -s` reports for the directory itself.
 
 **`partial` is true when the 2000&nbsp;ms deadline cut the walk short, or a subtree inside it
-answered permission denied.** Either way `bytes` is a floor, honestly labelled, never a wrong
+answered permission denied.** Either way `bytes` is a floor, honestly labeled, never a wrong
 exact number: everything the walk actually saw before it had to stop is still counted. The
 shipped client renders a partial answer with a leading `>`.
 
@@ -2633,7 +2630,7 @@ existing `archivedone` terminal line remains unchanged for archive clients.
 
 `{"t":"meta","row":<uint>,"w":<uint>,"h":<uint>,"orient":<uint>,"ms":<uint>,"rate":<uint>,"entries":<uint>,"unpacked":<uint>,"afailed":<bool>,"names":[{"n":"<string>","d":<bool>},...],"lines":<uint>,"partial":<bool>,"lfailed":<bool>,"frames":<uint>,"photo":<object|null>,"target":"<string>","targetdir":<bool>,"raw":{"file":"<string>","w":<uint>,"h":<uint>,"orient":<uint>}|null,"owner":"<string>"}`
 
-Example: `{"t":"meta","row":4,"w":0,"h":0,"orient":1,"ms":0,"rate":0,"entries":214,"unpacked":3400,"afailed":false,"names":[{"n":"ui","d":true}],"lines":0,"partial":false,"lfailed":false,"frames":0,"photo":null,"target":"","targetdir":false,"raw":null,"owner":"gm"}`
+Example: `{"t":"meta","row":4,"w":0,"h":0,"orient":1,"ms":0,"rate":0,"entries":214,"unpacked":3400,"afailed":false,"names":[{"n":"ui","d":true}],"lines":0,"partial":false,"lfailed":false,"frames":0,"photo":null,"target":"","targetdir":false,"raw":null,"owner":"user"}`
 
 Every field a row did not ask for is zero, false or empty. `w` and `h` are pixels, read from the
 file's own header, as stored and before any turn. `ms` and `rate` come from the probe. `lines` is a
@@ -2643,15 +2640,16 @@ newline count with `partial` true when it stopped at its 1 MiB budget, so the co
 
 `orient` is the EXIF orientation, 1 to 8, from the same read of the same open. The walk that finds a
 JPEG's frame header reads the head of its first `Exif` APP1 on the way past. It is 1 for every file that
-names none, every non-JPEG included. Orientations 5 to 8 swap the sides, and the Columns frame and Quick
-Look ask Qt for their decode size turned the same way, because Qt fits its decode before it turns.
+names none, every non-JPEG included. Orientations 5 to 8 swap the sides (pre-0.4.0 reference: the
+old QML Columns frame and Quick Look asked Qt for their decode size turned the same way, because Qt
+fitted its decode before rotating).
 
 `entries` and `unpacked` are **exact totals whenever they are non-zero**, because the index is
 streamed and counting all of it costs no memory. `names` is capped at the first `ARCHIVE_NAME_CAP`
 entries, which is the only part that is bounded: the tile lists those and states the difference as
 its own "+ N more" line.
 
-`lfailed` is true when the row produced no count at all, which on this box
+`lfailed` is true when the row produced no count at all, which in practice
 means permission denied, a row that is not a regular file, or a row that vanished between the
 listing and the request. **Nothing but a regular file is ever read here or for `w` and `h`**: a
 `stat` refuses every other kind before any open, so a FIFO that `stat` sees is never opened at all
@@ -2697,7 +2695,7 @@ no local account carries answers the empty string, never the number dressed as a
 
 `{"t":"owner","row":<uint>,"token":<uint>,"owner":"<string>","retry":<bool>}`
 
-Example: `{"t":"owner","row":7,"token":91,"owner":"gm","retry":false}`
+Example: `{"t":"owner","row":7,"token":91,"owner":"user","retry":false}`
 
 The answer to one `{"c":"owner","row":<uint>,"token":<uint>}` request, which the TUI's Owner detail
 column sends for one drawn row at a time, echoing its `row` and `token`. `owner` reads as `meta.owner`
@@ -2713,7 +2711,7 @@ TUI keeps every `retry:false` answer, empty ones included, until its rows change
 
 `{"t":"shebang","path":"<string>","hasShebang":<bool>,"id":<uint>}`
 
-Example: `{"t":"shebang","path":"/home/gm/run.sh","hasShebang":true,"id":3}`
+Example: `{"t":"shebang","path":"/home/user/run.sh","hasShebang":true,"id":3}`
 
 The answer to one `shebang` request, carrying its `id` back. `hasShebang` is true only when the
 path opened as a regular file and its first two bytes were `#!`; anything else, a directory, a
@@ -2730,7 +2728,7 @@ Example: `{"t":"code","token":4,"slot":"look","state":"styled","first":1,"total"
 The answer to one `code` request, echoing its `token` and `slot`. `first` is the actual first
 line returned: normally the asked line, or the record start for a raw `csv` table request.
 `state` is `styled`
-(`bat` coloured the lines), `plain` (the lines are the file's own text, every role 0: a line over
+(`bat` colored the lines), `plain` (the lines are the file's own text, every role 0: a line over
 5,000 bytes, or no `bat` on the host), `binary` (a NUL in the first 1,024 bytes), `large` (over
 1,048,576 bytes) or `failed` (unreadable, or `bat` refused it); the last three carry no lines.
 `total` is the line count of the whole text. Each entry of `lines` is one line as a flat run list,
@@ -2741,7 +2739,7 @@ also carries `records`, the whole file's record count including its header, and 
 the ordinal of the first returned record. An unterminated quote at EOF still counts as one
 record. An empty file has zero records; an empty reply beyond EOF has the requested record
 ordinal, or the next ordinal after the file for a physical-line ask. Every other reader's
-reply omits these two fields. The roles are the foreground (0) and bat's ANSI colours
+reply omits these two fields. The roles are the foreground (0) and bat's ANSI colors
 31 to 36 in order: red, green, yellow, blue, magenta, cyan. A one-line `.json` file is formatted
 with `jq` first, so its `total` and lines are those of the formatted text.
 
@@ -2835,7 +2833,6 @@ is the watcher's line and carries no `ok`: it reports the selection as files, wi
 same fields as `get`, and a failed watch reports `none` with an `error` sentence.
 A selection event supersedes any exit read begun before it, while an exit read begun after that event invalidates its pending watcher bytes only if it reports, with both guards ordered by sequences under the emitter lock.
 
-
 ### transferprogress
 
 `{"t":"transferprogress","id":<uint>,"index":<uint>,"name":"<string>","bytes":<uint>,"total":<uint>[,"phase":"writing"]}`
@@ -2851,7 +2848,7 @@ was written 2002 times; the throttle cuts the progress lines from 1000 to 2 and 
 that sends no line of its own is correct and not a missing message.
 
 **Bytes ride on the next line, never get lost.** A client counts an item's bytes from the last sample it
-saw for that item (`ui/js/Transfer.js` `itemDone`), so the bytes of items that sent no line go out once, ahead
+saw for that item (pre-0.4.0 reference: `ui/js/Transfer.js` `itemDone`), so the bytes of items that sent no line go out once, ahead
 of the next item's first line: a sample with `total` 0 under the `index` and `name` of the last item to end,
 which the client has already closed, so it joins the running sum and moves nothing on the card. The next item
 then sends its own `bytes` and `total`, so a large file keeps its size on every line. A closing sample of the
@@ -2869,7 +2866,7 @@ the drive confirms them, so the rate is the drive's real rate.
 
 **The final phase rides one more of these lines.** After the last file, the transfer emits
 `{"t":"transferprogress","id":<uint>,"index":0,"name":"","bytes":0,"total":0,"scanned":0,"phase":"writing","drive":"<string>"}`
-while it fsyncs every directory it created or wrote into. Cancel is not honoured there because
+while it fsyncs every directory it created or wrote into. Cancel is not honored there because
 every file is already complete. `drive` is the destination's own name, so the card's headline
 names where the flush is going without guessing from timing. Older clients ignore the fields
 they never asked for.
@@ -2901,7 +2898,7 @@ Example: `{"t":"transferdone","id":13,"ok":0,"failed":1,"skipped":0,"cancelled":
 
 The whole operation's terminal line. `skipped` counts the items the transfer did not start by design:
 those a cancel reached before they started, the colliding items a `collide` of `skip` left in place,
-and an item a `collide` move would have put back where it already is. A cancelled `replace` whose
+and an item a `collide` move would have put back where it already is. A canceled `replace` whose
 put-back failed is counted in `failed` instead, see `transfer`. `cancelled` is true when a
 `transfercancel`, a `quit` or stdin closing ended it early. `durable` is true only when the
 destination needed durability and every flush succeeded, so the UI can say "written to the drive";
@@ -2958,7 +2955,7 @@ The helper's eject verdict: `busy` keeps the rail's shipped "still mounted" sent
 
 `{"t":"trashed","id":<uint>,"ok":<uint>,"failed":<uint>,"moved":[<string>,...]}`
 
-Example: `{"t":"trashed","id":3,"ok":1,"failed":0,"moved":["/home/gm/old.txt"]}`
+Example: `{"t":"trashed","id":3,"ok":1,"failed":0,"moved":["/home/user/old.txt"]}`
 
 `id` echoes the request. `moved` names the original paths that went, so a client records an undo step for only those. Counts, plus the batch's own reason when anything failed: `{"t":"trashed","id":3,"ok":0,"failed":1,"err":"<string>","moved":[]}`.
 Unlike `transferitem` there is no per-path error text, because trash is one `gio` call for
@@ -2992,14 +2989,14 @@ pending slow write answers `an operation is already running` and journals nothin
 `redo` answer the same while any slow write is pending, naming its path. The late reply clears
 only its own pending entry. There is still no cancel id and no progress for the running write.
 The write's own reply follows whenever it lands: the same `renamed`, `made`, `bulkrenamed` or `settagged` line the
-in-time path writes, or the same `error` line if the write failed, journalled exactly once either
+in-time path writes, or the same `error` line if the write failed, journaled exactly once either
 way, so one `undo` reverses it.
 
 ### renamed
 
 `{"t":"renamed","ok":<bool>,"path":"<string>"}`
 
-Example: `{"t":"renamed","ok":true,"path":"/home/gm/new.txt"}`
+Example: `{"t":"renamed","ok":true,"path":"/home/user/new.txt"}`
 
 `path` is the full path the file now has. A refusal is an `error` line instead, never this line with
 `ok` false.
@@ -3008,7 +3005,7 @@ Example: `{"t":"renamed","ok":true,"path":"/home/gm/new.txt"}`
 
 `{"t":"duplicated","ok":<bool>,"path":"<string>"}`
 
-Example: `{"t":"duplicated","ok":true,"path":"/home/gm/photo copy.jpg"}`
+Example: `{"t":"duplicated","ok":true,"path":"/home/user/photo copy.jpg"}`
 
 `path` is the sibling that was written. A failure is an `error` line with `where` of `duplicate`, and a
 copy that failed partway leaves its partial sibling in place and journals it, so an `undo` removes it.
@@ -3017,7 +3014,7 @@ copy that failed partway leaves its partial sibling in place and journals it, so
 
 `{"t":"made","ok":<bool>,"path":"<string>"}`
 
-Example: `{"t":"made","ok":true,"path":"/home/gm/New Folder"}`
+Example: `{"t":"made","ok":true,"path":"/home/user/New Folder"}`
 
 `path` is the full path of the directory that now exists, the chosen default included when the request
 sent no `name`, which is what lets a client re-list with that row under the cursor and open its rename
@@ -3039,12 +3036,12 @@ pre-existing folder is still there. A move merge journals `move`, so its redo re
 
 `{"t":"jumped","id":<uint>,"favourites":[<string>,...],"zoxide":[<string>,...],"recent":[<string>,...],"frecency":{<string>:<float>,...},"ms":<float>}`
 
-Example: `{"t":"jumped","id":3,"favourites":["/home/gm/Projects"],"zoxide":["/home/gm/Documents"],"recent":["/home/gm/Pictures/screenshots"],"frecency":{"/home/gm/Documents":80},"ms":4.210}`
+Example: `{"t":"jumped","id":3,"favourites":["/home/user/Projects"],"zoxide":["/home/user/Documents"],"recent":["/home/user/Pictures/screenshots"],"frecency":{"/home/user/Documents":80},"ms":4.210}`
 
 The answer to one `jump`: the folders of each source that exist now, each source in its own order.
-A favourite or a zoxide row must itself be a directory; a recent entry stands for the folder it sits in,
-unless it is a folder itself. A folder appears once, in the first source that names it, so a favourite
-zoxide also ranks is drawn as the favourite. `frecency` is zoxide's score for every folder answered that
+A favorite or a zoxide row must itself be a directory; a recent entry stands for the folder it sits in,
+unless it is a folder itself. A folder appears once, in the first source that names it, so a favorite
+zoxide also ranks is drawn as the favorite. `frecency` is zoxide's score for every folder answered that
 zoxide ranks, whichever source draws it, and the client ranks the one list by it after the match itself.
 Anything that is not an absolute path is dropped, and so is a score that is not a finite number. `ms` is
 the whole answer's time, zoxide and the existence checks together.
@@ -3053,7 +3050,7 @@ the whole answer's time, zoxide and the existence checks together.
 
 `{"t":"devs","devs":{<string>:<uint>,...},"id":<uint optional>}`
 
-Example: `{"t":"devs","devs":{"/":66305,"/home":66306,"/home/gm/gone":0}}`
+Example: `{"t":"devs","devs":{"/":66305,"/home":66306,"/home/user/gone":0}}`
 
 The answer to one `devs`: each asked path once, in the order asked, with its device number. A path that cannot
 be read, a missing one, an empty one, a relative one (it would name the backend's own directory, which the client
@@ -3066,7 +3063,7 @@ continue to fill the breadcrumb and column device map, while tagged hover answer
 
 `{"t":"changed","path":"<string>"}`
 
-Example: `{"t":"changed","path":"/home/gm/Downloads"}`
+Example: `{"t":"changed","path":"/home/user/Downloads"}`
 
 **The one line no request asks for.** Every other response answers a request; this one says the
 directory the current listing came from is no longer what `list` answered with, because another
@@ -3112,7 +3109,7 @@ being rewritten costs one `changed` line per 100 ms rather than one per file. An
 drops in that window costs nothing, because every event in a burst says the same thing to a client
 that re-reads the whole directory anyway.
 
-`--backend` on a box whose inotify instance limit is exhausted prints one sentence to stderr at
+`--backend` on a machine whose inotify instance limit is exhausted prints one sentence to stderr at
 startup and then never sends this line, and a `list` whose directory the kernel refuses a watch on
 (`max_user_watches`, most often) prints one naming that directory; every other request answers
 exactly as before. A client must therefore treat a live listing as an improvement it may not get,
@@ -3125,7 +3122,7 @@ exactly the way it was before this line existed.
 
 `{"t":"gone","path":"<string>","parent":"<string>"}`
 
-Example: `{"t":"gone","path":"/home/gm/parent/open-me","parent":"/home/gm"}`
+Example: `{"t":"gone","path":"/home/user/parent/open-me","parent":"/home/user"}`
 
 **The listed directory, or a directory above it, was deleted or moved away.** `path` is the listed
 directory and `parent` the nearest directory above it that still exists; the directory that went is
@@ -3260,7 +3257,7 @@ draws as a sentence with no permission string under it. It exists because a type
 
 `flea --prewarm <path> <first> <dest>` writes exactly a `listed` line then a `rows`
 line, the same two lines `--backend` would print for an equivalent `list`, to `dest`
-instead of stdout. See `AGENTS.md`, "Prewarm".
+instead of stdout. See [Prewarm](architecture/prewarm.md).
 
 `--prewarm` exits 0 if and only if `dest` holds a complete listing of `path`; on
 failure it writes an error line to stderr, exits non-zero, leaves no temp file, and
@@ -3269,9 +3266,12 @@ file.
 
 ## Undocumented requests
 
-`peek`, `paths`, `archive`, `convert` and `formats` are on the wire and are not documented
-here yet. `tools/flea-acceptance` derives its checklist from this file, so each one is a gap in that
-battery until its section is written.
+`peek`, `paths`, `archive`, `convert`, `formats`, and several newer commands (`outline`, `nearby`,
+`networkaddress`, `permissions`, `picker`, `localsend`, `trashthumb`, `trashthumbcancel`, `newfile`,
+`redo`, `fontlook`, `model3d`) are on the wire without dedicated `###` request sections here yet
+(see `src/backend/protoparse.rs` for the complete request dispatch table). `tools/flea-acceptance`
+derives its checklist from this file, so each one is a gap in that battery until its section is
+written.
 
 The `formats` and `archive` parts of that set are named here exactly, because they changed. A `formats` reply's `extract`
 object carries one bit per extension class: `{"archive":<bool>,"sevenZip":<bool>,"zip":<bool>}`, where
@@ -3346,9 +3346,9 @@ uses, so a column can tell an unreadable directory from an empty one instead of 
 empty state. A `peeked` line that succeeded carries neither field, whatever `n` is.
 
 More `peek` fields are worth naming for the same reason. Every `peeked` line, failed or not,
-echoes the `hidden`, `hiddenLast` and `first` its request carried, because three clients read this wire at once: `ui/ColumnsArea.qml`
-peeks the pane's ancestors with the listing's own flags and the pane's window size, `ui/NetworkMounts.qml` peeks with a first of 1 or of 512,
-and the path bar's Tab peeks with whatever the typed leaf asks for. The repair legs ask 512 and the folder check asks 1. `path` alone cannot tell one client's reply from another's, and `path`
+echoes the `hidden`, `hiddenLast` and `first` its request carried, because three callers read this wire at once: the Columns view
+peeks the pane's ancestors with the listing's own flags and the pane's window size, network-mount inspection peeks with a first of 1 or of 512,
+and the path bar's Tab peeks with whatever the typed leaf asks for. The repair legs ask 512 and the folder check asks 1. `path` alone cannot tell one caller's reply from another's, and `path`
 plus `hidden` plus `hiddenLast` plus `first` can, which is all the correlation any needs: the same quad answers the same rows,
 so no request id has to be threaded through. A client that ignores the fields reads the line exactly
 as it did before. A `peeked` line echoes `by` and `desc` only when its request carried `by`, so a column re-asked after its folder's remembered order changed tells a reply sorted under the old order from the one it waits for, and a request without `by` gets the line it always got. A `peek` request carries optional `hiddenLast`, `false` unless `true`: with
@@ -3367,9 +3367,9 @@ listing takes; a failed peek carries neither.
   prove a first-paint win before re-enabling a reader.
 - The pool is built when the backend starts, not when the first `thumb` arrives. That
   costs every backend process about 1.2 ms of startup and about 0.5 MB of PSS for a
-  subsystem a client may never use; see AGENTS.md "Thumbnail requests".
-- `thumbcancel` names rows, and only rows this process actually queued can be cancelled.
-  Cancelling a row that was answered from the cache, or that no thumbnailer declares, is
+  subsystem a client may never use; see [Thumbnail requests](architecture/thumbnail-requests.md).
+- `thumbcancel` names rows, and only rows this process actually queued can be canceled.
+  Canceling a row that was answered from the cache, or that no thumbnailer declares, is
   silently a no-op, because there was never a job to drop.
 - `t` is true for a symlink whose name resolves to a declared type, whatever the link points at.
   The flag reads the file type out of the row's own `p`, which for a symlink is `S_IFLNK` and says
@@ -3385,13 +3385,12 @@ listing takes; a failed peek carries neither.
 - A non-UTF8 filename arrives lossy, and the thumbnail path inherits that. Two names in one
   directory differing only in their invalid bytes collapse to the same string, so the backend
   maps one path where the client named two rows and the second row's `thumbed` line arrives
-  only at the next `list`, `sort` or shutdown. See AGENTS.md "Deliberate corners".
+  only at the next `list`, `sort` or shutdown. See [Deliberate corners](architecture/deliberate-corners.md).
 - The `file` a `thumbed` line names is read from the shared cache, which every application on
-  the box writes, and nothing sandboxes the client that decodes it. Generation runs under
-  `bwrap`; display does not. The shipped GUI does hand this path straight to a QML `Image`, so
-  Qt's PNG decoder runs unconfined in the shell process on bytes it did not write. That is a
-  known residual risk, parked for a later plan rather than closed here. See AGENTS.md
-  "Deliberate corners".
+  the machine writes, and nothing sandboxes the client that decodes it. Generation runs under
+  `bwrap`; display does not. `flea-gui` decodes the returned PNG in-process (GPUI image decode)
+  on bytes it did not write. That is a known residual risk and remains open. See
+  [Deliberate corners](architecture/deliberate-corners.md).
 
 ## Jobs and Actions (0.4.0)
 
@@ -3423,7 +3422,7 @@ Copies, moves, compressions, and extractions are queued in arrival order per des
 
 A failure retains its position, with a failure head and its reason. `retry` preserves the row and id, requeues behind jobs already accepted, and narrows the attempt to failed items. The queued work retains each failed source's identity, including its birth time when available. Transfers check that identity before each item, actions before each invocation, and indivisible archive or send operations before their invocation. A replacement is refused and never becomes the identity of a subsequent retry. A compression or extraction is one indivisible failed operation. `dismiss` accepts only failed or done rows.
 
-A successful journalled transfer has `undo:true` only after its journal entry is published. The offer belongs to that backend's job and expires when another operation, Undo, or Redo changes the history, including in another window. The shared journal claim compares the saved history revision and exact entry under its lock; an expired offer is refused with `That job can no longer be undone.` and revoked without consuming any entry. Reversal replies use the existing `undone` or `error` events and update search indexes and tag state through the same path as ordinary Undo, including paths changed before a partial failure. `undo` refuses while another job is unfinished. Compressions, extractions, sends, and arbitrary actions do not invent undo records. A done row is a completion notification and is omitted from the visible card; the backend retains it until the next job starts so its Undo remains addressable. Failed and done jobs do not contribute to `unfinished`.
+A successful journaled transfer has `undo:true` only after its journal entry is published. The offer belongs to that backend's job and expires when another operation, Undo, or Redo changes the history, including in another window. The shared journal claim compares the saved history revision and exact entry under its lock; an expired offer is refused with `That job can no longer be undone.` and revoked without consuming any entry. Reversal replies use the existing `undone` or `error` events and update search indexes and tag state through the same path as ordinary Undo, including paths changed before a partial failure. `undo` refuses while another job is unfinished. Compressions, extractions, sends, and arbitrary actions do not invent undo records. A done row is a completion notification and is omitted from the visible card; the backend retains it until the next job starts so its Undo remains addressable. Failed and done jobs do not contribute to `unfinished`.
 
 Archive workers capture source identities before their first invocation and carry them with the completion, including menu selections. Completion handling never inspects those paths to construct a failed set. Later retries retain the captured identities even when a changed source is refused. Job-offer expiry uses its own shared history revision; the generation that guards Redo publication changes only on a new operation push, so overlapping successful Undos both remain redoable when no new operation was pushed.
 
@@ -3525,7 +3524,7 @@ Inherited global copy, filter and reporting options, including quiet/verbose and
 {"t":"rclonesent","id":12,"requestId":72,"ok":true,"cancelled":false,"check":"checksum","receipt":"Sent 3 items to Uploads on gdrive","note":"","error":""}
 ```
 
-The receipt has no full stop; clients append muted ` · checked by checksum` or ` · checked by size`. A mismatch fails the job with `Send failed` and a reason naming the failed file and remote. The existing jobs Cancel kills the current process group, including descendants that ignore SIGTERM. Files already copied remain remote; a cancelled check has `check:"none"`, `note:"not checked"`, and `ok:false`. Retry keeps the id and row and resends only failed top-level items with their captured identities. It forces retransmission so a checksum failure can be repaired even when the destination retains the source size and timestamp. Retry counts describe that attempt. Dismiss uses the ordinary job contract. Sends never offer Undo.
+The receipt has no period; clients append muted ` · checked by checksum` or ` · checked by size`. A mismatch fails the job with `Send failed` and a reason naming the failed file and remote. The existing jobs Cancel kills the current process group, including descendants that ignore SIGTERM. Files already copied remain remote; a canceled check has `check:"none"`, `note:"not checked"`, and `ok:false`. Retry keeps the id and row and resends only failed top-level items with their captured identities. It forces retransmission so a checksum failure can be repaired even when the destination retains the source size and timestamp. Retry counts describe that attempt. Dismiss uses the ordinary job contract. Sends never offer Undo.
 
 ## Contents search
 
@@ -3559,7 +3558,6 @@ ambiguous identity are refused with `where:"contentsidentity"` before resolution
 An adapter must refuse external open, reveal, clipboard, drag and operation
 dispatch for these rows; it must never construct an operation path from display
 text. The shared `ui_logic_file_search` parser validates metadata for both front ends.
-This producer does not enable either adapter's contents capability.
 
 `searchcancel` and `searchclose` stop and reap the running jail, including startup.
 Their cancellation or close receipt follows cleanup and names the newest requested
@@ -3589,7 +3587,7 @@ apparently complete cap. Full matching lines within these bounds are retained.
 The worker reads at most 8 KiB per pipe iteration. A finished search ignores
 `searchcancel`; `searchclose` acknowledges its scope once. Closing retains the
 displayed snapshot and its identity guard until navigation or replacement, so
-closing cannot make an ambiguous filename operable. Failed or cancelled queries
+closing cannot make an ambiguous filename operable. Failed or canceled queries
 also preserve the previous folder's watch and any previous name-search session.
 An explicit `searchclose` closes that previous names session and walk too, before
 the contents close receipt; late names completion events then publish nothing.

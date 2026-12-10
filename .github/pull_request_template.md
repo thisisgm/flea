@@ -9,9 +9,9 @@
 ## Checks
 
 - [ ] Opened as a **Draft PR** first (24h window after CI and Greptile first report); marking Ready only after CI passes and Greptile scores **5/5**
-- [ ] Rebased cleanly on latest `main` (within the 3 open PRs per person limit)
+- [ ] Rebased cleanly on latest `main`
 - [ ] Confirmed this belongs in core rather than a plugin (`PLUGINS.md`)
 - [ ] Before and after screenshots uploaded (required for any visual or UI change)
 - [ ] Every automated review finding (Greptile) addressed and resolved by the author
-- [ ] Relevant suites pass (list exact commands and results above)
-- [ ] Tested by hand on Omarchy in every view touched
+- [ ] Relevant suites pass (list exact commands and results under Proof)
+- [ ] Tested by hand (Omarchy, or name your desktop) in every view touched

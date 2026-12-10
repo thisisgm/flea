@@ -9,7 +9,7 @@ body:
       options:
         - label: I can reproduce this on the [latest release](https://github.com/thisisgm/flea/releases/latest) or on `main`.
           required: true
-        - label: The steps below reproduce it from a fresh Flea window.
+        - label: The steps below reproduce it from a fresh Flea window or terminal session.
           required: true
         - label: I searched the open issues and this is not already reported.
           required: true
@@ -41,8 +41,8 @@ body:
   - type: textarea
     id: proof
     attributes:
-      label: Screenshot or video
-      description: Drag a capture here. Print takes a screenshot and Alt+Print records the screen. Show the whole window, and record anything that moves, flickers or takes time.
+      label: Screenshot, video, or terminal output
+      description: Drag a capture here for UI bugs (on Omarchy, Print takes a screenshot and Alt+Print records the screen; show the whole window, and record anything that moves, flickers or takes time), or paste terminal output / logs here for crashes and CLI bugs.
     validations:
       required: true
   - type: dropdown
@@ -54,7 +54,7 @@ body:
         - List view
         - Columns view
         - Grid view
-        - Two panes
+        - Dual pane
         - Quick Look
         - Search
         - Copy, move, rename or trash
@@ -63,6 +63,8 @@ body:
         - Settings
         - File chooser
         - Shelf
+        - TUI (terminal interface)
+        - Plugins
         - Other
     validations:
       required: true
@@ -80,7 +82,7 @@ body:
     id: versions
     attributes:
       label: Versions
-      description: Run `flea --version; omarchy-version; omarchy-theme-current` and paste the output.
+      description: On Omarchy, run `flea --version; omarchy-version; omarchy-theme-current` and paste the output. On other desktops, include `flea --version`, your distro, desktop or compositor, and Wayland or X11.
       render: text
     validations:
       required: true
@@ -88,5 +90,5 @@ body:
     id: logs
     attributes:
       label: Logs
-      description: For a crash, the output of `coredumpctl info` for it. For an error, Flea's lines from `journalctl --user -b` (or terminal stderr). Required unless a screen recording demonstrating the bug is attached above. Issues without reproducible steps or proof (logs or screen recording), or already fixed on `main`/latest release, are closed immediately.
+      description: Optional. For a crash, paste the output of `coredumpctl info`; for an error, paste Flea's lines from `journalctl --user -b` (or terminal stderr).
       render: text

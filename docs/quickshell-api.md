@@ -1,9 +1,13 @@
-# Quickshell API, as this box actually ships it
+# Quickshell API (archived pre-0.4.0 notes)
+
+> **Archived historical reference:** Flea moved to a native GPUI frontend (`flea-gui`) in 0.4.0 and
+> `FLEA_FRONTEND=qml` is refused. This file preserves the pre-0.4.0 Quickshell 0.3.1 API notes from
+> the original QML implementation until legacy QML cleanup completes.
 
 Quickshell 0.3.1 (Arch Linux build) ships no documentation package. The `.qmltypes` files
-under `/usr/lib/qt6/qml/Quickshell/` are the only API reference on the box, and everything
-below is copied verbatim from them. Where a name here disagrees with a plan, a comment or
-memory, this file wins, because it was read off the installed library.
+under `/usr/lib/qt6/qml/Quickshell/` are the authoritative API reference on the build machine, and
+everything below is copied verbatim from them. Where other notes or comments disagree, this file
+wins, because it was read off the installed library.
 
 Sources:
 
@@ -12,7 +16,7 @@ Sources:
 - `/usr/lib/qt6/qml/Quickshell/Io/quickshell-io.qmltypes`
 - `/usr/lib/qt6/qml/Quickshell/Io/FileView.qml` (the QML wrapper, see FileView below)
 
-## Answers this plan depends on
+## Key API details
 
 **1. `Process`.**
 
@@ -34,9 +38,9 @@ Sources:
 **3. `Quickshell.env()`** is the real spelling: `Method { name: "env"; type: "QVariant"; Parameter { name: "variable"; type: "QString" } }`
 on the `Quickshell` singleton. It takes one string and returns a QVariant.
 
-### Where Task 5's assumptions disagree with the library
+### Where initial assumptions disagreed with the library
 
-| Task 5 assumes | The `.qmltypes` say | Verdict |
+| Initial assumption | The `.qmltypes` say | Verdict |
 |---|---|---|
 | `command` | `command`, `QString` list | correct |
 | `stdout: SplitParser` | property type is `DataStreamParser*` | works, `SplitParser` derives from it, but the property is not typed `SplitParser` |
@@ -89,8 +93,8 @@ Component FloatingWindowInterface
 `import Quickshell` (not creatable on its own, exported as `Quickshell._Window/QsWindow`)
 
 Every window type in Quickshell inherits this. `itemRect` and `itemPosition` are the route
-from a `ListView` delegate to a screen coordinate, which is what Task 7's `rowCentre` needs
-given there is no accessibility tree.
+from a `ListView` delegate to a screen coordinate, which is what the pre-0.4.0 `rowCentre` helper
+needs given there is no accessibility tree.
 
 ```
 Component WindowInterface
@@ -181,8 +185,8 @@ Component Process
   Method startDetached()
 ```
 
-Three things measured on this box rather than read out of the types, because Task 5 drives
-the backend over stdin and each would have cost it a round:
+Three behaviors measured directly against the installed library rather than read out of the types,
+relevant to driving the backend over stdin:
 
 - **A `write()` issued before `started` is dropped silently.** `Process` derives from
   `PostReloadHook`, so the child is spawned after the config finishes loading:
@@ -336,7 +340,8 @@ Component qs::io::FileView
   Method setText(QString text)
 ```
 
-Names Task 4 and Task 10 asked about, all present: `path`, `blockLoading`, `watchChanges`,
+Properties and signals used by the pre-0.4.0 theme and state watchers, all present: `path`,
+`blockLoading`, `watchChanges`,
 `reload()`, `onFileChanged` (signal `fileChanged`), `onLoaded` (signal `loaded`), `text()`.
 Note that `loaded` is both a readonly bool property and a signal, so `onLoaded` binds to the
 signal and `loaded` reads the property.
@@ -440,8 +445,10 @@ Component ShellRoot
 
 `import Quickshell`
 
-Recorded because rule 2 in `AGENTS.md` forbids using it as the directory model, and the
-next reader should be able to see what was turned down rather than rediscovering it.
+Recorded because the pre-0.4.0 wording of rule 2 in `AGENTS.md` ("The QML model is an integer
+count, never a list"; now "Views render from the row count and virtualized visible slice, never a
+materialized full list") forbade using it as the directory model, and the next reader should be
+able to see what was turned down rather than rediscovering it.
 
 ```
 Component ScriptModel
