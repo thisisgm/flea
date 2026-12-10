@@ -65,15 +65,20 @@ fn claim_with(
     let pinned = checked_pins(program, "claim").map(|pins| has_pin(&pins, FLEA_DOCK_ID));
     // Keep undo provenance if the write may have landed, even when the helper reports failure.
     if matches!(pinned, Ok(false)) {
-        let _ = match previous_record {
+        let restore = match previous_record {
             Some(id) => store_record(&path, &id, Some(&replaced)),
             None => remove_record(&path),
         };
+        let error = write
+            .err()
+            .unwrap_or_else(|| format!("dock: omarchy-dock did not pin {FLEA_DOCK_ID}"));
+        return Err(match restore {
+            Ok(()) => error,
+            Err(restore_err) => format!("{error}; could not restore undo record: {restore_err}"),
+        });
     }
     write?;
-    if !pinned? {
-        return Err(format!("dock: omarchy-dock did not pin {FLEA_DOCK_ID}"));
-    }
+    pinned?;
     Ok(format!(
         "dock: {FLEA_DOCK_ID} pinned in place of {replaced}"
     ))

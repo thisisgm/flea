@@ -15,6 +15,11 @@ case "$verb:$#" in
         ;;
     pinned:*)
         printf 'write\n' >> "$root/calls"
+        if test -e "$root/block-restore"; then
+            record="$root/state/flea/default-dock.txt"
+            /bin/mv "$record" "$record.before-restore"
+            /bin/mkdir "$record"
+        fi
         test ! -e "$root/fail-write" || exit 24
         test ! -e "$root/ignore-write" || exit 0
         printf '%s\n' "$@" > "$root/pins"
@@ -279,6 +284,26 @@ fn a_failed_dock_write_restores_the_previous_record() {
     assert!(dock.claim().unwrap_err().contains("exit status: 24"));
     assert_eq!(dock.pins(), STOCK);
     assert_eq!(fs::read_to_string(dock.record()).unwrap(), record);
+}
+
+#[test]
+fn a_failed_dock_write_reports_a_failed_record_restore() {
+    let dock = Dock::new(STOCK);
+    dock.seed_record(&format!("{MARK}\norg.gnome.Nautilus\n"));
+    dock.root.file("fail-write", "");
+    dock.root.file("block-restore", "");
+
+    let error = dock.claim().unwrap_err();
+    assert_eq!(dock.pins(), STOCK);
+    assert_eq!(
+        fs::read_to_string(dock.dir().join("default-dock.txt.before-restore")).unwrap(),
+        format!("{MARK}\nfolio\n")
+    );
+    assert!(
+        error.starts_with("dock: omarchy-dock pinned could not finish (exit status: 24); could not restore undo record: "),
+        "{error}"
+    );
+    assert!(error.contains(&format!("could not replace {}", dock.record().display())));
 }
 
 #[test]
