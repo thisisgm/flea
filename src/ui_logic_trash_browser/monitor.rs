@@ -10,8 +10,19 @@ pub const QUERY: [&str; 4] = ["gio", "info", "--attributes=trash::item-count", "
 
 /// setpriv ties the helper to this UI, and the PPID check covers a death before the signal is registered.
 pub fn owned_command(ui_pid: u32, args: &[&str]) -> Vec<String> {
-    let mut command: Vec<String> = ["setpriv", "--pdeathsig", "TERM", "--", "sh", "-c", r#"[ "$PPID" = "$1" ] || exit 1; shift; exec "$@""#, "flea-trash"]
-        .iter().map(|s| s.to_string()).collect();
+    let mut command: Vec<String> = [
+        "setpriv",
+        "--pdeathsig",
+        "TERM",
+        "--",
+        "sh",
+        "-c",
+        r#"[ "$PPID" = "$1" ] || exit 1; shift; exec "$@""#,
+        "flea-trash",
+    ]
+    .iter()
+    .map(|s| s.to_string())
+    .collect();
     command.push(ui_pid.to_string());
     command.extend(args.iter().map(|s| s.to_string()));
     command
@@ -21,7 +32,8 @@ pub fn owned_command(ui_pid: u32, args: &[&str]) -> Vec<String> {
 pub fn parse_count(text: &str) -> Option<u64> {
     text.lines().find_map(|line| {
         let value = line.trim().strip_prefix("trash::item-count:")?.trim();
-        (!value.is_empty() && value.bytes().all(|b| b.is_ascii_digit())).then(|| value.parse().ok())?
+        (!value.is_empty() && value.bytes().all(|b| b.is_ascii_digit()))
+            .then(|| value.parse().ok())?
     })
 }
 
@@ -56,7 +68,10 @@ impl Count {
     /// The read's stdout once both its stream finished and the process exited.
     pub fn finished(&mut self, exit_code: i32, timed_out: bool, output: &str) -> Read {
         self.collecting = false;
-        let failed = match (exit_code == 0 && !timed_out).then(|| parse_count(output)).flatten() {
+        let failed = match (exit_code == 0 && !timed_out)
+            .then(|| parse_count(output))
+            .flatten()
+        {
             Some(count) => {
                 self.count = count;
                 self.ready = true;
