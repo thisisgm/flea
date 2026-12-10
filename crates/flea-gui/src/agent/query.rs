@@ -62,7 +62,7 @@ impl Params {
                             "text must be a string",
                         ));
                     };
-                    parsed.text = Some(text.to_owned());
+                    parsed.text = Some(sanitize_text(text));
                 }
                 "from" => {
                     let raw = super::diff::parse_u64(value).ok_or_else(|| {

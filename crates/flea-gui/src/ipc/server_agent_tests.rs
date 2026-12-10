@@ -179,6 +179,74 @@ fn pipelined_requests_keep_session_and_forward_hello_reply() {
 }
 
 #[test]
+fn engaged_disconnect_is_delivered_after_full_events_queue_drains() {
+    let (socket, peer) = UnixStream::pair().unwrap();
+    socket
+        .set_read_timeout(Some(Duration::from_secs(5)))
+        .unwrap();
+    let (requests, events) = async_channel::bounded(CLIENT_LIMIT);
+    let fillers = requests.clone();
+    let (done, finished) = mpsc::sync_channel(1);
+    let worker = thread::spawn(move || {
+        let (clients, _idle) = Clients::new();
+        let pending = ClientGuard::acquire(&clients.legacy, CLIENT_LIMIT).unwrap();
+        let result = serve(
+            peer,
+            &requests,
+            &I18n::default(),
+            &clients,
+            pending,
+            &AtomicBool::new(false),
+        );
+        done.send(result).unwrap();
+    });
+
+    let mut socket = BufReader::new(socket);
+    send(
+        &mut socket,
+        "{\"jsonrpc\":\"2.0\",\"method\":\"agent.hello\",\"id\":1}\n",
+    );
+    let call = async_io::block_on(futures_lite::future::race(
+        async { events.recv().await.ok() },
+        async {
+            async_io::Timer::after(Duration::from_secs(5)).await;
+            None
+        },
+    ));
+    let Some(Event::AgentCall(request)) = call else {
+        panic!("expected agent hello");
+    };
+    let client_id = request.client_id;
+    request.reply_from_browser_fixture();
+    let reply = rpc::read_reply(&mut socket).unwrap();
+    assert!(reply.get("result").is_some());
+
+    for _ in 0..CLIENT_LIMIT {
+        fillers.try_send(Event::Quit).unwrap();
+    }
+    assert_eq!(events.len(), 32);
+    assert!(events.is_full());
+    drop(fillers);
+    drop(socket);
+
+    // The worker cannot finish until its disconnect has a free slot.
+    let early_exit = finished.recv_timeout(Duration::from_millis(250));
+    for _ in 0..CLIENT_LIMIT {
+        assert!(matches!(events.try_recv(), Ok(Event::Quit)));
+    }
+    assert!(matches!(early_exit, Err(mpsc::RecvTimeoutError::Timeout)));
+    finished
+        .recv_timeout(Duration::from_secs(5))
+        .unwrap()
+        .unwrap();
+    assert!(matches!(
+        events.try_recv(),
+        Ok(Event::AgentDisconnect { client_id: id }) if id == client_id
+    ));
+    worker.join().unwrap();
+}
+
+#[test]
 fn malformed_and_oversized_frames_reply_and_close() {
     let server = Server::bind(&tests::root()).unwrap();
     let oversized = format!(

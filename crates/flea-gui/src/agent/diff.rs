@@ -6,7 +6,10 @@ use super::{
 use crate::visual::{number, object};
 use flea::ipc::agent_wire as rpc;
 use flea::jsondoc::{self, Json};
-use std::collections::VecDeque;
+use std::{
+    collections::VecDeque,
+    hash::{DefaultHasher, Hash, Hasher},
+};
 
 pub const MAX_RING_ENTRIES: usize = 16;
 pub const MAX_RING_BYTES: usize = 512 * 1024;
@@ -48,7 +51,19 @@ impl StoredSnapshot {
             closed_surfaces,
         }
     }
+    fn content_hash(&self) -> u64 {
+        let mut hasher = DefaultHasher::new();
+        self.surfaces.len().hash(&mut hasher);
+        for (id, value) in &self.surfaces {
+            id.hash(&mut hasher);
+            jsondoc::render_compact(value).hash(&mut hasher);
+        }
+        self.closed_surfaces.hash(&mut hasher);
+        hasher.finish()
+    }
+
     // Stored surfaces always carry the maximum row window, independent of request options.
+    // Sample input: fields.cursor=8, viewport.rows[].idx=[7,8,9], viewport.count=3, row_limit=1.
     pub fn project_surface(&self, id: &str, value: &Json, row_limit: usize) -> Json {
         let mut surface = value.clone();
         if let Some(Json::Obj(fields)) = field_mut(&mut surface, "fields") {
@@ -78,6 +93,7 @@ fn field_mut<'a>(object: &'a mut Json, key: &str) -> Option<&'a mut Json> {
         .map(|(_, value)| value)
 }
 
+// Sample input: fields.cursor=8, viewport.rows[].idx=[7,8,9], viewport.count=3, row_limit=1.
 fn limit_viewport(viewport: &mut Json, cursor: usize, row_limit: usize) {
     let Some(Json::Arr(rows)) = field_mut(viewport, "rows") else {
         return;
@@ -157,7 +173,7 @@ pub(crate) fn parse_u64(value: &Json) -> Option<u64> {
 pub struct AgentTracker {
     ring: VecDeque<StoredSnapshot>,
     retained_bytes: usize,
-    oversized_revision: Option<u64>,
+    oversized_revision: Option<(u64, u64)>,
 }
 
 impl AgentTracker {
@@ -182,7 +198,14 @@ impl AgentTracker {
     }
 
     pub fn record(&mut self, snapshot: &mut StoredSnapshot) {
-        if self.oversized_revision == Some(snapshot.revision) {
+        let oversized_hash = (snapshot.bytes > MAX_RING_BYTES).then(|| snapshot.content_hash());
+        if let Some((_, last_hash)) = self
+            .oversized_revision
+            .filter(|(revision, _)| *revision == snapshot.revision)
+        {
+            if oversized_hash == Some(last_hash) {
+                return;
+            }
             snapshot.revision = snapshot.revision.wrapping_add(1);
         } else if let Some(last) = self
             .ring
@@ -196,8 +219,8 @@ impl AgentTracker {
             }
             snapshot.revision = snapshot.revision.wrapping_add(1);
         }
-        if snapshot.bytes > MAX_RING_BYTES {
-            self.oversized_revision = Some(snapshot.revision);
+        if let Some(hash) = oversized_hash {
+            self.oversized_revision = Some((snapshot.revision, hash));
             return;
         }
         self.oversized_revision = None;

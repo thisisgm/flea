@@ -48,7 +48,7 @@ fn is_c0_or_c1_control(ch: char) -> bool {
 pub fn sanitize_text(input: &str) -> String {
     let mut out = String::with_capacity(input.len());
     for ch in input.chars() {
-        if is_bidi_control(ch) || matches!(ch, '\u{200b}'..='\u{200d}' | '\u{2060}' | '\u{feff}') {
+        if is_bidi_control(ch) || matches!(ch, '\u{200b}' | '\u{2060}' | '\u{feff}') {
             continue;
         }
         if matches!(ch, '\n' | '\r' | '\t' | '\u{2028}' | '\u{2029}') {

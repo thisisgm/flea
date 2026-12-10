@@ -1,4 +1,5 @@
 //! Deterministic predicate wait queue for agent.wait without polling sleeps.
+use super::redact::sanitize_text;
 use crate::visual::{number, object};
 use flea::ipc::agent_wire as rpc;
 use flea::jsondoc::Json;
@@ -74,7 +75,7 @@ impl Predicate {
             }
         }
         if let Some(ref path) = self.path_eq {
-            if state.path != *path {
+            if sanitize_text(&state.path) != sanitize_text(path) {
                 return false;
             }
         }
@@ -209,7 +210,7 @@ impl WaitState {
             ("idle", Json::Bool(idle)),
             ("listing_settled", Json::Bool(listing_settled)),
             ("settled", Json::Bool(idle && listing_settled)),
-            ("path", Json::Str(super::redact::sanitize_text(&self.path))),
+            ("path", Json::Str(sanitize_text(&self.path))),
         ])
     }
 }

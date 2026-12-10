@@ -77,13 +77,16 @@ fn redaction_hides_secrets_and_sanitizes_bidi_and_controls() {
     assert_eq!(sanitize_text(spoofed), "report_gnp.sh line2 col");
 
     assert_eq!(sanitize_text("a\u{2028}b\u{2029}c"), "a b c");
-    assert_eq!(
-        sanitize_text("a\u{200b}\u{200c}\u{200d}\u{2060}\u{feff}b"),
-        "ab"
-    );
-
     let excerpt = "a\u{202e}b\nc\x00d\tefg";
     assert_eq!(sanitize_excerpt(excerpt, 6), "ab\ncd\t");
+}
+
+#[test]
+fn single_line_sanitization_preserves_filename_joiners() {
+    assert_eq!(
+        sanitize_text("a\u{200b}\u{200c}b\u{200d}\u{2060}\u{feff}c"),
+        "a\u{200c}b\u{200d}c"
+    );
 }
 
 fn make_stored(revision: u64, path: &str, extra_pad: usize) -> StoredSnapshot {
@@ -171,6 +174,37 @@ fn diff_ring_emits_incremental_delta_evicts_on_entry_and_byte_caps_and_trims_idl
     assert!(tracker.is_empty());
     assert_eq!(tracker.retained_bytes(), 0);
     assert_eq!(tracker.capacity(), 0);
+}
+
+#[test]
+fn oversized_snapshots_advance_revision_only_when_content_changes() {
+    let mut tracker = AgentTracker::default();
+    let mut first = make_stored(7, "/srv/files/a", MAX_RING_BYTES);
+    assert!(first.bytes > MAX_RING_BYTES);
+    tracker.record(&mut first);
+    let mut same = make_stored(first.revision, "/srv/files/a", MAX_RING_BYTES);
+    tracker.record(&mut same);
+    assert_eq!(same.revision, first.revision);
+
+    let mut changed = make_stored(same.revision, "/srv/files/b", MAX_RING_BYTES);
+    tracker.record(&mut changed);
+    assert_eq!(changed.revision, same.revision + 1);
+    tracker.record(&mut changed);
+    assert_eq!(changed.revision, same.revision + 1);
+    assert!(tracker.is_empty());
+    assert_eq!(tracker.retained_bytes(), 0);
+}
+
+#[test]
+fn query_matches_sanitized_text_from_request() {
+    let params = query::Params::parse(Some(&object([(
+        "text",
+        Json::Str("re\u{202e}port\tA\u{200d}B".into()),
+    )])))
+    .unwrap();
+    let needle = params.text.as_deref();
+    assert!(query::matches_query("Report a\u{200d}b", needle));
+    assert!(!query::matches_query("Report ab", needle));
 }
 
 #[test]
@@ -294,6 +328,34 @@ fn wait_predicate_parsing_matching_timeout_and_cancel() {
         .unwrap();
     queue.cancel_client(9);
     assert!(queue.is_empty());
+}
+
+#[test]
+fn wait_path_eq_matches_sanitized_path_on_both_sides() {
+    let state = WaitState {
+        revision: 1,
+        listing_id: 1,
+        presented_frame: 1,
+        pending_requests: 0,
+        listing_busy: false,
+        path: "/srv/files/a\u{202e}b\u{200c}c\td".into(),
+        open_surfaces: Vec::new(),
+    };
+    let path = state.json();
+    let path = path.get("path").and_then(Json::as_str).unwrap();
+    assert_eq!(path, "/srv/files/ab\u{200c}c d");
+    for input in [path, "/srv/files/a\u{200b}b\u{200c}c\nd"] {
+        let predicate = Predicate {
+            path_eq: Some(input.into()),
+            ..Default::default()
+        };
+        assert!(predicate.matches(&state));
+    }
+    let other = Predicate {
+        path_eq: Some("/srv/files/abc d".into()),
+        ..Default::default()
+    };
+    assert!(!other.matches(&state));
 }
 
 #[test]
