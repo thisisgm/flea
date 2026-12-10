@@ -15,34 +15,53 @@ use crate::{
 };
 use flea::jsondoc::Json;
 use flea::ui_logic_picker_portal as logic;
-use gpui::Context;
+use gpui::{Context, Window};
 use std::time::Duration;
 
+#[cfg(test)]
+#[path = "agent_tests.rs"]
+mod tests;
+
 impl Picker {
-    pub(super) fn follow_agent_revision(&mut self, cx: &mut Context<Self>) {
-        self.agent.observe = Some(cx.observe_self(|picker, _| {
+    pub(super) fn follow_agent_revision(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let me = cx.entity();
+        self.agent.observe = Some(cx.observe_in(&me, window, |picker, _, window, cx| {
             picker.agent.bump_revision();
-            if picker.agent.has_pending_waits() {
-                let state = picker.agent_wait_state();
-                picker.agent.waits.wake_matching(&state);
-            }
+            picker.check_agent_waits(window, cx);
         }));
     }
 
-    pub(crate) fn agent_disconnect(&mut self, client_id: u64) {
-        self.agent.disconnect_client(client_id);
+    fn check_agent_waits(&mut self, window: &Window, _: &mut Context<Self>) {
+        if self.agent.has_pending_waits() {
+            let state = self.agent_wait_state(window);
+            self.agent.wake_waits(&state);
+        }
     }
 
-    pub(crate) fn agent_call(&mut self, request: AgentRequest, cx: &mut Context<Self>) {
+    pub(super) fn agent_call(
+        &mut self,
+        request: AgentRequest,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.agent.note_client(request.client_id);
-        if request.method == "agent.wait" {
-            self.handle_agent_wait(request, cx);
-            return;
+        match request.method.as_str() {
+            "agent.wait" => self.handle_agent_wait(request, window, cx),
+            _ => self.handle_agent_read(request, window, cx),
         }
+    }
+
+    fn handle_agent_read(
+        &mut self,
+        request: AgentRequest,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) {
+        let frame = presented_frame(window);
         let mut meta = agent::SyncMeta {
             role: "picker",
             revision: self.agent.revision,
-            presented_frame: 0,
+            presented_frame: frame,
         };
         let mut tracker = self.agent.tracker.take();
         let outcome = agent::dispatch_tier0_sync(
@@ -50,51 +69,60 @@ impl Picker {
             &request.method,
             request.params.as_ref(),
             &mut tracker,
-            || self.collect_agent_snapshot(),
+            || self.collect_agent_snapshot(frame),
             |params| self.execute_agent_query(params),
         );
         self.agent.tracker = tracker;
         if self.agent.revision != meta.revision {
             self.agent.revision = meta.revision;
-            if self.agent.has_pending_waits() {
-                let state = self.agent_wait_state();
-                self.agent.waits.wake_matching(&state);
-            }
+            self.check_agent_waits(window, cx);
         }
         let _ = request.answer.try_send(outcome);
     }
 
-    fn handle_agent_wait(&mut self, request: AgentRequest, cx: &mut Context<Self>) {
-        let state = self.agent_wait_state();
+    fn handle_agent_wait(
+        &mut self,
+        request: AgentRequest,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let state = self.agent_wait_state(window);
         let Some((id, timeout_ms)) = self.agent.waits.start_wait(request, &state) else {
             return;
         };
+        self.agent
+            .watch_presentation(window, cx, Self::check_agent_waits);
         let duration = Duration::from_millis(timeout_ms);
-        let timer = cx.spawn(async move |this, cx| {
+        let timer = cx.spawn_in(window, async move |this, cx| {
             cx.background_executor().timer(duration).await;
-            let _ = this.update(cx, |picker, _| {
-                let state = picker.agent_wait_state();
-                picker.agent.waits.expire(id, &state);
+            let _ = this.update_in(cx, |picker, window, _| {
+                let state = picker.agent_wait_state(window);
+                picker.agent.expire_wait(id, &state);
             });
         });
         self.agent.waits.attach_timer(id, timer);
     }
 
-    fn agent_wait_state(&self) -> WaitState {
-        let busy =
-            self.listing.state == "loading" || self.mark_request > 0 || self.save_request > 0;
+    fn agent_busy(&self) -> bool {
+        self.listing.state == "loading"
+            || self.mark_request != 0
+            || self.review_request != 0
+            || self.save_request != 0
+    }
+
+    fn agent_wait_state(&self, window: &Window) -> WaitState {
         WaitState {
             revision: self.agent.revision,
             listing_id: 0,
-            presented_frame: 0,
-            pending_requests: usize::from(busy),
+            presented_frame: presented_frame(window),
+            pending_requests: usize::from(self.agent_busy()),
             listing_busy: self.listing.state == "loading",
             path: self.listing.location.clone(),
             open_surfaces: vec!["picker"],
         }
     }
 
-    fn collect_agent_snapshot(&self) -> Collected {
+    fn collect_agent_snapshot(&self, presented_frame: u64) -> Collected {
         let listing = &self.listing;
         let state = self.accept_state();
         let (start, end) = cursor_window_bounds(
@@ -158,14 +186,13 @@ impl Picker {
             ("fields", fields),
         ]);
         let entries = vec![("picker".to_owned(), surface)];
-        let idle = listing.state != "loading" && self.mark_request == 0 && self.save_request == 0;
         let meta = SnapshotMeta {
             revision: self.agent.revision,
             listing_id: 0,
-            presented_frame: 0,
-            idle,
+            presented_frame,
+            idle: !self.agent_busy(),
         };
-        let stored = StoredSnapshot::from_parts(meta.revision, entries, Vec::new());
+        let stored = StoredSnapshot::from_parts(&meta, entries, Vec::new());
         Collected {
             meta,
             stored,
@@ -195,4 +222,10 @@ impl Picker {
         }
         query::paginate(self.agent.revision, matches, params.from, params.limit)
     }
+}
+
+fn presented_frame(window: &Window) -> u64 {
+    window
+        .presented_frames()
+        .map_or(0, |frames| frames.presented)
 }

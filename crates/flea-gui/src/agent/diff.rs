@@ -25,6 +25,7 @@ pub struct SnapshotMeta {
 #[derive(Clone, Debug)]
 pub struct StoredSnapshot {
     pub revision: u64,
+    presented_frame: u64,
     pub bytes: usize,
     pub surfaces: Vec<(String, Json)>,
     pub closed_surfaces: Vec<String>,
@@ -32,7 +33,7 @@ pub struct StoredSnapshot {
 
 impl StoredSnapshot {
     pub fn from_parts(
-        revision: u64,
+        meta: &SnapshotMeta,
         surfaces: Vec<(String, Json)>,
         closed_surfaces: Vec<String>,
     ) -> Self {
@@ -45,7 +46,8 @@ impl StoredSnapshot {
             bytes = bytes.saturating_add(id.len());
         }
         Self {
-            revision,
+            revision: meta.revision,
+            presented_frame: meta.presented_frame,
             bytes,
             surfaces,
             closed_surfaces,
@@ -69,6 +71,7 @@ impl StoredSnapshot {
         if let Some(Json::Obj(fields)) = field_mut(&mut surface, "fields") {
             if id == "window" {
                 fields.push(("revision".into(), number(self.revision)));
+                fields.push(("presented_frame".into(), number(self.presented_frame)));
             } else if let Some(cursor) = fields
                 .iter()
                 .find(|(key, _)| key == "cursor")

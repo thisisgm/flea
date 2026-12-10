@@ -162,7 +162,7 @@ pub fn collect(shell: &Shell, window: &Window, cx: &App) -> Collected {
         }
     }
     let meta = snapshot_meta(shell, window);
-    let stored = StoredSnapshot::from_parts(meta.revision, open_entries, closed_names);
+    let stored = StoredSnapshot::from_parts(&meta, open_entries, closed_names);
     Collected {
         meta,
         stored,
@@ -294,9 +294,6 @@ fn collect_all(
 
 fn collect_window(shell: &Shell, window: &Window, cx: &App, modal_blocking: bool) -> SurfaceState {
     let size = window.viewport_size();
-    let frame = shell
-        .presented_frames(window)
-        .map_or(0, |frames| frames.presented);
     let pending = shell.pending_requests();
     let focus_surface = shell.focus_view(window, cx);
     SurfaceState {
@@ -306,7 +303,6 @@ fn collect_window(shell: &Shell, window: &Window, cx: &App, modal_blocking: bool
         agent_forbidden: false,
         fields: object([
             ("pid", number(std::process::id())),
-            ("presented_frame", number(frame)),
             ("view", Json::Str(view_name(shell.view).into())),
             ("focus_side", number(shell.focus_side)),
             ("focus_surface", Json::Str(focus_surface.into())),

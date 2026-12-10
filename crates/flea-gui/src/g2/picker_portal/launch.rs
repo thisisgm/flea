@@ -7,7 +7,7 @@ use crate::ipc::server::{Event, Server};
 use crate::window::locale::{Service, Snapshot};
 use flea::ui_logic_picker_portal::{self as logic, Request};
 use gpui::{
-    px, size, App, AppContext, Context, Task, TitlebarOptions, WindowBounds, WindowHandle,
+    px, size, App, AppContext, Context, Task, TitlebarOptions, Window, WindowBounds, WindowHandle,
     WindowOptions,
 };
 use std::path::PathBuf;
@@ -86,6 +86,8 @@ pub fn open(
     cx.open_window(options, |window, cx| {
         // Set again on the live window, so every platform's toplevel carries the caller's title.
         window.set_window_title(&title);
+        // Register before the first draw so Wayland can deliver presentation feedback.
+        window.observe_frame_presented(cx, |_, _| {}).detach();
         // The picker's menus draw the active keyboard group's keycaps from the first frame.
         crate::g2::context_menus::keycaps::watch(cx);
         let picker =
@@ -155,17 +157,20 @@ pub fn follow_locale(service: &Service, cx: &mut Context<Picker>) -> Task<()> {
 pub fn serve_ipc(
     events: async_channel::Receiver<Event>,
     keep: impl Sized + 'static,
+    picker: &mut Picker,
+    window: &mut Window,
     cx: &mut Context<Picker>,
 ) -> Task<()> {
-    cx.spawn(async move |this, cx| {
+    picker.follow_agent_revision(window, cx);
+    cx.spawn_in(window, async move |this, cx| {
         let _keep = keep;
         while let Ok(event) = events.recv().await {
-            let served = this.update(cx, |picker, cx| match event {
+            let served = this.update_in(cx, |picker, window, cx| match event {
                 Event::AgentCall(request) => {
-                    picker.agent_call(request, cx);
+                    picker.agent_call(request, window, cx);
                 }
                 Event::AgentDisconnect { client_id } => {
-                    picker.agent_disconnect(client_id);
+                    picker.agent.disconnect_client(client_id);
                 }
                 Event::Call { request, answer } => {
                     let drawn = picker.drawn.clone();
@@ -276,7 +281,7 @@ fn run(
         .detach();
         match finish_opening(opener(launch, locale.clone(), cx), &locale.catalog, cx) {
             Ok(window) => {
-                let _ = window.update(cx, |picker, _, cx| {
+                let _ = window.update(cx, |picker, window, cx| {
                     picker.apply_settings(&settings, cx);
                     picker.start_places(&settings, cx);
                     picker.follow_settings(cx);
@@ -284,7 +289,7 @@ fn run(
                     picker.keep(reader);
                     if let Some(server) = server {
                         let events = server.events.clone();
-                        let served = serve_ipc(events, server, cx);
+                        let served = serve_ipc(events, server, picker, window, cx);
                         picker.keep(served);
                     }
                 });

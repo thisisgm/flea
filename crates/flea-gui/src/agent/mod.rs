@@ -11,6 +11,8 @@ pub(crate) mod wait;
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+pub(crate) use tests::{presentation, request_presentation};
 
 #[cfg(test)]
 mod shell_tests;
@@ -24,6 +26,8 @@ use flea::ipc::agent_wire as rpc;
 use flea::jsondoc::Json;
 use gpui::{Context, Subscription, Window};
 use std::time::Duration;
+
+const REVISION_WAIT_REFRESH: Duration = Duration::from_millis(50);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tier {
@@ -97,9 +101,7 @@ impl AgentState {
 
     pub fn disconnect_client(&mut self, client_id: u64) {
         self.waits.cancel_client(client_id);
-        if self.waits.is_empty() {
-            self.presented_watch = None;
-        }
+        self.stop_watching_if_idle();
         self.active_clients.retain(|&id| id != client_id);
         if self.active_clients.is_empty() {
             self.trim_idle();
@@ -122,6 +124,36 @@ impl AgentState {
 
     pub fn has_pending_waits(&self) -> bool {
         !self.waits.is_empty()
+    }
+
+    pub fn watch_presentation<V: 'static>(
+        &mut self,
+        window: &mut Window,
+        cx: &Context<V>,
+        check: impl Fn(&mut V, &Window, &mut Context<V>) + 'static,
+    ) {
+        if self.presented_watch.is_none() {
+            let weak = cx.entity().downgrade();
+            self.presented_watch = Some(window.observe_frame_presented(cx, move |window, cx| {
+                let _ = weak.update(cx, |view, cx| check(view, window, cx));
+            }));
+        }
+    }
+
+    pub fn wake_waits(&mut self, state: &wait::WaitState) {
+        self.waits.wake_matching(state);
+        self.stop_watching_if_idle();
+    }
+
+    pub fn expire_wait(&mut self, id: u64, state: &wait::WaitState) {
+        self.waits.expire(id, state);
+        self.stop_watching_if_idle();
+    }
+
+    fn stop_watching_if_idle(&mut self) {
+        if !self.has_pending_waits() {
+            self.presented_watch = None;
+        }
     }
 }
 
@@ -227,16 +259,24 @@ impl Shell {
         self.agent_frame_presented(window, cx);
     }
 
-    pub(crate) fn agent_frame_presented(&mut self, window: &Window, cx: &mut Context<Self>) {
+    fn agent_frame_presented(&mut self, window: &Window, cx: &mut Context<Self>) {
         if !self.agent.has_pending_waits() {
-            self.agent.presented_watch = None;
             return;
         }
-        let state = snapshot::wait_state(self, window, cx);
-        self.agent.waits.wake_matching(&state);
-        if !self.agent.has_pending_waits() {
-            self.agent.presented_watch = None;
+        if self.agent.waits.watches_revision() {
+            self.refresh_agent_revision(window, cx);
         }
+        let state = snapshot::wait_state(self, window, cx);
+        self.agent.wake_waits(&state);
+    }
+
+    fn refresh_agent_revision(&mut self, window: &Window, cx: &Context<Self>) {
+        let mut stored = snapshot::collect(self, window, cx).stored;
+        self.agent
+            .tracker
+            .get_or_insert_with(diff::AgentTracker::default)
+            .record(&mut stored);
+        self.agent.revision = stored.revision;
     }
 
     pub(crate) fn agent_disconnect(&mut self, client_id: u64) {
@@ -285,29 +325,41 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.refresh_agent_revision(window, cx);
         let state = snapshot::wait_state(self, window, cx);
+        self.agent.wake_waits(&state);
         let Some((id, timeout_ms)) = self.agent.waits.start_wait(request, &state) else {
             return;
         };
-        if self.agent.presented_watch.is_none() {
-            let weak = cx.entity().downgrade();
-            self.agent.presented_watch =
-                Some(window.observe_frame_presented(cx, move |window, cx| {
-                    let _ = weak.update(cx, |shell, cx| shell.agent_frame_presented(window, cx));
-                }));
-        }
+        self.agent
+            .watch_presentation(window, cx, Self::agent_frame_presented);
         let duration = Duration::from_millis(timeout_ms);
+        // Without presentation feedback, recheck mounted children on the wait timer.
+        let interval = if window.presented_frames().is_none() && self.agent.waits.watches_revision()
+        {
+            REVISION_WAIT_REFRESH
+        } else {
+            duration
+        };
         let timer = cx.spawn_in(window, async move |this, cx| {
-            cx.background_executor().timer(duration).await;
-            let _ = cx.update(|window, cx| {
-                this.update(cx, |shell, cx| {
-                    let state = snapshot::wait_state(shell, window, cx);
-                    shell.agent.waits.expire(id, &state);
-                    if !shell.agent.has_pending_waits() {
-                        shell.agent.presented_watch = None;
+            let deadline = cx.background_executor().now() + duration;
+            loop {
+                let remaining = deadline.saturating_duration_since(cx.background_executor().now());
+                cx.background_executor()
+                    .timer(remaining.min(interval))
+                    .await;
+                let expired = cx.background_executor().now() >= deadline;
+                let result = this.update_in(cx, |shell, window, cx| {
+                    shell.agent_frame_presented(window, cx);
+                    if expired {
+                        let state = snapshot::wait_state(shell, window, cx);
+                        shell.agent.expire_wait(id, &state);
                     }
-                })
-            });
+                });
+                if expired || result.is_err() {
+                    break;
+                }
+            }
         });
         self.agent.waits.attach_timer(id, timer);
     }

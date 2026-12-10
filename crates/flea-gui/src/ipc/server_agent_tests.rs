@@ -332,3 +332,46 @@ fn stalled_first_and_later_requests_close_without_a_reply() {
     assert_closed(&mut later);
     wait_for_idle(&server);
 }
+
+#[test]
+fn closing_during_long_wait_disconnects_and_releases_the_slot() {
+    const PROMPT: Duration = Duration::from_millis(750);
+    let server = Server::bind(&tests::root()).expect("bind test socket");
+    let mut socket = connect(&server);
+    send(
+        &mut socket,
+        &format!(
+            "{{\"jsonrpc\":\"2.0\",\"method\":\"agent.wait\",\"id\":1,\"params\":{{\"revision_gt\":0,\"timeout_ms\":{}}}}}\n",
+            crate::agent::wait::MAX_TIMEOUT_MS,
+        ),
+    );
+
+    let within = |events: &async_channel::Receiver<Event>| {
+        async_io::block_on(futures_lite::future::race(
+            async { events.recv().await.ok() },
+            async {
+                async_io::Timer::after(PROMPT).await;
+                None
+            },
+        ))
+    };
+    let Some(Event::AgentCall(request)) = within(&server.events) else {
+        panic!("expected a pending wait");
+    };
+    let started = std::time::Instant::now();
+    drop(socket);
+    assert!(matches!(
+        within(&server.events),
+        Some(Event::AgentDisconnect { client_id }) if client_id == request.client_id
+    ));
+    let idle = server.agent_idle.clone();
+    assert!(async_io::block_on(futures_lite::future::race(
+        async { idle.recv().await.is_ok() },
+        async {
+            async_io::Timer::after(PROMPT.saturating_sub(started.elapsed())).await;
+            false
+        },
+    )));
+    assert!(started.elapsed() < PROMPT);
+    assert!(server.agents_idle());
+}

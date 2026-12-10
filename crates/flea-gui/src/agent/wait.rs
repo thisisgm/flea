@@ -234,6 +234,12 @@ impl WaitQueue {
         self.entries.is_empty()
     }
 
+    pub fn watches_revision(&self) -> bool {
+        self.entries
+            .iter()
+            .any(|entry| entry.predicate.revision_gt.is_some())
+    }
+
     pub fn enqueue(
         &mut self,
         client_id: u64,

@@ -222,3 +222,112 @@ fn absent_rail_is_closed_for_wait_and_snapshot(cx: &mut TestAppContext) {
     );
     assert_eq!(snap.get("modal_blocking"), window.get("modal_blocking"));
 }
+
+#[gpui::test]
+fn child_input_wakes_revision_wait_without_another_snapshot(cx: &mut TestAppContext) {
+    use super::send_agent;
+    use std::sync::mpsc::TryRecvError;
+
+    const CLIENT: u64 = 1;
+    const DEVICE_BYTES: u64 = 1024;
+    let harness = open_shell(cx);
+    let window = harness.handle.into();
+    cx.enable_frame_feedback(window);
+    harness
+        .handle
+        .update(cx, |shell, window, cx| {
+            shell.open_unlock(
+                0,
+                "/dev/mapper/vault0",
+                "Vault",
+                DEVICE_BYTES,
+                "LUKS",
+                window,
+                cx,
+            );
+        })
+        .expect("mount unlock view");
+    cx.run_until_parked();
+    let before = call_agent(cx, &harness.send, CLIENT, "agent.snapshot", None)
+        .expect("read initial snapshot");
+    let first_revision = revision(&before);
+    let pending = send_agent(
+        &harness.send,
+        CLIENT,
+        "agent.wait",
+        Some(object([("revision_gt", number(first_revision))])),
+    );
+    cx.run_until_parked();
+    assert!(matches!(pending.try_recv(), Err(TryRecvError::Empty)));
+
+    let present = |cx: &mut TestAppContext| {
+        cx.simulate_frame_request(window, crate::agent::request_presentation());
+        let terminal = harness
+            .handle
+            .update(cx, |_, window, _| crate::agent::presentation(window))
+            .expect("read submitted frame");
+        cx.simulate_frame_terminal(window, terminal);
+        cx.run_until_parked();
+    };
+    present(cx);
+    assert!(matches!(pending.try_recv(), Err(TryRecvError::Empty)));
+
+    cx.simulate_input(window, "x");
+    present(cx);
+    let result = pending
+        .try_recv()
+        .expect("child input should wake the wait")
+        .expect("revision predicate matched");
+    assert!(revision(&result) > first_revision);
+
+    let diff = call_agent(
+        cx,
+        &harness.send,
+        CLIENT,
+        "agent.diff",
+        Some(object([("since_revision", number(first_revision))])),
+    )
+    .expect("read child delta from the original revision");
+    assert_eq!(
+        surface(&diff, "updated", "unlock")
+            .get("changes")
+            .and_then(|fields| fields.get("has_input"))
+            .and_then(Json::as_bool),
+        Some(true)
+    );
+}
+
+#[gpui::test]
+fn pane_snapshot_reports_its_remembered_sort(cx: &mut TestAppContext) {
+    use crate::navigation::folder_state::Order;
+
+    const CLIENT: u64 = 1;
+    let harness = open_shell(cx);
+    let remembered = Order {
+        key: "size",
+        desc: true,
+    };
+    harness
+        .handle
+        .update(cx, |shell, _, _| {
+            let pane = shell.panes[0].as_mut().expect("mounted pane");
+            let mut folders = pane.nav.folders.borrow_mut();
+            folders.global = Order::default();
+            folders.remember_sort = true;
+            folders.remember(&pane.path, remembered);
+            pane.nav.order = folders.order_for(&pane.path);
+            assert_ne!(pane.nav.order, folders.global);
+        })
+        .expect("set the remembered order");
+    let snapshot =
+        call_agent(cx, &harness.send, CLIENT, "agent.snapshot", None).expect("read pane snapshot");
+    let sort = surface(&snapshot, "surfaces", "pane.0")
+        .get("fields")
+        .and_then(|fields| fields.get("sort"))
+        .expect("pane sort");
+    assert_eq!(sort.get("by").and_then(Json::as_str), Some(remembered.key));
+    assert_eq!(
+        sort.get("desc").and_then(Json::as_bool),
+        Some(remembered.desc)
+    );
+}

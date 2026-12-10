@@ -64,8 +64,8 @@ fn pane_fields(host: &PaneHost) -> Json {
         .collect();
     let folders = host.nav.folders.borrow();
     let sort = object([
-        ("by", Json::Str(folders.global.key.into())),
-        ("desc", Json::Bool(folders.global.desc)),
+        ("by", Json::Str(host.nav.order.key.into())),
+        ("desc", Json::Bool(host.nav.order.desc)),
         ("folders_first", Json::Bool(folders.folders_first)),
         ("group_by_kind", Json::Bool(folders.group_by_kind)),
         ("hidden_last", Json::Bool(folders.hidden_last)),

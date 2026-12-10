@@ -101,8 +101,14 @@ fn make_stored(revision: u64, path: &str, extra_pad: usize) -> StoredSnapshot {
             ]),
         ),
     ]);
-    StoredSnapshot::from_parts(
+    let meta = SnapshotMeta {
         revision,
+        listing_id: 0,
+        presented_frame: 0,
+        idle: true,
+    };
+    StoredSnapshot::from_parts(
+        &meta,
         vec![("pane.0".into(), surface)],
         vec!["settings".into()],
     )
@@ -367,5 +373,25 @@ fn capabilities_catalog_advertises_tier0_only_policy() {
         assert_eq!(policy.get("tier0").and_then(Json::as_bool), Some(true));
         assert_eq!(policy.get("tier1").and_then(Json::as_bool), Some(false));
         assert_eq!(policy.get("tier2").and_then(Json::as_bool), Some(false));
+    }
+}
+
+pub(crate) fn request_presentation() -> gpui::RequestFrameOptions {
+    gpui::RequestFrameOptions {
+        require_presentation: true,
+        ..Default::default()
+    }
+}
+
+pub(crate) fn presentation(window: &gpui::Window) -> gpui::FrameTerminal {
+    gpui::FrameTerminal {
+        frame_id: window
+            .presented_frames()
+            .expect("test feedback enabled")
+            .committed,
+        outcome: gpui::FrameOutcome::Presented(gpui::PresentationTime {
+            timestamp: None,
+            clock_id: None,
+        }),
     }
 }

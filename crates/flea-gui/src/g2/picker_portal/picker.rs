@@ -178,7 +178,6 @@ impl Picker {
         let start = picker.listing.location.clone();
         picker.open_folder(&start, cx);
         picker.sync_path(cx);
-        picker.follow_agent_revision(cx);
         picker
     }
 

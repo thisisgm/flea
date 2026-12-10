@@ -5,7 +5,9 @@ use flea::ipc::{
     wire,
 };
 use flea::jsondoc::Json;
+use rustix::event::{poll, PollFd, PollFlags, Timespec};
 use std::io::{self, BufReader};
+use std::os::unix::net::UnixStream;
 use std::sync::{
     atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering},
     mpsc::{self, RecvTimeoutError},
@@ -102,13 +104,17 @@ pub(super) fn serve(
                     dispatch_ping(request.params.as_ref())
                 } else {
                     disconnect.engaged = true;
-                    forward_to_ui(
+                    let Some(outcome) = forward_to_ui(
                         disconnect.client_id,
                         request.method,
                         request.params,
                         requests,
                         stopping,
-                    )
+                        output.stream,
+                    ) else {
+                        break;
+                    };
+                    outcome
                 };
                 (request.id, outcome, false)
             }
@@ -147,7 +153,8 @@ fn forward_to_ui(
     params: Option<Json>,
     requests: &Sender<Event>,
     stopping: &AtomicBool,
-) -> Result<Json, Error> {
+    stream: &UnixStream,
+) -> Option<Result<Json, Error>> {
     let wait_budget = if method == "agent.wait" {
         Duration::from_millis(crate::agent::wait::transport_timeout_ms(params.as_ref()))
             + WAIT_HEADROOM
@@ -164,29 +171,38 @@ fn forward_to_ui(
     match requests.try_send(call) {
         Ok(()) => {}
         Err(TrySendError::Full(_)) => {
-            return Err(Error::new(rpc::OVERLOADED, "Window busy"));
+            return Some(Err(Error::new(rpc::OVERLOADED, "Window busy")));
         }
         Err(TrySendError::Closed(_)) => {
-            return Err(Error::new(rpc::SHUTDOWN, "Window shutting down"));
+            return Some(Err(Error::new(rpc::SHUTDOWN, "Window shutting down")));
         }
     }
     let deadline = Instant::now() + wait_budget;
-    loop {
+    let outcome = loop {
         if stopping.load(Ordering::Acquire) {
-            return Err(Error::new(rpc::SHUTDOWN, "Window shutting down"));
+            break Err(Error::new(rpc::SHUTDOWN, "Window shutting down"));
         }
-        let Some(remaining) = deadline.checked_duration_since(Instant::now()) else {
-            return Err(Error::new(rpc::TIMEOUT, "Request timed out"));
-        };
+        if peer_hung_up(stream) {
+            return None;
+        }
+        let remaining = deadline.saturating_duration_since(Instant::now());
         if remaining.is_zero() {
-            return Err(Error::new(rpc::TIMEOUT, "Request timed out"));
+            break Err(Error::new(rpc::TIMEOUT, "Request timed out"));
         }
         match incoming.recv_timeout(remaining.min(WAIT_POLL_SLICE)) {
-            Ok(outcome) => return outcome,
+            Ok(outcome) => break outcome,
             Err(RecvTimeoutError::Timeout) => continue,
             Err(RecvTimeoutError::Disconnected) => {
-                return Err(Error::new(rpc::SHUTDOWN, "Window shutting down"));
+                break Err(Error::new(rpc::SHUTDOWN, "Window shutting down"));
             }
         }
-    }
+    };
+    Some(outcome)
+}
+
+fn peer_hung_up(stream: &UnixStream) -> bool {
+    // Full hangups are visible even with queued input, and write-half closes can still receive replies.
+    let mut fds = [PollFd::new(stream, PollFlags::empty())];
+    poll(&mut fds, Some(&Timespec::default())).is_ok_and(|ready| ready > 0)
+        && fds[0].revents().intersects(PollFlags::HUP | PollFlags::ERR)
 }
