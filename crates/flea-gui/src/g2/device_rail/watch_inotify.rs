@@ -173,8 +173,11 @@ impl Inotify {
 
 #[cfg(test)]
 mod tests {
-    use super::{Inotify, PARENT_MASK, TARGET_MASK};
+    use super::{Inotify, IN_CLOSE_WRITE, IN_MODIFY, PARENT_MASK, TARGET_MASK};
     use crate::g2::device_rail::watch_tests::TempDir;
+    use std::os::unix::fs::MetadataExt;
+
+    const IN_ATTRIB: u32 = 0x0004;
 
     #[test]
     fn parent_watch_only_subscribes_to_entry_changes_and_replacement() {
@@ -191,6 +194,33 @@ mod tests {
             .collect();
         masks.sort_unstable();
         assert_eq!(masks, [PARENT_MASK, TARGET_MASK]);
-        assert_eq!(masks[0] & 0x000e, 0, "parent ignores writes and attributes");
+        assert_eq!(
+            masks[0] & (IN_MODIFY | IN_ATTRIB | IN_CLOSE_WRITE),
+            0,
+            "parent ignores writes and attributes"
+        );
+    }
+
+    #[test]
+    fn adding_a_parent_watch_preserves_its_target_mask() {
+        let root = TempDir::new("nested-mask");
+        let parent = root.0.join("a");
+        let child = parent.join("b");
+        std::fs::create_dir_all(&child).unwrap();
+        let inode = format!("ino:{:x}", std::fs::metadata(&parent).unwrap().ino());
+        let inotify = Inotify::open(vec![parent, child]).unwrap();
+        let info =
+            std::fs::read_to_string(format!("/proc/self/fdinfo/{}", inotify.raw_fd())).unwrap();
+        let mask = info
+            .lines()
+            .find(|line| line.split_whitespace().any(|field| field == inode))
+            .and_then(|line| {
+                line.split_whitespace()
+                    .find_map(|field| field.strip_prefix("mask:"))
+            })
+            .and_then(|mask| u32::from_str_radix(mask, 16).ok())
+            .unwrap();
+        let writes = IN_MODIFY | IN_CLOSE_WRITE;
+        assert_eq!(mask & writes, writes);
     }
 }

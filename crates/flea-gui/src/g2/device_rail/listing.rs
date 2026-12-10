@@ -46,11 +46,6 @@ impl Listing {
         self.followup_at.get_or_insert(now + POLL_MS);
     }
 
-    pub(super) fn refresh_mounts(&mut self, now: u64) -> Vec<Effect> {
-        self.followup_at = None;
-        self.poll(now)
-    }
-
     pub(super) fn refresh_on_activation(&mut self, now: u64) -> Vec<Effect> {
         let earliest = self.last_poll.map_or(now, |at| at + ACTIVATION_INTERVAL_MS);
         self.activation_at.get_or_insert(earliest.max(now));

@@ -95,15 +95,11 @@ impl Source {
             self.apply(effects, cx);
         }
         if kind.mounts() {
-            // The immediate udev refresh can precede MTP registration.
-            let effects = if kind.devices() {
-                self.listing.poll(now)
-            } else {
-                self.listing.refresh_mounts(now)
-            };
+            let effects = self.listing.poll(now);
             self.listing_effects(effects, cx);
         }
         if kind.devices() {
+            // The immediate refresh can precede MTP registration.
             self.listing.follow_device_wake(now);
         }
         self.publish(cx);

@@ -301,8 +301,8 @@ fn unavailable_kernel_fds_report_unarmed_and_fallback_polls_periodically() {
 }
 
 #[derive(Default)]
-struct CountingRunner {
-    started: RefCell<Vec<String>>,
+pub(super) struct CountingRunner {
+    pub(super) started: RefCell<Vec<String>>,
 }
 
 impl Runner for CountingRunner {

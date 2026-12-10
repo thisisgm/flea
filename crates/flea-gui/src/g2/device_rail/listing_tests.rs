@@ -1,6 +1,12 @@
 //! tests/mount-listing.qml: a populated listing then an empty one, and nothing of the first carried into the second.
 use super::listing::{Effect, Listing, POLL_MS, SAFETY_POLL_MS, TIMEOUT_MS};
 use super::process::Outcome;
+use super::source::Source;
+use super::watch::WakeKind;
+use super::watch_tests::CountingRunner;
+use flea::jsondoc::Json;
+use gpui::{AppContext, TestAppContext};
+use std::{rc::Rc, time::Duration};
 
 fn listed(body: &str) -> Outcome {
     Outcome {
@@ -117,20 +123,60 @@ fn first_error_or_timeout_retries_before_the_safety_poll() {
 }
 
 #[test]
-fn a_mount_refresh_or_closing_cancels_the_device_followup() {
+fn a_mount_poll_preserves_the_device_followup() {
+    let mut listing = Listing::new();
+    listing.event_driven = true;
+    listing.follow_device_wake(0);
+    assert!(matches!(&listing.poll(300)[..], [Effect::Start(_)]));
+    listing.exited(&listed(""), 301);
+    assert!(listing.tick(POLL_MS - 1).is_empty());
+    assert!(
+        matches!(&listing.tick(POLL_MS)[..], [Effect::Start(job)] if job.argv == ["gio", "mount", "-li"])
+    );
+}
+
+#[gpui::test]
+fn a_mount_wake_preserves_the_source_device_followup(cx: &mut TestAppContext) {
+    let runner = Rc::new(CountingRunner::default());
+    let (send, wakes) = async_channel::unbounded();
+    let source = cx.new(|_| {
+        Source::new(runner.clone(), Some("testhost".into()), &Json::Null).with_watch_wakes(wakes)
+    });
+    source.update(cx, |source, cx| source.set_polling(true, cx));
+    cx.run_until_parked();
+    runner.started.borrow_mut().clear();
+
+    let gio_starts = || {
+        runner
+            .started
+            .borrow()
+            .iter()
+            .filter(|p| *p == "gio")
+            .count()
+    };
+    let advance = |ms| {
+        cx.executor().advance_clock(Duration::from_millis(ms));
+        cx.run_until_parked();
+    };
+    send.try_send(WakeKind::DEVICES).unwrap();
+    cx.run_until_parked();
+    assert_eq!(gio_starts(), 0);
+    advance(300);
+    send.try_send(WakeKind::MOUNTS).unwrap();
+    cx.run_until_parked();
+    assert_eq!(gio_starts(), 1);
+    advance(POLL_MS - 301);
+    assert_eq!(gio_starts(), 1);
+    advance(1);
+    assert_eq!(gio_starts(), 2);
+}
+
+#[test]
+fn closing_cancels_the_device_followup() {
     let mut listing = Listing::new();
     listing.event_driven = true;
     listing.tick(0);
     listing.exited(&listed(""), 1);
-
-    listing.follow_device_wake(10);
-    assert_eq!(listing.due(10), Some(10 + POLL_MS));
-    assert!(matches!(
-        &listing.refresh_mounts(20)[..],
-        [Effect::Start(_)]
-    ));
-    listing.exited(&listed(""), 21);
-    assert_eq!(listing.due(21), Some(20 + SAFETY_POLL_MS));
 
     listing.follow_device_wake(30);
     listing.refresh_on_activation(31);
