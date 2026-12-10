@@ -43,7 +43,7 @@ pub struct Screen {
     overlay_buf: String,
     out_buf: String,
     prev_caret: Option<usize>,
-    small: Option<String>,
+    prev_full: String,
     force_full: bool,
 }
 
@@ -62,7 +62,7 @@ impl Screen {
             overlay_buf: String::new(),
             out_buf: String::new(),
             prev_caret: None,
-            small: None,
+            prev_full: String::new(),
             force_full: true,
         }
     }
@@ -70,7 +70,7 @@ impl Screen {
     pub fn invalidate(&mut self) {
         self.force_full = true;
         self.prev_rows.clear();
-        self.small = None;
+        self.prev_full.clear();
     }
 
     pub fn clear(&mut self) {
@@ -117,53 +117,36 @@ impl Screen {
                 &input.m.i18n,
             ));
             write_caret(&mut self.out_buf, None, lines);
-            if !self.force_full
-                && self.size == (columns, lines)
-                && self.small.as_deref() == Some(self.out_buf.as_str())
-            {
-                return Ok(false);
-            }
-            self.prev_rows.clear();
-            self.size = (columns, lines);
-            self.small = Some(self.out_buf.clone());
-            self.prev_caret = None;
-            self.force_full = false;
-            return emit(&self.out_buf, writer);
+            return self.emit_full((columns, lines), writer);
         }
 
         prepare_rows(&mut self.curr_rows, lines);
         self.overlay_buf.clear();
-        let caret = render_rows(
-            &input,
-            true,
-            &mut self.curr_rows,
-            &mut self.overlay_buf,
-        );
+        let caret = render_rows(&input, true, &mut self.curr_rows, &mut self.overlay_buf);
         let routed = self.overlay_buf.is_empty()
             || route_overlay_rows(&self.overlay_buf, &mut self.curr_rows);
-        let full = self.force_full
-            || !routed
-            || self.size != (columns, lines)
-            || self.prev_rows.len() != lines;
-
         self.out_buf.clear();
-        if full {
-            self.prev_rows.resize_with(lines, String::new);
-            for r in 0..lines {
-                self.out_buf.push_str(&self.curr_rows[r]);
-                std::mem::swap(&mut self.prev_rows[r], &mut self.curr_rows[r]);
+        if !routed {
+            for row in &self.curr_rows {
+                self.out_buf.push_str(row);
             }
-            if !routed {
-                self.out_buf.push_str(&self.overlay_buf);
-                self.force_full = true;
-            } else {
-                self.force_full = false;
+            self.out_buf.push_str(&self.overlay_buf);
+            write_caret(&mut self.out_buf, caret, lines);
+            return self.emit_full((columns, lines), writer);
+        }
+
+        if self.force_full || self.size != (columns, lines) || self.prev_rows.len() != lines {
+            for row in &self.curr_rows {
+                self.out_buf.push_str(row);
             }
             write_caret(&mut self.out_buf, caret, lines);
+            emit(&self.out_buf, writer)?;
+            std::mem::swap(&mut self.prev_rows, &mut self.curr_rows);
+            self.force_full = false;
             self.size = (columns, lines);
             self.prev_caret = caret;
-            self.small = None;
-            return emit(&self.out_buf, writer);
+            self.prev_full.clear();
+            return Ok(true);
         }
 
         let mut any_row = false;
@@ -180,6 +163,19 @@ impl Screen {
         write_caret(&mut self.out_buf, caret, lines);
         self.prev_caret = caret;
         emit(&self.out_buf, writer)
+    }
+
+    fn emit_full(&mut self, size: (usize, usize), writer: &mut impl Write) -> io::Result<bool> {
+        if !self.force_full && self.size == size && self.prev_full == self.out_buf {
+            return Ok(false);
+        }
+        emit(&self.out_buf, writer)?;
+        std::mem::swap(&mut self.prev_full, &mut self.out_buf);
+        self.prev_rows.clear();
+        self.size = size;
+        self.prev_caret = None;
+        self.force_full = false;
+        Ok(true)
     }
 }
 
@@ -232,7 +228,7 @@ fn emit(frame: &str, writer: &mut impl Write) -> io::Result<bool> {
     Ok(true)
 }
 
-// Parse CSI H at the start of `text`, returning (1-based row, byte length of sequence).
+// Sample input: "\x1b[12;5H" returns (row 12, length 7).
 fn parse_csi_h(text: &str) -> Option<(usize, usize)> {
     let bytes = text.as_bytes();
     if bytes.len() < 3 || bytes[0] != 0x1b || bytes[1] != b'[' {
@@ -259,7 +255,7 @@ fn parse_csi_h(text: &str) -> Option<(usize, usize)> {
     None
 }
 
-// Split cursor-positioned overlay chunks onto their owning row buffers so overlay open/move/close diffs cleanly.
+// Sample input: "\x1b[5;9Hab\x1b[6;9Hcd" appends one chunk each to rows 5 and 6.
 fn route_overlay_rows(overlay: &str, rows: &mut [String]) -> bool {
     let bytes = overlay.as_bytes();
     let mut segments: Vec<(usize, usize, usize)> = Vec::new();

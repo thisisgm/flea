@@ -36,13 +36,15 @@ fn of<'a>(asks: &'a [Json], command: &str) -> Vec<&'a Json> {
 }
 
 fn id(ask: &Json) -> usize {
-    ask.get("id").and_then(Json::as_f64).unwrap() as usize
+    ask.get("id")
+        .and_then(Json::as_f64)
+        .expect("Git request has a numeric ID") as usize
 }
 
 fn paths_of(ask: &Json) -> Vec<String> {
     ask.get("paths")
         .and_then(Json::as_array)
-        .unwrap()
+        .expect("Git rows request has a paths array")
         .iter()
         .filter_map(Json::as_str)
         .map(str::to_owned)
@@ -73,9 +75,10 @@ fn ready_pane(
     let (backend, requests) = Backend::test_lines();
     let mut requests: Lines = Box::new(requests);
     shell.update(cx, |shell, _| {
-        shell.panes[0].as_mut().unwrap().backend = Some(backend);
+        shell.panes[0].as_mut().expect("test pane is open").backend = Some(backend);
         shell.launch.settings.data =
-            flea::uistate::patched(&shell.launch.settings.data, &Json::Obj(Vec::new())).unwrap();
+            flea::uistate::patched(&shell.launch.settings.data, &Json::Obj(Vec::new()))
+                .expect("empty settings patch is valid");
     });
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
@@ -89,7 +92,9 @@ fn ready_pane(
     land(&shell, cx, "/files", rows, 1);
     draw(cx);
     let asks = drain(&mut requests);
-    let status_id = id(of(&asks, "gitstatus").last().unwrap());
+    let status_id = id(of(&asks, "gitstatus")
+        .last()
+        .expect("Git status request was sent"));
     answer(
         &shell,
         cx,
@@ -98,7 +103,9 @@ fn ready_pane(
         ),
     );
     let asks = drain(&mut requests);
-    let rows_id = id(of(&asks, "gitrows").last().unwrap());
+    let rows_id = id(of(&asks, "gitrows")
+        .last()
+        .expect("Git rows request was sent"));
     answer(
         &shell,
         cx,
@@ -174,7 +181,11 @@ fn unchanged_viewport_triggers_zero_rebuilds_across_render_ticks(cx: &mut TestAp
     let rows: Vec<_> = (0..60).map(|i| file(&format!("row-{i:03}.txt"))).collect();
     let (shell, cx, mut requests) = ready_pane(cx, rows);
     let baseline = shell.read_with(cx, |shell, _| {
-        shell.panes[0].as_ref().unwrap().git.path_rebuilds
+        shell.panes[0]
+            .as_ref()
+            .expect("test pane is open")
+            .git
+            .path_rebuilds
     });
     assert_eq!(baseline, 1);
 
@@ -182,7 +193,11 @@ fn unchanged_viewport_triggers_zero_rebuilds_across_render_ticks(cx: &mut TestAp
         shell.update(cx, |shell, _| shell.sync_git());
     }
     let after = shell.read_with(cx, |shell, _| {
-        shell.panes[0].as_ref().unwrap().git.path_rebuilds
+        shell.panes[0]
+            .as_ref()
+            .expect("test pane is open")
+            .git
+            .path_rebuilds
     });
     assert_eq!(after, baseline, "unchanged viewport must not rebuild paths");
     assert!(of(&drain(&mut requests), "gitrows").is_empty());
@@ -197,7 +212,11 @@ fn scroll_filter_listing_and_row_mutation_invalidate_and_refresh_git_paths(
 
     // 1. Scroll moves the visible range and triggers a fresh gitrows request once painted.
     shell.update(cx, |shell, _| {
-        shell.panes[0].as_mut().unwrap().pane.scroll_to(31. * 35.);
+        shell.panes[0]
+            .as_mut()
+            .expect("test pane is open")
+            .pane
+            .scroll_to(31. * 35.);
     });
     draw(cx);
     draw(cx);
@@ -221,7 +240,7 @@ fn scroll_filter_listing_and_row_mutation_invalidate_and_refresh_git_paths(
 
     // 2. Filter narrows the visible slice and refreshes gitrows once painted.
     shell.update(cx, |shell, _| {
-        let host = shell.panes[0].as_mut().unwrap();
+        let host = shell.panes[0].as_mut().expect("test pane is open");
         host.pane.scroll_to(0.);
         host.filter.shown = Some(Rc::from([2usize, 5usize, 9usize]));
     });
@@ -250,7 +269,7 @@ fn scroll_filter_listing_and_row_mutation_invalidate_and_refresh_git_paths(
 
     // 3. Row mutation inside the same listing refreshes gitrows even when count and bounds stay equal.
     shell.update(cx, |shell, _| {
-        let host = shell.panes[0].as_mut().unwrap();
+        let host = shell.panes[0].as_mut().expect("test pane is open");
         let mut mutated = host.pane.held.rows.clone();
         mutated[5].name = "renamed-005.txt".into();
         host.pane.held = Rc::new(Held {
@@ -284,7 +303,7 @@ fn scroll_filter_listing_and_row_mutation_invalidate_and_refresh_git_paths(
 
     // 4. Directory / listing change invalidates and asks fresh gitstatus + gitrows.
     shell.update(cx, |shell, _| {
-        let host = shell.panes[0].as_mut().unwrap();
+        let host = shell.panes[0].as_mut().expect("test pane is open");
         host.filter.shown = None;
         let now = host.pane.now();
         assert!(host.pane.begin("/other".into(), Default::default(), now));
@@ -306,4 +325,19 @@ fn scroll_filter_listing_and_row_mutation_invalidate_and_refresh_git_paths(
     let next_rows = of(&asks, "gitrows");
     assert_eq!(next_rows.len(), 1, "new folder must request gitrows");
     assert_eq!(paths_of(next_rows[0]), vec!["/other/fresh.txt".to_string()]);
+}
+
+#[test]
+fn joined_eq_matches_join_at_path_boundaries() {
+    use crate::navigation::history::join;
+
+    for base in ["/", "/dir/", "/dir"] {
+        for name in ["file", "nested/file"] {
+            let full = join(base, name);
+            assert!(super::joined_eq(base, name, &full), "{full}");
+            assert!(!super::joined_eq(base, name, &format!("{full}.bak")));
+            let extra_slash = format!("{base}//{name}");
+            assert!(!super::joined_eq(base, name, &extra_slash));
+        }
+    }
 }

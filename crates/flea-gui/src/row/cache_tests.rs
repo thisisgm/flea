@@ -188,6 +188,7 @@ fn hit_promotion_evicts_least_recently_used_in_exact_order() {
     assert!(cache.facts(0).is_some());
     assert!(cache.facts(2).is_some());
     assert!(cache.facts(4).is_some());
+    assert_eq!(cache.fallback_scans, 0);
 }
 
 #[test]
@@ -209,6 +210,7 @@ fn reindex_preserves_lru_eviction_order() {
     };
     cache.reindex(&held);
     assert_eq!(cache.len(), 3);
+    assert_eq!(cache.order_len(), cache.len());
 
     // Shrink capacity to 2: "b" (index 11) must be evicted first.
     cache.begin(&shaping(2), 2);
@@ -216,6 +218,7 @@ fn reindex_preserves_lru_eviction_order() {
     assert!(cache.facts(11).is_none(), "oldest row b must evict first");
     assert!(cache.facts(10).is_some());
     assert!(cache.facts(12).is_some());
+    assert_eq!(cache.fallback_scans, 0);
 }
 
 #[test]
@@ -227,11 +230,12 @@ fn repeated_hits_compact_order_queue_with_zero_stale_leaks() {
     for _ in 0..50_000 {
         cache.get_or_prepare(0, &row, || panic!("steady row must always hit"));
         assert!(
-            cache.order_len() <= 64,
+            cache.order_len() <= super::order_limit(16),
             "order queue grew past bound: {}",
             cache.order_len()
         );
     }
     assert_eq!(cache.len(), 1);
     assert_eq!(cache.hits, 50_000);
+    assert_eq!(cache.fallback_scans, 0);
 }

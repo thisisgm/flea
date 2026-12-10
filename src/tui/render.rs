@@ -91,6 +91,7 @@ pub(super) fn render_rows(
     rows[0].push_str("\x1b[H");
     rows[0].push_str(&layout::header(m, base_theme, columns));
     rows[1].push_str("\x1b[2;1H");
+    rows[1].push_str(&base);
     rows[1].push_str(&layout::rule_for(m, columns, false, base_theme));
 
     for y in 0..body {
@@ -139,7 +140,7 @@ pub(super) fn render_rows(
             }
         }
     }
-    let _ = write!(rows[lines - 2], "\x1b[{};1H{}", lines - 1, layout::rule_for(m, columns, true, base_theme));
+    let _ = write!(rows[lines - 2], "\x1b[{};1H{base}{}", lines - 1, layout::rule_for(m, columns, true, base_theme));
     let (status, caret) = super::prompts::status(m, base_theme, columns.saturating_sub(2), elapsed);
     let _ = write!(rows[lines - 1], "\x1b[{lines};1H{base} {status}{base} ");
     if m.properties.is_some() { cards::draw_properties(overlay, m, lit); }

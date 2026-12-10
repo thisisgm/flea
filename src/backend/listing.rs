@@ -183,8 +183,7 @@ impl Listing {
         (0..self.len()).find(|&index| self.name(index) == name)
     }
 
-    // Where a list's first window starts: row 0, unless the row to select sorts past that window, which then holds it near its middle.
-    // Sample input: on 668 rows with first 330, "/d/north-300.txt" at row 667 answers 338 and a name at row 167 answers 0.
+    // Sample input: with 668 rows and a 330-row window, selecting row 667 starts at 338 to show it; selecting row 167 starts at 0.
     pub fn first_start(&self, base: &Path, select: Option<&str>, first: usize) -> usize {
         match select.and_then(|path| self.index_of(base, Path::new(path))) {
             Some(at) if first > 0 && at >= first => {

@@ -62,6 +62,20 @@ pub fn write_graphics(out: &mut impl Write, bytes: &[u8]) -> io::Result<()> {
     };
     write_graphics_with(transport, out, bytes)
 }
+
+pub(super) fn place_graphics(
+    out: &mut impl Write,
+    at: (usize, usize),
+    transmit: Vec<u8>,
+    image: &[u8],
+) -> io::Result<()> {
+    write!(out, "\x1b[s\x1b[{};{}H", at.1, at.0)?;
+    super::graphics::send(out, transmit)?;
+    write_graphics(out, image)?;
+    write!(out, "\x1b[u")?;
+    out.flush()
+}
+
 // Sample input: ESC[s ESC_Ga=t;AAAA ST ESC[u wraps the APC and leaves cursor controls intact.
 fn write_graphics_with(transport: Transport, out: &mut impl Write, bytes: &[u8]) -> io::Result<()> {
     if transport == Transport::Direct { return out.write_all(bytes); }
@@ -92,8 +106,11 @@ fn discover_with(command: &mut Command, timeout: Duration) -> Transport {
     const GET_FLAGS: i32 = 3;
     const SET_FLAGS: i32 = 4;
     extern "C" { fn fcntl(fd: i32, command: i32, ...) -> i32; }
+    // SAFETY: the child stdout owns this descriptor and F_GETFL takes no third argument.
     let flags = unsafe { fcntl(output.as_raw_fd(), GET_FLAGS) };
-    let nonblocking = flags >= 0 && unsafe { fcntl(output.as_raw_fd(), SET_FLAGS, flags | crate::oflags::O_NONBLOCK) } >= 0;
+    // SAFETY: F_SETFL takes integer flags and the descriptor stays live while output is held.
+    let nonblocking = flags >= 0
+        && unsafe { fcntl(output.as_raw_fd(), SET_FLAGS, flags | crate::oflags::O_NONBLOCK) } >= 0;
     let deadline = Instant::now() + timeout;
     let mut bytes = Vec::new();
     let result = loop {

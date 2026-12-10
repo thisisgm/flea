@@ -4,7 +4,8 @@ use super::{
     NameInk,
 };
 use crate::navigation::sort::Size;
-use flea::{foldhash::HashMap, protocol::RowFacts};
+use flea::protocol::RowFacts;
+use foldhash::HashMap;
 use gpui::{Font, GlyphRun, LineLayout, Pixels};
 use std::{cell::OnceCell, collections::VecDeque, rc::Rc, sync::Arc};
 
@@ -94,6 +95,13 @@ struct Entry {
     clip: Option<ClipMark>,
 }
 
+const ORDER_SLACK: usize = 4;
+const MIN_ORDER_LIMIT: usize = 64;
+
+fn order_limit(capacity: usize) -> usize {
+    capacity.saturating_mul(ORDER_SLACK).max(MIN_ORDER_LIMIT)
+}
+
 #[derive(Default)]
 pub struct RowCache {
     shaping: Option<Shaping>,
@@ -105,6 +113,8 @@ pub struct RowCache {
     pub hits: u64,
     pub misses: u64,
     pub peak: usize,
+    #[cfg(test)]
+    fallback_scans: usize,
 }
 
 impl RowCache {
@@ -148,7 +158,7 @@ impl RowCache {
             self.shaping = Some(shaping.clone());
         }
         self.capacity = capacity.max(1);
-        let limit = self.capacity.saturating_mul(4).max(64);
+        let limit = order_limit(self.capacity);
         if self.order.capacity() < limit {
             self.order.reserve_exact(limit - self.order.len());
         }
@@ -214,8 +224,7 @@ impl RowCache {
         prepared
     }
 
-    /// The same, resolving a row's clip mark and walked size only when the clipboard or walk revision moved or the row is new.
-    /// A drop target's name budget comes as (plain, clipped), taken by whether the row's clip mark draws.
+    /// Reuse resolved marks and sizes by revision, with the drop target's (plain, clipped) budget chosen by whether its clip mark draws.
     pub fn get_or_prepare_marked(
         &mut self,
         index: usize,
@@ -264,7 +273,7 @@ impl RowCache {
     }
 
     fn record_use(&mut self, index: usize, stamp: u64) {
-        let limit = self.capacity.saturating_mul(4).max(64);
+        let limit = order_limit(self.capacity);
         if self.order.len() >= limit {
             self.order.retain(|&(key, used)| {
                 self.entries
@@ -285,6 +294,10 @@ impl RowCache {
                 self.entries.remove(&index);
                 return;
             }
+        }
+        #[cfg(test)]
+        {
+            self.fallback_scans += 1;
         }
         if let Some(oldest) = self
             .entries

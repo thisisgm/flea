@@ -1445,6 +1445,7 @@ dependencies = [
  "async-io",
  "flate2",
  "flea",
+ "foldhash 0.2.0",
  "futures-lite",
  "gpui-pre",
  "gpui-pre-platform",

@@ -56,8 +56,7 @@ impl ListElement {
                     let height = px(grow.height(shown.view, row));
                     let ground = Bounds::new(point(left, top), size(bounds.size.width, height));
                     let s = shown.state;
-                    // The cursor draws its rung alone on a marked row, so no plate stacks into a brighter band.
-                    // drag-cut-move: a drop target takes the cursor's accent wash and edge whichever window holds the keyboard.
+                    // A drop target always gets the accent wash; a marked cursor only draws its rung so washes do not stack.
                     let wash = if s.drop_target {
                         Some(palette.accent.opacity(CURSOR_WASH))
                     } else if s.cursor {
@@ -213,9 +212,7 @@ impl ListElement {
                                 &metrics,
                             );
                             let ink = text.name(prepared.ink, shown.state.lifted());
-                            let Some(line) = shown.name_line() else {
-                                continue;
-                            };
+                            let line = shown.name_line_for(prepared);
                             let name_mask = ContentMask {
                                 bounds: shown.name_slot(row_names, &metrics),
                             };

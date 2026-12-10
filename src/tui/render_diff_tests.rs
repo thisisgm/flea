@@ -3,88 +3,13 @@ use crate::tui::{
     keymap::Map,
     look,
     model::{Deletion, Model},
-    render::frame_tests::{entry, grid, model as fixture_model},
+    render::frame_tests::{entry, model as fixture_model},
     theme::Theme,
 };
 
-// Stateful terminal cell grid that applies incremental ANSI streams across frames.
-struct Terminal {
-    columns: usize,
-    lines: usize,
-    cells: Vec<Vec<String>>,
-    x: usize,
-    y: usize,
-}
-
-impl Terminal {
-    fn new(columns: usize, lines: usize) -> Self {
-        Self {
-            columns,
-            lines,
-            cells: vec![vec![String::from(" "); columns]; lines],
-            x: 0,
-            y: 0,
-        }
-    }
-
-    fn resize(&mut self, columns: usize, lines: usize) {
-        self.columns = columns;
-        self.lines = lines;
-        self.cells = vec![vec![String::from(" "); columns]; lines];
-        self.x = 0;
-        self.y = 0;
-    }
-
-    fn apply(&mut self, stream: &str) {
-        let mut chars = stream.chars();
-        while let Some(c) = chars.next() {
-            if c == '\x1b' && chars.next() == Some('[') {
-                let mut args = String::new();
-                for code in chars.by_ref() {
-                    if ('@'..='~').contains(&code) {
-                        if code == 'H' {
-                            let mut nums = args
-                                .split(';')
-                                .map(|s| s.parse::<usize>().unwrap_or(1).saturating_sub(1));
-                            self.y = nums.next().unwrap_or(0);
-                            self.x = nums.next().unwrap_or(0);
-                        } else if code == 'J' && args == "2" {
-                            self.cells
-                                .iter_mut()
-                                .for_each(|row| row.fill(String::from(" ")));
-                        }
-                        break;
-                    }
-                    args.push(code);
-                }
-            } else if self.y < self.lines && self.x < self.columns {
-                if matches!(c, '\u{2066}'..='\u{2069}') {
-                    continue;
-                }
-                let width = crate::tui::cells::width(c);
-                if width == 0 {
-                    if self.x > 0 {
-                        self.cells[self.y][self.x - 1].push(c);
-                    }
-                } else {
-                    self.cells[self.y][self.x] = c.to_string();
-                    for cell in self.cells[self.y]
-                        .iter_mut()
-                        .skip(self.x + 1)
-                        .take(width - 1)
-                    {
-                        cell.clear();
-                    }
-                    self.x += width;
-                }
-            }
-        }
-    }
-
-    fn rows(&self) -> Vec<String> {
-        self.cells.iter().map(|row| row.concat()).collect()
-    }
-}
+#[path = "render_diff_terminal.rs"]
+mod terminal;
+use terminal::Terminal;
 
 fn listing_model(count: usize, columns: usize, lines: usize) -> Model {
     let mut m = fixture_model();
@@ -94,7 +19,8 @@ fn listing_model(count: usize, columns: usize, lines: usize) -> Model {
     m.columns = columns;
     m.height = layout::body_height(lines);
     for i in 0..count {
-        m.rows.insert(i, entry(&format!("item-{i:04}.txt"), false, 128 + i));
+        m.rows
+            .insert(i, entry(&format!("item-{i:04}.txt"), false, 128 + i));
     }
     m.total = count;
     m.cursor = 0;
@@ -122,10 +48,11 @@ fn draw_bytes(
             now,
             &mut out,
         )
-        .unwrap();
-    (painted, String::from_utf8(out).unwrap())
+        .expect("render into a byte buffer");
+    (painted, String::from_utf8(out).expect("TUI frame is UTF-8"))
 }
 
+// Sample input: "\x1b[2;1Hx\x1b[2;5Hy\x1b[3;1Hz" counts rows 2 and 3 once.
 fn count_row_moves(stream: &str) -> std::collections::BTreeSet<usize> {
     let mut rows = std::collections::BTreeSet::new();
     let bytes = stream.as_bytes();
@@ -209,27 +136,60 @@ fn identical_rerender_is_a_zero_byte_noop() {
 
 #[test]
 fn multi_step_diff_matches_full_redraw_cell_grid_across_navigation_search_overlays_and_resize() {
-    let theme = Theme::from_text(
+    let theme = Theme::with_ground(
         "background='#1c120d'\nforeground='#c6b395'\naccent='#d28a41'\nmuted='#68544b'",
+        crate::tui::theme::Depth::Truecolor,
+        true,
     );
+    assert_eq!(theme.background, "\x1b[48;2;28;18;13m");
     let map = Map::load();
     let now = Instant::now();
     let mut m = fixture_model();
     let mut screen = Screen::new();
     let mut term = Terminal::new(130, 31);
 
-    let check = |label: &str, m: &Model, screen: &mut Screen, term: &mut Terminal, c: usize, l: usize| {
-        if (term.columns, term.lines) != (c, l) {
-            term.resize(c, l);
-        }
-        let (_, diff_str) = draw_bytes(screen, m, &theme, &map, c, l, now);
-        term.apply(&diff_str);
-        let full = look::frame_at(m, &theme, &map, TerminalSize { columns: c, lines: l }, Duration::ZERO, now);
-        let expected = grid(&cells::visual::frame(&full), c, l);
-        assert_eq!(term.rows(), expected, "cell grid mismatch at step: {label}");
+    let check =
+        |label: &str, m: &Model, screen: &mut Screen, term: &mut Terminal, c: usize, l: usize| {
+            if (term.columns, term.lines) != (c, l) {
+                *term = Terminal::new(c, l);
+            }
+            let (_, diff_str) = draw_bytes(screen, m, &theme, &map, c, l, now);
+            term.apply(&diff_str);
+            let full = look::frame_at(
+                m,
+                &theme,
+                &map,
+                TerminalSize {
+                    columns: c,
+                    lines: l,
+                },
+                Duration::ZERO,
+                now,
+            );
+            let mut expected = Terminal::new(c, l);
+            expected.apply(&cells::visual::frame(&full));
+            term.assert_matches(&expected, label);
+            diff_str
+        };
+    let assert_incremental = |stream: &str, label: &str| {
+        let moves = count_row_moves(stream);
+        assert!(
+            !moves.is_empty() && moves.len() < 31,
+            "{label} drew rows {moves:?}"
+        );
     };
 
     check("initial", &m, &mut screen, &mut term, 130, 31);
+    m.preview_visible = !m.preview_visible;
+    let toggle = check("preview-toggle", &m, &mut screen, &mut term, 130, 31);
+    let rows = count_row_moves(&toggle);
+    assert_incremental(&toggle, "preview toggle");
+    assert!(rows.contains(&2) && rows.contains(&30), "both rules redraw");
+    term.assert_ground(1, [28, 18, 13]);
+    term.assert_ground(29, [28, 18, 13]);
+    m.preview_visible = !m.preview_visible;
+    check("preview-restored", &m, &mut screen, &mut term, 130, 31);
+
     m.cursor = 8;
     check("cursor-down", &m, &mut screen, &mut term, 130, 31);
     m.cursor = 2;
@@ -248,7 +208,11 @@ fn multi_step_diff_matches_full_redraw_cell_grid_across_navigation_search_overla
     check("sheet-open", &m, &mut screen, &mut term, 130, 31);
     m.sheet = false;
     check("sheet-close", &m, &mut screen, &mut term, 130, 31);
-    m.deletion = Some(Deletion { token: 1, count: 1, ..Default::default() });
+    m.deletion = Some(Deletion {
+        token: 1,
+        count: 1,
+        ..Default::default()
+    });
     check("delete-open", &m, &mut screen, &mut term, 130, 31);
     m.deletion = None;
     check("delete-close", &m, &mut screen, &mut term, 130, 31);
@@ -256,6 +220,70 @@ fn multi_step_diff_matches_full_redraw_cell_grid_across_navigation_search_overla
     check("quicklook-open", &m, &mut screen, &mut term, 130, 31);
     m.quicklook = false;
     check("quicklook-close", &m, &mut screen, &mut term, 130, 31);
+    m.properties = Some(vec![("Path".into(), "/files/old.txt".into())]);
+    assert_incremental(
+        &check("properties-open", &m, &mut screen, &mut term, 130, 31),
+        "properties open",
+    );
+    m.properties = None;
+    check("properties-close", &m, &mut screen, &mut term, 130, 31);
+
+    use crate::tui::{combine, convert, print, wire};
+    let (mut wire, reader) = wire::echo_wire();
+    m.rows.insert(7, entry("photo.png", false, 99));
+    m.rows.insert(8, entry("sunset.jpg", false, 99));
+    m.cursor = 7;
+    m.selected = [7, 8].into_iter().collect();
+    m.remember_selection();
+    combine::open(&mut m, &mut wire, false).expect("open Combine Images");
+    let card = m
+        .combining
+        .card
+        .as_mut()
+        .expect("Combine Images card opened");
+    card.paths = vec!["/files/photo.png".into(), "/files/sunset.jpg".into()];
+    check("combine-open", &m, &mut screen, &mut term, 130, 31);
+    m.combining.card.as_mut().expect("card remains open").focus = 0;
+    assert_incremental(
+        &check("combine-focus", &m, &mut screen, &mut term, 130, 31),
+        "combine focus",
+    );
+    m.combining.card = None;
+    m.selected.clear();
+    check("combine-close", &m, &mut screen, &mut term, 130, 31);
+
+    convert::open(&mut m, &mut wire, false).expect("open Convert");
+    m.converting
+        .card
+        .as_mut()
+        .expect("Convert card opened")
+        .paths = vec!["/files/photo.png".into()];
+    check("convert-open", &m, &mut screen, &mut term, 130, 31);
+    m.converting
+        .card
+        .as_mut()
+        .expect("card remains open")
+        .choice = 1;
+    assert_incremental(
+        &check("convert-choice", &m, &mut screen, &mut term, 130, 31),
+        "convert choice",
+    );
+    m.converting.card = None;
+    check("convert-close", &m, &mut screen, &mut term, 130, 31);
+
+    m.rows.insert(7, entry("report.pdf", false, 99));
+    print::open(&mut m, &mut wire, false).expect("open Print");
+    m.printing.card.as_mut().expect("Print card opened").paths = vec!["/files/report.pdf".into()];
+    check("print-open", &m, &mut screen, &mut term, 130, 31);
+    m.printing.card.as_mut().expect("card remains open").copies = "2".into();
+    assert_incremental(
+        &check("print-copies", &m, &mut screen, &mut term, 130, 31),
+        "print copies",
+    );
+    m.printing.card = None;
+    check("print-close", &m, &mut screen, &mut term, 130, 31);
+    wire::finish(wire, reader);
+
     check("small-term", &m, &mut screen, &mut term, 11, 4);
     check("small-noop", &m, &mut screen, &mut term, 11, 4);
     m.columns = 100;
@@ -263,4 +291,73 @@ fn multi_step_diff_matches_full_redraw_cell_grid_across_navigation_search_overla
     check("resize-100x26", &m, &mut screen, &mut term, 100, 26);
     screen.invalidate();
     check("after-invalidate", &m, &mut screen, &mut term, 100, 26);
+}
+
+#[test]
+fn identical_unroutable_overlay_skips_until_it_changes_or_is_invalidated() {
+    let mut m = listing_model(40, 120, 40);
+    m.deletion = Some(Deletion {
+        token: 1,
+        count: 1,
+        ..Default::default()
+    });
+    let theme = Theme::from_text("");
+    let map = Map::load();
+    let now = Instant::now();
+    let mut screen = Screen::new();
+
+    // The card uses the model's tall geometry and falls below this short terminal.
+    let (painted, first) = draw_bytes(&mut screen, &m, &theme, &map, 120, 10, now);
+    assert!(painted);
+    assert!(count_row_moves(&first).last().is_some_and(|&row| row > 10));
+    assert!(!screen.prev_full.is_empty());
+    let (painted, same) = draw_bytes(&mut screen, &m, &theme, &map, 120, 10, now);
+    assert!(!painted);
+    assert!(same.is_empty());
+
+    m.deletion.as_mut().expect("delete card is open").count = 2;
+    let (painted, changed) = draw_bytes(&mut screen, &m, &theme, &map, 120, 10, now);
+    assert!(painted);
+    assert_ne!(changed, first);
+
+    screen.invalidate();
+    let (painted, redrawn) = draw_bytes(&mut screen, &m, &theme, &map, 120, 10, now);
+    assert!(painted);
+    assert_eq!(redrawn, changed);
+
+    m.deletion = None;
+    let (painted, restored) = draw_bytes(&mut screen, &m, &theme, &map, 120, 10, now);
+    assert!(painted);
+    assert_eq!(count_row_moves(&restored).len(), 10);
+}
+
+#[test]
+fn clearing_sixel_forces_unchanged_preview_rows_to_redraw() {
+    use crate::tui::graphics::{Graphics, Protocol};
+
+    let m = fixture_model();
+    let theme = Theme::from_text("");
+    let map = Map::load();
+    let now = Instant::now();
+    let mut screen = Screen::new();
+    let mut graphics = Graphics::new();
+    graphics.protocol = Protocol::Sixel;
+    graphics.bytes = b"\x1bPq~\x1b\\".to_vec();
+
+    assert!(draw_bytes(&mut screen, &m, &theme, &map, 130, 31, now).0);
+    assert!(!draw_bytes(&mut screen, &m, &theme, &map, 130, 31, now).0);
+    graphics.clear();
+    graphics.invalidate_sixel(None, None, &mut screen);
+    let (painted, redrawn) = draw_bytes(&mut screen, &m, &theme, &map, 130, 31, now);
+    assert!(painted);
+    assert_eq!(count_row_moves(&redrawn).len(), 31);
+    graphics.clear();
+    graphics.invalidate_sixel(None, None, &mut screen);
+    assert!(!draw_bytes(&mut screen, &m, &theme, &map, 130, 31, now).0);
+
+    let place = Some((81, 6, true));
+    graphics.invalidate_sixel(place, None, &mut screen);
+    let (painted, suppressed) = draw_bytes(&mut screen, &m, &theme, &map, 130, 31, now);
+    assert!(painted);
+    assert_eq!(count_row_moves(&suppressed).len(), 31);
 }

@@ -120,8 +120,13 @@ fn large_listing_grows_past_initial_reserve_and_trims_cleanly() {
     assert!(l.names.len() > NAME_RESERVE_BYTES);
     assert_eq!(l.name(0), "entry_with_longer_name_00000.txt");
     assert_eq!(l.name(7_999), "entry_with_longer_name_07999.txt");
+    let names_capacity = l.names.capacity();
+    let spans_capacity = l.spans.capacity();
     l.trim();
+    assert!(l.names.capacity() < names_capacity);
     assert!(l.names.capacity() >= l.names.len());
+    assert!(l.spans.capacity() < spans_capacity);
+    assert!(l.spans.capacity() >= l.spans.len());
     assert_eq!(l.name(7_999), "entry_with_longer_name_07999.txt");
 }
 
@@ -249,10 +254,10 @@ fn handles_names_with_awkward_bytes() {
     let mut l = Listing::new();
     l.push("two\nlines", false);
     l.push("quote\"inside", false);
-    l.push("café", false);
+    l.push("caf\u{e9}", false);
     assert_eq!(l.name(0), "two\nlines");
     assert_eq!(l.name(1), "quote\"inside");
-    assert_eq!(l.name(2), "café");
+    assert_eq!(l.name(2), "caf\u{e9}");
 }
 
 #[test]

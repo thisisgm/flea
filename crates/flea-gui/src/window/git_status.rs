@@ -4,6 +4,8 @@ use flea::jsondoc::{self, Json};
 use gpui::Context;
 use std::{collections::HashMap, fmt::Write as _, rc::Rc};
 
+const MAX_GIT_ROWS: usize = 400;
+
 #[derive(Clone, Copy, Default)]
 pub(crate) struct Mark {
     pub letter: char,
@@ -25,43 +27,6 @@ enum Status {
     Asked,
     Ready,
 }
-// Identifies the visible row slice so unchanged render ticks skip path rebuilds.
-#[derive(Clone, Copy, PartialEq, Eq)]
-struct ViewportKey {
-    status_id: usize,
-    listing: usize,
-    held_start: usize,
-    held_len: usize,
-    held_total: usize,
-    visible_len: usize,
-    first_visible: Option<usize>,
-    last_visible: Option<usize>,
-    filter_len: usize,
-}
-impl ViewportKey {
-    fn capture(
-        status_id: usize,
-        held: &crate::list::pane::Held,
-        list: &crate::list::ListState,
-    ) -> Self {
-        let visible = list.visible();
-        let capped = visible.len().min(400);
-        Self {
-            status_id,
-            listing: held.listing,
-            held_start: held.start,
-            held_len: held.rows.len(),
-            held_total: held.total,
-            visible_len: capped,
-            first_visible: visible.first().map(|shown| shown.index),
-            last_visible: capped
-                .checked_sub(1)
-                .and_then(|at| visible.get(at))
-                .map(|shown| shown.index),
-            filter_len: list.drawn_filter.as_ref().map_or(0, |rows| rows.len()),
-        }
-    }
-}
 #[derive(Default)]
 pub(crate) struct Runtime {
     target: Option<(String, usize, bool)>,
@@ -72,7 +37,6 @@ pub(crate) struct Runtime {
     pending: bool,
     // The repository changed under the folder; one refresh goes out once the status in flight answers.
     stale: bool,
-    viewport: Option<ViewportKey>,
     paths: Vec<String>,
     #[cfg(test)]
     pub(crate) path_rebuilds: usize,
@@ -102,7 +66,7 @@ fn paths_match(
 ) -> bool {
     let mut iter = visible
         .iter()
-        .take(400)
+        .take(MAX_GIT_ROWS)
         .filter_map(|shown| held.row(shown.index));
     for current in existing {
         let Some(row) = iter.next() else {
@@ -165,7 +129,6 @@ impl Shell {
                 git.status = Status::Idle;
                 git.pending = false;
                 git.stale = false;
-                git.viewport = None;
                 git.paths.clear();
                 if !same {
                     git.paint = Rc::default();
@@ -183,22 +146,15 @@ impl Shell {
             }
             let list = host.list.borrow();
             let visible = list.visible();
-            let key = ViewportKey::capture(git.status_id, &host.pane.held, &list);
-            if git.viewport == Some(key)
-                && paths_match(&host.path, visible, &host.pane.held, &git.paths)
-            {
-                continue;
-            }
             if paths_match(&host.path, visible, &host.pane.held, &git.paths) {
-                git.viewport = Some(key);
                 continue;
             }
             #[cfg(test)]
             {
                 git.path_rebuilds += 1;
             }
-            let mut paths = Vec::with_capacity(key.visible_len);
-            for shown in visible.iter().take(400) {
+            let mut paths = Vec::with_capacity(visible.len().min(MAX_GIT_ROWS));
+            for shown in visible.iter().take(MAX_GIT_ROWS) {
                 if let Some(row) = host.pane.held.row(shown.index) {
                     paths.push(crate::navigation::history::join(&host.path, &row.name));
                 }
@@ -210,7 +166,6 @@ impl Shell {
                 let line = build_gitrows_line(git.rows_id, &host.path, &paths);
                 if backend.line(line).is_ok() {
                     git.paths = paths;
-                    git.viewport = Some(key);
                     git.pending = true;
                 }
             }
@@ -282,7 +237,7 @@ impl Shell {
                     .and_then(Json::as_array)
                     .unwrap_or(&[])
                     .iter()
-                    .take(400)
+                    .take(MAX_GIT_ROWS)
                 {
                     let path = text(row, "path");
                     if !git.paths.iter().any(|p| p == path) {
