@@ -132,7 +132,8 @@ impl Source {
             Child::Gio if !self.listing.timed_out() => Some("gio mount -li"),
             _ => None,
         };
-        if let Some(line) = probe.and_then(|program| probe_failure(program, &outcome)) {
+        let failure = probe.and_then(|program| probe_failure(program, &outcome));
+        if let Some(line) = &failure {
             eprintln!("{line}");
         }
         let now = self.now(cx);
@@ -169,7 +170,8 @@ impl Source {
                 self.apply(effects, cx);
                 if proc == Proc::List {
                     self.hidden_listed(cx);
-                    let follow_up = self.devices.poll_after_exit(now);
+                    let failed = self.devices.list_timed_out || failure.is_some();
+                    let follow_up = self.devices.poll_after_exit(now, failed);
                     if !follow_up.is_empty() {
                         self.apply(follow_up, cx);
                     }

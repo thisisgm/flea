@@ -1,8 +1,10 @@
 //! tests/mount-listing.qml: a populated listing then an empty one, and nothing of the first carried into the second.
+use super::devices::{LIST_TIMEOUT_MS, POLL_MS as DEVICE_POLL_MS};
+use super::devices_poll_tests::{empty_devices, HeldLists};
 use super::listing::{Effect, Listing, POLL_MS, SAFETY_POLL_MS, TIMEOUT_MS};
 use super::process::Outcome;
 use super::source::Source;
-use super::watch::WakeKind;
+use super::watch::{WakeKind, WatchEvent};
 use super::watch_tests::CountingRunner;
 use flea::jsondoc::Json;
 use gpui::{AppContext, TestAppContext};
@@ -14,6 +16,11 @@ fn listed(body: &str) -> Outcome {
         stdout: body.into(),
         stderr: String::new(),
     }
+}
+
+fn advance(cx: &TestAppContext, ms: u64) {
+    cx.executor().advance_clock(Duration::from_millis(ms));
+    cx.run_until_parked();
 }
 
 #[test]
@@ -143,6 +150,7 @@ fn a_mount_wake_preserves_the_source_device_followup(cx: &mut TestAppContext) {
         Source::new(runner.clone(), Some("testhost".into()), &Json::Null).with_watch_wakes(wakes)
     });
     source.update(cx, |source, cx| source.set_polling(true, cx));
+    send.try_send(WatchEvent::Armed).unwrap();
     cx.run_until_parked();
     runner.started.borrow_mut().clear();
 
@@ -154,20 +162,16 @@ fn a_mount_wake_preserves_the_source_device_followup(cx: &mut TestAppContext) {
             .filter(|p| *p == "gio")
             .count()
     };
-    let advance = |ms| {
-        cx.executor().advance_clock(Duration::from_millis(ms));
-        cx.run_until_parked();
-    };
-    send.try_send(WakeKind::DEVICES).unwrap();
+    send.try_send(WatchEvent::Wake(WakeKind::DEVICES)).unwrap();
     cx.run_until_parked();
     assert_eq!(gio_starts(), 0);
-    advance(300);
-    send.try_send(WakeKind::MOUNTS).unwrap();
+    advance(cx, 300);
+    send.try_send(WatchEvent::Wake(WakeKind::MOUNTS)).unwrap();
     cx.run_until_parked();
     assert_eq!(gio_starts(), 1);
-    advance(POLL_MS - 301);
+    advance(cx, POLL_MS - 301);
     assert_eq!(gio_starts(), 1);
-    advance(1);
+    advance(cx, 1);
     assert_eq!(gio_starts(), 2);
 }
 
@@ -187,4 +191,96 @@ fn closing_cancels_the_device_followup() {
     listing.tick(33);
     listing.exited(&listed(""), 34);
     assert_eq!(listing.due(34), Some(33 + SAFETY_POLL_MS));
+}
+
+#[gpui::test]
+fn armed_device_source_retries_bad_listings_until_success(cx: &mut TestAppContext) {
+    for prior_success in [false, true] {
+        for (outcome, timed_out) in [
+            (
+                Outcome {
+                    code: 1,
+                    ..empty_devices()
+                },
+                false,
+            ),
+            (listed("not JSON"), false),
+            (listed(r#"{"blockdevices":null}"#), false),
+            (empty_devices(), true),
+        ] {
+            let runner = Rc::new(HeldLists::default());
+            let source =
+                cx.new(|_| Source::new(runner.clone(), Some("testhost".into()), &Json::Null));
+            source.update(cx, |source, cx| {
+                source.set_polling(true, cx);
+                assert!(source.devices.event_driven);
+            });
+            if prior_success {
+                runner.finish(0);
+                cx.run_until_parked();
+                source.update(cx, |source, cx| source.poll_now(cx));
+            }
+            assert_eq!(runner.starts(), usize::from(prior_success) + 1);
+            let failed = runner.starts() - 1;
+            if timed_out {
+                advance(cx, LIST_TIMEOUT_MS);
+                source.update(cx, |source, _| assert!(source.devices.list_timed_out));
+            }
+            runner.answer(failed, outcome);
+            cx.run_until_parked();
+            advance(cx, DEVICE_POLL_MS - 1);
+            assert_eq!(runner.starts(), failed + 1);
+            advance(cx, 1);
+            assert_eq!(runner.starts(), failed + 2);
+            runner.finish(failed + 1);
+            cx.run_until_parked();
+            for _ in 0..2 {
+                advance(cx, SAFETY_POLL_MS);
+                assert_eq!(runner.starts(), failed + 2);
+            }
+        }
+    }
+}
+
+#[gpui::test]
+fn source_polls_until_the_worker_arms_and_after_the_channel_closes(cx: &mut TestAppContext) {
+    for arms in [false, true] {
+        let runner = Rc::new(CountingRunner::default());
+        let (send, events) = async_channel::unbounded();
+        let source = cx.new(|_| {
+            Source::new(runner.clone(), Some("testhost".into()), &Json::Null)
+                .with_watch_wakes(events)
+        });
+        let count = |program| {
+            runner
+                .started
+                .borrow()
+                .iter()
+                .filter(|p| p.as_str() == program)
+                .count()
+        };
+        source.update(cx, |source, cx| {
+            source.set_polling(true, cx);
+            assert!(!source.devices.event_driven);
+        });
+        cx.run_until_parked();
+        assert_eq!((count("lsblk"), count("gio")), (1, 1));
+        advance(cx, DEVICE_POLL_MS);
+        assert_eq!((count("lsblk"), count("gio")), (2, 2));
+        if arms {
+            send.try_send(WatchEvent::Armed).unwrap();
+            source.update(cx, |source, _| assert!(!source.devices.event_driven));
+            cx.run_until_parked();
+            source.update(cx, |source, _| assert!(source.devices.event_driven));
+            assert_eq!((count("lsblk"), count("gio")), (3, 3));
+            advance(cx, DEVICE_POLL_MS);
+            assert_eq!((count("lsblk"), count("gio")), (3, 3));
+        }
+        drop(send);
+        cx.run_until_parked();
+        source.update(cx, |source, _| assert!(!source.devices.event_driven));
+        let before = (count("lsblk"), count("gio"));
+        advance(cx, DEVICE_POLL_MS);
+        assert_eq!((count("lsblk"), count("gio")), (before.0 + 1, before.1 + 1));
+    }
 }

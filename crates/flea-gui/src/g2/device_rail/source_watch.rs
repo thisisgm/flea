@@ -1,6 +1,6 @@
 //! Drive the rail from watch wakes while its source is active.
 use super::Source;
-use crate::g2::device_rail::watch::{DeviceWatch, WakeKind};
+use crate::g2::device_rail::watch::{DeviceWatch, WakeKind, WatchEvent};
 #[cfg(test)]
 use async_channel::Receiver;
 use gpui::Context;
@@ -10,7 +10,7 @@ pub(super) enum WatchMode {
     #[default]
     Kernel,
     #[cfg(test)]
-    Manual(Option<Receiver<WakeKind>>),
+    Manual(Option<Receiver<WatchEvent>>),
 }
 
 impl WatchMode {
@@ -32,7 +32,7 @@ pub(super) enum ActiveWatch {
 
 impl Source {
     #[cfg(test)]
-    pub(crate) fn with_watch_wakes(mut self, wakes: Receiver<WakeKind>) -> Self {
+    pub(crate) fn with_watch_wakes(mut self, wakes: Receiver<WatchEvent>) -> Self {
         self.watch_mode = WatchMode::Manual(Some(wakes));
         self
     }
@@ -41,33 +41,35 @@ impl Source {
         if !self.active {
             self.watch_task = None;
             self.watch = None;
+            self.set_event_driven(false);
             return;
         }
         if self.watch.is_some() {
             return;
         }
 
-        let (armed, wakes) = match &mut self.watch_mode {
+        let events = match &mut self.watch_mode {
             WatchMode::Kernel => {
-                let (handle, wakes) = DeviceWatch::start();
-                let armed = handle.armed();
+                let (handle, events) = DeviceWatch::start();
                 self.watch = Some(ActiveWatch::Kernel { _watch: handle });
-                (armed, armed.then_some(wakes))
+                Some(events)
             }
             #[cfg(test)]
-            WatchMode::Manual(wakes) => {
+            WatchMode::Manual(events) => {
                 self.watch = Some(ActiveWatch::Manual);
-                (true, wakes.take())
+                events.take()
             }
         };
-        self.devices.event_driven = armed;
-        self.listing.event_driven = armed;
+        self.set_event_driven(events.is_none());
 
-        self.watch_task = wakes.map(|wakes| {
+        self.watch_task = events.map(|events| {
             cx.spawn(async move |this, cx| {
-                while let Ok(kind) = wakes.recv().await {
+                while let Ok(event) = events.recv().await {
                     if this
-                        .update(cx, |source, cx| source.on_watch_wake(kind, cx))
+                        .update(cx, |source, cx| match event {
+                            WatchEvent::Armed => source.on_watch_armed(cx),
+                            WatchEvent::Wake(kind) => source.on_watch_wake(kind, cx),
+                        })
                         .is_err()
                     {
                         return;
@@ -76,13 +78,28 @@ impl Source {
                 let _ = this.update(cx, |source, cx| {
                     if source.active {
                         source.watch = None;
-                        source.devices.event_driven = false;
-                        source.listing.event_driven = false;
+                        source.set_event_driven(false);
                         source.advance(cx);
                     }
                 });
             })
         });
+    }
+
+    fn set_event_driven(&mut self, armed: bool) {
+        self.devices.event_driven = armed;
+        self.listing.event_driven = armed;
+    }
+
+    fn on_watch_armed(&mut self, cx: &mut Context<Self>) {
+        self.set_event_driven(true);
+        // Refresh once after arming to cover changes since the fallback probes started.
+        let now = self.now(cx);
+        let effects = self.devices.poll(now);
+        self.apply(effects, cx);
+        let effects = self.listing.poll(now);
+        self.listing_effects(effects, cx);
+        self.arm(cx);
     }
 
     pub(crate) fn on_watch_wake(&mut self, kind: WakeKind, cx: &mut Context<Self>) {

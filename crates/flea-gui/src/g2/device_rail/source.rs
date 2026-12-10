@@ -151,7 +151,7 @@ impl Source {
             return;
         }
         self.active = active;
-        self.devices.polling = active;
+        self.devices.set_polling(active);
         self.listing.active = active;
         if !active && !self.started {
             return;

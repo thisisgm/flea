@@ -51,72 +51,83 @@ impl WakeKind {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum WatchEvent {
+    Armed,
+    Wake(WakeKind),
+}
+
 /// Stops the blocking poll(2) thread via eventfd on Drop without blocking the UI thread.
 #[must_use = "dropping the handle stops the device watch"]
 pub(crate) struct DeviceWatch {
     stop: Option<Arc<OwnedFd>>,
-    armed: bool,
     #[cfg(test)]
     exited: Arc<AtomicBool>,
 }
 
 impl DeviceWatch {
-    pub(crate) fn armed(&self) -> bool {
-        self.armed
-    }
-
     #[cfg(test)]
     pub(crate) fn exit_flag(&self) -> Arc<AtomicBool> {
         self.exited.clone()
     }
 
-    fn make(stop: Option<Arc<OwnedFd>>, armed: bool, already_exited: bool) -> Self {
+    fn make(stop: Option<Arc<OwnedFd>>, already_exited: bool) -> Self {
         #[cfg(not(test))]
         let _ = already_exited;
         Self {
             stop,
-            armed,
             #[cfg(test)]
             exited: Arc::new(AtomicBool::new(already_exited)),
         }
     }
 
     /// Starts the production watcher over /proc/self/mountinfo, NETLINK_KOBJECT_UEVENT, and optional inotify.
-    pub(crate) fn start() -> (Self, Receiver<WakeKind>) {
-        let mountinfo = File::open("/proc/self/mountinfo").ok().map(OwnedFd::from);
-        let uevent = open_uevent_socket();
-        let armed = mountinfo.is_some() && uevent.is_some();
-        let inotify = armed.then(|| Inotify::open(default_watch_dirs())).flatten();
-        Self::start_with(mountinfo, uevent, inotify, armed, SETTLE)
+    pub(crate) fn start() -> (Self, Receiver<WatchEvent>) {
+        Self::spawn(|stop, events| {
+            let mountinfo = File::open("/proc/self/mountinfo").ok().map(OwnedFd::from);
+            let uevent = open_uevent_socket();
+            if mountinfo.is_some() && uevent.is_some() {
+                let inotify = Inotify::open(default_watch_dirs());
+                run_watch(stop, mountinfo, uevent, inotify, SETTLE, events);
+            }
+        })
     }
 
+    #[cfg(test)]
     pub(super) fn start_with(
         mountinfo: Option<OwnedFd>,
         uevent: Option<OwnedFd>,
         inotify: Option<Inotify>,
         armed: bool,
         settle: Duration,
-    ) -> (Self, Receiver<WakeKind>) {
-        let (tx, rx) = async_channel::bounded(8);
+    ) -> (Self, Receiver<WatchEvent>) {
         if !armed {
-            return (Self::make(None, false, true), rx);
+            return (Self::make(None, true), async_channel::bounded(8).1);
         }
+        Self::spawn(move |stop, events| {
+            run_watch(stop, mountinfo, uevent, inotify, settle, events);
+        })
+    }
+
+    fn spawn(
+        run: impl FnOnce(Arc<OwnedFd>, Sender<WatchEvent>) + Send + 'static,
+    ) -> (Self, Receiver<WatchEvent>) {
+        let (tx, rx) = async_channel::bounded(8);
         let Some(stop) = open_stop().map(Arc::new) else {
-            return (Self::make(None, false, true), rx);
+            return (Self::make(None, true), rx);
         };
-        let mut handle = Self::make(Some(stop.clone()), armed, false);
+        let handle = Self::make(Some(stop.clone()), false);
         #[cfg(test)]
         let exited_thread = handle.exited.clone();
-        let spawned = thread::Builder::new()
+        let _spawned = thread::Builder::new()
             .name("flea-device-watch".into())
             .spawn(move || {
-                run_watch(stop, mountinfo, uevent, inotify, settle, tx);
+                run(stop, tx);
                 #[cfg(test)]
                 exited_thread.store(true, Ordering::Release);
             });
-        if spawned.is_err() {
-            handle.armed = false;
-            #[cfg(test)]
+        #[cfg(test)]
+        if _spawned.is_err() {
             handle.exited.store(true, Ordering::Release);
         }
         (handle, rx)
@@ -155,8 +166,11 @@ fn run_watch(
     uevent: Option<OwnedFd>,
     mut inotify: Option<Inotify>,
     settle: Duration,
-    wakes: Sender<WakeKind>,
+    events: Sender<WatchEvent>,
 ) {
+    if events.try_send(WatchEvent::Armed).is_err() {
+        return;
+    }
     let stop_fd = stop.as_raw_fd();
     let mount_fd = mountinfo.as_ref().map_or(-1, AsRawFd::as_raw_fd);
     let uevent_fd = uevent.as_ref().map_or(-1, AsRawFd::as_raw_fd);
@@ -165,7 +179,7 @@ fn run_watch(
     loop {
         let now = Instant::now();
         if deadline.is_some_and(|until| now >= until) {
-            match wakes.try_send(pending) {
+            match events.try_send(WatchEvent::Wake(pending)) {
                 Ok(()) => (pending, deadline, max_deadline) = (WakeKind::NONE, None, None),
                 Err(TrySendError::Closed(_)) => return,
                 Err(TrySendError::Full(_)) => {

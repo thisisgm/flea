@@ -1,9 +1,9 @@
 //! Event-driven device watch: zero idle wakes, uevent/inotify coalescing, eventfd shutdown, and fallback.
-use super::devices::{Devices, POLL_MS as DEV_POLL_MS};
-use super::listing::{Listing, POLL_MS as LIST_POLL_MS, SAFETY_POLL_MS};
+use super::devices::POLL_MS as DEV_POLL_MS;
+use super::listing::{POLL_MS as LIST_POLL_MS, SAFETY_POLL_MS};
 use super::process::{Event as ChildEvent, Handle, Job, Outcome, Runner};
 use super::source::Source;
-use super::watch::{parse_uevent, DeviceWatch, InotifyWatch, WakeKind, SETTLE};
+use super::watch::{parse_uevent, DeviceWatch, InotifyWatch, WakeKind, WatchEvent, SETTLE};
 use flea::jsondoc::Json;
 use gpui::{AppContext, TestAppContext};
 use std::{
@@ -60,9 +60,9 @@ fn wait_for_exit(flag: &AtomicBool, limit: Duration) -> bool {
     flag.load(Ordering::Acquire)
 }
 
-fn receive(wakes: &async_channel::Receiver<WakeKind>, wait: Duration) -> Option<WakeKind> {
+fn receive(events: &async_channel::Receiver<WatchEvent>, wait: Duration) -> Option<WatchEvent> {
     futures_lite::future::block_on(futures_lite::future::or(
-        async { wakes.recv().await.ok() },
+        async { events.recv().await.ok() },
         async {
             async_io::Timer::after(wait).await;
             None
@@ -117,7 +117,7 @@ fn controlled_watch_idles_and_drop_wakes_the_thread() {
     let (_writer, reader) = UnixDatagram::pair().unwrap();
     reader.set_nonblocking(true).unwrap();
     let (watch, wakes) = DeviceWatch::start_with(None, Some(reader.into()), None, true, SETTLE);
-    assert!(watch.armed());
+    assert_eq!(receive(&wakes, SETTLE * 2), Some(WatchEvent::Armed));
     let exited = watch.exit_flag();
     assert_eq!(receive(&wakes, SETTLE * 2), None);
     assert!(!exited.load(Ordering::Acquire));
@@ -130,7 +130,7 @@ fn losing_a_required_descriptor_closes_the_wake_channel() {
     let (writer, reader) = UnixStream::pair().unwrap();
     reader.set_nonblocking(true).unwrap();
     let (watch, wakes) = DeviceWatch::start_with(None, Some(reader.into()), None, true, SETTLE);
-    assert!(watch.armed());
+    assert_eq!(receive(&wakes, SETTLE * 2), Some(WatchEvent::Armed));
     drop(writer);
     assert!(wait_for_exit(&watch.exit_flag(), Duration::from_secs(2)));
     assert!(wakes.is_closed());
@@ -152,6 +152,7 @@ fn uevent_burst_coalesces_into_one_wake_and_ignores_unrelated_subsystems() {
     let (watch, wakes) =
         DeviceWatch::start_with(None, Some(reader_fd), None, true, Duration::from_millis(60));
     let exited = watch.exit_flag();
+    assert_eq!(receive(&wakes, SETTLE * 2), Some(WatchEvent::Armed));
 
     for noise in [
         b"ACTION=change\0SUBSYSTEM=power_supply\0".as_slice(),
@@ -176,7 +177,7 @@ fn uevent_burst_coalesces_into_one_wake_and_ignores_unrelated_subsystems() {
         writer.send(&libudev_event(event)).unwrap();
     }
     let wake = receive(&wakes, Duration::from_secs(2));
-    assert_eq!(wake, Some(WakeKind::ALL));
+    assert_eq!(wake, Some(WatchEvent::Wake(WakeKind::ALL)));
     assert!(sent_at.elapsed() < Duration::from_millis(500));
 
     std::thread::sleep(Duration::from_millis(120));
@@ -201,12 +202,13 @@ fn inotify_runtime_dir_change_coalesces_into_one_mounts_wake() {
         Duration::from_millis(50),
     );
     let exited = watch.exit_flag();
+    assert_eq!(receive(&wakes, SETTLE * 2), Some(WatchEvent::Armed));
 
     for i in 0..5 {
         std::fs::write(dir.0.join(format!("mount-{i}")), b"ok").unwrap();
     }
     let wake = receive(&wakes, Duration::from_secs(2));
-    assert_eq!(wake, Some(WakeKind::MOUNTS));
+    assert_eq!(wake, Some(WatchEvent::Wake(WakeKind::MOUNTS)));
 
     std::thread::sleep(Duration::from_millis(120));
     assert!(
@@ -225,10 +227,11 @@ fn late_runtime_dir_and_deleted_watch_are_rearmed() {
     let dir = parent.join("gtk-3.0");
     let inotify = InotifyWatch::open(vec![dir.clone()]).unwrap();
     let (_watch, wakes) = DeviceWatch::start_with(None, None, Some(inotify), true, SETTLE);
+    assert_eq!(receive(&wakes, SETTLE * 2), Some(WatchEvent::Armed));
     let wait = || {
         assert_eq!(
             receive(&wakes, Duration::from_secs(2)),
-            Some(WakeKind::MOUNTS)
+            Some(WatchEvent::Wake(WakeKind::MOUNTS))
         )
     };
 
@@ -255,49 +258,14 @@ fn late_runtime_dir_and_deleted_watch_are_rearmed() {
 }
 
 #[test]
-fn unavailable_kernel_fds_report_unarmed_and_fallback_polls_periodically() {
+fn unavailable_kernel_fds_close_without_arming() {
     let (_writer, reader) = UnixDatagram::pair().unwrap();
     let (watch, wakes) = DeviceWatch::start_with(None, Some(reader.into()), None, false, SETTLE);
-    assert!(!watch.armed());
     assert!(wakes.is_closed());
     assert!(wait_for_exit(
         &watch.exit_flag(),
         Duration::from_millis(200)
     ));
-
-    // Fallback mode (event_driven = false) retains periodic 5 s polling.
-    let mut fallback_dev = Devices::new("host");
-    assert!(!fallback_dev.tick(0).is_empty());
-    fallback_dev.list_exited(&Outcome {
-        code: 0,
-        stdout: r#"{"blockdevices":[]}"#.into(),
-        stderr: String::new(),
-    });
-    assert_eq!(fallback_dev.deadline(), Some(DEV_POLL_MS));
-
-    let mut fallback_list = Listing::new();
-    assert!(!fallback_list.tick(0).is_empty());
-    fallback_list.exited(&Outcome::default(), 10);
-    assert_eq!(fallback_list.due(10), Some(LIST_POLL_MS));
-
-    // Event-driven mode keeps only the slow gio timer after the first answers.
-    let mut driven_dev = Devices::new("host");
-    driven_dev.event_driven = true;
-    assert!(!driven_dev.tick(0).is_empty());
-    driven_dev.list_exited(&Outcome {
-        code: 0,
-        stdout: r#"{"blockdevices":[]}"#.into(),
-        stderr: String::new(),
-    });
-    assert_eq!(driven_dev.deadline(), None);
-    assert!(driven_dev.tick(DEV_POLL_MS * 10).is_empty());
-
-    let mut driven_list = Listing::new();
-    driven_list.event_driven = true;
-    assert!(!driven_list.tick(0).is_empty());
-    driven_list.exited(&Outcome::default(), 10);
-    assert_eq!(driven_list.due(10), Some(SAFETY_POLL_MS));
-    assert!(driven_list.tick(LIST_POLL_MS * 10).is_empty());
 }
 
 #[derive(Default)]
@@ -335,6 +303,9 @@ fn event_driven_source_safely_polls_gio_and_refreshes_through_watch_channel(
     });
     source.update(cx, |source, cx| source.set_polling(true, cx));
     cx.run_until_parked();
+    runner.started.borrow_mut().clear();
+    send.try_send(WatchEvent::Armed).unwrap();
+    cx.run_until_parked();
 
     let count = |prog: &str| {
         runner
@@ -359,11 +330,11 @@ fn event_driven_source_safely_polls_gio_and_refreshes_through_watch_channel(
         assert_eq!((count("lsblk"), count("gio")), (1, minute + 1));
     }
 
-    send.try_send(WakeKind::MOUNTS).unwrap();
+    send.try_send(WatchEvent::Wake(WakeKind::MOUNTS)).unwrap();
     cx.run_until_parked();
     assert_eq!((count("lsblk"), count("gio")), (1, 5));
 
-    send.try_send(WakeKind::DEVICES).unwrap();
+    send.try_send(WatchEvent::Wake(WakeKind::DEVICES)).unwrap();
     cx.run_until_parked();
     assert_eq!((count("lsblk"), count("gio")), (2, 5));
 
@@ -372,7 +343,7 @@ fn event_driven_source_safely_polls_gio_and_refreshes_through_watch_channel(
         cx.run_until_parked();
     };
     advance(1);
-    send.try_send(WakeKind::DEVICES).unwrap();
+    send.try_send(WatchEvent::Wake(WakeKind::DEVICES)).unwrap();
     advance(0);
     assert_eq!((count("lsblk"), count("gio")), (3, 5));
     advance(LIST_POLL_MS - 2);
@@ -384,7 +355,7 @@ fn event_driven_source_safely_polls_gio_and_refreshes_through_watch_channel(
     advance(1);
     assert_eq!((count("lsblk"), count("gio")), (3, 7));
 
-    send.try_send(WakeKind::ALL).unwrap();
+    send.try_send(WatchEvent::Wake(WakeKind::ALL)).unwrap();
     cx.run_until_parked();
     assert_eq!((count("lsblk"), count("gio")), (4, 8));
 

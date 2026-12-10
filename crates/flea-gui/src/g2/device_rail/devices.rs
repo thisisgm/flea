@@ -83,6 +83,7 @@ pub struct Devices {
     poll_again: bool,
     poll_armed: bool,
     next_poll: u64,
+    retry_at: Option<u64>,
     list_deadline: Option<u64>,
     mount_deadline: Option<u64>,
     pub(super) verdict_deadline: Option<u64>,
@@ -151,6 +152,13 @@ impl Devices {
         }
     }
 
+    pub(super) fn set_polling(&mut self, active: bool) {
+        self.polling = active;
+        if !active {
+            self.retry_at = None;
+        }
+    }
+
     pub fn poll(&mut self, now: u64) -> Vec<Effect> {
         if self.running(Proc::List) || self.stream_pending {
             self.poll_again = true;
@@ -178,7 +186,8 @@ impl Devices {
     }
 
     /// Run one refresh after the previous answer has been handed to its callers.
-    pub(super) fn poll_after_exit(&mut self, now: u64) -> Vec<Effect> {
+    pub(super) fn poll_after_exit(&mut self, now: u64, failed: bool) -> Vec<Effect> {
+        self.retry_at = (self.polling && failed).then_some(now + POLL_MS);
         if self.poll_again {
             self.poll(now)
         } else {
@@ -190,8 +199,10 @@ impl Devices {
     pub fn deadline(&self) -> Option<u64> {
         let poll = (self.poll_wanted() && self.poll_armed && !self.stream_pending)
             .then_some(self.next_poll);
+        let retry = self.retry_at.filter(|_| !self.stream_pending);
         [
             poll,
+            retry,
             self.list_deadline,
             self.mount_deadline,
             self.verdict_deadline,
@@ -207,8 +218,9 @@ impl Devices {
         let mut out = Vec::new();
         let wanted = self.poll_wanted();
         let initial = self.event_driven && self.polling && !self.poll_armed;
+        let retry = self.retry_at.is_some_and(|at| now >= at);
         if !self.stream_pending
-            && (initial || (wanted && (!self.poll_armed || now >= self.next_poll)))
+            && (initial || retry || (wanted && (!self.poll_armed || now >= self.next_poll)))
         {
             out.extend(self.poll(now));
         }

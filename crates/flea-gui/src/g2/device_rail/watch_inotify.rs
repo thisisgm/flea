@@ -14,6 +14,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
+// SAFETY: The declarations match the Linux C ABI for read and the inotify functions.
 unsafe extern "C" {
     fn read(fd: c_int, buf: *mut c_void, count: usize) -> isize;
     fn inotify_init1(flags: c_int) -> c_int;
@@ -54,8 +55,12 @@ pub(crate) struct Inotify {
 
 impl Inotify {
     pub(crate) fn open(dirs: Vec<PathBuf>) -> Option<Self> {
+        // SAFETY: inotify_init1 takes only the supported nonblocking and close-on-exec flags.
         let fd = unsafe { inotify_init1(NONBLOCK | O_CLOEXEC) };
-        let fd = (fd >= 0).then(|| unsafe { OwnedFd::from_raw_fd(fd) })?;
+        let fd = (fd >= 0).then(|| {
+            // SAFETY: A successful inotify_init1 returns a fresh descriptor owned by the caller.
+            unsafe { OwnedFd::from_raw_fd(fd) }
+        })?;
         let mut this = Self {
             fd,
             dirs,
@@ -103,6 +108,7 @@ impl Inotify {
             }
         }
         for wd in self.watches.keys().filter(|wd| !watches.contains_key(wd)) {
+            // SAFETY: The inotify descriptor stays open and wd is passed by value.
             unsafe { inotify_rm_watch(self.raw_fd(), *wd) };
         }
         self.watches = watches;
@@ -111,6 +117,7 @@ impl Inotify {
     fn add(&self, path: &Path, mask: u32) -> Option<c_int> {
         let raw = CString::new(path.as_os_str().as_bytes()).ok()?;
         // An inode can be both a target and an ancestor of another target.
+        // SAFETY: The inotify descriptor stays open and raw owns the NUL-terminated path through the call.
         let wd = unsafe {
             inotify_add_watch(self.raw_fd(), raw.as_ptr(), mask | IN_ONLYDIR | IN_MASK_ADD)
         };
@@ -148,6 +155,7 @@ impl Inotify {
     pub(super) fn drain(&mut self, buf: &mut [u8]) -> io::Result<bool> {
         let (mut changed, mut rearm) = (false, false);
         for _ in 0..MAX_DRAIN_READS {
+            // SAFETY: The inotify descriptor stays open and buf is writable for buf.len() bytes.
             let n = unsafe { read(self.raw_fd(), buf.as_mut_ptr().cast(), buf.len()) };
             if n < 0 {
                 let error = io::Error::last_os_error();
@@ -187,6 +195,7 @@ mod tests {
         let inotify = Inotify::open(vec![target]).unwrap();
         let info =
             std::fs::read_to_string(format!("/proc/self/fdinfo/{}", inotify.raw_fd())).unwrap();
+        // Sample input: inotify wd:2 ino:1a2b sdev:800001 mask:fce ignored_mask:0
         let mut masks: Vec<_> = info
             .split_whitespace()
             .filter_map(|field| field.strip_prefix("mask:"))
@@ -211,6 +220,7 @@ mod tests {
         let inotify = Inotify::open(vec![parent, child]).unwrap();
         let info =
             std::fs::read_to_string(format!("/proc/self/fdinfo/{}", inotify.raw_fd())).unwrap();
+        // Sample input: inotify wd:2 ino:1a2b sdev:800001 mask:fce ignored_mask:0
         let mask = info
             .lines()
             .find(|line| line.split_whitespace().any(|field| field == inode))

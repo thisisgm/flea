@@ -2,7 +2,7 @@ use super::{
     devices::{Devices, Effect, Proc, POLL_MS},
     process::{Event, Handle, Job, Outcome, Runner},
     source::Source,
-    watch::WakeKind,
+    watch::{WakeKind, WatchEvent},
 };
 use async_channel::Sender;
 use flea::jsondoc::Json;
@@ -10,9 +10,9 @@ use gpui::{AppContext, TestAppContext};
 use std::{cell::RefCell, rc::Rc};
 
 #[derive(Default)]
-struct HeldLists(RefCell<Vec<Sender<Event>>>);
+pub(super) struct HeldLists(RefCell<Vec<Sender<Event>>>);
 
-fn empty_devices() -> Outcome {
+pub(super) fn empty_devices() -> Outcome {
     Outcome {
         stdout: r#"{"blockdevices":[]}"#.into(),
         ..Outcome::default()
@@ -20,13 +20,17 @@ fn empty_devices() -> Outcome {
 }
 
 impl HeldLists {
-    fn finish(&self, index: usize) {
+    pub(super) fn finish(&self, index: usize) {
+        self.answer(index, empty_devices());
+    }
+
+    pub(super) fn answer(&self, index: usize, outcome: Outcome) {
         self.0.borrow()[index]
-            .try_send(Event::Exited(empty_devices()))
+            .try_send(Event::Exited(outcome))
             .unwrap();
     }
 
-    fn starts(&self) -> usize {
+    pub(super) fn starts(&self) -> usize {
         self.0.borrow().len()
     }
 }
@@ -52,20 +56,24 @@ fn lsblk_exit_consumes_one_queued_watch_refresh(cx: &mut TestAppContext) {
     });
     source.update(cx, |source, cx| source.set_polling(true, cx));
     cx.run_until_parked();
-    assert_eq!(calls.starts(), 1);
-
-    send.try_send(WakeKind::ALL).unwrap();
-    send.try_send(WakeKind::ALL).unwrap();
-    cx.run_until_parked();
-    assert_eq!(calls.starts(), 1);
-
     calls.finish(0);
+    cx.run_until_parked();
+    send.try_send(WatchEvent::Armed).unwrap();
+    cx.run_until_parked();
+    assert_eq!(calls.starts(), 2);
+
+    send.try_send(WatchEvent::Wake(WakeKind::ALL)).unwrap();
+    send.try_send(WatchEvent::Wake(WakeKind::ALL)).unwrap();
     cx.run_until_parked();
     assert_eq!(calls.starts(), 2);
 
     calls.finish(1);
     cx.run_until_parked();
-    assert_eq!(calls.starts(), 2);
+    assert_eq!(calls.starts(), 3);
+
+    calls.finish(2);
+    cx.run_until_parked();
+    assert_eq!(calls.starts(), 3);
 }
 
 #[test]

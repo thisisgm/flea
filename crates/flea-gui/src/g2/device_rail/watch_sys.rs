@@ -6,6 +6,7 @@ use std::{
     os::fd::{AsRawFd, FromRawFd, OwnedFd},
 };
 
+// SAFETY: The declarations match the Linux C ABI, including pollfd and socklen_t.
 unsafe extern "C" {
     fn write(fd: c_int, buf: *const c_void, count: usize) -> isize;
     fn poll(fds: *mut PollFd, count: usize, timeout: c_int) -> c_int;
@@ -55,6 +56,7 @@ pub(super) const POLLHUP: i16 = 0x0010;
 pub(super) const POLLNVAL: i16 = 0x0020;
 
 pub(super) fn poll_ready(fds: &mut [PollFd], timeout: c_int) -> io::Result<()> {
+    // SAFETY: The mutable slice covers every pollfd and PollFd matches the C layout.
     if unsafe { poll(fds.as_mut_ptr(), fds.len(), timeout) } < 0 {
         return Err(io::Error::last_os_error());
     }
@@ -62,13 +64,18 @@ pub(super) fn poll_ready(fds: &mut [PollFd], timeout: c_int) -> io::Result<()> {
 }
 
 pub(super) fn open_stop() -> Option<OwnedFd> {
+    // SAFETY: eventfd takes only a valid initial count and flag values.
     let fd = unsafe { eventfd(0, NONBLOCK | O_CLOEXEC) };
-    (fd >= 0).then(|| unsafe { OwnedFd::from_raw_fd(fd) })
+    (fd >= 0).then(|| {
+        // SAFETY: A successful eventfd returns a fresh descriptor owned by the caller.
+        unsafe { OwnedFd::from_raw_fd(fd) }
+    })
 }
 
 pub(super) fn signal_stop(stop: &OwnedFd) {
     // The stop descriptor only needs to become readable; the poll loop can exit without a read.
     let one = 1u64;
+    // SAFETY: stop stays open and one provides the eight initialized bytes eventfd reads.
     while unsafe { write(stop.as_raw_fd(), (&raw const one).cast(), size_of::<u64>()) } < 0 {
         if io::Error::last_os_error().kind() != io::ErrorKind::Interrupted {
             break;
@@ -78,8 +85,12 @@ pub(super) fn signal_stop(stop: &OwnedFd) {
 
 pub(super) fn open_uevent_socket() -> Option<OwnedFd> {
     let flags = SOCK_DGRAM | NONBLOCK | O_CLOEXEC;
+    // SAFETY: socket takes only a valid Linux domain, type, flags and protocol.
     let fd = unsafe { socket(AF_NETLINK, flags, NETLINK_KOBJECT_UEVENT) };
-    let owned = (fd >= 0).then(|| unsafe { OwnedFd::from_raw_fd(fd) })?;
+    let owned = (fd >= 0).then(|| {
+        // SAFETY: A successful socket call returns a fresh descriptor owned by the caller.
+        unsafe { OwnedFd::from_raw_fd(fd) }
+    })?;
     let addr = SockAddrNl {
         nl_family: AF_NETLINK as u16,
         nl_pad: 0,
@@ -87,6 +98,7 @@ pub(super) fn open_uevent_socket() -> Option<OwnedFd> {
         nl_groups: UEVENT_GROUP_UDEV,
     };
     let len = size_of::<SockAddrNl>() as u32;
+    // SAFETY: owned stays open and addr is an initialized C sockaddr_nl of exactly len bytes.
     let rc = unsafe { bind(owned.as_raw_fd(), (&raw const addr).cast(), len) };
     (rc == 0).then_some(owned)
 }
@@ -133,6 +145,7 @@ pub(crate) fn parse_uevent(bytes: &[u8]) -> WakeKind {
 pub(super) fn drain_uevents(fd: c_int, buf: &mut [u8]) -> Option<WakeKind> {
     let mut kind = WakeKind::NONE;
     for _ in 0..MAX_DRAIN_READS {
+        // SAFETY: buf is writable for buf.len() bytes, even when MSG_TRUNC reports a larger datagram.
         let n = unsafe { recv(fd, buf.as_mut_ptr().cast(), buf.len(), MSG_TRUNC) };
         if n > 0 {
             let event = buf.get(..n as usize).map_or(WakeKind::ALL, parse_uevent);
