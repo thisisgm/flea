@@ -82,7 +82,7 @@ fn random_suffix() -> Option<String> {
 }
 
 // Sample input, one chunk without its length and CRC: the four type bytes "tEXt" followed by the payload "key\0value".
-fn crc32(bytes: &[u8]) -> u32 {
+pub(crate) fn crc32(bytes: &[u8]) -> u32 {
     static TABLE: LazyLock<[u32; 256]> = LazyLock::new(|| {
         let mut built = [0u32; 256];
         for (i, entry) in built.iter_mut().enumerate() {

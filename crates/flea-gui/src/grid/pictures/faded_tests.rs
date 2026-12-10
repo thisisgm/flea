@@ -22,6 +22,8 @@ fn ready(picture: &Arc<Thumbnail>) -> Slot {
         file: String::new(),
         picture: Arc::clone(picture),
         image: true,
+        capped: None,
+        redecoding: None,
     }
 }
 

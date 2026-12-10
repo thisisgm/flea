@@ -1,6 +1,8 @@
 //! A pane's production pictures and the Grid's marks: Thumbs.js's viewport asks from the Grid, the List or the active Columns track, the thumbed answers decoded off the UI thread, and LangMarks.js's slugs.
 #[path = "pictures/carried.rs"]
 mod carried;
+#[path = "pictures/decode.rs"]
+pub(crate) mod decode;
 #[path = "pictures/decor.rs"]
 mod decor;
 #[path = "pictures/demand.rs"]
@@ -20,9 +22,20 @@ mod quality;
 mod quality_tests;
 #[path = "pictures/readers.rs"]
 mod readers;
+#[path = "pictures/retarget.rs"]
+mod retarget;
 #[cfg(test)]
 #[path = "pictures/settle_tests.rs"]
 mod settle_tests;
+#[cfg(test)]
+#[path = "pictures/slot_decode_formats_tests.rs"]
+mod slot_decode_formats_tests;
+#[cfg(test)]
+#[path = "pictures/slot_decode_tests.rs"]
+mod slot_decode_tests;
+#[cfg(test)]
+#[path = "pictures/slot_refresh_tests.rs"]
+mod slot_refresh_tests;
 #[cfg(test)]
 #[path = "pictures/slot_tests.rs"]
 mod slot_tests;
@@ -41,7 +54,7 @@ use flea::protocol::RowFacts;
 use gpui::{RenderImage, Task};
 use std::{
     cell::RefCell,
-    collections::{HashMap, VecDeque},
+    collections::{HashMap, HashSet, VecDeque},
     rc::{Rc, Weak},
     sync::Arc,
 };
@@ -50,6 +63,12 @@ use std::{
 const SETTLE_MS: u64 = 120;
 const FIRST_SETTLE_MS: u64 = 70;
 const CAP: usize = 240;
+const LIST_CAP: usize = 128;
+
+struct Redecode {
+    target: Option<u32>,
+    _task: Task<()>,
+}
 
 fn is_image(row: &RowFacts) -> bool {
     row.icon == "image-x-generic"
@@ -67,12 +86,15 @@ enum Slot {
         identity: Identity,
         image: bool,
         file: String,
+        target: Option<u32>,
         _task: Task<()>,
     },
     Ready {
         file: String,
         picture: Arc<Thumbnail>,
         image: bool,
+        capped: Option<u32>,
+        redecoding: Option<Redecode>,
     },
     Failed {
         identity: Identity,
@@ -143,6 +165,10 @@ struct Map {
     bases: HashMap<usize, crate::preview_quality::Basis>,
     // A cut row's faded copy of each picture at one level, keyed by the source image it holds, so the key is never reused while kept.
     faded: HashMap<usize, Faded>,
+    // Physical pixel ceiling for the active surface: Some(slot_pixels) in List/Dual/Columns, None in Grid.
+    target: Option<u32>,
+    // Rows whose capped upgrade failed once: drained into one backend refresh ask without looping.
+    refresh: HashSet<usize>,
 }
 
 impl Map {
@@ -154,6 +180,7 @@ impl Map {
     }
 
     fn forget(&mut self, row: usize) {
+        self.refresh.remove(&row);
         self.traces.remove(&row);
         self.bases.remove(&row);
         if let Some(mut refinement) = self.refinements.remove(&row) {
@@ -214,8 +241,59 @@ impl Map {
         self.trim();
     }
 
+    fn slot_cap(&self) -> usize {
+        if self.target.is_some() {
+            LIST_CAP
+        } else {
+            CAP
+        }
+    }
+
+    pub(super) fn retained_pixels(&self) -> u64 {
+        self.slots
+            .values()
+            .chain(self.carried.iter())
+            .filter_map(|slot| match slot {
+                Slot::Ready { picture, .. } => Some(picture.decoded()),
+                _ => None,
+            })
+            .map(|(w, h)| u64::from(w) * u64::from(h))
+            .sum()
+    }
+
+    // Switching from Grid to List/Columns immediately retires offscreen and carried textures above the slot ceiling.
+    pub(super) fn retire_oversized(&mut self, edge: u32) {
+        let kept = std::mem::take(&mut self.carried);
+        for slot in kept {
+            if let Slot::Ready { ref picture, .. } = slot {
+                if decode::oversized(picture.decoded(), Some(edge)) {
+                    self.retire(picture);
+                    continue;
+                }
+            }
+            self.carried.push_back(slot);
+        }
+        let oversized: Vec<usize> = self
+            .order
+            .iter()
+            .copied()
+            .filter(|row| {
+                !self.drawn.as_ref().is_some_and(|want| want.contains(*row))
+                    && matches!(
+                        self.slots.get(row),
+                        Some(Slot::Ready { picture, .. })
+                            if decode::oversized(picture.decoded(), Some(edge))
+                    )
+            })
+            .collect();
+        for row in oversized {
+            self.forget(row);
+        }
+    }
+
     fn trim(&mut self) {
-        while self.order.len() + self.carried.len() > CAP {
+        let cap = self.slot_cap();
+        while self.order.len() + self.carried.len() > cap {
             if self.evict_carried() {
                 continue;
             }
@@ -262,6 +340,7 @@ impl Map {
             self.forget(row);
         }
         self.slots.clear();
+        self.refresh.clear();
         self.key = None;
         self.drawn = None;
         self.settle = None;

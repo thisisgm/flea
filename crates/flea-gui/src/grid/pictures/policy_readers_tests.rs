@@ -33,6 +33,8 @@ fn fx_uish_thumbnail_observer_retains_ready_sources_without_enabling_draws() {
             Slot::Ready {
                 file: "/cache/a.png".into(),
                 image: true,
+                capped: None,
+                redecoding: None,
                 picture: Arc::new(Thumbnail {
                     identity: Identity {
                         name: "a.png".into(),

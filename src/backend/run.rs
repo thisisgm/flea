@@ -674,8 +674,8 @@ fn handle_line(
             }
             out.flush().ok();
         }
-        Request::Thumb { rows, cache_only, identity } => {
-            thumb_rows(out, &rows, st, tb, pool, cache, super::thumbreq::identity::Options { cache_only, identity });
+        Request::Thumb { rows, cache_only, refresh, identity } => {
+            thumb_rows(out, &rows, st, tb, pool, cache, super::thumbreq::identity::Options { cache_only, refresh, identity });
             out.flush().ok();
         }
         Request::ThumbCancel { rows } => {
@@ -769,8 +769,7 @@ fn handle_line(
             let line = super::peek::answer(&path, (first, details), hidden, order, focus, watch.then(|| (peeks.raw_fd(), loop_tx.clone())), tb);
             say(out, &line)
         }
-        // A compress names absolute paths and no path; an extract names the one archive in path.
-        // The password leaves this wire only on the tool's own stdin pipe, never in argv or a log.
+        // Compress takes absolute paths, extract takes one archive path, and the password goes only to stdin.
         Request::Archive { op, paths, path, dest, format, menu_id, password, encrypt_names } => start_archive(
             out, ops, Arc::clone(&tb.formats), &op,
             crate::backend::archivereq::ArchiveRequest { compressing: op == "compress", paths, format, archive: flea::bytename::exact(&path), dest: flea::bytename::exact(&dest), password, encrypt_names }, menu_id),

@@ -49,6 +49,7 @@ impl ListingView {
                 busy: self.listing().is_pending(),
                 want: self.picture_want(),
                 policy: self.picture_policy,
+                target: None,
             },
             window,
             cx,

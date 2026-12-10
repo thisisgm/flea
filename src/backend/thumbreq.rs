@@ -92,18 +92,22 @@ pub(crate) fn thumb_rows(
                     Some(m) => m,
                 };
                 let table = cache_table(tb, name);
-                match cache.lookup(&path, mtime, table) {
-                    Hit::Ready(p) => {
-                        writeln!(out, "{}", answer(&p.exact_text(), since(t))).ok();
-                    }
-                    Hit::Failed => {
-                        writeln!(out, "{}", answer("", since(t))).ok();
-                    }
-                    Hit::Miss if cache_only => {
-                        writeln!(out, "{}", answer("", since(t))).ok();
-                    }
-                    Hit::Miss => queue_row(out, st, pool, row, path, mtime, (mime, reply)),
-                }
+                lookup_or_queue(
+                    out,
+                    st,
+                    pool,
+                    cache,
+                    &options,
+                    RowWork {
+                        row,
+                        path,
+                        mtime,
+                        mime,
+                        table,
+                        reply,
+                        started: t,
+                    },
+                );
                 continue;
             }
             // A symlink row falls through to the target-stat path, so the target is gated and its mtime keys the cache.
@@ -146,19 +150,70 @@ pub(crate) fn thumb_rows(
         };
         let mtime = meta.map(|m| m.mtime()).unwrap_or(0);
         let table = cache_table(tb, &name);
-        match cache.lookup(&path, mtime, table) {
-            Hit::Ready(p) => {
-                writeln!(out, "{}", answer(&p.exact_text(), since(t))).ok();
-            }
-            Hit::Failed => {
-                writeln!(out, "{}", answer("", since(t))).ok();
-            }
-            // A class whose switch is off is cache-only: a miss answers none without a decoder, so a NAS folder costs one stat per row and no read.
-            Hit::Miss if cache_only => {
-                writeln!(out, "{}", answer("", since(t))).ok();
-            }
-            Hit::Miss => queue_row(out, st, pool, row, path, mtime, (mime, reply)),
+        lookup_or_queue(
+            out,
+            st,
+            pool,
+            cache,
+            &options,
+            RowWork {
+                row,
+                path,
+                mtime,
+                mime,
+                table,
+                reply,
+                started: t,
+            },
+        );
+    }
+}
+
+struct RowWork<'a> {
+    row: usize,
+    path: PathBuf,
+    mtime: i64,
+    mime: String,
+    table: &'a str,
+    reply: Option<identity::Reply>,
+    started: Instant,
+}
+
+// Refresh bypasses Hit::Ready so a corrupt cached PNG can regenerate; cacheOnly never starts a decoder.
+fn lookup_or_queue(
+    out: &mut impl Write,
+    st: &mut State,
+    pool: &Pool,
+    cache: &Cache,
+    options: &identity::Options,
+    work: RowWork<'_>,
+) {
+    let RowWork {
+        row,
+        path,
+        mtime,
+        mime,
+        table,
+        reply,
+        started,
+    } = work;
+    let answer = |file: &str, ms| {
+        reply
+            .as_ref()
+            .map_or_else(|| thumbed_line(row, file, ms), |reply| reply.line(file, ms))
+    };
+    match cache.lookup(&path, mtime, table) {
+        Hit::Ready(p) if !options.refresh => {
+            writeln!(out, "{}", answer(&p.exact_text(), since(started))).ok();
         }
+        Hit::Failed => {
+            writeln!(out, "{}", answer("", since(started))).ok();
+        }
+        // A class whose switch is off is cache-only: a miss or bypassed cache hit answers none without a decoder.
+        Hit::Ready(_) | Hit::Miss if options.cache_only => {
+            writeln!(out, "{}", answer("", since(started))).ok();
+        }
+        Hit::Ready(_) | Hit::Miss => queue_row(out, st, pool, row, path, mtime, (mime, reply)),
     }
 }
 
