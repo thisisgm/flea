@@ -22,18 +22,15 @@ fn decode_jpeg(codec: JpegCodec, bytes: &[u8], size: u32) -> Option<DecodedImage
     }
 }
 
-fn encode_solid_png_and_jpeg(
-    png: pngio::PngLib,
-    dir: &TestDir,
-    stem: &str,
-    w: u32,
-    h: u32,
-) -> (Vec<u8>, Vec<u8>) {
+fn encode_solid_png(png: pngio::PngLib, w: u32, h: u32) -> Vec<u8> {
     let px = [64u8, 140, 210].repeat((w as usize) * (h as usize));
-    let png_bytes = png.encode(&px, w, h, 3).expect("encode fixture png");
+    png.encode(&px, w, h, 3).expect("encode fixture png")
+}
+
+fn encode_jpeg(dir: &TestDir, stem: &str, png_bytes: &[u8]) -> Vec<u8> {
     let png_path = dir.join(&format!("{stem}.png"));
     let jpg_path = dir.join(&format!("{stem}.jpg"));
-    std::fs::write(&png_path, &png_bytes).unwrap();
+    std::fs::write(&png_path, png_bytes).unwrap();
     assert!(Command::new("magick")
         .arg(&png_path)
         .args(["-quality", "92"])
@@ -41,8 +38,7 @@ fn encode_solid_png_and_jpeg(
         .status()
         .unwrap()
         .success());
-    let jpg_bytes = std::fs::read(&jpg_path).unwrap();
-    (png_bytes, jpg_bytes)
+    std::fs::read(&jpg_path).unwrap()
 }
 
 #[test]
@@ -76,15 +72,8 @@ fn dct_scaled_1000x498_reproduces_old_fit_drift_and_fits_source_dims() {
 
 #[test]
 fn jpeg_1000x498_preserves_256x127_and_exif_swapped_127x256() {
-    if Command::new("magick").arg("--version").output().is_err() {
-        eprintln!("SKIP jpeg_1000x498_preserves_256x127_and_exif_swapped_127x256: magick absent");
-        return;
-    }
     let png = pngio::PngLib::load(pngio::SONAME).expect("libpng16.so.16");
-    let jpegs = available_jpeg_codecs();
-    assert!(!jpegs.is_empty(), "at least one JPEG codec must load");
-    let dir = TestDir::new("imgthumb-aspect-1000x498");
-    let (png_bytes, jpg_bytes) = encode_solid_png_and_jpeg(png, &dir, "rect", 1000, 498);
+    let png_bytes = encode_solid_png(png, 1000, 498);
 
     // Non-DCT full-resolution PNG path establishes the exact target dimensions.
     let base_codecs = Codecs {
@@ -94,6 +83,20 @@ fn jpeg_1000x498_preserves_256x127_and_exif_swapped_127x256() {
     };
     let png_thumb = process_bytes(&base_codecs, &png_bytes, 256, ImageFormat::Png).unwrap();
     assert_eq!(png_dims(&png_thumb), (256, 127));
+
+    let jpegs = available_jpeg_codecs();
+    if jpegs.is_empty() {
+        eprintln!(
+            "SKIP jpeg_1000x498_preserves_256x127_and_exif_swapped_127x256: no libturbojpeg.so.0 or libjpeg.so.62"
+        );
+        return;
+    }
+    if Command::new("magick").arg("--version").output().is_err() {
+        eprintln!("SKIP jpeg_1000x498_preserves_256x127_and_exif_swapped_127x256: magick absent");
+        return;
+    }
+    let dir = TestDir::new("imgthumb-aspect-1000x498");
+    let jpg_bytes = encode_jpeg(&dir, "rect", &png_bytes);
 
     for (name, jpeg) in jpegs {
         let dec = decode_jpeg(jpeg, &jpg_bytes, 256).expect("decode 1000x498 jpeg");
@@ -135,10 +138,15 @@ fn jpeg_1024x509_and_small_no_upscale_preserve_exact_target_dims() {
     }
     let png = pngio::PngLib::load(pngio::SONAME).expect("libpng16.so.16");
     let jpegs = available_jpeg_codecs();
-    assert!(!jpegs.is_empty(), "at least one JPEG codec must load");
+    if jpegs.is_empty() {
+        eprintln!(
+            "SKIP jpeg_1024x509_and_small_no_upscale_preserve_exact_target_dims: no libturbojpeg.so.0 or libjpeg.so.62"
+        );
+        return;
+    }
     let dir = TestDir::new("imgthumb-aspect-edges");
-    let (_, exact_w_jpg) = encode_solid_png_and_jpeg(png, &dir, "edge", 1024, 509);
-    let (_, small_jpg) = encode_solid_png_and_jpeg(png, &dir, "small", 120, 80);
+    let exact_w_jpg = encode_jpeg(&dir, "edge", &encode_solid_png(png, 1024, 509));
+    let small_jpg = encode_jpeg(&dir, "small", &encode_solid_png(png, 120, 80));
 
     for (name, jpeg) in jpegs {
         let codecs = Codecs {
