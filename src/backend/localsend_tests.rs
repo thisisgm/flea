@@ -1,6 +1,5 @@
 use super::*;
 use crate::backend::testdir::TestDir;
-use std::collections::HashSet;
 use std::net::{IpAddr, Ipv4Addr};
 
 fn drive(
@@ -78,49 +77,15 @@ exit 2
         "called\n"
     );
 
-    drop(held);
-    let empty = discover(&only_self);
-    assert_eq!(empty.code, "noPeers");
-}
-
-#[test]
-fn binds_use_the_default_then_retry_once_on_a_race() {
-    let dir = TestDir::new("localsend-bind-race");
-    let cli = dir.script(
-        "localsend-cli",
-        r#"#!/bin/sh
-log="$0.calls"
-if [ "$1" = --port ]; then port="$2"; else port="$LOCALSEND_PORT"; fi
-printf '%s\n' "$port" >> "$log"
-if [ "$(wc -l < "$log")" = 1 ]; then
-    [ "$1" = send ] || exit 5
-    printf '%s\n' 'Error: Address in use (os error 98)' >&2
-    exit 1
-fi
-[ "$1" = --port ] || exit 6
-printf '%s\n' 'D Device (192.0.2.7)'
-exit 1
-"#,
-    );
-    let test_default_port = ephemeral(DEFAULT_PORT).unwrap();
-    let result = discovery::discover(
-        cli.to_str().unwrap(),
+    let empty = discovery::discover_from(
+        only_self.to_str().unwrap(),
         test_default_port,
-        &HashSet::new(),
-        SEND_LIMIT,
+        test_default_port,
+        &local,
+        Duration::from_secs(4),
     )
     .unwrap();
-    let log = std::fs::read_to_string(dir.join("localsend-cli.calls")).unwrap();
-    let ports: Vec<_> = log
-        .lines()
-        .map(|port| port.parse::<u16>().unwrap())
-        .collect();
-    assert_eq!(ports.len(), 2);
-    assert_eq!(ports[0], test_default_port);
-    assert!(port_held("Address already in use (os error 98)"));
-    assert_ne!(ports[1], 0);
-    assert_ne!(ports[1], test_default_port);
-    assert_eq!(result.devices.len(), 1);
+    assert_eq!(empty.code, "noPeers");
 }
 
 #[test]

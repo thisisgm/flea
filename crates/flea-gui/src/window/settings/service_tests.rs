@@ -122,9 +122,15 @@ fn u11_an_unreadable_document_reports_once_and_recovers_after_a_valid_read() {
         next(&worker),
         Update::Notice("settings.error.unreadable")
     ));
-    std::fs::write(&path, "{}").unwrap();
+    // Publish complete documents like the settings store, which writes then renames.
+    let replace = |body| {
+        let staged = path.with_extension("next");
+        std::fs::write(&staged, body).unwrap();
+        std::fs::rename(staged, &path).unwrap();
+    };
+    replace("{}");
     assert!(matches!(next(&worker), Update::Loaded { .. }));
-    std::fs::write(path, "[]").unwrap();
+    replace("[]");
     assert!(matches!(
         next(&worker),
         Update::Notice("settings.error.favourites_unread")

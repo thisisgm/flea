@@ -53,13 +53,23 @@ pub(super) fn discover(
     local: &HashSet<IpAddr>,
     limit: Duration,
 ) -> Result<Peers, String> {
+    let port = next_port(default_port, None)?;
+    discover_from(program, default_port, port, local, limit)
+}
+
+pub(super) fn discover_from(
+    program: &str,
+    default_port: u16,
+    mut port: u16,
+    local: &HashSet<IpAddr>,
+    limit: Duration,
+) -> Result<Peers, String> {
     let sentinel = RandomState::new().hash_one((std::process::id(), Instant::now()));
     let mut args = sending_to(&format!("flea-discover-{sentinel:016x}"));
     // --text x gives headless send a payload so it discovers peers while looking for the sentinel alias.
     args.extend(["--text".into(), "x".into()]);
-    let mut previous_port = None;
+    let mut retried = false;
     loop {
-        let port = next_port(default_port, previous_port)?;
         let mut child = cli(program, default_port, port, &args)?;
         let (mut found, mut started) = (HashMap::new(), false);
         let deadline = Instant::now() + limit;
@@ -95,11 +105,12 @@ pub(super) fn discover(
         }
         let error = child.error.as_deref();
         if error.is_some_and(port_held) {
-            if previous_port.is_none() {
-                previous_port = Some(port);
-                continue;
+            if retried {
+                return Ok(Peers::empty(APP_OPEN, APP_OPEN_REASON));
             }
-            return Ok(Peers::empty(APP_OPEN, APP_OPEN_REASON));
+            port = next_port(default_port, Some(port))?;
+            retried = true;
+            continue;
         }
         if let Some(error) = error.filter(|error| !not_discovered(error)) {
             return Ok(Peers::empty(FAILED, could_not_start(error)));
@@ -175,8 +186,50 @@ pub(super) fn request(id: usize, reply: Sender<OpMsg>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::backend::testdir::TestDir;
     use crate::json::{field_str, field_usize};
     use std::sync::mpsc;
+
+    #[test]
+    fn binds_use_the_default_then_retry_once_on_a_race() {
+        let dir = TestDir::new("localsend-bind-race");
+        let cli = dir.script(
+            "localsend-cli",
+            r#"#!/bin/sh
+log="$0.calls"
+if [ "$1" = --port ]; then port="$2"; else port="$LOCALSEND_PORT"; fi
+printf '%s\n' "$port" >> "$log"
+if [ "$(wc -l < "$log")" = 1 ]; then
+    [ "$1" = send ] || exit 5
+    printf '%s\n' 'Error: Address in use (os error 98)' >&2
+    exit 1
+fi
+[ "$1" = --port ] || exit 6
+printf '%s\n' 'D Device (192.0.2.7)'
+exit 1
+"#,
+        );
+        // The stand-in reports the bind race without opening a socket.
+        let result = discover_from(
+            cli.to_str().unwrap(),
+            DEFAULT_PORT,
+            DEFAULT_PORT,
+            &HashSet::new(),
+            LIMIT,
+        )
+        .unwrap();
+        let log = std::fs::read_to_string(dir.join("localsend-cli.calls")).unwrap();
+        let ports: Vec<_> = log
+            .lines()
+            .map(|port| port.parse::<u16>().unwrap())
+            .collect();
+        assert_eq!(ports.len(), 2);
+        assert_eq!(ports[0], DEFAULT_PORT);
+        assert!(port_held("Address already in use (os error 98)"));
+        assert_ne!(ports[1], 0);
+        assert_ne!(ports[1], DEFAULT_PORT);
+        assert_eq!(result.devices.len(), 1);
+    }
 
     #[test]
     fn discovery_reply_drains_poisoned_waiters_on_unwind() {
