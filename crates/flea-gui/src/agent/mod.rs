@@ -255,22 +255,27 @@ impl Shell {
     }
 
     pub(crate) fn agent_state_changed(&mut self, window: &Window, cx: &mut Context<Self>) {
-        self.agent.bump_revision();
-        self.agent_frame_presented(window, cx);
+        self.check_agent_waits(window, cx, self.agent.waits.watches_revision());
     }
 
     fn agent_frame_presented(&mut self, window: &Window, cx: &mut Context<Self>) {
+        self.check_agent_waits(window, cx, false);
+    }
+
+    fn check_agent_waits(&mut self, window: &Window, cx: &Context<Self>, refresh: bool) {
         if !self.agent.has_pending_waits() {
             return;
         }
-        if self.agent.waits.watches_revision() {
+        let mut state = snapshot::wait_state(self, window, cx);
+        if refresh || self.agent.waits.could_match(&state) {
             self.refresh_agent_revision(window, cx);
+            state.revision = self.agent.revision;
         }
-        let state = snapshot::wait_state(self, window, cx);
         self.agent.wake_waits(&state);
     }
 
     fn refresh_agent_revision(&mut self, window: &Window, cx: &Context<Self>) {
+        // The tracker advances the current revision only when the collected state differs.
         let mut stored = snapshot::collect(self, window, cx).stored;
         self.agent
             .tracker
@@ -294,6 +299,10 @@ impl Shell {
             self.handle_agent_wait(request, window, cx);
             return;
         }
+        let previous_revision = self.agent.revision;
+        if matches!(request.method.as_str(), "agent.hello" | "agent.query") {
+            self.refresh_agent_revision(window, cx);
+        }
         let frame = self
             .presented_frames(window)
             .map_or(0, |frames| frames.presented);
@@ -312,9 +321,10 @@ impl Shell {
             |params| query::execute(self, cx, params),
         );
         self.agent.tracker = tracker;
-        if self.agent.revision != meta.revision {
-            self.agent.revision = meta.revision;
-            self.agent_frame_presented(window, cx);
+        self.agent.revision = meta.revision;
+        if previous_revision != meta.revision && self.agent.has_pending_waits() {
+            let state = snapshot::wait_state(self, window, cx);
+            self.agent.wake_waits(&state);
         }
         let _ = request.answer.try_send(outcome);
     }
@@ -350,7 +360,7 @@ impl Shell {
                     .await;
                 let expired = cx.background_executor().now() >= deadline;
                 let result = this.update_in(cx, |shell, window, cx| {
-                    shell.agent_frame_presented(window, cx);
+                    shell.check_agent_waits(window, cx, expired);
                     if expired {
                         let state = snapshot::wait_state(shell, window, cx);
                         shell.agent.expire_wait(id, &state);

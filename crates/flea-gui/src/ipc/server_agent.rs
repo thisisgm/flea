@@ -5,9 +5,9 @@ use flea::ipc::{
     wire,
 };
 use flea::jsondoc::Json;
-use rustix::event::{poll, PollFd, PollFlags, Timespec};
+use std::ffi::c_int;
 use std::io::{self, BufReader};
-use std::os::unix::net::UnixStream;
+use std::os::{fd::AsRawFd, unix::net::UnixStream};
 use std::sync::{
     atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering},
     mpsc::{self, RecvTimeoutError},
@@ -17,8 +17,23 @@ use std::time::{Duration, Instant};
 
 pub(super) const MAX_AGENT_CLIENTS: usize = 8;
 const AGENT_IDLE_TIMEOUT: Duration = Duration::from_secs(60);
-const WAIT_POLL_SLICE: Duration = Duration::from_millis(250);
+pub(super) const WAIT_POLL_SLICE: Duration = Duration::from_millis(250);
 const WAIT_HEADROOM: Duration = Duration::from_secs(1);
+
+unsafe extern "C" {
+    fn poll(fds: *mut PollFd, count: usize, timeout: c_int) -> c_int;
+}
+
+#[repr(C)]
+struct PollFd {
+    fd: c_int,
+    events: i16,
+    revents: i16,
+}
+
+const POLLERR: i16 = 0x0008;
+const POLLHUP: i16 = 0x0010;
+const POLLNVAL: i16 = 0x0020;
 
 pub(super) struct Clients {
     pub(super) legacy: Arc<AtomicUsize>,
@@ -201,8 +216,13 @@ fn forward_to_ui(
 }
 
 fn peer_hung_up(stream: &UnixStream) -> bool {
-    // Full hangups are visible even with queued input, and write-half closes can still receive replies.
-    let mut fds = [PollFd::new(stream, PollFlags::empty())];
-    poll(&mut fds, Some(&Timespec::default())).is_ok_and(|ready| ready > 0)
-        && fds[0].revents().intersects(PollFlags::HUP | PollFlags::ERR)
+    // Hangup and error are returned with events == 0. A write-half close can still receive replies.
+    let mut fd = PollFd {
+        fd: stream.as_raw_fd(),
+        events: 0,
+        revents: 0,
+    };
+    // SAFETY: fd is a valid writable PollFd, the count is one, and timeout zero never blocks.
+    let ready = unsafe { poll(&mut fd, 1, 0) };
+    ready > 0 && fd.revents & (POLLHUP | POLLERR | POLLNVAL) != 0
 }

@@ -1,6 +1,8 @@
 //! Deterministic GPUI headless Shell proofs for Rule 1, Rule 6, redaction, diff, and wait.
 #[path = "shell_read_tests.rs"]
 mod read;
+#[path = "shell_wait_tests.rs"]
+mod waits;
 use crate::{
     backend::{Backend, Event as BackendEvent},
     ipc::server::{AgentRequest, Event},

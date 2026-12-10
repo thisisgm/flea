@@ -300,14 +300,18 @@ fn compute_delta(
         if !surface_allowed(id, filter) {
             continue;
         }
-        let value = current.project_surface(id, value, options.row_limit);
         if let Some((_, old_value)) = base.surfaces.iter().find(|(old_id, _)| old_id == id) {
+            // Compare the window's structural fields before projecting reply metadata.
+            if id == "window" && old_value == value {
+                continue;
+            }
+            let value = current.project_surface(id, value, options.row_limit);
             let old_value = base.project_surface(id, old_value, options.row_limit);
             if old_value != value {
                 updated.push(surface_delta(id, &old_value, &value));
             }
         } else {
-            added.push(value);
+            added.push(current.project_surface(id, value, options.row_limit));
         }
     }
     for (old_id, _) in &base.surfaces {

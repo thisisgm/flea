@@ -273,6 +273,8 @@ fn child_input_wakes_revision_wait_without_another_snapshot(cx: &mut TestAppCont
     assert!(matches!(pending.try_recv(), Err(TryRecvError::Empty)));
 
     cx.simulate_input(window, "x");
+    cx.run_until_parked();
+    assert!(matches!(pending.try_recv(), Err(TryRecvError::Empty)));
     present(cx);
     let result = pending
         .try_recv()

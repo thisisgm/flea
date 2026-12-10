@@ -54,6 +54,16 @@ fn wait_for_idle(server: &Server) {
     assert!(server.agents_idle());
 }
 
+fn next_event(events: &async_channel::Receiver<Event>, budget: Duration) -> Option<Event> {
+    async_io::block_on(futures_lite::future::race(
+        async { events.recv().await.ok() },
+        async {
+            async_io::Timer::after(budget).await;
+            None
+        },
+    ))
+}
+
 #[test]
 fn eight_persistent_agents_share_the_socket_with_all_legacy_slots() {
     let server = Server::bind(&tests::root()).unwrap();
@@ -193,7 +203,7 @@ fn engaged_disconnect_is_delivered_after_full_events_queue_drains() {
         let result = serve(
             peer,
             &requests,
-            &I18n::default(),
+            &crate::test_catalogs::english(),
             &clients,
             pending,
             &AtomicBool::new(false),
@@ -206,13 +216,7 @@ fn engaged_disconnect_is_delivered_after_full_events_queue_drains() {
         &mut socket,
         "{\"jsonrpc\":\"2.0\",\"method\":\"agent.hello\",\"id\":1}\n",
     );
-    let call = async_io::block_on(futures_lite::future::race(
-        async { events.recv().await.ok() },
-        async {
-            async_io::Timer::after(Duration::from_secs(5)).await;
-            None
-        },
-    ));
+    let call = next_event(&events, Duration::from_secs(5));
     let Some(Event::AgentCall(request)) = call else {
         panic!("expected agent hello");
     };
@@ -334,6 +338,29 @@ fn stalled_first_and_later_requests_close_without_a_reply() {
 }
 
 #[test]
+fn write_half_closed_client_receives_pending_wait_reply() {
+    let server = Server::bind(&tests::root()).expect("bind test socket");
+    let mut socket = connect(&server);
+    send(
+        &mut socket,
+        "{\"jsonrpc\":\"2.0\",\"method\":\"agent.wait\",\"id\":1,\"params\":{\"revision_gt\":0}}\n",
+    );
+    socket.get_ref().shutdown(Shutdown::Write).unwrap();
+
+    let Some(Event::AgentCall(request)) = next_event(&server.events, Duration::from_secs(5)) else {
+        panic!("expected the forwarded wait");
+    };
+    assert!(next_event(&server.events, agent::WAIT_POLL_SLICE * 2).is_none());
+    request.answer.send(Ok(crate::visual::number(1))).unwrap();
+    assert_eq!(
+        rpc::read_reply(&mut socket).unwrap().get("result"),
+        Some(&crate::visual::number(1))
+    );
+    assert_closed(&mut socket);
+    wait_for_idle(&server);
+}
+
+#[test]
 fn closing_during_long_wait_disconnects_and_releases_the_slot() {
     const PROMPT: Duration = Duration::from_millis(750);
     let server = Server::bind(&tests::root()).expect("bind test socket");
@@ -346,22 +373,13 @@ fn closing_during_long_wait_disconnects_and_releases_the_slot() {
         ),
     );
 
-    let within = |events: &async_channel::Receiver<Event>| {
-        async_io::block_on(futures_lite::future::race(
-            async { events.recv().await.ok() },
-            async {
-                async_io::Timer::after(PROMPT).await;
-                None
-            },
-        ))
-    };
-    let Some(Event::AgentCall(request)) = within(&server.events) else {
+    let Some(Event::AgentCall(request)) = next_event(&server.events, PROMPT) else {
         panic!("expected a pending wait");
     };
     let started = std::time::Instant::now();
     drop(socket);
     assert!(matches!(
-        within(&server.events),
+        next_event(&server.events, PROMPT),
         Some(Event::AgentDisconnect { client_id }) if client_id == request.client_id
     ));
     let idle = server.agent_idle.clone();

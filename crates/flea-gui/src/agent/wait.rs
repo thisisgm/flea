@@ -36,11 +36,11 @@ impl Predicate {
     }
 
     pub fn matches(&self, state: &WaitState) -> bool {
-        if let Some(rev) = self.revision_gt {
-            if state.revision <= rev {
-                return false;
-            }
-        }
+        self.revision_gt.is_none_or(|rev| state.revision > rev)
+            && self.matches_without_revision(state)
+    }
+
+    fn matches_without_revision(&self, state: &WaitState) -> bool {
         if let Some(frame) = self.presented_frame_gt {
             if state.presented_frame <= frame {
                 return false;
@@ -238,6 +238,12 @@ impl WaitQueue {
         self.entries
             .iter()
             .any(|entry| entry.predicate.revision_gt.is_some())
+    }
+
+    pub fn could_match(&self, state: &WaitState) -> bool {
+        self.entries
+            .iter()
+            .any(|entry| entry.predicate.matches_without_revision(state))
     }
 
     pub fn enqueue(

@@ -1453,7 +1453,6 @@ dependencies = [
  "log",
  "omi",
  "png",
- "rustix",
  "unicode-bidi",
  "unicode-segmentation",
  "zbus",
