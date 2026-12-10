@@ -240,17 +240,19 @@ impl Blocks {
         (start..end).chain(extra.iter().flat_map(|&(s, e)| s..e))
     }
 
-    pub(crate) fn dir_spans_desc(&self, dir: u32) -> Vec<(u32, u32)> {
+    pub(crate) fn dir_spans_desc(&self, dir: u32) -> Result<Vec<(u32, u32)>, Refusal> {
         let (start, end) = self.span(dir);
         if start == end {
-            return Vec::new();
+            return Ok(Vec::new());
         }
-        let mut spans = Vec::with_capacity(1 + self.extra.get(&dir).map_or(0, Vec::len));
-        spans.push((start, end));
-        if let Some(extra) = self.extra.get(&dir) {
-            spans.extend_from_slice(extra);
-        }
-        spans.sort_unstable_by_key(|a| std::cmp::Reverse(a.0));
+        let extra = self.extra.get(&dir).map_or(&[][..], Vec::as_slice);
+        let mut spans = Vec::new();
         spans
+            .try_reserve(1 + extra.len())
+            .map_err(|_| "allocation")?;
+        spans.push((start, end));
+        spans.extend_from_slice(extra);
+        spans.sort_unstable_by_key(|a| std::cmp::Reverse(a.0));
+        Ok(spans)
     }
 }

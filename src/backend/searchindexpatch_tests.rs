@@ -244,6 +244,54 @@ fn search_patch_allocation_refusal_child() {
             assert_eq!(index.last_patch(), (&[][..], before));
             check_invariants(&index);
         }
+        "patch_dir_snapshot_abort" => {
+            let d = TestDir::new("patch-dir-snapshot-abort");
+            d.dir("changed");
+            let rel = Path::new("changed");
+            let mut index = Index::new();
+            for (path, is_dir) in [
+                ("changed", true),
+                ("changed/a.txt", false),
+                ("keep.txt", false),
+                ("changed/b.txt", false),
+            ] {
+                assert!(index.push(path, is_dir));
+            }
+            let parent = index.parent(b"changed").unwrap();
+            let snapshot = |index: &Index| {
+                let rows: Vec<_> = index
+                    .rows
+                    .iter()
+                    .map(|row| (row.name, row.parent(), row.flags().0))
+                    .collect();
+                let spans: Vec<_> = std::iter::once(EMPTY)
+                    .chain(0..index.blocks.len() as u32)
+                    .map(|dir| index.blocks.dir_spans_desc(dir).unwrap())
+                    .collect();
+                (rows, spans)
+            };
+            assert_eq!(
+                index.blocks.dir_spans_desc(parent).unwrap(),
+                [(3, 4), (1, 2)]
+            );
+            let before = snapshot(&index);
+            let (listing, read_allocs) =
+                count_allocations(|| read_bounded(&d.path().join(rel), "", false));
+            let listing = listing.unwrap().unwrap();
+            assert_eq!(listing.len(), 0);
+            assert_eq!(listing.partial, None);
+            // Allow only the path join and read; the first reconciliation allocation is the snapshot.
+            let changed = refuse_after(read_allocs, || index.patch_dir(d.path(), rel, false, ""));
+            assert!(changed);
+            assert_eq!(index.partial, Some("allocation"));
+            assert_eq!(snapshot(&index), before);
+            assert_eq!(index.last_patch(), (&[][..], index.rows.len()));
+            check_invariants(&index);
+            assert_eq!(
+                refuse_after(0, || index.blocks.dir_spans_desc(parent)),
+                Err("allocation")
+            );
+        }
         "patch_dir_mid_remove_abort" => {
             let d = TestDir::new("patch-dir-mid-remove-abort");
             d.dir("changed");
@@ -284,6 +332,7 @@ fn search_drop_block_and_reset_tree_report_allocation_refusal() {
         "drop_block_subtree",
         "reset_tree_mid_drop_abort",
         "reset_tree_gather_abort",
+        "patch_dir_snapshot_abort",
         "patch_dir_mid_remove_abort",
     ] {
         let output = std::process::Command::new(std::env::current_exe().unwrap())

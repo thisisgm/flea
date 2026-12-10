@@ -94,7 +94,7 @@ fn review_fb1_storage_round_trip() {
         (Some(0), Some(2))
     );
     assert_eq!(blocks.dir_rows(parent).collect::<Vec<_>>(), [0]);
-    assert_eq!(blocks.dir_spans_desc(child), [(2, 3)]);
+    assert_eq!(blocks.dir_spans_desc(child).unwrap(), [(2, 3)]);
     assert!(blocks.bits(child) != 0);
     const { assert!(searchblocks::MAX_DIR_ID < searchnames::EMPTY) };
     assert_eq!(blocks.bytes(false), heads);

@@ -156,8 +156,12 @@ impl Index {
                 return self.abort_patch(reason);
             }
         }
+        let spans = match self.blocks.dir_spans_desc(parent) {
+            Ok(spans) => spans,
+            Err(reason) => return self.abort_patch(reason),
+        };
         // Descending order guarantees swap_remove never moves an unvisited row of `parent`.
-        for (start, end) in self.blocks.dir_spans_desc(parent) {
+        for (start, end) in spans {
             for row in (start..end).rev() {
                 #[cfg(test)]
                 self.scanned

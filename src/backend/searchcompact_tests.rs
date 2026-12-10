@@ -249,7 +249,10 @@ fn search_patch_dir_reconciles_primary_and_extra_spans_descending_from_tail() {
     let p_name = index.names.intern(b"p").unwrap();
     let p_dir = index.blocks.directory(&index.names, EMPTY, p_name).unwrap();
     // Primary span (2, 4) plus extra span (6, 8) ending at the tail of index.rows.
-    assert_eq!(index.blocks.dir_spans_desc(p_dir), [(6, 8), (2, 4)]);
+    assert_eq!(
+        index.blocks.dir_spans_desc(p_dir).unwrap(),
+        [(6, 8), (2, 4)]
+    );
     assert_eq!(index.len(), 8);
 
     // Deleting a.txt, b.txt (primary) and d.txt (extra tail) requires visiting (6, 8) before (2, 4).
@@ -288,7 +291,7 @@ fn search_fragmented_dir_churn_probe() {
         .blocks
         .directory(&index.names, EMPTY, d0_name)
         .unwrap();
-    let spans_before = index.blocks.dir_spans_desc(d0).len();
+    let spans_before = index.blocks.dir_spans_desc(d0).unwrap().len();
     assert!(
         spans_before > 1,
         "interleaved pushes must fragment d0 across multiple spans"
