@@ -18,13 +18,14 @@ fn bar_cohesion_metrics_separate_outer_chrome_from_list_header() {
     let default = Metrics::at(px(14.));
     assert_eq!(default.chrome, 30.);
     assert_eq!(default.header, 27.);
-    for (base, chrome, header) in [
-        (10, 21., 19.),
-        (12, 26., 23.),
-        (14, 30., 27.),
-        (16, 34., 31.),
-        (18, 39., 35.),
-        (20, 43., 37.),
+    for (base, chrome, header, inner) in [
+        (10, 21., 19., 21.),
+        (12, 26., 23., 26.),
+        (14, 30., 27., 30.),
+        (15, 32., 30., 31.),
+        (16, 34., 31., 34.),
+        (18, 39., 35., 39.),
+        (20, 43., 37., 43.),
     ] {
         let face = Typeface::omarchy_default().at_base(base);
         let metrics = Metrics::for_typeface(&face);
@@ -34,11 +35,10 @@ fn bar_cohesion_metrics_separate_outer_chrome_from_list_header() {
             "base {base}"
         );
         let sizes = Sizes::at(&face);
-        assert_eq!(sizes.band, chrome, "toolbar band at base {base}");
         assert_eq!(
-            (sizes.inner() - sizes.mark) % 2.,
-            0.,
-            "mark parity at base {base}"
+            (sizes.band, sizes.inner()),
+            (chrome, inner),
+            "toolbar band and inner height at base {base}"
         );
     }
 }

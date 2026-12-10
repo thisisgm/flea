@@ -1,9 +1,9 @@
 use super::Shell;
-use crate::window::{composition::Geometry, startup::View};
+use crate::window::{
+    composition::{Geometry, FALLBACK_BAR_HEIGHTS},
+    startup::View,
+};
 use gpui::Window;
-
-const FALLBACK_CHROME_HEIGHT: f32 = 30.;
-const FALLBACK_HEADER_HEIGHT: f32 = 27.;
 
 impl Shell {
     pub(crate) fn has_tabs(&self) -> bool {
@@ -17,13 +17,10 @@ impl Shell {
 
     pub(crate) fn geometry_for(&self, view: View, window: &Window) -> Geometry {
         let viewport = self.seam.viewport().unwrap_or(window.viewport_size());
-        let bars =
-            self.font_key
-                .as_ref()
-                .map_or((FALLBACK_CHROME_HEIGHT, FALLBACK_HEADER_HEIGHT), |_| {
-                    let metrics = crate::list::Metrics::for_typeface(&self.active_typeface());
-                    (metrics.chrome, metrics.header)
-                });
+        let bars = self.font_key.as_ref().map_or(FALLBACK_BAR_HEIGHTS, |_| {
+            let metrics = crate::list::Metrics::for_typeface(&self.active_typeface());
+            (metrics.chrome, metrics.header)
+        });
         let mut geometry = Geometry::with_bars_min(
             f32::from(viewport.width),
             f32::from(viewport.height),

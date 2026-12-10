@@ -1,6 +1,9 @@
 //! Host geometry and typed producer slots; surfaces retain their own state and input handlers.
 use super::startup::{Settings, View};
+use crate::list::Metrics;
 use gpui::{div, prelude::*, px, AnyElement, AnyView, Div, SharedString};
+
+pub(crate) const FALLBACK_BAR_HEIGHTS: (f32, f32) = (Metrics::BAR_HEIGHT, 27.);
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Rect {
@@ -58,7 +61,7 @@ impl Geometry {
             settings,
             view,
             tabs,
-            (30., 27.),
+            FALLBACK_BAR_HEIGHTS,
             crate::dual::ROOM_MIN,
         )
     }

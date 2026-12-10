@@ -1,4 +1,6 @@
 //! Every rounded surface is painted with the same compositor value at zero and eight.
+use crate::list::Metrics;
+use crate::path::field;
 use crate::presentation::frame_gate::theme;
 use crate::state::Shell;
 use gpui::{
@@ -15,6 +17,7 @@ mod settings;
 
 // A divider a pixel thick or less has no room for a corner, so it draws square at any compositor value.
 const HAIRLINE: f32 = 1.;
+const PATH_FIELD_HEIGHT: f32 = Metrics::BAR_HEIGHT - field::TOP - field::BOTTOM;
 
 fn painted(cx: &mut VisualTestContext) -> (f32, Vec<Quad>) {
     cx.run_until_parked();
@@ -76,7 +79,8 @@ fn assert_frames(name: &str, cx: &mut VisualTestContext, corner: f32, checks: &[
         let check = checks
             .iter()
             .any(|side| (w - side).abs() <= 0.5 && (h - side).abs() <= 0.5);
-        let path_field = name == "path-entry-and-jump-popup" && (h - 26.).abs() <= 0.5;
+        let path_field =
+            name == "path-entry-and-jump-popup" && (h - PATH_FIELD_HEIGHT).abs() <= 0.5;
         let expected = if w <= HAIRLINE || h <= HAIRLINE {
             0.
         } else if check || path_field || h < 24. {
