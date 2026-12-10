@@ -147,16 +147,20 @@ exit 3
     assert!(matches!(lock.try_lock(), Err(TryLockError::WouldBlock)));
     assert_eq!(fs::read_to_string(fixture.path("active")).unwrap(), "");
 
-    if cut {
+    let cut_observed = if cut {
         let acts = air.turn_on("/downloads", &i18n, &seen);
         assert_eq!(acts, [Act::CutShort, Act::Refresh]);
         pids.cut_short();
-    }
+        fixture.wait_for("cut-observed", Duration::ZERO)
+    } else {
+        true
+    };
     fs::write(fixture.path("continue-give-back"), "").unwrap();
     let code = handback.wait().unwrap().code().unwrap();
     reader.join().unwrap();
     airdrop_pids::reaped(&run);
     pids.ended(Proc::Radio, generation);
+    assert!(cut_observed, "handback did not observe SIGUSR1");
     assert_eq!(code, 3);
     let acts = air.ended(Proc::Radio, generation, code, 0, &i18n);
     if cut {
