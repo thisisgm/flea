@@ -107,6 +107,22 @@ fn the_first_plain_file_skips_folders_symlinks_and_special_files() {
 fn a_new_listing_is_empty() {
     let l = Listing::new();
     assert_eq!(l.len(), 0);
+    assert!(l.names.capacity() < (128 << 10));
+}
+
+#[test]
+fn large_listing_grows_past_initial_reserve_and_trims_cleanly() {
+    let mut l = Listing::new();
+    for i in 0..8_000 {
+        l.push(&format!("entry_with_longer_name_{i:05}.txt"), false);
+    }
+    assert_eq!(l.len(), 8_000);
+    assert!(l.names.len() > NAME_RESERVE_BYTES);
+    assert_eq!(l.name(0), "entry_with_longer_name_00000.txt");
+    assert_eq!(l.name(7_999), "entry_with_longer_name_07999.txt");
+    l.trim();
+    assert!(l.names.capacity() >= l.names.len());
+    assert_eq!(l.name(7_999), "entry_with_longer_name_07999.txt");
 }
 
 #[test]

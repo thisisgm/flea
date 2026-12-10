@@ -50,11 +50,12 @@ pub(super) fn paint(
         metrics,
         f32::from(bounds.size.width) - metrics.lane,
     );
+    let scroll_y = f32::from(window.pixel_snap(px(drawn.scroll_y)));
     for shown in &state.visible {
         let Some(tags) = held.row(shown.index).and_then(|row| row.tags.as_deref()) else {
             continue;
         };
-        let top = bounds.origin.y + px(shown.view as f32 * metrics.row - drawn.scroll_y);
+        let top = bounds.origin.y + px(shown.view as f32 * metrics.row - scroll_y);
         crate::row::tags::paint(
             tags,
             point(

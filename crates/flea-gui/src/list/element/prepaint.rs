@@ -171,12 +171,13 @@ impl ListElement {
                 }),
             });
         }
+        let text = palette.text_inks(window, cx);
         *drawn = Drawn {
             bounds,
             mask: bounds,
             layout,
             metrics,
-            palette: Some(palette.text_inks(window, cx)),
+            palette: Some(text),
             scroll_y: self.scroll_y,
             listing: held.listing,
             frames: drawn.frames + 1,
@@ -199,6 +200,7 @@ impl ListElement {
         crate::visual::geometry::rows(&state, bounds, self.scroll_y, metrics.row, window);
         Frame {
             palette,
+            text,
             metrics,
             layout,
             row_width,

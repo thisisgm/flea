@@ -1,9 +1,12 @@
 use super::cells::{fit, text_width};
-use super::layout::{BODY_ROW, CHROME_ROWS};
+use super::layout::BODY_ROW;
+#[cfg(test)]
+use super::layout::CHROME_ROWS;
 use super::model::Model;
 use super::pane::Area;
 use super::pane_state::{self, Kind};
 use super::theme::Theme;
+#[cfg(test)]
 use std::time::Duration;
 
 // Quick Look sits nine cells in from each side, down to a card this many cells wide.
@@ -35,6 +38,7 @@ pub fn frame(m: &Model, theme: &Theme, map: &super::keymap::Map, columns: usize,
     frame_at(m, theme, map, super::render::TerminalSize { columns, lines }, elapsed, std::time::Instant::now())
 }
 
+#[cfg(test)]
 pub fn frame_at(m: &Model, theme: &Theme, map: &super::keymap::Map, size: super::render::TerminalSize, elapsed: Duration, now: std::time::Instant) -> String {
     let super::render::TerminalSize { columns, lines } = size;
     if !m.quicklook || columns < 12 || lines <= CHROME_ROWS {

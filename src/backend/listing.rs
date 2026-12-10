@@ -20,8 +20,8 @@ pub struct GioTarget {
     pub target: String,
 }
 
-// Enough that a normal directory never reallocates its way up from nothing.
-const NAME_RESERVE_BYTES: usize = 1 << 20;
+// Below glibc's 128 KiB M_MMAP_THRESHOLD so normal folders avoid mmap/munmap pairs while large folders grow geometrically.
+const NAME_RESERVE_BYTES: usize = 64 << 10;
 const SPAN_RESERVE: usize = 4096;
 
 // A u16 length holds paths as well as basenames, with room for both flags in an eight-byte span.

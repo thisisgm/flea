@@ -20,12 +20,12 @@ impl ListElement {
     ) {
         let Frame {
             palette,
+            text,
             metrics,
             layout,
             row_width,
             caption,
         } = frame;
-        let text = palette.text_inks(window, cx);
         let marked_wash = std::cell::OnceCell::new();
         let mark_palette = palette.mark_inks(window, cx);
         let theme = cx.try_global::<Theme>().copied().unwrap_or_default();
@@ -35,7 +35,9 @@ impl ListElement {
         let left = bounds.origin.x;
         let row = metrics.row;
         let grow = state.drawn.grow;
-        let top_of = |at: usize| bounds.origin.y + px(grow.top(at, row) - self.scroll_y);
+        // Snap scroll_y to device pixels so smooth scrolling avoids subpixel glyph cache misses.
+        let scroll_y = f32::from(window.pixel_snap(px(self.scroll_y)));
+        let top_of = |at: usize| bounds.origin.y + px(grow.top(at, row) - scroll_y);
         let focused = self.states.focused;
         crate::window::glass::producers::paint(
             crate::window::glass::producers::Producer::Listing,
@@ -205,29 +207,43 @@ impl ListElement {
                             if shown.state.renaming {
                                 continue;
                             }
-                            let names = list::outline::name_slot(
+                            let row_names = list::outline::name_slot(
                                 names,
                                 self.held.row(shown.index),
                                 &metrics,
                             );
                             let ink = text.name(prepared.ink, shown.state.lifted());
-                            let line = shown.name_line().expect("prepared above");
-                            let name_mask = ContentMask {
-                                bounds: shown.name_slot(names, &metrics),
+                            let Some(line) = shown.name_line() else {
+                                continue;
                             };
-                            window.with_content_mask(Some(name_mask), |window| {
+                            let name_mask = ContentMask {
+                                bounds: shown.name_slot(row_names, &metrics),
+                            };
+                            if name_mask.bounds == names {
                                 paint_line(
                                     line,
-                                    names.origin.x,
+                                    row_names.origin.x,
                                     top_of(shown.view),
                                     row,
                                     ink,
                                     window,
                                 );
-                            });
+                            } else {
+                                window.with_content_mask(Some(name_mask), |window| {
+                                    paint_line(
+                                        line,
+                                        row_names.origin.x,
+                                        top_of(shown.view),
+                                        row,
+                                        ink,
+                                        window,
+                                    );
+                                });
+                            }
                             if view.searching && f32::from(prepared.location.line().width) > 0. {
-                                let x =
-                                    names.origin.x + prepared.name.line().width + px(metrics.gap);
+                                let x = row_names.origin.x
+                                    + prepared.name.line().width
+                                    + px(metrics.gap);
                                 let caption_ink = if shown.state.lifted() {
                                     text.foreground
                                 } else {

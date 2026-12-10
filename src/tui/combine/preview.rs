@@ -93,7 +93,7 @@ impl State {
         self.sources = None;
     }
 }
-pub fn step(m: &mut Model, graphics: &mut Graphics, frame: &mut String) -> (usize, usize) {
+pub fn step(m: &mut Model, graphics: &mut Graphics, frame: &mut impl super::super::render::DrawState) -> (usize, usize) {
     let f = m.combining.card.as_ref().unwrap();
     let g = geometry(m);
     let cell = m
@@ -163,7 +163,7 @@ pub fn step(m: &mut Model, graphics: &mut Graphics, frame: &mut String) -> (usiz
                         );
                     }
                 }
-                frame.clear();
+                frame.invalidate();
             }
         }
     }

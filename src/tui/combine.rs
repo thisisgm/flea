@@ -265,7 +265,7 @@ fn background_name(value: Background) -> &'static str {
 pub fn step(
     m: &mut Model,
     graphics: &mut super::graphics::Graphics,
-    frame: &mut String,
+    frame: &mut impl super::render::DrawState,
 ) -> (usize, usize) {
     preview::step(m, graphics, frame)
 }

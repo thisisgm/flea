@@ -21,7 +21,7 @@ impl Shown {
 }
 
 // One input-loop pass over the preview's decoders and player; answers where a terminal picture is placed, one-based.
-pub fn step(model: &mut Model, graphics: &mut Graphics, shown: &mut Shown, wire: &mut Wire, size: (usize, usize), overlay: bool, frame: &mut String) -> io::Result<(usize, usize)> {
+pub fn step(model: &mut Model, graphics: &mut Graphics, shown: &mut Shown, wire: &mut Wire, size: (usize, usize), overlay: bool, frame: &mut impl super::render::DrawState) -> io::Result<(usize, usize)> {
     if model.combining.card.is_some() {
         model.player = None;
         model.pdf = None;
@@ -62,7 +62,7 @@ pub fn step(model: &mut Model, graphics: &mut Graphics, shown: &mut Shown, wire:
             }
             // Dropping it deletes every placement, so the next draw places the TUI's own picture again.
             if player.leftover_delete().is_some() {
-                frame.clear();
+                frame.invalidate();
             }
         }
     }
@@ -161,7 +161,7 @@ pub fn step(model: &mut Model, graphics: &mut Graphics, shown: &mut Shown, wire:
         model.preview_failed = current.clone();
     }
     if graphics.accept() {
-        frame.clear();
+        frame.invalidate();
     }
     if !graphics.error.is_empty() {
         let raw = std::mem::take(&mut graphics.error);
@@ -189,7 +189,7 @@ pub fn step(model: &mut Model, graphics: &mut Graphics, shown: &mut Shown, wire:
         }
         polled = pdf.poll();
         if polled {
-            frame.clear();
+            frame.invalidate();
         }
         let error = std::mem::take(&mut pdf.error);
         if !error.is_empty() {

@@ -307,8 +307,14 @@ pub fn previewed(m: &Model) -> bool {
 #[cfg(test)]
 thread_local! { pub(super) static GATE: std::cell::Cell<(usize, usize)> = const { std::cell::Cell::new((0, 0)) }; }
 // The terminal's own bar cursor is the caret while a prompt holds a cell for it, and it hides otherwise.
-pub fn caret(at: Option<usize>, lines: usize) -> String {
-    at.map_or_else(|| "\x1b[?25l".into(), |x| format!("\x1b[{lines};{}H\x1b[6 q\x1b[?25h", x + 2))
+pub fn write_caret(out: &mut String, at: Option<usize>, lines: usize) {
+    use std::fmt::Write as _;
+    match at {
+        None => out.push_str("\x1b[?25l"),
+        Some(x) => {
+            let _ = write!(out, "\x1b[{lines};{}H\x1b[6 q\x1b[?25h", x + 2);
+        }
+    }
 }
 
 #[cfg(test)]

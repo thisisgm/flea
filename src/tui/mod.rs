@@ -177,7 +177,7 @@ pub fn run(path: Option<&str>, select: Option<&str>, options: &cwd::Options) -> 
         let mut style = layout::Live::new(&mut model)?;
         let mut locale = settings::Live::new(&model);
         let started = std::time::Instant::now();
-        let mut frame = String::new();
+        let mut frame = render::Screen::new();
         let mut graphics = graphics::Graphics::new();
         let mut shown = stage::Shown::default();
         let mut menu_tracking = false;
