@@ -175,7 +175,7 @@ pub fn run(path: Option<&str>, select: Option<&str>, options: &cwd::Options) -> 
         model.hints = keymap::Hints::new(&map, &model.preset);
         keycaps.settle(&mut model, &map, keycaps::FIRST_WAIT);
         let mut style = layout::Live::new(&mut model)?;
-        let mut settings = settings::Live::new(&model, settings, options.keymap.is_some());
+        let mut locale = settings::Live::new(&model);
         let started = std::time::Instant::now();
         let mut frame = String::new();
         let mut graphics = graphics::Graphics::new();
@@ -189,6 +189,7 @@ pub fn run(path: Option<&str>, select: Option<&str>, options: &cwd::Options) -> 
         preview::refresh_locale(&mut model);
         render::cards::refresh_locale(&mut model);
         while !model.quit && !terminal.stopped() {
+            locale.prepare(&mut model, &mut wire)?;
             keycaps.apply(&mut model, &map);
             hold.sync(&model, std::time::Instant::now());
             while let Ok(event) = wire.events.try_recv() {
@@ -197,7 +198,6 @@ pub fn run(path: Option<&str>, select: Option<&str>, options: &cwd::Options) -> 
                     Err(e) => return Err(io::Error::other(e)),
                 }
             }
-            settings.prepare(&mut model, &map, &mut wire)?;
             model.poll_launches();
             if let Some(path) = model.edit_file.take() {
                 graphics.clear();
@@ -304,11 +304,11 @@ pub fn run(path: Option<&str>, select: Option<&str>, options: &cwd::Options) -> 
             let now = std::time::Instant::now();
             let input_wait = wait::poll_wait_ms(terminal.decoder.waiting(), now.duration_since(last_input), input_override);
             let mut budget = wait::Wait::new(terminal.decoder.negotiation.wait_ms(now, input_wait), now);
-            budget.at(settings.deadline());
+            budget.at(locale.deadline());
             if held { budget.at(hold.deadline(started)); }
             budget.model(&model, &graphics, size, prepared, frame_at);
             if std::mem::take(&mut model.parity17.suspend) { terminal.request_suspend(); }
-            let bytes = terminal.read_with_config(wire.wake_fd(), settings.fd(), budget.ms)?;
+            let bytes = terminal.read_with_config(wire.wake_fd(), locale.fd(), budget.ms)?;
             if terminal.take_resumed() {
                 frame.clear();
                 keycaps.resume();

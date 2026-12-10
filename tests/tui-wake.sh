@@ -109,7 +109,7 @@ create_budget_ms=$((input_wait_ms / 5))
 # The Escape floor is the input wait less 500 ms of scheduling slack; the ceiling covers a loaded box.
 escape_floor_ms=$((input_wait_ms - 500)) escape_ceiling_ms=8000
 check "the first listing reached the screen without waiting for the input timeout" yes "$([ "${rows:--1}" -ge 0 ] && [ "$rows" -lt "$early_ms" ] && echo yes || echo no)"
-check "a backend file event wakes a settled listing" yes "$([ "${created:--1}" -ge 0 ] && [ "$created" -lt "$early_ms" ] && echo yes || echo no)"
+check "a backend file event wakes a settled listing" yes "$([ "${created:--1}" -ge 0 ] && [ "$created" -lt "$create_budget_ms" ] && echo yes || echo no)"
 check "the keys sheet is drawn at once" yes "$([ "${sheet:--1}" -ge 0 ] && [ "$sheet" -lt "$early_ms" ] && echo yes || echo no)"
 # Before the fix the terminal's own 100 ms timer decided, so the sheet closed at once whatever the wait was set to.
 check "a lone Escape is held for the input wait, then acted on" yes "$([ "${escape:--1}" -ge "$escape_floor_ms" ] && [ "$escape" -lt "$escape_ceiling_ms" ] && echo yes || echo no)"

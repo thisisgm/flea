@@ -2,6 +2,7 @@
 use super::model::Model;
 use std::time::{Duration, Instant};
 
+// Matches StatusBar.messageMs in ui/StatusBar.qml.
 const MESSAGE_TIME: Duration = Duration::from_secs(4);
 
 // An error or an undo receipt takes twice the message time to read, then clears on its own (GM 2026-10-20).

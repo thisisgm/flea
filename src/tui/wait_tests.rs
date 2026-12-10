@@ -178,8 +178,12 @@ fn status_error_scrollbar_and_folder_size_deadlines_are_finite() {
     model.folder_sizes.clear();
     let (mut wire, reader) = tui::wire::echo_wire();
     model.request_sizes(&mut wire, now).unwrap();
+    let request = wire.events.recv_timeout(MS(1000)).unwrap().unwrap();
+    assert_eq!(tui::wire::text(&request, "c"), "fsinfo");
     assert_eq!(model_wait(&model, &graphics, now + MS(119)), 1);
     model.request_sizes(&mut wire, now + MS(120)).unwrap();
+    let request = wire.events.recv_timeout(MS(1000)).unwrap().unwrap();
+    assert_eq!(tui::wire::text(&request, "c"), "dirsize");
     assert_eq!(model_wait(&model, &graphics, now + MS(120)), -1);
     tui::wire::finish(wire, reader);
 }

@@ -8,8 +8,6 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::io;
 use std::path::PathBuf;
 
-// Matches StatusBar.messageMs in ui/StatusBar.qml.
-
 #[derive(Clone)]
 pub struct Row {
     pub name: String,
@@ -363,7 +361,13 @@ impl Model {
             words: Default::default(),
             search_scanned: 0,
             editor: None,
-            preset: super::settings::preset(settings).into(),
+            preset: match text(settings, "keys") {
+                "vim" => "vim",
+                "mac" => "mac",
+                "windows" => "windows",
+                _ => "default",
+            }
+            .into(),
             hints: super::keymap::Hints::default(),
             player: None,
             pdf: None,

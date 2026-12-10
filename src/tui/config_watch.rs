@@ -19,6 +19,8 @@ const MASK: u32 = IN_ATTRIB
     | IN_MOVED_TO
     | IN_MOVE_SELF;
 const RETRY: Duration = Duration::from_millis(500);
+const MAX_SYMLINK_DEPTH: usize = 40;
+const INOTIFY_BUF_BYTES: usize = 8192;
 
 extern "C" {
     fn inotify_init1(flags: i32) -> i32;
@@ -78,7 +80,8 @@ impl Armed {
         };
         for input in inputs.iter().filter(|path| !path.as_os_str().is_empty()) {
             let mut at = PathBuf::new();
-            if watch.walk(&std::path::absolute(input)?, &mut at, &mut 40)? {
+            let mut links = MAX_SYMLINK_DEPTH;
+            if watch.walk(&std::path::absolute(input)?, &mut at, &mut links)? {
                 watch.add(&at, OsString::new(), IN_ONLYDIR)?;
             }
         }
@@ -139,7 +142,7 @@ impl Armed {
     }
 
     fn changed(&mut self) -> io::Result<bool> {
-        let mut buffer = [0; 8192];
+        let mut buffer = [0; INOTIFY_BUF_BYTES];
         loop {
             match self.file.read(&mut buffer) {
                 Ok(count) if count > 0 => {
