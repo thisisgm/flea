@@ -27,6 +27,7 @@ RUN_ONE_FUNCTIONS = (
 FAIL_EXIT_CODE = 9
 LIVE_MAIN_PSS = 50000
 LIVE_HELPER_PSS = 12000
+SETTLED_COLUMN = 3
 CHILD_PSS_COLUMN = 6
 RSS_OVERHEAD_KB = 512
 PNG_PADDING_BYTES = 16
@@ -124,7 +125,7 @@ class RunOneContractTests(unittest.TestCase):
             + invoke_cmd
             + "\n"
         )
-        env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", PSS_PROC_ROOT=str(self.proc))
+        env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", PSS_PROC_ROOT=str(self.proc), FLEA_BENCH_OBSERVE_TREE_PSS="0")
         if env_extra:
             env.update(env_extra)
         return subprocess.run(["bash", "-c", script], capture_output=True, text=True, check=False, env=env)
@@ -244,12 +245,41 @@ class RunOneContractTests(unittest.TestCase):
             (["/tmp/a.csv"], "0:/tmp/a.csv"),
             (["--observe-tree-pss", "/tmp/b.csv"], "1:/tmp/b.csv"),
             (["/tmp/c.csv", "--observe-tree-pss"], "1:/tmp/c.csv"),
+            (["--", "-weird.csv"], "0:-weird.csv"),
         ):
             parsed = subprocess.run(
                 ["bash", "-c", parser_block + '\nprintf "%s:%s\\n" "$FLEA_BENCH_OBSERVE_TREE_PSS" "$OUT"', "bench", *argv],
                 capture_output=True, text=True, check=True, env={"HOME": "/h", "PATH": os.environ["PATH"]},
             )
             self.assertEqual(parsed.stdout.strip(), expected)
+        for bad_argv, bad_env in (
+            (["--observe-tree-psss"], {}),
+            (["/tmp/a.csv", "/tmp/b.csv"], {}),
+            ([], {"FLEA_BENCH_OBSERVE_TREE_PSS": "yes"}),
+        ):
+            bad = subprocess.run(
+                ["bash", "-c", parser_block, "bench", *bad_argv],
+                capture_output=True, text=True, check=False,
+                env=dict({"HOME": "/h", "PATH": os.environ["PATH"]}, **bad_env),
+            )
+            self.assertNotEqual(bad.returncode, 0, f"expected failure for {bad_argv} {bad_env}")
+
+    def test_run_one_observer_allows_unsettled_main_exit_without_abort(self):
+        crash_stubs = (
+            'ENTRANT_FAKE=999998\n'
+            + 'wait_for_window() { NOW_MS=$(( NOW_MS + 50 )); printf "usage_usec 1000000\\n" > "$RUN_CG/cpu.stat"; WINDOW_PID=$ENTRANT_FAKE; return 0; }\n'
+            + 'cpu_ticks() { return 1; }\n'
+            + 'LAUNCH_TIMEOUT_MS=200\n'
+        )
+        run = self.run_harness(
+            crash_stubs,
+            'run_one flea gui flea.class flea "" "" "" :',
+            env_extra={"FLEA_BENCH_OBSERVE_TREE_PSS": "1"},
+        )
+        self.assertEqual(run.returncode, 0, run.stderr)
+        fields = run.stdout.strip().split(",")
+        self.assertEqual(fields[SETTLED_COLUMN], "-1")
+        self.assertIn("WARNING: tree PSS observer exited", run.stderr)
 
     def test_engine_memory_sample_tolerates_gone_and_fails_on_error(self):
         code = extract_functions(BENCH, ("pss_kb", "engine_memory_sample"))

@@ -201,12 +201,25 @@ PREVIEW_MIN_COLOURS=${PREVIEW_MIN_COLOURS:-5000}
 LAUNCH_TIMEOUT_MS=${LAUNCH_TIMEOUT_MS:-120000}
 POLL_SLEEP=0.02
 FLEA_BENCH_OBSERVE_TREE_PSS=${FLEA_BENCH_OBSERVE_TREE_PSS:-0}
+case $FLEA_BENCH_OBSERVE_TREE_PSS in
+  0|1) ;;
+  *) printf 'FAIL: FLEA_BENCH_OBSERVE_TREE_PSS must be 0 or 1, got %s\n' "$FLEA_BENCH_OBSERVE_TREE_PSS" >&2; exit 1 ;;
+esac
 OUT=""
+end_opts=0
 for arg in "$@"; do
-  case $arg in
-    --observe-tree-pss) FLEA_BENCH_OBSERVE_TREE_PSS=1 ;;
-    *) [ -z "$OUT" ] && OUT=$arg ;;
-  esac
+  if [ "$end_opts" -eq 0 ]; then
+    case $arg in
+      --observe-tree-pss) FLEA_BENCH_OBSERVE_TREE_PSS=1; continue ;;
+      --) end_opts=1; continue ;;
+      -*) printf 'FAIL: unknown option %s\n' "$arg" >&2; exit 1 ;;
+    esac
+  fi
+  if [ -n "$OUT" ]; then
+    printf 'FAIL: unexpected argument %s\n' "$arg" >&2
+    exit 1
+  fi
+  OUT=$arg
 done
 OUT="${OUT:-$HOME/bench/results.csv}"
 # The key sets an entrant produced, kept beside the CSV. A total cannot tell a format an entrant
@@ -1714,9 +1727,13 @@ run_one() {
       if [ -r "$obs_json" ] && LC_ALL=C.UTF-8 LANGUAGE= grep -q 'PermissionError:' "$obs_json" 2>/dev/null; then
         fail "tree PSS observer permission error for $id run $RUN_INDEX ($obs_json, log $obs_json.log)"
       fi
-      fail "tree PSS observer exited $obs_rc for $id run $RUN_INDEX ($obs_json, log $obs_json.log)"
+      if [ "$settled" -ge 0 ]; then
+        fail "tree PSS observer exited $obs_rc for $id run $RUN_INDEX ($obs_json, log $obs_json.log)"
+      fi
+      printf 'WARNING: tree PSS observer exited %s after unsettled run %s %s (%s, log %s)\n' "$obs_rc" "$id" "$RUN_INDEX" "$obs_json" "$obs_json.log" >&2
+    else
+      rm -f -- "$obs_json.log"
     fi
-    rm -f -- "$obs_json.log"
   elif [ "$helper_transient_exits" -gt 0 ]; then
     printf 'HELPER_TRANSIENT_EXITS %s %s %s\n' "$id" "$RUN_INDEX" "$helper_transient_exits" >&2
   fi

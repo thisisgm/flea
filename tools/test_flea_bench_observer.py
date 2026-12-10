@@ -341,7 +341,7 @@ class ShellPssContractTests(FakeTreeFixture):
         pss_code = extract_bash_function(TOOLS / "flea-field-bench", "pss_kb")
         self.write_proc(100, smaps_text(33333, anon=11111, pclean=1000, pdirty=9000), comm="flea-gui")
         self.write_proc(200, smaps="", state="Z", comm="glycin")
-        # A directory at smaps_rollup passes [ -r ] and fails inside mapfile, pinning the read-error branch.
+        # A directory at smaps_rollup fails to yield Pss on a live process, and chmod 000 pins the read-error branch.
         p_dir_err = self.write_proc(301, smaps=None, state="S", comm="read-err")
         (p_dir_err / "smaps_rollup").mkdir()
 
