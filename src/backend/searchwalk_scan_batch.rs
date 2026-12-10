@@ -1,9 +1,10 @@
 use super::{
-    directory::scan_classed,
+    directory::read_classed,
     prep::{DirHint, LocalQueued},
     rel_of, Class, Index, Mutex, Ordering, Path, WalkProbes,
 };
 use crate::backend::{
+    searchnames::Refusal,
     searchread::{read_file_into, Directory},
     searchwalkread::Reader,
     searchwatch::Core,
@@ -37,14 +38,21 @@ impl BatchReader<'_, '_> {
         pending: &mut Vec<LocalQueued>,
         dir_buf: &mut Directory,
         output: &mut T,
-        mut on_dir: impl FnMut(&mut T, &Path, PathBuf, &Directory, Class, Option<DirHint>),
+        mut on_dir: impl FnMut(
+            &mut T,
+            &Path,
+            PathBuf,
+            &Directory,
+            Class,
+            Option<DirHint>,
+        ) -> Result<(), Refusal>,
         mut flush: impl FnMut(&mut T),
-    ) {
+    ) -> Result<(), Refusal> {
         let mut local = Vec::with_capacity(pending.len());
         let mut remote = Vec::new();
         for queued in pending.drain(..) {
             if self.cancelled() {
-                return;
+                return Ok(());
             }
             if queued.dir != self.root && self.reader.skip_mount(&queued.dir) {
                 continue;
@@ -66,10 +74,10 @@ impl BatchReader<'_, '_> {
         }
         for dir in local {
             if self.cancelled() {
-                return;
+                return Ok(());
             }
             self.read_into(&dir, dir_buf);
-            on_dir(output, &dir.dir, dir.rel, dir_buf, None, dir.hint);
+            on_dir(output, &dir.dir, dir.rel, dir_buf, None, dir.hint)?;
         }
         if !remote.is_empty() {
             // Make even a short local batch visible before a remote read can block.
@@ -77,23 +85,23 @@ impl BatchReader<'_, '_> {
         }
         for (dir, class, hint) in remote {
             if self.cancelled() {
-                return;
+                return Ok(());
             }
-            if let Some(read) = scan_classed(
+            let class = Some(class);
+            if let Some((rel, directory)) = read_classed(
                 self.index,
                 self.root,
                 &dir,
-                Some(class.clone()),
-                self.hidden,
+                &class,
                 true,
                 self.reader,
                 self.probes,
             ) {
-                let (rel, directory) = read.into_parts();
-                on_dir(output, &dir, rel, &directory, Some(class), hint);
+                on_dir(output, &dir, rel, &directory, class, hint)?;
                 flush(output);
             }
         }
+        Ok(())
     }
 
     fn cancelled(&self) -> bool {

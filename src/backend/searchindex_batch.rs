@@ -55,6 +55,10 @@ impl Index {
         let names_fit = self.listing_bound_fits(parent, dir.max_name_len);
 
         let result = if !*force_slow && same_hasher && rows_fit && names_fit {
+            #[cfg(test)]
+            {
+                self.prepared_fast_dirs += 1;
+            }
             self.push_prepared_fast(batch, dir, parent, resolved)
         } else {
             self.push_prepared_slow(batch, dir, parent, resolved, same_hasher, force_slow)

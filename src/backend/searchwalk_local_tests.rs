@@ -130,6 +130,54 @@ fn search_batched_walk_publishes_local_rows_before_remote_read() {
     assert_eq!(index.partial, None);
 }
 
+#[test]
+fn search_batched_remote_walk_visits_visible_children_once() {
+    let fixture = TestDir::new("search-walk-remote-children");
+    fixture.dir("nas/child/nested");
+    fixture.dir("nas/.dotdir");
+    fixture.dir("nas/ruled");
+    fixture.file("nas/.dotdir/secret", "");
+    fixture.file("nas/ruled/secret", "");
+    fixture.file("nas/.hidden", "ruled\n");
+    fixture.file("nas/top", "");
+    fixture.file("nas/child/nested/needle", "");
+    std::os::unix::fs::symlink("child", fixture.join("nas/link")).unwrap();
+
+    let nas = fixture.join("nas");
+    let body = format!("1 0 0:1 / {} rw - nfs server:/share rw\n", nas.display());
+    let index = Mutex::new(Index::new());
+    let probes = WalkProbes::new();
+    let dirs = walk_workers(
+        &index,
+        fixture.path(),
+        false,
+        &Reader::new(&body),
+        &probes,
+        vec![(nas, None)],
+        1,
+    );
+
+    assert_eq!(dirs, 3);
+    assert_eq!(probes.opened.load(Ordering::Relaxed), dirs);
+    assert_eq!(probes.remote_reads.load(Ordering::Relaxed), dirs);
+    let index = index.into_inner().unwrap();
+    assert_eq!(index.partial, None);
+    let mut rows = (0..index.len())
+        .map(|row| index.result(row))
+        .collect::<Vec<_>>();
+    rows.sort_unstable();
+    assert_eq!(
+        rows,
+        [
+            ("nas/child".to_owned(), true, false),
+            ("nas/child/nested".to_owned(), true, false),
+            ("nas/child/nested/needle".to_owned(), false, false),
+            ("nas/link".to_owned(), false, false),
+            ("nas/top".to_owned(), false, false),
+        ]
+    );
+}
+
 fn parity_fixture() -> TestDir {
     let d = TestDir::new("search-parallel-prep-parity");
     d.dir("empty_top");

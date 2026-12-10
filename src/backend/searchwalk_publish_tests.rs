@@ -20,7 +20,9 @@ fn test_reader<'a>(
 
 fn stage(batch: &mut PrepBatch, path: &Path, rel: impl Into<PathBuf>, hint: Option<DirHint>) {
     let read = read(path).expect("read prepared directory");
-    batch.push_directory(path, rel.into(), &read, false, None, hint);
+    batch
+        .push_directory(path, rel.into(), &read, false, None, hint)
+        .expect("stage prepared directory");
 }
 
 #[test]
@@ -31,7 +33,8 @@ fn search_prepared_fast_and_slow_rows_match() {
     fixture.file("first/shared", "");
     fixture.file("second/shared", "");
     fixture.file("second/caf\u{e9}", "");
-    let run = |mut force_slow| {
+    let run = |slow| {
+        let mut force_slow = slow;
         let mut index = Index::new();
         let mut batch = PrepBatch::new(index.walk_seeds());
         stage(&mut batch, &fixture.join("first"), "first", None);
@@ -44,6 +47,8 @@ fn search_prepared_fast_and_slow_rows_match() {
                     .0
             );
         }
+        assert_eq!(force_slow, slow);
+        assert_eq!(index.prepared_fast_dirs, if slow { 0 } else { 2 });
         assert_eq!(index.partial, None);
         assert_eq!(index.len(), 4);
         (0..index.len())
@@ -145,4 +150,46 @@ fn search_prepared_publish_falls_back_after_epoch_change() {
     assert_eq!(index.len(), 4);
     assert_eq!(index.path(2), "branch/nested");
     assert_eq!(index.path(3), "branch/nested/needle");
+}
+
+#[test]
+fn search_staging_allocation_failure_keeps_completed_directory() {
+    let fixture = TestDir::new("search-prepared-allocation");
+    fixture.dir("first");
+    fixture.file("first/kept", "");
+    fixture.dir("failed/child-a");
+    fixture.dir("failed/child-b");
+    fixture.dir("later");
+    fixture.file("later/skipped", "");
+
+    let index = Mutex::new(Index::new());
+    let probes = WalkProbes::new();
+    let reader = Reader::new("");
+    let reader = test_reader(&index, fixture.path(), &reader, &probes);
+    let mut batch = PrepBatch::new(index.lock().unwrap().walk_seeds());
+    // Fail after one row and child were staged in the second directory.
+    batch.fail_reserve_at_row = Some(2);
+    let mut output = BatchOutput {
+        reader: &reader,
+        batch,
+        children: Vec::new(),
+        dirs: 0,
+    };
+    let mut pending = ["first", "failed", "later"]
+        .into_iter()
+        .map(|name| LocalQueued {
+            dir: fixture.join(name),
+            parent: None,
+            hint: None,
+        })
+        .collect();
+    output.scan(&mut pending, &mut Directory::default());
+
+    assert_eq!(output.dirs, 1);
+    assert!(output.children.is_empty());
+    assert!(output.batch.is_empty());
+    let index = index.lock().unwrap();
+    assert_eq!(index.partial, Some("allocation"));
+    assert_eq!(index.len(), 1);
+    assert_eq!(index.path(0), "first/kept");
 }

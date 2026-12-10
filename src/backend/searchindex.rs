@@ -33,6 +33,8 @@ pub(crate) struct Index {
     #[cfg(test)]
     pub(crate) row_limit: usize,
     #[cfg(test)]
+    pub(crate) prepared_fast_dirs: usize,
+    #[cfg(test)]
     pub(crate) reconstructed: std::sync::atomic::AtomicUsize,
     #[cfg(test)]
     pub(crate) names_scored: std::sync::atomic::AtomicUsize,
@@ -73,6 +75,8 @@ impl Index {
             scanned: std::sync::atomic::AtomicUsize::new(0),
             #[cfg(test)]
             row_limit: u32::MAX as usize,
+            #[cfg(test)]
+            prepared_fast_dirs: 0,
             #[cfg(test)]
             reconstructed: std::sync::atomic::AtomicUsize::new(0),
             #[cfg(test)]

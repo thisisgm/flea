@@ -4,7 +4,7 @@ use super::{
     scan_batch::BatchReader,
     Class, Index, Mutex, Ordering, Path, Queued, WalkProbes, WALK_THREADS,
 };
-use crate::backend::searchnames::EMPTY;
+use crate::backend::searchnames::{Refusal, EMPTY};
 use crate::backend::searchread::Directory;
 use crate::backend::searchwalkread::Reader;
 
@@ -87,14 +87,7 @@ fn worker(reader: &BatchReader<'_, '_>, queue: &Queue<LocalQueued>, seeds: WalkS
         if !queue.take(&mut pending, limit, &reader.probes.cancel) {
             return output.dirs;
         }
-        reader.scan(
-            &mut pending,
-            &mut dir_buf,
-            &mut output,
-            BatchOutput::scanned,
-            BatchOutput::flush,
-        );
-        output.flush();
+        output.scan(&mut pending, &mut dir_buf);
         queue.complete(&mut output.children);
     }
 }
@@ -107,6 +100,20 @@ struct BatchOutput<'a, 'reader, 'mounts> {
 }
 
 impl BatchOutput<'_, '_, '_> {
+    fn scan(&mut self, pending: &mut Vec<LocalQueued>, dir_buf: &mut Directory) {
+        let staged = self.reader.scan(
+            pending,
+            dir_buf,
+            self,
+            BatchOutput::scanned,
+            BatchOutput::flush,
+        );
+        self.flush();
+        if let Err(reason) = staged {
+            self.reader.index.lock().unwrap().mark_partial(reason);
+        }
+    }
+
     fn scanned(
         &mut self,
         dir: &Path,
@@ -114,12 +121,13 @@ impl BatchOutput<'_, '_, '_> {
         read: &Directory,
         class: Class,
         hint: Option<DirHint>,
-    ) {
+    ) -> Result<(), Refusal> {
         self.batch
-            .push_directory(dir, rel, read, self.reader.hidden, class, hint);
+            .push_directory(dir, rel, read, self.reader.hidden, class, hint)?;
         if self.batch.row_count() >= BATCH_ROWS {
             self.flush();
         }
+        Ok(())
     }
 
     fn flush(&mut self) {
@@ -140,6 +148,10 @@ fn publish(
         for dir in prepared_dirs {
             // A patch that takes the index lock after cancel cannot be overwritten by this walk.
             if reader.probes.cancel.load(Ordering::Relaxed) {
+                break;
+            }
+            if children.try_reserve(dir.subdirs_range.len()).is_err() {
+                index.mark_partial("allocation");
                 break;
             }
             let (pushed, parent) = index.push_prepared_dir(&view, dir, resolved, &mut force_slow);
