@@ -1,6 +1,8 @@
 use crate::backend::aliases::Aliases;
 use crate::backend::appicon;
 use crate::backend::child::{run_with_timeout, Ran};
+use crate::backend::imgthumb::link::image_worker_shape;
+use crate::backend::imgthumb::ImageFormat;
 use crate::backend::thumbargv::argv;
 use crate::backend::thumbcache::{uri_for, Cache};
 use crate::backend::thumbreq::identity;
@@ -357,6 +359,17 @@ pub(crate) fn run_one_in(tables: &Tables, job: &mut Job, raw_dir: &Path) -> Outc
         },
         _ => None,
     };
+    let by_worker = match by_worker {
+        Some(ran) => Some(ran),
+        None => match (&tables.worker, image_route(tables, spec, &job.mime)) {
+            (Some(worker), Some(format)) => {
+                worker
+                    .image()
+                    .generate(&abs, &temp, THUMB_SIZE, format, JOB_TIMEOUT)
+            }
+            _ => None,
+        },
+    };
     let ran = match by_worker {
         Some(ran) => ran,
         None => run_with_timeout(&full, JOB_TIMEOUT),
@@ -380,6 +393,23 @@ pub(crate) fn run_one_in(tables: &Tables, job: &mut Job, raw_dir: &Path) -> Outc
         return discard(&temp);
     }
     publish(&temp, &key_uri, job.mtime, final_path)
+}
+
+// Routes standard image specs (and extracted camera RAW JPEGs) to the persistent image worker first.
+fn image_route(
+    tables: &Tables,
+    spec: &crate::backend::thumbspec::Spec,
+    mime: &str,
+) -> Option<ImageFormat> {
+    let canonical = tables.aliases.canonical(mime);
+    let effective = if tables.specs.raw_route(mime, &tables.aliases).is_some()
+        && canonical != super::thumbspec::IIQ_MIME
+    {
+        "image/jpeg"
+    } else {
+        canonical
+    };
+    image_worker_shape(spec, effective)
 }
 
 // The child wrote a bare PNG, so the spec's own metadata is added before the file is published.
