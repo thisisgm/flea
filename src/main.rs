@@ -149,9 +149,9 @@ fn main() {
         exit(backend::previewraster::run(&args[2..]));
     }
 
-    // flea --thumb-worker: only ever started by the backend, inside its sandbox, with a socket on stdin.
-    if args.len() == 2 && args[1] == "--thumb-worker" {
-        exit(backend::thumbworker::run());
+    // flea --thumb-worker and --image-thumb-worker: backend-started thumbnail workers on stdin.
+    if let Some(code) = backend::imgthumb::dispatch(&args) {
+        exit(code);
     }
 
     // flea --figure-helper, --figure-compile and --figure-store: the figure engine's launcher modes; see AGENTS.md "Markdown figures".

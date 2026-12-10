@@ -52,6 +52,7 @@ pub(crate) struct Cancelled;
 
 pub struct WorkerLink {
     state: Mutex<State>,
+    image: crate::backend::imgthumb::link::ImageWorkerLink,
 }
 
 // Sample Exec, the one ffmpegthumbnailer ships: "ffmpegthumbnailer -i %i -o %o -s %s -f"; any other program, flag or spelling stays on the exec path.
@@ -79,17 +80,17 @@ pub fn worker_shape(spec: &Spec) -> Option<bool> {
 }
 
 // What one wait on a socket heard, kept apart so a message never has to guess an exit from a timeout.
-enum Heard {
+pub(crate) enum Heard {
     Byte(u8),
     Silence,
     Closed,
     Broken(std::io::Error),
 }
 
-// Why a worker that did not answer READY is not serving.
-fn why_not(heard: &Heard) -> String {
+// Shared startup error message for both video and image thumbnail workers.
+pub(crate) fn why_not_ready(heard: &Heard, lib_name: &str) -> String {
     match heard {
-        Heard::Byte(NO_LIBRARY) => format!("{} did not load", SONAME.to_string_lossy()),
+        Heard::Byte(NO_LIBRARY) => format!("{} did not load", lib_name),
         Heard::Byte(NO_LANDLOCK) => {
             String::from("this kernel has no Landlock that can deny a truncation")
         }
@@ -100,16 +101,84 @@ fn why_not(heard: &Heard) -> String {
     }
 }
 
+// Why a worker that did not answer READY is not serving.
+#[cfg(test)]
+fn why_not(heard: &Heard) -> String {
+    why_not_ready(heard, &SONAME.to_string_lossy())
+}
+
 // Why a job's answer retires the worker: an N is a failure of this machine inside the child, and anything else but S or F is the worker gone.
-fn gone_because(heard: &Heard) -> &'static str {
+pub(crate) fn gone_because(heard: &Heard) -> &'static str {
     match heard {
         Heard::Byte(NOT_STARTED) => "failed a job on this machine",
         _ => "stopped answering",
     }
 }
 
+pub(crate) fn spawn_worker_process(
+    flag: &str,
+    extra_env: Option<(&str, &str)>,
+    lib_name: &str,
+) -> Result<(crate::backend::jail::Jailed, OwnedFd), String> {
+    let exe = std::fs::canonicalize("/proc/self/exe")
+        .map_err(|e| format!("/proc/self/exe did not resolve: {}", e))?;
+    let exe_text = exe
+        .to_str()
+        .ok_or("the flea executable's path is not UTF-8")?
+        .to_string();
+    let (mine, theirs) = fdpass::pair().map_err(|e| format!("no socket pair: {}", e))?;
+    let inner = vec![exe_text, flag.to_string()];
+    let mut argv = sandbox::wrap_worker(&inner, &exe);
+    if let Some((key, val)) = extra_env {
+        let at = argv.len() - inner.len();
+        argv.splice(at..at, ["--setenv", key, val].map(String::from));
+    }
+    sandbox::add_status(&mut argv, inner.len());
+    // corner: bwrap's --die-with-parent follows the thread that spawns it, and a pool thread lives as long as the backend.
+    let mut jailed = crate::backend::jail::spawn_jailed(&argv, |cmd| {
+        cmd.stdin(Stdio::from(theirs));
+        cmd.stdout(Stdio::null());
+        cmd.stderr(Stdio::null());
+    })
+    .map_err(|e| format!("bwrap did not start: {}", e))?;
+    let heard = read_byte(&mine, READY_LIMIT);
+    if matches!(heard, Heard::Byte(READY)) {
+        return Ok((jailed, mine));
+    }
+    crate::backend::jail::kill_tree(&mut jailed);
+    Err(why_not_ready(&heard, lib_name))
+}
+
+pub(crate) enum JobFiles {
+    Ready(std::fs::File, std::fs::File),
+    NotRegular,
+    OutputUnopened,
+}
+
+pub(crate) fn open_job_files(input: &Path, output: &Path) -> JobFiles {
+    // corner: an input that no longer opens, or a fifo or device swapped in after the listing, judges nothing, and the exec path would fail or hang on it.
+    let Ok(in_file) = std::fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(O_NONBLOCK | O_NOCTTY)
+        .open(input)
+    else {
+        return JobFiles::NotRegular;
+    };
+    if !in_file.metadata().is_ok_and(|m| m.is_file()) {
+        return JobFiles::NotRegular;
+    }
+    let Ok(out_file) = std::fs::OpenOptions::new()
+        .write(true)
+        .custom_flags(O_NOFOLLOW | O_NOCTTY)
+        .open(output)
+    else {
+        return JobFiles::OutputUnopened;
+    };
+    JobFiles::Ready(in_file, out_file)
+}
+
 // Waits for one byte on a socket until the limit; a packet that is not one byte is a broken socket.
-fn read_byte(sock: &OwnedFd, limit: Duration) -> Heard {
+pub(crate) fn read_byte(sock: &OwnedFd, limit: Duration) -> Heard {
     let deadline = std::time::Instant::now() + limit;
     loop {
         let left = deadline.saturating_duration_since(std::time::Instant::now());
@@ -147,6 +216,21 @@ impl WorkerLink {
         let off = std::env::var(OFF_SWITCH).is_ok_and(|v| v == "off");
         WorkerLink {
             state: Mutex::new(if off { State::Gone } else { State::Unstarted }),
+            image: crate::backend::imgthumb::link::ImageWorkerLink::new(),
+        }
+    }
+
+    pub(crate) fn image(&self) -> &crate::backend::imgthumb::link::ImageWorkerLink {
+        &self.image
+    }
+
+    #[cfg(test)]
+    pub(crate) fn with_image_for_test(
+        image: crate::backend::imgthumb::link::ImageWorkerLink,
+    ) -> Self {
+        WorkerLink {
+            state: Mutex::new(State::Gone),
+            image,
         }
     }
 
@@ -160,29 +244,7 @@ impl WorkerLink {
 
     // Started under the lock, so pool threads meeting their first video together start one worker between them.
     fn spawn() -> Result<(crate::backend::jail::Jailed, OwnedFd), String> {
-        let exe = std::fs::canonicalize("/proc/self/exe")
-            .map_err(|e| format!("/proc/self/exe did not resolve: {}", e))?;
-        let exe_text = exe
-            .to_str()
-            .ok_or("the flea executable's path is not UTF-8")?
-            .to_string();
-        let (mine, theirs) = fdpass::pair().map_err(|e| format!("no socket pair: {}", e))?;
-        let inner = vec![exe_text, "--thumb-worker".to_string()];
-        let mut argv = sandbox::wrap_worker(&inner, &exe);
-        sandbox::add_status(&mut argv, inner.len());
-        // corner: bwrap's --die-with-parent follows the thread that spawns it, and a pool thread lives as long as the backend.
-        let mut jailed = crate::backend::jail::spawn_jailed(&argv, |cmd| {
-            cmd.stdin(Stdio::from(theirs));
-            cmd.stdout(Stdio::null());
-            cmd.stderr(Stdio::null());
-        })
-        .map_err(|e| format!("bwrap did not start: {}", e))?;
-        let heard = read_byte(&mine, READY_LIMIT);
-        if matches!(heard, Heard::Byte(READY)) {
-            return Ok((jailed, mine));
-        }
-        crate::backend::jail::kill_tree(&mut jailed);
-        Err(why_not(&heard))
+        spawn_worker_process("--thumb-worker", None, &SONAME.to_string_lossy())
     }
 
     // Holding the lock across the send keeps a request whole and lets one failure retire the worker for every thread.
@@ -236,23 +298,10 @@ impl WorkerLink {
         if matches!(*self.state.lock().unwrap(), State::Gone) {
             return Ok(None);
         }
-        // corner: an input that no longer opens, or a fifo or device swapped in after the listing, judges nothing, and the exec path would fail or hang on it.
-        let Ok(input) = std::fs::OpenOptions::new()
-            .read(true)
-            .custom_flags(O_NONBLOCK | O_NOCTTY)
-            .open(input)
-        else {
-            return Ok(Some(Ran::NotStarted));
-        };
-        if !input.metadata().is_ok_and(|m| m.is_file()) {
-            return Ok(Some(Ran::NotStarted));
-        }
-        let Ok(output) = std::fs::OpenOptions::new()
-            .write(true)
-            .custom_flags(O_NOFOLLOW | O_NOCTTY)
-            .open(output)
-        else {
-            return Ok(None);
+        let (input, output) = match open_job_files(input, output) {
+            JobFiles::Ready(i, o) => (i, o),
+            JobFiles::NotRegular => return Ok(Some(Ran::NotStarted)),
+            JobFiles::OutputUnopened => return Ok(None),
         };
         let Ok((reply, theirs)) = fdpass::pair() else {
             return Ok(None);

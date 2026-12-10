@@ -7,6 +7,9 @@ use std::thread::JoinHandle;
 #[path = "thumbs_cache_guard_tests.rs"]
 mod cache_guard;
 
+#[path = "thumbs_image_tests.rs"]
+mod image_tests;
+
 const MISSING: &str = "/definitely/not/here.jpg";
 const FIXTURE_MTIME: i64 = 1787790423;
 

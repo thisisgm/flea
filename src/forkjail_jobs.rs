@@ -103,14 +103,15 @@ fn start<'a>(
     });
 }
 
-// Milliseconds to the nearest deadline, rounded up, or -1 to wait for a request with no child running.
-fn poll_timeout(running: &[Running]) -> c_int {
-    match running
+// Milliseconds to the nearest deadline, rounded up, or idle/infinite wait with no child running.
+fn poll_timeout(running: &[Running], idle_deadline: Option<Instant>) -> c_int {
+    let target = running
         .iter()
         .filter(|r| r.stop.is_none())
         .map(|r| r.deadline)
         .min()
-    {
+        .or(idle_deadline);
+    match target {
         None => -1,
         Some(at) => at
             .saturating_duration_since(Instant::now())
@@ -122,7 +123,17 @@ fn poll_timeout(running: &[Running]) -> c_int {
 
 /// Serves jobs until the caller closes its end; `plan` turns a request's payload into a job, or None to refuse it.
 pub fn serve<'a>(requests: &OwnedFd, abi: i64, plan: &dyn Fn(&[u8]) -> Option<Plan<'a>>) -> i32 {
-    serve_idle(requests, abi, plan, &mut || false)
+    serve_loop(requests, abi, plan, &mut || false, None)
+}
+
+/// As `serve`, exiting cleanly with 0 once no child runs and no request arrives for `idle_limit`.
+pub fn serve_until_idle<'a>(
+    requests: &OwnedFd,
+    abi: i64,
+    idle_limit: Duration,
+    plan: &dyn Fn(&[u8]) -> Option<Plan<'a>>,
+) -> i32 {
+    serve_loop(requests, abi, plan, &mut || false, Some(idle_limit))
 }
 
 /// As `serve`, running `idle` one step at a time while no request waits and no child runs; it answers whether a step remains.
@@ -132,9 +143,51 @@ pub fn serve_idle<'a>(
     plan: &dyn Fn(&[u8]) -> Option<Plan<'a>>,
     idle: &mut dyn FnMut() -> bool,
 ) -> i32 {
+    serve_loop(requests, abi, plan, idle, None)
+}
+
+// Returns true when the request socket already has a message or hangup waiting without blocking.
+fn request_pending(requests: &OwnedFd) -> bool {
+    let mut fd = PollFd {
+        fd: requests.as_raw_fd(),
+        events: POLLIN,
+        revents: 0,
+    };
+    loop {
+        // SAFETY: fd is a single valid PollFd entry for a zero-timeout poll(2) check.
+        let ready = unsafe { poll(&mut fd, 1, 0) };
+        if ready < 0 && std::io::Error::last_os_error().raw_os_error() == Some(EINTR) {
+            continue;
+        }
+        return ready > 0 && fd.revents != 0;
+    }
+}
+
+fn serve_loop<'a>(
+    requests: &OwnedFd,
+    abi: i64,
+    plan: &dyn Fn(&[u8]) -> Option<Plan<'a>>,
+    idle: &mut dyn FnMut() -> bool,
+    idle_limit: Option<Duration>,
+) -> i32 {
     let mut running: Vec<Running> = Vec::new();
     let mut steps_left = true;
+    let mut idle_deadline: Option<Instant> = None;
     loop {
+        let mut drain_only = false;
+        if running.is_empty() {
+            if let Some(limit) = idle_limit {
+                let deadline = *idle_deadline.get_or_insert_with(|| Instant::now() + limit);
+                if Instant::now() >= deadline {
+                    if !request_pending(requests) {
+                        return 0;
+                    }
+                    drain_only = true;
+                }
+            }
+        } else {
+            idle_deadline = None;
+        }
         let mut fds: Vec<PollFd> = Vec::with_capacity(running.len() * 2 + 1);
         fds.push(PollFd {
             fd: requests.as_raw_fd(),
@@ -159,8 +212,13 @@ pub fn serve_idle<'a>(
             });
         }
         // With idle steps left and no child running the poll only looks, so a request waits for one step at most.
-        let idle_now = steps_left && running.is_empty();
-        let timeout = if idle_now { 0 } else { poll_timeout(&running) };
+        let idle_now = steps_left && running.is_empty() && idle_limit.is_none();
+        let timeout = if idle_now || drain_only {
+            0
+        } else {
+            poll_timeout(&running, idle_deadline)
+        };
+        // SAFETY: fds points to fds.len() valid PollFd entries for the duration of poll(2).
         let ready = unsafe { poll(fds.as_mut_ptr(), fds.len(), timeout) };
         if ready < 0 {
             if std::io::Error::last_os_error().raw_os_error() == Some(EINTR) {
@@ -194,6 +252,7 @@ pub fn serve_idle<'a>(
         }
         running = still;
         if fds[0].revents != 0 {
+            idle_deadline = None;
             match fdpass::recv(requests.as_raw_fd()) {
                 Ok(Some(message)) => start(message, plan, abi, &mut running),
                 // The caller closed its end, so there will be no more work; bwrap's own init ends any child still running.
