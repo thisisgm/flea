@@ -1,10 +1,16 @@
-// Directory reconciliation visits linked members and moves only the dense tail when a row goes.
+// Directory reconciliation visits contiguous and extra spans and moves only the dense tail when a row goes.
 use super::*;
 
 #[path = "searchindexpatch_rows.rs"]
 mod rows;
 
 impl Index {
+    fn abort_patch(&mut self, reason: Refusal) -> bool {
+        self.survivors = self.rows.len();
+        self.mark_partial(reason);
+        true
+    }
+
     // A moved or replaced directory must discard its old descendants even when its name and kind agree.
     pub(crate) fn reset_tree(
         &mut self,
@@ -25,7 +31,9 @@ impl Index {
             return false;
         }
         self.begin_patch();
-        self.drop_block(parent);
+        if let Err(reason) = self.drop_block(parent) {
+            return self.abort_patch(reason);
+        }
         self.survivors = self.rows.len();
         let path = root.join(rel);
         let probe = path.clone();
@@ -91,19 +99,24 @@ impl Index {
         }
         self.begin_patch();
         let Some(listing) = listing else {
-            self.drop_block(parent);
+            if let Err(reason) = self.drop_block(parent) {
+                return self.abort_patch(reason);
+            }
             if let Some((container, name)) = self.blocks.identity(parent) {
-                let mut row = self.blocks.head(container);
-                while row != EMPTY {
+                let mut found = None;
+                for row in self.blocks.dir_rows(container) {
                     #[cfg(test)]
                     self.scanned
                         .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                    let entry = &self.rows[row as usize];
-                    if entry.name == name {
-                        self.remove_row(row as usize);
+                    if self.rows[row as usize].name == name {
+                        found = Some(row as usize);
                         break;
                     }
-                    row = entry.next;
+                }
+                if let Some(row) = found {
+                    if let Err(reason) = self.remove_row(row) {
+                        return self.abort_patch(reason);
+                    }
                 }
             }
             self.survivors = self.rows.len();
@@ -122,44 +135,47 @@ impl Index {
                 }
             }
         }
-        let mut row = self.blocks.head(parent);
         let mut removed_trees = Vec::new();
-        while row != EMPTY {
-            let entry = &self.rows[row as usize];
-            if self.is_dir(row as usize)
+        for row in self.blocks.dir_rows(parent) {
+            let entry = self.rows[row as usize];
+            if entry.flags().is_dir()
                 && !wanted.get(&entry.name).is_some_and(|flags| flags.is_dir())
             {
                 removed_trees.push(entry.name);
             }
-            row = entry.next;
         }
         for name in removed_trees {
             if let Some(watch) = watch {
                 watch.forget(&rel.join(OsStr::from_bytes(self.names.get(name))));
             }
-            if let Ok(dir) = self.blocks.directory(&self.names, parent, name) {
-                self.drop_block(dir);
+            let dir = match self.blocks.directory(&self.names, parent, name) {
+                Ok(dir) => dir,
+                Err(reason) => return self.abort_patch(reason),
+            };
+            if let Err(reason) = self.drop_block(dir) {
+                return self.abort_patch(reason);
             }
         }
-        let mut row = self.blocks.head(parent);
-        while row != EMPTY {
-            #[cfg(test)]
-            self.scanned
-                .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-            let entry = &self.rows[row as usize];
-            let (name, next) = (entry.name, entry.next);
-            if let Some(&flags) = wanted
-                .get(&name)
-                .filter(|flags| flags.is_dir() == self.is_dir(row as usize))
-            {
-                self.set_flags(row as usize, flags);
-                wanted.remove(&name);
-                row = next;
-            } else {
-                let last = self.rows.len() - 1;
-                self.remove_row(row as usize);
-                if next as usize != last {
-                    row = next;
+        let spans = match self.blocks.dir_spans_desc(parent) {
+            Ok(spans) => spans,
+            Err(reason) => return self.abort_patch(reason),
+        };
+        // Descending order guarantees swap_remove never moves an unvisited row of `parent`.
+        for (start, end) in spans {
+            for row in (start..end).rev() {
+                #[cfg(test)]
+                self.scanned
+                    .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                let entry = self.rows[row as usize];
+                let name = entry.name;
+                if let Some(&flags) = wanted
+                    .get(&name)
+                    .filter(|flags| flags.is_dir() == entry.flags().is_dir())
+                {
+                    self.set_flags(row as usize, flags);
+                    wanted.remove(&name);
+                } else if let Err(reason) = self.remove_row(row as usize) {
+                    return self.abort_patch(reason);
                 }
             }
         }

@@ -242,7 +242,7 @@ fn search_t10_resolve_with_own_scores_is_the_path_dp() {
                         .iter()
                         .filter(|hit| {
                             hit.0 == PENDING_NAME
-                                && index.rows[hit.1 as usize].parent != searchindex::EMPTY
+                                && index.rows[hit.1 as usize].parent() != searchindex::EMPTY
                         })
                         .count();
                     index.path_dp.store(0, Ordering::Relaxed);

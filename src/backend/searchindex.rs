@@ -11,21 +11,15 @@ use std::path::Path;
 
 pub(crate) const WALK_THREADS: usize = 4;
 pub(crate) const PARALLEL_SCORE_AT: usize = 2048;
-pub(super) const FLAG_BITS_PER_ROW: usize = 2;
-pub(super) const FLAG_ROWS_PER_BYTE: usize = u8::BITS as usize / FLAG_BITS_PER_ROW;
 
-struct Row {
-    name: u32,
-    parent: u32,
-    next: u32,
-    previous: u32,
-}
+#[path = "searchrow.rs"]
+mod row;
+use row::Row;
 
 pub(crate) struct Index {
     names: Names,
     blocks: Blocks,
     rows: Vec<Row>,
-    flags: Vec<u8>,
     postings: Option<postings::Postings>,
     pub(crate) partial: Option<Refusal>,
     moves: Vec<(usize, usize)>,
@@ -67,7 +61,6 @@ impl Index {
             names: Names::new(),
             blocks: Blocks::new(),
             rows: Vec::new(),
-            flags: Vec::new(),
             postings: None,
             partial: None,
             moves: Vec::new(),
@@ -134,8 +127,9 @@ impl Index {
         #[cfg(test)]
         self.reconstructed
             .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        let entry = &self.rows[row];
-        self.blocks.ancestors(entry.parent, &mut scratch.ancestors);
+        let entry = self.rows[row];
+        self.blocks
+            .ancestors(entry.parent(), &mut scratch.ancestors);
         scratch.raw.clear();
         for &name in scratch.ancestors.iter().rev() {
             scratch.raw.extend_from_slice(self.names.get(name));
@@ -145,7 +139,8 @@ impl Index {
     }
 
     pub(crate) fn path_len(&self, row: usize) -> usize {
-        let row = &self.rows[row];
+        let row = self.rows[row];
+        let parent = row.parent();
         // A name of known bytes only is ASCII, so its display length is its byte length and its bytes stay unread.
         let name = self.names.get(row.name);
         let name = if self.names.bits(row.name as usize) & super::searchbits::UNKNOWN == 0 {
@@ -153,22 +148,19 @@ impl Index {
         } else {
             display_len(name)
         };
-        self.blocks.text_len(row.parent) as usize + usize::from(row.parent != EMPTY) + name
+        self.blocks.text_len(parent) as usize + usize::from(parent != EMPTY) + name
     }
 
     pub(crate) fn is_dir(&self, row: usize) -> bool {
-        self.row_flags(row).is_dir()
+        self.rows[row].flags().is_dir()
     }
 
     fn row_flags(&self, row: usize) -> RowFlags {
-        let shift = FLAG_BITS_PER_ROW * (row % FLAG_ROWS_PER_BYTE);
-        RowFlags((self.flags[row / FLAG_ROWS_PER_BYTE] >> shift) & RowFlags::MASK)
+        self.rows[row].flags()
     }
 
     fn set_flags(&mut self, row: usize, flags: RowFlags) {
-        let shift = FLAG_BITS_PER_ROW * (row % FLAG_ROWS_PER_BYTE);
-        let packed = &mut self.flags[row / FLAG_ROWS_PER_BYTE];
-        *packed = (*packed & !(RowFlags::MASK << shift)) | (flags.0 << shift);
+        self.rows[row].set_flags(flags);
     }
 
     pub(crate) fn result(&self, row: usize) -> super::searchreq::SearchRow {
@@ -178,7 +170,7 @@ impl Index {
 
     // The row's folder as a slot of a per-folder table: its directory block, or the last slot for the scope's top.
     pub(crate) fn folder_slot(&self, row: usize) -> usize {
-        let parent = self.rows[row].parent;
+        let parent = self.rows[row].parent();
         if parent == EMPTY {
             self.blocks.len()
         } else {
@@ -294,24 +286,11 @@ impl Index {
             return Ok(());
         }
         let name = self.names.intern(name)?;
+        let entry = Row::new(name, parent, flags)?;
         self.rows.try_reserve(1).map_err(|_| "allocation")?;
-        if row as usize / FLAG_ROWS_PER_BYTE == self.flags.len() {
-            self.flags.try_reserve(1).map_err(|_| "allocation")?;
-            self.flags.push(0);
-        }
+        self.blocks.add_row(parent, row)?;
         self.postings = None;
-        self.set_flags(row as usize, flags);
-        let next = self.blocks.head(parent);
-        self.rows.push(Row {
-            name,
-            parent,
-            next,
-            previous: EMPTY,
-        });
-        if next != EMPTY {
-            self.rows[next as usize].previous = row;
-        }
-        self.blocks.set_head(parent, row);
+        self.rows.push(entry);
         Ok(())
     }
 }
@@ -365,6 +344,9 @@ mod order;
 pub(crate) use order::{cut_elapsed, rank_cmp};
 pub(crate) use order::{select_head, RankOrder};
 
+#[cfg(test)]
+#[path = "searchcompact_tests.rs"]
+mod compact_tests;
 #[cfg(test)]
 #[path = "searchcoverage_tests.rs"]
 mod coverage_tests;

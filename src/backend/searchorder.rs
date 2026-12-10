@@ -12,7 +12,9 @@ thread_local! {
 }
 
 #[cfg(test)]
-pub(crate) fn cut_elapsed() -> std::time::Duration { CUT.with(std::cell::Cell::get) }
+pub(crate) fn cut_elapsed() -> std::time::Duration {
+    CUT.with(std::cell::Cell::get)
+}
 
 // The raw path of one row, yielded byte by byte from the root without building it.
 #[derive(Clone)]
@@ -27,19 +29,33 @@ struct PathBytes<'a> {
 
 impl<'a> PathBytes<'a> {
     fn part(index: &'a Index, mut parent: u32, levels: usize) -> &'a [u8] {
-        for _ in 0..levels { parent = index.blocks.record(parent).1; }
+        for _ in 0..levels {
+            parent = index.blocks.record(parent).1;
+        }
         index.names.get(index.blocks.record(parent).0)
     }
 
     fn new(index: &'a Index, row: usize) -> Self {
-        let row = &index.rows[row];
-        let (mut parent, mut remaining) = (row.parent, 0);
+        let row = index.rows[row];
+        let row_parent = row.parent();
+        let (mut parent, mut remaining) = (row_parent, 0);
         while parent != EMPTY {
             remaining += 1;
             parent = index.blocks.record(parent).1;
         }
-        let bytes = if remaining == 0 { index.names.get(row.name) } else { Self::part(index, row.parent, remaining - 1) };
-        Self { index, parent: row.parent, leaf: row.name, remaining, bytes, at: 0 }
+        let bytes = if remaining == 0 {
+            index.names.get(row.name)
+        } else {
+            Self::part(index, row_parent, remaining - 1)
+        };
+        Self {
+            index,
+            parent: row_parent,
+            leaf: row.name,
+            remaining,
+            bytes,
+            at: 0,
+        }
     }
 }
 
@@ -51,10 +67,15 @@ impl Iterator for PathBytes<'_> {
             self.at += 1;
             return Some(byte);
         }
-        if self.remaining == 0 { return None; }
+        if self.remaining == 0 {
+            return None;
+        }
         self.remaining -= 1;
-        self.bytes = if self.remaining == 0 { self.index.names.get(self.leaf) }
-            else { Self::part(self.index, self.parent, self.remaining - 1) };
+        self.bytes = if self.remaining == 0 {
+            self.index.names.get(self.leaf)
+        } else {
+            Self::part(self.index, self.parent, self.remaining - 1)
+        };
         self.at = 0;
         Some(b'/')
     }
@@ -66,9 +87,13 @@ fn digits<'a>(bytes: &mut Peekable<PathBytes<'a>>) -> (Peekable<PathBytes<'a>>, 
     let mut len = 0;
     while bytes.peek().is_some_and(u8::is_ascii_digit) {
         if *bytes.peek().unwrap() != b'0' || len > 0 {
-            if len == 0 { significant = bytes.clone(); }
+            if len == 0 {
+                significant = bytes.clone();
+            }
             len += 1;
-        } else { significant = bytes.clone(); }
+        } else {
+            significant = bytes.clone();
+        }
         bytes.next();
     }
     (significant, len.max(1))
@@ -83,11 +108,17 @@ fn natural(a: PathBytes<'_>, b: PathBytes<'_>) -> CmpOrdering {
                 if left.is_ascii_digit() && right.is_ascii_digit() {
                     let (left, left_len) = digits(&mut a);
                     let (right, right_len) = digits(&mut b);
-                    let order = left_len.cmp(&right_len).then_with(|| left.take(left_len).cmp(right.take(right_len)));
-                    if order != CmpOrdering::Equal { return order; }
+                    let order = left_len
+                        .cmp(&right_len)
+                        .then_with(|| left.take(left_len).cmp(right.take(right_len)));
+                    if order != CmpOrdering::Equal {
+                        return order;
+                    }
                 } else {
                     let order = left.to_ascii_lowercase().cmp(&right.to_ascii_lowercase());
-                    if order != CmpOrdering::Equal { return order; }
+                    if order != CmpOrdering::Equal {
+                        return order;
+                    }
                     a.next();
                     b.next();
                 }
@@ -101,10 +132,15 @@ fn natural(a: PathBytes<'_>, b: PathBytes<'_>) -> CmpOrdering {
 
 // Same parent: the identical raw prefix ends in a slash, so the basenames decide exactly as the full paths would.
 fn path_order(index: &Index, a: usize, b: usize) -> CmpOrdering {
-    if a == b { return CmpOrdering::Equal; }
-    let (left, right) = (&index.rows[a], &index.rows[b]);
-    if left.parent == right.parent {
-        return super::super::sort::name_order(index.names.get(left.name), index.names.get(right.name));
+    if a == b {
+        return CmpOrdering::Equal;
+    }
+    let (left, right) = (index.rows[a], index.rows[b]);
+    if left.parent() == right.parent() {
+        return super::super::sort::name_order(
+            index.names.get(left.name),
+            index.names.get(right.name),
+        );
     }
     let (a, b) = (PathBytes::new(index, a), PathBytes::new(index, b));
     natural(a.clone(), b.clone()).then_with(|| a.cmp(b))
@@ -112,12 +148,22 @@ fn path_order(index: &Index, a: usize, b: usize) -> CmpOrdering {
 
 // The one rank comparator for answers and rest chunks, so a scrolled window only extends the head's order.
 pub(crate) fn rank_cmp(index: &Index, a: &(i32, u32), b: &(i32, u32)) -> CmpOrdering {
-    b.0.cmp(&a.0).then_with(|| index.path_len(a.1 as usize).cmp(&index.path_len(b.1 as usize)))
+    b.0.cmp(&a.0)
+        .then_with(|| {
+            index
+                .path_len(a.1 as usize)
+                .cmp(&index.path_len(b.1 as usize))
+        })
         .then_with(|| path_order(index, a.1 as usize, b.1 as usize))
 }
 
 // The best `window` hits in rank order, the rest unranked; `cmp` orders score descending, then `len` ascending, as `rank_cmp` does.
-pub(crate) fn select_head<F, C>(hits: &mut Vec<(i32, u32)>, window: usize, len: F, cmp: C) -> Vec<(i32, u32)>
+pub(crate) fn select_head<F, C>(
+    hits: &mut Vec<(i32, u32)>,
+    window: usize,
+    len: F,
+    cmp: C,
+) -> Vec<(i32, u32)>
 where
     F: Fn(&(i32, u32)) -> usize + Sync,
     C: Fn(&(i32, u32), &(i32, u32)) -> CmpOrdering,
@@ -126,7 +172,10 @@ where
     let cut_started = std::time::Instant::now();
     if window > 0 && window < hits.len() {
         // Rank order is score first, so every row above the window's last score is in the head and every row below it is out.
-        let last = hits.select_nth_unstable_by(window - 1, |a, b| b.0.cmp(&a.0)).1.0;
+        let last = hits
+            .select_nth_unstable_by(window - 1, |a, b| b.0.cmp(&a.0))
+            .1
+             .0;
         let above = to_front(&mut hits[..window], |hit| hit.0 > last);
         let tied = window + to_front(&mut hits[window..], |hit| hit.0 == last);
         if tied > window {
@@ -137,7 +186,10 @@ where
     CUT.with(|time| time.set(cut_started.elapsed()));
     let rest = split_rest(hits, window);
     hits.sort_by(&cmp);
-    debug_assert!(hits.windows(2).all(|pair| pair[0].0 >= pair[1].0), "select_head needs a score-first cmp");
+    debug_assert!(
+        hits.windows(2).all(|pair| pair[0].0 >= pair[1].0),
+        "select_head needs a score-first cmp"
+    );
     rest
 }
 
@@ -160,7 +212,9 @@ where
     let front = to_front(rows, |hit| hit.0 < cut);
     debug_assert_eq!(front, shorter);
     let at_cut = front + to_front(&mut rows[front..], |hit| hit.0 == cut);
-    for hit in rows.iter_mut() { hit.0 = score; }
+    for hit in rows.iter_mut() {
+        hit.0 = score;
+    }
     if at_cut > need {
         rows[front..at_cut].select_nth_unstable_by(need - front - 1, cmp);
     }
@@ -175,16 +229,23 @@ thread_local! {
 }
 
 fn cut_threads(rows: usize) -> usize {
-    if rows < PARALLEL_CUT_AT { return 1; }
+    if rows < PARALLEL_CUT_AT {
+        return 1;
+    }
     #[cfg(test)]
-    if let Some(threads) = CUT_THREADS_PINNED.with(std::cell::Cell::get) { return threads; }
+    if let Some(threads) = CUT_THREADS_PINNED.with(std::cell::Cell::get) {
+        return threads;
+    }
     std::thread::available_parallelism()
         .map_or(1, |n| n.get())
         .clamp(1, searchpool::MAX_WORKERS)
 }
 
 // Each row's length goes into its score slot and its count; a length read misses cache, so a large tie splits across threads.
-fn count_lengths<F: Fn(&(i32, u32)) -> usize + Sync>(rows: &mut [(i32, u32)], len: &F) -> [usize; CUT_LENGTHS + 1] {
+fn count_lengths<F: Fn(&(i32, u32)) -> usize + Sync>(
+    rows: &mut [(i32, u32)],
+    len: &F,
+) -> [usize; CUT_LENGTHS + 1] {
     let count = |rows: &mut [(i32, u32)]| {
         let mut counts = [0usize; CUT_LENGTHS + 1];
         for hit in rows.iter_mut() {
@@ -195,7 +256,9 @@ fn count_lengths<F: Fn(&(i32, u32)) -> usize + Sync>(rows: &mut [(i32, u32)], le
         counts
     };
     let threads = cut_threads(rows.len());
-    if threads == 1 { return count(rows); }
+    if threads == 1 {
+        return count(rows);
+    }
     let chunk = rows.len().div_ceil(threads);
     searchpool::run(rows.chunks_mut(chunk).map(|rows| move || count(rows)))
         .into_iter()
@@ -211,8 +274,12 @@ fn count_lengths<F: Fn(&(i32, u32)) -> usize + Sync>(rows: &mut [(i32, u32)], le
 fn split_rest(hits: &mut Vec<(i32, u32)>, window: usize) -> Vec<(i32, u32)> {
     let window = window.min(hits.len());
     let kept = hits.len() - window;
-    if kept <= window { return hits.split_off(window); }
-    for at in 0..window { hits.swap(at, kept + at); }
+    if kept <= window {
+        return hits.split_off(window);
+    }
+    for at in 0..window {
+        hits.swap(at, kept + at);
+    }
     let head = hits.split_off(kept);
     std::mem::replace(hits, head)
 }

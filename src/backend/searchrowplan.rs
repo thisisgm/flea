@@ -1,4 +1,4 @@
-use super::{searchbits, Index, Matcher, QueryScratch, RowGates, Rows, EMPTY};
+use super::{searchbits, Index, Matcher, QueryScratch, RowGates, Rows};
 
 // Divides the index size into the maximum share of rows the probe visits.
 pub(super) const SELECTIVE_DIVISOR: usize = 8;
@@ -74,17 +74,15 @@ impl RowPlan {
                     continue;
                 }
             }
-            let mut row = index.blocks.head(dir);
-            while row != EMPTY {
+            for row in index.blocks.dir_rows(dir) {
                 visited += 1;
                 if visited > limit {
                     return false;
                 }
-                let entry = &index.rows[row as usize];
+                let entry = index.rows[row as usize];
                 if scratch.name(entry.name).is_none() {
                     self.candidates.push(row);
                 }
-                row = entry.next;
             }
         }
         self.candidates.sort_unstable();

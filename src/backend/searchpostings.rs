@@ -15,9 +15,10 @@ impl Postings {
         let mut name_rows = zeroed(index.len())?;
         let mut leaf_bits = zeroed(index.blocks.len())?;
         for row in &index.rows {
+            let parent = row.parent();
             name_rows_off[row.name as usize] += 1;
-            if row.parent != EMPTY {
-                leaf_bits[row.parent as usize] |= index.names.bits(row.name as usize);
+            if parent != EMPTY {
+                leaf_bits[parent as usize] |= index.names.bits(row.name as usize);
             }
         }
         let mut end = 0;
@@ -70,8 +71,13 @@ fn zeroed<T: Copy + Default>(len: usize) -> Result<Vec<T>, Refusal> {
 impl Index {
     pub(crate) fn finish(&mut self) {
         self.names.finish();
+        self.blocks.finish();
+        self.rows.shrink_to_fit();
         if self.len() >= PARALLEL_SCORE_AT && self.partial != Some("cancelled") {
             self.postings = Postings::build(self).ok();
+        }
+        if self.len() >= PARALLEL_SCORE_AT {
+            flea::heap::give_back();
         }
     }
 
@@ -94,7 +100,6 @@ impl Index {
                 .map_or(0, |postings| postings.bytes(allocated))
             + self.blocks.bytes(allocated)
             + count(self.rows.len(), self.rows.capacity()) * std::mem::size_of::<Row>()
-            + count(self.flags.len(), self.flags.capacity())
             + count(self.moves.len(), self.moves.capacity()) * std::mem::size_of::<(usize, usize)>()
     }
 }
