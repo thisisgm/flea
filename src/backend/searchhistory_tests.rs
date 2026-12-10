@@ -1,11 +1,15 @@
 use super::super::*;
 use crate::backend::testdir::TestDir;
+use std::time::Duration;
+
+const DEADLINE: Duration = Duration::from_secs(30);
 
 fn compared(session: &mut Session, full: &mut Session, query: &str) -> (usize, bool, usize) {
     full.clear_matches();
     let gen = session.last_answered_gen + 1;
     let actual = session.query(gen, query, 0).unwrap();
     let expected = full.query(gen, query, 0).unwrap();
+    assert_eq!(full.counters.rows_scored, full.indexed());
     assert_eq!(actual.typos, expected.typos, "{query}: typo pass");
     assert_eq!(actual.total, expected.total, "{query}: total");
     assert_eq!(actual.indexed, expected.indexed, "{query}: indexed");
@@ -130,8 +134,10 @@ fn search_history_is_invalidated_by_a_live_patch_and_hidden_mode() {
     let root = TestDir::new("search-history-patch");
     let old = root.file("render-a.txt", "");
     root.file(".render-secret.txt", "");
+    root.file("other.txt", "");
     let (mut session, mut full) = paired(&root, false);
     compared(&mut session, &mut full, "ren");
+    assert!(session.last_matches.len() < session.indexed());
     compared(&mut session, &mut full, "rend");
     assert!(!session.history.is_empty());
     std::fs::rename(old, root.path().join("render-b.txt")).unwrap();
@@ -142,15 +148,6 @@ fn search_history_is_invalidated_by_a_live_patch_and_hidden_mode() {
         session.indexed()
     );
     compared(&mut session, &mut full, "rend");
-
-    // A visibility change invalidates the snapshot even when its epoch and row count agree.
-    session.hidden = true;
-    full.hidden = true;
-    assert_eq!(
-        compared(&mut session, &mut full, "ren").2,
-        session.indexed()
-    );
-    assert!(session.history.is_empty());
 
     // The wire changes hidden mode by reopening the session with a newly filtered index.
     session.close();
@@ -167,9 +164,7 @@ fn search_history_cannot_outlive_partial_walk_growth() {
     let (parked, release) = probes.test_hold_walk_in("held");
     let (events, _received) = crate::backend::events::channel();
     let mut session = Session::open_async_with_probes(scope, scope, false, events, probes);
-    parked
-        .recv_timeout(std::time::Duration::from_secs(30))
-        .unwrap();
+    parked.recv_timeout(DEADLINE).unwrap();
     let mut full = Session::open_sync(scope, scope, false);
     full.index = Arc::clone(&session.index);
     session.index.lock().unwrap().push("render-a", false);

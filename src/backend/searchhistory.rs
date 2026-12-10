@@ -5,10 +5,11 @@ use std::mem::size_of;
 
 const PREFIXES: usize = 6;
 const MAX_BYTES: usize = 8 * 1024 * 1024;
+// Keep at most half the index as candidates when a full row scan can run in parallel.
+const NARROW_DIVISOR: usize = 2;
 
-// A full row scan can run in parallel, so broad extensions can be cheaper that way.
 pub(super) fn worth_narrowing(index: &Index, candidates: usize) -> bool {
-    index.len() < searchindex::PARALLEL_ROWS_AT || candidates <= index.len() / 2
+    index.len() < searchindex::PARALLEL_ROWS_AT || candidates <= index.len() / NARROW_DIVISOR
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -31,24 +32,24 @@ impl Prefix {
 
 #[derive(Default)]
 pub(in crate::backend) struct History {
-    snapshot: Option<(u64, usize, bool)>,
+    snapshot: Option<(u64, usize)>,
     prefixes: VecDeque<Prefix>,
     #[cfg(test)]
     pub(in crate::backend::searchsession) drop_probe: Option<std::sync::Arc<()>>,
 }
 
 impl History {
-    fn matches(&self, index: &Index, hidden: bool) -> bool {
-        self.snapshot == Some((index.epoch, index.len(), hidden)) && index.partial.is_none()
+    fn matches(&self, index: &Index) -> bool {
+        self.snapshot == Some((index.epoch, index.len())) && index.partial.is_none()
     }
 
     // Check under the same lock used for scoring, so a patch cannot move row IDs between the two.
-    pub(super) fn sync(&mut self, index: &Index, hidden: bool, settled: bool) -> bool {
-        if settled && self.matches(index, hidden) {
+    pub(super) fn sync(&mut self, index: &Index, settled: bool) -> bool {
+        if settled && self.matches(index) {
             return true;
         }
         self.clear_prefixes();
-        self.snapshot = settled.then(|| (index.epoch, index.len(), hidden));
+        self.snapshot = settled.then(|| (index.epoch, index.len()));
         false
     }
 
@@ -127,9 +128,7 @@ impl Session {
             && self.last_typos
             && self.last_matches.len() < searchindex::PARALLEL_SCORE_AT
             && self.narrowing(query, &terms) == Some(Narrowing::All)
-            && self
-                .history
-                .matches(&self.index.lock().unwrap(), self.hidden)
+            && self.history.matches(&self.index.lock().unwrap())
     }
 }
 

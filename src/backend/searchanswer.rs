@@ -51,7 +51,7 @@ impl Session {
         let index = self.index.lock().unwrap();
         let indexed = if streaming { walk_len } else { index.len() };
         let settled = !streaming && !unread && !query.is_empty() && index.partial.is_none();
-        let unchanged = self.history.sync(&index, self.hidden, settled);
+        let unchanged = self.history.sync(&index, settled);
         let previous = std::mem::take(&mut self.last_matches);
         let exact = if unchanged && terms.tags.is_empty() {
             self.history.backspace(&self.last_query, query)
