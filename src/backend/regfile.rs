@@ -8,6 +8,7 @@ use std::os::fd::{AsFd, AsRawFd, BorrowedFd, RawFd};
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::Path;
 
+// Keep the inner File private and construct RegularFile only after the O_NONBLOCK open and fstat regular-file check.
 pub struct RegularFile(File);
 
 impl RegularFile {
