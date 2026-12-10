@@ -68,10 +68,7 @@ impl Mount<'_> {
                 .ok()
                 .and_then(|tail| tail.iter().next())
                 .or_else(|| next.map(|part| part.as_os_str()));
-            if share.is_some_and(|share| {
-                let share = share.as_encoded_bytes();
-                share.starts_with(b"mtp:") || share.starts_with(b"gphoto2:")
-            }) {
+            if share.is_some_and(|share| storage::phone_share(share.as_encoded_bytes())) {
                 return Class::Phone;
             }
         }
@@ -192,6 +189,7 @@ mod tests {
         link("nas", Path::new("share/docs"));
         link("chain", Path::new("nas"));
         link("phone", &dir.join("gvfs/mtp:host=Pixel/DCIM"));
+        link("iphone", &dir.join("gvfs/afc:host=00008030/DCIM"));
         // These mount paths do not exist. Returning Held instead of ENOENT proves the mount is checked first.
         let table = format!(
             "21 1 0:20 / / rw - btrfs src rw
@@ -208,17 +206,19 @@ mod tests {
             .unwrap()
             .1
             .is_dir());
-        for name in ["nas", "chain", "phone"] {
+        for name in ["nas", "chain", "phone", "iphone"] {
             assert!(mounts.resolve(&dir.join(name), local).unwrap().is_none());
         }
         let phone = [true, false, true, true];
-        assert_eq!(
-            mounts
-                .resolve(&dir.join("phone"), phone)
-                .unwrap_err()
-                .kind(),
-            io::ErrorKind::NotFound
-        );
+        let network = [true, true, false, true];
+        // A phone share follows the phone rule, never the network one; past the rule the missing path answers.
+        for name in ["phone", "iphone"] {
+            assert_eq!(
+                mounts.resolve(&dir.join(name), phone).unwrap_err().kind(),
+                io::ErrorKind::NotFound
+            );
+            assert!(mounts.resolve(&dir.join(name), network).unwrap().is_none());
+        }
         let _ = fs::remove_dir_all(&dir);
     }
 
