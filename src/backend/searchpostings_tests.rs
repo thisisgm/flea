@@ -1,3 +1,4 @@
+use super::plan::{SELECTIVE_CAP, SELECTIVE_DIVISOR};
 use super::*;
 use crate::backend::testdir::TestDir;
 use std::os::unix::ffi::OsStrExt;
@@ -12,7 +13,8 @@ fn assert_scores(index: &Index, query: &str, sparse: bool) {
     let expected = score_cached(&matcher, scan, index, &mut QueryScratch::default());
     assert_eq!(actual, expected, "{query}");
     if sparse {
-        assert!(scratch.counters.row_candidates < index.len() / 8, "{query}");
+        let limit = (index.len() / SELECTIVE_DIVISOR).min(SELECTIVE_CAP);
+        assert!(scratch.counters.row_candidates <= limit, "{query}");
     }
 
     let matcher = Matcher::deferred(query);
@@ -60,6 +62,58 @@ fn search_postings_preserve_basename_and_cross_path_scores() {
         ("zzzqxj999notfound", true),
     ] {
         assert_scores(&index, query, sparse);
+    }
+}
+
+#[test]
+fn search_postings_match_full_rankings_across_reused_scratch_queries() {
+    let mut index = Index::new();
+    seed(&mut index);
+    assert!(index.push("editor/src/components/render_frame.rs", false));
+    assert!(index.push("odd/render_frame.rs", false));
+    index.finish();
+    assert!(index.postings.is_some());
+
+    let full = Rows::All(index.len());
+    let ids: Vec<_> = (0..index.len() as u32).collect();
+    let scan = Rows::Subset(&ids);
+    let limit = (index.len() / SELECTIVE_DIVISOR).min(SELECTIVE_CAP);
+    let mut scratch = QueryScratch::default();
+    for deferred in [false, true] {
+        for query in [
+            "render_frame.rs",
+            "aa",
+            "zzzqxj999notfound",
+            "redner_frame.rs",
+            "editor/src/components/render",
+            "aa_4095.txt",
+        ] {
+            let matcher = if deferred {
+                Matcher::deferred(query)
+            } else {
+                Matcher::new(query)
+            };
+            let rank = |rows, scratch: &mut QueryScratch| {
+                let (mut hits, typos) = if deferred {
+                    score_shown(&matcher, rows, &index, scratch)
+                } else {
+                    (score_cached(&matcher, rows, &index, scratch), true)
+                };
+                resolve(&matcher, &index, scratch, &mut hits);
+                hits.sort_unstable_by(|a, b| rank_cmp(&index, a, b));
+                (hits, typos)
+            };
+
+            let actual = rank(full, &mut scratch);
+            let expected = rank(scan, &mut QueryScratch::default());
+            assert_eq!(actual, expected, "{query}, deferred={deferred}");
+            assert_eq!(actual.0.is_empty(), query == "zzzqxj999notfound", "{query}");
+            if query == "aa" {
+                assert_eq!(scratch.counters.row_candidates, index.len(), "{query}");
+            } else {
+                assert!(scratch.counters.row_candidates <= limit, "{query}");
+            }
+        }
     }
 }
 

@@ -108,6 +108,7 @@ impl QueryScratch {
         }
         self.names.resize(index.names.len(), NameSlot::default());
         self.dirs.resize_with(index.blocks.len(), Directory::default);
+        self.whole = false;
         self.jobs.clear();
         self.texts.clear();
         self.states_used = 0;
@@ -248,10 +249,12 @@ impl QueryScratch {
         }
     }
 
-    pub(super) fn matched_names(&self) -> impl Iterator<Item = u32> + '_ {
-        self.matched.iter().enumerate().flat_map(|(group, &word)| {
-            crate::backend::searchbits::set_bits(word)
-                .map(move |at| (group * GROUP_NAMES + at) as u32)
+    pub(super) fn matched_names(&self) -> Option<impl Iterator<Item = u32> + '_> {
+        self.whole.then(|| {
+            self.matched.iter().enumerate().flat_map(|(group, &word)| {
+                crate::backend::searchbits::set_bits(word)
+                    .map(move |at| (group * GROUP_NAMES + at) as u32)
+            })
         })
     }
 

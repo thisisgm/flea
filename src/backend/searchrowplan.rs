@@ -1,5 +1,10 @@
 use super::{searchbits, Index, Matcher, QueryScratch, RowGates, Rows, EMPTY};
 
+// Divides the index size into the maximum share of rows the probe visits.
+pub(super) const SELECTIVE_DIVISOR: usize = 8;
+// The probe's absolute row budget, even on large indexes.
+pub(super) const SELECTIVE_CAP: usize = 16_384;
+
 #[derive(Default)]
 pub(super) struct RowPlan {
     pub(super) parents: Vec<bool>,
@@ -37,11 +42,14 @@ impl RowPlan {
         let Some(postings) = postings else {
             return false;
         };
+        let Some(matched_names) = scratch.matched_names() else {
+            return false;
+        };
 
         // A bounded probe keeps broad queries on the contiguous row scan.
-        let limit = (count / 8).min(16_384);
+        let limit = (count / SELECTIVE_DIVISOR).min(SELECTIVE_CAP);
         self.candidates.clear();
-        for id in scratch.matched_names() {
+        for id in matched_names {
             let posted = postings.rows(id as usize);
             if self.candidates.len() + posted.len() > limit {
                 return false;
