@@ -1,20 +1,6 @@
-pub use flea::install_paths::{install_lib_helper, install_share_dir};
+use flea::install_paths::install_share_dir_from;
 use std::os::unix::ffi::OsStrExt;
-use std::path::{Component, PathBuf};
-
-// An empty FLEA_UI would resolve the entry against the working directory, so it is no candidate.
-fn env_ui_dir() -> Option<PathBuf> {
-    ui_dir_from(std::env::var("FLEA_UI").ok())
-}
-
-// Split so a test names the value without writing this process's environment.
-fn ui_dir_from(value: Option<String>) -> Option<PathBuf> {
-    let value = value?;
-    if value.is_empty() {
-        return None;
-    }
-    Some(PathBuf::from(value))
-}
+use std::path::{Component, Path, PathBuf};
 
 // The Quickshell entry, in its own directory so ui/qmldir's singletons stay off the startup path.
 pub const ENTRY: &str = "boot/shell.qml";
@@ -36,25 +22,36 @@ pub fn missing_ui_message() -> String {
 
 // The UI ships as data, so it is found the same way FLEA_BIN finds the binary.
 pub fn ui_dir() -> Option<PathBuf> {
-    if let Some(p) = env_ui_dir() {
-        if p.join(ENTRY).is_file() {
-            return Some(p);
-        }
-    }
-    if let Some(path) = install_share_dir("ui").filter(|path| path.join(ENTRY).is_file()) {
-        return Some(path);
-    }
-    let packaged = PathBuf::from("/usr/share/flea/ui");
-    if packaged.join(ENTRY).is_file() {
-        return Some(packaged);
-    }
-    // The dev tree keeps ui/ beside target/, so walk up from the binary.
-    let exe = std::env::current_exe().ok()?;
-    let dev = exe.parent()?.parent()?.parent()?.join("ui");
-    if dev.join(ENTRY).is_file() {
-        return Some(dev);
-    }
-    None
+    ui_dir_for(
+        std::env::current_exe().ok().as_deref(),
+        std::env::var("FLEA_UI").ok().as_deref(),
+        Path::new("/usr/share/flea/ui"),
+    )
+}
+
+fn ui_dir_for(exe: Option<&Path>, manual: Option<&str>, packaged: &Path) -> Option<PathBuf> {
+    data_dir_for(exe, manual, packaged, "ui", ENTRY)
+}
+
+pub(crate) fn data_dir_for(
+    exe: Option<&Path>,
+    manual: Option<&str>,
+    packaged: &Path,
+    sub: &str,
+    entry: &str,
+) -> Option<PathBuf> {
+    let has_entry = |path: &Path| path.join(entry).is_file();
+    // An empty override would resolve the entry against the working directory.
+    manual
+        .filter(|value| !value.is_empty() && has_entry(Path::new(value)))
+        .map(PathBuf::from)
+        .or_else(|| install_share_dir_from(exe?, sub).filter(|path| has_entry(path)))
+        .or_else(|| has_entry(packaged).then(|| packaged.to_path_buf()))
+        .or_else(|| {
+            // The dev tree keeps data beside target/, so walk up from the binary.
+            let dev = exe?.parent()?.parent()?.parent()?.join(sub);
+            has_entry(&dev).then_some(dev)
+        })
 }
 
 pub fn has_display() -> bool {
@@ -136,13 +133,34 @@ mod tests {
     }
 
     #[test]
-    fn an_empty_flea_ui_is_not_a_candidate() {
-        assert_eq!(ui_dir_from(Some(String::new())), None);
-        assert_eq!(ui_dir_from(None), None);
-        assert_eq!(
-            ui_dir_from(Some("/flea-test/ui".into())),
-            Some(PathBuf::from("/flea-test/ui"))
-        );
+    fn ui_dir_uses_the_first_candidate_with_a_regular_entry() -> std::io::Result<()> {
+        use std::fs;
+
+        let root = crate::backend::testdir::TestDir::new("ui-dir");
+        let exe = root.join("prefix/bin/flea");
+        fs::create_dir_all(root.join("prefix/bin"))?;
+        fs::write(&exe, "")?;
+        let bundled = root.join("prefix/share/flea/ui");
+        let manual = root.join("manual");
+        let packaged = root.join("system/ui");
+        let dev = root.join("ui");
+        for dir in [&bundled, &manual, &packaged, &dev] {
+            fs::create_dir_all(dir.join("boot"))?;
+            fs::write(dir.join(ENTRY), "")?;
+        }
+        let resolve = |value| ui_dir_for(Some(&exe), value, &packaged);
+        assert_eq!(resolve(manual.to_str()).as_ref(), Some(&manual));
+        let missing = root.join("missing");
+        for value in [None, Some(""), missing.to_str()] {
+            assert_eq!(resolve(value).as_ref(), Some(&bundled));
+        }
+        fs::remove_file(bundled.join(ENTRY))?;
+        assert_eq!(resolve(None).as_ref(), Some(&packaged));
+        fs::create_dir(bundled.join(ENTRY))?;
+        assert_eq!(resolve(None).as_ref(), Some(&packaged));
+        fs::remove_file(packaged.join(ENTRY))?;
+        assert_eq!(resolve(None), Some(dev));
+        Ok(())
     }
 
     #[test]

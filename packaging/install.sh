@@ -1,5 +1,6 @@
 #!/bin/bash
 set -euo pipefail
+SMOKE_TIMEOUT_SEC=30
 
 usage() {
     cat <<'HELP'
@@ -116,7 +117,7 @@ managed_current() {
 managed_launcher() {
     local target
     target=$(link_target "$bin_dir/$1") || return 1
-    [[ $target == "$current/bin/$1" ]] && return
+    [[ $target == "$current/bin/$1" ]] && return 0
     local version_dir=${target%/bin/"$1"}
     [[ $target != "$version_dir" && ${version_dir%/*} == "$versions" && ${version_dir##*/} =~ $version_pattern ]]
 }
@@ -212,6 +213,7 @@ download() {
 
 if [[ ! $version && $release == "$feed" ]]; then
     download "$feed" "$stage/feed.json"
+    # Sample input: {"version":"0.4.4","tag_name":"v0.4.4","channel":"stable"}
     if ! version=$(python3 -I - "$stage/feed.json" "$channel" <<'PY'
 import json
 import sys
@@ -240,9 +242,17 @@ if [[ $version ]]; then
     archive_pattern="^flea-v${version//./[.]}-linux-${arch}[.]tar[.]gz$"
 fi
 # Sample input: <64 hex digits>  flea-v0.4.4-linux-x86_64.tar.gz
-entry=$(awk -v pattern="$archive_pattern" '{ name = $2; sub(/^\*/, "", name); if (name ~ pattern) print }' "$stage/SHASUMS256.txt")
+entry=
+matches=0
+while IFS= read -r line || [[ $line ]]; do
+    read -r _sum name _rest <<< "$line"
+    if [[ ${name#\*} =~ $archive_pattern ]]; then
+        entry=$line
+        matches=$((matches + 1))
+    fi
+done < "$stage/SHASUMS256.txt"
 checksum_pattern='^([a-fA-F0-9]{64}) [ *](flea-v[0-9a-zA-Z._-]+[.]tar[.]gz)$'
-[[ $entry =~ $checksum_pattern ]] ||
+[[ $matches == 1 && $entry =~ $checksum_pattern ]] ||
     fail "SHASUMS256.txt must contain exactly one valid checksum for the selected $arch tarball"
 digest=${BASH_REMATCH[1],,}
 archive=${BASH_REMATCH[2]}
@@ -277,7 +287,8 @@ with tarfile.open(stage / archive, "r:gz") as bundle:
             member.mode = 0o755
         else:
             member.mode = 0o755 if member.mode & 0o111 else 0o644
-    bundle.extractall(unpacked, members, numeric_owner=True)
+    options = {"filter": "data"} if hasattr(tarfile, "data_filter") else {}
+    bundle.extractall(unpacked, members, numeric_owner=True, **options)
 
 source = unpacked / root
 prepared = stage / "version"
@@ -303,7 +314,8 @@ elif [[ -L $destination || -L $destination/.flea-install-meta ||
     fail "refusing to replace existing version directory $destination"
 fi
 
-printed=$(timeout 30 "$destination/bin/flea" --version) || fail "$destination/bin/flea --version smoke test failed"
+printed=$(timeout "$SMOKE_TIMEOUT_SEC" "$destination/bin/flea" --version) ||
+    fail "$destination/bin/flea --version smoke test failed"
 [[ $printed == "$version" ]] || fail "--version smoke test expected $version, got '$printed'"
 
 mkdir -p -- "$bin_dir"

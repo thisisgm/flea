@@ -35,7 +35,7 @@ class ReleaseHandler(http.server.BaseHTTPRequestHandler):
         pass
 
 
-def make_archive(version, *, broken=False, unsafe=False, gui=True):
+def make_archive(version, *, broken=False, extra_member=None, gui=True):
     output = io.BytesIO()
     binary = (
         "#!/bin/sh\n"
@@ -80,11 +80,8 @@ def make_archive(version, *, broken=False, unsafe=False, gui=True):
             member.size = len(content)
             member.mode = 0o755 if content.startswith(b"#!") else 0o644
             archive.addfile(member, io.BytesIO(content))
-        if unsafe:
-            member = tarfile.TarInfo(f"{root}/tools/escape")
-            member.type = tarfile.SYMTYPE
-            member.linkname = "../../../../escaped"
-            archive.addfile(member)
+        if extra_member is not None:
+            archive.addfile(extra_member)
     return output.getvalue()
 
 
@@ -142,6 +139,7 @@ class InstallerTest(unittest.TestCase):
         result = subprocess.run(
             [INSTALLER, *args], env=self.env | env, capture_output=True, text=True, timeout=20,
         )
+        self.assertNotIn("DeprecationWarning", result.stderr)
         if error:
             self.assertNotEqual(result.returncode, 0, result.stdout)
             self.assertIn(error, result.stderr)
@@ -230,6 +228,24 @@ class InstallerTest(unittest.TestCase):
         self.install("--uninstall", "--prefix", str(relocated))
         self.assertFalse(os.path.lexists(relocated / "bin/flea"))
 
+    def reject_stable_feed(self, version, error, **fields):
+        self.release(version, channel="stable")
+        path = "/releases/download/update-feed/stable.json"
+        feed = json.loads(self.server.assets[path])
+        self.server.assets[path] = json.dumps(feed | fields).encode()
+        self.install("--stable", error=error, FLEA_INSTALL_FEED_URL=f"{self.base}/download/update-feed/stable.json")
+        self.assertEqual(self.server.requests, [path])
+        self.assertFalse(os.path.lexists(self.current))
+
+    def test_stable_feed_rejects_the_wrong_channel(self):
+        self.reject_stable_feed(STABLE, "invalid release feed", channel="nightly")
+
+    def test_stable_feed_rejects_the_wrong_tag_name(self):
+        self.reject_stable_feed(STABLE, "invalid release feed", tag_name=f"v{NIGHTLY}")
+
+    def test_stable_feed_rejects_a_nightly_version(self):
+        self.reject_stable_feed(NIGHTLY, "invalid stable version in release feed")
+
     def test_uninstall_keeps_a_foreign_launcher_and_unmarked_version(self):
         self.stable()
         (self.bin / "flea-gui").unlink()
@@ -255,10 +271,43 @@ class InstallerTest(unittest.TestCase):
         self.check_current(NIGHTLY)
         self.assertFalse(os.path.lexists(self.bin / "flea-gui"))
 
-    def test_archive_symlink_is_refused(self):
-        self.release(STABLE, unsafe=True)
-        self.install("--version", STABLE, error="unexpected archive member")
+    def reject_archive_member(self, member):
+        self.release(STABLE, extra_member=member)
+        self.install("--version", STABLE, error=f"unexpected archive member {member.name!r}")
         self.assertFalse(os.path.lexists(self.current))
+
+    def test_archive_symlink_is_refused(self):
+        member = tarfile.TarInfo(f"flea-{STABLE}-linux-{ARCH}/tools/escape")
+        member.type = tarfile.SYMTYPE
+        member.linkname = "../../../../escaped"
+        self.reject_archive_member(member)
+
+    def test_archive_parent_traversal_is_refused(self):
+        self.reject_archive_member(tarfile.TarInfo(f"flea-{STABLE}-linux-{ARCH}/tools/../escaped"))
+
+    def test_archive_wrong_root_is_refused(self):
+        self.reject_archive_member(tarfile.TarInfo("wrong-root/unexpected"))
+
+    def test_archive_hardlink_is_refused(self):
+        root = f"flea-{STABLE}-linux-{ARCH}"
+        member = tarfile.TarInfo(f"{root}/tools/hardlink")
+        member.type = tarfile.LNKTYPE
+        member.linkname = f"{root}/flea"
+        self.reject_archive_member(member)
+
+    def test_launcher_rollback_preserves_foreign_gui(self):
+        self.release(STABLE)
+        self.bin.mkdir()
+        gui = self.bin / "flea-gui"
+        gui.write_text("foreign launcher")
+        before = gui.stat()
+        self.install("--version", STABLE, error=f"refusing to replace {gui}")
+        self.assertEqual(list(self.bin.iterdir()), [gui])
+        self.assertEqual(gui.read_text(), "foreign launcher")
+        self.assertEqual(gui.stat().st_ino, before.st_ino)
+        self.assertFalse(os.path.lexists(self.launcher))
+        self.assertFalse(os.path.lexists(self.current))
+        self.assertFalse((self.data / "versions" / STABLE).exists())
 
     def test_symlink_collision_keeps_prior_current_and_foreign_link(self):
         stable = self.stable()

@@ -13,38 +13,17 @@ pub const ID: &str = "io.github.thisisgm.flea-shelf";
 // A plugin manifest is a few hundred bytes, so a larger one is not the shelf's.
 const MAX_MANIFEST_BYTES: u64 = 64 * 1024;
 
-// An empty FLEA_SHELF would resolve manifest.json against the working directory, so it is no
-// candidate, the same rule paths.rs applies to FLEA_UI.
-fn env_source() -> Option<PathBuf> {
-    let value = std::env::var("FLEA_SHELF").ok()?;
-    if value.is_empty() {
-        return None;
-    }
-    Some(PathBuf::from(value))
-}
-
 // The plugin ships as data, so it is found the way paths::ui_dir finds the UI.
 pub fn source() -> Option<PathBuf> {
-    if let Some(p) = env_source() {
-        if p.join("manifest.json").is_file() {
-            return Some(p);
-        }
-    }
-    if let Some(path) =
-        crate::paths::install_share_dir("shelf").filter(|path| path.join("manifest.json").is_file())
-    {
-        return Some(path);
-    }
-    let packaged = PathBuf::from("/usr/share/flea/shelf");
-    if packaged.join("manifest.json").is_file() {
-        return Some(packaged);
-    }
-    let exe = std::env::current_exe().ok()?;
-    let dev = exe.parent()?.parent()?.parent()?.join("shelf");
-    if dev.join("manifest.json").is_file() {
-        return Some(dev);
-    }
-    None
+    source_for(
+        std::env::current_exe().ok().as_deref(),
+        std::env::var("FLEA_SHELF").ok().as_deref(),
+        Path::new("/usr/share/flea/shelf"),
+    )
+}
+
+fn source_for(exe: Option<&Path>, manual: Option<&str>, packaged: &Path) -> Option<PathBuf> {
+    crate::paths::data_dir_for(exe, manual, packaged, "shelf", "manifest.json")
 }
 
 // Where Omarchy looks for a user's own plugins, one folder per id.
@@ -157,7 +136,7 @@ pub fn sync(enabled: bool) -> Result<(), String> {
         return omarchy(&["plugin", "disable", ID]);
     }
     let source = source().ok_or_else(|| {
-        "the shelf plugin is not installed, look for /usr/share/flea/shelf".to_string()
+        "the shelf plugin is not installed, look for <prefix>/share/flea/shelf or /usr/share/flea/shelf".to_string()
     })?;
     if !current(&dest, &source) {
         install(&source, &dest)?;
@@ -186,6 +165,34 @@ pub fn refresh(enabled: bool) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn source_uses_the_first_candidate_with_a_regular_manifest() -> std::io::Result<()> {
+        use std::fs;
+
+        let root = crate::backend::testdir::TestDir::new("shelf-source");
+        let exe = root.join("prefix/bin/flea");
+        fs::create_dir_all(root.join("prefix/bin"))?;
+        fs::write(&exe, "")?;
+        let bundled = root.join("prefix/share/flea/shelf");
+        let manual = root.join("manual");
+        let packaged = root.join("system/shelf");
+        let dev = root.join("shelf");
+        for dir in [&bundled, &manual, &packaged, &dev] {
+            fs::create_dir_all(dir)?;
+            fs::write(dir.join("manifest.json"), "{}")?;
+        }
+        let resolve = |value| source_for(Some(&exe), value, &packaged);
+        assert_eq!(resolve(manual.to_str()).as_ref(), Some(&manual));
+        assert_eq!(resolve(None).as_ref(), Some(&bundled));
+        fs::remove_file(bundled.join("manifest.json"))?;
+        assert_eq!(resolve(None).as_ref(), Some(&packaged));
+        fs::create_dir(bundled.join("manifest.json"))?;
+        assert_eq!(resolve(None).as_ref(), Some(&packaged));
+        fs::remove_file(packaged.join("manifest.json"))?;
+        assert_eq!(resolve(None), Some(dev));
+        Ok(())
+    }
 
     fn fixture(name: &str, version: &str) -> PathBuf {
         let dir =

@@ -1,5 +1,6 @@
 //! Startup policy shared by window creation and later tab adapters.
 use flea::jsondoc::Json;
+use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -177,11 +178,18 @@ impl Settings {
 }
 
 pub fn binary() -> PathBuf {
-    std::env::var_os("FLEA_BIN")
+    binary_for(
+        flea::install_paths::current_exe().as_deref(),
+        std::env::var_os("FLEA_BIN").as_deref(),
+    )
+}
+
+fn binary_for(exe: Option<&Path>, manual: Option<&OsStr>) -> PathBuf {
+    manual
         .filter(|value| !value.is_empty())
         .map(PathBuf::from)
         .or_else(|| {
-            let sibling = flea::install_paths::current_exe()?.with_file_name("flea");
+            let sibling = exe?.with_file_name("flea");
             sibling.is_file().then_some(sibling)
         })
         .unwrap_or_else(|| "flea".into())
@@ -281,6 +289,25 @@ pub fn new_window_command(path: &str) -> Command {
 #[cfg(test)]
 mod startup_view_tests {
     use super::*;
+
+    #[test]
+    fn binary_override_then_bundled_sibling_then_path_lookup() -> std::io::Result<()> {
+        let root = crate::g2::media_preview::TestRoot::new();
+        let exe = root.0.join("flea-gui");
+        let sibling = root.0.join("flea");
+        std::fs::write(&exe, "")?;
+        std::fs::write(&sibling, "")?;
+
+        let resolve = |value| binary_for(Some(&exe), value);
+        let manual = OsStr::new("/fixture/flea");
+        assert_eq!(resolve(Some(manual)), Path::new(manual));
+        assert_eq!(resolve(Some(OsStr::new(""))), sibling);
+        assert_eq!(resolve(None), sibling);
+        std::fs::remove_file(&sibling)?;
+        std::fs::create_dir(&sibling)?;
+        assert_eq!(resolve(None), Path::new("flea"));
+        Ok(())
+    }
 
     #[test]
     fn fresh_state_opens_list_and_saved_words_survive() {

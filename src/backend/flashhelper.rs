@@ -1,16 +1,17 @@
 // The flea-udisks helper client: one process per flash, the descriptor back over a socket pair.
 use super::flasheject::EjectTarget;
-use super::flasheligible::Chosen;
 use std::os::fd::{AsRawFd, OwnedFd};
 use std::os::raw::c_int;
+use std::path::Path;
 use std::time::{Duration, Instant};
 
-// The packaged helper beside flea-gio-auth; FLEA_UDISKS overrides it, which is also the test seam.
-const HELPER_PATH: &str = "/usr/lib/flea/flea-udisks";
+#[path = "flashhelper_program.rs"]
+mod program;
+pub(crate) use program::helper_path;
 // A drives or eject answer waits this long.
 const HELPER_TIMEOUT: Duration = Duration::from_secs(30);
 // The open leg waits on the user's own prompt, so it waits longer, and then ends the helper.
-const OPEN_TIMEOUT: Duration = Duration::from_secs(600);
+pub(super) const OPEN_TIMEOUT: Duration = Duration::from_secs(600);
 // How often a wait on a child's exit looks again.
 const POLL_STEP: Duration = Duration::from_millis(20);
 // One read off the helper's stderr pipe.
@@ -44,18 +45,8 @@ const STATUS_DENIED: u8 = b'D';
 const STATUS_BUSY: u8 = b'B';
 const STATUS_CHANGED: u8 = b'C';
 
-pub fn helper_path() -> String {
-    let over = std::env::var("FLEA_UDISKS").unwrap_or_default();
-    if over.is_empty() {
-        return crate::paths::install_lib_helper("flea-udisks")
-            .and_then(|path| path.into_os_string().into_string().ok())
-            .unwrap_or_else(|| HELPER_PATH.to_string());
-    }
-    over
-}
-
 // Under the bench feature the helper learns the marked root, so it may call a loop inside it a drive; any other build adds nothing.
-fn seam_args(cmd: &mut std::process::Command, loop_root: Option<&std::path::Path>) {
+fn seam_args(cmd: &mut std::process::Command, loop_root: Option<&Path>) {
     #[cfg(feature = "flash-test-seam")]
     {
         if let Some(root) = loop_root.and_then(crate::backend::flashseam::marked) {
@@ -70,12 +61,12 @@ fn seam_args(cmd: &mut std::process::Command, loop_root: Option<&std::path::Path
 
 // The helper run in drives mode for these disks, its stdout, or None when it did not run or answer.
 fn drives_text(
-    path: &str,
+    path: impl AsRef<Path>,
     devs: &[String],
     limit: Duration,
-    loop_root: Option<&std::path::Path>,
+    loop_root: Option<&Path>,
 ) -> Option<String> {
-    let mut cmd = crate::backend::locale::command(path);
+    let mut cmd = crate::backend::locale::command(path.as_ref());
     cmd.arg("drives");
     seam_args(&mut cmd, loop_root);
     for dev in devs {
@@ -91,7 +82,7 @@ fn drives_text(
 // The drives that survive the daemon's own system-disk judgement; a helper that fails leaves all.
 pub fn surviving(devs: &[String]) -> Vec<String> {
     match drives_text(
-        &helper_path(),
+        helper_path(),
         devs,
         HELPER_TIMEOUT,
         crate::backend::flasheligible::seam_root().as_deref(),
@@ -133,11 +124,11 @@ fn apply_drives(devs: &[String], text: &str) -> Vec<String> {
 }
 
 // Layer 2 at flash time: true only when the helper names this exact drive present and not a system disk.
-pub fn confirm(path: &str, dev: &str) -> bool {
+pub fn confirm(path: &Path, dev: &str) -> bool {
     confirm_at(path, dev, HELPER_TIMEOUT)
 }
 
-pub(crate) fn confirm_at(path: &str, dev: &str, limit: Duration) -> bool {
+pub(crate) fn confirm_at(path: impl AsRef<Path>, dev: &str, limit: Duration) -> bool {
     let Some(text) = drives_text(
         path,
         &[dev.to_string()],
@@ -153,42 +144,20 @@ pub(crate) fn confirm_at(path: &str, dev: &str, limit: Duration) -> bool {
     })
 }
 
-// The descriptor behind a flash, or the flashdone word for why it never came; spawned runs once the helper is up.
-pub(crate) fn open_target(
-    path: &str,
-    chosen: &Chosen,
-    spawned: &mut dyn FnMut(),
-) -> Result<std::fs::File, &'static str> {
-    match open_device_at(
-        path,
-        chosen.dev,
-        chosen.serial,
-        chosen.bytes,
-        spawned,
-        OPEN_TIMEOUT,
-    ) {
-        Ok(fd) => Ok(std::fs::File::from(fd)),
-        Err(OpenFail::Denied) => Err("denied"),
-        Err(OpenFail::Busy) => Err("busy"),
-        Err(OpenFail::Changed) => Err("changed"),
-        Err(OpenFail::Helper(e)) => {
-            eprintln!("flea: the udisks helper failed ({e})");
-            Err("helper")
-        }
-    }
-}
-
 // Asks polkit first, unmounts, locks, opens, and hands back the exclusive descriptor.
-fn open_device_at(
-    path: &str,
+pub(super) fn open_device(
+    path: &Path,
     dev: &str,
     serial: &str,
     bytes: u64,
     spawned: &mut dyn FnMut(),
     limit: Duration,
 ) -> Result<OwnedFd, OpenFail> {
-    if !std::path::Path::new(path).is_file() {
-        return Err(OpenFail::Helper(format!("{path} is not installed")));
+    if !path.is_file() {
+        return Err(OpenFail::Helper(format!(
+            "{} is not installed",
+            path.display()
+        )));
     }
     let (ours, theirs) = crate::fdpass::pair().map_err(|e| OpenFail::Helper(e.to_string()))?;
     // The command owns the peer end until it drops, so it drops at once: a dead helper then hangs up the socket.
@@ -246,7 +215,8 @@ fn open_device_at(
             } else {
                 elide(&logged)
             };
-            eprintln!("flea: the udisks helper {path} failed to open /dev/{dev} ({why})");
+            let shown = path.display();
+            eprintln!("flea: the udisks helper {shown} failed to open /dev/{dev} ({why})");
             Err(OpenFail::Helper(elide(&logged)))
         }
     }
@@ -254,10 +224,11 @@ fn open_device_at(
 
 // Unmounts the drive's new volumes, then powers it off; the rail's own verdict still decides.
 pub(crate) fn eject(target: &EjectTarget<'_>) -> Result<(), String> {
-    eject_at(&helper_path(), target.dev(), HELPER_TIMEOUT)
+    eject_at(helper_path(), target.dev(), HELPER_TIMEOUT)
 }
 
-fn eject_at(path: &str, dev: &str, limit: Duration) -> Result<(), String> {
+fn eject_at(path: impl AsRef<Path>, dev: &str, limit: Duration) -> Result<(), String> {
+    let path = path.as_ref();
     let mut cmd = crate::backend::locale::command(path);
     cmd.arg("eject");
     seam_args(
@@ -270,13 +241,16 @@ fn eject_at(path: &str, dev: &str, limit: Duration) -> Result<(), String> {
         .stderr(std::process::Stdio::null());
     // Every unanswered path answers the protocol word, so the caller never forwards a free sentence.
     let mut child = cmd.spawn().map_err(|e| {
-        eprintln!("flea: the eject helper {path} did not start ({e})");
+        eprintln!(
+            "flea: the eject helper {} did not start ({e})",
+            path.display()
+        );
         "error".to_string()
     })?;
     match wait_output(&mut child, limit) {
         Ok(text) => parse_eject(&text),
         Err(why) => {
-            eprintln!("flea: the eject helper {path} failed ({why})");
+            eprintln!("flea: the eject helper {} failed ({why})", path.display());
             Err("error".to_string())
         }
     }
@@ -390,6 +364,18 @@ fn wait_fd(sock: &OwnedFd, limit: Duration) -> Option<(u8, Vec<OwnedFd>)> {
             _ => None,
         };
     }
+}
+
+#[cfg(test)]
+fn open_device_at(
+    path: &str,
+    dev: &str,
+    serial: &str,
+    bytes: u64,
+    spawned: &mut dyn FnMut(),
+    limit: Duration,
+) -> Result<OwnedFd, OpenFail> {
+    open_device(Path::new(path), dev, serial, bytes, spawned, limit)
 }
 
 #[cfg(test)]

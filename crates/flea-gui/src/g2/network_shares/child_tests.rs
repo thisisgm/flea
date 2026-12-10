@@ -46,7 +46,7 @@ fn pl2_child_share_inherits_the_browsed_servers_session_password_and_origin() {
         0,
     );
     assert!(
-        matches!(&effects[0], Effect::Run { job, .. } if job.argv == ["timeout", "--", "35", "/fixture/auth", "smb://user@host/"] && job.stdin.as_ref().unwrap().expose() == b"fixture-password\n")
+        matches!(&effects[0], Effect::Run { job, .. } if job.command_line().eq(["timeout", "--", "35", "/fixture/auth", "smb://user@host/"].map(std::ffi::OsStr::new)) && job.stdin.as_ref().unwrap().expose() == b"fixture-password\n")
     );
     assert_eq!(mounts.deadline(), Some(35_000));
     let generation = mounts.generation;
@@ -68,7 +68,7 @@ fn pl2_child_share_inherits_the_browsed_servers_session_password_and_origin() {
     ));
     let effects = mounts.open_child_share("smb://user@host/media/".into(), "media".into(), 17, 4);
     assert!(
-        matches!(&effects[0], Effect::Run { phase: Phase::Auth, job, .. } if job.stdin.as_ref().unwrap().expose() == b"fixture-password\n" && !job.argv.iter().any(|a| a.contains("password")))
+        matches!(&effects[0], Effect::Run { phase: Phase::Auth, job, .. } if job.stdin.as_ref().unwrap().expose() == b"fixture-password\n" && !job.command_line().any(|a| a.to_string_lossy().contains("password")))
     );
     mounts.exited(mounts.generation, Phase::Auth, &Outcome::code(0), 5);
     let effects = mounts.exited(

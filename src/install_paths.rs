@@ -1,4 +1,5 @@
 //! Flea data and helpers installed next to the versioned bin directory.
+use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
 pub fn current_exe() -> Option<PathBuf> {
@@ -6,11 +7,24 @@ pub fn current_exe() -> Option<PathBuf> {
 }
 
 pub fn install_share_dir(sub: &str) -> Option<PathBuf> {
-    install_share_dir_from(&std::env::current_exe().ok()?, sub)
+    install_share_dir_from(&current_exe()?, sub)
 }
 
 pub fn install_lib_helper(name: &str) -> Option<PathBuf> {
-    install_lib_helper_from(&std::env::current_exe().ok()?, name)
+    install_lib_helper_from(&current_exe()?, name)
+}
+
+pub fn helper_program_for(
+    exe: Option<&Path>,
+    manual: Option<&OsStr>,
+    name: &str,
+    fallback: &str,
+) -> PathBuf {
+    manual
+        .filter(|value| !value.is_empty())
+        .map(PathBuf::from)
+        .or_else(|| install_lib_helper_from(exe?, name))
+        .unwrap_or_else(|| fallback.into())
 }
 
 pub fn install_share_dir_from(exe: &Path, sub: &str) -> Option<PathBuf> {
