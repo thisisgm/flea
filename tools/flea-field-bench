@@ -154,6 +154,7 @@ WARM_PID=""
 WARM_STARTING=""
 WARM_PREVIOUS_PID=""
 MAP_PID=""
+OBS_PID=""
 # The group's terminal, named once. foot is sixel only and every entrant here that previews at all
 # prefers the Kitty protocol, so the old group's zero across all eight was this choice and not a
 # result about the entrants.
@@ -199,7 +200,28 @@ PREVIEW_TIMEOUT_MS=${PREVIEW_TIMEOUT_MS:-15000}
 PREVIEW_MIN_COLOURS=${PREVIEW_MIN_COLOURS:-5000}
 LAUNCH_TIMEOUT_MS=${LAUNCH_TIMEOUT_MS:-120000}
 POLL_SLEEP=0.02
-OUT="${1:-$HOME/bench/results.csv}"
+FLEA_BENCH_OBSERVE_TREE_PSS=${FLEA_BENCH_OBSERVE_TREE_PSS:-0}
+case $FLEA_BENCH_OBSERVE_TREE_PSS in
+  0|1) ;;
+  *) printf 'FAIL: FLEA_BENCH_OBSERVE_TREE_PSS must be 0 or 1, got %s\n' "$FLEA_BENCH_OBSERVE_TREE_PSS" >&2; exit 1 ;;
+esac
+OUT=""
+end_opts=0
+for arg in "$@"; do
+  if [ "$end_opts" -eq 0 ]; then
+    case $arg in
+      --observe-tree-pss) FLEA_BENCH_OBSERVE_TREE_PSS=1; continue ;;
+      --) end_opts=1; continue ;;
+      -*) printf 'FAIL: unknown option %s\n' "$arg" >&2; exit 1 ;;
+    esac
+  fi
+  if [ -n "$OUT" ]; then
+    printf 'FAIL: unexpected argument %s\n' "$arg" >&2
+    exit 1
+  fi
+  OUT=$arg
+done
+OUT="${OUT:-$HOME/bench/results.csv}"
 # The key sets an entrant produced, kept beside the CSV. A total cannot tell a format an entrant
 # skipped from work it had not done yet, and these can be classified after the run; a count cannot.
 KEYS_DIR="${OUT%.csv}.keys"
@@ -435,7 +457,8 @@ count_thumbs() {
   for d in "$THUMBS"/*/; do
     [ -d "$d" ] || continue
     name=${d%/}; name=${name##*/}
-    n=$(LC_ALL=C.UTF-8 LANGUAGE= find "$d" -type f | wc -l)
+    # Freedesktop thumbnail caches store PNG files; ignore partial temp files from in-flight writes.
+    n=$(LC_ALL=C.UTF-8 LANGUAGE= find "$d" -type f -name '*.png' | wc -l)
     # fail/ holds one marker per file a thumbnailer refused, so it is reported and never added to the total.
     [ "$name" = fail ] || THUMBS_N=$(( THUMBS_N + n ))
     THUMBS_BY_DIR="${THUMBS_BY_DIR:+$THUMBS_BY_DIR;}$name=$n"
@@ -833,22 +856,40 @@ descendant_ticks() {
 # Sample input: /proc/123/smaps_rollup "Pss:              342220 kB", one key and one value a line.
 # mapfile takes the whole file at one position, because a line by line read of a seq_file tears; see AGENTS.md "Testing".
 pss_kb() {
-  local pid=$1 l k v seen=0 pclean=0 pdirty=0
+  local pid=$1 l k v seen=0 pclean=0 pdirty=0 proc_root=${PSS_PROC_ROOT:-/proc} path
+  local rc_ok=0 rc_err=1 rc_gone=2
   local -a lines=()
   PSS_KB=0; PSS_ANON_KB=0; USS_KB=0
-  mapfile -t lines < "/proc/$pid/smaps_rollup" 2>/dev/null
-  for l in "${lines[@]}"; do
-    k=${l%%:*}
-    v=${l#*:}; v=${v// /}; v=${v%kB}
-    case "$k" in
-      Pss) PSS_KB=$v; seen=1 ;;
-      Pss_Anon) PSS_ANON_KB=$v ;;
-      Private_Clean) pclean=$v ;;
-      Private_Dirty) pdirty=$v ;;
+  path="$proc_root/$pid/smaps_rollup"
+  if mapfile -t lines 2>/dev/null < "$path"; then
+    for l in "${lines[@]}"; do
+      k=${l%%:*}
+      v=${l#*:}; v=${v// /}; v=${v%kB}
+      case "$k" in
+        Pss) PSS_KB=$v; seen=1 ;;
+        Pss_Anon) PSS_ANON_KB=$v ;;
+        Private_Clean) pclean=$v ;;
+        Private_Dirty) pdirty=$v ;;
+      esac
+    done
+    USS_KB=$(( pclean + pdirty ))
+    [ "$seen" = 1 ] && return "$rc_ok"
+  fi
+  [ -e "$path" ] || return "$rc_gone"
+  local stat_line stat_rest stat_state
+  # Sample input: /proc/123/stat "123 (worker) Z 1 1 ...", state letter follows the last ") ".
+  if read -r stat_line 2>/dev/null < "$proc_root/$pid/stat"; then
+    case $stat_line in
+      *") "*)
+        stat_rest=${stat_line##*") "}
+        stat_state=${stat_rest%% *}
+        case $stat_state in Z|X|x) return "$rc_gone" ;; esac
+        ;;
     esac
-  done
-  USS_KB=$(( pclean + pdirty ))
-  [ "$seen" = 1 ] || return 1
+  elif [ ! -e "$proc_root/$pid/stat" ]; then
+    return "$rc_gone"
+  fi
+  return "$rc_err"
 }
 
 # Sample input: /proc/123/fdinfo/35 holds "drm-client-id:\t14" then "drm-resident-system0:\t55124 KiB".
@@ -1037,7 +1078,6 @@ kill_comms_for() {
     # The indexer nautilus starts outlives it the same way, so ONLY=nautilus ends it too.
     nautilus) printf 'nautilus\nlocalsearch-3\nlocalsearch-ext\n' ;;
     superfile) printf 'spf\n' ;;
-    strata-stable|strata-nightly) printf 'strata\n' ;;
     # The Flea TUI front end runs as comm flea, so ONLY=flea-tui scopes the flea kill row.
     flea-tui|flea-tui-anchor) printf 'flea\n' ;;
     *) printf '%s\n' "$1" ;;
@@ -1377,7 +1417,7 @@ net_rx_bytes() {
 
 # The engine comparison samples memory three seconds after map, independently of the CPU quiet gap.
 engine_memory_sample() {
-  local pid=$1 child_pid
+  local pid=$1 child_pid pss_rc=0 pss_rc_gone=2
   # The cold sample may land after the post-settle readings, which the row prints, so it restores them.
   local keep_drm=${DRM_KB:-} keep_pss=${PSS_KB:-} keep_anon=${PSS_ANON_KB:-} keep_uss=${USS_KB:-}
   pss_kb "$pid" || fail "cannot read cold PSS"
@@ -1387,8 +1427,12 @@ engine_memory_sample() {
   if [ -n "$HELPER_COMM" ]; then
     pids_for "$HELPER_COMM" "$HELPER_TOKEN"
     for child_pid in "${PIDS[@]}"; do
-      pss_kb "$child_pid" || fail "cannot read cold child PSS"
-      COLD_CHILD_PSS=$(( COLD_CHILD_PSS + PSS_KB ))
+      if pss_kb "$child_pid"; then
+        COLD_CHILD_PSS=$(( COLD_CHILD_PSS + PSS_KB ))
+      else
+        pss_rc=$?
+        [ "$pss_rc" -eq "$pss_rc_gone" ] || fail "cannot read cold child PSS"
+      fi
     done
   fi
   DRM_KB=$keep_drm PSS_KB=$keep_pss PSS_ANON_KB=$keep_anon USS_KB=$keep_uss
@@ -1507,13 +1551,62 @@ run_one() {
     return 0
   fi
 
-  wait_for_pid "$comm" "$token" "$deadline" || { printf '%s,%s,ERROR,no-process\n' "$id" "$RUN_INDEX"; clean_bench; release_run_cg; return 1; }
-  pid=$ENTRANT_PID
+  if [ "$kind" = gui ] && [ -n "$WINDOW_PID" ] && [ -r "/proc/$WINDOW_PID/stat" ]; then
+    pid=$WINDOW_PID
+  else
+    wait_for_pid "$comm" "$token" "$deadline" || { printf '%s,%s,ERROR,no-process\n' "$id" "$RUN_INDEX"; clean_bench; release_run_cg; return 1; }
+    pid=$ENTRANT_PID
+  fi
   entrant_cg "$pid" "$kind" \
     || fail "$id pid $pid is not in its control group $RUN_CG, so its CPU column would count nothing"
 
+  local obs_stop="" obs_extra="" obs_cgroups="" obs_json="" obs_line="" obs_rc=0 obs_last_helper="" obs_next_helper="" obs_last_cg="" obs_interval_ms=100
+  OBS_PID=""
+  if [ "${FLEA_BENCH_OBSERVE_TREE_PSS:-0}" = 1 ]; then
+    [ -r "$RUN_CG/cgroup.procs" ] || fail "tree PSS observer enabled but $RUN_CG/cgroup.procs is unreadable"
+    [ -f "$HARNESS_DIR/flea_bench_observer.py" ] || fail "tree PSS observer enabled but $HARNESS_DIR/flea_bench_observer.py is missing"
+    obs_stop="$TUI_CONF/obs-stop-$id-$RUN_INDEX-$RERUN_N"
+    obs_extra="$TUI_CONF/obs-extra-$id-$RUN_INDEX-$RERUN_N"
+    obs_cgroups="$TUI_CONF/obs-cgroups-$id-$RUN_INDEX-$RERUN_N"
+    obs_json="$KEYS_DIR/$id-run$RUN_INDEX.observer.json"
+    rm -f -- "$obs_stop" "$obs_extra" "$obs_cgroups" "$obs_json" "$obs_json.log"
+    if [ "$ENTRANT_CG" != "$RUN_CG" ]; then
+      printf '%s\n' "$ENTRANT_CG" > "$obs_cgroups" || fail "cannot write extra cgroup file $obs_cgroups"
+      obs_last_cg=$ENTRANT_CG
+    fi
+    PYTHONDONTWRITEBYTECODE=1 LC_ALL=C.UTF-8 LANGUAGE= python3 -B "$HARNESS_DIR/flea_bench_observer.py" observe \
+      --cgroup "$RUN_CG" --main-pid "$pid" --output "$obs_json" --stop-file "$obs_stop" \
+      --extra-pid-file "$obs_extra" --extra-cgroup-file "$obs_cgroups" --interval-ms "$obs_interval_ms" > "$obs_json.log" 2>&1 &
+    OBS_PID=$!
+  fi
+
   while :; do
     if ! settle_ticks "$pid"; then break; fi
+    if [ -n "$obs_cgroups" ]; then
+      if [ "$kind" = tui ] && [ "$ENTRANT_CG" = "$RUN_CG" ]; then
+        entrant_cg "$pid" "$kind" 2>/dev/null || true
+      fi
+      if [ "$ENTRANT_CG" != "$obs_last_cg" ]; then
+        if [ "$ENTRANT_CG" != "$RUN_CG" ]; then
+          printf '%s\n' "$ENTRANT_CG" > "$obs_cgroups" || fail "cannot write extra cgroup file $obs_cgroups"
+        else
+          : > "$obs_cgroups" || fail "cannot truncate extra cgroup file $obs_cgroups"
+        fi
+        obs_last_cg=$ENTRANT_CG
+      fi
+    fi
+    if [ -n "$obs_extra" ]; then
+      obs_next_helper=""
+      [ "$HELPER_SIDE" = outside ] && obs_next_helper=$HELPER_PID
+      if [ "$obs_next_helper" != "$obs_last_helper" ]; then
+        if [ -n "$obs_next_helper" ]; then
+          printf '%s\n' "$obs_next_helper" > "$obs_extra" 2>/dev/null || true
+        else
+          : > "$obs_extra" 2>/dev/null || true
+        fi
+        obs_last_helper=$obs_next_helper
+      fi
+    fi
     now_ms
     last_entrant=$ENTRANT_TICKS
     last_tree=$TREE_TICKS
@@ -1623,19 +1716,51 @@ run_one() {
     fi
   fi
 
+  local helper_transient_exits=0 pss_rc=0 pss_rc_gone=2
+  if [ -n "$HELPER_COMM" ]; then
+    pids_for "$HELPER_COMM" "$HELPER_TOKEN"
+    for child_pid in "${PIDS[@]}"; do
+      if pss_kb "$child_pid"; then
+        child_pss=$(( child_pss + PSS_KB ))
+      else
+        pss_rc=$?
+        if [ "$pss_rc" -eq "$pss_rc_gone" ]; then
+          helper_transient_exits=$(( helper_transient_exits + 1 ))
+        else
+          fail "cannot read helper PSS for pid $child_pid"
+        fi
+      fi
+    done
+  fi
+  if [ -n "$OBS_PID" ]; then
+    : > "$obs_stop"
+    wait "$OBS_PID" && obs_rc=0 || obs_rc=$?
+    OBS_PID=""
+    if [ -s "$obs_json.log" ]; then
+      obs_line=$(head -1 "$obs_json.log")
+      printf '%s id=%s run=%s helper_transient_exits=%s\n' "$obs_line" "$id" "$RUN_INDEX" "$helper_transient_exits" >&2
+    fi
+    rm -f -- "$obs_stop" "$obs_extra" "$obs_cgroups"
+    if [ "$obs_rc" -ne 0 ]; then
+      if [ -r "$obs_json" ] && LC_ALL=C.UTF-8 LANGUAGE= grep -q 'PermissionError:' "$obs_json" 2>/dev/null; then
+        fail "tree PSS observer permission error for $id run $RUN_INDEX ($obs_json, log $obs_json.log)"
+      fi
+      if [ "$settled" -ge 0 ]; then
+        fail "tree PSS observer exited $obs_rc for $id run $RUN_INDEX ($obs_json, log $obs_json.log)"
+      fi
+      printf 'WARNING: tree PSS observer exited %s after unsettled run %s %s (%s, log %s)\n' "$obs_rc" "$id" "$RUN_INDEX" "$obs_json" "$obs_json.log" >&2
+    else
+      rm -f -- "$obs_json.log"
+    fi
+  elif [ "$helper_transient_exits" -gt 0 ]; then
+    printf 'HELPER_TRANSIENT_EXITS %s %s %s\n' "$id" "$RUN_INDEX" "$helper_transient_exits" >&2
+  fi
+
   # A second launch, after every number above is taken, so the settle pass is never measured under
   # a screen capture. A GUI entrant is judged on its thumbnails and never comes here.
   if [ "$kind" = tui ]; then
     measure_preview "$id" "$shift_cmd"
     preview_ms=$PREVIEW_MS
-  fi
-
-  if [ -n "$HELPER_COMM" ]; then
-    pids_for "$HELPER_COMM" "$HELPER_TOKEN"
-    for child_pid in "${PIDS[@]}"; do
-      pss_kb "$child_pid" || fail "cannot read helper PSS"
-      child_pss=$(( child_pss + PSS_KB ))
-    done
   fi
 
   # To the log, never a CSV column, so no parser moves.
@@ -1708,6 +1833,7 @@ bench_cleanup() {
   stop_warm_job || cleanup_rc=1
   # A run that fails mid-entrant ends that entrant here, or it stays resident through every run after it.
   if [ -n "${MAP_PID:-}" ]; then kill "$MAP_PID" 2>/dev/null || true; wait "$MAP_PID" 2>/dev/null || true; fi
+  if [ -n "${OBS_PID:-}" ]; then kill "$OBS_PID" 2>/dev/null || true; wait "$OBS_PID" 2>/dev/null || true; fi
   [ -n "$ROWS_PID" ] && kill "$ROWS_PID" 2>/dev/null
   # Subshells, because each of these can fail and an exit inside this trap would skip every step after it.
   if [ -n "$ENTRANT_LAUNCHED" ]; then ( clean_bench ) || cleanup_rc=1; fi
