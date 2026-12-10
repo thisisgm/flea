@@ -172,6 +172,7 @@ impl Reader<'_> {
                 b'\\' => {
                     self.at += usize::from(self.byte().is_some());
                 }
+                // Basic strings allow literal tabs; strict JSON rejects them, so escape as \t.
                 b'\t' => {
                     let buffer = escaped.get_or_insert_with(String::new);
                     buffer.push_str(&self.text[chunk_start..self.at - 1]);
