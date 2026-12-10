@@ -8,8 +8,9 @@ const OMARCHY_SHAPE: &str = "[Default Applications]\ninode/directory=com.thisisg
 const PACKAGED: &str =
     "[D-BUS Service]\nName=org.freedesktop.FileManager1\nExec=/usr/lib/flea/flea-filemanager1\n";
 
+// The trailing empty field separates invocations.
 const RELOAD_ARGV: &[u8] =
-    b"--user\0--timeout=2s\0call\0org.freedesktop.DBus\0/org/freedesktop/DBus\0org.freedesktop.DBus\0ReloadConfig\0";
+    b"--user\0--timeout=2s\0call\0org.freedesktop.DBus\0/org/freedesktop/DBus\0org.freedesktop.DBus\0ReloadConfig\0\0";
 const RELOAD_RETRY: &str =
     "busctl --user call org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus ReloadConfig";
 
@@ -35,7 +36,7 @@ fn with_recording_busctl(test: &str, exit: u8, check: impl FnOnce(&Path, &Path))
     dir.file("reloads", "");
     dir.script(
         "busctl",
-        &format!("#!/bin/sh\nprintf '%s\\000' \"$@\" >> reloads || exit 2\nexit {exit}\n"),
+        &format!("#!/bin/sh\nprintf '%s\\000' \"$@\" '' >> reloads || exit 2\nexit {exit}\n"),
     );
     let inherited_path = std::env::var_os("PATH").unwrap_or_default();
     let path = std::env::join_paths(
