@@ -8,7 +8,7 @@ fn spec(exec: &str) -> Spec {
     }
 }
 
-fn png_dims(png: &[u8]) -> (u32, u32) {
+pub(super) fn png_dims(png: &[u8]) -> (u32, u32) {
     assert!(png.len() >= 24 && &png[0..8] == b"\x89PNG\r\n\x1a\n");
     assert_eq!(&png[12..16], b"IHDR");
     let w = u32::from_be_bytes([png[16], png[17], png[18], png[19]]);
@@ -16,7 +16,7 @@ fn png_dims(png: &[u8]) -> (u32, u32) {
     (w, h)
 }
 
-fn inject_exif_orientation(jpeg: &[u8], orient: u8, little_endian: bool) -> Vec<u8> {
+pub(super) fn inject_exif_orientation(jpeg: &[u8], orient: u8, little_endian: bool) -> Vec<u8> {
     assert!(jpeg.len() >= 2 && jpeg[0] == 0xFF && jpeg[1] == 0xD8);
     let mut tiff = Vec::new();
     if little_endian {

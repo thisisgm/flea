@@ -157,6 +157,8 @@ impl PngLib {
             pixels,
             width: w,
             height: h,
+            source_width: w,
+            source_height: h,
             channels,
         })
     }

@@ -89,6 +89,8 @@ pub(crate) struct DecodedImage {
     pub pixels: Vec<u8>,
     pub width: u32,
     pub height: u32,
+    pub source_width: u32,
+    pub source_height: u32,
     pub channels: usize,
 }
 
@@ -156,7 +158,7 @@ pub(crate) fn process_bytes(
             (codecs.webp?.decode(bytes, size)?, 1)
         }
     };
-    let (tw, th) = scale::fit_box(decoded.width, decoded.height, size);
+    let (tw, th) = scale::fit_box(decoded.source_width, decoded.source_height, size);
     let scaled = scale::downscale(
         decoded.pixels,
         decoded.width,
@@ -285,3 +287,7 @@ mod worker_tests;
 #[cfg(test)]
 #[path = "metadata_tests.rs"]
 mod metadata_tests;
+
+#[cfg(test)]
+#[path = "aspect_tests.rs"]
+mod aspect_tests;

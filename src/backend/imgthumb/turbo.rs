@@ -191,6 +191,8 @@ impl TurboLib {
             pixels,
             width: dw,
             height: dh,
+            source_width: sw_u,
+            source_height: sh_u,
             channels: 3,
         })
     }

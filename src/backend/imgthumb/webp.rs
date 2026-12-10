@@ -191,6 +191,8 @@ impl WebpLib {
             pixels,
             width: tw,
             height: th,
+            source_width: sw,
+            source_height: sh,
             channels,
         })
     }

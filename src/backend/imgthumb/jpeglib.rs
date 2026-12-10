@@ -237,6 +237,8 @@ impl JpegLib {
             pixels,
             width: dw,
             height: dh,
+            source_width: sw,
+            source_height: sh,
             channels: 3,
         })
     }
