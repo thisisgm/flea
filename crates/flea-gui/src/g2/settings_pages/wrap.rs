@@ -1,4 +1,4 @@
-//! The pieces of a Settings label its room keeps whole, so a word never breaks where the room could have held it.
+//! The wrap pieces of a Settings label its room keeps whole, matching GPUI line breaks so no piece splits inside itself.
 use super::{geometry::LABEL_LINES, view::SettingsView};
 use gpui::{px, Font, FontWeight, TextRun, Window};
 use unicode_segmentation::UnicodeSegmentation;
