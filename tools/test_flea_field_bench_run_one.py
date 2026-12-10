@@ -270,7 +270,7 @@ class RunOneContractTests(unittest.TestCase):
 
     def test_run_one_observer_allows_unsettled_main_exit_without_abort(self):
         crash_stubs = (
-            'ENTRANT_FAKE=999998\n'
+            'ENTRANT_FAKE=99999999\n'
             + 'wait_for_window() { NOW_MS=$(( NOW_MS + 50 )); printf "usage_usec 1000000\\n" > "$RUN_CG/cpu.stat"; WINDOW_PID=$ENTRANT_FAKE; return 0; }\n'
             + 'cpu_ticks() { return 1; }\n'
             + 'LAUNCH_TIMEOUT_MS=200\n'
