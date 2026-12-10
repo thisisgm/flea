@@ -90,7 +90,7 @@ const fn resolve_metadata<'a>(
             }
             (version, Some(channel))
         }
-        None => (pkg_version, None),
+        None => (pkg_version, Some(ReleaseChannel::Stable)),
     };
     let channel = match channel_env {
         Some(channel) => {

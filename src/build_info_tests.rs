@@ -19,9 +19,13 @@ fn resolves_unstamped_metadata() {
     );
     assert_eq!(
         resolve_metadata(PKG_VERSION, None, Some("nightly"), None),
+        Err(StampError::ChannelMismatch),
+    );
+    assert_eq!(
+        resolve_metadata(PKG_VERSION, None, Some("stable"), None),
         Ok(Metadata {
             version: PKG_VERSION,
-            channel: ReleaseChannel::Nightly,
+            channel: ReleaseChannel::Stable,
             sha: None,
         }),
     );
@@ -121,15 +125,18 @@ fn rejects_malformed_stamps() {
     }
 }
 
-fn rustc(scratch: &TestDir, version: &str, channel: Option<&str>, sha: &str) -> Command {
+fn rustc(scratch: &TestDir, version: Option<&str>, channel: Option<&str>, sha: &str) -> Command {
     let mut command = Command::new(std::env::var("RUSTC").unwrap_or_else(|_| "rustc".into()));
     command
         .arg("--edition=2021")
         .env("TMPDIR", scratch.path())
         .env("CARGO_PKG_VERSION", PKG_VERSION)
-        .env("FLEA_RELEASE_VERSION", version)
         .env("FLEA_RELEASE_SHA", sha)
+        .env_remove("FLEA_RELEASE_VERSION")
         .env_remove("FLEA_RELEASE_CHANNEL");
+    if let Some(version) = version {
+        command.env("FLEA_RELEASE_VERSION", version);
+    }
     if let Some(channel) = channel {
         command.env("FLEA_RELEASE_CHANNEL", channel);
     }
@@ -158,7 +165,7 @@ fn main() {{
         (NIGHTLY, None, "nightly", "123abcd"),
     ] {
         let executable = scratch.join("metadata");
-        let build = rustc(&scratch, version, channel, sha)
+        let build = rustc(&scratch, Some(version), channel, sha)
             .arg(&driver)
             .arg("-o")
             .arg(&executable)
@@ -190,40 +197,61 @@ fn rustc_rejects_bad_stamps_at_compile_time() {
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/build_info.rs");
     for (version, channel, sha, diagnostic) in [
         (
-            "1.2",
+            Some("1.2"),
             None,
             SHA,
             "invalid FLEA_RELEASE_VERSION: expected X.Y.Z",
         ),
         (
-            PKG_VERSION,
+            Some(PKG_VERSION),
             Some("other"),
             SHA,
             "invalid FLEA_RELEASE_CHANNEL: expected stable or nightly",
         ),
-        (PKG_VERSION, None, "abcdef", "invalid FLEA_RELEASE_SHA"),
-        (PKG_VERSION, None, "ABCDEF0", "invalid FLEA_RELEASE_SHA"),
-        (PKG_VERSION, None, "abcdefg", "invalid FLEA_RELEASE_SHA"),
         (
-            NIGHTLY,
+            Some(PKG_VERSION),
+            None,
+            "abcdef",
+            "invalid FLEA_RELEASE_SHA",
+        ),
+        (
+            Some(PKG_VERSION),
+            None,
+            "ABCDEF0",
+            "invalid FLEA_RELEASE_SHA",
+        ),
+        (
+            Some(PKG_VERSION),
+            None,
+            "abcdefg",
+            "invalid FLEA_RELEASE_SHA",
+        ),
+        (
+            Some(NIGHTLY),
             Some("stable"),
             SHA,
             "FLEA_RELEASE_CHANNEL disagrees with FLEA_RELEASE_VERSION",
         ),
         (
-            PKG_VERSION,
+            Some(PKG_VERSION),
             Some("nightly"),
             SHA,
             "FLEA_RELEASE_CHANNEL disagrees with FLEA_RELEASE_VERSION",
         ),
         (
-            "1.2.4",
+            None,
+            Some("nightly"),
+            SHA,
+            "FLEA_RELEASE_CHANNEL disagrees with FLEA_RELEASE_VERSION",
+        ),
+        (
+            Some("1.2.4"),
             None,
             SHA,
             "invalid FLEA_RELEASE_VERSION: base must match CARGO_PKG_VERSION",
         ),
         (
-            "1.2.4-nightly.20261210.142",
+            Some("1.2.4-nightly.20261210.142"),
             None,
             SHA,
             "invalid FLEA_RELEASE_VERSION: base must match CARGO_PKG_VERSION",
