@@ -86,8 +86,9 @@ impl Shell {
         view: View,
         cx: &App,
     ) -> Option<&PaneHost> {
-        if side != self.focus_side
-            || self.shown_view() != view
+        let shown = self.shown_view();
+        let dual_list = shown == View::Dual && view == View::List;
+        if (!dual_list && (side != self.focus_side || shown != view))
             || self.slots.covers[side].is_some()
             || self.input_blocked(cx)
             || cx.has_active_drag()
@@ -98,7 +99,7 @@ impl Shell {
             host.drawn_view == Some(view)
                 && !host.stopped
                 && !host.pane.busy()
-                && !host.nav.gate.owned()
+                && !host.nav.gate.blocks_listing_activation()
                 && host.pane.state.kind == crate::pane::states::Kind::Ready
         })
     }

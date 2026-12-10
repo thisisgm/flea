@@ -126,3 +126,65 @@ fn grid_accessibility_refuses_a_saved_click_after_focus_or_identity_changes(
         });
     });
 }
+
+#[cfg(test)]
+#[gpui::test]
+fn grid_accessibility_click_reveals_a_visible_search_result(cx: &mut gpui::TestAppContext) {
+    use crate::{
+        backend::{Backend, Event},
+        window::dispatch::test_shell::{land, open_root_with},
+    };
+    use flea::protocol::{Reply, RowFacts};
+
+    let (shell, cx) = open_root_with(cx, r#""view":"grid","keys":"default""#, None);
+    land(&shell, cx, "/files", Vec::new(), 1);
+    cx.update(|window, cx| {
+        shell.update(cx, |shell, cx| {
+            shell.search_update(0, None, |search, host| search.open_query("hit", host), window, cx);
+            let generation = shell.panes[0].as_ref().unwrap().search.owner.session.gen as usize;
+            let listed = format!(r#"{{"t":"listed","path":"/files","n":1,"gen":{generation}}}"#);
+            shell.receive(0, Backend::test_reply_line(&listed), window, cx);
+            shell.receive(
+                0,
+                Event::Session {
+                    generation,
+                    reply: Reply::Rows {
+                        start: 0,
+                        listing: 2,
+                        rows: vec![RowFacts { name: "sub/hit.txt".into(), ..RowFacts::default() }],
+                    },
+                },
+                window,
+                cx,
+            );
+            let searched = format!(r#"{{"t":"searched","n":1,"scanned":2,"ms":1,"cancelled":false,"gen":{generation},"walking":false}}"#);
+            shell.receive(0, Backend::test_reply_line(&searched), window, cx);
+        });
+        window.refresh();
+        window.draw(cx).clear(cx);
+    });
+    cx.run_until_parked();
+    cx.update(|window, cx| {
+        shell.update(cx, |shell, cx| {
+            let host = shell.panes[0].as_ref().unwrap();
+            assert!(host.nav.gate.search);
+            let grid = host.grid.as_ref().unwrap().state.borrow();
+            let tile = grid.drawn_row(0).expect("visible search result tile");
+            let held = &host.pane.held;
+            let target =
+                ListingRow::new(held.listing, tile.listing, tile.view, held.row(0).unwrap());
+            drop(grid);
+            shell.grid_a11y_open(0, &target, window, cx);
+            let host = shell.panes[0].as_ref().unwrap();
+            assert_eq!(
+                host.pane.place(),
+                "/files/sub",
+                "Click reveals the result folder"
+            );
+            assert_eq!(
+                host.nav.pending_select.as_deref(),
+                Some("/files/sub/hit.txt")
+            );
+        });
+    });
+}
