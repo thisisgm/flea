@@ -128,6 +128,9 @@ impl crate::state::Shell {
     }
 }
 
+// Extra results beyond the visible viewport in the first search reply.
+pub(in crate::window) const SEARCH_FIRST_BUFFER: usize = 16;
+
 pub(in crate::window) fn first_search_count(
     host: &crate::window::pane::PaneHost,
     view: crate::window::startup::View,
@@ -139,5 +142,5 @@ pub(in crate::window) fn first_search_count(
         }
         _ => host.pane.visible_rows(),
     };
-    visible.saturating_add(16)
+    visible.saturating_add(SEARCH_FIRST_BUFFER)
 }

@@ -1,6 +1,7 @@
 //! Search replies retain the window requested before a live settings or geometry change.
 use super::*;
 use crate::g2::file_search::StripKey;
+use crate::window::search::host::SEARCH_FIRST_BUFFER;
 use gpui::AppContext;
 
 fn search(
@@ -297,7 +298,7 @@ fn search_window_live_typing_fetches_the_viewport_then_scrolls(cx: &mut TestAppC
     handle
         .update(cx, |shell, _, _| {
             let pane = &shell.panes[0].as_ref().unwrap().pane;
-            assert_eq!(count, pane.visible_rows() + 16);
+            assert_eq!(count, pane.visible_rows() + SEARCH_FIRST_BUFFER);
             assert!(count <= 64);
         })
         .unwrap();

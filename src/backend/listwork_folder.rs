@@ -31,6 +31,8 @@ struct Options {
 }
 
 impl Options {
+    // Sample input: {"c":"list","by":"name","desc":false,"foldersFirst":true,"groupByKind":false,
+    // "hiddenLast":false,"outlinePaths":[],"pickerGlobs":[],"pickerMimes":[]}
     fn from_job(job: &Job) -> Option<Self> {
         let value = crate::jsondoc::parse(&job.line).ok()?;
         let by = value.get("by").and_then(|by| by.as_str()).unwrap_or("name");

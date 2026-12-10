@@ -164,6 +164,23 @@ fn search_reset_moves_the_sorted_arena_and_honors_explicit_windows() {
 }
 
 #[test]
+fn take_requires_matching_hidden_options() {
+    for hidden in [true, false] {
+        let mut f = Fixture::new();
+        f.dir.dir("folder");
+        f.list(false, "{}");
+        assert!(f.st.listing.search_reset.is_some());
+        f.open(hidden);
+
+        assert_eq!(
+            take(&mut f.st).is_some(),
+            !hidden,
+            "session hidden={hidden}"
+        );
+    }
+}
+
+#[test]
 fn search_reset_discards_stale_options_mutations_and_closed_sessions() {
     let mut f = Fixture::new();
     f.dir.dir("folder");
