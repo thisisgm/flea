@@ -1,7 +1,6 @@
 //! Byte-oriented MIME glob matching shared by custom actions and plugins.
 
-/// Match a whole MIME kind, with `*` for zero or more bytes and `?` for one byte.
-/// Patterns containing only stars and literals use O(pattern + value) time.
+/// Match a whole MIME kind: `*` spans zero or more bytes, `?` spans one, and star/literal patterns take linear time.
 pub fn mime_match(pattern: &str, value: &str) -> bool {
     let (pattern, value) = (pattern.as_bytes(), value.as_bytes());
     let Some(first) = pattern.iter().copied().position(is_star) else {
@@ -96,8 +95,7 @@ fn advance(segment: &[u8], prefix: &[usize], mut matched: usize, byte: u8) -> us
     }
 }
 
-// Shift-And tracks all matching prefixes at once, with one word update per 64
-// pattern bytes per input byte. Question marks are compatible with every byte.
+// Shift-And tracks prefixes with one word update per 64 pattern bytes per input byte. `?` matches any byte.
 fn question_end(segment: &[u8], value: &[u8]) -> Option<usize> {
     const BITS: usize = u64::BITS as usize;
     let words = segment.len().div_ceil(BITS);
