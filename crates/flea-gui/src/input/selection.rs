@@ -135,3 +135,7 @@ impl Selection {
         self.changed(rows);
     }
 }
+
+#[cfg(test)]
+#[path = "selection_proptests.rs"]
+mod selection_proptests;
