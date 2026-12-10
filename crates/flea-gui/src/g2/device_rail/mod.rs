@@ -27,6 +27,8 @@ mod bitlocker_tests;
 #[cfg(test)]
 mod card_tests;
 #[cfg(test)]
+mod devices_poll_tests;
+#[cfg(test)]
 mod eject_restore_tests;
 #[cfg(test)]
 mod eject_tests;

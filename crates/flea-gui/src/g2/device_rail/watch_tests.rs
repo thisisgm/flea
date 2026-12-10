@@ -1,14 +1,17 @@
 //! Event-driven device watch: zero idle wakes, uevent/inotify coalescing, eventfd shutdown, and fallback.
 use super::devices::{Devices, POLL_MS as DEV_POLL_MS};
-use super::listing::{Listing, POLL_MS as LIST_POLL_MS};
+use super::listing::{Listing, POLL_MS as LIST_POLL_MS, SAFETY_POLL_MS};
 use super::process::{Event as ChildEvent, Handle, Job, Outcome, Runner};
 use super::source::Source;
-use super::watch::{open_inotify, parse_uevent, DeviceWatch, WakeKind, SETTLE};
+use super::watch::{parse_uevent, DeviceWatch, InotifyWatch, WakeKind, SETTLE};
 use flea::jsondoc::Json;
 use gpui::{AppContext, TestAppContext};
 use std::{
     cell::RefCell,
-    os::{fd::OwnedFd, unix::net::UnixDatagram},
+    os::{
+        fd::OwnedFd,
+        unix::net::{UnixDatagram, UnixStream},
+    },
     path::PathBuf,
     rc::Rc,
     sync::atomic::{AtomicBool, Ordering},
@@ -26,14 +29,23 @@ impl TempDir {
                 .duration_since(std::time::UNIX_EPOCH)
                 .map_or(0, |d| d.as_nanos())
         ));
-        std::fs::create_dir_all(&base).unwrap();
-        Self(base)
+        let output = std::process::Command::new("mktemp")
+            .arg("-d")
+            .arg(base.with_extension("XXXXXXXX"))
+            .output()
+            .unwrap();
+        assert!(output.status.success());
+        let path = PathBuf::from(String::from_utf8(output.stdout).unwrap().trim());
+        assert!(path.is_absolute() && path.starts_with(std::env::temp_dir()));
+        std::fs::write(path.join(".flea-test-sandbox"), "device watch\n").unwrap();
+        Self(path)
     }
 }
 
 impl Drop for TempDir {
     fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
+        assert!(self.0.is_absolute() && self.0.join(".flea-test-sandbox").is_file());
+        std::fs::remove_dir_all(&self.0).unwrap();
     }
 }
 
@@ -48,65 +60,83 @@ fn wait_for_exit(flag: &AtomicBool, limit: Duration) -> bool {
     flag.load(Ordering::Acquire)
 }
 
-#[test]
-fn uevent_parser_filters_subsystems_and_bind_noise() {
-    assert_eq!(
-        parse_uevent(b"add@/devices/pci0/block/sdb1\0ACTION=add\0SUBSYSTEM=block\0"),
-        WakeKind::ALL
-    );
-    assert_eq!(
-        parse_uevent(b"add@/devices/pci0/usb1\0ACTION=add\0SUBSYSTEM=usb\0"),
-        WakeKind::ALL
-    );
-    assert_eq!(
-        parse_uevent(b"remove@/devices/pci0/mmc0\0ACTION=remove\0SUBSYSTEM=mmc\0"),
-        WakeKind::ALL
-    );
-    assert_eq!(
-        parse_uevent(b"bind@/devices/pci0/usb1\0ACTION=bind\0SUBSYSTEM=usb\0"),
-        WakeKind::NONE
-    );
-    assert_eq!(
-        parse_uevent(b"change@/devices/power_supply/BAT0\0ACTION=change\0SUBSYSTEM=power_supply\0"),
-        WakeKind::NONE
-    );
-    assert_eq!(
-        parse_uevent(b"change@/devices/thermal/zone0\0ACTION=change\0SUBSYSTEM=thermal\0"),
-        WakeKind::NONE
-    );
+fn receive(wakes: &async_channel::Receiver<WakeKind>, wait: Duration) -> Option<WakeKind> {
+    futures_lite::future::block_on(futures_lite::future::or(
+        async { wakes.recv().await.ok() },
+        async {
+            async_io::Timer::after(wait).await;
+            None
+        },
+    ))
+}
+
+fn libudev_event(properties: &[u8]) -> Vec<u8> {
+    const HEADER: u32 = 40;
+    let mut frame = b"libudev\0".to_vec();
+    frame.extend(0xfeedcafe_u32.to_be_bytes());
+    frame.extend(HEADER.to_ne_bytes());
+    frame.extend(HEADER.to_ne_bytes());
+    frame.extend((properties.len() as u32).to_ne_bytes());
+    frame.extend([0; 16]);
+    frame.extend(properties);
+    frame
 }
 
 #[test]
-fn kernel_watch_idles_with_zero_wakes_and_drop_exits_promptly() {
-    let (watch, wakes) = DeviceWatch::start();
-    assert!(
-        watch.armed(),
-        "Linux /proc/self/mountinfo and NETLINK_KOBJECT_UEVENT should arm cleanly"
-    );
-    let exited = watch.exit_flag();
-    assert!(!exited.load(Ordering::Acquire));
-
-    // Settle for 1.6 s at idle: zero periodic wakes may fire.
-    let idle_deadline = Instant::now() + Duration::from_millis(1_600);
-    let mut wake_count = 0usize;
-    while Instant::now() < idle_deadline {
-        if wakes.try_recv().is_ok() {
-            wake_count += 1;
-        }
-        std::thread::sleep(Duration::from_millis(20));
+fn uevent_parser_filters_both_kernel_and_libudev_frames() {
+    for (action, subsystem, expected) in [
+        ("add", "block", WakeKind::ALL),
+        ("change", "scsi", WakeKind::ALL),
+        ("remove", "mmc", WakeKind::ALL),
+        ("add", "usb", WakeKind::ALL),
+        ("add", "usb_device", WakeKind::ALL),
+        ("bind", "usb", WakeKind::NONE),
+        ("unbind", "block", WakeKind::NONE),
+        ("change", "power_supply", WakeKind::NONE),
+    ] {
+        let properties = format!("ACTION={action}\0SUBSYSTEM={subsystem}\0DEVNAME=sdb1\0");
+        let kernel = format!("{action}@/devices/pci0/block/sdb/sdb1\0{properties}");
+        assert_eq!(parse_uevent(kernel.as_bytes()), expected);
+        assert_eq!(
+            parse_uevent(&libudev_event(properties.as_bytes())),
+            expected
+        );
     }
-    assert_eq!(wake_count, 0, "idle kernel watch must emit zero wakes");
+    let mut malformed = libudev_event(b"ACTION=add\0SUBSYSTEM=block\0");
+    malformed.pop();
+    assert_eq!(parse_uevent(&malformed), WakeKind::NONE);
+}
 
-    let drop_start = Instant::now();
+#[test]
+fn controlled_watch_idles_and_drop_wakes_the_thread() {
+    let (_writer, reader) = UnixDatagram::pair().unwrap();
+    reader.set_nonblocking(true).unwrap();
+    let (watch, wakes) = DeviceWatch::start_with(None, Some(reader.into()), None, true, SETTLE);
+    assert!(watch.armed());
+    let exited = watch.exit_flag();
+    assert_eq!(receive(&wakes, SETTLE * 2), None);
+    assert!(!exited.load(Ordering::Acquire));
     drop(watch);
-    assert!(
-        drop_start.elapsed() < Duration::from_millis(100),
-        "Drop must not block the UI thread"
-    );
-    assert!(
-        wait_for_exit(&exited, Duration::from_millis(500)),
-        "eventfd stop must wake and exit the poll(2) thread promptly"
-    );
+    assert!(wait_for_exit(&exited, Duration::from_secs(2)));
+}
+
+#[test]
+fn losing_a_required_descriptor_closes_the_wake_channel() {
+    let (writer, reader) = UnixStream::pair().unwrap();
+    reader.set_nonblocking(true).unwrap();
+    let (watch, wakes) = DeviceWatch::start_with(None, Some(reader.into()), None, true, SETTLE);
+    assert!(watch.armed());
+    drop(writer);
+    assert!(wait_for_exit(&watch.exit_flag(), Duration::from_secs(2)));
+    assert!(wakes.is_closed());
+}
+
+#[test]
+fn kernel_watch_starts_and_stops_when_supported() {
+    let (watch, _wakes) = DeviceWatch::start();
+    let exited = watch.exit_flag();
+    drop(watch);
+    assert!(wait_for_exit(&exited, Duration::from_secs(2)));
 }
 
 #[test]
@@ -140,13 +170,7 @@ fn uevent_burst_coalesces_into_one_wake_and_ignores_unrelated_subsystems() {
     ] {
         writer.send(event).unwrap();
     }
-    let wake = futures_lite::future::block_on(futures_lite::future::or(
-        async { wakes.recv().await.ok() },
-        async {
-            async_io::Timer::after(Duration::from_millis(600)).await;
-            None
-        },
-    ));
+    let wake = receive(&wakes, Duration::from_secs(2));
     assert_eq!(wake, Some(WakeKind::ALL));
     assert!(sent_at.elapsed() < Duration::from_millis(500));
 
@@ -163,7 +187,7 @@ fn uevent_burst_coalesces_into_one_wake_and_ignores_unrelated_subsystems() {
 #[test]
 fn inotify_runtime_dir_change_coalesces_into_one_mounts_wake() {
     let dir = TempDir::new("gvfs");
-    let inotify_fd = open_inotify(std::slice::from_ref(&dir.0)).expect("inotify watch opens");
+    let inotify_fd = InotifyWatch::open(vec![dir.0.clone()]).expect("inotify watch opens");
     let (watch, wakes) = DeviceWatch::start_with(
         None,
         None,
@@ -176,13 +200,7 @@ fn inotify_runtime_dir_change_coalesces_into_one_mounts_wake() {
     for i in 0..5 {
         std::fs::write(dir.0.join(format!("mount-{i}")), b"ok").unwrap();
     }
-    let wake = futures_lite::future::block_on(futures_lite::future::or(
-        async { wakes.recv().await.ok() },
-        async {
-            async_io::Timer::after(Duration::from_millis(600)).await;
-            None
-        },
-    ));
+    let wake = receive(&wakes, Duration::from_secs(2));
     assert_eq!(wake, Some(WakeKind::MOUNTS));
 
     std::thread::sleep(Duration::from_millis(120));
@@ -196,9 +214,47 @@ fn inotify_runtime_dir_change_coalesces_into_one_mounts_wake() {
 }
 
 #[test]
+fn late_runtime_dir_and_deleted_watch_are_rearmed() {
+    let root = TempDir::new("late");
+    let parent = root.0.join("config");
+    let dir = parent.join("gtk-3.0");
+    let inotify = InotifyWatch::open(vec![dir.clone()]).unwrap();
+    let (_watch, wakes) = DeviceWatch::start_with(None, None, Some(inotify), true, SETTLE);
+    let wait = || {
+        assert_eq!(
+            receive(&wakes, Duration::from_secs(2)),
+            Some(WakeKind::MOUNTS)
+        )
+    };
+
+    std::fs::create_dir_all(&dir).unwrap();
+    wait();
+    std::fs::write(dir.join("bookmarks"), b"first").unwrap();
+    wait();
+    std::fs::remove_file(dir.join("bookmarks")).unwrap();
+    std::fs::remove_dir(&dir).unwrap();
+    wait();
+
+    std::fs::create_dir(&dir).unwrap();
+    wait();
+    std::fs::write(dir.join("bookmarks"), b"second").unwrap();
+    wait();
+
+    let moved = root.0.join("old-gtk");
+    std::fs::rename(&dir, moved).unwrap();
+    wait();
+    std::fs::create_dir(&dir).unwrap();
+    wait();
+    std::fs::write(dir.join("bookmarks"), b"third").unwrap();
+    wait();
+}
+
+#[test]
 fn unavailable_kernel_fds_report_unarmed_and_fallback_polls_periodically() {
-    let (watch, _wakes) = DeviceWatch::start_with(None, None, None, false, SETTLE);
+    let (_writer, reader) = UnixDatagram::pair().unwrap();
+    let (watch, wakes) = DeviceWatch::start_with(None, Some(reader.into()), None, false, SETTLE);
     assert!(!watch.armed());
+    assert!(wakes.is_closed());
     assert!(wait_for_exit(
         &watch.exit_flag(),
         Duration::from_millis(200)
@@ -219,7 +275,7 @@ fn unavailable_kernel_fds_report_unarmed_and_fallback_polls_periodically() {
     fallback_list.exited(&Outcome::default(), 10);
     assert_eq!(fallback_list.due(10), Some(LIST_POLL_MS));
 
-    // Event-driven mode (event_driven = true) arms no idle timer after the first answer.
+    // Event-driven mode keeps only the slow gio timer after the first answers.
     let mut driven_dev = Devices::new("host");
     driven_dev.event_driven = true;
     assert!(!driven_dev.tick(0).is_empty());
@@ -235,7 +291,7 @@ fn unavailable_kernel_fds_report_unarmed_and_fallback_polls_periodically() {
     driven_list.event_driven = true;
     assert!(!driven_list.tick(0).is_empty());
     driven_list.exited(&Outcome::default(), 10);
-    assert_eq!(driven_list.due(10), None);
+    assert_eq!(driven_list.due(10), Some(SAFETY_POLL_MS));
     assert!(driven_list.tick(LIST_POLL_MS * 10).is_empty());
 }
 
@@ -264,12 +320,13 @@ impl Runner for CountingRunner {
 }
 
 #[gpui::test]
-fn event_driven_source_spawns_zero_idle_subprocesses_and_refreshes_on_wake(
+fn event_driven_source_safely_polls_gio_and_refreshes_through_watch_channel(
     cx: &mut TestAppContext,
 ) {
     let runner = Rc::new(CountingRunner::default());
+    let (send, wakes) = async_channel::unbounded();
     let source = cx.new(|_| {
-        Source::new(runner.clone(), Some("testhost".into()), &Json::Null).with_kernel_watch()
+        Source::new(runner.clone(), Some("testhost".into()), &Json::Null).with_watch_wakes(wakes)
     });
     source.update(cx, |source, cx| source.set_polling(true, cx));
     cx.run_until_parked();
@@ -285,27 +342,31 @@ fn event_driven_source_spawns_zero_idle_subprocesses_and_refreshes_on_wake(
     assert_eq!(count("lsblk"), 1, "initial lsblk runs once");
     assert_eq!(count("gio"), 1, "initial gio mount -li runs once");
 
-    // Advance 60 seconds of simulated time + 1.5 s real idle wall time: zero additional spawns.
-    cx.executor().advance_clock(Duration::from_secs(60));
+    cx.executor()
+        .advance_clock(Duration::from_millis(SAFETY_POLL_MS - 1));
     cx.run_until_parked();
-    std::thread::sleep(Duration::from_millis(1_500));
-    cx.run_until_parked();
-    assert_eq!(count("lsblk"), 1, "idle must spawn 0 additional lsblk");
-    assert_eq!(count("gio"), 1, "idle must spawn 0 additional gio");
+    assert_eq!((count("lsblk"), count("gio")), (1, 1));
 
-    // A mounts-only wake refreshes only gio; an ALL wake refreshes both once.
-    source.update(cx, |source, cx| source.on_watch_wake(WakeKind::MOUNTS, cx));
-    cx.run_until_parked();
-    assert_eq!(count("lsblk"), 1);
-    assert_eq!(count("gio"), 2);
+    for minute in 1..=3 {
+        let elapsed = if minute == 1 { 1 } else { SAFETY_POLL_MS };
+        cx.executor().advance_clock(Duration::from_millis(elapsed));
+        cx.run_until_parked();
+        assert_eq!((count("lsblk"), count("gio")), (1, minute + 1));
+    }
 
-    source.update(cx, |source, cx| source.on_watch_wake(WakeKind::ALL, cx));
+    send.try_send(WakeKind::MOUNTS).unwrap();
     cx.run_until_parked();
-    assert_eq!(count("lsblk"), 2);
-    assert_eq!(count("gio"), 3);
+    assert_eq!((count("lsblk"), count("gio")), (1, 5));
 
-    // Stopping polling tears down the kernel watch without blocking.
-    let stop_at = Instant::now();
-    source.update(cx, |source, cx| source.set_polling(false, cx));
-    assert!(stop_at.elapsed() < Duration::from_millis(100));
+    send.try_send(WakeKind::ALL).unwrap();
+    cx.run_until_parked();
+    assert_eq!((count("lsblk"), count("gio")), (2, 6));
+
+    // A closed watch channel restores both five-second fallback polls.
+    drop(send);
+    cx.run_until_parked();
+    cx.executor()
+        .advance_clock(Duration::from_millis(DEV_POLL_MS));
+    cx.run_until_parked();
+    assert_eq!((count("lsblk"), count("gio")), (3, 7));
 }

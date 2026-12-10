@@ -1,4 +1,4 @@
-//! Direct Hyprland .socket.sock IPC, timeout bounding, plain/JSON parsing, and zero-spawn non-Hyprland startup.
+//! Direct Hyprland .socket.sock IPC, timeout bounding, JSON parsing, and zero-spawn non-Hyprland startup.
 use super::*;
 use std::{
     io::{Read, Write},
@@ -12,20 +12,10 @@ use std::{
 
 fn poisoned_command(root: &tests::Fixture, marker: &Path) -> PathBuf {
     let path = root.0.join("forbid-hyprctl");
-    let written = Command::new("/bin/sh")
-        .args([
-            "-c",
-            "printf '%s' \"$2\" > \"$1\" && chmod 700 \"$1\"",
-            "sh",
-        ])
-        .arg(&path)
-        .arg(format!(
-            "#!/bin/sh\necho spawned >> \"{}\"\nexit 1\n",
-            marker.display()
-        ))
-        .status()
-        .unwrap();
-    assert!(written.success());
+    tests::write_script(
+        &path,
+        &format!("echo spawned >> \"{}\"\nexit 1\n", marker.display()),
+    );
     path
 }
 
@@ -104,8 +94,8 @@ fn direct_socket_queries_rounding_and_animations_without_spawning_hyprctl() {
 
     // Reload triggers a second direct socket read, still without spawning hyprctl.
     *replies.lock().unwrap() = (
-        "int: 6\nset: true\n".to_string(),
-        "bool: true\nset: true\n".to_string(),
+        r#"{"int":6,"set":true}"#.to_string(),
+        r#"{"bool":true,"set":true}"#.to_string(),
     );
     event_stream.write_all(b"configreloaded>>\n").unwrap();
     let second = updates.recv_timeout(Duration::from_secs(5)).unwrap();
@@ -135,13 +125,20 @@ fn direct_socket_queries_rounding_and_animations_without_spawning_hyprctl() {
 }
 
 #[test]
-fn plain_reply_parsing_respects_unset_and_false_booleans() {
-    assert_eq!(rounding("int: 10\nset: true\n"), 10.);
-    assert_eq!(rounding("int: 10\nset: false\n"), CORNER_DEFAULT);
-    assert_eq!(rounding("int: -4\nset: true\n"), CORNER_DEFAULT);
-    assert!(!animating("bool: false\nset: true\n"));
-    assert!(animating("bool: true\nset: true\n"));
-    assert!(animating("unparseable text"));
+fn instance_signature_must_be_one_normal_component() {
+    for invalid in [
+        b"".as_slice(),
+        b".",
+        b"..",
+        b"a/",
+        b"./a",
+        b"/tmp",
+        b"a/b",
+        b"a\0b",
+    ] {
+        assert!(!valid_signature(OsStr::from_bytes(invalid)));
+    }
+    assert!(valid_signature(OsStr::new("abcdef_123456_5678")));
 }
 
 #[test]
@@ -220,11 +217,11 @@ fn direct_socket_query_is_faster_than_subprocess_spawn() {
     let mut proc_us = Vec::with_capacity(25);
     for _ in 0..25 {
         let t0 = Instant::now();
-        let r = read_at(Some(&query_sock), &command, SOCKET_TIMEOUT);
+        let r = read_at(Some(&query_sock), &command, SOCKET_TIMEOUT).unwrap();
         sock_us.push(t0.elapsed().as_micros() as u64);
         assert_eq!(r.corner, 8.);
         let t1 = Instant::now();
-        let r2 = read_at(None, &command, SOCKET_TIMEOUT);
+        let r2 = read_at(None, &command, SOCKET_TIMEOUT).unwrap();
         proc_us.push(t1.elapsed().as_micros() as u64);
         assert_eq!(r2.corner, 8.);
     }
@@ -241,4 +238,86 @@ fn direct_socket_query_is_faster_than_subprocess_spawn() {
         sock_med < proc_med,
         "direct socket ({sock_med} us) should beat subprocess ({proc_med} us)"
     );
+}
+
+#[test]
+fn timed_out_reload_keeps_last_reading_until_next_reload() {
+    let root = tests::Fixture::new();
+    let event_sock = root.socket();
+    let event_listener = UnixListener::bind(&event_sock).unwrap();
+    let query_listener = UnixListener::bind(query_socket(&event_sock)).unwrap();
+    let (timed_out, timeout_seen) = mpsc::channel();
+    let server = std::thread::spawn(move || {
+        for reply in [
+            Some(r#"{"int":12}"#),
+            Some(r#"{"bool":false}"#),
+            None,
+            Some(r#"{"int":6}"#),
+            Some(r#"{"bool":true}"#),
+        ] {
+            let (mut socket, _) = query_listener.accept().unwrap();
+            socket
+                .set_write_timeout(Some(Duration::from_secs(2)))
+                .unwrap();
+            socket
+                .set_read_timeout(Some(Duration::from_secs(2)))
+                .unwrap();
+            let mut request = String::new();
+            socket.read_to_string(&mut request).unwrap();
+            match reply {
+                Some(reply) => socket.write_all(reply.as_bytes()).unwrap(),
+                None => {
+                    std::thread::sleep(Duration::from_millis(400));
+                    timed_out.send(()).unwrap();
+                }
+            }
+        }
+    });
+    let (send, updates) = mpsc::channel();
+    let service = Service::at(
+        Some(event_sock),
+        root.0.join("missing-hyprctl"),
+        move |reading| send.send(reading).is_ok(),
+    )
+    .unwrap();
+    let (mut event, _) = event_listener.accept().unwrap();
+    assert_eq!(
+        updates.recv_timeout(Duration::from_secs(2)).unwrap().corner,
+        12.
+    );
+    event.write_all(b"configreloaded>>\n").unwrap();
+    timeout_seen.recv_timeout(Duration::from_secs(2)).unwrap();
+    event.write_all(b"configreloaded>>\n").unwrap();
+    assert_eq!(
+        updates.recv_timeout(Duration::from_secs(2)).unwrap(),
+        Reading {
+            corner: 6.,
+            animations: true
+        }
+    );
+    drop(service);
+    server.join().unwrap();
+}
+
+#[test]
+fn trickling_reply_cannot_extend_the_socket_deadline() {
+    let root = tests::Fixture::new();
+    let socket = query_socket(&root.socket());
+    let listener = UnixListener::bind(&socket).unwrap();
+    let server = std::thread::spawn(move || {
+        let (mut stream, _) = listener.accept().unwrap();
+        for _ in 0..100 {
+            if stream.write_all(b" ").is_err() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    });
+    let deadline = Instant::now() + Duration::from_millis(100);
+    let response = option_socket(&socket, "decoration:rounding", deadline);
+    assert!(matches!(
+        response,
+        Err(error) if matches!(error.kind(), io::ErrorKind::TimedOut | io::ErrorKind::WouldBlock)
+    ));
+    server.join().unwrap();
 }

@@ -33,26 +33,28 @@ impl Fixture {
 
     pub(crate) fn command(&self, status: u8) -> PathBuf {
         let path = self.0.join("hyprctl");
-        // A child writes the script, since a writable fd here leaks into concurrent forks and exec then fails ETXTBSY.
-        let written = Command::new("/bin/sh")
-            .args([
-                "-c",
-                "printf '%s' \"$2\" > \"$1\" && chmod 700 \"$1\"",
-                "sh",
-            ])
-            .arg(&path)
-            .arg(format!(
-                "#!/bin/sh\ncat \"${{0%/*}}/answer\"\nexit {status}\n"
-            ))
-            .status()
-            .unwrap();
-        assert!(written.success());
+        write_script(&path, &format!("cat \"${{0%/*}}/answer\"\nexit {status}\n"));
         path
     }
 
     pub(crate) fn answer(&self, answer: &str) {
         std::fs::write(self.0.join("answer"), answer).unwrap();
     }
+}
+
+pub(super) fn write_script(path: &Path, body: &str) {
+    // The child owns the writable fd so parallel exec calls cannot inherit it.
+    let written = Command::new("sh")
+        .args([
+            "-c",
+            "printf '#!%s\\n%s' \"$(command -v sh)\" \"$2\" > \"$1\" && chmod 700 \"$1\"",
+            "sh",
+        ])
+        .arg(path)
+        .arg(body)
+        .status()
+        .unwrap();
+    assert!(written.success());
 }
 
 impl Drop for Fixture {

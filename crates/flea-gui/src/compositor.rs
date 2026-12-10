@@ -1,13 +1,15 @@
 //! Hyprland rounding and animations:enabled are read off the UI thread at startup and on config reloads.
+use flea::ipc::connect::with_timeout;
 use flea::jsondoc::{self, Json};
 use std::{
-    io::{BufRead, BufReader, Read, Write},
+    ffi::OsStr,
+    io::{self, BufRead, BufReader, Read, Write},
     net::Shutdown,
-    os::unix::net::UnixStream,
+    os::unix::{ffi::OsStrExt, net::UnixStream},
     path::{Path, PathBuf},
     process::Command,
     sync::{Arc, Condvar, Mutex},
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 pub(crate) const CORNER_DEFAULT: f32 = 0.;
@@ -15,10 +17,10 @@ pub(crate) const CORNER_DEFAULT: f32 = 0.;
 const RECONNECT_FIRST: Duration = Duration::from_millis(50);
 // The longest wait between subscription retries.
 const RECONNECT_CAP: Duration = Duration::from_secs(1);
-// Bounded read and write timeout for direct .socket.sock queries so a wedged compositor never stalls startup.
+// The direct queries share one deadline across connections, writes and reads.
 const SOCKET_TIMEOUT: Duration = Duration::from_millis(250);
-// Hyprland option replies are small JSON or key-value text; cap reads so a bad peer cannot grow memory.
-const MAX_SOCKET_REPLY: u64 = 16 * 1024;
+// Hyprland option replies are small JSON objects.
+const MAX_SOCKET_REPLY: usize = 16 * 1024;
 
 #[derive(Default)]
 pub(crate) struct Corner(pub f32);
@@ -37,88 +39,60 @@ pub(crate) fn valid_corner(value: f64) -> f32 {
     }
 }
 
-// Sample input: "int: 8\nset: true".
-fn plain_rounding(answer: &str) -> f32 {
-    let mut set = None;
-    let mut int = None;
-    for line in answer.lines() {
-        let trimmed = line.trim();
-        if let Some(rest) = trimmed.strip_prefix("set:") {
-            set = rest.trim().parse::<bool>().ok();
-        } else if let Some(rest) = trimmed.strip_prefix("int:") {
-            int = rest.trim().parse::<f64>().ok();
-        }
-    }
-    if set == Some(false) {
-        return CORNER_DEFAULT;
-    }
-    int.map_or(CORNER_DEFAULT, valid_corner)
-}
-
-// Sample input: {"option":"decoration:rounding","int":8,"set":true} or "int: 8\nset: true".
+// Sample input: {"option":"decoration:rounding","int":8,"set":true}.
 fn rounding(answer: &str) -> f32 {
-    if let Ok(value) = jsondoc::parse(answer) {
-        return Some(value)
-            .filter(|value| value.get("set").and_then(Json::as_bool) != Some(false))
-            .and_then(|value| value.get("int").and_then(Json::as_f64))
-            .map_or(CORNER_DEFAULT, valid_corner);
-    }
-    plain_rounding(answer)
+    jsondoc::parse(answer)
+        .ok()
+        .filter(|value| value.get("set").and_then(Json::as_bool) != Some(false))
+        .and_then(|value| value.get("int").and_then(Json::as_f64))
+        .map_or(CORNER_DEFAULT, valid_corner)
 }
 
-// Sample input: "bool: false\nset: true".
-fn plain_animating(answer: &str) -> bool {
-    for line in answer.lines() {
-        if let Some(rest) = line.trim().strip_prefix("bool:") {
-            return rest.trim() != "false";
+// Sample input: {"option":"animations:enabled","bool":false,"set":true}.
+fn animating(answer: &str) -> bool {
+    jsondoc::parse(answer)
+        .ok()
+        .and_then(|value| value.get("bool").and_then(Json::as_bool))
+        != Some(false)
+}
+
+fn time_left(deadline: Instant) -> io::Result<Duration> {
+    let remaining = deadline.saturating_duration_since(Instant::now());
+    if remaining.is_zero() {
+        return Err(io::ErrorKind::TimedOut.into());
+    }
+    Ok(remaining)
+}
+
+fn option_socket(socket: &Path, name: &str, deadline: Instant) -> io::Result<String> {
+    let mut stream = with_timeout(socket, time_left(deadline)?)?;
+    let request = format!("j/getoption {name}");
+    let mut unwritten = request.as_bytes();
+    while !unwritten.is_empty() {
+        stream.set_write_timeout(Some(time_left(deadline)?))?;
+        match stream.write(unwritten) {
+            Ok(0) => return Err(io::ErrorKind::WriteZero.into()),
+            Ok(n) => unwritten = &unwritten[n..],
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+            Err(error) => return Err(error),
         }
     }
-    true
-}
+    stream.shutdown(Shutdown::Write)?;
 
-// Sample input: {"option": "animations:enabled", "bool": false, "set": true }; anything unreadable leaves motion on.
-fn animating(answer: &str) -> bool {
-    if let Ok(value) = jsondoc::parse(answer) {
-        return value.get("bool").and_then(Json::as_bool) != Some(false);
+    let mut reply = Vec::new();
+    let mut chunk = [0; 4096];
+    while reply.len() < MAX_SOCKET_REPLY {
+        stream.set_read_timeout(Some(time_left(deadline)?))?;
+        let limit = chunk.len().min(MAX_SOCKET_REPLY - reply.len());
+        match stream.read(&mut chunk[..limit]) {
+            Ok(0) => break,
+            Ok(n) => reply.extend_from_slice(&chunk[..n]),
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+            Err(error) => return Err(error),
+        }
     }
-    plain_animating(answer)
-}
-
-enum SocketQuery {
-    Reply(String),
-    Timeout,
-    Unavailable,
-}
-
-fn is_timeout(error: &std::io::Error) -> bool {
-    matches!(
-        error.kind(),
-        std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
-    )
-}
-
-fn option_socket(socket: &Path, name: &str, timeout: Duration) -> SocketQuery {
-    let mut stream = match UnixStream::connect(socket) {
-        Ok(stream) => stream,
-        Err(_) => return SocketQuery::Unavailable,
-    };
-    let _ = stream.set_write_timeout(Some(timeout));
-    let _ = stream.set_read_timeout(Some(timeout));
-    let request = format!("j/getoption {name}");
-    if let Err(error) = stream.write_all(request.as_bytes()) {
-        return if is_timeout(&error) {
-            SocketQuery::Timeout
-        } else {
-            SocketQuery::Unavailable
-        };
-    }
-    let _ = stream.shutdown(Shutdown::Write);
-    let mut bytes = Vec::new();
-    match stream.take(MAX_SOCKET_REPLY).read_to_end(&mut bytes) {
-        Ok(_) => SocketQuery::Reply(String::from_utf8(bytes).unwrap_or_default()),
-        Err(error) if is_timeout(&error) => SocketQuery::Timeout,
-        Err(_) => SocketQuery::Unavailable,
-    }
+    time_left(deadline)?;
+    Ok(String::from_utf8(reply).unwrap_or_default())
 }
 
 fn option(command: &Path, name: &str) -> Option<String> {
@@ -152,41 +126,50 @@ fn option_from(
     query: Option<&Path>,
     command: &Path,
     name: &str,
-    timeout: Duration,
+    deadline: Instant,
 ) -> Option<Option<String>> {
     if let Some(socket) = query {
-        match option_socket(socket, name, timeout) {
-            SocketQuery::Reply(answer) => return Some(Some(answer)),
-            SocketQuery::Timeout => return None,
-            SocketQuery::Unavailable => {}
+        match option_socket(socket, name, deadline) {
+            Ok(answer) => return Some(Some(answer)),
+            Err(error)
+                if matches!(
+                    error.kind(),
+                    io::ErrorKind::TimedOut | io::ErrorKind::WouldBlock
+                ) =>
+            {
+                return None;
+            }
+            Err(_) => {}
         }
     }
     Some(option(command, name))
 }
 
-fn read_at(query: Option<&Path>, command: &Path, timeout: Duration) -> Reading {
-    let Some(corner_answer) = option_from(query, command, "decoration:rounding", timeout) else {
-        return UNREAD;
-    };
-    let Some(anim_answer) = option_from(query, command, "animations:enabled", timeout) else {
-        return UNREAD;
-    };
-    Reading {
+fn read_at(query: Option<&Path>, command: &Path, timeout: Duration) -> Option<Reading> {
+    let deadline = Instant::now() + timeout;
+    let corner_answer = option_from(query, command, "decoration:rounding", deadline)?;
+    let anim_answer = option_from(query, command, "animations:enabled", deadline)?;
+    Some(Reading {
         corner: corner_answer.map_or(CORNER_DEFAULT, |answer| rounding(&answer)),
         animations: anim_answer.is_none_or(|answer| animating(&answer)),
-    }
+    })
 }
 
 #[cfg(test)]
 fn read(command: &Path) -> Reading {
-    read_at(None, command, SOCKET_TIMEOUT)
+    read_at(None, command, SOCKET_TIMEOUT).unwrap_or(UNREAD)
+}
+
+fn valid_signature(signature: &OsStr) -> bool {
+    let bytes = signature.as_bytes();
+    !matches!(bytes, b"" | b"." | b"..") && !bytes.contains(&b'/') && !bytes.contains(&0)
 }
 
 // Hyprland's event socket for this session, absent outside one.
 pub(crate) fn socket() -> Option<PathBuf> {
     std::env::var_os("XDG_RUNTIME_DIR")
         .filter(|value| !value.is_empty())
-        .zip(std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE").filter(|value| !value.is_empty()))
+        .zip(std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE").filter(|value| valid_signature(value)))
         .map(|(runtime, signature)| {
             PathBuf::from(runtime)
                 .join("hypr")
@@ -215,6 +198,7 @@ impl Service {
         Self::at(socket(), PathBuf::from("hyprctl"), publish)
     }
 
+    /// An absent session publishes defaults without starting a subprocess.
     pub(crate) fn at(
         path: Option<PathBuf>,
         command: PathBuf,
@@ -243,7 +227,7 @@ impl Service {
                 let mut backoff = RECONNECT_FIRST;
                 loop {
                     // Subscribe before reading so a reload racing the query is not lost.
-                    let stream = UnixStream::connect(&path).ok();
+                    let stream = with_timeout(&path, timeout).ok();
                     {
                         let mut state = control.0.lock().unwrap();
                         if state.stopped {
@@ -251,10 +235,12 @@ impl Service {
                         }
                         state.socket = stream.as_ref().and_then(|stream| stream.try_clone().ok());
                     }
-                    if (first || stream.is_some())
-                        && !publish(read_at(Some(&query), &command, timeout))
-                    {
-                        return;
+                    if first || stream.is_some() {
+                        let reading =
+                            read_at(Some(&query), &command, timeout).or(first.then_some(UNREAD));
+                        if reading.is_some_and(|reading| !publish(reading)) {
+                            return;
+                        }
                     }
                     first = false;
                     if let Some(stream) = stream {
@@ -268,7 +254,8 @@ impl Service {
                                 Ok(_) if reload(&line) => {
                                     // A reload still buffered after Drop is never acted on.
                                     if control.0.lock().unwrap().stopped
-                                        || !publish(read_at(Some(&query), &command, timeout))
+                                        || read_at(Some(&query), &command, timeout)
+                                            .is_some_and(|reading| !publish(reading))
                                     {
                                         return;
                                     }

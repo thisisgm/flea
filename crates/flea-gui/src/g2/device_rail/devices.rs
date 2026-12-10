@@ -1,12 +1,12 @@
 //! The DEVICES group's service: lsblk polled into rail rows, and the gio mount and unmount legs.
 use super::process::{Job, Outcome};
-use flea::ui_logic_device_rail::devices::{
-    host_label, mount_timer_start, parse_devices, LSBLK_ARGV,
-};
-use flea::ui_logic_device_rail::encrypted::cannot_unlock;
+use flea::ui_logic_device_rail::devices::{host_label, parse_devices, LSBLK_ARGV};
 use flea::ui_logic_device_rail::mounts::same_entries;
-use flea::ui_logic_device_rail::power::{mount_detail, mount_error, Op, Queued};
+use flea::ui_logic_device_rail::power::{mount_detail, Queued};
 use flea::ui_logic_device_rail::{Kind, Note, RailEntry};
+
+#[path = "devices_mount.rs"]
+mod mount;
 
 /// A child the service runs; one of each at a time.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -80,6 +80,7 @@ pub struct Devices {
     pub(super) listings_started: u64,
     pub(super) verdict_from: u64,
     stream_pending: bool,
+    poll_again: bool,
     poll_armed: bool,
     next_poll: u64,
     list_deadline: Option<u64>,
@@ -152,14 +153,14 @@ impl Devices {
 
     pub fn poll(&mut self, now: u64) -> Vec<Effect> {
         if self.running(Proc::List) || self.stream_pending {
+            self.poll_again = true;
             return Vec::new();
         }
+        self.poll_again = false;
         self.list_timed_out = false;
         self.stream_pending = true;
         self.listings_started += 1;
-        if self.event_driven {
-            self.next_poll = now + POLL_MS;
-        }
+        self.next_poll = now + POLL_MS;
         self.list_deadline = Some(now + LIST_TIMEOUT_MS);
         let mut out = vec![self.start(Proc::List, Job::plain(LSBLK_ARGV))];
         if !self.power_disk.is_empty() {
@@ -169,12 +170,26 @@ impl Devices {
         out
     }
 
+    /// A user operation returning from idle starts a new periodic polling interval.
+    pub(super) fn resume_operation_polling(&mut self, now: u64) {
+        if self.event_driven && self.active_operation() && self.next_poll <= now {
+            self.next_poll = now + POLL_MS;
+        }
+    }
+
+    /// Run one refresh after the previous answer has been handed to its callers.
+    pub(super) fn poll_after_exit(&mut self, now: u64) -> Vec<Effect> {
+        if self.poll_again {
+            self.poll(now)
+        } else {
+            Vec::new()
+        }
+    }
+
     /// The earliest moment tick has work, so a driver arms one timer instead of polling frames.
     pub fn deadline(&self) -> Option<u64> {
-        let poll = (self.poll_wanted()
-            && self.poll_armed
-            && (!self.event_driven || !self.running(Proc::List)))
-        .then_some(self.next_poll);
+        let poll = (self.poll_wanted() && self.poll_armed && !self.stream_pending)
+            .then_some(self.next_poll);
         [
             poll,
             self.list_deadline,
@@ -192,8 +207,9 @@ impl Devices {
         let mut out = Vec::new();
         let wanted = self.poll_wanted();
         let initial = self.event_driven && self.polling && !self.poll_armed;
-        if initial || (wanted && (!self.poll_armed || now >= self.next_poll)) {
-            self.next_poll = now + POLL_MS;
+        if !self.stream_pending
+            && (initial || (wanted && (!self.poll_armed || now >= self.next_poll)))
+        {
             out.extend(self.poll(now));
         }
         self.poll_armed = wanted || (self.event_driven && self.polling);
@@ -278,109 +294,6 @@ impl Devices {
         self.pending_open_device.clear();
         self.mount_deadline = None;
         vec![Effect::Opened(path)]
-    }
-
-    /// A disk or mounted volume opens; a locked one asks for its passphrase; any other mounts first.
-    pub fn activate(&mut self, index: usize) -> Vec<Effect> {
-        let Some(e) = self.entries.get(index).cloned() else {
-            return Vec::new();
-        };
-        if let Some(note) = self.release_note(&e.device) {
-            return vec![Effect::Message(note, false)];
-        }
-        if e.locked && cannot_unlock(&e.fstype) {
-            return vec![Effect::Explain(Note::new(
-                "device.unlock.filevault",
-                &[&e.label],
-            ))];
-        }
-        if e.locked {
-            let request = Effect::UnlockRequested {
-                device: e.device,
-                label: e.label,
-                size: e.size.unwrap_or(0),
-                fstype: e.fstype,
-            };
-            return vec![request];
-        }
-        if e.mounted {
-            return vec![Effect::Opened(e.path)];
-        }
-        if self.running(Proc::Mount) {
-            return vec![Effect::Message(
-                Note::new("device.another_mounting", &[]),
-                false,
-            )];
-        }
-        self.pending_open_device = e.device.clone();
-        self.pending_open_label = e.label.clone();
-        vec![self.start(Proc::Mount, Job::plain(&["gio", "mount", "-d", &e.device]))]
-    }
-
-    pub fn mount_exited(&mut self, outcome: &Outcome, now: u64) -> Vec<Effect> {
-        self.running[Proc::Mount as usize] = false;
-        let label = self.pending_open_label.clone();
-        let sentence = mount_error(Op::Mount, outcome.code, &outcome.stderr, &label);
-        if mount_timer_start(outcome.code) || (sentence.is_none() && !label.is_empty()) {
-            self.mount_deadline = Some(now + MOUNT_TIMEOUT_MS);
-            return self.poll(now);
-        }
-        self.mount_deadline = None;
-        self.pending_open_device.clear();
-        let headline = sentence.unwrap_or_else(|| Note::new("device.mount_failed", &[&label]));
-        vec![failure(Some(headline), &outcome.stderr)]
-    }
-
-    pub fn unmount_exited(&mut self, outcome: &Outcome, now: u64) -> Vec<Effect> {
-        self.running[Proc::Unmount as usize] = false;
-        self.unmounting = false;
-        if std::mem::take(&mut self.unmount_ended_late) {
-            return self.poll(now);
-        }
-        let mut out = Vec::new();
-        if !self.power_disk.is_empty() {
-            if outcome.code != 0 {
-                let mounted = self.volume_pending(true);
-                self.end_chain();
-                let headline = mount_error(
-                    Op::Unmount,
-                    outcome.code,
-                    &outcome.stderr,
-                    &self.eject_label,
-                );
-                out.extend(self.chain_failure(headline, &outcome.stderr));
-                out.extend(self.put_back(mounted));
-            } else {
-                out.extend(self.power_off_next(now));
-            }
-            out.extend(self.poll(now));
-            return out;
-        }
-        if outcome.code != 0 {
-            out.push(failure(
-                mount_error(
-                    Op::Unmount,
-                    outcome.code,
-                    &outcome.stderr,
-                    &self.unmount_label,
-                ),
-                &outcome.stderr,
-            ));
-            out.extend(self.put_back(true));
-        } else {
-            self.moved.1.clear();
-            let (device, label, listing) = (
-                self.unmount_device.clone(),
-                self.unmount_label.clone(),
-                self.listing.clone(),
-            );
-            if let Some(lock) = self.lock_crypt(&device, &label, &listing) {
-                out.extend(lock);
-                return out;
-            }
-        }
-        out.extend(self.poll(now));
-        out
     }
 }
 

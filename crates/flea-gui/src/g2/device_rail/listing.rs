@@ -1,7 +1,8 @@
-//! The five second "gio mount -li" poll the phone rows read; a listing this ends never replaces the last good one.
+//! The gio mount listing used by the phone and network rows.
 use super::process::{Job, Outcome};
 
 pub const POLL_MS: u64 = 5_000;
+pub(super) const SAFETY_POLL_MS: u64 = 60_000;
 pub const TIMEOUT_MS: u64 = 10_000;
 
 /// What the listing asks of its driver.
@@ -20,13 +21,13 @@ pub struct Listing {
     pub answered: bool,
     /// Off parks the poll; the last listing stands.
     pub active: bool,
-    /// When true, idle discovery wakes from kernel and runtime events instead of a 5 s timer.
+    /// Kernel and runtime wakes allow the idle gio safety poll to slow to once per minute.
     pub event_driven: bool,
     pub running: bool,
     poll_again: bool,
     timed_out: bool,
-    armed: bool,
-    next_poll: u64,
+    has_listing: bool,
+    last_poll: Option<u64>,
     deadline: Option<u64>,
 }
 
@@ -47,6 +48,7 @@ impl Listing {
             self.poll_again = true;
             return Vec::new();
         }
+        self.last_poll = Some(now);
         self.timed_out = false;
         self.running = true;
         self.deadline = Some(now + TIMEOUT_MS);
@@ -59,12 +61,12 @@ impl Listing {
 
     pub fn tick(&mut self, now: u64) -> Vec<Effect> {
         let mut out = Vec::new();
-        let periodic = self.active && !self.event_driven;
-        if self.active && (!self.armed || (periodic && now >= self.next_poll)) {
-            self.next_poll = now + POLL_MS;
+        if !self.active {
+            self.last_poll = None;
+        }
+        if self.poll_due(now).is_some_and(|at| now >= at) {
             out.extend(self.poll(now));
         }
-        self.armed = self.active;
         if self.deadline.is_some_and(|at| now >= at) {
             self.deadline = None;
             if self.running {
@@ -75,20 +77,17 @@ impl Listing {
         out
     }
 
-    /// The first poll, fallback periodic poll or in-flight timeout; event-driven idle waits on no timer.
-    pub fn due(&self, now: u64) -> Option<u64> {
-        let poll = if self.active && !self.running {
-            if !self.armed {
-                Some(now)
-            } else if !self.event_driven {
-                Some(self.next_poll)
-            } else {
-                None
-            }
+    fn poll_due(&self, now: u64) -> Option<u64> {
+        let interval = if self.event_driven && self.has_listing {
+            SAFETY_POLL_MS
         } else {
-            None
+            POLL_MS
         };
-        poll.into_iter().chain(self.deadline).min()
+        (self.active && !self.running).then(|| self.last_poll.map_or(now, |start| start + interval))
+    }
+
+    pub fn due(&self, now: u64) -> Option<u64> {
+        self.poll_due(now).into_iter().chain(self.deadline).min()
     }
 
     pub fn timed_out(&self) -> bool {
@@ -99,9 +98,12 @@ impl Listing {
         self.running = false;
         self.deadline = None;
         let mut out = Vec::new();
-        if !self.timed_out {
+        if !self.timed_out && outcome.code == 0 {
+            self.has_listing = true;
             self.text = outcome.stdout.clone();
             out.push(Effect::Listed);
+        } else if !self.has_listing {
+            self.last_poll = self.active.then_some(now);
         }
         self.answered = true;
         if std::mem::take(&mut self.poll_again) {

@@ -19,6 +19,8 @@ mod jobs;
 mod release;
 #[path = "source_seed.rs"]
 pub mod seed;
+#[path = "source_watch.rs"]
+mod watch;
 
 #[cfg(test)]
 #[path = "source_fixture.rs"]
@@ -73,8 +75,8 @@ pub struct Source {
     slots: [Slot; jobs::SLOTS],
     readers: Vec<Task<()>>,
     timer: Option<Task<()>>,
-    watch_mode: jobs::WatchMode,
-    watch: Option<jobs::ActiveWatch>,
+    watch_mode: watch::WatchMode,
+    watch: Option<watch::ActiveWatch>,
     watch_task: Option<Task<()>>,
     mount_side: usize,
     /// The effects after a Quiesce, held until the window has quiesced the releasing pane.
@@ -109,7 +111,7 @@ impl Source {
             slots: Default::default(),
             readers: Vec::new(),
             timer: None,
-            watch_mode: jobs::WatchMode::default_mode(),
+            watch_mode: watch::WatchMode::default_mode(),
             watch: None,
             watch_task: None,
             mount_side: 0,

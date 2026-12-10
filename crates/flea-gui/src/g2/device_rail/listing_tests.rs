@@ -1,5 +1,5 @@
 //! tests/mount-listing.qml: a populated listing then an empty one, and nothing of the first carried into the second.
-use super::listing::{Effect, Listing, POLL_MS, TIMEOUT_MS};
+use super::listing::{Effect, Listing, POLL_MS, SAFETY_POLL_MS, TIMEOUT_MS};
 use super::process::Outcome;
 
 fn listed(body: &str) -> Outcome {
@@ -82,4 +82,36 @@ fn running_listing_waits_only_on_its_timeout_and_never_starts_a_second_poll() {
         matches!(&quiet.exited(&listed(""), 2)[..], [Effect::Listed]),
         "with no ask, an exit before POLL_MS starts nothing"
     );
+}
+
+#[test]
+fn first_error_or_timeout_retries_before_the_safety_poll() {
+    for timed_out in [false, true] {
+        let mut listing = Listing::new();
+        listing.event_driven = true;
+        listing.tick(0);
+        let outcome = if timed_out {
+            assert!(matches!(&listing.tick(TIMEOUT_MS)[..], [Effect::Kill]));
+            listed("partial")
+        } else {
+            Outcome {
+                code: 1,
+                ..listed("partial")
+            }
+        };
+        let finished = TIMEOUT_MS + 1;
+        assert!(listing.exited(&outcome, finished).is_empty());
+        assert!(listing.answered);
+        assert!(listing.text.is_empty());
+        let retry = finished + POLL_MS;
+        assert_eq!(listing.due(finished), Some(retry));
+        assert!(listing.tick(retry - 1).is_empty());
+        assert!(matches!(&listing.tick(retry)[..], [Effect::Start(_)]));
+        assert!(matches!(
+            &listing.exited(&listed("recovered"), retry + 1)[..],
+            [Effect::Listed]
+        ));
+        assert_eq!(listing.text, "recovered");
+        assert_eq!(listing.due(retry + 1), Some(retry + SAFETY_POLL_MS));
+    }
 }

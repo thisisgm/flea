@@ -2,7 +2,6 @@
 use super::*;
 use crate::g2::device_rail::listing::Effect as ListingEffect;
 use crate::g2::device_rail::process::{Event, Job, Outcome};
-use crate::g2::device_rail::watch::{DeviceWatch, WakeKind};
 
 /// One process slot per device child plus the phone listing; the match keeps a new Proc from sharing a slot.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -30,92 +29,7 @@ impl Child {
     }
 }
 
-pub(super) enum WatchMode {
-    Kernel,
-    #[cfg(test)]
-    Manual,
-}
-
-impl WatchMode {
-    pub(super) fn default_mode() -> Self {
-        #[cfg(not(test))]
-        return Self::Kernel;
-        #[cfg(test)]
-        return Self::Manual;
-    }
-}
-
-pub(super) enum ActiveWatch {
-    Kernel {
-        _watch: DeviceWatch,
-    },
-    #[cfg(test)]
-    Manual,
-}
-
 impl Source {
-    #[cfg(test)]
-    pub(crate) fn with_kernel_watch(mut self) -> Self {
-        self.watch_mode = WatchMode::Kernel;
-        self
-    }
-
-    pub(super) fn sync_watch(&mut self, cx: &mut Context<Self>) {
-        if !self.active {
-            self.watch = None;
-            self.watch_task = None;
-            return;
-        }
-        if self.watch.is_some() {
-            return;
-        }
-        match self.watch_mode {
-            WatchMode::Kernel => {
-                let (handle, wakes) = DeviceWatch::start();
-                let armed = handle.armed();
-                self.devices.event_driven = armed;
-                self.listing.event_driven = armed;
-                self.watch = Some(ActiveWatch::Kernel { _watch: handle });
-                if armed {
-                    self.watch_task = Some(cx.spawn(async move |this, cx| {
-                        while let Ok(kind) = wakes.recv().await {
-                            if this
-                                .update(cx, |source, cx| source.on_watch_wake(kind, cx))
-                                .is_err()
-                            {
-                                break;
-                            }
-                        }
-                    }));
-                }
-            }
-            #[cfg(test)]
-            WatchMode::Manual => {
-                self.devices.event_driven = true;
-                self.listing.event_driven = true;
-                self.watch = Some(ActiveWatch::Manual);
-            }
-        }
-    }
-
-    /// Runs only the probes affected by one coalesced kernel or runtime watch wake.
-    pub(crate) fn on_watch_wake(&mut self, kind: WakeKind, cx: &mut Context<Self>) {
-        if !self.active || kind.is_empty() {
-            return;
-        }
-        let now = self.now(cx);
-        if kind.devices() {
-            let effects = self.devices.poll(now);
-            self.apply(effects, cx);
-        }
-        if kind.mounts() {
-            let effects = self.listing.poll(now);
-            self.listing_effects(effects, cx);
-        }
-        self.publish(cx);
-        self.arm(cx);
-    }
-
     pub(super) fn apply(&mut self, effects: Vec<Effect>, cx: &mut Context<Self>) {
         self.apply_at(effects, self.mount_side, cx);
     }
@@ -124,9 +38,15 @@ impl Source {
         let mut effects = effects.into_iter();
         while let Some(effect) = effects.next() {
             match effect {
-                Effect::Start(proc, job) => self.start(Child::Device(proc), job, cx),
+                Effect::Start(proc, job) => {
+                    if proc != Proc::List {
+                        self.devices.resume_operation_polling(self.now(cx));
+                    }
+                    self.start(Child::Device(proc), job, cx);
+                }
                 // The release child waits until the window has quiesced and moved the releasing pane.
                 Effect::Quiesce(path) => {
+                    self.devices.resume_operation_polling(self.now(cx));
                     self.after_quiesce = effects.collect();
                     self.quiesce_side = side;
                     self.events.borrow_mut().push(Request {
@@ -219,7 +139,9 @@ impl Source {
         match child {
             Child::Gio => {
                 let changed = !self.listing.answered
-                    || (!self.listing.timed_out() && self.listing.text != outcome.stdout);
+                    || (!self.listing.timed_out()
+                        && outcome.code == 0
+                        && self.listing.text != outcome.stdout);
                 self.listing_generation += 1;
                 let effects = self.listing.exited(&outcome, now);
                 let empty = effects.is_empty();
@@ -247,6 +169,10 @@ impl Source {
                 self.apply(effects, cx);
                 if proc == Proc::List {
                     self.hidden_listed(cx);
+                    let follow_up = self.devices.poll_after_exit(now);
+                    if !follow_up.is_empty() {
+                        self.apply(follow_up, cx);
+                    }
                 }
             }
         }
