@@ -136,7 +136,8 @@ fn publish(
     Ok(copied)
 }
 
-fn rename_new(from: &Path, to: &Path) -> io::Result<()> {
+/// Publish a staged path exclusively, with a hard-link fallback for regular files.
+pub fn rename_new(from: &Path, to: &Path) -> io::Result<()> {
     let from_c = CString::new(from.as_os_str().as_bytes())?;
     let to_c = CString::new(to.as_os_str().as_bytes())?;
     // RENAME_NOREPLACE preserves an exclusive install even on filesystems without hard links.

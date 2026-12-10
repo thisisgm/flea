@@ -259,14 +259,14 @@
   "cli:default-off": [
     {
       "from": "org.freedesktop.impl.portal.FileChooser: nothing to undo, no portal configuration names Flea\n",
-      "to": "udiskie: nothing to undo, @ROOT@/config/udiskie/config.yml does not exist\ndock: nothing to undo, no flea --default dock record\norg.freedesktop.impl.portal.FileChooser: nothing to undo, no portal configuration names Flea\n",
-      "reason": "Default release reports the absent udiskie config and dock undo record before releasing the portal."
+      "to": "udiskie: nothing to undo, @ROOT@/config/udiskie/config.yml does not exist\ndock: nothing to undo, no flea --default dock record\nicons: nothing to undo, no flea --default icon record\norg.freedesktop.impl.portal.FileChooser: nothing to undo, no portal configuration names Flea\n",
+      "reason": "Default release reports absent udiskie, dock and icon undo state before releasing the portal."
     }
   ],
   "cli:default-alias": [
     {
       "from": "org.freedesktop.impl.portal.FileChooser: nothing to undo, no portal configuration names Flea\n",
-      "to": "udiskie: nothing to undo, @ROOT@/config/udiskie/config.yml does not exist\ndock: nothing to undo, no flea --default dock record\norg.freedesktop.impl.portal.FileChooser: nothing to undo, no portal configuration names Flea\n",
+      "to": "udiskie: nothing to undo, @ROOT@/config/udiskie/config.yml does not exist\ndock: nothing to undo, no flea --default dock record\nicons: nothing to undo, no flea --default icon record\norg.freedesktop.impl.portal.FileChooser: nothing to undo, no portal configuration names Flea\n",
       "reason": "The legacy alias runs the same default and portal release as --default off."
     }
   ],
