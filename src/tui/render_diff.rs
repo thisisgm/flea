@@ -1,4 +1,4 @@
-use super::{cells, layout, render_rows, TerminalSize, CHROME_ROWS};
+use super::{CHROME_ROWS, TerminalSize, cells, layout, render_rows};
 use crate::tui::{keymap::Map, model::Model, prompts::write_caret, theme::Theme};
 use std::io::{self, Write};
 use std::time::{Duration, Instant};
@@ -228,6 +228,7 @@ fn emit(frame: &str, writer: &mut impl Write) -> io::Result<bool> {
     Ok(true)
 }
 
+// Sample input: "\x1b[0;7m" returns ("0;7", b'm').
 fn parse_csi(text: &str) -> Option<(&str, u8)> {
     let body = text.strip_prefix("\x1b[")?;
     let end = body.bytes().position(|b| (0x40..=0x7e).contains(&b))?;

@@ -70,6 +70,14 @@ fn count_row_moves(stream: &str) -> std::collections::BTreeSet<usize> {
     rows
 }
 
+fn assert_incremental(stream: &str, label: &str) {
+    let moves = count_row_moves(stream);
+    assert!(
+        !moves.is_empty() && moves.len() < 31,
+        "{label} drew rows {moves:?}"
+    );
+}
+
 #[test]
 fn first_frame_and_resize_and_invalidate_emit_full_redraw() {
     let m = listing_model(80, 120, 40);
@@ -77,7 +85,6 @@ fn first_frame_and_resize_and_invalidate_emit_full_redraw() {
     let map = Map::load();
     let now = Instant::now();
     let mut screen = Screen::new();
-
     let (painted, first) = draw_bytes(&mut screen, &m, &theme, &map, 120, 40, now);
     assert!(painted);
     assert_eq!(count_row_moves(&first).len(), 40);
@@ -100,7 +107,6 @@ fn cursor_step_in_40_row_viewport_emits_only_two_changed_rows_and_cuts_bytes_ove
     let map = Map::load();
     let now = Instant::now();
     let mut screen = Screen::new();
-
     let (painted, first) = draw_bytes(&mut screen, &m, &theme, &map, 120, 40, now);
     assert!(painted);
     let full_bytes = first.len();
@@ -127,7 +133,6 @@ fn identical_rerender_is_a_zero_byte_noop() {
     let map = Map::load();
     let now = Instant::now();
     let mut screen = Screen::new();
-
     assert!(draw_bytes(&mut screen, &m, &theme, &map, 120, 40, now).0);
     let (painted, second) = draw_bytes(&mut screen, &m, &theme, &map, 120, 40, now);
     assert!(!painted);
@@ -171,14 +176,6 @@ fn multi_step_diff_matches_full_redraw_cell_grid_across_navigation_search_overla
             term.assert_matches(&expected, label);
             diff_str
         };
-    let assert_incremental = |stream: &str, label: &str| {
-        let moves = count_row_moves(stream);
-        assert!(
-            !moves.is_empty() && moves.len() < 31,
-            "{label} drew rows {moves:?}"
-        );
-    };
-
     check("initial", &m, &mut screen, &mut term, 130, 31);
     m.preview_visible = !m.preview_visible;
     let toggle = check("preview-toggle", &m, &mut screen, &mut term, 130, 31);
@@ -307,8 +304,11 @@ fn mono_combine_tiles_match_full_redraw_when_focus_moves_and_card_closes() {
     let map = Map::load();
     let now = Instant::now();
     let (mut screen, mut term) = (Screen::new(), Terminal::new(130, 31));
+    term.apply(&draw_bytes(&mut screen, &m, &theme, &map, 130, 31, now).1);
     let mut check = |m: &Model, label: &str| {
         let (_, diff) = draw_bytes(&mut screen, m, &theme, &map, 130, 31, now);
+        assert!(screen.prev_full.is_empty());
+        assert_incremental(&diff, label);
         term.apply(&diff);
         let full = super::super::frame_at(m, &theme, &map, 130, 31, Duration::ZERO, now);
         let mut expected = Terminal::new(130, 31);
