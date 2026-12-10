@@ -187,9 +187,10 @@ impl TrashPane {
             .text_color(ink.foreground)
             .border_b_1()
             .border_color(ink.hair())
-            .child(div().w(px(board.slot)).flex_none())
+            // Name stands above the marks, as every folder's header sets it.
             .child(
                 div()
+                    .debug_selector(|| "trash-header-name".into())
                     .flex_1()
                     .min_w(px(0.))
                     .overflow_hidden()
