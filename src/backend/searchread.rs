@@ -58,7 +58,29 @@ struct Span {
     is_dir: bool,
 }
 
+const MAX_RETAINED_NAME_BYTES: usize = 64 * 1024;
+const MAX_RETAINED_SPANS: usize = 4096;
+
 impl Directory {
+    pub(super) fn reset(&mut self, watch_failed: bool) {
+        self.names.clear();
+        if self.names.capacity() > MAX_RETAINED_NAME_BYTES {
+            self.names = Vec::new();
+        }
+        self.spans.clear();
+        if self.spans.capacity() > MAX_RETAINED_SPANS {
+            self.spans = Vec::new();
+        }
+        self.partial = None;
+        self.skipped = false;
+        self.watch_failed = watch_failed;
+        self.dot_hidden = None;
+        #[cfg(test)]
+        {
+            self.stats = 0;
+        }
+    }
+
     pub(super) fn len(&self) -> usize {
         self.spans.len()
     }
@@ -181,21 +203,31 @@ pub(super) fn open_path(dir: &Path, follow: bool) -> std::io::Result<File> {
 pub(super) fn read_file(
     handle: &File,
     unknown: bool,
-    mut progress: impl FnMut(usize),
+    progress: impl FnMut(usize),
     stop: impl Fn() -> bool,
     watch_failed: bool,
 ) -> Directory {
+    let mut out = Directory::default();
+    read_file_into(handle, unknown, progress, stop, watch_failed, &mut out);
+    out
+}
+
+pub(super) fn read_file_into(
+    handle: &File,
+    unknown: bool,
+    mut progress: impl FnMut(usize),
+    stop: impl Fn() -> bool,
+    watch_failed: bool,
+    out: &mut Directory,
+) {
     let fd = handle.as_raw_fd();
-    let mut out = Directory {
-        watch_failed,
-        ..Directory::default()
-    };
+    out.reset(watch_failed);
     let mut has_dot_hidden = false;
     let mut buf = std::mem::MaybeUninit::<[u64; DENTS_BYTES / 8]>::uninit();
     loop {
         if stop() {
             out.partial = Some("cancelled");
-            return out;
+            return;
         }
         let read = unsafe { getdents64(fd, buf.as_mut_ptr().cast(), DENTS_BYTES) };
         if read <= 0 {
@@ -206,7 +238,7 @@ pub(super) fn read_file(
             if has_dot_hidden && !stop() {
                 out.dot_hidden = dot_hidden::read_at(fd);
             }
-            return out;
+            return;
         }
         let base = buf.as_ptr().cast::<u8>();
         let mut at = 0;
@@ -216,7 +248,7 @@ pub(super) fn read_file(
                 unsafe { std::ptr::read_unaligned(entry.add(RECLEN_AT).cast::<u16>()) } as usize;
             if reclen == 0 {
                 out.partial.get_or_insert("unreadable");
-                return out;
+                return;
             }
             at += reclen;
             // glibc's readdir skips a record whose inode is 0, a deleted entry.
@@ -225,7 +257,7 @@ pub(super) fn read_file(
             }
             if stop() {
                 out.partial = Some("cancelled");
-                return out;
+                return;
             }
             let name = unsafe { CStr::from_ptr(entry.add(NAME_AT).cast::<c_char>()) };
             let bytes = name.to_bytes();
@@ -268,7 +300,7 @@ pub(super) fn read_file(
                 Ok(is_dir) => {
                     if let Err(reason) = out.push(bytes, is_dir) {
                         out.partial = Some(reason);
-                        return out;
+                        return;
                     }
                     progress(out.len());
                 }

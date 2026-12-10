@@ -53,17 +53,33 @@ impl Blocks {
         Ok(())
     }
 
+    #[allow(dead_code)] // The review-fb1-allocation target includes this module directly.
+    pub(crate) fn hasher(&self) -> Seeded {
+        self.hash.clone()
+    }
+
     pub(crate) fn directory(
         &mut self,
         names: &Names,
         parent: u32,
         name: u32,
     ) -> Result<u32, Refusal> {
+        let hash = self.hash.hash_one((parent, name));
+        self.directory_hashed(names, parent, name, hash)
+    }
+
+    pub(crate) fn directory_hashed(
+        &mut self,
+        names: &Names,
+        parent: u32,
+        name: u32,
+        hash: u64,
+    ) -> Result<u32, Refusal> {
+        debug_assert_eq!(hash, self.hash.hash_one((parent, name)));
         if self.lookup.is_empty() && !self.dirs.is_empty() {
             self.rebuild_lookup(self.dirs.len() + 1)?;
         }
-        let hash = self.hash.hash_one((parent, name));
-        if !self.lookup.is_empty() {
+        let mut at = if !self.lookup.is_empty() {
             let at = slot(&self.lookup, hash, |id| {
                 let dir = &self.dirs[id as usize];
                 (dir.parent, dir.name) == (parent, name)
@@ -71,28 +87,41 @@ impl Blocks {
             if self.lookup[at] != EMPTY {
                 return Ok(self.lookup[at]);
             }
-        }
+            Some(at)
+        } else {
+            None
+        };
         let id = u32::try_from(self.dirs.len())
             .ok()
             .filter(|&id| id <= MAX_DIR_ID)
             .ok_or("capacity")?;
+        let name_bits = names.bits(name as usize);
+        let name_display_len = if name_bits & super::searchbits::UNKNOWN == 0 {
+            // The searchbits LUT leaves UNKNOWN clear only for ASCII, whose display and byte lengths match.
+            let len = names.byte_len(name);
+            debug_assert_eq!(len, display_len(names.get(name)));
+            len
+        } else {
+            display_len(names.get(name))
+        };
         let text_len = self
             .text_len(parent)
             .checked_add(u32::from(parent != EMPTY))
-            .and_then(|len| len.checked_add(display_len(names.get(name)) as u32))
+            .and_then(|len| len.checked_add(name_display_len as u32))
             .ok_or("capacity")?;
         if (self.dirs.len() + 1) * 4 > self.lookup.len() * 3 {
             self.rebuild_lookup(self.dirs.len() + 1)?;
+            at = None;
         }
         self.dirs.try_reserve(1).map_err(|_| "allocation")?;
         self.bits.try_reserve(1).map_err(|_| "allocation")?;
-        let at = slot(&self.lookup, hash, |_| false);
+        let at = at.unwrap_or_else(|| slot(&self.lookup, hash, |_| false));
         let sibling = if parent == EMPTY {
             self.child
         } else {
             self.dirs[parent as usize].child
         };
-        let bits = names.bits(name as usize) | super::searchbits::mask(b"/") | self.bits(parent);
+        let bits = name_bits | super::searchbits::mask(b"/") | self.bits(parent);
         self.dirs.push(Directory {
             name,
             parent,

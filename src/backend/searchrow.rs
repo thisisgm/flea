@@ -16,21 +16,34 @@ impl Row {
     const ROOT_ENCODED: u32 = Self::PARENT_MASK;
     const FLAG_SHIFT: u32 = 30;
 
+    #[inline]
+    pub(super) fn encode_parent(parent: u32) -> Result<u32, Refusal> {
+        if parent == EMPTY {
+            Ok(Self::ROOT_ENCODED)
+        } else if parent <= MAX_DIR_ID {
+            Ok(parent)
+        } else {
+            Err("capacity")
+        }
+    }
+
+    #[inline]
+    pub(super) fn new_with_encoded_parent(name: u32, encoded_parent: u32, flags: RowFlags) -> Self {
+        debug_assert!(encoded_parent <= Self::PARENT_MASK);
+        debug_assert!(flags.0 <= RowFlags::MASK);
+        Self {
+            name,
+            parent_flags: encoded_parent
+                | (u32::from(flags.0 & RowFlags::MASK) << Self::FLAG_SHIFT),
+        }
+    }
+
     pub(super) fn new(name: u32, parent: u32, flags: RowFlags) -> Result<Self, Refusal> {
         if flags.0 > RowFlags::MASK {
             return Err("capacity");
         }
-        let encoded_parent = if parent == EMPTY {
-            Self::ROOT_ENCODED
-        } else if parent <= MAX_DIR_ID {
-            parent
-        } else {
-            return Err("capacity");
-        };
-        Ok(Self {
-            name,
-            parent_flags: encoded_parent | (u32::from(flags.0) << Self::FLAG_SHIFT),
-        })
+        let encoded_parent = Self::encode_parent(parent)?;
+        Ok(Self::new_with_encoded_parent(name, encoded_parent, flags))
     }
 
     #[inline]

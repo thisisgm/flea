@@ -1,8 +1,14 @@
 use super::{
-    directory::{finish_scan, scan_classed, Scanned},
-    rel_of, Index, Mutex, Ordering, Path, Queued, WalkProbes,
+    directory::read_classed,
+    prep::{DirHint, LocalQueued},
+    rel_of, Class, Index, Mutex, Ordering, Path, WalkProbes,
 };
-use crate::backend::{searchread::read_file, searchwalkread::Reader, searchwatch::Core};
+use crate::backend::{
+    searchnames::Refusal,
+    searchread::{read_file_into, Directory},
+    searchwalkread::Reader,
+    searchwatch::Core,
+};
 use std::fs::File;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -20,6 +26,7 @@ struct Opened {
     dir: PathBuf,
     rel: PathBuf,
     file: File,
+    hint: Option<DirHint>,
     watch_failed: bool,
     #[cfg(test)]
     serial: usize,
@@ -28,23 +35,31 @@ struct Opened {
 impl BatchReader<'_, '_> {
     pub(super) fn scan<T>(
         &self,
-        pending: &mut Vec<Queued>,
+        pending: &mut Vec<LocalQueued>,
+        dir_buf: &mut Directory,
         output: &mut T,
-        mut scanned: impl FnMut(&mut T, Scanned),
+        mut on_dir: impl FnMut(
+            &mut T,
+            &Path,
+            PathBuf,
+            &Directory,
+            Class,
+            Option<DirHint>,
+        ) -> Result<(), Refusal>,
         mut flush: impl FnMut(&mut T),
-    ) {
+    ) -> Result<(), Refusal> {
         let mut local = Vec::with_capacity(pending.len());
         let mut remote = Vec::new();
-        for (dir, parent) in pending.drain(..) {
+        for queued in pending.drain(..) {
             if self.cancelled() {
-                return;
+                return Ok(());
             }
-            if dir != self.root && self.reader.skip_mount(&dir) {
+            if queued.dir != self.root && self.reader.skip_mount(&queued.dir) {
                 continue;
             }
-            if let Some(class) = self.reader.class(&dir, parent.as_ref()) {
-                remote.push((dir, class));
-            } else if let Some(dir) = self.open(dir) {
+            if let Some(class) = self.reader.class(&queued.dir, queued.parent.as_ref()) {
+                remote.push((queued.dir, class, queued.hint));
+            } else if let Some(dir) = self.open(queued.dir, queued.hint) {
                 local.push(dir);
             }
         }
@@ -59,39 +74,41 @@ impl BatchReader<'_, '_> {
         }
         for dir in local {
             if self.cancelled() {
-                return;
+                return Ok(());
             }
-            scanned(output, self.read(dir));
+            self.read_into(&dir, dir_buf);
+            on_dir(output, &dir.dir, dir.rel, dir_buf, None, dir.hint)?;
         }
         if !remote.is_empty() {
             // Make even a short local batch visible before a remote read can block.
             flush(output);
         }
-        for (dir, class) in remote {
+        for (dir, class, hint) in remote {
             if self.cancelled() {
-                return;
+                return Ok(());
             }
-            if let Some(read) = scan_classed(
+            let class = Some(class);
+            if let Some((rel, directory)) = read_classed(
                 self.index,
                 self.root,
                 &dir,
-                Some(class),
-                self.hidden,
+                &class,
                 true,
                 self.reader,
                 self.probes,
             ) {
-                scanned(output, read);
+                on_dir(output, &dir, rel, &directory, class, hint)?;
                 flush(output);
             }
         }
+        Ok(())
     }
 
     fn cancelled(&self) -> bool {
         self.probes.cancel.load(Ordering::Relaxed)
     }
 
-    fn open(&self, dir: PathBuf) -> Option<Opened> {
+    fn open(&self, dir: PathBuf, hint: Option<DirHint>) -> Option<Opened> {
         let serial = self.probes.opened.fetch_add(1, Ordering::Relaxed) + 1;
         #[cfg(not(test))]
         let _ = serial;
@@ -108,13 +125,14 @@ impl BatchReader<'_, '_> {
             rel: rel_of(self.root, &dir),
             dir,
             file,
+            hint,
             watch_failed: false,
             #[cfg(test)]
             serial,
         })
     }
 
-    fn read(&self, dir: Opened) -> Scanned {
+    fn read_into(&self, dir: &Opened, out: &mut Directory) {
         #[cfg(test)]
         crate::backend::searchwalkhold::hold_walk_if_due(
             &self.probes.hold,
@@ -122,7 +140,7 @@ impl BatchReader<'_, '_> {
             &dir.dir,
             false,
         );
-        let read = read_file(
+        read_file_into(
             &dir.file,
             false,
             |_count| {
@@ -135,7 +153,14 @@ impl BatchReader<'_, '_> {
             },
             || self.cancelled(),
             dir.watch_failed,
+            out,
         );
-        finish_scan(&dir.dir, dir.rel, read, self.hidden, None, self.probes)
+        #[cfg(test)]
+        crate::backend::searchwalkhold::hold_walk_if_due(
+            &self.probes.hold,
+            self.probes.opened.load(Ordering::Relaxed),
+            &dir.dir,
+            true,
+        );
     }
 }

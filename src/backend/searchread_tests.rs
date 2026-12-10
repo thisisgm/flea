@@ -163,3 +163,34 @@ fn search_read_arena_preserves_raw_names_and_dot_hidden() {
     assert!(all.contains(&(hidden, true, true)));
     assert!(all.contains(&(OsStr::new(".hidden"), false, false)));
 }
+
+#[test]
+fn search_read_into_resets_dirty_directory() {
+    let d = TestDir::new("search-read-reuse");
+    let dirty = d.dir("dirty");
+    let clean = d.dir("clean");
+    d.file("dirty/.hidden", "visible\n");
+    d.file("dirty/visible", "");
+    d.file("dirty/old", "");
+    d.file("clean/visible", "");
+    let mut out = Directory::default();
+    let first = File::open(dirty).expect("open first directory");
+    read_file_into(&first, true, |_| {}, || false, true, &mut out);
+    assert!(out.dot_hidden.is_some());
+    assert!(out.stats > 0);
+    out.partial = Some("cancelled");
+    out.skipped = true;
+
+    let second = File::open(clean).expect("open second directory");
+    read_file_into(&second, false, |_| {}, || false, false, &mut out);
+    assert_eq!(out.partial, None);
+    assert!(!out.skipped);
+    assert!(!out.watch_failed);
+    assert!(out.dot_hidden.is_none());
+    assert_eq!(out.stats, 0);
+    assert_eq!(
+        out.entries().collect::<Vec<_>>(),
+        [(OsStr::new("visible"), false)]
+    );
+    assert_eq!(out.visible_entries(false).count(), 1);
+}

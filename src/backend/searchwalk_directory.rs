@@ -12,10 +12,6 @@ pub(super) struct Scanned {
 }
 
 impl Scanned {
-    pub(super) fn len(&self) -> usize {
-        self.read.len()
-    }
-
     pub(super) fn publish(
         &mut self,
         index: &mut Index,
@@ -77,29 +73,27 @@ pub(super) fn scan_directory(
     if probes.cancel.load(Ordering::Relaxed) || (dir != root && reader.skip_mount(dir)) {
         return None;
     }
-    scan_classed(
-        out,
-        root,
-        dir,
-        reader.class(dir, parent),
-        hidden,
-        local_walk,
-        reader,
-        probes,
-    )
+    let class = reader.class(dir, parent);
+    let (rel, read) = read_classed(out, root, dir, &class, local_walk, reader, probes)?;
+    let mut subdirs = Vec::new();
+    for (name, flags) in read.visible_entries(hidden) {
+        // A symlink reports its own type, so a link to a directory is never descended.
+        if flags.is_dir() {
+            subdirs.push((dir.join(name), Some(class.clone())));
+        }
+    }
+    Some(Scanned { rel, read, subdirs })
 }
 
-#[allow(clippy::too_many_arguments)]
-pub(super) fn scan_classed(
+pub(super) fn read_classed(
     out: &Mutex<Index>,
     root: &Path,
     dir: &Path,
-    class: Class,
-    hidden: bool,
+    class: &Class,
     local_walk: bool,
     reader: &crate::backend::searchwalkread::Reader<'_>,
     probes: &WalkProbes,
-) -> Option<Scanned> {
+) -> Option<(PathBuf, Directory)> {
     let rel = rel_of(root, dir);
     let remote = class.is_some();
     let watch = if local_walk && !remote {
@@ -135,26 +129,6 @@ pub(super) fn scan_classed(
             return None;
         }
     };
-    Some(finish_scan(dir, rel, read, hidden, class, probes))
-}
-
-pub(super) fn finish_scan(
-    dir: &Path,
-    rel: PathBuf,
-    read: Directory,
-    hidden: bool,
-    class: Class,
-    probes: &WalkProbes,
-) -> Scanned {
-    #[cfg(not(test))]
-    let _ = probes;
-    let mut subdirs = Vec::new();
-    for (name, flags) in read.visible_entries(hidden) {
-        // A symlink reports its own type, so a link to a directory is never descended.
-        if flags.is_dir() {
-            subdirs.push((dir.join(name), Some(class.clone())));
-        }
-    }
     #[cfg(test)]
     crate::backend::searchwalkhold::hold_walk_if_due(
         &probes.hold,
@@ -162,5 +136,5 @@ pub(super) fn finish_scan(
         dir,
         true,
     );
-    Scanned { rel, read, subdirs }
+    Some((rel, read))
 }

@@ -109,6 +109,44 @@ impl Blocks {
         Ok(())
     }
 
+    #[allow(dead_code)] // The review-fb1-allocation target includes this module directly.
+    pub(crate) fn add_row_range(&mut self, dir: u32, start: u32, end: u32) -> Result<(), Refusal> {
+        if start >= end {
+            return Ok(());
+        }
+        let (cur_start, cur_end) = self.span(dir);
+        if cur_start == cur_end {
+            self.set_span(dir, (start, end));
+            return Ok(());
+        }
+        if start == cur_end {
+            self.set_span(dir, (cur_start, end));
+            return Ok(());
+        }
+        if end == cur_start {
+            self.set_span(dir, (start, cur_end));
+            return Ok(());
+        }
+        if let Some(spans) = self.extra.get_mut(&dir) {
+            if let Some((ls, le)) = spans.last_mut() {
+                if start == *le {
+                    *le = end;
+                    return Ok(());
+                }
+                if end == *ls {
+                    *ls = start;
+                    return Ok(());
+                }
+            }
+        }
+        if !self.extra.contains_key(&dir) {
+            self.extra.try_reserve(1).map_err(|_| "allocation")?;
+        }
+        let mut spare = self.reserve_extra_vec(dir, 1)?;
+        self.push_extra_reserved(dir, (start, end), &mut spare);
+        Ok(())
+    }
+
     fn span_splits(&self, dir: u32, row: u32) -> bool {
         let (start, end) = self.span(dir);
         if start <= row && row < end {
