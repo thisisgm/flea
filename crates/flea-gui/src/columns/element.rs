@@ -1,7 +1,7 @@
 //! One custom Element per drawn track: fixed rows painted as quads, marks and prepared glyph runs, no layout node per row.
 use super::cache::{Row, Shaping};
 use super::geometry::{
-    cells_in, mark_box, name_budget_in, picture_box, Slot, CHEVRON, DIVIDER, GAP, PAD_X,
+    cells_in, mark_box, name_budget_in, picture_box, Slot, CHEVRON, COUNT_MAX, DIVIDER, GAP, PAD_X,
 };
 use super::glyphs::{paint_line, paint_svg, CHEVRON_LEFT_SVG, CHEVRON_SVG, COPY_SVG, SCISSORS_SVG};
 use super::paint::{
@@ -112,9 +112,13 @@ impl Element for TrackElement {
     type PrepaintState = (Palette, Option<Viewport<accessibility::TrackTarget>>);
 
     fn id(&self) -> Option<ElementId> {
-        self.owner
-            .as_ref()
-            .map(|owner| ("column-track", owner.side * 5 + self.view().slot.index()).into())
+        self.owner.as_ref().map(|owner| {
+            (
+                "column-track",
+                owner.side * COUNT_MAX + self.view().slot.index(),
+            )
+                .into()
+        })
     }
 
     fn a11y_role(&self) -> Option<gpui::Role> {

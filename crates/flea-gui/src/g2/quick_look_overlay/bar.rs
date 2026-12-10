@@ -251,6 +251,12 @@ pub(super) fn ring_slot(
     state: &QuickLook,
     cx: &mut Context<QuickLook>,
 ) -> AnyElement {
+    // GPUI advertises Click for pointer listeners too.
+    let hit = hit.filter(|&hit| {
+        !matches!(hit, Hit::Control(_) | Hit::OpenWith)
+            || !state.is_revealed()
+            || state.accessible_chrome_clickable(hit, "", cx)
+    });
     let id = match hit {
         Some(Hit::Close) => "pv1-close".to_owned(),
         Some(Hit::Control(i)) => format!("pv1-control-{i}"),

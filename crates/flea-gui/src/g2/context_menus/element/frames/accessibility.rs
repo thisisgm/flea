@@ -11,6 +11,10 @@ use gpui::{
 };
 use std::{cell::RefCell, rc::Rc};
 
+#[cfg(test)]
+#[path = "accessibility_tests.rs"]
+mod tests;
+
 type Card = crate::g2::context_menus::menu::Card;
 
 pub(super) struct Surface {

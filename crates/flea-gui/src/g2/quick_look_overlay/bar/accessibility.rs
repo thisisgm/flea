@@ -1,6 +1,10 @@
 //! Bar actions use the current, revealed Quick Look subject.
 use super::{Glyph, Hit, QuickLook};
-use gpui::{accesskit::Action, Context, Div, Role, Stateful, StatefulInteractiveElement};
+use gpui::{accesskit::Action, App, Context, Div, Role, Stateful, StatefulInteractiveElement};
+
+#[cfg(test)]
+#[path = "accessibility_tests.rs"]
+mod tests;
 
 pub(in crate::g2::quick_look_overlay) fn accessible_control(
     control: Stateful<Div>,
@@ -17,7 +21,7 @@ pub(in crate::g2::quick_look_overlay) fn accessible_control(
     if focused {
         control = control.aria_active_descendant();
     }
-    if let Some(hit) = hit {
+    if let Some(hit) = hit.filter(|&hit| state.accessible_chrome_clickable(hit, &label, cx)) {
         let owner = cx.entity().downgrade();
         let generation = state.chrome_generation;
         control = control.on_a11y_action(Action::Click, move |_, _, cx| {
@@ -37,13 +41,20 @@ impl QuickLook {
         label: &str,
         cx: &mut Context<Self>,
     ) {
-        if !self.is_revealed() || generation != self.chrome_generation {
-            return;
+        if generation == self.chrome_generation && self.accessible_chrome_clickable(hit, label, cx)
+        {
+            self.activate(hit, cx);
+        }
+    }
+
+    pub(super) fn accessible_chrome_clickable(&self, hit: Hit, label: &str, cx: &App) -> bool {
+        if !self.is_revealed() {
+            return false;
         }
         let Some(subject) = self.subject() else {
-            return;
+            return false;
         };
-        let live = match hit {
+        match hit {
             Hit::Close => true,
             Hit::CopyPatch => matches!(subject.body, super::super::Body::Diff { .. }),
             Hit::Control(index) => subject
@@ -63,9 +74,6 @@ impl QuickLook {
                     .is_some_and(|(word, _)| word == label)
             }),
             Hit::OpenWith => false,
-        };
-        if live {
-            self.activate(hit, cx);
         }
     }
 }

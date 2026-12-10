@@ -10,6 +10,10 @@ use crate::{
 };
 use gpui::{A11ySubtreeBuilder, Context};
 
+#[cfg(test)]
+#[path = "accessibility_tests.rs"]
+mod tests;
+
 pub struct TrackTarget {
     slot: Slot,
     path: String,

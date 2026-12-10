@@ -14,6 +14,13 @@ import time
 ACCESSIBLE = "org.a11y.atspi.Accessible"
 REGISTRY = ("org.a11y.atspi.Registry", "/org/a11y/atspi/accessible/root")
 LIST, LIST_ITEM, MENU_ITEM, BUTTON = 31, 32, 35, 43
+VIEWPORT_ROW_COUNT = 100_000
+PROOF_ENTRIES = ("area-proof.txt", "child")
+VIEWPORT_FILLER_COUNT = VIEWPORT_ROW_COUNT - len(PROOF_ENTRIES)
+COLUMNS_ITEM_LIMIT = 40
+GRID_ITEM_LIMIT = 16
+GRID_WINDOW_WIDTH = 760
+GRID_WINDOW_HEIGHT = 500
 
 
 def call(node, method, *values):
@@ -33,6 +40,7 @@ def property_of(node, name):
     return call(node, "org.freedesktop.DBus.Properties.Get", ACCESSIBLE, name)
 
 
+# Sample input: (uint32 31,)
 def has_role(node, role):
     return call(node, f"{ACCESSIBLE}.GetRole") == f"(uint32 {role},)"
 
@@ -52,7 +60,7 @@ def named(parent, name, role=None):
 def wait_for(process, label, check):
     deadline = time.monotonic() + 12
     while time.monotonic() < deadline:
-        if process.poll() is not None:
+        if process is not None and process.poll() is not None:
             raise AssertionError(f"Flea exited with {process.returncode} while waiting for {label}")
         try:
             result = check()
@@ -124,6 +132,7 @@ def read_ipc(process, backend, env, function):
     ).strip()
 
 
+# Sample input: ((12, 34, 56, 78),)
 def extents(node):
     result = call(node, "org.a11y.atspi.Component.GetExtents", "0")
     match = re.fullmatch(r"\(\((-?\d+), (-?\d+), (\d+), (\d+)\),\)", result)
@@ -134,24 +143,30 @@ def extents(node):
 
 def drive_viewport(process, backend, env, view):
     label = {"grid": "Grid", "columns": "Columns"}[view]
+    _, child_name = PROOF_ENTRIES
 
     def listing():
         root = named(REGISTRY, label, LIST)
-        if root and named(root, "child") and read_ipc(process, backend, env, "drawnCount") == "100000":
+        if (root and named(root, child_name)
+                and read_ipc(process, backend, env, "drawnCount") == str(VIEWPORT_ROW_COUNT)):
             return root
         return None
 
-    parent = wait_for(process, f"{label} with 100000 rows", listing)
-    limit = 40
+    parent = wait_for(process, f"{label} with {VIEWPORT_ROW_COUNT} rows", listing)
+    limit = COLUMNS_ITEM_LIMIT
     if view == "grid":
-        subprocess.run(["xdotool", "windowsize", "--sync", x11_window(process), "760", "500"],
-                       check=True, timeout=5)
-        wait_for(process, "resized Grid accessibility viewport", lambda: extents(parent)[3] <= 500)
-        limit = 16
+        subprocess.run(
+            ["xdotool", "windowsize", "--sync", x11_window(process),
+             str(GRID_WINDOW_WIDTH), str(GRID_WINDOW_HEIGHT)], check=True, timeout=5,
+        )
+        wait_for(process, "resized Grid accessibility viewport",
+                 lambda: extents(parent)[3] <= GRID_WINDOW_HEIGHT)
+        limit = GRID_ITEM_LIMIT
     nodes = children(parent)
     item_names = [property_of(node, "Name") for node in nodes]
     count = len(nodes)
-    if not 2 <= count <= limit or "(<'z-99997.txt'>,)" in item_names:
+    offscreen = filler_name(VIEWPORT_FILLER_COUNT - 1)
+    if not len(PROOF_ENTRIES) <= count <= limit or f"(<{offscreen!r}>,)" in item_names:
         raise RuntimeError(f"{label} exposed {count} items or included an offscreen item")
     if len(set(item_names)) != count:
         raise RuntimeError(f"{label} exposed duplicate names")
@@ -161,10 +176,10 @@ def drive_viewport(process, backend, env, view):
         if (not has_role(node, LIST_ITEM) or w <= 0 or h <= 0
                 or x < left or y < top or x + w > left + width or y + h > top + height):
             raise RuntimeError(f"{label} exposed an offscreen or invalid row {node}: {(x, y, w, h)}")
-    print(f"PASS {label}: {count} bounded viewport items from 100000 rows", flush=True)
+    print(f"PASS {label}: {count} bounded viewport items from {VIEWPORT_ROW_COUNT} rows", flush=True)
 
     path_bar = wait_for(process, "Path bar", lambda: named(REGISTRY, "Path"))
-    click(named(parent, "child"))
+    click(named(parent, child_name))
     if view == "columns":
         def active_child():
             active = named(REGISTRY, label, LIST)
@@ -217,6 +232,11 @@ def launch(backend, gui, area, env, view, *arguments):
         except subprocess.TimeoutExpired:
             process.kill()
             process.wait()
+        wait_for(None, "empty accessibility registry", lambda: not children(REGISTRY))
+
+
+def filler_name(index):
+    return f"z-{index:05}.txt"
 
 
 def main():
@@ -234,11 +254,11 @@ def main():
         (root / ".flea-test").touch()
         home = root / "home"
         area = home / "area"
-        folder = area / "child"
+        proof_name, child_name = PROOF_ENTRIES
+        folder = area / child_name
         folder.mkdir(parents=True)
-        for directory in (home, area, folder):
-            name = "home" if directory == home else directory.name
-            (directory / f"{name}-proof.txt").write_text("Flea accessibility proof\n", encoding="ascii")
+        for path in (home / "home-proof.txt", area / proof_name, folder / "child-proof.txt"):
+            path.write_text("Flea accessibility proof\n", encoding="ascii")
         env = dict(os.environ, HOME=str(home), LC_ALL="C.UTF-8", LANGUAGE="",
                    FLEA_BIN=str(backend))
         for folder_name in ("CACHE", "CONFIG", "DATA", "STATE", "RUNTIME"):
@@ -250,12 +270,12 @@ def main():
             subfolder = folder / "subfolder"
             subfolder.mkdir()
             (subfolder / "subfolder-proof.txt").touch()
-            for index in range(99998):
-                (area / f"z-{index:05}.txt").touch()
+            for index in range(VIEWPORT_FILLER_COUNT):
+                (area / filler_name(index)).touch()
             for view in ("grid", "columns"):
-                with launch(backend, gui, area, env, view, "--select", area / "child") as process:
+                with launch(backend, gui, area, env, view, "--select", folder) as process:
                     drive_viewport(process, backend, env, view)
-            with launch(backend, gui, area, env, "list", "--select", area / "area-proof.txt") as process:
+            with launch(backend, gui, area, env, "list", "--select", area / proof_name) as process:
                 drive_quick_look(process)
         else:
             with launch(backend, gui, area, env, "list") as process:
