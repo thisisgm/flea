@@ -72,7 +72,8 @@ impl Render for Shell {
         self.trash_frame(window, cx);
         self.sync_chrome(window, cx);
         let theme = cx.try_global::<Theme>().copied().unwrap_or_default();
-        let background = crate::list::Palette::inherited(&window.text_style(), theme).background;
+        let palette = Palette::inherited(&window.text_style(), theme);
+        let background = palette.background;
         let viewport = self.seam.viewport();
         self.sync_quick_look_warm(window, cx);
         self.sync_selection_previews(window, cx);
@@ -92,9 +93,8 @@ impl Render for Shell {
                 |viewport| f32::from(viewport.height),
             )
         });
-        let palette = Palette::inherited(&window.text_style(), theme);
-        let loading_ink = palette.text_inks(window, cx).muted;
         let drawn = [self.mark_drawn(0), self.mark_drawn(1)];
+        let loading_ink = (drawn[0] || drawn[1]).then(|| palette.text_inks(window, cx).muted);
         for (side, &drawn) in drawn.iter().enumerate() {
             let Some(host) = &self.panes[side] else {
                 continue;
@@ -285,7 +285,7 @@ impl Render for Shell {
                         div.child(super::rename::field::FieldElement::new(cx.entity(), side))
                     })
                     .children(state_view)
-                    .when(drawn[side], |div| {
+                    .when_some(loading_ink.filter(|_| drawn[side]), |div, loading_ink| {
                         #[cfg(test)]
                         super::load_delay_tests::record_loading_ink(loading_ink);
                         div.child(

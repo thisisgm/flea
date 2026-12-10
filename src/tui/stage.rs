@@ -21,9 +21,13 @@ impl Shown {
 }
 
 // One input-loop pass over the preview's decoders and player; answers where a terminal picture is placed, one-based.
-pub fn step(model: &mut Model, graphics: &mut Graphics, shown: &mut Shown, wire: &mut Wire, size: (usize, usize), overlay: bool, frame: &mut String) -> io::Result<(usize, usize)> {
+pub fn step(model: &mut Model, graphics: &mut Graphics, shown: &mut Shown, wire: &mut Wire, size: (usize, usize), overlay: bool, frame: &mut impl super::render::DrawState) -> io::Result<(usize, usize)> {
     if model.combining.card.is_some() {
-        model.player = None;
+        if model.player.take().is_some_and(|player| !player.at_rest())
+            && graphics.protocol == Protocol::Sixel
+        {
+            frame.invalidate();
+        }
         model.pdf = None;
         model.model3d.stop(wire)?;
         model.preview_state.still.clear();
@@ -60,14 +64,20 @@ pub fn step(model: &mut Model, graphics: &mut Graphics, shown: &mut Shown, wire:
             if !player.at_rest() {
                 model.playback = Some((player.path.clone(), player.position, player.paused));
             }
-            // Dropping it deletes every placement, so the next draw places the TUI's own picture again.
-            if player.leftover_delete().is_some() {
-                frame.clear();
+            // Kitty deletes the placements on drop, while Sixel needs the text beneath it redrawn.
+            if player.leftover_delete().is_some()
+                || (graphics.protocol == Protocol::Sixel && !player.at_rest())
+            {
+                frame.invalidate();
             }
         }
     }
-    if !visible || !preview_allowed || !graphics_ready || !paged || model.pdf.as_ref().is_some_and(|p| Some(&p.source) != content.as_ref()) {
-        model.pdf = None;
+    let discard_pdf = !visible || !preview_allowed || !graphics_ready || !paged
+        || model.pdf.as_ref().is_some_and(|p| Some(&p.source) != content.as_ref());
+    if discard_pdf && model.pdf.take().is_some_and(|pdf| !pdf.bytes.is_empty())
+        && graphics.protocol == Protocol::Sixel
+    {
+        frame.invalidate();
     }
     let is_model = kind == Some(Kind::Model3d);
     if is_model || model.model3d.active() {
@@ -161,7 +171,7 @@ pub fn step(model: &mut Model, graphics: &mut Graphics, shown: &mut Shown, wire:
         model.preview_failed = current.clone();
     }
     if graphics.accept() {
-        frame.clear();
+        frame.invalidate();
     }
     if !graphics.error.is_empty() {
         let raw = std::mem::take(&mut graphics.error);
@@ -174,8 +184,10 @@ pub fn step(model: &mut Model, graphics: &mut Graphics, shown: &mut Shown, wire:
             model.preview_failed = Some(player.path.clone());
         }
     }
-    if model.player.as_ref().is_some_and(|p| !p.error.is_empty()) {
-        let mut player = model.player.take().unwrap();
+    if let Some(mut player) = model.player.take_if(|player| !player.error.is_empty()) {
+        if graphics.protocol == Protocol::Sixel && !player.at_rest() {
+            frame.invalidate();
+        }
         let error = player.failure.take().unwrap_or(Text::Data(player.error.clone()));
         model.fail_preview(error);
     }
@@ -189,7 +201,7 @@ pub fn step(model: &mut Model, graphics: &mut Graphics, shown: &mut Shown, wire:
         }
         polled = pdf.poll();
         if polled {
-            frame.clear();
+            frame.invalidate();
         }
         let error = std::mem::take(&mut pdf.error);
         if !error.is_empty() {

@@ -2,10 +2,10 @@ use super::*;
 
 const FNV_OFFSET_BASIS: u64 = 0xcbf2_9ce4_8422_2325;
 const FNV_PRIME: u64 = 0x0000_0100_0000_01b3;
-// Fingerprints of the scenes below rendered at base 053117489, before the Mono attributes existed.
-const BASE_TRUECOLOR: u64 = 0x0f11_ab91_4283_8d45;
-const BASE_INDEXED: u64 = 0x228c_b001_dd7b_f2ff;
-const BASE_SIXTEEN: u64 = 0x56e3_41c8_8a41_6ca1;
+// Fingerprints include the row-local colour and attribute resets used by the incremental renderer.
+const ANSI_TRUECOLOR: u64 = 0xddc7_1c75_a06a_3f65;
+const ANSI_INDEXED: u64 = 0x21c1_f572_2387_3317;
+const ANSI_SIXTEEN: u64 = 0x405a_1081_48c0_7ec9;
 
 #[test]
 fn mono_colour_ansi_snapshots() {
@@ -69,7 +69,7 @@ fn mono_colour_ansi_snapshots() {
             m.model3d.controls.plate = plate;
             scenes.push((format!("plates-{plate}"), look::card(&m, &theme, m.columns)));
         }
-        // FNV-1a pins the base's complete ANSI streams, including resets and spacing.
+        // FNV-1a pins the complete ANSI streams, including resets and spacing.
         let mut fingerprint = FNV_OFFSET_BASIS;
         for (_, stream) in &scenes {
             for byte in stream.bytes() {
@@ -77,15 +77,15 @@ fn mono_colour_ansi_snapshots() {
             }
         }
         let expected = match depth {
-            Depth::Truecolor => BASE_TRUECOLOR,
-            Depth::Indexed => BASE_INDEXED,
-            Depth::Sixteen => BASE_SIXTEEN,
+            Depth::Truecolor => ANSI_TRUECOLOR,
+            Depth::Indexed => ANSI_INDEXED,
+            Depth::Sixteen => ANSI_SIXTEEN,
             Depth::Mono => unreachable!(),
         };
         let names: Vec<_> = scenes.iter().map(|(name, _)| name.as_str()).collect();
         assert_eq!(
             fingerprint, expected,
-            "{depth:?}: coloured ANSI changed from the base in one of {names:?}"
+            "{depth:?}: coloured ANSI changed in one of {names:?}"
         );
     }
 }

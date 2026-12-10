@@ -83,10 +83,11 @@ impl ListElement {
     }
 }
 
-/// What prepaint resolved for paint: the palette, the geometry and the drawn columns.
+/// What prepaint resolved for paint: the palette, text inks, geometry and drawn columns.
 #[derive(Clone, Copy)]
 pub struct Frame {
     palette: Palette,
+    text: Palette,
     metrics: Metrics,
     layout: Layout,
     // The row's span left of the scroll lane, and the caption size the loading bar takes its height from.

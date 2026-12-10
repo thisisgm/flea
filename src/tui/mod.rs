@@ -120,7 +120,6 @@ extern "C" {
     fn setlocale(category: i32, locale: *const std::ffi::c_char) -> *mut std::ffi::c_char;
 }
 
-// The frame's picture bytes, and whether the held thumbnail transmission goes out with this frame.
 // Sample state: a page whose bytes are still empty keeps the thumbnail bytes and its transmission.
 pub(crate) fn frame_image<'a>(pdf: Option<&'a pdf::Pdf>, thumb: &'a [u8], writing: bool) -> (&'a [u8], bool) {
     let page = pdf.map(|p| p.bytes.as_slice()).filter(|bytes| !bytes.is_empty());
@@ -131,7 +130,7 @@ pub fn run(path: Option<&str>, select: Option<&str>, options: &cwd::Options) -> 
     // Before any thread starts: a picture job's thread would otherwise open an arena that keeps a few hundred KB.
     crate::heap::one_arena();
     let result = (|| -> io::Result<i32> {
-        // LC_CTYPE makes wcwidth use the terminal's inherited locale without changing numeric formatting.
+        // SAFETY: NUL-terminated and no threads yet; category 0 is LC_CTYPE, so wcwidth follows the terminal locale and numeric formatting stays unchanged.
         unsafe {
             setlocale(0, c"".as_ptr());
         }
@@ -177,8 +176,10 @@ pub fn run(path: Option<&str>, select: Option<&str>, options: &cwd::Options) -> 
         let mut style = layout::Live::new(&mut model)?;
         let mut locale = settings::Live::new(&model);
         let started = std::time::Instant::now();
-        let mut frame = String::new();
+        let mut frame = render::Screen::new();
         let mut graphics = graphics::Graphics::new();
+        let mut sixel_place = None;
+        let mut sixel_playing = false;
         let mut shown = stage::Shown::default();
         let mut menu_tracking = false;
         // The listing, peek and preview hold below owns painted and start.
@@ -259,7 +260,7 @@ pub fn run(path: Option<&str>, select: Option<&str>, options: &cwd::Options) -> 
             }
             completion::land(&mut model);
             model.expire_message(std::time::Instant::now());
-            let overlay = model.menu || model.sheet || model.editor.is_some() || model.deletion.is_some() || model.prompts.question.is_some() || (model.printing.card.is_some() || model.converting.card.is_some() || model.combining.card.is_some());
+            let overlay = model.menu || model.properties.is_some() || model.sheet || model.editor.is_some() || model.deletion.is_some() || model.prompts.question.is_some() || (model.printing.card.is_some() || model.converting.card.is_some() || model.combining.card.is_some());
             if (model.menu || model.deletion.is_some() || (model.printing.card.is_some() || model.converting.card.is_some() || model.combining.card.is_some())) != menu_tracking {
                 menu_tracking = model.menu || model.deletion.is_some() || (model.printing.card.is_some() || model.converting.card.is_some() || model.combining.card.is_some());
                 print!("{}", if menu_tracking { "\x1b[?1003h" } else { "\x1b[?1003l\x1b[?1002h" });
@@ -267,12 +268,24 @@ pub fn run(path: Option<&str>, select: Option<&str>, options: &cwd::Options) -> 
             }
             let cell_pixels = terminal::cell_pixels();
             model.preview_state.cell = cell_pixels;
+            if sixel_playing && model.player.as_ref().is_none_or(media::Player::at_rest) {
+                frame.invalidate();
+            }
             let place = stage::step(&mut model, &mut graphics, &mut shown, &mut wire, size, overlay, &mut frame)?;
+            sixel_playing = graphics.protocol == graphics::Protocol::Sixel
+                && model.player.as_ref().is_some_and(|player| !player.at_rest());
             // Keep the previous frame until rows, peek and the first screen's preview body land, at most the slow-source cap.
             let frame_at = std::time::Instant::now();
             let held = hold.hold(&model, frame_at, started);
             model.held = held;
             if !held {
+                let writing = !overlay || model.combining.card.is_some();
+                let (image, thumbnail) = frame_image(model.pdf.as_ref(), &graphics.bytes, writing);
+                let next_sixel = (graphics.protocol == graphics::Protocol::Sixel
+                    && writing
+                    && !image.is_empty())
+                    .then_some((place.0, place.1, thumbnail));
+                graphics.invalidate_sixel(sixel_place, next_sixel, &mut frame);
                 let changed = render::draw(
                     &model,
                     &style.theme,
@@ -282,22 +295,18 @@ pub fn run(path: Option<&str>, select: Option<&str>, options: &cwd::Options) -> 
                     frame_at,
                     &mut frame,
                 )?;
-                let writing = changed && (!overlay || model.combining.card.is_some());
+                if changed {
+                    sixel_place = next_sixel;
+                }
                 let (image, take) = frame_image(model.pdf.as_ref(), &graphics.bytes, writing);
-                let transmit = if take { std::mem::take(&mut graphics.transmit) } else { Vec::new() };
+                let transmit = if changed && take { std::mem::take(&mut graphics.transmit) } else { Vec::new() };
                 // Lowercase d=i drops the placements and keeps kitty's stored copy, so a redraw never re-sends the picture.
                 if changed && graphics.protocol == graphics::Protocol::Kitty {
                     tmux::write_graphics(&mut std::io::stdout().lock(), b"\x1b_Ga=d,d=i,i=42,q=2\x1b\\")?;
                     std::io::Write::flush(&mut std::io::stdout())?;
                 }
-                if writing && !image.is_empty() {
-                    use std::io::Write;
-                    let mut stdout = std::io::stdout().lock();
-                    write!(stdout, "\x1b[s\x1b[{};{}H", place.1, place.0)?;
-                    graphics::send(&mut stdout, transmit)?;
-                    tmux::write_graphics(&mut stdout, image)?;
-                    write!(stdout, "\x1b[u")?;
-                    stdout.flush()?;
+                if changed && writing && !image.is_empty() {
+                    tmux::place_graphics(&mut std::io::stdout().lock(), place, transmit, image)?;
                 }
                 hold.mark_painted();
             }
@@ -326,6 +335,9 @@ pub fn run(path: Option<&str>, select: Option<&str>, options: &cwd::Options) -> 
             model.capabilities = terminal.decoder.negotiation.detected;
             let protocol = model.capabilities.graphics;
             if protocol != graphics.protocol {
+                if graphics.protocol == graphics::Protocol::Sixel {
+                    frame.invalidate();
+                }
                 graphics.clear();
                 model.player = None;
                 model.pdf = None;

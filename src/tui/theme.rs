@@ -90,7 +90,7 @@ impl Theme {
     pub(super) fn from_source(source: &PaletteSource, depth: Depth) -> Self {
         Self::with_ground(&source.text, depth, source.explicit_ground)
     }
-    fn with_ground(text: &str, depth: Depth, explicit_ground: bool) -> Self {
+    pub(super) fn with_ground(text: &str, depth: Depth, explicit_ground: bool) -> Self {
         Self {
             dim: Some(Box::new(Self::build(text, depth, true, explicit_ground))),
             ..Self::build(text, depth, false, explicit_ground)

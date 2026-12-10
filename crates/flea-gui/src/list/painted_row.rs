@@ -68,14 +68,15 @@ pub struct Shown {
 
 impl Shown {
     pub(super) fn name_line(&self) -> Option<&GlyphRun> {
-        let prepared = self.prepared.as_ref()?;
-        Some(
-            prepared
-                .bold
-                .get()
-                .filter(|_| self.bold_match)
-                .unwrap_or(&prepared.name),
-        )
+        Some(self.name_line_for(self.prepared.as_ref()?))
+    }
+
+    pub(super) fn name_line_for<'a>(&self, prepared: &'a Prepared) -> &'a GlyphRun {
+        prepared
+            .bold
+            .get()
+            .filter(|_| self.bold_match)
+            .unwrap_or(&prepared.name)
     }
 
     pub(super) fn name_slot(&self, mut name: Bounds<Pixels>, metrics: &Metrics) -> Bounds<Pixels> {

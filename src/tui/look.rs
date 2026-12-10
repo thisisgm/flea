@@ -1,9 +1,12 @@
 use super::cells::{fit, text_width};
-use super::layout::{BODY_ROW, CHROME_ROWS};
+use super::layout::BODY_ROW;
+#[cfg(test)]
+use super::layout::CHROME_ROWS;
 use super::model::Model;
 use super::pane::Area;
 use super::pane_state::{self, Kind};
 use super::theme::Theme;
+#[cfg(test)]
 use std::time::Duration;
 
 // Quick Look sits nine cells in from each side, down to a card this many cells wide.
@@ -35,6 +38,7 @@ pub fn frame(m: &Model, theme: &Theme, map: &super::keymap::Map, columns: usize,
     frame_at(m, theme, map, super::render::TerminalSize { columns, lines }, elapsed, std::time::Instant::now())
 }
 
+#[cfg(test)]
 pub fn frame_at(m: &Model, theme: &Theme, map: &super::keymap::Map, size: super::render::TerminalSize, elapsed: Duration, now: std::time::Instant) -> String {
     let super::render::TerminalSize { columns, lines } = size;
     if !m.quicklook || columns < 12 || lines <= CHROME_ROWS {
@@ -51,18 +55,18 @@ pub fn card(m: &Model, theme: &Theme, columns: usize) -> String {
     let corners = super::render::cards::corners(m);
     let base = theme.base();
     let edge = |row: usize, left: &str, right: &str| {
-        format!("\x1b[{row};{}H{base}{}{left}{}{right}{base}", x + 1, theme.frame, "─".repeat(width.saturating_sub(2)))
+        format!("\x1b[{row};{}H{base}{}{left}{}{right}{base}", x + 1, theme.frame, "\u{2500}".repeat(width.saturating_sub(2)))
     };
     let mut out = edge(BODY_ROW, corners[0], corners[1]);
     let pad = " ".repeat(area.padding);
     for r in 1..m.height.saturating_sub(1) {
         let inner = match r {
             1 => format!("{base}{pad}{}{base}{pad}", bar(m, area.width(), theme)),
-            2 => format!("{base}{pad}{}{}{base}{pad}", theme.rule, "─".repeat(area.width())),
+            2 => format!("{base}{pad}{}{}{base}{pad}", theme.rule, "\u{2500}".repeat(area.width())),
             3 => format!("{base}{}", " ".repeat(area.columns)),
             _ => super::pane::body(m, r - ABOVE, &area, theme),
         };
-        out.push_str(&format!("\x1b[{};{}H{base}{}│{inner}{base}{}│{base}", BODY_ROW + r, x + 1, theme.frame, theme.frame));
+        out.push_str(&format!("\x1b[{};{}H{base}{}\u{2502}{inner}{base}{}\u{2502}{base}", BODY_ROW + r, x + 1, theme.frame, theme.frame));
     }
     out.push_str(&edge(BODY_ROW + m.height.saturating_sub(1), corners[2], corners[3]));
     out
@@ -71,7 +75,7 @@ pub fn card(m: &Model, theme: &Theme, columns: usize) -> String {
 // The bar: the mark and bold name, the file's one fact in meta, and the close mark two cells from the end.
 fn bar(m: &Model, width: usize, theme: &Theme) -> String {
     let Some(row) = m.rows.get(&m.cursor) else { return fit("", width) };
-    let close = if m.marks() { "\u{ea76}" } else { "×" };
+    let close = if m.marks() { "\u{ea76}" } else { "\u{d7}" };
     let room = width.saturating_sub(3);
     let mark = if m.marks() { format!("{} ", super::icons::row(row, true)) } else { String::new() };
     let shown = row.shown();

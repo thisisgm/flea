@@ -1,5 +1,8 @@
 use super::{cells::{self, RowStyle}, layout, keymap::Map, model::Model, theme::Theme};
-use std::io::{self, Write};
+use std::fmt::Write as _;
+use std::io;
+#[cfg(test)]
+use std::io::Write;
 pub use super::cells::{clean, safe, text_width, fit};
 pub use super::layout::{panes, BODY_ROW, CHROME_ROWS, body_height, preview_area, tab_layout};
 #[path = "cards.rs"]
@@ -10,6 +13,9 @@ pub(super) mod key_sheet;
 pub(super) mod menu_layout;
 #[path = "menu_run.rs"]
 pub(super) mod menu_run;
+#[path = "render_diff.rs"]
+mod diff;
+pub(crate) use diff::{DrawInput, DrawState, Screen};
 
 #[cfg(test)]
 pub fn bytes(n: usize) -> String { crate::i18n::Locale::default().format_size(n as u64) }
@@ -23,15 +29,17 @@ pub struct TerminalSize {
     pub lines: usize,
 }
 
-pub fn draw(m: &Model, theme: &Theme, map: &Map, size: TerminalSize, elapsed: std::time::Duration,
-    now: std::time::Instant, last: &mut String) -> io::Result<bool> {
+pub(crate) fn draw(m: &Model, theme: &Theme, map: &Map, size: TerminalSize, elapsed: std::time::Duration,
+    now: std::time::Instant, screen: &mut impl DrawState) -> io::Result<bool> {
     if m.find.waiting || m.find.cancelling { return Ok(false); }
-    let out = super::look::frame_at(m, theme, map, size, elapsed, now);
-    present(out, last, &mut io::stdout().lock())
+    screen.draw_frame(DrawInput { m, theme, map, size, elapsed, now }, &mut io::stdout().lock())
 }
+#[cfg(test)]
 pub(super) fn present(out: String, last: &mut String, writer: &mut impl Write) -> io::Result<bool> {
     if *last == out { return Ok(false); }
-    write!(writer, "{}\x1b[0m", cells::visual::frame(&out))?;
+    let visual = cells::visual::frame_cow(&out);
+    writer.write_all(visual.as_bytes())?;
+    writer.write_all(b"\x1b[0m")?;
     writer.flush()?;
     *last = out;
     Ok(true)
@@ -40,72 +48,110 @@ pub(super) fn present(out: String, last: &mut String, writer: &mut impl Write) -
 pub(super) fn frame(m: &Model, theme: &Theme, map: &Map, columns: usize, lines: usize, elapsed: std::time::Duration) -> String {
     frame_at(m, theme, map, columns, lines, elapsed, std::time::Instant::now())
 }
+#[cfg(test)]
 pub(super) fn frame_at(m: &Model, theme: &Theme, map: &Map, columns: usize, lines: usize,
     elapsed: std::time::Duration, now: std::time::Instant) -> String {
-    if columns < 12 || lines <= CHROME_ROWS { return layout::small_localized(columns, lines, theme, &m.i18n) + &super::prompts::caret(None, lines); }
+    diff::build_full(&DrawInput { m, theme, map, size: TerminalSize { columns, lines }, elapsed, now }, false)
+}
+pub(super) fn render_rows(
+    input: &DrawInput<'_>,
+    include_quicklook: bool,
+    rows: &mut [String],
+    overlay: &mut String,
+) -> Option<usize> {
+    let DrawInput { m, theme, map, size: TerminalSize { columns, lines }, elapsed, now } = *input;
     // A card or the keys sheet is the one lit surface: everything behind it draws in the scrim's inks.
-    let lit = theme;
-    let theme = if m.sheet || m.deletion.is_some() || (m.printing.card.is_some() || m.converting.card.is_some() || m.combining.card.is_some()) { theme.dim.as_deref().unwrap_or(theme) } else { theme };
+    let quicklook = include_quicklook && m.quicklook;
+    let lit = if quicklook { theme.dim.as_deref().unwrap_or(theme) } else { theme };
+    let base_theme = if quicklook || m.sheet || m.deletion.is_some() || m.printing.card.is_some() || m.converting.card.is_some() || m.combining.card.is_some() {
+        theme.dim.as_deref().unwrap_or(theme)
+    } else {
+        theme
+    };
     let (left, middle, right) = panes(columns, m.preview_visible);
     let body = body_height(lines);
-    let base = theme.base();
+    let base = base_theme.base();
     let visible = m.visible();
     let previewed = m.preview_visible && super::prompts::previewed(m);
-    let mut out = format!("\x1b[H{}\x1b[2;1H{}", layout::header(m, theme, columns), layout::rule_for(m, columns, false, theme));
+    let row_height = super::contents::row_height(m);
+    let focused = layout::focused(m);
+    let rtl = layout::rtl(m);
+    let hides_parent = super::trashview::hides(m);
+    let marks = m.marks();
+    let empty_shown = super::empty::shown(m, columns, lines);
+    let left_col = layout::visual_start(m, 0, left) + 1;
+    let left_sep_col = layout::visual_start(m, left, 1) + 1;
+    let middle_col = layout::visual_start(m, left + 1, middle) + 1;
+    let right_sep_col = layout::visual_start(m, left + middle + 1, 1) + 1;
+    let right_col = layout::visual_start(m, left + middle + 2, right) + 1;
+    let thumb = layout::thumb(m, body, now);
+    let thumb_col = layout::visual_start(m, left + middle + usize::from(m.preview_visible), 1) + 1;
+    let blank_left = " ".repeat(left);
+
+    rows[0].push_str("\x1b[H");
+    rows[0].push_str(&layout::header(m, base_theme, columns));
+    rows[1].push_str("\x1b[2;1H");
+    rows[1].push_str(&base);
+    rows[1].push_str(&layout::rule_for(m, columns, false, base_theme));
+
     for y in 0..body {
-        out.push_str(&format!("\x1b[{};{}H{}", y + BODY_ROW, layout::visual_start(m, 0, left) + 1, base));
-        if let Some(parent) = m.parents.get(y).filter(|_| !super::trashview::hides(m)) {
+        let term_row = y + BODY_ROW;
+        let line = &mut rows[y + 2];
+        let _ = write!(line, "\x1b[{term_row};{left_col}H{base}");
+        if let Some(parent) = m.parents.get(y).filter(|_| !hides_parent) {
             let current = m.path.file_name().is_some_and(|name| name == parent.name.as_str());
-            out.push_str(&cells::row(parent, left, None, m.marks(), RowStyle { cursor: current, quiet: true, parent: true, rtl: layout::rtl(m), ..Default::default() }, theme, ""));
-        } else { out.push_str(&" ".repeat(left)); }
-        out.push_str(&format!("\x1b[{};{}H{}│{}", y + BODY_ROW, layout::visual_start(m, left, 1) + 1, theme.border, base));
-        out.push_str(&format!("\x1b[{};{}H", y + BODY_ROW, layout::visual_start(m, left + 1, middle) + 1));
-        if let Some((index, entry)) = visible.get(y / super::contents::row_height(m)).filter(|_| y / super::contents::row_height(m) < body / super::contents::row_height(m)).and_then(|index| m.rows.get(index).map(|entry| (*index, entry))) {
-            let style = RowStyle { cursor: index == m.cursor, focused: layout::focused(m), marked: m.selected.contains(&index), dimmed: entry.mode == 0, rtl: layout::rtl(m), ..Default::default() };
-            if super::contents::row_height(m) == 2 && y % 2 == 1 {
-                out.push_str(&contents_line(m, index, middle, style, theme));
+            line.push_str(&cells::row(parent, left, None, marks, RowStyle { cursor: current, quiet: true, parent: true, rtl, ..Default::default() }, base_theme, ""));
+        } else {
+            line.push_str(&blank_left);
+        }
+        let _ = write!(line, "\x1b[{term_row};{left_sep_col}H{}\u{2502}{base}\x1b[{term_row};{middle_col}H", base_theme.border);
+        if let Some((index, entry)) = visible.get(y / row_height).filter(|_| y / row_height < body / row_height).and_then(|index| m.rows.get(index).map(|entry| (*index, entry))) {
+            let style = RowStyle { cursor: index == m.cursor, focused, marked: m.selected.contains(&index), dimmed: entry.mode == 0, rtl, ..Default::default() };
+            if row_height == 2 && y % 2 == 1 {
+                line.push_str(&contents_line(m, index, middle, style, base_theme));
             } else {
-                let query = if !m.filter.is_empty() { &m.filter } else if super::contents::row_height(m) == 1 { &m.search_query } else { "" };
-                if super::contents::row_height(m) == 2 {
-                    out.push_str(&contents_row(m, entry, middle, &super::trashview::detail(m, index, entry), style, theme));
-                } else { out.push_str(&cells::row(entry, middle, Some(&super::trashview::detail(m, index, entry)), m.marks(), style, theme, query)); }
+                let query = if !m.filter.is_empty() { &m.filter } else if row_height == 1 { &m.search_query } else { "" };
+                if row_height == 2 {
+                    line.push_str(&contents_row(m, entry, middle, &super::trashview::detail(m, index, entry), style, base_theme));
+                } else {
+                    line.push_str(&cells::row(entry, middle, Some(&super::trashview::detail(m, index, entry)), marks, style, base_theme, query));
+                }
             }
         } else if !m.search.is_empty() && !m.searching && m.total == 0 {
-            out.push_str(&theme.meta);
-            out.push_str(&super::empty::no_match(y, body, middle, m.marks(), &m.prompts.i18n.tr_args("filter.nothing", &[&m.search_query])));
-        } else if super::empty::shown(m, columns, lines) {
-            out.push_str(&theme.meta);
-            out.push_str(&super::empty::localized(y, body, middle, m.marks(), now.saturating_duration_since(m.empty_at), &m.i18n));
+            line.push_str(&base_theme.meta);
+            line.push_str(&super::empty::no_match(y, body, middle, marks, &m.prompts.i18n.tr_args("filter.nothing", &[&m.search_query])));
+        } else if empty_shown {
+            line.push_str(&base_theme.meta);
+            line.push_str(&super::empty::localized(y, body, middle, marks, now.saturating_duration_since(m.empty_at), &m.i18n));
         } else if !m.filter.is_empty() && visible.is_empty() {
-            out.push_str(&theme.meta);
-            out.push_str(&super::empty::no_match(y, body, middle, m.marks(), &m.prompts.i18n.tr_args("filter.nothing", &[&m.filter])));
+            line.push_str(&base_theme.meta);
+            line.push_str(&super::empty::no_match(y, body, middle, marks, &m.prompts.i18n.tr_args("filter.nothing", &[&m.filter])));
         } else {
-            out.push_str(&fit(&if m.pending.is_some() && y == body / 2 { m.i18n.tr("preview.loading") } else { String::new() }, middle));
+            line.push_str(&fit(&if m.pending.is_some() && y == body / 2 { m.i18n.tr("preview.loading") } else { String::new() }, middle));
         }
-        out.push_str(&base);
+        line.push_str(&base);
         if m.preview_visible {
-            out.push_str(&format!("\x1b[{};{}H{}│{}", y + BODY_ROW, layout::visual_start(m, left + middle + 1, 1) + 1, theme.border, base));
-            out.push_str(&format!("\x1b[{};{}H", y + BODY_ROW, layout::visual_start(m, left + middle + 2, right) + 1));
-            out.push_str(&super::pane::preview_row(m, y, right, body, theme, previewed));
+            let _ = write!(line, "\x1b[{term_row};{right_sep_col}H{}\u{2502}{base}\x1b[{term_row};{right_col}H", base_theme.border);
+            line.push_str(&super::pane::preview_row(m, y, right, body, base_theme, previewed));
+        }
+        if let Some((top, height)) = thumb {
+            if y >= top && y < top + height {
+                let _ = write!(line, "\x1b[{term_row};{thumb_col}H{}\u{2503}{base}", base_theme.frame);
+            }
         }
     }
-    if let Some((top, height)) = layout::thumb(m, body, now) {
-        // The heavy thumb rides the listing's separator in the frame ink, as the tui-long board draws it; with no preview, the last cell.
-        let column = left + middle + if m.preview_visible { 2 } else { 1 };
-        for y in top..top + height { out.push_str(&format!("\x1b[{};{}H{}┃{}", BODY_ROW + y, layout::visual_start(m, column - 1, 1) + 1, theme.frame, base)); }
-    }
-    out.push_str(&format!("\x1b[{};1H{}\x1b[{};1H{} ", lines - 1, layout::rule_for(m, columns, true, theme), lines, base));
-    let (status, caret) = super::prompts::status(m, theme, columns.saturating_sub(2), elapsed);
-    out.push_str(&format!("{status}{base} "));
-    if m.properties.is_some() { cards::draw_properties(&mut out, m, lit); }
-    else if m.sheet { key_sheet::draw(&mut out, m, lit, map); }
-    if m.menu { menu_layout::draw(&mut out, m, lit, map); }
-    if m.combining.card.is_some() { super::combine::draw(&mut out, m, lit); }
-    if m.converting.card.is_some() { super::convert::draw(&mut out, m, lit); }
-    if m.printing.card.is_some() { super::print::draw(&mut out, m, lit); }
-    if m.deletion.is_some() { cards::draw_delete(&mut out, m, lit); }
-    out.push_str(&super::prompts::caret(caret, lines));
-    out
+    let _ = write!(rows[lines - 2], "\x1b[{};1H{base}{}", lines - 1, layout::rule_for(m, columns, true, base_theme));
+    let (status, caret) = super::prompts::status(m, base_theme, columns.saturating_sub(2), elapsed);
+    let _ = write!(rows[lines - 1], "\x1b[{lines};1H{base} {status}{base} ");
+    if m.properties.is_some() { cards::draw_properties(overlay, m, lit); }
+    else if m.sheet { key_sheet::draw(overlay, m, lit, map); }
+    if m.menu { menu_layout::draw(overlay, m, lit, map); }
+    if m.combining.card.is_some() { super::combine::draw(overlay, m, lit); }
+    if m.converting.card.is_some() { super::convert::draw(overlay, m, lit); }
+    if m.printing.card.is_some() { super::print::draw(overlay, m, lit); }
+    if m.deletion.is_some() { cards::draw_delete(overlay, m, lit); }
+    if quicklook { overlay.push_str(&super::look::card(m, theme, columns)); }
+    caret
 }
 fn contents_gutter(m: &Model) -> usize {
     m.find.matches.values().map(|hit| text_width(&m.prompts.i18n.locale().format_count(hit.line_no as i64)) + 1).max().unwrap_or(3).max(3)

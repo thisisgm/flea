@@ -222,7 +222,7 @@ pub fn key(m: &mut Model, key: &super::input::Key, action: &str, wire: &mut Wire
 }
 
 // One step in the real preview path: source hold, backend parse, bounded shared raster and existing terminal transports.
-pub fn step(m: &mut Model, graphics: &mut Graphics, wire: &mut Wire, room: (usize, usize), allowed: bool, frame: &mut String) -> io::Result<()> {
+pub fn step(m: &mut Model, graphics: &mut Graphics, wire: &mut Wire, room: (usize, usize), allowed: bool, frame: &mut impl super::render::DrawState) -> io::Result<()> {
     if m.model3d.holding.as_mut().is_some_and(Task::discard_cancelled) { m.model3d.holding = None; }
     if m.model3d.rendering.as_mut().is_some_and(Task::discard_cancelled) { m.model3d.rendering = None; }
     if m.model3d.probing.as_mut().is_some_and(Task::discard_cancelled) { m.model3d.probing = None; }
@@ -297,7 +297,7 @@ pub fn step(m: &mut Model, graphics: &mut Graphics, wire: &mut Wire, room: (usiz
     if let Some(result) = m.model3d.rendering.as_mut().filter(|t| !t.cancelled()).and_then(Task::poll) {
         m.model3d.rendering = None;
         match result {
-            Ok(still) if still.key == key => { m.model3d.ready = Some(still); frame.clear(); }
+            Ok(still) if still.key == key => { m.model3d.ready = Some(still); frame.invalidate(); }
             Ok(_) => {}
             Err(_) => { failure(m); return Ok(()); }
         }
@@ -322,13 +322,13 @@ pub fn step(m: &mut Model, graphics: &mut Graphics, wire: &mut Wire, room: (usiz
                 // chafa refuses the render's PPM as an unknown format, so the half-block path hands it the same pixels as QOI.
                 let (width, height) = still.key.pixels;
                 m.preview_state.still.want(key, || Some(super::still::Source::Bytes(super::still::qoi(&still.rgba, width, height))));
-                if m.preview_state.still.poll() { frame.clear(); }
+                if m.preview_state.still.poll() { frame.invalidate(); }
                 if !m.preview_state.still.error.is_empty() { failure(m); }
             }
         } else {
             let cell = m.preview_state.cell.unwrap_or(super::graphics::FALLBACK_CELL);
             graphics.request(path, pixels.0.div_ceil(cell.0), pixels.1.div_ceil(cell.1), pixels);
-            if graphics.accept() { frame.clear(); }
+            if graphics.accept() { frame.invalidate(); }
             if !graphics.error.is_empty() { graphics.clear(); failure(m); }
         }
     }

@@ -5,8 +5,9 @@ use super::{
 };
 use crate::navigation::sort::Size;
 use flea::protocol::RowFacts;
+use foldhash::HashMap;
 use gpui::{Font, GlyphRun, LineLayout, Pixels};
-use std::{cell::OnceCell, collections::HashMap, rc::Rc, sync::Arc};
+use std::{cell::OnceCell, collections::VecDeque, rc::Rc, sync::Arc};
 
 /// One row's shaped cells as glyph runs whose tiles the window keeps; colour is chosen at paint, so the cursor reshapes nothing.
 pub struct Prepared {
@@ -94,15 +95,26 @@ struct Entry {
     clip: Option<ClipMark>,
 }
 
+const ORDER_SLACK: usize = 4;
+const MIN_ORDER_LIMIT: usize = 64;
+
+fn order_limit(capacity: usize) -> usize {
+    capacity.saturating_mul(ORDER_SLACK).max(MIN_ORDER_LIMIT)
+}
+
 #[derive(Default)]
 pub struct RowCache {
     shaping: Option<Shaping>,
     entries: HashMap<usize, Entry>,
+    // Monotonic (row index, touch stamp) queue for amortized O(1) LRU eviction; stale stamps skip on pop.
+    order: VecDeque<(usize, u64)>,
     clock: u64,
     capacity: usize,
     pub hits: u64,
     pub misses: u64,
     pub peak: usize,
+    #[cfg(test)]
+    fallback_scans: usize,
 }
 
 impl RowCache {
@@ -122,6 +134,15 @@ impl RowCache {
                 Some((held.index_at(at), entry))
             })
             .collect();
+        self.order.clear();
+        self.order.extend(
+            self.entries
+                .iter()
+                .map(|(&index, entry)| (index, entry.used)),
+        );
+        self.order
+            .make_contiguous()
+            .sort_unstable_by_key(|&(_, used)| used);
     }
 
     /// The facts retained for a prepared row, so observations never mix its frame with a newer reply.
@@ -133,9 +154,14 @@ impl RowCache {
     pub fn begin(&mut self, shaping: &Shaping, capacity: usize) {
         if self.shaping.as_ref() != Some(shaping) {
             self.entries.clear();
+            self.order.clear();
             self.shaping = Some(shaping.clone());
         }
         self.capacity = capacity.max(1);
+        let limit = order_limit(self.capacity);
+        if self.order.capacity() < limit {
+            self.order.reserve_exact(limit - self.order.len());
+        }
         while self.entries.len() > self.capacity {
             self.evict();
         }
@@ -160,19 +186,23 @@ impl RowCache {
         prepare: impl FnOnce() -> Prepared,
     ) -> Rc<Prepared> {
         self.clock += 1;
+        let stamp = self.clock;
         if let Some(entry) = self.entries.get_mut(&index) {
             if entry.facts == *facts && entry.extra == extra {
-                entry.used = self.clock;
+                entry.used = stamp;
+                let prepared = Rc::clone(&entry.prepared);
                 self.hits += 1;
-                return Rc::clone(&entry.prepared);
+                self.record_use(index, stamp);
+                return prepared;
             }
             self.misses += 1;
             let prepared = Rc::new(prepare());
             entry.facts.clone_from(facts);
             entry.extra = extra;
             entry.prepared = Rc::clone(&prepared);
-            entry.used = self.clock;
+            entry.used = stamp;
             entry.revision = UNRESOLVED;
+            self.record_use(index, stamp);
             return prepared;
         }
         self.misses += 1;
@@ -184,17 +214,17 @@ impl RowCache {
             facts: facts.clone(),
             extra,
             prepared: Rc::clone(&prepared),
-            used: self.clock,
+            used: stamp,
             revision: UNRESOLVED,
             clip: None,
         };
         self.entries.insert(index, entry);
+        self.record_use(index, stamp);
         self.peak = self.peak.max(self.entries.len());
         prepared
     }
 
-    /// The same, resolving a row's clip mark and walked size only when the clipboard or walk revision moved or the row is new.
-    /// A drop target's name budget comes as (plain, clipped), taken by whether the row's clip mark draws.
+    /// Reuse resolved marks and sizes by revision, with the drop target's (plain, clipped) budget chosen by whether its clip mark draws.
     pub fn get_or_prepare_marked(
         &mut self,
         index: usize,
@@ -209,9 +239,12 @@ impl RowCache {
                 drop.map(|(plain, clipped)| if entry.clip.is_some() { clipped } else { plain });
             if entry.revision == revision && entry.extra.drop == budget && entry.facts == *facts {
                 self.clock += 1;
-                entry.used = self.clock;
+                let stamp = self.clock;
+                entry.used = stamp;
+                let out = (Rc::clone(&entry.prepared), entry.extra, entry.clip);
                 self.hits += 1;
-                return (Rc::clone(&entry.prepared), entry.extra, entry.clip);
+                self.record_use(index, stamp);
+                return out;
             }
         }
         let (resolved, clip) = resolve();
@@ -234,7 +267,38 @@ impl RowCache {
         self.entries.is_empty()
     }
 
+    #[cfg(test)]
+    pub(crate) fn order_len(&self) -> usize {
+        self.order.len()
+    }
+
+    fn record_use(&mut self, index: usize, stamp: u64) {
+        let limit = order_limit(self.capacity);
+        if self.order.len() >= limit {
+            self.order.retain(|&(key, used)| {
+                self.entries
+                    .get(&key)
+                    .is_some_and(|entry| entry.used == used)
+            });
+        }
+        self.order.push_back((index, stamp));
+    }
+
     fn evict(&mut self) {
+        while let Some((index, used)) = self.order.pop_front() {
+            if self
+                .entries
+                .get(&index)
+                .is_some_and(|entry| entry.used == used)
+            {
+                self.entries.remove(&index);
+                return;
+            }
+        }
+        #[cfg(test)]
+        {
+            self.fallback_scans += 1;
+        }
         if let Some(oldest) = self
             .entries
             .iter()
@@ -247,138 +311,5 @@ impl RowCache {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use gpui::{font, px};
-
-    fn shaping(listing: usize) -> Shaping {
-        Shaping {
-            listing,
-            font: font("JetBrains Mono"),
-            body: px(14.),
-            caption: px(12.),
-            name_cells: 40,
-            scale: 1.,
-            ..Shaping::default()
-        }
-    }
-
-    fn prepared() -> Prepared {
-        Prepared::default()
-    }
-
-    fn facts(name: &str) -> RowFacts {
-        RowFacts {
-            name: name.into(),
-            size: 26,
-            mtime: 1_760_600_000,
-            mode: 0o100644,
-            icon: "text-plain".into(),
-            real_modes: true,
-            ..RowFacts::default()
-        }
-    }
-
-    #[test]
-    fn the_cache_stays_bounded_reuses_rows_and_drops_them_on_a_new_shaping() {
-        let mut cache = RowCache::default();
-        let row = facts("a.txt");
-        cache.begin(&shaping(1), 87);
-        for index in 0..10_000 {
-            cache.get_or_prepare(index, &row, prepared);
-            assert!(cache.len() <= 87);
-        }
-        assert_eq!((cache.misses, cache.hits, cache.peak), (10_000, 0, 87));
-        let kept = cache.get_or_prepare(9_999, &row, || panic!("a cached row was shaped again"));
-        assert!(Rc::ptr_eq(
-            &kept,
-            &cache.get_or_prepare(9_999, &row, prepared)
-        ));
-        assert_eq!(cache.hits, 2);
-        cache.begin(&shaping(1), 30);
-        assert_eq!(cache.len(), 30);
-        cache.get_or_prepare(9_999, &row, || {
-            panic!("the newest row was evicted before older ones")
-        });
-        cache.begin(&shaping(2), 30);
-        assert_eq!(cache.len(), 0);
-    }
-
-    #[test]
-    fn a_row_whose_facts_changed_in_the_same_listing_is_shaped_again_and_an_equal_copy_is_not() {
-        let mut cache = RowCache::default();
-        cache.begin(&shaping(1), 87);
-        let first = cache.get_or_prepare(0, &facts("a.txt"), prepared);
-        let fresh_copy = facts("a.txt");
-        let reused =
-            cache.get_or_prepare(0, &fresh_copy, || panic!("equal facts were shaped again"));
-        assert!(Rc::ptr_eq(&first, &reused));
-        let changes: [fn(&mut RowFacts); 7] = [
-            |row| row.size = 12_345_678,
-            |row| row.mtime += 60,
-            |row| row.mode = 0o100755,
-            |row| row.icon = "image-x-generic".into(),
-            |row| row.link = Some("target".into()),
-            |row| row.real_modes = false,
-            |row| row.dir = true,
-        ];
-        let mut last = reused;
-        for (step, change) in changes.iter().enumerate() {
-            let mut row = facts("a.txt");
-            change(&mut row);
-            let shaped = cache.get_or_prepare(0, &row, prepared);
-            assert!(
-                !Rc::ptr_eq(&last, &shaped),
-                "change {step} reused the row shaped from older facts"
-            );
-            assert!(Rc::ptr_eq(
-                &shaped,
-                &cache.get_or_prepare(0, &row, || panic!("change {step} shaped twice"))
-            ));
-            last = cache.get_or_prepare(0, &facts("a.txt"), prepared);
-        }
-        assert_eq!(cache.len(), 1, "a reshaped row took a second entry");
-        assert_eq!(
-            (cache.misses, cache.hits),
-            (1 + 2 * changes.len() as u64, 1 + changes.len() as u64)
-        );
-    }
-
-    #[test]
-    fn a_walked_size_or_a_clip_mark_reshapes_its_row_and_nothing_else() {
-        let mut cache = RowCache::default();
-        cache.begin(&shaping(1), 87);
-        let folder = RowFacts {
-            dir: true,
-            ..facts("Docs")
-        };
-        let first = cache.get_or_prepare_with(0, &folder, Extra::default(), prepared);
-        let walked = Extra {
-            walked: Some(Size {
-                bytes: 4_096,
-                partial: true,
-            }),
-            clipped: false,
-            drop: None,
-        };
-        let sized = cache.get_or_prepare_with(0, &folder, walked, prepared);
-        assert!(
-            !Rc::ptr_eq(&first, &sized),
-            "a folder kept its dot after its walk answered"
-        );
-        let clipped = Extra {
-            clipped: true,
-            ..walked
-        };
-        let narrowed = cache.get_or_prepare_with(0, &folder, clipped, prepared);
-        assert!(
-            !Rc::ptr_eq(&sized, &narrowed),
-            "a clip mark did not narrow the name"
-        );
-        let again = cache.get_or_prepare_with(0, &folder, clipped, || {
-            panic!("an equal row was shaped again")
-        });
-        assert!(Rc::ptr_eq(&narrowed, &again));
-        assert_eq!(cache.len(), 1);
-    }
-}
+#[path = "cache_tests.rs"]
+mod tests;
