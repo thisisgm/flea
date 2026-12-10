@@ -58,7 +58,7 @@ fn i50_query_platform_empty_commit_rejects_old_results(cx: &mut TestAppContext) 
         );
         assert_eq!(host.search.owner.session.query, "");
         assert_eq!(host.pane.swap.session.query, "");
-        assert_eq!(host.pane.swap.session.generation, 2);
+        assert_eq!(host.pane.swap.session.generation().raw(), 2);
     });
 }
 

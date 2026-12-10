@@ -201,7 +201,7 @@ impl Shell {
         }
         .into();
         context.has_folder_sort =
-            !host.pane.swap.session.open && host.nav.folders.borrow().has(base);
+            !host.pane.swap.session.open() && host.nav.folders.borrow().has(base);
     }
 }
 

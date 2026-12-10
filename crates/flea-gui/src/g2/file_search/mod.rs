@@ -205,8 +205,8 @@ impl Search {
     }
 
     /// The newest gen's first rows were drawn.
-    pub fn rows_drawn(&mut self, gen: usize, now: u64) {
-        self.session.rows_landed(gen as u64, now);
+    pub fn rows_drawn(&mut self, gen: u64, now: u64) {
+        self.session.rows_landed(gen, now);
     }
 
     /// The exit's folder landed: the drawn search state clears in the same turn as its rows.
@@ -265,14 +265,7 @@ impl Search {
 
     /// The pane's generation filter copy, derived from the one core session after every change.
     pub fn pane_session(&self) -> crate::pane::swap::Session {
-        let session = &self.session;
-        crate::pane::swap::Session {
-            open: session.mode != Mode::Off,
-            leaving: session.leaving,
-            generation: session.gen as usize,
-            opened_generation: session.opened_gen as usize,
-            query: session.query.clone(),
-        }
+        crate::pane::swap::Session::from_search(&self.session)
     }
 
     /// The strip's drawn words, translated once per change and never in paint.

@@ -64,7 +64,7 @@ pub(super) fn run(
     let owned = searching
         || host.filter.owner.up()
         || host.pane.state.search
-        || host.pane.swap.session.open
+        || host.pane.swap.session.open()
         || !host.pane.state.query.is_empty();
     let step = match event.action {
         // Focus.js:147-148: both sort keys go quiet while a search owns the header.

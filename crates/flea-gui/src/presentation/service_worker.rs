@@ -1,7 +1,7 @@
-use super::{launch_portal, log, portal, timed_out, State, SETTLE};
+use super::{launch_portal, log, portal, timed_out, ReportState, State, SETTLE};
 use crate::presentation::{
     face,
-    source::{Inputs, Sources, Stamps, INPUT_COUNT},
+    source::{Inputs, Sources, Stamps, INPUT_COUNT, REQUIRED_COUNT},
     wake::{self, Signal},
 };
 use async_channel::{Receiver, Sender};
@@ -16,7 +16,7 @@ pub(super) struct Worker {
     pub sources: Sources,
     pub seen: Stamps,
     pub inputs: Inputs,
-    pub reported: [Option<crate::presentation::source::Stamp>; INPUT_COUNT],
+    pub reported: [ReportState; INPUT_COUNT],
     pub retry: bool,
     pub appearance: Option<PortalAppearance>,
     pub portal: Option<portal::Worker>,
@@ -38,6 +38,44 @@ pub(super) fn watch_files(
 }
 
 impl Worker {
+    pub(super) fn read_inputs(
+        &mut self,
+        stamps: &Stamps,
+        report_required: impl FnOnce(std::io::Error),
+        mut report_optional: impl FnMut(&std::path::Path, std::io::Error),
+    ) -> Option<(Inputs, bool)> {
+        let required = match self.sources.read_required() {
+            Ok(inputs) => inputs,
+            Err(failure) => {
+                self.reported[..failure.at].fill(ReportState::Clean);
+                self.reported[failure.at]
+                    .fail(stamps[failure.at], || report_required(failure.error));
+                return None;
+            }
+        };
+        self.reported[..REQUIRED_COUNT].fill(ReportState::Clean);
+        let mut read = [false; INPUT_COUNT];
+        let optional = self.sources.read_optional(|at, path, error| {
+            read[at] = true;
+            self.reported[at].fail(stamps[at], || report_optional(path, error));
+        });
+        for (reported, failed) in self.reported[REQUIRED_COUNT..]
+            .iter_mut()
+            .zip(&read[REQUIRED_COUNT..])
+        {
+            if !failed {
+                *reported = ReportState::Clean;
+            }
+        }
+        Some((
+            Inputs {
+                required,
+                optional: optional.inputs,
+            },
+            optional.had_failure,
+        ))
+    }
+
     pub fn run(mut self, report_input_error: impl Fn(std::io::Error)) {
         let mut applied = self.appearance;
         // Catch changes before the watch armed and restat immediately after a race during settle.
@@ -78,27 +116,15 @@ impl Worker {
             self.seen = stamps;
             let patient = std::mem::take(&mut self.retry);
             let forced = std::mem::take(&mut resolve_again);
-            let mut failed = [None; INPUT_COUNT];
-            let changed = match self.sources.read(|at, path, error| {
-                failed[at] = Some(stamps[at]);
-                if failed[at] != self.reported[at] {
-                    log("input", format_args!("{}: {error}", path.display()));
-                    self.reported[at] = failed[at];
-                }
-            }) {
-                Ok(changed) => {
-                    self.reported = failed;
-                    changed
-                }
-                Err(error) => {
-                    report_input_error(error);
+            let (changed, optional_failed) =
+                match self.read_inputs(&stamps, &report_input_error, |path, error| {
+                    log("input", format_args!("{}: {error}", path.display()))
+                }) {
+                    Some(read) => read,
                     // The patient retry can use the previous font inputs if reading failed.
-                    if !patient {
-                        continue;
-                    }
-                    self.inputs.clone()
-                }
-            };
+                    None if patient => (self.inputs.clone(), false),
+                    None => continue,
+                };
             if changed == self.inputs && !patient && !forced && self.appearance == applied {
                 continue;
             }
@@ -135,7 +161,7 @@ impl Worker {
                     continue;
                 }
                 // An unreadable file can keep the last palette while independent inputs update.
-                if failed.iter().any(Option::is_some) {
+                if optional_failed {
                     snapshot.theme = crate::palette::Theme {
                         glass: snapshot.theme.glass,
                         ..state.current.theme

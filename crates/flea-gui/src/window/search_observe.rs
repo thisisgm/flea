@@ -4,7 +4,7 @@ use crate::{
         presented::{Scene, Shown},
         Search,
     },
-    pane::presentation::Content,
+    pane::{presentation::Content, swap::Generation},
     state::Shell,
     window::pane::PaneHost,
 };
@@ -46,7 +46,7 @@ impl crate::ipc::Adapter for QueryReader<'_> {
 /// Metadata captured by the List's own paint, released after paint without reentering its owner.
 pub(crate) struct Draw {
     pub side: usize,
-    pub generation: usize,
+    pub generation: Generation,
     pub listing: usize,
     pub clock: crate::pane::clock::Clock,
     pub shell: gpui::WeakEntity<Shell>,
@@ -54,7 +54,7 @@ pub(crate) struct Draw {
 
 impl Draw {
     pub fn painted(&self, rows: &[crate::list::Shown], cx: &mut gpui::App) {
-        if self.generation == 0 || !rows.iter().any(|row| row.prepared.is_some()) {
+        if self.generation == Generation::ZERO || !rows.iter().any(|row| row.prepared.is_some()) {
             return;
         }
         let (side, generation, listing) = (self.side, self.generation, self.listing);
@@ -69,7 +69,7 @@ impl Draw {
                     return;
                 }
                 let before = host.search.owner.session.stamps.first_rows_at;
-                host.search.owner.rows_drawn(generation, at);
+                host.search.owner.rows_drawn(generation.raw(), at);
                 if before != host.search.owner.session.stamps.first_rows_at {
                     cx.notify();
                 }
@@ -84,8 +84,8 @@ impl PaneHost {
         let stamps = self.search.owner.session.stamps;
         (self.search.owner.active()
             && stamps.gen != 0
-            && self.search.rows_generation as u64 == stamps.gen
-            && self.pane.swap.session.generation as u64 == stamps.gen)
+            && self.search.rows_generation.raw() == stamps.gen
+            && self.pane.swap.session.generation().raw() == stamps.gen)
             .then_some((stamps.gen, stamps.settled_at != 0))
     }
 }

@@ -1,6 +1,6 @@
 use super::{
     portal,
-    source::{Sources, INPUT_COUNT},
+    source::{Sources, Stamp, INPUT_COUNT},
     wake::Signal,
     Snapshot,
 };
@@ -98,6 +98,23 @@ fn log(what: &str, error: impl std::fmt::Display) {
     eprintln!("flea-gui: presentation {what}: {error}");
 }
 
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+enum ReportState {
+    #[default]
+    Clean,
+    // The slot identifies the path, even if stat could not give it a stamp.
+    Reported(Stamp),
+}
+
+impl ReportState {
+    fn fail(&mut self, stamp: Stamp, emit: impl FnOnce()) {
+        let previous = std::mem::replace(self, Self::Reported(stamp));
+        if previous != *self {
+            emit();
+        }
+    }
+}
+
 fn timed_out(probe: &Option<std::io::Error>) -> bool {
     probe
         .as_ref()
@@ -139,10 +156,9 @@ impl Service {
     ) -> (Self, Snapshot) {
         let seen = sources.stamps();
         let (inputs, failures) = sources.read_for_launch();
-        let mut reported = [None; INPUT_COUNT];
+        let mut reported = [ReportState::Clean; INPUT_COUNT];
         for (at, failure) in failures {
-            log("input", failure);
-            reported[at] = Some(seen[at]);
+            reported[at].fail(seen[at], || log("input", failure));
         }
         let (stop, stopping) = async_channel::unbounded();
         let omarchy = sources.omarchy_dir();
@@ -234,6 +250,10 @@ impl Service {
 #[cfg(test)]
 #[path = "service_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "service_report_tests.rs"]
+mod report_tests;
 
 #[path = "service_worker.rs"]
 mod worker;

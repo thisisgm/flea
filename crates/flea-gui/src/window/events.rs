@@ -14,6 +14,8 @@ mod ipc;
 mod quit;
 #[path = "events_routes.rs"]
 mod routes;
+#[path = "events_session.rs"]
+mod session;
 #[path = "events_slow.rs"]
 mod slow;
 // Only the status tests read the sentence directly; the window reads it through slow_line.
@@ -167,35 +169,7 @@ impl Shell {
         let event = match event {
             BackendEvent::Plugins(_) => unreachable!("plugins handled above"),
             BackendEvent::Session { generation, reply } => {
-                if host.search_reply_dropped(generation, &reply, &self.locale) {
-                    return;
-                }
-                match host
-                    .pane
-                    .receive_session(reply, generation, host.pane.now())
-                {
-                    Ok(true) => {
-                        host.search.rows_generation = generation;
-                        host.changed(&self.locale);
-                        self.surfaces[side].filesystem.enter(&host.path);
-                        let name = self.locale.catalog.tr("places.row.recent");
-                        self.path_labels[side] = super::recent::path_label(host, &name);
-                        self.seam.rows(&host.pane);
-                        self.settle_dual(window, cx);
-                        cx.notify();
-                    }
-                    Ok(false) => {}
-                    Err(key) => host.record_error(
-                        Failure {
-                            key: "window.backend_protocol",
-                            detail: self.locale.catalog.tr(&key),
-                        },
-                        &self.locale,
-                    ),
-                }
-                self.opener_archive_ready(side, window, cx);
-                self.ipc_listing_answered(side, window, cx);
-                self.search_rows_landed(side, window, cx);
+                self.receive_search_session(side, generation, reply, window, cx);
                 return;
             }
             event => event,

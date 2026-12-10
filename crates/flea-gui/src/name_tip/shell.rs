@@ -46,7 +46,7 @@ impl Shell {
                     Rc::as_ptr(&host.list) as usize,
                     view == View::Dual && side != self.focus_side,
                 ) {
-                    candidate.epoch = host.pane.swap.session.generation;
+                    candidate.epoch = host.pane.swap.session.generation().raw() as usize;
                     return Some(candidate);
                 }
             }
@@ -73,7 +73,7 @@ impl Shell {
                     right,
                     Rc::as_ptr(paint) as usize,
                 ) {
-                    candidate.epoch = host.pane.swap.session.generation;
+                    candidate.epoch = host.pane.swap.session.generation().raw() as usize;
                     return Some(candidate);
                 }
             }
