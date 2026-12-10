@@ -1,12 +1,30 @@
 //! Crumb Element rendering; shaping and palette ownership stay in paint.
+use super::accessibility::Frame as Accessible;
 use super::*;
 
 impl Element for CrumbElement {
     type RequestLayoutState = ();
-    type PrepaintState = (Hitbox, Ink, bool);
+    type PrepaintState = (Hitbox, Ink, bool, Accessible);
 
     fn id(&self) -> Option<ElementId> {
-        None
+        self.a11y_visible
+            .then(|| ("breadcrumbs", self.place.slot()).into())
+    }
+
+    fn a11y_role(&self) -> Option<gpui::Role> {
+        self.a11y_visible.then_some(gpui::Role::Navigation)
+    }
+
+    fn write_a11y_info(&self, node: &mut gpui::accesskit::Node) {
+        node.set_label("Path");
+    }
+
+    fn a11y_synthetic_children(
+        &mut self,
+        (_, _, _, accessible): &mut Self::PrepaintState,
+        builder: &mut gpui::A11ySubtreeBuilder,
+    ) {
+        accessible.children(builder);
     }
     fn source_location(&self) -> Option<&'static core::panic::Location<'static>> {
         None
@@ -19,11 +37,7 @@ impl Element for CrumbElement {
         window: &mut Window,
         cx: &mut App,
     ) -> (LayoutId, ()) {
-        let style = Style {
-            size: size(relative(1.).into(), relative(1.).into()),
-            ..Style::default()
-        };
-        (window.request_layout(style, None, cx), ())
+        (crate::accessibility::fill_layout(window, cx), ())
     }
 
     fn prepaint(
@@ -34,7 +48,7 @@ impl Element for CrumbElement {
         _: &mut (),
         window: &mut Window,
         cx: &mut App,
-    ) -> (Hitbox, Ink, bool) {
+    ) -> (Hitbox, Ink, bool, Accessible) {
         let theme = crate::window::glass::producers::chrome_theme(window, cx);
         let slot = self.place.slot();
         let paint = self.view.read(cx).paint.clone();
@@ -50,6 +64,7 @@ impl Element for CrumbElement {
                 window.insert_hitbox(bounds, HitboxBehavior::Normal),
                 ink,
                 false,
+                Accessible::empty(bounds, window),
             );
         }
         let advance = paint.advance(Size::Caption, window);
@@ -93,6 +108,7 @@ impl Element for CrumbElement {
             window.insert_hitbox(bounds, HitboxBehavior::Normal),
             ink,
             focused,
+            self.accessible_frame(bounds, pad, window, cx),
         )
     }
 
@@ -102,10 +118,11 @@ impl Element for CrumbElement {
         _: Option<&InspectorElementId>,
         bounds: Bounds<Pixels>,
         _: &mut (),
-        (hitbox, ink, focused): &mut (Hitbox, Ink, bool),
+        (hitbox, ink, focused, accessible): &mut Self::PrepaintState,
         window: &mut Window,
         cx: &mut App,
     ) {
+        accessible.actions(self.view.downgrade(), window);
         let view = self.view.read(cx);
         if self.place == Place::Chrome && view.inputs.dual {
             return;

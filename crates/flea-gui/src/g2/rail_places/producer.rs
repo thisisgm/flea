@@ -304,7 +304,17 @@ impl Producer {
     }
 
     pub(crate) fn entry(&self, index: usize) -> Option<RailEntry> {
-        self.entries().into_iter().nth(index)
+        self.entry_at(index).cloned()
+    }
+
+    pub(crate) fn entry_at(&self, mut index: usize) -> Option<&RailEntry> {
+        for section in &self.sections {
+            if index < section.rows.len() {
+                return section.rows.get(index);
+            }
+            index -= section.rows.len();
+        }
+        None
     }
 
     pub(crate) fn row_at(&self, position: gpui::Point<gpui::Pixels>) -> Option<usize> {

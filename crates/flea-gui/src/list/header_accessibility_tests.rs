@@ -1,0 +1,75 @@
+use super::*;
+use crate::{
+    list::Typeface,
+    window::dispatch::test_shell::{land, open_root},
+};
+use flea::protocol::RowFacts;
+use gpui::TestAppContext;
+
+#[gpui::test]
+fn header_accessibility_exposes_visible_sort_buttons_and_the_current_direction(
+    cx: &mut TestAppContext,
+) {
+    let (shell, cx) = open_root(cx, "default");
+    land(
+        &shell,
+        cx,
+        "/files",
+        vec![RowFacts {
+            name: "one".into(),
+            ..Default::default()
+        }],
+        1,
+    );
+    shell.read_with(cx, |shell, _| {
+        let host = shell.panes[0].as_ref().unwrap();
+        let element = HeaderElement::new(host.list.clone());
+        assert!(element.id().is_some());
+        assert_eq!(element.a11y_role(), Some(Role::Group));
+        let state = host.list.borrow();
+        let frame = HeaderFrame {
+            palette: Palette::inherited(&gpui::TextStyle::default(), Theme::default()),
+            hair: Hsla::default(),
+            metrics: Metrics::for_typeface(&Typeface::omarchy_default()),
+            layout: state.header.drawn.layout,
+            line: None,
+        };
+        let mut view = ListView {
+            words: state.view.words.clone(),
+            order: Order {
+                key: "size",
+                desc: true,
+            },
+            ..ListView::default()
+        };
+        let shown: Vec<_> = columns(&frame, &view, true).collect();
+        assert_eq!(
+            shown.iter().map(|(key, _, _)| *key).collect::<Vec<_>>(),
+            ["name", "size", "mtime"]
+        );
+        let size = &shown[1].1;
+        assert_eq!(size.role(), Role::Button);
+        assert_eq!(size.label(), Some(view.words.size.as_str()));
+        assert_eq!(size.sort_direction(), Some(SortDirection::Descending));
+        assert_eq!(shown[0].1.sort_direction(), None);
+        assert!(shown
+            .iter()
+            .all(|(_, node, _)| node.supports_action(Action::Click)));
+        view.order.desc = false;
+        let size = columns(&frame, &view, true).nth(1).unwrap().1;
+        assert_eq!(size.sort_direction(), Some(SortDirection::Ascending));
+        view.searching = true;
+        assert!(columns(&frame, &view, true)
+            .all(|(_, node, _)| node.is_disabled() && !node.supports_action(Action::Click)));
+    });
+
+    cx.update(|window, cx| {
+        shell.update(cx, |shell, cx| {
+            let prior = shell.panes[0].as_ref().unwrap().nav.order;
+            shell.header_a11y_sort(0, "kind", window, cx);
+            assert_eq!(shell.panes[0].as_ref().unwrap().nav.order, prior);
+            shell.header_a11y_sort(0, "size", window, cx);
+            assert_eq!(shell.panes[0].as_ref().unwrap().nav.order.key, "size");
+        })
+    });
+}
