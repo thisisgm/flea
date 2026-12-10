@@ -277,9 +277,9 @@ impl Watches {
         let mut change = Change::None;
         // The Linux inotify header is four native-endian 32-bit fields, followed by a padded name.
         while let Some((header, tail)) = input.split_first_chunk::<INOTIFY_HEADER_BYTES>() {
-            let wd = i32::from_ne_bytes(header[0..4].try_into().unwrap());
-            let mask = u32::from_ne_bytes(header[4..8].try_into().unwrap());
-            let len = u32::from_ne_bytes(header[12..16].try_into().unwrap()) as usize;
+            let wd = i32::from_ne_bytes([header[0], header[1], header[2], header[3]]);
+            let mask = u32::from_ne_bytes([header[4], header[5], header[6], header[7]]);
+            let len = u32::from_ne_bytes([header[12], header[13], header[14], header[15]]) as usize;
             let (name, rest) = tail
                 .split_at_checked(len)
                 .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "short inotify event"))?;
