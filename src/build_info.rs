@@ -88,28 +88,25 @@ const fn resolve_metadata<'a>(
             if !same_bytes(base, pkg_version.as_bytes()) {
                 return Err(StampError::VersionBase);
             }
-            (version, Some(channel))
+            (version, channel)
         }
-        None => (pkg_version, Some(ReleaseChannel::Stable)),
+        None => (pkg_version, ReleaseChannel::Stable),
     };
     let channel = match channel_env {
         Some(channel) => {
             let Some(channel) = parse_channel(channel) else {
                 return Err(StampError::ChannelSyntax);
             };
-            if matches!(
+            if !matches!(
                 (stamped_channel, channel),
-                (Some(ReleaseChannel::Stable), ReleaseChannel::Nightly)
-                    | (Some(ReleaseChannel::Nightly), ReleaseChannel::Stable)
+                (ReleaseChannel::Stable, ReleaseChannel::Stable)
+                    | (ReleaseChannel::Nightly, ReleaseChannel::Nightly)
             ) {
                 return Err(StampError::ChannelMismatch);
             }
             channel
         }
-        None => match stamped_channel {
-            Some(channel) => channel,
-            None => ReleaseChannel::Stable,
-        },
+        None => stamped_channel,
     };
     if let Some(sha) = sha_env {
         if !is_valid_sha(sha) {
