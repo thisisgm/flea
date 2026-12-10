@@ -259,7 +259,7 @@ impl Render for EmptyHero {
             .copied()
             .unwrap_or_default();
         let palette = Palette::inherited(&window.text_style(), theme);
-        let ink = Ink::interim(&palette);
+        let ink = Ink::interim(&palette.text_inks(window, cx));
         // Show Omi in empty folders unticked draws no mark at all; the headline alone stays centred.
         let omi = self.look.omi;
         self.omi.show(

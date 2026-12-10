@@ -43,7 +43,9 @@ impl Render for SelectionPreview {
             .try_global::<crate::palette::Theme>()
             .copied()
             .unwrap_or_default();
-        let roles = crate::list::Palette::inherited(&window.text_style(), theme);
+        let roles =
+            crate::list::Palette::inherited(&window.text_style(), theme).text_inks(window, cx);
+        self.sync_document_inks(theme, roles.muted, window, cx);
         let loading = self.loading();
         let due = self.reveal(cx);
         self.loading_mark.show(

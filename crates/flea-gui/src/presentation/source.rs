@@ -176,7 +176,7 @@ impl Sources {
         let (mut theme, parsed) =
             Theme::from_desktop_palette(&palette, omarchy || input[OMARCHY_COLOURS].is_some());
         theme.glass = crate::window::glass::Inputs::resolve(
-            text(OMARCHY_COLOURS),
+            &palette.text,
             text(THEME_SHELL),
             text(USER_SHELL),
             input[OPAQUE].is_some(),

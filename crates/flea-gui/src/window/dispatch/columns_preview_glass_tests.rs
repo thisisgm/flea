@@ -7,7 +7,7 @@ use crate::{
 use gpui::WindowBackgroundAppearance;
 
 #[gpui::test]
-fn columns_preview_and_archive_paint_hidden_names_on_glass(cx: &mut TestAppContext) {
+fn glass_p1_columns_preview_and_archive_paint_lifted_names(cx: &mut TestAppContext) {
     let (shell, cx) = host::open(cx, "/files");
     let colors = r##"
 mode = "light"
@@ -39,9 +39,15 @@ foreground = "#4c4f69"
     );
     host::pump(cx);
 
-    for (appearance, expected) in [
-        (WindowBackgroundAppearance::Transparent, glass_ink),
-        (WindowBackgroundAppearance::Opaque, solid_ink),
+    let glass_muted = theme.glass.chrome_inks.expect("glass roles")[2];
+    assert_ne!(theme.muted, glass_muted);
+    for (appearance, expected, ordinary) in [
+        (
+            WindowBackgroundAppearance::Transparent,
+            glass_ink,
+            glass_muted,
+        ),
+        (WindowBackgroundAppearance::Opaque, solid_ink, theme.muted),
     ] {
         let (entries, name) = cx.update(|window, cx| {
             glass::mount(window, appearance, cx);
@@ -50,7 +56,7 @@ foreground = "#4c4f69"
         });
         assert_eq!(
             (name, entries.as_slice()),
-            (Some(expected), [expected, theme.muted].as_slice())
+            (Some(expected), [expected, ordinary].as_slice())
         );
     }
 }

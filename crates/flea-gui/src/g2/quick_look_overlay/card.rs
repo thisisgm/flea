@@ -64,18 +64,7 @@ impl Render for QuickLook {
             self.subject = self.closing.take();
         }
         self.observe_frames(window, cx);
-        let theme = cx
-            .try_global::<crate::palette::Theme>()
-            .copied()
-            .unwrap_or_default();
-        let mut look = self.look(&window.text_style(), theme);
-        if self.look.is_none() {
-            let palette = crate::list::Palette::inherited(&window.text_style(), theme);
-            look = look.with_frames(crate::presentation::frames::Frames::from_palette(
-                &palette,
-                crate::compositor::corner(cx),
-            ));
-        }
+        let look = self.window_look(window, cx);
         let mut card = self.card(window.viewport_size());
         card.origin.y += px(motion.rise);
         match self.viewport(card, window) {
@@ -209,6 +198,8 @@ impl QuickLook {
                 None => Cow::Borrowed(&subject.body),
             },
         };
+        let framed = shown.framed(cx);
+        let look = &look.on_ground(framed, window, cx);
         let mut surface = div()
             .id("pv1-card")
             .debug_selector(|| "pv1-card".into())
@@ -226,7 +217,7 @@ impl QuickLook {
                     observed.surface = Some(bounds);
                 },
             ));
-        surface = if shown.framed(cx) {
+        surface = if framed {
             surface
                 .bg(look.surface)
                 .border_1()

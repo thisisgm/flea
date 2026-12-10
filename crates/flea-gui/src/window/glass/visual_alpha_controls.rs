@@ -99,7 +99,9 @@ fn glass_visual_secondary_inks_hold_over_selected_dark_and_bright_backdrops() {
                 for wash in [
                     core.colors.foreground.alpha(0.),
                     core.colors.accent.alpha(crate::list::CURSOR_WASH as f64),
-                    core.colors.foreground.alpha(crate::list::MARK_FILL as f64),
+                    core.colors
+                        .foreground
+                        .alpha(f64::from(crate::window::glass::MARKED_WASH)),
                 ] {
                     let ground = wash.over(ground).quantized();
                     assert!(

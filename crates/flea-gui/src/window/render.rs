@@ -93,6 +93,7 @@ impl Render for Shell {
             )
         });
         let palette = Palette::inherited(&window.text_style(), theme);
+        let loading_ink = palette.text_inks(window, cx).muted;
         let drawn = [self.mark_drawn(0), self.mark_drawn(1)];
         for (side, &drawn) in drawn.iter().enumerate() {
             let Some(host) = &self.panes[side] else {
@@ -281,6 +282,8 @@ impl Render for Shell {
                     })
                     .children(state_view)
                     .when(drawn[side], |div| {
+                        #[cfg(test)]
+                        super::load_delay_tests::record_loading_ink(loading_ink);
                         div.child(
                             gpui::div()
                                 .absolute()
@@ -296,7 +299,7 @@ impl Render for Shell {
                                         .font_family(
                                             host.list.borrow().typeface.font.family.clone(),
                                         )
-                                        .text_color(palette.muted)
+                                        .text_color(loading_ink)
                                         .child(host.state_text.message.clone()),
                                     &host.list.borrow().typeface,
                                     window,

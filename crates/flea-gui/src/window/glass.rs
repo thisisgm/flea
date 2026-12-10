@@ -14,6 +14,8 @@ mod samples;
 
 // WCAG body text contrast ratio.
 const TEXT_CONTRAST: f64 = 4.5;
+pub(crate) const MARKED_WASH: f32 = 0.12;
+const INK_COUNT: usize = 21;
 pub(crate) const HIDDEN_NAME_SLOT: usize = 12;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -23,7 +25,7 @@ pub struct Inputs {
     pub pins_opaque: bool,
     pub wanted_alpha: u8,
     pub wanted_list_alpha: u8,
-    pub chrome_inks: Option<[gpui::Hsla; 13]>,
+    pub chrome_inks: Option<[gpui::Hsla; INK_COUNT]>,
 }
 
 impl Default for Inputs {
@@ -57,10 +59,10 @@ thread_local! {
 }
 
 // The automatic Glassy alpha: the lowest that keeps body text at WCAG contrast over the material.
-fn floor(material: &Material) -> u8 {
+fn floor(material: &Material, washes: &[flea::theme::Color]) -> u8 {
     #[cfg(test)]
     let started = std::time::Instant::now();
-    let alpha = material.floor(TEXT_CONTRAST);
+    let alpha = material.floor_over_washes(TEXT_CONTRAST, washes);
     #[cfg(test)]
     FLOOR_SEARCHES.with_borrow_mut(|searches| searches.push(started.elapsed()));
     alpha
@@ -79,9 +81,10 @@ impl Inputs {
         let automatic = user.is_none() && theme.is_none();
         let core = flea::theme::Theme::resolve(colors, "", "", None, "monospace");
         let material = Material::from_colors(&core.colors, true);
+        let washes = recipe::row_washes(&core.colors);
         let alpha = user.unwrap_or_else(|| match mode {
             Mode::Opaque => 255,
-            Mode::Glassy => theme.unwrap_or_else(|| floor(&material)),
+            Mode::Glassy => theme.unwrap_or_else(|| floor(&material, &washes)),
             Mode::Transparent => theme.unwrap_or(255),
         });
         let list_alpha = alpha;
@@ -92,7 +95,7 @@ impl Inputs {
             wanted_alpha: alpha,
             wanted_list_alpha: list_alpha,
             chrome_inks: (automatic && mode == Mode::Glassy)
-                .then(|| recipe::inks(&core.colors, alpha)),
+                .then(|| recipe::inks(&core.colors, alpha, &washes, Theme::from_text(colors))),
         }
     }
 

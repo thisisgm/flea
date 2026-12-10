@@ -66,7 +66,7 @@ impl ListElement {
                         Some(if self.states.other_pane && !focused {
                             palette.foreground.opacity(GREY_CURSOR)
                         } else {
-                            palette.marked
+                            crate::window::glass::producers::marked_wash(palette.marked, window, cx)
                         })
                     } else if s.hover_lit {
                         Some(palette.foreground.opacity(HOVER))

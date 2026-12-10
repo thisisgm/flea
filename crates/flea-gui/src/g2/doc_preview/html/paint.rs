@@ -167,3 +167,20 @@ impl Render for HtmlView {
             .children(source.map(|code| div().absolute().inset_0().child(code)))
     }
 }
+
+impl HtmlView {
+    pub(crate) fn set_source_inks(
+        &mut self,
+        palette: super::super::code::Palette,
+        cx: &mut gpui::Context<Self>,
+    ) {
+        self.parts.palette = palette;
+        if let Some(source) = &self.source {
+            source.update(cx, |view, cx| {
+                view.palette = palette;
+                cx.notify();
+            });
+        }
+        cx.notify();
+    }
+}
