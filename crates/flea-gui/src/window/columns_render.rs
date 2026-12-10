@@ -1,8 +1,7 @@
 //! Compose the committed track Elements and the shared empty and refusal producers inside each track's clip.
-use super::Columns;
 #[path = "columns_render/census.rs"]
 mod census;
-use render_tile::{loading_tile, tile};
+use render_tile::{loading_tile, sync_tile, tile};
 #[path = "columns_render/render_tile.rs"]
 mod render_tile;
 #[path = "columns_render/rest.rs"]
@@ -11,7 +10,7 @@ use crate::{
     columns::{element::TrackElement, geometry::Slot, paint::Focus, TrackRows, TrackState},
     state::Shell,
 };
-use gpui::{div, prelude::*, px, AnyElement, AppContext, Context, IntoElement};
+use gpui::{div, prelude::*, px, AnyElement, Context, IntoElement};
 use std::rc::Rc;
 
 impl Shell {
@@ -178,6 +177,17 @@ impl Shell {
                     .with_filter(host.filter.shown.clone())
                     .with_location(host.pane.state.search)
                     .with_query(Rc::clone(&query));
+            }
+            if window.is_a11y_active()
+                && matches!(view.rows, TrackRows::Listing | TrackRows::Peek(_))
+            {
+                let label = if view.slot == Slot::Active {
+                    self.locale.catalog.tr("settings.choice.view_columns")
+                } else {
+                    crate::row::shown_name(&view.path).into_owned()
+                };
+                element = element
+                    .with_accessibility(crate::accessibility::PaneOwner::new(side, cx), label);
             }
             let mut track = div()
                 .absolute()
@@ -355,50 +365,4 @@ impl Shell {
                 .into_any_element(),
         )
     }
-}
-
-fn sync_tile(
-    columns: &mut Columns,
-    view: &crate::columns::TrackView,
-    revision: u64,
-    catalog: &flea::i18n::I18n,
-    cx: &mut Context<Shell>,
-) {
-    let at = view.slot.index();
-    let key = (view.path.clone(), view.state, revision);
-    if columns.shown[at].as_ref() == Some(&key) {
-        return;
-    }
-    if let Some(hero) = &columns.heroes[at] {
-        hero.update(cx, |hero, cx| hero.hide(cx));
-    }
-    if view.state == TrackState::Empty {
-        let hero = columns.heroes[at].get_or_insert_with(|| {
-            cx.new(|cx| {
-                let mut hero = crate::g2::status_feedback::hero::EmptyHero::new(catalog, cx);
-                hero.set_overlaid();
-                hero
-            })
-        });
-        hero.update(cx, |hero, cx| {
-            hero.translated(catalog);
-            hero.show(columns.area.hero_settled.as_deref() != Some(&view.path), cx);
-        });
-    } else if let TrackState::Locked(mode) = view.state {
-        let notice = columns.notices[at].get_or_insert_with(|| {
-            cx.new(|_| crate::g2::status_feedback::state::StateMessage::new())
-        });
-        notice.update(cx, |notice, cx| {
-            notice.set(
-                Some(crate::g2::status_feedback::state::Facts::failed(
-                    "scan",
-                    "Permission denied",
-                    mode,
-                    catalog,
-                )),
-                cx,
-            )
-        });
-    }
-    columns.shown[at] = Some(key);
 }

@@ -4,7 +4,6 @@ use crate::{
     accessibility::{set_active_descendant, Viewport},
     list::RowState,
     state::Shell,
-    window::{dispatch::Order, input::ActionEvent},
 };
 use gpui::{
     accesskit::{Action, AriaCurrent, Node},
@@ -148,23 +147,7 @@ impl Shell {
         {
             return;
         }
-        host.pane.cursor = target.index;
-        host.input.selection.only(&mut host.selected, target.index);
-        host.input.pulled = None;
-        host.nav.landed = None;
-        let reveal = host.search.owner.session.reveals_on_activate();
-        self.focus_pane(side, cx);
-        window.focus(&self.focus, cx);
-        if reveal {
-            self.search_action("reveal", window, cx);
-        } else {
-            self.dispatch(
-                Order::Action(ActionEvent::bare("open", flea::keys::Context::Listing)),
-                window,
-                cx,
-            );
-        }
-        cx.notify();
+        self.open_accessible_listing_row(side, target.index, window, cx);
     }
 }
 

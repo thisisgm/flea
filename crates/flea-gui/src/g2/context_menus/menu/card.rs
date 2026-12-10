@@ -1,7 +1,11 @@
 //! Retained card geometry, scrolling and row hit testing.
 use super::{rows, Built, Entry, Rect};
+use std::sync::atomic::{AtomicU64, Ordering};
+
+static NEXT_CARD_ID: AtomicU64 = AtomicU64::new(1);
 
 pub struct Card {
+    pub(in crate::g2::context_menus) access_id: u64,
     pub entries: Vec<Entry>,
     pub built: Built,
     pub frame: Rect,
@@ -26,6 +30,7 @@ impl Card {
     ) -> Self {
         let full_h = frame.h as i32 - 2 * built.metrics.pad;
         let mut card = Self {
+            access_id: NEXT_CARD_ID.fetch_add(1, Ordering::Relaxed),
             entries,
             built,
             view_h: full_h,

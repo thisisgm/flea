@@ -37,7 +37,8 @@ pub(crate) fn layer(shell: &Entity<Shell>, window: &Window, cx: &mut App) -> Opt
                 },
             )
     });
-    let element = MenuElement::new(state.menu.menu.clone(), px(state.corner));
+    let element = MenuElement::new(state.menu.menu.clone(), px(state.corner))
+        .with_accessibility(shell.downgrade());
     if !state.menu_opened() && state.menu.presentation.at.is_none() {
         // A closing card still fades out, but the listing under it takes the pointer at once.
         let closing = state.menu.menu.borrow().visible().then_some(element);
@@ -267,7 +268,20 @@ impl Shell {
     fn menu_click(&mut self, event: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         if event.button == MouseButton::Right || self.menu.presentation.at.is_some() {
             self.retire_menu(window, cx);
-        } else if let Some(side) = self
+        } else {
+            self.menu_click_at(event.position.x.into(), event.position.y.into(), window, cx);
+        }
+        cx.stop_propagation();
+    }
+
+    pub(super) fn menu_click_at(
+        &mut self,
+        x: f32,
+        y: f32,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(side) = self
             .menu
             .captured
             .as_ref()
@@ -281,8 +295,8 @@ impl Shell {
                 .borrow();
             let live = self.menu_entries();
             let outcome = self.menu.menu.borrow_mut().click(
-                event.position.x.into(),
-                event.position.y.into(),
+                x,
+                y,
                 Some(&live),
                 &self.menu_identity(),
                 &self.menu_env(&list.typeface),
@@ -291,7 +305,6 @@ impl Shell {
             drop(list);
             self.menu_outcome(outcome, window, cx);
         }
-        cx.stop_propagation();
     }
 
     fn menu_hover(&mut self, event: &MouseMoveEvent, window: &mut Window, cx: &mut Context<Self>) {

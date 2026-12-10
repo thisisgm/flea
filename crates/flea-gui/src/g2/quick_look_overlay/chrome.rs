@@ -1,6 +1,6 @@
 //! A mounted view's 27 px bar: the row's mark, the name and its tail, the pager and its counter, the view words, the tools and close.
 use super::{
-    bar::{bar_mark, click, name_parts, press, ring_slot, Name},
+    bar::{accessible_control, bar_mark, click, name_parts, press, ring_slot, Name},
     doc::{Chrome, StripItem},
     glyph::Glyph,
     look::{self, Look},
@@ -27,7 +27,7 @@ fn strip_slot(
         .relative()
         .flex_none()
         .child(ring_slot(
-            item.glyph,
+            (item.glyph, Some(&item.label)),
             hit,
             look::SLOT_H,
             ring,
@@ -83,7 +83,16 @@ fn word(
                 .rounded(look.control_corner / 2.),
         );
     }
-    word.into_any_element()
+    accessible_control(
+        word,
+        Some(hit),
+        text.to_owned(),
+        state.focused == Some(hit),
+        state,
+        cx,
+    )
+    .aria_selected(on)
+    .into_any_element()
 }
 
 /// The bar over a mounted view; a page kind's bar is filled, as the pane under it is bare.
@@ -102,7 +111,7 @@ pub fn bar(
         tail: chrome.tail.as_deref().map(|tail| (tail, look.muted)),
     };
     let mut row = div()
-        .id("pv1-bar")
+        .id(("pv1-bar", state.chrome_generation as usize))
         .debug_selector(|| "pv1-bar".into())
         .h(px(look::BAR))
         .flex_none()
@@ -170,7 +179,7 @@ pub fn bar(
     if !closed {
         let ring = chrome.close_focused || state.focused == Some(Hit::Close);
         group = group.child(ring_slot(
-            Glyph::Close,
+            (Glyph::Close, None),
             Some(Hit::Close),
             look::SLOT_H,
             ring,

@@ -42,6 +42,14 @@ impl PaneHost {
             input.focused,
             input.drop,
         );
+        let content = if window.is_a11y_active() {
+            content.with_accessibility(
+                crate::accessibility::PaneOwner::new(side, cx),
+                input.locale.catalog.tr("settings.choice.view_grid"),
+            )
+        } else {
+            content
+        };
         let palette = *input.palette;
         let scroller = crate::input::grid_surface(cx.entity(), side, move |shell, bounds| {
             let host = shell.panes[side].as_mut()?;

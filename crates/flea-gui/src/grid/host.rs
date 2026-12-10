@@ -6,7 +6,7 @@ use super::{
 };
 use crate::{backend::Failure, pane::Pane, window::pane::PaneHost};
 use flea::jsondoc::Json;
-use gpui::{font, AnyElement, IntoElement};
+use gpui::font;
 use std::{cell::RefCell, rc::Rc};
 
 #[path = "anchor.rs"]
@@ -285,7 +285,7 @@ impl PaneHost {
         renaming: Option<usize>,
         focused: bool,
         dropping: Option<(usize, super::element::DropKind)>,
-    ) -> AnyElement {
+    ) -> GridElement {
         self.grid_ready(size, data, locale);
         let grid = self.grid.as_mut().expect("a Grid host");
         grid.overlay.renaming = renaming;
@@ -328,7 +328,7 @@ impl PaneHost {
         }
         focus.selected.sort_unstable();
         focus.grey = !focused;
-        let element = GridElement::new(
+        GridElement::new(
             Rc::clone(
                 grid.next_view
                     .as_ref()
@@ -344,8 +344,6 @@ impl PaneHost {
             grid.overlay.clone(),
             Rc::clone(&grid.state),
         )
-        .into_any_element();
-        element
     }
 }
 

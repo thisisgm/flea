@@ -148,3 +148,14 @@ fn rail_accessibility_saved_click_cannot_open_when_the_rail_is_hidden(cx: &mut T
         assert!(!shell.panes[0].as_ref().unwrap().stopped);
     });
 }
+
+#[gpui::test]
+fn rail_accessibility_saved_click_cannot_open_from_the_unfocused_side(cx: &mut TestAppContext) {
+    assert_saved_click_refused(cx, |shell, _, cx| {
+        assert_eq!(shell.focus_side, 0);
+        shell.focus_side = 1;
+        assert!(!shell.input_blocked(cx));
+        assert!(!shell.panes[0].as_ref().unwrap().stopped);
+        assert!(shell.rail.as_ref().unwrap().host.read(cx).rail.shown());
+    });
+}
