@@ -130,6 +130,7 @@ pub struct QuickLook {
     pub(crate) i18n: Arc<I18n>,
     pub(crate) look: Option<Look>,
     pub(crate) subject: Option<Subject>,
+    chrome_generation: u64,
     svg: Option<SvgPicture>,
     /// An animated GIF or WebP's frame clock; the file plays whatever Flea's motion switch says.
     gif: Option<crate::gif_clock::GifClock>,
@@ -184,6 +185,7 @@ impl QuickLook {
             i18n,
             look: None,
             subject: None,
+            chrome_generation: 0,
             svg: None,
             gif: None,
             trace: None,
@@ -290,6 +292,7 @@ impl QuickLook {
     /// Opens on a subject; revealed is false while the swap still holds the card back.
     pub fn open(&mut self, subject: Subject, revealed: bool, cx: &mut Context<Self>) {
         self.close_task = None;
+        self.chrome_generation = self.chrome_generation.wrapping_add(1);
         let interrupted_close = self.closing.is_some();
         if let Some(closing) = self.closing.take() {
             self.expanded = false;

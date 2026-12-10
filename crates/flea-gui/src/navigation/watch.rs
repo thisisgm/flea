@@ -22,14 +22,17 @@ pub struct Gate {
 
 impl Gate {
     pub fn owned(&self) -> bool {
+        self.blocks_listing_activation() || self.filter_typing || self.search
+    }
+
+    // Search and filter keep background re-reads waiting while visible rows remain clickable.
+    pub fn blocks_listing_activation(&self) -> bool {
         self.pointer_held
             || self.dragging
             || self.menu_open
             || self.menu_pending
             || self.editing
             || self.rename_pending
-            || self.filter_typing
-            || self.search
             || self.selection_band
             || self.collision_pending
             || self.paths_pending

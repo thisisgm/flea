@@ -1,5 +1,6 @@
 //! Prepaint picks the drawn tiles and their prepared captions; paint lays plates, then pictures, marks and glyphs in one layer.
 use super::{Bold, Drawn, DropKind, GridElement, GridState, Ink};
+use crate::accessibility::{listing::ListingRow, Viewport};
 use crate::grid::{
     captions,
     geometry::{Rect, CACHE_ROWS},
@@ -8,8 +9,8 @@ use crate::grid::{
     Shown,
 };
 use gpui::{
-    fill, outline, point, px, relative, size, App, BorderStyle, Bounds, ContentMask, Element,
-    ElementId, GlobalElementId, InspectorElementId, LayoutId, Pixels, Style, Window,
+    fill, outline, point, px, App, BorderStyle, Bounds, ContentMask, Element, ElementId,
+    GlobalElementId, InspectorElementId, LayoutId, Pixels, Window,
 };
 use std::rc::Rc;
 
@@ -209,11 +210,35 @@ impl GridElement {
 
 impl Element for GridElement {
     type RequestLayoutState = ();
-    type PrepaintState = Ink;
+    type PrepaintState = (Ink, Option<Viewport<ListingRow>>);
 
     fn id(&self) -> Option<ElementId> {
-        None
+        self.owner
+            .as_ref()
+            .map(|owner| ("file-grid", owner.side).into())
     }
+
+    fn a11y_role(&self) -> Option<gpui::Role> {
+        self.owner.as_ref().map(|_| gpui::Role::List)
+    }
+
+    fn write_a11y_info(&self, node: &mut gpui::accesskit::Node) {
+        if let Some(label) = &self.accessible_label {
+            node.set_label(label.as_str());
+        }
+        node.set_multiselectable();
+    }
+
+    fn a11y_synthetic_children(
+        &mut self,
+        (_, viewport): &mut Self::PrepaintState,
+        builder: &mut gpui::A11ySubtreeBuilder,
+    ) {
+        if let Some(viewport) = viewport {
+            self.accessible_tiles(viewport.bounds, viewport, builder);
+        }
+    }
+
     fn source_location(&self) -> Option<&'static core::panic::Location<'static>> {
         None
     }
@@ -225,11 +250,7 @@ impl Element for GridElement {
         window: &mut Window,
         cx: &mut App,
     ) -> (LayoutId, ()) {
-        let style = Style {
-            size: size(relative(1.).into(), relative(1.).into()),
-            ..Style::default()
-        };
-        (window.request_layout(style, None, cx), ())
+        (crate::accessibility::fill_layout(window, cx), ())
     }
 
     fn prepaint(
@@ -240,7 +261,7 @@ impl Element for GridElement {
         _: &mut (),
         window: &mut Window,
         cx: &mut App,
-    ) -> Ink {
+    ) -> Self::PrepaintState {
         let mut state = self.state.borrow_mut();
         self.prepare(&mut state, bounds, window);
         if state.shaped_labels.is_none() && state.drawn.iter().any(|drawn| drawn.drop.is_some()) {
@@ -253,7 +274,11 @@ impl Element for GridElement {
             state.shaped_labels = Some([move_, copy, link]);
         }
         state.frame_held = Some(Rc::clone(&self.held));
-        state.record_frame(bounds, Ink::for_window(window, cx))
+        let viewport = self.owner.as_ref().map(|_| Viewport::new(bounds, window));
+        (
+            state.record_frame(bounds, Ink::for_window(window, cx)),
+            viewport,
+        )
     }
 
     fn paint(
@@ -262,10 +287,13 @@ impl Element for GridElement {
         _: Option<&InspectorElementId>,
         bounds: Bounds<Pixels>,
         _: &mut (),
-        ink: &mut Ink,
+        (ink, viewport): &mut Self::PrepaintState,
         window: &mut Window,
         cx: &mut App,
     ) {
+        if let (Some(owner), Some(viewport)) = (&self.owner, viewport) {
+            viewport.register(window, owner.handler(crate::state::Shell::grid_a11y_open));
+        }
         let ink = *ink;
         let marks =
             crate::window::glass::producers::row_marks(ink.background, ink.foreground, window, cx);

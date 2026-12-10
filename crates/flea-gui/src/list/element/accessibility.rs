@@ -1,32 +1,25 @@
 //! List rows reuse the visible paint snapshot and the shell's normal Open action.
 use super::*;
 use crate::{
-    accessibility::{set_active_descendant, Viewport},
+    accessibility::{listing::ListingRow, set_active_descendant, Viewport},
     list::RowState,
     state::Shell,
-    window::{dispatch::Order, input::ActionEvent},
+    window::startup::View,
 };
 use gpui::{
     accesskit::{Action, AriaCurrent, Node},
     A11ySubtreeBuilder, Context, Role,
 };
 
-struct RowTarget {
-    listing: usize,
-    index: usize,
-    position: usize,
-    name: String,
-}
-
 pub struct Accessible {
-    viewport: Viewport<RowTarget>,
+    viewport: Viewport<ListingRow>,
     rows: Vec<Row>,
 }
 
 struct Row {
     bounds: Bounds<Pixels>,
     node: Node,
-    target: RowTarget,
+    target: ListingRow,
     focused: bool,
 }
 
@@ -58,12 +51,7 @@ impl ListElement {
                 size(viewport.size.width, px(height)),
             ),
             node: row_node(facts, state),
-            target: RowTarget {
-                listing: self.held.listing,
-                index,
-                position,
-                name: facts.name.clone(),
-            },
+            target: ListingRow::new(self.held.listing, index, position, facts),
             focused: state.cursor && self.states.focused,
         });
     }
@@ -90,15 +78,9 @@ impl ListElement {
 
     pub(super) fn accessible_actions(&self, accessible: &mut Accessible, window: &mut Window) {
         if let Some(owner) = &self.owner {
-            let shell = owner.shell.clone();
-            let side = owner.side;
             accessible
                 .viewport
-                .register(window, move |target, window, cx| {
-                    let _ = shell.update(cx, |shell, cx| {
-                        shell.list_a11y_open(side, target, window, cx)
-                    });
-                });
+                .register(window, owner.handler(Shell::list_a11y_open));
         }
     }
 }
@@ -119,52 +101,16 @@ impl Shell {
     fn list_a11y_open(
         &mut self,
         side: usize,
-        target: &RowTarget,
+        target: &ListingRow,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if !self.list_header_visible(side) || self.input_blocked(cx) {
-            return;
-        }
-        let Some(host) = self.panes[side].as_mut() else {
+        let Some(host) = self.accessible_viewport_host(side, View::List, cx) else {
             return;
         };
-        if host.stopped
-            || host.pane.busy()
-            || host.pane.held.listing != target.listing
-            || host
-                .filter
-                .shown
-                .as_ref()
-                .map_or(Some(target.position), |rows| {
-                    rows.get(target.position).copied()
-                })
-                != Some(target.index)
-            || host
-                .pane
-                .held
-                .row(target.index)
-                .is_none_or(|row| row.name != target.name)
-        {
-            return;
+        if target.matches(host) {
+            self.open_accessible_listing_row(side, target.index, window, cx);
         }
-        host.pane.cursor = target.index;
-        host.input.selection.only(&mut host.selected, target.index);
-        host.input.pulled = None;
-        host.nav.landed = None;
-        let reveal = host.search.owner.session.reveals_on_activate();
-        self.focus_pane(side, cx);
-        window.focus(&self.focus, cx);
-        if reveal {
-            self.search_action("reveal", window, cx);
-        } else {
-            self.dispatch(
-                Order::Action(ActionEvent::bare("open", flea::keys::Context::Listing)),
-                window,
-                cx,
-            );
-        }
-        cx.notify();
     }
 }
 

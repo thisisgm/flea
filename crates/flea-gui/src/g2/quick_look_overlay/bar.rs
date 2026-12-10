@@ -1,19 +1,23 @@
 //! Quick Look's 27 px bar and Compare's 26 px refusal bar: the kind mark, the name, its tail and the chrome controls.
 use super::{
+    doc::Chrome,
     glyph::Glyph,
     look::{self, Look},
     Hit, QuickLook,
 };
 use gpui::{
     canvas, div, prelude::*, px, AnyElement, ClickEvent, Context, Hsla, MouseButton,
-    MouseDownEvent, Role, SharedString,
+    MouseDownEvent, SharedString,
 };
+
+mod accessibility;
+pub(super) use accessibility::accessible_control;
 
 /// What the bar names after the mark.
 pub struct Name<'a> {
     pub text: &'a str,
     pub hidden: bool,
-    /// The muted count ("4 lines") or the link's metadata-ink target ("→ photo.png").
+    /// The muted count ("4 lines") or a link's target in metadata ink.
     pub tail: Option<(&'a str, Hsla)>,
 }
 
@@ -117,7 +121,7 @@ pub fn bar(
     cx: &mut Context<QuickLook>,
 ) -> AnyElement {
     let mut row = div()
-        .id("pv1-bar")
+        .id(("pv1-bar", state.chrome_generation as usize))
         .debug_selector(|| "pv1-bar".into())
         .h(px(look::BAR))
         .flex_none()
@@ -169,7 +173,7 @@ pub fn refusal_bar(
 ) -> AnyElement {
     let ink = title_ink(state.subject().is_some_and(|subject| subject.hidden), look);
     div()
-        .id("pv1-bar")
+        .id(("pv1-bar", state.chrome_generation as usize))
         .debug_selector(|| "pv1-bar".into())
         .h(px(look::REFUSAL_BAR))
         .flex_none()
@@ -235,12 +239,12 @@ fn slot(
     cx: &mut Context<QuickLook>,
 ) -> AnyElement {
     let ring = hit.is_some() && state.focused == hit;
-    ring_slot(glyph, hit, height, ring, look, state, cx)
+    ring_slot((glyph, None), hit, height, ring, look, state, cx)
 }
 
 /// A chrome slot whose focus ring the caller decides, for a strip whose view keeps its own focus.
 pub(super) fn ring_slot(
-    glyph: Glyph,
+    (glyph, document): (Glyph, Option<(&str, &Chrome)>),
     hit: Option<Hit>,
     height: f32,
     ring: bool,
@@ -248,6 +252,12 @@ pub(super) fn ring_slot(
     state: &QuickLook,
     cx: &mut Context<QuickLook>,
 ) -> AnyElement {
+    // GPUI advertises Click for pointer listeners too.
+    let hit = hit.filter(|&hit| {
+        !matches!(hit, Hit::Control(_) | Hit::OpenWith)
+            || !state.is_revealed()
+            || state.accessible_chrome_clickable(hit, "", None)
+    });
     let id = match hit {
         Some(Hit::Close) => "pv1-close".to_owned(),
         Some(Hit::Control(i)) => format!("pv1-control-{i}"),
@@ -263,7 +273,6 @@ pub(super) fn ring_slot(
     };
     let mut slot = div()
         .id(SharedString::from(id))
-        .role(Role::Button)
         .debug_selector(move || selector.clone())
         .relative()
         .w(px(look::SLOT_W))
@@ -272,8 +281,12 @@ pub(super) fn ring_slot(
         .flex()
         .items_center()
         .justify_center();
-    if let Some(key) = glyph.access_key() {
-        slot = slot.aria_label(state.i18n.tr(key));
+    let (label, chrome) = match document {
+        Some((label, chrome)) => (Some(label.to_owned()), Some(chrome)),
+        None => (glyph.access_key().map(|key| state.i18n.tr(key)), None),
+    };
+    if let Some(label) = label {
+        slot = accessible_control(slot, hit, label, ring, chrome, state, cx);
     }
     match hit {
         Some(hit) => {
@@ -342,7 +355,16 @@ fn word(text: &str, look: &Look, state: &QuickLook, cx: &mut Context<QuickLook>)
                 .rounded(look.control_corner / 2.),
         );
     }
-    word.into_any_element()
+    accessible_control(
+        word,
+        Some(Hit::CopyPatch),
+        text.to_owned(),
+        focused,
+        None,
+        state,
+        cx,
+    )
+    .into_any_element()
 }
 
 #[test]

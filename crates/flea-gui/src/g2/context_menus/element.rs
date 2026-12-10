@@ -42,6 +42,7 @@ pub struct MenuElement {
     // The compositor's corner radius, which the window module reads from Hyprland.
     radius: Pixels,
     faded: bool,
+    owner: Option<gpui::WeakEntity<crate::state::Shell>>,
 }
 
 impl MenuElement {
@@ -50,6 +51,7 @@ impl MenuElement {
             menu,
             radius,
             faded: false,
+            owner: None,
         }
     }
     pub fn fading(menu: Rc<RefCell<Menu>>, radius: Pixels) -> Self {
@@ -57,6 +59,7 @@ impl MenuElement {
             menu,
             radius,
             faded: true,
+            owner: None,
         }
     }
 }

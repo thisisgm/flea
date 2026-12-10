@@ -1,4 +1,6 @@
 //! Synthetic controls share their painted viewport and a frame-local Click listener.
+pub(crate) mod listing;
+
 use crate::state::Shell;
 use gpui::{
     accesskit::{Action, Node, NodeId, Rect},

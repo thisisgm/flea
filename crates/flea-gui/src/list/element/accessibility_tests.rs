@@ -1,7 +1,7 @@
 use super::*;
 use crate::{
     list::{Metrics, Typeface},
-    window::dispatch::test_shell::{land, open_root},
+    window::dispatch::test_shell::{land, open_root, open_root_with},
 };
 use flea::protocol::RowFacts;
 use gpui::{canvas, div, prelude::*, TestAppContext};
@@ -123,19 +123,22 @@ fn list_accessibility_open_checks_filtered_position_and_stale_targets(cx: &mut T
         shell.update(cx, |shell, cx| {
             let host = shell.panes[0].as_mut().unwrap();
             host.filter.shown = Some(Rc::from([1]));
-            let mut target = RowTarget {
-                listing: host.pane.held.listing,
-                index: 1,
-                position: 0,
-                name: "replacement".into(),
-            };
+            host.nav.gate.filter_typing = true;
+            let held = &host.pane.held;
+            let row = held.row(1).unwrap();
+            let mut stale = row.clone();
+            stale.size += 1;
+            let stale = ListingRow::new(held.listing, 1, 0, &stale);
+            let wrong_listing = ListingRow::new(held.listing + 1, 1, 0, row);
+            let mut target = ListingRow::new(held.listing, 1, 0, row);
+            target.name = "replacement".into();
             shell.list_a11y_open(0, &target, window, cx);
             assert_eq!(shell.panes[0].as_ref().unwrap().pane.place(), "/files");
             target.name = "child".into();
-            target.listing += 1;
-            shell.list_a11y_open(0, &target, window, cx);
+            shell.list_a11y_open(0, &stale, window, cx);
             assert_eq!(shell.panes[0].as_ref().unwrap().pane.place(), "/files");
-            target.listing -= 1;
+            shell.list_a11y_open(0, &wrong_listing, window, cx);
+            assert_eq!(shell.panes[0].as_ref().unwrap().pane.place(), "/files");
             target.position = 1;
             shell.list_a11y_open(0, &target, window, cx);
             assert_eq!(shell.panes[0].as_ref().unwrap().pane.place(), "/files");
@@ -146,5 +149,102 @@ fn list_accessibility_open_checks_filtered_position_and_stale_targets(cx: &mut T
                 "/files/child"
             );
         })
+    });
+}
+
+#[gpui::test]
+fn list_accessibility_refuses_saved_click_during_active_drag(cx: &mut TestAppContext) {
+    saved_click_while_blocked(cx, true);
+}
+
+#[gpui::test]
+fn list_accessibility_refuses_saved_click_during_edit(cx: &mut TestAppContext) {
+    saved_click_while_blocked(cx, false);
+}
+
+fn saved_click_while_blocked(cx: &mut TestAppContext, drag: bool) {
+    let (shell, cx) = open_root(cx, "default");
+    land(
+        &shell,
+        cx,
+        "/files",
+        vec![
+            RowFacts {
+                name: "a.txt".into(),
+                ..Default::default()
+            },
+            RowFacts {
+                name: "child".into(),
+                dir: true,
+                ..Default::default()
+            },
+        ],
+        1,
+    );
+    cx.update(|window, cx| {
+        shell.update(cx, |shell, cx| {
+            let host = shell.panes[0].as_mut().unwrap();
+            let held = &host.pane.held;
+            let target = ListingRow::new(held.listing, 1, 1, held.row(1).unwrap());
+            host.pane.cursor = 0;
+            host.input.selection.only(&mut host.selected, 0);
+            host.nav.gate.editing = !drag;
+            if drag {
+                let preview = cx.new(|_| gpui::EmptyView);
+                cx.start_drag((), preview, point(px(0.), px(0.)), None);
+            }
+            assert_eq!(cx.has_active_drag(), drag);
+            assert!(!shell.input_blocked(cx));
+            shell.list_a11y_open(0, &target, window, cx);
+            let host = shell.panes[0].as_mut().unwrap();
+            assert_eq!(
+                host.pane.place(),
+                "/files",
+                "blocked Click must not open the row"
+            );
+            assert_eq!(host.pane.cursor, 0);
+            assert_eq!(host.selected, [0]);
+
+            host.nav.gate.editing = false;
+            if drag {
+                assert!(cx.stop_active_drag(window));
+            }
+            shell.list_a11y_open(0, &target, window, cx);
+            assert_eq!(
+                shell.panes[0].as_ref().unwrap().pane.place(),
+                "/files/child"
+            );
+        });
+    });
+}
+
+#[gpui::test]
+fn list_accessibility_click_can_focus_the_other_dual_pane(cx: &mut TestAppContext) {
+    let (shell, cx) = open_root_with(cx, r#""view":"dual","keys":"default""#, None);
+    land(
+        &shell,
+        cx,
+        "/files",
+        vec![RowFacts {
+            name: "child".into(),
+            dir: true,
+            ..Default::default()
+        }],
+        1,
+    );
+    cx.update(|window, cx| {
+        shell.update(cx, |shell, cx| {
+            assert!(shell.list_header_visible(0));
+            shell.focus_pane(1, cx);
+            assert_eq!(shell.focus_side, 1);
+            let held = &shell.panes[0].as_ref().unwrap().pane.held;
+            let target = ListingRow::new(held.listing, 0, 0, held.row(0).unwrap());
+            shell.list_a11y_open(0, &target, window, cx);
+            assert_eq!(shell.focus_side, 0);
+            assert_eq!(
+                shell.panes[0].as_ref().unwrap().pane.place(),
+                "/files/child"
+            );
+        });
     });
 }

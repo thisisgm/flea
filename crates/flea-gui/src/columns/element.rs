@@ -1,7 +1,7 @@
 //! One custom Element per drawn track: fixed rows painted as quads, marks and prepared glyph runs, no layout node per row.
 use super::cache::{Row, Shaping};
 use super::geometry::{
-    cells_in, mark_box, name_budget_in, picture_box, Slot, CHEVRON, DIVIDER, GAP, PAD_X,
+    cells_in, mark_box, name_budget_in, picture_box, Slot, CHEVRON, COUNT_MAX, DIVIDER, GAP, PAD_X,
 };
 use super::glyphs::{paint_line, paint_svg, CHEVRON_LEFT_SVG, CHEVRON_SVG, COPY_SVG, SCISSORS_SVG};
 use super::paint::{
@@ -9,22 +9,26 @@ use super::paint::{
 };
 pub(crate) use super::tracks::{lifted_row, row_at};
 use super::tracks::{TrackRows, TrackView};
+use crate::accessibility::{PaneOwner, Viewport};
 use crate::grid::element::pictures::{paint_in_slot, Pictures};
 use crate::list::pane::{visible_rows, Grow, Held, ROW_HEIGHT};
 use crate::palette::Theme;
 use gpui::{
-    fill, point, px, relative, size, App, Bounds, ContentMask, Element, ElementId, GlobalElementId,
-    InspectorElementId, IntoElement, LayoutId, Pixels, Style, TransformationMatrix, Window,
+    fill, point, px, size, App, Bounds, ContentMask, Element, ElementId, GlobalElementId,
+    InspectorElementId, IntoElement, LayoutId, Pixels, TransformationMatrix, Window,
 };
 use std::{cell::RefCell, rc::Rc};
 #[path = "tags.rs"]
 mod tags;
 
+mod accessibility;
 mod menu_target;
 mod options;
 mod paint;
 
 pub struct TrackElement {
+    owner: Option<PaneOwner>,
+    accessible_label: Option<String>,
     tracks: Rc<[TrackView]>,
     at: usize,
     held: Option<Rc<Held>>,
@@ -58,6 +62,8 @@ impl TrackElement {
         words: Rc<crate::row::format::Words>,
     ) -> Self {
         Self {
+            owner: None,
+            accessible_label: None,
             tracks,
             at,
             held,
@@ -103,11 +109,41 @@ impl IntoElement for TrackElement {
 
 impl Element for TrackElement {
     type RequestLayoutState = ();
-    type PrepaintState = Palette;
+    type PrepaintState = (Palette, Option<Viewport<accessibility::TrackTarget>>);
 
     fn id(&self) -> Option<ElementId> {
-        None
+        self.owner.as_ref().map(|owner| {
+            (
+                "column-track",
+                owner.side * COUNT_MAX + self.view().slot.index(),
+            )
+                .into()
+        })
     }
+
+    fn a11y_role(&self) -> Option<gpui::Role> {
+        self.owner.as_ref().map(|_| gpui::Role::List)
+    }
+
+    fn write_a11y_info(&self, node: &mut gpui::accesskit::Node) {
+        if let Some(label) = &self.accessible_label {
+            node.set_label(label.as_str());
+        }
+        if self.view().slot == Slot::Active {
+            node.set_multiselectable();
+        }
+    }
+
+    fn a11y_synthetic_children(
+        &mut self,
+        (_, viewport): &mut Self::PrepaintState,
+        builder: &mut gpui::A11ySubtreeBuilder,
+    ) {
+        if let Some(viewport) = viewport {
+            self.accessible_rows(viewport, builder);
+        }
+    }
+
     fn source_location(&self) -> Option<&'static core::panic::Location<'static>> {
         None
     }
@@ -119,11 +155,7 @@ impl Element for TrackElement {
         window: &mut Window,
         cx: &mut App,
     ) -> (LayoutId, ()) {
-        let style = Style {
-            size: size(relative(1.).into(), relative(1.).into()),
-            ..Style::default()
-        };
-        (window.request_layout(style, None, cx), ())
+        (crate::accessibility::fill_layout(window, cx), ())
     }
 
     fn prepaint(
@@ -134,7 +166,7 @@ impl Element for TrackElement {
         _: &mut (),
         window: &mut Window,
         cx: &mut App,
-    ) -> Palette {
+    ) -> Self::PrepaintState {
         let theme = cx.try_global::<Theme>().copied().unwrap_or_default();
         let mut paint = self.paint.borrow_mut();
         let advance = f32::from(paint.body_advance(window));
@@ -277,7 +309,10 @@ impl Element for TrackElement {
         }
         let palette = Palette::inherited(&window.text_style(), theme);
         paint.painted = Some(palette);
-        palette
+        (
+            palette,
+            self.owner.as_ref().map(|_| Viewport::new(bounds, window)),
+        )
     }
 
     fn paint(
@@ -286,10 +321,16 @@ impl Element for TrackElement {
         _: Option<&InspectorElementId>,
         bounds: Bounds<Pixels>,
         _: &mut (),
-        palette: &mut Palette,
+        (palette, viewport): &mut Self::PrepaintState,
         window: &mut Window,
         cx: &mut App,
     ) {
+        if let (Some(owner), Some(viewport)) = (&self.owner, viewport) {
+            viewport.register(
+                window,
+                owner.handler(crate::state::Shell::columns_a11y_open),
+            );
+        }
         self.paint_track(bounds, *palette, window, cx);
         let mut paint = self.paint.borrow_mut();
         paint.paint_serial = paint.paint_serial.wrapping_add(1);

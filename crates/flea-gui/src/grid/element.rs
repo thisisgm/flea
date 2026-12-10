@@ -1,4 +1,5 @@
 //! The grid tile Element: one Element paints every drawn tile from prepared captions and lent pictures, with no layout node per tile.
+mod accessibility;
 mod clipboard;
 mod drop;
 #[cfg(test)]
@@ -320,6 +321,8 @@ impl GridState {
 }
 
 pub struct GridElement {
+    owner: Option<crate::accessibility::PaneOwner>,
+    accessible_label: Option<String>,
     held: Rc<Held>,
     shown: Option<Rc<[usize]>>,
     view: GridView,
@@ -361,6 +364,8 @@ impl GridElement {
         state: Rc<RefCell<GridState>>,
     ) -> Self {
         Self {
+            owner: None,
+            accessible_label: None,
             held,
             shown,
             view,
