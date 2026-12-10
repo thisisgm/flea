@@ -10,7 +10,7 @@ use std::process::{Command, Stdio};
 #[path = "defaults_bus.rs"]
 mod bus;
 
-const MIMEAPPS_MAX: usize = 1024 * 1024;
+const MIMEAPPS_MAX: u64 = 1024 * 1024;
 
 // The entry packaging/ installs; the desktop resolves the id to that file, so a missing file is a claim on nothing.
 pub const DESKTOP_ID: &str = "com.thisisgm.flea.desktop";
