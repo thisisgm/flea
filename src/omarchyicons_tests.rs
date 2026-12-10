@@ -1,6 +1,7 @@
 use super::*;
 use crate::backend::fifotest::{mkfifo, within};
 use crate::backend::testdir::TestDir;
+use sha2::{Digest, Sha256};
 use std::os::unix::fs::symlink;
 
 const FAKE_HELPER: &str = r#"#!/bin/sh
@@ -390,3 +391,8 @@ fn assert_well_formed_svg(label: &str, text: &str) {
     }
     assert!(stack.is_empty(), "{label} unclosed tags: {stack:?}");
 }
+
+#[path = "omarchyicons_hardening_tests.rs"]
+mod hardening;
+
+pub(super) use hardening::run_before_apply;

@@ -1,6 +1,5 @@
 // Manage Omarchy 4.6 user icon overlay templates under ~/.config/omarchy/icons for flea --default.
 use crate::userfile::{env_dir, home, state_home};
-use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -8,11 +7,15 @@ use std::path::{Path, PathBuf};
 #[path = "omarchyicons_store.rs"]
 mod store;
 
+#[path = "omarchyicons_templates.rs"]
+mod templates;
+
 use store::{
-    check_existing_dir, combine_rollback, ensure_real_dir, icon_err, inspect_regular_hash,
-    lock_state, lock_state_if_present, program_exists, prune_empty_dirs, read_bounded_bytes,
-    read_record, rollback_claim, rollback_release, run_helper, split_rel, store_record, WrittenOp,
+    apply_claim_writes, check_existing_dir, combine_rollback, icon_err, lock_state,
+    lock_state_if_present, program_exists, prune_empty_dirs, read_record, rollback_claim,
+    rollback_release, run_helper, split_rel, state_record, store_record, ClaimPlan,
 };
+use templates::{change_owned, inspect_regular_hash, template_hash, OwnedChange, TemplateHash};
 
 const SETS: [&str; 2] = ["papercraft", "arcade"];
 const ICON_FILE: &str = "com.thisisgm.flea.svg.tpl";
@@ -76,15 +79,8 @@ fn record_dir() -> Result<PathBuf, String> {
     Ok(state_home()?.join("flea"))
 }
 
-enum ClaimPlan {
-    Create(String, &'static [u8], String),
-    Update(String, &'static [u8], String, Vec<u8>),
-    Same(String, String),
-    KeepCustom,
-}
-
 enum ReleasePlan {
-    Remove(PathBuf, Vec<u8>),
+    Remove(PathBuf, String),
     Missing,
     KeepCustom,
 }
@@ -108,9 +104,8 @@ fn claim_with(
     }
     let user_root = user_icons()?;
     let state_dir = record_dir()?;
-    fs::create_dir_all(&state_dir).map_err(|e| icon_err(&state_dir, "created", &e))?;
-    let _lock = lock_state(&state_dir)?;
-    let record_path = state_dir.join(RECORD);
+    let lock = lock_state(&state_dir)?;
+    let record_path = state_record(&lock);
     let previous = read_record(&record_path)?;
     let empty_record = BTreeMap::new();
     let prev_map = previous.as_ref().unwrap_or(&empty_record);
@@ -121,24 +116,24 @@ fn claim_with(
     let plans = build_claim_plans(&user_root, &active_sets, prev_map)?;
     let mut next_record = prev_map.clone();
     next_record.retain(|rel, _| split_rel(rel).is_some_and(|(set, _)| !active_sets.contains(&set)));
-    let (mut created_n, mut updated_n, mut custom_n) = (0usize, 0usize, 0usize);
-    for plan in &plans {
-        match plan {
-            ClaimPlan::Create(rel, _, hash) => {
-                created_n += 1;
-                next_record.insert(rel.clone(), hash.clone());
-            }
-            ClaimPlan::Update(rel, _, hash, _) => {
-                updated_n += 1;
-                next_record.insert(rel.clone(), hash.clone());
-            }
-            ClaimPlan::Same(rel, hash) => {
-                next_record.insert(rel.clone(), hash.clone());
-            }
-            ClaimPlan::KeepCustom => custom_n += 1,
+    #[cfg(test)]
+    tests::run_before_apply();
+    let mut created_dirs = Vec::new();
+    let mut applied = Vec::new();
+    let custom_n = match apply_claim_writes(
+        &user_root,
+        plans,
+        &mut next_record,
+        &mut created_dirs,
+        &mut applied,
+    ) {
+        Ok(custom_n) => custom_n,
+        Err(err) => {
+            let rb = rollback_claim(&applied, &created_dirs, &record_path, previous.as_ref());
+            return Err(combine_rollback(err, rb));
         }
-    }
-    if previous.is_some() && created_n == 0 && updated_n == 0 && next_record == *prev_map {
+    };
+    if previous.is_some() && applied.is_empty() && next_record == *prev_map {
         return Ok(if custom_n == 0 {
             ALREADY_INSTALLED.to_string()
         } else {
@@ -159,18 +154,6 @@ fn claim_with(
             plural(custom_n)
         ));
     }
-    let mut created_dirs = Vec::new();
-    let mut applied = Vec::new();
-    if let Err(err) = apply_claim_writes(
-        &user_root,
-        &active_sets,
-        &plans,
-        &mut created_dirs,
-        &mut applied,
-    ) {
-        let rb = rollback_claim(&applied, &created_dirs, &record_path, previous.as_ref());
-        return Err(combine_rollback(err, rb));
-    }
     if let Err(err) = store_record(&record_path, &next_record, previous.is_some()) {
         let rb = rollback_claim(&applied, &created_dirs, &record_path, previous.as_ref());
         return Err(combine_rollback(err, rb));
@@ -185,7 +168,7 @@ fn claim_with(
         .collect();
     match run_helper(program, omarchy_root) {
         Ok(Some(())) => Ok(format_claim_ok(
-            created_n + updated_n,
+            applied.len(),
             next_record.len(),
             custom_n,
             &owned_sets,
@@ -207,11 +190,11 @@ fn release_with(
     user_root: &Path,
     state_dir: &Path,
 ) -> Result<String, String> {
-    let _lock = match lock_state_if_present(state_dir)? {
+    let lock = match lock_state_if_present(state_dir)? {
         Some(lock) => lock,
         None => return Ok(NO_RECORD.to_string()),
     };
-    let record_path = state_dir.join(RECORD);
+    let record_path = state_record(&lock);
     let Some(recorded) = read_record(&record_path)? else {
         return Ok(NO_RECORD.to_string());
     };
@@ -229,17 +212,21 @@ fn release_with(
         }
         actions.push(plan_release_item(user_root, set, rel, want_hash)?);
     }
-    let mut removed: Vec<(PathBuf, Vec<u8>)> = Vec::new();
+    #[cfg(test)]
+    tests::run_before_apply();
+    let mut removed = Vec::new();
     let (mut missing_n, mut custom_n) = (0usize, 0usize);
     for action in actions {
         match action {
-            ReleasePlan::Remove(path, bytes) => {
-                if let Err(e) = fs::remove_file(&path) {
+            ReleasePlan::Remove(path, expected) => match change_owned(&path, &expected, None) {
+                Ok(OwnedChange::Applied(bytes)) => removed.push((path, bytes)),
+                Ok(OwnedChange::Missing) => missing_n += 1,
+                Ok(OwnedChange::Custom) => custom_n += 1,
+                Err(err) => {
                     let rb = rollback_release(&removed);
-                    return Err(combine_rollback(icon_err(&path, "removed", &e), rb));
+                    return Err(combine_rollback(err, rb));
                 }
-                removed.push((path, bytes));
-            }
+            },
             ReleasePlan::Missing => missing_n += 1,
             ReleasePlan::KeepCustom => custom_n += 1,
         }
@@ -272,21 +259,16 @@ fn build_claim_plans(
         }
         let rel = format!("{set}/{file}");
         let dest = user_root.join(&rel);
-        let want_hash = format!("{:x}", Sha256::digest(body.as_bytes()));
-        match inspect_regular_hash(&dest)? {
-            None => plans.push(ClaimPlan::Create(rel, body.as_bytes(), want_hash)),
-            Some(actual) if actual == want_hash => plans.push(ClaimPlan::Same(rel, want_hash)),
-            Some(actual) if previous.get(&rel).is_some_and(|h| h == &actual) => {
-                let old_bytes = read_bounded_bytes(&dest)?;
-                plans.push(ClaimPlan::Update(
-                    rel,
-                    body.as_bytes(),
-                    want_hash,
-                    old_bytes,
-                ));
+        let want_hash = template_hash(body.as_bytes());
+        let plan = match inspect_regular_hash(&dest)? {
+            TemplateHash::Missing => ClaimPlan::Create(rel, body.as_bytes(), want_hash),
+            TemplateHash::Regular(actual) if actual == want_hash => ClaimPlan::Same(rel, want_hash),
+            TemplateHash::Regular(actual) if previous.get(&rel) == Some(&actual) => {
+                ClaimPlan::Update(rel, body.as_bytes(), want_hash, actual)
             }
-            Some(_) => plans.push(ClaimPlan::KeepCustom),
-        }
+            _ => ClaimPlan::KeepCustom,
+        };
+        plans.push(plan);
     }
     Ok(plans)
 }
@@ -302,49 +284,12 @@ fn plan_release_item(
     }
     let dest = user_root.join(rel);
     match inspect_regular_hash(&dest)? {
-        None => Ok(ReleasePlan::Missing),
-        Some(actual) if actual == want_hash => {
-            let bytes = read_bounded_bytes(&dest)?;
-            Ok(ReleasePlan::Remove(dest, bytes))
+        TemplateHash::Missing => Ok(ReleasePlan::Missing),
+        TemplateHash::Regular(actual) if actual == want_hash => {
+            Ok(ReleasePlan::Remove(dest, actual))
         }
-        Some(_) => Ok(ReleasePlan::KeepCustom),
+        _ => Ok(ReleasePlan::KeepCustom),
     }
-}
-
-fn apply_claim_writes(
-    user_root: &Path,
-    active_sets: &[&str],
-    plans: &[ClaimPlan],
-    created_dirs: &mut Vec<PathBuf>,
-    applied: &mut Vec<WrittenOp>,
-) -> Result<(), String> {
-    ensure_real_dir(user_root, created_dirs)?;
-    for set in active_sets {
-        ensure_real_dir(&user_root.join(set), created_dirs)?;
-    }
-    for plan in plans {
-        match plan {
-            ClaimPlan::Create(rel, bytes, _) => {
-                let dest = user_root.join(rel);
-                flea::executable_file::copy_new(
-                    &dest,
-                    &mut &bytes[..],
-                    bytes.len() as u64,
-                    FILE_MODE,
-                )
-                .map_err(|e| format!("icons: could not write {}: {e}", dest.display()))?;
-                applied.push(WrittenOp::Created(dest));
-            }
-            ClaimPlan::Update(rel, bytes, _, old_bytes) => {
-                let dest = user_root.join(rel);
-                flea::executable_file::write(&dest, bytes, FILE_MODE)
-                    .map_err(|e| format!("icons: could not update {}: {e}", dest.display()))?;
-                applied.push(WrittenOp::Updated(dest, old_bytes.clone()));
-            }
-            ClaimPlan::Same(_, _) | ClaimPlan::KeepCustom => {}
-        }
-    }
-    Ok(())
 }
 
 fn format_claim_ok(written: usize, owned: usize, custom: usize, sets: &[&str]) -> String {

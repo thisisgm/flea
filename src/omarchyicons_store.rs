@@ -1,19 +1,29 @@
 // Low-level file safety, undo record persistence, locking and helper invocation for omarchyicons.
-use super::{FILE_MAX, FILE_MODE, HELPER, ICON_FILE, LOGO_FILE, MARK, RECORD_MAX, SETS};
+use super::templates::{
+    change_owned, inspect_regular_hash, write_new, OwnedChange, Scratch, TemplateHash,
+};
+use super::{HELPER, ICON_FILE, LOGO_FILE, MARK, RECORD, RECORD_MAX, SETS};
 use crate::backend::locale::command;
-use crate::backend::regfile::open_if_regular_with_meta;
 use crate::error::io_message;
-use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 use std::fs::{self, File};
-use std::io::{self, ErrorKind, Read};
+use std::io::{self, ErrorKind};
+use std::os::fd::AsRawFd;
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 
-pub(super) enum WrittenOp {
-    Created(PathBuf),
-    Updated(PathBuf, Vec<u8>),
+pub(super) enum ClaimPlan {
+    Create(String, &'static [u8], String),
+    Update(String, &'static [u8], String, String),
+    Same(String, String),
+    KeepCustom,
+}
+
+pub(super) struct WrittenOp {
+    pub(super) path: PathBuf,
+    pub(super) written_hash: String,
+    pub(super) old_bytes: Option<Vec<u8>>,
 }
 
 pub(super) fn check_existing_dir(dir: &Path) -> Result<bool, String> {
@@ -37,49 +47,67 @@ pub(super) fn ensure_real_dir(dir: &Path, created: &mut Vec<PathBuf>) -> Result<
     Ok(())
 }
 
+pub(super) fn apply_claim_writes(
+    user_root: &Path,
+    plans: Vec<ClaimPlan>,
+    next_record: &mut BTreeMap<String, String>,
+    created_dirs: &mut Vec<PathBuf>,
+    applied: &mut Vec<WrittenOp>,
+) -> Result<usize, String> {
+    let mut custom = 0;
+    for plan in plans {
+        match plan {
+            ClaimPlan::Create(rel, bytes, hash) => {
+                let path = user_root.join(&rel);
+                ensure_real_dir(user_root, created_dirs)?;
+                if let Some(parent) = path.parent() {
+                    ensure_real_dir(parent, created_dirs)?;
+                }
+                if write_new(&path, bytes)? {
+                    next_record.insert(rel, hash.clone());
+                    applied.push(WrittenOp {
+                        path,
+                        written_hash: hash,
+                        old_bytes: None,
+                    });
+                } else {
+                    custom += 1;
+                }
+            }
+            ClaimPlan::Update(rel, bytes, hash, expected) => {
+                let path = user_root.join(&rel);
+                if let OwnedChange::Applied(old_bytes) =
+                    change_owned(&path, &expected, Some(bytes))?
+                {
+                    next_record.insert(rel, hash.clone());
+                    applied.push(WrittenOp {
+                        path,
+                        written_hash: hash,
+                        old_bytes: Some(old_bytes),
+                    });
+                } else {
+                    custom += 1;
+                }
+            }
+            ClaimPlan::Same(rel, hash) => {
+                if matches!(inspect_regular_hash(&user_root.join(&rel))?, TemplateHash::Regular(actual) if actual == hash)
+                {
+                    next_record.insert(rel, hash);
+                } else {
+                    custom += 1;
+                }
+            }
+            ClaimPlan::KeepCustom => custom += 1,
+        }
+    }
+    Ok(custom)
+}
+
 pub(super) fn prune_empty_dirs(user_root: &Path, sets: &[&str]) {
     for set in sets {
         let _ = fs::remove_dir(user_root.join(set));
     }
     let _ = fs::remove_dir(user_root);
-}
-
-pub(super) fn inspect_regular_hash(path: &Path) -> Result<Option<String>, String> {
-    match fs::symlink_metadata(path) {
-        Ok(meta) if meta.file_type().is_file() => {}
-        Ok(_) => return Err(format!("icons: {} is not a regular file", path.display())),
-        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(None),
-        Err(e) => return Err(icon_err(path, "inspected", &e)),
-    }
-    let (mut file, _) = open_if_regular_with_meta(path, crate::oflags::O_NOFOLLOW)
-        .map_err(|e| icon_err(path, "read", &e))?;
-    let mut hasher = Sha256::new();
-    io::copy(&mut file, &mut hasher).map_err(|e| icon_err(path, "read", &e))?;
-    Ok(Some(format!("{:x}", hasher.finalize())))
-}
-
-pub(super) fn read_bounded_bytes(path: &Path) -> Result<Vec<u8>, String> {
-    let (file, meta) = open_if_regular_with_meta(path, crate::oflags::O_NOFOLLOW)
-        .map_err(|e| icon_err(path, "read", &e))?;
-    if meta.len() > FILE_MAX {
-        return Err(format!(
-            "icons: {} exceeds {} bytes",
-            path.display(),
-            FILE_MAX
-        ));
-    }
-    let mut bytes = Vec::with_capacity(meta.len() as usize);
-    file.take(FILE_MAX + 1)
-        .read_to_end(&mut bytes)
-        .map_err(|e| icon_err(path, "read", &e))?;
-    if bytes.len() as u64 > FILE_MAX {
-        return Err(format!(
-            "icons: {} exceeds {} bytes",
-            path.display(),
-            FILE_MAX
-        ));
-    }
-    Ok(bytes)
 }
 
 // Sample input: papercraft/com.thisisgm.flea.svg.tpl e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
@@ -139,14 +167,18 @@ pub(super) fn store_record(
         text.push_str(hash);
         text.push('\n');
     }
-    if exists {
-        flea::executable_file::write(path, text.as_bytes(), FILE_MODE)
-            .map_err(|e| format!("icons: could not update undo record: {e}"))
+    let dir = path
+        .parent()
+        .ok_or_else(|| format!("icons: no parent for {}", path.display()))?;
+    let scratch = Scratch::new(dir)?;
+    let staged = scratch.0.join("replacement");
+    crate::userfile::create_file(&staged, &text)?;
+    let result = if exists {
+        fs::rename(&staged, path)
     } else {
-        flea::executable_file::copy_new(path, &mut text.as_bytes(), text.len() as u64, FILE_MODE)
-            .map(|_| ())
-            .map_err(|e| format!("icons: could not save undo record: {e}"))
-    }
+        flea::executable_file::rename_new(&staged, path)
+    };
+    result.map_err(|e| icon_err(path, "written", &e))
 }
 
 pub(super) fn rollback_claim(
@@ -157,19 +189,8 @@ pub(super) fn rollback_claim(
 ) -> Result<(), String> {
     let mut errs = Vec::new();
     for op in applied.iter().rev() {
-        match op {
-            WrittenOp::Created(path) => {
-                if let Err(e) = fs::remove_file(path) {
-                    if e.kind() != ErrorKind::NotFound {
-                        errs.push(icon_err(path, "removed", &e));
-                    }
-                }
-            }
-            WrittenOp::Updated(path, old_bytes) => {
-                if let Err(e) = flea::executable_file::write(path, old_bytes, FILE_MODE) {
-                    errs.push(format!("could not restore {}: {e}", path.display()));
-                }
-            }
+        if let Err(e) = change_owned(&op.path, &op.written_hash, op.old_bytes.as_deref()) {
+            errs.push(e);
         }
     }
     for dir in created_dirs.iter().rev() {
@@ -202,10 +223,8 @@ pub(super) fn rollback_release(removed: &[(PathBuf, Vec<u8>)]) -> Result<(), Str
                 continue;
             }
         }
-        if let Err(e) =
-            flea::executable_file::copy_new(path, &mut &bytes[..], bytes.len() as u64, FILE_MODE)
-        {
-            errs.push(format!("could not restore {}: {e}", path.display()));
+        if let Err(e) = write_new(path, bytes) {
+            errs.push(e);
         }
     }
     if errs.is_empty() {
@@ -263,28 +282,61 @@ pub(super) fn run_helper(program: &Path, omarchy_root: &Path) -> Result<Option<(
 }
 
 pub(super) fn lock_state(dir: &Path) -> Result<File, String> {
-    let file = File::options()
-        .custom_flags(crate::oflags::O_DIRECTORY)
-        .read(true)
-        .open(dir)
-        .map_err(|e| icon_err(dir, "locked", &e))?;
-    file.lock().map_err(|e| icon_err(dir, "locked", &e))?;
-    Ok(file)
+    lock_state_dir(dir, true)?
+        .ok_or_else(|| icon_err(dir, "locked", &io::Error::from(ErrorKind::NotFound)))
 }
 
 pub(super) fn lock_state_if_present(dir: &Path) -> Result<Option<File>, String> {
-    match File::options()
-        .custom_flags(crate::oflags::O_DIRECTORY)
-        .read(true)
-        .open(dir)
-    {
+    lock_state_dir(dir, false)
+}
+
+fn dir_fd_path(dir: &File) -> PathBuf {
+    PathBuf::from(format!("/proc/self/fd/{}", dir.as_raw_fd()))
+}
+
+pub(super) fn state_record(lock: &File) -> PathBuf {
+    dir_fd_path(lock).join(RECORD)
+}
+
+fn lock_state_dir(dir: &Path, create: bool) -> Result<Option<File>, String> {
+    let parent = dir
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    let leaf = dir
+        .file_name()
+        .ok_or_else(|| format!("icons: invalid state directory {}", dir.display()))?;
+    if create {
+        fs::create_dir_all(parent).map_err(|e| icon_err(parent, "created", &e))?;
+    }
+    let opened_parent = match open_state_dir(parent) {
+        Ok(file) => file,
+        Err(e) if e.kind() == ErrorKind::NotFound && !create => return Ok(None),
+        Err(e) => return Err(icon_err(parent, "locked", &e)),
+    };
+    let state_path = dir_fd_path(&opened_parent).join(leaf);
+    if create {
+        match fs::create_dir(&state_path) {
+            Ok(()) => {}
+            Err(e) if e.kind() == ErrorKind::AlreadyExists => {}
+            Err(e) => return Err(icon_err(dir, "created", &e)),
+        }
+    }
+    match open_state_dir(&state_path) {
         Ok(file) => {
             file.lock().map_err(|e| icon_err(dir, "locked", &e))?;
             Ok(Some(file))
         }
-        Err(e) if e.kind() == ErrorKind::NotFound => Ok(None),
+        Err(e) if e.kind() == ErrorKind::NotFound && !create => Ok(None),
         Err(e) => Err(icon_err(dir, "locked", &e)),
     }
+}
+
+fn open_state_dir(dir: &Path) -> io::Result<File> {
+    File::options()
+        .custom_flags(crate::oflags::O_DIRECTORY | crate::oflags::O_NOFOLLOW)
+        .read(true)
+        .open(dir)
 }
 
 pub(super) fn icon_err(path: &Path, action: &str, error: &io::Error) -> String {
