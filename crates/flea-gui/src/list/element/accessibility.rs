@@ -1,10 +1,10 @@
 //! List rows reuse the visible paint snapshot and the shell's normal Open action.
 use super::*;
 use crate::{
-    accessibility::Viewport,
+    accessibility::{set_active_descendant, Viewport},
     list::RowState,
     state::Shell,
-    window::{dispatch::Order, input::ActionEvent, startup::View},
+    window::{dispatch::Order, input::ActionEvent},
 };
 use gpui::{
     accesskit::{Action, AriaCurrent, Node},
@@ -84,9 +84,7 @@ impl ListElement {
             let node = accessible
                 .viewport
                 .push(builder, id, bounds, node, Some(target));
-            if let Some(id) = node.filter(|_| focused) {
-                builder.parent_node().set_active_descendant(id);
-            }
+            set_active_descendant(builder.parent_node(), node, focused);
         }
     }
 
@@ -125,11 +123,7 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if !matches!(self.shown_view(), View::List | View::Dual)
-            || (side == 1 && self.view != View::Dual)
-            || self.slots.covers[side].is_some()
-            || self.input_blocked(cx)
-        {
+        if !self.list_header_visible(side) || self.input_blocked(cx) {
             return;
         }
         let Some(host) = self.panes[side].as_mut() else {

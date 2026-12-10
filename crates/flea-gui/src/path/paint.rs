@@ -24,6 +24,7 @@ pub struct Ink {
 // Board inks: hover is the foreground at 8%, the hairline 12%.
 const HOVER: f32 = 0.08;
 const HAIR: f32 = 0.12;
+const PANE_HAIRLINE: Pixels = px(1.);
 
 impl Ink {
     pub fn of(palette: Palette) -> Self {

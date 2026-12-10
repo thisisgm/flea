@@ -1,6 +1,9 @@
 //! The rail exposes the same rows the viewport laid out and activates them through the producer.
 use super::*;
-use crate::{accessibility::Viewport, g2::rail_places::producer::Producer};
+use crate::{
+    accessibility::{set_active_descendant, Viewport},
+    g2::rail_places::producer::Producer,
+};
 use flea::ui_logic_rail_places::rail::{Group, Identity, Kind};
 use gpui::{
     accesskit::{Action, AriaCurrent, Node},
@@ -46,11 +49,14 @@ impl Target {
 }
 
 impl RailElement {
-    pub(super) fn accessible_controls(&self, cx: &App) -> Vec<Control> {
+    pub(super) fn accessible_controls(&self, cx: &App) -> (String, Vec<Control>) {
         let producer = self.producer.read(cx);
         let laid = self.laid.borrow();
         let model = self.model.borrow();
-        controls(&laid, &model, producer)
+        (
+            producer.catalog.tr("places.heading.places"),
+            controls(&laid, &model, producer),
+        )
     }
 
     pub(super) fn accessible_rows(
@@ -66,12 +72,10 @@ impl RailElement {
             focused,
         } in controls.drain(..)
         {
-            let id = builder.synthetic_node_id(target.key());
+            let id = builder.synthetic_node_id((target.index, target.key()));
             let click = node.supports_action(Action::Click).then_some(target);
             let id = viewport.push(builder, id, bounds, node, click);
-            if let Some(id) = id.filter(|_| focused) {
-                builder.parent_node().set_active_descendant(id);
-            }
+            set_active_descendant(builder.parent_node(), id, focused);
         }
     }
 

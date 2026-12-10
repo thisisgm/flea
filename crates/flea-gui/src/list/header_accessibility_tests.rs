@@ -3,7 +3,7 @@ use crate::{
     list::Typeface,
     window::dispatch::test_shell::{land, open_root},
 };
-use flea::protocol::RowFacts;
+use flea::{protocol::RowFacts, ui_logic_file_search::Mode};
 use gpui::TestAppContext;
 
 #[gpui::test]
@@ -51,6 +51,7 @@ fn header_accessibility_exposes_visible_sort_buttons_and_the_current_direction(
         assert_eq!(size.role(), Role::Button);
         assert_eq!(size.label(), Some(view.words.size.as_str()));
         assert_eq!(size.sort_direction(), Some(SortDirection::Descending));
+        assert_eq!(size.description(), Some("Sorted descending"));
         assert_eq!(shown[0].1.sort_direction(), None);
         assert!(shown
             .iter()
@@ -58,6 +59,7 @@ fn header_accessibility_exposes_visible_sort_buttons_and_the_current_direction(
         view.order.desc = false;
         let size = columns(&frame, &view, true).nth(1).unwrap().1;
         assert_eq!(size.sort_direction(), Some(SortDirection::Ascending));
+        assert_eq!(size.description(), Some("Sorted ascending"));
         view.searching = true;
         assert!(columns(&frame, &view, true)
             .all(|(_, node, _)| node.is_disabled() && !node.supports_action(Action::Click)));
@@ -68,6 +70,22 @@ fn header_accessibility_exposes_visible_sort_buttons_and_the_current_direction(
             let prior = shell.panes[0].as_ref().unwrap().nav.order;
             shell.header_a11y_sort(0, "kind", window, cx);
             assert_eq!(shell.panes[0].as_ref().unwrap().nav.order, prior);
+            shell.panes[0].as_mut().unwrap().pane.state.search = true;
+            shell.header_a11y_sort(0, "size", window, cx);
+            assert_eq!(shell.panes[0].as_ref().unwrap().nav.order, prior);
+
+            let host = shell.panes[0].as_mut().unwrap();
+            host.pane.state.search = false;
+            host.stopped = true;
+            host.search.owner.session.mode = Mode::Typing;
+            shell.header_a11y_sort(0, "size", window, cx);
+            let host = shell.panes[0].as_mut().unwrap();
+            assert_eq!(host.nav.order, prior);
+            // Step::SortColumn would close a typing search before checking stopped.
+            assert!(host.search.owner.typing());
+
+            host.search.owner.session.mode = Mode::Off;
+            host.stopped = false;
             shell.header_a11y_sort(0, "size", window, cx);
             assert_eq!(shell.panes[0].as_ref().unwrap().nav.order.key, "size");
         })

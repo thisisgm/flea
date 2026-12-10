@@ -65,12 +65,12 @@ fn columns<'a>(
         }
         if !view.recent && view.order.key == key {
             let (direction, description) = if view.order.desc {
-                (SortDirection::Descending, "Sorted descending")
+                (SortDirection::Descending, &view.words.sorted_descending)
             } else {
-                (SortDirection::Ascending, "Sorted ascending")
+                (SortDirection::Ascending, &view.words.sorted_ascending)
             };
             node.set_sort_direction(direction);
-            node.set_description(description);
+            node.set_description(description.as_str());
         }
         Some((key, node, cell))
     })

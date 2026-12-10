@@ -53,14 +53,7 @@ impl<T: 'static> Viewport<T> {
         mut node: Node,
         click: Option<T>,
     ) -> Option<NodeId> {
-        let bounds = bounds.intersect(&self.clip);
-        if bounds.size.width <= px(0.) || bounds.size.height <= px(0.) {
-            return None;
-        }
-        let [left, top, right, bottom] =
-            [bounds.left(), bounds.top(), bounds.right(), bounds.bottom()]
-                .map(|value| f64::from(f32::from(value) * self.scale));
-        node.set_bounds(Rect::new(left, top, right, bottom));
+        node.set_bounds(self.clipped_device_bounds(bounds)?);
         if !builder.push_child(id, node) {
             return None;
         }
@@ -68,6 +61,17 @@ impl<T: 'static> Viewport<T> {
             self.clicks.push((id, target));
         }
         Some(id)
+    }
+
+    fn clipped_device_bounds(&self, bounds: Bounds<Pixels>) -> Option<Rect> {
+        let bounds = bounds.intersect(&self.clip);
+        if bounds.size.width <= px(0.) || bounds.size.height <= px(0.) {
+            return None;
+        }
+        let [left, top, right, bottom] =
+            [bounds.left(), bounds.top(), bounds.right(), bounds.bottom()]
+                .map(|value| f64::from(f32::from(value) * self.scale));
+        Some(Rect::new(left, top, right, bottom))
     }
 
     pub(crate) fn register(
@@ -81,5 +85,76 @@ impl<T: 'static> Viewport<T> {
                 handler(&target, window, cx);
             });
         }
+    }
+}
+
+pub(crate) fn set_active_descendant(parent: &mut Node, id: Option<NodeId>, focused: bool) {
+    if let Some(id) = id.filter(|_| focused) {
+        parent.set_active_descendant(id);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use gpui::{canvas, point, prelude::*, ContentMask, TestAppContext};
+
+    #[test]
+    fn accessibility_only_sets_an_active_descendant_for_a_focused_pushed_node() {
+        let mut parent = Node::new(gpui::Role::Navigation);
+        set_active_descendant(&mut parent, None, true);
+        set_active_descendant(&mut parent, Some(NodeId(11)), false);
+        assert_eq!(parent.active_descendant(), None);
+
+        set_active_descendant(&mut parent, Some(NodeId(12)), true);
+        set_active_descendant(&mut parent, None, true);
+        set_active_descendant(&mut parent, Some(NodeId(13)), false);
+        assert_eq!(parent.active_descendant(), Some(NodeId(12)));
+    }
+
+    struct ClippedRow;
+
+    impl Render for ClippedRow {
+        fn render(&mut self, _: &mut Window, _: &mut gpui::Context<Self>) -> impl IntoElement {
+            canvas(
+                |_, window, _| {
+                    let bounds = |x, y, w, h| Bounds::new(point(px(x), px(y)), size(px(w), px(h)));
+                    let mask = ContentMask {
+                        bounds: bounds(10., 20., 100., 100.),
+                    };
+                    window.with_content_mask(Some(mask), |window| {
+                        let viewport: Viewport<()> =
+                            Viewport::new(bounds(0., 0., 200., 200.), window);
+                        let scale = f64::from(window.scale_factor());
+                        assert_eq!(
+                            viewport.clipped_device_bounds(bounds(12., 15., 50., 10.)),
+                            Some(Rect::new(
+                                12. * scale,
+                                20. * scale,
+                                62. * scale,
+                                25. * scale
+                            ))
+                        );
+                        assert_eq!(
+                            viewport.clipped_device_bounds(bounds(12., 10., 50., 10.)),
+                            None
+                        );
+                    });
+                },
+                |_, (), _, _| {},
+            )
+            .size_full()
+        }
+    }
+
+    #[gpui::test]
+    fn accessibility_clips_to_the_window_mask_before_scaling(cx: &mut TestAppContext) {
+        let (_, cx) = cx.add_window_view(|_, _| ClippedRow);
+        cx.simulate_scale_factor_change(2.);
+        cx.update(|window, cx| {
+            assert_eq!(window.scale_factor(), 2.);
+            window.refresh();
+            window.draw(cx).clear(cx);
+        });
     }
 }

@@ -15,10 +15,6 @@ impl Element for CrumbElement {
         self.a11y_visible.then_some(gpui::Role::Navigation)
     }
 
-    fn write_a11y_info(&self, node: &mut gpui::accesskit::Node) {
-        node.set_label("Path");
-    }
-
     fn a11y_synthetic_children(
         &mut self,
         (_, _, _, accessible): &mut Self::PrepaintState,
@@ -144,8 +140,8 @@ impl Element for CrumbElement {
                 cx,
             );
             let rule = Bounds::new(
-                point(bounds.origin.x, bounds.bottom() - px(1.)),
-                size(bounds.size.width, px(1.)),
+                point(bounds.origin.x, bounds.bottom() - PANE_HAIRLINE),
+                size(bounds.size.width, PANE_HAIRLINE),
             );
             window.paint_quad(fill(rule, ink.muted_frame));
         }
@@ -158,7 +154,7 @@ impl Element for CrumbElement {
         window.set_cursor_style(style, hitbox);
         let left = bounds.origin.x + px(self.pad(&paint.scale()));
         let height = if pane {
-            bounds.size.height - px(1.)
+            bounds.size.height - PANE_HAIRLINE
         } else {
             bounds.size.height
         };

@@ -8,7 +8,6 @@ use gpui::{
 };
 use std::{cell::RefCell, rc::Rc};
 
-#[path = "accessibility.rs"]
 mod accessibility;
 mod paint;
 mod prepaint;

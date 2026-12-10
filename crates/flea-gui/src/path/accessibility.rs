@@ -1,9 +1,6 @@
 //! Only fitted, drawn crumbs enter the navigation tree.
 use super::*;
-use crate::{
-    accessibility::Viewport,
-    path::{crumbs, view::Out},
-};
+use crate::{accessibility::Viewport, path::view::Out};
 use gpui::{
     accesskit::{Action, AriaCurrent, Node},
     A11ySubtreeBuilder, Context, Role, SharedString, WeakEntity,
@@ -11,6 +8,7 @@ use gpui::{
 
 pub struct Frame {
     viewport: Viewport<Target>,
+    label: String,
     children: Vec<Child>,
 }
 
@@ -32,11 +30,15 @@ impl Frame {
     pub(super) fn empty(bounds: Bounds<Pixels>, window: &Window) -> Self {
         Self {
             viewport: Viewport::new(bounds, window),
+            label: String::new(),
             children: Vec::new(),
         }
     }
 
     pub(super) fn children(&mut self, builder: &mut A11ySubtreeBuilder) {
+        builder
+            .parent_node()
+            .set_label(std::mem::take(&mut self.label));
         for child in self.children.drain(..) {
             let id = builder.synthetic_node_id(&child.path);
             self.viewport
@@ -67,8 +69,10 @@ impl CrumbElement {
         cx: &App,
     ) -> Frame {
         let mut frame = Frame::empty(bounds, window);
-        if window.is_a11y_active() {
-            frame.children = controls(self.view.read(cx), self.place, bounds, pad);
+        if window.is_a11y_active() && self.a11y_visible {
+            let view = self.view.read(cx);
+            frame.label = view.catalog.tr("properties.path");
+            frame.children = controls(view, self.place, bounds, pad);
         }
         frame
     }
@@ -79,12 +83,11 @@ fn controls(view: &PathView, place: Place, bounds: Bounds<Pixels>, pad: f32) -> 
     let side = slot.saturating_sub(1);
     let strip = &view.strips[slot];
     let from = &view.inputs.paths[side];
-    let alias = crumbs::alias_at(from, &view.inputs.aliases);
     let height = bounds.size.height
         - if place == Place::Chrome {
             px(0.)
         } else {
-            px(1.)
+            PANE_HAIRLINE
         };
     strip
         .crumbs()
@@ -95,18 +98,17 @@ fn controls(view: &PathView, place: Place, bounds: Bounds<Pixels>, pad: f32) -> 
             if crumb.elided {
                 return None;
             }
-            let label = match alias.as_ref() {
-                _ if slot == 0 && view.inputs.address_path => from.as_ref(),
-                Some(alias) if crumb.path == alias.path => &alias.label,
-                _ if crumb.path == view.inputs.home.as_ref() && !view.inputs.home.is_empty() => "~",
-                _ => crumb
-                    .path
-                    .rsplit('/')
-                    .find(|part| !part.is_empty())
-                    .unwrap_or("/"),
-            };
             let mut node = Node::new(Role::Button);
-            node.set_label(crate::row::shown_name(label).as_ref());
+            if slot == 0 && view.inputs.address_path {
+                node.set_label(crate::row::shown_name(from).as_ref());
+            } else {
+                // A parent draws a separator after its label, except for the root slash itself.
+                let label = crumb
+                    .text
+                    .strip_suffix('/')
+                    .filter(|_| crumb.parent() && crumb.path != "/");
+                node.set_label(label.unwrap_or(&crumb.text));
+            }
             if crumb.last {
                 node.set_aria_current(AriaCurrent::Location);
                 node.set_selected(true);
@@ -139,6 +141,7 @@ fn controls(view: &PathView, place: Place, bounds: Bounds<Pixels>, pad: f32) -> 
 impl Target {
     fn press(&self, view: &mut PathView, cx: &mut Context<PathView>) {
         let side = self.slot.saturating_sub(1);
+        // Leaving Dual resets the shell's focus to side 0 before it syncs the chrome.
         if view.inputs.blocked
             || (self.slot == 0
                 && (view.inputs.dual || view.entry.editing || view.inputs.side != side))

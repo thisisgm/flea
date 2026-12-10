@@ -21,7 +21,7 @@ impl Element for HeaderElement {
     }
 
     fn write_a11y_info(&self, node: &mut gpui::accesskit::Node) {
-        node.set_label("Column headings");
+        node.set_label(self.state.borrow().view.words.column_headings.as_str());
     }
 
     fn a11y_synthetic_children(

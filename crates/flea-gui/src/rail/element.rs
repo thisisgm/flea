@@ -5,7 +5,7 @@ use crate::accessibility::Viewport;
 
 impl Element for RailElement {
     type RequestLayoutState = ();
-    type PrepaintState = (Ready, Viewport<Target>, Vec<Control>);
+    type PrepaintState = (Ready, Viewport<Target>, Option<(String, Vec<Control>)>);
 
     fn id(&self) -> Option<ElementId> {
         Some("places-rail".into())
@@ -15,16 +15,15 @@ impl Element for RailElement {
         Some(gpui::Role::Navigation)
     }
 
-    fn write_a11y_info(&self, node: &mut gpui::accesskit::Node) {
-        node.set_label("Places");
-    }
-
     fn a11y_synthetic_children(
         &mut self,
         (_, viewport, controls): &mut Self::PrepaintState,
         builder: &mut gpui::A11ySubtreeBuilder,
     ) {
-        self.accessible_rows(viewport, controls, builder);
+        if let Some((label, controls)) = controls {
+            builder.parent_node().set_label(std::mem::take(label));
+            self.accessible_rows(viewport, controls, builder);
+        }
     }
 
     fn source_location(&self) -> Option<&'static core::panic::Location<'static>> {
@@ -49,13 +48,11 @@ impl Element for RailElement {
         _: &mut (),
         window: &mut Window,
         cx: &mut App,
-    ) -> (Ready, Viewport<Target>, Vec<Control>) {
+    ) -> Self::PrepaintState {
         let ready = self.prepaint_rows(bounds, window, cx);
-        let controls = if window.is_a11y_active() {
-            self.accessible_controls(cx)
-        } else {
-            Vec::new()
-        };
+        let controls = window
+            .is_a11y_active()
+            .then(|| self.accessible_controls(cx));
         (ready, Viewport::new(bounds, window), controls)
     }
 

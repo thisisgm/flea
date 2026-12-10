@@ -98,7 +98,7 @@ impl ListElement {
         visible.clear();
         let revision = view.mark_revision(held.listing);
         let mut loading = 0;
-        // A thumbnail is filtered to the mark slot's device pixels, the side super::picker::paint_icon draws it at.
+        // A thumbnail is filtered to the mark slot's device pixels, the side crate::list::picker::paint_icon draws it at.
         let side = if view.dual {
             metrics.mark
         } else {

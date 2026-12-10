@@ -27,6 +27,9 @@ pub struct Words {
     pub location: String,
     pub used: String,
     pub kind: String,
+    pub column_headings: String,
+    pub sorted_ascending: String,
+    pub sorted_descending: String,
     /// Set once the words come from a catalog snapshot, whose thread already warmed the zone.
     pub ready: bool,
 }
@@ -44,6 +47,9 @@ impl Words {
             location: catalog.tr("window.column_location"),
             used: catalog.tr("window.column_used"),
             kind: catalog.tr("list.column_kind"),
+            column_headings: catalog.tr("list.a11y.column_headings"),
+            sorted_ascending: catalog.tr("list.a11y.sorted_ascending"),
+            sorted_descending: catalog.tr("list.a11y.sorted_descending"),
             ready: true,
         }
     }

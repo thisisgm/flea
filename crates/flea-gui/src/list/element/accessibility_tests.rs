@@ -100,9 +100,7 @@ fn list_accessibility_exposes_only_drawn_rows_of_a_large_listing(cx: &mut TestAp
 }
 
 #[gpui::test]
-fn list_accessibility_click_opens_the_named_row_and_refuses_a_stale_target(
-    cx: &mut TestAppContext,
-) {
+fn list_accessibility_open_checks_filtered_position_and_stale_targets(cx: &mut TestAppContext) {
     let (shell, cx) = open_root(cx, "default");
     land(
         &shell,
@@ -123,15 +121,25 @@ fn list_accessibility_click_opens_the_named_row_and_refuses_a_stale_target(
     );
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
+            let host = shell.panes[0].as_mut().unwrap();
+            host.filter.shown = Some(Rc::from([1]));
             let mut target = RowTarget {
-                listing: 1,
+                listing: host.pane.held.listing,
                 index: 1,
-                position: 1,
+                position: 0,
                 name: "replacement".into(),
             };
             shell.list_a11y_open(0, &target, window, cx);
             assert_eq!(shell.panes[0].as_ref().unwrap().pane.place(), "/files");
             target.name = "child".into();
+            target.listing += 1;
+            shell.list_a11y_open(0, &target, window, cx);
+            assert_eq!(shell.panes[0].as_ref().unwrap().pane.place(), "/files");
+            target.listing -= 1;
+            target.position = 1;
+            shell.list_a11y_open(0, &target, window, cx);
+            assert_eq!(shell.panes[0].as_ref().unwrap().pane.place(), "/files");
+            target.position = 0;
             shell.list_a11y_open(0, &target, window, cx);
             assert_eq!(
                 shell.panes[0].as_ref().unwrap().pane.place(),
