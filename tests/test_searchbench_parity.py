@@ -233,14 +233,14 @@ class SearchbenchParity(unittest.TestCase):
         start = worker_src.index('fn argv(')
         end = worker_src.index('if ask.hidden', start)
         worker_head = worker_src[start:end]
-        # Sample input: "--no-config".into(),
+        # Sample inputs: "--no-config".into(), format!("--threads={threads}"),
         worker_flags = tuple(re.findall(r'"(--[^"]+)"', worker_head))
-        for cpus in ([0, 1], [0, 1, 2, 3]):
-            argv = metrics.contents_rg_argv(Path('/usr/bin/rg'), 'needle', cpus)
+        for cpus, threads in ((1, 1), (2, 2), (4, 4), (16, 4)):
+            argv = metrics.contents_rg_argv(Path('/usr/bin/rg'), 'needle', range(cpus))
             sep = argv.index('--')
             bench_flags = tuple(argv[4:sep])
-            self.assertEqual(bench_flags, worker_flags)
-            self.assertIn('--threads=1', bench_flags)
+            self.assertEqual(bench_flags, tuple(flag.format(threads=threads) for flag in worker_flags))
+            self.assertIn(f'--threads={threads}', bench_flags)
 
     def test_runner_audits_timed_index_before_cancellation_close(self):
         with tempfile.TemporaryDirectory() as path:

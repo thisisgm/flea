@@ -241,13 +241,15 @@ def collect_walk(args, state, fixture, cpus, entrant):
 
 CONTENTS_RG_FLAGS = (
     '--no-config', '--json', '--fixed-strings', '--max-count=1',
-    '--no-mmap', '--threads=1', '--no-require-git', '--color=never', '--encoding=none',
+    '--no-mmap', '--no-require-git', '--color=never', '--encoding=none',
 )
+MAX_RG_THREADS = 4
 
 
 def contents_rg_argv(rg, needle, cpus):
+    threads = max(1, min(len(cpus), MAX_RG_THREADS))
     return ['taskset', '--cpu-list', ','.join(map(str, cpus)), str(rg),
-            *CONTENTS_RG_FLAGS, '--', needle, '.']
+            *CONTENTS_RG_FLAGS, f'--threads={threads}', '--', needle, '.']
 
 
 def collect_contents(args, state, fixture, cpus, entrant):
