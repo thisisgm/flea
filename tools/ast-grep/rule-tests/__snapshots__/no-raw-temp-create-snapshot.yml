@@ -24,7 +24,19 @@ snapshots:
       style: primary
       start: 12
       end: 82
+  "fn make() { let (dest, _) = (temp_dir(), temp_dir()); File::create(&dest); }":
+    labels:
+    - source: File::create(&dest)
+      style: primary
+      start: 54
+      end: 73
   "fn make() { let Some(dest) = Some(temp_dir()) else { return; }; File::create(&dest); }":
+    labels:
+    - source: File::create(&dest)
+      style: primary
+      start: 64
+      end: 83
+  "fn make() { let [_, dest] = [temp_dir(), temp_dir().join(\"x\")]; File::create(&dest); }":
     labels:
     - source: File::create(&dest)
       style: primary
@@ -228,9 +240,51 @@ snapshots:
       style: primary
       start: 86
       end: 105
+  "fn make(private: PathBuf) { let dest = temp_dir(); { let [dest, ..] = [private, temp_dir()]; File::create(&dest); } }":
+    labels:
+    - source: File::create(&dest)
+      style: primary
+      start: 93
+      end: 112
   "fn make(source: &Path) { fs::copy(source, std::env::temp_dir().join(\"flea-copy\")); }":
     labels:
     - source: fs::copy(source, std::env::temp_dir().join("flea-copy"))
       style: primary
       start: 25
       end: 81
+  "fn mutable_binding(private: PathBuf) { let dest = private; let (mut dest, _) = (temp_dir().join(\"x\"), 0); File::create(&dest); }":
+    labels:
+    - source: File::create(&dest)
+      style: primary
+      start: 106
+      end: 125
+  "fn nested_tuple(private: PathBuf) { let dest = private; let ((dest, _), _) = ((temp_dir().join(\"x\"), 0), 0); File::create(&dest); }":
+    labels:
+    - source: File::create(&dest)
+      style: primary
+      start: 109
+      end: 128
+  "fn three_tuple(private: PathBuf) { let dest = private; let (dest, _, _) = (temp_dir().join(\"x\"), 0, 0); File::create(&dest); }":
+    labels:
+    - source: File::create(&dest)
+      style: primary
+      start: 104
+      end: 123
+  "fn typed_tuple(private: PathBuf) { let dest = private; let (dest, _): (PathBuf, i32) = (temp_dir().join(\"x\"), 0); File::create(&dest); }":
+    labels:
+    - source: File::create(&dest)
+      style: primary
+      start: 114
+      end: 133
+  "struct Holder { dest: PathBuf, cache: PathBuf } fn make(private: PathBuf) { let Holder { dest, .. } = Holder { cache: temp_dir(), dest: private }; File::create(&dest); }":
+    labels:
+    - source: File::create(&dest)
+      style: primary
+      start: 147
+      end: 166
+  "struct Pair { a: PathBuf, b: PathBuf } fn struct_literal(private: PathBuf) { let dest = private.clone(); let Pair { a: dest, b: _ } = Pair { a: temp_dir().join(\"x\"), b: private }; File::create(&dest); }":
+    labels:
+    - source: File::create(&dest)
+      style: primary
+      start: 180
+      end: 199

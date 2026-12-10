@@ -70,6 +70,93 @@ utils:
   path-binding:
     kind: let_declaration
     matches: binds-path
+  pair-binding:
+    not:
+      has:
+        kind: remaining_field_pattern
+    any:
+      - pattern:
+          context: 'let ($$LEFT_BINDING, $$RIGHT_BINDING) = value;'
+          selector: tuple_pattern
+          strictness: cst
+      - pattern:
+          context: 'let ($$LEFT_BINDING, $$RIGHT_BINDING,) = value;'
+          selector: tuple_pattern
+          strictness: cst
+      - pattern:
+          context: 'let [$$LEFT_BINDING, $$RIGHT_BINDING] = value;'
+          selector: slice_pattern
+          strictness: cst
+      - pattern:
+          context: 'let [$$LEFT_BINDING, $$RIGHT_BINDING,] = value;'
+          selector: slice_pattern
+          strictness: cst
+  direct-path-binding:
+    any:
+      - matches: pattern-name
+      - kind: mut_pattern
+        has:
+          matches: pattern-name
+  literal-element:
+    pattern: '$_'
+    not:
+      any:
+        - kind: line_comment
+        - kind: block_comment
+  non-temp-element:
+    matches: literal-element
+    not:
+      matches: temp-path
+  temp-sibling-only:
+    all:
+      - any:
+          - all:
+              - has:
+                  field: pattern
+                  kind: tuple_pattern
+                  matches: pair-binding
+              - has:
+                  field: value
+                  pattern: '($_, $_)'
+          - all:
+              - has:
+                  field: pattern
+                  kind: slice_pattern
+                  matches: pair-binding
+              - has:
+                  field: value
+                  pattern: '[$_, $_]'
+      - any:
+          - all:
+              - has:
+                  field: pattern
+                  has:
+                    pattern: '$$LEFT_BINDING'
+                    matches: direct-path-binding
+              - has:
+                  field: value
+                  has:
+                    all:
+                      - matches: literal-element
+                      - matches: temp-path
+                    follows:
+                      stopBy: end
+                      matches: non-temp-element
+          - all:
+              - has:
+                  field: pattern
+                  has:
+                    pattern: '$$RIGHT_BINDING'
+                    matches: direct-path-binding
+              - has:
+                  field: value
+                  has:
+                    all:
+                      - matches: literal-element
+                      - matches: temp-path
+                    precedes:
+                      stopBy: end
+                      matches: non-temp-element
   let-binds-path:
     has:
       field: condition
@@ -205,29 +292,12 @@ rule:
 constraints:
   PATH_BINDING:
     kind: let_declaration
-    any:
-      - all:
-          - has:
-              field: pattern
-              kind: identifier
-          - has:
-              field: value
-              matches: temp-path
-      # Other destructuring lets still shadow. Check direct bindings in pairs of
-      # tuple or array elements and in Some(...) let-else initializers.
-      - all:
-          - any:
-              - pattern: 'let ($PATH, $$_) = ($TEMP, $_);'
-              - pattern: 'let ($$_, $PATH) = ($_, $TEMP);'
-              - pattern: 'let [$PATH, $$_] = [$TEMP, $_];'
-              - pattern: 'let [$$_, $PATH] = [$_, $TEMP];'
-              - pattern: 'let Some($PATH) = Some($TEMP) else { $$$ELSE };'
-          - has:
-              field: value
-              has:
-                stopBy: end
-                pattern: '$TEMP'
-                matches: temp-path
+    has:
+      field: value
+      matches: temp-path
+    # Exempt a destructured path only when a two-element literal puts the temp in its other slot.
+    not:
+      matches: temp-sibling-only
   OPTIONS_MUTATION:
     kind: expression_statement
     all:
