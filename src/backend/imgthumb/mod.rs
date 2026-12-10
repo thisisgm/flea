@@ -129,9 +129,11 @@ fn soname_present(soname: &CStr) -> bool {
 
 #[cfg(test)]
 fn jpeg_codecs_for_tests() -> (Option<turbo::TurboLib>, Option<jpeglib::JpegLib>, Codecs) {
-    let turbo = soname_present(turbo::SONAME)
+    assert_eq!(turbo::SONAME, c"libturbojpeg.so.0");
+    assert_eq!(jpeglib::SONAME, c"libjpeg.so.62");
+    let turbo = soname_present(c"libturbojpeg.so.0")
         .then(|| turbo::TurboLib::load(turbo::SONAME).expect("load installed libturbojpeg.so.0"));
-    let jpeg62 = soname_present(jpeglib::SONAME)
+    let jpeg62 = soname_present(c"libjpeg.so.62")
         .then(|| jpeglib::JpegLib::load(jpeglib::SONAME).expect("load installed libjpeg.so.62"));
     let codecs = Codecs::load().expect("codecs");
     if turbo.is_some() || jpeg62.is_some() {

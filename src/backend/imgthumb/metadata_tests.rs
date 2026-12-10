@@ -136,7 +136,7 @@ fn assert_quad_colors(img: &DecodedImage) {
 
 #[test]
 fn jpeg_app2_icc_profile_returns_fallback() {
-    let codecs = Codecs::load().expect("codecs");
+    let (_, _, codecs) = jpeg_codecs_for_tests();
     let dir = TestDir::new("imgthumb-jpeg-icc");
     let Some((plain_jpg, _)) = build_quad_jpeg(&codecs, &dir, "icc") else {
         eprintln!("SKIP jpeg_app2_icc_profile_returns_fallback: magick absent");
