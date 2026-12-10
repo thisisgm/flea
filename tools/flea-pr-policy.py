@@ -6,7 +6,7 @@ import json
 import os
 import re
 import sys
-from urllib.parse import urlencode
+from urllib.parse import quote, urlencode
 
 from flea_pr_policy_github import (
     COMMITS, THREADS, GitHub, author, check_runs, completed, login, number,
@@ -21,6 +21,7 @@ GREPTILE_SCORE = re.compile(
 MAX_OPEN_PRS = 3
 DRAFT_HOURS = 24
 READY_SWEEP_SINCE = datetime(2026, 12, 10, 0, 0, tzinfo=timezone.utc)
+READY_PASSED_LABEL = "policy:ready-passed"
 POLICY = "Policy notice under [CONTRIBUTING.md](https://github.com/thisisgm/flea/blob/main/CONTRIBUTING.md): "
 EXEMPT = {"OWNER", "MEMBER", "COLLABORATOR"}
 ASSOCIATIONS = EXEMPT | {"CONTRIBUTOR", "FIRST_TIMER", "FIRST_TIME_CONTRIBUTOR", "NONE", "MANNEQUIN"}
@@ -53,7 +54,7 @@ def is_greptile(item):
     return handle == "greptile-apps[bot]" or (handle == "greptile-apps" and user.get("type") == "Bot")
 
 
-def greptile_verdicts(head, reviews, comments, before=None):
+def greptile_passes(head, reviews, comments):
     verdicts = []
     for review in reviews:
         if not is_greptile(review):
@@ -61,33 +62,23 @@ def greptile_verdicts(head, reviews, comments, before=None):
         state = typed(review["state"], str)
         if state == "PENDING" or sha(review["commit_id"]) != head:
             continue
-        at = timestamp(review["submitted_at"])
-        if before is not None and at > before:
-            continue
         score = GREPTILE_SCORE.search(optional_text(review["body"]))
         if score is None and state == "COMMENTED":
             continue
         passes = state in {"APPROVED", "COMMENTED"} and (
             (score[1] or score[2]) == "5" if score else state == "APPROVED"
         )
-        verdicts.append((at, True, number(review["id"]), passes))
+        verdicts.append((timestamp(review["submitted_at"]), True, number(review["id"]), passes))
     for comment in comments:
         if not is_greptile(comment):
             continue
         body = optional_text(comment["body"])
         score = GREPTILE_SCORE.search(body)
         if score and head[:7] in body:
-            created = timestamp(comment["created_at"])
-            if before is not None and created > before:
-                continue
-            at = created if before is not None else timestamp(comment.get("updated_at", comment["created_at"]))
+            at = timestamp(comment.get("updated_at", comment["created_at"]))
             verdicts.append((at, False, number(comment["id"]), (score[1] or score[2]) == "5"))
-    return verdicts
-
-
-def greptile_passes(head, reviews, comments, before=None):
     # At equal timestamps, use the review tied to GitHub's full commit ID.
-    return max(greptile_verdicts(head, reviews, comments, before), default=(None, False, 0, False))[-1]
+    return max(verdicts, default=(None, False, 0, False))[-1]
 
 
 def workflow_safety_issue(api, pr):
@@ -106,10 +97,8 @@ def workflow_safety_issue(api, pr):
     return None
 
 
-def ci_ok_passes(api, pr_number, head, before=None):
+def ci_ok_passes(api, pr_number, head):
     candidates = [check for check in check_runs(api, pr_number, head) if check["name"] == "ci-ok"]
-    if before is not None:
-        candidates = [c for c in candidates if completed(c) and timestamp(c["completed_at"]) <= before]
     if not candidates:
         return False
     query = urlencode({"head_sha": sha(head)})
@@ -128,69 +117,34 @@ def ci_ok_passes(api, pr_number, head, before=None):
     return conclusion == "success"
 
 
-# Sample input: {"path":".github/workflows/ci.yml","event":"pull_request","head_sha":"...","status":"in_progress"}.
-def ci_in_progress(api, head):
-    query = urlencode({"head_sha": sha(head)})
-    for run in api.pages(f"/actions/workflows/ci.yml/runs?{query}", "workflow_runs"):
-        if typed(run["path"], str) == CI_WORKFLOW and typed(run["event"], str) in CI_EVENTS:
-            if sha(run["head_sha"]) == head and not completed(run):
-                return True
-    return False
-
-
-def passed_at_ready(api, pr, ready_at, reviews, comments, threads, force_pushes, head_ci_ok):
+def unresolved_count(threads, ready_at=None):
+    count = 0
     for thread in threads:
-        if not typed(thread["isResolved"], bool):
+        if typed(thread["isResolved"], bool):
+            continue
+        if ready_at is None:
+            count += 1
+        else:
             created = thread_created_at(thread)
             if created is None or created <= ready_at:
-                return False
-    head = pr["head"]["sha"]
-    if ci_ok_passes(api, pr["number"], head, ready_at) and greptile_passes(head, reviews, comments, ready_at):
-        return True
-    head_pending = ci_in_progress(api, head) or (head_ci_ok and not greptile_verdicts(head, reviews, comments))
-    if not head_pending:
-        return False
-    commits = [sha(node["commit"]["oid"]) for node in api.pr_nodes(pr, "commits", COMMITS)]
-    candidates = list(dict.fromkeys(commits))
-    for event in force_pushes:
-        for field in ("beforeCommit", "afterCommit"):
-            if event[field] is not None:
-                oid = sha(event[field]["oid"])
-                if oid not in candidates:
-                    candidates.append(oid)
-    for commit in candidates:
-        if commit == head:
-            continue
-        if any(
-            e["beforeCommit"] is not None and sha(e["beforeCommit"]["oid"]) == commit
-            and timestamp(e["createdAt"]) <= ready_at
-            for e in force_pushes
-        ):
-            continue
-        if ci_ok_passes(api, pr["number"], commit, ready_at) and greptile_passes(commit, reviews, comments, ready_at):
-            return True
-    return False
+                count += 1
+    return count
 
 
-def missing_requirements(api, pr, ready_at=None, force_pushes=()):
+def missing_requirements(api, pr, ready_at=None):
     pr_number = pr["number"]
     workflow_issue = workflow_safety_issue(api, pr)
-    head_ci_ok = workflow_issue is None and ci_ok_passes(api, pr_number, pr["head"]["sha"])
-    ci_issue = workflow_issue or (None if head_ci_ok else "CI ci-ok")
+    ci_issue = workflow_issue or (None if ci_ok_passes(api, pr_number, pr["head"]["sha"]) else "CI ci-ok")
     reviews = list(api.pages(f"/pulls/{pr_number}/reviews"))
     comments = list(api.pages(f"/issues/{pr_number}/comments"))
     threads = list(api.pr_nodes(pr, "reviewThreads", THREADS))
-    unresolved = sum(not typed(thread["isResolved"], bool) for thread in threads)
     missing = []
     if ci_issue:
         missing.append(ci_issue)
     if not greptile_passes(pr["head"]["sha"], reviews, comments):
         missing.append("Greptile 5/5")
-    if unresolved:
+    if unresolved_count(threads, ready_at):
         missing.append("unresolved review threads")
-    if missing and ready_at is not None and workflow_issue is None:
-        if passed_at_ready(api, pr, ready_at, reviews, comments, threads, force_pushes, head_ci_ok):
-            return []
     return missing
 
 
@@ -266,6 +220,27 @@ def same_snapshot(pr, live):
     )
 
 
+def has_ready_label(pr):
+    return any(typed(item["name"], str) == READY_PASSED_LABEL for item in typed(pr["labels"], list))
+
+
+def clear_ready_label(api, pr):
+    pr_number = pr["number"]
+    if not same_snapshot(pr, api.pull(pr_number)):
+        raise PolicyError("PR changed before policy label")
+    encoded = quote(READY_PASSED_LABEL, safe="")
+    api.request(f"{api.root}/issues/{pr_number}/labels/{encoded}", "DELETE")
+
+
+def stamp_ready_label(api, pr, had_stale):
+    pr_number = pr["number"]
+    if had_stale:
+        clear_ready_label(api, pr)
+    if not same_snapshot(pr, api.pull(pr_number)):
+        raise PolicyError("PR changed before policy label")
+    api.request(f"{api.root}/issues/{pr_number}/labels", "POST", {"labels": [READY_PASSED_LABEL]})
+
+
 def close(api, pr, reason):
     pr_number = pr["number"]
     comments = list(api.pages(f"/issues/{pr_number}/comments"))
@@ -291,7 +266,7 @@ def close(api, pr, reason):
 
 def last_opened_at(api, item):
     created = timestamp(item["created_at"])
-    _, reopened, _ = timeline_info(api, item)
+    _, reopened, _, _ = timeline_info(api, item)
     return max([created, *reopened])
 
 
@@ -303,29 +278,42 @@ def cap_excess_numbers(api, handle):
     return {number(p["number"]) for p in ordered[MAX_OPEN_PRS:]}
 
 
-def reason_to_close(api, pr, now):
+def enforce_pr(api, pr, now):
     if pr["number"] in cap_excess_numbers(api, author(pr)):
-        return (f"{MAX_OPEN_PRS} open PRs per person. "
-                "Open a new draft PR after one of your other PRs merges or closes.")
+        close(api, pr, (
+            f"{MAX_OPEN_PRS} open PRs per person. "
+            "Open a new draft PR after one of your other PRs merges or closes."
+        ))
+        return
     is_draft = typed(pr["draft"], bool)
-    ready_events, _, force_pushes = timeline_info(api, pr)
+    ready_events, _, force_pushes, labeled = timeline_info(api, pr)
+    labeled_now = has_ready_label(pr)
     if is_draft:
+        if labeled_now:
+            clear_ready_label(api, pr)
         deadline = now - timedelta(hours=DRAFT_HOURS)
         start = draft_clock(api, pr, deadline, force_pushes)
         if start is None or start > deadline:
-            return None
+            return
         missing = missing_requirements(api, pr)
-    else:
-        created = timestamp(pr["created_at"])
-        ready_at = max(ready_events) if ready_events else created
-        if ready_at < READY_SWEEP_SINCE:
-            return None
-        missing = missing_requirements(api, pr, max(ready_events) if ready_events else None, force_pushes)
+        if missing:
+            close(api, pr, f"{DRAFT_HOURS}-hour draft window expired. Outstanding: " + ", ".join(missing) + ".")
+        return
+    ready_at = max(ready_events) if ready_events else timestamp(pr["created_at"])
+    if ready_at < READY_SWEEP_SINCE:
+        return
+    label_times = [at for at, name in labeled if name == READY_PASSED_LABEL]
+    if labeled_now and label_times and max(label_times) >= ready_at:
+        return
+    missing = missing_requirements(api, pr, max(ready_events) if ready_events else None)
     if not missing:
-        return None
-    rule = (f"{DRAFT_HOURS}-hour draft window expired." if is_draft
-            else "Open as a Draft PR first and meet the review requirements before marking Ready.")
-    return rule + " Outstanding: " + ", ".join(missing) + "."
+        stamp_ready_label(api, pr, labeled_now)
+        return
+    close(
+        api, pr,
+        "Open as a Draft PR first and meet the review requirements before marking Ready. "
+        "Outstanding: " + ", ".join(missing) + ".",
+    )
 
 
 API_ERRORS = (OSError, ValueError, KeyError, TypeError, AttributeError)
@@ -351,9 +339,7 @@ def run(api, event, payload, now):
             pr = api.pull(pr_number)
             if pr["state"] != "open" or exempt(pr, api.owner):
                 continue
-            reason = reason_to_close(api, pr, now)
-            if reason:
-                close(api, pr, reason)
+            enforce_pr(api, pr, now)
         except API_ERRORS as error:
             print(f"Could not enforce policy for PR #{pr_number}: {error!a}", file=sys.stderr)
             failed = True

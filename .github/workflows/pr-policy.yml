@@ -18,6 +18,7 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: read # Check out main and read PR commit history.
+      issues: write # Stamp and clear ready-gate labels on PRs.
       pull-requests: write # Read review threads, comment and close PRs.
       checks: read # Read check runs on PR commits.
       actions: read # Identify CI workflow runs and their check suites.

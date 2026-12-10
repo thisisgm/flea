@@ -10,10 +10,11 @@ CHECK_APPS = {"ci-ok": "github-actions", "CI": "github-actions", "Greptile Revie
 # Sample input: {"isResolved":false,"comments":{"nodes":[{"createdAt":"2026-12-10T20:00:04Z"}]}}.
 THREADS = "reviewThreads(first:100, after:$cursor) { nodes { isResolved comments(first:1) { nodes { createdAt } } }"
 COMMITS = "commits(first:100, after:$cursor) { nodes { commit { oid } }"
-# Sample input: {"__typename":"ReadyForReviewEvent","createdAt":"2026-12-10T21:29:59Z"}.
-TIMELINE = """timelineItems(first:100, after:$cursor, itemTypes:[READY_FOR_REVIEW_EVENT, REOPENED_EVENT, HEAD_REF_FORCE_PUSHED_EVENT]) {
+# Sample input: {"__typename":"LabeledEvent","createdAt":"2026-12-10T21:30:00Z","label":{"name":"policy:ready-passed"}}.
+TIMELINE = """timelineItems(first:100, after:$cursor, itemTypes:[READY_FOR_REVIEW_EVENT, REOPENED_EVENT, HEAD_REF_FORCE_PUSHED_EVENT, LABELED_EVENT]) {
   nodes { __typename ... on ReadyForReviewEvent { createdAt } ... on ReopenedEvent { createdAt }
-    ... on HeadRefForcePushedEvent { createdAt beforeCommit { oid } afterCommit { oid } } }"""
+    ... on HeadRefForcePushedEvent { beforeCommit { oid } afterCommit { oid } }
+    ... on LabeledEvent { createdAt label { name } } }"""
 
 
 def typed(value, kind):
@@ -82,7 +83,7 @@ def check_runs(api, pr_number, head):
 
 # Sample input: {"__typename":"ReadyForReviewEvent","createdAt":"2026-12-10T21:29:59Z"}.
 def timeline_info(api, pr):
-    ready, reopened, force_pushes = [], [], []
+    ready, reopened, force_pushes, labeled = [], [], [], []
     for event in api.pr_nodes(pr, "timelineItems", TIMELINE):
         kind = typed(event["__typename"], str)
         if kind == "ReadyForReviewEvent":
@@ -90,11 +91,12 @@ def timeline_info(api, pr):
         elif kind == "ReopenedEvent":
             reopened.append(timestamp(event["createdAt"]))
         elif kind == "HeadRefForcePushedEvent":
-            timestamp(event["createdAt"])
             force_pushes.append(event)
+        elif kind == "LabeledEvent":
+            labeled.append((timestamp(event["createdAt"]), typed(event["label"]["name"], str)))
         else:
             raise ValueError("unexpected timeline event")
-    return ready, reopened, force_pushes
+    return ready, reopened, force_pushes, labeled
 
 
 # Sample input: {"isResolved":false,"comments":{"nodes":[{"createdAt":"2026-12-10T20:00:04Z"}]}}.
@@ -125,7 +127,8 @@ class GitHub:
         body = None if data is None else json.dumps(data).encode("utf-8")
         request = Request("https://api.github.com" + path, body, self.headers, method=method)
         with self.opener.open(request, timeout=20) as response:
-            return json.load(response), response.headers
+            raw = response.read()
+            return (json.loads(raw) if raw else None), response.headers
 
     # Sample input: [{"number":580,...}] or {"check_runs":[...]} and Link: <...>; rel="next".
     def pages(self, path, key=None):

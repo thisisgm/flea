@@ -2,7 +2,7 @@ from io import StringIO
 import unittest
 from unittest.mock import patch
 
-from tests.pr_policy_fixture import HEAD, OLD, NOW, Fixture, check, review, score, thread, workflow_run
+from tests.pr_policy_fixture import HEAD, OLD, NOW, READY_LABEL, Fixture, check, review, score, thread, workflow_run
 
 
 class DraftSweepTests(unittest.TestCase):
@@ -126,7 +126,10 @@ class CIProvenanceTests(unittest.TestCase):
 
         fixture.request = run_for_head
         self.assertEqual(fixture.run(), 0)
-        self.assertEqual(fixture.writes, [])
+        self.assertEqual(
+            fixture.writes,
+            [("POST", "/repos/owner/flea/issues/4/labels", {"labels": [READY_LABEL]})],
+        )
 
     def test_workflow_edits_cannot_satisfy_ci(self):
         for entry in (

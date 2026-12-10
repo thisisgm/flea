@@ -3,11 +3,19 @@ import unittest
 from unittest.mock import patch
 
 from tests.pr_policy_fixture import (
-    HEAD, OLD, NOW, REPORT, GREPTILE, Fixture, check, force_push_event, pull, reopened_event, review, score, thread,
+    HEAD, OLD, NOW, REPORT, GREPTILE, READY_LABEL, Fixture, check, force_push_event, pull, reopened_event, review,
+    score, thread,
 )
 
 
 class PolicyTests(unittest.TestCase):
+    def assert_stamped(self, fixture, pr_number=None):
+        number = fixture.pr["number"] if pr_number is None else pr_number
+        self.assertEqual(
+            fixture.writes,
+            [("POST", f"/repos/owner/flea/issues/{number}/labels", {"labels": [READY_LABEL]})],
+        )
+
     def assert_closed(self, fixture, reason, pr_number=None):
         number = fixture.pr["number"] if pr_number is None else pr_number
         self.assertEqual(len(fixture.writes), 2, fixture.writes)
@@ -35,8 +43,8 @@ class PolicyTests(unittest.TestCase):
         for count in (3, 4):
             with self.subTest(count=count):
                 fixture = Fixture(draft=True)
-                fixture.open = [pull(n, draft=n % 2 == 0) for n in range(1, count)] + [fixture.pr]
-                fixture.open.append(pull(9, login="someone-else"))
+                fixture.open = [pull(n, draft=True) for n in range(1, count)] + [fixture.pr]
+                fixture.open.append(pull(9, draft=True, login="someone-else"))
                 self.assertEqual(fixture.run(), 0)
                 if count == 4:
                     self.assert_closed(fixture, "3 open PRs per person")
@@ -93,7 +101,7 @@ class PolicyTests(unittest.TestCase):
                     else:
                         fixture.comments = [score(text + " for " + HEAD[:7])]
                 self.assertEqual(fixture.run(), 0)
-                self.assertEqual(fixture.writes, [])
+                self.assert_stamped(fixture)
 
     def test_author_score_in_pr_body_does_not_pass(self):
         for text in ("Confidence Score: 5/5", "<!-- greptile_confidence_score:5 -->"):
@@ -130,7 +138,7 @@ class PolicyTests(unittest.TestCase):
                     fixture.reviews = [review(at=NOW)]
                 self.assertEqual(fixture.run(), 0)
                 if source in {"new approval", "tied issue comment", "scoreless review"}:
-                    self.assertEqual(fixture.writes, [])
+                    self.assert_stamped(fixture)
                 else:
                     self.assert_closed(fixture, "Outstanding: Greptile 5/5.")
 
@@ -141,7 +149,7 @@ class PolicyTests(unittest.TestCase):
             dict(review("CHANGES_REQUESTED", at=NOW), id=3, commit_id=OLD),
         ]
         self.assertEqual(fixture.run(), 0)
-        self.assertEqual(fixture.writes, [])
+        self.assert_stamped(fixture)
 
     def test_untrusted_comment_and_old_head_score_do_not_pass(self):
         fixture = Fixture()
@@ -190,7 +198,7 @@ class PolicyTests(unittest.TestCase):
 
     def test_old_head_checks_start_clock_but_do_not_pass_live_bar(self):
         fixture = Fixture(draft=True)
-        fixture.timeline = [force_push_event(OLD, HEAD, REPORT)]
+        fixture.timeline = [force_push_event(OLD, HEAD)]
         fixture.checks.update({
             OLD: [check(sha=OLD), check("Greptile Review", "greptile-apps", sha=OLD)],
             HEAD: [],
@@ -254,14 +262,14 @@ class PolicyTests(unittest.TestCase):
 
     def test_reopen_with_different_reason_posts_new_policy_comment(self):
         fixture = Fixture(draft=True)
-        fixture.open = [pull(n) for n in (1, 2, 3)] + [fixture.pr]
+        fixture.open = [pull(n, draft=True) for n in (1, 2, 3)] + [fixture.pr]
         self.assertEqual(fixture.run(), 0)
         self.assert_closed(fixture, "Open a new draft PR")
         fixture.pr.update(state="open", draft=False)
         fixture.pr["head"]["sha"] = OLD
         fixture.checks[OLD] = []
         fixture.reviews = [review(commit_id=OLD)]
-        fixture.open = [pull(1), pull(2), fixture.pr]
+        fixture.open = [pull(1, draft=True), pull(2, draft=True), fixture.pr]
         fixture.writes.clear()
         self.assertEqual(fixture.run(), 0)
         self.assert_closed(fixture, "Outstanding: CI ci-ok.")
@@ -358,7 +366,7 @@ class PolicyTests(unittest.TestCase):
         # Run IDs decide recency even when the older run finished later.
         fixture.checks[HEAD] = [dict(check(), id=2), check(at=NOW, conclusion="failure")]
         self.assertEqual(fixture.run(), 0)
-        self.assertEqual(fixture.writes, [])
+        self.assert_stamped(fixture)
 
     def test_comment_write_error_prevents_closure(self):
         fixture = Fixture()

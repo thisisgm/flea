@@ -4,6 +4,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import sys
 from unittest.mock import patch
+from urllib.parse import unquote
 
 
 TOOLS = Path(__file__).resolve().parents[1] / "tools"
@@ -21,15 +22,16 @@ REPORT = NOW - timedelta(hours=25)
 GREPTILE = {"login": "greptile-apps[bot]", "type": "Bot"}
 BOT = {"login": "github-actions[bot]", "type": "Bot"}
 CI_SUITE = 42
+READY_LABEL = policy.READY_PASSED_LABEL
 
 
-def pull(number=4, draft=False, login="contributor", created_at=None):
+def pull(number=4, draft=False, login="contributor", created_at=None, labels=()):
     created = (NOW - timedelta(days=2)).isoformat() if created_at is None else created_at
     return dict(
         number=number, state="open", draft=draft, body=None,
         user={"login": login, "type": "User"}, author_association="CONTRIBUTOR",
         head={"sha": HEAD, "ref": "topic", "repo": {"id": 7}}, base={"sha": OLD},
-        created_at=created, changed_files=1,
+        created_at=created, changed_files=1, labels=[{"name": name} for name in labels],
     )
 
 
@@ -73,9 +75,13 @@ def reopened_event(at=NOW):
     return {"__typename": "ReopenedEvent", "createdAt": at.isoformat()}
 
 
-def force_push_event(before=OLD, after=HEAD, at=REPORT):
+def labeled_event(at=NOW, name=READY_LABEL):
+    return {"__typename": "LabeledEvent", "createdAt": at.isoformat(), "label": {"name": name}}
+
+
+def force_push_event(before=OLD, after=HEAD):
     return {
-        "__typename": "HeadRefForcePushedEvent", "createdAt": at.isoformat(),
+        "__typename": "HeadRefForcePushedEvent",
         "beforeCommit": None if before is None else {"oid": before},
         "afterCommit": None if after is None else {"oid": after},
     }
@@ -106,6 +112,14 @@ class Fixture:
             return self.pr
         raise KeyError(pr_number)
 
+    def _timeline_for(self, pr_number):
+        if pr_number in self.timeline_by_pr:
+            return self.timeline_by_pr[pr_number]
+        if pr_number == self.pr["number"]:
+            return self.timeline
+        self.timeline_by_pr[pr_number] = []
+        return self.timeline_by_pr[pr_number]
+
     def request(self, path, method="GET", data=None):
         if path == "/graphql":
             pr_number = data["variables"]["number"]
@@ -118,13 +132,13 @@ class Fixture:
                 nodes = {
                     "reviewThreads": self.threads,
                     "commits": [{"commit": {"oid": sha}} for sha in self.commits],
-                    "timelineItems": self.timeline_by_pr.get(pr_number, self.timeline),
+                    "timelineItems": self._timeline_for(pr_number),
                 }[connection]
             else:
                 nodes = {
                     "reviewThreads": [thread(True)],
                     "commits": [{"commit": {"oid": target["head"]["sha"]}}],
-                    "timelineItems": self.timeline_by_pr.get(pr_number, []),
+                    "timelineItems": self._timeline_for(pr_number),
                 }[connection]
             pr = {
                 "state": target["state"].upper(),
@@ -135,12 +149,24 @@ class Fixture:
         if method != "GET":
             self.writes.append((method, path, data))
             rel = path.removeprefix("/repos/owner/flea")
-            pr_number = int(rel.split("/")[2])
-            if method == "POST":
+            parts = rel.split("/")
+            pr_number = int(parts[2])
+            target = self._find_pr(pr_number)
+            if method == "POST" and parts[3] == "comments":
                 if pr_number == self.pr["number"]:
                     self.comments.append(score(data["body"], user=BOT))
                 return {"id": 100 + pr_number}, {}
-            target = self._find_pr(pr_number)
+            if method == "POST" and parts[3] == "labels":
+                existing = {lbl["name"] for lbl in target["labels"]}
+                for name in data["labels"]:
+                    if name not in existing:
+                        target["labels"].append({"name": name})
+                        self._timeline_for(pr_number).append(labeled_event(NOW, name))
+                return deepcopy(target["labels"]), {}
+            if method == "DELETE" and parts[3] == "labels":
+                removed = unquote(parts[4])
+                target["labels"] = [lbl for lbl in target["labels"] if lbl["name"] != removed]
+                return deepcopy(target["labels"]), {}
             target["state"] = "closed"
             return deepcopy(target), {}
         path = path.removeprefix("/repos/owner/flea")
