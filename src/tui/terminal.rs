@@ -55,12 +55,13 @@ struct PollFd {
 const POLLIN: i16 = 1;
 extern "C" fn stop(_: i32) {
     STOP.store(true, Ordering::Relaxed);
+    super::wake::ring();
 }
 
-// Installing this handler makes poll return on resize; the loop then measures the new grid.
-extern "C" fn resized(_: i32) {}
+extern "C" fn resized(_: i32) { super::wake::ring(); }
 extern "C" fn job_control(sig: i32) {
     JOB_CONTROL.store(if sig == SIGTSTP { 1 } else { 2 }, Ordering::Relaxed);
+    super::wake::ring();
 }
 
 pub struct Terminal {
@@ -101,6 +102,7 @@ impl Terminal {
         if terminal.saved.is_empty() {
             return Err(super::words::error(PREPARE_FAILED));
         }
+        super::wake::enable()?;
         raw(PREPARE_FAILED)?;
         STOP.store(false, Ordering::Relaxed);
         JOB_CONTROL.store(0, Ordering::Relaxed);
@@ -226,10 +228,15 @@ impl Terminal {
         STOP.load(Ordering::Relaxed)
     }
     // Waits up to timeout_ms for a key or a ring on wake; raw mode is min 0 time 0, so the read itself never blocks.
+    #[cfg(test)]
     pub fn read(&mut self, wake: i32, timeout_ms: i32) -> io::Result<Vec<u8>> {
-        if self.service_job_control()? { return Ok(Vec::new()); }
-        let ready = wait_input(0, wake, timeout_ms)?;
-        if self.service_job_control()? || !ready {
+        self.read_with_config(wake, -1, timeout_ms)
+    }
+    pub fn read_with_config(&mut self, wake: i32, config: i32, timeout_ms: i32) -> io::Result<Vec<u8>> {
+        if self.stopped() || self.service_job_control()? { return Ok(Vec::new()); }
+        let ready = wait_fds([0, wake, config, super::wake::fd()], timeout_ms)? != 0;
+        super::wake::drain();
+        if self.stopped() || self.service_job_control()? || !ready {
             return Ok(Vec::new());
         }
         let mut bytes = [0; INPUT_READ_BYTES];
@@ -247,13 +254,18 @@ impl Terminal {
 #[path = "terminal_adv_tests.rs"]
 mod adv_tests;
 // The read's poll on its own, so the hold and wire tests can time it on a socket pair; true once stdin has anything to report.
+#[cfg(test)]
 pub(super) fn wait_input(stdin: i32, wake: i32, timeout_ms: i32) -> io::Result<bool> {
-    let mut fds = [PollFd { fd: stdin, events: POLLIN, revents: 0 }, PollFd { fd: wake, events: POLLIN, revents: 0 }];
-    if unsafe { poll(fds.as_mut_ptr(), 2, timeout_ms) } < 0 {
+    Ok(wait_fds([stdin, wake], timeout_ms)? != 0)
+}
+pub(super) fn wait_fds<const N: usize>(descriptors: [i32; N], timeout_ms: i32) -> io::Result<i16> {
+    let mut fds = descriptors.map(|fd| PollFd { fd, events: POLLIN, revents: 0 });
+    // SAFETY: The array holds N initialized pollfd records and stays live throughout poll.
+    if unsafe { poll(fds.as_mut_ptr(), N, timeout_ms) } < 0 {
         let error = io::Error::last_os_error();
         if error.kind() != io::ErrorKind::Interrupted { return Err(error); }
     }
-    Ok(fds[0].revents != 0)
+    Ok(fds[0].revents)
 }
 #[path = "terminal_editor.rs"]
 mod editor_job;

@@ -48,7 +48,7 @@ impl Hold {
         let need_preview = !self.painted && Self::preview_open(model);
         need_rows || need_peek || need_preview
     }
-    fn cap(&self, launched: Instant) -> Option<Instant> {
+    pub fn deadline(&self, launched: Instant) -> Option<Instant> {
         if self.painted {
             self.start.map(|start| start + Duration::from_millis(HOLD_MS))
         } else {
@@ -59,18 +59,18 @@ impl Hold {
         if !self.needs(model) {
             return false;
         }
-        match self.cap(launched) {
+        match self.deadline(launched) {
             Some(end) => now < end,
             None => false,
         }
     }
-    // Wait budget while held: the hold deadline rounded up to a whole millisecond, so no wait ends short of it, else the loop's input wait.
+    #[cfg(test)]
     pub fn wait_ms(&self, model: &Model, now: Instant, launched: Instant, input_wait: i32) -> i32 {
         if !self.needs(model) {
             return input_wait;
         }
-        match self.cap(launched) {
-            Some(end) if end > now => end.duration_since(now).as_micros().div_ceil(1000).min(input_wait.max(0) as u128) as i32,
+        match self.deadline(launched) {
+            Some(end) if end > now => super::wait::cap(input_wait, end.duration_since(now)),
             _ => input_wait,
         }
     }

@@ -63,6 +63,10 @@ impl Store {
         &self.legacy
     }
 
+    pub fn watched_paths(&self) -> [&Path; 2] {
+        [&self.file, &self.legacy]
+    }
+
     // Never fails, so a front end can read it before first paint without a branch for a broken file.
     pub fn read(&self) -> Json {
         self.read_checked().0

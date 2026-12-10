@@ -66,12 +66,20 @@ pub fn value(model: &Model, index: usize, row: &Row) -> String {
     }
 }
 // One asynchronous owner lookup at a time, for drawn rows only, never from the painter.
+fn owners_to_request(model: &Model) -> impl Iterator<Item = usize> + '_ {
+    let eligible = model.detail.mode == Column::Owner && model.pending.is_none() && model.detail.pending.is_none();
+    eligible.then(|| model.visible()).into_iter().flatten().filter(|index| {
+        !model.detail.owners.contains_key(index) && model.rows.get(index).is_some_and(|row| row.mode != 0)
+    })
+}
+
+pub(super) fn retry_deadline(model: &Model) -> Option<Instant> {
+    owners_to_request(model).filter_map(|index| model.detail.retry_after.get(&index)).copied().min()
+}
+
 pub fn prepare(model: &mut Model, wire: &mut Wire) -> io::Result<()> {
-    if model.detail.mode != Column::Owner || model.pending.is_some() || model.detail.pending.is_some() { return Ok(()); }
     let now = Instant::now();
-    let Some(index) = model.visible().into_iter().find(|index| !model.detail.owners.contains_key(index)
-        && !model.detail.retry_after.get(index).is_some_and(|after| now < *after)
-        && model.rows.get(index).is_some_and(|row| row.mode != 0)) else { return Ok(()); };
+    let Some(index) = owners_to_request(model).find(|index| model.detail.retry_after.get(index).is_none_or(|after| now >= *after)) else { return Ok(()); };
     model.detail.token = model.detail.token.wrapping_add(1).max(1);
     let token = model.detail.token;
     wire.send(vec![("c", word("owner")), ("row", number(index)), ("token", number(token))])?;

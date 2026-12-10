@@ -1,3 +1,6 @@
+#[path = "model_sizes.rs"]
+mod sizes;
+
 use flea::bytename::ExactText as _;
 use super::wire::{count, flag, number, text, word, Wire};
 use crate::jsondoc::Json;
@@ -6,8 +9,6 @@ use std::io;
 use std::path::PathBuf;
 
 // Matches StatusBar.messageMs in ui/StatusBar.qml.
-const MESSAGE_TIME: std::time::Duration = std::time::Duration::from_secs(4);
-const FOLDER_SIZE_SETTLE: std::time::Duration = std::time::Duration::from_millis(120);
 
 #[derive(Clone)]
 pub struct Row {
@@ -362,13 +363,7 @@ impl Model {
             words: Default::default(),
             search_scanned: 0,
             editor: None,
-            preset: match text(settings, "keys") {
-                "vim" => "vim",
-                "mac" => "mac",
-                "windows" => "windows",
-                _ => "default",
-            }
-            .into(),
+            preset: super::settings::preset(settings).into(),
             hints: super::keymap::Hints::default(),
             player: None,
             pdf: None,
@@ -484,29 +479,6 @@ impl Model {
     pub fn row_size(&self, index: usize, row: &Row) -> String {
         let (bytes, partial) = self.folder_sizes.get(&index).copied().unwrap_or((row.size, row.directory));
         format!("{}{}", if partial { ">" } else { "" }, self.i18n.locale().format_size(bytes as u64))
-    }
-    pub fn request_sizes(&mut self, wire: &mut Wire, now: std::time::Instant) -> io::Result<()> {
-        if self.pending.is_none() && self.search.is_empty() && self.fs_requested.as_ref() != Some(&self.path) {
-            wire.send(vec![("c", word("fsinfo"))])?;
-            self.fs_requested = Some(self.path.clone());
-        }
-        let view = (self.path.clone(), self.top, self.height, self.filter.clone());
-        if self.pending.is_some() || self.searching || view != self.size_view {
-            if !self.size_pending.is_empty() { wire.send(vec![("c", word("dirsizecancel"))])?; }
-            self.size_pending.clear();
-            self.size_view = view;
-            self.size_at = now;
-            let visible = self.visible();
-            self.folder_sizes.retain(|index, _| visible.contains(index));
-        }
-        if self.pending.is_some() || self.searching || self.prompts.trash.is_some() || now.saturating_duration_since(self.size_at) < FOLDER_SIZE_SETTLE
-            || self.disk_path != self.path || crate::backend::extclass::refuses_folder_sizes(&self.disk_class) { return Ok(()); }
-        let rows: Vec<_> = self.visible().into_iter().filter(|index| self.rows.get(index).is_some_and(|row| row.directory)
-            && !self.folder_sizes.contains_key(index) && !self.size_pending.contains(index)).collect();
-        if rows.is_empty() { return Ok(()); }
-        wire.send(vec![("c", word("dirsize")), ("rows", Json::Arr(rows.iter().map(|row| number(*row)).collect()))])?;
-        self.size_pending.extend(rows);
-        Ok(())
     }
     pub(super) fn resize_body(&mut self, cells: usize) {
         self.height = cells.max(1);
@@ -680,14 +652,6 @@ impl Model {
         self.words.clear_message();
         self.message = message;
         self.message_at = std::time::Instant::now();
-    }
-    pub fn expire_message(&mut self, now: std::time::Instant) {
-        let time = if super::prompts::lasting(self) { super::footer_errors::ERROR_TIME } else { MESSAGE_TIME };
-        if !matches!(self.menu_action.as_str(), "taildropRefresh" | "taildrop")
-            && now.saturating_duration_since(self.message_at) >= time {
-            self.message.clear();
-        }
-        self.expire_error(now);
     }
     pub fn shown(&self) -> Vec<usize> { super::filter::shown(self) }
     pub fn filter_count(&self) -> usize { super::filter::count_shown(self) }

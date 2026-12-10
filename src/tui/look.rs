@@ -30,11 +30,17 @@ pub fn text_rows(height: usize) -> usize {
 }
 
 // The screen while Quick Look is open: everything behind it mixed halfway to the ground, then the card.
+#[cfg(test)]
 pub fn frame(m: &Model, theme: &Theme, map: &super::keymap::Map, columns: usize, lines: usize, elapsed: Duration) -> String {
+    frame_at(m, theme, map, super::render::TerminalSize { columns, lines }, elapsed, std::time::Instant::now())
+}
+
+pub fn frame_at(m: &Model, theme: &Theme, map: &super::keymap::Map, size: super::render::TerminalSize, elapsed: Duration, now: std::time::Instant) -> String {
+    let super::render::TerminalSize { columns, lines } = size;
     if !m.quicklook || columns < 12 || lines <= CHROME_ROWS {
-        return super::render::frame(m, theme, map, columns, lines, elapsed);
+        return super::render::frame_at(m, theme, map, columns, lines, elapsed, now);
     }
-    let mut out = super::render::frame(m, theme.dim.as_deref().unwrap_or(theme), map, columns, lines, elapsed);
+    let mut out = super::render::frame_at(m, theme.dim.as_deref().unwrap_or(theme), map, columns, lines, elapsed, now);
     out.push_str(&card(m, theme, columns));
     out
 }

@@ -91,7 +91,10 @@ impl State {
         Ok(())
     }
     pub fn active(&self) -> bool {
-        self.source.is_some() || self.holding.is_some() || self.rendering.is_some() || self.probing.is_some()
+        self.source.is_some() || self.running()
+    }
+    pub fn running(&self) -> bool {
+        self.holding.is_some() || self.rendering.is_some() || self.probing.is_some()
     }
 }
 fn send(wire: &mut Wire, line: String) -> io::Result<()> {

@@ -38,6 +38,8 @@ pub struct Peer {
     pub address: String,
 }
 
+const STATUS_DEADLINE: Duration = Duration::from_secs(5);
+
 pub struct Taildrop {
     child: Option<Child>,
     output: Option<Receiver<io::Result<Vec<u8>>>>,
@@ -157,6 +159,9 @@ impl Taildrop {
             .find(|peer| peer.id == selected.id && peer.address == selected.address)
             .cloned()
     }
+    pub fn deadline(&self) -> Option<Instant> {
+        (self.loading() && self.sending.is_none()).then_some(self.started + STATUS_DEADLINE)
+    }
     pub fn poll(&mut self) {
         let Some(child) = &mut self.child else { return };
         if let Some(label) = &self.sending {
@@ -189,8 +194,7 @@ impl Taildrop {
             }
             return;
         }
-        const STATUS_DEADLINE: Duration = Duration::from_secs(5);
-        if self.started.elapsed() > STATUS_DEADLINE {
+        if self.started.elapsed() >= STATUS_DEADLINE {
             let _ = child.kill();
             let _ = child.wait();
             self.child = None;
@@ -231,7 +235,12 @@ impl Taildrop {
     pub fn send(&mut self, peer: &Peer, paths: &[String]) -> io::Result<()> {
         self.send_with(SENDER, peer, paths)
     }
-    fn send_with(&mut self, sender: &str, peer: &Peer, paths: &[String]) -> io::Result<()> {
+    pub(super) fn send_with(
+        &mut self,
+        sender: &str,
+        peer: &Peer,
+        paths: &[String],
+    ) -> io::Result<()> {
         if self.child.is_some() {
             return Err(io::Error::other(Text::Key("tui.taildrop.busy")));
         }

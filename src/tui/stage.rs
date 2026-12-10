@@ -142,7 +142,6 @@ pub fn step(model: &mut Model, graphics: &mut Graphics, shown: &mut Shown, wire:
     if let (Some(path), Some(pixels), Some(_)) = (&model.image_file, pixels, model.media_probe) {
         graphics.request(path.clone(), geometry.0, geometry.1, pixels);
     }
-    still(model, graphics.protocol, visible && preview_allowed, place.room);
     if let Some(player) = &mut model.player {
         player.ensure_locale(&model.preview_state.i18n);
         if let Some((w, h, milliseconds)) = model.media_probe {
@@ -201,6 +200,7 @@ pub fn step(model: &mut Model, graphics: &mut Graphics, shown: &mut Shown, wire:
     if polled {
         super::office::facts(model);
     }
+    still(model, graphics.protocol, visible && preview_allowed, place.room);
     Ok((geometry.2, geometry.3))
 }
 

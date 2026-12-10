@@ -1,6 +1,8 @@
 // The footer's error row: one error shown for the error time, the rest queued behind it.
 use super::model::Model;
-use std::time::Instant;
+use std::time::{Duration, Instant};
+
+const MESSAGE_TIME: Duration = Duration::from_secs(4);
 
 // An error or an undo receipt takes twice the message time to read, then clears on its own (GM 2026-10-20).
 pub(super) const ERROR_TIME: std::time::Duration = std::time::Duration::from_secs(8);
@@ -64,8 +66,33 @@ impl Model {
         self.words.dismiss_error();
         self.error_at = Instant::now();
     }
+    fn message_deadline(&self) -> Option<Instant> {
+        let time = if super::prompts::lasting(self) {
+            ERROR_TIME
+        } else {
+            MESSAGE_TIME
+        };
+        (!self.message.is_empty()
+            && !matches!(self.menu_action.as_str(), "taildropRefresh" | "taildrop"))
+        .then_some(self.message_at + time)
+    }
+    pub(super) fn footer_deadline(&self) -> Option<Instant> {
+        self.message_deadline()
+            .into_iter()
+            .chain(self.error_deadline())
+            .min()
+    }
+    pub fn expire_message(&mut self, now: Instant) {
+        if self.message_deadline().is_some_and(|at| now >= at) {
+            self.message.clear();
+        }
+        self.expire_error(now);
+    }
+    pub(super) fn error_deadline(&self) -> Option<Instant> {
+        (!self.error.is_empty()).then_some(self.error_at + ERROR_TIME)
+    }
     pub(super) fn expire_error(&mut self, now: Instant) {
-        if !self.error.is_empty() && now.saturating_duration_since(self.error_at) >= ERROR_TIME {
+        if self.error_deadline().is_some_and(|at| now >= at) {
             self.dismiss_error();
             self.error_at = now;
         }

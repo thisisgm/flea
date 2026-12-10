@@ -63,7 +63,8 @@ pub fn probe(rounded: &Arc<AtomicBool>) {
     std::thread::spawn(move || {
         let mut command = std::process::Command::new("hyprctl");
         command.args(["-j", "getoption", "decoration:rounding"]);
-        rounded.store(read_rounding(&mut command), Ordering::Relaxed);
+        let found = read_rounding(&mut command);
+        if rounded.swap(found, Ordering::Relaxed) != found { crate::tui::wake::ring(); }
     });
 }
 fn read_rounding(command: &mut std::process::Command) -> bool {

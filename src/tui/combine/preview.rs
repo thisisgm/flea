@@ -73,7 +73,6 @@ pub struct State {
     source_menu: usize,
 }
 impl State {
-    #[cfg(test)]
     pub(super) fn pending(&self) -> bool {
         self.task.is_some()
     }

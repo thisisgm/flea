@@ -73,6 +73,11 @@ def quiet(seconds):
 mark = start
 _, rows_ms = read_for(4.0, b"wake-alpha")
 quiet(1.0)
+# Once startup deadlines have passed, only the backend's socket can wake this idle listing.
+mark = time.monotonic()
+with open(os.path.join(fixture, "wake-new-file.txt"), "wb") as created:
+    created.write(b"wake fixture")
+_, create_ms = read_for(3.0, b"wake-new-file")
 mark = time.monotonic(); os.write(fd, b"?")
 _, sheet_ms = read_for(2.0, SHEET)
 quiet(0.5)
@@ -91,17 +96,20 @@ while time.monotonic() < deadline:
 else:
     os.kill(pid, signal.SIGKILL)
     os.waitpid(pid, 0)
-print("rows_ms=%d sheet_ms=%d escape_ms=%d closed=%s exit=%s" % (rows_ms, sheet_ms, escape_ms, closed, code))
+print("rows_ms=%d create_ms=%d sheet_ms=%d escape_ms=%d closed=%s exit=%s" % (rows_ms, create_ms, sheet_ms, escape_ms, closed, code))
 PY
 )
 echo "$result"
 field() { printf '%s\n' "$result" | sed -n "s/.*$1=\([-a-z0-9]*\).*/\1/p"; }
-rows=$(field rows_ms); sheet=$(field sheet_ms); escape=$(field escape_ms)
+rows=$(field rows_ms); created=$(field create_ms); sheet=$(field sheet_ms); escape=$(field escape_ms)
 # Half the input wait, so only a wake from the backend explains rows or a sheet this early; the margin absorbs a loaded box.
 early_ms=$((input_wait_ms / 2))
+# A file event in a settled listing must beat the startup and status timeouts by a wide margin.
+create_budget_ms=$((input_wait_ms / 5))
 # The Escape floor is the input wait less 500 ms of scheduling slack; the ceiling covers a loaded box.
 escape_floor_ms=$((input_wait_ms - 500)) escape_ceiling_ms=8000
 check "the first listing reached the screen without waiting for the input timeout" yes "$([ "${rows:--1}" -ge 0 ] && [ "$rows" -lt "$early_ms" ] && echo yes || echo no)"
+check "a backend file event wakes a settled listing" yes "$([ "${created:--1}" -ge 0 ] && [ "$created" -lt "$early_ms" ] && echo yes || echo no)"
 check "the keys sheet is drawn at once" yes "$([ "${sheet:--1}" -ge 0 ] && [ "$sheet" -lt "$early_ms" ] && echo yes || echo no)"
 # Before the fix the terminal's own 100 ms timer decided, so the sheet closed at once whatever the wait was set to.
 check "a lone Escape is held for the input wait, then acted on" yes "$([ "${escape:--1}" -ge "$escape_floor_ms" ] && [ "$escape" -lt "$escape_ceiling_ms" ] && echo yes || echo no)"

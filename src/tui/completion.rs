@@ -22,6 +22,12 @@ impl Completion {
             running: None,
         }
     }
+    pub fn running(&self) -> bool {
+        self.running.is_some()
+    }
+    pub fn reload_places(&mut self, settings: &Json) {
+        self.places = places(settings, &self.home);
+    }
     pub fn request(&mut self, value: &str, current: &Path) -> String {
         if let Some((cancel, _)) = &self.running {
             cancel.store(true, Ordering::Relaxed);
