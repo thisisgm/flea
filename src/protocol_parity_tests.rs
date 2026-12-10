@@ -190,7 +190,7 @@ fn assert_parity(line: &str) {
 #[test]
 fn parity_covers_arbitrary_key_order_unknown_nested_values_and_other_replies() {
     for line in [
-        r#"{"n":7,"path":"/home/gm","w":false,"gen":3,"changed":2,"t":"listed"}"#,
+        r#"{"n":7,"path":"/srv/files","w":false,"gen":3,"changed":2,"t":"listed"}"#,
         r#"{"listing":9,"z":[[11,512],[9,1]],"kinds":["Doc",123,"Dir"],"rows":[{"i":"file","p":33188,"m":-100,"s":42,"d":false,"n":"x.txt","k":0,"source":"1:2:3","depth":2,"open":true,"h":true,"t":false,"x":false,"l":"../y","tg":["Red","Blue"],"extra":{"a":[1,"q\"w}[]",{"nested":true}]}},{"n":"d","d":true,"s":0,"m":0,"p":16877,"i":"folder","k":2,"extra":[null,false,1.5e-2]}],"start":10,"t":"rows","gen":4}"#,
         r#"{"mode":16832,"msg":"denied","path":"/root","where":"scan","extra":{"k":"[}\"]"},"t":"error"}"#,
         r#"{"t":"peeked","path":"/a","first":320,"n":1,"rows":[{"n":"only_name","d":false}]}"#,
@@ -224,7 +224,7 @@ fn parity_matches_duplicate_keys_last_wins_across_root_and_rows() {
 #[test]
 fn parity_handles_unicode_escapes_surrogates_and_escaped_keys() {
     for line in [
-        r#"{"\u0074":"listed","\u0070ath":"/home/\ud83d\udcc1/caf\u00e9","\u006e":1,"\u0077":false,"\u0067en":5,"changed":1}"#,
+        r#"{"\u0074":"listed","\u0070ath":"/srv/\ud83d\udcc1/caf\u00e9","\u006e":1,"\u0077":false,"\u0067en":5,"changed":1}"#,
         r#"{"t":"rows","start":0,"listing":1,"rows":[{"n":"\ud83d\udcc1 \ud83d \udcc1 \ud83d\u0041 \"\\\/\b\f\n\r\t","d":false,"s":0,"m":0,"p":0,"i":"text-\u0070lain","k":0}],"kinds":["\u0046ile \ud83d\udcc4"]}"#,
         r#"{"t":"error","where":"w","path":"/x/\ud83d","msg":"\udcc1"}"#,
     ] {
