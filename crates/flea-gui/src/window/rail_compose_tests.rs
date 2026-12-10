@@ -60,6 +60,49 @@ fn frame(cx: &mut VisualTestContext) {
 }
 
 #[gpui::test]
+fn returning_to_window_refreshes_mounts_with_a_two_second_limit(cx: &mut TestAppContext) {
+    use std::time::Duration;
+
+    let (shell, cx) = open(false, "columns", cx);
+    let generation = |cx: &mut VisualTestContext| {
+        shell.read_with(cx, |shell, cx| {
+            shell
+                .rail
+                .as_ref()
+                .unwrap()
+                .devices
+                .read(cx)
+                .mount_snapshot()
+                .0
+        })
+    };
+    cx.update(|window, _| window.activate_window());
+    cx.run_until_parked();
+    cx.deactivate_window();
+    cx.executor().advance_clock(Duration::from_secs(3));
+    cx.run_until_parked();
+    let before = generation(cx);
+
+    cx.update(|window, _| window.activate_window());
+    cx.run_until_parked();
+    assert_eq!(generation(cx), before + 1);
+
+    for _ in 0..3 {
+        cx.deactivate_window();
+        cx.update(|window, _| window.activate_window());
+        cx.run_until_parked();
+        assert_eq!(generation(cx), before + 1);
+    }
+    cx.executor().advance_clock(Duration::from_millis(1_999));
+    cx.run_until_parked();
+    assert_eq!(generation(cx), before + 1);
+    cx.executor().advance_clock(Duration::from_millis(1));
+    cx.run_until_parked();
+    assert_eq!(generation(cx), before + 2);
+    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+}
+
+#[gpui::test]
 fn production_constructor_mounts_real_saved_places_in_all_three_views(cx: &mut TestAppContext) {
     for (name, expected) in [
         ("list", View::List),
