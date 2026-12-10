@@ -1,6 +1,6 @@
 use super::localsendtext::{peer, transfer};
 use super::process::spawn;
-use super::{discovery, ephemeral, DEFAULT_PORT};
+use super::{discovery, DEFAULT_PORT};
 use crate::backend::testdir::TestDir;
 use flea::ui_logic_send_share::localsend::NO_PEERS;
 use std::time::{Duration, Instant};
@@ -21,9 +21,10 @@ printf '%s\n' 'Error: Destination alias was not discovered' >&2
 exit 1
 "#,
     );
-    let peers = discovery::discover(
+    let peers = discovery::discover_from(
         cli.to_str().unwrap(),
-        ephemeral(DEFAULT_PORT).unwrap(),
+        DEFAULT_PORT,
+        DEFAULT_PORT,
         &Default::default(),
         Duration::from_secs(4),
     )

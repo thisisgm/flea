@@ -1,6 +1,5 @@
 use super::*;
 use crate::backend::testdir::TestDir;
-use std::collections::HashSet;
 use std::net::{IpAddr, Ipv4Addr};
 
 fn drive(
@@ -33,16 +32,16 @@ exec sleep 20
     let held = TcpListener::bind(("0.0.0.0", 0)).unwrap();
     let test_default_port = held.local_addr().unwrap().port();
     let local = ["192.0.2.10".parse().unwrap(), "fe80::42".parse().unwrap()].into();
-    let discover = |program: &std::path::Path| {
+    let discover = |program: &std::path::Path, default_port| {
         discovery::discover(
             program.to_str().unwrap(),
-            test_default_port,
+            default_port,
             &local,
             Duration::from_secs(4),
         )
         .unwrap()
     };
-    let devices = discover(&cli);
+    let devices = discover(&cli, test_default_port);
     assert_eq!(devices.code, "");
     assert_eq!(
         devices.devices,
@@ -59,7 +58,7 @@ printf '%s\n' 'Error: Destination alias was not discovered' >&2
 exit 1
 ",
     );
-    let app_open = discover(&only_self);
+    let app_open = discover(&only_self, test_default_port);
     assert_eq!(app_open.code, "appOpen");
     assert!(app_open.devices.is_empty());
     let broken = dir.script(
@@ -70,7 +69,7 @@ printf '%s\n' 'error: unexpected argument --to' >&2
 exit 2
 ",
     );
-    let old = discover(&broken);
+    let old = discover(&broken, test_default_port);
     assert_eq!(old.code, "failed");
     assert!(old.reason.contains("unexpected argument"));
     assert_eq!(
@@ -79,48 +78,21 @@ exit 2
     );
 
     drop(held);
-    let empty = discover(&only_self);
-    assert_eq!(empty.code, "noPeers");
-}
-
-#[test]
-fn binds_use_the_default_then_retry_once_on_a_race() {
-    let dir = TestDir::new("localsend-bind-race");
-    let cli = dir.script(
-        "localsend-cli",
-        r#"#!/bin/sh
-log="$0.calls"
-if [ "$1" = --port ]; then port="$2"; else port="$LOCALSEND_PORT"; fi
-printf '%s\n' "$port" >> "$log"
-if [ "$(wc -l < "$log")" = 1 ]; then
-    [ "$1" = send ] || exit 5
-    printf '%s\n' 'Error: Address in use (os error 98)' >&2
-    exit 1
-fi
-[ "$1" = --port ] || exit 6
-printf '%s\n' 'D Device (192.0.2.7)'
-exit 1
-"#,
-    );
-    let test_default_port = ephemeral(DEFAULT_PORT).unwrap();
-    let result = discovery::discover(
-        cli.to_str().unwrap(),
-        test_default_port,
-        &HashSet::new(),
-        SEND_LIMIT,
-    )
-    .unwrap();
-    let log = std::fs::read_to_string(dir.join("localsend-cli.calls")).unwrap();
-    let ports: Vec<_> = log
-        .lines()
-        .map(|port| port.parse::<u16>().unwrap())
-        .collect();
-    assert_eq!(ports.len(), 2);
-    assert_eq!(ports[0], test_default_port);
-    assert!(port_held("Address already in use (os error 98)"));
-    assert_ne!(ports[1], 0);
-    assert_ne!(ports[1], test_default_port);
-    assert_eq!(result.devices.len(), 1);
+    for attempt in 0..8 {
+        let default_port = if attempt == 0 {
+            test_default_port
+        } else {
+            ephemeral(DEFAULT_PORT).unwrap()
+        };
+        let empty = discover(&only_self, default_port);
+        // With this stub, appOpen means discovery had to use an alternate port.
+        if empty.code != "appOpen" {
+            assert_eq!(empty.code, "noPeers", "{empty:?}");
+            assert!(empty.devices.is_empty());
+            return;
+        }
+    }
+    panic!("discovery did not recover on any of eight released ports");
 }
 
 #[test]

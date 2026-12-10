@@ -96,17 +96,18 @@ fn fxuish2b_live_store_removal_reports_once_and_distinct_bad_bytes_report_then_r
         }
         std::thread::sleep(Duration::from_millis(5));
     }
+    let replacement = root.0.join("ui.next");
     for bad in ["", "{malformed"] {
-        std::fs::write(&path, bad).unwrap();
+        std::fs::write(&replacement, bad).unwrap();
+        std::fs::rename(&replacement, &path).unwrap();
         assert!(matches!(
             next(&worker),
             Update::Notice("settings.error.favourites_unread")
         ));
         assert_eq!(std::fs::read_to_string(&path).unwrap(), bad);
     }
-    // A rename lands the whole document at once, so no poll reads a truncated store.
-    std::fs::write(root.0.join("recovered.json"), original).unwrap();
-    std::fs::rename(root.0.join("recovered.json"), &path).unwrap();
+    std::fs::write(&replacement, original).unwrap();
+    std::fs::rename(replacement, &path).unwrap();
     let Update::Loaded { document, .. } = next(&worker) else {
         panic!("valid state must recover")
     };
