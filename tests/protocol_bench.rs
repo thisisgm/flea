@@ -10,8 +10,7 @@ struct CountingAlloc;
 static ALLOC_COUNT: AtomicUsize = AtomicUsize::new(0);
 static ALLOC_BYTES: AtomicUsize = AtomicUsize::new(0);
 
-// SAFETY: Atomic counters do not allocate or unwind. System owns all allocations,
-// and the wrapper passes each operation through without changing its arguments.
+// SAFETY: Atomic counters neither allocate nor unwind, and every method delegates unchanged to System.
 unsafe impl GlobalAlloc for CountingAlloc {
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
         ALLOC_COUNT.fetch_add(1, Ordering::Relaxed);
@@ -21,16 +20,14 @@ unsafe impl GlobalAlloc for CountingAlloc {
     }
 
     unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
-        // SAFETY: The caller supplies a live allocation from this allocator (System)
-        // and its original layout. Both are forwarded unchanged.
+        // SAFETY: The GlobalAlloc caller supplies a live System allocation and its original layout, forwarded unchanged.
         unsafe { System.dealloc(ptr, layout) }
     }
 
     unsafe fn realloc(&self, ptr: *mut u8, layout: Layout, new_size: usize) -> *mut u8 {
         ALLOC_COUNT.fetch_add(1, Ordering::Relaxed);
         ALLOC_BYTES.fetch_add(new_size, Ordering::Relaxed);
-        // SAFETY: The caller supplies a live System allocation, its original layout,
-        // and a nonzero size valid for that alignment. All are forwarded unchanged.
+        // SAFETY: The GlobalAlloc caller supplies a live System allocation, original layout, and valid nonzero new_size.
         unsafe { System.realloc(ptr, layout, new_size) }
     }
 }
@@ -139,8 +136,8 @@ fn bench_case(name: &str, line: &str, iters: usize, rounds: usize) {
 fn protocol_reply_parse_benchmark() {
     let rows_ascii = build_rows_ascii();
     let rows_unicode = build_rows_unicode();
-    let listed_ascii = r#"{"t":"listed","n":100000,"read":18.420,"sort":2.110,"v":2049,"w":true,"path":"/srv/files/project/demo"}"#;
-    let listed_unicode = r#"{"t":"listed","n":100000,"read":18.420,"sort":2.110,"v":2049,"w":false,"gen":4,"changed":12,"path":"/srv/files/caf\u00e9/\ud83d\udcc1 work"}"#;
+    let listed_ascii = r#"{"t":"listed","n":100000,"read":18.420,"sort":2.110,"v":2049,"w":true,"path":"/srv/workspace/document/projects"}"#;
+    let listed_unicode = r#"{"t":"listed","n":100000,"read":18.420,"sort":2.110,"v":2049,"w":false,"gen":4,"changed":12,"path":"/srv/dir/caf\u00e9/\ud83d\udcc1 work"}"#;
 
     bench_case("rows_350_ascii", &rows_ascii, 200, 15);
     bench_case("rows_350_unicode", &rows_unicode, 200, 15);
