@@ -26,6 +26,7 @@ impl ListElement {
             caption,
         } = frame;
         let text = palette.text_inks(window, cx);
+        let marked_wash = std::cell::OnceCell::new();
         let mark_palette = palette.mark_inks(window, cx);
         let theme = cx.try_global::<Theme>().copied().unwrap_or_default();
         let state = self.state.borrow();
@@ -67,7 +68,13 @@ impl ListElement {
                         Some(if self.states.other_pane && !focused {
                             palette.foreground.opacity(GREY_CURSOR)
                         } else {
-                            crate::window::glass::producers::marked_wash(palette.marked, window, cx)
+                            *marked_wash.get_or_init(|| {
+                                crate::window::glass::producers::marked_wash(
+                                    palette.marked,
+                                    window,
+                                    cx,
+                                )
+                            })
                         })
                     } else if s.hover_lit {
                         Some(palette.foreground.opacity(HOVER))

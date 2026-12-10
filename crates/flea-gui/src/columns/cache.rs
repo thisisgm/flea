@@ -3,8 +3,8 @@ use super::peeks::PeekRow;
 use crate::navigation::sort::Size;
 use crate::row::{self, marks::Mark};
 use flea::protocol::RowFacts;
-use gpui::{Font, GlyphRun, Hsla, Pixels, TextRun, Window};
-use std::{borrow::Cow, cell::OnceCell, collections::HashMap, rc::Rc};
+use gpui::{Font, GlyphRun, Hsla, LineLayout, Pixels, TextRun, Window};
+use std::{borrow::Cow, cell::OnceCell, collections::HashMap, rc::Rc, sync::Arc};
 
 /// One row either track kind draws: a peek answers name, folder flag and icon, a listing row its whole facts.
 #[derive(Clone, Copy, Debug)]
@@ -168,7 +168,7 @@ pub struct TrackCache {
     pub peak: usize,
 }
 
-fn shape(text: &str, font: &Font, size: Pixels, window: &Window) -> GlyphRun {
+fn layout_line(text: &str, font: &Font, size: Pixels, window: &Window) -> Arc<LineLayout> {
     let run = TextRun {
         len: text.len(),
         font: font.clone(),
@@ -177,21 +177,22 @@ fn shape(text: &str, font: &Font, size: Pixels, window: &Window) -> GlyphRun {
         underline: None,
         strikethrough: None,
     };
-    GlyphRun::new(window.text_system().layout_line(text, size, &[run], None))
+    window.text_system().layout_line(text, size, &[run], None)
+}
+
+fn shape(text: &str, font: &Font, size: Pixels, window: &Window) -> GlyphRun {
+    GlyphRun::new(layout_line(text, font, size, window))
 }
 
 fn shape_name(
-    (label, run): (Cow<'_, str>, Option<(usize, usize)>),
-    shaping: &Shaping,
-    window: &Window,
+    (label, run, glyphs): (Cow<'_, str>, Option<(usize, usize)>, Arc<LineLayout>),
 ) -> (GlyphRun, Option<MatchedName>) {
-    let glyphs = shape(&label, &shaping.font, shaping.body, window);
     let matched = run.map(|run| MatchedName {
         label: label.into_owned(),
         run,
         bold: OnceCell::new(),
     });
-    (glyphs, matched)
+    (GlyphRun::new(glyphs), matched)
 }
 
 /// ColumnRow.qml sizeText(): the list's own formatter, so every pane prints one text under the same words.
@@ -251,28 +252,25 @@ fn prepare(
         }
         None => (row::middle_elide(name, cells), None),
     };
-    let width = |text: &str| {
-        f32::from(
-            shape(text, &shaping.font, shaping.body, window)
-                .line()
-                .width,
-        )
-    };
     // One cell is the body face's digit advance, the unit paint.body_advance() counted the budgets in.
     let advance = f32::from(super::paint::digit_advance(
         &shaping.font,
         shaping.body,
         window,
     ));
-    let elide = |cells: usize| row::fitted(name, budget(cells), advance, Some(&width), elide_at);
-    let label = elide(plain_cells);
-    let chevron = row
-        .dir()
-        .then(|| elide(shaping.chevron_cells))
+    let fit = |cells: usize| {
+        row::fitted_shaped(name, budget(cells), advance, elide_at, |text| {
+            let line = layout_line(text, &shaping.font, shaping.body, window);
+            (f32::from(line.width), line)
+        })
+    };
+    let label = fit(plain_cells);
+    let chevron = (row.dir() && budget(plain_cells) != budget(shaping.chevron_cells))
+        .then(|| fit(shaping.chevron_cells))
         .filter(|text| text.0 != label.0);
     let plain_label = label.0.clone().into_owned();
-    let (plain, plain_match) = shape_name(label, shaping, window);
-    let chevron = chevron.map(|text| shape_name(text, shaping, window));
+    let (plain, plain_match) = shape_name(label);
+    let chevron = chevron.map(shape_name);
     let (chevron, chevron_match) =
         chevron.map_or((None, None), |(glyphs, matched)| (Some(glyphs), matched));
     let size_label = match row {
