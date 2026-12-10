@@ -58,6 +58,17 @@ fn command_json_any(names: &[&str], paths: &[PathBuf]) -> String {
     format!(r#"{{"installed":{},"command":"{}","reason":"{}"}}"#, answer.0, escape(&answer.1), escape(&answer.2))
 }
 
+pub(super) fn localsend_command() -> Result<String, String> {
+    let paths: Vec<_> = std::env::var_os("PATH")
+        .map(|value| std::env::split_paths(&value).collect())
+        .unwrap_or_default();
+    let (_, program, reason) = command(super::localsend::COMMAND, &paths);
+    if program.is_empty() {
+        return Err(reason);
+    }
+    Ok(program)
+}
+
 fn dropbox_info(path: &Path) -> Result<String, String> {
     // Account metadata is small; refuse oversized or non-regular input without reading a tree or blocking on a FIFO.
     const MAX_ACCOUNT_BYTES: u64 = 64 * 1024;
@@ -85,7 +96,7 @@ pub(crate) fn facts() -> String {
     let (text, error) = match info { Ok(text) => (text, String::new()), Err(error) => (String::new(), error) };
     format!(r#"{{"taildrop":{},"taildropSend":{},"localsend":{},"rclone":{},"dropbox":{},"owly":{},"dropboxInfo":"{}","dropboxError":"{}"}}"#,
         command_json("tailscale", &paths), command_json("omarchy-tailscale-send", &paths),
-        command_json_any(&["localsend-cli"], &paths),
+        command_json_any(&[super::localsend::COMMAND], &paths),
         command_json("rclone", &paths),
         command_json("dropbox-cli", &paths), command_json("owly", &paths), escape(&text), escape(&error))
 }

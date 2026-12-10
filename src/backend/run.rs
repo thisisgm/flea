@@ -450,29 +450,11 @@ fn handle_line(
         Request::LocalSend {
             op,
             peer,
+            address,
             paths,
             id,
         } => {
-            if op == "send" {
-                let job = ops.claim_id();
-                ops.jobs.submit(
-                    out,
-                    job,
-                    super::jobwork::Spec { kind: "send", label: "Sending", target: None },
-                    super::jobwork::Work::Send {
-                        peer,
-                        name: String::new(),
-                        paths,
-                        request: id,
-                        selection: None,
-                        airdrop: false,
-                    },
-                    &ops.detached,
-                    &ops.tx,
-                );
-            } else {
-                super::localsend::request(op, peer, paths, id, ops.tx.clone());
-            }
+            super::localsend::request(out, ops, op, peer, address, paths, id);
         }
         Request::TrashBrowse { line } => {
             super::trashbrowse::request(out, ops, line);

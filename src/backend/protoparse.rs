@@ -66,9 +66,11 @@ pub fn parse_request(line: &str) -> Request {
         Some("actions") => Request::Actions {
             line: line.to_string(),
         },
+        // Sample input: {"c":"localsend","op":"send","peer":"Twin","address":"192.0.2.7","paths":["/files/a"],"id":2}
         Some("localsend") => Request::LocalSend {
             op: field_str(line, "op").unwrap_or_default(),
             peer: field_str(line, "peer").unwrap_or_default(),
+            address: field_str(line, "address").unwrap_or_default(),
             paths: field_str_array(line, "paths"),
             id: field_usize(line, "id").unwrap_or(0),
         },
@@ -338,5 +340,24 @@ pub fn parse_request(line: &str) -> Request {
         }
         Some("quit") => Request::Quit,
         _ => Request::Unknown,
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn localsend_send_reads_an_optional_address() {
+    for (line, expected) in [
+        (
+            r#"{"c":"localsend","op":"send","peer":"Twin","address":"192.0.2.7","paths":["/files/a"],"id":2}"#,
+            "192.0.2.7",
+        ),
+        (
+            r#"{"c":"localsend","op":"send","peer":"Twin","paths":["/files/a"],"id":2}"#,
+            "",
+        ),
+    ] {
+        assert!(
+            matches!(parse_request(line), Request::LocalSend { address, .. } if address == expected)
+        );
     }
 }

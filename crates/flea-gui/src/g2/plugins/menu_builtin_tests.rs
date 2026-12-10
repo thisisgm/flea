@@ -49,7 +49,7 @@ fn plugin_menu_runtime_builtins_use_declared_targets_and_localsend_receives_the_
         .iter()
         .any(|r| r.id == "taildrop" && r.action == "plugin-send:flea.tailscale" && !r.disabled));
     assert!(entries.iter().any(|r| r.id == "dropbox" && !r.disabled));
-    let validate = fixture.choose(cx, "localsend", "Receiver").unwrap();
+    let validate = fixture.choose(cx, "localsend", "ip:10.0.0.2").unwrap();
     fixture.validated(cx, &validate, &[root.join("notes.txt")]);
     let send = fixture
         .drain()
@@ -59,6 +59,8 @@ fn plugin_menu_runtime_builtins_use_declared_targets_and_localsend_receives_the_
                 && r.get("op").and_then(Json::as_str) == Some("send")
         })
         .unwrap();
+    assert_eq!(send.get("peer").and_then(Json::as_str), Some("Receiver"));
+    assert_eq!(send.get("address").and_then(Json::as_str), Some("10.0.0.2"));
     assert_eq!(
         send.get("paths"),
         Some(&Json::Arr(vec![Json::Str(
@@ -149,7 +151,7 @@ fn plugin_menu_runtime_builtin_unavailable_rows_have_no_state_word_and_keep_the_
             20_000,
         );
         sender.line(
-            r#"{"t":"localsendpeers","id":2,"peers":[],"reason":"offline"}"#,
+            r#"{"t":"localsendpeers","id":2,"peers":[],"code":"appOpen","reason":"LocalSend is already running."}"#,
             &shell.locale.catalog,
             20_000,
         );
