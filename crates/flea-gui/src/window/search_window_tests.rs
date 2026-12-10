@@ -129,7 +129,13 @@ fn search_window_accepts_sent_count_after_density_and_resize(cx: &mut TestAppCon
     .unwrap();
     handle
         .update(cx, |shell, _, _| {
-            assert_ne!(shell.panes[0].as_ref().unwrap().pane.first_count(), count);
+            assert_ne!(
+                crate::window::search::host::first_search_count(
+                    shell.panes[0].as_ref().unwrap(),
+                    shell.view
+                ),
+                count
+            );
         })
         .unwrap();
     answer(cx, handle, generation, count);
@@ -149,7 +155,13 @@ fn search_window_keeps_count_for_names_contents_and_walking_replies(cx: &mut Tes
             settings(cx, handle, patch);
             handle
                 .update(cx, |shell, _, _| {
-                    assert_ne!(shell.panes[0].as_ref().unwrap().pane.first_count(), count);
+                    assert_ne!(
+                        crate::window::search::host::first_search_count(
+                            shell.panes[0].as_ref().unwrap(),
+                            shell.view
+                        ),
+                        count
+                    );
                 })
                 .unwrap();
             answer(cx, handle, generation, count);
@@ -200,9 +212,12 @@ fn search_window_resize_between_listed_and_rows_keeps_the_sent_count(cx: &mut Te
     .unwrap();
     handle
         .update(cx, |shell, _, _| {
-            let pane = &mut shell.panes[0].as_mut().unwrap().pane;
-            assert_ne!(pane.first_count(), count);
-            assert_eq!(pane.swap.pending.as_ref().unwrap().first, count);
+            let host = shell.panes[0].as_ref().unwrap();
+            assert_ne!(
+                crate::window::search::host::first_search_count(host, shell.view),
+                count
+            );
+            assert_eq!(host.pane.swap.pending.as_ref().unwrap().first, count);
         })
         .unwrap();
     handle
@@ -272,4 +287,48 @@ fn search_window_new_generation_owns_its_count_and_still_rejects_bad_rows(cx: &m
             .unwrap();
         answer(cx, handle, generation, count);
     }
+}
+
+#[gpui::test]
+fn search_window_live_typing_fetches_the_viewport_then_scrolls(cx: &mut TestAppContext) {
+    let (handle, mut read) = search(cx, "compact", false);
+    query(cx, handle, "file");
+    let (generation, count) = sent(&mut read);
+    handle
+        .update(cx, |shell, _, _| {
+            let pane = &shell.panes[0].as_ref().unwrap().pane;
+            assert_eq!(count, pane.visible_rows() + 16);
+            assert!(count <= 64);
+        })
+        .unwrap();
+    answer(cx, handle, generation, count);
+    handle
+        .update(cx, |shell, window, cx| {
+            let host = shell.panes[0].as_mut().unwrap();
+            host.pane.scroll_to(host.pane.row_height() * 900.);
+            let (start, count) = host
+                .pane
+                .wanted_window()
+                .expect("scrolling asks past the first window");
+            assert!(start > host.pane.held.rows.len());
+            let listing = host.pane.held.listing;
+            shell.receive(
+                0,
+                Event::Reply(Reply::Rows {
+                    start,
+                    listing,
+                    rows: (start..start + count)
+                        .map(|at| RowFacts {
+                            name: format!("file-{at:04}.txt"),
+                            ..Default::default()
+                        })
+                        .collect(),
+                }),
+                window,
+                cx,
+            );
+            let pane = &shell.panes[0].as_ref().unwrap().pane;
+            assert_eq!(pane.held.row(900).unwrap().name, "file-0900.txt");
+        })
+        .unwrap();
 }

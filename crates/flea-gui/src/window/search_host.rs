@@ -127,3 +127,17 @@ impl crate::state::Shell {
         host.search.input.clone()
     }
 }
+
+pub(in crate::window) fn first_search_count(
+    host: &crate::window::pane::PaneHost,
+    view: crate::window::startup::View,
+) -> usize {
+    let visible = match (view, &host.grid) {
+        (crate::window::startup::View::Grid, Some(grid)) => {
+            let layout = grid.view.layout(crate::grid::Shown::All(0));
+            layout.visible_rows().saturating_mul(layout.columns)
+        }
+        _ => host.pane.visible_rows(),
+    };
+    visible.saturating_add(16)
+}

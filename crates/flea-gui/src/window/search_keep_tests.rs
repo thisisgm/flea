@@ -15,7 +15,14 @@ fn listing(cx: &mut TestAppContext, handle: Handle, stamp: usize, names: &[&str]
             .generation
     });
     let count = edit(cx, handle, |shell, _, _| {
-        shell.panes[0].as_ref().unwrap().pane.first_count()
+        shell.panes[0]
+            .as_ref()
+            .unwrap()
+            .pane
+            .swap
+            .search_first
+            .expect("the query recorded its first window")
+            .1
     });
     reply(
         cx,
