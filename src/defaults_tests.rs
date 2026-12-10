@@ -192,14 +192,47 @@ fn an_xdg_mime_that_could_not_run_or_finish_exits_with_its_own_status() {
 
 #[test]
 fn the_first_refusal_picks_the_exit_status_and_a_clean_run_exits_zero() {
-    let xdg = || Refusal { text: "xdg-mime".to_string(), status: EXIT_XDG_MIME };
+    let xdg = || Refusal {
+        text: "xdg-mime".to_string(),
+        status: EXIT_XDG_MIME,
+    };
     fn ok<E>(s: &str) -> Result<String, E> {
         Ok(s.to_string())
     }
-    assert_eq!(report(Err(xdg()), [ok("a"), Err("keys".to_string()), ok("u")]), EXIT_XDG_MIME);
-    assert_eq!(report(ok("a"), [Err("reveal".to_string()), Err("keys".to_string()), ok("u")]), REFUSED);
-    assert_eq!(report(ok("a"), [ok("b"), ok("c"), Err("udiskie".to_string())]), REFUSED);
-    assert_eq!(report(ok("a"), [ok("b"), ok("c"), ok("d")]), 0);
+    assert_eq!(
+        report(
+            Err(xdg()),
+            [ok("a"), Err("keys".to_string()), ok("u"), ok("dock")]
+        ),
+        EXIT_XDG_MIME
+    );
+    assert_eq!(
+        report(
+            ok("a"),
+            [
+                Err("reveal".to_string()),
+                Err("keys".to_string()),
+                ok("u"),
+                ok("dock")
+            ]
+        ),
+        REFUSED
+    );
+    assert_eq!(
+        report(
+            ok("a"),
+            [ok("b"), ok("c"), Err("udiskie".to_string()), ok("dock")]
+        ),
+        REFUSED
+    );
+    assert_eq!(
+        report(
+            ok("a"),
+            [ok("b"), ok("c"), ok("d"), Err("dock".to_string())]
+        ),
+        REFUSED
+    );
+    assert_eq!(report(ok("a"), [ok("b"), ok("c"), ok("d"), ok("dock")]), 0);
 }
 
 #[test]

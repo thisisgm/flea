@@ -9,6 +9,8 @@ use std::process::{Command, Stdio};
 
 #[path = "defaults_bus.rs"]
 mod bus;
+#[path = "omarchydock.rs"]
+mod omarchydock;
 
 const MIMEAPPS_MAX: u64 = 1024 * 1024;
 
@@ -55,16 +57,32 @@ fn claim_from(entry: Option<PathBuf>) -> i32 {
         );
         return EXIT_UNINSTALLED;
     }
-    report(claim_mime(), [claim_service(), hyprkeys::claim(), udiskierule::claim()])
+    report(
+        claim_mime(),
+        [
+            claim_service(),
+            hyprkeys::claim(),
+            udiskierule::claim(),
+            omarchydock::claim(),
+        ],
+    )
 }
 
 // flea --default off
 pub fn release() -> i32 {
-    report(release_mime(), [release_service(), hyprkeys::release(), udiskierule::release()])
+    report(
+        release_mime(),
+        [
+            release_service(),
+            hyprkeys::release(),
+            udiskierule::release(),
+            omarchydock::release(),
+        ],
+    )
 }
 
 // Each half stands on its own, so a failure in one still leaves the others' lines on screen.
-fn report(mime: Result<String, Refusal>, rest: [Result<String, String>; 3]) -> i32 {
+fn report(mime: Result<String, Refusal>, rest: [Result<String, String>; 4]) -> i32 {
     let mut status = 0;
     for half in std::iter::once(mime).chain(rest.map(|r| r.map_err(Refusal::from))) {
         match half {
