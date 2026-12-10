@@ -267,6 +267,8 @@ impl Element for GridElement {
         cx: &mut App,
     ) {
         let ink = *ink;
+        let marks =
+            crate::window::glass::producers::row_marks(ink.background, ink.foreground, window, cx);
         let mut state = self.state.borrow_mut();
         state.language_paint.borrow_mut().clear();
         state.frames += 1;
@@ -319,7 +321,7 @@ impl Element for GridElement {
             // One layer for every picture, mark and glyph, so the scene orders the whole grid once rather than once a tile.
             window.paint_layer(bounds, |window| {
                 for drawn in &state.drawn {
-                    self.paint_tile(state, drawn, origin, &ink, window, cx);
+                    self.paint_tile(state, drawn, origin, (&ink, marks), window, cx);
                 }
             });
             if let Some(tip) = &state.tip {

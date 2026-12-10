@@ -1,4 +1,5 @@
 //! Explicit ground owners: unknown or inherited grounds retain their opaque floor.
+pub(crate) use super::recipe::RowMarks;
 use super::{Mode, Windows, INK_COUNT};
 use crate::palette::Theme;
 use gpui::{canvas, fill, prelude::*, App, Bounds, Hsla, IntoElement, Pixels, Window};
@@ -81,6 +82,19 @@ fn glass_inks(theme: &Theme, window: &Window, cx: &App) -> Option<[Hsla; INK_COU
 pub(crate) fn text_ink(color: Hsla, window: &Window, cx: &App) -> Hsla {
     let theme = cx.try_global::<Theme>().copied().unwrap_or_default();
     glass_inks(&theme, window, cx).map_or(color, |inks| super::recipe::lookup(&theme, inks, color))
+}
+
+pub(crate) fn row_marks(
+    background: Hsla,
+    foreground: Hsla,
+    window: &Window,
+    cx: &App,
+) -> Option<RowMarks> {
+    let theme = cx.try_global::<Theme>()?;
+    if background != theme.background || foreground != theme.foreground {
+        return None;
+    }
+    glass_inks(theme, window, cx).map(super::recipe::row_marks)
 }
 
 pub(crate) fn document_theme(window: &Window, cx: &App) -> Theme {

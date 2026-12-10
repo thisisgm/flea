@@ -8,9 +8,9 @@ use flea::{
 };
 
 pub(super) const FRAME_CONTRAST: f64 = 3.0;
-const STOCK_PALETTE_COUNT: usize = 23;
+pub(super) const STOCK_PALETTE_COUNT: usize = 23;
 
-fn palettes() -> Json {
+pub(super) fn palettes() -> Json {
     jsondoc::parse(include_str!(
         "../../../../../tests/fixtures/theme-palettes.json"
     ))

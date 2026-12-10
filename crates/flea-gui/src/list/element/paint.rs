@@ -26,6 +26,7 @@ impl ListElement {
             caption,
         } = frame;
         let text = palette.text_inks(window, cx);
+        let mark_palette = palette.mark_inks(window, cx);
         let theme = cx.try_global::<Theme>().copied().unwrap_or_default();
         let state = self.state.borrow();
         state.language_paint.borrow_mut().clear();
@@ -132,7 +133,7 @@ impl ListElement {
                         checks_painted += list::picker::paint_check(
                             shown, view, metrics, palette, origin, window, cx,
                         );
-                        let ink = list::picker::mark_ink(shown, view, palette, &self.states);
+                        let ink = list::picker::mark_ink(shown, view, mark_palette, &self.states);
                         let (marks, pictures) = list::picker::paint_icon(
                             shown,
                             (view, metrics),
@@ -274,15 +275,10 @@ impl ListElement {
                             continue;
                         };
                         let (key, data) = clip.svg();
-                        paint_mark(
-                            key,
-                            data,
-                            mark.origin,
-                            metrics.clip,
-                            palette.muted_frame,
-                            window,
-                            cx,
-                        );
+                        let ink = mark_palette.muted_frame;
+                        #[cfg(test)]
+                        crate::window::glass::record_clipboard_mark(shown.index, &key, ink);
+                        paint_mark(key, data, mark.origin, metrics.clip, ink, window, cx);
                     }
                 });
                 state.painted_marks.set(marks_painted);

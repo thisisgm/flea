@@ -2,11 +2,12 @@ use crate::{
     columns::{
         element::TrackElement,
         geometry::Slot,
-        paint::{Focus, TrackPaint},
+        paint::{ClipMarks, Focus, TrackPaint},
         TrackRows, TrackState, TrackView,
     },
+    g2::file_clipboard::marks::GridMarks,
     grid::{
-        element::{DropKind, GridElement, GridState, Overlay, Plain},
+        element::{Decor, DropKind, GridElement, GridState, Overlay, Plain},
         geometry::Metrics,
         FocusSnapshot, GridView,
     },
@@ -29,6 +30,10 @@ use gpui::{
 };
 use std::{cell::RefCell, rc::Rc};
 
+#[path = "row_icon_controls.rs"]
+mod row_icon_controls;
+pub(crate) use row_icon_controls::{record_chevron, record_clipboard_mark};
+
 thread_local! {
     static DROP_CAPTIONS: RefCell<Option<Vec<String>>> = const { RefCell::new(None) };
 }
@@ -42,16 +47,23 @@ pub(crate) fn record_drop_caption(ink: Hsla) {
 }
 
 const WIDTH: f32 = 420.;
-const HEIGHT: f32 = 320.;
+const HEIGHT: f32 = 480.;
 const MARKED: usize = 1;
 const DROP: usize = 2;
+const HOVERED: usize = 3;
+const LIFTED: usize = 4;
+const PLAIN: usize = 5;
+const CUT: usize = 6;
+const COPIED: usize = 7;
 
 struct Rows {
     view: View,
+    grey: bool,
     held: Rc<crate::pane::Held>,
     list: Rc<RefCell<ListState>>,
     track: Rc<RefCell<TrackPaint>>,
     grid: Rc<RefCell<GridState>>,
+    clipboard: Option<Rc<GridMarks>>,
 }
 
 impl Rows {
@@ -60,31 +72,48 @@ impl Rows {
         let mut grid = GridState::new(face.font.clone());
         grid.set_catalog(&crate::test_catalogs::english());
         let held = held(
-            [("cursor", false), ("marked", false), ("folder", true)]
-                .map(|(name, dir)| RowFacts {
-                    name: name.into(),
-                    dir,
-                    ..Default::default()
-                })
-                .into(),
+            [
+                ("cursor", "folder", true),
+                ("marked", "audio-x-generic", false),
+                ("folder", "folder", true),
+                ("hovered", "image-x-generic", false),
+                ("lifted", "folder", true),
+                ("plain.sh", "text-x-script", false),
+                ("cut.sh", "text-x-script", false),
+                ("copied.sh", "text-x-script", false),
+            ]
+            .map(|(name, icon, dir)| RowFacts {
+                name: name.into(),
+                icon: icon.into(),
+                dir,
+                ..Default::default()
+            })
+            .into(),
         );
         Self {
             view,
+            grey: false,
             held,
             list: Rc::new(RefCell::new(ListState::new(face.clone()))),
             track: Rc::new(RefCell::new(TrackPaint::new(face))),
             grid: Rc::new(RefCell::new(grid)),
+            clipboard: None,
         }
     }
 }
 
 impl Render for Rows {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let mut grid_view = GridView::new(Metrics::board(), (WIDTH, HEIGHT));
+        grid_view.hovered = Some(HOVERED);
         let content = match self.view {
             View::List => ListElement::with_states(
                 self.held.clone(),
                 0.,
                 RowStates {
+                    focused: !self.grey,
+                    hovered: Some(HOVERED),
+                    hover_wash: true,
                     selected: Some(Rc::new([MARKED])),
                     drop_target: Some(DROP),
                     drop_label: Some("Move here".into()),
@@ -101,8 +130,8 @@ impl Render for Rows {
                     path: "/files".into(),
                     rows: TrackRows::Listing,
                     dim: false,
-                    lifted: None,
-                    lifted_at: None,
+                    lifted: Some("lifted".into()),
+                    lifted_at: Some(LIFTED),
                     divider: false,
                     state: TrackState::Rows,
                     enabled: true,
@@ -111,12 +140,17 @@ impl Render for Rows {
                 Some(self.held.clone()),
                 Rc::new(Focus {
                     cursor: Some(0),
+                    grey: self.grey,
+                    hover: Some((Slot::Active, HOVERED)),
+                    hover_wash: true,
                     selected: Rc::new([MARKED]),
                     drop: Some((Slot::Active, DROP, "Move here".into())),
                     ..Default::default()
                 }),
                 0.,
-                None,
+                self.clipboard
+                    .as_ref()
+                    .map(|clip| Rc::clone(&clip.marks) as Rc<dyn ClipMarks>),
                 self.track.clone(),
                 Rc::default(),
             )
@@ -124,12 +158,15 @@ impl Render for Rows {
             View::Grid => GridElement::new(
                 self.held.clone(),
                 None,
-                GridView::new(Metrics::board(), (WIDTH, HEIGHT)),
+                grid_view,
                 Rc::new(FocusSnapshot {
+                    grey: self.grey,
                     selected: vec![MARKED],
                     ..Default::default()
                 }),
-                Rc::new(Plain),
+                self.clipboard
+                    .clone()
+                    .map_or_else(|| Rc::new(Plain) as Rc<dyn Decor>, |clip| clip),
                 Overlay {
                     drop: Some((DROP, DropKind::Move)),
                     ..Default::default()
