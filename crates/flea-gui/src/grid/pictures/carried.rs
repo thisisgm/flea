@@ -9,7 +9,10 @@ impl Map {
         if path == self.path {
             kept = std::mem::take(&mut self.carried);
             for row in std::mem::take(&mut self.order) {
-                if let Some(slot @ Slot::Ready { .. }) = self.slots.remove(&row) {
+                if let Some(mut slot @ Slot::Ready { .. }) = self.slots.remove(&row) {
+                    if let Slot::Ready { redecoding, .. } = &mut slot {
+                        *redecoding = None;
+                    }
                     kept.push_back(slot);
                 }
             }
@@ -86,6 +89,8 @@ mod tests {
         Slot::Ready {
             file: String::new(),
             image: true,
+            capped: None,
+            redecoding: None,
             picture: Arc::new(Thumbnail {
                 identity: Identity {
                     name: name.into(),

@@ -26,23 +26,31 @@ impl Map {
 }
 
 impl Pictures {
-    pub(crate) fn cache_only(&self) -> bool {
-        let map = self.map.borrow();
-        map.policy
-            .zip(map.class_for(&map.path))
-            .is_none_or(|(policy, class)| policy.cache_only(class))
-    }
-
     /// Whether `row` holds its source's own pixels: a refinement, a cache-only picture, or a still raster's thumbnail under the cache edge.
     pub(crate) fn own_pixels(&self, row: usize) -> bool {
-        if self.cache_only() {
+        let map = self.map.borrow();
+        let capped = matches!(
+            map.slots.get(&row),
+            Some(Slot::Ready {
+                capped: Some(_),
+                ..
+            })
+        );
+        if capped {
+            return false;
+        }
+        let cache_only = map
+            .policy
+            .zip(map.class_for(&map.path))
+            .is_none_or(|(policy, class)| policy.cache_only(class));
+        if cache_only {
             return true;
         }
-        let map = self.map.borrow();
         let whole = match map.slots.get(&row) {
             Some(Slot::Ready {
                 picture,
                 image: true,
+                capped: None,
                 ..
             }) => {
                 let (w, h) = picture.decoded();
@@ -51,6 +59,12 @@ impl Pictures {
             _ => false,
         };
         map.bases.contains_key(&row) || whole
+    }
+
+    /// Total decoded pixels held across ready and carried slots.
+    #[cfg(test)]
+    pub(crate) fn retained_pixels(&self) -> u64 {
+        self.map.borrow().retained_pixels()
     }
     pub(crate) fn trace(&self, row: usize) -> Option<(crate::preview_trace::Trace, bool)> {
         let map = self.map.borrow();

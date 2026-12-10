@@ -13,6 +13,17 @@ use std::sync::Arc;
 const PIXELS: u64 = super::CAP as u64 * EDGE * EDGE;
 const EDGE: u64 = flea::ui_logic_preview_core::thumbs::CACHE_SIZE as u64;
 
+/// Pixel budget for the active target: full Grid cache edge in Grid, tighter slot ceiling in List/Columns.
+pub(super) fn pixel_budget(target: Option<u32>) -> u64 {
+    match target {
+        None => PIXELS,
+        Some(edge) => {
+            let edge = u64::from(edge.max(1)).min(EDGE);
+            super::LIST_CAP as u64 * edge * edge
+        }
+    }
+}
+
 pub(super) fn refine(
     map: &mut Map,
     host: &PaneHost,
@@ -55,7 +66,12 @@ pub(super) fn refine(
         if !map.policy.is_some_and(|policy| policy.allowed(facts)) {
             continue;
         }
-        let Some(Slot::Ready { picture, .. }) = map.slots.get(&row) else {
+        let Some(Slot::Ready {
+            picture,
+            capped: None,
+            ..
+        }) = map.slots.get(&row)
+        else {
             continue;
         };
         if !picture.identity.is(facts) {
@@ -99,18 +115,7 @@ pub(super) fn refine(
 
 /// Forgets the oldest rows no frame draws until Ready pixels fit `budget`; drawn rows always stay.
 pub(super) fn evict(map: &mut Map, wanted: &[usize], budget: u64) {
-    let used = |map: &Map| -> u64 {
-        map.slots
-            .values()
-            .chain(map.carried.iter())
-            .filter_map(|slot| match slot {
-                Slot::Ready { picture, .. } => Some(picture.decoded()),
-                _ => None,
-            })
-            .map(|(w, h)| u64::from(w) * u64::from(h))
-            .sum()
-    };
-    while used(map) > budget {
+    while map.retained_pixels() > budget {
         if map.evict_carried() {
             continue;
         }

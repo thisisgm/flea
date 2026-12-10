@@ -1,0 +1,183 @@
+//! View and scale target changes: upgrade capped slots for Grid/HiDPI and shrink or retire oversized List textures.
+use super::{decode, Map, Pictures, Redecode, Slot};
+use crate::grid::element::Thumbnail;
+use gpui::Context;
+use std::{rc::Rc, sync::Arc};
+
+impl Pictures {
+    pub(super) fn reconcile_targets<T: 'static>(
+        self: &Rc<Self>,
+        map: &mut Map,
+        target: Option<u32>,
+        cx: &mut Context<T>,
+    ) {
+        let Some(drawn) = map.drawn.as_ref() else {
+            return;
+        };
+        let listing = map.listing;
+        match &drawn.only {
+            Some((shown, first, end)) => {
+                let rows = Rc::clone(shown);
+                for &row in &rows[*first..*end] {
+                    self.reconcile_row(map, listing, row, target, cx);
+                }
+            }
+            None => {
+                let (first, last) = drawn.span;
+                for row in first..=last {
+                    self.reconcile_row(map, listing, row, target, cx);
+                }
+            }
+        }
+    }
+
+    fn reconcile_row<T: 'static>(
+        self: &Rc<Self>,
+        map: &mut Map,
+        listing: usize,
+        row: usize,
+        target: Option<u32>,
+        cx: &mut Context<T>,
+    ) {
+        match map.slots.get_mut(&row) {
+            Some(Slot::Ready {
+                file,
+                picture,
+                capped,
+                redecoding,
+                ..
+            }) => {
+                if decode::needs_upgrade(*capped, target) && !file.is_empty() {
+                    if redecoding.as_ref().is_none_or(|run| run.target != target) {
+                        let work = decode::spawn_file(file, target, cx);
+                        let answered = file.to_owned();
+                        let pictures = Rc::downgrade(self);
+                        let task = cx.spawn(async move |this, cx| {
+                            let decoded = work.await;
+                            let _ = this.update(cx, |_, cx| {
+                                if let Some(pictures) = pictures.upgrade() {
+                                    pictures.redecoded(listing, row, &answered, target, decoded);
+                                }
+                                cx.notify();
+                            });
+                        });
+                        *redecoding = Some(Redecode {
+                            target,
+                            _task: task,
+                        });
+                    }
+                } else if let Some(edge) =
+                    target.filter(|_| decode::oversized(picture.decoded(), target))
+                {
+                    if redecoding
+                        .as_ref()
+                        .is_none_or(|run| run.target != Some(edge))
+                    {
+                        let work = decode::spawn_shrink(Arc::clone(&picture.image), edge, cx);
+                        let answered = file.to_owned();
+                        let pictures = Rc::downgrade(self);
+                        let task = cx.spawn(async move |this, cx| {
+                            let decoded = work.await;
+                            let _ = this.update(cx, |_, cx| {
+                                if let Some(pictures) = pictures.upgrade() {
+                                    pictures.redecoded(
+                                        listing,
+                                        row,
+                                        &answered,
+                                        Some(edge),
+                                        decoded,
+                                    );
+                                }
+                                cx.notify();
+                            });
+                        });
+                        *redecoding = Some(Redecode {
+                            target: Some(edge),
+                            _task: task,
+                        });
+                    }
+                } else if redecoding.is_some() {
+                    *redecoding = None;
+                }
+            }
+            Some(Slot::Decoding {
+                file,
+                target: decoding_target,
+                _task,
+                ..
+            }) if *decoding_target != target => {
+                let work = decode::spawn_file(file, target, cx);
+                let answered = file.to_owned();
+                let pictures = Rc::downgrade(self);
+                *_task = cx.spawn(async move |this, cx| {
+                    let decoded = work.await;
+                    let _ = this.update(cx, |_, cx| {
+                        if let Some(pictures) = pictures.upgrade() {
+                            pictures.decoded(listing, row, &answered, target, decoded);
+                        }
+                        cx.notify();
+                    });
+                });
+                *decoding_target = target;
+            }
+            _ => {}
+        }
+    }
+
+    // An in-place upgrade or slot shrink finished: swap the picture and retire the replaced texture.
+    fn redecoded(
+        &self,
+        listing: usize,
+        row: usize,
+        file: &str,
+        target: Option<u32>,
+        decoded: Option<decode::Decoded>,
+    ) {
+        let mut map = self.map.borrow_mut();
+        if map.listing != listing {
+            return;
+        }
+        let old = match map.slots.get_mut(&row) {
+            Some(Slot::Ready {
+                file: slot_file,
+                picture,
+                capped,
+                redecoding,
+                ..
+            }) if slot_file == file
+                && redecoding.as_ref().is_some_and(|run| run.target == target) =>
+            {
+                *redecoding = None;
+                match decoded {
+                    Some(decoded) => {
+                        *capped = if file.is_empty() {
+                            None
+                        } else {
+                            decoded.capped
+                        };
+                        let next = Arc::new(Thumbnail {
+                            identity: picture.identity.clone(),
+                            kind: picture.kind,
+                            image: decoded.image,
+                        });
+                        Some(std::mem::replace(picture, next))
+                    }
+                    None => {
+                        if decode::needs_upgrade(*capped, target) {
+                            *capped = None;
+                        }
+                        None
+                    }
+                }
+            }
+            _ => None,
+        };
+        if let Some(old) = old {
+            map.bases.remove(&row);
+            if let Some(mut refinement) = map.refinements.remove(&row) {
+                refinement.cancel();
+            }
+            map.retire(&old);
+        }
+    }
+}

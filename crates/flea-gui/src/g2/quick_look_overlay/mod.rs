@@ -33,7 +33,7 @@ mod pointer;
 #[cfg(test)]
 mod quality_tests;
 pub(crate) mod raster;
-mod resize;
+pub(crate) mod resize;
 #[cfg(test)]
 mod reuse_tests;
 mod sample;

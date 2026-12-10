@@ -1,11 +1,12 @@
 //! One thumbnail demand owner for browser panes and the picker, with shared cancellation and background decode.
-use super::surface::Want;
-use super::{is_image, Key, Pictures, Policy, Slot, FIRST_SETTLE_MS, SETTLE_MS};
+use super::{
+    decode, is_image, surface::Want, Key, Pictures, Policy, Slot, FIRST_SETTLE_MS, SETTLE_MS,
+};
 use crate::{
     grid::element::{Identity, PictureKind, Thumbnail},
     list::pane::Held,
 };
-use gpui::{Asset, Context, ImageAssetLoader, RenderImage, Resource, Window};
+use gpui::{Context, Window};
 use std::{rc::Rc, sync::Arc, time::Duration};
 
 pub(crate) struct Demand<'a> {
@@ -15,6 +16,7 @@ pub(crate) struct Demand<'a> {
     pub busy: bool,
     pub want: Option<Want>,
     pub policy: Policy,
+    pub target: Option<u32>,
 }
 
 // One request line naming rows, the way Backend.qml writes thumb and thumbcancel: {"c":"thumb","rows":[4,5],"cacheOnly":false}.
@@ -30,7 +32,7 @@ fn rows_line(command: &str, rows: &[usize], cache: Option<bool>) -> String {
 impl Pictures {
     /// Every frame: the shown surface follows its listing and settles its asks; a surface not live lets every picture go.
     pub(crate) fn sync<T: 'static>(
-        &self,
+        self: &Rc<Self>,
         input: Demand<'_>,
         window: &mut Window,
         cx: &mut Context<T>,
@@ -43,6 +45,7 @@ impl Pictures {
             busy,
             want,
             policy,
+            target,
         } = input;
         let mut map = self.map.borrow_mut();
         map.policy = Some(policy);
@@ -54,6 +57,8 @@ impl Pictures {
                 lines.push(rows_line("thumbcancel", &pending, None));
             }
         } else if !busy {
+            let target_changed = map.target != target;
+            map.target = target;
             if map.listing != held.listing {
                 map.follow(held, path);
             }
@@ -102,6 +107,14 @@ impl Pictures {
                 for row in decoding {
                     map.forget(row);
                 }
+                let super::Map { slots, drawn, .. } = &mut *map;
+                for (&row, slot) in slots {
+                    if !drawn.as_ref().is_some_and(|want| want.contains(row)) {
+                        if let Slot::Ready { redecoding, .. } = slot {
+                            *redecoding = None;
+                        }
+                    }
+                }
                 map.trim();
                 map.key = key;
                 map.settle = None;
@@ -118,6 +131,19 @@ impl Pictures {
                         let _ = this.update(cx, |owner, cx| settle(owner, key, cx));
                     }));
                 }
+            }
+            if target_changed {
+                if let Some(edge) = target {
+                    map.retire_oversized(edge);
+                    map.bases.clear();
+                }
+                map.trim();
+            }
+            self.reconcile_targets(&mut map, target, cx);
+            let budget = super::quality::pixel_budget(target);
+            if target.is_some() && map.retained_pixels() > budget {
+                let wanted = map.drawn.as_ref().map_or_else(Vec::new, Want::rows);
+                super::quality::evict(&mut map, &wanted, budget);
             }
         }
         drop(map);
@@ -257,18 +283,15 @@ impl Pictures {
             cx.notify();
             return;
         }
-        let load = <ImageAssetLoader as Asset>::load(
-            Resource::Path(Arc::from(&*flea::bytename::view(file))),
-            cx,
-        );
-        let work = cx.background_executor().spawn(load);
+        let target = map.target;
+        let work = decode::spawn_file(file, target, cx);
         let (listing, answered) = (map.listing, file.to_owned());
         let pictures = Rc::downgrade(self);
         let task = cx.spawn(async move |this, cx| {
-            let decoded = work.await.ok();
+            let decoded = work.await;
             let _ = this.update(cx, |_, cx| {
                 if let Some(pictures) = pictures.upgrade() {
-                    pictures.decoded(listing, row, &answered, decoded);
+                    pictures.decoded(listing, row, &answered, target, decoded);
                 }
                 cx.notify();
             });
@@ -277,21 +300,32 @@ impl Pictures {
             identity,
             image,
             file: file.to_owned(),
+            target,
             _task: task,
         };
         map.remember(row, slot);
     }
 
-    // The decode finished: the picture is lent only if its row still waits for this very file.
-    fn decoded(&self, listing: usize, row: usize, file: &str, decoded: Option<Arc<RenderImage>>) {
+    // The decode finished: the picture is lent only if its row still waits for this very file and target.
+    pub(super) fn decoded(
+        &self,
+        listing: usize,
+        row: usize,
+        file: &str,
+        target: Option<u32>,
+        decoded: Option<decode::Decoded>,
+    ) {
         let mut map = self.map.borrow_mut();
         let waiting = match map.slots.get(&row) {
             Some(Slot::Decoding {
                 identity,
                 image,
                 file: wanted,
+                target: wanted_target,
                 ..
-            }) if map.listing == listing && wanted == file => Some((identity.clone(), *image)),
+            }) if map.listing == listing && wanted == file && *wanted_target == target => {
+                Some((identity.clone(), *image))
+            }
             _ => None,
         };
         let Some((identity, image)) = waiting else {
@@ -305,9 +339,11 @@ impl Pictures {
                     picture: Arc::new(Thumbnail {
                         identity,
                         kind: PictureKind::Image,
-                        image: decoded,
+                        image: decoded.image,
                     }),
                     image,
+                    capped: decoded.capped,
+                    redecoding: None,
                 }
             }
             None => {

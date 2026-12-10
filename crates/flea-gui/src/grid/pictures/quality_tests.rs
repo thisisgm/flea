@@ -25,6 +25,8 @@ fn named(name: &str, w: u32, h: u32, image: bool) -> Slot {
             image: Arc::new(RenderImage::new(vec![image::Frame::new(buffer)])),
         }),
         image,
+        capped: None,
+        redecoding: None,
     }
 }
 

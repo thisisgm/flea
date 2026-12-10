@@ -4,9 +4,31 @@ use super::{
     surface::{drawn_rows, estimated_rows, Surface},
     Key, Pictures, Policy,
 };
-use crate::{backend::Event, pane::states::Kind, state::Shell};
+use crate::{
+    backend::Event,
+    pane::states::Kind,
+    state::Shell,
+    window::{pane::PaneHost, startup::View},
+};
 use gpui::{Context, Window};
 use std::rc::Rc;
+
+// Physical pixel ceiling for the active surface: Grid decodes full thumbnails, List/Dual/Columns decode to slot size.
+fn decode_target(host: &PaneHost, surface: Surface, view: View, scale: f32) -> Option<u32> {
+    let side = match surface {
+        Surface::Grid => return None,
+        Surface::List => {
+            let metrics = host.list.borrow().file_metrics();
+            if view == View::Dual {
+                metrics.mark
+            } else {
+                metrics.slot
+            }
+        }
+        Surface::Columns => crate::columns::geometry::picture_box(host.columns_rows().1).2,
+    };
+    Some(((side * scale).ceil() as u32).max(1))
+}
 
 impl Shell {
     fn grid_pictures(&self, side: usize) -> Option<Rc<Pictures>> {
@@ -18,6 +40,7 @@ impl Shell {
     /// Every frame: the shown surface of each pane follows its listing and settles its asks; a hidden pane lets every picture go.
     pub fn sync_grid_pictures(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let policy = Policy::read(&self.launch.settings.data);
+        let view = self.shown_view();
         for side in 0..2 {
             let surface = self.picture_surface(side);
             let Some(host) = self.panes[side].as_mut() else {
@@ -53,6 +76,8 @@ impl Shell {
                         .then(|| estimated_rows(host))
                 })
             });
+            let target = surface
+                .and_then(|surface| decode_target(host, surface, view, window.scale_factor()));
             let lines = pictures.sync(
                 Demand {
                     held: &host.pane.held,
@@ -61,6 +86,7 @@ impl Shell {
                     busy: host.pane.busy(),
                     want,
                     policy,
+                    target,
                 },
                 window,
                 cx,
