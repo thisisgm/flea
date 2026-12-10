@@ -16,8 +16,7 @@ const PREFERRED: &str = "flea;gtk";
 // What tools/flea-portal registers as; xdg-desktop-portal names a backend by this file's stem.
 const PORTAL_FILE: &str = "flea.portal";
 const GROUP: &str = "[preferred]";
-// The comment Flea leaves above its line when it replaced another backend, so `off` can put that one back.
-// Sample line: # flea replaced: org.freedesktop.impl.portal.FileChooser=gnome;gtk
+// Saved route example: # flea replaced: org.freedesktop.impl.portal.FileChooser=folio;gtk
 const REPLACED: &str = "# flea replaced: ";
 // A desktop-specific configuration is <desktop>-portals.conf; the plain portals.conf has no dash before it.
 const DESKTOP_SUFFIX: &str = "-portals.conf";
@@ -52,7 +51,10 @@ pub fn claim(command: &str) -> i32 {
 
 // flea --picker off
 pub fn release() -> i32 {
-    report(release_chooser(), hyprkeys::float_release())
+    report(
+        portal_dir().and_then(|dir| release_chooser(&dir)),
+        hyprkeys::float_release(),
+    )
 }
 
 // Each half stands on its own, so a failure in one still leaves the other's line on screen.
@@ -117,10 +119,10 @@ fn claim_chooser((path, desktop_file): (PathBuf, bool)) -> Result<String, String
 }
 
 // Every user portal file is cleaned: an older Flea wrote portals.conf even where a desktop file hid it.
-fn release_chooser() -> Result<String, String> {
-    let plain = conf_path()?;
+fn release_chooser(dir: &Path) -> Result<String, String> {
+    let plain = dir.join("portals.conf");
     let mut lines = Vec::new();
-    for desktop in desktop_files()? {
+    for desktop in desktop_files(dir)? {
         lines.extend(release_file(&desktop, false)?);
     }
     lines.extend(release_file(&plain, true)?);
@@ -153,21 +155,22 @@ fn release_file(path: &Path, own_file: bool) -> Result<Option<String>, String> {
     }))
 }
 
-fn conf_path() -> Result<PathBuf, String> {
-    Ok(config_home()?.join("xdg-desktop-portal").join("portals.conf"))
+fn portal_dir() -> Result<PathBuf, String> {
+    Ok(config_home()?.join("xdg-desktop-portal"))
 }
 
 // The one user file xdg-desktop-portal reads, and whether it is the desktop-specific one.
 fn effective_conf(command: &str) -> Result<(PathBuf, bool), String> {
-    if let Some(desktop) = shadowing_file()? {
+    let dir = portal_dir()?;
+    if let Some(desktop) = shadowing_file(&dir) {
         return Ok((desktop, true));
     }
     // With no desktop named, a desktop file here may be the one the portal reads, so portals.conf would be a guess.
-    let found = desktop_files()?;
+    let found = desktop_files(&dir)?;
     if std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default().is_empty() && !found.is_empty() {
         return Err(unknown_desktop(&found, command));
     }
-    Ok((conf_path()?, false))
+    Ok((dir.join("portals.conf"), false))
 }
 
 fn unknown_desktop(found: &[PathBuf], command: &str) -> String {
@@ -180,23 +183,21 @@ fn unknown_desktop(found: &[PathBuf], command: &str) -> String {
 
 // Inside one directory xdg-desktop-portal reads <desktop>-portals.conf and stops, so a file for this
 // desktop hides the plain one entirely. Sample input: XDG_CURRENT_DESKTOP=Hyprland gives hyprland-portals.conf.
-fn shadowing_file() -> Result<Option<PathBuf>, String> {
-    let dir = config_home()?.join("xdg-desktop-portal");
+fn shadowing_file(dir: &Path) -> Option<PathBuf> {
     let desktops = std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default();
     for name in desktops.split(':').filter(|d| !d.is_empty()) {
         let candidate = dir.join(format!("{}{}", name.to_lowercase(), DESKTOP_SUFFIX));
         if candidate.is_file() {
-            return Ok(Some(candidate));
+            return Some(candidate);
         }
     }
-    Ok(None)
+    None
 }
 
 // Undo reads the directory rather than the session, so an off run over ssh still finds the file a claim wrote.
 // Sample input: ~/.config/xdg-desktop-portal holding portals.conf and hyprland-portals.conf gives the second.
-fn desktop_files() -> Result<Vec<PathBuf>, String> {
-    let dir = config_home()?.join("xdg-desktop-portal");
-    let entries = match fs::read_dir(&dir) {
+fn desktop_files(dir: &Path) -> Result<Vec<PathBuf>, String> {
+    let entries = match fs::read_dir(dir) {
         Ok(entries) => entries,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
         Err(e) => return Err(format!("{} could not be read: {}", dir.display(), io_message(&e))),
@@ -219,7 +220,7 @@ fn installed_portal() -> Option<PathBuf> {
 // portals.conf(5) is a key file, of which only one key in one group is Flea's:
 //   [preferred]
 //   default=hyprland;gtk
-//   # flea replaced: org.freedesktop.impl.portal.FileChooser=gnome;gtk
+//   # flea replaced: org.freedesktop.impl.portal.FileChooser=folio;gtk
 //   org.freedesktop.impl.portal.FileChooser=flea;gtk
 // Returns the file with `key=value` in [preferred], or None when it already says exactly that. A
 // default= line is never touched: it is what every other interface still resolves through.

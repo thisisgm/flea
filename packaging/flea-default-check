@@ -14,6 +14,8 @@ service=$home/.local/share/dbus-1/services/org.freedesktop.FileManager1.service
 bindings=$home/.config/hypr/bindings.lua
 portals=$home/.config/xdg-desktop-portal/portals.conf
 mimeapps=$home/.config/mimeapps.list
+desktop=
+data_dirs=/usr/local/share:/usr/share
 
 fail() { echo "::error::flea-default-check $(basename "$package"): $1"; exit 1; }
 
@@ -26,13 +28,14 @@ useradd -m "$user"
 stub=$(mktemp -d)
 printf '#!/bin/sh\nexit 0\n' > "$stub/hyprctl"
 chmod 755 "$stub" "$stub/hyprctl"
-as_user() { runuser -u "$user" -- env -i HOME="$home" PATH="$stub:/usr/bin" "$@"; }
+as_user() { runuser -u "$user" -- env -i HOME="$home" PATH="$stub:/usr/bin" XDG_CURRENT_DESKTOP="$desktop" XDG_DATA_DIRS="$data_dirs" "$@"; }
+write_user() { as_user tee "$1" >/dev/null; }
 as_user mkdir -p "$home/.config/hypr" "$home/.local/share/applications"
 # A binding of the user's own, which the claim must add beside and the release must leave.
 own_binding='bindd = SUPER, T, Terminal, exec, alacritty'
-as_user sh -c 'printf "%s\n" "$1" > "$2"' _ "$own_binding" "$bindings"
+printf '%s\n' "$own_binding" | write_user "$bindings"
 # Another handler holds folders first, as on any box that had a file manager before Flea.
-printf '[Desktop Entry]\nType=Application\nName=Other\nExec=true\nMimeType=inode/directory;\n' > "$home/.local/share/applications/other.desktop"
+printf '[Desktop Entry]\nType=Application\nName=Other\nExec=/usr/bin/true\nMimeType=inode/directory;\n' > "$home/.local/share/applications/other.desktop"
 chown "$user:" "$home/.local/share/applications/other.desktop"
 as_user xdg-mime default other.desktop inode/directory
 [ "$(as_user xdg-mime query default inode/directory)" = other.desktop ] || fail "the stand-in handler could not be made the default"
@@ -52,7 +55,7 @@ chooser_route() {
 # The reader's own adversarial cases, since a claim alone writes one line: a user's later line wins, and another group's is not a route.
 route_probe=$(mktemp) || fail "mktemp could not make the route reader's probe file"
 # The script's one EXIT trap, so nothing it makes outlives it; add to it rather than setting another.
-trap 'rm -rf "$route_probe" "$stub"' EXIT
+trap 'rm -f -- "$route_probe" "$stub/hyprctl"; rmdir -- "$stub"' EXIT
 # Written in the script's own shell, so a failed write stops the check here rather than inside a $(...).
 seed_probe() { printf '%b' "$1" > "$route_probe" || fail "could not write the route reader's probe file $route_probe"; }
 seed_probe '[other]\norg.freedesktop.impl.portal.FileChooser=flea\n[preferred]\norg.freedesktop.impl.portal.FileChooser=flea;gtk\norg.freedesktop.impl.portal.FileChooser=gtk\n'
@@ -98,11 +101,33 @@ as_user xdg-mime default other.desktop text/plain
 grep -q '^text/plain=other.desktop' "$mimeapps" || fail "the stand-in text/plain association did not land in $mimeapps"
 own_portals=$(printf '[preferred]\ndefault=hyprland;gtk')
 as_user mkdir -p "$(dirname "$portals")"
-as_user sh -c 'printf "%s\n" "$1" > "$2"' _ "$own_portals" "$portals"
+printf '%s\n' "$own_portals" | write_user "$portals"
 claim "user's own routing"
 grep -q '^default=hyprland;gtk$' "$portals" || fail "the claim lost the user's own portal routing in $portals"
 grep -q '^text/plain=other.desktop' "$mimeapps" || fail "the claim lost the user's own association in $mimeapps"
 release "user's own routing"
 grep -q '^text/plain=other.desktop' "$mimeapps" || fail "off lost the user's own association in $mimeapps"
 [ "$(cat "$portals" 2>/dev/null)" = "$own_portals" ] || fail "off did not give $portals back as the user wrote it: $(cat "$portals" 2>&1)"
+
+# Omarchy 4.6 has both a shipped Folio default and a desktop-specific portal configuration.
+desktop=Hyprland
+omarchy_defaults=$home/omarchy-defaults
+data_dirs=$omarchy_defaults:$data_dirs
+as_user mkdir -p "$omarchy_defaults/applications"
+printf '[Desktop Entry]\nType=Application\nName=Folio\nExec=/usr/bin/true\nMimeType=inode/directory;\n' | write_user "$omarchy_defaults/applications/folio.desktop"
+printf '[Default Applications]\ninode/directory=folio.desktop\n' | write_user "$omarchy_defaults/applications/mimeapps.list"
+[ "$(as_user xdg-mime query default inode/directory)" = folio.desktop ] || fail "Folio is not the Omarchy 4.6 directory default"
+plain_portals=$portals
+portals=$(dirname "$portals")/hyprland-portals.conf
+folio_portals='[preferred]\ndefault=hyprland;gtk\norg.freedesktop.impl.portal.FileChooser=folio;gtk\norg.freedesktop.impl.portal.Secret=gnome-keyring\n'
+printf '%b' "$folio_portals" | write_user "$portals"
+claim "Omarchy 4.6 Folio"
+seed_probe '[preferred]\ndefault=hyprland;gtk\n# flea replaced: org.freedesktop.impl.portal.FileChooser=folio;gtk\norg.freedesktop.impl.portal.FileChooser=flea;gtk\norg.freedesktop.impl.portal.Secret=gnome-keyring\n'
+cmp -s "$route_probe" "$portals" || fail "claim did not preserve the other Omarchy 4.6 portal routes in $portals"
+release "Omarchy 4.6 Folio"
+[ "$(as_user xdg-mime query default inode/directory)" = folio.desktop ] || fail "off did not restore Folio as the directory default"
+seed_probe "$folio_portals"
+cmp -s "$route_probe" "$portals" || fail "off did not restore $portals byte for byte"
+[ "$(cat "$plain_portals")" = "$own_portals" ] || fail "the Omarchy 4.6 scenario changed $plain_portals"
+
 echo "flea-default-check: $(basename "$package") claims and releases the default"
