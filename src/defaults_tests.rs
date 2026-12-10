@@ -2,58 +2,50 @@ use super::*;
 
 const OMARCHY_SHAPE: &str = "[Default Applications]\ninode/directory=com.thisisgm.flea.desktop\nimage/png=imv.desktop\n\n[Added Associations]\ninode/directory=com.thisisgm.flea.desktop;\n";
 
-const PACKAGED: &str = "[D-BUS Service]\nName=org.freedesktop.FileManager1\nExec=/usr/lib/flea/flea-filemanager1\n";
+const PACKAGED: &str =
+    "[D-BUS Service]\nName=org.freedesktop.FileManager1\nExec=/usr/lib/flea/flea-filemanager1\n";
 
 #[test]
-fn a_session_bus_reload_requires_a_nonempty_address() {
-    assert!(session_bus_reload(None).is_none());
-    assert!(session_bus_reload(Some(OsStr::new(""))).is_none());
-    let command =
-        session_bus_reload(Some(OsStr::new("unix:path=/run/user/1000/bus"))).expect("session bus");
-    assert_eq!(command.get_program(), "busctl");
-    assert_eq!(
-        command.get_args().collect::<Vec<_>>(),
-        [
-            "--user",
-            "call",
-            "org.freedesktop.DBus",
-            "/org/freedesktop/DBus",
-            "org.freedesktop.DBus",
-            "ReloadConfig"
-        ]
-    );
-}
-
-#[test]
-fn the_first_desktop_list_with_a_directory_default_shadows_the_plain_list() {
+fn the_first_desktop_list_naming_the_winner_shadows_the_plain_list() {
     let dir = crate::backend::testdir::TestDir::new("mime-shadow");
     let hyprland = dir.file(
         "hyprland-mimeapps.list",
-        "[Default Applications]\r\ninode/directory=folio.desktop\r\n",
+        " [Default Applications] \r\ninode/directory=missing.desktop; folio.desktop ;\r\n",
     );
     let sway = dir.file(
         "sway-mimeapps.list",
         "[Default Applications]\ninode/directory=thunar.desktop\n",
     );
     assert_eq!(
-        shadowing_mimeapps(dir.path(), "Missing::Hyprland:Sway"),
+        shadowing_mimeapps(dir.path(), "Sway:Missing::Hyprland", "folio.desktop"),
         Some(hyprland)
     );
-    assert_eq!(shadowing_mimeapps(dir.path(), "Sway:Hyprland"), Some(sway));
+    assert_eq!(
+        shadowing_mimeapps(dir.path(), "Hyprland:Sway", "thunar.desktop"),
+        Some(sway)
+    );
 }
 
 #[test]
-fn only_directory_defaults_for_the_current_desktop_count_as_shadowing() {
+fn only_the_first_directory_default_in_the_exact_group_can_shadow() {
     let dir = crate::backend::testdir::TestDir::new("mime-no-shadow");
     dir.file("mimeapps.list", OMARCHY_SHAPE);
     dir.file("sway-mimeapps.list", OMARCHY_SHAPE);
-    dir.file(
-        "hyprland-mimeapps.list",
-        "[Default Applications]\nimage/png=imv.desktop\n[Added Associations]\ninode/directory=folio.desktop;\n",
-    );
     dir.dir("other-mimeapps.list");
-    assert_eq!(shadowing_mimeapps(dir.path(), "Other:Hyprland"), None);
-    assert_eq!(shadowing_mimeapps(dir.path(), ""), None);
+    for text in [
+        "[Default Applications]\ninode/directory=\ninode/directory=folio.desktop\n",
+        "[Default Applications]\ninode/directory=;\n",
+        "[Default Applications]\ninode/directory=com.thisisgm.flea.desktop\n",
+        "[Default Applications]\ninode/directory=removed.desktop\n",
+        "[Default Applications Extra]\ninode/directory=folio.desktop\n",
+        "[Default Applications]\nimage/png=imv.desktop\n[Added Associations]\ninode/directory=folio.desktop;\n",
+    ] {
+        dir.file("hyprland-mimeapps.list", text);
+        assert_eq!(shadowing_mimeapps(dir.path(), "Other:Hyprland", "folio.desktop"), None, "{text}");
+    }
+    assert_eq!(shadowing_mimeapps(dir.path(), "Sway", DESKTOP_ID), None);
+    assert_eq!(shadowing_mimeapps(dir.path(), "Sway", ""), None);
+    assert_eq!(shadowing_mimeapps(dir.path(), "", "folio.desktop"), None);
 }
 
 // ui/js/MakeDefault.js finished() reads these statuses, so a sentence can change without the row losing its state.
@@ -130,15 +122,33 @@ fn drop_default_leaves_a_file_that_does_not_name_flea_alone() {
 #[test]
 fn drop_default_keeps_the_rest_of_a_list_value() {
     // gio writes a trailing semicolon where xdg-mime writes none; both are one claim.
-    assert_eq!(drop_default("[Default Applications]\ninode/directory=com.thisisgm.flea.desktop;\n", MIME, DESKTOP_ID), Some("[Default Applications]\n".to_string()));
     assert_eq!(
-        drop_default("[Default Applications]\ninode/directory=com.thisisgm.flea.desktop;thunar.desktop;\n", MIME, DESKTOP_ID),
+        drop_default(
+            "[Default Applications]\ninode/directory=com.thisisgm.flea.desktop;\n",
+            MIME,
+            DESKTOP_ID
+        ),
+        Some("[Default Applications]\n".to_string())
+    );
+    assert_eq!(
+        drop_default(
+            "[Default Applications]\ninode/directory=com.thisisgm.flea.desktop;thunar.desktop;\n",
+            MIME,
+            DESKTOP_ID
+        ),
         Some("[Default Applications]\ninode/directory=thunar.desktop\n".to_string())
     );
 }
 
 #[test]
 fn drop_default_keeps_a_last_line_with_no_newline_intact() {
-    let out = drop_default("[Default Applications]\ninode/directory=com.thisisgm.flea.desktop\nimage/png=imv.desktop", MIME, DESKTOP_ID);
-    assert_eq!(out, Some("[Default Applications]\nimage/png=imv.desktop".to_string()));
+    let out = drop_default(
+        "[Default Applications]\ninode/directory=com.thisisgm.flea.desktop\nimage/png=imv.desktop",
+        MIME,
+        DESKTOP_ID,
+    );
+    assert_eq!(
+        out,
+        Some("[Default Applications]\nimage/png=imv.desktop".to_string())
+    );
 }

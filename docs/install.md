@@ -194,8 +194,9 @@ when there is no desktop-specific file).
    trace; `dbus-broker` and `dbus-daemon` both accept it, measured on this box. The `Exec` is copied
    out of the registration the package installed rather than written down by the command, so a box
    with no `com.thisisgm.flea.FileManager1.service` installed has nothing to put in front and this
-   step skips the write. Flea asks the session bus to reload its configuration after writing
-   or removing this file, when a session bus address is available.
+   step skips the write. When a session bus is available, Flea asks it to reload its configuration
+   on claim, including repeat claims, and after removing the registration. If the reload fails,
+   the command reports how to retry it and keeps the registration change.
 
 3. **Omarchy's two file-manager keys.** `SUPER + SHIFT + F` and `SUPER + ALT + SHIFT + F` are bound
    to Folio in Omarchy 4.6 through the `files` and `files-cwd` launchers, in
@@ -260,15 +261,11 @@ when there is no desktop-specific file).
 5. **The file chooser.** Everything `flea --picker` does, described in the next section. A box
    updating from 0.1.3 has a Flea with no chooser routing, and one command should finish the job.
 
-   **This step is the skipped-not-failed one, and no other step is.** It needs
-   `flea.portal`, which only the package installs. Run a binary you built with `cargo build` on a
-   box whose installed package predates the chooser, which is every box updating from 0.1.3, and
-   the command prints `flea: no file chooser service is installed, so Flea could not become the file chooser`
-   and carries on. On such a box the honest-about-state line above is a claim about the steps that
-   ran alone: the chooser was never claimed, so a second run cannot say it is already Flea's. That
-   box has no packaged `com.thisisgm.flea.FileManager1.service` either, and step 2 says so and fails
-   rather than skipping, so the command exits 1 having done steps 1, 3 and 4. With no Flea package
-   installed at all, step 1 refuses first and nothing is written, because
+   This step skips if the installed package lacks `flea.portal`, as on a box updating from 0.1.3.
+   The command reports that no file chooser service is installed and continues. On such a box step 2
+   also skips if the packaged `com.thisisgm.flea.FileManager1.service` is missing. Step 4 skips
+   when udiskie is absent. Skipped steps do not change the exit status. With no Flea package
+   installed at all, step 1 refuses before any writes because
    `com.thisisgm.flea.desktop` is the proof the package landed.
 
 Run it from a terminal inside the session, so the keys and file dialogs take effect at once: there it
@@ -347,9 +344,9 @@ other tools write to it too, and an empty section is harmless.
 
 Every application that asks the desktop to pick a file, from `omarchy tailscale send` to a Flatpak,
 goes through the XDG portal: it calls `org.freedesktop.portal.FileChooser`, and xdg-desktop-portal
-hands that to whichever backend the configuration prefers. On a stock Omarchy box that is
-xdg-desktop-portal-gtk, which is why a GTK dialog appears in the middle of Omarchy. Installing Flea
-registers a backend; it does not prefer it. That is a per-user preference, so:
+hands that to whichever backend the configuration prefers. Omarchy 4.6 prefers Folio and falls
+back to GTK (`folio;gtk`). Older Omarchy releases and other setups may use xdg-desktop-portal-gtk.
+The Flea package registers its backend. Set the per-user preference with:
 
 ```
 flea --picker

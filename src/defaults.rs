@@ -3,10 +3,14 @@ use crate::error::io_message;
 use crate::hyprkeys;
 use crate::udiskierule;
 use crate::userfile::{config_home, create_file, data_file, data_home, read_text, replace_file};
-use std::ffi::OsStr;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+
+#[path = "defaults_bus.rs"]
+mod bus;
+
+const MIMEAPPS_MAX: usize = 1024 * 1024;
 
 // The entry packaging/ installs; the desktop resolves the id to that file, so a missing file is a claim on nothing.
 pub const DESKTOP_ID: &str = "com.thisisgm.flea.desktop";
@@ -89,7 +93,7 @@ fn claim_mime() -> Result<String, Refusal> {
         let desktops = std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default();
         if let Some(path) = config_home()
             .ok()
-            .and_then(|dir| shadowing_mimeapps(&dir, &desktops))
+            .and_then(|dir| shadowing_mimeapps(&dir, &desktops, &now))
         {
             return Err(format!(
                 "xdg-mime default exited 0 but {} still resolves to {}. {} defines it in [Default Applications] and takes precedence over mimeapps.list",
@@ -141,39 +145,44 @@ fn claim_service() -> Result<String, String> {
         return Ok(format!("{}: skipped, {} is not installed in any data folder", BUS_NAME, PACKAGED_SERVICE));
     };
     let want = service_text(&packaged_exec(&packaged)?);
-    match fs::read_to_string(&path) {
-        Ok(held) if held == want => Ok(format!(
-            "{}: already Flea's, in {}",
-            BUS_NAME,
-            path.display()
-        )),
+    let line = match fs::read_to_string(&path) {
+        Ok(held) if held == want => format!("{}: already Flea's, in {}", BUS_NAME, path.display()),
         Ok(held) if held.starts_with(MARK) => {
             replace_file(&path, &want)?;
-            reload_session_bus();
-            Ok(format!(
+            format!(
                 "{}: Flea's, {} rewritten because the packaged registration changed",
                 BUS_NAME,
                 path.display()
-            ))
+            )
         }
-        Ok(_) => Err(format!(
-            "{} is already there and Flea did not write it, so it was left alone; remove it yourself to let Flea answer {}",
-            path.display(),
-            BUS_NAME
-        )),
+        Ok(_) => {
+            return Err(format!(
+                "{} is already there and Flea did not write it, so it was left alone; remove it yourself to let Flea answer {}",
+                path.display(),
+                BUS_NAME
+            ));
+        }
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
             let dir = service_dir()?;
-            fs::create_dir_all(&dir).map_err(|e| format!("{} could not be created: {}", dir.display(), io_message(&e)))?;
+            fs::create_dir_all(&dir).map_err(|e| {
+                format!("{} could not be created: {}", dir.display(), io_message(&e))
+            })?;
             create_file(&path, &want)?;
-            reload_session_bus();
-            Ok(format!(
+            format!(
                 "{}: Flea, written to {}, which is read before every system folder",
                 BUS_NAME,
                 path.display()
+            )
+        }
+        Err(e) => {
+            return Err(format!(
+                "{} could not be read: {}",
+                path.display(),
+                io_message(&e)
             ))
         }
-        Err(e) => Err(format!("{} could not be read: {}", path.display(), io_message(&e))),
-    }
+    };
+    Ok(bus::reload_note(line))
 }
 
 fn release_service() -> Result<String, String> {
@@ -192,38 +201,22 @@ fn release_service() -> Result<String, String> {
     // Only the two directories the claim itself may have created: remove_dir refuses a directory
     // that still holds anything, so another application's service file keeps both of them.
     let dir = service_dir()?;
-    let pruned = fs::remove_dir(&dir).is_ok() && dir.parent().is_some_and(|up| fs::remove_dir(up).is_ok());
-    reload_session_bus();
-    if pruned {
-        return Ok(format!("{}: Flea's registration and the folders it created removed from {}", BUS_NAME, path.display()));
-    }
-    Ok(format!("{}: Flea's registration removed from {}", BUS_NAME, path.display()))
-}
-
-// The broker may cache the per-user service registrations until the session bus reloads.
-fn reload_session_bus() {
-    let address = std::env::var_os("DBUS_SESSION_BUS_ADDRESS");
-    if let Some(mut command) = session_bus_reload(address.as_deref()) {
-        let _ = command.status();
-    }
-}
-
-fn session_bus_reload(address: Option<&OsStr>) -> Option<Command> {
-    address.filter(|value| !value.is_empty())?;
-    let mut command = Command::new("busctl");
-    command
-        .args([
-            "--user",
-            "call",
-            "org.freedesktop.DBus",
-            "/org/freedesktop/DBus",
-            "org.freedesktop.DBus",
-            "ReloadConfig",
-        ])
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null());
-    Some(command)
+    let pruned =
+        fs::remove_dir(&dir).is_ok() && dir.parent().is_some_and(|up| fs::remove_dir(up).is_ok());
+    let line = if pruned {
+        format!(
+            "{}: Flea's registration and the folders it created removed from {}",
+            BUS_NAME,
+            path.display()
+        )
+    } else {
+        format!(
+            "{}: Flea's registration removed from {}",
+            BUS_NAME,
+            path.display()
+        )
+    };
+    Ok(bus::reload_note(line))
 }
 
 // Whatever the installed registration names, never a path written down here.
@@ -303,26 +296,35 @@ fn mimeapps_path() -> Result<PathBuf, String> {
     Ok(config_home()?.join("mimeapps.list"))
 }
 
-// xdg-mime tries each named desktop's list before the generic list in this directory.
-fn shadowing_mimeapps(config: &Path, desktops: &str) -> Option<PathBuf> {
+// Sample: hyprland-mimeapps.list has [Default Applications] with inode/directory=folio.desktop.
+fn shadowing_mimeapps(config: &Path, desktops: &str, now: &str) -> Option<PathBuf> {
+    if now.is_empty() || now == DESKTOP_ID {
+        return None;
+    }
     for desktop in desktops
         .split(':')
         .filter(|name| !name.is_empty() && !name.contains('/'))
     {
         let path = config.join(format!("{}-mimeapps.list", desktop.to_ascii_lowercase()));
-        let Ok(text) = read_text(&path, 1024 * 1024) else {
+        let Ok(text) = read_text(&path, MIMEAPPS_MAX) else {
             continue;
         };
         let mut in_defaults = false;
         for line in text.lines() {
-            if line.starts_with('[') {
-                in_defaults = line.starts_with("[Default Applications]");
-            } else if in_defaults
-                && line
+            let trimmed = line.trim();
+            if trimmed.starts_with('[') {
+                in_defaults = trimmed == "[Default Applications]";
+            } else if in_defaults {
+                let Some(value) = trimmed
                     .strip_prefix(MIME)
-                    .is_some_and(|value| value.starts_with('='))
-            {
-                return Some(path);
+                    .and_then(|rest| rest.strip_prefix('='))
+                else {
+                    continue;
+                };
+                if value.split(';').any(|id| id.trim() == now) {
+                    return Some(path);
+                }
+                break;
             }
         }
     }

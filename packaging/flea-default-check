@@ -116,7 +116,6 @@ data_dirs=$omarchy_defaults:$data_dirs
 as_user mkdir -p "$omarchy_defaults/applications"
 printf '[Desktop Entry]\nType=Application\nName=Folio\nExec=/usr/bin/true\nMimeType=inode/directory;\n' | write_user "$omarchy_defaults/applications/folio.desktop"
 printf '[Default Applications]\ninode/directory=folio.desktop\n' | write_user "$omarchy_defaults/applications/mimeapps.list"
-as_user xdg-mime default folio.desktop inode/directory
 [ "$(as_user xdg-mime query default inode/directory)" = folio.desktop ] || fail "Folio is not the Omarchy 4.6 directory default"
 plain_portals=$portals
 portals=$(dirname "$portals")/hyprland-portals.conf

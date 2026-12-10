@@ -32,8 +32,7 @@ fn off_restores_folio_in_the_desktop_file_and_removes_the_old_flea_file() {
         fs::read_to_string(&plain).expect("read hidden route"),
         old_flea
     );
-    release_file(&desktop, false).expect("restore Folio");
-    release_file(&plain, true).expect("remove old Flea route");
+    release_chooser(dir.path()).expect("undo chooser claim");
     assert_eq!(
         fs::read_to_string(&desktop).expect("read restored route"),
         FOLIO_OMARCHY
