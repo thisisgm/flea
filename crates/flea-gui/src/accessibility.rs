@@ -98,6 +98,7 @@ pub(crate) fn set_active_descendant(parent: &mut Node, id: Option<NodeId>, focus
 mod tests {
     use super::*;
     use gpui::{canvas, point, prelude::*, ContentMask, TestAppContext};
+    use std::{cell::Cell, rc::Rc};
 
     #[test]
     fn accessibility_only_sets_an_active_descendant_for_a_focused_pushed_node() {
@@ -112,12 +113,13 @@ mod tests {
         assert_eq!(parent.active_descendant(), Some(NodeId(12)));
     }
 
-    struct ClippedRow;
+    struct ClippedRow(Rc<Cell<bool>>);
 
     impl Render for ClippedRow {
         fn render(&mut self, _: &mut Window, _: &mut gpui::Context<Self>) -> impl IntoElement {
+            let checked_at_scale_two = self.0.clone();
             canvas(
-                |_, window, _| {
+                move |_, window, _| {
                     let bounds = |x, y, w, h| Bounds::new(point(px(x), px(y)), size(px(w), px(h)));
                     let mask = ContentMask {
                         bounds: bounds(10., 20., 100., 100.),
@@ -139,6 +141,7 @@ mod tests {
                             viewport.clipped_device_bounds(bounds(12., 10., 50., 10.)),
                             None
                         );
+                        checked_at_scale_two.set(scale == 2.);
                     });
                 },
                 |_, (), _, _| {},
@@ -149,12 +152,17 @@ mod tests {
 
     #[gpui::test]
     fn accessibility_clips_to_the_window_mask_before_scaling(cx: &mut TestAppContext) {
-        let (_, cx) = cx.add_window_view(|_, _| ClippedRow);
+        let checked_at_scale_two = Rc::new(Cell::new(false));
+        let (_, cx) = cx.add_window_view(|_, _| ClippedRow(checked_at_scale_two.clone()));
         cx.simulate_scale_factor_change(2.);
         cx.update(|window, cx| {
             assert_eq!(window.scale_factor(), 2.);
             window.refresh();
             window.draw(cx).clear(cx);
         });
+        assert!(
+            checked_at_scale_two.get(),
+            "the clip checks must run at scale 2"
+        );
     }
 }

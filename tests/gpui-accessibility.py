@@ -58,7 +58,8 @@ def wait_for(process, label, check):
 
 
 def click(node):
-    assert call(node, "org.a11y.atspi.Action.DoAction", "0") == "(true,)"
+    if call(node, "org.a11y.atspi.Action.DoAction", "0") != "(true,)":
+        raise RuntimeError(f"AT-SPI refused Click on {node}")
 
 
 def drive(process, backend, env):
@@ -78,7 +79,8 @@ def drive(process, backend, env):
         return wait_for(process, label, find)
 
     node("area-proof.txt")
-    assert read("sortMark") == "name:asc"
+    if read("sortMark") != "name:asc":
+        raise RuntimeError("Expected the listing to start sorted by name ascending")
     size = child("Column headings", "Size")
     click(size)
     wait_for(process, "size:asc", lambda: read("sortMark") == "size:asc")
@@ -109,8 +111,11 @@ def main():
     parser.add_argument("gui", type=Path)
     args = parser.parse_args()
     backend, gui = args.backend.resolve(strict=True), args.gui.resolve(strict=True)
-    assert os.environ.get("DISPLAY") and os.environ.get("DBUS_SESSION_BUS_ADDRESS")
-    assert not children(REGISTRY), "The accessibility bus must be private and empty"
+    if not all(os.environ.get(key) for key in
+               ("DISPLAY", "DBUS_SESSION_BUS_ADDRESS", "AT_SPI_BUS_ADDRESS")):
+        raise RuntimeError("A private X11 display, session bus and accessibility bus are required")
+    if children(REGISTRY):
+        raise RuntimeError("The accessibility bus must be private and empty")
 
     with tempfile.TemporaryDirectory(prefix="flea-atspi-") as temporary:
         root = Path(temporary)

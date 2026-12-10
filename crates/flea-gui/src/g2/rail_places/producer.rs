@@ -87,6 +87,7 @@ pub struct Producer {
     events: RefCell<Vec<Request>>,
     /// The window's row-drag receiver: a drag from the listing released over the rows lands through it.
     pub(crate) drop_sink: Option<DropSink>,
+    pub(crate) a11y_owner: Option<gpui::WeakEntity<crate::state::Shell>>,
 }
 
 /// Called with no producer lease held, so the window may read the rows it lands on.
@@ -180,6 +181,7 @@ impl Producer {
             typeface: Typeface::omarchy_default(),
             events: RefCell::default(),
             drop_sink: None,
+            a11y_owner: None,
         }
     }
 

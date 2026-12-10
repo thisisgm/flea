@@ -80,10 +80,25 @@ impl RailElement {
     }
 
     pub(super) fn accessible_actions(&self, viewport: &mut Viewport<Target>, window: &mut Window) {
+        viewport.register(window, self.accessible_action());
+    }
+
+    fn accessible_action(&self) -> impl Fn(&Target, &mut Window, &mut App) + Clone + 'static {
         let producer = self.producer.downgrade();
-        viewport.register(window, move |target, _, cx| {
-            let _ = producer.update(cx, |producer, cx| target.press(producer, cx));
-        });
+        move |target, _, cx| {
+            let Some(producer) = producer.upgrade() else {
+                return;
+            };
+            let view = producer.read(cx);
+            let allowed = view
+                .a11y_owner
+                .as_ref()
+                .and_then(gpui::WeakEntity::upgrade)
+                .is_some_and(|shell| shell.read(cx).rail_a11y_allowed(&producer, view.side, cx));
+            if allowed {
+                producer.update(cx, |producer, cx| target.press(producer, cx));
+            }
+        }
     }
 }
 
