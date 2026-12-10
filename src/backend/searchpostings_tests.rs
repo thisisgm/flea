@@ -1,0 +1,103 @@
+use super::*;
+use crate::backend::testdir::TestDir;
+use std::os::unix::ffi::OsStrExt;
+
+fn assert_scores(index: &Index, query: &str, sparse: bool) {
+    let full = Rows::All(index.len());
+    let ids: Vec<_> = (0..index.len() as u32).collect();
+    let scan = Rows::Subset(&ids);
+    let mut scratch = QueryScratch::default();
+    let matcher = Matcher::new(query);
+    let actual = score_cached(&matcher, full, index, &mut scratch);
+    let expected = score_cached(&matcher, scan, index, &mut QueryScratch::default());
+    assert_eq!(actual, expected, "{query}");
+    if sparse {
+        assert!(scratch.counters.row_candidates < index.len() / 8, "{query}");
+    }
+
+    let matcher = Matcher::deferred(query);
+    let actual = score_shown(&matcher, full, index, &mut scratch);
+    let expected = score_shown(&matcher, scan, index, &mut QueryScratch::default());
+    assert_eq!(actual, expected, "{query}");
+}
+
+fn seed(index: &mut Index) {
+    for row in 0..4096 {
+        assert!(index.push(format!("boxes/{:02}/aa_{row:04}.txt", row / 64), false));
+    }
+}
+
+#[test]
+fn search_postings_preserve_basename_and_cross_path_scores() {
+    let mut index = Index::new();
+    seed(&mut index);
+    for path in [
+        "editor/src/components/render_frame.rs",
+        "archive/2024/client/reports/quarterly_review.pdf",
+        "odd/render_frame.rs",
+        "root/needle/final",
+        "caf\u{e9}/\u{212a}elvin.txt",
+    ] {
+        assert!(index.push(path, false));
+    }
+    assert!(index.push(OsStr::from_bytes(b"outside/raw_\xff.txt"), false));
+
+    assert!(index.postings.is_none());
+    assert_scores(&index, "editor/src/components/render", false);
+    index.finish();
+    assert!(index.postings.is_some());
+    for (query, sparse) in [
+        ("render_frame.rs", true),
+        ("redner_frame.rs", true),
+        ("editor/src/components/render", true),
+        ("editr/src/components/render", true),
+        ("archive/2024/client/reports/quarterly", true),
+        ("needlefinal", true),
+        ("caf\u{e9}/kelvin", false),
+        ("outside/raw_\u{fffd}", false),
+        ("editor render", false),
+        ("aa", false),
+        ("zzzqxj999notfound", true),
+    ] {
+        assert_scores(&index, query, sparse);
+    }
+}
+
+#[test]
+fn search_postings_bypass_swapped_rows_and_rebuild_after_compaction() {
+    let fixture = TestDir::new("search-postings-patch");
+    fixture.dir("hot");
+    let old = fixture.file("hot/needle-old", "");
+    let mut index = Index::new();
+    assert!(index.push("hot", true));
+    assert!(index.push("hot/needle-old", false));
+    seed(&mut index);
+    index.finish();
+    let needle = |index: &Index| {
+        score_cached(
+            &Matcher::new("needle"),
+            Rows::All(index.len()),
+            index,
+            &mut QueryScratch::default(),
+        )
+        .into_iter()
+        .map(|(_, id)| index.raw(id as usize))
+        .collect::<Vec<_>>()
+    };
+    assert_eq!(needle(&index), [b"hot/needle-old".to_vec()]);
+
+    let new = fixture.path().join("hot/needle-new");
+    std::fs::rename(old, new).unwrap();
+    assert!(index.patch_dir(fixture.path(), Path::new("hot"), false, ""));
+    assert!(index.postings.is_none());
+    assert_eq!(needle(&index), [b"hot/needle-new".to_vec()]);
+    assert_scores(&index, "aa_4095.txt", false);
+
+    // Cross the reclamation threshold without changing the live row set.
+    index.retired_bytes = 2 * 1024 * 1024;
+    assert!(index.patch_dir(fixture.path(), Path::new("hot"), false, ""));
+    assert_eq!(index.compactions, 1);
+    assert!(index.postings.is_some());
+    assert_eq!(needle(&index), [b"hot/needle-new".to_vec()]);
+    assert_scores(&index, "aa_4095.txt", true);
+}

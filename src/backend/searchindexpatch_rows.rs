@@ -21,6 +21,7 @@ impl Index {
     }
 
     pub(super) fn remove_row(&mut self, at: usize) {
+        self.postings = None;
         let last = self.rows.len() - 1;
         let row = &self.rows[at];
         self.retired_bytes = self

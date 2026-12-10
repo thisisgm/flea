@@ -10,6 +10,14 @@ use crate::backend::searchmatch::{
 mod scratch;
 pub(crate) use scratch::QueryScratch;
 
+#[path = "searchrowplan.rs"]
+mod plan;
+use plan::RowPlan;
+
+#[cfg(test)]
+#[path = "searchpostings_tests.rs"]
+mod postings_tests;
+
 #[path = "searchscore_classes.rs"]
 mod classes;
 #[cfg(test)]
@@ -121,7 +129,8 @@ fn score_rows(
 ) -> Vec<(i32, u32)> {
     let mut first = [0; 4];
     let aligned = matcher.prefix != 0;
-    let gates = RowGates {
+    let mut gates = RowGates {
+        parents: &[],
         needle_len: matcher.needle.len(),
         path_edits: if aligned { matcher.budget } else { 0 },
         first_bits: matcher.needle.first().map_or(0, |c| {
@@ -134,12 +143,23 @@ fn score_rows(
         },
         tier: if aligned { ALIGNED } else { NAME },
     };
+    let mut plan = std::mem::take(&mut scratch.row_plan);
+    let rows = if plan.prepare(matcher, rows, index, scratch, &gates) {
+        Rows::Subset(&plan.candidates)
+    } else {
+        rows
+    };
+    gates.parents = &plan.parents;
+    #[cfg(test)]
+    {
+        scratch.counters.row_candidates = rows.len();
+    }
     let threads = if rows.len() < PARALLEL_ROWS_AT {
         1
     } else {
         scratch.threads(rows.len())
     };
-    if threads == 1 {
+    let hits = if threads == 1 {
         let mut hits = Vec::new();
         let mut temps = std::mem::take(&mut scratch.temps);
         for row in rows.iter(0..rows.len()) {
@@ -157,7 +177,9 @@ fn score_rows(
         scratch.rows_parallel(index, rows, threads, |cache, temps, row, name| {
             score_row(matcher, index, cache, temps, row, name, &gates)
         })
-    }
+    };
+    scratch.row_plan = plan;
+    hits
 }
 
 // Rows past this many split into contiguous runs, one per core, each with its own cache of the parent it is on.
@@ -202,12 +224,20 @@ impl RowTemps {
     }
 }
 
-struct RowGates {
+struct RowGates<'a> {
+    parents: &'a [bool],
     needle_len: usize,
     path_edits: usize,
     first_bits: u64,
     pending: i32,
     tier: i32,
+}
+
+impl RowGates<'_> {
+    fn parent_possible(&self, matcher: &Matcher, bits: u64) -> bool {
+        searchbits::possible(self.first_bits, bits, self.path_edits)
+            && searchbits::possible(matcher.parent_bits, bits, self.path_edits)
+    }
 }
 
 // One row's pass-1 score from its name's score and its parent's checks; None when the row does not match.
@@ -218,7 +248,7 @@ fn score_row<P: Parents>(
     temps: &mut RowTemps,
     row: u32,
     name: Option<i32>,
-    gates: &RowGates,
+    gates: &RowGates<'_>,
 ) -> Option<i32> {
     let entry = &index.rows[row as usize];
     let mut score = name;
@@ -229,13 +259,16 @@ fn score_row<P: Parents>(
     {
         return score;
     }
-    let path_edits = gates.path_edits;
-    let bits = index.blocks.bits(entry.parent);
-    if !searchbits::possible(gates.first_bits, bits, path_edits)
-        || !searchbits::possible(matcher.parent_bits, bits, path_edits)
+    if !gates
+        .parents
+        .get(entry.parent as usize)
+        .copied()
+        .unwrap_or_else(|| gates.parent_possible(matcher, index.blocks.bits(entry.parent)))
     {
         return score;
     }
+    let path_edits = gates.path_edits;
+    let bits = index.blocks.bits(entry.parent);
     let name_bits = index.names.bits(entry.name as usize);
     let path_limit = index.blocks.text_len(entry.parent) as usize
         + 1

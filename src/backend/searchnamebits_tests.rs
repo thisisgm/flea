@@ -101,9 +101,10 @@ fn name_bitmaps_match_unfiltered_scoring_before_and_after_live_patch() {
                     0,
                     &mut slots,
                     generation,
+                    &mut [],
                 );
                 if split {
-                    worker.fill_slots(&matcher, &index, 0, &mut slots, generation);
+                    worker.fill_slots(&matcher, &index, 0, &mut slots, generation, &mut []);
                 }
                 let actual: Vec<_> = slots
                     .iter()

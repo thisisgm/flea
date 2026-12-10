@@ -26,6 +26,7 @@ pub(crate) struct Index {
     blocks: Blocks,
     rows: Vec<Row>,
     flags: Vec<u8>,
+    postings: Option<postings::Postings>,
     pub(crate) partial: Option<Refusal>,
     moves: Vec<(usize, usize)>,
     survivors: usize,
@@ -67,6 +68,7 @@ impl Index {
             blocks: Blocks::new(),
             rows: Vec::new(),
             flags: Vec::new(),
+            postings: None,
             partial: None,
             moves: Vec::new(),
             survivors: 0,
@@ -110,20 +112,6 @@ impl Index {
 
     fn storage_refused(&self) -> bool {
         matches!(self.partial, Some("allocation" | "capacity"))
-    }
-
-    pub(crate) fn finish(&mut self) {
-        self.names.finish();
-    }
-
-    pub(crate) fn bytes(&self, allocated: bool) -> usize {
-        let count = |len, capacity| if allocated { capacity } else { len };
-        std::mem::size_of::<Self>()
-            + self.names.bytes(allocated)
-            + self.blocks.bytes(allocated)
-            + count(self.rows.len(), self.rows.capacity()) * std::mem::size_of::<Row>()
-            + count(self.flags.len(), self.flags.capacity())
-            + count(self.moves.len(), self.moves.capacity()) * std::mem::size_of::<(usize, usize)>()
     }
 
     // Owned bridges make reconstruction visible to callers; no hidden full-path cache exists.
@@ -311,6 +299,7 @@ impl Index {
             self.flags.try_reserve(1).map_err(|_| "allocation")?;
             self.flags.push(0);
         }
+        self.postings = None;
         self.set_flags(row as usize, flags);
         let next = self.blocks.head(parent);
         self.rows.push(Row {
@@ -329,6 +318,8 @@ impl Index {
 
 #[path = "searchindexpatch.rs"]
 mod patch;
+#[path = "searchpostings.rs"]
+mod postings;
 #[path = "searchpool.rs"]
 mod searchpool;
 
