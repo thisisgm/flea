@@ -1,6 +1,7 @@
 use super::{
     finish_restore, handback_lock, show_card, write_carry, CARD_FILE, CARRY_FILE, WANT_FILE,
 };
+use flea::airdrop_wifi_io;
 use flea::ui_logic_send_share::airdrop_wifi;
 use std::fs::{self, File, TryLockError};
 use std::io::{self, Read, Seek, Write};
@@ -93,7 +94,7 @@ pub(super) fn recover(body: &str) {
     }
     let want = runtime.join(WANT_FILE);
     let mut cut = false;
-    let failed = airdrop_wifi::restore(&owed, &mut || {
+    let failed = airdrop_wifi_io::restore(&owed, &mut || {
         cut = want_held(&want);
         cut
     });

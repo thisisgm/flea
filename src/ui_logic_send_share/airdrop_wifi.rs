@@ -1,6 +1,4 @@
 //! Restores the NetworkManager Wi-Fi connections active before an AirDrop lease using the user's secret agent.
-use std::io::Write;
-use std::process::{Command, Stdio};
 use std::time::Duration;
 
 // nmcli waits this long for one activation, and coreutils timeout ends a call that hangs past it.
@@ -163,11 +161,6 @@ pub fn lost_argv(body: &str) -> Vec<String> {
     ]
 }
 
-// Every try goes to stdout, which the handback points at Flea's own stderr; a closed stdout loses the line, never the run.
-fn log(line: &str) {
-    let _ = writeln!(std::io::stdout().lock(), "{line}");
-}
-
 // The Wi-Fi connections up before the lease; none without NetworkManager, so nothing is given back later.
 pub fn note_with(run: &mut dyn FnMut(&[String]) -> Option<Ran>) -> Vec<Connection> {
     active(run)
@@ -177,13 +170,14 @@ pub fn note_with(run: &mut dyn FnMut(&[String]) -> Option<Ran>) -> Vec<Connectio
         .collect()
 }
 
-// Every noted connection back up, else the ones that stayed down with nmcli's last reason, each try logged.
-pub fn restore_with(
+// Every noted connection back up, else the ones that stayed down with nmcli's last reason.
+#[cfg(test)]
+fn restore_with(
     noted: &[Connection],
     run: &mut dyn FnMut(&[String]) -> Option<Ran>,
     sleep: &mut dyn FnMut(Duration),
 ) -> Vec<(Connection, String)> {
-    restore_until(noted, run, sleep, &mut || false)
+    restore_until(noted, run, sleep, &mut || false, &mut |_| {})
 }
 
 // If cut, return the outstanding connections for a replacement or delayed restore.
@@ -192,8 +186,9 @@ pub fn restore_until(
     run: &mut dyn FnMut(&[String]) -> Option<Ran>,
     sleep: &mut dyn FnMut(Duration),
     cut: &mut dyn FnMut() -> bool,
+    log: &mut dyn FnMut(&str),
 ) -> Vec<(Connection, String)> {
-    let handed_on = |left: &[Connection]| {
+    let handed_on = |left: &[Connection], log: &mut dyn FnMut(&str)| {
         log("flea: AirDrop deferred its remaining Wi-Fi retries for a replacement lease");
         let why = |c: &Connection| (c.clone(), CUT_SHORT.to_string());
         left.iter().map(why).collect::<Vec<_>>()
@@ -204,7 +199,7 @@ pub fn restore_until(
             return Vec::new();
         }
         if cut() {
-            return handed_on(&left);
+            return handed_on(&left, log);
         }
         let now = active(run);
         left.retain(|c| !now.contains(&(c.clone(), State::Activated)));
@@ -221,7 +216,7 @@ pub fn restore_until(
         let mut why = None;
         for try_n in 1..=TRIES {
             if cut() {
-                failed.extend(handed_on(&left[at..]));
+                failed.extend(handed_on(&left[at..], log));
                 return failed;
             }
             let ran = run(&up_argv(connection));
@@ -276,30 +271,6 @@ pub fn merge(first: Vec<Connection>, then: Vec<Connection>) -> Vec<Connection> {
         }
     }
     all
-}
-
-// One call with no input, waited for; None when it could not start.
-pub fn call(argv: &[String]) -> Option<Ran> {
-    let out = Command::new(&argv[0])
-        .args(&argv[1..])
-        .env("LC_ALL", "C.UTF-8")
-        .env_remove("LANGUAGE")
-        .stdin(Stdio::null())
-        .output()
-        .ok()?;
-    Some(Ran {
-        code: out.status.code().unwrap_or(-1),
-        stdout: String::from_utf8_lossy(&out.stdout).into_owned(),
-        stderr: String::from_utf8_lossy(&out.stderr).into_owned(),
-    })
-}
-
-pub fn note() -> Vec<Connection> {
-    note_with(&mut call)
-}
-
-pub fn restore(noted: &[Connection], cut: &mut dyn FnMut() -> bool) -> Vec<(Connection, String)> {
-    restore_until(noted, &mut call, &mut std::thread::sleep, cut)
 }
 
 #[cfg(test)]

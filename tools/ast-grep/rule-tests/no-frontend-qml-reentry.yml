@@ -1,0 +1,16 @@
+id: no-frontend-qml-reentry
+valid:
+  - 'use gpui::{App, Window};'
+  - 'fn run() { Command::new("sh").arg("-c").arg(script); }'
+  - 'fn show() { info("qs"); }'
+  - 'fn oracle() { include_str!("../../ui/Theme.qml"); }'
+invalid:
+  - 'use qmetaobject as qt;'
+  - 'use ::quickshell::Engine;'
+  - 'extern crate qml;'
+  - 'fn run() { quickshell::launch(); }'
+  - 'fn run() { Command::new("qs"); }'
+  - 'fn run() { std::process::Command::new(r#"/usr/bin/quickshell"#); }'
+  - 'impl qmetaobject::QObject for Bridge {}'
+  - 'fn run(engine: &quickshell::Engine) {}'
+  - 'struct View { engine: qmetaobject::QmlEngine }'

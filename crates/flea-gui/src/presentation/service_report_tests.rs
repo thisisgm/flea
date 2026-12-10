@@ -67,7 +67,7 @@ fn input_report_model_matches_failure_streaks_and_required_updates() {
                     inputs,
                     FALLBACK_FAMILY,
                     None,
-                    || Command::new("/usr/bin/false"),
+                    || Command::new("false"),
                     face::LAUNCH,
                 )
                 .0

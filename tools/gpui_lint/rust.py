@@ -182,16 +182,45 @@ def receiver_path(ts, last, matched, aliases):
     return path
 
 
-def calls(function, known=None, fields=None, methods=()):
-    """Only closures passed to a proven background executor/thread are excluded."""
+def image_reader_type(path):
+    return path[:1] == ("image",) and (path[-1] in ("ImageReader", "Reader", "ImageDecoder") or "codecs" in path)
+
+
+# Sample input: tokens of "image::ImageReader::open(\"x\")?" or "reader.with_guessed_format()?".
+def bound_image_reader(expression, path, end, local_types):
+    if len(expression) == 1 and expression[0].kind == "ident":
+        return local_types.get(expression[0].value)
+    if (len(expression) >= 4 and expression[0].kind == "ident"
+            and expression[0].value in local_types
+            and expression[1].value == "." and expression[2].value == "with_guessed_format"):
+        kind = local_types[expression[0].value]
+        opening = generic_end(expression, 3)
+    else:
+        kind = path[:-1]
+        if not image_reader_type(kind) or path[-1] not in ("open", "new", "with_format"):
+            return None
+        opening = generic_end(expression, end)
+    if opening == len(expression) or expression[opening].value != "(":
+        return None
+    matched = pairs(expression)
+    after = matched[opening] + 1
+    tail = [t.value for t in expression[after:]]
+    if tail in ([], ["?"]):
+        return kind
+    if tail[:3] in ([".", "unwrap", "("], [".", "expect", "("]) and matched[after + 2] == len(expression) - 1:
+        return kind
+    return None
+
+
+def calls(function, known=None, fields=None, methods=(), *, background_calls=None):
+    """Return foreground calls and optionally collect calls behind proven thread boundaries."""
     ts = function.body
     matched = pairs(ts)
     result = []
     skipped = set()
     statement = 0
     aliases = dict(function.aliases)
-    scopes = environments(ts, aliases)
-    process_variables = set()
+    process_variables, image_readers = set(), {}
 
     def returns_command(path):
         if path == ("std", "process", "Command", "new"):
@@ -211,10 +240,16 @@ def calls(function, known=None, fields=None, methods=()):
             k = j + 1
             while k < len(signature) and signature[k].value in ("&", "mut"):
                 k += 1
-            if k < len(signature) and path_at(signature, k, aliases)[0] == ("std", "process", "Command"):
+            if k >= len(signature):
+                continue
+            kind, _ = path_at(signature, k, aliases)
+            if kind == ("std", "process", "Command"):
                 process_variables.add(signature[j - 1].value)
+            elif image_reader_type(kind):
+                image_readers[signature[j - 1].value] = kind
+    scopes = environments(ts, aliases, local_types=image_readers, infer_type=bound_image_reader)
     for i, token in enumerate(ts):
-        if i in skipped:
+        if i in skipped and background_calls is None:
             continue
         if token.kind == "punct" and token.value == ";":
             statement = i + 1
@@ -246,6 +281,10 @@ def calls(function, known=None, fields=None, methods=()):
                                   for k in range(statement, i) if ts[k].kind == "ident")
             if (i > 1 and ts[i - 2].value in process_variables) or process_builder:
                 path = ("std", "process", "Command", "spawn")
+        if method and i > 1 and (i == 2 or ts[i - 3].value not in (".", "::")):
+            reader = scopes[i].local_types.get(ts[i - 2].value)
+            if reader:
+                path = (*reader, path[-1])
         receiver = receiver_path(ts, i - 2, matched, aliases) if method else ()
         builder = receiver == ("std", "thread", "Builder", "new")
         background = path == ("std", "thread", "spawn") or (
@@ -270,7 +309,8 @@ def calls(function, known=None, fields=None, methods=()):
         if kind and resolve(f"{kind}::{path[-1]}", function, methods) in methods:
             path = (kind, path[-1])
         # Async channel receives are not blocking mpsc receives; std::fs calls remain forbidden.
-        result.append(("::".join(path), token.line, ts[end + 1:close], method and not (path[-1] == "recv" and awaited)))
+        destination = background_calls if i in skipped else result
+        destination.append(("::".join(path), token.line, ts[end + 1:close], method and not (path[-1] == "recv" and awaited)))
     return result
 
 

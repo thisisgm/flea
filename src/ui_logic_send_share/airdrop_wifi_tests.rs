@@ -1,5 +1,6 @@
 use super::*;
-use std::cell::RefCell;
+use crate::airdrop_wifi_io::call;
+use std::{cell::RefCell, process::Command};
 
 const HOME: &str = "8d2c9f8e-1b4f-4d47-9a45-3b0c2a6f1e10";
 const SECRETS: &str =
@@ -344,6 +345,7 @@ fn a_cut_before_the_first_poll_runs_nothing_and_owes_every_connection() {
         &mut |argv| nm.run(argv),
         &mut |_| {},
         &mut || true,
+        &mut |_| {},
     );
     assert_eq!(failed, [(home(), CUT_SHORT.to_string())]);
     assert!(nm.calls.borrow().is_empty());
@@ -357,6 +359,7 @@ fn a_cut_after_a_failed_up_owes_the_connection_without_retrying() {
         &mut |argv| nm.run(argv),
         &mut |_| {},
         &mut || nm.ups() > 0,
+        &mut |_| {},
     );
     assert_eq!(failed, [(home(), CUT_SHORT.to_string())]);
     assert_eq!(nm.ups(), 1);

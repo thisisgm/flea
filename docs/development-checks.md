@@ -9,6 +9,7 @@ ranges and proposed messages respectively.
 hk 2.4.0, Pkl schema 2.4.0 (hk embeds its own package, so no Pkl CLI is fetched),
 Clippy 0.1.100 (0ef1bc3860 2026-11-09) from the Rust 1.100.0 toolchain selected by
 `rust-toolchain.toml` when using rustup (distribution Cargo ignores that file),
+ast-grep 0.51.0 (the `ast-grep` executable on PATH),
 Git 2.47.3 with per-repo legacy shims
 (config-based hooks need Git 2.54+, which this tree does not assume).
 `tools/flea-hooks-install` refuses any other hk version.
@@ -31,6 +32,7 @@ writing anything; linked worktrees without one install normally.
 Both pre-commit and `hk check` run the following checks:
 
 - Clippy, file budget, `cargo fmt --package flea-gui -- --check`, and GPUI lint.
+- `tools/flea-ast-grep` runs the Rust AST rule tests and scans for findings.
 - `tools/flea-ci-filter-check`, `tools/flea-dtneeded-check`, and `tools/flea-pkgbuild-parity`.
 - `tools/flea-keymap-lint keys.toml --baseline keys.toml` for duplicate chords within a layer.
 - `tools/flea-slop-ratchet`.
@@ -117,12 +119,12 @@ with the range checker.
 
 ## CI authority
 
-GitHub CI always runs file budget, GPUI lint, and the deterministic repository
-checks in Fast checks. The deterministic step includes the determinism and
+GitHub CI always runs file budget, GPUI lint, the pinned Rust AST checks, and
+the deterministic repository checks in Fast checks. The deterministic step includes the determinism and
 search benchmark parity test suites. CI checks Rust formatting on Rust changes
 and PKGBUILD versions on packaging changes. Script, desktop-entry, and workflow
 changes run Python syntax checks, ShellCheck on the listed scripts, desktop
-entry validation, and actionlint. Clippy runs in its own job on Rust changes.
+entry validation, actionlint, and PR policy tests. Clippy runs in its own job on Rust changes.
 The CI filter checks cover embedded Rust build inputs, and the DT_NEEDED check
 covers source link declarations by default.
 

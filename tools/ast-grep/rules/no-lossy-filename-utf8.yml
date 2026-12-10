@@ -1,0 +1,30 @@
+id: no-lossy-filename-utf8
+language: Rust
+# The gate rejects matches outside the exact existing exceptions recorded in lossy-baseline.json.
+severity: warning
+message: Preserve filesystem names as Path or OsStr and convert only for display.
+files:
+  - 'src/**/*.rs'
+  - 'crates/*/src/**/*.rs'
+ignores:
+  - '**/*_tests.rs'
+  - '**/tests.rs'
+  - '**/tests/**'
+  - '**/test_fixture.rs'
+rule:
+  pattern: '$NAME.to_string_lossy()'
+  not:
+    inside:
+      stopBy: end
+      any:
+        - kind: mod_item
+        - kind: function_item
+      follows:
+        stopBy:
+          not:
+            kind: attribute_item
+        kind: attribute_item
+        regex: '^#\s*\[\s*(?:cfg\s*\(\s*test\s*\)|test)\s*\]$'
+constraints:
+  NAME:
+    regex: '(?:\.(?:file_name|file_stem|as_path|as_os_str|path)\s*\(|\.(?:path|file_name|filename)\s*$|^\s*(?:path|file_name|filename)\s*$|^(?:(?:::)?std\s*::\s*path\s*::\s*)?(?:Path|PathBuf)\s*::)'

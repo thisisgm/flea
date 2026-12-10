@@ -1,0 +1,387 @@
+id: no-raw-temp-create
+language: Rust
+severity: error
+message: >-
+  Create temporary files exclusively or write them inside an already private directory.
+  Path lookup follows one let binding, so `let dest = tmp.join("x"); File::create(&dest);`
+  exceeds its limit when tmp comes from a separate let.
+  Bound OpenOptions checks cover a fresh builder configured by one flag-setting
+  statement in the same block. Flag changes across multiple statements are outside this check.
+files:
+  - 'src/**/*.rs'
+  - 'crates/*/src/**/*.rs'
+ignores:
+  - '**/*_tests.rs'
+  - '**/tests.rs'
+  - '**/tests/**'
+  - '**/test_fixture.rs'
+  # These fixtures are behind cfg(test) in their declaring files.
+  - 'crates/flea-gui/src/g2/picker_portal/fixture.rs'
+  - 'crates/flea-gui/src/window/dispatch/gh_rename_proof_lane.rs'
+utils:
+  test-code:
+    inside:
+      stopBy: end
+      any:
+        - kind: mod_item
+        - kind: function_item
+      follows:
+        stopBy:
+          not:
+            kind: attribute_item
+        kind: attribute_item
+        regex: '^#\s*\[\s*(?:cfg\s*\(\s*test\s*\)|test)\s*\]$'
+  temp-path:
+    regex: '(?:"/tmp(?:/|")|\btemp_dir\s*\(\s*\))'
+  callable-boundary:
+    any:
+      - kind: function_item
+      - kind: closure_expression
+  block-item:
+    inside:
+      kind: block
+    not:
+      matches: callable-boundary
+  match-guard:
+    inside:
+      field: condition
+      kind: match_pattern
+  pattern-name:
+    any:
+      - kind: identifier
+      - kind: shorthand_field_identifier
+    pattern: '$PATH'
+    not:
+      any:
+        - matches: match-guard
+        - inside:
+            kind: scoped_identifier
+        - inside:
+            field: type
+            kind: tuple_struct_pattern
+  path-pattern:
+    any:
+      - matches: pattern-name
+      - has:
+          stopBy:
+            any:
+              - kind: scoped_identifier
+              - matches: match-guard
+          matches: pattern-name
+  binds-path:
+    has:
+      field: pattern
+      matches: path-pattern
+  path-binding:
+    kind: let_declaration
+    matches: binds-path
+  pair-binding:
+    not:
+      has:
+        kind: remaining_field_pattern
+    any:
+      - pattern:
+          context: 'let ($$LEFT_BINDING, $$RIGHT_BINDING) = value;'
+          selector: tuple_pattern
+          strictness: cst
+      - pattern:
+          context: 'let ($$LEFT_BINDING, $$RIGHT_BINDING,) = value;'
+          selector: tuple_pattern
+          strictness: cst
+      - pattern:
+          context: 'let [$$LEFT_BINDING, $$RIGHT_BINDING] = value;'
+          selector: slice_pattern
+          strictness: cst
+      - pattern:
+          context: 'let [$$LEFT_BINDING, $$RIGHT_BINDING,] = value;'
+          selector: slice_pattern
+          strictness: cst
+  direct-path-binding:
+    any:
+      - matches: pattern-name
+      - kind: mut_pattern
+        has:
+          matches: pattern-name
+  literal-element:
+    pattern: '$_'
+    not:
+      any:
+        - kind: line_comment
+        - kind: block_comment
+  non-temp-element:
+    matches: literal-element
+    not:
+      matches: temp-path
+  temp-sibling-only:
+    all:
+      - any:
+          - all:
+              - has:
+                  field: pattern
+                  kind: tuple_pattern
+                  matches: pair-binding
+              - has:
+                  field: value
+                  pattern: '($_, $_)'
+          - all:
+              - has:
+                  field: pattern
+                  kind: slice_pattern
+                  matches: pair-binding
+              - has:
+                  field: value
+                  pattern: '[$_, $_]'
+      - any:
+          - all:
+              - has:
+                  field: pattern
+                  has:
+                    pattern: '$$LEFT_BINDING'
+                    matches: direct-path-binding
+              - has:
+                  field: value
+                  has:
+                    all:
+                      - matches: literal-element
+                      - matches: temp-path
+                    follows:
+                      stopBy: end
+                      matches: non-temp-element
+          - all:
+              - has:
+                  field: pattern
+                  has:
+                    pattern: '$$RIGHT_BINDING'
+                    matches: direct-path-binding
+              - has:
+                  field: value
+                  has:
+                    all:
+                      - matches: literal-element
+                      - matches: temp-path
+                    precedes:
+                      stopBy: end
+                      matches: non-temp-element
+  let-binds-path:
+    has:
+      field: condition
+      kind: let_condition
+      matches: binds-path
+  pattern-shadow:
+    any:
+      - inside:
+          field: body
+          kind: for_expression
+          matches: binds-path
+      - inside:
+          field: consequence
+          kind: if_expression
+          matches: let-binds-path
+      - inside:
+          field: body
+          kind: while_expression
+          matches: let-binds-path
+      - inside:
+          field: value
+          kind: match_arm
+          matches: binds-path
+      - inside:
+          field: body
+          kind: closure_expression
+          has:
+            field: parameters
+            has:
+              any:
+                - kind: parameter
+                  matches: binds-path
+                - not:
+                    kind: parameter
+                  matches: path-pattern
+      - all:
+          - matches: match-guard
+          - inside:
+              kind: match_pattern
+              matches: path-pattern
+  write-options:
+    regex: '\.\s*(?:create|truncate|write|append)\s*\(\s*true\s*\)'
+    not:
+      regex: '\.\s*create_new\s*\(\s*true\s*\)'
+  option-chain:
+    any:
+      - kind: call_expression
+      - kind: field_expression
+  true-option:
+    kind: call_expression
+    has:
+      field: arguments
+      regex: '^\(\s*true\s*\)$'
+  options-use:
+    any:
+      - kind: identifier
+        pattern: '$OPTIONS'
+      - has:
+          stopBy: end
+          kind: identifier
+          pattern: '$OPTIONS'
+  bound-write-options:
+    kind: identifier
+    all:
+      - pattern: '$OPTIONS'
+      - inside:
+          stopBy:
+            any:
+              - kind: block
+              - matches: callable-boundary
+          all:
+            - matches: block-item
+            - follows:
+                stopBy: end
+                all:
+                  - matches: options-use
+                  - pattern: '$OPTIONS_MUTATION'
+                  - follows:
+                      stopBy: end
+                      all:
+                        - matches: options-use
+                        - pattern: '$OPTIONS_INIT'
+  # Follow the method receiver through path wrappers without entering its arguments.
+  path-step:
+    any:
+      - kind: reference_expression
+      - kind: parenthesized_expression
+      - kind: unary_expression
+        regex: '^\*'
+      - kind: field_expression
+        inside:
+          field: function
+          kind: call_expression
+      - kind: call_expression
+        has:
+          field: function
+          kind: field_expression
+          any:
+            - has:
+                field: field
+                regex: '^(?:join|with_file_name|with_extension)$'
+            - has:
+                field: field
+                regex: '^(?:clone|as_ref|as_path|as_os_str|to_owned|to_path_buf)$'
+              inside:
+                has:
+                  field: arguments
+                  regex: '^\(\s*\)$'
+  temp-operand:
+    any:
+      - matches: temp-path
+      - all:
+          - any:
+              - kind: identifier
+                pattern: '$PATH'
+              - matches: path-step
+                has:
+                  stopBy:
+                    not:
+                      matches: path-step
+                  kind: identifier
+                  pattern: '$PATH'
+          - inside:
+              stopBy:
+                kind: function_item
+              # Capture the nearest binding or shadow before checking for a temporary initializer.
+              any:
+                - all:
+                    - matches: pattern-shadow
+                    - pattern: '$PATH_BINDING'
+                - all:
+                    - matches: block-item
+                    - follows:
+                        stopBy: end
+                        all:
+                          - matches: path-binding
+                          - pattern: '$PATH_BINDING'
+rule:
+  kind: call_expression
+  pattern: '$CALL'
+  not:
+    matches: test-code
+  any:
+    - has:
+        field: function
+        regex: '^(?:(?:::)?std\s*::\s*)?(?:fs\s*::\s*)?(?:copy|hard_link)$'
+      all:
+        - has:
+            field: arguments
+            has:
+              nthChild: 2
+              matches: temp-operand
+    - all:
+        - any:
+            - has:
+                field: function
+                regex: '^(?:(?:::)?std\s*::\s*)?(?:fs\s*::\s*)?(?:write|File\s*::\s*create)$'
+            - has:
+                field: function
+                kind: field_expression
+                regex: '\.\s*open$'
+                has:
+                  field: value
+                  any:
+                    - matches: write-options
+                    - matches: bound-write-options
+        - has:
+            field: arguments
+            has:
+              nthChild: 1
+              matches: temp-operand
+# Check captures after selecting the nearest matches. stopBy has a fresh metavariable environment.
+constraints:
+  PATH_BINDING:
+    kind: let_declaration
+    has:
+      field: value
+      matches: temp-path
+    # Exempt a destructured path only when a two-element literal puts the temp in its other slot.
+    not:
+      matches: temp-sibling-only
+  OPTIONS_MUTATION:
+    kind: expression_statement
+    all:
+      - has:
+          stopBy:
+            not:
+              matches: option-chain
+          kind: identifier
+          pattern: '$OPTIONS'
+          inside:
+            field: value
+            kind: field_expression
+      - has:
+          stopBy:
+            not:
+              matches: option-chain
+          matches: true-option
+          has:
+            field: function
+            regex: '\.\s*(?:create|truncate|write|append)$'
+      - not:
+          has:
+            stopBy:
+              not:
+                matches: option-chain
+            matches: true-option
+            has:
+              field: function
+              regex: '\.\s*create_new$'
+  OPTIONS_INIT:
+    kind: let_declaration
+    all:
+      - has:
+          field: pattern
+          kind: identifier
+          pattern: '$OPTIONS'
+      - has:
+          field: value
+          regex: '^(?:(?:::)?std\s*::\s*)?(?:fs\s*::\s*)?(?:OpenOptions\s*::\s*new|File\s*::\s*options)\s*\(\s*\)$'
+labels:
+  CALL:
+    style: primary

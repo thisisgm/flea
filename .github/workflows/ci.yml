@@ -97,6 +97,9 @@ jobs:
           tools/flea-file-budget
           tools/flea-gpui-lint
 
+      - name: Rust AST rules
+        run: bash ci/check-static.sh ast-grep
+
       - name: Deterministic repository checks
         env:
           PYTHONDONTWRITEBYTECODE: "1"
@@ -128,14 +131,7 @@ jobs:
 
       - name: ShellCheck
         if: needs.changes.outputs.scripts == 'true'
-        run: |
-          shellcheck -x \
-            packaging/flea-bin-tarball packaging/flea-source-tarball \
-            tools/flea-file-budget tools/flea-framecap-build tools/flea-searchbench/engine/run.sh \
-            tools/flea-bench-tui/lf/cleaner.sh tools/flea-bench-tui/lf/previewer.sh \
-            tools/theme-golden/run.sh tools/vendor-js/build.sh \
-            ci/visual/lane/mac_info.sh ci/visual/lane/motion.sh \
-            tests/budget.sh tests/package.sh tests/staticgates.sh tests/tool-preflight.sh
+        run: bash ci/check-static.sh shellcheck
 
       - name: Desktop entry validation
         if: needs.changes.outputs.scripts == 'true'
@@ -149,15 +145,7 @@ jobs:
 
       - name: Workflow lint
         if: needs.changes.outputs.scripts == 'true'
-        run: |
-          set -euo pipefail
-          archive="$RUNNER_TEMP/actionlint_1.7.11_linux_amd64.tar.gz"
-          curl --fail --silent --show-error --location --retry 3 \
-            https://github.com/rhysd/actionlint/releases/download/v1.7.11/actionlint_1.7.11_linux_amd64.tar.gz \
-            --output "$archive"
-          printf '%s  %s\n' 900919a84f2229bac68ca9cd4103ea297abc35e9689ebb842c6e34a3d1b01b0a "$archive" | sha256sum --check
-          tar -xzf "$archive" -C "$RUNNER_TEMP" actionlint
-          "$RUNNER_TEMP/actionlint" .github/workflows/*.yml
+        run: bash ci/check-static.sh actionlint
 
       - name: PKGBUILD version parity
         if: needs.changes.outputs.packaging == 'true'

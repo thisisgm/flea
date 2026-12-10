@@ -1,0 +1,276 @@
+{
+  "crates/flea-gui/src/g2/context_menus/makeexec_foldhash.rs": [
+    "entry .file_name() .to_string_lossy()",
+    "fingerprint .parent()? .file_name()? .to_string_lossy()",
+    "fingerprint.file_name()?.to_string_lossy()",
+    "info.file_stem().unwrap().to_string_lossy()",
+    "path.file_name().unwrap().to_string_lossy()",
+    "path.file_name().unwrap().to_string_lossy()",
+    "test_binary.file_name().unwrap().to_string_lossy()"
+  ],
+  "crates/flea-gui/src/g2/context_menus/owners.rs": [
+    "Path::new(&capture.path) .join(&row.name) .to_string_lossy()"
+  ],
+  "crates/flea-gui/src/g2/context_menus/shebang.rs": [
+    "std::path::Path::new(base) .join(&context.row_name) .to_string_lossy()"
+  ],
+  "crates/flea-gui/src/g2/custom_actions/join.rs": [
+    "path.to_string_lossy()"
+  ],
+  "crates/flea-gui/src/g2/media_preview/player/publish.rs": [
+    "subject.path.to_string_lossy()"
+  ],
+  "crates/flea-gui/src/g2/media_preview/surface.rs": [
+    "subject.path.to_string_lossy()"
+  ],
+  "crates/flea-gui/src/g2/picker_portal/network.rs": [
+    "entry.file_name().to_string_lossy()"
+  ],
+  "crates/flea-gui/src/g2/plugins/rail_place_fixture.rs": [
+    "path.to_string_lossy()"
+  ],
+  "crates/flea-gui/src/g2/print_convert/check.rs": [
+    "path.file_name() .unwrap_or_default() .to_string_lossy()"
+  ],
+  "crates/flea-gui/src/g2/print_convert/combine.rs": [
+    "Path::new(&selection.files[0].path) .with_file_name(&self.name) .to_string_lossy()"
+  ],
+  "crates/flea-gui/src/g2/print_convert/m9_g2rows_21_artifacts.rs": [
+    "path.to_string_lossy()",
+    "path.to_string_lossy()",
+    "path.to_string_lossy()"
+  ],
+  "crates/flea-gui/src/g2/quick_look_overlay/picture.rs": [
+    "path.to_string_lossy()"
+  ],
+  "crates/flea-gui/src/g2/quick_look_overlay/svg.rs": [
+    "path.to_string_lossy()"
+  ],
+  "crates/flea-gui/src/window/dispatch/gh_rename_proof_lane.rs": [
+    "entry .as_ref() .unwrap() .file_name() .to_string_lossy()",
+    "entry.file_name().to_string_lossy()",
+    "entry.unwrap().file_name().to_string_lossy()"
+  ],
+  "crates/flea-gui/src/window/network_effects.rs": [
+    "entry.file_name().to_string_lossy()"
+  ],
+  "crates/flea-gui/src/window/output.rs": [
+    "Path::new(&host.path) .join(&row.name) .to_string_lossy()"
+  ],
+  "crates/flea-gui/src/window/rename_target.rs": [
+    "if suffix.as_os_str().is_empty() { std::path::PathBuf::from(destination) } else { std::path::Path::new(destination).join(suffix) } .to_string_lossy()"
+  ],
+  "crates/flea-gui/src/window/startup.rs": [
+    "path.to_string_lossy()"
+  ],
+  "src/backend/bulkrename.rs": [
+    "path.to_string_lossy()"
+  ],
+  "src/backend/combine.rs": [
+    "dest .file_name() .unwrap_or_default() .to_string_lossy()"
+  ],
+  "src/backend/convertbatch.rs": [
+    "ask.paths[0] .file_name() .unwrap_or_default() .to_string_lossy()"
+  ],
+  "src/backend/copyfile.rs": [
+    "path.to_string_lossy()",
+    "path.to_string_lossy()"
+  ],
+  "src/backend/flashdisk.rs": [
+    "entry.file_name().to_string_lossy()"
+  ],
+  "src/backend/flasheligible.rs": [
+    "entry.file_name().to_string_lossy()",
+    "part.as_os_str().to_string_lossy()"
+  ],
+  "src/backend/fontinfo/cache.rs": [
+    "item.file_name().to_string_lossy()"
+  ],
+  "src/backend/hometrash.rs": [
+    "share.file_name().unwrap_or_default().to_string_lossy()"
+  ],
+  "src/backend/htmlcache.rs": [
+    "entry.file_name().to_string_lossy()"
+  ],
+  "src/backend/iomount.rs": [
+    "path.to_string_lossy()",
+    "path.to_string_lossy()"
+  ],
+  "src/backend/jobdrive.rs": [
+    "mount_name .or_else(|| target.file_name()) .unwrap_or_default() .to_string_lossy()"
+  ],
+  "src/backend/jobview.rs": [
+    "path.to_string_lossy()"
+  ],
+  "src/backend/jobwork.rs": [
+    "path.file_name() .unwrap_or_default() .to_string_lossy()"
+  ],
+  "src/backend/landed.rs": [
+    "path.to_string_lossy()"
+  ],
+  "src/backend/menuproperties.rs": [
+    "item.path.to_string_lossy()"
+  ],
+  "src/backend/menutags_io.rs": [
+    "self.path.to_string_lossy()",
+    "self.path.to_string_lossy()"
+  ],
+  "src/backend/mergeapply.rs": [
+    "path.to_string_lossy()",
+    "path.to_string_lossy()",
+    "path.to_string_lossy()",
+    "path.to_string_lossy()",
+    "path.to_string_lossy()",
+    "path.to_string_lossy()",
+    "path.to_string_lossy()",
+    "path.to_string_lossy()",
+    "path.to_string_lossy()"
+  ],
+  "src/backend/metareq.rs": [
+    "path.to_string_lossy()",
+    "path.to_string_lossy()"
+  ],
+  "src/backend/model3dcache.rs": [
+    "entry.file_name().to_string_lossy()"
+  ],
+  "src/backend/model3dreq.rs": [
+    "path.to_string_lossy()"
+  ],
+  "src/backend/newfolder.rs": [
+    "path.to_string_lossy()"
+  ],
+  "src/backend/officesheets.rs": [
+    "p.file_stem()?.to_string_lossy()"
+  ],
+  "src/backend/ops.rs": [
+    "path.to_string_lossy()"
+  ],
+  "src/backend/pdfcopy.rs": [
+    "item.file_name().to_string_lossy()"
+  ],
+  "src/backend/printreq.rs": [
+    "ask.paths.first().and_then(|p| p.file_name()).unwrap_or_default().to_string_lossy()",
+    "path.file_name().unwrap_or_default().to_string_lossy()"
+  ],
+  "src/backend/printtool.rs": [
+    "path.to_string_lossy()"
+  ],
+  "src/backend/procwatch.rs": [
+    "e.file_name().to_string_lossy()",
+    "entry.file_name().to_string_lossy()"
+  ],
+  "src/backend/rawpreview.rs": [
+    "entry.file_name().to_string_lossy()"
+  ],
+  "src/backend/rclonerun.rs": [
+    "source.file_name().unwrap().to_string_lossy()",
+    "source.file_name().unwrap().to_string_lossy()"
+  ],
+  "src/backend/redo.rs": [
+    "from.file_name().unwrap_or_default().to_string_lossy()",
+    "path.to_string_lossy()",
+    "path.to_string_lossy()",
+    "path.to_string_lossy()"
+  ],
+  "src/backend/tags.rs": [
+    "path.to_string_lossy()",
+    "path.to_string_lossy()",
+    "path.to_string_lossy()",
+    "path.to_string_lossy()"
+  ],
+  "src/backend/tagsreq_targets.rs": [
+    "path.to_string_lossy()",
+    "target.path.to_string_lossy()",
+    "target.path.to_string_lossy()",
+    "target.path.to_string_lossy()"
+  ],
+  "src/backend/tagsundo.rs": [
+    "path.to_string_lossy()",
+    "path.to_string_lossy()"
+  ],
+  "src/backend/thumbs.rs": [
+    "job.path.to_string_lossy()"
+  ],
+  "src/backend/thumbspec.rs": [
+    "path.to_string_lossy()"
+  ],
+  "src/backend/thumbwrite.rs": [
+    "item.file_name().to_string_lossy()"
+  ],
+  "src/backend/trashbrowse/topdir.rs": [
+    "record .entry .original .file_name() .unwrap_or_default() .to_string_lossy()"
+  ],
+  "src/backend/trashdelete/records.rs": [
+    "quarantine_path .file_name() .ok_or_else(|| unkept(\"Missing quarantine name.\"))? .to_string_lossy()"
+  ],
+  "src/backend/trashdelete/recovery.rs": [
+    "quarantine_path.file_name().changed(\"Missing quarantine name.\")?.to_string_lossy()"
+  ],
+  "src/backend/undo.rs": [
+    "path.to_string_lossy()",
+    "path.to_string_lossy()",
+    "path.to_string_lossy()",
+    "path.to_string_lossy()",
+    "path.to_string_lossy()",
+    "path.to_string_lossy()",
+    "path.to_string_lossy()",
+    "path.to_string_lossy()",
+    "path.to_string_lossy()",
+    "path.to_string_lossy()",
+    "path.to_string_lossy()",
+    "path.to_string_lossy()",
+    "path.to_string_lossy()",
+    "path.to_string_lossy()",
+    "path.to_string_lossy()"
+  ],
+  "src/backend/workhome.rs": [
+    "entry.file_name().to_string_lossy()"
+  ],
+  "src/captures.rs": [
+    "entry.file_name().to_string_lossy()",
+    "entry.path().to_string_lossy()"
+  ],
+  "src/figurebuild.rs": [
+    "entry.file_name().to_string_lossy()"
+  ],
+  "src/figurestore.rs": [
+    "entry.file_name().to_string_lossy()"
+  ],
+  "src/gvfsprefetch.rs": [
+    "entry.file_name().to_string_lossy()"
+  ],
+  "src/icdmanifests.rs": [
+    "entry.file_name().to_string_lossy()"
+  ],
+  "src/shelfplaces.rs": [
+    "PathBuf::from(home).join(\"Downloads\").to_string_lossy()"
+  ],
+  "src/shelfzip.rs": [
+    "Path::new(path).strip_prefix(&ancestor).ok()?.to_string_lossy()"
+  ],
+  "src/tui/chafa_test_support.rs": [
+    "self .root .file_name() .unwrap() .to_string_lossy()"
+  ],
+  "src/tui/completion.rs": [
+    "Path::new(&path) .file_name() .unwrap_or_default() .to_string_lossy()"
+  ],
+  "src/tui/layout.rs": [
+    "path.to_string_lossy()"
+  ],
+  "src/tui/mod.rs": [
+    "path.to_string_lossy()"
+  ],
+  "src/tui/office.rs": [
+    "path.to_string_lossy()"
+  ],
+  "src/tui/office_container.rs": [
+    "path.to_string_lossy()"
+  ],
+  "src/tui/parity17.rs": [
+    "path .file_name() .unwrap_or_default() .to_string_lossy()",
+    "path .file_stem() .unwrap_or_default() .to_string_lossy()"
+  ],
+  "src/ui_logic_custom_actions/plugins.rs": [
+    "path.to_string_lossy()"
+  ]
+}

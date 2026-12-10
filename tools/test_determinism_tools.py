@@ -1,4 +1,5 @@
 """Positive controls and planted regressions for Tier 0 static checks."""
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -7,6 +8,7 @@ import tempfile
 import unittest
 
 sys.dont_write_bytecode = True
+from tools.determinism_lint_cases import AstGrepTests, GpuiLintTests
 from tools.gpui_lint.cargo import source_checks
 
 
@@ -253,9 +255,11 @@ class DeterminismTools(unittest.TestCase):
                   'dependencies = ["zbus"]\n'
                   '[[package]]\nname = "zbus"\nversion = "1.0.0"\n')
         metadata = {
-            "packages": [{"id": "gui", "name": "gpui-pre", "version": "1.0.0",
+            "packages": [{"id": "core", "name": "flea", "version": "1.0.0"},
+                         {"id": "gui", "name": "gpui-pre", "version": "1.0.0",
                           "source": "git+https://example.org/gpui?rev=" + "a" * 40 + "#" + "a" * 40}],
-            "resolve": {"nodes": [{"id": "gui"}]},
+            "workspace_members": ["core"],
+            "resolve": {"root": "core", "nodes": [{"id": "core", "dependencies": []}, {"id": "gui"}]},
         }
         policy = {"fork": {"url": "https://example.org/gpui", "rev": "a" * 40}}
         self.write("Cargo.toml", manifest)

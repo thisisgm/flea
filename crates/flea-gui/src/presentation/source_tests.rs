@@ -280,7 +280,7 @@ fn u01_a_failed_probe_keeps_the_fallback_family_and_a_stamp_moves_only_with_the_
         "monospace",
         None,
         || {
-            let mut command = Command::new("/bin/sh");
+            let mut command = Command::new("sh");
             command.args(["-c", "exit 1"]);
             command
         },

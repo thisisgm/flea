@@ -1,0 +1,108 @@
+id: no-frontend-qml-reentry
+snapshots:
+  extern crate qml;:
+    labels:
+    - source: extern crate qml;
+      style: primary
+      start: 0
+      end: 17
+    - source: qml
+      style: secondary
+      start: 13
+      end: 16
+  "fn run() { Command::new(\"qs\"); }":
+    labels:
+    - source: Command::new("qs")
+      style: primary
+      start: 11
+      end: 29
+    - source: "\"qs\""
+      style: secondary
+      start: 24
+      end: 28
+    - source: "\"qs\""
+      style: secondary
+      start: 24
+      end: 28
+    - source: Command::new
+      style: secondary
+      start: 11
+      end: 23
+  "fn run() { quickshell::launch(); }":
+    labels:
+    - source: quickshell::launch
+      style: primary
+      start: 11
+      end: 29
+    - source: quickshell
+      style: secondary
+      start: 11
+      end: 21
+  "fn run() { std::process::Command::new(r#\"/usr/bin/quickshell\"#); }":
+    labels:
+    - source: std::process::Command::new(r#"/usr/bin/quickshell"#)
+      style: primary
+      start: 11
+      end: 63
+    - source: r#"/usr/bin/quickshell"#
+      style: secondary
+      start: 38
+      end: 62
+    - source: r#"/usr/bin/quickshell"#
+      style: secondary
+      start: 38
+      end: 62
+    - source: std::process::Command::new
+      style: secondary
+      start: 11
+      end: 37
+  "fn run(engine: &quickshell::Engine) {}":
+    labels:
+    - source: quickshell::Engine
+      style: primary
+      start: 16
+      end: 34
+    - source: quickshell
+      style: secondary
+      start: 16
+      end: 26
+  "impl qmetaobject::QObject for Bridge {}":
+    labels:
+    - source: qmetaobject::QObject
+      style: primary
+      start: 5
+      end: 25
+    - source: qmetaobject
+      style: secondary
+      start: 5
+      end: 16
+  "struct View { engine: qmetaobject::QmlEngine }":
+    labels:
+    - source: qmetaobject::QmlEngine
+      style: primary
+      start: 22
+      end: 44
+    - source: qmetaobject
+      style: secondary
+      start: 22
+      end: 33
+  "use ::quickshell::Engine;":
+    labels:
+    - source: use ::quickshell::Engine;
+      style: primary
+      start: 0
+      end: 25
+    - source: quickshell
+      style: secondary
+      start: 6
+      end: 16
+  use qmetaobject as qt;:
+    labels:
+    - source: use qmetaobject as qt;
+      style: primary
+      start: 0
+      end: 22
+    - source: qmetaobject
+      style: secondary
+      start: 4
+      end: 15

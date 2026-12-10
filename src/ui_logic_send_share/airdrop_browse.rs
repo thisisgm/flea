@@ -57,7 +57,7 @@ pub fn is_mac(text: &str) -> bool {
 // Sample input: `fe80::8408:4ff:fe8a:2bf4%4` gives `86:08:04:8a:2b:f4`, the universal bit flipped back.
 fn eui64_mac(address: &str) -> Option<String> {
     let bare = address.split_once('%').map_or(address, |(addr, _)| addr);
-    let ip: std::net::Ipv6Addr = bare.parse().ok()?;
+    let ip: core::net::Ipv6Addr = bare.parse().ok()?;
     let o = ip.octets();
     if o[..8] != LINK_LOCAL_PREFIX || o[11..13] != EUI64_FILLER {
         return None;

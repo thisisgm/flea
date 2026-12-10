@@ -109,6 +109,27 @@ def core_dependency_checks(root, lock):
     return errors
 
 
+def resolved_core_checks(metadata):
+    resolve = metadata["resolve"]
+    root = resolve.get("root")
+    packages = {package["id"]: package["name"] for package in metadata["packages"]}
+    nodes = {node["id"]: node for node in resolve["nodes"]}
+    if packages.get(root) != "flea" or root not in metadata.get("workspace_members", []) or root not in nodes:
+        return ["core-deps Cargo metadata: resolve the local root flea package"]
+    errors, visited = [], set()
+    pending = [(root, ("flea",))]
+    while pending:
+        identity, chain = pending.pop()
+        if identity in visited:
+            continue
+        visited.add(identity)
+        if forbidden_core_package(chain[-1]):
+            errors.append(f"core-deps Cargo metadata: remove forbidden dependency {' -> '.join(chain)}")
+        for dep in nodes[identity]["dependencies"]:
+            pending.append((dep, (*chain, packages[dep])))
+    return errors
+
+
 def source_checks(root, paths, metadata, policy):
     errors, count = [], 0
     fork = policy["fork"]
@@ -117,6 +138,8 @@ def source_checks(root, paths, metadata, policy):
     packages = metadata.get("packages", [])
     if not packages or not metadata.get("resolve", {}).get("nodes"):
         errors.append("Cargo metadata has no resolved package graph")
+    else:
+        errors.extend(resolved_core_checks(metadata))
     for package in packages:
         source = package.get("source")
         if gpui(package["name"]):
