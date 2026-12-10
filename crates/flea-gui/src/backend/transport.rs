@@ -2,7 +2,7 @@
 use super::{Event, Failure, Located};
 use crate::navigation::{folder_state::Order, Command, Listing};
 use crate::pane::requests::RowAction;
-use flea::{json::escape, jsondoc, protocol::parse_reply, protocol::Reply};
+use flea::{json::escape, jsondoc, protocol::parse_reply_envelope, protocol::Reply};
 use std::io::{self, Write};
 
 pub(super) fn failed(output: &async_channel::Sender<Event>, error: Failure) {
@@ -16,86 +16,105 @@ pub(super) fn failed(output: &async_channel::Sender<Event>, error: Failure) {
     }
 }
 
+pub(super) struct ParsedLine {
+    pub(super) event: Event,
+    pub(super) listed_folder: Option<(String, bool)>,
+    pub(super) reload_changed: Option<usize>,
+}
+
+fn fallback_other(line: &str, kind: &str) -> Event {
+    if kind != "menuaction" && flea::ui_logic_file_ops::parse(line).is_some() {
+        Event::Operations(line.into())
+    } else {
+        Event::Producer(line.to_owned())
+    }
+}
+
 pub(super) fn parse(line: &str) -> Result<Event, String> {
-    match parse_reply(line)? {
+    parse_line(line).map(|parsed| parsed.event)
+}
+
+// Sample input: {"t":"listed","path":"/files","n":4,"w":false,"gen":2,"changed":1}
+pub(super) fn parse_line(line: &str) -> Result<ParsedLine, String> {
+    let envelope = parse_reply_envelope(line)?;
+    match envelope.reply {
         // A contents search failure keeps its gen, so the search settles only the query it answers.
-        Reply::Error { operation, .. } if operation == "searchcontents" => {
-            Ok(Event::Producer(line.to_owned()))
-        }
+        Reply::Error { operation, .. } if operation == "searchcontents" => Ok(ParsedLine {
+            event: Event::Producer(line.to_owned()),
+            listed_folder: None,
+            reload_changed: None,
+        }),
         Reply::Error {
             operation,
             path,
             message,
             mode,
-        } => Ok(Event::Refused {
-            operation,
-            path,
-            message,
-            mode,
+        } => Ok(ParsedLine {
+            event: Event::Refused {
+                operation,
+                path,
+                message,
+                mode,
+            },
+            listed_folder: None,
+            reload_changed: None,
         }),
-        Reply::Other => Ok(other(line)?.unwrap_or_else(|| {
-            if flea::ui_logic_file_ops::parse(line).is_some()
-                && flea::jsondoc::parse(line)
-                    .ok()
-                    .and_then(|doc| {
-                        doc.get("t")
-                            .and_then(flea::jsondoc::Json::as_str)
-                            .map(str::to_owned)
-                    })
-                    .as_deref()
-                    != Some("menuaction")
-            {
-                Event::Operations(line.into())
-            } else {
-                Event::Producer(line.to_owned())
-            }
-        })),
-        reply => {
-            // Canonical plain windows have no gen; escaped keys still take the structural parser.
-            if !line.contains("\"gen\"") && !line.contains("\\u") {
-                return Ok(Event::Reply(reply));
-            }
-            let document = jsondoc::parse(line)?;
-            let generation = match document.get("gen") {
-                None => 0,
-                Some(jsondoc::Json::Num(value)) => value
-                    .parse()
-                    .map_err(|_| "gen must be an unsigned integer")?,
-                _ => return Err("gen must be an unsigned integer".into()),
+        Reply::Other => {
+            let kind = envelope.other_kind.as_deref().unwrap_or("");
+            let event = match kind {
+                "plugins" | "pluginop" | "pluginruntime" | "pluginprogress" => {
+                    Event::Plugins(line.into())
+                }
+                "trashbrowse" | "trashthumbed" | "trashdeletestarted" => {
+                    Event::TrashLine(line.to_owned())
+                }
+                "fsinfo" | "dirsized" | "peeked" | "jumped" | "changed" | "paths" | "located" => {
+                    other(line)?.unwrap_or_else(|| fallback_other(line, kind))
+                }
+                _ => fallback_other(line, kind),
             };
-            if generation == 0 {
-                Ok(Event::Reply(reply))
+            Ok(ParsedLine {
+                event,
+                listed_folder: None,
+                reload_changed: None,
+            })
+        }
+        reply => {
+            let generation = match envelope.generation {
+                None => 0,
+                Some(Ok(value)) => value,
+                Some(Err(())) => return Err("gen must be an unsigned integer".into()),
+            };
+            let listed_folder = match &reply {
+                Reply::Listed { path, .. } => Some((path.clone(), envelope.writable)),
+                _ => None,
+            };
+            let reload_changed = if generation == 0 && matches!(reply, Reply::Listed { .. }) {
+                envelope.changed
             } else {
-                Ok(Event::Session { generation, reply })
-            }
+                None
+            };
+            let event = if generation == 0 {
+                Event::Reply(reply)
+            } else {
+                Event::Session { generation, reply }
+            };
+            Ok(ParsedLine {
+                event,
+                listed_folder,
+                reload_changed,
+            })
         }
     }
 }
 
 // The changed count a wantChanged re-list carries on its listed line.
+#[cfg(test)]
 pub(super) fn reload_changed(event: &Event, line: &str) -> Option<usize> {
     match event {
-        Event::Reply(Reply::Listed { .. }) => flea::json::field_usize(line, "changed"),
+        Event::Reply(Reply::Listed { .. }) => parse_line(line).ok()?.reload_changed,
         _ => None,
     }
-}
-
-// A listed line's folder and its "w"; a line without "w" reads writable, as Backend.qml defaults.
-pub(super) fn listed_folder(event: &Event, line: &str) -> Option<(String, bool)> {
-    let (Event::Reply(Reply::Listed { path, .. })
-    | Event::Session {
-        reply: Reply::Listed { path, .. },
-        ..
-    }) = event
-    else {
-        return None;
-    };
-    let writable = jsondoc::parse(line)
-        .ok()?
-        .get("w")
-        .and_then(jsondoc::Json::as_bool)
-        != Some(false);
-    Some((path.clone(), writable))
 }
 
 pub(super) fn write_rows(
@@ -176,23 +195,7 @@ pub(super) fn other(line: &str) -> Result<Option<Event>, String> {
         Some(jsondoc::Json::Str(kind)) if kind == "fsinfo" => Some(Event::Filesystem(
             super::status::Filesystem::parse(&document)?,
         )),
-        Some(jsondoc::Json::Str(kind))
-            if matches!(
-                kind.as_str(),
-                "plugins" | "pluginop" | "pluginruntime" | "pluginprogress"
-            ) =>
-        {
-            Some(Event::Plugins(line.into()))
-        }
         Some(jsondoc::Json::Str(kind)) if kind == "peeked" => Some(Event::Peeked(document)),
-        Some(jsondoc::Json::Str(kind))
-            if matches!(
-                kind.as_str(),
-                "trashbrowse" | "trashthumbed" | "trashdeletestarted"
-            ) =>
-        {
-            Some(Event::TrashLine(line.to_owned()))
-        }
         Some(jsondoc::Json::Str(kind)) if kind == "changed" => Some(Event::Changed {
             path: text("path")?,
         }),

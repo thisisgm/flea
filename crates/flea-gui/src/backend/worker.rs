@@ -285,15 +285,16 @@ impl<'a> Worker<'a> {
         Ok(count != 0)
     }
 
+    fn garbled(&self, error: impl ToString) {
+        let _ = self
+            .output
+            .try_send(Event::Garbled(failure("window.backend_protocol", error)));
+    }
+
     fn line(&self, bytes: &[u8]) {
         let line = match std::str::from_utf8(bytes) {
             Ok(line) => line,
-            Err(error) => {
-                let _ = self
-                    .output
-                    .try_send(Event::Garbled(failure("window.backend_protocol", error)));
-                return;
-            }
+            Err(error) => return self.garbled(error),
         };
         // A roots line only feeds the eject check, so it is never parsed for an owner downstream.
         if self
@@ -304,18 +305,21 @@ impl<'a> Worker<'a> {
         {
             return;
         }
-        let event = wire_event(line);
+        let parsed = match transport::parse_line(line) {
+            Ok(parsed) => parsed,
+            Err(error) => return self.garbled(error),
+        };
         // The folder fact lands before its listed event, so a menu built on that landing reads it.
-        if let Some((folder, writable)) = transport::listed_folder(&event, line) {
+        if let Some((folder, writable)) = parsed.listed_folder {
             self.folders
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
                 .record(folder, writable);
         }
-        if let Some(changed) = transport::reload_changed(&event, line) {
+        if let Some(changed) = parsed.reload_changed {
             let _ = self.output.try_send(Event::ReloadChanged(changed));
         }
-        let _ = self.output.try_send(event);
+        let _ = self.output.try_send(parsed.event);
     }
 
     fn wait(
@@ -386,6 +390,7 @@ fn reap(mut child: Child, released: bool) -> io::Result<()> {
 }
 
 // One reply line as the pane receives it; a line that is not protocol stays one bad line.
+#[cfg(test)]
 pub(super) fn wire_event(line: &str) -> Event {
     match transport::parse(line) {
         Ok(event) => event,

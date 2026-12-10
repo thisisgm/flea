@@ -176,3 +176,35 @@ sleep 10
         started.elapsed()
     );
 }
+
+#[test]
+fn single_pass_parse_line_extracts_gen_writable_and_changed_including_escaped_keys() {
+    let plain =
+        transport::parse_line(r#"{"t":"listed","path":"/files","n":3,"changed":2}"#).unwrap();
+    assert_eq!(plain.listed_folder, Some(("/files".into(), true)));
+    assert_eq!(plain.reload_changed, Some(2));
+    assert!(matches!(
+        plain.event,
+        Event::Reply(flea::protocol::Reply::Listed { total: 3, .. })
+    ));
+
+    let ro_gen = transport::parse_line(
+        r#"{"t":"listed","path":"/ro","n":1,"\u0077":false,"\u0067en":7,"changed":4}"#,
+    )
+    .unwrap();
+    assert_eq!(ro_gen.listed_folder, Some(("/ro".into(), false)));
+    assert_eq!(ro_gen.reload_changed, None);
+    assert!(matches!(
+        ro_gen.event,
+        Event::Session {
+            generation: 7,
+            reply: flea::protocol::Reply::Listed { total: 1, .. }
+        }
+    ));
+
+    let bad_gen = r#"{"t":"rows","start":0,"listing":1,"rows":[],"\u0067en":"bad"}"#;
+    assert_eq!(
+        transport::parse_line(bad_gen).err().as_deref(),
+        Some("gen must be an unsigned integer")
+    );
+}
