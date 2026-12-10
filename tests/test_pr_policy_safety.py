@@ -2,7 +2,7 @@ from io import StringIO
 import unittest
 from unittest.mock import patch
 
-from tests.pr_policy_fixture import HEAD, OLD, NOW, Fixture, check, review, score, workflow_run
+from tests.pr_policy_fixture import HEAD, OLD, NOW, Fixture, check, review, score, thread, workflow_run
 
 
 class DraftSweepTests(unittest.TestCase):
@@ -12,7 +12,7 @@ class DraftSweepTests(unittest.TestCase):
             ("reviews", [review("COMMENTED", "Confidence Score: 4/5")], [review(at=NOW)]),
             ("comments", [score(f"Confidence Score: 4/5 {HEAD[:7]}")],
              [score(f"Confidence Score: 5/5 {HEAD[:7]}", at=NOW)]),
-            ("threads", [{"isResolved": False}], [{"isResolved": True}]),
+            ("threads", [thread(False)], [thread(True)]),
         ):
             with self.subTest(field=field):
                 fixture = Fixture(draft=True)
@@ -28,7 +28,7 @@ class DraftSweepTests(unittest.TestCase):
                     return response
 
                 fixture.request = updated
-                self.assertEqual(fixture.run(None), 0)
+                self.assertEqual(fixture.run(), 0)
                 self.assertEqual(fixture.writes, [])
 
 
@@ -40,7 +40,7 @@ class SnapshotTests(unittest.TestCase):
 
         def changed(path, method="GET", data=None):
             response = request(path, method, data)
-            if path == "/graphql":
+            if path == "/graphql" and "reviewThreads(" in data["query"]:
                 fixture.pr["head"]["sha"] = OLD
             return response
 

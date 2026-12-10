@@ -6,6 +6,16 @@ import re
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 
+CHECK_APPS = {"ci-ok": "github-actions", "CI": "github-actions", "Greptile Review": "greptile-apps"}
+# Sample input: {"isResolved":false,"comments":{"nodes":[{"createdAt":"2026-12-10T20:00:04Z"}]}}.
+THREADS = "reviewThreads(first:100, after:$cursor) { nodes { isResolved comments(first:1) { nodes { createdAt } } }"
+COMMITS = "commits(first:100, after:$cursor) { nodes { commit { oid } }"
+# Sample input: {"__typename":"ReadyForReviewEvent","createdAt":"2026-12-10T21:29:59Z"}.
+TIMELINE = """timelineItems(first:100, after:$cursor, itemTypes:[READY_FOR_REVIEW_EVENT, REOPENED_EVENT, HEAD_REF_FORCE_PUSHED_EVENT]) {
+  nodes { __typename ... on ReadyForReviewEvent { createdAt } ... on ReopenedEvent { createdAt }
+    ... on HeadRefForcePushedEvent { createdAt beforeCommit { oid } afterCommit { oid } } }"""
+
+
 def typed(value, kind):
     if type(value) is not kind:
         raise ValueError(f"expected {kind.__name__}")
@@ -31,6 +41,64 @@ def timestamp(value):
     if parsed.utcoffset() is None:
         raise ValueError("timestamp lacks time zone")
     return parsed
+
+
+def login(user):
+    handle = typed(user["login"], str)
+    if not handle:
+        raise ValueError("missing GitHub login")
+    return handle.lower()
+
+
+def author(pr):
+    return login(pr["user"])
+
+
+def optional_text(value):
+    return "" if value is None else typed(value, str)
+
+
+def completed(check):
+    status = typed(check["status"], str)
+    if status not in {"completed", "in_progress", "queued", "waiting", "requested", "pending"}:
+        raise ValueError("invalid check run status")
+    return status == "completed"
+
+
+def check_runs(api, pr_number, head):
+    # Sample input: {"name":"ci-ok","app":{"slug":"github-actions"},"head_sha":"..."}.
+    for check in api.pages(f"/commits/{sha(head)}/check-runs?filter=all", "check_runs"):
+        name = typed(check["name"], str)
+        if name not in CHECK_APPS:
+            continue
+        if typed(check["app"]["slug"], str) != CHECK_APPS[name]:
+            continue
+        if sha(check["head_sha"]) != head:
+            raise ValueError("check run head does not match requested SHA")
+        requests = {number(p["number"]) for p in typed(check["pull_requests"], list)}
+        if not requests or pr_number in requests:
+            yield check
+
+
+def timeline_info(api, pr):
+    ready, reopened, force_pushes = [], [], []
+    for event in api.pr_nodes(pr, "timelineItems", TIMELINE):
+        kind = typed(event["__typename"], str)
+        if kind == "ReadyForReviewEvent":
+            ready.append(timestamp(event["createdAt"]))
+        elif kind == "ReopenedEvent":
+            reopened.append(timestamp(event["createdAt"]))
+        elif kind == "HeadRefForcePushedEvent":
+            timestamp(event["createdAt"])
+            force_pushes.append(event)
+        else:
+            raise ValueError("unexpected timeline event")
+    return ready, reopened, force_pushes
+
+
+def thread_created_at(thread):
+    comments = typed(thread["comments"]["nodes"], list)
+    return timestamp(comments[0]["createdAt"]) if comments else None
 
 
 class NoRedirect(HTTPRedirectHandler):

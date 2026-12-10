@@ -8,7 +8,10 @@ import re
 import sys
 from urllib.parse import urlencode
 
-from flea_pr_policy_github import GitHub, number, sha, timestamp, typed
+from flea_pr_policy_github import (
+    COMMITS, THREADS, GitHub, author, check_runs, completed, login, number,
+    optional_text, sha, thread_created_at, timeline_info, timestamp, typed,
+)
 
 
 # Sample input: "<!-- greptile_confidence_score:5 -->" or "Confidence Score: 5/5".
@@ -21,32 +24,16 @@ READY_SWEEP_SINCE = datetime(2026, 12, 10, 0, 0, tzinfo=timezone.utc)
 POLICY = "Policy notice under [CONTRIBUTING.md](https://github.com/thisisgm/flea/blob/main/CONTRIBUTING.md): "
 EXEMPT = {"OWNER", "MEMBER", "COLLABORATOR"}
 ASSOCIATIONS = EXEMPT | {"CONTRIBUTOR", "FIRST_TIMER", "FIRST_TIME_CONTRIBUTOR", "NONE", "MANNEQUIN"}
-CHECK_APPS = {"ci-ok": "github-actions", "CI": "github-actions", "Greptile Review": "greptile-apps"}
 CI_WORKFLOW = ".github/workflows/ci.yml"
 # Only pull_request runs ci.yml as PR CI for the head SHA.
 CI_EVENTS = {"pull_request"}
 WORKFLOW_DIR = ".github/workflows"
 MAX_LISTED_FILES = 3000
 NON_REPORT_CONCLUSIONS = (None, "action_required", "skipped", "cancelled", "stale")
-THREADS = "reviewThreads(first:100, after:$cursor) { nodes { isResolved }"
-COMMITS = "commits(first:100, after:$cursor) { nodes { commit { oid } }"
-FORCE_PUSHES = """timelineItems(first:100, after:$cursor, itemTypes:[HEAD_REF_FORCE_PUSHED_EVENT]) {
-  nodes { ... on HeadRefForcePushedEvent { beforeCommit { oid } afterCommit { oid } } }"""
 
 
 class PolicyError(ValueError):
     """The policy cannot safely act on the current PR."""
-
-
-def login(user):
-    handle = typed(user["login"], str)
-    if not handle:
-        raise ValueError("missing GitHub login")
-    return handle.lower()
-
-
-def author(pr):
-    return login(pr["user"])
 
 
 def exempt(pr, owner):
@@ -58,10 +45,6 @@ def exempt(pr, owner):
     return handle == owner.lower() or association in EXEMPT or kind == "Bot" or handle.endswith("[bot]")
 
 
-def optional_text(value):
-    return "" if value is None else typed(value, str)
-
-
 def is_greptile(item):
     user = item["user"]
     if user is None:
@@ -70,29 +53,7 @@ def is_greptile(item):
     return handle == "greptile-apps[bot]" or (handle == "greptile-apps" and user.get("type") == "Bot")
 
 
-def check_runs(api, pr_number, head):
-    # Sample input: {"name":"ci-ok","app":{"slug":"github-actions"},"head_sha":"..."}.
-    for check in api.pages(f"/commits/{sha(head)}/check-runs?filter=all", "check_runs"):
-        name = typed(check["name"], str)
-        if name not in CHECK_APPS:
-            continue
-        if typed(check["app"]["slug"], str) != CHECK_APPS[name]:
-            continue
-        if sha(check["head_sha"]) != head:
-            raise ValueError("check run head does not match requested SHA")
-        requests = {number(p["number"]) for p in typed(check["pull_requests"], list)}
-        if not requests or pr_number in requests:
-            yield check
-
-
-def completed(check):
-    status = typed(check["status"], str)
-    if status not in {"completed", "in_progress", "queued", "waiting", "requested", "pending"}:
-        raise ValueError("invalid check run status")
-    return status == "completed"
-
-
-def greptile_passes(head, reviews, comments):
+def greptile_passes(head, reviews, comments, before=None):
     verdicts = []
     for review in reviews:
         if not is_greptile(review):
@@ -100,13 +61,16 @@ def greptile_passes(head, reviews, comments):
         state = typed(review["state"], str)
         if state == "PENDING" or sha(review["commit_id"]) != head:
             continue
+        at = timestamp(review["submitted_at"])
+        if before is not None and at > before:
+            continue
         score = GREPTILE_SCORE.search(optional_text(review["body"]))
         if score is None and state == "COMMENTED":
             continue
         passes = state in {"APPROVED", "COMMENTED"} and (
             (score[1] or score[2]) == "5" if score else state == "APPROVED"
         )
-        verdicts.append((timestamp(review["submitted_at"]), True, number(review["id"]), passes))
+        verdicts.append((at, True, number(review["id"]), passes))
     for comment in comments:
         if not is_greptile(comment):
             continue
@@ -114,6 +78,8 @@ def greptile_passes(head, reviews, comments):
         score = GREPTILE_SCORE.search(body)
         if score and head[:7] in body:
             at = timestamp(comment.get("updated_at", comment["created_at"]))
+            if before is not None and at > before:
+                continue
             verdicts.append((at, False, number(comment["id"]), (score[1] or score[2]) == "5"))
     # At equal timestamps, use the review tied to GitHub's full commit ID.
     return max(verdicts, default=(None, False, 0, False))[-1]
@@ -135,14 +101,12 @@ def workflow_safety_issue(api, pr):
     return None
 
 
-def missing_ci_requirement(api, pr):
-    workflow_issue = workflow_safety_issue(api, pr)
-    if workflow_issue:
-        return workflow_issue
-    head = pr["head"]["sha"]
-    candidates = [check for check in check_runs(api, pr["number"], head) if check["name"] == "ci-ok"]
+def ci_ok_passes(api, pr_number, head, before=None):
+    candidates = [check for check in check_runs(api, pr_number, head) if check["name"] == "ci-ok"]
+    if before is not None:
+        candidates = [c for c in candidates if completed(c) and timestamp(c["completed_at"]) <= before]
     if not candidates:
-        return "CI ci-ok"
+        return False
     query = urlencode({"head_sha": sha(head)})
     suites = {
         number(run["check_suite_id"])
@@ -156,18 +120,60 @@ def missing_ci_requirement(api, pr):
     if conclusion not in {None, "success", "failure", "skipped", "neutral", "cancelled", "timed_out",
                           "action_required", "stale", "startup_failure"}:
         raise ValueError("invalid check run conclusion")
-    return None if conclusion == "success" else "CI ci-ok"
+    return conclusion == "success"
 
 
-def missing_requirements(api, pr):
+def commit_existed_before(api, pr_number, commit, cutoff):
+    query = urlencode({"head_sha": sha(commit)})
+    for run in api.pages(f"/actions/workflows/ci.yml/runs?{query}", "workflow_runs"):
+        if typed(run["path"], str) == CI_WORKFLOW and typed(run["event"], str) in CI_EVENTS:
+            if sha(run["head_sha"]) == commit:
+                if timestamp(run.get("created_at", run["updated_at"])) <= cutoff:
+                    return True
+    for check in check_runs(api, pr_number, commit):
+        if completed(check) and timestamp(check["completed_at"]) <= cutoff:
+            return True
+    return False
+
+
+def passed_at_ready(api, pr, ready_at, reviews, comments, threads, force_pushes):
+    for thread in threads:
+        if not typed(thread["isResolved"], bool):
+            created = thread_created_at(thread)
+            if created is None or created <= ready_at:
+                return False
+    commits = [sha(node["commit"]["oid"]) for node in api.pr_nodes(pr, "commits", COMMITS)]
+    candidates = list(dict.fromkeys(commits + [pr["head"]["sha"]]))
+    for event in force_pushes:
+        for field in ("beforeCommit", "afterCommit"):
+            if event[field] is not None:
+                oid = sha(event[field]["oid"])
+                if oid not in candidates:
+                    candidates.append(oid)
+    for commit in candidates:
+        if commit != pr["head"]["sha"]:
+            if any(
+                e["beforeCommit"] is not None and sha(e["beforeCommit"]["oid"]) == commit
+                and timestamp(e["createdAt"]) <= ready_at
+                for e in force_pushes
+            ):
+                continue
+            later = commits[commits.index(commit) + 1:] if commit in commits else [pr["head"]["sha"]]
+            if any(commit_existed_before(api, pr["number"], other, ready_at) for other in later):
+                continue
+        if ci_ok_passes(api, pr["number"], commit, ready_at) and greptile_passes(commit, reviews, comments, ready_at):
+            return True
+    return False
+
+
+def missing_requirements(api, pr, ready_at=None, force_pushes=()):
     pr_number = pr["number"]
-    ci_issue = missing_ci_requirement(api, pr)
+    workflow_issue = workflow_safety_issue(api, pr)
+    ci_issue = workflow_issue or (None if ci_ok_passes(api, pr_number, pr["head"]["sha"]) else "CI ci-ok")
     reviews = list(api.pages(f"/pulls/{pr_number}/reviews"))
     comments = list(api.pages(f"/issues/{pr_number}/comments"))
-    unresolved = sum(
-        not typed(thread["isResolved"], bool)
-        for thread in api.pr_nodes(pr, "reviewThreads", THREADS)
-    )
+    threads = list(api.pr_nodes(pr, "reviewThreads", THREADS))
+    unresolved = sum(not typed(thread["isResolved"], bool) for thread in threads)
     missing = []
     if ci_issue:
         missing.append(ci_issue)
@@ -175,6 +181,9 @@ def missing_requirements(api, pr):
         missing.append("Greptile 5/5")
     if unresolved:
         missing.append("unresolved review threads")
+    if missing and ready_at is not None and workflow_issue is None:
+        if passed_at_ready(api, pr, ready_at, reviews, comments, threads, force_pushes):
+            return []
     return missing
 
 
@@ -202,13 +211,13 @@ def ci_workflow_reports(api, pr, heads, created):
             yield at
 
 
-def draft_clock(api, pr, deadline):
+def draft_clock(api, pr, deadline, force_pushes):
     pr_number = pr["number"]
     head = pr["head"]["sha"]
     created = timestamp(pr["created_at"])
     heads = {head}
     heads.update(sha(node["commit"]["oid"]) for node in api.pr_nodes(pr, "commits", COMMITS))
-    for event in api.pr_nodes(pr, "timelineItems", FORCE_PUSHES):
+    for event in force_pushes:
         for field in ("beforeCommit", "afterCommit"):
             if event[field] is not None:
                 heads.add(sha(event[field]["oid"]))
@@ -273,29 +282,38 @@ def close(api, pr, reason):
     print(f"Closed PR #{pr_number} under CONTRIBUTING.md")
 
 
-def reason_to_close(api, pr, action, now):
-    pr_number = pr["number"]
-    if action in {"opened", "reopened", "sweep"}:
-        handle = author(pr)
-        numbers = {number(p["number"]) for p in api.pages("/pulls?state=open") if author(p) == handle}
-        excess = sorted(numbers)[MAX_OPEN_PRS:]
-        if excess and (action == "reopened" or pr_number in excess):
-            return (f"{MAX_OPEN_PRS} open PRs per person. "
-                    "Open a new draft PR after one of your other PRs merges or closes.")
+def last_opened_at(api, item):
+    created = timestamp(item["created_at"])
+    _, reopened, _ = timeline_info(api, item)
+    return max([created, *reopened])
+
+
+def cap_excess_numbers(api, handle):
+    same_author = [p for p in api.pages("/pulls?state=open") if author(p) == handle]
+    if len(same_author) <= MAX_OPEN_PRS:
+        return set()
+    ordered = sorted(same_author, key=lambda p: (last_opened_at(api, p), number(p["number"])))
+    return {number(p["number"]) for p in ordered[MAX_OPEN_PRS:]}
+
+
+def reason_to_close(api, pr, now):
+    if pr["number"] in cap_excess_numbers(api, author(pr)):
+        return (f"{MAX_OPEN_PRS} open PRs per person. "
+                "Open a new draft PR after one of your other PRs merges or closes.")
     is_draft = typed(pr["draft"], bool)
-    if action != "sweep" and is_draft:
-        return None
-    if action == "sweep":
-        if is_draft:
-            deadline = now - timedelta(hours=DRAFT_HOURS)
-            start = draft_clock(api, pr, deadline)
-            if start is None or start > deadline:
-                return None
-        else:
-            created = timestamp(pr["created_at"])
-            if created is None or created < READY_SWEEP_SINCE:
-                return None
-    missing = missing_requirements(api, pr)
+    ready_events, _, force_pushes = timeline_info(api, pr)
+    if is_draft:
+        deadline = now - timedelta(hours=DRAFT_HOURS)
+        start = draft_clock(api, pr, deadline, force_pushes)
+        if start is None or start > deadline:
+            return None
+        missing = missing_requirements(api, pr)
+    else:
+        created = timestamp(pr["created_at"])
+        ready_at = max(ready_events) if ready_events else created
+        if ready_at < READY_SWEEP_SINCE:
+            return None
+        missing = missing_requirements(api, pr, max(ready_events) if ready_events else None, force_pushes)
     if not missing:
         return None
     rule = (f"{DRAFT_HOURS}-hour draft window expired." if is_draft
@@ -307,21 +325,15 @@ API_ERRORS = (OSError, ValueError, KeyError, TypeError, AttributeError)
 
 
 def run(api, event, payload, now):
-    # Sample input: {"action":"ready_for_review","number":580} from GITHUB_EVENT_PATH.
+    # Sample input: {} from GITHUB_EVENT_PATH on schedule or workflow_dispatch.
+    del payload
     try:
-        if event == "pull_request_target":
-            action = payload["action"]
-            if action not in {"opened", "reopened", "ready_for_review"}:
-                return 0
-            candidates = [number(payload["number"])]
-        elif event in {"schedule", "workflow_dispatch"}:
-            action = "sweep"
-            candidates = sorted(
-                number(pr["number"]) for pr in api.pages("/pulls?state=open")
-                if not exempt(pr, api.owner)
-            )
-        else:
+        if event not in {"schedule", "workflow_dispatch"}:
             raise ValueError("unexpected workflow event")
+        candidates = sorted(
+            number(pr["number"]) for pr in api.pages("/pulls?state=open")
+            if not exempt(pr, api.owner)
+        )
     except API_ERRORS as error:
         print(f"Cannot enumerate PRs: {error!a}", file=sys.stderr)
         return 1
@@ -332,7 +344,7 @@ def run(api, event, payload, now):
             pr = api.pull(pr_number)
             if pr["state"] != "open" or exempt(pr, api.owner):
                 continue
-            reason = reason_to_close(api, pr, action, now)
+            reason = reason_to_close(api, pr, now)
             if reason:
                 close(api, pr, reason)
         except API_ERRORS as error:

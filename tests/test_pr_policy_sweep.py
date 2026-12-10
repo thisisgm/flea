@@ -1,73 +1,56 @@
-from copy import deepcopy
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+from io import StringIO
 from pathlib import Path
 import unittest
+from unittest.mock import patch
 
-from tests.pr_policy_fixture import HEAD, Fixture, pull
+from tests.pr_policy_fixture import (
+    HEAD, OLD, NOW, REPORT, Fixture, check, pull, ready_event, reopened_event, review, thread, workflow_run,
+)
 
 
-POST_CUTOFF = datetime(2026, 12, 10, 1, 0, tzinfo=timezone.utc).isoformat()
-PRE_CUTOFF = datetime(2026, 12, 9, 21, 14, 25, tzinfo=timezone.utc).isoformat()
+POST_CUTOFF = datetime(2026, 12, 10, 1, 0, tzinfo=timezone.utc)
+PRE_CUTOFF = datetime(2026, 12, 9, 21, 14, 25, tzinfo=timezone.utc)
 WORKFLOW = Path(__file__).resolve().parents[1] / ".github" / "workflows" / "pr-policy.yml"
 
 
-def serve_all_open(fixture):
-    base = fixture.request
-    by_number = {item["number"]: item for item in fixture.open}
-
-    def request(path, method="GET", data=None):
-        rel = path.removeprefix("/repos/owner/flea").split("?")[0]
-        if method == "GET" and rel == "/pulls":
-            return deepcopy([p for p in fixture.open if p["state"] == "open"]), {}
-        if method == "GET" and rel.startswith("/pulls/"):
-            parts = rel.split("/")
-            pr_num = int(parts[2])
-            if pr_num in by_number and pr_num != fixture.pr["number"]:
-                if len(parts) == 3:
-                    return deepcopy(by_number[pr_num]), {}
-                if parts[3] in {"reviews", "comments"}:
-                    return [], {}
-                if parts[3] == "files":
-                    return [{"filename": "README.md"}], {}
-        if method == "GET" and rel.startswith("/issues/") and rel.endswith("/comments"):
-            pr_num = int(rel.split("/")[2])
-            if pr_num in by_number and pr_num != fixture.pr["number"]:
-                return [], {}
-        if method == "PATCH" and rel.startswith("/pulls/"):
-            pr_num = int(rel.split("/")[2])
-            if pr_num in by_number and pr_num != fixture.pr["number"]:
-                fixture.writes.append((method, path, data))
-                by_number[pr_num]["state"] = "closed"
-                return deepcopy(by_number[pr_num]), {}
-        if method == "POST" and rel.startswith("/issues/") and rel.endswith("/comments"):
-            pr_num = int(rel.split("/")[2])
-            if pr_num in by_number and pr_num != fixture.pr["number"]:
-                fixture.writes.append((method, path, data))
-                return {"id": 100 + pr_num}, {}
-        return base(path, method, data)
-
-    fixture.request = request
-
-
 class SweepPolicyTests(unittest.TestCase):
-    def test_owner_unlimited_open_prs_exempt_in_sweep(self):
+    def test_owner_login_alone_exempt_in_sweep(self):
         fixture = Fixture(draft=False, number=10)
         fixture.pr.update(
             user={"login": "owner", "type": "User"},
-            author_association="OWNER",
-            created_at=POST_CUTOFF,
+            author_association="NONE",
+            created_at=POST_CUTOFF.isoformat(),
         )
         fixture.open = [fixture.pr] + [
             dict(
-                pull(n, draft=n % 2 == 0, login="owner"),
-                author_association="OWNER",
-                created_at=POST_CUTOFF,
+                pull(n, draft=n % 2 == 0, login="owner", created_at=POST_CUTOFF.isoformat()),
+                author_association="NONE",
             )
             for n in (11, 12, 13, 14)
         ]
-        fixture.checks[HEAD] = []
+        fixture.checks.clear()
         fixture.reviews = []
-        self.assertEqual(fixture.run(None), 0)
+        self.assertEqual(fixture.run(), 0)
+        self.assertEqual(fixture.writes, [])
+
+    def test_owner_association_alone_exempt_in_sweep(self):
+        fixture = Fixture(draft=False, number=10)
+        fixture.pr.update(
+            user={"login": "someone", "type": "User"},
+            author_association="OWNER",
+            created_at=POST_CUTOFF.isoformat(),
+        )
+        fixture.open = [fixture.pr] + [
+            dict(
+                pull(n, draft=n % 2 == 0, login="someone", created_at=POST_CUTOFF.isoformat()),
+                author_association="OWNER",
+            )
+            for n in (11, 12, 13, 14)
+        ]
+        fixture.checks.clear()
+        fixture.reviews = []
+        self.assertEqual(fixture.run(), 0)
         self.assertEqual(fixture.writes, [])
 
     def test_sweep_enforces_three_pr_cap_for_non_exempt_contributor(self):
@@ -78,21 +61,36 @@ class SweepPolicyTests(unittest.TestCase):
             pull(3, draft=True),
             fixture.pr,
         ]
-        fixture.checks[HEAD] = []
-        fixture.reviews = []
-        serve_all_open(fixture)
-        self.assertEqual(fixture.run(None), 0)
+        self.assertEqual(fixture.run(), 0)
         self.assertEqual(len(fixture.writes), 2, fixture.writes)
         comment, close = fixture.writes
         self.assertEqual(comment[:2], ("POST", "/repos/owner/flea/issues/4/comments"))
         self.assertIn("3 open PRs per person", comment[2]["body"])
         self.assertEqual(close, ("PATCH", "/repos/owner/flea/pulls/4", {"state": "closed"}))
 
+    def test_sweep_closes_reopened_old_pr_instead_of_newer_open_pr(self):
+        fixture = Fixture(draft=True, number=10)
+        fixture.pr["created_at"] = PRE_CUTOFF.isoformat()
+        fixture.open = [
+            fixture.pr,
+            pull(50, draft=True, created_at=(POST_CUTOFF + timedelta(hours=1)).isoformat()),
+            pull(51, draft=True, created_at=(POST_CUTOFF + timedelta(hours=2)).isoformat()),
+            pull(52, draft=True, created_at=(POST_CUTOFF + timedelta(hours=3)).isoformat()),
+        ]
+        fixture.timeline_by_pr[10] = [reopened_event(POST_CUTOFF + timedelta(hours=5))]
+        self.assertEqual(fixture.run(), 0)
+        self.assertEqual(len(fixture.writes), 2, fixture.writes)
+        comment, close = fixture.writes
+        self.assertEqual(comment[:2], ("POST", "/repos/owner/flea/issues/10/comments"))
+        self.assertIn("3 open PRs per person", comment[2]["body"])
+        self.assertEqual(close, ("PATCH", "/repos/owner/flea/pulls/10", {"state": "closed"}))
+        self.assertEqual([p["number"] for p in fixture.open if p["state"] == "open"], [50, 51, 52])
+
     def test_sweep_closes_post_cutoff_ready_pr_missing_requirements(self):
         fixture = Fixture(draft=False, number=4)
-        fixture.pr["created_at"] = POST_CUTOFF
+        fixture.pr["created_at"] = POST_CUTOFF.isoformat()
         fixture.reviews = []
-        self.assertEqual(fixture.run(None), 0)
+        self.assertEqual(fixture.run(), 0)
         self.assertEqual(len(fixture.writes), 2, fixture.writes)
         comment, close = fixture.writes
         self.assertIn("Draft PR first", comment[2]["body"])
@@ -101,16 +99,81 @@ class SweepPolicyTests(unittest.TestCase):
 
     def test_sweep_grandfathers_pre_cutoff_ready_pr(self):
         fixture = Fixture(draft=False, number=4)
-        fixture.pr["created_at"] = PRE_CUTOFF
+        fixture.pr["created_at"] = PRE_CUTOFF.isoformat()
         fixture.checks[HEAD] = []
         fixture.reviews = []
-        self.assertEqual(fixture.run(None), 0)
+        self.assertEqual(fixture.run(), 0)
         self.assertEqual(fixture.writes, [])
+
+    def test_sweep_closes_pre_cutoff_draft_marked_ready_after_cutoff(self):
+        fixture = Fixture(draft=False, number=4)
+        fixture.pr["created_at"] = PRE_CUTOFF.isoformat()
+        fixture.timeline = [ready_event(POST_CUTOFF)]
+        fixture.checks[HEAD] = []
+        fixture.reviews = []
+        self.assertEqual(fixture.run(), 0)
+        self.assertEqual(len(fixture.writes), 2, fixture.writes)
+        self.assertEqual(fixture.writes[1], ("PATCH", "/repos/owner/flea/pulls/4", {"state": "closed"}))
 
     def test_sweep_keeps_post_cutoff_ready_pr_meeting_bar(self):
         fixture = Fixture(draft=False, number=4)
-        fixture.pr["created_at"] = POST_CUTOFF
-        self.assertEqual(fixture.run(None), 0)
+        fixture.pr["created_at"] = POST_CUTOFF.isoformat()
+        self.assertEqual(fixture.run(), 0)
+        self.assertEqual(fixture.writes, [])
+
+    def test_sweep_keeps_compliant_ready_pr_after_human_opens_thread(self):
+        ready_at = REPORT + timedelta(minutes=5)
+        fixture = Fixture(draft=False, number=4)
+        fixture.timeline = [ready_event(ready_at)]
+        fixture.threads = [thread(True, REPORT), thread(False, ready_at + timedelta(minutes=30))]
+        self.assertEqual(fixture.run(), 0)
+        self.assertEqual(fixture.writes, [])
+
+    def test_sweep_keeps_compliant_ready_pr_during_followup_push_ci(self):
+        ready_at = REPORT + timedelta(minutes=5)
+        push_at = ready_at + timedelta(minutes=30)
+        fixture = Fixture(draft=False, number=4)
+        fixture.timeline = [ready_event(ready_at)]
+        fixture.commits = [OLD, HEAD]
+        fixture.checks = {
+            OLD: [check(at=REPORT, sha=OLD)],
+            HEAD: [dict(check(at=push_at, sha=HEAD), status="in_progress", conclusion=None)],
+        }
+        fixture.workflows = [
+            workflow_run(head_sha=OLD, created_at=REPORT.isoformat(), updated_at=REPORT.isoformat()),
+            workflow_run(head_sha=HEAD, status="in_progress", conclusion=None,
+                         created_at=push_at.isoformat(), updated_at=push_at.isoformat()),
+        ]
+        fixture.reviews = [review(at=REPORT, commit_id=OLD)]
+        self.assertEqual(fixture.run(), 0)
+        self.assertEqual(fixture.writes, [])
+
+    def test_sweep_closes_draft_broken_after_passing_commit_before_ready(self):
+        broken_at = REPORT + timedelta(minutes=10)
+        ready_at = REPORT + timedelta(minutes=20)
+        fixture = Fixture(draft=False, number=4)
+        fixture.timeline = [ready_event(ready_at)]
+        fixture.commits = [OLD, HEAD]
+        fixture.checks = {
+            OLD: [check(at=REPORT, sha=OLD)],
+            HEAD: [check(at=broken_at, conclusion="failure", sha=HEAD)],
+        }
+        fixture.workflows = [
+            workflow_run(head_sha=OLD, created_at=REPORT.isoformat(), updated_at=REPORT.isoformat()),
+            workflow_run(head_sha=HEAD, conclusion="failure",
+                         created_at=broken_at.isoformat(), updated_at=broken_at.isoformat()),
+        ]
+        fixture.reviews = [review(at=REPORT, commit_id=OLD)]
+        self.assertEqual(fixture.run(), 0)
+        self.assertEqual(len(fixture.writes), 2, fixture.writes)
+        self.assertEqual(fixture.writes[1], ("PATCH", "/repos/owner/flea/pulls/4", {"state": "closed"}))
+
+    def test_pull_request_target_event_rejected(self):
+        fixture = Fixture(draft=False, number=4)
+        fixture.reviews = []
+        with patch("sys.stderr", new_callable=StringIO) as stderr:
+            self.assertEqual(fixture.run("pull_request_target", {"action": "opened", "number": 4}), 1)
+        self.assertIn("unexpected workflow event", stderr.getvalue())
         self.assertEqual(fixture.writes, [])
 
     def test_workflow_uses_schedule_without_pull_request_target(self):
