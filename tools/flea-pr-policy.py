@@ -17,6 +17,7 @@ GREPTILE_SCORE = re.compile(
 )
 MAX_OPEN_PRS = 3
 DRAFT_HOURS = 24
+READY_SWEEP_SINCE = datetime(2026, 12, 10, 0, 0, tzinfo=timezone.utc)
 POLICY = "Policy notice under [CONTRIBUTING.md](https://github.com/thisisgm/flea/blob/main/CONTRIBUTING.md): "
 EXEMPT = {"OWNER", "MEMBER", "COLLABORATOR"}
 ASSOCIATIONS = EXEMPT | {"CONTRIBUTOR", "FIRST_TIMER", "FIRST_TIME_CONTRIBUTOR", "NONE", "MANNEQUIN"}
@@ -274,25 +275,30 @@ def close(api, pr, reason):
 
 def reason_to_close(api, pr, action, now):
     pr_number = pr["number"]
-    if action in {"opened", "reopened"}:
+    if action in {"opened", "reopened", "sweep"}:
         handle = author(pr)
         numbers = {number(p["number"]) for p in api.pages("/pulls?state=open") if author(p) == handle}
         excess = sorted(numbers)[MAX_OPEN_PRS:]
         if excess and (action == "reopened" or pr_number in excess):
             return (f"{MAX_OPEN_PRS} open PRs per person. "
                     "Open a new draft PR after one of your other PRs merges or closes.")
-    if pr["draft"] != (action == "sweep"):
+    is_draft = typed(pr["draft"], bool)
+    if action != "sweep" and is_draft:
         return None
-
     if action == "sweep":
-        deadline = now - timedelta(hours=DRAFT_HOURS)
-        start = draft_clock(api, pr, deadline)
-        if start is None or start > deadline:
-            return None
+        if is_draft:
+            deadline = now - timedelta(hours=DRAFT_HOURS)
+            start = draft_clock(api, pr, deadline)
+            if start is None or start > deadline:
+                return None
+        else:
+            created = timestamp(pr["created_at"])
+            if created is None or created < READY_SWEEP_SINCE:
+                return None
     missing = missing_requirements(api, pr)
     if not missing:
         return None
-    rule = (f"{DRAFT_HOURS}-hour draft window expired." if action == "sweep"
+    rule = (f"{DRAFT_HOURS}-hour draft window expired." if is_draft
             else "Open as a Draft PR first and meet the review requirements before marking Ready.")
     return rule + " Outstanding: " + ", ".join(missing) + "."
 
@@ -310,10 +316,10 @@ def run(api, event, payload, now):
             candidates = [number(payload["number"])]
         elif event in {"schedule", "workflow_dispatch"}:
             action = "sweep"
-            candidates = [
+            candidates = sorted(
                 number(pr["number"]) for pr in api.pages("/pulls?state=open")
-                if typed(pr["draft"], bool) and not exempt(pr, api.owner)
-            ]
+                if not exempt(pr, api.owner)
+            )
         else:
             raise ValueError("unexpected workflow event")
     except API_ERRORS as error:
