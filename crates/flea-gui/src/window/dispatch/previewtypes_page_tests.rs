@@ -234,7 +234,6 @@ fn tall_page<'a>(
 
 #[gpui::test]
 fn f_and_b_page_a_rendered_html_page_by_its_viewport_height(cx: &mut TestAppContext) {
-    cx.executor().allow_parking();
     let root = Root::new("pagehtml");
     let (shell, cx) = tall_page(cx, &root);
     let view = html(&shell, cx);
@@ -264,7 +263,6 @@ fn f_and_b_page_a_rendered_html_page_by_its_viewport_height(cx: &mut TestAppCont
 
 #[gpui::test]
 fn f_and_b_page_html_source_by_its_viewport_height(cx: &mut TestAppContext) {
-    cx.executor().allow_parking();
     let root = Root::new("pagesource");
     let (shell, cx) = tall_page(cx, &root);
     let view = html(&shell, cx);

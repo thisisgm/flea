@@ -241,7 +241,6 @@ fn vf_frames_preview_column(cx: &mut TestAppContext) {
         previewtypes_tests::{answer, ask, field, file, local, meta, open, pump},
         test_shell::land,
     };
-    cx.executor().allow_parking();
     let (shell, cx) = open(cx, "/files");
     let theme = frame_gate::theme();
     cx.update(|window, cx| {
