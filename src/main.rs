@@ -130,7 +130,7 @@ fn main() {
 
     // A bare version query needs no display or path parsing.
     if args.len() == 2 && matches!(args[1].as_str(), "--version" | "-V") {
-        println!("{}", env!("CARGO_PKG_VERSION"));
+        println!("{}", flea::build_info::version());
         exit(0);
     }
     // Anywhere in argv, because this mode is read before the others and must refuse rather than win over one.
