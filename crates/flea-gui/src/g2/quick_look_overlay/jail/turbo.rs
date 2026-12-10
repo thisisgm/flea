@@ -77,7 +77,7 @@ fn turbo() -> Result<Turbo, String> {
         .clone()
 }
 
-/// Loads the library before the worker answers READY, so no child pays for the load.
+/// Loads the library in the worker before the first raster decode forks.
 pub fn warm() -> bool {
     turbo().is_ok()
 }

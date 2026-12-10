@@ -169,3 +169,44 @@ fn pb_rest_rest_builds_the_closed_quick_look_card_before_space(cx: &mut TestAppC
     });
     shell.update(cx, |shell, _| shell.stop_for_app_quit());
 }
+
+#[gpui::test]
+fn pb_rest_only_a_rested_image_cursor_warms_the_worker(cx: &mut TestAppContext) {
+    use crate::g2::quick_look_overlay::jail;
+
+    let before = jail::warm_calls();
+    let (shell, cx) = open_root(cx, "default");
+    land(
+        &shell,
+        cx,
+        "/files",
+        vec![
+            super::preview_tests::file("one.jpg", "image-x-generic"),
+            super::preview_tests::file("two.jpg", "image-x-generic"),
+            super::preview_tests::file("z.txt", "text-plain"),
+        ],
+        1,
+    );
+    let rest = std::time::Duration::from_millis;
+    cx.executor().advance_clock(rest(2000));
+    cx.run_until_parked();
+    assert_eq!(jail::warm_calls(), before, "untouched image");
+
+    cx.simulate_keystrokes("down");
+    super::preview_tests::draw(cx);
+    cx.executor().advance_clock(rest(999));
+    assert_eq!(jail::warm_calls(), before, "image before the rest deadline");
+
+    cx.simulate_keystrokes("down");
+    super::preview_tests::draw(cx);
+    cx.executor().advance_clock(rest(1000));
+    cx.run_until_parked();
+    assert_eq!(jail::warm_calls(), before, "swept image and rested text");
+
+    cx.simulate_keystrokes("up");
+    super::preview_tests::draw(cx);
+    cx.executor().advance_clock(rest(1000));
+    cx.run_until_parked();
+    assert_eq!(jail::warm_calls(), before + 1, "rested image");
+    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+}

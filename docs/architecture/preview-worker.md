@@ -2,21 +2,21 @@
 
 **The window decodes no picture the user opened.** Every picture Quick Look and the preview pane
 draw from a file goes to `flea-gui --preview-worker`
-(`crates/flea-gui/src/g2/quick_look_overlay/jail/`), a copy of the GUI binary run inside bubblewrap. It loads every
-decoder once, then forks one confined child per picture, the way the thumbnail worker does for
+(`crates/flea-gui/src/g2/quick_look_overlay/jail/`), a copy of the GUI binary run inside bubblewrap. It loads decoders on demand
+and forks one confined child per picture, the way the thumbnail worker does for
 videos. The window links no decoder library and loads none for a preview, which `crates/flea-gui/tests/e2e_gui/g2_pv1_jail.rs`
 checks against the binary's `DT_NEEDED` list and its own `/proc/self/maps` before and after every kind decodes. The one
 decoder in the window's maps is libpng16, which libfontconfig's libfreetype links for colour glyphs; no previewed
 file reaches it.
 
-**One worker per window, started on demand.** The first picture, or a timer one second after the
-first frame, starts it under the same bwrap words as the other GUI helpers (`media_preview::sandbox::jail`),
-with the executable bound read-only at `/flea-preview` and nothing else of the user's. Right after
-`READY` it loads the decoders in the worker itself (libturbojpeg, libheif, and the font database
-SVG text needs), one per pass of its serve loop with no request waiting and no child running (`forkjail::serve_idle`), then returns the
-warm-up's freed memory with `malloc_trim`, so every child starts with them. A request that arrives
-meanwhile waits for one step at most, and its job first loads the one decoder it needs, since the
-confined child could not load it. bwrap's `--die-with-parent` is
+**One worker per window, started on demand.** Resting the cursor on an image row for one second
+after moving it starts the worker in the background. The first picture starts it directly if
+needed. An untouched window or a rest on a non-image row leaves it stopped. The worker uses the
+same bwrap words as the other GUI helpers (`media_preview::sandbox::jail`), with the executable
+bound read-only at `/flea-preview` and nothing else of the user's. After `READY` it waits for jobs.
+The first raster, HEIF, or SVG request loads libturbojpeg, libheif, or the SVG font database,
+respectively, in the worker. It returns freed warm-up heap pages with `malloc_trim` once per
+group before forking the confined child, which inherits what it needs. bwrap's `--die-with-parent` is
 `PR_SET_PDEATHSIG`, which fires when the starting thread ends, so every worker is started from one
 thread (`flea-preview-owner`) that lives as long as the window. A worker that dies is started again
 on the next picture; three deaths within a minute stop the restarts for the session.

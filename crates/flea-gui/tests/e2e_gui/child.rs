@@ -16,6 +16,10 @@ pub(super) fn run_child(name: &str, configure: impl FnOnce(&mut Command)) -> Res
     let exe = std::env::current_exe().expect("test binary path");
     let mut command = Command::new(exe);
     configure(&mut command);
+    run_child_command(name, command)
+}
+
+pub(super) fn run_child_command(name: &str, mut command: Command) -> Result<(), String> {
     let mut child = command
         .args([
             "--exact",

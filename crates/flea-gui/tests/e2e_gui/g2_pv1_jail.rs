@@ -7,6 +7,8 @@ use std::time::{Duration, Instant};
 
 #[path = "g2_pv1_jail/elf.rs"]
 mod elf;
+#[path = "g2_pv1_jail/lazy.rs"]
+mod lazy;
 #[path = "g2_pv1_jail/sandbox.rs"]
 pub(super) mod sandbox;
 
