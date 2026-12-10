@@ -1,4 +1,5 @@
 use super::*;
+use crate::backend::searchnames::GROUP_NAMES;
 use crate::backend::searchprior::alloc_tests::count_allocations;
 use crate::backend::testdir::TestDir;
 use std::path::Path;
@@ -73,9 +74,12 @@ fn tokens_match_exhaustive_path_scoring_after_live_patch() {
 
 #[test]
 fn token_live_chunk_scores_only_its_rows_without_index_tables() {
+    // Mirrors score_walk's 8,192-row lock chunk against a 64-name group tail.
+    const LIVE_WALK_ROWS: u32 = 8192;
+    const CHUNK_ROWS: u32 = GROUP_NAMES as u32;
     let mut index = Index::new();
     assert!(index.push("editor_render_elsewhere.rs", false));
-    for id in 1..(8192 + 64) {
+    for id in 1..(LIVE_WALK_ROWS + CHUNK_ROWS) {
         assert!(index.push(format!("static-{id}"), false));
     }
     let hit = index.len() as u32;
@@ -84,7 +88,7 @@ fn token_live_chunk_scores_only_its_rows_without_index_tables() {
 
     let matcher = Matcher::new("editor render");
     let tokens = &matcher.tokens;
-    let rejected: Vec<_> = (8192..hit).collect();
+    let rejected: Vec<_> = (LIVE_WALK_ROWS..hit).collect();
     let (hits, allocations) =
         count_allocations(|| tokens.score(&matcher, &index, Rows::Subset(&rejected), 1));
     assert!(hits.is_empty());
@@ -93,7 +97,7 @@ fn token_live_chunk_scores_only_its_rows_without_index_tables() {
         "only the per-term reach scratch is allocated"
     );
 
-    let chunk: Vec<_> = (hit - 63..=hit).collect();
+    let chunk: Vec<_> = (hit + 1 - CHUNK_ROWS..=hit).collect();
     let expected: Vec<_> = tokens
         .score(&matcher, &index, Rows::All(index.len()), 1)
         .into_iter()
