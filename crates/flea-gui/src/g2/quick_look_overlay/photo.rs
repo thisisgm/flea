@@ -19,7 +19,7 @@ pub(super) fn decode(
     current: &dyn Fn() -> bool,
 ) -> Result<Arc<RenderImage>, ()> {
     let file = regfile::open_regular(path).ok_or(())?;
-    let image = decode_file(file, target, current);
+    let image = decode_file(file.into_inner(), target, current);
     if image.is_ok() {
         crate::preview_quality::reuse::decoded(path);
     }
@@ -78,7 +78,7 @@ pub(crate) fn decode_sharp(
         return Err(());
     }
     let file = regfile::open_regular(path).ok_or(())?;
-    let image = sharp_file(file, target, current);
+    let image = sharp_file(file.into_inner(), target, current);
     if image.is_ok() {
         crate::preview_quality::reuse::decoded(path);
     }

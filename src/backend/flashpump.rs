@@ -67,10 +67,16 @@ fn read_loop(mut source: Box<dyn Read + Send>, free: Receiver<Aligned>, full: Se
 
 // One filled buffer to the drive; a stream past the drive's end stops before the first byte over.
 fn place(job: &Job, bytes: &[u8], offset: u64) -> Result<(), Fail> {
-    if offset + bytes.len() as u64 > job.drive_bytes {
+    if offset + bytes.len() as u64 > job.drive_bytes() {
         return Err(Fail::NoSpace);
     }
-    write_at(job.dest, bytes, offset).map_err(|e| if no_space(&e) { Fail::NoSpace } else { Fail::Io(format!("{e} at offset {offset}")) })
+    write_at(job.dest(), bytes, offset).map_err(|e| {
+        if no_space(&e) {
+            Fail::NoSpace
+        } else {
+            Fail::Io(format!("{e} at offset {offset}"))
+        }
+    })
 }
 
 // Runs the pipeline to its end; a failure leaves the reader behind, so a read hung on a dead mount never holds the answer.

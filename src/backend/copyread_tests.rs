@@ -40,15 +40,32 @@ impl Drop for Parked {
     }
 }
 
+fn open_source(path: &Path) -> crate::backend::regfile::RegularFile {
+    crate::backend::regfile::open_if_regular(path, 0).unwrap()
+}
+
 fn park(path: &Path) -> Parked {
     let (entered, started) = mpsc::channel();
     let (release, held) = mpsc::channel();
     let (exited, done) = mpsc::channel();
-    test_reader(HeldRead { entered, release: held, exited });
-    let mut reader = Reader::new(File::open(path).unwrap(), CHUNK as u64, Some(FUSE_MAGIC)).unwrap();
-    let parked = Parked { release: Some(release), exited: done };
-    assert!(matches!(&reader.source, Source::Pending(_)), "a free slot starts a worker");
-    assert_eq!(reader.read(&AtomicBool::new(true)).unwrap_err().kind(), io::ErrorKind::Interrupted);
+    test_reader(HeldRead {
+        entered,
+        release: held,
+        exited,
+    });
+    let mut reader = Reader::new(open_source(path), CHUNK as u64, Some(FUSE_MAGIC)).unwrap();
+    let parked = Parked {
+        release: Some(release),
+        exited: done,
+    };
+    assert!(
+        matches!(&reader.source, Source::Pending(_)),
+        "a free slot starts a worker"
+    );
+    assert_eq!(
+        reader.read(&AtomicBool::new(true)).unwrap_err().kind(),
+        io::ErrorKind::Interrupted
+    );
     drop(reader);
     started.recv_timeout(TEST_BOUND).expect("the cancelled source read remains parked");
     parked
@@ -60,7 +77,7 @@ fn four_parked_reads_fall_back_to_direct_and_releasing_one_reuses_its_slot() {
     let d = TestDir::new("copyreadcap");
     let path = d.file("source", "body");
     let mut parked: Vec<_> = (0..PARKED_READERS).map(|_| park(&path)).collect();
-    let mut overflow = Reader::new(File::open(&path).unwrap(), 4, Some(FUSE_MAGIC)).unwrap();
+    let mut overflow = Reader::new(open_source(&path), 4, Some(FUSE_MAGIC)).unwrap();
     assert!(matches!(&overflow.source, Source::File(_)), "four stalled reads must cap worker retention; the next FUSE source reads directly");
     let cancel = AtomicBool::new(false);
     assert_eq!(overflow.read(&cancel).unwrap(), 4);
@@ -69,7 +86,7 @@ fn four_parked_reads_fall_back_to_direct_and_releasing_one_reuses_its_slot() {
     drop(parked.pop().unwrap());
     let started = Instant::now();
     loop {
-        let next = Reader::new(File::open(&path).unwrap(), 4, Some(FUSE_MAGIC)).unwrap();
+        let next = Reader::new(open_source(&path), 4, Some(FUSE_MAGIC)).unwrap();
         if matches!(&next.source, Source::Pending(_)) {
             break;
         }
@@ -86,7 +103,7 @@ fn only_fuse_sources_take_the_read_worker() {
     let d = TestDir::new("copyreadclass");
     let src = d.file("source", "body");
     for magic in [None, Some(0xEF53), Some(0x01021994), Some(FUSE_MAGIC)] {
-        let file = File::open(&src).unwrap();
+        let file = open_source(&src);
         let mut reader = Reader::new(file, 4, magic).unwrap();
         assert_eq!(matches!(&reader.source, Source::Pending(_)), magic == Some(FUSE_MAGIC));
         let cancel = AtomicBool::new(false);
@@ -102,12 +119,12 @@ fn a_failed_spawn_releases_its_slot_and_reads_the_original_source_directly() {
     let d = TestDir::new("copyreadspawnfail");
     let path = d.file("source", "body");
     TEST_SPAWN_FAILURE.with(|slot| slot.set(true));
-    let mut reader = Reader::new(File::open(&path).unwrap(), 4, Some(FUSE_MAGIC)).unwrap();
+    let mut reader = Reader::new(open_source(&path), 4, Some(FUSE_MAGIC)).unwrap();
     assert!(matches!(&reader.source, Source::File(_)), "a failed spawn falls back instead of failing the copy");
     assert_eq!(LIVE_READ_WORKERS.load(Ordering::Relaxed), 0, "a failed spawn returns its reservation");
     assert_eq!(reader.read(&AtomicBool::new(false)).unwrap(), 4);
     assert_eq!(&reader.buffer[..4], b"body", "the original source descriptor survives the failed spawn");
-    let next = Reader::new(File::open(&path).unwrap(), 4, Some(FUSE_MAGIC)).unwrap();
+    let next = Reader::new(open_source(&path), 4, Some(FUSE_MAGIC)).unwrap();
     assert!(matches!(&next.source, Source::Pending(_)), "a later spawn can claim the released slot");
     drop(next);
     wait_for_workers();
@@ -128,7 +145,7 @@ fn a_panicking_source_releases_its_worker_slot() {
     let path = d.file("source", "body");
     crate::backend::quietpanic::quiet();
     test_reader(PanickingRead);
-    let mut reader = Reader::new(File::open(path).unwrap(), 4, Some(FUSE_MAGIC)).unwrap();
+    let mut reader = Reader::new(open_source(&path), 4, Some(FUSE_MAGIC)).unwrap();
     assert_eq!(reader.read(&AtomicBool::new(false)).unwrap_err().kind(), io::ErrorKind::BrokenPipe);
     drop(reader);
     wait_for_workers();
@@ -160,11 +177,11 @@ fn a_source_stalled_in_close_keeps_its_worker_slot() {
     let (exited, done) = mpsc::channel();
     test_reader(HeldClose(HeldRead { entered, release: held, exited }));
     let close = Parked { release: Some(release), exited: done };
-    let mut reader = Reader::new(File::open(&path).unwrap(), 4, Some(FUSE_MAGIC)).unwrap();
+    let mut reader = Reader::new(open_source(&path), 4, Some(FUSE_MAGIC)).unwrap();
     assert_eq!(reader.read(&AtomicBool::new(false)).unwrap(), 0);
     drop(reader);
     closing.recv_timeout(TEST_BOUND).expect("the source is held inside close");
-    let overflow = Reader::new(File::open(path).unwrap(), 4, Some(FUSE_MAGIC)).unwrap();
+    let overflow = Reader::new(open_source(&path), 4, Some(FUSE_MAGIC)).unwrap();
     assert!(matches!(&overflow.source, Source::File(_)), "source close must finish before its worker slot is returned");
     drop(close);
     drop(parked);

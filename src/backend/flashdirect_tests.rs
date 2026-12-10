@@ -34,7 +34,7 @@ fn b3_a_piped_flash_lands_whole_on_an_o_direct_target() {
     let dest = dir.direct_target("drive.img", DRIVE_BYTES);
     let cancel = AtomicBool::new(false);
     let image = dir.join("in.img");
-    let mut job = Job::new(&image, "gz", "", &dest, DRIVE_BYTES, &cancel);
+    let mut job = Job::for_test(&image, "gz", "", &dest, DRIVE_BYTES, &cancel);
     job.decompressor = Some(vec!["/bin/cat".to_string(), dir.join("in.img").to_string_lossy().to_string()]);
     let (table, written) = flash(&job).unwrap_or_else(|f| panic!("the piped flash failed: {f:?}"));
     assert_eq!((written, table), (RAGGED_BYTES as u64, digests(&body)));
@@ -49,7 +49,15 @@ fn b4_a_raw_image_with_a_ragged_tail_lands_on_an_o_direct_target() {
     let dest = dir.direct_target("drive.img", DRIVE_BYTES);
     let cancel = AtomicBool::new(false);
     let image = dir.join("in.img");
-    let (table, written) = flash(&Job::new(&image, "img", "", &dest, DRIVE_BYTES, &cancel)).unwrap_or_else(|f| panic!("the raw flash failed: {f:?}"));
+    let (table, written) = flash(&Job::for_test(
+        &image,
+        "img",
+        "",
+        &dest,
+        DRIVE_BYTES,
+        &cancel,
+    ))
+    .unwrap_or_else(|f| panic!("the raw flash failed: {f:?}"));
     assert_eq!((written, table), (RAGGED_BYTES as u64, digests(&body)));
     assert_eq!(&std::fs::read(dir.join("drive.img")).unwrap()[..RAGGED_BYTES], &body[..], "the tail landed");
 }

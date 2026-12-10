@@ -181,7 +181,7 @@ pub fn decode(
         .to_str()
         .map_or(std::borrow::Cow::Borrowed(path), flea::bytename::text_path);
     let file = super::regfile::open_regular(&exact).ok_or(RasterRefusal::Unreadable)?;
-    let key = answered(&file, target);
+    let key = answered(file.as_file(), target);
     // A final answer serves a Sharp request after its First, or a host-decoded repeat, as a copy so the two images stay apart.
     let from = match mode {
         Mode::First => None,
@@ -207,7 +207,7 @@ pub fn decode(
         }
     }
     let (mine, theirs) = fdpass::pair().map_err(|_| RasterRefusal::Unreadable)?;
-    send(&wire::request(mode, target), &file, &theirs)?;
+    send(&wire::request(mode, target), file.as_file(), &theirs)?;
     // The worker's child now holds the only other copies, so its end closing reads as end of file here.
     drop(theirs);
     drop(file);

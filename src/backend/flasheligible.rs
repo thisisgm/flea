@@ -1,6 +1,11 @@
 // Eligibility layers 1, 3 and 4: which drives may be flashed, from sysfs, mountinfo and swaps.
-use crate::backend::flash::{Drive, REFUSED_HOLDSIMAGE, REFUSED_MEMBER, REFUSED_READONLY, REFUSED_SMALL};
+use super::{flashdesc, flashhelper};
+use crate::backend::flash::{
+    Drive, REFUSED_HOLDSIMAGE, REFUSED_MEMBER, REFUSED_READONLY, REFUSED_SMALL,
+};
+use std::fs::File;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 // Never candidates, whatever their flags say.
 const EXCLUDED_PREFIXES: [&str; 6] = ["loop", "zram", "dm-", "md", "nbd", "sr"];
@@ -28,8 +33,7 @@ pub fn list_drives(roots: &Roots, mountinfo: &str, swaps: &str, image: Option<&P
     // The pane's path may run through a link into a mount; mountinfo names the real one.
     let real = image.map(|path| path.canonicalize().unwrap_or_else(|_| path.to_path_buf()));
     let image = real.as_deref();
-    let mut excluded = excluded_disks(roots, mountinfo, swaps);
-    let _ = excluded.insert(String::new());
+    let excluded = excluded_disks(roots, mountinfo, swaps);
     let mut out = Vec::new();
     for dev in block_names(roots.sys) {
         if let Some(drive) = drive_if_candidate(roots, mountinfo, &excluded, &dev, image, image_bytes) {
@@ -47,13 +51,110 @@ pub struct Chosen<'a> {
     pub bytes: u64,
 }
 
-// Layer 4: true when the drive the Flash step showed is gone or differs or now refuses this image, so nothing is touched.
-pub fn identity_changed(roots: &Roots, mountinfo: &str, swaps: &str, chosen: &Chosen, image: Option<&Path>, image_bytes: Option<u64>) -> bool {
-    let drives = list_drives(roots, mountinfo, swaps, image, image_bytes);
-    match drives.iter().find(|d| d.dev == chosen.dev) {
-        None => true,
-        Some(d) => d.seq != chosen.seq || d.serial != chosen.serial || d.bytes != chosen.bytes || !d.refused.is_empty(),
+// A checked target owns the exact descriptor that passed the final identity check.
+pub(crate) struct VerifiedTarget {
+    file: File,
+    bytes: u64,
+}
+
+impl VerifiedTarget {
+    pub(crate) fn file(&self) -> &File {
+        &self.file
     }
+
+    pub(crate) fn bytes(&self) -> u64 {
+        self.bytes
+    }
+}
+
+pub(crate) enum TargetRefusal {
+    Prepare(&'static str),
+    Password(&'static str),
+}
+
+// Recheck the listing, require the daemon's verdict and exclusive open, then prove the returned descriptor.
+pub(crate) fn verify_target(
+    roots: &Roots,
+    tables: (&str, &str),
+    chosen: &Chosen,
+    image: (&Path, u64),
+    helper: &str,
+    cancel: &AtomicBool,
+    spawned: &mut dyn FnMut(),
+) -> Result<VerifiedTarget, TargetRefusal> {
+    if identity_changed(
+        roots,
+        tables.0,
+        tables.1,
+        chosen,
+        Some(image.0),
+        Some(image.1),
+    ) {
+        return Err(TargetRefusal::Prepare("changed"));
+    }
+    // A cancel during prepare must end before the helper raises a password prompt.
+    if cancel.load(Ordering::Relaxed) {
+        return Err(TargetRefusal::Prepare("cancelled"));
+    }
+    if !flashhelper::confirm(helper, chosen.dev) {
+        return Err(TargetRefusal::Prepare("helper"));
+    }
+    let file =
+        flashhelper::open_target(helper, chosen, spawned).map_err(TargetRefusal::Password)?;
+    flashdesc::check_descriptor(&file, chosen).map_err(TargetRefusal::Prepare)?;
+    Ok(VerifiedTarget {
+        file,
+        bytes: chosen.bytes,
+    })
+}
+
+fn identity_changed(
+    roots: &Roots,
+    mountinfo: &str,
+    swaps: &str,
+    chosen: &Chosen,
+    image: Option<&Path>,
+    image_bytes: Option<u64>,
+) -> bool {
+    let drives = list_drives(roots, mountinfo, swaps, image, image_bytes);
+    !drives.iter().any(|d| matches_choice(d, chosen))
+}
+
+fn matches_choice(drive: &Drive, chosen: &Chosen) -> bool {
+    drive.dev == chosen.dev
+        && drive.seq == chosen.seq
+        && drive.serial == chosen.serial
+        && drive.bytes == chosen.bytes
+        && drive.refused.is_empty()
+}
+
+struct CandidateFacts {
+    readonly: bool,
+    held: bool,
+    holds_image: bool,
+    drive_bytes: u64,
+    image_bytes: Option<u64>,
+}
+
+fn evaluate_candidate(facts: &CandidateFacts) -> Result<(), &'static str> {
+    if facts.readonly {
+        Err(REFUSED_READONLY)
+    } else if facts.held {
+        Err(REFUSED_MEMBER)
+    } else if facts.holds_image {
+        Err(REFUSED_HOLDSIMAGE)
+    } else if facts
+        .image_bytes
+        .is_some_and(|want| facts.drive_bytes < want)
+    {
+        Err(REFUSED_SMALL)
+    } else {
+        Ok(())
+    }
+}
+
+fn name_excluded(dev: &str, seam_loop: bool) -> bool {
+    dev.is_empty() || (EXCLUDED_PREFIXES.iter().any(|p| dev.starts_with(p)) && !seam_loop)
 }
 
 // Sorted, so the pane order is the kernel's and stable across runs.
@@ -73,10 +174,7 @@ fn block_names(sys: &Path) -> Vec<String> {
 fn drive_if_candidate(roots: &Roots, mountinfo: &str, excluded: &std::collections::HashSet<String>, dev: &str, image: Option<&Path>, image_bytes: Option<u64>) -> Option<Drive> {
     // The bench seam admits a loop whose backing file is inside its root; every other excluded prefix is refused before any flag is read.
     let seam_loop = dev.starts_with("loop") && loop_permitted(dev, roots);
-    if EXCLUDED_PREFIXES.iter().any(|p| dev.starts_with(p)) && !seam_loop {
-        return None;
-    }
-    if excluded.contains(dev) {
+    if name_excluded(dev, seam_loop) || excluded.contains(dev) {
         return None;
     }
     let base = roots.sys.join("block").join(dev);
@@ -90,24 +188,35 @@ fn drive_if_candidate(roots: &Roots, mountinfo: &str, excluded: &std::collection
     let model = drive_model(&base);
     let volumes = volumes(roots, dev);
     let label = if volumes.len() == 1 { volumes[0].clone() } else { model.clone() };
-    let mut refused = String::new();
-    if read_num(&base.join("ro")).unwrap_or(0) == 1 {
-        refused = REFUSED_READONLY.to_string();
-    } else if crate::backend::flashdesc::held(roots.sys, dev) {
-        refused = REFUSED_MEMBER.to_string();
-    } else if let Some(path) = image {
-        if disk_under(path, mountinfo, roots).iter().any(|disk| disk == dev) {
-            refused = REFUSED_HOLDSIMAGE.to_string();
-        }
-    }
-    if refused.is_empty() {
-        if let Some(want) = image_bytes {
-            if bytes < want {
-                refused = REFUSED_SMALL.to_string();
-            }
-        }
-    }
-    Some(Drive { dev: dev.to_string(), seq, serial, label, model, bytes, volumes, refused })
+    let readonly = read_num(&base.join("ro")).unwrap_or(0) == 1;
+    let held = !readonly && flashdesc::held(roots.sys, dev);
+    let holds_image = !readonly
+        && !held
+        && image.is_some_and(|path| {
+            disk_under(path, mountinfo, roots)
+                .iter()
+                .any(|disk| disk == dev)
+        });
+    let refused = evaluate_candidate(&CandidateFacts {
+        readonly,
+        held,
+        holds_image,
+        drive_bytes: bytes,
+        image_bytes,
+    })
+    .err()
+    .unwrap_or_default()
+    .to_string();
+    Some(Drive {
+        dev: dev.to_string(),
+        seq,
+        serial,
+        label,
+        model,
+        bytes,
+        volumes,
+        refused,
+    })
 }
 
 // Removable, or a kernel path through USB, an MMC host or FireWire, the way udisks derives Removable.

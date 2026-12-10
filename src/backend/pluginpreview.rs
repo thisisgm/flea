@@ -153,7 +153,7 @@ fn exchange(
 fn spawn(
     folder: &Path,
     entry: &Path,
-    input: Option<&std::fs::File>,
+    input: Option<&super::regfile::RegularFile>,
     work: &Path,
     arguments: &[&str],
 ) -> Result<Jailed, String> {
@@ -191,7 +191,7 @@ fn spawn(
 fn run(
     env: &Env,
     found: &Installed,
-    input: Option<&std::fs::File>,
+    input: Option<&super::regfile::RegularFile>,
     request: Option<Json>,
     limits: &Limits,
 ) -> Result<(Option<Json>, Work), String> {
@@ -230,7 +230,7 @@ pub(super) fn check(env: &Env, found: &Installed) -> Result<(), Invalid> {
         .map_err(|e| Invalid::new("start", e))
 }
 
-fn selected(manifest: &Manifest, request: &Json) -> Result<std::fs::File, Invalid> {
+fn selected(manifest: &Manifest, request: &Json) -> Result<super::regfile::RegularFile, Invalid> {
     let refuse = |why: &str| Invalid::new("request", why);
     let path = match request.get("paths").and_then(Json::as_array) {
         Some([Json::Str(path)]) => flea::bytename::view(path),

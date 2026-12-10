@@ -63,7 +63,7 @@ pub(crate) struct Ctx {
 
 impl Ctx {
     pub(crate) fn open(path: &Path) -> Option<Ctx> {
-        let file = open_regular(path)?;
+        let file = open_regular(path)?.into_inner();
         let len = file.metadata().ok()?.len();
         Some(Ctx {
             file,

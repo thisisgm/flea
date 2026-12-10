@@ -254,7 +254,11 @@ fn m9_g2rows_01_cancel_reaps_and_stale_generation_is_ignored() {
                     .lock()
                     .unwrap()
                     .as_ref()
-                    .map_or(0, |pid| pid.load(std::sync::atomic::Ordering::Acquire));
+                    .and_then(|pid| match pid.load(std::sync::atomic::Ordering::Acquire) {
+                        crate::backend::jail::SandboxPid::Running(pid) => Some(pid.get()),
+                        _ => None,
+                    })
+                    .unwrap_or_default();
                 assert!(
                     Instant::now() < until,
                     "real sandbox must report its init PID"
