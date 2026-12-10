@@ -2180,6 +2180,7 @@
   "settings.row.hidden_last": "Faldar skrár síðast",
   "settings.row.highlight_today": "Auðkenna dagsetningar dagsins",
   "settings.row.highlight_hover": "Auðkenna undir bendli",
+  "settings.row.scroll_keeps_cursor": "Skrun skilur bendilinn eftir á sínum stað",
   "settings.row.tabs_as_icons": "Sýna flipa sem tákn",
   "settings.row.empty_omi": "Sýna Omi í tómum möppum",
   "settings.row.empty_rotate": "Skipta um skilaboð í tómum möppum",

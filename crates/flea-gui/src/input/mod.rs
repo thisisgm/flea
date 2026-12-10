@@ -86,6 +86,16 @@ fn whole_lines(frame: Frame, scroll: f32) -> (usize, usize) {
     (top, bottom)
 }
 
+/// What a wheel or scrollbar move does to the cursor, from ui.json "scrollKeepsCursor".
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum ScrollCursor {
+    /// The cursor is pulled into the rows left in view.
+    #[default]
+    Pull,
+    /// The cursor stays on its row, even once that row is scrolled out of sight.
+    Keep,
+}
+
 #[derive(Default)]
 pub struct PaneInput {
     pub selection: Selection,
@@ -121,6 +131,8 @@ pub struct PaneInput {
     pub(crate) motion_at: Option<std::time::Instant>,
     epoch: Option<std::time::Instant>,
     pub(crate) queued: Option<actions::Queued>,
+    /// ui.json "scrollKeepsCursor" for this pane's window, set by the shell before each frame.
+    pub(crate) scroll_cursor: ScrollCursor,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -247,7 +259,11 @@ impl PaneInput {
         (pull.to == cursor && pull.listing == listing).then_some(pull.from)
     }
     /// List.qml:213-231 and Filter.js:241-251: after a scroll outside a band the cursor stays in the viewport rows.
+    /// With "scrollKeepsCursor" on the cursor stays where it was, and the next cursor key reveals it again.
     pub fn scrolled(&mut self, scroll: f32, cursor: &mut usize) {
+        if self.scroll_cursor == ScrollCursor::Keep {
+            return;
+        }
         let views = |frame: Frame| {
             self.shown
                 .as_ref()
@@ -392,4 +408,36 @@ impl PaneInput {
 #[cfg(test)]
 mod band_delta_tests;
 #[cfg(test)]
+mod scroll_sync_tests;
+#[cfg(test)]
+mod scrolled_tests;
+#[cfg(test)]
 mod whole_rows_tests;
+
+impl crate::state::Shell {
+    /// Settings > View "Scrolling leaves the cursor in place", per window, read before any wheel or scrollbar move:
+    /// on every frame and as soon as the settings change. The List and Grid panes take it, never Columns.
+    pub(crate) fn sync_scroll_keeps_cursor(&mut self) {
+        let keep = self
+            .launch
+            .settings
+            .data
+            .get("scrollKeepsCursor")
+            .and_then(flea::jsondoc::Json::as_bool)
+            == Some(true)
+            // Columns keeps its own cursor rule, so its row-drag scroll still pulls the cursor along.
+            && self.shown_view() != crate::window::startup::View::Columns;
+        for host in self.panes.iter_mut().flatten() {
+            // A pull left by a scroll before the switch would start the next Shift+move from the old cursor.
+            let scroll_cursor = if keep {
+                ScrollCursor::Keep
+            } else {
+                ScrollCursor::Pull
+            };
+            if scroll_cursor != host.input.scroll_cursor && keep {
+                host.input.pulled = None;
+            }
+            host.input.scroll_cursor = scroll_cursor;
+        }
+    }
+}

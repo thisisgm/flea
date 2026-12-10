@@ -41,7 +41,7 @@ impl Shell {
                 &self.locale,
             ),
         }
-        self.opener_archive_ready(side, window, cx);
+        self.opener_row_ready(side, window, cx);
         self.ipc_listing_answered(side, window, cx);
         self.search_rows_landed(side, window, cx);
     }
