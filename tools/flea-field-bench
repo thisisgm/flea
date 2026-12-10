@@ -200,7 +200,15 @@ PREVIEW_TIMEOUT_MS=${PREVIEW_TIMEOUT_MS:-15000}
 PREVIEW_MIN_COLOURS=${PREVIEW_MIN_COLOURS:-5000}
 LAUNCH_TIMEOUT_MS=${LAUNCH_TIMEOUT_MS:-120000}
 POLL_SLEEP=0.02
-OUT="${1:-$HOME/bench/results.csv}"
+FLEA_BENCH_OBSERVE_TREE_PSS=${FLEA_BENCH_OBSERVE_TREE_PSS:-0}
+OUT=""
+for arg in "$@"; do
+  case $arg in
+    --observe-tree-pss) FLEA_BENCH_OBSERVE_TREE_PSS=1 ;;
+    *) [ -z "$OUT" ] && OUT=$arg ;;
+  esac
+done
+OUT="${OUT:-$HOME/bench/results.csv}"
 # The key sets an entrant produced, kept beside the CSV. A total cannot tell a format an entrant
 # skipped from work it had not done yet, and these can be classified after the run; a count cannot.
 KEYS_DIR="${OUT%.csv}.keys"
@@ -834,37 +842,41 @@ descendant_ticks() {
 
 # Sample input: /proc/123/smaps_rollup "Pss:              342220 kB", one key and one value a line.
 # mapfile takes the whole file at one position, because a line by line read of a seq_file tears; see AGENTS.md "Testing".
-# Returns 0 on success, 2 when the process exited (ENOENT/ESRCH), and 1 on permission or parse failure.
 pss_kb() {
   local pid=$1 l k v seen=0 pclean=0 pdirty=0 proc_root=${PSS_PROC_ROOT:-/proc} path
+  local rc_ok=0 rc_err=1 rc_gone=2
   local -a lines=()
   PSS_KB=0; PSS_ANON_KB=0; USS_KB=0
   path="$proc_root/$pid/smaps_rollup"
-  [ -e "$path" ] || return 2
-  [ -r "$path" ] || return 1
-  mapfile -t lines 2>/dev/null < "$path" || { [ ! -e "$path" ] && return 2; return 1; }
-  for l in "${lines[@]}"; do
-    k=${l%%:*}
-    v=${l#*:}; v=${v// /}; v=${v%kB}
-    case "$k" in
-      Pss) PSS_KB=$v; seen=1 ;;
-      Pss_Anon) PSS_ANON_KB=$v ;;
-      Private_Clean) pclean=$v ;;
-      Private_Dirty) pdirty=$v ;;
-    esac
-  done
-  USS_KB=$(( pclean + pdirty ))
-  [ "$seen" = 1 ] && return 0
-  [ -e "$path" ] || return 2
-  local stat_line stat_rest stat_state
-  if read -r stat_line 2>/dev/null < "$proc_root/$pid/stat"; then
-    stat_rest=${stat_line##*") "}
-    stat_state=${stat_rest%% *}
-    case $stat_state in Z|X|x) return 2 ;; esac
-  elif [ ! -e "$proc_root/$pid/stat" ]; then
-    return 2
+  if mapfile -t lines 2>/dev/null < "$path"; then
+    for l in "${lines[@]}"; do
+      k=${l%%:*}
+      v=${l#*:}; v=${v// /}; v=${v%kB}
+      case "$k" in
+        Pss) PSS_KB=$v; seen=1 ;;
+        Pss_Anon) PSS_ANON_KB=$v ;;
+        Private_Clean) pclean=$v ;;
+        Private_Dirty) pdirty=$v ;;
+      esac
+    done
+    USS_KB=$(( pclean + pdirty ))
+    [ "$seen" = 1 ] && return "$rc_ok"
   fi
-  return 1
+  [ -e "$path" ] || return "$rc_gone"
+  local stat_line stat_rest stat_state
+  # Sample input: /proc/123/stat "123 (worker) Z 1 1 ...", state letter follows the last ") ".
+  if read -r stat_line 2>/dev/null < "$proc_root/$pid/stat"; then
+    case $stat_line in
+      *") "*)
+        stat_rest=${stat_line##*") "}
+        stat_state=${stat_rest%% *}
+        case $stat_state in Z|X|x) return "$rc_gone" ;; esac
+        ;;
+    esac
+  elif [ ! -e "$proc_root/$pid/stat" ]; then
+    return "$rc_gone"
+  fi
+  return "$rc_err"
 }
 
 # Sample input: /proc/123/fdinfo/35 holds "drm-client-id:\t14" then "drm-resident-system0:\t55124 KiB".
@@ -1392,7 +1404,7 @@ net_rx_bytes() {
 
 # The engine comparison samples memory three seconds after map, independently of the CPU quiet gap.
 engine_memory_sample() {
-  local pid=$1 child_pid pss_rc=0
+  local pid=$1 child_pid pss_rc=0 pss_rc_gone=2
   # The cold sample may land after the post-settle readings, which the row prints, so it restores them.
   local keep_drm=${DRM_KB:-} keep_pss=${PSS_KB:-} keep_anon=${PSS_ANON_KB:-} keep_uss=${USS_KB:-}
   pss_kb "$pid" || fail "cannot read cold PSS"
@@ -1406,7 +1418,7 @@ engine_memory_sample() {
         COLD_CHILD_PSS=$(( COLD_CHILD_PSS + PSS_KB ))
       else
         pss_rc=$?
-        [ "$pss_rc" -eq 2 ] || fail "cannot read cold child PSS"
+        [ "$pss_rc" -eq "$pss_rc_gone" ] || fail "cannot read cold child PSS"
       fi
     done
   fi
@@ -1535,23 +1547,34 @@ run_one() {
   entrant_cg "$pid" "$kind" \
     || fail "$id pid $pid is not in its control group $RUN_CG, so its CPU column would count nothing"
 
-  local obs_stop="" obs_extra="" obs_json="" obs_line="" obs_rc=0
+  local obs_stop="" obs_extra="" obs_json="" obs_line="" obs_rc=0 obs_last_helper="" obs_next_helper="" obs_interval_ms=100
   OBS_PID=""
-  if [ -r "$RUN_CG/cgroup.procs" ] && [ -f "$HARNESS_DIR/flea_bench_observer.py" ]; then
+  if [ "${FLEA_BENCH_OBSERVE_TREE_PSS:-0}" = 1 ]; then
+    [ -r "$RUN_CG/cgroup.procs" ] || fail "tree PSS observer enabled but $RUN_CG/cgroup.procs is unreadable"
+    [ -f "$HARNESS_DIR/flea_bench_observer.py" ] || fail "tree PSS observer enabled but $HARNESS_DIR/flea_bench_observer.py is missing"
     obs_stop="$TUI_CONF/obs-stop-$id-$RUN_INDEX-$RERUN_N"
     obs_extra="$TUI_CONF/obs-extra-$id-$RUN_INDEX-$RERUN_N"
     obs_json="$KEYS_DIR/$id-run$RUN_INDEX.observer.json"
-    rm -f -- "$obs_stop" "$obs_extra" "$obs_json"
+    rm -f -- "$obs_stop" "$obs_extra" "$obs_json" "$obs_json.log"
     PYTHONDONTWRITEBYTECODE=1 LC_ALL=C.UTF-8 LANGUAGE= python3 -B "$HARNESS_DIR/flea_bench_observer.py" observe \
       --cgroup "$RUN_CG" --main-pid "$pid" --output "$obs_json" --stop-file "$obs_stop" \
-      --extra-pid-file "$obs_extra" --interval-ms 100 > "$obs_json.log" 2>&1 &
+      --extra-pid-file "$obs_extra" --interval-ms "$obs_interval_ms" > "$obs_json.log" 2>&1 &
     OBS_PID=$!
   fi
 
   while :; do
     if ! settle_ticks "$pid"; then break; fi
-    if [ -n "$obs_extra" ] && [ -n "$HELPER_PID" ] && [ "$HELPER_SIDE" = outside ]; then
-      printf '%s\n' "$HELPER_PID" > "$obs_extra" 2>/dev/null || true
+    if [ -n "$obs_extra" ]; then
+      obs_next_helper=""
+      [ "$HELPER_SIDE" = outside ] && obs_next_helper=$HELPER_PID
+      if [ "$obs_next_helper" != "$obs_last_helper" ]; then
+        if [ -n "$obs_next_helper" ]; then
+          printf '%s\n' "$obs_next_helper" > "$obs_extra" 2>/dev/null || true
+        else
+          : > "$obs_extra" 2>/dev/null || true
+        fi
+        obs_last_helper=$obs_next_helper
+      fi
     fi
     now_ms
     last_entrant=$ENTRANT_TICKS
@@ -1662,14 +1685,7 @@ run_one() {
     fi
   fi
 
-  # A second launch, after every number above is taken, so the settle pass is never measured under
-  # a screen capture. A GUI entrant is judged on its thumbnails and never comes here.
-  if [ "$kind" = tui ]; then
-    measure_preview "$id" "$shift_cmd"
-    preview_ms=$PREVIEW_MS
-  fi
-
-  local helper_transient_exits=0 pss_rc=0
+  local helper_transient_exits=0 pss_rc=0 pss_rc_gone=2
   if [ -n "$HELPER_COMM" ]; then
     pids_for "$HELPER_COMM" "$HELPER_TOKEN"
     for child_pid in "${PIDS[@]}"; do
@@ -1677,7 +1693,7 @@ run_one() {
         child_pss=$(( child_pss + PSS_KB ))
       else
         pss_rc=$?
-        if [ "$pss_rc" -eq 2 ]; then
+        if [ "$pss_rc" -eq "$pss_rc_gone" ]; then
           helper_transient_exits=$(( helper_transient_exits + 1 ))
         else
           fail "cannot read helper PSS for pid $child_pid"
@@ -1693,17 +1709,23 @@ run_one() {
       obs_line=$(head -1 "$obs_json.log")
       printf '%s id=%s run=%s helper_transient_exits=%s\n' "$obs_line" "$id" "$RUN_INDEX" "$helper_transient_exits" >&2
     fi
-    rm -f -- "$obs_stop" "$obs_extra" "$obs_json.log"
+    rm -f -- "$obs_stop" "$obs_extra"
     if [ "$obs_rc" -ne 0 ]; then
       if [ -r "$obs_json" ] && LC_ALL=C.UTF-8 LANGUAGE= grep -q 'PermissionError:' "$obs_json" 2>/dev/null; then
-        fail "tree PSS observer permission error for $id run $RUN_INDEX ($obs_json)"
+        fail "tree PSS observer permission error for $id run $RUN_INDEX ($obs_json, log $obs_json.log)"
       fi
-      if [ "$settled" -ge 0 ]; then
-        printf 'WARNING: tree PSS observer exited %s for %s run %s (%s)\n' "$obs_rc" "$id" "$RUN_INDEX" "$obs_json" >&2
-      fi
+      fail "tree PSS observer exited $obs_rc for $id run $RUN_INDEX ($obs_json, log $obs_json.log)"
     fi
+    rm -f -- "$obs_json.log"
   elif [ "$helper_transient_exits" -gt 0 ]; then
     printf 'HELPER_TRANSIENT_EXITS %s %s %s\n' "$id" "$RUN_INDEX" "$helper_transient_exits" >&2
+  fi
+
+  # A second launch, after every number above is taken, so the settle pass is never measured under
+  # a screen capture. A GUI entrant is judged on its thumbnails and never comes here.
+  if [ "$kind" = tui ]; then
+    measure_preview "$id" "$shift_cmd"
+    preview_ms=$PREVIEW_MS
   fi
 
   # To the log, never a CSV column, so no parser moves.
