@@ -141,6 +141,7 @@ fn every_reader_answers_from_the_windows_state(cx: &mut TestAppContext) {
 #[gpui::test]
 fn what_only_drawn_geometry_knows_is_refused_until_its_owner_joins(cx: &mut TestAppContext) {
     let mut f = fixture(cx, "{}", None);
+    f.update(|picker, _| picker.listing.location = "/srv/files".into());
     for (function, arguments) in [
         ("controls", &[][..]),
         ("rowCentre", &["0"]),
@@ -154,7 +155,7 @@ fn what_only_drawn_geometry_knows_is_refused_until_its_owner_joins(cx: &mut Test
             Reply::error(3, format!("FLEA_IPC_NOT_PORTED fleapicker.{function}"))
         );
     }
-    assert_eq!(call(&mut f, "path", &[], None), Reply::value("/home/test"));
+    assert_eq!(call(&mut f, "path", &[], None), Reply::value("/srv/files"));
 }
 
 #[gpui::test]
@@ -285,6 +286,7 @@ fn picker_serves_tier0_agent_read_methods_and_trims_on_disconnect(cx: &mut TestA
         Some(true)
     );
     let snap = ask(&mut f, "agent.snapshot", None).unwrap();
+    assert!(f.read(|picker| picker.agent.tracker.is_some()));
     let surfaces = snap.get("surfaces").and_then(Json::as_array).unwrap();
     assert_eq!(surfaces.len(), 1);
     let rows = surfaces[0]

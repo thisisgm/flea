@@ -27,6 +27,12 @@ fn redaction_hides_secrets_and_sanitizes_bidi_and_controls() {
         "recoveryKey",
         "pin",
         "api_key",
+        "apiKey",
+        "unlockKey",
+        "SSHPrivateKey",
+        "API-KEY",
+        "UNLOCK_KEY",
+        "recovery-key",
         "auth_token",
     ] {
         assert!(is_secret_key(key), "expected secret key: {key}");
@@ -41,7 +47,7 @@ fn redaction_hides_secrets_and_sanitizes_bidi_and_controls() {
         (
             "nested",
             object([
-                ("recovery_key", Json::Str("1111-2222-3333".into())),
+                ("privateKey", Json::Str("1111-2222-3333".into())),
                 ("device", Json::Str("/dev/mapper/vault".into())),
             ]),
         ),
@@ -54,7 +60,7 @@ fn redaction_hides_secrets_and_sanitizes_bidi_and_controls() {
     assert_eq!(
         redacted
             .get("nested")
-            .and_then(|v| v.get("recovery_key"))
+            .and_then(|v| v.get("privateKey"))
             .and_then(Json::as_str),
         Some(REDACTED)
     );
@@ -69,6 +75,12 @@ fn redaction_hides_secrets_and_sanitizes_bidi_and_controls() {
     let spoofed =
         "report_\u{202e}gnp.sh\u{202c}\u{2066}\u{2069}\u{200e}\u{200f}\x00\x07\x1b\nline2\tcol";
     assert_eq!(sanitize_text(spoofed), "report_gnp.sh line2 col");
+
+    assert_eq!(sanitize_text("a\u{2028}b\u{2029}c"), "a b c");
+    assert_eq!(
+        sanitize_text("a\u{200b}\u{200c}\u{200d}\u{2060}\u{feff}b"),
+        "ab"
+    );
 
     let excerpt = "a\u{202e}b\nc\x00d\tefg";
     assert_eq!(sanitize_excerpt(excerpt, 6), "ab\ncd\t");
@@ -93,20 +105,34 @@ fn make_stored(revision: u64, path: &str, extra_pad: usize) -> StoredSnapshot {
     )
 }
 
+fn tracked_snapshot(revision: u64, path: &str) -> snapshot::Collected {
+    snapshot::Collected {
+        meta: SnapshotMeta {
+            revision,
+            listing_id: 1,
+            presented_frame: 3,
+            idle: true,
+        },
+        stored: make_stored(revision, path, 0),
+        modal_blocking: false,
+    }
+}
+
+#[test]
+fn snapshot_parameter_error_names_unknown_key() {
+    let error = snapshot::Options::parse(Some(&object([("row_limt", number(1))]))).unwrap_err();
+    assert_eq!(error.code, rpc::INVALID_PARAMS);
+    assert!(error.message.contains("row_limt"));
+}
+
 #[test]
 fn diff_ring_emits_incremental_delta_evicts_on_entry_and_byte_caps_and_trims_idle() {
     let mut tracker = AgentTracker::default();
-    let s1 = make_stored(1, "/srv/files/a", 0);
-    tracker.record(s1);
+    tracker.record(&mut make_stored(1, "/srv/files/a", 0));
 
-    let s2 = make_stored(2, "/srv/files/b", 0);
-    let meta2 = SnapshotMeta {
-        revision: 2,
-        listing_id: 1,
-        presented_frame: 3,
-        idle: true,
-    };
-    let delta = tracker.diff_since(1, s2, None, &meta2, Json::Null);
+    let options = snapshot::Options::default();
+    let mut current = tracked_snapshot(2, "/srv/files/b");
+    let delta = tracker.diff_since(1, &mut current, &options);
     assert_eq!(delta.get("full").and_then(Json::as_bool), Some(false));
     assert_eq!(delta.get("resync").and_then(Json::as_bool), Some(false));
     let updated = delta.get("updated").and_then(Json::as_array).unwrap();
@@ -121,22 +147,12 @@ fn diff_ring_emits_incremental_delta_evicts_on_entry_and_byte_caps_and_trims_idl
 
     // Push past MAX_RING_ENTRIES (16) so revision 1 is evicted.
     for rev in 3..=(MAX_RING_ENTRIES as u64 + 5) {
-        tracker.record(make_stored(rev, &format!("/srv/files/{rev}"), 0));
+        tracker.record(&mut make_stored(rev, &format!("/srv/files/{rev}"), 0));
     }
     assert!(tracker.len() <= MAX_RING_ENTRIES);
     let current_rev = MAX_RING_ENTRIES as u64 + 6;
-    let resync = tracker.diff_since(
-        1,
-        make_stored(current_rev, "/srv/files/latest", 0),
-        None,
-        &SnapshotMeta {
-            revision: current_rev,
-            listing_id: 2,
-            presented_frame: 4,
-            idle: true,
-        },
-        object([("revision", number(current_rev))]),
-    );
+    let mut current = tracked_snapshot(current_rev, "/srv/files/latest");
+    let resync = tracker.diff_since(1, &mut current, &options);
     assert_eq!(resync.get("full").and_then(Json::as_bool), Some(true));
     assert_eq!(resync.get("resync").and_then(Json::as_bool), Some(true));
     assert_eq!(
@@ -146,10 +162,10 @@ fn diff_ring_emits_incremental_delta_evicts_on_entry_and_byte_caps_and_trims_idl
 
     // Byte cap (512 KiB): each snapshot ~140 KiB, so at most 3 stay retained.
     for rev in 100..108 {
-        tracker.record(make_stored(rev, "/srv/files/big", 140 * 1024));
+        tracker.record(&mut make_stored(rev, "/srv/files/big", 140 * 1024));
         assert!(tracker.retained_bytes() <= MAX_RING_BYTES);
     }
-    assert!(tracker.len() <= 4);
+    assert_eq!(tracker.len(), 3);
 
     tracker.trim_idle();
     assert!(tracker.is_empty());
@@ -168,6 +184,10 @@ fn query_matching_pagination_and_cursor_slice_bounds() {
         Some("report 2025")
     ));
     assert!(query::matches_query("anything", None));
+    assert!(query::matches_query(
+        "\u{00e9}tude M\u{00dc}NCHEN.pdf",
+        Some("m\u{00fc}nchen \u{00c9}TUDE")
+    ));
 
     let items: Vec<Json> = (0..120)
         .map(|i| object([("idx", number(i)), ("name", Json::Str(format!("f{i}.txt")))]))

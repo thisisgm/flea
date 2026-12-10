@@ -6,7 +6,7 @@ use crate::{
         diff::{SnapshotMeta, StoredSnapshot},
         query,
         redact::{redact_json_secrets, sanitize_text},
-        snapshot::{self, Collected, MAX_ROW_LIMIT},
+        snapshot::{Collected, MAX_ROW_LIMIT},
         snapshot_pane::cursor_window_bounds,
         wait::WaitState,
     },
@@ -39,21 +39,28 @@ impl Picker {
             self.handle_agent_wait(request, cx);
             return;
         }
-        let meta = agent::SyncMeta {
+        let mut meta = agent::SyncMeta {
             role: "picker",
             revision: self.agent.revision,
             presented_frame: 0,
         };
         let mut tracker = self.agent.tracker.take();
         let outcome = agent::dispatch_tier0_sync(
-            meta,
+            &mut meta,
             &request.method,
             request.params.as_ref(),
             &mut tracker,
-            |options| self.collect_agent_snapshot(options),
+            || self.collect_agent_snapshot(),
             |params| self.execute_agent_query(params),
         );
         self.agent.tracker = tracker;
+        if self.agent.revision != meta.revision {
+            self.agent.revision = meta.revision;
+            if self.agent.has_pending_waits() {
+                let state = self.agent_wait_state();
+                self.agent.waits.wake_matching(&state);
+            }
+        }
         let _ = request.answer.try_send(outcome);
     }
 
@@ -87,12 +94,15 @@ impl Picker {
         }
     }
 
-    fn collect_agent_snapshot(&self, options: &snapshot::Options) -> Collected {
+    fn collect_agent_snapshot(&self) -> Collected {
         let listing = &self.listing;
         let state = self.accept_state();
-        let cap = options.row_limit.min(MAX_ROW_LIMIT);
-        let (start, end) =
-            cursor_window_bounds(listing.names.len(), listing.held, listing.cursor, cap);
+        let (start, end) = cursor_window_bounds(
+            listing.names.len(),
+            listing.held,
+            listing.cursor,
+            MAX_ROW_LIMIT,
+        );
         let rows: Vec<Json> = listing.names[start..end]
             .iter()
             .enumerate()
@@ -143,9 +153,11 @@ impl Picker {
         let surface = object([
             ("id", Json::Str("picker".into())),
             ("open", Json::Bool(true)),
+            ("modal", Json::Bool(false)),
+            ("agent_forbidden", Json::Bool(false)),
             ("fields", fields),
         ]);
-        let entries = vec![("picker".to_owned(), surface.clone())];
+        let entries = vec![("picker".to_owned(), surface)];
         let idle = listing.state != "loading" && self.mark_request == 0 && self.save_request == 0;
         let meta = SnapshotMeta {
             revision: self.agent.revision,
@@ -154,22 +166,11 @@ impl Picker {
             idle,
         };
         let stored = StoredSnapshot::from_parts(meta.revision, entries, Vec::new());
-        let include = options
-            .surfaces
-            .as_ref()
-            .is_none_or(|want| want.iter().any(|name| name == "picker"));
-        let surfaces = if include { vec![surface] } else { Vec::new() };
-        let json = object([
-            ("revision", number(meta.revision)),
-            ("listing_id", number(0)),
-            ("presented_frame", number(0)),
-            ("idle", Json::Bool(idle)),
-            ("modal_blocking", Json::Bool(false)),
-            ("surfaces", Json::Arr(surfaces)),
-            ("closed_surfaces", Json::Arr(Vec::new())),
-            ("untrusted_content", Json::Bool(true)),
-        ]);
-        Collected { meta, stored, json }
+        Collected {
+            meta,
+            stored,
+            modal_blocking: false,
+        }
     }
 
     fn execute_agent_query(&self, params: &query::Params) -> Json {

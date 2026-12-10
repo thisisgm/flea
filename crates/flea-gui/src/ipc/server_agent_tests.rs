@@ -134,20 +134,14 @@ fn eight_persistent_agents_share_the_socket_with_all_legacy_slots() {
 }
 
 #[test]
-fn pipelined_requests_keep_session_and_hello_reports_picker_role() {
-    let server = Server::bind_picker(&tests::root()).unwrap();
+fn pipelined_requests_keep_session_and_forward_hello_reply() {
+    let server = Server::bind(&tests::root()).unwrap();
     let events = server.events.clone();
     let answerer = thread::spawn(move || {
         let mut disconnected = false;
         while let Ok(event) = events.recv_blocking() {
             match event {
-                Event::AgentCall(req) => {
-                    let reply = match req.method.as_str() {
-                        "agent.hello" => Ok(crate::agent::hello_payload("picker", 1, 0)),
-                        _ => Err(rpc::Error::new(rpc::METHOD_NOT_FOUND, "Method not found")),
-                    };
-                    let _ = req.answer.try_send(reply);
-                }
+                Event::AgentCall(req) => req.reply_from_browser_fixture(),
                 Event::AgentDisconnect { .. } => {
                     disconnected = true;
                     break;
@@ -174,7 +168,6 @@ fn pipelined_requests_keep_session_and_hello_reports_picker_role() {
         info.get("protocol").and_then(Json::as_str),
         Some("flea-agent")
     );
-    assert_eq!(info.get("role").and_then(Json::as_str), Some("picker"));
     assert_eq!(
         info.get("pid"),
         Some(&Json::Num(std::process::id().to_string()))
@@ -217,7 +210,7 @@ fn malformed_and_oversized_frames_reply_and_close() {
 fn idle_session_releases_the_last_agent_slot() {
     let endpoint = Endpoint::bind(&tests::root()).unwrap();
     let timeout = Duration::from_millis(50);
-    let server = Server::serve(endpoint, Clients::with_idle_timeout("browser", timeout)).unwrap();
+    let server = Server::serve(endpoint, Clients::with_idle_timeout(timeout)).unwrap();
     let mut socket = connect(&server);
     send(&mut socket, PING);
     assert_eq!(read(&mut socket), PONG);
@@ -229,7 +222,7 @@ fn idle_session_releases_the_last_agent_slot() {
 fn session_outlives_one_read_slice_and_then_closes_when_idle() {
     let endpoint = Endpoint::bind(&tests::root()).unwrap();
     let idle = CLIENT_TIMEOUT * 2;
-    let server = Server::serve(endpoint, Clients::with_idle_timeout("browser", idle)).unwrap();
+    let server = Server::serve(endpoint, Clients::with_idle_timeout(idle)).unwrap();
     let mut socket = connect(&server);
     socket.get_ref().set_read_timeout(Some(idle * 2)).unwrap();
     send(&mut socket, PING);

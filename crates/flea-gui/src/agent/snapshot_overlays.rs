@@ -196,7 +196,7 @@ pub(super) fn collect_unlock(shell: &Shell, cx: &App) -> SurfaceState {
         return SurfaceState::closed("unlock", capabilities::UNLOCK_ACTIONS);
     };
     let view = unlock.view.read(cx);
-    let Some(card) = view.host.card.as_ref().filter(|card| card.opened) else {
+    let Some(card) = view.host.open_card() else {
         return SurfaceState::closed("unlock", capabilities::UNLOCK_ACTIONS);
     };
     let phase = match card.phase {

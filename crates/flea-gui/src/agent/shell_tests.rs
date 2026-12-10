@@ -1,4 +1,6 @@
 //! Deterministic GPUI headless Shell proofs for Rule 1, Rule 6, redaction, diff, and wait.
+#[path = "shell_read_tests.rs"]
+mod read;
 use crate::{
     backend::{Backend, Event as BackendEvent},
     ipc::server::{AgentRequest, Event},
@@ -232,55 +234,9 @@ fn rule1_and_rule6_snapshot_and_query_stay_viewport_bounded_with_zero_backend_io
             assert!(shell.quick_look.is_none());
             assert!(shell.settings.panel.is_none());
             assert!(shell.properties.is_none());
-            assert!(shell.overlay.is_none());
+            assert!(shell.rail.as_ref().is_none_or(|rail| rail.unlock.is_none()));
         })
         .unwrap();
-}
-
-#[gpui::test]
-fn unlock_secret_redacted_and_act_refused_in_tier0(cx: &mut TestAppContext) {
-    let harness = open_shell(cx);
-    seed_listing(cx, harness.handle, 2, Some(2));
-
-    harness
-        .handle
-        .update(cx, |shell, window, cx| {
-            shell.open_unlock(0, "/dev/mapper/vault0", "Vault", 1024, "LUKS", window, cx);
-            if let Some(unlock) = shell.rail.as_ref().and_then(|r| r.unlock.as_ref()) {
-                unlock.view.update(cx, |view, _| {
-                    if let Some(card) = view.host.card.as_mut() {
-                        card.field.type_text("super-secret-passphrase");
-                    }
-                });
-            }
-        })
-        .unwrap();
-    cx.run_until_parked();
-
-    let snap = call_agent(cx, &harness.send, 2, "agent.snapshot", None).unwrap();
-    let rendered = flea::jsondoc::render_compact(&snap);
-    assert!(
-        !rendered.contains("super-secret-passphrase"),
-        "secret must never appear in snapshot output"
-    );
-    let surfaces = snap.get("surfaces").and_then(Json::as_array).unwrap();
-    let unlock = surfaces
-        .iter()
-        .find(|s| s.get("id").and_then(Json::as_str) == Some("unlock"))
-        .expect("unlock surface should be open");
-    assert_eq!(
-        unlock
-            .get("fields")
-            .and_then(|f| f.get("passphrase"))
-            .and_then(Json::as_str),
-        Some("[redacted]")
-    );
-
-    let act_err = call_agent(cx, &harness.send, 2, "agent.act", Some(object([]))).unwrap_err();
-    assert_eq!(act_err.code, rpc::TIER_DISABLED);
-
-    let unknown_err = call_agent(cx, &harness.send, 2, "agent.nope", None).unwrap_err();
-    assert_eq!(unknown_err.code, rpc::METHOD_NOT_FOUND);
 }
 
 #[gpui::test]
@@ -367,7 +323,7 @@ fn diff_wait_settlement_timeout_and_disconnect_trim_idle(cx: &mut TestAppContext
     assert_eq!(err.code, rpc::TIMEOUT);
 
     // Pending wait cancelled and tracker trimmed on last client disconnect.
-    let _dangling = send_agent(
+    let dangling = send_agent(
         &harness.send,
         10,
         "agent.wait",
@@ -377,6 +333,10 @@ fn diff_wait_settlement_timeout_and_disconnect_trim_idle(cx: &mut TestAppContext
         ])),
     );
     cx.run_until_parked();
+    assert!(matches!(
+        dangling.try_recv(),
+        Err(mpsc::TryRecvError::Empty)
+    ));
     harness
         .send
         .try_send(Event::AgentDisconnect { client_id: 10 })

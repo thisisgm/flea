@@ -207,14 +207,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                                 };
                                 let _ = answer.try_send(Answer { reply, quit });
                             }
-                            Event::AgentCall(request) => {
-                                let _ = request.answer.try_send(Err(
-                                    flea::ipc::agent_wire::Error::new(
-                                        flea::ipc::agent_wire::METHOD_NOT_FOUND,
-                                        "Method not found",
-                                    ),
-                                ));
-                            }
+                            Event::AgentCall(request) => request.reply_from_browser_fixture(),
                             Event::AgentDisconnect { .. } => {}
                             Event::Quit => {
                                 backend.quit();

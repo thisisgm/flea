@@ -85,7 +85,7 @@ impl Params {
                 _ => {
                     return Err(rpc::Error::new(
                         rpc::INVALID_PARAMS,
-                        "Unknown parameter for agent.query",
+                        format!("Unknown parameter for agent.query: {key}"),
                     ));
                 }
             }
@@ -99,10 +99,10 @@ pub fn matches_query(haystack: &str, needle: Option<&str>) -> bool {
     let Some(needle) = needle.map(str::trim).filter(|s| !s.is_empty()) else {
         return true;
     };
-    let lower = haystack.to_ascii_lowercase();
+    let lower = haystack.to_lowercase();
     needle
         .split_whitespace()
-        .all(|word| lower.contains(&word.to_ascii_lowercase()))
+        .all(|word| lower.contains(&word.to_lowercase()))
 }
 
 pub fn paginate(revision: u64, all: Vec<Json>, from: usize, limit: usize) -> Json {

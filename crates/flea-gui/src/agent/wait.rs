@@ -163,7 +163,7 @@ impl Params {
                         .ok_or_else(|| invalid("timeout_ms must be a non-negative integer"))?;
                     timeout_ms = raw.clamp(MIN_TIMEOUT_MS, MAX_TIMEOUT_MS);
                 }
-                _ => return Err(invalid("Unknown parameter for agent.wait")),
+                _ => return Err(invalid(&format!("Unknown parameter for agent.wait: {key}"))),
             }
         }
         if predicate.is_empty() {

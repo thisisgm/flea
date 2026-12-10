@@ -27,14 +27,11 @@ pub(super) struct Clients {
 }
 
 impl Clients {
-    pub(super) fn new(_role: &'static str) -> (Self, Receiver<()>) {
-        Self::with_idle_timeout(_role, AGENT_IDLE_TIMEOUT)
+    pub(super) fn new() -> (Self, Receiver<()>) {
+        Self::with_idle_timeout(AGENT_IDLE_TIMEOUT)
     }
 
-    pub(super) fn with_idle_timeout(
-        _role: &'static str,
-        idle_timeout: Duration,
-    ) -> (Self, Receiver<()>) {
+    pub(super) fn with_idle_timeout(idle_timeout: Duration) -> (Self, Receiver<()>) {
         let (idle, receiver) = async_channel::bounded(1);
         (
             Self {
@@ -62,7 +59,7 @@ struct DisconnectGuard<'a> {
 impl Drop for DisconnectGuard<'_> {
     fn drop(&mut self) {
         if self.engaged {
-            let _ = self.requests.try_send(Event::AgentDisconnect {
+            let _ = self.requests.send_blocking(Event::AgentDisconnect {
                 client_id: self.client_id,
             });
         }

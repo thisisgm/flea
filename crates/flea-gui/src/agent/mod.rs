@@ -159,11 +159,11 @@ pub(crate) struct SyncMeta {
 
 /// Shared synchronous Tier 0 JSON-RPC dispatcher for browser (`Shell`) and picker (`Picker`).
 pub(crate) fn dispatch_tier0_sync(
-    meta: SyncMeta,
+    meta: &mut SyncMeta,
     method: &str,
     params: Option<&Json>,
     tracker: &mut Option<diff::AgentTracker>,
-    collect: impl FnOnce(&snapshot::Options) -> snapshot::Collected,
+    collect: impl FnOnce() -> snapshot::Collected,
     run_query: impl FnOnce(&query::Params) -> Json,
 ) -> Result<Json, rpc::Error> {
     match method {
@@ -181,29 +181,26 @@ pub(crate) fn dispatch_tier0_sync(
         }
         "agent.snapshot" => {
             let options = snapshot::Options::parse(params)?;
-            let collected = collect(&options);
+            let mut collected = collect();
             tracker
                 .get_or_insert_with(diff::AgentTracker::default)
-                .record(collected.stored);
-            Ok(collected.json)
+                .record(&mut collected.stored);
+            meta.revision = collected.stored.revision;
+            Ok(collected.response(&options))
         }
         "agent.diff" => {
-            let diff_params = diff::Params::parse(params)?;
+            let params = diff::Params::parse(params)?;
             let options = snapshot::Options {
-                surfaces: diff_params.surfaces.clone(),
+                surfaces: params.surfaces,
                 include_closed: true,
-                row_limit: diff_params.row_limit,
+                row_limit: params.row_limit,
             };
-            let collected = collect(&options);
-            Ok(tracker
+            let mut collected = collect();
+            let reply = tracker
                 .get_or_insert_with(diff::AgentTracker::default)
-                .diff_since(
-                    diff_params.since_revision,
-                    collected.stored,
-                    diff_params.surfaces.as_deref(),
-                    &collected.meta,
-                    collected.json,
-                ))
+                .diff_since(params.since_revision, &mut collected, &options);
+            meta.revision = collected.stored.revision;
+            Ok(reply)
         }
         "agent.query" => {
             let query_params = query::Params::parse(params)?;
@@ -227,13 +224,7 @@ impl Shell {
 
     pub(crate) fn agent_state_changed(&mut self, window: &Window, cx: &mut Context<Self>) {
         self.agent.bump_revision();
-        if self.agent.has_pending_waits() {
-            let state = snapshot::wait_state(self, window, cx);
-            self.agent.waits.wake_matching(&state);
-            if !self.agent.has_pending_waits() {
-                self.agent.presented_watch = None;
-            }
-        }
+        self.agent_frame_presented(window, cx);
     }
 
     pub(crate) fn agent_frame_presented(&mut self, window: &Window, cx: &mut Context<Self>) {
@@ -266,21 +257,25 @@ impl Shell {
         let frame = self
             .presented_frames(window)
             .map_or(0, |frames| frames.presented);
-        let meta = SyncMeta {
+        let mut meta = SyncMeta {
             role: "browser",
             revision: self.agent.revision,
             presented_frame: frame,
         };
         let mut tracker = self.agent.tracker.take();
         let outcome = dispatch_tier0_sync(
-            meta,
+            &mut meta,
             &request.method,
             request.params.as_ref(),
             &mut tracker,
-            |options| snapshot::collect(self, window, cx, options),
+            || snapshot::collect(self, window, cx),
             |params| query::execute(self, cx, params),
         );
         self.agent.tracker = tracker;
+        if self.agent.revision != meta.revision {
+            self.agent.revision = meta.revision;
+            self.agent_frame_presented(window, cx);
+        }
         let _ = request.answer.try_send(outcome);
     }
 

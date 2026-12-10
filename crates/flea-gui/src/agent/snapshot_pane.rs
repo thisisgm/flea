@@ -7,7 +7,7 @@ use crate::{
 };
 use flea::jsondoc::Json;
 
-pub(super) fn collect_pane(shell: &Shell, side: usize, row_limit: usize) -> SurfaceState {
+pub(super) fn collect_pane(shell: &Shell, side: usize) -> SurfaceState {
     let id = if side == 0 { "pane.0" } else { "pane.1" };
     let mounted = side == 0 || shell.view == View::Dual;
     let Some(host) = mounted.then(|| shell.panes[side].as_ref()).flatten() else {
@@ -18,17 +18,16 @@ pub(super) fn collect_pane(shell: &Shell, side: usize, row_limit: usize) -> Surf
         open: true,
         modal: false,
         agent_forbidden: false,
-        fields: pane_fields(host, row_limit),
+        fields: pane_fields(host),
         actions: capabilities::PANE_ACTIONS,
     }
 }
 
 /// Strictly reads only `host.pane.held` (Rule 1: zero backend requests, zero off-viewport stats).
-fn pane_fields(host: &PaneHost, row_limit: usize) -> Json {
+fn pane_fields(host: &PaneHost) -> Json {
     let held = &host.pane.held;
-    let cap = row_limit.min(MAX_ROW_LIMIT);
     let (slice_start, slice_end) =
-        cursor_window_bounds(held.rows.len(), held.start, host.pane.cursor, cap);
+        cursor_window_bounds(held.rows.len(), held.start, host.pane.cursor, MAX_ROW_LIMIT);
     let rows: Vec<Json> = held.rows[slice_start..slice_end]
         .iter()
         .enumerate()

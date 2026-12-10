@@ -36,6 +36,22 @@ pub struct AgentRequest {
     pub answer: mpsc::SyncSender<Result<Json, agent_wire::Error>>,
 }
 
+impl AgentRequest {
+    #[doc(hidden)]
+    pub fn reply_from_browser_fixture(self) {
+        let outcome = if self.method == "agent.hello" {
+            crate::agent::expect_empty_params(self.params.as_ref())
+                .map(|()| crate::agent::hello_payload("browser", 0, 0))
+        } else {
+            Err(agent_wire::Error::new(
+                agent_wire::METHOD_NOT_FOUND,
+                "Method not found",
+            ))
+        };
+        let _ = self.answer.try_send(outcome);
+    }
+}
+
 pub enum Event {
     Call {
         request: Request,
@@ -67,12 +83,12 @@ pub struct Server {
 impl Server {
     // Bind before entering the GUI event loop; no filesystem operation runs on a frame.
     pub fn bind(runtime: &Path) -> io::Result<Self> {
-        Self::serve(Endpoint::bind(runtime)?, Clients::new("browser"))
+        Self::serve(Endpoint::bind(runtime)?, Clients::new())
     }
 
     // A file chooser's endpoint, under the role default routing skips.
     pub fn bind_picker(runtime: &Path) -> io::Result<Self> {
-        Self::serve(Endpoint::bind_picker(runtime)?, Clients::new("picker"))
+        Self::serve(Endpoint::bind_picker(runtime)?, Clients::new())
     }
 
     fn serve(endpoint: Endpoint, connections: (Clients, Receiver<()>)) -> io::Result<Self> {

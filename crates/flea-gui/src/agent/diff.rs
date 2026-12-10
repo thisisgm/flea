@@ -1,4 +1,8 @@
 //! Bounded incremental snapshot diff ring with idle trimming.
+use super::{
+    snapshot::{Collected, Options},
+    snapshot_pane::cursor_window_bounds,
+};
 use crate::visual::{number, object};
 use flea::ipc::agent_wire as rpc;
 use flea::jsondoc::{self, Json};
@@ -44,6 +48,57 @@ impl StoredSnapshot {
             closed_surfaces,
         }
     }
+    // Stored surfaces always carry the maximum row window, independent of request options.
+    pub fn project_surface(&self, id: &str, value: &Json, row_limit: usize) -> Json {
+        let mut surface = value.clone();
+        if let Some(Json::Obj(fields)) = field_mut(&mut surface, "fields") {
+            if id == "window" {
+                fields.push(("revision".into(), number(self.revision)));
+            } else if let Some(cursor) = fields
+                .iter()
+                .find(|(key, _)| key == "cursor")
+                .and_then(|(_, value)| parse_u64(value))
+            {
+                if let Some((_, viewport)) = fields.iter_mut().find(|(key, _)| key == "viewport") {
+                    limit_viewport(viewport, cursor as usize, row_limit);
+                }
+            }
+        }
+        surface
+    }
+}
+
+fn field_mut<'a>(object: &'a mut Json, key: &str) -> Option<&'a mut Json> {
+    let Json::Obj(fields) = object else {
+        return None;
+    };
+    fields
+        .iter_mut()
+        .find(|(name, _)| name == key)
+        .map(|(_, value)| value)
+}
+
+fn limit_viewport(viewport: &mut Json, cursor: usize, row_limit: usize) {
+    let Some(Json::Arr(rows)) = field_mut(viewport, "rows") else {
+        return;
+    };
+    if rows.len() <= row_limit {
+        return;
+    }
+    let Some(first) = rows
+        .first()
+        .and_then(|row| row.get("idx"))
+        .and_then(parse_u64)
+    else {
+        return;
+    };
+    let (start, end) = cursor_window_bounds(rows.len(), first as usize, cursor, row_limit);
+    rows.truncate(end);
+    rows.drain(..start);
+    let count = rows.len();
+    if let Some(field) = field_mut(viewport, "count") {
+        *field = number(count);
+    }
 }
 
 #[derive(Debug)]
@@ -77,7 +132,7 @@ impl Params {
                 "row_limit" => {
                     row_limit = super::snapshot::parse_row_limit(value)?;
                 }
-                _ => return Err(invalid("Unknown parameter for agent.diff")),
+                _ => return Err(invalid(&format!("Unknown parameter for agent.diff: {key}"))),
             }
         }
         let since_revision =
@@ -102,6 +157,7 @@ pub(crate) fn parse_u64(value: &Json) -> Option<u64> {
 pub struct AgentTracker {
     ring: VecDeque<StoredSnapshot>,
     retained_bytes: usize,
+    oversized_revision: Option<u64>,
 }
 
 impl AgentTracker {
@@ -125,28 +181,28 @@ impl AgentTracker {
         self.ring.capacity()
     }
 
-    pub fn record(&mut self, snapshot: StoredSnapshot) {
-        if let Some(last) = self.ring.back_mut() {
-            if last.revision == snapshot.revision {
-                self.retained_bytes = self.retained_bytes.saturating_sub(last.bytes);
-                if snapshot.bytes > MAX_RING_BYTES {
-                    self.ring.pop_back();
-                    self.trim_bounds();
-                    return;
-                }
-                self.retained_bytes = self.retained_bytes.saturating_add(snapshot.bytes);
-                *last = snapshot;
-                self.trim_bounds();
+    pub fn record(&mut self, snapshot: &mut StoredSnapshot) {
+        if self.oversized_revision == Some(snapshot.revision) {
+            snapshot.revision = snapshot.revision.wrapping_add(1);
+        } else if let Some(last) = self
+            .ring
+            .back()
+            .filter(|last| last.revision == snapshot.revision)
+        {
+            if last.surfaces == snapshot.surfaces
+                && last.closed_surfaces == snapshot.closed_surfaces
+            {
                 return;
             }
+            snapshot.revision = snapshot.revision.wrapping_add(1);
         }
         if snapshot.bytes > MAX_RING_BYTES {
-            self.ring.clear();
-            self.retained_bytes = 0;
+            self.oversized_revision = Some(snapshot.revision);
             return;
         }
+        self.oversized_revision = None;
         self.retained_bytes = self.retained_bytes.saturating_add(snapshot.bytes);
-        self.ring.push_back(snapshot);
+        self.ring.push_back(snapshot.clone());
         self.trim_bounds();
     }
 
@@ -163,16 +219,15 @@ impl AgentTracker {
     pub fn trim_idle(&mut self) {
         self.ring.clear();
         self.ring.shrink_to_fit();
+        self.oversized_revision = None;
         self.retained_bytes = 0;
     }
 
     pub fn diff_since(
         &mut self,
         since_revision: u64,
-        current: StoredSnapshot,
-        filter: Option<&[String]>,
-        meta: &SnapshotMeta,
-        full_snapshot: Json,
+        current: &mut Collected,
+        options: &Options,
     ) -> Json {
         let base = self
             .ring
@@ -180,23 +235,23 @@ impl AgentTracker {
             .rev()
             .find(|entry| entry.revision == since_revision)
             .cloned();
-        let reply = match base {
+        self.record(&mut current.stored);
+        let meta = &current.meta;
+        match base {
             None => object([
                 ("full", Json::Bool(true)),
                 ("resync", Json::Bool(true)),
                 ("reason", Json::Str("base_evicted_or_unknown".into())),
                 ("base_revision", number(since_revision)),
-                ("revision", number(meta.revision)),
+                ("revision", number(current.stored.revision)),
                 ("listing_id", number(meta.listing_id)),
                 ("presented_frame", number(meta.presented_frame)),
                 ("idle", Json::Bool(meta.idle)),
-                ("snapshot", full_snapshot),
+                ("snapshot", current.response(options)),
                 ("untrusted_content", Json::Bool(true)),
             ]),
-            Some(base) => compute_delta(&base, &current, filter, meta),
-        };
-        self.record(current);
-        reply
+            Some(base) => compute_delta(&base, &current.stored, options, meta),
+        }
     }
 }
 
@@ -207,9 +262,10 @@ fn surface_allowed(id: &str, filter: Option<&[String]>) -> bool {
 fn compute_delta(
     base: &StoredSnapshot,
     current: &StoredSnapshot,
-    filter: Option<&[String]>,
+    options: &Options,
     meta: &SnapshotMeta,
 ) -> Json {
+    let filter = options.surfaces.as_deref();
     let mut added = Vec::new();
     let mut updated = Vec::new();
     let mut removed = Vec::new();
@@ -218,12 +274,14 @@ fn compute_delta(
         if !surface_allowed(id, filter) {
             continue;
         }
-        match base.surfaces.iter().find(|(old_id, _)| old_id == id) {
-            None => added.push(value.clone()),
-            Some((_, old_value)) if old_value != value => {
-                updated.push(surface_delta(id, old_value, value));
+        let value = current.project_surface(id, value, options.row_limit);
+        if let Some((_, old_value)) = base.surfaces.iter().find(|(old_id, _)| old_id == id) {
+            let old_value = base.project_surface(id, old_value, options.row_limit);
+            if old_value != value {
+                updated.push(surface_delta(id, &old_value, &value));
             }
-            Some(_) => {}
+        } else {
+            added.push(value);
         }
     }
     for (old_id, _) in &base.surfaces {
@@ -239,7 +297,7 @@ fn compute_delta(
         ("full", Json::Bool(false)),
         ("resync", Json::Bool(false)),
         ("base_revision", number(base.revision)),
-        ("revision", number(meta.revision)),
+        ("revision", number(current.revision)),
         ("listing_id", number(meta.listing_id)),
         ("presented_frame", number(meta.presented_frame)),
         ("idle", Json::Bool(meta.idle)),
@@ -280,9 +338,12 @@ fn surface_delta(id: &str, old_surface: &Json, new_surface: &Json) -> Json {
     if !removed_fields.is_empty() {
         out.push(("removed_fields".into(), Json::Arr(removed_fields)));
     }
-    if old_surface.get("modal") != new_surface.get("modal") {
-        if let Some(modal) = new_surface.get("modal").cloned() {
-            out.push(("modal".into(), modal));
+    for key in ["modal", "agent_forbidden"] {
+        if let Some(value) = new_surface
+            .get(key)
+            .filter(|value| old_surface.get(key) != Some(*value))
+        {
+            out.push((key.into(), value.clone()));
         }
     }
     Json::Obj(out)

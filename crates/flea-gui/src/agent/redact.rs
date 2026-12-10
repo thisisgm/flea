@@ -3,19 +3,18 @@ use flea::jsondoc::Json;
 
 pub const REDACTED: &str = "[redacted]";
 
-const SECRET_SUBSTRINGS: [&str; 9] = [
+const SECRET_SUBSTRINGS: [&str; 8] = [
     "password",
     "passphrase",
     "passcode",
     "secret",
     "token",
     "credential",
-    "recovery_key",
     "recoverykey",
-    "private_key",
+    "privatekey",
 ];
 
-const SECRET_EXACT: [&str; 4] = ["pin", "unlock_key", "api_key", "auth"];
+const SECRET_EXACT: [&str; 4] = ["pin", "unlockkey", "apikey", "auth"];
 
 pub fn redact_secret(_value: &str) -> &'static str {
     REDACTED
@@ -23,7 +22,11 @@ pub fn redact_secret(_value: &str) -> &'static str {
 
 // Sample input: "passphrase", "networkPassword", "recoveryKey", "pin".
 pub fn is_secret_key(key: &str) -> bool {
-    let lower = key.to_ascii_lowercase();
+    let lower: String = key
+        .chars()
+        .filter(|ch| !matches!(ch, '_' | '-'))
+        .flat_map(char::to_lowercase)
+        .collect();
     if SECRET_EXACT.iter().any(|&exact| lower == exact) {
         return true;
     }
@@ -41,14 +44,14 @@ fn is_c0_or_c1_control(ch: char) -> bool {
     matches!(ch, '\u{0000}'..='\u{001f}' | '\u{007f}'..='\u{009f}')
 }
 
-/// Strips Unicode bidi overrides/isolates and C0/C1 controls from untrusted single-line text.
+/// Removes hidden controls and flattens separators in untrusted single-line text.
 pub fn sanitize_text(input: &str) -> String {
     let mut out = String::with_capacity(input.len());
     for ch in input.chars() {
-        if is_bidi_control(ch) {
+        if is_bidi_control(ch) || matches!(ch, '\u{200b}'..='\u{200d}' | '\u{2060}' | '\u{feff}') {
             continue;
         }
-        if matches!(ch, '\n' | '\r' | '\t') {
+        if matches!(ch, '\n' | '\r' | '\t' | '\u{2028}' | '\u{2029}') {
             out.push(' ');
             continue;
         }

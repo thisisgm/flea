@@ -62,7 +62,7 @@ impl Options {
                 _ => {
                     return Err(rpc::Error::new(
                         rpc::INVALID_PARAMS,
-                        "Unknown parameter for agent.snapshot",
+                        format!("Unknown parameter for agent.snapshot: {key}"),
                     ));
                 }
             }
@@ -102,61 +102,72 @@ pub(crate) fn parse_row_limit(value: &Json) -> Result<usize, rpc::Error> {
 pub struct Collected {
     pub meta: SnapshotMeta,
     pub stored: StoredSnapshot,
-    pub json: Json,
+    pub modal_blocking: bool,
 }
 
-pub fn collect(shell: &Shell, window: &Window, cx: &App, options: &Options) -> Collected {
-    let all = collect_all(shell, window, cx, options.row_limit);
+impl Collected {
+    pub fn response(&self, options: &Options) -> Json {
+        let included = |id: &str| {
+            options
+                .surfaces
+                .as_ref()
+                .is_none_or(|want| want.iter().any(|name| name == id))
+        };
+        let surfaces = self
+            .stored
+            .surfaces
+            .iter()
+            .filter(|(id, _)| included(id))
+            .map(|(id, value)| self.stored.project_surface(id, value, options.row_limit))
+            .collect();
+        let closed_surfaces = if options.include_closed {
+            self.stored
+                .closed_surfaces
+                .iter()
+                .filter(|id| included(id))
+                .map(|id| {
+                    object([
+                        ("id", Json::Str(id.clone())),
+                        ("open", Json::Bool(false)),
+                        ("modal", Json::Bool(false)),
+                        ("agent_forbidden", Json::Bool(false)),
+                    ])
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
+        object([
+            ("revision", number(self.stored.revision)),
+            ("listing_id", number(self.meta.listing_id)),
+            ("presented_frame", number(self.meta.presented_frame)),
+            ("idle", Json::Bool(self.meta.idle)),
+            ("modal_blocking", Json::Bool(self.modal_blocking)),
+            ("surfaces", Json::Arr(surfaces)),
+            ("closed_surfaces", Json::Arr(closed_surfaces)),
+            ("untrusted_content", Json::Bool(true)),
+        ])
+    }
+}
+
+pub fn collect(shell: &Shell, window: &Window, cx: &App) -> Collected {
+    let modal_blocking = shell.input_blocked(cx);
     let mut open_entries = Vec::new();
     let mut closed_names = Vec::new();
-    let mut modal_blocking = false;
-    for surface in all {
+    for surface in collect_all(shell, window, cx, modal_blocking) {
         if surface.open {
-            modal_blocking |= surface.modal;
-            let json = surface_to_json(&surface);
-            open_entries.push((surface.id.to_owned(), json));
+            open_entries.push((surface.id.to_owned(), surface_to_json(&surface)));
         } else {
             closed_names.push(surface.id.to_owned());
         }
     }
     let meta = snapshot_meta(shell, window);
-    let stored =
-        StoredSnapshot::from_parts(meta.revision, open_entries.clone(), closed_names.clone());
-    let filtered_surfaces: Vec<Json> = open_entries
-        .into_iter()
-        .filter(|(id, _)| {
-            options
-                .surfaces
-                .as_ref()
-                .is_none_or(|want| want.iter().any(|name| name == id))
-        })
-        .map(|(_, value)| value)
-        .collect();
-    let closed_json: Vec<Json> = if options.include_closed {
-        closed_names
-            .iter()
-            .filter(|id| {
-                options
-                    .surfaces
-                    .as_ref()
-                    .is_none_or(|want| want.iter().any(|name| name == *id))
-            })
-            .map(|id| object([("id", Json::Str(id.clone())), ("open", Json::Bool(false))]))
-            .collect()
-    } else {
-        Vec::new()
-    };
-    let json = object([
-        ("revision", number(meta.revision)),
-        ("listing_id", number(meta.listing_id)),
-        ("presented_frame", number(meta.presented_frame)),
-        ("idle", Json::Bool(meta.idle)),
-        ("modal_blocking", Json::Bool(modal_blocking)),
-        ("surfaces", Json::Arr(filtered_surfaces)),
-        ("closed_surfaces", Json::Arr(closed_json)),
-        ("untrusted_content", Json::Bool(true)),
-    ]);
-    Collected { meta, stored, json }
+    let stored = StoredSnapshot::from_parts(meta.revision, open_entries, closed_names);
+    Collected {
+        meta,
+        stored,
+        modal_blocking,
+    }
 }
 
 pub fn snapshot_meta(shell: &Shell, window: &Window) -> SnapshotMeta {
@@ -197,7 +208,9 @@ pub fn open_surface_ids(shell: &Shell, cx: &App) -> Vec<&'static str> {
         ids.push("pane.1");
     }
     ids.push("tabs");
-    ids.push("rail");
+    if shell.rail.is_some() {
+        ids.push("rail");
+    }
     if shell.panes[shell.focus_side]
         .as_ref()
         .is_some_and(|host| host.search.owner.active())
@@ -243,26 +256,26 @@ fn surface_to_json(surface: &SurfaceState) -> Json {
         .filter(|action| action.tier == super::Tier::Read)
         .map(|action| Json::Str(action.name.into()))
         .collect();
-    let mut fields = vec![
-        ("id".into(), Json::Str(surface.id.into())),
-        ("open".into(), Json::Bool(surface.open)),
-        ("fields".into(), safe_fields),
-        ("actions".into(), Json::Arr(enabled_actions)),
-    ];
-    if surface.modal {
-        fields.push(("modal".into(), Json::Bool(true)));
-    }
-    if surface.agent_forbidden {
-        fields.push(("agent_forbidden".into(), Json::Bool(true)));
-    }
-    Json::Obj(fields)
+    object([
+        ("id", Json::Str(surface.id.into())),
+        ("open", Json::Bool(surface.open)),
+        ("modal", Json::Bool(surface.modal)),
+        ("agent_forbidden", Json::Bool(surface.agent_forbidden)),
+        ("fields", safe_fields),
+        ("actions", Json::Arr(enabled_actions)),
+    ])
 }
 
-fn collect_all(shell: &Shell, window: &Window, cx: &App, row_limit: usize) -> Vec<SurfaceState> {
+fn collect_all(
+    shell: &Shell,
+    window: &Window,
+    cx: &App,
+    modal_blocking: bool,
+) -> Vec<SurfaceState> {
     vec![
-        collect_window(shell, window, cx),
-        pane::collect_pane(shell, 0, row_limit),
-        pane::collect_pane(shell, 1, row_limit),
+        collect_window(shell, window, cx, modal_blocking),
+        pane::collect_pane(shell, 0),
+        pane::collect_pane(shell, 1),
         surfaces::collect_tabs(shell),
         surfaces::collect_rail(shell, cx),
         surfaces::collect_search(shell),
@@ -279,14 +292,13 @@ fn collect_all(shell: &Shell, window: &Window, cx: &App, row_limit: usize) -> Ve
     ]
 }
 
-fn collect_window(shell: &Shell, window: &Window, cx: &App) -> SurfaceState {
+fn collect_window(shell: &Shell, window: &Window, cx: &App, modal_blocking: bool) -> SurfaceState {
     let size = window.viewport_size();
     let frame = shell
         .presented_frames(window)
         .map_or(0, |frames| frames.presented);
     let pending = shell.pending_requests();
     let focus_surface = shell.focus_view(window, cx);
-    let modal_blocking = shell.input_blocked(cx);
     SurfaceState {
         id: "window",
         open: true,
@@ -294,7 +306,6 @@ fn collect_window(shell: &Shell, window: &Window, cx: &App) -> SurfaceState {
         agent_forbidden: false,
         fields: object([
             ("pid", number(std::process::id())),
-            ("revision", number(shell.agent.revision)),
             ("presented_frame", number(frame)),
             ("view", Json::Str(view_name(shell.view).into())),
             ("focus_side", number(shell.focus_side)),
