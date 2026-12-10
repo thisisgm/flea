@@ -3,6 +3,7 @@
 from collections import Counter
 import json
 from pathlib import Path
+import re
 import subprocess
 import sys
 
@@ -10,27 +11,36 @@ import sys
 CONFIG = "tools/ast-grep/sgconfig.yml"
 BASELINE = Path("tools/ast-grep/lossy-baseline.json")
 VERSION = "ast-grep 0.51.0"
+ASCII_WHITESPACE = re.compile(r"\s+", re.ASCII)
+
+
+def normalize(text):
+    return ASCII_WHITESPACE.sub(" ", text).strip(" ")
 
 
 def main():
     parser = ["ast-grep"]
+    # Sample --version: ast-grep 0.51.0
     version = subprocess.check_output([*parser, "--version"], text=True).strip()
     if version != VERSION:
         raise ValueError(f"expected {VERSION}, got {version}")
     subprocess.run([*parser, "test", "--config", CONFIG], check=True)
     scan = subprocess.run([*parser, "scan", "--config", CONFIG, "--json=compact"],
                           stdout=subprocess.PIPE, text=True)
+    # Lossy-name matches are warnings, so a scan with only baselined matches exits 0.
     if scan.returncode not in (0, 1):
         return scan.returncode
+    # Sample baseline: {"src/store.rs": ["path.to_string_lossy()"]}
     baseline = json.loads(BASELINE.read_text())
-    allowed = Counter((path, text) for path, calls in baseline.items() for text in calls)
+    allowed = Counter((path, normalize(text)) for path, calls in baseline.items() for text in calls)
     errors, warnings, existing = 0, 0, 0
+    # Sample --json=compact: [{"file":"src/store.rs","ruleId":"no-lossy-filename-utf8","severity":"warning","text":"path.to_string_lossy()","range":{"start":{"line":5}},"message":"Preserve filesystem names"}]
     for finding in json.loads(scan.stdout):
         path = finding["file"]
         rule = finding["ruleId"]
         severity = finding["severity"]
         if rule == "no-lossy-filename-utf8":
-            key = path, finding["text"]
+            key = path, normalize(finding["text"])
             if allowed[key]:
                 allowed[key] -= 1
                 existing += 1
@@ -40,6 +50,10 @@ def main():
         warnings += severity == "warning"
         line = finding["range"]["start"]["line"] + 1
         print(f"{severity}[{rule}] {path}:{line}: {finding['message']}")
+    for (path, text), count in sorted(allowed.items()):
+        if count > 0:
+            errors += count
+            print(f"error[no-lossy-filename-utf8] {path}: {count} unused baseline slot(s) for {text!r}")
     print(f"flea-ast-grep: errors={errors} warnings={warnings} existing-lossy={existing}")
     return scan.returncode or int(bool(errors))
 

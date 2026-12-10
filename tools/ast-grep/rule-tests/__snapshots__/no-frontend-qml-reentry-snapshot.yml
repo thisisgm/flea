@@ -56,6 +56,36 @@ snapshots:
       style: secondary
       start: 11
       end: 37
+  "fn run(engine: &quickshell::Engine) {}":
+    labels:
+    - source: quickshell::Engine
+      style: primary
+      start: 16
+      end: 34
+    - source: quickshell
+      style: secondary
+      start: 16
+      end: 26
+  "impl qmetaobject::QObject for Bridge {}":
+    labels:
+    - source: qmetaobject::QObject
+      style: primary
+      start: 5
+      end: 25
+    - source: qmetaobject
+      style: secondary
+      start: 5
+      end: 16
+  "struct View { engine: qmetaobject::QmlEngine }":
+    labels:
+    - source: qmetaobject::QmlEngine
+      style: primary
+      start: 22
+      end: 44
+    - source: qmetaobject
+      style: secondary
+      start: 22
+      end: 33
   "use ::quickshell::Engine;":
     labels:
     - source: use ::quickshell::Engine;

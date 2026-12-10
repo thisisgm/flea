@@ -182,8 +182,8 @@ def receiver_path(ts, last, matched, aliases):
     return path
 
 
-def calls(function, known=None, fields=None, methods=()):
-    """Only closures passed to a proven background executor/thread are excluded."""
+def calls(function, known=None, fields=None, methods=(), *, background_calls=None):
+    """Return foreground calls and optionally collect calls behind proven thread boundaries."""
     ts = function.body
     matched = pairs(ts)
     result = []
@@ -219,7 +219,7 @@ def calls(function, known=None, fields=None, methods=()):
             elif kind[:1] == ("image",) and (kind[-1] in ("ImageReader", "Reader", "ImageDecoder") or "codecs" in kind):
                 image_readers[signature[j - 1].value] = kind
     for i, token in enumerate(ts):
-        if i in skipped:
+        if i in skipped and background_calls is None:
             continue
         if token.kind == "punct" and token.value == ";":
             statement = i + 1
@@ -277,7 +277,8 @@ def calls(function, known=None, fields=None, methods=()):
         if kind and resolve(f"{kind}::{path[-1]}", function, methods) in methods:
             path = (kind, path[-1])
         # Async channel receives are not blocking mpsc receives; std::fs calls remain forbidden.
-        result.append(("::".join(path), token.line, ts[end + 1:close], method and not (path[-1] == "recv" and awaited)))
+        destination = background_calls if i in skipped else result
+        destination.append(("::".join(path), token.line, ts[end + 1:close], method and not (path[-1] == "recv" and awaited)))
     return result
 
 

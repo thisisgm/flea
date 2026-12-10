@@ -27,4 +27,4 @@ rule:
         regex: '^#\s*\[\s*(?:cfg\s*\(\s*test\s*\)|test)\s*\]$'
 constraints:
   NAME:
-    regex: '(?:\.(?:file_name|file_stem|as_path|as_os_str|path)\s*\(|^\s*(?:path|file_name|filename)\s*$|^(?:(?:::)?std\s*::\s*path\s*::\s*)?(?:Path|PathBuf)\s*::)'
+    regex: '(?:\.(?:file_name|file_stem|as_path|as_os_str|path)\s*\(|\.(?:path|file_name)\s*$|^\s*(?:path|file_name|filename)\s*$|^(?:(?:::)?std\s*::\s*path\s*::\s*)?(?:Path|PathBuf)\s*::)'

@@ -26,10 +26,11 @@ case "${1:?expected ast-grep, actionlint or shellcheck}" in
       tools/flea-file-budget tools/flea-framecap-build tools/flea-searchbench/engine/run.sh \
       tools/flea-bench-tui/lf/cleaner.sh tools/flea-bench-tui/lf/previewer.sh \
       tools/theme-golden/run.sh tools/vendor-js/build.sh \
-      ci/visual/lane/mac_info.sh ci/visual/lane/motion.sh \
+      ci/check-static.sh ci/visual/lane/mac_info.sh ci/visual/lane/motion.sh \
       tests/budget.sh tests/package.sh tests/staticgates.sh tests/tool-preflight.sh
     ;;
   *)
+    printf '%s: unknown mode %s\n' "${0##*/}" "$1" >&2
     exit 2
     ;;
 esac

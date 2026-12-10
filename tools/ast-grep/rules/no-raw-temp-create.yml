@@ -1,7 +1,10 @@
 id: no-raw-temp-create
 language: Rust
 severity: error
-message: Create temporary files exclusively or write them inside an already private directory.
+message: >-
+  Create temporary files exclusively or write them inside an already private directory.
+  Bound OpenOptions are checked only when the flags are set in the initializer
+  and the builder is unused until open; mutations across statements are not tracked.
 files:
   - 'src/**/*.rs'
   - 'crates/*/src/**/*.rs'
@@ -25,22 +28,81 @@ utils:
         regex: '^#\s*\[\s*(?:cfg\s*\(\s*test\s*\)|test)\s*\]$'
   temp-path:
     regex: '(?:"/tmp(?:/|")|\btemp_dir\s*\(\s*\))'
+  scope-boundary:
+    any:
+      - kind: block
+      - kind: closure_expression
+      - kind: match_arm
+  block-item:
+    inside:
+      kind: block
+    not:
+      matches: scope-boundary
+  path-binding:
+    kind: let_declaration
+    has:
+      field: pattern
+      kind: identifier
+      pattern: '$PATH'
+  write-options:
+    regex: '\.\s*(?:create|truncate|write|append)\s*\(\s*true\s*\)'
+    not:
+      regex: '\.\s*create_new\s*\(\s*true\s*\)'
+  options-use:
+    any:
+      - kind: identifier
+        pattern: '$OPTIONS'
+      - has:
+          stopBy: end
+          kind: identifier
+          pattern: '$OPTIONS'
+  bound-write-options:
+    kind: identifier
+    pattern: '$OPTIONS'
+    inside:
+      stopBy:
+        matches: scope-boundary
+      all:
+        - matches: block-item
+        - follows:
+            stopBy:
+              matches: options-use
+            kind: let_declaration
+            has:
+              field: pattern
+              kind: identifier
+              pattern: '$OPTIONS'
+            all:
+              - has:
+                  field: value
+                  regex: '^(?:(?:::)?std\s*::\s*)?(?:fs\s*::\s*)?OpenOptions\s*::\s*new\s*\(\s*\)(?:\s*\.\s*(?:read|write|append|truncate|create|create_new)\s*\(\s*(?:true|false)\s*\))+\s*$'
+                  matches: write-options
+                  not:
+                    regex: '\.\s*(?:create|truncate|write|append)\s*\(\s*false\s*\)'
   temp-operand:
     any:
       - matches: temp-path
       - all:
-          - kind: identifier
-          - pattern: '$PATH'
+          - regex: '^(?:[(&*]\s*|mut\s+)*(?:r#)?[A-Za-z_][A-Za-z_0-9]*(?:\s*(?:\)|\.\s*(?:clone|as_ref|as_path|as_os_str|to_owned|to_path_buf)\s*\(\s*\)))*$'
+          - any:
+              - kind: identifier
+                pattern: '$PATH'
+              - has:
+                  stopBy: end
+                  kind: identifier
+                  pattern: '$PATH'
           - inside:
-              stopBy: end
-              kind: function_item
-              has:
-                stopBy: end
-                kind: let_declaration
-                pattern: 'let $PATH = $TEMP;'
-                has:
-                  field: value
-                  matches: temp-path
+              stopBy:
+                matches: scope-boundary
+              all:
+                - matches: block-item
+                - follows:
+                    stopBy:
+                      matches: path-binding
+                    matches: path-binding
+                    has:
+                      field: value
+                      matches: temp-path
 rule:
   kind: call_expression
   not:
@@ -66,9 +128,9 @@ rule:
                 regex: '\.\s*open$'
                 has:
                   field: value
-                  regex: '\.\s*(?:create|truncate|write|append)\s*\(\s*true\s*\)'
-                  not:
-                    regex: '\.\s*create_new\s*\(\s*true\s*\)'
+                  any:
+                    - matches: write-options
+                    - matches: bound-write-options
         - has:
             field: arguments
             has:

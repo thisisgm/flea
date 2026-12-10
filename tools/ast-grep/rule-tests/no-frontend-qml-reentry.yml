@@ -11,3 +11,6 @@ invalid:
   - 'fn run() { quickshell::launch(); }'
   - 'fn run() { Command::new("qs"); }'
   - 'fn run() { std::process::Command::new(r#"/usr/bin/quickshell"#); }'
+  - 'impl qmetaobject::QObject for Bridge {}'
+  - 'fn run(engine: &quickshell::Engine) {}'
+  - 'struct View { engine: qmetaobject::QmlEngine }'

@@ -1,5 +1,23 @@
 id: no-raw-temp-create
 snapshots:
+  "#[inline] fn make() { File::create(\"/tmp/flea\"); }":
+    labels:
+    - source: File::create("/tmp/flea")
+      style: primary
+      start: 22
+      end: 47
+    - source: File::create
+      style: secondary
+      start: 22
+      end: 34
+    - source: "\"/tmp/flea\""
+      style: secondary
+      start: 35
+      end: 46
+    - source: "\"/tmp/flea\""
+      style: secondary
+      start: 35
+      end: 46
   "fn make() { File::create(format!(\"/tmp/flea-{id}\")); }":
     labels:
     - source: File::create(format!("/tmp/flea-{id}"))
@@ -90,6 +108,14 @@ snapshots:
       style: secondary
       start: 55
       end: 67
+    - source: "{ let dest = Path::new(\"/tmp\").join(\"flea\"); File::create(dest); }"
+      style: secondary
+      start: 10
+      end: 76
+    - source: dest
+      style: secondary
+      start: 16
+      end: 20
     - source: Path::new("/tmp").join("flea")
       style: secondary
       start: 23
@@ -98,18 +124,224 @@ snapshots:
       style: secondary
       start: 12
       end: 54
-    - source: fn make() { let dest = Path::new("/tmp").join("flea"); File::create(dest); }
+    - source: File::create(dest);
       style: secondary
-      start: 0
+      start: 55
+      end: 74
+    - source: dest
+      style: secondary
+      start: 68
+      end: 72
+    - source: dest
+      style: secondary
+      start: 68
+      end: 72
+  "fn make() { let dest = temp_dir().join(\"flea\"); fs::write(&dest, payload); }":
+    labels:
+    - source: fs::write(&dest, payload)
+      style: primary
+      start: 48
+      end: 73
+    - source: fs::write
+      style: secondary
+      start: 48
+      end: 57
+    - source: dest
+      style: secondary
+      start: 59
+      end: 63
+    - source: "{ let dest = temp_dir().join(\"flea\"); fs::write(&dest, payload); }"
+      style: secondary
+      start: 10
       end: 76
     - source: dest
       style: secondary
-      start: 68
-      end: 72
+      start: 16
+      end: 20
+    - source: temp_dir().join("flea")
+      style: secondary
+      start: 23
+      end: 46
+    - source: let dest = temp_dir().join("flea");
+      style: secondary
+      start: 12
+      end: 47
+    - source: fs::write(&dest, payload);
+      style: secondary
+      start: 48
+      end: 74
+    - source: "&dest"
+      style: secondary
+      start: 58
+      end: 63
+    - source: "&dest"
+      style: secondary
+      start: 58
+      end: 63
+  "fn make() { let dest = temp_dir().join(\"flea\"); fs::write(dest.clone(), payload); }":
+    labels:
+    - source: fs::write(dest.clone(), payload)
+      style: primary
+      start: 48
+      end: 80
+    - source: fs::write
+      style: secondary
+      start: 48
+      end: 57
     - source: dest
+      style: secondary
+      start: 58
+      end: 62
+    - source: "{ let dest = temp_dir().join(\"flea\"); fs::write(dest.clone(), payload); }"
+      style: secondary
+      start: 10
+      end: 83
+    - source: dest
+      style: secondary
+      start: 16
+      end: 20
+    - source: temp_dir().join("flea")
+      style: secondary
+      start: 23
+      end: 46
+    - source: let dest = temp_dir().join("flea");
+      style: secondary
+      start: 12
+      end: 47
+    - source: fs::write(dest.clone(), payload);
+      style: secondary
+      start: 48
+      end: 81
+    - source: dest.clone()
+      style: secondary
+      start: 58
+      end: 70
+    - source: dest.clone()
+      style: secondary
+      start: 58
+      end: 70
+  "fn make() { let dest: PathBuf = temp_dir().join(\"flea\"); File::create(&*dest); }":
+    labels:
+    - source: File::create(&*dest)
+      style: primary
+      start: 57
+      end: 77
+    - source: File::create
+      style: secondary
+      start: 57
+      end: 69
+    - source: dest
+      style: secondary
+      start: 72
+      end: 76
+    - source: "{ let dest: PathBuf = temp_dir().join(\"flea\"); File::create(&*dest); }"
+      style: secondary
+      start: 10
+      end: 80
+    - source: dest
+      style: secondary
+      start: 16
+      end: 20
+    - source: temp_dir().join("flea")
+      style: secondary
+      start: 32
+      end: 55
+    - source: "let dest: PathBuf = temp_dir().join(\"flea\");"
+      style: secondary
+      start: 12
+      end: 56
+    - source: File::create(&*dest);
+      style: secondary
+      start: 57
+      end: 78
+    - source: "&*dest"
+      style: secondary
+      start: 70
+      end: 76
+    - source: "&*dest"
+      style: secondary
+      start: 70
+      end: 76
+  "fn make() { let mut dest = temp_dir().join(\"flea\"); File::create(dest); }":
+    labels:
+    - source: File::create(dest)
+      style: primary
+      start: 52
+      end: 70
+    - source: File::create
+      style: secondary
+      start: 52
+      end: 64
+    - source: "{ let mut dest = temp_dir().join(\"flea\"); File::create(dest); }"
+      style: secondary
+      start: 10
+      end: 73
+    - source: dest
+      style: secondary
+      start: 20
+      end: 24
+    - source: temp_dir().join("flea")
+      style: secondary
+      start: 27
+      end: 50
+    - source: let mut dest = temp_dir().join("flea");
+      style: secondary
+      start: 12
+      end: 51
+    - source: File::create(dest);
+      style: secondary
+      start: 52
+      end: 71
+    - source: dest
+      style: secondary
+      start: 65
+      end: 69
+    - source: dest
+      style: secondary
+      start: 65
+      end: 69
+  "fn make() { let opts = OpenOptions::new().write(true).create(true); opts.open(\"/tmp/flea\"); }":
+    labels:
+    - source: opts.open("/tmp/flea")
+      style: primary
+      start: 68
+      end: 90
+    - source: "{ let opts = OpenOptions::new().write(true).create(true); opts.open(\"/tmp/flea\"); }"
+      style: secondary
+      start: 10
+      end: 93
+    - source: OpenOptions::new().write(true).create(true)
+      style: secondary
+      start: 23
+      end: 66
+    - source: opts
+      style: secondary
+      start: 16
+      end: 20
+    - source: let opts = OpenOptions::new().write(true).create(true);
+      style: secondary
+      start: 12
+      end: 67
+    - source: opts.open("/tmp/flea");
+      style: secondary
+      start: 68
+      end: 91
+    - source: opts
       style: secondary
       start: 68
       end: 72
+    - source: opts.open
+      style: secondary
+      start: 68
+      end: 77
+    - source: "\"/tmp/flea\""
+      style: secondary
+      start: 78
+      end: 89
+    - source: "\"/tmp/flea\""
+      style: secondary
+      start: 78
+      end: 89
   "fn make() { std::fs::write(\"/tmp/flea-test\", payload); }":
     labels:
     - source: std::fs::write("/tmp/flea-test", payload)

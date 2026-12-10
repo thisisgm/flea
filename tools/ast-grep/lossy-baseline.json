@@ -1,7 +1,7 @@
 {
   "crates/flea-gui/src/g2/context_menus/makeexec_foldhash.rs": [
-    "entry\n                .file_name()\n                .to_string_lossy()",
-    "fingerprint\n                    .parent()?\n                    .file_name()?\n                    .to_string_lossy()",
+    "entry .file_name() .to_string_lossy()",
+    "fingerprint .parent()? .file_name()? .to_string_lossy()",
     "fingerprint.file_name()?.to_string_lossy()",
     "info.file_stem().unwrap().to_string_lossy()",
     "path.file_name().unwrap().to_string_lossy()",
@@ -9,13 +9,19 @@
     "test_binary.file_name().unwrap().to_string_lossy()"
   ],
   "crates/flea-gui/src/g2/context_menus/owners.rs": [
-    "Path::new(&capture.path)\n                    .join(&row.name)\n                    .to_string_lossy()"
+    "Path::new(&capture.path) .join(&row.name) .to_string_lossy()"
   ],
   "crates/flea-gui/src/g2/context_menus/shebang.rs": [
-    "std::path::Path::new(base)\n            .join(&context.row_name)\n            .to_string_lossy()"
+    "std::path::Path::new(base) .join(&context.row_name) .to_string_lossy()"
   ],
   "crates/flea-gui/src/g2/custom_actions/join.rs": [
     "path.to_string_lossy()"
+  ],
+  "crates/flea-gui/src/g2/media_preview/player/publish.rs": [
+    "subject.path.to_string_lossy()"
+  ],
+  "crates/flea-gui/src/g2/media_preview/surface.rs": [
+    "subject.path.to_string_lossy()"
   ],
   "crates/flea-gui/src/g2/picker_portal/network.rs": [
     "entry.file_name().to_string_lossy()"
@@ -24,10 +30,10 @@
     "path.to_string_lossy()"
   ],
   "crates/flea-gui/src/g2/print_convert/check.rs": [
-    "path.file_name()\n                .unwrap_or_default()\n                .to_string_lossy()"
+    "path.file_name() .unwrap_or_default() .to_string_lossy()"
   ],
   "crates/flea-gui/src/g2/print_convert/combine.rs": [
-    "Path::new(&selection.files[0].path)\n            .with_file_name(&self.name)\n            .to_string_lossy()"
+    "Path::new(&selection.files[0].path) .with_file_name(&self.name) .to_string_lossy()"
   ],
   "crates/flea-gui/src/g2/print_convert/m9_g2rows_21_artifacts.rs": [
     "path.to_string_lossy()",
@@ -41,7 +47,7 @@
     "path.to_string_lossy()"
   ],
   "crates/flea-gui/src/window/dispatch/gh_rename_proof_lane.rs": [
-    "entry\n                    .as_ref()\n                    .unwrap()\n                    .file_name()\n                    .to_string_lossy()",
+    "entry .as_ref() .unwrap() .file_name() .to_string_lossy()",
     "entry.file_name().to_string_lossy()",
     "entry.unwrap().file_name().to_string_lossy()"
   ],
@@ -49,10 +55,10 @@
     "entry.file_name().to_string_lossy()"
   ],
   "crates/flea-gui/src/window/output.rs": [
-    "Path::new(&host.path)\n                    .join(&row.name)\n                    .to_string_lossy()"
+    "Path::new(&host.path) .join(&row.name) .to_string_lossy()"
   ],
   "crates/flea-gui/src/window/rename_target.rs": [
-    "if suffix.as_os_str().is_empty() {\n                std::path::PathBuf::from(destination)\n            } else {\n                std::path::Path::new(destination).join(suffix)\n            }\n            .to_string_lossy()"
+    "if suffix.as_os_str().is_empty() { std::path::PathBuf::from(destination) } else { std::path::Path::new(destination).join(suffix) } .to_string_lossy()"
   ],
   "crates/flea-gui/src/window/startup.rs": [
     "path.to_string_lossy()"
@@ -61,10 +67,10 @@
     "path.to_string_lossy()"
   ],
   "src/backend/combine.rs": [
-    "dest\n            .file_name()\n            .unwrap_or_default()\n            .to_string_lossy()"
+    "dest .file_name() .unwrap_or_default() .to_string_lossy()"
   ],
   "src/backend/convertbatch.rs": [
-    "ask.paths[0]\n            .file_name()\n            .unwrap_or_default()\n            .to_string_lossy()"
+    "ask.paths[0] .file_name() .unwrap_or_default() .to_string_lossy()"
   ],
   "src/backend/copyfile.rs": [
     "path.to_string_lossy()",
@@ -91,16 +97,23 @@
     "path.to_string_lossy()"
   ],
   "src/backend/jobdrive.rs": [
-    "mount_name\n        .or_else(|| target.file_name())\n        .unwrap_or_default()\n        .to_string_lossy()"
+    "mount_name .or_else(|| target.file_name()) .unwrap_or_default() .to_string_lossy()"
   ],
   "src/backend/jobview.rs": [
     "path.to_string_lossy()"
   ],
   "src/backend/jobwork.rs": [
-    "path.file_name()\n            .unwrap_or_default()\n            .to_string_lossy()"
+    "path.file_name() .unwrap_or_default() .to_string_lossy()"
   ],
   "src/backend/landed.rs": [
     "path.to_string_lossy()"
+  ],
+  "src/backend/menuproperties.rs": [
+    "item.path.to_string_lossy()"
+  ],
+  "src/backend/menutags_io.rs": [
+    "self.path.to_string_lossy()",
+    "self.path.to_string_lossy()"
   ],
   "src/backend/mergeapply.rs": [
     "path.to_string_lossy()",
@@ -166,11 +179,17 @@
     "path.to_string_lossy()"
   ],
   "src/backend/tagsreq_targets.rs": [
-    "path.to_string_lossy()"
+    "path.to_string_lossy()",
+    "target.path.to_string_lossy()",
+    "target.path.to_string_lossy()",
+    "target.path.to_string_lossy()"
   ],
   "src/backend/tagsundo.rs": [
     "path.to_string_lossy()",
     "path.to_string_lossy()"
+  ],
+  "src/backend/thumbs.rs": [
+    "job.path.to_string_lossy()"
   ],
   "src/backend/thumbspec.rs": [
     "path.to_string_lossy()"
@@ -179,10 +198,10 @@
     "item.file_name().to_string_lossy()"
   ],
   "src/backend/trashbrowse/topdir.rs": [
-    "record\n        .entry\n        .original\n        .file_name()\n        .unwrap_or_default()\n        .to_string_lossy()"
+    "record .entry .original .file_name() .unwrap_or_default() .to_string_lossy()"
   ],
   "src/backend/trashdelete/records.rs": [
-    "quarantine_path\n            .file_name()\n            .ok_or_else(|| unkept(\"Missing quarantine name.\"))?\n            .to_string_lossy()"
+    "quarantine_path .file_name() .ok_or_else(|| unkept(\"Missing quarantine name.\"))? .to_string_lossy()"
   ],
   "src/backend/trashdelete/recovery.rs": [
     "quarantine_path.file_name().changed(\"Missing quarantine name.\")?.to_string_lossy()"
@@ -230,10 +249,10 @@
     "Path::new(path).strip_prefix(&ancestor).ok()?.to_string_lossy()"
   ],
   "src/tui/chafa_test_support.rs": [
-    "self\n                .root\n                .file_name()\n                .unwrap()\n                .to_string_lossy()"
+    "self .root .file_name() .unwrap() .to_string_lossy()"
   ],
   "src/tui/completion.rs": [
-    "Path::new(&path)\n                    .file_name()\n                    .unwrap_or_default()\n                    .to_string_lossy()"
+    "Path::new(&path) .file_name() .unwrap_or_default() .to_string_lossy()"
   ],
   "src/tui/layout.rs": [
     "path.to_string_lossy()"
@@ -248,8 +267,8 @@
     "path.to_string_lossy()"
   ],
   "src/tui/parity17.rs": [
-    "path\n                    .file_name()\n                    .unwrap_or_default()\n                    .to_string_lossy()",
-    "path\n                    .file_stem()\n                    .unwrap_or_default()\n                    .to_string_lossy()"
+    "path .file_name() .unwrap_or_default() .to_string_lossy()",
+    "path .file_stem() .unwrap_or_default() .to_string_lossy()"
   ],
   "src/ui_logic_custom_actions/plugins.rs": [
     "path.to_string_lossy()"

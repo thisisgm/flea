@@ -23,7 +23,9 @@ rule:
       has:
         field: name
         matches: retired-crate
-    - kind: scoped_identifier
+    - any:
+        - kind: scoped_identifier
+        - kind: scoped_type_identifier
       has:
         field: path
         matches: retired-crate

@@ -35,13 +35,13 @@ pub(crate) fn scratch(name: &str) -> Scratch {
         match DirBuilder::new().mode(0o700).create(&path) {
             Ok(()) => break path,
             Err(error) if error.kind() == ErrorKind::AlreadyExists => continue,
-            Err(error) => panic!("create directory wake fixture: {error}"),
+            Err(error) => panic!("create directory wake fixture {}: {error}", path.display()),
         }
     };
     if let Err(error) = fs::write(path.join(MARKER), "directory wake fixture\n") {
         let _ = fs::remove_file(path.join(MARKER));
         let _ = fs::remove_dir(&path);
-        panic!("mark directory wake fixture: {error}");
+        panic!("mark directory wake fixture {}: {error}", path.display());
     }
     Scratch(path)
 }

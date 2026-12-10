@@ -9,3 +9,6 @@ invalid:
   - 'fn save(entry: DirEntry) { store(entry.file_name().to_string_lossy()); }'
   - 'fn save(path: &Path) { store(path.to_string_lossy()); }'
   - 'fn save() { store(PathBuf::from(home).join("name").to_string_lossy()); }'
+  - '#[inline] fn save(path: &Path) { store(path.to_string_lossy()); }'
+  - 'fn save(&self) { store(self.path.to_string_lossy()); }'
+  - 'fn save(entry: Entry) { store(entry.file_name.to_string_lossy()); }'

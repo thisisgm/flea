@@ -170,7 +170,7 @@ pub fn note_with(run: &mut dyn FnMut(&[String]) -> Option<Ran>) -> Vec<Connectio
         .collect()
 }
 
-// Every noted connection back up, else the ones that stayed down with nmcli's last reason, each try logged.
+// Every noted connection back up, else the ones that stayed down with nmcli's last reason.
 #[cfg(test)]
 fn restore_with(
     noted: &[Connection],

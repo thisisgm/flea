@@ -46,7 +46,8 @@ def image_decode(symbol):
         return (parts[-1] in {"open", "load", "load_from_memory", "load_from_memory_with_format",
                               "from_decoder", "decode", "read_image", "into_frames", "collect_frames"}
                 or (parts[-1] in {"new", "with_format"}
-                    and (parts[-2] == "ImageReader" or parts[-2] == "Reader" or "codecs" in parts)))
+                    and (parts[-2] in {"ImageReader", "Reader"}
+                         or ("codecs" in parts and "Decoder" in parts[-2]))))
     return parts[0] == "png" and parts[-2:] in (["Decoder", "new"], ["Decoder", "read_info"])
 
 
@@ -113,6 +114,45 @@ def allowed_hex_tokens(unit, entries):
     return allowed
 
 
+def resolve_call(symbol, function, candidates, known):
+    # Other targets can call into a library, but not into a package's tests, examples, or binaries.
+    target = resolve(symbol, function, candidates)
+    if target in known:
+        callee, library = compilation_target(known[target].path)
+        if not library and callee != compilation_target(function.path)[0]:
+            return symbol
+    return target
+
+
+def reachable(pending, edges):
+    pending, seen = list(pending), set()
+    while pending:
+        name = pending.pop()
+        if name not in seen:
+            seen.add(name)
+            pending.extend(edges[name])
+    return seen
+
+
+def background_only(known, foreground_roots, fields, methods, receivers):
+    edges, background_roots = {}, set()
+    def targets(function, found):
+        for symbol, _, _, method in found:
+            target = resolve_call(symbol, function, methods if method else known, known)
+            if target in known:
+                yield target
+
+    for name, function in known.items():
+        deferred = []
+        direct = calls(function, known, fields, receivers, background_calls=deferred)
+        edges[name] = set(targets(function, direct))
+        background_roots.update(targets(function, deferred))
+    deferred = reachable(background_roots, edges)
+    # Unclassified callers can run synchronously, so their callees still need the drawing-unit check.
+    foreground = reachable((known.keys() - deferred) | foreground_roots, edges)
+    return deferred - foreground
+
+
 def source_checks(units, policy):
     errors, known = [], {}
     for unit in units:
@@ -132,7 +172,7 @@ def source_checks(units, policy):
                       for j, t in enumerate(function.signature[:-1]))}
     exceptions = {(e["caller"], e["symbol"]): e["reason"] for e in policy["blocking_exceptions"]}
     fields, receivers = struct_fields(units), methods | helpers
-    pending, seen = list(roots), set()
+    pending, seen, drawing_decodes = list(roots), set(), []
     while pending:
         name = pending.pop()
         if name in seen or name not in known:
@@ -140,12 +180,7 @@ def source_checks(units, policy):
         seen.add(name)
         function = known[name]
         for symbol, line, args, method in calls(function, known, fields, receivers):
-            target = resolve(symbol, function, (methods if method else set(known)) | helpers)
-            # Another target is reached only through a package's library; a test, example, bench, build script or binary is not.
-            if target in known:
-                callee, library = compilation_target(known[target].path)
-                if not library and callee != compilation_target(function.path)[0]:
-                    target = symbol
+            target = resolve_call(symbol, function, (methods if method else known.keys()) | helpers, known)
             # A method's exception names it as written, before its receiver's type qualified it.
             written = symbol.rsplit("::", 1)[-1] if method else symbol
             if image_decode(target):
@@ -165,7 +200,7 @@ def source_checks(units, policy):
                 if not function.test and function.symbol not in seen:
                     for symbol, line, _, _ in calls(function):
                         if image_decode(symbol):
-                            errors.append(f"{function.path}:{line}: UI synchronous image decode {symbol} in {function.symbol}")
+                            drawing_decodes.append((function, line, symbol))
         if unit["module"] in exempt:
             if unit["elements"] or any(f.symbol in roots for f in unit["functions"]):
                 errors.append(f"{unit['path']}: drawing/callback modules cannot be colour parsing exemptions")
@@ -207,6 +242,12 @@ def source_checks(units, policy):
             if (constructor and literal) or named or text_color:
                 errors.append(f"{unit['path']}:{token.line}: literal colour { '::'.join(path) }; use theme roles")
 
+    if drawing_decodes:
+        deferred = background_only(known, seen, fields, methods, receivers)
+        for function, line, symbol in drawing_decodes:
+            if function.symbol not in deferred:
+                errors.append(f"{function.path}:{line}: UI synchronous image decode {symbol} in {function.symbol}")
+
     by_path = {unit["path"]: unit for unit in units}
     if sorted(r["name"] for r in registry) != ["columns", "grid", "list", "long_menus"]:
         errors.append("hot surfaces must register list, columns, grid and long_menus exactly once")
@@ -218,9 +259,8 @@ def source_checks(units, policy):
             continue
         painter = entry.get("canvas_painter")
         if painter:
-            # The menu builds one canvas per visible card; the row painter must stay free of child elements.
-            pending_hot = [f.symbol for f in unit["functions"] if not f.test and f.symbol == f"{unit['module']}::{painter}"]
-            if not pending_hot:
+            pending_hot = [f.symbol for f in unit["functions"] if not f.test]
+            if f"{unit['module']}::{painter}" not in pending_hot:
                 errors.append(f"{path}: registered canvas painter {painter} is missing")
         else:
             implementation = entry.get("implementation", path)
