@@ -42,6 +42,7 @@ fn results(cx: &mut TestAppContext, handle: Handle, side: usize) {
             .search_first
             .expect("the query recorded its first window")
     });
+    let generation = generation.raw() as usize;
     reply(
         cx,
         handle,

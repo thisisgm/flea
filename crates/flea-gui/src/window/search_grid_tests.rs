@@ -33,7 +33,7 @@ pub(super) fn answer_at(
         let count = pane
             .swap
             .search_first
-            .filter(|(sent, _)| *sent == generation)
+            .filter(|(sent, _)| sent.raw() == generation as u64)
             .map_or_else(|| pane.first_count(), |(_, count)| count);
         let rows = names
             .iter()
