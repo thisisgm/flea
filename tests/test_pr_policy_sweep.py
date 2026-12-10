@@ -5,7 +5,7 @@ import unittest
 from unittest.mock import patch
 
 from tests.pr_policy_fixture import (
-    HEAD, OLD, NOW, REPORT, Fixture, check, pull, ready_event, reopened_event, review, thread, workflow_run,
+    HEAD, OLD, NOW, REPORT, Fixture, check, pull, ready_event, reopened_event, review, score, thread, workflow_run,
 )
 
 
@@ -167,6 +167,110 @@ class SweepPolicyTests(unittest.TestCase):
         self.assertEqual(fixture.run(), 0)
         self.assertEqual(len(fixture.writes), 2, fixture.writes)
         self.assertEqual(fixture.writes[1], ("PATCH", "/repos/owner/flea/pulls/4", {"state": "closed"}))
+
+    def test_sweep_keeps_comment_scored_ready_pr_after_comment_edited_post_ready(self):
+        ready_at = REPORT + timedelta(minutes=5)
+        push_at = ready_at + timedelta(minutes=30)
+        fixture = Fixture(draft=False, number=4)
+        fixture.timeline = [ready_event(ready_at)]
+        fixture.commits = [OLD, HEAD]
+        fixture.checks = {
+            OLD: [check(at=REPORT, sha=OLD)],
+            HEAD: [dict(check(at=push_at, sha=HEAD), status="in_progress", conclusion=None)],
+        }
+        fixture.workflows = [
+            workflow_run(head_sha=OLD, created_at=REPORT.isoformat(), updated_at=REPORT.isoformat()),
+            workflow_run(head_sha=HEAD, status="in_progress", conclusion=None,
+                         created_at=push_at.isoformat(), updated_at=push_at.isoformat()),
+        ]
+        fixture.reviews = []
+        fixture.comments = [dict(
+            score(f"Confidence Score: 5/5 {OLD[:7]}", at=REPORT),
+            updated_at=push_at.isoformat(),
+        )]
+        self.assertEqual(fixture.run(), 0)
+        self.assertEqual(fixture.writes, [])
+
+    def test_sweep_keeps_ready_pr_while_followup_head_awaits_greptile(self):
+        ready_at = REPORT + timedelta(minutes=5)
+        push_at = ready_at + timedelta(minutes=30)
+        fixture = Fixture(draft=False, number=4)
+        fixture.timeline = [ready_event(ready_at)]
+        fixture.commits = [OLD, HEAD]
+        fixture.checks = {
+            OLD: [check(at=REPORT, sha=OLD)],
+            HEAD: [check(at=push_at, sha=HEAD)],
+        }
+        fixture.workflows = [
+            workflow_run(head_sha=OLD, created_at=REPORT.isoformat(), updated_at=REPORT.isoformat()),
+            workflow_run(head_sha=HEAD, created_at=push_at.isoformat(), updated_at=push_at.isoformat()),
+        ]
+        fixture.reviews = [review(at=REPORT, commit_id=OLD)]
+        self.assertEqual(fixture.run(), 0)
+        self.assertEqual(fixture.writes, [])
+
+    def test_sweep_closes_ready_pr_when_followup_head_skips_or_fails_checks(self):
+        ready_at = REPORT + timedelta(minutes=5)
+        after_ready = ready_at + timedelta(seconds=30)
+        for mode in ("skip_ci", "delayed_failure", "greptile_fail"):
+            with self.subTest(mode=mode):
+                fixture = Fixture(draft=False, number=4)
+                fixture.timeline = [ready_event(ready_at)]
+                fixture.commits = [OLD, HEAD]
+                fixture.reviews = [review(at=REPORT, commit_id=OLD)]
+                if mode == "skip_ci":
+                    fixture.checks = {OLD: [check(at=REPORT, sha=OLD)], HEAD: []}
+                    fixture.workflows = [workflow_run(head_sha=OLD)]
+                elif mode == "delayed_failure":
+                    fixture.checks = {
+                        OLD: [check(at=REPORT, sha=OLD)],
+                        HEAD: [check(at=after_ready, conclusion="failure", sha=HEAD)],
+                    }
+                    fixture.workflows = [
+                        workflow_run(head_sha=OLD),
+                        workflow_run(head_sha=HEAD, conclusion="failure",
+                                     created_at=after_ready.isoformat(), updated_at=after_ready.isoformat()),
+                    ]
+                else:
+                    fixture.checks = {OLD: [check(at=REPORT, sha=OLD)], HEAD: [check(at=after_ready, sha=HEAD)]}
+                    fixture.workflows = [workflow_run(head_sha=OLD), workflow_run(head_sha=HEAD)]
+                    fixture.reviews.append(dict(
+                        review("COMMENTED", "Confidence Score: 3/5", at=after_ready, commit_id=HEAD), id=2,
+                    ))
+                self.assertEqual(fixture.run(), 0)
+                self.assertEqual(len(fixture.writes), 2, fixture.writes)
+                self.assertEqual(fixture.writes[1], ("PATCH", "/repos/owner/flea/pulls/4", {"state": "closed"}))
+
+    def test_sweep_closes_ready_pr_with_pre_ready_or_empty_unresolved_thread(self):
+        ready_at = REPORT + timedelta(minutes=5)
+        for bad_thread in (thread(False, REPORT), {"isResolved": False, "comments": {"nodes": []}}):
+            with self.subTest(bad_thread=bad_thread):
+                fixture = Fixture(draft=False, number=4)
+                fixture.timeline = [ready_event(ready_at)]
+                fixture.threads = [bad_thread]
+                self.assertEqual(fixture.run(), 0)
+                self.assertEqual(len(fixture.writes), 2, fixture.writes)
+                self.assertEqual(fixture.writes[1], ("PATCH", "/repos/owner/flea/pulls/4", {"state": "closed"}))
+
+    def test_sweep_rejects_checks_or_greptile_completed_after_ready_at(self):
+        ready_at = REPORT + timedelta(minutes=5)
+        late = ready_at + timedelta(minutes=1)
+        human_thread = thread(False, ready_at + timedelta(minutes=30))
+        for case in ("late_ci", "late_review", "late_comment"):
+            with self.subTest(case=case):
+                fixture = Fixture(draft=False, number=4)
+                fixture.timeline = [ready_event(ready_at)]
+                fixture.threads = [human_thread]
+                if case == "late_ci":
+                    fixture.checks[HEAD] = [check(at=late)]
+                elif case == "late_review":
+                    fixture.reviews = [review(at=late)]
+                else:
+                    fixture.reviews = []
+                    fixture.comments = [score(f"Confidence Score: 5/5 {HEAD[:7]}", at=late)]
+                self.assertEqual(fixture.run(), 0)
+                self.assertEqual(len(fixture.writes), 2, fixture.writes)
+                self.assertEqual(fixture.writes[1], ("PATCH", "/repos/owner/flea/pulls/4", {"state": "closed"}))
 
     def test_pull_request_target_event_rejected(self):
         fixture = Fixture(draft=False, number=4)

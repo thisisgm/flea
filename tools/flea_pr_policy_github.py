@@ -80,6 +80,7 @@ def check_runs(api, pr_number, head):
             yield check
 
 
+# Sample input: {"__typename":"ReadyForReviewEvent","createdAt":"2026-12-10T21:29:59Z"}.
 def timeline_info(api, pr):
     ready, reopened, force_pushes = [], [], []
     for event in api.pr_nodes(pr, "timelineItems", TIMELINE):
@@ -96,6 +97,7 @@ def timeline_info(api, pr):
     return ready, reopened, force_pushes
 
 
+# Sample input: {"isResolved":false,"comments":{"nodes":[{"createdAt":"2026-12-10T20:00:04Z"}]}}.
 def thread_created_at(thread):
     comments = typed(thread["comments"]["nodes"], list)
     return timestamp(comments[0]["createdAt"]) if comments else None

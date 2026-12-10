@@ -53,7 +53,7 @@ def is_greptile(item):
     return handle == "greptile-apps[bot]" or (handle == "greptile-apps" and user.get("type") == "Bot")
 
 
-def greptile_passes(head, reviews, comments, before=None):
+def greptile_verdicts(head, reviews, comments, before=None):
     verdicts = []
     for review in reviews:
         if not is_greptile(review):
@@ -77,12 +77,17 @@ def greptile_passes(head, reviews, comments, before=None):
         body = optional_text(comment["body"])
         score = GREPTILE_SCORE.search(body)
         if score and head[:7] in body:
-            at = timestamp(comment.get("updated_at", comment["created_at"]))
-            if before is not None and at > before:
+            created = timestamp(comment["created_at"])
+            if before is not None and created > before:
                 continue
+            at = created if before is not None else timestamp(comment.get("updated_at", comment["created_at"]))
             verdicts.append((at, False, number(comment["id"]), (score[1] or score[2]) == "5"))
+    return verdicts
+
+
+def greptile_passes(head, reviews, comments, before=None):
     # At equal timestamps, use the review tied to GitHub's full commit ID.
-    return max(verdicts, default=(None, False, 0, False))[-1]
+    return max(greptile_verdicts(head, reviews, comments, before), default=(None, False, 0, False))[-1]
 
 
 def workflow_safety_issue(api, pr):
@@ -123,27 +128,30 @@ def ci_ok_passes(api, pr_number, head, before=None):
     return conclusion == "success"
 
 
-def commit_existed_before(api, pr_number, commit, cutoff):
-    query = urlencode({"head_sha": sha(commit)})
+# Sample input: {"path":".github/workflows/ci.yml","event":"pull_request","head_sha":"...","status":"in_progress"}.
+def ci_in_progress(api, head):
+    query = urlencode({"head_sha": sha(head)})
     for run in api.pages(f"/actions/workflows/ci.yml/runs?{query}", "workflow_runs"):
         if typed(run["path"], str) == CI_WORKFLOW and typed(run["event"], str) in CI_EVENTS:
-            if sha(run["head_sha"]) == commit:
-                if timestamp(run.get("created_at", run["updated_at"])) <= cutoff:
-                    return True
-    for check in check_runs(api, pr_number, commit):
-        if completed(check) and timestamp(check["completed_at"]) <= cutoff:
-            return True
+            if sha(run["head_sha"]) == head and not completed(run):
+                return True
     return False
 
 
-def passed_at_ready(api, pr, ready_at, reviews, comments, threads, force_pushes):
+def passed_at_ready(api, pr, ready_at, reviews, comments, threads, force_pushes, head_ci_ok):
     for thread in threads:
         if not typed(thread["isResolved"], bool):
             created = thread_created_at(thread)
             if created is None or created <= ready_at:
                 return False
+    head = pr["head"]["sha"]
+    if ci_ok_passes(api, pr["number"], head, ready_at) and greptile_passes(head, reviews, comments, ready_at):
+        return True
+    head_pending = ci_in_progress(api, head) or (head_ci_ok and not greptile_verdicts(head, reviews, comments))
+    if not head_pending:
+        return False
     commits = [sha(node["commit"]["oid"]) for node in api.pr_nodes(pr, "commits", COMMITS)]
-    candidates = list(dict.fromkeys(commits + [pr["head"]["sha"]]))
+    candidates = list(dict.fromkeys(commits))
     for event in force_pushes:
         for field in ("beforeCommit", "afterCommit"):
             if event[field] is not None:
@@ -151,16 +159,14 @@ def passed_at_ready(api, pr, ready_at, reviews, comments, threads, force_pushes)
                 if oid not in candidates:
                     candidates.append(oid)
     for commit in candidates:
-        if commit != pr["head"]["sha"]:
-            if any(
-                e["beforeCommit"] is not None and sha(e["beforeCommit"]["oid"]) == commit
-                and timestamp(e["createdAt"]) <= ready_at
-                for e in force_pushes
-            ):
-                continue
-            later = commits[commits.index(commit) + 1:] if commit in commits else [pr["head"]["sha"]]
-            if any(commit_existed_before(api, pr["number"], other, ready_at) for other in later):
-                continue
+        if commit == head:
+            continue
+        if any(
+            e["beforeCommit"] is not None and sha(e["beforeCommit"]["oid"]) == commit
+            and timestamp(e["createdAt"]) <= ready_at
+            for e in force_pushes
+        ):
+            continue
         if ci_ok_passes(api, pr["number"], commit, ready_at) and greptile_passes(commit, reviews, comments, ready_at):
             return True
     return False
@@ -169,7 +175,8 @@ def passed_at_ready(api, pr, ready_at, reviews, comments, threads, force_pushes)
 def missing_requirements(api, pr, ready_at=None, force_pushes=()):
     pr_number = pr["number"]
     workflow_issue = workflow_safety_issue(api, pr)
-    ci_issue = workflow_issue or (None if ci_ok_passes(api, pr_number, pr["head"]["sha"]) else "CI ci-ok")
+    head_ci_ok = workflow_issue is None and ci_ok_passes(api, pr_number, pr["head"]["sha"])
+    ci_issue = workflow_issue or (None if head_ci_ok else "CI ci-ok")
     reviews = list(api.pages(f"/pulls/{pr_number}/reviews"))
     comments = list(api.pages(f"/issues/{pr_number}/comments"))
     threads = list(api.pr_nodes(pr, "reviewThreads", THREADS))
@@ -182,7 +189,7 @@ def missing_requirements(api, pr, ready_at=None, force_pushes=()):
     if unresolved:
         missing.append("unresolved review threads")
     if missing and ready_at is not None and workflow_issue is None:
-        if passed_at_ready(api, pr, ready_at, reviews, comments, threads, force_pushes):
+        if passed_at_ready(api, pr, ready_at, reviews, comments, threads, force_pushes, head_ci_ok):
             return []
     return missing
 
