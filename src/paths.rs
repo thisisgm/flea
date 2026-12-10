@@ -1,3 +1,4 @@
+pub use flea::install_paths::{install_lib_helper, install_share_dir};
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Component, PathBuf};
 
@@ -27,7 +28,10 @@ pub const PICKER_SHELL_ID: &str = "fleapicker";
 // Issue 216: names the entry file sought, since a package missing ui/boot reads as a missing dir.
 #[cfg(test)]
 pub fn missing_ui_message() -> String {
-    format!("flea: Flea's interface files are missing (/usr/share/flea/ui/{}). Reinstall flea.", ENTRY)
+    format!(
+        "flea: Flea's interface files are missing (/usr/share/flea/ui/{}). Reinstall flea.",
+        ENTRY
+    )
 }
 
 // The UI ships as data, so it is found the same way FLEA_BIN finds the binary.
@@ -36,6 +40,9 @@ pub fn ui_dir() -> Option<PathBuf> {
         if p.join(ENTRY).is_file() {
             return Some(p);
         }
+    }
+    if let Some(path) = install_share_dir("ui").filter(|path| path.join(ENTRY).is_file()) {
+        return Some(path);
     }
     let packaged = PathBuf::from("/usr/share/flea/ui");
     if packaged.join(ENTRY).is_file() {
@@ -111,7 +118,9 @@ pub fn commandline_path(arg: &str) -> String {
     if trailing_slash && out.as_os_str().len() > 1 {
         out.push("");
     }
-    out.into_os_string().into_string().unwrap_or_else(|_| arg.to_string())
+    out.into_os_string()
+        .into_string()
+        .unwrap_or_else(|_| arg.to_string())
 }
 
 #[cfg(test)]
@@ -130,14 +139,17 @@ mod tests {
     fn an_empty_flea_ui_is_not_a_candidate() {
         assert_eq!(ui_dir_from(Some(String::new())), None);
         assert_eq!(ui_dir_from(None), None);
-        assert_eq!(ui_dir_from(Some("/flea-test/ui".into())), Some(PathBuf::from("/flea-test/ui")));
+        assert_eq!(
+            ui_dir_from(Some("/flea-test/ui".into())),
+            Some(PathBuf::from("/flea-test/ui"))
+        );
     }
 
     #[test]
     fn percent_decode_reads_the_normal_case() {
         assert_eq!(percent_decode("My%20Files"), "My Files");
         assert_eq!(percent_decode("plain"), "plain");
-        assert_eq!(percent_decode("caf%C3%A9"), "café");
+        assert_eq!(percent_decode("caf%C3%A9"), "caf\u{e9}");
     }
 
     #[test]
@@ -157,18 +169,28 @@ mod tests {
 
     // Sample file line: `//@ pragma ShellId flea` in ui/boot/shell.qml.
     fn shell_id_of(text: &str) -> Option<&str> {
-        text.lines().find_map(|line| line.trim_start().strip_prefix("//@ pragma ShellId "))
+        text.lines()
+            .find_map(|line| line.trim_start().strip_prefix("//@ pragma ShellId "))
     }
 
     #[test]
     fn the_shell_ids_match_the_boot_pragmas() {
-        assert_eq!(shell_id_of(include_str!("../ui/boot/shell.qml")), Some(SHELL_ID));
-        assert_eq!(shell_id_of(include_str!("../ui/boot/picker.qml")), Some(PICKER_SHELL_ID));
+        assert_eq!(
+            shell_id_of(include_str!("../ui/boot/shell.qml")),
+            Some(SHELL_ID)
+        );
+        assert_eq!(
+            shell_id_of(include_str!("../ui/boot/picker.qml")),
+            Some(PICKER_SHELL_ID)
+        );
     }
 
     // Relative cases read the cwd cargo gave the test, because changing it would race the other tests in the process.
     fn here() -> String {
-        std::env::current_dir().unwrap().to_string_lossy().into_owned()
+        std::env::current_dir()
+            .unwrap()
+            .to_string_lossy()
+            .into_owned()
     }
 
     #[test]
@@ -190,9 +212,15 @@ mod tests {
     #[test]
     fn a_leading_dot_dot_names_the_parent_of_the_launch_directory() {
         let cwd = std::env::current_dir().unwrap();
-        let parent = cwd.parent().map(|p| p.to_string_lossy().into_owned()).unwrap_or_else(|| "/".to_string());
+        let parent = cwd
+            .parent()
+            .map(|p| p.to_string_lossy().into_owned())
+            .unwrap_or_else(|| "/".to_string());
         assert_eq!(commandline_path(".."), parent);
-        assert_eq!(commandline_path("../x"), format!("{}/x", parent.trim_end_matches('/')));
+        assert_eq!(
+            commandline_path("../x"),
+            format!("{}/x", parent.trim_end_matches('/'))
+        );
     }
 
     #[test]
@@ -203,7 +231,14 @@ mod tests {
 
     #[test]
     fn an_absolute_path_passes_through_byte_for_byte() {
-        for kept in ["/", "/etc/hostname", "/etc/", "/a/./b/../c", "//host/share", "/a//b/"] {
+        for kept in [
+            "/",
+            "/etc/hostname",
+            "/etc/",
+            "/a/./b/../c",
+            "//host/share",
+            "/a//b/",
+        ] {
             assert_eq!(commandline_path(kept), kept);
         }
     }

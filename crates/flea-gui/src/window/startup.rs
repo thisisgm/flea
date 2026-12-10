@@ -180,6 +180,10 @@ pub fn binary() -> PathBuf {
     std::env::var_os("FLEA_BIN")
         .filter(|value| !value.is_empty())
         .map(PathBuf::from)
+        .or_else(|| {
+            let sibling = flea::install_paths::current_exe()?.with_file_name("flea");
+            sibling.is_file().then_some(sibling)
+        })
         .unwrap_or_else(|| "flea".into())
 }
 

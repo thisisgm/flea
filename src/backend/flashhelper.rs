@@ -47,7 +47,9 @@ const STATUS_CHANGED: u8 = b'C';
 pub fn helper_path() -> String {
     let over = std::env::var("FLEA_UDISKS").unwrap_or_default();
     if over.is_empty() {
-        return HELPER_PATH.to_string();
+        return crate::paths::install_lib_helper("flea-udisks")
+            .and_then(|path| path.into_os_string().into_string().ok())
+            .unwrap_or_else(|| HELPER_PATH.to_string());
     }
     over
 }
@@ -67,21 +69,33 @@ fn seam_args(cmd: &mut std::process::Command, loop_root: Option<&std::path::Path
 }
 
 // The helper run in drives mode for these disks, its stdout, or None when it did not run or answer.
-fn drives_text(path: &str, devs: &[String], limit: Duration, loop_root: Option<&std::path::Path>) -> Option<String> {
+fn drives_text(
+    path: &str,
+    devs: &[String],
+    limit: Duration,
+    loop_root: Option<&std::path::Path>,
+) -> Option<String> {
     let mut cmd = crate::backend::locale::command(path);
     cmd.arg("drives");
     seam_args(&mut cmd, loop_root);
     for dev in devs {
         cmd.arg(dev);
     }
-    cmd.stdin(std::process::Stdio::null()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::null());
+    cmd.stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::null());
     let mut child = cmd.spawn().ok()?;
     wait_output(&mut child, limit).ok()
 }
 
 // The drives that survive the daemon's own system-disk judgement; a helper that fails leaves all.
 pub fn surviving(devs: &[String]) -> Vec<String> {
-    match drives_text(&helper_path(), devs, HELPER_TIMEOUT, crate::backend::flasheligible::seam_root().as_deref()) {
+    match drives_text(
+        &helper_path(),
+        devs,
+        HELPER_TIMEOUT,
+        crate::backend::flasheligible::seam_root().as_deref(),
+    ) {
         Some(text) => apply_drives(devs, &text),
         None => devs.to_vec(),
     }
@@ -91,13 +105,31 @@ pub fn surviving(devs: &[String]) -> Vec<String> {
 fn parse_drives(text: &str) -> Option<Vec<(String, Option<bool>)>> {
     let doc = crate::jsondoc::parse(text).ok()?;
     let list = doc.get("drives")?.as_array()?;
-    Some(list.iter().filter_map(|entry| Some((entry.get("dev")?.as_str()?.to_string(), entry.get("system").and_then(|s| s.as_bool())))).collect())
+    Some(
+        list.iter()
+            .filter_map(|entry| {
+                Some((
+                    entry.get("dev")?.as_str()?.to_string(),
+                    entry.get("system").and_then(|s| s.as_bool()),
+                ))
+            })
+            .collect(),
+    )
 }
 
 // Drops the drives the daemon calls system disks, keeping every drive when the answer is unreadable.
 fn apply_drives(devs: &[String], text: &str) -> Vec<String> {
-    let Some(listed) = parse_drives(text) else { return devs.to_vec() };
-    devs.iter().filter(|dev| !listed.iter().any(|(name, system)| name == *dev && *system != Some(false))).cloned().collect()
+    let Some(listed) = parse_drives(text) else {
+        return devs.to_vec();
+    };
+    devs.iter()
+        .filter(|dev| {
+            !listed
+                .iter()
+                .any(|(name, system)| name == *dev && *system != Some(false))
+        })
+        .cloned()
+        .collect()
 }
 
 // Layer 2 at flash time: true only when the helper names this exact drive present and not a system disk.
@@ -106,8 +138,19 @@ pub fn confirm(path: &str, dev: &str) -> bool {
 }
 
 pub(crate) fn confirm_at(path: &str, dev: &str, limit: Duration) -> bool {
-    let Some(text) = drives_text(path, &[dev.to_string()], limit, crate::backend::flasheligible::seam_root().as_deref()) else { return false };
-    parse_drives(&text).is_some_and(|listed| listed.iter().any(|(name, system)| name == dev && *system == Some(false)))
+    let Some(text) = drives_text(
+        path,
+        &[dev.to_string()],
+        limit,
+        crate::backend::flasheligible::seam_root().as_deref(),
+    ) else {
+        return false;
+    };
+    parse_drives(&text).is_some_and(|listed| {
+        listed
+            .iter()
+            .any(|(name, system)| name == dev && *system == Some(false))
+    })
 }
 
 // The descriptor behind a flash, or the flashdone word for why it never came; spawned runs once the helper is up.
@@ -152,9 +195,14 @@ fn open_device_at(
     let mut child = {
         let mut cmd = std::process::Command::new(path);
         cmd.arg("open");
-        seam_args(&mut cmd, crate::backend::flasheligible::seam_root().as_deref());
+        seam_args(
+            &mut cmd,
+            crate::backend::flasheligible::seam_root().as_deref(),
+        );
         cmd.arg(dev).arg(serial).arg(bytes.to_string());
-        cmd.stdin(std::process::Stdio::from(theirs)).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::piped());
+        cmd.stdin(std::process::Stdio::from(theirs))
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::piped());
         cmd.spawn().map_err(|e| OpenFail::Helper(e.to_string()))?
     };
     spawned();
@@ -181,7 +229,10 @@ fn open_device_at(
     match answer {
         Some((STATUS_OK, mut fds)) if !fds.is_empty() => Ok(fds.remove(0)),
         Some((STATUS_DENIED, _)) => {
-            eprintln!("flea: the password prompt for /dev/{dev} was dismissed ({})", elide(&logged));
+            eprintln!(
+                "flea: the password prompt for /dev/{dev} was dismissed ({})",
+                elide(&logged)
+            );
             Err(OpenFail::Denied)
         }
         Some((STATUS_BUSY, _)) => {
@@ -190,7 +241,11 @@ fn open_device_at(
         }
         Some((STATUS_CHANGED, _)) => Err(OpenFail::Changed),
         _ => {
-            let why = if timed_out { "timed out".to_string() } else { elide(&logged) };
+            let why = if timed_out {
+                "timed out".to_string()
+            } else {
+                elide(&logged)
+            };
             eprintln!("flea: the udisks helper {path} failed to open /dev/{dev} ({why})");
             Err(OpenFail::Helper(elide(&logged)))
         }
@@ -205,9 +260,14 @@ pub(crate) fn eject(target: &EjectTarget<'_>) -> Result<(), String> {
 fn eject_at(path: &str, dev: &str, limit: Duration) -> Result<(), String> {
     let mut cmd = crate::backend::locale::command(path);
     cmd.arg("eject");
-    seam_args(&mut cmd, crate::backend::flasheligible::seam_root().as_deref());
+    seam_args(
+        &mut cmd,
+        crate::backend::flasheligible::seam_root().as_deref(),
+    );
     cmd.arg(dev);
-    cmd.stdin(std::process::Stdio::null()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::null());
+    cmd.stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::null());
     // Every unanswered path answers the protocol word, so the caller never forwards a free sentence.
     let mut child = cmd.spawn().map_err(|e| {
         eprintln!("flea: the eject helper {path} did not start ({e})");
@@ -224,21 +284,35 @@ fn eject_at(path: &str, dev: &str, limit: Duration) -> Result<(), String> {
 
 // Sample input: {"ok":false,"err":"busy"} answers busy; anything else unreadable or unnamed is error.
 fn parse_eject(text: &str) -> Result<(), String> {
-    let Ok(doc) = crate::jsondoc::parse(text) else { return Err("error".to_string()) };
+    let Ok(doc) = crate::jsondoc::parse(text) else {
+        return Err("error".to_string());
+    };
     if doc.get("ok").and_then(|v| v.as_bool()) == Some(true) {
         return Ok(());
     }
     let err = doc.get("err").and_then(|v| v.as_str()).unwrap_or_default();
-    Err(["busy", "gone", "changed"].iter().find(|word| **word == err).unwrap_or(&"error").to_string())
+    Err(["busy", "gone", "changed"]
+        .iter()
+        .find(|word| **word == err)
+        .unwrap_or(&"error")
+        .to_string())
 }
 
 // One elided sentence for the log, never the daemon's whole paragraph, cut on a character boundary.
 fn elide(text: &str) -> String {
-    let line = text.lines().rfind(|l| !l.trim().is_empty()).unwrap_or_default().trim().to_string();
+    let line = text
+        .lines()
+        .rfind(|l| !l.trim().is_empty())
+        .unwrap_or_default()
+        .trim()
+        .to_string();
     if line.len() <= ELIDE_BYTES {
         return line;
     }
-    let cut = (0..=ELIDE_BYTES).rev().find(|at| line.is_char_boundary(*at)).unwrap_or(0);
+    let cut = (0..=ELIDE_BYTES)
+        .rev()
+        .find(|at| line.is_char_boundary(*at))
+        .unwrap_or(0);
     format!("{}...", &line[..cut])
 }
 
@@ -271,7 +345,11 @@ fn wait_output(child: &mut std::process::Child, limit: Duration) -> Result<Strin
                 let _ = pipe.read_to_end(&mut rest);
                 out.push_str(&String::from_utf8_lossy(&rest));
             }
-            return if status.success() { Ok(out) } else { Err(status.to_string()) };
+            return if status.success() {
+                Ok(out)
+            } else {
+                Err(status.to_string())
+            };
         }
         if started.elapsed() >= limit {
             let _ = child.kill();
@@ -291,7 +369,11 @@ fn wait_fd(sock: &OwnedFd, limit: Duration) -> Option<(u8, Vec<OwnedFd>)> {
         if left.is_zero() {
             return None;
         }
-        let mut slot = PollFd { fd: raw, events: POLLIN, revents: 0 };
+        let mut slot = PollFd {
+            fd: raw,
+            events: POLLIN,
+            revents: 0,
+        };
         let wait_ms = left.as_millis().clamp(1, c_int::MAX as u128) as c_int;
         let ready = unsafe { poll(&mut slot, 1, wait_ms) };
         if ready < 0 && std::io::Error::last_os_error().raw_os_error() == Some(EINTR) {

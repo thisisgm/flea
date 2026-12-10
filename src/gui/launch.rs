@@ -107,7 +107,7 @@ fn exec_window(start: Option<&str>, select: Option<&str>, special: Option<(&str,
     if reject_legacy_frontend() {
         return 2;
     }
-    let executable = std::env::current_exe().ok();
+    let executable = flea::install_paths::current_exe();
     let binary = gpui_binary(executable.as_deref(), |path| path.is_file());
     if let Err(error) = binary_usable(&binary) {
         eprintln!(
@@ -217,7 +217,7 @@ pub(super) fn exec_gpui_pick(reply: &str) -> i32 {
         eprintln!("flea: there is no graphical session to open a file chooser in");
         return 2;
     }
-    let executable = std::env::current_exe().ok();
+    let executable = flea::install_paths::current_exe();
     let binary = gpui_binary(executable.as_deref(), |path| path.is_file());
     let mut cmd = gpui_pick_argv(&binary, reply);
     configure_gpui(&mut cmd);
@@ -252,7 +252,7 @@ fn configure_child(cmd: &mut Command) {
 fn set_backend_binary(cmd: &mut Command) {
     // An explicit choice is the operator's.
     if std::env::var_os("FLEA_BIN").is_none_or(|value| value.is_empty()) {
-        if let Ok(binary) = std::env::current_exe() {
+        if let Some(binary) = flea::install_paths::current_exe() {
             cmd.env("FLEA_BIN", binary);
         }
     }

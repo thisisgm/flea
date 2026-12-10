@@ -49,7 +49,7 @@ impl Default for Paths {
                 .unwrap_or_else(|| PathBuf::from("/nonexistent"))
                 .join("omarchy/language")
         });
-        let exe = std::env::current_exe().ok();
+        let exe = crate::install_paths::current_exe();
         let catalogs = catalog_dirs(
             env_path("FLEA_I18N"),
             exe.as_deref(),

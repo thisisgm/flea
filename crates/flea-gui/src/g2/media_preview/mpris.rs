@@ -13,7 +13,9 @@ pub const HELPER_ENV: &str = "FLEA_MPRIS";
 pub fn program(value: Option<OsString>) -> PathBuf {
     value
         .filter(|value| !value.is_empty())
-        .map_or_else(|| HELPER.into(), PathBuf::from)
+        .map(PathBuf::from)
+        .or_else(|| flea::install_paths::install_lib_helper("flea-mpris"))
+        .unwrap_or_else(|| HELPER.into())
 }
 
 /// The UI's end: state lines go out, remote commands come back; dropping it kills the helper.

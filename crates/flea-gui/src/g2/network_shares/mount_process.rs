@@ -29,7 +29,9 @@ impl Mounts {
                 "--".into(),
                 "35".into(),
                 if self.auth_binary.is_empty() {
-                    "/usr/lib/flea/flea-gio-auth".into()
+                    flea::install_paths::install_lib_helper("flea-gio-auth")
+                        .and_then(|path| path.into_os_string().into_string().ok())
+                        .unwrap_or_else(|| "/usr/lib/flea/flea-gio-auth".into())
                 } else {
                     self.auth_binary.clone()
                 },
