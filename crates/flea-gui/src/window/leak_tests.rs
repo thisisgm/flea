@@ -167,11 +167,20 @@ fn shell_releases_settings_properties_bulk_rename_and_modal(cx: &mut TestAppCont
 
     window.simulate_keystrokes("ctrl-,");
     settle(window);
-    assert!(shell.read_with(window, |shell, _| shell.settings.opened));
+    let settings_panel = shell.read_with(window, |shell, _| {
+        assert!(shell.settings.opened);
+        shell
+            .settings
+            .panel
+            .as_ref()
+            .expect("Settings panel")
+            .downgrade()
+    });
     window.simulate_keystrokes("escape");
     settle(window);
     assert!(!shell.read_with(window, |shell, _| shell.settings.opened));
 
+    // Properties and Bulk Rename own no GPUI entities.
     window.simulate_keystrokes("alt-enter");
     settle(window);
     assert!(shell.read_with(window, |shell, _| shell.properties.is_some()));
@@ -213,6 +222,7 @@ fn shell_releases_settings_properties_bulk_rename_and_modal(cx: &mut TestAppCont
         !shell.overlay.as_ref().unwrap().read(app).model.open()
     }));
     close(shell, window);
+    settings_panel.assert_released();
     modal.assert_released();
     cx.read(|app| app.assert_no_new_leaks(&snapshot));
 }

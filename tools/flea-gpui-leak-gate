@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+GPUI_LEAK_DETECTION=1 LEAK_BACKTRACE=1 \
+    exec "${CARGO:-cargo}" test --locked -p flea-gui --lib leak_tests:: "$@"
