@@ -4,6 +4,7 @@ use super::{
     Slot,
 };
 use crate::window::startup::View;
+use flea::jsondoc::{parse, Json};
 use gpui::TestAppContext;
 use std::{fs::File, io::BufWriter, time::Duration};
 
@@ -74,8 +75,29 @@ fn failed_refresh_does_not_loop_and_cache_only_never_requests_refresh(cx: &mut T
     deliver(cx, net_handle, &thumbed(0, &net_png));
     cx.run_until_parked();
     step(cx, net_handle);
+    net_handle
+        .update(cx, |shell, _, _| {
+            assert!(matches!(
+                pictures(shell).map.borrow().slots.get(&0),
+                Some(Slot::Ready {
+                    capped: Some(_),
+                    ..
+                })
+            ));
+        })
+        .unwrap();
     std::fs::remove_file(&net_png).unwrap();
     switch(cx, net_handle, View::Grid);
+    net_handle
+        .update(cx, |shell, _, _| {
+            let pics = pictures(shell);
+            let map = pics.map.borrow();
+            assert!(!map.slots.contains_key(&0));
+            assert!(!pics.own_pixels(0));
+            assert!(map.counters.retired >= 1);
+            assert!(map.refresh.contains(&0));
+        })
+        .unwrap();
     while net_lines().is_some() {}
     cx.executor().advance_clock(Duration::from_millis(130));
     cx.run_until_parked();
@@ -83,6 +105,14 @@ fn failed_refresh_does_not_loop_and_cache_only_never_requests_refresh(cx: &mut T
     let net_sent: Vec<String> = std::iter::from_fn(&mut net_lines).collect();
     assert!(net_sent
         .iter()
-        .any(|l| l.contains(r#""c":"thumb""#) && l.contains(r#""cacheOnly":true"#)));
+        .filter_map(|line| parse(line).ok())
+        .any(|doc| {
+            doc.get("c").and_then(Json::as_str) == Some("thumb")
+                && doc.get("cacheOnly").and_then(Json::as_bool) == Some(true)
+                && doc
+                    .get("rows")
+                    .and_then(Json::as_array)
+                    .is_some_and(|rows| rows.iter().any(|row| row.as_f64() == Some(0.0)))
+        }));
     assert!(net_sent.iter().all(|l| !l.contains(r#""refresh":true"#)));
 }

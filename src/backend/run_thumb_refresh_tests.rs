@@ -11,22 +11,7 @@ use std::os::unix::fs::MetadataExt;
 use std::sync::mpsc::channel;
 use std::time::Duration;
 
-fn crc32(bytes: &[u8]) -> u32 {
-    let mut crc = 0xFFFF_FFFFu32;
-    for &b in bytes {
-        crc ^= u32::from(b);
-        for _ in 0..8 {
-            crc = if crc & 1 != 0 {
-                0xEDB8_8320 ^ (crc >> 1)
-            } else {
-                crc >> 1
-            };
-        }
-    }
-    crc ^ 0xFFFF_FFFF
-}
-
-// Walks every PNG chunk from the signature to IEND and checks each chunk's CRC-32; returns the IDAT bytes when complete.
+// Sample input: a complete PNG with CRC-checked IHDR, IDAT and IEND chunks.
 fn valid_png_idat(bytes: &[u8]) -> Option<Vec<u8>> {
     const SIG: [u8; 8] = [0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a];
     if bytes.len() < SIG.len() || bytes[..SIG.len()] != SIG {
@@ -45,7 +30,7 @@ fn valid_png_idat(bytes: &[u8]) -> Option<Vec<u8>> {
             return None;
         }
         let want = u32::from_be_bytes([bytes[end], bytes[end + 1], bytes[end + 2], bytes[end + 3]]);
-        if crc32(&bytes[at + 4..end]) != want {
+        if thumbwrite::crc32(&bytes[at + 4..end]) != want {
             return None;
         }
         match kind {
@@ -61,7 +46,7 @@ fn valid_png_idat(bytes: &[u8]) -> Option<Vec<u8>> {
     None
 }
 
-// Truncates a valid PNG inside its first IDAT chunk, keeping IHDR and any preceding Thumb::MTime tEXt chunk intact.
+// Sample input: a stamped PNG with Thumb::MTime before the IDAT chunk to truncate.
 fn truncate_after_mtime_into_idat(bytes: &[u8]) -> Vec<u8> {
     let mut at = 8usize;
     while at + 12 <= bytes.len() {
