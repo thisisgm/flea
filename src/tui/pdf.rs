@@ -37,6 +37,13 @@ pub struct Pdf {
     info: Option<Job>,
     image: Option<Job>,
 }
+fn page_result(job: &Job) -> Option<Result<Vec<u8>, String>> {
+    match job.result.try_recv() {
+        Ok(result) => Some(result),
+        Err(std::sync::mpsc::TryRecvError::Empty) => None,
+        Err(std::sync::mpsc::TryRecvError::Disconnected) => Some(Err("PDF worker stopped".into())),
+    }
+}
 impl Pdf {
     pub fn new(
         path: PathBuf,
@@ -109,10 +116,13 @@ impl Pdf {
             ],
         ));
     }
+    pub fn running(&self) -> bool {
+        self.info.is_some() || self.image.is_some()
+    }
     pub fn poll(&mut self) -> bool {
         let mut changed = false;
         if let Some(info) = &self.info {
-            if let Ok(result) = info.result.try_recv() {
+            if let Some(result) = page_result(info) {
                 let failure = result.as_ref().err().map(|error| info.failure(error.clone()));
                 self.info = None;
                 if failure.is_some() { self.failure = failure; }
@@ -129,7 +139,7 @@ impl Pdf {
             }
         }
         if let Some(image) = &self.image {
-            if let Ok(result) = image.result.try_recv() {
+            if let Some(result) = page_result(image) {
                 let failure = result.as_ref().err().map(|error| image.failure(error.clone()));
                 self.image = None;
                 if failure.is_some() { self.failure = failure; }

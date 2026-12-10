@@ -160,13 +160,18 @@ impl Graphics {
         self.pixels = pixels;
         true
     }
+    pub fn running(&self) -> bool {
+        self.job.is_some()
+    }
     pub fn accept(&mut self) -> bool {
         self.retiring.retain(|r| matches!(r.try_recv(), Err(std::sync::mpsc::TryRecvError::Empty)));
         let Some(job) = &self.job else {
             return false;
         };
-        let Ok(result) = job.result.try_recv() else {
-            return false;
+        let result = match job.result.try_recv() {
+            Ok(result) => result,
+            Err(std::sync::mpsc::TryRecvError::Empty) => return false,
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => Err("image worker stopped".into()),
         };
         self.failure = result.as_ref().err().map(|error| job.failure(error.clone()));
         self.job = None;

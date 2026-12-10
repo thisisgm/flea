@@ -132,11 +132,12 @@ pub fn release_preview_focus(m: &mut Model) {
         m.preview_focus = false;
     }
 }
+pub(super) const THUMB_TIME: Duration = Duration::from_millis(700);
 pub fn thumb(m: &Model, body: usize, now: Instant) -> Option<(usize, usize)> {
     let (first, total) = super::filter::lane(m);
     let first = first.saturating_mul(super::contents::row_height(m));
     let total = total.saturating_mul(super::contents::row_height(m));
-    if total <= body || body == 0 || m.scrolled_at.is_none_or(|at| now.saturating_duration_since(at) >= Duration::from_millis(700)) { return None; }
+    if total <= body || body == 0 || m.scrolled_at.is_none_or(|at| now.saturating_duration_since(at) >= THUMB_TIME) { return None; }
     let height = (body.saturating_mul(body) / total).max(1).min(body);
     let top = first.min(total - body) * (body - height) / (total - body);
     Some((top, height))
@@ -232,25 +233,25 @@ pub struct Live {
     watcher: super::theme::Watch,
 }
 impl Live {
-    pub fn new(model: &mut Model) -> Self {
+    pub fn new(model: &mut Model) -> std::io::Result<Self> {
         model.font_marks = icons::builtin();
         model.force_text_marks = std::env::var_os("FLEA_TUI_TEST_NO_ICONS").is_some_and(|value| value == "1");
         let depth = Depth::initial();
-        Self {
+        Ok(Self {
             theme: Theme::with_depth("", depth),
             source: PaletteSource::default(),
             depth,
             probe: icons::Probe::start(),
-            watcher: super::theme::Watch::start(Theme::path()),
-        }
+            watcher: super::theme::Watch::start(Theme::path())?,
+        })
     }
-    pub fn prepare(&mut self, model: &mut Model, wire: &mut super::wire::Wire) -> std::io::Result<()> {
+    pub fn prepare(&mut self, model: &mut Model, wire: &mut super::wire::Wire, now: Instant) -> std::io::Result<()> {
         self.poll(model);
         let state = &mut model.preview_state;
         state.colors = super::still::colors(self.depth);
         if state.ground != self.theme.ground { state.ground = self.theme.ground.clone(); }
         if model.quicklook != state.probed { state.probed = model.quicklook; if model.quicklook { super::render::cards::probe(&model.rounded); } }
-        model.request_sizes(wire, Instant::now())?;
+        model.request_sizes(wire, now)?;
         super::preview::load(model, false);
         super::preview::poll(model);
         super::preview::request(model, wire)?;

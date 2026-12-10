@@ -96,6 +96,9 @@ mod taildrop;
 mod terminal;
 mod launch;
 mod wait;
+mod wake;
+mod config_watch;
+mod settings;
 mod words;
 #[cfg(test)]
 mod live_language_tests;
@@ -171,7 +174,8 @@ pub fn run(path: Option<&str>, select: Option<&str>, options: &cwd::Options) -> 
         let map = keymap::Map::load();
         model.hints = keymap::Hints::new(&map, &model.preset);
         keycaps.settle(&mut model, &map, keycaps::FIRST_WAIT);
-        let mut style = layout::Live::new(&mut model);
+        let mut style = layout::Live::new(&mut model)?;
+        let mut locale = settings::Live::new(&model);
         let started = std::time::Instant::now();
         let mut frame = String::new();
         let mut graphics = graphics::Graphics::new();
@@ -180,13 +184,12 @@ pub fn run(path: Option<&str>, select: Option<&str>, options: &cwd::Options) -> 
         // The listing, peek and preview hold below owns painted and start.
         let mut hold = hold::Hold::new();
         let mut last_input = std::time::Instant::now();
-        let timeout = wait::input_timeout();
+        let input_override = wait::input_override();
+        let timeout = input_override.unwrap_or(wait::INPUT_TIMEOUT);
         preview::refresh_locale(&mut model);
         render::cards::refresh_locale(&mut model);
         while !model.quit && !terminal.stopped() {
-            if model.refresh_frame_locale() {
-                model.window(&mut wire)?;
-            }
+            locale.prepare(&mut model, &mut wire)?;
             keycaps.apply(&mut model, &map);
             hold.sync(&model, std::time::Instant::now());
             while let Ok(event) = wire.events.try_recv() {
@@ -240,7 +243,8 @@ pub fn run(path: Option<&str>, select: Option<&str>, options: &cwd::Options) -> 
                 wire.send(vec![("c", wire::word("menuaction")), ("op", wire::word("validate")), ("id", wire::number(model.action_id)), ("action", wire::word("open"))])?;
             }
             model.resize_body(render::body_height(size.1));
-            style.prepare(&mut model, &mut wire)?;
+            let prepared = std::time::Instant::now();
+            style.prepare(&mut model, &mut wire, prepared)?;
             model.model3d_palette = graphics::palette(&style.theme);
             detail::prepare(&mut model, &mut wire)?;
             convert::poll(&mut model);
@@ -265,8 +269,8 @@ pub fn run(path: Option<&str>, select: Option<&str>, options: &cwd::Options) -> 
             model.preview_state.cell = cell_pixels;
             let place = stage::step(&mut model, &mut graphics, &mut shown, &mut wire, size, overlay, &mut frame)?;
             // Keep the previous frame until rows, peek and the first screen's preview body land, at most the slow-source cap.
-            let now = std::time::Instant::now();
-            let held = hold.hold(&model, now, started);
+            let frame_at = std::time::Instant::now();
+            let held = hold.hold(&model, frame_at, started);
             model.held = held;
             if !held {
                 let changed = render::draw(
@@ -274,7 +278,8 @@ pub fn run(path: Option<&str>, select: Option<&str>, options: &cwd::Options) -> 
                     &style.theme,
                     &map,
                     render::TerminalSize { columns: size.0, lines: size.1 },
-                    started.elapsed(),
+                    frame_at.duration_since(started),
+                    frame_at,
                     &mut frame,
                 )?;
                 let writing = changed && (!overlay || model.combining.card.is_some());
@@ -296,13 +301,14 @@ pub fn run(path: Option<&str>, select: Option<&str>, options: &cwd::Options) -> 
                 }
                 hold.mark_painted();
             }
-            // A held frame's deadline may cut the input wait short, never lengthen it.
-            let input_wait = wait::poll_wait_ms(terminal.decoder.waiting(), last_input.elapsed(), timeout);
-            let input_wait = terminal.decoder.negotiation.wait_ms(std::time::Instant::now(), input_wait);
             let now = std::time::Instant::now();
-            let input_wait = hold.wait_ms(&model, now, started, input_wait);
+            let input_wait = wait::poll_wait_ms(terminal.decoder.waiting(), now.duration_since(last_input), input_override);
+            let mut budget = wait::Wait::new(terminal.decoder.negotiation.wait_ms(now, input_wait), now);
+            budget.at(locale.deadline());
+            if held { budget.at(hold.deadline(started)); }
+            budget.model(&model, &graphics, size, prepared, frame_at);
             if std::mem::take(&mut model.parity17.suspend) { terminal.request_suspend(); }
-            let bytes = terminal.read(wire.wake_fd(), wait::next_wait_ms(&model, size, now, input_wait))?;
+            let bytes = terminal.read_with_config(wire.wake_fd(), locale.fd(), budget.ms)?;
             if terminal.take_resumed() {
                 frame.clear();
                 keycaps.resume();

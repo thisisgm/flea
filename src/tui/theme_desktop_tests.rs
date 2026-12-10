@@ -149,7 +149,7 @@ fn an_oversized_gtk_css_leaves_both_auxiliary_sheets_in_the_tui_palette() {
 fn without_omarchy_a_rewritten_gtk_sheet_reaches_the_live_theme() {
     let (_root, theme, gtk) = gtk_session("theme-gtk-live");
     std::fs::write(gtk.join("dank-colors.css"), GTK).unwrap();
-    let watch = Watch::start_at(theme, Some(desktop_paths(&gtk)));
+    let watch = Watch::start_at(theme, Some(desktop_paths(&gtk))).unwrap();
     assert_eq!(
         watch
             .updates
@@ -181,7 +181,7 @@ fn light_desktop_theme_paints_its_ground_even_in_a_dark_terminal() {
         "@define-color window_bg_color #f0f0f0; @define-color window_fg_color #171717;",
     )
     .unwrap();
-    let watch = Watch::start_at(path.clone(), Some(desktop_paths(&gtk)));
+    let watch = Watch::start_at(path.clone(), Some(desktop_paths(&gtk))).unwrap();
     let next = || {
         watch
             .updates

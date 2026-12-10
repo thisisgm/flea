@@ -24,10 +24,9 @@ pub struct TerminalSize {
 }
 
 pub fn draw(m: &Model, theme: &Theme, map: &Map, size: TerminalSize, elapsed: std::time::Duration,
-    last: &mut String) -> io::Result<bool> {
-    let TerminalSize { columns, lines } = size;
+    now: std::time::Instant, last: &mut String) -> io::Result<bool> {
     if m.find.waiting || m.find.cancelling { return Ok(false); }
-    let out = super::look::frame(m, theme, map, columns, lines, elapsed);
+    let out = super::look::frame_at(m, theme, map, size, elapsed, now);
     present(out, last, &mut io::stdout().lock())
 }
 pub(super) fn present(out: String, last: &mut String, writer: &mut impl Write) -> io::Result<bool> {
@@ -37,6 +36,7 @@ pub(super) fn present(out: String, last: &mut String, writer: &mut impl Write) -
     *last = out;
     Ok(true)
 }
+#[cfg(test)]
 pub(super) fn frame(m: &Model, theme: &Theme, map: &Map, columns: usize, lines: usize, elapsed: std::time::Duration) -> String {
     frame_at(m, theme, map, columns, lines, elapsed, std::time::Instant::now())
 }
@@ -89,7 +89,7 @@ pub(super) fn frame_at(m: &Model, theme: &Theme, map: &Map, columns: usize, line
             out.push_str(&super::pane::preview_row(m, y, right, body, theme, previewed));
         }
     }
-    if let Some((top, height)) = layout::thumb(m, body, std::time::Instant::now()) {
+    if let Some((top, height)) = layout::thumb(m, body, now) {
         // The heavy thumb rides the listing's separator in the frame ink, as the tui-long board draws it; with no preview, the last cell.
         let column = left + middle + if m.preview_visible { 2 } else { 1 };
         for y in top..top + height { out.push_str(&format!("\x1b[{};{}H{}┃{}", BODY_ROW + y, layout::visual_start(m, column - 1, 1) + 1, theme.frame, base)); }

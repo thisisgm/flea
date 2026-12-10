@@ -1,14 +1,23 @@
 use super::parse;
 use flea::desktop_theme::{self, Desktop, PortalAppearance};
 use std::{
-    io::Read,
+    io::{self, Read},
+    os::{fd::AsRawFd, unix::net::UnixStream},
     path::{Path, PathBuf},
     sync::mpsc,
     time::Duration,
 };
 
 pub(super) const THEME_BYTES: usize = 64 * 1024;
-const THEME_POLL: Duration = Duration::from_millis(500);
+const GTK4: [&str; 3] = [
+    "gtk-4.0/colors.css",
+    "gtk-4.0/dank-colors.css",
+    "gtk-4.0/gtk.css",
+];
+const GTK3: [&str; 2] = ["gtk-3.0/colors.css", "gtk-3.0/gtk.css"];
+const GTK_SETTINGS: [&str; 2] = ["gtk-4.0/settings.ini", "gtk-3.0/settings.ini"];
+const USER_COLORS: &str = "flea/colors.toml";
+const KDE_COLORS: &str = "kdeglobals";
 const THEME_SETTLE: Duration = Duration::from_millis(50);
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -61,17 +70,12 @@ impl DesktopPaths {
 
     fn palette(&self) -> String {
         let read = |name: &str| read_file(&self.config.join(name)).unwrap_or_default();
-        let gtk4 = [
-            "gtk-4.0/colors.css",
-            "gtk-4.0/dank-colors.css",
-            "gtk-4.0/gtk.css",
-        ]
-        .map(read);
-        let gtk3 = ["gtk-3.0/colors.css", "gtk-3.0/gtk.css"].map(read);
-        let settings = ["gtk-4.0/settings.ini", "gtk-3.0/settings.ini"].map(read);
+        let gtk4 = GTK4.map(read);
+        let gtk3 = GTK3.map(read);
+        let settings = GTK_SETTINGS.map(read);
         let desktop = Desktop {
-            user: &read("flea/colors.toml"),
-            kde: &read("kdeglobals"),
+            user: &read(USER_COLORS),
+            kde: &read(KDE_COLORS),
             gtk4: gtk4.each_ref().map(String::as_str),
             gtk3: gtk3.each_ref().map(String::as_str),
             settings: settings.each_ref().map(String::as_str),
@@ -155,45 +159,78 @@ pub(super) fn settled_at(
     (read_palette(path, desktop)? == first).then_some(first)
 }
 
-/// A single worker follows theme switches without file reads in the event loop.
+/// A single worker follows theme switches without file reads in the input loop.
 pub struct Watch {
     pub(in crate::tui) updates: mpsc::Receiver<PaletteSource>,
-    stop: mpsc::Sender<()>,
+    _stop: UnixStream,
 }
 
 impl Watch {
-    pub fn start(path: PathBuf) -> Self {
+    pub fn start(path: PathBuf) -> io::Result<Self> {
         let desktop = desktop_for(&path);
         Self::start_at(path, desktop)
     }
 
-    pub(super) fn start_at(path: PathBuf, desktop: Option<DesktopPaths>) -> Self {
+    pub(super) fn start_at(path: PathBuf, desktop: Option<DesktopPaths>) -> io::Result<Self> {
         let (tx, updates) = mpsc::sync_channel(1);
-        let (stop, wait) = mpsc::channel();
-        std::thread::spawn(move || {
-            let mut previous = None;
-            loop {
-                let mut stopped = false;
-                let next = settled_at(&path, desktop.as_ref(), previous.as_ref(), || {
-                    stopped = wait.recv_timeout(THEME_SETTLE).is_ok();
-                });
-                if let Some(palette) = next {
-                    if tx.try_send(palette.clone()).is_ok() {
-                        previous = Some(palette);
+        let (stop, wait) = UnixStream::pair()?;
+        std::thread::Builder::new()
+            .name("flea-tui-theme".into())
+            .spawn(move || {
+                use super::super::{config_watch, terminal, wait as timeout, wake};
+                let mut paths = vec![path.clone()];
+                if let Some(desktop) = &desktop {
+                    paths.extend(
+                        GTK4.into_iter()
+                            .chain(GTK3)
+                            .chain(GTK_SETTINGS)
+                            .chain([USER_COLORS, KDE_COLORS])
+                            .map(|file| desktop.config.join(file)),
+                    );
+                    if !desktop.state.as_os_str().is_empty() {
+                        paths.push(desktop.state.join(desktop_theme::PORTAL_CACHE));
                     }
                 }
-                if stopped || wait.recv_timeout(THEME_POLL).is_ok() {
-                    break;
+                let mut watcher = config_watch::Watch::default();
+                watcher.arm(&paths);
+                let mut previous = None;
+                let mut changed = true;
+                loop {
+                    if changed {
+                        let mut stopped = false;
+                        let next = settled_at(&path, desktop.as_ref(), previous.as_ref(), || {
+                            stopped = terminal::wait_fds(
+                                [wait.as_raw_fd()],
+                                timeout::millis(THEME_SETTLE),
+                            )
+                            .map_or(true, |ready| ready != 0);
+                        });
+                        if stopped {
+                            return;
+                        }
+                        if let Some(palette) = next {
+                            if tx.send(palette.clone()).is_err() {
+                                return;
+                            }
+                            previous = Some(palette);
+                            wake::ring();
+                        }
+                    }
+                    let budget = watcher.deadline().map_or(-1, |at| {
+                        timeout::millis(at.saturating_duration_since(std::time::Instant::now()))
+                    });
+                    if terminal::wait_fds([wait.as_raw_fd(), watcher.fd()], budget)
+                        .map_or(true, |ready| ready != 0)
+                    {
+                        return;
+                    }
+                    changed = watcher.changed(&paths);
                 }
-            }
-        });
-        Self { updates, stop }
-    }
-}
-
-impl Drop for Watch {
-    fn drop(&mut self) {
-        let _ = self.stop.send(());
+            })?;
+        Ok(Self {
+            updates,
+            _stop: stop,
+        })
     }
 }
 
@@ -229,7 +266,7 @@ mod tests {
             }
             .cache_text(),
         );
-        let watcher = Watch::start_at(theme, Some(DesktopPaths::at(config, state, true)));
+        let watcher = Watch::start_at(theme, Some(DesktopPaths::at(config, state, true))).unwrap();
         let ground = || {
             let palette = watcher
                 .updates

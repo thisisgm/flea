@@ -276,7 +276,6 @@ pub fn poll(m: &mut Model) {
     }
 }
 
-#[cfg(test)]
 pub fn preview_pending(m: &Model) -> bool {
     m.combining.preview.pending()
 }

@@ -80,7 +80,7 @@ fn t3_selection_plate_keeps_text_contrast_and_grey_error_roles_fall_back() {
 fn t3_live_theme_reads_only_bounded_regular_files_and_follows_changes() {
     let root = crate::backend::testdir::TestDir::new("tui-t3-theme");
     let path = root.file("colors.toml", BENCH);
-    let watch = Watch::start(path.clone());
+    let watch = Watch::start(path.clone()).unwrap();
     assert_eq!(
         watch
             .updates
@@ -109,7 +109,7 @@ fn in_place_rewrite_keeps_previous_palette() {
     let root = crate::backend::testdir::TestDir::new("theme-rewrite");
     let path = root.file("colors.toml", BENCH);
     root.assert_contains(&path);
-    let watch = Watch::start(path.clone());
+    let watch = Watch::start(path.clone()).unwrap();
     assert_eq!(
         watch
             .updates
