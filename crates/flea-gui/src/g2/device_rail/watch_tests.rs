@@ -18,10 +18,10 @@ use std::{
     time::{Duration, Instant},
 };
 
-struct TempDir(PathBuf);
+pub(super) struct TempDir(pub(super) PathBuf);
 
 impl TempDir {
-    fn new(tag: &str) -> Self {
+    pub(super) fn new(tag: &str) -> Self {
         let base = std::env::temp_dir().join(format!(
             "flea-watch-test-{tag}-{}-{}",
             std::process::id(),
@@ -83,7 +83,7 @@ fn libudev_event(properties: &[u8]) -> Vec<u8> {
 }
 
 #[test]
-fn uevent_parser_filters_both_kernel_and_libudev_frames() {
+fn uevent_parser_filters_libudev_frames() {
     for (action, subsystem, expected) in [
         ("add", "block", WakeKind::ALL),
         ("change", "scsi", WakeKind::ALL),
@@ -95,16 +95,21 @@ fn uevent_parser_filters_both_kernel_and_libudev_frames() {
         ("change", "power_supply", WakeKind::NONE),
     ] {
         let properties = format!("ACTION={action}\0SUBSYSTEM={subsystem}\0DEVNAME=sdb1\0");
-        let kernel = format!("{action}@/devices/pci0/block/sdb/sdb1\0{properties}");
-        assert_eq!(parse_uevent(kernel.as_bytes()), expected);
         assert_eq!(
             parse_uevent(&libudev_event(properties.as_bytes())),
             expected
         );
     }
-    let mut malformed = libudev_event(b"ACTION=add\0SUBSYSTEM=block\0");
-    malformed.pop();
-    assert_eq!(parse_uevent(&malformed), WakeKind::NONE);
+}
+
+#[test]
+fn uevent_parser_ignores_raw_and_truncated_frames() {
+    let frame = libudev_event(b"ACTION=add\0SUBSYSTEM=block\0");
+    for end in 0..frame.len() {
+        assert_eq!(parse_uevent(&frame[..end]), WakeKind::NONE);
+    }
+    let raw = b"add@/devices/pci0/block/sdb/sdb1\0ACTION=add\0SUBSYSTEM=block\0";
+    assert_eq!(parse_uevent(raw), WakeKind::NONE);
 }
 
 #[test]
@@ -149,11 +154,11 @@ fn uevent_burst_coalesces_into_one_wake_and_ignores_unrelated_subsystems() {
     let exited = watch.exit_flag();
 
     for noise in [
-        b"change@/power\0ACTION=change\0SUBSYSTEM=power_supply\0".as_slice(),
-        b"change@/thermal\0ACTION=change\0SUBSYSTEM=thermal\0".as_slice(),
-        b"bind@/usb\0ACTION=bind\0SUBSYSTEM=usb\0".as_slice(),
+        b"ACTION=change\0SUBSYSTEM=power_supply\0".as_slice(),
+        b"ACTION=change\0SUBSYSTEM=thermal\0".as_slice(),
+        b"ACTION=bind\0SUBSYSTEM=usb\0".as_slice(),
     ] {
-        writer.send(noise).unwrap();
+        writer.send(&libudev_event(noise)).unwrap();
     }
     std::thread::sleep(Duration::from_millis(140));
     assert!(
@@ -163,12 +168,12 @@ fn uevent_burst_coalesces_into_one_wake_and_ignores_unrelated_subsystems() {
 
     let sent_at = Instant::now();
     for event in [
-        b"add@/usb1\0ACTION=add\0SUBSYSTEM=usb\0".as_slice(),
-        b"add@/scsi0\0ACTION=add\0SUBSYSTEM=scsi\0".as_slice(),
-        b"add@/block/sdb\0ACTION=add\0SUBSYSTEM=block\0".as_slice(),
-        b"add@/block/sdb1\0ACTION=add\0SUBSYSTEM=block\0".as_slice(),
+        b"ACTION=add\0SUBSYSTEM=usb\0".as_slice(),
+        b"ACTION=add\0SUBSYSTEM=scsi\0".as_slice(),
+        b"ACTION=add\0SUBSYSTEM=block\0DEVNAME=sdb\0".as_slice(),
+        b"ACTION=add\0SUBSYSTEM=block\0DEVNAME=sdb1\0".as_slice(),
     ] {
-        writer.send(event).unwrap();
+        writer.send(&libudev_event(event)).unwrap();
     }
     let wake = receive(&wakes, Duration::from_secs(2));
     assert_eq!(wake, Some(WakeKind::ALL));
@@ -358,9 +363,30 @@ fn event_driven_source_safely_polls_gio_and_refreshes_through_watch_channel(
     cx.run_until_parked();
     assert_eq!((count("lsblk"), count("gio")), (1, 5));
 
+    send.try_send(WakeKind::DEVICES).unwrap();
+    cx.run_until_parked();
+    assert_eq!((count("lsblk"), count("gio")), (2, 5));
+
+    let advance = |ms| {
+        cx.executor().advance_clock(Duration::from_millis(ms));
+        cx.run_until_parked();
+    };
+    advance(1);
+    send.try_send(WakeKind::DEVICES).unwrap();
+    advance(0);
+    assert_eq!((count("lsblk"), count("gio")), (3, 5));
+    advance(LIST_POLL_MS - 2);
+    assert_eq!((count("lsblk"), count("gio")), (3, 5));
+    advance(1);
+    assert_eq!((count("lsblk"), count("gio")), (3, 6));
+    advance(SAFETY_POLL_MS - 1);
+    assert_eq!((count("lsblk"), count("gio")), (3, 6));
+    advance(1);
+    assert_eq!((count("lsblk"), count("gio")), (3, 7));
+
     send.try_send(WakeKind::ALL).unwrap();
     cx.run_until_parked();
-    assert_eq!((count("lsblk"), count("gio")), (2, 6));
+    assert_eq!((count("lsblk"), count("gio")), (4, 8));
 
     // A closed watch channel restores both five-second fallback polls.
     drop(send);
@@ -368,5 +394,5 @@ fn event_driven_source_safely_polls_gio_and_refreshes_through_watch_channel(
     cx.executor()
         .advance_clock(Duration::from_millis(DEV_POLL_MS));
     cx.run_until_parked();
-    assert_eq!((count("lsblk"), count("gio")), (3, 7));
+    assert_eq!((count("lsblk"), count("gio")), (5, 9));
 }

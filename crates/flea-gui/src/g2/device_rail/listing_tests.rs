@@ -115,3 +115,30 @@ fn first_error_or_timeout_retries_before_the_safety_poll() {
         assert_eq!(listing.due(retry + 1), Some(retry + SAFETY_POLL_MS));
     }
 }
+
+#[test]
+fn a_mount_refresh_or_closing_cancels_the_device_followup() {
+    let mut listing = Listing::new();
+    listing.event_driven = true;
+    listing.tick(0);
+    listing.exited(&listed(""), 1);
+
+    listing.follow_device_wake(10);
+    assert_eq!(listing.due(10), Some(10 + POLL_MS));
+    assert!(matches!(
+        &listing.refresh_mounts(20)[..],
+        [Effect::Start(_)]
+    ));
+    listing.exited(&listed(""), 21);
+    assert_eq!(listing.due(21), Some(20 + SAFETY_POLL_MS));
+
+    listing.follow_device_wake(30);
+    listing.refresh_on_activation(31);
+    listing.active = false;
+    assert!(listing.tick(32).is_empty());
+    assert_eq!(listing.due(32), None);
+    listing.active = true;
+    listing.tick(33);
+    listing.exited(&listed(""), 34);
+    assert_eq!(listing.due(34), Some(33 + SAFETY_POLL_MS));
+}

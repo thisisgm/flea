@@ -92,15 +92,12 @@ pub(super) fn open_uevent_socket() -> Option<OwnedFd> {
 }
 
 // The libudev monitor header carries a network-order magic and native-order property offsets.
+// Sample input: libudev\0, magic feedcafe, property offset 40, length 27, ACTION=add\0SUBSYSTEM=block\0.
 fn uevent_fields(bytes: &[u8]) -> Option<&[u8]> {
-    if !bytes.starts_with(b"libudev\0") {
-        let first_nul = bytes.iter().position(|&byte| byte == 0)?;
-        return bytes.get(first_nul + 1..);
-    }
     const HEADER: usize = 40;
     const MAGIC: u32 = 0xfeedcafe;
     let header = bytes.get(..HEADER)?;
-    if header[8..12] != MAGIC.to_be_bytes() {
+    if !header.starts_with(b"libudev\0") || header[8..12] != MAGIC.to_be_bytes() {
         return None;
     }
     let offset = u32::from_ne_bytes(header[16..20].try_into().ok()?) as usize;
@@ -111,7 +108,7 @@ fn uevent_fields(bytes: &[u8]) -> Option<&[u8]> {
     bytes.get(offset..offset.checked_add(len)?)
 }
 
-// Sample input: b"add@/devices/pci0000:00/block/sdb1\0ACTION=add\0SUBSYSTEM=block\0DEVNAME=sdb1\0".
+// Sample input: libudev\0...ACTION=add\0SUBSYSTEM=block\0DEVNAME=sdb1\0 (40-byte header).
 pub(crate) fn parse_uevent(bytes: &[u8]) -> WakeKind {
     let Some(fields) = uevent_fields(bytes) else {
         return WakeKind::NONE;

@@ -95,10 +95,26 @@ impl Source {
             self.apply(effects, cx);
         }
         if kind.mounts() {
-            let effects = self.listing.poll(now);
+            // The immediate udev refresh can precede MTP registration.
+            let effects = if kind.devices() {
+                self.listing.poll(now)
+            } else {
+                self.listing.refresh_mounts(now)
+            };
             self.listing_effects(effects, cx);
+        }
+        if kind.devices() {
+            self.listing.follow_device_wake(now);
         }
         self.publish(cx);
         self.arm(cx);
+    }
+
+    pub(crate) fn on_window_activated(&mut self, cx: &mut Context<Self>) {
+        if self.active {
+            let effects = self.listing.refresh_on_activation(self.now(cx));
+            self.listing_effects(effects, cx);
+            self.arm(cx);
+        }
     }
 }

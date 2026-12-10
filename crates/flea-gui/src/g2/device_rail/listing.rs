@@ -4,6 +4,7 @@ use super::process::{Job, Outcome};
 pub const POLL_MS: u64 = 5_000;
 pub(super) const SAFETY_POLL_MS: u64 = 60_000;
 pub const TIMEOUT_MS: u64 = 10_000;
+const ACTIVATION_INTERVAL_MS: u64 = 2_000;
 
 /// What the listing asks of its driver.
 #[derive(Debug)]
@@ -29,6 +30,8 @@ pub struct Listing {
     has_listing: bool,
     last_poll: Option<u64>,
     deadline: Option<u64>,
+    followup_at: Option<u64>,
+    activation_at: Option<u64>,
 }
 
 impl Listing {
@@ -37,6 +40,21 @@ impl Listing {
             active: true,
             ..Self::default()
         }
+    }
+
+    pub(super) fn follow_device_wake(&mut self, now: u64) {
+        self.followup_at.get_or_insert(now + POLL_MS);
+    }
+
+    pub(super) fn refresh_mounts(&mut self, now: u64) -> Vec<Effect> {
+        self.followup_at = None;
+        self.poll(now)
+    }
+
+    pub(super) fn refresh_on_activation(&mut self, now: u64) -> Vec<Effect> {
+        let earliest = self.last_poll.map_or(now, |at| at + ACTIVATION_INTERVAL_MS);
+        self.activation_at.get_or_insert(earliest.max(now));
+        self.tick(now)
     }
 
     /// A poll asked for mid-listing runs the moment the listing ends instead of being dropped.
@@ -48,6 +66,10 @@ impl Listing {
             self.poll_again = true;
             return Vec::new();
         }
+        if self.followup_at.is_some_and(|at| now >= at) {
+            self.followup_at = None;
+        }
+        self.activation_at = None;
         self.last_poll = Some(now);
         self.timed_out = false;
         self.running = true;
@@ -63,6 +85,8 @@ impl Listing {
         let mut out = Vec::new();
         if !self.active {
             self.last_poll = None;
+            self.followup_at = None;
+            self.activation_at = None;
         }
         if self.poll_due(now).is_some_and(|at| now >= at) {
             out.extend(self.poll(now));
@@ -83,7 +107,15 @@ impl Listing {
         } else {
             POLL_MS
         };
-        (self.active && !self.running).then(|| self.last_poll.map_or(now, |start| start + interval))
+        if !self.active || self.running {
+            return None;
+        }
+        let periodic = self.last_poll.map_or(now, |start| start + interval);
+        self.followup_at
+            .into_iter()
+            .chain(self.activation_at)
+            .chain([periodic])
+            .min()
     }
 
     pub fn due(&self, now: u64) -> Option<u64> {

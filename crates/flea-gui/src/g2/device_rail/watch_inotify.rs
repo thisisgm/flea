@@ -33,10 +33,12 @@ const IN_UNMOUNT: u32 = 0x2000;
 const IN_Q_OVERFLOW: u32 = 0x4000;
 const IN_IGNORED: u32 = 0x8000;
 const IN_ONLYDIR: u32 = 0x0100_0000;
+const IN_MASK_ADD: u32 = 1 << 29;
 
 const CHILD_CHANGE: u32 = IN_MOVED_FROM | IN_MOVED_TO | IN_CREATE | IN_DELETE;
 const LOST_WATCH: u32 = IN_DELETE_SELF | IN_MOVE_SELF | IN_UNMOUNT | IN_IGNORED;
-const WATCH_MASK: u32 = IN_MODIFY | IN_CLOSE_WRITE | CHILD_CHANGE | IN_DELETE_SELF | IN_MOVE_SELF;
+const PARENT_MASK: u32 = CHILD_CHANGE | IN_DELETE_SELF | IN_MOVE_SELF;
+const TARGET_MASK: u32 = PARENT_MASK | IN_MODIFY | IN_CLOSE_WRITE;
 
 #[derive(Default)]
 struct Watch {
@@ -71,11 +73,10 @@ impl Inotify {
         let mut watches = BTreeMap::<_, Watch>::new();
         for dir in &self.dirs {
             // Watch the nearest existing ancestor, then descend again in case a child raced arm.
-            if let Some((mut parent, mut wd)) = dir
-                .ancestors()
-                .skip(1)
-                .find_map(|path| self.add(path).map(|wd| (path.to_path_buf(), wd)))
-            {
+            if let Some((mut parent, mut wd)) = dir.ancestors().skip(1).find_map(|path| {
+                self.add(path, PARENT_MASK)
+                    .map(|wd| (path.to_path_buf(), wd))
+            }) {
                 let mut suffix = dir
                     .strip_prefix(&parent)
                     .into_iter()
@@ -91,13 +92,13 @@ impl Inotify {
                         break;
                     }
                     parent.push(child);
-                    let Some(child_wd) = self.add(&parent) else {
+                    let Some(child_wd) = self.add(&parent, PARENT_MASK) else {
                         break;
                     };
                     wd = child_wd;
                 }
             }
-            if let Some(wd) = self.add(dir) {
+            if let Some(wd) = self.add(dir, TARGET_MASK) {
                 watches.entry(wd).or_default().target = true;
             }
         }
@@ -107,12 +108,16 @@ impl Inotify {
         self.watches = watches;
     }
 
-    fn add(&self, path: &Path) -> Option<c_int> {
+    fn add(&self, path: &Path, mask: u32) -> Option<c_int> {
         let raw = CString::new(path.as_os_str().as_bytes()).ok()?;
-        let wd = unsafe { inotify_add_watch(self.raw_fd(), raw.as_ptr(), WATCH_MASK | IN_ONLYDIR) };
+        // An inode can be both a target and an ancestor of another target.
+        let wd = unsafe {
+            inotify_add_watch(self.raw_fd(), raw.as_ptr(), mask | IN_ONLYDIR | IN_MASK_ADD)
+        };
         (wd >= 0).then_some(wd)
     }
 
+    // Sample input: inotify_event { wd: 1, mask: IN_CREATE, cookie: 0, len: 16 } and a padded name.
     fn changes(&self, mut bytes: &[u8]) -> (bool, bool) {
         const HEADER: usize = 16;
         let (mut changed, mut rearm) = (false, false);
@@ -133,7 +138,7 @@ impl Inotify {
                 rearm |= mask & LOST_WATCH != 0
                     || (mask & CHILD_CHANGE != 0
                         && watch.children.iter().any(|child| child == name));
-                changed |= watch.target && mask & WATCH_MASK != 0;
+                changed |= watch.target && mask & TARGET_MASK != 0;
             }
             bytes = &bytes[end..];
         }
@@ -163,5 +168,29 @@ impl Inotify {
             self.rearm();
         }
         Ok(changed || rearm)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Inotify, PARENT_MASK, TARGET_MASK};
+    use crate::g2::device_rail::watch_tests::TempDir;
+
+    #[test]
+    fn parent_watch_only_subscribes_to_entry_changes_and_replacement() {
+        let root = TempDir::new("parent-mask");
+        let target = root.0.join("gvfs");
+        std::fs::create_dir(&target).unwrap();
+        let inotify = Inotify::open(vec![target]).unwrap();
+        let info =
+            std::fs::read_to_string(format!("/proc/self/fdinfo/{}", inotify.raw_fd())).unwrap();
+        let mut masks: Vec<_> = info
+            .split_whitespace()
+            .filter_map(|field| field.strip_prefix("mask:"))
+            .map(|mask| u32::from_str_radix(mask, 16).unwrap())
+            .collect();
+        masks.sort_unstable();
+        assert_eq!(masks, [PARENT_MASK, TARGET_MASK]);
+        assert_eq!(masks[0] & 0x000e, 0, "parent ignores writes and attributes");
     }
 }

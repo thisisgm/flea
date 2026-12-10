@@ -226,7 +226,7 @@ impl Source {
 
     pub fn poll_mounts(&mut self, cx: &mut Context<Self>) {
         let now = self.now(cx);
-        let effects = self.listing.poll(now);
+        let effects = self.listing.refresh_mounts(now);
         self.listing_effects(effects, cx);
         self.arm(cx);
     }
