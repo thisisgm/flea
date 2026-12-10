@@ -2,12 +2,14 @@
 use super::templates::{
     change_owned, inspect_regular_hash, write_new, OwnedChange, Scratch, TemplateHash,
 };
-use super::{HELPER, ICON_FILE, LOGO_FILE, MARK, RECORD, RECORD_MAX, SETS};
+use super::{FILE_MODE, HELPER, ICON_FILE, LOGO_FILE, MARK, RECORD, RECORD_MAX, SETS};
 use crate::backend::locale::command;
+use crate::backend::regfile::open_if_regular_with_meta;
 use crate::error::io_message;
+use crate::oflags::{O_DIRECTORY, O_NOFOLLOW};
 use std::collections::BTreeMap;
 use std::fs::{self, File};
-use std::io::{self, ErrorKind};
+use std::io::{self, ErrorKind, Read, Write};
 use std::os::fd::AsRawFd;
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
@@ -110,52 +112,56 @@ pub(super) fn prune_empty_dirs(user_root: &Path, sets: &[&str]) {
     let _ = fs::remove_dir(user_root);
 }
 
-// Sample input: papercraft/com.thisisgm.flea.svg.tpl e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
-pub(super) fn read_record(path: &Path) -> Result<Option<BTreeMap<String, String>>, String> {
-    match fs::symlink_metadata(path) {
-        Ok(meta) if meta.file_type().is_file() => {}
-        Ok(_) => return Err(format!("icons: {} is not a regular file", path.display())),
+pub(super) struct RecordPath {
+    pub(super) anchored: PathBuf,
+    pub(super) shown: PathBuf,
+}
+
+pub(super) fn read_record(record: &RecordPath) -> Result<Option<BTreeMap<String, String>>, String> {
+    let shown = &record.shown;
+    let invalid = |reason| format!("icons: {} {reason}", shown.display());
+    match record.anchored.symlink_metadata() {
+        Ok(meta) if meta.is_file() => {}
+        Ok(_) => return Err(invalid("is not a regular file")),
         Err(e) if e.kind() == ErrorKind::NotFound => return Ok(None),
-        Err(e) => return Err(icon_err(path, "read", &e)),
+        Err(e) => return Err(icon_err(shown, "read", &e)),
     }
-    let text =
-        crate::userfile::read_text(path, RECORD_MAX).map_err(|e| icon_err(path, "read", &e))?;
+    let (file, meta) = open_if_regular_with_meta(&record.anchored, O_NOFOLLOW)
+        .map_err(|e| icon_err(shown, "read", &e))?;
+    let mut text = String::new();
+    if meta.len() > RECORD_MAX
+        || file
+            .take(RECORD_MAX + 1)
+            .read_to_string(&mut text)
+            .map_err(|e| icon_err(shown, "read", &e))? as u64
+            > RECORD_MAX
+    {
+        return Err(invalid("is larger than the icon record size limit"));
+    }
     let mut lines = text.split_terminator('\n');
     if lines.next() != Some(MARK) {
-        return Err(format!(
-            "icons: {} was not written by flea --default",
-            path.display()
-        ));
+        return Err(invalid("was not written by flea --default"));
     }
     let mut map = BTreeMap::new();
     for line in lines {
         let Some((rel, hash)) = line.split_once(' ') else {
-            return Err(format!(
-                "icons: {} contains a malformed record line",
-                path.display()
-            ));
+            return Err(invalid("contains a malformed record line"));
         };
         if split_rel(rel).is_none()
             || !is_sha256_hex(hash)
             || map.insert(rel.to_string(), hash.to_string()).is_some()
         {
-            return Err(format!(
-                "icons: {} contains an invalid icon record entry",
-                path.display()
-            ));
+            return Err(invalid("contains an invalid icon record entry"));
         }
     }
     if map.is_empty() {
-        return Err(format!(
-            "icons: {} contains no recorded templates",
-            path.display()
-        ));
+        return Err(invalid("contains no recorded templates"));
     }
     Ok(Some(map))
 }
 
 pub(super) fn store_record(
-    path: &Path,
+    record: &RecordPath,
     entries: &BTreeMap<String, String>,
     exists: bool,
 ) -> Result<(), String> {
@@ -167,24 +173,32 @@ pub(super) fn store_record(
         text.push_str(hash);
         text.push('\n');
     }
-    let dir = path
-        .parent()
-        .ok_or_else(|| format!("icons: no parent for {}", path.display()))?;
-    let scratch = Scratch::new(dir)?;
+    let (path, shown) = (&record.anchored, &record.shown);
+    let Some((dir, shown_dir)) = path.parent().zip(shown.parent()) else {
+        return Err(format!("icons: no parent for {}", shown.display()));
+    };
+    let scratch = Scratch::new(dir, shown_dir)?;
     let staged = scratch.0.join("replacement");
-    crate::userfile::create_file(&staged, &text)?;
+    File::options()
+        .write(true)
+        .create_new(true)
+        .mode(FILE_MODE)
+        .open(&staged)
+        .map_err(|e| icon_err(shown, "created", &e))?
+        .write_all(text.as_bytes())
+        .map_err(|e| icon_err(shown, "written", &e))?;
     let result = if exists {
         fs::rename(&staged, path)
     } else {
         flea::executable_file::rename_new(&staged, path)
     };
-    result.map_err(|e| icon_err(path, "written", &e))
+    result.map_err(|e| icon_err(shown, "written", &e))
 }
 
 pub(super) fn rollback_claim(
     applied: &[WrittenOp],
     created_dirs: &[PathBuf],
-    record_path: &Path,
+    record: &RecordPath,
     previous: Option<&BTreeMap<String, String>>,
 ) -> Result<(), String> {
     let mut errs = Vec::new();
@@ -197,11 +211,11 @@ pub(super) fn rollback_claim(
         let _ = fs::remove_dir(dir);
     }
     let rec_restore = match previous {
-        Some(prev) => store_record(record_path, prev, fs::symlink_metadata(record_path).is_ok()),
-        None => match fs::remove_file(record_path) {
+        Some(prev) => store_record(record, prev, record.anchored.symlink_metadata().is_ok()),
+        None => match fs::remove_file(&record.anchored) {
             Ok(()) => Ok(()),
             Err(e) if e.kind() == ErrorKind::NotFound => Ok(()),
-            Err(e) => Err(icon_err(record_path, "removed", &e)),
+            Err(e) => Err(icon_err(&record.shown, "removed", &e)),
         },
     };
     if let Err(e) = rec_restore {
@@ -294,8 +308,11 @@ fn dir_fd_path(dir: &File) -> PathBuf {
     PathBuf::from(format!("/proc/self/fd/{}", dir.as_raw_fd()))
 }
 
-pub(super) fn state_record(lock: &File) -> PathBuf {
-    dir_fd_path(lock).join(RECORD)
+pub(super) fn state_record(lock: &File, dir: &Path) -> RecordPath {
+    RecordPath {
+        anchored: dir_fd_path(lock).join(RECORD),
+        shown: dir.join(RECORD),
+    }
 }
 
 fn lock_state_dir(dir: &Path, create: bool) -> Result<Option<File>, String> {
@@ -309,7 +326,9 @@ fn lock_state_dir(dir: &Path, create: bool) -> Result<Option<File>, String> {
     if create {
         fs::create_dir_all(parent).map_err(|e| icon_err(parent, "created", &e))?;
     }
-    let opened_parent = match open_state_dir(parent) {
+    let mut options = File::options();
+    options.read(true);
+    let opened_parent = match options.custom_flags(O_DIRECTORY).open(parent) {
         Ok(file) => file,
         Err(e) if e.kind() == ErrorKind::NotFound && !create => return Ok(None),
         Err(e) => return Err(icon_err(parent, "locked", &e)),
@@ -322,7 +341,10 @@ fn lock_state_dir(dir: &Path, create: bool) -> Result<Option<File>, String> {
             Err(e) => return Err(icon_err(dir, "created", &e)),
         }
     }
-    match open_state_dir(&state_path) {
+    match options
+        .custom_flags(O_DIRECTORY | O_NOFOLLOW)
+        .open(&state_path)
+    {
         Ok(file) => {
             file.lock().map_err(|e| icon_err(dir, "locked", &e))?;
             Ok(Some(file))
@@ -332,67 +354,10 @@ fn lock_state_dir(dir: &Path, create: bool) -> Result<Option<File>, String> {
     }
 }
 
-fn open_state_dir(dir: &Path) -> io::Result<File> {
-    File::options()
-        .custom_flags(crate::oflags::O_DIRECTORY | crate::oflags::O_NOFOLLOW)
-        .read(true)
-        .open(dir)
-}
-
 pub(super) fn icon_err(path: &Path, action: &str, error: &io::Error) -> String {
     format!(
         "icons: {} could not be {action}: {}",
         path.display(),
         io_message(error)
     )
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::backend::testdir::TestDir;
-    use std::process::Command;
-
-    #[test]
-    fn helper_receives_omarchy_path() {
-        const EXPECTED: &str = "FLEA_TEST_HELPER_OMARCHY_PATH";
-        if std::env::var_os(EXPECTED).is_some() {
-            let dir = TestDir::new("omarchy-helper-env");
-            let helper = dir.script(
-                HELPER,
-                "#!/bin/sh\nset -eu\n[ \"$OMARCHY_PATH\" = \"$FLEA_TEST_HELPER_OMARCHY_PATH\" ]\n",
-            );
-            assert_eq!(
-                run_helper(&helper, &super::super::omarchy_root()).unwrap(),
-                Some(())
-            );
-            return;
-        }
-
-        for configured in [None, Some(""), Some("/custom/omarchy")] {
-            let mut child = Command::new(std::env::current_exe().unwrap());
-            child.args([
-                "--exact",
-                "defaults::omarchyicons::store::tests::helper_receives_omarchy_path",
-            ]);
-            if let Some(path) = configured {
-                child.env("OMARCHY_PATH", path);
-            } else {
-                child.env_remove("OMARCHY_PATH");
-            }
-            child.env(
-                EXPECTED,
-                configured
-                    .filter(|p| !p.is_empty())
-                    .unwrap_or("/usr/share/omarchy"),
-            );
-            let output = child.output().unwrap();
-            let stdout = String::from_utf8_lossy(&output.stdout);
-            assert!(
-                output.status.success() && stdout.contains("test result: ok. 1 passed;"),
-                "{configured:?}: {stdout}{}",
-                String::from_utf8_lossy(&output.stderr)
-            );
-        }
-    }
 }

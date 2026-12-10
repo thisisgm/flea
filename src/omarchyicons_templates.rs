@@ -82,16 +82,17 @@ pub(super) enum OwnedChange {
 pub(super) struct Scratch(pub(super) PathBuf);
 
 impl Scratch {
-    pub(super) fn new(dir: &Path) -> Result<Self, String> {
-        let path = dir.join(format!(
+    pub(super) fn new(dir: &Path, shown: &Path) -> Result<Self, String> {
+        let name = format!(
             ".flea-icons-{}-{}",
             std::process::id(),
             NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
+        );
+        let path = dir.join(&name);
         DirBuilder::new()
             .mode(0o700)
             .create(&path)
-            .map_err(|e| icon_err(&path, "created", &e))?;
+            .map_err(|e| icon_err(&shown.join(name), "created", &e))?;
         Ok(Self(path))
     }
 }
@@ -114,7 +115,7 @@ pub(super) fn change_owned(
     if !super::store::check_existing_dir(dir)? {
         return Ok(OwnedChange::Missing);
     }
-    let scratch = Scratch::new(dir)?;
+    let scratch = Scratch::new(dir, dir)?;
     let staged = scratch.0.join("replacement");
     if let Some(mut bytes) = replacement {
         let length = bytes.len() as u64;

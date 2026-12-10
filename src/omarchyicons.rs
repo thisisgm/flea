@@ -105,7 +105,7 @@ fn claim_with(
     let user_root = user_icons()?;
     let state_dir = record_dir()?;
     let lock = lock_state(&state_dir)?;
-    let record_path = state_record(&lock);
+    let record_path = state_record(&lock, &state_dir);
     let previous = read_record(&record_path)?;
     let empty_record = BTreeMap::new();
     let prev_map = previous.as_ref().unwrap_or(&empty_record);
@@ -146,7 +146,8 @@ fn claim_with(
     }
     if next_record.is_empty() {
         if previous.is_some() {
-            fs::remove_file(&record_path).map_err(|e| icon_err(&record_path, "removed", &e))?;
+            fs::remove_file(&record_path.anchored)
+                .map_err(|e| icon_err(&record_path.shown, "removed", &e))?;
         }
         return Ok(format!(
             "icons: left alone, {} user template{} already present",
@@ -194,7 +195,7 @@ fn release_with(
         Some(lock) => lock,
         None => return Ok(NO_RECORD.to_string()),
     };
-    let record_path = state_record(&lock);
+    let record_path = state_record(&lock, state_dir);
     let Some(recorded) = read_record(&record_path)? else {
         return Ok(NO_RECORD.to_string());
     };
@@ -204,7 +205,7 @@ fn release_with(
         let Some((set, _)) = split_rel(rel) else {
             return Err(format!(
                 "icons: invalid entry {rel} in {}",
-                record_path.display()
+                record_path.shown.display()
             ));
         };
         if !sets_touched.contains(&set) {
@@ -243,7 +244,8 @@ fn release_with(
     } else {
         true
     };
-    fs::remove_file(&record_path).map_err(|e| icon_err(&record_path, "removed", &e))?;
+    fs::remove_file(&record_path.anchored)
+        .map_err(|e| icon_err(&record_path.shown, "removed", &e))?;
     Ok(format_release_ok(removed.len(), custom_n, helper_ran))
 }
 

@@ -1,6 +1,7 @@
 use super::*;
 use std::cell::RefCell;
 use std::io::Cursor;
+use std::process::Command;
 
 thread_local! {
     static BEFORE_APPLY: RefCell<Option<Box<dyn FnOnce()>>> = const { RefCell::new(None) };
@@ -176,4 +177,118 @@ fn claim_and_undo_refuse_a_symlinked_state_directory() {
     assert!(fx.release().unwrap_err().contains("could not be locked"));
     assert_eq!(fs::read_to_string(&record).unwrap(), original);
     assert_eq!(fx.calls(), 0);
+}
+
+#[test]
+fn record_errors_name_the_state_record() {
+    let fx = Fixture::new(&["papercraft"]);
+    let record = fx.root.dir("state/flea").join(RECORD);
+    fs::write(&record, [0xff]).unwrap();
+    let error = fx.release().unwrap_err();
+    assert!(
+        error.contains(&format!("{} could not be read", record.display())),
+        "{error}"
+    );
+    assert!(!error.contains("/proc/self/fd"), "{error}");
+    fs::remove_file(&record).unwrap();
+
+    let obstructed = record.clone();
+    BEFORE_APPLY.with_borrow_mut(|slot| {
+        assert!(slot
+            .replace(Box::new(move || fs::create_dir(obstructed).unwrap()))
+            .is_none());
+    });
+    let error = fx.claim().unwrap_err();
+    for action in ["written", "removed"] {
+        assert!(
+            error.contains(&format!("{} could not be {action}", record.display())),
+            "{error}"
+        );
+    }
+    assert!(!error.contains("/proc/self/fd"), "{error}");
+    assert!(!fx.user().exists());
+    assert_eq!(fx.calls(), 0);
+}
+
+#[test]
+fn claim_and_undo_follow_a_symlinked_xdg_state_home() {
+    const CHILD: &str = "FLEA_TEST_SYMLINKED_STATE_HOME";
+    if std::env::var_os(CHILD).is_some() {
+        let root = std::env::current_dir().unwrap();
+        assert!(crate::backend::testdir::removable(&root));
+        let record = root.join("state-target/flea").join(RECORD);
+        assert_eq!(
+            claim().unwrap(),
+            "icons: installed 2 templates (papercraft)"
+        );
+        assert!(record.is_file());
+        assert_eq!(release().unwrap(), "icons: removed 2 templates");
+        assert!(!record.exists());
+        return;
+    }
+
+    let fx = Fixture::new(&["papercraft"]);
+    let state_home = fx.root.join("state");
+    symlink(fx.root.dir("state-target"), &state_home).unwrap();
+    let output = Command::new(std::env::current_exe().unwrap())
+        .args([
+            "--exact",
+            "defaults::omarchyicons::tests::hardening::claim_and_undo_follow_a_symlinked_xdg_state_home",
+        ])
+        .current_dir(fx.root.path())
+        .env(CHILD, "1")
+        .env("HOME", fx.root.dir("home"))
+        .env("XDG_STATE_HOME", &state_home)
+        .env("OMARCHY_PATH", fx.system())
+        .env("PATH", fx.root.path())
+        .output()
+        .unwrap();
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        output.status.success() && stdout.contains("test result: ok. 1 passed;"),
+        "{stdout}{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(state_home.is_symlink());
+    assert_eq!(fx.calls(), 2);
+}
+
+#[test]
+fn helper_receives_omarchy_path() {
+    const EXPECTED: &str = "FLEA_TEST_HELPER_OMARCHY_PATH";
+    if std::env::var_os(EXPECTED).is_some() {
+        let dir = TestDir::new("omarchy-helper-env");
+        let helper = dir.script(
+            HELPER,
+            "#!/bin/sh\nset -eu\n[ \"$OMARCHY_PATH\" = \"$FLEA_TEST_HELPER_OMARCHY_PATH\" ]\n",
+        );
+        assert_eq!(run_helper(&helper, &omarchy_root()).unwrap(), Some(()));
+        return;
+    }
+
+    for configured in [None, Some(""), Some("/custom/omarchy")] {
+        let mut child = Command::new(std::env::current_exe().unwrap());
+        child.args([
+            "--exact",
+            "defaults::omarchyicons::tests::hardening::helper_receives_omarchy_path",
+        ]);
+        if let Some(path) = configured {
+            child.env("OMARCHY_PATH", path);
+        } else {
+            child.env_remove("OMARCHY_PATH");
+        }
+        child.env(
+            EXPECTED,
+            configured
+                .filter(|p| !p.is_empty())
+                .unwrap_or("/usr/share/omarchy"),
+        );
+        let output = child.output().unwrap();
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        assert!(
+            output.status.success() && stdout.contains("test result: ok. 1 passed;"),
+            "{configured:?}: {stdout}{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
 }
