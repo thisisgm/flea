@@ -14,7 +14,8 @@ impl Generation {
         self.0
     }
 
-    pub fn next(self) -> Option<Self> {
+    #[cfg(test)]
+    pub(super) fn next(self) -> Option<Self> {
         self.0.checked_add(1).map(Self)
     }
 }
