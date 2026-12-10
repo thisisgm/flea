@@ -60,7 +60,6 @@ impl Shell {
     ) -> bool {
         side == self.focus_side
             && !self.input_blocked(cx)
-            && self.slots.covers[side].is_none()
             && self.panes[side].as_ref().is_some_and(|host| !host.stopped)
             && self
                 .rail
