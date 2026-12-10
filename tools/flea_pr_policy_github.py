@@ -118,12 +118,14 @@ def same_snapshot(pr, live):
 
 def last_opened_at(api, item, opened_cache):
     pr_number = number(item["number"])
-    if pr_number in opened_cache:
-        return opened_cache[pr_number]
+    updated = timestamp(item["updated_at"])
+    cached = opened_cache.get(pr_number)
+    if cached is not None and cached[0] == updated:
+        return cached[1]
     created = timestamp(item["created_at"])
     _, reopened, _, _ = timeline_info(api, item)
     opened = max([created, *reopened])
-    opened_cache[pr_number] = opened
+    opened_cache[pr_number] = (updated, opened)
     return opened
 
 

@@ -31,7 +31,8 @@ def pull(number=4, draft=False, login="contributor", created_at=None, labels=())
         number=number, state="open", draft=draft, body=None,
         user={"login": login, "type": "User"}, author_association="CONTRIBUTOR",
         head={"sha": HEAD, "ref": "topic", "repo": {"id": 7}}, base={"sha": OLD},
-        created_at=created, changed_files=1, labels=[{"name": name} for name in labels],
+        created_at=created, updated_at=created, changed_files=1,
+        labels=[{"name": name} for name in labels],
     )
 
 
