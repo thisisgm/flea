@@ -1,6 +1,6 @@
 //! Resolve preview paths one component at a time, checking storage policy before each lookup.
 
-use flea::backend::{blockdev, netfs};
+use flea::ui_logic_preview_core::storage;
 use std::{
     cell::OnceCell,
     ffi::OsString,
@@ -77,12 +77,12 @@ impl Mount<'_> {
         }
         *self
             .class
-            .get_or_init(|| class_of(self.kind, || blockdev::usb_for(Some(self.device))))
+            .get_or_init(|| class_of(self.kind, || storage::usb(self.device)))
     }
 }
 
 fn class_of(kind: &str, usb: impl FnOnce() -> bool) -> Class {
-    if netfs::is_network_fstype(kind) || kind == "autofs" {
+    if storage::network(kind) {
         Class::Network
     } else if usb() {
         Class::Usb

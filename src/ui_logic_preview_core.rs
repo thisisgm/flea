@@ -13,6 +13,7 @@ pub mod rect;
 pub mod scroll;
 pub mod settle;
 pub mod sniff;
+pub mod storage;
 pub mod swap;
 pub mod thumbs;
 
