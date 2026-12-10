@@ -24,6 +24,12 @@ snapshots:
       style: primary
       start: 12
       end: 82
+  "fn make() { let Some(dest) = Some(temp_dir()) else { return; }; File::create(&dest); }":
+    labels:
+    - source: File::create(&dest)
+      style: primary
+      start: 64
+      end: 83
   "fn make() { let dest = Path::new(\"/tmp\").join(\"flea\"); File::create(dest); }":
     labels:
     - source: File::create(dest)
@@ -198,6 +204,18 @@ snapshots:
       style: primary
       start: 26
       end: 67
+  "fn make(private: PathBuf) { let (_, dest) = (private, temp_dir()); File::create(&dest); }":
+    labels:
+    - source: File::create(&dest)
+      style: primary
+      start: 67
+      end: 86
+  "fn make(private: PathBuf) { let [.., dest] = [private, temp_dir()]; File::create(&dest); }":
+    labels:
+    - source: File::create(&dest)
+      style: primary
+      start: 68
+      end: 87
   "fn make(private: PathBuf) { let dest = private; let (dest, _) = (temp_dir().join(\"x\"), 0); File::create(&dest); }":
     labels:
     - source: File::create(&dest)
