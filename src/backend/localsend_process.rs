@@ -109,9 +109,27 @@ impl Cli {
                 crate::error::io_message(&err)
             )
         })?;
+        let pipes = child
+            .stdout
+            .take()
+            .ok_or_else(|| "LocalSend stdout pipe is missing.".to_owned())
+            .and_then(|stdout| {
+                child
+                    .stderr
+                    .take()
+                    .map(|stderr| (stdout, stderr))
+                    .ok_or_else(|| "LocalSend stderr pipe is missing.".to_owned())
+            });
+        let (stdout, stderr) = match pipes {
+            Ok(pipes) => pipes,
+            Err(err) => {
+                stop_child(child);
+                return Err(err);
+            }
+        };
         let cli = Self {
-            stdout: child.stdout.take().expect("piped stdout"),
-            stderr: child.stderr.take().expect("piped stderr"),
+            stdout,
+            stderr,
             child: Some(child),
             output: Lines::default(),
             errors: Lines::default(),
@@ -161,21 +179,15 @@ impl Cli {
     }
 
     fn stop(&mut self) {
-        if let Some(mut child) = self.child.take() {
-            kill_group(&child);
-            if matches!(wait_for_exit(&child, Instant::now() + DRAIN), Woke::Exited) {
-                let _ = child.wait();
-            } else {
-                // Uninterruptible I/O can delay SIGKILL. Reap without holding the caller.
-                std::thread::spawn(move || {
-                    let _ = child.wait();
-                });
-            }
+        if let Some(child) = self.child.take() {
+            stop_child(child);
         }
     }
 
     fn reap(&mut self) -> io::Result<ExitStatus> {
-        let mut child = self.child.take().expect("unreaped child");
+        let Some(mut child) = self.child.take() else {
+            return Err(io::Error::other("LocalSend child already reaped"));
+        };
         kill_group(&child);
         child.wait()
     }
@@ -184,6 +196,18 @@ impl Cli {
 impl Drop for Cli {
     fn drop(&mut self) {
         self.stop();
+    }
+}
+
+fn stop_child(mut child: Child) {
+    kill_group(&child);
+    if matches!(wait_for_exit(&child, Instant::now() + DRAIN), Woke::Exited) {
+        let _ = child.wait();
+    } else {
+        // Uninterruptible I/O can delay SIGKILL. Reap without holding the caller.
+        std::thread::spawn(move || {
+            let _ = child.wait();
+        });
     }
 }
 

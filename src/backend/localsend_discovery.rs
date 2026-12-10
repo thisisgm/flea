@@ -145,7 +145,7 @@ impl<'a> DiscoveryReply<'a> {
 impl Drop for DiscoveryReply<'_> {
     fn drop(&mut self) {
         let pending =
-            std::mem::take(&mut *self.pending.lock().expect("LocalSend discovery requests"));
+            std::mem::take(&mut *self.pending.lock().unwrap_or_else(|err| err.into_inner()));
         for (id, reply) in pending {
             let _ = reply.send(OpMsg::Meta {
                 line: self.peers.line(id),
@@ -155,7 +155,7 @@ impl Drop for DiscoveryReply<'_> {
 }
 
 pub(super) fn request(id: usize, reply: Sender<OpMsg>) {
-    let mut pending = DISCOVERY.lock().expect("LocalSend discovery requests");
+    let mut pending = DISCOVERY.lock().unwrap_or_else(|err| err.into_inner());
     pending.push((id, reply));
     if pending.len() > 1 {
         return;
@@ -179,18 +179,19 @@ mod tests {
     use std::sync::mpsc;
 
     #[test]
-    fn discovery_reply_drains_waiters_on_unwind() {
+    fn discovery_reply_drains_poisoned_waiters_on_unwind() {
         let (first, first_rx) = mpsc::channel();
         let (second, second_rx) = mpsc::channel();
         let pending = Mutex::new(vec![(1, first), (2, second)]);
 
         let unwound = std::panic::catch_unwind(|| {
             let _reply = DiscoveryReply::new(&pending);
+            let _guard = pending.lock().unwrap();
             panic!("discovery worker panicked");
         });
 
         assert!(unwound.is_err());
-        assert!(pending.lock().unwrap().is_empty());
+        assert!(pending.lock().unwrap_err().into_inner().is_empty());
         for (id, rx) in [(1, first_rx), (2, second_rx)] {
             let OpMsg::Meta { line } = rx.try_recv().expect("discovery failure reply") else {
                 panic!("expected discovery metadata");
