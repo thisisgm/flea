@@ -278,7 +278,7 @@ impl Render for Footer {
         let theme = crate::window::glass::producers::chrome_theme(window, cx);
         let ink = Palette::inherited(&window.text_style(), theme);
         let typeface = Typeface::for_window(window, cx);
-        let height = Metrics::for_typeface(&typeface).header;
+        let height = Metrics::for_typeface(&typeface).chrome;
         let style = gpui::TextStyle {
             font_family: typeface.font.family.clone(),
             font_size: typeface.caption.into(),

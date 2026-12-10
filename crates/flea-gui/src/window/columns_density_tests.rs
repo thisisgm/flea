@@ -22,8 +22,8 @@ const DENSITIES_12: [(&str, f32); 4] = [
     ("normal", 32.),
     ("comfortable", 38.),
 ];
-/// Columns draws no list header, so its tracks start under the 27 px window chrome.
-const AREA_TOP: f32 = 27.;
+/// Columns draws no list header, so its tracks start under the 30 px window chrome.
+const AREA_TOP: f32 = 30.;
 const PARENT_ROWS: usize = 60;
 /// The parent row naming the active folder, which draws lifted with its chevron.
 const LIFTED: usize = 1;

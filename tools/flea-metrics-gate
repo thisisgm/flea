@@ -98,7 +98,7 @@ heroMarkSize|48|round(13 x 3.7), the empty hero and the loading crawl States.dc.
 strokeWidth|2|the overseer boards' shared stroke on the 24 unit glyph grid
 railRowHeight|29|round(37 x 0.78)
 railIconSize|15|29 - 2 x 7
-chromeHeight|27|round(37 x 0.72)
+chromeHeight|30|round(30 x base / 14)
 chromeMarkSize|16|Style.font.icon, round(14 x 1.167), the canvas's chrome mark
 columnMode|70|9 ch x 7.8, JetBrainsMono's advance at 13 px
 columnSize|70|9 ch x 7.8

@@ -1,6 +1,9 @@
 //! Host geometry and typed producer slots; surfaces retain their own state and input handlers.
 use super::startup::{Settings, View};
+use crate::list::Metrics;
 use gpui::{div, prelude::*, px, AnyElement, AnyView, Div, SharedString};
+
+pub(crate) const FALLBACK_BAR_HEIGHTS: (f32, f32) = (Metrics::BAR_HEIGHT, 27.);
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Rect {
@@ -38,6 +41,7 @@ pub struct Geometry {
     pub rail_overlay: bool,
     pub panes: [Rect; 2],
     pub status: Rect,
+    header: f32,
 }
 
 impl Geometry {
@@ -51,41 +55,34 @@ impl Geometry {
     }
 
     pub fn measure(width: f32, height: f32, settings: &Settings, view: View, tabs: bool) -> Self {
-        Self::with_header(width, height, settings, view, tabs, 27.)
-    }
-
-    pub fn with_header(
-        width: f32,
-        height: f32,
-        settings: &Settings,
-        view: View,
-        tabs: bool,
-        header: f32,
-    ) -> Self {
-        Self::with_header_min(
+        Self::with_bars_min(
             width,
             height,
             settings,
             view,
             tabs,
-            header,
+            FALLBACK_BAR_HEIGHTS,
             crate::dual::ROOM_MIN,
         )
     }
 
-    pub(crate) fn with_header_min(
+    pub fn header_height(&self) -> f32 {
+        self.header
+    }
+
+    pub(crate) fn with_bars_min(
         width: f32,
         height: f32,
         settings: &Settings,
         view: View,
         tabs: bool,
-        header: f32,
+        (chrome, header): (f32, f32),
         min: f32,
     ) -> Self {
         let width = width.max(0.);
         let height = height.max(0.);
-        let top = header + if tabs { header } else { 0. };
-        let bottom = (height - header).max(top);
+        let top = chrome + if tabs { header } else { 0. };
+        let bottom = (height - chrome).max(top);
         let places = settings
             .data
             .get("places")
@@ -111,8 +108,8 @@ impl Geometry {
             room
         };
         Self {
-            chrome: Rect::at(0., 0., width, header),
-            tabs: Rect::at(0., header, width, top - header),
+            chrome: Rect::at(0., 0., width, chrome),
+            tabs: Rect::at(0., chrome, width, top - chrome),
             rail: Rect::at(
                 0.,
                 top,
@@ -133,23 +130,20 @@ impl Geometry {
                     bottom - top,
                 ),
             ],
-            status: Rect::at(0., (height - header).max(0.), width, header),
+            status: Rect::at(0., (height - chrome).max(0.), width, chrome),
+            header,
         }
     }
 
     /// Where a pane's rows draw: below its path row, header and this pane's mounted strip.
     pub fn rows(&self, side: usize, dual: bool, strip: f32) -> Rect {
         let pane = self.panes[side];
-        let top = self.chrome.height + if dual { self.chrome.height } else { 0. } + strip;
+        let top = self.header + if dual { self.header } else { 0. } + strip;
         Rect::at(pane.x, pane.y + top, pane.width, pane.height - top)
     }
 
     pub fn rows_height(&self, dual: bool, strip: f32) -> f32 {
-        (self.panes[0].height
-            - self.chrome.height
-            - if dual { self.chrome.height } else { 0. }
-            - strip)
-            .max(0.)
+        (self.panes[0].height - self.header - if dual { self.header } else { 0. } - strip).max(0.)
     }
 
     pub fn content_height(&self, view: View, strip: f32) -> f32 {

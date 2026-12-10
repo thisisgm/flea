@@ -8,6 +8,7 @@ pub struct Metrics {
     pub row: f32,
     pub nominal_row: f32,
     pub header: f32,
+    pub chrome: f32,
     pub header_top: f32,
     pub pad: f32,
     pub slot: f32,
@@ -32,6 +33,9 @@ pub(crate) const STOCK_BASE: f32 = 12.;
 pub(crate) const MARK_RATIO: f64 = 1.45;
 
 impl Metrics {
+    // Outer window chrome (toolbar and status bar) matches Omarchy's 30 px floating titlebar at body 14.
+    pub(crate) const BAR_HEIGHT: f32 = 30.;
+
     pub fn at(body: Pixels) -> Self {
         Self::sized(body, px((f32::from(body) * BODY_SMALL_RATIO).round()))
     }
@@ -52,6 +56,7 @@ impl Metrics {
             row: line + 2. * (padding * COMPACT_PADDING).round(),
             nominal_row,
             header: (nominal_row * CHROME_ROW_RATIO).round(),
+            chrome: board(Self::BAR_HEIGHT),
             header_top: board(4.),
             pad: board(14.),
             slot,

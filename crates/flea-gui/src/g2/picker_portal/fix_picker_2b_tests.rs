@@ -60,7 +60,7 @@ fn fix_picker_2b_save_chooser_follows_flea_text_size(cx: &mut TestAppContext) {
     let board = heights(&mut f);
     assert_eq!(
         board,
-        [34., 59., 27., 30., 30., 29.],
+        [34., 59., 30., 30., 30., 29.],
         "following Omarchy's {base} px base draws the boards"
     );
     install(&mut f, r#"{"display":{"textSize":{"mode":20}}}"#);

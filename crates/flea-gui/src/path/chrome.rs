@@ -115,9 +115,9 @@ impl Sizes {
         let inset = (f32::from(face.caption) / 4.)
             .round()
             .max(2. * metrics.hairline);
-        let room = slot.min(metrics.header - metrics.hairline - 2. * inset);
+        let room = slot.min(metrics.chrome - metrics.hairline - 2. * inset);
         Self {
-            band: metrics.header,
+            band: metrics.chrome,
             mark,
             slot,
             ring: room - (room - mark).rem_euclid(2.),
@@ -134,7 +134,7 @@ impl Sizes {
 
 #[test]
 fn visual_geometry_toolbar_marks_keep_the_board_origin_at_14_and_20() {
-    for (base, band, mark, top) in [(14, 27., 16., 5.), (20, 37., 23., 7.)] {
+    for (base, band, mark, top) in [(14, 30., 16., 7.), (20, 43., 23., 10.)] {
         let sizes = Sizes::at(&Typeface::omarchy_default().at_base(base));
         assert_eq!((sizes.band, sizes.mark), (band, mark));
         assert_eq!((sizes.inner() - sizes.mark) / 2., top);

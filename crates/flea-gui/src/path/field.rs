@@ -19,9 +19,9 @@ pub use ime::{ime_bounds, ime_box, ime_index};
 #[cfg(test)]
 pub(crate) mod marks;
 
-// Board path-bar: the frame sits 2 px under the strip's top and 1 px over its rule; the text, wash and caret follow Scale.
+// The frame sits 2 px under the strip's top and 1 px over its 1 px bottom rule inside the 30 px toolbar.
 pub const TOP: f32 = 2.;
-pub const BOTTOM: f32 = 1.;
+pub const BOTTOM: f32 = 2.;
 const SELECTION: f32 = 0.24;
 
 /// The frame inside the chrome's path slot.

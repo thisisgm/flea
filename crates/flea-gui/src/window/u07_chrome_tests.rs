@@ -367,7 +367,7 @@ fn ey400_the_toolbar_band_and_marks_follow_the_text_size(cx: &mut TestAppContext
         let frame = view.frame.borrow();
         assert_eq!(
             f32::from(frame.controls[2].bounds.unwrap().size.height),
-            27.
+            30.
         );
         assert_eq!(
             f32::from(frame.controls[2].mark_bounds.unwrap().size.width),
@@ -390,7 +390,7 @@ fn ey400_the_toolbar_band_and_marks_follow_the_text_size(cx: &mut TestAppContext
         let mark = frame.controls[2].mark_bounds.expect("search mark painted");
         assert_eq!(
             (f32::from(button.size.width), f32::from(button.size.height)),
-            (24., 37.)
+            (24., 43.)
         );
         assert_eq!(
             (f32::from(mark.size.width), f32::from(mark.size.height)),
