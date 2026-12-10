@@ -244,6 +244,18 @@ class SweepPolicyTests(unittest.TestCase):
                 self.assertEqual(len(fixture.writes), 2, fixture.writes)
                 self.assertEqual(fixture.writes[1], ("PATCH", "/repos/owner/flea/pulls/4", {"state": "closed"}))
 
+    def test_sweep_closes_ready_pr_with_workflow_edit_even_while_ci_runs(self):
+        ready_at = NOW - timedelta(minutes=30)
+        fixture = Fixture(draft=False, number=4)
+        fixture.timeline = [ready_event(ready_at)]
+        fixture.files = [{"filename": ".github/workflows/ci.yml"}]
+        fixture.checks[HEAD] = [dict(check(at=NOW, sha=HEAD), status="in_progress", conclusion=None)]
+        fixture.workflows = [workflow_run(head_sha=HEAD, status="in_progress", conclusion=None)]
+        self.assertEqual(fixture.run(), 0)
+        self.assertEqual(len(fixture.writes), 2, fixture.writes)
+        self.assertIn("workflow changes cannot self-verify CI", fixture.writes[0][2]["body"])
+        self.assertEqual(fixture.writes[1], ("PATCH", "/repos/owner/flea/pulls/4", {"state": "closed"}))
+
     def test_sweep_stamps_ready_pr_when_checks_finish_before_first_sweep(self):
         ready_at = NOW - timedelta(minutes=40)
         fixture = Fixture(draft=False, number=4)
