@@ -292,11 +292,12 @@ class RunOneContractTests(unittest.TestCase):
             kitty_cg.mkdir()
             (kitty_cg / "cgroup.procs").write_text(f"{os.getpid()}\n{worker.pid}\n", encoding="ascii")
             (kitty_cg / "cpu.stat").write_text("usage_usec 1000000\n", encoding="ascii")
+            (kitty_cg / "memory.peak").write_text("209715200\n", encoding="ascii")
             obs_json = self.keys_dir / "flea-tui-run1.observer.json"
             stubs = (
                 f'ENTRANT_FAKE={os.getpid()}\n'
                 + 'MOVED=0\n'
-                + f'entrant_cg() {{ if [ "$MOVED" -eq 0 ]; then ENTRANT_CG=$RUN_CG; else ENTRANT_CG="{kitty_cg}"; fi; return 0; }}\n'
+                + f'entrant_cg() {{ printf "314572800\\n" > "$RUN_CG/memory.peak"; if [ "$MOVED" -eq 0 ]; then ENTRANT_CG=$RUN_CG; else ENTRANT_CG="{kitty_cg}"; fi; return 0; }}\n'
                 + 'POLL_N=0\n'
                 + 'sleep() { command sleep 0.06; }\n'
                 + 'cpu_ticks() { POLL_N=$(( POLL_N + 1 )); if [ "$POLL_N" -ge 2 ]; then MOVED=1; fi; CPU_TICKS=$(( POLL_N < 5 ? POLL_N * 5 : 25 )); CPU_TREE_TICKS=$CPU_TICKS; return 0; }\n'
@@ -309,6 +310,7 @@ class RunOneContractTests(unittest.TestCase):
             self.assertEqual(data["eligibility"], "eligible")
             self.assertGreater(data["peak_helper_pss_kb"], 0)
             self.assertGreater(data["peak_tree_pss_kb"], data["peak_main_pss_kb"])
+            self.assertEqual((data["cgroup_memory_peak_kb"], data["extra_cgroup_memory_peak_kb"][str(kitty_cg)]), (307200, 204800))
         finally:
             worker.terminate()
             worker.wait()
@@ -334,12 +336,9 @@ class RunOneContractTests(unittest.TestCase):
             res = obs.observe_cgroup(self.cgroup, 100, out, interval_ms=1, proc_root=self.proc, max_samples=2)
         finally:
             obs.time.sleep = real_sleep
-        self.assertEqual(res["eligibility"], "eligible")
-        self.assertEqual(res["transient_exit_pids"], [200])
-        self.assertEqual(res["peak_helper_pss_kb"], LIVE_HELPER_PSS)
-        self.assertEqual(res["peak_tree_pss_kb"], LIVE_MAIN_PSS + LIVE_HELPER_PSS)
-        self.assertEqual(sentinel.read_text(encoding="ascii"), "KEEP")
-        self.assertEqual(json.loads(out.read_text(encoding="ascii"))["peak_helper_pss_kb"], LIVE_HELPER_PSS)
+        self.assertEqual((res["eligibility"], res["transient_exit_pids"]), ("eligible", [200]))
+        self.assertEqual((res["peak_helper_pss_kb"], res["peak_tree_pss_kb"]), (LIVE_HELPER_PSS, LIVE_MAIN_PSS + LIVE_HELPER_PSS))
+        self.assertEqual((sentinel.read_text(encoding="ascii"), json.loads(out.read_text(encoding="ascii"))["peak_helper_pss_kb"]), ("KEEP", LIVE_HELPER_PSS))
 
     def test_engine_memory_sample_tolerates_gone_and_fails_on_error(self):
         code = extract_functions(BENCH, ("pss_kb", "engine_memory_sample"))

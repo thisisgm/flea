@@ -1571,7 +1571,7 @@ run_one() {
     obs_json="$KEYS_DIR/$id-run$RUN_INDEX.observer.json"
     rm -f -- "$obs_stop" "$obs_extra" "$obs_cgroups" "$obs_json" "$obs_json.log"
     if [ "$ENTRANT_CG" != "$RUN_CG" ]; then
-      printf '%s\n' "$ENTRANT_CG" > "$obs_cgroups" 2>/dev/null || true
+      printf '%s\n' "$ENTRANT_CG" > "$obs_cgroups" || fail "cannot write extra cgroup file $obs_cgroups"
       obs_last_cg=$ENTRANT_CG
     fi
     PYTHONDONTWRITEBYTECODE=1 LC_ALL=C.UTF-8 LANGUAGE= python3 -B "$HARNESS_DIR/flea_bench_observer.py" observe \
@@ -1582,16 +1582,18 @@ run_one() {
 
   while :; do
     if ! settle_ticks "$pid"; then break; fi
-    if [ "$kind" = tui ] && [ "$ENTRANT_CG" = "$RUN_CG" ]; then
-      entrant_cg "$pid" "$kind" 2>/dev/null || true
-    fi
-    if [ -n "$obs_cgroups" ] && [ "$ENTRANT_CG" != "$obs_last_cg" ]; then
-      if [ "$ENTRANT_CG" != "$RUN_CG" ]; then
-        printf '%s\n' "$ENTRANT_CG" > "$obs_cgroups" 2>/dev/null || true
-      else
-        : > "$obs_cgroups" 2>/dev/null || true
+    if [ -n "$obs_cgroups" ]; then
+      if [ "$kind" = tui ] && [ "$ENTRANT_CG" = "$RUN_CG" ]; then
+        entrant_cg "$pid" "$kind" 2>/dev/null || true
       fi
-      obs_last_cg=$ENTRANT_CG
+      if [ "$ENTRANT_CG" != "$obs_last_cg" ]; then
+        if [ "$ENTRANT_CG" != "$RUN_CG" ]; then
+          printf '%s\n' "$ENTRANT_CG" > "$obs_cgroups" || fail "cannot write extra cgroup file $obs_cgroups"
+        else
+          : > "$obs_cgroups" || fail "cannot truncate extra cgroup file $obs_cgroups"
+        fi
+        obs_last_cg=$ENTRANT_CG
+      fi
     fi
     if [ -n "$obs_extra" ]; then
       obs_next_helper=""

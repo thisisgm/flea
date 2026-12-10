@@ -228,26 +228,18 @@ def sample_tree_pss(
             continue
         break
 
-    peaks = [val for val in (read_cgroup_memory_peak_kb(cg) for cg in [cgroup_path, *extra_cgroups]) if val is not None]
-    memory_peak_kb = sum(peaks) if peaks else None
+    extra_peaks = {str(cg): val for cg in extra_cgroups if (val := read_cgroup_memory_peak_kb(cg)) is not None}
     pss_by_pid = {pid: metrics["pss_kb"] for pid, metrics in metrics_by_pid.items()}
     main_pss_kb = pss_by_pid[main_pid]
     tree_pss_kb = sum(pss_by_pid.values())
     return {
-        "main_pid": main_pid,
-        "main_in_cgroup": main_pid in cgroup_pids,
-        "cgroup_pids": cgroup_pids,
-        "live_pids": sorted(pss_by_pid),
-        "pss_by_pid": pss_by_pid,
-        "main_pss_kb": main_pss_kb,
-        "helper_pss_kb": tree_pss_kb - main_pss_kb,
-        "tree_pss_kb": tree_pss_kb,
+        "main_pid": main_pid, "main_in_cgroup": main_pid in cgroup_pids, "cgroup_pids": cgroup_pids,
+        "live_pids": sorted(pss_by_pid), "pss_by_pid": pss_by_pid,
+        "main_pss_kb": main_pss_kb, "helper_pss_kb": tree_pss_kb - main_pss_kb, "tree_pss_kb": tree_pss_kb,
         "tree_anon_kb": sum(m["pss_anon_kb"] for m in metrics_by_pid.values()),
         "tree_uss_kb": sum(m["uss_kb"] for m in metrics_by_pid.values()),
-        "memory_peak_kb": memory_peak_kb,
-        "transient_exits": len(transient_exit_pids),
-        "transient_exit_pids": transient_exit_pids,
-        "retries": retries,
+        "memory_peak_kb": read_cgroup_memory_peak_kb(cgroup_path), "extra_cgroup_memory_peak_kb": extra_peaks,
+        "transient_exits": len(transient_exit_pids), "transient_exit_pids": transient_exit_pids, "retries": retries,
     }
 
 
@@ -281,6 +273,7 @@ def observe_cgroup(
     prev_int = signal.signal(signal.SIGINT, _handle_stop)
     peak = dict(tree=0, main=0, helper=0, anon=0, uss=0)
     cgroup_memory_peak_kb = None
+    extra_memory_peaks = {}
     exited_pids = set()
     dead_extra_pids = set()
     sample_count = 0
@@ -314,6 +307,9 @@ def observe_cgroup(
             memory_peak = sample["memory_peak_kb"]
             if memory_peak is not None and (cgroup_memory_peak_kb is None or memory_peak > cgroup_memory_peak_kb):
                 cgroup_memory_peak_kb = memory_peak
+            for cg_key, val in sample["extra_cgroup_memory_peak_kb"].items():
+                if val > extra_memory_peaks.get(cg_key, -1):
+                    extra_memory_peaks[cg_key] = val
             if max_samples and sample_count >= max_samples:
                 break
             if stop_requested or (stop_file and Path(stop_file).exists()):
@@ -326,27 +322,25 @@ def observe_cgroup(
         signal.signal(signal.SIGINT, prev_int)
 
     try:
-        cg_list = [Path(cgroup_dir)] + [p for p in last_extra_cgroups if str(p) != str(Path(cgroup_dir))]
-        peaks = [val for val in (read_cgroup_memory_peak_kb(p) for p in cg_list) if val is not None]
-        if peaks and (cgroup_memory_peak_kb is None or sum(peaks) > cgroup_memory_peak_kb):
-            cgroup_memory_peak_kb = sum(peaks)
+        final_peak = read_cgroup_memory_peak_kb(cgroup_dir)
+        if final_peak is not None and (cgroup_memory_peak_kb is None or final_peak > cgroup_memory_peak_kb):
+            cgroup_memory_peak_kb = final_peak
+        for cg_path in last_extra_cgroups:
+            if str(cg_path) == str(Path(cgroup_dir)):
+                continue
+            val = read_cgroup_memory_peak_kb(cg_path)
+            if val is not None and val > extra_memory_peaks.get(str(cg_path), -1):
+                extra_memory_peaks[str(cg_path)] = val
     except (OSError, ValueError):
         pass
 
     result = {
-        "schema": "flea.field-b.observer.v1",
-        "main_pid": int(main_pid),
-        "sample_count": sample_count,
-        "peak_tree_pss_kb": peak["tree"],
-        "peak_main_pss_kb": peak["main"],
-        "peak_helper_pss_kb": peak["helper"],
-        "peak_tree_anon_kb": peak["anon"],
-        "peak_tree_uss_kb": peak["uss"],
-        "cgroup_memory_peak_kb": cgroup_memory_peak_kb,
-        "total_transient_exits": len(exited_pids),
-        "transient_exit_pids": sorted(exited_pids),
-        "eligibility": "eligible" if (sample_count > 0 and not errors) else "failed",
-        "errors": errors,
+        "schema": "flea.field-b.observer.v1", "main_pid": int(main_pid), "sample_count": sample_count,
+        "peak_tree_pss_kb": peak["tree"], "peak_main_pss_kb": peak["main"], "peak_helper_pss_kb": peak["helper"],
+        "peak_tree_anon_kb": peak["anon"], "peak_tree_uss_kb": peak["uss"],
+        "cgroup_memory_peak_kb": cgroup_memory_peak_kb, "extra_cgroup_memory_peak_kb": extra_memory_peaks,
+        "total_transient_exits": len(exited_pids), "transient_exit_pids": sorted(exited_pids),
+        "eligibility": "eligible" if (sample_count > 0 and not errors) else "failed", "errors": errors,
     }
     if output_path:
         _write_json_atomic(output_path, result)
