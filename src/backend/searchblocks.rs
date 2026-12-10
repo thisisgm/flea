@@ -53,7 +53,7 @@ impl Blocks {
         Ok(())
     }
 
-    #[allow(dead_code)]
+    #[allow(dead_code)] // The review-fb1-allocation target includes this module directly.
     pub(crate) fn hasher(&self) -> Seeded {
         self.hash.clone()
     }
@@ -75,6 +75,7 @@ impl Blocks {
         name: u32,
         hash: u64,
     ) -> Result<u32, Refusal> {
+        debug_assert_eq!(hash, self.hash.hash_one((parent, name)));
         if self.lookup.is_empty() && !self.dirs.is_empty() {
             self.rebuild_lookup(self.dirs.len() + 1)?;
         }
@@ -96,7 +97,10 @@ impl Blocks {
             .ok_or("capacity")?;
         let name_bits = names.bits(name as usize);
         let name_display_len = if name_bits & super::searchbits::UNKNOWN == 0 {
-            names.byte_len(name)
+            // The searchbits LUT leaves UNKNOWN clear only for ASCII, whose display and byte lengths match.
+            let len = names.byte_len(name);
+            debug_assert_eq!(len, display_len(names.get(name)));
+            len
         } else {
             display_len(names.get(name))
         };

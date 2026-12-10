@@ -142,7 +142,7 @@ fn publish(
             if reader.probes.cancel.load(Ordering::Relaxed) {
                 break;
             }
-            let (pushed, parent) = index.push_prepared_dir(&view, dir, resolved, force_slow);
+            let (pushed, parent) = index.push_prepared_dir(&view, dir, resolved, &mut force_slow);
             if pushed {
                 dirs += 1;
                 let epoch = index.epoch;
@@ -172,3 +172,7 @@ fn publish(
 #[cfg(test)]
 #[path = "searchwalk_local_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "searchwalk_publish_tests.rs"]
+mod publish_tests;

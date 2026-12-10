@@ -109,7 +109,7 @@ impl Blocks {
         Ok(())
     }
 
-    #[allow(dead_code)]
+    #[allow(dead_code)] // The review-fb1-allocation target includes this module directly.
     pub(crate) fn add_row_range(&mut self, dir: u32, start: u32, end: u32) -> Result<(), Refusal> {
         if start >= end {
             return Ok(());

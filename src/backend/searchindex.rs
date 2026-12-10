@@ -249,17 +249,21 @@ impl Index {
         self.push_name(parent, name, flags)
     }
 
-    // Exact wire names expand to at most four times the directory's lossy length or six times a leaf's raw length.
-    fn listing_name_fits(&self, mut parent: u32, name: &[u8]) -> bool {
+    fn listing_bound_fits(&self, parent: u32, leaf_len: usize) -> bool {
+        // Lossy text is 1 to 3 bytes per raw byte, plus at most 3 per raw byte for the NUL and hex tail.
         const LOSSY_DIR_EXPANSION: usize = 4;
         const RAW_LEAF_EXPANSION: usize = 6;
-        let max = usize::from(u16::MAX);
         let dir_bound = (self.blocks.text_len(parent) as usize).saturating_mul(LOSSY_DIR_EXPANSION);
-        let leaf_bound = name.len().saturating_mul(RAW_LEAF_EXPANSION);
-        if dir_bound.saturating_add(leaf_bound) < max {
+        let leaf_bound = leaf_len.saturating_mul(RAW_LEAF_EXPANSION);
+        dir_bound.saturating_add(leaf_bound) < usize::from(u16::MAX)
+    }
+
+    fn listing_name_fits(&self, mut parent: u32, name: &[u8]) -> bool {
+        if self.listing_bound_fits(parent, name.len()) {
             return true;
         }
         let mut bytes = flea::bytename::name_text(name).len();
+        let max = usize::from(u16::MAX);
         while parent != EMPTY && bytes <= max {
             let (name, next) = self.blocks.record(parent);
             bytes += 1 + flea::bytename::name_text(self.names.get(name)).len();

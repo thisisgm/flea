@@ -3,9 +3,6 @@ use super::super::searchwalk::prep::{PreparedBatchView, PreparedDir, WalkSeeds};
 use super::{Index, Refusal, Row, RowFlags, EMPTY};
 use std::os::unix::ffi::OsStrExt;
 
-const LOSSY_DIR_EXPANSION: usize = 4;
-const RAW_LEAF_EXPANSION: usize = 6;
-
 impl Index {
     pub(crate) fn walk_seeds(&self) -> WalkSeeds {
         WalkSeeds {
@@ -20,7 +17,7 @@ impl Index {
         batch: &PreparedBatchView<'_>,
         dir: &PreparedDir,
         resolved: &mut [u32],
-        force_slow: bool,
+        force_slow: &mut bool,
     ) -> (bool, u32) {
         if let Some(reason) = dir.partial {
             self.mark_partial(reason);
@@ -28,13 +25,13 @@ impl Index {
         if dir.watch_failed {
             self.mark_partial("watch_failed");
         }
-        let parent =
-            match dir.hint {
-                Some((hint, block_hash)) if hint.epoch == self.epoch => self
-                    .blocks
-                    .directory_hashed(&self.names, hint.parent_block, hint.name_id, block_hash),
-                _ => self.parent(dir.rel.as_os_str().as_bytes()),
-            };
+        let same_hasher = batch.epoch == self.epoch;
+        let parent = match dir.hint {
+            Some((hint, block_hash)) if same_hasher && hint.epoch == self.epoch => self
+                .blocks
+                .directory_hashed(&self.names, hint.parent_block, hint.name_id, block_hash),
+            _ => self.parent(dir.rel.as_os_str().as_bytes()),
+        };
         let parent = match parent {
             Ok(parent) => parent,
             Err(reason) => {
@@ -46,7 +43,6 @@ impl Index {
         if row_count == 0 {
             return (true, parent);
         }
-        let same_hasher = batch.epoch == self.epoch;
         #[cfg(test)]
         let max_rows = self.row_limit.min(EMPTY as usize);
         #[cfg(not(test))]
@@ -56,14 +52,12 @@ impl Index {
             .len()
             .checked_add(row_count)
             .is_some_and(|end| end <= max_rows);
-        let dir_bound = (self.blocks.text_len(parent) as usize).saturating_mul(LOSSY_DIR_EXPANSION);
-        let leaf_bound = dir.max_name_len.saturating_mul(RAW_LEAF_EXPANSION);
-        let names_fit = dir_bound.saturating_add(leaf_bound) < usize::from(u16::MAX);
+        let names_fit = self.listing_bound_fits(parent, dir.max_name_len);
 
-        let result = if !force_slow && same_hasher && rows_fit && names_fit {
+        let result = if !*force_slow && same_hasher && rows_fit && names_fit {
             self.push_prepared_fast(batch, dir, parent, resolved)
         } else {
-            self.push_prepared_slow(batch, dir, parent, resolved, same_hasher)
+            self.push_prepared_slow(batch, dir, parent, resolved, same_hasher, force_slow)
         };
         if let Err(reason) = result {
             self.mark_partial(reason);
@@ -111,6 +105,7 @@ impl Index {
         parent: u32,
         resolved: &mut [u32],
         same_hasher: bool,
+        force_slow: &mut bool,
     ) -> Result<(), Refusal> {
         for &row in &batch.rows[dir.row_range.clone()] {
             let local_idx = row.local_name as usize;
@@ -120,6 +115,9 @@ impl Index {
                 self.push_name_slow(parent, bytes, name.hash, name.bits, row.flags, same_hasher)?;
             if let Some(id) = id {
                 resolved[local_idx] = id;
+            } else {
+                // Later directories can share this unresolved local name.
+                *force_slow = true;
             }
         }
         Ok(())

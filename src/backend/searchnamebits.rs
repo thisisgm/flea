@@ -6,7 +6,7 @@ type Group = [u64; CLASS_COUNT + 1];
 
 pub(super) struct NameBits {
     groups: Vec<Group>,
-    counts: [u32; CLASS_COUNT],
+    counts: [u32; CLASS_COUNT], // Excludes the open tail group.
 }
 
 impl NameBits {

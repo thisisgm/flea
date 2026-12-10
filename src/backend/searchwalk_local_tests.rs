@@ -283,12 +283,13 @@ fn search_parallel_prep_mid_walk_cancel_preserves_index_invariants() {
         let _ = walk.join().unwrap();
     });
     let mut index = index.into_inner().unwrap();
-    index.mark_partial("cancelled");
     index.finish();
-    assert_eq!(index.partial, Some("cancelled"));
+    let full = reference_walk(root, false);
+    assert!(index.len() < full.len());
     let mut seen = HashSet::new();
     for row in 0..index.len() {
         let (path, is_dir, _) = index.result(row);
+        assert!(!path.starts_with("pkg_05/"), "parked row published: {path}");
         if let Some((parent, _)) = path.rsplit_once('/') {
             assert!(
                 seen.contains(&(parent.to_owned(), true)),
@@ -297,5 +298,14 @@ fn search_parallel_prep_mid_walk_cancel_preserves_index_invariants() {
         }
         assert!(seen.insert((path, is_dir)), "duplicate row after cancel");
     }
-    let _ = ranked_query(&index, "Cargo.toml");
+    let rows = index_rows(&index);
+    let expected: Vec<_> = ranked_query(&full, "Cargo.toml")
+        .into_iter()
+        .filter(|row| rows.contains(row))
+        .collect();
+    assert_eq!(ranked_query(&index, "Cargo.toml"), expected);
+    assert_eq!(
+        ranked_query(&index, "pkg_05").first(),
+        Some(&("pkg_05".to_owned(), true, false))
+    );
 }

@@ -58,14 +58,17 @@ struct Span {
     is_dir: bool,
 }
 
+const MAX_RETAINED_NAME_BYTES: usize = 64 * 1024;
+const MAX_RETAINED_SPANS: usize = 4096;
+
 impl Directory {
     pub(super) fn reset(&mut self, watch_failed: bool) {
         self.names.clear();
-        if self.names.capacity() > 64 * 1024 {
+        if self.names.capacity() > MAX_RETAINED_NAME_BYTES {
             self.names = Vec::new();
         }
         self.spans.clear();
-        if self.spans.capacity() > 4096 {
+        if self.spans.capacity() > MAX_RETAINED_SPANS {
             self.spans = Vec::new();
         }
         self.partial = None;

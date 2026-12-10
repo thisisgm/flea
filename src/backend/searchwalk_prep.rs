@@ -13,6 +13,8 @@ use std::path::{Path, PathBuf};
 const LOCAL_LOOKUP_LEN: usize = 4096;
 const LOCAL_LOOKUP_MASK: usize = LOCAL_LOOKUP_LEN - 1;
 const LOCAL_DEDUP_CAP: usize = 2048;
+// An empty slot ends every probe, and every slot index fits in u16.
+const _: () = assert!(LOCAL_DEDUP_CAP < LOCAL_LOOKUP_LEN && LOCAL_LOOKUP_LEN <= 1 << 16);
 const MAX_RETAINED_BYTES: usize = 128 * 1024;
 const MAX_RETAINED_ITEMS: usize = 4096;
 
@@ -244,8 +246,18 @@ impl PrepBatch {
         if self.rows.capacity() > MAX_RETAINED_ITEMS {
             self.rows = Vec::new();
         }
+        if self.subdirs.capacity() > MAX_RETAINED_ITEMS {
+            self.subdirs = Vec::new();
+        }
+        if self.dirs.capacity() > MAX_RETAINED_ITEMS {
+            self.dirs = Vec::new();
+        }
         if self.resolved.capacity() > MAX_RETAINED_ITEMS {
             self.resolved = Vec::new();
         }
     }
 }
+
+#[cfg(test)]
+#[path = "searchwalk_prep_tests.rs"]
+mod tests;

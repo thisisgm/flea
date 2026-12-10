@@ -29,6 +29,7 @@ impl Row {
 
     #[inline]
     pub(super) fn new_with_encoded_parent(name: u32, encoded_parent: u32, flags: RowFlags) -> Self {
+        debug_assert!(encoded_parent <= Self::PARENT_MASK);
         debug_assert!(flags.0 <= RowFlags::MASK);
         Self {
             name,

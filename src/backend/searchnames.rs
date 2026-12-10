@@ -15,7 +15,7 @@ pub(crate) const GROUP_NAMES: usize = u64::BITS as usize;
 pub(crate) const EMPTY: u32 = u32::MAX;
 pub(crate) type Refusal = &'static str;
 
-#[allow(dead_code)]
+#[allow(dead_code)] // The review-fb1-allocation target includes this module directly.
 #[derive(Clone, Copy)]
 pub(crate) struct PreparedName {
     pub(crate) off: u32,
@@ -76,7 +76,7 @@ impl Names {
         }
     }
 
-    #[allow(dead_code)]
+    #[allow(dead_code)] // The review-fb1-allocation target includes this module directly.
     pub(crate) fn hasher(&self) -> Seeded {
         self.hash.clone()
     }
@@ -192,7 +192,7 @@ impl Names {
         Ok(())
     }
 
-    #[allow(dead_code)]
+    #[allow(dead_code)] // The review-fb1-allocation target includes this module directly.
     pub(crate) fn intern_prepared_batch(
         &mut self,
         bytes_buf: &[u8],
@@ -211,7 +211,6 @@ impl Names {
             if !self.lookup.is_empty()
                 && (self.refs.len() + chunk.len()) * 4 <= self.lookup.len() * 3
             {
-                let mask = self.lookup.len() - 1;
                 let mut slots = [0usize; CHUNK];
                 let mut misses = 0usize;
                 for (i, name) in chunk.iter().enumerate() {
@@ -220,24 +219,16 @@ impl Names {
                     if bytes.len() > SLAB {
                         return Err("capacity");
                     }
-                    let mut at = name.hash as usize & mask;
-                    loop {
-                        let id = self.lookup[at];
-                        if id == EMPTY {
-                            out[i] = EMPTY;
-                            slots[i] = at;
-                            misses += 1;
-                            break;
-                        }
+                    let at = slot(&self.lookup, name.hash, |id| {
                         let entry = self.refs[id as usize];
-                        if entry.len == name.len
+                        entry.len == name.len
                             && entry.bits == name.bits
                             && self.slice(entry) == bytes
-                        {
-                            out[i] = id;
-                            break;
-                        }
-                        at = (at + 1) & mask;
+                    });
+                    out[i] = self.lookup[at];
+                    if out[i] == EMPTY {
+                        slots[i] = at;
+                        misses += 1;
                     }
                 }
                 if misses > 0 {
@@ -367,3 +358,7 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+#[path = "searchnames_batch_tests.rs"]
+mod batch_tests;
