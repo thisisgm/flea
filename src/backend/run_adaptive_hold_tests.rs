@@ -107,6 +107,15 @@ fn search_medium_walk_keeps_the_hold_until_landing() {
 
 #[test]
 fn search_empty_preview_restores_the_published_answer_then_retries() {
+    assert_empty_preview_restores_then_retries(false);
+}
+
+#[test]
+fn search_empty_preview_rearms_with_a_poisoned_index() {
+    assert_empty_preview_restores_then_retries(true);
+}
+
+fn assert_empty_preview_restores_then_retries(poison_before_rearm: bool) {
     let d = TestDir::new("search-late-match-hold");
     d.dir("docs/end/last/finish");
     d.file("docs/end/last/late-needle.txt", "");
@@ -136,8 +145,11 @@ fn search_empty_preview_restores_the_published_answer_then_retries() {
     // Grow the index first so an unrestored length would differ from the published length.
     pad_index(&wire, LARGE_TREE_ROWS);
     republish_and_park(&mut wire, "last");
+    crate::backend::searchhold::POISON_BEFORE_HOLD_REARM.set(poison_before_rearm);
     assert!(wire.ask(LATE_QUERY).is_empty());
     let session = wire.st.search_session.as_mut().unwrap();
+    assert_eq!(session.index.is_poisoned(), poison_before_rearm);
+    session.index.clear_poison();
     let preview_rows = session.indexed();
     assert!(preview_rows > FIRST_EARLY_ROWS);
     assert_eq!(session.counters.rows_scored, preview_rows);

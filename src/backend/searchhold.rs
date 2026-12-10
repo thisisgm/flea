@@ -14,6 +14,11 @@ pub(crate) const HOLD: Duration = Duration::from_millis(150);
 pub(crate) const EARLY_RELEASE_INDEXED: usize = 100_001;
 const EMPTY_RETRY_ROWS: usize = 50_000;
 
+#[cfg(test)]
+thread_local! {
+    pub(crate) static POISON_BEFORE_HOLD_REARM: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
 // The newest query asked while the walk runs, not yet answered; the session's `hold_until` is its cap.
 pub(crate) struct Held {
     pub gen: usize,
@@ -112,7 +117,19 @@ impl Session {
         self.last_query = published;
         self.last_matches = published_matches;
         held.retry_at = answer.indexed.saturating_add(EMPTY_RETRY_ROWS);
-        let _index = self.index.lock().unwrap();
+        // Inject after scoring has released its own index locks.
+        #[cfg(test)]
+        if POISON_BEFORE_HOLD_REARM.replace(false) {
+            let panicked = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                let _guard = self.index.lock().expect("the index starts unpoisoned");
+                panic!("injected panic before hold rearm");
+            }));
+            assert!(panicked.is_err() && self.index.is_poisoned());
+        }
+        let _index = self
+            .index
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         self.probes.rearm_hold_wake(held.retry_at);
         self.held = Some(held);
         None
