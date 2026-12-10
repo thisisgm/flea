@@ -66,6 +66,18 @@ snapshots:
       style: primary
       start: 52
       end: 70
+  "fn make() { let mut opts = ::std::fs::File::options(); opts.write(true).create(true); opts.open(\"/tmp/flea\"); }":
+    labels:
+    - source: opts.open("/tmp/flea")
+      style: primary
+      start: 86
+      end: 108
+  "fn make() { let mut opts = File::options(); opts.write(true).create(true); opts.open(\"/tmp/flea\"); }":
+    labels:
+    - source: opts.open("/tmp/flea")
+      style: primary
+      start: 75
+      end: 97
   "fn make() { let mut opts = OpenOptions::new(); let dest = temp_dir().join(\"flea\"); opts.write(true).create(false); std::hint::black_box(&dest); opts.open(&dest); }":
     labels:
     - source: opts.open(&dest)
@@ -78,12 +90,66 @@ snapshots:
       style: primary
       start: 78
       end: 100
+  "fn make() { let mut opts = std::fs::File::options(); opts.write(true).create(true); opts.open(\"/tmp/flea\"); }":
+    labels:
+    - source: opts.open("/tmp/flea")
+      style: primary
+      start: 84
+      end: 106
+  "fn make() { use std::os::unix::fs::OpenOptionsExt; let mut opts = OpenOptions::new(); opts.write(true).create(true).custom_flags(i32::from(false)); opts.open(\"/tmp/flea\"); }":
+    labels:
+    - source: opts.open("/tmp/flea")
+      style: primary
+      start: 148
+      end: 170
+  "fn make() { use std::os::unix::fs::OpenOptionsExt; let mut opts = OpenOptions::new(); opts.write(true).create(true).mode(0o600); opts.open(\"/tmp/flea\"); }":
+    labels:
+    - source: opts.open("/tmp/flea")
+      style: primary
+      start: 129
+      end: 151
   "fn make(id: u32) { File::create(format!(\"/tmp/flea-{id}\")); }":
     labels:
     - source: File::create(format!("/tmp/flea-{id}"))
       style: primary
       start: 19
       end: 58
+  "fn make(list: Vec<PathBuf>) { let dest = temp_dir(); for other in list { File::create(&dest); } }":
+    labels:
+    - source: File::create(&dest)
+      style: primary
+      start: 73
+      end: 92
+  "fn make(maybe: Option<PathBuf>) { let dest = temp_dir(); if let Some(dest) = maybe {} else { File::create(&dest); } }":
+    labels:
+    - source: File::create(&dest)
+      style: primary
+      start: 93
+      end: 112
+  "fn make(maybe: Option<PathBuf>) { let dest = temp_dir(); if let Some(other) = maybe { File::create(&dest); } }":
+    labels:
+    - source: File::create(&dest)
+      style: primary
+      start: 86
+      end: 105
+  "fn make(maybe: Option<PathBuf>) { let dest = temp_dir(); match maybe { Some(other) if dest.exists() => File::create(&dest).ok(), _ => None }; }":
+    labels:
+    - source: File::create(&dest)
+      style: primary
+      start: 103
+      end: 122
+  "fn make(mut maybe: Option<PathBuf>) { let dest = temp_dir(); while let Some(other) = maybe.take() { File::create(&dest); } }":
+    labels:
+    - source: File::create(&dest)
+      style: primary
+      start: 100
+      end: 119
+  "fn make(mut other: OpenOptions) { use std::os::unix::fs::OpenOptionsExt; let mut opts = OpenOptions::new(); opts.write(true).create(true).custom_flags({ other.create_new(true); 0 }); opts.open(\"/tmp/flea\"); }":
+    labels:
+    - source: opts.open("/tmp/flea")
+      style: primary
+      start: 183
+      end: 205
   "fn make(mut tries: usize) { let dest = temp_dir().join(\"flea\"); while tries > 0 { File::create(&dest); tries -= 1; } }":
     labels:
     - source: File::create(&dest)

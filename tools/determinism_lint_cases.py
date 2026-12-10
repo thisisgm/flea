@@ -10,7 +10,7 @@ import unittest
 from unittest.mock import patch
 
 from tools.gpui_lint.cargo import resolved_core_checks
-from tools.gpui_lint.checks import background_only, source_checks as rust_checks
+from tools.gpui_lint.checks import source_checks as rust_checks
 from tools.gpui_lint.lex import tokens
 from tools.gpui_lint.rust import functions
 
@@ -126,17 +126,20 @@ class GpuiLintTests(unittest.TestCase):
         self.check_edit(3, element(self.grid, 'std::thread::spawn(|| image::open("file.png"));'), [])
         self.check_edit(3, element(self.grid, "asset.decode(); image::RgbaImage::from_raw(w, h, pixels);"), [])
 
-    def test_background_graph_resolves_a_method_registered_as_a_helper(self):
-        source = ('struct Loader; impl Loader { fn load_thumb(&self) { image::open("file.png"); } } '
-                  'fn paint() { std::thread::spawn(|| Loader.load_thumb()); } '
-                  'fn another_entry() { Loader.load_thumb(); }')
-        found = unit(self.grid["implementation"], "grid::paint", source)["functions"]
-        helper, paint, caller = found
-        known = {function.symbol: function for function in (helper, paint)}
-        helpers = {helper.symbol}
-        self.assertEqual(background_only(known, {paint.symbol}, {}, known.keys(), helpers), helpers)
-        known[caller.symbol] = caller
-        self.assertEqual(background_only(known, {paint.symbol}, {}, known.keys(), helpers), set())
+    def test_source_checks_resolve_a_method_registered_as_a_helper(self):
+        path = self.grid["implementation"]
+        source = (element(self.grid, "std::thread::spawn(|| Loader::load_thumb(&Loader));") +
+                  'struct Loader; impl Loader { fn load_thumb(&self) { image::open("file.png"); } }')
+        edited = unit(path, "grid::paint", source + "fn another_entry(x: Loader) { x.load_thumb(); }")
+        helper = next(function for function in edited["functions"] if function.symbol.endswith("::Loader::load_thumb"))
+        # Model a method whose receiver is known only through the policy registration.
+        helper.signature = []
+        units = [*self.units[:3], edited, self.units[4]]
+        self.policy["blocking_helpers"] = []
+        self.assertEqual(rust_checks(units, self.policy), [])
+        self.policy["blocking_helpers"] = [helper.symbol]
+        expected = f"{path}:1: UI synchronous image decode image::open in {helper.symbol}"
+        self.assertEqual(rust_checks(units, self.policy), [expected])
 
     def test_resolved_core_requires_local_flea_root(self):
         expected = ["core-deps Cargo metadata: resolve the local root flea package"]

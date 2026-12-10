@@ -43,10 +43,77 @@ utils:
       field: pattern
       kind: identifier
       pattern: '$PATH'
+  match-guard:
+    inside:
+      field: condition
+      kind: match_pattern
+  pattern-name:
+    any:
+      - kind: identifier
+      - kind: shorthand_field_identifier
+    pattern: '$PATH'
+    not:
+      any:
+        - matches: match-guard
+        - inside:
+            kind: scoped_identifier
+        - inside:
+            field: type
+            kind: tuple_struct_pattern
+  path-pattern:
+    any:
+      - matches: pattern-name
+      - has:
+          stopBy:
+            any:
+              - kind: scoped_identifier
+              - matches: match-guard
+          matches: pattern-name
+  binds-path:
+    has:
+      field: pattern
+      matches: path-pattern
+  let-binds-path:
+    has:
+      field: condition
+      kind: let_condition
+      matches: binds-path
+  pattern-shadow:
+    any:
+      - inside:
+          field: body
+          kind: for_expression
+          matches: binds-path
+      - inside:
+          field: consequence
+          kind: if_expression
+          matches: let-binds-path
+      - inside:
+          field: body
+          kind: while_expression
+          matches: let-binds-path
+      - inside:
+          field: value
+          kind: match_arm
+          matches: binds-path
+      - all:
+          - matches: match-guard
+          - inside:
+              kind: match_pattern
+              matches: path-pattern
   write-options:
     regex: '\.\s*(?:create|truncate|write|append)\s*\(\s*true\s*\)'
     not:
       regex: '\.\s*create_new\s*\(\s*true\s*\)'
+  option-chain:
+    any:
+      - kind: call_expression
+      - kind: field_expression
+  true-option:
+    kind: call_expression
+    has:
+      field: arguments
+      regex: '^\(\s*true\s*\)$'
   options-use:
     any:
       - kind: identifier
@@ -91,13 +158,18 @@ utils:
           - inside:
               stopBy:
                 matches: callable-boundary
-              all:
-                - matches: block-item
-                - follows:
-                    stopBy: end
-                    all:
-                      - matches: path-binding
-                      - pattern: '$PATH_BINDING'
+              # Capture the nearest binding or shadow before checking for a temporary initializer.
+              any:
+                - all:
+                    - matches: pattern-shadow
+                    - pattern: '$PATH_BINDING'
+                - all:
+                    - matches: block-item
+                    - follows:
+                        stopBy: end
+                        all:
+                          - matches: path-binding
+                          - pattern: '$PATH_BINDING'
 rule:
   kind: call_expression
   pattern: '$CALL'
@@ -135,13 +207,39 @@ rule:
 # Check captures after selecting the nearest matches. stopBy has a fresh metavariable environment.
 constraints:
   PATH_BINDING:
+    kind: let_declaration
     has:
       field: value
       matches: temp-path
   OPTIONS_MUTATION:
     kind: expression_statement
-    regex: '^(?:r#)?[A-Za-z_][A-Za-z_0-9]*(?:\s*\.\s*(?:read|write|append|truncate|create|create_new)\s*\(\s*(?:true|false)\s*\))+\s*;$'
-    matches: write-options
+    all:
+      - has:
+          stopBy:
+            not:
+              matches: option-chain
+          kind: identifier
+          pattern: '$OPTIONS'
+          inside:
+            field: value
+            kind: field_expression
+      - has:
+          stopBy:
+            not:
+              matches: option-chain
+          matches: true-option
+          has:
+            field: function
+            regex: '\.\s*(?:create|truncate|write|append)$'
+      - not:
+          has:
+            stopBy:
+              not:
+                matches: option-chain
+            matches: true-option
+            has:
+              field: function
+              regex: '\.\s*create_new$'
   OPTIONS_INIT:
     kind: let_declaration
     all:
@@ -151,7 +249,7 @@ constraints:
           pattern: '$OPTIONS'
       - has:
           field: value
-          regex: '^(?:(?:::)?std\s*::\s*)?(?:fs\s*::\s*)?OpenOptions\s*::\s*new\s*\(\s*\)$'
+          regex: '^(?:(?:::)?std\s*::\s*)?(?:fs\s*::\s*)?(?:OpenOptions\s*::\s*new|File\s*::\s*options)\s*\(\s*\)$'
 labels:
   CALL:
     style: primary
