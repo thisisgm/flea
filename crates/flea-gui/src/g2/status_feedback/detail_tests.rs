@@ -1,9 +1,9 @@
 use super::hero_tests::{english, frame};
-use super::line::MessageLine;
+use super::line::{MessageLine, DETAIL_LINE};
 use flea::ui_logic_status_feedback::status::Hint;
 use gpui::{
-    div, prelude::*, px, size, Context, Entity, Render, Subscription, TestAppContext,
-    VisualTestContext, Window,
+    div, point, prelude::*, px, size, Context, Entity, Render, Subscription, TestAppContext,
+    TextRun, VisualTestContext, Window,
 };
 use std::sync::Arc;
 
@@ -95,3 +95,47 @@ fn an_error_detail_is_drawn_wrapped_and_capped_at_a_third_of_the_window(cx: &mut
 
 #[path = "detail_typography_tests.rs"]
 pub(super) mod typography;
+
+#[test]
+fn footer_wrap_keeps_trailing_spaces_on_the_rtl_row() {
+    let mut cx = TestAppContext::build_with_text_system(
+        gpui::TestDispatcher::new(0),
+        None,
+        gpui_platform::current_platform(true).text_system(),
+    );
+    let (shell, cx) = crate::window::dispatch::test_shell::open_root(&mut cx, "default");
+    cx.update(|window, app| {
+        let face = shell.read(app).active_typeface();
+        let shaper = window.text_system();
+        let first_row = "\u{05e9}\u{05dc}\u{05d5}\u{05dd}  ";
+        let word = first_row.trim_end();
+        let text = format!("{first_row}x");
+        let len = text.len();
+        let run = |len| TextRun {
+            len,
+            font: face.font.clone(),
+            ..TextRun::default()
+        };
+        let width = shaper
+            .layout_line(word, face.caption, &[run(word.len())], None)
+            .width
+            + px(0.5);
+        let lines = shaper
+            .shape_text(text.into(), face.caption, &[run(len)], Some(width), None)
+            .unwrap();
+        let [line] = lines.as_slice() else {
+            panic!("expected one paragraph");
+        };
+        let height = px(DETAIL_LINE);
+        assert_eq!(line.size(height).height, height * 2.);
+        let start = line.position_for_index(0, height).unwrap();
+        let wrap = line.position_for_index(first_row.len(), height).unwrap();
+        assert_eq!(wrap, point(px(0.), px(0.)));
+        assert!(start.x > width, "the hanging spaces keep their advance");
+        assert_eq!(
+            line.index_for_position(point(px(-1.), px(0.)), height),
+            Err(first_row.len()),
+        );
+        assert_eq!(line.position_for_index(len, height).unwrap().y, height);
+    });
+}

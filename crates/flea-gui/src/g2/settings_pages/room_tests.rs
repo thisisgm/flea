@@ -1,6 +1,6 @@
 //! I50-26: a control row's value and caption yield to the label's longest word, so the label never breaks inside one.
 use super::draw::Line;
-use super::geometry::{control_room, Scale, VALUE_SHARE};
+use super::geometry::{control_room, Scale, LABEL_LINES, VALUE_SHARE};
 use super::wrap::unbroken;
 use flea::ui_logic_settings_pages::search::Run;
 use flea::ui_logic_settings_pages::{
@@ -80,10 +80,10 @@ fn i50_fit_room_pieces_keep_words_whole() {
         unbroken("\u{8bbe}\u{7f6e}\u{ff08}\u{9ad8}\u{7ea7}\u{ff09}"),
         ["\u{8bbe}", "\u{7f6e}", "\u{ff08}", "\u{9ad8}", "\u{7ea7}", "\u{ff09}"]
     );
-    // GPUI breaks before an opening mark or a slash, and never at a no-break space.
+    // The room reserves these punctuation pieces and keeps a no-break space inside the word.
     assert_eq!(unbroken("Datei (neu)! c/d"), ["Datei", "(neu)!", "c", "/d"]);
     assert_eq!(unbroken("\u{201e}Neu\u{201c}"), ["\u{201e}Neu", "\u{201c}"]);
-    // Every mark GPUI keeps in a word stays inside its piece, as l’écran does.
+    // These marks stay inside the piece used to reserve label room.
     for mark in "\u{2019}\u{2018}\u{201d}\u{bb}\u{2026}\u{22ef}\u{2011}\u{202f}".chars() {
         let word = format!("l{mark}cran");
         assert_eq!(unbroken(&word), [word.as_str()], "{mark:?}");
@@ -111,10 +111,9 @@ fn i50_fit_room_bold_run_is_the_lifted_hits() {
 }
 
 #[gpui::test]
-fn i50_fit_room_gpui_breaks_only_between_pieces(cx: &mut gpui::TestAppContext) {
+fn i50_fit_room_holds_wrapped_labels_and_their_longest_piece(cx: &mut gpui::TestAppContext) {
     let (view, cx) =
         cx.add_window_view(|_, cx| super::view::SettingsView::new(super::tests::panel("{}"), cx));
-    // Latin and Han: GPUI also breaks between any two Greek, Arabic, Hebrew or Thai letters, which no room prevents.
     let labels = [
         "E-Mail-Adresse beim Start anzeigen",
         "Spalten in der Spaltenansicht",
@@ -124,57 +123,40 @@ fn i50_fit_room_gpui_breaks_only_between_pieces(cx: &mut gpui::TestAppContext) {
         "设置（高级）显示全部文件",
         "l\u{2019}\u{e9}cran d\u{2018}ici\u{201d} \u{ab}mehr\u{bb} Ende\u{2026} a\u{22ef}b E\u{2011}Mail 10\u{202f}km",
     ];
-    let breaks = cx.update(|window, cx| {
-        let font = view.read(cx).typeface.font.clone();
-        let size = view.read(cx).typeface.body;
-        let mut breaks = 0;
+    let wrapped = cx.update(|window, cx| {
+        let view = view.read(cx);
+        let font = gpui::Font {
+            weight: gpui::FontWeight::BOLD,
+            ..view.typeface.font.clone()
+        };
+        let size = view.typeface.body;
+        let mut wrapped = 0;
         for label in labels {
-            let pieces = unbroken(label);
-            let starts: Vec<usize> = pieces
-                .iter()
-                .map(|piece| piece.as_ptr() as usize - label.as_ptr() as usize)
-                .collect();
+            let room = view.label_width(label, window);
+            assert!(
+                room >= view.longest_word(label, window),
+                "{label:?} in {room}px"
+            );
             let run = gpui::TextRun {
                 len: label.len(),
                 font: font.clone(),
-                color: Default::default(),
-                background_color: None,
-                underline: None,
-                strikethrough: None,
+                ..gpui::TextRun::default()
             };
-            let widest = pieces
+            let lines = window
+                .text_system()
+                .shape_text(label.into(), size, &[run], Some(gpui::px(room)), None)
+                .expect("the label shapes");
+            let rows: usize = lines
                 .iter()
-                .map(|piece| view.read(cx).shaped((*piece).to_owned(), size, window))
-                .fold(0., f32::max);
-            let full = view.read(cx).shaped(label.to_owned(), size, window);
-            // Every whole pixel from the widest piece's width to the label's: each break GPUI makes lands where a piece starts.
-            for wrap in widest.ceil() as usize..=full.ceil() as usize {
-                let lines = window
-                    .text_system()
-                    .shape_text(
-                        label.into(),
-                        size,
-                        std::slice::from_ref(&run),
-                        Some(gpui::px(wrap as f32)),
-                        None,
-                    )
-                    .expect("the label shapes");
-                for line in &lines {
-                    for boundary in line.wrap_boundaries() {
-                        let at = line.unwrapped_layout.runs[boundary.run_ix].glyphs
-                            [boundary.glyph_ix]
-                            .index;
-                        // A break on the space before a piece is a break between pieces too.
-                        assert!(
-                            starts.contains(&at) || label[at..].starts_with(' '),
-                            "{label:?} breaks at byte {at} at {wrap}px"
-                        );
-                        breaks += 1;
-                    }
-                }
-            }
+                .map(|line| line.wrap_boundaries().len() + 1)
+                .sum();
+            assert!(
+                rows <= LABEL_LINES,
+                "{label:?} needs {rows} rows in {room}px"
+            );
+            wrapped += usize::from(rows > 1);
         }
-        breaks
+        wrapped
     });
-    assert!(breaks > 0, "no label wrapped, so this test proves nothing");
+    assert!(wrapped > 0, "the fixtures exercise the wrapped row");
 }

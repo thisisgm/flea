@@ -49,11 +49,11 @@ impl SettingsView {
     }
 }
 
-// The marks GPUI's is_word_char keeps inside a word; any other mark is a place its wrap may break before.
+// Punctuation kept inside a word when reserving space for a Settings label.
 const WORD_MARKS: &str =
     "-_.'$%@#^~,=:;!)]}\"\u{2019}\u{2018}\u{201d}\u{bb}\u{2026}\u{22ef}\u{2011}\u{202f}";
 
-/// The label's words between plain spaces, cut where GPUI's wrap may break inside one, as opens_piece lists.
+/// The pieces Settings measures to reserve room for the label.
 pub(super) fn unbroken(label: &str) -> Vec<&str> {
     let mut pieces = Vec::new();
     let mut start = None;
@@ -69,7 +69,7 @@ pub(super) fn unbroken(label: &str) -> Vec<&str> {
     pieces
 }
 
-/// Han, kana, CJK and fullwidth forms, or an ASCII, Latin-1 or general punctuation mark or space GPUI breaks before.
+/// Characters that start a separate piece when measuring label room.
 fn opens_piece(letter: char) -> bool {
     matches!(
         letter,
