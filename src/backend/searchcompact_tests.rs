@@ -198,7 +198,7 @@ fn search_block_spans_match_exact_row_parents_across_splits_and_swaps() {
             3 => (len / 3).min(len - 1),
             _ => (len * 2 / 3).min(len - 1),
         };
-        index.remove_row(target);
+        index.remove_row(target).unwrap();
         check_invariants(&index);
     }
     // Drop a whole directory block and push new rows into surviving directories.
@@ -207,9 +207,104 @@ fn search_block_spans_match_exact_row_parents_across_splits_and_swaps() {
         .blocks
         .directory(&index.names, EMPTY, d2_name)
         .unwrap();
-    index.drop_block(drop_dir);
+    let d2_before = index.blocks.dir_rows(drop_dir).count();
+    let len_before = index.rows.len();
+    assert!(d2_before > 0, "d2 must hold rows before drop_block");
+    assert!(index.blocks.first_row(drop_dir).is_some());
+    assert!(index.rows.iter().any(|row| row.parent() == drop_dir));
+    index.drop_block(drop_dir).unwrap();
+    assert_eq!(index.blocks.first_row(drop_dir), None);
+    assert_eq!(index.blocks.dir_rows(drop_dir).count(), 0);
+    assert!(index.rows.iter().all(|row| row.parent() != drop_dir));
+    assert_eq!(index.rows.len(), len_before - d2_before);
     check_invariants(&index);
     assert!(index.push("d0/added_after_deletes.txt", false));
     assert!(index.push("top_after_deletes.txt", true));
     check_invariants(&index);
+}
+
+#[test]
+fn search_patch_dir_reconciles_primary_and_extra_spans_descending_from_tail() {
+    let d = TestDir::new("compact-patch-spans-desc");
+    d.dir("p");
+    d.dir("other");
+    d.file("p/c.txt", "");
+    d.file("p/e.txt", "");
+    d.file("other/x.txt", "");
+    d.file("other/y.txt", "");
+    let mut index = Index::new();
+    for (path, is_dir) in [
+        ("p", true),
+        ("other", true),
+        ("p/a.txt", false),
+        ("p/b.txt", false),
+        ("other/x.txt", false),
+        ("other/y.txt", false),
+        ("p/c.txt", false),
+        ("p/d.txt", false),
+    ] {
+        assert!(index.push(path, is_dir));
+    }
+    let p_name = index.names.intern(b"p").unwrap();
+    let p_dir = index.blocks.directory(&index.names, EMPTY, p_name).unwrap();
+    // Primary span (2, 4) plus extra span (6, 8) ending at the tail of index.rows.
+    assert_eq!(index.blocks.dir_spans_desc(p_dir), [(6, 8), (2, 4)]);
+    assert_eq!(index.len(), 8);
+
+    // Deleting a.txt, b.txt (primary) and d.txt (extra tail) requires visiting (6, 8) before (2, 4).
+    assert!(index.patch_dir(d.path(), Path::new("p"), false, ""));
+    assert_eq!(index.partial, None);
+    let mut paths: Vec<String> = (0..index.len()).map(|row| index.path(row)).collect();
+    paths.sort();
+    assert_eq!(
+        paths,
+        [
+            "other",
+            "other/x.txt",
+            "other/y.txt",
+            "p",
+            "p/c.txt",
+            "p/e.txt",
+        ]
+    );
+    for dir in std::iter::once(EMPTY).chain(0..index.blocks.len() as u32) {
+        let expected: BTreeSet<u32> = (0..index.rows.len() as u32)
+            .filter(|&row| index.rows[row as usize].parent() == dir)
+            .collect();
+        let actual: BTreeSet<u32> = index.blocks.dir_rows(dir).collect();
+        assert_eq!(actual, expected, "span mismatch after patch_dir for {dir}");
+    }
+}
+
+#[test]
+#[ignore]
+fn search_fragmented_dir_churn_probe() {
+    let mut index = Index::new();
+    let dirs = 10u32;
+    let rounds = 1000u32;
+    for r in 0..rounds {
+        for d in 0..dirs {
+            assert!(index.push(format!("d{d}/f_{r:04}.txt"), false));
+        }
+    }
+    let total_rows = index.len();
+    let d0_name = index.names.intern(b"d0").unwrap();
+    let d0 = index
+        .blocks
+        .directory(&index.names, EMPTY, d0_name)
+        .unwrap();
+    let spans_before = index.blocks.dir_spans_desc(d0).len();
+    let drop_start = std::time::Instant::now();
+    index.drop_block(d0).unwrap();
+    let drop_ms = drop_start.elapsed().as_secs_f64() * 1000.0;
+    let churn_start = std::time::Instant::now();
+    for step in 0..2000usize {
+        let target = (step * 7) % index.len();
+        index.remove_row(target).unwrap();
+    }
+    let churn_ms = churn_start.elapsed().as_secs_f64() * 1000.0;
+    eprintln!(
+        "CHURN_PROBE rows={total_rows} d0_spans={spans_before} drop_1000_ms={drop_ms:.3} remove_2000_ms={churn_ms:.3} remaining={}",
+        index.len()
+    );
 }

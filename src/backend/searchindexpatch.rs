@@ -1,10 +1,16 @@
-// Directory reconciliation visits linked members and moves only the dense tail when a row goes.
+// Directory reconciliation visits contiguous and extra spans and moves only the dense tail when a row goes.
 use super::*;
 
 #[path = "searchindexpatch_rows.rs"]
 mod rows;
 
 impl Index {
+    fn abort_patch(&mut self, reason: Refusal) -> bool {
+        self.survivors = self.rows.len();
+        self.mark_partial(reason);
+        true
+    }
+
     // A moved or replaced directory must discard its old descendants even when its name and kind agree.
     pub(crate) fn reset_tree(
         &mut self,
@@ -25,7 +31,9 @@ impl Index {
             return false;
         }
         self.begin_patch();
-        self.drop_block(parent);
+        if let Err(reason) = self.drop_block(parent) {
+            return self.abort_patch(reason);
+        }
         self.survivors = self.rows.len();
         let path = root.join(rel);
         let probe = path.clone();
@@ -91,7 +99,9 @@ impl Index {
         }
         self.begin_patch();
         let Some(listing) = listing else {
-            self.drop_block(parent);
+            if let Err(reason) = self.drop_block(parent) {
+                return self.abort_patch(reason);
+            }
             if let Some((container, name)) = self.blocks.identity(parent) {
                 let mut found = None;
                 for row in self.blocks.dir_rows(container) {
@@ -104,7 +114,9 @@ impl Index {
                     }
                 }
                 if let Some(row) = found {
-                    self.remove_row(row);
+                    if let Err(reason) = self.remove_row(row) {
+                        return self.abort_patch(reason);
+                    }
                 }
             }
             self.survivors = self.rows.len();
@@ -136,8 +148,12 @@ impl Index {
             if let Some(watch) = watch {
                 watch.forget(&rel.join(OsStr::from_bytes(self.names.get(name))));
             }
-            if let Ok(dir) = self.blocks.directory(&self.names, parent, name) {
-                self.drop_block(dir);
+            let dir = match self.blocks.directory(&self.names, parent, name) {
+                Ok(dir) => dir,
+                Err(reason) => return self.abort_patch(reason),
+            };
+            if let Err(reason) = self.drop_block(dir) {
+                return self.abort_patch(reason);
             }
         }
         // Descending order guarantees swap_remove never moves an unvisited row of `parent`.
@@ -154,8 +170,8 @@ impl Index {
                 {
                     self.set_flags(row as usize, flags);
                     wanted.remove(&name);
-                } else {
-                    self.remove_row(row as usize);
+                } else if let Err(reason) = self.remove_row(row as usize) {
+                    return self.abort_patch(reason);
                 }
             }
         }

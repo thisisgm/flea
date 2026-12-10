@@ -288,9 +288,9 @@ impl Index {
         let name = self.names.intern(name)?;
         let entry = Row::new(name, parent, flags)?;
         self.rows.try_reserve(1).map_err(|_| "allocation")?;
+        self.blocks.add_row(parent, row)?;
         self.postings = None;
         self.rows.push(entry);
-        self.blocks.add_row(parent, row);
         Ok(())
     }
 }

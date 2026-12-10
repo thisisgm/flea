@@ -141,130 +141,6 @@ impl Blocks {
         }
     }
 
-    fn span(&self, dir: u32) -> (u32, u32) {
-        if dir == EMPTY {
-            self.root
-        } else {
-            let dir = &self.dirs[dir as usize];
-            (dir.start, dir.end)
-        }
-    }
-
-    fn set_span(&mut self, dir: u32, span: (u32, u32)) {
-        if dir == EMPTY {
-            self.root = span;
-        } else {
-            let dir = &mut self.dirs[dir as usize];
-            (dir.start, dir.end) = span;
-        }
-    }
-
-    fn take_extra(&mut self, dir: u32) -> (u32, u32) {
-        let Some(spans) = self.extra.get_mut(&dir) else {
-            return (0, 0);
-        };
-        let next = spans.pop().unwrap_or((0, 0));
-        if spans.is_empty() {
-            self.extra.remove(&dir);
-        }
-        next
-    }
-
-    pub(crate) fn add_row(&mut self, dir: u32, row: u32) {
-        let (start, end) = self.span(dir);
-        if start == end {
-            self.set_span(dir, (row, row + 1));
-            return;
-        }
-        if row == end {
-            self.set_span(dir, (start, end + 1));
-            return;
-        }
-        if row + 1 == start {
-            self.set_span(dir, (row, end));
-            return;
-        }
-        let spans = self.extra.entry(dir).or_default();
-        if let Some((ls, le)) = spans.last_mut() {
-            if row == *le {
-                *le += 1;
-                return;
-            }
-            if row + 1 == *ls {
-                *ls = row;
-                return;
-            }
-        }
-        spans.push((row, row + 1));
-    }
-
-    pub(crate) fn remove_row(&mut self, dir: u32, row: u32) {
-        let (start, end) = self.span(dir);
-        if start <= row && row < end {
-            if row + 1 == end {
-                let next = if start == row {
-                    self.take_extra(dir)
-                } else {
-                    (start, row)
-                };
-                self.set_span(dir, next);
-            } else if row == start {
-                self.set_span(dir, (start + 1, end));
-            } else {
-                self.set_span(dir, (start, row));
-                self.extra.entry(dir).or_default().push((row + 1, end));
-            }
-            return;
-        }
-        let Some(spans) = self.extra.get_mut(&dir) else {
-            debug_assert!(false, "removed row missing from directory spans");
-            return;
-        };
-        let Some(at) = spans.iter().position(|&(s, e)| s <= row && row < e) else {
-            debug_assert!(false, "removed row missing from directory extra spans");
-            return;
-        };
-        let (s, e) = spans[at];
-        if s == row && row + 1 == e {
-            spans.swap_remove(at);
-            if spans.is_empty() {
-                self.extra.remove(&dir);
-            }
-        } else if row + 1 == e {
-            spans[at] = (s, row);
-        } else if row == s {
-            spans[at] = (row + 1, e);
-        } else {
-            spans[at] = (s, row);
-            spans.push((row + 1, e));
-        }
-    }
-
-    pub(crate) fn first_row(&self, dir: u32) -> Option<u32> {
-        let (start, end) = self.span(dir);
-        (start < end).then_some(start)
-    }
-
-    pub(crate) fn dir_rows(&self, dir: u32) -> impl Iterator<Item = u32> + '_ {
-        let (start, end) = self.span(dir);
-        let extra = self.extra.get(&dir).map_or(&[][..], Vec::as_slice);
-        (start..end).chain(extra.iter().flat_map(|&(s, e)| s..e))
-    }
-
-    pub(crate) fn dir_spans_desc(&self, dir: u32) -> Vec<(u32, u32)> {
-        let (start, end) = self.span(dir);
-        if start == end {
-            return Vec::new();
-        }
-        let mut spans = Vec::with_capacity(1 + self.extra.get(&dir).map_or(0, Vec::len));
-        spans.push((start, end));
-        if let Some(extra) = self.extra.get(&dir) {
-            spans.extend_from_slice(extra);
-        }
-        spans.sort_unstable_by_key(|a| std::cmp::Reverse(a.0));
-        spans
-    }
-
     // The scope has no row; other directory identities live in their containing block.
     pub(crate) fn identity(&self, dir: u32) -> Option<(u32, u32)> {
         if dir == EMPTY {
@@ -338,6 +214,9 @@ pub(crate) fn display_len(mut bytes: &[u8]) -> usize {
         }
     }
 }
+
+#[path = "searchblockspans.rs"]
+mod spans;
 
 #[cfg(test)]
 #[path = "searchblocks_tests.rs"]

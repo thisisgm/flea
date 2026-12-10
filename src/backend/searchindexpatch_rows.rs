@@ -20,39 +20,43 @@ impl Index {
         self.epoch = self.epoch.wrapping_add(1);
     }
 
-    pub(in super::super) fn remove_row(&mut self, at: usize) {
-        self.postings = None;
+    pub(in super::super) fn remove_row(&mut self, at: usize) -> Result<(), Refusal> {
         let last = self.rows.len() - 1;
         let row = self.rows[at];
+        let parent = row.parent();
+        let last_parent = self.rows[last].parent();
+        self.moves.try_reserve(1).map_err(|_| "allocation")?;
+        if at == last {
+            self.blocks.remove_row(parent, at as u32)?;
+        } else if parent == last_parent {
+            self.blocks.remove_row(parent, last as u32)?;
+        } else {
+            self.blocks
+                .swap_remove_row(parent, at as u32, last_parent, last as u32)?;
+        }
+        self.postings = None;
         self.retired_bytes = self
             .retired_bytes
             .saturating_add(self.names.get(row.name).len() + std::mem::size_of::<Row>());
-        let parent = row.parent();
-        let last_parent = self.rows[last].parent();
         self.rows.swap_remove(at);
-        if at == last {
-            self.blocks.remove_row(parent, at as u32);
-        } else if parent == last_parent {
-            self.blocks.remove_row(parent, last as u32);
-        } else {
-            self.blocks.remove_row(parent, at as u32);
-            self.blocks.remove_row(last_parent, last as u32);
-            self.blocks.add_row(last_parent, at as u32);
-        }
         self.moves.push((at, last));
+        Ok(())
     }
 
-    pub(in super::super) fn drop_block(&mut self, parent: u32) {
-        let mut pending = vec![parent];
+    pub(in super::super) fn drop_block(&mut self, parent: u32) -> Result<(), Refusal> {
+        let mut pending = Vec::new();
+        pending.try_reserve(1).map_err(|_| "allocation")?;
+        pending.push(parent);
         while let Some(dir) = pending.pop() {
             pending.extend(self.blocks.children(dir));
             while let Some(row) = self.blocks.first_row(dir) {
                 #[cfg(test)]
                 self.scanned
                     .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                self.remove_row(row as usize);
+                self.remove_row(row as usize)?;
             }
         }
+        Ok(())
     }
 
     // Dense rows leave no tombstones; reclaim retained names only beyond both residency thresholds.
