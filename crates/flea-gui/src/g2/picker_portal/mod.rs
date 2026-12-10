@@ -45,6 +45,8 @@ mod i50_dispatch_tests;
 #[cfg(test)]
 mod i50_ime_tests;
 #[cfg(test)]
+mod leak_tests;
+#[cfg(test)]
 mod tests;
 
 #[cfg(test)]
