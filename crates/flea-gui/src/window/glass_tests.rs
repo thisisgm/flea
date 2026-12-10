@@ -1,10 +1,14 @@
 //! Glass is observed through the real mounted Shell and its ordinary IPC dispatch.
+#[path = "glass/contrast_controls.rs"]
+mod contrast_controls;
 #[path = "glass/material_startup_controls.rs"]
 mod material_startup_controls;
 #[path = "glass/paint_pass_controls.rs"]
 mod paint_pass_controls;
 #[path = "glass/producer_controls.rs"]
 mod producer_controls;
+#[path = "glass/row_paint_controls.rs"]
+pub(super) mod row_paint_controls;
 #[path = "glass/visual_alpha_controls.rs"]
 mod visual_alpha_controls;
 use super::startup::View;

@@ -50,6 +50,7 @@ impl TrackElement {
                 let lifted = (!cursor && lifted_row(view, held, *index))
                     || focus.dropping(view.slot, *index);
                 if let Some(plate) = focus.plate(&palette, view.slot, *index, lifted) {
+                    let plate = crate::window::glass::producers::marked_wash(plate, window, cx);
                     window.paint_quad(fill(row_box(top, width, at), plate));
                 }
                 let contrast_edge = theme.high_contrast
@@ -257,12 +258,19 @@ impl TrackElement {
                         },
                     );
                     if let Some(caption) = caption {
+                        let ink = crate::window::glass::producers::drop_caption(
+                            palette.accent,
+                            window,
+                            cx,
+                        );
+                        #[cfg(test)]
+                        crate::window::glass::record_drop_caption(ink);
                         paint_line(
                             caption,
                             bounds.right() - px(PAD_X) - caption.line().width,
                             top,
                             self.band,
-                            palette.accent,
+                            ink,
                             window,
                         );
                     }

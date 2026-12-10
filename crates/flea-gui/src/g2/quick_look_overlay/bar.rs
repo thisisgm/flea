@@ -53,7 +53,8 @@ pub(super) fn bar_mark(
 
 fn title_ink(hidden: bool, look: &Look) -> Hsla {
     if hidden {
-        crate::palette::hidden_name_ink(look.muted, look.surface)
+        look.hidden_name
+            .unwrap_or_else(|| crate::palette::hidden_name_ink(look.muted, look.surface))
     } else {
         look.foreground
     }

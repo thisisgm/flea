@@ -23,6 +23,7 @@ pub enum Doc {
 }
 
 /// The theme and type the views draw with, read once per mount.
+#[derive(Clone)]
 pub(crate) struct Look {
     pub text_limit: u64,
     pub remote: bool,
@@ -38,6 +39,9 @@ const MORE_OPACITY: f32 = 0.6;
 const ROW_PAD_Y: f32 = 6. / 12.;
 /// Plain text's left inset at 23 px of base 14, as boards filter and rename-columns draw it; numbered code keeps the gap.
 const PLAIN_LEFT: f32 = 23. / 14.;
+
+#[path = "selection_preview_doc_look.rs"]
+mod ground;
 
 #[cfg(test)]
 #[path = "visual_geometry_code_tests.rs"]
@@ -56,16 +60,7 @@ impl Look {
                 body: self.face.caption,
                 caption: self.face.caption,
             },
-            doc_preview::code::Palette {
-                foreground: self.theme.foreground,
-                muted: self.muted,
-                muted_frame: self.theme.muted_frame,
-                gutter: self.theme.gutter,
-                inks: {
-                    let i = self.theme.code_inks;
-                    [self.theme.foreground, i[0], i[1], i[2], i[3], i[4], i[5]]
-                },
-            },
+            ground::code_inks(self.theme, self.muted),
             doc_preview::code::Metrics {
                 inset: if numbered {
                     m.gap
@@ -124,6 +119,8 @@ impl Doc {
         window: &mut Window,
         cx: &mut Context<SelectionPreview>,
     ) -> Option<Self> {
+        let lifted = look.on_ground(window, cx);
+        let look = lifted.as_ref().unwrap_or(look);
         let path = subject.path();
         let size = subject.row.size;
         let remote = look.remote;

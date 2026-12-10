@@ -66,7 +66,7 @@ impl ListElement {
                         Some(if self.states.other_pane && !focused {
                             palette.foreground.opacity(GREY_CURSOR)
                         } else {
-                            palette.marked
+                            crate::window::glass::producers::marked_wash(palette.marked, window, cx)
                         })
                     } else if s.hover_lit {
                         Some(palette.foreground.opacity(HOVER))
@@ -240,12 +240,19 @@ impl ListElement {
                     list::git::paint(&state, &self.held, bounds, &theme, window);
                     // RowDropTarget.qml: the label is an accent caption at the row's right padding, in place of the hidden cells.
                     if let (Some((_, caption)), Some(line)) = (state.drawn.drop, &state.drop_line) {
+                        let ink = crate::window::glass::producers::drop_caption(
+                            palette.accent,
+                            window,
+                            cx,
+                        );
+                        #[cfg(test)]
+                        crate::window::glass::record_drop_caption(ink);
                         paint_line(
                             &line.run,
                             caption.origin.x,
                             caption.origin.y,
                             row,
-                            palette.accent,
+                            ink,
                             window,
                         );
                     }

@@ -1,5 +1,11 @@
 use super::{ratio, Color, ThemeColors};
 
+const GLASSY_MIN_ALPHA: u8 = 192;
+const OPAQUE_ALPHA: u8 = u8::MAX;
+
+/// Minimum contrast between the primary ink and each secondary ink.
+pub const INK_HIERARCHY_CONTRAST: f64 = 1.25;
+
 // Material.js's contrast envelope over white and black backdrops at Omarchy's blur brightness.
 #[derive(Clone, Copy, Debug)]
 pub struct Material {
@@ -58,8 +64,9 @@ impl Material {
     }
 
     pub fn lift_over_washes(&self, ink: Color, alpha: u8, need: f64, washes: &[Color]) -> Color {
-        self.search(ink, |candidate| {
-            self.worst_over_washes(candidate, alpha, washes) >= need
+        let ground = self.limiting_ground(alpha, washes);
+        Self::search(ink, self.toward(), |candidate| {
+            self.contrast_toward(candidate, ground) >= need
         })
     }
 
@@ -71,14 +78,14 @@ impl Material {
         }
     }
 
-    fn search(&self, from: Color, holds: impl Fn(Color) -> bool) -> Color {
+    fn search(from: Color, toward: Color, holds: impl Fn(Color) -> bool) -> Color {
         if holds(from) {
             return from;
         }
         let (mut lo, mut hi) = (0.0, 1.0);
         for _ in 0..20 {
             let mid = (lo + hi) / 2.0;
-            if holds(from.mix(self.toward(), mid).quantized()) {
+            if holds(from.mix(toward, mid).quantized()) {
                 hi = mid;
             } else {
                 lo = mid;
@@ -86,17 +93,17 @@ impl Material {
         }
         let mut t = hi;
         while t <= 1.0 {
-            let candidate = from.mix(self.toward(), t).quantized();
+            let candidate = from.mix(toward, t).quantized();
             if holds(candidate) {
                 return candidate;
             }
             t += 1.0 / 512.0;
         }
-        self.toward()
+        toward
     }
 
     pub fn lift_ink(&self, ink: Color, alpha: u8, need: f64, quiet: Option<Color>) -> Color {
-        self.search(ink, |c| {
+        Self::search(ink, self.toward(), |c| {
             self.worst(c, alpha) >= need
                 && quiet
                     .map(|q| {
@@ -116,7 +123,7 @@ impl Material {
         } else {
             ink.luminance() > primary.luminance()
         };
-        less && ratio(ink, primary) >= 1.25
+        less && ratio(ink, primary) >= INK_HIERARCHY_CONTRAST
     }
 
     fn primary_holds(
@@ -141,14 +148,14 @@ impl Material {
         if beyond {
             metadata = muted;
         }
-        let primary = self.search(self.foreground, |c| {
+        let primary = Self::search(self.foreground, self.toward(), |c| {
             self.primary_holds(c, alpha, need, muted, metadata)
         });
         (primary, muted, metadata)
     }
 
     pub fn floor(&self, need: f64) -> u8 {
-        for a in 192..255 {
+        for a in GLASSY_MIN_ALPHA..OPAQUE_ALPHA {
             let (primary, muted, metadata) = self.inks(a, need);
             if self.primary_holds(primary, a, need, muted, metadata)
                 && self.worst(muted, a) >= need
@@ -157,7 +164,88 @@ impl Material {
                 return a;
             }
         }
-        255
+        OPAQUE_ALPHA
+    }
+
+    fn limiting_ground(&self, alpha: u8, washes: &[Color]) -> f64 {
+        let lighter = self.toward() == Color::WHITE;
+        let [bright, dark] = self.backdrops();
+        let backdrop = if lighter { bright } else { dark };
+        let limit = if lighter { f64::max } else { f64::min };
+        [self.background, self.surface]
+            .into_iter()
+            .flat_map(|plane| {
+                let ground = plane.alpha(f64::from(alpha) / 255.).over(backdrop);
+                std::iter::once(limit(ground.luminance(), ground.quantized().luminance())).chain(
+                    washes.iter().map(move |wash| {
+                        let composed = wash.over(ground);
+                        let rounded = wash.over(ground.quantized()).quantized();
+                        limit(composed.luminance(), rounded.luminance())
+                    }),
+                )
+            })
+            .fold(if lighter { 0. } else { 1. }, limit)
+    }
+
+    fn contrast_toward(&self, ink: Color, ground: f64) -> f64 {
+        let (ink, ground) = (ink.luminance() + 0.05, ground + 0.05);
+        if self.toward() == Color::WHITE {
+            ink / ground
+        } else {
+            ground / ink
+        }
+    }
+
+    pub fn inks_over_washes(
+        &self,
+        alpha: u8,
+        need: f64,
+        washes: &[Color],
+    ) -> (Color, Color, Color) {
+        let toward = self.toward();
+        let away = if toward == Color::WHITE {
+            Color::BLACK
+        } else {
+            Color::WHITE
+        };
+        let ground = self.limiting_ground(alpha, washes);
+        let reads = |ink| self.contrast_toward(ink, ground) >= need;
+        let secondary = |ink| {
+            let ink = Self::search(ink, toward, reads);
+            if self.quieter(ink, toward) {
+                ink
+            } else {
+                // Leave headroom for the primary even when the source secondary is already very strong.
+                let quiet = Self::search(ink, away, |ink| self.quieter(ink, toward));
+                if reads(quiet) {
+                    quiet
+                } else {
+                    ink
+                }
+            }
+        };
+        let muted = secondary(self.muted);
+        let metadata = secondary(self.metadata);
+        let primary = Self::search(self.foreground, toward, |ink| {
+            reads(ink) && self.quieter(muted, ink) && self.quieter(metadata, ink)
+        });
+        (primary, muted, metadata)
+    }
+
+    pub fn floor_over_washes(&self, need: f64, washes: &[Color]) -> u8 {
+        for alpha in GLASSY_MIN_ALPHA..OPAQUE_ALPHA {
+            let (primary, muted, metadata) = self.inks_over_washes(alpha, need, washes);
+            let ground = self.limiting_ground(alpha, washes);
+            if [primary, muted, metadata]
+                .into_iter()
+                .all(|ink| self.contrast_toward(ink, ground) >= need)
+                && self.quieter(muted, primary)
+                && self.quieter(metadata, primary)
+            {
+                return alpha;
+            }
+        }
+        OPAQUE_ALPHA
     }
 
     // The caller chooses this path only when Glass.on && Glass.usesDefault.

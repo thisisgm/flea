@@ -96,3 +96,30 @@ fn kde_atomic_save_and_user_override_deletion_publish_each_authoritative_palette
     drop(service);
     fixture.cleanup();
 }
+
+#[test]
+fn glass_p1_uses_the_custom_desktop_colors() {
+    let fixture = Fixture::new("glass-p1-desktop");
+    let sources = Sources::from_dirs(
+        fixture.path().join("home"),
+        fixture.path().join("config"),
+        fixture.path().join("state"),
+    );
+    let mut input: Inputs = Default::default();
+    input[USER_COLORS] = Some(
+        "background='#eff1f5'\ndark_background='#e3e4e8'\nforeground='#4c4f69'\naccent='#1e66f5'"
+            .into(),
+    );
+    input[GLASSY] = Some(String::new());
+    let user = desktop_theme::resolve(None, false, &sources.desktop(&input), None);
+    let (snapshot, _) = sources.resolve(&input, "monospace");
+    assert_eq!(
+        snapshot.theme.background,
+        Theme::from_text(&user.text).background
+    );
+    let expected = crate::window::glass::Inputs::resolve(&user.text, "", "", false, true);
+    let fallback = crate::window::glass::Inputs::resolve("", "", "", false, true);
+    assert_ne!(expected.chrome_inks, fallback.chrome_inks);
+    assert_eq!(snapshot.theme.glass, expected);
+    fixture.cleanup();
+}
