@@ -145,7 +145,9 @@ fn search_patch_allocation_refusal_child() {
     let Ok(case) = std::env::var("FLEA_SEARCH_PATCH_ALLOC_CASE") else {
         return;
     };
-    use crate::backend::searchprior::alloc_tests::refuse_allocations_after as refuse_after;
+    use crate::backend::searchprior::alloc_tests::{
+        count_allocations, refuse_allocations_after as refuse_after,
+    };
     let check_invariants = super::super::compact_tests::assert_span_invariants;
     match case.as_str() {
         "drop_block_subtree" => {
@@ -210,8 +212,7 @@ fn search_patch_allocation_refusal_child() {
             }
             assert_eq!(index.len(), 7);
             assert_eq!(index.partial, None);
-            // Alloc 0 = dirs seed, alloc 1 = moves vec; first removal drops row 2 via same-parent tail row 6;
-            // second removal swaps row 2 with d1 tail row 5 and hits alloc 2 inside d1 extra reservation.
+            // Allow the directory seed and first move; refuse the second swap's extra-span reservation.
             let changed = refuse_after(2, || {
                 index.reset_tree(d.path(), Path::new("d0"), false, "", None)
             });
@@ -243,6 +244,36 @@ fn search_patch_allocation_refusal_child() {
             assert_eq!(index.last_patch(), (&[][..], before));
             check_invariants(&index);
         }
+        "patch_dir_mid_remove_abort" => {
+            let d = TestDir::new("patch-dir-mid-remove-abort");
+            d.dir("changed");
+            let rel = Path::new("changed");
+            let mut index = Index::new();
+            for (path, is_dir) in [
+                ("changed", true),
+                ("changed/a.txt", false),
+                ("keep", true),
+                ("keep/x.txt", false),
+                ("keep/y.txt", false),
+                ("changed/b.txt", false),
+            ] {
+                assert!(index.push(path, is_dir));
+            }
+            let (listing, read_allocs) =
+                count_allocations(|| read_bounded(&d.path().join(rel), "", false));
+            let listing = listing.unwrap().unwrap();
+            assert_eq!(listing.len(), 0);
+            assert_eq!(listing.partial, None);
+            // Allow the read, span snapshot, and first move; refuse the cross-parent swap's extra span.
+            let changed = refuse_after(read_allocs + 2, || {
+                index.patch_dir(d.path(), rel, false, "")
+            });
+            assert!(changed, "abort_patch returns true after partial progress");
+            assert_eq!(index.partial, Some("allocation"));
+            assert_eq!(index.len(), 5, "only the tail row was removed");
+            assert_eq!(index.last_patch(), (&[(5usize, 5usize)][..], index.len()));
+            check_invariants(&index);
+        }
         other => panic!("unknown patch allocation case: {other}"),
     }
 }
@@ -253,6 +284,7 @@ fn search_drop_block_and_reset_tree_report_allocation_refusal() {
         "drop_block_subtree",
         "reset_tree_mid_drop_abort",
         "reset_tree_gather_abort",
+        "patch_dir_mid_remove_abort",
     ] {
         let output = std::process::Command::new(std::env::current_exe().unwrap())
             .args([
