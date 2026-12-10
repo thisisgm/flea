@@ -199,9 +199,11 @@ fn search_q1_session_scores_only_previous_matches_on_admitted_extensions() {
             gen += 1;
             let answer = session.query(gen, now, 16).unwrap();
             // Matches that left out hidden typo rows narrow the strict pass; an answer that shows typos then scores the index too.
-            let expected = if !before.is_empty() && Matcher::can_narrow(before, now) {
+            let equal_budget = Matcher::can_narrow(before, now);
+            let strict_step = !equal_budget && !now.contains('/');
+            let expected = if !before.is_empty() && (equal_budget || strict_step) {
                 narrowed += 1;
-                if !previous_typos && answer.typos {
+                if (strict_step || !previous_typos) && answer.typos {
                     rescored += 1;
                     previous + session.indexed()
                 } else {

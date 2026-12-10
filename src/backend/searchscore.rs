@@ -88,28 +88,41 @@ pub(crate) fn score_shown(
     index: &Index,
     scratch: &mut QueryScratch,
 ) -> (Vec<(i32, u32)>, bool) {
-    if matcher.budget == 0 {
-        return (score_cached(matcher, rows, index, scratch), true);
-    }
-    #[cfg(test)]
-    for counter in [&index.names_scored, &index.dirs_scored, &index.paths_scored] {
-        counter.store(0, std::sync::atomic::Ordering::Relaxed);
-    }
-    scratch.begin(index);
-    let strict = matcher.strict();
-    let real = scratch.names(matcher, Some(&strict), rows, index);
-    // A name table can hold names no row uses any more, so the rows confirm a real match.
-    if real > 0 {
-        let hits = score_rows(&strict, rows, index, scratch);
-        if hits.iter().any(|hit| class(hit.0) <= class(WORD)) {
-            scratch.end();
-            return (hits, false);
+    scratch.score_shown_using(matcher, rows, rows, index)
+}
+
+impl QueryScratch {
+    // Score names from the full candidate pool, then use the strict subset if typos stay hidden.
+    pub(crate) fn score_shown_using(
+        &mut self,
+        matcher: &Matcher,
+        rows: Rows<'_>,
+        strict_rows: Rows<'_>,
+        index: &Index,
+    ) -> (Vec<(i32, u32)>, bool) {
+        if matcher.budget == 0 {
+            return (score_cached(matcher, rows, index, self), true);
         }
+        #[cfg(test)]
+        for counter in [&index.names_scored, &index.dirs_scored, &index.paths_scored] {
+            counter.store(0, std::sync::atomic::Ordering::Relaxed);
+        }
+        self.begin(index);
+        let strict = matcher.strict();
+        let real = self.names(matcher, Some(&strict), rows, index);
+        // A name table can hold names no row uses any more, so the rows confirm a real match.
+        if real > 0 {
+            let hits = score_rows(&strict, strict_rows, index, self);
+            if hits.iter().any(|hit| class(hit.0) <= class(WORD)) {
+                self.end();
+                return (hits, false);
+            }
+        }
+        self.fill_typos(matcher, index);
+        let hits = score_rows(matcher, rows, index, self);
+        self.end();
+        (hits, true)
     }
-    scratch.fill_typos(matcher, index);
-    let hits = score_rows(matcher, rows, index, scratch);
-    scratch.end();
-    (hits, true)
 }
 
 // The row half of pass 1: each row's name score, lifted by its parents where a path check can.
