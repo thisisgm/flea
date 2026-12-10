@@ -117,7 +117,7 @@ impl Service {
                     }
                     let snapshot = Snapshot {
                         revision,
-                        catalog: Arc::new(catalog.clone()),
+                        catalog: Arc::new(catalog),
                     };
                     {
                         let mut state = worker_state.lock().expect("catalog subscribers");
@@ -133,12 +133,12 @@ impl Service {
                         });
                     }
                     // A reload can name other files, so the watch follows the catalog it just published.
+                    let held = &snapshot.catalog;
                     let waker = waker.clone();
                     let mut dirs: Vec<_> =
-                        catalog.watched_dirs().into_iter().map(Into::into).collect();
+                        held.watched_dirs().into_iter().map(Into::into).collect();
                     dirs.extend(
-                        catalog
-                            .watched_paths()
+                        held.watched_paths()
                             .filter_map(crate::dirwake::DirWatch::file),
                     );
                     dirs.sort();
@@ -151,8 +151,11 @@ impl Service {
                     })
                     .ok();
                     // Check for pre-watch edits before waiting, then poll while a new catalog settles.
-                    while !catalog.poll_changed() {
-                        let signal = if wake.is_some() && catalog.sources_unchanged() {
+                    catalog = loop {
+                        if let Some(prepared) = held.prepare_changed() {
+                            break prepared;
+                        }
+                        let signal = if wake.is_some() && held.sources_unchanged() {
                             stopping.recv().ok()
                         } else {
                             match stopping.recv_timeout(POLL) {
@@ -164,7 +167,7 @@ impl Service {
                         if !matches!(signal, Some(Signal::Wake)) {
                             return;
                         }
-                    }
+                    };
                     revision += 1;
                 }
             })?;
@@ -179,10 +182,12 @@ impl Service {
 
     /// The service and its first snapshot, or Err when the worker could not start or died before publishing.
     pub fn launch(paths: Paths) -> io::Result<(Self, Snapshot)> {
-        Self::first(Self::start_loading(
-            move || I18n::load_for_current_session(paths),
-            || {},
-        )?)
+        Self::first(Self::start_for_current_session(paths)?)
+    }
+
+    /// Start the catalog worker while the other launch services initialize.
+    pub fn start_for_current_session(paths: Paths) -> io::Result<(Self, Receiver<Snapshot>)> {
+        Self::start_loading(move || I18n::load_for_current_session(paths), || {})
     }
 
     #[cfg(test)]
@@ -193,7 +198,7 @@ impl Service {
         Self::first(Self::start_with(paths, before_first)?)
     }
 
-    fn first((service, initial): (Self, Receiver<Snapshot>)) -> io::Result<(Self, Snapshot)> {
+    pub fn first((service, initial): (Self, Receiver<Snapshot>)) -> io::Result<(Self, Snapshot)> {
         // A worker that ended before publishing closed the channel; main refuses the launch with exit 2.
         let first = initial
             .recv_blocking()

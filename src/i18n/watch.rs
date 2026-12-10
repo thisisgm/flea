@@ -1,7 +1,62 @@
-use super::I18n;
+use super::{catalog, I18n};
+use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct Stamp {
+    device: u64,
+    inode: u64,
+    length: u64,
+    modified: (i64, i64),
+    changed: (i64, i64),
+}
+
+pub(super) fn stamp(path: &Path) -> Option<Stamp> {
+    let m = std::fs::metadata(path).ok()?;
+    Some(Stamp {
+        device: m.dev(),
+        inode: m.ino(),
+        length: m.len(),
+        modified: (m.mtime(), m.mtime_nsec()),
+        changed: (m.ctime(), m.ctime_nsec()),
+    })
+}
+
 impl I18n {
+    // Includes missing files, so creation, removal, replacement and same-length edits all trigger reload.
+    pub fn poll_changed(&mut self) -> bool {
+        match self.prepare_changed() {
+            Some(prepared) => {
+                *self = prepared;
+                true
+            }
+            None => false,
+        }
+    }
+
+    // Call on a worker: this checks metadata, including the identity of atomically replaced files.
+    pub fn sources_unchanged(&self) -> bool {
+        self.watched
+            .iter()
+            .all(|(path, before)| stamp(path) == *before)
+            && catalog::read(&self.paths.language_file) == self.language_text
+    }
+
+    // Stage a stable replacement without mutating the catalog any current frame still holds.
+    pub fn prepare_changed(&self) -> Option<Self> {
+        if self.sources_unchanged() {
+            return None;
+        }
+        let mut prepared = Self::load_for_session(self.paths.clone(), self.session.clone());
+        prepared.paragraphs = self.paragraphs;
+        prepared.sources_unchanged().then_some(prepared)
+    }
+
+    pub(super) fn watch(&mut self, path: PathBuf) -> PathBuf {
+        self.watched.push((path.clone(), stamp(&path)));
+        path
+    }
+
     /// The source paths whose contents or metadata contribute to this snapshot.
     pub fn watched_paths(&self) -> impl Iterator<Item = &Path> {
         self.watched

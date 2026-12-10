@@ -1,5 +1,5 @@
 //! The resolved monospace family, kept in Flea's state directory keyed by the fontconfig inputs, so a launch spends no fc-match time until an input changes.
-use super::face;
+use super::{diagnostics::Diagnostics, face};
 use flea::backend::regfile::open_if_regular;
 use std::{
     io::{self, Read},
@@ -44,7 +44,13 @@ pub(super) fn family(
     cache: &Path,
     command: impl FnOnce() -> Command,
 ) -> io::Result<String> {
-    family_within(inputs, cache, command, face::PATIENT)
+    family_within(
+        inputs,
+        cache,
+        command,
+        face::PATIENT,
+        &Diagnostics::default(),
+    )
 }
 
 pub(super) fn family_within(
@@ -52,6 +58,7 @@ pub(super) fn family_within(
     cache: &Path,
     command: impl FnOnce() -> Command,
     deadline: std::time::Duration,
+    diagnostics: &Diagnostics,
 ) -> io::Result<String> {
     let key = key(inputs);
     if let Some(family) = lookup(cache, key) {
@@ -60,7 +67,10 @@ pub(super) fn family_within(
     let family = face::probe_within(command(), deadline)?;
     if let Err(error) = super::cache_file::store(cache, &format!("{MAGIC} {key:016x}\n{family}\n"))
     {
-        eprintln!("flea-gui: font cache {}: {error}", cache.display());
+        diagnostics.report(format_args!(
+            "flea-gui: font cache {}: {error}",
+            cache.display()
+        ));
     }
     Ok(family)
 }
