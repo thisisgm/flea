@@ -109,7 +109,7 @@ fn answer(cx: &mut TestAppContext, handle: WindowHandle<Shell>, generation: usiz
             assert!(host.error.is_none(), "{:?}", host.error);
             assert_eq!(host.pane.held.total, 2000);
             assert_eq!(host.pane.held.rows.len(), count);
-            assert_eq!(host.search.rows_generation, generation);
+            assert_eq!(host.search.rows_generation.raw(), generation as u64);
             assert!(host.pane.swap.pending.is_none());
         })
         .unwrap();
@@ -220,7 +220,7 @@ fn search_window_resize_between_listed_and_rows_keeps_the_sent_count(cx: &mut Te
             assert!(host.error.is_none(), "{:?}", host.error);
             assert_eq!(host.pane.held.total, 2000);
             assert_eq!(host.pane.held.rows.len(), count);
-            assert_eq!(host.search.rows_generation, generation);
+            assert_eq!(host.search.rows_generation.raw(), generation as u64);
             assert!(host.pane.swap.pending.is_none());
         })
         .unwrap();
@@ -262,7 +262,7 @@ fn search_window_new_generation_owns_its_count_and_still_rejects_bad_rows(cx: &m
                 assert_eq!(
                     pane.receive_session(
                         rows(count.checked_add_signed(delta).unwrap()),
-                        generation,
+                        crate::pane::swap::Generation::from_wire(generation as u64),
                         0,
                     ),
                     Err("pane.reply_window".into()),

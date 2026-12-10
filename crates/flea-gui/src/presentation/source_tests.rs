@@ -12,6 +12,32 @@ fn sources(inputs: [PathBuf; INPUT_COUNT]) -> Sources {
     }
 }
 
+impl Inputs {
+    fn iter(&self) -> impl Iterator<Item = &Option<String>> {
+        self.required.0.iter().chain(&self.optional.0)
+    }
+
+    pub(super) fn set(&mut self, at: usize, text: Option<String>) {
+        if at < REQUIRED_COUNT {
+            self.required.0[at] = text;
+        } else {
+            self.optional.0[at - REQUIRED_COUNT] = text;
+        }
+    }
+}
+
+impl Sources {
+    pub(in crate::presentation) fn read(
+        &self,
+        report: impl FnMut(usize, &Path, io::Error),
+    ) -> io::Result<Inputs> {
+        Ok(Inputs {
+            required: self.read_required().map_err(|failure| failure.error)?,
+            optional: self.read_optional(report).inputs,
+        })
+    }
+}
+
 #[test]
 fn u01_source_read_failure_stays_distinct_from_absent_font_inputs() {
     let absent = sources(std::array::from_fn(|_| {
@@ -19,7 +45,7 @@ fn u01_source_read_failure_stays_distinct_from_absent_font_inputs() {
     }));
     assert_eq!(
         absent.read(|_, _, _| unreachable!()).unwrap(),
-        std::array::from_fn(|_| None)
+        Inputs::default()
     );
     let failed = sources(std::array::from_fn(|_| PathBuf::from("/proc/self")));
     assert_eq!(
@@ -27,7 +53,7 @@ fn u01_source_read_failure_stays_distinct_from_absent_font_inputs() {
         io::ErrorKind::InvalidInput
     );
     let (launch, failures) = failed.read_for_launch();
-    assert_eq!(launch, std::array::from_fn(|_| None));
+    assert_eq!(launch, Inputs::default());
     assert_eq!(failures.len(), INPUT_COUNT);
     let valid = sources(std::array::from_fn(|_| PathBuf::from("/proc/self/status")));
     assert!(valid
@@ -82,7 +108,7 @@ fn on_omarchy_the_gtk_sheets_are_never_read() {
             io::ErrorKind::InvalidInput
         )]
     );
-    assert!(live[GTK_CSS].is_none() && live[GTK_DANK].is_some());
+    assert!(live.optional.get(GTK_CSS).is_none() && live.optional.get(GTK_DANK).is_some());
     let (launch, failures) = elsewhere.read_for_launch();
     assert_eq!(launch, live);
     assert_eq!(failures.len(), 1);
@@ -94,20 +120,29 @@ fn without_an_omarchy_theme_gtk_css_overrides_the_auxiliary_sheets() {
     let absent = sources(std::array::from_fn(|_| {
         PathBuf::from("/proc/self/flea-absent")
     }));
-    let mut input: Inputs = std::array::from_fn(|_| None);
-    input[GTK_COLOURS] = Some(
-        "@define-color window_bg_color #202326; @define-color window_fg_color #fcfcfc;".into(),
+    let mut input: Inputs = Inputs::default();
+    input.set(
+        GTK_COLOURS,
+        Some(
+            "@define-color window_bg_color #202326; @define-color window_fg_color #fcfcfc;".into(),
+        ),
     );
-    input[GTK_DANK] = Some("@define-color accent_bg_color #c4c0ff;".into());
-    input[GTK_CSS] = Some(
-        "@define-color window_bg_color #232425; @define-color accent_bg_color #ddeeff;".into(),
+    input.set(
+        GTK_DANK,
+        Some("@define-color accent_bg_color #c4c0ff;".into()),
+    );
+    input.set(
+        GTK_CSS,
+        Some(
+            "@define-color window_bg_color #232425; @define-color accent_bg_color #ddeeff;".into(),
+        ),
     );
     let (snapshot, _) = absent.resolve(&input, "monospace");
     let want = Theme::from_text("background = '#232425'\naccent = '#ddeeff'\n");
     assert!(snapshot.theme.background == want.background);
     assert!(snapshot.theme.accent == want.accent);
     // An Omarchy colors.toml, even one naming nothing, keeps the GTK sheets out.
-    input[OMARCHY_COLOURS] = Some(String::new());
+    input.set(OMARCHY_COLOURS, Some(String::new()));
     let (omarchy, _) = absent.resolve(&input, "monospace");
     assert!(omarchy.theme.background == Theme::from_text("").background);
 }
@@ -117,12 +152,15 @@ fn standalone_gtk_list_metadata_uses_the_muted_ink() {
     let absent = sources(std::array::from_fn(|_| {
         PathBuf::from("/proc/self/flea-absent")
     }));
-    let mut input: Inputs = std::array::from_fn(|_| None);
-    input[GTK_CSS] = Some(
-        "@define-color window_bg_color #fafafa;\n\
+    let mut input: Inputs = Inputs::default();
+    input.set(
+        GTK_CSS,
+        Some(
+            "@define-color window_bg_color #fafafa;\n\
          @define-color window_fg_color #1e1e1e;\n\
          @define-color sidebar_bg_color #ebebeb;"
-            .into(),
+                .into(),
+        ),
     );
     let (snapshot, _) = absent.resolve(&input, "monospace");
     let muted =
@@ -142,8 +180,8 @@ fn omarchy_keeps_its_metadata_and_gutter_inks() {
         PathBuf::from("/proc/self/flea-absent")
     }));
     let omarchy = "background = '#242424'\nforeground = '#ffffff'\nmuted = '#888888'\n";
-    let mut input: Inputs = std::array::from_fn(|_| None);
-    input[OMARCHY_COLOURS] = Some(omarchy.into());
+    let mut input: Inputs = Inputs::default();
+    input.set(OMARCHY_COLOURS, Some(omarchy.into()));
     let (snapshot, _) = absent.resolve(&input, "monospace");
     let want = Theme::from_text(omarchy);
     assert_eq!(snapshot.theme.metadata, want.metadata);
@@ -160,8 +198,8 @@ fn standalone_gtk_needs_both_colours_to_replace_fallback_inks() {
         "@define-color window_bg_color #fafafa;",
         "@define-color window_fg_color #242424;",
     ] {
-        let mut input: Inputs = std::array::from_fn(|_| None);
-        input[GTK_CSS] = Some(sheet.into());
+        let mut input: Inputs = Inputs::default();
+        input.set(GTK_CSS, Some(sheet.into()));
         let theme = absent.resolve(&input, "monospace").0.theme;
         let want = Theme::default();
         assert_eq!(theme.background, want.background, "{sheet}");
@@ -188,7 +226,11 @@ fn on_omarchy_gtk_settings_are_never_read() {
     assert!(omarchy.read_for_launch().1.is_empty());
     assert_eq!(omarchy.stamps()[GTK_SETTINGS], None);
     let elsewhere = sources(paths).with_omarchy(fixture.path().join("absent"));
-    assert!(elsewhere.read(|_, _, _| {}).unwrap()[GTK_SETTINGS].is_none());
+    assert!(elsewhere
+        .read_optional(|_, _, _| {})
+        .inputs
+        .get(GTK_SETTINGS)
+        .is_none());
     assert_eq!(elsewhere.read_for_launch().1.len(), 1);
     fixture.cleanup();
 }
@@ -198,14 +240,17 @@ fn without_an_omarchy_shell_toml_the_gtk_font_sizes_the_text() {
     let absent = sources(std::array::from_fn(|_| {
         PathBuf::from("/proc/self/flea-absent")
     }));
-    let mut input: Inputs = std::array::from_fn(|_| None);
-    input[GTK_SETTINGS] = Some("[Settings]\ngtk-font-name=Noto Sans,  10\n".into());
+    let mut input: Inputs = Inputs::default();
+    input.set(
+        GTK_SETTINGS,
+        Some("[Settings]\ngtk-font-name=Noto Sans,  10\n".into()),
+    );
     assert_eq!(absent.resolve(&input, "monospace").0.fonts.base, 13);
-    input[THEME_SHELL] = Some("[font]\nbase-size=16\n".into());
+    input.set(THEME_SHELL, Some("[font]\nbase-size=16\n".into()));
     assert_eq!(absent.resolve(&input, "monospace").0.fonts.base, 16);
     // Either shell.toml keeps GTK out, even when the shell.toml has no size.
-    input[THEME_SHELL] = None;
-    input[USER_SHELL] = Some(String::new());
+    input.set(THEME_SHELL, None);
+    input.set(USER_SHELL, Some(String::new()));
     assert_eq!(absent.resolve(&input, "monospace").0.fonts.base, 12);
 }
 

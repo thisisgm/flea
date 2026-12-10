@@ -228,14 +228,14 @@ impl Render for Shell {
             .with_filter(host.filter.shown.clone())
             .with_search_feedback(
                 (host.search.owner.session.stamps.first_rows_at == 0
-                    && host.search.rows_generation == host.pane.swap.session.generation)
-                    .then(|| super::search::Draw {
-                        side,
-                        generation: host.search.rows_generation,
-                        listing: host.pane.held.listing,
-                        clock: host.pane.clock.clone(),
-                        shell: cx.entity().downgrade(),
-                    }),
+                    && host.search.rows_generation == host.pane.swap.session.generation())
+                .then(|| super::search::Draw {
+                    side,
+                    generation: host.search.rows_generation,
+                    listing: host.pane.held.listing,
+                    clock: host.pane.clock.clone(),
+                    shell: cx.entity().downgrade(),
+                }),
             );
             let contents_scroll = host.input.drawn(host.pane.scroll_y);
             let blocks = Shell::contents_element(

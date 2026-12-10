@@ -12,7 +12,8 @@ fn listing(cx: &mut TestAppContext, handle: Handle, stamp: usize, names: &[&str]
             .pane
             .swap
             .session
-            .generation
+            .generation()
+            .raw() as usize
     });
     let count = edit(cx, handle, |shell, _, _| {
         shell.panes[0].as_ref().unwrap().pane.first_count()
@@ -107,7 +108,7 @@ fn searchkeep_replacement_remaps_off_window_marks_and_cursor_offset(cx: &mut Tes
     let (gen, offset) = edit(cx, handle, |shell, _, _| {
         let pane = &shell.panes[0].as_ref().unwrap().pane;
         (
-            pane.swap.session.generation,
+            pane.swap.session.generation().raw() as usize,
             pane.cursor as f32 * pane.row_height() - pane.scroll_y,
         )
     });
@@ -143,7 +144,8 @@ fn searchkeep_repeated_replacements_do_not_overwrite_the_source(cx: &mut TestApp
             .pane
             .swap
             .session
-            .generation
+            .generation()
+            .raw() as usize
     });
     listing(cx, handle, 12, &["other.txt"]);
     listing(cx, handle, 13, &["b/same.txt"]);
@@ -171,7 +173,8 @@ fn searchkeep_unappliable_answer_settles_the_pending_restoration(cx: &mut TestAp
             .pane
             .swap
             .session
-            .generation
+            .generation()
+            .raw() as usize
     });
     listing(cx, handle, 12, &["new.txt"]);
     assert_eq!(pending(cx, handle), (true, true, vec![]));
@@ -198,7 +201,8 @@ fn searchkeep_stale_generation_and_other_pane_cannot_restore_marks(cx: &mut Test
             .pane
             .swap
             .session
-            .generation
+            .generation()
+            .raw() as usize
     });
     listing(cx, handle, 12, &["new.txt"]);
     remapped(cx, handle, 11, 12, gen + 1);
@@ -250,7 +254,7 @@ fn searchkeep_metadata_reply_keeps_marks_and_operation_reread_keeps_query(cx: &m
             .step(0, crate::window::navigate::Step::Reread, window, cx)
             .unwrap();
         let host = shell.panes[0].as_ref().unwrap();
-        assert!(!host.pane.swap.session.leaving);
+        assert!(!host.pane.swap.session.leaving());
         assert_eq!(host.search.owner.session.query, "txt");
     });
 }
@@ -266,7 +270,8 @@ fn searchkeep_scope_pane_and_dead_backend_discard_pending_restoration(cx: &mut T
                 .pane
                 .swap
                 .session
-                .generation
+                .generation()
+                .raw() as usize
         });
         listing(cx, handle, 12, &["new.txt"]);
         edit(cx, handle, |shell, window, cx| match cause {

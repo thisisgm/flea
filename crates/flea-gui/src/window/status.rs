@@ -255,7 +255,7 @@ impl Shell {
         if self.panes[self.focus_side].as_ref().is_some_and(|host| {
             host.filter.owner.up()
                 || host.pane.state.search
-                || host.pane.swap.session.open
+                || host.pane.swap.session.open()
                 || !host.pane.state.query.is_empty()
         }) {
             return false;

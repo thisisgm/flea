@@ -17,9 +17,8 @@ fn omarchy_excludes_desktop_stats_reads_watches_and_portal_start() {
     fixture.write(&sources.inputs[OMARCHY_COLOURS], palette);
     assert!(sources.portal_path().is_none());
     assert!(sources.stamps()[GTK_CSS..].iter().all(Option::is_none));
-    assert!(sources.read(|_, _, _| unreachable!()).unwrap()[GTK_CSS..]
-        .iter()
-        .all(Option::is_none));
+    let optional = sources.read_optional(|_, _, _| unreachable!());
+    assert_eq!(optional.inputs, OptionalInputs::default());
     assert!(sources.read_for_launch().1.is_empty());
     assert!(sources
         .dirs()
@@ -106,11 +105,11 @@ fn glass_p1_uses_the_custom_desktop_colors() {
         fixture.path().join("state"),
     );
     let mut input: Inputs = Default::default();
-    input[USER_COLORS] = Some(
+    input.set(USER_COLORS, Some(
         "background='#eff1f5'\ndark_background='#e3e4e8'\nforeground='#4c4f69'\naccent='#1e66f5'"
             .into(),
-    );
-    input[GLASSY] = Some(String::new());
+    ));
+    input.set(GLASSY, Some(String::new()));
     let user = desktop_theme::resolve(None, false, &sources.desktop(&input), None);
     let (snapshot, _) = sources.resolve(&input, "monospace");
     assert_eq!(

@@ -40,7 +40,37 @@ const KDE_GLOBALS: usize = 12;
 const GTK3_CSS: usize = 13;
 const GTK3_COLORS: usize = 14;
 const GTK3_SETTINGS: usize = 15;
-pub(super) type Inputs = [Option<String>; INPUT_COUNT];
+pub(super) const REQUIRED_COUNT: usize = GTK_CSS;
+const OPTIONAL_COUNT: usize = INPUT_COUNT - REQUIRED_COUNT;
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(super) struct RequiredInputs([Option<String>; REQUIRED_COUNT]);
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(super) struct OptionalInputs([Option<String>; OPTIONAL_COUNT]);
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(super) struct Inputs {
+    pub required: RequiredInputs,
+    pub optional: OptionalInputs,
+}
+
+impl OptionalInputs {
+    fn get(&self, at: usize) -> &Option<String> {
+        &self.0[at - REQUIRED_COUNT]
+    }
+}
+
+pub(super) struct OptionalOutcome {
+    pub inputs: OptionalInputs,
+    pub had_failure: bool,
+}
+
+#[derive(Debug)]
+pub(super) struct RequiredFailure {
+    pub at: usize,
+    pub error: io::Error,
+}
 /// The most bytes one input may hold; a larger file is refused, never cut.
 pub(super) const INPUT_CAP: usize = 65536;
 pub(super) type Stamp = Option<(u64, u64, u64, i64, i64, i64, i64, u32)>;
@@ -134,7 +164,7 @@ impl Sources {
     }
 
     pub(super) fn desktop<'a>(&self, input: &'a Inputs) -> Desktop<'a> {
-        let text = |at: usize| input[at].as_deref().unwrap_or("");
+        let text = |at: usize| input.optional.get(at).as_deref().unwrap_or("");
         Desktop {
             user: text(USER_COLORS),
             kde: text(KDE_GLOBALS),
@@ -165,25 +195,26 @@ impl Sources {
         probe: impl FnOnce() -> std::process::Command,
         deadline: std::time::Duration,
     ) -> (Snapshot, Option<io::Error>) {
-        let text = |at: usize| input[at].as_deref().unwrap_or("");
+        let required = &input.required.0;
+        let text = |at: usize| required[at].as_deref().unwrap_or("");
         let omarchy = self.omarchy_dir();
         let palette = desktop_theme::resolve(
-            input[OMARCHY_COLOURS].as_deref(),
+            required[OMARCHY_COLOURS].as_deref(),
             omarchy,
             &self.desktop(input),
             portal,
         );
         let (mut theme, parsed) =
-            Theme::from_desktop_palette(&palette, omarchy || input[OMARCHY_COLOURS].is_some());
+            Theme::from_desktop_palette(&palette, omarchy || required[OMARCHY_COLOURS].is_some());
         theme.glass = crate::window::glass::Inputs::resolve(
             &palette.text,
             text(THEME_SHELL),
             text(USER_SHELL),
-            input[OPAQUE].is_some(),
-            input[GLASSY].is_some(),
+            required[OPAQUE].is_some(),
+            required[GLASSY].is_some(),
         );
         let (family, failure) = match super::face_cache::family_within(
-            &input[FONTCONFIG],
+            &required[FONTCONFIG],
             &self.cache,
             probe,
             deadline,
@@ -192,13 +223,14 @@ impl Sources {
             Err(error) => (fallback.to_owned(), Some(error)),
         };
         let desktop_font;
-        let shell = if input[THEME_SHELL].is_none() && input[USER_SHELL].is_none() {
+        let shell = if required[THEME_SHELL].is_none() && required[USER_SHELL].is_none() {
             desktop_font = if omarchy {
                 String::new()
             } else {
                 [GTK_SETTINGS, GTK3_SETTINGS]
                     .into_iter()
-                    .map(|at| flea::desktop_font::shell_text(text(at)))
+                    .filter_map(|at| input.optional.get(at).as_deref())
+                    .map(flea::desktop_font::shell_text)
                     .find(|text| !text.is_empty())
                     .unwrap_or_default()
             };
