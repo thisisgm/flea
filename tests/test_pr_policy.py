@@ -73,7 +73,7 @@ class PolicyTests(unittest.TestCase):
                 fixture.checks[HEAD] = []
                 fixture.reviews = []
                 self.assertEqual(fixture.run(event), 0)
-                self.assert_closed(fixture, "Draft PR first")
+                self.assert_closed(fixture, "Keep PRs in Draft")
 
     def test_ready_with_each_requirement_missing(self):
         for change, reason in [

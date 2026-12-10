@@ -94,7 +94,7 @@ class SweepPolicyTests(unittest.TestCase):
         self.assertEqual(fixture.run(), 0)
         self.assertEqual(len(fixture.writes), 2, fixture.writes)
         comment, close = fixture.writes
-        self.assertIn("Draft PR first", comment[2]["body"])
+        self.assertIn("Keep PRs in Draft", comment[2]["body"])
         self.assertIn("Greptile 5/5", comment[2]["body"])
         self.assertEqual(close, ("PATCH", "/repos/owner/flea/pulls/4", {"state": "closed"}))
 
@@ -218,6 +218,43 @@ class SweepPolicyTests(unittest.TestCase):
                 self.assertEqual(fixture.run(), 0)
                 self.assertEqual(len(fixture.writes), 2, fixture.writes)
                 self.assertEqual(fixture.writes[1], ("PATCH", "/repos/owner/flea/pulls/4", {"state": "closed"}))
+
+    def test_sweep_defers_ready_pr_while_ci_is_in_progress_within_window(self):
+        ready_at = NOW - timedelta(minutes=30)
+        fixture = Fixture(draft=False, number=4)
+        fixture.timeline = [ready_event(ready_at)]
+        fixture.checks[HEAD] = [dict(check(at=NOW, sha=HEAD), status="in_progress", conclusion=None)]
+        fixture.workflows = [workflow_run(head_sha=HEAD, status="in_progress", conclusion=None)]
+        fixture.reviews = []
+        self.assertEqual(fixture.run(), 0)
+        self.assertEqual(fixture.writes, [])
+
+    def test_sweep_closes_ready_pr_when_pending_ci_exceeds_window_or_needs_approval(self):
+        for case, ready_at, status in (
+            ("expired_window", NOW - timedelta(hours=2), "in_progress"),
+            ("action_required", NOW - timedelta(minutes=30), "action_required"),
+        ):
+            with self.subTest(case=case):
+                fixture = Fixture(draft=False, number=4)
+                fixture.timeline = [ready_event(ready_at)]
+                fixture.checks[HEAD] = []
+                fixture.workflows = [workflow_run(head_sha=HEAD, status=status, conclusion=None)]
+                fixture.reviews = []
+                self.assertEqual(fixture.run(), 0)
+                self.assertEqual(len(fixture.writes), 2, fixture.writes)
+                self.assertEqual(fixture.writes[1], ("PATCH", "/repos/owner/flea/pulls/4", {"state": "closed"}))
+
+    def test_sweep_stamps_ready_pr_when_checks_finish_before_first_sweep(self):
+        ready_at = NOW - timedelta(minutes=40)
+        fixture = Fixture(draft=False, number=4)
+        fixture.timeline = [ready_event(ready_at)]
+        fixture.checks[HEAD] = [check(at=ready_at + timedelta(minutes=20))]
+        fixture.reviews = [review(at=ready_at + timedelta(minutes=25))]
+        self.assertEqual(fixture.run(), 0)
+        self.assertEqual(
+            fixture.writes,
+            [("POST", "/repos/owner/flea/issues/4/labels", {"labels": [READY_LABEL]})],
+        )
 
     def test_head_change_before_ready_label_fails_without_writing(self):
         fixture = Fixture(draft=False, number=4)

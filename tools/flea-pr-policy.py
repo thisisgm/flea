@@ -20,8 +20,11 @@ GREPTILE_SCORE = re.compile(
 )
 MAX_OPEN_PRS = 3
 DRAFT_HOURS = 24
+READY_PENDING_HOURS = 2
 READY_SWEEP_SINCE = datetime(2026, 12, 10, 0, 0, tzinfo=timezone.utc)
 READY_PASSED_LABEL = "policy:ready-passed"
+WORKFLOW_RUN_STATUSES = {"completed", "in_progress", "queued", "waiting", "requested", "pending", "action_required"}
+ACTIVE_RUN_STATUSES = {"in_progress", "queued", "waiting", "requested", "pending"}
 POLICY = "Policy notice under [CONTRIBUTING.md](https://github.com/thisisgm/flea/blob/main/CONTRIBUTING.md): "
 EXEMPT = {"OWNER", "MEMBER", "COLLABORATOR"}
 ASSOCIATIONS = EXEMPT | {"CONTRIBUTOR", "FIRST_TIMER", "FIRST_TIME_CONTRIBUTOR", "NONE", "MANNEQUIN"}
@@ -131,6 +134,21 @@ def unresolved_count(threads, ready_at=None):
     return count
 
 
+# Sample input: {"path":".github/workflows/ci.yml","event":"pull_request","head_sha":"...","status":"in_progress"}.
+def ci_in_progress(api, head):
+    query = urlencode({"head_sha": sha(head)})
+    for run in api.pages(f"/actions/workflows/ci.yml/runs?{query}", "workflow_runs"):
+        if typed(run["path"], str) == CI_WORKFLOW and typed(run["event"], str) in CI_EVENTS:
+            if sha(run["head_sha"]) != head:
+                continue
+            status = typed(run["status"], str)
+            if status not in WORKFLOW_RUN_STATUSES:
+                raise ValueError("invalid workflow run status")
+            if status in ACTIVE_RUN_STATUSES:
+                return True
+    return False
+
+
 def missing_requirements(api, pr, ready_at=None):
     pr_number = pr["number"]
     workflow_issue = workflow_safety_issue(api, pr)
@@ -145,7 +163,7 @@ def missing_requirements(api, pr, ready_at=None):
         missing.append("Greptile 5/5")
     if unresolved_count(threads, ready_at):
         missing.append("unresolved review threads")
-    return missing
+    return missing, workflow_issue is None
 
 
 def ci_workflow_reports(api, pr, heads, created):
@@ -295,7 +313,7 @@ def enforce_pr(api, pr, now):
         start = draft_clock(api, pr, deadline, force_pushes)
         if start is None or start > deadline:
             return
-        missing = missing_requirements(api, pr)
+        missing, _ = missing_requirements(api, pr)
         if missing:
             close(api, pr, f"{DRAFT_HOURS}-hour draft window expired. Outstanding: " + ", ".join(missing) + ".")
         return
@@ -305,13 +323,19 @@ def enforce_pr(api, pr, now):
     label_times = [at for at, name in labeled if name == READY_PASSED_LABEL]
     if labeled_now and label_times and max(label_times) >= ready_at:
         return
-    missing = missing_requirements(api, pr, max(ready_events) if ready_events else None)
+    missing, safe_workflow = missing_requirements(api, pr, max(ready_events) if ready_events else None)
     if not missing:
         stamp_ready_label(api, pr, labeled_now)
         return
+    if (
+        safe_workflow
+        and now - ready_at < timedelta(hours=READY_PENDING_HOURS)
+        and ci_in_progress(api, pr["head"]["sha"])
+    ):
+        return
     close(
         api, pr,
-        "Open as a Draft PR first and meet the review requirements before marking Ready. "
+        "Keep PRs in Draft until CI, review score, and review threads pass. "
         "Outstanding: " + ", ".join(missing) + ".",
     )
 
