@@ -318,25 +318,47 @@ class SweepPolicyTests(unittest.TestCase):
             pull(4, draft=True, created_at=(POST_CUTOFF + timedelta(hours=3)).isoformat()),
         ]
         pulls_list_calls = 0
-        timeline_calls = 0
         base_request = fixture.request
 
         def counting(path, method="GET", data=None):
-            nonlocal pulls_list_calls, timeline_calls
+            nonlocal pulls_list_calls
             if method == "GET" and path.startswith("/repos/owner/flea/pulls?state=open"):
                 pulls_list_calls += 1
-            if path == "/graphql" and "timelineItems(" in data["query"]:
-                timeline_calls += 1
             return base_request(path, method, data)
 
         fixture.request = counting
         self.assertEqual(fixture.run(), 0)
         self.assertEqual(pulls_list_calls, 1)
-        # 4 PRs for #1 cap check + 4 enforce_pr timeline reads = 8 (no O(N^2) cap re-reads).
-        self.assertLessEqual(timeline_calls, 8)
         self.assertEqual(len(fixture.writes), 2, fixture.writes)
         self.assertEqual(fixture.writes[1], ("PATCH", "/repos/owner/flea/pulls/1", {"state": "closed"}))
         self.assertEqual([p["number"] for p in fixture.open if p["state"] == "open"], [2, 3, 4])
+
+    def test_sweep_drops_sibling_closed_mid_sweep_before_cap_check(self):
+        fixture = Fixture(draft=True, number=4)
+        sibling = pull(2, draft=True, created_at=(POST_CUTOFF + timedelta(hours=1)).isoformat())
+        fixture.open = [
+            pull(1, draft=True, created_at=POST_CUTOFF.isoformat()),
+            sibling,
+            pull(3, draft=True, created_at=(POST_CUTOFF + timedelta(hours=2)).isoformat()),
+            fixture.pr,
+        ]
+        sibling_timelines = 0
+        base_request = fixture.request
+
+        def close_sibling_after_turn(path, method="GET", data=None):
+            nonlocal sibling_timelines
+            if sibling_timelines == 2 and method == "GET" and path == "/repos/owner/flea/pulls/3":
+                sibling["state"] = "closed"
+            response = base_request(path, method, data)
+            if path == "/graphql" and "timelineItems(" in data["query"] and data["variables"]["number"] == 2:
+                sibling_timelines += 1
+            return response
+
+        fixture.request = close_sibling_after_turn
+        self.assertEqual(fixture.run(), 0)
+        self.assertEqual(sibling_timelines, 2)
+        self.assertEqual(fixture.writes, [])
+        self.assertEqual([p["number"] for p in fixture.open if p["state"] == "open"], [1, 3, 4])
 
     def test_sweep_caches_cap_timelines_across_excess_author_prs(self):
         fixture = Fixture(draft=True, number=4)

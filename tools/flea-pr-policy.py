@@ -272,25 +272,19 @@ def close(api, pr, reason):
     print(f"Closed PR #{pr_number} under CONTRIBUTING.md")
 
 
-def cap_excess_numbers(api, pr, open_prs=None, opened_cache=None):
+def cap_excess_numbers(api, pr, open_prs, opened_cache):
     handle = author(pr)
-    pulls = api.pages("/pulls?state=open") if open_prs is None else list(open_prs.values())
-    same_author = [p for p in pulls if author(p) == handle]
+    same_author = [p for p in open_prs.values() if author(p) == handle]
     if len(same_author) <= MAX_OPEN_PRS:
         return set()
     active = []
     for item in same_author:
         num = number(item["number"])
-        if opened_cache is not None and num in opened_cache:
-            active.append((opened_cache[num], num))
-            continue
-        live = item if open_prs is None or num == pr["number"] else api.pull(num)
+        live = pr if num == pr["number"] else api.pull(num)
         if live["state"] != "open" or author(live) != handle:
-            if open_prs is not None:
-                open_prs.pop(num, None)
+            open_prs.pop(num, None)
             continue
-        if open_prs is not None:
-            open_prs[num] = live
+        open_prs[num] = live
         active.append((last_opened_at(api, live, opened_cache), num))
     if len(active) <= MAX_OPEN_PRS:
         return set()
@@ -298,7 +292,7 @@ def cap_excess_numbers(api, pr, open_prs=None, opened_cache=None):
     return {num for _, num in active[MAX_OPEN_PRS:]}
 
 
-def enforce_pr(api, pr, now, open_prs=None, opened_cache=None):
+def enforce_pr(api, pr, now, open_prs, opened_cache):
     if pr["number"] in cap_excess_numbers(api, pr, open_prs, opened_cache):
         close(api, pr, (
             f"{MAX_OPEN_PRS} open PRs per person. "
