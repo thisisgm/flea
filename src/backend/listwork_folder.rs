@@ -108,8 +108,7 @@ impl Stamp {
             | IN_MOVED_TO
             | IN_MOVE_SELF
             | IN_ONLYDIR;
-        // SAFETY: events owns the open inotify fd, and path is a live NUL-terminated C string for
-        // the duration of the call. The mask contains only Linux inotify bitflags.
+        // SAFETY: events owns the open fd and path is a NUL-terminated C string alive for the call.
         if unsafe { inotify_add_watch(events.as_raw_fd(), path.as_ptr(), mask) } < 0 {
             return None;
         }
