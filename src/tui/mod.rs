@@ -130,7 +130,7 @@ pub fn run(path: Option<&str>, select: Option<&str>, options: &cwd::Options) -> 
     // Before any thread starts: a picture job's thread would otherwise open an arena that keeps a few hundred KB.
     crate::heap::one_arena();
     let result = (|| -> io::Result<i32> {
-        // SAFETY: the locale string is NUL-terminated and no threads have started.
+        // SAFETY: NUL-terminated and no threads yet; category 0 is LC_CTYPE, so wcwidth follows the terminal locale and numeric formatting stays unchanged.
         unsafe {
             setlocale(0, c"".as_ptr());
         }
