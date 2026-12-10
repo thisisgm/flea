@@ -117,6 +117,7 @@ pub(super) struct RecordPath {
     pub(super) shown: PathBuf,
 }
 
+// Sample input: papercraft/com.thisisgm.flea.svg.tpl e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
 pub(super) fn read_record(record: &RecordPath) -> Result<Option<BTreeMap<String, String>>, String> {
     let shown = &record.shown;
     let invalid = |reason| format!("icons: {} {reason}", shown.display());
@@ -184,7 +185,7 @@ pub(super) fn store_record(
         .create_new(true)
         .mode(FILE_MODE)
         .open(&staged)
-        .map_err(|e| icon_err(shown, "created", &e))?
+        .map_err(|e| icon_err(shown, "written", &e))?
         .write_all(text.as_bytes())
         .map_err(|e| icon_err(shown, "written", &e))?;
     let result = if exists {
