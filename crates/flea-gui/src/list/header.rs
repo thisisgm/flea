@@ -349,11 +349,17 @@ pub(crate) fn element_height(face: &super::Typeface) -> f32 {
 
 pub struct HeaderElement {
     state: Rc<RefCell<ListState>>,
+    owner: Option<crate::accessibility::PaneOwner>,
 }
 
 impl HeaderElement {
     pub fn new(state: Rc<RefCell<ListState>>) -> Self {
-        Self { state }
+        Self { state, owner: None }
+    }
+
+    pub(crate) fn with_accessibility(mut self, owner: crate::accessibility::PaneOwner) -> Self {
+        self.owner = Some(owner);
+        self
     }
 }
 
@@ -376,3 +382,6 @@ impl IntoElement for HeaderElement {
 
 #[path = "header_element.rs"]
 mod element;
+
+#[path = "header_accessibility.rs"]
+mod accessibility;

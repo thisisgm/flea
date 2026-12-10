@@ -12,9 +12,15 @@ fn record_trim(session: &Session) -> mpsc::Receiver<bool> {
     let dropped = Arc::downgrade(&sentinel);
     // This sentinel drops after the index's slabs and before its trim guard.
     session.index.lock().unwrap().drop_probe = Some(sentinel);
+    let history = session.history.drop_probe.as_ref().map(Arc::downgrade);
     let (tx, rx) = mpsc::channel();
     *session.probes.close_trim.lock().unwrap() = Some(Box::new(move || {
-        let _ = tx.send(dropped.upgrade().is_none());
+        let _ = tx.send(
+            dropped.upgrade().is_none()
+                && history
+                    .as_ref()
+                    .is_none_or(|probe| probe.upgrade().is_none()),
+        );
     }));
     rx
 }
@@ -109,8 +115,12 @@ fn search_close_trims_after_a_settled_session_drops_the_index() {
     fixture.isolated_file("root.txt", "");
     let root = fixture.path().to_str().unwrap();
     let (events, rx) = events::channel();
-    let session = Session::open_async(root, root, false, events.clone());
+    let mut session = Session::open_async(root, root, false, events.clone());
     wait_walk_landed(&rx, &session, DEADLINE, |_| false);
+    session.query(1, "ro", 1).unwrap();
+    session.query(2, "roo", 1).unwrap();
+    assert!(!session.history.is_empty());
+    session.history.drop_probe = Some(Arc::new(()));
     assert!(session.indexed() > 0);
     let trims = record_trim(&session);
     close(session, events);

@@ -31,33 +31,9 @@ pub(super) struct WalkScores {
     hits: Vec<(i32, u32)>,
 }
 
-#[derive(Default)]
-pub(super) struct CloseTrim {
-    pub(super) requested: Option<Arc<AtomicBool>>,
-    #[cfg(test)]
-    pub(super) probes: Option<Arc<WalkProbes>>,
-}
-
-impl Drop for CloseTrim {
-    fn drop(&mut self) {
-        if !self
-            .requested
-            .as_ref()
-            .is_some_and(|requested| requested.load(Ordering::Acquire))
-        {
-            return;
-        }
-        #[cfg(test)]
-        if let Some(probes) = self.probes.clone() {
-            flea::heap::with_give_back_probe(
-                move || probes.observe_close_trim(),
-                flea::heap::give_back,
-            );
-            return;
-        }
-        flea::heap::give_back();
-    }
-}
+#[path = "searchclose_trim.rs"]
+mod close_trim;
+pub(super) use close_trim::CloseTrim;
 
 // The wire lines live in searchreq.rs and the walk thread that fills the index in searchwalk.rs.
 
@@ -86,6 +62,7 @@ pub(crate) struct Session {
     pub(crate) last_matches: Vec<u32>,
     // False when last_matches left out typo rows no answer could show, so a narrowed answer that needs typos rescores the index.
     pub(crate) last_typos: bool,
+    pub(super) history: answer::History,
     pub(crate) score_scratch: searchindex::QueryScratch,
     // Matches past the head, ranked on scroll; a patch drops them because it moves row ids.
     pub(crate) pending_rest: Option<Rest>,
@@ -305,6 +282,7 @@ impl Session {
     pub(crate) fn clear_matches(&mut self) {
         self.last_query.clear();
         self.last_matches = Vec::new();
+        self.history = Default::default();
         self.scored_len = 0;
         self.walk_scores = None;
     }

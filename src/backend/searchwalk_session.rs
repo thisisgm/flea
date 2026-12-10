@@ -111,6 +111,7 @@ impl Session {
             cancel_pending: false,
             last_matches: Vec::new(),
             last_typos: true,
+            history: Default::default(),
             score_scratch: crate::backend::searchindex::QueryScratch::default(),
             pending_rest: None,
             pending_patches: Default::default(),

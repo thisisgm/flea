@@ -1,6 +1,7 @@
-//! The pieces of a Settings label its room keeps whole, so a word never breaks where the room could have held it.
+//! The wrap pieces of a Settings label its room keeps whole, matching GPUI line breaks so no piece splits inside itself.
 use super::{geometry::LABEL_LINES, view::SettingsView};
 use gpui::{px, Font, FontWeight, TextRun, Window};
+use unicode_segmentation::UnicodeSegmentation;
 
 impl SettingsView {
     /// Values and captions yield enough room for the complete label within the existing two-line row.
@@ -49,36 +50,88 @@ impl SettingsView {
     }
 }
 
-// The marks GPUI's is_word_char keeps inside a word; any other mark is a place its wrap may break before.
-const WORD_MARKS: &str =
-    "-_.'$%@#^~,=:;!)]}\"\u{2019}\u{2018}\u{201d}\u{bb}\u{2026}\u{22ef}\u{2011}\u{202f}";
-
-/// The label's words between plain spaces, cut where GPUI's wrap may break inside one, as opens_piece lists.
+/// Settings label pieces, following GPUI's UAX #14 breaks for the scripts and marks in the catalogs.
 pub(super) fn unbroken(label: &str) -> Vec<&str> {
+    let mut start = 0;
+    let mut previous = ' ';
+    let mut before_previous = ' ';
     let mut pieces = Vec::new();
-    let mut start = None;
-    for (at, letter) in label.char_indices() {
+    for (at, grapheme) in label.grapheme_indices(true) {
+        let letter = grapheme.chars().next().expect("nonempty grapheme");
         if letter == ' ' {
-            pieces.extend(start.take().map(|from| &label[from..at]));
-        } else if start.is_none() || opens_piece(letter) {
-            pieces.extend(start.map(|from| &label[from..at]));
-            start = Some(at);
+            continue;
         }
+        let separated = label[..at].ends_with(' ');
+        if at > start && breaks_between(before_previous, previous, letter, separated) {
+            pieces.extend(piece(&label[start..at]));
+            start = at;
+        }
+        before_previous = previous;
+        previous = letter;
     }
-    pieces.extend(start.map(|from| &label[from..]));
+    pieces.extend(piece(&label[start..]));
     pieces
 }
 
-/// Han, kana, CJK and fullwidth forms, or an ASCII, Latin-1 or general punctuation mark or space GPUI breaks before.
-fn opens_piece(letter: char) -> bool {
+fn piece(text: &str) -> Option<&str> {
+    // Bidi isolate controls at a piece's edges carry direction but take no label room.
+    let text = text.trim_matches(|letter| matches!(letter, ' ' | '\u{2066}'..='\u{2069}'));
+    (!text.is_empty()).then_some(text)
+}
+
+// Opening punctuation stays with the next glyph and closing marks with the preceding glyph.
+const OPEN: &str =
+    "([{\u{a1}\u{bf}\u{201e}\u{3008}\u{300a}\u{300c}\u{300e}\u{3010}\u{ff08}\u{ff3b}\u{ff5b}";
+const CLOSE: &str = ")]}!?.,:;/\u{3001}\u{3002}\u{3009}\u{300b}\u{300d}\u{300f}\u{3011}\u{ff01}\u{ff09}\u{ff0c}\u{ff0e}\u{ff1f}\u{ff3d}\u{ff5d}";
+const QUOTE: &str = "\"'\u{ab}\u{bb}\u{2018}\u{2019}\u{201c}\u{201d}";
+const GLUE: &str = "\u{a0}\u{2011}\u{202f}\u{2060}\u{feff}";
+
+fn breaks_between(before_left: char, left: char, right: char, separated: bool) -> bool {
+    if OPEN.contains(left) || CLOSE.contains(right) {
+        return false;
+    }
+    if separated {
+        return !(QUOTE.contains(left) && OPEN.contains(right));
+    }
+    if GLUE.contains(left) || GLUE.contains(right) || QUOTE.contains(left) || QUOTE.contains(right)
+    {
+        return false;
+    }
+    if matches!(right, '\u{2026}' | '\u{22ef}') {
+        return false;
+    }
+    if matches!(left, '\u{2026}' | '\u{22ef}' | '\u{200b}') {
+        return true;
+    }
+    if matches!(left, '/' | '-' | '|' | '\u{ad}' | '\u{2010}'..='\u{2013}') {
+        // Keep numeric expressions and GPUI's Hebrew hyphen rule intact.
+        return !right.is_ascii_digit() && !matches!(before_left, '\u{0590}'..='\u{05ff}');
+    }
+    if matches!(right, '-' | '|' | '\u{ad}' | '\u{2010}'..='\u{2013}') || nonstarter(right) {
+        return false;
+    }
+    east_asian(left) || east_asian(right) || (hangul(left) != hangul(right))
+}
+
+fn nonstarter(letter: char) -> bool {
     matches!(
         letter,
-        '\u{3000}'..='\u{30FF}'
-            | '\u{3400}'..='\u{4DBF}'
-            | '\u{4E00}'..='\u{9FFF}'
-            | '\u{F900}'..='\u{FAFF}'
-            | '\u{FF00}'..='\u{FFEF}'
-    ) || ((letter.is_ascii_punctuation()
-        || matches!(letter, '\u{A1}'..='\u{BF}' | '\u{2000}'..='\u{205E}'))
-        && !WORD_MARKS.contains(letter))
+        '\u{3005}' | '\u{301c}' | '\u{30a0}' | '\u{30fb}' | '\u{30fc}' | '\u{ff1a}' | '\u{ff1b}'
+    ) || "\u{3041}\u{3043}\u{3045}\u{3047}\u{3049}\u{3063}\u{3083}\u{3085}\u{3087}\u{308e}\u{30a1}\u{30a3}\u{30a5}\u{30a7}\u{30a9}\u{30c3}\u{30e3}\u{30e5}\u{30e7}\u{30ee}\u{30f5}\u{30f6}".contains(letter)
+}
+
+fn east_asian(letter: char) -> bool {
+    matches!(
+        letter,
+        '\u{3000}'..='\u{30ff}' | '\u{31f0}'..='\u{31ff}' | '\u{3400}'..='\u{4dbf}'
+            | '\u{4e00}'..='\u{9fff}' | '\u{f900}'..='\u{faff}' | '\u{ff10}'..='\u{ff19}'
+            | '\u{ff1a}' | '\u{ff1b}' | '\u{ff0c}' | '\u{ff21}'..='\u{ff3a}' | '\u{ff41}'..='\u{ff5a}' | '\u{20000}'..='\u{323af}'
+    )
+}
+
+fn hangul(letter: char) -> bool {
+    matches!(
+        letter,
+        '\u{1100}'..='\u{11ff}' | '\u{a960}'..='\u{a97f}' | '\u{ac00}'..='\u{d7ff}'
+    )
 }

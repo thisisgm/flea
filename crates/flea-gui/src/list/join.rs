@@ -18,7 +18,7 @@ use std::rc::Rc;
 mod frame;
 
 impl Shell {
-    fn list_header_visible(&self, side: usize) -> bool {
+    pub(crate) fn list_header_visible(&self, side: usize) -> bool {
         self.slots.covers[side].is_none()
             && matches!(self.shown_view(), View::List | View::Dual)
             && (side == 0 || self.view == View::Dual)
@@ -67,7 +67,10 @@ impl Shell {
                         shell.header_menu_open(side, event, window, cx);
                     }),
                 )
-                .child(HeaderElement::new(Rc::clone(&host.list)))
+                .child(
+                    HeaderElement::new(Rc::clone(&host.list))
+                        .with_accessibility(crate::accessibility::PaneOwner::new(side, cx)),
+                )
                 .child(header::probe_element(side, Rc::clone(&host.list)))
                 .into_any_element(),
             Metrics::for_typeface(&host.list.borrow().typeface).header,

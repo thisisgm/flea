@@ -1,3 +1,4 @@
+mod accessibility;
 pub mod backend;
 mod bench_thumbs;
 mod capture;
