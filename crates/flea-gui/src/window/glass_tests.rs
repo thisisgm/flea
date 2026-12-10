@@ -7,6 +7,8 @@ mod material_startup_controls;
 mod paint_pass_controls;
 #[path = "glass/producer_controls.rs"]
 mod producer_controls;
+#[path = "glass/row_paint_controls.rs"]
+pub(super) mod row_paint_controls;
 #[path = "glass/visual_alpha_controls.rs"]
 mod visual_alpha_controls;
 use super::startup::View;

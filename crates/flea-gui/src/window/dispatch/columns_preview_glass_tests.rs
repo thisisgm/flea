@@ -41,6 +41,7 @@ foreground = "#4c4f69"
 
     let glass_muted = theme.glass.chrome_inks.expect("glass roles")[2];
     assert_ne!(theme.muted, glass_muted);
+    assert_ne!(hidden_name_ink(glass_muted, theme.background), glass_ink);
     for (appearance, expected, ordinary) in [
         (
             WindowBackgroundAppearance::Transparent,
@@ -57,6 +58,95 @@ foreground = "#4c4f69"
         assert_eq!(
             (name, entries.as_slice()),
             (Some(expected), [expected, ordinary].as_slice())
+        );
+    }
+}
+
+#[gpui::test]
+fn glass_p1_columns_document_paints_lifted_syntax(cx: &mut TestAppContext) {
+    use crate::window::selection_preview::{docs::Doc, Mounted};
+    use flea::{
+        jsondoc::Json,
+        theme::{Material, Theme as Core},
+    };
+    use WindowBackgroundAppearance::{Opaque, Transparent};
+
+    let (shell, cx) = host::open(cx, "/files");
+    let colors =
+        "background='#2e3440'\ndark_background='#222730'\nforeground='#d8dee9'\nmagenta='#506175'";
+    let theme = Theme {
+        glass: glass::Inputs::resolve(colors, "", "", false, true),
+        ..Theme::from_text(colors)
+    };
+    let material = Material::from_colors(
+        &Core::resolve(colors, "", "", None, "monospace").colors,
+        true,
+    );
+    let syntax = theme.code_inks[4];
+    let raw = crate::ipc::rows::colour(syntax);
+    let lifted = material
+        .lift_over_washes(
+            crate::palette::color(syntax),
+            theme.glass.wanted_alpha,
+            glass::TEXT_CONTRAST,
+            &[],
+        )
+        .hex();
+    assert_ne!(lifted, raw);
+    cx.update(|window, cx| {
+        cx.set_global(theme);
+        glass::mount(window, Transparent, cx);
+    });
+
+    let row = host::file("main.rs", "text-x-rust", "Rust source code", 0o100644);
+    super::super::test_shell::land(&shell, cx, "/files", vec![row], 1);
+    let lines = host::local(&shell, cx, "/files");
+    let code = host::ask(&lines, "code");
+    host::meta(&shell, cx, &lines, r#","lines":1"#);
+    host::answer(
+        &shell,
+        cx,
+        &format!(
+            r#"{{"t":"code","token":{},"slot":"column","state":"styled","first":{},"total":1,"lines":[[5,"fn"]]}}"#,
+            host::field(code, "token"),
+            host::field(code, "first")
+        ),
+    );
+    host::pump(cx);
+
+    for (appearance, expected) in [
+        (Transparent, &lifted),
+        (Opaque, &raw),
+        (Transparent, &lifted),
+    ] {
+        cx.update(|window, cx| {
+            glass::mount(window, appearance, cx);
+            window.refresh();
+            window.draw(cx).clear(cx);
+        });
+        let capture = shell.read_with(cx, |shell, cx| {
+            let preview = shell
+                .selection_preview(0)
+                .expect("selection preview")
+                .read(cx);
+            match &preview
+                .drawn
+                .as_ref()
+                .expect("document frame drawn")
+                .mounted
+            {
+                Mounted::Doc(Doc::Code(code)) => code.read(cx).language_capture(),
+                _ => panic!("the preview paints code"),
+            }
+        });
+        assert_eq!(
+            capture.get("bodies"),
+            Some(&Json::Arr(vec![Json::Str("fn".into())]))
+        );
+        assert_eq!(
+            capture.get("colors"),
+            Some(&Json::Arr(vec![Json::Str(expected.clone())])),
+            "{appearance:?}"
         );
     }
 }

@@ -1,6 +1,7 @@
+use crate::window::glass::{Inputs, MARKED_WASH, TEXT_CONTRAST};
 use flea::{
     jsondoc::{self, Json},
-    theme::{ratio, Material, Theme as Core},
+    theme::{ratio, Material, Theme as Core, INK_HIERARCHY_CONTRAST},
 };
 
 fn palettes() -> Json {
@@ -14,14 +15,12 @@ fn palettes() -> Json {
 fn glass_p1_row_contrast_and_hierarchy() {
     let palettes = palettes();
     let themes = palettes.get("palettes").expect("palette set");
-    let before = std::env::var_os("FLEA_GLASS_P1_REPORT_BASE").is_some();
-    let marked = if before { 0.35 } else { 0.12 };
     let mut contrast = Vec::new();
     let mut hierarchy = Vec::new();
     for (name, text) in themes.as_object().expect("named palettes") {
         let text = text.as_str().expect("palette text");
         let parts = Core::resolve(text, "", "", None, "monospace").colors;
-        let glass = super::super::glass::Inputs::resolve(text, "", "", false, true);
+        let glass = Inputs::resolve(text, "", "", false, true);
         let backdrops = Material::from_colors(&parts, true).backdrops();
         assert_eq!(backdrops.map(|color| color.hex()), ["#bfbfbf", "#000000"]);
         let inks = glass.chrome_inks.expect("automatic glass recipe");
@@ -29,13 +28,14 @@ fn glass_p1_row_contrast_and_hierarchy() {
             [0, 2, 3].map(|at| crate::palette::color(inks[at]).quantized());
         let lighter = parts.foreground.luminance() > parts.background.luminance();
         let separated = [muted, metadata].into_iter().all(|quiet| {
-            (primary.luminance() > quiet.luminance()) == lighter && ratio(primary, quiet) >= 1.25
+            (primary.luminance() > quiet.luminance()) == lighter
+                && ratio(primary, quiet) >= INK_HIERARCHY_CONTRAST
         });
         let washes = [
             parts.foreground.alpha(0.),
             parts.accent.alpha(f64::from(crate::list::CURSOR_WASH)),
             parts.foreground.alpha(f64::from(crate::list::GREY_CURSOR)),
-            parts.foreground.alpha(marked),
+            parts.foreground.alpha(f64::from(MARKED_WASH)),
         ];
         let worst = washes.map(|wash| {
             let mut min = f64::INFINITY;
@@ -66,7 +66,7 @@ fn glass_p1_row_contrast_and_hierarchy() {
             metadata.hex(),
             separated
         );
-        if worst.into_iter().any(|value| value < 4.5) {
+        if worst.into_iter().any(|value| value < TEXT_CONTRAST) {
             contrast.push(name);
         }
         if !separated {
@@ -115,7 +115,9 @@ fn glass_p1_empty_hero_uses_the_listing_primary(cx: &mut gpui::TestAppContext) {
             .read_with(cx, |root, cx| {
                 let theme = *cx.global::<crate::palette::Theme>();
                 let expected = if appearance == gpui::WindowBackgroundAppearance::Transparent {
-                    theme.glass.chrome_inks.expect("glass inks")[0]
+                    let primary = theme.glass.chrome_inks.expect("glass inks")[0];
+                    assert_ne!(theme.foreground, primary);
+                    primary
                 } else {
                     theme.foreground
                 };

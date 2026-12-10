@@ -170,13 +170,22 @@ fn glass_p1_quick_look_lifts_an_unframed_title_only(cx: &mut gpui::TestAppContex
         glass: glass::Inputs::resolve(colors, "", "", false, true),
         ..Theme::from_text(colors)
     };
-    let primary = theme.glass.chrome_inks.expect("glass inks")[0];
+    let inks = theme.glass.chrome_inks.expect("glass inks");
+    let primary = inks[0];
+    let hidden = inks[glass::HIDDEN_NAME_SLOT];
+    let solid_hidden = crate::palette::hidden_name_ink(theme.muted, theme.surface);
+    let lifted_fallback = crate::palette::hidden_name_ink(inks[2], theme.surface);
     assert_ne!(theme.foreground, primary);
+    assert_ne!(hidden, solid_hidden);
+    assert_ne!(hidden, lifted_fallback);
     let handle = cx.add_window(|_, _| QuickLook::new(Arc::new(crate::test_catalogs::english())));
-    for (framed, appearance, expected) in [
-        (false, Appearance::Transparent, primary),
-        (true, Appearance::Transparent, theme.foreground),
-        (false, Appearance::Opaque, theme.foreground),
+    for (framed, dotfile, appearance, expected) in [
+        (false, false, Appearance::Transparent, primary),
+        (true, false, Appearance::Transparent, theme.foreground),
+        (false, false, Appearance::Opaque, theme.foreground),
+        (false, true, Appearance::Transparent, hidden),
+        (true, true, Appearance::Transparent, solid_hidden),
+        (false, true, Appearance::Opaque, solid_hidden),
     ] {
         let ink = handle
             .update(cx, |view, window, cx| {
@@ -184,7 +193,12 @@ fn glass_p1_quick_look_lifts_an_unframed_title_only(cx: &mut gpui::TestAppContex
 
                 glass::mount(window, appearance, cx);
                 view.set_look(Look::of_text(&window.text_style(), theme), cx);
-                let mut subject = text_subject("fixture.txt");
+                let mut subject = text_subject(if dotfile {
+                    ".fixture.txt"
+                } else {
+                    "fixture.txt"
+                });
+                subject.hidden = dotfile;
                 if !framed {
                     subject.body = Body::CannotShow {
                         sentence: "Cannot show".into(),
@@ -209,7 +223,7 @@ fn glass_p1_quick_look_lifts_an_unframed_title_only(cx: &mut gpui::TestAppContex
         assert_eq!(
             ink.borrow().title_ink,
             Some(expected),
-            "{framed} {appearance:?}"
+            "framed={framed} dotfile={dotfile} {appearance:?}"
         );
     }
 }

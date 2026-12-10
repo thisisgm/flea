@@ -18,7 +18,7 @@ impl GridElement {
         cx: &App,
     ) {
         let Some(layout) = state.layout.as_ref() else {
-            return;
+            panic!("prepaint laid the grid out");
         };
         let cut = drawn.clip.as_ref().is_some_and(|clip| clip.cut);
         let dim = if cut { CUT } else { 1. };
@@ -82,7 +82,7 @@ impl GridElement {
         window.with_content_mask(Some(ContentMask { bounds: caption }), |window| {
             for at in 0..tile.lines.len().min(drawn.lines) {
                 let Some(shaped) = caption_line(state, drawn, at) else {
-                    continue;
+                    panic!("prepared caption line");
                 };
                 let (run, centred) = (&shaped.run, shaped.centred);
                 let top = caption.origin.y + px(at as f32 * line);
@@ -112,6 +112,8 @@ impl GridElement {
             let top = caption.origin.y + px(line);
             let x = caption.origin.x + (caption.size.width - run.line().width) / 2.;
             let accent = crate::window::glass::producers::drop_caption(ink.accent, window, cx);
+            #[cfg(test)]
+            crate::window::glass::record_drop_caption(accent);
             let _ = window.paint_glyph_run(point(x, baseline(run, top, line, window)), run, accent);
         }
     }

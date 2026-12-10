@@ -240,6 +240,8 @@ impl ListElement {
                     list::git::paint(&state, &self.held, bounds, &theme, window);
                     // RowDropTarget.qml: the label is an accent caption at the row's right padding, in place of the hidden cells.
                     if let (Some((_, caption)), Some(line)) = (state.drawn.drop, &state.drop_line) {
+                        #[cfg(test)]
+                        crate::window::glass::record_drop_caption(palette.accent);
                         paint_line(
                             &line.run,
                             caption.origin.x,

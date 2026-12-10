@@ -1,5 +1,11 @@
 use super::{ratio, Color, ThemeColors};
 
+const GLASSY_MIN_ALPHA: u8 = 192;
+const OPAQUE_ALPHA: u8 = u8::MAX;
+
+/// Minimum contrast between the primary ink and each secondary ink.
+pub const INK_HIERARCHY_CONTRAST: f64 = 1.25;
+
 // Material.js's contrast envelope over white and black backdrops at Omarchy's blur brightness.
 #[derive(Clone, Copy, Debug)]
 pub struct Material {
@@ -117,7 +123,7 @@ impl Material {
         } else {
             ink.luminance() > primary.luminance()
         };
-        less && ratio(ink, primary) >= 1.25
+        less && ratio(ink, primary) >= INK_HIERARCHY_CONTRAST
     }
 
     fn primary_holds(
@@ -149,7 +155,7 @@ impl Material {
     }
 
     pub fn floor(&self, need: f64) -> u8 {
-        for a in 192..255 {
+        for a in GLASSY_MIN_ALPHA..OPAQUE_ALPHA {
             let (primary, muted, metadata) = self.inks(a, need);
             if self.primary_holds(primary, a, need, muted, metadata)
                 && self.worst(muted, a) >= need
@@ -158,7 +164,7 @@ impl Material {
                 return a;
             }
         }
-        255
+        OPAQUE_ALPHA
     }
 
     fn limiting_ground(&self, alpha: u8, washes: &[Color]) -> f64 {
@@ -227,7 +233,7 @@ impl Material {
     }
 
     pub fn floor_over_washes(&self, need: f64, washes: &[Color]) -> u8 {
-        for alpha in 192..255 {
+        for alpha in GLASSY_MIN_ALPHA..OPAQUE_ALPHA {
             let (primary, muted, metadata) = self.inks_over_washes(alpha, need, washes);
             let ground = self.limiting_ground(alpha, washes);
             if [primary, muted, metadata]
@@ -239,7 +245,7 @@ impl Material {
                 return alpha;
             }
         }
-        255
+        OPAQUE_ALPHA
     }
 
     // The caller chooses this path only when Glass.on && Glass.usesDefault.

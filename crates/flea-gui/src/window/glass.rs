@@ -12,8 +12,11 @@ pub(crate) mod producers;
 mod recipe;
 mod samples;
 
+#[cfg(test)]
+pub(crate) use super::glass_tests::row_paint_controls::record_drop_caption;
+
 // WCAG body text contrast ratio.
-const TEXT_CONTRAST: f64 = 4.5;
+pub(super) const TEXT_CONTRAST: f64 = 4.5;
 pub(crate) const MARKED_WASH: f32 = 0.12;
 const INK_COUNT: usize = 21;
 pub(crate) const HIDDEN_NAME_SLOT: usize = 12;

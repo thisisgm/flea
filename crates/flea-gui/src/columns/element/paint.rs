@@ -258,16 +258,19 @@ impl TrackElement {
                         },
                     );
                     if let Some(caption) = caption {
+                        let ink = crate::window::glass::producers::drop_caption(
+                            palette.accent,
+                            window,
+                            cx,
+                        );
+                        #[cfg(test)]
+                        crate::window::glass::record_drop_caption(ink);
                         paint_line(
                             caption,
                             bounds.right() - px(PAD_X) - caption.line().width,
                             top,
                             self.band,
-                            crate::window::glass::producers::drop_caption(
-                                palette.accent,
-                                window,
-                                cx,
-                            ),
+                            ink,
                             window,
                         );
                     }
