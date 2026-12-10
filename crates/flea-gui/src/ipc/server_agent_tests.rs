@@ -224,7 +224,7 @@ fn engaged_disconnect_is_delivered_after_full_events_queue_drains() {
     for _ in 0..CLIENT_LIMIT {
         fillers.try_send(Event::Quit).unwrap();
     }
-    assert_eq!(events.len(), 32);
+    assert_eq!(events.len(), CLIENT_LIMIT);
     assert!(events.is_full());
     drop(fillers);
     drop(socket);
