@@ -217,7 +217,13 @@ fn installed_portal() -> Option<PathBuf> {
     data_file(&format!("xdg-desktop-portal/portals/{}", PORTAL_FILE))
 }
 
-// Changes only key in [preferred], saving a route such as org.freedesktop.impl.portal.FileChooser=folio;gtk for undo.
+// portals.conf(5) is a key file, of which only one key in one group is Flea's:
+//   [preferred]
+//   default=hyprland;gtk
+//   # flea replaced: org.freedesktop.impl.portal.FileChooser=folio;gtk
+//   org.freedesktop.impl.portal.FileChooser=flea;gtk
+// Returns the file with `key=value` in [preferred], or None when it already says exactly that. A
+// default= line is never touched: it is what every other interface still resolves through.
 pub fn set_preferred(text: &str, key: &str, value: &str) -> Option<String> {
     let line = format!("{}={}\n", key, value);
     if !text.contains(GROUP) {
