@@ -13,6 +13,7 @@ class Environment:
     glob: bool = False
     items: frozenset = frozenset()
     lets: frozenset = frozenset()
+    local_types: dict = field(default_factory=dict)
 
 
 @dataclass
@@ -175,7 +176,7 @@ def imported(table, types, key, path):
 
 
 # Sample input: tokens of a whole Rust file, or of one function body with its parent aliases.
-def environments(ts, aliases=None):
+def environments(ts, aliases=None, *, local_types=None, infer_type=None):
     """Imports and items are block-wide; lets take effect after their statement and never cross an item body."""
     # Parameters, for, match, if-let and closure bindings are not modelled, so they never shadow a glob.
     matched = pairs(ts)
@@ -216,7 +217,9 @@ def environments(ts, aliases=None):
             # A block's own gpui glob is found before every name bound outside the block.
             outer = Environment({}) if own_glob else parent
             lets = frozenset() if container or item else outer.lets
-            environment = Environment(imports, parent.glob or own_glob, frozenset(outer.items | items), lets)
+            inherited_types = {} if container or item else parent.local_types
+            environment = Environment(imports, parent.glob or own_glob, frozenset(outer.items | items),
+                                      lets, inherited_types)
         pending, shadow = {}, {}
         i = start
         while i < end:
@@ -244,6 +247,7 @@ def environments(ts, aliases=None):
                 i = close
             if i in pending or i in shadow:
                 imports = dict(environment.aliases)
+                types_at_binding = environment.local_types
                 if i in pending:
                     name, expression = pending[i]
                     while expression and expression[0].value == "(":
@@ -251,13 +255,20 @@ def environments(ts, aliases=None):
                             break
                         expression = expression[1:-1]
                     path, last = path_at(expression, 0, imports) if expression else ((), 0)
+                    if i in shadow and infer_type is not None:
+                        kind = infer_type(expression, path, last, types_at_binding)
+                        types_at_binding = dict(types_at_binding)
+                        types_at_binding.pop(name, None)
+                        if kind:
+                            types_at_binding[name] = kind
                     if path and last == len(expression):
                         imports[name] = path
                     else:
                         imports.pop(name, None)
                 lets = (environment.lets | {shadow[i]}) if i in shadow else environment.lets
-                environment = Environment(imports, environment.glob, environment.items, frozenset(lets))
+                environment = Environment(imports, environment.glob, environment.items, frozenset(lets),
+                                          types_at_binding)
             i += 1
 
-    walk(0, len(ts), Environment(dict(aliases or {})), -1)
+    walk(0, len(ts), Environment(dict(aliases or {}), local_types=local_types or {}), -1)
     return result

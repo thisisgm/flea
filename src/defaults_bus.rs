@@ -108,8 +108,8 @@ mod tests {
     fn a_stalled_busctl_is_killed_and_reaped() {
         let dir = TestDir::new("stalled-default-bus");
         let pid_file = dir.join("pid");
-        let mut command = Command::new("/bin/sh");
-        command.args(["-c", "echo $$ > \"$1\"; exec /bin/sleep 30", "sh"]);
+        let mut command = Command::new("sh");
+        command.args(["-c", "echo $$ > \"$1\"; exec sleep 30", "sh"]);
         command.arg(&pid_file);
         let start = Instant::now();
         assert_eq!(

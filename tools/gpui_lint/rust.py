@@ -182,6 +182,29 @@ def receiver_path(ts, last, matched, aliases):
     return path
 
 
+def image_reader_type(path):
+    return path[:1] == ("image",) and (path[-1] in ("ImageReader", "Reader", "ImageDecoder") or "codecs" in path)
+
+
+def bound_image_reader(expression, path, end, local_types):
+    if len(expression) == 1 and expression[0].kind == "ident":
+        return local_types.get(expression[0].value)
+    kind = path[:-1]
+    if not image_reader_type(kind) or path[-1] not in ("open", "new", "with_format"):
+        return None
+    opening = generic_end(expression, end)
+    if opening == len(expression) or expression[opening].value != "(":
+        return None
+    matched = pairs(expression)
+    after = matched[opening] + 1
+    tail = [t.value for t in expression[after:]]
+    if tail in ([], ["?"]):
+        return kind
+    if tail[:3] in ([".", "unwrap", "("], [".", "expect", "("]) and matched[after + 2] == len(expression) - 1:
+        return kind
+    return None
+
+
 def calls(function, known=None, fields=None, methods=(), *, background_calls=None):
     """Return foreground calls and optionally collect calls behind proven thread boundaries."""
     ts = function.body
@@ -190,7 +213,6 @@ def calls(function, known=None, fields=None, methods=(), *, background_calls=Non
     skipped = set()
     statement = 0
     aliases = dict(function.aliases)
-    scopes = environments(ts, aliases)
     process_variables, image_readers = set(), {}
 
     def returns_command(path):
@@ -216,8 +238,9 @@ def calls(function, known=None, fields=None, methods=(), *, background_calls=Non
             kind, _ = path_at(signature, k, aliases)
             if kind == ("std", "process", "Command"):
                 process_variables.add(signature[j - 1].value)
-            elif kind[:1] == ("image",) and (kind[-1] in ("ImageReader", "Reader", "ImageDecoder") or "codecs" in kind):
+            elif image_reader_type(kind):
                 image_readers[signature[j - 1].value] = kind
+    scopes = environments(ts, aliases, local_types=image_readers, infer_type=bound_image_reader)
     for i, token in enumerate(ts):
         if i in skipped and background_calls is None:
             continue
@@ -251,8 +274,10 @@ def calls(function, known=None, fields=None, methods=(), *, background_calls=Non
                                   for k in range(statement, i) if ts[k].kind == "ident")
             if (i > 1 and ts[i - 2].value in process_variables) or process_builder:
                 path = ("std", "process", "Command", "spawn")
-        if method and i > 1 and ts[i - 2].value in image_readers:
-            path = (*image_readers[ts[i - 2].value], path[-1])
+        if method and i > 1 and (i == 2 or ts[i - 3].value not in (".", "::")):
+            reader = scopes[i].local_types.get(ts[i - 2].value)
+            if reader:
+                path = (*reader, path[-1])
         receiver = receiver_path(ts, i - 2, matched, aliases) if method else ()
         builder = receiver == ("std", "thread", "Builder", "new")
         background = path == ("std", "thread", "spawn") or (
