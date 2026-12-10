@@ -11,9 +11,9 @@ const BEGIN: &str = "-- flea --default: begin. Written by `flea --default`; `fle
 const END: &str = "-- flea --default: end.";
 const FLOAT_BEGIN: &str = "-- flea --picker: begin. Written by `flea --picker`; `flea --picker off` removes the block whole.";
 const FLOAT_END: &str = "-- flea --picker: end.";
-// The picker's own app id, ui/boot/picker.qml's AppId pragma, which is not the window's.
+// The picker app id in crates/flea-gui/src/g2/picker_portal/launch.rs is separate from the main window's.
 const PICKER_APP_ID: &str = "com.thisisgm.flea.picker";
-// Omarchy binds both to Nautilus in default/hypr/bindings/applications.lua; the cwd one opens on the active terminal's directory.
+// Omarchy 4.6 binds both to Folio; the cwd binding opens the active terminal's directory.
 const BINDS: [(&str, &str, &str); 2] = [
     ("SUPER + SHIFT + F", "File manager", "flea --gui"),
     ("SUPER + ALT + SHIFT + F", "File manager (cwd)", "flea --gui \"$(omarchy-cmd-terminal-cwd)\""),

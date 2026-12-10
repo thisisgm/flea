@@ -173,3 +173,20 @@ fn descriptions_are_read_off_hyprctl_binds_by_chord() {
     assert_eq!(descriptions("bindd\n\tmodmask: 65\n\tkey: G\n\tdescription: Other\n\n"), [None, None]);
     assert_eq!(descriptions(""), [None, None]);
 }
+
+#[test]
+fn descriptions_accept_hyprland_056_exec_dispatcher_records() {
+    let binds = concat!(
+        "bind\n\tflags: \n\tmodmask: 65\n\tsubmap: \n\tkey: F\n\tkeycode: 0\n\tcatchall: false\n",
+        "\tdescription: File manager\n\tdispatcher: HL.Dispatcher(exec_cmd)\n\targ: omarchy-launch-files\n\n",
+        "bind\n\tflags: \n\tmodmask: 73\n\tsubmap: \n\tkey: F\n\tkeycode: 0\n\tcatchall: false\n",
+        "\tdescription: File manager (cwd)\n\tdispatcher: HL.Dispatcher(exec_cmd)\n\targ: omarchy-launch-files-cwd\n\n",
+    );
+    assert_eq!(
+        descriptions(binds),
+        [
+            Some("File manager".to_string()),
+            Some("File manager (cwd)".to_string())
+        ]
+    );
+}

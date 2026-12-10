@@ -17,7 +17,7 @@ const PREFERRED: &str = "flea;gtk";
 const PORTAL_FILE: &str = "flea.portal";
 const GROUP: &str = "[preferred]";
 // The comment Flea leaves above its line when it replaced another backend, so `off` can put that one back.
-// Sample line: # flea replaced: org.freedesktop.impl.portal.FileChooser=gnome;gtk
+// Sample line on Omarchy 4.6: # flea replaced: org.freedesktop.impl.portal.FileChooser=folio;gtk
 const REPLACED: &str = "# flea replaced: ";
 // A desktop-specific configuration is <desktop>-portals.conf; the plain portals.conf has no dash before it.
 const DESKTOP_SUFFIX: &str = "-portals.conf";
@@ -221,6 +221,7 @@ fn installed_portal() -> Option<PathBuf> {
 //   default=hyprland;gtk
 //   # flea replaced: org.freedesktop.impl.portal.FileChooser=gnome;gtk
 //   org.freedesktop.impl.portal.FileChooser=flea;gtk
+// On Omarchy 4.6 the saved backend is folio;gtk, and the Secret key stays as written.
 // Returns the file with `key=value` in [preferred], or None when it already says exactly that. A
 // default= line is never touched: it is what every other interface still resolves through.
 pub fn set_preferred(text: &str, key: &str, value: &str) -> Option<String> {

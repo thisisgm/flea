@@ -2,7 +2,8 @@
 use crate::error::io_message;
 use crate::hyprkeys;
 use crate::udiskierule;
-use crate::userfile::{config_home, create_file, data_file, data_home, replace_file};
+use crate::userfile::{config_home, create_file, data_file, data_home, read_text, replace_file};
+use std::ffi::OsStr;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -11,7 +12,7 @@ use std::process::{Command, Stdio};
 pub const DESKTOP_ID: &str = "com.thisisgm.flea.desktop";
 // Directories only: the entry registers nothing else, and a file manager that takes image or archive types is a bad citizen.
 const MIME: &str = "inode/directory";
-// The bus name a desktop's "Show in folder" calls, which nautilus, dolphin, thunar and nemo each register for too.
+// The bus name a desktop's "Show in folder" calls, which folio, nautilus, dolphin, thunar and nemo register for too.
 const BUS_NAME: &str = "org.freedesktop.FileManager1";
 // Flea's own packaged registration, read for its Exec so this never invents an install path.
 const PACKAGED_SERVICE: &str = "dbus-1/services/com.thisisgm.flea.FileManager1.service";
@@ -85,6 +86,19 @@ fn claim_mime() -> Result<String, Refusal> {
     // xdg-mime exits 0 whatever it wrote, so the answer is read back rather than trusted.
     let now = query_default()?;
     if now != DESKTOP_ID {
+        let desktops = std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default();
+        if let Some(path) = config_home()
+            .ok()
+            .and_then(|dir| shadowing_mimeapps(&dir, &desktops))
+        {
+            return Err(format!(
+                "xdg-mime default exited 0 but {} still resolves to {}. {} defines it in [Default Applications] and takes precedence over mimeapps.list",
+                MIME,
+                handler_name(&now),
+                path.display()
+            )
+            .into());
+        }
         return Err(format!(
             "xdg-mime default exited 0 but {} still resolves to {}; the desktop skips an entry whose Exec is not on PATH, so check that flea is",
             MIME,
@@ -119,7 +133,7 @@ fn release_mime() -> Result<String, Refusal> {
 }
 
 // D-Bus keeps the FIRST registration for a name it reads, and it reads the data home before every
-// system directory, so a file here outranks the four packaged rivals without touching any of them.
+// system directory, so a file here outranks the packaged rivals without touching them.
 fn claim_service() -> Result<String, String> {
     let path = service_path()?;
     // No packaged registration is nothing to put in front, the picker step's shape of precondition rather than a failure.
@@ -128,10 +142,19 @@ fn claim_service() -> Result<String, String> {
     };
     let want = service_text(&packaged_exec(&packaged)?);
     match fs::read_to_string(&path) {
-        Ok(held) if held == want => Ok(format!("{}: already Flea's, in {}", BUS_NAME, path.display())),
+        Ok(held) if held == want => Ok(format!(
+            "{}: already Flea's, in {}",
+            BUS_NAME,
+            path.display()
+        )),
         Ok(held) if held.starts_with(MARK) => {
             replace_file(&path, &want)?;
-            Ok(format!("{}: Flea's, {} rewritten because the packaged registration changed", BUS_NAME, path.display()))
+            reload_session_bus();
+            Ok(format!(
+                "{}: Flea's, {} rewritten because the packaged registration changed",
+                BUS_NAME,
+                path.display()
+            ))
         }
         Ok(_) => Err(format!(
             "{} is already there and Flea did not write it, so it was left alone; remove it yourself to let Flea answer {}",
@@ -142,6 +165,7 @@ fn claim_service() -> Result<String, String> {
             let dir = service_dir()?;
             fs::create_dir_all(&dir).map_err(|e| format!("{} could not be created: {}", dir.display(), io_message(&e)))?;
             create_file(&path, &want)?;
+            reload_session_bus();
             Ok(format!(
                 "{}: Flea, written to {}, which is read before every system folder",
                 BUS_NAME,
@@ -169,10 +193,37 @@ fn release_service() -> Result<String, String> {
     // that still holds anything, so another application's service file keeps both of them.
     let dir = service_dir()?;
     let pruned = fs::remove_dir(&dir).is_ok() && dir.parent().is_some_and(|up| fs::remove_dir(up).is_ok());
+    reload_session_bus();
     if pruned {
         return Ok(format!("{}: Flea's registration and the folders it created removed from {}", BUS_NAME, path.display()));
     }
     Ok(format!("{}: Flea's registration removed from {}", BUS_NAME, path.display()))
+}
+
+// The broker may cache the per-user service registrations until the session bus reloads.
+fn reload_session_bus() {
+    let address = std::env::var_os("DBUS_SESSION_BUS_ADDRESS");
+    if let Some(mut command) = session_bus_reload(address.as_deref()) {
+        let _ = command.status();
+    }
+}
+
+fn session_bus_reload(address: Option<&OsStr>) -> Option<Command> {
+    address.filter(|value| !value.is_empty())?;
+    let mut command = Command::new("busctl");
+    command
+        .args([
+            "--user",
+            "call",
+            "org.freedesktop.DBus",
+            "/org/freedesktop/DBus",
+            "org.freedesktop.DBus",
+            "ReloadConfig",
+        ])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    Some(command)
 }
 
 // Whatever the installed registration names, never a path written down here.
@@ -252,6 +303,32 @@ fn mimeapps_path() -> Result<PathBuf, String> {
     Ok(config_home()?.join("mimeapps.list"))
 }
 
+// xdg-mime tries each named desktop's list before the generic list in this directory.
+fn shadowing_mimeapps(config: &Path, desktops: &str) -> Option<PathBuf> {
+    for desktop in desktops
+        .split(':')
+        .filter(|name| !name.is_empty() && !name.contains('/'))
+    {
+        let path = config.join(format!("{}-mimeapps.list", desktop.to_ascii_lowercase()));
+        let Ok(text) = read_text(&path, 1024 * 1024) else {
+            continue;
+        };
+        let mut in_defaults = false;
+        for line in text.lines() {
+            if line.starts_with('[') {
+                in_defaults = line.starts_with("[Default Applications]");
+            } else if in_defaults
+                && line
+                    .strip_prefix(MIME)
+                    .is_some_and(|value| value.starts_with('='))
+            {
+                return Some(path);
+            }
+        }
+    }
+    None
+}
+
 // Proof the package landed, the same search chooser::installed_portal() makes for its own file.
 fn installed_entry() -> Option<PathBuf> {
     data_file(&format!("applications/{}", DESKTOP_ID))
@@ -298,97 +375,5 @@ pub fn drop_default(text: &str, mime: &str, id: &str) -> Option<String> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    const OMARCHY_SHAPE: &str = "[Default Applications]\ninode/directory=com.thisisgm.flea.desktop\nimage/png=imv.desktop\n\n[Added Associations]\ninode/directory=com.thisisgm.flea.desktop;\n";
-
-    const PACKAGED: &str = "[D-BUS Service]\nName=org.freedesktop.FileManager1\nExec=/usr/lib/flea/flea-filemanager1\n";
-
-    // ui/js/MakeDefault.js finished() reads these statuses, so a sentence can change without the row losing its state.
-    #[test]
-    fn a_build_with_no_desktop_entry_exits_with_its_own_status() {
-        assert_eq!(claim_from(None), EXIT_UNINSTALLED);
-        assert!(![0, REFUSED, 2, EXIT_XDG_MIME].contains(&EXIT_UNINSTALLED), "usage is 2 and any other refusal is 1");
-    }
-
-    #[test]
-    fn an_xdg_mime_that_could_not_run_or_finish_exits_with_its_own_status() {
-        let finished = exited(&["default", DESKTOP_ID, MIME], Some(3));
-        assert_eq!(finished.text, "xdg-mime default com.thisisgm.flea.desktop inode/directory could not finish (exit status 3)");
-        assert_eq!(finished.status, EXIT_XDG_MIME);
-        let missing = missing_xdg_mime();
-        assert_eq!(missing.text, "xdg-mime is not installed. Install xdg-utils.");
-        assert_eq!(missing.status, EXIT_XDG_MIME);
-        assert_ne!(EXIT_XDG_MIME, EXIT_UNINSTALLED);
-    }
-
-    #[test]
-    fn the_first_refusal_picks_the_exit_status_and_a_clean_run_exits_zero() {
-        let xdg = || Refusal { text: "xdg-mime".to_string(), status: EXIT_XDG_MIME };
-        fn ok<E>(s: &str) -> Result<String, E> {
-            Ok(s.to_string())
-        }
-        assert_eq!(report(Err(xdg()), [ok("a"), Err("keys".to_string()), ok("u")]), EXIT_XDG_MIME);
-        assert_eq!(report(ok("a"), [Err("reveal".to_string()), Err("keys".to_string()), ok("u")]), REFUSED);
-        assert_eq!(report(ok("a"), [ok("b"), ok("c"), Err("udiskie".to_string())]), REFUSED);
-        assert_eq!(report(ok("a"), [ok("b"), ok("c"), ok("d")]), 0);
-    }
-
-    #[test]
-    fn a_registration_that_cannot_be_read_says_why_in_words() {
-        let dir = crate::backend::testdir::TestDir::new("defaultsunreadable");
-        let folder = dir.dir("registration.service");
-        assert_eq!(packaged_exec(&folder).unwrap_err(), format!("{} could not be read: item is a folder", folder.display()));
-    }
-
-    #[test]
-    fn the_exec_is_copied_from_the_packaged_registration_and_never_written_down_here() {
-        assert_eq!(exec_line(PACKAGED), Some("/usr/lib/flea/flea-filemanager1"));
-        // A registration this cannot read an Exec out of is refused rather than guessed at.
-        assert_eq!(exec_line("[D-BUS Service]\nName=org.freedesktop.FileManager1\n"), None);
-        assert_eq!(exec_line("[D-BUS Service]\nExec=\n"), None);
-        assert_eq!(exec_line(""), None);
-    }
-
-    #[test]
-    fn the_written_file_leads_with_its_provenance_and_carries_the_packaged_exec() {
-        let text = service_text(exec_line(PACKAGED).expect("the packaged Exec"));
-        assert_eq!(
-            text,
-            "# Written by `flea --default`; `flea --default off` removes it.\n[D-BUS Service]\nName=org.freedesktop.FileManager1\nExec=/usr/lib/flea/flea-filemanager1\n"
-        );
-        // The first line is what tells Flea's file from somebody else's, so release reads it too.
-        assert!(text.starts_with(MARK));
-        assert!(!PACKAGED.starts_with(MARK));
-    }
-
-    #[test]
-    fn drop_default_removes_only_fleas_line_in_the_default_section() {
-        let out = drop_default(OMARCHY_SHAPE, MIME, DESKTOP_ID).expect("the file names Flea");
-        assert_eq!(out, "[Default Applications]\nimage/png=imv.desktop\n\n[Added Associations]\ninode/directory=com.thisisgm.flea.desktop;\n");
-    }
-
-    #[test]
-    fn drop_default_leaves_a_file_that_does_not_name_flea_alone() {
-        assert_eq!(drop_default("[Default Applications]\ninode/directory=thunar.desktop\n", MIME, DESKTOP_ID), None);
-        assert_eq!(drop_default("inode/directory=com.thisisgm.flea.desktop\n", MIME, DESKTOP_ID), None);
-        assert_eq!(drop_default("", MIME, DESKTOP_ID), None);
-    }
-
-    #[test]
-    fn drop_default_keeps_the_rest_of_a_list_value() {
-        // gio writes a trailing semicolon where xdg-mime writes none; both are one claim.
-        assert_eq!(drop_default("[Default Applications]\ninode/directory=com.thisisgm.flea.desktop;\n", MIME, DESKTOP_ID), Some("[Default Applications]\n".to_string()));
-        assert_eq!(
-            drop_default("[Default Applications]\ninode/directory=com.thisisgm.flea.desktop;thunar.desktop;\n", MIME, DESKTOP_ID),
-            Some("[Default Applications]\ninode/directory=thunar.desktop\n".to_string())
-        );
-    }
-
-    #[test]
-    fn drop_default_keeps_a_last_line_with_no_newline_intact() {
-        let out = drop_default("[Default Applications]\ninode/directory=com.thisisgm.flea.desktop\nimage/png=imv.desktop", MIME, DESKTOP_ID);
-        assert_eq!(out, Some("[Default Applications]\nimage/png=imv.desktop".to_string()));
-    }
-}
+#[path = "defaults_tests.rs"]
+mod tests;

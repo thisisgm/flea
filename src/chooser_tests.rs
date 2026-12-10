@@ -3,6 +3,43 @@ use crate::backend::testdir::TestDir;
 use std::fs;
 
 const BOX_SHAPE: &str = "[preferred]\ndefault=hyprland;gtk\n";
+const FOLIO_OMARCHY: &str = "[preferred]\ndefault=hyprland;gtk\norg.freedesktop.impl.portal.FileChooser=folio;gtk\norg.freedesktop.impl.portal.Secret=gnome-keyring\n";
+const CLAIMED_FOLIO: &str = "[preferred]\ndefault=hyprland;gtk\n# flea replaced: org.freedesktop.impl.portal.FileChooser=folio;gtk\norg.freedesktop.impl.portal.FileChooser=flea;gtk\norg.freedesktop.impl.portal.Secret=gnome-keyring\n";
+
+#[test]
+fn omarchy_folio_routing_is_restored_byte_for_byte() {
+    let claimed = set_preferred(FOLIO_OMARCHY, IFACE, PREFERRED).expect("the Folio route changes");
+    assert_eq!(claimed, CLAIMED_FOLIO);
+    assert_eq!(set_preferred(&claimed, IFACE, PREFERRED), None);
+    assert_eq!(
+        drop_preferred(&claimed, IFACE).as_deref(),
+        Some(FOLIO_OMARCHY)
+    );
+}
+
+#[test]
+fn off_restores_folio_in_the_desktop_file_and_removes_the_old_flea_file() {
+    let dir = TestDir::new("chooser-folio-upgrade");
+    let desktop = dir.file("hyprland-portals.conf", FOLIO_OMARCHY);
+    let old_flea = "[preferred]\norg.freedesktop.impl.portal.FileChooser=flea;gtk\n";
+    let plain = dir.file("portals.conf", old_flea);
+    claim_chooser((desktop.clone(), true)).expect("claim effective desktop file");
+    assert_eq!(
+        fs::read_to_string(&desktop).expect("read claimed route"),
+        CLAIMED_FOLIO
+    );
+    assert_eq!(
+        fs::read_to_string(&plain).expect("read hidden route"),
+        old_flea
+    );
+    release_file(&desktop, false).expect("restore Folio");
+    release_file(&plain, true).expect("remove old Flea route");
+    assert_eq!(
+        fs::read_to_string(&desktop).expect("read restored route"),
+        FOLIO_OMARCHY
+    );
+    assert!(!plain.exists());
+}
 
 #[test]
 fn set_preferred_adds_the_key_without_touching_the_default() {

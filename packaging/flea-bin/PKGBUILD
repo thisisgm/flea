@@ -46,7 +46,7 @@ package() {
   install -Dm755 tools/flea-portal "$pkgdir/usr/lib/flea/flea-portal"
   install -Dm644 packaging/flea.portal -t "$pkgdir/usr/share/xdg-desktop-portal/portals"
   install -Dm644 packaging/org.freedesktop.impl.portal.desktop.flea.service -t "$pkgdir/usr/share/dbus-1/services"
-  # FileManager1 is Chromium's "Show in folder"; the file is vendor-named, as nautilus owns the plain one.
+  # Vendor-named for "Show in folder" because Folio owns the plain FileManager1 path on Omarchy 4.6.
   install -Dm755 tools/flea-filemanager1 "$pkgdir/usr/lib/flea/flea-filemanager1"
   install -Dm644 packaging/com.thisisgm.flea.FileManager1.service -t "$pkgdir/usr/share/dbus-1/services"
   install -Dm755 tools/flea-mpris "$pkgdir/usr/lib/flea/flea-mpris"
