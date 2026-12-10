@@ -104,7 +104,12 @@ pub(super) struct Reader {
 }
 
 impl Reader {
-    pub(super) fn new(file: File, size: u64, magic: Option<i64>) -> io::Result<Reader> {
+    pub(super) fn new(
+        file: super::regfile::RegularFile,
+        size: u64,
+        magic: Option<i64>,
+    ) -> io::Result<Reader> {
+        let file = file.into_inner();
         let isolated = magic == Some(FUSE_MAGIC);
         #[cfg(test)]
         let isolated = isolated || TEST_READER.with(|slot| slot.borrow().is_some());

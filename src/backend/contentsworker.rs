@@ -30,7 +30,7 @@ const MAX_RG_THREADS: usize = 4;
 #[derive(Default)]
 pub(crate) struct Probe {
     pub launcher: std::sync::atomic::AtomicI32,
-    pub sandbox: std::sync::Mutex<Option<std::sync::Arc<std::sync::atomic::AtomicI32>>>,
+    pub sandbox: std::sync::Mutex<Option<std::sync::Arc<crate::backend::jail::AtomicSandboxPid>>>,
     pub hold: AtomicBool,
     pub before_spawn: AtomicBool,
     pub reached: AtomicBool,

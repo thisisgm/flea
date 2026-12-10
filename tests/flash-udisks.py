@@ -288,6 +288,19 @@ check("the descriptor answer carries ok and the opened descriptor", taped.sent, 
 if "fd" in seen:
     os.close(seen["fd"])
 
+# Identity changes must answer before the authorization or unmount calls.
+for label, serial, size in [("serial", "stale", 0), ("size", "", 1)]:
+    taped.sent.clear()
+    seen.clear()
+
+    def unexpected_authorization():
+        raise AssertionError("identity must be checked before authorization")
+
+    helper.check_open_authorized = unexpected_authorization
+    check("open refuses changed %s" % label, (helper.cmd_open("sda", serial, size, ""), taped.sent),
+          (0, [[helper.STATUS_CHANGED]]))
+helper.check_open_authorized = lambda: True
+
 # EY-549: the fake's parameters are the real proxy's in-arguments, read from PyGObject where it exists (East2); skipped where gi is absent; GIDirection 1 is OUT (out_fd_list).
 import inspect
 import subprocess

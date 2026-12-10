@@ -52,7 +52,7 @@ impl Reviewed {
                 ));
             }
             let destination = original_path(
-                &metadata,
+                metadata.as_file(),
                 self.path
                     .parent()
                     .and_then(Path::parent)

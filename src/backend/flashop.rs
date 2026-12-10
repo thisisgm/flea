@@ -1,6 +1,7 @@
 // The flash dispatcher: one flash at a time beside transfers, the worker behind flashdone.
 use crate::backend::flash::{flashdone_line, flashimage_line, flashstarted_line, flashtargets_line, Drive};
-use crate::backend::flashdesc::{check_descriptor, gone};
+use crate::backend::flashdesc::gone;
+use crate::backend::flasheligible::{verify_target, TargetRefusal};
 use crate::backend::flashmeter::Meter;
 use crate::backend::flashslot::{FlashMsg, Slot};
 use crate::backend::flashverify::wipe_ends;
@@ -153,57 +154,36 @@ pub(crate) fn run_flash_on(req: FlashReq, cancel: Arc<AtomicBool>, tx: &std::syn
         serial: &req.serial,
         bytes: req.bytes,
     };
-    if crate::backend::flasheligible::identity_changed(
+    let image = flea::bytename::view(&req.image);
+    let target = match verify_target(
         &roots,
-        &mountinfo,
-        &swaps,
+        (&mountinfo, &swaps),
         &chosen,
-        Some(&*flea::bytename::view(&req.image)),
-        Some(total),
+        (&image, total),
+        host.helper,
+        &cancel,
+        &mut || meter.beat("password", 0, 0, true),
     ) {
-        done(&Ending::failed("prepare", "changed", false));
-        return;
-    }
-    // A cancel that landed during prepare ends here, before any prompt rises for a dead flash.
-    if cancel.load(Ordering::Relaxed) {
-        done(&Ending::failed("prepare", "cancelled", false));
-        return;
-    }
-    if !crate::backend::flashhelper::confirm(host.helper, &req.dev) {
-        done(&Ending::failed("prepare", "helper", false));
-        return;
-    }
-    // The one prompt, then the exclusive descriptor, or the reason it never came.
-    let dest = match crate::backend::flashhelper::open_target(host.helper, &req, &mut || meter.beat("password", 0, 0, true)) {
-        Ok(file) => file,
-        Err(err) => {
+        Ok(target) => target,
+        Err(TargetRefusal::Prepare(err)) => {
+            done(&Ending::failed("prepare", err, false));
+            return;
+        }
+        Err(TargetRefusal::Password(err)) => {
             done(&Ending::failed("password", err, false));
             return;
         }
     };
-    // Layer 6 on the descriptor itself, so a swapped or mounted disk ends changed before a byte moves.
-    if let Err(err) = check_descriptor(&dest, &req) {
-        done(&Ending::failed("prepare", err, false));
-        return;
-    }
     if cancel.load(Ordering::Relaxed) {
         done(&Ending::failed("password", "cancelled", false));
         return;
     }
-    let image = flea::bytename::view(&req.image);
-    let mut job = Job::new(
-        &image,
-        &probe.kind,
-        &probe.member,
-        &dest,
-        req.bytes,
-        &cancel,
-    );
+    let mut job = Job::new(&image, &probe.kind, &probe.member, &target, &cancel);
     job.probe_total = total;
     job.probe_known = probe.known;
     let end = flash_body(&job, &req.dev, &mut meter);
     // The descriptor closes before the ending is sent, so udev re-reads the table while the card reads it.
-    drop(dest);
+    drop(target);
     done(&end);
 }
 
@@ -226,12 +206,12 @@ fn io_ending(phase: &'static str, dev: &str, detail: &str, job: &Job) -> Ending 
     if gone(Path::new("/sys"), dev) {
         return Ending::failed(phase, "gone", false);
     }
-    Ending::failed(phase, "io", wipe_ends(job.dest, job.drive_bytes))
+    Ending::failed(phase, "io", wipe_ends(job.dest(), job.drive_bytes()))
 }
 
 // What each way a write ends leaves behind on the drive; the unpacker's own words stay in the log.
 fn write_ending(fail: Fail, dev: &str, job: &Job) -> Ending {
-    let wiped = || wipe_ends(job.dest, job.drive_bytes);
+    let wiped = || wipe_ends(job.dest(), job.drive_bytes());
     match fail {
         Fail::Cancelled => Ending::failed("write", "cancelled", wiped()),
         Fail::NoSpace => Ending::failed("write", "nospace", wiped()),
@@ -269,18 +249,36 @@ pub(crate) fn flash_body(job: &Job, dev: &str, meter: &mut Meter) -> Ending {
     // The written total is the size now, so flush and verify measure against it, packed or not.
     meter.settle(written);
     meter.beat("flush", written, written, true);
-    if let Err(e) = crate::backend::flashio::flush(job.dest) {
+    if let Err(e) = crate::backend::flashio::flush(job.dest()) {
         return io_ending("flush", dev, &e.to_string(), job);
     }
     // A cancel that lands in the flush wipes: the image is not yet proven, and only a verify may keep it.
     if job.cancel.load(Ordering::Relaxed) {
-        return Ending::failed("flush", "cancelled", wipe_ends(job.dest, job.drive_bytes));
+        return Ending::failed(
+            "flush",
+            "cancelled",
+            wipe_ends(job.dest(), job.drive_bytes()),
+        );
     }
-    match crate::backend::flashverify::verify(job.dest, &table, written, job.cancel, &mut |w| meter.beat("verify", w, w, false)) {
-        Ok(()) => Ending { ok: true, phase: "verify", at: 0, err: "", blank: false },
+    match crate::backend::flashverify::verify(job.dest(), &table, written, job.cancel, &mut |w| {
+        meter.beat("verify", w, w, false)
+    }) {
+        Ok(()) => Ending {
+            ok: true,
+            phase: "verify",
+            at: 0,
+            err: "",
+            blank: false,
+        },
         // FlasherRun callout 6: a cancelled verify leaves the image flashed and offers Eject alone.
         Err(Fail::Cancelled) => Ending::failed("verify", "cancelled", false),
-        Err(Fail::Mismatch(at)) => Ending { ok: false, phase: "verify", at, err: "verify", blank: wipe_ends(job.dest, job.drive_bytes) },
+        Err(Fail::Mismatch(at)) => Ending {
+            ok: false,
+            phase: "verify",
+            at,
+            err: "verify",
+            blank: wipe_ends(job.dest(), job.drive_bytes()),
+        },
         Err(Fail::Io(e)) => io_ending("verify", dev, &e, job),
         Err(_) => io_ending("verify", dev, "the verify ended unexpectedly", job),
     }

@@ -1,4 +1,5 @@
 // The bounded reap kill_tree ends a jail with: a killed child the kernel holds goes to a thread, so no caller waits on it.
+use std::num::NonZeroI32;
 use std::time::Duration;
 
 // A killed child is reaped well inside this; one still unreaped past it is held by the kernel, so a thread takes its wait over.
@@ -17,12 +18,16 @@ pub(crate) fn reap_or_hand_off(child: &mut std::process::Child) {
         }
         std::thread::sleep(Duration::from_millis(REAP_STEP_MS));
     }
-    let pid = child.id() as i32;
+    let Some(pid) = i32::try_from(child.id()).ok().and_then(NonZeroI32::new) else {
+        return;
+    };
     // A failed spawn leaves the zombie until the process exits, which costs less than a pool thread held for good.
-    let _ = std::thread::Builder::new().name("flea-jail-reap".to_string()).spawn(move || {
-        hold_until_released(pid);
-        reap_pid(pid);
-    });
+    let _ = std::thread::Builder::new()
+        .name("flea-jail-reap".to_string())
+        .spawn(move || {
+            hold_until_released(pid.get());
+            reap_pid(pid);
+        });
 }
 
 // Whether the child is reaped or its status can no longer be read; a test hold answers no.
@@ -34,10 +39,10 @@ fn reaped(child: &mut std::process::Child) -> bool {
 }
 
 // Blocks until the kernel lets the child go; only EINTR retries.
-fn reap_pid(pid: i32) {
+fn reap_pid(pid: NonZeroI32) {
     let mut status = 0;
     loop {
-        let answer = unsafe { waitpid(pid, &mut status, 0) };
+        let answer = unsafe { waitpid(pid.get(), &mut status, 0) };
         if answer != -1 || std::io::Error::last_os_error().kind() != std::io::ErrorKind::Interrupted {
             return;
         }

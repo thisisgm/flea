@@ -26,7 +26,7 @@ enum Push {
 
 pub(super) fn try_copy(
     src: At<'_>,
-    source: &File,
+    source: &crate::backend::regfile::RegularFile,
     meta: &Metadata,
     dst: At<'_>,
     progress: &mut Progress<'_>,
@@ -34,6 +34,7 @@ pub(super) fn try_copy(
     if !uses_gio(src.named, dst.named) {
         return None;
     }
+    let source = source.as_file();
     // A local alias of an MTP source still shares the FUSE device and must not enter native push.
     let parent = dst.at.parent().expect("MTP file has a parent");
     let held = fs::metadata(parent);

@@ -2,11 +2,42 @@ use super::*;
 
 #[test]
 fn the_status_parser_names_only_the_sandbox_pid() {
-    assert_eq!(parse_child_pid(b"{\"child-pid\": 1234}\n"), Some(1234));
-    assert_eq!(parse_child_pid(b"noise {\"child-pid\":42} tail"), Some(42));
+    assert_eq!(
+        parse_child_pid(b"{\"child-pid\": 1234}\n"),
+        NonZeroI32::new(1234)
+    );
+    assert_eq!(
+        parse_child_pid(b"noise {\"child-pid\":42} tail"),
+        NonZeroI32::new(42)
+    );
     assert_eq!(parse_child_pid(b"no key here"), None);
     assert_eq!(parse_child_pid(b"{\"child-pid\": 0}"), None);
+    assert_eq!(parse_child_pid(b"{\"child-pid\": -42}"), None);
+    assert_eq!(parse_child_pid(b"{\"child-pid\": 12"), None);
+    assert_eq!(parse_child_pid(b"{\"child-pid\": 2147483648}"), None);
     assert_eq!(parse_child_pid(b"{\"child-pid\":}"), None);
+}
+
+#[test]
+fn the_status_reader_publishes_either_a_positive_pid_or_exit() {
+    for (status, expected) in [
+        (
+            r#"{"child-pid": 42}"#,
+            SandboxPid::Running(NonZeroI32::new(42).unwrap()),
+        ),
+        (r#"{"child-pid": -42}"#, SandboxPid::ExitedWithoutPid),
+        (r#"{"child-pid": 0}"#, SandboxPid::ExitedWithoutPid),
+        ("", SandboxPid::ExitedWithoutPid),
+    ] {
+        use std::io::Write;
+        let (read, mut write) = std::io::pipe().unwrap();
+        let pid = Arc::new(AtomicSandboxPid::pending());
+        assert_eq!(pid.load(Ordering::SeqCst), SandboxPid::Pending);
+        write.write_all(status.as_bytes()).unwrap();
+        drop(write);
+        status_reader(read.into(), Arc::clone(&pid));
+        assert_eq!(pid.load(Ordering::SeqCst), expected);
+    }
 }
 
 // Sample /proc/<pid>/stat rows: the comm may hold spaces and parens, so the ppid follows the last ")".
@@ -60,10 +91,15 @@ fn a_learned_sandbox_pid_is_killed_not_waited_out() {
     })
     .expect("jailed sleep did not start");
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
-    while jailed.sandbox_pid.load(Ordering::SeqCst) <= 0 && std::time::Instant::now() < deadline {
+    while jailed.sandbox_pid.load(Ordering::SeqCst) == SandboxPid::Pending
+        && std::time::Instant::now() < deadline
+    {
         std::thread::yield_now();
     }
-    let learned = jailed.sandbox_pid.load(Ordering::SeqCst);
+    let SandboxPid::Running(learned) = jailed.sandbox_pid.load(Ordering::SeqCst) else {
+        panic!("the init pid was not reported");
+    };
+    let learned = learned.get();
     assert!(learned > 0, "the sandbox pid was never learned, so this pins nothing");
     let began = std::time::Instant::now();
     kill_tree(&mut jailed);
@@ -103,7 +139,9 @@ fn a_reported_pid_owned_by_someone_else_is_never_killed() {
         cmd.stderr(std::process::Stdio::null());
     })
     .expect("holder jail did not start");
-    jailed.sandbox_pid.store(victim_pid, Ordering::SeqCst);
+    jailed
+        .sandbox_pid
+        .set_running(NonZeroI32::new(victim_pid).unwrap());
     kill_tree(&mut jailed);
     let alive = victim.try_wait().expect("wait on victim").is_none();
     let _ = victim.kill();
@@ -124,10 +162,15 @@ fn a_learned_pid_outside_the_group_is_killed_by_its_own_pid() {
     .expect("shell jail did not start");
     // The bound only ends a run whose fixture never reports; the pid itself is the signal.
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
-    while jailed.sandbox_pid.load(Ordering::SeqCst) <= 0 && std::time::Instant::now() < deadline {
+    while jailed.sandbox_pid.load(Ordering::SeqCst) == SandboxPid::Pending
+        && std::time::Instant::now() < deadline
+    {
         std::thread::sleep(std::time::Duration::from_millis(1));
     }
-    let learned = jailed.sandbox_pid.load(Ordering::SeqCst);
+    let SandboxPid::Running(learned) = jailed.sandbox_pid.load(Ordering::SeqCst) else {
+        panic!("the init pid was not reported");
+    };
+    let learned = learned.get();
     assert!(learned > 0, "the fixture never reported its pid, so this pins nothing");
     let group = jailed.child.id() as i32;
     let (pgrp, session) = pgrp_session_of_stat(&std::fs::read_to_string(format!("/proc/{learned}/stat")).expect("the reported pid is not alive"))
@@ -168,7 +211,10 @@ fn a_child_the_kernel_holds_does_not_hold_kill_tree() {
     let pid = child.id() as i32;
     let proc_entry = format!("/proc/{pid}");
     crate::backend::reaphold::hold(pid);
-    let mut jailed = Jailed { child, sandbox_pid: Arc::new(AtomicI32::new(GONE)) };
+    let mut jailed = Jailed {
+        child,
+        sandbox_pid: Arc::new(AtomicSandboxPid::pending()),
+    };
     let (done, returned) = std::sync::mpsc::channel();
     let helper = std::thread::spawn(move || {
         kill_tree(&mut jailed);
