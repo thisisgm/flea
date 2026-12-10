@@ -1,5 +1,4 @@
 #!/bin/bash
-# Stages the tarball flea-bin installs from, laid out as docs/release.md "By hand" describes it.
 # Usage: packaging/flea-bin-tarball <binary> <version> <arch> <outdir>, with flea-gui beside binary.
 set -euo pipefail
 
@@ -74,23 +73,30 @@ install -Dm644 "$repo"/ui/vendor/*.mjs -t "$root/ui/vendor"
 install -Dm644 "$repo"/ui/vendor/LICENSES/* -t "$root/ui/vendor/LICENSES"
 install -Dm644 "$repo/ui/boot/shell.qml" "$repo/ui/boot/picker.qml" "$repo/ui/boot/fleatab.qml" "$repo/ui/boot/tabtearoff.qml" -t "$root/ui/boot"
 install -Dm644 "$repo/shelf/manifest.json" "$repo/shelf/README.md" "$repo"/shelf/*.qml "$repo"/shelf/*.js -t "$root/shelf"
-if [[ "$version" == *-nightly.* ]]; then
-  manifest="$root/shelf/manifest.json"
-  manifest_version='^  "version": "[0-9]+\.[0-9]+\.[0-9]+",$'
-  matches=0
-  newline=$'\n'
-  # Sample input:   "version": "0.4.4",
-  while IFS= read -r line || { newline=; [[ -n "$line" ]]; }; do
-    if [[ "$line" =~ $manifest_version ]]; then
-      line="  \"version\": \"$version\","
-      matches=$((matches + 1))
-    fi
-    printf '%s%s' "$line" "$newline"
-  done < "$manifest" > "$stage/manifest.json"
-  if (( matches != 1 )); then
-    echo "flea-bin-tarball: expected one version line in the shelf manifest, found $matches" >&2
-    exit 1
+manifest="$root/shelf/manifest.json"
+base_version=${version%%-nightly.*}
+manifest_version='^  "version": "([^"]*)",$'
+found_version=
+matches=0
+newline=$'\n'
+# Sample input:   "version": "0.4.4",
+while IFS= read -r line || { newline=; [[ -n "$line" ]]; }; do
+  if [[ "$line" =~ $manifest_version ]]; then
+    found_version=${BASH_REMATCH[1]}
+    line="  \"version\": \"$version\","
+    matches=$((matches + 1))
   fi
+  printf '%s%s' "$line" "$newline"
+done < "$manifest" > "$stage/manifest.json"
+if (( matches != 1 )); then
+  echo "flea-bin-tarball: expected one version line in the shelf manifest, found $matches" >&2
+  exit 1
+fi
+if [ "$found_version" != "$base_version" ]; then
+  echo "flea-bin-tarball: the shelf manifest says '$found_version', the tarball base says '$base_version'" >&2
+  exit 1
+fi
+if [ "$version" != "$base_version" ]; then
   mv -- "$stage/manifest.json" "$manifest"
 fi
 for catalog in "$repo"/i18n/*/flea.json; do install -Dm644 "$catalog" "$root/${catalog#"$repo/"}"; done

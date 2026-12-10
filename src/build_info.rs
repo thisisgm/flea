@@ -2,29 +2,26 @@
 
 use std::fmt;
 
-const RELEASE_VERSION: Option<&str> = option_env!("FLEA_RELEASE_VERSION");
-const RELEASE_CHANNEL: Option<&str> = option_env!("FLEA_RELEASE_CHANNEL");
-const RELEASE_SHA: Option<&str> = option_env!("FLEA_RELEASE_SHA");
+const METADATA: Metadata<'static> = match resolve_metadata(
+    env!("CARGO_PKG_VERSION"),
+    option_env!("FLEA_RELEASE_VERSION"),
+    option_env!("FLEA_RELEASE_CHANNEL"),
+    option_env!("FLEA_RELEASE_SHA"),
+) {
+    Ok(metadata) => metadata,
+    Err(StampError::VersionSyntax) => panic!(
+        "invalid FLEA_RELEASE_VERSION: expected X.Y.Z or X.Y.Z-nightly.YYYYMMDD.RUN (decimal run or 7-digit hex SHA)"
+    ),
+    Err(StampError::VersionBase) => {
+        panic!("invalid FLEA_RELEASE_VERSION: base must match CARGO_PKG_VERSION")
+    }
+    Err(StampError::ChannelSyntax) => panic!("invalid FLEA_RELEASE_CHANNEL: expected stable or nightly"),
+    Err(StampError::ChannelMismatch) => panic!("FLEA_RELEASE_CHANNEL disagrees with FLEA_RELEASE_VERSION"),
+    Err(StampError::ShaSyntax) => panic!("invalid FLEA_RELEASE_SHA: expected 7 or 12 lowercase hexadecimal digits"),
+};
 
 const _: () = {
-    if let Some(version) = RELEASE_VERSION {
-        assert!(
-            is_valid_version(version),
-            "invalid FLEA_RELEASE_VERSION: expected X.Y.Z or X.Y.Z-nightly.YYYYMMDD.RUN (decimal run or 7-digit hex SHA)"
-        );
-    }
-    if let Some(channel) = RELEASE_CHANNEL {
-        assert!(
-            parse_channel(channel).is_some(),
-            "invalid FLEA_RELEASE_CHANNEL: expected stable or nightly"
-        );
-    }
-    if let Some(sha) = RELEASE_SHA {
-        assert!(
-            is_valid_sha(sha),
-            "invalid FLEA_RELEASE_SHA: expected 7 or 12 hexadecimal digits"
-        );
-    }
+    let _ = METADATA;
 };
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -48,46 +45,129 @@ impl fmt::Display for ReleaseChannel {
     }
 }
 
+#[derive(Debug, Eq, PartialEq)]
+struct Metadata<'a> {
+    version: &'a str,
+    channel: ReleaseChannel,
+    sha: Option<&'a str>,
+}
+
+#[derive(Debug, Eq, PartialEq)]
+enum StampError {
+    VersionSyntax,
+    VersionBase,
+    ChannelSyntax,
+    ChannelMismatch,
+    ShaSyntax,
+}
+
 pub fn version() -> &'static str {
-    RELEASE_VERSION.unwrap_or(env!("CARGO_PKG_VERSION"))
+    METADATA.version
 }
 
 pub fn channel() -> ReleaseChannel {
-    RELEASE_CHANNEL
-        .and_then(parse_channel)
-        .unwrap_or(ReleaseChannel::Stable)
+    METADATA.channel
 }
 
 pub fn build_sha() -> Option<&'static str> {
-    RELEASE_SHA
+    METADATA.sha
 }
 
-// Sample input: "0.4.4-nightly.20261210.142"
-const fn is_valid_version(text: &str) -> bool {
+// Sample input: ("1.2.3", Some("1.2.3-nightly.20261210.142"), None, None) derives Nightly.
+const fn resolve_metadata<'a>(
+    pkg_version: &'a str,
+    version_env: Option<&'a str>,
+    channel_env: Option<&str>,
+    sha_env: Option<&'a str>,
+) -> Result<Metadata<'a>, StampError> {
+    let (version, stamped_channel) = match version_env {
+        Some(version) => {
+            let Some((base, channel)) = parse_version(version) else {
+                return Err(StampError::VersionSyntax);
+            };
+            if !same_bytes(base, pkg_version.as_bytes()) {
+                return Err(StampError::VersionBase);
+            }
+            (version, Some(channel))
+        }
+        None => (pkg_version, None),
+    };
+    let channel = match channel_env {
+        Some(channel) => {
+            let Some(channel) = parse_channel(channel) else {
+                return Err(StampError::ChannelSyntax);
+            };
+            if matches!(
+                (stamped_channel, channel),
+                (Some(ReleaseChannel::Stable), ReleaseChannel::Nightly)
+                    | (Some(ReleaseChannel::Nightly), ReleaseChannel::Stable)
+            ) {
+                return Err(StampError::ChannelMismatch);
+            }
+            channel
+        }
+        None => match stamped_channel {
+            Some(channel) => channel,
+            None => ReleaseChannel::Stable,
+        },
+    };
+    if let Some(sha) = sha_env {
+        if !is_valid_sha(sha) {
+            return Err(StampError::ShaSyntax);
+        }
+    }
+    Ok(Metadata {
+        version,
+        channel,
+        sha: sha_env,
+    })
+}
+
+// Sample input: "0.4.4-nightly.20261210.142" yields (b"0.4.4", Nightly).
+const fn parse_version(text: &str) -> Option<(&[u8], ReleaseChannel)> {
     let Some(minor) = after_version_dot(text.as_bytes()) else {
-        return false;
+        return None;
     };
     let Some(patch) = after_version_dot(minor) else {
-        return false;
+        return None;
     };
     let patch_len = digit_prefix_len(patch);
     if patch_len == 0 {
-        return false;
+        return None;
     }
     let (_, suffix) = patch.split_at(patch_len);
     if suffix.is_empty() {
-        return true;
+        return Some((text.as_bytes(), ReleaseChannel::Stable));
     }
 
     let Some((b"-nightly.", stamp)) = suffix.split_at_checked(b"-nightly.".len()) else {
-        return false;
+        return None;
     };
     let Some((date, [b'.', run @ ..])) = stamp.split_at_checked(8) else {
-        return false;
+        return None;
     };
-    digit_prefix_len(date) == date.len()
-        && ((!run.is_empty() && digit_prefix_len(run) == run.len())
+    if digit_prefix_len(date) != date.len()
+        || !((!run.is_empty() && digit_prefix_len(run) == run.len())
             || (run.len() == 7 && is_hex(run)))
+    {
+        return None;
+    }
+    let (base, _) = text.as_bytes().split_at(text.len() - suffix.len());
+    Some((base, ReleaseChannel::Nightly))
+}
+
+const fn same_bytes(left: &[u8], right: &[u8]) -> bool {
+    if left.len() != right.len() {
+        return false;
+    }
+    let mut index = 0;
+    while index < left.len() {
+        if left[index] != right[index] {
+            return false;
+        }
+        index += 1;
+    }
+    true
 }
 
 // Sample input: b"4.4" yields Some(b"4").
@@ -119,7 +199,17 @@ const fn parse_channel(text: &str) -> Option<ReleaseChannel> {
 
 // Sample input: "6aacebfcb123"
 const fn is_valid_sha(text: &str) -> bool {
-    matches!(text.len(), 7 | 12) && is_hex(text.as_bytes())
+    if !matches!(text.len(), 7 | 12) {
+        return false;
+    }
+    let mut bytes = text.as_bytes();
+    while let Some((byte, rest)) = bytes.split_first() {
+        if !matches!(byte, b'0'..=b'9' | b'a'..=b'f') {
+            return false;
+        }
+        bytes = rest;
+    }
+    true
 }
 
 // Sample input: b"abcdef0"
@@ -134,73 +224,5 @@ const fn is_hex(mut bytes: &[u8]) -> bool {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn build_metadata_uses_stamps_or_defaults() {
-        assert_eq!(
-            version(),
-            RELEASE_VERSION.unwrap_or(env!("CARGO_PKG_VERSION"))
-        );
-        match RELEASE_CHANNEL {
-            Some(stamp) => assert_eq!(channel().as_str(), stamp),
-            None => assert_eq!(channel(), ReleaseChannel::Stable),
-        }
-        assert_eq!(build_sha(), RELEASE_SHA);
-    }
-
-    #[test]
-    fn validates_stable_and_nightly_versions() {
-        for text in [
-            "1.2.3",
-            "1.2.3-nightly.20261210.142",
-            "1.2.3-nightly.20261210.abcdef0",
-        ] {
-            assert!(is_valid_version(text), "{text:?}");
-        }
-        for text in [
-            "",
-            " 1.2.3 ",
-            "1.2",
-            "1.2.3.4",
-            "1..3",
-            "1.2.3/../../4",
-            "1.2.3\n",
-            "1.2.\u{ff13}",
-            "1.2.3-nightly.2026121.42",
-            "1.2.3-nightly.20261210.",
-            "1.2.3-nightly.20261210.abcdef",
-            "1.2.3-nightly.20261210.abcdefg",
-            "1.2.3-nightly.20261210.42.1",
-        ] {
-            assert!(!is_valid_version(text), "{text:?}");
-        }
-    }
-
-    #[test]
-    fn parses_release_channels_exactly() {
-        assert_eq!(parse_channel("stable"), Some(ReleaseChannel::Stable));
-        assert_eq!(parse_channel("nightly"), Some(ReleaseChannel::Nightly));
-        for text in ["", "other", " nightly ", "n\u{ed}ghtly"] {
-            assert_eq!(parse_channel(text), None);
-        }
-    }
-
-    #[test]
-    fn validates_short_commit_shas() {
-        for sha in ["abcdef0", "6aacebfcb123", "ABCDEF0"] {
-            assert!(is_valid_sha(sha), "{sha:?}");
-        }
-        for sha in [
-            "",
-            "abcdef",
-            "12345678",
-            "6aacebfcb12z",
-            " abcdef0 ",
-            "abcde\u{e9}",
-        ] {
-            assert!(!is_valid_sha(sha), "{sha:?}");
-        }
-    }
-}
+#[path = "build_info_tests.rs"]
+mod tests;

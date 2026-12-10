@@ -27,6 +27,7 @@ class BinTarball(unittest.TestCase):
         self.addCleanup(lambda: self.assertEqual(MANIFEST.read_bytes(), self.original))
         self.stable = json.loads(self.original)["version"]
         self.nightly = f"{self.stable}-nightly.20261210.142"
+        self.version_line = f'  "version": "{self.stable}",\n'.encode()
         self.binary = self.scratch / "flea"
         self.env = dict(os.environ, SOURCE_DATE_EPOCH="1", TMPDIR=str(self.scratch))
 
@@ -38,11 +39,27 @@ class BinTarball(unittest.TestCase):
         )
         shutil.copy2(self.binary, self.scratch / "flea-gui")
 
-    def stage(self, version, outdir="out", *, check=True):
-        return subprocess.run(
-            [REPO / "packaging/flea-bin-tarball", self.binary, version, ARCH, self.scratch / outdir],
-            env=self.env, capture_output=True, text=True, check=check,
+    def repo_with_manifest(self, content):
+        repo = self.scratch / "repo"
+        repo.mkdir()
+        for name in ("packaging", "shelf"):
+            shutil.copytree(REPO / name, repo / name)
+        for name in ("tools", "ui", "i18n"):
+            (repo / name).symlink_to(REPO / name, target_is_directory=True)
+        for name in ("LICENSE", "THIRD-PARTY-LICENSES.txt"):
+            shutil.copy2(REPO / name, repo / name)
+        (repo / "shelf/manifest.json").write_bytes(content)
+        return repo
+
+    def stage(self, version, outdir="out", *, repo=REPO, check=True):
+        result = subprocess.run(
+            [repo / "packaging/flea-bin-tarball", self.binary, version, ARCH, self.scratch / outdir],
+            env=self.env, capture_output=True, text=True,
         )
+        self.assertFalse(list(self.scratch.glob("flea-bin-tarball.*")))
+        if check:
+            self.assertEqual(result.returncode, 0, result.stderr)
+        return result
 
     def archive_path(self, version, outdir="out"):
         return self.scratch / outdir / f"flea-v{version}-linux-{ARCH}.tar.gz"
@@ -61,12 +78,10 @@ class BinTarball(unittest.TestCase):
     def test_nightly_stamps_only_the_staged_manifest_and_is_reproducible(self):
         self.build_fixture(self.nightly)
         self.stage(self.nightly)
-        self.assertFalse(list(self.scratch.glob("flea-bin-tarball.*")))
         self.stage(self.nightly, "second")
-        self.assertFalse(list(self.scratch.glob("flea-bin-tarball.*")))
         expected = self.original.replace(
-            f'  "version": "{self.stable}",'.encode(),
-            f'  "version": "{self.nightly}",'.encode(),
+            self.version_line,
+            f'  "version": "{self.nightly}",\n'.encode(),
             1,
         )
         self.assertEqual(self.staged_manifest(self.nightly), expected)
@@ -80,6 +95,30 @@ class BinTarball(unittest.TestCase):
         self.build_fixture(version)
         self.stage(version)
         self.assertEqual(json.loads(self.staged_manifest(version))["version"], version)
+
+    def test_nightly_rejects_manifest_without_a_version(self):
+        repo = self.repo_with_manifest(self.original.replace(self.version_line, b"", 1))
+        self.build_fixture(self.nightly)
+        result = self.stage(self.nightly, repo=repo, check=False)
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("expected one version line in the shelf manifest, found 0", result.stderr)
+        self.assertFalse((self.scratch / "out").exists())
+
+    def test_nightly_rejects_manifest_with_two_versions(self):
+        repo = self.repo_with_manifest(self.original.replace(self.version_line, self.version_line * 2, 1))
+        self.build_fixture(self.nightly)
+        result = self.stage(self.nightly, repo=repo, check=False)
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("expected one version line in the shelf manifest, found 2", result.stderr)
+        self.assertFalse((self.scratch / "out").exists())
+
+    def test_nightly_preserves_manifest_without_trailing_newline(self):
+        content = self.original.removesuffix(b"\n")
+        repo = self.repo_with_manifest(content)
+        self.build_fixture(self.nightly)
+        self.stage(self.nightly, repo=repo)
+        expected = content.replace(self.version_line, f'  "version": "{self.nightly}",\n'.encode(), 1)
+        self.assertEqual(self.staged_manifest(self.nightly), expected)
 
     def test_invalid_versions_stop_before_staging(self):
         self.build_fixture(self.stable)
@@ -100,6 +139,16 @@ class BinTarball(unittest.TestCase):
         self.assertEqual(result.returncode, 1, result.stderr)
         self.assertIn("the binary prints", result.stderr)
         self.assertFalse((self.scratch / "out").exists())
+
+    def test_manifest_version_must_match_requested_base_version(self):
+        repo = self.repo_with_manifest(self.original.replace(self.version_line, b'  "version": "0.0.0",\n', 1))
+        for version in (self.stable, self.nightly):
+            with self.subTest(version=version):
+                self.build_fixture(version)
+                result = self.stage(version, repo=repo, check=False)
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertIn(f"the shelf manifest says '0.0.0', the tarball base says '{self.stable}'", result.stderr)
+                self.assertFalse((self.scratch / "out").exists())
 
     def test_source_tarball_still_rejects_nightly(self):
         result = subprocess.run(
