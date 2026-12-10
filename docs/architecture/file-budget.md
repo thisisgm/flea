@@ -34,7 +34,7 @@ The Stage13 landing correction retains exact scoped composition ceilings for the
 
 ## File budget
 
-Scrolling that leaves the cursor in place takes `crates/flea-gui/src/input/mod.rs` from 395 to 429 lines, measured with `wc -l`. Its recorded ceiling holds the scroll rule and the window setting sync shared by render and settings application. The schema and both callers stay below 400 lines.
+Scrolling that leaves the cursor in place takes `crates/flea-gui/src/input/mod.rs` from 395 to 404 lines, measured with `wc -l`, for the pane's scroll field and the early return in the scroll rule. The window setting sync shared by render and settings application lives in `crates/flea-gui/src/input/scroll_cursor.rs`. The schema and both callers stay below 400 lines.
 
 The opener's bounded row wait moves into `crates/flea-gui/src/window/dispatch/opener/targets_open.rs` so both an unloaded Enter and the existing archive preview can use it. That file is 391 lines, and the snapshot reply owner in `targets.rs` ratchets from 401 to 302 lines, measured with `wc -l`. The global limits stay unchanged.
 

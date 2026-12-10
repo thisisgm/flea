@@ -24,7 +24,7 @@ fn a_settings_change_hands_the_choice_to_the_list_pane_but_not_to_columns() {
                 fields.push(("scrollKeepsCursor".into(), flea::jsondoc::Json::Bool(true)));
             }
             // A scroll with the setting off left a pull from row 0 to row 9.
-            shell.panes[0].as_mut().unwrap().input.pulled = Some(super::Pull {
+            shell.panes[0].as_mut().unwrap().input.pulled = Some(crate::input::Pull {
                 from: 0,
                 to: 9,
                 listing: 1,

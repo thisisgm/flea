@@ -1,4 +1,4 @@
-use super::{Frame, PaneInput, ScrollCursor};
+use crate::input::{Frame, PaneInput, ScrollCursor};
 use gpui::{point, px, size, Bounds};
 
 /// A 100-row list of 20px rows seen through a 200px viewport, so ten rows show at a time.
