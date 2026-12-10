@@ -4,14 +4,25 @@ use crate::{
 };
 use flea::{
     jsondoc::{self, Json},
-    theme::{ratio, Material, Theme as Core, INK_HIERARCHY_CONTRAST},
+    theme::{ratio, Color, Material, Theme as Core, ThemeColors, INK_HIERARCHY_CONTRAST},
 };
+
+pub(super) const FRAME_CONTRAST: f64 = 3.0;
+const STOCK_PALETTE_COUNT: usize = 23;
 
 fn palettes() -> Json {
     jsondoc::parse(include_str!(
         "../../../../../tests/fixtures/theme-palettes.json"
     ))
     .expect("stock palette fixtures")
+}
+
+pub(super) fn row_washes(parts: &ThemeColors) -> [Color; 3] {
+    [
+        parts.accent.alpha(f64::from(crate::list::CURSOR_WASH)),
+        parts.foreground.alpha(f64::from(crate::list::GREY_CURSOR)),
+        parts.foreground.alpha(f64::from(MARKED_WASH)),
+    ]
 }
 
 #[test]
@@ -34,12 +45,8 @@ fn glass_p1_row_contrast_and_hierarchy() {
             (primary.luminance() > quiet.luminance()) == lighter
                 && ratio(primary, quiet) >= INK_HIERARCHY_CONTRAST
         });
-        let washes = [
-            parts.foreground.alpha(0.),
-            parts.accent.alpha(f64::from(crate::list::CURSOR_WASH)),
-            parts.foreground.alpha(f64::from(crate::list::GREY_CURSOR)),
-            parts.foreground.alpha(f64::from(MARKED_WASH)),
-        ];
+        let [accent, grey, marked] = row_washes(&parts);
+        let washes = [parts.foreground.alpha(0.), accent, grey, marked];
         let worst = washes.map(|wash| {
             let mut min = f64::INFINITY;
             for plane in [parts.background, parts.surface] {
@@ -114,7 +121,7 @@ fn glass_p1_frames_are_quieter_than_text() {
         .get("palettes")
         .and_then(Json::as_object)
         .expect("named palettes");
-    assert_eq!(themes.len(), 23);
+    assert_eq!(themes.len(), STOCK_PALETTE_COUNT);
     for (name, text) in themes {
         let text = text.as_str().expect("palette text");
         let parts = Core::resolve(text, "", "", None, "monospace").colors;
@@ -126,25 +133,44 @@ fn glass_p1_frames_are_quieter_than_text() {
         let worst = |ink| material.worst(ink, glass.wanted_alpha);
         let frame_contrast = worst(muted_frame);
         let text_contrast = worst(muted);
+        let alpha = f64::from(glass.wanted_alpha) / 255.;
+        let [accent, grey, marked] = row_washes(&parts).map(|wash| {
+            [parts.background, parts.surface]
+                .into_iter()
+                .flat_map(|plane| {
+                    material.backdrops().map(|backdrop| {
+                        let floor = plane.alpha(alpha).over(backdrop);
+                        ratio(muted_frame, wash.over(floor))
+                            .min(ratio(muted_frame, wash.over(floor.quantized()).quantized()))
+                    })
+                })
+                .fold(f64::INFINITY, f64::min)
+        });
         if matches!(name.as_str(), "tokyo-night" | "catppuccin-latte") {
-            let [bright, dark] = material.backdrops();
-            let backdrop = if name == "tokyo-night" { bright } else { dark };
-            let floor = parts
-                .background
-                .alpha(f64::from(glass.wanted_alpha) / 255.)
-                .over(backdrop)
-                .quantized();
             println!(
-                "GLASS_FRAME {name} backdrop={} floor={} ink={} contrast={:.12}:1 worst={frame_contrast:.12}:1",
-                backdrop.hex(),
-                floor.hex(),
+                "GLASS_FRAME {name} ink={} plain={frame_contrast:.12}:1 worst_wash={:.12}:1 accent={accent:.12}:1 grey={grey:.12}:1 marked={marked:.12}:1",
                 muted_frame.hex(),
-                ratio(muted_frame, floor),
+                accent.min(grey).min(marked),
             );
-            assert_ne!(muted_frame, muted, "{name}: frame must differ from text");
         }
-        assert!(frame_contrast >= 3., "{name}: muted frame {frame_contrast}");
-        assert!(worst(metadata_frame) >= 3., "{name}: metadata frame");
+        assert!(
+            frame_contrast >= FRAME_CONTRAST,
+            "{name}: muted frame on plain glass {frame_contrast}"
+        );
+        for (wash, contrast) in [
+            ("accent cursor", accent),
+            ("grey cursor", grey),
+            ("marked", marked),
+        ] {
+            assert!(
+                contrast >= FRAME_CONTRAST,
+                "{name}: muted frame on {wash} {contrast}"
+            );
+        }
+        assert!(
+            worst(metadata_frame) >= FRAME_CONTRAST,
+            "{name}: metadata frame"
+        );
         assert!(
             frame_contrast < text_contrast,
             "{name}: muted frame {frame_contrast} must be quieter than muted text {text_contrast}"

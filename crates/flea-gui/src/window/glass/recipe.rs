@@ -7,6 +7,7 @@ use crate::{
 use flea::theme::{Color, Material, ThemeColors};
 use gpui::{Hsla, Rgba};
 
+// Non-text frames and row clip marks need 3:1 contrast over row washes.
 const FRAME_CONTRAST: f64 = 3.0;
 const DROP_CAPTION: usize = HIDDEN_NAME_SLOT + 1;
 const CODE_INKS: std::ops::Range<usize> = DROP_CAPTION + 1..GUTTER;
@@ -39,7 +40,7 @@ pub(super) fn inks(
     let material = Material::from_colors(colors, true);
     let (foreground, muted, metadata) = material.inks_over_washes(alpha, TEXT_CONTRAST, washes);
     let lift = |ink| material.lift_over_washes(ink, alpha, TEXT_CONTRAST, washes);
-    let lift_frame = |ink| material.lift_over_washes(ink, alpha, FRAME_CONTRAST, &[]);
+    let lift_frame = |ink| material.lift_over_washes(ink, alpha, FRAME_CONTRAST, washes);
     let bright = material.lift_ink(
         colors.opaqueForegroundBright,
         alpha,

@@ -82,11 +82,20 @@ fn glass_visual_listing_preserves_the_translucent_file_area(cx: &mut TestAppCont
 
 #[test]
 fn glass_visual_secondary_inks_hold_over_selected_dark_and_bright_backdrops() {
+    use super::contrast_controls::{row_washes, FRAME_CONTRAST};
+    use crate::window::glass::TEXT_CONTRAST;
     use flea::theme::{ratio, Color, Material};
     let core = flea::theme::Theme::resolve(LATTE, "", "", None, "monospace");
     let inputs = crate::window::glass::Inputs::resolve(LATTE, "", "", false, true);
     let inks = inputs.chrome_inks.unwrap();
-    for at in [2, 3] {
+    let [accent, grey, marked] = row_washes(&core.colors);
+    let washes = [core.colors.foreground.alpha(0.), accent, grey, marked];
+    for (at, minimum) in [
+        (2, TEXT_CONTRAST),
+        (3, TEXT_CONTRAST),
+        (4, FRAME_CONTRAST),
+        (5, FRAME_CONTRAST),
+    ] {
         let ink = gpui::Rgba::from(inks[at]);
         assert_eq!(ink.a, 1.);
         let ink = Color::parse(&crate::ipc::rows::colour(inks[at])).unwrap();
@@ -96,16 +105,10 @@ fn glass_visual_secondary_inks_hold_over_selected_dark_and_bright_backdrops() {
                     .alpha(inputs.wanted_alpha as f64 / 255.)
                     .over(backdrop)
                     .quantized();
-                for wash in [
-                    core.colors.foreground.alpha(0.),
-                    core.colors.accent.alpha(crate::list::CURSOR_WASH as f64),
-                    core.colors
-                        .foreground
-                        .alpha(f64::from(crate::window::glass::MARKED_WASH)),
-                ] {
+                for wash in washes {
                     let ground = wash.over(ground).quantized();
                     assert!(
-                        ratio(ink, ground) >= 4.5,
+                        ratio(ink, ground) >= minimum,
                         "role {at} contrast {} on {:?}",
                         ratio(ink, ground),
                         ground
