@@ -149,7 +149,7 @@ impl Default for Facts {
             language: String::new(),
             pane_path: String::new(),
             about: about::Facts {
-                version: env!("CARGO_PKG_VERSION").into(),
+                version: flea::build_info::version().into(),
                 ..about::Facts::default()
             },
         }
