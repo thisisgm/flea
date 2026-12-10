@@ -159,4 +159,28 @@ fn resize_kernels_handle_empty_targets_and_half_ties() {
         (1, 1),
         [0, 1, 2, 3],
     );
+
+    // A single unit-weight tap feeds each rounding boundary directly to the kernel.
+    let columns = super::taps(1, 1);
+    let cases = [
+        (
+            [
+                0.5_f32.next_down(),
+                1.5_f32.next_down(),
+                254.5_f32.next_down(),
+                -1.5,
+            ],
+            [0, 1, 254, 0],
+        ),
+        ([0.5, 1.5, 254.5, 256.5], [1, 2, 255, 255]),
+    ];
+    for (sums, expected) in cases {
+        let scalar = sums.map(super::byte);
+        assert_eq!(scalar, expected, "byte({sums:?})");
+        for (name, kernel) in super::Kernel::available() {
+            let mut actual = [0; 4];
+            kernel.horizontal::<4>(&sums, &columns, &mut actual, [0, 1, 2, 3], None);
+            assert_eq!(actual, scalar, "{name} {sums:?}");
+        }
+    }
 }

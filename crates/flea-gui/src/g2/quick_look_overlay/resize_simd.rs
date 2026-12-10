@@ -81,10 +81,11 @@ impl Kernel {
 }
 
 fn vertical_scalar(source: &[u8], weights: &[f32], sums: &mut [f32]) {
+    const SCALAR_STRIP_WIDTH: usize = 512;
     let stride = sums.len();
     // Keep the accumulator and each source strip small even on very wide images.
-    for (tile, sums) in sums.chunks_mut(512).enumerate() {
-        vertical_strip(source, stride, weights, tile * 512, sums);
+    for (tile, sums) in sums.chunks_mut(SCALAR_STRIP_WIDTH).enumerate() {
+        vertical_strip(source, stride, weights, tile * SCALAR_STRIP_WIDTH, sums);
     }
 }
 

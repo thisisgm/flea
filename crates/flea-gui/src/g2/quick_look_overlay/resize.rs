@@ -18,6 +18,9 @@ struct Axis {
     bounded_weights: bool,
 }
 
+const OPAQUE_ALPHA_MAX_TAPS: usize = 256;
+const OPAQUE_ALPHA_MAX_WEIGHT_SUM: f32 = 2.;
+
 impl Axis {
     fn weights(&self, tap: &Tap) -> &[f32] {
         &self.weights[tap.start..tap.end]
@@ -58,8 +61,8 @@ fn taps(source: u32, target: u32) -> Axis {
         for w in &mut *weights {
             *w /= sum;
         }
-        axis.bounded_weights &=
-            weights.len() <= 256 && weights.iter().map(|w| w.abs()).sum::<f32>() <= 2.;
+        axis.bounded_weights &= weights.len() <= OPAQUE_ALPHA_MAX_TAPS
+            && weights.iter().map(|w| w.abs()).sum::<f32>() <= OPAQUE_ALPHA_MAX_WEIGHT_SUM;
         axis.taps.push(Tap {
             first: left as usize,
             start,
@@ -178,9 +181,7 @@ impl Resize<'_> {
             self.kernel
                 .vertical(source, weights, &mut sums[..self.stride]);
 
-            // With at most 256 taps and absolute weight sum <= 2 on each axis,
-            // f32 normalization and accumulation keep opaque alpha within 0.5 of 255.
-            // For wider or ill-conditioned filters, reproduce the old alpha sums exactly.
+            // Bounded taps keep the accumulated opaque alpha within 0.5 of 255.
             let alpha = (N != 4 && !(self.rows.bounded_weights && columns.bounded_weights))
                 .then(|| weights.iter().fold(0., |sum, w| sum + 255. * w));
             self.kernel
