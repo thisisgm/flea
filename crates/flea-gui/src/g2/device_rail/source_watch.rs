@@ -60,6 +60,7 @@ impl Source {
                 events.take()
             }
         };
+        // Kernel waits for WatchEvent::Armed; only the test default Manual(None) starts armed.
         self.set_event_driven(events.is_none());
 
         self.watch_task = events.map(|events| {

@@ -116,7 +116,9 @@ fn uevent_parser_ignores_raw_and_truncated_frames() {
 fn controlled_watch_idles_and_drop_wakes_the_thread() {
     let (_writer, reader) = UnixDatagram::pair().unwrap();
     reader.set_nonblocking(true).unwrap();
-    let (watch, wakes) = DeviceWatch::start_with(None, Some(reader.into()), None, true, SETTLE);
+    let (_mount_writer, mount_reader) = UnixDatagram::pair().unwrap();
+    let (watch, wakes) =
+        DeviceWatch::start_with(Some(mount_reader.into()), Some(reader.into()), None, SETTLE);
     assert_eq!(receive(&wakes, SETTLE * 2), Some(WatchEvent::Armed));
     let exited = watch.exit_flag();
     assert_eq!(receive(&wakes, SETTLE * 2), None);
@@ -129,7 +131,9 @@ fn controlled_watch_idles_and_drop_wakes_the_thread() {
 fn losing_a_required_descriptor_closes_the_wake_channel() {
     let (writer, reader) = UnixStream::pair().unwrap();
     reader.set_nonblocking(true).unwrap();
-    let (watch, wakes) = DeviceWatch::start_with(None, Some(reader.into()), None, true, SETTLE);
+    let (_mount_writer, mount_reader) = UnixDatagram::pair().unwrap();
+    let (watch, wakes) =
+        DeviceWatch::start_with(Some(mount_reader.into()), Some(reader.into()), None, SETTLE);
     assert_eq!(receive(&wakes, SETTLE * 2), Some(WatchEvent::Armed));
     drop(writer);
     assert!(wait_for_exit(&watch.exit_flag(), Duration::from_secs(2)));
@@ -149,8 +153,13 @@ fn uevent_burst_coalesces_into_one_wake_and_ignores_unrelated_subsystems() {
     let (writer, reader) = UnixDatagram::pair().unwrap();
     reader.set_nonblocking(true).unwrap();
     let reader_fd = OwnedFd::from(reader);
-    let (watch, wakes) =
-        DeviceWatch::start_with(None, Some(reader_fd), None, true, Duration::from_millis(60));
+    let (_mount_writer, mount_reader) = UnixDatagram::pair().unwrap();
+    let (watch, wakes) = DeviceWatch::start_with(
+        Some(mount_reader.into()),
+        Some(reader_fd),
+        None,
+        Duration::from_millis(60),
+    );
     let exited = watch.exit_flag();
     assert_eq!(receive(&wakes, SETTLE * 2), Some(WatchEvent::Armed));
 
@@ -194,11 +203,13 @@ fn uevent_burst_coalesces_into_one_wake_and_ignores_unrelated_subsystems() {
 fn inotify_runtime_dir_change_coalesces_into_one_mounts_wake() {
     let dir = TempDir::new("gvfs");
     let inotify_fd = InotifyWatch::open(vec![dir.0.clone()]).expect("inotify watch opens");
+    let (_mount_writer, mount_reader) = UnixDatagram::pair().unwrap();
+    let (_uevent_writer, uevent_reader) = UnixDatagram::pair().unwrap();
+    uevent_reader.set_nonblocking(true).unwrap();
     let (watch, wakes) = DeviceWatch::start_with(
-        None,
-        None,
+        Some(mount_reader.into()),
+        Some(uevent_reader.into()),
         Some(inotify_fd),
-        true,
         Duration::from_millis(50),
     );
     let exited = watch.exit_flag();
@@ -226,7 +237,15 @@ fn late_runtime_dir_and_deleted_watch_are_rearmed() {
     let parent = root.0.join("config");
     let dir = parent.join("gtk-3.0");
     let inotify = InotifyWatch::open(vec![dir.clone()]).unwrap();
-    let (_watch, wakes) = DeviceWatch::start_with(None, None, Some(inotify), true, SETTLE);
+    let (_mount_writer, mount_reader) = UnixDatagram::pair().unwrap();
+    let (_uevent_writer, uevent_reader) = UnixDatagram::pair().unwrap();
+    uevent_reader.set_nonblocking(true).unwrap();
+    let (_watch, wakes) = DeviceWatch::start_with(
+        Some(mount_reader.into()),
+        Some(uevent_reader.into()),
+        Some(inotify),
+        SETTLE,
+    );
     assert_eq!(receive(&wakes, SETTLE * 2), Some(WatchEvent::Armed));
     let wait = || {
         assert_eq!(
@@ -259,13 +278,15 @@ fn late_runtime_dir_and_deleted_watch_are_rearmed() {
 
 #[test]
 fn unavailable_kernel_fds_close_without_arming() {
-    let (_writer, reader) = UnixDatagram::pair().unwrap();
-    let (watch, wakes) = DeviceWatch::start_with(None, Some(reader.into()), None, false, SETTLE);
-    assert!(wakes.is_closed());
-    assert!(wait_for_exit(
-        &watch.exit_flag(),
-        Duration::from_millis(200)
-    ));
+    let (_mount_writer, mount_reader) = UnixDatagram::pair().unwrap();
+    let (_uevent_writer, uevent_reader) = UnixDatagram::pair().unwrap();
+    for (watch, wakes) in [
+        DeviceWatch::start_with(None, Some(uevent_reader.into()), None, SETTLE),
+        DeviceWatch::start_with(Some(mount_reader.into()), None, None, SETTLE),
+    ] {
+        assert!(wait_for_exit(&watch.exit_flag(), Duration::from_secs(2)));
+        assert_eq!(wakes.try_recv(), Err(async_channel::TryRecvError::Closed));
+    }
 }
 
 #[derive(Default)]

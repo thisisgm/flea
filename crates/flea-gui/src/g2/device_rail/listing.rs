@@ -2,7 +2,7 @@
 use super::process::{Job, Outcome};
 
 pub const POLL_MS: u64 = 5_000;
-pub(super) const SAFETY_POLL_MS: u64 = 60_000;
+pub(crate) const SAFETY_POLL_MS: u64 = 60_000;
 pub const TIMEOUT_MS: u64 = 10_000;
 const ACTIVATION_INTERVAL_MS: u64 = 2_000;
 

@@ -103,8 +103,7 @@ pub(super) fn open_uevent_socket() -> Option<OwnedFd> {
     (rc == 0).then_some(owned)
 }
 
-// The libudev monitor header carries a network-order magic and native-order property offsets.
-// Sample input: libudev\0, magic feedcafe, property offset 40, length 27, ACTION=add\0SUBSYSTEM=block\0.
+// Sample input: libudev\0, BE magic feedcafe, native-endian offset 40 and length 27, ACTION=add\0SUBSYSTEM=block\0.
 fn uevent_fields(bytes: &[u8]) -> Option<&[u8]> {
     const HEADER: usize = 40;
     const MAGIC: u32 = 0xfeedcafe;

@@ -1,5 +1,6 @@
 //! PickerPlaces parity: remote rows retain their order and opening route; Recent keeps the caller's filter.
 use super::tests::fixture::{fixture, Fixture};
+use crate::g2::device_rail::listing::SAFETY_POLL_MS;
 use crate::g2::device_rail::process::{Event, Handle, Job, KillProbe, Outcome, Runner};
 use crate::g2::device_rail::source::fixture::Services;
 use flea::jsondoc::{self, Json};
@@ -224,7 +225,7 @@ fn rail2_saved_shares_and_live_phones_arrive_from_the_shared_poll(cx: &mut TestA
     );
     std::fs::write(&bookmarks, "smb://nas/docs Renamed NAS\n").unwrap();
     f.cx.executor()
-        .advance_clock(std::time::Duration::from_millis(5_000));
+        .advance_clock(std::time::Duration::from_millis(SAFETY_POLL_MS));
     f.cx.run_until_parked();
     runner.answer(&["gio", "mount", "-li"], 0,
         "Mount(0): NAS -> smb://nas/docs\nVolume(0): Pixel\n  Type: GProxyVolume (GProxyVolumeMonitorMTP)\n  activation_root=mtp://pixel/\n  can_mount=1\nMount(1): Pixel -> mtp://pixel/\n");

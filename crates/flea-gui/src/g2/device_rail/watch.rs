@@ -83,14 +83,14 @@ impl DeviceWatch {
 
     /// Starts the production watcher over /proc/self/mountinfo, NETLINK_KOBJECT_UEVENT, and optional inotify.
     pub(crate) fn start() -> (Self, Receiver<WatchEvent>) {
-        Self::spawn(|stop, events| {
-            let mountinfo = File::open("/proc/self/mountinfo").ok().map(OwnedFd::from);
-            let uevent = open_uevent_socket();
-            if mountinfo.is_some() && uevent.is_some() {
-                let inotify = Inotify::open(default_watch_dirs());
-                run_watch(stop, mountinfo, uevent, inotify, SETTLE, events);
-            }
-        })
+        Self::spawn(
+            || {
+                let mountinfo = File::open("/proc/self/mountinfo").ok().map(OwnedFd::from);
+                (mountinfo, open_uevent_socket())
+            },
+            || Inotify::open(default_watch_dirs()),
+            SETTLE,
+        )
     }
 
     #[cfg(test)]
@@ -98,19 +98,15 @@ impl DeviceWatch {
         mountinfo: Option<OwnedFd>,
         uevent: Option<OwnedFd>,
         inotify: Option<Inotify>,
-        armed: bool,
         settle: Duration,
     ) -> (Self, Receiver<WatchEvent>) {
-        if !armed {
-            return (Self::make(None, true), async_channel::bounded(8).1);
-        }
-        Self::spawn(move |stop, events| {
-            run_watch(stop, mountinfo, uevent, inotify, settle, events);
-        })
+        Self::spawn(move || (mountinfo, uevent), move || inotify, settle)
     }
 
     fn spawn(
-        run: impl FnOnce(Arc<OwnedFd>, Sender<WatchEvent>) + Send + 'static,
+        open_kernel: impl FnOnce() -> (Option<OwnedFd>, Option<OwnedFd>) + Send + 'static,
+        open_inotify: impl FnOnce() -> Option<Inotify> + Send + 'static,
+        settle: Duration,
     ) -> (Self, Receiver<WatchEvent>) {
         let (tx, rx) = async_channel::bounded(8);
         let Some(stop) = open_stop().map(Arc::new) else {
@@ -122,7 +118,11 @@ impl DeviceWatch {
         let _spawned = thread::Builder::new()
             .name("flea-device-watch".into())
             .spawn(move || {
-                run(stop, tx);
+                if let (Some(mountinfo), Some(uevent)) = open_kernel() {
+                    run_watch(stop, mountinfo, uevent, open_inotify(), settle, tx);
+                } else {
+                    drop(tx);
+                }
                 #[cfg(test)]
                 exited_thread.store(true, Ordering::Release);
             });
@@ -162,8 +162,8 @@ fn default_watch_dirs() -> Vec<PathBuf> {
 
 fn run_watch(
     stop: Arc<OwnedFd>,
-    mountinfo: Option<OwnedFd>,
-    uevent: Option<OwnedFd>,
+    mountinfo: OwnedFd,
+    uevent: OwnedFd,
     mut inotify: Option<Inotify>,
     settle: Duration,
     events: Sender<WatchEvent>,
@@ -172,8 +172,8 @@ fn run_watch(
         return;
     }
     let stop_fd = stop.as_raw_fd();
-    let mount_fd = mountinfo.as_ref().map_or(-1, AsRawFd::as_raw_fd);
-    let uevent_fd = uevent.as_ref().map_or(-1, AsRawFd::as_raw_fd);
+    let mount_fd = mountinfo.as_raw_fd();
+    let uevent_fd = uevent.as_raw_fd();
     let (mut pending, mut deadline, mut max_deadline) = (WakeKind::NONE, None::<Instant>, None);
     let mut buf = [0u8; DRAIN_BYTES];
     loop {
@@ -187,9 +187,6 @@ fn run_watch(
                     max_deadline = deadline;
                 }
             }
-        }
-        if mount_fd < 0 && uevent_fd < 0 && inotify.is_none() && pending.is_empty() {
-            return;
         }
         let timeout_ms = deadline.map_or(-1, |until| {
             let millis = until.saturating_duration_since(now).as_millis().max(1);

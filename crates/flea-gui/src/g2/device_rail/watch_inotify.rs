@@ -116,8 +116,7 @@ impl Inotify {
 
     fn add(&self, path: &Path, mask: u32) -> Option<c_int> {
         let raw = CString::new(path.as_os_str().as_bytes()).ok()?;
-        // An inode can be both a target and an ancestor of another target.
-        // SAFETY: The inotify descriptor stays open and raw owns the NUL-terminated path through the call.
+        // SAFETY: fd stays open and raw outlives the call; IN_MASK_ADD preserves a target mask on an ancestor inode.
         let wd = unsafe {
             inotify_add_watch(self.raw_fd(), raw.as_ptr(), mask | IN_ONLYDIR | IN_MASK_ADD)
         };
