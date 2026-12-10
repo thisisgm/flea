@@ -97,7 +97,7 @@ fn an_error_detail_is_drawn_wrapped_and_capped_at_a_third_of_the_window(cx: &mut
 pub(super) mod typography;
 
 #[test]
-fn footer_wrap_keeps_trailing_spaces_on_the_rtl_row() {
+fn shape_text_keeps_trailing_spaces_on_the_rtl_row() {
     let mut cx = TestAppContext::build_with_text_system(
         gpui::TestDispatcher::new(0),
         None,
