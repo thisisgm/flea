@@ -6,7 +6,7 @@ use gpui::{point, px, Entity, Modifiers, Point, TestAppContext, VisualTestContex
 // Board 0401-address-copy-a at text size 14: path gap, hit box and clearance past the slot.
 const COPY_GAP: f32 = 9.;
 const COPY_WIDTH: f32 = 24.;
-const COPY_HEIGHT: f32 = 27.;
+const COPY_HEIGHT: f32 = 30.;
 const CLEARANCE_AFTER_COPY: f32 = 40.;
 
 fn alpha(shell: &Entity<crate::state::Shell>, cx: &mut VisualTestContext) {

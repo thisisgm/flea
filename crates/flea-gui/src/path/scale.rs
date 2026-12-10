@@ -46,7 +46,7 @@ impl Scale {
             inset: metrics.gap,
             wash: (field * WASH_RATIO).round(),
             caret: (field * CARET_RATIO).round(),
-            chrome: metrics.header,
+            chrome: metrics.chrome,
             row,
             line: body * LINE_RATIO,
             pad,

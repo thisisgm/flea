@@ -148,7 +148,7 @@ impl NativeWindowAdapter<'_> {
             ("strokeWidth", STROKE_WIDTH.into()),
             ("railRowHeight", rail_row.to_string()),
             ("railIconSize", self.rail_icon_size().to_string()),
-            ("chromeHeight", metrics.header.to_string()),
+            ("chromeHeight", metrics.chrome.to_string()),
             (
                 "chromeMarkSize",
                 (base * CHROME_MARK_RATIO).round().to_string(),

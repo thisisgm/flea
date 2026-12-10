@@ -27,7 +27,7 @@ pub(super) fn open(cx: &mut TestAppContext) -> (Entity<ChromeView>, &mut VisualT
             cx,
         )
     });
-    cx.simulate_resize(gpui::size(px(1100.), px(27.)));
+    cx.simulate_resize(gpui::size(px(1100.), px(30.)));
     cx.run_until_parked();
     (chrome, cx)
 }
@@ -293,7 +293,7 @@ fn review_u07_hover_clears_when_chrome_stops_taking_input(cx: &mut TestAppContex
             cx,
         )
     });
-    cx.simulate_resize(gpui::size(px(1100.), px(27.)));
+    cx.simulate_resize(gpui::size(px(1100.), px(30.)));
     cx.run_until_parked();
     let at = chrome.read_with(cx, |view, _| {
         view.frame.borrow().controls[2].bounds.unwrap().center()

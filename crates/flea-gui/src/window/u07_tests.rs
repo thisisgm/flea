@@ -84,7 +84,7 @@ pub(super) fn press(cx: &mut VisualTestContext, centre: &str, taps: usize) {
 #[gpui::test]
 fn u07_live_buttons_report_drawn_state_and_pointer_changes_the_view(cx: &mut TestAppContext) {
     let (shell, cx) = open(cx);
-    assert_eq!(read(&shell, cx, "chromeHeight", &[]), "27");
+    assert_eq!(read(&shell, cx, "chromeHeight", &[]), "30");
     let back =
         flea::jsondoc::parse(&read(&shell, cx, "chromeButtonState", &["arrow-left"])).unwrap();
     assert_eq!(
@@ -149,7 +149,7 @@ fn u07_pointer_and_keyboard_edit_the_mounted_path_and_escape_cancels(cx: &mut Te
     let (backend, _requests) = Backend::test_channel();
     let (shell, cx) = open_backend(backend, cx);
     assert_eq!(read(&shell, cx, "crumbText", &[]), "/files");
-    assert_eq!(read(&shell, cx, "pathCentre", &[]), "474 13");
+    assert_eq!(read(&shell, cx, "pathCentre", &[]), "474 15");
     assert_eq!(read(&shell, cx, "pathFrameRect", &[]), "");
     let leaf = read(&shell, cx, "crumbCentre", &["1"]);
     press(cx, &leaf, 1);
@@ -157,7 +157,7 @@ fn u07_pointer_and_keyboard_edit_the_mounted_path_and_escape_cancels(cx: &mut Te
     assert_eq!(read(&shell, cx, "pathBarText", &[]), "/files/");
     let frame = read(&shell, cx, "pathFrameRect", &[]);
     assert_eq!(
-        frame, "80 2 788 23",
+        frame, "80 2 788 26",
         "the real field matches the 1100 px board"
     );
     assert_eq!(
@@ -166,7 +166,7 @@ fn u07_pointer_and_keyboard_edit_the_mounted_path_and_escape_cancels(cx: &mut Te
             .skip(1)
             .step_by(2)
             .collect::<Vec<_>>(),
-        ["2", "23"]
+        ["2", "26"]
     );
     assert_eq!(read(&shell, cx, "crumbCentre", &["1"]), "");
     cx.simulate_keystrokes("ctrl-a");

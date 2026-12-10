@@ -8,6 +8,7 @@ pub struct Metrics {
     pub row: f32,
     pub nominal_row: f32,
     pub header: f32,
+    pub chrome: f32,
     pub header_top: f32,
     pub pad: f32,
     pub slot: f32,
@@ -24,6 +25,8 @@ pub struct Metrics {
 const BODY_SMALL_RATIO: f32 = 0.917;
 const LINE_BOX_RATIO: f32 = 1.8;
 const CHROME_ROW_RATIO: f32 = 0.72;
+// Outer window chrome (toolbar and status bar) matches Omarchy's 30 px floating titlebar at body 14.
+const BAR_HEIGHT: f32 = 30.;
 // Density's Compact keeps half the control padding, Omarchy's 6 px at its stock base of 12.
 const COMPACT_PADDING: f32 = 0.5;
 pub(crate) const CONTROL_PADDING_Y: f32 = 6.;
@@ -52,6 +55,7 @@ impl Metrics {
             row: line + 2. * (padding * COMPACT_PADDING).round(),
             nominal_row,
             header: (nominal_row * CHROME_ROW_RATIO).round(),
+            chrome: board(BAR_HEIGHT),
             header_top: board(4.),
             pad: board(14.),
             slot,

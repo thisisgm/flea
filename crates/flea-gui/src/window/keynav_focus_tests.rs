@@ -41,9 +41,14 @@ fn chrome(cx: &mut TestAppContext, handle: Handle, glyph: &str) {
         let control = chrome.frame.borrow().controls[index];
         assert!(control.visible && control.enabled && control.focused);
         let bounds = control.bounds.expect("focused control must be mounted");
+        let sizes = crate::path::chrome::Sizes::at(&shell.active_typeface());
         Bounds::new(
-            bounds.origin + point(px(2.), px(3.)),
-            size(px(20.), px(20.)),
+            bounds.origin
+                + point(
+                    px(((sizes.slot - sizes.ring) / 2.).round()),
+                    px(((sizes.inner() - sizes.ring) / 2.).round()),
+                ),
+            size(px(sizes.ring), px(sizes.ring)),
         )
     });
     assert!(

@@ -137,7 +137,7 @@ impl Render for Shell {
         self.sync_contents_rows();
         let mut lists = self.prepare_lists(
             heights,
-            viewport.is_none().then_some(geometry.chrome.height),
+            viewport.is_none().then_some(geometry.header_height()),
             window,
             cx,
         );

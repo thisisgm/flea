@@ -252,6 +252,8 @@ mod glass_rule_tests;
 mod glass_tag_tests;
 
 #[cfg(test)]
+mod bar_cohesion_tests;
+#[cfg(test)]
 mod glass_tests;
 #[cfg(test)]
 mod pb_tags_tests;

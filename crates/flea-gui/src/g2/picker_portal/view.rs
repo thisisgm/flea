@@ -13,7 +13,7 @@ use gpui::{
 // The picker boards' sizes (picker-open, picker-save): title band, answer band, status bar, DialogButton.
 const TITLE_HEIGHT: f32 = 34.;
 const ANSWERS_HEIGHT: f32 = 59.;
-pub(super) const STATUS_HEIGHT: f32 = 27.;
+pub(super) const STATUS_HEIGHT: f32 = 30.;
 pub(super) const BUTTON_HEIGHT: f32 = 30.;
 pub(super) const SIDE: f32 = 14.;
 pub(super) const GAP: f32 = 9.;

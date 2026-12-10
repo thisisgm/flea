@@ -214,7 +214,7 @@ fn u25_strip_pointer_reads_painted_geometry_and_middle_closes(cx: &mut TestAppCo
                 .bounds
                 .get()
                 .expect("the actual painter recorded its strip");
-            assert_eq!(f32::from(bounds.origin.y), 27.);
+            assert_eq!(f32::from(bounds.origin.y), 30.);
             assert_eq!(
                 read(shell, "tabBarVisible", window, cx),
                 Reply::value("true")

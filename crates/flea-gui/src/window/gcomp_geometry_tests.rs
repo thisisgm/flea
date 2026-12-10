@@ -115,7 +115,7 @@ fn gcomp_fix3_mounted_dual_selection_uses_one_retained_snapshot_per_pane() {
             });
             let lists = shell.prepare_lists(
                 heights,
-                viewport.is_none().then_some(geometry.chrome.height),
+                viewport.is_none().then_some(geometry.header_height()),
                 window,
                 cx,
             );
@@ -297,7 +297,7 @@ fn gcomp_g70_asymmetric_strips_match_prepared_hits_viewports_and_scroll_extent()
             let heights = std::array::from_fn(|side| {
                 geometry.content_height_for(side, view, shell.slots.strip_height_for(side))
             });
-            let lists = shell.prepare_lists(heights, Some(geometry.chrome.height), window, cx);
+            let lists = shell.prepare_lists(heights, Some(geometry.header_height()), window, cx);
             for side in 0..count {
                 let host = shell.panes[side].as_ref().unwrap();
                 let painted = host.input.drawn.unwrap().frame;

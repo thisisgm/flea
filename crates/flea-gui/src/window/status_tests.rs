@@ -270,7 +270,7 @@ fn u05_footer_reports_painted_counts_filesystem_and_real_activity_owner(cx: &mut
         footer.get("filesystem").unwrap().as_str(),
         Some("btrfs · 442.0 GB free")
     );
-    assert_eq!(footer.get("frame").unwrap().as_str(), Some("0 673 1100 27"));
+    assert_eq!(footer.get("frame").unwrap().as_str(), Some("0 670 1100 30"));
     assert_eq!(left.get("x").unwrap().as_f64(), Some(14.));
     assert_eq!(
         read(cx, handle, "stickyMessage"),
@@ -321,7 +321,7 @@ fn u05_empty_geometry_observes_the_painted_hero_then_drops_it(cx: &mut TestAppCo
     assert_eq!(read(cx, handle, "emptyShown"), Reply::value("true"));
     assert_eq!(
         read(cx, handle, "emptyStateRect"),
-        Reply::value("192 54 908 619")
+        Reply::value("192 57 908 613")
     );
     let mark = gpui::VisualTestContext::from_window(handle.into(), cx)
         .debug_bounds("fb1-hero-mark")

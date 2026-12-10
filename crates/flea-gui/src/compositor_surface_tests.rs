@@ -76,9 +76,10 @@ fn assert_frames(name: &str, cx: &mut VisualTestContext, corner: f32, checks: &[
         let check = checks
             .iter()
             .any(|side| (w - side).abs() <= 0.5 && (h - side).abs() <= 0.5);
+        let path_field = name == "path-entry-and-jump-popup" && (h - 26.).abs() <= 0.5;
         let expected = if w <= HAIRLINE || h <= HAIRLINE {
             0.
-        } else if check || h < 24. {
+        } else if check || path_field || h < 24. {
             corner / 2.
         } else {
             corner
