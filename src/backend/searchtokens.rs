@@ -1,6 +1,7 @@
 use super::{searchpool, Index, Rows, Scratch};
 use crate::backend::searchbits;
 use crate::backend::searchmatch::{fold, subsequence_reach, Letter, Matcher};
+use crate::backend::searchnames::GROUP_NAMES;
 use std::ops::Range;
 
 const AND: i32 = 3_250_000;
@@ -16,6 +17,7 @@ const PRIMARY_LEAF_WEIGHT: i32 = 4;
 const COMPLETION_LENGTH_CAP: usize = 128;
 const WEAK_LEAF_WEIGHT: i32 = 2;
 const DIRECTORY_PENALTY: i32 = 768;
+const TOKEN_BITMAP_WORD_LIMIT: usize = 128 * 1024;
 
 #[derive(Clone, Default)]
 pub(crate) struct Tokens {
@@ -52,13 +54,28 @@ impl Tokens {
         rows: Rows<'_>,
         threads: usize,
     ) -> Vec<(i32, u32)> {
+        let groups = index.names.len().div_ceil(GROUP_NAMES);
+        // Bound temporary storage for long queries. Later terms keep the scalar gate.
+        let bitmap_terms = TOKEN_BITMAP_WORD_LIMIT / groups.max(1);
+        let candidates: Vec<Vec<u64>> = self
+            .terms
+            .iter()
+            .take(bitmap_terms)
+            .map(|term| {
+                let filter = index
+                    .names
+                    .filter(term.suffix_bits[0] | (self.bits & searchbits::UNKNOWN), 0);
+                (0..groups).map(|group| filter.word(group)).collect()
+            })
+            .collect();
         if threads == 1 {
-            return self.score_rows(matcher, index, rows, 0..rows.len());
+            return self.score_rows(matcher, index, rows, 0..rows.len(), &candidates);
         }
         let chunk = rows.len().div_ceil(threads);
+        let candidates = &candidates;
         let jobs = (0..rows.len()).step_by(chunk).map(|start| {
             let end = (start + chunk).min(rows.len());
-            move || self.score_rows(matcher, index, rows, start..end)
+            move || self.score_rows(matcher, index, rows, start..end, candidates)
         });
         searchpool::run(jobs).into_iter().flatten().collect()
     }
@@ -69,6 +86,7 @@ impl Tokens {
         index: &Index,
         rows: Rows<'_>,
         chunk: Range<usize>,
+        candidates: &[Vec<u64>],
     ) -> Vec<(i32, u32)> {
         let mut raw = Scratch::default();
         let mut path = Vec::new();
@@ -93,10 +111,27 @@ impl Tokens {
                         }
                     }
                 }
+                let id = entry.name as usize;
+                // A parent can satisfy part or all of a term. Only a term with
+                // zero parent reach needs the entire term in the basename.
+                if self
+                    .terms
+                    .iter()
+                    .zip(&reach)
+                    .enumerate()
+                    .any(|(slot, (term, &at))| {
+                        if let Some(words) = candidates.get(slot).filter(|_| at == 0) {
+                            words[id / GROUP_NAMES] & (1 << (id % GROUP_NAMES)) == 0
+                        } else {
+                            !searchbits::possible(term.suffix_bits[at], name_bits, 0)
+                        }
+                    })
+                {
+                    return None;
+                }
                 let name = index.names.get(entry.name);
                 if self.terms.iter().zip(&reach).any(|(term, &at)| {
-                    !searchbits::possible(term.suffix_bits[at], name_bits, 0)
-                        || subsequence_reach(&term.needle, name, at) != term.needle.len()
+                    subsequence_reach(&term.needle, name, at) != term.needle.len()
                 }) {
                     return None;
                 }
@@ -200,3 +235,7 @@ impl Token {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "searchtokens_bitmap_tests.rs"]
+mod bitmap_tests;
