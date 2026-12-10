@@ -10,7 +10,7 @@ import unittest
 from unittest.mock import patch
 
 from tools.gpui_lint.cargo import resolved_core_checks
-from tools.gpui_lint.checks import source_checks as rust_checks
+from tools.gpui_lint.checks import background_only, source_checks as rust_checks
 from tools.gpui_lint.lex import tokens
 from tools.gpui_lint.rust import functions
 
@@ -121,8 +121,22 @@ class GpuiLintTests(unittest.TestCase):
         self.check_edit(3, element(self.grid, spawned + "load_thumb();") + relay + helper, expected)
         self.check_edit(3, element(self.grid, spawned) + relay + helper +
                         "fn another_entry() { load_thumb(); }", expected)
+        self.check_edit(3, element(self.grid, spawned) + relay + helper +
+                        "#[cfg(test)] fn another_entry() { load_thumb(); }", [])
         self.check_edit(3, element(self.grid, 'std::thread::spawn(|| image::open("file.png"));'), [])
         self.check_edit(3, element(self.grid, "asset.decode(); image::RgbaImage::from_raw(w, h, pixels);"), [])
+
+    def test_background_graph_resolves_a_method_registered_as_a_helper(self):
+        source = ('struct Loader; impl Loader { fn load_thumb(&self) { image::open("file.png"); } } '
+                  'fn paint() { std::thread::spawn(|| Loader.load_thumb()); } '
+                  'fn another_entry() { Loader.load_thumb(); }')
+        found = unit(self.grid["implementation"], "grid::paint", source)["functions"]
+        helper, paint, caller = found
+        known = {function.symbol: function for function in (helper, paint)}
+        helpers = {helper.symbol}
+        self.assertEqual(background_only(known, {paint.symbol}, {}, known.keys(), helpers), helpers)
+        known[caller.symbol] = caller
+        self.assertEqual(background_only(known, {paint.symbol}, {}, known.keys(), helpers), set())
 
     def test_resolved_core_requires_local_flea_root(self):
         expected = ["core-deps Cargo metadata: resolve the local root flea package"]
@@ -156,13 +170,14 @@ class GpuiLintTests(unittest.TestCase):
 
 
 class AstGrepTests(unittest.TestCase):
-    def check_baseline(self, baseline_calls, scanned_call):
+    def check_baseline(self, baseline_calls, scanned_calls):
         path = "src/store.rs"
-        finding = {"file": path, "ruleId": "no-lossy-filename-utf8", "severity": "warning",
-                   "text": scanned_call, "range": {"start": {"line": 5}}, "message": "Preserve filesystem names"}
+        findings = [{"file": path, "ruleId": "no-lossy-filename-utf8", "severity": "warning",
+                     "text": call, "range": {"start": {"line": line}}, "message": "Preserve filesystem names"}
+                    for line, call in enumerate(scanned_calls, start=5)]
         argv = ["ast-grep"]
         test = subprocess.CompletedProcess([*argv, "test"], 0)
-        scan = subprocess.CompletedProcess([*argv, "scan"], 0, stdout=json.dumps([finding]))
+        scan = subprocess.CompletedProcess([*argv, "scan"], 0, stdout=json.dumps(findings))
         main = runpy.run_path(str(TOOLS / "flea-ast-grep"))["main"]
         output = StringIO()
         with TemporaryDirectory() as folder:
@@ -177,12 +192,26 @@ class AstGrepTests(unittest.TestCase):
 
     def test_lossy_baseline_rejects_stale_headroom(self):
         call = "path.to_string_lossy()"
-        self.assertEqual(self.check_baseline([call, call], call), (1, [
+        self.assertEqual(self.check_baseline([call, call], [call]), (1, [
             "error[no-lossy-filename-utf8] src/store.rs: 1 unused baseline slot(s) for 'path.to_string_lossy()'",
             "flea-ast-grep: errors=1 warnings=0 existing-lossy=1",
         ]))
 
     def test_lossy_baseline_accepts_reindentation(self):
         self.assertEqual(self.check_baseline(["entry\n    .file_name()\n    .to_string_lossy()"],
-                                            "\tentry\n        .file_name()\n        .to_string_lossy()\r\n"),
+                                            ["\tentry\n        .file_name()\n        .to_string_lossy()\r\n"]),
                          (0, ["flea-ast-grep: errors=0 warnings=0 existing-lossy=1"]))
+
+    def test_lossy_baseline_rejects_different_call(self):
+        self.assertEqual(self.check_baseline(["path.to_string_lossy()"], ["filename.to_string_lossy()"]), (1, [
+            "error[no-lossy-filename-utf8] src/store.rs:6: Preserve filesystem names",
+            "error[no-lossy-filename-utf8] src/store.rs: 1 unused baseline slot(s) for 'path.to_string_lossy()'",
+            "flea-ast-grep: errors=2 warnings=0 existing-lossy=0",
+        ]))
+
+    def test_lossy_baseline_rejects_more_calls_than_slots(self):
+        call = "path.to_string_lossy()"
+        self.assertEqual(self.check_baseline([call], [call, call]), (1, [
+            "error[no-lossy-filename-utf8] src/store.rs:7: Preserve filesystem names",
+            "flea-ast-grep: errors=1 warnings=0 existing-lossy=1",
+        ]))

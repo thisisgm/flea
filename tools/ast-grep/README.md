@@ -15,8 +15,11 @@ existing matches are counted by file and whitespace-normalized expression in
 The gate rejects additional matches and unused baseline entries. Drop entries
 when migrating their callers to byte-preserving paths.
 
-The temporary-file rule follows the nearest preceding simple `let` binding
-in the same block. It checks OpenOptions flags in the inline chain or in a
-same-block initializer when no intervening statement uses the builder.
-It cannot track assignments, aliases or arbitrary builder mutations across
-statements.
+The temporary-file rule uses the nearest preceding simple `let` for the
+operand's name in the current or an enclosing block, up to the current
+function or closure. It checks inline OpenOptions flags and a fresh bound
+builder configured by one flag-setting statement in the same block. The
+bound check requires those two statements to be the last uses of the builder
+before `open`. Both forms look for a literal `true` write flag and allow
+`create_new(true)`. The rule does not track assignments, aliases, or flag
+changes spread across multiple statements.

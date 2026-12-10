@@ -3,8 +3,8 @@ language: Rust
 severity: error
 message: >-
   Create temporary files exclusively or write them inside an already private directory.
-  Bound OpenOptions are checked only when the flags are set in the initializer
-  and the builder is unused until open; mutations across statements are not tracked.
+  Bound OpenOptions checks cover a fresh builder configured by one flag-setting
+  statement in the same block. Flag changes across multiple statements are outside this check.
 files:
   - 'src/**/*.rs'
   - 'crates/*/src/**/*.rs'
@@ -28,16 +28,15 @@ utils:
         regex: '^#\s*\[\s*(?:cfg\s*\(\s*test\s*\)|test)\s*\]$'
   temp-path:
     regex: '(?:"/tmp(?:/|")|\btemp_dir\s*\(\s*\))'
-  scope-boundary:
+  callable-boundary:
     any:
-      - kind: block
+      - kind: function_item
       - kind: closure_expression
-      - kind: match_arm
   block-item:
     inside:
       kind: block
     not:
-      matches: scope-boundary
+      matches: callable-boundary
   path-binding:
     kind: let_declaration
     has:
@@ -58,27 +57,25 @@ utils:
           pattern: '$OPTIONS'
   bound-write-options:
     kind: identifier
-    pattern: '$OPTIONS'
-    inside:
-      stopBy:
-        matches: scope-boundary
-      all:
-        - matches: block-item
-        - follows:
-            stopBy:
-              matches: options-use
-            kind: let_declaration
-            has:
-              field: pattern
-              kind: identifier
-              pattern: '$OPTIONS'
-            all:
-              - has:
-                  field: value
-                  regex: '^(?:(?:::)?std\s*::\s*)?(?:fs\s*::\s*)?OpenOptions\s*::\s*new\s*\(\s*\)(?:\s*\.\s*(?:read|write|append|truncate|create|create_new)\s*\(\s*(?:true|false)\s*\))+\s*$'
-                  matches: write-options
-                  not:
-                    regex: '\.\s*(?:create|truncate|write|append)\s*\(\s*false\s*\)'
+    all:
+      - pattern: '$OPTIONS'
+      - inside:
+          stopBy:
+            any:
+              - kind: block
+              - matches: callable-boundary
+          all:
+            - matches: block-item
+            - follows:
+                stopBy: end
+                all:
+                  - matches: options-use
+                  - pattern: '$OPTIONS_MUTATION'
+                  - follows:
+                      stopBy: end
+                      all:
+                        - matches: options-use
+                        - pattern: '$OPTIONS_INIT'
   temp-operand:
     any:
       - matches: temp-path
@@ -93,18 +90,17 @@ utils:
                   pattern: '$PATH'
           - inside:
               stopBy:
-                matches: scope-boundary
+                matches: callable-boundary
               all:
                 - matches: block-item
                 - follows:
-                    stopBy:
-                      matches: path-binding
-                    matches: path-binding
-                    has:
-                      field: value
-                      matches: temp-path
+                    stopBy: end
+                    all:
+                      - matches: path-binding
+                      - pattern: '$PATH_BINDING'
 rule:
   kind: call_expression
+  pattern: '$CALL'
   not:
     matches: test-code
   any:
@@ -136,3 +132,26 @@ rule:
             has:
               nthChild: 1
               matches: temp-operand
+# Check captures after selecting the nearest matches. stopBy has a fresh metavariable environment.
+constraints:
+  PATH_BINDING:
+    has:
+      field: value
+      matches: temp-path
+  OPTIONS_MUTATION:
+    kind: expression_statement
+    regex: '^(?:r#)?[A-Za-z_][A-Za-z_0-9]*(?:\s*\.\s*(?:read|write|append|truncate|create|create_new)\s*\(\s*(?:true|false)\s*\))+\s*;$'
+    matches: write-options
+  OPTIONS_INIT:
+    kind: let_declaration
+    all:
+      - has:
+          field: pattern
+          kind: identifier
+          pattern: '$OPTIONS'
+      - has:
+          field: value
+          regex: '^(?:(?:::)?std\s*::\s*)?(?:fs\s*::\s*)?OpenOptions\s*::\s*new\s*\(\s*\)$'
+labels:
+  CALL:
+    style: primary

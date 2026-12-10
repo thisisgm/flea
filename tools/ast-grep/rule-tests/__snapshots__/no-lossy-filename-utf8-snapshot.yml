@@ -6,6 +6,12 @@ snapshots:
       style: primary
       start: 39
       end: 61
+  "fn save(&self) { store(self.filename.to_string_lossy()); }":
+    labels:
+    - source: self.filename.to_string_lossy()
+      style: primary
+      start: 23
+      end: 54
   "fn save(&self) { store(self.path.to_string_lossy()); }":
     labels:
     - source: self.path.to_string_lossy()

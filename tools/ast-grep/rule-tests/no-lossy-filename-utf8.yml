@@ -12,3 +12,4 @@ invalid:
   - '#[inline] fn save(path: &Path) { store(path.to_string_lossy()); }'
   - 'fn save(&self) { store(self.path.to_string_lossy()); }'
   - 'fn save(entry: Entry) { store(entry.file_name.to_string_lossy()); }'
+  - 'fn save(&self) { store(self.filename.to_string_lossy()); }'

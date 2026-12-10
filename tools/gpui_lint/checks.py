@@ -134,17 +134,18 @@ def reachable(pending, edges):
     return seen
 
 
-def background_only(known, foreground_roots, fields, methods, receivers):
+def background_only(known, foreground_roots, fields, function_targets, method_targets):
     edges, background_roots = {}, set()
+
     def targets(function, found):
         for symbol, _, _, method in found:
-            target = resolve_call(symbol, function, methods if method else known, known)
+            target = resolve_call(symbol, function, method_targets if method else function_targets, known)
             if target in known:
                 yield target
 
     for name, function in known.items():
         deferred = []
-        direct = calls(function, known, fields, receivers, background_calls=deferred)
+        direct = calls(function, known, fields, method_targets, background_calls=deferred)
         edges[name] = set(targets(function, direct))
         background_roots.update(targets(function, deferred))
     deferred = reachable(background_roots, edges)
@@ -171,7 +172,8 @@ def source_checks(units, policy):
                if any(t.value == "self" and function.signature[j + 1].value != "::"
                       for j, t in enumerate(function.signature[:-1]))}
     exceptions = {(e["caller"], e["symbol"]): e["reason"] for e in policy["blocking_exceptions"]}
-    fields, receivers = struct_fields(units), methods | helpers
+    fields = struct_fields(units)
+    function_targets, method_targets = known.keys() | helpers, methods | helpers
     pending, seen, drawing_decodes = list(roots), set(), []
     while pending:
         name = pending.pop()
@@ -179,8 +181,8 @@ def source_checks(units, policy):
             continue
         seen.add(name)
         function = known[name]
-        for symbol, line, args, method in calls(function, known, fields, receivers):
-            target = resolve_call(symbol, function, (methods if method else known.keys()) | helpers, known)
+        for symbol, line, args, method in calls(function, known, fields, method_targets):
+            target = resolve_call(symbol, function, method_targets if method else function_targets, known)
             # A method's exception names it as written, before its receiver's type qualified it.
             written = symbol.rsplit("::", 1)[-1] if method else symbol
             if image_decode(target):
@@ -243,7 +245,7 @@ def source_checks(units, policy):
                 errors.append(f"{unit['path']}:{token.line}: literal colour { '::'.join(path) }; use theme roles")
 
     if drawing_decodes:
-        deferred = background_only(known, seen, fields, methods, receivers)
+        deferred = background_only(known, seen, fields, function_targets, method_targets)
         for function, line, symbol in drawing_decodes:
             if function.symbol not in deferred:
                 errors.append(f"{function.path}:{line}: UI synchronous image decode {symbol} in {function.symbol}")
