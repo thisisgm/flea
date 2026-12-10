@@ -78,7 +78,7 @@ fn snapshot_n(
         let pane = &shell.panes[0].as_ref().unwrap().pane;
         pane.swap
             .search_first
-            .filter(|(sent, _)| *sent == gen)
+            .filter(|(sent, _)| sent.raw() == gen as u64)
             .map_or(count, |(_, first)| first)
     });
     let paths = &paths[..count.min(first)];
