@@ -6,12 +6,13 @@ body:
     id: checks
     attributes:
       label: Before you file
+      description: UI and feature changes that can live as plugins are closed in favor of the plugin system unless wanted in core.
       options:
         - label: The [latest release](https://github.com/thisisgm/flea/releases/latest) does not already do this.
           required: true
         - label: I searched the open issues and this is not already requested.
           required: true
-        - label: I checked [PLUGINS.md](https://github.com/thisisgm/flea/blob/main/PLUGINS.md) and this cannot be built as a plugin (or this requests a missing plugin hook). UI/feature changes that can be plugins are closed in favor of the plugin system unless wanted in core.
+        - label: I checked [PLUGINS.md](https://github.com/thisisgm/flea/blob/main/PLUGINS.md) and this cannot be built as a plugin (or this requests a missing plugin hook).
           required: true
   - type: textarea
     id: goal
@@ -44,7 +45,7 @@ body:
         - List view
         - Columns view
         - Grid view
-        - Two panes
+        - Dual pane
         - Quick Look
         - Search
         - Copy, move, rename or trash
@@ -53,4 +54,6 @@ body:
         - Settings
         - File chooser
         - Shelf
+        - TUI (terminal interface)
+        - Plugins
         - Other

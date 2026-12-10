@@ -1,7 +1,7 @@
 # GUI renderer fallback
 
 The GPUI window tries hardware Vulkan adapters, software Vulkan (Mesa Lavapipe,
-provided by `vulkan-swrast`), and then GL (provided by `mesa`). Each adapter must
+provided by `vulkan-swrast`), and then GL (via `libglvnd` and a GL driver such as `mesa`). Each adapter must
 create a device and configure the actual window surface before it is accepted.
 The pinned GPUI fork implements this device and surface check and the GL retry.
 
