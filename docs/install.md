@@ -160,7 +160,8 @@ take one to name which program and here the program is Flea. The files it writes
 `~/.config/mimeapps.list`, `~/.local/share/dbus-1/services/org.freedesktop.FileManager1.service`,
 `~/.config/hypr/bindings.lua`, `~/.config/udiskie/config.yml` and
 `~/.config/xdg-desktop-portal/hyprland-portals.conf` on Omarchy 4.6 (otherwise `portals.conf`
-when there is no desktop-specific file).
+when there is no desktop-specific file). On Omarchy 4.6, Flea uses `omarchy-dock` to swap the file
+manager pin and saves an undo record under `$XDG_STATE_HOME/flea/`.
 
 1. **The `inode/directory` handler.** `xdg-mime default com.thisisgm.flea.desktop inode/directory`,
    the stock tool, which writes one line to `~/.config/mimeapps.list`. The line printed names the
@@ -258,7 +259,13 @@ when there is no desktop-specific file).
    removes the file only while it holds exactly what Flea wrote, and otherwise tells you to remove
    Flea's `device_config` entry from it yourself if it is still there.
 
-5. **The file chooser.** Everything `flea --picker` does, described in the next section. A box
+5. **The Omarchy dock.** If the dock pins `folio` or `org.gnome.Nautilus`, the first of those
+   pins becomes `com.thisisgm.flea` in the same slot. The rest of the dock keeps its order.
+   This step skips if `omarchy-dock` is unavailable, Flea is already pinned, or neither file
+   manager is pinned. The undo record is `$XDG_STATE_HOME/flea/default-dock.txt`, using
+   `~/.local/state` when `XDG_STATE_HOME` is unset.
+
+6. **The file chooser.** Everything `flea --picker` does, described in the next section. A box
    updating from 0.1.3 has a Flea with no chooser routing, and one command should finish the job.
 
    This step skips if the installed package lacks `flea.portal`, as on a box updating from 0.1.3.
@@ -274,8 +281,8 @@ also restarts xdg-desktop-portal, as described under the file chooser below.
 ### Or from Settings
 
 Settings > About has the same switch, "Make Flea the default", directly under the File manager row.
-Ticking it runs `flea --default` and unticking it runs `flea --default off`: the same commands, the
-same steps, and the same five files. After either one goes through, the switch also runs
+Ticking it runs `flea --default` and unticking it runs `flea --default off`. The commands cover the
+same six steps described here. After either one goes through, the switch also runs
 `systemctl --user try-restart xdg-desktop-portal.service`, so file dialogs follow at once instead of
 at the next login; `try-restart` leaves a portal that is not running alone. If that restart fails
 the switch still stands, and the line under it says "File dialogs follow after xdg-desktop-portal
@@ -285,7 +292,7 @@ ticked when `xdg-mime query default inode/directory` answers `com.thisisgm.flea.
 answer is read again after every run, so the box shows what the desktop will do rather than what was
 clicked. The line under it says what happened: that
 folders, Show in folder and file dialogs open Flea; that file dialogs were left out because the
-package's portal files are missing (step 5's skip); or the first line flea printed when a step failed.
+package's portal files are missing (step 6's skip); or the first line flea printed when a step failed.
 On a build with no Flea desktop entry installed the switch is greyed and asks you to install a
 package first, which is step 1's refusal said before you press it. It stores nothing in Flea's
 settings.
@@ -308,6 +315,10 @@ as `flea --picker off` does. Unticking "Make Flea the default" in Settings > Abo
 command. If you had pinned another handler in
 `~/.config/mimeapps.list` before running `flea --default`, the first run printed its id as
 `was <id>`; `xdg-mime default <id> inode/directory` puts that pin back.
+
+If Flea swapped a dock pin, undo restores the recorded app in Flea's current slot and removes
+the record. If you already pinned that app elsewhere, undo removes Flea and keeps the app where
+you put it. If you already unpinned Flea, undo clears the record and keeps your current dock.
 
 ### What `pacman -Rns flea` leaves behind
 
@@ -334,6 +345,9 @@ the next section:
   drive alone, and nothing asks for its passphrase. Its first line says it was written by
   `flea --default`; delete it and run `omarchy-restart-app udiskie --automount --no-notify --no-tray`,
   or run `flea --default off` while the binary is still there.
+
+- The dock pin and `$XDG_STATE_HOME/flea/default-dock.txt`, if Flea swapped a pin. Run
+  `flea --default off` before removing the package to restore the previous app.
 
 The clean order is `flea --default off` before `sudo pacman -Rns flea`, after which there is nothing
 to do by hand. `flea --default off` leaves `~/.config/mimeapps.list` in place even when it was the

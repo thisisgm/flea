@@ -55,7 +55,7 @@ chooser_route() {
 # The reader's own adversarial cases, since a claim alone writes one line: a user's later line wins, and another group's is not a route.
 route_probe=$(mktemp) || fail "mktemp could not make the route reader's probe file"
 # The script's one EXIT trap, so nothing it makes outlives it; add to it rather than setting another.
-trap 'rm -f -- "$route_probe" "$stub/hyprctl"; rmdir -- "$stub"' EXIT
+trap 'rm -f -- "$route_probe" "$stub/hyprctl" "$stub/omarchy-dock"; rmdir -- "$stub"' EXIT
 # Written in the script's own shell, so a failed write stops the check here rather than inside a $(...).
 seed_probe() { printf '%b' "$1" > "$route_probe" || fail "could not write the route reader's probe file $route_probe"; }
 seed_probe '[other]\norg.freedesktop.impl.portal.FileChooser=flea\n[preferred]\norg.freedesktop.impl.portal.FileChooser=flea;gtk\norg.freedesktop.impl.portal.FileChooser=gtk\n'
@@ -65,7 +65,7 @@ seed_probe '[preferred]\norg.freedesktop.impl.portal.FileChooser=flea;gtk\n[othe
 seed_probe '[other]\norg.freedesktop.impl.portal.FileChooser=flea\n'
 [ -z "$(chooser_route "$route_probe")" ] || fail "chooser_route reads a FileChooser line outside [preferred]"
 
-# Every claim writes the same four things and every release takes them back.
+# Every scenario checks the shared default settings before its own checks.
 claim() {
   as_user flea --default || fail "flea --default exited $? ($1)"
   [ "$(as_user xdg-mime query default inode/directory)" = "$entry" ] || fail "folders do not open in Flea after the claim ($1)"
@@ -109,7 +109,7 @@ release "user's own routing"
 grep -q '^text/plain=other.desktop' "$mimeapps" || fail "off lost the user's own association in $mimeapps"
 [ "$(cat "$portals" 2>/dev/null)" = "$own_portals" ] || fail "off did not give $portals back as the user wrote it: $(cat "$portals" 2>&1)"
 
-# Omarchy 4.6 has both a shipped Folio default and a desktop-specific portal configuration.
+# Omarchy 4.6 ships a Folio default, a desktop-specific portal configuration and a Folio dock pin.
 desktop=Hyprland
 omarchy_defaults=$home/omarchy-defaults
 data_dirs=$omarchy_defaults:$data_dirs
@@ -121,10 +121,29 @@ plain_portals=$portals
 portals=$(dirname "$portals")/hyprland-portals.conf
 folio_portals='[preferred]\ndefault=hyprland;gtk\norg.freedesktop.impl.portal.FileChooser=folio;gtk\norg.freedesktop.impl.portal.Secret=gnome-keyring\n'
 printf '%b' "$folio_portals" | write_user "$portals"
+cat > "$stub/omarchy-dock" <<'DOCK'
+#!/bin/sh
+set -eu
+test "$1" = pinned
+shift
+if [ "$#" -eq 0 ]; then
+  cat "$HOME/dock-pins"
+else
+  printf '%s\n' "$@" > "$HOME/dock-pins"
+fi
+DOCK
+chmod 755 "$stub/omarchy-dock"
+dock_pins=$(printf '%s\n' folio omarchy-browser omarchy-terminal omarchy-agent omacalc omawrite cliamp 'Game Vibes')
+dock_record=$home/.local/state/flea/default-dock.txt
+printf '%s\n' "$dock_pins" | write_user "$home/dock-pins"
 claim "Omarchy 4.6 Folio"
+[ "$(as_user omarchy-dock pinned)" = "${dock_pins/#folio/com.thisisgm.flea}" ] || fail "claim did not replace the Omarchy 4.6 dock pin in place"
+[ "$(tail -n 1 "$dock_record")" = folio ] || fail "claim did not record the replaced dock pin"
 seed_probe '[preferred]\ndefault=hyprland;gtk\n# flea replaced: org.freedesktop.impl.portal.FileChooser=folio;gtk\norg.freedesktop.impl.portal.FileChooser=flea;gtk\norg.freedesktop.impl.portal.Secret=gnome-keyring\n'
 cmp -s "$route_probe" "$portals" || fail "claim did not preserve the other Omarchy 4.6 portal routes in $portals"
 release "Omarchy 4.6 Folio"
+[ "$(as_user omarchy-dock pinned)" = "$dock_pins" ] || fail "off did not restore the Omarchy 4.6 dock pins in order"
+[ ! -e "$dock_record" ] || fail "off left the Omarchy 4.6 dock pin record"
 [ "$(as_user xdg-mime query default inode/directory)" = folio.desktop ] || fail "off did not restore Folio as the directory default"
 seed_probe "$folio_portals"
 cmp -s "$route_probe" "$portals" || fail "off did not restore $portals byte for byte"
