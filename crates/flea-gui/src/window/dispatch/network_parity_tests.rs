@@ -240,11 +240,7 @@ fn pb_network_2_network_thumbnail_menu_changes_the_class_setting(cx: &mut TestAp
 fn pb_network_2_remote_code_sends_bounded_text_instead_of_its_path(cx: &mut TestAppContext) {
     use super::test_shell::sent;
     use flea::jsondoc::{self, Json};
-    use std::{
-        path::PathBuf,
-        time::{Duration, Instant},
-    };
-    cx.executor().allow_parking();
+    use std::path::PathBuf;
     let scratch =
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.superpowers/PB-NETWORK-2");
     std::fs::create_dir_all(&scratch).unwrap();
@@ -301,23 +297,12 @@ fn pb_network_2_remote_code_sends_bounded_text_instead_of_its_path(cx: &mut Test
             )
         })
     });
-    let deadline = Instant::now() + Duration::from_secs(10);
-    let mut code = None;
-    while code.is_none() {
-        super::menus_tests::settle(cx);
-        code = sent()
-            .iter()
-            .filter_map(|line| jsondoc::parse(line).ok())
-            .find(|doc| doc.get("c").and_then(Json::as_str) == Some("code"));
-        assert!(
-            code.is_some() || Instant::now() < deadline,
-            "the remote read completes"
-        );
-        if code.is_none() {
-            std::thread::sleep(Duration::from_millis(10));
-        }
-    }
-    let code = code.unwrap();
+    super::menus_tests::settle(cx);
+    let code = sent()
+        .iter()
+        .filter_map(|line| jsondoc::parse(line).ok())
+        .find(|doc| doc.get("c").and_then(Json::as_str) == Some("code"))
+        .expect("the remote read completes");
     assert_eq!(code.get("text").and_then(Json::as_str), Some(body));
     assert!(
         code.get("path").is_none(),

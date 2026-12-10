@@ -6,7 +6,6 @@ use crate::g2::quick_look_overlay::Body;
 use gpui::{px, TestAppContext};
 
 fn image(cx: &mut TestAppContext, linked: bool) {
-    cx.executor().allow_parking();
     let parent = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("../../.superpowers/quick-look-symlink-join");
     std::fs::create_dir_all(&parent).unwrap();

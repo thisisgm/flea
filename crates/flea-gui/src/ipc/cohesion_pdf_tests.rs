@@ -3,7 +3,6 @@ use super::*;
 
 #[gpui::test]
 fn cohesion_pdf_reports_the_hovered_painted_strip(cx: &mut TestAppContext) {
-    cx.executor().allow_parking();
     let (handle, _requests) = open(cx);
     let doc = document(cx, handle, "book.pdf", "application-pdf");
     let Document::Pdf(pdf) = doc.view else {

@@ -104,7 +104,6 @@ fn text<'a>(state: &'a Json, key: &str) -> Option<&'a str> {
 // EY-190: pdfState(true) answers the Quick Look PDF's page, zoom and strip controls where IpcPreviewState reads the overlay PdfViewer.
 #[gpui::test]
 fn fixreaders_ey190_pdf_state_reads_the_open_quick_look_pdf(cx: &mut TestAppContext) {
-    cx.executor().allow_parking();
     let (handle, _requests) = open(cx);
     assert_eq!(value(cx, handle, "pdfState", &["true"]), "null");
     let doc = document(cx, handle, "book.pdf", "application-pdf");
@@ -169,7 +168,6 @@ fn fixreaders_ey190_pdf_state_reads_the_open_quick_look_pdf(cx: &mut TestAppCont
 // EY-190: previewSurfaceRect reads Quick Look's surface item, the open document's body, before the column's.
 #[gpui::test]
 fn fixreaders_ey190_surface_rect_reads_the_open_quick_look_document(cx: &mut TestAppContext) {
-    cx.executor().allow_parking();
     let (handle, _requests) = open(cx);
     let doc = document(cx, handle, "book.pdf", "application-pdf");
     let Document::Pdf(pdf) = doc.view else {

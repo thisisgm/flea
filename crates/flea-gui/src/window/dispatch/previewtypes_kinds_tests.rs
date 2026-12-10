@@ -274,8 +274,6 @@ fn an_empty_text_file_draws_the_document_glyph_in_the_column(cx: &mut TestAppCon
 
 #[gpui::test]
 fn an_image_that_fails_to_decode_keeps_its_image_facts(cx: &mut TestAppContext) {
-    // The picture decodes on the asset loader's thread, outside the deterministic scheduler.
-    cx.executor().allow_parking();
     let root = Root::new("badimage");
     let dir = root.0.to_string_lossy().into_owned();
     std::fs::write(root.0.join("broken.png"), b"not a picture").unwrap();

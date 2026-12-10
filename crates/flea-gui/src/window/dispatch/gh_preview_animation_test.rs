@@ -1,7 +1,6 @@
 #[gpui::test]
 fn gh336_scaled_gif_keeps_its_animation_frames(cx: &mut TestAppContext) {
     let _watchdog = watchdog(300);
-    cx.executor().allow_parking();
     let root = root();
     let path = root.0.join("moving.gif");
     {

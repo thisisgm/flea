@@ -108,7 +108,6 @@ fn decoded(shell: &Entity<Shell>, cx: &mut VisualTestContext) {
 
 #[gpui::test]
 fn policy_reader_column_raw_empty_and_failed_decode_stay_distinct(cx: &mut TestAppContext) {
-    cx.executor().allow_parking();
     let directory = concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/images");
     let picture = format!("{directory}/transfer.png");
     let (shell, cx) = host::open(cx, directory);
@@ -327,7 +326,6 @@ fn policy_reader_replaced_preview_owner_cannot_reuse_live_request_token(cx: &mut
 fn policy_reader_pending_column_keeps_current_row_cache_source_without_preview_ready(
     cx: &mut TestAppContext,
 ) {
-    cx.executor().allow_parking();
     let (shell, cx) = host::open(cx, "/files");
     super::test_shell::land(
         &shell,

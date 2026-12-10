@@ -10,7 +10,6 @@ fn pb_scroll_preview_reader_reads_rendered_and_source_positions(cx: &mut TestApp
         quick_look_overlay::{doc::View, Body},
     };
     use std::sync::Arc;
-    cx.executor().allow_parking();
     let (backend, _requests) = Backend::test_channel();
     let (shell, cx) = cx.add_window_view(|window, cx| {
         let entity = cx.new(|cx| shell_with(backend, cx));
@@ -26,7 +25,9 @@ fn pb_scroll_preview_reader_reads_rendered_and_source_positions(cx: &mut TestApp
                 start: pane.held.start,
                 rows,
             });
-            assert!(shell.open_quick_look(0, window, cx));
+            crate::g2::doc_preview::render::without_markdown_threads(|| {
+                assert!(shell.open_quick_look(0, window, cx));
+            });
         });
         Root { shell: entity }
     });
@@ -128,7 +129,6 @@ fn pb_scroll_preview_reader_is_mounted_and_closed_returns_minus_one(cx: &mut Tes
 fn ey260_preview_table_answers_an_object_from_quick_look_never_the_column_facts(
     cx: &mut TestAppContext,
 ) {
-    cx.executor().allow_parking();
     let (backend, _requests) = Backend::test_channel();
     let (shell, cx) = cx.add_window_view(|window, cx| {
         let entity = cx.new(|cx| shell_with(backend, cx));
@@ -143,7 +143,9 @@ fn ey260_preview_table_answers_an_object_from_quick_look_never_the_column_facts(
                 start: pane.held.start,
                 rows,
             });
-            assert!(shell.open_quick_look(0, window, cx));
+            crate::g2::doc_preview::render::without_markdown_threads(|| {
+                assert!(shell.open_quick_look(0, window, cx));
+            });
         });
         Root { shell: entity }
     });

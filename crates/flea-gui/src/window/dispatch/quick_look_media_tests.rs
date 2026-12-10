@@ -12,7 +12,6 @@ use gpui::{Modifiers, MouseButton, MouseDownEvent, MouseUpEvent, Point, TestAppC
 use std::rc::Rc;
 
 fn media(cx: &mut TestAppContext, name: &str, kind: &str) {
-    cx.executor().allow_parking();
     let (shell, cx, _requests) = opened(cx);
     land(
         &shell,

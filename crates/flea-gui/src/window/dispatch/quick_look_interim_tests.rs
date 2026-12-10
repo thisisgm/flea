@@ -129,7 +129,6 @@ fn column<'a>(
 
 #[gpui::test]
 fn quick_look_column_interim_paints_without_cap_and_lands_the_original(cx: &mut TestAppContext) {
-    cx.executor().allow_parking();
     let root = root();
     let (shell, cx, interim, _requests) = column(cx, &root);
     cx.update(|window, cx| {
@@ -310,7 +309,6 @@ fn quick_look_column_interim_metadata_refusal_lands_the_error_card(cx: &mut Test
 
 #[gpui::test]
 fn quick_look_column_interim_raster_refusal_drops_the_interim(cx: &mut TestAppContext) {
-    cx.executor().allow_parking();
     let root = root();
     let (shell, cx, interim, _requests) = column(cx, &root);
     std::fs::write(root.0.join("picture.png"), b"not a png").unwrap();
@@ -349,7 +347,6 @@ fn quick_look_column_interim_raster_refusal_drops_the_interim(cx: &mut TestAppCo
 
 #[gpui::test]
 fn quick_look_column_interim_frees_the_tile_the_column_let_go(cx: &mut TestAppContext) {
-    cx.executor().allow_parking();
     let root = root();
     let (shell, cx, interim, _requests) = column(cx, &root);
     cx.update(|window, cx| {

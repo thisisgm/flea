@@ -61,7 +61,6 @@ fn check(cx: &mut TestAppContext, name: &str, body: Body, state: State) {
 
 #[gpui::test]
 fn vf_frames_picture_readers(cx: &mut TestAppContext) {
-    cx.executor().allow_parking();
     let fixture = Fixture::new("vf-frames-pictures");
     let path = fixture.path().join("photo.png");
     image::RgbaImage::from_pixel(32, 16, image::Rgba([32, 64, 96, 255]))

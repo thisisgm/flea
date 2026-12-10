@@ -5,7 +5,7 @@ use crate::window::u07_tests::read;
 use gpui::{TestAppContext, VisualTestContext};
 use std::time::Duration;
 
-/// Frames and real time for the picture's decode, which runs on the background executor.
+/// Draw frames and advance the test clock for the background decode.
 fn settle(cx: &mut VisualTestContext) {
     for _ in 0..40 {
         cx.executor().advance_clock(Duration::from_millis(300));
@@ -14,7 +14,6 @@ fn settle(cx: &mut VisualTestContext) {
             window.draw(cx).clear(cx);
         });
         cx.run_until_parked();
-        std::thread::sleep(Duration::from_millis(5));
     }
 }
 
@@ -25,7 +24,6 @@ fn drawn(
     name: &str,
     icon: &str,
 ) -> ((f32, f32), (f32, f32), f32) {
-    cx.executor().allow_parking();
     let root = Root::new(tag);
     let dir = root.0.to_string_lossy().into_owned();
     let picture = root.0.join("picture.png");

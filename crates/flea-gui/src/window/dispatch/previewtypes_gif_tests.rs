@@ -24,7 +24,6 @@ const STILL_PNG: [u8; 73] = [
 fn s5_native_gif_reader_reports_loaded_and_painted_indices_without_driving_them(
     cx: &mut TestAppContext,
 ) {
-    cx.executor().allow_parking();
     let root = Root::new("s5-gif-reader");
     let dir = root.0.to_string_lossy().into_owned();
     std::fs::write(root.0.join("anim.gif"), ANIMATED_GIF).unwrap();
@@ -137,7 +136,6 @@ fn after(cx: &mut VisualTestContext, ms: u64, wakes: &Cell<usize>) {
 fn an_animated_gif_animates_in_the_column_and_stops_when_the_preview_leaves_it(
     cx: &mut TestAppContext,
 ) {
-    cx.executor().allow_parking();
     let root = Root::new("gifanim");
     let dir = root.0.to_string_lossy().into_owned();
     std::fs::write(root.0.join("anim.gif"), ANIMATED_GIF).unwrap();
@@ -254,7 +252,6 @@ fn an_animated_gif_animates_in_the_column_and_stops_when_the_preview_leaves_it(
 
 #[gpui::test]
 fn a_gif_past_the_raster_budget_stays_a_still_in_the_column(cx: &mut TestAppContext) {
-    cx.executor().allow_parking();
     let root = Root::new("gifhuge");
     let dir = root.0.to_string_lossy().into_owned();
     std::fs::write(root.0.join("anim.gif"), ANIMATED_GIF).unwrap();

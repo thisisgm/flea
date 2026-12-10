@@ -72,10 +72,11 @@ fn mark(cx: &mut VisualTestContext) -> bool {
 // S12C-3: ] and a ring word turn the sheet; no mark inside the hold, the mark while the sheet is out, none once it draws.
 #[gpui::test]
 fn a_turned_sheet_clears_the_reading_mark_on_the_frame_its_rows_draw(cx: &mut TestAppContext) {
-    cx.executor().allow_parking();
     let (shell, cx, mut requests) = opened(cx);
     land(&shell, cx, "/files", rows(), 1);
-    open_workbook(&shell, cx, &mut requests, 1, &["First", "Second"]);
+    crate::g2::doc_preview::render::without_threads(|| {
+        open_workbook(&shell, cx, &mut requests, 1, &["First", "Second"]);
+    });
     answer_sheet(&shell, cx, &mut requests, &["a,b", "1,2"]);
     wait(cx, SHOW_AFTER_MS + 50);
     assert_eq!(sheet(&shell, cx), (0, 2));

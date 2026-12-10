@@ -5,10 +5,7 @@ use crate::{
     window::{startup::View, u07_tests::read},
 };
 use gpui::{Entity, TestAppContext, VisualTestContext};
-use std::{
-    path::PathBuf,
-    time::{Duration, Instant},
-};
+use std::{path::PathBuf, time::Duration};
 
 pub(super) struct Root(pub(super) PathBuf);
 impl Root {
@@ -62,25 +59,19 @@ pub(super) fn wait(
     cx: &mut VisualTestContext,
     mut ready: impl FnMut(&mut VisualTestContext) -> bool,
 ) {
-    let start = Instant::now();
-    loop {
+    for _ in 0..16 {
         draw(cx);
         if ready(cx) {
             return;
         }
-        assert!(
-            start.elapsed() < Duration::from_secs(10),
-            "full physical pixels must replace the thumbnail"
-        );
-        std::thread::sleep(Duration::from_millis(5));
     }
+    panic!("full physical pixels must replace the thumbnail");
 }
 
 #[gpui::test]
 fn preview_quality_column_replaces_upscaled_thumbnail_at_each_output_scale(
     cx: &mut TestAppContext,
 ) {
-    cx.executor().allow_parking();
     let root = Root::new();
     let dir = root.0.to_string_lossy().into_owned();
     let (shell, cx) = open(cx, &dir);
@@ -126,7 +117,6 @@ fn preview_quality_column_replaces_upscaled_thumbnail_at_each_output_scale(
 
 #[gpui::test]
 fn preview_quality_column_request_settles_after_its_refinement(cx: &mut TestAppContext) {
-    cx.executor().allow_parking();
     let root = Root::new();
     let dir = root.0.to_string_lossy().into_owned();
     let (shell, cx) = open(cx, &dir);
@@ -173,7 +163,6 @@ fn preview_quality_column_request_settles_after_its_refinement(cx: &mut TestAppC
 
 #[gpui::test]
 fn preview_quality_grid_largest_replaces_the_cached_thumbnail(cx: &mut TestAppContext) {
-    cx.executor().allow_parking();
     let root = Root::new();
     let dir = root.0.to_string_lossy().into_owned();
     let (shell, cx) = open(cx, &dir);
@@ -223,7 +212,6 @@ fn preview_quality_grid_largest_replaces_the_cached_thumbnail(cx: &mut TestAppCo
 
 #[gpui::test]
 fn preview_quality_cache_only_never_reads_or_enlarges_the_original(cx: &mut TestAppContext) {
-    cx.executor().allow_parking();
     let root = Root::new();
     let dir = root.0.to_string_lossy().into_owned();
     let (shell, cx) = open(cx, &dir);

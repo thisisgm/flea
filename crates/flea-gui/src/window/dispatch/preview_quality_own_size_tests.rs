@@ -8,7 +8,6 @@ use gpui::TestAppContext;
 
 // A small raster draws at its own pixels, one to each device pixel and centred, decoded from the original.
 fn column_keeps_own_pixels(cx: &mut TestAppContext, source: image::RgbaImage, thumb: (u32, u32)) {
-    cx.executor().allow_parking();
     let root = Root::new();
     let dir = root.0.to_string_lossy().into_owned();
     let (w, h) = source.dimensions();

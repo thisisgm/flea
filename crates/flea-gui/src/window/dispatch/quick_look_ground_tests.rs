@@ -10,7 +10,7 @@ use gpui::{Entity, TestAppContext, VisualTestContext};
 
 /// The card open on a Markdown row under the bench theme: surface `#0c1512`, window ground `#111c18`.
 fn quick_look_markdown(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext, Theme) {
-    // The Markdown parse thread is real, so its wake comes from outside the deterministic scheduler.
+    // Markdown's picture decoder wakes the scheduler from its own thread during teardown.
     cx.executor().allow_parking();
     let (shell, cx, _lines) = opened(cx);
     let theme = Theme::from_text("background='#111c18'\ndark_background='#0c1512'");
