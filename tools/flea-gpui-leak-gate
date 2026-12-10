@@ -1,5 +1,14 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+output=$(mktemp)
+trap 'rm -f -- "$output"' EXIT
+
 GPUI_LEAK_DETECTION=1 LEAK_BACKTRACE=1 \
-    exec "${CARGO:-cargo}" test --locked -p flea-gui --lib leak_tests:: "$@"
+    "${CARGO:-cargo}" test --locked -p flea-gui --lib leak_tests:: "$@" | tee "$output"
+
+summary='^test result: ok\. ([5-9]|[1-9][0-9]+) passed; 0 failed; 0 ignored;'
+if ! grep -Eq "$summary( [0-9]+ measured; [0-9]+ filtered out; finished in [0-9]+\.[0-9]+s)?$" "$output"; then
+    printf '%s\n' 'GPUI leak gate: expected at least 5 passing tests, with 0 failed and 0 ignored.' >&2
+    exit 1
+fi
