@@ -14,7 +14,12 @@ use gpui::{Context, Window};
 use std::rc::Rc;
 
 // Physical pixel ceiling for the active surface: Grid decodes full thumbnails, List/Dual/Columns decode to slot size.
-fn decode_target(host: &PaneHost, surface: Surface, view: View, scale: f32) -> Option<u32> {
+pub(super) fn decode_target(
+    host: &PaneHost,
+    surface: Surface,
+    view: View,
+    scale: f32,
+) -> Option<u32> {
     let side = match surface {
         Surface::Grid => return None,
         Surface::List => {

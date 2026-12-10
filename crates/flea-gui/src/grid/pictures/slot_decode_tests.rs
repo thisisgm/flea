@@ -20,10 +20,10 @@ use std::{
 
 const LOCAL: &str = r#"{"t":"fsinfo","path":"/files","class":""}"#;
 
-struct Sandbox(PathBuf);
+pub(super) struct Sandbox(pub(super) PathBuf);
 
 impl Sandbox {
-    fn new(tag: &str) -> Self {
+    pub(super) fn new(tag: &str) -> Self {
         static SEQ: AtomicU64 = AtomicU64::new(1);
         let n = SEQ.fetch_add(1, Ordering::Relaxed);
         let dir = std::env::temp_dir().join(format!("flea-slot-{tag}-{}-{n}", std::process::id()));
@@ -49,7 +49,7 @@ impl Drop for Sandbox {
     }
 }
 
-fn open(
+pub(super) fn open(
     cx: &mut TestAppContext,
     view: View,
 ) -> (WindowHandle<Shell>, impl FnMut() -> Option<String>) {
@@ -79,7 +79,7 @@ fn open(
     (handle, lines)
 }
 
-fn step(cx: &mut TestAppContext, handle: WindowHandle<Shell>) {
+pub(super) fn step(cx: &mut TestAppContext, handle: WindowHandle<Shell>) {
     frame(cx, handle);
     handle
         .update(cx, |shell, window, cx| shell.sync_grid_pictures(window, cx))
@@ -87,7 +87,7 @@ fn step(cx: &mut TestAppContext, handle: WindowHandle<Shell>) {
     frame(cx, handle);
 }
 
-fn deliver(cx: &mut TestAppContext, handle: WindowHandle<Shell>, line: &str) {
+pub(super) fn deliver(cx: &mut TestAppContext, handle: WindowHandle<Shell>, line: &str) {
     let event = Backend::test_reply_line(line);
     handle
         .update(cx, |shell, window, cx| {
@@ -96,7 +96,7 @@ fn deliver(cx: &mut TestAppContext, handle: WindowHandle<Shell>, line: &str) {
         .unwrap();
 }
 
-fn settle_local(
+pub(super) fn settle_local(
     cx: &mut TestAppContext,
     handle: WindowHandle<Shell>,
     lines: &mut impl FnMut() -> Option<String>,
@@ -111,7 +111,7 @@ fn settle_local(
     while lines().is_some() {}
 }
 
-fn switch(cx: &mut TestAppContext, handle: WindowHandle<Shell>, view: View) {
+pub(super) fn switch(cx: &mut TestAppContext, handle: WindowHandle<Shell>, view: View) {
     handle
         .update(cx, |shell, window, cx| shell.set_view(view, window, cx))
         .unwrap();
@@ -120,7 +120,7 @@ fn switch(cx: &mut TestAppContext, handle: WindowHandle<Shell>, view: View) {
     step(cx, handle);
 }
 
-fn slot_px(cx: &mut TestAppContext, handle: WindowHandle<Shell>) -> u32 {
+pub(super) fn slot_px(cx: &mut TestAppContext, handle: WindowHandle<Shell>) -> u32 {
     handle
         .update(cx, |shell, window, _| {
             let slot = shell.panes[0]
@@ -135,11 +135,11 @@ fn slot_px(cx: &mut TestAppContext, handle: WindowHandle<Shell>) -> u32 {
         .unwrap()
 }
 
-fn thumbed(row: usize, file: &str) -> String {
+pub(super) fn thumbed(row: usize, file: &str) -> String {
     format!(r#"{{"t":"thumbed","row":{row},"file":"{file}","ms":2}}"#)
 }
 
-fn pictures(shell: &Shell) -> Rc<Pictures> {
+pub(super) fn pictures(shell: &Shell) -> Rc<Pictures> {
     Rc::clone(&shell.panes[0].as_ref().unwrap().list.borrow().pictures)
 }
 
@@ -366,4 +366,30 @@ fn list_mode_tightens_slot_cap_and_immediately_retires_oversized_offscreen() {
     assert!(map.slots.contains_key(&51));
     assert_eq!(map.carried.len(), 1);
     assert_eq!(map.counters.retired, 2);
+}
+
+#[gpui::test]
+fn failed_upgrade_forgets_capped_slot_and_reasks_backend(cx: &mut TestAppContext) {
+    let dir = Sandbox::new("upgrade-fail");
+    let big = dir.write_rgba("evicted.png", 256, 256, |x, y| [x as u8, y as u8, 60, 255]);
+    let (handle, mut lines) = open(cx, View::List);
+    settle_local(cx, handle, &mut lines);
+    deliver(cx, handle, &thumbed(0, &big));
+    cx.run_until_parked();
+    step(cx, handle);
+    std::fs::remove_file(&big).unwrap();
+    switch(cx, handle, View::Grid);
+    handle
+        .update(cx, |shell, _, _| {
+            let p = pictures(shell);
+            let m = p.map.borrow();
+            assert!(!m.slots.contains_key(&0) && !p.own_pixels(0) && m.counters.retired >= 1);
+        })
+        .unwrap();
+    cx.executor().advance_clock(Duration::from_millis(130));
+    cx.run_until_parked();
+    step(cx, handle);
+    let sent: Vec<String> = std::iter::from_fn(&mut lines).collect();
+    assert!(sent.iter().any(|l| l.contains(r#""c":"thumb""#)
+        && (l.contains(r#""rows":[0,"#) || l.contains(r#""rows":[0]"#))));
 }

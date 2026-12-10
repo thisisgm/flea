@@ -28,6 +28,9 @@ mod retarget;
 #[path = "pictures/settle_tests.rs"]
 mod settle_tests;
 #[cfg(test)]
+#[path = "pictures/slot_decode_formats_tests.rs"]
+mod slot_decode_formats_tests;
+#[cfg(test)]
 #[path = "pictures/slot_decode_tests.rs"]
 mod slot_decode_tests;
 #[cfg(test)]

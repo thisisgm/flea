@@ -124,7 +124,7 @@ impl Pictures {
         }
     }
 
-    // An in-place upgrade or slot shrink finished: swap the picture and retire the replaced texture.
+    // An in-place upgrade or slot shrink finished: swap the picture, or forget a failed upgrade so the backend is asked again.
     fn redecoded(
         &self,
         listing: usize,
@@ -133,11 +133,16 @@ impl Pictures {
         target: Option<u32>,
         decoded: Option<decode::Decoded>,
     ) {
+        enum Outcome {
+            None,
+            Replaced(Arc<Thumbnail>),
+            Forget,
+        }
         let mut map = self.map.borrow_mut();
         if map.listing != listing {
             return;
         }
-        let old = match map.slots.get_mut(&row) {
+        let outcome = match map.slots.get_mut(&row) {
             Some(Slot::Ready {
                 file: slot_file,
                 picture,
@@ -160,24 +165,27 @@ impl Pictures {
                             kind: picture.kind,
                             image: decoded.image,
                         });
-                        Some(std::mem::replace(picture, next))
+                        Outcome::Replaced(std::mem::replace(picture, next))
                     }
-                    None => {
-                        if decode::needs_upgrade(*capped, target) {
-                            *capped = None;
-                        }
-                        None
-                    }
+                    None if decode::needs_upgrade(*capped, target) => Outcome::Forget,
+                    None => Outcome::None,
                 }
             }
-            _ => None,
+            _ => Outcome::None,
         };
-        if let Some(old) = old {
-            map.bases.remove(&row);
-            if let Some(mut refinement) = map.refinements.remove(&row) {
-                refinement.cancel();
+        match outcome {
+            Outcome::Replaced(old) => {
+                map.bases.remove(&row);
+                if let Some(mut refinement) = map.refinements.remove(&row) {
+                    refinement.cancel();
+                }
+                map.retire(&old);
             }
-            map.retire(&old);
+            Outcome::Forget => {
+                map.forget(row);
+                map.key = None;
+            }
+            Outcome::None => {}
         }
     }
 }
