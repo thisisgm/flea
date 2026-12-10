@@ -7,7 +7,7 @@ fn picker_gm_launch_reads_the_hyprland_rounding(cx: &mut TestAppContext) {
     let root = Fixture::new();
     root.answer(r#"{"option":"decoration:rounding","int":8,"set":true}"#);
     let command = root.command(0);
-    let (service, corners) = super::launch::corner_source(None, command);
+    let (service, corners) = super::launch::corner_source(Some(root.socket()), command);
     // Blocking on the reader thread's first answer is the handshake; the chooser then follows a channel it owns alone.
     let read = corners
         .recv_blocking()

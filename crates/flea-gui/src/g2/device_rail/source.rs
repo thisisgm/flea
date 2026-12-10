@@ -73,6 +73,9 @@ pub struct Source {
     slots: [Slot; jobs::SLOTS],
     readers: Vec<Task<()>>,
     timer: Option<Task<()>>,
+    watch_mode: jobs::WatchMode,
+    watch: Option<jobs::ActiveWatch>,
+    watch_task: Option<Task<()>>,
     mount_side: usize,
     /// The effects after a Quiesce, held until the window has quiesced the releasing pane.
     after_quiesce: Vec<Effect>,
@@ -106,6 +109,9 @@ impl Source {
             slots: Default::default(),
             readers: Vec::new(),
             timer: None,
+            watch_mode: jobs::WatchMode::default_mode(),
+            watch: None,
+            watch_task: None,
             mount_side: 0,
             after_quiesce: Vec::new(),
             quiesce_side: 0,
@@ -148,6 +154,7 @@ impl Source {
         if !active && !self.started {
             return;
         }
+        self.sync_watch(cx);
         if !self.started {
             self.started = true;
             self.epoch = Clock::default();

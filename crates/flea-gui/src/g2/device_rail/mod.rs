@@ -17,6 +17,7 @@ pub mod secret;
 pub mod source;
 pub mod unlock;
 pub mod view;
+pub(crate) mod watch;
 pub mod words;
 
 #[cfg(test)]
@@ -51,6 +52,8 @@ mod view_quad_tests;
 mod view_scale_tests;
 #[cfg(test)]
 mod view_tests;
+#[cfg(test)]
+mod watch_tests;
 
 mod ime;
 pub(crate) mod private_entry;

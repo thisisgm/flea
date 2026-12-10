@@ -70,6 +70,8 @@ pub struct Devices {
     pub revision: u64,
     pub show_unmounted: bool,
     pub polling: bool,
+    /// When true, idle background discovery wakes from kernel events instead of a 5 s timer.
+    pub event_driven: bool,
     pub hostname: String,
     pub first_answered: bool,
     pub list_timed_out: bool,
@@ -133,13 +135,19 @@ impl Devices {
         !self.eject_device.is_empty() || self.unmounting
     }
 
-    fn poll_wanted(&self) -> bool {
-        self.polling
-            || !self.first_answered
-            || self.releasing()
+    fn active_operation(&self) -> bool {
+        self.releasing()
             || !self.pending_open_device.is_empty()
             || !self.power_disk.is_empty()
             || !self.lock_checks.is_empty()
+    }
+
+    fn poll_wanted(&self) -> bool {
+        if self.event_driven {
+            !self.first_answered || self.active_operation()
+        } else {
+            self.polling || !self.first_answered || self.active_operation()
+        }
     }
 
     pub fn poll(&mut self, now: u64) -> Vec<Effect> {
@@ -149,6 +157,9 @@ impl Devices {
         self.list_timed_out = false;
         self.stream_pending = true;
         self.listings_started += 1;
+        if self.event_driven {
+            self.next_poll = now + POLL_MS;
+        }
         self.list_deadline = Some(now + LIST_TIMEOUT_MS);
         let mut out = vec![self.start(Proc::List, Job::plain(LSBLK_ARGV))];
         if !self.power_disk.is_empty() {
@@ -160,7 +171,10 @@ impl Devices {
 
     /// The earliest moment tick has work, so a driver arms one timer instead of polling frames.
     pub fn deadline(&self) -> Option<u64> {
-        let poll = (self.poll_wanted() && self.poll_armed).then_some(self.next_poll);
+        let poll = (self.poll_wanted()
+            && self.poll_armed
+            && (!self.event_driven || !self.running(Proc::List)))
+        .then_some(self.next_poll);
         [
             poll,
             self.list_deadline,
@@ -177,11 +191,12 @@ impl Devices {
     pub fn tick(&mut self, now: u64) -> Vec<Effect> {
         let mut out = Vec::new();
         let wanted = self.poll_wanted();
-        if wanted && (!self.poll_armed || now >= self.next_poll) {
+        let initial = self.event_driven && self.polling && !self.poll_armed;
+        if initial || (wanted && (!self.poll_armed || now >= self.next_poll)) {
             self.next_poll = now + POLL_MS;
             out.extend(self.poll(now));
         }
-        self.poll_armed = wanted;
+        self.poll_armed = wanted || (self.event_driven && self.polling);
         if self.list_deadline.is_some_and(|at| now >= at) {
             self.list_deadline = None;
             if self.running(Proc::List) {

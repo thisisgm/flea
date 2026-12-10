@@ -20,6 +20,8 @@ pub struct Listing {
     pub answered: bool,
     /// Off parks the poll; the last listing stands.
     pub active: bool,
+    /// When true, idle discovery wakes from kernel and runtime events instead of a 5 s timer.
+    pub event_driven: bool,
     pub running: bool,
     poll_again: bool,
     timed_out: bool,
@@ -57,7 +59,8 @@ impl Listing {
 
     pub fn tick(&mut self, now: u64) -> Vec<Effect> {
         let mut out = Vec::new();
-        if self.active && (!self.armed || now >= self.next_poll) {
+        let periodic = self.active && !self.event_driven;
+        if self.active && (!self.armed || (periodic && now >= self.next_poll)) {
             self.next_poll = now + POLL_MS;
             out.extend(self.poll(now));
         }
@@ -72,10 +75,19 @@ impl Listing {
         out
     }
 
-    /// The first poll, periodic poll or in-flight timeout, whichever needs the driver next; a running listing waits only on its timeout.
+    /// The first poll, fallback periodic poll or in-flight timeout; event-driven idle waits on no timer.
     pub fn due(&self, now: u64) -> Option<u64> {
-        let poll =
-            (self.active && !self.running).then_some(if self.armed { self.next_poll } else { now });
+        let poll = if self.active && !self.running {
+            if !self.armed {
+                Some(now)
+            } else if !self.event_driven {
+                Some(self.next_poll)
+            } else {
+                None
+            }
+        } else {
+            None
+        };
         poll.into_iter().chain(self.deadline).min()
     }
 
