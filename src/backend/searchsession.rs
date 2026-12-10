@@ -31,33 +31,9 @@ pub(super) struct WalkScores {
     hits: Vec<(i32, u32)>,
 }
 
-#[derive(Default)]
-pub(super) struct CloseTrim {
-    pub(super) requested: Option<Arc<AtomicBool>>,
-    #[cfg(test)]
-    pub(super) probes: Option<Arc<WalkProbes>>,
-}
-
-impl Drop for CloseTrim {
-    fn drop(&mut self) {
-        if !self
-            .requested
-            .as_ref()
-            .is_some_and(|requested| requested.load(Ordering::Acquire))
-        {
-            return;
-        }
-        #[cfg(test)]
-        if let Some(probes) = self.probes.clone() {
-            flea::heap::with_give_back_probe(
-                move || probes.observe_close_trim(),
-                flea::heap::give_back,
-            );
-            return;
-        }
-        flea::heap::give_back();
-    }
-}
+#[path = "searchclose_trim.rs"]
+mod close_trim;
+pub(super) use close_trim::CloseTrim;
 
 // The wire lines live in searchreq.rs and the walk thread that fills the index in searchwalk.rs.
 
@@ -86,6 +62,7 @@ pub(crate) struct Session {
     pub(crate) last_matches: Vec<u32>,
     // False when last_matches left out typo rows no answer could show, so a narrowed answer that needs typos rescores the index.
     pub(crate) last_typos: bool,
+    pub(super) history: answer::History,
     pub(crate) score_scratch: searchindex::QueryScratch,
     // Matches past the head, ranked on scroll; a patch drops them because it moves row ids.
     pub(crate) pending_rest: Option<Rest>,
@@ -164,7 +141,11 @@ impl Session {
     // The standing query for the landing re-run; None unless it was answered while walking.
     #[cfg(test)]
     pub(crate) fn landing(&self) -> Option<(usize, String, usize)> {
-        if self.standing_while_walking { self.standing.clone() } else { None }
+        if self.standing_while_walking {
+            self.standing.clone()
+        } else {
+            None
+        }
     }
 
     #[cfg(test)]
@@ -217,7 +198,9 @@ impl Session {
         self.last_matches = std::mem::take(&mut answer.all);
         self.last_typos = answer.typos;
         #[cfg(test)]
-        { self.counters.phases.last_matches = store_started.elapsed(); }
+        {
+            self.counters.phases.last_matches = store_started.elapsed();
+        }
         self.last_answered_gen = gen;
         self.standing = Some((gen, query.to_string(), count));
         self.standing_while_walking = answer.walking;
@@ -251,7 +234,9 @@ impl Session {
         self.standing_while_walking = false;
         let mut answer = self.answer_walked(&query, count);
         answer.gen = gen;
-        if !answer.walking { answer.ms = self.walk_ms; }
+        if !answer.walking {
+            answer.ms = self.walk_ms;
+        }
         // A tagged query whose names are still being read stands for one more re-run.
         self.standing_while_walking = answer.walking;
         self.last_query = query;
@@ -296,6 +281,7 @@ impl Session {
     pub(crate) fn clear_matches(&mut self) {
         self.last_query.clear();
         self.last_matches = Vec::new();
+        self.history = Default::default();
         self.scored_len = 0;
         self.walk_scores = None;
     }
@@ -343,15 +329,25 @@ impl Session {
 
     // Patches one directory's entries when the open folder's watch reports it; false when its mount does not answer.
     pub(crate) fn patch_open_dir(&mut self, path: &Path) -> bool {
-        if self.unmounted { return false; }
+        if self.unmounted {
+            return false;
+        }
         self.sync_refreshed_body();
-        let Ok(rel) = path.strip_prefix(&self.scope) else { return false };
+        let Ok(rel) = path.strip_prefix(&self.scope) else {
+            return false;
+        };
         let probe = path.to_path_buf();
-        let Ok(is_dir) = crate::backend::iomount::call(path, &self.body, "search", move || probe.is_dir()) else {
+        let Ok(is_dir) =
+            crate::backend::iomount::call(path, &self.body, "search", move || probe.is_dir())
+        else {
             return false;
         };
         // A reported file patches its own directory; a reported directory patches itself.
-        self.patch(if is_dir { rel } else { rel.parent().unwrap_or(Path::new("")) })
+        self.patch(if is_dir {
+            rel
+        } else {
+            rel.parent().unwrap_or(Path::new(""))
+        })
     }
 
     // True when the last batch is old enough for an update push while the walk grows.
