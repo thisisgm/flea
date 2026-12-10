@@ -263,27 +263,28 @@ fn score_row<P: Parents>(
     name: Option<i32>,
     gates: &RowGates<'_>,
 ) -> Option<i32> {
-    let entry = &index.rows[row as usize];
+    let entry = index.rows[row as usize];
+    let entry_parent = entry.parent();
     let mut score = name;
     // A basename subsequence still takes the whole-path DP, which holds every basename alignment, so its parents can lift it.
     if gates.needle_len == 0
         || score.is_some_and(|score| score > NAME + HIT_SPAN || score == PENDING_NAME)
-        || entry.parent == EMPTY
+        || entry_parent == EMPTY
     {
         return score;
     }
     if !gates
         .parents
-        .get(entry.parent as usize)
+        .get(entry_parent as usize)
         .copied()
-        .unwrap_or_else(|| gates.parent_possible(matcher, index.blocks.bits(entry.parent)))
+        .unwrap_or_else(|| gates.parent_possible(matcher, index.blocks.bits(entry_parent)))
     {
         return score;
     }
     let path_edits = gates.path_edits;
-    let bits = index.blocks.bits(entry.parent);
+    let bits = index.blocks.bits(entry_parent);
     let name_bits = index.names.bits(entry.name as usize);
-    let path_limit = index.blocks.text_len(entry.parent) as usize
+    let path_limit = index.blocks.text_len(entry_parent) as usize
         + 1
         + index.names.byte_len(entry.name)
         + path_edits;
@@ -292,7 +293,7 @@ fn score_row<P: Parents>(
     {
         return score;
     }
-    let reach = parents.parent_reach(matcher, index, entry.parent);
+    let reach = parents.parent_reach(matcher, index, entry_parent);
     if path_edits == 0
         && (!searchbits::possible(matcher.suffix_bits[reach], name_bits, 0)
             || matcher.reach(index.names.get(entry.name), reach) != gates.needle_len)
@@ -301,7 +302,7 @@ fn score_row<P: Parents>(
     }
     let exact_prefix = reach >= matcher.prefix;
     let typo_prefix =
-        !exact_prefix && path_edits > 0 && parents.parent_typo(matcher, index, entry.parent);
+        !exact_prefix && path_edits > 0 && parents.parent_typo(matcher, index, entry_parent);
     if !exact_prefix && !typo_prefix {
         return score;
     }
@@ -322,7 +323,7 @@ fn score_row<P: Parents>(
             }
             return Some(gates.pending);
         }
-        let parent = parents.parent_state(matcher, index, entry.parent);
+        let parent = parents.parent_state(matcher, index, entry_parent);
         let state = temps
             .row_state
             .get_or_insert_with(|| State::new(matcher.needle.len()));
@@ -338,7 +339,7 @@ fn score_row<P: Parents>(
         temps.path_letters.clear();
         temps
             .path_letters
-            .extend_from_slice(parents.parent_letters(index, entry.parent));
+            .extend_from_slice(parents.parent_letters(index, entry_parent));
         fold(index.names.get(entry.name), &mut temps.letters);
         temps.path_letters.extend_from_slice(&temps.letters);
         score = score.max(matcher.distance(&temps.path_letters, &mut temps.edits).map(

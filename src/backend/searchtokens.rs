@@ -75,13 +75,14 @@ impl Tokens {
         let mut reach = vec![0; self.terms.len()];
         let mut parent = None;
         let score = |(row, entry): (u32, &Row)| {
+            let entry_parent = entry.parent();
             let name_bits = index.names.bits(entry.name as usize);
-            if !searchbits::possible(self.bits, name_bits | index.blocks.bits(entry.parent), 0) {
+            if !searchbits::possible(self.bits, name_bits | index.blocks.bits(entry_parent), 0) {
                 return None;
             }
-            if parent != Some(entry.parent) {
-                parent = Some(entry.parent);
-                index.blocks.ancestors(entry.parent, &mut raw.ancestors);
+            if parent != Some(entry_parent) {
+                parent = Some(entry_parent);
+                index.blocks.ancestors(entry_parent, &mut raw.ancestors);
                 for (term, at) in self.terms.iter().zip(&mut reach) {
                     *at = 0;
                     for &name in raw.ancestors.iter().rev() {

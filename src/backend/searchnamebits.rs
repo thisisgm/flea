@@ -37,6 +37,10 @@ impl NameBits {
         }
     }
 
+    pub(super) fn shrink_to_fit(&mut self) {
+        self.groups.shrink_to_fit();
+    }
+
     pub(super) fn bytes(&self, allocated: bool) -> usize {
         let groups = if allocated {
             self.groups.capacity()

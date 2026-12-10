@@ -20,51 +20,37 @@ impl Index {
         self.epoch = self.epoch.wrapping_add(1);
     }
 
-    pub(super) fn remove_row(&mut self, at: usize) {
+    pub(in super::super) fn remove_row(&mut self, at: usize) {
         self.postings = None;
         let last = self.rows.len() - 1;
-        let row = &self.rows[at];
+        let row = self.rows[at];
         self.retired_bytes = self
             .retired_bytes
             .saturating_add(self.names.get(row.name).len() + std::mem::size_of::<Row>());
-        let (parent, previous, next) = (row.parent, row.previous, row.next);
-        if previous == EMPTY {
-            self.blocks.set_head(parent, next);
-        } else {
-            self.rows[previous as usize].next = next;
-        }
-        if next != EMPTY {
-            self.rows[next as usize].previous = previous;
-        }
-        let flags = self.row_flags(last);
+        let parent = row.parent();
+        let last_parent = self.rows[last].parent();
         self.rows.swap_remove(at);
-        if at != last {
-            let row = &self.rows[at];
-            let (parent, previous, next) = (row.parent, row.previous, row.next);
-            if previous == EMPTY {
-                self.blocks.set_head(parent, at as u32);
-            } else {
-                self.rows[previous as usize].next = at as u32;
-            }
-            if next != EMPTY {
-                self.rows[next as usize].previous = at as u32;
-            }
-            self.set_flags(at, flags);
+        if at == last {
+            self.blocks.remove_row(parent, at as u32);
+        } else if parent == last_parent {
+            self.blocks.remove_row(parent, last as u32);
+        } else {
+            self.blocks.remove_row(parent, at as u32);
+            self.blocks.remove_row(last_parent, last as u32);
+            self.blocks.add_row(last_parent, at as u32);
         }
-        self.flags
-            .truncate(self.rows.len().div_ceil(FLAG_ROWS_PER_BYTE));
         self.moves.push((at, last));
     }
 
-    pub(super) fn drop_block(&mut self, parent: u32) {
+    pub(in super::super) fn drop_block(&mut self, parent: u32) {
         let mut pending = vec![parent];
         while let Some(dir) = pending.pop() {
             pending.extend(self.blocks.children(dir));
-            while self.blocks.head(dir) != EMPTY {
+            while let Some(row) = self.blocks.first_row(dir) {
                 #[cfg(test)]
                 self.scanned
                     .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                self.remove_row(self.blocks.head(dir) as usize);
+                self.remove_row(row as usize);
             }
         }
     }
@@ -103,14 +89,9 @@ impl Index {
         let Some((parent, name)) = self.blocks.identity(dir) else {
             return true;
         };
-        let mut row = self.blocks.head(parent);
-        while row != EMPTY {
-            let entry = &self.rows[row as usize];
-            if entry.name == name {
-                return self.is_dir(row as usize);
-            }
-            row = entry.next;
-        }
-        false
+        self.blocks.dir_rows(parent).any(|row| {
+            let entry = self.rows[row as usize];
+            entry.name == name && entry.flags().is_dir()
+        })
     }
 }

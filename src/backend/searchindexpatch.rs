@@ -93,17 +93,18 @@ impl Index {
         let Some(listing) = listing else {
             self.drop_block(parent);
             if let Some((container, name)) = self.blocks.identity(parent) {
-                let mut row = self.blocks.head(container);
-                while row != EMPTY {
+                let mut found = None;
+                for row in self.blocks.dir_rows(container) {
                     #[cfg(test)]
                     self.scanned
                         .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                    let entry = &self.rows[row as usize];
-                    if entry.name == name {
-                        self.remove_row(row as usize);
+                    if self.rows[row as usize].name == name {
+                        found = Some(row as usize);
                         break;
                     }
-                    row = entry.next;
+                }
+                if let Some(row) = found {
+                    self.remove_row(row);
                 }
             }
             self.survivors = self.rows.len();
@@ -122,16 +123,14 @@ impl Index {
                 }
             }
         }
-        let mut row = self.blocks.head(parent);
         let mut removed_trees = Vec::new();
-        while row != EMPTY {
-            let entry = &self.rows[row as usize];
-            if self.is_dir(row as usize)
+        for row in self.blocks.dir_rows(parent) {
+            let entry = self.rows[row as usize];
+            if entry.flags().is_dir()
                 && !wanted.get(&entry.name).is_some_and(|flags| flags.is_dir())
             {
                 removed_trees.push(entry.name);
             }
-            row = entry.next;
         }
         for name in removed_trees {
             if let Some(watch) = watch {
@@ -141,25 +140,22 @@ impl Index {
                 self.drop_block(dir);
             }
         }
-        let mut row = self.blocks.head(parent);
-        while row != EMPTY {
-            #[cfg(test)]
-            self.scanned
-                .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-            let entry = &self.rows[row as usize];
-            let (name, next) = (entry.name, entry.next);
-            if let Some(&flags) = wanted
-                .get(&name)
-                .filter(|flags| flags.is_dir() == self.is_dir(row as usize))
-            {
-                self.set_flags(row as usize, flags);
-                wanted.remove(&name);
-                row = next;
-            } else {
-                let last = self.rows.len() - 1;
-                self.remove_row(row as usize);
-                if next as usize != last {
-                    row = next;
+        // Descending order guarantees swap_remove never moves an unvisited row of `parent`.
+        for (start, end) in self.blocks.dir_spans_desc(parent) {
+            for row in (start..end).rev() {
+                #[cfg(test)]
+                self.scanned
+                    .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                let entry = self.rows[row as usize];
+                let name = entry.name;
+                if let Some(&flags) = wanted
+                    .get(&name)
+                    .filter(|flags| flags.is_dir() == entry.flags().is_dir())
+                {
+                    self.set_flags(row as usize, flags);
+                    wanted.remove(&name);
+                } else {
+                    self.remove_row(row as usize);
                 }
             }
         }

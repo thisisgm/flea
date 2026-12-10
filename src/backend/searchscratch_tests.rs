@@ -9,7 +9,7 @@ fn bounds(index: &Index, rows: &[u32]) -> (usize, usize) {
     let mut parents = HashSet::new();
     for &row in rows {
         names.insert(index.rows[row as usize].name);
-        let mut parent = index.rows[row as usize].parent;
+        let mut parent = index.rows[row as usize].parent();
         while parent != searchindex::EMPTY && parents.insert(parent) {
             parent = index.blocks.record(parent).1;
         }

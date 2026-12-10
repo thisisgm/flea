@@ -104,8 +104,8 @@ fn path_bound<P: Parents>(
     row: u32,
     floor: i32,
 ) -> i32 {
-    let entry = &index.rows[row as usize];
-    let state = parents.parent_state(matcher, index, entry.parent);
+    let entry = index.rows[row as usize];
+    let state = parents.parent_state(matcher, index, entry.parent());
     let len = matcher.needle.len();
     let bits = index.names.bits(entry.name as usize);
     let possible = (0..len)
@@ -179,14 +179,15 @@ fn resolve_row<P: Parents>(
     owned: &scratch::Owned,
     hit: &mut (i32, u32),
 ) {
-    let entry = &index.rows[hit.1 as usize];
+    let entry = index.rows[hit.1 as usize];
+    let entry_parent = entry.parent();
     let tier = if hit.0 == PENDING_ALIGNED {
         ALIGNED
     } else {
         NAME
     };
     // Only a row at the scope's top scores on its basename alone; every other match takes the whole-path DP.
-    let path = entry.parent != EMPTY;
+    let path = entry_parent != EMPTY;
     // A basename contains no slash, so a query ending in one can only have finished in its parent.
     #[cfg(test)]
     let parent_score = matcher.parent_score;
@@ -194,7 +195,7 @@ fn resolve_row<P: Parents>(
     let parent_score = true;
     if parent_score && path && matcher.needle.last() == Some(&'/') {
         if let Some(score) = parents
-            .parent_state(matcher, index, entry.parent)
+            .parent_state(matcher, index, entry_parent)
             .score(tier)
         {
             hit.0 = score;
@@ -205,7 +206,7 @@ fn resolve_row<P: Parents>(
     if let Some(own) = owned.get(entry.name).filter(|_| hit.0 == PENDING_NAME) {
         if !path
             || lift_bound(
-                parents.parent_state(matcher, index, entry.parent),
+                parents.parent_state(matcher, index, entry_parent),
                 matcher.needle.len(),
                 own.lift(),
             ) <= own.score()
@@ -226,7 +227,7 @@ fn resolve_row<P: Parents>(
     if !path {
         state.resize(matcher.needle.len());
     } else {
-        state.copy_from(parents.parent_state(matcher, index, entry.parent));
+        state.copy_from(parents.parent_state(matcher, index, entry_parent));
     }
     matcher.advance(state, index.names.get(entry.name), &mut temps.letters, true);
     let score = state.score(tier);

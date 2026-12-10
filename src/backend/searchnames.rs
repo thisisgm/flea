@@ -30,6 +30,16 @@ pub(crate) struct Names {
     columns: NameBits,
 }
 
+// Smallest power-of-two open-addressing table that keeps load <= 3/4 for `count` items.
+pub(crate) fn lookup_len(count: usize) -> Result<usize, Refusal> {
+    let needed = count
+        .checked_mul(4)
+        .and_then(|n| n.checked_add(2))
+        .map(|n| n / 3)
+        .ok_or("capacity")?;
+    needed.max(16).checked_next_power_of_two().ok_or("capacity")
+}
+
 // Fallible table allocation keeps allocation refusal distinguishable from a complete walk.
 pub(crate) fn table(len: usize) -> Result<Vec<u32>, Refusal> {
     let mut slots = Vec::new();
@@ -63,7 +73,23 @@ impl Names {
         &self.slabs[off / SLAB][off % SLAB..off % SLAB + self.byte_len(id)]
     }
 
+    fn rebuild_lookup(&mut self, count: usize) -> Result<(), Refusal> {
+        let mut lookup = table(lookup_len(count)?)?;
+        for name in 0..self.refs.len() as u32 {
+            let at = slot(&lookup, self.hash.hash_one(self.get(name)), |_| false);
+            lookup[at] = name;
+        }
+        self.lookup = lookup;
+        Ok(())
+    }
+
     pub(crate) fn intern(&mut self, bytes: &[u8]) -> Result<u32, Refusal> {
+        if bytes.len() > SLAB {
+            return Err("capacity");
+        }
+        if self.lookup.is_empty() && !self.refs.is_empty() {
+            self.rebuild_lookup(self.refs.len() + 1)?;
+        }
         let hash = self.hash.hash_one(bytes);
         if !self.lookup.is_empty() {
             let at = slot(&self.lookup, hash, |id| self.get(id) == bytes);
@@ -71,36 +97,38 @@ impl Names {
                 return Ok(self.lookup[at]);
             }
         }
-        let id = u32::try_from(self.refs.len()).ok().filter(|&id| id != EMPTY).ok_or("capacity")?;
-        if bytes.len() > SLAB {
-            return Err("capacity");
-        }
+        let id = u32::try_from(self.refs.len())
+            .ok()
+            .filter(|&id| id != EMPTY)
+            .ok_or("capacity")?;
         if (self.refs.len() + 1) * 4 > self.lookup.len() * 3 {
-            let len = self.lookup.len().checked_mul(2).ok_or("capacity")?.max(16);
-            let mut lookup = table(len)?;
-            for name in 0..self.refs.len() as u32 {
-                let at = slot(&lookup, self.hash.hash_one(self.get(name)), |_| false);
-                lookup[at] = name;
-            }
-            self.lookup = lookup;
+            self.rebuild_lookup(self.refs.len() + 1)?;
         }
         let group_start = (id as usize).is_multiple_of(GROUP_NAMES);
         if group_start {
             self.columns.reserve_group()?;
         }
         self.refs.try_reserve(1).map_err(|_| "allocation")?;
-        if self.slabs.last().is_none_or(|slab| slab.len() + bytes.len() > SLAB) {
+        if self
+            .slabs
+            .last()
+            .is_none_or(|slab| slab.len() + bytes.len() > SLAB)
+        {
             self.slabs.try_reserve(1).map_err(|_| "allocation")?;
             let mut slab = Vec::new();
             slab.try_reserve_exact(SLAB).map_err(|_| "allocation")?;
             self.slabs.push(slab);
         }
         let slab = self.slabs.last().unwrap();
-        let off = (self.slabs.len() - 1).checked_mul(SLAB).and_then(|off| off.checked_add(slab.len()))
-            .and_then(|off| u32::try_from(off).ok()).ok_or("capacity")?;
+        let off = (self.slabs.len() - 1)
+            .checked_mul(SLAB)
+            .and_then(|off| off.checked_add(slab.len()))
+            .and_then(|off| u32::try_from(off).ok())
+            .ok_or("capacity")?;
         let at = slot(&self.lookup, hash, |_| false);
         let slab = self.slabs.last_mut().unwrap();
-        slab.try_reserve_exact(SLAB - slab.len()).map_err(|_| "allocation")?;
+        slab.try_reserve_exact(SLAB - slab.len())
+            .map_err(|_| "allocation")?;
         slab.extend_from_slice(bytes);
         let bits = super::searchbits::mask(bytes);
         self.refs.push(Name {
@@ -114,9 +142,18 @@ impl Names {
     }
 
     pub(crate) fn finish(&mut self) {
+        self.lookup = Vec::new();
+        self.refs.shrink_to_fit();
+        self.slabs.shrink_to_fit();
         if let Some(slab) = self.slabs.last_mut() {
             slab.shrink_to_fit();
         }
+        self.columns.shrink_to_fit();
+    }
+
+    #[cfg(test)]
+    pub(crate) fn lookup_capacity(&self) -> usize {
+        self.lookup.capacity()
     }
 
     // Logical bytes include interning slots, slab descriptors and all slab slack.
@@ -129,7 +166,9 @@ impl Names {
             + self.columns.bytes(allocated)
     }
 
-    pub(crate) fn bits(&self, id: usize) -> u64 { self.refs[id].bits }
+    pub(crate) fn bits(&self, id: usize) -> u64 {
+        self.refs[id].bits
+    }
 
     pub(crate) fn byte_len(&self, id: u32) -> usize {
         self.refs[id as usize].len as usize
@@ -154,7 +193,9 @@ mod tests {
         let mask = names.lookup.len() - 1;
         let mut total = 0;
         for (at, &id) in names.lookup.iter().enumerate() {
-            if id == EMPTY { continue; }
+            if id == EMPTY {
+                continue;
+            }
             let home = names.hash.hash_one(names.get(id)) as usize & mask;
             total += (at + names.lookup.len() - home) & mask;
         }
@@ -164,8 +205,12 @@ mod tests {
     #[test]
     fn search_names_hash_is_seeded_foldhash_per_table() {
         let (a, b): (Seeded, Seeded) = (Names::new().hash, Names::new().hash);
-        let differs = (0..64u32).any(|i| a.hash_one(i.to_le_bytes()) != b.hash_one(i.to_le_bytes()));
-        assert!(differs, "two tables share one key, so one crafted directory collides in every index");
+        let differs =
+            (0..64u32).any(|i| a.hash_one(i.to_le_bytes()) != b.hash_one(i.to_le_bytes()));
+        assert!(
+            differs,
+            "two tables share one key, so one crafted directory collides in every index"
+        );
     }
 
     #[test]
@@ -178,6 +223,9 @@ mod tests {
             names.intern(format!("d{i}").as_bytes()).unwrap();
         }
         let mean = mean_probe(&names);
-        assert!(mean < 2.0, "mean probe distance {mean} on sequential names: the low hash bits are weak");
+        assert!(
+            mean < 2.0,
+            "mean probe distance {mean} on sequential names: the low hash bits are weak"
+        );
     }
 }
