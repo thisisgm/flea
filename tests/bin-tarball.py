@@ -61,14 +61,25 @@ class BinTarball(unittest.TestCase):
     def test_nightly_stamps_only_the_staged_manifest_and_is_reproducible(self):
         self.build_fixture(self.nightly)
         self.stage(self.nightly)
+        self.assertFalse(list(self.scratch.glob("flea-bin-tarball.*")))
         self.stage(self.nightly, "second")
-        expected = json.loads(self.original)
-        expected["version"] = self.nightly
-        self.assertEqual(json.loads(self.staged_manifest(self.nightly)), expected)
+        self.assertFalse(list(self.scratch.glob("flea-bin-tarball.*")))
+        expected = self.original.replace(
+            f'  "version": "{self.stable}",'.encode(),
+            f'  "version": "{self.nightly}",'.encode(),
+            1,
+        )
+        self.assertEqual(self.staged_manifest(self.nightly), expected)
         self.assertEqual(
             self.archive_path(self.nightly).read_bytes(),
             self.archive_path(self.nightly, "second").read_bytes(),
         )
+
+    def test_nightly_accepts_a_short_commit_suffix(self):
+        version = f"{self.stable}-nightly.20261210.abcdef0"
+        self.build_fixture(version)
+        self.stage(version)
+        self.assertEqual(json.loads(self.staged_manifest(version))["version"], version)
 
     def test_invalid_versions_stop_before_staging(self):
         self.build_fixture(self.stable)

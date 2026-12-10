@@ -16,9 +16,9 @@ outdir=$4
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(dirname "$here")
 
-# Sample input: 0.4.4 or 0.4.4-nightly.20261210.142
-if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-nightly\.[0-9]{8}\.[0-9]+)?$ ]]; then
-  echo "flea-bin-tarball: version '$version' is not X.Y.Z or X.Y.Z-nightly.YYYYMMDD.RUN" >&2
+# Sample input: 0.4.4, 0.4.4-nightly.20261210.142 or 0.4.4-nightly.20261210.abcdef0
+if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-nightly\.[0-9]{8}\.([0-9]+|[0-9a-fA-F]{7}))?$ ]]; then
+  echo "flea-bin-tarball: version '$version' is not X.Y.Z or X.Y.Z-nightly.YYYYMMDD.RUN (decimal run or 7-digit hex SHA)" >&2
   exit 2
 fi
 
@@ -75,17 +75,22 @@ install -Dm644 "$repo"/ui/vendor/LICENSES/* -t "$root/ui/vendor/LICENSES"
 install -Dm644 "$repo/ui/boot/shell.qml" "$repo/ui/boot/picker.qml" "$repo/ui/boot/fleatab.qml" "$repo/ui/boot/tabtearoff.qml" -t "$root/ui/boot"
 install -Dm644 "$repo/shelf/manifest.json" "$repo/shelf/README.md" "$repo"/shelf/*.qml "$repo"/shelf/*.js -t "$root/shelf"
 if [[ "$version" == *-nightly.* ]]; then
-  # The package recipes and shelf tests use this same top-level version line.
   manifest="$root/shelf/manifest.json"
-  awk -v version="$version" '
-    /^  "version": "[0-9]+[.][0-9]+[.][0-9]+",$/ {
-      $0 = "  \"version\": \"" version "\","
-      stamped++
-    }
-    { print }
-    END { if (stamped != 1) exit 1 }
-  ' "$manifest" > "$stage/manifest.json" || {
-    echo "flea-bin-tarball: expected one version line in the shelf manifest" >&2; exit 1; }
+  manifest_version='^  "version": "[0-9]+\.[0-9]+\.[0-9]+",$'
+  matches=0
+  newline=$'\n'
+  # Sample input:   "version": "0.4.4",
+  while IFS= read -r line || { newline=; [[ -n "$line" ]]; }; do
+    if [[ "$line" =~ $manifest_version ]]; then
+      line="  \"version\": \"$version\","
+      matches=$((matches + 1))
+    fi
+    printf '%s%s' "$line" "$newline"
+  done < "$manifest" > "$stage/manifest.json"
+  if (( matches != 1 )); then
+    echo "flea-bin-tarball: expected one version line in the shelf manifest, found $matches" >&2
+    exit 1
+  fi
   mv -- "$stage/manifest.json" "$manifest"
 fi
 for catalog in "$repo"/i18n/*/flea.json; do install -Dm644 "$catalog" "$root/${catalog#"$repo/"}"; done
