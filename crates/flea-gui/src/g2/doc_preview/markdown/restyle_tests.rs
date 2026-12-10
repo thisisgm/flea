@@ -7,6 +7,8 @@ use flea::ui_logic_doc_preview::markdown::{
     self as md, markdown_figure::Theme as FigureTheme, FigureKind,
 };
 use gpui::{RenderImage, TestAppContext, WindowBackgroundAppearance as Appearance};
+use std::time::Duration;
+use worker::Reply;
 
 const LINK_BLOCK: usize = 1;
 const SVG: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 -8 10 10"><rect y="-8" width="10" height="10"/></svg>"#;
@@ -55,47 +57,66 @@ fn cache_formula(view: &mut MarkdownView, theme: &FigureTheme, cx: &mut Context<
     });
 }
 
+// Deliver worker replies by hand so each test controls when they become visible.
+fn next_reply(view: &MarkdownView) -> Reply {
+    futures_lite::future::block_on(futures_lite::future::or(
+        async {
+            view.workers
+                .replies
+                .recv()
+                .await
+                .expect("Markdown worker closed")
+        },
+        async {
+            async_io::Timer::after(Duration::from_secs(10)).await;
+            panic!("timed out waiting for a Markdown worker reply");
+        },
+    ))
+}
+
 fn settle_parse(view: &mut MarkdownView, old_seq: u64, cx: &mut Context<MarkdownView>) {
     if view.doc.seq == old_seq {
         return;
     }
-    let result = loop {
-        match view
-            .workers
-            .replies
-            .recv_blocking()
-            .expect("Markdown worker closed")
-        {
-            reply @ worker::Reply::Parsed { seq, .. } if seq == view.doc.seq => break reply,
-            worker::Reply::Read { seq, .. } if seq == view.doc.seq => {
+    loop {
+        match next_reply(view) {
+            reply @ Reply::Parsed { seq, .. } if seq == view.doc.seq => {
+                view.reply(reply, cx);
+                break;
+            }
+            Reply::Read { seq, .. } if seq == view.doc.seq => {
                 panic!("the palette change should parse the cached text");
             }
             _ => {}
         }
-    };
-    view.reply(result, cx);
+    }
+}
+
+fn theme() -> Theme {
+    let colors =
+        "background='#2e3440'\ndark_background='#222730'\nforeground='#d8dee9'\naccent='#81a1c1'";
+    Theme {
+        glass: glass::Inputs::resolve(colors, "", "", false, true),
+        ..Theme::from_text(colors)
+    }
 }
 
 #[gpui::test]
 fn glass_restyles_markdown_links_and_reasks_formulas_without_scrolling(cx: &mut TestAppContext) {
-    let colors =
-        "background='#2e3440'\ndark_background='#222730'\nforeground='#d8dee9'\naccent='#81a1c1'";
-    let theme = Theme {
-        glass: glass::Inputs::resolve(colors, "", "", false, true),
-        ..Theme::from_text(colors)
-    };
+    let theme = theme();
     let (view, cx) = cx.add_window_view(move |_, cx| preview(theme, cx));
     let mounted = PreviewDoc::Markdown(view.clone());
     let art = Art::Formula(0);
     let image = Arc::new(RenderImage::new(vec![image::Frame::new(
         image::RgbaImage::new(1, 1),
     )]));
-    let (old_seq, old_ticket) = cx.update(|window, cx| {
+    let (old_seq, old_ticket, old_geometry, old_height) = cx.update(|window, cx| {
         cx.set_global(theme);
         glass::mount(window, Appearance::Opaque, cx);
         view.update(cx, |view, cx| {
             let text: Arc<str> = format!(
-                "First paragraph\n\n[A link](https://example.com) $x$ and $y$.{}",
+                "First paragraph\n\n[A link](https://example.com) $x$ and $y$.{}{}",
+                " More words on the link's paragraph.".repeat(16),
                 "\n\nAnother paragraph".repeat(10)
             )
             .into();
@@ -137,7 +158,21 @@ fn glass_restyles_markdown_links_and_reasks_formulas_without_scrolling(cx: &mut 
             view.source.top = 3;
             view.source.offset = 5.;
             view.frame = (500., 150.);
-            (view.doc.seq, ticket)
+            view.doc.retop(&view.tokens.metrics());
+            let unlaid_height = view.doc.height;
+            view.pump(cx);
+            let reply = next_reply(view);
+            assert!(matches!(reply, Reply::Laid { .. }));
+            view.reply(reply, cx);
+            assert!(view.doc.current(LINK_BLOCK));
+            let geometry = Arc::clone(
+                &view.doc.laid[LINK_BLOCK]
+                    .as_ref()
+                    .expect("link layout")
+                    .geometry,
+            );
+            assert!(view.doc.height > unlaid_height);
+            (view.doc.seq, ticket, geometry, view.doc.height)
         })
     });
 
@@ -164,6 +199,12 @@ fn glass_restyles_markdown_links_and_reasks_formulas_without_scrolling(cx: &mut 
                 "stale link ink in {markup}"
             );
             assert!(!markup.contains(&hex(theme.foreground)));
+            let kept = view.doc.laid[LINK_BLOCK]
+                .as_ref()
+                .expect("restyle kept old link layout");
+            assert!(Arc::ptr_eq(&old_geometry, &kept.geometry));
+            assert_eq!(view.doc.height, old_height);
+            assert!(!view.doc.current(LINK_BLOCK));
             assert!(view.doc.art.is_empty());
             assert!(view.doc.assets.formulas.is_empty());
             assert!(view
@@ -219,5 +260,135 @@ fn glass_restyles_markdown_links_and_reasks_formulas_without_scrolling(cx: &mut 
         view.decoded(done, cx);
         assert!(view.doc.art.contains_key(&art));
         assert_eq!(view.scroll, 43.);
+    });
+}
+
+fn initial_replies(view: &MarkdownView) -> Vec<Reply> {
+    let mut replies = Vec::new();
+    loop {
+        let reply = next_reply(view);
+        let complete = matches!(reply, Reply::Parsed { seq, .. } if seq == view.doc.seq);
+        assert!(matches!(&reply,
+            Reply::Read { seq, read: worker::Read::Text(..) }
+            | Reply::Head { seq, .. }
+            | Reply::Parsed { seq, .. } if *seq == view.doc.seq
+        ));
+        replies.push(reply);
+        if complete {
+            return replies;
+        }
+    }
+}
+
+#[gpui::test]
+fn glass_restarts_markdown_load_and_discards_old_replies(cx: &mut TestAppContext) {
+    let scratch = crate::dirwake::tests::scratch("markdown-restyle-loading");
+    let path = scratch.path().join("link.md");
+    std::fs::write(&path, "[A link](https://example.com)\n").expect("write Markdown fixture");
+    let theme = theme();
+    let (view, cx) = cx.add_window_view(move |_, cx| preview(theme, cx));
+    let mounted = PreviewDoc::Markdown(view.clone());
+
+    cx.update(|window, cx| {
+        cx.set_global(theme);
+        glass::mount(window, Appearance::Opaque, cx);
+        let (old_seq, pending) = view.update(cx, |view, cx| {
+            view.set_active(true, cx);
+            view.set_path(Some(path), cx);
+            assert_eq!(view.doc.status, Status::Loading);
+            (view.doc.seq, initial_replies(view))
+        });
+
+        glass::mount(window, Appearance::Transparent, cx);
+        let lifted = glass::producers::document_theme(window, cx);
+        mounted.restyle_inks(lifted, lifted.muted, cx);
+        view.update(cx, |view, cx| {
+            assert_ne!(view.doc.seq, old_seq);
+            for reply in pending {
+                view.reply(reply, cx);
+            }
+            assert_eq!(view.doc.status, Status::Loading);
+            assert!(view.doc.text.is_none());
+            assert!(view.doc.blocks().is_empty());
+            assert_eq!(view.counts.parses, 0);
+
+            let replies = initial_replies(view);
+            assert!(matches!(replies.first(), Some(Reply::Read { .. })));
+            for reply in replies {
+                view.reply(reply, cx);
+            }
+            assert!(view.doc.content_ready());
+            let markup = view.doc.blocks()[0].text();
+            assert!(markup.contains(&hex(lifted.foreground)));
+            assert!(!markup.contains(&hex(theme.foreground)));
+        });
+    });
+}
+
+#[gpui::test]
+fn glass_restyles_markdown_rendered_content_while_showing_source(cx: &mut TestAppContext) {
+    let scratch = crate::dirwake::tests::scratch("markdown-restyle-source");
+    let path = scratch.path().join("formula.md");
+    std::fs::write(&path, "[A link](https://example.com) $x$\n\nMore source\n")
+        .expect("write Markdown fixture");
+    let theme = theme();
+    let (view, cx) = cx.add_window_view(move |_, cx| preview(theme, cx));
+    let mounted = PreviewDoc::Markdown(view.clone());
+    let art = Art::Formula(0);
+    let image = Arc::new(RenderImage::new(vec![image::Frame::new(
+        image::RgbaImage::new(1, 1),
+    )]));
+    cx.update(|window, cx| {
+        cx.set_global(theme);
+        glass::mount(window, Appearance::Opaque, cx);
+        let old_seq = view.update(cx, |view, cx| {
+            view.figures.update(cx, |host, _| {
+                host.service.available = false;
+                host.service.disk.available = false;
+            });
+            view.set_active(true, cx);
+            view.set_path(Some(path), cx);
+            for reply in initial_replies(view) {
+                view.reply(reply, cx);
+            }
+            let seq = view.doc.seq;
+            view.doc.formula_boxes.insert(0, (10., 8., 2.));
+            view.decoded(
+                Decoded::Svg {
+                    seq,
+                    art,
+                    image: Some((Arc::clone(&image), (10., 10.))),
+                },
+                cx,
+            );
+            assert!(view.doc.assets.formulas.contains_key(&0));
+            assert!(view.doc.blocks()[0].text().contains(&hex(theme.foreground)));
+            view.set_view(View::Source, cx);
+            view.source.top = 2;
+            view.source.offset = 4.;
+            seq
+        });
+
+        glass::mount(window, Appearance::Transparent, cx);
+        let lifted = glass::producers::document_theme(window, cx);
+        mounted.restyle_inks(lifted, lifted.muted, cx);
+        view.update(cx, |view, cx| {
+            assert_ne!(view.doc.seq, old_seq);
+            settle_parse(view, old_seq, cx);
+            assert_eq!(view.shown_view(), View::Source);
+            assert_eq!((view.source.top, view.source.offset), (2, 4.));
+            view.set_view(View::Rendered, cx);
+            assert_eq!(view.shown_view(), View::Rendered);
+            let markup = view.doc.blocks()[0].text();
+            assert!(markup.contains(&hex(lifted.foreground)));
+            assert!(!markup.contains(&hex(theme.foreground)));
+            assert!(!view.doc.art.contains_key(&art));
+            assert!(view.doc.assets.formulas.is_empty());
+            assert!(view
+                .doc
+                .released
+                .iter()
+                .any(|held| Arc::ptr_eq(held, &image)));
+        });
     });
 }

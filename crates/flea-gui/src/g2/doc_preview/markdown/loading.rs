@@ -52,7 +52,7 @@ impl MarkdownView {
     pub fn finish_prepare(&mut self, cx: &mut Context<Self>) {
         self.preparing = false;
         self.read_limit = MAX_BYTES;
-        if !self.doc.complete || self.doc.text.is_none() || self.restyling {
+        if !self.doc.complete || self.doc.text.is_none() {
             self.load(cx);
             return;
         }
@@ -150,11 +150,7 @@ impl MarkdownView {
                 .retain(|_, state| !matches!(state, PictureState::Asked));
             let cached = self.doc.text.clone();
             self.restyling = cached.is_some();
-            if self.confirming {
-                self.send_parse(cached, None);
-            } else {
-                self.send_parse(None, cached);
-            }
+            self.send_parse(None, cached);
         }
         cx.notify();
     }
@@ -163,7 +159,6 @@ impl MarkdownView {
         if matches!(reply, Reply::Read { seq, .. } if self.confirming && *seq == self.doc.seq) {
             let seq = self.doc.seq;
             self.confirming = false;
-            self.restyling = false;
             self.doc.reset(seq);
             self.source.reset();
             self.tables.clear();
@@ -184,10 +179,6 @@ impl MarkdownView {
             .collect();
         for (i, geometry) in laid {
             self.note_pictures(i, &geometry);
-        }
-        if self.restyling {
-            self.send_parse(None, self.doc.text.clone());
-            return;
         }
         self.warm(cx);
     }
