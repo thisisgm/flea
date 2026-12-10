@@ -1,12 +1,35 @@
 //! The header Element implementation, with state and drag ownership in header.
 use super::*;
+use crate::accessibility::Viewport;
 
 impl Element for HeaderElement {
     type RequestLayoutState = ();
-    type PrepaintState = HeaderFrame;
+    type PrepaintState = (HeaderFrame, Viewport<&'static str>);
 
     fn id(&self) -> Option<ElementId> {
-        None
+        Some(
+            (
+                "list-header",
+                self.owner.as_ref().map_or(0, |owner| owner.side),
+            )
+                .into(),
+        )
+    }
+
+    fn a11y_role(&self) -> Option<gpui::Role> {
+        Some(gpui::Role::Group)
+    }
+
+    fn write_a11y_info(&self, node: &mut gpui::accesskit::Node) {
+        node.set_label(self.state.borrow().view.words.column_headings.as_str());
+    }
+
+    fn a11y_synthetic_children(
+        &mut self,
+        (header, viewport): &mut Self::PrepaintState,
+        builder: &mut gpui::A11ySubtreeBuilder,
+    ) {
+        self.accessible_columns(header, viewport, builder);
     }
     fn source_location(&self) -> Option<&'static core::panic::Location<'static>> {
         None
@@ -36,7 +59,7 @@ impl Element for HeaderElement {
         _: &mut (),
         window: &mut Window,
         cx: &mut App,
-    ) -> HeaderFrame {
+    ) -> (HeaderFrame, Viewport<&'static str>) {
         let mut state = self.state.borrow_mut();
         let theme = cx.try_global::<Theme>().copied().unwrap_or_default();
         let palette = state.palette(window, theme);
@@ -95,7 +118,7 @@ impl Element for HeaderElement {
             shaped: header.drawn.shaped,
         };
         let active = !view.dual && !view.searching;
-        HeaderFrame {
+        let frame = HeaderFrame {
             palette,
             hair: theme.rule(palette.foreground, HAIRLINE),
             metrics,
@@ -104,7 +127,8 @@ impl Element for HeaderElement {
                 .column
                 .or(header.hot)
                 .filter(|column| active && layout.shown(*column)),
-        }
+        };
+        (frame, Viewport::new(bounds, window))
     }
 
     fn paint(
@@ -113,17 +137,18 @@ impl Element for HeaderElement {
         _: Option<&InspectorElementId>,
         bounds: Bounds<Pixels>,
         _: &mut (),
-        frame: &mut HeaderFrame,
+        (header, viewport): &mut Self::PrepaintState,
         window: &mut Window,
         cx: &mut App,
     ) {
+        self.accessible_actions(viewport, window);
         let HeaderFrame {
             palette,
             hair,
             metrics,
             layout,
             line,
-        } = *frame;
+        } = *header;
         let state = self.state.borrow();
         let Some(titles) = &state.header.titles else {
             return;

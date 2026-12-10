@@ -5,8 +5,8 @@ use crate::rail::geometry::Rect;
 pub(crate) mod glyph;
 use crate::list::{Palette, Typeface};
 use gpui::{
-    fill, point, px, relative, size, App, Bounds, ContentMask, Element, ElementId, GlobalElementId,
-    InspectorElementId, IntoElement, LayoutId, Pixels, Style, TransformationMatrix, Window,
+    fill, point, px, size, App, Bounds, ContentMask, Element, ElementId, GlobalElementId,
+    InspectorElementId, IntoElement, LayoutId, Pixels, TransformationMatrix, Window,
 };
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -374,8 +374,12 @@ fn indicator_slot(
 #[path = "add.rs"]
 mod add;
 pub use add::add_hit;
+#[path = "accessibility.rs"]
+mod accessibility;
 #[path = "element.rs"]
 mod element;
+#[path = "element_paint.rs"]
+mod element_paint;
 #[cfg(test)]
 #[path = "ground_tests.rs"]
 mod ground_tests;

@@ -221,6 +221,10 @@ impl Render for Shell {
                 rows.clone(),
                 Rc::clone(&host.list),
             )
+            .with_accessibility(
+                crate::accessibility::PaneOwner::new(side, cx),
+                window.is_a11y_active().then(|| host.pane.path()),
+            )
             .with_filter(host.filter.shown.clone())
             .with_search_feedback(
                 (host.search.owner.session.stamps.first_rows_at == 0

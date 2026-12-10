@@ -85,7 +85,7 @@ impl Render for PathView {
         self.paint.borrow_mut().drawn = 0;
         if self.inputs.dual {
             return super::probe::wrap(
-                root.child(CrumbElement::new(view.clone(), Place::Chrome)),
+                root.child(CrumbElement::chrome_space(view.clone())),
                 view,
                 0,
                 probe,
