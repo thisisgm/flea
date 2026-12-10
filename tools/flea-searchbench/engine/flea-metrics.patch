@@ -182,15 +182,15 @@
      pub count: usize,
      pub scope: PathBuf,
      pub dev: u64,
-@@ -173,6 +174,8 @@
+@@ -208,6 +209,8 @@
      answer: &Answer,
      cancelled: bool,
  ) {
 +    // Bench-only matcher duration is separate from the answer field a landing replaces with walk time.
 +    writeln!(out, r#"{{"t":"searchcore","gen":{},"matcher_ms":{:.9},"answer_ms":{:.9}}}"#, answer.gen, answer.matcher_ms, answer.ms).ok();
      super::searchremap::landing(st, answer.gen, &answer.scope);
-     st.base = answer.scope.clone();
      let names = answer.rows.iter().map(|(path, _, _)| path.len()).sum();
+     let listing = super::listing::Listing::with_reserve(names, answer.rows.len());
 --- a/src/backend/searchanswer.rs
 +++ b/src/backend/searchanswer.rs
 @@ -244,6 +244,7 @@

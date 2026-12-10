@@ -127,3 +127,20 @@ impl crate::state::Shell {
         host.search.input.clone()
     }
 }
+
+// Extra results beyond the visible viewport in the first search reply.
+pub(in crate::window) const SEARCH_FIRST_BUFFER: usize = 16;
+
+pub(in crate::window) fn first_search_count(
+    host: &crate::window::pane::PaneHost,
+    view: crate::window::startup::View,
+) -> usize {
+    let visible = match (view, &host.grid) {
+        (crate::window::startup::View::Grid, Some(grid)) => {
+            let layout = grid.view.layout(crate::grid::Shown::All(0));
+            layout.visible_rows().saturating_mul(layout.columns)
+        }
+        _ => host.pane.visible_rows(),
+    };
+    visible.saturating_add(SEARCH_FIRST_BUFFER)
+}

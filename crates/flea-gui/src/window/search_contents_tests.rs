@@ -74,6 +74,14 @@ fn snapshot_n(
     operable: bool,
 ) {
     let count = paths.len();
+    let first = edit(cx, handle, |shell, _, _| {
+        let pane = &shell.panes[0].as_ref().unwrap().pane;
+        pane.swap
+            .search_first
+            .filter(|(sent, _)| *sent == gen)
+            .map_or(count, |(_, first)| first)
+    });
+    let paths = &paths[..count.min(first)];
     reply(
         cx,
         handle,

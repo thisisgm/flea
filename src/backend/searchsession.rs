@@ -69,6 +69,7 @@ pub(crate) struct Session {
     // Directories patched while the walk ran, applied at its landing; see src/backend/searchpatch.rs.
     pub(crate) pending_patches: std::collections::BTreeSet<PathBuf>,
     pub(crate) folder_n: usize,
+    pub(super) folder_listing: Option<super::listwork::folder::Folder>,
     pub last_answered_gen: usize,
     pub(crate) standing: Option<(usize, String, usize)>,
     pub(crate) standing_while_walking: bool,
@@ -286,49 +287,11 @@ impl Session {
         self.walk_scores = None;
     }
 
-    // How many unranked matches wait past the head; production spends them through take_rest_chunk.
-    #[cfg(test)]
-    pub(crate) fn pending_rest_len(&self) -> usize {
-        self.pending_rest.as_ref().map_or(0, Rest::len)
-    }
-
-    // Ranks and materializes the next chunk past the adopted prefix; None when nothing is held.
-    pub(crate) fn take_rest_chunk(
-        &mut self,
-        end: usize,
-        adopted: usize,
-    ) -> Option<Vec<super::searchreq::SearchRow>> {
-        let held = self.pending_rest.as_ref()?.len();
-        if held == 0 {
-            self.pending_rest = None;
-            return None;
-        }
-        // usize::MAX takes the whole rest in one go.
-        let take = if end == usize::MAX {
-            held
-        } else {
-            // The need or one window, and at least the adopted length, so a full scroll pays one sort over its chunks.
-            let need = end.saturating_sub(adopted);
-            need.max(FIRST_WINDOW_DEFAULT).max(adopted).min(held)
-        };
-        if take == 0 {
-            return None;
-        }
-        let (rows, spent) = {
-            let rest = self.pending_rest.as_mut()?;
-            let index = self.index.lock().unwrap();
-            rest.promote(take, &index, &mut self.score_scratch);
-            let rows = rest.take_ranked(take, &index);
-            (rows, rest.len() == 0)
-        };
-        if spent {
-            self.pending_rest = None;
-        }
-        Some(rows)
-    }
-
     // Patches one directory's entries when the open folder's watch reports it; false when its mount does not answer.
     pub(crate) fn patch_open_dir(&mut self, path: &Path) -> bool {
+        if path == self.folder {
+            self.folder_listing = None;
+        }
         if self.unmounted {
             return false;
         }

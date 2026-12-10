@@ -116,6 +116,7 @@ impl Session {
             pending_rest: None,
             pending_patches: Default::default(),
             folder_n: 0,
+            folder_listing: None,
             last_answered_gen: 0,
             standing: None,
             standing_while_walking: false,

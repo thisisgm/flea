@@ -33,8 +33,14 @@ fn density(cx: &mut TestAppContext, handle: Handle, word: &str) {
 }
 
 fn results(cx: &mut TestAppContext, handle: Handle, side: usize) {
-    let generation = edit(cx, handle, |shell, _, _| {
-        shell.panes[side].as_ref().unwrap().search.owner.session.gen as usize
+    let (generation, first) = edit(cx, handle, |shell, _, _| {
+        shell.panes[side]
+            .as_ref()
+            .unwrap()
+            .pane
+            .swap
+            .search_first
+            .expect("the query recorded its first window")
     });
     reply(
         cx,
@@ -50,7 +56,7 @@ fn results(cx: &mut TestAppContext, handle: Handle, side: usize) {
                 reply: flea::protocol::Reply::Rows {
                     start: 0,
                     listing: 40 + generation,
-                    rows: (0..128)
+                    rows: (0..128.min(first))
                         .map(|at| RowFacts {
                             name: format!("x-{at:03}.txt"),
                             icon: "text-plain".into(),

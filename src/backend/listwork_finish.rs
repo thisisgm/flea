@@ -43,6 +43,9 @@ pub fn finish<W: Write>(
                 );
             }
             adopt_listed(out, st, pool, tb, &path, listed, want_changed);
+            if let Some(stamp) = &mut st.listing.search_reset {
+                stamp.generation = st.generation;
+            }
             watch.ancestry.follow(&st.base);
             out.flush().ok();
             true
@@ -95,6 +98,7 @@ pub fn finish_session<W: Write>(
             }
             let ms = listed.read_ms + listed.sort_ms;
             adopt_session(out, st, pool, tb, &job.path, listed, scan.gen);
+            folder::adopt(st);
             st.held = Held::Walk;
             let reason = st
                 .search_session
