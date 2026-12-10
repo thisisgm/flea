@@ -127,7 +127,9 @@ impl QueryScratch {
     pub(super) fn names(&mut self, matcher: &Matcher, strict: Option<&Matcher>, rows: Rows<'_>, index: &Index) -> usize {
         // Distinct candidates as many as the rows are every row, so every name a row holds is in the table.
         self.whole = rows.len() == index.len() && rows.len() >= PARALLEL_SCORE_AT;
-        if self.whole { return self.all_names(matcher, strict, index); }
+        if self.whole {
+            return self.all_names(strict.unwrap_or(matcher), index);
+        }
         for row in rows.iter(0..rows.len()) {
             let id = index.rows[row as usize].name;
             let slot = &mut self.names[id as usize];
@@ -165,12 +167,12 @@ impl QueryScratch {
         for &(id, score, own) in &self.jobs { (self.names[id as usize].score, self.names[id as usize].own) = (score, own); }
     }
 
-    fn all_names(&mut self, matcher: &Matcher, strict: Option<&Matcher>, index: &Index) -> usize {
+    fn all_names(&mut self, matcher: &Matcher, index: &Index) -> usize {
         let (count, generation) = (self.names.len(), self.generation);
         let threads = self.threads(count);
         let chunk = count.div_ceil(threads).next_multiple_of(GROUP_NAMES);
-        let (scored, real, touched) = if threads == 1 {
-            self.workers[0].score_slots(matcher, strict, index, 0, &mut self.names, generation)
+        let (scored, real) = if threads == 1 {
+            self.workers[0].score_slots(matcher, index, 0, &mut self.names, generation)
         } else {
             let jobs = self
                 .names
@@ -178,35 +180,35 @@ impl QueryScratch {
                 .zip(&mut self.workers)
                 .enumerate();
             searchpool::run(jobs.map(|(at, (slots, worker))| {
-                move || worker.score_slots(matcher, strict, index, at * chunk, slots, generation)
+                move || worker.score_slots(matcher, index, at * chunk, slots, generation)
             }))
             .into_iter()
-            .fold((0, 0, 0), |(scored, real, touched), (s, r, t)| {
-                (scored + s, real + r, touched + t)
-            })
+            .fold((0, 0), |(scored, real), (s, r)| (scored + s, real + r))
         };
         #[cfg(test)]
         {
             self.counters.names_scored = scored;
-            self.counters.scratch_touched += touched;
-            index.names_scored.store(scored, std::sync::atomic::Ordering::Relaxed);
+            self.counters.scratch_touched += scored;
+            index
+                .names_scored
+                .store(scored, std::sync::atomic::Ordering::Relaxed);
         }
-        let _ = (scored, touched);
+        let _ = scored;
         real
     }
 
-    // Scores every name the last strict pass left as TYPO_LATER, so a full row pass reads the names as the full matcher scores them.
+    // Supply typo scores for names the strict pass left unscored.
     pub(super) fn fill_typos(&mut self, matcher: &Matcher, index: &Index) {
         if !self.whole {
             self.jobs.retain(|job| job.1 == TYPO_LATER);
             self.score_jobs(matcher, None, true, index);
             return;
         }
-        let count = self.names.len();
+        let (count, generation) = (self.names.len(), self.generation);
         let threads = self.threads(count);
-        let chunk = count.div_ceil(threads);
+        let chunk = count.div_ceil(threads).next_multiple_of(GROUP_NAMES);
         if threads == 1 {
-            self.workers[0].fill_slots(matcher, index, 0, &mut self.names);
+            self.workers[0].fill_slots(matcher, index, 0, &mut self.names, generation);
         } else {
             let jobs = self
                 .names
@@ -214,7 +216,7 @@ impl QueryScratch {
                 .zip(&mut self.workers)
                 .enumerate();
             searchpool::run(jobs.map(|(at, (slots, worker))| {
-                move || worker.fill_slots(matcher, index, at * chunk, slots)
+                move || worker.fill_slots(matcher, index, at * chunk, slots, generation)
             }));
         }
     }

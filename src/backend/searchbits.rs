@@ -1,6 +1,19 @@
 // Letter presence is a rejection filter only; unknown bytes always keep the candidate.
 pub(crate) const UNKNOWN: u64 = 1 << 63;
-const LITERALS: u64 = ((1 << 16) - 1) << 26;
+pub(super) const LITERALS: u64 = ((1 << 16) - 1) << 26;
+
+pub(super) const CLASS_COUNT: usize = 42;
+
+pub(super) fn set_bits(mut bits: u64) -> impl Iterator<Item = usize> {
+    std::iter::from_fn(move || {
+        if bits == 0 {
+            return None;
+        }
+        let bit = bits.trailing_zeros() as usize;
+        bits &= bits - 1;
+        Some(bit)
+    })
+}
 
 const LUT: [u64; 256] = {
     let mut table = [UNKNOWN; 256];

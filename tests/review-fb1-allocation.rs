@@ -36,7 +36,16 @@ fn review_fb1_storage_round_trip() {
     assert_eq!(names.get(raw), b"dir\xff");
     let plain_bits = names.bits(plain as usize);
     assert_eq!(plain_bits, searchbits::mask(b"plain"));
-    assert_eq!(names.group_bits(0), plain_bits | names.bits(raw as usize));
+    let plain_hits = names.filter(plain_bits, 0);
+    assert_eq!(
+        plain_hits.names(0, names.len()).collect::<Vec<_>>(),
+        [plain as usize, raw as usize]
+    );
+    let slash_hits = names.filter(searchbits::mask(b"plain/"), 0);
+    assert_eq!(
+        slash_hits.names(0, names.len()).collect::<Vec<_>>(),
+        [raw as usize]
+    );
     assert!(searchbits::possible(searchbits::mask(b"plain"), plain_bits, 0));
     assert!(!searchbits::possible(searchbits::mask(b"plain/"), plain_bits, 0));
 
