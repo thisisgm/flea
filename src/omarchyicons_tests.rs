@@ -6,7 +6,7 @@ use std::os::unix::fs::symlink;
 const FAKE_HELPER: &str = r#"#!/bin/sh
 set -eu
 root=${0%/*}
-printf 'run\n' >> "$root/calls"
+printf '%s\n' "${OMARCHY_PATH-}" >> "$root/calls"
 test ! -e "$root/fail-helper" || exit 27
 "#;
 
@@ -53,7 +53,7 @@ impl Fixture {
     }
 
     fn release(&self) -> Result<String, String> {
-        release_with(&self.program, &self.user(), &self.state())
+        release_with(&self.program, &self.system(), &self.user(), &self.state())
     }
 
     fn calls(&self) -> usize {
@@ -72,17 +72,19 @@ impl Fixture {
 #[test]
 fn claim_repeat_and_release_install_all_four_templates_and_clean_up() {
     let fx = Fixture::new(&["papercraft", "arcade"]);
+    let calls = fx.root.join("calls");
+    let root_line = format!("{}\n", fx.system().display());
     assert_eq!(
         fx.claim().unwrap(),
         "icons: installed 4 templates (papercraft, arcade)"
     );
-    assert_eq!(fx.calls(), 1);
+    assert_eq!(fs::read_to_string(&calls).unwrap(), root_line);
     let record_text = fs::read_to_string(fx.record()).unwrap();
     assert!(record_text.starts_with(&format!("{MARK}\n")));
     for (set, file, body) in TEMPLATES {
         let path = fx.user().join(set).join(file);
         assert_eq!(fs::read_to_string(&path).unwrap(), body);
-        let expected_line = format!("{set}/{file} {}", sha::sha256_hex(body.as_bytes()));
+        let expected_line = format!("{set}/{file} {:x}", Sha256::digest(body.as_bytes()));
         assert!(
             record_text.lines().any(|line| line == expected_line),
             "{record_text}"
@@ -98,7 +100,7 @@ fn claim_repeat_and_release_install_all_four_templates_and_clean_up() {
     );
 
     assert_eq!(fx.release().unwrap(), "icons: removed 4 templates");
-    assert_eq!(fx.calls(), 2);
+    assert_eq!(fs::read_to_string(&calls).unwrap(), root_line.repeat(2));
     assert!(!fx.record().exists());
     assert!(!fx.user().exists());
     assert_eq!(fx.release().unwrap(), NO_RECORD);
@@ -213,10 +215,8 @@ fn rollback_on_helper_failure_restores_clean_and_upgraded_states() {
     fs::create_dir_all(fx.user().join("papercraft")).unwrap();
     let target = fx.user().join("papercraft").join(ICON_FILE);
     fs::write(&target, old_svg).unwrap();
-    let old_rec = format!(
-        "{MARK}\npapercraft/{ICON_FILE} {}\n",
-        sha::sha256_hex(old_svg.as_bytes())
-    );
+    let old_hash = "f4b5fbde5e602e30a5f016416eda720ec82760ce380ddcdaddbf9bd1cb8c16b8";
+    let old_rec = format!("{MARK}\npapercraft/{ICON_FILE} {old_hash}\n");
     fx.seed_record(&old_rec);
 
     fx.root.file("fail-helper", "");
@@ -282,13 +282,8 @@ fn refuses_symlink_fifo_and_directory_traps_without_writes() {
     let fx_state_fifo = Fixture::new(&["papercraft"]);
     fx_state_fifo.root.dir("state");
     mkfifo(&fx_state_fifo.state());
-    let (prog, usr, st) = (
-        fx_state_fifo.program.clone(),
-        fx_state_fifo.user(),
-        fx_state_fifo.state(),
-    );
     let err = within("release with FIFO state dir", move || {
-        release_with(&prog, &usr, &st).unwrap_err()
+        fx_state_fifo.release().unwrap_err()
     });
     assert!(err.contains("could not be locked"));
 }

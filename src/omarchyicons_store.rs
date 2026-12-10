@@ -1,9 +1,9 @@
 // Low-level file safety, undo record persistence, locking and helper invocation for omarchyicons.
-use super::sha;
 use super::{FILE_MAX, FILE_MODE, HELPER, ICON_FILE, LOGO_FILE, MARK, RECORD_MAX, SETS};
 use crate::backend::locale::command;
 use crate::backend::regfile::open_if_regular_with_meta;
 use crate::error::io_message;
+use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 use std::fs::{self, File};
 use std::io::{self, ErrorKind, Read};
@@ -51,10 +51,11 @@ pub(super) fn inspect_regular_hash(path: &Path) -> Result<Option<String>, String
         Err(e) if e.kind() == ErrorKind::NotFound => return Ok(None),
         Err(e) => return Err(icon_err(path, "inspected", &e)),
     }
-    let (file, _) = open_if_regular_with_meta(path, crate::oflags::O_NOFOLLOW)
+    let (mut file, _) = open_if_regular_with_meta(path, crate::oflags::O_NOFOLLOW)
         .map_err(|e| icon_err(path, "read", &e))?;
-    let hash = sha::sha256_reader(file).map_err(|e| icon_err(path, "read", &e))?;
-    Ok(Some(hash))
+    let mut hasher = Sha256::new();
+    io::copy(&mut file, &mut hasher).map_err(|e| icon_err(path, "read", &e))?;
+    Ok(Some(format!("{:x}", hasher.finalize())))
 }
 
 pub(super) fn read_bounded_bytes(path: &Path) -> Result<Vec<u8>, String> {

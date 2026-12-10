@@ -1,11 +1,10 @@
 // Manage Omarchy 4.6 user icon overlay templates under ~/.config/omarchy/icons for flea --default.
 use crate::userfile::{env_dir, home, state_home};
+use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-#[path = "omarchyicons_sha.rs"]
-mod sha;
 #[path = "omarchyicons_store.rs"]
 mod store;
 
@@ -63,6 +62,7 @@ pub(super) fn claim() -> Result<String, String> {
 pub(super) fn release() -> Result<String, String> {
     release_with(
         Path::new(HELPER),
+        &omarchy_root(),
         &home()?.join(".config/omarchy/icons"),
         &record_dir()?,
     )
@@ -201,7 +201,12 @@ fn claim_with(
     }
 }
 
-fn release_with(program: &Path, user_root: &Path, state_dir: &Path) -> Result<String, String> {
+fn release_with(
+    program: &Path,
+    omarchy_root: &Path,
+    user_root: &Path,
+    state_dir: &Path,
+) -> Result<String, String> {
     let _lock = match lock_state_if_present(state_dir)? {
         Some(lock) => lock,
         None => return Ok(NO_RECORD.to_string()),
@@ -241,7 +246,7 @@ fn release_with(program: &Path, user_root: &Path, state_dir: &Path) -> Result<St
     }
     prune_empty_dirs(user_root, &sets_touched);
     let helper_ran = if !removed.is_empty() || missing_n > 0 {
-        match run_helper(program, &omarchy_root()) {
+        match run_helper(program, omarchy_root) {
             Ok(ran) => ran.is_some(),
             Err(err) => {
                 let rb = rollback_release(&removed);
@@ -267,7 +272,7 @@ fn build_claim_plans(
         }
         let rel = format!("{set}/{file}");
         let dest = user_root.join(&rel);
-        let want_hash = sha::sha256_hex(body.as_bytes());
+        let want_hash = format!("{:x}", Sha256::digest(body.as_bytes()));
         match inspect_regular_hash(&dest)? {
             None => plans.push(ClaimPlan::Create(rel, body.as_bytes(), want_hash)),
             Some(actual) if actual == want_hash => plans.push(ClaimPlan::Same(rel, want_hash)),

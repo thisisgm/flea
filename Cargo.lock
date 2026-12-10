@@ -1431,6 +1431,7 @@ dependencies = [
  "proptest",
  "regex",
  "regex-syntax",
+ "sha2",
  "toml_edit",
  "unicode-bidi",
  "unicode-normalization",
