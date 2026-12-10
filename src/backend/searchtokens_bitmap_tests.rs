@@ -1,9 +1,10 @@
 use super::*;
+use crate::backend::searchprior::alloc_tests::count_allocations;
 use crate::backend::testdir::TestDir;
 use std::path::Path;
 
 #[test]
-fn token_bitmaps_match_exhaustive_path_scoring_after_live_patch() {
+fn tokens_match_exhaustive_path_scoring_after_live_patch() {
     let mut index = Index::new();
     for id in 0..130 {
         assert!(index.push(format!("static-{id}"), false));
@@ -71,25 +72,37 @@ fn token_bitmaps_match_exhaustive_path_scoring_after_live_patch() {
 }
 
 #[test]
-fn token_bitmap_gate_rejects_names_outside_the_candidate_word() {
+fn token_live_chunk_scores_only_its_rows_without_index_tables() {
     let mut index = Index::new();
-    assert!(index.push("editor.rs", false));
-    assert!(index.push("editor_render.rs", false));
+    assert!(index.push("editor_render_elsewhere.rs", false));
+    for id in 1..(8192 + 64) {
+        assert!(index.push(format!("static-{id}"), false));
+    }
+    let hit = index.len() as u32;
+    assert!(index.push("editor/render.rs", false));
     index.finish();
 
-    let matcher = Matcher::new("render editor");
+    let matcher = Matcher::new("editor render");
     let tokens = &matcher.tokens;
-    let render_bits = tokens.terms[0].suffix_bits[0];
-    let word = index.names.filter(render_bits, 0).word(0);
-    assert_eq!(word, 0b10);
+    let rejected: Vec<_> = (8192..hit).collect();
+    let (hits, allocations) =
+        count_allocations(|| tokens.score(&matcher, &index, Rows::Subset(&rejected), 1));
+    assert!(hits.is_empty());
+    assert_eq!(
+        allocations, 1,
+        "only the per-term reach scratch is allocated"
+    );
 
-    let rows = Rows::All(index.len());
-    let hits = tokens.score_rows(&matcher, &index, rows, 0..rows.len(), &[vec![word]]);
-    assert_eq!(hits.len(), 1);
-    assert_eq!(hits[0].1, 1);
-
-    // Clear a known match to catch a scorer that ignores the candidate word.
-    assert!(tokens
-        .score_rows(&matcher, &index, rows, 0..rows.len(), &[vec![0]])
-        .is_empty());
+    let chunk: Vec<_> = (hit - 63..=hit).collect();
+    let expected: Vec<_> = tokens
+        .score(&matcher, &index, Rows::All(index.len()), 1)
+        .into_iter()
+        .filter(|&(_, row)| chunk.contains(&row))
+        .collect();
+    assert_eq!(expected.len(), 1);
+    assert_eq!(expected[0].1, hit);
+    assert_eq!(
+        tokens.score(&matcher, &index, Rows::Subset(&chunk), 1),
+        expected
+    );
 }
