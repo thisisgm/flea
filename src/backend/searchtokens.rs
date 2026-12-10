@@ -1,4 +1,4 @@
-use super::{Index, Rows, Scratch};
+use super::{searchpool, Index, Rows, Scratch};
 use crate::backend::searchbits;
 use crate::backend::searchmatch::{fold, subsequence_reach, Letter, Matcher};
 use std::ops::Range;
@@ -55,19 +55,12 @@ impl Tokens {
         if threads == 1 {
             return self.score_rows(matcher, index, rows, 0..rows.len());
         }
-        std::thread::scope(|scope| {
-            let chunk = rows.len().div_ceil(threads);
-            let jobs: Vec<_> = (0..rows.len())
-                .step_by(chunk)
-                .map(|start| {
-                    let end = (start + chunk).min(rows.len());
-                    scope.spawn(move || self.score_rows(matcher, index, rows, start..end))
-                })
-                .collect();
-            jobs.into_iter()
-                .flat_map(|job| job.join().unwrap())
-                .collect()
-        })
+        let chunk = rows.len().div_ceil(threads);
+        let jobs = (0..rows.len()).step_by(chunk).map(|start| {
+            let end = (start + chunk).min(rows.len());
+            move || self.score_rows(matcher, index, rows, start..end)
+        });
+        searchpool::run(jobs).into_iter().flatten().collect()
     }
 
     fn score_rows(

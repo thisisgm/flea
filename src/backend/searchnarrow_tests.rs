@@ -4,6 +4,7 @@ use crate::backend::searchmatch::{
 };
 use crate::backend::searchsession::Session;
 use crate::backend::testdir::TestDir;
+use std::collections::HashSet;
 
 const QUERIES: [&str; 5] = [
     "render_frame.rs",

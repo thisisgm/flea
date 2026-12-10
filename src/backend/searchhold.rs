@@ -98,6 +98,7 @@ impl Session {
         std::mem::swap(&mut self.scored_len, &mut held.scored);
         let matched = self.matched_index_len;
         let published = std::mem::replace(&mut self.last_query, held.query.clone());
+        let published_matches = std::mem::take(&mut self.last_matches);
         self.tags.arm();
         let answer = self.answer_walked(&held.query, held.count);
         if !early || !answer.walking || answer.total != 0 {
@@ -109,6 +110,7 @@ impl Session {
         std::mem::swap(&mut self.scored_len, &mut held.scored);
         self.matched_index_len = matched;
         self.last_query = published;
+        self.last_matches = published_matches;
         held.retry_at = answer.indexed.saturating_add(EMPTY_RETRY_ROWS);
         let _index = self.index.lock().unwrap();
         self.probes.rearm_hold_wake(held.retry_at);

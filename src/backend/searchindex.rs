@@ -5,8 +5,6 @@ pub(crate) use super::searchread::is_hidden;
 use super::searchread::RowFlags;
 use std::cmp::Ordering as CmpOrdering;
 use std::collections::HashMap;
-#[cfg(test)]
-use std::collections::HashSet;
 use std::ffi::OsStr;
 use std::os::unix::ffi::OsStrExt;
 use std::path::Path;
@@ -331,6 +329,8 @@ impl Index {
 
 #[path = "searchindexpatch.rs"]
 mod patch;
+#[path = "searchpool.rs"]
+mod searchpool;
 
 #[derive(Default)]
 pub(crate) struct Scratch {
