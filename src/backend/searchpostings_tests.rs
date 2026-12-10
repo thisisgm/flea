@@ -118,6 +118,46 @@ fn search_postings_match_full_rankings_across_reused_scratch_queries() {
 }
 
 #[test]
+fn search_postings_refuse_reused_scratch_without_a_whole_name_pass() {
+    let mut index = Index::new();
+    assert!(index.push("needle", false));
+    seed(&mut index);
+    index.finish();
+    assert!(index.postings.is_some());
+
+    let matcher = Matcher::new("needle");
+    let full = Rows::All(index.len());
+    let gates = RowGates {
+        parents: &[],
+        needle_len: matcher.needle.len(),
+        path_edits: 0,
+        first_bits: searchbits::mask(b"n"),
+        pending: PENDING_PATH,
+        tier: NAME,
+    };
+    let mut scratch = QueryScratch::default();
+    let mut plan = RowPlan::default();
+    scratch.begin(&index);
+    scratch.names(&matcher, None, full, &index);
+    assert!(scratch.matched_names().is_some());
+    assert!(plan.prepare(&matcher, full, &index, &mut scratch, &gates));
+
+    scratch.begin(&index);
+    let exposed_after_begin = scratch.matched_names().is_some();
+    let planned_after_begin = plan.prepare(&matcher, full, &index, &mut scratch, &gates);
+
+    scratch.names(&matcher, None, full, &index);
+    assert!(scratch.matched_names().is_some());
+    scratch.begin(&index);
+    scratch.names(&matcher, None, Rows::Subset(&[0]), &index);
+    // Check the subset first so each removed guard fails at its own assertion.
+    assert!(scratch.matched_names().is_none(), "after partial name pass");
+    assert!(!plan.prepare(&matcher, full, &index, &mut scratch, &gates));
+    assert!(!exposed_after_begin, "after begin without a name pass");
+    assert!(!planned_after_begin);
+}
+
+#[test]
 fn search_postings_bypass_swapped_rows_and_rebuild_after_compaction() {
     let fixture = TestDir::new("search-postings-patch");
     fixture.dir("hot");
