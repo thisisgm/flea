@@ -196,7 +196,7 @@ fn children_completion_and_preview_workers_bound_the_wait_only_while_active() {
     let now = Instant::now();
     let poll = |model: &tui::model::Model, graphics: &Graphics| model_wait(model, graphics, now);
 
-    let child = std::process::Command::new("/usr/bin/true").spawn().unwrap();
+    let child = std::process::Command::new("true").spawn().unwrap();
     model.launches.push(("probe".into(), child));
     assert_eq!(poll(&model, &graphics), 100);
     let (_, mut launch) = model.launches.pop().unwrap();
