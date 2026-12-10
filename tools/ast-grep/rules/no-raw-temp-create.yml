@@ -3,6 +3,8 @@ language: Rust
 severity: error
 message: >-
   Create temporary files exclusively or write them inside an already private directory.
+  Path lookup follows one let binding, so `let dest = tmp.join("x"); File::create(&dest);`
+  exceeds its limit when tmp comes from a separate let.
   Bound OpenOptions checks cover a fresh builder configured by one flag-setting
   statement in the same block. Flag changes across multiple statements are outside this check.
 files:
@@ -13,6 +15,9 @@ ignores:
   - '**/tests.rs'
   - '**/tests/**'
   - '**/test_fixture.rs'
+  # These fixtures are behind cfg(test) in their declaring files.
+  - 'crates/flea-gui/src/g2/picker_portal/fixture.rs'
+  - 'crates/flea-gui/src/window/dispatch/gh_rename_proof_lane.rs'
 utils:
   test-code:
     inside:
@@ -180,6 +185,18 @@ utils:
           field: value
           kind: match_arm
           matches: binds-path
+      - inside:
+          field: body
+          kind: closure_expression
+          has:
+            field: parameters
+            has:
+              any:
+                - kind: parameter
+                  matches: binds-path
+                - not:
+                    kind: parameter
+                  matches: path-pattern
       - all:
           - matches: match-guard
           - inside:
@@ -227,21 +244,49 @@ utils:
                       all:
                         - matches: options-use
                         - pattern: '$OPTIONS_INIT'
+  # Follow the method receiver through path wrappers without entering its arguments.
+  path-step:
+    any:
+      - kind: reference_expression
+      - kind: parenthesized_expression
+      - kind: unary_expression
+        regex: '^\*'
+      - kind: field_expression
+        inside:
+          field: function
+          kind: call_expression
+      - kind: call_expression
+        has:
+          field: function
+          kind: field_expression
+          any:
+            - has:
+                field: field
+                regex: '^(?:join|with_file_name|with_extension)$'
+            - has:
+                field: field
+                regex: '^(?:clone|as_ref|as_path|as_os_str|to_owned|to_path_buf)$'
+              inside:
+                has:
+                  field: arguments
+                  regex: '^\(\s*\)$'
   temp-operand:
     any:
       - matches: temp-path
       - all:
-          - regex: '^(?:[(&*]\s*|mut\s+)*(?:r#)?[A-Za-z_][A-Za-z_0-9]*(?:\s*(?:\)|\.\s*(?:clone|as_ref|as_path|as_os_str|to_owned|to_path_buf)\s*\(\s*\)))*$'
           - any:
               - kind: identifier
                 pattern: '$PATH'
-              - has:
-                  stopBy: end
+              - matches: path-step
+                has:
+                  stopBy:
+                    not:
+                      matches: path-step
                   kind: identifier
                   pattern: '$PATH'
           - inside:
               stopBy:
-                matches: callable-boundary
+                kind: function_item
               # Capture the nearest binding or shadow before checking for a temporary initializer.
               any:
                 - all:

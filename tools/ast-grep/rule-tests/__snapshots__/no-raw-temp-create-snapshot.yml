@@ -6,6 +6,24 @@ snapshots:
       style: primary
       start: 22
       end: 47
+  "fn create_derived() { let tmp = temp_dir(); File::create(&tmp.join(\"x\")); }":
+    labels:
+    - source: File::create(&tmp.join("x"))
+      style: primary
+      start: 44
+      end: 72
+  "fn for_each_create(paths: &[PathBuf]) { let dest = temp_dir().join(\"x\"); paths.iter().for_each(|p| { File::create(&dest); }); }":
+    labels:
+    - source: File::create(&dest)
+      style: primary
+      start: 101
+      end: 120
+  "fn left_named(private: PathBuf) { let (dest, cache) = (temp_dir(), private); File::create(&dest); }":
+    labels:
+    - source: File::create(&dest)
+      style: primary
+      start: 77
+      end: 96
   "fn make() { OpenOptions::new().create(true).write(true).open(\"/tmp/flea\"); }":
     labels:
     - source: OpenOptions::new().create(true).write(true).open("/tmp/flea")
@@ -258,12 +276,42 @@ snapshots:
       style: primary
       start: 106
       end: 125
+  "fn mutable_named(private: PathBuf) { let (mut dest, cache): (PathBuf, PathBuf) = (temp_dir(), private); File::create(&dest); }":
+    labels:
+    - source: File::create(&dest)
+      style: primary
+      start: 104
+      end: 123
   "fn nested_tuple(private: PathBuf) { let dest = private; let ((dest, _), _) = ((temp_dir().join(\"x\"), 0), 0); File::create(&dest); }":
     labels:
     - source: File::create(&dest)
       style: primary
       start: 109
       end: 128
+  "fn open_derived() { let tmp = temp_dir().join(\"x\"); OpenOptions::new().write(true).open(tmp.with_extension(\"tmp\")); }":
+    labels:
+    - source: OpenOptions::new().write(true).open(tmp.with_extension("tmp"))
+      style: primary
+      start: 52
+      end: 114
+  "fn rename_derived(name: &str) { let tmp = temp_dir().join(\"x\"); File::create((tmp.with_file_name(name.trim())).as_path()); }":
+    labels:
+    - source: File::create((tmp.with_file_name(name.trim())).as_path())
+      style: primary
+      start: 64
+      end: 121
+  "fn right_named(private: PathBuf) { let [cache, dest] = [private, temp_dir()]; File::create(&dest); }":
+    labels:
+    - source: File::create(&dest)
+      style: primary
+      start: 78
+      end: 97
+  "fn spawn_write(data: Vec<u8>) { let dest = temp_dir().join(\"x\"); std::thread::spawn(move || fs::write(&dest, data)); }":
+    labels:
+    - source: fs::write(&dest, data)
+      style: primary
+      start: 92
+      end: 114
   "fn three_tuple(private: PathBuf) { let dest = private; let (dest, _, _) = (temp_dir().join(\"x\"), 0, 0); File::create(&dest); }":
     labels:
     - source: File::create(&dest)
@@ -276,6 +324,12 @@ snapshots:
       style: primary
       start: 114
       end: 133
+  "fn write_derived(data: &[u8]) { let tmp = temp_dir(); fs::write(tmp.join(\"x\"), data); }":
+    labels:
+    - source: fs::write(tmp.join("x"), data)
+      style: primary
+      start: 54
+      end: 84
   "struct Holder { dest: PathBuf, cache: PathBuf } fn make(private: PathBuf) { let Holder { dest, .. } = Holder { cache: temp_dir(), dest: private }; File::create(&dest); }":
     labels:
     - source: File::create(&dest)

@@ -15,11 +15,12 @@ existing matches are counted by file and whitespace-normalized expression in
 The gate rejects additional matches and unused baseline entries. Drop entries
 when migrating their callers to byte-preserving paths.
 
-The temporary-file rule uses the nearest preceding simple `let` for the
-operand's name in the current or an enclosing block, up to the current
-function or closure. It checks inline OpenOptions flags and a fresh bound
-builder configured by one flag-setting statement in the same block. The
-bound check requires those two statements to be the last uses of the builder
-before `open`. Both forms look for a literal `true` write flag and allow
-`create_new(true)`. The rule does not track assignments, aliases, or flag
-changes spread across multiple statements.
+The temporary-file rule traces the base of inline path derivations to the nearest
+preceding `let` up to the current function, stopping at a shadowing closure parameter.
+Path lookup follows one `let` binding, so `let dest = tmp.join("x"); File::create(&dest);`
+exceeds its limit when `tmp` comes from a separate `let`.
+The rule checks inline OpenOptions flags and a fresh bound builder configured by
+one flag-setting statement in the same block. The bound check requires those two
+statements to be the last uses of the builder before `open`. Both forms look for
+a literal `true` write flag and allow `create_new(true)`. The rule does not track
+assignments, aliases, or flag changes spread across multiple statements.
