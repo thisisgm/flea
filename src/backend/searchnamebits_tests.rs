@@ -1,6 +1,7 @@
-use super::super::NameSlot;
+use super::super::{NameSlot, QueryScratch, Rows, PARALLEL_SCORE_AT};
 use super::{Index, Matcher, Worker};
 use crate::backend::searchmatch::{EXACT, NAME, PREFIX, TYPO, TYPO_EDIT};
+use crate::backend::searchnames::GROUP_NAMES;
 use crate::backend::testdir::TestDir;
 use std::path::Path;
 
@@ -55,6 +56,7 @@ fn name_bitmaps_match_unfiltered_scoring_before_and_after_live_patch() {
             ("xbcd", 1, Some(("abcd", TYPO - TYPO_EDIT))),
             ("acbd", 1, Some(("abcd", TYPO - TYPO_EDIT))),
             ("xxcdefgh", 2, Some(("abcdefgh", TYPO - 2 * TYPO_EDIT))),
+            ("xycdefgh", 2, Some(("abcdefgh", TYPO - 2 * TYPO_EDIT))),
             (
                 "xender_frame",
                 2,
@@ -117,5 +119,66 @@ fn name_bitmaps_match_unfiltered_scoring_before_and_after_live_patch() {
                 );
             }
         }
+    }
+}
+
+#[test]
+fn name_bitmaps_reject_names_missing_more_letters_than_the_typo_budget() {
+    let mut index = Index::new();
+    for name in ["abcdefgh", "xbcdefgh", "xycdefgh", "xyzdefgh"] {
+        assert!(index.push(name, false));
+    }
+    index.finish();
+
+    let query = Matcher::new("abcdefgh");
+    assert_eq!(index.names.filter(query.bits, 1).word(0) & 0b1111, 0b0011);
+    assert_eq!(index.names.filter(query.bits, 2).word(0) & 0b1111, 0b0111);
+}
+
+#[test]
+fn name_bitmaps_fill_typos_on_four_aligned_chunks() {
+    let mut index = Index::new();
+    let count = PARALLEL_SCORE_AT.next_multiple_of(4 * GROUP_NAMES) + 1;
+    let chunk = count.div_ceil(4).next_multiple_of(GROUP_NAMES);
+    let witnesses = [
+        (GROUP_NAMES - 1, "xycdefgh"),
+        (GROUP_NAMES, "xzcdefgh"),
+        (chunk - 1, "yxcdefgh"),
+        (chunk, "yzcdefgh"),
+        (2 * chunk, "zxcdefgh"),
+        (3 * chunk, "zycdefgh"),
+        (count - 1, "uvcdefgh"),
+    ];
+    for id in 0..count {
+        if let Some((_, name)) = witnesses.iter().find(|&&(at, _)| at == id) {
+            assert!(index.push(name, false));
+        } else {
+            assert!(index.push(format!("{id:04}"), false));
+        }
+    }
+    index.finish();
+    assert_eq!(index.names.len(), count);
+
+    let matcher = Matcher::new("abcdefgh");
+    let strict = matcher.strict();
+    let rows = Rows::All(index.len());
+    let mut full = QueryScratch::default();
+    full.begin(&index);
+    full.pinned_cores = Some(1);
+    full.names(&matcher, None, rows, &index);
+
+    let mut split = QueryScratch::default();
+    split.begin(&index);
+    split.pinned_cores = Some(4);
+    assert_eq!(split.threads(count), 4);
+    split.names(&matcher, Some(&strict), rows, &index);
+    for (id, _) in witnesses {
+        assert_eq!(full.name(id as u32), Some(TYPO - 2 * TYPO_EDIT));
+        assert_eq!(split.name(id as u32), None);
+    }
+
+    split.fill_typos(&matcher, &index);
+    for id in 0..count as u32 {
+        assert_eq!(split.name(id), full.name(id), "name ID {id}");
     }
 }

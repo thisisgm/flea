@@ -69,3 +69,27 @@ fn token_bitmaps_match_exhaustive_path_scoring_after_live_patch() {
         }
     }
 }
+
+#[test]
+fn token_bitmap_gate_rejects_names_outside_the_candidate_word() {
+    let mut index = Index::new();
+    assert!(index.push("editor.rs", false));
+    assert!(index.push("editor_render.rs", false));
+    index.finish();
+
+    let matcher = Matcher::new("render editor");
+    let tokens = &matcher.tokens;
+    let render_bits = tokens.terms[0].suffix_bits[0];
+    let word = index.names.filter(render_bits, 0).word(0);
+    assert_eq!(word, 0b10);
+
+    let rows = Rows::All(index.len());
+    let hits = tokens.score_rows(&matcher, &index, rows, 0..rows.len(), &[vec![word]]);
+    assert_eq!(hits.len(), 1);
+    assert_eq!(hits[0].1, 1);
+
+    // Clear a known match to catch a scorer that ignores the candidate word.
+    assert!(tokens
+        .score_rows(&matcher, &index, rows, 0..rows.len(), &[vec![0]])
+        .is_empty());
+}

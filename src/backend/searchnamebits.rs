@@ -60,8 +60,7 @@ impl NameBits {
         }
         let mandatory = required.count_ones() as usize;
         if !bypass {
-            // Rare classes reject entire words early, including when the first few
-            // intersections already cover every candidate.
+            // Start with the rarest classes to reject entire words early.
             classes[..mandatory].sort_unstable_by_key(|&class| self.counts[class]);
             classes[mandatory..count].sort_unstable_by_key(|&class| self.counts[class]);
         }
@@ -104,8 +103,7 @@ impl Filter<'_> {
             return present | unknown;
         }
 
-        // Each edit can remove at most one distinct query letter. Accumulate the
-        // carry into planes for at least one, two, and three missing letters.
+        // Each plane marks names missing at least one, two, or three distinct query letters.
         let (mut one, mut two, mut three) = (0, 0, 0);
         if self.budget == 1 {
             for &class in editable {

@@ -112,8 +112,7 @@ impl Tokens {
                     }
                 }
                 let id = entry.name as usize;
-                // A parent can satisfy part or all of a term. Only a term with
-                // zero parent reach needs the entire term in the basename.
+                // Only terms with zero parent reach need every class in the basename.
                 if self
                     .terms
                     .iter()
