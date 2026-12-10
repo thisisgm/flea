@@ -55,9 +55,5 @@ impl Live {
 }
 
 fn paths(model: &Model) -> Vec<PathBuf> {
-    model
-        .i18n
-        .watched_paths()
-        .map(ToOwned::to_owned)
-        .collect()
+    model.i18n.watched_paths().map(ToOwned::to_owned).collect()
 }
