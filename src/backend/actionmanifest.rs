@@ -164,14 +164,28 @@ impl Reader<'_> {
     fn string(&mut self) -> Result<String, String> {
         let start = self.at;
         self.expect(b'"')?;
+        let mut escaped = None;
+        let mut chunk_start = start;
         while let Some(byte) = self.byte() {
             self.at += 1;
             match byte {
                 b'\\' => {
                     self.at += usize::from(self.byte().is_some());
                 }
+                b'\t' => {
+                    let buffer = escaped.get_or_insert_with(String::new);
+                    buffer.push_str(&self.text[chunk_start..self.at - 1]);
+                    buffer.push_str("\\t");
+                    chunk_start = self.at;
+                }
                 b'"' => {
-                    return crate::jsondoc::parse(&self.text[start..self.at])
+                    let quoted = if let Some(buffer) = &mut escaped {
+                        buffer.push_str(&self.text[chunk_start..self.at]);
+                        buffer.as_str()
+                    } else {
+                        &self.text[start..self.at]
+                    };
+                    return crate::jsondoc::parse(quoted)
                         .ok()
                         .and_then(|v| v.as_str().map(str::to_string))
                         .ok_or_else(|| "invalid string escape".into());
@@ -242,6 +256,43 @@ mode = "background"
             parse(&text).err().as_deref(),
             Some("unexpected text after value")
         );
+    }
+
+    #[test]
+    fn manifest_preserves_literal_tabs() -> Result<(), String> {
+        let text = VALID
+            .replace("Resize to 1600 px", "R\u{e9}duire\t\t\u{00e0} 1600 px")
+            .replace("1600x1600>", "1600\tx1600>");
+        let manifest = parse(&text)?;
+        assert_eq!(manifest.name, "R\u{e9}duire\t\t\u{00e0} 1600 px");
+        assert_eq!(manifest.run[3], "1600\tx1600>");
+        Ok(())
+    }
+
+    #[test]
+    fn manifest_preserves_tab_after_escaped_backslash() -> Result<(), String> {
+        let text = VALID.replace("1600x1600>", "\\\\\t");
+        assert_eq!(parse(&text)?.run[3], "\\\t");
+        Ok(())
+    }
+
+    #[test]
+    fn manifest_rejects_tab_after_active_backslash() {
+        for value in ["\\\t", "\t\\\t"] {
+            let text = VALID.replace("1600x1600>", value);
+            assert_eq!(parse(&text).err().as_deref(), Some("invalid string escape"));
+        }
+    }
+
+    #[test]
+    fn manifest_rejects_other_raw_controls() {
+        for control in ['\0', '\x07', '\n', '\x1f', '\x7f'] {
+            let text = VALID.replace("1600x1600>", &format!("\t{control}"));
+            assert_eq!(
+                parse(&text).err().as_deref(),
+                Some("control character in string")
+            );
+        }
     }
 
     #[test]
