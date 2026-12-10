@@ -15,7 +15,7 @@ fn mins(min: f32) -> (f32, f32) {
 }
 
 /// Keep this preview independent of the separate hidden-name shading feature.
-fn name_ink(name: &str, regular: gpui::Hsla, muted: gpui::Hsla) -> gpui::Hsla {
+pub(super) fn name_ink(name: &str, regular: gpui::Hsla, muted: gpui::Hsla) -> gpui::Hsla {
     let leaf = name
         .trim_end_matches('/')
         .rsplit('/')
@@ -25,25 +25,6 @@ fn name_ink(name: &str, regular: gpui::Hsla, muted: gpui::Hsla) -> gpui::Hsla {
         muted.opacity(0.65)
     } else {
         regular
-    }
-}
-
-#[cfg(test)]
-mod hidden_name_tests {
-    #[test]
-    fn hidden_names_and_headings_use_the_quiet_role() {
-        let regular = gpui::hsla(0., 0., 0.9, 1.);
-        let muted = gpui::hsla(0., 0., 0.5, 1.);
-        for name in [".env", ".config/", "/home/me/.secret"] {
-            assert_eq!(
-                super::name_ink(name, regular, muted),
-                muted.opacity(0.65),
-                "{name}"
-            );
-        }
-        for name in ["photo.png", ".config/visible", ".", ".."] {
-            assert_eq!(super::name_ink(name, regular, muted), regular, "{name}");
-        }
     }
 }
 

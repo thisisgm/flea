@@ -180,3 +180,24 @@ fn alt_p_toggles_preview_column_and_hides_list_preview(cx: &mut TestAppContext) 
         "a second Alt+P brings the List preview back"
     );
 }
+
+#[test]
+fn hidden_names_and_headings_use_the_quiet_role() {
+    let theme = crate::palette::Theme::default();
+    let (regular, muted) = (theme.foreground, theme.muted);
+    assert_ne!(regular, muted.opacity(0.65));
+    for name in [".env", ".config/", "/home/me/.secret"] {
+        assert_eq!(
+            super::list_side::name_ink(name, regular, muted),
+            muted.opacity(0.65),
+            "{name}"
+        );
+    }
+    for name in ["photo.png", ".config/visible", ".", ".."] {
+        assert_eq!(
+            super::list_side::name_ink(name, regular, muted),
+            regular,
+            "{name}"
+        );
+    }
+}
