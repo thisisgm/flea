@@ -5,11 +5,12 @@ use crate::backend::testdir::TestDir;
 use std::process::Command;
 
 fn available_jpeg_codecs() -> Vec<(&'static str, JpegCodec)> {
+    let (turbo, jpeg62, _) = jpeg_codecs_for_tests();
     let mut out = Vec::new();
-    if let Some(lib) = turbo::TurboLib::load(turbo::SONAME) {
+    if let Some(lib) = turbo {
         out.push(("libturbojpeg", JpegCodec::Turbo(lib)));
     }
-    if let Some(lib) = jpeglib::JpegLib::load(jpeglib::SONAME) {
+    if let Some(lib) = jpeg62 {
         out.push(("libjpeg62", JpegCodec::Jpeg62(lib)));
     }
     out
@@ -130,13 +131,6 @@ fn jpeg_1000x498_preserves_256x127_and_exif_swapped_127x256() {
 
 #[test]
 fn jpeg_1024x509_and_small_no_upscale_preserve_exact_target_dims() {
-    if Command::new("magick").arg("--version").output().is_err() {
-        eprintln!(
-            "SKIP jpeg_1024x509_and_small_no_upscale_preserve_exact_target_dims: magick absent"
-        );
-        return;
-    }
-    let png = pngio::PngLib::load(pngio::SONAME).expect("libpng16.so.16");
     let jpegs = available_jpeg_codecs();
     if jpegs.is_empty() {
         eprintln!(
@@ -144,6 +138,13 @@ fn jpeg_1024x509_and_small_no_upscale_preserve_exact_target_dims() {
         );
         return;
     }
+    if Command::new("magick").arg("--version").output().is_err() {
+        eprintln!(
+            "SKIP jpeg_1024x509_and_small_no_upscale_preserve_exact_target_dims: magick absent"
+        );
+        return;
+    }
+    let png = pngio::PngLib::load(pngio::SONAME).expect("libpng16.so.16");
     let dir = TestDir::new("imgthumb-aspect-edges");
     let exact_w_jpg = encode_jpeg(&dir, "edge", &encode_solid_png(png, 1024, 509));
     let small_jpg = encode_jpeg(&dir, "small", &encode_solid_png(png, 120, 80));

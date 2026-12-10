@@ -269,15 +269,15 @@ fn tiff_orientation_rejects_non_unit_count_short() {
 
 #[test]
 fn turbo_jpeg_decoder_decodes_and_scales_directly() {
-    let Some(lib) = turbo::TurboLib::load(turbo::SONAME) else {
+    let (turbo, _, codecs) = jpeg_codecs_for_tests();
+    let Some(lib) = turbo else {
         eprintln!("SKIP turbo_jpeg_decoder_decodes_and_scales_directly: libturbojpeg.so.0 absent");
         return;
     };
-    let png = pngio::PngLib::load(pngio::SONAME).expect("libpng16.so.16");
+    let png = codecs.png;
     let codecs = Codecs {
-        png,
         jpeg: Some(JpegCodec::Turbo(lib)),
-        webp: None,
+        ..codecs
     };
     let dir = TestDir::new("imgthumb-turbo-direct");
     let Some((jpg, cmyk)) = build_quad_jpeg(&codecs, &dir, "turbo") else {
@@ -297,15 +297,15 @@ fn turbo_jpeg_decoder_decodes_and_scales_directly() {
 
 #[test]
 fn jpeg62_decoder_decodes_and_scales_directly() {
-    let Some(lib) = jpeglib::JpegLib::load(jpeglib::SONAME) else {
+    let (_, jpeg62, codecs) = jpeg_codecs_for_tests();
+    let Some(lib) = jpeg62 else {
         eprintln!("SKIP jpeg62_decoder_decodes_and_scales_directly: libjpeg.so.62 absent");
         return;
     };
-    let png = pngio::PngLib::load(pngio::SONAME).expect("libpng16.so.16");
+    let png = codecs.png;
     let codecs = Codecs {
-        png,
         jpeg: Some(JpegCodec::Jpeg62(lib)),
-        webp: None,
+        ..codecs
     };
     let dir = TestDir::new("imgthumb-jpeg62-direct");
     let Some((jpg, cmyk)) = build_quad_jpeg(&codecs, &dir, "jpeg62") else {

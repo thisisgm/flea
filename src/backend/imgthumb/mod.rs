@@ -118,6 +118,28 @@ impl Codecs {
     }
 }
 
+#[cfg(test)]
+fn soname_present(soname: &CStr) -> bool {
+    open_lib(soname).is_some_and(|lib| {
+        // SAFETY: lib is the reference acquired by this probe.
+        assert_eq!(unsafe { libc::dlclose(lib) }, 0, "close {soname:?}");
+        true
+    })
+}
+
+#[cfg(test)]
+fn jpeg_codecs_for_tests() -> (Option<turbo::TurboLib>, Option<jpeglib::JpegLib>, Codecs) {
+    let turbo = soname_present(turbo::SONAME)
+        .then(|| turbo::TurboLib::load(turbo::SONAME).expect("load installed libturbojpeg.so.0"));
+    let jpeg62 = soname_present(jpeglib::SONAME)
+        .then(|| jpeglib::JpegLib::load(jpeglib::SONAME).expect("load installed libjpeg.so.62"));
+    let codecs = Codecs::load().expect("codecs");
+    if turbo.is_some() || jpeg62.is_some() {
+        assert!(codecs.jpeg.is_some(), "select an installed JPEG codec");
+    }
+    (turbo, jpeg62, codecs)
+}
+
 pub(crate) fn dims_allowed(w: u32, h: u32) -> bool {
     w > 0 && h > 0 && w <= MAX_DIM && h <= MAX_DIM && u64::from(w) * u64::from(h) <= MAX_PIXELS
 }

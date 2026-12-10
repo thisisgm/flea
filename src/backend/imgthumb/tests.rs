@@ -142,14 +142,17 @@ fn missing_libraries_return_none_cleanly() {
 
 #[test]
 fn jpeg_returns_fallback_without_a_jpeg_codec() {
-    let codecs = Codecs {
-        png: pngio::PngLib::load(pngio::SONAME).expect("libpng16.so.16"),
+    let (_, _, codecs) = jpeg_codecs_for_tests();
+    let no_jpeg = Codecs {
         jpeg: None,
-        webp: None,
+        ..codecs
     };
     let jpeg = include_bytes!("../../../crates/flea-gui/tests/fixtures/ey545-image-jpg.jpg");
     assert_eq!(exif::jpeg_metadata(jpeg), Some(1));
-    assert!(process_bytes(&codecs, jpeg, 256, ImageFormat::Jpeg).is_none());
+    if codecs.jpeg.is_some() {
+        assert!(process_bytes(&codecs, jpeg, 256, ImageFormat::Jpeg).is_some());
+    }
+    assert!(process_bytes(&no_jpeg, jpeg, 256, ImageFormat::Jpeg).is_none());
 }
 
 #[test]
@@ -242,13 +245,13 @@ fn png_grayscale_and_palette_inputs_decode_and_thumbnail() {
 
 #[test]
 fn jpeg_all_eight_exif_orientations_match_exact_corner_colors() {
-    if Command::new("magick").arg("--version").output().is_err() {
-        eprintln!("SKIP jpeg_all_eight_exif_orientations: magick absent");
-        return;
-    }
-    let codecs = Codecs::load().expect("codecs");
+    let (_, _, codecs) = jpeg_codecs_for_tests();
     if codecs.jpeg.is_none() {
         eprintln!("SKIP jpeg_all_eight_exif_orientations: no libturbojpeg.so.0 or libjpeg.so.62");
+        return;
+    }
+    if Command::new("magick").arg("--version").output().is_err() {
+        eprintln!("SKIP jpeg_all_eight_exif_orientations: magick absent");
         return;
     }
     let dir = crate::backend::testdir::TestDir::new("imgthumb-exif-8");
