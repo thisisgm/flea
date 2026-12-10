@@ -1439,6 +1439,7 @@ dependencies = [
  "foldhash 0.2.0",
  "icu_properties",
  "libc",
+ "proptest",
  "regex",
  "regex-syntax",
  "toml_edit",

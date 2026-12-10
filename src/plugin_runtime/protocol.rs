@@ -220,3 +220,7 @@ fn rows(value: &Json, key: &str, fields: &[&str]) -> Result<(), String> {
     }
     Ok(())
 }
+
+#[cfg(test)]
+#[path = "protocol_proptest.rs"]
+mod proptests;
