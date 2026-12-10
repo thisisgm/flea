@@ -59,14 +59,14 @@ fn u32_trash_transport_retains_opaque_identity_and_refuses_other_commands() {
 #[test]
 fn a_reload_listed_line_carries_its_changed_count_and_others_carry_none() {
     let reload = r#"{"t":"listed","path":"/files","n":4,"changed":2}"#;
-    let event = transport::parse(reload).unwrap();
-    assert_eq!(transport::reload_changed(&event, reload), Some(2));
+    assert_eq!(
+        transport::parse_line(reload).unwrap().reload_changed,
+        Some(2)
+    );
     let plain = r#"{"t":"listed","path":"/files","n":4}"#;
-    let event = transport::parse(plain).unwrap();
-    assert_eq!(transport::reload_changed(&event, plain), None);
+    assert_eq!(transport::parse_line(plain).unwrap().reload_changed, None);
     let watch = r#"{"t":"changed","path":"/files"}"#;
-    let event = transport::parse(watch).unwrap();
-    assert_eq!(transport::reload_changed(&event, watch), None);
+    assert_eq!(transport::parse_line(watch).unwrap().reload_changed, None);
 }
 
 #[test]
@@ -175,4 +175,89 @@ sleep 10
         "the pane waited {:?} on a backend whose output had ended",
         started.elapsed()
     );
+}
+
+#[test]
+fn single_pass_parse_line_extracts_gen_writable_and_changed_including_escaped_keys() {
+    let plain =
+        transport::parse_line(r#"{"t":"listed","path":"/files","n":3,"changed":2}"#).unwrap();
+    assert_eq!(plain.listed_folder, Some(("/files".into(), true)));
+    assert_eq!(plain.reload_changed, Some(2));
+    assert!(matches!(
+        plain.event,
+        Event::Reply(flea::protocol::Reply::Listed { total: 3, .. })
+    ));
+
+    let ro_gen = transport::parse_line(
+        r#"{"t":"listed","path":"/ro","n":1,"\u0077":false,"\u0067en":7,"changed":4}"#,
+    )
+    .unwrap();
+    assert_eq!(ro_gen.listed_folder, Some(("/ro".into(), false)));
+    assert_eq!(ro_gen.reload_changed, None);
+    assert!(matches!(
+        ro_gen.event,
+        Event::Session {
+            generation: 7,
+            reply: flea::protocol::Reply::Listed { total: 1, .. }
+        }
+    ));
+
+    let bad_gen = r#"{"t":"rows","start":0,"listing":1,"rows":[],"\u0067en":"bad"}"#;
+    assert_eq!(
+        transport::parse_line(bad_gen).err().as_deref(),
+        Some("gen must be an unsigned integer")
+    );
+}
+
+#[test]
+fn parse_line_routes_other_replies_to_their_owners() {
+    fn event(line: &str) -> Event {
+        transport::parse_line(line).unwrap().event
+    }
+
+    for kind in ["plugins", "pluginop", "pluginruntime", "pluginprogress"] {
+        let line = format!(r#"{{"t":"{kind}"}}"#);
+        assert!(
+            matches!(event(&line), Event::Plugins(payload) if payload == line),
+            "{kind}"
+        );
+    }
+    for kind in ["trashbrowse", "trashthumbed", "trashdeletestarted"] {
+        let line = format!(r#"{{"t":"{kind}"}}"#);
+        assert!(
+            matches!(event(&line), Event::TrashLine(payload) if payload == line),
+            "{kind}"
+        );
+    }
+    assert!(matches!(
+        event(r#"{"t":"fsinfo","path":"/files","fs":"btrfs","free":5}"#),
+        Event::Filesystem(_)
+    ));
+    assert!(matches!(
+        event(r#"{"t":"dirsized","row":1,"bytes":18,"partial":false}"#),
+        Event::ListDetails(crate::list::sizes::Reply::Sized { .. })
+    ));
+    assert!(matches!(
+        event(r#"{"t":"peeked","path":"/files"}"#),
+        Event::Peeked(_)
+    ));
+    assert!(matches!(event(r#"{"t":"jumped","id":1}"#), Event::Path(_)));
+    assert!(matches!(
+        event(r#"{"t":"changed","path":"/files"}"#),
+        Event::Changed { .. }
+    ));
+    assert!(matches!(
+        event(r#"{"t":"paths","paths":["/files"]}"#),
+        Event::Paths(_)
+    ));
+    assert!(matches!(
+        event(r#"{"t":"located","directory":"/files"}"#),
+        Event::Located(_)
+    ));
+    for line in [r#"{"t":"menuaction","id":1}"#, r#"{"t":"future-reply"}"#] {
+        assert!(
+            matches!(event(line), Event::Producer(payload) if payload == line),
+            "{line}"
+        );
+    }
 }

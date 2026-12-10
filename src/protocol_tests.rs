@@ -1,4 +1,5 @@
 use super::*;
+use crate::jsondoc::{self, Json};
 
 #[test]
 fn tag_metadata_preserves_absence_empty_and_names_without_accepting_wrong_types() {
@@ -55,10 +56,16 @@ fn list_paths_cannot_inject_another_line_or_field() {
     let text = String::from_utf8(wire).unwrap();
     assert_eq!(text.lines().count(), 1);
     let document = jsondoc::parse(&text).unwrap();
-    assert_eq!(string(&document, "c").unwrap(), "list");
-    assert_eq!(string(&document, "path").unwrap(), path);
-    assert_eq!(string(&document, "select").unwrap(), path);
-    assert_eq!(uint(&document, "first").unwrap(), 20);
+    assert_eq!(document.get("c").and_then(Json::as_str), Some("list"));
+    assert_eq!(document.get("path").and_then(Json::as_str), Some(path));
+    assert_eq!(document.get("select").and_then(Json::as_str), Some(path));
+    assert_eq!(
+        match document.get("first") {
+            Some(Json::Num(n)) => n.parse::<usize>().ok(),
+            _ => None,
+        },
+        Some(20)
+    );
     assert_eq!(document.get("hidden"), Some(&Json::Bool(false)));
     let mut wire = Vec::new();
     Request::List {

@@ -289,9 +289,7 @@ impl<'a> Worker<'a> {
         let line = match std::str::from_utf8(bytes) {
             Ok(line) => line,
             Err(error) => {
-                let _ = self
-                    .output
-                    .try_send(Event::Garbled(failure("window.backend_protocol", error)));
+                let _ = self.output.try_send(transport::garbled(error));
                 return;
             }
         };
@@ -304,18 +302,18 @@ impl<'a> Worker<'a> {
         {
             return;
         }
-        let event = wire_event(line);
+        let parsed = transport::wire_line(line);
         // The folder fact lands before its listed event, so a menu built on that landing reads it.
-        if let Some((folder, writable)) = transport::listed_folder(&event, line) {
+        if let Some((folder, writable)) = parsed.listed_folder {
             self.folders
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
                 .record(folder, writable);
         }
-        if let Some(changed) = transport::reload_changed(&event, line) {
+        if let Some(changed) = parsed.reload_changed {
             let _ = self.output.try_send(Event::ReloadChanged(changed));
         }
-        let _ = self.output.try_send(event);
+        let _ = self.output.try_send(parsed.event);
     }
 
     fn wait(
@@ -385,10 +383,8 @@ fn reap(mut child: Child, released: bool) -> io::Result<()> {
     Ok(())
 }
 
-// One reply line as the pane receives it; a line that is not protocol stays one bad line.
+// Return the event for one wire line, including a garbled reply on parse failure.
+#[cfg(test)]
 pub(super) fn wire_event(line: &str) -> Event {
-    match transport::parse(line) {
-        Ok(event) => event,
-        Err(error) => Event::Garbled(failure("window.backend_protocol", error)),
-    }
+    transport::wire_line(line).event
 }
