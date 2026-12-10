@@ -9,8 +9,8 @@ import sys
 from urllib.parse import quote, urlencode
 
 from flea_pr_policy_github import (
-    COMMITS, THREADS, GitHub, author, check_runs, completed, login, number,
-    optional_text, sha, thread_created_at, timeline_info, timestamp, typed,
+    COMMITS, THREADS, GitHub, author, check_runs, completed, last_opened_at, login, number,
+    optional_text, same_snapshot, sha, thread_created_at, timeline_info, timestamp, typed,
 )
 
 
@@ -26,6 +26,7 @@ READY_PASSED_LABEL = "policy:ready-passed"
 WORKFLOW_RUN_STATUSES = {"completed", "in_progress", "queued", "waiting", "requested", "pending", "action_required"}
 ACTIVE_RUN_STATUSES = {"in_progress", "queued", "waiting", "requested", "pending"}
 POLICY = "Policy notice under [CONTRIBUTING.md](https://github.com/thisisgm/flea/blob/main/CONTRIBUTING.md): "
+READY_NOTICE = "Keep PRs in Draft until CI, review score, and review threads pass. Outstanding: "
 EXEMPT = {"OWNER", "MEMBER", "COLLABORATOR"}
 ASSOCIATIONS = EXEMPT | {"CONTRIBUTOR", "FIRST_TIMER", "FIRST_TIME_CONTRIBUTOR", "NONE", "MANNEQUIN"}
 CI_WORKFLOW = ".github/workflows/ci.yml"
@@ -227,17 +228,6 @@ def draft_clock(api, pr, deadline, force_pushes):
     return max(min(ci_reports), min(greptile_reports)) if ci_reports else None
 
 
-def same_snapshot(pr, live):
-    return (
-        live["state"] == "open" and live["draft"] == pr["draft"]
-        and live["head"]["sha"] == pr["head"]["sha"]
-        and sha(live["base"]["sha"]) == sha(pr["base"]["sha"])
-        and author(live) == author(pr)
-        and live["author_association"] == pr["author_association"]
-        and live["user"]["type"] == pr["user"]["type"]
-    )
-
-
 def has_ready_label(pr):
     return any(typed(item["name"], str) == READY_PASSED_LABEL for item in typed(pr["labels"], list))
 
@@ -282,27 +272,39 @@ def close(api, pr, reason):
     print(f"Closed PR #{pr_number} under CONTRIBUTING.md")
 
 
-def last_opened_at(api, item):
-    created = timestamp(item["created_at"])
-    _, reopened, _, _ = timeline_info(api, item)
-    return max([created, *reopened])
-
-
-def cap_excess_numbers(api, handle):
-    same_author = [p for p in api.pages("/pulls?state=open") if author(p) == handle]
+def cap_excess_numbers(api, pr, open_prs=None, opened_cache=None):
+    handle = author(pr)
+    pulls = api.pages("/pulls?state=open") if open_prs is None else list(open_prs.values())
+    same_author = [p for p in pulls if author(p) == handle]
     if len(same_author) <= MAX_OPEN_PRS:
         return set()
-    ordered = sorted(same_author, key=lambda p: (last_opened_at(api, p), number(p["number"])))
-    return {number(p["number"]) for p in ordered[MAX_OPEN_PRS:]}
+    active = []
+    for item in same_author:
+        num = number(item["number"])
+        if opened_cache is not None and num in opened_cache:
+            active.append((opened_cache[num], num))
+            continue
+        live = item if open_prs is None or num == pr["number"] else api.pull(num)
+        if live["state"] != "open" or author(live) != handle:
+            if open_prs is not None:
+                open_prs.pop(num, None)
+            continue
+        if open_prs is not None:
+            open_prs[num] = live
+        active.append((last_opened_at(api, live, opened_cache), num))
+    if len(active) <= MAX_OPEN_PRS:
+        return set()
+    active.sort()
+    return {num for _, num in active[MAX_OPEN_PRS:]}
 
 
-def enforce_pr(api, pr, now):
-    if pr["number"] in cap_excess_numbers(api, author(pr)):
+def enforce_pr(api, pr, now, open_prs=None, opened_cache=None):
+    if pr["number"] in cap_excess_numbers(api, pr, open_prs, opened_cache):
         close(api, pr, (
             f"{MAX_OPEN_PRS} open PRs per person. "
             "Open a new draft PR after one of your other PRs merges or closes."
         ))
-        return
+        return True
     is_draft = typed(pr["draft"], bool)
     ready_events, _, force_pushes, labeled = timeline_info(api, pr)
     labeled_now = has_ready_label(pr)
@@ -312,32 +314,36 @@ def enforce_pr(api, pr, now):
         deadline = now - timedelta(hours=DRAFT_HOURS)
         start = draft_clock(api, pr, deadline, force_pushes)
         if start is None or start > deadline:
-            return
+            return False
         missing, _ = missing_requirements(api, pr)
         if missing:
             close(api, pr, f"{DRAFT_HOURS}-hour draft window expired. Outstanding: " + ", ".join(missing) + ".")
-        return
+            return True
+        return False
     ready_at = max(ready_events) if ready_events else timestamp(pr["created_at"])
     if ready_at < READY_SWEEP_SINCE:
-        return
+        return False
     label_times = [at for at, name in labeled if name == READY_PASSED_LABEL]
     if labeled_now and label_times and max(label_times) >= ready_at:
-        return
+        workflow_issue = workflow_safety_issue(api, pr)
+        if workflow_issue is None:
+            return False
+        clear_ready_label(api, pr)
+        close(api, pr, f"{READY_NOTICE}{workflow_issue}.")
+        return True
+    # Opened-as-Ready PRs have no threads before created_at; pass None so unresolved threads count.
     missing, safe_workflow = missing_requirements(api, pr, max(ready_events) if ready_events else None)
     if not missing:
         stamp_ready_label(api, pr, labeled_now)
-        return
+        return False
     if (
         safe_workflow
         and now - ready_at < timedelta(hours=READY_PENDING_HOURS)
         and ci_in_progress(api, pr["head"]["sha"])
     ):
-        return
-    close(
-        api, pr,
-        "Keep PRs in Draft until CI, review score, and review threads pass. "
-        "Outstanding: " + ", ".join(missing) + ".",
-    )
+        return False
+    close(api, pr, READY_NOTICE + ", ".join(missing) + ".")
+    return True
 
 
 API_ERRORS = (OSError, ValueError, KeyError, TypeError, AttributeError)
@@ -349,21 +355,25 @@ def run(api, event, payload, now):
     try:
         if event not in {"schedule", "workflow_dispatch"}:
             raise ValueError("unexpected workflow event")
-        candidates = sorted(
-            number(pr["number"]) for pr in api.pages("/pulls?state=open")
-            if not exempt(pr, api.owner)
-        )
+        open_prs = {number(pr["number"]): pr for pr in api.pages("/pulls?state=open")}
+        candidates = sorted(n for n, pr in open_prs.items() if not exempt(pr, api.owner))
     except API_ERRORS as error:
         print(f"Cannot enumerate PRs: {error!a}", file=sys.stderr)
         return 1
 
     failed = False
+    opened_cache = {}
     for pr_number in candidates:
         try:
             pr = api.pull(pr_number)
-            if pr["state"] != "open" or exempt(pr, api.owner):
+            if pr["state"] != "open":
+                open_prs.pop(pr_number, None)
                 continue
-            enforce_pr(api, pr, now)
+            open_prs[pr_number] = pr
+            if exempt(pr, api.owner):
+                continue
+            if enforce_pr(api, pr, now, open_prs, opened_cache):
+                open_prs.pop(pr_number, None)
         except API_ERRORS as error:
             print(f"Could not enforce policy for PR #{pr_number}: {error!a}", file=sys.stderr)
             failed = True

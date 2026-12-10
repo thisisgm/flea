@@ -105,6 +105,29 @@ def thread_created_at(thread):
     return timestamp(comments[0]["createdAt"]) if comments else None
 
 
+def same_snapshot(pr, live):
+    return (
+        live["state"] == "open" and live["draft"] == pr["draft"]
+        and live["head"]["sha"] == pr["head"]["sha"]
+        and sha(live["base"]["sha"]) == sha(pr["base"]["sha"])
+        and author(live) == author(pr)
+        and live["author_association"] == pr["author_association"]
+        and live["user"]["type"] == pr["user"]["type"]
+    )
+
+
+def last_opened_at(api, item, opened_cache=None):
+    pr_number = number(item["number"])
+    if opened_cache is not None and pr_number in opened_cache:
+        return opened_cache[pr_number]
+    created = timestamp(item["created_at"])
+    _, reopened, _, _ = timeline_info(api, item)
+    opened = max([created, *reopened])
+    if opened_cache is not None:
+        opened_cache[pr_number] = opened
+    return opened
+
+
 class NoRedirect(HTTPRedirectHandler):
     def redirect_request(self, request, fp, code, message, headers, newurl):
         return None

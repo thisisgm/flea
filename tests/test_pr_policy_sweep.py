@@ -292,6 +292,80 @@ class SweepPolicyTests(unittest.TestCase):
         self.assertIn("unexpected workflow event", stderr.getvalue())
         self.assertEqual(fixture.writes, [])
 
+    def test_sweep_closes_stamped_ready_pr_that_later_edits_workflow(self):
+        ready_at = REPORT + timedelta(minutes=5)
+        fixture = Fixture(draft=False, number=4)
+        fixture.pr["labels"] = [{"name": READY_LABEL}]
+        fixture.timeline = [ready_event(ready_at), labeled_event(ready_at + timedelta(minutes=10))]
+        fixture.files = [{"filename": ".github/workflows/release.yml"}]
+        self.assertEqual(fixture.run(), 0)
+        self.assertEqual(len(fixture.writes), 3, fixture.writes)
+        self.assertEqual(
+            fixture.writes[0],
+            ("DELETE", "/repos/owner/flea/issues/4/labels/policy%3Aready-passed", None),
+        )
+        self.assertIn("workflow changes cannot self-verify CI", fixture.writes[1][2]["body"])
+        self.assertEqual(fixture.writes[2], ("PATCH", "/repos/owner/flea/pulls/4", {"state": "closed"}))
+
+    def test_sweep_reuses_open_list_and_updates_after_closure(self):
+        fixture = Fixture(draft=False, number=1)
+        fixture.pr["created_at"] = POST_CUTOFF.isoformat()
+        fixture.reviews = []
+        fixture.open = [
+            fixture.pr,
+            pull(2, draft=True, created_at=(POST_CUTOFF + timedelta(hours=1)).isoformat()),
+            pull(3, draft=True, created_at=(POST_CUTOFF + timedelta(hours=2)).isoformat()),
+            pull(4, draft=True, created_at=(POST_CUTOFF + timedelta(hours=3)).isoformat()),
+        ]
+        pulls_list_calls = 0
+        timeline_calls = 0
+        base_request = fixture.request
+
+        def counting(path, method="GET", data=None):
+            nonlocal pulls_list_calls, timeline_calls
+            if method == "GET" and path.startswith("/repos/owner/flea/pulls?state=open"):
+                pulls_list_calls += 1
+            if path == "/graphql" and "timelineItems(" in data["query"]:
+                timeline_calls += 1
+            return base_request(path, method, data)
+
+        fixture.request = counting
+        self.assertEqual(fixture.run(), 0)
+        self.assertEqual(pulls_list_calls, 1)
+        # 4 PRs for #1 cap check + 4 enforce_pr timeline reads = 8 (no O(N^2) cap re-reads).
+        self.assertLessEqual(timeline_calls, 8)
+        self.assertEqual(len(fixture.writes), 2, fixture.writes)
+        self.assertEqual(fixture.writes[1], ("PATCH", "/repos/owner/flea/pulls/1", {"state": "closed"}))
+        self.assertEqual([p["number"] for p in fixture.open if p["state"] == "open"], [2, 3, 4])
+
+    def test_sweep_caches_cap_timelines_across_excess_author_prs(self):
+        fixture = Fixture(draft=True, number=4)
+        fixture.open = [
+            pull(1, draft=True, created_at=POST_CUTOFF.isoformat()),
+            pull(2, draft=True, created_at=(POST_CUTOFF + timedelta(hours=1)).isoformat()),
+            pull(3, draft=True, created_at=(POST_CUTOFF + timedelta(hours=2)).isoformat()),
+            fixture.pr,
+        ]
+        pulls_list_calls = 0
+        timeline_calls = 0
+        base_request = fixture.request
+
+        def counting(path, method="GET", data=None):
+            nonlocal pulls_list_calls, timeline_calls
+            if method == "GET" and path.startswith("/repos/owner/flea/pulls?state=open"):
+                pulls_list_calls += 1
+            if path == "/graphql" and "timelineItems(" in data["query"]:
+                timeline_calls += 1
+            return base_request(path, method, data)
+
+        fixture.request = counting
+        self.assertEqual(fixture.run(), 0)
+        self.assertEqual(pulls_list_calls, 1)
+        # 4 PR timelines cached on #1 cap check + 3 enforce_pr timelines on #1..#3 (#4 closes on cap).
+        self.assertEqual(timeline_calls, 7)
+        self.assertEqual(len(fixture.writes), 2, fixture.writes)
+        self.assertEqual(fixture.writes[1], ("PATCH", "/repos/owner/flea/pulls/4", {"state": "closed"}))
+
     def test_workflow_uses_schedule_without_pull_request_target(self):
         text = WORKFLOW.read_text(encoding="utf-8")
         self.assertNotIn("pull_request_target", text)
