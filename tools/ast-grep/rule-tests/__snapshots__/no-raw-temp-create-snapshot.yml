@@ -168,6 +168,18 @@ snapshots:
       style: primary
       start: 75
       end: 94
+  "fn make(opt: Option<PathBuf>) { let dest = temp_dir().join(\"x\"); let Some(dest) = opt else { File::create(&dest); return; }; std::hint::black_box(&dest); }":
+    labels:
+    - source: File::create(&dest)
+      style: primary
+      start: 93
+      end: 112
+  "fn make(pair: (PathBuf, u8)) { let dest = temp_dir().join(\"x\"); let (other, _) = pair; File::create(&dest); }":
+    labels:
+    - source: File::create(&dest)
+      style: primary
+      start: 87
+      end: 106
   "fn make(payload: &[u8]) { let dest = temp_dir().join(\"flea\"); fs::write(&dest, payload); }":
     labels:
     - source: fs::write(&dest, payload)
@@ -186,6 +198,12 @@ snapshots:
       style: primary
       start: 26
       end: 67
+  "fn make(private: PathBuf) { let dest = private; let (dest, _) = (temp_dir().join(\"x\"), 0); File::create(&dest); }":
+    labels:
+    - source: File::create(&dest)
+      style: primary
+      start: 91
+      end: 110
   "fn make(private: PathBuf) { let dest = private; { let dest = temp_dir().join(\"flea\"); File::create(&dest); } }":
     labels:
     - source: File::create(&dest)

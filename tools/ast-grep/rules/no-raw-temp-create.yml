@@ -37,12 +37,6 @@ utils:
       kind: block
     not:
       matches: callable-boundary
-  path-binding:
-    kind: let_declaration
-    has:
-      field: pattern
-      kind: identifier
-      pattern: '$PATH'
   match-guard:
     inside:
       field: condition
@@ -73,6 +67,9 @@ utils:
     has:
       field: pattern
       matches: path-pattern
+  path-binding:
+    kind: let_declaration
+    matches: binds-path
   let-binds-path:
     has:
       field: condition

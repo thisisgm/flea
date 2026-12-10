@@ -140,6 +140,9 @@ class GpuiLintTests(unittest.TestCase):
         self.policy["blocking_helpers"] = [helper.symbol]
         expected = f"{path}:1: UI synchronous image decode image::open in {helper.symbol}"
         self.assertEqual(rust_checks(units, self.policy), [expected])
+        background = unit(path, "grid::paint", source)
+        next(function for function in background["functions"] if function.symbol == helper.symbol).signature = []
+        self.assertEqual(rust_checks([*self.units[:3], background, self.units[4]], self.policy), [])
 
     def test_resolved_core_requires_local_flea_root(self):
         expected = ["core-deps Cargo metadata: resolve the local root flea package"]
