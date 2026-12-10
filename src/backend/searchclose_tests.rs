@@ -161,3 +161,27 @@ fn search_close_trims_after_a_compacted_index_drops() {
     );
     assert_eq!(trims.try_recv(), Err(mpsc::TryRecvError::Disconnected));
 }
+
+#[test]
+fn search_close_drops_postings_before_trim() {
+    let fixture = TestDir::new("search-postings-trim");
+    let root = fixture.path().to_str().unwrap();
+    let (events, _rx) = events::channel();
+    let mut session = Session::open_async(root, root, false, events.clone());
+    session.join_walk();
+    let postings_dropped = {
+        let mut index = session.index.lock().unwrap();
+        for id in 0..2048 {
+            assert!(index.push(format!("folder/{id:04}.txt"), false));
+        }
+        index.finish();
+        index.track_postings_drop()
+    };
+    assert_eq!(session.query(1, "0234.txt", 16).unwrap().total, 1);
+    let (tx, rx) = mpsc::channel();
+    *session.probes.close_trim.lock().unwrap() = Some(Box::new(move || {
+        tx.send(postings_dropped.upgrade().is_none()).unwrap();
+    }));
+    close(session, events);
+    assert_eq!(rx.try_recv(), Ok(true));
+}

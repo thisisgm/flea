@@ -277,3 +277,27 @@ fn search_watch_row_swaps_discard_the_old_pageable_remainder() {
     assert_eq!((current.gen, current.total), (6, 4));
     assert!(current.rows.iter().all(|(name, _, _)| name != "needle0"));
 }
+
+#[test]
+fn search_watch_preserves_posted_hits_across_live_renames() {
+    let d = TestDir::new("watch-postings");
+    d.dir("hot");
+    let old = d.file("hot/needle-old", "");
+    let (mut session, rx) = fresh(&d);
+    {
+        let mut index = session.index.lock().unwrap();
+        for row in 0..2048 {
+            assert!(index.push(format!("cold/{row:04}.txt"), false));
+        }
+        index.finish();
+    }
+    assert_eq!(session.answer("needle-old", 10).total, 1);
+    let new = d.path().join("hot/needle-new");
+    d.assert_contains(&old);
+    std::fs::rename(old, &new).unwrap();
+    settle(&mut session, &rx, "needle-new", 1);
+    assert_eq!(session.answer("needle-old", 10).total, 0);
+    d.assert_contains(&new);
+    std::fs::remove_file(new).unwrap();
+    settle(&mut session, &rx, "needle-new", 0);
+}

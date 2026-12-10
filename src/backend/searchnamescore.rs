@@ -87,12 +87,16 @@ impl Worker {
         first: usize,
         slots: &mut [NameSlot],
         generation: u32,
+        matched_groups: &mut [u64],
     ) -> (usize, usize) {
         self.state.resize(matcher.needle.len());
         let filter = index.names.filter(matcher.bits, matcher.budget);
+        let first_group = first / GROUP_NAMES;
         let (mut scored, mut real) = (0, 0);
-        for (group, slots) in (first / GROUP_NAMES..).zip(slots.chunks_mut(GROUP_NAMES)) {
+        for (offset, slots) in slots.chunks_mut(GROUP_NAMES).enumerate() {
+            let group = first_group + offset;
             let first = (group * GROUP_NAMES) as u32;
+            let mut matched = 0;
             for at in filter.names(group, slots.len()) {
                 let id = first + at as u32;
                 if !length_eligible(matcher, index, id) {
@@ -106,6 +110,10 @@ impl Worker {
                 };
                 scored += 1;
                 real += usize::from(score >= WORD);
+                matched |= u64::from(score != NO_SCORE) << at;
+            }
+            if let Some(word) = matched_groups.get_mut(offset) {
+                *word = matched;
             }
         }
         (scored, real)
@@ -119,10 +127,14 @@ impl Worker {
         first: usize,
         slots: &mut [NameSlot],
         generation: u32,
+        matched_groups: &mut [u64],
     ) {
         let filter = index.names.filter(matcher.bits, matcher.budget);
-        for (group, slots) in (first / GROUP_NAMES..).zip(slots.chunks_mut(GROUP_NAMES)) {
+        let first_group = first / GROUP_NAMES;
+        for (offset, slots) in slots.chunks_mut(GROUP_NAMES).enumerate() {
+            let group = first_group + offset;
             let first = (group * GROUP_NAMES) as u32;
+            let mut matched = 0;
             for at in filter.names(group, slots.len()) {
                 let id = first + at as u32;
                 let slot = &mut slots[at];
@@ -134,8 +146,12 @@ impl Worker {
                             score,
                             own: Own::NONE,
                         };
+                        matched |= 1 << at;
                     }
                 }
+            }
+            if let Some(word) = matched_groups.get_mut(offset) {
+                *word |= matched;
             }
         }
     }

@@ -68,6 +68,7 @@ pub(crate) struct QueryScratch {
     // The last name pass scored the whole name table rather than the jobs list.
     whole: bool,
     workers: Vec<Worker>,
+    matched: Vec<u64>,
     pub(super) dirs: Vec<Directory>,
     pub(super) texts: Vec<Letter>,
     pub(super) states: Vec<State>,
@@ -76,6 +77,7 @@ pub(crate) struct QueryScratch {
     pub(super) letters: Vec<Letter>,
     edits: searchtypo::Scratch,
     pub(super) temps: RowTemps,
+    pub(super) row_plan: super::RowPlan,
     row_workers: Vec<(ParentCache, RowTemps)>,
     #[cfg(test)]
     pub(crate) pinned_cores: Option<usize>,
@@ -90,6 +92,7 @@ pub(crate) struct Counters {
     pub directory_reach: usize,
     pub scratch_touched: usize,
     pub resolve_largest_share: usize,
+    pub row_candidates: usize,
 }
 
 impl QueryScratch {
@@ -105,6 +108,7 @@ impl QueryScratch {
         }
         self.names.resize(index.names.len(), NameSlot::default());
         self.dirs.resize_with(index.blocks.len(), Directory::default);
+        self.whole = false;
         self.jobs.clear();
         self.texts.clear();
         self.states_used = 0;
@@ -171,16 +175,31 @@ impl QueryScratch {
         let (count, generation) = (self.names.len(), self.generation);
         let threads = self.threads(count);
         let chunk = count.div_ceil(threads).next_multiple_of(GROUP_NAMES);
-        let (scored, real) = if threads == 1 {
-            self.workers[0].score_slots(matcher, index, 0, &mut self.names, generation)
+        let groups = if index.postings.is_some() {
+            count.div_ceil(GROUP_NAMES)
         } else {
+            0
+        };
+        self.matched.resize(groups, 0);
+        let (scored, real) = if threads == 1 {
+            self.workers[0].score_slots(
+                matcher,
+                index,
+                0,
+                &mut self.names,
+                generation,
+                &mut self.matched,
+            )
+        } else {
+            let mut matched = self.matched.chunks_mut(chunk / GROUP_NAMES);
             let jobs = self
                 .names
                 .chunks_mut(chunk)
                 .zip(&mut self.workers)
                 .enumerate();
             searchpool::run(jobs.map(|(at, (slots, worker))| {
-                move || worker.score_slots(matcher, index, at * chunk, slots, generation)
+                let words = matched.next().unwrap_or_default();
+                move || worker.score_slots(matcher, index, at * chunk, slots, generation, words)
             }))
             .into_iter()
             .fold((0, 0), |(scored, real), (s, r)| (scored + s, real + r))
@@ -208,17 +227,35 @@ impl QueryScratch {
         let threads = self.threads(count);
         let chunk = count.div_ceil(threads).next_multiple_of(GROUP_NAMES);
         if threads == 1 {
-            self.workers[0].fill_slots(matcher, index, 0, &mut self.names, generation);
+            self.workers[0].fill_slots(
+                matcher,
+                index,
+                0,
+                &mut self.names,
+                generation,
+                &mut self.matched,
+            );
         } else {
+            let mut matched = self.matched.chunks_mut(chunk / GROUP_NAMES);
             let jobs = self
                 .names
                 .chunks_mut(chunk)
                 .zip(&mut self.workers)
                 .enumerate();
             searchpool::run(jobs.map(|(at, (slots, worker))| {
-                move || worker.fill_slots(matcher, index, at * chunk, slots, generation)
+                let words = matched.next().unwrap_or_default();
+                move || worker.fill_slots(matcher, index, at * chunk, slots, generation, words)
             }));
         }
+    }
+
+    pub(super) fn matched_names(&self) -> Option<impl Iterator<Item = u32> + '_> {
+        self.whole.then(|| {
+            self.matched.iter().enumerate().flat_map(|(group, &word)| {
+                crate::backend::searchbits::set_bits(word)
+                    .map(move |at| (group * GROUP_NAMES + at) as u32)
+            })
+        })
     }
 
     // The name slots, lent to resolve while the scratch serves as its parent cache.
