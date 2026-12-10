@@ -12,6 +12,8 @@ mod native;
 #[path = "monitor_tests.rs"]
 mod tests;
 #[cfg(test)]
+use tests::controlled_into;
+#[cfg(test)]
 pub(super) use tests::{controlled, pane_watch, watch_input};
 
 enum Refresh {
@@ -105,11 +107,20 @@ impl Monitor {
     }
 
     fn start_gio() -> Started {
+        let (heard, receiver) = async_channel::unbounded();
+        Ok((Self::start_gio_into(Refresh::Initial, heard)?, receiver))
+    }
+
+    fn start_gio_into(initial: Refresh, heard: Sender<Heard>) -> std::io::Result<Self> {
         let pid = std::process::id();
-        Self::start_with(
-            monitor::owned_command(pid, &monitor::WATCH),
-            monitor::owned_command(pid, &monitor::QUERY),
-        )
+        let watch = monitor::owned_command(pid, &monitor::WATCH);
+        let query = monitor::owned_command(pid, &monitor::QUERY);
+        Ok(Self::from_child_into(
+            spawn(&watch, Stdio::piped())?,
+            query,
+            initial,
+            heard,
+        ))
     }
 
     /// Any watch whose stdout lines are changes and any query that prints `trash::item-count: N`.
@@ -117,11 +128,23 @@ impl Monitor {
         Ok(Self::from_child(spawn(&watch, Stdio::piped())?, query))
     }
 
-    fn from_child(mut child: Child, query: Vec<String>) -> (Self, Receiver<Heard>) {
-        let lines = child.stdout.take().expect("piped stdout");
+    fn from_child(child: Child, query: Vec<String>) -> (Self, Receiver<Heard>) {
         let (heard, receiver) = async_channel::unbounded();
+        (
+            Self::from_child_into(child, query, Refresh::Initial, heard),
+            receiver,
+        )
+    }
+
+    fn from_child_into(
+        mut child: Child,
+        query: Vec<String>,
+        initial: Refresh,
+        heard: Sender<Heard>,
+    ) -> Self {
+        let lines = child.stdout.take().expect("piped stdout");
         let (changes, changed) = mpsc::channel();
-        let _ = changes.send(Refresh::Initial);
+        let _ = changes.send(initial);
         std::thread::spawn(move || {
             for _ in BufReader::new(lines).lines().map_while(Result::ok) {
                 if changes.send(Refresh::Changed).is_err() {
@@ -130,12 +153,9 @@ impl Monitor {
             }
         });
         std::thread::spawn(move || run(changed, query, heard));
-        (
-            Self {
-                source: Source::Gio(child),
-            },
-            receiver,
-        )
+        Self {
+            source: Source::Gio(child),
+        }
     }
 }
 

@@ -1,6 +1,11 @@
 use super::*;
 use crate::backend::testdir::TestDir;
+use crate::mount_table;
 use std::os::unix::fs::{symlink, PermissionsExt};
+
+const _: () = {
+    assert!(INOTIFY_HEADER_BYTES == size_of::<libc::inotify_event>());
+};
 
 fn mount(point: &Path, device: &str, root: &str, kind: &str) -> String {
     format!(
@@ -9,62 +14,192 @@ fn mount(point: &Path, device: &str, root: &str, kind: &str) -> String {
     )
 }
 
-#[test]
-fn topdirs_deduplicate_devices_and_skip_remote_or_pseudo_mounts_before_opening() {
+fn host_mount_body(fixture: &TestDir) -> String {
     let mut body = mount(Path::new("/"), "8:1", "/", "ext4");
-    for (index, kind) in [
-        "nfs",
-        "cifs",
-        "smb3",
-        "fuse.sshfs",
-        "fuse.gvfsd-fuse",
-        "fuseblk",
-        "proc",
-        "autofs",
-        "cgroup2",
-        "tmpfs",
-        "overlay",
-    ]
-    .into_iter()
-    .enumerate()
+    let actual = fs::read_to_string("/proc/self/mountinfo").unwrap();
+    for entry in
+        mount_table::entries(&actual).filter(|entry| fixture.path().starts_with(&entry.point))
     {
-        let point = format!("/mnt/{kind}");
-        body.push_str(&mount(Path::new(&point), &format!("0:{index}"), "/", kind));
-        body.push_str(&mount(
-            Path::new(&point).join("nested").as_path(),
-            &format!("9:{index}"),
-            "/",
-            "ext4",
-        ));
+        body.push_str(&mount(&entry.point, entry.device, "/", entry.kind));
     }
+    body
+}
+
+#[test]
+fn topdirs_admit_bind_mounts_and_same_device_btrfs_subvolumes_while_skipping_pseudo_mounts() {
+    let mut body = mount(Path::new("/"), "0:27", "/@", "btrfs");
+    body.push_str(&mount(Path::new("/home"), "0:27", "/@home", "btrfs"));
+    body.push_str(&mount(Path::new("/mnt/sub1"), "0:27", "/@sub1", "btrfs"));
+    body.push_str(&mount(Path::new("/mnt/sub2"), "0:27", "/@sub2", "btrfs"));
     body.push_str(&mount(Path::new("/mnt/disk"), "8:2", "/", "ext4"));
-    body.push_str(&mount(Path::new("/mnt/whole-alias"), "8:2", "/", "ext4"));
     body.push_str(&mount(
         Path::new("/mnt/bind-only"),
-        "8:3",
+        "8:2",
         "/some/subdir",
         "ext4",
     ));
-    body.push_str(&mount(Path::new("/mnt/btrfs"), "8:4", "/@data", "btrfs"));
-    let mounts = Mounts::new(&body);
-    let topdirs = mounts.topdirs(Path::new("/home/test/Trash"));
-    assert!(topdirs.contains(&Path::new("/mnt/disk")));
-    assert!(topdirs.contains(&Path::new("/mnt/btrfs")));
-    assert!(!topdirs.contains(&Path::new("/mnt/bind-only")));
-    assert!(!topdirs.contains(&Path::new("/mnt/whole-alias")));
-    assert!(!topdirs.contains(&Path::new("/")));
-    for kind in [
-        "nfs",
-        "cifs",
-        "smb3",
-        "fuse.sshfs",
+    body.push_str(&mount(Path::new("/mnt/whole-alias"), "8:2", "/", "ext4"));
+    body.push_str(&mount(Path::new("/run/media/test/usb"), "8:3", "/", "vfat"));
+    body.push_str(&mount(
+        Path::new("/run/user/1000/gvfs"),
+        "0:40",
+        "/",
         "fuse.gvfsd-fuse",
-        "fuseblk",
+    ));
+    body.push_str(&mount(
+        Path::new("/run/user/1000/doc"),
+        "0:41",
+        "/",
+        "fuse.portal",
+    ));
+    body.push_str(&mount(
+        Path::new("/proc/sys/fs/binfmt_misc"),
+        "0:42",
+        "/",
         "autofs",
-    ] {
-        assert!(!mounts.safe(&Path::new("/mnt").join(kind).join("nested")));
-        assert!(!topdirs.contains(&Path::new("/mnt").join(kind).as_path()));
+    ));
+    for (index, kind) in ["proc", "cgroup2", "tmpfs", "overlay"]
+        .into_iter()
+        .enumerate()
+    {
+        let point = format!("/mnt/{kind}");
+        body.push_str(&mount(Path::new(&point), &format!("0:{index}"), "/", kind));
     }
+    let mounts = Mounts::new(&body);
+    assert!(!mounts.needs_gio());
+    let topdirs = mounts.topdirs(Path::new("/home/test/Trash"));
+    assert!(topdirs.contains(&Path::new("/mnt/sub1")));
+    assert!(topdirs.contains(&Path::new("/mnt/sub2")));
+    assert!(topdirs.contains(&Path::new("/mnt/disk")));
+    assert!(topdirs.contains(&Path::new("/mnt/bind-only")));
+    assert!(topdirs.contains(&Path::new("/mnt/whole-alias")));
+    assert!(topdirs.contains(&Path::new("/run/media/test/usb")));
+    assert!(!topdirs.contains(&Path::new("/")));
+    assert!(!topdirs.contains(&Path::new("/run/user/1000/gvfs")));
+    assert!(!topdirs.contains(&Path::new("/run/user/1000/doc")));
+    assert!(!topdirs.contains(&Path::new("/proc/sys/fs/binfmt_misc")));
+
+    let mut separate_home = mount(Path::new("/"), "8:1", "/", "ext4");
+    separate_home.push_str(&mount(Path::new("/home"), "8:9", "/", "ext4"));
+    separate_home.push_str(&mount(
+        Path::new("/mnt/home-bind"),
+        "8:9",
+        "/shared",
+        "ext4",
+    ));
+    let separate = Mounts::new(&separate_home);
+    let separate_topdirs = separate.topdirs(Path::new("/home/test/Trash"));
+    assert!(!separate_topdirs.contains(&Path::new("/home")));
+    assert!(separate_topdirs.contains(&Path::new("/mnt/home-bind")));
+}
+
+#[test]
+fn unsafe_trashable_mounts_require_gio_without_opening_them() {
+    let fixture = TestDir::new("trash-monitor-unsafe-mounts");
+    let home = fixture.join("data/Trash");
+    item(&home, "kept");
+    let base = host_mount_body(&fixture);
+    assert_eq!(count(&home, &base), 1);
+
+    for (point, kind) in [
+        ("/run/media/test/ntfs", "fuseblk"),
+        ("/mnt/sshfs", "fuse.sshfs"),
+        ("/mnt/pool", "fuse.mergerfs"),
+        ("/mnt/nfs", "nfs"),
+        ("/mnt/nfs4", "nfs4"),
+        ("/mnt/cifs", "cifs"),
+        ("/mnt/smb", "smb3"),
+        ("/mnt/vm", "virtiofs"),
+    ] {
+        let mut body = base.clone();
+        body.push_str(&mount(Path::new(point), "0:99", "/", kind));
+        let mounts = Mounts::new(&body);
+        assert!(!mounts.safe(Path::new(point)), "{kind} is not safe");
+        assert!(mounts.needs_gio(), "{kind} requires GIO handover");
+        let error = Watches::new().unwrap().scan(&home, &body).err().unwrap();
+        assert_eq!(error.kind(), io::ErrorKind::Unsupported);
+    }
+
+    let mut nested = base.clone();
+    nested.push_str(&mount(Path::new("/mnt/auto"), "0:98", "/", "autofs"));
+    assert!(!Mounts::new(&nested).needs_gio());
+    nested.push_str(&mount(Path::new("/mnt/auto/inner"), "8:44", "/", "ext4"));
+    assert!(!Mounts::new(&nested).safe(Path::new("/mnt/auto/inner")));
+    assert!(Mounts::new(&nested).needs_gio());
+
+    let mut system_only = base;
+    system_only.push_str(&mount(
+        Path::new("/run/user/1000/gvfs"),
+        "0:91",
+        "/",
+        "fuse.gvfsd-fuse",
+    ));
+    system_only.push_str(&mount(
+        Path::new("/run/user/1000/doc"),
+        "0:92",
+        "/",
+        "fuse.portal",
+    ));
+    system_only.push_str(&mount(
+        Path::new("/var/lib/lxcfs"),
+        "0:93",
+        "/",
+        "fuse.lxcfs",
+    ));
+    assert!(!Mounts::new(&system_only).needs_gio());
+    assert_eq!(count(&home, &system_only), 1);
+}
+
+#[test]
+fn symlinked_home_trash_chain_errors_for_gio_fallback() {
+    let fixture = TestDir::new("trash-monitor-home-symlink");
+    let body = host_mount_body(&fixture);
+    let target = fixture.join("real-trash");
+    item(&target, "entry");
+
+    let home_link = fixture.join("link-trash/Trash");
+    fs::create_dir_all(home_link.parent().unwrap()).unwrap();
+    symlink(&target, &home_link).unwrap();
+    let error = Watches::new()
+        .unwrap()
+        .scan(&home_link, &body)
+        .err()
+        .unwrap();
+    assert_eq!(error.raw_os_error(), Some(fd::ELOOP));
+
+    let files_link_home = fixture.join("link-files/Trash");
+    fs::create_dir_all(&files_link_home).unwrap();
+    symlink(target.join("files"), files_link_home.join("files")).unwrap();
+    let error = Watches::new()
+        .unwrap()
+        .scan(&files_link_home, &body)
+        .err()
+        .unwrap();
+    assert_eq!(error.raw_os_error(), Some(fd::ELOOP));
+
+    let info_link_home = fixture.join("link-info/Trash");
+    fs::create_dir_all(info_link_home.join("files")).unwrap();
+    fs::create_dir_all(target.join("info")).unwrap();
+    symlink(target.join("info"), info_link_home.join("info")).unwrap();
+    let error = Watches::new()
+        .unwrap()
+        .scan(&info_link_home, &body)
+        .err()
+        .unwrap();
+    assert_eq!(error.raw_os_error(), Some(fd::ELOOP));
+}
+
+#[test]
+fn duplicate_files_directories_deduplicate_by_device_and_inode() {
+    let fixture = TestDir::new("trash-monitor-dedupe");
+    let root = fixture.join("Trash");
+    item(&root, "one");
+    let dir = fd::directory(None, root.as_os_str(), true).unwrap();
+    let mut watches = Watches::new().unwrap();
+    let mut contents = Contents::default();
+    watches.trash(&dir, None, &mut contents).unwrap();
+    watches.trash(&dir, None, &mut contents).unwrap();
+    assert_eq!(contents.items.values().sum::<u64>(), 1);
 }
 
 fn item(root: &Path, name: &str) {

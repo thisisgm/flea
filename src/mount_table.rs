@@ -11,6 +11,7 @@ pub struct Mount<'a> {
     pub source: &'a str,
 }
 
+// Sample input: `23 1 8:13 /@data /mnt/My\040Disk rw shared:7 - ext4 /dev/sda13 rw` yields point "/mnt/My Disk", root "/@data", device "8:13", kind "ext4", source "/dev/sda13".
 pub fn entries(body: &str) -> impl Iterator<Item = Mount<'_>> {
     body.lines().filter_map(|line| {
         let (mount, fs) = line.split_once(" - ")?;
@@ -32,6 +33,7 @@ pub fn entries(body: &str) -> impl Iterator<Item = Mount<'_>> {
     })
 }
 
+// Sample input: "/mnt/My\\040Disk" decodes to "/mnt/My Disk"; out-of-range "literal\\400" stays unchanged.
 fn path(field: &str) -> PathBuf {
     let mut bytes = field.as_bytes();
     let mut decoded = Vec::with_capacity(bytes.len());

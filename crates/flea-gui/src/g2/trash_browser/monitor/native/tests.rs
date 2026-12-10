@@ -1,9 +1,11 @@
 use super::*;
 use async_channel::{Receiver, TryRecvError};
-use std::fs;
+use std::fs::{self, OpenOptions};
+use std::io::Write;
 use std::os::unix::fs::symlink;
 use std::path::Path;
 use std::process::Command;
+use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 const SETTLE: Duration = Duration::from_millis(120);
@@ -27,12 +29,12 @@ impl Fixture {
         Self { root, data }
     }
 
-    fn start(&self) -> Started {
+    fn write_mounts(&self, extra: &str) -> PathBuf {
         let mounts = self.root.join("mountinfo");
         let temporary = std::env::temp_dir();
         let body = fs::read_to_string("/proc/self/mountinfo").unwrap();
         // Keep the mount for TMPDIR and its ancestors so openat2 can reach the fixture.
-        let selected: String = flea::mount_table::entries(&body)
+        let mut selected: String = flea::mount_table::entries(&body)
             .filter(|m| temporary.starts_with(&m.point))
             .map(|m| {
                 format!(
@@ -44,8 +46,26 @@ impl Fixture {
                 )
             })
             .collect();
+        selected.push_str(extra);
         fs::write(&mounts, selected).unwrap();
-        start_with(self.trash(), File::open(mounts).unwrap())
+        mounts
+    }
+
+    fn start(&self) -> Started {
+        let mounts = self.write_mounts("");
+        start_with(self.trash(), File::open(mounts).unwrap(), |_| {
+            Err(io::Error::other("unexpected handover"))
+        })
+    }
+
+    fn start_with_handover(
+        &self,
+        extra_mounts: &str,
+        fallback: impl FnOnce(Sender<Heard>) -> io::Result<Monitor> + Send + 'static,
+    ) -> (PathBuf, Started) {
+        let mounts = self.write_mounts(extra_mounts);
+        let started = start_with(self.trash(), File::open(&mounts).unwrap(), fallback);
+        (mounts, started)
     }
 
     fn trash(&self) -> PathBuf {
@@ -162,6 +182,7 @@ fn native_setup_failure_runs_the_existing_subprocess_path() {
             start_with(
                 PathBuf::from("relative/Trash"),
                 File::open("/proc/self/mountinfo")?,
+                |_| Err(io::Error::other("unexpected handover")),
             )
         },
         || {
@@ -177,4 +198,130 @@ fn native_setup_failure_runs_the_existing_subprocess_path() {
     .unwrap();
     assert!(input.is_some());
     assert_eq!(next(&heard), Heard::Count(9));
+}
+
+#[test]
+fn fuseblk_mount_refuses_native_setup_and_falls_back_to_gio() {
+    let fixture = Fixture::new();
+    let mounts =
+        fixture.write_mounts("99 1 8:32 / /run/media/test/ntfs rw - fuseblk /dev/sdb1 rw\n");
+    let mut input = None;
+    let (_monitor, heard) = Monitor::with_fallback(
+        || {
+            start_with(fixture.trash(), File::open(&mounts)?, |_| {
+                Err(io::Error::other("unexpected handover"))
+            })
+        },
+        || {
+            let (monitor, heard, pipe) = super::super::controlled(vec![
+                "sh".into(),
+                "-c".into(),
+                "echo 'trash::item-count: 9'".into(),
+            ]);
+            input = Some(pipe);
+            Ok((monitor, heard))
+        },
+    )
+    .unwrap();
+    assert!(input.is_some());
+    assert_eq!(next(&heard), Heard::Count(9));
+}
+
+fn assert_mid_run_handover(added_mount: &str) {
+    let fixture = Fixture::new();
+    let trash = fixture.create_trash();
+    let (pipe_tx, pipe_rx) = mpsc::channel();
+    let (mounts, started) = fixture.start_with_handover("", move |heard| {
+        let (monitor, pipe) = super::super::controlled_into(
+            vec![
+                "sh".into(),
+                "-c".into(),
+                "echo 'trash::item-count: 7'".into(),
+            ],
+            Refresh::Changed,
+            heard,
+        );
+        pipe_tx.send(pipe).unwrap();
+        Ok(monitor)
+    });
+    let (monitor, heard) = started.unwrap();
+    assert_eq!(next(&heard), Heard::Count(0));
+    let mut mount_file = OpenOptions::new().append(true).open(&mounts).unwrap();
+    mount_file.write_all(added_mount.as_bytes()).unwrap();
+    drop(mount_file);
+    fs::write(trash.join("files/trigger"), "").unwrap();
+    settled(&heard, 7);
+    let mut gio_pipe = pipe_rx.recv_timeout(Duration::from_secs(2)).unwrap();
+    gio_pipe.write_all(b"changed\n").unwrap();
+    gio_pipe.flush().unwrap();
+    settled(&heard, 7);
+    let start = Instant::now();
+    drop(monitor);
+    assert!(start.elapsed() < Duration::from_millis(500));
+}
+
+#[test]
+fn mountinfo_adding_fuseblk_or_external_fuse_hands_over_to_gio_mid_run() {
+    assert_mid_run_handover("99 1 8:32 / /run/media/test/ntfs rw - fuseblk /dev/sdb1 rw\n");
+    assert_mid_run_handover("99 1 0:66 / /mnt/remote rw - fuse.sshfs host:/export rw\n");
+}
+
+#[test]
+fn symlinked_home_trash_and_files_fall_back_to_gio() {
+    let fixture = Fixture::new();
+    let target = fixture.root.join("real-trash");
+    fs::create_dir_all(target.join("files")).unwrap();
+    fs::write(target.join("files/item"), "").unwrap();
+    fs::create_dir_all(&fixture.data).unwrap();
+    symlink(&target, fixture.trash()).unwrap();
+    let mounts = fixture.write_mounts("");
+
+    let mut input = None;
+    let (_monitor, heard) = Monitor::with_fallback(
+        || {
+            start_with(fixture.trash(), File::open(&mounts)?, |_| {
+                Err(io::Error::other("unexpected handover"))
+            })
+        },
+        || {
+            let (monitor, heard, pipe) = super::super::controlled(vec![
+                "sh".into(),
+                "-c".into(),
+                "echo 'trash::item-count: 4'".into(),
+            ]);
+            input = Some(pipe);
+            Ok((monitor, heard))
+        },
+    )
+    .unwrap();
+    assert!(input.is_some());
+    assert_eq!(next(&heard), Heard::Count(4));
+
+    let second = Fixture::new();
+    let real_files = second.root.join("real-files");
+    fs::create_dir_all(&real_files).unwrap();
+    fs::write(real_files.join("item"), "").unwrap();
+    fs::create_dir_all(second.trash()).unwrap();
+    symlink(&real_files, second.trash().join("files")).unwrap();
+    let second_mounts = second.write_mounts("");
+    let mut second_input = None;
+    let (_second_monitor, second_heard) = Monitor::with_fallback(
+        || {
+            start_with(second.trash(), File::open(&second_mounts)?, |_| {
+                Err(io::Error::other("unexpected handover"))
+            })
+        },
+        || {
+            let (monitor, heard, pipe) = super::super::controlled(vec![
+                "sh".into(),
+                "-c".into(),
+                "echo 'trash::item-count: 5'".into(),
+            ]);
+            second_input = Some(pipe);
+            Ok((monitor, heard))
+        },
+    )
+    .unwrap();
+    assert!(second_input.is_some());
+    assert_eq!(next(&second_heard), Heard::Count(5));
 }
