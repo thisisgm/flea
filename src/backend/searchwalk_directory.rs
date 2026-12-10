@@ -12,8 +12,8 @@ pub(super) struct Scanned {
 }
 
 impl Scanned {
-    pub(super) fn len(&self) -> usize {
-        self.read.len()
+    pub(super) fn into_parts(self) -> (PathBuf, Directory) {
+        (self.rel, self.read)
     }
 
     pub(super) fn publish(

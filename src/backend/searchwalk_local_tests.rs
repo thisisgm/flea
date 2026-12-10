@@ -129,3 +129,173 @@ fn search_batched_walk_publishes_local_rows_before_remote_read() {
     assert_eq!(index.path(first_new_row + 2), "nas/needle");
     assert_eq!(index.partial, None);
 }
+
+fn parity_fixture() -> TestDir {
+    let d = TestDir::new("search-parallel-prep-parity");
+    d.dir("empty_top");
+    d.dir("nested/empty_leaf");
+    d.dir("caf\u{00e9}_dir/empty_unicode");
+    d.dir(".hidden_dir");
+    d.dir("ruled_dir");
+    d.file(".env", "");
+    d.file(".hidden_dir/secret.txt", "");
+    d.file(".hidden", "ruled_out.txt\nruled_dir\n");
+    d.file("ruled_out.txt", "");
+    d.file("ruled_dir/inside.txt", "");
+    d.file("UPPER_MixEd.Rs", "");
+    d.file("caf\u{00e9}_dir/na\u{00ef}ve_report.md", "");
+    d.file("caf\u{00e9}_dir/r\u{00e9}sum\u{00e9}.pdf", "");
+    d.dir("\u{65e5}\u{672c}\u{8a9e}/sub");
+    d.file("\u{65e5}\u{672c}\u{8a9e}/sub/caf\u{00e9}.txt", "");
+    for branch in 0..(BATCH_DIRS * 2 + 5) {
+        let dir = format!("pkg_{branch:02}/sub");
+        d.dir(&dir);
+        for shared in ["Cargo.toml", "README.md", "shared.rs", "caf\u{00e9}.txt"] {
+            d.file(&format!("{dir}/{shared}"), "");
+        }
+        d.file(&format!("{dir}/unique_{branch:03}.txt"), "");
+        d.file(&format!("{dir}/.dot_{branch:02}"), "");
+    }
+    d
+}
+
+fn reference_walk(root: &Path, hidden: bool) -> Index {
+    let mut index = Index::new();
+    let mut stack = vec![std::path::PathBuf::new()];
+    while let Some(rel) = stack.pop() {
+        let full = if rel.as_os_str().is_empty() {
+            root.to_path_buf()
+        } else {
+            root.join(&rel)
+        };
+        let read = crate::backend::searchread::read(&full).unwrap();
+        assert!(index.push_entries(rel.as_os_str(), read.visible_entries(hidden)));
+        for (name, flags) in read.visible_entries(hidden) {
+            if flags.is_dir() {
+                stack.push(rel.join(name));
+            }
+        }
+    }
+    index.finish();
+    index
+}
+
+fn index_rows(index: &Index) -> HashSet<(String, bool, bool)> {
+    (0..index.len()).map(|row| index.result(row)).collect()
+}
+
+fn ranked_query(index: &Index, query: &str) -> Vec<(String, bool, bool)> {
+    use crate::backend::searchindex::{rank_cmp, score_cached, QueryScratch, Rows};
+    use crate::backend::searchmatch::Matcher;
+    let matcher = Matcher::new(query);
+    let mut hits = score_cached(
+        &matcher,
+        Rows::All(index.len()),
+        index,
+        &mut QueryScratch::default(),
+    );
+    hits.sort_by(|a, b| rank_cmp(index, a, b));
+    hits.into_iter()
+        .map(|(_, row)| index.result(row as usize))
+        .collect()
+}
+
+#[test]
+fn search_parallel_prep_matches_sequential_index_and_queries() {
+    let d = parity_fixture();
+    let root = d.path();
+    let queries = [
+        "Cargo.toml",
+        "upper_mixed",
+        "shared",
+        "caf\u{00e9}",
+        "na\u{00ef}ve",
+        "\u{65e5}\u{672c}\u{8a9e}",
+        "ruled_out",
+        ".env",
+        "empty_leaf",
+        "zzzz_absent_query",
+    ];
+    for hidden in [false, true] {
+        let expected = reference_walk(root, hidden);
+        let expected_rows = index_rows(&expected);
+        for workers in [1, 4] {
+            let index = Mutex::new(Index::new());
+            let probes = WalkProbes::new();
+            let _dirs = walk_workers(
+                &index,
+                root,
+                hidden,
+                &Reader::new(""),
+                &probes,
+                vec![(root.to_path_buf(), None)],
+                workers,
+            );
+            let mut index = index.into_inner().unwrap();
+            index.finish();
+            assert_eq!(index.partial, None);
+            assert_eq!(
+                index.len(),
+                expected.len(),
+                "hidden={hidden} workers={workers}"
+            );
+            assert_eq!(
+                index_rows(&index),
+                expected_rows,
+                "row set mismatch hidden={hidden} workers={workers}"
+            );
+            for query in queries {
+                assert_eq!(
+                    ranked_query(&index, query),
+                    ranked_query(&expected, query),
+                    "query {query:?} mismatch hidden={hidden} workers={workers}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn search_parallel_prep_mid_walk_cancel_preserves_index_invariants() {
+    let d = parity_fixture();
+    let root = d.path();
+    let index = Mutex::new(Index::new());
+    let probes = WalkProbes::new();
+    let reader = Reader::new("");
+    let pending = super::super::open_directory(
+        &index,
+        root,
+        root,
+        None,
+        false,
+        true,
+        &reader,
+        &probes,
+        || {},
+    )
+    .unwrap();
+    let (parked, release) = probes.test_hold_walk_late_in("pkg_05");
+    std::thread::scope(|scope| {
+        let walk = scope.spawn(|| walk_workers(&index, root, false, &reader, &probes, pending, 4));
+        parked.recv_timeout(Duration::from_secs(10)).unwrap();
+        probes.cancel.store(true, Ordering::Relaxed);
+        release.send(()).unwrap();
+        let _ = walk.join().unwrap();
+    });
+    let mut index = index.into_inner().unwrap();
+    index.mark_partial("cancelled");
+    index.finish();
+    assert_eq!(index.partial, Some("cancelled"));
+    let mut seen = HashSet::new();
+    for row in 0..index.len() {
+        let (path, is_dir, _) = index.result(row);
+        if let Some((parent, _)) = path.rsplit_once('/') {
+            assert!(
+                seen.contains(&(parent.to_owned(), true)),
+                "missing parent for {path}"
+            );
+        }
+        assert!(seen.insert((path, is_dir)), "duplicate row after cancel");
+    }
+    let _ = ranked_query(&index, "Cargo.toml");
+}

@@ -21,6 +21,8 @@ mod directory;
 use directory::open_directory;
 #[path = "searchwalk_local.rs"]
 mod local;
+#[path = "searchwalk_prep.rs"]
+pub(super) mod prep;
 use local::walk_local;
 #[path = "searchwalk_scan_batch.rs"]
 mod scan_batch;

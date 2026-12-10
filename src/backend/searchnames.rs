@@ -15,6 +15,15 @@ pub(crate) const GROUP_NAMES: usize = u64::BITS as usize;
 pub(crate) const EMPTY: u32 = u32::MAX;
 pub(crate) type Refusal = &'static str;
 
+#[allow(dead_code)]
+#[derive(Clone, Copy)]
+pub(crate) struct PreparedName {
+    pub(crate) off: u32,
+    pub(crate) len: u32,
+    pub(crate) hash: u64,
+    pub(crate) bits: u64,
+}
+
 #[derive(Clone, Copy)]
 struct Name {
     off: u32,
@@ -67,10 +76,19 @@ impl Names {
         }
     }
 
-    pub(crate) fn get(&self, id: u32) -> &[u8] {
-        let name = self.refs[id as usize];
+    #[allow(dead_code)]
+    pub(crate) fn hasher(&self) -> Seeded {
+        self.hash.clone()
+    }
+
+    #[inline]
+    fn slice(&self, name: Name) -> &[u8] {
         let off = name.off as usize;
-        &self.slabs[off / SLAB][off % SLAB..off % SLAB + self.byte_len(id)]
+        &self.slabs[off / SLAB][off % SLAB..off % SLAB + name.len as usize]
+    }
+
+    pub(crate) fn get(&self, id: u32) -> &[u8] {
+        self.slice(self.refs[id as usize])
     }
 
     fn rebuild_lookup(&mut self, count: usize) -> Result<(), Refusal> {
@@ -87,28 +105,57 @@ impl Names {
         if bytes.len() > SLAB {
             return Err("capacity");
         }
+        let hash = self.hash.hash_one(bytes);
+        let bits = super::searchbits::mask(bytes);
+        self.intern_prepared(bytes, hash, bits)
+    }
+
+    pub(crate) fn intern_prepared(
+        &mut self,
+        bytes: &[u8],
+        hash: u64,
+        bits: u64,
+    ) -> Result<u32, Refusal> {
+        debug_assert_eq!(bits, super::searchbits::mask(bytes));
+        if bytes.len() > SLAB {
+            return Err("capacity");
+        }
         if self.lookup.is_empty() && !self.refs.is_empty() {
             self.rebuild_lookup(self.refs.len() + 1)?;
         }
-        let hash = self.hash.hash_one(bytes);
-        if !self.lookup.is_empty() {
-            let at = slot(&self.lookup, hash, |id| self.get(id) == bytes);
+        let mut at = if !self.lookup.is_empty() {
+            let at = slot(&self.lookup, hash, |id| {
+                let entry = self.refs[id as usize];
+                entry.len as usize == bytes.len()
+                    && entry.bits == bits
+                    && self.slice(entry) == bytes
+            });
             if self.lookup[at] != EMPTY {
                 return Ok(self.lookup[at]);
             }
-        }
+            Some(at)
+        } else {
+            None
+        };
         let id = u32::try_from(self.refs.len())
             .ok()
             .filter(|&id| id != EMPTY)
             .ok_or("capacity")?;
         if (self.refs.len() + 1) * 4 > self.lookup.len() * 3 {
             self.rebuild_lookup(self.refs.len() + 1)?;
+            at = None;
         }
         let group_start = (id as usize).is_multiple_of(GROUP_NAMES);
         if group_start {
-            self.columns.reserve_group()?;
+            self.columns.reserve_groups(1)?;
         }
         self.refs.try_reserve(1).map_err(|_| "allocation")?;
+        let at = at.unwrap_or_else(|| slot(&self.lookup, hash, |_| false));
+        self.insert_miss(id, at, bytes, bits)?;
+        Ok(id)
+    }
+
+    fn insert_miss(&mut self, id: u32, at: usize, bytes: &[u8], bits: u64) -> Result<(), Refusal> {
         if self
             .slabs
             .last()
@@ -119,18 +166,22 @@ impl Names {
             slab.try_reserve_exact(SLAB).map_err(|_| "allocation")?;
             self.slabs.push(slab);
         }
-        let slab = self.slabs.last().unwrap();
+        let Some(slab) = self.slabs.last() else {
+            return Err("allocation");
+        };
         let off = (self.slabs.len() - 1)
             .checked_mul(SLAB)
             .and_then(|off| off.checked_add(slab.len()))
             .and_then(|off| u32::try_from(off).ok())
             .ok_or("capacity")?;
-        let at = slot(&self.lookup, hash, |_| false);
-        let slab = self.slabs.last_mut().unwrap();
-        slab.try_reserve_exact(SLAB - slab.len())
-            .map_err(|_| "allocation")?;
+        let Some(slab) = self.slabs.last_mut() else {
+            return Err("allocation");
+        };
+        if slab.capacity() < slab.len() + bytes.len() {
+            slab.try_reserve_exact(SLAB - slab.len())
+                .map_err(|_| "allocation")?;
+        }
         slab.extend_from_slice(bytes);
-        let bits = super::searchbits::mask(bytes);
         self.refs.push(Name {
             off,
             len: bytes.len() as u32,
@@ -138,7 +189,94 @@ impl Names {
         });
         self.columns.insert(id as usize, bits);
         self.lookup[at] = id;
-        Ok(id)
+        Ok(())
+    }
+
+    #[allow(dead_code)]
+    pub(crate) fn intern_prepared_batch(
+        &mut self,
+        bytes_buf: &[u8],
+        names: &[PreparedName],
+        resolved: &mut [u32],
+    ) -> Result<(), Refusal> {
+        const CHUNK: usize = 64;
+        if self.lookup.is_empty() && !self.refs.is_empty() {
+            self.rebuild_lookup(self.refs.len() + 1)?;
+        }
+        let mut offset = 0;
+        while offset < names.len() {
+            let end = (offset + CHUNK).min(names.len());
+            let chunk = &names[offset..end];
+            let out = &mut resolved[offset..end];
+            if !self.lookup.is_empty()
+                && (self.refs.len() + chunk.len()) * 4 <= self.lookup.len() * 3
+            {
+                let mask = self.lookup.len() - 1;
+                let mut slots = [0usize; CHUNK];
+                let mut misses = 0usize;
+                for (i, name) in chunk.iter().enumerate() {
+                    let bytes =
+                        &bytes_buf[name.off as usize..name.off as usize + name.len as usize];
+                    if bytes.len() > SLAB {
+                        return Err("capacity");
+                    }
+                    let mut at = name.hash as usize & mask;
+                    loop {
+                        let id = self.lookup[at];
+                        if id == EMPTY {
+                            out[i] = EMPTY;
+                            slots[i] = at;
+                            misses += 1;
+                            break;
+                        }
+                        let entry = self.refs[id as usize];
+                        if entry.len == name.len
+                            && entry.bits == name.bits
+                            && self.slice(entry) == bytes
+                        {
+                            out[i] = id;
+                            break;
+                        }
+                        at = (at + 1) & mask;
+                    }
+                }
+                if misses > 0 {
+                    let final_len = self.refs.len().checked_add(misses).ok_or("capacity")?;
+                    if final_len > EMPTY as usize {
+                        return Err("capacity");
+                    }
+                    let cur_groups = self.refs.len().div_ceil(GROUP_NAMES);
+                    let end_groups = final_len.div_ceil(GROUP_NAMES);
+                    if end_groups > cur_groups {
+                        self.columns.reserve_groups(end_groups - cur_groups)?;
+                    }
+                    self.refs.try_reserve(misses).map_err(|_| "allocation")?;
+                    for (i, name) in chunk.iter().enumerate() {
+                        if out[i] != EMPTY {
+                            continue;
+                        }
+                        let bytes =
+                            &bytes_buf[name.off as usize..name.off as usize + name.len as usize];
+                        let at = slots[i];
+                        if self.lookup[at] == EMPTY {
+                            let id = self.refs.len() as u32;
+                            self.insert_miss(id, at, bytes, name.bits)?;
+                            out[i] = id;
+                        } else {
+                            out[i] = self.intern_prepared(bytes, name.hash, name.bits)?;
+                        }
+                    }
+                }
+            } else {
+                for (i, name) in chunk.iter().enumerate() {
+                    let bytes =
+                        &bytes_buf[name.off as usize..name.off as usize + name.len as usize];
+                    out[i] = self.intern_prepared(bytes, name.hash, name.bits)?;
+                }
+            }
+            offset = end;
+        }
+        Ok(())
     }
 
     pub(crate) fn finish(&mut self) {

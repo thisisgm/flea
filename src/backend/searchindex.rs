@@ -295,6 +295,8 @@ impl Index {
     }
 }
 
+#[path = "searchindex_batch.rs"]
+mod batch;
 #[path = "searchindexpatch.rs"]
 mod patch;
 #[path = "searchpostings.rs"]

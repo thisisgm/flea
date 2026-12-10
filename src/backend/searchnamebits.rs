@@ -17,13 +17,18 @@ impl NameBits {
         }
     }
 
-    pub(super) fn reserve_group(&mut self) -> Result<(), Refusal> {
-        self.groups.try_reserve(1).map_err(|_| "allocation")
+    pub(super) fn reserve_groups(&mut self, extra: usize) -> Result<(), Refusal> {
+        self.groups.try_reserve(extra).map_err(|_| "allocation")
     }
 
     pub(super) fn insert(&mut self, id: usize, bits: u64) {
         let (group, at) = (id / GROUP_NAMES, id % GROUP_NAMES);
         if at == 0 {
+            if let Some(prev) = self.groups.last() {
+                for (count, &word) in self.counts.iter_mut().zip(&prev[..CLASS_COUNT]) {
+                    *count += word.count_ones();
+                }
+            }
             self.groups.push([0; CLASS_COUNT + 1]);
         }
         let columns = &mut self.groups[group];
@@ -31,9 +36,11 @@ impl NameBits {
         if bits & UNKNOWN != 0 {
             columns[CLASS_COUNT] |= lane;
         }
-        for class in set_bits(bits & !UNKNOWN) {
+        let mut known = bits & ((1u64 << CLASS_COUNT) - 1);
+        while known != 0 {
+            let class = known.trailing_zeros() as usize;
+            known &= known - 1;
             columns[class] |= lane;
-            self.counts[class] += 1;
         }
     }
 
@@ -64,9 +71,13 @@ impl NameBits {
         }
         let mandatory = required.count_ones() as usize;
         if !bypass {
+            let tail = self.groups.last();
+            let count_of = |class: usize| {
+                self.counts[class] + tail.map_or(0, |group| group[class].count_ones())
+            };
             // Start with the rarest classes to reject entire words early.
-            classes[..mandatory].sort_unstable_by_key(|&class| self.counts[class]);
-            classes[mandatory..count].sort_unstable_by_key(|&class| self.counts[class]);
+            classes[..mandatory].sort_unstable_by_key(|&class| count_of(class));
+            classes[mandatory..count].sort_unstable_by_key(|&class| count_of(class));
         }
         Filter {
             groups: &self.groups,
