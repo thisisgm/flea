@@ -83,7 +83,9 @@ fn review_fb1_storage_round_trip() {
     let mut ancestors = vec![searchnames::EMPTY];
     blocks.ancestors(child, &mut ancestors);
     assert_eq!(ancestors, [raw, plain]);
-    assert_eq!(blocks.children(parent), [child]);
+    let mut kids = Vec::new();
+    blocks.try_extend_children(parent, &mut kids).unwrap();
+    assert_eq!(kids, [child]);
     let heads = blocks.bytes(false);
     blocks.add_row(parent, 0).unwrap();
     blocks.add_row(child, 2).unwrap();
@@ -245,6 +247,30 @@ fn review_fb1_span_allocation_child() {
             assert_eq!(blocks.dir_rows(d0).collect::<Vec<_>>(), [0, 1, 2]);
             assert_eq!(blocks.dir_rows(d1).collect::<Vec<_>>(), [10, 11]);
         }
+        "drop_subtree_children" => {
+            blocks.add_row(d0, 0).unwrap();
+            let mut expected_children = Vec::new();
+            for idx in 0..16u32 {
+                let child_name = names.intern(format!("c{idx}").as_bytes()).unwrap();
+                let child = blocks.directory(&names, d0, child_name).unwrap();
+                blocks.add_row(child, idx + 1).unwrap();
+                expected_children.push(child);
+            }
+            let mut dirs = Vec::new();
+            dirs.try_reserve(1).unwrap();
+            dirs.push(d0);
+            REFUSE.store(true, Ordering::Relaxed);
+            let result = blocks.try_extend_children(d0, &mut dirs);
+            REFUSE.store(false, Ordering::Relaxed);
+            assert_eq!(result, Err("allocation"));
+            assert_eq!(dirs, [d0]);
+            assert_eq!(blocks.dir_rows(d0).collect::<Vec<_>>(), [0]);
+            for (idx, &child) in expected_children.iter().enumerate() {
+                assert_eq!(blocks.dir_rows(child).collect::<Vec<_>>(), [idx as u32 + 1]);
+            }
+            blocks.try_extend_children(d0, &mut dirs).unwrap();
+            assert_eq!(dirs.len(), 1 + expected_children.len());
+        }
         other => panic!("unknown span allocation case: {other}"),
     }
 }
@@ -257,20 +283,22 @@ fn review_fb1_span_growth_reports_allocation_refusal() {
         "remove_split_primary",
         "remove_split_extra",
         "swap_remove_atomic",
+        "drop_subtree_children",
     ] {
         let output = std::process::Command::new(std::env::current_exe().unwrap())
             .args(["--exact", "review_fb1_span_allocation_child", "--nocapture"])
             .env("REVIEW_FB1_SPAN_CASE", case)
             .output()
             .unwrap();
+        let stdout = String::from_utf8_lossy(&output.stdout);
         eprintln!(
             "case={case} status={} stderr={}",
             output.status,
             String::from_utf8_lossy(&output.stderr)
         );
         assert!(
-            output.status.success(),
-            "{case} must return allocation refusal instead of aborting"
+            output.status.success() && stdout.contains("1 passed"),
+            "{case} must run and return allocation refusal instead of aborting; stdout={stdout}"
         );
     }
 }

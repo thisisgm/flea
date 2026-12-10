@@ -56,6 +56,8 @@ impl Blocks {
         } else if let Some(mut spans) = spare.take() {
             spans.push(span);
             self.extra.insert(dir, spans);
+        } else {
+            debug_assert!(false, "extra span dropped without reservation");
         }
     }
 

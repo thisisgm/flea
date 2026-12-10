@@ -150,18 +150,28 @@ impl Blocks {
         Some((dir.parent, dir.name))
     }
 
-    pub(crate) fn children(&self, dir: u32) -> Vec<u32> {
-        let mut child = if dir == EMPTY {
+    pub(crate) fn try_extend_children(&self, dir: u32, out: &mut Vec<u32>) -> Result<(), Refusal> {
+        let head = if dir == EMPTY {
             self.child
         } else {
             self.dirs[dir as usize].child
         };
-        let mut children = Vec::new();
+        let mut count = 0usize;
+        let mut child = head;
         while child != EMPTY {
-            children.push(child);
+            count += 1;
             child = self.dirs[child as usize].sibling;
         }
-        children
+        if count == 0 {
+            return Ok(());
+        }
+        out.try_reserve(count).map_err(|_| "allocation")?;
+        let mut child = head;
+        while child != EMPTY {
+            out.push(child);
+            child = self.dirs[child as usize].sibling;
+        }
+        Ok(())
     }
 
     pub(crate) fn ancestors(&self, mut dir: u32, into: &mut Vec<u32>) {

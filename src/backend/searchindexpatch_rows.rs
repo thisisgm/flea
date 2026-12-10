@@ -44,11 +44,17 @@ impl Index {
     }
 
     pub(in super::super) fn drop_block(&mut self, parent: u32) -> Result<(), Refusal> {
-        let mut pending = Vec::new();
-        pending.try_reserve(1).map_err(|_| "allocation")?;
-        pending.push(parent);
-        while let Some(dir) = pending.pop() {
-            pending.extend(self.blocks.children(dir));
+        // Gather the full descendant set fallibly before mutating any rows or spans.
+        let mut dirs = Vec::new();
+        dirs.try_reserve(1).map_err(|_| "allocation")?;
+        dirs.push(parent);
+        let mut i = 0;
+        while i < dirs.len() {
+            let dir = dirs[i];
+            i += 1;
+            self.blocks.try_extend_children(dir, &mut dirs)?;
+        }
+        for dir in dirs {
             while let Some(row) = self.blocks.first_row(dir) {
                 #[cfg(test)]
                 self.scanned

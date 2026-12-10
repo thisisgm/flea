@@ -5,6 +5,28 @@ use crate::backend::searchnames::Names;
 use crate::backend::testdir::TestDir;
 use std::collections::BTreeSet;
 
+pub(super) fn assert_span_invariants(index: &Index) {
+    let mut seen = BTreeSet::new();
+    for dir in std::iter::once(EMPTY).chain(0..index.blocks.len() as u32) {
+        let expected: BTreeSet<u32> = (0..index.rows.len() as u32)
+            .filter(|&row| index.rows[row as usize].parent() == dir)
+            .collect();
+        let actual_vec: Vec<u32> = index.blocks.dir_rows(dir).collect();
+        let actual: BTreeSet<u32> = actual_vec.iter().copied().collect();
+        assert_eq!(actual.len(), actual_vec.len(), "duplicate row in dir {dir}");
+        assert_eq!(actual, expected, "span mismatch for dir {dir}");
+        assert_eq!(
+            index.blocks.first_row(dir).is_some(),
+            !expected.is_empty(),
+            "first_row emptiness mismatch for dir {dir}"
+        );
+        for row in actual {
+            assert!(seen.insert(row), "row {row} owned by multiple dirs");
+        }
+    }
+    assert_eq!(seen.len(), index.rows.len());
+}
+
 #[test]
 fn search_row_is_eight_bytes_and_packs_every_flag_and_boundary_id() {
     assert_eq!(std::mem::size_of::<Row>(), 8);
@@ -165,28 +187,7 @@ fn search_block_spans_match_exact_row_parents_across_splits_and_swaps() {
         }
         assert!(index.push(format!("top_{round}.txt"), false));
     }
-    let check_invariants = |index: &Index| {
-        let mut seen = BTreeSet::new();
-        for dir in std::iter::once(EMPTY).chain(0..index.blocks.len() as u32) {
-            let expected: BTreeSet<u32> = (0..index.rows.len() as u32)
-                .filter(|&row| index.rows[row as usize].parent() == dir)
-                .collect();
-            let actual_vec: Vec<u32> = index.blocks.dir_rows(dir).collect();
-            let actual: BTreeSet<u32> = actual_vec.iter().copied().collect();
-            assert_eq!(actual.len(), actual_vec.len(), "duplicate row in dir {dir}");
-            assert_eq!(actual, expected, "span mismatch for dir {dir}");
-            assert_eq!(
-                index.blocks.first_row(dir).is_some(),
-                !expected.is_empty(),
-                "first_row emptiness mismatch for dir {dir}"
-            );
-            for row in actual {
-                assert!(seen.insert(row), "row {row} owned by multiple dirs");
-            }
-        }
-        assert_eq!(seen.len(), index.rows.len());
-    };
-    check_invariants(&index);
+    assert_span_invariants(&index);
 
     // Delete middle, start, end, same-parent tail, and cross-parent rows.
     for step in 0..60 {
@@ -199,7 +200,7 @@ fn search_block_spans_match_exact_row_parents_across_splits_and_swaps() {
             _ => (len * 2 / 3).min(len - 1),
         };
         index.remove_row(target).unwrap();
-        check_invariants(&index);
+        assert_span_invariants(&index);
     }
     // Drop a whole directory block and push new rows into surviving directories.
     let d2_name = index.names.intern(b"d2").unwrap();
@@ -217,10 +218,10 @@ fn search_block_spans_match_exact_row_parents_across_splits_and_swaps() {
     assert_eq!(index.blocks.dir_rows(drop_dir).count(), 0);
     assert!(index.rows.iter().all(|row| row.parent() != drop_dir));
     assert_eq!(index.rows.len(), len_before - d2_before);
-    check_invariants(&index);
+    assert_span_invariants(&index);
     assert!(index.push("d0/added_after_deletes.txt", false));
     assert!(index.push("top_after_deletes.txt", true));
-    check_invariants(&index);
+    assert_span_invariants(&index);
 }
 
 #[test]
@@ -267,13 +268,7 @@ fn search_patch_dir_reconciles_primary_and_extra_spans_descending_from_tail() {
             "p/e.txt",
         ]
     );
-    for dir in std::iter::once(EMPTY).chain(0..index.blocks.len() as u32) {
-        let expected: BTreeSet<u32> = (0..index.rows.len() as u32)
-            .filter(|&row| index.rows[row as usize].parent() == dir)
-            .collect();
-        let actual: BTreeSet<u32> = index.blocks.dir_rows(dir).collect();
-        assert_eq!(actual, expected, "span mismatch after patch_dir for {dir}");
-    }
+    assert_span_invariants(&index);
 }
 
 #[test]
@@ -294,15 +289,24 @@ fn search_fragmented_dir_churn_probe() {
         .directory(&index.names, EMPTY, d0_name)
         .unwrap();
     let spans_before = index.blocks.dir_spans_desc(d0).len();
+    assert!(
+        spans_before > 1,
+        "interleaved pushes must fragment d0 across multiple spans"
+    );
     let drop_start = std::time::Instant::now();
     index.drop_block(d0).unwrap();
     let drop_ms = drop_start.elapsed().as_secs_f64() * 1000.0;
+    assert_eq!(index.blocks.first_row(d0), None);
+    assert!(index.rows.iter().all(|row| row.parent() != d0));
+    assert_eq!(index.len(), total_rows - rounds as usize);
     let churn_start = std::time::Instant::now();
     for step in 0..2000usize {
         let target = (step * 7) % index.len();
         index.remove_row(target).unwrap();
     }
     let churn_ms = churn_start.elapsed().as_secs_f64() * 1000.0;
+    assert_eq!(index.len(), total_rows - 1000 - 2000);
+    assert_span_invariants(&index);
     eprintln!(
         "CHURN_PROBE rows={total_rows} d0_spans={spans_before} drop_1000_ms={drop_ms:.3} remove_2000_ms={churn_ms:.3} remaining={}",
         index.len()
