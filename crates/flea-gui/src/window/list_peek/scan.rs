@@ -3,6 +3,7 @@ use crate::window::list_mount::Mounts;
 use std::{
     collections::BinaryHeap,
     fs,
+    os::unix::ffi::OsStrExt,
     path::{Path, PathBuf},
     sync::atomic::Ordering,
 };
@@ -74,7 +75,8 @@ pub(super) fn read(
         }
         let Some(entry) = entries.next() else { break };
         let Ok(entry) = entry else { continue };
-        let name = entry.file_name().to_string_lossy().into_owned();
+        // Names that are not UTF-8 keep their exact bytes in an encoded tail, as the listing's names do.
+        let name = flea::bytename::name_text(entry.file_name().as_bytes()).into_owned();
         if !hidden && name.starts_with('.') {
             continue;
         }

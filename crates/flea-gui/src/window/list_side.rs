@@ -235,6 +235,7 @@ impl Shell {
                     .child(SharedString::from(summary)),
             );
         let rows = entries.into_iter().map(|(name, dir)| {
+            let name = flea::bytename::display(&name).into_owned();
             // The list's own marks, four pixels smaller along with the preview's text.
             let (mark, ink) = if dir {
                 (crate::row::marks::Mark::Folder, palette.accent)
