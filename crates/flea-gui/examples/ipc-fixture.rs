@@ -23,6 +23,15 @@ fn main() {
                 };
                 let _ = answer.try_send(surface.dispatch(request));
             }
+            Event::AgentCall(request) => {
+                let _ = request
+                    .answer
+                    .try_send(Err(flea::ipc::agent_wire::Error::new(
+                        flea::ipc::agent_wire::METHOD_NOT_FOUND,
+                        "Method not found",
+                    )));
+            }
+            Event::AgentDisconnect { .. } => {}
             Event::Quit => break,
         }
     }

@@ -161,6 +161,12 @@ pub fn serve_ipc(
         let _keep = keep;
         while let Ok(event) = events.recv().await {
             let served = this.update(cx, |picker, cx| match event {
+                Event::AgentCall(request) => {
+                    picker.agent_call(request, cx);
+                }
+                Event::AgentDisconnect { client_id } => {
+                    picker.agent_disconnect(client_id);
+                }
                 Event::Call { request, answer } => {
                     let drawn = picker.drawn.clone();
                     if Drawn::reads_frame(&request) {

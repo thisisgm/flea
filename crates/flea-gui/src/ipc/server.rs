@@ -1,10 +1,11 @@
 use async_channel::{Receiver, Sender};
 use flea::i18n::I18n;
 use flea::ipc::{
-    agent_wire::ReadError,
+    agent_wire::{self, ReadError},
     endpoint::{self, Endpoint},
     wire::{self, Incoming, Reply, Request},
 };
+use flea::jsondoc::Json;
 use std::io::{self, BufReader};
 use std::os::unix::net::UnixStream;
 use std::path::Path;
@@ -28,10 +29,21 @@ const CLIENT_TIMEOUT: Duration = Duration::from_secs(2);
 // A plugin action waits for its plugin to start and the menu to validate the row; the caller's own bound is five seconds.
 const ACTION_TIMEOUT: Duration = Duration::from_secs(4);
 
+pub struct AgentRequest {
+    pub client_id: u64,
+    pub method: String,
+    pub params: Option<Json>,
+    pub answer: mpsc::SyncSender<Result<Json, agent_wire::Error>>,
+}
+
 pub enum Event {
     Call {
         request: Request,
         answer: mpsc::SyncSender<Answer>,
+    },
+    AgentCall(AgentRequest),
+    AgentDisconnect {
+        client_id: u64,
     },
     Quit,
 }
@@ -168,7 +180,7 @@ fn serve(
                 drop(pending);
                 None
             };
-            agent::serve(input, first, slot, clients, stopping)
+            agent::serve(input, first, slot, clients, requests, stopping)
         }
         Incoming::Legacy(request) => {
             let _slot = pending;

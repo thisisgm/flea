@@ -1,5 +1,5 @@
-use super::{ClientGuard, DeadlineStream};
-use async_channel::{Receiver, Sender};
+use super::{AgentRequest, ClientGuard, DeadlineStream, Event, CLIENT_TIMEOUT};
+use async_channel::{Receiver, Sender, TrySendError};
 use flea::ipc::{
     agent_wire::{self as rpc, Error, ReadError, Request, Response},
     wire,
@@ -7,29 +7,32 @@ use flea::ipc::{
 use flea::jsondoc::Json;
 use std::io::{self, BufReader};
 use std::sync::{
-    atomic::{AtomicBool, AtomicUsize, Ordering},
+    atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering},
+    mpsc::{self, RecvTimeoutError},
     Arc,
 };
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 pub(super) const MAX_AGENT_CLIENTS: usize = 8;
 const AGENT_IDLE_TIMEOUT: Duration = Duration::from_secs(60);
+const WAIT_POLL_SLICE: Duration = Duration::from_millis(250);
+const WAIT_HEADROOM: Duration = Duration::from_secs(1);
 
 pub(super) struct Clients {
     pub(super) legacy: Arc<AtomicUsize>,
     pub(super) agents: Arc<AtomicUsize>,
+    next_id: AtomicU64,
     idle: Sender<()>,
-    role: &'static str,
     idle_timeout: Duration,
 }
 
 impl Clients {
-    pub(super) fn new(role: &'static str) -> (Self, Receiver<()>) {
-        Self::with_idle_timeout(role, AGENT_IDLE_TIMEOUT)
+    pub(super) fn new(_role: &'static str) -> (Self, Receiver<()>) {
+        Self::with_idle_timeout(_role, AGENT_IDLE_TIMEOUT)
     }
 
     pub(super) fn with_idle_timeout(
-        role: &'static str,
+        _role: &'static str,
         idle_timeout: Duration,
     ) -> (Self, Receiver<()>) {
         let (idle, receiver) = async_channel::bounded(1);
@@ -37,12 +40,32 @@ impl Clients {
             Self {
                 legacy: Default::default(),
                 agents: Default::default(),
+                next_id: AtomicU64::new(1),
                 idle,
-                role,
                 idle_timeout,
             },
             receiver,
         )
+    }
+
+    fn alloc_client_id(&self) -> u64 {
+        self.next_id.fetch_add(1, Ordering::Relaxed)
+    }
+}
+
+struct DisconnectGuard<'a> {
+    client_id: u64,
+    requests: &'a Sender<Event>,
+    engaged: bool,
+}
+
+impl Drop for DisconnectGuard<'_> {
+    fn drop(&mut self) {
+        if self.engaged {
+            let _ = self.requests.try_send(Event::AgentDisconnect {
+                client_id: self.client_id,
+            });
+        }
     }
 }
 
@@ -51,6 +74,7 @@ pub(super) fn serve(
     first: Result<Request, ReadError>,
     slot: Option<ClientGuard>,
     clients: &Clients,
+    requests: &Sender<Event>,
     stopping: &AtomicBool,
 ) -> io::Result<()> {
     let reader = input.get_ref();
@@ -69,13 +93,28 @@ pub(super) fn serve(
         return Ok(());
     };
     slot.idle = Some(clients.idle.clone());
+    let mut disconnect = DisconnectGuard {
+        client_id: clients.alloc_client_id(),
+        requests,
+        engaged: false,
+    };
     while !stopping.load(Ordering::Acquire) {
         let (id, outcome, close) = match received {
-            Ok(request) => (
-                request.id,
-                dispatch(&request.method, request.params, clients.role),
-                false,
-            ),
+            Ok(request) => {
+                let outcome = if request.method == "agent.ping" {
+                    dispatch_ping(request.params.as_ref())
+                } else {
+                    disconnect.engaged = true;
+                    forward_to_ui(
+                        disconnect.client_id,
+                        request.method,
+                        request.params,
+                        requests,
+                        stopping,
+                    )
+                };
+                (request.id, outcome, false)
+            }
             Err(ReadError::Protocol(fault)) => {
                 let close = fault.closes_connection();
                 (fault.id, Err(fault.error), close)
@@ -100,38 +139,57 @@ fn reply(output: &mut DeadlineStream<'_>, response: Response) -> io::Result<()> 
     wire::write_line(output, &response.encode())
 }
 
-fn dispatch(method: &str, params: Option<Json>, role: &str) -> Result<Json, Error> {
-    if !matches!(method, "agent.hello" | "agent.ping") {
-        return Err(Error::new(rpc::METHOD_NOT_FOUND, "Method not found"));
+fn dispatch_ping(params: Option<&Json>) -> Result<Json, Error> {
+    crate::agent::expect_empty_params(params)?;
+    Ok(Json::Str("pong".into()))
+}
+
+fn forward_to_ui(
+    client_id: u64,
+    method: String,
+    params: Option<Json>,
+    requests: &Sender<Event>,
+    stopping: &AtomicBool,
+) -> Result<Json, Error> {
+    let wait_budget = if method == "agent.wait" {
+        Duration::from_millis(crate::agent::wait::transport_timeout_ms(params.as_ref()))
+            + WAIT_HEADROOM
+    } else {
+        CLIENT_TIMEOUT
+    };
+    let (answer, incoming) = mpsc::sync_channel(1);
+    let call = Event::AgentCall(AgentRequest {
+        client_id,
+        method,
+        params,
+        answer,
+    });
+    match requests.try_send(call) {
+        Ok(()) => {}
+        Err(TrySendError::Full(_)) => {
+            return Err(Error::new(rpc::OVERLOADED, "Window busy"));
+        }
+        Err(TrySendError::Closed(_)) => {
+            return Err(Error::new(rpc::SHUTDOWN, "Window shutting down"));
+        }
     }
-    if params.is_some_and(|params| match params {
-        Json::Arr(fields) => !fields.is_empty(),
-        Json::Obj(fields) => !fields.is_empty(),
-        _ => true,
-    }) {
-        return Err(Error::new(rpc::INVALID_PARAMS, "Invalid params"));
+    let deadline = Instant::now() + wait_budget;
+    loop {
+        if stopping.load(Ordering::Acquire) {
+            return Err(Error::new(rpc::SHUTDOWN, "Window shutting down"));
+        }
+        let Some(remaining) = deadline.checked_duration_since(Instant::now()) else {
+            return Err(Error::new(rpc::TIMEOUT, "Request timed out"));
+        };
+        if remaining.is_zero() {
+            return Err(Error::new(rpc::TIMEOUT, "Request timed out"));
+        }
+        match incoming.recv_timeout(remaining.min(WAIT_POLL_SLICE)) {
+            Ok(outcome) => return outcome,
+            Err(RecvTimeoutError::Timeout) => continue,
+            Err(RecvTimeoutError::Disconnected) => {
+                return Err(Error::new(rpc::SHUTDOWN, "Window shutting down"));
+            }
+        }
     }
-    if method == "agent.ping" {
-        return Ok(Json::Str("pong".into()));
-    }
-    Ok(Json::Obj(vec![
-        ("protocol".into(), Json::Str("flea-agent".into())),
-        ("version".into(), Json::Num("1".into())),
-        ("pid".into(), Json::Num(std::process::id().to_string())),
-        (
-            "app_version".into(),
-            Json::Str(env!("CARGO_PKG_VERSION").into()),
-        ),
-        ("role".into(), Json::Str(role.into())),
-        (
-            "policy".into(),
-            Json::Obj(vec![
-                ("tier0".into(), Json::Bool(false)),
-                ("tier1".into(), Json::Bool(false)),
-                ("tier2".into(), Json::Bool(false)),
-            ]),
-        ),
-        ("revision".into(), Json::Num("0".into())),
-        ("presented_frame".into(), Json::Num("0".into())),
-    ]))
 }

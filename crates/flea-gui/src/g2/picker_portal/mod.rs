@@ -1,4 +1,5 @@
 //! Picker portal and lifetime: the request, its one answer, the reply file and both read-only children.
+mod agent;
 mod answer;
 mod answers;
 mod body;

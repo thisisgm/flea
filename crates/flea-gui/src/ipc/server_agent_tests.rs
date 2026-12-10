@@ -136,13 +136,34 @@ fn eight_persistent_agents_share_the_socket_with_all_legacy_slots() {
 #[test]
 fn pipelined_requests_keep_session_and_hello_reports_picker_role() {
     let server = Server::bind_picker(&tests::root()).unwrap();
+    let events = server.events.clone();
+    let answerer = thread::spawn(move || {
+        let mut disconnected = false;
+        while let Ok(event) = events.recv_blocking() {
+            match event {
+                Event::AgentCall(req) => {
+                    let reply = match req.method.as_str() {
+                        "agent.hello" => Ok(crate::agent::hello_payload("picker", 1, 0)),
+                        _ => Err(rpc::Error::new(rpc::METHOD_NOT_FOUND, "Method not found")),
+                    };
+                    let _ = req.answer.try_send(reply);
+                }
+                Event::AgentDisconnect { .. } => {
+                    disconnected = true;
+                    break;
+                }
+                _ => {}
+            }
+        }
+        disconnected
+    });
     let mut socket = connect(&server);
     send(
         &mut socket,
         concat!(
             "{\"id\":\"hello\",\"method\":\"agent.hello\",\"jsonrpc\":\"2.0\"}\n",
             "{\"jsonrpc\":\"2.0\",\"method\":\"agent.ping\"}\n",
-            "{\"jsonrpc\":\"2.0\",\"method\":\"agent.snapshot\",\"id\":null}\n",
+            "{\"jsonrpc\":\"2.0\",\"method\":\"agent.unknown\",\"id\":null}\n",
             "{\"jsonrpc\":\"2.0\",\"method\":\"agent.ping\",\"id\":1}\n",
         ),
     );
@@ -160,6 +181,8 @@ fn pipelined_requests_keep_session_and_hello_reports_picker_role() {
     );
     assert_eq!(code(&read(&mut socket)), rpc::METHOD_NOT_FOUND);
     assert_eq!(read(&mut socket), PONG);
+    drop(socket);
+    assert!(answerer.join().unwrap());
 }
 
 #[test]

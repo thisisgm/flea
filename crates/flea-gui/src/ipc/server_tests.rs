@@ -130,6 +130,16 @@ fn fake(event: Event, path: &str) -> bool {
             let _ = answer.try_send(surface.dispatch(request));
             false
         }
+        Event::AgentCall(request) => {
+            let _ = request
+                .answer
+                .try_send(Err(flea::ipc::agent_wire::Error::new(
+                    flea::ipc::agent_wire::METHOD_NOT_FOUND,
+                    "Method not found",
+                )));
+            false
+        }
+        Event::AgentDisconnect { .. } => false,
         Event::Quit => true,
     }
 }
