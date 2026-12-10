@@ -1,9 +1,128 @@
 use super::*;
+use crate::backend::testdir::{removable, TestDir};
+use std::os::unix::fs::MetadataExt;
+use std::time::{Duration, UNIX_EPOCH};
 
 const OMARCHY_SHAPE: &str = "[Default Applications]\ninode/directory=com.thisisgm.flea.desktop\nimage/png=imv.desktop\n\n[Added Associations]\ninode/directory=com.thisisgm.flea.desktop;\n";
 
 const PACKAGED: &str =
     "[D-BUS Service]\nName=org.freedesktop.FileManager1\nExec=/usr/lib/flea/flea-filemanager1\n";
+
+const RELOAD_ARGV: &[u8] =
+    b"--user\0--timeout=2s\0call\0org.freedesktop.DBus\0/org/freedesktop/DBus\0org.freedesktop.DBus\0ReloadConfig\0";
+const RELOAD_RETRY: &str =
+    "busctl --user call org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus ReloadConfig";
+
+// Only the child receives the fixture environment, so parallel tests can keep using their own.
+fn with_recording_busctl(test: &str, exit: u8, check: impl FnOnce(&Path, &Path)) {
+    const CHILD: &str = "FLEA_DEFAULTS_RELOAD_TEST";
+    if std::env::var(CHILD).as_deref() == Ok(test) {
+        let root = std::env::current_dir().unwrap();
+        assert!(removable(&root), "the child must run in a test sandbox");
+        let service = root.join("data/dbus-1/services/org.freedesktop.FileManager1.service");
+        assert_eq!(service_path().unwrap(), service);
+        check(&service, &root.join("reloads"));
+        return;
+    }
+
+    let dir = TestDir::new("defaults-reload");
+    let system = dir.dir("system/dbus-1/services");
+    fs::write(
+        system.join("com.thisisgm.flea.FileManager1.service"),
+        PACKAGED,
+    )
+    .unwrap();
+    dir.file("reloads", "");
+    dir.script(
+        "busctl",
+        &format!("#!/bin/sh\nprintf '%s\\000' \"$@\" >> reloads || exit 2\nexit {exit}\n"),
+    );
+    let inherited_path = std::env::var_os("PATH").unwrap_or_default();
+    let path = std::env::join_paths(
+        std::iter::once(dir.path().to_path_buf()).chain(std::env::split_paths(&inherited_path)),
+    )
+    .unwrap();
+    let name = format!("defaults::tests::{test}");
+    let output = Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", &name, "--nocapture"])
+        .current_dir(dir.path())
+        .env(CHILD, test)
+        .env("PATH", path)
+        .env("DBUS_SESSION_BUS_ADDRESS", "unix:path=unused")
+        .env("XDG_RUNTIME_DIR", dir.path())
+        .env("XDG_DATA_HOME", dir.join("data"))
+        .env("XDG_DATA_DIRS", dir.join("system"))
+        .output()
+        .unwrap();
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        output.status.success() && stdout.contains("test result: ok. 1 passed;"),
+        "{stdout}{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
+
+#[test]
+fn recording_busctl_reloads_on_claim_repeat_and_undo() {
+    with_recording_busctl(
+        "recording_busctl_reloads_on_claim_repeat_and_undo",
+        0,
+        |service, calls| {
+            let claim = claim_service().unwrap();
+            assert!(!claim.contains("ReloadConfig"), "{claim}");
+            let held = fs::File::open(service).unwrap();
+            let bytes = fs::read(service).unwrap();
+            assert_eq!(fs::read(calls).unwrap(), RELOAD_ARGV, "first claim reload");
+
+            held.set_modified(UNIX_EPOCH + Duration::from_secs(1_000_000_000))
+                .unwrap();
+            let before = held.metadata().unwrap();
+            let repeat = claim_service().unwrap();
+            assert!(!repeat.contains("ReloadConfig"), "{repeat}");
+            assert_eq!(fs::read(service).unwrap(), bytes);
+            let after = fs::metadata(service).unwrap();
+            assert_eq!(after.modified().unwrap(), before.modified().unwrap());
+            assert_eq!(after.ino(), before.ino());
+            assert_eq!(
+                fs::read(calls).unwrap(),
+                RELOAD_ARGV.repeat(2),
+                "repeat claim reload"
+            );
+
+            let undo = release_service().unwrap();
+            assert!(!undo.contains("ReloadConfig"), "{undo}");
+            assert!(!service.try_exists().unwrap());
+            assert_eq!(
+                fs::read(calls).unwrap(),
+                RELOAD_ARGV.repeat(3),
+                "undo reload"
+            );
+        },
+    );
+}
+
+#[test]
+fn recording_busctl_failure_keeps_claim_and_undo() {
+    with_recording_busctl(
+        "recording_busctl_failure_keeps_claim_and_undo",
+        1,
+        |service, calls| {
+            let claim = claim_service().unwrap();
+            assert!(fs::read_to_string(service).unwrap().starts_with(MARK));
+            assert!(claim.contains(RELOAD_RETRY), "{claim}");
+            assert_eq!(fs::read(calls).unwrap(), RELOAD_ARGV, "failed claim reload");
+
+            let undo = release_service().unwrap();
+            assert!(!service.try_exists().unwrap());
+            assert!(undo.contains(RELOAD_RETRY), "{undo}");
+            assert_eq!(
+                fs::read(calls).unwrap(),
+                RELOAD_ARGV.repeat(2),
+                "failed undo reload"
+            );
+        },
+    );
+}
 
 #[test]
 fn the_first_desktop_list_naming_the_winner_shadows_the_plain_list() {
@@ -44,6 +163,10 @@ fn only_the_first_directory_default_in_the_exact_group_can_shadow() {
         assert_eq!(shadowing_mimeapps(dir.path(), "Other:Hyprland", "folio.desktop"), None, "{text}");
     }
     assert_eq!(shadowing_mimeapps(dir.path(), "Sway", DESKTOP_ID), None);
+    dir.file(
+        "sway-mimeapps.list",
+        "[Default Applications]\ninode/directory=;\n",
+    );
     assert_eq!(shadowing_mimeapps(dir.path(), "Sway", ""), None);
     assert_eq!(shadowing_mimeapps(dir.path(), "", "folio.desktop"), None);
 }
