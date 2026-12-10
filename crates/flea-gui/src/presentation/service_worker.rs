@@ -1,4 +1,4 @@
-use super::{launch_portal, log, portal, timed_out, ReportState, State, SETTLE};
+use super::{launch_portal, portal, timed_out, ReportState, State, SETTLE};
 use crate::presentation::{
     face,
     source::{Inputs, Sources, Stamps, INPUT_COUNT, REQUIRED_COUNT},
@@ -33,7 +33,7 @@ pub(super) fn watch_files(
     sender: &Sender<Signal>,
 ) -> Option<crate::dirwake::DirWake> {
     wake::start(sources.dirs(), tick, sender.clone())
-        .map_err(|error| log("wake", error))
+        .map_err(|error| sources.diagnostics.presentation("wake", error))
         .ok()
 }
 
@@ -116,9 +116,10 @@ impl Worker {
             self.seen = stamps;
             let patient = std::mem::take(&mut self.retry);
             let forced = std::mem::take(&mut resolve_again);
+            let diagnostics = self.sources.diagnostics.clone();
             let (changed, optional_failed) =
                 match self.read_inputs(&stamps, &report_input_error, |path, error| {
-                    log("input", format_args!("{}: {error}", path.display()))
+                    diagnostics.presentation("input", format_args!("{}: {error}", path.display()))
                 }) {
                     Some(read) => read,
                     // The patient retry can use the previous font inputs if reading failed.
@@ -146,7 +147,7 @@ impl Worker {
             );
             self.retry = !patient && timed_out(&probe);
             if let Some(error) = probe {
-                log("font probe", error);
+                diagnostics.presentation("font probe", error);
             }
             if self.sources.stamps() != stamps || self.sources.omarchy_dir() != self.omarchy {
                 resolve_again = true;

@@ -1,6 +1,8 @@
-//! The launch's lsblk answer and hostname, read on the startup worker beside the settings so DEVICES draws in the first frame.
+//! The launch's lsblk answer and hostname, read beside the settings so DEVICES draws in the first frame.
 use crate::g2::device_rail::process::{Event, Handle, Job, Runner, ThreadRunner};
+use async_io::Timer;
 use flea::ui_logic_device_rail::devices::LSBLK_ARGV;
+use futures_lite::future;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
@@ -14,7 +16,7 @@ pub struct Seed {
 
 static SEED: Mutex<Option<Seed>> = Mutex::new(None);
 
-/// Dropping the startup worker's probe on any error also kills and reaps its process through the existing runner.
+/// Dropping the startup probe on any error also kills and reaps its process through the existing runner.
 pub struct Probe(Handle);
 
 impl Drop for Probe {
@@ -27,16 +29,17 @@ impl Drop for Probe {
 
 impl Probe {
     fn listing(self, deadline: Instant) -> Option<String> {
-        loop {
-            match self.0.events.try_recv() {
-                Ok(Event::Exited(outcome)) => return (outcome.code == 0).then_some(outcome.stdout),
-                Ok(Event::Started) => continue,
-                Err(async_channel::TryRecvError::Empty) if Instant::now() < deadline => {
-                    std::thread::sleep(Duration::from_millis(1));
+        let outcome = async {
+            loop {
+                if let Event::Exited(outcome) = self.0.events.recv().await.ok()? {
+                    break (outcome.code == 0).then_some(outcome.stdout);
                 }
-                _ => return None,
             }
-        }
+        };
+        future::block_on(future::or(outcome, async {
+            Timer::at(deadline).await;
+            None
+        }))
     }
 }
 

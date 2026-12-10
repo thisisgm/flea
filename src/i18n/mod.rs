@@ -4,74 +4,24 @@ mod desktop_words;
 mod document;
 mod format;
 mod locale;
+mod paths;
 pub mod plural;
 mod watch;
 
 pub use catalog::substitute;
-pub use locale::Locale;
 use catalog::Catalog;
+pub use locale::Locale;
+#[cfg(test)]
+use paths::catalog_dirs;
+pub use paths::Paths;
+use paths::{env_path, language_code};
 use std::collections::HashMap;
-use std::os::unix::fs::MetadataExt;
-use std::path::{Path, PathBuf};
-
-#[derive(Clone, Debug)]
-pub struct Paths {
-    pub omarchy: PathBuf,
-    pub language_file: PathBuf,
-    // Highest priority first; a partial catalog can fall back through the remaining roots.
-    pub catalogs: Vec<PathBuf>,
-}
-
-fn env_path(key: &str) -> Option<PathBuf> {
-    std::env::var_os(key).filter(|v| !v.is_empty()).map(PathBuf::from)
-}
-
-fn catalog_dirs(override_dir: Option<PathBuf>, exe: Option<&Path>, source: &Path, debug: bool) -> Vec<PathBuf> {
-    let mut catalogs: Vec<PathBuf> = override_dir.into_iter().collect();
-    if let Some(prefix) = exe.and_then(Path::parent).and_then(Path::parent) {
-        catalogs.push(prefix.join("share/flea/i18n"));
-    }
-    catalogs.extend([PathBuf::from("/usr/share/flea/i18n"), PathBuf::from("/usr/local/share/flea/i18n")]);
-    if debug || exe.is_some_and(|path| path.starts_with(source.join("target"))) {
-        catalogs.push(source.join("i18n"));
-    }
-    catalogs.dedup();
-    catalogs
-}
-
-// Sample input: "de\n" selects de; only the first line of Omarchy's language file is used.
-fn language_code(text: &str) -> &str {
-    text.lines().next().unwrap_or("").trim()
-}
-
-impl Default for Paths {
-    fn default() -> Self {
-        let config = env_path("XDG_CONFIG_HOME").or_else(|| env_path("HOME").map(|p| p.join(".config")));
-        let language_file = env_path("OMARCHY_LANGUAGE_FILE").unwrap_or_else(|| {
-            config.unwrap_or_else(|| PathBuf::from("/nonexistent")).join("omarchy/language")
-        });
-        let exe = std::env::current_exe().ok();
-        let catalogs = catalog_dirs(env_path("FLEA_I18N"), exe.as_deref(), Path::new(env!("CARGO_MANIFEST_DIR")), cfg!(debug_assertions));
-        Self {
-            omarchy: env_path("OMARCHY_PATH").unwrap_or_else(|| PathBuf::from("/usr/share/omarchy")),
-            language_file, catalogs,
-        }
-    }
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-struct Stamp {
-    device: u64, inode: u64, length: u64,
-    modified: (i64, i64), changed: (i64, i64),
-}
-
-fn stamp(path: &Path) -> Option<Stamp> {
-    let m = std::fs::metadata(path).ok()?;
-    Some(Stamp {
-        device: m.dev(), inode: m.ino(), length: m.len(),
-        modified: (m.mtime(), m.mtime_nsec()), changed: (m.ctime(), m.ctime_nsec()),
-    })
-}
+#[cfg(test)]
+use std::path::Path;
+use std::path::PathBuf;
+#[cfg(test)]
+use watch::stamp;
+use watch::Stamp;
 
 // Omarchy's English word for each omarchy: reference in en/flea.json, drawn when Omarchy ships no catalog for it (4.0.x has no shell strings).
 const OMARCHY_ENGLISH: [(&str, &str); 6] = [
@@ -89,6 +39,7 @@ pub struct I18n {
     roster: Vec<Locale>,
     locale: Locale,
     english: Catalog,
+    builtin_english: Catalog,
     translated: Catalog,
     omarchy_english: HashMap<&'static str, Catalog>,
     omarchy_translated: HashMap<&'static str, Catalog>,
@@ -101,7 +52,9 @@ pub struct I18n {
 }
 
 impl Default for I18n {
-    fn default() -> Self { Self::load_for_current_session(Paths::default()) }
+    fn default() -> Self {
+        Self::load_for_current_session(Paths::default())
+    }
 }
 
 impl I18n {
@@ -112,10 +65,14 @@ impl I18n {
 
     /// Load the supplied paths and fall back to the current session locale on standalone desktops.
     pub fn load_for_current_session(paths: Paths) -> Self {
-        let omarchy = env_path("HOME").is_some_and(|home| home.join(".local/state/omarchy").is_dir());
-        let session = (!omarchy).then(|| locale::SESSION_KEYS.iter()
-            .filter_map(|key| Some(((*key).to_owned(), std::env::var(key).ok()?)))
-            .collect());
+        let omarchy =
+            env_path("HOME").is_some_and(|home| home.join(".local/state/omarchy").is_dir());
+        let session = (!omarchy).then(|| {
+            locale::SESSION_KEYS
+                .iter()
+                .filter_map(|key| Some(((*key).to_owned(), std::env::var(key).ok()?)))
+                .collect()
+        });
         Self::load_for_session(paths, session)
     }
 
@@ -126,9 +83,15 @@ impl I18n {
 
     fn load_for_session(paths: Paths, session: Option<Vec<(String, String)>>) -> Self {
         let mut result = Self {
-            paths, roster: Vec::new(), locale: Locale::default(),
-            english: Catalog::new(), translated: Catalog::new(),
-            omarchy_english: HashMap::new(), omarchy_translated: HashMap::new(), watched: Vec::new(),
+            paths,
+            roster: Vec::new(),
+            locale: Locale::default(),
+            english: Catalog::new(),
+            builtin_english: Catalog::new(),
+            translated: Catalog::new(),
+            omarchy_english: HashMap::new(),
+            omarchy_translated: HashMap::new(),
+            watched: Vec::new(),
             paragraphs: false,
             language_text: None,
             session,
@@ -138,9 +101,15 @@ impl I18n {
         result
     }
 
-    pub fn language(&self) -> &str { &self.locale.code }
-    pub fn locale(&self) -> &Locale { &self.locale }
-    pub fn roster(&self) -> &[Locale] { &self.roster }
+    pub fn language(&self) -> &str {
+        &self.locale.code
+    }
+    pub fn locale(&self) -> &Locale {
+        &self.locale
+    }
+    pub fn roster(&self) -> &[Locale] {
+        &self.roster
+    }
 
     /// Every distinct character the roster's own names and this language's catalogs hold, so a font snapshot can resolve each script before it draws.
     pub fn held_text(&self) -> String {
@@ -161,10 +130,19 @@ impl I18n {
             chars.extend((0..10).filter_map(|n| char::from_u32(locale.zero_digit as u32 + n)));
             chars.extend(locale.decimal.chars().chain(locale.separator.chars()));
         }
-        for catalog in std::iter::once(&self.translated).chain(self.omarchy_translated.values()) {
+        let omarchy = if self.language() == "en" {
+            &self.omarchy_english
+        } else {
+            &self.omarchy_translated
+        };
+        for catalog in std::iter::once(self.selected_catalog()).chain(omarchy.values()) {
             catalog.values().for_each(|value| walk(value, &mut chars));
         }
-        if let Some(words) = self.standalone.then(|| desktop_words::for_locale(self.language())).flatten() {
+        if let Some(words) = self
+            .standalone
+            .then(|| desktop_words::for_locale(self.language()))
+            .flatten()
+        {
             for (_, value) in words {
                 walk(value, &mut chars);
             }
@@ -178,17 +156,39 @@ impl I18n {
     }
 
     /// The GUI shapes each line as one bidi paragraph and asks for the locale's direction; the TUI never does.
-    pub fn mark_paragraphs(&mut self) { self.paragraphs = true; }
-
-    // An RTL line opening in Latin outside its placeholders ("Flea نے %1") reads right to left, as an RLM sets.
-    fn paragraph(&self, template: &str, line: String) -> String {
-        if self.paragraphs && self.locale.right_to_left && opens_latin(template) { format!("\u{200f}{line}") } else { line }
+    pub fn mark_paragraphs(&mut self) {
+        self.paragraphs = true;
     }
 
-    // MIME owns descriptions unless this language explicitly overrides one; no English fallback here.
+    // An RLM sets the direction of an RTL line opening in Latin outside its placeholders.
+    fn paragraph(&self, template: &str, line: String) -> String {
+        if self.paragraphs && self.locale.right_to_left && opens_latin(template) {
+            format!("\u{200f}{line}")
+        } else {
+            line
+        }
+    }
+
+    // Font coverage and MIME overrides use files for the active language, excluding built-in fallbacks.
+    fn selected_catalog(&self) -> &Catalog {
+        if self.language() == "en" {
+            &self.english
+        } else {
+            &self.translated
+        }
+    }
+
+    // MIME owns descriptions unless this language explicitly overrides one.
     pub fn mime_comment(&self, mime: &str) -> Option<&str> {
-        let key = match mime { "text/markdown" => "mime.markdown", "image/png" => "mime.png", _ => return None };
-        self.translated.get(key).and_then(crate::jsondoc::Json::as_str).filter(|value| !value.trim().is_empty())
+        let key = match mime {
+            "text/markdown" => "mime.markdown",
+            "image/png" => "mime.png",
+            _ => return None,
+        };
+        self.selected_catalog()
+            .get(key)
+            .and_then(crate::jsondoc::Json::as_str)
+            .filter(|value| !value.trim().is_empty())
     }
 
     pub fn tr_args(&self, key: &str, args: &[&str]) -> String {
@@ -205,7 +205,9 @@ impl I18n {
     }
 
     // Count supplies %1; additional arguments start at %2.
-    pub fn trn(&self, key: &str, count: i64) -> String { self.trn_args(key, count, &[]) }
+    pub fn trn(&self, key: &str, count: i64) -> String {
+        self.trn_args(key, count, &[])
+    }
 
     pub fn trn_args(&self, key: &str, count: i64, args: &[&str]) -> String {
         let number = self.locale.format_count(count);
@@ -219,7 +221,12 @@ impl I18n {
         if let Some(reference) = key.strip_prefix("omarchy:") {
             return self.omarchy_word(reference, count);
         }
-        let value = catalog::lookup(&self.english, &self.translated, key, self.language(), count)?;
+        let source = self
+            .english
+            .get(key)
+            .or_else(|| self.builtin_english.get(key))?;
+        let value =
+            catalog::lookup_entry(source, self.translated.get(key), self.language(), count)?;
         match value.strip_prefix("omarchy:") {
             Some(reference) => self.omarchy_word(reference, count),
             None => Some(value),
@@ -229,49 +236,28 @@ impl I18n {
     // Sample input: "shell.common.search" or "menu.apps.label" names a catalog and its key.
     fn omarchy_word(&self, reference: &str, count: Option<i64>) -> Option<&str> {
         let (kind, key) = reference.split_once('.')?;
-        catalog::lookup(
-            self.omarchy_english.get(kind)?, self.omarchy_translated.get(kind)?,
-            key, self.language(), count,
-        )
-        .or_else(|| self.standalone.then(|| desktop_words::word(self.language(), reference)).flatten())
-        .or_else(|| OMARCHY_ENGLISH.iter().find(|(name, _)| *name == reference).map(|(_, word)| *word))
+        let english = self.omarchy_english.get(kind)?;
+        let word = match self.omarchy_translated.get(kind) {
+            Some(translated) => catalog::lookup(english, translated, key, self.language(), count),
+            None => english
+                .get(key)
+                .and_then(|source| catalog::lookup_entry(source, None, "en", count)),
+        };
+        word.or_else(|| {
+            self.standalone
+                .then(|| desktop_words::word(self.language(), reference))
+                .flatten()
+        })
+        .or_else(|| {
+            OMARCHY_ENGLISH
+                .iter()
+                .find(|(name, _)| *name == reference)
+                .map(|(_, word)| *word)
+        })
     }
 
-    // Includes missing files, so creation, removal, replacement and same-length edits all trigger reload.
-    pub fn poll_changed(&mut self) -> bool {
-        match self.prepare_changed() {
-            Some(prepared) => {
-                *self = prepared;
-                true
-            }
-            None => false,
-        }
-    }
-
-    // Call on a worker: this checks metadata, including the identity of atomically replaced files.
-    pub fn sources_unchanged(&self) -> bool {
-        self.watched
-            .iter()
-            .all(|(path, before)| stamp(path) == *before)
-            && catalog::read(&self.paths.language_file) == self.language_text
-    }
-
-    // Stage a stable replacement without mutating the catalog any current frame still holds.
-    pub fn prepare_changed(&self) -> Option<Self> {
-        if self.sources_unchanged() {
-            return None;
-        }
-        let mut prepared = self.clone();
-        prepared.reload();
-        prepared.sources_unchanged().then_some(prepared)
-    }
-
-    fn watch(&mut self, path: PathBuf) -> PathBuf {
-        self.watched.push((path.clone(), stamp(&path)));
-        path
-    }
-
-    fn flea_catalog(&mut self, code: &str, mut base: Catalog) -> Catalog {
+    fn flea_catalog(&mut self, code: &str) -> Catalog {
+        let mut base = Catalog::new();
         for root in self.paths.catalogs.clone().iter().rev() {
             let file = self.watch(root.join(code).join("flea.json"));
             base.extend(catalog::load(&file, false));
@@ -290,8 +276,13 @@ impl I18n {
         self.roster = if self.standalone {
             // Adding or removing a catalog changes the stamp of its root or language folder.
             for root in self.paths.catalogs.clone() {
-                let entries: Vec<PathBuf> = std::fs::read_dir(self.watch(root)).into_iter().flatten().flatten()
-                    .map(|entry| entry.path()).filter(|path| path.is_dir()).collect();
+                let entries: Vec<PathBuf> = std::fs::read_dir(self.watch(root))
+                    .into_iter()
+                    .flatten()
+                    .flatten()
+                    .map(|entry| entry.path())
+                    .filter(|path| path.is_dir())
+                    .collect();
                 for entry in entries {
                     self.watch(entry);
                 }
@@ -303,26 +294,47 @@ impl I18n {
         self.language_text = catalog::read(&language_file);
         let session;
         let code = if let Some(values) = self.session.as_ref().filter(|_| self.standalone) {
-            let get = |key: &str| values.iter().find(|(k, _)| k == key).map(|(_, v)| v.clone());
+            let get = |key: &str| {
+                values
+                    .iter()
+                    .find(|(k, _)| k == key)
+                    .map(|(_, v)| v.clone())
+            };
             session = locale::pick_from_session(&mut self.roster, get).unwrap_or_default();
             session.as_str()
         } else {
             // A missing language file means English.
             language_code(self.language_text.as_deref().unwrap_or_default())
         };
-        self.locale = self.roster.iter().find(|l| l.code == code).cloned()
+        self.locale = self
+            .roster
+            .iter()
+            .find(|l| l.code == code)
+            .cloned()
             .unwrap_or_else(|| self.roster.iter().find(|l| l.code == "en").unwrap().clone());
         let code = self.locale.code.clone();
-        self.english = self.flea_catalog("en", catalog::parse(include_str!("../../i18n/en/flea.json"), false));
-        self.translated = self.flea_catalog(&code, Catalog::new());
+        self.english = self.flea_catalog("en");
+        self.builtin_english = catalog::parse(include_str!("../../i18n/en/flea.json"), false);
+        self.builtin_english
+            .retain(|key, _| !self.english.contains_key(key));
+        self.builtin_english.shrink_to_fit();
+        self.translated = if code == "en" {
+            Catalog::new()
+        } else {
+            self.flea_catalog(&code)
+        };
         self.omarchy_english.clear();
         self.omarchy_translated.clear();
         for kind in catalog::KINDS {
             let root = self.paths.omarchy.join("default/i18n");
             let english = self.watch(root.join("en").join(format!("{kind}.json")));
-            let translated = self.watch(root.join(&code).join(format!("{kind}.json")));
-            self.omarchy_english.insert(kind, catalog::load(&english, kind == "menu"));
-            self.omarchy_translated.insert(kind, catalog::load(&translated, kind == "menu"));
+            self.omarchy_english
+                .insert(kind, catalog::load(&english, kind == "menu"));
+            if code != "en" {
+                let translated = self.watch(root.join(&code).join(format!("{kind}.json")));
+                self.omarchy_translated
+                    .insert(kind, catalog::load(&translated, kind == "menu"));
+            }
         }
     }
 }
@@ -330,13 +342,18 @@ impl I18n {
 // Placeholders and isolates are skipped: their text takes its own direction inside the line.
 fn opens_latin(template: &str) -> bool {
     const HEBREW_TO_ARABIC_EXTENDED: std::ops::RangeInclusive<char> = '\u{0590}'..='\u{08ff}';
-    const ALPHABETIC_AND_ARABIC_PRESENTATION: std::ops::RangeInclusive<char> = '\u{fb1d}'..='\u{fdff}';
+    const ALPHABETIC_AND_ARABIC_PRESENTATION: std::ops::RangeInclusive<char> =
+        '\u{fb1d}'..='\u{fdff}';
     const ARABIC_PRESENTATION_B: std::ops::RangeInclusive<char> = '\u{fe70}'..='\u{feff}';
     const HISTORIC_RTL: std::ops::RangeInclusive<char> = '\u{10800}'..='\u{10fff}';
     const MENDE_TO_ARABIC_MATH: std::ops::RangeInclusive<char> = '\u{1e800}'..='\u{1efff}';
-    let rtl = |c: char| HEBREW_TO_ARABIC_EXTENDED.contains(&c)
-        || ALPHABETIC_AND_ARABIC_PRESENTATION.contains(&c) || ARABIC_PRESENTATION_B.contains(&c)
-        || HISTORIC_RTL.contains(&c) || MENDE_TO_ARABIC_MATH.contains(&c);
+    let rtl = |c: char| {
+        HEBREW_TO_ARABIC_EXTENDED.contains(&c)
+            || ALPHABETIC_AND_ARABIC_PRESENTATION.contains(&c)
+            || ARABIC_PRESENTATION_B.contains(&c)
+            || HISTORIC_RTL.contains(&c)
+            || MENDE_TO_ARABIC_MATH.contains(&c)
+    };
     let (mut first, mut depth, mut chars) = (None, 0usize, template.chars().peekable());
     while let Some(c) = chars.next() {
         match c {
@@ -356,21 +373,23 @@ fn opens_latin(template: &str) -> bool {
 }
 
 #[cfg(test)]
-mod tests;
+mod adv_c_tests;
+#[cfg(test)]
+mod english_tests;
+#[cfg(test)]
+mod gap64_tests;
+#[cfg(test)]
+mod load_tests;
+#[cfg(test)]
+mod plural_tests;
 #[cfg(test)]
 mod standalone_tests;
 #[cfg(test)]
 pub(crate) mod test_catalogs;
 #[cfg(test)]
-mod plural_tests;
-#[cfg(test)]
-mod load_tests;
-#[cfg(test)]
-mod adv_c_tests;
-#[cfg(test)]
-mod gap64_tests;
+mod tests;
 
 #[cfg(test)]
-mod opr_reds_tests;
-#[cfg(test)]
 mod ar_tui_copy_tests;
+#[cfg(test)]
+mod opr_reds_tests;

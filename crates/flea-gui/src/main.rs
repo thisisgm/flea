@@ -1,10 +1,11 @@
 use flea_gui::{
     driver_notice::DriverNotice,
+    g2::device_rail::source::seed,
     ipc::server::Server,
     presentation,
     window::{
         self,
-        locale::Service,
+        locale::{Service, Snapshot},
         startup::{self, Arguments, Launch},
     },
 };
@@ -31,6 +32,39 @@ fn finish_opening<T>(opened: Result<T, String>, notice: &DriverNotice) -> T {
         // The startup callback precedes the event loop, which clears an earlier quit request.
         std::process::exit(renderer::UNAVAILABLE);
     })
+}
+
+fn locale_failed(error: std::io::Error) -> ! {
+    eprintln!("flea-gui: {error}");
+    std::process::exit(2);
+}
+
+fn startup_failed(locale: &Snapshot, key: &str, error: &str) -> ! {
+    eprintln!("flea-gui: {}", locale.catalog.tr_args(key, &[error]));
+    std::process::exit(2);
+}
+
+fn prepare_window(
+    mut args: Arguments,
+    unlock: Option<String>,
+) -> Result<(Launch, Server), (&'static str, String)> {
+    let started = std::time::Instant::now();
+    let devices = seed::start();
+    let settings = startup::load_settings().map_err(|error| ("window.settings_failed", error))?;
+    let cwd =
+        std::env::current_dir().map_err(|error| ("window.settings_failed", error.to_string()))?;
+    args.absolutize(&cwd);
+    let home = std::env::var("HOME")
+        .ok()
+        .filter(|home| !home.is_empty())
+        .unwrap_or_else(|| "/".into());
+    let server = flea::ipc::endpoint::runtime()
+        .and_then(|runtime| Server::bind(&runtime))
+        .map_err(|error| ("ipc.start_failed", error.to_string()))?;
+    let mut launch = Launch::resolve(settings, args, &home);
+    launch.unlock = unlock;
+    seed::finish(devices, started);
+    Ok((launch, server))
 }
 
 fn main() {
@@ -65,14 +99,11 @@ fn main() {
     }
     // Vulkan instance creation is the slowest step of opening a window; overlap it with the startup below.
     gpui_platform::prewarm_gpu();
-    let (service, locale) = Service::launch(flea::i18n::Paths::default()).unwrap_or_else(|error| {
-        eprintln!("flea-gui: {error}");
-        std::process::exit(2);
-    });
-    let argv = words;
-    if argv.first().map(String::as_str) == Some("--pick") {
-        let reply = if argv.len() == 2 {
-            argv[1].as_str()
+    let paths = flea::i18n::Paths::default();
+    if words.first().map(String::as_str) == Some("--pick") {
+        let (service, locale) = Service::launch(paths).unwrap_or_else(|error| locale_failed(error));
+        let reply = if words.len() == 2 {
+            words[1].as_str()
         } else {
             ""
         };
@@ -80,51 +111,52 @@ fn main() {
             reply, service, locale,
         ));
     }
-    let mut args = Arguments::parse(argv.into_iter()).unwrap_or_else(|error| {
-        eprintln!(
-            "flea-gui: {}",
-            locale.catalog.tr_args(error.key, &[&error.argument])
-        );
-        std::process::exit(2);
-    });
-    let worker = std::thread::Builder::new()
-        .name("flea-startup".into())
-        .spawn(move || {
-            let started = std::time::Instant::now();
-            let devices = flea_gui::g2::device_rail::source::seed::start();
-            let settings =
-                startup::load_settings().map_err(|error| ("window.settings_failed", error))?;
-            let cwd = std::env::current_dir()
-                .map_err(|error| ("window.settings_failed", error.to_string()))?;
-            args.absolutize(&cwd);
-            let home = std::env::var("HOME")
-                .ok()
-                .filter(|home| !home.is_empty())
-                .unwrap_or_else(|| "/".into());
-            let server = flea::ipc::endpoint::runtime()
-                .and_then(|runtime| Server::bind(&runtime))
-                .map_err(|error| ("ipc.start_failed", error.to_string()))?;
-            let mut launch = Launch::resolve(settings, args, &home);
-            launch.unlock = unlock_device;
-            flea_gui::g2::device_rail::source::seed::finish(devices, started);
-            Ok::<_, (&str, String)>((launch, server, presentation::Service::start()))
-        })
-        .unwrap_or_else(|error| {
-            eprintln!(
-                "flea-gui: {}",
-                locale
-                    .catalog
-                    .tr_args("window.settings_failed", &[&error.to_string()])
-            );
+    let catalogs =
+        Service::start_for_current_session(paths).unwrap_or_else(|error| locale_failed(error));
+    let args = match Arguments::parse(words.into_iter()) {
+        Ok(args) => args,
+        Err(error) => {
+            let (_, locale) = Service::first(catalogs).unwrap_or_else(|error| locale_failed(error));
+            startup_failed(&locale, error.key, &error.argument);
+        }
+    };
+    let presenting = match std::thread::Builder::new()
+        .name("flea-presentation-startup".into())
+        .spawn(presentation::Service::prepare)
+    {
+        Ok(worker) => worker,
+        Err(error) => {
+            let (_, locale) = Service::first(catalogs).unwrap_or_else(|error| locale_failed(error));
+            startup_failed(&locale, "window.settings_failed", &error.to_string());
+        }
+    };
+    let opened = std::panic::catch_unwind(|| prepare_window(args, unlock_device));
+    let catalogs = Service::first(catalogs);
+    // Join even on error so the font probe has finished and reaped its child.
+    let presented = presenting.join();
+    let (service, locale) = match catalogs {
+        Ok(first) => first,
+        Err(error) => {
+            drop(opened);
+            drop(presented);
+            locale_failed(error);
+        }
+    };
+    let (launch, server) = match opened {
+        Ok(Ok(opened)) => opened,
+        Ok(Err((key, error))) => {
+            drop(presented);
+            startup_failed(&locale, key, &error);
+        }
+        Err(_) => std::process::exit(2),
+    };
+    let (presentation_service, presentation) = match presented {
+        Ok(prepared) => prepared.start(),
+        Err(_) => {
+            drop(server);
             std::process::exit(2);
-        });
-    let (launch, server, (presentation_service, presentation)) = worker
-        .join()
-        .unwrap_or_else(|_| std::process::exit(2))
-        .unwrap_or_else(|(key, error)| {
-            eprintln!("flea-gui: {}", locale.catalog.tr_args(key, &[&error]));
-            std::process::exit(2);
-        });
+        }
+    };
     let events = server.events.clone();
     gpui_platform::application()
         .with_quit_mode(gpui::QuitMode::LastWindowClosed)

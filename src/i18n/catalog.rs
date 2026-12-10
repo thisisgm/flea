@@ -11,13 +11,21 @@ pub(super) const KINDS: [&str; 4] = ["shell", "menu", "cli", "keybindings"];
 pub(super) fn read(path: &Path) -> Option<String> {
     let file = crate::backend::regfile::open_regular(path)?;
     if file.metadata().ok()?.len() > MAX_BYTES as u64 {
-        eprintln!("flea: refusing i18n file {}: exceeds {MAX_BYTES} bytes", path.display());
+        eprintln!(
+            "flea: refusing i18n file {}: exceeds {MAX_BYTES} bytes",
+            path.display()
+        );
         return None;
     }
     let mut text = String::new();
-    file.take(MAX_BYTES as u64 + 1).read_to_string(&mut text).ok()?;
+    file.take(MAX_BYTES as u64 + 1)
+        .read_to_string(&mut text)
+        .ok()?;
     if text.len() > MAX_BYTES {
-        eprintln!("flea: refusing i18n file {}: exceeds {MAX_BYTES} bytes", path.display());
+        eprintln!(
+            "flea: refusing i18n file {}: exceeds {MAX_BYTES} bytes",
+            path.display()
+        );
         return None;
     }
     Some(text)
@@ -54,7 +62,9 @@ pub(super) fn parse_checked(text: &str, menu: bool) -> Result<Catalog, String> {
 }
 
 pub(super) fn load(path: &Path, menu: bool) -> Catalog {
-    let Some(text) = read(path) else { return Catalog::new(); };
+    let Some(text) = read(path) else {
+        return Catalog::new();
+    };
     parse_checked(&text, menu).unwrap_or_else(|error| {
         eprintln!("flea: refusing i18n catalog {}: {error}", path.display());
         Catalog::new()
@@ -69,17 +79,39 @@ fn pick<'a>(value: &'a Json, code: &str, count: Option<i64>) -> Option<&'a str> 
     if let Some(text) = present(value) {
         return Some(text);
     }
-    let form = count.map(|n| super::plural::category(code, n)).unwrap_or("other");
-    value.get(form).and_then(present).or_else(|| value.get("other").and_then(present))
+    let form = count
+        .map(|n| super::plural::category(code, n))
+        .unwrap_or("other");
+    value
+        .get(form)
+        .and_then(present)
+        .or_else(|| value.get("other").and_then(present))
 }
 
 // The English entry defines both key ownership and whether the value has plural forms.
 pub(super) fn lookup<'a>(
-    english: &'a Catalog, translated: &'a Catalog, key: &str, code: &str, count: Option<i64>,
+    english: &'a Catalog,
+    translated: &'a Catalog,
+    key: &str,
+    code: &str,
+    count: Option<i64>,
 ) -> Option<&'a str> {
-    let source = english.get(key)?;
-    translated.get(key)
-        .filter(|value| matches!((source, *value), (Json::Str(_), Json::Str(_)) | (Json::Obj(_), Json::Obj(_))))
+    lookup_entry(english.get(key)?, translated.get(key), code, count)
+}
+
+pub(super) fn lookup_entry<'a>(
+    source: &'a Json,
+    translated: Option<&'a Json>,
+    code: &str,
+    count: Option<i64>,
+) -> Option<&'a str> {
+    translated
+        .filter(|value| {
+            matches!(
+                (source, *value),
+                (Json::Str(_), Json::Str(_)) | (Json::Obj(_), Json::Obj(_))
+            )
+        })
         .and_then(|value| pick(value, code, count))
         .or_else(|| pick(source, "en", count))
 }
@@ -92,7 +124,10 @@ pub fn substitute(text: &str, args: &[&str]) -> String {
     while let Some(at) = rest.find('%') {
         result.push_str(&rest[..at]);
         rest = &rest[at..];
-        let end = 1 + rest.as_bytes()[1..].iter().take_while(|b| b.is_ascii_digit()).count();
+        let end = 1 + rest.as_bytes()[1..]
+            .iter()
+            .take_while(|b| b.is_ascii_digit())
+            .count();
         let index = rest[1..end].parse::<usize>().ok().filter(|n| *n > 0);
         if let Some(value) = index.and_then(|n| args.get(n - 1)) {
             result.push_str(value);

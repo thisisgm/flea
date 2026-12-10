@@ -1,4 +1,4 @@
-use super::Fonts;
+use super::{diagnostics::Diagnostics, Fonts};
 use crate::palette::{ParsedTheme, Theme};
 use flea::desktop_theme::{self, Desktop, PortalAppearance};
 use gpui::App;
@@ -84,6 +84,7 @@ pub(super) struct Sources {
     omarchy: Option<PathBuf>,
     portal_cache: Option<PathBuf>,
     kde_first: bool,
+    pub(super) diagnostics: Diagnostics,
 }
 
 impl Sources {
@@ -95,6 +96,7 @@ impl Sources {
             omarchy: None,
             portal_cache: None,
             kde_first: false,
+            diagnostics: Diagnostics::default(),
         }
     }
 
@@ -160,6 +162,7 @@ impl Sources {
             omarchy: Some(home.join(".local/state/omarchy")),
             portal_cache: Some(state.join(desktop_theme::PORTAL_CACHE)),
             kde_first: false,
+            diagnostics: Diagnostics::default(),
         }
     }
 
@@ -218,6 +221,7 @@ impl Sources {
             &self.cache,
             probe,
             deadline,
+            &self.diagnostics,
         ) {
             Ok(family) => (family, None),
             Err(error) => (fallback.to_owned(), Some(error)),

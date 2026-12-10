@@ -1,6 +1,6 @@
 //! Desktop appearance via XDG Settings. All D-Bus I/O stays off the UI thread.
 
-use super::{cache_file, wake::Signal};
+use super::{cache_file, diagnostics::Diagnostics, wake::Signal};
 use async_io::Timer;
 use flea::desktop_theme::{PortalAppearance, CHANNEL_MAX, CONTRAST_HIGH, SCHEME_LIGHT};
 use futures_lite::{future, Stream, StreamExt};
@@ -53,16 +53,38 @@ impl Initial {
     }
 }
 
+struct Cache {
+    path: PathBuf,
+    diagnostics: Diagnostics,
+}
+
+#[cfg(test)]
+impl From<PathBuf> for Cache {
+    fn from(path: PathBuf) -> Self {
+        Self {
+            path,
+            diagnostics: Diagnostics::default(),
+        }
+    }
+}
+
 pub(super) fn start(
     path: PathBuf,
     previous: Option<PortalAppearance>,
     sender: async_channel::Sender<Signal>,
+    diagnostics: Diagnostics,
 ) -> io::Result<(Worker, Initial)> {
-    start_with(path, previous, sender, Connection::session, RETRY_INITIAL)
+    start_with(
+        Cache { path, diagnostics },
+        previous,
+        sender,
+        Connection::session,
+        RETRY_INITIAL,
+    )
 }
 
 fn start_with<Fut>(
-    path: PathBuf,
+    cache: impl Into<Cache>,
     mut previous: Option<PortalAppearance>,
     sender: async_channel::Sender<Signal>,
     mut connect: impl FnMut() -> Fut + Send + 'static,
@@ -71,6 +93,7 @@ fn start_with<Fut>(
 where
     Fut: Future<Output = zbus::Result<Connection>> + Send + 'static,
 {
+    let cache = cache.into();
     let (stop, stopping) = async_channel::bounded(1);
     let (answer, reply) = mpsc::channel();
     let deadline = Instant::now() + LAUNCH;
@@ -91,8 +114,15 @@ where
                     match subscribe(connect()).await {
                         Ok((proxy, signals)) => {
                             retry = retry_initial;
-                            watch(&path, &mut previous, &sender, first_answer, &proxy, signals)
-                                .await;
+                            watch(
+                                &cache,
+                                &mut previous,
+                                &sender,
+                                first_answer,
+                                &proxy,
+                                signals,
+                            )
+                            .await;
                         }
                         Err(error) => {
                             drop(first_answer);
@@ -119,7 +149,7 @@ async fn subscribe(
 }
 
 async fn watch(
-    path: &Path,
+    cache: &Cache,
     previous: &mut Option<PortalAppearance>,
     sender: &async_channel::Sender<Signal>,
     answer: Option<mpsc::Sender<PortalAppearance>>,
@@ -132,14 +162,14 @@ async fn watch(
         if let Some(answer) = &answer {
             let _ = answer.send(next);
         }
-        if !publish(path, previous, sender, next) {
+        if !publish(cache, previous, sender, next) {
             return;
         }
     }
     drop(answer);
     while signals.next().await.is_some() && settled(&mut signals).await {
         if let Some(next) = read_appearance(proxy, &mut read_errors).await {
-            if !publish(path, previous, sender, next) {
+            if !publish(cache, previous, sender, next) {
                 return;
             }
         }
@@ -219,7 +249,7 @@ fn accent(value: &OwnedValue) -> Option<[u8; 3]> {
 }
 
 fn publish(
-    path: &Path,
+    cache: &Cache,
     previous: &mut Option<PortalAppearance>,
     sender: &async_channel::Sender<Signal>,
     next: PortalAppearance,
@@ -228,8 +258,11 @@ fn publish(
         return true;
     }
     *previous = Some(next);
-    if let Err(error) = cache_file::store(path, &next.cache_text()) {
-        eprintln!("flea-gui: portal cache {}: {error}", path.display());
+    if let Err(error) = cache_file::store(&cache.path, &next.cache_text()) {
+        cache.diagnostics.report(format_args!(
+            "flea-gui: portal cache {}: {error}",
+            cache.path.display()
+        ));
     }
     sender.try_send(Signal::Portal(next)).is_ok()
 }

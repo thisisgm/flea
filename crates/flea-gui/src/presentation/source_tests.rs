@@ -9,6 +9,7 @@ fn sources(inputs: [PathBuf; INPUT_COUNT]) -> Sources {
         omarchy: None,
         portal_cache: None,
         kde_first: false,
+        diagnostics: Diagnostics::default(),
     }
 }
 

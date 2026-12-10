@@ -1,4 +1,5 @@
 use super::{
+    diagnostics::Diagnostics,
     portal,
     source::{Sources, Stamp, INPUT_COUNT},
     wake::Signal,
@@ -94,10 +95,6 @@ pub(crate) const RETRY_PUBLISH: Duration = TICK
     .saturating_add(SETTLE)
     .saturating_add(super::face::PATIENT);
 
-fn log(what: &str, error: impl std::fmt::Display) {
-    eprintln!("flea-gui: presentation {what}: {error}");
-}
-
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 enum ReportState {
     #[default]
@@ -133,10 +130,15 @@ fn launch_portal(
         return (None, None, None);
     };
     let cached = portal::cached(path);
-    match portal::start(path.into(), cached, sender.clone()) {
+    match portal::start(
+        path.into(),
+        cached,
+        sender.clone(),
+        sources.diagnostics.clone(),
+    ) {
         Ok((worker, reply)) => (Some(worker), cached, Some(reply)),
         Err(error) => {
-            log("portal worker", error);
+            sources.diagnostics.presentation("portal worker", error);
             (None, cached, None)
         }
     }
@@ -154,11 +156,24 @@ impl Service {
         tick: Duration,
         before_watch: impl FnOnce() + Send + 'static,
     ) -> (Self, Snapshot) {
+        Self::prepare_with(sources, tick).start_with(before_watch)
+    }
+
+    /// Resolve the first snapshot off-thread while the rest of launch can still fail.
+    pub fn prepare() -> Prepared {
+        let mut sources = Sources::current();
+        sources.diagnostics = Diagnostics::pending();
+        Self::prepare_with(sources, TICK)
+    }
+
+    fn prepare_with(sources: Sources, tick: Duration) -> Prepared {
         let seen = sources.stamps();
         let (inputs, failures) = sources.read_for_launch();
         let mut reported = [ReportState::Clean; INPUT_COUNT];
         for (at, failure) in failures {
-            reported[at].fail(seen[at], || log("input", failure));
+            reported[at].fail(seen[at], || {
+                sources.diagnostics.presentation("input", failure)
+            });
         }
         let (stop, stopping) = async_channel::unbounded();
         let omarchy = sources.omarchy_dir();
@@ -175,7 +190,7 @@ impl Service {
         );
         let retry = timed_out(&probe);
         if let Some(error) = probe {
-            log("font probe", error);
+            sources.diagnostics.presentation("font probe", error);
         }
         let state = Arc::new(Mutex::new(State {
             current: initial.clone(),
@@ -185,7 +200,7 @@ impl Service {
             open: true,
         }));
         let worker = worker::Worker {
-            state: state.clone(),
+            state,
             sources,
             seen,
             inputs,
@@ -199,6 +214,35 @@ impl Service {
             stopping,
             sender: stop.clone(),
         };
+        Prepared {
+            worker,
+            initial,
+            stop,
+        }
+    }
+}
+
+/// The resolved snapshot and inputs to watch once the window launch is accepted.
+pub struct Prepared {
+    worker: worker::Worker,
+    initial: Snapshot,
+    stop: Sender<Signal>,
+}
+
+impl Prepared {
+    pub fn start(self) -> (Service, Snapshot) {
+        self.start_with(|| {})
+    }
+
+    fn start_with(self, before_watch: impl FnOnce() + Send + 'static) -> (Service, Snapshot) {
+        let Self {
+            worker,
+            initial,
+            stop,
+        } = self;
+        let state = worker.state.clone();
+        let diagnostics = worker.sources.diagnostics.clone();
+        diagnostics.publish();
         let spawned = thread::Builder::new()
             .name("flea-presentation".into())
             .spawn(move || {
@@ -206,21 +250,24 @@ impl Service {
                 before_watch();
                 let mut worker = worker;
                 worker.watching = worker::watch_files(&worker.sources, worker.tick, &worker.sender);
-                worker.run(|error| log("input", error));
+                let diagnostics = worker.sources.diagnostics.clone();
+                worker.run(|error| diagnostics.presentation("input", error));
             });
         if let Err(error) = spawned {
-            log("watcher", error);
+            diagnostics.presentation("watcher", error);
             state.lock().unwrap_or_else(PoisonError::into_inner).close();
         }
         (
-            Self {
+            Service {
                 state,
                 _stop: Arc::new(Stop(stop)),
             },
             initial,
         )
     }
+}
 
+impl Service {
     #[cfg(test)]
     pub(crate) fn publications(&self) -> u64 {
         self.state
