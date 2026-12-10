@@ -1,4 +1,7 @@
-use crate::window::glass::{Inputs, MARKED_WASH, TEXT_CONTRAST};
+use crate::{
+    palette,
+    window::glass::{self, Inputs, MARKED_WASH, TEXT_CONTRAST},
+};
 use flea::{
     jsondoc::{self, Json},
     theme::{ratio, Material, Theme as Core, INK_HIERARCHY_CONTRAST},
@@ -81,6 +84,72 @@ fn glass_p1_row_contrast_and_hierarchy() {
         contrast.is_empty() && hierarchy.is_empty(),
         "contrast failures {contrast:?}, hierarchy failures {hierarchy:?}"
     );
+}
+
+#[gpui::test]
+fn glass_p1_opaque_keeps_frame_inks(cx: &mut gpui::TestAppContext) {
+    let palettes = palettes();
+    let themes = palettes.get("palettes").expect("palette set");
+    let window = cx.add_empty_window();
+    window.update(|window, cx| {
+        glass::mount(window, gpui::WindowBackgroundAppearance::Opaque, cx);
+        for (name, text) in themes.as_object().expect("named palettes") {
+            let text = text.as_str().expect("palette text");
+            let theme = palette::Theme::from_text(text);
+            cx.set_global(palette::Theme {
+                glass: Inputs::resolve(text, "", "", false, true),
+                ..theme
+            });
+            let opaque = glass::producers::chrome_theme(window, cx);
+            assert_eq!(opaque.muted_frame, theme.muted_frame, "{name}");
+            assert_eq!(opaque.metadata_frame, theme.metadata_frame, "{name}");
+        }
+    });
+}
+
+#[test]
+fn glass_p1_frames_are_quieter_than_text() {
+    let palettes = palettes();
+    let themes = palettes
+        .get("palettes")
+        .and_then(Json::as_object)
+        .expect("named palettes");
+    assert_eq!(themes.len(), 23);
+    for (name, text) in themes {
+        let text = text.as_str().expect("palette text");
+        let parts = Core::resolve(text, "", "", None, "monospace").colors;
+        let material = Material::from_colors(&parts, true);
+        let glass = Inputs::resolve(text, "", "", false, true);
+        let inks = glass.chrome_inks.expect("automatic glass recipe");
+        let [muted, metadata_frame, muted_frame] =
+            [2, 4, 5].map(|at| palette::color(inks[at]).quantized());
+        let worst = |ink| material.worst(ink, glass.wanted_alpha);
+        let frame_contrast = worst(muted_frame);
+        let text_contrast = worst(muted);
+        if matches!(name.as_str(), "tokyo-night" | "catppuccin-latte") {
+            let [bright, dark] = material.backdrops();
+            let backdrop = if name == "tokyo-night" { bright } else { dark };
+            let floor = parts
+                .background
+                .alpha(f64::from(glass.wanted_alpha) / 255.)
+                .over(backdrop)
+                .quantized();
+            println!(
+                "GLASS_FRAME {name} backdrop={} floor={} ink={} contrast={:.12}:1 worst={frame_contrast:.12}:1",
+                backdrop.hex(),
+                floor.hex(),
+                muted_frame.hex(),
+                ratio(muted_frame, floor),
+            );
+            assert_ne!(muted_frame, muted, "{name}: frame must differ from text");
+        }
+        assert!(frame_contrast >= 3., "{name}: muted frame {frame_contrast}");
+        assert!(worst(metadata_frame) >= 3., "{name}: metadata frame");
+        assert!(
+            frame_contrast < text_contrast,
+            "{name}: muted frame {frame_contrast} must be quieter than muted text {text_contrast}"
+        );
+    }
 }
 
 #[gpui::test]

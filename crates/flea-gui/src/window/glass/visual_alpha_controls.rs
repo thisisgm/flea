@@ -86,7 +86,7 @@ fn glass_visual_secondary_inks_hold_over_selected_dark_and_bright_backdrops() {
     let core = flea::theme::Theme::resolve(LATTE, "", "", None, "monospace");
     let inputs = crate::window::glass::Inputs::resolve(LATTE, "", "", false, true);
     let inks = inputs.chrome_inks.unwrap();
-    for at in [2, 3, 4, 5] {
+    for at in [2, 3] {
         let ink = gpui::Rgba::from(inks[at]);
         assert_eq!(ink.a, 1.);
         let ink = Color::parse(&crate::ipc::rows::colour(inks[at])).unwrap();
