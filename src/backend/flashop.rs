@@ -174,14 +174,14 @@ impl Ending {
 }
 
 // Where a flash reads the box: sysfs and /dev, the mount and swap tables, and the helper it asks for the descriptor.
-pub(crate) struct Host<'a, P: ?Sized> {
+pub(crate) struct Host<'a> {
     pub sys: &'a Path,
     pub dev: &'a Path,
     pub exe: &'a Path,
     pub ui: &'a Path,
     pub mountinfo: &'a Path,
     pub swaps: &'a Path,
-    pub helper: &'a P,
+    pub helper: &'a Path,
 }
 
 fn run_flash(req: FlashReq, cancel: Arc<AtomicBool>, tx: &std::sync::mpsc::Sender<FlashMsg>) {
@@ -199,11 +199,11 @@ fn run_flash(req: FlashReq, cancel: Arc<AtomicBool>, tx: &std::sync::mpsc::Sende
     run_flash_on(req, cancel, tx, &host);
 }
 
-pub(crate) fn run_flash_on<P: AsRef<Path> + ?Sized>(
+pub(crate) fn run_flash_on(
     req: FlashReq,
     cancel: Arc<AtomicBool>,
     tx: &std::sync::mpsc::Sender<FlashMsg>,
-    host: &Host<'_, P>,
+    host: &Host<'_>,
 ) {
     let id = req.id;
     let done = |end: &Ending| {
@@ -251,7 +251,7 @@ pub(crate) fn run_flash_on<P: AsRef<Path> + ?Sized>(
         (&mountinfo, &swaps),
         &chosen,
         (&image, total),
-        host.helper.as_ref(),
+        host.helper,
         &cancel,
         &mut || meter.beat("password", 0, 0, true),
     ) {

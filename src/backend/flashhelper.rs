@@ -367,17 +367,5 @@ fn wait_fd(sock: &OwnedFd, limit: Duration) -> Option<(u8, Vec<OwnedFd>)> {
 }
 
 #[cfg(test)]
-fn open_device_at(
-    path: &str,
-    dev: &str,
-    serial: &str,
-    bytes: u64,
-    spawned: &mut dyn FnMut(),
-    limit: Duration,
-) -> Result<OwnedFd, OpenFail> {
-    open_device(Path::new(path), dev, serial, bytes, spawned, limit)
-}
-
-#[cfg(test)]
 #[path = "flashhelper_tests.rs"]
 mod tests;

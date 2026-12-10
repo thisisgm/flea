@@ -40,7 +40,18 @@ pub(crate) fn data_dir_for(
     sub: &str,
     entry: &str,
 ) -> Option<PathBuf> {
-    let has_entry = |path: &Path| path.join(entry).is_file();
+    data_dir_with(exe, manual, packaged, sub, |path| {
+        path.join(entry).is_file()
+    })
+}
+
+fn data_dir_with(
+    exe: Option<&Path>,
+    manual: Option<&str>,
+    packaged: &Path,
+    sub: &str,
+    has_entry: impl Fn(&Path) -> bool,
+) -> Option<PathBuf> {
     // An empty override would resolve the entry against the working directory.
     manual
         .filter(|value| !value.is_empty() && has_entry(Path::new(value)))
@@ -161,6 +172,16 @@ mod tests {
         fs::remove_file(packaged.join(ENTRY))?;
         assert_eq!(resolve(None), Some(dev));
         Ok(())
+    }
+
+    #[test]
+    fn empty_data_overrides_cannot_select_the_working_directory() {
+        let resolved = ["ui", "shelf"].map(|sub| {
+            data_dir_with(None, Some(""), Path::new(sub), sub, |path| {
+                path == Path::new("")
+            })
+        });
+        assert_eq!(resolved, [None, None], "FLEA_UI and FLEA_SHELF");
     }
 
     #[test]
