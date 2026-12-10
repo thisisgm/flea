@@ -89,10 +89,12 @@ impl Stamp {
             return None;
         }
         let identity = identity(&path)?;
+        // SAFETY: Both flags are valid Linux inotify flags. The negative return value is checked below.
         let fd = unsafe { inotify_init1(IN_CLOEXEC | IN_NONBLOCK) };
         if fd < 0 {
             return None;
         }
+        // SAFETY: inotify_init1 returned this open fd (fd >= 0). OwnedFd takes sole ownership.
         let events = unsafe { OwnedFd::from_raw_fd(fd) };
         let path = CString::new(path.as_os_str().as_encoded_bytes()).ok()?;
         // Keep events queued, including overflow, so an unread change cannot race the pane's watch pump.
@@ -106,6 +108,8 @@ impl Stamp {
             | IN_MOVED_TO
             | IN_MOVE_SELF
             | IN_ONLYDIR;
+        // SAFETY: events owns the open inotify fd, and path is a live NUL-terminated C string for
+        // the duration of the call. The mask contains only Linux inotify bitflags.
         if unsafe { inotify_add_watch(events.as_raw_fd(), path.as_ptr(), mask) } < 0 {
             return None;
         }
@@ -128,12 +132,16 @@ impl Stamp {
     }
 
     fn fresh(&self, path: &Path) -> bool {
+        if identity(path) != Some(self.guard.identity) {
+            return false;
+        }
         let mut watch = PollFd {
             fd: self.guard.events.as_raw_fd(),
             events: POLLIN,
             revents: 0,
         };
-        identity(path) == Some(self.guard.identity) && unsafe { poll(&mut watch, 1, 0) } == 0
+        // SAFETY: &mut watch points to one initialized PollFd that poll may read and write (nfds = 1).
+        unsafe { poll(&mut watch, 1, 0) == 0 }
     }
 }
 

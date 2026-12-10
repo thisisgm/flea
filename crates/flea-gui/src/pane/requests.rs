@@ -3,6 +3,10 @@ use super::{swap::Own, Held, Pane};
 use flea::protocol::RowFacts;
 use std::rc::Rc;
 
+#[cfg(test)]
+#[path = "requests_tests.rs"]
+mod tests;
+
 pub const BUFFER: usize = 150;
 pub const MARGIN: usize = 25;
 
@@ -29,6 +33,20 @@ pub struct Requests {
 }
 
 impl Requests {
+    /// Hold the first reply until the viewport moves or its exclusive end leaves the held rows.
+    pub(crate) fn hold_initial_window(&mut self, held: &Held, first: usize, end: usize) -> bool {
+        let held_end = held.start.saturating_add(held.rows.len()).min(held.total);
+        if !held.indexed()
+            && self.initial_first == Some(first)
+            && first >= held.start
+            && end <= held_end
+        {
+            return true;
+        }
+        self.initial_first = None;
+        false
+    }
+
     pub fn wanted(&mut self, held: &Held, first: usize, visible: usize) -> Option<WindowRequest> {
         self.keep_sparse_span(held, first, visible);
         if self.outstanding.is_some() || held.total == 0 {
@@ -36,14 +54,9 @@ impl Requests {
         }
         let last = first.saturating_add(visible).min(held.total);
         let end = held.start.saturating_add(held.rows.len()).min(held.total);
-        if !held.indexed()
-            && self.initial_first == Some(first)
-            && first >= held.start
-            && last <= end
-        {
+        if self.hold_initial_window(held, first, last) {
             return None;
         }
-        self.initial_first = None;
         let drifted = held.indexed()
             || held.rows.is_empty()
             || first < held.start
