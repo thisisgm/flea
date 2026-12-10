@@ -52,7 +52,7 @@ impl MarkdownView {
     pub fn finish_prepare(&mut self, cx: &mut Context<Self>) {
         self.preparing = false;
         self.read_limit = MAX_BYTES;
-        if !self.doc.complete || self.doc.text.is_none() {
+        if !self.doc.complete || self.doc.text.is_none() || self.restyling {
             self.load(cx);
             return;
         }
@@ -65,7 +65,7 @@ impl MarkdownView {
                 *asked = (0, 0);
             }
         }
-        self.send_read(self.doc.text.clone());
+        self.send_parse(self.doc.text.clone(), None);
         cx.notify();
     }
 
@@ -73,6 +73,7 @@ impl MarkdownView {
         self.selection.clear();
         let seq = self.doc.seq + 1;
         self.confirming = false;
+        self.restyling = false;
         self.doc.reset(seq);
         self.counts.first = None;
         self.source.reset();
@@ -83,11 +84,11 @@ impl MarkdownView {
         }
         self.doc.status = Status::Loading;
         self.doc.loaded_at = self.now(cx);
-        self.send_read(None);
+        self.send_parse(None, None);
         cx.notify();
     }
 
-    fn send_read(&self, previous: Option<Arc<str>>) {
+    fn send_parse(&self, previous: Option<Arc<str>>, cached: Option<Arc<str>>) {
         let Some(path) = self.path.clone() else {
             return;
         };
@@ -101,18 +102,68 @@ impl MarkdownView {
             words: flea::ui_logic_doc_preview::markdown::Words {
                 remote: self.words.remote.to_string(),
             },
-            head: true,
+            head: cached.is_none(),
             max_bytes: self.read_limit,
             previous,
+            cached,
         };
         self.workers
             .load(self.doc.seq, path, parse, self.source.truncate);
+    }
+
+    pub(crate) fn restyle_inks(
+        &mut self,
+        theme: crate::palette::Theme,
+        muted: gpui::Hsla,
+        cx: &mut Context<Self>,
+    ) {
+        let palette = &mut self.palette;
+        let rebuild = palette.foreground != theme.foreground
+            || palette.figure_muted != theme.muted
+            || palette.accent_frame != theme.accent_frame;
+        palette.foreground = theme.foreground;
+        palette.bright = theme.foreground_bright;
+        palette.muted = muted;
+        palette.figure_muted = theme.muted;
+        palette.muted_frame = theme.muted_frame;
+        palette.accent_frame = theme.accent_frame;
+        palette.inks = theme.code_inks;
+
+        if rebuild && matches!(self.doc.status, Status::Loading | Status::Ready) {
+            self.doc.seq += 1;
+            self.doc.generation += 1;
+            self.hold_timer = None;
+            self.doc
+                .released
+                .extend(self.doc.art.drain().map(|(_, image)| image));
+            let assets = Arc::make_mut(&mut self.doc.assets);
+            assets.figures.clear();
+            assets.formulas.clear();
+            self.doc.figure_tickets.clear();
+            self.doc.formula_tickets.clear();
+            self.doc.formula_sources.clear();
+            self.doc.formula_boxes.clear();
+            self.doc.formulas_settled.clear();
+            // Pending file pictures have the old sequence and can be asked on the next layout.
+            self.doc
+                .pictures
+                .retain(|_, state| !matches!(state, PictureState::Asked));
+            let cached = self.doc.text.clone();
+            self.restyling = cached.is_some();
+            if self.confirming {
+                self.send_parse(cached, None);
+            } else {
+                self.send_parse(None, cached);
+            }
+        }
+        cx.notify();
     }
 
     pub(super) fn prepare_answer(&mut self, reply: &Reply) {
         if matches!(reply, Reply::Read { seq, .. } if self.confirming && *seq == self.doc.seq) {
             let seq = self.doc.seq;
             self.confirming = false;
+            self.restyling = false;
             self.doc.reset(seq);
             self.source.reset();
             self.tables.clear();
@@ -133,6 +184,10 @@ impl MarkdownView {
             .collect();
         for (i, geometry) in laid {
             self.note_pictures(i, &geometry);
+        }
+        if self.restyling {
+            self.send_parse(None, self.doc.text.clone());
+            return;
         }
         self.warm(cx);
     }

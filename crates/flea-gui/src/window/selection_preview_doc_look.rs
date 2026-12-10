@@ -60,7 +60,7 @@ impl SelectionPreview {
 }
 
 impl Doc {
-    fn restyle_inks(&self, theme: Theme, muted: Hsla, cx: &mut App) {
+    pub(crate) fn restyle_inks(&self, theme: Theme, muted: Hsla, cx: &mut App) {
         let table_inks = TablePalette {
             foreground: theme.foreground,
             bright: theme.foreground,
@@ -72,13 +72,7 @@ impl Doc {
                 cx.notify();
             }),
             Self::Markdown(view) => view.update(cx, |view, cx| {
-                view.palette.foreground = theme.foreground;
-                view.palette.bright = theme.foreground_bright;
-                view.palette.muted = muted;
-                view.palette.figure_muted = theme.muted;
-                view.palette.muted_frame = theme.muted_frame;
-                view.palette.inks = theme.code_inks;
-                cx.notify();
+                view.restyle_inks(theme, muted, cx);
             }),
             Self::Table(view) => view.update(cx, |view, cx| {
                 view.palette = table_inks;
