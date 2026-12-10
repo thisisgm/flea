@@ -353,7 +353,7 @@ fn u08_fix1_relocated_cursor_is_revealed_and_missing_or_ambiguous_identity_clear
 }
 
 #[gpui::test]
-fn sidebar_toolbar_button_toggles_in_autohide_and_docked_modes(cx: &mut TestAppContext) {
+fn sidebar_toolbar_button_shows_and_pins_only_while_autohide_is_on(cx: &mut TestAppContext) {
     let (shell, cx) = open(true, cx);
     let click_sidebar = |shell: &Entity<Shell>, cx: &mut VisualTestContext| {
         let centre = ipc(shell, "chromeButtonCentre", &["sidebar"], cx);
@@ -458,7 +458,7 @@ fn sidebar_toolbar_button_toggles_in_autohide_and_docked_modes(cx: &mut TestAppC
     );
     assert_eq!(s.get("inset").and_then(jsondoc::Json::as_f64), Some(0.));
 
-    // 2. Auto-hide OFF: button toggles docked shown <-> hidden.
+    // 2. Auto-hide OFF: the toolbar stays as it was, with no sidebar button.
     shell.update(cx, |shell, cx| {
         shell.rail_state(
             &jsondoc::parse(r#"{"places":{"autoHide":false,"rail":"shown","sidebarWidth":256}}"#)
@@ -467,19 +467,13 @@ fn sidebar_toolbar_button_toggles_in_autohide_and_docked_modes(cx: &mut TestAppC
         )
     });
     frame(cx);
-    let s = jsondoc::parse(&ipc(&shell, "railState", &[], cx).stdout).unwrap();
     assert_eq!(
-        s.get("hidden").and_then(jsondoc::Json::as_bool),
-        Some(false)
+        ipc(&shell, "chromeButtonCentre", &["sidebar"], cx)
+            .stdout
+            .trim(),
+        "",
+        "the sidebar button only shows while Auto-hide is on"
     );
-    assert_eq!(s.get("inset").and_then(jsondoc::Json::as_f64), Some(256.));
-
-    click_sidebar(&shell, cx);
-    let s = jsondoc::parse(&ipc(&shell, "railState", &[], cx).stdout).unwrap();
-    assert_eq!(s.get("hidden").and_then(jsondoc::Json::as_bool), Some(true));
-    assert_eq!(s.get("inset").and_then(jsondoc::Json::as_f64), Some(0.));
-
-    click_sidebar(&shell, cx);
     let s = jsondoc::parse(&ipc(&shell, "railState", &[], cx).stdout).unwrap();
     assert_eq!(
         s.get("hidden").and_then(jsondoc::Json::as_bool),

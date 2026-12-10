@@ -247,12 +247,12 @@ fn f11_rail_squares_and_chrome_dividers_under_the_card_are_not_painted(cx: &mut 
     assert_eq!(
         [closed, at_900, at_700, closed_again],
         [
-            (true, true, 3),
-            // At 900px the card starts at x 70: it covers the trailing dot and the middle divider, and misses the tag square and leading/trailing dividers.
-            (true, false, 2),
+            (true, true, 2),
+            // At 900px the card starts at x 70: it covers the trailing dot and the first divider, and misses the tag square.
+            (true, false, 1),
             // At 700px the card starts at x 8, so it covers both rail marks and every divider.
             (false, false, 0),
-            (true, true, 3),
+            (true, true, 2),
         ],
         "closed, open at 900px, open at 700px, closed again"
     );

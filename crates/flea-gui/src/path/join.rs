@@ -57,7 +57,9 @@ impl Shell {
         };
         let inputs = Inputs {
             view: self.view,
-            sidebar: self.rail_mode() == crate::rail::Mode::Docked,
+            sidebar: self
+                .rail_auto_hide()
+                .then(|| self.rail_mode() == crate::rail::Mode::Docked),
             // Back and Up close Recent onto the folder it opened over, so both stand at full ink there, as v0.3.12 draws them.
             back: !host.nav.history.back.is_empty() || host.recent.on,
             up: host.nav.can_go_up(&host.pane) || host.recent.on,

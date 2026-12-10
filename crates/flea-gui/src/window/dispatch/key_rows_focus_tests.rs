@@ -38,13 +38,14 @@ fn live_chrome_controls(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> Ve
         let shell = shell.read(cx);
         let view = shell.chrome.view.as_ref().unwrap().read(cx);
         let frame = view.frame.borrow();
-        crate::path::chrome::ORDER
-            .into_iter()
-            .filter(|&index| {
-                let control = frame.controls[index];
-                control.visible && control.enabled
-            })
-            .collect()
+        let live: Vec<usize> = frame
+            .controls
+            .iter()
+            .enumerate()
+            .filter(|(_, control)| control.visible && control.enabled)
+            .map(|(index, _)| index)
+            .collect();
+        live
     })
 }
 

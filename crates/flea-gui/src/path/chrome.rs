@@ -158,7 +158,8 @@ pub struct Frame {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Inputs {
     pub view: View,
-    pub sidebar: bool,
+    /// The sidebar toggle only shows while Auto-hide is on: `Some(docked)`, else `None`.
+    pub sidebar: Option<bool>,
     pub back: bool,
     pub up: bool,
     pub filter: bool,
@@ -281,15 +282,18 @@ impl Render for ChromeView {
                             .items_center()
                             .gap(px(sizes.gap))
                             .flex_none()
-                            .child(self.button(
-                                sizes,
-                                SIDEBAR,
-                                true,
-                                resting_ink(true, self.inputs.sidebar, &palette),
-                                palette.foreground,
-                                cx,
-                            ))
-                            .child(divider(hair, sizes.mark, cover))
+                            .when_some(self.inputs.sidebar, |leading, docked| {
+                                leading
+                                    .child(self.button(
+                                        sizes,
+                                        SIDEBAR,
+                                        true,
+                                        resting_ink(true, docked, &palette),
+                                        palette.foreground,
+                                        cx,
+                                    ))
+                                    .child(divider(hair, sizes.mark, cover))
+                            })
                             .child(self.button(
                                 sizes,
                                 0,

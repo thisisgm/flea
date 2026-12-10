@@ -16,6 +16,17 @@ impl Shell {
         self.geometry_for(self.view, window)
     }
 
+    /// Auto-hide is on: the rail overlays the panes, so the toolbar offers to dock it.
+    pub(crate) fn rail_auto_hide(&self) -> bool {
+        let places = self
+            .launch
+            .settings
+            .data
+            .get("places")
+            .unwrap_or(&flea::jsondoc::Json::Null);
+        crate::rail::Mode::from_places(places) == crate::rail::Mode::Overlay
+    }
+
     pub(crate) fn rail_mode(&self) -> crate::rail::Mode {
         let places = self
             .launch
