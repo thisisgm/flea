@@ -28,7 +28,7 @@ useradd -m "$user"
 stub=$(mktemp -d)
 printf '#!/bin/sh\nexit 0\n' > "$stub/hyprctl"
 chmod 755 "$stub" "$stub/hyprctl"
-as_user() { runuser -u "$user" -- env -i HOME="$home" PATH="$stub:/usr/bin" XDG_CURRENT_DESKTOP="$desktop" XDG_DATA_DIRS="$data_dirs" "$@"; }
+as_user() { runuser -u "$user" -- env -i HOME="$home" PATH="$stub:/usr/bin" XDG_CURRENT_DESKTOP="$desktop" XDG_DATA_DIRS="$data_dirs" OMARCHY_PATH="${omarchy_path:-}" "$@"; }
 write_user() { as_user tee "$1" >/dev/null; }
 as_user mkdir -p "$home/.config/hypr" "$home/.local/share/applications"
 # A binding of the user's own, which the claim must add beside and the release must leave.
@@ -55,7 +55,7 @@ chooser_route() {
 # The reader's own adversarial cases, since a claim alone writes one line: a user's later line wins, and another group's is not a route.
 route_probe=$(mktemp) || fail "mktemp could not make the route reader's probe file"
 # The script's one EXIT trap, so nothing it makes outlives it; add to it rather than setting another.
-trap 'rm -f -- "$route_probe" "$stub/hyprctl" "$stub/omarchy-dock"; rmdir -- "$stub"' EXIT
+trap 'rm -f -- "$route_probe" "$stub/hyprctl" "$stub/omarchy-dock" "$stub/omarchy-theme-set-icons"; rmdir -- "$stub"' EXIT
 # Written in the script's own shell, so a failed write stops the check here rather than inside a $(...).
 seed_probe() { printf '%b' "$1" > "$route_probe" || fail "could not write the route reader's probe file $route_probe"; }
 seed_probe '[other]\norg.freedesktop.impl.portal.FileChooser=flea\n[preferred]\norg.freedesktop.impl.portal.FileChooser=flea;gtk\norg.freedesktop.impl.portal.FileChooser=gtk\n'
@@ -133,17 +133,35 @@ else
 fi
 DOCK
 chmod 755 "$stub/omarchy-dock"
+cat > "$stub/omarchy-theme-set-icons" <<'ICONS'
+#!/bin/sh
+set -eu
+printf 'run\n' >> "$HOME/icon-runs"
+ICONS
+chmod 755 "$stub/omarchy-theme-set-icons"
+omarchy_path=$home/omarchy-root
+as_user mkdir -p "$omarchy_path/icons/papercraft" "$omarchy_path/icons/arcade"
+icon_record=$home/.local/state/flea/default-icons.txt
 dock_pins=$(printf '%s\n' folio omarchy-browser omarchy-terminal omarchy-agent omacalc omawrite cliamp 'Game Vibes')
 dock_record=$home/.local/state/flea/default-dock.txt
 printf '%s\n' "$dock_pins" | write_user "$home/dock-pins"
 claim "Omarchy 4.6 Folio"
 [ "$(as_user omarchy-dock pinned)" = "${dock_pins/#folio/com.thisisgm.flea}" ] || fail "claim did not replace the Omarchy 4.6 dock pin in place"
 [ "$(tail -n 1 "$dock_record")" = folio ] || fail "claim did not record the replaced dock pin"
+[ -f "$home/.config/omarchy/icons/papercraft/com.thisisgm.flea.svg.tpl" ] || fail "claim did not install papercraft icon template"
+[ -f "$home/.config/omarchy/icons/papercraft/com.thisisgm.flea-logo.svg.tpl" ] || fail "claim did not install papercraft logo template"
+[ -f "$home/.config/omarchy/icons/arcade/com.thisisgm.flea.svg.tpl" ] || fail "claim did not install arcade icon template"
+[ -f "$home/.config/omarchy/icons/arcade/com.thisisgm.flea-logo.svg.tpl" ] || fail "claim did not install arcade logo template"
+[ -f "$icon_record" ] || fail "claim did not write the Omarchy 4.6 icon undo record"
+[ "$(wc -l < "$home/icon-runs")" -eq 1 ] || fail "claim did not invoke omarchy-theme-set-icons"
 seed_probe '[preferred]\ndefault=hyprland;gtk\n# flea replaced: org.freedesktop.impl.portal.FileChooser=folio;gtk\norg.freedesktop.impl.portal.FileChooser=flea;gtk\norg.freedesktop.impl.portal.Secret=gnome-keyring\n'
 cmp -s "$route_probe" "$portals" || fail "claim did not preserve the other Omarchy 4.6 portal routes in $portals"
 release "Omarchy 4.6 Folio"
 [ "$(as_user omarchy-dock pinned)" = "$dock_pins" ] || fail "off did not restore the Omarchy 4.6 dock pins in order"
 [ ! -e "$dock_record" ] || fail "off left the Omarchy 4.6 dock pin record"
+[ ! -e "$home/.config/omarchy/icons" ] || fail "off left Flea's Omarchy 4.6 icon overlay templates"
+[ ! -e "$icon_record" ] || fail "off left the Omarchy 4.6 icon undo record"
+[ "$(wc -l < "$home/icon-runs")" -eq 2 ] || fail "off did not invoke omarchy-theme-set-icons"
 [ "$(as_user xdg-mime query default inode/directory)" = folio.desktop ] || fail "off did not restore Folio as the directory default"
 seed_probe "$folio_portals"
 cmp -s "$route_probe" "$portals" || fail "off did not restore $portals byte for byte"

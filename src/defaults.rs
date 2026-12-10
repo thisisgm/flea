@@ -11,6 +11,8 @@ use std::process::{Command, Stdio};
 mod bus;
 #[path = "omarchydock.rs"]
 mod omarchydock;
+#[path = "omarchyicons.rs"]
+mod omarchyicons;
 
 const MIMEAPPS_MAX: u64 = 1024 * 1024;
 
@@ -59,12 +61,7 @@ fn claim_from(entry: Option<PathBuf>) -> i32 {
     }
     report(
         claim_mime(),
-        [
-            claim_service(),
-            hyprkeys::claim(),
-            udiskierule::claim(),
-            omarchydock::claim(),
-        ],
+        [claim_service(), hyprkeys::claim(), udiskierule::claim(), omarchydock::claim(), omarchyicons::claim()],
     )
 }
 
@@ -72,17 +69,12 @@ fn claim_from(entry: Option<PathBuf>) -> i32 {
 pub fn release() -> i32 {
     report(
         release_mime(),
-        [
-            release_service(),
-            hyprkeys::release(),
-            udiskierule::release(),
-            omarchydock::release(),
-        ],
+        [release_service(), hyprkeys::release(), udiskierule::release(), omarchydock::release(), omarchyicons::release()],
     )
 }
 
 // Each half stands on its own, so a failure in one still leaves the others' lines on screen.
-fn report(mime: Result<String, Refusal>, rest: [Result<String, String>; 4]) -> i32 {
+fn report(mime: Result<String, Refusal>, rest: [Result<String, String>; 5]) -> i32 {
     let mut status = 0;
     for half in std::iter::once(mime).chain(rest.map(|r| r.map_err(Refusal::from))) {
         match half {

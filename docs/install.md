@@ -109,6 +109,7 @@ package that builds is a package whose suites passed. **The last commit is the s
 | `/usr/share/dbus-1/services/org.freedesktop.impl.portal.desktop.flea.service` | D-Bus activation for `flea-portal` |
 | `/usr/share/applications/com.thisisgm.flea.desktop` | desktop entry |
 | `/usr/share/icons/hicolor/scalable/apps/com.thisisgm.flea.svg` | application icon |
+| `/usr/share/icons/hicolor/scalable/apps/com.thisisgm.flea-logo.svg` | titlebar logo icon |
 | `/usr/share/flea/i18n/<code>/flea.json` | translation catalogs read by `src/i18n/mod.rs` |
 | `/usr/share/flea/shelf/` | Omarchy bar shelf plugin assets copied when the shelf is enabled |
 | `/usr/share/flea/ui/vendor/` | live QuickJS Markdown math and Mermaid figure bundles and their license notices |
@@ -170,7 +171,8 @@ Omarchy's `default` verbs take a program name and here the program is Flea. The 
 `~/.config/hypr/bindings.lua`, `~/.config/udiskie/config.yml` and
 `~/.config/xdg-desktop-portal/hyprland-portals.conf` on Omarchy 4.6 (otherwise `portals.conf`
 when there is no desktop-specific file). On Omarchy 4.6, Flea uses `omarchy-dock` to swap the file
-manager pin and saves an undo record under `$XDG_STATE_HOME/flea/`.
+manager pin, writes themeable icon overlay templates under `~/.config/omarchy/icons/` and refreshes
+them with `omarchy-theme-set-icons`, and saves undo records under `$XDG_STATE_HOME/flea/`.
 
 1. **The `inode/directory` handler.** `xdg-mime default com.thisisgm.flea.desktop inode/directory`,
    the stock tool, which writes one line to `~/.config/mimeapps.list`. The line printed names the
@@ -274,7 +276,14 @@ manager pin and saves an undo record under `$XDG_STATE_HOME/flea/`.
    manager is pinned. The undo record is `$XDG_STATE_HOME/flea/default-dock.txt`, using
    `~/.local/state` when `XDG_STATE_HOME` is unset.
 
-6. **The file chooser.** Everything `flea --picker` does, described in the next section. Older
+6. **Omarchy themeable icons.** For each built-in set present under `$OMARCHY_PATH/icons/`
+   (`papercraft` and `arcade`), Flea installs `com.thisisgm.flea.svg.tpl` (dock and launcher) and
+   `com.thisisgm.flea-logo.svg.tpl` (floating titlebar, named by `X-Omarchy-Titlebar-Icon`) under
+   `~/.config/omarchy/icons/<set>/` and runs `omarchy-theme-set-icons`. Existing user-customized
+   templates are left untouched. The undo record is `$XDG_STATE_HOME/flea/default-icons.txt`.
+   This step skips if `omarchy-theme-set-icons` or the built-in icon sets are unavailable.
+
+7. **The file chooser.** Everything `flea --picker` does, described in the next section. Older
    installs without chooser routing are finished by this one command.
 
    This step skips if the installed package lacks `flea.portal`. The command reports that no file
@@ -291,7 +300,7 @@ also restarts xdg-desktop-portal, as described under the file chooser below.
 
 Settings > About has the same switch, "Make Flea the default", directly under the File manager row.
 Ticking it runs `flea --default` and unticking it runs `flea --default off`. The commands cover the
-same six steps described here. After either one goes through, the switch also runs
+same seven steps described here. After either one goes through, the switch also runs
 `systemctl --user try-restart xdg-desktop-portal.service`, so file dialogs follow at once instead of
 at the next login; `try-restart` leaves a portal that is not running alone. If that restart fails
 the switch still stands, and the line under it says "File dialogs follow after xdg-desktop-portal
@@ -301,7 +310,7 @@ on when `xdg-mime query default inode/directory` answers `com.thisisgm.flea.desk
 answer is read again after every run, so the switch shows what the desktop will do rather than what
 was clicked. The line under it says what happened: that
 folders, Show in folder and file dialogs open Flea; that file dialogs were left out because the
-package's portal files are missing (step 6's skip); or the first line flea printed when a step failed.
+package's portal files are missing (step 7's skip); or the first line flea printed when a step failed.
 On a build with no Flea desktop entry installed the switch is grayed and asks you to install a
 package first, which is step 1's refusal said before you press it. It stores nothing in Flea's
 settings.
@@ -328,6 +337,11 @@ command. If you had pinned another handler in
 If Flea swapped a dock pin, undo restores the recorded app in Flea's current slot and removes
 the record. If you already pinned that app elsewhere, undo removes Flea and keeps the app where
 you put it. If you already unpinned Flea, undo clears the record and keeps your current dock.
+
+If Flea installed Omarchy icon templates, undo removes only the templates whose contents still match
+the SHA-256 hashes recorded in `$XDG_STATE_HOME/flea/default-icons.txt`, prunes empty overlay
+folders, removes the record, and runs `omarchy-theme-set-icons` so Omarchy falls back to the
+packaged static icons. User-edited templates are left untouched.
 
 ### What `pacman -Rns flea` leaves behind
 
@@ -357,6 +371,10 @@ the next section:
 
 - The dock pin and `$XDG_STATE_HOME/flea/default-dock.txt`, if Flea swapped a pin. Run
   `flea --default off` before removing the package to restore the previous app.
+
+- The Omarchy icon templates under `~/.config/omarchy/icons/` and
+  `$XDG_STATE_HOME/flea/default-icons.txt`, if Flea installed them. Run `flea --default off` before
+  removing the package so Omarchy drops the rendered icons cleanly.
 
 The clean order is `flea --default off` before `sudo pacman -Rns flea`, after which there is nothing
 to do by hand. `flea --default off` leaves `~/.config/mimeapps.list` in place even when it was the

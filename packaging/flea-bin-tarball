@@ -66,6 +66,7 @@ install -Dm644 "$repo/packaging/flea.portal" \
   "$repo/packaging/com.thisisgm.flea.FileManager1.service" \
   "$repo/packaging/com.thisisgm.flea.desktop" \
   "$repo/packaging/com.thisisgm.flea.svg" \
+  "$repo/packaging/com.thisisgm.flea-logo.svg" \
   "$repo/packaging/flea.hook" -t "$root/packaging"
 install -Dm644 "$repo/ui/qmldir" "$repo"/ui/*.qml "$repo"/ui/*.js -t "$root/ui"
 install -Dm644 "$repo"/ui/js/*.js "$repo"/ui/js/*.mjs -t "$root/ui/js"

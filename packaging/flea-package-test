@@ -58,12 +58,14 @@ else
 fi
 
 echo "== the icon, at the sizes a launcher asks for"
-for size in 16 32 48 128 256; do
-  if rsvg-convert -w "$size" -h "$size" -o "$work/icon-$size.png" "$here/com.thisisgm.flea.svg" 2>/dev/null; then
-    pass "renders at ${size}px"
-  else
-    fail "does not render at ${size}px"
-  fi
+for icon in com.thisisgm.flea.svg com.thisisgm.flea-logo.svg; do
+  for size in 16 32 48 128 256; do
+    if rsvg-convert -w "$size" -h "$size" -o "$work/$icon-$size.png" "$here/$icon" 2>/dev/null; then
+      pass "$icon renders at ${size}px"
+    else
+      fail "$icon does not render at ${size}px"
+    fi
+  done
 done
 
 echo "== the package"
@@ -168,6 +170,7 @@ else
            usr/share/flea/ui/boot/Commons usr/share/flea/ui/boot/Ui \
            usr/share/applications/com.thisisgm.flea.desktop \
            usr/share/icons/hicolor/scalable/apps/com.thisisgm.flea.svg \
+           usr/share/icons/hicolor/scalable/apps/com.thisisgm.flea-logo.svg \
            "usr/share/licenses/$package_name/LICENSE" "usr/share/licenses/$package_name/THIRD-PARTY-LICENSES.txt"; do
     if [ -e "$fakeroot/$p" ] || [ -L "$fakeroot/$p" ]; then pass "installed $p"; else fail "missing $p"; fi
   done
