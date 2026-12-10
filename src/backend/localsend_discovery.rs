@@ -186,6 +186,7 @@ pub(super) fn request(id: usize, reply: Sender<OpMsg>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::backend::localsend::ephemeral;
     use crate::backend::testdir::TestDir;
     use crate::json::{field_str, field_usize};
     use std::sync::mpsc;
@@ -197,9 +198,15 @@ mod tests {
             "localsend-cli",
             r#"#!/bin/sh
 log="$0.calls"
+first=no
+[ -s "$log" ] || first=yes
 if [ "$1" = --port ]; then port="$2"; else port="$LOCALSEND_PORT"; fi
 printf '%s\n' "$port" >> "$log"
-if [ "$(wc -l < "$log")" = 1 ]; then
+if [ "$first" = yes ]; then
+    if [ "$1" = --port ]; then
+        printf '%s\n' 'Error: Destination alias was not discovered' >&2
+        exit 1
+    fi
     [ "$1" = send ] || exit 5
     printf '%s\n' 'Error: Address in use (os error 98)' >&2
     exit 1
@@ -209,26 +216,35 @@ printf '%s\n' 'D Device (192.0.2.7)'
 exit 1
 "#,
         );
-        // The stand-in reports the bind race without opening a socket.
-        let result = discover_from(
-            cli.to_str().unwrap(),
-            DEFAULT_PORT,
-            DEFAULT_PORT,
-            &HashSet::new(),
-            LIMIT,
-        )
-        .unwrap();
-        let log = std::fs::read_to_string(dir.join("localsend-cli.calls")).unwrap();
-        let ports: Vec<_> = log
-            .lines()
-            .map(|port| port.parse::<u16>().unwrap())
-            .collect();
-        assert_eq!(ports.len(), 2);
-        assert_eq!(ports[0], DEFAULT_PORT);
-        assert!(port_held("Address already in use (os error 98)"));
-        assert_ne!(ports[1], 0);
-        assert_ne!(ports[1], DEFAULT_PORT);
-        assert_eq!(result.devices.len(), 1);
+        let calls = dir.join("localsend-cli.calls");
+        for _ in 0..8 {
+            std::fs::write(&calls, "").unwrap();
+            let default_port = ephemeral(DEFAULT_PORT).unwrap();
+            let result =
+                discover(cli.to_str().unwrap(), default_port, &HashSet::new(), LIMIT).unwrap();
+            let log = std::fs::read_to_string(&calls).unwrap();
+            let ports: Vec<_> = log
+                .lines()
+                .map(|port| port.parse::<u16>().unwrap())
+                .collect();
+            // An unrelated socket can claim the port before discovery probes it.
+            if matches!(ports.as_slice(), [port] if *port != 0 && *port != default_port)
+                && result.code == APP_OPEN
+            {
+                continue;
+            }
+            assert_eq!(ports.len(), 2, "{result:?}, launches: {ports:?}");
+            assert_eq!(ports[0], default_port);
+            assert!(port_held("Address already in use (os error 98)"));
+            assert_ne!(ports[1], 0);
+            assert_ne!(ports[1], default_port);
+            assert_eq!(
+                result.devices,
+                [("192.0.2.7".parse().unwrap(), "Device".into())]
+            );
+            return;
+        }
+        panic!("discovery started on an alternate port for all eight default ports");
     }
 
     #[test]

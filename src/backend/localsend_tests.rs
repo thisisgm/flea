@@ -32,16 +32,16 @@ exec sleep 20
     let held = TcpListener::bind(("0.0.0.0", 0)).unwrap();
     let test_default_port = held.local_addr().unwrap().port();
     let local = ["192.0.2.10".parse().unwrap(), "fe80::42".parse().unwrap()].into();
-    let discover = |program: &std::path::Path| {
+    let discover = |program: &std::path::Path, default_port| {
         discovery::discover(
             program.to_str().unwrap(),
-            test_default_port,
+            default_port,
             &local,
             Duration::from_secs(4),
         )
         .unwrap()
     };
-    let devices = discover(&cli);
+    let devices = discover(&cli, test_default_port);
     assert_eq!(devices.code, "");
     assert_eq!(
         devices.devices,
@@ -58,7 +58,7 @@ printf '%s\n' 'Error: Destination alias was not discovered' >&2
 exit 1
 ",
     );
-    let app_open = discover(&only_self);
+    let app_open = discover(&only_self, test_default_port);
     assert_eq!(app_open.code, "appOpen");
     assert!(app_open.devices.is_empty());
     let broken = dir.script(
@@ -69,7 +69,7 @@ printf '%s\n' 'error: unexpected argument --to' >&2
 exit 2
 ",
     );
-    let old = discover(&broken);
+    let old = discover(&broken, test_default_port);
     assert_eq!(old.code, "failed");
     assert!(old.reason.contains("unexpected argument"));
     assert_eq!(
@@ -77,15 +77,22 @@ exit 2
         "called\n"
     );
 
-    let empty = discovery::discover_from(
-        only_self.to_str().unwrap(),
-        test_default_port,
-        test_default_port,
-        &local,
-        Duration::from_secs(4),
-    )
-    .unwrap();
-    assert_eq!(empty.code, "noPeers");
+    drop(held);
+    for attempt in 0..8 {
+        let default_port = if attempt == 0 {
+            test_default_port
+        } else {
+            ephemeral(DEFAULT_PORT).unwrap()
+        };
+        let empty = discover(&only_self, default_port);
+        // With this stub, appOpen means discovery had to use an alternate port.
+        if empty.code != "appOpen" {
+            assert_eq!(empty.code, "noPeers", "{empty:?}");
+            assert!(empty.devices.is_empty());
+            return;
+        }
+    }
+    panic!("discovery did not recover on any of eight released ports");
 }
 
 #[test]
