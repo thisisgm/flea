@@ -1,6 +1,8 @@
 use super::*;
 use crate::backend::testdir::TestDir;
 use crate::mount_table;
+use crate::trash_monitor::{Next, Watch};
+use std::cell::Cell;
 use std::os::unix::fs::{symlink, PermissionsExt};
 
 const _: () = {
@@ -116,8 +118,7 @@ fn unsafe_trashable_mounts_require_gio_without_opening_them() {
         let mounts = Mounts::new(&body);
         assert!(!mounts.safe(Path::new(point)), "{kind} is not safe");
         assert!(mounts.needs_gio(), "{kind} requires GIO handover");
-        let error = Watches::new().unwrap().scan(&home, &body).err().unwrap();
-        assert_eq!(error.kind(), io::ErrorKind::Unsupported);
+        assert_eq!(scan_error(&home, &body).kind(), io::ErrorKind::Unsupported);
     }
 
     let mut nested = base.clone();
@@ -160,33 +161,28 @@ fn symlinked_home_trash_chain_errors_for_gio_fallback() {
     let home_link = fixture.join("link-trash/Trash");
     fs::create_dir_all(home_link.parent().unwrap()).unwrap();
     symlink(&target, &home_link).unwrap();
-    let error = Watches::new()
-        .unwrap()
-        .scan(&home_link, &body)
-        .err()
-        .unwrap();
+    let error = scan_error(&home_link, &body);
     assert_eq!(error.raw_os_error(), Some(fd::ELOOP));
 
     let files_link_home = fixture.join("link-files/Trash");
     fs::create_dir_all(&files_link_home).unwrap();
     symlink(target.join("files"), files_link_home.join("files")).unwrap();
-    let error = Watches::new()
-        .unwrap()
-        .scan(&files_link_home, &body)
-        .err()
-        .unwrap();
+    let error = scan_error(&files_link_home, &body);
     assert_eq!(error.raw_os_error(), Some(fd::ELOOP));
 
     let info_link_home = fixture.join("link-info/Trash");
     fs::create_dir_all(info_link_home.join("files")).unwrap();
     fs::create_dir_all(target.join("info")).unwrap();
     symlink(target.join("info"), info_link_home.join("info")).unwrap();
-    let error = Watches::new()
-        .unwrap()
-        .scan(&info_link_home, &body)
-        .err()
-        .unwrap();
+    let error = scan_error(&info_link_home, &body);
     assert_eq!(error.raw_os_error(), Some(fd::ELOOP));
+}
+
+fn scan_error(home: &Path, body: &str) -> io::Error {
+    match Watches::new().unwrap().scan(home, body, &|| false) {
+        Err(ScanError::Io(error)) => error,
+        _ => panic!("expected a Trash scan I/O error"),
+    }
 }
 
 #[test]
@@ -197,8 +193,8 @@ fn duplicate_files_directories_deduplicate_by_device_and_inode() {
     let dir = fd::directory(None, root.as_os_str(), true).unwrap();
     let mut watches = Watches::new().unwrap();
     let mut contents = Contents::default();
-    watches.trash(&dir, None, &mut contents).unwrap();
-    watches.trash(&dir, None, &mut contents).unwrap();
+    watches.trash(&dir, None, &mut contents, &|| false).unwrap();
+    watches.trash(&dir, None, &mut contents, &|| false).unwrap();
     assert_eq!(contents.items.values().sum::<u64>(), 1);
 }
 
@@ -208,7 +204,75 @@ fn item(root: &Path, name: &str) {
 }
 
 fn count(home: &Path, body: &str) -> u64 {
-    Watches::new().unwrap().scan(home, body).unwrap().count()
+    Watches::new()
+        .unwrap()
+        .scan(home, body, &|| false)
+        .unwrap()
+        .count()
+}
+
+#[test]
+fn counting_stops_before_fetching_the_next_entry() {
+    let fixture = TestDir::new("trash-monitor-cancel-entries");
+    item(fixture.path(), "one");
+    item(fixture.path(), "two");
+    let stopped = Cell::new(false);
+    let entries = fs::read_dir(fixture.join("files")).unwrap().inspect(|_| {
+        assert!(
+            !stopped.replace(true),
+            "read another entry after cancellation"
+        );
+    });
+    assert!(matches!(
+        count_entries(entries, &|| stopped.get()),
+        Err(ScanError::Stopped)
+    ));
+}
+
+#[test]
+fn stopping_in_a_secondary_volume_abandons_the_scan() {
+    let fixture = TestDir::new("trash-monitor-cancel-volumes");
+    let home = fixture.join("data/Trash");
+    item(&home, "home");
+    let mut body = host_mount_body(&fixture);
+    let probes = Cell::new(0);
+    Watches::new()
+        .unwrap()
+        .scan(&home, &body, &|| {
+            probes.set(probes.get() + 1);
+            false
+        })
+        .unwrap();
+    // The home-only scan's final probe becomes the first volume's entry probe.
+    let first_volume = probes.get();
+    let uid = crate::ipc::endpoint::uid();
+    for name in ["volume-a", "volume-b"] {
+        let top = fixture.join(name);
+        let trash = top.join(format!(".Trash-{uid}"));
+        item(&trash, "one");
+        item(&trash, "two");
+        body.push_str(&mount(&top, "8:2", "/", "ext4"));
+    }
+    let mounts = fixture.file("mountinfo", &body);
+    let mut input = File::open(&mounts).unwrap();
+    let (mut watch, stop, count) = Watch::open(home.clone(), File::open(mounts).unwrap()).unwrap();
+    assert_eq!(count, 5);
+
+    probes.set(0);
+    let scan = Watch::scan(&home, &mut input, &|| {
+        assert!(
+            !stop.is_stopped(),
+            "scanned another path after cancellation"
+        );
+        probes.set(probes.get() + 1);
+        // The outer scan adds one probe. Stop before the first volume's second entry.
+        if probes.get() == first_volume + 6 {
+            stop.wake();
+        }
+        stop.is_stopped()
+    });
+    assert!(matches!(scan, Err(ScanError::Stopped)));
+    assert_eq!(watch.next_count().unwrap(), Next::Stopped);
 }
 
 #[test]
@@ -275,7 +339,7 @@ fn topdir_trash_checks_sticky_bit_ownership_and_links_and_counts_both_layouts() 
     let foreign = top.join(format!(".Trash-{}", uid.wrapping_add(1)));
     item(&foreign, "private");
     watched
-        .topdir(&top, uid.wrapping_add(1), &mut items)
+        .topdir(&top, uid.wrapping_add(1), &mut items, &|| false)
         .unwrap();
     assert!(items.items.is_empty());
 

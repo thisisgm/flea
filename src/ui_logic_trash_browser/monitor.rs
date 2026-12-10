@@ -1,7 +1,5 @@
 //! TrashMonitor.qml: GIO's shared Trash count, re-read after a settle once its watch reports a change.
 
-pub mod native;
-
 /// A burst of monitor lines settles this long before one count read.
 pub const SETTLE_MS: u64 = 120;
 /// A count read that has not finished by now is abandoned as failed.

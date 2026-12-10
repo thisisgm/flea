@@ -1,4 +1,4 @@
-use super::fd;
+use super::{check_stopped, fd, ScanError};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::ffi::{OsStr, OsString};
 use std::fs::{self, File};
@@ -104,13 +104,15 @@ impl Watches {
         dir: &File,
         home: Option<(&Path, &Mounts)>,
         contents: &mut Contents,
-    ) -> io::Result<()> {
+        stopped: &impl Fn() -> bool,
+    ) -> Result<(), ScanError> {
         let symlink = if home.is_some() {
             Symlink::Error
         } else {
             Symlink::Skip
         };
         for (index, name) in ["files", "info"].into_iter().enumerate() {
+            check_stopped(stopped)?;
             let cross_mount = match home {
                 Some((path, mounts)) => mounts.cross_mount(&path.join(name))?,
                 None => false,
@@ -128,8 +130,8 @@ impl Watches {
                     contents.home[index + 1] = Some(key);
                 }
                 if index == 0 {
-                    let count = fs::read_dir(fd::dir_path(&leaf))?
-                        .try_fold(0, |n, entry| entry.map(|_| n + 1))?;
+                    check_stopped(stopped)?;
+                    let count = count_entries(fs::read_dir(fd::dir_path(&leaf))?, stopped)?;
                     if count != 0 {
                         contents.items.insert(key, count);
                     }
@@ -138,15 +140,23 @@ impl Watches {
         }
         Ok(())
     }
-    fn home(&mut self, home: &Path, mounts: &Mounts, contents: &mut Contents) -> io::Result<()> {
+    fn home(
+        &mut self,
+        home: &Path,
+        mounts: &Mounts,
+        contents: &mut Contents,
+        stopped: &impl Fn() -> bool,
+    ) -> Result<(), ScanError> {
         let mut path = PathBuf::from("/");
         let mut dir = fd::directory(None, path.as_os_str(), true)?;
         for part in home.components().skip(1) {
+            check_stopped(stopped)?;
             let Component::Normal(name) = part else {
                 return Err(io::Error::new(
                     io::ErrorKind::InvalidInput,
                     "invalid home Trash component",
-                ));
+                )
+                .into());
             };
             path.push(name);
             let cross_mount = mounts.cross_mount(&path)?;
@@ -161,15 +171,21 @@ impl Watches {
             match fd::directory(Some(&dir), name, cross_mount) {
                 Ok(child) => dir = child,
                 Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
-                Err(error) => return Err(error),
+                Err(error) => return Err(error.into()),
             }
         }
         let meta = dir.metadata()?;
         contents.home[0] = Some((meta.dev(), meta.ino()));
-        self.trash(&dir, Some((home, mounts)), contents)
+        self.trash(&dir, Some((home, mounts)), contents, stopped)
     }
 
-    fn topdir(&mut self, top: &Path, uid: u32, contents: &mut Contents) -> io::Result<()> {
+    fn topdir(
+        &mut self,
+        top: &Path,
+        uid: u32,
+        contents: &mut Contents,
+        stopped: &impl Fn() -> bool,
+    ) -> Result<(), ScanError> {
         let volume = fd::directory(None, top.as_os_str(), true)?;
         let name = uid.to_string();
         let shared = self
@@ -182,6 +198,7 @@ impl Watches {
                     .ok()
                     .flatten()
             });
+        check_stopped(stopped)?;
         let name = format!(".Trash-{uid}");
         let own = self
             .child(&volume, OsStr::new(&name), false, Symlink::Skip)
@@ -189,12 +206,18 @@ impl Watches {
             .flatten()
             .filter(|dir| dir.metadata().is_ok_and(|meta| owned(&meta, uid)));
         for dir in [shared, own].into_iter().flatten() {
-            let _ = self.trash(&dir, None, contents);
+            skip_unavailable(self.trash(&dir, None, contents, stopped))?;
         }
         Ok(())
     }
 
-    pub fn scan(mut self, home: &Path, body: &str) -> io::Result<Scan> {
+    pub fn scan(
+        mut self,
+        home: &Path,
+        body: &str,
+        stopped: &impl Fn() -> bool,
+    ) -> Result<Scan, ScanError> {
+        check_stopped(stopped)?;
         let mounts = Mounts::new(body);
         if !mounts.has_root()
             || !home.is_absolute()
@@ -205,15 +228,18 @@ impl Watches {
             return Err(io::Error::new(
                 io::ErrorKind::Unsupported,
                 "unsupported Trash mount table",
-            ));
+            )
+            .into());
         }
         let mut contents = Contents::default();
-        self.home(home, &mounts, &mut contents)?;
+        self.home(home, &mounts, &mut contents, stopped)?;
         let uid = crate::ipc::endpoint::uid();
         for top in mounts.topdirs(home) {
+            check_stopped(stopped)?;
             // An inaccessible or disappearing secondary volume must not disable the home watch.
-            let _ = self.topdir(top, uid, &mut contents);
+            skip_unavailable(self.topdir(top, uid, &mut contents, stopped))?;
         }
+        check_stopped(stopped)?;
         Ok(Scan {
             watches: self,
             contents,
@@ -262,6 +288,28 @@ impl Watches {
             input = rest;
         }
         Ok(change)
+    }
+}
+
+fn skip_unavailable(result: Result<(), ScanError>) -> Result<(), ScanError> {
+    match result {
+        Err(ScanError::Io(_)) => Ok(()),
+        result => result,
+    }
+}
+
+fn count_entries<T>(
+    mut entries: impl Iterator<Item = io::Result<T>>,
+    stopped: &impl Fn() -> bool,
+) -> Result<u64, ScanError> {
+    let mut count = 0;
+    loop {
+        check_stopped(stopped)?;
+        let Some(entry) = entries.next() else {
+            return Ok(count);
+        };
+        entry?;
+        count += 1;
     }
 }
 

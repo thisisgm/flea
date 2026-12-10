@@ -1,11 +1,11 @@
 use super::{Heard, Monitor, Refresh, Source, Started};
 use async_channel::Sender;
-use flea::ui_logic_trash_browser::monitor::native::{Next, Stop, Watch};
+use flea::trash_monitor::{Next, Stop, Watch};
 use std::fs::File;
 use std::io;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
-use std::thread::{self, JoinHandle};
+use std::thread;
 
 struct Handover {
     stopped: bool,
@@ -15,7 +15,6 @@ struct Handover {
 pub(super) struct Running {
     stop: Stop,
     handed: Arc<Mutex<Handover>>,
-    worker: Option<JoinHandle<()>>,
 }
 
 impl Drop for Running {
@@ -30,9 +29,6 @@ impl Drop for Running {
             handed.fallback.take()
         };
         drop(fallback);
-        if let Some(worker) = self.worker.take() {
-            let _ = worker.join();
-        }
     }
 }
 
@@ -58,16 +54,16 @@ fn hand_over(
     {
         return;
     }
-    let Ok(monitor) = fallback(heard.clone()) else {
-        let _ = heard.try_send(Heard::Failed("trash.monitor.watch_failed"));
-        return;
-    };
+    let result = fallback(heard.clone());
     let mut handed = shared.lock().unwrap_or_else(|error| error.into_inner());
     if handed.stopped {
-        drop(handed);
-        drop(monitor);
-    } else {
-        handed.fallback = Some(monitor);
+        return;
+    }
+    match result {
+        Ok(monitor) => handed.fallback = Some(monitor),
+        Err(_) => {
+            let _ = heard.try_send(Heard::Failed("trash.monitor.watch_failed"));
+        }
     }
 }
 
@@ -84,7 +80,8 @@ fn start_with(
         fallback: None,
     }));
     let shared = Arc::clone(&handed);
-    let worker = thread::Builder::new()
+    // Detach the worker so closing Trash never waits for a scan or handover.
+    let _worker = thread::Builder::new()
         .name("flea-trash".into())
         .spawn(move || loop {
             match watch.next_count() {
@@ -110,11 +107,7 @@ fn start_with(
     Ok((
         Monitor {
             source: Source::Native {
-                _running: Running {
-                    stop,
-                    handed,
-                    worker: Some(worker),
-                },
+                _running: Running { stop, handed },
             },
         },
         receiver,

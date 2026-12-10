@@ -44,6 +44,7 @@ pub mod qscrash;
 pub mod rawname;
 pub mod textdecode;
 pub mod theme;
+pub mod trash_monitor;
 pub mod ui_logic_archive_flash;
 pub mod ui_logic_context_menus;
 pub mod ui_logic_custom_actions;

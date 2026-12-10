@@ -115,6 +115,14 @@ fn quiet(receiver: &Receiver<Heard>) {
     assert_eq!(receiver.try_recv(), Err(TryRecvError::Empty));
 }
 
+fn wait_closed(receiver: &Receiver<Heard>) {
+    let deadline = Instant::now() + Duration::from_secs(4);
+    while !receiver.is_closed() {
+        assert!(Instant::now() < deadline, "monitor did not shut down");
+        thread::sleep(Duration::from_millis(1));
+    }
+}
+
 #[test]
 fn missing_chain_starts_empty_and_arms_new_trash_without_sibling_notifications() {
     let fixture = Fixture::new();
@@ -164,14 +172,14 @@ fn moving_the_trash_away_and_creating_it_again_rearms_watches() {
 }
 
 #[test]
-fn drop_wakes_idle_poll_and_joins_before_returning() {
+fn drop_wakes_idle_poll_and_the_worker_exits() {
     let fixture = Fixture::new();
     let (monitor, heard) = fixture.start().unwrap();
     assert_eq!(next(&heard), Heard::Count(0));
     let start = Instant::now();
     drop(monitor);
     assert!(start.elapsed() < Duration::from_millis(200));
-    assert_eq!(heard.try_recv(), Err(TryRecvError::Closed));
+    wait_closed(&heard);
 }
 
 #[test]
@@ -264,6 +272,56 @@ fn assert_mid_run_handover(added_mount: &str) {
 fn mountinfo_adding_fuseblk_or_external_fuse_hands_over_to_gio_mid_run() {
     assert_mid_run_handover("99 1 8:32 / /run/media/test/ntfs rw - fuseblk /dev/sdb1 rw\n");
     assert_mid_run_handover("99 1 0:66 / /mnt/remote rw - fuse.sshfs host:/export rw\n");
+}
+
+#[test]
+fn drop_returns_while_handover_is_blocked_and_reaps_late_fallback() {
+    let fixture = Fixture::new();
+    let trash = fixture.create_trash();
+    let (entered_tx, entered_rx) = mpsc::channel();
+    let (release_tx, release_rx) = mpsc::channel();
+    let (pipe_tx, pipe_rx) = mpsc::channel();
+    let (mounts, started) = fixture.start_with_handover("", move |heard| {
+        entered_tx.send(()).unwrap();
+        release_rx.recv().unwrap();
+        let (monitor, pipe) =
+            super::super::controlled_into(vec!["true".into()], Refresh::Changed, heard);
+        pipe_tx.send(pipe).unwrap();
+        Ok(monitor)
+    });
+    let (monitor, heard) = started.unwrap();
+    let Source::Native { _running: running } = &monitor.source else {
+        panic!("expected native monitor");
+    };
+    let handed = Arc::clone(&running.handed);
+    assert_eq!(next(&heard), Heard::Count(0));
+    let mut mount_file = OpenOptions::new().append(true).open(mounts).unwrap();
+    mount_file
+        .write_all(b"99 1 0:66 / /mnt/remote rw - fuse.sshfs host:/export rw\n")
+        .unwrap();
+    drop(mount_file);
+    fs::write(trash.join("files/trigger"), "").unwrap();
+
+    let timeout = Duration::from_secs(2);
+    entered_rx.recv_timeout(timeout).unwrap();
+    let (dropped_tx, dropped_rx) = mpsc::channel();
+    let dropper = thread::spawn(move || {
+        drop(monitor);
+        dropped_tx.send(()).unwrap();
+    });
+    let dropped = dropped_rx.recv_timeout(timeout);
+    release_tx.send(()).unwrap();
+    dropper.join().unwrap();
+    dropped.expect("dropping the monitor waited for handover");
+
+    let mut pipe = pipe_rx.recv_timeout(timeout).unwrap();
+    wait_closed(&heard);
+    assert_eq!(
+        pipe.write(b"changed\n").unwrap_err().kind(),
+        io::ErrorKind::BrokenPipe
+    );
+    let handed = handed.lock().unwrap();
+    assert!(handed.stopped && handed.fallback.is_none());
 }
 
 #[test]
