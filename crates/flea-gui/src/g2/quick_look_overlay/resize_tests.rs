@@ -76,3 +76,87 @@ fn preview_quality_reduce_bands_sum_every_row_as_one_pass() {
         }
     }
 }
+
+fn assert_kernels<const N: usize>(
+    source: &[u8],
+    size: (u32, u32),
+    target: (u32, u32),
+    order: [usize; 4],
+) {
+    let expanded = RgbaImage::from_fn(size.0, size.1, |x, y| {
+        let start = (y as usize * size.0 as usize + x as usize) * N;
+        let pixel = &source[start..start + N];
+        Rgba(match N {
+            1 => [pixel[0], pixel[0], pixel[0], 255],
+            3 => [pixel[0], pixel[1], pixel[2], 255],
+            _ => [pixel[0], pixel[1], pixel[2], pixel[3]],
+        })
+    });
+    let mut expected = imageops::resize(
+        &expanded,
+        target.0,
+        target.1,
+        imageops::FilterType::CatmullRom,
+    );
+    for pixel in expected.pixels_mut() {
+        let mut placed = [0; 4];
+        for (index, value) in order.into_iter().zip(pixel.0) {
+            placed[index] = value;
+        }
+        pixel.0 = placed;
+    }
+    for (name, kernel) in super::Kernel::available() {
+        let actual = super::reduce_with::<N>(source, size, target, order, 3, kernel);
+        let diff = actual
+            .iter()
+            .zip(expected.as_raw())
+            .filter(|(a, b)| a != b)
+            .count();
+        assert_eq!(actual.len(), expected.as_raw().len());
+        assert_eq!(diff, 0, "{name} N={N} {size:?} to {target:?}");
+    }
+}
+
+#[test]
+fn resize_kernels_match_catmull_rom_for_seeded_strides_and_edges() {
+    let fixed = [
+        ((1, 1), (1, 1)),
+        ((2, 2), (1, 1)),
+        ((3, 7), (2, 5)),
+        ((5, 17), (1, 11)),
+        ((11, 9), (7, 4)),
+        ((1025, 5), (3, 2)),
+        ((7, 1011), (5, 2)),
+        ((801, 33), (171, 7)),
+    ];
+    let seeded = (1..=200).map(|seed| {
+        let size = (1 + (seed * 17) % 123, 1 + (seed * 47) % 89);
+        let target = (1 + (seed * 79) % size.0, 1 + (seed * 53) % size.1);
+        (size, target)
+    });
+    for (seed, (size, target)) in fixed.into_iter().chain(seeded).enumerate() {
+        let rgba = noise(size.0, size.1, seed as u32);
+        let rgb: Vec<_> = rgba.pixels().flat_map(|p| [p[0], p[1], p[2]]).collect();
+        let gray: Vec<_> = rgba.pixels().map(|p| p[0]).collect();
+        assert_kernels::<1>(&gray, size, target, [0, 1, 2, 3]);
+        assert_kernels::<3>(&rgb, size, target, [2, 1, 0, 3]);
+        assert_kernels::<4>(rgba.as_raw(), size, target, [0, 1, 2, 3]);
+        assert_kernels::<4>(rgba.as_raw(), size, target, [2, 1, 0, 3]);
+    }
+}
+
+#[test]
+fn resize_kernels_handle_empty_targets_and_half_ties() {
+    for (_, kernel) in super::Kernel::available() {
+        assert!(super::reduce_with::<3>(&[], (0, 7), (0, 4), [2, 1, 0, 3], 0, kernel).is_empty());
+        assert!(
+            super::reduce_with::<4>(&[0; 12], (3, 1), (3, 0), [0, 1, 2, 3], 4, kernel).is_empty()
+        );
+    }
+    assert_kernels::<4>(
+        &[0, 1, 253, 255, 1, 2, 254, 254],
+        (2, 1),
+        (1, 1),
+        [0, 1, 2, 3],
+    );
+}
