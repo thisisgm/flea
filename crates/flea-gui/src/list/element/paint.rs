@@ -275,15 +275,10 @@ impl ListElement {
                             continue;
                         };
                         let (key, data) = clip.svg();
-                        paint_mark(
-                            key,
-                            data,
-                            mark.origin,
-                            metrics.clip,
-                            mark_palette.muted_frame,
-                            window,
-                            cx,
-                        );
+                        let ink = mark_palette.muted_frame;
+                        #[cfg(test)]
+                        crate::window::glass::record_clipboard_mark(shown.index, &key, ink);
+                        paint_mark(key, data, mark.origin, metrics.clip, ink, window, cx);
                     }
                 });
                 state.painted_marks.set(marks_painted);

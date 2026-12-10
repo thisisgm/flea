@@ -2,11 +2,12 @@ use crate::{
     columns::{
         element::TrackElement,
         geometry::Slot,
-        paint::{Focus, TrackPaint},
+        paint::{ClipMarks, Focus, TrackPaint},
         TrackRows, TrackState, TrackView,
     },
+    g2::file_clipboard::marks::GridMarks,
     grid::{
-        element::{DropKind, GridElement, GridState, Overlay, Plain},
+        element::{Decor, DropKind, GridElement, GridState, Overlay, Plain},
         geometry::Metrics,
         FocusSnapshot, GridView,
     },
@@ -31,7 +32,7 @@ use std::{cell::RefCell, rc::Rc};
 
 #[path = "row_icon_controls.rs"]
 mod row_icon_controls;
-pub(crate) use row_icon_controls::record_chevron;
+pub(crate) use row_icon_controls::{record_chevron, record_clipboard_mark};
 
 thread_local! {
     static DROP_CAPTIONS: RefCell<Option<Vec<String>>> = const { RefCell::new(None) };
@@ -52,6 +53,8 @@ const DROP: usize = 2;
 const HOVERED: usize = 3;
 const LIFTED: usize = 4;
 const PLAIN: usize = 5;
+const CUT: usize = 6;
+const COPIED: usize = 7;
 
 struct Rows {
     view: View,
@@ -60,6 +63,7 @@ struct Rows {
     list: Rc<RefCell<ListState>>,
     track: Rc<RefCell<TrackPaint>>,
     grid: Rc<RefCell<GridState>>,
+    clipboard: Option<Rc<GridMarks>>,
 }
 
 impl Rows {
@@ -75,6 +79,8 @@ impl Rows {
                 ("hovered", "image-x-generic", false),
                 ("lifted", "folder", true),
                 ("plain.sh", "text-x-script", false),
+                ("cut.sh", "text-x-script", false),
+                ("copied.sh", "text-x-script", false),
             ]
             .map(|(name, icon, dir)| RowFacts {
                 name: name.into(),
@@ -91,6 +97,7 @@ impl Rows {
             list: Rc::new(RefCell::new(ListState::new(face.clone()))),
             track: Rc::new(RefCell::new(TrackPaint::new(face))),
             grid: Rc::new(RefCell::new(grid)),
+            clipboard: None,
         }
     }
 }
@@ -141,7 +148,9 @@ impl Render for Rows {
                     ..Default::default()
                 }),
                 0.,
-                None,
+                self.clipboard
+                    .as_ref()
+                    .map(|clip| Rc::clone(&clip.marks) as Rc<dyn ClipMarks>),
                 self.track.clone(),
                 Rc::default(),
             )
@@ -155,7 +164,9 @@ impl Render for Rows {
                     selected: vec![MARKED],
                     ..Default::default()
                 }),
-                Rc::new(Plain),
+                self.clipboard
+                    .clone()
+                    .map_or_else(|| Rc::new(Plain) as Rc<dyn Decor>, |clip| clip),
                 Overlay {
                     drop: Some((DROP, DropKind::Move)),
                     ..Default::default()

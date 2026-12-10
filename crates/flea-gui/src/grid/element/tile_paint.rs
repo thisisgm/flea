@@ -104,6 +104,8 @@ impl GridElement {
         if let (Some(clip), Some(mark)) = (&drawn.clip, drawn.clip_bounds(state)) {
             #[cfg(test)]
             crate::bfx_cols_tests::record_mark(&clip.key, bounds_of(origin, mark));
+            #[cfg(test)]
+            crate::window::glass::record_clipboard_mark(drawn.listing, &clip.key, frame_ink);
             let _ = window.paint_svg(
                 bounds_of(origin, mark),
                 clip.key.clone(),

@@ -258,7 +258,10 @@ impl TrackElement {
                                 } else {
                                     COPY_SVG
                                 };
-                                paint_svg(glyph, at, inks.clip, window, cx);
+                                let ink = inks.clip;
+                                #[cfg(test)]
+                                crate::window::glass::record_clipboard_mark(*index, glyph.0, ink);
+                                paint_svg(glyph, at, ink, window, cx);
                             }
                         },
                     );
