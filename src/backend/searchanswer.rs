@@ -37,7 +37,7 @@ impl Session {
         self.answer_query(query, count, false)
     }
 
-    pub(super) fn answer_walked(&mut self, query: &str, count: usize) -> Answer {
+    pub(in crate::backend) fn answer_walked(&mut self, query: &str, count: usize) -> Answer {
         self.answer_query(query, count, true)
     }
 
@@ -72,8 +72,9 @@ impl Session {
         let index = self.index.lock().unwrap();
         let indexed = if streaming { walk_len } else { index.len() };
         // Only complete, unchanged extensions with stable matching rules can reuse their previous candidates.
+        let previous = std::mem::take(&mut self.last_matches);
         let subset = (narrow && self.index_unchanged(&index))
-            .then(|| std::mem::take(&mut self.last_matches))
+            .then_some(previous)
             .filter(|rows| {
                 index.len() < searchindex::PARALLEL_ROWS_AT
                     || rows.len() <= index.len() / NARROW_DIVISOR
@@ -108,6 +109,7 @@ impl Session {
                 true,
             )
         };
+        drop(subset);
         #[cfg(test)]
         {
             self.counters.phases.score = phase_started.elapsed();
@@ -120,7 +122,7 @@ impl Session {
         let (all, mut hits, below, hidden) = if fuzzy.defer {
             #[cfg(test)]
             let phase_started = Instant::now();
-            let all: Vec<usize> = hits.iter().map(|(_, row)| *row).collect();
+            let all: Vec<u32> = hits.iter().map(|(_, row)| *row).collect();
             let mut counts = searchindex::class_counts(&hits);
             let hidden = searchindex::hide_typos(&mut hits, &mut counts, fuzzy.budget);
             #[cfg(test)]
@@ -165,7 +167,7 @@ impl Session {
             self.tags.keep(&mut hits, &terms);
             #[cfg(test)]
             let phase_started = Instant::now();
-            let all: Vec<usize> = hits.iter().map(|(_, row)| *row).collect();
+            let all: Vec<u32> = hits.iter().map(|(_, row)| *row).collect();
             #[cfg(test)]
             {
                 self.counters.phases.all = phase_started.elapsed();
@@ -198,7 +200,7 @@ impl Session {
         #[cfg(test)]
         let phase_started = Instant::now();
         let order = searchindex::RankOrder::new(&index, &hits, terms.text.contains('/'));
-        let cmp = |a: &(i32, usize), b: &(i32, usize)| {
+        let cmp = |a: &(i32, u32), b: &(i32, u32)| {
             #[cfg(test)]
             compares.set(compares.get() + 1);
             order.cmp(&index, a, b)
@@ -229,7 +231,7 @@ impl Session {
         let phase_started = Instant::now();
         let rows = hits[..window]
             .iter()
-            .map(|&(_, row)| index.result(row))
+            .map(|&(_, row)| index.result(row as usize))
             .collect();
         #[cfg(test)]
         {
@@ -261,7 +263,7 @@ impl Session {
         }
     }
 
-    fn score_walk(&mut self, fuzzy: &Matcher, reuse: bool) -> (Vec<(i32, usize)>, bool) {
+    fn score_walk(&mut self, fuzzy: &Matcher, reuse: bool) -> (Vec<(i32, u32)>, bool) {
         // Keep each lock hold bounded so directory workers can publish between chunks.
         const CHUNK_ROWS: usize = 8192;
         let (epoch, end) = {
@@ -285,7 +287,7 @@ impl Session {
             self.counters.rows_scored = end - self.scored_len;
         }
         for start in (self.scored_len..end).step_by(CHUNK_ROWS) {
-            let rows: Vec<_> = (start..end.min(start + CHUNK_ROWS)).collect();
+            let rows: Vec<_> = (start as u32..end.min(start + CHUNK_ROWS) as u32).collect();
             let index = self.index.lock().unwrap();
             let (mut hits, typos) = if fuzzy.defer && cache.typos {
                 searchindex::score_shown(

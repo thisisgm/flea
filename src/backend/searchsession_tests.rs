@@ -209,9 +209,11 @@ fn close_frees_the_arena_to_zero_bytes() {
     assert!(bytes > 0, "the arena holds {} bytes over {} rows", bytes, indexed);
     eprintln!("session index: {} bytes over {} rows, {} bytes per entry", bytes, indexed, bytes / indexed);
     let arena = Arc::downgrade(&s.index);
-    let freed = s.close();
-    assert_eq!(freed, bytes, "close frees the {} arena bytes it held", bytes);
-    assert!(arena.upgrade().is_none(), "no owner holds the arena after close");
+    s.close();
+    assert!(
+        arena.upgrade().is_none(),
+        "no owner holds the arena after close"
+    );
 }
 
 #[test]
@@ -380,4 +382,18 @@ fn an_empty_standing_query_lands_one_searched_line() {
     let (gen, n, scanned, _) = s.landing_empty().expect("the empty query lands one line");
     assert_eq!((gen, n, scanned), (1, 7, 7), "the standing gen with the remembered folder count");
     assert!(s.landing_empty().is_none(), "no second landing line");
+}
+
+#[test]
+fn search_empty_query_releases_candidates_and_held_results() {
+    let d = fixture();
+    let root = d.path().to_str().unwrap();
+    let mut session = Session::open_sync(root, root, false);
+    session.query(1, "bench", 1).unwrap();
+    assert!(session.pending_rest_len() > 0);
+    session.last_matches.reserve(8192);
+
+    assert!(session.claim_gen(2, "", 1));
+    assert_eq!(session.last_matches.capacity(), 0);
+    assert!(session.pending_rest.is_none());
 }

@@ -22,7 +22,7 @@ fn whole_name_groups_match_exhaustive_scoring_across_queries() {
     }
     index.finish();
 
-    let rows: Vec<_> = (0..index.len()).collect();
+    let rows: Vec<_> = (0..index.len() as u32).collect();
     let mut scratch = QueryScratch {
         pinned_cores: Some(4),
         ..QueryScratch::default()
@@ -42,7 +42,7 @@ fn whole_name_groups_match_exhaustive_scoring_across_queries() {
         assert_eq!(matcher.budget, budget, "{query:?}");
         let expected: Vec<_> = rows
             .iter()
-            .filter_map(|&row| reference(query, &index.raw(row)).map(|score| (score, row)))
+            .filter_map(|&row| reference(query, &index.raw(row as usize)).map(|score| (score, row)))
             .collect();
         assert!(!expected.is_empty(), "fixture must exercise {query:?}");
         assert_eq!(

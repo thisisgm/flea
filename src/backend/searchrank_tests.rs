@@ -36,7 +36,7 @@ fn tier(score: i32) -> usize {
 }
 
 struct Reference {
-    all: Vec<usize>,
+    all: Vec<u32>,
     order: Vec<crate::backend::searchreq::SearchRow>,
     raw: Vec<i32>,
     bonus: Vec<i32>,
@@ -58,7 +58,7 @@ fn reference(session: &Session, text: &str) -> Reference {
     let real = raw.iter().any(|hit| tier(hit.0) <= tier(WORD));
     let skipped = real && terms.tags.is_empty() && matcher.budget > 0;
     let fallback = |score| (TYPO - score) % TYPO_EDIT == LOOSE_FALLBACK_PENALTY;
-    let all: Vec<usize> = raw
+    let all: Vec<u32> = raw
         .iter()
         .filter(|hit| !skipped || tier(hit.0) != tier(TYPO) || fallback(hit.0))
         .map(|&(_, row)| row)
@@ -100,7 +100,10 @@ fn reference(session: &Session, text: &str) -> Reference {
     }
     Reference {
         all,
-        order: pairs.iter().map(|&(hit, _)| index.result(hit.1)).collect(),
+        order: pairs
+            .iter()
+            .map(|&(hit, _)| index.result(hit.1 as usize))
+            .collect(),
         raw: pairs.iter().map(|&(_, raw)| raw).collect(),
         bonus: pairs
             .iter()

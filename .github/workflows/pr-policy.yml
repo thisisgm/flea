@@ -1,0 +1,41 @@
+name: PR policy
+
+on:
+  # Closing fork PRs requires a write token. Only the trusted main branch is checked out.
+  pull_request_target: # zizmor: ignore[dangerous-triggers]
+    branches: [main]
+    types: [opened, reopened, ready_for_review]
+  schedule:
+    - cron: "17 */2 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || 'sweep' }}
+
+jobs:
+  enforce:
+    name: Enforce PR policy
+    # pull_request_target sets github.ref to the default branch (refs/heads/main). The if also checks the PR base is main.
+    if: github.ref == 'refs/heads/main' && (github.event_name != 'pull_request_target' || github.event.pull_request.base.ref == 'main')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read # Check out main and read PR commit history.
+      pull-requests: write # Read review threads, comment and close PRs.
+      checks: read # Read check runs on PR commits.
+      actions: read # Identify CI workflow runs and their check suites.
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Enforce contribution policy
+        env:
+          POLICY_TOKEN: ${{ github.token }}
+          POLICY_REPOSITORY: ${{ github.repository }}
+          POLICY_EVENT_NAME: ${{ github.event_name }}
+          POLICY_EVENT_PATH: ${{ github.event_path }}
+          PYTHONDONTWRITEBYTECODE: "1"
+        run: python3 -B tools/flea-pr-policy.py

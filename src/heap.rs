@@ -31,5 +31,33 @@ pub fn cap_arenas(max: i32) {
 
 // With one arena, the blocks a picture's encoding freed stay inside [heap] below live ones; malloc_trim(3) returns their pages.
 pub fn give_back() {
+    let _ = GIVE_BACK_PROBE.try_with(|slot| {
+        if let Some(probe) = slot.borrow().as_ref() {
+            probe();
+        }
+    });
     let _ = unsafe { malloc_trim(0) };
+}
+
+type GiveBackProbe = Option<Box<dyn Fn()>>;
+
+thread_local! {
+    static GIVE_BACK_PROBE: std::cell::RefCell<GiveBackProbe> = const { std::cell::RefCell::new(None) };
+}
+
+// The backend test binary links the library without cfg(test), so the probe lives here.
+#[doc(hidden)]
+pub fn with_give_back_probe<R>(probe: impl Fn() + 'static, run: impl FnOnce() -> R) -> R {
+    struct Restore(GiveBackProbe);
+
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            GIVE_BACK_PROBE.with(|slot| {
+                slot.replace(self.0.take());
+            });
+        }
+    }
+
+    let _restore = Restore(GIVE_BACK_PROBE.with(|slot| slot.replace(Some(Box::new(probe)))));
+    run()
 }

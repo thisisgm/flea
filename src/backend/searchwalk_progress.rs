@@ -5,6 +5,36 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
+impl WalkProbes {
+    pub(crate) fn hold_wake_due(&self, indexed: usize) -> bool {
+        self.indexed.load(Ordering::Relaxed) >= indexed
+    }
+
+    pub(super) fn publish_indexed(&self, indexed: usize) {
+        let wake = self.next_hold_wake.load(Ordering::Relaxed);
+        let crossed = indexed >= wake && !self.hold_wake_due(wake);
+        self.indexed.store(indexed, Ordering::Relaxed);
+        // Wake the loop at the crossing, even if the next periodic tick is after the hold cap.
+        if crossed {
+            self.notify_hold_progress();
+        }
+    }
+
+    // The caller holds the index lock, as does publish_indexed, so rearming can't miss a crossing.
+    pub(crate) fn rearm_hold_wake(&self, at: usize) {
+        self.next_hold_wake.store(at, Ordering::Relaxed);
+        if self.hold_wake_due(at) {
+            self.notify_hold_progress();
+        }
+    }
+
+    fn notify_hold_progress(&self) {
+        if let Some(events) = self.progress_events.get() {
+            self.notify_progress(events);
+        }
+    }
+}
+
 pub(super) struct Progress {
     stop: Arc<(Mutex<bool>, Condvar)>,
     handle: JoinHandle<()>,
@@ -12,9 +42,14 @@ pub(super) struct Progress {
 
 impl Progress {
     pub(super) fn start(probes: Arc<WalkProbes>, events: Sender<Event>) -> Self {
+        let _ = probes.progress_events.set(events.clone());
         let stop = Arc::new((Mutex::new(false), Condvar::new()));
         let wait = Arc::clone(&stop);
         let handle = std::thread::spawn(move || {
+            #[cfg(test)]
+            if probes.skip_progress_ticks {
+                return;
+            }
             let (lock, ready) = &*wait;
             let mut stopped = lock.lock().unwrap();
             while !*stopped && !probes.cancel.load(Ordering::Relaxed) {

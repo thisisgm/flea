@@ -23,6 +23,8 @@ const RESULT_LIMIT: usize = 64 * 1024 * 1024;
 const ERROR_LIMIT: usize = 64 * 1024;
 const WALL_LIMIT: Duration = Duration::from_secs(30);
 const POLL: Duration = Duration::from_millis(5);
+// Four rg threads speed up the scan while leaving large hosts CPU headroom for the UI.
+const MAX_RG_THREADS: usize = 4;
 
 #[cfg(test)]
 #[derive(Default)]
@@ -90,7 +92,16 @@ fn program() -> Result<PathBuf, String> {
         .ok_or_else(|| super::message("search.contents.missing", ""))
 }
 
+fn clamp_rg_threads(cpus: usize) -> usize {
+    cpus.clamp(1, MAX_RG_THREADS)
+}
+
 fn argv(ask: &Ask, tool: &Path) -> Vec<String> {
+    let threads = clamp_rg_threads(
+        std::thread::available_parallelism()
+            .map(usize::from)
+            .unwrap_or(1),
+    );
     let mut inner = vec![
         tool.exact_text().into_owned(),
         "--no-config".into(),
@@ -98,10 +109,10 @@ fn argv(ask: &Ask, tool: &Path) -> Vec<String> {
         "--fixed-strings".into(),
         "--max-count=1".into(),
         "--no-mmap".into(),
-        "--threads=1".into(),
         "--no-require-git".into(),
         "--color=never".into(),
         "--encoding=none".into(),
+        format!("--threads={threads}"),
     ];
     if ask.hidden {
         inner.push("--hidden".into());
@@ -109,6 +120,10 @@ fn argv(ask: &Ask, tool: &Path) -> Vec<String> {
     inner.extend(["--".into(), ask.query.clone(), ".".into()]);
     inner
 }
+
+#[cfg(test)]
+#[path = "contentsworker_tests.rs"]
+mod tests;
 
 pub(super) fn run(
     ask: &Ask,

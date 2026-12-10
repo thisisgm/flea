@@ -144,6 +144,7 @@ pub fn run() -> i32 {
             break;
         }
     }
+    close_search_session(&mut st);
     st.nearby.close();
     st.contents.clear();
     st.dirsize_worker.cancel();
@@ -634,9 +635,8 @@ fn handle_line(
             out.flush().ok();
         }
         Request::SearchClose => {
-            if let Some(session) = st.search_session.take() {
-                let scope = session.scope.clone();
-                let _ = session.close();
+            if let Some(scope) = st.search_session.as_ref().map(|session| session.scope.clone()) {
+                close_search_session(st);
                 say(out, &searchclosed_line(&scope.exact_text()));
                 out.flush().ok();
             }
@@ -921,11 +921,10 @@ pub(crate) fn extend_search_listing(st: &mut State, end: usize) -> bool {
     }
 }
 
-// A navigation drops the session and frees its arena; Esc reaches this through searchclose.
 pub(crate) fn close_search_session(st: &mut State) {
     st.search_remap = Default::default();
     if let Some(session) = st.search_session.take() {
-        let _ = session.close();
+        session.close();
     }
 }
 

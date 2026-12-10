@@ -51,7 +51,7 @@ impl Tokens {
         index: &Index,
         rows: Rows<'_>,
         threads: usize,
-    ) -> Vec<(i32, usize)> {
+    ) -> Vec<(i32, u32)> {
         if threads == 1 {
             return self.score_rows(matcher, index, rows, 0..rows.len());
         }
@@ -69,14 +69,14 @@ impl Tokens {
         index: &Index,
         rows: Rows<'_>,
         chunk: Range<usize>,
-    ) -> Vec<(i32, usize)> {
+    ) -> Vec<(i32, u32)> {
         let mut raw = Scratch::default();
         let mut path = Vec::new();
         let mut reach = vec![0; self.terms.len()];
         let mut parent = None;
         rows.iter(chunk)
             .filter_map(|row| {
-                let entry = &index.rows[row];
+                let entry = &index.rows[row as usize];
                 let name_bits = index.names.bits(entry.name as usize);
                 if !searchbits::possible(self.bits, name_bits | index.blocks.bits(entry.parent), 0)
                 {
@@ -100,12 +100,12 @@ impl Tokens {
                 }) {
                     return None;
                 }
-                fold(index.raw_into(row, &mut raw), &mut path);
+                fold(index.raw_into(row as usize, &mut raw), &mut path);
                 let base = path
                     .iter()
                     .rposition(|c| c.lower == '/')
                     .map_or(0, |at| at + 1);
-                self.rank(matcher, &path, base, index.is_dir(row))
+                self.rank(matcher, &path, base, index.is_dir(row as usize))
                     .map(|score| (score, row))
             })
             .collect()

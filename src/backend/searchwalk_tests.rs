@@ -131,7 +131,7 @@ fn close_mid_walk_frees_nothing_until_the_detached_walk_exits() {
     parked.recv_timeout(Duration::from_secs(30)).expect("the walk parks at its second directory");
     assert!(s.index_bytes() > 0, "the parked walk's arena already holds rows");
     let arena = Arc::downgrade(&s.index);
-    assert_eq!(s.close(), 0, "a detached walk frees nothing yet");
+    s.close();
     assert!(arena.upgrade().is_some(), "the running walk still holds the arena");
     let _ = release.send(());
     let start = Instant::now();

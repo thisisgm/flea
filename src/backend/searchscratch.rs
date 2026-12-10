@@ -59,7 +59,7 @@ pub(super) struct Directory {
     pub parent_edits: Option<bool>,
 }
 
-// Index-sized slots and the job list stay for the session, so a keystroke allocates only its output.
+// Index-sized slots and small jobs buffers are reused across queries.
 #[derive(Default)]
 pub(crate) struct QueryScratch {
     generation: u32,
@@ -93,6 +93,9 @@ pub(crate) struct Counters {
 }
 
 impl QueryScratch {
+    // Release transient query buffers that grew past this capacity on broad queries.
+    pub(crate) const RETAIN_CAPACITY: usize = 4096;
+
     pub(crate) fn begin(&mut self, index: &Index) {
         self.generation = self.generation.wrapping_add(1);
         if self.generation == 0 {
@@ -110,6 +113,9 @@ impl QueryScratch {
     }
 
     pub(crate) fn end(&mut self) {
+        if self.jobs.capacity() > Self::RETAIN_CAPACITY {
+            self.jobs = Vec::new();
+        }
         if self.texts.capacity() > SHRINK_ABOVE * self.texts.len() { self.texts.shrink_to(self.texts.len()); }
         if self.states.len() > SHRINK_ABOVE * self.states_used {
             self.states.truncate(self.states_used);
@@ -123,7 +129,7 @@ impl QueryScratch {
         self.whole = rows.len() == index.len() && rows.len() >= PARALLEL_SCORE_AT;
         if self.whole { return self.all_names(matcher, strict, index); }
         for row in rows.iter(0..rows.len()) {
-            let id = index.rows[row].name;
+            let id = index.rows[row as usize].name;
             let slot = &mut self.names[id as usize];
             if slot.generation == self.generation { continue; }
             *slot = NameSlot { generation: self.generation, ..NameSlot::default() };

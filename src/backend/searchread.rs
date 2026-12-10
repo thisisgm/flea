@@ -1,5 +1,5 @@
 // Name/type enumeration with explicit read failures and a stat fallback only for DT_UNKNOWN.
-use super::{scan::dot_hidden, searchindex::is_hidden};
+use super::scan::dot_hidden;
 use crate::oflags::{O_DIRECTORY, O_NOFOLLOW};
 use std::collections::HashSet;
 use std::ffi::{c_char, c_int, CStr, CString, OsStr};
@@ -7,6 +7,10 @@ use std::fs::File;
 use std::os::fd::{AsRawFd, FromRawFd};
 use std::os::unix::ffi::OsStrExt;
 use std::path::Path;
+
+pub(crate) fn is_hidden(name: &OsStr) -> bool {
+    name.as_bytes().first() == Some(&b'.')
+}
 
 #[path = "searchread_bound.rs"]
 mod bound;

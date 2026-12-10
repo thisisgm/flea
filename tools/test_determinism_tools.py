@@ -15,10 +15,10 @@ WORKFLOW = ".github/workflows/ci.yml"
 PACKAGES = "packaging/flea-bin/PKGBUILD"
 
 
-def run_tool(name, root):
+def run_tool(name, root, *args, env=None):
     return subprocess.run(
-        [str(ROOT / "tools" / name)], cwd=root, text=True, capture_output=True,
-        env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"}, check=False,
+        [str(ROOT / "tools" / name), *args], cwd=root, text=True, capture_output=True,
+        env={**(os.environ if env is None else env), "PYTHONDONTWRITEBYTECODE": "1"}, check=False,
     )
 
 
@@ -44,6 +44,25 @@ class DeterminismTools(unittest.TestCase):
         for name in ("flea-ci-filter-check", "flea-dtneeded-check", "flea-pkgbuild-parity"):
             with self.subTest(tool=name):
                 self.assert_result(name, ROOT, 0)
+
+    def test_hook_check_guard_covers_new_inputs(self):
+        git_local_vars = subprocess.check_output(["git", "rev-parse", "--local-env-vars"], text=True).splitlines()
+        git_env = {name: value for name, value in os.environ.items() if name not in git_local_vars}
+        git_env.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull)
+        git = ["git", "-C", str(self.root)]
+        subprocess.run([*git, "init", "-q"], env=git_env, check=True)
+
+        for path in (".config/nextest.toml", "Makefile", "PKGBUILD", PACKAGES, WORKFLOW, "keys.toml", "i18n/source.json"):
+            with self.subTest(path=path):
+                self.write(path, "staged\n")
+                subprocess.run([*git, "add", "--", path], env=git_env, check=True)
+                self.write(path, "staged\nunstaged\n")
+                refused = run_tool("flea-hook-check", self.root, "guard", env=git_env)
+                subprocess.run([*git, "add", "--", path], env=git_env, check=True)
+                accepted = run_tool("flea-hook-check", self.root, "guard", env=git_env)
+                self.assertEqual(refused.returncode, 1, refused.stderr)
+                self.assertIn(f"{path} is not fully staged", refused.stderr)
+                self.assertEqual(accepted.returncode, 0, accepted.stderr)
 
     def test_ci_filter_checks_literal_macro_and_build_script_paths(self):
         self.write(WORKFLOW, (ROOT / WORKFLOW).read_text())
@@ -94,8 +113,12 @@ class DeterminismTools(unittest.TestCase):
                            f"FAIL ci-filter {WORKFLOW}:3 keep the changes job's Rust case arm as simple Bash globs")
 
     def write_dtneeded_inputs(self):
-        for path in (WORKFLOW, "tools/dtneeded-map.json", "PKGBUILD", PACKAGES):
+        for path in (WORKFLOW, "tools/dtneeded-map.json"):
             self.write(path, (ROOT / path).read_text())
+        for path in ("PKGBUILD", PACKAGES):
+            # The fixture links GdkPixbuf directly, so declare its direct dependency.
+            package = (ROOT / path).read_text()
+            self.write(path, package.replace("depends=(", "depends=('gdk-pixbuf2' ", 1))
 
     def test_dtneeded_defaults_to_dylib_when_kind_is_omitted(self):
         self.write_dtneeded_inputs()

@@ -256,10 +256,10 @@ fn search_tokens_rank_literal_filename_prefix_above_word_start() {
         assert!(index.push(path, false));
     }
     index.finish();
-    let rows: Vec<usize> = (0..paths.len()).collect();
+    let rows: Vec<u32> = (0..paths.len() as u32).collect();
     let hits = score_all(&Matcher::new("my report"), &rows, &index);
     let score = |path: &str| {
-        let row = paths.iter().position(|p| *p == path).unwrap();
+        let row = paths.iter().position(|p| *p == path).unwrap() as u32;
         hits.iter().find(|hit| hit.1 == row).unwrap().0
     };
     let split = score("notes/my/report.pdf");

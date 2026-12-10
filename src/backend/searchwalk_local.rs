@@ -120,7 +120,7 @@ fn publish(
             }
             dirs += usize::from(dir.publish(&mut index, reader.hidden, children));
         }
-        reader.probes.indexed.store(index.len(), Ordering::Relaxed);
+        reader.probes.publish_indexed(index.len());
     }
     scanned.clear();
     dirs

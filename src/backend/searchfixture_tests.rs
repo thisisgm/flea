@@ -1,6 +1,6 @@
 // The deterministic synthetic inventory used by the shared search benchmark, without creating files.
 use super::*;
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::ffi::OsString;
 
 const TOPS: [&str; 8] = ["Documents", "Downloads", "Pictures", "Music", "Videos", "projects", "archive", "shared"];

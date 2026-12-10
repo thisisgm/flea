@@ -85,8 +85,10 @@ impl Index {
         next.epoch = self.epoch.wrapping_add(1);
         next.survivors = self.survivors;
         next.moves = std::mem::take(&mut self.moves);
+        next.close_trim = std::mem::take(&mut self.close_trim);
         #[cfg(test)]
         {
+            next.drop_probe = self.drop_probe.take();
             next.compactions = self.compactions + 1;
             next.scanned.store(
                 self.scanned.load(std::sync::atomic::Ordering::Relaxed) + self.len(),

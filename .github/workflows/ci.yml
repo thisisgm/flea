@@ -60,7 +60,7 @@ jobs:
                 packaging=true ;;
             esac
             case "$path" in
-              *.sh|tools/*|ci/*|packaging/*|tests/*|.github/workflows/ci.yml)
+              *.sh|*.desktop|tools/*|ci/*|packaging/*|tests/*|.github/workflows/*)
                 scripts=true ;;
             esac
           done <<< "$changed"
@@ -97,6 +97,19 @@ jobs:
           tools/flea-file-budget
           tools/flea-gpui-lint
 
+      - name: Deterministic repository checks
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+        run: |
+          set -euo pipefail
+          tools/flea-ci-filter-check
+          tools/flea-dtneeded-check
+          tools/flea-pkgbuild-parity
+          # Using the file as its own baseline skips cross-revision findings and still rejects duplicate chords within a layer.
+          tools/flea-keymap-lint keys.toml --baseline keys.toml
+          tools/flea-slop-ratchet
+          python3 -B -m unittest tools/test_determinism_tools.py tests/test_searchbench_parity.py
+
       - name: Python syntax checks
         if: needs.changes.outputs.scripts == 'true'
         run: |
@@ -109,7 +122,44 @@ jobs:
           mapfile -t py_files <<< "$py_list"
           python3 -m py_compile "${py_files[@]}"
 
-      - name: PKGBUILD version and dependency parity
+      - name: PR policy tests
+        if: needs.changes.outputs.scripts == 'true'
+        run: python3 -B -m unittest discover -s tests -p 'test_pr_policy*.py' -v
+
+      - name: ShellCheck
+        if: needs.changes.outputs.scripts == 'true'
+        run: |
+          shellcheck -x \
+            packaging/flea-bin-tarball packaging/flea-source-tarball \
+            tools/flea-file-budget tools/flea-framecap-build tools/flea-searchbench/engine/run.sh \
+            tools/flea-bench-tui/lf/cleaner.sh tools/flea-bench-tui/lf/previewer.sh \
+            tools/theme-golden/run.sh tools/vendor-js/build.sh \
+            ci/visual/lane/mac_info.sh ci/visual/lane/motion.sh \
+            tests/budget.sh tests/package.sh tests/staticgates.sh tests/tool-preflight.sh
+
+      - name: Desktop entry validation
+        if: needs.changes.outputs.scripts == 'true'
+        run: |
+          set -euo pipefail
+          if ! command -v desktop-file-validate >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends desktop-file-utils
+          fi
+          git ls-files -z -- '*.desktop' | xargs -0 -r desktop-file-validate
+
+      - name: Workflow lint
+        if: needs.changes.outputs.scripts == 'true'
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/actionlint_1.7.11_linux_amd64.tar.gz"
+          curl --fail --silent --show-error --location --retry 3 \
+            https://github.com/rhysd/actionlint/releases/download/v1.7.11/actionlint_1.7.11_linux_amd64.tar.gz \
+            --output "$archive"
+          printf '%s  %s\n' 900919a84f2229bac68ca9cd4103ea297abc35e9689ebb842c6e34a3d1b01b0a "$archive" | sha256sum --check
+          tar -xzf "$archive" -C "$RUNNER_TEMP" actionlint
+          "$RUNNER_TEMP/actionlint" .github/workflows/*.yml
+
+      - name: PKGBUILD version parity
         if: needs.changes.outputs.packaging == 'true'
         run: |
           set -euo pipefail
@@ -126,11 +176,6 @@ jobs:
             # Sample input: PKGBUILD line `pkgver=0.4.3`.
             check "$pkgbuild pkgver" "$(grep -m1 '^pkgver=' "$pkgbuild" | cut -d= -f2)" "$version"
           done
-          closure() {
-            bash -c 'source "./$1"; printf "%s\n" "depends:" "${depends[@]}" "optdepends:" "${optdepends[@]}"' _ "$1"
-          }
-          diff <(closure PKGBUILD) <(closure packaging/flea-bin/PKGBUILD) || {
-            echo "::error::packaging/flea-bin/PKGBUILD depends/optdepends drifted from PKGBUILD"; fail=1; }
           [ "$fail" -eq 0 ]
 
   clippy:
