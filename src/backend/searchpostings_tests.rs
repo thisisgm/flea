@@ -118,6 +118,55 @@ fn search_postings_match_full_rankings_across_reused_scratch_queries() {
 }
 
 #[test]
+fn search_postings_skip_parent_plan_for_broad_basename_matches() {
+    let mut index = Index::new();
+    seed(&mut index);
+    assert!(index.push("root/needle/final", false));
+    index.finish();
+    let postings = index.postings.as_ref().unwrap();
+
+    let full = Rows::All(index.len());
+    let limit = (index.len() / SELECTIVE_DIVISOR).min(SELECTIVE_CAP);
+    let mut scratch = QueryScratch::default();
+    let mut plan = RowPlan::default();
+    for (query, selective) in [("needlefinal", true), ("a", false)] {
+        let matcher = Matcher::new(query);
+        let gates = RowGates {
+            parents: &[],
+            needle_len: matcher.needle.len(),
+            path_edits: 0,
+            first_bits: searchbits::mask(&query.as_bytes()[..1]),
+            pending: PENDING_PATH,
+            tier: NAME,
+        };
+        scratch.begin(&index);
+        scratch.names(&matcher, None, full, &index);
+        let basename_rows = scratch
+            .matched_names()
+            .unwrap()
+            .map(|id| postings.rows(id as usize).len())
+            .sum::<usize>();
+        assert_eq!(basename_rows <= limit, selective, "{query}");
+        assert_eq!(
+            plan.prepare(&matcher, full, &index, &mut scratch, &gates),
+            selective,
+            "{query}"
+        );
+        if selective {
+            assert_eq!(basename_rows, 0);
+            assert!(plan.parents.iter().any(|&eligible| eligible));
+            assert_eq!(plan.candidates, [index.len() as u32 - 1]);
+            assert_scores(&index, query, true);
+        } else {
+            assert!(
+                plan.parents.is_empty(),
+                "broad basename query built parents"
+            );
+        }
+    }
+}
+
+#[test]
 fn search_postings_refuse_reused_scratch_without_a_whole_name_pass() {
     let mut index = Index::new();
     assert!(index.push("needle", false));
@@ -145,6 +194,7 @@ fn search_postings_refuse_reused_scratch_without_a_whole_name_pass() {
     scratch.begin(&index);
     let exposed_after_begin = scratch.matched_names().is_some();
     let planned_after_begin = plan.prepare(&matcher, full, &index, &mut scratch, &gates);
+    let parents_after_begin = plan.parents.len();
 
     scratch.names(&matcher, None, full, &index);
     assert!(scratch.matched_names().is_some());
@@ -155,6 +205,8 @@ fn search_postings_refuse_reused_scratch_without_a_whole_name_pass() {
     assert!(!plan.prepare(&matcher, full, &index, &mut scratch, &gates));
     assert!(!exposed_after_begin, "after begin without a name pass");
     assert!(!planned_after_begin);
+    assert_eq!(parents_after_begin, 0, "after begin without a name pass");
+    assert!(plan.parents.is_empty(), "after partial name pass");
 }
 
 #[test]

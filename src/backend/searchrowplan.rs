@@ -27,19 +27,7 @@ impl RowPlan {
         if gates.needle_len == 0 || count != index.len() {
             return false;
         }
-        let postings = index.postings.as_ref();
-        self.parents.extend((0..index.blocks.len()).map(|dir| {
-            let dir_bits = index.blocks.bits(dir as u32);
-            gates.parent_possible(matcher, dir_bits)
-                && postings.is_none_or(|postings| {
-                    searchbits::possible(
-                        matcher.bits,
-                        dir_bits | postings.leaf_bits(dir),
-                        gates.path_edits,
-                    )
-                })
-        }));
-        let Some(postings) = postings else {
+        let Some(postings) = index.postings.as_ref() else {
             return false;
         };
         let Some(matched_names) = scratch.matched_names() else {
@@ -58,6 +46,15 @@ impl RowPlan {
         }
 
         // A match can start in a parent even when its basename was rejected by the name pass.
+        self.parents.extend((0..index.blocks.len()).map(|dir| {
+            let dir_bits = index.blocks.bits(dir as u32);
+            gates.parent_possible(matcher, dir_bits)
+                && searchbits::possible(
+                    matcher.bits,
+                    dir_bits | postings.leaf_bits(dir),
+                    gates.path_edits,
+                )
+        }));
         let mut visited = self.candidates.len();
         for (dir, eligible) in self.parents.iter_mut().enumerate() {
             if !*eligible {
