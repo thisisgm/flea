@@ -18,14 +18,10 @@ case "$verb:$#" in
         test ! -e "$root/fail-write" || exit 24
         test ! -e "$root/ignore-write" || exit 0
         printf '%s\n' "$@" > "$root/pins"
-        if test -e "$root/seed-foreign-record" && test "$1" = com.thisisgm.flea; then
-            printf 'foreign record\n' > "$root/state/flea/default-dock.txt"
+        if test -e "$root/fail-read-after-write"; then
+            : > "$root/fail-read"
         fi
-        ;;
-    unpin:1)
-        test "$1" = com.thisisgm.flea
-        printf 'unpin\n' >> "$root/calls"
-        : > "$root/pins"
+        test ! -e "$root/fail-after-write" || exit 25
         ;;
     *) exit 2 ;;
 esac
@@ -184,16 +180,11 @@ fn undo_keeps_a_manually_restored_pin_in_its_new_slot() {
 }
 
 #[test]
-fn undo_replaces_a_lone_flea_pin_and_an_empty_write_uses_unpin() {
+fn undo_replaces_a_lone_flea_pin() {
     let dock = Dock::new("com.thisisgm.flea\n");
     dock.seed_record(&format!("{MARK}\nfolio\n"));
     dock.release().unwrap();
     assert_eq!(dock.pins(), "folio\n");
-
-    dock.root.file("pins", "com.thisisgm.flea\n");
-    write_pins(&dock.program, &[]).unwrap();
-    assert_eq!(dock.pins(), "");
-    assert!(dock.calls().ends_with("unpin\n"));
 }
 
 #[test]
@@ -263,15 +254,44 @@ fn an_unconfirmed_undo_keeps_the_record_for_retry() {
 }
 
 #[test]
-fn a_failed_record_write_rolls_back_the_claim_and_keeps_the_foreign_file() {
+fn a_landed_claim_with_failed_readback_can_still_be_undone() {
     let dock = Dock::new(STOCK);
-    dock.root.file("seed-foreign-record", "");
-    assert!(dock.claim().unwrap_err().contains("restored folio"));
-    assert_eq!(dock.pins(), STOCK);
+    dock.root.file("fail-read-after-write", "");
+    assert!(dock.claim().unwrap_err().contains("exit status: 23"));
+    assert_eq!(dock.pins(), STOCK.replacen("folio", FLEA_DOCK_ID, 1));
+
+    fs::remove_file(dock.root.join("fail-read-after-write")).unwrap();
+    fs::remove_file(dock.root.join("fail-read")).unwrap();
     assert_eq!(
-        fs::read_to_string(dock.record()).unwrap(),
-        "foreign record\n"
+        dock.release().unwrap(),
+        "dock: restored folio in place of com.thisisgm.flea"
     );
+    assert_eq!(dock.pins(), STOCK);
+    assert!(!dock.record().exists());
+}
+
+#[test]
+fn a_failed_dock_write_restores_the_previous_record() {
+    let dock = Dock::new(STOCK);
+    let record = format!("{MARK}\norg.gnome.Nautilus\n");
+    dock.seed_record(&record);
+    dock.root.file("fail-write", "");
+    assert!(dock.claim().unwrap_err().contains("exit status: 24"));
+    assert_eq!(dock.pins(), STOCK);
+    assert_eq!(fs::read_to_string(dock.record()).unwrap(), record);
+}
+
+#[test]
+fn a_landed_claim_with_a_helper_error_can_still_be_undone() {
+    let dock = Dock::new(STOCK);
+    dock.root.file("fail-after-write", "");
+    assert!(dock.claim().unwrap_err().contains("exit status: 25"));
+    assert_eq!(dock.pins(), STOCK.replacen("folio", FLEA_DOCK_ID, 1));
+
+    fs::remove_file(dock.root.join("fail-after-write")).unwrap();
+    dock.release().unwrap();
+    assert_eq!(dock.pins(), STOCK);
+    assert!(!dock.record().exists());
 }
 
 #[test]

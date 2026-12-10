@@ -160,8 +160,8 @@ take one to name which program and here the program is Flea. The files it writes
 `~/.config/mimeapps.list`, `~/.local/share/dbus-1/services/org.freedesktop.FileManager1.service`,
 `~/.config/hypr/bindings.lua`, `~/.config/udiskie/config.yml` and
 `~/.config/xdg-desktop-portal/hyprland-portals.conf` on Omarchy 4.6 (otherwise `portals.conf`
-when there is no desktop-specific file). On Omarchy 4.6, changing the dock pin also updates the dock
-through `omarchy-dock` and saves an undo record under `$XDG_STATE_HOME/flea/`.
+when there is no desktop-specific file). On Omarchy 4.6, Flea uses `omarchy-dock` to swap the file
+manager pin and saves an undo record under `$XDG_STATE_HOME/flea/`.
 
 1. **The `inode/directory` handler.** `xdg-mime default com.thisisgm.flea.desktop inode/directory`,
    the stock tool, which writes one line to `~/.config/mimeapps.list`. The line printed names the
@@ -281,8 +281,8 @@ also restarts xdg-desktop-portal, as described under the file chooser below.
 ### Or from Settings
 
 Settings > About has the same switch, "Make Flea the default", directly under the File manager row.
-Ticking it runs `flea --default` and unticking it runs `flea --default off`: the same commands, the
-same steps, and the same five files. After either one goes through, the switch also runs
+Ticking it runs `flea --default` and unticking it runs `flea --default off`. The commands cover the
+same six steps described here. After either one goes through, the switch also runs
 `systemctl --user try-restart xdg-desktop-portal.service`, so file dialogs follow at once instead of
 at the next login; `try-restart` leaves a portal that is not running alone. If that restart fails
 the switch still stands, and the line under it says "File dialogs follow after xdg-desktop-portal
@@ -292,7 +292,7 @@ ticked when `xdg-mime query default inode/directory` answers `com.thisisgm.flea.
 answer is read again after every run, so the box shows what the desktop will do rather than what was
 clicked. The line under it says what happened: that
 folders, Show in folder and file dialogs open Flea; that file dialogs were left out because the
-package's portal files are missing (step 5's skip); or the first line flea printed when a step failed.
+package's portal files are missing (step 6's skip); or the first line flea printed when a step failed.
 On a build with no Flea desktop entry installed the switch is greyed and asks you to install a
 package first, which is step 1's refusal said before you press it. It stores nothing in Flea's
 settings.

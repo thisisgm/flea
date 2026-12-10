@@ -11,6 +11,8 @@ const FLEA_DOCK_ID: &str = "com.thisisgm.flea";
 const DEFAULT_FILE_MANAGERS: [&str; 2] = ["folio", "org.gnome.Nautilus"];
 const MARK: &str = "# Written by `flea --default`; `flea --default off` removes it.";
 const RECORD: &str = "default-dock.txt";
+const RECORD_MAX: u64 = 1024;
+const RECORD_MODE: u32 = 0o644;
 const SKIPPED: &str = "dock: skipped, omarchy-dock is not installed";
 const ALREADY_PINNED: &str = "dock: already pinned";
 const NO_DEFAULT: &str = "dock: left alone, no default file manager pin found";
@@ -58,13 +60,19 @@ fn claim_with(
     let path = dir.join(RECORD);
     let previous_record = read_record(&path)?;
     let replaced = std::mem::replace(&mut pins[slot], FLEA_DOCK_ID.to_string());
-    write_pins(program, &pins)?;
-    let confirmed = checked_pins(program, "claim")?;
-    if !has_pin(&confirmed, FLEA_DOCK_ID) {
-        return Err(format!("dock: omarchy-dock did not pin {FLEA_DOCK_ID}"));
+    store_record(&path, &replaced, previous_record.as_deref())?;
+    let write = write_pins(program, &pins);
+    let pinned = checked_pins(program, "claim").map(|pins| has_pin(&pins, FLEA_DOCK_ID));
+    // Keep undo provenance if the write may have landed, even when the helper reports failure.
+    if matches!(pinned, Ok(false)) {
+        let _ = match previous_record {
+            Some(id) => store_record(&path, &id, Some(&replaced)),
+            None => remove_record(&path),
+        };
     }
-    if let Err(error) = store_record(&path, &replaced, previous_record.as_deref()) {
-        return Err(rollback_claim(program, &confirmed, &replaced, &error));
+    write?;
+    if !pinned? {
+        return Err(format!("dock: omarchy-dock did not pin {FLEA_DOCK_ID}"));
     }
     Ok(format!(
         "dock: {FLEA_DOCK_ID} pinned in place of {replaced}"
@@ -131,6 +139,7 @@ fn has_pin(pins: &[String], id: &str) -> bool {
     pins.iter().any(|pin| dock_id(pin) == dock_id(id))
 }
 
+// Sample: "folio\nGame Vibes\n"
 fn read_pins(program: &Path) -> Result<Option<Vec<String>>, String> {
     let Some(bytes) = run(program, "pinned", &[])? else {
         return Ok(None);
@@ -152,13 +161,8 @@ fn checked_pins(program: &Path, action: &str) -> Result<Vec<String>, String> {
 }
 
 fn write_pins(program: &Path, pins: &[String]) -> Result<(), String> {
-    let result = if pins.is_empty() {
-        run(program, "unpin", &[FLEA_DOCK_ID])?
-    } else {
-        let args: Vec<&str> = pins.iter().map(String::as_str).collect();
-        run(program, "pinned", &args)?
-    };
-    result
+    let args: Vec<&str> = pins.iter().map(String::as_str).collect();
+    run(program, "pinned", &args)?
         .map(|_| ())
         .ok_or_else(|| "dock: could not update pins, omarchy-dock is not installed".to_string())
 }
@@ -189,6 +193,7 @@ fn run(program: &Path, verb: &str, pins: &[&str]) -> Result<Option<Vec<u8>>, Str
     Ok(Some(output.stdout))
 }
 
+// Sample: "# Written by `flea --default`; `flea --default off` removes it.\nfolio\n"
 fn read_record(path: &Path) -> Result<Option<String>, String> {
     match fs::symlink_metadata(path) {
         Ok(meta) if meta.is_file() => {}
@@ -196,7 +201,7 @@ fn read_record(path: &Path) -> Result<Option<String>, String> {
         Err(e) if e.kind() == ErrorKind::NotFound => return Ok(None),
         Err(e) => return Err(path_error(path, "read", &e)),
     }
-    let text = read_text(path, 1024).map_err(|e| path_error(path, "read", &e))?;
+    let text = read_text(path, RECORD_MAX).map_err(|e| path_error(path, "read", &e))?;
     let mut lines = text.split_terminator('\n');
     if lines.next() != Some(MARK) {
         return Err(format!(
@@ -220,11 +225,14 @@ fn store_record(path: &Path, id: &str, previous: Option<&str>) -> Result<(), Str
     match previous {
         Some(previous) if previous == id => Ok(()),
         Some(_) => replace_file(path, &text).map_err(|e| format!("dock: {e}")),
-        None => {
-            flea::executable_file::copy_new(path, &mut text.as_bytes(), text.len() as u64, 0o644)
-                .map(|_| ())
-                .map_err(|e| format!("dock: could not save undo record: {e}"))
-        }
+        None => flea::executable_file::copy_new(
+            path,
+            &mut text.as_bytes(),
+            text.len() as u64,
+            RECORD_MODE,
+        )
+        .map(|_| ())
+        .map_err(|e| format!("dock: could not save undo record: {e}")),
     }
 }
 
@@ -238,28 +246,6 @@ fn path_error(path: &Path, action: &str, error: &io::Error) -> String {
         path.display(),
         io_message(error)
     )
-}
-
-fn rollback_claim(program: &Path, confirmed: &[String], replaced: &str, error: &str) -> String {
-    let restored = (|| {
-        let mut current = checked_pins(program, "claim")?;
-        if current != confirmed {
-            return Err("the pin list changed again".to_string());
-        }
-        if let Some(slot) = current.iter().position(|pin| dock_id(pin) == FLEA_DOCK_ID) {
-            current[slot] = replaced.to_string();
-        }
-        write_pins(program, &current)?;
-        let pins = checked_pins(program, "rollback")?;
-        if has_pin(&pins, FLEA_DOCK_ID) || !has_pin(&pins, replaced) {
-            return Err("omarchy-dock did not restore the original pin".to_string());
-        }
-        Ok(())
-    })();
-    match restored {
-        Ok(()) => format!("{error}; restored {replaced}"),
-        Err(why) => format!("{error}; could not restore {replaced}: {why}"),
-    }
 }
 
 #[cfg(test)]
