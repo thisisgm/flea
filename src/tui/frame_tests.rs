@@ -45,7 +45,7 @@ pub fn grid(text: &str, columns: usize, lines: usize) -> Vec<String> {
     cells.into_iter().map(|row| row.concat()).collect()
 }
 pub fn entry(name: &str, directory: bool, size: usize) -> Row {
-    Row::parse(&crate::jsondoc::parse(&format!(r#"{{"n":"{name}","d":{directory},"s":{size},"p":33188,"i":"text-x-generic"}}"#)).unwrap(), &[])
+    Row::parse(&crate::jsondoc::parse(&format!(r#"{{"n":"{}","d":{directory},"s":{size},"p":33188,"i":"text-x-generic"}}"#, crate::json::escape(name))).unwrap(), &[])
 }
 pub fn model() -> Model {
     let mut m = Model::new("/fx/v/work".into(), &Json::Null);

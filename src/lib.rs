@@ -31,6 +31,8 @@ pub mod uistore;
 mod persistdoc;
 pub mod plugin_runtime;
 pub mod preview_model;
+#[cfg(test)]
+mod proptest_support;
 // forkjail ends a job child here, the one place Flea signals by pid.
 pub mod procsignal;
 // The thumbnail worker and the GUI's preview worker fork their confined children with forkjail, answering over fdpass.

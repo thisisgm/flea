@@ -19,6 +19,7 @@ pub fn parse_string(bytes: &[u8], at: &mut usize) -> Result<String, String> {
         match b {
             b'"' => return Ok(out),
             b'\\' => out.push(unescape(bytes, at)?),
+            0x00..=0x1f => return Err(format!("an unescaped control byte at {}", *at - 1)),
             _ => {
                 let start = *at - 1;
                 while *at < bytes.len() && bytes[*at] & 0xc0 == 0x80 {

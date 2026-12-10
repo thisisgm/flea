@@ -393,3 +393,7 @@ pub(crate) mod tests;
 #[cfg(test)]
 #[path = "searchmatch_ranking_tests.rs"]
 mod ranking_tests;
+
+#[cfg(test)]
+#[path = "searchmatch_proptest.rs"]
+mod proptests;
