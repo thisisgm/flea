@@ -38,3 +38,7 @@ impl Diagnostics {
         self.report(format_args!("flea-gui: presentation {what}: {error}"));
     }
 }
+
+#[cfg(test)]
+#[path = "diagnostics_tests.rs"]
+mod tests;
