@@ -30,6 +30,7 @@ fn jpeg_does_not_preload_heif_in_the_worker() {
 #[test]
 #[ignore = "run inside the observer user namespace"]
 fn lazy_decoders_child() {
+    let has_heif = decode::heif_present(decode::LIBHEIF);
     jail::use_worker(PathBuf::from(env!("CARGO_BIN_EXE_flea-gui")));
     let temp = Dir::new();
     let jpeg = temp.path("photo.jpg");
@@ -37,28 +38,37 @@ fn lazy_decoders_child() {
         .save(&jpeg)
         .unwrap();
     assert_eq!(decoded(&jpeg, (40, 30), Mode::First), Ok(vec![(40, 30)]));
-    // Give the old idle loader time to map libheif after the JPEG reply.
-    std::thread::sleep(Duration::from_millis(300));
     let pid = worker_pid();
-    let maps = fs::read_to_string(format!("/proc/{pid}/maps")).expect("worker mappings");
-    let heif_maps: Vec<_> = maps
+    if has_heif {
+        // Give the old idle loader time to map libheif after the JPEG reply.
+        std::thread::sleep(Duration::from_millis(300));
+        let maps = heif_maps(pid);
+        assert!(maps.is_empty(), "JPEG-only worker mapped {maps:?}");
+    }
+
+    let svg = repo("src/backend/imageformats_fixtures/image-svg.svg");
+    assert!(decoded(&svg, (64, 64), Mode::Vector).is_ok());
+    if has_heif {
+        let avif = repo("src/backend/imageformats_fixtures/image-avif.avif");
+        assert!(decoded(&avif, (16, 16), Mode::Heif).is_ok());
+        let maps = heif_maps(pid);
+        assert!(
+            maps.iter().any(|name| name.starts_with(decode::LIBHEIF)),
+            "AVIF worker did not map libheif: {maps:?}"
+        );
+    }
+    assert_eq!(worker_pid(), pid, "JPEG, SVG and AVIF use the same worker");
+}
+
+fn heif_maps(pid: u32) -> Vec<String> {
+    fs::read_to_string(format!("/proc/{pid}/maps"))
+        .expect("worker mappings")
         .lines()
         .filter_map(|line| line.split_whitespace().nth(5))
         .filter_map(|path| path.rsplit('/').next())
         .filter(|name| HEIF_LIBS.iter().any(|library| name.starts_with(library)))
-        .collect();
-    assert!(
-        heif_maps.is_empty(),
-        "JPEG-only worker mapped {heif_maps:?}"
-    );
-
-    let svg = repo("src/backend/imageformats_fixtures/image-svg.svg");
-    assert!(decoded(&svg, (64, 64), Mode::Vector).is_ok());
-    if decode::heif_present(decode::LIBHEIF) {
-        let avif = repo("src/backend/imageformats_fixtures/image-avif.avif");
-        assert!(decoded(&avif, (16, 16), Mode::Heif).is_ok());
-    }
-    assert_eq!(worker_pid(), pid, "JPEG, SVG and AVIF use the same worker");
+        .map(str::to_owned)
+        .collect()
 }
 
 fn worker_pid() -> u32 {

@@ -187,6 +187,7 @@ fn pb_rest_only_a_rested_image_cursor_warms_the_worker(cx: &mut TestAppContext) 
         ],
         1,
     );
+    super::preview_tests::draw(cx);
     let rest = std::time::Duration::from_millis;
     cx.executor().advance_clock(rest(2000));
     cx.run_until_parked();

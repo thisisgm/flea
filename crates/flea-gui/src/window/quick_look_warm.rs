@@ -134,8 +134,7 @@ impl Shell {
         warm.prepared_watch = None;
         warm.prepare_timer = None;
         warm.key = Some(key.clone());
-        let warm_worker =
-            warm.moved && kinds::quick_look_kind(&row.icon, &row.name, false) == State::Image;
+        let warm_worker = kinds::quick_look_kind(&row.icon, &row.name, false) == State::Image;
         let card_key = key.clone();
         warm.timer = Some(cx.spawn_in(window, async move |this, cx| {
             cx.background_executor()
