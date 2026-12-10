@@ -1,28 +1,24 @@
 name: PR policy
 
 on:
-  # Closing fork PRs requires a write token. Only the trusted main branch is checked out.
-  pull_request_target: # zizmor: ignore[dangerous-triggers]
-    branches: [main]
-    types: [opened, reopened, ready_for_review]
   schedule:
-    - cron: "17 */2 * * *"
+    - cron: "17 * * * *"
   workflow_dispatch:
 
 permissions: {}
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || 'sweep' }}
+  group: ${{ github.workflow }}-sweep
 
 jobs:
   enforce:
     name: Enforce PR policy
-    # pull_request_target sets github.ref to the default branch (refs/heads/main). The if also checks the PR base is main.
-    if: github.ref == 'refs/heads/main' && (github.event_name != 'pull_request_target' || github.event.pull_request.base.ref == 'main')
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
       contents: read # Check out main and read PR commit history.
+      issues: write # Stamp and clear ready-gate labels on PRs.
       pull-requests: write # Read review threads, comment and close PRs.
       checks: read # Read check runs on PR commits.
       actions: read # Identify CI workflow runs and their check suites.

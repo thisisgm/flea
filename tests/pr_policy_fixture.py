@@ -4,6 +4,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import sys
 from unittest.mock import patch
+from urllib.parse import unquote
 
 
 TOOLS = Path(__file__).resolve().parents[1] / "tools"
@@ -16,19 +17,22 @@ with patch.object(sys, "path", [str(TOOLS), *sys.path]):
 
 HEAD = "a" * 40
 OLD = "b" * 40
-NOW = datetime(2026, 12, 9, 20, tzinfo=timezone.utc)
+NOW = datetime(2026, 12, 12, 20, tzinfo=timezone.utc)
 REPORT = NOW - timedelta(hours=25)
 GREPTILE = {"login": "greptile-apps[bot]", "type": "Bot"}
 BOT = {"login": "github-actions[bot]", "type": "Bot"}
 CI_SUITE = 42
+READY_LABEL = policy.READY_PASSED_LABEL
 
 
-def pull(number=4, draft=False, login="contributor"):
+def pull(number=4, draft=False, login="contributor", created_at=None, labels=()):
+    created = (NOW - timedelta(days=2)).isoformat() if created_at is None else created_at
     return dict(
         number=number, state="open", draft=draft, body=None,
         user={"login": login, "type": "User"}, author_association="CONTRIBUTOR",
         head={"sha": HEAD, "ref": "topic", "repo": {"id": 7}}, base={"sha": OLD},
-        created_at=(NOW - timedelta(days=3)).isoformat(), changed_files=1,
+        created_at=created, updated_at=created, changed_files=1,
+        labels=[{"name": name} for name in labels],
     )
 
 
@@ -43,8 +47,9 @@ def check(name="ci-ok", app="github-actions", at=REPORT, conclusion="success", s
 def workflow_run(**fields):
     run = dict(
         status="completed", event="pull_request", head_branch="topic", head_sha=HEAD,
-        head_repository={"id": 7}, pull_requests=[], updated_at=REPORT.isoformat(),
-        conclusion="success", path=".github/workflows/ci.yml", check_suite_id=CI_SUITE,
+        head_repository={"id": 7}, pull_requests=[], created_at=REPORT.isoformat(),
+        updated_at=REPORT.isoformat(), conclusion="success",
+        path=".github/workflows/ci.yml", check_suite_id=CI_SUITE,
     )
     run.update(fields)
     return run
@@ -54,9 +59,33 @@ def score(text=None, user=GREPTILE, at=REPORT):
     return dict(id=1, user=user, body=text, created_at=at.isoformat())
 
 
-def review(state="APPROVED", text=None, at=REPORT):
-    return dict(id=1, user=GREPTILE, state=state, body=text, commit_id=HEAD,
+def review(state="APPROVED", text=None, at=REPORT, commit_id=HEAD):
+    return dict(id=1, user=GREPTILE, state=state, body=text, commit_id=commit_id,
                 submitted_at=at.isoformat().replace("+00:00", "Z"))
+
+
+def thread(resolved=True, at=REPORT):
+    return {"isResolved": resolved, "comments": {"nodes": [{"createdAt": at.isoformat()}]}}
+
+
+def ready_event(at=REPORT):
+    return {"__typename": "ReadyForReviewEvent", "createdAt": at.isoformat()}
+
+
+def reopened_event(at=NOW):
+    return {"__typename": "ReopenedEvent", "createdAt": at.isoformat()}
+
+
+def labeled_event(at=NOW, name=READY_LABEL):
+    return {"__typename": "LabeledEvent", "createdAt": at.isoformat(), "label": {"name": name}}
+
+
+def force_push_event(before=OLD, after=HEAD):
+    return {
+        "__typename": "HeadRefForcePushedEvent",
+        "beforeCommit": None if before is None else {"oid": before},
+        "afterCommit": None if after is None else {"oid": after},
+    }
 
 
 class Fixture:
@@ -67,55 +96,111 @@ class Fixture:
         self.comments = []
         self.reviews = [review()]
         self.inline = []
-        self.threads = [{"isResolved": True}]
+        self.threads = [thread(True)]
         self.commits = [HEAD]
-        self.force_pushes = []
+        self.timeline = []
+        self.timeline_by_pr = {}
         self.workflows = [workflow_run()]
         self.files = [{"filename": "README.md"}]
         self.writes = []
         self.api = policy.GitHub("owner/flea", "test-token")
 
+    def _find_pr(self, pr_number):
+        for item in self.open:
+            if item["number"] == pr_number:
+                return item
+        if self.pr["number"] == pr_number:
+            return self.pr
+        raise KeyError(pr_number)
+
+    def _timeline_for(self, pr_number):
+        if pr_number in self.timeline_by_pr:
+            return self.timeline_by_pr[pr_number]
+        if pr_number == self.pr["number"]:
+            return self.timeline
+        self.timeline_by_pr[pr_number] = []
+        return self.timeline_by_pr[pr_number]
+
     def request(self, path, method="GET", data=None):
         if path == "/graphql":
+            pr_number = data["variables"]["number"]
+            target = self._find_pr(pr_number)
             connection = next(
                 field for field in ("reviewThreads", "commits", "timelineItems")
                 if field + "(" in data["query"]
             )
-            nodes = {
-                "reviewThreads": self.threads,
-                "commits": [{"commit": {"oid": sha}} for sha in self.commits],
-                "timelineItems": self.force_pushes,
-            }[connection]
+            if pr_number == self.pr["number"]:
+                nodes = {
+                    "reviewThreads": self.threads,
+                    "commits": [{"commit": {"oid": sha}} for sha in self.commits],
+                    "timelineItems": self._timeline_for(pr_number),
+                }[connection]
+            else:
+                nodes = {
+                    "reviewThreads": [thread(True)],
+                    "commits": [{"commit": {"oid": target["head"]["sha"]}}],
+                    "timelineItems": self._timeline_for(pr_number),
+                }[connection]
             pr = {
-                "state": self.pr["state"].upper(),
-                "isDraft": self.pr["draft"], "headRefOid": self.pr["head"]["sha"],
+                "state": target["state"].upper(),
+                "isDraft": target["draft"], "headRefOid": target["head"]["sha"],
                 connection: {"nodes": nodes, "pageInfo": {"hasNextPage": False, "endCursor": None}},
             }
             return {"data": {"repository": {"pullRequest": pr}}}, {}
         if method != "GET":
             self.writes.append((method, path, data))
-            if method == "POST":
-                self.comments.append(score(data["body"], user=BOT))
-                return {"id": 100}, {}
-            self.pr["state"] = "closed"
-            return deepcopy(self.pr), {}
+            rel = path.removeprefix("/repos/owner/flea")
+            parts = rel.split("/")
+            pr_number = int(parts[2])
+            target = self._find_pr(pr_number)
+            if method == "POST" and parts[3] == "comments":
+                if pr_number == self.pr["number"]:
+                    self.comments.append(score(data["body"], user=BOT))
+                return {"id": 100 + pr_number}, {}
+            if method == "POST" and parts[3] == "labels":
+                existing = {lbl["name"] for lbl in target["labels"]}
+                for name in data["labels"]:
+                    if name not in existing:
+                        target["labels"].append({"name": name})
+                        self._timeline_for(pr_number).append(labeled_event(NOW, name))
+                return deepcopy(target["labels"]), {}
+            if method == "DELETE" and parts[3] == "labels":
+                removed = unquote(parts[4])
+                target["labels"] = [lbl for lbl in target["labels"] if lbl["name"] != removed]
+                return deepcopy(target["labels"]), {}
+            target["state"] = "closed"
+            return deepcopy(target), {}
         path = path.removeprefix("/repos/owner/flea")
         route = path.split("?")[0]
         if route.startswith("/commits/"):
             payload = {"check_runs": self.checks[route.split("/")[2]]}
         elif route == "/actions/workflows/ci.yml/runs":
             payload = {"workflow_runs": self.workflows}
+        elif route == "/pulls":
+            payload = [p for p in self.open if p["state"] == "open"]
         else:
-            number = self.pr["number"]
-            payload = {
-                "/pulls": self.open, f"/pulls/{number}": self.pr, f"/issues/{number}/comments": self.comments,
-                f"/pulls/{number}/reviews": self.reviews, f"/pulls/{number}/comments": self.inline,
-                f"/pulls/{number}/files": self.files,
-            }[route]
+            parts = route.split("/")
+            pr_number = int(parts[2])
+            if pr_number == self.pr["number"]:
+                payload = {
+                    f"/pulls/{pr_number}": self.pr,
+                    f"/issues/{pr_number}/comments": self.comments,
+                    f"/pulls/{pr_number}/reviews": self.reviews,
+                    f"/pulls/{pr_number}/comments": self.inline,
+                    f"/pulls/{pr_number}/files": self.files,
+                }[route]
+            else:
+                target = self._find_pr(pr_number)
+                payload = {
+                    f"/pulls/{pr_number}": target,
+                    f"/issues/{pr_number}/comments": [],
+                    f"/pulls/{pr_number}/reviews": [review()],
+                    f"/pulls/{pr_number}/comments": [],
+                    f"/pulls/{pr_number}/files": [{"filename": "README.md"}],
+                }[route]
         return deepcopy(payload), {}
 
-    def run(self, action="ready_for_review"):
-        event = "schedule" if action is None else "pull_request_target"
-        payload = {} if action is None else {"action": action, "number": self.pr["number"]}
+    def run(self, event="schedule", payload=None):
+        body = {} if payload is None else payload
         with patch.object(self.api, "request", side_effect=self.request), patch("sys.stdout"):
-            return policy.run(self.api, event, payload, NOW)
+            return policy.run(self.api, event, body, NOW)

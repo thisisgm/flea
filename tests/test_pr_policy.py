@@ -2,14 +2,24 @@ from datetime import timedelta
 import unittest
 from unittest.mock import patch
 
-from tests.pr_policy_fixture import HEAD, OLD, NOW, REPORT, GREPTILE, Fixture, check, pull, review, score
+from tests.pr_policy_fixture import (
+    HEAD, OLD, NOW, REPORT, GREPTILE, READY_LABEL, Fixture, check, force_push_event, pull, reopened_event, review,
+    score, thread,
+)
 
 
 class PolicyTests(unittest.TestCase):
-    def assert_closed(self, fixture, reason):
+    def assert_stamped(self, fixture, pr_number=None):
+        number = fixture.pr["number"] if pr_number is None else pr_number
+        self.assertEqual(
+            fixture.writes,
+            [("POST", f"/repos/owner/flea/issues/{number}/labels", {"labels": [READY_LABEL]})],
+        )
+
+    def assert_closed(self, fixture, reason, pr_number=None):
+        number = fixture.pr["number"] if pr_number is None else pr_number
         self.assertEqual(len(fixture.writes), 2, fixture.writes)
         comment, close = fixture.writes
-        number = fixture.pr["number"]
         self.assertEqual(comment[:2], ("POST", f"/repos/owner/flea/issues/{number}/comments"))
         body = comment[2]["body"]
         self.assertTrue(body.isascii() and len(body.splitlines()) == 1)
@@ -26,53 +36,51 @@ class PolicyTests(unittest.TestCase):
                 fixture = Fixture()
                 fixture.pr.update(user={"login": login, "type": user_type}, author_association=association)
                 fixture.checks.clear()
-                self.assertEqual(fixture.run("opened"), 0)
+                self.assertEqual(fixture.run(), 0)
                 self.assertEqual(fixture.writes, [])
 
     def test_cap_at_three_and_four(self):
         for count in (3, 4):
             with self.subTest(count=count):
                 fixture = Fixture(draft=True)
-                fixture.open += [pull(n, draft=n % 2 == 0) for n in range(1, count)]
-                fixture.open.append(pull(9, login="someone-else"))
-                self.assertEqual(fixture.run("opened"), 0)
+                fixture.open = [pull(n, draft=True) for n in range(1, count)] + [fixture.pr]
+                fixture.open.append(pull(9, draft=True, login="someone-else"))
+                self.assertEqual(fixture.run(), 0)
                 if count == 4:
                     self.assert_closed(fixture, "3 open PRs per person")
                 else:
                     self.assertEqual(fixture.writes, [])
 
     def test_cap_preserves_oldest_and_closes_newest(self):
-        for number, action in [(4, "opened"), (7, "opened"), (7, "reopened")]:
-            with self.subTest(number=number, action=action):
-                fixture = Fixture(draft=True, number=number)
-                fixture.open = [fixture.pr if n == number else pull(n, draft=True) for n in (7, 6, 5, 4)]
-                self.assertEqual(fixture.run(action), 0)
-                if number == 4:
-                    self.assertEqual(fixture.writes, [])
-                else:
-                    self.assert_closed(fixture, "Open a new draft PR after one of your other PRs merges or closes.")
+        fixture = Fixture(draft=True, number=7)
+        fixture.open = [fixture.pr if n == 7 else pull(n, draft=True) for n in (7, 6, 5, 4)]
+        self.assertEqual(fixture.run(), 0)
+        self.assert_closed(fixture, "Open a new draft PR after one of your other PRs merges or closes.", pr_number=7)
+        self.assertEqual([p["number"] for p in fixture.open if p["state"] == "open"], [6, 5, 4])
 
     def test_cap_closes_reopened_pr_even_when_oldest(self):
         fixture = Fixture(draft=True, number=2)
-        fixture.open += [pull(n) for n in (5, 6, 7)]
-        self.assertEqual(fixture.run("reopened"), 0)
-        self.assert_closed(fixture, "3 open PRs per person")
+        fixture.open = [fixture.pr] + [pull(n, draft=True) for n in (5, 6, 7)]
+        fixture.timeline_by_pr[2] = [reopened_event(NOW - timedelta(hours=1))]
+        self.assertEqual(fixture.run(), 0)
+        self.assert_closed(fixture, "3 open PRs per person", pr_number=2)
+        self.assertEqual([p["number"] for p in fixture.open if p["state"] == "open"], [5, 6, 7])
 
-    def test_open_and_reopen_ready_without_bar(self):
-        for action in ("opened", "reopened"):
-            with self.subTest(action=action):
+    def test_ready_without_bar_closes_in_sweep(self):
+        for event in ("schedule", "workflow_dispatch"):
+            with self.subTest(event=event):
                 fixture = Fixture()
                 fixture.checks[HEAD] = []
                 fixture.reviews = []
-                self.assertEqual(fixture.run(action), 0)
-                self.assert_closed(fixture, "Draft PR first")
+                self.assertEqual(fixture.run(event), 0)
+                self.assert_closed(fixture, "Keep PRs in Draft")
 
     def test_ready_with_each_requirement_missing(self):
         for change, reason in [
             (lambda f: f.checks.update({HEAD: []}), "ci-ok"),
             (lambda f: f.checks.update({HEAD: [check(app="other")]}), "ci-ok"),
             (lambda f: f.reviews[0].update(commit_id=OLD), "Greptile 5/5"),
-            (lambda f: f.threads.append({"isResolved": False}), "unresolved review threads"),
+            (lambda f: f.threads.append(thread(False)), "unresolved review threads"),
         ]:
             with self.subTest(reason=reason):
                 fixture = Fixture()
@@ -93,7 +101,7 @@ class PolicyTests(unittest.TestCase):
                     else:
                         fixture.comments = [score(text + " for " + HEAD[:7])]
                 self.assertEqual(fixture.run(), 0)
-                self.assertEqual(fixture.writes, [])
+                self.assert_stamped(fixture)
 
     def test_author_score_in_pr_body_does_not_pass(self):
         for text in ("Confidence Score: 5/5", "<!-- greptile_confidence_score:5 -->"):
@@ -130,7 +138,7 @@ class PolicyTests(unittest.TestCase):
                     fixture.reviews = [review(at=NOW)]
                 self.assertEqual(fixture.run(), 0)
                 if source in {"new approval", "tied issue comment", "scoreless review"}:
-                    self.assertEqual(fixture.writes, [])
+                    self.assert_stamped(fixture)
                 else:
                     self.assert_closed(fixture, "Outstanding: Greptile 5/5.")
 
@@ -141,7 +149,7 @@ class PolicyTests(unittest.TestCase):
             dict(review("CHANGES_REQUESTED", at=NOW), id=3, commit_id=OLD),
         ]
         self.assertEqual(fixture.run(), 0)
-        self.assertEqual(fixture.writes, [])
+        self.assert_stamped(fixture)
 
     def test_untrusted_comment_and_old_head_score_do_not_pass(self):
         fixture = Fixture()
@@ -171,7 +179,7 @@ class PolicyTests(unittest.TestCase):
                     fixture.checks[HEAD] = []
                     fixture.workflows = []
                     fixture.comments = [score("Review", at=REPORT)]
-                self.assertEqual(fixture.run(None), 0)
+                self.assertEqual(fixture.run(), 0)
                 self.assertEqual(fixture.writes, [])
 
     def test_later_first_report_starts_draft_clock(self):
@@ -182,7 +190,7 @@ class PolicyTests(unittest.TestCase):
                 fixture.reviews[0].update(
                     submitted_at=first_review.isoformat(), state="APPROVED" if passes else "COMMENTED"
                 )
-                self.assertEqual(fixture.run(None), 0)
+                self.assertEqual(fixture.run(), 0)
                 if minutes >= 1440 and not passes:
                     self.assert_closed(fixture, "24-hour draft window")
                 else:
@@ -190,12 +198,12 @@ class PolicyTests(unittest.TestCase):
 
     def test_old_head_checks_start_clock_but_do_not_pass_live_bar(self):
         fixture = Fixture(draft=True)
-        fixture.force_pushes = [{"beforeCommit": {"oid": OLD}, "afterCommit": {"oid": HEAD}}]
+        fixture.timeline = [force_push_event(OLD, HEAD)]
         fixture.checks.update({
             OLD: [check(sha=OLD), check("Greptile Review", "greptile-apps", sha=OLD)],
             HEAD: [],
         })
-        self.assertEqual(fixture.run(None), 0)
+        self.assertEqual(fixture.run(), 0)
         self.assert_closed(fixture, "24-hour draft window expired. Outstanding: CI ci-ok.")
 
     def test_late_ci_report_controls_draft_clock(self):
@@ -203,7 +211,7 @@ class PolicyTests(unittest.TestCase):
         fixture.reviews = [review("COMMENTED", at=NOW - timedelta(hours=30))]
         fixture.checks[HEAD] = [check(at=NOW - timedelta(hours=10), conclusion="failure")]
         fixture.workflows = []
-        self.assertEqual(fixture.run(None), 0)
+        self.assertEqual(fixture.run(), 0)
         self.assertEqual(fixture.writes, [])
 
     def test_ci_or_greptile_checks_that_did_not_run_do_not_start_clock(self):
@@ -216,21 +224,21 @@ class PolicyTests(unittest.TestCase):
                     if name == "Greptile Review":
                         fixture.reviews = []
                         fixture.checks[HEAD].append(check())
-                    self.assertEqual(fixture.run(None), 0)
+                    self.assertEqual(fixture.run(), 0)
                     self.assertEqual(fixture.writes, [])
 
     def test_greptile_issue_comment_starts_clock_without_a_check(self):
         fixture = Fixture(draft=True)
         fixture.reviews = []
         fixture.comments = [score("Review finding")]
-        self.assertEqual(fixture.run(None), 0)
+        self.assertEqual(fixture.run(), 0)
         self.assert_closed(fixture, "24-hour draft window expired. Outstanding: Greptile 5/5.")
 
     def test_greptile_check_starts_clock_without_comments_or_reviews(self):
         fixture = Fixture(draft=True)
         fixture.reviews = []
         fixture.checks[HEAD].append(check("Greptile Review", "greptile-apps"))
-        self.assertEqual(fixture.run(None), 0)
+        self.assertEqual(fixture.run(), 0)
         self.assert_closed(fixture, "24-hour draft window expired. Outstanding: Greptile 5/5.")
 
     def test_earliest_completed_ci_and_inline_report_start_clock(self):
@@ -240,7 +248,7 @@ class PolicyTests(unittest.TestCase):
         ]
         fixture.reviews = []
         fixture.inline = [score("Review finding")]
-        self.assertEqual(fixture.run(None), 0)
+        self.assertEqual(fixture.run(), 0)
         self.assert_closed(fixture, "24-hour draft window")
 
     def test_retry_reuses_existing_policy_comment(self):
@@ -254,14 +262,16 @@ class PolicyTests(unittest.TestCase):
 
     def test_reopen_with_different_reason_posts_new_policy_comment(self):
         fixture = Fixture(draft=True)
-        fixture.open += [pull(n) for n in (1, 2, 3)]
-        self.assertEqual(fixture.run("opened"), 0)
+        fixture.open = [pull(n, draft=True) for n in (1, 2, 3)] + [fixture.pr]
+        self.assertEqual(fixture.run(), 0)
         self.assert_closed(fixture, "Open a new draft PR")
         fixture.pr.update(state="open", draft=False)
-        fixture.open.pop()
-        fixture.checks[HEAD] = []
+        fixture.pr["head"]["sha"] = OLD
+        fixture.checks[OLD] = []
+        fixture.reviews = [review(commit_id=OLD)]
+        fixture.open = [pull(1, draft=True), pull(2, draft=True), fixture.pr]
         fixture.writes.clear()
-        self.assertEqual(fixture.run("reopened"), 0)
+        self.assertEqual(fixture.run(), 0)
         self.assert_closed(fixture, "Outstanding: CI ci-ok.")
 
     def test_completed_ci_workflow_starts_clock_without_aggregate_job(self):
@@ -274,7 +284,7 @@ class PolicyTests(unittest.TestCase):
                          head_repository={"id": 7}, pull_requests=[], updated_at=REPORT.isoformat(),
                          conclusion=conclusion)
                 ]
-                self.assertEqual(fixture.run(None), 0)
+                self.assertEqual(fixture.run(), 0)
                 if conclusion == "failure":
                     self.assert_closed(fixture, "24-hour draft window")
                 else:
@@ -302,25 +312,28 @@ class PolicyTests(unittest.TestCase):
     def test_malformed_graphql_thread_prevents_closure(self):
         fixture = Fixture()
         fixture.reviews = []
-        fixture.threads = [{"isResolved": "false"}]
+        fixture.threads = [{"isResolved": "false", "comments": {"nodes": []}}]
         with patch("sys.stderr"):
             self.assertEqual(fixture.run(), 1)
         self.assertEqual(fixture.writes, [])
 
     def test_cap_counts_authors_across_rest_pages(self):
         fixture = Fixture(draft=True)
+        other = [pull(1, draft=True), pull(2, draft=True), pull(3, draft=True)]
+        fixture.open = other + [fixture.pr]
         request = fixture.request
 
         def paged(path, method="GET", data=None, **kwargs):
             if path.startswith("/repos/owner/flea/pulls?"):
+                open_prs = [p for p in fixture.open if p["state"] == "open"]
                 if path.endswith("page=1"):
-                    return [fixture.pr, pull(1)], {"Link": '<https://api.github.com/next>; rel="next"'}
+                    return open_prs[:2], {"Link": '<https://api.github.com/next>; rel="next"'}
                 self.assertTrue(path.endswith("page=2"))
-                return [pull(2), pull(3)], {}
+                return open_prs[2:], {}
             return request(path, method, data, **kwargs)
 
         fixture.request = paged
-        self.assertEqual(fixture.run("opened"), 0)
+        self.assertEqual(fixture.run(), 0)
         self.assert_closed(fixture, "3 open PRs per person")
 
     def test_unresolved_thread_on_next_graphql_page_closes_pr(self):
@@ -329,13 +342,13 @@ class PolicyTests(unittest.TestCase):
 
         def paged(path, method="GET", data=None, **kwargs):
             payload, headers = request(path, method, data, **kwargs)
-            if path == "/graphql":
+            if path == "/graphql" and "reviewThreads(" in data["query"]:
                 threads = payload["data"]["repository"]["pullRequest"]["reviewThreads"]
                 if data["variables"]["cursor"] is None:
                     threads["pageInfo"].update(hasNextPage=True, endCursor="next")
                 else:
                     self.assertEqual(data["variables"]["cursor"], "next")
-                    threads["nodes"] = [{"isResolved": False, "isOutdated": True}]
+                    threads["nodes"] = [thread(False)]
             return payload, headers
 
         fixture.request = paged
@@ -353,7 +366,7 @@ class PolicyTests(unittest.TestCase):
         # Run IDs decide recency even when the older run finished later.
         fixture.checks[HEAD] = [dict(check(), id=2), check(at=NOW, conclusion="failure")]
         self.assertEqual(fixture.run(), 0)
-        self.assertEqual(fixture.writes, [])
+        self.assert_stamped(fixture)
 
     def test_comment_write_error_prevents_closure(self):
         fixture = Fixture()

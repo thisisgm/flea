@@ -6,6 +6,17 @@ import re
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 
+CHECK_APPS = {"ci-ok": "github-actions", "CI": "github-actions", "Greptile Review": "greptile-apps"}
+# Sample input: {"isResolved":false,"comments":{"nodes":[{"createdAt":"2026-12-10T20:00:04Z"}]}}.
+THREADS = "reviewThreads(first:100, after:$cursor) { nodes { isResolved comments(first:1) { nodes { createdAt } } }"
+COMMITS = "commits(first:100, after:$cursor) { nodes { commit { oid } }"
+# Sample input: {"__typename":"LabeledEvent","createdAt":"2026-12-10T21:30:00Z","label":{"name":"policy:ready-passed"}}.
+TIMELINE = """timelineItems(first:100, after:$cursor, itemTypes:[READY_FOR_REVIEW_EVENT, REOPENED_EVENT, HEAD_REF_FORCE_PUSHED_EVENT, LABELED_EVENT]) {
+  nodes { __typename ... on ReadyForReviewEvent { createdAt } ... on ReopenedEvent { createdAt }
+    ... on HeadRefForcePushedEvent { beforeCommit { oid } afterCommit { oid } }
+    ... on LabeledEvent { createdAt label { name } } }"""
+
+
 def typed(value, kind):
     if type(value) is not kind:
         raise ValueError(f"expected {kind.__name__}")
@@ -33,6 +44,91 @@ def timestamp(value):
     return parsed
 
 
+def login(user):
+    handle = typed(user["login"], str)
+    if not handle:
+        raise ValueError("missing GitHub login")
+    return handle.lower()
+
+
+def author(pr):
+    return login(pr["user"])
+
+
+def optional_text(value):
+    return "" if value is None else typed(value, str)
+
+
+def completed(check):
+    status = typed(check["status"], str)
+    if status not in {"completed", "in_progress", "queued", "waiting", "requested", "pending"}:
+        raise ValueError("invalid check run status")
+    return status == "completed"
+
+
+def check_runs(api, pr_number, head):
+    # Sample input: {"name":"ci-ok","app":{"slug":"github-actions"},"head_sha":"..."}.
+    for check in api.pages(f"/commits/{sha(head)}/check-runs?filter=all", "check_runs"):
+        name = typed(check["name"], str)
+        if name not in CHECK_APPS:
+            continue
+        if typed(check["app"]["slug"], str) != CHECK_APPS[name]:
+            continue
+        if sha(check["head_sha"]) != head:
+            raise ValueError("check run head does not match requested SHA")
+        requests = {number(p["number"]) for p in typed(check["pull_requests"], list)}
+        if not requests or pr_number in requests:
+            yield check
+
+
+# Sample input: {"__typename":"ReadyForReviewEvent","createdAt":"2026-12-10T21:29:59Z"}.
+def timeline_info(api, pr):
+    ready, reopened, force_pushes, labeled = [], [], [], []
+    for event in api.pr_nodes(pr, "timelineItems", TIMELINE):
+        kind = typed(event["__typename"], str)
+        if kind == "ReadyForReviewEvent":
+            ready.append(timestamp(event["createdAt"]))
+        elif kind == "ReopenedEvent":
+            reopened.append(timestamp(event["createdAt"]))
+        elif kind == "HeadRefForcePushedEvent":
+            force_pushes.append(event)
+        elif kind == "LabeledEvent":
+            labeled.append((timestamp(event["createdAt"]), typed(event["label"]["name"], str)))
+        else:
+            raise ValueError("unexpected timeline event")
+    return ready, reopened, force_pushes, labeled
+
+
+# Sample input: {"isResolved":false,"comments":{"nodes":[{"createdAt":"2026-12-10T20:00:04Z"}]}}.
+def thread_created_at(thread):
+    comments = typed(thread["comments"]["nodes"], list)
+    return timestamp(comments[0]["createdAt"]) if comments else None
+
+
+def same_snapshot(pr, live):
+    return (
+        live["state"] == "open" and live["draft"] == pr["draft"]
+        and live["head"]["sha"] == pr["head"]["sha"]
+        and sha(live["base"]["sha"]) == sha(pr["base"]["sha"])
+        and author(live) == author(pr)
+        and live["author_association"] == pr["author_association"]
+        and live["user"]["type"] == pr["user"]["type"]
+    )
+
+
+def last_opened_at(api, item, opened_cache):
+    pr_number = number(item["number"])
+    updated = timestamp(item["updated_at"])
+    cached = opened_cache.get(pr_number)
+    if cached is not None and cached[0] == updated:
+        return cached[1]
+    created = timestamp(item["created_at"])
+    _, reopened, _, _ = timeline_info(api, item)
+    opened = max([created, *reopened])
+    opened_cache[pr_number] = (updated, opened)
+    return opened
+
+
 class NoRedirect(HTTPRedirectHandler):
     def redirect_request(self, request, fp, code, message, headers, newurl):
         return None
@@ -55,7 +151,8 @@ class GitHub:
         body = None if data is None else json.dumps(data).encode("utf-8")
         request = Request("https://api.github.com" + path, body, self.headers, method=method)
         with self.opener.open(request, timeout=20) as response:
-            return json.load(response), response.headers
+            raw = response.read()
+            return (json.loads(raw) if raw else None), response.headers
 
     # Sample input: [{"number":580,...}] or {"check_runs":[...]} and Link: <...>; rel="next".
     def pages(self, path, key=None):

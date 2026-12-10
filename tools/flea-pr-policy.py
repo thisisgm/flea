@@ -6,9 +6,12 @@ import json
 import os
 import re
 import sys
-from urllib.parse import urlencode
+from urllib.parse import quote, urlencode
 
-from flea_pr_policy_github import GitHub, number, sha, timestamp, typed
+from flea_pr_policy_github import (
+    COMMITS, THREADS, GitHub, author, check_runs, completed, last_opened_at, login, number,
+    optional_text, same_snapshot, sha, thread_created_at, timeline_info, timestamp, typed,
+)
 
 
 # Sample input: "<!-- greptile_confidence_score:5 -->" or "Confidence Score: 5/5".
@@ -17,35 +20,25 @@ GREPTILE_SCORE = re.compile(
 )
 MAX_OPEN_PRS = 3
 DRAFT_HOURS = 24
+READY_PENDING_HOURS = 2
+READY_SWEEP_SINCE = datetime(2026, 12, 10, 0, 0, tzinfo=timezone.utc)
+READY_PASSED_LABEL = "policy:ready-passed"
+WORKFLOW_RUN_STATUSES = {"completed", "in_progress", "queued", "waiting", "requested", "pending", "action_required"}
+ACTIVE_RUN_STATUSES = {"in_progress", "queued", "waiting", "requested", "pending"}
 POLICY = "Policy notice under [CONTRIBUTING.md](https://github.com/thisisgm/flea/blob/main/CONTRIBUTING.md): "
+READY_NOTICE = "Keep PRs in Draft until CI, review score, and review threads pass. Outstanding: "
 EXEMPT = {"OWNER", "MEMBER", "COLLABORATOR"}
 ASSOCIATIONS = EXEMPT | {"CONTRIBUTOR", "FIRST_TIMER", "FIRST_TIME_CONTRIBUTOR", "NONE", "MANNEQUIN"}
-CHECK_APPS = {"ci-ok": "github-actions", "CI": "github-actions", "Greptile Review": "greptile-apps"}
 CI_WORKFLOW = ".github/workflows/ci.yml"
 # Only pull_request runs ci.yml as PR CI for the head SHA.
 CI_EVENTS = {"pull_request"}
 WORKFLOW_DIR = ".github/workflows"
 MAX_LISTED_FILES = 3000
 NON_REPORT_CONCLUSIONS = (None, "action_required", "skipped", "cancelled", "stale")
-THREADS = "reviewThreads(first:100, after:$cursor) { nodes { isResolved }"
-COMMITS = "commits(first:100, after:$cursor) { nodes { commit { oid } }"
-FORCE_PUSHES = """timelineItems(first:100, after:$cursor, itemTypes:[HEAD_REF_FORCE_PUSHED_EVENT]) {
-  nodes { ... on HeadRefForcePushedEvent { beforeCommit { oid } afterCommit { oid } } }"""
 
 
 class PolicyError(ValueError):
     """The policy cannot safely act on the current PR."""
-
-
-def login(user):
-    handle = typed(user["login"], str)
-    if not handle:
-        raise ValueError("missing GitHub login")
-    return handle.lower()
-
-
-def author(pr):
-    return login(pr["user"])
 
 
 def exempt(pr, owner):
@@ -57,38 +50,12 @@ def exempt(pr, owner):
     return handle == owner.lower() or association in EXEMPT or kind == "Bot" or handle.endswith("[bot]")
 
 
-def optional_text(value):
-    return "" if value is None else typed(value, str)
-
-
 def is_greptile(item):
     user = item["user"]
     if user is None:
         return False
     handle = login(user)
     return handle == "greptile-apps[bot]" or (handle == "greptile-apps" and user.get("type") == "Bot")
-
-
-def check_runs(api, pr_number, head):
-    # Sample input: {"name":"ci-ok","app":{"slug":"github-actions"},"head_sha":"..."}.
-    for check in api.pages(f"/commits/{sha(head)}/check-runs?filter=all", "check_runs"):
-        name = typed(check["name"], str)
-        if name not in CHECK_APPS:
-            continue
-        if typed(check["app"]["slug"], str) != CHECK_APPS[name]:
-            continue
-        if sha(check["head_sha"]) != head:
-            raise ValueError("check run head does not match requested SHA")
-        requests = {number(p["number"]) for p in typed(check["pull_requests"], list)}
-        if not requests or pr_number in requests:
-            yield check
-
-
-def completed(check):
-    status = typed(check["status"], str)
-    if status not in {"completed", "in_progress", "queued", "waiting", "requested", "pending"}:
-        raise ValueError("invalid check run status")
-    return status == "completed"
 
 
 def greptile_passes(head, reviews, comments):
@@ -134,14 +101,10 @@ def workflow_safety_issue(api, pr):
     return None
 
 
-def missing_ci_requirement(api, pr):
-    workflow_issue = workflow_safety_issue(api, pr)
-    if workflow_issue:
-        return workflow_issue
-    head = pr["head"]["sha"]
-    candidates = [check for check in check_runs(api, pr["number"], head) if check["name"] == "ci-ok"]
+def ci_ok_passes(api, pr_number, head):
+    candidates = [check for check in check_runs(api, pr_number, head) if check["name"] == "ci-ok"]
     if not candidates:
-        return "CI ci-ok"
+        return False
     query = urlencode({"head_sha": sha(head)})
     suites = {
         number(run["check_suite_id"])
@@ -155,26 +118,53 @@ def missing_ci_requirement(api, pr):
     if conclusion not in {None, "success", "failure", "skipped", "neutral", "cancelled", "timed_out",
                           "action_required", "stale", "startup_failure"}:
         raise ValueError("invalid check run conclusion")
-    return None if conclusion == "success" else "CI ci-ok"
+    return conclusion == "success"
 
 
-def missing_requirements(api, pr):
+def unresolved_count(threads, ready_at=None):
+    count = 0
+    for thread in threads:
+        if typed(thread["isResolved"], bool):
+            continue
+        if ready_at is None:
+            count += 1
+        else:
+            created = thread_created_at(thread)
+            if created is None or created <= ready_at:
+                count += 1
+    return count
+
+
+# Sample input: {"path":".github/workflows/ci.yml","event":"pull_request","head_sha":"...","status":"in_progress"}.
+def ci_in_progress(api, head):
+    query = urlencode({"head_sha": sha(head)})
+    for run in api.pages(f"/actions/workflows/ci.yml/runs?{query}", "workflow_runs"):
+        if typed(run["path"], str) == CI_WORKFLOW and typed(run["event"], str) in CI_EVENTS:
+            if sha(run["head_sha"]) != head:
+                continue
+            status = typed(run["status"], str)
+            if status not in WORKFLOW_RUN_STATUSES:
+                raise ValueError("invalid workflow run status")
+            if status in ACTIVE_RUN_STATUSES:
+                return True
+    return False
+
+
+def missing_requirements(api, pr, ready_at=None):
     pr_number = pr["number"]
-    ci_issue = missing_ci_requirement(api, pr)
+    workflow_issue = workflow_safety_issue(api, pr)
+    ci_issue = workflow_issue or (None if ci_ok_passes(api, pr_number, pr["head"]["sha"]) else "CI ci-ok")
     reviews = list(api.pages(f"/pulls/{pr_number}/reviews"))
     comments = list(api.pages(f"/issues/{pr_number}/comments"))
-    unresolved = sum(
-        not typed(thread["isResolved"], bool)
-        for thread in api.pr_nodes(pr, "reviewThreads", THREADS)
-    )
+    threads = list(api.pr_nodes(pr, "reviewThreads", THREADS))
     missing = []
     if ci_issue:
         missing.append(ci_issue)
     if not greptile_passes(pr["head"]["sha"], reviews, comments):
         missing.append("Greptile 5/5")
-    if unresolved:
+    if unresolved_count(threads, ready_at):
         missing.append("unresolved review threads")
-    return missing
+    return missing, workflow_issue is None
 
 
 def ci_workflow_reports(api, pr, heads, created):
@@ -201,13 +191,13 @@ def ci_workflow_reports(api, pr, heads, created):
             yield at
 
 
-def draft_clock(api, pr, deadline):
+def draft_clock(api, pr, deadline, force_pushes):
     pr_number = pr["number"]
     head = pr["head"]["sha"]
     created = timestamp(pr["created_at"])
     heads = {head}
     heads.update(sha(node["commit"]["oid"]) for node in api.pr_nodes(pr, "commits", COMMITS))
-    for event in api.pr_nodes(pr, "timelineItems", FORCE_PUSHES):
+    for event in force_pushes:
         for field in ("beforeCommit", "afterCommit"):
             if event[field] is not None:
                 heads.add(sha(event[field]["oid"]))
@@ -238,15 +228,25 @@ def draft_clock(api, pr, deadline):
     return max(min(ci_reports), min(greptile_reports)) if ci_reports else None
 
 
-def same_snapshot(pr, live):
-    return (
-        live["state"] == "open" and live["draft"] == pr["draft"]
-        and live["head"]["sha"] == pr["head"]["sha"]
-        and sha(live["base"]["sha"]) == sha(pr["base"]["sha"])
-        and author(live) == author(pr)
-        and live["author_association"] == pr["author_association"]
-        and live["user"]["type"] == pr["user"]["type"]
-    )
+def has_ready_label(pr):
+    return any(typed(item["name"], str) == READY_PASSED_LABEL for item in typed(pr["labels"], list))
+
+
+def clear_ready_label(api, pr):
+    pr_number = pr["number"]
+    if not same_snapshot(pr, api.pull(pr_number)):
+        raise PolicyError("PR changed before policy label")
+    encoded = quote(READY_PASSED_LABEL, safe="")
+    api.request(f"{api.root}/issues/{pr_number}/labels/{encoded}", "DELETE")
+
+
+def stamp_ready_label(api, pr, had_stale):
+    pr_number = pr["number"]
+    if had_stale:
+        clear_ready_label(api, pr)
+    if not same_snapshot(pr, api.pull(pr_number)):
+        raise PolicyError("PR changed before policy label")
+    api.request(f"{api.root}/issues/{pr_number}/labels", "POST", {"labels": [READY_PASSED_LABEL]})
 
 
 def close(api, pr, reason):
@@ -272,63 +272,102 @@ def close(api, pr, reason):
     print(f"Closed PR #{pr_number} under CONTRIBUTING.md")
 
 
-def reason_to_close(api, pr, action, now):
-    pr_number = pr["number"]
-    if action in {"opened", "reopened"}:
-        handle = author(pr)
-        numbers = {number(p["number"]) for p in api.pages("/pulls?state=open") if author(p) == handle}
-        excess = sorted(numbers)[MAX_OPEN_PRS:]
-        if excess and (action == "reopened" or pr_number in excess):
-            return (f"{MAX_OPEN_PRS} open PRs per person. "
-                    "Open a new draft PR after one of your other PRs merges or closes.")
-    if pr["draft"] != (action == "sweep"):
-        return None
+def cap_excess_numbers(api, pr, open_prs, opened_cache):
+    handle = author(pr)
+    same_author = [p for p in open_prs.values() if author(p) == handle]
+    if len(same_author) <= MAX_OPEN_PRS:
+        return set()
+    active = []
+    for item in same_author:
+        num = number(item["number"])
+        live = pr if num == pr["number"] else api.pull(num)
+        if live["state"] != "open" or author(live) != handle:
+            open_prs.pop(num, None)
+            continue
+        open_prs[num] = live
+        active.append((last_opened_at(api, live, opened_cache), num))
+    if len(active) <= MAX_OPEN_PRS:
+        return set()
+    active.sort()
+    return {num for _, num in active[MAX_OPEN_PRS:]}
 
-    if action == "sweep":
+
+def enforce_pr(api, pr, now, open_prs, opened_cache):
+    if pr["number"] in cap_excess_numbers(api, pr, open_prs, opened_cache):
+        close(api, pr, (
+            f"{MAX_OPEN_PRS} open PRs per person. "
+            "Open a new draft PR after one of your other PRs merges or closes."
+        ))
+        return True
+    is_draft = typed(pr["draft"], bool)
+    ready_events, _, force_pushes, labeled = timeline_info(api, pr)
+    labeled_now = has_ready_label(pr)
+    if is_draft:
+        if labeled_now:
+            clear_ready_label(api, pr)
         deadline = now - timedelta(hours=DRAFT_HOURS)
-        start = draft_clock(api, pr, deadline)
+        start = draft_clock(api, pr, deadline, force_pushes)
         if start is None or start > deadline:
-            return None
-    missing = missing_requirements(api, pr)
+            return False
+        missing, _ = missing_requirements(api, pr)
+        if missing:
+            close(api, pr, f"{DRAFT_HOURS}-hour draft window expired. Outstanding: " + ", ".join(missing) + ".")
+            return True
+        return False
+    ready_at = max(ready_events) if ready_events else timestamp(pr["created_at"])
+    if ready_at < READY_SWEEP_SINCE:
+        return False
+    label_times = [at for at, name in labeled if name == READY_PASSED_LABEL]
+    if labeled_now and label_times and max(label_times) >= ready_at:
+        workflow_issue = workflow_safety_issue(api, pr)
+        if workflow_issue is None:
+            return False
+        clear_ready_label(api, pr)
+        close(api, pr, f"{READY_NOTICE}{workflow_issue}.")
+        return True
+    # Opened-as-Ready PRs have no threads before created_at; pass None so unresolved threads count.
+    missing, safe_workflow = missing_requirements(api, pr, max(ready_events) if ready_events else None)
     if not missing:
-        return None
-    rule = (f"{DRAFT_HOURS}-hour draft window expired." if action == "sweep"
-            else "Open as a Draft PR first and meet the review requirements before marking Ready.")
-    return rule + " Outstanding: " + ", ".join(missing) + "."
+        stamp_ready_label(api, pr, labeled_now)
+        return False
+    if (
+        safe_workflow
+        and now - ready_at < timedelta(hours=READY_PENDING_HOURS)
+        and ci_in_progress(api, pr["head"]["sha"])
+    ):
+        return False
+    close(api, pr, READY_NOTICE + ", ".join(missing) + ".")
+    return True
 
 
 API_ERRORS = (OSError, ValueError, KeyError, TypeError, AttributeError)
 
 
 def run(api, event, payload, now):
-    # Sample input: {"action":"ready_for_review","number":580} from GITHUB_EVENT_PATH.
+    # Sample input: {} from GITHUB_EVENT_PATH on schedule or workflow_dispatch.
+    del payload
     try:
-        if event == "pull_request_target":
-            action = payload["action"]
-            if action not in {"opened", "reopened", "ready_for_review"}:
-                return 0
-            candidates = [number(payload["number"])]
-        elif event in {"schedule", "workflow_dispatch"}:
-            action = "sweep"
-            candidates = [
-                number(pr["number"]) for pr in api.pages("/pulls?state=open")
-                if typed(pr["draft"], bool) and not exempt(pr, api.owner)
-            ]
-        else:
+        if event not in {"schedule", "workflow_dispatch"}:
             raise ValueError("unexpected workflow event")
+        open_prs = {number(pr["number"]): pr for pr in api.pages("/pulls?state=open")}
+        candidates = sorted(n for n, pr in open_prs.items() if not exempt(pr, api.owner))
     except API_ERRORS as error:
         print(f"Cannot enumerate PRs: {error!a}", file=sys.stderr)
         return 1
 
     failed = False
+    opened_cache = {}
     for pr_number in candidates:
         try:
             pr = api.pull(pr_number)
-            if pr["state"] != "open" or exempt(pr, api.owner):
+            if pr["state"] != "open":
+                open_prs.pop(pr_number, None)
                 continue
-            reason = reason_to_close(api, pr, action, now)
-            if reason:
-                close(api, pr, reason)
+            open_prs[pr_number] = pr
+            if exempt(pr, api.owner):
+                continue
+            if enforce_pr(api, pr, now, open_prs, opened_cache):
+                open_prs.pop(pr_number, None)
         except API_ERRORS as error:
             print(f"Could not enforce policy for PR #{pr_number}: {error!a}", file=sys.stderr)
             failed = True

@@ -1,8 +1,11 @@
+from datetime import timedelta
 from io import StringIO
 import unittest
 from unittest.mock import patch
 
-from tests.pr_policy_fixture import HEAD, OLD, NOW, Fixture, check, review, score, workflow_run
+from tests.pr_policy_fixture import (
+    HEAD, OLD, NOW, READY_LABEL, Fixture, check, pull, reopened_event, review, score, thread, workflow_run,
+)
 
 
 class DraftSweepTests(unittest.TestCase):
@@ -12,7 +15,7 @@ class DraftSweepTests(unittest.TestCase):
             ("reviews", [review("COMMENTED", "Confidence Score: 4/5")], [review(at=NOW)]),
             ("comments", [score(f"Confidence Score: 4/5 {HEAD[:7]}")],
              [score(f"Confidence Score: 5/5 {HEAD[:7]}", at=NOW)]),
-            ("threads", [{"isResolved": False}], [{"isResolved": True}]),
+            ("threads", [thread(False)], [thread(True)]),
         ):
             with self.subTest(field=field):
                 fixture = Fixture(draft=True)
@@ -28,7 +31,7 @@ class DraftSweepTests(unittest.TestCase):
                     return response
 
                 fixture.request = updated
-                self.assertEqual(fixture.run(None), 0)
+                self.assertEqual(fixture.run(), 0)
                 self.assertEqual(fixture.writes, [])
 
 
@@ -40,7 +43,7 @@ class SnapshotTests(unittest.TestCase):
 
         def changed(path, method="GET", data=None):
             response = request(path, method, data)
-            if path == "/graphql":
+            if path == "/graphql" and "reviewThreads(" in data["query"]:
                 fixture.pr["head"]["sha"] = OLD
             return response
 
@@ -126,7 +129,10 @@ class CIProvenanceTests(unittest.TestCase):
 
         fixture.request = run_for_head
         self.assertEqual(fixture.run(), 0)
-        self.assertEqual(fixture.writes, [])
+        self.assertEqual(
+            fixture.writes,
+            [("POST", "/repos/owner/flea/issues/4/labels", {"labels": [READY_LABEL]})],
+        )
 
     def test_workflow_edits_cannot_satisfy_ci(self):
         for entry in (
@@ -169,4 +175,35 @@ class CIProvenanceTests(unittest.TestCase):
         with patch("sys.stderr", new_callable=StringIO) as stderr:
             self.assertEqual(fixture.run(), 1)
         self.assertIn("PR file list does not match changed_files", stderr.getvalue())
+        self.assertEqual(fixture.writes, [])
+
+    def test_reopened_cached_sibling_invalidates_open_time_and_spares_fourth_pr(self):
+        base = NOW - timedelta(hours=10)
+        reopened_at = NOW - timedelta(hours=1)
+        fixture = Fixture(draft=True, number=4)
+        fixture.pr["created_at"] = (base + timedelta(hours=3)).isoformat()
+        fixture.pr["updated_at"] = fixture.pr["created_at"]
+        sibling = pull(2, draft=True, created_at=(base + timedelta(hours=1)).isoformat())
+        fixture.open = [
+            pull(1, draft=True, created_at=base.isoformat()),
+            sibling,
+            pull(3, draft=True, created_at=(base + timedelta(hours=2)).isoformat()),
+            fixture.pr,
+        ]
+        sibling_timelines = 0
+        base_request = fixture.request
+
+        def reopen_sibling_after_turn(path, method="GET", data=None):
+            nonlocal sibling_timelines
+            if sibling_timelines == 2 and method == "GET" and path == "/repos/owner/flea/pulls/3":
+                sibling["updated_at"] = reopened_at.isoformat()
+                fixture.timeline_by_pr[2] = [reopened_event(reopened_at)]
+            response = base_request(path, method, data)
+            if path == "/graphql" and "timelineItems(" in data["query"] and data["variables"]["number"] == 2:
+                sibling_timelines += 1
+            return response
+
+        fixture.request = reopen_sibling_after_turn
+        self.assertEqual(fixture.run(), 0)
+        self.assertEqual(sibling_timelines, 3)
         self.assertEqual(fixture.writes, [])
