@@ -92,23 +92,47 @@ def scaled_curl(trace, path, timeouts):
         raise FileNotFoundError("curl is required for the installer tests")
     real_curl = os.path.abspath(real_curl)
     directory = trace.parent / "curl-wrapper"
-    directory.mkdir()
-    wrapper = directory / "curl"
-    wrapper.write_text(f"""#!{sys.executable} -B
-import json
+    directory.mkdir(exist_ok=True)
+    script = directory / "curl_shim.py"
+    script.write_text("""import json
 import os
 import sys
 
 args = sys.argv[1:]
-with open({str(trace)!r}, "w", encoding="ascii") as trace:
-    json.dump(args, trace)
-for flag, value in {timeouts!r}.items():
-    if flag in args:
-        args[args.index(flag) + 1] = str(value)
-os.execv({real_curl!r}, [{real_curl!r}, *args])
+with open(os.environ["FLEA_TEST_CURL_TRACE"], "w", encoding="utf-8") as out:
+    json.dump(args, out)
+timeouts = json.loads(os.environ["FLEA_TEST_CURL_TIMEOUTS"])
+# Sample input: ["--connect-timeout", "15", "--max-time", "300", "--speed-limit", "1024", "--speed-time", "30"]
+rewritten = []
+index = 0
+while index < len(args):
+    arg = args[index]
+    if arg == "--":
+        rewritten.extend(args[index:])
+        break
+    if arg in timeouts and index + 1 < len(args):
+        rewritten.extend([arg, str(timeouts[arg])])
+        index += 2
+        continue
+    rewritten.append(arg)
+    index += 1
+real_curl = os.environ["FLEA_TEST_REAL_CURL"]
+os.execv(real_curl, [real_curl, *rewritten])
 """, encoding="ascii")
+    wrapper = directory / "curl"
+    wrapper.write_text(
+        '#!/bin/sh\nexec "$FLEA_TEST_PYTHON" -B "$FLEA_TEST_CURL_SCRIPT" "$@"\n',
+        encoding="ascii",
+    )
     wrapper.chmod(0o700)
-    return f"{directory}{os.pathsep}{path}"
+    return {
+        "PATH": f"{directory}{os.pathsep}{path}",
+        "FLEA_TEST_PYTHON": os.path.abspath(sys.executable),
+        "FLEA_TEST_CURL_SCRIPT": str(script),
+        "FLEA_TEST_CURL_TRACE": str(trace),
+        "FLEA_TEST_REAL_CURL": real_curl,
+        "FLEA_TEST_CURL_TIMEOUTS": json.dumps(timeouts),
+    }
 
 
 def release_tls(directory):
