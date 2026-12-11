@@ -106,37 +106,25 @@ class InstallerTest(InstallerTestCase):
                 self.install(error="FLEA_INSTALL_TIMEOUT_SEC must be an integer", FLEA_INSTALL_TIMEOUT_SEC=value)
         self.assertEqual(self.server.requests, [])
 
-    def assert_curl_timing_flags(self, argv, expected):
-        value_flags = {
-            "--proto", "--proto-redir", "--output",
-            "--connect-timeout", "--max-time", "--speed-limit", "--speed-time",
-        }
-        seen = {}
-        # Sample input: ["--disable", "--connect-timeout", "15", "--max-time", "300", "--output", "/tmp/a", "--", "https://127.0.0.1/x"]
-        index = 0
-        while index < len(argv):
-            arg = argv[index]
-            if arg == "--":
-                break
-            if arg in value_flags:
-                self.assertLess(index + 1, len(argv), f"missing value for {arg}")
-                if arg in expected:
-                    self.assertNotIn(arg, seen, f"duplicate timing option {arg}: {argv!r}")
-                    seen[arg] = argv[index + 1]
-                index += 2
-                continue
-            for flag in expected:
-                self.assertFalse(arg.startswith(f"{flag}="), f"inline timing option {arg}: {argv!r}")
-            self.assertFalse(arg.startswith(("-m", "-y", "-Y")), f"short timing option {arg}: {argv!r}")
-            index += 1
-        self.assertEqual(seen, {flag: str(value) for flag, value in expected.items()})
+    def assert_curl_timing_flags(self, argv, connect, max_time, speed_limit, speed_time, path):
+        self.assertEqual(argv[:-3], [
+            "--disable", "--fail", "--silent", "--show-error", "--location",
+            "--proto", "=https", "--proto-redir", "=https",
+            "--connect-timeout", str(connect),
+            "--max-time", str(max_time),
+            "--speed-limit", str(speed_limit),
+            "--speed-time", str(speed_time),
+            "--output",
+        ])
+        self.assertTrue(argv[-3], f"empty output path: {argv!r}")
+        self.assertEqual(argv[-2:], ["--", f"{self.base}{path.removeprefix('/releases')}"])
 
     def test_stalled_https_download_times_out_and_releases_lock(self):
         trace = self.temp / "curl-argv.json"
         curl_env = scaled_curl(trace, self.env["PATH"], {
             "--max-time": SCALED_MAX_TIME_SEC,
             "--speed-time": SCALED_STALL_TIMEOUT_SEC,
-        })
+        }, self.addCleanup)
         self.server.stall_path = CHECKSUM_PATH
         with ThreadPoolExecutor(max_workers=1) as executor:
             started = monotonic()
@@ -154,12 +142,11 @@ class InstallerTest(InstallerTestCase):
                 fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
             finally:
                 os.close(fd)
-        self.assert_curl_timing_flags(json.loads(trace.read_text(encoding="utf-8")), {
-            "--connect-timeout": DEFAULT_CONNECT_TIMEOUT_SEC,
-            "--max-time": DEFAULT_MAX_TIME_SEC,
-            "--speed-limit": MIN_TRANSFER_SPEED_BPS,
-            "--speed-time": DEFAULT_STALL_TIMEOUT_SEC,
-        })
+        self.assert_curl_timing_flags(
+            json.loads(trace.read_text(encoding="utf-8")),
+            DEFAULT_CONNECT_TIMEOUT_SEC, DEFAULT_MAX_TIME_SEC,
+            MIN_TRANSFER_SPEED_BPS, DEFAULT_STALL_TIMEOUT_SEC, CHECKSUM_PATH,
+        )
         self.assertLess(elapsed, STALL_ASSERT_MAX_ELAPSED_SEC)
         self.assertEqual(self.server.requests, [CHECKSUM_PATH])
         self.server.stop_transfer.set()
@@ -170,19 +157,18 @@ class InstallerTest(InstallerTestCase):
 
     def test_progressing_https_download_hits_total_deadline(self):
         trace = self.temp / "progressing-curl-argv.json"
-        curl_env = scaled_curl(trace, self.env["PATH"], {})
+        curl_env = scaled_curl(trace, self.env["PATH"], {}, self.addCleanup)
         self.server.drip_path = CHECKSUM_PATH
         self.install(
             error="download timed out:", timeout=8,
             FLEA_INSTALL_TIMEOUT_SEC=f"{PROGRESSING_TIMEOUT_SEC:03}", **curl_env,
         )
         self.server.stop_transfer.set()
-        self.assert_curl_timing_flags(json.loads(trace.read_text(encoding="utf-8")), {
-            "--connect-timeout": PROGRESSING_TIMEOUT_SEC,
-            "--max-time": PROGRESSING_TIMEOUT_SEC,
-            "--speed-limit": MIN_TRANSFER_SPEED_BPS,
-            "--speed-time": PROGRESSING_TIMEOUT_SEC,
-        })
+        self.assert_curl_timing_flags(
+            json.loads(trace.read_text(encoding="utf-8")),
+            PROGRESSING_TIMEOUT_SEC, PROGRESSING_TIMEOUT_SEC,
+            MIN_TRANSFER_SPEED_BPS, PROGRESSING_TIMEOUT_SEC, CHECKSUM_PATH,
+        )
         self.assertEqual(self.server.requests, [CHECKSUM_PATH])
         self.assertGreater(self.server.drip_chunks_sent, 1)
         self.assertLess(self.server.drip_chunks_sent, DRIP_CHUNKS)

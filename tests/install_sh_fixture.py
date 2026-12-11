@@ -86,13 +86,18 @@ class InstallerTestCase(unittest.TestCase):
         self.assertEqual(subprocess.check_output([self.launcher, "--version"], text=True).strip(), version)
 
 
-def scaled_curl(trace, path, timeouts):
+def scaled_curl(trace, path, timeouts, add_cleanup):
     real_curl = shutil.which("curl", path=path)
     if real_curl is None:
         raise FileNotFoundError("curl is required for the installer tests")
     real_curl = os.path.abspath(real_curl)
     directory = trace.parent / "curl-wrapper"
-    directory.mkdir(exist_ok=True)
+    if os.pathsep in str(directory):
+        fallback = tempfile.TemporaryDirectory(prefix="flea-curl-wrapper.", dir="/tmp")
+        add_cleanup(fallback.cleanup)
+        directory = Path(fallback.name)
+    else:
+        directory.mkdir(exist_ok=True)
     script = directory / "curl_shim.py"
     script.write_text("""import json
 import os
