@@ -54,6 +54,16 @@ fn wait_for_idle(server: &Server) {
     assert!(server.agents_idle());
 }
 
+fn next_event(events: &async_channel::Receiver<Event>, budget: Duration) -> Option<Event> {
+    async_io::block_on(futures_lite::future::race(
+        async { events.recv().await.ok() },
+        async {
+            async_io::Timer::after(budget).await;
+            None
+        },
+    ))
+}
+
 #[test]
 fn eight_persistent_agents_share_the_socket_with_all_legacy_slots() {
     let server = Server::bind(&tests::root()).unwrap();
@@ -134,15 +144,30 @@ fn eight_persistent_agents_share_the_socket_with_all_legacy_slots() {
 }
 
 #[test]
-fn pipelined_requests_keep_session_and_hello_reports_picker_role() {
-    let server = Server::bind_picker(&tests::root()).unwrap();
+fn pipelined_requests_keep_session_and_forward_hello_reply() {
+    let server = Server::bind(&tests::root()).unwrap();
+    let events = server.events.clone();
+    let answerer = thread::spawn(move || {
+        let mut disconnected = false;
+        while let Ok(event) = events.recv_blocking() {
+            match event {
+                Event::AgentCall(req) => req.reply_from_browser_fixture(),
+                Event::AgentDisconnect { .. } => {
+                    disconnected = true;
+                    break;
+                }
+                _ => {}
+            }
+        }
+        disconnected
+    });
     let mut socket = connect(&server);
     send(
         &mut socket,
         concat!(
             "{\"id\":\"hello\",\"method\":\"agent.hello\",\"jsonrpc\":\"2.0\"}\n",
             "{\"jsonrpc\":\"2.0\",\"method\":\"agent.ping\"}\n",
-            "{\"jsonrpc\":\"2.0\",\"method\":\"agent.snapshot\",\"id\":null}\n",
+            "{\"jsonrpc\":\"2.0\",\"method\":\"agent.unknown\",\"id\":null}\n",
             "{\"jsonrpc\":\"2.0\",\"method\":\"agent.ping\",\"id\":1}\n",
         ),
     );
@@ -153,13 +178,76 @@ fn pipelined_requests_keep_session_and_hello_reports_picker_role() {
         info.get("protocol").and_then(Json::as_str),
         Some("flea-agent")
     );
-    assert_eq!(info.get("role").and_then(Json::as_str), Some("picker"));
     assert_eq!(
         info.get("pid"),
         Some(&Json::Num(std::process::id().to_string()))
     );
     assert_eq!(code(&read(&mut socket)), rpc::METHOD_NOT_FOUND);
     assert_eq!(read(&mut socket), PONG);
+    drop(socket);
+    assert!(answerer.join().unwrap());
+}
+
+#[test]
+fn engaged_disconnect_is_delivered_after_full_events_queue_drains() {
+    let (socket, peer) = UnixStream::pair().unwrap();
+    socket
+        .set_read_timeout(Some(Duration::from_secs(5)))
+        .unwrap();
+    let (requests, events) = async_channel::bounded(CLIENT_LIMIT);
+    let fillers = requests.clone();
+    let (done, finished) = mpsc::sync_channel(1);
+    let worker = thread::spawn(move || {
+        let (clients, _idle) = Clients::new();
+        let pending = ClientGuard::acquire(&clients.legacy, CLIENT_LIMIT).unwrap();
+        let result = serve(
+            peer,
+            &requests,
+            &crate::test_catalogs::english(),
+            &clients,
+            pending,
+            &AtomicBool::new(false),
+        );
+        done.send(result).unwrap();
+    });
+
+    let mut socket = BufReader::new(socket);
+    send(
+        &mut socket,
+        "{\"jsonrpc\":\"2.0\",\"method\":\"agent.hello\",\"id\":1}\n",
+    );
+    let call = next_event(&events, Duration::from_secs(5));
+    let Some(Event::AgentCall(request)) = call else {
+        panic!("expected agent hello");
+    };
+    let client_id = request.client_id;
+    request.reply_from_browser_fixture();
+    let reply = rpc::read_reply(&mut socket).unwrap();
+    assert!(reply.get("result").is_some());
+
+    for _ in 0..CLIENT_LIMIT {
+        fillers.try_send(Event::Quit).unwrap();
+    }
+    assert_eq!(events.len(), CLIENT_LIMIT);
+    assert!(events.is_full());
+    drop(fillers);
+    drop(socket);
+
+    // The worker cannot finish until its disconnect has a free slot.
+    let early_exit = finished.recv_timeout(Duration::from_millis(250));
+    for _ in 0..CLIENT_LIMIT {
+        assert!(matches!(events.try_recv(), Ok(Event::Quit)));
+    }
+    assert!(matches!(early_exit, Err(mpsc::RecvTimeoutError::Timeout)));
+    finished
+        .recv_timeout(Duration::from_secs(5))
+        .unwrap()
+        .unwrap();
+    assert!(matches!(
+        events.try_recv(),
+        Ok(Event::AgentDisconnect { client_id: id }) if id == client_id
+    ));
+    worker.join().unwrap();
 }
 
 #[test]
@@ -194,7 +282,7 @@ fn malformed_and_oversized_frames_reply_and_close() {
 fn idle_session_releases_the_last_agent_slot() {
     let endpoint = Endpoint::bind(&tests::root()).unwrap();
     let timeout = Duration::from_millis(50);
-    let server = Server::serve(endpoint, Clients::with_idle_timeout("browser", timeout)).unwrap();
+    let server = Server::serve(endpoint, Clients::with_idle_timeout(timeout)).unwrap();
     let mut socket = connect(&server);
     send(&mut socket, PING);
     assert_eq!(read(&mut socket), PONG);
@@ -206,7 +294,7 @@ fn idle_session_releases_the_last_agent_slot() {
 fn session_outlives_one_read_slice_and_then_closes_when_idle() {
     let endpoint = Endpoint::bind(&tests::root()).unwrap();
     let idle = CLIENT_TIMEOUT * 2;
-    let server = Server::serve(endpoint, Clients::with_idle_timeout("browser", idle)).unwrap();
+    let server = Server::serve(endpoint, Clients::with_idle_timeout(idle)).unwrap();
     let mut socket = connect(&server);
     socket.get_ref().set_read_timeout(Some(idle * 2)).unwrap();
     send(&mut socket, PING);
@@ -247,4 +335,61 @@ fn stalled_first_and_later_requests_close_without_a_reply() {
     assert_closed(&mut first);
     assert_closed(&mut later);
     wait_for_idle(&server);
+}
+
+#[test]
+fn write_half_closed_client_receives_pending_wait_reply() {
+    let server = Server::bind(&tests::root()).expect("bind test socket");
+    let mut socket = connect(&server);
+    send(
+        &mut socket,
+        "{\"jsonrpc\":\"2.0\",\"method\":\"agent.wait\",\"id\":1,\"params\":{\"revision_gt\":0}}\n",
+    );
+    socket.get_ref().shutdown(Shutdown::Write).unwrap();
+
+    let Some(Event::AgentCall(request)) = next_event(&server.events, Duration::from_secs(5)) else {
+        panic!("expected the forwarded wait");
+    };
+    assert!(next_event(&server.events, agent::WAIT_POLL_SLICE * 2).is_none());
+    request.answer.send(Ok(crate::visual::number(1))).unwrap();
+    assert_eq!(
+        rpc::read_reply(&mut socket).unwrap().get("result"),
+        Some(&crate::visual::number(1))
+    );
+    assert_closed(&mut socket);
+    wait_for_idle(&server);
+}
+
+#[test]
+fn closing_during_long_wait_disconnects_and_releases_the_slot() {
+    const PROMPT: Duration = Duration::from_millis(750);
+    let server = Server::bind(&tests::root()).expect("bind test socket");
+    let mut socket = connect(&server);
+    send(
+        &mut socket,
+        &format!(
+            "{{\"jsonrpc\":\"2.0\",\"method\":\"agent.wait\",\"id\":1,\"params\":{{\"revision_gt\":0,\"timeout_ms\":{}}}}}\n",
+            crate::agent::wait::MAX_TIMEOUT_MS,
+        ),
+    );
+
+    let Some(Event::AgentCall(request)) = next_event(&server.events, PROMPT) else {
+        panic!("expected a pending wait");
+    };
+    let started = std::time::Instant::now();
+    drop(socket);
+    assert!(matches!(
+        next_event(&server.events, PROMPT),
+        Some(Event::AgentDisconnect { client_id }) if client_id == request.client_id
+    ));
+    let idle = server.agent_idle.clone();
+    assert!(async_io::block_on(futures_lite::future::race(
+        async { idle.recv().await.is_ok() },
+        async {
+            async_io::Timer::after(PROMPT.saturating_sub(started.elapsed())).await;
+            false
+        },
+    )));
+    assert!(started.elapsed() < PROMPT);
+    assert!(server.agents_idle());
 }

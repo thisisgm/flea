@@ -207,6 +207,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                                 };
                                 let _ = answer.try_send(Answer { reply, quit });
                             }
+                            Event::AgentCall(request) => request.reply_from_browser_fixture(),
+                            Event::AgentDisconnect { .. } => {}
                             Event::Quit => {
                                 backend.quit();
                                 cx.quit();

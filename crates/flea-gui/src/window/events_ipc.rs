@@ -11,6 +11,12 @@ mod reader;
 impl Shell {
     pub(crate) fn ipc(&mut self, event: Event, window: &mut Window, cx: &mut Context<Self>) {
         match event {
+            Event::AgentCall(request) => {
+                self.agent_call(request, window, cx);
+            }
+            Event::AgentDisconnect { client_id } => {
+                self.agent_disconnect(client_id);
+            }
             // Ahead of the cold answer, because an outside action needs a refusal it can read, never "Target not found."
             Event::Call { request, answer }
                 if crate::window::external_action_ipc::is_action_call(&request) =>
@@ -61,35 +67,10 @@ impl Shell {
                     grid: host.grid.as_ref(),
                     active: host.drawn_view == Some(crate::window::startup::View::Grid),
                 };
-                let chrome_glyph = self.ipc_chrome_glyph(cx);
                 let focus = crate::ipc::focus::FocusAdapter {
-                    view: Some(self.focus_view(window, cx))
-                        .filter(|view| !view.is_empty())
-                        .or_else(|| {
-                            host.preview
-                                .as_ref()
-                                .filter(|preview| {
-                                    preview.read_with(cx, |preview, cx| {
-                                        preview.visible
-                                            && preview.focus.contains_focused(window, cx)
-                                    })
-                                })
-                                .map(|_| "list")
-                        })
-                        // TrashView takes the list stop in v0.3.12, its strip and its rows alike.
-                        .or_else(|| {
-                            self.trash
-                                .as_ref()
-                                .filter(|trash| {
-                                    let pane = trash.pane.read(cx);
-                                    pane.view().opened && pane.focus.contains_focused(window, cx)
-                                })
-                                .map(|_| "list")
-                        })
-                        // EY-150: Settings leaves the pane's focusView alone and its close hands the keyboard back to the list.
-                        .or_else(|| self.settings.opened.then_some("list")),
+                    view: self.ipc_focus_view(host, window, cx),
                     input: &host.input,
-                    chrome_glyph,
+                    chrome_glyph: self.ipc_chrome_glyph(cx),
                 };
                 let pane = crate::ipc::pane::PaneAdapter {
                     pane: &host.pane,
@@ -121,15 +102,7 @@ impl Shell {
                     visible: host.drawn_view == Some(crate::window::startup::View::Columns),
                     cx,
                 };
-                let preview_active = host.drawn_view == Some(crate::window::startup::View::Columns)
-                    && host.columns.as_ref().is_some_and(|columns| {
-                        columns.preview_hosted
-                            && columns
-                                .area
-                                .tracks()
-                                .iter()
-                                .any(|t| matches!(t.rows, crate::columns::TrackRows::Preview))
-                    });
+                let preview_active = self.ipc_preview_active(host);
                 let preview = crate::window::selection_preview::readers::Reader {
                     view: host.preview.as_ref().map(|view| view.read(cx)),
                     window,
@@ -200,21 +173,7 @@ impl Shell {
                 };
                 let geometry = self.geometry(window);
                 let recent = crate::ipc::recent::RecentAdapter(&host.recent);
-                let shown = crate::window::network::shown(&self.launch.settings.data);
-                let network = self
-                    .rail
-                    .as_ref()
-                    .and_then(|join| join.network.as_ref())
-                    .map(|network| crate::ipc::rail::NetworkBuilt {
-                        shown,
-                        present: true,
-                        listed: network.listing.answered,
-                        mountinfo: network.mountinfo_ready,
-                    })
-                    .unwrap_or(crate::ipc::rail::NetworkBuilt {
-                        shown,
-                        ..Default::default()
-                    });
+                let network = self.ipc_network_built();
                 let rail = crate::ipc::rail::RailAdapter {
                     host: self.rail.as_ref().map(|join| join.host.read(cx)),
                     producer: self.rail.as_ref().map(|join| join.places.read(cx)),
@@ -294,11 +253,7 @@ impl Shell {
                     shell: self,
                     cx,
                     focus: MenuFocus::read(self, focus.view.unwrap_or(""), states.focused, window),
-                    share_focused: self
-                        .rail
-                        .as_ref()
-                        .and_then(|rail| rail.network.as_ref())
-                        .is_some_and(|network| network.shares.read(cx).inside(window, cx)),
+                    share_focused: self.ipc_share_focused(window, cx),
                     drop_active: self.listing_floor_active(host, &list, &states, window, cx),
                 };
                 let archive_preview =

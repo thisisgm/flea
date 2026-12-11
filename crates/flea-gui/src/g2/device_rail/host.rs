@@ -36,7 +36,11 @@ pub struct Host {
 
 impl Host {
     pub fn opened(&self) -> bool {
-        self.card.as_ref().is_some_and(|c| c.opened)
+        self.open_card().is_some()
+    }
+
+    pub(crate) fn open_card(&self) -> Option<&Card> {
+        self.card.as_ref().filter(|card| card.opened)
     }
 
     /// Opens the card over a locked row; the card is built on first use.

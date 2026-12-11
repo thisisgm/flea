@@ -99,7 +99,7 @@ fn ipc_errors_use_the_selected_catalog_and_keep_the_wire_status() {
         let (requests, events) = async_channel::bounded(1);
         drop(events);
         client.write_all(line.as_bytes()).unwrap();
-        let (clients, _) = Clients::new("browser");
+        let (clients, _) = Clients::new();
         let pending = ClientGuard::acquire(&clients.legacy, CLIENT_LIMIT).unwrap();
         serve(
             server,
@@ -130,6 +130,16 @@ fn fake(event: Event, path: &str) -> bool {
             let _ = answer.try_send(surface.dispatch(request));
             false
         }
+        Event::AgentCall(request) => {
+            let _ = request
+                .answer
+                .try_send(Err(flea::ipc::agent_wire::Error::new(
+                    flea::ipc::agent_wire::METHOD_NOT_FOUND,
+                    "Method not found",
+                )));
+            false
+        }
+        Event::AgentDisconnect { .. } => false,
         Event::Quit => true,
     }
 }

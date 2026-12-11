@@ -5,8 +5,8 @@ use flea::ipc::wire::{Reply, Request};
 
 fn endpoint(f: &mut Fixture, function: &str, arguments: &[&str]) -> Reply {
     let (send, receive) = async_channel::unbounded();
-    f.update(|picker, cx| {
-        let task = launch::serve_ipc(receive, (), cx);
+    f.picker.update_in(f.cx, |picker, window, cx| {
+        let task = launch::serve_ipc(receive, (), picker, window, cx);
         picker.keep(task);
     });
     let (answer, answered) = std::sync::mpsc::sync_channel(1);
@@ -126,10 +126,10 @@ fn followup_picker_snapshot_matches_the_same_live_frame(cx: &mut TestAppContext)
 
 #[gpui::test]
 fn followup_picker_queued_geometry_calls_all_answer_after_resize(cx: &mut TestAppContext) {
-    let mut f = fixture(cx, "{}", None);
+    let f = fixture(cx, "{}", None);
     let (send, receive) = async_channel::unbounded();
-    f.update(|picker, cx| {
-        let task = launch::serve_ipc(receive, (), cx);
+    f.picker.update_in(f.cx, |picker, window, cx| {
+        let task = launch::serve_ipc(receive, (), picker, window, cx);
         picker.keep(task);
     });
     f.cx.simulate_resize(gpui::size(gpui::px(900.), gpui::px(600.)));

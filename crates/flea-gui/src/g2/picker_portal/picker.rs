@@ -59,6 +59,7 @@ pub struct Message {
 }
 
 pub struct Picker {
+    pub(super) agent: crate::agent::AgentState,
     pub req: Request,
     pub(super) preferences: super::settings::Preferences,
     pub chrome: super::chrome::Chrome,
@@ -129,6 +130,7 @@ impl Picker {
             Self::watch(children.listing.lines(), Child::Listing, cx),
         ];
         let mut picker = Self {
+            agent: Default::default(),
             listing: ListingFacts::start(&req, home),
             req,
             preferences: Default::default(),

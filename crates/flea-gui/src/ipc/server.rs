@@ -1,10 +1,11 @@
 use async_channel::{Receiver, Sender};
 use flea::i18n::I18n;
 use flea::ipc::{
-    agent_wire::ReadError,
+    agent_wire::{self, ReadError},
     endpoint::{self, Endpoint},
     wire::{self, Incoming, Reply, Request},
 };
+use flea::jsondoc::Json;
 use std::io::{self, BufReader};
 use std::os::unix::net::UnixStream;
 use std::path::Path;
@@ -28,10 +29,37 @@ const CLIENT_TIMEOUT: Duration = Duration::from_secs(2);
 // A plugin action waits for its plugin to start and the menu to validate the row; the caller's own bound is five seconds.
 const ACTION_TIMEOUT: Duration = Duration::from_secs(4);
 
+pub struct AgentRequest {
+    pub client_id: u64,
+    pub method: String,
+    pub params: Option<Json>,
+    pub answer: mpsc::SyncSender<Result<Json, agent_wire::Error>>,
+}
+
+impl AgentRequest {
+    #[doc(hidden)]
+    pub fn reply_from_browser_fixture(self) {
+        let outcome = if self.method == "agent.hello" {
+            crate::agent::expect_empty_params(self.params.as_ref())
+                .map(|()| crate::agent::hello_payload("browser", 0, 0))
+        } else {
+            Err(agent_wire::Error::new(
+                agent_wire::METHOD_NOT_FOUND,
+                "Method not found",
+            ))
+        };
+        let _ = self.answer.try_send(outcome);
+    }
+}
+
 pub enum Event {
     Call {
         request: Request,
         answer: mpsc::SyncSender<Answer>,
+    },
+    AgentCall(AgentRequest),
+    AgentDisconnect {
+        client_id: u64,
     },
     Quit,
 }
@@ -55,12 +83,12 @@ pub struct Server {
 impl Server {
     // Bind before entering the GUI event loop; no filesystem operation runs on a frame.
     pub fn bind(runtime: &Path) -> io::Result<Self> {
-        Self::serve(Endpoint::bind(runtime)?, Clients::new("browser"))
+        Self::serve(Endpoint::bind(runtime)?, Clients::new())
     }
 
     // A file chooser's endpoint, under the role default routing skips.
     pub fn bind_picker(runtime: &Path) -> io::Result<Self> {
-        Self::serve(Endpoint::bind_picker(runtime)?, Clients::new("picker"))
+        Self::serve(Endpoint::bind_picker(runtime)?, Clients::new())
     }
 
     fn serve(endpoint: Endpoint, connections: (Clients, Receiver<()>)) -> io::Result<Self> {
@@ -168,7 +196,7 @@ fn serve(
                 drop(pending);
                 None
             };
-            agent::serve(input, first, slot, clients, stopping)
+            agent::serve(input, first, slot, clients, requests, stopping)
         }
         Incoming::Legacy(request) => {
             let _slot = pending;

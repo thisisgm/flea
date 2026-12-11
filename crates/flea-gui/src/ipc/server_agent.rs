@@ -1,48 +1,85 @@
-use super::{ClientGuard, DeadlineStream};
-use async_channel::{Receiver, Sender};
+use super::{AgentRequest, ClientGuard, DeadlineStream, Event, CLIENT_TIMEOUT};
+use async_channel::{Receiver, Sender, TrySendError};
 use flea::ipc::{
     agent_wire::{self as rpc, Error, ReadError, Request, Response},
     wire,
 };
 use flea::jsondoc::Json;
+use std::ffi::c_int;
 use std::io::{self, BufReader};
+use std::os::{fd::AsRawFd, unix::net::UnixStream};
 use std::sync::{
-    atomic::{AtomicBool, AtomicUsize, Ordering},
+    atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering},
+    mpsc::{self, RecvTimeoutError},
     Arc,
 };
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 pub(super) const MAX_AGENT_CLIENTS: usize = 8;
 const AGENT_IDLE_TIMEOUT: Duration = Duration::from_secs(60);
+pub(super) const WAIT_POLL_SLICE: Duration = Duration::from_millis(250);
+const WAIT_HEADROOM: Duration = Duration::from_secs(1);
+
+unsafe extern "C" {
+    fn poll(fds: *mut PollFd, count: usize, timeout: c_int) -> c_int;
+}
+
+#[repr(C)]
+struct PollFd {
+    fd: c_int,
+    events: i16,
+    revents: i16,
+}
+
+const POLLERR: i16 = 0x0008;
+const POLLHUP: i16 = 0x0010;
+const POLLNVAL: i16 = 0x0020;
 
 pub(super) struct Clients {
     pub(super) legacy: Arc<AtomicUsize>,
     pub(super) agents: Arc<AtomicUsize>,
+    next_id: AtomicU64,
     idle: Sender<()>,
-    role: &'static str,
     idle_timeout: Duration,
 }
 
 impl Clients {
-    pub(super) fn new(role: &'static str) -> (Self, Receiver<()>) {
-        Self::with_idle_timeout(role, AGENT_IDLE_TIMEOUT)
+    pub(super) fn new() -> (Self, Receiver<()>) {
+        Self::with_idle_timeout(AGENT_IDLE_TIMEOUT)
     }
 
-    pub(super) fn with_idle_timeout(
-        role: &'static str,
-        idle_timeout: Duration,
-    ) -> (Self, Receiver<()>) {
+    pub(super) fn with_idle_timeout(idle_timeout: Duration) -> (Self, Receiver<()>) {
         let (idle, receiver) = async_channel::bounded(1);
         (
             Self {
                 legacy: Default::default(),
                 agents: Default::default(),
+                next_id: AtomicU64::new(1),
                 idle,
-                role,
                 idle_timeout,
             },
             receiver,
         )
+    }
+
+    fn alloc_client_id(&self) -> u64 {
+        self.next_id.fetch_add(1, Ordering::Relaxed)
+    }
+}
+
+struct DisconnectGuard<'a> {
+    client_id: u64,
+    requests: &'a Sender<Event>,
+    engaged: bool,
+}
+
+impl Drop for DisconnectGuard<'_> {
+    fn drop(&mut self) {
+        if self.engaged {
+            let _ = self.requests.send_blocking(Event::AgentDisconnect {
+                client_id: self.client_id,
+            });
+        }
     }
 }
 
@@ -51,6 +88,7 @@ pub(super) fn serve(
     first: Result<Request, ReadError>,
     slot: Option<ClientGuard>,
     clients: &Clients,
+    requests: &Sender<Event>,
     stopping: &AtomicBool,
 ) -> io::Result<()> {
     let reader = input.get_ref();
@@ -69,13 +107,32 @@ pub(super) fn serve(
         return Ok(());
     };
     slot.idle = Some(clients.idle.clone());
+    let mut disconnect = DisconnectGuard {
+        client_id: clients.alloc_client_id(),
+        requests,
+        engaged: false,
+    };
     while !stopping.load(Ordering::Acquire) {
         let (id, outcome, close) = match received {
-            Ok(request) => (
-                request.id,
-                dispatch(&request.method, request.params, clients.role),
-                false,
-            ),
+            Ok(request) => {
+                let outcome = if request.method == "agent.ping" {
+                    dispatch_ping(request.params.as_ref())
+                } else {
+                    disconnect.engaged = true;
+                    let Some(outcome) = forward_to_ui(
+                        disconnect.client_id,
+                        request.method,
+                        request.params,
+                        requests,
+                        stopping,
+                        output.stream,
+                    ) else {
+                        break;
+                    };
+                    outcome
+                };
+                (request.id, outcome, false)
+            }
             Err(ReadError::Protocol(fault)) => {
                 let close = fault.closes_connection();
                 (fault.id, Err(fault.error), close)
@@ -100,38 +157,72 @@ fn reply(output: &mut DeadlineStream<'_>, response: Response) -> io::Result<()> 
     wire::write_line(output, &response.encode())
 }
 
-fn dispatch(method: &str, params: Option<Json>, role: &str) -> Result<Json, Error> {
-    if !matches!(method, "agent.hello" | "agent.ping") {
-        return Err(Error::new(rpc::METHOD_NOT_FOUND, "Method not found"));
+fn dispatch_ping(params: Option<&Json>) -> Result<Json, Error> {
+    crate::agent::expect_empty_params(params)?;
+    Ok(Json::Str("pong".into()))
+}
+
+fn forward_to_ui(
+    client_id: u64,
+    method: String,
+    params: Option<Json>,
+    requests: &Sender<Event>,
+    stopping: &AtomicBool,
+    stream: &UnixStream,
+) -> Option<Result<Json, Error>> {
+    let wait_budget = if method == "agent.wait" {
+        Duration::from_millis(crate::agent::wait::transport_timeout_ms(params.as_ref()))
+            + WAIT_HEADROOM
+    } else {
+        CLIENT_TIMEOUT
+    };
+    let (answer, incoming) = mpsc::sync_channel(1);
+    let call = Event::AgentCall(AgentRequest {
+        client_id,
+        method,
+        params,
+        answer,
+    });
+    match requests.try_send(call) {
+        Ok(()) => {}
+        Err(TrySendError::Full(_)) => {
+            return Some(Err(Error::new(rpc::OVERLOADED, "Window busy")));
+        }
+        Err(TrySendError::Closed(_)) => {
+            return Some(Err(Error::new(rpc::SHUTDOWN, "Window shutting down")));
+        }
     }
-    if params.is_some_and(|params| match params {
-        Json::Arr(fields) => !fields.is_empty(),
-        Json::Obj(fields) => !fields.is_empty(),
-        _ => true,
-    }) {
-        return Err(Error::new(rpc::INVALID_PARAMS, "Invalid params"));
-    }
-    if method == "agent.ping" {
-        return Ok(Json::Str("pong".into()));
-    }
-    Ok(Json::Obj(vec![
-        ("protocol".into(), Json::Str("flea-agent".into())),
-        ("version".into(), Json::Num("1".into())),
-        ("pid".into(), Json::Num(std::process::id().to_string())),
-        (
-            "app_version".into(),
-            Json::Str(env!("CARGO_PKG_VERSION").into()),
-        ),
-        ("role".into(), Json::Str(role.into())),
-        (
-            "policy".into(),
-            Json::Obj(vec![
-                ("tier0".into(), Json::Bool(false)),
-                ("tier1".into(), Json::Bool(false)),
-                ("tier2".into(), Json::Bool(false)),
-            ]),
-        ),
-        ("revision".into(), Json::Num("0".into())),
-        ("presented_frame".into(), Json::Num("0".into())),
-    ]))
+    let deadline = Instant::now() + wait_budget;
+    let outcome = loop {
+        if stopping.load(Ordering::Acquire) {
+            break Err(Error::new(rpc::SHUTDOWN, "Window shutting down"));
+        }
+        if peer_hung_up(stream) {
+            return None;
+        }
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        if remaining.is_zero() {
+            break Err(Error::new(rpc::TIMEOUT, "Request timed out"));
+        }
+        match incoming.recv_timeout(remaining.min(WAIT_POLL_SLICE)) {
+            Ok(outcome) => break outcome,
+            Err(RecvTimeoutError::Timeout) => continue,
+            Err(RecvTimeoutError::Disconnected) => {
+                break Err(Error::new(rpc::SHUTDOWN, "Window shutting down"));
+            }
+        }
+    };
+    Some(outcome)
+}
+
+fn peer_hung_up(stream: &UnixStream) -> bool {
+    // Hangup and error are returned with events == 0. A write-half close can still receive replies.
+    let mut fd = PollFd {
+        fd: stream.as_raw_fd(),
+        events: 0,
+        revents: 0,
+    };
+    // SAFETY: fd is a valid writable PollFd, the count is one, and timeout zero never blocks.
+    let ready = unsafe { poll(&mut fd, 1, 0) };
+    ready > 0 && fd.revents & (POLLHUP | POLLERR | POLLNVAL) != 0
 }

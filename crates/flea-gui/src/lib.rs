@@ -1,4 +1,5 @@
 mod accessibility;
+pub(crate) mod agent;
 pub mod backend;
 mod bench_thumbs;
 mod capture;
