@@ -1,0 +1,244 @@
+mod socket;
+
+use super::catalog::{Route, Tool};
+use super::{number, object, string, tool_error, unsigned, Options, ToolResult};
+use crate::ipc::{agent_wire as rpc, endpoint};
+use crate::jsondoc::{self, Json};
+use socket::Agent;
+use std::collections::HashMap;
+use std::io;
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+const PROBE_TIMEOUT: Duration = Duration::from_millis(250);
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(1);
+const WRITE_TIMEOUT: Duration = Duration::from_secs(2);
+const REPLY_TIMEOUT: Duration = Duration::from_secs(5);
+const DEFAULT_WAIT_TIMEOUT_MS: u64 = 5_000;
+const MIN_WAIT_TIMEOUT_MS: u64 = 10;
+const MAX_WAIT_TIMEOUT_MS: u64 = 30_000;
+// The GUI can spend one second delivering the wait and two seconds writing its reply.
+const WAIT_TIMEOUT_SLACK_MS: u64 = 4_000;
+
+pub(super) struct Bridge {
+    options: Options,
+    agents: HashMap<u32, Agent>,
+}
+
+struct Window {
+    pid: u32,
+    role: Option<String>,
+}
+
+impl Bridge {
+    pub(super) fn new(options: Options) -> Self {
+        Self {
+            options,
+            agents: HashMap::new(),
+        }
+    }
+
+    pub(super) fn call(&mut self, tool: &Tool, arguments: Option<Json>) -> ToolResult {
+        if tool.route == Route::Act {
+            let message = if self.options.read_only {
+                "Actions are disabled by --read-only"
+            } else {
+                "Tier 1 and Tier 2 actions are not enabled in this release"
+            };
+            return Err(tool_error("TIER_DISABLED", message));
+        }
+
+        let mut fields = tool.validate(arguments)?;
+        let explicit = fields
+            .iter()
+            .position(|(key, _)| key == "pid")
+            .and_then(|index| unsigned(&fields.remove(index).1))
+            .map(|pid| pid as u32);
+        let route = tool.route;
+        let method = match route {
+            Route::Windows => return self.list_windows(),
+            Route::Capabilities => "agent.capabilities",
+            Route::Snapshot if fields.iter().any(|(key, _)| key == "since_revision") => {
+                "agent.diff"
+            }
+            Route::Snapshot => "agent.snapshot",
+            Route::Query => "agent.query",
+            Route::Wait => "agent.wait",
+            Route::Act => unreachable!(),
+        };
+        let read_timeout = if route == Route::Wait {
+            wait_timeout(&mut fields)
+        } else {
+            REPLY_TIMEOUT
+        };
+        let endpoints = self.endpoints()?;
+        let pid = match explicit.or(self.options.pid) {
+            Some(pid) => pid,
+            None => match windows(&endpoints).as_slice() {
+                [] => return Err(no_window(None)),
+                [window] => window.pid,
+                many => return Err(ambiguous(many)),
+            },
+        };
+        let path = endpoints
+            .iter()
+            .find_map(|(candidate, path)| (*candidate == pid).then_some(path))
+            .ok_or_else(|| no_window(Some(pid)))?;
+
+        let params = Json::Obj(fields);
+        let line = request_line(method, params);
+        if line.len() > rpc::MAX_AGENT_REQ_BYTES {
+            return Err(tool_error(
+                "INVALID_ARGUMENTS",
+                "Arguments exceed the window IPC request limit",
+            ));
+        }
+        self.exchange(pid, path, &line, read_timeout)
+    }
+
+    fn list_windows(&mut self) -> ToolResult {
+        let windows = windows(&self.endpoints()?)
+            .into_iter()
+            .map(Window::json)
+            .collect();
+        let mut fields = vec![("windows".into(), Json::Arr(windows))];
+        if let Some(pid) = self.options.pid {
+            fields.push(("pinned_pid".into(), number(pid)));
+        }
+        Ok(Json::Obj(fields))
+    }
+
+    fn endpoints(&mut self) -> Result<Vec<(u32, PathBuf)>, Json> {
+        let root = endpoint::runtime().map_err(ipc_error)?;
+        let mut endpoints = endpoint::instances(&root).map_err(ipc_error)?;
+        endpoints.extend(endpoint::pickers(&root).map_err(ipc_error)?);
+        endpoints.sort_by_key(|(pid, _)| *pid);
+        self.agents.retain(|pid, _| {
+            endpoints
+                .binary_search_by_key(pid, |(candidate, _)| *candidate)
+                .is_ok()
+        });
+        Ok(endpoints)
+    }
+
+    fn exchange(
+        &mut self,
+        pid: u32,
+        path: &Path,
+        line: &str,
+        read_timeout: Duration,
+    ) -> ToolResult {
+        // Keeping the agent connection alive keeps its snapshot revision history available.
+        if let Some(mut agent) = self.agents.remove(&pid) {
+            match agent.exchange(line, WRITE_TIMEOUT, read_timeout) {
+                Ok(result) => {
+                    self.agents.insert(pid, agent);
+                    return result;
+                }
+                Err(error) if disconnected(&error) => {}
+                Err(error) => return Err(ipc_error(error)),
+            }
+        }
+        let mut agent =
+            Agent::open(pid, path, CONNECT_TIMEOUT).map_err(|error| match error.kind() {
+                io::ErrorKind::NotFound | io::ErrorKind::ConnectionRefused => no_window(Some(pid)),
+                _ => ipc_error(error),
+            })?;
+        let result = agent
+            .exchange(line, WRITE_TIMEOUT, read_timeout)
+            .map_err(ipc_error)?;
+        self.agents.insert(pid, agent);
+        result
+    }
+}
+
+fn disconnected(error: &io::Error) -> bool {
+    matches!(
+        error.kind(),
+        io::ErrorKind::BrokenPipe
+            | io::ErrorKind::ConnectionAborted
+            | io::ErrorKind::ConnectionReset
+            | io::ErrorKind::UnexpectedEof
+    )
+}
+
+fn windows(endpoints: &[(u32, PathBuf)]) -> Vec<Window> {
+    let line = request_line("agent.capabilities", object([]));
+    endpoints
+        .iter()
+        .filter_map(|(pid, path)| {
+            let mut agent = Agent::open(*pid, path, PROBE_TIMEOUT).ok()?;
+            let role = match agent.exchange(&line, PROBE_TIMEOUT, PROBE_TIMEOUT).ok()? {
+                Ok(result)
+                    if result.get("protocol").and_then(Json::as_str) == Some("flea-agent") =>
+                {
+                    result.get("role").and_then(Json::as_str).map(str::to_owned)
+                }
+                Err(error) if error.get("code") == Some(&number(rpc::OVERLOADED)) => None,
+                _ => return None,
+            };
+            Some(Window { pid: *pid, role })
+        })
+        .collect()
+}
+
+impl Window {
+    fn json(self) -> Json {
+        let mut fields = vec![("pid".into(), number(self.pid))];
+        if let Some(role) = self.role {
+            fields.push(("role".into(), string(role)));
+        }
+        Json::Obj(fields)
+    }
+}
+
+fn request_line(method: &str, params: Json) -> String {
+    let mut line = jsondoc::render_compact(&object([
+        ("jsonrpc", string(rpc::VERSION)),
+        ("id", number(socket::REQUEST_ID)),
+        ("method", string(method)),
+        ("params", params),
+    ]));
+    line.push('\n');
+    line
+}
+
+fn wait_timeout(fields: &mut [(String, Json)]) -> Duration {
+    let timeout = fields.iter_mut().find(|(key, _)| key == "timeout_ms");
+    let timeout = timeout.map_or(DEFAULT_WAIT_TIMEOUT_MS, |(_, value)| {
+        let timeout = unsigned(value)
+            .unwrap_or(DEFAULT_WAIT_TIMEOUT_MS)
+            .clamp(MIN_WAIT_TIMEOUT_MS, MAX_WAIT_TIMEOUT_MS);
+        *value = number(timeout);
+        timeout
+    });
+    Duration::from_millis(timeout + WAIT_TIMEOUT_SLACK_MS)
+}
+
+fn no_window(pid: Option<u32>) -> Json {
+    tool_error(
+        "NO_WINDOW",
+        pid.map_or_else(
+            || "No running Flea windows".into(),
+            |pid| format!("No running Flea window for PID {pid}"),
+        ),
+    )
+}
+
+fn ambiguous(windows: &[Window]) -> Json {
+    object([
+        ("code", string("AMBIGUOUS_WINDOW")),
+        (
+            "message",
+            string("Multiple Flea windows are running. Specify pid."),
+        ),
+        (
+            "pids",
+            Json::Arr(windows.iter().map(|window| number(window.pid)).collect()),
+        ),
+    ])
+}
+
+fn ipc_error(error: io::Error) -> Json {
+    tool_error("IPC_ERROR", error.to_string())
+}

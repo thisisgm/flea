@@ -23,6 +23,7 @@ pub mod json;
 pub mod jsondoc;
 mod jsonstring;
 pub mod keys;
+pub mod mcp;
 pub mod mount_table;
 pub mod oflags;
 pub mod ui_logic_preview_core;
