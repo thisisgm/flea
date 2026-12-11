@@ -165,6 +165,8 @@ impl Element for HeaderElement {
         let text_top = top + px(metrics.header_top);
         let text_height = metrics.header - metrics.header_top;
         let dual = state.view.dual;
+        let metadata = crate::window::glass::producers::text_ink(palette.metadata, window, cx);
+        let ink = crate::palette::header_ink(palette.background, palette.foreground, metadata);
         window.paint_layer(bounds, |window| {
             for column in words::CELLS {
                 let Some(cell) = HeaderState::title_cell(&layout, &metrics, column, dual) else {
@@ -182,14 +184,7 @@ impl Element for HeaderElement {
                     size(px(cell.width), bounds.size.height),
                 );
                 window.with_content_mask(Some(ContentMask { bounds: mask }), |window| {
-                    paint_line(
-                        run,
-                        x,
-                        text_top,
-                        text_height,
-                        crate::window::glass::producers::text_ink(palette.metadata, window, cx),
-                        window,
-                    );
+                    paint_line(run, x, text_top, text_height, ink, window);
                 });
             }
         });

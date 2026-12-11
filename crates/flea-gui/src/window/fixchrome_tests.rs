@@ -72,7 +72,20 @@ fn fixchrome_ey402_toolbar_view_marks_rest_with_list_current(cx: &mut TestAppCon
                     .expect("view mark painted")
             })
         });
-        assert_view_inks(name, &theme, inks[0], &inks[1..]);
+        let chrome = theme.chrome();
+        let expected = Theme {
+            muted_frame: crate::palette::toolbar_mark(chrome, theme.muted_frame),
+            ..theme
+        };
+        assert_view_inks(name, &expected, inks[0], &inks[1..]);
+        let ground = crate::palette::color(chrome).quantized();
+        for ink in &inks[1..] {
+            let contrast = flea::theme::ratio(crate::palette::color(*ink).quantized(), ground);
+            assert!(
+                contrast >= 3.,
+                "{name}: toolbar mark contrast {contrast:.3}"
+            );
+        }
     }
 }
 

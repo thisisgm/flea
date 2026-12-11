@@ -185,7 +185,9 @@ impl ChromeView {
 impl Render for ChromeView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = crate::window::glass::producers::chrome_theme(window, cx);
-        let palette = Palette::inherited(&window.text_style(), theme);
+        let mut palette = Palette::inherited(&window.text_style(), theme);
+        let chrome = theme.chrome();
+        palette.muted_frame = crate::palette::toolbar_mark(chrome, palette.muted_frame);
         for control in &mut self.frame.borrow_mut().controls {
             if control.visible {
                 control.bounds = None;
@@ -261,7 +263,7 @@ impl Render for ChromeView {
             .relative()
             .child(crate::window::glass::producers::backdrop(
                 crate::window::glass::producers::Producer::Chrome,
-                theme.chrome(),
+                chrome,
             ))
             .child(
                 div()

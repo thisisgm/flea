@@ -184,7 +184,14 @@ impl TrashPane {
             .gap(px(board.gap))
             .px(px(board.pad_x))
             .text_size(board.caption)
-            .text_color(ink.foreground)
+            .font_weight(gpui::FontWeight::BOLD)
+            .bg(ink.foreground.opacity(crate::list::NORMAL))
+            .pt(px(board.header_top))
+            .text_color(crate::palette::header_ink(
+                ink.background,
+                ink.foreground,
+                ink.metadata,
+            ))
             .border_b_1()
             .border_color(ink.hair())
             // Name stands above the marks, as every folder's header sets it.

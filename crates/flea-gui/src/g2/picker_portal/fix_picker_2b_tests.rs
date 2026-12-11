@@ -60,15 +60,17 @@ fn fix_picker_2b_save_chooser_follows_flea_text_size(cx: &mut TestAppContext) {
     let board = heights(&mut f);
     assert_eq!(
         board,
-        [34., 59., 30., 30., 30., 29.],
+        [34., 59., (30. * base as f32 / 14.).round(), 30., 30., 29.],
         "following Omarchy's {base} px base draws the boards"
     );
     install(&mut f, r#"{"display":{"textSize":{"mode":20}}}"#);
     let ratio = 20. / base as f32;
+    let mut expected = board.map(|length| (length * ratio).round());
+    expected[2] = 43.;
     assert_eq!(
         heights(&mut f),
-        board.map(|length| (length * ratio).round()),
-        "at text size 20 every measured box scales by 20/{base}"
+        expected,
+        "at text size 20 the status bar matches the window and controls scale by 20/{base}"
     );
     let members = f.read(|picker| picker.drawn.snapshot_members());
     assert!(

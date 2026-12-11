@@ -102,3 +102,47 @@ fn accent_precedence_color7_foreground_fallback() {
         0x181825,
     );
 }
+
+#[test]
+fn band_contrast_uses_the_painted_ground_for_every_stock_theme() {
+    use super::color;
+    use flea::theme::ratio;
+
+    let stock = flea::jsondoc::parse(include_str!(
+        "../../../../tests/fixtures/theme-palettes.json"
+    ))
+    .unwrap();
+    let mut failures = Vec::new();
+    for (name, text) in stock.get("palettes").unwrap().as_object().unwrap() {
+        let theme = Theme::from_text(text.as_str().unwrap());
+        let header = color(theme.background)
+            .mix(color(theme.foreground), crate::list::NORMAL.into())
+            .quantized();
+        let chrome = color(theme.chrome()).quantized();
+        for (label, ground, original, drawn, floor) in [
+            (
+                "header",
+                header,
+                theme.metadata,
+                super::header_ink(theme.background, theme.foreground, theme.metadata),
+                4.5,
+            ),
+            (
+                "view",
+                chrome,
+                theme.muted_frame,
+                super::toolbar_mark(theme.chrome(), theme.muted_frame),
+                3.,
+            ),
+        ] {
+            let contrast = ratio(color(drawn).quantized(), ground);
+            if contrast < floor {
+                failures.push(format!("{name} {label} {contrast:.3}"));
+            }
+            if ratio(color(original).quantized(), ground) >= floor {
+                assert_eq!(original, drawn, "{name} {label}");
+            }
+        }
+    }
+    assert!(failures.is_empty(), "{failures:?}");
+}

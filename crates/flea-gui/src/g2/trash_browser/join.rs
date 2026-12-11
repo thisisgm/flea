@@ -118,10 +118,8 @@ impl Shell {
             return;
         }
         let theme = cx.try_global::<Theme>().copied().unwrap_or_default();
-        let ink = Ink::interim(
-            &Palette::inherited(&window.text_style(), theme),
-            gpui::px(self.corner),
-        );
+        let palette = Palette::inherited(&window.text_style(), theme);
+        let ink = Ink::from_palette(&palette, theme.chrome(), gpui::px(self.corner));
         let effects = Rc::new(RefCell::new(Vec::new()));
         let dismissible = Rc::new(Cell::new(false));
         let catalog = self.locale.catalog.clone();

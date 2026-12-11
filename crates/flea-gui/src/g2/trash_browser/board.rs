@@ -18,7 +18,7 @@ const BOARD_BODY_SMALL: f32 = 13.;
 /// The Trash view's measures at a text size, as TrashView.qml takes them from Theme.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Board {
-    /// The strip, `.chrome`: 27 tall at 14, row padding, the gap, caption type, a hairline under it.
+    /// The strip, `.chrome`: 30 tall at 14, row padding, the gap, caption type, a hairline under it.
     pub strip_h: f32,
     pub pad_x: f32,
     pub gap: f32,
@@ -27,8 +27,9 @@ pub struct Board {
     /// Empty Trash…: Theme.chromeControlHeight, 20 tall at 14, with the gap as its padding.
     pub button_h: f32,
     pub button_pad: f32,
-    /// The column header, the strip's height again, a mark slot, then Original Location and Deleted.
+    /// The column header, 27 tall at 14, a mark slot, then Original Location and Deleted.
     pub header_h: f32,
+    pub header_top: f32,
     pub slot: f32,
     pub location_w: f32,
     pub deleted_w: f32,
@@ -50,7 +51,7 @@ impl Board {
         let cbtn_glyph = board(CBTN_GLYPH);
         let mark = metrics.mark.round();
         Self {
-            strip_h: metrics.header,
+            strip_h: metrics.chrome,
             pad_x: metrics.pad,
             gap: metrics.gap,
             cbtn_w: CBTN_W.max(cbtn_glyph),
@@ -58,6 +59,7 @@ impl Board {
             button_h: metrics.header - metrics.hairline - 2. * inset,
             button_pad: metrics.gap,
             header_h: metrics.header,
+            header_top: metrics.header_top,
             slot: mark,
             location_w: (LOCATION_W * f32::from(face.body_small) / BOARD_BODY_SMALL).round(),
             deleted_w: board(DELETED_W),

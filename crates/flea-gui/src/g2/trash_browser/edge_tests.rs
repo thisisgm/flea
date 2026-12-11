@@ -70,11 +70,11 @@ fn ey380_the_trash_rows_strip_and_header_follow_the_text_size() {
                 .collect::<Vec<_>>()
         })
         .expect("the pane window is open");
-    // At 20 the list's row is 42 and the chrome 37, as TrashView.qml takes Theme.fileRowHeight and chromeHeight.
+    // At 20 the outer bar is 43 px and the inner header is 37 px.
     assert_eq!(
         edges,
-        vec![(74., 2., 42.)],
-        "the cursor edge spans a 42 row under a 37 strip and a 37 header"
+        vec![(80., 2., 42.)],
+        "the cursor edge spans a 42 row under a 43 strip and a 37 header"
     );
 }
 
@@ -91,7 +91,7 @@ fn the_trash_board_at_text_size_14_keeps_the_boards_numbers() {
             b.button_h,
             b.button_pad
         ],
-        [27., 14., 9., 24., 16., 20., 9.],
+        [30., 14., 9., 24., 16., 20., 9.],
         "the strip, its back slot and Empty Trash…"
     );
     assert_eq!(
@@ -113,7 +113,11 @@ fn adv_trash_text_size_keeps_the_full_pane_height_when_the_headers_grow() {
     window
         .update(&mut cx, |pane, _, cx| {
             pane.set_face(&crate::list::Typeface::omarchy_default().at_base(20), cx);
-            assert_eq!(pane.view().height, 572., "646 minus two 37 px headers");
+            assert_eq!(
+                pane.view().height,
+                566.,
+                "646 minus a 43 px strip and a 37 px header"
+            );
             pane.set_face(&crate::list::Typeface::omarchy_default(), cx);
             pane.resize(908., 60., cx);
             pane.set_face(&crate::list::Typeface::omarchy_default().at_base(20), cx);
@@ -121,7 +125,7 @@ fn adv_trash_text_size_keeps_the_full_pane_height_when_the_headers_grow() {
             pane.set_face(&crate::list::Typeface::omarchy_default(), cx);
             assert_eq!(
                 pane.view().height,
-                6.,
+                3.,
                 "a clamped viewport retains its original pane height"
             );
         })

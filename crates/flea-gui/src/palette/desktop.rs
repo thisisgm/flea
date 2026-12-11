@@ -91,3 +91,23 @@ impl Theme {
         }
     }
 }
+
+// The header wash and mixed toolbar differ from the plain listing ground.
+pub(crate) fn header_ink(background: Hsla, foreground: Hsla, metadata: Hsla) -> Hsla {
+    let ground = color(background).mix(color(foreground), NORMAL.into());
+    on_ground(metadata, ground.quantized(), TEXT_RATIO)
+}
+
+pub(crate) fn toolbar_mark(chrome: Hsla, mark: Hsla) -> Hsla {
+    on_ground(mark, color(chrome), ACCENT_RATIO)
+}
+
+fn on_ground(ink: Hsla, ground: Color, minimum: f64) -> Hsla {
+    let original = color(ink);
+    let adjusted = ensure_ratio(original, ground, minimum);
+    if original == adjusted {
+        ink
+    } else {
+        role(adjusted)
+    }
+}

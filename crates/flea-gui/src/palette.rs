@@ -155,6 +155,7 @@ impl Global for ParsedTheme {}
 
 mod defaults;
 mod desktop;
+pub(crate) use desktop::{header_ink, toolbar_mark};
 
 /// The requested output-image background, independent of the window theme.
 pub(crate) fn output_background(

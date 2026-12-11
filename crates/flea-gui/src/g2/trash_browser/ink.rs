@@ -1,13 +1,13 @@
-//! The theme roles the Trash surface draws with, one plain-data seam until G1 publishes the live theme snapshot.
+//! Theme roles for the Trash strip, column header and rows.
 use crate::list::Palette;
 use gpui::{Hsla, Pixels};
 
-/// Omarchy roles by their board names: --bg, --surface, --fg, --muted, --muted-frame, --accent, --accent-frame,
-/// --mark-fill and --error, plus the compositor's corner radius.
+/// The listing palette with the window's mixed chrome surface and compositor radius.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Ink {
     pub background: Hsla,
     pub surface: Hsla,
+    pub metadata: Hsla,
     pub foreground: Hsla,
     pub muted: Hsla,
     pub muted_frame: Hsla,
@@ -19,11 +19,11 @@ pub struct Ink {
 }
 
 impl Ink {
-    /// Stand-in from the list pane's interim palette; the G1 theme snapshot replaces every derived role.
-    pub fn interim(palette: &Palette, radius: Pixels) -> Self {
+    pub fn from_palette(palette: &Palette, chrome: Hsla, radius: Pixels) -> Self {
         Self {
             background: palette.background,
-            surface: palette.background,
+            surface: chrome,
+            metadata: palette.metadata,
             foreground: palette.foreground,
             muted: palette.muted,
             muted_frame: palette.muted_frame,
