@@ -1,15 +1,20 @@
 #!/bin/bash
 set -euo pipefail
 SMOKE_TIMEOUT_SEC=30
+MAX_TIMEOUT_SEC=300
+DEFAULT_CONNECT_TIMEOUT_SEC=15
+DEFAULT_STALL_TIMEOUT_SEC=30
+MIN_TRANSFER_SPEED_BPS=1024
+CURL_TIMEOUT_STATUS=28
 
 usage() {
-    cat <<'HELP'
+    cat <<HELP
 Usage: install.sh [--stable | --nightly] [--version VERSION] [--prefix DIR]
                   [--dry-run] [--uninstall]
 
 Install the latest stable release by default. --version selects an exact release.
-Default data: ${XDG_DATA_HOME:-$HOME/.local/share}/flea
-Default launchers: ${FLEA_BIN_DIR:-$HOME/.local/bin}
+Default data: \${XDG_DATA_HOME:-\$HOME/.local/share}/flea
+Default launchers: \${FLEA_BIN_DIR:-\$HOME/.local/bin}
 --prefix DIR uses DIR/share/flea and DIR/bin.
 --dry-run prints the operation without downloading or writing files.
 --uninstall removes the standalone versions and their launchers.
@@ -17,7 +22,7 @@ Default launchers: ${FLEA_BIN_DIR:-$HOME/.local/bin}
 Requires curl, Python 3, GNU coreutils and flock.
 FLEA_INSTALL_BASE_URL overrides the GitHub releases root (HTTPS).
 FLEA_INSTALL_FEED_URL overrides the selected channel's JSON feed URL (HTTPS).
-FLEA_INSTALL_TIMEOUT_SEC sets the per-download timeout in seconds (1 to 300, default 300).
+FLEA_INSTALL_TIMEOUT_SEC sets the per-download timeout in seconds (1 to $MAX_TIMEOUT_SEC, default $MAX_TIMEOUT_SEC).
 HELP
 }
 
@@ -28,6 +33,7 @@ fail() {
 
 channel=stable
 version=
+feed=
 prefix=
 dry_run=false
 uninstall=false
@@ -75,24 +81,26 @@ data_dir="${data_parent%/}/flea"
 versions="$data_dir/versions"
 current="$data_dir/current"
 
-base=${FLEA_INSTALL_BASE_URL:-https://github.com/thisisgm/flea/releases}
-base=${base%/}
-feed=${FLEA_INSTALL_FEED_URL:-}
-[[ $base == https://* ]] || fail "FLEA_INSTALL_BASE_URL must start with https://"
-[[ ! $feed || $feed == https://* ]] || fail "FLEA_INSTALL_FEED_URL must start with https://"
-timeout_override=${FLEA_INSTALL_TIMEOUT_SEC-300}
-if ! [[ $timeout_override =~ ^0*([1-9][0-9]{0,2})$ ]] || ((BASH_REMATCH[1] > 300)); then
-    fail "FLEA_INSTALL_TIMEOUT_SEC must be an integer from 1 to 300"
-fi
-DOWNLOAD_TIMEOUT_SEC=${BASH_REMATCH[1]}
-CONNECT_TIMEOUT_SEC=$((DOWNLOAD_TIMEOUT_SEC < 15 ? DOWNLOAD_TIMEOUT_SEC : 15))
-STALL_TIMEOUT_SEC=$((DOWNLOAD_TIMEOUT_SEC < 30 ? DOWNLOAD_TIMEOUT_SEC : 30))
-release="$base/latest/download"
-if [[ $version ]]; then
-    release="$base/download/v$version"
-elif [[ $channel == nightly || $feed ]]; then
-    feed=${feed:-"$base/download/update-feed/$channel.json"}
-    release=$feed
+if ! $uninstall; then
+    base=${FLEA_INSTALL_BASE_URL:-https://github.com/thisisgm/flea/releases}
+    base=${base%/}
+    [[ $base == https://* ]] || fail "FLEA_INSTALL_BASE_URL must start with https://"
+    # Sample input: FLEA_INSTALL_TIMEOUT_SEC=002
+    if ! [[ ${FLEA_INSTALL_TIMEOUT_SEC-$MAX_TIMEOUT_SEC} =~ ^0*([1-9][0-9]*)$ ]] ||
+        (( ${#BASH_REMATCH[1]} > ${#MAX_TIMEOUT_SEC} || BASH_REMATCH[1] > MAX_TIMEOUT_SEC )); then
+        fail "FLEA_INSTALL_TIMEOUT_SEC must be an integer from 1 to $MAX_TIMEOUT_SEC"
+    fi
+    DOWNLOAD_TIMEOUT_SEC=${BASH_REMATCH[1]}
+    CONNECT_TIMEOUT_SEC=$((DOWNLOAD_TIMEOUT_SEC < DEFAULT_CONNECT_TIMEOUT_SEC ? DOWNLOAD_TIMEOUT_SEC : DEFAULT_CONNECT_TIMEOUT_SEC))
+    STALL_TIMEOUT_SEC=$((DOWNLOAD_TIMEOUT_SEC < DEFAULT_STALL_TIMEOUT_SEC ? DOWNLOAD_TIMEOUT_SEC : DEFAULT_STALL_TIMEOUT_SEC))
+    release="$base/latest/download"
+    if [[ $version ]]; then
+        release="$base/download/v$version"
+    elif [[ $channel == nightly || ${FLEA_INSTALL_FEED_URL:-} ]]; then
+        feed=${FLEA_INSTALL_FEED_URL:-"$base/download/update-feed/$channel.json"}
+        [[ $feed == https://* ]] || fail "FLEA_INSTALL_FEED_URL must start with https://"
+        release=$feed
+    fi
 fi
 
 if $dry_run; then
@@ -214,13 +222,16 @@ trap 'exit 143' TERM
 
 download() {
     [[ $1 == https://* ]] || fail "download URL must start with https://"
+    local status=0
     curl --disable --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
         --connect-timeout "$CONNECT_TIMEOUT_SEC" --max-time "$DOWNLOAD_TIMEOUT_SEC" \
-        --speed-limit 1024 --speed-time "$STALL_TIMEOUT_SEC" \
-        --output "$2" -- "$1" || fail "download failed: $1"
+        --speed-limit "$MIN_TRANSFER_SPEED_BPS" --speed-time "$STALL_TIMEOUT_SEC" \
+        --output "$2" -- "$1" || status=$?
+    (( status != CURL_TIMEOUT_STATUS )) || fail "download timed out: $1"
+    (( status == 0 )) || fail "download failed: $1"
 }
 
-if [[ ! $version && $release == "$feed" ]]; then
+if [[ $feed ]]; then
     download "$feed" "$stage/feed.json"
     # Sample input: {"version":"0.4.4","tag_name":"v0.4.4","channel":"stable"}
     if ! version=$(python3 -I - "$stage/feed.json" "$channel" <<'PY'
@@ -283,17 +294,21 @@ import tarfile
 
 MAX_ARCHIVE_MEMBERS = 4096
 MAX_ARCHIVE_BYTES = 256 * 1024 * 1024
-
+MAX_EXTENDED_HEADER_BYTES = 4096
+EXTRACT_CHUNK_BYTES = 64 * 1024
 
 class ReleaseMember(tarfile.TarInfo):
     def _proc_member(self, bundle):
-        # Allow one bounded GNU long-name header at the start of a member.
-        long_name = (self.type == tarfile.GNUTYPE_LONGNAME and self.offset == bundle.offset
-                     and 0 < self.size <= 4096)
-        if not (self.isdir() or self.type in (tarfile.REGTYPE, tarfile.AREGTYPE) or long_name):
+        extended = (self.type in (tarfile.GNUTYPE_LONGNAME, tarfile.XHDTYPE)
+                    and self.offset == bundle.offset and 0 <= self.size <= MAX_EXTENDED_HEADER_BYTES)
+        if not (self.isdir() or self.type in (tarfile.REGTYPE, tarfile.AREGTYPE) or extended):
             sys.exit(f"flea installer: unexpected archive member {self.name!r}")
         return super()._proc_member(bundle)
 
+    def _refuse_sparse(self, *_):
+        sys.exit(f"flea installer: unexpected sparse archive member {self.name!r}")
+
+    _proc_gnusparse_00 = _proc_gnusparse_01 = _proc_gnusparse_10 = _refuse_sparse
 
 stage, archive, root = Path(sys.argv[1]), sys.argv[2], sys.argv[3]
 unpacked = stage / "unpacked"
@@ -301,6 +316,7 @@ unpacked.mkdir()
 total_bytes = actual_bytes = 0
 seen = set()
 with tarfile.open(stage / archive, "r|gz", tarinfo=ReleaseMember) as bundle:
+    # Sample input: a regular file named flea-0.4.4-linux-x86_64/flea.
     for member_count, member in enumerate(bundle, 1):
         if member_count > MAX_ARCHIVE_MEMBERS:
             sys.exit("flea installer: archive exceeds member limit")
@@ -324,9 +340,9 @@ with tarfile.open(stage / archive, "r|gz", tarinfo=ReleaseMember) as bundle:
         fd = os.open(target, flags, mode)
         written = 0
         with os.fdopen(fd, "wb") as output, bundle.extractfile(member) as payload:
-            while chunk := payload.read(64 * 1024):
+            while chunk := payload.read(EXTRACT_CHUNK_BYTES):
                 if actual_bytes + len(chunk) > MAX_ARCHIVE_BYTES:
-                    sys.exit("flea installer: archive exceeds expanded byte limit")
+                    sys.exit("flea installer: archive stream exceeds expanded byte limit")
                 count = output.write(chunk)
                 actual_bytes += count
                 written += count

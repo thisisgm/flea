@@ -1,4 +1,6 @@
 """Exercise the Linux installer against a loopback HTTPS release server."""
+from concurrent.futures import ThreadPoolExecutor
+import fcntl
 import json
 import os
 from pathlib import Path
@@ -8,12 +10,15 @@ import tempfile
 import threading
 import unittest
 
-from install_sh_fixture import ARCH, LONG_NAME, ReleaseServer, release_tls
+from install_sh_fixture import (
+    ARCH, DRIP_CHUNKS, LONG_NAME, ReleaseServer, Zeros, archive_usage, long_name_header, release_tls,
+)
 
 
 INSTALLER = Path(__file__).resolve().parents[1] / "packaging/install.sh"
 STABLE = "0.4.4"
 NIGHTLY = "0.4.4-nightly.20261210.142"
+CHECKSUM_PATH = "/releases/latest/download/SHASUMS256.txt"
 
 
 class InstallerTest(unittest.TestCase):
@@ -28,13 +33,7 @@ class InstallerTest(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.temp = Path(temp.name)
         (self.temp / ".flea-test-sandbox").touch()
-        self.server = ReleaseServer(self.tls)
-        self.addCleanup(self.server.server_close)
-        worker = threading.Thread(target=self.server.serve_forever, args=(0.02,), daemon=True)
-        worker.start()
-        self.addCleanup(worker.join)
-        self.addCleanup(self.server.shutdown)
-        self.addCleanup(self.server.release_stall.set)
+        self.server = self.start_server(self.tls)
         self.base = f"https://127.0.0.1:{self.server.server_port}/releases"
         self.env = {
             "HOME": str(self.temp / "home"),
@@ -52,6 +51,16 @@ class InstallerTest(unittest.TestCase):
         self.bin = Path(self.env["FLEA_BIN_DIR"])
         self.current = self.data / "current"
         self.launcher = self.bin / "flea"
+
+    def start_server(self, tls=None):
+        server = ReleaseServer(tls)
+        worker = threading.Thread(target=server.serve_forever, args=(0.02,), daemon=True)
+        worker.start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(worker.join)
+        self.addCleanup(server.shutdown)
+        self.addCleanup(server.stop_transfer.set)
+        return server
 
     def install(self, *args, error=None, timeout=20, **env):
         result = subprocess.run(
@@ -126,12 +135,21 @@ class InstallerTest(unittest.TestCase):
         self.stable()
         before = self.current.lstat().st_ino
         self.server.requests.clear()
-        http_url = self.base.replace("https://", "http://", 1)
+        plaintext = self.start_server()
+        http_url = f"http://127.0.0.1:{plaintext.server_port}/releases"
         for key in ("FLEA_INSTALL_BASE_URL", "FLEA_INSTALL_FEED_URL"):
             with self.subTest(key=key):
-                self.install(error=f"{key} must start with https://", **{key: http_url})
+                for args in ((), ("--dry-run",)):
+                    self.install(*args, error=f"{key} must start with https://", **{key: http_url})
+        self.assertEqual(plaintext.accepts, 0)
+        self.assertEqual(plaintext.requests, [])
         self.assertEqual(self.server.requests, [])
         self.assertEqual(self.current.lstat().st_ino, before)
+
+    def test_version_ignores_an_unused_http_feed(self):
+        self.server.release(STABLE)
+        self.install("--version", STABLE, FLEA_INSTALL_FEED_URL="http://localhost:8080/feed.json")
+        self.check_current(STABLE)
 
     def test_invalid_download_timeouts_are_refused(self):
         for value in ("", "0", "-1", "301", "0.5", "99999999999999999999"):
@@ -140,21 +158,45 @@ class InstallerTest(unittest.TestCase):
         self.assertEqual(self.server.requests, [])
 
     def test_stalled_https_download_times_out_and_releases_lock(self):
-        self.server.stall_path = "/releases/latest/download/SHASUMS256.txt"
-        self.install(error="download failed:", timeout=5, FLEA_INSTALL_TIMEOUT_SEC="2")
-        self.assertEqual(self.server.requests, [self.server.stall_path])
-        self.server.release_stall.set()
+        self.server.stall_path = CHECKSUM_PATH
+        with ThreadPoolExecutor(max_workers=1) as executor:
+            install = executor.submit(self.install, error="download timed out:", timeout=5, FLEA_INSTALL_TIMEOUT_SEC="2")
+            self.assertTrue(self.server.stall_started.wait(5), "installer never reached the stalled response")
+            fd = os.open(self.data, os.O_RDONLY | os.O_DIRECTORY)
+            try:
+                with self.assertRaises(BlockingIOError):
+                    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                install.result()
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            finally:
+                os.close(fd)
+        self.assertEqual(self.server.requests, [CHECKSUM_PATH])
+        self.server.stop_transfer.set()
         self.server.stall_path = None
         self.server.release(STABLE, latest=True)
         self.install(timeout=5)
         self.check_current(STABLE)
+
+    def test_progressing_https_download_hits_total_deadline(self):
+        self.server.drip_path = CHECKSUM_PATH
+        self.install(error="download timed out:", timeout=8, FLEA_INSTALL_TIMEOUT_SEC="002")
+        self.server.stop_transfer.set()
+        self.assertEqual(self.server.requests, [CHECKSUM_PATH])
+        self.assertGreater(self.server.drip_chunks_sent, 1)
+        self.assertLess(self.server.drip_chunks_sent, DRIP_CHUNKS)
 
     def test_uninstall_cleans_versions_and_preserves_unrelated_files(self):
         stable = self.stable()
         (self.bin / "other").write_text("keep")
         (self.bin / "foreign").symlink_to("other")
         (self.data / "settings").write_text("keep")
-        self.install("--uninstall")
+        overrides = {"FLEA_INSTALL_BASE_URL": "http://localhost:8080", "FLEA_INSTALL_TIMEOUT_SEC": "0"}
+        requests = self.server.requests.copy()
+        self.install("--uninstall", "--dry-run", **overrides)
+        self.check_current(STABLE)
+        self.assertTrue((self.bin / "flea-gui").is_symlink())
+        self.install("--uninstall", **overrides)
+        self.assertEqual(self.server.requests, requests)
         self.assertFalse(os.path.lexists(self.current))
         self.assertFalse(os.path.lexists(self.launcher))
         self.assertFalse(os.path.lexists(self.bin / "flea-gui"))
@@ -247,23 +289,60 @@ class InstallerTest(unittest.TestCase):
         member.linkname = f"{root}/flea"
         self.reject_archive_member(member)
 
-    def test_archive_limits_preserve_current(self):
+    def test_pax_long_name_is_installed(self):
+        self.server.release(STABLE, archive_format=tarfile.PAX_FORMAT)
+        self.install("--version", STABLE)
+        self.assertEqual((self.current / "share/flea/ui" / LONG_NAME).read_bytes(), b"long name\n")
+
+    def test_pax_sparse_member_is_refused(self):
+        member = tarfile.TarInfo(f"flea-{STABLE}-linux-{ARCH}/ui/sparse")
+        member.pax_headers = {"GNU.sparse.map": "0,1"}
+        member.size = 1
+        self.server.release(STABLE, archive_format=tarfile.PAX_FORMAT, extras=[(member, Zeros())])
+        self.install("--version", STABLE, error="unexpected sparse archive member")
+
+    def test_oversized_gnu_long_name_header_is_refused(self):
+        path = f"flea-{STABLE}-linux-{ARCH}/ui/extra"
+        header = long_name_header("././@LongLink", path, size=4097)
+        self.server.release(STABLE, extras=[header, (tarfile.TarInfo(path), None)])
+        self.install("--version", STABLE, error="unexpected archive member '././@LongLink'")
+
+    def test_nested_extended_header_is_refused(self):
+        path = f"flea-{STABLE}-linux-{ARCH}/ui/extra"
+        headers = [long_name_header(name, path) for name in ("././@LongLink", "nested-long-name")]
+        self.server.release(STABLE, extras=[*headers, (tarfile.TarInfo(path), None)])
+        self.install("--version", STABLE, error="unexpected archive member 'nested-long-name'")
+
+    def test_archive_member_limit_boundary(self):
         stable = self.stable()
-        before = self.current.lstat().st_ino
-        root = f"flea-{NIGHTLY}-linux-{ARCH}"
-        many = ((tarfile.TarInfo(f"{root}/empty-{index}"), None) for index in range(4097))
-        large = tarfile.TarInfo(f"{root}/oversized")
-        large.size = 256 * 1024 * 1024 + 1
+        base_members, _ = archive_usage(NIGHTLY)
+        remaining = 4096 - base_members
+        members = [(tarfile.TarInfo(f"flea-{NIGHTLY}-linux-{ARCH}/ui/empty-{i}"), None) for i in range(remaining + 1)]
+        self.server.release(NIGHTLY, extras=members)
+        self.install("--version", NIGHTLY, error="archive exceeds member limit")
+        self.check_current(STABLE)
+        self.assertEqual(list(stable.parent.iterdir()), [stable])
+        self.server.release(NIGHTLY, extras=members[:-1])
+        self.install("--version", NIGHTLY)
+        self.check_current(NIGHTLY)
+        self.assertTrue((self.current / f"share/flea/ui/empty-{remaining - 1}").is_file())
 
-        class Zeros:
-            def read(self, size):
-                return bytes(size)
-
-        for limit, extras in (("member", many), ("expanded byte", [(large, Zeros())])):
-            with self.subTest(limit=limit):
-                self.server.release(NIGHTLY, extras=extras)
-                self.install("--version", NIGHTLY, error=f"archive exceeds {limit} limit")
-                self.assertEqual(self.current.lstat().st_ino, before)
+    def test_archive_expanded_byte_limit_boundary_and_aggregate(self):
+        stable = self.stable()
+        _, base_bytes = archive_usage(NIGHTLY)
+        byte_limit = 256 * 1024 * 1024
+        first = byte_limit // 2
+        for second in (first + 1, first - base_bytes + 1, first - base_bytes):
+            with self.subTest(second=second):
+                members = [tarfile.TarInfo(f"flea-{NIGHTLY}-linux-{ARCH}/ui/payload-{i}") for i in (1, 2)]
+                members[0].size, members[1].size = first, second
+                self.server.release(NIGHTLY, extras=[(member, Zeros()) for member in members])
+                if first + second + base_bytes == byte_limit:
+                    self.install("--version", NIGHTLY)
+                    self.check_current(NIGHTLY)
+                    self.assertEqual((self.current / "share/flea/ui/payload-2").stat().st_size, second)
+                    continue
+                self.install("--version", NIGHTLY, error="archive exceeds expanded byte limit")
                 self.check_current(STABLE)
                 self.assertEqual(list(stable.parent.iterdir()), [stable])
 

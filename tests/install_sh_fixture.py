@@ -13,6 +13,9 @@ import threading
 
 ARCH = platform.machine()
 LONG_NAME = "x" * 100
+DRIP_CHUNK_BYTES = 2048
+DRIP_INTERVAL_SEC = 0.25
+DRIP_CHUNKS = 16
 
 
 def release_tls(directory):
@@ -29,14 +32,23 @@ def release_tls(directory):
 
 
 class ReleaseServer(http.server.ThreadingHTTPServer):
-    def __init__(self, tls):
+    def __init__(self, tls=None):
         super().__init__(("127.0.0.1", 0), ReleaseHandler)
-        self.socket = tls.wrap_socket(self.socket, server_side=True)
+        if tls is not None:
+            self.socket = tls.wrap_socket(self.socket, server_side=True)
         self.assets = {}
+        self.accepts = 0
         self.requests = []
         self.stall_path = None
-        self.release_stall = threading.Event()
+        self.stall_started = threading.Event()
+        self.drip_path = None
+        self.drip_chunks_sent = 0
+        self.stop_transfer = threading.Event()
 
+    def get_request(self):
+        connection = super().get_request()
+        self.accepts += 1
+        return connection
 
     def release(self, version, *, latest=False, channel=None, tampered=False, **options):
         archive = make_archive(version, **options)
@@ -62,7 +74,11 @@ class ReleaseHandler(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         self.server.requests.append(self.path)
         if self.path == self.server.stall_path:
-            self.server.release_stall.wait()
+            self.server.stall_started.set()
+            self.server.stop_transfer.wait()
+            return
+        if self.path == self.server.drip_path:
+            self.drip()
             return
         payload = self.server.assets.get(self.path)
         if payload is None:
@@ -73,11 +89,44 @@ class ReleaseHandler(http.server.BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(payload)
 
+    def drip(self):
+        chunk = bytes(DRIP_CHUNK_BYTES)
+        try:
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(chunk) * DRIP_CHUNKS))
+            self.end_headers()
+            for _ in range(DRIP_CHUNKS):
+                self.wfile.write(chunk)
+                self.server.drip_chunks_sent += 1
+                if self.server.stop_transfer.wait(DRIP_INTERVAL_SEC):
+                    break
+        except (BrokenPipeError, ConnectionResetError, ssl.SSLEOFError):
+            pass
+
     def log_message(self, *args):
         pass
 
 
-def make_archive(version, *, broken=False, extras=(), gui=True):
+class Zeros:
+    def read(self, size):
+        return bytes(size)
+
+
+def archive_usage(version):
+    with tarfile.open(fileobj=io.BytesIO(make_archive(version)), mode="r:gz") as archive:
+        members = archive.getmembers()
+        return len(members), sum(member.size for member in members)
+
+
+def long_name_header(name, target, *, size=None):
+    payload = target.encode() + b"\0"
+    member = tarfile.TarInfo(name)
+    member.type = tarfile.GNUTYPE_LONGNAME
+    member.size = len(payload) if size is None else size
+    return member, io.BytesIO(payload.ljust(member.size, b"\0"))
+
+
+def make_archive(version, *, broken=False, extras=(), gui=True, archive_format=tarfile.GNU_FORMAT):
     output = io.BytesIO()
     binary = (
         "#!/bin/sh\n"
@@ -106,7 +155,7 @@ def make_archive(version, *, broken=False, extras=(), gui=True):
     if gui:
         files["flea-gui"] = binary
     root = f"flea-{version}-linux-{ARCH}"
-    with tarfile.open(fileobj=output, mode="w:gz", format=tarfile.GNU_FORMAT, compresslevel=1) as archive:
+    with tarfile.open(fileobj=output, mode="w:gz", format=archive_format, compresslevel=1) as archive:
         directories = {root}
         for name in files:
             directories.update(str(parent) for parent in (Path(root) / name).parents if parent != Path("."))
