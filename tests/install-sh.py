@@ -7,6 +7,7 @@ import subprocess
 import tarfile
 from time import monotonic
 import unittest
+from unittest.mock import patch
 
 from install_sh_fixture import (
     ARCH, CHECKSUM_PATH, DRIP_CHUNKS, LONG_NAME, InstallerTestCase, Zeros, archive_usage, long_name_header,
@@ -375,6 +376,21 @@ class InstallerTest(InstallerTestCase):
         self.check_current(STABLE)
         self.assertEqual(list(stable.parent.iterdir()), [stable])
         self.assertEqual(os.readlink(self.bin / "flea-gui"), "foreign")
+
+
+    def test_scaled_curl_fallback_honors_temp_root(self):
+        trace = self.temp / "trace:dir" / "argv.json"
+        with __import__("tempfile").TemporaryDirectory(prefix="flea-exec-tmp.", dir="/tmp") as exec_tmp:
+            for root, expected_parent in ((exec_tmp, exec_tmp), (f"{exec_tmp}:colon", "/tmp")):
+                cleanups = []
+                with patch("install_sh_fixture.tempfile.gettempdir", return_value=root):
+                    env = scaled_curl(trace, self.env["PATH"], {}, cleanups.append)
+                wrapper_dir = env["PATH"].split(os.pathsep)[0]
+                self.assertEqual(os.path.dirname(wrapper_dir), expected_parent)
+                self.assertTrue(os.path.isdir(wrapper_dir))
+                for fn in cleanups:
+                    fn()
+                self.assertFalse(os.path.exists(wrapper_dir))
 
 
 if __name__ == "__main__":
