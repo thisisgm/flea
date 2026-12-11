@@ -1,7 +1,8 @@
 //! GridTile.qml nameTip: the whole name under a hovered tile whose caption Flea elided, on the surface plate with a muted hairline frame.
 use super::Drawn;
 use crate::grid::geometry::{Metrics, Rect};
-use gpui::{px, Font, GlyphRun, Hsla, Pixels, TextRun, Window};
+use gpui::{px, Font, GlyphRun, Hsla, IndentAdjustment, LineFragment, Pixels, TextRun, Window};
+use std::ops::Range;
 
 /// The tip as the last frame laid it out, in grid pixels; its lines are shaped once per name and size.
 pub struct Tip {
@@ -26,28 +27,20 @@ fn run(text: &str, font: &Font, size: Pixels, window: &Window) -> GlyphRun {
     GlyphRun::new(window.text_system().layout_line(text, size, &[style], None))
 }
 
-// Text.Wrap: break at the last blank that fits, else at the last char that fits, never an empty line.
-fn wrap(name: &str, full: &GlyphRun, width: f32) -> Vec<std::ops::Range<usize>> {
-    let layout = full.line();
+fn wrap(name: &str, font: &Font, size: Pixels, width: f32, window: &Window) -> Vec<Range<usize>> {
+    if name.is_empty() {
+        return Vec::new();
+    }
+    let mut wrapper = window.text_system().line_wrapper(font.clone(), size);
+    let fragments = [LineFragment::text(name)];
     let mut lines = Vec::new();
     let mut start = 0;
-    while start < name.len() {
-        let left = f32::from(layout.x_for_index(start));
-        let mut end = layout
-            .index_for_x(px(left + width))
-            .unwrap_or(name.len())
-            .min(name.len());
-        if end < name.len() {
-            if let Some(blank) = name[start..end]
-                .rfind(char::is_whitespace)
-                .filter(|&at| at > 0)
-            {
-                end = start + blank + 1;
-            }
-        }
-        if end <= start {
-            end = start + name[start..].chars().next().map_or(1, char::len_utf8);
-        }
+    // GPUI wraps in logical byte order, including when the glyphs paint right to left.
+    for end in wrapper
+        .wrap_line(&fragments, px(width.max(1.)), IndentAdjustment::NoIndent)
+        .map(|boundary| boundary.ix)
+        .chain(std::iter::once(name.len()))
+    {
         lines.push(start..end);
         start = end;
     }
@@ -78,9 +71,11 @@ pub fn prepare(
             let natural = f32::from(full.line().width);
             let width = (natural + 2. * gap).min(metrics.min_cell * 2.) - 2. * gap;
             let line = f32::from(full.line().ascent + full.line().descent).ceil();
-            let lines = wrap(name, &full, width.max(1.))
+            let lines = wrap(name, font, size, width, window)
                 .into_iter()
-                .map(|range| run(name[range].trim_end(), font, size, window))
+                .map(|range| name[range].trim_end())
+                .filter(|text| !text.is_empty())
+                .map(|text| run(text, font, size, window))
                 .collect();
             (lines, line, natural)
         }
@@ -103,3 +98,7 @@ pub fn prepare(
         lines,
     }
 }
+
+#[cfg(test)]
+#[path = "tip_tests.rs"]
+mod tests;
