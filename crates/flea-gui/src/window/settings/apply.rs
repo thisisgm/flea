@@ -251,10 +251,8 @@ impl Shell {
         let newest = self.launch.settings.newest.clone();
         let mut settings = Settings::from_json(data.clone());
         settings.newest = newest.clone();
+        settings.rail_pinned = self.launch.settings.rail_pinned && !auto_hide_changed;
         self.launch.settings = settings;
-        if auto_hide_changed {
-            self.rail_pinned = false;
-        }
         if let Some(host) = &self.quick_look {
             let languages = data.get("langMarks").and_then(Json::as_bool) != Some(false);
             host.view

@@ -62,7 +62,7 @@ impl Shell {
             .and_then(Json::as_bool)
             == Some(true);
         if old_auto_hide != new_auto_hide {
-            self.rail_pinned = false;
+            self.launch.settings.rail_pinned = false;
         }
         self.launch.settings.data = state.clone();
         self.path_favourites(state, cx);

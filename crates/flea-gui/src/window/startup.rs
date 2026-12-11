@@ -83,6 +83,8 @@ pub struct Settings {
     pub columns: usize,
     pub split: f32,
     pub newest: Vec<String>,
+    /// The sidebar toggle docks the Auto-hide rail for this window, without writing `places`.
+    pub rail_pinned: bool,
 }
 
 fn word<'a>(value: &'a Json, key: &str) -> &'a str {
@@ -124,6 +126,16 @@ impl Settings {
             columns,
             split,
             newest: Vec::new(),
+            rail_pinned: false,
+        }
+    }
+
+    /// The rail's placement from `places`, docked while the toolbar has pinned an Auto-hide rail.
+    pub fn rail_mode(&self) -> crate::rail::Mode {
+        let places = self.data.get("places").unwrap_or(&Json::Null);
+        match crate::rail::Mode::from_places(places) {
+            crate::rail::Mode::Overlay if self.rail_pinned => crate::rail::Mode::Docked,
+            mode => mode,
         }
     }
 

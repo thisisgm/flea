@@ -76,8 +76,6 @@ pub struct Shell {
     pub(crate) dual_written: Option<String>,
     pub(crate) dual_drag: Option<crate::dual::Drag>,
     pub(crate) dual_hover: bool,
-    /// Docks the rail on demand for this window while Auto-hide is enabled.
-    pub(crate) rail_pinned: bool,
     pub(crate) sidebar: crate::window::sidebar_edge::SidebarEdge,
     pub(crate) dual_blur: Option<gpui::Subscription>,
     pub(crate) deadlines: [Option<Task<()>>; 2],
@@ -178,7 +176,6 @@ impl Shell {
             dual_written: None,
             dual_drag: None,
             dual_hover: false,
-            rail_pinned: false,
             sidebar: Default::default(),
             dual_blur: None,
         };

@@ -18,26 +18,13 @@ impl Shell {
 
     /// Auto-hide is on: the rail overlays the panes, so the toolbar offers to dock it.
     pub(crate) fn rail_auto_hide(&self) -> bool {
-        let places = self
-            .launch
-            .settings
-            .data
-            .get("places")
-            .unwrap_or(&flea::jsondoc::Json::Null);
-        crate::rail::Mode::from_places(places) == crate::rail::Mode::Overlay
+        let places = self.launch.settings.data.get("places");
+        crate::rail::Mode::from_places(places.unwrap_or(&flea::jsondoc::Json::Null))
+            == crate::rail::Mode::Overlay
     }
 
     pub(crate) fn rail_mode(&self) -> crate::rail::Mode {
-        let places = self
-            .launch
-            .settings
-            .data
-            .get("places")
-            .unwrap_or(&flea::jsondoc::Json::Null);
-        match crate::rail::Mode::from_places(places) {
-            crate::rail::Mode::Overlay if self.rail_pinned => crate::rail::Mode::Docked,
-            mode => mode,
-        }
+        self.launch.settings.rail_mode()
     }
 
     pub(crate) fn geometry_for(&self, view: View, window: &Window) -> Geometry {
@@ -46,14 +33,14 @@ impl Shell {
             let metrics = crate::list::Metrics::for_typeface(&self.active_typeface());
             (metrics.chrome, metrics.header)
         });
-        let mut geometry = Geometry::with_bars_min_mode(
-            (f32::from(viewport.width), f32::from(viewport.height)),
+        let mut geometry = Geometry::with_bars_min(
+            f32::from(viewport.width),
+            f32::from(viewport.height),
             &self.launch.settings,
             view,
             self.has_tabs(),
             bars,
             self.dual_min(),
-            self.rail_mode(),
         );
         let detail = self.surfaces[0].detail_height;
         geometry.status.y = (geometry.status.y - detail).max(0.);

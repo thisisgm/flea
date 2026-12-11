@@ -117,12 +117,14 @@ impl Shell {
             .get("places")
             .unwrap_or(&Json::Null);
         if Mode::from_places(places) == Mode::Overlay {
-            self.rail_pinned = !self.rail_pinned;
+            self.launch.settings.rail_pinned = !self.launch.settings.rail_pinned;
             let mode = self.rail_mode();
             if let Some(join) = &self.rail {
                 join.host.update(cx, |host, cx| host.set_mode(mode, cx));
             }
-            if !self.rail_pinned && self.dual_focus.rail.contains_focused(window, cx) {
+            if !self.launch.settings.rail_pinned
+                && self.dual_focus.rail.contains_focused(window, cx)
+            {
                 window.focus(&self.overlay_return_focus(cx), cx);
                 self.keyboard.context = flea::keys::Context::Listing;
             }
