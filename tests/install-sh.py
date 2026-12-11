@@ -156,7 +156,9 @@ class InstallerTest(InstallerTestCase):
         self.check_current(STABLE)
 
     def test_progressing_https_download_hits_total_deadline(self):
-        trace = self.temp / "progressing-curl-argv.json"
+        trace_dir = self.temp / "trace:dir"
+        trace_dir.mkdir()
+        trace = trace_dir / "progressing-curl-argv.json"
         curl_env = scaled_curl(trace, self.env["PATH"], {}, self.addCleanup)
         self.server.drip_path = CHECKSUM_PATH
         self.install(
