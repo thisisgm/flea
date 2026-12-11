@@ -15,8 +15,9 @@ Default launchers: ${FLEA_BIN_DIR:-$HOME/.local/bin}
 --uninstall removes the standalone versions and their launchers.
 
 Requires curl, Python 3, GNU coreutils and flock.
-FLEA_INSTALL_BASE_URL overrides the GitHub releases root.
-FLEA_INSTALL_FEED_URL overrides the selected channel's JSON feed URL.
+FLEA_INSTALL_BASE_URL overrides the GitHub releases root (HTTPS).
+FLEA_INSTALL_FEED_URL overrides the selected channel's JSON feed URL (HTTPS).
+FLEA_INSTALL_TIMEOUT_SEC sets the per-download timeout in seconds (1 to 300, default 300).
 HELP
 }
 
@@ -77,6 +78,15 @@ current="$data_dir/current"
 base=${FLEA_INSTALL_BASE_URL:-https://github.com/thisisgm/flea/releases}
 base=${base%/}
 feed=${FLEA_INSTALL_FEED_URL:-}
+[[ $base == https://* ]] || fail "FLEA_INSTALL_BASE_URL must start with https://"
+[[ ! $feed || $feed == https://* ]] || fail "FLEA_INSTALL_FEED_URL must start with https://"
+timeout_override=${FLEA_INSTALL_TIMEOUT_SEC-300}
+if ! [[ $timeout_override =~ ^0*([1-9][0-9]{0,2})$ ]] || ((BASH_REMATCH[1] > 300)); then
+    fail "FLEA_INSTALL_TIMEOUT_SEC must be an integer from 1 to 300"
+fi
+DOWNLOAD_TIMEOUT_SEC=${BASH_REMATCH[1]}
+CONNECT_TIMEOUT_SEC=$((DOWNLOAD_TIMEOUT_SEC < 15 ? DOWNLOAD_TIMEOUT_SEC : 15))
+STALL_TIMEOUT_SEC=$((DOWNLOAD_TIMEOUT_SEC < 30 ? DOWNLOAD_TIMEOUT_SEC : 30))
 release="$base/latest/download"
 if [[ $version ]]; then
     release="$base/download/v$version"
@@ -203,12 +213,11 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 
 download() {
-    local protocols='=https'
-    case "$1" in
-        http://*) protocols='=http,https' ;;
-    esac
-    curl --disable --fail --silent --show-error --location --proto "$protocols" \
-        --proto-redir "$protocols" --output "$2" -- "$1" || fail "download failed: $1"
+    [[ $1 == https://* ]] || fail "download URL must start with https://"
+    curl --disable --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+        --connect-timeout "$CONNECT_TIMEOUT_SEC" --max-time "$DOWNLOAD_TIMEOUT_SEC" \
+        --speed-limit 1024 --speed-time "$STALL_TIMEOUT_SEC" \
+        --output "$2" -- "$1" || fail "download failed: $1"
 }
 
 if [[ ! $version && $release == "$feed" ]]; then
@@ -268,27 +277,61 @@ destination="$versions/$version"
 if absent "$destination"; then
     python3 -I - "$stage" "$archive" "flea-$version-linux-$arch" <<'PY'
 import os
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 import sys
 import tarfile
+
+MAX_ARCHIVE_MEMBERS = 4096
+MAX_ARCHIVE_BYTES = 256 * 1024 * 1024
+
+
+class ReleaseMember(tarfile.TarInfo):
+    def _proc_member(self, bundle):
+        # Allow one bounded GNU long-name header at the start of a member.
+        long_name = (self.type == tarfile.GNUTYPE_LONGNAME and self.offset == bundle.offset
+                     and 0 < self.size <= 4096)
+        if not (self.isdir() or self.type in (tarfile.REGTYPE, tarfile.AREGTYPE) or long_name):
+            sys.exit(f"flea installer: unexpected archive member {self.name!r}")
+        return super()._proc_member(bundle)
+
 
 stage, archive, root = Path(sys.argv[1]), sys.argv[2], sys.argv[3]
 unpacked = stage / "unpacked"
 unpacked.mkdir()
-with tarfile.open(stage / archive, "r:gz") as bundle:
-    members = bundle.getmembers()
-    # Sample input: flea-0.4.4-linux-x86_64/ui/boot/shell.qml is a regular tar member.
-    for member in members:
-        parts = PurePosixPath(member.name).parts
-        if not parts or parts[0] != root or ".." in parts or not (member.isdir() or member.isfile()):
+total_bytes = actual_bytes = 0
+seen = set()
+with tarfile.open(stage / archive, "r|gz", tarinfo=ReleaseMember) as bundle:
+    for member_count, member in enumerate(bundle, 1):
+        if member_count > MAX_ARCHIVE_MEMBERS:
+            sys.exit("flea installer: archive exceeds member limit")
+        parts = member.name.split("/")
+        if (parts[0] != root or any(part in ("", ".", "..") for part in parts)
+                or not (member.isdir() or member.isfile()) or member.size < 0):
             sys.exit(f"flea installer: unexpected archive member {member.name!r}")
-        member.uid, member.gid = os.getuid(), os.getgid()
+        total_bytes += member.size
+        if total_bytes > MAX_ARCHIVE_BYTES:
+            sys.exit("flea installer: archive exceeds expanded byte limit")
+        target = unpacked.joinpath(*parts)
+        if target in seen or target.is_symlink():
+            sys.exit(f"flea installer: duplicate or symlinked archive path {member.name!r}")
+        seen.add(target)
         if member.isdir():
-            member.mode = 0o755
-        else:
-            member.mode = 0o755 if member.mode & 0o111 else 0o644
-    options = {"filter": "data"} if hasattr(tarfile, "data_filter") else {}
-    bundle.extractall(unpacked, members, numeric_owner=True, **options)
+            target.mkdir(mode=0o755, parents=True, exist_ok=True)
+            continue
+        target.parent.mkdir(parents=True, exist_ok=True)
+        mode = 0o755 if member.mode & 0o111 else 0o644
+        flags = os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_NOFOLLOW
+        fd = os.open(target, flags, mode)
+        written = 0
+        with os.fdopen(fd, "wb") as output, bundle.extractfile(member) as payload:
+            while chunk := payload.read(64 * 1024):
+                if actual_bytes + len(chunk) > MAX_ARCHIVE_BYTES:
+                    sys.exit("flea installer: archive exceeds expanded byte limit")
+                count = output.write(chunk)
+                actual_bytes += count
+                written += count
+        if written != member.size:
+            sys.exit(f"flea installer: incorrect archive member size for {member.name!r}")
 
 source = unpacked / root
 prepared = stage / "version"
