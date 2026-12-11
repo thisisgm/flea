@@ -13,11 +13,42 @@ use std::thread;
 use std::time::Duration;
 
 const MOCK_ROOT: &str = "FLEA_TEST_MCP_ROOT";
+const MOCK_MODE: &str = "FLEA_TEST_MCP_MODE";
 const MARKER: &str = ".flea-test-sandbox";
 const READY: &str = "MOCK_WINDOW_READY";
+const WAIT_STARTED: &str = "MOCK_WAIT_STARTED";
 const START_TIMEOUT: Duration = Duration::from_secs(5);
 const MOCK_READ_TIMEOUT: Duration = Duration::from_secs(5);
 const REVISION: u64 = 17;
+const DELAYED_REPLY: Duration = Duration::from_millis(5_250);
+const LATE_DISCONNECT: Duration = Duration::from_millis(850);
+
+#[derive(Clone, Copy)]
+pub(crate) enum MockMode {
+    Browser,
+    Picker,
+    Overloaded,
+}
+
+impl MockMode {
+    fn name(self) -> &'static str {
+        match self {
+            Self::Browser => "browser",
+            Self::Picker => "picker",
+            Self::Overloaded => "overloaded",
+        }
+    }
+
+    // Sample input: FLEA_TEST_MCP_MODE=picker.
+    fn from_env() -> Self {
+        match std::env::var(MOCK_MODE).as_deref() {
+            Ok("picker") => Self::Picker,
+            Ok("overloaded") => Self::Overloaded,
+            Ok("browser") => Self::Browser,
+            _ => panic!("missing MCP fixture mode"),
+        }
+    }
+}
 
 pub(crate) struct Runtime(pub(crate) PathBuf);
 
@@ -71,34 +102,75 @@ impl Drop for InactiveSocket {
 pub(crate) struct MockWindow {
     child: Child,
     path: PathBuf,
+    events: mpsc::Receiver<&'static str>,
 }
 
 impl MockWindow {
     pub(crate) fn start(root: &Path) -> Self {
-        let child = Command::new(std::env::current_exe().unwrap())
+        Self::start_with(root, MockMode::Browser)
+    }
+
+    pub(crate) fn start_with(root: &Path, mode: MockMode) -> Self {
+        let mut child = Command::new(std::env::current_exe().unwrap())
             .args(["--exact", "mock::window_process", "--nocapture"])
             .env(MOCK_ROOT, root)
+            .env(MOCK_MODE, mode.name())
             .stdout(Stdio::piped())
             .spawn()
             .unwrap();
-        let path = root.join("flea-ipc").join(format!("{}.sock", child.id()));
-        let mut window = Self { child, path };
-        let stdout = window.child.stdout.take().unwrap();
-        let (ready, wait) = mpsc::channel();
-        thread::spawn(move || {
-            let mut lines = BufReader::new(stdout).lines();
-            if lines.any(|line| line.as_deref().is_ok_and(|line| line == READY)) {
-                let _ = ready.send(());
-            }
-        });
-        wait.recv_timeout(START_TIMEOUT)
-            .expect("mock IPC window did not start");
+        let prefix = if matches!(mode, MockMode::Picker) {
+            "picker-"
+        } else {
+            ""
+        };
+        let path = root
+            .join("flea-ipc")
+            .join(format!("{prefix}{}.sock", child.id()));
+        let stdout = child.stdout.take().unwrap();
+        let (send, events) = mpsc::channel();
+        let window = Self {
+            child,
+            path,
+            events,
+        };
+        thread::spawn(move || read_events(stdout, send));
+        window.expect_event(READY);
         window
     }
 
     pub(crate) fn pid(&self) -> u32 {
         self.child.id()
     }
+
+    pub(crate) fn expect_wait(&self) {
+        self.expect_event(WAIT_STARTED);
+    }
+
+    fn expect_event(&self, expected: &str) {
+        assert_eq!(
+            self.events.recv_timeout(START_TIMEOUT).expect(expected),
+            expected
+        );
+    }
+}
+
+// Sample input: test mock::window_process ... MOCK_WINDOW_READY
+fn read_events(stdout: impl io::Read, send: mpsc::Sender<&'static str>) {
+    for line in BufReader::new(stdout).lines().map_while(Result::ok) {
+        if let Some(event) = [READY, WAIT_STARTED]
+            .into_iter()
+            .find(|event| line.split_ascii_whitespace().last() == Some(event))
+        {
+            if send.send(event).is_err() {
+                break;
+            }
+        }
+    }
+}
+
+fn emit_event(event: &str) {
+    println!("{event}");
+    io::stdout().flush().unwrap();
 }
 
 impl Drop for MockWindow {
@@ -115,16 +187,20 @@ fn window_process() {
     let Some(root) = std::env::var_os(MOCK_ROOT).map(PathBuf::from) else {
         return;
     };
-    let endpoint = endpoint::Endpoint::bind(&root).unwrap();
-    println!("{READY}");
-    io::stdout().flush().unwrap();
+    let mode = MockMode::from_env();
+    let endpoint = match mode {
+        MockMode::Picker => endpoint::Endpoint::bind_picker(&root),
+        _ => endpoint::Endpoint::bind(&root),
+    }
+    .unwrap();
+    emit_event(READY);
     for (connection, stream) in endpoint.listener.incoming().enumerate() {
         let stream = stream.unwrap();
-        thread::spawn(move || serve(stream, connection));
+        thread::spawn(move || serve(stream, connection, mode));
     }
 }
 
-fn serve(stream: UnixStream, connection: usize) {
+fn serve(stream: UnixStream, connection: usize, mode: MockMode) {
     endpoint::verify_peer(&stream).unwrap();
     stream.set_read_timeout(Some(MOCK_READ_TIMEOUT)).unwrap();
     stream.set_write_timeout(Some(MOCK_READ_TIMEOUT)).unwrap();
@@ -135,10 +211,26 @@ fn serve(stream: UnixStream, connection: usize) {
         assert!(params.get("pid").is_none());
         let text = params.get("text").and_then(Json::as_str);
         let close = request.method == "agent.query" && text == Some("close_after_reply");
+        if request.method == "agent.wait" {
+            match params.get("path_eq").and_then(Json::as_str) {
+                Some("delay_reply") => {
+                    emit_event(WAIT_STARTED);
+                    thread::sleep(DELAYED_REPLY);
+                }
+                Some("close_during_wait") if connection == 0 => {
+                    thread::sleep(LATE_DISCONNECT);
+                    break;
+                }
+                _ => {}
+            }
+        }
         let outcome = match request.method.as_str() {
+            "agent.capabilities" if matches!(mode, MockMode::Overloaded) => {
+                Err(rpc::Error::new(rpc::OVERLOADED, "Window busy"))
+            }
             "agent.capabilities" => Ok(object([
                 ("protocol", Json::Str("flea-agent".into())),
-                ("role", Json::Str("browser".into())),
+                ("role", Json::Str(mode.name().into())),
                 ("pid", number(std::process::id())),
                 ("connection", number(connection)),
             ])),

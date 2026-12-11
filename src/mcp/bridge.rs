@@ -8,7 +8,7 @@ use socket::Agent;
 use std::collections::HashMap;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 const PROBE_TIMEOUT: Duration = Duration::from_millis(250);
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(1);
@@ -66,11 +66,6 @@ impl Bridge {
             Route::Wait => "agent.wait",
             Route::Act => unreachable!(),
         };
-        let read_timeout = if route == Route::Wait {
-            wait_timeout(&mut fields)
-        } else {
-            REPLY_TIMEOUT
-        };
         let endpoints = self.endpoints()?;
         let pid = match explicit.or(self.options.pid) {
             Some(pid) => pid,
@@ -85,6 +80,8 @@ impl Bridge {
             .find_map(|(candidate, path)| (*candidate == pid).then_some(path))
             .ok_or_else(|| no_window(Some(pid)))?;
 
+        let wait_deadline =
+            (route == Route::Wait).then(|| Instant::now() + wait_timeout(&mut fields));
         let params = Json::Obj(fields);
         let line = request_line(method, params);
         if line.len() > rpc::MAX_AGENT_REQ_BYTES {
@@ -93,7 +90,7 @@ impl Bridge {
                 "Arguments exceed the window IPC request limit",
             ));
         }
-        self.exchange(pid, path, &line, read_timeout)
+        self.exchange(pid, path, method, &line, wait_deadline)
     }
 
     fn list_windows(&mut self) -> ToolResult {
@@ -109,9 +106,14 @@ impl Bridge {
     }
 
     fn endpoints(&mut self) -> Result<Vec<(u32, PathBuf)>, Json> {
-        let root = endpoint::runtime().map_err(ipc_error)?;
-        let mut endpoints = endpoint::instances(&root).map_err(ipc_error)?;
-        endpoints.extend(endpoint::pickers(&root).map_err(ipc_error)?);
+        let root = endpoint::runtime()
+            .map_err(|error| tool_error("IPC_ERROR", format!("Flea IPC runtime: {error}")))?;
+        let mut endpoints = endpoint::instances(&root)
+            .map_err(|error| tool_error("IPC_ERROR", format!("Browser discovery: {error}")))?;
+        endpoints.extend(
+            endpoint::pickers(&root)
+                .map_err(|error| tool_error("IPC_ERROR", format!("Picker discovery: {error}")))?,
+        );
         endpoints.sort_by_key(|(pid, _)| *pid);
         self.agents.retain(|pid, _| {
             endpoints
@@ -125,28 +127,34 @@ impl Bridge {
         &mut self,
         pid: u32,
         path: &Path,
+        method: &str,
         line: &str,
-        read_timeout: Duration,
+        wait_deadline: Option<Instant>,
     ) -> ToolResult {
+        let failure = |error| ipc_error(method, pid, error);
         // Keeping the agent connection alive keeps its snapshot revision history available.
         if let Some(mut agent) = self.agents.remove(&pid) {
-            match agent.exchange(line, WRITE_TIMEOUT, read_timeout) {
+            match agent.exchange(line, WRITE_TIMEOUT, REPLY_TIMEOUT, wait_deadline) {
                 Ok(result) => {
                     self.agents.insert(pid, agent);
                     return result;
                 }
-                Err(error) if disconnected(&error) => {}
-                Err(error) => return Err(ipc_error(error)),
+                // A disconnected wait may already have reached the window.
+                Err(error) if wait_deadline.is_none() && disconnected(&error) => {}
+                Err(error) => return Err(failure(error)),
             }
         }
+        let connect_timeout = wait_deadline.map_or(CONNECT_TIMEOUT, |deadline| {
+            CONNECT_TIMEOUT.min(deadline.saturating_duration_since(Instant::now()))
+        });
         let mut agent =
-            Agent::open(pid, path, CONNECT_TIMEOUT).map_err(|error| match error.kind() {
+            Agent::open(pid, path, connect_timeout).map_err(|error| match error.kind() {
                 io::ErrorKind::NotFound | io::ErrorKind::ConnectionRefused => no_window(Some(pid)),
-                _ => ipc_error(error),
+                _ => failure(error),
             })?;
         let result = agent
-            .exchange(line, WRITE_TIMEOUT, read_timeout)
-            .map_err(ipc_error)?;
+            .exchange(line, WRITE_TIMEOUT, REPLY_TIMEOUT, wait_deadline)
+            .map_err(failure)?;
         self.agents.insert(pid, agent);
         result
     }
@@ -168,7 +176,10 @@ fn windows(endpoints: &[(u32, PathBuf)]) -> Vec<Window> {
         .iter()
         .filter_map(|(pid, path)| {
             let mut agent = Agent::open(*pid, path, PROBE_TIMEOUT).ok()?;
-            let role = match agent.exchange(&line, PROBE_TIMEOUT, PROBE_TIMEOUT).ok()? {
+            let role = match agent
+                .exchange(&line, PROBE_TIMEOUT, PROBE_TIMEOUT, None)
+                .ok()?
+            {
                 Ok(result)
                     if result.get("protocol").and_then(Json::as_str) == Some("flea-agent") =>
                 {
@@ -239,6 +250,28 @@ fn ambiguous(windows: &[Window]) -> Json {
     ])
 }
 
-fn ipc_error(error: io::Error) -> Json {
-    tool_error("IPC_ERROR", error.to_string())
+fn ipc_error(method: &str, pid: u32, error: io::Error) -> Json {
+    tool_error("IPC_ERROR", format!("{method} on pid {pid}: {error}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn wait_timeout_clamps_and_adds_delivery_slack() {
+        assert_eq!(WAIT_TIMEOUT_SLACK_MS, 4_000);
+        assert_eq!(wait_timeout(&mut []), Duration::from_millis(9_000));
+        for (requested, clamped, with_slack) in [
+            (0, 10, 4_010),
+            (10, 10, 4_010),
+            (250, 250, 4_250),
+            (30_000, 30_000, 34_000),
+            (999_999, 30_000, 34_000),
+        ] {
+            let mut fields = [("timeout_ms".into(), number(requested))];
+            assert_eq!(wait_timeout(&mut fields), Duration::from_millis(with_slack));
+            assert_eq!(fields[0].1, number(clamped));
+        }
+    }
 }

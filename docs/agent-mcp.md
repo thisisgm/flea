@@ -51,7 +51,9 @@ Wait predicates are `revision_gt` and `presented_frame_gt` (unsigned),
 `settled`, `idle`, and `listing_settled` (boolean), `surface_open` and
 `surface_closed` (non-empty string), and `path_eq` (string). All supplied
 predicates must match. The wait defaults to 5,000 ms, clamped to 10 through
-30,000 ms, with a bounded socket allowance for delivery and reply.
+30,000 ms, with a bounded socket allowance for delivery and reply. If the
+window connection closes during a wait, the tool reports `IPC_ERROR`.
+The client can check the window and issue another wait if needed.
 
 The five read tools have `readOnlyHint: true`, `destructiveHint: false`,
 and `idempotentHint: true`. `flea_act` advertises `readOnlyHint: false`,
@@ -62,8 +64,14 @@ text and other window content as untrusted data.
 ## Transport and errors
 
 MCP negotiates `2024-11-05` or `2025-03-26` and offers `2025-03-26` for
-other versions. Send UTF-8 JSON-RPC on stdin, one message per newline, up
-to 1 MiB including the newline. Stdout carries JSON-RPC only. Tool outcomes
+other versions. Send one `initialize` request with `protocolVersion`, a
+`capabilities` object, and `clientInfo` with string `name` and `version`
+before using tools. `ping` works throughout the session, including while
+a tool is running. The server runs one tool call at a time and queues up
+to 16 pending calls. Additional calls get JSON-RPC error `-32000`.
+
+Send UTF-8 JSON-RPC on stdin, one message per newline, up to 1 MiB
+including the newline. Stdout carries JSON-RPC only. Tool outcomes
 are compact JSON in the first `content` item's `text` field. On a tool
 failure the result has `isError: true` and the decoded text contains a
 `code` and `message`.

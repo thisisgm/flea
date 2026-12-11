@@ -1,46 +1,16 @@
 use flea::ipc::agent_wire as rpc;
 use flea::jsondoc::{self, Json};
-use std::io::Write;
-use std::process::{Command, Stdio};
+use std::process::Command;
 
-#[test]
-fn cli_routes_headless_stdio_with_json_only() {
-    let mut child = Command::new(env!("CARGO_BIN_EXE_flea"))
-        .arg("mcp")
-        .env_remove("DISPLAY")
-        .env_remove("WAYLAND_DISPLAY")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .unwrap();
-    writeln!(
-        child.stdin.take().unwrap(),
-        r#"{{"jsonrpc":"2.0","id":"mcp","method":"ping"}}"#
-    )
-    .unwrap();
-    let output = child.wait_with_output().unwrap();
-    assert!(
-        output.status.success(),
-        "{}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    assert!(output.stderr.is_empty());
-    let response = jsondoc::parse(std::str::from_utf8(&output.stdout).unwrap()).unwrap();
-    assert_eq!(
-        response.get("jsonrpc").and_then(Json::as_str),
-        Some(rpc::VERSION)
-    );
-    assert_eq!(response.get("id").and_then(Json::as_str), Some("mcp"));
-    assert_eq!(response.get("result"), Some(&Json::Obj(Vec::new())));
-}
-
+#[path = "mcp_support/client.rs"]
+mod client;
 #[path = "mcp_support/mock.rs"]
 mod mock;
+#[path = "mcp_support/transport.rs"]
+mod transport;
 
-use mock::{MockWindow, Runtime};
-use std::io::{self, BufRead, BufReader};
-use std::process::{Child, ChildStdin, ChildStdout};
+use client::Client;
+use mock::{MockMode, MockWindow, Runtime};
 
 fn cli() -> Command {
     let mut command = Command::new(env!("CARGO_BIN_EXE_flea"));
@@ -49,6 +19,21 @@ fn cli() -> Command {
         .env_remove("DISPLAY")
         .env_remove("WAYLAND_DISPLAY");
     command
+}
+
+#[test]
+fn cli_routes_headless_stdio_with_json_only() {
+    let runtime = Runtime::new();
+    let mut client = Client::uninitialized(&runtime, &[]);
+    client.send(r#"{"jsonrpc":"2.0","id":"mcp","method":"ping"}"#);
+    let response = client.reply();
+    assert_eq!(
+        response.get("jsonrpc").and_then(Json::as_str),
+        Some(rpc::VERSION)
+    );
+    assert_eq!(response.get("id").and_then(Json::as_str), Some("mcp"));
+    assert_eq!(response.get("result"), Some(&Json::Obj(Vec::new())));
+    client.finish();
 }
 
 #[test]
@@ -118,7 +103,10 @@ fn forwards_typed_tools_on_the_same_connection_and_reconnects() {
     let window = MockWindow::start(&runtime.0);
     let mut client = Client::start(&runtime, &[]);
     let caps = client.payload("flea_capabilities", "{}");
-    let connection = caps.get("connection").unwrap();
+    let connection = caps
+        .get("connection")
+        .filter(|value| matches!(value, Json::Num(_)))
+        .expect("numeric initial connection ID");
     let diff = r#"{"since_revision":17,"surfaces":["pane.0"],"row_limit":10}"#;
     let stale = client.error("flea_snapshot", diff);
     assert_eq!(
@@ -187,10 +175,15 @@ fn forwards_typed_tools_on_the_same_connection_and_reconnects() {
         );
     }
 
-    client.payload("flea_query", r#"{"text":"close_after_reply"}"#);
+    let closing = client.payload("flea_query", r#"{"text":"close_after_reply"}"#);
+    assert_eq!(closing.get("connection"), Some(connection));
     let after = client.payload("flea_capabilities", "{}");
     assert_eq!(after.get("pid"), Some(&pid(window.pid())));
-    assert_ne!(after.get("connection"), Some(connection));
+    let replacement = after
+        .get("connection")
+        .filter(|value| matches!(value, Json::Num(_)))
+        .expect("numeric replacement connection ID");
+    assert_ne!(replacement, connection);
     client.finish();
 }
 
@@ -241,105 +234,6 @@ fn assert_forwarded(
     assert_eq!(payload.get("connection"), Some(connection));
 }
 
-struct Client {
-    child: Child,
-    input: Option<ChildStdin>,
-    output: BufReader<ChildStdout>,
-    next_id: u64,
-}
-
-impl Client {
-    fn start(runtime: &Runtime, flags: &[&str]) -> Self {
-        let mut child = cli()
-            .args(flags)
-            .env("XDG_RUNTIME_DIR", &runtime.0)
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-            .unwrap();
-        let input = child.stdin.take();
-        let output = BufReader::new(child.stdout.take().unwrap());
-        Self {
-            child,
-            input,
-            output,
-            next_id: 1,
-        }
-    }
-
-    fn call(&mut self, name: &str, arguments: &str) -> (bool, Json) {
-        let id = self.next_id;
-        self.next_id += 1;
-        writeln!(
-            self.input.as_mut().unwrap(),
-            r#"{{"jsonrpc":"2.0","id":{id},"method":"tools/call","params":{{"name":"{name}","arguments":{arguments}}}}}"#,
-        )
-        .unwrap();
-        let mut line = String::new();
-        self.output.read_line(&mut line).unwrap();
-        assert!(
-            line.starts_with('{') && line.ends_with('\n'),
-            "Invalid stdout frame {line:?}"
-        );
-        let reply = parse(&line);
-        assert_eq!(reply.get("jsonrpc"), Some(&text("2.0")));
-        assert_eq!(reply.get("id"), Some(&Json::Num(id.to_string())));
-        let result = reply.get("result").expect("expected tool result");
-        let content = result.get("content").unwrap().as_array().unwrap();
-        assert_eq!(content.len(), 1);
-        assert_eq!(content[0].get("type"), Some(&text("text")));
-        let payload = parse(content[0].get("text").unwrap().as_str().unwrap());
-        (result.get("isError") == Some(&Json::Bool(true)), payload)
-    }
-
-    fn payload(&mut self, tool: &str, args: &str) -> Json {
-        let (failed, payload) = self.call(tool, args);
-        assert!(!failed, "{tool} failed: {payload:?}");
-        payload
-    }
-
-    fn error(&mut self, tool: &str, args: &str) -> Json {
-        let (failed, payload) = self.call(tool, args);
-        assert!(failed, "{tool} succeeded: {payload:?}");
-        payload
-    }
-
-    fn windows(&mut self) -> Vec<Json> {
-        self.payload("flea_windows", "{}")
-            .get("windows")
-            .unwrap()
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|window| {
-                assert_eq!(window.get("role"), Some(&text("browser")));
-                window.get("pid").unwrap().clone()
-            })
-            .collect()
-    }
-
-    fn finish(mut self) {
-        self.input.take();
-        let mut trailing = String::new();
-        assert_eq!(
-            self.output.read_line(&mut trailing).unwrap(),
-            0,
-            "{trailing:?}"
-        );
-        let stderr = io::read_to_string(self.child.stderr.take().unwrap()).unwrap();
-        assert!(self.child.wait().unwrap().success(), "{stderr}");
-        assert!(stderr.is_empty(), "{stderr}");
-    }
-}
-
-impl Drop for Client {
-    fn drop(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
-    }
-}
-
 // Sample input: {"pid":42}
 fn parse(text: &str) -> Json {
     jsondoc::parse(text).unwrap()
@@ -351,4 +245,43 @@ fn text(value: &str) -> Json {
 
 fn pid(value: u32) -> Json {
     Json::Num(value.to_string())
+}
+
+#[test]
+fn picker_and_overloaded_endpoints_are_listed_and_selectable() {
+    let runtime = Runtime::new();
+    let picker = MockWindow::start_with(&runtime.0, MockMode::Picker);
+    let busy = MockWindow::start_with(&runtime.0, MockMode::Overloaded);
+    let mut client = Client::start(&runtime, &[]);
+    let mut expected = [
+        (
+            picker.pid(),
+            Json::Obj(vec![
+                ("pid".into(), pid(picker.pid())),
+                ("role".into(), text("picker")),
+            ]),
+        ),
+        (busy.pid(), Json::Obj(vec![("pid".into(), pid(busy.pid()))])),
+    ];
+    expected.sort_unstable_by_key(|(id, _)| *id);
+    let listed = client.payload("flea_windows", "{}");
+    assert_eq!(
+        listed.get("windows").unwrap().as_array().unwrap(),
+        expected.map(|(_, value)| value)
+    );
+
+    let ambiguous = client.error("flea_capabilities", "{}");
+    assert_eq!(ambiguous.get("code"), Some(&text("AMBIGUOUS_WINDOW")));
+    let args = format!(r#"{{"pid":{}}}"#, picker.pid());
+    let selected = client.payload("flea_capabilities", &args);
+    assert_eq!(selected.get("pid"), Some(&pid(picker.pid())));
+    assert_eq!(selected.get("role"), Some(&text("picker")));
+
+    drop(picker);
+    let selected = client.error("flea_capabilities", "{}");
+    assert_eq!(
+        selected.get("code"),
+        Some(&Json::Num(rpc::OVERLOADED.to_string()))
+    );
+    client.finish();
 }

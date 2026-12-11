@@ -61,7 +61,7 @@ pub fn run(arguments: &[String]) -> i32 {
             println!("{USAGE}");
             0
         }
-        Ok(options) => match stdio::serve(io::stdin().lock(), io::stdout().lock(), options) {
+        Ok(options) => match stdio::serve(io::stdin().lock(), io::stdout(), options) {
             Ok(()) => 0,
             Err(error) if error.kind() == io::ErrorKind::BrokenPipe => 0,
             Err(error) => {

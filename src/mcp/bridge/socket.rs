@@ -31,10 +31,14 @@ impl Agent {
         line: &str,
         write_timeout: Duration,
         read_timeout: Duration,
+        overall_deadline: Option<Instant>,
     ) -> io::Result<ToolResult> {
-        self.0.get_mut().deadline = Instant::now() + write_timeout;
+        let write_deadline = Instant::now() + write_timeout;
+        self.0.get_mut().deadline =
+            overall_deadline.map_or(write_deadline, |deadline| deadline.min(write_deadline));
         wire::write_line(self.0.get_mut(), line)?;
-        self.0.get_mut().deadline = Instant::now() + read_timeout;
+        self.0.get_mut().deadline =
+            overall_deadline.unwrap_or_else(|| Instant::now() + read_timeout);
         let reply = rpc::read_reply(&mut self.0).map_err(|error| match error {
             rpc::ReadError::Closed => {
                 io::Error::new(io::ErrorKind::UnexpectedEof, "Window IPC closed")
@@ -73,6 +77,7 @@ fn decode_reply(reply: Json) -> io::Result<ToolResult> {
     }
 }
 
+// Sample input: {"code":-32000,"message":"Window busy"}
 fn valid_error(value: &Json) -> bool {
     matches!(value.get("code"), Some(Json::Num(code)) if code.parse::<i32>().is_ok())
         && value.get("message").and_then(Json::as_str).is_some()

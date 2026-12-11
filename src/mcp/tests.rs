@@ -1,7 +1,13 @@
 use super::{object, stdio, Options};
 use crate::ipc::agent_wire as rpc;
 use crate::jsondoc::{self, Json};
-use std::io::{self, BufReader, Read};
+use std::io::{self, BufReader, Read, Write};
+use std::sync::atomic::{AtomicBool, Ordering};
+
+#[path = "tests/catalog.rs"]
+mod catalog;
+
+const INIT: &[u8] = b"{\"jsonrpc\":\"2.0\",\"id\":0,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-03-26\",\"capabilities\":{},\"clientInfo\":{\"name\":\"test\",\"version\":\"1\"}}}\n";
 
 fn serve(input: &[u8], options: Options) -> Vec<u8> {
     let mut output = Vec::new();
@@ -9,6 +15,15 @@ fn serve(input: &[u8], options: Options) -> Vec<u8> {
     output
 }
 
+fn initialized(input: &[u8], options: Options) -> Vec<Json> {
+    let mut output = Vec::new();
+    stdio::serve(INIT.chain(input), &mut output, options).unwrap();
+    let mut replies = messages(&output).into_iter();
+    assert!(replies.next().unwrap().get("result").is_some());
+    replies.collect()
+}
+
+// Sample input: b"{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{}}\n".
 fn messages(output: &[u8]) -> Vec<Json> {
     std::str::from_utf8(output)
         .unwrap()
@@ -34,7 +49,7 @@ fn initialize_negotiates_versions_and_advertises_tools() {
         ("2030-01-01", "2025-03-26"),
     ] {
         let input = format!(
-            "{{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{{\"protocolVersion\":\"{requested}\"}}}}\n"
+            "{{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{{\"protocolVersion\":\"{requested}\",\"capabilities\":{{}},\"clientInfo\":{{\"name\":\"test\",\"version\":\"1\"}}}}}}\n"
         );
         let output = serve(input.as_bytes(), Options::default());
         let reply = messages(&output);
@@ -61,7 +76,7 @@ fn notifications_emit_no_bytes() {
 
 #[test]
 fn preserves_ids_and_recovers_after_bad_frames() {
-    let output = serve(
+    let reply = initialized(
         br#"{broken
 {"jsonrpc":"2.0","id":9007199254740993,"method":"ping"}
 {"jsonrpc":"2.0","id":"test\nkey","method":"does/not/exist"}
@@ -72,7 +87,6 @@ fn preserves_ids_and_recovers_after_bad_frames() {
 "#,
         Options::default(),
     );
-    let reply = messages(&output);
     assert_eq!(reply.len(), 7);
     assert_eq!(reply[0].get("id"), Some(&Json::Null));
     assert_eq!(*error_code(&reply[0]), super::number(rpc::PARSE_ERROR));
@@ -99,8 +113,25 @@ fn oversized_line_is_bounded_drained_and_followed_by_ping() {
         .take((stdio::MAX_STDIN_LINE_BYTES * 2) as u64)
         .chain(&b"\n"[..])
         .chain(&ping[..]);
+    const READ_CHUNK: usize = 4096;
+    let flushed = AtomicBool::new(false);
+    let input = GatedRead {
+        inner: line,
+        flushed: &flushed,
+        before_flush: stdio::MAX_STDIN_LINE_BYTES + READ_CHUNK,
+    };
     let mut output = Vec::new();
-    stdio::serve(BufReader::new(line), &mut output, Options::default()).unwrap();
+    let writer = ObservedOutput {
+        bytes: &mut output,
+        flushed: &flushed,
+    };
+    stdio::serve(
+        BufReader::with_capacity(READ_CHUNK, input),
+        writer,
+        Options::default(),
+    )
+    .unwrap();
+    assert!(flushed.load(Ordering::Relaxed));
     let reply = messages(&output);
     assert_eq!(reply.len(), 2);
     assert_eq!(reply[0].get("id"), Some(&Json::Null));
@@ -132,78 +163,6 @@ fn batches_reply_once_and_skip_notifications() {
 }
 
 #[test]
-fn tool_catalog_uses_exact_backend_parameters_and_mcp_hints() {
-    let output = serve(
-        b"{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}\n",
-        Options::default(),
-    );
-    let reply = messages(&output);
-    let tools = reply[0]
-        .get("result")
-        .unwrap()
-        .get("tools")
-        .unwrap()
-        .as_array()
-        .unwrap();
-    for (tool, (name, fields)) in tools.iter().zip([
-        ("flea_windows", &[][..]),
-        ("flea_capabilities", &["pid"][..]),
-        (
-            "flea_snapshot",
-            &[
-                "pid",
-                "surfaces",
-                "include_closed",
-                "row_limit",
-                "since_revision",
-            ][..],
-        ),
-        (
-            "flea_query",
-            &["pid", "surface", "within", "text", "from", "limit"][..],
-        ),
-        (
-            "flea_wait",
-            &[
-                "pid",
-                "timeout_ms",
-                "revision_gt",
-                "presented_frame_gt",
-                "settled",
-                "idle",
-                "listing_settled",
-                "surface_open",
-                "surface_closed",
-                "path_eq",
-            ][..],
-        ),
-        ("flea_act", &[][..]),
-    ]) {
-        assert_eq!(tool.get("name").and_then(Json::as_str), Some(name));
-        let schema = tool.get("inputSchema").unwrap();
-        let props = schema.get("properties").unwrap().as_object().unwrap();
-        assert_eq!(
-            props
-                .iter()
-                .map(|(name, _)| name.as_str())
-                .collect::<Vec<_>>(),
-            fields
-        );
-        let hints = tool.get("annotations").unwrap();
-        let action = name == "flea_act";
-        for (key, expected) in [
-            ("readOnlyHint", !action),
-            ("destructiveHint", action),
-            ("idempotentHint", !action),
-            ("openWorldHint", false),
-        ] {
-            assert_eq!(hints.get(key), Some(&Json::Bool(expected)));
-        }
-    }
-    assert_eq!(tools.len(), 6);
-}
-
-#[test]
 fn actions_fail_closed_in_both_modes() {
     for arguments in [&[][..], &["--read-only"][..]] {
         let options = Options::parse(
@@ -213,11 +172,10 @@ fn actions_fail_closed_in_both_modes() {
                 .collect::<Vec<_>>(),
         )
         .unwrap();
-        let output = serve(
+        let reply = initialized(
             b"{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"flea_act\",\"arguments\":{\"action\":\"pane.open\"}}}\n",
             options,
         );
-        let reply = messages(&output);
         let result = reply[0].get("result").unwrap();
         assert_eq!(result.get("isError"), Some(&Json::Bool(true)));
         let text = result.get("content").unwrap().as_array().unwrap()[0]
@@ -253,4 +211,136 @@ fn cli_options_reject_invalid_process_ids_and_unknown_flags() {
     let parsed = Options::parse(&["--pid".into(), "42".into(), "--read-only".into()]).unwrap();
     assert_eq!(parsed.pid, Some(42));
     assert!(parsed.read_only);
+}
+
+#[test]
+fn unknown_notification_method_with_id_gets_method_not_found() {
+    let line = br#"{"jsonrpc":"2.0","id":7,"method":"notifications/unknown"}
+"#;
+    let reply = initialized(line, Options::default());
+    assert_eq!(reply.len(), 1);
+    let expected =
+        parse(r#"{"jsonrpc":"2.0","id":7,"error":{"code":-32601,"message":"Method not found"}}"#);
+    assert_eq!(reply[0], expected);
+
+    let replies = initialized(
+        br#"[{"jsonrpc":"2.0","id":7,"method":"notifications/unknown"},{"jsonrpc":"2.0","method":"notifications/unknown"},{"jsonrpc":"2.0","id":8,"method":"ping"}]
+"#,
+        Options::default(),
+    );
+    assert_eq!(replies.len(), 1);
+    assert_eq!(
+        replies[0].as_array().unwrap(),
+        &[expected, parse(r#"{"jsonrpc":"2.0","id":8,"result":{}}"#)]
+    );
+}
+
+#[test]
+fn initialize_rejects_missing_or_malformed_required_fields() {
+    for params in [
+        "[]",
+        "{}",
+        r#"{"capabilities":{},"clientInfo":{"name":"test","version":"1"}}"#,
+        r#"{"protocolVersion":7,"capabilities":{},"clientInfo":{"name":"test","version":"1"}}"#,
+        r#"{"protocolVersion":"2025-03-26","clientInfo":{"name":"test","version":"1"}}"#,
+        r#"{"protocolVersion":"2025-03-26","capabilities":false,"clientInfo":{"name":"test","version":"1"}}"#,
+        r#"{"protocolVersion":"2025-03-26","capabilities":{}}"#,
+        r#"{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":[]}"#,
+        r#"{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"version":"1"}}"#,
+        r#"{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":true,"version":"1"}}"#,
+        r#"{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"test"}}"#,
+        r#"{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"test","version":1}}"#,
+    ] {
+        let input = format!(
+            "{{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{params}}}\n"
+        );
+        let output = serve(input.as_bytes(), Options::default());
+        assert_eq!(
+            *error_code(&messages(&output)[0]),
+            super::number(rpc::INVALID_PARAMS),
+            "{params}"
+        );
+    }
+    let missing = serve(
+        b"{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\"}\n",
+        Options::default(),
+    );
+    assert_eq!(
+        *error_code(&messages(&missing)[0]),
+        super::number(rpc::INVALID_PARAMS)
+    );
+}
+
+#[test]
+fn initialization_gates_tools_and_can_only_succeed_once() {
+    let input = br#"{"jsonrpc":"2.0","method":"notifications/initialized"}
+{"jsonrpc":"2.0","id":1,"method":"tools/list"}
+{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"flea_act"}}
+{"jsonrpc":"2.0","id":3,"method":"ping"}
+{"jsonrpc":"2.0","id":4,"method":"initialize","params":{}}
+"#;
+    let suffix = br#"{"jsonrpc":"2.0","method":"notifications/initialized"}
+{"jsonrpc":"2.0","id":5,"method":"tools/list"}
+"#;
+    let input = [input.as_slice(), INIT, INIT, suffix].concat();
+    let output = serve(&input, Options::default());
+    let replies = messages(&output);
+    assert_eq!(replies.len(), 7);
+    for (index, code) in [
+        (0, rpc::INVALID_REQUEST),
+        (1, rpc::INVALID_REQUEST),
+        (3, rpc::INVALID_PARAMS),
+        (5, rpc::INVALID_REQUEST),
+    ] {
+        assert_eq!(*error_code(&replies[index]), super::number(code));
+    }
+    assert_eq!(replies[2].get("result"), Some(&object([])));
+    assert!(replies[4].get("result").is_some());
+    assert!(replies[6].get("result").unwrap().get("tools").is_some());
+}
+
+struct GatedRead<'a, R> {
+    inner: R,
+    flushed: &'a AtomicBool,
+    before_flush: usize,
+}
+
+impl<R: Read> Read for GatedRead<'_, R> {
+    fn read(&mut self, bytes: &mut [u8]) -> io::Result<usize> {
+        if self.flushed.load(Ordering::Relaxed) {
+            return self.inner.read(bytes);
+        }
+        assert!(
+            self.before_flush > 0,
+            "drained the oversized line before replying"
+        );
+        let limit = bytes.len().min(self.before_flush);
+        let size = self.inner.read(&mut bytes[..limit])?;
+        self.before_flush -= size;
+        Ok(size)
+    }
+}
+
+struct ObservedOutput<'a> {
+    bytes: &'a mut Vec<u8>,
+    flushed: &'a AtomicBool,
+}
+
+impl Write for ObservedOutput<'_> {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        self.bytes.write(bytes)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        if !self.flushed.load(Ordering::Relaxed) {
+            let replies = messages(self.bytes);
+            assert_eq!(replies.len(), 1);
+            assert_eq!(
+                *error_code(&replies[0]),
+                super::number(rpc::INVALID_REQUEST)
+            );
+            self.flushed.store(true, Ordering::Relaxed);
+        }
+        Ok(())
+    }
 }
