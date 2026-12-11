@@ -381,7 +381,9 @@ class InstallerTest(InstallerTestCase):
     def test_scaled_curl_fallback_honors_temp_root(self):
         trace = self.temp / "trace:dir" / "argv.json"
         with __import__("tempfile").TemporaryDirectory(prefix="flea-exec-tmp.", dir="/tmp") as exec_tmp:
-            for root, expected_parent in ((exec_tmp, exec_tmp), (f"{exec_tmp}:colon", "/tmp")):
+            colon_tmp = os.path.join(exec_tmp, "build:42")
+            os.mkdir(colon_tmp)
+            for root, expected_parent in ((exec_tmp, exec_tmp), (colon_tmp, "/tmp")):
                 cleanups = []
                 with patch("install_sh_fixture.tempfile.gettempdir", return_value=root):
                     env = scaled_curl(trace, self.env["PATH"], {}, cleanups.append)
