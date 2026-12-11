@@ -8,7 +8,7 @@ pub const INTERVAL_MS: u64 = 6 * 60 * 60 * 1000;
 pub const FIRST_CHECK_MS: u64 = 60 * 1000;
 
 // The four words `flea --update check` prints first; anything else is a check that failed.
-const ANSWERS: [&str; 4] = ["available", "current", "failed", "unchecked"];
+const ANSWERS: [&str; 5] = ["available", "switch", "current", "failed", "unchecked"];
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum State {
@@ -66,7 +66,7 @@ pub fn answered(status: &Status, text: &str, now: u64) -> Status {
         };
     }
     let state = match words[0] {
-        "available" => State::Available,
+        "available" | "switch" => State::Available,
         "current" => State::Current,
         "failed" => State::Failed,
         _ => State::Unchecked,
@@ -175,7 +175,10 @@ pub fn value(status: &Status) -> Text {
 
 // Every pacman-owned kind is a packaged install, including a local makepkg build.
 fn is_packaged(status: &Status) -> bool {
-    matches!(status.kind.as_str(), "opr" | "release" | "local")
+    matches!(
+        status.kind.as_str(),
+        "opr" | "pacman_nightly" | "standalone" | "release" | "local"
+    )
 }
 
 // The value's colour role in ui/SettingsRow.qml: accent for an update, muted while checking, foreground otherwise.

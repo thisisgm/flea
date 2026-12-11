@@ -44,6 +44,7 @@ pub mod forkjail;
 pub mod protocol;
 pub mod qscrash;
 pub mod rawname;
+pub mod runharden;
 pub mod textdecode;
 pub mod theme;
 pub mod trash_monitor;

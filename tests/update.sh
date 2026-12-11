@@ -5,7 +5,7 @@ set -u
 . "$(dirname "$0")/../tools/flea-sandbox-guard"
 cd "$(dirname "$0")/.." || exit 1
 
-BIN=./target/debug/flea
+BIN=${FLEA_BIN:-./target/debug/flea}
 [ -x "$BIN" ] || { echo "update.sh: $BIN is missing, run cargo build" >&2; exit 1; }
 # current_exe() answers with the kernel's resolved path, which is what the stub pacman is asked to own.
 BIN_REAL=$(readlink -f "$BIN")
@@ -165,18 +165,12 @@ check "and names the version problem" "flea: the package source answered with a 
 # The two usage shapes a malformed --update takes, on an empty PATH so a parse that ran either could launch nothing real.
 out=$(env -i HOME="$D/home" XDG_DATA_HOME="$D/data" XDG_CONFIG_HOME="$D/config" XDG_CACHE_HOME="$D/cache" PATH="$D/empty" "$BIN" --update now 2>&1 >/dev/null); rc=$?
 check "--update with an unknown word is a usage error" "2" "$rc"
-check "and says what it takes" "1" "$(echo "$out" | grep -c 'update takes nothing, or check')"
+check "and says what it takes" "1" "$(echo "$out" | grep -c 'update takes nothing, check, or relaunch')"
 out=$(env -i HOME="$D/home" XDG_DATA_HOME="$D/data" XDG_CONFIG_HOME="$D/config" XDG_CACHE_HOME="$D/cache" PATH="$D/empty" "$BIN" --update check twice 2>&1 >/dev/null); rc=$?
 check "--update check with a trailing word is a usage error" "2" "$rc"
-check "and says what it takes, which a check that ran and failed would not" "1" "$(echo "$out" | grep -c 'update takes nothing, or check')"
+check "and says what it takes, which a check that ran and failed would not" "1" "$(echo "$out" | grep -c 'update check accepts one --channel and one --json')"
 
-# Named from src/update.rs, the same derivation tests/modes.sh uses, so a renamed presenter cannot fall through to a real one.
-# Sample input: src/update.rs `Command::new("omarchy-launch-floating-terminal-with-presentation")`.
-presenter=$(grep -ho 'Command::new("[a-z0-9-]\+")' src/update.rs | cut -d'"' -f2 | sort -u)
-case "$presenter" in
-  ''|*[!a-z0-9-]*) echo "FAIL update: src/update.rs must name one presenter; got '$presenter'"; sandbox_remove "$D"; exit 1 ;;
-esac
-check "the presenter is Omarchy's own floating terminal launcher" "omarchy-launch-floating-terminal-with-presentation" "$presenter"
+presenter=omarchy-launch-floating-terminal-with-presentation
 
 # Sample input: omarchy-launch-floating-terminal-with-presentation omarchy-update
 {
@@ -194,7 +188,7 @@ chmod +x "$D/bin/$presenter"
 
 : > "$ran"
 # Quickshell hands flea --update a pipe and closes it, so a pipe is what the updater must not inherit.
-env -i HOME="$D/home" XDG_DATA_HOME="$D/data" XDG_CONFIG_HOME="$D/config" XDG_CACHE_HOME="$D/cache" PATH="$D/bin" "$BIN" --update 2>&1 | cat >/dev/null
+env -i HOME="$D/home" XDG_DATA_HOME="$D/data" XDG_CONFIG_HOME="$D/config" XDG_CACHE_HOME="$D/cache" PATH="$D/bin" "${opr[@]}" "$BIN" --update 2>&1 | cat >/dev/null
 check "--update returns success once the presenter is started" "0" "${PIPESTATUS[0]}"
 wait_for_line "$ran" '^THP_enabled'
 out=$(cat "$ran")
@@ -211,18 +205,72 @@ mkdir -p "$D/gui"
 cp "$BIN_REAL" "$D/gui/flea"
 printf '#!/bin/sh\n/usr/bin/grep -i "^THP_enabled" /proc/self/status | /usr/bin/sed "s/^/GUI /" >> %q\nexec %q --update\n' "$ran" "$BIN_REAL" > "$D/gui/flea-gui"
 chmod +x "$D/gui/flea-gui"
-env -i HOME="$D/home" XDG_DATA_HOME="$D/data" XDG_CONFIG_HOME="$D/config" XDG_CACHE_HOME="$D/cache" XDG_STATE_HOME="$D/home/state" WAYLAND_DISPLAY=flea-update-test-display PATH="$D/bin" \
+env -i HOME="$D/home" XDG_DATA_HOME="$D/data" XDG_CONFIG_HOME="$D/config" XDG_CACHE_HOME="$D/cache" XDG_STATE_HOME="$D/home/state" WAYLAND_DISPLAY=flea-update-test-display PATH="$D/bin" "${opr[@]}" \
   "$D/gui/flea" --gui >"$D/gui.log" 2>&1 </dev/null
 wait_for_line "$ran" '^THP_enabled'
 check "the window inherited huge pages off" "1" "$(grep -c '^GUI THP_enabled:[[:space:]]*0' "$ran")"
 check "and the updater it started got them back" "1" "$(grep -c '^THP_enabled:[[:space:]]*1' "$ran")"
 
-out=$(env -i HOME="$D/home" XDG_DATA_HOME="$D/data" XDG_CONFIG_HOME="$D/config" XDG_CACHE_HOME="$D/cache" PATH="$D/empty" "$BIN" --update 2>&1); rc=$?
+unlink "$D/bin/$presenter"
+out=$(env -i HOME="$D/home" XDG_DATA_HOME="$D/data" XDG_CONFIG_HOME="$D/config" XDG_CACHE_HOME="$D/cache" PATH="$D/bin" "${opr[@]}" "$BIN" --update 2>&1); rc=$?
 check "a box with no presenter is the failure status" "2" "$rc"
 check "and one sentence saying nothing was updated" "flea: Omarchy's updater could not be started, so nothing was updated" "$out"
 
 # The presenter ships in the omarchy package, which PKGBUILD must depend on or the row opens nothing.
 check "PKGBUILD depends on omarchy, which ships $presenter" "1" "$( (. ./PKGBUILD && printf '%s\n' "${depends[@]}") | grep -cxF omarchy)"
+
+# Channel selection and checks use the real CLI with an isolated store and no available network.
+cli_env=(env -i HOME="$D/home" XDG_STATE_HOME="$D/state" XDG_CONFIG_HOME="$D/config" PATH="$D/bin")
+: > "$calls"
+out=$("${cli_env[@]}" "$BIN" --channel)
+check "an old state defaults to the build channel" "stable (default)" "$out"
+out=$("${cli_env[@]}" "$BIN" --channel nightly 2>"$D/stderr"); rc=$?
+check "setting Nightly persists the user choice" "nightly (user)|0" "$out|$rc"
+out=$("${cli_env[@]}" "$BIN" --channel)
+check "another process reads the persisted choice" "nightly (user)" "$out"
+"${cli_env[@]}" "$BIN" --channel preview >"$D/stdout" 2>"$D/stderr"; rc=$?
+check "an invalid channel exits 2" "2" "$rc"
+check "channel operations spawned no children" "0" "$(wc -l < "$calls")"
+out=$("${cli_env[@]}" "$BIN" --update check --channel stable --json); rc=$?
+check "an unowned check with JSON and a channel override exits 3" "3" "$rc"
+check "the JSON names both channels and the unchecked state"   "stable|stable|unchecked|unowned"   "$(printf '%s' "$out" | python3 -c 'import json,sys; d=json.load(sys.stdin); print("|".join(d[k] for k in ("channel","build_channel","state","kind")))')"
+check "the override did not mutate the saved choice" "nightly (user)" "$("${cli_env[@]}" "$BIN" --channel)"
+check "the unowned check asked no network" "0|0" "$(called checkupdates)|$(called curl)"
+
+# Curl serves fixture bytes and pkexec records the verified package argument.
+arch=$(uname -m)
+version=0.4.4-nightly.20261210.42
+asset="flea-nightly-0.4.4nightly.20261210.42-1-$arch.pkg.tar.zst"
+digest=$(printf abc | sha256sum | cut -d' ' -f1)
+stub curl '
+for arg do case "$arg" in https://*) url=$arg ;; esac; done
+case "${url-}" in
+  */update-feed/nightly.json) printf "%s\n" "$STUB_FEED" ;;
+  */"$STUB_ASSET") printf "HTTP/2 200\r\nContent-Length: 3\r\n\r\nabc" ;;
+  *) exit 1 ;;
+esac'
+stub pkexec '
+[ "$1" = --disable-internal-agent ] && [ "$2" = /usr/bin/pacman ] &&
+  [ "$3" = -U ] && [ "$4" = --noconfirm ] && [ "$5" = --ask ] &&
+  [ "$6" = 4 ] && [ "$#" = 7 ] && [ "$(/usr/bin/cat "$7")" = abc ]
+'
+release_env=("${opr[@]}" STUB_ASSET="$asset" XDG_CACHE_HOME="$D/cache with spaces")
+fixture_feed() {
+  printf '{"schema_version":1,"channel":"nightly","version":"%s","tag_name":"v%s","sha":"6aacebfcb123","published_at":"2026-12-10T04:52:10Z","min_state_version":5,"assets":{"pacman-%s":{"name":"%s","sha256":"%s"}}}' \
+    "$version" "$version" "$arch" "$asset" "$1"
+}
+: > "$calls"
+out=$("${cli_env[@]}" "${release_env[@]}" STUB_FEED="$(fixture_feed "$digest")" "$BIN" --update check); rc=$?
+check "OPR offers a Nightly package switch" "switch opr 0.3.2-1 $version|0" "$out|$rc"
+check "Nightly checks used GitHub through curl and never used checkupdates" "1|0" "$(called curl)|$(called checkupdates)"
+: > "$calls"
+"${cli_env[@]}" "${release_env[@]}" STUB_FEED="$(fixture_feed "$digest")" "$BIN" --update 2>"$D/stderr"; rc=$?
+check "Nightly package verification handed off one literal pacman path" "0|1" "$rc|$(called pkexec)"
+check "successful installation asked for restart" "flea: restart to use the installed release" "$(cat "$D/stderr")"
+: > "$calls"
+"${cli_env[@]}" "${release_env[@]}" STUB_FEED="$(fixture_feed "$(printf '%064d' 0)")" "$BIN" --update 2>"$D/stderr"; rc=$?
+check "digest failure prevented privileged handoff" "2|0" "$rc|$(called pkexec)"
+check "the failure came from SHA-256 verification" "flea: the downloaded release failed SHA-256 verification" "$(cat "$D/stderr")"
 
 sandbox_remove "$D"
 [ "$fail" -eq 0 ] && echo "update: all checks passed"

@@ -133,6 +133,9 @@ fn main() {
         println!("{}", flea::build_info::version());
         exit(0);
     }
+    if let Some(code) = update::run(&args[1..]) {
+        exit(code);
+    }
     // Anywhere in argv, because this mode is read before the others and must refuse rather than win over one.
     if args.iter().any(|a| a == "--version") {
         usage("--version takes nothing");
@@ -206,17 +209,6 @@ fn main() {
     // flea --run, --run-terminal, --open-text and --open-handler: the run card's own launches; see src/runfile.rs.
     if let Some(code) = runfile::dispatch(&args) {
         exit(code);
-    }
-
-    // flea --update [check]: ask the installing source for a newer Flea, or open Omarchy's updater; see src/update.rs.
-    if args.len() == 2 && args[1] == "--update" {
-        exit(update::launch());
-    }
-    if args.len() == 3 && args[1] == "--update" && args[2] == "check" {
-        exit(update::check());
-    }
-    if args.get(1).map(String::as_str) == Some("--update") {
-        usage("--update takes nothing, or check");
     }
 
     // flea --default [off]: both per-user steps pacman cannot own, see docs/install.md.

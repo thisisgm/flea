@@ -13,6 +13,30 @@ arguments and the chooser reply file as `--pick <reply>`, so its recorder maps t
 fields and fails if either arrives through the environment. Child implementation argv are private;
 public `flea` argv remain unchanged.
 
+## Release channels and updates
+
+- `flea --channel` prints the effective channel and its source, for example
+  `stable (default)` or `nightly (user)`. A fresh install follows its build channel.
+- `flea --channel stable` and `flea --channel nightly` save the choice in `ui.json` and
+  print the resulting status. A track change also prints a switch hint on stderr.
+  Channel commands exit 0 on success and 2 on invalid input or a failed write.
+  These commands perform no package checks or network requests.
+- `flea --update check [--channel stable|nightly] [--json]` checks the effective or
+  explicitly requested channel. A check override leaves the saved preference intact.
+  Text output remains `<state> <kind> <installed> <latest>` with `-` for missing versions.
+  The states `available` and `switch` exit 0, `failed` exits 2, and `current` and
+  `unchecked` exit 3. The new install kinds are `pacman_nightly` and `standalone`.
+  JSON includes the same four fields, `channel`, `build_channel`, `downgrade_warning`,
+  `notes`, and `error`. Absent versions, notes, and errors are JSON null.
+- `flea --update` applies the selected channel for managed installs. It hands off
+  Stable OPR upgrades to Omarchy, applies Nightly packages through pacman, and
+  atomically switches managed standalone versions. Release, local, and unowned
+  builds perform no update and make no network requests.
+- `flea --update relaunch` starts the current managed standalone version in a
+  detached process. The caller can close its old window after a successful handoff.
+
+## Compatibility cases
+
 | Case | Invocation after `flea` | Exit | Stdout |
 | --- | --- | --- | --- |
 | `version` | `--version` | 0 | @VERSION@ |
@@ -53,7 +77,7 @@ public `flea` argv remain unchanged.
 | `open-handler` | `--open-handler "<sandbox>/files/a b.txt" bad 0 0 0 0 0` | 6 | empty |
 | `open-text` | `--open-text "<sandbox>/files/a b.txt"` | 2 | empty |
 | `flash` | `flash choose <sandbox>/files` | 2 | empty |
-| `update-handoff` | `--update` | 0 | empty |
+| `update-handoff` (unowned fixture) | `--update` | 0 | empty |
 | `update-check` | `--update check` | 3 | unchecked unowned - - |
 | `clip-get` | `--clip get` | 2 | {"t":"clip","op":"get","ok":false,"error":"WAYLAND_DISPLAY is not set, so there is no clipboard to use"} |
 | `clip-clear-token` | `--clip clear contract-token` | 2 | {"t":"clip","op":"clear","ok":false,"error":"WAYLAND_DISPLAY is not set, so there is no clipboard to use"} |
