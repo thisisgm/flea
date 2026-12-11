@@ -1,6 +1,9 @@
 use super::*;
 use crate::backend::testdir::TestDir;
+use crate::update::{channel, Channel};
 use std::os::unix::fs::PermissionsExt;
+
+const OLD_PROGRAM: &[u8] = b"#!/bin/sh\nexit 1\n";
 
 fn installed(root: &TestDir) -> Install {
     fs::set_permissions(root.path(), fs::Permissions::from_mode(0o700)).unwrap();
@@ -8,23 +11,42 @@ fn installed(root: &TestDir) -> Install {
     make_tree(&base, 0o755).unwrap();
     fs::write(base.parent().unwrap().join(META), "sha256=old\n").unwrap();
     let program = base.join("flea");
-    fs::write(&program, "").unwrap();
+    flea::executable_file::write(&program, OLD_PROGRAM, 0o755).unwrap();
     symlink("versions/0.4.3", root.join("flea/current")).unwrap();
     Install::detect(&program).unwrap()
 }
 
 fn bundle(root: &TestDir, name: &str, reported: &str) -> fs::File {
+    bundle_with(root, name, reported, "")
+}
+
+fn bundle_with(root: &TestDir, name: &str, reported: &str, before_report: &str) -> fs::File {
     let source = root.dir(&format!("{name}/flea-0.4.4-linux-{ARCH}"));
     let path = source.join("flea");
     flea::executable_file::write(
         &path,
-        format!("#!/bin/sh\nprintf '%s\\n' '{reported}'\n").as_bytes(),
+        format!(
+            "#!/bin/sh\nset -eu\n[ \"$#\" -eq 1 ] && [ \"$1\" = --version ] || exit 1\n\
+             install_root=\"${{0%/*}}/../../..\"\n\
+             [ \"$(readlink \"$install_root/current\")\" = versions/0.4.3 ]\n\
+             {before_report}\nprintf '%s\\n' '{reported}'\n"
+        )
+        .as_bytes(),
         0o755,
     )
     .unwrap();
-    fs::write(source.join("flea-gui"), b"gui").unwrap();
+    flea::executable_file::write(&source.join("flea-gui"), b"gui", 0o755).unwrap();
     fs::create_dir(source.join("tools")).unwrap();
-    fs::write(source.join("tools/helper"), b"helper").unwrap();
+    for helper in HELPERS {
+        flea::executable_file::write(&source.join("tools").join(helper), b"helper", 0o755).unwrap();
+    }
+    for dir in ASSET_DIRS {
+        make_tree(&source.join(dir), 0o755).unwrap();
+    }
+    make_tree(&source.join("ui/boot"), 0o755).unwrap();
+    for file in ASSET_FILES {
+        fs::write(source.join(file), b"asset").unwrap();
+    }
     let archive = root.join(&format!("{name}.tar.gz"));
     assert!(Command::new("tar")
         .args(["--format=gnu", "-czf"])
@@ -43,18 +65,24 @@ fn update_standalone_swaps_current_after_smoke_and_retains_the_previous_version(
     let root = TestDir::new("update-standalone");
     let installed = installed(&root);
     installed
-        .apply(bundle(&root, "good", "0.4.4"), "0.4.4", "checksum")
+        .apply(bundle(&root, "good", "0.4.4"), "0.4.4", "checksum", || {
+            Ok(())
+        })
         .unwrap();
     assert_eq!(
         fs::read_link(root.join("flea/current")).unwrap(),
         Path::new("versions/0.4.4")
     );
     assert!(root.join("flea/versions/0.4.3/bin/flea").is_file());
-    assert!(root.join("flea/current/lib/flea/helper").is_file());
+    assert!(root.join("flea/current/lib/flea/flea-portal").is_file());
     assert!(Install::detect(&root.join("flea/versions/0.4.4/bin/flea")).is_some());
     assert!(installed
-        .apply(bundle(&root, "stale", "0.4.4"), "0.4.4", "checksum")
-        .is_err());
+        .apply(bundle(&root, "stale", "0.4.4"), "0.4.4", "checksum", || Ok(
+            ()
+        ))
+        .unwrap_err()
+        .to_string()
+        .contains("changed on disk"));
 }
 
 #[test]
@@ -62,7 +90,12 @@ fn update_standalone_smoke_failure_leaves_current_and_the_previous_version_intac
     let root = TestDir::new("update-standalone");
     let installed = installed(&root);
     let error = installed
-        .apply(bundle(&root, "bad", "0.3.0"), "0.4.4", "checksum")
+        .apply(
+            bundle(&root, "bad", "0.3.0"),
+            "0.4.4",
+            "checksum",
+            || Ok(()),
+        )
         .unwrap_err();
     assert!(error.to_string().contains("expected version"));
     assert_eq!(
@@ -70,6 +103,101 @@ fn update_standalone_smoke_failure_leaves_current_and_the_previous_version_intac
         root.join("flea/versions/0.4.3")
     );
     assert!(!root.join("flea/versions/0.4.4").exists());
+    assert_eq!(
+        fs::read(root.join("flea/current/bin/flea")).unwrap(),
+        OLD_PROGRAM
+    );
+}
+
+#[test]
+fn update_standalone_refuses_incomplete_reused_versions() {
+    let root = TestDir::new("update-reuse");
+    let installed = installed(&root);
+    let bundle = bundle(&root, "good", "0.4.4");
+    installed
+        .apply(bundle.try_clone().unwrap(), "0.4.4", "checksum", || Ok(()))
+        .unwrap();
+    let current = root.join("flea/current");
+    fs::remove_file(&current).unwrap();
+    symlink("versions/0.4.3", &current).unwrap();
+    fs::remove_file(root.join("flea/versions/0.4.4/bin/flea-gui")).unwrap();
+    let error = installed
+        .apply(bundle, "0.4.4", "checksum", || Ok(()))
+        .unwrap_err();
+    assert!(error.to_string().contains("bin/flea-gui"), "{error}");
+    assert_eq!(fs::read_link(current).unwrap(), Path::new("versions/0.4.3"));
+}
+
+#[test]
+fn update_standalone_rechecks_the_preference_after_smoke_before_activation() {
+    let root = TestDir::new("update-channel-race");
+    let installed = installed(&root);
+    let store = crate::uistore::Store::at(&root.dir("state"), &root.dir("config"));
+    channel::write(&store, Channel::Nightly).unwrap();
+    let track = channel::read_from(&store, Channel::Stable).unwrap().channel;
+    assert_eq!(track, Channel::Nightly);
+    let switch = r#"printf '%s\n' '{"updates":{"channel":"stable","channelSetByUser":true}}' > "$install_root/../state/flea/ui.json""#;
+    let bundle = bundle_with(&root, "change", "0.4.4", switch);
+    let error = installed
+        .apply(bundle, "0.4.4", "checksum", || {
+            channel::ensure(track, channel::read_from(&store, Channel::Stable)?)
+        })
+        .unwrap_err();
+    assert_eq!(
+        channel::read_from(&store, Channel::Nightly)
+            .unwrap()
+            .channel,
+        Channel::Stable
+    );
+    assert!(
+        error
+            .to_string()
+            .contains("selected update channel changed"),
+        "{error}"
+    );
+    assert_eq!(
+        fs::read_link(root.join("flea/current")).unwrap(),
+        Path::new("versions/0.4.3")
+    );
+}
+
+#[test]
+fn update_standalone_detect_rejects_a_flat_launcher() {
+    let root = TestDir::new("update-flat");
+    let installed = installed(&root);
+    let flat = installed.running.join("flea");
+    fs::rename(installed.running.join("bin/flea"), &flat).unwrap();
+    assert!(Install::detect(&flat).is_none());
+}
+
+#[test]
+fn update_standalone_reaps_a_hung_launcher_after_oversized_output() {
+    let root = TestDir::new("update-smoke-output");
+    let bin = root.join("bin");
+    make_tree(&bin, 0o755).unwrap();
+    let pid_file = root.join("pid");
+    flea::executable_file::write(
+        &bin.join("flea"),
+        format!(
+            "#!/bin/sh\nprintf '%s\\n' \"$$\" > \"${{0%/*}}/../pid\"\n\
+             printf '%s' '{}'\nexec sleep 4\n",
+            "x".repeat(SMOKE_OUTPUT_LIMIT as usize + 1)
+        )
+        .as_bytes(),
+        0o755,
+    )
+    .unwrap();
+    let error = smoke_with_timeout(root.path(), "0.4.4", "0.5s").unwrap_err();
+    assert!(error.to_string().contains("expected version"), "{error}");
+    let pid: u32 = fs::read_to_string(pid_file)
+        .unwrap()
+        .trim()
+        .parse()
+        .unwrap();
+    assert!(
+        !Path::new("/proc").join(pid.to_string()).exists(),
+        "staged launcher {pid} survived"
+    );
 }
 
 #[test]
@@ -78,7 +206,9 @@ fn update_standalone_never_follows_a_destination_version_symlink() {
     let installed = installed(&root);
     symlink("0.4.3", root.join("flea/versions/0.4.4")).unwrap();
     assert!(installed
-        .apply(bundle(&root, "good", "0.4.4"), "0.4.4", "checksum")
+        .apply(bundle(&root, "good", "0.4.4"), "0.4.4", "checksum", || Ok(
+            ()
+        ))
         .is_err());
     assert_eq!(
         installed.current().unwrap(),
@@ -92,7 +222,9 @@ fn update_standalone_respects_the_installers_directory_lock() {
     let installed = installed(&root);
     let lock = fs::File::open(root.join("flea")).unwrap();
     assert!(crate::uistore::try_lock_exclusive(&lock).unwrap());
-    let result = installed.apply(bundle(&root, "good", "0.4.4"), "0.4.4", "checksum");
+    let result = installed.apply(bundle(&root, "good", "0.4.4"), "0.4.4", "checksum", || {
+        Ok(())
+    });
     assert!(result
         .unwrap_err()
         .to_string()
@@ -104,18 +236,26 @@ fn update_standalone_respects_the_installers_directory_lock() {
 }
 
 #[test]
-fn update_standalone_relaunch_closes_inherited_descriptors() {
+fn update_standalone_relaunch_uses_current_and_closes_inherited_descriptors() {
     use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 
     let root = TestDir::new("update-relaunch");
     let installed = installed(&root);
+    installed
+        .apply(
+            bundle(&root, "new", "0.4.4"),
+            "0.4.4",
+            "checksum",
+            || Ok(()),
+        )
+        .unwrap();
     let file = fs::File::open(root.file("open", "")).unwrap();
     // F_DUPFD leaves CLOEXEC clear so the cleanup must come from relaunch.
     let fd = unsafe { libc::fcntl(file.as_raw_fd(), libc::F_DUPFD, 100) };
     assert!(fd >= 100);
     let inherited = unsafe { OwnedFd::from_raw_fd(fd) };
     root.executable(
-        "flea/versions/0.4.3/bin/flea",
+        "flea/versions/0.4.4/bin/flea",
         format!("#!/bin/sh\n[ ! -e /proc/self/fd/{fd} ]\n").as_bytes(),
         0o755,
     );

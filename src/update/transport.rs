@@ -8,8 +8,15 @@ use std::path::Path;
 use std::process::{Command, Stdio};
 
 const MAX_ASSET: u64 = 512 << 20;
+const MAX_REDIRECTS: u32 = 4;
+const FEED_TIMEOUT_SECONDS: u32 = 10;
+const ASSET_TIMEOUT_SECONDS: u32 = 600;
+const MAX_HEADER_BLOCKS: usize = 8;
+const MAX_HEADER_BYTES: u64 = 64 * 1024;
+const COPY_BUFFER_BYTES: usize = 64 * 1024;
 const FETCH_FAILED: &str = "the release download failed";
 const INVALID_HTTP: &str = "the release server returned an invalid response";
+const MISSING_HTTP: &str = "the release server returned no response headers";
 
 fn curl(url: &str, seconds: u32, limit: u64) -> Command {
     let mut child = Command::new("curl");
@@ -30,7 +37,7 @@ fn curl(url: &str, seconds: u32, limit: u64) -> Command {
             "--proto-redir",
             "=https",
             "--max-redirs",
-            "4",
+            &MAX_REDIRECTS.to_string(),
         ])
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -48,16 +55,20 @@ fn receive<T>(
     let mut pipe = BufReader::new(child.stdout.take().ok_or(FETCH_FAILED)?);
     let result = read(&mut pipe);
     drop(pipe);
-    if result.is_err() {
+    if result.is_err() && !matches!(result, Err(MISSING_HTTP)) {
         let _ = child.kill();
     }
     let status = child.wait().map_err(|_| FETCH_FAILED)?;
-    let value = result?;
-    status.success().then_some(value).ok_or(FETCH_FAILED)
+    match result {
+        Ok(value) if status.success() => Ok(value),
+        Err(MISSING_HTTP) if status.success() => Err(INVALID_HTTP),
+        Ok(_) | Err(MISSING_HTTP) => Err(FETCH_FAILED),
+        Err(error) => Err(error),
+    }
 }
 
 pub(super) fn small(url: &str, limit: u64) -> Result<Vec<u8>, &'static str> {
-    receive(&mut curl(url, 10, limit), |pipe| {
+    receive(&mut curl(url, FEED_TIMEOUT_SECONDS, limit), |pipe| {
         let mut data = Vec::new();
         pipe.take(limit + 1)
             .read_to_end(&mut data)
@@ -81,7 +92,8 @@ pub(super) fn download(
         .open(path)
         .map_err(|_| "could not create the update file")?;
     let digest = receive(
-        curl(&asset.url, 600, MAX_ASSET).args(["--include", "--suppress-connect-headers"]),
+        curl(&asset.url, ASSET_TIMEOUT_SECONDS, MAX_ASSET)
+            .args(["--include", "--suppress-connect-headers"]),
         |pipe| {
             let total = content_length(pipe)?;
             copy_and_hash(pipe, &mut output, MAX_ASSET, total, progress)
@@ -130,11 +142,15 @@ fn copy_and_hash(
         return Err("the release asset is empty or exceeds its size limit");
     }
     let mut hash = Sha256::new();
-    let mut bytes = [0; 64 * 1024];
+    let mut bytes = [0; COPY_BUFFER_BYTES];
     let mut count = 0;
     let mut percent = 0;
     loop {
-        let read = input.read(&mut bytes).map_err(|_| FETCH_FAILED)?;
+        let read = match input.read(&mut bytes) {
+            Ok(read) => read,
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+            Err(_) => return Err(FETCH_FAILED),
+        };
         if read == 0 {
             break;
         }
@@ -142,6 +158,7 @@ fn copy_and_hash(
         if count > total.unwrap_or(limit) {
             return Err("the release asset exceeds its size limit");
         }
+        // write_all retries Interrupted and completes short writes.
         output
             .write_all(&bytes[..read])
             .map_err(|_| "could not save the update file")?;
@@ -161,11 +178,14 @@ fn copy_and_hash(
 }
 
 // Curl follows redirects and prints each response header block before the final body.
+// Sample input: "HTTP/2 200\r\nContent-Length: 3\r\n\r\nabc".
 fn content_length(pipe: &mut impl BufRead) -> Result<Option<u64>, &'static str> {
-    for _ in 0..8 {
-        let mut header = pipe.take(64 * 1024);
+    for _ in 0..MAX_HEADER_BLOCKS {
+        let mut header = pipe.take(MAX_HEADER_BYTES);
         let mut line = String::new();
-        header.read_line(&mut line).map_err(|_| INVALID_HTTP)?;
+        if header.read_line(&mut line).map_err(|_| INVALID_HTTP)? == 0 {
+            return Err(MISSING_HTTP);
+        }
         let mut words = line.split_ascii_whitespace();
         if !words.next().is_some_and(|word| word.starts_with("HTTP/")) {
             return Err(INVALID_HTTP);
@@ -211,11 +231,63 @@ mod tests {
         let root = TestDir::new("update-digest");
         let path = root.file("asset", "abc");
         let hash = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
-        assert!(verify(&path, hash).is_ok());
+        let mut verified = verify(&path, hash).unwrap();
+        let mut contents = String::new();
+        verified.read_to_string(&mut contents).unwrap();
+        assert_eq!(contents, "abc");
         assert!(verify(&path, &"0".repeat(64)).is_err());
         let link = root.join("link");
         std::os::unix::fs::symlink(&path, &link).unwrap();
         assert!(verify(&link, hash).is_err());
+    }
+
+    #[test]
+    fn update_fetch_distinguishes_curl_failure_empty_output_and_size_rejection() {
+        let request = |script| {
+            receive(
+                Command::new("sh")
+                    .args(["-c", script])
+                    .stdout(Stdio::piped()),
+                |pipe| {
+                    let total = content_length(pipe)?;
+                    copy_and_hash(pipe, &mut io::sink(), 3, total, |_| Ok(()))
+                },
+            )
+        };
+        assert_eq!(request("exit 7"), Err(FETCH_FAILED));
+        assert_eq!(request("exit 0"), Err(INVALID_HTTP));
+        assert_eq!(
+            request("printf 'HTTP/2 200\\r\\nContent-Length: 4\\r\\n\\r\\nabcd'; exit 7"),
+            Err("the release asset is empty or exceeds its size limit")
+        );
+    }
+
+    #[test]
+    fn update_copy_retries_interrupted_reads_and_writes() {
+        struct InterruptOnce<T>(T, bool);
+        impl<T: Read> Read for InterruptOnce<T> {
+            fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+                if std::mem::replace(&mut self.1, false) {
+                    return Err(io::ErrorKind::Interrupted.into());
+                }
+                self.0.read(buf)
+            }
+        }
+        impl<T: Write> Write for InterruptOnce<T> {
+            fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+                if std::mem::replace(&mut self.1, false) {
+                    return Err(io::ErrorKind::Interrupted.into());
+                }
+                self.0.write(buf)
+            }
+            fn flush(&mut self) -> io::Result<()> {
+                self.0.flush()
+            }
+        }
+        let mut reader = InterruptOnce(&b"abc"[..], true);
+        let mut writer = InterruptOnce(Vec::new(), true);
+        copy_and_hash(&mut reader, &mut writer, 3, Some(3), |_| Ok(())).unwrap();
+        assert_eq!(writer.0, b"abc");
     }
 
     #[test]

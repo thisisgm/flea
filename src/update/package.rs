@@ -93,6 +93,7 @@ fn decide(
     CheckResult::new(state, kind, installed, Some(offer))
 }
 
+// Sample input: "1\n".
 fn vercmp_order(text: &str) -> Option<Ordering> {
     let value: i64 = text.trim().parse().ok()?;
     Some(value.cmp(&0))
@@ -105,7 +106,7 @@ fn repo_latest(package: &str) -> Result<Option<String>, &'static str> {
     let why = "the package mirrors could not be asked for a newer Flea";
     let ran = run("checkupdates", &[]).ok_or(why)?;
     match ran.code {
-        UPDATES => Ok(checkupdates_version(&ran.stdout, package)),
+        UPDATES => checkupdates_version(&ran.stdout, package),
         NO_UPDATES => Ok(None),
         _ => Err(why),
     }
@@ -160,7 +161,7 @@ fn package_info(text: &str) -> (Option<String>, bool) {
     (version, signed)
 }
 
-// Only a signed flea is checked; flea-bin is a prebuilt release, and anything else is somebody's own build.
+// Signed flea and flea-nightly are managed packages. flea-bin is a prebuilt release.
 fn kind_for(owner: &str, signed: bool) -> Kind {
     match owner {
         OPR_PACKAGE if signed => Kind::Opr,
@@ -171,16 +172,25 @@ fn kind_for(owner: &str, signed: bool) -> Kind {
 }
 
 // Sample input: "linux 6.16.8-1 -> 6.16.9-1\nflea 0.3.2-1 -> 0.3.3-1\n"
-fn checkupdates_version(text: &str, package: &str) -> Option<String> {
+fn checkupdates_version(text: &str, package: &str) -> Result<Option<String>, &'static str> {
     for line in text.lines() {
-        let words: Vec<&str> = line.split_whitespace().collect();
-        if let [name, _, "->", newer] = words.as_slice() {
-            if *name == package {
-                return Some(newer.to_string());
-            }
+        let mut words = line.split_whitespace();
+        if words.next() != Some(package) {
+            continue;
+        }
+        match (
+            words.next(),
+            words.next(),
+            words.next(),
+            words.next(),
+            words.next(),
+        ) {
+            (Some(_), Some("->"), Some(newer), None, None) => return Ok(Some(newer.to_owned())),
+            (Some(_), Some("->"), Some(_), Some("[ignored]"), None) => {}
+            _ => return Err("checkupdates returned a malformed row for Flea"),
         }
     }
-    None
+    Ok(None)
 }
 
 #[cfg(test)]

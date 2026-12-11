@@ -12,6 +12,7 @@ enum Action {
     Relaunch,
 }
 
+// Sample input: ["--update", "check", "--channel", "nightly", "--json"].
 fn parse(args: &[String]) -> Result<Option<Action>, &'static str> {
     let mut words = args.iter().map(String::as_str);
     match (words.next(), words.next()) {
@@ -54,36 +55,49 @@ fn parse(args: &[String]) -> Result<Option<Action>, &'static str> {
 pub fn run(args: &[String]) -> Option<i32> {
     let action = parse(args).unwrap_or_else(|error| crate::usage(error))?;
     let result = match action {
-        Action::Channel(None) => {
-            println!("{}", channel::read().status());
-            return Some(0);
-        }
+        Action::Channel(None) => channel::read().map(|preference| println!("{}", preference.status())),
         Action::Channel(Some(track)) => Store::user()
             .and_then(|store| channel::write(&store, track))
             .map(|preference| {
                 println!("{}", preference.status());
                 if preference.channel != flea::build_info::channel() {
-                    eprintln!("flea: run flea --update to switch the installed release channel");
+                    eprintln!("flea: on managed OPR, Nightly package, or standalone installs, run flea --update to switch channels");
                 }
             }),
         Action::Check { channel, json } => {
-            let track = channel.unwrap_or_else(|| super::channel::read().channel);
             let install = Install::detect();
-            let report = install.check(track);
+            let track = channel.map_or_else(|| super::channel::read().map(|p| p.channel), Ok);
+            let (track, report, detail) = match track {
+                Ok(track) => (Some(track), install.check(track), None),
+                Err(detail) => (
+                    None,
+                    super::CheckResult::failed(
+                        install.kind,
+                        install.installed,
+                        "could not read the saved update channel preference",
+                    ),
+                    Some(detail),
+                ),
+            };
             if json {
-                println!("{}", report.json(track, install.build_channel()));
+                println!(
+                    "{}",
+                    report.json(track, flea::build_info::channel(), detail.as_deref())
+                );
             } else {
                 println!("{}", report.line());
             }
             if let State::Failed(why) = report.state {
-                eprintln!("flea: {why}");
+                eprintln!("flea: {}", detail.as_deref().unwrap_or(why));
             }
             return Some(report.status());
         }
-        Action::Install => apply::install(&Install::detect(), channel::read().channel, |state| {
-            if *state == machine::State::RestartRequired {
-                eprintln!("flea: restart to use the installed release");
-            }
+        Action::Install => channel::read().and_then(|preference| {
+            apply::install(&Install::detect(), preference.channel, |state| {
+                if *state == machine::State::RestartRequired {
+                    eprintln!("flea: restart to use the installed release");
+                }
+            })
         }),
         Action::Relaunch => Install::detect().relaunch(),
     };
@@ -186,12 +200,15 @@ mod tests {
             "switch pacman_nightly 0.4.4nightly.20261210.142-1 0.4.3-1"
         );
         assert_eq!(report.status(), 0);
-        let json = report.json(Channel::Stable, Channel::Nightly);
+        let json = report.json(Some(Channel::Stable), Channel::Nightly, None);
         let doc = crate::jsondoc::parse(&json).unwrap();
         for (key, expected) in [
             ("channel", "stable"),
             ("build_channel", "nightly"),
             ("state", "switch"),
+            ("kind", "pacman_nightly"),
+            ("installed", "0.4.4nightly.20261210.142-1"),
+            ("latest", "0.4.3-1"),
         ] {
             assert_eq!(doc.get(key).unwrap().as_str(), Some(expected));
         }

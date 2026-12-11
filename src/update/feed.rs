@@ -1,10 +1,20 @@
-use super::{channel, transport, version::Version, Channel};
+use super::{
+    channel, transport,
+    version::{valid_date, Version},
+    Channel,
+};
 use crate::jsondoc::{self, Json};
 
 const RELEASES: &str = "https://github.com/thisisgm/flea/releases/download";
 const ARCH: &str = std::env::consts::ARCH;
 const MAX_FEED: u64 = 262_144;
-const INVALID: &str = "the release feed is invalid";
+const MAX_NOTES: usize = 64 * 1024;
+const COMMIT_SHA_LENGTHS: &[usize] = &[7, 12, 40];
+const SHA256_LENGTH: usize = 64;
+const SCHEMA_VERSION: u32 = 1;
+const LEGACY_PKGREL: u32 = 1;
+const ASSET_NAME_ERROR: &str = "invalid release feed field: assets.name";
+const ASSET_DIGEST_ERROR: &str = "invalid release feed field: assets.sha256";
 
 #[derive(Debug)]
 pub(super) struct Release {
@@ -36,6 +46,10 @@ pub(super) fn latest(track: Channel, artifact: Artifact) -> Result<Release, &'st
     })
 }
 
+// Sample input: {"schema_version":1,"channel":"stable","version":"0.4.4","tag_name":"v0.4.4",
+// "sha":"6aacebf","published_at":"2026-12-10T04:52:10Z","min_state_version":4,
+// "assets":{"linux-x86_64":{"name":"flea-v0.4.4-linux-x86_64.tar.gz",
+// "sha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"}}}
 fn parse(
     data: &[u8],
     track: Channel,
@@ -43,60 +57,66 @@ fn parse(
     package_checksum: impl FnOnce(&str, &str) -> Result<String, &'static str>,
 ) -> Result<Release, &'static str> {
     if data.len() as u64 > MAX_FEED {
-        return Err(INVALID);
+        return Err("the release feed exceeds its size limit");
     }
-    let input = std::str::from_utf8(data).map_err(|_| INVALID)?;
-    let doc = jsondoc::parse(input).map_err(|_| INVALID)?;
-    let version = field(&doc, "version")?;
-    let parsed = Version::release(version).ok_or(INVALID)?;
+    let input = std::str::from_utf8(data).map_err(|_| "the release feed is not UTF-8")?;
+    let doc = jsondoc::parse(input).map_err(|_| "the release feed is not valid JSON")?;
+    if integer(&doc, "schema_version") != Some(SCHEMA_VERSION) {
+        return Err("invalid release feed field: schema_version");
+    }
+    if field(&doc, "channel").and_then(channel::parse) != Some(track) {
+        return Err("invalid release feed field: channel");
+    }
+    let version = field(&doc, "version")
+        .filter(|version| {
+            Version::release(version).is_some_and(|v| v.is_nightly() == (track == Channel::Nightly))
+        })
+        .ok_or("invalid release feed field: version")?;
     let tag = format!("v{version}");
-    if integer(&doc, "schema_version")? != 1
-        || channel::parse(field(&doc, "channel")?) != Some(track)
-        || parsed.is_nightly() != (track == Channel::Nightly)
-        || field(&doc, "tag_name")? != tag
-        || !hex(field(&doc, "sha")?, &[7, 12, 40])
-        || !timestamp(field(&doc, "published_at")?)
-    {
-        return Err(INVALID);
+    if field(&doc, "tag_name") != Some(tag.as_str()) {
+        return Err("invalid release feed field: tag_name");
     }
-    let min_state_version = integer(&doc, "min_state_version")?;
-    let notes = doc.get("notes").and_then(Json::as_str).unwrap_or_default();
-    if notes.len() > 64 * 1024
+    if !field(&doc, "sha").is_some_and(|sha| hex(sha, COMMIT_SHA_LENGTHS)) {
+        return Err("invalid release feed field: sha");
+    }
+    if !field(&doc, "published_at").is_some_and(timestamp) {
+        return Err("invalid release feed field: published_at");
+    }
+    let min_state_version = integer(&doc, "min_state_version")
+        .ok_or("invalid release feed field: min_state_version")?;
+    let notes = field(&doc, "notes").unwrap_or_default();
+    if notes.len() > MAX_NOTES
         || notes
             .chars()
             .any(|c| c.is_control() && c != '\n' && c != '\t')
     {
-        return Err(INVALID);
+        return Err("invalid release feed field: notes");
     }
-    let assets = doc.get("assets").ok_or(INVALID)?;
+    let assets = doc
+        .get("assets")
+        .filter(|assets| assets.as_object().is_some())
+        .ok_or("invalid release feed field: assets")?;
     let (name, sha256) = match artifact {
         Artifact::Tarball => {
             let name = format!("flea-{tag}-linux-{ARCH}.tar.gz");
-            let asset = assets.get(&format!("linux-{ARCH}")).ok_or(INVALID)?;
-            if field(asset, "name")? != name {
-                return Err(INVALID);
+            let asset = assets
+                .get(&format!("linux-{ARCH}"))
+                .ok_or(ASSET_NAME_ERROR)?;
+            if field(asset, "name") != Some(name.as_str()) {
+                return Err(ASSET_NAME_ERROR);
             }
-            (name, field(asset, "sha256")?.to_owned())
+            (
+                name,
+                field(asset, "sha256").ok_or(ASSET_DIGEST_ERROR)?.to_owned(),
+            )
         }
         Artifact::Pacman if track == Channel::Nightly => {
-            let pkgver = version.replace("-nightly.", "nightly.");
-            let pkgrel = format!("{pkgver}-1");
-            let name = format!("flea-nightly-{pkgrel}-{ARCH}.pkg.tar.zst");
-            let assets = assets.as_object().ok_or(INVALID)?;
-            let mut matches = assets.iter().filter_map(|(_, asset)| {
-                (asset.get("name").and_then(Json::as_str) == Some(name.as_str())).then_some(asset)
-            });
-            let sha256 = match (matches.next(), matches.next()) {
-                (Some(asset), None) => field(asset, "sha256")?.to_owned(),
-                (None, None) => package_checksum(&tag, &name)?,
-                _ => return Err(INVALID),
-            };
-            (name, sha256)
+            package_asset(assets, version, &tag, package_checksum)?
         }
-        Artifact::Pacman => return Err(INVALID),
+        Artifact::Pacman => return Err("the release feed does not offer a Stable pacman asset"),
     };
-    if !hex(&sha256, &[64]) {
-        return Err(INVALID);
+    if !hex(&sha256, &[SHA256_LENGTH]) {
+        return Err(ASSET_DIGEST_ERROR);
     }
     Ok(Release {
         version: version.to_owned(),
@@ -110,14 +130,48 @@ fn parse(
     })
 }
 
-fn field<'a>(doc: &'a Json, key: &str) -> Result<&'a str, &'static str> {
-    doc.get(key).and_then(Json::as_str).ok_or(INVALID)
+fn package_asset(
+    assets: &Json,
+    version: &str,
+    tag: &str,
+    package_checksum: impl FnOnce(&str, &str) -> Result<String, &'static str>,
+) -> Result<(String, String), &'static str> {
+    let pkgver = version.replace("-nightly.", "nightly.");
+    let prefix = format!("flea-nightly-{pkgver}-");
+    let suffix = format!("-{ARCH}.pkg.tar.zst");
+    let mut matches = assets
+        .as_object()
+        .into_iter()
+        .flatten()
+        .filter_map(|(_, asset)| {
+            let name = field(asset, "name")?;
+            let version = name.strip_prefix("flea-nightly-")?.strip_suffix(&suffix)?;
+            (name.starts_with(&prefix) && Version::package(version).is_some())
+                .then_some((name, asset))
+        });
+    match (matches.next(), matches.next()) {
+        (Some((name, asset)), None) => Ok((
+            name.to_owned(),
+            field(asset, "sha256").ok_or(ASSET_DIGEST_ERROR)?.to_owned(),
+        )),
+        (None, None) => {
+            let name = format!("{prefix}{LEGACY_PKGREL}{suffix}");
+            let digest = package_checksum(tag, &name)?;
+            Ok((name, digest))
+        }
+        _ => Err(ASSET_NAME_ERROR),
+    }
 }
 
-fn integer(doc: &Json, key: &str) -> Result<u32, &'static str> {
+fn field<'a>(doc: &'a Json, key: &str) -> Option<&'a str> {
+    doc.get(key).and_then(Json::as_str)
+}
+
+// Sample input: ({"min_state_version":4}, "min_state_version").
+fn integer(doc: &Json, key: &str) -> Option<u32> {
     match doc.get(key) {
-        Some(Json::Num(value)) => value.parse().map_err(|_| INVALID),
-        _ => Err(INVALID),
+        Some(Json::Num(value)) => value.parse().ok(),
+        _ => None,
     }
 }
 
@@ -127,117 +181,39 @@ fn hex(value: &str, lengths: &[usize]) -> bool {
 
 // Sample input: 2026-12-10T04:52:10Z.
 fn timestamp(value: &str) -> bool {
-    value.len() == 20
-        && value
-            .bytes()
-            .zip(b"0000-00-00T00:00:00Z")
-            .all(|(byte, expected)| {
-                if *expected == b'0' {
-                    byte.is_ascii_digit()
-                } else {
-                    byte == *expected
-                }
-            })
+    const FORMAT: &[u8] = b"0000-00-00T00:00:00Z";
+    if value.len() != FORMAT.len()
+        || !value.bytes().zip(FORMAT).all(|(byte, expected)| {
+            if *expected == b'0' {
+                byte.is_ascii_digit()
+            } else {
+                byte == *expected
+            }
+        })
+    {
+        return false;
+    }
+    let number = |start, end| {
+        value[start..end]
+            .parse::<u32>()
+            .expect("format checked above")
+    };
+    valid_date(number(0, 4), number(5, 7), number(8, 10))
+        && number(11, 13) < 24
+        && number(14, 16) < 60
+        && number(17, 19) < 60
 }
 
+// Sample input: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef  flea.pkg.tar.zst\n".
 fn checksum(text: &[u8], name: &str) -> Option<String> {
     let mut matches = std::str::from_utf8(text).ok()?.lines().filter_map(|line| {
         let (digest, entry) = line.split_once("  ").or_else(|| line.split_once(" *"))?;
         (entry == name).then_some(digest)
     });
     let digest = matches.next()?;
-    (matches.next().is_none() && hex(digest, &[64])).then(|| digest.to_owned())
+    (matches.next().is_none() && hex(digest, &[SHA256_LENGTH])).then(|| digest.to_owned())
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    const VERSION: &str = "0.4.4-nightly.20261210.142";
-    const HASH: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
-
-    fn fixture() -> String {
-        format!(
-            r#"{{"schema_version":1,"channel":"nightly","version":"{VERSION}",
-        "tag_name":"v{VERSION}","sha":"6aacebfcb123", "published_at":"2026-12-10T04:52:10Z",
-        "min_state_version":5,"assets":{{"linux-{ARCH}":{{"name":"flea-v{VERSION}-linux-{ARCH}.tar.gz",
-        "sha256":"{HASH}"}}}}}}"#
-        )
-    }
-
-    fn tarball(input: &[u8]) -> Result<Release, &'static str> {
-        parse(
-            input,
-            Channel::Nightly,
-            Artifact::Tarball,
-            |_, _| unreachable!(),
-        )
-    }
-
-    #[test]
-    fn update_feed_pins_asset_name_and_url_to_the_validated_tag() {
-        let release = tarball(fixture().as_bytes()).unwrap();
-        assert_eq!(release.version, VERSION);
-        assert_eq!(release.min_state_version, 5);
-        assert_eq!(release.asset.sha256, HASH);
-        assert_eq!(
-            release.asset.url,
-            format!("{RELEASES}/v{VERSION}/flea-v{VERSION}-linux-{ARCH}.tar.gz")
-        );
-        let stable = fixture()
-            .replace(VERSION, "0.4.3")
-            .replace("\"nightly\"", "\"stable\"");
-        assert!(parse(
-            stable.as_bytes(),
-            Channel::Stable,
-            Artifact::Tarball,
-            |_, _| { unreachable!() }
-        )
-        .is_ok());
-    }
-
-    #[test]
-    fn update_feed_rejects_invalid_versions_assets_and_oversize_documents() {
-        let valid = fixture();
-        for bad in [
-            valid.replace(VERSION, "../escape"),
-            valid.replace(VERSION, "0.4.4-nightly.20261210.abc"),
-            valid.replace("\"nightly\"", "\"stable\""),
-            valid.replace("flea-v", "https://evil.invalid/flea-v"),
-            valid.replace("\"schema_version\":1", "\"schema_version\":2"),
-            valid.replace(HASH, "bad"),
-            format!("{valid}{}", " ".repeat(MAX_FEED as usize)),
-        ] {
-            assert!(tarball(bad.as_bytes()).is_err(), "{:.120}", bad);
-        }
-    }
-
-    #[test]
-    fn update_feed_pacman_can_use_exact_release_checksums() {
-        let package = format!("flea-nightly-0.4.4nightly.20261210.142-1-{ARCH}.pkg.tar.zst");
-        let input = fixture();
-        let release = parse(
-            input.as_bytes(),
-            Channel::Nightly,
-            Artifact::Pacman,
-            |tag, name| {
-                assert_eq!(tag, format!("v{VERSION}"));
-                assert_eq!(name, package);
-                let document = format!("{HASH}  {name}.sig\n{HASH}  {name}\n");
-                Ok(checksum(document.as_bytes(), name).unwrap())
-            },
-        )
-        .unwrap();
-        assert_eq!(release.asset.name, package);
-        let declared = input.replace(&format!("flea-v{VERSION}-linux-{ARCH}.tar.gz"), &package);
-        assert!(parse(
-            declared.as_bytes(),
-            Channel::Nightly,
-            Artifact::Pacman,
-            |_, _| { unreachable!() }
-        )
-        .is_ok());
-        let duplicate = format!("{HASH}  {package}\n{HASH}  {package}\n");
-        assert_eq!(checksum(duplicate.as_bytes(), &package), None);
-    }
-}
+#[path = "feed_tests.rs"]
+mod tests;

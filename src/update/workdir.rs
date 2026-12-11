@@ -9,6 +9,7 @@ extern "C" {
 }
 
 const MARKER: &str = ".flea-update-work";
+const RESERVATION_ATTEMPTS: usize = 32;
 static NEXT: AtomicUsize = AtomicUsize::new(0);
 
 pub(super) fn owned_dir(path: &Path, forbidden_mode: u32) -> io::Result<()> {
@@ -68,7 +69,7 @@ pub(super) struct WorkDir {
 
 impl WorkDir {
     pub fn new(parent: &Path) -> io::Result<Self> {
-        for _ in 0..32 {
+        for _ in 0..RESERVATION_ATTEMPTS {
             let id = NEXT.fetch_add(1, Ordering::Relaxed);
             let path = parent.join(format!(".flea-update-{}-{id}", std::process::id()));
             match fs::DirBuilder::new().mode(0o700).create(&path) {

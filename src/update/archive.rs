@@ -1,12 +1,23 @@
 use super::workdir::make_tree;
 use std::fs;
 use std::io::{self, BufReader, Read};
+use std::ops::Range;
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::Path;
 use std::process::{Command, Stdio};
 
 const MAX_UNPACKED: u64 = 1 << 30;
 const BLOCK: usize = 512;
+const MAX_ENTRIES: usize = 8_192;
+const MAX_LONG_NAME_BYTES: u64 = 4_096;
+const PADDING_BUFFER_BYTES: usize = 8_192;
+const HEADER_NAME: Range<usize> = 0..100;
+const HEADER_MODE: Range<usize> = 100..108;
+const HEADER_SIZE: Range<usize> = 124..136;
+const HEADER_CHECKSUM: Range<usize> = 148..156;
+const HEADER_TYPE: usize = 156;
+const HEADER_MAGIC: Range<usize> = 257..263;
+const HEADER_PREFIX: Range<usize> = 345..500;
 
 pub(super) fn unpack(archive: fs::File, stage: &Path, root: &str) -> io::Result<()> {
     let mut gzip = Command::new("gzip")
@@ -34,10 +45,11 @@ fn invalid() -> io::Error {
 }
 
 // GNU tar writes regular entries and directories, plus LongLink for names over 100 bytes.
+// Sample input: a 512-byte header for "flea/bin/flea", its padded contents, then two zero blocks.
 fn extract(input: impl Read, stage: &Path, root: &str) -> io::Result<()> {
     let mut input = input.take(MAX_UNPACKED + 1);
     let mut long_name = None;
-    for _ in 0..8_192 {
+    for _ in 0..MAX_ENTRIES {
         let mut block = [0; BLOCK];
         input.read_exact(&mut block)?;
         if block == [0; BLOCK] {
@@ -48,10 +60,10 @@ fn extract(input: impl Read, stage: &Path, root: &str) -> io::Result<()> {
             return zero_padding(input);
         }
         let size = header_size(&block)?;
-        if block[156] == b'L'
+        if block[HEADER_TYPE] == b'L'
             && long_name.is_none()
-            && field_text(&block[..100])? == "././@LongLink"
-            && (1..=4096).contains(&size)
+            && field_text(&block[HEADER_NAME])? == "././@LongLink"
+            && (1..=MAX_LONG_NAME_BYTES).contains(&size)
         {
             let mut name = vec![0; size as usize];
             input.read_exact(&mut name)?;
@@ -61,12 +73,12 @@ fn extract(input: impl Read, stage: &Path, root: &str) -> io::Result<()> {
                 Some(long) => long,
                 None => header_name(&block)?,
             };
-            let kind = block[156];
+            let kind = block[HEADER_TYPE];
             let path = member_path(stage, root, &name, kind == b'5')?;
             match kind {
                 b'5' if size == 0 => make_tree(&path, 0o755)?,
                 0 | b'0' if path != stage.join(root) => {
-                    let mode = if octal(&block[100..108])? & 0o111 == 0 {
+                    let mode = if octal(&block[HEADER_MODE])? & 0o111 == 0 {
                         0o644
                     } else {
                         0o755
@@ -91,7 +103,7 @@ fn extract(input: impl Read, stage: &Path, root: &str) -> io::Result<()> {
 }
 
 fn zero_padding(mut input: io::Take<impl Read>) -> io::Result<()> {
-    let mut bytes = [0; 8192];
+    let mut bytes = [0; PADDING_BUFFER_BYTES];
     while input.limit() > 0 {
         let size = input.read(&mut bytes)?;
         if size == 0 {
@@ -104,36 +116,41 @@ fn zero_padding(mut input: io::Take<impl Read>) -> io::Result<()> {
     Err(invalid())
 }
 
+// Sample input: a tar header with magic b"ustar " and size b"00000000003\0".
 fn header_size(block: &[u8; BLOCK]) -> io::Result<u64> {
-    if !matches!(&block[257..263], b"ustar\0" | b"ustar ") {
+    if !matches!(&block[HEADER_MAGIC], b"ustar\0" | b"ustar ") {
         return Err(invalid());
     }
-    let checksum: u64 = block[..148]
+    let checksum: u64 = block[..HEADER_CHECKSUM.start]
         .iter()
-        .chain(&block[156..])
+        .chain(&block[HEADER_CHECKSUM.end..])
         .map(|b| u64::from(*b))
         .sum();
-    if checksum + 8 * u64::from(b' ') != octal(&block[148..156])? {
+    if checksum + HEADER_CHECKSUM.len() as u64 * u64::from(b' ') != octal(&block[HEADER_CHECKSUM])?
+    {
         return Err(invalid());
     }
-    let size = octal(&block[124..136])?;
+    let size = octal(&block[HEADER_SIZE])?;
     (size <= MAX_UNPACKED).then_some(size).ok_or_else(invalid)
 }
 
+// Sample input: b"0000755\0".
 fn octal(field: &[u8]) -> io::Result<u64> {
     let value = field_text(field)?.trim_matches(' ');
     u64::from_str_radix(value, 8).map_err(|_| invalid())
 }
 
+// Sample input: b"flea/bin/flea\0\0".
 fn field_text(field: &[u8]) -> io::Result<&str> {
     let len = field.iter().position(|&b| b == 0).unwrap_or(field.len());
     std::str::from_utf8(&field[..len]).map_err(|_| invalid())
 }
 
+// Sample input: a USTAR header with prefix b"flea/bin\0" and name b"flea\0".
 fn header_name(block: &[u8; BLOCK]) -> io::Result<String> {
-    let name = field_text(&block[..100])?;
-    if &block[257..263] == b"ustar\0" {
-        let prefix = field_text(&block[345..500])?;
+    let name = field_text(&block[HEADER_NAME])?;
+    if &block[HEADER_MAGIC] == b"ustar\0" {
+        let prefix = field_text(&block[HEADER_PREFIX])?;
         if !prefix.is_empty() {
             return Ok(format!("{prefix}/{name}"));
         }
@@ -141,6 +158,7 @@ fn header_name(block: &[u8; BLOCK]) -> io::Result<String> {
     Ok(name.to_owned())
 }
 
+// Sample input: stage "/tmp/stage", root "flea", name "flea/bin/", directory true.
 fn member_path(
     stage: &Path,
     root: &str,

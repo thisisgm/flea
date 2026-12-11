@@ -107,7 +107,7 @@ impl CheckResult {
         }
     }
 
-    fn json(&self, track: Channel, build: Channel) -> String {
+    fn json(&self, track: Option<Channel>, build: Channel, detail: Option<&str>) -> String {
         let text = |value: &str| Json::Str(value.to_owned());
         let version = |value: &Option<String>| value.as_deref().map_or(Json::Null, text);
         jsondoc::render_compact(&Json::Obj(vec![
@@ -115,7 +115,10 @@ impl CheckResult {
             ("kind".into(), text(self.kind.word())),
             ("installed".into(), version(&self.installed)),
             ("latest".into(), version(&self.latest)),
-            ("channel".into(), text(track.as_str())),
+            (
+                "channel".into(),
+                track.map_or(Json::Null, |track| text(track.as_str())),
+            ),
             ("build_channel".into(), text(build.as_str())),
             (
                 "downgrade_warning".into(),
@@ -130,7 +133,7 @@ impl CheckResult {
             (
                 "error".into(),
                 match self.state {
-                    State::Failed(reason) => text(reason),
+                    State::Failed(reason) => text(detail.unwrap_or(reason)),
                     _ => Json::Null,
                 },
             ),
@@ -181,15 +184,15 @@ impl Install {
     fn check(&self, track: Channel) -> CheckResult {
         let kind = self.kind;
         let installed = self.installed.clone();
-        if matches!(kind, Kind::Release | Kind::Local | Kind::Unowned) {
-            return CheckResult::new(State::Unchecked, kind, installed, None);
-        }
         if !self.described {
             return CheckResult::failed(
                 kind,
                 installed,
                 "pacman could not find the package that installed Flea",
             );
+        }
+        if matches!(kind, Kind::Release | Kind::Local | Kind::Unowned) {
+            return CheckResult::new(State::Unchecked, kind, installed, None);
         }
         let switch = track != self.build_channel();
         if kind == Kind::Opr && track == Channel::Stable && !switch {
@@ -215,8 +218,12 @@ impl Install {
         let kind = self.kind;
         match package::stable_offer(true) {
             Ok(Some(offer)) if Version::package(&offer).is_some_and(|v| !v.is_nightly()) => {
+                let warning = match backup::needed(None) {
+                    Ok(warning) => warning,
+                    Err(reason) => return CheckResult::failed(kind, installed, reason),
+                };
                 let mut result = CheckResult::new(State::Switch, kind, installed, Some(offer));
-                result.downgrade_warning = backup::needed(None);
+                result.downgrade_warning = warning;
                 result
             }
             Err(reason) => CheckResult::failed(kind, installed, reason),
@@ -266,8 +273,14 @@ fn from_release(
             )
         }
     };
-    let downgrade_warning =
-        switch && track == Channel::Stable && backup::needed(Some(release.min_state_version));
+    let downgrade_warning = if switch && track == Channel::Stable {
+        match backup::needed(Some(release.min_state_version)) {
+            Ok(warning) => warning,
+            Err(reason) => return CheckResult::failed(kind, installed, reason),
+        }
+    } else {
+        false
+    };
     let mut report = CheckResult::new(state, kind, installed, Some(release.version.clone()));
     report.release = Some(release);
     report.downgrade_warning = downgrade_warning;

@@ -76,7 +76,7 @@ fn a_failed_query_is_an_empty_answer() {
     assert_eq!(package_facts(""), PackageFacts::default());
 }
 
-// The text of a Rust source file in this tree, read at compile time.
+// Sample input: const OPR_PACKAGE: &str = "flea";
 fn const_str<'a>(src: &'a str, name: &str) -> Option<&'a str> {
     let marker = format!("const {name}: &str = \"");
     let start = src.find(&marker)? + marker.len();
@@ -99,14 +99,32 @@ fn the_package_names_match_the_updater() {
 #[test]
 fn one_sentence_for_each_existing_provenance_kind() {
     let src = include_str!("../update/mod.rs");
-    let mut words: Vec<&str> = src
+    // Sample input: Kind::PacmanNightly => "pacman_nightly",
+    let words: Vec<&str> = src
         .lines()
         .filter(|line| line.contains("Kind::") && line.contains("=> \""))
         .filter_map(|line| line.split('"').nth(1))
-        .filter(|word| !matches!(*word, "pacman_nightly" | "standalone"))
         .collect();
-    words.sort_unstable();
+    let package_src = include_str!("../update/package.rs");
+    let nightly = const_str(package_src, "NIGHTLY_PACKAGE").unwrap();
+    assert_eq!(nightly, "flea-nightly");
+    assert_eq!(install_kind(nightly, false), "local");
+    assert_eq!(say(&installed_from(nightly, false)), "Local package");
+    assert_eq!(install_kind("", false), "unowned");
+    assert_eq!(say(&installed_from("", false)), "Not from a package");
+    let mut mapped: Vec<&str> = words
+        .iter()
+        .map(|word| match *word {
+            "pacman_nightly" => install_kind(nightly, false),
+            "standalone" => install_kind("", false),
+            word => word,
+        })
+        .collect();
+    assert!(words.contains(&"pacman_nightly"));
+    assert!(words.contains(&"standalone"));
+    mapped.sort_unstable();
+    mapped.dedup();
     let mut keys: Vec<&str> = SOURCES.iter().map(|(word, _)| *word).collect();
     keys.sort_unstable();
-    assert_eq!(keys, words);
+    assert_eq!(keys, mapped);
 }

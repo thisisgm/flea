@@ -7,7 +7,7 @@ pub const INTERVAL_MS: u64 = 6 * 60 * 60 * 1000;
 // The first background look, a minute after the window opens, well inside the first poll.
 pub const FIRST_CHECK_MS: u64 = 60 * 1000;
 
-// The four words `flea --update check` prints first; anything else is a check that failed.
+// The five state words allowed in the first of the four output fields.
 const ANSWERS: [&str; 5] = ["available", "switch", "current", "failed", "unchecked"];
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

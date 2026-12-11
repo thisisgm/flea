@@ -19,7 +19,7 @@ public `flea` argv remain unchanged.
   `stable (default)` or `nightly (user)`. A fresh install follows its build channel.
 - `flea --channel stable` and `flea --channel nightly` save the choice in `ui.json` and
   print the resulting status. A track change also prints a switch hint on stderr.
-  Channel commands exit 0 on success and 2 on invalid input or a failed write.
+  Channel commands exit 0 on success and 2 on invalid input or a failed preference read or write.
   These commands perform no package checks or network requests.
 - `flea --update check [--channel stable|nightly] [--json]` checks the effective or
   explicitly requested channel. A check override leaves the saved preference intact.
@@ -28,6 +28,7 @@ public `flea` argv remain unchanged.
   `unchecked` exit 3. The new install kinds are `pacman_nightly` and `standalone`.
   JSON includes the same four fields, `channel`, `build_channel`, `downgrade_warning`,
   `notes`, and `error`. Absent versions, notes, and errors are JSON null.
+  A failed preference read stops the automatic check and reports a null `channel`.
 - `flea --update` applies the selected channel for managed installs. It hands off
   Stable OPR upgrades to Omarchy, applies Nightly packages through pacman, and
   atomically switches managed standalone versions. Release, local, and unowned

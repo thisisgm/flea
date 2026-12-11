@@ -74,23 +74,27 @@ fn checkupdates_names_the_new_version_of_the_package_asked_about_and_no_other() 
     let listed = "linux 6.16.8.arch1-1 -> 6.16.9.arch1-1\nflea-bin 0.3.2-1 -> 0.3.9-1\nflea 0.3.2-1 -> 0.3.3-1\n";
     assert_eq!(
         checkupdates_version(listed, "flea"),
-        Some("0.3.3-1".to_string())
+        Ok(Some("0.3.3-1".to_string()))
     );
     assert_eq!(
         checkupdates_version("linux 6.16.8.arch1-1 -> 6.16.9.arch1-1\n", "flea"),
-        None
+        Ok(None)
     );
     assert_eq!(
         checkupdates_version("flea-git 0.3.2-1 -> 0.3.3-1\n", "flea"),
-        None,
+        Ok(None),
         "a prefix is not the package"
     );
     assert_eq!(
         checkupdates_version("flea 0.3.2-1 -> 0.3.3-1 [ignored]\n", "flea"),
-        None,
+        Ok(None),
         "an IgnorePkg line is no offer"
     );
-    assert_eq!(checkupdates_version("", "flea"), None);
+    assert_eq!(checkupdates_version("", "flea"), Ok(None));
+    assert_eq!(
+        checkupdates_version("flea 0.3.2-1 ->\n", "flea"),
+        Err("checkupdates returned a malformed row for Flea")
+    );
 }
 
 #[test]
@@ -210,7 +214,7 @@ fn a_source_that_could_not_be_asked_fails_and_one_with_nothing_newer_is_current(
 }
 
 #[test]
-fn a_build_no_release_describes_is_unchecked_and_names_its_kind() {
+fn unchecked_reports_format_the_kind_and_optional_installed_version() {
     let local = CheckResult::new(State::Unchecked, Kind::Local, None, None);
     assert_eq!(
         (local.line(), local.status()),

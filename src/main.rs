@@ -133,12 +133,12 @@ fn main() {
         println!("{}", flea::build_info::version());
         exit(0);
     }
-    if let Some(code) = update::run(&args[1..]) {
-        exit(code);
-    }
     // Anywhere in argv, because this mode is read before the others and must refuse rather than win over one.
     if args.iter().any(|a| a == "--version") {
         usage("--version takes nothing");
+    }
+    if let Some(code) = update::run(&args[1..]) {
+        exit(code);
     }
 
     if args.iter().any(|a| a == "--backend") {

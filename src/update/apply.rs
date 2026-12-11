@@ -7,6 +7,9 @@ use std::process::{Command, Output, Stdio};
 
 const PRESENTER: &str = "omarchy-launch-floating-terminal-with-presentation";
 const PACMAN: &str = "/usr/bin/pacman";
+const CONFLICT_SWITCH: &str = "4";
+const POLKIT_UNAVAILABLE: i32 = 127;
+const MAX_DIAGNOSTIC_CHARS: usize = 240;
 
 pub(super) fn install(
     installed: &Install,
@@ -50,6 +53,7 @@ fn execute(
 ) -> Result<Outcome, String> {
     if installed.kind == Kind::Opr && track == Channel::Stable && track == installed.build_channel()
     {
+        ensure_channel(track)?;
         emit(Event::Delegate)?;
         let mut presenter = Command::new(PRESENTER);
         crate::terminal::detach(&mut presenter);
@@ -96,7 +100,9 @@ fn execute(
         emit(Event::Install)?;
         if let Some(standalone) = &installed.standalone {
             standalone
-                .apply(asset, &release.version, &release.asset.sha256)
+                .apply(asset, &release.version, &release.asset.sha256, || {
+                    ensure_channel(track)
+                })
                 .map_err(|error| error.to_string())?;
             return Ok(Outcome::Installed);
         }
@@ -114,10 +120,7 @@ fn execute(
 }
 
 fn ensure_channel(track: Channel) -> Result<(), String> {
-    if channel::read().channel != track {
-        return Err("the selected update channel changed while preparing the update".into());
-    }
-    Ok(())
+    channel::ensure(track, channel::read()?)
 }
 
 fn backup_state(target: Option<u32>) -> Result<(), String> {
@@ -132,7 +135,7 @@ fn pacman_args(package: Option<&Path>, switch: bool) -> Vec<OsString> {
     let mut args = vec![PACMAN.into(), operation.into(), "--noconfirm".into()];
     if switch {
         // Pacman defaults to keeping a conflicting package. Ask flag 4 selects the explicit switch.
-        args.extend(["--ask".into(), "4".into()]);
+        args.extend(["--ask".into(), CONFLICT_SWITCH.into()]);
     }
     args.push(package.map_or_else(|| "flea".into(), |path| path.as_os_str().to_owned()));
     args
@@ -140,22 +143,61 @@ fn pacman_args(package: Option<&Path>, switch: bool) -> Vec<OsString> {
 
 fn pacman(package: Option<&Path>, switch: bool) -> Result<Outcome, String> {
     let args = pacman_args(package, switch);
-    let result = crate::backend::locale::command("pkexec")
+    install_package(
+        crate::backend::locale::command("pkexec"),
+        &args,
+        floating_terminal,
+    )
+}
+
+fn install_package(
+    mut helper: Command,
+    args: &[OsString],
+    fallback: impl FnOnce(&[OsString]) -> Result<Outcome, String>,
+) -> Result<Outcome, String> {
+    let result = helper
         .arg("--disable-internal-agent")
-        .args(&args)
+        .args(args)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .output();
+    let target = args
+        .last()
+        .expect("pacman arguments include the package")
+        .to_string_lossy();
+    let retry =
+        || fallback(args).map_err(|error| format!("pacman could not install {target}: {error}"));
     match result {
         Ok(output) if output.status.success() => Ok(Outcome::Installed),
-        Ok(output) if polkit_unavailable(&output) => floating_terminal(&args),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => floating_terminal(&args),
-        _ => Err("pacman could not install the update or authorization was declined".into()),
+        Ok(output) if polkit_unavailable(&output) => retry(),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => retry(),
+        Ok(output) => {
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            let diagnostic: String = stderr
+                .lines()
+                .find(|line| !line.trim().is_empty())
+                .unwrap_or_default()
+                .trim()
+                .chars()
+                .filter(|c| !c.is_control())
+                .take(MAX_DIAGNOSTIC_CHARS)
+                .collect();
+            let message = format!(
+                "pkexec/pacman could not install {target} ({})",
+                output.status
+            );
+            if diagnostic.is_empty() {
+                Err(message)
+            } else {
+                Err(format!("{message}: {diagnostic}"))
+            }
+        }
+        Err(error) => Err(format!("could not start pkexec for {target}: {error}")),
     }
 }
 
 fn polkit_unavailable(output: &Output) -> bool {
-    output.status.code() == Some(127)
+    output.status.code() == Some(POLKIT_UNAVAILABLE)
         && (output.stderr.starts_with(b"Error getting authority: ")
             || output.stderr
                 == b"Error executing command as another user: No authentication agent found.\n")
@@ -182,11 +224,11 @@ fn floating_terminal(args: &[OsString]) -> Result<Outcome, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::os::unix::process::ExitStatusExt;
+    use crate::backend::testdir::TestDir;
 
     #[test]
     fn update_pacman_arguments_keep_paths_as_one_literal_argument() {
-        let path = Path::new("/home/test/cache dir/flea; value.pkg.tar.zst");
+        let path = Path::new("/var/tmp/cache dir/flea; value.pkg.tar.zst");
         assert_eq!(
             pacman_args(Some(path), false),
             [PACMAN, "-U", "--noconfirm", path.to_str().unwrap()]
@@ -199,20 +241,49 @@ mod tests {
 
     #[test]
     fn update_polkit_fallback_refuses_to_retry_a_denied_transaction() {
-        let result = |code, stderr: &[u8]| Output {
-            status: std::process::ExitStatus::from_raw(code << 8),
-            stdout: Vec::new(),
-            stderr: stderr.to_vec(),
-        };
-        assert!(polkit_unavailable(&result(
-            127,
-            b"Error getting authority: unavailable\n"
-        )));
-        assert!(polkit_unavailable(&result(
-            127,
-            b"Error executing command as another user: No authentication agent found.\n"
-        )));
-        assert!(!polkit_unavailable(&result(127, b"Not authorized\n")));
-        assert!(!polkit_unavailable(&result(126, b"Request dismissed\n")));
+        let root = TestDir::new("update-polkit");
+        let package = root.join("flea nightly.pkg.tar.zst");
+        let args = pacman_args(Some(&package), true);
+        let calls = root.join("fallback");
+        for (code, stderr, retry) in [
+            (127, "Error getting authority: unavailable", true),
+            (
+                127,
+                "Error executing command as another user: No authentication agent found.",
+                true,
+            ),
+            (127, "Not authorized", false),
+            (126, "Request dismissed", false),
+            (
+                1,
+                "error: failed to init transaction (unable to lock database)",
+                false,
+            ),
+        ] {
+            let mut helper = Command::new("sh");
+            helper.args([
+                "-c",
+                "printf '%s\\n' \"$1\" >&2; exit \"$2\"",
+                "pkexec",
+                stderr,
+                &code.to_string(),
+            ]);
+            let outcome = install_package(helper, &args, |retry_args| {
+                assert_eq!(retry_args, args);
+                std::fs::write(&calls, "terminal").unwrap();
+                Ok(Outcome::HandedOff)
+            });
+            if retry {
+                assert!(matches!(outcome, Ok(Outcome::HandedOff)));
+                assert_eq!(std::fs::read_to_string(&calls).unwrap(), "terminal");
+                std::fs::remove_file(&calls).unwrap();
+            } else {
+                let reason = outcome.err().unwrap();
+                assert!(reason.contains(stderr), "{reason}");
+                assert!(reason.contains(&format!("exit status: {code}")), "{reason}");
+                assert!(reason.contains(package.to_str().unwrap()), "{reason}");
+                assert!(!calls.exists());
+            }
+        }
     }
 }
