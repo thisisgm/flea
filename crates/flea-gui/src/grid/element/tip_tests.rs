@@ -1,8 +1,11 @@
 //! Grid tooltip wrapping with the native text system and its RTL shaping.
 use super::super::Drawn;
 use super::{prepare, run, wrap, Metrics};
-use gpui::{px, AppContext, TestAppContext, TestDispatcher, Window};
+use gpui::{px, AppContext, Font, LineLayout, TestAppContext, TestDispatcher, Window};
 use std::borrow::Cow;
+use unicode_segmentation::UnicodeSegmentation;
+
+const WIDTH_TOLERANCE_PX: f32 = 0.5;
 
 const ISSUE_640_NAME: &str = concat!(
     "demo #\u{645}\u{631}\u{62d}\u{628}\u{627}_",
@@ -63,16 +66,51 @@ fn hovered_tile() -> Drawn {
 #[test]
 fn grid_tip_wrap_issue_640() {
     with_window(|window| {
+        let metrics = Metrics::board();
+        let font = gpui::font("JetBrains Mono");
+        let size = px(metrics.caption);
+        let width = metrics.min_cell * 2. - 2. * metrics.gap;
+        assert!(f32::from(run(ISSUE_640_NAME, &font, size, window).line().width) > width);
+        let expected: Vec<_> = wrap(ISSUE_640_NAME, &font, size, width, window)
+            .into_iter()
+            .map(|range| ISSUE_640_NAME[range].trim_end())
+            .filter(|text| !text.is_empty())
+            .collect();
+        assert!(expected.len() > 1);
+        assert!(expected.last().is_some_and(|text| text.ends_with(".txt")));
+
         let tip = prepare(
             None,
             &hovered_tile(),
             ISSUE_640_NAME,
-            &Metrics::board(),
-            &gpui::font("JetBrains Mono"),
+            &metrics,
+            &font,
             window,
         );
         assert_eq!(tip.name, ISSUE_640_NAME);
-        assert!(tip.lines.len() > 1);
+        assert_eq!(tip.lines.len(), expected.len());
+        let glyphs = |line: &LineLayout| {
+            line.runs
+                .iter()
+                .flat_map(|run| {
+                    run.glyphs.iter().map(|glyph| {
+                        (
+                            run.font_id,
+                            glyph.id,
+                            glyph.position,
+                            glyph.index,
+                            glyph.is_emoji,
+                        )
+                    })
+                })
+                .collect::<Vec<_>>()
+        };
+        for (actual, text) in tip.lines.iter().zip(expected) {
+            let expected = run(text, &font, size, window);
+            assert_eq!(actual.line().len, expected.line().len, "{text:?}");
+            assert_eq!(actual.line().width, expected.line().width, "{text:?}");
+            assert_eq!(glyphs(actual.line()), glyphs(expected.line()), "{text:?}");
+        }
     });
 }
 
@@ -97,8 +135,19 @@ fn grid_tip_prepare_trims_trailing_whitespace_and_skips_blank_runs() {
     });
 }
 
+fn line_fits(line: &str, width: f32, font: &Font, window: &Window) -> bool {
+    let text = line.trim_end();
+    if text.is_empty() {
+        return true;
+    }
+    let shaped_width = f32::from(run(text, font, px(12.), window).line().width);
+    shaped_width <= width + WIDTH_TOLERANCE_PX
+        || (shaped_width > width && text.graphemes(true).count() == 1)
+}
+
 fn wrapped<'a>(name: &'a str, width: f32, window: &Window) -> Vec<&'a str> {
-    let ranges = wrap(name, &gpui::font("JetBrains Mono"), px(12.), width, window);
+    let font = gpui::font("JetBrains Mono");
+    let ranges = wrap(name, &font, px(12.), width, window);
     let mut start = 0;
     let mut lines = Vec::new();
     for range in ranges {
@@ -106,7 +155,12 @@ fn wrapped<'a>(name: &'a str, width: f32, window: &Window) -> Vec<&'a str> {
         assert!(range.end > start, "{name:?}: {range:?}");
         assert!(name.is_char_boundary(range.end), "{name:?}: {range:?}");
         start = range.end;
-        lines.push(&name[range]);
+        let line = &name[range];
+        assert!(
+            line_fits(line, width, &font, window),
+            "{line:?} exceeds {width} px"
+        );
+        lines.push(line);
     }
     assert_eq!(start, name.len(), "{name:?}");
     assert_eq!(lines.concat(), name);
@@ -116,6 +170,11 @@ fn wrapped<'a>(name: &'a str, width: f32, window: &Window) -> Vec<&'a str> {
 #[test]
 fn grid_tip_wrap_keeps_rtl_and_mixed_names_in_logical_order() {
     with_window(|window| {
+        let width = 36.;
+        let font = gpui::font("JetBrains Mono");
+        let (prefix, suffix) = ISSUE_640_NAME.split_at("demo ".len());
+        assert!(line_fits(prefix, width, &font, window));
+        assert!(!line_fits(suffix, width, &font, window));
         for name in [
             ISSUE_640_NAME,
             "\u{645}\u{631}\u{62d}\u{628}\u{627} \
@@ -125,7 +184,7 @@ fn grid_tip_wrap_keeps_rtl_and_mixed_names_in_logical_order() {
              \u{5d1}\u{5e2}\u{5d1}\u{5e8}\u{5d9}\u{5ea}",
             "plan \u{5e9}\u{5dc}\u{5d5}\u{5dd} 123 \u{645}\u{631}\u{62d}\u{628}\u{627}\u{2003}draft.txt",
         ] {
-            assert!(wrapped(name, 36., window).len() > 1, "{name:?}");
+            assert!(wrapped(name, width, window).len() > 1, "{name:?}");
         }
     });
 }
