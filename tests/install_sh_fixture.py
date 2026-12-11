@@ -93,7 +93,9 @@ def scaled_curl(trace, path, timeouts, add_cleanup):
     real_curl = os.path.abspath(real_curl)
     directory = trace.parent / "curl-wrapper"
     if os.pathsep in str(directory):
-        fallback = tempfile.TemporaryDirectory(prefix="flea-curl-wrapper.", dir="/tmp")
+        temp_root = tempfile.gettempdir()
+        fallback_root = temp_root if os.pathsep not in temp_root else "/tmp"
+        fallback = tempfile.TemporaryDirectory(prefix="flea-curl-wrapper.", dir=fallback_root)
         add_cleanup(fallback.cleanup)
         directory = Path(fallback.name)
     else:
