@@ -244,14 +244,34 @@ impl Render for ChromeView {
             (7, View::Grid),
             (8, View::Dual),
         ] {
-            right = right.child(self.button(
+            let current = self.inputs.view == mode;
+            let button = self.button(
                 sizes,
                 index,
                 true,
-                resting_ink(true, self.inputs.view == mode, &palette),
+                resting_ink(true, current, &palette),
                 palette.foreground,
                 cx,
-            ));
+            );
+            right = right.child(button.when(current, |button| {
+                let cover = cover.clone();
+                let accent = palette.accent_frame;
+                button.child(
+                    canvas(
+                        |_, _, _| {},
+                        move |bounds, _, window, _| {
+                            if !cover.hides(bounds) {
+                                window.paint_quad(gpui::fill(bounds, accent));
+                            }
+                        },
+                    )
+                    .absolute()
+                    .bottom(px(1.))
+                    .left(px(((sizes.slot - sizes.mark) / 2.).round()))
+                    .w(px(sizes.mark))
+                    .h(px(if sizes.band < 26. { 1. } else { 2. })),
+                )
+            }));
         }
         right = right
             .child(divider(hair, sizes.mark, cover))

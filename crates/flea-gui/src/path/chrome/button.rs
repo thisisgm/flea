@@ -12,7 +12,7 @@ impl ChromeView {
         resting: gpui::Hsla,
         foreground: gpui::Hsla,
         cx: &mut Context<Self>,
-    ) -> impl IntoElement {
+    ) -> gpui::Stateful<gpui::Div> {
         let frame = self.frame.clone();
         let glyph = GLYPHS[index];
         {

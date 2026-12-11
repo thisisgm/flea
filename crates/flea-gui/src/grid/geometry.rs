@@ -108,9 +108,10 @@ impl Metrics {
     }
 }
 
-/// Density.gridPadY: the vertical pad tracks density with Compact anchored at the horizontal pad.
+/// Larger text already grows both caption lines. Keep vertical whitespace
+/// at the board size so it does not push captions under the status bar.
 pub fn grid_pad_y(pad_x: f32, density: Density) -> f32 {
-    (pad_x * (0.5 + density.ratio())).round()
+    (pad_x.min(Metrics::board().pad_x) * (0.5 + density.ratio())).round()
 }
 
 /// Width less one gap and the scroll lane, so no tile sits under the bar; columnsFor(800, 146, 96, 7, 8, 0) is 5.

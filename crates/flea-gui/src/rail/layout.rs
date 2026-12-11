@@ -8,6 +8,27 @@ mod visual_geometry_tests;
 // HIG row text sits one logical pixel above the centred font box, independent of its icon and menu anchor.
 const ROW_TEXT_LIFT: f32 = 1.;
 
+// At large text sizes spend spare heading space before pushing devices
+// below the fold. Row heights and the gaps separating groups stay fixed.
+fn fit_headings(metrics: &mut RailMetrics, sections: &[DrawnSection], height: f32) {
+    let Some(heading) = metrics.heading else {
+        return;
+    };
+    let count = sections.iter().filter(|s| !s.heading.is_empty()).count();
+    if count == 0 {
+        return;
+    }
+    let rows = sections.iter().map(|s| s.rows.len()).sum::<usize>();
+    let fixed = 2. * metrics.top
+        + rows as f32 * metrics.row
+        + sections.len().saturating_sub(1) as f32 * metrics.panel_gap;
+    let available = ((height - fixed) / count as f32).floor();
+    let minimum = (metrics.row * 2. / 3.)
+        .ceil()
+        .max(metrics.slot + metrics.gap);
+    metrics.heading = Some(heading.min(available.max(minimum)));
+}
+
 /// Lays out every heading and row once per paint and publishes the boxes the IPC readers answer with.
 pub(super) fn layout(
     sections: &[DrawnSection],
@@ -19,7 +40,8 @@ pub(super) fn layout(
     cache: &mut text::Cache,
 ) -> Laid {
     let (width, height) = dimensions;
-    let metrics = RailMetrics::for_typeface(typeface);
+    let mut metrics = RailMetrics::for_typeface(typeface);
+    fit_headings(&mut metrics, sections, height);
     let mut laid = Laid {
         painted: true,
         width,
@@ -214,7 +236,8 @@ impl RailElement {
             if top < 0. {
                 model.scroll = (model.scroll + top).max(0.);
             } else if top + metrics.row > laid.height {
-                model.scroll += top + metrics.row - laid.height;
+                let inset = metrics.top.min((laid.height - metrics.row).max(0.));
+                model.scroll += top + metrics.row + inset - laid.height;
             }
         }
         model.reveal_cursor = false;

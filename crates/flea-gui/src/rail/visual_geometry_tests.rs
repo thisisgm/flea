@@ -131,6 +131,46 @@ fn visual_geometry_size20_rail_uses_the_compressed_board_bands() {
             assert_eq!((row.rect.y, row.rect.height), (top, 41.), "{}", row.label);
             assert_eq!(row.label_rect.x, 44., "{} label inset", row.label);
         }
+        let full_home = [
+            section(
+                "PLACES",
+                Group::Home,
+                &[
+                    "Home",
+                    "Desktop",
+                    "Downloads",
+                    "Documents",
+                    "Music",
+                    "Pictures",
+                    "Videos",
+                    "Projects",
+                    "Public",
+                    "Templates",
+                    "Trash",
+                ],
+            ),
+            section("NETWORK", Group::Network, &[]),
+            section("DEVICES", Group::Device, &["Archive"]),
+        ];
+        let short = layout(
+            &full_home,
+            (192., 614.),
+            &face,
+            &face,
+            &RowsModel::default(),
+            window,
+            &mut text::Cache::default(),
+        );
+        assert!(short.content_height <= short.height);
+        assert_eq!(short.rows.len(), 12);
+        let device = &short.rows[11];
+        assert_eq!(device.label, "Archive");
+        assert_eq!(device.rect.height, 41.);
+        assert!(device.rect.y + device.rect.height <= short.height);
+        for header in short.headers {
+            assert!(header.top_padding >= 0.);
+            assert!(header.top_padding + header.text_height <= header.rect.height);
+        }
     })
     .unwrap();
 }
