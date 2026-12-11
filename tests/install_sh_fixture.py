@@ -1,21 +1,114 @@
-"""Loopback TLS server and release archive fixtures for install-sh.py."""
+"""Loopback TLS, installer harness and release archive fixtures for install-sh.py."""
 import hashlib
 import http.server
 import io
 import json
+import os
 from pathlib import Path
 import platform
+import shutil
 import ssl
 import subprocess
+import sys
 import tarfile
+import tempfile
 import threading
+import unittest
 
 
 ARCH = platform.machine()
+INSTALLER = Path(__file__).resolve().parents[1] / "packaging/install.sh"
+CHECKSUM_PATH = "/releases/latest/download/SHASUMS256.txt"
 LONG_NAME = "x" * 100
 DRIP_CHUNK_BYTES = 2048
 DRIP_INTERVAL_SEC = 0.25
 DRIP_CHUNKS = 16
+
+
+class InstallerTestCase(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        temp = tempfile.TemporaryDirectory(prefix="flea-install-tls.")
+        cls.addClassCleanup(temp.cleanup)
+        cls.cert, cls.tls = release_tls(Path(temp.name))
+
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory(prefix="flea-install-test.")
+        self.addCleanup(temp.cleanup)
+        self.temp = Path(temp.name)
+        (self.temp / ".flea-test-sandbox").touch()
+        self.server = self.start_server(self.tls)
+        self.base = f"https://127.0.0.1:{self.server.server_port}/releases"
+        self.env = {
+            "HOME": str(self.temp / "home"),
+            "XDG_DATA_HOME": str(self.temp / "data"),
+            "FLEA_BIN_DIR": str(self.temp / "bin"),
+            "TMPDIR": str(self.temp / "tmp"),
+            "FLEA_INSTALL_BASE_URL": self.base,
+            "CURL_CA_BUNDLE": str(self.cert),
+            "PATH": os.environ["PATH"],
+            "LC_ALL": "C",
+            "PYTHONDONTWRITEBYTECODE": "1",
+        }
+        Path(self.env["TMPDIR"]).mkdir()
+        self.data = Path(self.env["XDG_DATA_HOME"]) / "flea"
+        self.bin = Path(self.env["FLEA_BIN_DIR"])
+        self.current = self.data / "current"
+        self.launcher = self.bin / "flea"
+
+    def start_server(self, tls=None):
+        server = ReleaseServer(tls)
+        worker = threading.Thread(target=server.serve_forever, args=(0.02,), daemon=True)
+        worker.start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(worker.join)
+        self.addCleanup(server.shutdown)
+        self.addCleanup(server.stop_transfer.set)
+        return server
+
+    def install(self, *args, error=None, timeout=20, **env):
+        result = subprocess.run(
+            [INSTALLER, *args], env=self.env | env, capture_output=True, text=True, timeout=timeout,
+        )
+        self.assertNotIn("DeprecationWarning", result.stderr)
+        if error:
+            self.assertNotEqual(result.returncode, 0, result.stdout)
+            self.assertIn(error, result.stderr)
+        else:
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(list(self.temp.rglob(".flea-install.*")), [])
+        self.assertEqual(list(Path(self.env["TMPDIR"]).iterdir()), [])
+        return result
+
+    def check_current(self, version):
+        self.assertEqual(os.readlink(self.current), f"versions/{version}")
+        self.assertEqual(self.launcher.resolve(), self.current.resolve() / "bin/flea")
+        self.assertEqual(subprocess.check_output([self.launcher, "--version"], text=True).strip(), version)
+
+
+def scaled_curl(trace, path, timeouts):
+    real_curl = shutil.which("curl", path=path)
+    if real_curl is None:
+        raise FileNotFoundError("curl is required for the installer tests")
+    real_curl = os.path.abspath(real_curl)
+    directory = trace.parent / "curl-wrapper"
+    directory.mkdir()
+    wrapper = directory / "curl"
+    wrapper.write_text(f"""#!{sys.executable} -B
+import json
+import os
+import sys
+
+args = sys.argv[1:]
+with open({str(trace)!r}, "w", encoding="ascii") as trace:
+    json.dump(args, trace)
+for flag, value in {timeouts!r}.items():
+    if flag in args:
+        args[args.index(flag) + 1] = str(value)
+os.execv({real_curl!r}, [{real_curl!r}, *args])
+""", encoding="ascii")
+    wrapper.chmod(0o700)
+    return f"{directory}{os.pathsep}{path}"
 
 
 def release_tls(directory):
@@ -59,7 +152,7 @@ class ReleaseServer(http.server.ThreadingHTTPServer):
         self.assets[f"{root}/{asset}"] = b"tampered" + archive if tampered else archive
         self.assets[f"{root}/SHASUMS256.txt"] = sums
         if latest:
-            self.assets["/releases/latest/download/SHASUMS256.txt"] = sums
+            self.assets[CHECKSUM_PATH] = sums
         if channel:
             self.assets[f"/releases/download/update-feed/{channel}.json"] = json.dumps({
                 "schema_version": 1,
@@ -124,6 +217,24 @@ def long_name_header(name, target, *, size=None):
     member.type = tarfile.GNUTYPE_LONGNAME
     member.size = len(payload) if size is None else size
     return member, io.BytesIO(payload.ljust(member.size, b"\0"))
+
+
+def pax_sparse_member(name, format_version):
+    member = tarfile.TarInfo(name)
+    logical_size = "2"
+    member.pax_headers = {
+        "0.0": {"GNU.sparse.size": logical_size, "GNU.sparse.numblocks": "1",
+                "GNU.sparse.offset": "0", "GNU.sparse.numbytes": "1"},
+        "0.1": {"GNU.sparse.size": logical_size, "GNU.sparse.map": "0,1"},
+        "1.0": {"GNU.sparse.major": "1", "GNU.sparse.minor": "0", "GNU.sparse.name": name,
+                "GNU.sparse.realsize": logical_size},
+    }[format_version]
+    payload = b"x"
+    if format_version == "1.0":
+        # The data starts after a tar block containing the extent count, offset and length.
+        payload = b"1\n0\n1\n".ljust(tarfile.BLOCKSIZE, b"\0") + payload
+    member.size = len(payload)
+    return member, io.BytesIO(payload)
 
 
 def make_archive(version, *, broken=False, extras=(), gui=True, archive_format=tarfile.GNU_FORMAT):
