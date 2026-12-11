@@ -101,7 +101,8 @@ impl Settings {
             _ => View::List,
         };
         let places = data.get("places").unwrap_or(&Json::Null);
-        let rail_width = if word(places, "rail") == "hidden" {
+        // A hidden rail keeps its width under Auto-hide, where the toolbar can pin it open.
+        let rail_width = if crate::rail::Mode::from_places(places) == crate::rail::Mode::Hidden {
             0.
         } else {
             places
