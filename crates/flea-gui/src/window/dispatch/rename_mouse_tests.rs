@@ -248,7 +248,7 @@ fn rename_window_blur_ends_selection_drag(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn rename_edge_tracks_the_stem_and_disappears_when_collapsed(cx: &mut TestAppContext) {
+fn rename_fill_tracks_the_stem_without_an_extra_selection_line(cx: &mut TestAppContext) {
     use crate::path::field::marks::marks;
 
     let (shell, cx, _lines) = ready(cx, "default");
@@ -261,15 +261,14 @@ fn rename_edge_tracks_the_stem_and_disappears_when_collapsed(cx: &mut TestAppCon
     });
     let (start, end) = points(&shell, cx, 0, stem);
     let opened = cx.update(|window, _| marks(window, frame));
+    assert!(opened.underlines.is_empty());
     assert!(opened
-        .underlines
+        .washes
         .iter()
         .any(|edge| { opened.lands(edge.left(), start.x) && opened.lands(edge.right(), end.x) }));
     cx.simulate_click(end, Modifiers::default());
     draw(cx);
-    assert!(cx
-        .update(|window, _| marks(window, frame))
-        .underlines
-        .is_empty());
+    let collapsed = cx.update(|window, _| marks(window, frame));
+    assert!(collapsed.underlines.is_empty() && collapsed.washes.is_empty());
     close(&shell, cx);
 }

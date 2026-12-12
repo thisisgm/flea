@@ -2,7 +2,7 @@
 use super::{color, role, BACKDROP_LIMITS, NAME_CONTRAST};
 use crate::{list, window::glass::producers};
 use flea::theme::{ensure_ratio, ratio};
-use gpui::{fill, point, px, size, App, Bounds, Hsla, Pixels, Point, Window};
+use gpui::{fill, px, App, Bounds, Hsla, Pixels, Window};
 
 // Leave room for device-channel rounding when translucent quads blend.
 const TARGET: f64 = NAME_CONTRAST + 0.1;
@@ -103,19 +103,6 @@ impl Selection {
     /// Dual overlays a two-pixel pane stripe. Leave one pixel between the two strokes.
     pub fn cursor_inset(dual: bool) -> Pixels {
         px(if dual { 3. } else { 0. })
-    }
-
-    /// GPUI mirrors the leading gutter together with the painted row or tile.
-    pub fn marker(self, origin: Point<Pixels>, pad: f32, band: f32, window: &mut Window) {
-        let side = (pad / 3.).floor().clamp(3., 5.);
-        // Leave the double-width high-contrast cursor clear at small text sizes.
-        let x = (pad - side - (pad / 7.).round()).max(8.).min(pad - side);
-        let y = ((band - side) / 2.).floor();
-        self.square(origin + point(px(x), px(y)), side, window);
-    }
-
-    pub fn square(self, at: Point<Pixels>, side: f32, window: &mut Window) {
-        window.paint_quad(fill(Bounds::new(at, size(px(side), px(side))), self.ink));
     }
 
     pub fn paint_row(

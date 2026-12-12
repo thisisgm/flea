@@ -316,7 +316,11 @@ fn partial_selection_keeps_its_plate_as_the_cursor_enters_and_leaves() {
                                 && quad.bounds.intersects(&bounds)
                                 && leading(&quad.bounds) == inset * scale
                         });
-                        assert_eq!(markers.count(), 1, "{view:?} persistent membership");
+                        assert_eq!(
+                            markers.count(),
+                            0,
+                            "{view:?} uses only the selection surface"
+                        );
                         let outlined = quads.iter().any(|quad| {
                             leading(&quad.bounds) == 0.
                                 && quad.bounds.top() == bounds.top()

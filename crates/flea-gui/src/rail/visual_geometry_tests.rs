@@ -253,3 +253,27 @@ fn visual_geometry_rail_board_boxes_do_not_compress_later_groups() {
         }
     });
 }
+
+#[test]
+fn a_locked_device_keeps_the_detail_slot_without_a_second_state_mark() {
+    with_rail_font(14, |window, face| {
+        let mut drives = section("DEVICES", Group::Device, &["Archive", "External"]);
+        for (row, glyph) in drives.rows.iter_mut().zip(["lock", "drive"]) {
+            row.kind = Kind::Volume;
+            row.glyph = glyph;
+            row.mounted = Some(false);
+        }
+        let laid = layout(
+            &[drives],
+            (192., 600.),
+            &face,
+            &face,
+            &RowsModel::default(),
+            window,
+            &mut text::Cache::default(),
+        );
+        assert!(!laid.rows[0].indicator_visible);
+        assert!(laid.rows[1].indicator_visible);
+        assert_eq!(laid.rows[0].indicator_rect.x, laid.rows[1].indicator_rect.x);
+    });
+}

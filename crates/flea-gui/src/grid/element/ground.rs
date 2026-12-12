@@ -96,11 +96,6 @@ pub(super) fn paint_ground(
     } else {
         window.paint_quad(fill(frame, ground));
     }
-    if drawn.selected && plane.is_some() {
-        // Keep the corner mark inside the frame and outside the smallest thumbnail gutter.
-        ink.selection
-            .square(frame.origin + point(px(5.), px(5.)), 4., window);
-    }
 }
 
 impl Ink {

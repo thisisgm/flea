@@ -173,7 +173,8 @@ pub(super) fn layout(
                 label_rect,
                 detail_rect,
                 indicator_rect,
-                indicator_visible: dot,
+                // The lock already identifies an unmounted encrypted volume.
+                indicator_visible: dot && row.glyph != "lock",
                 eject: dot && row.releasable,
                 label_width,
                 label_needs: needs,

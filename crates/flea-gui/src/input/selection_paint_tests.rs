@@ -30,14 +30,15 @@ fn fixlist_crcmpd1_marks_stay_distinct_from_the_other_pane_cursor(cx: &mut TestA
                     let near = |at: f32, expected: f32| (at / scale - expected).abs() < 0.1;
                     for index in [2, 3, 5] {
                         let y = top + index as f32 * row;
-                        let marker = quads.iter().any(|q| {
-                            near(q.bounds.origin.x.0, x + 8.)
-                                && near(q.bounds.origin.y.0, y + ((row - 4.) / 2.).floor())
-                                && near(q.bounds.size.width.0, 4.)
-                                && near(q.bounds.size.height.0, 4.)
-                                && q.background.as_solid() == Some(palette.selection.ink)
-                        });
-                        assert_eq!(marker, index != 5, "{name} pane {side} membership {index}");
+                        assert!(
+                            !quads.iter().any(|q| {
+                                near(q.bounds.origin.x.0, x + 8.)
+                                    && near(q.bounds.origin.y.0, y + ((row - 4.) / 2.).floor())
+                                    && near(q.bounds.size.width.0, 4.)
+                                    && near(q.bounds.size.height.0, 4.)
+                            }),
+                            "selection stays on the row surface"
+                        );
                         let stroke = quads.iter().any(|q| {
                             near(q.bounds.origin.x.0, x + 3.)
                                 && near(q.bounds.origin.y.0, y)

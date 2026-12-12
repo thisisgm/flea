@@ -66,8 +66,7 @@ pub(crate) struct Selection {
 }
 
 impl Selection {
-    /// Keep the theme wash when possible. The same opaque ink draws the text
-    /// and the range edge, so both must read on either side of the boundary.
+    /// One text run spans both the selected range and the field.
     pub fn new(ground: Hsla, mut wash: Hsla, text: Hsla) -> Self {
         let base = color(ground).quantized();
         let original = color(text).alpha(1.).quantized();
@@ -85,22 +84,13 @@ impl Selection {
         }
         // Opposite contrast polarities on an unusual mid-tone theme.
         Self {
-            wash: wash.opacity(0.),
+            wash: role(plain).opacity(0.1),
             ink: role(plain),
         }
     }
 
     pub fn paint(self, bounds: Bounds<Pixels>, window: &mut Window) {
         window.paint_quad(fill(bounds, self.wash));
-        self.edge(bounds, window);
-    }
-
-    pub fn edge(self, bounds: Bounds<Pixels>, window: &mut Window) {
-        let at = point(bounds.left(), bounds.bottom() - px(1.));
-        window.paint_quad(fill(
-            Bounds::new(at, size(bounds.size.width, px(1.))),
-            self.ink,
-        ));
     }
 }
 
@@ -110,7 +100,7 @@ mod tests {
     use crate::palette::Theme;
 
     #[test]
-    fn selected_text_and_its_edge_contrast_on_field_and_save_grounds() {
+    fn selected_text_contrasts_on_field_and_save_grounds() {
         let stock = flea::jsondoc::parse(include_str!(
             "../../../../../tests/fixtures/theme-palettes.json"
         ))
@@ -124,7 +114,8 @@ mod tests {
                 let ink = color(mark.ink).quantized();
                 assert_eq!(ink.a, 1.);
                 assert!(ratio(ink, selected) >= 4.5, "{name} selected text");
-                assert!(ratio(ink, base) >= 3., "{name} selection edge");
+                assert!(ratio(ink, base) >= 4.5, "{name} unselected text");
+                assert_ne!(base, selected, "{name} visible selection");
             }
         }
     }

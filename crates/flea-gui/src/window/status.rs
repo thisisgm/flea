@@ -145,7 +145,7 @@ impl Shell {
             total,
             selected,
             text: counts,
-        } = trash.unwrap_or_else(|| counts::folder(host, &self.locale.catalog));
+        } = trash.unwrap_or_else(|| counts::folder(host, self));
         let catalog = &self.locale.catalog;
         let fs = &mut self.surfaces[self.focus_side].filesystem;
         fs.enter(&host.path);

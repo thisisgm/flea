@@ -62,21 +62,23 @@ impl ListElement {
                     let wash = s.wash(&palette, focused);
                     let contrast_edge = theme.high_contrast && (s.cursor || s.selected);
                     let accent_edge = s.drop_target || (s.cursor && focused) || contrast_edge;
-                    let stroke = (accent_edge || (s.cursor && s.selected)).then(|| {
-                        let width = if contrast_edge && s.cursor && s.selected {
-                            metrics.edge * 2.
-                        } else {
-                            metrics.edge
-                        };
-                        let x = left + Selection::cursor_inset(view.dual);
-                        let at = Bounds::new(point(x, top), size(px(width), px(row)));
-                        let ink = if accent_edge {
-                            palette.accent_frame
-                        } else {
-                            palette.muted_frame
-                        };
-                        (at, ink)
-                    });
+                    // During rename the field owns keyboard focus and paints its own frame.
+                    let stroke =
+                        (!s.renaming && (accent_edge || (s.cursor && s.selected))).then(|| {
+                            let width = if contrast_edge && s.cursor && s.selected {
+                                metrics.edge * 2.
+                            } else {
+                                metrics.edge
+                            };
+                            let x = left + Selection::cursor_inset(view.dual);
+                            let at = Bounds::new(point(x, top), size(px(width), px(row)));
+                            let ink = if accent_edge {
+                                palette.accent_frame
+                            } else {
+                                palette.muted_frame
+                            };
+                            (at, ink)
+                        });
                     if let Some(wash) = wash {
                         if view.picker.is_some() {
                             window.paint_quad(fill(ground, wash));
@@ -85,10 +87,6 @@ impl ListElement {
                             }
                         } else {
                             Selection::paint_row(plane, ground, wash, stroke, window);
-                            if s.selected {
-                                text.selection
-                                    .marker(ground.origin, metrics.pad, row, window);
-                            }
                         }
                     }
                     let Some(prepared) = &shown.prepared else {

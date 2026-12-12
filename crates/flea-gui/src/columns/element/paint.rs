@@ -71,11 +71,6 @@ impl TrackElement {
                 if let Some(plate) = focus.plate(&palette, view.slot, *index, lifted) {
                     let ground = row_box(top, width, at);
                     Selection::paint_row(plane, ground, plate, stroke, window);
-                    if selected {
-                        palette
-                            .selection
-                            .marker(ground.origin, PAD_X, self.band, window);
-                    }
                 }
                 if focus.menu_target == Some((view.slot, *index)) {
                     menu_target::paint(row_box(top, width, at), palette.edge(), window);
