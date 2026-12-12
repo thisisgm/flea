@@ -27,7 +27,8 @@ fn state(code: &CodeView, visible: bool, focused: bool, ready: bool) -> String {
             .sum::<usize>() as f32;
         (before * row + code.offset, total * row)
     };
-    let height = (code.frame.1 - code.metrics.top).max(0.);
+    // Layout already removed the padding. Use the same height as the scroll limit.
+    let height = code.frame.1;
     let maximum = (content - height).max(0.);
     format!(
         r#"{{"path":"{}","visible":{visible},"ready":{},"focused":{focused},"wrap":{},"y":{},"minY":0,"maxY":{maximum},"height":{height},"total":{}}}"#,

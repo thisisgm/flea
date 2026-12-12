@@ -123,9 +123,14 @@ fn preview_focus_paints_the_frame_through_paging_resize_and_return(cx: &mut Test
         pump(cx);
         let (bounds, ink) = frame(cx);
         assert_eq!(ink, focused.1);
+        let state = jsondoc::parse(&read(&shell, cx, "previewTextState", &["true"])).unwrap();
         code.read_with(cx, |view, _| {
             assert!(view.wrap);
             assert_eq!(view.top, anchor);
+            assert_eq!(
+                state.get("height"),
+                Some(&Json::Num(view.frame.1.to_string()))
+            );
             assert!(view.frame.0 > 0. && px(view.frame.0) <= bounds.size.width);
             assert!(view.frame.1 > 0. && px(view.frame.1) <= bounds.size.height);
         });
