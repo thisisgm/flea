@@ -141,7 +141,7 @@ mod tests {
 
     #[test]
     fn narrow_toolbar_reserves_the_leaf_before_the_root_or_parent() {
-        let path = "/home/u/Documents/Studio";
+        let path = "/work/u/Documents/Studio";
         for (room, expected) in [
             (18., "~/Documents/Studio"),
             (10., "~/…/Studio"),
@@ -152,7 +152,7 @@ mod tests {
             (1., "…"),
             (0., ""),
         ] {
-            let shown = fit_ancestors(crumbs(path, "/home/u", None), room, &mut width);
+            let shown = fit_ancestors(crumbs(path, "/work/u", None), room, &mut width);
             let text: String = shown.iter().map(|c| c.text.as_str()).collect();
             assert_eq!(text, expected);
             let leaf = shown.last().unwrap();

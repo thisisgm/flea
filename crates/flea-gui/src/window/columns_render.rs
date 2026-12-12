@@ -89,11 +89,13 @@ impl Shell {
             {
                 columns.loading_since[slot].set(None);
             }
-            if !mounted.iter().any(|track| track.slot.index() == slot) {
-                if let Some(hero) = &columns.heroes[slot] {
-                    hero.update(cx, |hero, cx| hero.hide(cx));
-                }
-                columns.shown[slot] = None;
+            if mounted.iter().any(|track| track.slot.index() == slot) {
+                continue;
+            }
+            if let (Some((_, TrackState::Empty, _)), Some(hero)) =
+                (columns.shown[slot].take(), &columns.heroes[slot])
+            {
+                hero.update(cx, |hero, cx| hero.hide(cx));
             }
         }
         let list = host.list.borrow();

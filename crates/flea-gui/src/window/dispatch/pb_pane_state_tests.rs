@@ -275,7 +275,7 @@ fn empty_help_follows_focus_and_suspends_for_other_pane_transfers(cx: &mut TestA
         let backend = shell.panes[0].as_ref().unwrap().backend.as_ref().unwrap();
         backend
             .operation(
-                r#"{"c":"transfer","op":"copy","paths":["/home/a"],"dest":"/home/b"}"#.into(),
+                r#"{"c":"transfer","op":"copy","paths":["/work/a"],"dest":"/work/b"}"#.into(),
             )
             .unwrap();
     });
