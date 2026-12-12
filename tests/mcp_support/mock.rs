@@ -28,6 +28,7 @@ const DELAYED_REPLY: Duration = Duration::from_millis(5_250);
 const PARTIAL_REPLY_CHUNK_DELAY: Duration = Duration::from_millis(2_500);
 pub(super) const LATE_DISCONNECT: Duration = Duration::from_millis(850);
 pub(super) const DELAY_SNAPSHOT_ROW_LIMIT: u64 = 7;
+const DELAYED_SNAPSHOT: Duration = Duration::from_millis(500);
 
 #[derive(Clone, Copy)]
 pub(crate) enum MockMode {
@@ -305,7 +306,7 @@ fn serve(
             "agent.snapshot" => {
                 if params.get("row_limit") == Some(&number(DELAY_SNAPSHOT_ROW_LIMIT)) {
                     emit_event(SNAPSHOT_STARTED);
-                    thread::sleep(Duration::from_millis(500));
+                    thread::sleep(DELAYED_SNAPSHOT);
                 }
                 saw_snapshot = true;
                 Ok(object([("revision", number(REVISION)), ("params", params)]))

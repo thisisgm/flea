@@ -226,6 +226,10 @@ fn stdin_eof_completes_mixed_batch_with_a_cancelled_wait() {
     let (failed, payload) = tool_result(wait);
     assert!(failed);
     assert_eq!(payload.get("code"), Some(&text("IPC_ERROR")));
+    assert_eq!(
+        payload.get("message"),
+        Some(&text("Wait cancelled because MCP stdin closed"))
+    );
     expect_id(capabilities, 12);
     let (failed, payload) = tool_result(capabilities);
     assert!(!failed, "{payload:?}");
