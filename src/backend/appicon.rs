@@ -5,7 +5,7 @@ use crate::backend::child::{run_with_timeout, Ran};
 use crate::backend::sandbox;
 use crate::backend::thumbargv::argv;
 use crate::backend::thumbcache::uri_for;
-use crate::backend::thumbspec::{is_runnable, Spec};
+use crate::backend::thumbspec::Spec;
 use crate::backend::thumbs::{discard, publish, record_failure, records_marker, wrote_something, Job, Outcome, Tables, JOB_TIMEOUT, THUMB_SIZE};
 use crate::backend::thumbwrite::{exclusive_temp, WORK_TAG};
 use crate::error::FleaError;
@@ -16,8 +16,6 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-// The 7zip optdepend; the jail binds /usr read-only, so this path resolves inside it.
-pub(crate) const TOOL: &str = "/usr/bin/7z";
 // exec[0] of the internal spec: never run, only read by is_route.
 const ROUTE: &str = "appimage-icon";
 pub(crate) const MIMES: [&str; 2] = ["application/vnd.appimage", "application/x-iso9660-appimage"];
@@ -37,7 +35,7 @@ const PNG_SIGNATURE: [u8; 8] = [0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a];
 const SVG_SCAN_BYTES: usize = 4096;
 
 pub(crate) fn available() -> bool {
-    is_runnable(TOOL)
+    sandbox::programs::seven_zip().is_some()
 }
 
 // Both names are canonicalised, because the mime database may answer either spelling of the type.
@@ -62,7 +60,8 @@ pub(crate) enum Stop {
 }
 
 pub(crate) fn run(tables: &Tables, job: &Job) -> Outcome {
-    run_with(&[TOOL.to_string()], within, jailed, tables, job)
+    let Some(tool) = sandbox::programs::seven_zip() else { return Outcome::Failed };
+    run_with(&[tool.exact_text().into_owned()], within, jailed, tables, job)
 }
 
 // Runs one tool argv with the image readable and the work folder writable, under the deadline.
@@ -112,7 +111,7 @@ pub(crate) fn run_with(tool: &[String], runner: Runner, jail: Jail, tables: &Tab
 }
 
 fn usable(tool: &[String], sandbox_ready: bool) -> bool {
-    sandbox_ready && tool.first().is_some_and(|program| is_runnable(program))
+    sandbox_ready && tool.first().is_some_and(|program| super::jail::executable_file(&flea::bytename::view(program)))
 }
 
 // The exclusive temp and the work folder, or neither: a temp whose folder could not be made is removed here.

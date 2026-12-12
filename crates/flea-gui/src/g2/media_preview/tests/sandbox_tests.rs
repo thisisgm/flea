@@ -275,3 +275,22 @@ fn pv3_the_helper_inherits_no_descriptor_of_the_gui() {
         "fd {fd} or {high} reached the sandbox"
     );
 }
+
+#[test]
+fn media_and_preview_jails_mount_nix_system_paths_read_only_when_present() {
+    for words in [
+        super::super::sandbox::jail(),
+        arguments(&request(), Path::new("/b"), 3, None),
+    ] {
+        for path in ["/nix/store", "/run/current-system"] {
+            assert_eq!(
+                words
+                    .windows(3)
+                    .filter(|args| *args == ["--ro-bind-try", path, path])
+                    .count(),
+                1,
+                "{words:?}",
+            );
+        }
+    }
+}

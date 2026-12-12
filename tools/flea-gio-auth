@@ -1,4 +1,4 @@
-#!/usr/bin/expect -f
+#!/usr/bin/env -S expect -f
 # Mounts one GIO URI with one password read from stdin and no secret output.
 log_user 0
 set timeout 30

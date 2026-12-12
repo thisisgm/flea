@@ -8,6 +8,9 @@ use std::process::Stdio;
 use std::sync::mpsc::Sender;
 use std::time::{Duration, Instant, SystemTime};
 
+#[path = "htmlqml.rs"]
+mod htmlqml;
+
 const MAX_BYTES: u64 = 1_048_576;
 const DEFAULT_WIDTH: usize = 984;
 const STDERR_CAP: usize = htmldeps::MAX_RECORD_BYTES + STDERR_CHUNK;
@@ -137,6 +140,7 @@ fn render(ask: &Ask, ticket: &codereq::Ticket) -> Option<String> {
     if !htmlcache::replaceable(&dest) {
         return None;
     }
+    let qml = htmlqml::program()?;
     std::fs::create_dir_all(&cache).ok()?;
     let work = Work::new(&cache, "html").ok()?;
     std::fs::set_permissions(&work.dir, std::fs::Permissions::from_mode(0o700)).ok()?;
@@ -145,7 +149,7 @@ fn render(ask: &Ask, ticket: &codereq::Ticket) -> Option<String> {
     exclusive(&work.dir.join("page.png"), &[])?;
     if ticket.superseded() { return None }
     let url = thumbcache::uri_for(&Path::new("/page").join(path.file_name()?));
-    let inner = vec!["/usr/bin/qml6".to_string(), "/output/render.qml".to_string(), "--".to_string(), format!("--width={}", ask.width),
+    let inner = vec![qml.exact_text().into_owned(), "/output/render.qml".to_string(), "--".to_string(), format!("--width={}", ask.width),
         format!("--height={}", ask.height), format!("--page={url}"), format!("--max-height={}", htmlcache::MAX_HEIGHT), format!("--max-resources={}", htmldeps::MAX_RESOURCES)];
     let mut argv = sandbox::wrap_html(&inner, &path, &work.dir);
     sandbox::add_status(&mut argv, inner.len());

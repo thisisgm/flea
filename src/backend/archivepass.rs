@@ -31,8 +31,8 @@ const PW_POLL: Duration = Duration::from_millis(50);
 pub const NO_PASSWORD_READER: &str = "only an archive that 7-Zip reads can take a password";
 
 // A compress prompts on stdin only when -p is bare, so the secret never rides argv.
-pub fn compress_argv(format: &str, staged: &Path, parent: &Path, names: &[String], encrypt_names: bool) -> Vec<String> {
-    let mut argv = vec!["7z".to_string(), "a".to_string(), PASSWORD_PROMPT.to_string(), "-bd".to_string(),
+pub fn compress_argv(program: &str, format: &str, staged: &Path, parent: &Path, names: &[String], encrypt_names: bool) -> Vec<String> {
+    let mut argv = vec![program.to_string(), "a".to_string(), PASSWORD_PROMPT.to_string(), "-bd".to_string(),
                         "-spd".to_string(), STORE_LINKS.to_string()];
     if format == "zip" {
         argv.extend([ZIP_TYPE.to_string(), ZIP_AES.to_string()]);
@@ -61,7 +61,8 @@ pub fn runs_on_seven(formats: &Formats, archive: &Path, password: Option<&str>) 
 // An extract carries no -p: 7z reads a bare one as an empty password and never asks on stdin.
 pub fn extract_argv(formats: &Formats, archive: &Path, staged: &Path) -> Option<Vec<String>> {
     // archiveops::extract refused a disk image before this, so only the 7z reader is checked here.
-    reads_password(formats, archive).then(|| formats.seven_extract(archive, staged))
+    reads_password(formats, archive).then_some(())?;
+    formats.seven_extract(archive, staged)
 }
 
 // A failed extract's code; 7z exits 2 on a non-archive too, so wrong-password needs `guarded` to prove a password.

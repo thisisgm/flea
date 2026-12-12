@@ -5,6 +5,7 @@ use flea::bytename::ExactText as _;
 use std::path::Path;
 
 const BSDTAR: &str = "bsdtar";
+#[cfg(test)]
 const SEVENZIP: &str = "7z";
 
 // The formats bsdtar writes on this box, in the order the submenu offers them.
@@ -38,7 +39,7 @@ pub enum Reader {
 pub struct Formats {
     names: Vec<String>,
     have_bsdtar: bool,
-    have_7z: bool,
+    seven_zip: Option<String>,
     // Test seam: with the probe set, compress() itself runs the RLIMIT_CPU check (see K1).
     #[cfg(test)]
     probe: bool,
@@ -68,21 +69,29 @@ fn on_path(prog: &str) -> bool {
 
 impl Formats {
     pub fn probe() -> Formats {
-        Formats::from_tools(on_path(BSDTAR), on_path(SEVENZIP))
+        Self::with_tools(
+            on_path(BSDTAR),
+            super::sandbox::programs::seven_zip().map(|path| path.exact_text().into_owned()),
+        )
     }
 
     // Nothing writes rar here: WinRAR's own tool is the only thing on Linux that does, it is not free
     // software and it is in no Arch repository, so the compress submenu cannot offer it. Reading one
     // is separate and needs neither that tool nor a flag, see extract_argv below.
+    #[cfg(test)]
     pub fn from_tools(have_bsdtar: bool, have_7z: bool) -> Formats {
+        Self::with_tools(have_bsdtar, have_7z.then(|| SEVENZIP.to_string()))
+    }
+
+    fn with_tools(have_bsdtar: bool, seven_zip: Option<String>) -> Formats {
         let mut names = Vec::new();
         if have_bsdtar {
             names.extend(TAR_FORMATS.iter().map(|s| s.to_string()));
         }
-        if have_7z {
+        if seven_zip.is_some() {
             names.push(SEVENZIP_FORMAT.to_string());
         }
-        Formats { names, have_bsdtar, have_7z,
+        Formats { names, have_bsdtar, seven_zip,
             #[cfg(test)]
             probe: false,
             #[cfg(test)]
@@ -95,13 +104,13 @@ impl Formats {
     // A Formats whose compressor is the RLIMIT_CPU probe, so the uncapped-jail pin drives compress() itself.
     #[cfg(test)]
     pub fn test_probe() -> Formats {
-        Formats { names: vec!["zip".to_string()], have_bsdtar: true, have_7z: false, probe: true, block: false, stub: None }
+        Formats { names: vec!["zip".to_string()], have_bsdtar: true, seven_zip: None, probe: true, block: false, stub: None }
     }
 
     // A Formats whose compressor blocks until killed, so a mid-run cancel always has a live child.
     #[cfg(test)]
     pub fn test_block() -> Formats {
-        Formats { names: vec!["zip".to_string()], have_bsdtar: true, have_7z: false, probe: false, block: true, stub: None }
+        Formats { names: vec!["zip".to_string()], have_bsdtar: true, seven_zip: None, probe: false, block: true, stub: None }
     }
 
     // A 7z-only Formats whose probe listing and extract are the given argvs, so a cancel can land on a live probe.
@@ -117,7 +126,7 @@ impl Formats {
         Formats {
             names: vec![SEVENZIP_FORMAT.to_string()],
             have_bsdtar: false,
-            have_7z: true,
+            seven_zip: Some(SEVENZIP.to_string()),
             probe: false,
             block: false,
             stub: Some(stub),
@@ -155,7 +164,11 @@ impl Formats {
 
     // A password is a 7z job whatever the format: bsdtar writes no encryption, so the With-password row hides where 7z is missing.
     pub fn has_7z(&self) -> bool {
-        self.have_7z
+        self.seven_zip.is_some()
+    }
+
+    pub(crate) fn seven_zip(&self) -> Option<&str> {
+        self.seven_zip.as_deref()
     }
 
     // bsdtar's -a picks the compression from the destination's own extension, so one argv covers
@@ -180,7 +193,7 @@ impl Formats {
         }
         let mut a: Vec<String> = Vec::with_capacity(names.len() + 9);
         if self.seven_writes(format) {
-            a.push(SEVENZIP.to_string());
+            a.push(self.seven_zip()?.to_string());
             a.push("a".to_string());
             a.push("-bd".to_string());
             // A selected name is taken literally, so a * or ? in one never widens into a wildcard.
@@ -217,21 +230,21 @@ impl Formats {
 
     // A zip goes to 7z when it is installed: its deflate runs on every core, where bsdtar's runs on one.
     pub fn seven_writes(&self, format: &str) -> bool {
-        format == SEVENZIP_FORMAT || (format == ZIP_FORMAT && self.have_7z)
+        format == SEVENZIP_FORMAT || (format == ZIP_FORMAT && self.has_7z())
     }
 
     // The one reader choice, shared by extract_argv and list_argv; None when no tool reads it.
     pub fn reader_for(&self, archive: &Path) -> Option<Reader> {
         let name = archive.to_string_lossy().to_lowercase();
         if name.ends_with(".7z") {
-            return self.have_7z.then_some(Reader::SevenZip);
+            return self.has_7z().then_some(Reader::SevenZip);
         }
         if ZIP_SUFFIXES.iter().any(|suffix| name.ends_with(*suffix)) {
             if self.have_bsdtar {
                 // A rar prefers 7z's reference reader; a zip stays with libarchive where it was.
-                return Some(if name.ends_with(".rar") && self.have_7z { Reader::SevenZip } else { Reader::Bsdtar });
+                return Some(if name.ends_with(".rar") && self.has_7z() { Reader::SevenZip } else { Reader::Bsdtar });
             }
-            return self.have_7z.then_some(Reader::SevenZip);
+            return self.has_7z().then_some(Reader::SevenZip);
         }
         if TAR_SUFFIXES.iter().any(|suffix| name.ends_with(*suffix)) {
             return self.have_bsdtar.then_some(Reader::Bsdtar);
@@ -239,7 +252,7 @@ impl Formats {
         if SEVEN_SUFFIXES.iter().any(|suffix| name.ends_with(*suffix)) {
             // libarchive has no squashfs reader, so an AppImage waits for 7z instead of failing in bsdtar.
             let libarchive_reads = self.have_bsdtar && !name.ends_with(SQUASHFS_SUFFIX);
-            return if self.have_7z { Some(Reader::SevenZip) } else { libarchive_reads.then_some(Reader::Bsdtar) };
+            return if self.has_7z() { Some(Reader::SevenZip) } else { libarchive_reads.then_some(Reader::Bsdtar) };
         }
         // An unrecognised name keeps the libarchive attempt; the client only asks about the classes above.
         self.have_bsdtar.then_some(Reader::Bsdtar)
@@ -247,7 +260,7 @@ impl Formats {
 
     // The zip-class bit the client's Extract row reads; see formats_line in archivereq.rs.
     pub fn zip_readable(&self) -> bool {
-        self.have_bsdtar || self.have_7z
+        self.have_bsdtar || self.has_7z()
     }
 
     // A disk image the client lists but never extracts; the extract refusal names this.
@@ -267,7 +280,7 @@ impl Formats {
             return None;
         }
         match self.reader_for(archive)? {
-            Reader::SevenZip => Some(seven_extract_argv(archive, dest)),
+            Reader::SevenZip => self.seven_extract(archive, dest),
             // bsdtar's secure-extraction default is exercised by the native archive tests.
             Reader::Bsdtar => Some(vec![
                 BSDTAR.to_string(),
@@ -283,16 +296,16 @@ impl Formats {
     // Whether 7z can read this archive, which a zip stays readable by beside bsdtar and only 7z can unlock.
     pub fn seven_reads(&self, archive: &Path) -> bool {
         let zip = archive.to_string_lossy().to_lowercase().ends_with(ZIP_SUFFIX);
-        self.have_7z && (zip || self.reader_for(archive) == Some(Reader::SevenZip))
+        self.has_7z() && (zip || self.reader_for(archive) == Some(Reader::SevenZip))
     }
 
     // 7z's own extract argv, which the test stub answers as it does for the plain one.
-    pub(crate) fn seven_extract(&self, archive: &Path, dest: &Path) -> Vec<String> {
+    pub(crate) fn seven_extract(&self, archive: &Path, dest: &Path) -> Option<Vec<String>> {
         #[cfg(test)]
         if let Some(stub) = &self.stub {
-            return stub.extract.clone();
+            return Some(stub.extract.clone());
         }
-        seven_extract_argv(archive, dest)
+        Some(seven_extract_argv(self.seven_zip()?, archive, dest))
     }
 
     // `7z l -slt`, the technical listing whose keys are not localized; None unless 7z reads the archive.
@@ -309,9 +322,10 @@ impl Formats {
                     .unwrap_or_else(|| stub.technical.clone()),
             );
         }
+        let program = self.seven_zip()?;
         self.seven_reads(archive).then(|| {
             vec![
-                SEVENZIP.to_string(),
+                program.to_string(),
                 "l".to_string(),
                 "-slt".to_string(),
                 archive.exact_text().to_string(),
@@ -328,7 +342,7 @@ impl Formats {
         match self.reader_for(archive)? {
             Reader::SevenZip => Some((
                 vec![
-                    SEVENZIP.to_string(),
+                    self.seven_zip()?.to_string(),
                     "l".to_string(),
                     "-ba".to_string(),
                     archive.exact_text().to_string(),
@@ -350,9 +364,9 @@ impl Formats {
 }
 
 // 7z's own extract, which asks its stdin for a password where the archive has one.
-pub(crate) fn seven_extract_argv(archive: &Path, dest: &Path) -> Vec<String> {
+pub(crate) fn seven_extract_argv(program: &str, archive: &Path, dest: &Path) -> Vec<String> {
     vec![
-        SEVENZIP.to_string(),
+        program.to_string(),
         "x".to_string(),
         "-bd".to_string(),
         "-y".to_string(),

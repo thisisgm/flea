@@ -4,10 +4,9 @@ use flea::bytename::ExactText as _;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Component, Path, PathBuf};
 
-// The jail mounts /usr and /etc and links these four names into usr, so a program under any of them is in reach already.
-const JAIL_ROOTS: [&str; 6] = ["/usr", "/etc", "/bin", "/sbin", "/lib", "/lib64"];
-// Only these two are real mounts, so a link that leaves them has to bind its own target.
-const MOUNTED: [&str; 2] = ["/usr", "/etc"];
+// A program under a read-only system mount or a jail symlink is already in reach.
+const JAIL_ROOTS: [&str; 8] = ["/usr", "/etc", "/bin", "/sbin", "/lib", "/lib64", "/nix/store", "/run/current-system"];
+const MOUNTED: [&str; 4] = ["/usr", "/etc", "/nix/store", "/run/current-system"];
 // The jail mounts these itself, and a bind must never shadow them.
 const KERNEL: [&str; 3] = ["/proc", "/dev", "/sys"];
 const ANY_EXECUTE_BIT: u32 = 0o111;
@@ -134,6 +133,14 @@ mod tests {
         assert_eq!(rows(Path::new("/usr/bin/convert"), Path::new("/usr/bin/convert"), &[]), Vec::<String>::new());
         assert_eq!(rows(Path::new("/bin/sh"), Path::new("/usr/bin/bash"), &[]), Vec::<String>::new());
         assert_eq!(binds_for(Path::new("/usr/bin/sh")), Some(Vec::new()));
+    }
+
+    #[test]
+    fn nix_thumbnailers_use_the_existing_mounts() {
+        let target = Path::new("/nix/store/hash-thumbnailer/bin/thumbnailer");
+        for program in [target, Path::new("/run/current-system/sw/bin/thumbnailer")] {
+            assert!(rows(program, target, &[target.to_path_buf()]).is_empty());
+        }
     }
 
     #[test]

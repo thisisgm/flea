@@ -1,4 +1,4 @@
-#!/usr/bin/python3
+#!/usr/bin/env python3
 
 # Flea's answer to org.freedesktop.FileManager1, the interface a desktop's "Show in folder" goes
 # through: Chromium's own is one ShowItems call on this name, and with nothing of Flea's owning it
@@ -15,6 +15,10 @@
 
 import os
 import sys
+
+# Also support the service tests that load the script directly.
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+from flea_helper import resolve_flea_binary
 
 import gi
 
@@ -57,16 +61,7 @@ def say(message):
 
 
 def flea_binary():
-    # FLEA_BIN is the dev seam ui/Backend.qml and tools/flea-portal already read; the dev tree keeps
-    # target/ beside tools/.
-    chosen = os.environ.get("FLEA_BIN", "")
-    if chosen:
-        return chosen
-    here = os.path.dirname(os.path.abspath(__file__))
-    dev = os.path.join(os.path.dirname(here), "target", "release", "flea")
-    if os.access(dev, os.X_OK):
-        return dev
-    return "/usr/bin/flea"
+    return resolve_flea_binary(__file__)
 
 
 # The URIs come from another application, so each one is proved before it becomes a path. Measured

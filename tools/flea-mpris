@@ -1,4 +1,4 @@
-#!/usr/bin/python3
+#!/usr/bin/env python3
 
 # Flea's MPRIS player: the name a desktop's media keys and media widgets find while a preview plays.
 

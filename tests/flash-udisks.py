@@ -205,13 +205,15 @@ with contextlib.redirect_stdout(answer):
 check("eject unmounts the cleartext, locks, then powers off", (answer.getvalue().strip(), calls),
       ('{"ok":true}', [("/dm1", "Unmount"), ("/sda1", "Lock"), ("/drive", "PowerOff")]))
 
-# C-r2 F25: the helper as packaging installs it, alone in its directory, carries no bench seam at all.
+# C-r2 F25: the helper and its installed modules carry no bench seam.
 import shutil
 with tempfile.TemporaryDirectory() as tmp:
     lone_dir = os.path.join(tmp, "lib")
     os.makedirs(lone_dir)
     lone_path = os.path.join(lone_dir, "flea-udisks")
     shutil.copy(loader.path, lone_path)
+    for name in ("flea_udisks_properties.py", "flea_udisks_volume.py"):
+        shutil.copy(os.path.join(os.path.dirname(loader.path), name), lone_dir)
     lone_loader = importlib.machinery.SourceFileLoader("flea_udisks_lone", lone_path)
     lone = importlib.util.module_from_spec(importlib.util.spec_from_loader("flea_udisks_lone", lone_loader))
     lone_loader.exec_module(lone)

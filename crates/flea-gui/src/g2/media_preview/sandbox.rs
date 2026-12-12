@@ -81,7 +81,7 @@ pub fn arguments(
     words
 }
 
-/// The jail every decoder helper shares: no network, no home, no runtime dir, read-only system files.
+/// The jail every decoder helper shares: no network, no home, and read-only system files.
 pub fn jail() -> Vec<String> {
     [
         "--unshare-all",
@@ -117,6 +117,12 @@ pub fn jail() -> Vec<String> {
         "/tmp",
         "--dir",
         "/run",
+        "--ro-bind-try",
+        "/nix/store",
+        "/nix/store",
+        "--ro-bind-try",
+        "/run/current-system",
+        "/run/current-system",
         "--setenv",
         "LC_ALL",
         "C",

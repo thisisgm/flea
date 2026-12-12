@@ -361,18 +361,14 @@ fn the_svg_decoder_runs_only_for_the_time_left_of_the_job() {
     assert!(matches!(make(&f.tables, &member, &temp, Duration::ZERO, plain), Err(Stop::TimedOut)));
 }
 
-// The first of the names on PATH, so a box without the package skips instead of failing.
-fn on_path(name: &str) -> Option<String> {
-    std::env::var("PATH").ok()?.split(':').map(|dir| format!("{}/{}", dir, name)).find(|p| is_runnable(p))
-}
-
 // The tools the test shell-outs to, run for real: an ELF prefix followed by a squashfs, as a type 2 AppImage is.
 #[test]
 fn real_7z_reads_a_real_appimage_with_a_symlink_dir_icon() {
-    let Some(seven) = on_path("7z") else {
+    let Some(seven) = sandbox::programs::seven_zip() else {
         eprintln!("SKIP real_7z_reads_a_real_appimage_with_a_symlink_dir_icon: 7z is not installed");
         return;
     };
+    let seven = seven.exact_text().into_owned();
     let d = TestDir::new("appicon-real");
     let mut image = std::fs::read("/usr/bin/true").unwrap();
     image.extend(fixtures::checked(&d, &seven, true));

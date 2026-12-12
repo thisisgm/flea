@@ -256,7 +256,7 @@ fn seven_failure(root: &TestDir, archive: &Path) -> String {
     let staged = work.dir.join("out");
     std::fs::create_dir(&staged).unwrap();
     let command = Command {
-        inner: crate::backend::archive::seven_extract_argv(archive, &staged),
+        inner: crate::backend::archive::seven_extract_argv("7z", archive, &staged),
         archive,
         secret: None,
         seven: true,

@@ -27,7 +27,7 @@ fn a_password_extract_argv_carries_no_password_flag() {
 #[test]
 fn a_password_compress_argv_keeps_the_bare_prompt_flag() {
     let names = vec!["a.txt".to_string()];
-    let got = compress_argv("7z", Path::new("/w/archive.7z"), Path::new("/src"), &names, false);
+    let got = compress_argv("7z", "7z", Path::new("/w/archive.7z"), Path::new("/src"), &names, false);
     assert!(got.iter().any(|a| a == "-p"), "a compress needs the bare prompt flag: {:?}", got);
     assert!(!got.iter().any(|a| a.starts_with("-p") && a != "-p"), "no value beside it: {:?}", got);
 }
@@ -37,7 +37,7 @@ fn a_password_compress_argv_keeps_the_bare_prompt_flag() {
 fn a_password_compress_takes_names_literally() {
     let names = vec!["report*".to_string()];
     for (format, dest) in [("7z", "/w/archive.7z"), ("zip", "/w/archive.zip")] {
-        let got = compress_argv(format, Path::new(dest), Path::new("/src"), &names, true);
+        let got = compress_argv("7z", format, Path::new(dest), Path::new("/src"), &names, true);
         assert!(got.iter().any(|a| a == "-spd"), "a password {} compress must disable wildcard matching: {:?}", format, got);
     }
 }
@@ -45,9 +45,9 @@ fn a_password_compress_takes_names_literally() {
 #[test]
 fn header_encryption_is_a_flag_of_7z_alone() {
     let names = vec!["a.txt".to_string()];
-    let on = compress_argv("7z", Path::new("/w/archive.7z"), Path::new("/src"), &names, true);
+    let on = compress_argv("7z", "7z", Path::new("/w/archive.7z"), Path::new("/src"), &names, true);
     assert!(on.iter().any(|a| a == "-mhe=on"), "{:?}", on);
-    let off = compress_argv("7z", Path::new("/w/archive.7z"), Path::new("/src"), &names, false);
+    let off = compress_argv("7z", "7z", Path::new("/w/archive.7z"), Path::new("/src"), &names, false);
     assert!(!off.iter().any(|a| a == "-mhe=on"), "{:?}", off);
 }
 
@@ -55,9 +55,9 @@ fn header_encryption_is_a_flag_of_7z_alone() {
 #[test]
 fn a_password_zip_is_written_with_aes_256() {
     let names = vec!["a.txt".to_string()];
-    let zip = compress_argv("zip", Path::new("/w/archive.zip"), Path::new("/src"), &names, true);
+    let zip = compress_argv("7z", "zip", Path::new("/w/archive.zip"), Path::new("/src"), &names, true);
     assert!(zip.iter().any(|a| a == "-mem=AES256"), "a password zip needs AES-256: {:?}", zip);
-    let seven = compress_argv("7z", Path::new("/w/archive.7z"), Path::new("/src"), &names, true);
+    let seven = compress_argv("7z", "7z", Path::new("/w/archive.7z"), Path::new("/src"), &names, true);
     assert!(!seven.iter().any(|a| a == "-mem=AES256"), "7z is AES-256 already: {:?}", seven);
     assert!(zip.iter().any(|a| a == "-snl") && seven.iter().any(|a| a == "-snl"), "links stay links: {:?} {:?}", zip, seven);
 }
@@ -65,7 +65,7 @@ fn a_password_zip_is_written_with_aes_256() {
 // No message builder emits the secret; the markers are fixed codes and the refusal names sizes.
 #[test]
 fn no_message_builder_emits_the_secret() {
-    let argv = compress_argv("7z", Path::new("/w/archive.7z"), Path::new("/src"), &["a.txt".to_string()], true);
+    let argv = compress_argv("7z", "7z", Path::new("/w/archive.7z"), Path::new("/src"), &["a.txt".to_string()], true);
     assert!(!argv.iter().any(|a| a.contains(CANARY)), "the secret rode argv: {:?}", argv);
     let done = crate::backend::archivereq::archivedone_line(7, false, true, WRONG_PASSWORD);
     assert!(!done.contains(CANARY), "the terminal line carried the secret: {}", done);

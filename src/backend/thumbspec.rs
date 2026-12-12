@@ -265,11 +265,6 @@ fn resolve_in(program: &str, path: &str) -> Option<String> {
         .map(|c| c.to_string_lossy().to_string())
 }
 
-// The AppImage route asks only whether a tool runs, under the same search-path rule as every thumbnailer.
-pub(crate) fn is_runnable(program: &str) -> bool {
-    resolve(program).is_some()
-}
-
 #[cfg(test)]
 #[path = "thumbspec_tests.rs"]
 mod tests;

@@ -4,10 +4,8 @@ use crate::g2::device_rail::{process::Job, secret::Secret};
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
-const AUTH_HELPER: &str = "/usr/lib/flea/flea-gio-auth";
-
 fn auth_program_for(exe: Option<&Path>, manual: &OsStr) -> PathBuf {
-    flea::install_paths::helper_program_for(exe, Some(manual), "flea-gio-auth", AUTH_HELPER)
+    flea::install_paths::helper_program_for(exe, Some(manual), "flea-gio-auth")
 }
 
 fn auth_job(program: PathBuf, uri: String) -> Job {
@@ -86,7 +84,10 @@ mod tests {
         assert_eq!(outcome.code, 0);
         assert_eq!(outcome.stdout, "smb://host/");
         std::fs::remove_file(&bundled)?;
-        assert_eq!(resolve(""), Path::new(AUTH_HELPER));
+        assert_eq!(
+            resolve(""),
+            flea::install_paths::helper_program_for(None, None, "flea-gio-auth")
+        );
         Ok(())
     }
 }
