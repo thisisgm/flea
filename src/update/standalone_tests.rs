@@ -111,21 +111,50 @@ fn update_standalone_smoke_failure_leaves_current_and_the_previous_version_intac
 
 #[test]
 fn update_standalone_refuses_incomplete_reused_versions() {
-    let root = TestDir::new("update-reuse");
-    let installed = installed(&root);
-    let bundle = bundle(&root, "good", "0.4.4");
-    installed
-        .apply(bundle.try_clone().unwrap(), "0.4.4", "checksum", || Ok(()))
-        .unwrap();
-    let current = root.join("flea/current");
-    fs::remove_file(&current).unwrap();
-    symlink("versions/0.4.3", &current).unwrap();
-    fs::remove_file(root.join("flea/versions/0.4.4/bin/flea-gui")).unwrap();
-    let error = installed
-        .apply(bundle, "0.4.4", "checksum", || Ok(()))
-        .unwrap_err();
-    assert!(error.to_string().contains("bin/flea-gui"), "{error}");
-    assert_eq!(fs::read_link(current).unwrap(), Path::new("versions/0.4.3"));
+    type Damage = fn(&Path) -> io::Result<()>;
+    let cases: [(&str, &str, Damage); 7] = [
+        ("bin/flea-gui", "could not open", |path| {
+            fs::remove_file(path)
+        }),
+        ("bin/flea-gui", "is empty", |path| fs::write(path, [])),
+        ("bin/flea-gui", "is not executable", |path| {
+            fs::set_permissions(path, fs::Permissions::from_mode(0o644))
+        }),
+        ("lib/flea/flea-portal", "could not open", |path| {
+            fs::remove_file(path)
+        }),
+        (
+            "share/flea/ui/boot/shell.qml",
+            "invalid standalone asset",
+            |path| fs::remove_file(path),
+        ),
+        ("lib/flea", "invalid standalone directory", |path| {
+            fs::rename(path, path.with_file_name("moved"))
+        }),
+        ("share/flea/i18n", "invalid standalone directory", |path| {
+            fs::remove_dir(path)
+        }),
+    ];
+    for (relative, reason, damage) in cases {
+        let root = TestDir::new("update-reuse");
+        let installed = installed(&root);
+        let bundle = bundle(&root, "good", "0.4.4");
+        installed
+            .apply(bundle.try_clone().unwrap(), "0.4.4", "checksum", || Ok(()))
+            .unwrap();
+        let current = root.join("flea/current");
+        fs::remove_file(&current).unwrap();
+        symlink("versions/0.4.3", &current).unwrap();
+        let path = root.join("flea/versions/0.4.4").join(relative);
+        damage(&path).unwrap();
+        let error = installed
+            .apply(bundle, "0.4.4", "checksum", || Ok(()))
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains(reason), "{error}");
+        assert!(error.contains(path.to_str().unwrap()), "{error}");
+        assert_eq!(fs::read_link(current).unwrap(), Path::new("versions/0.4.3"));
+    }
 }
 
 #[test]
@@ -159,6 +188,7 @@ fn update_standalone_rechecks_the_preference_after_smoke_before_activation() {
         fs::read_link(root.join("flea/current")).unwrap(),
         Path::new("versions/0.4.3")
     );
+    assert!(!root.join("flea/versions/0.4.4").exists());
 }
 
 #[test]
@@ -166,7 +196,9 @@ fn update_standalone_detect_rejects_a_flat_launcher() {
     let root = TestDir::new("update-flat");
     let installed = installed(&root);
     let flat = installed.running.join("flea");
-    fs::rename(installed.running.join("bin/flea"), &flat).unwrap();
+    let launcher = installed.running.join("bin/flea");
+    fs::copy(&launcher, &flat).unwrap();
+    assert!(Install::detect(&launcher).is_some());
     assert!(Install::detect(&flat).is_none());
 }
 
@@ -180,7 +212,7 @@ fn update_standalone_reaps_a_hung_launcher_after_oversized_output() {
         &bin.join("flea"),
         format!(
             "#!/bin/sh\nprintf '%s\\n' \"$$\" > \"${{0%/*}}/../pid\"\n\
-             printf '%s' '{}'\nexec sleep 4\n",
+             printf '%s' '{}'\nsleep 4 && : > \"${{0%/*}}/../finished\"\n",
             "x".repeat(SMOKE_OUTPUT_LIMIT as usize + 1)
         )
         .as_bytes(),
@@ -197,6 +229,10 @@ fn update_standalone_reaps_a_hung_launcher_after_oversized_output() {
     assert!(
         !Path::new("/proc").join(pid.to_string()).exists(),
         "staged launcher {pid} survived"
+    );
+    assert!(
+        !root.join("finished").exists(),
+        "launcher finished its sleep"
     );
 }
 

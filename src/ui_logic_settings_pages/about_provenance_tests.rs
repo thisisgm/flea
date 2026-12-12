@@ -100,11 +100,23 @@ fn the_package_names_match_the_updater() {
 fn one_sentence_for_each_existing_provenance_kind() {
     let src = include_str!("../update/mod.rs");
     // Sample input: Kind::PacmanNightly => "pacman_nightly",
-    let words: Vec<&str> = src
+    let mut words: Vec<&str> = src
         .lines()
         .filter(|line| line.contains("Kind::") && line.contains("=> \""))
         .filter_map(|line| line.split('"').nth(1))
         .collect();
+    words.sort_unstable();
+    assert_eq!(
+        words,
+        [
+            "local",
+            "opr",
+            "pacman_nightly",
+            "release",
+            "standalone",
+            "unowned"
+        ]
+    );
     let package_src = include_str!("../update/package.rs");
     let nightly = const_str(package_src, "NIGHTLY_PACKAGE").unwrap();
     assert_eq!(nightly, "flea-nightly");
@@ -120,8 +132,6 @@ fn one_sentence_for_each_existing_provenance_kind() {
             word => word,
         })
         .collect();
-    assert!(words.contains(&"pacman_nightly"));
-    assert!(words.contains(&"standalone"));
     mapped.sort_unstable();
     mapped.dedup();
     let mut keys: Vec<&str> = SOURCES.iter().map(|(word, _)| *word).collect();

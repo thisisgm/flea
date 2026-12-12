@@ -261,9 +261,21 @@ fn from_release(
     let Some(offer) = Version::release(&release.version) else {
         return CheckResult::failed(kind, installed, "the update has an invalid release version");
     };
-    let state = match have {
+    let ordering = if kind == Kind::PacmanNightly && track == Channel::Nightly {
+        let Some(package) = release.package_version else {
+            return CheckResult::failed(
+                kind,
+                installed,
+                "the update has an invalid package version",
+            );
+        };
+        have.map(|have| package.cmp(&have))
+    } else {
+        have.map(|have| offer.release_order(have))
+    };
+    let state = match ordering {
         _ if switch => State::Switch,
-        Some(have) if offer.release_order(have) == Ordering::Greater => State::Available,
+        Some(Ordering::Greater) => State::Available,
         Some(_) => State::Current,
         None => {
             return CheckResult::failed(

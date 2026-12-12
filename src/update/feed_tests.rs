@@ -23,6 +23,21 @@ fn tarball(input: &[u8]) -> Result<Release, &'static str> {
     )
 }
 
+fn declared_package(name: &str) -> Release {
+    let mut input = fixture();
+    input.truncate(input.trim_end_matches('}').len());
+    input.push_str(&format!(
+        r#"}},"pacman-{ARCH}":{{"name":"{name}","sha256":"{PACKAGE_HASH}"}}}}}}"#
+    ));
+    parse(
+        input.as_bytes(),
+        Channel::Nightly,
+        Artifact::Pacman,
+        |_, _| panic!("declared package should not require checksum fallback"),
+    )
+    .unwrap()
+}
+
 #[test]
 fn update_feed_pins_asset_name_and_url_to_the_validated_tag() {
     let release = tarball(fixture().as_bytes()).unwrap();
@@ -111,22 +126,41 @@ fn update_feed_pacman_can_use_exact_release_checksums() {
     .unwrap();
     assert_eq!(release.asset.name, package);
     assert_eq!(release.asset.sha256, PACKAGE_HASH);
+    assert_eq!(
+        release.package_version,
+        Version::package("0.4.4nightly.20261210.142-1")
+    );
     assert_eq!(fallback_calls, 1);
     for revision in [1, 2] {
         let name = format!("flea-nightly-0.4.4nightly.20261210.142-{revision}-{ARCH}.pkg.tar.zst");
-        let declared = input.trim_end_matches('}').to_owned()
-            + &format!(r#"}},"pacman-{ARCH}":{{"name":"{name}","sha256":"{PACKAGE_HASH}"}}}}}}"#);
-        let release = parse(
-            declared.as_bytes(),
-            Channel::Nightly,
-            Artifact::Pacman,
-            |_, _| panic!("declared package should not require checksum fallback"),
-        )
-        .unwrap();
+        let release = declared_package(&name);
         assert_eq!(release.asset.name, name);
         assert_eq!(release.asset.sha256, PACKAGE_HASH);
         assert_eq!(release.asset.url, format!("{RELEASES}/v{VERSION}/{name}"));
     }
     let duplicate = format!("{HASH}  {package}\n{HASH}  {package}\n");
     assert_eq!(checksum(duplicate.as_bytes(), &package), None);
+}
+
+#[test]
+fn update_nightly_package_checks_order_revisions_within_the_same_release() {
+    use super::super::{from_release, Kind, State};
+
+    for (installed, offered, expected) in [
+        (1, 2, State::Available),
+        (2, 2, State::Current),
+        (2, 1, State::Current),
+    ] {
+        let name = format!("flea-nightly-0.4.4nightly.20261210.142-{offered}-{ARCH}.pkg.tar.zst");
+        let have = format!("0.4.4nightly.20261210.142-{installed}");
+        let result = from_release(
+            Kind::PacmanNightly,
+            Some(have),
+            Channel::Nightly,
+            false,
+            declared_package(&name),
+        );
+        assert_eq!(result.state, expected, "revision {installed} to {offered}");
+        assert_eq!(result.latest.as_deref(), Some(VERSION));
+    }
 }

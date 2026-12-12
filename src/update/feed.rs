@@ -19,6 +19,7 @@ const ASSET_DIGEST_ERROR: &str = "invalid release feed field: assets.sha256";
 #[derive(Debug)]
 pub(super) struct Release {
     pub version: String,
+    pub package_version: Option<Version>,
     pub notes: String,
     pub min_state_version: u32,
     pub asset: Asset,
@@ -46,10 +47,7 @@ pub(super) fn latest(track: Channel, artifact: Artifact) -> Result<Release, &'st
     })
 }
 
-// Sample input: {"schema_version":1,"channel":"stable","version":"0.4.4","tag_name":"v0.4.4",
-// "sha":"6aacebf","published_at":"2026-12-10T04:52:10Z","min_state_version":4,
-// "assets":{"linux-x86_64":{"name":"flea-v0.4.4-linux-x86_64.tar.gz",
-// "sha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"}}}
+// Sample input: {"schema_version":1,"channel":"stable","version":"0.4.4","tag_name":"v0.4.4","sha":"6aacebf","published_at":"2026-12-10T04:52:10Z","min_state_version":4,"assets":{"linux-x86_64":{"name":"flea-v0.4.4-linux-x86_64.tar.gz","sha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"}}}
 fn parse(
     data: &[u8],
     track: Channel,
@@ -96,7 +94,7 @@ fn parse(
         .get("assets")
         .filter(|assets| assets.as_object().is_some())
         .ok_or("invalid release feed field: assets")?;
-    let (name, sha256) = match artifact {
+    let (name, sha256, package_version) = match artifact {
         Artifact::Tarball => {
             let name = format!("flea-{tag}-linux-{ARCH}.tar.gz");
             let asset = assets
@@ -108,10 +106,12 @@ fn parse(
             (
                 name,
                 field(asset, "sha256").ok_or(ASSET_DIGEST_ERROR)?.to_owned(),
+                None,
             )
         }
         Artifact::Pacman if track == Channel::Nightly => {
-            package_asset(assets, version, &tag, package_checksum)?
+            let (name, sha256, version) = package_asset(assets, version, &tag, package_checksum)?;
+            (name, sha256, Some(version))
         }
         Artifact::Pacman => return Err("the release feed does not offer a Stable pacman asset"),
     };
@@ -120,6 +120,7 @@ fn parse(
     }
     Ok(Release {
         version: version.to_owned(),
+        package_version,
         notes: notes.to_owned(),
         min_state_version,
         asset: Asset {
@@ -130,12 +131,13 @@ fn parse(
     })
 }
 
+// Sample input: "flea-nightly-0.4.4nightly.20261210.142-2-x86_64.pkg.tar.zst"
 fn package_asset(
     assets: &Json,
     version: &str,
     tag: &str,
     package_checksum: impl FnOnce(&str, &str) -> Result<String, &'static str>,
-) -> Result<(String, String), &'static str> {
+) -> Result<(String, String, Version), &'static str> {
     let pkgver = version.replace("-nightly.", "nightly.");
     let prefix = format!("flea-nightly-{pkgver}-");
     let suffix = format!("-{ARCH}.pkg.tar.zst");
@@ -145,19 +147,22 @@ fn package_asset(
         .flatten()
         .filter_map(|(_, asset)| {
             let name = field(asset, "name")?;
-            let version = name.strip_prefix("flea-nightly-")?.strip_suffix(&suffix)?;
-            (name.starts_with(&prefix) && Version::package(version).is_some())
-                .then_some((name, asset))
+            let package = name.strip_prefix("flea-nightly-")?.strip_suffix(&suffix)?;
+            let version = Version::package(package)?;
+            name.starts_with(&prefix).then_some((name, asset, version))
         });
     match (matches.next(), matches.next()) {
-        (Some((name, asset)), None) => Ok((
+        (Some((name, asset, version)), None) => Ok((
             name.to_owned(),
             field(asset, "sha256").ok_or(ASSET_DIGEST_ERROR)?.to_owned(),
+            version,
         )),
         (None, None) => {
             let name = format!("{prefix}{LEGACY_PKGREL}{suffix}");
+            let version =
+                Version::package(&format!("{pkgver}-{LEGACY_PKGREL}")).ok_or(ASSET_NAME_ERROR)?;
             let digest = package_checksum(tag, &name)?;
-            Ok((name, digest))
+            Ok((name, digest, version))
         }
         _ => Err(ASSET_NAME_ERROR),
     }

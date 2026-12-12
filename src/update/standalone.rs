@@ -143,12 +143,12 @@ impl Install {
         };
         validate(candidate)?;
         smoke(candidate, version)?;
-        if candidate == &staged {
-            fs::rename(&staged, &target)?;
-        }
         let link = stage.path().join("current");
         symlink(Path::new("versions").join(version), &link)?;
         recheck_channel().map_err(io::Error::other)?;
+        if candidate == &staged {
+            fs::rename(&staged, &target)?;
+        }
         fs::rename(&link, self.root.join("current"))
     }
 
@@ -189,11 +189,16 @@ fn validate(version: &Path) -> io::Result<()> {
         version.join("share"),
         share.clone(),
         share.join("ui/boot"),
-    ] {
-        owned_dir(&dir, 0o022)?;
-    }
-    for dir in ASSET_DIRS {
-        owned_dir(&share.join(dir), 0o022)?;
+    ]
+    .into_iter()
+    .chain(ASSET_DIRS.map(|dir| share.join(dir)))
+    {
+        owned_dir(&dir, 0o022).map_err(|err| {
+            io::Error::other(format!(
+                "invalid standalone directory {}: {err}",
+                dir.display()
+            ))
+        })?;
     }
     for file in ASSET_FILES {
         let path = share.join(file);
@@ -216,6 +221,9 @@ fn validate(version: &Path) -> io::Result<()> {
 fn executable(path: &Path) -> io::Result<()> {
     let result = transport::open_regular(path).and_then(|file| file.metadata());
     match result {
+        Ok(meta) if meta.len() == 0 => {
+            Err(io::Error::other(format!("{} is empty", path.display())))
+        }
         Ok(meta) if meta.permissions().mode() & 0o100 != 0 => Ok(()),
         Ok(_) => Err(io::Error::other(format!(
             "{} is not executable",

@@ -253,14 +253,15 @@ check "the saved channel for the override test is Stable" "stable (user)|0" "$ou
 out=$("${cli_env[@]}" "$BIN" --update check --channel nightly --json); rc=$?
 check "an unowned check with JSON and a channel override exits 3" "3" "$rc"
 # Sample input: {"state":"unchecked","kind":"unowned","installed":null,"latest":null,"channel":"nightly","build_channel":"stable","downgrade_warning":false,"notes":null,"error":null}.
-check "JSON matches all nine contract fields" "match" "$(PYTHONDONTWRITEBYTECODE=1 python3 -B -c '
+PYTHONDONTWRITEBYTECODE=1 python3 -B -c '
 import json, sys
 doc = json.load(sys.stdin)
 expected = dict(state="unchecked", kind="unowned", installed=None, latest=None,
                 channel="nightly", build_channel="stable", downgrade_warning=False,
                 notes=None, error=None)
-print("match" if doc == expected and type(doc["downgrade_warning"]) is bool else doc)
-' <<< "$out")"
+sys.exit(0 if isinstance(doc, dict) and doc == expected and type(doc["downgrade_warning"]) is bool else 1)
+' <<< "$out"
+check "JSON matches all nine contract fields" "0" "$?"
 check "the override did not mutate the saved choice" "stable (user)" "$("${cli_env[@]}" "$BIN" --channel)"
 check "the unowned check asked no network" "0|0" "$(called checkupdates)|$(called curl)"
 
@@ -273,14 +274,20 @@ check "corrupt state stops automatic channel selection" "failed opr 0.3.2-1 -|2"
 check "automatic check identifies the failed preference read" "flea: could not read the update channel preference in ui.json" "$(cat "$D/stderr")"
 check "failed preference read asks no update source" "0|0" "$(called checkupdates)|$(called curl)"
 out=$("${cli_env[@]}" "$BIN" --update check --json 2>"$D/stderr"); rc=$?
+# Sample input: {"state":"failed","channel":null,"error":"could not read the update channel preference in ui.json"}.
 check "JSON fails without an inferred channel and preserves the error" "2|match" "$rc|$(PYTHONDONTWRITEBYTECODE=1 python3 -B -c '
 import json, sys
 doc = json.load(sys.stdin)
 if doc["channel"] is None and doc["error"] == "could not read the update channel preference in ui.json":
     print("match")
 ' <<< "$out")"
+stub "$presenter" 'exit 91'
+stub pkexec 'exit 91'
+: > "$calls"
 "${cli_env[@]}" "${opr[@]}" "$BIN" --update 2>"$D/stderr"; rc=$?
-check "corrupt state also blocks apply" "2|0" "$rc|$(called pkexec)"
+check "corrupt state also blocks apply" "2" "$rc"
+check "apply identifies the failed preference read" "flea: could not read the update channel preference in ui.json" "$(cat "$D/stderr")"
+check "failed preference read starts no presenter or pkexec" "0|0" "$(called "$presenter")|$(called pkexec)"
 out=$("${cli_env[@]}" "$BIN" --update check --channel stable); rc=$?
 check "explicit checks still work with corrupt state" "unchecked unowned - -|3" "$out|$rc"
 mv "$D/saved-ui.json" "$state"

@@ -257,6 +257,10 @@ mod tests {
         assert_eq!(request("exit 7"), Err(FETCH_FAILED));
         assert_eq!(request("exit 0"), Err(INVALID_HTTP));
         assert_eq!(
+            request("printf 'HTTP/2 200\\r\\nContent-Length: 3\\r\\n\\r\\nabc'; exit 7"),
+            Err(FETCH_FAILED)
+        );
+        assert_eq!(
             request("printf 'HTTP/2 200\\r\\nContent-Length: 4\\r\\n\\r\\nabcd'; exit 7"),
             Err("the release asset is empty or exceeds its size limit")
         );

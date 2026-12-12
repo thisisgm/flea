@@ -92,6 +92,7 @@ mod tests {
             let backup = save_at(&path, target).unwrap().unwrap();
             assert_ne!(backup, path);
             assert_eq!(fs::read_to_string(&backup).unwrap(), contents);
+            assert_eq!(fs::read_to_string(&path).unwrap(), contents);
             fs::write(&path, "changed").unwrap();
             assert_eq!(fs::read_to_string(&backup).unwrap(), contents);
             fs::write(&path, contents).unwrap();
