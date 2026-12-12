@@ -1,4 +1,4 @@
-//! Quick Look's 27 px bar and Compare's 26 px refusal bar: the kind mark, the name, its tail and the chrome controls.
+//! Quick Look and Compare bars with the kind mark, name, tail and chrome controls.
 use super::{
     doc::Chrome,
     glyph::Glyph,
@@ -110,7 +110,7 @@ pub(super) fn name_parts(
     parts
 }
 
-/// The 27 px bar: 14 px padding, 9 px gaps, a 12 px caption, the hairline under it; filled where the pane under it is bare.
+/// The bar includes its bottom hairline and fills the ground above a bare pane.
 pub fn bar(
     glyph: Glyph,
     name: Name,
@@ -150,20 +150,13 @@ pub fn bar(
     }
     for (index, control) in controls.iter().enumerate() {
         let hit = control.enabled.then_some(Hit::Control(index));
-        group = group.child(slot(control.glyph, hit, look::SLOT_H, look, state, cx));
+        group = group.child(slot(control.glyph, hit, look, state, cx));
     }
-    group = group.child(slot(
-        Glyph::Close,
-        Some(Hit::Close),
-        look::SLOT_H,
-        look,
-        state,
-        cx,
-    ));
+    group = group.child(slot(Glyph::Close, Some(Hit::Close), look, state, cx));
     row.child(group).into_any_element()
 }
 
-/// Compare's refusal bar: 26 px tall, 13 px padding, the title 9 px after the mark, and a 24 by 25 close slot.
+/// Compare's refusal bar keeps its narrower side padding.
 pub fn refusal_bar(
     glyph: Glyph,
     title: &str,
@@ -175,7 +168,7 @@ pub fn refusal_bar(
     div()
         .id(("pv1-bar", state.chrome_generation as usize))
         .debug_selector(|| "pv1-bar".into())
-        .h(px(look::REFUSAL_BAR))
+        .h(px(look::BAR))
         .flex_none()
         .flex()
         .items_center()
@@ -193,14 +186,7 @@ pub fn refusal_bar(
                 .child(SharedString::from(title.to_owned())),
         )
         .child(div().flex_1())
-        .child(slot(
-            Glyph::Close,
-            Some(Hit::Close),
-            look::REFUSAL_SLOT_H,
-            look,
-            state,
-            cx,
-        ))
+        .child(slot(Glyph::Close, Some(Hit::Close), look, state, cx))
         .into_any_element()
 }
 
@@ -233,20 +219,18 @@ pub(super) fn click(
 fn slot(
     glyph: Glyph,
     hit: Option<Hit>,
-    height: f32,
     look: &Look,
     state: &QuickLook,
     cx: &mut Context<QuickLook>,
 ) -> AnyElement {
     let ring = hit.is_some() && state.focused == hit;
-    ring_slot((glyph, None), hit, height, ring, look, state, cx)
+    ring_slot((glyph, None), hit, ring, look, state, cx)
 }
 
 /// A chrome slot whose focus ring the caller decides, for a strip whose view keeps its own focus.
 pub(super) fn ring_slot(
     (glyph, document): (Glyph, Option<(&str, &Chrome)>),
     hit: Option<Hit>,
-    height: f32,
     ring: bool,
     look: &Look,
     state: &QuickLook,
@@ -276,7 +260,7 @@ pub(super) fn ring_slot(
         .debug_selector(move || selector.clone())
         .relative()
         .w(px(look::SLOT_W))
-        .h(px(height))
+        .h(px(look::SLOT_H))
         .flex_none()
         .flex()
         .items_center()
@@ -296,7 +280,7 @@ pub(super) fn ring_slot(
                         .debug_selector(|| "pv1-ring".into())
                         .absolute()
                         .left(px((look::SLOT_W - look::RING) / 2.))
-                        .top(px(((height - look::RING) / 2.).ceil()))
+                        .top(px(((look::SLOT_H - look::RING) / 2.).ceil()))
                         .size(px(look::RING))
                         .border_1()
                         .border_color(look.foreground)
@@ -304,7 +288,6 @@ pub(super) fn ring_slot(
                 );
             }
             slot = slot
-                .cursor_pointer()
                 .child(mark(glyph, size, look.foreground))
                 .on_mouse_down(MouseButton::Left, cx.listener(press(hit)))
                 .on_click(cx.listener(click(hit)));
@@ -336,7 +319,6 @@ fn word(text: &str, look: &Look, state: &QuickLook, cx: &mut Context<QuickLook>)
         .whitespace_nowrap()
         .text_size(px(look::CAPTION))
         .text_color(look.foreground)
-        .cursor_pointer()
         .on_hover(move |hovered, _, _| observed.borrow_mut().copy_hovered = *hovered)
         .child(SharedString::from(text.to_owned()))
         .child(super::observations::bounds(

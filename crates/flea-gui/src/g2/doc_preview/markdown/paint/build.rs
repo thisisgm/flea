@@ -161,6 +161,7 @@ impl Build<'_> {
                         if let Some(url) = &look.link {
                             self.hits.push(Hit::Link {
                                 rect: (x, top, *width, line.height),
+                                clip: self.selection.clip,
                                 url: url.clone(),
                             });
                         }
@@ -210,6 +211,7 @@ impl Build<'_> {
         if let Some(url) = link {
             self.hits.push(Hit::Link {
                 rect,
+                clip: self.selection.clip,
                 url: url.to_string(),
             });
         }

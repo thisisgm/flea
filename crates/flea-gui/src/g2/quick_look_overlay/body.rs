@@ -242,7 +242,7 @@ pub fn fit_painted_path(room_w: f64, room_h: f64, w: f64, h: f64, path: &Path) -
     fit_painted(room_w, room_h, w, h, vector)
 }
 
-/// A painted aspect fit, whole pixels toward the origin; ql-symlink 800x600 lands 729x547 at 86,0, a column RAW 256x171 at 9,0.
+/// A painted aspect fit in whole pixels toward the origin. An 800x600 link fits a 902x544 pane at 725x544.
 pub fn fit_painted(room_w: f64, room_h: f64, w: f64, h: f64, vector: bool) -> Option<Fit> {
     let (fw, fh) = scale(room_w, room_h, w, h, vector)?;
     let (w, h) = (fw.floor(), fh.floor());

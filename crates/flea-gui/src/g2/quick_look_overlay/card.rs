@@ -317,17 +317,11 @@ impl QuickLook {
                     .into_any_element()];
                 if let Some(view) = self.scroll.view {
                     let (y, x) = (self.scroll.y, self.scroll.x);
-                    let (first, last) = scroll::rows_in_view(
-                        y,
-                        f64::from(look::DIFF_MARGIN),
-                        f64::from(look::DIFF_LINE),
-                        f64::from(f32::from(view.bounds.size.height)),
-                        rows.len(),
-                    );
+                    let visible = view.diff_rows(y, rows.len());
                     let width = view
                         .content_w
                         .max(f64::from(f32::from(view.bounds.size.width)));
-                    let lines = (first..last).map(|i| diff_row(i, &rows[i], look, (x, y), width));
+                    let lines = visible.map(|i| diff_row(i, &rows[i], look, (x, y), width));
                     let pane = pane(look::DIFF_VIEW_TOP, 0., 0.)
                         .children(lines)
                         .children(self.scroll.bars(look));
@@ -349,7 +343,7 @@ impl QuickLook {
                     sentence,
                     look.meta,
                     None,
-                    look::REFUSAL_BAR + 1.,
+                    look::BAR,
                 ),
             ],
         };

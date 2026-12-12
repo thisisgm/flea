@@ -163,7 +163,8 @@ impl Look {
             doc_preview::Metrics {
                 gap: card::GAP,
                 margin: 2. * card::PAD,
-                row_height: card::BAR,
+                // A wheel line is independent of the overlay toolbar.
+                row_height: 27.,
             },
         )
     }

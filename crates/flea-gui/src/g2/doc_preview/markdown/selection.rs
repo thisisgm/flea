@@ -167,6 +167,10 @@ impl MarkdownView {
         if self.selection.dragging() {
             self.selection_chunks(true);
             self.selection.release(cx);
+            // Restore link cursors suppressed during text selection, even on release outside.
+            if !self.hits.is_empty() {
+                cx.notify();
+            }
         }
         self.selection.range().is_none()
     }

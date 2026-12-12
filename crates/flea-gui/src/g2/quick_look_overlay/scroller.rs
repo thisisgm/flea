@@ -100,8 +100,6 @@ pub struct Scroll {
     /// A zoom step's centre as fractions of the content, applied to the next frame's viewport.
     pub anchor: Option<(f64, f64)>,
     pub view: Option<View>,
-    /// The diff's longest line in px, measured once per subject.
-    pub widest: Option<f64>,
 }
 
 fn index(axis: Axis) -> usize {

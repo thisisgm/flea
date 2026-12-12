@@ -67,7 +67,6 @@ pub fn open_with(
         .flex()
         .items_center()
         .justify_center()
-        .cursor_pointer()
         .child(frame)
         .child(super::card::text(&label, look::BODY, look.foreground))
         .on_hover(cx.listener(|ql, hovered: &bool, _, cx| {

@@ -79,10 +79,10 @@ fn image(cx: &mut TestAppContext, linked: bool) {
         let bar = cx.debug_bounds("pv1-bar").expect("the link bar draws");
         assert!(cx.debug_bounds("pv1-bar-mark:flea-mark:symlink").is_some());
         assert_eq!(bar.origin.y, card.origin.y);
-        assert_eq!(bar.size.height, px(27.));
+        assert_eq!(bar.size.height, px(30.));
         assert_eq!(picture.origin.y, bar.origin.y + bar.size.height);
         assert_eq!(picture.size.height, card.size.height - bar.size.height);
-        assert_eq!(picture.size.width, px(729.));
+        assert_eq!(picture.size.width, px(725.));
         assert!(shell.read_with(cx, |shell, cx| {
             shell
                 .quick_look

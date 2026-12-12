@@ -94,39 +94,39 @@ fn the_board_state_lays_out_as_flash_png() {
     );
     live.radius = 8.;
     let (_cx, mut visual, _) = drawn(live);
-    // The pane's own strip: 27 tall, Back then an unavailable Up.
+    // The pane's own strip: 30 tall, Back then an unavailable Up.
     assert_eq!(
         rect(at(&mut visual, "op2-flash-strip")),
-        (0., 0., 908., 27.)
+        (0., 0., 908., 30.)
     );
     assert_eq!(rect(at(&mut visual, "op2-flash-back")).0, 14.);
     assert_eq!(rect(at(&mut visual, "op2-flash-up")).0, 47.);
     // Section titles sit at the 14 inset, 30 tall, at the board's tops under the strip.
     for (index, top) in [(0, 9.), (1, 84.), (2, 221.)] {
         let title = rect(at(&mut visual, &format!("op2-flash-title-{index}")));
-        assert_eq!((title.1 - 27., title.3), (top, 30.), "title {index}");
+        assert_eq!((title.1 - 30., title.3), (top, 30.), "title {index}");
     }
     assert_eq!(
         rect(at(&mut visual, SEL_IMAGE_ROW)),
-        (0., 27. + 42., 908., 31.)
+        (0., 30. + 42., 908., 31.)
     );
     assert_eq!(
         rect(at(&mut visual, "op2-flash-drive-0")),
-        (0., 27. + 117., 908., 31.)
+        (0., 30. + 117., 908., 31.)
     );
     assert_eq!(
         rect(at(&mut visual, "op2-flash-drive-1")),
-        (0., 27. + 148., 908., 31.)
+        (0., 30. + 148., 908., 31.)
     );
     // The refusal line under the too-small drive: 9 above, a 15 line, 7 below.
     assert_eq!(
         rect(at(&mut visual, "op2-flash-drive-hint-1")),
-        (0., 27. + 179., 908., 31.)
+        (0., 30. + 179., 908., 31.)
     );
     // The 37 step row centres the warning and the button on the board's 272.5.
     assert_eq!(
         rect(at(&mut visual, "op2-flash-step")),
-        (0., 27. + 254., 908., 37.)
+        (0., 30. + 254., 908., 37.)
     );
     let button = rect(at(&mut visual, "op2-flash-action"));
     assert_eq!(
@@ -134,11 +134,11 @@ fn the_board_state_lays_out_as_flash_png() {
         908. - 14.,
         "the button ends at the inset"
     );
-    assert_eq!(button.1 + button.3 / 2., 27. + 272.5);
+    assert_eq!(button.1 + button.3 / 2., 30. + 272.5);
     // The cursor rung's edge stands flush on the pane's left, 2 wide, over the chosen drive.
     assert_eq!(
         rect(at(&mut visual, SEL_CURSOR_EDGE)),
-        (0., 27. + 117., 2., 31.)
+        (0., 30. + 117., 2., 31.)
     );
 }
 
@@ -151,10 +151,10 @@ fn no_drive_plugged_in_draws_the_empty_row_and_a_greyed_step() {
     let (_cx, mut visual, _) = drawn(live);
     assert_eq!(
         rect(at(&mut visual, SEL_EMPTY_MARK)),
-        (0., 27. + 117., 908., 31.)
+        (0., 30. + 117., 908., 31.)
     );
     let flash = rect(at(&mut visual, "op2-flash-title-2"));
-    assert_eq!(flash.1 - 27., 117. + 31. + 11.);
+    assert_eq!(flash.1 - 30., 117. + 31. + 11.);
     assert!(
         visual.debug_bounds("op2-flash-action").is_some(),
         "the greyed Flash stays drawn"
@@ -170,10 +170,10 @@ fn a_file_that_is_not_a_disk_image_says_so_under_its_row() {
     let (_cx, mut visual, _) = drawn(live);
     assert_eq!(
         rect(at(&mut visual, SEL_IMAGE_HINT)),
-        (0., 27. + 73., 908., 31.)
+        (0., 30. + 73., 908., 31.)
     );
     let drives = rect(at(&mut visual, "op2-flash-title-1"));
-    assert_eq!(drives.1 - 27., 73. + 31. + 11.);
+    assert_eq!(drives.1 - 30., 73. + 31. + 11.);
 }
 
 #[test]
@@ -203,7 +203,7 @@ fn the_keyboard_cursor_draws_its_flush_edge_on_each_stop() {
     let (mut cx, mut visual, window) = drawn(live);
     assert_eq!(
         rect(at(&mut visual, SEL_CURSOR_EDGE)),
-        (0., 27. + 42., 2., 31.)
+        (0., 30. + 42., 2., 31.)
     );
     window
         .update(&mut cx, |live, _, cx| {

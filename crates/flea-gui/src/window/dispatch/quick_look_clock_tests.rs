@@ -172,3 +172,89 @@ fn ey435_quick_look_media_loaded_and_seek_keys_move_the_position(cx: &mut TestAp
     assert_eq!(read(&shell, cx, "previewMediaLoaded", &[]), "false");
     close(&shell, cx);
 }
+
+#[gpui::test]
+fn quick_look_tab_reveals_volume_and_arrows_adjust_only_while_focused(cx: &mut TestAppContext) {
+    use super::preview_tests::body;
+    use crate::g2::{
+        media_preview::sound::MediaSound,
+        quick_look_overlay::{doc::View, Body},
+    };
+    use std::{cell::RefCell, rc::Rc, time::Duration};
+
+    let (shell, cx, _requests, script) = mounted(cx);
+    let saved = Rc::new(RefCell::new(Vec::new()));
+    let record = saved.clone();
+    cx.update(|_, cx| {
+        MediaSound::install(
+            95,
+            Some(Rc::new(move |level, _| record.borrow_mut().push(level))),
+            cx,
+        );
+    });
+    open_kind(&shell, cx, "clip.mp4");
+    for event in [
+        Event::Loaded {
+            video: true,
+            duration_ms: 20_000,
+        },
+        Event::Playing,
+        Event::Position(1_000),
+    ] {
+        assert!(script.feeds.borrow()[0].event(event));
+    }
+    draw(cx);
+    let visible = |cx: &mut gpui::VisualTestContext| {
+        read(&shell, cx, "previewStrip", &[]).starts_with(r#"{"visible":true,"#)
+    };
+    cx.executor().advance_clock(Duration::from_secs(5));
+    draw(cx);
+    assert!(!visible(cx));
+    cx.simulate_keystrokes("tab");
+    draw(cx);
+    assert!(visible(cx));
+    cx.executor().advance_clock(Duration::from_secs(5));
+    draw(cx);
+    assert!(visible(cx), "focus keeps a playing video's strip visible");
+    cx.simulate_keystrokes("right up down left");
+    draw(cx);
+    assert_eq!(read(&shell, cx, "previewPosition", &[]), "1000");
+    assert_eq!(&*saved.borrow(), &[100, 95, 90]);
+    let Some(Body::Doc(doc)) = body(&shell, cx) else {
+        panic!("video")
+    };
+    let View::Media(media) = doc.view else {
+        panic!("media player")
+    };
+    let adjust = media
+        .caches
+        .strip
+        .borrow()
+        .volume
+        .as_ref()
+        .unwrap()
+        .adjust
+        .clone();
+    cx.update(|_, cx| adjust(5, cx));
+    draw(cx);
+    assert_eq!(cx.read(|cx| MediaSound::get(cx).volume()), 95);
+    cx.simulate_keystrokes("shift-tab right");
+    draw(cx);
+    assert_eq!(read(&shell, cx, "previewPosition", &[]), "6000");
+    cx.executor().advance_clock(Duration::from_secs(5));
+    draw(cx);
+    assert!(!visible(cx));
+    cx.update(|_, cx| adjust(-5, cx));
+    cx.simulate_keystrokes("shift-tab");
+    draw(cx);
+    assert!(visible(cx));
+    cx.simulate_keystrokes("escape");
+    draw(cx);
+    cx.update(|_, cx| adjust(-5, cx));
+    assert_eq!(
+        &*saved.borrow(),
+        &[100, 95, 90, 95],
+        "hidden and closed controls retire"
+    );
+    close(&shell, cx);
+}

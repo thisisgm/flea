@@ -1,4 +1,4 @@
-//! A mounted view's 27 px bar: the row's mark, the name and its tail, the pager and its counter, the view words, the tools and close.
+//! A mounted view's bar with its mark, name, tail, pager, counter, view words, tools and close.
 use super::{
     bar::{accessible_control, bar_mark, click, name_parts, press, ring_slot, Name},
     doc::{Chrome, StripItem},
@@ -30,7 +30,6 @@ fn strip_slot(
         .child(ring_slot(
             (item.glyph, Some((&item.label, chrome))),
             hit,
-            look::SLOT_H,
             ring,
             look,
             state,
@@ -71,7 +70,6 @@ fn word(
         .whitespace_nowrap()
         .text_size(px(look::CAPTION))
         .text_color(if on { look.foreground } else { look.muted })
-        .cursor_pointer()
         .child(SharedString::from(text.to_owned()))
         .on_mouse_down(MouseButton::Left, cx.listener(press(hit)))
         .on_click(cx.listener(click(hit)));
@@ -184,7 +182,6 @@ pub fn bar(
         group = group.child(ring_slot(
             (Glyph::Close, None),
             Some(Hit::Close),
-            look::SLOT_H,
             ring,
             look,
             state,

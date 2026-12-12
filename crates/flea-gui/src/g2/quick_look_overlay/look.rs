@@ -108,35 +108,32 @@ pub const DISABLED: f32 = 0.55;
 /// Buttons.js PRESS_SCALE.
 pub const PRESS_SCALE: f32 = 0.96;
 
-/// Quick Look's bar: 27 px, 14 px padding, 9 px gaps, 14 px between view words, 12 px caption, 16 px marks.
-pub const BAR: f32 = 27.;
+/// Quick Look uses the shared bar height at its fixed 14 px body size.
+pub const BAR: f32 = crate::list::Metrics::BAR_HEIGHT;
 pub const PAD: f32 = 14.;
 pub const GAP: f32 = 9.;
 pub const WORD_GAP: f32 = 14.;
 pub const CAPTION: f32 = 12.;
 pub const BODY: f32 = 14.;
 pub const CHROME_MARK: f32 = 16.;
-/// A chrome control's slot, and the focus ring inside it.
+/// A chrome control fills the bar above its one-pixel divider.
 pub const SLOT_W: f32 = 24.;
-pub const SLOT_H: f32 = 26.;
+pub const SLOT_H: f32 = BAR - 1.;
 pub const RING: f32 = 20.;
-/// Compare's refusal bar is a pixel shorter, with 13 px padding and a 24 by 25 close slot.
-pub const REFUSAL_BAR: f32 = 26.;
 pub const REFUSAL_PAD: f32 = 13.;
-pub const REFUSAL_SLOT_H: f32 = 25.;
 /// The can't-show recipe: a 40 px mark, the 14 px sentence, 9 px between parts.
 pub const MARK: f32 = 40.;
 /// A framed button: 30 px tall, 9 px padding.
 pub const BUTTON_H: f32 = 30.;
-/// Text lines: 20 px rows from 41 px down, 31 px in and 20 px clear of the right edge.
-pub const TEXT_TOP: f32 = 41.;
+/// Text starts one inset below the bar.
+pub const TEXT_TOP: f32 = BAR + PAD;
 pub const TEXT_LINE: f32 = 20.;
 pub const TEXT_LEFT: f32 = 31.;
 pub const TEXT_RIGHT: f32 = 20.;
-/// The text viewport (PreviewText's CodeLines): from 41 px down to 14 px over the bottom, 14 px in at each side.
+/// The text viewport ends 14 px above the bottom.
 pub const TEXT_VIEW_BOTTOM: f32 = 14.;
-/// Compare rows: a viewport under the 26 px bar with 12 px margins, 22 px rows, two 33 px number columns, the marker and the text.
-pub const DIFF_VIEW_TOP: f32 = 26.;
+/// Compare's bar starts one pixel above the inner frame that contains the viewport.
+pub const DIFF_VIEW_TOP: f32 = BAR - 1.;
 pub const DIFF_MARGIN: f32 = 12.;
 /// CompareView's contentPadding after the longest line.
 pub const DIFF_END_PAD: f32 = 16.;
