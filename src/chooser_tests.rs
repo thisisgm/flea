@@ -23,7 +23,7 @@ fn off_restores_folio_in_the_desktop_file_and_removes_the_old_flea_file() {
     let desktop = dir.file("hyprland-portals.conf", FOLIO_OMARCHY);
     let old_flea = "[preferred]\norg.freedesktop.impl.portal.FileChooser=flea;gtk\n";
     let plain = dir.file("portals.conf", old_flea);
-    claim_chooser((desktop.clone(), true)).expect("claim effective desktop file");
+    claim_chooser((desktop.clone(), true, None), PREFERRED).expect("claim effective desktop file");
     assert_eq!(
         fs::read_to_string(&desktop).expect("read claimed route"),
         CLAIMED_FOLIO
@@ -118,15 +118,26 @@ fn a_terminal_run_restarts_the_portal_and_a_piped_one_leaves_it_to_its_caller() 
     let calls = std::cell::Cell::new(0);
     let restart = |ok: bool| {
         let calls = &calls;
-        move || {
+        move |_: &Path| {
             calls.set(calls.get() + 1);
             ok
         }
     };
-    assert_eq!(follow_line(false, restart(true)), AT_STARTUP, "a piped run is told how to restart");
+    let systemctl = Some(Path::new("/fixture/systemctl"));
+    assert_eq!(follow_line(true, None, restart(true)), SESSION_RESTART);
+    assert_eq!(follow_line(false, None, restart(true)), SESSION_RESTART);
+    assert_eq!(
+        follow_line(false, systemctl, restart(true)),
+        AT_STARTUP,
+        "a piped run is told how to restart"
+    );
     assert_eq!(calls.get(), 0, "a piped run never restarts the portal");
-    assert_eq!(follow_line(true, restart(true)), RESTARTED);
-    assert_eq!(follow_line(true, restart(false)), AT_STARTUP, "a refused restart falls back to the command");
+    assert_eq!(follow_line(true, systemctl, restart(true)), RESTARTED);
+    assert_eq!(
+        follow_line(true, systemctl, restart(false)),
+        AT_STARTUP,
+        "a refused restart falls back to the command"
+    );
     assert_eq!(calls.get(), 2, "a terminal run restarts exactly once");
 }
 
@@ -171,7 +182,10 @@ fn a_portal_file_that_cannot_be_read_says_why_in_words() {
     // A folder where the file belongs: reading it is refused with a reason a person can act on.
     let folder = dir.dir("portals.conf");
     let expected = format!("{} could not be read: item is a folder", folder.display());
-    assert_eq!(claim_chooser((folder.clone(), false)).unwrap_err(), expected);
+    assert_eq!(
+        claim_chooser((folder.clone(), false, None), PREFERRED).unwrap_err(),
+        expected
+    );
     assert_eq!(release_file(&folder, true).unwrap_err(), expected);
 }
 
@@ -187,4 +201,73 @@ fn an_unknown_desktop_asks_for_the_command_the_user_ran() {
     let claims = include_str!("claims.rs");
     assert_eq!(claims.matches("chooser::claim(\"flea --picker\")").count(), 1, "the picker route names itself");
     assert_eq!(claims.matches("chooser::claim(\"flea --default\")").count(), 1, "the default route names itself");
+}
+
+#[test]
+fn desktop_fallbacks_change_only_the_chooser_and_survive_a_reclaim() {
+    for (desktop, chain) in [
+        ("KDE", "flea;kde;gtk"),
+        ("ubuntu:GNOME", "flea;gnome;gtk"),
+        ("GNOME-Classic:gnome", "flea;gnome;gtk"),
+        ("Hyprland", "flea;gtk"),
+        ("sway", "flea;gtk"),
+        ("", "flea;gtk"),
+    ] {
+        assert_eq!(preferred_for(desktop), chain);
+        let dir = TestDir::new("chooser-desktop-route");
+        let path = dir.path().join("portals.conf");
+        claim_chooser((path.clone(), false, None), preferred_for(desktop)).unwrap();
+        assert_eq!(
+            fs::read_to_string(&path).unwrap(),
+            format!("{GROUP}\n{IFACE}={chain}\n")
+        );
+
+        fs::write(&path, FOLIO_OMARCHY).unwrap();
+        claim_chooser((path.clone(), false, None), PREFERRED).unwrap();
+        claim_chooser((path.clone(), false, None), chain).unwrap();
+        assert_eq!(
+            fs::read_to_string(&path).unwrap(),
+            CLAIMED_FOLIO.replace("=flea;gtk", &format!("={chain}"))
+        );
+        release_chooser(dir.path()).unwrap();
+        assert_eq!(fs::read_to_string(path).unwrap(), FOLIO_OMARCHY);
+    }
+}
+
+#[test]
+fn a_new_override_preserves_lower_priority_interfaces_and_yields_to_future_vendor_changes() {
+    let dir = TestDir::new("chooser-inheritance");
+    let vendor = dir.dir("vendor");
+    let location = vendor.join("xdg-desktop-portal");
+    fs::create_dir(&location).unwrap();
+    let template = location.join("gnome-portals.conf");
+    fs::write(&template, NAUTILUS).unwrap();
+    let base = inherited::find("ubuntu:GNOME", [vendor]).unwrap();
+    assert_eq!(base, template);
+    let path = dir.join("ubuntu-portals.conf");
+    claim_chooser(
+        (path.clone(), true, Some(base.clone())),
+        preferred_for("ubuntu:GNOME"),
+    )
+    .unwrap();
+    let claimed = fs::read_to_string(&path).unwrap();
+    assert!(claimed.contains("default=hyprland;gtk\n"));
+    assert!(claimed.contains("FileChooser=flea;gnome;gtk\n"));
+    let vendor_update = "[preferred]\ndefault=gnome;gtk\n";
+    fs::write(&template, vendor_update).unwrap();
+    release_chooser(dir.path()).unwrap();
+    assert!(!path.exists());
+    assert_eq!(fs::read_to_string(&template).unwrap(), vendor_update);
+    claim_chooser(
+        (path.clone(), true, Some(base)),
+        preferred_for("ubuntu:GNOME"),
+    )
+    .unwrap();
+    let own = "org.freedesktop.impl.portal.Secret=gnome-keyring\n";
+    let edited = format!("{}{own}", fs::read_to_string(&path).unwrap());
+    fs::write(&path, edited).unwrap();
+    release_chooser(dir.path()).unwrap();
+    let preserved = fs::read_to_string(path).unwrap();
+    assert!(preserved.contains(own));
+    assert!(!preserved.contains("FileChooser="));
 }

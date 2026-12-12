@@ -1,4 +1,21 @@
 use super::*;
+
+impl Taildrop {
+    pub(in crate::tui) fn send_with(
+        &mut self,
+        sender: &str,
+        peer: &Peer,
+        paths: &[String],
+    ) -> io::Result<()> {
+        self.send_using(peer, paths, || {
+            Ok(taildrop_send::omarchy_command(
+                std::path::Path::new(sender),
+                &peer.address,
+                paths,
+            ))
+        })
+    }
+}
 fn ready() -> Taildrop {
     let mut taildrop = Taildrop::new();
     taildrop.refresh_locale(&crate::tui::render::cards::words_tests::english());

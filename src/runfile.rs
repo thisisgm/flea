@@ -134,18 +134,6 @@ pub fn run_argv(target: &Path) -> Vec<OsString> {
     vec![target.as_os_str().to_owned()]
 }
 
-// Sample dir: "/home/gm/Downloads" names xdg-terminal-exec --dir=/home/gm/Downloads -e <target>, the OEM route src/terminal.rs takes and the -e spelling omarchy-launch-tui runs.
-pub fn terminal_argv(dir: &Path, target: &Path) -> Vec<OsString> {
-    let mut flag = OsString::from("--dir=");
-    flag.push(dir);
-    vec![
-        OsString::from("xdg-terminal-exec"),
-        flag,
-        OsString::from("-e"),
-        target.as_os_str().to_owned(),
-    ]
-}
-
 fn canonical(path: &str) -> Option<PathBuf> {
     std::fs::canonicalize(flea::bytename::text_path(path)).ok()
 }
@@ -252,7 +240,7 @@ pub fn run(path: &str, expect: &crate::runid::FileId) -> i32 {
     }
 }
 
-// Run in terminal shows the output: the same checks as Run, under the OEM terminal.
+// Run in terminal shows the output after the same checks as Run.
 pub fn run_in_terminal(path: &str, expect: &crate::runid::FileId) -> i32 {
     let target = match canonical(path) {
         Some(p) => p,
@@ -267,9 +255,10 @@ pub fn run_in_terminal(path: &str, expect: &crate::runid::FileId) -> i32 {
     if let Some(exit) = rechecked(&target, expect) {
         return exit;
     }
-    let argv = terminal_argv(&parent_of(&target), &target);
-    let mut child = std::process::Command::new(&argv[0]);
-    child.args(&argv[1..]);
+    use flea::terminal_launch::{resolve, XdgExec};
+
+    let directory = parent_of(&target);
+    let mut child = resolve(&directory, &run_argv(&target), XdgExec::DashE).command();
     crate::terminal::detach(&mut child);
     runharden::harden(&mut child);
     match child.spawn() {

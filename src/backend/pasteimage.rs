@@ -4,6 +4,7 @@ use crate::backend::proto::{error_line, error_line_with_code};
 use crate::backend::undo::{Entry, Step};
 use crate::json::field_str;
 use flea::bytename::ExactText as _;
+use std::ffi::{OsStr, OsString};
 use std::io::{Read, Write};
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::Path;
@@ -15,6 +16,9 @@ use std::time::{Duration, Instant};
 const EMPTY_CODE: &str = "emptyclipboard";
 // What a client that ignores the code reads; the UI never shows it.
 const EMPTY_MSG: &str = "the clipboard holds no image";
+const WAYLAND_TOOL: &str = "wl-paste";
+const X11_TOOL: &str = "xclip";
+const WAYLAND_PACKAGE: &str = "wl-clipboard";
 // A clipboard image bigger than this is refused rather than buffered, so it is headroom and not a limit anyone reaches.
 const IMAGE_MAX_BYTES: usize = 256 * 1024 * 1024;
 // A clipboard owner that never answers must not hold the paste thread indefinitely.
@@ -67,21 +71,14 @@ pub fn start(out: &mut impl Write, ops: &mut super::opsdispatch::Ops, ask: &Ask)
     let dest_owned = dest_path;
     let raw = name.to_string();
     std::thread::spawn(move || {
-        let (line, entry) = if crate::clip::use_x11(None) {
-            execute_with_reader(&dest_owned, &raw, || {
-                crate::clip::x11::read_png(IMAGE_MAX_BYTES, PASTE_TIMEOUT)
-            })
-        } else {
-            execute(
-                &dest_owned,
-                &raw,
-                &[
-                    "wl-paste".to_string(),
-                    "--type".to_string(),
-                    "image/png".to_string(),
-                ],
+        let (line, entry) = execute_with_reader(&dest_owned, &raw, || {
+            read_clipboard(
+                std::env::var_os("WAYLAND_DISPLAY").as_deref(),
+                std::env::var_os("DISPLAY").as_deref(),
+                std::env::var_os("PATH").as_deref(),
+                || crate::clip::x11::read_png(IMAGE_MAX_BYTES, PASTE_TIMEOUT),
             )
-        };
+        });
         let _ = tx.send(OpMsg::Pasted { line, entry });
     });
 }
@@ -134,6 +131,7 @@ fn unique(dest: &Path, leaf: &str) -> String {
     leaf.to_string()
 }
 
+#[cfg(test)]
 fn execute(dest: &Path, name: &str, argv: &[String]) -> (String, Option<Entry>) {
     execute_with_reader(dest, name, || read_paste(argv))
 }
@@ -207,8 +205,54 @@ fn execute_with_reader(
     )
 }
 
+fn read_clipboard(
+    wayland: Option<&OsStr>,
+    x11: Option<&OsStr>,
+    path: Option<&OsStr>,
+    native_x11: impl FnOnce() -> Result<Vec<u8>, String>,
+) -> Result<Vec<u8>, String> {
+    let find = |name| flea::runtime_program::find_in(OsStr::new(name), path);
+    let wayland = wayland.is_some_and(|display| !display.is_empty());
+    let x11 = x11.is_some_and(|display| !display.is_empty());
+    if wayland {
+        if let Some(program) = find(WAYLAND_TOOL) {
+            let bytes = read_paste(&[
+                program.into_os_string(),
+                "--type".into(),
+                "image/png".into(),
+            ])?;
+            if !bytes.is_empty() || !x11 {
+                return Ok(bytes);
+            }
+        } else if !x11 {
+            return Err(missing_tool(WAYLAND_PACKAGE));
+        }
+    }
+    if x11 {
+        let xclip = || {
+            find(X11_TOOL).map(|program| {
+                let mut argv = vec![program.into_os_string()];
+                argv.extend(
+                    ["-selection", "clipboard", "-t", "image/png", "-o"].map(OsString::from),
+                );
+                read_paste(&argv)
+            })
+        };
+        if wayland {
+            return xclip().unwrap_or_else(native_x11);
+        }
+        return native_x11().or_else(|error| xclip().unwrap_or(Err(error)));
+    }
+    Err("no Wayland or X11 display is available for pasting an image".into())
+}
+
+fn missing_tool(package: &str) -> String {
+    format!("nothing on this system could paste an image; {package} is not installed")
+}
+
 // The clipboard's PNG bytes, or why there are none; the reader runs beside the reaper because a big image fills the pipe.
-fn read_paste(argv: &[String]) -> Result<Vec<u8>, String> {
+fn read_paste(argv: &[impl AsRef<OsStr>]) -> Result<Vec<u8>, String> {
+    // Sample input: ["wl-paste", "--type", "image/png"] separates the executable from its options.
     let Some((program, args)) = argv.split_first() else {
         return Err("the clipboard could not be read".into());
     };
@@ -220,8 +264,14 @@ fn read_paste(argv: &[String]) -> Result<Vec<u8>, String> {
         .spawn()
         .map_err(|e| {
             if e.kind() == std::io::ErrorKind::NotFound {
-                "nothing on this system could paste an image; wl-clipboard is not installed"
-                    .to_string()
+                let package = match Path::new(program.as_ref())
+                    .file_name()
+                    .and_then(OsStr::to_str)
+                {
+                    Some(X11_TOOL) => X11_TOOL,
+                    _ => WAYLAND_PACKAGE,
+                };
+                missing_tool(package)
             } else {
                 format!("the clipboard could not be read: {}", io_message(&e))
             }

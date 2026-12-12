@@ -6,11 +6,18 @@ use std::process::{Child, Command, Stdio};
 pub fn terminal(path: &Path, window: bool) -> io::Result<Child> {
     let path = path.canonicalize()?;
     if !path.is_dir() { return Err(super::words::error("tui.launch.that_is_not_a_folder_so_no_terminal_was_opened")); }
-    let mut directory = std::ffi::OsString::from("--dir=");
-    directory.push(&path);
-    let mut command = Command::new("xdg-terminal-exec");
-    command.arg(directory);
-    if window { command.arg("--").arg(std::env::current_exe()?).arg("--tui").arg(&path); }
+    use flea::terminal_launch::{resolve, XdgExec};
+
+    let command = if window {
+        let payload = [
+            std::env::current_exe()?.into_os_string(),
+            "--tui".into(),
+            path.as_os_str().to_owned(),
+        ];
+        resolve(&path, &payload, XdgExec::Separator).command()
+    } else {
+        resolve(&path, &[], XdgExec::Separator).command()
+    };
     detached(command)
 }
 

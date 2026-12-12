@@ -190,3 +190,27 @@ fn descriptions_accept_hyprland_056_exec_dispatcher_records() {
         ]
     );
 }
+
+#[test]
+fn bindings_apply_only_to_an_omarchy_configuration() {
+    let fixture = crate::backend::testdir::TestDir::new("hyprkeys-layout");
+    let path = fixture.join("bindings.lua");
+    assert_eq!(read(&path).unwrap(), None);
+    for text in [
+        "",
+        "hl.bind('SUPER + F', hl.dsp.exec_cmd('thunar'))\n",
+        "-- vanilla bindings\n",
+    ] {
+        fs::write(&path, text).unwrap();
+        assert_eq!(read(&path).unwrap(), None);
+    }
+    for text in [OMARCHY_40, OMARCHY_45, USER_LINE, BEGIN, FLOAT_BEGIN] {
+        fs::write(&path, text).unwrap();
+        assert_eq!(read(&path).unwrap().as_deref(), Some(text));
+    }
+    fs::write(&path, "").unwrap();
+    fixture.file("hyprland.lua", "dofile((os.getenv(\"OMARCHY_PATH\") or \"/usr/share/omarchy\") .. \"/default/hypr/bootstrap.lua\")");
+    assert_eq!(read(&path).unwrap().as_deref(), Some(""));
+    fs::write(&path, [0xff]).unwrap();
+    assert!(read(&path).unwrap_err().contains("could not be read"));
+}

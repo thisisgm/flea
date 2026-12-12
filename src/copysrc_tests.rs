@@ -80,7 +80,7 @@ const WRITTEN: [(&str, &str, usize); 36] = [
     ("paths.rs", "flea: Flea's interface files are missing (/usr/share/flea/ui/{}). Reinstall flea.", 1),
     ("shelfcli.rs", "flea: {} could not be shown: {}", 2),
     ("shelfops.rs", "flea: the transfer stopped before it finished", 1),
-    ("shelfops.rs", "flea: omarchy-tailscale-send is not installed, so nothing was sent", 1),
+    ("shelfops.rs", "flea: Taildrop could not send to {peer}: {error}", 1),
     ("shelfops.rs", "flea: Tailscale is not installed, so there are no peers to show", 1),
     ("shelfops.rs", "flea: the cancel could not be written: {}", 1),
     ("shelfplaces.rs", "{} was not written, so the chooser answered nothing: {}", 2),

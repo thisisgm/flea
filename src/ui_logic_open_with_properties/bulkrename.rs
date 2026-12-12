@@ -181,8 +181,34 @@ pub fn is_scratch_dir(base: &str, dir: &str) -> bool {
 
 /// The editor's argv: the file rides as an argument and never inside the shell string.
 pub fn editor_argv(folder: &str, editor: &str, file: &str) -> Vec<String> {
-    ["xdg-terminal-exec", &format!("--dir={folder}"), "--", "/bin/sh", "-c", &format!("exec {editor} \"$1\""), "flea-bulk-rename", file]
-        .iter().map(|s| s.to_string()).collect()
+    let path = crate::bytename::text_path(folder);
+    editor_launch(editor, file, |payload| {
+        use crate::terminal_launch::{resolve, XdgExec};
+        resolve(&path, payload, XdgExec::Separator).into_argv()
+    })
+}
+
+pub(super) fn editor_launch(
+    editor: &str,
+    file: &str,
+    resolve: impl FnOnce(&[std::ffi::OsString]) -> Vec<std::ffi::OsString>,
+) -> Vec<String> {
+    use crate::bytename::{text_name, ExactText as _};
+    let payload = [
+        "/bin/sh".into(),
+        "-c".into(),
+        format!("exec {editor} \"$1\"").into(),
+        "flea-bulk-rename".into(),
+        text_name(file).into_owned(),
+    ];
+    let mut argv = resolve(&payload).into_iter();
+    // The GUI passes the program as-is, but decodes exact path text in its arguments.
+    let Some(program) = argv.next().and_then(|program| program.into_string().ok()) else {
+        return Vec::new();
+    };
+    std::iter::once(program)
+        .chain(argv.map(|arg| arg.exact_text().into_owned()))
+        .collect()
 }
 
 /// The folder the batch lives in, "/" for a root entry.

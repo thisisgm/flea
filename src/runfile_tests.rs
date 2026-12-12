@@ -125,12 +125,6 @@ fn hostile_names_run_as_the_literal_file() {
         want.sort();
         assert_eq!(names, want, "nothing else was created");
     }
-    // The terminal argv keeps its shape: the OEM launcher, --dir=, -e and the literal target.
-    let argv = terminal_argv(Path::new("/tmp/dir"), &PathBuf::from("/tmp/dir/a.sh"));
-    let text: Vec<String> = argv.iter().map(|a| a.to_string_lossy().into_owned()).collect();
-    assert_eq!(text[0], "xdg-terminal-exec");
-    assert_eq!(text[2], "-e");
-    assert!(text[1].starts_with("--dir=/tmp/dir"));
 }
 
 #[test]

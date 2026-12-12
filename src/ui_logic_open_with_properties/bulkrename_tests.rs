@@ -151,10 +151,54 @@ fn the_scratch_dir_is_one_flea_rename_leaf_under_its_base() {
 
 #[test]
 fn the_editor_argv_carries_the_file_as_an_argument() {
-    let argv = editor_argv("/d", "nvim -u x", "/tmp/flea-rename-1/names");
+    let argv = editor_launch("nvim -u x", "/tmp/flea-rename-1/names", |payload| {
+        use crate::terminal_launch::{resolve_in, XdgExec};
+        resolve_in(
+            std::path::Path::new("/d"),
+            payload,
+            XdgExec::Separator,
+            None,
+            None,
+        )
+        .into_argv()
+    });
     assert_eq!(argv, names(&["xdg-terminal-exec", "--dir=/d", "--", "/bin/sh", "-c", "exec nvim -u x \"$1\"", "flea-bulk-rename", "/tmp/flea-rename-1/names"]));
     assert_eq!(folder_of("/d/a.txt"), "/d");
     assert_eq!(folder_of("/a.txt"), "/");
     assert_eq!(request(&names(&["/d/a"]), &names(&["b"])).as_deref(), Some(r#"{"c":"bulkrename","paths":["/d/a"],"names":["b"]}"#));
     assert_eq!(request(&names(&["/d/a"]), &[]), None, "a mismatched batch sends nothing");
+}
+
+#[test]
+fn xterm_uses_the_batch_folder_and_keeps_the_editor_file_literal() {
+    use crate::backend::testdir::TestDir;
+    use crate::terminal_launch::{resolve_in, XdgExec};
+    let root = TestDir::new("bulkrename-terminal");
+    let xterm = root.executable(
+        "xterm",
+        b"#!/bin/sh\n[ \"$1\" = -e ] || exit 2\nshift\nexec \"$@\"\n",
+        0o700,
+    );
+    let folder = root.dir("folder with spaces");
+    let file = folder.join("file with spaces");
+    let argv = editor_launch("/bin/pwd >", file.to_str().unwrap(), |payload| {
+        resolve_in(
+            &folder,
+            payload,
+            XdgExec::Separator,
+            Some(root.path().as_os_str()),
+            None,
+        )
+        .into_argv()
+    });
+    assert_eq!(argv[5], xterm.to_str().unwrap());
+    let result = std::process::Command::new(&argv[0])
+        .args(&argv[1..])
+        .output()
+        .unwrap();
+    assert!(result.status.success());
+    assert_eq!(
+        std::fs::read_to_string(file).unwrap().trim_end(),
+        folder.to_str().unwrap()
+    );
 }

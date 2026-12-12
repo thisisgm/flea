@@ -260,3 +260,51 @@ fn a_missing_tool_names_itself() {
         line
     );
 }
+
+#[test]
+fn a_wayland_clipboard_wins_then_yields_to_xclip_or_the_native_reader() {
+    let fixture = TestDir::new("pasteimage-readers");
+    let both = fixture.dir("both");
+    fixture.script(
+        "both/wl-paste",
+        "#!/bin/sh\n[ \"$*\" = '--type image/png' ] && printf wayland\n",
+    );
+    fixture.script(
+        "both/xclip",
+        "#!/bin/sh\n[ \"$*\" = '-selection clipboard -t image/png -o' ] && printf x11\n",
+    );
+    let x11_only = fixture.dir("x11-only");
+    fixture.script("x11-only/xclip", "#!/bin/sh\nprintf x11\n");
+    let empty_wayland = fixture.dir("empty-wayland");
+    fixture.script("empty-wayland/wl-paste", "#!/bin/sh\nexit 1\n");
+    fixture.script("empty-wayland/xclip", "#!/bin/sh\nprintf x11\n");
+    let wayland = Some(OsStr::new("wayland-1"));
+    let display = Some(OsStr::new(":99"));
+    let native = || Ok(b"native".to_vec());
+
+    let read =
+        |path: &Path| read_clipboard(wayland, display, Some(path.as_os_str()), native).unwrap();
+    assert_eq!(read(&both), b"wayland");
+    assert_eq!(read(&x11_only), b"x11");
+    assert_eq!(read(&empty_wayland), b"x11");
+    assert_eq!(read(fixture.path()), b"native");
+    assert_eq!(
+        read_clipboard(None, display, Some(both.as_os_str()), native).unwrap(),
+        b"native"
+    );
+    let refused = || Err("X11 connection failed".into());
+    assert_eq!(
+        read_clipboard(None, display, Some(both.as_os_str()), refused).unwrap(),
+        b"x11"
+    );
+    assert_eq!(
+        read_clipboard(None, display, None, refused).unwrap_err(),
+        "X11 connection failed"
+    );
+    assert!(read_clipboard(wayland, None, None, native)
+        .unwrap_err()
+        .contains(WAYLAND_PACKAGE));
+    assert!(read_clipboard(None, None, None, native)
+        .unwrap_err()
+        .contains("no Wayland or X11 display"));
+}

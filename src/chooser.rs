@@ -2,12 +2,13 @@
 use crate::error::io_message;
 use crate::hyprkeys;
 use crate::userfile::{config_home, create_file, data_file, replace_file};
+use flea::chooser_startup as startup;
 use std::fs;
 use std::io::IsTerminal;
 use std::path::{Path, PathBuf};
 
-#[path = "chooser_startup.rs"]
-mod startup;
+#[path = "chooser_inherited.rs"]
+mod inherited;
 
 // The interface Flea's backend implements, and the only key in portals.conf that is Flea's to write.
 const IFACE: &str = "org.freedesktop.impl.portal.FileChooser";
@@ -18,10 +19,12 @@ const PORTAL_FILE: &str = "flea.portal";
 const GROUP: &str = "[preferred]";
 // Saved route example: # flea replaced: org.freedesktop.impl.portal.FileChooser=folio;gtk
 const REPLACED: &str = "# flea replaced: ";
-// A desktop-specific configuration is <desktop>-portals.conf; the plain portals.conf has no dash before it.
-const DESKTOP_SUFFIX: &str = "-portals.conf";
-const RESTARTED: &str = "xdg-desktop-portal restarted if it was running, so file dialogs follow now";
-const AT_STARTUP: &str = "xdg-desktop-portal reads this at startup: systemctl --user restart xdg-desktop-portal";
+const RESTARTED: &str =
+    "xdg-desktop-portal restarted if it was running, so file dialogs follow now";
+const AT_STARTUP: &str =
+    "xdg-desktop-portal reads this at startup: systemctl --user restart xdg-desktop-portal";
+const SESSION_RESTART: &str =
+    "xdg-desktop-portal reads this at startup. Sign out and back in to apply the change.";
 
 // flea --picker
 // --default asks this before claiming, because a box with no flea.portal has nothing to prefer.
@@ -39,14 +42,18 @@ pub fn claim(command: &str) -> i32 {
         return 1;
     }
     // A portal file that cannot be named is refused before either half, so a refused claim writes nothing.
-    let target = match effective_conf(command) {
+    let desktops = std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default();
+    let target = match effective_conf(command, &desktops) {
         Ok(target) => target,
         Err(why) => {
             eprintln!("flea: {}", why);
             return 1;
         }
     };
-    report(claim_chooser(target), hyprkeys::float_claim())
+    report(
+        claim_chooser(target, preferred_for(&desktops)),
+        hyprkeys::float_claim(),
+    )
 }
 
 // flea --picker off
@@ -72,42 +79,82 @@ fn report(routing: Result<String, String>, window: Result<String, String>) -> i3
     }
     // The portal reads its configuration once, at startup; a refused or failed routing left nothing for it to follow.
     if routed {
-        println!("{}", follow_line(std::io::stdout().is_terminal(), restart_portal));
+        let systemctl = startup::systemctl();
+        println!(
+            "{}",
+            follow_line(
+                std::io::stdout().is_terminal(),
+                systemctl.as_deref(),
+                startup::restart_with
+            )
+        );
     }
     status
 }
 
 // Output on a terminal gets the restart done; piped or redirected output is Settings > About or a script, which own theirs.
-fn follow_line(terminal: bool, restart: impl FnOnce() -> bool) -> &'static str {
-    if terminal && restart() {
+fn follow_line(
+    terminal: bool,
+    systemctl: Option<&Path>,
+    restart: impl FnOnce(&Path) -> bool,
+) -> &'static str {
+    let Some(systemctl) = systemctl else {
+        return SESSION_RESTART;
+    };
+    if terminal && restart(systemctl) {
         RESTARTED
     } else {
         AT_STARTUP
     }
 }
 
-// The frontend must answer too: a successful systemctl exit alone is not a working chooser.
-fn restart_portal() -> bool {
-    startup::restart()
+// Sample input: XDG_CURRENT_DESKTOP=ubuntu:GNOME maps to flea;gnome;gtk.
+fn preferred_for(desktops: &str) -> &'static str {
+    for desktop in desktops.split(':') {
+        if desktop.eq_ignore_ascii_case("kde") {
+            return "flea;kde;gtk";
+        }
+        if desktop.eq_ignore_ascii_case("gnome") {
+            return "flea;gnome;gtk";
+        }
+    }
+    PREFERRED
 }
 
-fn claim_chooser((path, desktop_file): (PathBuf, bool)) -> Result<String, String> {
+fn claim_chooser(
+    (path, desktop_file, template): (PathBuf, bool, Option<PathBuf>),
+    preferred: &str,
+) -> Result<String, String> {
     let text = match fs::read_to_string(&path) {
         Ok(t) => t,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
             let dir = path.parent().ok_or_else(|| format!("{} has no parent folder", path.display()))?;
             fs::create_dir_all(dir).map_err(|e| format!("{} could not be created: {}", dir.display(), io_message(&e)))?;
-            create_file(&path, &format!("{}\n{}={}\n", GROUP, IFACE, PREFERRED))?;
-            return Ok(format!("{}: {}, written to {}", IFACE, PREFERRED, path.display()));
+            let initial = match template {
+                Some(template) => inherit_chooser(&template, preferred)?,
+                None => format!("{GROUP}\n{IFACE}={preferred}\n"),
+            };
+            create_file(&path, &initial)?;
+            return Ok(format!(
+                "{}: {}, written to {}",
+                IFACE,
+                preferred,
+                path.display()
+            ));
         }
         Err(e) => return Err(format!("{} could not be read: {}", path.display(), io_message(&e))),
     };
     let before = preferred_value(&text, IFACE);
-    let Some(next) = set_preferred(&text, IFACE, PREFERRED) else {
-        return Ok(format!("{}: already {} in {}", IFACE, PREFERRED, path.display()));
+    let Some(next) = set_preferred(&text, IFACE, preferred) else {
+        return Ok(format!(
+            "{}: already {} in {}",
+            IFACE,
+            preferred,
+            path.display()
+        ));
     };
     replace_file(&path, &next)?;
-    let mut line = format!("{}: {}, written to {}", IFACE, PREFERRED, path.display());
+    let mut line = format!("{}: {}, written to {}", IFACE, preferred, path.display());
     if desktop_file {
         line.push_str(", the file xdg-desktop-portal reads on this desktop");
     }
@@ -118,11 +165,27 @@ fn claim_chooser((path, desktop_file): (PathBuf, bool)) -> Result<String, String
     Ok(line)
 }
 
+fn inherit_chooser(template: &Path, preferred: &str) -> Result<String, String> {
+    let base = fs::read_to_string(template).map_err(|error| {
+        format!(
+            "{} could not be read: {}",
+            template.display(),
+            io_message(&error)
+        )
+    })?;
+    let claimed = set_preferred(&base, IFACE, preferred).unwrap_or(base);
+    let restored = drop_preferred(&claimed, IFACE);
+    Ok(inherited::mark(
+        &claimed,
+        restored.as_deref().unwrap_or(&claimed),
+    ))
+}
+
 // Every user portal file is cleaned: an older Flea wrote portals.conf even where a desktop file hid it.
 fn release_chooser(dir: &Path) -> Result<String, String> {
     let plain = dir.join("portals.conf");
     let mut lines = Vec::new();
-    for desktop in desktop_files(dir)? {
+    for desktop in inherited::user_desktop_files(dir)? {
         lines.extend(release_file(&desktop, false)?);
     }
     lines.extend(release_file(&plain, true)?);
@@ -142,10 +205,20 @@ fn release_file(path: &Path, own_file: bool) -> Result<Option<String>, String> {
     let Some(next) = drop_preferred(&text, IFACE) else {
         return Ok(None);
     };
-    // A file left holding nothing but the group heading was this command's own, so it goes with the key.
-    if own_file && next.trim() == GROUP {
-        fs::remove_file(path).map_err(|e| format!("{} could not be removed: {}", path.display(), io_message(&e)))?;
-        return Ok(Some(format!("{}: Flea's line removed, and {} held nothing else, so it is gone", IFACE, path.display())));
+    // An untouched generated override goes away so the desktop can read its own configuration again.
+    if (own_file && next.trim() == GROUP) || inherited::is_unmodified_copy(&next) {
+        fs::remove_file(path).map_err(|e| {
+            format!(
+                "{} could not be removed: {}",
+                path.display(),
+                io_message(&e)
+            )
+        })?;
+        return Ok(Some(format!(
+            "{}: Flea's override in {} was removed",
+            IFACE,
+            path.display()
+        )));
     }
     let restored = preferred_value(&next, IFACE);
     replace_file(path, &next)?;
@@ -159,18 +232,31 @@ fn portal_dir() -> Result<PathBuf, String> {
     Ok(config_home()?.join("xdg-desktop-portal"))
 }
 
-// The one user file xdg-desktop-portal reads, and whether it is the desktop-specific one.
-fn effective_conf(command: &str) -> Result<(PathBuf, bool), String> {
+// The user override and, when it does not exist, the configuration the portal currently reads.
+fn effective_conf(
+    command: &str,
+    desktops: &str,
+) -> Result<(PathBuf, bool, Option<PathBuf>), String> {
     let dir = portal_dir()?;
-    if let Some(desktop) = shadowing_file(&dir) {
-        return Ok((desktop, true));
+    if let Some(desktop) = inherited::desktop_files(&dir, desktops).find(|file| file.is_file()) {
+        return Ok((desktop, true, None));
     }
-    // With no desktop named, a desktop file here may be the one the portal reads, so portals.conf would be a guess.
-    let found = desktop_files(&dir)?;
-    if std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default().is_empty() && !found.is_empty() {
+    // With no desktop named, a desktop file here may be the one the portal reads.
+    let found = inherited::user_desktop_files(&dir)?;
+    if desktops.is_empty() && !found.is_empty() {
         return Err(unknown_desktop(&found, command));
     }
-    Ok((dir.join("portals.conf"), false))
+    let plain = dir.join("portals.conf");
+    if plain.exists() {
+        return Ok((plain, false, None));
+    }
+    let template = inherited::resolve(desktops);
+    if template.is_some() {
+        if let Some(desktop) = inherited::desktop_files(&dir, desktops).next() {
+            return Ok((desktop, true, template));
+        }
+    }
+    Ok((plain, false, template))
 }
 
 fn unknown_desktop(found: &[PathBuf], command: &str) -> String {
@@ -179,35 +265,6 @@ fn unknown_desktop(found: &[PathBuf], command: &str) -> String {
         "The desktop is unknown, so Flea cannot tell whether this desktop reads {}. Run {} inside the desktop session.",
         names.join(" or "), command
     )
-}
-
-// Inside one directory xdg-desktop-portal reads <desktop>-portals.conf and stops, so a file for this
-// desktop hides the plain one entirely. Sample input: XDG_CURRENT_DESKTOP=Hyprland gives hyprland-portals.conf.
-fn shadowing_file(dir: &Path) -> Option<PathBuf> {
-    let desktops = std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default();
-    for name in desktops.split(':').filter(|d| !d.is_empty()) {
-        let candidate = dir.join(format!("{}{}", name.to_lowercase(), DESKTOP_SUFFIX));
-        if candidate.is_file() {
-            return Some(candidate);
-        }
-    }
-    None
-}
-
-// Undo reads the directory rather than the session, so an off run over ssh still finds the file a claim wrote.
-// Sample input: ~/.config/xdg-desktop-portal holding portals.conf and hyprland-portals.conf gives the second.
-fn desktop_files(dir: &Path) -> Result<Vec<PathBuf>, String> {
-    let entries = match fs::read_dir(dir) {
-        Ok(entries) => entries,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
-        Err(e) => return Err(format!("{} could not be read: {}", dir.display(), io_message(&e))),
-    };
-    let mut found: Vec<PathBuf> = entries
-        .filter_map(|entry| entry.ok().map(|e| e.path()))
-        .filter(|path| path.is_file() && path.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.ends_with(DESKTOP_SUFFIX)))
-        .collect();
-    found.sort();
-    Ok(found)
 }
 
 // Proof the package landed, the same search defaults::installed_entry() makes for its own file.
@@ -226,7 +283,7 @@ fn installed_portal() -> Option<PathBuf> {
 // default= line is never touched: it is what every other interface still resolves through.
 pub fn set_preferred(text: &str, key: &str, value: &str) -> Option<String> {
     let line = format!("{}={}\n", key, value);
-    if !text.contains(GROUP) {
+    if !text.lines().any(|line| line.trim() == GROUP) {
         let mut out = text.to_string();
         if !out.is_empty() && !out.ends_with('\n') {
             out.push('\n');
@@ -321,7 +378,8 @@ fn group_lines(text: &str) -> impl Iterator<Item = &str> {
 
 // Sample input: org.freedesktop.impl.portal.FileChooser=gnome;gtk gives Some("gnome;gtk").
 fn key_value<'a>(body: &'a str, key: &str) -> Option<&'a str> {
-    body.strip_prefix(key).and_then(|rest| rest.strip_prefix('=')).map(str::trim)
+    let (name, value) = body.split_once('=')?;
+    (name.trim() == key).then(|| value.trim())
 }
 
 // Sample input: "# flea replaced: <key>=gnome;gtk" is a marker for <key>.

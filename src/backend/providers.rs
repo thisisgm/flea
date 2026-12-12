@@ -1,6 +1,7 @@
 // Menu capability discovery reads metadata only; provider status runs on explicit UI entry.
 use crate::json::escape;
 use flea::bytename::ExactText as _;
+use flea::taildrop_send;
 use std::io::Read;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
@@ -42,8 +43,42 @@ fn command(name: &str, paths: &[PathBuf]) -> (bool, String, String) {
 }
 
 fn command_json(name: &str, paths: &[PathBuf]) -> String {
-    let (installed, command, reason) = command(name, paths);
-    format!(r#"{{"installed":{},"command":"{}","reason":"{}"}}"#, installed, escape(&command), escape(&reason))
+    capability_json(&command(name, paths))
+}
+
+fn capability_json((installed, command, reason): &(bool, String, String)) -> String {
+    format!(
+        r#"{{"installed":{},"command":"{}","reason":"{}"}}"#,
+        installed,
+        escape(command),
+        escape(reason)
+    )
+}
+
+fn taildrop_sender(
+    paths: &[PathBuf],
+    stock: &(bool, String, String),
+    adapter: impl FnOnce() -> std::io::Result<PathBuf>,
+) -> (bool, String, String) {
+    let omarchy = command(taildrop_send::OMARCHY, paths);
+    if !omarchy.1.is_empty() || stock.1.is_empty() {
+        return omarchy;
+    }
+    match adapter().and_then(|path| {
+        path.into_os_string().into_string().map_err(|_| {
+            std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                "Taildrop launcher path is not UTF-8",
+            )
+        })
+    }) {
+        Ok(path) => (true, path, String::new()),
+        Err(error) => (
+            true,
+            String::new(),
+            format!("Could not prepare the Taildrop launcher: {error}."),
+        ),
+    }
 }
 
 // Directive 71: what Flea can drive is localsend-cli, not the app's own window, so the row is offered
@@ -91,20 +126,59 @@ fn account_info(home: Option<std::ffi::OsString>) -> Result<String, String> {
 }
 
 pub(crate) fn facts() -> String {
-    let paths: Vec<PathBuf> = std::env::var_os("PATH").map(|value| std::env::split_paths(&value).collect()).unwrap_or_default();
+    // Sample input: PATH="/usr/local/bin:/usr/bin" probes each directory in order.
+    let paths: Vec<PathBuf> = std::env::var_os("PATH")
+        .map(|value| std::env::split_paths(&value).collect())
+        .unwrap_or_default();
     let info = account_info(std::env::var_os("HOME"));
-    let (text, error) = match info { Ok(text) => (text, String::new()), Err(error) => (String::new(), error) };
-    format!(r#"{{"taildrop":{},"taildropSend":{},"localsend":{},"rclone":{},"dropbox":{},"owly":{},"dropboxInfo":"{}","dropboxError":"{}"}}"#,
-        command_json("tailscale", &paths), command_json("omarchy-tailscale-send", &paths),
+    let (text, error) = match info {
+        Ok(text) => (text, String::new()),
+        Err(error) => (String::new(), error),
+    };
+    let stock = command(taildrop_send::STOCK, &paths);
+    let sender = taildrop_sender(&paths, &stock, taildrop_send::gui_sender);
+    format!(
+        r#"{{"taildrop":{},"taildropSend":{},"localsend":{},"rclone":{},"dropbox":{},"owly":{},"dropboxInfo":"{}","dropboxError":"{}"}}"#,
+        capability_json(&stock),
+        capability_json(&sender),
         command_json_any(&[super::localsend::COMMAND], &paths),
         command_json("rclone", &paths),
-        command_json("dropbox-cli", &paths), command_json("owly", &paths), escape(&text), escape(&error))
+        command_json("dropbox-cli", &paths),
+        command_json("owly", &paths),
+        escape(&text),
+        escape(&error)
+    )
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::backend::testdir::TestDir;
+
+    #[test]
+    fn taildrop_advertises_an_executable_with_the_existing_sender_contract() {
+        let root = TestDir::new("taildrop-provider");
+        let paths = [root.path().to_path_buf()];
+        let no_adapter = || panic!("no stock executable calls for an adapter");
+        let stock = command(taildrop_send::STOCK, &paths);
+        assert!(!taildrop_sender(&paths, &stock, no_adapter).0);
+
+        root.script(taildrop_send::STOCK, "#!/bin/sh\nexit 0\n");
+        let stock = command(taildrop_send::STOCK, &paths);
+        let alias = root.join("flea-taildrop-send");
+        let sender = taildrop_sender(&paths, &stock, || Ok(alias.clone()));
+        assert_eq!(
+            sender,
+            (true, alias.to_str().unwrap().into(), String::new())
+        );
+
+        let omarchy = root.script(taildrop_send::OMARCHY, "#!/bin/sh\nexit 0\n");
+        let sender = taildrop_sender(&paths, &stock, no_adapter);
+        assert_eq!(
+            sender,
+            (true, omarchy.to_str().unwrap().into(), String::new())
+        );
+    }
 
     #[test]
     fn absence_and_an_unusable_installation_remain_distinct() {

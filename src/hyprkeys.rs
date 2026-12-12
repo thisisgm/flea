@@ -3,7 +3,8 @@
 use crate::error::io_message;
 use crate::userfile::{config_home, replace_file};
 use std::fs;
-use std::path::PathBuf;
+use std::io::ErrorKind;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 // Markers at line start, so the inverse finds the block whatever the user wrote after it.
@@ -20,10 +21,15 @@ const BINDS: [(&str, &str, &str); 2] = [
 ];
 // hyprctl binds reports a chord as a mask: SUPER is 64, ALT is 8, SHIFT is 1.
 const MODMASKS: [u32; 2] = [65, 73];
+const KEYS_SKIPPED: &str = "keys: skipped (not an Omarchy Hyprland session)";
+const WINDOW_SKIPPED: &str = "window: skipped (not an Omarchy Hyprland session)";
+const LOADER_MAX_BYTES: u64 = 1024 * 1024;
 
 pub fn claim() -> Result<String, String> {
     let path = bindings_path()?;
-    let text = read(&path)?;
+    let Some(text) = read(&path)? else {
+        return Ok(KEYS_SKIPPED.into());
+    };
     let Some((claimed, placed)) = claimed(&text)? else {
         return Ok(format!("keys: already Flea's, the flea --default block is in {}", path.display()));
     };
@@ -50,7 +56,9 @@ pub fn claim() -> Result<String, String> {
 
 pub fn release() -> Result<String, String> {
     let path = bindings_path()?;
-    let text = read(&path)?;
+    let Some(text) = read(&path)? else {
+        return Ok(KEYS_SKIPPED.into());
+    };
     let Some(without) = without_block(&text)? else {
         return Ok(format!("keys: nothing to undo, no flea --default block in {}", path.display()));
     };
@@ -69,7 +77,9 @@ pub fn release() -> Result<String, String> {
 // A chooser is that same kind of window, so this asks for the same tag rather than inventing a size.
 pub fn float_claim() -> Result<String, String> {
     let path = bindings_path()?;
-    let text = read(&path)?;
+    let Some(text) = read(&path)? else {
+        return Ok(WINDOW_SKIPPED.into());
+    };
     if begin_at(&text, FLOAT_BEGIN).is_some() {
         return Ok(format!("window: already floating, the flea --picker block is in {}", path.display()));
     }
@@ -94,7 +104,9 @@ pub fn float_claim() -> Result<String, String> {
 
 pub fn float_release() -> Result<String, String> {
     let path = bindings_path()?;
-    let text = read(&path)?;
+    let Some(text) = read(&path)? else {
+        return Ok(WINDOW_SKIPPED.into());
+    };
     let Some(without) = cut(&text, FLOAT_BEGIN, FLOAT_END)? else {
         return Ok(format!("window: nothing to undo, no flea --picker block in {}", path.display()));
     };
@@ -108,12 +120,51 @@ pub fn float_block() -> String {
 }
 
 fn bindings_path() -> Result<PathBuf, String> {
-    Ok(config_home()?.join("hypr").join("bindings.lua"))
+    Ok(config_home()?.join("hypr/bindings.lua"))
 }
 
-// Omarchy ships the file and hyprland.lua requires it, so a missing one is a broken box and not a first run.
-fn read(path: &std::path::Path) -> Result<String, String> {
-    fs::read_to_string(path).map_err(|e| format!("{} could not be read: {}. Omarchy keeps the key bindings there.", path.display(), io_message(&e)))
+fn read(path: &Path) -> Result<Option<String>, String> {
+    let text = match fs::read_to_string(path) {
+        Ok(text) => text,
+        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(None),
+        Err(error) => {
+            return Err(format!(
+                "{} could not be read: {}. Omarchy keeps the key bindings there.",
+                path.display(),
+                io_message(&error)
+            ));
+        }
+    };
+    if omarchy_bindings(&text) {
+        return Ok(Some(text));
+    }
+    // Custom bindings may be empty. Check the loader for Omarchy's bootstrap in that case.
+    let loader = path.with_file_name("hyprland.lua");
+    let omarchy = flea::userfile::read_text(&loader, LOADER_MAX_BYTES)
+        .is_ok_and(|text| omarchy_loader(&text));
+    Ok(omarchy.then_some(text))
+}
+
+// Sample input: `-- o.rebind("SUPER + F", "Files", { launch = "flea" })`.
+fn omarchy_bindings(text: &str) -> bool {
+    begin_at(text, BEGIN).is_some()
+        || begin_at(text, FLOAT_BEGIN).is_some()
+        || text.lines().any(|line| {
+            let line = line.trim_start();
+            let example = line.strip_prefix("--").unwrap_or(line).trim_start();
+            ["o.bind(", "o.rebind(", "o.window("]
+                .iter()
+                .any(|call| example.starts_with(call))
+        })
+}
+
+// Sample input: `dofile((os.getenv("OMARCHY_PATH") or "/usr/share/omarchy") .. "/default/hypr/bootstrap.lua")`.
+fn omarchy_loader(text: &str) -> bool {
+    text.lines().map(str::trim_start).any(|line| {
+        !line.starts_with("--")
+            && (line.starts_with("require") && line.contains("default.hypr.omarchy")
+                || line.starts_with("dofile") && line.contains("default/hypr/bootstrap.lua"))
+    })
 }
 
 // A config error that was there before this change, so the change was not made.
