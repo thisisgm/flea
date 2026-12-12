@@ -4,6 +4,7 @@ extern crate self as flea;
 pub mod airdrop_wifi_io;
 pub mod build_info;
 pub mod bytename;
+pub mod child_output;
 pub mod chooser_startup;
 pub mod colours;
 pub mod desktop_font;

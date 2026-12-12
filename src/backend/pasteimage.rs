@@ -6,8 +6,9 @@ use crate::clip::x11::PngReadError;
 use crate::json::field_str;
 use flea::bytename::ExactText as _;
 use std::ffi::{OsStr, OsString};
-use std::io::{Read, Write};
+use std::io::{self, Write};
 use std::os::unix::fs::OpenOptionsExt;
+use std::os::unix::process::CommandExt;
 use std::path::Path;
 use std::process::Stdio;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -77,6 +78,7 @@ pub fn start(out: &mut impl Write, ops: &mut super::opsdispatch::Ops, ask: &Ask)
                 std::env::var_os("WAYLAND_DISPLAY").as_deref(),
                 std::env::var_os("DISPLAY").as_deref(),
                 std::env::var_os("PATH").as_deref(),
+                PASTE_TIMEOUT,
                 || crate::clip::x11::read_png(IMAGE_MAX_BYTES, PASTE_TIMEOUT),
             )
         });
@@ -134,7 +136,7 @@ fn unique(dest: &Path, leaf: &str) -> String {
 
 #[cfg(test)]
 fn execute(dest: &Path, name: &str, argv: &[String]) -> (String, Option<Entry>) {
-    execute_with_reader(dest, name, || read_paste(argv))
+    execute_with_reader(dest, name, || read_paste(argv, PASTE_TIMEOUT))
 }
 
 // The clipboard answers before the free name is chosen and the no-replace rename publishes the file.
@@ -210,6 +212,7 @@ fn read_clipboard(
     wayland: Option<&OsStr>,
     x11: Option<&OsStr>,
     path: Option<&OsStr>,
+    timeout: Duration,
     native_x11: impl FnOnce() -> Result<Vec<u8>, PngReadError>,
 ) -> Result<Vec<u8>, String> {
     let find = |name| flea::runtime_program::find_in(OsStr::new(name), path);
@@ -217,11 +220,14 @@ fn read_clipboard(
     let x11 = x11.is_some_and(|display| !display.is_empty());
     if wayland {
         if let Some(program) = find(WAYLAND_TOOL) {
-            let bytes = read_paste(&[
-                program.into_os_string(),
-                "--type".into(),
-                "image/png".into(),
-            ])?;
+            let bytes = read_paste(
+                &[
+                    program.into_os_string(),
+                    "--type".into(),
+                    "image/png".into(),
+                ],
+                timeout,
+            )?;
             if !bytes.is_empty() || !x11 {
                 return Ok(bytes);
             }
@@ -236,7 +242,7 @@ fn read_clipboard(
                 argv.extend(
                     ["-selection", "clipboard", "-t", "image/png", "-o"].map(OsString::from),
                 );
-                read_paste(&argv)
+                read_paste(&argv, timeout)
             })
         };
         if wayland {
@@ -255,17 +261,19 @@ fn missing_tool(package: &str) -> String {
     format!("nothing on this system could paste an image; {package} is not installed")
 }
 
-// The clipboard's PNG bytes, or why there are none; the reader runs beside the reaper because a big image fills the pipe.
-fn read_paste(argv: &[impl AsRef<OsStr>]) -> Result<Vec<u8>, String> {
+// The clipboard's PNG bytes, or why there are none. The worker drains the pipe before waiting for exit.
+fn read_paste(argv: &[impl AsRef<OsStr>], timeout: Duration) -> Result<Vec<u8>, String> {
     // Sample input: ["wl-paste", "--type", "image/png"] separates the executable from its options.
     let Some((program, args)) = argv.split_first() else {
         return Err("the clipboard could not be read".into());
     };
-    let mut child = crate::backend::locale::command(program)
+    let deadline = Instant::now() + timeout;
+    let child = crate::backend::locale::command(program)
         .args(args)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
+        .process_group(0)
         .spawn()
         .map_err(|e| {
             if e.kind() == std::io::ErrorKind::NotFound {
@@ -281,51 +289,15 @@ fn read_paste(argv: &[impl AsRef<OsStr>]) -> Result<Vec<u8>, String> {
                 format!("the clipboard could not be read: {}", io_message(&e))
             }
         })?;
-    let mut out = child.stdout.take();
-    let reader = std::thread::spawn(move || {
-        let mut bytes = Vec::new();
-        let mut chunk = [0u8; PASTE_READ_CHUNK];
-        while let Some(pipe) = out.as_mut() {
-            match pipe.read(&mut chunk) {
-                Ok(0) | Err(_) => break,
-                Ok(n) => {
-                    bytes.extend_from_slice(&chunk[..n]);
-                    if bytes.len() > IMAGE_MAX_BYTES {
-                        break;
-                    }
-                }
-            }
-        }
-        bytes
-    });
-    let start = Instant::now();
-    loop {
-        match child
-            .try_wait()
-            .map_err(|e| format!("the clipboard could not be read: {}", io_message(&e)))?
-        {
-            Some(status) => {
-                let bytes = reader.join().unwrap_or_default();
-                // The size first: an image past the cap broke the reader and killed the pipe, so its status never succeeds.
-                if bytes.len() > IMAGE_MAX_BYTES {
-                    return Err("the clipboard image is too large to paste".to_string());
-                }
-                // A tool that exits non-zero holds no image, which reads as the empty clipboard.
-                if !status.success() {
-                    return Ok(Vec::new());
-                }
-                return Ok(bytes);
-            }
-            None => {
-                if start.elapsed() > PASTE_TIMEOUT {
-                    child.kill().ok();
-                    let _ = child.wait();
-                    return Err("the clipboard did not answer".to_string());
-                }
-                std::thread::sleep(Duration::from_millis(10));
-            }
-        }
-    }
+    let (bytes, status) =
+        flea::child_output::capture(child, deadline, IMAGE_MAX_BYTES, &mut [0; PASTE_READ_CHUNK])
+            .map_err(|e| match e.kind() {
+            io::ErrorKind::InvalidData => "the clipboard image is too large to paste".into(),
+            io::ErrorKind::TimedOut => "the clipboard did not answer".into(),
+            _ => format!("the clipboard could not be read: {}", io_message(&e)),
+        })?;
+    // A tool that exits non-zero holds no image, which reads as the empty clipboard.
+    Ok(if status.success() { bytes } else { Vec::new() })
 }
 
 fn io_message(e: &std::io::Error) -> String {
@@ -335,3 +307,7 @@ fn io_message(e: &std::io::Error) -> String {
 #[cfg(test)]
 #[path = "pasteimage_tests.rs"]
 mod paste_tests;
+
+#[cfg(test)]
+#[path = "pasteimage_helper_tests.rs"]
+mod helper_tests;

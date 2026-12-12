@@ -288,10 +288,12 @@ pub(crate) fn ready(
             std::thread::spawn({
                 let tx = ops.tx.clone();
                 move || {
+                    let mut terminal = flea::terminal_launch::CommandBatch::default();
                     let mut error = String::new();
                     for path in &paths {
                         let argv = action.argv(&flea::bytename::view(path));
                         if let Err(e) = crate::terminal::open_argv(
+                            &mut terminal,
                             flea::bytename::view(path)
                                 .parent()
                                 .unwrap_or(Path::new("/")),

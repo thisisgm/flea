@@ -46,7 +46,11 @@ fn listing_folder(path: &str) -> Option<PathBuf> {
     }
 }
 
-pub(crate) fn open_argv(directory: &Path, argv: &[String]) -> std::io::Result<()> {
+pub(crate) fn open_argv(
+    batch: &mut terminal_launch::CommandBatch,
+    directory: &Path,
+    argv: &[String],
+) -> std::io::Result<()> {
     if argv.is_empty() {
         return Err(std::io::Error::other("empty terminal action"));
     }
@@ -54,7 +58,7 @@ pub(crate) fn open_argv(directory: &Path, argv: &[String]) -> std::io::Result<()
     let payload: Vec<_> = flea::bytename::args(argv)
         .map(std::borrow::Cow::into_owned)
         .collect();
-    let mut terminal = terminal_launch::resolve(&target, &payload, XdgExec::Separator).command();
+    let mut terminal = batch.resolve(&target, &payload).command();
     detach(&mut terminal);
     terminal.spawn().map(|_| ())
 }

@@ -125,7 +125,7 @@ fn an_oversize_image_is_too_large_even_when_the_writer_dies() {
         "head -c 280000000 /dev/zero; exit 1".to_string(),
     ];
     assert_eq!(
-        read_paste(&argv),
+        read_paste(&argv, PASTE_TIMEOUT),
         Err("the clipboard image is too large to paste".to_string())
     );
 }
@@ -138,7 +138,7 @@ fn a_failed_clipboard_with_little_output_is_nothing_to_paste() {
         "-c".to_string(),
         "printf 'x'; exit 3".to_string(),
     ];
-    assert_eq!(read_paste(&argv), Ok(Vec::new()));
+    assert_eq!(read_paste(&argv, PASTE_TIMEOUT), Ok(Vec::new()));
 }
 
 #[test]
@@ -278,29 +278,44 @@ fn a_wayland_clipboard_wins_then_yields_to_xclip_or_the_native_reader() {
     let display = Some(OsStr::new(":99"));
     let native = || Ok(b"native".to_vec());
 
-    let read =
-        |path: &Path| read_clipboard(wayland, display, Some(path.as_os_str()), native).unwrap();
+    let read = |path: &Path| {
+        read_clipboard(
+            wayland,
+            display,
+            Some(path.as_os_str()),
+            PASTE_TIMEOUT,
+            native,
+        )
+        .unwrap()
+    };
     assert_eq!(read(&both), b"wayland");
     assert_eq!(read(&x11_only), b"x11");
     assert_eq!(read(&empty_wayland), b"x11");
     assert_eq!(read(fixture.path()), b"native");
     assert_eq!(
-        read_clipboard(None, display, Some(both.as_os_str()), native).unwrap(),
+        read_clipboard(None, display, Some(both.as_os_str()), PASTE_TIMEOUT, native).unwrap(),
         b"native"
     );
     let refused = || Err(PngReadError::Unavailable("X11 connection failed".into()));
     assert_eq!(
-        read_clipboard(None, display, Some(both.as_os_str()), refused).unwrap(),
+        read_clipboard(
+            None,
+            display,
+            Some(both.as_os_str()),
+            PASTE_TIMEOUT,
+            refused
+        )
+        .unwrap(),
         b"x11"
     );
     assert_eq!(
-        read_clipboard(None, display, None, refused).unwrap_err(),
+        read_clipboard(None, display, None, PASTE_TIMEOUT, refused).unwrap_err(),
         "X11 connection failed"
     );
-    assert!(read_clipboard(wayland, None, None, native)
+    assert!(read_clipboard(wayland, None, None, PASTE_TIMEOUT, native)
         .unwrap_err()
         .contains(WAYLAND_PACKAGE));
-    assert!(read_clipboard(None, None, None, native)
+    assert!(read_clipboard(None, None, None, PASTE_TIMEOUT, native)
         .unwrap_err()
         .contains("no Wayland or X11 display"));
 }
@@ -321,6 +336,7 @@ fn native_x11_size_and_timeout_errors_skip_xclip() {
                 None,
                 Some(OsStr::new(":0")),
                 Some(fixture.path().as_os_str()),
+                PASTE_TIMEOUT,
                 || Err(error),
             )
             .unwrap_err(),

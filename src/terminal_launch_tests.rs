@@ -317,3 +317,47 @@ fn a_probe_can_print_exactly_the_stdout_limit() {
         MAX_PROBE_OUTPUT
     );
 }
+
+#[test]
+fn batch_reuses_ghostty_detection_without_reusing_a_previous_payload() {
+    let fixture = TestDir::new("terminal-batch-ghostty");
+    fixture.script(
+        XDG,
+        r#"#!/bin/sh
+printf '%s\n' "$2" >> "$0.probes"
+printf '/fixture/ghostty\000--working-directory=%s' "${2#--dir=}"
+"#,
+    );
+    let directory = fixture.dir("one folder");
+    let mut batch = CommandBatch {
+        terminal: Terminal::find(Some(fixture.path().as_os_str()), None),
+        probes: HashMap::new(),
+        deadline: Instant::now() + PROBE_TIMEOUT,
+    };
+    for arg in [OsStr::from_bytes(b"one\xff"), OsStr::new("two ; '$1'")] {
+        let payload = [
+            OsString::from("/literal command"),
+            arg.to_owned(),
+            "".into(),
+        ];
+        let launch = batch.resolve(&directory, &payload);
+        assert_eq!(
+            &launch.argv[..4],
+            [
+                OsString::from("/fixture/ghostty"),
+                flag_with_path("--working-directory=", &directory),
+                GHOSTTY_SINGLE_INSTANCE.into(),
+                "-e".into(),
+            ]
+        );
+        assert_eq!(&launch.argv[4..], &payload);
+        assert_eq!(
+            launch.command().get_current_dir(),
+            Some(directory.as_path())
+        );
+    }
+    assert_eq!(
+        std::fs::read_to_string(fixture.join("xdg-terminal-exec.probes")).unwrap(),
+        format!("--dir={}\n", directory.display())
+    );
+}

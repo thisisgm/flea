@@ -1,17 +1,12 @@
-use crate::forkjail::{PollFd, POLLIN, SIGKILL};
-use crate::runtime_program;
+use crate::{child_output, runtime_program};
+use std::collections::HashMap;
 use std::ffi::{OsStr, OsString};
-use std::io::{self, Read};
-use std::os::fd::AsRawFd;
+use std::io;
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
-use std::process::{Child, ChildStdout, Command, ExitStatus, Stdio};
+use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
-
-extern "C" {
-    fn poll(fds: *mut PollFd, count: usize, timeout: i32) -> i32;
-}
 
 const PROBE_TIMEOUT: Duration = Duration::from_secs(1);
 const MAX_PROBE_OUTPUT: usize = 64 * 1024;
@@ -89,16 +84,105 @@ pub fn resolve_in<'a>(
     path: Option<&OsStr>,
     terminal: Option<&OsStr>,
 ) -> Launch<'a> {
-    let find = |name| runtime_program::find_in(name, path);
-    if let Some(xdg) = find(OsStr::new(XDG)) {
-        return with_ghostty_fix(xdg_launch(xdg, directory, payload, exec), payload);
+    let terminal = Terminal::find(path, terminal);
+    let printed = terminal.print(directory, Instant::now() + PROBE_TIMEOUT);
+    terminal.launch(directory, payload, exec, printed.as_deref())
+}
+
+enum Terminal {
+    Xdg(PathBuf),
+    Standard(PathBuf),
+    Missing,
+}
+
+impl Terminal {
+    fn find(path: Option<&OsStr>, terminal: Option<&OsStr>) -> Self {
+        let find = |name| runtime_program::find_in(name, path);
+        if let Some(xdg) = find(OsStr::new(XDG)) {
+            return Self::Xdg(xdg);
+        }
+        terminal
+            .and_then(find)
+            .or_else(|| TERMINALS.iter().find_map(|name| find(OsStr::new(name))))
+            .map_or(Self::Missing, Self::Standard)
     }
-    let fallback = terminal
-        .and_then(find)
-        .or_else(|| TERMINALS.iter().find_map(|name| find(OsStr::new(name))));
-    match fallback {
-        Some(program) => standard_launch(program, directory, payload),
-        None => xdg_launch(PathBuf::from(XDG), directory, payload, exec),
+
+    fn print(&self, directory: &Path, deadline: Instant) -> Option<Vec<OsString>> {
+        let Self::Xdg(program) = self else {
+            return None;
+        };
+        let arg = flag_with_path("--dir=", directory);
+        let output = probe_until(program.as_os_str(), &arg, deadline).ok()?;
+        printed_argv(&output)
+    }
+
+    fn launch<'a>(
+        &self,
+        directory: &'a Path,
+        payload: &[OsString],
+        exec: XdgExec,
+        printed: Option<&[OsString]>,
+    ) -> Launch<'a> {
+        if let Some(printed) = printed {
+            // Ghostty needs a new instance to honor the working directory.
+            let ghostty = Path::new(&printed[0]).file_name() == Some(OsStr::new("ghostty"));
+            if ghostty || payload.is_empty() {
+                let mut argv = printed.to_vec();
+                if ghostty {
+                    argv.push(GHOSTTY_SINGLE_INSTANCE.into());
+                    if !payload.is_empty() {
+                        argv.push("-e".into());
+                        argv.extend_from_slice(payload);
+                    }
+                }
+                return Launch {
+                    argv,
+                    directory,
+                    inherit_directory: true,
+                };
+            }
+        }
+        match self {
+            Self::Xdg(program) => xdg_launch(program.clone(), directory, payload, exec),
+            Self::Standard(program) => standard_launch(program.clone(), directory, payload),
+            Self::Missing => xdg_launch(PathBuf::from(XDG), directory, payload, exec),
+        }
+    }
+}
+
+pub struct CommandBatch {
+    terminal: Terminal,
+    probes: HashMap<PathBuf, Option<Vec<OsString>>>,
+    deadline: Instant,
+}
+
+impl Default for CommandBatch {
+    fn default() -> Self {
+        Self {
+            terminal: Terminal::find(
+                std::env::var_os("PATH").as_deref(),
+                std::env::var_os("TERMINAL").as_deref(),
+            ),
+            probes: HashMap::new(),
+            deadline: Instant::now() + PROBE_TIMEOUT,
+        }
+    }
+}
+
+impl CommandBatch {
+    pub fn resolve<'a>(&mut self, directory: &'a Path, payload: &[OsString]) -> Launch<'a> {
+        let printed = if let Some(cached) = self.probes.get(directory) {
+            cached.as_deref()
+        } else if matches!(self.terminal, Terminal::Xdg(_)) && Instant::now() < self.deadline {
+            self.probes
+                .entry(directory.to_owned())
+                .or_insert_with(|| self.terminal.print(directory, self.deadline))
+                .as_deref()
+        } else {
+            None
+        };
+        self.terminal
+            .launch(directory, payload, XdgExec::Separator, printed)
     }
 }
 
@@ -205,31 +289,16 @@ fn console_instance() -> OsString {
     .into()
 }
 
-// A running Ghostty instance ignores the new working directory, so give its desktop entry a separate instance.
-fn with_ghostty_fix<'a>(mut launch: Launch<'a>, payload: &[OsString]) -> Launch<'a> {
-    let Some(mut argv) = probe(&launch.argv[0], &launch.argv[1])
-        .ok()
-        .and_then(|output| printed_argv(&output))
-    else {
-        return launch;
-    };
-    if Path::new(&argv[0]).file_name() == Some(OsStr::new("ghostty")) {
-        argv.push(GHOSTTY_SINGLE_INSTANCE.into());
-        if !payload.is_empty() {
-            argv.push("-e".into());
-            argv.extend_from_slice(payload);
-        }
-    } else if !payload.is_empty() {
-        return launch;
-    }
-    launch.argv = argv;
-    launch.inherit_directory = true;
-    launch
+#[cfg(test)]
+fn probe(program: &OsStr, directory_arg: &OsStr) -> io::Result<Vec<u8>> {
+    probe_until(program, directory_arg, Instant::now() + PROBE_TIMEOUT)
 }
 
-fn probe(program: &OsStr, directory_arg: &OsStr) -> io::Result<Vec<u8>> {
-    let deadline = Instant::now() + PROBE_TIMEOUT;
-    let mut child = Command::new(program)
+fn probe_until(program: &OsStr, directory_arg: &OsStr, deadline: Instant) -> io::Result<Vec<u8>> {
+    if Instant::now() >= deadline {
+        return Err(io::ErrorKind::TimedOut.into());
+    }
+    let child = Command::new(program)
         .arg("--print-cmd=\\0")
         .arg(directory_arg)
         .stdin(Stdio::null())
@@ -237,83 +306,11 @@ fn probe(program: &OsStr, directory_arg: &OsStr) -> io::Result<Vec<u8>> {
         .stderr(Stdio::null())
         .process_group(0)
         .spawn()?;
-    let mut stdout = child.stdout.take().expect("probe stdout was piped");
-    let output = read_probe(&mut stdout, deadline).and_then(|bytes| {
-        let status = await_probe_exit(&mut child, deadline)?;
-        Ok((bytes, status))
-    });
-    let (bytes, status) = match output {
-        Ok(result) => result,
-        Err(error) => {
-            // Kill the group before reaping can release its ID. A helper may have forked a pipe writer.
-            let _ = crate::procsignal::signal_group(child.id() as i32, SIGKILL);
-            let _ = child.kill();
-            let _ = child.wait();
-            return Err(error);
-        }
-    };
+    let (bytes, status) = child_output::capture(child, deadline, MAX_PROBE_OUTPUT, &mut [0; 4096])?;
     if status.success() {
         Ok(bytes)
     } else {
         Err(io::Error::other("terminal probe exited unsuccessfully"))
-    }
-}
-
-fn await_probe_exit(child: &mut Child, deadline: Instant) -> io::Result<ExitStatus> {
-    const REAP_STEP: Duration = Duration::from_millis(1);
-    // Stdout can close early. Keep the same deadline while waiting for the process itself.
-    loop {
-        let left = deadline.saturating_duration_since(Instant::now());
-        if left.is_zero() {
-            return Err(io::ErrorKind::TimedOut.into());
-        }
-        if let Some(status) = child.try_wait()? {
-            return Ok(status);
-        }
-        std::thread::sleep(left.min(REAP_STEP));
-    }
-}
-
-fn read_probe(stdout: &mut ChildStdout, deadline: Instant) -> io::Result<Vec<u8>> {
-    const POLLHUP: i16 = 0x10;
-    let mut output = Vec::new();
-    let mut buffer = [0; 4096];
-    let mut fd = PollFd {
-        fd: stdout.as_raw_fd(),
-        events: POLLIN,
-        revents: 0,
-    };
-    loop {
-        let left = deadline.saturating_duration_since(Instant::now());
-        if left.is_zero() {
-            return Err(io::ErrorKind::TimedOut.into());
-        }
-        let timeout_ms = left.as_nanos().div_ceil(1_000_000) as i32;
-        // The pipe has one reader, so a readable or closed pipe can be read without blocking.
-        let ready = unsafe { poll(&mut fd, 1, timeout_ms) };
-        if ready < 0 {
-            let error = io::Error::last_os_error();
-            if error.kind() == io::ErrorKind::Interrupted {
-                continue;
-            }
-            return Err(error);
-        }
-        if ready == 0 {
-            return Err(io::ErrorKind::TimedOut.into());
-        }
-        if fd.revents & (POLLIN | POLLHUP) == 0 {
-            return Err(io::Error::other("terminal probe pipe became unreadable"));
-        }
-        let read_limit = buffer.len().min(MAX_PROBE_OUTPUT + 1 - output.len());
-        match stdout.read(&mut buffer[..read_limit]) {
-            Ok(0) => return Ok(output),
-            Ok(count) if output.len() + count <= MAX_PROBE_OUTPUT => {
-                output.extend_from_slice(&buffer[..count]);
-            }
-            Ok(_) => return Err(io::ErrorKind::InvalidData.into()),
-            Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
-            Err(error) => return Err(error),
-        }
     }
 }
 
