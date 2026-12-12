@@ -622,9 +622,7 @@ fn tui_parity_terminal_route_child() {
     let mut m = listing(&mut w, "yazi");
     m.path = root.join("folder");
     press(&mut m, &[Key::character('T', "ctrl")], &Map::load(), &mut w);
-    assert_eq!(m.launches.len(), 1);
-    let (_, mut child) = m.launches.pop().unwrap();
-    assert!(child.wait().unwrap().success());
+    m.wait_for_terminal_launches();
     assert_eq!(
         std::fs::read_to_string(root.join("terminal.args")).unwrap(),
         format!("--dir={}\n", root.join("folder").display())

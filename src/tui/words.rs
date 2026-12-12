@@ -247,6 +247,7 @@ impl super::model::Model {
         Ok(())
     }
     pub fn poll_launches(&mut self) {
+        super::launch::poll(self);
         let mut launch_errors = Vec::new();
         let words = &mut self.words;
         self.launches

@@ -620,17 +620,7 @@ pub(super) fn act(m: &mut Model, action: &str, w: &mut Wire) -> io::Result<()> {
                 None => m.say_key("tui.actions.only_a_folder_opens_in_a_new_tab"),
             }
         }
-        "openTerminal" | "windowNew" => {
-            let child = super::terminal::launch(&m.path, action == "windowNew")?;
-            m.launched(
-                if action == "windowNew" {
-                    "tui.actions.new_flea_window"
-                } else {
-                    "keys.action.openTerminal"
-                },
-                child,
-            );
-        }
+        "openTerminal" | "windowNew" => super::terminal::launch(m, action == "windowNew")?,
         "openAgent" => {
             let path = m.path.canonicalize()?;
             if !path.is_dir() {

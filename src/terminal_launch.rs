@@ -1,9 +1,20 @@
+use crate::forkjail::{PollFd, POLLIN, SIGKILL};
 use crate::runtime_program;
 use std::ffi::{OsStr, OsString};
+use std::io::{self, Read};
+use std::os::fd::AsRawFd;
 use std::os::unix::ffi::OsStrExt;
+use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::{Child, ChildStdout, Command, ExitStatus, Stdio};
+use std::time::{Duration, Instant};
 
+extern "C" {
+    fn poll(fds: *mut PollFd, count: usize, timeout: i32) -> i32;
+}
+
+const PROBE_TIMEOUT: Duration = Duration::from_secs(1);
+const MAX_PROBE_OUTPUT: usize = 64 * 1024;
 const XDG: &str = "xdg-terminal-exec";
 const GHOSTTY_SINGLE_INSTANCE: &str = "--gtk-single-instance=false";
 const TERMINALS: &[&str] = &[
@@ -196,16 +207,9 @@ fn console_instance() -> OsString {
 
 // A running Ghostty instance ignores the new working directory, so give its desktop entry a separate instance.
 fn with_ghostty_fix<'a>(mut launch: Launch<'a>, payload: &[OsString]) -> Launch<'a> {
-    let output = Command::new(&launch.argv[0])
-        .arg("--print-cmd=\\0")
-        .arg(&launch.argv[1])
-        .stdin(Stdio::null())
-        .stderr(Stdio::null())
-        .output();
-    let Some(mut argv) = output
+    let Some(mut argv) = probe(&launch.argv[0], &launch.argv[1])
         .ok()
-        .filter(|out| out.status.success())
-        .and_then(|out| printed_argv(&out.stdout))
+        .and_then(|output| printed_argv(&output))
     else {
         return launch;
     };
@@ -221,6 +225,96 @@ fn with_ghostty_fix<'a>(mut launch: Launch<'a>, payload: &[OsString]) -> Launch<
     launch.argv = argv;
     launch.inherit_directory = true;
     launch
+}
+
+fn probe(program: &OsStr, directory_arg: &OsStr) -> io::Result<Vec<u8>> {
+    let deadline = Instant::now() + PROBE_TIMEOUT;
+    let mut child = Command::new(program)
+        .arg("--print-cmd=\\0")
+        .arg(directory_arg)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .process_group(0)
+        .spawn()?;
+    let mut stdout = child.stdout.take().expect("probe stdout was piped");
+    let output = read_probe(&mut stdout, deadline).and_then(|bytes| {
+        let status = await_probe_exit(&mut child, deadline)?;
+        Ok((bytes, status))
+    });
+    let (bytes, status) = match output {
+        Ok(result) => result,
+        Err(error) => {
+            // Kill the group before reaping can release its ID. A helper may have forked a pipe writer.
+            let _ = crate::procsignal::signal_group(child.id() as i32, SIGKILL);
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(error);
+        }
+    };
+    if status.success() {
+        Ok(bytes)
+    } else {
+        Err(io::Error::other("terminal probe exited unsuccessfully"))
+    }
+}
+
+fn await_probe_exit(child: &mut Child, deadline: Instant) -> io::Result<ExitStatus> {
+    const REAP_STEP: Duration = Duration::from_millis(1);
+    // Stdout can close early. Keep the same deadline while waiting for the process itself.
+    loop {
+        let left = deadline.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            return Err(io::ErrorKind::TimedOut.into());
+        }
+        if let Some(status) = child.try_wait()? {
+            return Ok(status);
+        }
+        std::thread::sleep(left.min(REAP_STEP));
+    }
+}
+
+fn read_probe(stdout: &mut ChildStdout, deadline: Instant) -> io::Result<Vec<u8>> {
+    const POLLHUP: i16 = 0x10;
+    let mut output = Vec::new();
+    let mut buffer = [0; 4096];
+    let mut fd = PollFd {
+        fd: stdout.as_raw_fd(),
+        events: POLLIN,
+        revents: 0,
+    };
+    loop {
+        let left = deadline.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            return Err(io::ErrorKind::TimedOut.into());
+        }
+        let timeout_ms = left.as_nanos().div_ceil(1_000_000) as i32;
+        // The pipe has one reader, so a readable or closed pipe can be read without blocking.
+        let ready = unsafe { poll(&mut fd, 1, timeout_ms) };
+        if ready < 0 {
+            let error = io::Error::last_os_error();
+            if error.kind() == io::ErrorKind::Interrupted {
+                continue;
+            }
+            return Err(error);
+        }
+        if ready == 0 {
+            return Err(io::ErrorKind::TimedOut.into());
+        }
+        if fd.revents & (POLLIN | POLLHUP) == 0 {
+            return Err(io::Error::other("terminal probe pipe became unreadable"));
+        }
+        let read_limit = buffer.len().min(MAX_PROBE_OUTPUT + 1 - output.len());
+        match stdout.read(&mut buffer[..read_limit]) {
+            Ok(0) => return Ok(output),
+            Ok(count) if output.len() + count <= MAX_PROBE_OUTPUT => {
+                output.extend_from_slice(&buffer[..count]);
+            }
+            Ok(_) => return Err(io::ErrorKind::InvalidData.into()),
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
+            Err(error) => return Err(error),
+        }
+    }
 }
 
 // Sample input: b"ghostty\0--gtk-single-instance=true\0--working-directory=/work/src".

@@ -50,7 +50,13 @@ fn an_editor_that_exits_nonzero_ends_the_rename_with_its_status() {
 #[test]
 fn a_terminal_cannot_open_in_a_file() {
     let file = std::env::current_exe().unwrap();
-    assert_eq!(launch(&file, false).unwrap_err().to_string(), "That is not a folder, so no terminal was opened");
+    let mut model = crate::tui::model::Model::new(file, &crate::jsondoc::Json::Null);
+    launch(&mut model, false).unwrap();
+    model.wait_for_terminal_launches();
+    assert_eq!(
+        model.error,
+        "That is not a folder, so no terminal was opened"
+    );
 }
 
 #[test]
