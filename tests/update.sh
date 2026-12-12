@@ -377,10 +377,6 @@ check "the failure came from SHA-256 verification" "flea: the downloaded release
 # shellcheck source=tests/update-terminal.sh
 . tests/update-terminal.sh
 
-sandbox_require "$D"
-sandbox_owned "$SANDBOX_PATH" || sandbox_refuse "$SANDBOX_PATH is not marked"
-sandbox_crash_report "$SANDBOX_PATH"
-find "$SANDBOX_PATH" -xdev ! -type d -exec rm -f -- {} + || exit 1
-find "$SANDBOX_PATH" -xdev -depth -type d -exec rmdir -- {} + || exit 1
+sandbox_remove "$D" || exit 1
 [ "$fail" -eq 0 ] && echo "update: all checks passed"
 exit "$fail"

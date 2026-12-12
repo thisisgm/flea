@@ -13,20 +13,31 @@ const MAX_DIAGNOSTIC_CHARS: usize = 240;
 const INSTALL_IN_TERMINAL: &str = r#"
     dir=$1 package=$2 marker=$3
     shift 3
-    exec 9<"$dir" || exit 1
-    /usr/bin/flock -s 9 || exit 1
-    [ -f "$package" ] && [ -f "$marker" ] && [ ! -L "$marker" ] || exit 1
+    fail() {
+        printf 'flea: %s\n' "$1" >&2
+        if [ -t 0 ]; then
+            printf '%s' 'Press Enter to close this window. ' >&2
+            IFS= read -r _
+        fi
+        exit 1
+    }
     cleanup() {
         /usr/bin/rm -f -- "$package" &&
             /usr/bin/rm -f -- "$marker" &&
             /usr/bin/rmdir -- "$dir"
     }
-    trap cleanup EXIT
-    trap 'exit 129' HUP
-    trap 'exit 130' INT
-    trap 'exit 143' TERM
-    printf 'ready\n' > "$marker" || exit 1
-    sudo -- "$@"
+    {
+        /usr/bin/flock -s 9 || fail 'could not lock the package update directory'
+        [ -f "$package" ] || fail 'the downloaded package is missing. Run the update again'
+        [ -f "$marker" ] && [ ! -L "$marker" ] || fail 'the package update marker is missing or invalid'
+        trap cleanup EXIT
+        trap 'exit 129' HUP
+        trap 'exit 130' INT
+        trap 'exit 143' TERM
+        printf 'ready\n' >> "$marker" || fail 'could not signal package update readiness'
+        sudo -- "$@"
+        exit "$?"
+    } 9<"$dir" || fail 'could not open the package update directory'
 "#;
 
 pub(super) fn install(
@@ -235,12 +246,17 @@ fn floating_terminal(
     } else {
         child.args(["sudo", "--"]);
     }
-    child
-        .args(args)
-        .spawn()
-        .map_err(|_| "could not open Omarchy's terminal for the package update")?;
+    let mut launch = || {
+        child
+            .args(args)
+            .spawn()
+            .map(|_| ())
+            .map_err(|_| "could not open Omarchy's terminal for the package update".into())
+    };
     if let Some((_, work)) = package {
-        work.hand_off();
+        work.hand_off(launch)?;
+    } else {
+        launch()?;
     }
     Ok(Outcome::HandedOff)
 }
@@ -249,6 +265,22 @@ fn floating_terminal(
 mod tests {
     use super::*;
     use crate::backend::testdir::TestDir;
+
+    #[test]
+    fn update_terminal_reports_missing_package_before_exiting() {
+        let root = TestDir::new("update-terminal-guard");
+        let work = workdir::WorkDir::new(root.path()).unwrap();
+        let output = Command::new("/bin/sh")
+            .args(["-c", INSTALL_IN_TERMINAL, "flea-update"])
+            .arg(work.path())
+            .arg(work.path().join("missing.pkg.tar.zst"))
+            .arg(work.marker())
+            .stdin(Stdio::null())
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(1));
+        assert!(String::from_utf8_lossy(&output.stderr).contains("downloaded package is missing"));
+    }
 
     #[test]
     fn update_pacman_arguments_keep_paths_as_one_literal_argument() {

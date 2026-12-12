@@ -59,6 +59,7 @@ impl Install {
                 "Flea changed on disk, restart it before updating",
             ));
         }
+        WorkDir::sweep_stages(root)?;
         let name = format!("flea-{version}-linux-{ARCH}");
         let stage = WorkDir::new(root)?;
         let target = root.join("versions").join(version);

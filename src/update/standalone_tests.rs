@@ -86,6 +86,71 @@ fn update_standalone_swaps_current_after_smoke_and_retains_the_previous_version(
 }
 
 #[test]
+fn update_standalone_retry_reclaims_interrupted_downloads_and_unpacking() {
+    fn interrupted(parent: &Path, id: usize, relative: &str) -> std::path::PathBuf {
+        let stage = parent.join(format!(".flea-update-99-1700000000000000000-{id}"));
+        make_tree(&stage, 0o700).unwrap();
+        fs::write(stage.join(".flea-update-work"), b"locked\n").unwrap();
+        let partial = stage.join(relative);
+        make_tree(partial.parent().unwrap(), 0o700).unwrap();
+        fs::write(partial, b"interrupted").unwrap();
+        stage
+    }
+
+    let root = TestDir::new("update-standalone-retry");
+    let installed = installed(&root);
+    let install_root = installed.0.root();
+    let cache = root.join("flea-updates");
+    make_tree(&cache, 0o700).unwrap();
+    let asset = format!("flea-v0.4.4-linux-{ARCH}.tar.gz");
+    let nightly = format!("flea-v0.4.4-nightly.20261210.42-linux-{ARCH}.tar.gz");
+    let unpacked = format!("flea-0.4.4-linux-{ARCH}/flea");
+    let mut abandoned = Vec::new();
+    for (id, partial_asset) in [&asset, &nightly].into_iter().enumerate() {
+        abandoned.extend([
+            interrupted(&cache, id, partial_asset),
+            interrupted(install_root, id, &unpacked),
+        ]);
+    }
+    let active_download = WorkDir::new(&cache).unwrap();
+    let active_asset = active_download.path().join(&asset);
+    fs::write(&active_asset, b"active download").unwrap();
+    let active_stage = WorkDir::new(install_root).unwrap();
+    let active_file = active_stage.path().join(&unpacked);
+    make_tree(active_file.parent().unwrap(), 0o755).unwrap();
+    fs::write(&active_file, b"active extraction").unwrap();
+    let unrelated = install_root.join("keep");
+    fs::write(&unrelated, b"unrelated").unwrap();
+    let foreign_file = interrupted(install_root, 2, "foreign").join("foreign");
+
+    let _retry = WorkDir::download(&cache).unwrap();
+    installed
+        .apply(bundle(&root, "retry", "0.4.4"), "0.4.4", "checksum", || {
+            assert_eq!(
+                fs::read_link(install_root.join("current")).unwrap(),
+                Path::new("versions/0.4.3")
+            );
+            Ok(())
+        })
+        .unwrap();
+
+    assert!(abandoned.iter().all(|path| !path.exists()));
+    assert_eq!(fs::read(active_asset).unwrap(), b"active download");
+    assert_eq!(fs::read(active_file).unwrap(), b"active extraction");
+    assert_eq!(fs::read(unrelated).unwrap(), b"unrelated");
+    assert_eq!(fs::read(foreign_file).unwrap(), b"interrupted");
+    assert_eq!(
+        fs::read_link(install_root.join("current")).unwrap(),
+        Path::new("versions/0.4.4")
+    );
+    assert_eq!(
+        fs::read(install_root.join("versions/0.4.3/bin/flea")).unwrap(),
+        OLD_PROGRAM
+    );
+    assert!(install_root.join("versions/0.4.4/bin/flea").is_file());
+}
+
+#[test]
 fn update_standalone_smoke_failure_leaves_current_and_the_previous_version_intact() {
     let root = TestDir::new("update-standalone");
     let installed = installed(&root);

@@ -53,12 +53,17 @@ unavailable. Pacman owns all system package writes and applies its configured
 package validation policy. SHA-256 checks the asset against the published digest.
 For a detached package install, Flea holds a shared lock through terminal startup.
 The terminal takes its own lock before starting sudo and removes the cached
-package after the command returns, including on cancellation. A later download
-reclaims abandoned marked package directories when it can lock them exclusively.
+package after the command returns, including on cancellation. If readiness has
+not arrived after ten seconds, Flea reports a retryable error. Check for a late
+terminal before retrying. A later download reclaims abandoned marked directories
+containing a Nightly package or standalone bundle when it can lock them
+exclusively. Marked directories from installers predating the lock protocol
+are only reclaimed when both the directory and marker predate the current boot.
 
 Standalone activation takes the same installation-directory lock as the installer.
-It checks the archive paths and entry types, stages the bundle under the install
-root, validates the launcher, helpers and assets, and smoke-tests the staged
+While holding that lock, it reclaims abandoned marked unpack stages that it can
+lock exclusively. It checks the archive paths and entry types, stages the bundle
+under the install root, validates the launcher, helpers and assets, and smoke-tests the staged
 launcher's `--version`. If an existing `versions/<version>` has a `META` marker
 matching `sha256=<digest>`, Flea revalidates and smoke-tests that directory in
 place without unpacking the archive again. It rechecks the selected channel
