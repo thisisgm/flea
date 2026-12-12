@@ -7,12 +7,13 @@ use flea::ui_logic_settings_pages::{
     about,
     edit::{self, Edit},
     pages::{self, State, SECTIONS},
-    rows::{first_row, focusable, step_row, Kind, Row},
+    rows::{first_row, focusable, Kind, Row},
     search::{self, Group},
     Text,
 };
 use std::sync::Arc;
 
+mod navigation;
 mod scroll;
 mod search_keys;
 mod store;
@@ -245,14 +246,6 @@ impl Panel {
         );
     }
 
-    /// The pointer moved over a row: the pane takes the keys and the cursor goes where the pointer is.
-    pub fn pointer(&mut self, index: usize) {
-        if self.rows.get(index).is_some_and(focusable) {
-            self.side = Side::Pane;
-            self.cursor = index;
-        }
-    }
-
     /// A press on a row, a chevron, a segment cell or a ruler tick, each the writer its key reaches.
     pub fn press(&mut self, index: usize, target: Press) {
         if !self.rows.get(index).is_some_and(focusable) {
@@ -348,68 +341,6 @@ impl Panel {
         };
         let change = edit::step(row, self.store.document(), self.facts.base_size, direction);
         self.apply(change);
-    }
-
-    fn move_cursor(&mut self, delta: isize) {
-        if self.side == Side::Rail {
-            let at = pages::section_index(self.section) as isize;
-            let to = (at + delta).clamp(0, SECTIONS.len() as isize - 1) as usize;
-            self.show_section(SECTIONS[to].id);
-            return;
-        }
-        self.cursor = step_row(&self.rows, self.cursor, delta);
-        self.reveal();
-    }
-
-    /// One key press in GPUI's key names; every key stops here, so nothing reaches the listing behind the panel.
-    pub fn key(&mut self, key: &str, text: &str, shift: bool) {
-        if self.query.is_some() {
-            return self.search_key(key, text);
-        }
-        if key == "escape" {
-            return self.requests.push(Request::Close);
-        }
-        if key == "tab" {
-            self.side = if self.side == Side::Rail {
-                Side::Pane
-            } else {
-                Side::Rail
-            };
-            return;
-        }
-        if text == "/" {
-            self.query = Some(String::new());
-            self.hit = 0;
-            self.results_scroll = 0.;
-            return;
-        }
-        let row = self.rows.get(self.cursor).cloned();
-        let favourite =
-            self.side == Side::Pane && row.as_ref().is_some_and(|row| row.kind == Kind::Favourite);
-        // Shift+J and Shift+K by key, since a layout or a synthetic press can hand over the unshifted "j" as the text.
-        let letter = if matches!(text, "J" | "K") { text } else { key };
-        if favourite && shift && matches!(letter, "j" | "k" | "J" | "K") {
-            let down = letter.eq_ignore_ascii_case("j");
-            return self.press(self.cursor, Press::Drag(if down { 1 } else { -1 }));
-        }
-        if favourite && (text == "x" || key == "delete") {
-            return self.press(self.cursor, Press::Remove);
-        }
-        match (key, text) {
-            ("down", _) | (_, "j") => self.move_cursor(1),
-            ("up", _) | (_, "k") => self.move_cursor(-1),
-            ("right", _) | (_, "l") if self.side == Side::Pane => self.step(self.cursor, 1),
-            ("left", _) | (_, "h") if self.side == Side::Pane => self.step(self.cursor, -1),
-            ("enter" | "space", _) if self.side == Side::Rail => self.side = Side::Pane,
-            ("enter", _) => self.activate(self.cursor),
-            // Space toggles a check or a master, and never walks a choice.
-            ("space", _)
-                if row.is_some_and(|row| matches!(row.kind, Kind::Check | Kind::Group)) =>
-            {
-                self.activate(self.cursor)
-            }
-            _ => {}
-        }
     }
 
     pub fn take_requests(&mut self) -> Vec<Request> {

@@ -75,7 +75,7 @@ impl Tokens {
         self.muted_frame.opacity(0.4)
     }
 
-    /// The boards' --hover, foreground at 8%, the pane cursor and the hover lift.
+    /// The boards' --hover, foreground at 8% for pointer hover.
     pub fn hover(&self) -> Hsla {
         self.fg.opacity(crate::list::HOVER)
     }

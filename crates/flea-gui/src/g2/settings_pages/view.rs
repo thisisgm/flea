@@ -47,6 +47,13 @@ impl SettingsView {
         }
     }
 
+    pub(crate) fn begin_showing(&mut self) {
+        // Keep the entry's generation so callbacks from a closed session stay stale.
+        self.editor.retired = false;
+        self.panel.choose(self.panel.section);
+        self.panel.side = Side::Pane;
+    }
+
     fn key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         if self.query_key(event, window, cx) {
             return;

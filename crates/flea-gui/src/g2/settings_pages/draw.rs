@@ -75,6 +75,10 @@ impl<'a> Line<'a> {
         }
     }
 
+    fn fill(&self, ink: &Ink) -> Option<Hsla> {
+        self.lifted.then_some(ink.wash18)
+    }
+
     /// The run its label draws bold, in characters: a lifted hit's only.
     pub fn bold_run(&self) -> Option<(usize, usize)> {
         let run = self.run.filter(|_| self.lifted)?;
@@ -178,7 +182,7 @@ impl Rows<'_> {
             .flex_none()
             .h(px(height))
             .when(greyed, |line| line.opacity(0.55))
-            .when(line.lifted, |line| line.bg(self.ink.hover));
+            .when_some(line.fill(self.ink), |line, fill| line.bg(fill));
         let base = self.pointer(base, line, cx);
         match row.kind {
             Kind::Group => self.group(base, line, at == 0, cx),
@@ -313,7 +317,6 @@ impl Rows<'_> {
                 .flex()
                 .items_center()
                 .justify_center()
-                .cursor_pointer()
                 .child(mark(glyph, self.s().of(19.), ink.muted_frame))
         };
         let width = self.view.panel.pane.0;
@@ -369,12 +372,7 @@ impl Rows<'_> {
                         index,
                         &row.id,
                         "remove",
-                        button("settings-remove", "x").when_some(index, |remove, index| {
-                            remove.on_click(cx.listener(move |view, _, _, cx| {
-                                view.panel.press(index, Press::Remove);
-                                view.flush(cx);
-                            }))
-                        }),
+                        self.remove_button(button("settings-remove", "x"), line, cx),
                     )),
             )
     }

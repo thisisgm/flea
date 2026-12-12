@@ -9,6 +9,45 @@ use super::{SettingsView, SheetView};
 use crate::list::Typeface;
 use gpui::{div, prelude::*, px, Context, Div, FocusHandle, KeyDownEvent, Window};
 
+// Both search fields already paint the trailing x. Name the existing hit
+// target and leave the field's single mark in place.
+pub(super) fn clear_button<T: Host>(
+    control: gpui::Stateful<Div>,
+    host: &T,
+    cx: &Context<T>,
+    clear: fn(&mut T, &mut Context<T>),
+) -> gpui::Stateful<Div> {
+    let catalog = host.input_catalog();
+    let label = format!(
+        "{} {}",
+        catalog.tr("plugins.remove.confirm"),
+        catalog.tr("prompt.filter")
+    );
+    let enabled = can_clear(host);
+    crate::accessibility::button(control, label, None, enabled)
+        .absolute()
+        .right_0()
+        .top_0()
+        .bottom_0()
+        .w(px(30.))
+        .cursor(gpui::CursorStyle::Arrow)
+        .when(enabled, |button| {
+            button.on_click(cx.listener(move |view, _, _, cx| {
+                if can_clear(view) {
+                    clear(view, cx);
+                }
+                cx.stop_propagation();
+            }))
+        })
+}
+
+fn can_clear(host: &impl Host) -> bool {
+    !host.editor().retired
+        && host
+            .draft()
+            .is_some_and(|query| !query.is_empty() || !host.editor().entry.text.is_empty())
+}
+
 impl Host for SettingsView {
     fn editor(&self) -> &Editor {
         &self.editor

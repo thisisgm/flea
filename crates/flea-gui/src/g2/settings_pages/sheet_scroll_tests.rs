@@ -346,7 +346,7 @@ fn a_translucent_ground_never_shows_the_rows_under_a_column_cut() {
 }
 
 #[test]
-fn a_resting_pointer_moves_the_sheet_result_only_with_highlight_on_hover() {
+fn hover_never_redirects_the_sheet_command() {
     let mut open = searched("s");
     let cursor = open.view.read_with(&open.cx, |view, _| view.sheet.cursor);
     let target = cursor + 2;
@@ -360,13 +360,6 @@ fn a_resting_pointer_moves_the_sheet_result_only_with_highlight_on_hover() {
             .simulate_mouse_move(to, None, gpui::Modifiers::none());
         draw(&mut open.cx);
         let now = open.view.read_with(&open.cx, |view, _| view.sheet.cursor);
-        if on {
-            assert_eq!(now, target, "on, the result under the pointer lifts");
-        } else {
-            assert_eq!(
-                now, cursor,
-                "off, a resting pointer leaves the sheet cursor"
-            );
-        }
+        assert_eq!(now, cursor, "hover={on} must not move the sheet cursor");
     }
 }

@@ -1,13 +1,12 @@
-//! Inspect the selected segment's painted line against the actual row and choice boxes.
+//! Inspect the selected segment's painted fill against the actual row and choice boxes.
 use super::{geometry_tests::settings_in, scroll_tests::draw, Ink, SettingsView};
 use crate::{
     list::{bench, Typeface},
-    palette::{color, Theme},
+    palette::Theme,
 };
-use flea::theme::ratio;
 use gpui::{px, size, Bounds, Entity, Modifiers, Pixels, VisualTestContext};
 
-fn check_line(
+fn check_fill(
     view: &Entity<SettingsView>,
     cx: &mut VisualTestContext,
     id: &str,
@@ -15,7 +14,7 @@ fn check_line(
     focused: bool,
 ) -> Bounds<Pixels> {
     draw(cx);
-    let (row, cell, width) = view.read_with(cx, |view, _| {
+    let (row, cell) = view.read_with(cx, |view, _| {
         let panel = &view.panel;
         assert_eq!(panel.rows[panel.cursor].id == id, focused);
         (
@@ -23,7 +22,6 @@ fn check_line(
             view.probe
                 .bounds(&format!("choice:{id}:{selected}"))
                 .unwrap(),
-            panel.scale.of(super::geometry::VIEW_MARK),
         )
     });
     cx.update(|window, cx| {
@@ -36,30 +34,23 @@ fn check_line(
             bounds.scale(scale)
         };
         let row = physical(row);
-        let target = physical(cell);
-        let ink = Ink::inherited(&window.text_style(), *cx.global::<Theme>());
-        let mut lines = window.painted_quads().into_iter().filter(|quad| {
-            quad.bounds.is_contained_within(&row)
-                && quad.bounds.size.height.0 == 2. * scale
-                && quad.background.as_solid() == Some(ink.accent_frame)
-        });
-        let line = lines.next().expect("the selection is visible");
-        assert!(lines.next().is_none(), "a peer has a second underline");
-        let b = line.bounds;
-        assert_eq!(b.size.width.0, (width * scale).round());
-        for edge in [b.origin.x.0, b.origin.y.0] {
-            assert!((edge - edge.round()).abs() < 0.001);
-        }
-        assert!((b.center().x.0 - target.center().x.0).abs() <= 0.51);
-        assert!(b.top() > target.bottom());
-        let surface = color(ink.surface);
-        let ground = if focused {
-            color(ink.hover).over(surface)
+        // Text probes measure inside the one-pixel choice frame.
+        let target = physical(if id == "view" {
+            cell
         } else {
-            surface
-        };
-        let stroke = color(line.background.as_solid().unwrap()).over(ground);
-        assert!(ratio(stroke.quantized(), ground.quantized()) >= 3.);
+            cell.dilate(px(1.))
+        });
+        let ink = Ink::inherited(&window.text_style(), *cx.global::<Theme>());
+        let mut fills = window.painted_quads().into_iter().filter(|quad| {
+            quad.bounds.is_contained_within(&row)
+                && quad.background.as_solid() == Some(ink.selected)
+        });
+        let selected = fills.next().expect("selected choice has a fill");
+        assert!(
+            fills.next().is_none(),
+            "only one choice has the selected fill"
+        );
+        assert_eq!(selected.bounds, target);
     });
     cell
 }
@@ -88,17 +79,17 @@ fn density_selection_survives_focus_and_follows_the_value_in_both_directions() {
             view
         });
         cx.simulate_resize(size(px(900.), px(730.)));
-        check_line(&view, cx, "view", 0, true);
-        let compact = check_line(&view, cx, "density", 1, false);
+        check_fill(&view, cx, "view", 0, true);
+        let compact = check_fill(&view, cx, "density", 1, false);
         cx.simulate_keystrokes("j j");
-        assert_eq!(check_line(&view, cx, "density", 1, true), compact);
+        assert_eq!(check_fill(&view, cx, "density", 1, true), compact);
         cx.simulate_keystrokes("enter j");
-        check_line(&view, cx, "density", 2, false);
+        check_fill(&view, cx, "density", 2, false);
         view.update(cx, |view, cx| {
             view.typeface = Typeface::omarchy_default().at_base(9);
             cx.notify();
         });
-        check_line(&view, cx, "columnsLimit", 1, false);
+        check_fill(&view, cx, "columnsLimit", 1, false);
     }
 }
 
@@ -113,7 +104,7 @@ fn six_size_choices_keep_their_hit_boxes_when_the_long_label_is_selected() {
         SettingsView::new(panel, cx)
     });
     cx.simulate_resize(size(px(1280.), px(800.)));
-    check_line(&view, cx, "preview.thumbSize", 1, false);
+    check_fill(&view, cx, "preview.thumbSize", 1, false);
     let sizes = |cx: &mut VisualTestContext| {
         view.read_with(cx, |view, _| {
             (0..6)
@@ -127,6 +118,6 @@ fn six_size_choices_keep_their_hit_boxes_when_the_long_label_is_selected() {
     };
     let before = sizes(cx);
     cx.simulate_click(before[3].center(), Modifiers::none());
-    check_line(&view, cx, "preview.thumbSize", 3, true);
+    check_fill(&view, cx, "preview.thumbSize", 3, true);
     assert_eq!(before, sizes(cx));
 }

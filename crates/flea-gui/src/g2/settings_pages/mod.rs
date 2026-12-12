@@ -38,6 +38,7 @@ mod label_fit_tests;
 #[cfg(test)]
 mod label_wrap_tests;
 mod marks;
+mod option_icons;
 #[cfg(test)]
 mod overlay_tests;
 pub mod panel;

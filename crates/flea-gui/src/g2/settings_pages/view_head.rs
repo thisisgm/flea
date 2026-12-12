@@ -57,15 +57,18 @@ impl SettingsView {
             .child(
                 div()
                     .id("settings-close")
+                    .role(gpui::Role::Button)
+                    .aria_label(self.panel.catalog.tr("card.close"))
                     .size(px(24.))
                     .flex()
                     .items_center()
                     .justify_center()
-                    .cursor_pointer()
                     .child(mark("x", s.of(16.), ink.foreground))
                     .on_click(cx.listener(|view, _, _, cx| {
-                        view.panel.requests.push(Request::Close);
-                        view.flush(cx);
+                        if !view.editor.retired {
+                            view.panel.requests.push(Request::Close);
+                            view.flush(cx);
+                        }
                     })),
             )
     }

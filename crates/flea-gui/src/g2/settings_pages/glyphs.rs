@@ -284,7 +284,7 @@ pub fn svg(name: &str) -> Option<(SharedString, &'static [u8])> {
             "flea-st1:dropbox",
             r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 20.34" fill="none"><g fill="currentColor"><polygon points="6.00,0.00 12.00,3.82 6.00,7.65 0.00,3.82"></polygon><polygon points="18.00,0.00 24.00,3.82 18.00,7.65 12.00,3.82"></polygon><polygon points="6.00,7.65 12.00,11.47 6.00,15.29 0.00,11.47"></polygon><polygon points="18.00,7.65 24.00,11.47 18.00,15.29 12.00,11.47"></polygon><polygon points="12.00,12.69 18.00,16.52 12.00,20.34 6.00,16.52"></polygon></g></svg>"##,
         ),
-        _ => return None,
+        _ => return super::option_icons::svg(name),
     };
     Some((SharedString::new_static(key), data.as_bytes()))
 }

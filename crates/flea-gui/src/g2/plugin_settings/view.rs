@@ -1,20 +1,21 @@
 //! The Plugins pane as GPUI draws it: Settings rows at the boards' metrics, the Add and Remove cards, keys and clicks.
-use super::mark::{metrics as m, tracked, value as row_value, Mark};
+use super::mark::{metrics as m, value as row_value};
 use super::page::{Card, Key, PluginsPage};
 use super::seam::{Effect, PluginsWire, Tokens};
-use crate::g2::settings_pages::input::{Editor, Host};
+use crate::g2::settings_pages::{
+    geometry::{Scale, PANE_FOOT},
+    input::{Editor, Host},
+};
 use flea::i18n::I18n;
 use flea::ui_logic_plugin_settings::pages::{Row, UPDATE_ID};
 use gpui::{
-    div, prelude::*, px, Context, Div, EventEmitter, FocusHandle, Hsla, SharedString, Stateful,
-    Window,
+    div, prelude::*, px, Context, Div, EventEmitter, FocusHandle, SharedString, Stateful, Window,
 };
 use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::Arc;
 
-#[cfg(test)]
-use super::fact_tests;
+mod parts;
 
 pub struct PluginsPane {
     pub(super) editor: Editor,
@@ -125,227 +126,25 @@ impl PluginsPane {
         cx.notify();
     }
 
-    fn checkbox(&self, on: bool, index: usize, cx: &mut Context<Self>) -> Stateful<Div> {
-        let t = &self.tokens;
-        let frame = div()
-            .id(("st2-box", index))
-            .size(px(m::BOX))
-            .flex_none()
-            .flex()
-            .items_center()
-            .justify_center()
-            .border(px(m::BOX_BORDER))
-            .rounded(px(self.radius / 2.))
-            .border_color(if on { t.fg } else { t.muted_frame })
-            .on_click(cx.listener(move |pane, _, _, cx| {
-                cx.stop_propagation();
-                pane.page.toggle(index, pane.wire.as_ref());
-                cx.notify();
-            }));
-        if on {
-            frame.bg(t.fg).child(Mark::tick(t.surface))
-        } else {
-            frame
-        }
+    pub(super) fn scale(&self) -> Scale {
+        Scale::at(&self.input_typeface)
     }
 
-    fn slot(&self, glyph: &str, size: f32, mark_path: &str) -> Div {
-        let ink = self.tokens.muted_frame;
-        let owned = self
-            .marks
-            .get(mark_path)
-            .cloned()
-            .flatten()
-            .map(|data| Mark::owned(mark_path, data, size, ink));
-        div()
-            .w(px(m::SLOT))
-            .h(px(m::BOX))
-            .flex_none()
-            .flex()
-            .items_center()
-            .justify_center()
-            .children(owned.or_else(|| Mark::named(glyph, size, ink)))
-    }
-
-    fn heading(
-        &self,
-        label: &str,
-        switch: Option<bool>,
-        action: Option<&str>,
-        index: usize,
-        cursor: bool,
-        cx: &mut Context<Self>,
-    ) -> AnyRow {
-        let (t, first) = (&self.tokens, index == 0);
-        let heading = super::mark::heading(label, &self.probe, self.page.rows()[index].id());
-        let mut row = self
-            .probe
-            .attach(div(), format!("row:{}", self.page.rows()[index].id()))
-            .relative()
-            .id(("st2-row", index))
-            .flex()
-            .items_center()
-            .px(px(m::PAD_X))
-            .pt(px(if first {
-                m::FIRST_HEADING_TOP
-            } else {
-                m::HEADING_TOP
-            }))
-            .pb(px(m::HEADING_BOTTOM))
-            .line_height(gpui::relative(1.2))
-            .text_size(px(m::CAPTION))
-            .text_color(t.muted)
-            .child(heading)
-            .child(div().flex_1());
-        if !first {
-            row = row
-                .mt(px(m::HEADING_GAP))
-                .border_t_1()
-                .border_color(t.rule());
-        }
-        if let Some(on) = switch {
-            let word = self.page.catalog().tr(if on {
-                "plugins.switch.on"
-            } else {
-                "plugins.switch.off"
-            });
-            row = row.child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(m::GAP))
-                    .h(px(14.))
-                    .child(tracked(&word, m::TRACKING))
-                    .child(self.checkbox(on, index, cx)),
-            );
-        }
-        if let Some(action) = action {
-            row = row.child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(m::ACTION_GAP))
-                    .h(px(14.))
-                    .text_color(t.fg)
-                    .children(Mark::named("plus", m::ACTION_GLYPH, t.fg))
-                    .child(SharedString::from(action.to_string())),
-            );
-        }
-        self.interactive(row, index, cursor, switch.is_some() || action.is_some(), cx)
-    }
-
-    // The pane cursor draws the boards' --hover fill, as hover does with Highlight on hover on; a click acts as Enter.
-    fn interactive(
-        &self,
-        row: Stateful<Div>,
-        index: usize,
-        cursor: bool,
-        live: bool,
-        cx: &mut Context<Self>,
-    ) -> AnyRow {
-        if !live {
-            return row;
-        }
-        let hover = self.tokens.hover();
-        row.when(cursor, |row| row.bg(hover))
-            .when(crate::list::hover_wash::HoverWash::on(cx), |row| {
-                row.hover(move |style| style.bg(hover))
-            })
-            .on_click(cx.listener(move |pane, _, _, cx| {
-                let effect = pane.page.click(index, pane.wire.as_ref());
-                pane.after(effect, cx);
-            }))
-    }
-
-    fn line(&self, index: usize) -> Stateful<Div> {
-        let row = self
-            .probe
-            .attach(div(), format!("row:{}", self.page.rows()[index].id()))
-            .relative();
-        #[cfg(test)]
-        let row = fact_tests::measure(row, index, self.probe.clone());
-        row.id(("st2-row", index))
-            .h(px(m::ROW))
-            .flex()
-            .items_center()
-            .gap(px(m::GAP))
-            .px(px(m::PAD_X))
-            .text_size(px(m::BODY))
-            .whitespace_nowrap()
-    }
-
-    fn label(text: &str, ink: Hsla) -> Div {
-        div()
-            .flex_1()
-            .min_w(px(0.))
-            .overflow_hidden()
-            .text_ellipsis()
-            .text_color(ink)
-            .child(SharedString::from(text.to_string()))
-    }
-
-    fn chevron(&self) -> Option<Mark> {
-        let mirrored =
-            crate::locale_geometry::Direction::from_locale(self.page.catalog().locale()).is_rtl();
-        Mark::named(
-            crate::locale_geometry::trailing_chevron(mirrored),
-            m::CHEVRON,
-            self.tokens.muted_frame,
-        )
-    }
-
-    fn chips(
-        &self,
-        index: usize,
-        values: &[String],
-        labels: &[String],
-        selected: &str,
-        cx: &mut Context<Self>,
-    ) -> Div {
-        let t = self.tokens;
-        let radius = self.radius;
-        div().flex().flex_none().gap(px(m::CHIP_GAP)).children(
-            values
-                .iter()
-                .zip(labels)
-                .enumerate()
-                .map(|(n, (value, label))| {
-                    let on = value == selected;
-                    let value = value.clone();
-                    div()
-                        .id(("st2-chip", index * 64 + n))
-                        .h(px(m::CHIP))
-                        .min_w(px(m::CHIP))
-                        .px(px(m::CHIP_PAD))
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .text_size(px(m::CAPTION))
-                        .text_color(if on { t.fg } else { t.muted })
-                        .border_1()
-                        .border_color(if on { t.fg } else { t.frame() })
-                        .rounded(px(radius))
-                        .child(SharedString::from(label.clone()))
-                        .on_click(cx.listener(move |pane, _, _, cx| {
-                            cx.stop_propagation();
-                            pane.page.pick(index, &value, pane.wire.as_ref());
-                            pane.after(Effect::None, cx);
-                        }))
-                }),
-        )
+    pub(super) fn px(&self, board: f32) -> gpui::Pixels {
+        px(self.scale().of(board))
     }
 
     fn row(&self, index: usize, row: &Row, cursor: bool, cx: &mut Context<Self>) -> AnyRow {
         let t = self.tokens;
         let note = |text: &str, pad: &[f32]| {
             let mut d = div()
-                .text_size(px(m::CAPTION))
+                .text_size(self.input_typeface.caption)
                 .line_height(gpui::relative(1.5))
                 .text_color(t.muted)
-                .pt(px(pad[0]))
-                .pr(px(pad[1]))
-                .pb(px(pad[2]));
-            d = d.pl(px(*pad.get(3).unwrap_or(&pad[1])));
+                .pt(self.px(pad[0]))
+                .pr(self.px(pad[1]))
+                .pb(self.px(pad[2]));
+            d = d.pl(self.px(*pad.get(3).unwrap_or(&pad[1])));
             d.id(("st2-row", index))
                 .child(SharedString::from(text.to_string()))
         };
@@ -358,8 +157,8 @@ impl PluginsPane {
             } => self.heading(label, *switch, action.as_deref(), index, cursor, cx),
             Row::Rule => div()
                 .id(("st2-row", index))
-                .mt(px(m::RULE_ABOVE))
-                .h(px(m::RULE_BELOW))
+                .mt(self.px(m::RULE_ABOVE))
+                .h(self.px(m::RULE_BELOW))
                 .border_t_1()
                 .border_color(t.rule()),
             Row::Description { text } => note(text, &m::DESCRIPTION),
@@ -375,7 +174,7 @@ impl PluginsPane {
                 let line = self
                     .line(index)
                     .child(self.slot(glyph, m::MARK, mark))
-                    .child(Self::label(name, t.fg))
+                    .child(self.label(name, t.fg))
                     .children(failure.as_deref().map(|word| row_value(word, t.error)))
                     .child(self.checkbox(*on, index, cx))
                     .children(self.chevron());
@@ -391,7 +190,7 @@ impl PluginsPane {
                 let line = self
                     .line(index)
                     .child(self.slot(glyph, m::ROW_GLYPH, ""))
-                    .child(Self::label(label, t.fg))
+                    .child(self.label(label, t.fg))
                     .child(self.checkbox(*on, index, cx));
                 self.interactive(line, index, cursor, *available, cx)
                     .when(!available, |row| row.opacity(m::DISABLED))
@@ -408,7 +207,7 @@ impl PluginsPane {
                 let line = self
                     .line(index)
                     .child(self.slot(glyph, m::ROW_GLYPH, ""))
-                    .child(Self::label(label, t.fg))
+                    .child(self.label(label, t.fg))
                     .child(self.chips(index, values, labels, selected, cx));
                 self.interactive(line, index, cursor, *available, cx)
                     .when(!available, |row| row.opacity(m::DISABLED))
@@ -431,7 +230,7 @@ impl PluginsPane {
                 let line = self
                     .line(index)
                     .child(self.slot("", m::ROW_GLYPH, ""))
-                    .child(Self::label(label, t.fg))
+                    .child(self.label(label, t.fg))
                     .child(row_value(&shown, t.fg));
                 self.interactive(line, index, cursor, *available, cx)
                     .when(!available, |row| row.opacity(m::DISABLED))
@@ -451,7 +250,7 @@ impl PluginsPane {
                 let line = self
                     .line(index)
                     .child(self.slot("", m::ROW_GLYPH, ""))
-                    .child(Self::label(label, t.fg))
+                    .child(self.label(label, t.fg))
                     .child(row_value(shown, ink));
                 self.interactive(line, index, cursor, *available, cx)
                     .when(!available, |row| row.opacity(m::DISABLED))
@@ -460,7 +259,8 @@ impl PluginsPane {
                 .line(index)
                 .child(self.slot("", m::ROW_GLYPH, ""))
                 .child(
-                    Self::label(text, t.muted).when(!value.is_empty(), |label| label.flex_none()),
+                    self.label(text, t.muted)
+                        .when(!value.is_empty(), |label| label.flex_none().flex_shrink(1.)),
                 )
                 .when(!value.is_empty(), |line| {
                     line.child(
@@ -482,7 +282,7 @@ impl PluginsPane {
                 let line = self
                     .line(index)
                     .child(self.slot(glyph, m::ROW_GLYPH, ""))
-                    .child(Self::label(label, t.fg))
+                    .child(self.label(label, t.fg))
                     .when(!value.is_empty(), |line| line.child(row_value(value, ink)))
                     .when(*chevron, |line| line.children(self.chevron()));
                 self.interactive(line, index, cursor, true, cx)
@@ -497,7 +297,7 @@ impl PluginsPane {
                 let line = self
                     .line(index)
                     .child(self.slot(glyph, m::ROW_GLYPH, ""))
-                    .child(Self::label(label, t.fg))
+                    .child(self.label(label, t.fg))
                     .when(!error.is_empty(), |line| {
                         line.child(row_value(error, t.error))
                     });
@@ -514,7 +314,10 @@ impl Render for PluginsPane {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.sync_editor();
         self.laid_out(window, cx);
-        let cursor = if self.focus.is_focused(window) || *self.page.card() != Card::None {
+        let cursor = if self.input_enabled
+            && (self.focus.is_focused(window) || self.input_focus.is_focused(window))
+            && *self.page.card() == Card::None
+        {
             self.page.cursor()
         } else {
             None
@@ -533,7 +336,7 @@ impl Render for PluginsPane {
                 .top(px(-self.scroll))
                 .flex()
                 .flex_col()
-                .pb(px(8.))
+                .pb(self.px(PANE_FOOT))
                 .children(drawn),
             "rows",
         );

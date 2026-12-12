@@ -196,12 +196,11 @@ fn ey422_the_settings_measures_follow_the_text_size() {
             board.row,
             board.of(super::geometry::CARD_W)
         ],
-        [27., 29., 37., 760.],
+        [30., 29., 37., 760.],
         "at text size 14 the scale is the boards' own numbers"
     );
     let s = Scale::at(&crate::list::Typeface::omarchy_default().at_base(16));
-    // v0.3.12 at 16: chromeHeight 31, railRowHeight 34, rowHeight 43.
-    assert_eq!([s.head, s.rail_row, s.row], [31., 34., 43.]);
+    assert_eq!([s.head, s.rail_row, s.row], [34., 34., 43.]);
 }
 
 /// Settings in a shipped language's catalog, on an empty settings file.

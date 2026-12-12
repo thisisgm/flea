@@ -68,18 +68,26 @@ impl SettingsView {
                     self.probe
                         .attach(div(), format!("rail:{id}"))
                         .id(SharedString::from(format!("settings-rail-{id}")))
+                        .role(gpui::Role::Button)
+                        .aria_label(title.clone())
+                        .aria_selected(current)
+                        .when(keys && self.panel.query.is_none(), |row| {
+                            row.aria_active_descendant()
+                        })
                         .relative()
                         .h(px(s.rail_row + if wrap { extra } else { 0. }))
                         .flex()
                         .items_center()
                         .gap(px(s.of(g::GAP)))
                         .px(px(s.of(PAD_X)))
-                        .cursor_pointer()
-                        .when(keys, |row| {
-                            row.bg(ink.wash18)
-                                .child(div().absolute().inset_0().bg(ink.hover))
-                        })
-                        .when(current && !keys, |row| row.bg(ink.selected))
+                        .when(current, |row| row.bg(ink.selected))
+                        .when(
+                            !current && crate::list::hover_wash::HoverWash::on(cx),
+                            |row| {
+                                let hover = ink.hover;
+                                row.hover(move |s| s.bg(hover))
+                            },
+                        )
                         .when(keys, |row| {
                             row.child(
                                 div()
@@ -118,8 +126,10 @@ impl SettingsView {
                                 .child(SharedString::from(title)),
                         )
                         .on_click(cx.listener(move |view, _, _, cx| {
-                            view.panel.choose(id);
-                            view.flush(cx);
+                            if !view.editor.retired {
+                                view.panel.choose(id);
+                                view.flush(cx);
+                            }
                         }))
                 }),
         )

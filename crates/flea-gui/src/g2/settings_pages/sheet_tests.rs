@@ -60,7 +60,7 @@ fn a_live_menu_row_runs_through_the_menu_and_a_dead_one_refuses_enter() {
         .position(|row| row.label.resolve(&sheet.catalog) == "Permissions…")
         .expect("Permissions is listed");
     assert!(!sheet.ranked[at].disabled);
-    sheet.point(at, true);
+    sheet.click(at);
     assert_eq!(
         sheet.decided,
         Some(Decision::Menu {
@@ -80,7 +80,7 @@ fn a_live_menu_row_runs_through_the_menu_and_a_dead_one_refuses_enter() {
         sheet.ranked[at].reason.resolve(&sheet.catalog),
         "Nothing selected"
     );
-    sheet.point(at, true);
+    sheet.click(at);
     assert_eq!(sheet.decided, None);
     assert!(
         sheet.requests.is_empty(),
@@ -89,20 +89,24 @@ fn a_live_menu_row_runs_through_the_menu_and_a_dead_one_refuses_enter() {
 }
 
 #[test]
-fn the_pointer_highlights_a_result_and_scrolls_only_as_far_as_it_needs() {
+fn the_sheet_scrolls_only_as_far_as_the_keyboard_result_needs() {
     let mut sheet = Sheet::new("default", english(), Sources::default());
     typed(&mut sheet, "e");
     let count = sheet.ranked.len();
     assert!(count > 10, "{count}");
-    sheet.point(count - 1, false);
+    for _ in 1..count {
+        sheet.key("down", "");
+    }
     assert_eq!(sheet.cursor, count - 1);
-    assert!(sheet.requests.is_empty(), "a hover runs nothing");
+    assert!(sheet.requests.is_empty(), "navigation runs nothing");
     sheet.reveal(250., 25.);
     assert_eq!(sheet.scroll, count as f32 * 25. - 250.);
-    sheet.point(0, false);
+    for _ in 1..count {
+        sheet.key("up", "");
+    }
     sheet.reveal(250., 25.);
     assert_eq!(sheet.scroll, 0.);
-    sheet.point(count, true);
+    sheet.click(count);
     assert_eq!(sheet.cursor, 0, "a row past the list is no row");
 }
 

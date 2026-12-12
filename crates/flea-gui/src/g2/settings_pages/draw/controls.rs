@@ -1,11 +1,10 @@
 //! Settings row controls, including the segmented and stepped choice presentations.
 use super::g::{CHIP_GAP, CHIP_H};
 use super::*;
-use flea::ui_logic_settings_pages::{visible::marks, Text};
-use gpui::{canvas, fill, point, size, Bounds};
+use flea::ui_logic_settings_pages::{rows::focusable, visible::marks, Text};
 
 impl Rows<'_> {
-    /// The mark slot every control row keeps, open where the board gives the row no mark.
+    /// The same icon slot is used for each control, including search results.
     fn slot(&self, row: &Row) -> Div {
         let urgent = row.role == Role::Error;
         let ink = if urgent {
@@ -14,7 +13,7 @@ impl Rows<'_> {
             self.ink.muted_frame
         };
         let s = self.s();
-        let drawn = match (row.mark, row.glyph) {
+        let drawn = match (row.mark, super::super::option_icons::name(row)) {
             ("", "") => None,
             ("", glyph) => Some(mark(glyph, s.of(g::ROW_MARK), ink)),
             ("flea", _) => Some(mark("flea", s.of(g::ROW_MARK), ink)),
@@ -66,7 +65,6 @@ impl Rows<'_> {
             ink.muted
         };
         let index = line.index.or(line.hit);
-        let hit = line.hit;
         let room = line.room.unwrap_or(g::Room {
             label: 0.,
             value: width * g::VALUE_SHARE,
@@ -120,11 +118,9 @@ impl Rows<'_> {
                         .child(SharedString::from(row.caption.resolve(catalog))),
                 )
             })
-            .when(segment, |line| {
-                line.child(self.segment(row, index, hit, cx))
-            })
-            .when(steps || (row.kind == Kind::Action && !row.inert), |line| {
-                line.child(
+            .when(segment, |base| base.child(self.segment(line, cx)))
+            .when(steps || (row.kind == Kind::Action && !row.inert), |base| {
+                base.child(
                     div()
                         .id(("settings-chevron", index.unwrap_or(0)))
                         .child(mark(
@@ -135,12 +131,10 @@ impl Rows<'_> {
                             self.s().of(MARK_SLOT),
                             ink.muted_frame,
                         ))
-                        .when_some(index.filter(|_| steps), |chevron, index| {
-                            chevron.on_click(cx.listener(move |view, _, _, cx| {
-                                view.panel.press_shown(index, hit, Press::Step);
-                                view.flush(cx);
-                                cx.stop_propagation();
-                            }))
+                        .when(steps, |chevron| {
+                            let label =
+                                format!("{} ({})", self.text(row), row.value.resolve(catalog));
+                            self.choice_button(chevron, line, Press::Step, label, None, cx)
                         }),
                 )
             })
@@ -152,19 +146,15 @@ impl Rows<'_> {
             })
     }
 
-    /// Words keep their frames and View's marks stand bare. Both underline the current choice.
-    fn segment(
-        &self,
-        row: &Row,
-        index: Option<usize>,
-        hit: Option<usize>,
-        cx: &mut Context<SettingsView>,
-    ) -> Div {
+    /// Selection stays inside the existing choice bounds.
+    fn segment(&self, line: &Line<'_>, cx: &mut Context<SettingsView>) -> Div {
+        let row = line.row;
         let ink = self.ink;
         let catalog = &self.view.panel.catalog;
         let glyphs = marks(row);
         let cells = row.labels.iter().enumerate().map(|(stop, label)| {
             let current = *label == row.value;
+            let name = label.resolve(catalog);
             let tone = if current {
                 ink.foreground
             } else {
@@ -195,54 +185,98 @@ impl Rows<'_> {
                     .border_color(tone)
                     .text_size(self.view.typeface.caption)
                     .text_color(if current { ink.foreground } else { ink.muted })
-                    .child(SharedString::from(label.resolve(catalog)))
+                    .child(SharedString::from(name.clone()))
             };
-            let cell = cell.when(current, |cell| {
-                // Keep one pixel clear of the frame without taking space from the label.
-                let border = if glyphs { 0. } else { g::BORDER };
-                let width = self.px(g::VIEW_MARK);
-                let accent = ink.accent_frame;
-                cell.child(
-                    canvas(
-                        |_, _, _| {},
-                        move |bounds, _, window, _| {
-                            let width = window.pixel_snap(width);
-                            let left = window.pixel_snap(bounds.center().x - width / 2.);
-                            let top = window.pixel_snap(bounds.top());
-                            let line = Bounds::new(
-                                point(left, top),
-                                size(width, window.pixel_snap(bounds.size.height)),
-                            );
-                            window.paint_quad(fill(line, accent));
-                        },
-                    )
-                    .absolute()
-                    .left_0()
-                    .bottom(px(-3. - border))
-                    .w_full()
-                    .h(px(2.)),
-                )
-            });
-            (cell, stop, current)
+            let cell = cell.when(current, |cell| cell.bg(ink.selected));
+            self.choice_button(cell, line, Press::Pick(stop), name, Some(current), cx)
         });
-        let mut out = div()
+        div()
             .flex()
             .items_center()
             .gap(self.px(if glyphs { g::VIEW_MARK_GAP } else { CHIP_GAP }))
-            .when(glyphs, |strip| strip.mr(self.px(GAP)).mt(self.px(-2.)));
-        for (cell, stop, current) in cells {
-            out = out.child(cell.when_some(index, |cell, index| {
-                cell.when(!current, |cell| cell.cursor_pointer())
-                    .on_click(cx.listener(move |view, _, _, cx| {
-                        if !current {
-                            view.panel.press_shown(index, hit, Press::Pick(stop));
-                            view.flush(cx);
-                        }
-                        cx.stop_propagation();
-                    }))
-            }));
-        }
-        out
+            .when(glyphs, |strip| strip.mr(self.px(GAP)).mt(self.px(-2.)))
+            .children(cells)
+    }
+
+    fn choice_button(
+        &self,
+        control: gpui::Stateful<Div>,
+        line: &Line<'_>,
+        press: Press,
+        label: String,
+        selected: Option<bool>,
+        cx: &Context<SettingsView>,
+    ) -> gpui::Stateful<Div> {
+        let index = line
+            .index
+            .or(line.hit)
+            .filter(|_| focusable(line.row) && !line.row.inert);
+        let hit = line.hit;
+        let control = crate::accessibility::button(control, label, selected, index.is_some());
+        let focused = line.lifted && selected != Some(false) && self.view.panel.query.is_none();
+        control.when_some(index, |control, index| {
+            let control = control.when(focused, |control| control.aria_active_descendant());
+            let id = line.row.id.clone();
+            control.on_click(cx.listener(move |view, _, _, cx| {
+                cx.stop_propagation();
+                if view.editor.retired || view.panel.searching() != hit.is_some() {
+                    return;
+                }
+                // A saved action must still name this choice after a search or pane change.
+                let row = if let Some(hit) = hit {
+                    view.panel
+                        .target_at(hit)
+                        .and_then(|(section, at)| view.panel.everything_rows(section).get(at))
+                } else {
+                    view.panel.rows.get(index)
+                };
+                let Some(row) = row.filter(|row| row.id == id && focusable(row) && !row.inert)
+                else {
+                    return;
+                };
+                if let Press::Pick(stop) = press {
+                    if row.labels.get(stop).is_none_or(|label| *label == row.value) {
+                        return;
+                    }
+                }
+                view.panel.press_shown(index, hit, press);
+                view.flush(cx);
+            }))
+        })
+    }
+
+    pub(super) fn remove_button(
+        &self,
+        control: gpui::Stateful<Div>,
+        line: &Line<'_>,
+        cx: &Context<SettingsView>,
+    ) -> gpui::Stateful<Div> {
+        let row = line.row;
+        let label = format!(
+            "{} ({})",
+            self.view.panel.catalog.tr("places.favorite.remove"),
+            self.text(row)
+        );
+        let index = line.index.filter(|_| focusable(row));
+        crate::accessibility::button(control, label, None, index.is_some()).when_some(
+            index,
+            |button, index| {
+                let value = row.value.clone();
+                let name = row.label.clone();
+                button.on_click(cx.listener(move |view, _, _, cx| {
+                    cx.stop_propagation();
+                    if !view.editor.retired
+                        && !view.panel.searching()
+                        && view.panel.rows.get(index).is_some_and(|row| {
+                            row.kind == Kind::Favourite && row.value == value && row.label == name
+                        })
+                    {
+                        view.panel.press(index, Press::Remove);
+                        view.flush(cx);
+                    }
+                }))
+            },
+        )
     }
 }
 
@@ -253,5 +287,65 @@ fn view_mark(value: &str) -> &'static str {
         "grid" => "grid",
         "dual" => "dual",
         _ => "list",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::g2::settings_pages::geometry_tests::settings_in;
+    use gpui::{
+        accesskit::{Action, Node},
+        Element, TestAppContext,
+    };
+
+    #[gpui::test]
+    fn settings_choice_accessibility_follows_localized_value_and_search(cx: &mut TestAppContext) {
+        let settings = cx.new(|cx| SettingsView::new(settings_in("de"), cx));
+        settings.update(cx, |view, cx| {
+            let ink = Ink::default();
+            let index = view.panel.cursor;
+            for selected in [0, 2] {
+                if selected == 2 {
+                    view.panel.press(index, Press::Pick(2));
+                }
+                let row = &view.panel.rows[index];
+                assert_eq!(row.id, "view");
+                let line = Line::row(row, index, true);
+                let rows = Rows {
+                    view,
+                    ink: &ink,
+                    heights: &[],
+                };
+                for (stop, option) in row.labels.iter().enumerate() {
+                    let label = option.resolve(&view.panel.catalog);
+                    let cell = rows.choice_button(
+                        div().id(("settings-cell", stop)),
+                        &line,
+                        Press::Pick(stop),
+                        label.clone(),
+                        Some(*option == row.value),
+                        cx,
+                    );
+                    let mut node = Node::new(cell.a11y_role().unwrap());
+                    cell.write_a11y_info(&mut node);
+                    assert_eq!(node.role(), gpui::Role::Button);
+                    assert_eq!(node.label(), Some(label.as_str()));
+                    assert_eq!(node.is_selected(), Some(selected == stop));
+                    assert!(node.supports_action(Action::Click));
+                }
+            }
+            view.panel.query_changed("a".into());
+            let clear = view.search_clear(cx);
+            let mut node = Node::new(clear.a11y_role().unwrap());
+            clear.write_a11y_info(&mut node);
+            assert_eq!(node.role(), gpui::Role::Button);
+            assert!(node
+                .label()
+                .is_some_and(|name| !name.is_empty() && name != "Remove Filter"));
+            assert!(node.supports_action(Action::Click));
+            view.panel.query_changed(String::new());
+            assert!(view.search_clear(cx).a11y_role().is_none());
+        });
     }
 }
