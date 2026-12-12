@@ -60,8 +60,16 @@ pub(crate) enum Stop {
 }
 
 pub(crate) fn run(tables: &Tables, job: &Job) -> Outcome {
-    let Some(tool) = sandbox::programs::seven_zip() else { return Outcome::Failed };
-    run_with(&[tool.exact_text().into_owned()], within, jailed, tables, job)
+    let Some(tool) = sandbox::programs::seven_zip() else {
+        return Outcome::Failed;
+    };
+    run_with(
+        &[tool.exact_text().into_owned()],
+        within,
+        jailed,
+        tables,
+        job,
+    )
 }
 
 // Runs one tool argv with the image readable and the work folder writable, under the deadline.
@@ -111,7 +119,10 @@ pub(crate) fn run_with(tool: &[String], runner: Runner, jail: Jail, tables: &Tab
 }
 
 fn usable(tool: &[String], sandbox_ready: bool) -> bool {
-    sandbox_ready && tool.first().is_some_and(|program| super::jail::executable_file(&flea::bytename::view(program)))
+    sandbox_ready
+        && tool
+            .first()
+            .is_some_and(|program| super::jail::executable_file(&flea::bytename::view(program)))
 }
 
 // The exclusive temp and the work folder, or neither: a temp whose folder could not be made is removed here.

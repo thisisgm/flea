@@ -10,13 +10,14 @@ import socket
 import subprocess
 import sys
 
-import gi
+# Also support the fixture loader, which does not put the script beside its imports.
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+from flea_helper import import_gi
 
+gi = import_gi()
 gi.require_version("Gio", "2.0")
 from gi.repository import Gio, GLib
 
-# Also support the fixture loader, which does not put the script beside its imports.
-sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 from flea_udisks_properties import (
     BLOCK_IFACE, DRIVE_IFACE, ENCRYPTED_IFACE, FILESYSTEM_IFACE, REMOVABLE_BUSES,
     block_info, busy_name, bytestring, denied_name, drive_info, error_name, needs_lock,
@@ -77,7 +78,6 @@ def encode(value):
     return json.dumps(value, separators=(",", ":"))
 
 
-# One block device as plain data: the gi proxy stays at the edge, every decision below reads this.
 def blocks():
     # Every block device on the daemon, path beside its plain data.
     out = []

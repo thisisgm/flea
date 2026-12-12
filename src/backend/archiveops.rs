@@ -75,7 +75,12 @@ pub(crate) fn compress_leaving(
     // The password arm builds its own 7z argv and runs it in the archive jail beside every other archive job.
     if let Some((password, program)) = password.zip(formats.seven_zip()) {
         let mut inner = archivepass::compress_argv(
-            program, format, &staged, parent, names, password.encrypt_names,
+            program,
+            format,
+            &staged,
+            parent,
+            names,
+            password.encrypt_names,
         );
         zipplan::exclude(&mut inner, skipped);
         match archivepass::run_boxed_cancellable_password("archive", &leaf, inner, parent, &mut work, Some(password.secret), cancel)? {

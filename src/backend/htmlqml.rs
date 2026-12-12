@@ -4,18 +4,25 @@ use std::ffi::OsStr;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
+use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
 const QT6_LOCATIONS: &[&str] = &["/usr/lib/qt6/bin/qml", "/usr/lib64/qt6/bin/qml"];
 const PROBE_LIMIT: Duration = Duration::from_secs(2);
+const VERSION_BYTES: u64 = 256;
 
-pub(super) fn program() -> Option<PathBuf> {
-    program_for(
-        &std::env::var_os("PATH").unwrap_or_default(),
-        QT6_LOCATIONS.iter().map(PathBuf::from),
-        sandbox::programs::visible,
-        qt6_in_jail,
-    )
+pub(super) fn program() -> Option<&'static Path> {
+    static PROGRAM: OnceLock<Option<PathBuf>> = OnceLock::new();
+    PROGRAM
+        .get_or_init(|| {
+            program_for(
+                &std::env::var_os("PATH").unwrap_or_default(),
+                QT6_LOCATIONS.iter().map(PathBuf::from),
+                sandbox::programs::visible,
+                qt6_in_jail,
+            )
+        })
+        .as_deref()
 }
 
 fn program_for(
@@ -63,11 +70,15 @@ fn qt6_in_jail(program: &Path) -> bool {
         return false;
     };
     let mut version = String::new();
-    stdout.take(256).read_to_string(&mut version).is_ok() && qt6_version(&version)
+    stdout
+        .take(VERSION_BYTES)
+        .read_to_string(&mut version)
+        .is_ok()
+        && qt6_version(&version)
 }
 
+// Sample input: Qml Runtime 6.8.2
 fn qt6_version(output: &str) -> bool {
-    // QCommandLineParser prints the runtime's application name and Qt's version.
     output
         .trim()
         .strip_prefix("Qml Runtime 6.")

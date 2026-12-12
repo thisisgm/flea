@@ -12,8 +12,10 @@ import json
 import os
 import sys
 
-import gi
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+from flea_helper import import_gi
 
+gi = import_gi()
 gi.require_version("Gio", "2.0")
 from gi.repository import Gio, GLib
 

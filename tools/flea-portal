@@ -19,10 +19,10 @@ from urllib.parse import unquote_to_bytes, urlsplit
 
 # Also support the service tests that load the script directly.
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
-from flea_helper import resolve_flea_binary
+from flea_helper import import_gi, resolve_flea_binary
 from flea_portal_request import request_for
 
-import gi
+gi = import_gi()
 
 gi.require_version("Gio", "2.0")
 from gi.repository import Gio, GLib

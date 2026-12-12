@@ -5,7 +5,16 @@ use std::os::unix::fs::MetadataExt;
 use std::path::{Component, Path, PathBuf};
 
 // A program under a read-only system mount or a jail symlink is already in reach.
-const JAIL_ROOTS: [&str; 8] = ["/usr", "/etc", "/bin", "/sbin", "/lib", "/lib64", "/nix/store", "/run/current-system"];
+const JAIL_ROOTS: [&str; 8] = [
+    "/usr",
+    "/etc",
+    "/bin",
+    "/sbin",
+    "/lib",
+    "/lib64",
+    "/nix/store",
+    "/run/current-system",
+];
 const MOUNTED: [&str; 4] = ["/usr", "/etc", "/nix/store", "/run/current-system"];
 // The jail mounts these itself, and a bind must never shadow them.
 const KERNEL: [&str; 3] = ["/proc", "/dev", "/sys"];

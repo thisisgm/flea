@@ -1,3 +1,6 @@
+use super::sandbox;
+use flea::bytename::ExactText as _;
+
 const BAT_FLAGS: [&str; 7] = [
     "--no-config",
     "--no-custom-assets",
@@ -8,17 +11,20 @@ const BAT_FLAGS: [&str; 7] = [
     "--wrap=never",
 ];
 
-// bat panics when it finds no home directory, which a jail has no passwd entry to give it for a user the system looks up elsewhere.
-fn bat_cmd(bat: &str) -> Vec<String> {
-    ["env", "HOME=/tmp", bat]
-        .iter()
-        .chain(BAT_FLAGS.iter())
-        .map(|arg| arg.to_string())
-        .collect()
+pub(super) fn jail_argv(inner: &[String]) -> Vec<String> {
+    let mut argv = sandbox::wrap_readonly_extra(inner, &[]);
+    // bat needs a home directory even when the jail has no passwd entry for the caller.
+    let at = argv.len() - inner.len();
+    argv.splice(at..at, ["--setenv", "HOME", "/tmp"].map(str::to_owned));
+    sandbox::add_status(&mut argv, inner.len());
+    argv
 }
 
 pub(super) fn text_argv(bat: &str, name: &str, lang: &str, range: &str) -> Vec<String> {
-    let mut argv = bat_cmd(bat);
+    let mut argv: Vec<_> = std::iter::once(bat)
+        .chain(BAT_FLAGS)
+        .map(str::to_owned)
+        .collect();
     if !lang.is_empty() {
         argv.push(format!("--language={lang}"));
     } else if !name.is_empty() {
@@ -28,15 +34,43 @@ pub(super) fn text_argv(bat: &str, name: &str, lang: &str, range: &str) -> Vec<S
     argv
 }
 
-// The stdin bytes go to the jail's own /tmp (a private tmpfs in every jail) so jq's exit status is not lost in a pipe; a file jq refuses is coloured as it is.
-pub(super) fn json_argv(bat: &str, range: &str) -> Vec<String> {
+pub(super) fn json_argv(bat: &str, range: &str) -> Option<Vec<String>> {
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    json_argv_with(bat, range, |name| {
+        sandbox::programs::candidates(&path, name)
+            .find_map(sandbox::programs::visible)
+            .map(|program| program.exact_text().into_owned())
+    })
+}
+
+// Use the jail's private /tmp so jq's exit status decides which copy bat reads.
+fn json_argv_with(
+    bat: &str,
+    range: &str,
+    program: impl Fn(&str) -> Option<String>,
+) -> Option<Vec<String>> {
     let flags = BAT_FLAGS.join(" ");
     let script = format!(
-        "export HOME=/tmp; cat > /tmp/i; if jq --indent 2 . /tmp/i > /tmp/j 2>/dev/null; then wc -l < /tmp/j; exec \"$2\" {flags} --language=json --line-range=\"$1\" /tmp/j; \
+        "\"$3\" > /tmp/i || exit 1; if \"$4\" --indent 2 . /tmp/i > /tmp/j 2>/dev/null; then \"$5\" -l < /tmp/j || exit 1; exec \"$2\" {flags} --language=json --line-range=\"$1\" /tmp/j; \
          else echo x; exec \"$2\" {flags} --language=json --line-range=\"$1\" /tmp/i; fi"
     );
-    ["sh", "-c", &script, "sh", range, bat]
-        .iter()
-        .map(|arg| arg.to_string())
-        .collect()
+    let sh = program("sh")?;
+    let cat = program("cat")?;
+    let jq = program("jq")?;
+    let wc = program("wc")?;
+    Some(vec![
+        sh,
+        "-c".into(),
+        script,
+        "sh".into(),
+        range.into(),
+        bat.into(),
+        cat,
+        jq,
+        wc,
+    ])
 }
+
+#[cfg(test)]
+#[path = "codeargv_tests.rs"]
+mod tests;

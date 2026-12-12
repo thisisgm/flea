@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import runpy
 import shutil
+import subprocess
 import sys
 import tempfile
 import types
@@ -56,10 +57,52 @@ class HelperLookup(unittest.TestCase):
                 self.assertEqual([resolve() for resolve in raw_lookup], [dev_result] * 2)
                 path = executable(sibling, 0o600)
                 self.assertEqual([resolve() for resolve in raw_lookup], [str(dev)] * 2)
+                executable(root / "bin/flea")
                 sibling.chmod(0o700)
                 self.assertEqual([resolve() for resolve in raw_lookup], [path] * 2)
                 installed_result = executable(installed)
                 self.assertEqual([resolve() for resolve in lookup], [installed_result] * 2)
+
+    @unittest.skipUnless(os.access("/usr/bin/python3", os.X_OK), "requires a system Python")
+    def test_helpers_retry_with_system_python_when_path_python_lacks_gi(self):
+        with tempfile.TemporaryDirectory(prefix="flea-python-test.") as temp:
+            root = Path(temp)
+            (root / ".flea-test-sandbox").touch()
+            python = Path(executable(root / "venv/bin/python3"))
+            python.write_text('#!/bin/sh\nexec "$FLEA_TEST_PYTHON" -I -B "$@"\n')
+            # Only the system retry loads this stand-in for the distro's PyGObject.
+            (root / "gi.py").write_text(
+                "import os, sys\n"
+                "def require_version(*_):\n"
+                "    print(os.environ.get('FLEA_SYSTEM_PYTHON'), sys.executable, flush=True)\n"
+                "    os._exit(0)\n"
+            )
+            subprocess.run(
+                ["/usr/bin/python3", "-I", "-B", "-m", "venv", "--without-pip", root / "python"],
+                check=True,
+            )
+            env = {
+                **os.environ,
+                "PATH": str(python.parent),
+                "PYTHONPATH": str(root),
+                "PYTHONDONTWRITEBYTECODE": "1",
+                "FLEA_TEST_PYTHON": str(root / "python/bin/python3"),
+            }
+            env.pop("FLEA_SYSTEM_PYTHON", None)
+            for name in ("flea-portal", "flea-filemanager1", "flea-udisks", "flea-mpris"):
+                with self.subTest(name=name):
+                    run = subprocess.run(
+                        [TOOLS / name], env=env,
+                        capture_output=True, text=True, timeout=10,
+                    )
+                    self.assertEqual(run.returncode, 0, run.stderr)
+                    self.assertEqual(run.stdout.strip(), "1 /usr/bin/python3")
+            env["FLEA_SYSTEM_PYTHON"] = "1"
+            guarded = subprocess.run(
+                [TOOLS / "flea-udisks"], env=env, capture_output=True, text=True, timeout=10,
+            )
+            self.assertNotEqual(guarded.returncode, 0)
+            self.assertIn("No module named 'gi'", guarded.stderr)
 
 
 if __name__ == "__main__":

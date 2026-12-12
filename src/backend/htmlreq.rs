@@ -149,8 +149,16 @@ fn render(ask: &Ask, ticket: &codereq::Ticket) -> Option<String> {
     exclusive(&work.dir.join("page.png"), &[])?;
     if ticket.superseded() { return None }
     let url = thumbcache::uri_for(&Path::new("/page").join(path.file_name()?));
-    let inner = vec![qml.exact_text().into_owned(), "/output/render.qml".to_string(), "--".to_string(), format!("--width={}", ask.width),
-        format!("--height={}", ask.height), format!("--page={url}"), format!("--max-height={}", htmlcache::MAX_HEIGHT), format!("--max-resources={}", htmldeps::MAX_RESOURCES)];
+    let inner = vec![
+        qml.exact_text().into_owned(),
+        "/output/render.qml".to_string(),
+        "--".to_string(),
+        format!("--width={}", ask.width),
+        format!("--height={}", ask.height),
+        format!("--page={url}"),
+        format!("--max-height={}", htmlcache::MAX_HEIGHT),
+        format!("--max-resources={}", htmldeps::MAX_RESOURCES),
+    ];
     let mut argv = sandbox::wrap_html(&inner, &path, &work.dir);
     sandbox::add_status(&mut argv, inner.len());
     let started = SystemTime::now();

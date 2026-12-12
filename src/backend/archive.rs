@@ -91,7 +91,10 @@ impl Formats {
         if seven_zip.is_some() {
             names.push(SEVENZIP_FORMAT.to_string());
         }
-        Formats { names, have_bsdtar, seven_zip,
+        Formats {
+            names,
+            have_bsdtar,
+            seven_zip,
             #[cfg(test)]
             probe: false,
             #[cfg(test)]
@@ -104,13 +107,21 @@ impl Formats {
     // A Formats whose compressor is the RLIMIT_CPU probe, so the uncapped-jail pin drives compress() itself.
     #[cfg(test)]
     pub fn test_probe() -> Formats {
-        Formats { names: vec!["zip".to_string()], have_bsdtar: true, seven_zip: None, probe: true, block: false, stub: None }
+        Self {
+            names: vec!["zip".to_string()],
+            probe: true,
+            ..Self::with_tools(true, None)
+        }
     }
 
     // A Formats whose compressor blocks until killed, so a mid-run cancel always has a live child.
     #[cfg(test)]
     pub fn test_block() -> Formats {
-        Formats { names: vec!["zip".to_string()], have_bsdtar: true, seven_zip: None, probe: false, block: true, stub: None }
+        Self {
+            names: vec!["zip".to_string()],
+            block: true,
+            ..Self::with_tools(true, None)
+        }
     }
 
     // A 7z-only Formats whose probe listing and extract are the given argvs, so a cancel can land on a live probe.
@@ -242,7 +253,11 @@ impl Formats {
         if ZIP_SUFFIXES.iter().any(|suffix| name.ends_with(*suffix)) {
             if self.have_bsdtar {
                 // A rar prefers 7z's reference reader; a zip stays with libarchive where it was.
-                return Some(if name.ends_with(".rar") && self.has_7z() { Reader::SevenZip } else { Reader::Bsdtar });
+                return Some(if name.ends_with(".rar") && self.has_7z() {
+                    Reader::SevenZip
+                } else {
+                    Reader::Bsdtar
+                });
             }
             return self.has_7z().then_some(Reader::SevenZip);
         }
@@ -252,7 +267,11 @@ impl Formats {
         if SEVEN_SUFFIXES.iter().any(|suffix| name.ends_with(*suffix)) {
             // libarchive has no squashfs reader, so an AppImage waits for 7z instead of failing in bsdtar.
             let libarchive_reads = self.have_bsdtar && !name.ends_with(SQUASHFS_SUFFIX);
-            return if self.has_7z() { Some(Reader::SevenZip) } else { libarchive_reads.then_some(Reader::Bsdtar) };
+            return if self.has_7z() {
+                Some(Reader::SevenZip)
+            } else {
+                libarchive_reads.then_some(Reader::Bsdtar)
+            };
         }
         // An unrecognised name keeps the libarchive attempt; the client only asks about the classes above.
         self.have_bsdtar.then_some(Reader::Bsdtar)

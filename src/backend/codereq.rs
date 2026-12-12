@@ -194,7 +194,11 @@ impl Ticket {
 pub fn spawn(ask: Ask, tx: Sender<OpMsg>) {
     let ticket = begin(&format!("code:{}", ask.slot));
     std::thread::spawn(move || {
-        let bat = if sandbox::available() { bat_in(&std::env::var_os("PATH").unwrap_or_default()) } else { None };
+        let bat = if sandbox::available() {
+            bat_in(&std::env::var_os("PATH").unwrap_or_default())
+        } else {
+            None
+        };
         if let Some(line) = answer(&ask, bat.as_deref(), &ticket) {
             ticket.finish(line, &tx);
         }
@@ -314,13 +318,13 @@ fn colour(ask: &Ask, data: &[u8], (bat, range): (&str, &str), formatted: bool, t
     if ticket.superseded() {
         return None;
     }
-    let inner = match &ask.source {
-        Source::File(_) if formatted => json_argv(bat, range),
+    let json = formatted.then(|| json_argv(bat, range)).flatten();
+    let formatted = json.is_some();
+    let inner = json.unwrap_or_else(|| match &ask.source {
         Source::File(path) => text_argv(bat, path, "", range),
         Source::Text { name, lang, .. } => text_argv(bat, name, lang, range),
-    };
-    let mut full = sandbox::wrap_readonly_extra(&inner, &[]);
-    sandbox::add_status(&mut full, inner.len());
+    });
+    let full = codeargv::jail_argv(&inner);
     let spawned = jail::spawn_jailed(&full, |cmd| {
         cmd.env_clear().env("PATH", std::env::var_os("PATH").unwrap_or_default());
         cmd.env("LANG", std::env::var_os("LANG").unwrap_or_else(|| "C.UTF-8".into()));

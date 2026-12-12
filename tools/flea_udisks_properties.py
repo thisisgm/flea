@@ -30,6 +30,7 @@ def bytestring(value):
     return raw.split(b"\0", 1)[0].decode("utf-8", "replace")
 
 
+# One block device as plain data: the gi proxy stays at the edge, every decision below reads this.
 def block_info(obj):
     proxy = obj.get_interface(BLOCK_IFACE)
     if proxy is None:

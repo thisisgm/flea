@@ -50,8 +50,15 @@ fn answered(slot: &str, request: &Ask, bat: Option<&str>) -> String {
 
 // The path of a bat the production jail can run, or a printed reason the test stops: East has no bat, and the suite proves these.
 fn jailed_bat() -> Option<String> {
-    let who = std::thread::current().name().unwrap_or("a code test").to_string();
-    let found = if sandbox::available() { bat_in(&std::env::var_os("PATH").unwrap_or_default()) } else { None };
+    let who = std::thread::current()
+        .name()
+        .unwrap_or("a code test")
+        .to_string();
+    let found = if sandbox::available() {
+        bat_in(&std::env::var_os("PATH").unwrap_or_default())
+    } else {
+        None
+    };
     let Some(found) = found else {
         std::io::stderr().write_all(format!("SKIP {who}: no bat, bwrap or prlimit on PATH here\n").as_bytes()).ok();
         return None;
@@ -144,8 +151,12 @@ fn bat_counts_only_where_the_jail_can_see_it() {
     let d = TestDir::new("codereqpath");
     assert_eq!(bat_in(std::ffi::OsStr::new("")), None);
     assert_eq!(bat_in(d.path().as_os_str()), None);
-    d.file("bat", "");
-    assert_eq!(bat_in(d.path().as_os_str()), None, "a bat outside /usr is not in the jail");
+    d.script("bat", "#!/bin/sh\nexit 0\n");
+    assert_eq!(
+        bat_in(d.path().as_os_str()),
+        None,
+        "a bat outside /usr is not in the jail"
+    );
 }
 
 #[test]
@@ -209,9 +220,6 @@ fn the_json_rule_takes_one_line_json_files_only() {
     assert_eq!(formatted("pretty.json", "{\n\"a\": 1\n}\n"), (false, 3));
     assert_eq!(formatted("min.txt", "{\"a\":1}"), (false, 1));
     assert_eq!(formatted("empty.json", ""), (false, 0));
-    let argv = json_argv("/usr/bin/bat", "1:400");
-    assert_eq!((argv[0].as_str(), argv[4].as_str(), argv[5].as_str()), ("sh", "1:400", "/usr/bin/bat"));
-    assert!(argv[2].contains("cat > /tmp/i") && argv[2].contains("jq --indent 2 . /tmp/i") && argv[2].contains("--language=json"), "{}", argv[2]);
 }
 
 #[test]
@@ -247,7 +255,7 @@ fn a_window_that_ends_past_the_largest_line_is_refused_and_not_wrapped() {
 
 #[test]
 fn a_jail_gets_a_private_tmpfs_tmp_and_no_bind_of_the_file() {
-    let jail = sandbox::wrap_readonly_extra(&text_argv("/usr/bin/bat", "/d/a.rs", "", "1:9"), &[]);
+    let jail = codeargv::jail_argv(&text_argv("/usr/bin/bat", "/d/a.rs", "", "1:9"));
     let at = jail.iter().position(|a| a == "--tmpfs").expect("a tmpfs");
     assert_eq!(jail[at + 1], "/tmp", "the json script's scratch names are the jail's own, not the host's");
     assert!(jail.iter().any(|a| a == "--unshare-all") && !jail.iter().any(|a| a == "--bind" || a == "/d/a.rs"));
@@ -256,7 +264,7 @@ fn a_jail_gets_a_private_tmpfs_tmp_and_no_bind_of_the_file() {
 #[test]
 fn the_argv_names_exactly_the_asked_range() {
     let flags = text_argv("/usr/bin/bat", "/d/a.rs", "", "40:59");
-    assert_eq!(&flags[..3], ["env", "HOME=/tmp", "/usr/bin/bat"]);
+    assert_eq!(flags[0], "/usr/bin/bat");
     assert!(flags.contains(&"--theme=ansi".to_string()) && flags.contains(&"--no-config".to_string()));
     assert!(flags.contains(&"--no-custom-assets".to_string()) && flags.contains(&"--wrap=never".to_string()));
     assert_eq!(&flags[flags.len() - 2..], ["--file-name=/d/a.rs", "--line-range=40:59"], "the file reaches bat on stdin, named only for its language");

@@ -5,6 +5,15 @@ use std::io;
 use std::os::unix::fs::symlink;
 
 #[test]
+fn packaged_helpers_use_the_system_library_directories() {
+    assert_eq!(
+        helper_program_for(None, None, "flea-no-such-helper"),
+        Path::new("/usr/lib/flea/flea-no-such-helper")
+    );
+    assert_eq!(SYSTEM_HELPER_DIRS[1], "/usr/libexec/flea");
+}
+
+#[test]
 fn paths_follow_the_launcher_and_current_links_into_the_same_version() -> io::Result<()> {
     let root = TestDir::new("install-paths");
     let version = root.join("share/flea/versions/0.4.4");

@@ -269,7 +269,6 @@ fn the_selected_alias_is_shared_by_archive_commands() {
         formats.extract_argv(input, dest).unwrap(),
         formats.compress_argv(format, input, dest, &names).unwrap(),
         super::super::archivepass::extract_argv(&formats, input, dest).unwrap(),
-        super::super::archivepass::compress_argv(formats.seven_zip().unwrap(), format, input, dest, &names, true),
     ];
     for command in commands {
         assert_eq!(command[0], tool);

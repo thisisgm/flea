@@ -357,7 +357,9 @@ fn every_backend_jail_has_the_optional_nix_system_binds() {
     ] {
         for path in ["/nix/store", "/run/current-system"] {
             assert_eq!(
-                argv.windows(3).filter(|args| *args == ["--ro-bind-try", path, path]).count(),
+                argv.windows(3)
+                    .filter(|args| *args == ["--ro-bind-try", path, path])
+                    .count(),
                 1,
                 "{argv:?}",
             );
