@@ -176,13 +176,23 @@ impl Rows<'_> {
                 .id(("settings-cell", stop))
                 .flex_none();
             let cell = if glyphs {
-                cell.child(mark(
-                    row.values
-                        .get(stop)
-                        .map_or("file", |value| view_mark(value)),
-                    self.s().of(g::VIEW_MARK),
-                    tone,
-                ))
+                let glyph = row
+                    .values
+                    .get(stop)
+                    .map_or("file", |value| view_mark(value));
+                cell.relative()
+                    .child(mark(glyph, self.s().of(g::VIEW_MARK), tone))
+                    .when(current, |cell| {
+                        cell.child(
+                            div()
+                                .absolute()
+                                .left_0()
+                                .bottom(px(-3.))
+                                .w_full()
+                                .h(px(2.))
+                                .bg(ink.accent_frame),
+                        )
+                    })
             } else {
                 cell.h(self.px(CHIP_H))
                     .min_w(self.px(CHIP_H))

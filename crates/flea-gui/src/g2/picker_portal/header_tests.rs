@@ -155,6 +155,14 @@ fn picker_large_save_keeps_the_day_and_sorted_title_whole_until_the_column_drops
     );
     f.cx.simulate_resize(gpui::size(px(900.), px(700.)));
     answer(&mut f, 1);
+    let picker = f.picker.clone();
+    f.cx.update(|_, cx| {
+        let path = picker.read(cx).browse.path_view(cx);
+        let paint = path.read(cx).paint.borrow();
+        let bounds = paint.area.expect("mounted large path");
+        let frame = crate::path::field::frame(bounds);
+        assert!(f32::from(frame.size.height) >= paint.scale().caret + 2.);
+    });
     let listing = f.read(|picker| picker.browse.listing.clone());
     for sorted in [false, true] {
         if sorted {

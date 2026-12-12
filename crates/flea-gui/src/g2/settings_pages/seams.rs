@@ -34,14 +34,15 @@ impl Ink {
         } else {
             (palette.background, palette.error)
         };
+        let frame = |mark| crate::palette::row_control(surface, palette.foreground, mark);
         Self::mixed(Self {
             background: palette.background,
             surface,
             foreground: palette.foreground,
             muted: palette.muted,
-            muted_frame: palette.muted_frame,
+            muted_frame: frame(palette.muted_frame),
             accent: palette.accent,
-            accent_frame: palette.accent_frame,
+            accent_frame: frame(palette.accent_frame),
             error,
             ..Self::default()
         })
@@ -52,7 +53,7 @@ impl Ink {
         Self {
             rule: base.muted_frame.opacity(0.4),
             hair: base.foreground.opacity(0.12),
-            hover: base.foreground.opacity(0.08),
+            hover: base.foreground.opacity(crate::list::HOVER),
             selected: base.foreground.opacity(0.18),
             wash14: base.accent.opacity(0.14),
             wash18: base.accent.opacity(0.18),

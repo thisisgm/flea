@@ -102,7 +102,7 @@ pub(super) fn check(cx: &mut TestAppContext, corner: f32) {
             plugin_settings::view::PluginsPane::new(
                 Arc::default(),
                 Rc::new(Wire),
-                plugin_settings::seam::Tokens::interim(&palette),
+                plugin_settings::seam::Tokens::on_surface(&palette, theme),
                 shell.corner,
                 cx,
             )

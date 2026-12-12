@@ -191,6 +191,7 @@ impl TrashPane {
                 ink.background,
                 ink.foreground,
                 ink.metadata,
+                board.header_h,
             ))
             .border_b_1()
             .border_color(ink.hair())

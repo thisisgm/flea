@@ -187,7 +187,7 @@ impl Render for ChromeView {
         let theme = crate::window::glass::producers::chrome_theme(window, cx);
         let mut palette = Palette::inherited(&window.text_style(), theme);
         let chrome = theme.chrome();
-        palette.muted_frame = crate::palette::toolbar_mark(chrome, palette.muted_frame);
+        palette.muted_frame = crate::palette::control_ink(chrome, palette.muted_frame);
         for control in &mut self.frame.borrow_mut().controls {
             if control.visible {
                 control.bounds = None;

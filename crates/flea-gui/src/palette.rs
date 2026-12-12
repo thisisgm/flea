@@ -160,7 +160,7 @@ impl Global for ParsedTheme {}
 mod defaults;
 mod desktop;
 mod selection;
-pub(crate) use desktop::{header_ink, toolbar_mark};
+pub(crate) use desktop::{control_ink, header_ink, row_control, small_label};
 pub(crate) use selection::Selection;
 
 /// The requested output-image background, independent of the window theme.

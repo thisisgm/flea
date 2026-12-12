@@ -1,5 +1,4 @@
 //! The picker's bare chrome marks surround its shared path strip.
-use super::body::PATH_HEIGHT;
 use super::view::{GAP, SIDE};
 use super::Picker;
 use crate::{g2::picker_listing::chrome::PathBar, list::Palette};
@@ -30,7 +29,8 @@ impl Render for ChromeView {
             .try_global::<crate::palette::Theme>()
             .copied()
             .unwrap_or_default();
-        let palette = Palette::inherited(&window.text_style(), theme);
+        let mut palette = Palette::inherited(&window.text_style(), theme);
+        palette.muted_frame = crate::palette::control_ink(palette.background, palette.muted_frame);
         let size = super::size::Size::of(window, cx);
         let frame = Rc::new(RefCell::new(crate::path::chrome::Frame::default()));
         #[cfg(test)]
@@ -64,7 +64,7 @@ impl Render for ChromeView {
                 .id(id)
                 .debug_selector(move || id.into())
                 .w(size.px(MARK_WIDTH))
-                .h(size.px(PATH_HEIGHT))
+                .h(size.path_height())
                 .flex_none()
                 .flex()
                 .items_center()
@@ -75,7 +75,7 @@ impl Render for ChromeView {
                     view.child(crate::path::mark::view_indicator(
                         size.len(MARK_WIDTH),
                         crate::path::mark::MARK,
-                        size.len(PATH_HEIGHT),
+                        f32::from(size.path_height()),
                         palette.accent_frame,
                         frame.borrow().cover.clone(),
                     ))

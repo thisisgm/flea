@@ -100,11 +100,20 @@ fn assert_frames(name: &str, cx: &mut VisualTestContext, corner: f32, checks: &[
         "{name}: every visible card and control frame must follow the compositor"
     );
     assert!(count > 0, "{name} must paint a complete frame");
-    let theme = cx.read(|cx| {
+    let mut theme = cx.read(|cx| {
         cx.try_global::<crate::palette::Theme>()
             .copied()
             .expect("the ink check needs the distinct test theme that mounted sets")
     });
+    if name.starts_with("settings-")
+        || name.starts_with("plugins-")
+        || name == "keyboard-sheet-and-query"
+    {
+        // These controls share one frame role across the card and its highlighted rows.
+        let ink = crate::g2::settings_pages::Ink::inherited(&Default::default(), theme);
+        theme.muted_frame = ink.muted_frame;
+        theme.accent_frame = ink.accent_frame;
+    }
     crate::presentation::frame_gate::assert_inks(name, &quads, scale, theme);
     println!("M9_CORNER surface={name} corner={corner} frames={count} PASS");
 }

@@ -155,7 +155,8 @@ impl Render for Picker {
             .try_global::<crate::palette::Theme>()
             .copied()
             .unwrap_or_default();
-        let palette = Palette::inherited(&window.text_style(), theme);
+        let mut palette = Palette::inherited(&window.text_style(), theme);
+        palette.muted_frame = crate::palette::control_ink(theme.surface, palette.muted_frame);
         self.browse
             .listing
             .update(cx, |listing, _| listing.set_selection_fill(palette.marked));

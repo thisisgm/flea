@@ -54,7 +54,7 @@ impl Render for Body {
             .child(
                 div()
                     .flex_none()
-                    .h(super::size::Size::of(window, cx).px(PATH_HEIGHT))
+                    .h(super::size::Size::of(window, cx).path_height())
                     .child(self.path.clone()),
             )
             .child(

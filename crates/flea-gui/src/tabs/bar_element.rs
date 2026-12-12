@@ -60,8 +60,10 @@ impl Element for StripElement {
             point(bounds.origin.x + px(PAD_X), bounds.origin.y),
             size(reach, bounds.size.height),
         );
+        let mut palette = Palette::inherited(&window.text_style(), theme);
+        palette.muted_frame = crate::palette::control_ink(theme.surface, palette.muted_frame);
         (
-            Palette::inherited(&window.text_style(), theme),
+            palette,
             window.insert_hitbox(pointer, HitboxBehavior::Normal),
             Painted::new(bounds, window.scale_factor()),
         )

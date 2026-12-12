@@ -15,6 +15,10 @@ fn check(cx: &mut TestAppContext, saving: bool) {
     );
     fixture.update(|picker, _| picker.drawn.arm());
     let theme = frame_gate::theme();
+    let expected = crate::palette::Theme {
+        muted_frame: crate::palette::control_ink(theme.surface, theme.muted_frame),
+        ..theme
+    };
     fixture.cx.simulate_resize(size(px(1100.), px(700.)));
     for radius in [0., 8., 13.] {
         fixture.cx.update(|_, cx| {
@@ -42,7 +46,7 @@ fn check(cx: &mut TestAppContext, saving: bool) {
             fixture.cx,
             bounds,
             radius,
-            theme,
+            expected,
         );
         let named: &[&str] = if saving {
             &["picker-new-folder", "pk1-filename", "picker-filter"]
@@ -51,7 +55,7 @@ fn check(cx: &mut TestAppContext, saving: bool) {
         };
         for name in named {
             let bounds = fixture.cx.debug_bounds(name).expect(name);
-            frame_gate::assert_frame(name, fixture.cx, bounds, radius, theme);
+            frame_gate::assert_frame(name, fixture.cx, bounds, radius, expected);
         }
     }
 }

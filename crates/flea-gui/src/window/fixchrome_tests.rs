@@ -74,7 +74,7 @@ fn fixchrome_ey402_toolbar_view_marks_rest_with_list_current(cx: &mut TestAppCon
         });
         let chrome = theme.chrome();
         let expected = Theme {
-            muted_frame: crate::palette::toolbar_mark(chrome, theme.muted_frame),
+            muted_frame: crate::palette::control_ink(chrome, theme.muted_frame),
             ..theme
         };
         assert_view_inks(name, &expected, inks[0], &inks[1..]);

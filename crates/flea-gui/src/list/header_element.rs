@@ -166,7 +166,12 @@ impl Element for HeaderElement {
         let text_height = metrics.header - metrics.header_top;
         let dual = state.view.dual;
         let metadata = crate::window::glass::producers::text_ink(palette.metadata, window, cx);
-        let ink = crate::palette::header_ink(palette.background, palette.foreground, metadata);
+        let ink = crate::palette::header_ink(
+            palette.background,
+            palette.foreground,
+            metadata,
+            metrics.header,
+        );
         window.paint_layer(bounds, |window| {
             for column in words::CELLS {
                 let Some(cell) = HeaderState::title_cell(&layout, &metrics, column, dual) else {

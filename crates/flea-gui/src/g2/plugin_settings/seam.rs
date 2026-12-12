@@ -55,8 +55,11 @@ impl Tokens {
 
     /// HIG plugin-add and plugin-git-page draw the pane inside the Settings .card, on --surface.
     pub fn on_surface(palette: &crate::list::Palette, theme: crate::palette::Theme) -> Self {
+        let frame = |mark| crate::palette::row_control(theme.surface, palette.foreground, mark);
         Self {
             surface: theme.surface,
+            muted_frame: frame(palette.muted_frame),
+            accent_frame: frame(palette.accent_frame),
             error: palette.error_on_surface,
             ..Self::interim(palette)
         }
@@ -74,7 +77,7 @@ impl Tokens {
 
     /// The boards' --hover, foreground at 8%, the pane cursor and the hover lift.
     pub fn hover(&self) -> Hsla {
-        self.fg.opacity(0.08)
+        self.fg.opacity(crate::list::HOVER)
     }
 
     /// The boards' --wash14, accent at 14%, behind the default button.

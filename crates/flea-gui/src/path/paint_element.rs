@@ -50,7 +50,10 @@ impl Element for CrumbElement {
         let paint = self.view.read(cx).paint.clone();
         let mut paint = paint.borrow_mut();
         let pad = self.pad(&paint.scale());
-        let ink = Ink::of(Palette::inherited(&window.text_style(), theme));
+        let mut ink = Ink::of(Palette::inherited(&window.text_style(), theme));
+        if paint.scale().field < 12. {
+            ink.muted = crate::palette::small_label(ink.background, ink.muted);
+        }
         // Dual draws each path on its own pane, so the chrome keeps its slot and builds no crumbs.
         if self.place == Place::Chrome && self.view.read(cx).inputs.dual {
             paint.area = Some(bounds);

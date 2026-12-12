@@ -313,7 +313,7 @@ impl Render for Filename {
             } else if focused {
                 palette.accent_frame
             } else {
-                crate::presentation::frames::Frames::from_palette(&palette, 0.).ink
+                crate::palette::control_ink(theme.surface, palette.muted_frame)
             })
             .track_focus(&self.focus)
             .on_mouse_down(MouseButton::Left, cx.listener(Self::pointer_press))
