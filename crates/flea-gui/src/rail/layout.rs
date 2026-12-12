@@ -1,33 +1,15 @@
 //! Visible rail geometry, measured from prepared text before paint.
 use super::*;
 
+#[path = "spacing.rs"]
+mod spacing;
+
 #[cfg(test)]
 #[path = "visual_geometry_tests.rs"]
 mod visual_geometry_tests;
 
 // HIG row text sits one logical pixel above the centred font box, independent of its icon and menu anchor.
 const ROW_TEXT_LIFT: f32 = 1.;
-
-// At large text sizes spend spare heading space before pushing devices
-// below the fold. Row heights and the gaps separating groups stay fixed.
-fn fit_headings(metrics: &mut RailMetrics, sections: &[DrawnSection], height: f32) {
-    let Some(heading) = metrics.heading else {
-        return;
-    };
-    let count = sections.iter().filter(|s| !s.heading.is_empty()).count();
-    if count == 0 {
-        return;
-    }
-    let rows = sections.iter().map(|s| s.rows.len()).sum::<usize>();
-    let fixed = 2. * metrics.top
-        + rows as f32 * metrics.row
-        + sections.len().saturating_sub(1) as f32 * metrics.panel_gap;
-    let available = ((height - fixed) / count as f32).floor();
-    let minimum = (metrics.row * 2. / 3.)
-        .ceil()
-        .max(metrics.slot + metrics.gap);
-    metrics.heading = Some(heading.min(available.max(minimum)));
-}
 
 /// Lays out every heading and row once per paint and publishes the boxes the IPC readers answer with.
 pub(super) fn layout(
@@ -41,7 +23,7 @@ pub(super) fn layout(
 ) -> Laid {
     let (width, height) = dimensions;
     let mut metrics = RailMetrics::for_typeface(typeface);
-    fit_headings(&mut metrics, sections, height);
+    spacing::fit_headings(&mut metrics, sections, height);
     let mut laid = Laid {
         painted: true,
         width,
@@ -49,7 +31,7 @@ pub(super) fn layout(
         row_gap: metrics.gap,
         ..Laid::default()
     };
-    let mut y = metrics.top - model.scroll;
+    let mut y = metrics.top;
     let mut index = 0usize;
     for (slide, section) in sections.iter().enumerate() {
         let first = slide == 0;
@@ -58,7 +40,11 @@ pub(super) fn layout(
                 y += metrics.panel_gap;
             }
         } else {
-            let group_gap = if first { 0. } else { metrics.panel_gap };
+            let group_gap = if first {
+                0.
+            } else {
+                spacing::group_gap(&metrics, section, height - y)
+            };
             let tracking = if section.caseless {
                 0.
             } else {
@@ -84,11 +70,11 @@ pub(super) fn layout(
                 (lead, lead + text_height + metrics.gap)
             };
             let text_width = run.width;
-            let rect = Rect::new(metrics.pad, y, text_width, height);
+            let rect = Rect::new(metrics.pad, y - model.scroll, text_width, height);
             let add = section.has_add.then(|| {
                 Rect::new(
                     width - metrics.pad - metrics.slot,
-                    y + top_padding + (text_height - metrics.slot) / 2.,
+                    rect.y + top_padding + (text_height - metrics.slot) / 2.,
                     metrics.slot,
                     metrics.slot,
                 )
@@ -105,7 +91,7 @@ pub(super) fn layout(
             y += rect.height;
         }
         for row in &section.rows {
-            let top = y;
+            let top = y - model.scroll;
             if Some(index) == model.cursor {
                 laid.cursor_y = Some(top);
             }
@@ -207,7 +193,7 @@ pub(super) fn layout(
             y += metrics.row;
         }
     }
-    laid.content_height = y + model.scroll + metrics.top;
+    laid.content_height = y + metrics.top;
     laid
 }
 

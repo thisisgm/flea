@@ -1,0 +1,66 @@
+//! Large-text rail spacing. Row pitch stays fixed for paint, hit testing and cursor reveal.
+use super::{DrawnSection, RailMetrics};
+use flea::ui_logic_rail_places::rail::Group;
+
+fn devices(section: &DrawnSection) -> bool {
+    section
+        .rows
+        .first()
+        .is_some_and(|row| row.group == Group::Device)
+}
+
+pub(super) fn fit_headings(metrics: &mut RailMetrics, sections: &[DrawnSection], height: f32) {
+    let Some(heading) = metrics.heading else {
+        return;
+    };
+    let count = sections.iter().filter(|s| !s.heading.is_empty()).count();
+    if count == 0 {
+        return;
+    }
+    let rows = sections.iter().map(|s| s.rows.len()).sum::<usize>();
+    let gaps = 2. * metrics.top + sections.len().saturating_sub(1) as f32 * metrics.panel_gap;
+    let available = height - rows as f32 * metrics.row;
+    let minimum = (metrics.row * 2. / 3.)
+        .ceil()
+        .max(metrics.slot + metrics.gap);
+    let target = ((available - gaps) / count as f32).floor();
+    let pitch = heading.min(target.max(minimum));
+    metrics.heading = Some(pitch);
+
+    // Spend spare heading space first, then scale the outside and inter-group gaps together.
+    let spare = available - count as f32 * pitch;
+    if spare >= gaps {
+        return;
+    }
+    let scale = if spare >= 0. {
+        spare / gaps
+    } else {
+        // More drives or plugin sections may still need scrolling. Fit through the first drive.
+        let Some(at) = sections.iter().position(devices) else {
+            return;
+        };
+        let before = sections[..at].iter().map(|s| s.rows.len()).sum::<usize>();
+        let headings = sections[..=at]
+            .iter()
+            .filter(|s| !s.heading.is_empty())
+            .count();
+        let room = height - (before + 1) as f32 * metrics.row - headings as f32 * pitch;
+        if room < 0. {
+            return;
+        }
+        (room / (metrics.top + at as f32 * metrics.panel_gap)).min(1.)
+    };
+    metrics.top = (metrics.top * scale).floor();
+    metrics.panel_gap = (metrics.panel_gap * scale).floor();
+}
+
+// If the first drive cannot fit even without gaps, let its heading scroll in with it.
+// Measure from the unscrolled origin so wheel movement never changes the content height.
+pub(super) fn group_gap(metrics: &RailMetrics, section: &DrawnSection, remaining: f32) -> f32 {
+    if let Some(heading) = metrics.heading {
+        if devices(section) && remaining < metrics.panel_gap + heading + metrics.row {
+            return metrics.panel_gap.max(remaining);
+        }
+    }
+    metrics.panel_gap
+}

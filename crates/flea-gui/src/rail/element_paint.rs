@@ -69,6 +69,18 @@ impl RailElement {
                     grounds
                 };
                 super::paint::paint_ground(row, &model, &grounds, hairline, hover_wash, window);
+                // The current place stays put when the keyboard or pointer moves elsewhere.
+                // GPUI mirrors this leading gutter with the icon and the focus edge.
+                if model.lit == Some(row.index) {
+                    let side = metrics.dot.min(DOT);
+                    let edge = super::paint::CURSOR_EDGE;
+                    let x = row.rect.x + ((metrics.pad + edge - side) / 2.).round();
+                    let y = row.rect.y + ((row.rect.height - side) / 2.).round();
+                    let dot = box_of(Rect::new(x, y, side, side));
+                    if !model.cover.hides(dot) {
+                        window.paint_quad(fill(dot, palette.foreground));
+                    }
+                }
                 if !model.cover.hides(super::paint::mark_slot(row, &metrics)) {
                     super::paint::paint_mark(
                         row,

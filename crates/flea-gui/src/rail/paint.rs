@@ -1,6 +1,8 @@
 //! Rail row grounds and marks painted from the monochrome atlas and theme roles.
 use super::*;
 
+pub(super) const CURSOR_EDGE: f32 = 2.;
+
 pub(super) fn paint_ground(
     row: &LaidRow,
     model: &RowsModel,
@@ -41,7 +43,7 @@ pub(super) fn paint_ground(
             window.paint_quad(fill(
                 Bounds::new(
                     point(px(row.rect.x), px(row.rect.y)),
-                    size(px(2.), px(row.rect.height)),
+                    size(px(CURSOR_EDGE), px(row.rect.height)),
                 ),
                 palette.accent_frame,
             ));
@@ -206,7 +208,7 @@ pub(super) fn paint_cue(row: &LaidRow, palette: &Palette, window: &mut Window) {
     window.paint_quad(fill(
         Bounds::new(
             point(px(row.rect.x), px(row.rect.y)),
-            size(px(2.), px(row.rect.height)),
+            size(px(CURSOR_EDGE), px(row.rect.height)),
         ),
         palette.accent_frame,
     ));
