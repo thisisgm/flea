@@ -105,27 +105,14 @@ fn g12_vfix_marked_blocks_paint_above_the_opaque_contents_ground() {
                     })
                     .and_then(|quad| quad.background.as_solid())
             };
-            let marked = if focused {
-                palette.marked
-            } else {
-                palette.foreground.opacity(crate::list::TRACK)
-            };
-            for index in [0, 1] {
+            // Moving focus changes the cursor edge, never the three selected fills.
+            for index in [0, 1, 2] {
                 assert_eq!(
                     last_ground(index),
-                    Some(marked),
+                    Some(palette.marked),
                     "marked block {index}, focused={focused}, hover={hovered:?}"
                 );
             }
-            assert_eq!(
-                last_ground(2),
-                Some(if focused {
-                    palette.accent.opacity(crate::list::CURSOR_WASH)
-                } else {
-                    palette.foreground.opacity(crate::list::GREY_CURSOR)
-                }),
-                "cursor on a marked block draws only its rung"
-            );
             assert_eq!(
                 last_ground(3),
                 Some(if hovered.is_some() && wash {

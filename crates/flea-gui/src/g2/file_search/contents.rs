@@ -1,5 +1,8 @@
 //! Contents results: one fixed-height block per match, the file's row then its first matching line, painted from prepared runs.
 use super::run::RUN_WASH;
+#[path = "contents_palette.rs"]
+mod palette;
+pub use palette::Palette;
 #[path = "contents_text.rs"]
 mod text;
 use crate::list::{mark_bounds, RowStates, Typeface, END_W, LABEL_X, PAD_X};
@@ -7,11 +10,11 @@ use crate::row;
 use flea::protocol::RowFacts;
 use gpui::{
     fill, point, px, relative, size, App, Bounds, ContentMask, Element, ElementId, GlobalElementId,
-    GlyphRun, Hsla, InspectorElementId, IntoElement, LayoutId, Pixels, Style, TransformationMatrix,
+    GlyphRun, InspectorElementId, IntoElement, LayoutId, Pixels, Style, TransformationMatrix,
     Window,
 };
 use std::{cell::RefCell, collections::HashMap, rc::Rc};
-use text::prepare;
+use text::{paint_at, prepare};
 
 #[cfg(test)]
 type PaintedLine = (usize, u64, String, Bounds<Pixels>, bool, bool, bool);
@@ -32,42 +35,8 @@ const CURSOR_WASH: f32 = 0.18;
 // ui.py .row.hover: the pointer's row is the foreground at 8%, and its mark lifts to the foreground.
 const HOVER: f32 = 0.08;
 const EDGE_W: f32 = 2.;
-const ELLIPSIS: char = '\u{2026}';
 // The run's wash is its inline box, the board's 1.2 line height at caption size.
 const RUN_LINE: f32 = 1.2;
-
-/// The roles a contents block draws with, from the live theme at the join.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Palette {
-    pub background: Hsla,
-    pub foreground: Hsla,
-    pub metadata: Hsla,
-    pub metadata_frame: Hsla,
-    pub muted: Hsla,
-    pub accent: Hsla,
-    pub accent_frame: Hsla,
-    pub marked: Hsla,
-}
-
-impl Palette {
-    /// Reads the row and caption roles from the shared window palette.
-    pub fn from_list(list: &crate::list::Palette) -> Self {
-        Self {
-            background: list.background,
-            foreground: list.foreground,
-            metadata: list.metadata,
-            metadata_frame: list.metadata_frame,
-            muted: list.muted,
-            accent: list.accent,
-            accent_frame: list.accent_frame,
-            marked: list.marked,
-        }
-    }
-    /// The lifted block's edge, drawn in the accent frame.
-    pub fn edge(&self) -> Hsla {
-        self.accent_frame
-    }
-}
 
 /// One contents match as its producer will hand it over: the row's facts, the line's number and text.
 #[derive(Clone, Debug, PartialEq)]
@@ -194,32 +163,6 @@ impl ContentsElement {
     }
 }
 
-// A line cut on the right to the cells it has, the board's text-overflow ellipsis on a monospaced face.
-fn right_elide(text: &str, cells: usize) -> String {
-    if text.chars().count() <= cells {
-        return text.to_owned();
-    }
-    let mut cut: String = text.chars().take(cells.saturating_sub(1)).collect();
-    cut.push(ELLIPSIS);
-    cut
-}
-
-fn paint_at(
-    run: &GlyphRun,
-    x: Pixels,
-    top: Pixels,
-    height: f32,
-    color: Hsla,
-    window: &mut Window,
-) -> bool {
-    let line = run.line();
-    let baseline =
-        window.pixel_snap(top + (px(height) - line.ascent - line.descent) / 2. + line.ascent);
-    window
-        .paint_glyph_run(point(x, baseline), run, color)
-        .is_ok()
-}
-
 impl IntoElement for ContentsElement {
     type Element = Self;
     fn into_element(self) -> Self {
@@ -320,6 +263,12 @@ impl Element for ContentsElement {
     ) {
         let state = self.state.borrow();
         let palette = self.palette;
+        let selection = crate::palette::Selection {
+            fill: palette.marked,
+            ink: palette.foreground,
+            matched: palette.accent.opacity(RUN_WASH),
+        }
+        .for_window(palette.background, window, cx);
         let (left, right) = (bounds.origin.x, bounds.origin.x + bounds.size.width);
         window.paint_quad(fill(bounds, palette.background));
         window.with_content_mask(Some(ContentMask { bounds }), |window| {
@@ -327,16 +276,12 @@ impl Element for ContentsElement {
                 let row = self.rows.row(*index, self.held.listing);
                 let lifted = row.lifted();
                 let top = bounds.origin.y + px(*index as f32 * BLOCK_H - self.scroll_y);
-                let wash = if row.drop_target || (row.cursor && self.rows.focused) {
+                let wash = if row.selected {
+                    Some(selection.fill)
+                } else if row.drop_target || (row.cursor && self.rows.focused) {
                     Some(palette.accent.opacity(CURSOR_WASH))
                 } else if row.cursor {
                     Some(palette.foreground.opacity(crate::list::GREY_CURSOR))
-                } else if row.selected {
-                    Some(if self.rows.focused {
-                        palette.marked
-                    } else {
-                        palette.foreground.opacity(crate::list::TRACK)
-                    })
                 } else if row.hover_lit {
                     Some(palette.foreground.opacity(HOVER))
                 } else {
@@ -352,22 +297,15 @@ impl Element for ContentsElement {
                         palette.edge(),
                     ));
                 }
-                let (ink, meta) = if lifted {
-                    (palette.foreground, palette.foreground)
+                let ink = if row.selected {
+                    selection.ink
                 } else {
-                    (palette.foreground, palette.metadata)
-                };
-                let gutter = if lifted {
                     palette.foreground
-                } else {
-                    palette.muted
                 };
+                let meta = if lifted { ink } else { palette.metadata };
+                let gutter = if lifted { ink } else { palette.muted };
                 let (key, data) = prepared.mark.svg();
-                let mark_ink = if lifted {
-                    palette.foreground
-                } else {
-                    palette.metadata_frame
-                };
+                let mark_ink = if lifted { ink } else { palette.metadata_frame };
                 let _ = window.paint_svg(
                     mark_bounds(left, top),
                     key,
@@ -405,7 +343,12 @@ impl Element for ContentsElement {
                         point(name_x + start, line_top + px((LINE_H - tall) / 2.)),
                         size(end - start, px(tall)),
                     );
-                    window.paint_quad(fill(wash, palette.accent.opacity(RUN_WASH)));
+                    let highlight = if row.selected {
+                        selection.matched
+                    } else {
+                        palette.accent.opacity(RUN_WASH)
+                    };
+                    window.paint_quad(fill(wash, highlight));
                 }
                 let _line_painted = paint_at(&prepared.line, name_x, line_top, LINE_H, ink, window);
                 #[cfg(test)]

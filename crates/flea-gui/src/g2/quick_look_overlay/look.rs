@@ -200,6 +200,7 @@ mod tests {
             symlink: ink(0x808080),
             executable: ink(0x808080),
             marked: ink(0x808080),
+            selection: crate::palette::Selection::new(ink(0xcacccc), ink(0x509475)),
             muted_frame: ink(0x808080),
             tags: [ink(0x808080); 7],
         };

@@ -1,8 +1,8 @@
 //! Shape one contents result using the listing's shared file marks.
-use super::{right_elide, Block, ContentsState, Prepared};
+use super::{Block, ContentsState, Prepared};
 use crate::g2::file_search::run::{run_in, text_runs, wash_span};
 use crate::{columns::cache::size_text, row};
-use gpui::{Font, FontFeatures, GlyphRun, Pixels, TextRun, Window};
+use gpui::{point, px, Font, FontFeatures, GlyphRun, Hsla, Pixels, TextRun, Window};
 
 pub(super) fn prepare(
     block: &Block,
@@ -43,4 +43,32 @@ pub(super) fn prepare(
         line: line_glyphs,
         mark: row::marks::Mark::for_facts(&block.row, state.languages),
     }
+}
+
+const ELLIPSIS: char = '\u{2026}';
+
+// A line cut on the right to the cells it has, the board's text-overflow ellipsis on a monospaced face.
+fn right_elide(text: &str, cells: usize) -> String {
+    if text.chars().count() <= cells {
+        return text.to_owned();
+    }
+    let mut cut: String = text.chars().take(cells.saturating_sub(1)).collect();
+    cut.push(ELLIPSIS);
+    cut
+}
+
+pub(super) fn paint_at(
+    run: &GlyphRun,
+    x: Pixels,
+    top: Pixels,
+    height: f32,
+    color: Hsla,
+    window: &mut Window,
+) -> bool {
+    let line = run.line();
+    let baseline =
+        window.pixel_snap(top + (px(height) - line.ascent - line.descent) / 2. + line.ascent);
+    window
+        .paint_glyph_run(point(x, baseline), run, color)
+        .is_ok()
 }

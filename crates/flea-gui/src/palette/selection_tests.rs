@@ -1,0 +1,66 @@
+use super::*;
+use crate::{palette::Theme, window::glass};
+use gpui::WindowBackgroundAppearance::{Opaque, Transparent};
+
+#[gpui::test]
+fn selected_text_clears_the_painted_plate_and_search_hit_on_every_stock_theme(
+    cx: &mut gpui::TestAppContext,
+) {
+    let stock = flea::jsondoc::parse(include_str!(
+        "../../../../tests/fixtures/theme-palettes.json"
+    ))
+    .unwrap();
+    let themes = stock.get("palettes").unwrap().as_object().unwrap();
+    assert!(themes.len() >= 23);
+    let window = cx.add_empty_window();
+    window.update(|window, cx| {
+        let mut below_before = 0;
+        for (name, text) in themes {
+            let text = text.as_str().unwrap();
+            let theme = Theme::from_text(text);
+            let plain = Selection::new(theme.foreground, theme.accent);
+            let plate = color(plain.fill).over(color(theme.background)).quantized();
+            if ratio(color(plain.ink), plate) < NAME_CONTRAST {
+                below_before += 1;
+            }
+            for (appearance, user) in [
+                (Opaque, ""),
+                (Transparent, ""),
+                (Transparent, "[flea]\nbackground-alpha = 0.4\n"),
+            ] {
+                cx.set_global(Theme {
+                    glass: glass::Inputs::resolve(text, "", user, false, true),
+                    ..theme
+                });
+                glass::mount(window, appearance, cx);
+                let selected = plain.for_window(theme.background, window, cx);
+                let plane =
+                    producers::color(producers::Producer::Listing, theme.background, window, cx);
+                if !user.is_empty() {
+                    assert!((plane.a - 0.4).abs() < 0.001);
+                }
+                assert_eq!(selected.ink.a, 1.);
+                let ink = color(selected.ink).quantized();
+                let [black, white] = BACKDROP_LIMITS;
+                for backdrop in [black, black.mix(white, 0.75), white] {
+                    let base = color(plane).over(backdrop);
+                    let wash = color(selected.fill);
+                    for ground in [wash.over(base), wash.over(base.quantized()).quantized()] {
+                        let hit = color(selected.matched).over(ground);
+                        for painted in [ground, hit, hit.quantized()] {
+                            let contrast = ratio(ink, painted);
+                            assert!(
+                                contrast >= NAME_CONTRAST,
+                                "{name} {appearance:?} {user} {ink:?} on {painted:?} = {contrast}"
+                            );
+                        }
+                    }
+                }
+            }
+        }
+        assert!(
+            below_before > 0,
+            "the fixture must expose the original failure"
+        );
+    });
+}

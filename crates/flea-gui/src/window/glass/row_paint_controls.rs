@@ -59,6 +59,7 @@ const COPIED: usize = 7;
 struct Rows {
     view: View,
     grey: bool,
+    cursor: usize,
     held: Rc<crate::pane::Held>,
     list: Rc<RefCell<ListState>>,
     track: Rc<RefCell<TrackPaint>>,
@@ -93,6 +94,7 @@ impl Rows {
         Self {
             view,
             grey: false,
+            cursor: 0,
             held,
             list: Rc::new(RefCell::new(ListState::new(face.clone()))),
             track: Rc::new(RefCell::new(TrackPaint::new(face))),
@@ -117,7 +119,7 @@ impl Render for Rows {
                     selected: Some(Rc::new([MARKED])),
                     drop_target: Some(DROP),
                     drop_label: Some("Move here".into()),
-                    ..RowStates::cursor_only(self.held.listing, 0)
+                    ..RowStates::cursor_only(self.held.listing, self.cursor)
                 },
                 self.list.clone(),
             )
@@ -139,7 +141,7 @@ impl Render for Rows {
                 0,
                 Some(self.held.clone()),
                 Rc::new(Focus {
-                    cursor: Some(0),
+                    cursor: Some(self.cursor),
                     grey: self.grey,
                     hover: Some((Slot::Active, HOVERED)),
                     hover_wash: true,
@@ -160,6 +162,7 @@ impl Render for Rows {
                 None,
                 grid_view,
                 Rc::new(FocusSnapshot {
+                    cursor: self.cursor,
                     grey: self.grey,
                     selected: vec![MARKED],
                     ..Default::default()
@@ -243,4 +246,70 @@ fn glass_p1_views_paint_marked_rows_and_drop_captions() {
             .expect("row paint window");
     }
     assert_eq!(frames, expected);
+}
+
+#[test]
+fn partial_selection_keeps_its_plate_as_the_cursor_enters_and_leaves() {
+    let mut cx = real_cx();
+    let colors = "background='#1a1b26'\nforeground='#a9b1d6'\naccent='#7aa2f7'";
+    let theme = Theme {
+        glass: Inputs::resolve(colors, "", "", false, true),
+        ..Theme::from_text(colors)
+    };
+    cx.update(|cx| cx.set_global(theme));
+    for view in [View::List, View::Columns, View::Grid] {
+        let handle = cx.open_window(size(px(WIDTH), px(HEIGHT)), |_, _| Rows::new(view));
+        for (appearance, alpha) in [
+            (WindowBackgroundAppearance::Opaque, MARK_FILL),
+            (WindowBackgroundAppearance::Transparent, MARKED_WASH),
+        ] {
+            for grey in [false, true] {
+                let mut plate = None;
+                for cursor in [0, MARKED, 0] {
+                    handle
+                        .update(&mut cx, |rows, _, _| {
+                            rows.grey = grey;
+                            rows.cursor = cursor;
+                        })
+                        .unwrap();
+                    cx.update_window(handle.into(), |_, window, cx| {
+                        glass::mount(window, appearance, cx);
+                        window.refresh();
+                        window.draw(cx).clear(cx);
+                        let quads = window.painted_quads();
+                        let fill = theme.foreground.opacity(alpha);
+                        let mut marked = quads
+                            .iter()
+                            .filter(|quad| quad.background.as_solid() == Some(fill));
+                        let bounds = marked.next().expect("selection plate").bounds;
+                        assert!(marked.next().is_none(), "only one member");
+                        assert_eq!(
+                            *plate.get_or_insert(bounds),
+                            bounds,
+                            "{view:?} {appearance:?} grey={grey} cursor={cursor}"
+                        );
+                        let edge = if grey {
+                            theme.muted_frame
+                        } else {
+                            theme.accent_frame
+                        };
+                        let outlined = quads.iter().any(|quad| {
+                            quad.bounds.origin == bounds.origin
+                                && if view == View::Grid {
+                                    quad.border_color == edge && quad.border_widths.top.0 > 0.
+                                } else {
+                                    quad.bounds.size.width.0 < bounds.size.width.0
+                                        && quad.background.as_solid() == Some(edge)
+                                }
+                        });
+                        assert_eq!(outlined, cursor == MARKED, "{view:?} cursor edge");
+                    })
+                    .unwrap();
+                }
+            }
+        }
+        handle
+            .update(&mut cx, |_, window, _| window.remove_window())
+            .unwrap();
+    }
 }

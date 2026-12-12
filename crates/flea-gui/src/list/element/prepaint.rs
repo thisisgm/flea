@@ -171,7 +171,10 @@ impl ListElement {
                 }),
             });
         }
-        let text = palette.text_inks(window, cx);
+        let mut text = palette.text_inks(window, cx);
+        if self.states.selected.is_some() {
+            text.selection = palette.selection.for_window(palette.background, window, cx);
+        }
         *drawn = Drawn {
             bounds,
             mask: bounds,

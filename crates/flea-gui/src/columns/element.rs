@@ -307,7 +307,10 @@ impl Element for TrackElement {
             });
             visible.push((index, prepared, mark));
         }
-        let palette = Palette::inherited(&window.text_style(), theme);
+        let mut palette = Palette::inherited(&window.text_style(), theme);
+        if view.slot == Slot::Active && !self.focus.selected.is_empty() {
+            palette.selection = palette.selection.for_window(palette.background, window, cx);
+        }
         paint.painted = Some(palette);
         (
             palette,

@@ -83,7 +83,11 @@ pub(super) fn candidate(
         height: super::line_height(&paint.typeface, drawn.band),
         pad: px(crate::list::Metrics::for_typeface(&paint.typeface).pad / 2.),
         ground: wash.map_or(palette.background, |wash| palette.background.blend(wash)),
-        ink: palette.foreground,
+        ink: if marked {
+            palette.selection.ink
+        } else {
+            palette.foreground
+        },
         framed: !cursor
             && !marked
             && !lifted

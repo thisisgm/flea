@@ -333,7 +333,7 @@ fn u04_selection_uses_the_drawn_theme_role_and_lifts_ink_in_the_same_frame() {
                 assert!(!shown.state.cursor);
                 let palette = list.drawn.palette.unwrap();
                 marked.push(palette.marked);
-                crate::ipc::rows::colour(palette.foreground)
+                crate::ipc::rows::colour(palette.selection.ink)
             })
             .unwrap();
         assert_eq!(ask(&mut cx, handle, "rowNameColor", &["1"]), foreground);

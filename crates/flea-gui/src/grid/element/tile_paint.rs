@@ -119,7 +119,11 @@ impl GridElement {
             let run = &labels[kind as usize];
             let top = caption.origin.y + px(line);
             let x = caption.origin.x + (caption.size.width - run.line().width) / 2.;
-            let accent = producers::drop_caption(ink.accent, window, cx);
+            let accent = if drawn.selected {
+                ink.selection.ink
+            } else {
+                producers::drop_caption(ink.accent, window, cx)
+            };
             #[cfg(test)]
             crate::window::glass::record_drop_caption(accent);
             let _ = window.paint_glyph_run(point(x, baseline(run, top, line, window)), run, accent);

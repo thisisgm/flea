@@ -16,7 +16,6 @@ use std::rc::Rc;
 
 // Board grid.html and Theme.qml: the cursor's 18% wash, the 35% mark plate, an 8% hover, the 14% match wash and a cut tile's 0.55.
 const CURSOR_WASH: f32 = 0.18;
-const MARK_PLATE: f32 = 0.35;
 const HOVER: f32 = 0.08;
 const MATCH_WASH: f32 = 0.14;
 const CUT: f32 = 0.55;
@@ -276,7 +275,10 @@ impl Element for GridElement {
         state.frame_held = Some(Rc::clone(&self.held));
         let viewport = self.owner.as_ref().map(|_| Viewport::new(bounds, window));
         (
-            state.record_frame(bounds, Ink::for_window(window, cx)),
+            state.record_frame(
+                bounds,
+                Ink::for_window(window, cx, self.focus.selection_fill()),
+            ),
             viewport,
         )
     }
@@ -302,13 +304,6 @@ impl Element for GridElement {
         state.frames += 1;
         let state = &*state;
         let origin = bounds.origin;
-        let selected = self.focus.selection_fill().unwrap_or_else(|| {
-            crate::window::glass::producers::marked_wash(
-                ink.foreground.opacity(MARK_PLATE),
-                window,
-                cx,
-            )
-        });
         crate::window::glass::producers::paint(
             crate::window::glass::producers::Producer::Listing,
             bounds,
@@ -325,17 +320,10 @@ impl Element for GridElement {
                         .as_ref()
                         .map_or(drawn.cell, |layout| layout.frame(drawn.cell)),
                 );
-                paint_ground(
-                    frame,
-                    drawn,
-                    &ink,
-                    self.focus.focused(),
-                    Some(selected),
-                    window,
-                );
+                paint_ground(frame, drawn, &ink, self.focus.focused(), window);
                 if drawn.drop.is_some() {
                     let cell = bounds_of(origin, drawn.cell);
-                    super::drop::paint(cell, &ink, window);
+                    super::drop::paint(cell, &ink, drawn.selected, window);
                 }
                 for wash in drawn.washes.iter().flatten() {
                     let at = Rect {
@@ -343,7 +331,12 @@ impl Element for GridElement {
                         y: drawn.caption.y + wash.y,
                         ..*wash
                     };
-                    window.paint_quad(fill(bounds_of(origin, at), ink.accent.opacity(MATCH_WASH)));
+                    let tint = if drawn.selected {
+                        ink.selection.matched
+                    } else {
+                        ink.accent.opacity(MATCH_WASH)
+                    };
+                    window.paint_quad(fill(bounds_of(origin, at), tint));
                 }
             }
             // One layer for every picture, mark and glyph, so the scene orders the whole grid once rather than once a tile.
@@ -378,7 +371,7 @@ impl Element for GridElement {
             for drawn in state.drawn.iter().filter(|drawn| {
                 drawn.picture.is_some() && drawn.clip.as_ref().is_some_and(|clip| clip.cut)
             }) {
-                let ground = plate(drawn, &ink, self.focus.focused(), Some(selected))
+                let ground = plate(drawn, &ink, self.focus.focused())
                     .map_or(ink.background, |plate| ink.background.blend(plate));
                 let slot = bounds_of(origin, drawn.slot);
                 window.paint_layer(slot, |window| {

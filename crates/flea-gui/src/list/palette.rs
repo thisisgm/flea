@@ -1,4 +1,3 @@
-use super::MARK_FILL;
 use crate::{palette::Theme, row::NameInk};
 use gpui::{Hsla, TextStyle};
 
@@ -18,6 +17,7 @@ pub struct Palette {
     pub symlink: Hsla,
     pub executable: Hsla,
     pub marked: Hsla,
+    pub(crate) selection: crate::palette::Selection,
     pub muted_frame: Hsla,
     /// The seven tag inks a surface draws its solid tag squares in.
     pub tags: [Hsla; 7],
@@ -35,6 +35,7 @@ impl Palette {
         } else {
             crate::palette::Roles::for_inherited(background, foreground, theme.urgent)
         };
+        let selection = crate::palette::Selection::new(foreground, theme.accent);
         Self {
             background,
             foreground,
@@ -48,7 +49,8 @@ impl Palette {
             accent_frame: theme.accent_frame,
             symlink: roles.symlink,
             executable: roles.executable,
-            marked: foreground.opacity(MARK_FILL),
+            marked: selection.fill,
+            selection,
             muted_frame: roles.muted_frame,
             tags: theme.tag_menu_inks,
         }

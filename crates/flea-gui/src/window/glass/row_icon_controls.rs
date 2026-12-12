@@ -1,7 +1,7 @@
 use super::{Rows, COPIED, CUT, DROP, HEIGHT, HOVERED, LIFTED, MARKED, PLAIN, WIDTH};
 use crate::{
     g2::file_clipboard::marks::{GridMarks, ViewMarks},
-    list::{bench::real_cx, hover_wash::HoverWash, HOVER, TRACK},
+    list::{bench::real_cx, hover_wash::HoverWash, HOVER},
     palette::{color, Theme},
     row::{language_capture::Painted, marks::ClipMark},
     window::{
@@ -65,7 +65,6 @@ fn wash(parts: &ThemeColors, view: View, index: usize, grey: bool) -> Color {
     match index {
         0 if grey => cursor,
         0 | DROP => accent,
-        MARKED if view == View::Grid && grey => parts.foreground.alpha(f64::from(TRACK)),
         MARKED => marked,
         HOVERED => parts.foreground.alpha(f64::from(HOVER)),
         LIFTED if view == View::Columns => parts.foreground.alpha(f64::from(HOVER)),

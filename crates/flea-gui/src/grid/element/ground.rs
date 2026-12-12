@@ -45,23 +45,14 @@ pub(super) fn caption_baseline(run: &GlyphRun, top: Pixels, window: &Window) -> 
 mod tests;
 
 // The tile's own ground: the plate it sits on over the pane, which a cut picture fades toward.
-pub(super) fn plate(
-    drawn: &Drawn,
-    ink: &Ink,
-    focused: bool,
-    selected: Option<Hsla>,
-) -> Option<Hsla> {
-    if drawn.cursor {
+pub(super) fn plate(drawn: &Drawn, ink: &Ink, focused: bool) -> Option<Hsla> {
+    if drawn.selected {
+        Some(ink.selection.fill)
+    } else if drawn.cursor {
         Some(if focused {
             ink.accent.opacity(super::CURSOR_WASH)
         } else {
             ink.foreground.opacity(super::CURSOR_WASH)
-        })
-    } else if drawn.selected {
-        Some(if focused {
-            selected.unwrap_or_else(|| ink.foreground.opacity(super::MARK_PLATE))
-        } else {
-            ink.foreground.opacity(crate::list::TRACK)
         })
     } else if drawn.hovered && ink.hover_wash {
         Some(ink.foreground.opacity(super::HOVER))
@@ -75,14 +66,19 @@ pub(super) fn paint_ground(
     drawn: &Drawn,
     ink: &Ink,
     focused: bool,
-    selected: Option<Hsla>,
     window: &mut Window,
 ) {
-    if let Some(ground) = plate(drawn, ink, focused, selected) {
+    if let Some(ground) = plate(drawn, ink, focused) {
         window.paint_quad(fill(frame, ground));
     }
     if (drawn.cursor && focused) || (ink.high_contrast && (drawn.cursor || drawn.selected)) {
-        window.paint_quad(outline(frame, ink.accent_frame, BorderStyle::Solid));
+        let mut edge = outline(frame, ink.accent_frame, BorderStyle::Solid);
+        if ink.high_contrast && drawn.cursor && drawn.selected {
+            edge.border_widths = px(2.).into();
+        }
+        window.paint_quad(edge);
+    } else if drawn.cursor && drawn.selected {
+        window.paint_quad(outline(frame, ink.muted_frame, BorderStyle::Solid));
     }
 }
 
@@ -97,6 +93,7 @@ impl Ink {
             muted_frame: base.muted_frame,
             accent: base.accent,
             accent_frame: base.accent_frame,
+            selection: base.selection,
             high_contrast: theme.high_contrast,
             hover_wash: false,
         }
@@ -111,10 +108,10 @@ impl Ink {
     ) -> Hsla {
         use crate::window::glass::producers;
 
-        let lit = drawn.cursor
-            || drawn.selected
-            || drawn.drop.is_some()
-            || (drawn.hovered && self.hover_wash);
+        if drawn.selected {
+            return self.selection.ink;
+        }
+        let lit = drawn.cursor || drawn.drop.is_some() || (drawn.hovered && self.hover_wash);
         if !lit && row.is_some_and(crate::row::is_hidden_row) {
             producers::listing_hidden_name(self.muted, self.background, window, cx)
         } else {
@@ -123,14 +120,17 @@ impl Ink {
     }
 
     /// The window's roles and Settings > View > Highlight on hover, read once per frame in prepaint.
-    pub(super) fn for_window(window: &Window, cx: &gpui::App) -> Self {
+    pub(super) fn for_window(window: &Window, cx: &gpui::App, fill: Option<Hsla>) -> Self {
         let theme = cx
             .try_global::<crate::palette::Theme>()
             .copied()
             .unwrap_or_default();
-        Self {
-            hover_wash: crate::list::hover_wash::HoverWash::on(cx),
-            ..Self::inherited(&window.text_style(), theme)
+        let mut ink = Self::inherited(&window.text_style(), theme);
+        ink.hover_wash = crate::list::hover_wash::HoverWash::on(cx);
+        if let Some(fill) = fill {
+            ink.selection.fill = fill;
         }
+        ink.selection = ink.selection.for_window(ink.background, window, cx);
+        ink
     }
 }

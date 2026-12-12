@@ -52,14 +52,19 @@ impl TrackElement {
                 let lifted = (!cursor && lifted_row(view, held, *index))
                     || focus.dropping(view.slot, *index);
                 if let Some(plate) = focus.plate(&palette, view.slot, *index, lifted) {
-                    let plate = crate::window::glass::producers::marked_wash(plate, window, cx);
                     window.paint_quad(fill(row_box(top, width, at), plate));
                 }
-                let contrast_edge = theme.high_contrast
-                    && active
-                    && (cursor || focus.selected.binary_search(index).is_ok());
+                let selected = focus.marked(view.slot, *index);
+                let contrast_edge = theme.high_contrast && (cursor || selected);
                 if focus.edge(view.slot, *index) || contrast_edge {
-                    window.paint_quad(fill(row_box(top, EDGE, at), palette.edge()));
+                    let width = if contrast_edge && cursor && selected {
+                        EDGE * 2.
+                    } else {
+                        EDGE
+                    };
+                    window.paint_quad(fill(row_box(top, width, at), palette.edge()));
+                } else if cursor && selected {
+                    window.paint_quad(fill(row_box(top, EDGE, at), palette.muted_frame));
                 }
                 if focus.menu_target == Some((view.slot, *index)) {
                     menu_target::paint(row_box(top, width, at), palette.edge(), window);
@@ -75,9 +80,13 @@ impl TrackElement {
                                 point(x + from, y),
                                 size(to - from, line.ascent + line.descent),
                             ),
-                            palette
-                                .accent
-                                .opacity(crate::g2::file_search::run::RUN_WASH),
+                            if selected {
+                                palette.selection.matched
+                            } else {
+                                palette
+                                    .accent
+                                    .opacity(crate::g2::file_search::run::RUN_WASH)
+                            },
                         ));
                     }
                 }
@@ -173,15 +182,16 @@ impl TrackElement {
                             }
                             let name = prepared.name_for(chevron, cursor);
                             let name_x = left + px(geometry.name_x);
-                            inks.name = name_ink(
-                                &palette,
-                                inks.name,
-                                prepared.hidden
-                                    && focus.plate(&palette, view.slot, *index, lifted).is_none(),
-                                view.dim,
-                                window,
-                                cx,
-                            );
+                            let selected = focus.marked(view.slot, *index);
+                            inks.name = if selected {
+                                palette.selection.ink
+                            } else {
+                                let shade = prepared.hidden
+                                    && !lit
+                                    && !lifted
+                                    && !focus.hover_lit(view.slot, *index);
+                                name_ink(&palette, inks.name, shade, view.dim, window, cx)
+                            };
                             #[cfg(test)]
                             name_ink_tests::record(*index, inks.name);
                             paint_line(name, name_x, top, self.band, inks.name, window);
@@ -190,7 +200,7 @@ impl TrackElement {
                                 let gap = GAP;
                                 let bright = cursor
                                     || lifted
-                                    || self.focus.selected.contains(index)
+                                    || selected
                                     || self.focus.hover_lit(view.slot, *index);
                                 paint_line(
                                     location,
@@ -266,11 +276,11 @@ impl TrackElement {
                         },
                     );
                     if let Some(caption) = caption {
-                        let ink = crate::window::glass::producers::drop_caption(
-                            palette.accent,
-                            window,
-                            cx,
-                        );
+                        let ink = if focus.marked(view.slot, *index) {
+                            palette.selection.ink
+                        } else {
+                            producers::drop_caption(palette.accent, window, cx)
+                        };
                         #[cfg(test)]
                         crate::window::glass::record_drop_caption(ink);
                         paint_line(

@@ -250,8 +250,10 @@ impl RowsAdapter<'_> {
                 ) else {
                     return Some(String::new());
                 };
-                let lifted = self.state(index).lifted();
+                let state = self.state(index);
+                let lifted = state.lifted();
                 let ink = match function {
+                    _ if state.selected => palette.selection.ink,
                     "rowNameColor" => palette.name(prepared.ink, lifted),
                     "rowDateColor"
                         if view.today.is_some_and(|today| {
