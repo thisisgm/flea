@@ -25,7 +25,7 @@ impl NetworkView {
     }
     fn run_x(&self, text: &super::drawing::Text, at: Point<Pixels>) -> Pixels {
         let origin = self.drawn.borrow().origin.0;
-        at.x - self.input_origin.get().x - gpui::px(origin + text.rect.x)
+        at.x - gpui::px(origin + text.rect.x)
     }
     // A double-click selects the word of the glyph under the pointer, a third click or any click in the password the whole line.
     fn select_word(&mut self, at: Point<Pixels>, clicks: usize, cx: &mut Context<Self>) {
@@ -52,7 +52,7 @@ impl NetworkView {
         (shift, clicks): (bool, usize),
         cx: &mut Context<Self>,
     ) -> bool {
-        if super::drawing::field(focus).is_none()
+        if super::drawing::field_y(focus).is_none()
             || !self.model.ring().contains(&focus)
             || !self.model.opened
             || self.model.busy()

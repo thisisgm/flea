@@ -24,18 +24,16 @@ impl Rect {
         Bounds::new(point(px(self.x), px(self.y)), size(px(self.w), px(self.h)))
     }
 }
-pub fn field(focus: Focus) -> Option<Rect> {
-    let (x, y, w) = match focus {
-        Focus::Label => (17., 126., 465.),
-        Focus::Host => (17., 191., 226.5),
-        Focus::Port => (255.5, 191., 226.5),
-        Focus::Path => (17., 256., 465.),
-        Focus::Domain => (17., 321., 465.),
-        Focus::User => (17., 386., 465.),
-        Focus::Password => (17., 451., 465.),
-        _ => return None,
-    };
-    Some(Rect { x, y, w, h: 30. })
+pub(super) fn field_y(focus: Focus) -> Option<f32> {
+    match focus {
+        Focus::Label => Some(126.),
+        Focus::Host | Focus::Port => Some(191.),
+        Focus::Path => Some(256.),
+        Focus::Domain => Some(321.),
+        Focus::User => Some(386.),
+        Focus::Password => Some(451.),
+        _ => None,
+    }
 }
 
 pub struct Text {
@@ -62,6 +60,7 @@ pub struct BoxPaint {
 pub struct Drawn {
     pub ime: crate::path::field::Line,
     pub tracking: f32,
+    pub(super) scale: f32,
     pub revision: u64,
     pub text: Vec<Text>,
     pub boxes: Vec<BoxPaint>,
@@ -96,8 +95,8 @@ impl Drawn {
         };
         let line = window
             .text_system()
-            .layout_line(text, px(font_size), &[run], None);
-        let line = if rect.h == 14. && self.tracking != 0. {
+            .layout_line(text, px(font_size * self.scale), &[run], None);
+        let line = if rect.h == 14. * self.scale && self.tracking != 0. {
             let mut runs = line.runs.clone();
             for run in &mut runs {
                 for glyph in &mut run.glyphs {
@@ -175,7 +174,7 @@ impl Drawn {
     pub(super) fn control(&mut self, focus: Focus, rect: Rect, selected: bool, view: &NetworkView) {
         let p = view.palette;
         let current = view.model.focus == focus;
-        let fill = if field(focus).is_some() {
+        let fill = if field_y(focus).is_some() {
             p.background
         } else if view.pressed == Some(focus) {
             p.foreground.opacity(0.22)
@@ -282,7 +281,7 @@ impl Element for NetworkElement {
         &mut self,
         _: Option<&GlobalElementId>,
         _: Option<&InspectorElementId>,
-        bounds: Bounds<Pixels>,
+        _: Bounds<Pixels>,
         _: &mut (),
         p: &mut CardPalette,
         window: &mut Window,
@@ -290,8 +289,8 @@ impl Element for NetworkElement {
     ) {
         let view = self.0.read(cx);
         let drawn = view.drawn.borrow();
-        view.input_origin.set(bounds.origin);
-        let origin = bounds.origin + point(px(drawn.origin.0), px(drawn.origin.1));
+        // Prepaint already included the moving element's offset in the hit-test origin.
+        let origin = point(px(drawn.origin.0), px(drawn.origin.1));
         for b in &drawn.boxes {
             let mut rect = b.rect.bounds();
             rect.origin += origin;

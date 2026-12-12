@@ -43,7 +43,7 @@ fn a_double_click_in_the_share_path_selects_one_word(cx: &mut gpui::TestAppConte
             .unwrap();
         let (_, hit) = d.hits.iter().find(|(f, _)| *f == Focus::Path).unwrap();
         point(
-            v.input_origin.get().x + px(d.origin.0 + text.rect.x + 6.),
+            px(d.origin.0 + text.rect.x + 6.),
             px(d.origin.1 + hit.y + hit.h / 2.),
         )
     });

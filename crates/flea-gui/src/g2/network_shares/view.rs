@@ -23,10 +23,10 @@ pub struct NetworkView {
     pub pressed: Option<Focus>,
     pub(super) selecting: Option<usize>,
     pub scroll: f32,
+    pub(super) scale: f32,
     pub(super) focus: FocusHandle,
     pub input: crate::path::entry::Entry,
     pub(super) input_owner: Option<Focus>,
-    pub(super) input_origin: std::cell::Cell<gpui::Point<gpui::Pixels>>,
     pub(super) password_selection: std::ops::Range<usize>,
     pub(super) password_reversed: bool,
     pub(super) password_marked: Option<std::ops::Range<usize>>,
@@ -50,10 +50,10 @@ impl NetworkView {
             pressed: None,
             selecting: None,
             scroll: 0.,
+            scale: 1.,
             focus: cx.focus_handle(),
             input: Default::default(),
             input_owner: None,
-            input_origin: Default::default(),
             password_selection: 0..0,
             password_reversed: false,
             password_marked: None,
@@ -147,7 +147,7 @@ impl NetworkView {
             .status
             .map(|key| (key, self.model.detail.clone()));
         if status != self.shown_status {
-            self.show_status();
+            self.fit_focus();
             self.shown_status = status;
         }
         self.revision += 1;
@@ -218,29 +218,6 @@ impl NetworkView {
         self.input.begin(text);
         self.input.move_to(text.len());
         self.input_owner = Some(self.model.focus);
-    }
-    pub(super) fn fit_focus(&mut self) {
-        if self.dimensions.1 <= 0. {
-            return;
-        }
-        let height = self.body_height(self.dimensions.1);
-        let Some(mut rect) = super::drawing::field(self.model.focus) else {
-            return;
-        };
-        if self.model.form.protocol != flea::ui_logic_network_shares::form::Protocol::Smb
-            && matches!(self.model.focus, Focus::User | Focus::Password)
-        {
-            rect.y -= 65.;
-        }
-        if rect.y - self.scroll < 61. {
-            self.scroll = rect.y - 61.;
-        }
-        if rect.y + rect.h - self.scroll > height - 69. {
-            self.scroll = rect.y + rect.h - (height - 69.);
-        }
-        self.scroll = self
-            .scroll
-            .clamp(0., (self.content_height() - height).max(0.));
     }
     /// The LABEL hint names the share from committed text, never from a HOST or SHARE preedit.
     pub(super) fn derived_name(&self) -> String {

@@ -1,0 +1,157 @@
+//! The form uses the same scaled rectangles for controls, text, selection and hits.
+use super::*;
+use flea::ui_logic_network_shares::form::Protocol;
+
+impl Drawn {
+    pub(super) fn fields(&mut self, view: &NetworkView, width: f32, window: &Window) {
+        let p = view.palette;
+        let d = &view.model;
+        let w = &view.words;
+        let s = view.scale;
+        let derived_name = view.derived_name();
+        let fields = [
+            (Focus::Label, &d.form.label),
+            (Focus::Host, &d.form.host),
+            (Focus::Port, &d.form.port),
+            (Focus::Path, &d.form.path),
+            (Focus::Domain, &d.form.domain),
+            (Focus::User, &d.form.user),
+        ];
+        let ring = d.ring();
+        for (index, (focus, value)) in fields.into_iter().enumerate() {
+            if !ring.contains(&focus) {
+                continue;
+            }
+            let label = match (focus, d.form.protocol) {
+                (Focus::Path, Protocol::Nfs) => &w.export,
+                (Focus::Path, protocol) if protocol != Protocol::Smb => &w.path,
+                _ => &w.fields[index],
+            };
+            let rect = view.field_rect(focus, width).unwrap();
+            self.caption(label, rect, view, window);
+            self.control(focus, rect, false, view);
+            let (text, ink) =
+                if value.is_empty() && focus == Focus::Label && d.focus != Focus::Label {
+                    (&derived_name, p.muted)
+                } else if value.is_empty() && focus == Focus::Host {
+                    (&w.host_hint, p.muted)
+                } else {
+                    (value, p.foreground)
+                };
+            self.label(
+                text,
+                Rect {
+                    x: rect.x + 10. * s,
+                    w: (rect.w - 20. * s).max(0.),
+                    ..rect
+                },
+                ink,
+                14.,
+                false,
+                window,
+            );
+            self.caret(focus, rect, view);
+        }
+        let (hint, y) = if d.form.protocol.credentials() {
+            let rect = view.field_rect(Focus::Password, width).unwrap();
+            self.caption(&w.fields[6], rect, view, window);
+            self.control(Focus::Password, rect, false, view);
+            let mask = if d.reveal {
+                String::from_utf8_lossy(d.password.expose()).into_owned()
+            } else {
+                "•".repeat(d.password.chars())
+            };
+            self.label(
+                &mask,
+                Rect {
+                    x: rect.x + 10. * s,
+                    w: (rect.w - 42. * s).max(0.),
+                    ..rect
+                },
+                p.foreground,
+                14.,
+                false,
+                window,
+            );
+            self.caret(Focus::Password, rect, view);
+            self.hits.push((
+                Focus::Eye,
+                Rect {
+                    x: rect.x + rect.w - 34. * s,
+                    w: 34. * s,
+                    ..rect
+                },
+            ));
+            (&w.password_hint, rect.y + 42. * s)
+        } else {
+            (&w.nfs_hint, 298. * s)
+        };
+        self.label(
+            hint,
+            Rect {
+                x: 17. * s,
+                y,
+                w: (width - 34. * s).max(0.),
+                h: 18. * s,
+            },
+            p.muted,
+            12.,
+            false,
+            window,
+        );
+        if d.form.protocol.tls_control() {
+            let rect = Rect {
+                x: 17. * s,
+                y: 481. * s,
+                w: (width - 34. * s).max(0.),
+                h: 30. * s,
+            };
+            self.hits.push((Focus::Tls, rect));
+            self.boxes.push(BoxPaint {
+                field: None,
+                rect: Rect {
+                    x: rect.x,
+                    y: rect.y + 6. * s,
+                    w: 18. * s,
+                    h: 18. * s,
+                },
+                fill: if d.form.tls { p.foreground } else { p.surface },
+                border: if d.focus == Focus::Tls {
+                    p.accent_frame
+                } else {
+                    p.muted_frame
+                },
+                radius: p.radius / 2.,
+                border_width: 2.,
+                clip: None,
+            });
+            self.label(
+                &w.tls,
+                Rect {
+                    x: 44. * s,
+                    w: (rect.w - 27. * s).max(0.),
+                    ..rect
+                },
+                p.foreground,
+                14.,
+                false,
+                window,
+            );
+        }
+    }
+
+    fn caption(&mut self, label: &str, rect: Rect, view: &NetworkView, window: &Window) {
+        self.label(
+            label,
+            Rect {
+                y: rect.y - 19. * view.scale,
+                h: 14. * view.scale,
+                ..rect
+            },
+            view.palette.muted,
+            12.,
+            false,
+            window,
+        );
+    }
+}

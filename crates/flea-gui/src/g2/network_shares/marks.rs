@@ -35,6 +35,7 @@ pub(super) fn paint(
                 cx,
             );
         };
+        let s = view.scale;
         if let Some((_, rect)) = drawn
             .hits
             .iter()
@@ -42,9 +43,9 @@ pub(super) fn paint(
         {
             mark(
                 "eye",
-                rect.x + 10.5,
-                rect.y + 8.5,
-                13.,
+                rect.x + 10.5 * s,
+                rect.y + 8.5 * s,
+                13. * s,
                 if view.model.reveal {
                     p.accent
                 } else {
@@ -53,14 +54,20 @@ pub(super) fn paint(
             );
         }
         if view.model.form.tls && view.model.form.protocol.tls_control() {
-            mark("check", 19., 489. - view.scroll, 14., p.surface);
+            mark("check", 19. * s, 489. * s - view.scroll, 14. * s, p.surface);
         }
         if view
             .model
             .status
             .is_some_and(|key| key != super::mount::GUEST_EMPTY)
         {
-            mark("alert", 17., 547. - view.scroll, 12., p.error_on_surface);
+            mark(
+                "alert",
+                17. * s,
+                547. * s - view.scroll,
+                12. * s,
+                p.error_on_surface,
+            );
         }
     });
 }

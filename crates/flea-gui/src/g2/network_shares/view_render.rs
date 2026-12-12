@@ -8,7 +8,12 @@ impl Render for NetworkView {
             f32::from(window.viewport_size().width),
             f32::from(window.viewport_size().height),
         );
-        if dimensions != self.dimensions {
+        // A standalone card without an installed Flea face uses the 14 px board.
+        let scale = cx.try_global::<crate::list::Typeface>().map_or(1., |_| {
+            f32::from(crate::list::Typeface::for_window(window, cx).body) / 14.
+        });
+        if dimensions != self.dimensions || scale != self.scale {
+            self.scale = scale;
             self.dimensions = dimensions;
             self.fit_focus();
             self.revision += 1;
@@ -42,7 +47,8 @@ impl Render for NetworkView {
                     .on_scroll_wheel(cx.listener(|this, event: &gpui::ScrollWheelEvent, _, cx| {
                         cx.stop_propagation();
                         let height = this.body_height(this.dimensions.1);
-                        this.scroll = (this.scroll - f32::from(event.delta.pixel_delta(px(37.)).y))
+                        let delta = event.delta.pixel_delta(px(37. * this.scale));
+                        this.scroll = (this.scroll - f32::from(delta.y))
                             .clamp(0., (this.content_height() - height).max(0.));
                         this.changed(cx);
                     }))

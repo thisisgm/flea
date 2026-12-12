@@ -1,5 +1,10 @@
 //! Short windows scroll only the form body; title and buttons retain their positions.
-use super::drawing::{Drawn, Rect};
+use super::{
+    dialog::Focus,
+    drawing::{field_y, Drawn, Rect},
+    view::NetworkView,
+};
+use flea::ui_logic_network_shares::form::Protocol;
 
 fn intersect(a: Rect, b: Rect) -> Rect {
     let x = a.x.max(b.x);
@@ -11,67 +16,100 @@ fn intersect(a: Rect, b: Rect) -> Rect {
         h: (a.y + a.h).min(b.y + b.h).max(y) - y,
     }
 }
-fn horizontal(mut rect: Rect, width: f32) -> Rect {
-    let full = width - 34.;
-    let half = (full - 12.) / 2.;
-    if rect.x >= 255.5 {
-        rect.x += 17. + half + 12. - 255.5;
-    }
-    for (old, new) in [
-        (465., full),
-        (445., full - 20.),
-        (226.5, half),
-        (206.5, half - 20.),
-    ] {
-        if rect.w == old {
-            rect.w = new.max(0.);
-            break;
+
+impl NetworkView {
+    /// Field and caption placement share one pitch with keyboard reveal.
+    pub(super) fn field_rect(&self, focus: Focus, width: f32) -> Option<Rect> {
+        let mut y = field_y(focus)?;
+        if self.model.form.protocol != Protocol::Smb
+            && matches!(focus, Focus::User | Focus::Password)
+        {
+            y -= 65.;
         }
+        let s = self.scale;
+        let full = (width - 34. * s).max(0.);
+        let half = ((full - 12. * s) / 2.).max(0.);
+        Some(Rect {
+            x: if focus == Focus::Port {
+                29. * s + half
+            } else {
+                17. * s
+            },
+            w: if matches!(focus, Focus::Host | Focus::Port) {
+                half
+            } else {
+                full
+            },
+            y: y * s,
+            h: 30. * s,
+        })
     }
-    rect
+
+    pub(super) fn fit_focus(&mut self) {
+        if self.dimensions.1 <= 0. {
+            return;
+        }
+        let s = self.scale;
+        let height = self.body_height(self.dimensions.1);
+        let max = (self.content_height() - height).max(0.);
+        self.scroll = self.scroll.clamp(0., max);
+        let (top, bottom) = match self.model.focus {
+            Focus::Protocol(_) => (61. * s, 91. * s),
+            Focus::Tls => (481. * s, 511. * s),
+            Focus::Cancel | Focus::Connect | Focus::Dropbox => {
+                // Tabbing past the fields also reveals hints, the URI and any refusal.
+                self.scroll = max;
+                return;
+            }
+            focus => {
+                let Some(rect) = self.field_rect(focus, self.dimensions.0) else {
+                    return;
+                };
+                (rect.y - 19. * s, rect.y + rect.h)
+            }
+        };
+        let start = 61. * s;
+        let end = height - 59. * s;
+        self.scroll = self
+            .scroll
+            .min(top - start)
+            .max(bottom - end)
+            .clamp(0., max);
+    }
 }
+
 impl Drawn {
     /// The body's clip as painted, in card coordinates: between the pinned title and the buttons.
     pub fn body(&self) -> Option<Rect> {
         self.card.map(|card| Rect {
-            x: 17.,
-            y: 61.,
-            w: (card.w - 34.).max(0.),
-            h: (self.body_height - 108.).max(0.),
+            x: 17. * self.scale,
+            y: 61. * self.scale,
+            w: (card.w - 34. * self.scale).max(0.),
+            h: (self.body_height - 108. * self.scale).max(0.),
         })
     }
-    pub(super) fn fit_body(
-        &mut self,
-        start: (usize, usize, usize),
-        scroll: f32,
-        width: f32,
-        height: f32,
-    ) {
-        let clip = Rect {
-            x: 17.,
-            y: 61.,
-            w: (width - 34.).max(0.),
-            h: (height - 108.).max(0.),
-        };
+
+    pub(super) fn fit_body(&mut self, start: (usize, usize, usize), scroll: f32) {
+        let clip = self.body().unwrap();
         for text in &mut self.text[start.0..] {
-            text.rect = horizontal(text.rect, width);
             text.rect.y -= scroll;
-            let own = text.clip.map(|r| {
-                let mut r = horizontal(r, width);
+            let own = text.clip.map(|mut r| {
                 r.y -= scroll;
                 r
             });
-            text.clip = Some(own.map_or(clip, |r| intersect(r, clip)));
+            text.clip = Some(intersect(own.unwrap_or(text.rect), clip));
         }
         for paint in &mut self.boxes[start.1..] {
-            paint.rect = horizontal(paint.rect, width);
             paint.rect.y -= scroll;
             paint.clip = Some(clip);
         }
         for (_, rect) in &mut self.hits[start.2..] {
-            *rect = horizontal(*rect, width);
             rect.y -= scroll;
             *rect = intersect(*rect, clip);
         }
     }
 }
+
+#[cfg(test)]
+#[path = "responsive_tests.rs"]
+mod responsive_tests;
