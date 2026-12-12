@@ -19,6 +19,7 @@ const READY: &str = "MOCK_WINDOW_READY";
 const WAIT_STARTED: &str = "MOCK_WAIT_STARTED";
 const WAIT_DISCONNECTED: &str = "MOCK_WAIT_DISCONNECTED";
 const WAIT_PARTIAL_REPLY: &str = "MOCK_WAIT_PARTIAL_REPLY";
+const IDLE_DISCONNECTED: &str = "MOCK_IDLE_DISCONNECTED";
 const START_TIMEOUT: Duration = Duration::from_secs(5);
 const MOCK_READ_TIMEOUT: Duration = Duration::from_secs(5);
 const REVISION: u64 = 17;
@@ -157,6 +158,10 @@ impl MockWindow {
         self.expect_event(WAIT_PARTIAL_REPLY);
     }
 
+    pub(crate) fn expect_idle_disconnect(&self) {
+        self.expect_event(IDLE_DISCONNECTED);
+    }
+
     fn expect_event(&self, expected: &str) {
         assert_eq!(
             self.events.recv_timeout(START_TIMEOUT).expect(expected),
@@ -168,9 +173,15 @@ impl MockWindow {
 // Sample input: test mock::window_process ... MOCK_WINDOW_READY
 fn read_events(stdout: impl io::Read, send: mpsc::Sender<&'static str>) {
     for line in BufReader::new(stdout).lines().map_while(Result::ok) {
-        if let Some(event) = [READY, WAIT_STARTED, WAIT_DISCONNECTED, WAIT_PARTIAL_REPLY]
-            .into_iter()
-            .find(|event| line.split_ascii_whitespace().last() == Some(event))
+        if let Some(event) = [
+            READY,
+            WAIT_STARTED,
+            WAIT_DISCONNECTED,
+            WAIT_PARTIAL_REPLY,
+            IDLE_DISCONNECTED,
+        ]
+        .into_iter()
+        .find(|event| line.split_ascii_whitespace().last() == Some(event))
         {
             if send.send(event).is_err() {
                 break;
@@ -236,6 +247,12 @@ fn serve(
                     emit_event(WAIT_STARTED);
                     thread::sleep(DELAYED_REPLY);
                 }
+                Some("await_disconnect") => {
+                    emit_event(WAIT_STARTED);
+                    assert!(reader.fill_buf().unwrap().is_empty());
+                    emit_event(WAIT_DISCONNECTED);
+                    return;
+                }
                 Some("close_during_wait") if connection == 0 => {
                     emit_event(WAIT_STARTED);
                     thread::sleep(LATE_DISCONNECT);
@@ -299,7 +316,12 @@ fn serve(
             id: request.id.unwrap(),
             outcome,
         };
-        if wire::write_line(reader.get_mut(), &response.encode()).is_err() || close {
+        if wire::write_line(reader.get_mut(), &response.encode()).is_err() {
+            break;
+        }
+        if close {
+            drop(reader);
+            emit_event(IDLE_DISCONNECTED);
             break;
         }
     }

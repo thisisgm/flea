@@ -1,9 +1,10 @@
-use super::super::{number, ToolResult};
+use super::super::{number, shutdown::Shutdown, ToolResult};
 use crate::ipc::{agent_wire as rpc, connect, endpoint, wire};
 use crate::jsondoc::Json;
 use std::io::{self, BufReader, Read, Write};
 use std::os::unix::net::UnixStream;
 use std::path::Path;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 // Requests on a connection are strictly sequential.
@@ -21,9 +22,14 @@ impl Agent {
             ));
         }
         Ok(Self(BufReader::new(DeadlineSocket {
-            socket,
+            socket: Arc::new(socket),
             deadline: Instant::now(),
+            wrote_request: false,
         })))
+    }
+
+    pub(super) fn wrote_request(&self) -> bool {
+        self.0.get_ref().wrote_request
     }
 
     pub(super) fn exchange(
@@ -32,13 +38,16 @@ impl Agent {
         write_timeout: Duration,
         read_timeout: Duration,
         overall_deadline: Option<Instant>,
+        shutdown: &Shutdown,
     ) -> io::Result<ToolResult> {
         let write_deadline = Instant::now() + write_timeout;
-        self.0.get_mut().deadline =
+        let socket = self.0.get_mut();
+        socket.wrote_request = false;
+        shutdown.watch(&socket.socket)?;
+        socket.deadline =
             overall_deadline.map_or(write_deadline, |deadline| deadline.min(write_deadline));
-        wire::write_line(self.0.get_mut(), line)?;
-        self.0.get_mut().deadline =
-            overall_deadline.unwrap_or_else(|| Instant::now() + read_timeout);
+        wire::write_line(socket, line)?;
+        socket.deadline = overall_deadline.unwrap_or_else(|| Instant::now() + read_timeout);
         let reply = rpc::read_reply(&mut self.0).map_err(|error| match error {
             rpc::ReadError::Closed => {
                 io::Error::new(io::ErrorKind::UnexpectedEof, "Window IPC closed")
@@ -84,8 +93,9 @@ fn valid_error(value: &Json) -> bool {
 }
 
 struct DeadlineSocket {
-    socket: UnixStream,
+    socket: Arc<UnixStream>,
     deadline: Instant,
+    wrote_request: bool,
 }
 
 impl DeadlineSocket {
@@ -100,17 +110,19 @@ impl DeadlineSocket {
 impl Read for DeadlineSocket {
     fn read(&mut self, bytes: &mut [u8]) -> io::Result<usize> {
         self.socket.set_read_timeout(Some(self.remaining()?))?;
-        self.socket.read(bytes)
+        self.socket.as_ref().read(bytes)
     }
 }
 
 impl Write for DeadlineSocket {
     fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
         self.socket.set_write_timeout(Some(self.remaining()?))?;
-        self.socket.write(bytes)
+        let written = self.socket.as_ref().write(bytes)?;
+        self.wrote_request |= written != 0;
+        Ok(written)
     }
 
     fn flush(&mut self) -> io::Result<()> {
-        self.socket.flush()
+        self.socket.as_ref().flush()
     }
 }

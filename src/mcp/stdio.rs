@@ -1,3 +1,4 @@
+use super::shutdown::Shutdown;
 use super::{bridge::Bridge, catalog, object, string, Options, ToolResult};
 use crate::ipc::agent_wire::{self as rpc, Error, Fault, Id, Request};
 use crate::jsondoc::{self, Json};
@@ -80,20 +81,29 @@ pub(super) fn serve(
     worker_lifetime: Option<UnixStream>,
 ) -> io::Result<()> {
     let output = Mutex::new(output);
+    let shutdown = Shutdown::default();
     let (send, receive) = mpsc::sync_channel::<Job>(MAX_PENDING_TOOL_CALLS);
     thread::scope(|scope| {
         let output = &output;
+        let shutdown = &shutdown;
         let worker = scope.spawn(move || {
             // Closing this end wakes a reader blocked in poll, including during unwinding.
             let _worker_lifetime = worker_lifetime;
-            let mut bridge = Bridge::new(options);
+            let mut bridge = Bridge::new(options, shutdown);
             for Job { call, target } in receive {
+                if shutdown.is_stopped() {
+                    break;
+                }
                 let result = tool_result(bridge.call(call.tool, call.arguments));
+                if shutdown.is_stopped() {
+                    break;
+                }
                 target.write(rpc::encode_response(call.id, Ok(result)), output)?;
             }
             Ok(())
         });
         let input_result = read_frames(input, output, &send);
+        shutdown.stop();
         drop(send);
         let worker_result = worker
             .join()

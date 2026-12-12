@@ -11,6 +11,7 @@ use std::time::{Duration, Instant};
 
 const PARTIAL_REPLY_EXPECTED_MIN: Duration = Duration::from_millis(4_500);
 const PARTIAL_REPLY_EXPECTED_MAX: Duration = Duration::from_millis(6_000);
+const EOF_SHUTDOWN_LIMIT: Duration = Duration::from_secs(2);
 
 #[test]
 fn initialize_rejects_out_of_order_and_malformed_requests_over_stdio() {
@@ -52,6 +53,25 @@ fn initialize_rejects_out_of_order_and_malformed_requests_over_stdio() {
 }
 
 #[test]
+fn wait_reconnects_after_the_cached_window_socket_closes_idle() {
+    let runtime = Runtime::new();
+    let window = MockWindow::start(&runtime.0);
+    let mut client = Client::start(&runtime, &["--pid", &window.pid().to_string()]);
+    let closing = client.payload("flea_query", r#"{"text":"close_after_reply"}"#);
+    window.expect_idle_disconnect();
+
+    let wait = client.payload("flea_wait", r#"{"revision_gt":16}"#);
+    assert_eq!(wait.get("method"), Some(&text("agent.wait")));
+    assert_ne!(wait.get("connection"), closing.get("connection"));
+    let status = client.payload("flea_capabilities", "{}");
+    assert_eq!(
+        status.get("wait_connections"),
+        Some(&Json::Arr(vec![pid(1)]))
+    );
+    client.finish();
+}
+
+#[test]
 fn late_wait_disconnect_fails_with_context_without_replaying() {
     let runtime = Runtime::new();
     let window = MockWindow::start(&runtime.0);
@@ -81,6 +101,43 @@ fn late_wait_disconnect_fails_with_context_without_replaying() {
     assert_eq!(next.get("connection"), Some(&pid(1)));
     assert_eq!(next.get("wait_connections"), Some(&Json::Arr(vec![pid(0)])));
     client.finish();
+}
+
+#[test]
+fn stdin_eof_disconnects_active_wait_and_discards_queued_waits() {
+    let runtime = Runtime::new();
+    let window = MockWindow::start(&runtime.0);
+    let flags = ["--pid", &window.pid().to_string()];
+    let mut client = Client::start(&runtime, &flags);
+    client.send_tool(
+        "flea_wait",
+        r#"{"path_eq":"await_disconnect","timeout_ms":30000}"#,
+    );
+    window.expect_wait();
+
+    const QUEUED_WAITS: usize = 2;
+    for _ in 0..QUEUED_WAITS {
+        client.send_tool("flea_wait", r#"{"revision_gt":16,"timeout_ms":30000}"#);
+    }
+    let barrier = client.request("ping", "{}");
+    expect_id(&client.reply(), barrier);
+
+    let started = Instant::now();
+    client.finish();
+    assert!(
+        started.elapsed() < EOF_SHUTDOWN_LIMIT,
+        "{:?}",
+        started.elapsed()
+    );
+    window.expect_wait_disconnect();
+
+    let mut observer = Client::start(&runtime, &flags);
+    let status = observer.payload("flea_capabilities", "{}");
+    assert_eq!(
+        status.get("wait_connections"),
+        Some(&Json::Arr(vec![pid(0)]))
+    );
+    observer.finish();
 }
 
 #[test]

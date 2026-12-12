@@ -1,8 +1,11 @@
 use super::{object, stdio, Options};
 use crate::ipc::agent_wire as rpc;
 use crate::jsondoc::{self, Json};
-use std::io::{self, BufReader, Read, Write};
+use std::io::{self, BufRead, BufReader, Read, Write};
+use std::os::unix::net::UnixStream;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::thread;
+use std::time::Duration;
 
 #[path = "tests/catalog.rs"]
 mod catalog;
@@ -174,6 +177,8 @@ fn batches_reply_once_and_skip_notifications() {
 
 #[test]
 fn actions_fail_closed_in_both_modes() {
+    const TOOL: &[u8] = b"{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"flea_act\",\"arguments\":{\"action\":\"pane.open\"}}}\n";
+    const REPLY_TIMEOUT: Duration = Duration::from_secs(2);
     for arguments in [&[][..], &["--read-only"][..]] {
         let options = Options::parse(
             &arguments
@@ -182,11 +187,27 @@ fn actions_fail_closed_in_both_modes() {
                 .collect::<Vec<_>>(),
         )
         .unwrap();
-        let reply = initialized(
-            b"{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"flea_act\",\"arguments\":{\"action\":\"pane.open\"}}}\n",
-            options,
-        );
-        let result = reply[0].get("result").unwrap();
+        let (server, client) = UnixStream::pair().unwrap();
+        let reply = thread::scope(|scope| {
+            let output = server.try_clone().unwrap();
+            let worker =
+                scope.spawn(move || stdio::serve(BufReader::new(server), output, options, None));
+            let mut client = BufReader::new(client);
+            client
+                .get_ref()
+                .set_read_timeout(Some(REPLY_TIMEOUT))
+                .unwrap();
+            client.get_mut().write_all(INIT).unwrap();
+            client.get_mut().write_all(TOOL).unwrap();
+            let mut line = String::new();
+            client.read_line(&mut line).unwrap();
+            line.clear();
+            client.read_line(&mut line).unwrap();
+            drop(client);
+            worker.join().unwrap().unwrap();
+            parse(&line)
+        });
+        let result = reply.get("result").unwrap();
         assert_eq!(result.get("isError"), Some(&Json::Bool(true)));
         let text = result.get("content").unwrap().as_array().unwrap()[0]
             .get("text")

@@ -1,6 +1,7 @@
 //! Stdio entry point for Flea's read-only MCP tools.
 mod bridge;
 mod catalog;
+mod shutdown;
 mod stdio;
 
 use crate::jsondoc::Json;

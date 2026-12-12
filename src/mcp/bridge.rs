@@ -1,6 +1,7 @@
 mod socket;
 
 use super::catalog::{Route, Tool};
+use super::shutdown::Shutdown;
 use super::{number, object, string, tool_error, unsigned, Options, ToolResult};
 use crate::ipc::{agent_wire as rpc, endpoint};
 use crate::jsondoc::{self, Json};
@@ -20,9 +21,10 @@ const MAX_WAIT_TIMEOUT_MS: u64 = 30_000;
 // The GUI can spend one second delivering the wait and two seconds writing its reply.
 const WAIT_TIMEOUT_SLACK_MS: u64 = 4_000;
 
-pub(super) struct Bridge {
+pub(super) struct Bridge<'a> {
     options: Options,
     agents: HashMap<u32, Agent>,
+    shutdown: &'a Shutdown,
 }
 
 struct Window {
@@ -30,11 +32,12 @@ struct Window {
     role: Option<String>,
 }
 
-impl Bridge {
-    pub(super) fn new(options: Options) -> Self {
+impl<'a> Bridge<'a> {
+    pub(super) fn new(options: Options, shutdown: &'a Shutdown) -> Self {
         Self {
             options,
             agents: HashMap::new(),
+            shutdown,
         }
     }
 
@@ -69,7 +72,7 @@ impl Bridge {
         let endpoints = self.endpoints()?;
         let pid = match explicit.or(self.options.pid) {
             Some(pid) => pid,
-            None => match windows(&endpoints).as_slice() {
+            None => match windows(&endpoints, self.shutdown).as_slice() {
                 [] => return Err(no_window(None)),
                 [window] => window.pid,
                 many => return Err(ambiguous(many)),
@@ -94,7 +97,7 @@ impl Bridge {
     }
 
     fn list_windows(&mut self) -> ToolResult {
-        let windows = windows(&self.endpoints()?)
+        let windows = windows(&self.endpoints()?, self.shutdown)
             .into_iter()
             .map(Window::json)
             .collect();
@@ -134,15 +137,26 @@ impl Bridge {
         let failure = |error| ipc_error(method, pid, error);
         // Keeping the agent connection alive keeps its snapshot revision history available.
         if let Some(mut agent) = self.agents.remove(&pid) {
-            match agent.exchange(line, WRITE_TIMEOUT, REPLY_TIMEOUT, wait_deadline) {
+            match agent.exchange(
+                line,
+                WRITE_TIMEOUT,
+                REPLY_TIMEOUT,
+                wait_deadline,
+                self.shutdown,
+            ) {
                 Ok(result) => {
                     self.agents.insert(pid, agent);
                     return result;
                 }
-                // A disconnected wait may already have reached the window.
-                Err(error) if wait_deadline.is_none() && disconnected(&error) => {}
+                // The window may have received the wait once any request bytes were sent.
+                Err(error)
+                    if disconnected(&error)
+                        && (wait_deadline.is_none() || !agent.wrote_request()) => {}
                 Err(error) => return Err(failure(error)),
             }
+        }
+        if self.shutdown.is_stopped() {
+            return Err(failure(io::ErrorKind::Interrupted.into()));
         }
         let connect_timeout = wait_deadline.map_or(CONNECT_TIMEOUT, |deadline| {
             CONNECT_TIMEOUT.min(deadline.saturating_duration_since(Instant::now()))
@@ -153,7 +167,13 @@ impl Bridge {
                 _ => failure(error),
             })?;
         let result = agent
-            .exchange(line, WRITE_TIMEOUT, REPLY_TIMEOUT, wait_deadline)
+            .exchange(
+                line,
+                WRITE_TIMEOUT,
+                REPLY_TIMEOUT,
+                wait_deadline,
+                self.shutdown,
+            )
             .map_err(failure)?;
         self.agents.insert(pid, agent);
         result
@@ -170,14 +190,15 @@ fn disconnected(error: &io::Error) -> bool {
     )
 }
 
-fn windows(endpoints: &[(u32, PathBuf)]) -> Vec<Window> {
+fn windows(endpoints: &[(u32, PathBuf)], shutdown: &Shutdown) -> Vec<Window> {
     let line = request_line("agent.capabilities", object([]));
     endpoints
         .iter()
+        .take_while(|_| !shutdown.is_stopped())
         .filter_map(|(pid, path)| {
             let mut agent = Agent::open(*pid, path, PROBE_TIMEOUT).ok()?;
             let role = match agent
-                .exchange(&line, PROBE_TIMEOUT, PROBE_TIMEOUT, None)
+                .exchange(&line, PROBE_TIMEOUT, PROBE_TIMEOUT, None, shutdown)
                 .ok()?
             {
                 Ok(result)
