@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 #[gpui::test]
 fn op4_real_entity_draws_convert_anatomy_and_native_keys(cx: &mut TestAppContext) {
+    cx.update(|cx| cx.set_global(crate::list::Typeface::omarchy_default()));
     let (view, vcx) = cx.add_window_view(|window, cx| {
         let theme = crate::palette::Theme::default();
         let p = crate::list::Palette::inherited(&window.text_style(), theme);
@@ -54,6 +55,7 @@ fn op4_real_entity_draws_convert_anatomy_and_native_keys(cx: &mut TestAppContext
 
 #[gpui::test]
 fn op4_print_and_combine_have_board_width_and_preview_height(cx: &mut TestAppContext) {
+    cx.update(|cx| cx.set_global(crate::list::Typeface::omarchy_default()));
     for action in [Action::Print, Action::Combine] {
         let (view, vcx) = cx.add_window_view(|window, cx| {
             let p = crate::list::Palette::inherited(
@@ -156,4 +158,60 @@ fn op4_held_images_land_atomically_and_pointer_keys_reorder_the_real_preview(
     vcx.simulate_keystrokes("escape");
     vcx.run_until_parked();
     assert!(view.read_with(vcx, |v, _| v.thumbnails.is_empty()));
+}
+
+#[gpui::test]
+fn output_cards_follow_the_live_face_and_keep_hairlines_and_preview(cx: &mut TestAppContext) {
+    use gpui::{px, size};
+
+    for action in [Action::Convert, Action::Print, Action::Combine] {
+        let (view, cx) = cx.add_window_view(|window, cx| {
+            let p = crate::list::Palette::inherited(&window.text_style(), Default::default());
+            OutputView::new(
+                Arc::new(crate::test_catalogs::english()),
+                crate::g2::file_ops::palette::CardPalette::from_list(&p, 8.),
+                cx,
+            )
+        });
+        cx.simulate_resize(size(px(1100.), px(700.)));
+        view.update_in(cx, |view, window, cx| {
+            assert!(view.open(
+                action,
+                selected(Kind::Image, &["a.png", "b.jpg"]),
+                window,
+                cx
+            ));
+        });
+        for (base, caption, convert, wide, button, row) in [
+            (10, 8., 281., 394., 21., 26.),
+            (14, 12., 394., 552., 30., 37.),
+            (20, 17., 563., 789., 43., 53.),
+        ] {
+            cx.update(|window, cx| {
+                cx.set_global(crate::list::Typeface::omarchy_default().at_base(base));
+                window.refresh();
+                window.draw(cx).clear(cx);
+            });
+            let scale = view.read_with(cx, |view, _| view.scale);
+            assert_eq!((scale.body, scale.caption), (base as f32, caption));
+            let card = cx.debug_bounds("op4-card").unwrap();
+            assert_eq!(
+                card.size.width,
+                px(if action == Action::Convert {
+                    convert
+                } else {
+                    wide
+                })
+            );
+            assert!(card.top() >= px(0.) && card.bottom() <= px(700.));
+            let mut height = |id| cx.debug_bounds(id).unwrap().size.height;
+            assert_eq!(height("op4-rule"), px(1.));
+            assert_eq!(height("op4-control-Submit"), px(button));
+            match action {
+                Action::Print => assert_eq!(height("op4-printer"), px(button)),
+                Action::Convert => assert_eq!(height("review-op4-format-0"), px(row)),
+                Action::Combine => assert_eq!(height("op4-preview"), px(280.)),
+            }
+        }
+    }
 }

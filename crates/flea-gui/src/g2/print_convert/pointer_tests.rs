@@ -144,6 +144,8 @@ fn op4_pointer_combine_tab_targets_stay_inside_the_clamped_body(cx: &mut TestApp
 
 #[gpui::test]
 fn op4_pointer_a_plain_click_on_a_scrolled_preview_never_reorders(cx: &mut TestAppContext) {
+    // At the board size the scrolled preview still exposes its last tile.
+    cx.update(|cx| cx.set_global(crate::list::Typeface::omarchy_default()));
     let (view, vcx) = cx.add_window_view(|window, cx| {
         let p =
             crate::list::Palette::inherited(&window.text_style(), crate::palette::Theme::default());

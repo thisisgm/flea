@@ -108,7 +108,7 @@ pub const DISABLED: f32 = 0.55;
 /// Buttons.js PRESS_SCALE.
 pub const PRESS_SCALE: f32 = 0.96;
 
-/// Quick Look uses the shared bar height at its fixed 14 px body size.
+/// Board dimensions at 14 px. The live bar follows list chrome, less one pixel for its divider in slots.
 pub const BAR: f32 = crate::list::Metrics::BAR_HEIGHT;
 pub const PAD: f32 = 14.;
 pub const GAP: f32 = 9.;
@@ -118,22 +118,17 @@ pub const BODY: f32 = 14.;
 pub const CHROME_MARK: f32 = 16.;
 /// A chrome control fills the bar above its one-pixel divider.
 pub const SLOT_W: f32 = 24.;
-pub const SLOT_H: f32 = BAR - 1.;
 pub const RING: f32 = 20.;
 pub const REFUSAL_PAD: f32 = 13.;
 /// The can't-show recipe: a 40 px mark, the 14 px sentence, 9 px between parts.
 pub const MARK: f32 = 40.;
 /// A framed button: 30 px tall, 9 px padding.
 pub const BUTTON_H: f32 = 30.;
-/// Text starts one inset below the bar.
-pub const TEXT_TOP: f32 = BAR + PAD;
 pub const TEXT_LINE: f32 = 20.;
 pub const TEXT_LEFT: f32 = 31.;
 pub const TEXT_RIGHT: f32 = 20.;
 /// The text viewport ends 14 px above the bottom.
 pub const TEXT_VIEW_BOTTOM: f32 = 14.;
-/// Compare's bar starts one pixel above the inner frame that contains the viewport.
-pub const DIFF_VIEW_TOP: f32 = BAR - 1.;
 pub const DIFF_MARGIN: f32 = 12.;
 /// CompareView's contentPadding after the longest line.
 pub const DIFF_END_PAD: f32 = 16.;

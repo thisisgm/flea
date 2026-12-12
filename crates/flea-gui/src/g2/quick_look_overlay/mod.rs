@@ -130,6 +130,7 @@ pub struct QuickLook {
     pub(crate) languages: bool,
     pub(crate) i18n: Arc<I18n>,
     pub(crate) look: Option<Look>,
+    scale: super::type_scale::TypeScale,
     pub(crate) subject: Option<Subject>,
     chrome_generation: u64,
     svg: Option<SvgPicture>,
@@ -186,6 +187,7 @@ impl QuickLook {
             languages: true,
             i18n,
             look: None,
+            scale: Default::default(),
             subject: None,
             chrome_generation: 0,
             svg: None,
@@ -382,7 +384,7 @@ impl QuickLook {
             .map_or(Shape::unknown(State::Unsupported), |s| s.shape);
         // A PDF's width follows the page aspect ratio below the live bar.
         let tokens = rect::Tokens {
-            bar: f64::from(look::BAR),
+            bar: f64::from(self.scale.bar),
             ..rect::TOKENS
         };
         let want = rect::surface(&shape, w, h, self.expanded, tokens);

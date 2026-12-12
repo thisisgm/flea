@@ -71,6 +71,8 @@ fn op4_pointer_hover_after_a_chord_leaves_the_body_scroll_alone(cx: &mut TestApp
 
 #[gpui::test]
 fn op4_pointer_a_click_after_a_chord_never_reorders(cx: &mut TestAppContext) {
+    // At the board size the scrolled preview still exposes its last tile.
+    cx.update(|cx| cx.set_global(crate::list::Typeface::omarchy_default()));
     let (view, vcx) = cx.add_window_view(|window, cx| {
         let p =
             crate::list::Palette::inherited(&window.text_style(), crate::palette::Theme::default());

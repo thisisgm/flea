@@ -3,7 +3,7 @@ use super::{
     bar::{self, Name},
     body::{fit_own, fit_painted_path, fit_rounded_path, Fit},
     card::text,
-    look::{self, Look},
+    look::Look,
     scroller::View,
     Body, QuickLook, RasterState, Subject,
 };
@@ -16,8 +16,8 @@ impl QuickLook {
     fn picture_fit(&self, w: f64, h: f64, device: f64) -> Option<(&Path, Fit, (f64, f64))> {
         let (path, sw, sh, top, bottom, painted) = match &self.subject.as_ref()?.body {
             Body::Image { path, w, h } => (path, *w, *h, 0., 0., false),
-            Body::Link { path, w, h, .. } => (path, *w, *h, f64::from(look::BAR), 0., true),
-            Body::Raw { path, w, h, .. } => (path, *w, *h, 0., f64::from(look::BAR), false),
+            Body::Link { path, w, h, .. } => (path, *w, *h, f64::from(self.scale.bar), 0., true),
+            Body::Raw { path, w, h, .. } => (path, *w, *h, 0., f64::from(self.scale.bar), false),
             _ => return None,
         };
         let room_h = h - top - bottom;
@@ -67,11 +67,11 @@ impl QuickLook {
         let h = f64::from(f32::from(card.size.height));
         let (_, fit, _) = self.picture_fit(w, h, device)?;
         let top = if matches!(self.subject.as_ref()?.body, Body::Link { .. }) {
-            look::BAR
+            self.scale.bar
         } else {
             0.
         };
-        let height = h - f64::from(top + look::BAR);
+        let height = h - f64::from(top + self.scale.bar);
         Some(View {
             bounds: Bounds::new(
                 card.origin + point(px(0.), px(top)),
@@ -170,7 +170,7 @@ impl QuickLook {
                 self,
                 cx,
             ));
-            f64::from(look::BAR)
+            f64::from(self.scale.bar)
         } else {
             0.
         };
@@ -268,7 +268,11 @@ impl QuickLook {
         } else {
             None
         };
-        let bottom = if caption.is_some() { look::BAR } else { 0. };
+        let bottom = if caption.is_some() {
+            self.scale.bar
+        } else {
+            0.
+        };
         let content = div()
             .absolute()
             .top(px(top as f32))
@@ -303,14 +307,14 @@ impl QuickLook {
                     .bottom_0()
                     .left_0()
                     .right_0()
-                    .h(px(look::BAR))
+                    .h(px(self.scale.bar))
                     .bg(ground)
                     .flex()
                     .items_center()
                     .justify_center()
                     .child(text(
                         &caption,
-                        look::CAPTION,
+                        self.scale.caption,
                         if self.zoom > 1. {
                             look.foreground
                         } else {

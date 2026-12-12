@@ -5,14 +5,14 @@ use super::{
     model::{Card, Focus},
 };
 use crate::g2::file_ops::glyph::Glyph;
-use flea::ui_logic_print_convert::output::Kind;
+use flea::{ui_logic_file_ops::card as layout, ui_logic_print_convert::output::Kind};
 use gpui::{div, prelude::*, px, relative, AnyElement, Context, Div, FontWeight};
 
 fn rule(view: &OutputView, bleed: bool) -> Div {
     div()
         .flex_none()
         .h(px(1.))
-        .mx(px(if bleed { -16. } else { 0. }))
+        .mx(view.scale.px(if bleed { -layout::PADDING } else { 0. }))
         .bg(view.palette.muted_frame.opacity(0.4))
 }
 
@@ -22,9 +22,9 @@ fn output(view: &OutputView, text: String) -> Div {
         .attach(div(), "output")
         .flex()
         .flex_row()
-        .mt(px(3.))
-        .text_size(px(12.))
-        .line_height(px(OUTPUT_LINE_HEIGHT))
+        .mt(view.scale.px(3.))
+        .text_size(px(view.scale.caption))
+        .line_height(view.scale.px(OUTPUT_LINE_HEIGHT))
         .child(
             div()
                 .flex_none()
@@ -41,6 +41,10 @@ fn output(view: &OutputView, text: String) -> Div {
 
 pub fn card(view: &OutputView, room: (f32, f32), cx: &mut Context<OutputView>) -> Option<Div> {
     let p = &view.palette;
+    let scale = view.scale;
+    let padding = scale.of(layout::PADDING);
+    let gap = scale.of(layout::GAP);
+    let title_size = scale.of(layout::TITLE_SIZE);
     let model = &view.model;
     let card = model.card.as_ref()?;
     let width: f32 = match card {
@@ -55,21 +59,21 @@ pub fn card(view: &OutputView, room: (f32, f32), cx: &mut Context<OutputView>) -
         .debug_selector(|| "op4-title".into())
         .flex()
         .items_center()
-        .gap(px(9.))
-        .line_height(relative(1.2))
+        .gap(view.scale.px(9.))
+        .line_height(relative(layout::LINE))
         .child(
             div()
                 .flex_1()
                 .min_w_0()
                 .truncate()
-                .text_size(px(16.))
+                .text_size(px(title_size))
                 .font_weight(FontWeight::BOLD)
                 .child(model.title(&view.catalog)),
         )
         .child(
             div()
                 .flex_none()
-                .text_size(px(12.))
+                .text_size(px(view.scale.caption))
                 .text_color(p.muted)
                 .child(view.catalog.tr("dialogs.output.esc")),
         );
@@ -88,8 +92,8 @@ pub fn card(view: &OutputView, room: (f32, f32), cx: &mut Context<OutputView>) -
         .debug_selector(|| "op4-buttons".into())
         .flex()
         .justify_end()
-        .gap(px(9.))
-        .mt(px(10.))
+        .gap(view.scale.px(9.))
+        .mt(scale.px(layout::BUTTONS_MARGIN))
         .child(c::button(
             view,
             Control::Cancel,
@@ -108,21 +112,29 @@ pub fn card(view: &OutputView, room: (f32, f32), cx: &mut Context<OutputView>) -
             model.can_submit(),
             cx,
         ));
-    let max_body = flea::ui_logic_file_ops::card::frame(19.2, f32::MAX, room.1).body;
+    // Keep the title, divider and buttons visible while the body scrolls.
+    let chrome = 2. * layout::BORDER
+        + 2. * padding
+        + title_size * layout::LINE
+        + layout::RULE
+        + 3. * gap
+        + scale.of(layout::BUTTONS_MARGIN)
+        + scale.of(layout::BUTTON_HEIGHT);
+    let max_body = (room.1 - 2. * padding - chrome).max(0.);
     Some(
         view.observed
             .card(div())
             .debug_selector(|| "op4-card".into())
-            .w(px(width.min((room.0 - 32.).max(0.))))
-            .p(px(16.))
+            .w(px(scale.of(width).min((room.0 - 2. * padding).max(0.))))
+            .p(px(padding))
             .flex()
             .flex_col()
-            .gap(px(12.))
+            .gap(px(gap))
             .bg(p.surface)
             .border_1()
             .border_color(p.muted_frame)
             .rounded(px(p.radius))
-            .text_size(px(14.))
+            .text_size(px(view.scale.body))
             .text_color(p.foreground)
             .child(title)
             .child(rule(view, bleed).debug_selector(|| "op4-rule".into()))
@@ -135,9 +147,9 @@ pub fn card(view: &OutputView, room: (f32, f32), cx: &mut Context<OutputView>) -
                         .debug_selector(|| "op4-body".into())
                         .flex()
                         .flex_col()
-                        .mx(px(-16.))
-                        .px(px(16.))
-                        .gap(px(12.))
+                        .mx(px(-padding))
+                        .px(px(padding))
+                        .gap(px(gap))
                         .max_h(px(max_body))
                         .overflow_y_scroll()
                         .track_scroll(&view.body_scroll.handle)
@@ -159,7 +171,7 @@ fn convert(
     let p = &view.palette;
     let mut parts = vec![];
     if s.kind != Kind::Office {
-        let mut formats = div().flex().flex_col().mx(px(-16.));
+        let mut formats = div().flex().flex_col().mx(view.scale.px(-layout::PADDING));
         for (i, format) in s.kind.formats().iter().enumerate() {
             let selected = *format == s.format;
             let focused = view.model.focus == Some(Focus::Formats);
@@ -167,13 +179,13 @@ fn convert(
             let mut row = div()
                 .debug_selector(move || format!("review-op4-format-{i}"))
                 .relative()
-                .h(px(37.))
+                .h(view.scale.px(37.))
                 .flex_none()
                 .flex()
                 .items_center()
-                .px(px(14.))
-                .gap(px(9.))
-                .mt(px(if i == 0 {
+                .px(view.scale.px(14.))
+                .gap(view.scale.px(9.))
+                .mt(view.scale.px(if i == 0 {
                     0.
                 } else {
                     [5., 5., 4., 5., 4., 5., 5.][i - 1]
@@ -181,7 +193,7 @@ fn convert(
                 .opacity(if view.model.editable() { 1. } else { 0.55 })
                 .child(Glyph::svg(
                     (name, data),
-                    18.,
+                    view.scale.of(18.),
                     if selected {
                         p.foreground
                     } else {
@@ -202,7 +214,7 @@ fn convert(
                             .left_0()
                             .top_0()
                             .bottom_0()
-                            .w(px(2.))
+                            .w(view.scale.px(2.))
                             .bg(p.accent_frame),
                     );
                 }
@@ -234,7 +246,7 @@ fn convert(
             div()
                 .flex()
                 .flex_col()
-                .gap(px(4.))
+                .gap(view.scale.px(4.))
                 .child(formats)
                 .child(rule(view, true))
                 .into_any_element(),
@@ -261,13 +273,13 @@ fn convert(
                     view.model.editable() && (s.format != "pdf" || combine),
                     cx,
                 )
-                .mt(px(2.))
+                .mt(view.scale.px(2.))
                 .into_any_element(),
             );
         }
         Kind::Pdf => parts.push(
             c::named_enabled(
-                p,
+                view,
                 view.catalog.tr("dialogs.output.pages"),
                 c::field(
                     view,

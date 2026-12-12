@@ -68,7 +68,7 @@ fn word(
         .relative()
         .flex_none()
         .whitespace_nowrap()
-        .text_size(px(look::CAPTION))
+        .text_size(px(state.scale.caption))
         .text_color(if on { look.foreground } else { look.muted })
         .child(SharedString::from(text.to_owned()))
         .on_mouse_down(MouseButton::Left, cx.listener(press(hit)))
@@ -114,17 +114,17 @@ pub fn bar(
     let mut row = div()
         .id(("pv1-bar", state.chrome_generation as usize))
         .debug_selector(|| "pv1-bar".into())
-        .h(px(look::BAR))
+        .h(px(state.scale.bar))
         .flex_none()
         .flex()
         .items_center()
-        .gap(px(look::GAP))
-        .px(px(look::PAD))
+        .gap(state.scale.px(look::GAP))
+        .px(state.scale.px(look::PAD))
         .border_b_1()
         .border_color(look.hair())
-        .text_size(px(look::CAPTION))
+        .text_size(px(state.scale.caption))
         .whitespace_nowrap()
-        .child(bar_mark(glyph, look, &state.observations))
+        .child(bar_mark(glyph, look, state))
         .children(name_parts(&name, look, &state.observations));
     if filled {
         row = row.bg(look.surface);
@@ -132,7 +132,11 @@ pub fn bar(
     let shown: Vec<&StripItem> = chrome.strip.iter().filter(|item| item.visible).collect();
     let pager = |g: Glyph| shown.iter().find(|item| item.glyph == g).copied();
     // ql-pdf3: the pager and its count follow the name; the tools sit at the right end. The pager keeps its order when mirrored.
-    let mut pages = div().flex().flex_none().items_center().gap(px(look::GAP));
+    let mut pages = div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .gap(state.scale.px(look::GAP));
     if let Some(item) = pager(Glyph::ChevronLeft) {
         pages = pages.child(strip_slot(item, chrome, look, state, cx));
     }
@@ -156,14 +160,18 @@ pub fn bar(
         row = row.child(crate::locale_geometry::unmirrored(pages));
     }
     row = row.child(div().flex_1());
-    let mut group = div().flex().flex_none().items_center().gap(px(look::GAP));
+    let mut group = div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .gap(state.scale.px(look::GAP));
     if !chrome.words.is_empty() {
         // The view words keep their own wider gap; the tools and close follow at the bar's gap.
         let mut words = div()
             .flex()
             .flex_none()
             .items_center()
-            .gap(px(look::WORD_GAP));
+            .gap(state.scale.px(look::WORD_GAP));
         for (index, (text, on)) in chrome.words.iter().enumerate() {
             words = words.child(word(index, text, *on, chrome, look, state, cx));
         }

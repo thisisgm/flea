@@ -31,13 +31,9 @@ pub fn mark(glyph: Glyph, size: f32, ink: Hsla) -> impl IntoElement {
 }
 
 /// The bar's leading mark, tagged with the glyph it draws so a test reads the painted mark, not the model.
-pub(super) fn bar_mark(
-    glyph: Glyph,
-    look: &Look,
-    observations: &super::observations::Shared,
-) -> impl IntoElement {
+pub(super) fn bar_mark(glyph: Glyph, look: &Look, state: &QuickLook) -> impl IntoElement {
     let key = glyph.svg().0;
-    let captured = observations.clone();
+    let captured = state.observations.clone();
     let ink = look.foreground;
     div()
         .flex_none()
@@ -50,7 +46,7 @@ pub(super) fn bar_mark(
                     captured.borrow_mut().bar_mark = Some((glyph.svg().0, ink, bounds));
                 },
             )
-            .size(px(look::CHROME_MARK))
+            .size(state.scale.px(look::CHROME_MARK))
             .flex_none(),
         )
 }
@@ -123,17 +119,17 @@ pub fn bar(
     let mut row = div()
         .id(("pv1-bar", state.chrome_generation as usize))
         .debug_selector(|| "pv1-bar".into())
-        .h(px(look::BAR))
+        .h(px(state.scale.bar))
         .flex_none()
         .flex()
         .items_center()
-        .gap(px(look::GAP))
-        .px(px(look::PAD))
+        .gap(state.scale.px(look::GAP))
+        .px(state.scale.px(look::PAD))
         .border_b_1()
         .border_color(look.hair())
-        .text_size(px(look::CAPTION))
+        .text_size(px(state.scale.caption))
         .whitespace_nowrap()
-        .child(bar_mark(glyph, look, &state.observations))
+        .child(bar_mark(glyph, look, state))
         .children(name_parts(&name, look, &state.observations))
         .child(div().flex_1());
     if filled {
@@ -144,7 +140,11 @@ pub fn bar(
         .as_ref()
         .map(|s| s.body.controls().to_vec())
         .unwrap_or_default();
-    let mut group = div().flex().flex_none().items_center().gap(px(look::GAP));
+    let mut group = div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .gap(state.scale.px(look::GAP));
     if let Some(copy) = copy {
         group = group.child(word(copy, look, state, cx));
     }
@@ -168,20 +168,20 @@ pub fn refusal_bar(
     div()
         .id(("pv1-bar", state.chrome_generation as usize))
         .debug_selector(|| "pv1-bar".into())
-        .h(px(look::BAR))
+        .h(px(state.scale.bar))
         .flex_none()
         .flex()
         .items_center()
-        .px(px(look::REFUSAL_PAD))
+        .px(state.scale.px(look::REFUSAL_PAD))
         .border_b_1()
         .border_color(look.hair())
-        .text_size(px(look::CAPTION))
-        .child(bar_mark(glyph, look, &state.observations))
+        .text_size(px(state.scale.caption))
+        .child(bar_mark(glyph, look, state))
         .child(
             div()
                 .relative()
                 .child(title_bounds(&state.observations, ink))
-                .ml(px(look::GAP))
+                .ml(state.scale.px(look::GAP))
                 .text_color(ink)
                 .child(SharedString::from(title.to_owned())),
         )
@@ -251,16 +251,16 @@ pub(super) fn ring_slot(
     let selector = id.clone();
     let pressed = hit.is_some() && state.pressed == hit;
     let size = if pressed {
-        look::CHROME_MARK * look::PRESS_SCALE
+        state.scale.of(look::CHROME_MARK) * look::PRESS_SCALE
     } else {
-        look::CHROME_MARK
+        state.scale.of(look::CHROME_MARK)
     };
     let mut slot = div()
         .id(SharedString::from(id))
         .debug_selector(move || selector.clone())
         .relative()
-        .w(px(look::SLOT_W))
-        .h(px(look::SLOT_H))
+        .w(state.scale.px(look::SLOT_W))
+        .h(px(state.scale.bar - 1.))
         .flex_none()
         .flex()
         .items_center()
@@ -279,9 +279,13 @@ pub(super) fn ring_slot(
                     div()
                         .debug_selector(|| "pv1-ring".into())
                         .absolute()
-                        .left(px((look::SLOT_W - look::RING) / 2.))
-                        .top(px(((look::SLOT_H - look::RING) / 2.).ceil()))
-                        .size(px(look::RING))
+                        .left(px((state.scale.of(look::SLOT_W)
+                            - state.scale.of(look::RING))
+                            / 2.))
+                        .top(px(((state.scale.bar - 1. - state.scale.of(look::RING))
+                            / 2.)
+                            .ceil()))
+                        .size(state.scale.px(look::RING))
                         .border_1()
                         .border_color(look.foreground)
                         .rounded(look.control_corner / 2.),
@@ -317,7 +321,7 @@ fn word(text: &str, look: &Look, state: &QuickLook, cx: &mut Context<QuickLook>)
         .relative()
         .flex_none()
         .whitespace_nowrap()
-        .text_size(px(look::CAPTION))
+        .text_size(px(state.scale.caption))
         .text_color(look.foreground)
         .on_hover(move |hovered, _, _| observed.borrow_mut().copy_hovered = *hovered)
         .child(SharedString::from(text.to_owned()))
