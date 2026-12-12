@@ -35,9 +35,9 @@ icu_properties = { version = "=2.3.0", default-features = false, features = ["co
 # Finds each keys.toml block for the key writer; already in the lock through proc-macro-crate, so no new crate version.
 toml_edit = { version = "=0.25.17", default-features = false, features = ["parse"] }
 
-[dev-dependencies]
-# An independent target ABI oracle for the hand-declared Linux flags.
 libc = "=0.2.191"
+
+[dev-dependencies]
 proptest = { version = "=1.12.0", default-features = false, features = ["std"] }
 
 [features]

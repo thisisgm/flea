@@ -1,4 +1,5 @@
 // The run card's own classifier and launchers: a regular file with an execute bit or a script with a shebang asks once, anything else opens the way it always did.
+use flea::terminal_launch::{resolve_in, XdgExec};
 use std::ffi::OsString;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
@@ -240,6 +241,21 @@ pub fn run(path: &str, expect: &crate::runid::FileId) -> i32 {
     }
 }
 
+fn terminal_command(
+    target: &Path,
+    path: Option<&std::ffi::OsStr>,
+    terminal: Option<&std::ffi::OsStr>,
+) -> std::process::Command {
+    resolve_in(
+        &parent_of(target),
+        &run_argv(target),
+        XdgExec::DashE,
+        path,
+        terminal,
+    )
+    .command()
+}
+
 // Run in terminal shows the output after the same checks as Run.
 pub fn run_in_terminal(path: &str, expect: &crate::runid::FileId) -> i32 {
     let target = match canonical(path) {
@@ -255,10 +271,11 @@ pub fn run_in_terminal(path: &str, expect: &crate::runid::FileId) -> i32 {
     if let Some(exit) = rechecked(&target, expect) {
         return exit;
     }
-    use flea::terminal_launch::{resolve, XdgExec};
-
-    let directory = parent_of(&target);
-    let mut child = resolve(&directory, &run_argv(&target), XdgExec::DashE).command();
+    let mut child = terminal_command(
+        &target,
+        std::env::var_os("PATH").as_deref(),
+        std::env::var_os("TERMINAL").as_deref(),
+    );
     crate::terminal::detach(&mut child);
     runharden::harden(&mut child);
     match child.spawn() {

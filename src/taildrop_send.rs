@@ -10,15 +10,38 @@ use std::{fs, io};
 pub const OMARCHY: &str = "omarchy-tailscale-send";
 pub const STOCK: &str = "tailscale";
 pub const UNAVAILABLE: &str = "neither omarchy-tailscale-send nor tailscale is installed";
-const GUI_SENDER: &str = "flea-taildrop-send";
+pub const GUI_SENDER: &str = "flea-taildrop-send";
 
 pub fn is_gui_sender(program: &str) -> bool {
     Path::new(program).file_name() == Some(OsStr::new(GUI_SENDER))
 }
 
-pub fn gui_sender() -> io::Result<PathBuf> {
+pub fn gui_sender(launcher: &Path) -> io::Result<PathBuf> {
     use crate::ipc::endpoint;
-    gui_sender_in(&endpoint::runtime()?, &std::env::current_exe()?)
+
+    // Use the GUI's backend launch path so a replaced executable can be opened by its original name.
+    let executable = if launcher.as_os_str().as_encoded_bytes().contains(&b'/') {
+        let path = std::path::absolute(launcher)?;
+        (path.is_file() && runtime_program::can_execute(&path)).then_some(path)
+    } else {
+        runtime_program::find(launcher.as_os_str())
+    };
+    let executable = executable.ok_or_else(|| {
+        io::Error::new(
+            io::ErrorKind::NotFound,
+            format!("Taildrop launcher {} is not executable", launcher.display()),
+        )
+    })?;
+    let runtime = endpoint::runtime()?;
+    gui_sender_in(&runtime, &executable).map_err(|error| {
+        io::Error::new(
+            error.kind(),
+            format!(
+                "Could not prepare the Taildrop launcher in {}: {error}",
+                runtime.display()
+            ),
+        )
+    })
 }
 
 // The GUI runs a single executable with peer and paths. Each launcher path gets its own alias.

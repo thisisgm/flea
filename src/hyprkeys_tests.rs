@@ -209,8 +209,27 @@ fn bindings_apply_only_to_an_omarchy_configuration() {
         assert_eq!(read(&path).unwrap().as_deref(), Some(text));
     }
     fs::write(&path, "").unwrap();
-    fixture.file("hyprland.lua", "dofile((os.getenv(\"OMARCHY_PATH\") or \"/usr/share/omarchy\") .. \"/default/hypr/bootstrap.lua\")");
-    assert_eq!(read(&path).unwrap().as_deref(), Some(""));
+    let dofile = r#"dofile((os.getenv("OMARCHY_PATH") or "/usr/share/omarchy") .. "/default/hypr/bootstrap.lua")"#;
+    let require = r#"require("default.hypr.omarchy")"#;
+    for call in [dofile, require] {
+        fixture.file("hyprland.lua", &format!("  -- {call}\n"));
+        assert_eq!(read(&path).unwrap(), None);
+        fixture.file("hyprland.lua", call);
+        assert_eq!(read(&path).unwrap().as_deref(), Some(""));
+    }
     fs::write(&path, [0xff]).unwrap();
     assert!(read(&path).unwrap_err().contains("could not be read"));
+}
+
+#[test]
+fn an_omarchy_loader_does_not_hide_missing_bindings_or_a_loader_read_error() {
+    let fixture = crate::backend::testdir::TestDir::new("hyprkeys-loader-errors");
+    let bindings = fixture.join("bindings.lua");
+    let loader = fixture.file("hyprland.lua", r#"require("default.hypr.omarchy")"#);
+    let missing = read(&bindings).unwrap_err();
+    assert!(missing.starts_with(&format!("{} could not be read: ", bindings.display())));
+    assert!(missing.ends_with("Omarchy keeps the key bindings there."));
+    fs::write(&loader, [0xff]).unwrap();
+    let invalid = read(&bindings).unwrap_err();
+    assert!(invalid.starts_with(&format!("{} could not be read: ", loader.display())));
 }

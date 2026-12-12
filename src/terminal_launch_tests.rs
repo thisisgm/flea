@@ -23,7 +23,7 @@ fn user_terminal_wins_and_an_unusable_setting_yields_to_path() {
     let fixture = TestDir::new("terminal-path");
     let xterm = fixture.script("xterm", "#!/bin/sh\nexit 0\n");
     let ghostty = fixture.script("ghostty", "#!/bin/sh\nexit 0\n");
-    fixture.file("bad", "#!/bin/sh\nexit 0\n");
+    let bad = fixture.executable("bad", b"#!/bin/sh\nexit 0\n", 0o641);
     let dir = fixture.dir("working directory");
     let payload = [OsString::from("/absolute command")];
     let path = Some(fixture.path().as_os_str());
@@ -39,7 +39,7 @@ fn user_terminal_wins_and_an_unusable_setting_yields_to_path() {
         [xterm.into_os_string(), "-e".into(), payload[0].clone()]
     );
     assert_eq!(explicit.command().get_current_dir(), Some(dir.as_path()));
-    for terminal in [None, Some(OsStr::new("bad")), Some(OsStr::new("missing"))] {
+    for terminal in [None, Some(bad.as_os_str()), Some(OsStr::new("missing"))] {
         let launch = resolve_in(&dir, &payload, XdgExec::Separator, path, terminal);
         assert_eq!(launch.argv[0], ghostty.as_os_str());
         assert_eq!(launch.argv[1], GHOSTTY_SINGLE_INSTANCE);
@@ -52,21 +52,188 @@ fn user_terminal_wins_and_an_unusable_setting_yields_to_path() {
 #[test]
 fn xdg_ghostty_fix_precedes_the_command_and_keeps_its_literal_arguments() {
     let fixture = TestDir::new("terminal-ghostty");
-    fixture.script(XDG, "#!/bin/sh\n[ \"$1\" = '--print-cmd=\\0' ] || exit 1\nshift 2\nprintf '%s' /fixture/ghostty\nfor arg do printf '\\000%s' \"$arg\"; done\n");
+    fixture.script(
+        XDG,
+        "#!/bin/sh\n[ \"$1\" = '--print-cmd=\\0' ] || exit 1\nprintf '/fixture/ghostty\\000--working-directory=%s' \"${2#--dir=}\"\n",
+    );
     let path = Some(fixture.path().as_os_str());
     let dir = fixture.dir("selected folder");
     let raw = OsStr::from_bytes(b"/literal-\xff").to_owned();
     let payload = [raw, OsString::new()];
     let launch = resolve_in(&dir, &payload, XdgExec::DashE, path, None);
-    assert_eq!(
-        &launch.argv[..3],
-        ["/fixture/ghostty", GHOSTTY_SINGLE_INSTANCE, "-e"]
-    );
-    assert_eq!(&launch.argv[3..], &payload);
+    let cwd = flag_with_path("--working-directory=", &dir);
+    let printed = [
+        "/fixture/ghostty".into(),
+        cwd,
+        GHOSTTY_SINGLE_INSTANCE.into(),
+    ];
+    assert_eq!(&launch.argv[..3], &printed);
+    assert_eq!(launch.argv[3], "-e");
+    assert_eq!(&launch.argv[4..], &payload);
     assert_eq!(launch.command().get_current_dir(), Some(dir.as_path()));
+    let interactive = resolve_in(&dir, &[], XdgExec::Separator, path, None);
+    assert_eq!(interactive.argv, printed);
+}
+
+#[test]
+fn xdg_preserves_payload_for_non_ghostty_and_adopts_printed_interactive_words() {
+    let fixture = TestDir::new("terminal-non-ghostty");
+    let xdg = fixture.script(
+        XDG,
+        "#!/bin/sh\n[ \"$1\" = '--print-cmd=\\0' ] || exit 1\nprintf '/fixture/kitty\\000--directory\\000%s' \"${2#--dir=}\"\n",
+    );
+    let path = Some(fixture.path().as_os_str());
+    let dir = fixture.dir("selected folder");
+    let launch = resolve_in(&dir, &["/work/command".into()], XdgExec::DashE, path, None);
+    assert_eq!(
+        launch.argv,
+        [
+            xdg.into_os_string(),
+            flag_with_path("--dir=", &dir),
+            "-e".into(),
+            "/work/command".into(),
+        ]
+    );
+    assert_eq!(launch.command().get_current_dir(), None);
     let interactive = resolve_in(&dir, &[], XdgExec::Separator, path, None);
     assert_eq!(
         interactive.argv,
-        ["/fixture/ghostty", GHOSTTY_SINGLE_INSTANCE]
+        [
+            OsString::from("/fixture/kitty"),
+            "--directory".into(),
+            dir.as_os_str().to_owned(),
+        ]
     );
+    assert_eq!(interactive.command().get_current_dir(), Some(dir.as_path()));
+}
+
+#[test]
+fn a_non_utf8_terminal_program_is_passed_through_the_shell_as_bytes() {
+    let fixture = TestDir::new("terminal-bytes");
+    let raw = OsStr::from_bytes(b"term-\xff");
+    let program = fixture.path().join(raw);
+    fixture.executable("terminal", b"#!/bin/sh\nprintf '%s' \"$1\"\n", 0o700);
+    std::fs::rename(fixture.join("terminal"), &program).unwrap();
+    let launch = Launch {
+        argv: vec![program.as_os_str().to_owned(), "literal '$1'".into()],
+        directory: fixture.path(),
+        inherit_directory: false,
+    };
+    let argv = launch.into_argv();
+    assert_eq!(argv[0], "/bin/sh");
+    assert_eq!(argv[4], fixture.path().as_os_str());
+    assert_eq!(argv[5], program.as_os_str());
+    let output = Command::new(&argv[0]).args(&argv[1..]).output().unwrap();
+    assert!(output.status.success());
+    assert_eq!(output.stdout, b"literal '$1'");
+}
+
+#[test]
+fn every_standard_terminal_keeps_its_directory_prefix_and_execute_delimiter() {
+    type Case = (
+        &'static str,
+        &'static [&'static str],
+        &'static [&'static str],
+        &'static [&'static str],
+        &'static str,
+    );
+    let cases: &[Case] = &[
+        (
+            "ghostty",
+            &["--gtk-single-instance=false"],
+            &["--gtk-single-instance=false"],
+            &["--working-directory=/work/folder"],
+            "-e",
+        ),
+        ("kitty", &[], &[], &["--directory", "/work/folder"], "--"),
+        (
+            "alacritty",
+            &[],
+            &[],
+            &["--working-directory", "/work/folder"],
+            "-e",
+        ),
+        (
+            "foot",
+            &[],
+            &[],
+            &["--working-directory=/work/folder"],
+            "--",
+        ),
+        (
+            "wezterm",
+            &["start"],
+            &["start", "--always-new-process"],
+            &["--cwd", "/work/folder"],
+            "--",
+        ),
+        (
+            "konsole",
+            &[],
+            &["--nofork"],
+            &["--workdir", "/work/folder"],
+            "-e",
+        ),
+        ("kgx", &[], &[], &["--working-directory=/work/folder"], "--"),
+        (
+            "ptyxis",
+            &["--new-window"],
+            &["--standalone"],
+            &["--working-directory", "/work/folder"],
+            "--",
+        ),
+        (
+            "gnome-terminal",
+            &[],
+            &["--wait"],
+            &["--working-directory=/work/folder"],
+            "--",
+        ),
+        (
+            "xfce4-terminal",
+            &[],
+            &["--disable-server"],
+            &["--working-directory=/work/folder"],
+            "-x",
+        ),
+        ("x-terminal-emulator", &[], &[], &[], "-e"),
+        ("xterm", &[], &[], &[], "-e"),
+    ];
+    assert_eq!(
+        cases.iter().map(|case| case.0).collect::<Vec<_>>(),
+        TERMINALS
+    );
+    let dir = Path::new("/work/folder");
+    for &(name, interactive, executing, directory, delimiter) in cases {
+        for payload in [&[][..], &[OsString::from("/work/command")][..]] {
+            let launch = standard_launch(PathBuf::from(name), dir, payload);
+            let mut words = launch.argv.iter().map(|word| word.to_str().unwrap());
+            assert_eq!(words.next(), Some(name));
+            let prefix = if payload.is_empty() {
+                interactive
+            } else {
+                executing
+            };
+            for word in prefix {
+                assert_eq!(words.next(), Some(*word), "{name}");
+            }
+            if name == "kgx" && !payload.is_empty() {
+                let app_id = words.next().unwrap();
+                assert!(app_id.starts_with("--gapplication-app-id=com.thisisgm.flea.Console.p"));
+            }
+            for word in directory {
+                assert_eq!(words.next(), Some(*word), "{name}");
+            }
+            if !payload.is_empty() {
+                assert_eq!(words.next(), Some(delimiter), "{name}");
+                assert_eq!(words.next(), Some("/work/command"), "{name}");
+            }
+            assert_eq!(words.next(), None, "{name}");
+            assert_eq!(
+                launch.command().get_current_dir(),
+                directory.is_empty().then_some(dir),
+                "{name}"
+            );
+        }
+    }
 }

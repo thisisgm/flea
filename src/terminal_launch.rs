@@ -45,6 +45,7 @@ impl Launch<'_> {
 
     // A caller that only carries argv needs to set the working directory before invoking a terminal with no directory option.
     pub fn into_argv(self) -> Vec<OsString> {
+        // The GUI needs a UTF-8 program name, so the shell takes any other program path as an argument.
         if !self.inherit_directory && self.argv[0].to_str().is_some() {
             return self.argv;
         }
@@ -70,7 +71,7 @@ pub fn resolve<'a>(directory: &'a Path, payload: &[OsString], exec: XdgExec) -> 
     )
 }
 
-pub(crate) fn resolve_in<'a>(
+pub fn resolve_in<'a>(
     directory: &'a Path,
     payload: &[OsString],
     exec: XdgExec,
@@ -222,7 +223,7 @@ fn with_ghostty_fix<'a>(mut launch: Launch<'a>, payload: &[OsString]) -> Launch<
     launch
 }
 
-// Sample input: b"ghostty\0--gtk-single-instance=true\0--working-directory=/home/u/src".
+// Sample input: b"ghostty\0--gtk-single-instance=true\0--working-directory=/work/src".
 fn printed_argv(bytes: &[u8]) -> Option<Vec<OsString>> {
     let mut words = bytes.split(|byte| *byte == 0);
     let first = words.next().filter(|word| !word.is_empty())?;

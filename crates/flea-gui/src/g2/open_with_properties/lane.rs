@@ -55,15 +55,6 @@ fn stand() -> Option<Stand> {
         .clone()
 }
 
-/// The terminal a test stands in for xdg-terminal-exec, which leads every editor launch.
-#[cfg(test)]
-fn stood_in(mut argv: Vec<String>) -> Vec<String> {
-    if let Some(stand) = stand() {
-        argv[0] = stand.terminal;
-    }
-    argv
-}
-
 /// The editor the session names, VISUAL before EDITOR, as v0.3.12 read them.
 pub fn session_editor() -> Option<String> {
     #[cfg(test)]
@@ -100,9 +91,19 @@ pub fn edit_names(
 ) -> Result<String, &'static str> {
     let editor = editor.ok_or("dialogs.file.bulk.err_editor")?.to_string();
     edit_names_with(base, names, |file| {
-        let argv = bulk::editor_argv(folder, &editor, file);
         #[cfg(test)]
-        let argv = stood_in(argv);
+        if let Some(stand) = stand() {
+            let path = std::path::Path::new(&stand.terminal).parent();
+            let argv = bulk::editor_argv_in(
+                folder,
+                &editor,
+                file,
+                path.map(std::path::Path::as_os_str),
+                None,
+            );
+            return run(&argv).0 == Some(0);
+        }
+        let argv = bulk::editor_argv(folder, &editor, file);
         run(&argv).0 == Some(0)
     })
 }

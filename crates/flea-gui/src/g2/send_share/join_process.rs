@@ -30,11 +30,13 @@ impl Shell {
                 Action::Spawn(argv, failed) => {
                     let (done, outcome) = async_channel::bounded(1);
                     std::thread::spawn(move || {
-                        let status = command(&argv)
-                            .stdin(Stdio::null())
-                            .stdout(Stdio::null())
-                            .stderr(Stdio::null())
-                            .status();
+                        let status = send_command(&argv).and_then(|mut command| {
+                            command
+                                .stdin(Stdio::null())
+                                .stdout(Stdio::null())
+                                .stderr(Stdio::null())
+                                .status()
+                        });
                         let _ = done.send_blocking(status.is_ok_and(|status| status.success()));
                     });
                     cx.spawn_in(window, async move |this, cx| {
@@ -109,6 +111,25 @@ impl Shell {
         })
         .detach();
     }
+}
+
+fn send_command(argv: &[String]) -> std::io::Result<Command> {
+    use flea::{bytename, taildrop_send};
+
+    let Some((program, arguments)) = argv.split_first() else {
+        return Err(std::io::Error::from(std::io::ErrorKind::InvalidInput));
+    };
+    let mut command = if program == taildrop_send::GUI_SENDER {
+        let launcher = crate::window::startup::binary();
+        let alias = taildrop_send::gui_sender(&launcher).inspect_err(|error| {
+            eprintln!("flea: {error}");
+        })?;
+        Command::new(alias)
+    } else {
+        Command::new(bytename::text_path(program).as_ref())
+    };
+    command.args(bytename::args(arguments));
+    Ok(command)
 }
 
 fn command(argv: &[String]) -> Command {

@@ -1,4 +1,6 @@
 use super::*;
+use flea::taildrop_send;
+use std::process::Command;
 
 impl Taildrop {
     pub(in crate::tui) fn send_with(
@@ -55,6 +57,35 @@ fn finished(code: i32) -> Child {
     child.wait().unwrap();
     child
 }
+#[test]
+fn quitting_reaps_the_stock_send_and_reports_its_exit_status() {
+    use crate::backend::testdir::TestDir;
+
+    let fixture = TestDir::new("taildrop-quit");
+    let peer = Peer {
+        id: "alpha".into(),
+        label: "Alpha".into(),
+        address: "alpha.invalid".into(),
+    };
+    let mut taildrop = ready();
+    let stock = fixture.script(taildrop_send::STOCK, "#!/bin/sh\nexit 7\n");
+    taildrop
+        .send_using(&peer, &["/work/file".into()], || Ok(Command::new(stock)))
+        .unwrap();
+    let outcome = taildrop.stock_send_outcome().unwrap().unwrap_err();
+    assert_eq!(
+        outcome.render(taildrop.i18n.as_ref().unwrap()),
+        "Could not send to Alpha (exit status: 7)"
+    );
+    assert!(!taildrop.loading());
+    let oem = fixture.script(taildrop_send::OMARCHY, "#!/bin/sh\nexit 0\n");
+    taildrop
+        .send_using(&peer, &["/work/file".into()], || Ok(Command::new(oem)))
+        .unwrap();
+    assert!(taildrop.stock_send_outcome().is_none());
+    assert!(taildrop.loading());
+}
+
 #[test]
 fn a_failed_send_and_a_failed_status_call_read_as_plain_sentences() {
     let mut taildrop = ready();

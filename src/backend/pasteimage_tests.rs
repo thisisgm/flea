@@ -6,11 +6,6 @@ use std::os::unix::process::CommandExt;
 const UMASK_CHILD_TEST: &str = "backend::pasteimage::paste_tests::a_paste_under_umask_077_child";
 const UMASK_CHILD_DEST: &str = "FLEA_PASTE_UMASK_DEST";
 
-// libc is no dependency here, so umask is declared, not linked: it lives in the libc every Linux process links.
-extern "C" {
-    fn umask(mask: u32) -> u32;
-}
-
 // A paste never touches another paste's temp: the old per-process name holding "other" survives a paste.
 #[test]
 fn a_paste_leaves_another_pastes_temp_alone() {
@@ -66,9 +61,10 @@ fn a_paste_takes_the_umask_mode() {
         .arg(UMASK_CHILD_TEST)
         .arg("--nocapture")
         .env(UMASK_CHILD_DEST, &dest);
+    // SAFETY: the pre-exec hook only sets the child process's umask.
     unsafe {
         child.pre_exec(|| {
-            umask(0o077);
+            libc::umask(0o077);
             Ok(())
         });
     }
@@ -292,7 +288,7 @@ fn a_wayland_clipboard_wins_then_yields_to_xclip_or_the_native_reader() {
         read_clipboard(None, display, Some(both.as_os_str()), native).unwrap(),
         b"native"
     );
-    let refused = || Err("X11 connection failed".into());
+    let refused = || Err(PngReadError::Unavailable("X11 connection failed".into()));
     assert_eq!(
         read_clipboard(None, display, Some(both.as_os_str()), refused).unwrap(),
         b"x11"
@@ -307,4 +303,29 @@ fn a_wayland_clipboard_wins_then_yields_to_xclip_or_the_native_reader() {
     assert!(read_clipboard(None, None, None, native)
         .unwrap_err()
         .contains("no Wayland or X11 display"));
+}
+
+#[test]
+fn native_x11_size_and_timeout_errors_skip_xclip() {
+    let fixture = TestDir::new("pasteimage-x11-limits");
+    fixture.script("xclip", "#!/bin/sh\nprintf fallback > \"$0.ran\"\n");
+    for (error, message) in [
+        (
+            PngReadError::TooLarge,
+            "the clipboard image is too large to paste",
+        ),
+        (PngReadError::Timeout, "the clipboard did not answer"),
+    ] {
+        assert_eq!(
+            read_clipboard(
+                None,
+                Some(OsStr::new(":0")),
+                Some(fixture.path().as_os_str()),
+                || Err(error),
+            )
+            .unwrap_err(),
+            message
+        );
+        assert!(!fixture.join("xclip.ran").exists());
+    }
 }

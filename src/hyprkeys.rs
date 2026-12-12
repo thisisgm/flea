@@ -125,24 +125,34 @@ fn bindings_path() -> Result<PathBuf, String> {
 
 fn read(path: &Path) -> Result<Option<String>, String> {
     let text = match fs::read_to_string(path) {
-        Ok(text) => text,
-        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(None),
-        Err(error) => {
-            return Err(format!(
-                "{} could not be read: {}. Omarchy keeps the key bindings there.",
-                path.display(),
-                io_message(&error)
-            ));
+        Ok(text) if omarchy_bindings(&text) => return Ok(Some(text)),
+        Err(error) if error.kind() != ErrorKind::NotFound => {
+            return Err(bindings_error(path, &error))
         }
+        result => result,
     };
-    if omarchy_bindings(&text) {
-        return Ok(Some(text));
-    }
-    // Custom bindings may be empty. Check the loader for Omarchy's bootstrap in that case.
+    // A missing or empty bindings file can still belong to an Omarchy session.
     let loader = path.with_file_name("hyprland.lua");
-    let omarchy = flea::userfile::read_text(&loader, LOADER_MAX_BYTES)
-        .is_ok_and(|text| omarchy_loader(&text));
-    Ok(omarchy.then_some(text))
+    match flea::userfile::read_text(&loader, LOADER_MAX_BYTES) {
+        Ok(config) if omarchy_loader(&config) => {
+            text.map(Some).map_err(|error| bindings_error(path, &error))
+        }
+        Ok(_) => Ok(None),
+        Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(format!(
+            "{} could not be read: {}",
+            loader.display(),
+            io_message(&error)
+        )),
+    }
+}
+
+fn bindings_error(path: &Path, error: &std::io::Error) -> String {
+    format!(
+        "{} could not be read: {}. Omarchy keeps the key bindings there.",
+        path.display(),
+        io_message(error)
+    )
 }
 
 // Sample input: `-- o.rebind("SUPER + F", "Files", { launch = "flea" })`.

@@ -43,7 +43,9 @@ pub fn claim(command: &str) -> i32 {
     }
     // A portal file that cannot be named is refused before either half, so a refused claim writes nothing.
     let desktops = std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default();
-    let target = match effective_conf(command, &desktops) {
+    let target = match portal_dir()
+        .and_then(|dir| inherited::effective_conf(&dir, command, &desktops, inherited::resolve))
+    {
         Ok(target) => target,
         Err(why) => {
             eprintln!("flea: {}", why);
@@ -145,6 +147,22 @@ fn claim_chooser(
         Err(e) => return Err(format!("{} could not be read: {}", path.display(), io_message(&e))),
     };
     let before = preferred_value(&text, IFACE);
+    // Older claims may have left a bare user override that shadows all vendor routing.
+    if !desktop_file
+        && legacy_override(&text)
+        && path.symlink_metadata().is_ok_and(|meta| meta.is_file())
+    {
+        if let Some(template) = template {
+            let next = inherit_chooser(&template, preferred)?;
+            replace_file(&path, &next)?;
+            return Ok(format!(
+                "{}: {}, written to {}",
+                IFACE,
+                preferred,
+                path.display()
+            ));
+        }
+    }
     let Some(next) = set_preferred(&text, IFACE, preferred) else {
         return Ok(format!(
             "{}: already {} in {}",
@@ -163,6 +181,17 @@ fn claim_chooser(
         None => line.push_str("; every other interface keeps the routing it had"),
     }
     Ok(line)
+}
+
+// Sample input: "[preferred]\norg.freedesktop.impl.portal.FileChooser=flea;gtk\n" is a legacy override.
+fn legacy_override(text: &str) -> bool {
+    let mut lines = text.lines();
+    lines.next() == Some(GROUP)
+        && matches!(
+            lines.next().and_then(|line| key_value(line, IFACE)),
+            Some(PREFERRED | "flea;kde;gtk" | "flea;gnome;gtk")
+        )
+        && lines.next().is_none()
 }
 
 fn inherit_chooser(template: &Path, preferred: &str) -> Result<String, String> {
@@ -230,33 +259,6 @@ fn release_file(path: &Path, own_file: bool) -> Result<Option<String>, String> {
 
 fn portal_dir() -> Result<PathBuf, String> {
     Ok(config_home()?.join("xdg-desktop-portal"))
-}
-
-// The user override and, when it does not exist, the configuration the portal currently reads.
-fn effective_conf(
-    command: &str,
-    desktops: &str,
-) -> Result<(PathBuf, bool, Option<PathBuf>), String> {
-    let dir = portal_dir()?;
-    if let Some(desktop) = inherited::desktop_files(&dir, desktops).find(|file| file.is_file()) {
-        return Ok((desktop, true, None));
-    }
-    // With no desktop named, a desktop file here may be the one the portal reads.
-    let found = inherited::user_desktop_files(&dir)?;
-    if desktops.is_empty() && !found.is_empty() {
-        return Err(unknown_desktop(&found, command));
-    }
-    let plain = dir.join("portals.conf");
-    if plain.exists() {
-        return Ok((plain, false, None));
-    }
-    let template = inherited::resolve(desktops);
-    if template.is_some() {
-        if let Some(desktop) = inherited::desktop_files(&dir, desktops).next() {
-            return Ok((desktop, true, template));
-        }
-    }
-    Ok((plain, false, template))
 }
 
 fn unknown_desktop(found: &[PathBuf], command: &str) -> String {

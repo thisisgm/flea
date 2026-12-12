@@ -139,7 +139,18 @@ fn an_unchanged_file_passes_the_recheck_and_runs() {
     assert_eq!(read_pipe(fifo), tool.as_os_str().as_bytes(), "the script reports its own argv[0]");
 }
 
-// The card's Make executable reuses the menu's permissions batch, so no second chmod lives here to pin.
+#[test]
+fn run_in_terminal_passes_the_directory_and_literal_program() {
+    let target = Path::new("/work/folder/-literal 'program'");
+    let command = terminal_command(target, None, None);
+    assert_eq!(command.get_program(), "xdg-terminal-exec");
+    let expected = [
+        "--dir=/work/folder",
+        "-e",
+        "/work/folder/-literal 'program'",
+    ];
+    assert_eq!(command.get_args().collect::<Vec<_>>(), expected);
+}
 
 // The script reports its own argv[0] through a fifo beside itself, so no env var crosses the test boundary and the read blocks instead of polling.
 fn pipe_script(dir: &crate::backend::testdir::TestDir, name: &str) -> PathBuf {

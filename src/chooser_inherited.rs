@@ -1,6 +1,7 @@
 use crate::error::io_message;
 use crate::userfile::data_home;
 use sha2::{Digest, Sha256};
+use std::ffi::OsStr;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -24,6 +25,31 @@ pub(super) fn desktop_files<'a>(
         .map(move |name| dir.join(format!("{}{DESKTOP_SUFFIX}", name.to_ascii_lowercase())))
 }
 
+// Select the user file the portal reads and the vendor routing available for an override.
+pub(super) fn effective_conf(
+    dir: &Path,
+    command: &str,
+    desktops: &str,
+    resolve: impl FnOnce(&str) -> Option<PathBuf>,
+) -> Result<(PathBuf, bool, Option<PathBuf>), String> {
+    if let Some(desktop) = desktop_files(dir, desktops).find(|file| file.is_file()) {
+        return Ok((desktop, true, None));
+    }
+    // With no desktop named, a desktop file here may be the one the portal reads.
+    let found = user_desktop_files(dir)?;
+    if desktops.is_empty() && !found.is_empty() {
+        return Err(super::unknown_desktop(&found, command));
+    }
+    let plain = dir.join("portals.conf");
+    let template = resolve(desktops);
+    if template.is_some() && !plain.exists() {
+        if let Some(desktop) = desktop_files(dir, desktops).next() {
+            return Ok((desktop, true, template));
+        }
+    }
+    Ok((plain, false, template))
+}
+
 pub(super) fn resolve(desktops: &str) -> Option<PathBuf> {
     let config = std::env::var_os("XDG_CONFIG_DIRS")
         .filter(|dirs| !dirs.is_empty())
@@ -31,12 +57,30 @@ pub(super) fn resolve(desktops: &str) -> Option<PathBuf> {
     let data = std::env::var_os("XDG_DATA_DIRS")
         .filter(|dirs| !dirs.is_empty())
         .unwrap_or_else(|| "/usr/local/share:/usr/share".into());
-    // Sample input: XDG_CONFIG_DIRS="/site/xdg:/etc/xdg" searches those roots before data directories.
-    let roots = std::env::split_paths(&config)
-        .chain([PathBuf::from("/etc")])
-        .chain(data_home())
-        .chain(std::env::split_paths(&data))
-        .chain([PathBuf::from("/usr/share")]);
+    resolve_in(
+        desktops,
+        &config,
+        data_home().ok(),
+        &data,
+        Path::new("/etc"),
+        Path::new("/usr/share"),
+    )
+}
+
+// Sample input: XDG_CONFIG_DIRS="/site/xdg:/etc/xdg" searches those roots before data directories.
+pub(super) fn resolve_in(
+    desktops: &str,
+    config: &OsStr,
+    data_home: Option<PathBuf>,
+    data: &OsStr,
+    etc: &Path,
+    share: &Path,
+) -> Option<PathBuf> {
+    let roots = std::env::split_paths(config)
+        .chain([etc.to_path_buf()])
+        .chain(data_home)
+        .chain(std::env::split_paths(data))
+        .chain([share.to_path_buf()]);
     find(desktops, roots)
 }
 

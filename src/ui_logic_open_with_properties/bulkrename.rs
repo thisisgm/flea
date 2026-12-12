@@ -181,19 +181,26 @@ pub fn is_scratch_dir(base: &str, dir: &str) -> bool {
 
 /// The editor's argv: the file rides as an argument and never inside the shell string.
 pub fn editor_argv(folder: &str, editor: &str, file: &str) -> Vec<String> {
-    let path = crate::bytename::text_path(folder);
-    editor_launch(editor, file, |payload| {
-        use crate::terminal_launch::{resolve, XdgExec};
-        resolve(&path, payload, XdgExec::Separator).into_argv()
-    })
+    editor_argv_in(
+        folder,
+        editor,
+        file,
+        std::env::var_os("PATH").as_deref(),
+        std::env::var_os("TERMINAL").as_deref(),
+    )
 }
 
-pub(super) fn editor_launch(
+pub fn editor_argv_in(
+    folder: &str,
     editor: &str,
     file: &str,
-    resolve: impl FnOnce(&[std::ffi::OsString]) -> Vec<std::ffi::OsString>,
+    path: Option<&std::ffi::OsStr>,
+    terminal: Option<&std::ffi::OsStr>,
 ) -> Vec<String> {
-    use crate::bytename::{text_name, ExactText as _};
+    use crate::bytename::{text_name, text_path, ExactText as _};
+    use crate::terminal_launch::{resolve_in, XdgExec};
+
+    let directory = text_path(folder);
     let payload = [
         "/bin/sh".into(),
         "-c".into(),
@@ -201,7 +208,9 @@ pub(super) fn editor_launch(
         "flea-bulk-rename".into(),
         text_name(file).into_owned(),
     ];
-    let mut argv = resolve(&payload).into_iter();
+    let mut argv = resolve_in(&directory, &payload, XdgExec::Separator, path, terminal)
+        .into_argv()
+        .into_iter();
     // The GUI passes the program as-is, but decodes exact path text in its arguments.
     let Some(program) = argv.next().and_then(|program| program.into_string().ok()) else {
         return Vec::new();

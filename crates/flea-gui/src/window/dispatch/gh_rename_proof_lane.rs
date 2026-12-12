@@ -42,7 +42,7 @@ impl Lane {
         std::fs::create_dir(&bin).unwrap();
         let at = root.display();
         let terminal = format!(
-            "#!/bin/sh\nprintf '%s\\n' \"$@\" >> '{at}/terminal.argv'\ncase $1 in --dir=*) shift ;; esac\n[ \"$1\" = -- ] && shift\nexec \"$@\"\n"
+            "#!/bin/sh\n[ \"$1\" = '--print-cmd=\\0' ] && exit 1\nprintf '%s\\n' \"$@\" >> '{at}/terminal.argv'\ncase $1 in --dir=*) shift ;; esac\n[ \"$1\" = -- ] && shift\nexec \"$@\"\n"
         );
         let editor = format!(
             "#!/bin/sh\nn=$(ls '{at}' | grep -c '^captured\\.')\ncp \"$1\" '{at}'/captured.$n\n[ -f '{at}'/reply.$n ] && cp '{at}'/reply.$n \"$1\"\nexit 0\n"

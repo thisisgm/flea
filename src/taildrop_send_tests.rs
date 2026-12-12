@@ -71,7 +71,22 @@ fn the_gui_sender_alias_reuses_only_its_own_launcher_in_an_owner_only_directory(
     assert!(is_gui_sender(alias.to_str().unwrap()));
     assert_eq!(alias.read_link().unwrap(), launcher);
     assert_eq!(gui_sender_in(&runtime, &launcher).unwrap(), alias);
-    assert!(Command::new(alias).status().unwrap().success());
+    assert!(Command::new(&alias).status().unwrap().success());
+
+    let replacement = fixture.script("updated-flea", "#!/bin/sh\nexit 7\n");
+    fs::rename(replacement, &launcher).unwrap();
+    assert_eq!(gui_sender_in(&runtime, &launcher).unwrap(), alias);
+    assert_eq!(Command::new(&alias).status().unwrap().code(), Some(7));
+
+    fixture.assert_contains(&alias);
+    fs::remove_file(&alias).unwrap();
+    let foreign = fixture.script("foreign-flea", "#!/bin/sh\nexit 0\n");
+    symlink(&foreign, &alias).unwrap();
+    assert_eq!(
+        gui_sender_in(&runtime, &launcher).unwrap_err().kind(),
+        io::ErrorKind::AlreadyExists
+    );
+    assert_eq!(alias.read_link().unwrap(), foreign);
     let shared = fixture.dir("shared");
     fs::set_permissions(&shared, fs::Permissions::from_mode(0o755)).unwrap();
     assert!(gui_sender_in(&shared, &launcher).is_err());

@@ -2,6 +2,7 @@
 use crate::backend::opsreq::{op_err, usable_dest, OpMsg};
 use crate::backend::proto::{error_line, error_line_with_code};
 use crate::backend::undo::{Entry, Step};
+use crate::clip::x11::PngReadError;
 use crate::json::field_str;
 use flea::bytename::ExactText as _;
 use std::ffi::{OsStr, OsString};
@@ -209,7 +210,7 @@ fn read_clipboard(
     wayland: Option<&OsStr>,
     x11: Option<&OsStr>,
     path: Option<&OsStr>,
-    native_x11: impl FnOnce() -> Result<Vec<u8>, String>,
+    native_x11: impl FnOnce() -> Result<Vec<u8>, PngReadError>,
 ) -> Result<Vec<u8>, String> {
     let find = |name| flea::runtime_program::find_in(OsStr::new(name), path);
     let wayland = wayland.is_some_and(|display| !display.is_empty());
@@ -239,9 +240,13 @@ fn read_clipboard(
             })
         };
         if wayland {
-            return xclip().unwrap_or_else(native_x11);
+            return xclip().unwrap_or_else(|| native_x11().map_err(PngReadError::into_message));
         }
-        return native_x11().or_else(|error| xclip().unwrap_or(Err(error)));
+        return match native_x11() {
+            Ok(bytes) => Ok(bytes),
+            Err(PngReadError::Unavailable(message)) => xclip().unwrap_or(Err(message)),
+            Err(error) => Err(error.into_message()),
+        };
     }
     Err("no Wayland or X11 display is available for pasting an image".into())
 }

@@ -15,7 +15,7 @@ use x11rb::rust_connection::RustConnection;
 use x11rb::{CURRENT_TIME, NONE};
 
 pub(super) use owner::run as run_owner;
-pub use read::read_png;
+pub use read::{read_png, PngReadError};
 
 const TOKEN_PREFIX: &str = "x11:";
 const KIB: usize = 1024;
