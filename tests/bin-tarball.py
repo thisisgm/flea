@@ -1,20 +1,75 @@
 #!/usr/bin/env python3
 """Exercise the binary tarball with release versions printed by native ELF fixtures."""
 
+from configparser import ConfigParser
 import json
 import os
 from pathlib import Path
 import platform
+import re
 import shutil
 import subprocess
 import tarfile
 import tempfile
+import tomllib
 import unittest
+from xml.etree import ElementTree
 
 
 REPO = Path(__file__).resolve().parent.parent
 MANIFEST = REPO / "shelf/manifest.json"
+DESKTOP = REPO / "packaging/com.thisisgm.flea.desktop"
+METAINFO = REPO / "packaging/com.thisisgm.flea.metainfo.xml"
 ARCH = platform.machine()
+
+
+class AppStreamMetainfo(unittest.TestCase):
+    def test_component_matches_desktop_entry_and_package_version(self):
+        # Sample input: <component type="desktop-application"><id>com.thisisgm.flea</id></component>
+        component = ElementTree.parse(METAINFO).getroot()
+        self.assertEqual(component.tag, "component")
+        self.assertEqual(component.get("type"), "desktop-application")
+        self.assertEqual(component.findtext("id"), DESKTOP.stem)
+
+        desktop = ConfigParser(interpolation=None)
+        desktop.optionxform = str
+        # Sample input: [Desktop Entry]\nExec=flea --gui %f
+        desktop.read(DESKTOP, encoding="utf-8")
+        entry = desktop["Desktop Entry"]
+        self.assertEqual(component.findtext("name"), entry["Name"])
+        self.assertEqual(component.findtext("summary"), entry["Comment"])
+        self.assertEqual(component.findtext("launchable[@type='desktop-id']"), DESKTOP.name)
+        self.assertEqual(component.findtext("provides/binary"), "flea")
+        # Sample input: Exec=flea --gui %f
+        self.assertEqual(entry["Exec"].split()[0], "flea")
+
+        fields = {
+            "developer[@id='com.thisisgm']/name": "GM",
+            "metadata_license": "CC0-1.0",
+            "project_license": "MIT",
+            "url[@type='homepage']": "https://github.com/thisisgm/flea",
+            "url[@type='bugtracker']": "https://github.com/thisisgm/flea/issues",
+            "url[@type='vcs-browser']": "https://github.com/thisisgm/flea",
+        }
+        for field, value in fields.items():
+            with self.subTest(field=field):
+                self.assertEqual(component.findtext(field), value)
+
+        self.assertTrue(component.findtext("description/p", "").strip())
+        self.assertTrue(component.findtext("description/ul/li", "").strip())
+        self.assertIsNotNone(component.find("content_rating[@type='oars-1.1']"))
+        self.assertIsNone(component.find(".//custom"))
+
+        with (REPO / "Cargo.toml").open("rb") as cargo:
+            # Sample input: [package]\nversion = "0.4.4"
+            version = tomllib.load(cargo)["package"]["version"]
+        release = component.find("releases/release")
+        self.assertIsNotNone(release)
+        self.assertEqual(release.get("version"), version)
+        for recipe in ("PKGBUILD", "packaging/flea-bin/PKGBUILD"):
+            with self.subTest(recipe=recipe):
+                # Sample input: pkgver=0.4.4
+                self.assertRegex((REPO / recipe).read_text(), rf"(?m)^pkgver={re.escape(version)}$")
 
 
 class BinTarball(unittest.TestCase):
@@ -70,10 +125,21 @@ class BinTarball(unittest.TestCase):
             with archive.extractfile(f"{root}/shelf/manifest.json") as manifest:
                 return manifest.read()
 
-    def test_stable_preserves_manifest_bytes(self):
+    def assert_staged_metainfo(self, version):
+        root = f"flea-{version}-linux-{ARCH}"
+        # Sample input: flea-v0.4.4-linux-x86_64.tar.gz contains flea-0.4.4-linux-x86_64/packaging/com.thisisgm.flea.metainfo.xml
+        with tarfile.open(self.archive_path(version)) as archive:
+            member = archive.getmember(f"{root}/packaging/{METAINFO.name}")
+            self.assertTrue(member.isfile())
+            self.assertEqual(member.mode, 0o644)
+            with archive.extractfile(member) as metainfo:
+                self.assertEqual(metainfo.read(), METAINFO.read_bytes())
+
+    def test_stable_preserves_manifest_and_metainfo_bytes(self):
         self.build_fixture(self.stable)
         self.stage(self.stable)
         self.assertEqual(self.staged_manifest(self.stable), self.original)
+        self.assert_staged_metainfo(self.stable)
 
     def test_nightly_stamps_only_the_staged_manifest_and_is_reproducible(self):
         self.build_fixture(self.nightly)
@@ -85,6 +151,7 @@ class BinTarball(unittest.TestCase):
             1,
         )
         self.assertEqual(self.staged_manifest(self.nightly), expected)
+        self.assert_staged_metainfo(self.nightly)
         self.assertEqual(
             self.archive_path(self.nightly).read_bytes(),
             self.archive_path(self.nightly, "second").read_bytes(),
