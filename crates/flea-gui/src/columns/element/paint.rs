@@ -1,5 +1,6 @@
 //! Track painting shares the row drop caption and keeps its name clear of that caption.
 use super::*;
+use crate::palette::Selection;
 use crate::window::glass::producers;
 use gpui::Hsla;
 
@@ -13,6 +14,7 @@ impl TrackElement {
     ) {
         let theme = cx.try_global::<Theme>().copied().unwrap_or_default();
         let marks = producers::row_marks(palette.background, palette.foreground, window, cx);
+        let plane = producers::color(producers::Producer::Listing, palette.background, window, cx);
         let paint = self.paint.borrow();
         paint.language_paint.borrow_mut().clear();
         let focus = &paint.drawn.as_ref().expect("prepainted track").focus;
@@ -51,20 +53,28 @@ impl TrackElement {
                 let cursor = active && focus.cursor == Some(*index);
                 let lifted = (!cursor && lifted_row(view, held, *index))
                     || focus.dropping(view.slot, *index);
-                if let Some(plate) = focus.plate(&palette, view.slot, *index, lifted) {
-                    window.paint_quad(fill(row_box(top, width, at), plate));
-                }
                 let selected = focus.marked(view.slot, *index);
                 let contrast_edge = theme.high_contrast && (cursor || selected);
-                if focus.edge(view.slot, *index) || contrast_edge {
+                let stroke = if focus.edge(view.slot, *index) || contrast_edge {
                     let width = if contrast_edge && cursor && selected {
                         EDGE * 2.
                     } else {
                         EDGE
                     };
-                    window.paint_quad(fill(row_box(top, width, at), palette.edge()));
+                    Some((row_box(top, width, at), palette.edge()))
                 } else if cursor && selected {
-                    window.paint_quad(fill(row_box(top, EDGE, at), palette.muted_frame));
+                    Some((row_box(top, EDGE, at), palette.muted_frame))
+                } else {
+                    None
+                };
+                if let Some(plate) = focus.plate(&palette, view.slot, *index, lifted) {
+                    let ground = row_box(top, width, at);
+                    Selection::paint_row(plane, ground, plate, stroke, window);
+                    if selected {
+                        palette
+                            .selection
+                            .marker(ground.origin, PAD_X, self.band, window);
+                    }
                 }
                 if focus.menu_target == Some((view.slot, *index)) {
                     menu_target::paint(row_box(top, width, at), palette.edge(), window);
@@ -129,6 +139,12 @@ impl TrackElement {
                                 inks.mark = inks.chevron.opacity(inks.mark.a);
                                 inks.clip = marks.muted_frame;
                             }
+                            let selected = focus.marked(view.slot, *index);
+                            if selected {
+                                inks.mark = palette.selection.file_icon(*clip == Clip::Cut);
+                                inks.chevron = palette.selection.icon;
+                                inks.clip = palette.selection.icon;
+                            }
                             let geometry = cells_in(width, lane, active, chevron);
                             // ColumnRow.qml: a thumbnail fills the whole mark slot, fitted whole, in place of the glyph.
                             if let Some(picture) = picture {
@@ -171,18 +187,13 @@ impl TrackElement {
                                             cursor,
                                             hovered: self.focus.hover_lit(view.slot, *index),
                                             cut: *clip == Clip::Cut,
-                                            opacity: if *clip == Clip::Cut {
-                                                crate::columns::paint::CUT
-                                            } else {
-                                                1.
-                                            },
+                                            opacity: inks.mark.a,
                                         },
                                     );
                                 }
                             }
                             let name = prepared.name_for(chevron, cursor);
                             let name_x = left + px(geometry.name_x);
-                            let selected = focus.marked(view.slot, *index);
                             inks.name = if selected {
                                 palette.selection.ink
                             } else {

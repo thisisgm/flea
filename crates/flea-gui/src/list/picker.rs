@@ -130,7 +130,7 @@ pub(super) fn paint_check(
     1
 }
 
-/// Row.qml:178 and the dual board: a dual pane rests every mark in the muted frame and lifts only the current pane's cursor.
+/// Unselected Dual icons rest in the muted frame except for the current pane's cursor.
 pub(super) fn mark_ink(
     shown: &Shown,
     view: &ListView,
@@ -138,7 +138,12 @@ pub(super) fn mark_ink(
     states: &RowStates,
 ) -> Hsla {
     let state = shown.state;
-    if view.dual {
+    if state.selected && view.picker.is_none() {
+        return palette
+            .selection
+            .file_icon(shown.clip == Some(ClipMark::Cut));
+    }
+    let ink = if view.dual {
         if state.cursor && !states.other_pane {
             palette.foreground
         } else {
@@ -148,6 +153,11 @@ pub(super) fn mark_ink(
         palette.foreground
     } else {
         palette.metadata_frame
+    };
+    if shown.clip == Some(ClipMark::Cut) {
+        ink.opacity(super::CUT_DIM)
+    } else {
+        ink
     }
 }
 
@@ -167,11 +177,7 @@ pub(super) fn paint_icon(
     let (left, top, row) = origin;
     let offset =
         leading(view, &metrics) + row.map_or(0., |row| super::outline::indent(row, &metrics));
-    let dim = if shown.clip == Some(ClipMark::Cut) {
-        super::CUT_DIM
-    } else {
-        1.
-    };
+    let cut = shown.clip == Some(ClipMark::Cut);
     if let Some(picture) = &shown.picture {
         let side = if view.dual {
             metrics.mark
@@ -197,16 +203,7 @@ pub(super) fn paint_icon(
         .or_else(|| shown.prepared.as_ref().map(|prepared| prepared.mark))
         .unwrap_or(Mark::File);
     let (key, data) = mark.svg();
-    if paint_mark(
-        key.clone(),
-        data,
-        at,
-        metrics.mark,
-        ink.opacity(dim),
-        window,
-        cx,
-    ) && row.is_some()
-    {
+    if paint_mark(key.clone(), data, at, metrics.mark, ink, window, cx) && row.is_some() {
         captured
             .0
             .borrow_mut()
@@ -214,13 +211,13 @@ pub(super) fn paint_icon(
                 index: shown.index,
                 key,
                 data,
-                ink: ink.opacity(dim),
+                ink,
                 slot: Bounds::new(at, size(px(metrics.mark), px(metrics.mark))),
                 label_x: captured.1,
                 cursor: shown.state.cursor,
                 hovered: shown.state.hovered,
-                cut: dim != 1.,
-                opacity: dim,
+                cut,
+                opacity: ink.a,
             });
     }
     (1, 0)

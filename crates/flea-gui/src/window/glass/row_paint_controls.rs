@@ -263,7 +263,7 @@ fn partial_selection_keeps_its_plate_as_the_cursor_enters_and_leaves() {
             (WindowBackgroundAppearance::Opaque, MARK_FILL),
             (WindowBackgroundAppearance::Transparent, MARKED_WASH),
         ] {
-            for grey in [false, true] {
+            for (grey, mirrored) in [(false, false), (true, false), (false, true), (true, true)] {
                 let mut plate = None;
                 for cursor in [0, MARKED, 0] {
                     handle
@@ -273,6 +273,7 @@ fn partial_selection_keeps_its_plate_as_the_cursor_enters_and_leaves() {
                         })
                         .unwrap();
                     cx.update_window(handle.into(), |_, window, cx| {
+                        window.set_layout_mirrored(mirrored);
                         glass::mount(window, appearance, cx);
                         window.refresh();
                         window.draw(cx).clear(cx);
@@ -288,13 +289,37 @@ fn partial_selection_keeps_its_plate_as_the_cursor_enters_and_leaves() {
                             bounds,
                             "{view:?} {appearance:?} grey={grey} cursor={cursor}"
                         );
-                        let edge = if grey {
+                        let plane = glass::producers::color(
+                            glass::producers::Producer::Listing,
+                            theme.background,
+                            window,
+                            cx,
+                        );
+                        let raw = if grey {
                             theme.muted_frame
                         } else {
                             theme.accent_frame
                         };
+                        let (_, edge) = crate::palette::Selection::stroke(plane, fill, raw);
+                        let scale = window.scale_factor();
+                        let leading = |quad: &gpui::Bounds<gpui::ScaledPixels>| {
+                            if mirrored {
+                                bounds.right().0 - quad.right().0
+                            } else {
+                                quad.left().0 - bounds.left().0
+                            }
+                        };
+                        let inset = if view == View::Grid { 5. } else { 8. };
+                        let markers = quads.iter().filter(|quad| {
+                            quad.bounds.size.width.0 == 4. * scale
+                                && quad.bounds.size.height.0 == 4. * scale
+                                && quad.bounds.intersects(&bounds)
+                                && leading(&quad.bounds) == inset * scale
+                        });
+                        assert_eq!(markers.count(), 1, "{view:?} persistent membership");
                         let outlined = quads.iter().any(|quad| {
-                            quad.bounds.origin == bounds.origin
+                            leading(&quad.bounds) == 0.
+                                && quad.bounds.top() == bounds.top()
                                 && if view == View::Grid {
                                     quad.border_color == edge && quad.border_widths.top.0 > 0.
                                 } else {

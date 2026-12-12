@@ -41,11 +41,41 @@ fn selected_text_clears_the_painted_plate_and_search_hit_on_every_stock_theme(
                 }
                 assert_eq!(selected.ink.a, 1.);
                 let ink = color(selected.ink).quantized();
+                for (wash, edge) in [
+                    (theme.accent.opacity(list::CURSOR_WASH), theme.accent_frame),
+                    (
+                        theme.foreground.opacity(list::GREY_CURSOR),
+                        theme.accent_frame,
+                    ),
+                    (selected.fill, theme.accent_frame),
+                    (selected.fill, theme.muted_frame),
+                ] {
+                    let (resolved, frame) = Selection::stroke(plane, wash, edge);
+                    if wash == selected.fill {
+                        assert_eq!(resolved, wash, "focus must preserve the selection plate");
+                    }
+                    for backdrop in BACKDROP_LIMITS {
+                        let base = color(plane).over(backdrop).quantized();
+                        let painted = color(resolved).over(base).quantized();
+                        let contrast = ratio(color(frame).over(painted).quantized(), painted);
+                        assert!(
+                            contrast >= 3.,
+                            "{name} {appearance:?} {user} focus {contrast}"
+                        );
+                    }
+                }
                 let [black, white] = BACKDROP_LIMITS;
                 for backdrop in [black, black.mix(white, 0.75), white] {
                     let base = color(plane).over(backdrop);
                     let wash = color(selected.fill);
                     for ground in [wash.over(base), wash.over(base.quantized()).quantized()] {
+                        for icon in [selected.icon, selected.cut_icon] {
+                            let contrast = ratio(color(icon).over(ground).quantized(), ground);
+                            assert!(
+                                contrast >= 3.,
+                                "{name} {appearance:?} {user} icon {contrast}"
+                            );
+                        }
                         let hit = color(selected.matched).over(ground);
                         for painted in [ground, hit, hit.quantized()] {
                             let contrast = ratio(ink, painted);

@@ -1,4 +1,4 @@
-//! CR-O1-F3 and CR-O1-F4: a dual pane rests its marks in the muted frame and lifts only the current pane's cursor, on two themes.
+//! Dual rests unselected icons and keeps every selected icon legible in both panes.
 use super::{element::Shown, picker::mark_ink, ListView, Palette, RowState, RowStates};
 use crate::palette::Theme;
 
@@ -64,7 +64,7 @@ fn fixlist_crcmpo1_f3_f4_dual_marks_rest_in_the_muted_frame() {
             );
             assert_eq!(
                 mark_ink(&shown(marked), &dual, palette, &pane(current)),
-                palette.muted_frame,
+                palette.selection.icon,
                 "{name}: marked {current}"
             );
             // Row.qml:178's dual arm lifts nothing but the current cursor, so a hovered row and a drop target stay muted.

@@ -113,7 +113,7 @@ pub(crate) fn color(ink: Hsla) -> flea::theme::Color {
 }
 
 // Extremes of the desktop visible behind a translucent listing.
-const BACKDROP_LIMITS: [flea::theme::Color; 2] =
+pub(crate) const BACKDROP_LIMITS: [flea::theme::Color; 2] =
     [flea::theme::Color::BLACK, flea::theme::Color::WHITE];
 
 pub(crate) const NAME_CONTRAST: f64 = 4.5;

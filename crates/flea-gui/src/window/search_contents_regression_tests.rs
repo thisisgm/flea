@@ -92,6 +92,12 @@ fn g12_vfix_marked_blocks_paint_above_the_opaque_contents_ground() {
                 .unwrap_or_default();
             let palette = crate::list::Palette::inherited(&window.text_style(), theme);
             let quads = window.painted_quads();
+            let markers = quads.iter().filter(|quad| {
+                quad.bounds.size.width.as_f32() == 4. * scale
+                    && quad.bounds.size.height.as_f32() == 4. * scale
+                    && quad.bounds.left().as_f32() == 8. * scale
+            });
+            assert_eq!(markers.count(), 3, "every selected block keeps its mark");
             let last_ground = |index: usize| {
                 let x = 860. * scale;
                 let y = (index as f32 * BLOCK_H + 40.) * scale;

@@ -6,7 +6,7 @@ pub use palette::Palette;
 #[path = "contents_text.rs"]
 mod text;
 use crate::list::{mark_bounds, RowStates, Typeface, END_W, LABEL_X, PAD_X};
-use crate::row;
+use crate::{palette::Selection, row};
 use flea::protocol::RowFacts;
 use gpui::{
     fill, point, px, relative, size, App, Bounds, ContentMask, Element, ElementId, GlobalElementId,
@@ -128,6 +128,7 @@ pub struct ContentsElement {
     held: Rc<Held>,
     scroll_y: f32,
     rows: RowStates,
+    dual: bool,
     palette: Palette,
     state: Rc<RefCell<ContentsState>>,
 }
@@ -145,14 +146,16 @@ impl ContentsElement {
             held,
             scroll_y,
             rows,
+            dual: false,
             palette,
             state,
         }
     }
 
     /// The same listing-scoped selection, focus and pointer snapshot as the underlying list.
-    pub fn with_states(mut self, rows: RowStates) -> Self {
+    pub fn with_states(mut self, rows: RowStates, dual: bool) -> Self {
         self.rows = rows;
+        self.dual = dual;
         self
     }
 
@@ -263,10 +266,10 @@ impl Element for ContentsElement {
     ) {
         let state = self.state.borrow();
         let palette = self.palette;
-        let selection = crate::palette::Selection {
+        let selection = Selection {
             fill: palette.marked,
-            ink: palette.foreground,
             matched: palette.accent.opacity(RUN_WASH),
+            ..Selection::new(palette.foreground, palette.accent)
         }
         .for_window(palette.background, window, cx);
         let (left, right) = (bounds.origin.x, bounds.origin.x + bounds.size.width);
@@ -289,13 +292,16 @@ impl Element for ContentsElement {
                 };
                 if let Some(wash) = wash {
                     let block = Bounds::new(point(left, top), size(bounds.size.width, px(BLOCK_H)));
-                    window.paint_quad(fill(block, wash));
-                }
-                if row.drop_target || (row.cursor && self.rows.focused) {
-                    window.paint_quad(fill(
-                        Bounds::new(point(left, top), size(px(EDGE_W), px(BLOCK_H))),
-                        palette.edge(),
-                    ));
+                    let focused = row.drop_target || (row.cursor && self.rows.focused);
+                    let stroke = focused.then(|| {
+                        let x = left + Selection::cursor_inset(self.dual);
+                        let edge = Bounds::new(point(x, top), size(px(EDGE_W), px(BLOCK_H)));
+                        (edge, palette.edge())
+                    });
+                    Selection::paint_row(palette.background, block, wash, stroke, window);
+                    if row.selected {
+                        selection.marker(block.origin, PAD_X, ROW_H, window);
+                    }
                 }
                 let ink = if row.selected {
                     selection.ink
@@ -305,7 +311,13 @@ impl Element for ContentsElement {
                 let meta = if lifted { ink } else { palette.metadata };
                 let gutter = if lifted { ink } else { palette.muted };
                 let (key, data) = prepared.mark.svg();
-                let mark_ink = if lifted { ink } else { palette.metadata_frame };
+                let mark_ink = if row.selected {
+                    selection.icon
+                } else if lifted {
+                    ink
+                } else {
+                    palette.metadata_frame
+                };
                 let _ = window.paint_svg(
                     mark_bounds(left, top),
                     key,

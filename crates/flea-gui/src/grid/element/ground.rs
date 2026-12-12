@@ -1,6 +1,10 @@
 //! Shared tile geometry and ground ink, including a chooser whose entry holds focus.
 use super::{Drawn, GridState, Ink};
-use crate::{grid::geometry::Rect, list::Palette, palette::Theme};
+use crate::{
+    grid::geometry::Rect,
+    list::Palette,
+    palette::{Selection, Theme},
+};
 use gpui::{
     fill, outline, point, px, size, BorderStyle, Bounds, GlyphRun, Hsla, Pixels, TextRun,
     TextStyle, Window,
@@ -66,19 +70,36 @@ pub(super) fn paint_ground(
     drawn: &Drawn,
     ink: &Ink,
     focused: bool,
+    plane: Option<Hsla>,
     window: &mut Window,
 ) {
-    if let Some(ground) = plate(drawn, ink, focused) {
+    let Some(mut ground) = plate(drawn, ink, focused) else {
+        return;
+    };
+    let accent =
+        (drawn.cursor && focused) || (ink.high_contrast && (drawn.cursor || drawn.selected));
+    if accent || (drawn.cursor && drawn.selected) {
+        let mut color = if accent {
+            ink.accent_frame
+        } else {
+            ink.muted_frame
+        };
+        if let Some(plane) = plane {
+            (ground, color) = Selection::stroke(plane, ground, color);
+        }
         window.paint_quad(fill(frame, ground));
-    }
-    if (drawn.cursor && focused) || (ink.high_contrast && (drawn.cursor || drawn.selected)) {
-        let mut edge = outline(frame, ink.accent_frame, BorderStyle::Solid);
+        let mut edge = outline(frame, color, BorderStyle::Solid);
         if ink.high_contrast && drawn.cursor && drawn.selected {
             edge.border_widths = px(2.).into();
         }
         window.paint_quad(edge);
-    } else if drawn.cursor && drawn.selected {
-        window.paint_quad(outline(frame, ink.muted_frame, BorderStyle::Solid));
+    } else {
+        window.paint_quad(fill(frame, ground));
+    }
+    if drawn.selected && plane.is_some() {
+        // Keep the corner mark inside the frame and outside the smallest thumbnail gutter.
+        ink.selection
+            .square(frame.origin + point(px(5.), px(5.)), 4., window);
     }
 }
 

@@ -19,10 +19,15 @@ impl GridElement {
         cx: &App,
     ) {
         let (ink, marks) = inks;
-        let frame_ink = marks.map_or_else(
-            || producers::text_ink(ink.muted_frame, window, cx),
-            |marks| marks.muted_frame,
-        );
+        let selected = drawn.selected && self.focus.selection_fill().is_none();
+        let frame_ink = if selected {
+            ink.selection.icon
+        } else {
+            marks.map_or_else(
+                || producers::text_ink(ink.muted_frame, window, cx),
+                |marks| marks.muted_frame,
+            )
+        };
         let Some(layout) = state.layout.as_ref() else {
             panic!("prepaint laid the grid out");
         };
@@ -44,10 +49,14 @@ impl GridElement {
                     .map_or(crate::row::marks::Mark::File, |tile| tile.mark)
                     .svg()
             });
-            let mark_ink = if drawn.cursor || drawn.selected {
-                marks.map_or(ink.foreground, |marks| marks.active)
+            let mark_ink = if selected {
+                ink.selection.file_icon(cut)
+            } else if drawn.cursor || drawn.selected {
+                marks
+                    .map_or(ink.foreground, |marks| marks.active)
+                    .opacity(dim)
             } else {
-                frame_ink
+                frame_ink.opacity(dim)
             };
             let slot = bounds_of(origin, layout.mark(drawn.slot));
             if window
@@ -56,7 +65,7 @@ impl GridElement {
                     key.clone(),
                     Some(data),
                     TransformationMatrix::unit(),
-                    mark_ink.opacity(dim),
+                    mark_ink,
                     cx,
                 )
                 .is_ok()
@@ -69,13 +78,13 @@ impl GridElement {
                         index: drawn.listing,
                         key,
                         data,
-                        ink: mark_ink.opacity(dim),
+                        ink: mark_ink,
                         slot,
                         label_x: f32::from(origin.x) + drawn.caption.x,
                         cursor: drawn.cursor,
                         hovered: drawn.hovered,
                         cut,
-                        opacity: dim,
+                        opacity: mark_ink.a,
                     });
             }
         }

@@ -75,9 +75,9 @@ fn wash(parts: &ThemeColors, view: View, index: usize, grey: bool) -> Color {
 
 fn opaque_icon(theme: Theme, view: View, index: usize) -> Hsla {
     match (view, index) {
-        (View::List, 0 | MARKED | DROP | HOVERED)
-        | (View::Columns, 0 | DROP)
-        | (View::Grid, 0 | MARKED) => theme.foreground,
+        (View::List, 0 | DROP | HOVERED) | (View::Columns, 0 | DROP) | (View::Grid, 0) => {
+            theme.foreground
+        }
         (View::List, _) => theme.metadata_frame,
         _ => theme.muted_frame,
     }
@@ -141,13 +141,23 @@ fn glass_p2_row_icons_and_chevrons() {
                 handle
                     .update(&mut cx, |root, _, _| root.grey = grey)
                     .expect("row paint window");
-                let marks = cx
+                let (marks, selection, plane) = cx
                     .update_window(handle.into(), |_, window, cx| {
                         glass::mount(window, appearance, cx);
                         MARKS.replace(Some(Marks::default()));
                         window.refresh();
                         window.draw(cx).clear(cx);
-                        MARKS.take().expect("row mark capture was armed")
+                        use glass::producers::{self, Producer};
+                        let plane =
+                            producers::color(Producer::Listing, theme.background, window, cx);
+                        let selection =
+                            crate::palette::Selection::new(theme.foreground, theme.accent)
+                                .for_window(theme.background, window, cx);
+                        (
+                            MARKS.take().expect("row mark capture was armed"),
+                            selection,
+                            plane,
+                        )
                     })
                     .expect("row paint window");
                 let icons = handle
@@ -213,6 +223,21 @@ fn glass_p2_row_icons_and_chevrons() {
                 for (kind, painted) in [("icon", icons), ("chevron", marks.chevrons)] {
                     for (index, ink) in painted {
                         if index == CUT && mark == ClipMark::Cut {
+                            continue;
+                        }
+                        if index == MARKED {
+                            assert_eq!(ink, selection.icon, "{context} selected {kind}");
+                            for backdrop in crate::palette::BACKDROP_LIMITS {
+                                let ground = color(selection.fill)
+                                    .over(color(plane).over(backdrop).quantized())
+                                    .quantized();
+                                let measured = contrast(ink, ground);
+                                assert!(
+                                    measured >= FRAME_CONTRAST,
+                                    "{context} selected {kind}: {measured}"
+                                );
+                                minimum = minimum.min(measured);
+                            }
                             continue;
                         }
                         if appearance == Opaque {

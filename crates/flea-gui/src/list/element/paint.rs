@@ -2,8 +2,9 @@
 use super::{loading_bar, paint_line, paint_mark, Frame, ListElement};
 use crate::{
     list::{self, columns::Column, CURSOR_WASH, GREY_CURSOR, HOVER, MATCH_WASH},
-    palette::Theme,
+    palette::{Selection, Theme},
     row::format,
+    window::glass::producers,
 };
 use gpui::{fill, point, px, size, App, Bounds, ContentMask, Pixels, Window};
 
@@ -26,7 +27,9 @@ impl ListElement {
             row_width,
             caption,
         } = frame;
-        let mark_palette = palette.mark_inks(window, cx);
+        let mut mark_palette = palette.mark_inks(window, cx);
+        mark_palette.selection = text.selection;
+        let plane = producers::color(producers::Producer::Listing, palette.background, window, cx);
         let theme = cx.try_global::<Theme>().copied().unwrap_or_default();
         let state = self.state.borrow();
         state.language_paint.borrow_mut().clear();
@@ -66,25 +69,36 @@ impl ListElement {
                     } else {
                         None
                     };
-                    if let Some(wash) = wash {
-                        window.paint_quad(fill(ground, wash));
-                    }
                     let contrast_edge = theme.high_contrast && (s.cursor || s.selected);
                     let accent_edge = s.drop_target || (s.cursor && focused) || contrast_edge;
-                    if accent_edge || (s.cursor && s.selected) {
+                    let stroke = (accent_edge || (s.cursor && s.selected)).then(|| {
                         let width = if contrast_edge && s.cursor && s.selected {
                             metrics.edge * 2.
                         } else {
                             metrics.edge
                         };
-                        window.paint_quad(fill(
-                            Bounds::new(point(left, top), size(px(width), px(row))),
-                            if accent_edge {
-                                palette.accent_frame
-                            } else {
-                                palette.muted_frame
-                            },
-                        ));
+                        let x = left + Selection::cursor_inset(view.dual);
+                        let at = Bounds::new(point(x, top), size(px(width), px(row)));
+                        let ink = if accent_edge {
+                            palette.accent_frame
+                        } else {
+                            palette.muted_frame
+                        };
+                        (at, ink)
+                    });
+                    if let Some(wash) = wash {
+                        if view.picker.is_some() {
+                            window.paint_quad(fill(ground, wash));
+                            if let Some((at, ink)) = stroke {
+                                window.paint_quad(fill(at, ink));
+                            }
+                        } else {
+                            Selection::paint_row(plane, ground, wash, stroke, window);
+                            if s.selected {
+                                text.selection
+                                    .marker(ground.origin, metrics.pad, row, window);
+                            }
+                        }
                     }
                     let Some(prepared) = &shown.prepared else {
                         window.paint_quad(fill(
@@ -305,7 +319,11 @@ impl ListElement {
                             continue;
                         };
                         let (key, data) = clip.svg();
-                        let ink = mark_palette.muted_frame;
+                        let ink = if shown.state.selected && view.picker.is_none() {
+                            text.selection.icon
+                        } else {
+                            mark_palette.muted_frame
+                        };
                         #[cfg(test)]
                         crate::window::glass::record_clipboard_mark(shown.index, &key, ink);
                         paint_mark(key, data, mark.origin, metrics.clip, ink, window, cx);

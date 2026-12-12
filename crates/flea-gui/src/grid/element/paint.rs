@@ -297,6 +297,10 @@ impl Element for GridElement {
             viewport.register(window, owner.handler(crate::state::Shell::grid_a11y_open));
         }
         let ink = *ink;
+        let plane = self.focus.selection_fill().is_none().then(|| {
+            use crate::window::glass::producers;
+            producers::color(producers::Producer::Listing, ink.background, window, cx)
+        });
         let marks =
             crate::window::glass::producers::row_marks(ink.background, ink.foreground, window, cx);
         let mut state = self.state.borrow_mut();
@@ -320,7 +324,7 @@ impl Element for GridElement {
                         .as_ref()
                         .map_or(drawn.cell, |layout| layout.frame(drawn.cell)),
                 );
-                paint_ground(frame, drawn, &ink, self.focus.focused(), window);
+                paint_ground(frame, drawn, &ink, self.focus.focused(), plane, window);
                 if drawn.drop.is_some() {
                     let cell = bounds_of(origin, drawn.cell);
                     super::drop::paint(cell, &ink, drawn.selected, window);
