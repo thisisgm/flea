@@ -7,7 +7,7 @@ use std::time::Duration;
 const TOOL: &[u8] =
     b"{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"flea_act\"}}\n";
 
-struct FailToolReply;
+struct FailToolReply(std::cell::Cell<i32>);
 
 impl Write for FailToolReply {
     fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
@@ -17,7 +17,7 @@ impl Write for FailToolReply {
         {
             Ok(bytes.len())
         } else {
-            Err(io::Error::from_raw_os_error(libc::ENOSPC))
+            Err(io::Error::from_raw_os_error(self.0.replace(libc::EIO)))
         }
     }
 
@@ -38,7 +38,7 @@ fn disconnected_queue_preserves_worker_write_error() {
         let server = scope.spawn(move || {
             stdio::serve(
                 BufReader::new(input),
-                FailToolReply,
+                FailToolReply(std::cell::Cell::new(libc::ENOSPC)),
                 Options::default(),
                 Some(worker_lifetime),
             )
