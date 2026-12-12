@@ -5,11 +5,7 @@ use crate::tui::{cwd, model::Model};
 use flea::taildrop_send;
 use std::io::{self, Write};
 use std::os::unix::process::CommandExt;
-use std::process::{Child, Command, ExitStatus, Stdio};
-use std::time::{Duration, Instant};
-
-const STOCK_QUIT_TIMEOUT: Duration = Duration::from_secs(15);
-const STOCK_WAIT_STEP: Duration = Duration::from_millis(50);
+use std::process::{Command, ExitStatus, Stdio};
 
 impl Taildrop {
     pub fn send(&mut self, peer: &Peer, paths: &[String]) -> io::Result<()> {
@@ -60,7 +56,7 @@ impl Taildrop {
         self.outcome = None;
         Ok(())
     }
-    fn finish_stock_send(&mut self, i18n: &I18n, report: &mut impl Write, timeout: Duration) {
+    fn finish_stock_send(&mut self, i18n: &I18n, report: &mut impl Write) {
         if !std::mem::take(&mut self.stock_send) {
             return;
         }
@@ -70,58 +66,29 @@ impl Taildrop {
         let Some(mut child) = self.child.take() else {
             return;
         };
-        let status = child.try_wait().and_then(|status| match status {
-            Some(status) => Ok(status),
-            None => {
-                let _ = writeln!(report, "{}", Text::Key("tui.taildrop.busy").render(i18n));
-                let _ = report.flush();
-                wait_for_stock_send(&mut child, timeout)
+        let status = match child.try_wait() {
+            Ok(Some(status)) => Ok(status),
+            Ok(None) => {
+                // Let Taildrop's drop handler reap the sender in the background.
+                self.sending = Some(label);
+                self.child = Some(child);
+                return;
             }
-        });
-        if status.is_err() {
-            let _ = flea::procsignal::signal_group(child.id() as i32, flea::forkjail::SIGKILL);
-            let _ = child.kill();
-            let _ = child.wait();
-        }
+            Err(error) => Err(error),
+        };
         let (Ok(text) | Err(text)) = send_outcome(label, status);
         let _ = writeln!(report, "{}", text.render(i18n));
     }
 }
 
-fn wait_for_stock_send(child: &mut Child, timeout: Duration) -> io::Result<ExitStatus> {
-    let deadline = Instant::now() + timeout;
-    loop {
-        let remaining = deadline.saturating_duration_since(Instant::now());
-        if remaining.is_zero() {
-            return Err(io::ErrorKind::TimedOut.into());
-        }
-        std::thread::sleep(remaining.min(STOCK_WAIT_STEP));
-        if let Some(status) = child.try_wait()? {
-            return Ok(status);
-        }
-    }
-}
-
-// The caller has restored the terminal. Only the stock sender needs its outcome reported here.
+// The terminal is restored. Report a stock sender's outcome if it has already exited.
 pub(in crate::tui) fn finish_quit(
-    model: Model,
-    options: &cwd::Options,
-    clean: bool,
-    report: &mut impl Write,
-) -> io::Result<i32> {
-    finish_quit_with_timeout(model, options, clean, report, STOCK_QUIT_TIMEOUT)
-}
-
-pub(super) fn finish_quit_with_timeout(
     mut model: Model,
     options: &cwd::Options,
     clean: bool,
     report: &mut impl Write,
-    timeout: Duration,
 ) -> io::Result<i32> {
-    model
-        .taildrop
-        .finish_stock_send(&model.i18n, report, timeout);
+    model.taildrop.finish_stock_send(&model.i18n, report);
     let directory = model.last_directory.take();
     let chosen = model.chosen.take();
     let no_cwd = model.no_cwd;

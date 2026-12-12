@@ -60,9 +60,6 @@ fn finished(code: i32) -> Child {
 #[path = "taildrop_quit_tests.rs"]
 mod quit_tests;
 
-const SHORT_QUIT_TIMEOUT: Duration = Duration::from_millis(25);
-const QUIT_TEST_LIMIT: Duration = Duration::from_secs(1);
-
 fn sender_model(program: &std::path::Path) -> crate::tui::model::Model {
     let peer = Peer {
         id: "alpha".into(),
@@ -78,13 +75,10 @@ fn sender_model(program: &std::path::Path) -> crate::tui::model::Model {
     model
 }
 
-fn quit_report(model: crate::tui::model::Model, timeout: Option<Duration>) -> String {
+fn quit_report(model: crate::tui::model::Model) -> String {
     let options = crate::tui::cwd::Options::default();
     let mut report = Vec::new();
-    let code = match timeout {
-        Some(timeout) => job::finish_quit_with_timeout(model, &options, true, &mut report, timeout),
-        None => finish_quit(model, &options, true, &mut report),
-    };
+    let code = finish_quit(model, &options, true, &mut report);
     assert_eq!(code.unwrap(), 0);
     String::from_utf8(report).unwrap()
 }
@@ -134,61 +128,8 @@ fn quit_reaps_a_refresh_after_a_finished_stock_send() {
     model.taildrop.refresh();
     let proc = child_proc(&model.taildrop);
     assert!(proc.exists());
-    assert!(quit_report(model, None).is_empty());
+    assert!(quit_report(model).is_empty());
     assert!(!proc.exists(), "refresh child survived quit");
-}
-
-#[test]
-fn quit_times_out_and_reaps_a_hung_stock_sender() {
-    let fixture = crate::backend::testdir::TestDir::new("taildrop-hung-quit");
-    let stock = fixture.script(
-        taildrop_send::STOCK,
-        "#!/bin/sh\nexec /usr/bin/sleep infinity\n",
-    );
-    let model = sender_model(&stock);
-    let proc = child_proc(&model.taildrop);
-    let pid = model.taildrop.child.as_ref().unwrap().id();
-    let started = Instant::now();
-    let report = std::thread::scope(|scope| {
-        let (done, watchdog) = mpsc::channel();
-        scope.spawn(move || {
-            if watchdog.recv_timeout(QUIT_TEST_LIMIT) == Err(mpsc::RecvTimeoutError::Timeout) {
-                let _ = flea::procsignal::signal_group(pid as i32, flea::forkjail::SIGKILL);
-            }
-        });
-        let report = quit_report(model, Some(SHORT_QUIT_TIMEOUT));
-        done.send(()).unwrap();
-        report
-    });
-    assert!(started.elapsed() < QUIT_TEST_LIMIT);
-    assert!(!proc.exists(), "hung sender survived quit");
-    assert_eq!(
-        report,
-        "Taildrop is already busy\nCould not send to Alpha (operation timed out)\n"
-    );
-}
-
-#[test]
-fn quit_leaves_a_non_stock_sender_running_without_reporting_it() {
-    let fixture = crate::backend::testdir::TestDir::new("taildrop-detached-quit");
-    let launcher = fixture.script(
-        taildrop_send::OMARCHY,
-        "#!/bin/sh\nexec /usr/bin/sleep infinity\n",
-    );
-    let model = sender_model(&launcher);
-    let proc = child_proc(&model.taildrop);
-    let pid = model.taildrop.child.as_ref().unwrap().id();
-    let started = Instant::now();
-    let report = quit_report(model, Some(SHORT_QUIT_TIMEOUT));
-    let elapsed = started.elapsed();
-    let still_running =
-        flea::procsignal::signal_process(pid as i32, flea::forkjail::SIGKILL).is_ok();
-    let deadline = Instant::now() + QUIT_TEST_LIMIT;
-    while proc.exists() && Instant::now() < deadline {
-        std::thread::sleep(SHORT_QUIT_TIMEOUT);
-    }
-    assert!(!proc.exists(), "fixture sender was not reaped");
-    assert!(still_running && elapsed < QUIT_TEST_LIMIT && report.is_empty());
 }
 
 #[test]
@@ -354,7 +295,7 @@ fn a_sender_that_cannot_start_names_taildrop_the_peer_and_the_cause() {
         m.fail_io(&error);
         assert_eq!(
             m.error,
-            format!("Taildrop · Could not send to phone ({sender}: {cause})")
+            format!("Taildrop \u{b7} Could not send to phone ({sender}: {cause})")
         );
     }
 }

@@ -150,3 +150,7 @@ fn scratch_dir(base: &str) -> Option<String> {
             .then_some(dir)
     })
 }
+
+#[cfg(test)]
+#[path = "lane_terminal_tests.rs"]
+mod terminal_tests;
