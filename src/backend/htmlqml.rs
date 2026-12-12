@@ -119,7 +119,10 @@ impl ProgramCache {
         let mut state = self.state();
         let found = path.map(|path| self.found.get_or_init(|| path).as_path());
         state.retry_at = found.is_none().then(|| now + RETRY_AFTER);
-        let pending = state.pending.take().expect("probe reservation");
+        let mut pending = state.pending.take().expect("probe reservation");
+        if let Some(checks) = &mut state.checks {
+            pending.0.append(&mut checks.0);
+        }
         self.wake_checks.notify_one();
         (found, pending)
     }
@@ -181,7 +184,7 @@ impl Drop for Probe<'_> {
     fn drop(&mut self) {
         if let Some(cache) = self.0 {
             let (_, pending) = cache.publish(None, Instant::now());
-            pending.fail();
+            pending.resume_resolved(None);
         }
     }
 }
@@ -262,6 +265,7 @@ mod tests {
     use super::*;
     use crate::backend::htmlreq::Ask;
     use crate::backend::testdir::TestDir;
+    use std::cell::Cell;
     use std::sync::mpsc;
 
     #[test]
@@ -309,8 +313,6 @@ mod tests {
 
     #[test]
     fn failed_probe_retries_after_cooldown_and_keeps_a_found_program() {
-        use std::cell::Cell;
-
         let cache = ProgramCache::default();
         let start = Instant::now();
         let clock = Cell::new(start);

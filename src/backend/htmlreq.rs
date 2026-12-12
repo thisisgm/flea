@@ -82,13 +82,29 @@ impl Job {
     }
 
     fn start(self, renderer: Renderer) {
-        if !self.ticket.superseded() {
-            std::thread::spawn(move || self.run(renderer));
+        if self.ticket.superseded() {
+            return;
         }
+        // The closure can be dropped on spawn failure, including during probe unwind.
+        struct Unstarted(Option<Job>);
+        impl Drop for Unstarted {
+            fn drop(&mut self) {
+                if let Some(job) = self.0.take() {
+                    job.finish(None);
+                }
+            }
+        }
+        let unstarted = Unstarted(Some(self));
+        let _ = std::thread::Builder::new().spawn(move || {
+            let mut unstarted = unstarted;
+            if let Some(job) = unstarted.0.take() {
+                job.run(renderer, htmlcache::root);
+            }
+        });
     }
 
-    fn run(self, renderer: Renderer) {
-        let input = match self.check_cache(htmlcache::root) {
+    fn run(self, renderer: Renderer, root: impl FnOnce() -> PathBuf) {
+        let input = match self.check_cache(root) {
             CacheCheck::Complete(answer) => return self.finish(answer),
             CacheCheck::Miss(input) => input,
         };
@@ -99,9 +115,7 @@ impl Job {
                 Lookup::Probe(probe) => {
                     drop(input);
                     let (qml, pending) = probe.run(Instant::now, htmlqml::discover);
-                    pending.resume(qml, |job, qml| {
-                        job.start(Renderer::Resolved(qml.map(Path::to_path_buf)));
-                    });
+                    pending.resume_resolved(qml);
                 }
                 Lookup::Deferred => {}
             },
@@ -176,6 +190,12 @@ impl Pending {
 
     fn fail(self) {
         self.resume(None, |job, _| job.finish(None));
+    }
+
+    fn resume_resolved(self, qml: Option<&Path>) {
+        self.resume(qml, |job, qml| {
+            job.start(Renderer::Resolved(qml.map(Path::to_path_buf)));
+        });
     }
 }
 
@@ -358,3 +378,7 @@ fn reply(ask: &Ask, state: &str, file: &str, total: usize, title: &str) -> Strin
 #[cfg(test)]
 #[path = "htmlreq_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "htmlreq_discovery_tests.rs"]
+mod discovery_tests;
