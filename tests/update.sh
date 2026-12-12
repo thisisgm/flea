@@ -322,6 +322,10 @@ stub pkexec '
 [ "$1" = --disable-internal-agent ] && [ "$2" = /usr/bin/pacman ] &&
   [ "$3" = -U ] && [ "$4" = --noconfirm ] && [ "$5" = --ask ] &&
   [ "$6" = 4 ] && [ "$#" = 7 ] && [ "$(/usr/bin/cat "$7")" = abc ] || exit 90
+if [ "${STUB_NO_POLKIT:-0}" = 1 ]; then
+  printf "%s\n" "Error executing command as another user: No authentication agent found." >&2
+  exit 127
+fi
 if [ "${STUB_PKEXEC_FAIL:-0}" = 1 ]; then
   printf "%s\n" "error: unable to lock database" >&2
   exit 23
@@ -370,6 +374,13 @@ check "package error includes asset, status and pacman diagnostic" "1" "$(grep -
 check "digest failure prevented privileged handoff" "2|0" "$rc|$(called pkexec)"
 check "the failure came from SHA-256 verification" "flea: the downloaded release failed SHA-256 verification" "$(cat "$D/stderr")"
 
-sandbox_remove "$D"
+# shellcheck source=tests/update-terminal.sh
+. tests/update-terminal.sh
+
+sandbox_require "$D"
+sandbox_owned "$SANDBOX_PATH" || sandbox_refuse "$SANDBOX_PATH is not marked"
+sandbox_crash_report "$SANDBOX_PATH"
+find "$SANDBOX_PATH" -xdev ! -type d -exec rm -f -- {} + || exit 1
+find "$SANDBOX_PATH" -xdev -depth -type d -exec rmdir -- {} + || exit 1
 [ "$fail" -eq 0 ] && echo "update: all checks passed"
 exit "$fail"

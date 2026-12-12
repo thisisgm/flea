@@ -51,6 +51,10 @@ verified file. A managed package switch back to Stable uses pacman `-S` for OPR'
 `flea`. Package authorization goes through polkit, with a terminal fallback when
 unavailable. Pacman owns all system package writes and applies its configured
 package validation policy. SHA-256 checks the asset against the published digest.
+For a detached package install, Flea holds a shared lock through terminal startup.
+The terminal takes its own lock before starting sudo and removes the cached
+package after the command returns, including on cancellation. A later download
+reclaims abandoned marked package directories when it can lock them exclusively.
 
 Standalone activation takes the same installation-directory lock as the installer.
 It checks the archive paths and entry types, stages the bundle under the install

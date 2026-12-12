@@ -10,6 +10,24 @@ const PACMAN: &str = "/usr/bin/pacman";
 const CONFLICT_SWITCH: &str = "4";
 const POLKIT_UNAVAILABLE: i32 = 127;
 const MAX_DIAGNOSTIC_CHARS: usize = 240;
+const INSTALL_IN_TERMINAL: &str = r#"
+    dir=$1 package=$2 marker=$3
+    shift 3
+    exec 9<"$dir" || exit 1
+    /usr/bin/flock -s 9 || exit 1
+    [ -f "$package" ] && [ -f "$marker" ] && [ ! -L "$marker" ] || exit 1
+    cleanup() {
+        /usr/bin/rm -f -- "$package" &&
+            /usr/bin/rm -f -- "$marker" &&
+            /usr/bin/rmdir -- "$dir"
+    }
+    trap cleanup EXIT
+    trap 'exit 129' HUP
+    trap 'exit 130' INT
+    trap 'exit 143' TERM
+    printf 'ready\n' > "$marker" || exit 1
+    sudo -- "$@"
+"#;
 
 pub(super) fn install(
     installed: &Install,
@@ -82,7 +100,7 @@ fn execute(
     if let Some(release) = check.release {
         emit(Event::Download)?;
         let cache = workdir::cache().map_err(|error| error.to_string())?;
-        let mut work = workdir::WorkDir::new(&cache).map_err(|error| error.to_string())?;
+        let mut work = workdir::WorkDir::download(&cache).map_err(|error| error.to_string())?;
         let path = work.path().join(&release.asset.name);
         transport::download(&release.asset, &path, |percent| {
             emit(Event::Progress(percent))
@@ -106,11 +124,7 @@ fn execute(
                 .map_err(|error| error.to_string())?;
             return Ok(Outcome::Installed);
         }
-        let outcome = pacman(Some(&path), switch)?;
-        if matches!(outcome, Outcome::HandedOff) {
-            work.keep();
-        }
-        Ok(outcome)
+        pacman(Some((&path, &mut work)), switch)
     } else {
         ensure_channel(track)?;
         backup_state(None)?;
@@ -141,13 +155,14 @@ fn pacman_args(package: Option<&Path>, switch: bool) -> Vec<OsString> {
     args
 }
 
-fn pacman(package: Option<&Path>, switch: bool) -> Result<Outcome, String> {
-    let args = pacman_args(package, switch);
-    install_package(
-        crate::backend::locale::command("pkexec"),
-        &args,
-        floating_terminal,
-    )
+fn pacman(
+    package: Option<(&Path, &mut workdir::WorkDir)>,
+    switch: bool,
+) -> Result<Outcome, String> {
+    let args = pacman_args(package.as_ref().map(|(path, _)| *path), switch);
+    install_package(crate::backend::locale::command("pkexec"), &args, |args| {
+        floating_terminal(args, package)
+    })
 }
 
 fn install_package(
@@ -203,21 +218,30 @@ fn polkit_unavailable(output: &Output) -> bool {
                 == b"Error executing command as another user: No authentication agent found.\n")
 }
 
-fn floating_terminal(args: &[OsString]) -> Result<Outcome, String> {
-    // Omarchy's app ID floats this terminal. Passing argv directly avoids its presentation wrapper's shell.
+fn floating_terminal(
+    args: &[OsString],
+    package: Option<(&Path, &mut workdir::WorkDir)>,
+) -> Result<Outcome, String> {
+    // Omarchy's app ID floats this terminal.
     let mut child = Command::new("xdg-terminal-exec");
     crate::terminal::detach(&mut child);
+    child.args(["--app-id=org.omarchy.terminal", "--title=Flea", "-e"]);
+    if let Some((path, work)) = &package {
+        child
+            .args(["/bin/sh", "-c", INSTALL_IN_TERMINAL, "flea-update"])
+            .arg(work.path())
+            .arg(path)
+            .arg(work.marker());
+    } else {
+        child.args(["sudo", "--"]);
+    }
     child
-        .args([
-            "--app-id=org.omarchy.terminal",
-            "--title=Flea",
-            "-e",
-            "sudo",
-            "--",
-        ])
         .args(args)
         .spawn()
         .map_err(|_| "could not open Omarchy's terminal for the package update")?;
+    if let Some((_, work)) = package {
+        work.hand_off();
+    }
     Ok(Outcome::HandedOff)
 }
 
