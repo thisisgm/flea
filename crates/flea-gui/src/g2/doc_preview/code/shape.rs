@@ -36,7 +36,7 @@ pub struct Prepared {
     pub text: String,
     pub pieces: Vec<(usize, usize)>,
     pub rows: Vec<Range<usize>>,
-    /// The unwrapped line was cut short and its row ends in an ellipsis.
+    /// The line continues past its prepared rows.
     pub cut: bool,
 }
 
@@ -126,11 +126,11 @@ impl<K: Copy + Eq + Hash, V: Clone> Lru<K, V> {
     }
 }
 
-/// The shaped rows in view, keyed by (line, row), cleared whenever the shaping changes.
+/// The shaped rows in view, keyed by (line, row, clipped continuation).
 #[derive(Default)]
 pub struct RowCache {
     shaping: Option<Shaping>,
-    pub rows: Lru<(usize, usize), Rc<Shaped>>,
+    pub rows: Lru<(usize, usize, bool), Rc<Shaped>>,
 }
 
 impl RowCache {
@@ -246,20 +246,25 @@ fn grown(mut chars: usize, shape: impl Fn(usize) -> (usize, GlyphRun, bool)) -> 
     }
 }
 
+pub(super) fn expand(raw: &[(i64, &str)]) -> (String, Vec<(usize, usize)>) {
+    let mut text = String::new();
+    let mut pieces = Vec::new();
+    for (role, piece) in code::pairs(raw) {
+        if !piece.is_empty() {
+            pieces.push((ink_index(role), text.len()));
+            text.push_str(&piece);
+        }
+    }
+    (text, pieces)
+}
+
 /// Lays one line out at `cells` per row: tabs filled, wrapped, or cut to leave a cell for the ellipsis. One pass.
 pub fn prepare(runs: &[(i64, String)], cells: usize, wrap: bool) -> Prepared {
     let raw: Vec<(i64, &str)> = runs
         .iter()
         .map(|(role, text)| (*role, text.as_str()))
         .collect();
-    let mut text = String::new();
-    let mut pieces = Vec::new();
-    for (role, piece) in code::pairs(&raw) {
-        if !piece.is_empty() {
-            pieces.push((ink_index(role), text.len()));
-            text.push_str(&piece);
-        }
-    }
+    let (text, pieces) = expand(&raw);
     let (spans, cut) = if wrap {
         (code_text::wrap(&text, cells), false)
     } else {
@@ -302,8 +307,13 @@ pub fn shape_row(
     prepared: &Prepared,
     row: usize,
     number: usize,
+    continuation: bool,
 ) -> Shaped {
-    let range = prepared.rows[row].clone();
+    let mut range = prepared.rows[row].clone();
+    if continuation {
+        let text = &prepared.text[range.clone()];
+        range.end = range.start + super::plain::ellipsis_end(text, shaping.cells);
+    }
     let first = prepared
         .pieces
         .partition_point(|(_, start)| *start <= range.start)
@@ -337,7 +347,7 @@ pub fn shape_row(
             x += width;
         }
     }
-    if prepared.cut {
+    if continuation || (!shaping.wrap && prepared.cut) {
         let run = glyphs(window, "\u{2026}", &shaping.font, shaping.body);
         let ink = pieces.last().map_or(0, |piece| piece.ink);
         pieces.push(Piece {

@@ -3,6 +3,7 @@
 pub mod bar;
 mod capture;
 pub mod paint;
+mod plain;
 mod scroll;
 mod search_match;
 mod selection;
@@ -63,7 +64,7 @@ pub struct Metrics {
 /// The kind's mark as an atlas key and its SVG, the row's own mark (Rust, HTML, a file).
 pub type Mark = (SharedString, &'static [u8]);
 /// The prepared lines, keyed by the text width and wrap they were prepared for.
-type PreparedLines = (Option<(usize, bool)>, Lru<usize, Rc<Prepared>>);
+type PreparedLines = (Option<plain::Layout>, Lru<usize, Rc<Prepared>>);
 
 pub struct CodeView {
     pub selection: crate::g2::doc_preview::selection::Selection,
@@ -331,7 +332,7 @@ impl CodeView {
     pub fn prepared(&self, line: usize) -> Option<Rc<Prepared>> {
         let advance = self.advance?;
         let runs = self.lines.row(line + 1)?;
-        let key = (self.text_cells(advance), self.wrap);
+        let key = plain::Layout::new(self, self.text_cells(advance));
         let mut prepared = self.prepared.borrow_mut();
         if prepared.0 != Some(key) {
             prepared.1.clear();
@@ -339,7 +340,7 @@ impl CodeView {
         }
         Some(prepared.1.get_or_make(line, || {
             self.wraps.set(self.wraps.get() + 1);
-            Rc::new(shape::prepare(runs, key.0, key.1))
+            Rc::new(key.prepare(runs))
         }))
     }
 
@@ -366,7 +367,7 @@ impl CodeView {
     pub fn has_number(&self, line: usize) -> bool {
         self.cache
             .rows
-            .peek(&(line, 0))
+            .peek(&(line, 0, false))
             .is_some_and(|shaped| shaped.number.is_some())
     }
 

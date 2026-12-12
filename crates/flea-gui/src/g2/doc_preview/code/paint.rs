@@ -89,6 +89,9 @@ impl CodeView {
         self.frame = frame;
         self.center_match(cx);
         let advance = self.advance(window);
+        // fit_scroll reads wrapped row counts before build. Keep those preparations for paint.
+        let rows = (self.frame.1 / self.metrics.row.max(1.)).ceil() as usize + 1;
+        self.bound_prepared(rows * CACHE_SCREENS);
         self.fit_scroll(Bounds::new(
             bounds.origin + point(px(inset), px(self.metrics.top)),
             size(
@@ -147,7 +150,7 @@ impl CodeView {
         let row = self.metrics.row.max(1.);
         let rows = (self.frame.1 / row).ceil() as usize + 1;
         self.cache.begin(shaping, rows * CACHE_SCREENS);
-        self.bound_prepared(rows * CACHE_SCREENS);
+        let plain = self.plain_column();
         let mut y = -self.offset;
         let mut line = self.top;
         while y < self.frame.1 && line < self.lines.shown() {
@@ -165,8 +168,16 @@ impl CodeView {
             };
             let last = (last.max(0.) as usize).min(count);
             for r in first..last {
-                let shaped = self.cache.rows.get_or_make((line, r), || {
-                    Rc::new(shape::shape_row(window, shaping, &prepared, r, line + 1))
+                let cut = plain && r + 1 == last && (last < count || prepared.cut);
+                let shaped = self.cache.rows.get_or_make((line, r, cut), || {
+                    Rc::new(shape::shape_row(
+                        window,
+                        shaping,
+                        &prepared,
+                        r,
+                        line + 1,
+                        cut,
+                    ))
                 });
                 out.rows.push((y + r as f32 * row, shaped));
             }
