@@ -270,7 +270,7 @@ mod tests {
     fn update_terminal_reports_missing_package_before_exiting() {
         let root = TestDir::new("update-terminal-guard");
         let work = workdir::WorkDir::new(root.path()).unwrap();
-        let output = Command::new("/bin/sh")
+        let output = Command::new("sh")
             .args(["-c", INSTALL_IN_TERMINAL, "flea-update"])
             .arg(work.path())
             .arg(work.path().join("missing.pkg.tar.zst"))
