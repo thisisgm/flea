@@ -94,7 +94,9 @@ fn current_place_keeps_its_surface_when_focus_moves(cx: &mut TestAppContext) {
     ] {
         let theme = Theme::from_text(text);
         let (producer, view) = mount(cx, theme);
-        let row = producer.read_with(view, |p, _| p.laid.borrow().rows[0].rect);
+        let rows = producer.read_with(view, |p, _| {
+            [p.laid.borrow().rows[0].rect, p.laid.borrow().rows[1].rect]
+        });
         for mirrored in [false, true] {
             view.update(|window, cx| {
                 window.set_layout_mirrored(mirrored);
@@ -118,16 +120,24 @@ fn current_place_keeps_its_surface_when_focus_moves(cx: &mut TestAppContext) {
                 view.update(|window, _| {
                     let scale = window.scale_factor();
                     let quads = window.painted_quads();
-                    let fill = if focused && cursor == 0 {
+                    let active = if focused { rows[cursor] } else { rows[0] };
+                    let fill = if focused {
                         theme.accent.opacity(list::CURSOR_WASH)
                     } else {
                         theme.foreground.opacity(list::GREY_CURSOR)
                     };
                     assert!(quads.iter().any(|q| {
                         q.background.as_solid() == Some(fill)
-                            && (q.bounds.origin.y.0 / scale - row.y).abs() < 0.5
-                            && q.bounds.size.width.0 / scale >= row.width - 1.
+                            && (q.bounds.origin.y.0 / scale - active.y).abs() < 0.5
+                            && q.bounds.size.width.0 / scale >= active.width - 1.
                     }));
+                    if focused && cursor != 0 {
+                        let resting = theme.foreground.opacity(list::GREY_CURSOR);
+                        assert!(!quads.iter().any(|q| {
+                            q.background.as_solid() == Some(resting)
+                                && (q.bounds.origin.y.0 / scale - rows[0].y).abs() < 0.5
+                        }));
+                    }
                     assert!(!quads.iter().any(|q| {
                         q.background.as_solid() == Some(theme.foreground)
                             && (q.bounds.size.width.0 / scale - 6.).abs() < 0.5

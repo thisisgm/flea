@@ -39,13 +39,20 @@ fn fixlist_crcmpd1_marks_stay_distinct_from_the_other_pane_cursor(cx: &mut TestA
                             }),
                             "selection stays on the row surface"
                         );
-                        let stroke = quads.iter().any(|q| {
+                        let inset_stroke = quads.iter().any(|q| {
                             near(q.bounds.origin.x.0, x + 3.)
                                 && near(q.bounds.origin.y.0, y)
                                 && near(q.bounds.size.width.0, drawn.metrics.edge)
                                 && near(q.bounds.size.height.0, row)
                         });
-                        assert_eq!(stroke, index == cursor && (side == 0 || index != 5));
+                        assert!(!inset_stroke, "no extra inset stroke inside dual panes");
+                        let stroke = quads.iter().any(|q| {
+                            near(q.bounds.origin.x.0, x)
+                                && near(q.bounds.origin.y.0, y)
+                                && near(q.bounds.size.width.0, drawn.metrics.edge)
+                                && near(q.bounds.size.height.0, row)
+                        });
+                        assert_eq!(stroke, side == 0 && index == cursor);
                     }
                     let focused = side == 0;
                     let cursor_wash = if focused {
