@@ -47,9 +47,9 @@ fn disconnected_queue_preserves_worker_write_error() {
         client.write_all(TOOL).unwrap();
         assert_eq!(wake.read(&mut [0]).unwrap(), 0);
         client.write_all(TOOL).unwrap();
-        drop(client);
 
         let error = server.join().unwrap().unwrap_err();
         assert_eq!(error.raw_os_error(), Some(libc::ENOSPC));
+        drop(client);
     });
 }

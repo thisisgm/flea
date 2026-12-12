@@ -8,7 +8,7 @@ use std::os::unix::{
 };
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::sync::mpsc;
+use std::sync::{mpsc, Arc, Mutex};
 use std::thread;
 use std::time::Duration;
 
@@ -23,6 +23,7 @@ const START_TIMEOUT: Duration = Duration::from_secs(5);
 const MOCK_READ_TIMEOUT: Duration = Duration::from_secs(5);
 const REVISION: u64 = 17;
 const DELAYED_REPLY: Duration = Duration::from_millis(5_250);
+const PARTIAL_REPLY_CHUNK_DELAY: Duration = Duration::from_millis(2_500);
 pub(super) const LATE_DISCONNECT: Duration = Duration::from_millis(850);
 
 #[derive(Clone, Copy)]
@@ -203,14 +204,21 @@ fn window_process() {
         _ => endpoint::Endpoint::bind(&root),
     }
     .unwrap();
+    let wait_connections = Arc::new(Mutex::new(Vec::new()));
     emit_event(READY);
     for (connection, stream) in endpoint.listener.incoming().enumerate() {
         let stream = stream.unwrap();
-        thread::spawn(move || serve(stream, connection, mode));
+        let wait_connections = Arc::clone(&wait_connections);
+        thread::spawn(move || serve(stream, connection, mode, &wait_connections));
     }
 }
 
-fn serve(stream: UnixStream, connection: usize, mode: MockMode) {
+fn serve(
+    stream: UnixStream,
+    connection: usize,
+    mode: MockMode,
+    wait_connections: &Mutex<Vec<usize>>,
+) {
     endpoint::verify_peer(&stream).unwrap();
     stream.set_read_timeout(Some(MOCK_READ_TIMEOUT)).unwrap();
     stream.set_write_timeout(Some(MOCK_READ_TIMEOUT)).unwrap();
@@ -222,6 +230,7 @@ fn serve(stream: UnixStream, connection: usize, mode: MockMode) {
         let text = params.get("text").and_then(Json::as_str);
         let close = request.method == "agent.query" && text == Some("close_after_reply");
         if request.method == "agent.wait" {
+            wait_connections.lock().unwrap().push(connection);
             match params.get("path_eq").and_then(Json::as_str) {
                 Some("delay_reply") => {
                     emit_event(WAIT_STARTED);
@@ -240,7 +249,7 @@ fn serve(stream: UnixStream, connection: usize, mode: MockMode) {
                         .get_mut()
                         .write_all(b"{\"jsonrpc\":\"2.0\",")
                         .unwrap();
-                    thread::sleep(Duration::from_millis(2500));
+                    thread::sleep(PARTIAL_REPLY_CHUNK_DELAY);
                     reader.get_mut().write_all(b"\"id\":1,").unwrap();
                     emit_event(WAIT_PARTIAL_REPLY);
                     continue;
@@ -257,6 +266,17 @@ fn serve(stream: UnixStream, connection: usize, mode: MockMode) {
                 ("role", Json::Str(mode.name().into())),
                 ("pid", number(std::process::id())),
                 ("connection", number(connection)),
+                (
+                    "wait_connections",
+                    Json::Arr(
+                        wait_connections
+                            .lock()
+                            .unwrap()
+                            .iter()
+                            .map(number)
+                            .collect(),
+                    ),
+                ),
             ])),
             "agent.snapshot" => {
                 saw_snapshot = true;

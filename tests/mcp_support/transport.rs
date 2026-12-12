@@ -9,6 +9,9 @@ use std::io;
 use std::process::Command;
 use std::time::{Duration, Instant};
 
+const PARTIAL_REPLY_EXPECTED_MIN: Duration = Duration::from_millis(4_500);
+const PARTIAL_REPLY_EXPECTED_MAX: Duration = Duration::from_millis(6_000);
+
 #[test]
 fn initialize_rejects_out_of_order_and_malformed_requests_over_stdio() {
     let runtime = Runtime::new();
@@ -76,6 +79,7 @@ fn late_wait_disconnect_fails_with_context_without_replaying() {
 
     let next = client.payload("flea_capabilities", "{}");
     assert_eq!(next.get("connection"), Some(&pid(1)));
+    assert_eq!(next.get("wait_connections"), Some(&Json::Arr(vec![pid(0)])));
     client.finish();
 }
 
@@ -98,7 +102,7 @@ fn partial_wait_reply_expires_at_the_shared_deadline() {
     let error = wait_error(&mut client, id);
     let elapsed = start.elapsed();
     assert!(
-        (Duration::from_millis(4500)..Duration::from_secs(6)).contains(&elapsed),
+        (PARTIAL_REPLY_EXPECTED_MIN..PARTIAL_REPLY_EXPECTED_MAX).contains(&elapsed),
         "{elapsed:?}"
     );
     window.expect_partial_reply();
@@ -137,21 +141,24 @@ fn mixed_batch_combines_ping_and_tool_replies_and_ignores_notification() {
 #[test]
 fn closed_stdout_exits_while_stdin_stays_open() {
     const PROBE: &str = "FLEA_TEST_MCP_CLOSED_STDOUT";
+    const PROBE_OK: &str = "CLOSED_STDOUT_PROBE_OK";
     if std::env::var_os(PROBE).is_none() {
         // A concurrent fork can keep a copy of the stdout reader until it execs.
         let output = Command::new(std::env::current_exe().unwrap())
             .args([
                 "--exact",
                 "transport::closed_stdout_exits_while_stdin_stays_open",
+                "--nocapture",
             ])
             .env(PROBE, "1")
             .output()
             .unwrap();
+        let stderr = String::from_utf8_lossy(&output.stderr);
         assert!(
-            output.status.success(),
-            "{}{}",
+            output.status.success() && stderr.lines().any(|line| line == PROBE_OK),
+            "Closed stdout probe did not complete ({})\n{}{stderr}",
+            output.status,
             String::from_utf8_lossy(&output.stdout),
-            String::from_utf8_lossy(&output.stderr),
         );
         return;
     }
@@ -161,6 +168,7 @@ fn closed_stdout_exits_while_stdin_stays_open() {
     client.close_stdout();
     client.send_tool("flea_act", "{}");
     client.expect_exit_with_open_stdin(Duration::from_secs(2));
+    eprintln!("{PROBE_OK}");
 }
 
 #[test]
