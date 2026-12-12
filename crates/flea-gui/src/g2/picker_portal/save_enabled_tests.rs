@@ -104,3 +104,23 @@ fn save_enabled(f: &mut super::tests::fixture::Fixture) -> bool {
     let control = &controls[at..at + controls[at..].find('}').unwrap()];
     control.contains(r#""enabled":true"#)
 }
+
+#[gpui::test]
+fn typing_a_save_name_does_not_flash_the_save_control(cx: &mut TestAppContext) {
+    let mut f = landed("a", cx);
+    let reply = |id: u64, ok: bool| {
+        Line::Reply(format!(
+            r#"{{"t":"picker","id":{id},"op":"save","ok":{ok},"error":"no","review":{id},"path":"/d/a","collision":false}}"#
+        ))
+    };
+    f.checks.say(reply(1, true));
+    f.settle(|f| f.read(|picker| picker.can_accept()));
+    f.update(|picker, cx| picker.save_name_edited("ab".into(), cx));
+    assert!(!f.read(|picker| picker.can_accept()), "ab is unreviewed");
+    assert!(save_enabled(&mut f), "Save keeps its look during the probe");
+    f.checks.say(reply(2, false));
+    f.settle(|f| f.read(|picker| picker.save_status().is_some()));
+    assert!(!save_enabled(&mut f), "a refused name dims Save");
+    f.update(|picker, cx| picker.save_name_edited("abc".into(), cx));
+    assert!(!save_enabled(&mut f), "Save stays dim until a name passes");
+}

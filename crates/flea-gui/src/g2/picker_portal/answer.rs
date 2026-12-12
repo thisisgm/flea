@@ -179,6 +179,7 @@ impl Picker {
             self.marked(result, cx);
         } else if result.id == self.save_request {
             self.save_request = 0;
+            self.save_accepted = result.ok;
             let probed = self.probe.take();
             if probed.as_ref()
                 != Some(&(
