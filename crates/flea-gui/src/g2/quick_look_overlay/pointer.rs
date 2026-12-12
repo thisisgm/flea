@@ -13,6 +13,9 @@ impl QuickLook {
             inside,
             wheel,
             held,
+            control,
+            pinch,
+            card,
         } = hand;
         match pointer {
             Pointer::Release { .. } => {
@@ -44,8 +47,16 @@ impl QuickLook {
                     self.scroll.grab(at);
                 }
             }
+            Pointer::Pinch if self.revealed => {
+                if let Some((phase, delta)) = pinch {
+                    self.picture_pinch(phase, delta, at, card, cx);
+                }
+            }
             Pointer::Wheel if self.revealed => {
-                if let Some(delta) = wheel {
+                let zoomed = control && self.ctrl_zoom;
+                if let Some(delta) =
+                    wheel.filter(|&d| !(zoomed && self.picture_wheel(d, at, card, cx)))
+                {
                     let row_height = match self.subject.as_ref().map(|subject| &subject.body) {
                         Some(Body::Text { .. }) => Some(look::TEXT_LINE.into()),
                         Some(Body::Diff { .. }) => Some(look::DIFF_LINE.into()),
