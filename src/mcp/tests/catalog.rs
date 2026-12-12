@@ -72,6 +72,21 @@ fn tool_catalog_reports_exact_schemas_and_mcp_hints() {
     for (tool, (name, fields)) in tools.iter().zip(expected) {
         assert_eq!(tool.get("name").and_then(Json::as_str), Some(name));
         let schema = tool.get("inputSchema").unwrap();
+        let mut expected_keys = vec!["additionalProperties", "properties", "type"];
+        match name {
+            "flea_snapshot" => expected_keys.insert(1, "not"),
+            "flea_wait" => expected_keys.insert(1, "anyOf"),
+            _ => {}
+        }
+        let mut keys = schema
+            .as_object()
+            .unwrap()
+            .iter()
+            .map(|(key, _)| key.as_str())
+            .collect::<Vec<_>>();
+        keys.sort_unstable();
+        assert_eq!(keys, expected_keys, "{name}");
+        assert_eq!(schema.get("required"), None, "{name}");
         assert_eq!(schema.get("type").and_then(Json::as_str), Some("object"));
         assert_eq!(schema.get("additionalProperties"), Some(&Json::Bool(false)));
         let props = schema.get("properties").unwrap().as_object().unwrap();

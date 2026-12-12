@@ -5,7 +5,7 @@ use std::io::{self, BufRead, BufReader, Write};
 use std::process::{Child, ChildStdin, Stdio};
 use std::sync::mpsc::{self, Receiver};
 use std::thread::{self, JoinHandle};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 pub(crate) const INITIALIZE_PARAMS: &str = r#"{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"test","version":"1"}}"#;
 const RESPONSE_DEADLINE: Duration = Duration::from_secs(12);
@@ -13,6 +13,7 @@ const RESPONSE_DEADLINE: Duration = Duration::from_secs(12);
 pub(crate) struct Client {
     child: Child,
     input: Option<ChildStdin>,
+    read_next: Option<mpsc::Sender<()>>,
     output: Option<Receiver<io::Result<String>>>,
     reader: Option<JoinHandle<()>>,
     next_id: u64,
@@ -47,17 +48,21 @@ impl Client {
         let input = child.stdin.take();
         let mut stdout = BufReader::new(child.stdout.take().unwrap());
         let (send, output) = mpsc::sync_channel(1);
-        let reader = thread::spawn(move || loop {
-            let mut line = String::new();
-            let result = stdout.read_line(&mut line).map(|_| line);
-            let finished = result.as_ref().map_or(true, String::is_empty);
-            if send.send(result).is_err() || finished {
-                break;
+        let (read_next, reads) = mpsc::channel();
+        let reader = thread::spawn(move || {
+            for () in reads {
+                let mut line = String::new();
+                let result = stdout.read_line(&mut line).map(|_| line);
+                let finished = result.as_ref().map_or(true, String::is_empty);
+                if send.send(result).is_err() || finished {
+                    break;
+                }
             }
         });
         Self {
             child,
             input,
+            read_next: Some(read_next),
             output: Some(output),
             reader: Some(reader),
             next_id: 1,
@@ -86,6 +91,7 @@ impl Client {
     }
 
     fn line(&mut self) -> String {
+        let _ = self.read_next.as_ref().unwrap().send(());
         match self
             .output
             .as_ref()
@@ -149,14 +155,37 @@ impl Client {
         assert!(stderr.is_empty(), "{stderr}");
     }
 
-    fn stop(&mut self) {
-        self.input.take();
+    pub(crate) fn close_stdout(&mut self) {
+        self.read_next.take();
         self.output.take();
-        let _ = self.child.kill();
-        let _ = self.child.wait();
         if let Some(reader) = self.reader.take() {
             reader.join().unwrap();
         }
+    }
+
+    pub(crate) fn expect_exit_with_open_stdin(&mut self, timeout: Duration) {
+        assert!(self.input.is_some());
+        let deadline = Instant::now() + timeout;
+        loop {
+            if let Some(status) = self.child.try_wait().unwrap() {
+                let stderr = io::read_to_string(self.child.stderr.take().unwrap()).unwrap();
+                assert!(status.success(), "{status}: {stderr}");
+                assert!(stderr.is_empty(), "{stderr}");
+                return;
+            }
+            assert!(
+                Instant::now() < deadline,
+                "child stayed alive with stdin open"
+            );
+            thread::sleep(Duration::from_millis(10));
+        }
+    }
+
+    fn stop(&mut self) {
+        self.input.take();
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+        self.close_stdout();
     }
 }
 

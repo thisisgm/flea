@@ -1,10 +1,12 @@
 use super::{
     client::{self, expect_id, tool_result, Client},
-    mock::{MockWindow, Runtime},
+    mock::{MockWindow, Runtime, LATE_DISCONNECT},
     parse, pid, text,
 };
 use flea::ipc::agent_wire as rpc;
 use flea::jsondoc::Json;
+use std::io;
+use std::process::Command;
 use std::time::{Duration, Instant};
 
 #[test]
@@ -23,6 +25,19 @@ fn initialize_rejects_out_of_order_and_malformed_requests_over_stdio() {
         let id = client.request(method, params);
         assert_rpc_error(&client.reply(), id, code);
     }
+    client.send(&format!(
+        concat!(
+            r#"[{{"jsonrpc":"2.0","id":40,"method":"initialize","params":{}}},"#,
+            r#"{{"jsonrpc":"2.0","id":41,"method":"tools/call","params":{{"name":"flea_act"}}}}]"#
+        ),
+        client::INITIALIZE_PARAMS
+    ));
+    let batch = client.reply();
+    let replies = batch.as_array().unwrap();
+    assert_eq!(replies.len(), 2);
+    assert_rpc_error(&replies[0], 40, rpc::INVALID_REQUEST);
+    assert_rpc_error(&replies[1], 41, rpc::INVALID_REQUEST);
+
     let id = client.request("initialize", client::INITIALIZE_PARAMS);
     let reply = client.reply();
     expect_id(&reply, id);
@@ -42,23 +57,110 @@ fn late_wait_disconnect_fails_with_context_without_replaying() {
     assert_eq!(first.get("connection"), Some(&pid(0)));
 
     let start = Instant::now();
-    let error = client.error(
+    let id = client.send_tool(
         "flea_wait",
         r#"{"path_eq":"close_during_wait","timeout_ms":1000}"#,
     );
-    assert!(start.elapsed() < Duration::from_secs(5));
-    assert_eq!(error.get("code"), Some(&text("IPC_ERROR")));
-    let prefix = format!("agent.wait on pid {}: ", window.pid());
-    assert!(error
-        .get("message")
-        .unwrap()
-        .as_str()
-        .unwrap()
-        .starts_with(&prefix));
+    window.expect_wait();
+    let error = wait_error(&mut client, id);
+    let elapsed = start.elapsed();
+    assert!(
+        (LATE_DISCONNECT..Duration::from_secs(5)).contains(&elapsed),
+        "{elapsed:?}"
+    );
+    window.expect_wait_disconnect();
+    assert_eq!(
+        error,
+        format!("agent.wait on pid {}: Window IPC closed", window.pid())
+    );
 
     let next = client.payload("flea_capabilities", "{}");
     assert_eq!(next.get("connection"), Some(&pid(1)));
     client.finish();
+}
+
+#[test]
+fn partial_wait_reply_expires_at_the_shared_deadline() {
+    let runtime = Runtime::new();
+    let window = MockWindow::start(&runtime.0);
+    let mut client = Client::start(&runtime, &["--pid", &window.pid().to_string()]);
+    assert_eq!(
+        client.payload("flea_capabilities", "{}").get("connection"),
+        Some(&pid(0))
+    );
+
+    let start = Instant::now();
+    let id = client.send_tool(
+        "flea_wait",
+        r#"{"path_eq":"partial_reply","timeout_ms":500}"#,
+    );
+    window.expect_wait();
+    let error = wait_error(&mut client, id);
+    let elapsed = start.elapsed();
+    assert!(
+        (Duration::from_millis(4500)..Duration::from_secs(6)).contains(&elapsed),
+        "{elapsed:?}"
+    );
+    window.expect_partial_reply();
+
+    let prefix = format!("agent.wait on pid {}: ", window.pid());
+    let cause = error.strip_prefix(&prefix).expect(&error);
+    let socket_timeout = io::Error::from_raw_os_error(libc::EAGAIN).to_string();
+    assert!(
+        cause == socket_timeout || cause == "Window IPC timed out",
+        "{error}"
+    );
+    client.finish();
+}
+
+#[test]
+fn mixed_batch_combines_ping_and_tool_replies_and_ignores_notification() {
+    let runtime = Runtime::new();
+    let mut client = Client::start(&runtime, &[]);
+    client.send(concat!(
+        r#"[{"jsonrpc":"2.0","id":40,"method":"ping"},"#,
+        r#"{"jsonrpc":"2.0","id":41,"method":"tools/call","params":{"name":"flea_act"}},"#,
+        r#"{"jsonrpc":"2.0","method":"notifications/initialized"}]"#
+    ));
+    let batch = client.reply();
+    let replies = batch.as_array().unwrap();
+    assert_eq!(replies.len(), 2);
+    expect_id(&replies[0], 40);
+    assert_eq!(replies[0].get("result"), Some(&Json::Obj(Vec::new())));
+    expect_id(&replies[1], 41);
+    let (failed, payload) = tool_result(&replies[1]);
+    assert!(failed, "{payload:?}");
+    assert_eq!(payload.get("code"), Some(&text("TIER_DISABLED")));
+    client.finish();
+}
+
+#[test]
+fn closed_stdout_exits_while_stdin_stays_open() {
+    const PROBE: &str = "FLEA_TEST_MCP_CLOSED_STDOUT";
+    if std::env::var_os(PROBE).is_none() {
+        // A concurrent fork can keep a copy of the stdout reader until it execs.
+        let output = Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "transport::closed_stdout_exits_while_stdin_stays_open",
+            ])
+            .env(PROBE, "1")
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{}{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr),
+        );
+        return;
+    }
+
+    let runtime = Runtime::new();
+    let mut client = Client::start(&runtime, &[]);
+    client.close_stdout();
+    client.send_tool("flea_act", "{}");
+    client.expect_exit_with_open_stdin(Duration::from_secs(2));
 }
 
 #[test]
@@ -82,7 +184,8 @@ fn ping_and_queue_backpressure_work_during_a_wait_with_reply_slack() {
         .join(",");
     client.send(&format!("[{batch}]"));
     let busy_id = client.send_tool("flea_act", "{}");
-    assert_rpc_error(&client.reply(), busy_id, rpc::OVERLOADED);
+    const DOCUMENTED_OVERLOADED_CODE: i32 = -32000;
+    assert_rpc_error(&client.reply(), busy_id, DOCUMENTED_OVERLOADED_CODE);
 
     let wait = client.reply();
     expect_id(&wait, wait_id);
@@ -104,6 +207,15 @@ fn ping_and_queue_backpressure_work_during_a_wait_with_reply_slack() {
         assert_eq!(payload.get("code"), Some(&text("TIER_DISABLED")));
     }
     client.finish();
+}
+
+fn wait_error(client: &mut Client, id: u64) -> String {
+    let reply = client.reply();
+    expect_id(&reply, id);
+    let (failed, payload) = tool_result(&reply);
+    assert!(failed, "{payload:?}");
+    assert_eq!(payload.get("code"), Some(&text("IPC_ERROR")));
+    payload.get("message").unwrap().as_str().unwrap().to_owned()
 }
 
 fn assert_rpc_error(reply: &Json, id: u64, code: i32) {

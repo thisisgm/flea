@@ -17,11 +17,13 @@ const MOCK_MODE: &str = "FLEA_TEST_MCP_MODE";
 const MARKER: &str = ".flea-test-sandbox";
 const READY: &str = "MOCK_WINDOW_READY";
 const WAIT_STARTED: &str = "MOCK_WAIT_STARTED";
+const WAIT_DISCONNECTED: &str = "MOCK_WAIT_DISCONNECTED";
+const WAIT_PARTIAL_REPLY: &str = "MOCK_WAIT_PARTIAL_REPLY";
 const START_TIMEOUT: Duration = Duration::from_secs(5);
 const MOCK_READ_TIMEOUT: Duration = Duration::from_secs(5);
 const REVISION: u64 = 17;
 const DELAYED_REPLY: Duration = Duration::from_millis(5_250);
-const LATE_DISCONNECT: Duration = Duration::from_millis(850);
+pub(super) const LATE_DISCONNECT: Duration = Duration::from_millis(850);
 
 #[derive(Clone, Copy)]
 pub(crate) enum MockMode {
@@ -146,6 +148,14 @@ impl MockWindow {
         self.expect_event(WAIT_STARTED);
     }
 
+    pub(crate) fn expect_wait_disconnect(&self) {
+        self.expect_event(WAIT_DISCONNECTED);
+    }
+
+    pub(crate) fn expect_partial_reply(&self) {
+        self.expect_event(WAIT_PARTIAL_REPLY);
+    }
+
     fn expect_event(&self, expected: &str) {
         assert_eq!(
             self.events.recv_timeout(START_TIMEOUT).expect(expected),
@@ -157,7 +167,7 @@ impl MockWindow {
 // Sample input: test mock::window_process ... MOCK_WINDOW_READY
 fn read_events(stdout: impl io::Read, send: mpsc::Sender<&'static str>) {
     for line in BufReader::new(stdout).lines().map_while(Result::ok) {
-        if let Some(event) = [READY, WAIT_STARTED]
+        if let Some(event) = [READY, WAIT_STARTED, WAIT_DISCONNECTED, WAIT_PARTIAL_REPLY]
             .into_iter()
             .find(|event| line.split_ascii_whitespace().last() == Some(event))
         {
@@ -218,8 +228,22 @@ fn serve(stream: UnixStream, connection: usize, mode: MockMode) {
                     thread::sleep(DELAYED_REPLY);
                 }
                 Some("close_during_wait") if connection == 0 => {
+                    emit_event(WAIT_STARTED);
                     thread::sleep(LATE_DISCONNECT);
-                    break;
+                    drop(reader);
+                    emit_event(WAIT_DISCONNECTED);
+                    return;
+                }
+                Some("partial_reply") => {
+                    emit_event(WAIT_STARTED);
+                    reader
+                        .get_mut()
+                        .write_all(b"{\"jsonrpc\":\"2.0\",")
+                        .unwrap();
+                    thread::sleep(Duration::from_millis(2500));
+                    reader.get_mut().write_all(b"\"id\":1,").unwrap();
+                    emit_event(WAIT_PARTIAL_REPLY);
+                    continue;
                 }
                 _ => {}
             }

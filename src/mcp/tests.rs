@@ -7,17 +7,20 @@ use std::sync::atomic::{AtomicBool, Ordering};
 #[path = "tests/catalog.rs"]
 mod catalog;
 
+#[path = "tests/output.rs"]
+mod output;
+
 const INIT: &[u8] = b"{\"jsonrpc\":\"2.0\",\"id\":0,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-03-26\",\"capabilities\":{},\"clientInfo\":{\"name\":\"test\",\"version\":\"1\"}}}\n";
 
 fn serve(input: &[u8], options: Options) -> Vec<u8> {
     let mut output = Vec::new();
-    stdio::serve(input, &mut output, options).unwrap();
+    stdio::serve(input, &mut output, options, None).unwrap();
     output
 }
 
 fn initialized(input: &[u8], options: Options) -> Vec<Json> {
     let mut output = Vec::new();
-    stdio::serve(INIT.chain(input), &mut output, options).unwrap();
+    stdio::serve(INIT.chain(input), &mut output, options, None).unwrap();
     let mut replies = messages(&output).into_iter();
     assert!(replies.next().unwrap().get("result").is_some());
     replies.collect()
@@ -129,6 +132,7 @@ fn oversized_line_is_bounded_drained_and_followed_by_ping() {
         BufReader::with_capacity(READ_CHUNK, input),
         writer,
         Options::default(),
+        None,
     )
     .unwrap();
     assert!(flushed.load(Ordering::Relaxed));
@@ -142,7 +146,13 @@ fn oversized_line_is_bounded_drained_and_followed_by_ping() {
         .take((stdio::MAX_STDIN_LINE_BYTES - ping.len()) as u64)
         .chain(&ping[..]);
     output.clear();
-    stdio::serve(BufReader::new(exact_limit), &mut output, Options::default()).unwrap();
+    stdio::serve(
+        BufReader::new(exact_limit),
+        &mut output,
+        Options::default(),
+        None,
+    )
+    .unwrap();
     assert_eq!(messages(&output)[0].get("result"), Some(&object([])));
 }
 
