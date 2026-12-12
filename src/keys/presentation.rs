@@ -5,6 +5,20 @@ use super::{
 };
 use crate::i18n::I18n;
 
+/// Commands that enter an editor need the same cue in menus and the shortcut sheet.
+/// Counted labels carry their own punctuation in the catalog.
+pub(crate) fn command_label(catalog: &I18n, key: &str) -> String {
+    let mut label = catalog.tr(key);
+    if matches!(
+        key,
+        "menu.row.rename" | "settings.menus.rename" | "keys.action.rename"
+    ) && !label.ends_with('…')
+    {
+        label.push('…');
+    }
+    label
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SheetRow {
     pub action: &'static str,
@@ -209,7 +223,7 @@ pub fn sheet(name: &str, frontend: Frontend, catalog: &I18n) -> Vec<SheetRow> {
             .map_or("", |group| group.id);
         result.push(SheetRow {
             action,
-            label: catalog.tr(label),
+            label: command_label(catalog, label),
             keys,
             context: row.context,
             group,

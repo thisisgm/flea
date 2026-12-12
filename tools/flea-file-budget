@@ -72,7 +72,6 @@ crates/flea-gui/src/g2/device_rail/unlock_tests.rs 594
 crates/flea-gui/src/g2/device_rail/view_quad_tests.rs 517
 crates/flea-gui/src/g2/model_preview/frame_tests.rs 512
 crates/flea-gui/src/g2/model_preview/tests.rs 410
-crates/flea-gui/src/g2/settings_pages/board_strings.rs 894
 crates/flea-gui/src/g2/settings_pages/tests.rs 459
 crates/flea-gui/src/g2/plugin_settings/page_tests.rs 596
 crates/flea-gui/src/g2/plugin_settings/view.rs 558
@@ -221,7 +220,6 @@ src/backend/searchindex.rs 401
 src/backend/trash.rs 425
 src/backend/trash_tests.rs 423
 src/ui_logic_context_menus/build.rs 515
-src/ui_logic_context_menus/build_tests.rs 828
 src/ui_logic_context_menus/fit_tests.rs 417
 src/ui_logic_context_menus/rows.rs 515
 src/ui_logic_context_menus/rows_tests.rs 1095

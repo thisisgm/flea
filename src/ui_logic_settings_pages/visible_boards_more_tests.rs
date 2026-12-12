@@ -59,7 +59,7 @@ pub(super) const BOARDS: &[super::Board] = &[
             "[on]",
             "Duplicate",
             "[on]",
-            "Rename",
+            "Rename…",
             "[on]",
             "Move to Trash",
             "[on]",

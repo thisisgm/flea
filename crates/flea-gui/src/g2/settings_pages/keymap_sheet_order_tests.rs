@@ -88,7 +88,7 @@ const CHANGE_TOP: &[&str] = &[
     "y / ctrl-c|Copy",
     "x / ctrl-x|Cut",
     "p / ctrl-v|Paste",
-    "r / f2|Rename",
+    "r / f2|Rename…",
     "dd / delete|Move to Trash",
     "shift-delete|Delete permanently",
     "z / ctrl-z|Undo",
