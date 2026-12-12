@@ -3,7 +3,9 @@ use std::ffi::OsStr;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
-const SYSTEM_HELPER_DIRS: [&str; 2] = ["/usr/lib/flea", "/usr/libexec/flea"];
+fn system_helper_dirs() -> [&'static Path; 2] {
+    [Path::new("/usr/lib/flea"), Path::new("/usr/libexec/flea")]
+}
 
 pub fn current_exe() -> Option<PathBuf> {
     std::env::current_exe().ok()?.canonicalize().ok()
@@ -18,7 +20,7 @@ pub fn install_lib_helper(name: &str) -> Option<PathBuf> {
 }
 
 pub fn helper_program_for(exe: Option<&Path>, manual: Option<&OsStr>, name: &str) -> PathBuf {
-    helper_program_with(exe, manual, name, SYSTEM_HELPER_DIRS.map(Path::new))
+    helper_program_with(exe, manual, name, system_helper_dirs())
 }
 
 fn helper_program_with(

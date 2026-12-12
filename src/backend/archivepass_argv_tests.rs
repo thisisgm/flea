@@ -23,13 +23,14 @@ fn a_password_extract_argv_carries_no_password_flag() {
 fn a_password_compress_argv_keeps_the_bare_prompt_flag() {
     let names = vec!["a.txt".to_string()];
     let got = compress_argv(
-        "7z",
+        "7zz",
         "7z",
         Path::new("/w/archive.7z"),
         Path::new("/src"),
         &names,
         false,
     );
+    assert_eq!(got[0], "7zz");
     assert!(
         got.iter().any(|a| a == "-p"),
         "a compress needs the bare prompt flag: {:?}",

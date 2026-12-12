@@ -10,7 +10,10 @@ fn packaged_helpers_use_the_system_library_directories() {
         helper_program_for(None, None, "flea-no-such-helper"),
         Path::new("/usr/lib/flea/flea-no-such-helper")
     );
-    assert_eq!(SYSTEM_HELPER_DIRS[1], "/usr/libexec/flea");
+    assert_eq!(
+        system_helper_dirs(),
+        [Path::new("/usr/lib/flea"), Path::new("/usr/libexec/flea")]
+    );
 }
 
 #[test]

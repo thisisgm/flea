@@ -19,7 +19,7 @@ mod csvrange;
 
 #[path = "codeargv.rs"]
 mod codeargv;
-use codeargv::{json_argv, text_argv};
+use codeargv::{colour_argv, json_argv};
 
 // Past this many bytes a file is too large to colour.
 const LARGE_BYTES: usize = 1_048_576;
@@ -319,11 +319,7 @@ fn colour(ask: &Ask, data: &[u8], (bat, range): (&str, &str), formatted: bool, t
         return None;
     }
     let json = formatted.then(|| json_argv(bat, range)).flatten();
-    let formatted = json.is_some();
-    let inner = json.unwrap_or_else(|| match &ask.source {
-        Source::File(path) => text_argv(bat, path, "", range),
-        Source::Text { name, lang, .. } => text_argv(bat, name, lang, range),
-    });
+    let (inner, formatted) = colour_argv(&ask.source, bat, range, json);
     let full = codeargv::jail_argv(&inner);
     let spawned = jail::spawn_jailed(&full, |cmd| {
         cmd.env_clear().env("PATH", std::env::var_os("PATH").unwrap_or_default());

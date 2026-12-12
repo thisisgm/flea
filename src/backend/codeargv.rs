@@ -1,4 +1,4 @@
-use super::sandbox;
+use super::{sandbox, Source};
 use flea::bytename::ExactText as _;
 
 const BAT_FLAGS: [&str; 7] = [
@@ -18,6 +18,22 @@ pub(super) fn jail_argv(inner: &[String]) -> Vec<String> {
     argv.splice(at..at, ["--setenv", "HOME", "/tmp"].map(str::to_owned));
     sandbox::add_status(&mut argv, inner.len());
     argv
+}
+
+pub(super) fn colour_argv(
+    source: &Source,
+    bat: &str,
+    range: &str,
+    json: Option<Vec<String>>,
+) -> (Vec<String>, bool) {
+    if let Some(argv) = json {
+        return (argv, true);
+    }
+    let (name, lang) = match source {
+        Source::File(path) => (path.as_str(), ""),
+        Source::Text { name, lang, .. } => (name.as_str(), lang.as_str()),
+    };
+    (text_argv(bat, name, lang, range), false)
 }
 
 pub(super) fn text_argv(bat: &str, name: &str, lang: &str, range: &str) -> Vec<String> {

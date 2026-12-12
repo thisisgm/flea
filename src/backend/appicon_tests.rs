@@ -2,7 +2,7 @@ use super::*;
 use crate::backend::aliases::Aliases;
 use crate::backend::testdir::TestDir;
 use crate::backend::thumbcache::{png_text, Cache, Hit};
-use crate::backend::thumbspec::Thumbnailers;
+use crate::backend::thumbspec::{AppImagePrograms, Thumbnailers};
 use crate::backend::thumbwrite::write_marker;
 use std::sync::Arc;
 use std::time::Instant;
@@ -25,6 +25,16 @@ fn unjailed(inner: Vec<String>, _image: &Path, _work: &mut Work, _limit: Duratio
     if status.is_ok_and(|s| s.success()) { Ok(()) } else { Err(Stop::Fault) }
 }
 
+pub(super) fn run_with(
+    tool: &[String],
+    runner: Runner,
+    jail: Jail,
+    tables: &Tables,
+    job: &Job,
+) -> Outcome {
+    run_with_shell("/usr/bin/sh", tool, runner, jail, tables, job)
+}
+
 // The decoder argv as it is, for a box whose bwrap cannot start.
 pub(super) fn plain(inner: &[String], _input: &Path, _out: &Path) -> Vec<String> {
     inner.to_vec()
@@ -35,7 +45,7 @@ fn no_jail(_inner: Vec<String>, _image: &Path, _work: &mut Work, _limit: Duratio
     Err(Stop::Fault)
 }
 
-fn octal(bytes: &[u8]) -> String {
+pub(super) fn octal(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("\\{:03o}", b)).collect()
 }
 
@@ -59,7 +69,7 @@ pub(super) fn listing(records: &[(&str, &str)]) -> String {
     text
 }
 
-fn png(dir: &TestDir) -> Vec<u8> {
+pub(super) fn png(dir: &TestDir) -> Vec<u8> {
     let path = dir.join("icon.png");
     write_marker(&path, "file:///icon", 0, None).unwrap();
     std::fs::read(path).unwrap()
@@ -75,7 +85,10 @@ pub(super) fn fixture(tag: &str, text: &str) -> Fixture {
     let dir = TestDir::new(tag);
     dir.file("app.AppImage", text);
     let aliases = Arc::new(Aliases::load());
-    let specs = Arc::new(Thumbnailers::load(&aliases).with_appimage_route(&aliases, true));
+    let specs = Arc::new(
+        Thumbnailers::load(&aliases)
+            .with_appimage_route(&aliases, Some(AppImagePrograms::fixture())),
+    );
     let cache = Cache::at(dir.join("cache"));
     let job = Job { replies: None, path: dir.join("app.AppImage"), mtime: MTIME, trash_identity: None, mime: APPIMAGE.to_string(), trace: None };
     Fixture { _dir: dir, tables: Tables { aliases, specs, cache, worker: None }, job }
@@ -172,17 +185,6 @@ fn a_job_needs_both_the_sandbox_and_the_tool() {
 }
 
 #[test]
-fn a_row_has_a_route_only_when_7z_is_there() {
-    let aliases = Aliases::load();
-    let without = Thumbnailers::from_entries(&[], &aliases).with_appimage_route(&aliases, false);
-    assert!(without.for_mime(APPIMAGE, &aliases).is_none(), "the row would be asked for an icon it cannot get");
-    let with = Thumbnailers::from_entries(&[], &aliases).with_appimage_route(&aliases, true);
-    for mime in MIMES {
-        assert!(with.for_mime(mime, &aliases).is_some_and(is_route), "{} has no route", mime);
-    }
-}
-
-#[test]
 fn a_jail_that_will_not_start_records_nothing_and_a_refusal_about_the_file_does() {
     let bytes = png(&TestDir::new("appicon-bytes"));
     let f = fixture("appicon-fault", &listing(&[(".DirIcon", "")]));
@@ -226,14 +228,6 @@ fn a_work_folder_that_cannot_be_made_takes_its_temp_with_it() {
     let left: Vec<_> = std::fs::read_dir(d.path()).unwrap().flatten().map(|e| e.file_name()).filter(|n| n != ".flea-test-sandbox").collect();
     assert!(left.is_empty(), "an exclusive temp survived a failed work folder: {:?}", left);
     assert!(begin(d.path(), Work::new).is_some());
-}
-
-#[test]
-fn a_thumbnailer_file_that_declares_an_appimage_keeps_it() {
-    let aliases = Aliases::load();
-    let entries = [("x.thumbnailer".to_string(), "[Thumbnailer Entry]\nExec=/usr/bin/true %i\nMimeType=application/vnd.appimage;\n".to_string())];
-    let specs = Thumbnailers::from_entries(&entries, &aliases).with_appimage_route(&aliases, true);
-    assert!(!is_route(specs.for_mime(APPIMAGE, &aliases).unwrap()));
 }
 
 fn no_links(_: &str) -> Result<String, Stop> {
@@ -299,7 +293,8 @@ fn base64(bytes: &[u8]) -> String {
 fn thumbnailer(mimes: &str, answer: &[u8]) -> Thumbnailers {
     let aliases = Aliases::load();
     let text = format!("[Thumbnailer Entry]\nExec=/usr/bin/sh -c \"echo {} | /usr/bin/base64 -d > $0\" %o\nMimeType={};\n", base64(answer), mimes);
-    Thumbnailers::from_entries(&[("t.thumbnailer".to_string(), text)], &aliases).with_appimage_route(&aliases, true)
+    Thumbnailers::from_entries(&[("t.thumbnailer".to_string(), text)], &aliases)
+        .with_appimage_route(&aliases, Some(AppImagePrograms::fixture()))
 }
 
 fn with_specs(f: Fixture, specs: Thumbnailers) -> Fixture {

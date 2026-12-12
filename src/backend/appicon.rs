@@ -16,7 +16,6 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-// exec[0] of the internal spec: never run, only read by is_route.
 const ROUTE: &str = "appimage-icon";
 pub(crate) const MIMES: [&str; 2] = ["application/vnd.appimage", "application/x-iso9660-appimage"];
 // The first path component the icon is named by, at the image root.
@@ -33,10 +32,6 @@ const DATA_ERROR: [&str; 4] = ["Data Error", "Headers Error", "Unexpected end of
 const WATCH_STEP: Duration = Duration::from_millis(50);
 const PNG_SIGNATURE: [u8; 8] = [0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a];
 const SVG_SCAN_BYTES: usize = 4096;
-
-pub(crate) fn available() -> bool {
-    sandbox::programs::seven_zip().is_some()
-}
 
 // Both names are canonicalised, because the mime database may answer either spelling of the type.
 pub(crate) fn is_appimage(mime: &str, aliases: &Aliases) -> bool {
@@ -60,22 +55,20 @@ pub(crate) enum Stop {
 }
 
 pub(crate) fn run(tables: &Tables, job: &Job) -> Outcome {
-    let Some(tool) = sandbox::programs::seven_zip() else {
+    run_from_table(tables, job, within)
+}
+
+fn run_from_table(tables: &Tables, job: &Job, runner: Runner) -> Outcome {
+    let Some(programs) = &tables.specs.appimage else {
         return Outcome::Failed;
     };
-    run_with(
-        &[tool.exact_text().into_owned()],
-        within,
-        jailed,
-        tables,
-        job,
-    )
+    let tool = std::slice::from_ref(&programs.seven_zip);
+    run_with_shell(&programs.shell, tool, runner, jailed, tables, job)
 }
 
 // Runs one tool argv with the image readable and the work folder writable, under the deadline.
 type Runner = fn(Vec<String>, &Path, &mut Work, Duration) -> Result<(), Stop>;
 
-// Wraps one decoder argv for the jail, status fd included.
 type Jail = fn(&[String], &Path, &Path) -> Vec<String>;
 
 fn jailed(inner: &[String], input: &Path, out: &Path) -> Vec<String> {
@@ -85,7 +78,14 @@ fn jailed(inner: &[String], input: &Path, out: &Path) -> Vec<String> {
 }
 
 // The tool is a prefix argv, the runner and the decoder's jail are parameters, so a test can stand a script in for 7z and run on a box whose bwrap cannot start.
-pub(crate) fn run_with(tool: &[String], runner: Runner, jail: Jail, tables: &Tables, job: &Job) -> Outcome {
+fn run_with_shell(
+    shell: &str,
+    tool: &[String],
+    runner: Runner,
+    jail: Jail,
+    tables: &Tables,
+    job: &Job,
+) -> Outcome {
     // corner: a missing package or an input that will not canonicalise is the machine's, so nothing is recorded; see AGENTS.md "Thumbnail sandbox".
     if !usable(tool, sandbox::available()) {
         return Outcome::Failed;
@@ -101,8 +101,12 @@ pub(crate) fn run_with(tool: &[String], runner: Runner, jail: Jail, tables: &Tab
     if std::fs::create_dir_all(&dir).is_err() {
         return Outcome::Failed;
     }
-    let Some((mut work, temp)) = begin(&dir, Work::new) else { return Outcome::Failed };
-    let ran = match icon(tool, runner, &image, &mut work, deadline).and_then(|member| make(tables, &member, &temp, left(deadline), jail)) {
+    let Some((mut work, temp)) = begin(&dir, Work::new) else {
+        return Outcome::Failed;
+    };
+    let ran = match icon(shell, tool, runner, &image, &mut work, deadline)
+        .and_then(|member| make(tables, &member, &temp, left(deadline), jail))
+    {
         Ok(ran) => ran,
         Err(Stop::TimedOut) => Ran::TimedOut,
         Err(Stop::Refused) => Ran::Failed,
@@ -179,10 +183,19 @@ fn is_svg(bytes: &[u8]) -> bool {
 }
 
 // The extracted member's path: list once, resolve the chain, extract that one member.
-fn icon(tool: &[String], runner: Runner, image: &Path, work: &mut Work, deadline: Instant) -> Result<PathBuf, Stop> {
+fn icon(
+    shell: &str,
+    tool: &[String],
+    runner: Runner,
+    image: &Path,
+    work: &mut Work,
+    deadline: Instant,
+) -> Result<PathBuf, Stop> {
     let list = work.dir.join("list.txt");
     // 7z lists on stdout and the jail discards it, so the shell redirects it into the work folder.
-    let mut inner: Vec<String> = ["/usr/bin/sh", "-c", r#"out=$1; shift; exec "$@" >"$out""#, "sh"].map(String::from).to_vec();
+    let mut inner = [shell, "-c", r#"out=$1; shift; exec "$@" >"$out""#, "sh"]
+        .map(String::from)
+        .to_vec();
     inner.push(list.exact_text().to_string());
     inner.extend_from_slice(tool);
     inner.extend(["l", "-slt", "--"].map(String::from));
@@ -377,8 +390,11 @@ pub(crate) fn resolve(listing: &str, read_link: &mut dyn FnMut(&str) -> Result<S
 }
 
 #[cfg(test)]
-#[path = "appicon_tests.rs"]
-mod tests;
-#[cfg(test)]
 #[path = "appicon_damage_tests.rs"]
 mod damage_tests;
+#[cfg(test)]
+#[path = "appicon_programs_tests.rs"]
+mod programs_tests;
+#[cfg(test)]
+#[path = "appicon_tests.rs"]
+mod tests;

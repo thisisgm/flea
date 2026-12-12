@@ -4,6 +4,17 @@ use std::io::Write;
 use std::process::Stdio;
 
 #[test]
+fn missing_json_argv_uses_text_with_no_formatted_line_count() {
+    let source = Source::File("minified.json".into());
+    let (argv, formatted) = colour_argv(&source, "/usr/bin/bat", "1:400", None);
+    assert_eq!(
+        argv,
+        text_argv("/usr/bin/bat", "minified.json", "", "1:400")
+    );
+    assert!(!formatted);
+}
+
+#[test]
 fn json_formatting_requires_all_four_visible_programs() {
     for missing in ["sh", "cat", "jq", "wc"] {
         assert!(
@@ -38,23 +49,11 @@ fn json_runs_with_programs_only_in_a_nix_profile() {
     })
     .unwrap();
     let mut full = jail_argv(&inner);
-    let mut mounts = vec![
-        "--tmpfs".to_owned(),
-        "/usr/bin".to_owned(),
-        "--setenv".to_owned(),
-        "PATH".to_owned(),
-        "/usr/bin".to_owned(),
-    ];
-    for (name, source) in ["sh", "cat", "jq", "wc", "bat"]
+    let programs: Vec<_> = ["sh", "cat", "jq", "wc", "bat"]
         .into_iter()
-        .zip(sources.into_iter().chain([bat]))
-    {
-        mounts.extend([
-            "--ro-bind".into(),
-            source.exact_text().into_owned(),
-            format!("{profile}/{name}"),
-        ]);
-    }
+        .zip(sources.iter().chain([&bat]).map(|path| path.as_path()))
+        .collect();
+    let mounts = sandbox::programs::profile_only_mounts(&programs);
     let at = full.len() - inner.len();
     full.splice(at..at, mounts);
     let mut jailed = jail::spawn_jailed(&full, |cmd| {

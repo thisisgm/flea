@@ -7,16 +7,16 @@ import sys
 
 
 def import_gi():
+    retried = os.environ.pop("FLEA_SYSTEM_PYTHON", None) == "1"
     try:
         return importlib.import_module("gi")
     except ImportError:
         system = "/usr/bin/python3"
-        guard = "FLEA_SYSTEM_PYTHON"
         in_venv = sys.prefix != sys.base_prefix
-        if (os.environ.get(guard) or not os.access(system, os.X_OK)
+        if (retried or not os.access(system, os.X_OK)
                 or (not in_venv and os.path.realpath(sys.executable) == os.path.realpath(system))):
             raise
-        os.environ[guard] = "1"
+        os.environ["FLEA_SYSTEM_PYTHON"] = "1"
         os.execv(system, [system, *sys.argv])
 
 

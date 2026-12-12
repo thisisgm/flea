@@ -50,11 +50,31 @@ fn visible_under<'a>(path: PathBuf, roots: impl IntoIterator<Item = &'a Path>) -
 }
 
 pub(crate) fn seven_zip() -> Option<PathBuf> {
-    first(
-        &std::env::var_os("PATH").unwrap_or_default(),
-        SEVEN_ZIP_NAMES,
-        visible,
-    )
+    seven_zip_for(&std::env::var_os("PATH").unwrap_or_default(), visible)
+}
+
+pub(crate) fn seven_zip_for(
+    path: &OsStr,
+    check: impl Fn(PathBuf) -> Option<PathBuf>,
+) -> Option<PathBuf> {
+    first(path, SEVEN_ZIP_NAMES, check)
+}
+
+#[cfg(test)]
+pub(crate) fn profile_only_mounts(programs: &[(&str, &Path)]) -> Vec<String> {
+    use flea::bytename::ExactText as _;
+
+    let mut mounts = ["--tmpfs", "/usr/bin", "--setenv", "PATH", "/usr/bin"]
+        .map(String::from)
+        .to_vec();
+    for (name, source) in programs {
+        mounts.extend([
+            "--ro-bind".into(),
+            source.exact_text().into_owned(),
+            format!("/run/current-system/sw/bin/{name}"),
+        ]);
+    }
+    mounts
 }
 
 #[cfg(test)]

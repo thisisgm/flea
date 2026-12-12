@@ -32,11 +32,13 @@ class HelperLookup(unittest.TestCase):
         ), patch.object(sys, "path", sys.path.copy()):
             root = Path(temp)
             (root / ".flea-test-sandbox").touch()
-            helpers = root / "prefix/lib/flea"
-            helpers.mkdir(parents=True)
-            for name in ("flea_helper.py", "flea_portal_request.py", *names):
-                shutil.copyfile(TOOLS / name, helpers / name)
-            lookup = [runpy.run_path(str(helpers / name))["flea_binary"] for name in names]
+            lookup = []
+            for layout in ("lib", "libexec"):
+                helpers = root / "prefix" / layout / "flea"
+                helpers.mkdir(parents=True)
+                for name in ("flea_helper.py", "flea_portal_request.py", *names):
+                    shutil.copyfile(TOOLS / name, helpers / name)
+                lookup.extend(runpy.run_path(str(helpers / name))["flea_binary"] for name in names)
             installed = root / "prefix/bin/flea"
             sibling = root / "unpacked/flea"
             searched = root / "search/flea"
@@ -50,9 +52,9 @@ class HelperLookup(unittest.TestCase):
                 for resolve in lookup + raw_lookup:
                     self.assertEqual(resolve(), "/chosen")
                 os.environ["FLEA_BIN"] = ""
-                self.assertEqual([resolve() for resolve in lookup + raw_lookup], ["/usr/bin/flea"] * 4)
+                self.assertEqual([resolve() for resolve in lookup + raw_lookup], ["/usr/bin/flea"] * 6)
                 search_result = executable(searched)
-                self.assertEqual([resolve() for resolve in lookup + raw_lookup], [search_result] * 4)
+                self.assertEqual([resolve() for resolve in lookup + raw_lookup], [search_result] * 6)
                 dev_result = executable(dev)
                 self.assertEqual([resolve() for resolve in raw_lookup], [dev_result] * 2)
                 path = executable(sibling, 0o600)
@@ -61,7 +63,7 @@ class HelperLookup(unittest.TestCase):
                 sibling.chmod(0o700)
                 self.assertEqual([resolve() for resolve in raw_lookup], [path] * 2)
                 installed_result = executable(installed)
-                self.assertEqual([resolve() for resolve in lookup], [installed_result] * 2)
+                self.assertEqual([resolve() for resolve in lookup], [installed_result] * 4)
 
     @unittest.skipUnless(os.access("/usr/bin/python3", os.X_OK), "requires a system Python")
     def test_helpers_retry_with_system_python_when_path_python_lacks_gi(self):
@@ -72,9 +74,13 @@ class HelperLookup(unittest.TestCase):
             python.write_text('#!/bin/sh\nexec "$FLEA_TEST_PYTHON" -I -B "$@"\n')
             # Only the system retry loads this stand-in for the distro's PyGObject.
             (root / "gi.py").write_text(
-                "import os, sys\n"
+                "import os, subprocess, sys\n"
                 "def require_version(*_):\n"
-                "    print(os.environ.get('FLEA_SYSTEM_PYTHON'), sys.executable, flush=True)\n"
+                "    assert 'FLEA_SYSTEM_PYTHON' not in os.environ\n"
+                "    print(sys.executable, flush=True)\n"
+                "    if sys.argv[0].endswith('flea-filemanager1'):\n"
+                "        child = os.path.join(os.path.dirname(sys.argv[0]), 'flea-udisks')\n"
+                "        subprocess.run([child], check=True)\n"
                 "    os._exit(0)\n"
             )
             subprocess.run(
@@ -96,7 +102,10 @@ class HelperLookup(unittest.TestCase):
                         capture_output=True, text=True, timeout=10,
                     )
                     self.assertEqual(run.returncode, 0, run.stderr)
-                    self.assertEqual(run.stdout.strip(), "1 /usr/bin/python3")
+                    expected = ["/usr/bin/python3"]
+                    if name == "flea-filemanager1":
+                        expected.append("/usr/bin/python3")
+                    self.assertEqual(run.stdout.splitlines(), expected)
             env["FLEA_SYSTEM_PYTHON"] = "1"
             guarded = subprocess.run(
                 [TOOLS / "flea-udisks"], env=env, capture_output=True, text=True, timeout=10,
