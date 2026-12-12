@@ -2,6 +2,7 @@
 pub(super) mod audio_ink_tests;
 mod ended_tests;
 mod fake;
+pub(crate) use fake::Root as TestRoot;
 mod feed_tests;
 mod frame_click_tests;
 mod lifecycle_tests;

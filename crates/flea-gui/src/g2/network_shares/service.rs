@@ -42,7 +42,7 @@ impl Service {
         Self {
             result: Default::default(),
             mounts: Mounts {
-                auth_binary: std::env::var("FLEA_GIO_AUTH").unwrap_or_default(),
+                auth_binary: std::env::var_os("FLEA_GIO_AUTH").unwrap_or_default(),
                 ..Mounts::default()
             },
             runner,
