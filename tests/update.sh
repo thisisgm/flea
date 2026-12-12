@@ -281,13 +281,18 @@ doc = json.load(sys.stdin)
 if doc["channel"] is None and doc["error"] == "could not read the update channel preference in ui.json":
     print("match")
 ' <<< "$out")"
-stub "$presenter" 'exit 91'
+printf '#!/bin/sh\nprintf "presenter\\n" >> %q\n' "$calls" > "$D/bin/$presenter"
+chmod +x "$D/bin/$presenter"
 stub pkexec 'exit 91'
 : > "$calls"
-"${cli_env[@]}" "${opr[@]}" "$BIN" --update 2>"$D/stderr"; rc=$?
+# The capture waits for EOF on fd 3, which survives the presenter's stdio redirection.
+rc=$(
+  "${cli_env[@]}" "${opr[@]}" "$BIN" --update 3>&1 >"$D/stdout" 2>"$D/stderr"
+  printf '%s' "$?"
+)
 check "corrupt state also blocks apply" "2" "$rc"
 check "apply identifies the failed preference read" "flea: could not read the update channel preference in ui.json" "$(cat "$D/stderr")"
-check "failed preference read starts no presenter or pkexec" "0|0" "$(called "$presenter")|$(called pkexec)"
+check "failed preference read starts no presenter or pkexec" "0|0" "$(grep -Fxc presenter "$calls")|$(called pkexec)"
 out=$("${cli_env[@]}" "$BIN" --update check --channel stable); rc=$?
 check "explicit checks still work with corrupt state" "unchecked unowned - -|3" "$out|$rc"
 mv "$D/saved-ui.json" "$state"

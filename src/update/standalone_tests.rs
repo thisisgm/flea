@@ -211,8 +211,16 @@ fn update_standalone_reaps_a_hung_launcher_after_oversized_output() {
     flea::executable_file::write(
         &bin.join("flea"),
         format!(
-            "#!/bin/sh\nprintf '%s\\n' \"$$\" > \"${{0%/*}}/../pid\"\n\
-             printf '%s' '{}'\nsleep 4 && : > \"${{0%/*}}/../finished\"\n",
+            r#"#!/bin/sh
+markers="${{0%/*}}/.."
+printf '%s\n' "$$" > "$markers/pid"
+trap '' PIPE
+printf '%s' '{}'
+printf wrote > "$markers/wrote"
+trap 'printf term > "$markers/term"; exit 143' TERM
+sleep 4
+printf done > "$markers/finished"
+"#,
             "x".repeat(SMOKE_OUTPUT_LIMIT as usize + 1)
         )
         .as_bytes(),
@@ -221,6 +229,14 @@ fn update_standalone_reaps_a_hung_launcher_after_oversized_output() {
     .unwrap();
     let error = smoke_with_timeout(root.path(), "0.4.4", "0.5s").unwrap_err();
     assert!(error.to_string().contains("expected version"), "{error}");
+    assert!(
+        root.join("wrote").exists(),
+        "launcher did not survive printf"
+    );
+    assert!(
+        root.join("term").exists(),
+        "timeout did not terminate launcher"
+    );
     let pid: u32 = fs::read_to_string(pid_file)
         .unwrap()
         .trim()
@@ -232,7 +248,7 @@ fn update_standalone_reaps_a_hung_launcher_after_oversized_output() {
     );
     assert!(
         !root.join("finished").exists(),
-        "launcher finished its sleep"
+        "launcher returned from sleep"
     );
 }
 

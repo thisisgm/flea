@@ -226,27 +226,34 @@ mod tests {
     use super::*;
     use crate::backend::testdir::TestDir;
 
+    const ABC_SHA256: &str = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+
     #[test]
     fn update_digest_verifies_the_same_regular_file_and_refuses_mismatches_and_links() {
         let root = TestDir::new("update-digest");
         let path = root.file("asset", "abc");
-        let hash = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
-        let mut verified = verify(&path, hash).unwrap();
+        let mut verified = verify(&path, ABC_SHA256).unwrap();
         let mut contents = String::new();
         verified.read_to_string(&mut contents).unwrap();
         assert_eq!(contents, "abc");
         assert!(verify(&path, &"0".repeat(64)).is_err());
         let link = root.join("link");
         std::os::unix::fs::symlink(&path, &link).unwrap();
-        assert!(verify(&link, hash).is_err());
+        assert!(verify(&link, ABC_SHA256).is_err());
     }
 
     #[test]
     fn update_fetch_distinguishes_curl_failure_empty_output_and_size_rejection() {
-        let request = |script| {
+        let request = |response, status| {
             receive(
                 Command::new("sh")
-                    .args(["-c", script])
+                    .args([
+                        "-c",
+                        "printf '%s' \"$1\"; exit \"$2\"",
+                        "sh",
+                        response,
+                        status,
+                    ])
                     .stdout(Stdio::piped()),
                 |pipe| {
                     let total = content_length(pipe)?;
@@ -254,14 +261,13 @@ mod tests {
                 },
             )
         };
-        assert_eq!(request("exit 7"), Err(FETCH_FAILED));
-        assert_eq!(request("exit 0"), Err(INVALID_HTTP));
+        assert_eq!(request("", "7"), Err(FETCH_FAILED));
+        assert_eq!(request("", "0"), Err(INVALID_HTTP));
+        let complete = "HTTP/1.1 200 OK\r\nContent-Length: 3\r\n\r\nabc";
+        assert_eq!(request(complete, "7"), Err(FETCH_FAILED));
+        assert_eq!(request(complete, "0").as_deref(), Ok(ABC_SHA256));
         assert_eq!(
-            request("printf 'HTTP/2 200\\r\\nContent-Length: 3\\r\\n\\r\\nabc'; exit 7"),
-            Err(FETCH_FAILED)
-        );
-        assert_eq!(
-            request("printf 'HTTP/2 200\\r\\nContent-Length: 4\\r\\n\\r\\nabcd'; exit 7"),
+            request("HTTP/2 200\r\nContent-Length: 4\r\n\r\nabcd", "7"),
             Err("the release asset is empty or exceeds its size limit")
         );
     }
