@@ -168,6 +168,7 @@ impl NetworkView {
 
     pub fn close(&mut self, cx: &mut Context<Self>) {
         self.selecting = None;
+        self.drawn.borrow_mut().bar = Default::default();
         let effects = self.model.close();
         if self.model.opened {
             return;

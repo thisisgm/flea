@@ -45,14 +45,30 @@ impl NetworkView {
         })
     }
 
+    pub(super) fn password_hint(&self, field: Rect) -> Rect {
+        Rect {
+            y: field.y + field.h + 12. * self.scale,
+            h: 18. * self.scale,
+            ..field
+        }
+    }
+
+    pub(super) fn scroll_limit(&self, height: f32) -> f32 {
+        (self.content_height() - height).max(0.)
+    }
+
     pub(super) fn fit_focus(&mut self) {
         if self.dimensions.1 <= 0. {
             return;
         }
         let s = self.scale;
         let height = self.body_height(self.dimensions.1);
-        let max = (self.content_height() - height).max(0.);
+        let max = self.scroll_limit(height);
         self.scroll = self.scroll.clamp(0., max);
+        let start = 61. * s;
+        let end = self
+            .pinned_status(height)
+            .map_or(height - 59. * s, |y| y - 3. * s);
         let (top, bottom) = match self.model.focus {
             Focus::Protocol(_) => (61. * s, 91. * s),
             Focus::Tls => (481. * s, 511. * s),
@@ -65,13 +81,18 @@ impl NetworkView {
                 let Some(rect) = self.field_rect(focus, self.dimensions.0) else {
                     return;
                 };
-                (rect.y - 19. * s, rect.y + rect.h)
+                let top = rect.y - 19. * s;
+                let mut bottom = rect.y + rect.h;
+                if focus == Focus::Password {
+                    let hint = self.password_hint(rect);
+                    // In a very short body the field takes precedence over its hint.
+                    if hint.y + hint.h - top <= end - start {
+                        bottom = hint.y + hint.h;
+                    }
+                }
+                (top, bottom)
             }
         };
-        let start = 61. * s;
-        let end = self
-            .pinned_status(height)
-            .map_or(height - 59. * s, |y| y - 3. * s);
         self.scroll = self
             .scroll
             .min(top - start)

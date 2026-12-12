@@ -69,6 +69,7 @@ pub struct Drawn {
     pub(super) offset: (f32, f32),
     pub card: Option<Rect>,
     pub body_height: f32,
+    pub(super) bar: crate::g2::quick_look_overlay::scroller::Scroll,
     pub(super) status_y: Option<f32>,
 }
 
@@ -265,12 +266,14 @@ impl Element for NetworkElement {
         let view = self.0.read(cx);
         let mut drawn = view.drawn.borrow_mut();
         if view.model.opened && (drawn.revision != view.revision || drawn.card.is_none()) {
+            let bar = drawn.bar;
             *drawn = Drawn::build(
                 view,
                 f32::from(bounds.size.width),
                 f32::from(bounds.size.height),
                 window,
             );
+            drawn.layout_bar(view, bar);
         }
         let offset = (f32::from(bounds.origin.x), f32::from(bounds.origin.y));
         drawn.origin.0 += offset.0 - drawn.offset.0;

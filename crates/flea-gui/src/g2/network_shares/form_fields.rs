@@ -52,7 +52,7 @@ impl Drawn {
             );
             self.caret(focus, rect, view);
         }
-        let (hint, y) = if d.form.protocol.credentials() {
+        let (hint, hint_rect) = if d.form.protocol.credentials() {
             let rect = view.field_rect(Focus::Password, width).unwrap();
             self.caption(&w.fields[6], rect, view, window);
             self.control(Focus::Password, rect, false, view);
@@ -82,23 +82,19 @@ impl Drawn {
                     ..rect
                 },
             ));
-            (&w.password_hint, rect.y + 42. * s)
+            (&w.password_hint, view.password_hint(rect))
         } else {
-            (&w.nfs_hint, 298. * s)
+            (
+                &w.nfs_hint,
+                Rect {
+                    x: 17. * s,
+                    y: 298. * s,
+                    w: (width - 34. * s).max(0.),
+                    h: 18. * s,
+                },
+            )
         };
-        self.label(
-            hint,
-            Rect {
-                x: 17. * s,
-                y,
-                w: (width - 34. * s).max(0.),
-                h: 18. * s,
-            },
-            p.muted,
-            12.,
-            false,
-            window,
-        );
+        self.label(hint, hint_rect, p.muted, 12., false, window);
         if d.form.protocol.tls_control() {
             let rect = Rect {
                 x: 17. * s,

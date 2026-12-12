@@ -48,8 +48,8 @@ impl Render for NetworkView {
                         cx.stop_propagation();
                         let height = this.body_height(this.dimensions.1);
                         let delta = event.delta.pixel_delta(px(37. * this.scale));
-                        this.scroll = (this.scroll - f32::from(delta.y))
-                            .clamp(0., (this.content_height() - height).max(0.));
+                        this.scroll =
+                            (this.scroll - f32::from(delta.y)).clamp(0., this.scroll_limit(height));
                         this.changed(cx);
                     }))
                     .on_mouse_down(
@@ -69,7 +69,7 @@ impl Render for NetworkView {
                         }),
                     )
                     .on_mouse_move(cx.listener(|this, event: &gpui::MouseMoveEvent, _, cx| {
-                        if this.text_drag(event.position, cx) {
+                        if this.text_drag(event.position, cx) || this.bar_move(event, cx) {
                             return;
                         }
                         let (x, y) = (f32::from(event.position.x), f32::from(event.position.y));
@@ -92,6 +92,9 @@ impl Render for NetworkView {
                         MouseButton::Left,
                         cx.listener(|this, event: &gpui::MouseDownEvent, _, cx| {
                             cx.stop_propagation();
+                            if this.bar_press(event.position, cx) {
+                                return;
+                            }
                             let (x, y) = (f32::from(event.position.x), f32::from(event.position.y));
                             let drawn = this.drawn.borrow();
                             let (x, y) = (x - drawn.origin.0, y - drawn.origin.1);
@@ -129,7 +132,9 @@ impl Render for NetworkView {
                     .on_mouse_up(
                         MouseButton::Left,
                         cx.listener(|this, event: &gpui::MouseUpEvent, _, cx| {
-                            if this.selecting.take().is_some() {
+                            if this.drawn.borrow_mut().bar.release()
+                                || this.selecting.take().is_some()
+                            {
                                 this.paint_changed(cx);
                                 return;
                             }
@@ -158,6 +163,7 @@ impl Render for NetworkView {
                         cx.listener(|this, _, _, cx| {
                             this.pressed = None;
                             this.selecting = None;
+                            this.drawn.borrow_mut().bar.release();
                             this.reveal_held(false, cx);
                         }),
                     )
