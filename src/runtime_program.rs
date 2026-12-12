@@ -1,6 +1,12 @@
 use std::ffi::{CString, OsStr};
 use std::path::{Path, PathBuf};
 
+const X_OK: std::ffi::c_int = 1;
+
+extern "C" {
+    fn access(path: *const std::ffi::c_char, mode: std::ffi::c_int) -> std::ffi::c_int;
+}
+
 pub fn find(name: &OsStr) -> Option<PathBuf> {
     find_in(name, std::env::var_os("PATH").as_deref())
 }
@@ -29,13 +35,18 @@ pub fn can_execute(path: &Path) -> bool {
         return false;
     };
     // SAFETY: path holds a valid NUL-terminated string for the duration of access.
-    (unsafe { libc::access(path.as_ptr(), libc::X_OK) }) == 0
+    unsafe { access(path.as_ptr(), X_OK) == 0 }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::backend::testdir::TestDir;
+
+    #[test]
+    fn x_ok_matches_linux_abi() {
+        assert_eq!(X_OK, libc::X_OK);
+    }
 
     #[test]
     fn path_search_skips_a_file_the_owner_cannot_execute() {
