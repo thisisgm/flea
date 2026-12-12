@@ -4,6 +4,30 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 static NEXT_CARD_ID: AtomicU64 = AtomicU64::new(1);
 
+impl super::Menu {
+    /// Point fitting flips a tall card upwards from the bottom of the row. In
+    /// that case keep its name visible beside the card or just below it.
+    pub(in crate::g2::context_menus) fn avoid_target(&mut self, target: Rect, inset: f32) {
+        let Some(card) = &mut self.card else { return };
+        let frame = &mut card.frame;
+        if frame.y >= target.y + target.h || frame.y + frame.h <= target.y {
+            return;
+        }
+        let right = target.x + target.w;
+        if right + frame.w <= self.work.x + self.work.w {
+            frame.x = right;
+        } else if target.x - frame.w >= self.work.x {
+            frame.x = target.x - frame.w;
+        } else if target.y - frame.h >= self.work.y + inset {
+            frame.y = target.y - frame.h;
+        } else {
+            // Neither side fits the whole name. Leave as much of its start as possible.
+            frame.x = self.work.x + self.work.w - frame.w;
+        }
+        self.at = (frame.x, frame.y);
+    }
+}
+
 pub struct Card {
     pub(in crate::g2::context_menus) access_id: u64,
     pub entries: Vec<Entry>,

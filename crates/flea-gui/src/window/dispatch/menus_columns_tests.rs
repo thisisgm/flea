@@ -1,4 +1,4 @@
-//! The keyboard menu in Columns opens over the active column's cursor row, as ColumnsArea.qml anchors it.
+//! The keyboard menu in Columns opens below the active column's cursor row.
 use crate::{columns::geometry::Slot, window::columns_tests::host};
 use gpui::VisualTestContext;
 
@@ -50,7 +50,7 @@ fn the_menu_key_in_columns_anchors_on_the_active_columns_cursor_row() {
     let row = crate::list::pane::ROW_HEIGHT;
     assert_eq!(
         at,
-        (active.0 + 14., active.1 + row + row / 2.),
-        "over d02 in the active column"
+        (active.0 + 14., active.1 + 2. * row),
+        "below d02 in the active column"
     );
 }

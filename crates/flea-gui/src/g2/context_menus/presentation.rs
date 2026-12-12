@@ -12,6 +12,7 @@ use std::{
 #[derive(Default)]
 pub struct Presentation {
     pub at: Option<(f32, f32)>,
+    pub(super) target: Option<Rect>,
     pub loading: bool,
     pub mark: Rc<Crawl>,
     since: Option<Instant>,
@@ -50,6 +51,7 @@ struct Frame {
 impl Presentation {
     pub fn cancel(&mut self) {
         self.at = None;
+        self.target = None;
         self.loading = false;
         self.since = None;
         self.timer = None;
@@ -173,6 +175,9 @@ impl Shell {
             &env,
             window,
         );
+        if let Some(target) = self.menu.presentation.target {
+            self.menu.menu.borrow_mut().avoid_target(target, env.inset);
+        }
         drop(list);
         self.menu.presentation.cancel();
         self.flyout_pending(window, cx);

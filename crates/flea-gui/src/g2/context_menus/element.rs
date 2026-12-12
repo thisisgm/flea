@@ -11,7 +11,7 @@ use gpui::{
 };
 use std::{cell::RefCell, rc::Rc};
 
-// The cursor and a lit flyout parent take the foreground at 8%, with no edge.
+// The cursor and a lit flyout parent share the wash. Only the active card adds an edge.
 const WASH: f32 = 0.08;
 const RULE: f32 = 0.4;
 const DIM: f32 = 0.55;

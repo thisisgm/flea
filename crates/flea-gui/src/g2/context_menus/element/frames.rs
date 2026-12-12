@@ -1,7 +1,7 @@
 //! A menu draws one frame per card, each under its own Reveal.qml opacity; a frame at opacity 0 draws nothing.
 use super::{paint_card, MenuElement, MenuInk};
 use crate::{g2::context_menus::menu::Menu, list::Palette, palette::Theme};
-use gpui::{div, prelude::*, App, Window};
+use gpui::{div, fill, point, prelude::*, px, size, App, Bounds, Window};
 use std::{cell::RefCell, rc::Rc};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -97,5 +97,25 @@ fn paint(
     };
     if let Some(card) = card {
         paint_card(card, lit, radius, ink, origin, window, cx);
+        // The parent keeps its wash while a flyout takes the keys. A closing
+        // flyout retains its own ink throughout the fade.
+        let active = part != Part::Card || menu.flyout.is_none();
+        if let Some(index) = card
+            .cursor
+            .filter(|&i| active && card.entries.get(i).is_some_and(|entry| entry.steppable()))
+        {
+            let metrics = card.built.metrics;
+            let view = card.frame.y + metrics.pad as f32;
+            let row = card.row_screen_top(index);
+            let top = row.max(view);
+            let bottom = (row + metrics.row as f32).min(view + card.view_h as f32);
+            if bottom > top {
+                let edge = Bounds::new(
+                    origin + point(px(card.frame.x + 1.), px(top)),
+                    size(px(metrics.of(2.)), px(bottom - top)),
+                );
+                window.paint_quad(fill(edge, ink.accent));
+            }
+        }
     }
 }
