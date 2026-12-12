@@ -157,11 +157,13 @@ class BinTarball(unittest.TestCase):
             self.archive_path(self.nightly, "second").read_bytes(),
         )
 
-    def test_nightly_accepts_a_short_commit_suffix(self):
-        version = f"{self.stable}-nightly.20261210.abcdef0"
-        self.build_fixture(version)
-        self.stage(version)
-        self.assertEqual(json.loads(self.staged_manifest(version))["version"], version)
+    def test_nightly_accepts_run_boundaries_and_short_commits(self):
+        for stamp in ("1", "999999", "1234567", "0123456", "ABCdef0"):
+            with self.subTest(stamp=stamp):
+                version = f"{self.stable}-nightly.20261210.{stamp}"
+                self.build_fixture(version)
+                self.stage(version)
+                self.assertEqual(json.loads(self.staged_manifest(version))["version"], version)
 
     def test_nightly_rejects_manifest_without_a_version(self):
         repo = self.repo_with_manifest(self.original.replace(self.version_line, b"", 1))
@@ -193,6 +195,8 @@ class BinTarball(unittest.TestCase):
             "", "../1.2.3", "1.2.3/../../escape", "1.2.3 nightly", "1.2.3.4",
             "1.2.3\n", "1.2.3-nightly.2026121.42", "1.2.3-nightly.20261210.abcdef",
             "1.2.3-nightly.20261210.", "1.2.3-nightly.20261210.42.1",
+            "1.2.3-nightly.20261210.0", "1.2.3-nightly.20261210.09",
+            "1.2.3-nightly.20261210.12345678",
         ):
             with self.subTest(version=version):
                 result = self.stage(version, check=False)
