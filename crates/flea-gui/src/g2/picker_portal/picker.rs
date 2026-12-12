@@ -71,6 +71,8 @@ pub struct Picker {
     pub(super) mark_request: u64,
     pub(super) review_request: u64,
     pub(super) save_request: u64,
+    // The last probe accepted its name, so Save keeps that look while the next one runs.
+    pub(super) save_accepted: bool,
     pub(super) probe: Option<(String, String)>,
     pub(super) review: Option<SaveReview>,
     pub(super) review_asked: bool,
@@ -142,6 +144,7 @@ impl Picker {
             mark_request: 0,
             review_request: 0,
             save_request: 0,
+            save_accepted: false,
             probe: None,
             review: None,
             review_asked: false,

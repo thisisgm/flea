@@ -165,6 +165,9 @@ impl Render for Picker {
             logic::replace_allowed(&self.accept_state())
         } else {
             self.can_accept()
+                || (self.save_accepted
+                    && self.save_request > 0
+                    && logic::valid_name(&self.listing.save_name))
         };
         self.drawn.render(Painted {
             cancel: self.labels.cancel.clone(),
