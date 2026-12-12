@@ -187,12 +187,13 @@ impl Element for StripElement {
         window: &mut Window,
         cx: &mut App,
     ) -> Palette {
-        let palette = Palette::inherited(
+        let mut palette = Palette::inherited(
             &window.text_style(),
             cx.try_global::<crate::palette::Theme>()
                 .copied()
                 .unwrap_or_default(),
         );
+        palette.metadata = crate::palette::small_label(palette.background, palette.metadata);
         let mut state = self.state.borrow_mut();
         let StripState {
             text,

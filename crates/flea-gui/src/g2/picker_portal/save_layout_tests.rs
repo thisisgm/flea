@@ -136,6 +136,17 @@ fn ey263_supplied_save_name_paints_in_a_full_width_field(cx: &mut TestAppContext
             quads.iter().filter(|q| q.bounds.size.height.0 <= 30. * scale).map(|q| (q.bounds.size, q.background.as_solid())).collect::<Vec<_>>()
         );
         assert!(
+            quads.iter().any(|edge| {
+                (edge.bounds.size.height.0 - scale).abs() < 1e-3
+                    && (edge.bounds.size.width.0 - selected_width * scale).abs() <= 1.
+                    && (edge.bounds.left().0 - f32::from(frame.left() + px(10.)) * scale).abs()
+                        <= 1.
+                    && edge.bounds.top().0 > f32::from(frame.center().y) * scale
+                    && edge.bounds.bottom().0 < f32::from(frame.bottom()) * scale
+            }),
+            "the range edge ends before the extension"
+        );
+        assert!(
             !quads.iter().any(|quad| {
                 quad.bounds.origin.x.0 >= f32::from(frame.left()) * scale
                     && quad.bounds.origin.x.0 <= f32::from(frame.right()) * scale

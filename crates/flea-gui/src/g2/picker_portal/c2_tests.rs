@@ -174,7 +174,7 @@ fn picker_c2_save_as_label_is_muted_tracked_and_24_px_after_new_folder(cx: &mut 
     );
     f.cx.simulate_resize(size(px(1100.), px(700.)));
     f.cx.run_until_parked();
-    let (palette, _) = palette(&mut f);
+    let (palette, theme) = palette(&mut f);
     INKED.with_borrow_mut(|inked| *inked = Some(Vec::new()));
     draw(&mut f);
     let inked = INKED.with_borrow_mut(|inked| inked.take().unwrap());
@@ -182,7 +182,13 @@ fn picker_c2_save_as_label_is_muted_tracked_and_24_px_after_new_folder(cx: &mut 
         .into_iter()
         .find(|(text, ..)| text.as_ref() == "SAVE AS")
         .expect("SAVE AS paints as a tracked caption");
-    assert!(same(ink, palette.muted), "the label draws in muted ink");
+    assert!(
+        same(
+            ink,
+            crate::palette::small_label(theme.surface, palette.muted)
+        ),
+        "the muted caption stays readable on the answer strip"
+    );
     assert_eq!(tracking, px(1.2), "the board's 1.2 px caption tracking");
     let new_folder =
         f.cx.debug_bounds("picker-new-folder")

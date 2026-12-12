@@ -357,7 +357,7 @@ impl Render for Filename {
                 size: px(size.caption),
                 line: size.px(LABEL_LINE),
                 tracking: px(self.tracking),
-                color: palette.muted,
+                color: crate::palette::small_label(theme.surface, palette.muted),
             }))
             .child(field)
     }
@@ -366,6 +366,9 @@ impl Render for Filename {
 impl EventEmitter<FieldKey> for Filename {}
 
 impl EntryHost for Filename {
+    fn on_surface(&self) -> bool {
+        !self.stacked
+    }
     fn entry(&self) -> &Entry {
         &self.entry
     }

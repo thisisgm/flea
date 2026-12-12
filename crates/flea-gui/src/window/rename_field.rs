@@ -3,7 +3,10 @@ use super::{
     place::{Place, Spot},
     Shell,
 };
-use crate::path::{field::Line, paint::paint_run};
+use crate::path::{
+    field::{text_clip, Line, Selection},
+    paint::paint_run,
+};
 use gpui::{
     fill, point, px, quad, relative, size, App, BorderStyle, Bounds, ContentMask, CursorStyle,
     Element, ElementId, ElementInputHandler, Entity, GlobalElementId, GlyphRun, Hitbox,
@@ -157,16 +160,8 @@ impl Element for FieldElement {
                 line.set_text_direction(&edit.entry.text);
                 line.revision = edit.entry.revision;
             }
-            // The caret stays inside the frame: the line slides under it the way a text input scrolls.
-            let room = (frame.size.width - inset * 2.).max(px(0.));
             let caret = line.entry_caret(&edit.entry, edit.entry.cursor());
-            if caret - line.scroll > room {
-                line.scroll = caret - room;
-            } else if caret < line.scroll {
-                line.scroll = caret;
-            }
-            let width = line.run.as_ref().map_or(px(0.), |run| run.line().width);
-            line.scroll = line.scroll.min((width - room).max(px(0.))).max(px(0.));
+            line.reveal(caret, frame.size.width - inset * 2.);
             // RenameField.qml: the refusal sits one gap under the field, at its caption line's height.
             let error = (!edit.error.is_empty()).then(|| {
                 if edit
@@ -252,9 +247,9 @@ impl Element for FieldElement {
             let line = &shaped.line;
             let origin = shaped.origin();
             let band = Bounds::new(
-                point(frame.origin.x + px(1.), frame.origin.y + px(1.)),
+                point(frame.origin.x + shaped.inset, frame.origin.y + px(1.)),
                 size(
-                    (frame.size.width - px(2.)).max(px(0.)),
+                    (frame.size.width - shaped.inset * 2.).max(px(0.)),
                     (frame.size.height - px(2.)).max(px(0.)),
                 ),
             );
@@ -265,18 +260,27 @@ impl Element for FieldElement {
             let boundary = origin + line.x_for(stem);
             // A file name keeps its order in a mirrored window: line, washes and caret move as one.
             window.with_unmirrored(frame, |window| {
+                let band = text_clip(band, line.scroll, ink.foreground, window);
                 window.with_content_mask(Some(ContentMask { bounds: band }), |window| {
                     let washed = entry.washed();
+                    let mut text_ink = ink.foreground;
+                    let mut extension = ink.muted;
                     if let Some(selected) = &washed {
                         let (from, to) = line.entry_span(entry, selected);
                         let (from, to) = (origin + from, origin + to);
-                        window.paint_quad(fill(
+                        let mark =
+                            Selection::new(ink.background, ink.wash(SELECTION), ink.foreground);
+                        mark.paint(
                             Bounds::new(
                                 point(from, band.origin.y),
                                 size(to - from, band.size.height),
                             ),
-                            ink.wash(SELECTION),
-                        ));
+                            window,
+                        );
+                        text_ink = mark.ink;
+                        if to > boundary {
+                            extension = mark.ink;
+                        }
                     }
                     if let Some(run) = &line.run {
                         let layout = run.line();
@@ -289,8 +293,8 @@ impl Element for FieldElement {
                             Bounds::from_corners(point(from, band.top()), point(to, band.bottom()))
                         };
                         for (part, color) in [
-                            (ends(band.left(), boundary.max(band.left())), ink.foreground),
-                            (ends(boundary.min(band.right()), band.right()), ink.muted),
+                            (ends(band.left(), boundary.max(band.left())), text_ink),
+                            (ends(boundary.min(band.right()), band.right()), extension),
                         ] {
                             window.with_content_mask(
                                 Some(ContentMask { bounds: part }),

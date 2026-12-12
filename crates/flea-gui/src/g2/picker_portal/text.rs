@@ -1,6 +1,9 @@
 //! The chooser's existing filename and query slots share one shaped input leaf.
 use crate::list::{Palette, Typeface};
-use crate::path::{entry::Entry, field::Line};
+use crate::path::{
+    entry::Entry,
+    field::{text_clip, Line, Selection},
+};
 use gpui::{
     fill, point, px, relative, size, AnyElement, App, Bounds, ContentMask, Context, DispatchPhase,
     Element, ElementId, ElementInputHandler, Entity, EntityInputHandler, FocusHandle,
@@ -36,6 +39,9 @@ impl Drawn {
 }
 
 pub(super) trait EntryHost: EntityInputHandler + Sized + 'static {
+    fn on_surface(&self) -> bool {
+        false
+    }
     fn entry(&self) -> &Entry;
     fn entry_mut(&mut self) -> &mut Entry;
     fn drawn(&self) -> &RefCell<Drawn>;
@@ -216,18 +222,11 @@ impl<T: EntryHost> Element for Input<T> {
             drawn.pixels = self.face.body;
             drawn.generation = entry.generation;
             drawn.line.revision = entry.revision;
-            drawn.line.right_to_left = crate::path::entry::right_to_left(&entry.text);
+            drawn.line.set_text_direction(&entry.text);
         }
         let line = &mut drawn.line;
         let caret = line.entry_caret(entry, entry.cursor());
-        let room = (slot.size.width - px(3.)).max(px(0.));
-        if caret - line.scroll > room {
-            line.scroll = caret - room;
-        } else if caret < line.scroll {
-            line.scroll = caret;
-        }
-        let width = line.run.as_ref().map_or(px(0.), |run| run.line().width);
-        line.scroll = line.scroll.min((width - room).max(px(0.))).max(px(0.));
+        line.reveal(caret, slot.size.width);
         Palette::inherited(
             &window.text_style(),
             cx.try_global::<crate::palette::Theme>()
@@ -261,16 +260,28 @@ impl<T: EntryHost> Element for Input<T> {
         let top = bounds.top() + (bounds.size.height - px(band)) / 2.;
         // An editable line keeps its text, selection and caret together in a mirrored window.
         window.with_unmirrored(bounds, |window| {
-            window.with_content_mask(Some(ContentMask { bounds }), |window| {
-                if filter {
-                    window.paint_quad(fill(bounds, palette.background));
-                }
+            if filter {
+                window.paint_quad(fill(bounds, palette.background));
+            }
+            let clip = text_clip(bounds, line.scroll, palette.foreground, window);
+            window.with_content_mask(Some(ContentMask { bounds: clip }), |window| {
+                let mut text_ink = palette.foreground;
                 if active && !entry.selected.is_empty() {
                     let (from, to) = line.entry_span(entry, &entry.selected);
-                    window.paint_quad(fill(
+                    let ground = if host.on_surface() {
+                        cx.try_global::<crate::palette::Theme>()
+                            .copied()
+                            .unwrap_or_default()
+                            .surface
+                    } else {
+                        palette.background
+                    };
+                    let mark = Selection::new(ground, palette.accent.opacity(WASH), text_ink);
+                    mark.paint(
                         Bounds::new(point(origin + from, top), size(to - from, px(band))),
-                        palette.accent.opacity(WASH),
-                    ));
+                        window,
+                    );
+                    text_ink = mark.ink;
                 }
                 if let Some(run) = &line.run {
                     crate::path::paint::paint_run(
@@ -278,7 +289,7 @@ impl<T: EntryHost> Element for Input<T> {
                         origin,
                         bounds.top(),
                         bounds.size.height,
-                        palette.foreground,
+                        text_ink,
                         window,
                     );
                 }
