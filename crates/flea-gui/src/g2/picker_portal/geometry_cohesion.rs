@@ -105,7 +105,11 @@ impl Live<'_> {
                 "keys.action.viewGrid",
                 self.picker.toolbar_enabled(3),
             ),
-            ("picker-new-folder", "picker.browser.new_folder", true),
+            (
+                "picker-new-folder",
+                "picker.browser.new_folder",
+                self.picker.can_new_folder(),
+            ),
         ] {
             if let Some(bounds) = self.picker.chrome.probe.bounds(id) {
                 controls.extend(self.observed(

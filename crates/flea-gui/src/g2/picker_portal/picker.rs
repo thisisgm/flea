@@ -304,6 +304,7 @@ impl Picker {
         self.review_request = 0;
         self.accept_marks = false;
         self.review = None;
+        self.close_filter_menu();
         self.save_error = self
             .locale
             .catalog

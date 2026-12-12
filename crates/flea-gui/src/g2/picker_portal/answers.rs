@@ -36,7 +36,10 @@ impl Picker {
             .gap(size.px(GAP))
             .text_size(px(size.body));
         if flea::ui_logic_picker_portal::saving(&self.req) {
-            let focused = self.chrome.new_folder.is_focused(window);
+            let enabled = self.can_new_folder();
+            let focused = enabled && self.chrome.new_folder.is_focused(window);
+            let hover_wash = palette.foreground.opacity(HOVER);
+            let press_wash = palette.foreground.opacity(GREY_CURSOR);
             row = row.child(
                 self.chrome
                     .probe
@@ -56,11 +59,22 @@ impl Picker {
                     } else {
                         crate::presentation::frames::Frames::from_palette(palette, 0.).ink
                     })
-                    .child(self.locale.catalog.tr("picker.browser.new_folder"))
+                    .text_color(if enabled {
+                        palette.foreground
+                    } else {
+                        palette.muted
+                    })
+                    .when(!enabled, |button| button.opacity(REFUSED))
                     .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                    .on_click(
-                        cx.listener(|picker, _, window, cx| picker.open_new_folder(window, cx)),
-                    ),
+                    .when(enabled, |button| {
+                        button
+                            .hover(move |view| view.bg(hover_wash))
+                            .active(move |view| view.bg(press_wash))
+                            .on_click(cx.listener(|picker, _, window, cx| {
+                                picker.open_new_folder(window, cx)
+                            }))
+                    })
+                    .child(self.locale.catalog.tr("picker.browser.new_folder")),
             );
             row = row.child(div().flex_none().w(size.px(SPACER)));
         }

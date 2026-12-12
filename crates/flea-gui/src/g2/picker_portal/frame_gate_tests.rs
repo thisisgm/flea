@@ -148,3 +148,60 @@ fn filter_stays_pressed_until_dismissal_and_disabled_controls_stay_inert(cx: &mu
     }
     assert!(f.read(|picker| picker.chrome.menu_view.is_none()));
 }
+
+#[gpui::test]
+fn backend_failure_closes_open_filter_and_new_folder_paints_enabled_washes(
+    cx: &mut TestAppContext,
+) {
+    use gpui::{point, Modifiers, MouseButton};
+    let mut f = fixture(
+        cx,
+        r#"{"mode":"save","folder":"/d/sub","name":"notes.txt","filters":[{"label":"Text","globs":["*.txt"]}]}"#,
+        None,
+    );
+    super::pointer_tests::seed(&mut f);
+
+    let id = "picker-new-folder";
+    let rest = wash(&mut f, id);
+    let at = f.cx.debug_bounds(id).unwrap().center();
+    f.cx.simulate_mouse_move(at, None, Modifiers::none());
+    let hover = wash(&mut f, id);
+    f.cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::none());
+    let press = wash(&mut f, id);
+    assert!(
+        rest < hover && hover < press,
+        "{id}: {rest}, {hover}, {press}"
+    );
+    let outside = point(px(1.), px(1.));
+    f.cx.simulate_mouse_move(outside, Some(MouseButton::Left), Modifiers::none());
+    f.cx.simulate_mouse_up(outside, MouseButton::Left, Modifiers::none());
+    assert_eq!(wash(&mut f, id), rest);
+
+    let filter = f.cx.debug_bounds("picker-filter").unwrap().center();
+    f.cx.simulate_mouse_move(filter, None, Modifiers::none());
+    f.cx.simulate_mouse_down(filter, MouseButton::Left, Modifiers::none());
+    f.cx.simulate_mouse_up(filter, MouseButton::Left, Modifiers::none());
+    assert!(f.read(|picker| picker.chrome.menu_view.is_some()));
+
+    let before_chip = f.read(|picker| picker.listing.chip);
+    f.update(|picker, cx| picker.backend_failed(cx));
+    assert!(f.read(|picker| picker.chrome.menu_view.is_none() && picker.chrome.menu.is_none()));
+    f.update(|picker, cx| picker.choose_filter(0, cx));
+    assert_eq!(f.read(|picker| picker.listing.chip), before_chip);
+
+    let stops = f
+        .picker
+        .read_with(f.cx, |picker, cx| picker.focus_stops(cx));
+    let filter_focus = f.read(|picker| picker.chrome.filter.clone());
+    let folder_focus = f.read(|picker| picker.chrome.new_folder.clone());
+    assert!(!stops.contains(&filter_focus));
+    assert!(!stops.contains(&folder_focus));
+
+    let disabled_rest = wash(&mut f, id);
+    f.cx.simulate_mouse_move(at, None, Modifiers::none());
+    assert_eq!(wash(&mut f, id), disabled_rest);
+    f.cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::none());
+    assert_eq!(wash(&mut f, id), disabled_rest);
+    f.cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
+    assert!(f.read(|picker| picker.chrome.folder.is_none()));
+}

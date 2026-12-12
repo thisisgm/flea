@@ -53,21 +53,27 @@ fn op4_pointer_hover_on_a_clipped_format_row_leaves_the_body_scroll_alone(cx: &m
     vcx.simulate_mouse_move(at, None, Modifiers::none());
     vcx.run_until_parked();
     let after = view.read_with(vcx, |v, _| v.body_scroll.handle.offset());
-    let (focus, cursor) = view.read_with(vcx, |v, _| {
+    let (focus, cursor, hovered) = view.read_with(vcx, |v, _| {
         (
             v.model.focus,
             match &v.model.card {
                 Some(Card::Convert(c)) => c.cursor,
                 _ => usize::MAX,
             },
+            v.hovered,
         )
     });
     let moved = vcx.debug_bounds(ROWS[index]).unwrap();
     eprintln!(
-        "pointer hover probe: body={body:?} row{index} before={row:?} after={moved:?} pointer={at:?} offset {before:?} -> {after:?} focus={focus:?} cursor={cursor}"
+        "pointer hover probe: body={body:?} row{index} before={row:?} after={moved:?} pointer={at:?} offset {before:?} -> {after:?} focus={focus:?} cursor={cursor} hovered={hovered:?}"
     );
     assert_eq!(focus, Some(Focus::Formats));
-    assert_eq!(cursor, index, "hover did not move the cursor to the row");
+    assert_eq!(cursor, 0, "hover must leave the format keyboard cursor");
+    assert_eq!(
+        hovered,
+        Some(super::controls::Control::Choice(Focus::Formats, index)),
+        "hover tracks the clipped row for paint"
+    );
     assert_eq!(
         before, after,
         "pointer hover alone scrolled the clamped body; the frozen ConvertDialog reveals only after a format choice or a Tab step"
@@ -232,7 +238,7 @@ fn op4_pointer_a_plain_click_on_a_scrolled_preview_never_reorders(cx: &mut TestA
     );
 }
 
-// The format list under a resting pointer: off, its cursor and focus stay where the keys left them; on, the row takes both.
+// Hovering a format row paints its hover wash without stealing keyboard focus or format cursor.
 #[gpui::test]
 fn highlight_hover_governs_the_convert_format_list(cx: &mut TestAppContext) {
     let (view, vcx) = cx.add_window_view(|window, cx| {
@@ -252,6 +258,8 @@ fn highlight_hover_governs_the_convert_format_list(cx: &mut TestAppContext) {
             window,
             cx
         ));
+        view.model.focus = Some(Focus::Cancel);
+        cx.notify();
     });
     vcx.run_until_parked();
     let state = |vcx: &mut gpui::VisualTestContext| {
@@ -278,18 +286,21 @@ fn highlight_hover_governs_the_convert_format_list(cx: &mut TestAppContext) {
             Modifiers::none(),
         );
         vcx.run_until_parked();
-        if on {
-            assert_eq!(
-                state(vcx),
-                (Some(Focus::Formats), index),
-                "on, the pointer's row takes the cursor"
-            );
-        } else {
-            assert_eq!(
-                state(vcx),
-                before,
-                "off, a resting pointer moves neither cursor nor focus"
-            );
-        }
+        assert_eq!(
+            state(vcx),
+            before,
+            "hover leaves the keyboard focus and format cursor on their current target"
+        );
+        assert_eq!(
+            view.read_with(vcx, |v, _| v.hovered),
+            Some(super::controls::Control::Choice(Focus::Formats, index)),
+            "pointer hover tracks the hovered row for paint without stealing focus"
+        );
     }
+    vcx.simulate_keystrokes("enter");
+    vcx.run_until_parked();
+    assert!(
+        view.read_with(vcx, |v, _| v.model.card.is_none()),
+        "Enter still cancels after hovering a format row"
+    );
 }

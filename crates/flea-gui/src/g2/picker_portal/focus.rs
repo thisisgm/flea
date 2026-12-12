@@ -21,7 +21,7 @@ impl Picker {
         .map(|(id, _)| id);
     }
 
-    fn focus_stops(&self, cx: &gpui::App) -> Vec<FocusHandle> {
+    pub(super) fn focus_stops(&self, cx: &gpui::App) -> Vec<FocusHandle> {
         if self.accept_state().submitting() || self.folder_busy() {
             return vec![self.chrome.cancel.clone()];
         }
@@ -37,12 +37,14 @@ impl Picker {
         }
         stops.push(self.focus.clone());
         if flea::ui_logic_picker_portal::saving(&self.req) {
-            stops.push(self.chrome.new_folder.clone());
+            if self.can_new_folder() {
+                stops.push(self.chrome.new_folder.clone());
+            }
             if let Some(filename) = &self.browse.filename {
                 stops.push(filename.read(cx).focus.clone());
             }
         }
-        if !self.req.filters.is_empty() {
+        if self.filter_enabled() {
             stops.push(self.chrome.filter.clone());
         }
         stops.push(self.chrome.cancel.clone());

@@ -201,6 +201,9 @@ fn convert(
                     },
                 ))
                 .child(view.catalog.tr(&format!("dialogs.output.choice.{format}")));
+            let hovered = view.model.editable()
+                && view.hovered == Some(Control::Choice(Focus::Formats, i))
+                && crate::list::hover_wash::HoverWash::on(cx);
             if (focused && s.cursor == i) || (!focused && selected) {
                 row = row.bg(if focused {
                     p.accent.opacity(0.18)
@@ -218,22 +221,9 @@ fn convert(
                             .bg(p.accent_frame),
                     );
                 }
+            } else if hovered {
+                row = row.bg(p.foreground.opacity(0.08));
             }
-            let row = row.on_mouse_move(cx.listener(
-                move |view, event: &gpui::MouseMoveEvent, _, cx| {
-                    if view.model.editable()
-                        && view.pointer_position != Some(event.position)
-                        && crate::list::hover_wash::HoverWash::on(cx)
-                    {
-                        view.pointer_position = Some(event.position);
-                        if let Some(Card::Convert(c)) = &mut view.model.card {
-                            c.cursor = i;
-                        }
-                        view.model.focus = Some(Focus::Formats);
-                        cx.notify();
-                    }
-                },
-            ));
             formats = formats.child(c::wire(
                 view,
                 Control::Choice(Focus::Formats, i),
