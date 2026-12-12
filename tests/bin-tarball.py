@@ -141,6 +141,16 @@ class BinTarball(unittest.TestCase):
         self.assertEqual(self.staged_manifest(self.stable), self.original)
         self.assert_staged_metainfo(self.stable)
 
+    def test_helpers_ship_with_their_python_modules(self):
+        self.build_fixture(self.stable)
+        self.stage(self.stable)
+        root = f"flea-{self.stable}-linux-{ARCH}/tools"
+        modules = ("flea_helper.py", "flea_portal_request.py",
+                   "flea_udisks_properties.py", "flea_udisks_volume.py")
+        with tarfile.open(self.archive_path(self.stable)) as archive:
+            for name in modules:
+                self.assertEqual(archive.getmember(f"{root}/{name}").mode, 0o644)
+
     def test_nightly_stamps_only_the_staged_manifest_and_is_reproducible(self):
         self.build_fixture(self.nightly)
         self.stage(self.nightly)

@@ -10,6 +10,27 @@ fn one(body: &str) -> Thumbnailers {
 }
 
 #[test]
+fn appimage_route_requires_a_visible_shell_even_with_seven_zip() {
+    let bin = std::path::Path::new("/run/current-system/sw/bin");
+    let seven_zip = bin.join("7z");
+    let shell = bin.join("sh");
+    let discover = |shell_visible| {
+        AppImagePrograms::discover(bin.as_os_str(), |path| {
+            (path == seven_zip || (shell_visible && path == shell)).then_some(path)
+        })
+    };
+    assert!(discover(true).is_some());
+    let programs = discover(false);
+    assert!(programs.is_none());
+
+    let aliases = al();
+    let table = Thumbnailers::from_entries(&[], &aliases).with_appimage_route(&aliases, programs);
+    for mime in appicon::MIMES {
+        assert!(table.for_mime(mime, &aliases).is_none(), "{mime}");
+    }
+}
+
+#[test]
 fn a_declared_type_finds_its_spec() {
     let a = al();
     let t = one("[Thumbnailer Entry]\nTryExec=/bin/sh\nExec=/bin/sh -i %i -o %o -s %s\nMimeType=video/mp4;video/webm;\n");

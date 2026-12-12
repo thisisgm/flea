@@ -256,7 +256,7 @@ fn seven_failure(root: &TestDir, archive: &Path) -> String {
     let staged = work.dir.join("out");
     std::fs::create_dir(&staged).unwrap();
     let command = Command {
-        inner: crate::backend::archive::seven_extract_argv(archive, &staged),
+        inner: crate::backend::archive::seven_extract_argv("7z", archive, &staged),
         archive,
         secret: None,
         seven: true,
@@ -316,4 +316,31 @@ fn bfx264_a_jail_refusal_still_names_its_cause_under_seven() {
     let root = TestDir::new("extract-seven-jail");
     let message = seven_failure(&root, &root.join("missing.7z"));
     assert!(message.starts_with("bwrap: "), "{message}");
+}
+
+#[test]
+fn absolute_seven_zip_aliases_get_the_progress_flags() {
+    if crate::backend::sandboxprobe::skipped() {
+        return;
+    }
+    let root = TestDir::new("extract-seven-progress");
+    for name in ["7z", "7zz"] {
+        // The archive bind makes the fixture executable visible inside the production jail.
+        let tool = root.script(name, "#!/bin/sh\nprintf 'ERROR: %s\\n' \"$*\"\nexit 2\n");
+        let mut work = Work::new(root.path(), "ext").unwrap();
+        let command = Command {
+            inner: vec![tool.to_str().unwrap().into(), "x".into()],
+            archive: &tool,
+            secret: None,
+            seven: true,
+        };
+        let progress = Progress::new(Index::default(), false);
+        let (failure, _) =
+            run(command, &mut work, &AtomicBool::new(false), progress, None).unwrap();
+        assert_eq!(
+            failure.unwrap().message,
+            "ERROR: -bb1 -bso2 -bse1 x",
+            "{name}"
+        );
+    }
 }

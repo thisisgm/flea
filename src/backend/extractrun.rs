@@ -52,11 +52,9 @@ pub(crate) fn run(
     let stage = work.dir.join("out");
     let mut inner = inner;
     // A piped -bso stream is buffered, so 7z's member log moves to unbuffered stderr and its errors to stdout.
-    let seven_stderr = seven && inner.first().is_some_and(|tool| tool == "7z");
-    if inner
-        .first()
-        .is_some_and(|tool| tool == "7z" || tool == "bsdtar")
-    {
+    let tool = inner.first().and_then(|tool| Path::new(tool).file_name());
+    let seven_stderr = seven && tool.is_some_and(|name| name == "7z" || name == "7zz");
+    if seven_stderr || tool.is_some_and(|name| name == "bsdtar") {
         inner.insert(1, if seven { "-bb1" } else { "-v" }.into());
         if seven_stderr {
             inner.insert(2, "-bso2".into());

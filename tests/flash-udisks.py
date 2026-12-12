@@ -3,8 +3,11 @@
 import importlib.machinery
 import importlib.util
 import os
+import shutil
 import socket
+import subprocess
 import sys
+import tempfile
 import types
 sys.dont_write_bytecode = True
 
@@ -28,6 +31,22 @@ loader = importlib.machinery.SourceFileLoader("flea_udisks", sys.argv[1] if len(
 spec = importlib.util.spec_from_loader("flea_udisks", loader)
 helper = importlib.util.module_from_spec(spec)
 loader.exec_module(helper)
+
+if sys.argv[2:] == ["--lone-helper"]:
+    with tempfile.TemporaryDirectory() as tmp:
+        root = os.path.join(tmp, "root")
+        os.makedirs(root)
+        open(os.path.join(root, ".flea-test-sandbox"), "w").close()
+        backing = os.path.join(root, "backing.img")
+        open(backing, "w").close()
+        sysfs = os.path.join(tmp, "sys")
+        os.makedirs(os.path.join(sysfs, "block", "loop3", "loop"))
+        with open(os.path.join(sysfs, "block", "loop3", "loop", "backing_file"), "w") as out:
+            out.write(backing + "\n")
+        assert helper.treat_as_system("loop3", None, root, sysfs) is True
+        helper.blocks = lambda: []
+        assert helper.main(["flea-udisks", "drives", "--loop-root", root, "loop3"]) == 2
+    sys.exit(0)
 
 failures = []
 
@@ -107,7 +126,6 @@ check("open flags carry no O_DIRECTORY", helper.OPEN_FLAGS & os.O_DIRECTORY, 0)
 check("open flags carry no O_SYNC", helper.OPEN_FLAGS & os.O_SYNC, 0)
 
 # A loop device is a bench drive only with its backing file strictly inside a marked root; --loop-root may lead the arguments.
-import tempfile
 with tempfile.TemporaryDirectory() as tmp:
     root = os.path.join(tmp, "root")
     os.makedirs(root)
@@ -205,28 +223,25 @@ with contextlib.redirect_stdout(answer):
 check("eject unmounts the cleartext, locks, then powers off", (answer.getvalue().strip(), calls),
       ('{"ok":true}', [("/dm1", "Unmount"), ("/sda1", "Lock"), ("/drive", "PowerOff")]))
 
-# C-r2 F25: the helper as packaging installs it, alone in its directory, carries no bench seam at all.
-import shutil
+# Load the installed helper in isolation so it must import the modules beside it.
 with tempfile.TemporaryDirectory() as tmp:
     lone_dir = os.path.join(tmp, "lib")
     os.makedirs(lone_dir)
+    open(os.path.join(tmp, ".flea-test-sandbox"), "w").close()
     lone_path = os.path.join(lone_dir, "flea-udisks")
     shutil.copy(loader.path, lone_path)
-    lone_loader = importlib.machinery.SourceFileLoader("flea_udisks_lone", lone_path)
-    lone = importlib.util.module_from_spec(importlib.util.spec_from_loader("flea_udisks_lone", lone_loader))
-    lone_loader.exec_module(lone)
-    root = os.path.join(tmp, "root")
-    os.makedirs(root)
-    open(os.path.join(root, ".flea-test-sandbox"), "w").close()
-    backing = os.path.join(root, "backing.img")
-    open(backing, "w").close()
-    sysfs = os.path.join(tmp, "sys")
-    os.makedirs(os.path.join(sysfs, "block", "loop3", "loop"))
-    with open(os.path.join(sysfs, "block", "loop3", "loop", "backing_file"), "w") as out:
-        out.write(backing + "\n")
-    check("an installed helper keeps the daemon's system verdict for a marked loop", lone.treat_as_system("loop3", None, root, sysfs), True)
-    lone.blocks = lambda: []
-    check("an installed helper refuses --loop-root", lone.main(["flea-udisks", "drives", "--loop-root", root, "loop3"]), 2)
+    command = [sys.executable, "-I", "-B", __file__, lone_path, "--lone-helper"]
+    modules = ("flea_helper", "flea_udisks_properties", "flea_udisks_volume")
+    for module in modules:
+        missing = subprocess.run(command, capture_output=True, text=True, timeout=10)
+        check(f"an installed helper requires {module}",
+              (missing.returncode != 0, f"No module named '{module}'" in missing.stderr),
+              (True, True))
+        name = module + ".py"
+        shutil.copy(os.path.join(os.path.dirname(loader.path), name), lone_dir)
+    installed = subprocess.run(command, capture_output=True, text=True, timeout=10)
+    check("an installed helper keeps the system verdict and refuses --loop-root",
+          (installed.returncode, "--loop-root needs the bench seam" in installed.stderr), (0, True))
 
 # OpenDevice flags travel as i: udisks looks up flags with g_variant_lookup "i", so a u misses and the open silently drops O_EXCL and O_DIRECT.
 seen = {}

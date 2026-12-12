@@ -1,6 +1,9 @@
 use crate::backend::aliases::Aliases;
 use crate::backend::appicon;
+use crate::backend::sandbox::programs;
+use flea::bytename::ExactText as _;
 use std::collections::HashMap;
+use std::ffi::OsStr;
 use std::path::PathBuf;
 
 // exec is the tokenised Exec line with its placeholders still in place, which argv substitutes.
@@ -10,8 +13,39 @@ pub struct Spec {
 
 pub struct Thumbnailers {
     by_mime: HashMap<String, Spec>,
+    pub(crate) appimage: Option<AppImagePrograms>,
     // Computed once when the table is built; a fail marker names the table that made it by this; see AGENTS.md "Thumbnail cache".
     fingerprint: String,
+}
+
+pub(crate) struct AppImagePrograms {
+    pub(crate) shell: String,
+    pub(crate) seven_zip: String,
+}
+
+impl AppImagePrograms {
+    // Try PATH first for systems such as NixOS that lack /usr/bin/sh.
+    pub(crate) fn discover(
+        path: &OsStr,
+        visible: impl Fn(PathBuf) -> Option<PathBuf>,
+    ) -> Option<Self> {
+        let seven_zip = programs::seven_zip_for(path, &visible)?;
+        let shell = programs::candidates(path, "sh")
+            .find_map(&visible)
+            .or_else(|| visible(PathBuf::from("/usr/bin/sh")))?;
+        Some(Self {
+            shell: shell.exact_text().into_owned(),
+            seven_zip: seven_zip.exact_text().into_owned(),
+        })
+    }
+
+    #[cfg(test)]
+    pub(crate) fn fixture() -> Self {
+        Self {
+            shell: "/usr/bin/sh".into(),
+            seven_zip: "/usr/bin/true".into(),
+        }
+    }
 }
 
 // The freedesktop default when XDG_DATA_DIRS is unset, which it is over a non-interactive ssh here.
@@ -43,13 +77,19 @@ impl Thumbnailers {
             // Sorting one directory at a time, rather than the whole list, keeps the search path's own precedence intact.
             entries.append(&mut sorted_by_path(in_dir));
         }
-        Thumbnailers::from_entries(&entries, aliases)
-            .with_appimage_route(aliases, appicon::available())
+        let path = std::env::var_os("PATH").unwrap_or_default();
+        let appimage = AppImagePrograms::discover(&path, programs::visible);
+        Thumbnailers::from_entries(&entries, aliases).with_appimage_route(aliases, appimage)
     }
 
-    // An internal spec so rows.rs sets t for an AppImage; a thumbnailer file that declares the type keeps it, and without 7z there is no route.
-    pub(crate) fn with_appimage_route(mut self, aliases: &Aliases, tool: bool) -> Thumbnailers {
-        if tool {
+    // An internal spec so rows.rs sets t for an AppImage; an explicitly declared thumbnailer keeps precedence.
+    pub(crate) fn with_appimage_route(
+        mut self,
+        aliases: &Aliases,
+        programs: Option<AppImagePrograms>,
+    ) -> Thumbnailers {
+        self.appimage = programs;
+        if self.appimage.is_some() {
             for mime in appicon::MIMES {
                 self.by_mime
                     .entry(aliases.canonical(mime).to_string())
@@ -92,6 +132,7 @@ impl Thumbnailers {
         let fingerprint = fingerprint_of(&by_mime);
         Thumbnailers {
             by_mime,
+            appimage: None,
             fingerprint,
         }
     }
@@ -263,11 +304,6 @@ fn resolve_in(program: &str, path: &str) -> Option<String> {
                 .is_ok_and(|m| m.is_file() && m.permissions().mode() & ANY_EXECUTE_BIT != 0)
         })
         .map(|c| c.to_string_lossy().to_string())
-}
-
-// The AppImage route asks only whether a tool runs, under the same search-path rule as every thumbnailer.
-pub(crate) fn is_runnable(program: &str) -> bool {
-    resolve(program).is_some()
 }
 
 #[cfg(test)]
