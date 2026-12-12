@@ -141,6 +141,12 @@ impl Render for Picker {
         let size = Size::of(window, cx);
         self.place_focus(window, cx);
         self.submission_focus(window, cx);
+        if self.chrome.folder.is_none()
+            && ((!self.filter_enabled() && self.chrome.filter.is_focused(window))
+                || (!self.can_new_folder() && self.chrome.new_folder.is_focused(window)))
+        {
+            window.focus(&self.chrome.cancel, cx);
+        }
         self.read_control_focus(window);
         self.chrome.probe.clear();
         let focused = self.focus.is_focused(window) || self.find.owner.typing();
@@ -159,12 +165,6 @@ impl Render for Picker {
         self.browse
             .listing
             .update(cx, |listing, _| listing.set_selection_fill(palette.marked));
-        if self.chrome.folder.is_none()
-            && ((!self.filter_enabled() && self.chrome.filter.is_focused(window))
-                || (!self.can_new_folder() && self.chrome.new_folder.is_focused(window)))
-        {
-            window.focus(&self.chrome.cancel, cx);
-        }
         let reviewing = self.accept_state().collision_review();
         let available = if reviewing {
             logic::replace_allowed(&self.accept_state())

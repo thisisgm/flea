@@ -97,7 +97,11 @@ impl Live<'_> {
                 "picker.browser.filter",
                 self.picker.filter_enabled(),
             ),
-            ("picker-new-folder", "picker.browser.new_folder", true),
+            (
+                "picker-new-folder",
+                "picker.browser.new_folder",
+                self.picker.can_new_folder(),
+            ),
         ] {
             if let Some(bounds) = self.picker.chrome.probe.bounds(id) {
                 controls.push(control(

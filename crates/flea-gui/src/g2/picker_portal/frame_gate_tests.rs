@@ -200,6 +200,10 @@ fn backend_failure_closes_open_filter_and_new_folder_paints_enabled_washes(
         cancel_focused(&mut f),
         "disabling the focused filter moves keyboard focus to Cancel"
     );
+    assert_eq!(
+        f.read(|picker| picker.chrome.focused),
+        Some("picker-cancel")
+    );
     f.update(|picker, cx| picker.choose_filter(0, cx));
     assert_eq!(f.read(|picker| picker.listing.chip), before_chip);
 
