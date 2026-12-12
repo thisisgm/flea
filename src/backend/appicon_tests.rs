@@ -6,6 +6,8 @@ use crate::backend::thumbspec::{AppImagePrograms, Thumbnailers};
 use crate::backend::thumbwrite::write_marker;
 use std::sync::Arc;
 use std::time::Instant;
+#[path = "appicon_damage_tests.rs"]
+mod damage_tests;
 #[path = "appicon_fixtures.rs"]
 mod fixtures;
 

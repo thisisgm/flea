@@ -24,6 +24,7 @@ pub(crate) struct AppImagePrograms {
 }
 
 impl AppImagePrograms {
+    // Try PATH first for systems such as NixOS that lack /usr/bin/sh.
     pub(crate) fn discover(
         path: &OsStr,
         visible: impl Fn(PathBuf) -> Option<PathBuf>,

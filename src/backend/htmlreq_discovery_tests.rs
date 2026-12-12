@@ -169,7 +169,7 @@ fn an_unwinding_discovery_releases_the_slot_and_retry_reservation() {
     drop(worker);
     let (retry, _) = job("html-probe-panic", 3, missing);
     assert!(matches!(
-        cache.lookup(retry, Instant::now() + Duration::from_secs(30)),
+        cache.lookup(retry, Instant::now() + htmlqml::RETRY_AFTER),
         Lookup::Probe(_)
     ));
 }

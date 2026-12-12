@@ -16,6 +16,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
+// exec[0] of the internal spec: never run, only read by is_route.
 const ROUTE: &str = "appimage-icon";
 pub(crate) const MIMES: [&str; 2] = ["application/vnd.appimage", "application/x-iso9660-appimage"];
 // The first path component the icon is named by, at the image root.
@@ -389,9 +390,6 @@ pub(crate) fn resolve(listing: &str, read_link: &mut dyn FnMut(&str) -> Result<S
     Err(Stop::Refused)
 }
 
-#[cfg(test)]
-#[path = "appicon_damage_tests.rs"]
-mod damage_tests;
 #[cfg(test)]
 #[path = "appicon_programs_tests.rs"]
 mod programs_tests;

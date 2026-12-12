@@ -21,7 +21,7 @@ fn expired_discovery_coalesces_slots_until_the_one_probe_finishes() {
     let (result, pending) = first_probe.run(|| start, || None);
     assert!(result.is_none());
     pending.fail();
-    let now = start + Duration::from_secs(30);
+    let now = start + htmlqml::RETRY_AFTER;
     let timeout = Duration::from_secs(5);
     let qml = Path::new("/usr/bin/qml6");
 

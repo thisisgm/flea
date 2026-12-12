@@ -1,7 +1,5 @@
 // A damaged image is the file's fault when 7z says so, so it is recorded as failed, the marker a later view finds.
-use super::tests::{failed_and_recorded, fixture, listing, plain, run_with};
 use super::*;
-use crate::backend::testdir::TestDir;
 
 #[test]
 fn only_7z_calling_the_data_damaged_is_the_files_fault() {

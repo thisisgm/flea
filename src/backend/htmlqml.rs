@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 
 const QT6_LOCATIONS: &[&str] = &["/usr/lib/qt6/bin/qml", "/usr/lib64/qt6/bin/qml"];
 const PROBE_LIMIT: Duration = Duration::from_secs(2);
-const RETRY_AFTER: Duration = Duration::from_secs(30);
+pub(super) const RETRY_AFTER: Duration = Duration::from_secs(30);
 const VERSION_BYTES: u64 = 256;
 
 #[derive(Default)]
