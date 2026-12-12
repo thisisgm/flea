@@ -54,8 +54,8 @@ impl TrackElement {
                 let cursor = active && focus.cursor == Some(*index);
                 let lifted = (!cursor && lifted_row(view, held, *index))
                     || focus.dropping(view.slot, *index);
-                let contrast_edge =
-                    theme.high_contrast && (cursor || focus.marked(view.slot, *index));
+                let selected = focus.marked(view.slot, *index);
+                let contrast_edge = theme.high_contrast && (cursor || selected);
                 let stroke = (focus.edge(view.slot, *index) || contrast_edge)
                     .then(|| (row_box(top, EDGE, at), palette.edge()));
                 if let Some(plate) = focus.plate(&palette, view.slot, *index, lifted) {

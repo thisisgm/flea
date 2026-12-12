@@ -233,7 +233,7 @@ impl Element for FieldElement {
             && shell.rename.bulk.is_none()
             && shell.menu.text.is_none()
             && focus.is_focused(window);
-        window.with_content_mask(Some(ContentMask { bounds }), |window| {
+        window.with_content_mask(Some(ContentMask { bounds: clip }), |window| {
             // The small field follows half of the compositor's corner radius.
             window.paint_quad(quad(
                 frame,
