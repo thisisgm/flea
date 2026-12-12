@@ -74,6 +74,20 @@ fn settings_about_check_automatically_is_ticked_when_unset() {
 type Drawn = (Vec<Row>, update::Status);
 
 fn probed(owner: &str, answer: &str, cx: &mut gpui::TestAppContext) -> (Drawn, Drawn) {
+    let status = update::Status {
+        kind: "opr".to_owned(),
+        ..update::idle()
+    };
+    probed_with_update(owner, answer, false, status, cx)
+}
+
+fn probed_with_update(
+    owner: &str,
+    answer: &str,
+    standalone: bool,
+    status: update::Status,
+    cx: &mut gpui::TestAppContext,
+) -> (Drawn, Drawn) {
     let (backend, _requests) = crate::backend::Backend::test_channel();
     let (entity, cx) = cx.add_window_view(|window, cx| {
         let mut shell = crate::state::tests::shell_with(backend, cx);
@@ -88,10 +102,7 @@ fn probed(owner: &str, answer: &str, cx: &mut gpui::TestAppContext) -> (Drawn, D
         shell
     });
     entity.update(cx, |shell, cx| {
-        shell.settings.update = update::Status {
-            kind: "opr".to_owned(),
-            ..update::idle()
-        };
+        shell.settings.update = status;
         shell.sync_settings_update(cx);
         let panel = shell.settings.panel.clone().unwrap();
         panel.update(cx, |view, _| {
@@ -108,9 +119,26 @@ fn probed(owner: &str, answer: &str, cx: &mut gpui::TestAppContext) -> (Drawn, D
             )
         };
         let before = read(shell, cx);
-        shell.settings_owner(owner, &about::package_facts(answer), cx);
+        shell.settings_owner(owner, &about::package_facts(answer), standalone, cx);
         (before, read(shell, cx))
     })
+}
+
+#[gpui::test]
+fn settings_about_reopening_preserves_standalone_update_actions(cx: &mut gpui::TestAppContext) {
+    let checked = update::answered(&update::idle(), "available standalone 0.4.3 0.4.4", 1);
+    for (standalone, status, action) in [
+        (true, update::idle(), "check"),
+        (true, checked.clone(), "launch"),
+        (false, checked, "launch"),
+    ] {
+        let (before, (rows, after)) = probed_with_update("", "", standalone, status, cx);
+        assert_eq!(after, before.1);
+        assert_eq!(update::on_activate(&after), action);
+        let flea = row(&rows, "settings.about.update_flea");
+        assert_eq!(flea.kind, Kind::Action);
+        assert!(!flea.inert);
+    }
 }
 
 #[gpui::test]

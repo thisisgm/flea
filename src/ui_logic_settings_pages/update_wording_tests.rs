@@ -51,3 +51,39 @@ fn wording_opr_checks_keep_their_update_state() {
         assert!(!is_fact(&status));
     }
 }
+
+#[test]
+fn wording_nightly_offers_keep_the_full_version_in_about_and_the_menu() {
+    for (line, expected) in [
+        (
+            "switch opr 0.4.4-1 0.4.4-nightly.20261210.142",
+            "0.4.4-nightly.20261210.142",
+        ),
+        (
+            "available standalone 0.4.4-nightly.20261210.142 0.4.4-nightly.20261210.143",
+            "0.4.4-nightly.20261210.143",
+        ),
+    ] {
+        let status = answered(&idle(), line, 1);
+        assert_eq!(say(&value(&status)), format!("{expected} available"));
+        assert_eq!(menu_version(&status), expected);
+    }
+    let status = answered(
+        &idle(),
+        "current standalone 0.4.4-nightly.20261210.abcdef0 -",
+        1,
+    );
+    assert_eq!(
+        say(&value(&status)),
+        "Up to date · 0.4.4-nightly.20261210.abcdef0"
+    );
+    let status = answered(
+        &idle(),
+        "current pacman_nightly 0.4.4nightly.20261210.abcdef0-1 -",
+        1,
+    );
+    assert_eq!(
+        say(&value(&status)),
+        "Up to date · 0.4.4nightly.20261210.abcdef0"
+    );
+}

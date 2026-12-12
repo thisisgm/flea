@@ -1,29 +1,50 @@
 use std::cmp::Ordering;
 
+const COMMIT_HEX_DIGITS: usize = 7;
+
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
-enum Track {
-    Nightly(u32, u64),
-    Stable,
+enum NightlyBuild {
+    Commit(u32),
+    Run(u64),
+}
+
+impl NightlyBuild {
+    // Sample input: "142" for a run or "abcdef0" for a commit.
+    fn parse(text: &str) -> Option<Self> {
+        if let Some(run) = number(text) {
+            return Some(Self::Run(run));
+        }
+        if text.len() != COMMIT_HEX_DIGITS || !text.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+            return None;
+        }
+        u32::from_str_radix(text, 16).ok().map(Self::Commit)
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
-pub(super) struct Version {
+enum Track {
+    Nightly(u32, NightlyBuild),
+    Stable,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Version {
     base: [u64; 3],
     track: Track,
     revision: Option<u64>,
 }
 
 impl Version {
-    // Sample input: "0.4.4" or "0.4.4-nightly.20261210.142".
-    pub(super) fn release(text: &str) -> Option<Self> {
+    // Sample input: "0.4.4" or "0.4.4-nightly.20261210.abcdef0".
+    pub fn release(text: &str) -> Option<Self> {
         match text.split_once("-nightly.") {
             Some((base, stamp)) => Self::new(base, Some(stamp), None),
             None => Self::new(text, None, None),
         }
     }
 
-    // Sample input: "0.4.4-1" or "0.4.4nightly.20261210.142-2".
-    pub(super) fn package(text: &str) -> Option<Self> {
+    // Sample input: "0.4.4-1" or "0.4.4nightly.20261210.abcdef0-2".
+    pub fn package(text: &str) -> Option<Self> {
         let (version, revision) = text.rsplit_once('-')?;
         let revision = Some(number(revision)?);
         match version.split_once("nightly.") {
@@ -55,7 +76,7 @@ impl Version {
                 if !valid_date(year, month, day) {
                     return None;
                 }
-                Track::Nightly(date, number(run)?)
+                Track::Nightly(date, NightlyBuild::parse(run)?)
             }
         };
         Some(Self {
@@ -65,16 +86,36 @@ impl Version {
         })
     }
 
-    pub(super) fn is_nightly(self) -> bool {
+    pub fn is_nightly(self) -> bool {
         matches!(self.track, Track::Nightly(..))
     }
 
-    pub(super) fn release_order(self, other: Self) -> Ordering {
-        (self.base, self.track).cmp(&(other.base, other.track))
+    pub fn is_update_for(self, installed: Self) -> bool {
+        // On the same date, numbered runs supersede commit stamps. Between two
+        // distinct commits that day, the feed selects the offer.
+        if self.base == installed.base
+            && matches!(
+                (self.track, installed.track),
+                (
+                    Track::Nightly(date, NightlyBuild::Commit(commit)),
+                    Track::Nightly(old_date, NightlyBuild::Commit(old_commit)),
+                ) if date == old_date && commit != old_commit
+            )
+        {
+            return true;
+        }
+        match (self.base, self.track).cmp(&(installed.base, installed.track)) {
+            Ordering::Greater => true,
+            Ordering::Equal => self
+                .revision
+                .zip(installed.revision)
+                .is_some_and(|(offer, have)| offer > have),
+            Ordering::Less => false,
+        }
     }
 }
 
-pub(super) fn valid_date(year: u32, month: u32, day: u32) -> bool {
+pub fn valid_date(year: u32, month: u32, day: u32) -> bool {
     let leap = year.is_multiple_of(4) && (!year.is_multiple_of(100) || year.is_multiple_of(400));
     let last_day = match month {
         1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
@@ -111,16 +152,36 @@ mod tests {
         for pair in releases.windows(2) {
             let first = Version::release(pair[0]).unwrap();
             let second = Version::release(pair[1]).unwrap();
-            assert_eq!(first.release_order(second), Ordering::Less);
-            assert_eq!(second.release_order(first), Ordering::Greater);
+            assert!(second.is_update_for(first));
+            assert!(!first.is_update_for(second));
         }
         let first = Version::package("0.4.4nightly.20261210.10-2").unwrap();
-        assert!(first < Version::package("0.4.4nightly.20261210.10-10").unwrap());
-        assert!(first < Version::package("0.4.4-1").unwrap());
-        assert_eq!(
-            first.release_order(Version::release(releases[2]).unwrap()),
-            Ordering::Equal
-        );
+        assert!(Version::package("0.4.4nightly.20261210.10-10")
+            .unwrap()
+            .is_update_for(first));
+        assert!(Version::package("0.4.4-1").unwrap().is_update_for(first));
+        assert!(!first.is_update_for(Version::release(releases[2]).unwrap()));
+    }
+
+    #[test]
+    fn update_nightly_compares_commit_stamps_by_date_and_identity() {
+        let commit = |stamp| Version::release(&format!("0.4.4-nightly.{stamp}")).unwrap();
+        let installed = commit("20261210.abcdef0");
+        for (stamp, available) in [
+            ("20261209.ffffff0", false),
+            ("20261210.ABCDEF0", false),
+            ("20261210.0111111", true),
+            ("20261210.fffffff", true),
+            ("20261210.142", true),
+            ("20261211.0000000", true),
+        ] {
+            assert_eq!(commit(stamp).is_update_for(installed), available, "{stamp}");
+        }
+        assert!(!installed.is_update_for(commit("20261210.1234567")));
+        let package = |version| Version::package(version).unwrap();
+        let installed = package("0.4.4nightly.20261210.abcdef0-2");
+        assert!(package("0.4.4nightly.20261210.ABCDEF0-3").is_update_for(installed));
+        assert!(!package("0.4.4nightly.20261210.ABCDEF0-1").is_update_for(installed));
     }
 
     #[test]
@@ -137,7 +198,9 @@ mod tests {
             "0.4.4-nightly.20261200.42",
             "0.4.4-nightly.21000229.42",
             "0.4.4-nightly.20261210.09",
-            "0.4.4-nightly.20261210.abcdef0",
+            "0.4.4-nightly.20261210.abcdef",
+            "0.4.4-nightly.20261210.abcdef00",
+            "0.4.4-nightly.20261210.abcdefg",
             "0.4.4-nightly.20261210.42/asset",
             "0.4.4-nightly.20261210.42;ls",
             "0.4.4-nightly.20261210.42\n",

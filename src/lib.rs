@@ -29,6 +29,9 @@ pub mod ui_logic_preview_core;
 pub mod uischema;
 pub mod uistate;
 pub mod uistore;
+#[doc(hidden)]
+#[path = "update/local.rs"]
+pub mod update_local;
 // The library's state store checks only the ui shape; the binary reads every other document.
 #[allow(dead_code)]
 mod persistdoc;

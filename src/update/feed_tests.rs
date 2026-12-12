@@ -172,3 +172,34 @@ fn update_nightly_package_checks_order_releases_before_revisions() {
         assert_eq!(result.latest.as_deref(), Some(version.as_str()));
     }
 }
+
+#[test]
+fn update_hash_named_nightlies_can_be_offered_to_both_managed_install_kinds() {
+    use super::super::{from_release, Kind, State};
+
+    const OFFER: &str = "0.4.4-nightly.20261210.abcdef0";
+    let package = format!("flea-nightly-0.4.4nightly.20261210.abcdef0-2-{ARCH}.pkg.tar.zst");
+    let input = fixture().replace(VERSION, OFFER);
+    for (kind, installed, release) in [
+        (
+            Kind::Standalone,
+            "0.4.4-nightly.20261210.fffffff",
+            tarball(input.as_bytes()).unwrap(),
+        ),
+        (
+            Kind::PacmanNightly,
+            "0.4.4nightly.20261210.abcdef0-1",
+            declared_package(OFFER, &package),
+        ),
+    ] {
+        let result = from_release(
+            kind,
+            Some(installed.into()),
+            Channel::Nightly,
+            false,
+            release,
+        );
+        assert_eq!(result.state, State::Available);
+        assert_eq!(result.latest.as_deref(), Some(OFFER));
+    }
+}

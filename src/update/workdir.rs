@@ -12,9 +12,11 @@ const MARKER: &str = ".flea-update-work";
 const RESERVATION_ATTEMPTS: usize = 32;
 static NEXT: AtomicUsize = AtomicUsize::new(0);
 
-pub(super) fn owned_dir(path: &Path, forbidden_mode: u32) -> io::Result<()> {
+pub fn owned_dir(path: &Path, forbidden_mode: u32) -> io::Result<()> {
     let info = path.symlink_metadata()?;
-    if !info.is_dir() || info.uid() != unsafe { geteuid() } || info.mode() & forbidden_mode != 0 {
+    // SAFETY: geteuid takes no arguments and returns the process's effective user ID.
+    let uid = unsafe { geteuid() };
+    if !info.is_dir() || info.uid() != uid || info.mode() & forbidden_mode != 0 {
         return Err(io::Error::other("unsafe update directory"));
     }
     Ok(())
@@ -22,6 +24,7 @@ pub(super) fn owned_dir(path: &Path, forbidden_mode: u32) -> io::Result<()> {
 
 // Pacman opens the verified path after authorization, so another user must not be able to rename an ancestor.
 pub(super) fn trusted_ancestry(path: &Path) -> io::Result<()> {
+    // SAFETY: geteuid takes no arguments and returns the process's effective user ID.
     let uid = unsafe { geteuid() };
     for ancestor in path.ancestors() {
         let info = ancestor.symlink_metadata()?;
@@ -37,14 +40,14 @@ pub(super) fn trusted_ancestry(path: &Path) -> io::Result<()> {
     Ok(())
 }
 
-pub(super) fn make_tree(path: &Path, mode: u32) -> io::Result<()> {
+pub fn make_tree(path: &Path, mode: u32) -> io::Result<()> {
     fs::DirBuilder::new()
         .recursive(true)
         .mode(mode)
         .create(path)
 }
 
-pub(super) fn cache() -> io::Result<PathBuf> {
+pub fn cache() -> io::Result<PathBuf> {
     let base = crate::userfile::env_dir("XDG_CACHE_HOME")
         .or_else(|| crate::userfile::home().ok().map(|home| home.join(".cache")))
         .ok_or_else(|| io::Error::other("no user cache directory"))?;
@@ -62,7 +65,7 @@ pub(super) fn cache() -> io::Result<PathBuf> {
     Ok(path)
 }
 
-pub(super) struct WorkDir {
+pub struct WorkDir {
     path: PathBuf,
     keep: bool,
 }

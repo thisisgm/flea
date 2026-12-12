@@ -1,5 +1,5 @@
 use super::feed::Asset;
-use crate::oflags::{O_NOFOLLOW, O_NONBLOCK};
+use flea::update_local::open_regular;
 use sha2::{Digest, Sha256};
 use std::fs::{File, OpenOptions};
 use std::io::{self, BufRead, BufReader, Read, Write};
@@ -105,17 +105,6 @@ pub(super) fn download(
     output
         .sync_all()
         .map_err(|_| "could not save the update file")
-}
-
-pub(super) fn open_regular(path: &Path) -> io::Result<File> {
-    let file = OpenOptions::new()
-        .read(true)
-        .custom_flags(O_NONBLOCK | O_NOFOLLOW)
-        .open(path)?;
-    if !file.metadata()?.is_file() {
-        return Err(io::Error::other("expected a regular update file"));
-    }
-    Ok(file)
 }
 
 pub(super) fn verify(path: &Path, expected: &str) -> Result<File, &'static str> {

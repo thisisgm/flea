@@ -99,7 +99,7 @@ fn update_standalone_smoke_failure_leaves_current_and_the_previous_version_intac
         .unwrap_err();
     assert!(error.to_string().contains("expected version"));
     assert_eq!(
-        installed.current().unwrap(),
+        installed.0.current().unwrap(),
         root.join("flea/versions/0.4.3")
     );
     assert!(!root.join("flea/versions/0.4.4").exists());
@@ -195,8 +195,8 @@ fn update_standalone_rechecks_the_preference_after_smoke_before_activation() {
 fn update_standalone_detect_rejects_a_flat_launcher() {
     let root = TestDir::new("update-flat");
     let installed = installed(&root);
-    let flat = installed.running.join("flea");
-    let launcher = installed.running.join("bin/flea");
+    let flat = installed.0.running().join("flea");
+    let launcher = installed.0.running().join("bin/flea");
     fs::copy(&launcher, &flat).unwrap();
     assert!(Install::detect(&launcher).is_some());
     assert!(Install::detect(&flat).is_none());
@@ -263,7 +263,7 @@ fn update_standalone_never_follows_a_destination_version_symlink() {
         ))
         .is_err());
     assert_eq!(
-        installed.current().unwrap(),
+        installed.0.current().unwrap(),
         root.join("flea/versions/0.4.3")
     );
 }
@@ -282,15 +282,29 @@ fn update_standalone_respects_the_installers_directory_lock() {
         .to_string()
         .contains("another standalone install"));
     assert_eq!(
-        installed.current().unwrap(),
+        installed.0.current().unwrap(),
         root.join("flea/versions/0.4.3")
     );
+}
+
+#[test]
+fn update_standalone_unlocks_even_with_an_inherited_descriptor() {
+    let root = TestDir::new("update-standalone");
+    let lock = InstallLock::take(root.path()).unwrap();
+    // A fork duplicates this same open file description until the child execs.
+    let inherited = lock.0.try_clone().unwrap();
+    let probe = fs::File::open(root.path()).unwrap();
+    assert!(!crate::uistore::try_lock_exclusive(&probe).unwrap());
+    drop(lock);
+    assert!(crate::uistore::try_lock_exclusive(&probe).unwrap());
+    drop(inherited);
 }
 
 #[test]
 fn update_standalone_relaunch_uses_current_and_closes_inherited_descriptors() {
     use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 
+    const MIN_INHERITED_FD: i32 = 100;
     let root = TestDir::new("update-relaunch");
     let installed = installed(&root);
     installed
@@ -303,8 +317,10 @@ fn update_standalone_relaunch_uses_current_and_closes_inherited_descriptors() {
         .unwrap();
     let file = fs::File::open(root.file("open", "")).unwrap();
     // F_DUPFD leaves CLOEXEC clear so the cleanup must come from relaunch.
-    let fd = unsafe { libc::fcntl(file.as_raw_fd(), libc::F_DUPFD, 100) };
-    assert!(fd >= 100);
+    // SAFETY: file keeps the source descriptor open and F_DUPFD takes an integer minimum.
+    let fd = unsafe { libc::fcntl(file.as_raw_fd(), libc::F_DUPFD, MIN_INHERITED_FD) };
+    assert!(fd >= MIN_INHERITED_FD);
+    // SAFETY: successful F_DUPFD returns a new descriptor owned by this test.
     let inherited = unsafe { OwnedFd::from_raw_fd(fd) };
     root.executable(
         "flea/versions/0.4.4/bin/flea",

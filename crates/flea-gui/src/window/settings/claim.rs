@@ -145,12 +145,12 @@ impl Shell {
         })
         .detach();
         cx.spawn_in(window, async move |this, cx| {
-            let (handler, (owner, package)) = cx
+            let (handler, (owner, package, standalone)) = cx
                 .background_executor()
                 .spawn(async { (handler(), super::provenance::probe()) })
                 .await;
             let _ = this.update(cx, |shell, cx| {
-                shell.settings_owner(&owner, &package, cx);
+                shell.settings_owner(&owner, &package, standalone, cx);
                 if shell.settings.claim.revision == revision {
                     shell.settings.claim.handler = handler;
                 }

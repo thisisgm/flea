@@ -1,15 +1,16 @@
-use super::{
-    archive, transport,
+use super::archive;
+use flea::update_local::{
+    executable, launcher, open_regular,
     version::Version,
-    workdir::{make_tree, owned_dir, trusted_ancestry, WorkDir},
+    workdir::{make_tree, owned_dir, WorkDir},
+    Layout, META,
 };
 use std::fs;
 use std::io::{self, Read};
-use std::os::unix::fs::{symlink, OpenOptionsExt, PermissionsExt};
-use std::path::{Path, PathBuf};
+use std::os::unix::fs::{symlink, OpenOptionsExt};
+use std::path::Path;
 use std::process::{Child, Command, Stdio};
 
-const META: &str = ".flea-install-meta";
 const ARCH: &str = std::env::consts::ARCH;
 const META_LIMIT: u64 = 128;
 const SMOKE_OUTPUT_LIMIT: u64 = 256;
@@ -32,59 +33,11 @@ const ASSET_FILES: [&str; 5] = [
 ];
 
 #[derive(Debug)]
-pub(super) struct Install {
-    root: PathBuf,
-    running: PathBuf,
-}
+pub(super) struct Install(Layout);
 
 impl Install {
     pub fn detect(exe: &Path) -> Option<Self> {
-        let running = exe.parent()?.parent()?;
-        Version::release(running.file_name()?.to_str()?)?;
-        let versions = running.parent()?;
-        if versions.file_name()?.to_str()? != "versions" {
-            return None;
-        }
-        let root = versions.parent()?;
-        if let Some(configured) = crate::userfile::env_dir("FLEA_HOME") {
-            if configured.canonicalize().ok()?.as_path() != root {
-                return None;
-            }
-        }
-        trusted_ancestry(root).ok()?;
-        for path in [root, versions, running] {
-            owned_dir(path, 0o022).ok()?;
-        }
-        if launcher(running).ok()?.as_path() != exe {
-            return None;
-        }
-        transport::open_regular(&running.join(META)).ok()?;
-        let install = Self {
-            root: root.to_path_buf(),
-            running: running.to_path_buf(),
-        };
-        launcher(&install.current().ok()?).ok()?;
-        Some(install)
-    }
-
-    fn current(&self) -> io::Result<PathBuf> {
-        let link = fs::read_link(self.root.join("current"))?;
-        let target = self.root.join(link);
-        let versions = self.root.join("versions");
-        if target.parent() != Some(&versions)
-            || target
-                .file_name()
-                .and_then(|text| text.to_str())
-                .and_then(Version::release)
-                .is_none()
-        {
-            return Err(io::Error::other(
-                "current does not name a managed Flea version",
-            ));
-        }
-        owned_dir(&target, 0o022)?;
-        transport::open_regular(&target.join(META))?;
-        Ok(target)
+        Layout::detect(exe).map(Self)
     }
 
     pub fn apply(
@@ -97,33 +50,25 @@ impl Install {
         if Version::release(version).is_none() {
             return Err(io::Error::other("invalid standalone update version"));
         }
-        // The standalone installer takes the same flock on the installation directory.
-        let lock = fs::OpenOptions::new()
-            .read(true)
-            .custom_flags(crate::oflags::O_DIRECTORY | crate::oflags::O_NOFOLLOW)
-            .open(&self.root)?;
-        if !crate::uistore::try_lock_exclusive(&lock)? {
-            return Err(io::Error::other(
-                "another standalone install is in progress",
-            ));
-        }
-        owned_dir(&self.root.join("versions"), 0o022)?;
-        let previous = self.current()?;
-        if previous != self.running {
+        let root = self.0.root();
+        let _lock = InstallLock::take(root)?;
+        owned_dir(&root.join("versions"), 0o022)?;
+        let previous = self.0.current()?;
+        if previous != self.0.running() {
             return Err(io::Error::other(
                 "Flea changed on disk, restart it before updating",
             ));
         }
         let name = format!("flea-{version}-linux-{ARCH}");
-        let stage = WorkDir::new(&self.root)?;
-        let target = self.root.join("versions").join(version);
+        let stage = WorkDir::new(root)?;
+        let target = root.join("versions").join(version);
         let staged = stage.path().join("version");
         let marker = format!("sha256={digest}\n");
         let candidate = match target.symlink_metadata() {
             Ok(_) => {
                 owned_dir(&target, 0o022)?;
                 let mut saved = String::new();
-                transport::open_regular(&target.join(META))?
+                open_regular(&target.join(META))?
                     .take(META_LIMIT)
                     .read_to_string(&mut saved)?;
                 if saved != marker {
@@ -149,15 +94,40 @@ impl Install {
         if candidate == &staged {
             fs::rename(&staged, &target)?;
         }
-        fs::rename(&link, self.root.join("current"))
+        fs::rename(&link, root.join("current"))
     }
 
     pub fn relaunch(&self) -> io::Result<Child> {
-        let current = self.current()?;
+        let current = self.0.current()?;
         let mut command = Command::new(launcher(&current)?);
         crate::terminal::detach(&mut command);
         flea::runharden::harden(&mut command);
         command.spawn()
+    }
+}
+
+struct InstallLock(fs::File);
+
+impl InstallLock {
+    fn take(root: &Path) -> io::Result<Self> {
+        // The standalone installer takes the same flock on the installation directory.
+        let file = fs::OpenOptions::new()
+            .read(true)
+            .custom_flags(crate::oflags::O_DIRECTORY | crate::oflags::O_NOFOLLOW)
+            .open(root)?;
+        if !crate::uistore::try_lock_exclusive(&file)? {
+            return Err(io::Error::other(
+                "another standalone install is in progress",
+            ));
+        }
+        Ok(Self(file))
+    }
+}
+
+impl Drop for InstallLock {
+    fn drop(&mut self) {
+        // A sibling fork can retain the open file description until exec even with CLOEXEC.
+        let _ = crate::uistore::unlock(&self.0);
     }
 }
 
@@ -202,7 +172,7 @@ fn validate(version: &Path) -> io::Result<()> {
     }
     for file in ASSET_FILES {
         let path = share.join(file);
-        transport::open_regular(&path).map_err(|err| {
+        open_regular(&path).map_err(|err| {
             io::Error::other(format!(
                 "invalid standalone asset {}: {err}",
                 path.display()
@@ -216,32 +186,6 @@ fn validate(version: &Path) -> io::Result<()> {
         executable(&program)?;
     }
     Ok(())
-}
-
-fn executable(path: &Path) -> io::Result<()> {
-    let result = transport::open_regular(path).and_then(|file| file.metadata());
-    match result {
-        Ok(meta) if meta.len() == 0 => {
-            Err(io::Error::other(format!("{} is empty", path.display())))
-        }
-        Ok(meta) if meta.permissions().mode() & 0o100 != 0 => Ok(()),
-        Ok(_) => Err(io::Error::other(format!(
-            "{} is not executable",
-            path.display()
-        ))),
-        Err(err) => Err(io::Error::other(format!(
-            "could not open {}: {err}",
-            path.display()
-        ))),
-    }
-}
-
-fn launcher(version: &Path) -> io::Result<PathBuf> {
-    let bin = version.join("bin");
-    owned_dir(&bin, 0o022)?;
-    let path = bin.join("flea");
-    executable(&path)?;
-    Ok(path)
 }
 
 fn smoke(root: &Path, version: &str) -> io::Result<()> {

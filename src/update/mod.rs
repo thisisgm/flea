@@ -8,14 +8,12 @@ mod machine;
 mod package;
 mod standalone;
 mod transport;
-mod version;
-mod workdir;
 
 use crate::jsondoc::{self, Json};
 use channel::Channel;
 pub use cli::run;
 use feed::{Artifact, Release};
-use std::cmp::Ordering;
+use flea::update_local::{version, workdir};
 use version::Version;
 
 const AVAILABLE: i32 = 0;
@@ -261,7 +259,7 @@ fn from_release(
     let Some(offer) = Version::release(&release.version) else {
         return CheckResult::failed(kind, installed, "the update has an invalid release version");
     };
-    let ordering = if kind == Kind::PacmanNightly && track == Channel::Nightly {
+    let available = if kind == Kind::PacmanNightly && track == Channel::Nightly {
         let Some(package) = release.package_version else {
             return CheckResult::failed(
                 kind,
@@ -269,14 +267,14 @@ fn from_release(
                 "the update has an invalid package version",
             );
         };
-        have.map(|have| package.cmp(&have))
+        have.map(|have| package.is_update_for(have))
     } else {
-        have.map(|have| offer.release_order(have))
+        have.map(|have| offer.is_update_for(have))
     };
-    let state = match ordering {
+    let state = match available {
         _ if switch => State::Switch,
-        Some(Ordering::Greater) => State::Available,
-        Some(_) => State::Current,
+        Some(true) => State::Available,
+        Some(false) => State::Current,
         None => {
             return CheckResult::failed(
                 kind,
