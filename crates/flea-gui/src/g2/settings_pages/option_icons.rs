@@ -86,6 +86,7 @@ pub(super) fn svg(name: &str) -> Option<(SharedString, &'static [u8])> {
     Some(match name {
         "server" | "smartphone" | "eject" | "hash" => return crate::g2::rail_places::rows::glyph::svg(name),
         "badge-check" => option!("badge-check", "M12 2l9 5-2 10-7 5-7-5L3 7z M8 12l3 3 5-6"),
+        "arrow-right" => option!("arrow-right", "M5 12H19 M12 19l7-7-7-7"),
         "arrow-left" => option!("arrow-left", "M19 12H5 M12 19l-7-7 7-7"),
         "breadcrumbs" => option!("breadcrumbs", "M3 7l5 5-5 5 M12 7l5 5-5 5 M21 6v12"),
         "bug" => option!("bug", "M7 9h10v7a5 5 0 0 1-10 0z M9 9V6h6v3 M8 3l2 3 M16 3l-2 3 M3 8l4 3 M21 8l-4 3 M3 14h4 M17 14h4 M3 20l4-3 M21 20l-4-3"),

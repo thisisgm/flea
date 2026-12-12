@@ -132,6 +132,11 @@ pub(crate) fn assert_inks(name: &str, quads: &[Quad], scale: f32, theme: Theme) 
             .all(|(i, a)| roles[i + 1..].iter().all(|b| a != b)),
         "{name}: the theme must keep every frame role distinct"
     );
+    let focused_control = name.starts_with("settings-").then(|| {
+        crate::g2::settings_pages::seams::Ink::inherited(&gpui::TextStyle::default(), theme)
+            .focused_row()
+            .muted_frame
+    });
     let mut states = NONE;
     let mut count = 0;
     for quad in quads {
@@ -159,7 +164,7 @@ pub(crate) fn assert_inks(name: &str, quads: &[Quad], scale: f32, theme: Theme) 
                 "{name}: card frame must use muted_frame"
             );
         }
-        let slot = if ink == theme.muted_frame && !disabled {
+        let slot = if (ink == theme.muted_frame || Some(ink) == focused_control) && !disabled {
             None
         } else if ink == theme.muted_frame {
             Some(&mut states.disabled_muted)

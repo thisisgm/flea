@@ -253,6 +253,7 @@ fn paint_row(
         }
         edge -= px(metrics.chevron + metrics.gap);
     }
+    let secondary = if wash.is_some() { ink.label } else { ink.muted };
     for (part, width, state) in line
         .key
         .iter()
@@ -263,7 +264,7 @@ fn paint_row(
         if let Some(caption) = &line.wrapped {
             caption.paint(
                 point(x, top),
-                if line.disabled { ink.label } else { ink.muted },
+                if line.disabled { ink.label } else { secondary },
                 window,
             );
         } else {
@@ -273,7 +274,7 @@ fn paint_row(
                 if state && line.hint_square {
                     label_ink
                 } else {
-                    ink.muted.opacity(dim)
+                    secondary.opacity(dim)
                 },
                 metrics.row,
                 window,

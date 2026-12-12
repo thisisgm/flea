@@ -4,6 +4,29 @@ use super::*;
 use flea::ui_logic_settings_pages::{rows::focusable, visible::marks, Text};
 
 impl Rows<'_> {
+    pub(super) fn hero(&self, base: gpui::Stateful<Div>, row: &Row) -> gpui::Stateful<Div> {
+        let catalog = &self.view.panel.catalog;
+        base.pt(self.px(14.))
+            .flex()
+            .flex_col()
+            .items_center()
+            .gap(self.px(GAP))
+            .text_color(self.ink.foreground)
+            .child(mark("flea", self.s().of(38.), self.ink.accent))
+            .child(
+                div()
+                    .line_height(self.px(20.))
+                    .font_weight(FontWeight::BOLD)
+                    .child(SharedString::from(row.label.resolve(catalog))),
+            )
+            .child(
+                div()
+                    .line_height(self.px(16.))
+                    .text_size(self.view.typeface.caption)
+                    .child(SharedString::from(row.value.resolve(catalog))),
+            )
+    }
+
     /// The same icon slot is used for each control, including search results.
     fn slot(&self, row: &Row) -> Div {
         let urgent = row.role == Role::Error;
@@ -15,6 +38,14 @@ impl Rows<'_> {
         let s = self.s();
         let drawn = match (row.mark, super::super::option_icons::name(row)) {
             ("", "") => None,
+            ("", "arrow-left")
+                if crate::locale_geometry::Direction::from_locale(
+                    self.view.panel.catalog.locale(),
+                )
+                .is_rtl() =>
+            {
+                Some(mark("arrow-right", s.of(g::ROW_MARK), ink))
+            }
             ("", glyph) => Some(mark(glyph, s.of(g::ROW_MARK), ink)),
             ("flea", _) => Some(mark("flea", s.of(g::ROW_MARK), ink)),
             (brand, _) => Some(mark(brand, s.of(g::BRAND_MARK), ink)),
@@ -51,7 +82,7 @@ impl Rows<'_> {
         let segment = row.kind == Kind::Choice && line.segment && row.labels.len() > 1;
         let steps = row.kind == Kind::Choice && !segment;
         let width = self.view.panel.pane.0;
-        let shows_value = matches!(row.kind, Kind::Fact | Kind::Action)
+        let shows_value = matches!(row.kind, Kind::Fact | Kind::Action) && !row.value.is_empty()
             || steps
             || (row.kind == Kind::Check && !row.value.is_empty());
         let value_ink = if row.role == Role::Accent {
@@ -119,25 +150,30 @@ impl Rows<'_> {
                 )
             })
             .when(segment, |base| base.child(self.segment(line, cx)))
-            .when(steps || (row.kind == Kind::Action && !row.inert), |base| {
-                base.child(
-                    div()
-                        .id(("settings-chevron", index.unwrap_or(0)))
-                        .child(mark(
-                            crate::locale_geometry::trailing_chevron(
-                                crate::locale_geometry::Direction::from_locale(catalog.locale())
+            .when(
+                steps || (row.kind == Kind::Action && !row.inert && row.id != "backView"),
+                |base| {
+                    base.child(
+                        div()
+                            .id(("settings-chevron", index.unwrap_or(0)))
+                            .child(mark(
+                                crate::locale_geometry::trailing_chevron(
+                                    crate::locale_geometry::Direction::from_locale(
+                                        catalog.locale(),
+                                    )
                                     .is_rtl(),
-                            ),
-                            self.s().of(MARK_SLOT),
-                            ink.muted_frame,
-                        ))
-                        .when(steps, |chevron| {
-                            let label =
-                                format!("{} ({})", self.text(row), row.value.resolve(catalog));
-                            self.choice_button(chevron, line, Press::Step, label, None, cx)
-                        }),
-                )
-            })
+                                ),
+                                self.s().of(MARK_SLOT),
+                                ink.muted_frame,
+                            ))
+                            .when(steps, |chevron| {
+                                let label =
+                                    format!("{} ({})", self.text(row), row.value.resolve(catalog));
+                                self.choice_button(chevron, line, Press::Step, label, None, cx)
+                            }),
+                    )
+                },
+            )
             .when(row.kind == Kind::Lock, |line| {
                 line.child(mark("lock", self.s().of(MARK_SLOT), ink.muted_frame))
             })

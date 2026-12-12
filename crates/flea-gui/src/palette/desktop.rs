@@ -125,7 +125,7 @@ pub(crate) fn row_control(surface: Hsla, foreground: Hsla, mark: Hsla) -> Hsla {
     )
 }
 
-fn on_ground(ink: Hsla, ground: Color, minimum: f64) -> Hsla {
+pub(crate) fn on_ground(ink: Hsla, ground: Color, minimum: f64) -> Hsla {
     let original = color(ink);
     let adjusted = ensure_ratio(original, ground, minimum);
     if original == adjusted {

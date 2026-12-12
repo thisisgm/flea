@@ -48,6 +48,20 @@ impl Ink {
         })
     }
 
+    /// The keyboard wash is stronger than hover. Resolve controls on that
+    /// surface once per panel draw, without changing the resting palette.
+    pub(crate) fn focused_row(self) -> Self {
+        use crate::palette::{color, on_ground};
+        let ground = color(self.wash18).over(color(self.surface)).quantized();
+        let lift = |ink, floor| on_ground(ink, ground, floor);
+        Self {
+            // Small outlined glyphs lose coverage when rasterized between pixels.
+            muted_frame: lift(self.muted_frame, 3.8),
+            muted: lift(self.muted, 4.6),
+            ..self
+        }
+    }
+
     /// Fills the mixes from the base roles, as the boards' CSS mixes them.
     pub fn mixed(base: Self) -> Self {
         Self {

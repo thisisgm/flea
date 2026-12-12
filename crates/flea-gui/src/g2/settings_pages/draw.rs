@@ -165,10 +165,15 @@ impl Rows<'_> {
     }
 
     pub fn draw(&self, lines: &[Line<'_>], cx: &mut Context<SettingsView>) -> Vec<AnyElement> {
+        let ink = self.ink.focused_row();
+        let focused = Rows { ink: &ink, ..*self };
         lines
             .iter()
             .enumerate()
-            .map(|(at, line)| self.line(line, at, cx))
+            .map(|(at, line)| {
+                let rows = if line.lifted { &focused } else { self };
+                rows.line(line, at, cx)
+            })
             .collect()
     }
 
@@ -269,29 +274,6 @@ impl Rows<'_> {
             Role::Foreground => self.ink.foreground,
             _ => self.ink.muted,
         }
-    }
-
-    fn hero(&self, base: gpui::Stateful<Div>, row: &Row) -> gpui::Stateful<Div> {
-        let catalog = &self.view.panel.catalog;
-        base.pt(self.px(14.))
-            .flex()
-            .flex_col()
-            .items_center()
-            .gap(self.px(GAP))
-            .text_color(self.ink.foreground)
-            .child(mark("flea", self.s().of(38.), self.ink.accent))
-            .child(
-                div()
-                    .line_height(self.px(20.))
-                    .font_weight(FontWeight::BOLD)
-                    .child(SharedString::from(row.label.resolve(catalog))),
-            )
-            .child(
-                div()
-                    .line_height(self.px(16.))
-                    .text_size(self.view.typeface.caption)
-                    .child(SharedString::from(row.value.resolve(catalog))),
-            )
     }
 
     fn favourite(

@@ -33,6 +33,7 @@ fn check_fill(
             }
             bounds.scale(scale)
         };
+        let ring = physical(row.dilate(px(-1.)));
         let row = physical(row);
         // Text probes measure inside the one-pixel choice frame.
         let target = physical(if id == "view" {
@@ -41,6 +42,11 @@ fn check_fill(
             cell.dilate(px(1.))
         });
         let ink = Ink::inherited(&window.text_style(), *cx.global::<Theme>());
+        let outlined = window
+            .painted_quads()
+            .iter()
+            .any(|quad| quad.bounds == ring && quad.border_color.a > 0.);
+        assert!(!outlined, "focus belongs to the row fill for {id}");
         let mut fills = window.painted_quads().into_iter().filter(|quad| {
             quad.bounds.is_contained_within(&row)
                 && quad.background.as_solid() == Some(ink.selected)
@@ -120,4 +126,29 @@ fn six_size_choices_keep_their_hit_boxes_when_the_long_label_is_selected() {
     cx.simulate_click(before[3].center(), Modifiers::none());
     check_fill(&view, cx, "preview.thumbSize", 3, true);
     assert_eq!(before, sizes(cx));
+}
+
+#[test]
+fn inactive_choices_stay_legible_on_the_keyboard_row() {
+    use crate::palette::color;
+    use flea::theme::ratio;
+    for (surface, accent, mark, text) in [
+        (0x13141c, 0x7aa2f7, 0x6d718b, 0x7e8298),
+        (0xe3e4e8, 0x1e66f5, 0x72737d, 0x656978),
+    ] {
+        let ink = Ink::mixed(Ink {
+            surface: gpui::rgb(surface).into(),
+            accent: gpui::rgb(accent).into(),
+            muted_frame: gpui::rgb(mark).into(),
+            muted: gpui::rgb(text).into(),
+            ..Ink::default()
+        });
+        let ground = color(ink.wash18).over(color(ink.surface)).quantized();
+        assert!(ratio(color(ink.muted_frame), ground) < 3.);
+        let focused = ink.focused_row();
+        assert!(ratio(color(focused.muted_frame).quantized(), ground) >= 3.7);
+        assert!(ratio(color(focused.muted).quantized(), ground) >= 4.5);
+        assert_eq!(focused.selected, ink.selected);
+        assert_eq!(focused.wash18, ink.wash18);
+    }
 }
