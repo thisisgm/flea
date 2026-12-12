@@ -1,15 +1,17 @@
 use flea::bytename::ExactText as _;
 use super::{archivework::Work, codereq, htmlcache, htmldeps, jail, opsreq::OpMsg, regfile, sandbox, thumbcache};
 use crate::json::{escape, field_bool, field_str, field_usize};
+use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::os::unix::fs::PermissionsExt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::mpsc::Sender;
 use std::time::{Duration, Instant, SystemTime};
 
 #[path = "htmlqml.rs"]
 mod htmlqml;
+use htmlqml::{Lookup, PROGRAM};
 
 const MAX_BYTES: u64 = 1_048_576;
 const DEFAULT_WIDTH: usize = 984;
@@ -41,12 +43,111 @@ impl Ask {
 }
 
 pub fn spawn(ask: Ask, tx: Sender<OpMsg>) {
-    let ticket = codereq::begin(&format!("html:{}", ask.slot));
-    std::thread::spawn(move || {
-        let answer = if ask.cancel { Some(reply(&ask, "cancelled", "", 0, "")) }
-            else { render(&ask, &ticket).or_else(|| (!ticket.superseded()).then(|| reply(&ask, "failed", "", 0, ""))) };
-        if let Some(line) = answer { ticket.finish(line, &tx) }
-    });
+    let job = Job::new(ask, tx);
+    if job.ask.cancel {
+        PROGRAM.cancel(&job);
+        let answer = reply(&job.ask, "cancelled", "", 0, "");
+        job.finish(Some(answer));
+    } else if let Some(job) = PROGRAM.defer_if_probing(job) {
+        job.start(Renderer::Discover);
+    }
+}
+
+struct Job {
+    ask: Ask,
+    ticket: codereq::Ticket,
+    tx: Sender<OpMsg>,
+}
+
+enum Renderer {
+    Discover,
+    Resolved(Option<PathBuf>),
+}
+
+impl Job {
+    fn new(ask: Ask, tx: Sender<OpMsg>) -> Self {
+        let ticket = codereq::begin(&format!("html:{}", ask.slot));
+        Self { ask, ticket, tx }
+    }
+
+    fn start(self, renderer: Renderer) {
+        if !self.ticket.superseded() {
+            std::thread::spawn(move || self.run(renderer));
+        }
+    }
+
+    fn run(self, renderer: Renderer) {
+        let Some(input) = Input::open(&self.ask, &self.ticket) else {
+            self.finish(None);
+            return;
+        };
+        if htmlcache::hit(&input.dest, self.ask.width, self.ask.height, input.folder()) {
+            let answer = input.cached(&self.ask);
+            self.finish(answer);
+            return;
+        }
+        // Check ownership before discovery or rendering. Publish checks it again.
+        if self.ticket.superseded() || !htmlcache::replaceable(&input.dest) {
+            self.finish(None);
+            return;
+        }
+        match renderer {
+            Renderer::Resolved(qml) => self.render(input, qml.as_deref()),
+            Renderer::Discover => match PROGRAM.lookup(self, Instant::now()) {
+                Lookup::Ready(job, qml) => job.render(input, qml),
+                Lookup::Probe(probe) => {
+                    drop(input);
+                    let (qml, pending) = probe.run(Instant::now, htmlqml::discover);
+                    pending.resume(qml, |job, qml| {
+                        job.start(Renderer::Resolved(qml.map(Path::to_path_buf)));
+                    });
+                }
+                Lookup::Deferred => {}
+            },
+        }
+    }
+
+    fn render(self, input: Input, qml: Option<&Path>) {
+        let answer = qml.and_then(|qml| render(&self.ask, &self.ticket, input, qml));
+        self.finish(answer);
+    }
+
+    fn finish(self, answer: Option<String>) {
+        if self.ticket.superseded() {
+            return;
+        }
+        let line = answer.unwrap_or_else(|| reply(&self.ask, "failed", "", 0, ""));
+        self.ticket.finish(line, &self.tx);
+    }
+}
+
+#[derive(Default)]
+struct Pending(HashMap<String, Job>);
+
+impl Pending {
+    fn insert(&mut self, job: Job) {
+        if !job.ticket.superseded() {
+            self.0.insert(job.ask.slot.clone(), job);
+        }
+    }
+
+    fn cancel(&mut self, job: &Job) {
+        if !job.ticket.superseded() {
+            self.0.remove(&job.ask.slot);
+        }
+    }
+
+    fn resume(self, qml: Option<&Path>, mut start: impl FnMut(Job, Option<&Path>)) {
+        for job in self.0.into_values() {
+            if !job.ticket.superseded() {
+                start(job, qml);
+            }
+        }
+    }
+
+    fn fail(self) {
+        self.resume(None, |job, _| job.finish(None));
+    }
 }
 
 // Drain to EOF, retaining only the last bounded line for each helper marker, regardless of console noise.
@@ -108,18 +209,49 @@ fn confined_html(bytes: &[u8]) -> Vec<u8> {
     out
 }
 
-fn render(ask: &Ask, ticket: &codereq::Ticket) -> Option<String> {
-    if ticket.superseded()
-        || !flea::bytename::view(&ask.path).is_absolute()
-        || !sandbox::available()
-    {
-        return None;
+struct Input {
+    path: PathBuf,
+    file: regfile::RegularFile,
+    cache: PathBuf,
+    dest: PathBuf,
+}
+
+impl Input {
+    fn open(ask: &Ask, ticket: &codereq::Ticket) -> Option<Self> {
+        let path = flea::bytename::view(&ask.path);
+        if ticket.superseded() || !path.is_absolute() || !sandbox::available() {
+            return None;
+        }
+        let path = path.canonicalize().ok()?;
+        path.parent()?;
+        let (file, meta) = regfile::open_if_regular_with_meta(&path, 0).ok()?;
+        if meta.len() > MAX_BYTES {
+            return None;
+        }
+        let cache = htmlcache::root();
+        let dest = cache.join(format!(
+            "{}.png",
+            htmlcache::key(&path, &meta, ask.width, ask.height)
+        ));
+        Some(Self {
+            path,
+            file,
+            cache,
+            dest,
+        })
     }
-    let path = flea::bytename::view(&ask.path).canonicalize().ok()?;
-    let (file, meta) = regfile::open_if_regular_with_meta(&path, 0).ok()?;
-    if meta.len() > MAX_BYTES {
-        return None;
+
+    fn folder(&self) -> &Path {
+        self.path.parent().expect("input has a parent")
     }
+
+    fn cached(self, ask: &Ask) -> Option<String> {
+        let (_, total) = read_html(self.file)?;
+        Some(reply(ask, "ready", &self.dest.exact_text(), total, ""))
+    }
+}
+
+fn read_html(file: regfile::RegularFile) -> Option<(Vec<u8>, usize)> {
     let mut bytes = Vec::new();
     file.take(MAX_BYTES + 1).read_to_end(&mut bytes).ok()?;
     if bytes.len() as u64 > MAX_BYTES || bytes.contains(&0) {
@@ -127,20 +259,24 @@ fn render(ask: &Ask, ticket: &codereq::Ticket) -> Option<String> {
     }
     let total = bytes.iter().filter(|&&b| b == b'\n').count()
         + usize::from(!bytes.is_empty() && !bytes.ends_with(b"\n"));
-    let cache = htmlcache::root();
-    let dest = cache.join(format!(
-        "{}.png",
-        htmlcache::key(&path, &meta, ask.width, ask.height)
-    ));
-    let folder = path.parent()?;
-    if htmlcache::hit(&dest, ask.width, ask.height, folder) {
-        return Some(reply(ask, "ready", &dest.exact_text(), total, ""));
-    }
-    // Checked before the renderer runs, so a document this cache cannot replace costs no child; publish checks again.
-    if !htmlcache::replaceable(&dest) {
+    Some((bytes, total))
+}
+
+fn render(ask: &Ask, ticket: &codereq::Ticket, input: Input, qml: &Path) -> Option<String> {
+    if ticket.superseded() {
         return None;
     }
-    let qml = htmlqml::program()?;
+    let Input {
+        path,
+        file,
+        cache,
+        dest,
+    } = input;
+    let folder = path.parent()?;
+    let (bytes, total) = read_html(file)?;
+    if ticket.superseded() {
+        return None;
+    }
     std::fs::create_dir_all(&cache).ok()?;
     let work = Work::new(&cache, "html").ok()?;
     std::fs::set_permissions(&work.dir, std::fs::Permissions::from_mode(0o700)).ok()?;

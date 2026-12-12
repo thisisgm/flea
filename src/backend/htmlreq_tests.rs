@@ -3,6 +3,133 @@ use crate::backend::{proto::{self, Request}, testdir::TestDir};
 use std::sync::mpsc;
 
 #[test]
+fn expired_discovery_coalesces_slots_until_the_one_probe_finishes() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    let cache = htmlqml::ProgramCache::default();
+    let probes = AtomicUsize::new(0);
+    let start = Instant::now();
+    let job = |slot: &str, token: usize| {
+        let (tx, rx) = mpsc::channel();
+        let ask = Ask::parse(&format!(r#"{{"slot":"{slot}","token":{token}}}"#));
+        (Job::new(ask, tx), rx)
+    };
+    let (first, _) = job("html-expiry", 0);
+    let Lookup::Probe(first_probe) = cache.lookup(first, start) else {
+        panic!("initial discovery must probe");
+    };
+    let (result, pending) = first_probe.run(|| start, || None);
+    assert!(result.is_none());
+    pending.fail();
+    let now = start + Duration::from_secs(30);
+    let timeout = Duration::from_secs(5);
+    let qml = Path::new("/usr/bin/qml6");
+
+    std::thread::scope(|scope| {
+        let (open_tx, open_rx) = mpsc::channel();
+        let (release_tx, release_rx) = mpsc::channel();
+        let (older, older_rx) = job("html-expiry", 1);
+        let cache = &cache;
+        let probes = &probes;
+        let worker = scope.spawn(move || {
+            let Lookup::Probe(probe) = cache.lookup(older, now) else {
+                panic!("expired discovery must probe");
+            };
+            let (result, pending) = probe.run(
+                || now,
+                || {
+                    probes.fetch_add(1, Ordering::Relaxed);
+                    open_tx.send(()).unwrap();
+                    release_rx.recv_timeout(timeout).unwrap();
+                    Some(qml.to_path_buf())
+                },
+            );
+            assert_eq!(pending.0.len(), 2);
+            pending.resume(result, |job, found| {
+                assert_eq!(found, Some(qml));
+                let line = reply(&job.ask, "ready", qml.to_str().unwrap(), 1, "");
+                job.finish(Some(line));
+            });
+        });
+        open_rx.recv_timeout(timeout).unwrap();
+
+        // Model an already-started worker reaching the lookup as well as fresh arrivals.
+        let (raced, raced_rx) = job("html-expiry", 2);
+        assert!(matches!(cache.lookup(raced, now), Lookup::Deferred));
+        assert!(matches!(
+            older_rx.try_recv(),
+            Err(mpsc::TryRecvError::Disconnected)
+        ));
+        let mut previous = raced_rx;
+        for token in 3..=64 {
+            let (latest, rx) = job("html-expiry", token);
+            assert!(cache.defer_if_probing(latest).is_none());
+            assert!(matches!(
+                previous.try_recv(),
+                Err(mpsc::TryRecvError::Disconnected)
+            ));
+            previous = rx;
+        }
+        let (other, other_rx) = job("html-expiry-other", 65);
+        assert!(cache.defer_if_probing(other).is_none());
+        let (cancelled, cancelled_rx) = job("html-expiry-cancel", 66);
+        assert!(cache.defer_if_probing(cancelled).is_none());
+        let (cancel, _) = job("html-expiry-cancel", 67);
+        cache.cancel(&cancel);
+        cancel.ticket.discard();
+        assert!(matches!(
+            cancelled_rx.try_recv(),
+            Err(mpsc::TryRecvError::Disconnected)
+        ));
+        assert_eq!(probes.load(Ordering::Relaxed), 1);
+        assert!(matches!(
+            previous.try_recv(),
+            Err(mpsc::TryRecvError::Empty)
+        ));
+        assert!(matches!(
+            other_rx.try_recv(),
+            Err(mpsc::TryRecvError::Empty)
+        ));
+
+        release_tx.send(()).unwrap();
+        for (token, rx) in [(64, previous), (65, other_rx)] {
+            assert!(matches!(
+                rx.recv_timeout(timeout).unwrap(),
+                OpMsg::Meta { line }
+                    if line.contains(&format!(r#""token":{token},"state":"ready""#))
+                    && line.contains(qml.to_str().unwrap())
+            ));
+        }
+        worker.join().unwrap();
+    });
+    assert_eq!(probes.load(Ordering::Relaxed), 1);
+}
+
+#[test]
+fn an_unwinding_discovery_releases_the_slot_and_retry_reservation() {
+    let cache = htmlqml::ProgramCache::default();
+    let (tx, rx) = mpsc::channel();
+    let job = Job::new(Ask::parse(r#"{"slot":"html-probe-panic","token":1}"#), tx);
+    let result = std::panic::catch_unwind(|| {
+        let Lookup::Probe(probe) = cache.lookup(job, Instant::now()) else {
+            panic!("expected discovery reservation");
+        };
+        probe.run(Instant::now, || panic!("injected discovery panic"));
+    });
+    assert!(result.is_err());
+    assert!(matches!(
+        rx.try_recv().unwrap(),
+        OpMsg::Meta { line } if line.contains(r#""token":1,"state":"failed""#)
+    ));
+    let (tx, _) = mpsc::channel();
+    let job = Job::new(Ask::parse(r#"{"slot":"html-probe-panic","token":2}"#), tx);
+    assert!(matches!(
+        cache.lookup(job, Instant::now() + Duration::from_secs(30)),
+        Lookup::Probe(_)
+    ));
+}
+
+#[test]
 fn the_html_request_preserves_identity_and_bounds_width() {
     let Request::Html(ask) = proto::parse_request(r#"{"c":"html","token":7,"slot":"column","path":"/a/index.html","width":300}"#) else { panic!("html request not parsed") };
     assert_eq!((ask.token, ask.slot.as_str(), ask.path.as_str(), ask.width, ask.cancel), (7, "column", "/a/index.html", 300, false));

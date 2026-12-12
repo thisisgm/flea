@@ -1,10 +1,11 @@
+use super::{Job, Pending};
 use crate::backend::{child, jail, sandbox};
 use flea::bytename::ExactText as _;
 use std::ffi::OsStr;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
-use std::sync::{Mutex, OnceLock};
+use std::sync::{LazyLock, Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, Instant};
 
 const QT6_LOCATIONS: &[&str] = &["/usr/lib/qt6/bin/qml", "/usr/lib64/qt6/bin/qml"];
@@ -13,49 +14,110 @@ const RETRY_AFTER: Duration = Duration::from_secs(30);
 const VERSION_BYTES: u64 = 256;
 
 #[derive(Default)]
-struct ProgramCache {
+pub(super) struct ProgramCache {
     found: OnceLock<PathBuf>,
-    retry_at: Mutex<Option<Instant>>,
+    state: Mutex<Discovery>,
 }
 
+#[derive(Default)]
+struct Discovery {
+    retry_at: Option<Instant>,
+    // Some reserves the single probe and holds the latest jobs until it completes.
+    pending: Option<Pending>,
+}
+
+pub(super) enum Lookup<'a> {
+    Ready(Job, Option<&'a Path>),
+    Probe(Probe<'a>),
+    Deferred,
+}
+
+pub(super) struct Probe<'a>(Option<&'a ProgramCache>);
+
 impl ProgramCache {
-    fn get_or_probe(
-        &self,
-        now: impl Fn() -> Instant,
-        probe: impl FnOnce() -> Option<PathBuf>,
-    ) -> Option<&Path> {
-        if let Some(path) = self.found.get() {
-            return Some(path);
-        }
-        let mut retry_at = self
-            .retry_at
+    fn state(&self) -> MutexGuard<'_, Discovery> {
+        self.state
             .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    // Requests arriving during discovery need neither a worker nor an open input file.
+    pub(super) fn defer_if_probing(&self, job: Job) -> Option<Job> {
+        if self.found.get().is_none() {
+            if let Some(pending) = &mut self.state().pending {
+                pending.insert(job);
+                return None;
+            }
+        }
+        Some(job)
+    }
+
+    pub(super) fn cancel(&self, job: &Job) {
+        if let Some(pending) = &mut self.state().pending {
+            pending.cancel(job);
+        }
+    }
+
+    pub(super) fn lookup(&self, job: Job, now: Instant) -> Lookup<'_> {
         if let Some(path) = self.found.get() {
-            return Some(path);
+            return Lookup::Ready(job, Some(path));
         }
-        if retry_at.is_some_and(|at| now() < at) {
-            return None;
+        let mut state = self.state();
+        if let Some(path) = self.found.get() {
+            return Lookup::Ready(job, Some(path));
         }
-        if let Some(path) = probe() {
-            return Some(self.found.get_or_init(|| path));
+        if let Some(pending) = &mut state.pending {
+            pending.insert(job);
+            return Lookup::Deferred;
         }
-        *retry_at = Some(now() + RETRY_AFTER);
-        None
+        if state.retry_at.is_some_and(|at| now < at) {
+            return Lookup::Ready(job, None);
+        }
+        let mut pending = Pending::default();
+        pending.insert(job);
+        state.pending = Some(pending);
+        Lookup::Probe(Probe(Some(self)))
+    }
+
+    fn publish(&self, path: Option<PathBuf>, now: Instant) -> (Option<&Path>, Pending) {
+        let mut state = self.state();
+        let found = path.map(|path| self.found.get_or_init(|| path).as_path());
+        state.retry_at = found.is_none().then(|| now + RETRY_AFTER);
+        (found, state.pending.take().expect("probe reservation"))
     }
 }
 
-pub(super) fn program() -> Option<&'static Path> {
-    static PROGRAM: std::sync::LazyLock<ProgramCache> =
-        std::sync::LazyLock::new(ProgramCache::default);
-    PROGRAM.get_or_probe(Instant::now, || {
-        program_for(
-            &std::env::var_os("PATH").unwrap_or_default(),
-            QT6_LOCATIONS.iter().map(PathBuf::from),
-            sandbox::programs::visible,
-            qt6_in_jail,
-        )
-    })
+impl<'a> Probe<'a> {
+    pub(super) fn run(
+        mut self,
+        now: impl FnOnce() -> Instant,
+        discover: impl FnOnce() -> Option<PathBuf>,
+    ) -> (Option<&'a Path>, Pending) {
+        let path = discover();
+        let completed = self.0.unwrap().publish(path, now());
+        self.0 = None;
+        completed
+    }
+}
+
+impl Drop for Probe<'_> {
+    fn drop(&mut self) {
+        if let Some(cache) = self.0 {
+            let (_, pending) = cache.publish(None, Instant::now());
+            pending.fail();
+        }
+    }
+}
+
+pub(super) static PROGRAM: LazyLock<ProgramCache> = LazyLock::new(ProgramCache::default);
+
+pub(super) fn discover() -> Option<PathBuf> {
+    program_for(
+        &std::env::var_os("PATH").unwrap_or_default(),
+        QT6_LOCATIONS.iter().map(PathBuf::from),
+        sandbox::programs::visible,
+        qt6_in_jail,
+    )
 }
 
 fn program_for(
@@ -121,7 +183,9 @@ fn qt6_version(output: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::backend::htmlreq::Ask;
     use crate::backend::testdir::TestDir;
+    use std::sync::mpsc;
 
     #[test]
     fn failed_probe_retries_after_cooldown_and_keeps_a_found_program() {
@@ -133,24 +197,37 @@ mod tests {
         let probes = Cell::new(0);
         let qml = Path::new("/usr/bin/qml");
         let resolve = || {
-            cache.get_or_probe(
-                || clock.get(),
-                || {
-                    program_for(
-                        OsStr::new("/usr/bin"),
-                        [],
-                        |path| (path == qml).then_some(path),
-                        |_| {
-                            probes.set(probes.get() + 1);
-                            if probes.get() == 1 {
-                                clock.set(start + PROBE_LIMIT);
-                                return false;
-                            }
-                            true
+            let (tx, _rx) = mpsc::channel();
+            let job = Job::new(Ask::parse(r#"{"slot":"qml-cooldown"}"#), tx);
+            match cache.lookup(job, clock.get()) {
+                Lookup::Ready(job, path) => {
+                    job.ticket.discard();
+                    path
+                }
+                Lookup::Probe(probe) => {
+                    let (path, pending) = probe.run(
+                        || clock.get(),
+                        || {
+                            program_for(
+                                OsStr::new("/usr/bin"),
+                                [],
+                                |path| (path == qml).then_some(path),
+                                |_| {
+                                    probes.set(probes.get() + 1);
+                                    if probes.get() == 1 {
+                                        clock.set(start + PROBE_LIMIT);
+                                        return false;
+                                    }
+                                    true
+                                },
+                            )
                         },
-                    )
-                },
-            )
+                    );
+                    pending.fail();
+                    path
+                }
+                Lookup::Deferred => panic!("unexpected in-flight probe"),
+            }
         };
 
         assert_eq!(resolve(), None);
