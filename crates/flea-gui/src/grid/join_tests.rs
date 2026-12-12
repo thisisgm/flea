@@ -170,7 +170,7 @@ fn u10_live_grid_caption_and_rect_exist_only_for_painted_tiles(cx: &mut TestAppC
 }
 
 #[gpui::test]
-fn grid_high_contrast_outlines_cursor_and_selection_after_focus_moves(cx: &mut TestAppContext) {
+fn grid_high_contrast_outlines_only_the_cursor_after_focus_moves(cx: &mut TestAppContext) {
     let (handle, _requests) = open(cx);
     let other = handle
         .update(cx, |shell, window, cx| {
@@ -185,9 +185,9 @@ fn grid_high_contrast_outlines_cursor_and_selection_after_focus_moves(cx: &mut T
     for (focused, high_contrast, selected, expected) in [
         (true, false, [1].as_slice(), [true, false, false]),
         (false, false, [1].as_slice(), [false, false, false]),
-        (true, true, [1].as_slice(), [true, true, false]),
-        (false, true, [1].as_slice(), [true, true, false]),
-        (false, true, [0, 1].as_slice(), [true, true, false]),
+        (true, true, [1].as_slice(), [true, false, false]),
+        (false, true, [1].as_slice(), [true, false, false]),
+        (false, true, [0, 1].as_slice(), [true, false, false]),
     ] {
         handle
             .update(cx, |shell, window, cx| {
@@ -215,7 +215,6 @@ fn grid_high_contrast_outlines_cursor_and_selection_after_focus_moves(cx: &mut T
                     .state
                     .borrow();
                 let layout = state.layout.as_ref().unwrap();
-                let accent = state.ink.unwrap().accent_frame;
                 let scale = window.scale_factor();
                 let quads = window.painted_quads();
                 for (row, outlined) in expected.into_iter().enumerate() {
@@ -228,7 +227,6 @@ fn grid_high_contrast_outlines_cursor_and_selection_after_focus_moves(cx: &mut T
                     let close = |a: f32, b: f32| (a / scale - b).abs() < 0.1;
                     let has_outline = quads.iter().any(|quad| {
                         quad.border_style == gpui::BorderStyle::Solid
-                            && quad.border_color == accent
                             && quad.border_widths.top.0 > 0.
                             && close(
                                 quad.bounds.origin.x.0,

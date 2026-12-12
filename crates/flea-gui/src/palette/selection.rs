@@ -35,10 +35,23 @@ impl Selection {
         }
         self.fill = producers::marked_wash(self.fill, window, cx);
         self.ink = producers::text_ink(self.ink, window, cx);
-        let key = (self, plane);
+        let high_contrast = cx
+            .try_global::<super::Theme>()
+            .is_some_and(|theme| theme.high_contrast);
+        let key = (self, plane, high_contrast);
         if let Some((seen, selection)) = LAST.get() {
             if seen == key {
                 return selection;
+            }
+        }
+        if high_contrast {
+            // Keep the normal wash where it already separates the row from both backdrops.
+            let base = color(plane);
+            let grounds = BACKDROP_LIMITS.map(|backdrop| base.over(backdrop).quantized());
+            if !clears(self.fill, grounds) {
+                let plate = color(self.fill).over(base.alpha(1.)).quantized();
+                self.fill = frame_ink(role(plate), grounds)
+                    .unwrap_or_else(|| role(ensure_ratio(plate, base.alpha(1.), FRAME_TARGET)));
             }
         }
         let selection = self.resolve(plane);
@@ -262,7 +275,7 @@ fn frame_ink(ink: Hsla, grounds: Grounds) -> Option<Hsla> {
         .find(|&candidate| clears(candidate, grounds))
 }
 
-type Cached = ((Selection, Hsla), Selection);
+type Cached = ((Selection, Hsla, bool), Selection);
 type Stroke = ((Hsla, Hsla, Hsla), (Hsla, Hsla));
 thread_local! {
     static LAST: std::cell::Cell<Option<Cached>> = const { std::cell::Cell::new(None) };

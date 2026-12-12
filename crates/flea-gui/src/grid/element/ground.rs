@@ -76,9 +76,7 @@ pub(super) fn paint_ground(
     let Some(mut ground) = plate(drawn, ink, focused) else {
         return;
     };
-    let accent =
-        (drawn.cursor && focused) || (ink.high_contrast && (drawn.cursor || drawn.selected));
-    if accent {
+    if drawn.cursor && (focused || ink.high_contrast) {
         let mut color = ink.accent_frame;
         if let Some(plane) = plane {
             (ground, color) = Selection::stroke(plane, ground, color);

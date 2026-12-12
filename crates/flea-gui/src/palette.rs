@@ -14,7 +14,7 @@ mod tag_hue_tests;
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Theme {
     pub glass: GlassInputs,
-    /// The desktop portal requests stronger structural separators and selection edges.
+    /// The desktop portal requests stronger structural separators and selection contrast.
     pub high_contrast: bool,
     pub background: Hsla,
     pub foreground: Hsla,

@@ -60,8 +60,8 @@ impl ListElement {
                     let ground = Bounds::new(point(left, top), size(bounds.size.width, height));
                     let s = shown.state;
                     let wash = s.wash(&palette, focused);
-                    let contrast_edge = theme.high_contrast && (s.cursor || s.selected);
-                    let accent_edge = s.drop_target || (s.cursor && focused) || contrast_edge;
+                    let accent_edge =
+                        s.drop_target || (s.cursor && (focused || theme.high_contrast));
                     // During rename the field owns keyboard focus and paints its own frame.
                     let stroke = (!s.renaming && accent_edge).then(|| {
                         let at = Bounds::new(point(left, top), size(px(metrics.edge), px(row)));

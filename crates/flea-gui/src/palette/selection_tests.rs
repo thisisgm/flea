@@ -127,3 +127,47 @@ fn selected_text_clears_the_painted_plate_and_search_hit_on_every_stock_theme(
         );
     });
 }
+
+#[gpui::test]
+fn high_contrast_selection_separates_the_plate_and_its_text(cx: &mut gpui::TestAppContext) {
+    let stock = flea::jsondoc::parse(include_str!(
+        "../../../../tests/fixtures/theme-palettes.json"
+    ))
+    .unwrap();
+    let window = cx.add_empty_window();
+    window.update(|window, cx| {
+        for (name, text) in stock.get("palettes").unwrap().as_object().unwrap() {
+            let text = text.as_str().unwrap();
+            let theme = Theme {
+                high_contrast: true,
+                glass: glass::Inputs::resolve(text, "", "", false, true),
+                ..Theme::from_text(text)
+            };
+            cx.set_global(theme);
+            for appearance in [Opaque, Transparent] {
+                glass::mount(window, appearance, cx);
+                let plane =
+                    producers::color(producers::Producer::Listing, theme.background, window, cx);
+                let selected = Selection::new(theme.foreground, theme.accent).for_window(
+                    theme.background,
+                    window,
+                    cx,
+                );
+                for backdrop in BACKDROP_LIMITS {
+                    let base = color(plane).over(backdrop).quantized();
+                    let plate = color(selected.fill).over(base).quantized();
+                    let contrast = ratio(plate, base);
+                    assert!(contrast >= 3., "{name} {appearance:?} plate {contrast}");
+                    let hit = color(selected.matched).over(plate).quantized();
+                    for ground in [plate, hit] {
+                        let contrast = ratio(color(selected.ink).quantized(), ground);
+                        assert!(
+                            contrast >= NAME_CONTRAST,
+                            "{name} {appearance:?} text {contrast}"
+                        );
+                    }
+                }
+            }
+        }
+    });
+}

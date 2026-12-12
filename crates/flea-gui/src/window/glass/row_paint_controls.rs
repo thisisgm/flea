@@ -259,10 +259,19 @@ fn partial_selection_keeps_its_plate_as_the_cursor_enters_and_leaves() {
     cx.update(|cx| cx.set_global(theme));
     for view in [View::List, View::Columns, View::Grid] {
         let handle = cx.open_window(size(px(WIDTH), px(HEIGHT)), |_, _| Rows::new(view));
-        for (appearance, alpha) in [
-            (WindowBackgroundAppearance::Opaque, MARK_FILL),
-            (WindowBackgroundAppearance::Transparent, MARKED_WASH),
+        use WindowBackgroundAppearance::{Opaque, Transparent};
+        for (appearance, alpha, high_contrast) in [
+            (Opaque, MARK_FILL, false),
+            (Transparent, MARKED_WASH, false),
+            (Opaque, MARK_FILL, true),
+            (Transparent, MARKED_WASH, true),
         ] {
+            cx.update(|cx| {
+                cx.set_global(Theme {
+                    high_contrast,
+                    ..theme
+                })
+            });
             for (grey, mirrored) in [(false, false), (true, false), (false, true), (true, true)] {
                 let mut plate = None;
                 for cursor in [0, MARKED, 0] {
@@ -278,7 +287,13 @@ fn partial_selection_keeps_its_plate_as_the_cursor_enters_and_leaves() {
                         window.refresh();
                         window.draw(cx).clear(cx);
                         let quads = window.painted_quads();
-                        let fill = theme.foreground.opacity(alpha);
+                        let fill = if high_contrast {
+                            crate::palette::Selection::new(theme.foreground, theme.accent)
+                                .for_window(theme.background, window, cx)
+                                .fill
+                        } else {
+                            theme.foreground.opacity(alpha)
+                        };
                         let mut marked = quads
                             .iter()
                             .filter(|quad| quad.background.as_solid() == Some(fill));
@@ -295,12 +310,8 @@ fn partial_selection_keeps_its_plate_as_the_cursor_enters_and_leaves() {
                             window,
                             cx,
                         );
-                        let raw = if grey {
-                            theme.muted_frame
-                        } else {
-                            theme.accent_frame
-                        };
-                        let (_, edge) = crate::palette::Selection::stroke(plane, fill, raw);
+                        let (_, edge) =
+                            crate::palette::Selection::stroke(plane, fill, theme.accent_frame);
                         let scale = window.scale_factor();
                         let leading = |quad: &gpui::Bounds<gpui::ScaledPixels>| {
                             if mirrored {
@@ -331,7 +342,11 @@ fn partial_selection_keeps_its_plate_as_the_cursor_enters_and_leaves() {
                                         && quad.background.as_solid() == Some(edge)
                                 }
                         });
-                        assert_eq!(outlined, cursor == MARKED, "{view:?} cursor edge");
+                        assert_eq!(
+                            outlined,
+                            cursor == MARKED && (!grey || high_contrast),
+                            "{view:?} grey={grey} high_contrast={high_contrast} cursor={cursor}"
+                        );
                     })
                     .unwrap();
                 }
