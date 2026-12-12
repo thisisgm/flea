@@ -1,7 +1,7 @@
 //! The menu card as one custom Element: the frame, each row's wash, mark, label and trailing parts, and the edge fades.
 pub(super) mod frames;
 
-use super::lines::{paint_text, Ink, Lead, Line};
+use super::lines::{paint_text, Lead, Line};
 use super::menu::{Card, Menu};
 use super::{app_icons, glyphs};
 use flea::ui_logic_context_menus::fit::Metrics;
@@ -217,22 +217,7 @@ fn paint_row(
     let dim = if line.disabled { DIM } else { 1. };
     let frame = px(1. - line.frame_inset());
     let (left, right) = (left - frame, right + frame);
-    let red = matches!(line.ink, Ink::Errored | Ink::Danger);
-    let label_ink = if line.busy {
-        ink.muted
-    } else if red {
-        ink.error.opacity(dim)
-    } else {
-        ink.label.opacity(dim)
-    };
-    let mark_ink = if red {
-        ink.error
-    } else if wash.is_some() {
-        ink.label
-    } else {
-        ink.mark
-    }
-    .opacity(dim);
+    let (label_ink, mark_ink) = ink.row_inks(line, wash.is_some(), dim);
     paint_lead(
         &line.lead,
         mark_ink,

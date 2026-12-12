@@ -173,7 +173,9 @@ mod tests {
                     let alpha: Vec<_> = image
                         .as_bytes(0)
                         .unwrap()
-                        .chunks_exact(4)
+                        .as_chunks::<4>()
+                        .0
+                        .iter()
                         .map(|p| p[3])
                         .collect();
                     assert!(alpha.iter().any(|v| *v >= 128), "{id} empty at {size}");

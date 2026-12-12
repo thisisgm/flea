@@ -1,4 +1,5 @@
 //! Menu ink roles shared by every card.
+use super::super::lines::{Ink, Line};
 use super::{RULE, WASH};
 use crate::list::Palette;
 use gpui::Hsla;
@@ -20,6 +21,18 @@ pub struct MenuInk {
 }
 
 impl MenuInk {
+    pub(super) fn row_inks(&self, line: &Line, lifted: bool, dim: f32) -> (Hsla, Hsla) {
+        let red = matches!(line.ink, Ink::Errored | Ink::Danger);
+        let foreground = if red { self.error } else { self.label }.opacity(dim);
+        let label = if line.busy { self.muted } else { foreground };
+        let mark = if red || lifted {
+            foreground
+        } else {
+            self.mark.opacity(dim)
+        };
+        (label, mark)
+    }
+
     pub fn from_palette(palette: &Palette) -> Self {
         Self::on_surface(palette, palette.background)
     }
@@ -76,7 +89,9 @@ mod tests {
                 let peak = mask
                     .as_bytes(0)
                     .unwrap()
-                    .chunks_exact(4)
+                    .as_chunks::<4>()
+                    .0
+                    .iter()
                     .map(|p| p[3])
                     .max()
                     .unwrap();

@@ -43,13 +43,25 @@ impl Selection {
         self.marks.iter().map(|(k, _)| k.clone()).collect()
     }
     pub fn uris(&self) -> Vec<String> {
-        self.marks.iter().filter(|(_, v)| *v).map(|(k, _)| k.clone()).collect()
+        self.marks
+            .iter()
+            .filter(|(_, v)| *v)
+            .map(|(k, _)| k.clone())
+            .collect()
     }
     pub fn excluded(&self) -> Vec<String> {
-        self.marks.iter().filter(|(_, v)| !*v).map(|(k, _)| k.clone()).collect()
+        self.marks
+            .iter()
+            .filter(|(_, v)| !*v)
+            .map(|(k, _)| k.clone())
+            .collect()
     }
     pub fn identity(&self, uri: &str) -> String {
-        self.identities.iter().find(|(k, _)| k == uri).map(|(_, v)| v.clone()).unwrap_or_default()
+        self.identities
+            .iter()
+            .find(|(k, _)| k == uri)
+            .map(|(_, v)| v.clone())
+            .unwrap_or_default()
     }
     pub fn identities_of(&self, uris: &[String]) -> Vec<String> {
         uris.iter().map(|uri| self.identity(uri)).collect()
@@ -80,7 +92,11 @@ impl Selection {
 
     /// TrashView.choose's marking half for a held row.
     pub fn choose(&mut self, row: &TrashRow, extend: Extend, held: &[TrashRow]) {
-        let mut next = if extend == Extend::No { Self::default() } else { self.clone() };
+        let mut next = if extend == Extend::No {
+            Self::default()
+        } else {
+            self.clone()
+        };
         let value = match extend {
             Extend::Toggle => !self.is_selected(&row.uri, held),
             _ => true,
