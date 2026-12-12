@@ -57,26 +57,15 @@ impl QueryLine {
 
     pub(super) fn place(
         &mut self,
-        query: Bounds<Pixels>,
-        room: Pixels,
+        clip: Bounds<Pixels>,
+        band: Bounds<Pixels>,
+        width: Pixels,
+        gap: Pixels,
         entry: &crate::path::entry::Entry,
     ) -> Option<Bounds<Pixels>> {
-        let band = Bounds::new(
-            point(
-                query.left(),
-                query.top() + px((HEIGHT - RULE - CARET_H) / 2.),
-            ),
-            size(room, px(CARET_H)),
-        );
-        let placed = place(
-            &mut self.line.borrow_mut(),
-            entry,
-            band,
-            px(CARET_W),
-            px(CARET_GAP),
-        );
+        let placed = place(&mut self.line.borrow_mut(), entry, band, width, gap);
         self.bounds.set(Some(band));
-        self.clip = Some(Bounds::new(query.origin, size(room, query.size.height)));
+        self.clip = Some(clip);
         self.selected = placed.selection;
         self.marked = placed.marked;
         placed.caret
@@ -128,7 +117,7 @@ impl QueryLine {
                 let shaped = run.line();
                 let y = window.pixel_snap(
                     laid.query.top()
-                        + (px(HEIGHT - RULE) - shaped.ascent - shaped.descent) / 2.
+                        + (laid.query.size.height - shaped.ascent - shaped.descent) / 2.
                         + shaped.ascent,
                 );
                 let scroll = if input.is_some() { line.scroll } else { px(0.) };
@@ -168,13 +157,17 @@ impl QueryLine {
                     adapter.side,
                     adapter.entry.borrow().session(),
                 );
-                if let Some(shell) = owner.upgrade() {
+                if let (Some(shell), Some(room)) = (owner.upgrade(), self.room()) {
                     window.handle_input(
                         &shell.read(cx).focus.clone(),
-                        gpui::ElementInputHandler::new(laid.query, input.clone()),
+                        gpui::ElementInputHandler::new(room, input.clone()),
                         cx,
                     );
-                    crate::strips::query_input::on_press(input.clone(), laid.query, window);
+                    crate::strips::query_input::on_press(
+                        input.clone(),
+                        laid.query.intersect(&room),
+                        window,
+                    );
                 }
                 // The same room Shell::text_line_at reads, so the pane menu and this press never both claim it.
                 if let (Some(session), Some(room)) = (session, self.room()) {

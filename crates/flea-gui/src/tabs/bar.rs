@@ -3,29 +3,13 @@ use super::{
     state::{Live, TabState},
     transfer::{Lift, PendingDrop},
 };
-use crate::list::{Palette, Typeface};
-use gpui::{
-    fill, point, px, relative, size, App, Bounds, CursorStyle, Element, ElementId, GlobalElementId,
-    GlyphRun, Hitbox, HitboxBehavior, Hsla, InspectorElementId, IntoElement, LayoutId, Pixels,
-    SharedString, Style, TextRun, TransformationMatrix, Window,
-};
-use std::{cell::RefCell, collections::VecDeque, rc::Rc};
+use gpui::SharedString;
+use std::collections::VecDeque;
 
 // Board tabs-two.html: a 27 strip with a 1 hair, tabs from 14, 26 tall, label at 14, a 24 close slot, a 16 mark.
 pub const HEIGHT: f32 = 27.;
 pub const PAD_X: f32 = 14.;
 pub const HIT_MIN: f32 = 24.;
-const TAB_HEIGHT: f32 = 26.;
-const LABEL_X: f32 = 14.;
-const MARK: f32 = 16.;
-const ACCENT_EDGE: f32 = 3.;
-const SEPARATOR_TOP: f32 = 7.;
-const SEPARATOR_HEIGHT: f32 = 12.;
-const HAIR: f32 = 0.12;
-// The keyboard frame lies inside a tab's box, clear of the rule, the current tab's accent edge and the separator.
-const FRAME_INSET: f32 = 3.;
-// The tab a drag holds draws ghosted, at the shipped disabled opacity.
-const GHOST: f32 = 0.55;
 
 // How long a drag rests on a tab before the tab is selected: long enough to cross it on the way elsewhere.
 pub const HOVER_SWITCH_MS: u64 = 400;
@@ -33,9 +17,6 @@ pub const HOVER_SWITCH_MS: u64 = 400;
 pub const ACK_POLL_MS: u64 = 100;
 // Board tabs.html: the tab menu opens 3 under the strip, clear of the current tab's accent bar.
 pub const MENU_GAP: f32 = 3.;
-
-const X_MARK: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter"><path d="M6 6l12 12 M18 6 6 18"/></svg>"#;
-const PLUS_MARK: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter"><path d="M5 12h14 M12 5v14"/></svg>"#;
 
 // A drag names the insertion point, not the tab it takes.
 pub fn insertion_at(x: f64, tab_width: f64, count: usize) -> usize {
@@ -379,117 +360,6 @@ pub struct Frame {
     pub icons: Option<super::icons::Icons>,
 }
 
-// Shaped labels kept across frames, each already elided to its tab; nine tabs bound it.
-pub struct Labels {
-    pub typeface: Typeface,
-    entries: Vec<(SharedString, u32, GlyphRun)>,
-    drawn: Vec<usize>,
-    pub misses: u64,
-}
-
-impl Labels {
-    pub fn new(typeface: Typeface) -> Self {
-        Self {
-            typeface,
-            entries: Vec::new(),
-            drawn: Vec::new(),
-            misses: 0,
-        }
-    }
-
-    pub fn invalidate(&mut self) {
-        self.entries.clear();
-    }
-
-    fn shape(&self, text: &str, window: &Window) -> GlyphRun {
-        let run = TextRun {
-            len: text.len(),
-            font: self.typeface.font.clone(),
-            color: Hsla::default(),
-            background_color: None,
-            underline: None,
-            strikethrough: None,
-        };
-        GlyphRun::new(
-            window
-                .text_system()
-                .layout_line(text, self.typeface.caption, &[run], None),
-        )
-    }
-
-    // Right elision, the shipped label's own: the longest prefix that fits beside its ellipsis.
-    fn elided(&self, label: &str, room: f32, window: &Window) -> GlyphRun {
-        let whole = self.shape(label, window);
-        if f32::from(whole.line().width) <= room {
-            return whole;
-        }
-        // ends[k - 1] is where the first k characters end.
-        let ends: Vec<usize> = label
-            .char_indices()
-            .map(|(at, _)| at)
-            .skip(1)
-            .chain([label.len()])
-            .collect();
-        let (mut low, mut high) = (0, ends.len().saturating_sub(1));
-        let mut best = self.shape("\u{2026}", window);
-        while low < high {
-            let mid = (low + high).div_ceil(2);
-            let run = self.shape(&format!("{}\u{2026}", &label[..ends[mid - 1]]), window);
-            if f32::from(run.line().width) <= room {
-                best = run;
-                low = mid;
-            } else {
-                high = mid - 1;
-            }
-        }
-        best
-    }
-
-    fn prepare(&mut self, frame: &Frame, window: &Window) {
-        let room = (frame.tab_width - LABEL_X - HIT_MIN).max(0.);
-        let key = room.round() as u32;
-        // Over its bound the cache keeps only this frame's own labels, so nothing drawn is ever evicted.
-        if self.entries.len() + frame.labels.len() > 2 * super::state::MAX {
-            self.entries
-                .retain(|(text, width, _)| *width == key && frame.labels.contains(text));
-        }
-        self.drawn.clear();
-        for label in &frame.labels {
-            let found = self
-                .entries
-                .iter()
-                .position(|(text, width, _)| *width == key && text == label);
-            let at = match found {
-                Some(at) => at,
-                None => {
-                    self.misses += 1;
-                    let run = self.elided(label, room, window);
-                    self.entries.push((label.clone(), key, run));
-                    self.entries.len() - 1
-                }
-            };
-            self.drawn.push(at);
-        }
-    }
-}
-
-pub struct StripElement {
-    frame: Frame,
-    labels: Rc<RefCell<Labels>>,
-    feedback: Option<Rc<RefCell<super::held::StripFrames>>>,
-    controls: Option<super::accessibility::Controls>,
-}
-
-#[path = "bar_feedback.rs"]
-mod feedback;
-use feedback::frame_box;
-
-impl IntoElement for StripElement {
-    type Element = Self;
-    fn into_element(self) -> Self {
-        self
-    }
-}
-
-#[path = "bar_element.rs"]
-mod element;
+#[path = "bar_paint.rs"]
+mod paint;
+pub use paint::{Labels, StripElement};

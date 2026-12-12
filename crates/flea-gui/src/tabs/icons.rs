@@ -1,5 +1,5 @@
 //! Show tabs as icons (0401-tabs-icons-a): 44px tabs of folder marks, no close mark, and a path tip under a resting pointer.
-use super::bar::{Frame, Hit, HEIGHT, MENU_GAP, PAD_X};
+use super::bar::{Frame, Hit, MENU_GAP, PAD_X};
 use super::view::Strip;
 use crate::state::Shell;
 use flea::jsondoc::Json;
@@ -196,7 +196,8 @@ impl Strip {
                 .id("tab-tip")
                 .absolute()
                 .left(px(PAD_X + slot as f32 * self.frame.tab_width))
-                .top(px(HEIGHT + MENU_GAP))
+                .top(gpui::relative(1.))
+                .mt(px(MENU_GAP))
                 .h(px(TIP_HEIGHT))
                 .px(px(TIP_PAD))
                 .flex()

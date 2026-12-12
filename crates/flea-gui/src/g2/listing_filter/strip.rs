@@ -1,4 +1,4 @@
-//! FilterStrip as the filter boards draw it: 27px on the pane's ground, the accent funnel, the query and its caret, the summary, "esc clears".
+//! FilterStrip shares Search's header metrics, with a funnel, query, summary and exit hint.
 use super::present::StripText;
 #[path = "../../strips/filter_query.rs"]
 mod query_paint;
@@ -11,16 +11,11 @@ use gpui::{
 use query_paint::QueryLine;
 use std::{cell::RefCell, rc::Rc};
 
-// Board boards.py filter_strip: 27 tall, 14 padding, 9 gap, a 16 funnel, a 2 by 13 caret 1 after the query, a 12% rule.
-pub const HEIGHT: f32 = 27.;
-const PAD_X: f32 = 14.;
-const GAP: f32 = 9.;
-const MARK: f32 = 16.;
-const CARET_W: f32 = 2.;
-const CARET_H: f32 = 13.;
-const CARET_GAP: f32 = 1.;
-const RULE: f32 = 1.;
-const RULE_ALPHA: f32 = 0.12;
+// The same inner band as Search. The picker embeds the original fixed board.
+pub use crate::g2::file_search::strip::HEIGHT;
+use crate::g2::file_search::strip::{
+    CARET_GAP, CARET_H, CARET_W, GAP, HAIRLINE as RULE, MARK, PAD_X, RULE_OPACITY as RULE_ALPHA,
+};
 const ELLIPSIS: &str = "\u{2026}";
 const FUNNEL: (&str, &[u8]) = (
     "flea-mark:filter",
@@ -84,7 +79,7 @@ pub struct StripState {
     summary: Shaped,
     way_out: Shaped,
     // The summary cut to its room: the full words, room and face it was cut for, the cut words, and the ellipsis it measures.
-    cut_for: Option<(SharedString, Pixels, gpui::Font)>,
+    cut_for: Option<(SharedString, Pixels, Pixels, gpui::Font)>,
     cut: Option<SharedString>,
     elided: Shaped,
     ellipsis: Shaped,
@@ -93,6 +88,10 @@ pub struct StripState {
 }
 
 impl StripState {
+    pub(crate) fn height(&self) -> f32 {
+        crate::list::Metrics::for_typeface(&self.typeface).header
+    }
+
     /// The summary words the last frame painted, cut and closed by an ellipsis when they overran their room.
     pub fn summary_drawn(&self) -> Option<&SharedString> {
         self.laid.and_then(|laid| laid.summary)?;
@@ -123,12 +122,24 @@ impl StripState {
 }
 
 pub struct StripElement {
+    pane_height: Option<f32>,
     state: Rc<RefCell<StripState>>,
 }
 
 impl StripElement {
     pub fn new(state: Rc<RefCell<StripState>>) -> Self {
-        Self { state }
+        Self {
+            state,
+            pane_height: None,
+        }
+    }
+
+    pub(super) fn for_pane(state: Rc<RefCell<StripState>>) -> Self {
+        let height = state.borrow().height();
+        Self {
+            state,
+            pane_height: Some(height),
+        }
     }
 }
 
@@ -158,7 +169,10 @@ impl Element for StripElement {
         cx: &mut App,
     ) -> (LayoutId, ()) {
         let style = Style {
-            size: size(relative(1.).into(), px(HEIGHT).into()),
+            size: size(
+                relative(1.).into(),
+                px(self.pane_height.unwrap_or(HEIGHT)).into(),
+            ),
             ..Style::default()
         };
         (window.request_layout(style, None, cx), ())
@@ -198,12 +212,15 @@ impl Element for StripElement {
         let query_before = query.shapings;
         let font = typeface.font.clone();
         let (left, top) = (bounds.origin.x, bounds.origin.y);
-        let middle = |height: f32| top + px((HEIGHT - RULE - height) / 2.);
-        let mark = Bounds::new(
-            point(left + px(PAD_X), middle(MARK)),
-            size(px(MARK), px(MARK)),
-        );
-        let query_x = mark.origin.x + px(MARK + GAP);
+        let height = self.pane_height.unwrap_or(HEIGHT);
+        let scale = height / HEIGHT;
+        let pad = px(PAD_X * scale);
+        let gap = px(GAP * scale);
+        let line_height = px(self.pane_height.unwrap_or(HEIGHT - RULE));
+        let middle = |height: Pixels| top + (line_height - height) / 2.;
+        let side = px(MARK * scale);
+        let mark = Bounds::new(point(left + pad, middle(side)), size(side, side));
+        let query_x = mark.right() + gap;
         let query_w = query.get(
             &text.query,
             palette.foreground,
@@ -211,16 +228,14 @@ impl Element for StripElement {
             &font,
             window,
         );
-        let query_box = Bounds::new(point(query_x, top), size(query_w, px(HEIGHT - RULE)));
-        let mut end = query_x + query_w;
-        let mut caret = text.caret.then(|| {
-            let caret = Bounds::new(
-                point(end + px(CARET_GAP), middle(CARET_H)),
-                size(px(CARET_W), px(CARET_H)),
-            );
-            end = caret.origin.x + px(CARET_W);
-            caret
-        });
+        let query_box = Bounds::new(point(query_x, top), size(query_w, line_height));
+        let caret_size = size(px(CARET_W * scale), px(CARET_H * scale));
+        let caret_gap = px(CARET_GAP * scale);
+        let caret_y = middle(caret_size.height);
+        let mut caret = text
+            .caret
+            .then(|| Bounds::new(point(query_box.right() + caret_gap, caret_y), caret_size));
+        let end = caret.map_or(query_box.right(), |caret| caret.right());
         let way_w = way_out
             .get(
                 &text.way_out,
@@ -230,8 +245,8 @@ impl Element for StripElement {
                 window,
             )
             .width();
-        let right = left + bounds.size.width - px(PAD_X);
-        let way_box = Bounds::new(point(right - way_w, top), size(way_w, px(HEIGHT - RULE)));
+        let right = left + bounds.size.width - pad;
+        let way_box = Bounds::new(point(right - way_w, top), size(way_w, line_height));
         let summary_box = (!text.summary.is_empty()).then(|| {
             let full = summary.get(
                 &text.summary,
@@ -240,14 +255,15 @@ impl Element for StripElement {
                 &font,
                 window,
             );
-            let x = end + px(GAP);
-            let room = (way_box.origin.x - px(GAP) - x).max(px(0.));
+            let x = end + gap;
+            let room = (way_box.origin.x - gap - x).max(px(0.));
             let mut width = full.width();
             if width <= room {
                 (*cut, *cut_for) = (None, None);
             } else {
                 // FilterStrip.qml elides right: the words that fit before "esc clears", then an ellipsis, recut only when either changes.
-                if cut_for.as_ref() != Some(&(text.summary.clone(), room, font.clone())) {
+                let key = (text.summary.clone(), room, typeface.caption, font.clone());
+                if cut_for.as_ref() != Some(&key) {
                     let dots = ellipsis
                         .get(
                             &SharedString::new_static(ELLIPSIS),
@@ -259,7 +275,7 @@ impl Element for StripElement {
                         .width();
                     let keep = full.index_for_x((room - dots).max(px(0.))).unwrap_or(0);
                     *cut = Some(format!("{}{ELLIPSIS}", text.summary[..keep].trim_end()).into());
-                    *cut_for = Some((text.summary.clone(), room, font.clone()));
+                    *cut_for = Some(key);
                 }
                 let words = cut.clone().unwrap_or_default();
                 width = elided
@@ -267,10 +283,10 @@ impl Element for StripElement {
                     .width()
                     .min(room);
             }
-            Bounds::new(point(x, top), size(width, px(HEIGHT - RULE)))
+            Bounds::new(point(x, top), size(width, line_height))
         });
         let rule = Bounds::new(
-            point(left, top + px(HEIGHT - RULE)),
+            point(left, top + px(height - RULE)),
             size(bounds.size.width, px(RULE)),
         );
         *shaped += [&summary.key, &way_out.key, &elided.key, &ellipsis.key]
@@ -282,8 +298,16 @@ impl Element for StripElement {
             - query_before;
         if let Some(input) = input {
             let adapter = input.read(cx);
-            let room = (way_box.left() - px(GAP) - query_box.left()).max(px(0.));
-            caret = query.place(query_box, room, &adapter.entry.borrow());
+            let room = (way_box.left() - gap - query_box.left()).max(px(0.));
+            let clip = Bounds::new(query_box.origin, size(room, line_height));
+            let band = Bounds::new(point(query_x, caret_y), size(room, caret_size.height));
+            caret = query.place(
+                clip,
+                band,
+                caret_size.width,
+                caret_gap,
+                &adapter.entry.borrow(),
+            );
         }
         *laid = Some(Laid {
             mark,
@@ -318,7 +342,7 @@ impl Element for StripElement {
             palette.accent,
             cx,
         );
-        let line_height = px(HEIGHT - RULE);
+        let line_height = laid.query.size.height;
         // The query and its caret stay together in a mirrored window; an edited query moves as the line it draws.
         let query = state.query.unit(laid, state.input.is_some());
         window.with_unmirrored(query, |window| {
