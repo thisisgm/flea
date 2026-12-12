@@ -216,6 +216,13 @@ class DeterminismTools(unittest.TestCase):
         self.assert_result("flea-pkgbuild-parity", self.root, 1, "-glib2")
         self.write(PACKAGES, (ROOT / PACKAGES).read_text().replace("-Dm755 flea-gui", "-Dm644 flea-gui"))
         self.assert_result("flea-pkgbuild-parity", self.root, 1, "+install -Dm644 flea-gui")
+        prebuilt = (ROOT / PACKAGES).read_text()
+        self.write(PACKAGES, prebuilt.replace(
+            "            'omarchy: Omarchy desktop integration and bar shelf plugin'\n", ""))
+        self.assert_result("flea-pkgbuild-parity", self.root, 1, "align optdepends")
+        self.write(PACKAGES, prebuilt.replace(
+            '  install -Dm644 packaging/com.thisisgm.flea.metainfo.xml -t "$pkgdir/usr/share/metainfo"\n', ""))
+        self.assert_result("flea-pkgbuild-parity", self.root, 1, "-install -Dm644 packaging/com.thisisgm.flea.metainfo.xml")
         self.write(PACKAGES, (ROOT / PACKAGES).read_text())
         self.write("Makefile", (ROOT / "Makefile").read_text().replace(
             "install -Dm755 target/release/flea-gui", "install -Dm644 target/release/flea-gui"))

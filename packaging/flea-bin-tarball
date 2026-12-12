@@ -65,6 +65,7 @@ install -Dm644 "$repo/packaging/flea.portal" \
   "$repo/packaging/org.freedesktop.impl.portal.desktop.flea.service" \
   "$repo/packaging/com.thisisgm.flea.FileManager1.service" \
   "$repo/packaging/com.thisisgm.flea.desktop" \
+  "$repo/packaging/com.thisisgm.flea.metainfo.xml" \
   "$repo/packaging/com.thisisgm.flea.svg" \
   "$repo/packaging/com.thisisgm.flea-logo.svg" \
   "$repo/packaging/flea.hook" -t "$root/packaging"
