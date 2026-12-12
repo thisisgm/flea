@@ -71,3 +71,52 @@ if dash_path=$(command -v dash); then
   done
 fi
 exec {release_fd}>&-
+
+# Exercise Stable downgrade backups through the package authorization path.
+stable_state="$D/downgrade-state"
+stable_ui="$stable_state/flea/ui.json"
+"${cli_env[@]}" XDG_STATE_HOME="$stable_state" "$BIN" --channel stable >"$D/stdout"; rc=$?
+check "the downgrade fixture selects Stable" "stable (user)|0" "$(cat "$D/stdout")|$rc"
+cp "$stable_ui" "$D/first-ui.json"
+stub pkexec '
+[ "$#" = 7 ] && [ "$*" = "--disable-internal-agent /usr/bin/pacman -S --noconfirm --ask 4 flea" ] || exit 90
+exit 126'
+
+refuse_stable_switch() {
+  local label="$1" status
+  : > "$calls"
+  "${cli_env[@]}" XDG_STATE_HOME="$stable_state" STUB_OWNER=flea-nightly \
+    STUB_INSTALLED=0.4.4nightly.20261210.42-1 STUB_VALIDATED=None STUB_STABLE_VERSION=0.4.3-1 \
+    "$BIN" --update 2>"$D/stderr"; status=$?
+  check "$label reaches authorization and propagates refusal" "2|1|1" \
+    "$status|$(called pkexec)|$(grep -Fxc 'flea: pkexec/pacman could not install flea (exit status: 126)' "$D/stderr")"
+  reported_backup=$(sed -n 's/^flea: backed up settings to //p' "$D/stderr")
+  check "$label reports a complete backup of current settings" "0" "$(cmp -s "$stable_ui" "$reported_backup"; printf '%s' "$?")"
+}
+
+refuse_stable_switch "first Stable switch"
+first_backup=$reported_backup
+for attempt in 2 3; do
+  refuse_stable_switch "Stable switch retry $attempt"
+  check "retry $attempt reports the original backup" "$first_backup" "$reported_backup"
+done
+backups=("$stable_ui".*.pre-downgrade.bak)
+check "three refusals left exactly one backup" "1" "${#backups[@]}"
+
+# Trailing whitespace changes the saved bytes while preserving the selected channel.
+printf '\n' >> "$stable_ui"
+refuse_stable_switch "Stable switch after settings change"
+backups=("$stable_ui".*.pre-downgrade.bak)
+check "changed settings left two backups" "2" "${#backups[@]}"
+check "the first backup still holds the original settings" "0" "$(cmp -s "$D/first-ui.json" "$first_backup"; printf '%s' "$?")"
+second_backup=$reported_backup
+cp "$stable_ui" "$D/second-ui.json"
+
+partial_backup="$stable_ui.1.pre-downgrade.bak"
+printf '{' > "$partial_backup"
+printf '\n' >> "$stable_ui"
+refuse_stable_switch "Stable switch beside a partial backup"
+backups=("$stable_ui".*.pre-downgrade.bak)
+check "partial backup required a fourth file" "4" "${#backups[@]}"
+check "the partial backup stays untouched" "{" "$(cat "$partial_backup")"
+check "the second backup still holds the changed settings" "0" "$(cmp -s "$D/second-ui.json" "$second_backup"; printf '%s' "$?")"
