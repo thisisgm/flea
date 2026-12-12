@@ -85,9 +85,12 @@ exit 126'
 refuse_stable_switch() {
   local label="$1" status
   : > "$calls"
-  "${cli_env[@]}" XDG_STATE_HOME="$stable_state" STUB_OWNER=flea-nightly \
-    STUB_INSTALLED=0.4.4nightly.20261210.42-1 STUB_VALIDATED=None STUB_STABLE_VERSION=0.4.3-1 \
-    "$BIN" --update 2>"$D/stderr"; status=$?
+  (
+    if [ "$#" -eq 2 ]; then umask "$2" || exit 1; fi
+    "${cli_env[@]}" XDG_STATE_HOME="$stable_state" STUB_OWNER=flea-nightly \
+      STUB_INSTALLED=0.4.4nightly.20261210.42-1 STUB_VALIDATED=None STUB_STABLE_VERSION=0.4.3-1 \
+      "$BIN" --update
+  ) 2>"$D/stderr"; status=$?
   check "$label reaches authorization and propagates refusal" "2|1|1" \
     "$status|$(called pkexec)|$(grep -Fxc 'flea: pkexec/pacman could not install flea (exit status: 126)' "$D/stderr")"
   reported_backup=$(sed -n 's/^flea: backed up settings to //p' "$D/stderr")
@@ -120,3 +123,16 @@ backups=("$stable_ui".*.pre-downgrade.bak)
 check "partial backup required a fourth file" "4" "${#backups[@]}"
 check "the partial backup stays untouched" "{" "$(cat "$partial_backup")"
 check "the second backup still holds the changed settings" "0" "$(cmp -s "$D/second-ui.json" "$second_backup"; printf '%s' "$?")"
+
+stable_state="$D/masked-downgrade-state"
+stable_ui="$stable_state/flea/ui.json"
+mkdir -p "${stable_ui%/*}" && cp "$D/first-ui.json" "$stable_ui" || exit 1
+for attempt in 1 2 3 4; do
+  refuse_stable_switch "Stable switch under umask 0477 (attempt $attempt)" 0477
+done
+mapfile -d '' -t backups < <(find "${stable_ui%/*}" -maxdepth 1 -name 'ui.json.*.pre-downgrade.bak' -print0)
+check "umask 0477 refusals left exactly one backup" "1" "${#backups[@]}"
+check "umask 0477 backup modes are 0600" "600" "$(stat -c '%a' -- "${backups[@]}")"
+check "umask 0477 backup matches ui.json" "0" "$(cmp -s "$stable_ui" "${backups[0]:-}"; printf '%s' "$?")"
+check "umask 0477 refusals left ui.json unchanged" "0" "$(cmp -s "$D/first-ui.json" "$stable_ui"; printf '%s' "$?")"
+check "umask 0477 refusals left no staging files" "" "$(find "${stable_ui%/*}" -maxdepth 1 -name '*.tmp' -print)"

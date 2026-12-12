@@ -3,7 +3,7 @@ use crate::oflags::{O_DIRECTORY, O_NOFOLLOW};
 use crate::{jsondoc, uischema, uistore, userfile};
 use std::fs::{self, OpenOptions};
 use std::io::{self, Read, Write};
-use std::os::unix::fs::OpenOptionsExt;
+use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -164,8 +164,10 @@ fn write_backup(dir: &Path, contents: &[u8]) -> io::Result<PathBuf> {
         .write(true)
         .mode(0o600)
         .open(&temp)?;
+    // Restore owner read permission a restrictive umask may have cleared.
     if let Err(error) = file
         .write_all(contents)
+        .and_then(|()| file.set_permissions(fs::Permissions::from_mode(0o600)))
         .and_then(|()| file.sync_all())
         .and_then(|()| fs::rename(&temp, &backup))
     {
