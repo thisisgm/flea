@@ -86,21 +86,24 @@ impl Picker {
         }
     }
 
-    pub(super) fn close_filter_menu(&mut self) {
+    // Discard both menu slots immediately when the control becomes unavailable.
+    pub(super) fn discard_filter_menu(&mut self) {
         self.chrome.menu = None;
-        self.retire_filter_menu();
+        self.chrome.menu_view = None;
+        self.chrome.menu_closing = None;
     }
 
     pub fn choose_filter(&mut self, index: i64, cx: &mut Context<Self>) {
         if !self.filter_enabled() {
-            self.close_filter_menu();
+            self.discard_filter_menu();
             cx.notify();
             return;
         }
         if index < -1 || index >= self.req.filters.len() as i64 {
             return;
         }
-        self.close_filter_menu();
+        self.chrome.menu = None;
+        self.retire_filter_menu();
         if index != self.listing.chip {
             self.listing.chip = index;
             let path = self.listing.location.clone();
@@ -119,7 +122,7 @@ impl Picker {
             return false;
         };
         if !self.filter_enabled() {
-            self.close_filter_menu();
+            self.discard_filter_menu();
             cx.notify();
             return false;
         }

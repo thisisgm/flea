@@ -224,6 +224,11 @@ fn convert(
             } else if hovered {
                 row = row.bg(p.foreground.opacity(0.08));
             }
+            let row = row.on_mouse_move(cx.listener(
+                move |view, event: &gpui::MouseMoveEvent, _, _| {
+                    view.pointer_position = Some(event.position);
+                },
+            ));
             formats = formats.child(c::wire(
                 view,
                 Control::Choice(Focus::Formats, i),

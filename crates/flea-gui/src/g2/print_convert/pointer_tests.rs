@@ -296,6 +296,10 @@ fn highlight_hover_governs_the_convert_format_list(cx: &mut TestAppContext) {
             Some(super::controls::Control::Choice(Focus::Formats, index)),
             "pointer hover tracks the hovered row for paint without stealing focus"
         );
+        assert!(
+            view.read_with(vcx, |v, _| v.pointer_position).is_some(),
+            "pointer probe coordinates keep updating on move"
+        );
     }
     vcx.simulate_keystrokes("enter");
     vcx.run_until_parked();

@@ -185,7 +185,21 @@ fn backend_failure_closes_open_filter_and_new_folder_paints_enabled_washes(
 
     let before_chip = f.read(|picker| picker.listing.chip);
     f.update(|picker, cx| picker.backend_failed(cx));
-    assert!(f.read(|picker| picker.chrome.menu_view.is_none() && picker.chrome.menu.is_none()));
+    assert!(f.read(|picker| {
+        picker.chrome.menu_view.is_none()
+            && picker.chrome.menu_closing.is_none()
+            && picker.chrome.menu.is_none()
+    }));
+    f.cx.run_until_parked();
+    assert!(f.cx.debug_bounds("pk2-chip-menu").is_none());
+    let cancel_focused = |f: &mut super::tests::fixture::Fixture| {
+        let cancel = f.read(|picker| picker.chrome.cancel.clone());
+        f.cx.update(|window, _| cancel.is_focused(window))
+    };
+    assert!(
+        cancel_focused(&mut f),
+        "disabling the focused filter moves keyboard focus to Cancel"
+    );
     f.update(|picker, cx| picker.choose_filter(0, cx));
     assert_eq!(f.read(|picker| picker.listing.chip), before_chip);
 
@@ -204,4 +218,8 @@ fn backend_failure_closes_open_filter_and_new_folder_paints_enabled_washes(
     assert_eq!(wash(&mut f, id), disabled_rest);
     f.cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
     assert!(f.read(|picker| picker.chrome.folder.is_none()));
+    assert!(
+        cancel_focused(&mut f),
+        "clicking disabled New Folder leaves keyboard focus on Cancel"
+    );
 }
