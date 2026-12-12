@@ -143,6 +143,22 @@ impl Sizes {
         }
     }
 
+    /// Reserve a readable address even in Grid, where Filter and Sort replace Search.
+    /// Ten button slots (including Copy) and two dividers leave twelve gaps around the address.
+    pub(super) fn toolbar(face: &Typeface, width: Pixels) -> Self {
+        let mut sizes = Self::at(face);
+        let address = 6. * f32::from(face.caption);
+        let space = f32::from(width) - 10. * sizes.slot - 2. - address;
+        let min = Metrics::for_typeface(face).edge;
+        sizes.gap = ((space - 2. * sizes.pad) / 12.)
+            .floor()
+            .clamp(min, sizes.gap);
+        sizes.pad = ((space - 12. * sizes.gap) / 2.)
+            .floor()
+            .clamp(min, sizes.pad);
+        sizes
+    }
+
     /// Keep the mark's parity so centring never puts an odd-sized mark half a pixel high.
     pub fn inner(&self) -> f32 {
         self.band - (self.band - self.mark).rem_euclid(2.)
@@ -216,7 +232,10 @@ impl Render for ChromeView {
         for (index, focus) in self.focus.iter().enumerate() {
             self.frame.borrow_mut().controls[index].focused = focus.is_focused(window);
         }
-        let sizes = Sizes::at(&Typeface::for_window(window, cx));
+        let sizes = Sizes::toolbar(
+            &Typeface::for_window(window, cx),
+            window.viewport_size().width,
+        );
         let ink = |enabled| resting_ink(enabled, true, &palette);
         let mut right = div()
             .h_full()
