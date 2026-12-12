@@ -67,7 +67,7 @@ fn fixchrome_ey112_the_empty_hint_follows_a_live_key_hints_change(cx: &mut TestA
                     .as_ref()
                     .unwrap()
                     .read(cx)
-                    .help()
+                    .hint()
                     .clone(),
                 format!(
                     "{:?}, kind {:?}",
@@ -77,16 +77,17 @@ fn fixchrome_ey112_the_empty_hint_follows_a_live_key_hints_change(cx: &mut TestA
             )
         });
         assert_eq!(
-            held.shortcut, drawn,
+            !held.is_empty(),
+            drawn,
             "keyHints {on}: the hero holds {:?}, settings say {saved}",
-            held.text
+            held
         );
         assert_eq!(
-            held.text.as_ref(),
+            held.as_ref(),
             if on {
                 "Press Ctrl+Shift+N for a new folder."
             } else {
-                "New Folder"
+                ""
             }
         );
         assert_eq!(
@@ -125,12 +126,10 @@ fn pb_pane_empty_folder_hint_stays_off_by_default(cx: &mut TestAppContext) {
     let (shell, cx) = open_root_with(cx, r#""view":"list""#, None);
     writable_empty(&shell, cx, 0, 1);
     assert!(cx.debug_bounds("fb1-empty-key-hint").is_none());
-    assert!(cx.debug_bounds("fb1-empty-action").is_some());
     shell.read_with(cx, |shell, cx| {
         let hero = shell.surfaces[0].hero.as_ref().unwrap().read(cx);
-        let line = hero.painted.get("hint").unwrap();
-        assert_eq!(line.text.as_ref(), "New Folder");
-        assert_eq!(line.color, hero.painted_ink.unwrap().metadata);
+        assert!(hero.hint().is_empty());
+        assert!(hero.painted.get("hint").is_none());
     });
     shell.update(cx, |shell, _| shell.stop_for_app_quit());
 }
@@ -170,21 +169,20 @@ fn empty_help_requires_matching_local_and_writable_answers(cx: &mut TestAppConte
             shown,
             "{path} {class} {writable:?}"
         );
-        assert!(cx.debug_bounds("fb1-empty-action").is_none());
     }
     shell.update(cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
 fn empty_help_clears_when_the_listing_becomes_unavailable(cx: &mut TestAppContext) {
-    let (shell, cx) = open_root_with(cx, r#""view":"list""#, None);
+    let (shell, cx) = open_root_with(cx, r#""view":"list","keyHints":true"#, None);
     writable_empty(&shell, cx, 0, 1);
     shell.update(cx, |shell, cx| {
         let hero = shell.surfaces[0].hero.clone().unwrap();
         let host = shell.panes[0].as_mut().unwrap();
         let local = std::mem::take(&mut host.sizes);
         shell.sync_surfaces(0, cx);
-        assert!(hero.read(cx).help().text.is_empty(), "unknown storage");
+        assert!(hero.read(cx).hint().is_empty(), "unknown storage");
         shell.panes[0].as_mut().unwrap().sizes = local;
         for state in ["search", "filter", "recent", "stopped", "pending", "ready"] {
             let host = shell.panes[0].as_mut().unwrap();
@@ -198,11 +196,7 @@ fn empty_help_clears_when_the_listing_becomes_unavailable(cx: &mut TestAppContex
                 host.pane.swap.pending = None;
             }
             shell.sync_surfaces(0, cx);
-            assert_eq!(
-                hero.read(cx).help().text.is_empty(),
-                state != "ready",
-                "{state}"
-            );
+            assert_eq!(hero.read(cx).hint().is_empty(), state != "ready", "{state}");
         }
     });
     shell.update(cx, |shell, _| shell.stop_for_app_quit());
@@ -223,11 +217,11 @@ fn empty_help_tracks_live_key_overrides_on_the_same_hero(cx: &mut TestAppContext
         ),
         (
             "[[ctrlshift]]\nkey = \"N\"\naction = \"none\"\nreplaces = \"newFolder\"\n",
-            "New Folder",
+            "",
         ),
         (
             "[[ctrlshift]]\nkey = \"N\"\naction = \"settings\"\nreplaces = \"newFolder\"\n",
-            "New Folder",
+            "",
         ),
         ("", "Press Ctrl+Shift+N for a new folder."),
     ] {
@@ -241,11 +235,11 @@ fn empty_help_tracks_live_key_overrides_on_the_same_hero(cx: &mut TestAppContext
         settle(cx);
         shell.read_with(cx, |shell, cx| {
             let hero = shell.surfaces[0].hero.as_ref().unwrap().read(cx);
-            assert_eq!(hero.painted.get("hint").unwrap().text.as_ref(), expected);
+            assert_eq!(hero.hint().as_ref(), expected);
         });
         assert_eq!(
             cx.debug_bounds("fb1-empty-key-hint").is_some(),
-            expected != "New Folder"
+            !expected.is_empty()
         );
     }
     shell.update(cx, |shell, _| shell.stop_for_app_quit());
@@ -253,7 +247,7 @@ fn empty_help_tracks_live_key_overrides_on_the_same_hero(cx: &mut TestAppContext
 
 #[gpui::test]
 fn empty_help_follows_focus_and_suspends_for_other_pane_transfers(cx: &mut TestAppContext) {
-    let (shell, cx) = open_root_with(cx, r#""view":"dual""#, None);
+    let (shell, cx) = open_root_with(cx, r#""view":"dual","keyHints":true"#, None);
     for side in 0..2 {
         writable_empty(&shell, cx, side, 1);
     }
@@ -266,8 +260,7 @@ fn empty_help_follows_focus_and_suspends_for_other_pane_transfers(cx: &mut TestA
                     .as_ref()
                     .unwrap()
                     .read(cx)
-                    .help()
-                    .text
+                    .hint()
                     .is_empty()
             })
         })

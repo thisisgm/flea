@@ -2,7 +2,7 @@
 use super::startup::View;
 use crate::{
     g2::status_feedback::{
-        hero::{EmptyHero, Help},
+        hero::EmptyHero,
         state::{Facts, StateMessage, GRID, LIST},
     },
     pane::states::Kind,
@@ -117,7 +117,7 @@ impl Shell {
         if let Some(hero) = &surfaces.hero {
             if hero.read(cx).rotation().visible() {
                 hero.update(cx, |hero, cx| {
-                    hero.set_help(Help::default(), cx);
+                    hero.set_hint(gpui::SharedString::default(), cx);
                     hero.hide(cx);
                 });
             }
@@ -162,7 +162,12 @@ impl Shell {
             .then(|| spelled(row.keys))
     }
 
-    fn empty_help(&self, side: usize, host: &super::pane::PaneHost, cx: &gpui::App) -> Help {
+    fn empty_help(
+        &self,
+        side: usize,
+        host: &super::pane::PaneHost,
+        cx: &gpui::App,
+    ) -> gpui::SharedString {
         let pane = &host.pane;
         if side != self.focus_side
             || self.keyboard.context != flea::keys::Context::Listing
@@ -193,22 +198,15 @@ impl Shell {
                     .is_some_and(|view| view.read(cx).model.wire.transfer.running)
             })
         {
-            return Help::default();
+            return gpui::SharedString::default();
         }
         let catalog = &self.locale.catalog;
-        if let Some(key) = self.new_folder_key() {
-            Help {
-                text: catalog
+        self.new_folder_key()
+            .map_or_else(gpui::SharedString::default, |key| {
+                catalog
                     .tr_args("pane.empty.hint_new_folder", &[&catalog.keycap(&key)])
-                    .into(),
-                shortcut: true,
-            }
-        } else {
-            Help {
-                text: catalog.tr("menu.row.new_folder").into(),
-                shortcut: false,
-            }
-        }
+                    .into()
+            })
     }
 
     /// Mounts or drops one pane's state surface to match its state; a pane that shows no state builds nothing.
@@ -237,10 +235,10 @@ impl Shell {
         let help = if kind == Kind::Empty {
             self.empty_help(side, host, cx)
         } else {
-            Help::default()
+            gpui::SharedString::default()
         };
         if let Some(hero) = self.surfaces[side].hero.clone() {
-            hero.update(cx, |hero, cx| hero.set_help(help.clone(), cx));
+            hero.update(cx, |hero, cx| hero.set_hint(help.clone(), cx));
         }
         if self.surfaces[side].shown == Some(key) {
             return;
@@ -280,7 +278,7 @@ impl Shell {
             hero.update(cx, |hero, cx| {
                 hero.set_typeface(typeface.clone(), cx);
                 hero.translated(&catalog);
-                hero.set_help(help, cx);
+                hero.set_hint(help, cx);
                 if entered {
                     hero.show(true, cx);
                 }
