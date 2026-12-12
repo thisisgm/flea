@@ -245,10 +245,11 @@ crates/flea-gui/src/g2/context_menus/join.rs 437
 crates/flea-gui/src/g2/file_search/i50_query_host_tests.rs 403
 crates/flea-gui/src/g2/trash_browser/join.rs 401
 crates/flea-gui/src/palette.rs 401
-crates/flea-gui/src/window/dispatch/opener/targets.rs 401
+crates/flea-gui/src/window/dispatch/opener/targets.rs 302
 crates/flea-gui/src/window/dispatch/quick_look_body_tests.rs 401
 crates/flea-gui/src/window/dispatch/quick_look_reply_tests.rs 402
 crates/flea-gui/src/window/selection_preview_render.rs 402
+crates/flea-gui/src/input/mod.rs 404
 "
 
 status=0
