@@ -51,7 +51,7 @@ pub fn wire(
     if !enabled {
         return out;
     }
-    out.cursor_pointer()
+    out.cursor(gpui::CursorStyle::Arrow)
         .on_hover(cx.listener(move |view, hovered: &bool, _, cx| {
             view.hovered = if *hovered {
                 Some(control)

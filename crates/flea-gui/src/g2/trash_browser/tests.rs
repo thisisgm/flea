@@ -290,9 +290,9 @@ fn trash_menu_opens_three_under_the_row_and_drops_the_edge() {
         calls.borrow().last(),
         Some(&Call::Menu(
             vec!["restoreTrashSelection"],
-            At { x: 14., y: 91. }
+            At { x: 14., y: 94. }
         )),
-        "trash-menu: Restore alone at 14, 88 in the pane, Delete permanently hidden by default"
+        "trash-menu: Restore alone at 14, 94 in the pane, Delete permanently hidden by default"
     );
     window
         .update(&mut cx, |pane, _, cx| {

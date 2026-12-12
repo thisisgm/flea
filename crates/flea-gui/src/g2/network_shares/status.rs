@@ -1,4 +1,4 @@
-//! The two-line refusal slot under Mounts as; a shown status grows the card, so the body never scrolls the chips under the title.
+//! Keep the two-line refusal above the actions when the form scrolls.
 use super::{
     drawing::{Drawn, Rect, HEIGHT},
     view::NetworkView,
@@ -31,7 +31,7 @@ impl Drawn {
                 remaining,
                 Rect {
                     x,
-                    y: (544. + line as f32 * 18.) * s,
+                    y: self.status_y.unwrap_or(544. * s) + line as f32 * 18. * s,
                     w: width.max(0.),
                     h: 18. * s,
                 },
@@ -70,6 +70,13 @@ impl Drawn {
     }
 }
 impl NetworkView {
+    /// Keep the board's 22 px gap above the buttons. If even one caption and
+    /// field cannot fit, leave the message in the scrollable content.
+    pub(super) fn pinned_status(&self, height: f32) -> Option<f32> {
+        let top = height - (47. + 22. + 36.) * self.scale;
+        (self.model.status.is_some() && top >= (61. + 19. + 30. + 3.) * self.scale).then_some(top)
+    }
+
     pub(super) fn status_growth(&self) -> f32 {
         if self.model.status.is_some() {
             STATUS_GROWTH

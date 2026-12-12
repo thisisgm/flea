@@ -335,19 +335,28 @@ impl Render for Overlay {
         if let Some(card) =
             view::jobs_snapshot(&self.progress.jobs, &self.model.blocks, &scene, window_size)
         {
-            let card = card
+            // Keep the board's clearance above the live footer at every text size.
+            let footer = crate::list::Metrics::for_typeface(&typeface).chrome;
+            let bottom = footer + (card::JOBS_BOTTOM - crate::list::Metrics::BAR_HEIGHT);
+            let room = (window_size.1 - bottom - card::JOBS_RIGHT).max(0.);
+            let viewport = div()
+                .absolute()
+                .right(px(card::JOBS_RIGHT))
+                .bottom(px(bottom))
                 .occlude()
                 .on_any_mouse_down(|_, _, cx| cx.stop_propagation())
-                .on_scroll_wheel(|_, _, cx| cx.stop_propagation());
-            let card = self
-                .feedback_paint
-                .watch(card.relative(), "frame", Default::default());
+                .on_scroll_wheel(|_, _, cx| cx.stop_propagation())
+                .child(
+                    div()
+                        .id("op1-jobs-scroll")
+                        .debug_selector(|| "op1-jobs-scroll".into())
+                        .max_h(px(room))
+                        .overflow_y_scroll()
+                        .child(card.flex_none()),
+                );
             root = root.child(
-                div()
-                    .absolute()
-                    .right(px(card::JOBS_RIGHT))
-                    .bottom(px(card::JOBS_BOTTOM))
-                    .child(card),
+                self.feedback_paint
+                    .watch(viewport, "frame", Default::default()),
             );
         }
         if let Some(card) = view::dialog_snapshot(

@@ -234,6 +234,10 @@ fn card_error_ink_is_only_ever_a_frame() {
     // oracle tests/js/cardink.js:40
     for (name, source) in [
         ("view.rs", include_str!("view.rs")),
+        ("activity.rs", include_str!("activity.rs")),
+        ("confirmation.rs", include_str!("confirmation.rs")),
+        ("copy_to.rs", include_str!("copy_to.rs")),
+        ("new_file.rs", include_str!("new_file.rs")),
         ("host.rs", include_str!("host.rs")),
     ] {
         for (at, line) in source.lines().enumerate() {

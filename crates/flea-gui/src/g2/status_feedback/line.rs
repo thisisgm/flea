@@ -324,7 +324,6 @@ impl Render for MessageLine {
                             .id("fb1-undo")
                             .debug_selector(|| "fb1-undo".into())
                             .flex_none()
-                            .cursor_pointer()
                             .text_color(ink.muted)
                             .hover(move |style| style.text_color(ink.foreground))
                             // A press and its release on the target, as the oracle's ReleaseWithinBounds tap; a drag ending here does nothing.

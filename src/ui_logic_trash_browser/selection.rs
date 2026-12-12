@@ -57,9 +57,11 @@ impl Selection {
 
     /// Marked rows, counting a live bulk selection less its exclusions.
     pub fn len(&self) -> usize {
-        let uris = self.uris().len();
+        // The strip checks availability while painting. Count marks without copying paths.
+        let uris = self.marks.iter().filter(|(_, selected)| *selected).count();
         if self.all {
-            self.count.saturating_sub(self.excluded().len()) + uris
+            let excluded = self.marks.len() - uris;
+            self.count.saturating_sub(excluded) + uris
         } else {
             uris
         }
@@ -115,4 +117,20 @@ impl Selection {
             }
         }
     }
+}
+
+#[test]
+fn strip_count_preserves_explicit_marks_and_bulk_exclusions() {
+    let mut selection = Selection {
+        marks: vec![("a".into(), false), ("b".into(), true), ("c".into(), false)],
+        ..Selection::default()
+    };
+    assert_eq!(selection.len(), 1);
+    selection.all = true;
+    selection.count = 5;
+    assert_eq!(selection.len(), 4);
+    selection.count = 1;
+    assert_eq!(selection.len(), 1);
+    selection.keep_present(&["a".into()]);
+    assert!(selection.is_empty());
 }

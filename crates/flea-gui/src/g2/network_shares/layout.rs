@@ -19,6 +19,7 @@ impl Drawn {
             tracking: w.tracking * s,
             revision: view.revision,
             body_height: body_h,
+            status_y: view.pinned_status(body_h),
             origin: ((width - card_w) / 2., (height - card_h) / 2.),
             card: Some(Rect {
                 x: 0.,
@@ -149,8 +150,13 @@ impl Drawn {
                 out.ink_piece(at..at + uri.len(), p.foreground);
             }
         }
-        out.layout_status(view, window);
+        if out.status_y.is_none() {
+            out.layout_status(view, window);
+        }
         out.fit_body(body_start, view.scroll);
+        if out.status_y.is_some() {
+            out.layout_status(view, window);
+        }
         let action = if d.committed {
             &w.close
         } else if d.saving {

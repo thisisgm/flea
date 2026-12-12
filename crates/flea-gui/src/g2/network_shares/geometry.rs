@@ -69,7 +69,9 @@ impl NetworkView {
             }
         };
         let start = 61. * s;
-        let end = height - 59. * s;
+        let end = self
+            .pinned_status(height)
+            .map_or(height - 59. * s, |y| y - 3. * s);
         self.scroll = self
             .scroll
             .min(top - start)
@@ -79,13 +81,18 @@ impl NetworkView {
 }
 
 impl Drawn {
-    /// The body's clip as painted, in card coordinates: between the pinned title and the buttons.
+    /// The body ends before the pinned message or the action row.
     pub fn body(&self) -> Option<Rect> {
         self.card.map(|card| Rect {
             x: 17. * self.scale,
             y: 61. * self.scale,
             w: (card.w - 34. * self.scale).max(0.),
-            h: (self.body_height - 108. * self.scale).max(0.),
+            h: self
+                .status_y
+                .map_or(self.body_height - 108. * self.scale, |y| {
+                    y - 64. * self.scale
+                })
+                .max(0.),
         })
     }
 

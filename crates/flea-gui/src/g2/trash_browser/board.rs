@@ -2,8 +2,8 @@
 use crate::list::{Metrics, Typeface};
 use gpui::{Pixels, SharedString};
 
-/// The flash card scales this 27 px board strip height with its type.
-pub const STRIP_H: f32 = 27.;
+/// The flash card scales the common strip height with its type.
+pub const STRIP_H: f32 = Metrics::BAR_HEIGHT;
 /// `.cbtn`: a slot at least 24 wide around a 16 glyph.
 pub const CBTN_W: f32 = 24.;
 pub const CBTN_GLYPH: f32 = 16.;
@@ -24,12 +24,11 @@ pub struct Board {
     pub gap: f32,
     pub cbtn_w: f32,
     pub cbtn_glyph: f32,
-    /// Empty Trash…: Theme.chromeControlHeight, 20 tall at 14, with the gap as its padding.
+    /// Strip actions are 23 tall at 14, with the gap as horizontal padding.
     pub button_h: f32,
     pub button_pad: f32,
-    /// The column header, 27 tall at 14, a mark slot, then Original Location and Deleted.
+    /// The column header, 30 tall at 14, a mark slot, then Original Location and Deleted.
     pub header_h: f32,
-    pub header_top: f32,
     pub slot: f32,
     pub location_w: f32,
     pub deleted_w: f32,
@@ -59,7 +58,6 @@ impl Board {
             button_h: metrics.header - metrics.hairline - 2. * inset,
             button_pad: metrics.gap,
             header_h: metrics.header,
-            header_top: metrics.header_top,
             slot: mark,
             location_w: (LOCATION_W * f32::from(face.body_small) / BOARD_BODY_SMALL).round(),
             deleted_w: board(DELETED_W),

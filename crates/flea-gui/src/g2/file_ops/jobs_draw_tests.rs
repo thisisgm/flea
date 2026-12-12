@@ -2,6 +2,40 @@
 use super::{measured, open_card, TestAppContext};
 
 #[gpui::test]
+fn tall_activity_scrolls_above_the_large_text_footer(cx: &mut TestAppContext) {
+    use gpui::{point, px, Modifiers, ScrollDelta, ScrollWheelEvent, TouchPhase};
+    let (overlay, vcx) = open_card(cx, 900., 360., |o| {
+        for id in 1..=6 {
+            let job = format!(
+                r#"{{"t":"job","job":{{"id":{id},"kind":"extract","head":"Extract failed","state":"failed","reason":"Archive unavailable"}},"unfinished":1}}"#
+            );
+            o.model.line(&o.catalog, &job, 0);
+        }
+    });
+    vcx.update(|window, cx| {
+        cx.set_global(crate::list::Typeface::omarchy_default().at_base(20));
+        window.refresh();
+        window.draw(cx).clear(cx);
+    });
+    let viewport = measured(vcx, "op1-jobs-scroll");
+    assert_eq!(viewport.bottom(), px(360. - 43. - 6.));
+    assert!(viewport.top() >= px(14.));
+    let before = measured(vcx, "op1-jobs");
+    assert!(before.bottom() > viewport.bottom());
+    vcx.simulate_event(ScrollWheelEvent {
+        position: viewport.center(),
+        delta: ScrollDelta::Pixels(point(px(0.), px(-100.))),
+        modifiers: Modifiers::none(),
+        touch_phase: TouchPhase::Moved,
+    });
+    vcx.run_until_parked();
+    assert!(measured(vcx, "op1-jobs").top() < before.top());
+    overlay.read_with(vcx, |o, _| {
+        assert_eq!(o.feedback_paint.get("frame").unwrap().bounds, viewport);
+    });
+}
+
+#[gpui::test]
 fn a_failed_archive_reason_wraps_to_two_lines(cx: &mut TestAppContext) {
     use flea::ui_logic_file_ops::card;
     let (_, vcx) = open_card(cx, 1100., 700., |o| {

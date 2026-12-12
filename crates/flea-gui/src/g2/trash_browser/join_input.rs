@@ -20,7 +20,7 @@ impl Shell {
         }
     }
 
-    /// The ring's list stop is the page covering the folder when one does: Trash takes a forward step on Empty Trash… and a backward one on its list.
+    /// Enter Trash at the first live strip action going forward, or the list going back.
     pub(crate) fn enter_list_stop(
         &mut self,
         forward: bool,
@@ -36,11 +36,17 @@ impl Shell {
         else {
             return;
         };
-        pane.update(cx, |pane, cx| pane.focus_strip(forward, cx));
+        pane.update(cx, |pane, cx| {
+            if forward && pane.restore_available() {
+                pane.focus_restore(cx);
+            } else {
+                pane.focus_strip(forward, cx);
+            }
+        });
         self.flush_trash(window, cx);
     }
 
-    /// Tab past Trash's list, or Shift+Tab past its Empty Trash…, steps the window's ring on from the list stop.
+    /// Tab past the list or Shift+Tab past the strip continues the window's ring.
     pub(super) fn trash_leave(
         &mut self,
         forward: bool,
@@ -127,7 +133,7 @@ impl Shell {
         } else if !menu_open
             && input.modifiers == 0
             && matches!(input.key, "Return" | "space")
-            && pane.read(cx).on_empty()
+            && (pane.read(cx).on_empty() || pane.read(cx).on_restore())
         {
             // A focused button takes Return and Space in every preset, as a click.
             Some("activate")

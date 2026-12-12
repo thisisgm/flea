@@ -22,7 +22,7 @@ pub struct ButtonLook {
 impl TrashPane {
     /// Empty Trash… holds Trash's keys only while it is live; strip_focus alone can outlast the button's availability.
     pub fn on_empty(&self) -> bool {
-        self.host.view.strip_focus && self.empty_available()
+        self.host.view.strip_focus && !self.restore.focused && self.empty_available()
     }
 
     /// Empty Trash… draws its focus ring only while it is live and the window's keyboard is on it.
@@ -99,21 +99,8 @@ impl TrashPane {
         let paint = self.paint.borrow();
         let count: SharedString = words::strip_count(catalog, paint.total, paint.bytes).into();
         let label: SharedString = catalog.tr("trash.empty_action").into();
-        let mut button = div()
-            .id("trash-empty")
-            .debug_selector(|| "trash-empty".into())
-            .h(px(board.button_h))
-            .px(px(board.button_pad))
-            .flex()
-            .items_center()
-            .flex_none()
-            .text_size(board.caption)
-            .text_color(look.label)
-            .border_1()
-            .border_color(look.frame)
-            .rounded(ink.small_radius())
-            .opacity(look.opacity)
-            .child(label)
+        let mut button = self
+            .strip_button("trash-empty", label, look)
             .child(track(&self.controls, "trash-empty"))
             .on_mouse_up_out(
                 MouseButton::Left,
@@ -126,9 +113,6 @@ impl TrashPane {
                 pane.button.hover = *hovered;
                 cx.notify();
             }));
-        if let Some(wash) = look.wash {
-            button = button.bg(wash);
-        }
         if self.empty_available() {
             button = button
                 .on_mouse_down(
@@ -162,7 +146,10 @@ impl TrashPane {
                     .flex_none()
                     .child(SharedString::from(catalog.tr("trash.title"))),
             )
-            .child(div().flex_1().min_w(px(0.)).overflow_hidden().child(count))
+            .child(div().flex_1().min_w(px(0.)).truncate().child(count))
+            .when(self.restore.visible, |bar| {
+                bar.child(self.restore_button(cx))
+            })
             .child(button)
             .into_any_element()
     }
@@ -186,7 +173,6 @@ impl TrashPane {
             .text_size(board.caption)
             .font_weight(gpui::FontWeight::BOLD)
             .bg(ink.foreground.opacity(crate::list::NORMAL))
-            .pt(px(board.header_top))
             .text_color(crate::palette::header_ink(
                 ink.background,
                 ink.foreground,
@@ -277,6 +263,7 @@ impl Render for TrashPane {
         // Every Trash label draws in the system font the list follows, never a family fixed at mount.
         let face = crate::list::Typeface::for_window(window, cx);
         self.set_face(&face, cx);
+        self.fit_restore(window);
         self.sync_keys_away(window, cx);
         let ink = self.paint.borrow().ink;
         let now = cx.background_executor().now();

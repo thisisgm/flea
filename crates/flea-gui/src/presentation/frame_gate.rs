@@ -191,11 +191,11 @@ pub(crate) fn assert_inks(name: &str, quads: &[Quad], scale: f32, theme: Theme) 
 }
 
 #[derive(Default)]
-pub(crate) struct Marks(pub std::cell::RefCell<Vec<(String, gpui::Hsla)>>);
+pub(crate) struct Marks(pub std::cell::RefCell<Vec<(String, gpui::Hsla, bool)>>);
 impl gpui::Global for Marks {}
 
-pub(crate) fn mark(id: &str, color: gpui::Hsla, cx: &gpui::App) {
+pub(crate) fn mark(id: &str, color: gpui::Hsla, lifted: bool, cx: &gpui::App) {
     if let Some(receipts) = cx.try_global::<Marks>() {
-        receipts.0.borrow_mut().push((id.into(), color));
+        receipts.0.borrow_mut().push((id.into(), color, lifted));
     }
 }

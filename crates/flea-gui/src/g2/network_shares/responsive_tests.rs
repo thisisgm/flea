@@ -9,6 +9,53 @@ use flea::ui_logic_network_shares::form::Protocol;
 use gpui::{point, px, size, Modifiers, TestAppContext};
 
 #[gpui::test]
+fn network_invalid_host_keeps_feedback_and_focused_field_visible(cx: &mut TestAppContext) {
+    let (_root, catalog) = catalog();
+    let (card, cx) = cx.add_window_view(|_, cx| NetworkView::new(catalog, palette(), cx));
+    cx.simulate_resize(size(px(900.), px(700.)));
+    cx.update(|window, cx| {
+        cx.set_reduce_motion(true);
+        cx.set_global(Typeface::omarchy_default().at_base(20));
+        card.update(cx, |view, cx| view.open(window, cx));
+    });
+    cx.simulate_keystrokes("enter");
+    let mut pinned = None;
+    for focus in [
+        Focus::Host,
+        Focus::Port,
+        Focus::Path,
+        Focus::Domain,
+        Focus::User,
+        Focus::Password,
+    ] {
+        if focus != Focus::Host {
+            cx.simulate_keystrokes("tab");
+        }
+        cx.update(|window, cx| {
+            window.draw(cx).clear(cx);
+            let view = card.read(cx);
+            assert_eq!(view.model.status, Some("network.invalid_form"));
+            assert_eq!(view.model.focus, focus);
+            let d = view.drawn.borrow();
+            let hit = |key| d.hits.iter().find(|(f, _)| *f == key).unwrap().1;
+            let body = d.body().unwrap();
+            let field = hit(focus);
+            assert!(field.h > 42. && field.y >= body.y - 0.01);
+            assert!(field.y + field.h <= body.y + body.h + 0.01);
+            let error = d
+                .text
+                .iter()
+                .find(|t| t.ink == view.palette.error_on_surface)
+                .unwrap();
+            assert_eq!(*pinned.get_or_insert(error.rect), error.rect);
+            assert!(error.rect.y > body.y + body.h);
+            assert!(error.rect.y + 2. * error.rect.h < hit(Focus::Connect).y);
+            assert!(error.clip.is_none());
+        });
+    }
+}
+
+#[gpui::test]
 fn network_large_form_reveals_the_keyboard_ring_and_pins_actions(cx: &mut TestAppContext) {
     let (_root, catalog) = catalog();
     let (card, cx) = cx.add_window_view(|_, cx| NetworkView::new(catalog, palette(), cx));

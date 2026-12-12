@@ -1,4 +1,4 @@
-//! Keys move the menu edge and leave the selected name visible.
+//! Keys move the menu highlight and leave the selected name visible.
 use super::{frame, key, open, ready};
 use gpui::{px, TestAppContext};
 
@@ -27,7 +27,7 @@ fn tall_keyboard_menu_opens_beside_the_target(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn keyboard_menu_clears_the_name_and_its_edge_tracks_the_active_card(cx: &mut TestAppContext) {
+fn keyboard_menu_clears_the_name_and_its_fill_tracks_the_active_card(cx: &mut TestAppContext) {
     cx.update(|cx| cx.set_reduce_motion(true));
     let mut fixture = open(cx);
     let handle = fixture.handle;
@@ -52,19 +52,19 @@ fn keyboard_menu_clears_the_name_and_its_edge_tracks_the_active_card(cx: &mut Te
                 let metrics = card.built.metrics;
                 let accent = crate::g2::context_menus::element::frames::ink(window, cx).accent;
                 let scale = window.scale_factor();
-                let edge = |x: f32, y: f32| {
+                let highlighted = |x: f32, y: f32| {
                     quads.iter().any(|quad| {
                         let bounds = quad.bounds;
-                        quad.background.as_solid() == Some(accent)
+                        quad.background.as_solid() == Some(accent.opacity(crate::list::CURSOR_WASH))
                             && (bounds.origin.x.0 / scale - x).abs() < 0.5
                             && (bounds.origin.y.0 / scale - y).abs() < 0.5
-                            && (bounds.size.width.0 / scale - metrics.of(2.)).abs() < 0.5
+                            && (bounds.size.width.0 / scale - (card.frame.w - 2.)).abs() < 0.5
                             && (bounds.size.height.0 / scale - metrics.row as f32).abs() < 0.5
                     })
                 };
-                assert!(edge(card.frame.x + 1., card.row_screen_top(cursor)));
+                assert!(highlighted(card.frame.x + 1., card.row_screen_top(cursor)));
                 if flyout {
-                    assert!(!edge(
+                    assert!(!highlighted(
                         parent.frame.x + 1.,
                         parent.row_screen_top(parent.cursor.unwrap())
                     ));

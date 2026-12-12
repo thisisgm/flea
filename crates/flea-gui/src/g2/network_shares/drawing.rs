@@ -69,6 +69,7 @@ pub struct Drawn {
     pub(super) offset: (f32, f32),
     pub card: Option<Rect>,
     pub body_height: f32,
+    pub(super) status_y: Option<f32>,
 }
 
 impl Drawn {

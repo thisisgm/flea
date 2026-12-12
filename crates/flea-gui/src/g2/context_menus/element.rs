@@ -11,7 +11,7 @@ use gpui::{
 };
 use std::{cell::RefCell, rc::Rc};
 
-// The cursor and a lit flyout parent share the wash. Only the active card adds an edge.
+// A flyout parent retains a quieter fill while the cursor moves inside its menu.
 const WASH: f32 = 0.08;
 const RULE: f32 = 0.4;
 const DIM: f32 = 0.55;
@@ -190,7 +190,7 @@ fn paint_lead(
 #[allow(clippy::too_many_arguments)]
 fn paint_row(
     line: &Line,
-    lit: bool,
+    wash: Option<Hsla>,
     ink: &MenuInk,
     busy: &crate::feedback::spinner::Crawl,
     at: gpui::Point<Pixels>,
@@ -208,10 +208,10 @@ fn paint_row(
         ));
         return;
     }
-    if lit {
+    if let Some(wash) = wash {
         window.paint_quad(fill(
             Bounds::new(point(left, top), size(width, px(metrics.row as f32))),
-            ink.wash,
+            wash,
         ));
     }
     let dim = if line.disabled { DIM } else { 1. };
@@ -225,7 +225,14 @@ fn paint_row(
     } else {
         ink.label.opacity(dim)
     };
-    let mark_ink = if red { ink.error } else { ink.mark }.opacity(dim);
+    let mark_ink = if red {
+        ink.error
+    } else if wash.is_some() {
+        ink.label
+    } else {
+        ink.mark
+    }
+    .opacity(dim);
     paint_lead(
         &line.lead,
         mark_ink,
@@ -237,7 +244,7 @@ fn paint_row(
         cx,
     );
     #[cfg(test)]
-    crate::presentation::frame_gate::mark(&line.id, mark_ink, cx);
+    crate::presentation::frame_gate::mark(&line.id, mark_ink, wash.is_some(), cx);
     // Trailing parts end on one edge: the chevron's column, which a state word keeps, then the key, then the word.
     let mut edge = right - px(metrics.pad_x);
     if line.has_trailing_column() {
@@ -359,7 +366,13 @@ fn paint_card(
                 let row_top = view.origin.y + px(top as f32);
                 paint_row(
                     line,
-                    card.cursor == Some(index) || lit == Some(index),
+                    if lit == Some(index) {
+                        Some(ink.wash)
+                    } else if card.cursor == Some(index) {
+                        Some(ink.accent.opacity(crate::list::CURSOR_WASH))
+                    } else {
+                        None
+                    },
                     ink,
                     &card.busy,
                     point(inner.origin.x, row_top),

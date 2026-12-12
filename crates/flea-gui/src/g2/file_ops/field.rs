@@ -71,7 +71,7 @@ struct Destination<V: FieldView>(Entity<V>, crate::list::Typeface);
 pub(super) struct Prepared {
     hitbox: Hitbox,
     text_top: Pixels,
-    selection: Option<(AnyElement, Selection, Bounds<Pixels>)>,
+    selection: Option<(AnyElement, Selection)>,
     caret: Option<AnyElement>,
     #[cfg(test)]
     selection_bounds: Option<Bounds<Pixels>>,
@@ -258,7 +258,7 @@ impl<V: FieldView> Element for Destination<V> {
                         Entity::read(&self.0, cx).field_ink(),
                     );
                     let quad = quad_element("op1-selection", rect, mark.wash, window, cx);
-                    (quad, mark, rect)
+                    (quad, mark)
                 }),
                 caret_bounds
                     .map(|rect| quad_element("op1-caret", rect, palette.foreground, window, cx)),
@@ -317,9 +317,8 @@ impl<V: FieldView> Element for Destination<V> {
         #[cfg(test)]
         let mut painted_mask = bounds;
         window.with_content_mask(Some(ContentMask { bounds }), |window| {
-            if let Some((selection, mark, rect)) = &mut prepared.selection {
+            if let Some((selection, mark)) = &mut prepared.selection {
                 selection.paint(window, cx);
-                mark.edge(*rect, window);
                 text_ink = mark.ink;
             }
             let clip = text_clip(bounds, bounds.left() - origin, text_ink, window);

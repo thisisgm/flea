@@ -34,7 +34,7 @@ impl MenuInk {
             label: palette.foreground,
             accent: palette.accent,
             muted: palette.muted,
-            mark: frames.ink,
+            mark: crate::palette::row_control(surface, palette.foreground, frames.ink),
             disclosure: crate::palette::row_control(
                 surface,
                 palette.foreground,

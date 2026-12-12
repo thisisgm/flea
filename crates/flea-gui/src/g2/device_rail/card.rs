@@ -1,4 +1,4 @@
-//! The unlock card as the board draws it: title and esc, a hairline, the drive line, the field, one note line and two buttons.
+//! The unlock card reserves one note line and lets longer refusals wrap above the buttons.
 use super::ink::CardInk;
 use super::mark::{Mark, DRIVE, EYE};
 use super::probes::{observe, ButtonProbe, Probes};
@@ -227,11 +227,14 @@ pub(super) fn card_with_input(
         )
         .child(
             div()
+                .id("g2-pl1-unlock-note")
+                .debug_selector(|| "g2-pl1-unlock-note".into())
                 .mt(k(-2.))
-                .h(k(NOTE_H))
+                .min_h(k(NOTE_H))
+                .max_h(k(3. * NOTE_H))
                 .line_height(k(NOTE_H))
                 .text_size(k(12.))
-                .overflow_hidden()
+                .overflow_y_scroll()
                 .text_color(if note_error { ink.error } else { ink.muted })
                 .child(text.note.clone()),
         )

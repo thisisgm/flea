@@ -3,6 +3,30 @@ use super::view_quad_tests::{card, close, frames, paint};
 use gpui::{px, Bounds, ScaledPixels, TestAppContext};
 
 #[gpui::test]
+fn a_long_drive_refusal_wraps_above_the_actions(cx: &mut TestAppContext) {
+    let (view, cx, _) = card(cx, None);
+    cx.simulate_resize(gpui::size(px(360.), px(560.)));
+    cx.update(|window, cx| {
+        window.set_rem_size(px(14.));
+        view.update(cx, |view, cx| {
+            let note = flea::ui_logic_device_rail::unlock::mount_note(
+                "Archive backup from the previous production workstation",
+            );
+            view.host.card.as_mut().unwrap().note = Some((note, true));
+            view.refresh(cx);
+        });
+    });
+    paint(cx);
+    let note = cx.debug_bounds("g2-pl1-unlock-note").unwrap();
+    assert!(note.size.height > px(16.) && note.size.height <= px(48.));
+    view.read_with(cx, |view, _| {
+        let bounds = view.probes.card.get().unwrap();
+        let unlock = view.probes.unlock.painted.get().unwrap();
+        assert!(note.bottom() < unlock.top() && unlock.bottom() < bounds.bottom());
+    });
+}
+
+#[gpui::test]
 fn the_card_grows_with_the_text_size_like_the_other_dialog_cards(cx: &mut TestAppContext) {
     let (_view, cx, d) = card(cx, None);
     let mut heights = Vec::new();
