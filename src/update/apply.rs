@@ -181,16 +181,16 @@ fn install_package(
     args: &[OsString],
     fallback: impl FnOnce(&[OsString]) -> Result<Outcome, String>,
 ) -> Result<Outcome, String> {
+    let target = args
+        .last()
+        .ok_or("pacman arguments are missing the package")?
+        .to_string_lossy();
     let result = helper
         .arg("--disable-internal-agent")
         .args(args)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .output();
-    let target = args
-        .last()
-        .expect("pacman arguments include the package")
-        .to_string_lossy();
     let retry =
         || fallback(args).map_err(|error| format!("pacman could not install {target}: {error}"));
     match result {

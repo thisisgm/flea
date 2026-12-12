@@ -209,15 +209,13 @@ fn timestamp(value: &str) -> bool {
     {
         return false;
     }
-    let number = |start, end| {
-        value[start..end]
-            .parse::<u32>()
-            .expect("format checked above")
+    let [Some(year), Some(month), Some(day), Some(hour), Some(minute), Some(second)] =
+        [0..4, 5..7, 8..10, 11..13, 14..16, 17..19]
+            .map(|range| value.get(range)?.parse::<u32>().ok())
+    else {
+        return false;
     };
-    valid_date(number(0, 4), number(5, 7), number(8, 10))
-        && number(11, 13) < 24
-        && number(14, 16) < 60
-        && number(17, 19) < 60
+    valid_date(year, month, day) && hour < 24 && minute < 60 && second < 60
 }
 
 // Sample input: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef  flea.pkg.tar.zst\n".
