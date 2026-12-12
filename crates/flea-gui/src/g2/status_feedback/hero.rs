@@ -41,6 +41,13 @@ impl HeroMetrics {
     }
 }
 
+/// The single metadata line is either an action label or its keyboard instruction.
+#[derive(Clone, Default, PartialEq)]
+pub(crate) struct Help {
+    pub text: SharedString,
+    pub shortcut: bool,
+}
+
 pub struct EmptyHero {
     pub(crate) omi: Rc<Crawl>,
     column_painted: Option<(bool, f32, f32)>,
@@ -50,8 +57,7 @@ pub struct EmptyHero {
     fixed: SharedString,
     look: EmptyLook,
     look_watch: Option<Subscription>,
-    /// PaneStates.qml's hint under the caption: sentence case in the metadata ink, empty when key hints are off.
-    hint: SharedString,
+    help: Help,
     typeface: Typeface,
     base: Instant,
     reduced: bool,
@@ -85,7 +91,7 @@ impl EmptyHero {
             fixed: SharedString::default(),
             look: EmptyLook::default(),
             look_watch: None,
-            hint: SharedString::default(),
+            help: Help::default(),
             typeface: Typeface::omarchy_default(),
             base: cx.background_executor().now(),
             reduced: cx.reduce_motion(),
@@ -108,8 +114,8 @@ impl EmptyHero {
     }
 
     #[cfg(test)]
-    pub fn hint(&self) -> &SharedString {
-        &self.hint
+    pub(crate) fn help(&self) -> &Help {
+        &self.help
     }
 
     pub fn phrases(&self) -> &[SharedString] {
@@ -117,9 +123,9 @@ impl EmptyHero {
     }
 
     /// The caller's resolved hint line, or empty for none; only a change repaints.
-    pub fn set_hint(&mut self, hint: SharedString, cx: &mut Context<Self>) {
-        if self.hint != hint {
-            self.hint = hint;
+    pub(crate) fn set_help(&mut self, help: Help, cx: &mut Context<Self>) {
+        if self.help != help {
+            self.help = help;
             cx.notify();
         }
     }
@@ -143,9 +149,9 @@ impl EmptyHero {
                     window,
                 )
             })
-            .chain((!self.hint.is_empty()).then(|| {
+            .chain((!self.help.text.is_empty()).then(|| {
                 super::caption::measure(
-                    self.hint.clone(),
+                    self.help.text.clone(),
                     self.typeface.font.clone(),
                     self.typeface.caption,
                     px(0.),
@@ -306,7 +312,7 @@ impl Render for EmptyHero {
         } else {
             0.
         };
-        let hint_line = if self.hint.is_empty() {
+        let hint_line = if self.help.text.is_empty() {
             0.
         } else {
             metrics.gap + metrics.caption_line
@@ -355,19 +361,24 @@ impl Render for EmptyHero {
                                     line: face.line,
                                 }),
                         )
-                        .when(!self.hint.is_empty(), |column| {
+                        .when(!self.help.text.is_empty(), |column| {
+                            let selector = if self.help.shortcut {
+                                "fb1-empty-key-hint"
+                            } else {
+                                "fb1-empty-action"
+                            };
                             column.child(
                                 self.painted.watch(
                                     div()
                                         .relative()
-                                        .debug_selector(|| "fb1-empty-key-hint".into())
+                                        .debug_selector(move || selector.into())
                                         .h(face.line)
                                         .text_size(self.typeface.caption)
                                         .text_color(ink.metadata)
                                         .whitespace_nowrap()
-                                        .child(self.hint.clone()),
+                                        .child(self.help.text.clone()),
                                     "hint",
-                                    self.hint.clone(),
+                                    self.help.text.clone(),
                                 ),
                             )
                         }),

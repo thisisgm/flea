@@ -126,7 +126,7 @@ impl Key {
 pub(crate) struct State {
     held: Rc<Held>,
     path: String,
-    class: Option<String>,
+    class: Option<(String, String)>,
     asked_fs: bool,
     asked_sizes: bool,
     paint_dirty: bool,
@@ -157,8 +157,8 @@ impl State {
     pub(crate) fn settled_fixture(held: Rc<Held>, path: String, class: &str) -> Self {
         Self {
             held,
+            class: Some((path.clone(), class.into())),
             path,
-            class: Some(class.into()),
             asked_fs: true,
             ..Self::default()
         }
@@ -181,7 +181,7 @@ impl State {
 
     /// The shown folder's filesystem class word, once the backend has answered for it.
     pub(crate) fn class(&self) -> Option<&str> {
-        self.class.as_deref()
+        self.class.as_ref().map(|(_, class)| class.as_str())
     }
 }
 
@@ -360,8 +360,9 @@ impl Shell {
         }
         match reply {
             Reply::Filesystem { path, class } if path == host.path => {
-                if host.sizes.class.as_ref() != Some(&class) {
-                    host.sizes.class = Some(class);
+                let answer = (path, class);
+                if host.sizes.class.as_ref() != Some(&answer) {
+                    host.sizes.class = Some(answer);
                     host.sizes.key = None;
                     cx.notify();
                 }

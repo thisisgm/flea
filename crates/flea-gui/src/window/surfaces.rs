@@ -2,7 +2,7 @@
 use super::startup::View;
 use crate::{
     g2::status_feedback::{
-        hero::EmptyHero,
+        hero::{EmptyHero, Help},
         state::{Facts, StateMessage, GRID, LIST},
     },
     pane::states::Kind,
@@ -116,32 +116,99 @@ impl Shell {
         let surfaces = &mut self.surfaces[side];
         if let Some(hero) = &surfaces.hero {
             if hero.read(cx).rotation().visible() {
-                hero.update(cx, |hero, cx| hero.hide(cx));
+                hero.update(cx, |hero, cx| {
+                    hero.set_help(Help::default(), cx);
+                    hero.hide(cx);
+                });
             }
         }
         surfaces.shown = None;
         self.slots.states[side] = None;
     }
 
-    /// The empty hero's hint line, empty while key hints are off or the preset binds no newFolder chord.
-    fn empty_hint(&self) -> gpui::SharedString {
-        let hints = self
+    fn new_folder_key(&self) -> Option<String> {
+        use flea::keys::presentation::{row_for, spelled};
+
+        if self
             .launch
             .settings
             .data
             .get("keyHints")
             .and_then(flea::jsondoc::Json::as_bool)
-            == Some(true);
-        if !hints {
-            return gpui::SharedString::default();
+            != Some(true)
+        {
+            return None;
         }
-        flea::keys::presentation::hinted(
-            &self.locale.catalog,
-            "pane.empty.hint_new_folder",
-            self.key_preset(),
-            "newFolder",
-        )
-        .into()
+        let preset = self.key_preset();
+        let facts = &self.user_keys.facts;
+        let bindings = &facts.keys.bindings;
+        if bindings.is_empty() {
+            return row_for(preset, "newFolder", None).map(|row| spelled(row.keys));
+        }
+        let verdicts = facts.current_verdicts(preset)?;
+        if let Some((binding, _)) = bindings
+            .iter()
+            .zip(verdicts)
+            .find(|(binding, verdict)| binding.action == "newFolder" && verdict.answers())
+        {
+            return Some(spelled(&binding.keys()));
+        }
+        let row = row_for(preset, "newFolder", None)?;
+        let declares = |id: &str| facts.declares(id);
+        facts
+            .keys
+            .find_override(preset, row.input(), row.action, &declares, verdicts)
+            .is_none()
+            .then(|| spelled(row.keys))
+    }
+
+    fn empty_help(&self, side: usize, host: &super::pane::PaneHost, cx: &gpui::App) -> Help {
+        let pane = &host.pane;
+        if side != self.focus_side
+            || self.keyboard.context != flea::keys::Context::Listing
+            || host.stopped
+            || pane.held.total != 0
+            || pane.swap.pending.is_some()
+            || pane.swap.session.open()
+            || pane.state.search
+            || !pane.state.query.is_empty()
+            || host.search.owner.active()
+            || host.search.owner.session.running
+            || host.search.owner.session.leaving
+            || host.filter.owner.up()
+            || host.filter.shown.is_some()
+            || host.recent.on
+            || (self.trash.as_ref().is_some_and(|trash| trash.side == side)
+                && self.trash_opened(cx))
+            || !host.path.starts_with('/')
+            || pane.path() != host.path
+            || !host.sizes.local_folder(&host.path)
+            || !host
+                .backend
+                .as_ref()
+                .is_some_and(|backend| backend.listed_writable(&host.path))
+            || self.transfer_where(&|_| true).is_some()
+            || (0..2).any(|side| {
+                self.operation_view(side)
+                    .is_some_and(|view| view.read(cx).model.wire.transfer.running)
+            })
+        {
+            return Help::default();
+        }
+        let catalog = &self.locale.catalog;
+        if let Some(key) = self.new_folder_key() {
+            Help {
+                text: catalog
+                    .tr_args("pane.empty.hint_new_folder", &[&catalog.keycap(&key)])
+                    .into(),
+                shortcut: true,
+            }
+        } else {
+            Help {
+                text: catalog.tr("menu.row.new_folder").into(),
+                shortcut: false,
+            }
+        }
     }
 
     /// Mounts or drops one pane's state surface to match its state; a pane that shows no state builds nothing.
@@ -166,14 +233,14 @@ impl Shell {
         }
         let kind = host.pane.state.kind;
         let key = (kind, self.view, self.locale.revision);
-        // PaneStates.qml: with key hints on, the empty hero names the bound newFolder chord; a settings change lands without a state change.
-        let hint = if kind == Kind::Empty {
-            self.empty_hint()
+        // Focus, permissions and bindings can change while the same hero stays mounted.
+        let help = if kind == Kind::Empty {
+            self.empty_help(side, host, cx)
         } else {
-            gpui::SharedString::default()
+            Help::default()
         };
         if let Some(hero) = self.surfaces[side].hero.clone() {
-            hero.update(cx, |hero, cx| hero.set_hint(hint.clone(), cx));
+            hero.update(cx, |hero, cx| hero.set_help(help.clone(), cx));
         }
         if self.surfaces[side].shown == Some(key) {
             return;
@@ -213,7 +280,7 @@ impl Shell {
             hero.update(cx, |hero, cx| {
                 hero.set_typeface(typeface.clone(), cx);
                 hero.translated(&catalog);
-                hero.set_hint(hint, cx);
+                hero.set_help(help, cx);
                 if entered {
                     hero.show(true, cx);
                 }

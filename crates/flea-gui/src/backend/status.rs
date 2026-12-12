@@ -51,6 +51,22 @@ impl Filesystem {
 }
 
 impl Backend {
+    fn writable_folders(&self) -> std::sync::MutexGuard<'_, super::Writable> {
+        self.folders
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    /// Backend.qml dirWritable defaults to true until a listed line names this folder.
+    pub fn dir_writable(&self, path: &str) -> bool {
+        self.writable_folders().of(path)
+    }
+
+    /// Only advertise a write when the listed folder explicitly allows it.
+    pub(crate) fn listed_writable(&self, path: &str) -> bool {
+        self.writable_folders().known(path) == Some(true)
+    }
+
     pub fn fsinfo(&self) -> Result<(), Failure> {
         self.send(Control::Line("{\"c\":\"fsinfo\"}".into()))
     }
