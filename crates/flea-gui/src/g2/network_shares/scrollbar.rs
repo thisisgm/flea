@@ -9,14 +9,16 @@ use gpui::{point, px, size, Bounds, Context, MouseButton, MouseMoveEvent, Pixels
 
 impl Drawn {
     pub(super) fn layout_bar(&mut self, view: &NetworkView, mut bar: Scroll) {
-        let body = self.body().unwrap();
+        let (Some(body), Some(card)) = (self.body(), self.card) else {
+            return;
+        };
         let height = f64::from(body.h);
         let content = height + f64::from(view.scroll_limit(self.body_height));
         if height <= 0. || !scroll::overflows(content, height) {
             return;
         }
         // The lane uses the card's trailing padding, outside the fields and eye.
-        let width = self.card.unwrap().w;
+        let width = card.w;
         bar.y = f64::from(view.scroll);
         bar.fit(View {
             bounds: Bounds::new(point(px(0.), px(body.y)), size(px(width), px(body.h))),
@@ -47,9 +49,8 @@ impl Drawn {
                 clip: None,
             });
         };
-        if wide {
-            let lane = bar.vertical_lane(false).unwrap().bounds;
-            let left = f32::from(lane.origin.x).max(body.x + body.w);
+        if let Some(lane) = bar.vertical_lane(false).filter(|_| wide) {
+            let left = f32::from(lane.bounds.origin.x).max(body.x + body.w);
             paint(
                 Rect {
                     x: left,
