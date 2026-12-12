@@ -79,8 +79,7 @@ impl EmptyHero {
         let color = face.color.opacity(frame.opacity * frame.caption);
         let bounds = Bounds::new(origin, size(wide, slot.size.height));
         window.with_content_mask(Some(mask), |window| {
-            // The shaper already resolved bidi order. Mirror the caption box once,
-            // keeping the individually painted glyphs in their shaped positions.
+            // Mirror only the caption box so glyphs keep their shaped bidi order.
             window.with_unmirrored(bounds, |window| {
                 #[cfg(test)]
                 if PROBE_LEFT.get() {

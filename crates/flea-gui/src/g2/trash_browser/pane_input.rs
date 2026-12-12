@@ -81,7 +81,7 @@ impl TrashPane {
     fn tab(&mut self, forward: bool, cx: &mut Context<Self>) {
         if self.on_restore() {
             if forward {
-                return self.focus_strip(true, cx);
+                return self.focus_strip(self.empty_available(), cx);
             }
         } else if self.on_empty() {
             if forward {
@@ -90,8 +90,13 @@ impl TrashPane {
             if self.restore_available() {
                 return self.focus_restore(cx);
             }
-        } else if !forward && self.empty_available() {
-            return self.focus_strip(true, cx);
+        } else if !forward {
+            if self.empty_available() {
+                return self.focus_strip(true, cx);
+            }
+            if self.restore_available() {
+                return self.focus_restore(cx);
+            }
         }
         self.host.view.strip_focus = false;
         self.outside.leave(forward);

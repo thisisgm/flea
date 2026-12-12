@@ -33,13 +33,14 @@ fn filter_follows_search_through_live_resize_and_escape(cx: &mut TestAppContext)
             );
             assert_eq!(candidate.top(), caret.top());
             assert_eq!(candidate.bottom(), caret.bottom());
-            let middle = laid.query.top() + px(height / 2.);
+            let middle = laid.query.top() + laid.query.size.height / 2.;
             for item in [laid.mark, caret, laid.way_out] {
                 assert!((item.top() + item.size.height / 2. - middle).abs() < px(0.01));
             }
             let room = strip.query.room().unwrap();
             assert_eq!(room.top(), laid.query.top());
-            assert_eq!(room.bottom(), laid.rule.bottom());
+            assert_eq!(laid.query.bottom(), laid.rule.top());
+            assert_eq!(room.bottom(), laid.rule.top());
             assert!(
                 (room.right() + px(search::GAP * scale) - laid.way_out.left()).abs() < px(0.01)
             );

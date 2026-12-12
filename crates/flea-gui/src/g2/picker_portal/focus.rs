@@ -26,10 +26,10 @@ impl Picker {
             return vec![self.chrome.cancel.clone()];
         }
         let mut stops = Vec::new();
-        if self.can_go_back() {
+        if self.toolbar_enabled(0) {
             stops.push(self.chrome.back.clone());
         }
-        if self.can_go_up() {
+        if self.toolbar_enabled(1) {
             stops.push(self.chrome.up.clone());
         }
         if let Some(rail) = &self.chrome.rail_focus {
@@ -105,9 +105,13 @@ impl Picker {
                 self.accept(cx);
             }
         } else if self.chrome.back.is_focused(window) {
-            self.go_back(cx);
+            if self.toolbar_enabled(0) {
+                self.go_back(cx);
+            }
         } else if self.chrome.up.is_focused(window) {
-            self.go_up(cx);
+            if self.toolbar_enabled(1) {
+                self.go_up(cx);
+            }
         } else if self.chrome.new_folder.is_focused(window) {
             self.open_new_folder(window, cx);
         } else {

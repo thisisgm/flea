@@ -39,8 +39,7 @@ impl SettingsView {
                 (title, extra)
             })
             .collect();
-        // Keep hit targets stable as focus moves. Short cards retain compact
-        // navigation and show the current section in full in the card title.
+        // Keep hit targets stable and show the full section name in the title of short cards.
         let field = if self.panel.query.is_some() {
             s.of(g::FIELD_H) + s.of(g::GAP)
         } else {

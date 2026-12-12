@@ -7,8 +7,7 @@ use gpui::Context;
 
 impl Footer {
     pub(super) fn disk_zone(&self, measured: f32, available: f32, cx: &gpui::App) -> f32 {
-        // Only the local line wakes this footer on every notice change. Keep
-        // the centre reserved while an external producer owns it.
+        // Reserve the centre while an external producer owns it.
         if measured <= self.zone_width
             || self.external_line.is_some()
             || self.line.read(cx).drawn() != &Drawn::default()

@@ -205,7 +205,8 @@ fn grid_high_contrast_outlines_only_the_cursor_after_focus_moves(cx: &mut TestAp
             .unwrap();
         frame(cx, handle);
         handle
-            .update(cx, |shell, window, _| {
+            .update(cx, |shell, window, cx| {
+                use crate::window::glass::producers::{self, Producer};
                 let state = shell.panes[0]
                     .as_ref()
                     .unwrap()
@@ -214,6 +215,15 @@ fn grid_high_contrast_outlines_only_the_cursor_after_focus_moves(cx: &mut TestAp
                     .unwrap()
                     .state
                     .borrow();
+                let ink = state.ink.unwrap();
+                let plane = producers::color(Producer::Listing, ink.background, window, cx);
+                let wash = if selected.contains(&0) {
+                    ink.selection.fill
+                } else {
+                    let foreground = if focused { ink.accent } else { ink.foreground };
+                    foreground.opacity(crate::list::CURSOR_WASH)
+                };
+                let (_, edge) = crate::palette::Selection::stroke(plane, wash, ink.accent_frame);
                 let layout = state.layout.as_ref().unwrap();
                 let scale = window.scale_factor();
                 let quads = window.painted_quads();
@@ -225,7 +235,7 @@ fn grid_high_contrast_outlines_only_the_cursor_after_focus_moves(cx: &mut TestAp
                     );
                     let frame = layout.frame(drawn.cell);
                     let close = |a: f32, b: f32| (a / scale - b).abs() < 0.1;
-                    let has_outline = quads.iter().any(|quad| {
+                    let outline = quads.iter().find(|quad| {
                         quad.border_style == gpui::BorderStyle::Solid
                             && quad.border_widths.top.0 > 0.
                             && close(
@@ -240,9 +250,13 @@ fn grid_high_contrast_outlines_only_the_cursor_after_focus_moves(cx: &mut TestAp
                             && close(quad.bounds.size.height.0, frame.height)
                     });
                     assert_eq!(
-                        has_outline, outlined,
+                        outline.is_some(),
+                        outlined,
                         "row {row}, focus={focused}, contrast={high_contrast}"
                     );
+                    if let Some(outline) = outline {
+                        assert_eq!(outline.border_color, edge, "row {row} cursor outline ink");
+                    }
                 }
             })
             .unwrap();

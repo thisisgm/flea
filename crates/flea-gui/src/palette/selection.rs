@@ -5,8 +5,11 @@ use flea::theme::{ensure_ratio, ratio};
 use gpui::{fill, App, Bounds, Hsla, Pixels, Window};
 
 // Leave room for device-channel rounding when translucent quads blend.
-const TARGET: f64 = NAME_CONTRAST + 0.1;
+pub(crate) const TARGET: f64 = NAME_CONTRAST + 0.1;
 const FRAME_TARGET: f64 = 3.15;
+const ICON_CONTRAST: f64 = 3.;
+const CUT_OPACITY_STEPS: u8 = 9;
+const CUT_OPACITY_STEP: f32 = 0.05;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Selection {
@@ -89,8 +92,7 @@ impl Selection {
         self.icon = frame_ink(self.icon, grounds).unwrap_or(self.ink);
         // Keep the cut treatment as faint as the selected plate permits.
         self.cut_icon = cut_ink(self.ink, grounds);
-        // A search hit can add a second wash over the selected name. Reverse the
-        // wash toward the contrasting endpoint when the accent would obscure it.
+        // Reverse the search wash toward the contrasting endpoint if it would obscure selected ink.
         if grounds
             .iter()
             .any(|&ground| ratio(ink, color(self.matched).over(ground).quantized()) < TARGET)
@@ -129,8 +131,7 @@ impl Selection {
         }
     }
 
-    /// Resolve a cursor against its actual plate. At extreme user transparency
-    /// the two backdrops may require opposite inks. Pin just that cursor wash.
+    /// Resolve the cursor edge on its plate and flatten the wash if backdrops need opposite inks.
     pub fn stroke(plane: Hsla, wash: Hsla, edge: Hsla) -> (Hsla, Hsla) {
         let key = (plane, wash, edge);
         if let Some((seen, result)) = STROKE.get() {
@@ -161,14 +162,13 @@ impl Selection {
 type Grounds = [flea::theme::Color; 2];
 
 fn cut_ink(ink: Hsla, grounds: Grounds) -> Hsla {
-    (0..=9)
-        .map(|step| ink.opacity((list::CUT_DIM + 0.05 * step as f32).min(1.)))
+    (0..=CUT_OPACITY_STEPS)
+        .map(|step| ink.opacity((list::CUT_DIM + CUT_OPACITY_STEP * f32::from(step)).min(1.)))
         .find(|&candidate| clears(candidate, grounds))
         .unwrap_or(ink)
 }
 
-/// One cache per painted view. Rows share a handful of washes and icon roles,
-/// regardless of how many files are visible or which ones are cut.
+/// Cache wash and icon role combinations once per painted view.
 pub(crate) struct RowIcons {
     plane: Hsla,
     surface: Hsla,
@@ -212,8 +212,7 @@ impl RowIcons {
         let base = color(self.plane);
         let mut grounds =
             BACKDROP_LIMITS.map(|backdrop| composite(base.over(backdrop).quantized()));
-        // A cut icon on glass reads through either listing or surface glass.
-        // Bound its dimming by the darkest and lightest painted endpoints.
+        // Bound cut dimming by the darkest and lightest listing and surface endpoints.
         if ink.a < 1. && self.plane.a < 1. {
             let surface = color(self.surface).alpha(base.a);
             for backdrop in BACKDROP_LIMITS {
@@ -230,15 +229,14 @@ impl RowIcons {
             && wash.is_none()
             && overlay.is_none()
             && ink.a == 1.
-            && ratio(color(ink).quantized(), grounds[0]) >= 3.
+            && ratio(color(ink).quantized(), grounds[0]) >= ICON_CONTRAST
         {
             return ink;
         }
         let mut opaque = ink;
         opaque.a = 1.;
         let Some(resolved) = frame_ink(opaque, grounds) else {
-            // Extreme manual transparency can span both contrast polarities.
-            // Keep a solid glyph in the theme's polarity on the shared row.
+            // Keep a solid glyph in the theme polarity if glass spans both contrast polarities.
             let fixed = composite(base.alpha(1.).quantized());
             return role(ensure_ratio(color(opaque), fixed, FRAME_TARGET));
         };

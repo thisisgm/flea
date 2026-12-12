@@ -15,8 +15,7 @@ use gpui::{
 };
 
 impl SettingsView {
-    // An active descendant needs a focused node in the accessibility tree.
-    // The card owns the keys, while the backdrop only dismisses the dialog.
+    // Set focus on the card so its active descendant is exposed to accessibility clients.
     pub(super) fn dialog(&self) -> gpui::Stateful<Div> {
         div()
             .id("settings-card")

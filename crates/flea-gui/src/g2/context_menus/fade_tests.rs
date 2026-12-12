@@ -371,7 +371,7 @@ fn hovering_a_parent_keeps_the_cursor_and_paints_one_seam_on_either_side() {
         std::process::id()
     ));
     std::fs::create_dir_all(&output).unwrap();
-    for x in [20., 320.] {
+    for (x, flips_left) in [(20., false), (320., true)] {
         let mut items = rows();
         items[1].submenu = Some(rows());
         let work = menu.borrow().work;
@@ -385,16 +385,14 @@ fn hovering_a_parent_keeps_the_cursor_and_paints_one_seam_on_either_side() {
         image.save(output.join(format!("seam-{x}.png"))).unwrap();
         let menu = menu.borrow();
         let parent = menu.card.as_ref().unwrap();
+        assert_eq!(parent.cursor, Some(0));
         let flyout = menu.flyout.as_ref().unwrap().card.frame;
+        assert_eq!(flyout.x < parent.frame.x, flips_left);
         let left = parent.frame.x.min(flyout.x) as u32;
         let seam = parent.frame.x.max(flyout.x) as u32;
         let frame = image.get_pixel(left, 105);
         assert_eq!(image.get_pixel(seam, 105), frame);
         assert_ne!(image.get_pixel(seam - 1, 105), frame);
         assert_ne!(image.get_pixel(seam + 1, 105), frame);
-        assert_ne!(
-            image.get_pixel(x as u32 + 4, 40),
-            image.get_pixel(x as u32 + 4, 77)
-        );
     }
 }

@@ -70,8 +70,7 @@ impl Drawn {
     }
 }
 impl NetworkView {
-    /// Keep the board's 22 px gap above the buttons. If even one caption and
-    /// field cannot fit, leave the message in the scrollable content.
+    /// Keep the 22 px button gap when a caption and field fit above it.
     pub(super) fn pinned_status(&self, height: f32) -> Option<f32> {
         let top = height - (47. + 22. + 36.) * self.scale;
         (self.model.status.is_some() && top >= (61. + 19. + 30. + 3.) * self.scale).then_some(top)

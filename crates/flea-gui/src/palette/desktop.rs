@@ -95,7 +95,8 @@ impl Theme {
 // The header wash and mixed toolbar differ from the plain listing ground.
 pub(crate) fn header_ink(background: Hsla, foreground: Hsla, metadata: Hsla, height: f32) -> Hsla {
     let ground = color(background).mix(color(foreground), NORMAL.into());
-    let floor = if height < 24. {
+    const LARGE_HEADER_HEIGHT: f32 = 24.;
+    let floor = if height < LARGE_HEADER_HEIGHT {
         SMALL_TEXT_RATIO
     } else {
         TEXT_RATIO

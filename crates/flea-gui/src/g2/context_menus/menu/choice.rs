@@ -20,7 +20,7 @@ impl Menu {
         }
         let in_flyout = self.keyboard_flyout().is_some();
         match action {
-            "escape" if self.flyout.is_some() => self.close_flyout(),
+            "escape" if in_flyout => self.close_flyout(),
             "escape" => self.close(),
             "parent" if self.flyout.as_ref().is_some_and(|f| f.parent.is_some()) => {
                 self.close_flyout()

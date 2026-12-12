@@ -256,3 +256,19 @@ fn restore_uses_the_selection_on_return_and_space_in_every_preset() {
         }
     }
 }
+
+#[test]
+fn shift_tab_reaches_restore_when_only_empty_trash_is_unavailable() {
+    let mut cx = real_cx();
+    let window = trash_page(&mut cx, 2);
+    shell(&mut cx, window, |shell, _, cx| {
+        shell.trash.as_ref().unwrap().pane.update(cx, |pane, _| {
+            pane.host.view.total = 0;
+            assert!(!pane.empty_available());
+            assert_eq!(pane.view().selected_count(), 1);
+            assert!(pane.restore_available());
+        });
+    });
+    assert_eq!(press(&mut cx, window, "shift-tab"), "restore");
+    assert_eq!(press(&mut cx, window, "tab"), "trash");
+}

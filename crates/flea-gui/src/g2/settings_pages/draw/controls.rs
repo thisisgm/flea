@@ -262,18 +262,9 @@ impl Rows<'_> {
             let id = line.row.id.clone();
             control.on_click(cx.listener(move |view, _, _, cx| {
                 cx.stop_propagation();
-                if view.editor.retired || view.panel.searching() != hit.is_some() {
-                    return;
-                }
-                // A saved action must still name this control after a search or pane change.
-                let row = if let Some(hit) = hit {
-                    view.panel
-                        .target_at(hit)
-                        .and_then(|(section, at)| view.panel.everything_rows(section).get(at))
-                } else {
-                    view.panel.rows.get(index)
-                };
-                let Some(row) = row.filter(|row| row.id == id && focusable(row) && !row.inert)
+                let Some(row) = view
+                    .shown_row(index, hit, &id)
+                    .filter(|row| focusable(row) && !row.inert)
                 else {
                     return;
                 };

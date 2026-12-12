@@ -206,11 +206,14 @@ impl Rows<'_> {
             );
         }
         if let Some(hit) = line.hit {
-            let active = clicks && !row.inert;
+            let id = row.id.clone();
             return base
                 .cursor(row_cursor(row))
                 .on_click(cx.listener(move |view, _, _, cx| {
-                    if active {
+                    let Some(row) = view.shown_row(hit, Some(hit), &id) else {
+                        return;
+                    };
+                    if clicks && !row.inert {
                         view.panel.press_hit(hit, Press::Row);
                     } else {
                         view.panel.hit = hit;
@@ -223,9 +226,15 @@ impl Rows<'_> {
             return base;
         };
         base.cursor(row_cursor(row)).when(clicks, |base| {
+            let id = row.id.clone();
             base.on_click(cx.listener(move |view, _, _, cx| {
-                view.panel.press(index, Press::Row);
-                view.flush(cx);
+                if view
+                    .shown_row(index, None, &id)
+                    .is_some_and(|row| focusable(row) && !row.inert)
+                {
+                    view.panel.press(index, Press::Row);
+                    view.flush(cx);
+                }
             }))
         })
     }

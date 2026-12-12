@@ -5,8 +5,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 static NEXT_CARD_ID: AtomicU64 = AtomicU64::new(1);
 
 impl super::Menu {
-    /// Point fitting flips a tall card upwards from the bottom of the row. In
-    /// that case keep its name visible beside the card or just below it.
+    /// Keep the target name visible beside or below a card that flips upward.
     pub(in crate::g2::context_menus) fn avoid_target(&mut self, target: Rect, inset: f32) {
         let Some(card) = &mut self.card else { return };
         let frame = &mut card.frame;

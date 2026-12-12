@@ -34,8 +34,7 @@ pub(super) fn check(cx: &mut TestAppContext, corner: f32) {
             shell.open_settings(window, cx);
             shell.settings.panel.clone().unwrap()
         });
-        // Keep the same menu control area below the taller header. Otherwise
-        // the viewport edge bisects the last checkbox at square corners.
+        // Keep the menu viewport tall enough for the last checkbox below the taller header.
         if section.id == "menus" {
             let mut viewport = vcx.update(|window, _| window.viewport_size());
             viewport.height += px(3.);

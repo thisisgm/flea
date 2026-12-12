@@ -82,8 +82,7 @@ impl Render for ChromeView {
             control = control.on_a11y_action(Action::Click, move |_, window, cx| {
                 let _ = weak.update(cx, |picker, cx| picker.toolbar_press(index, window, cx));
             });
-            // Keep the pointer listener off the named node. Enter and Space already
-            // act on key down in control_key, and accessible Click has no press time.
+            // Separate pointer timing from keyboard activation and accessible Click.
             let pressed = picker.clone();
             let handle = picker.clone();
             let pointer = div()

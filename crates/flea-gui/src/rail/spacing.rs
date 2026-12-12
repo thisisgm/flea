@@ -54,8 +54,7 @@ pub(super) fn fit_headings(metrics: &mut RailMetrics, sections: &[DrawnSection],
     metrics.panel_gap = (metrics.panel_gap * scale).floor();
 }
 
-// If the first drive cannot fit even without gaps, let its heading scroll in with it.
-// Measure from the unscrolled origin so wheel movement never changes the content height.
+// Use the unscrolled origin so a drive heading can scroll with its first row.
 pub(super) fn group_gap(metrics: &RailMetrics, section: &DrawnSection, remaining: f32) -> f32 {
     if let Some(heading) = metrics.heading {
         if devices(section) && remaining < metrics.panel_gap + heading + metrics.row {

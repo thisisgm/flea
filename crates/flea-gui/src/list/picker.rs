@@ -7,8 +7,7 @@ use crate::grid::element::pictures::paint_in_slot;
 use crate::row::marks::{ClipMark, Mark};
 use gpui::{outline, point, px, size, App, BorderStyle, Bounds, Hsla, Pixels, Window};
 
-/// The compact board widths are floors. Reserve a complete local YYYY-MM-DD and
-/// both bold sort directions without sampling entries or resizing on sort.
+/// Fit a local YYYY-MM-DD and both bold sort directions without sampling entries.
 pub(super) fn widths(
     state: &super::ListState,
     advance: f32,

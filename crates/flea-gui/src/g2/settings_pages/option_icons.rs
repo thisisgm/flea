@@ -153,8 +153,7 @@ mod tests {
         for section in SECTIONS.iter().map(|s| s.id).chain(["columns"]) {
             panel.show_section(section);
             for row in &panel.rows {
-                // The font ruler is a continuation of Text size. User content and
-                // plugin identities keep their own icons.
+                // The size ruler continues Text size, while user content and plugins keep their own icons.
                 if !matches!(
                     row.kind,
                     Kind::Action | Kind::Check | Kind::Choice | Kind::Lock

@@ -68,14 +68,75 @@ impl Rows<'_> {
                             }),
                     )
                     .when_some(index.filter(|_| row.on), |tick, index| {
+                        let id = row.id.clone();
                         tick.on_click(cx.listener(move |view, _, _, cx| {
-                            view.panel.press_shown(index, hit, Press::Pick(stop));
-                            view.flush(cx);
                             cx.stop_propagation();
+                            view.press_ruler_stop(index, hit, &id, stop, cx);
                         }))
                     })
             }))
     }
+}
+
+impl SettingsView {
+    fn press_ruler_stop(
+        &mut self,
+        index: usize,
+        hit: Option<usize>,
+        id: &str,
+        stop: usize,
+        cx: &mut Context<Self>,
+    ) {
+        if self.shown_row(index, hit, id).is_some_and(|row| {
+            row.kind == Kind::Ruler
+                && row.on
+                && row.available
+                && !row.inert
+                && stop < row.stops.len()
+                && stop != row.index
+        }) {
+            self.panel.press_shown(index, hit, Press::Pick(stop));
+            self.flush(cx);
+        }
+    }
+}
+
+#[cfg(test)]
+#[gpui::test]
+fn ruler_stops_require_a_live_session_and_the_current_row(cx: &mut gpui::TestAppContext) {
+    let view = cx.update(|cx| {
+        use gpui::AppContext as _;
+        cx.new(|cx| {
+            let mut panel =
+                crate::g2::settings_pages::tests::panel(r#"{"display":{"textSize":{"mode":14}}}"#);
+            panel.show_section("display");
+            SettingsView::new(panel, cx)
+        })
+    });
+    view.update(cx, |view, cx| {
+        let (index, row) = view
+            .panel
+            .rows
+            .iter()
+            .enumerate()
+            .find(|(_, row)| row.kind == Kind::Ruler)
+            .unwrap();
+        assert!(row.on);
+        let id = row.id.clone();
+        let original = view.panel.document().clone();
+        view.panel.query_changed("appearance".to_owned());
+        view.press_ruler_stop(index, None, &id, 0, cx);
+        assert_eq!(view.panel.document(), &original);
+        view.panel.query = None;
+        view.press_ruler_stop(index, None, "old-row", 0, cx);
+        assert_eq!(view.panel.document(), &original);
+        view.press_ruler_stop(index, None, &id, 0, cx);
+        assert_ne!(view.panel.document(), &original);
+        let updated = view.panel.document().clone();
+        view.editor.retire();
+        view.press_ruler_stop(index, None, &id, 1, cx);
+        assert_eq!(view.panel.document(), &updated);
+    });
 }
 
 #[cfg(test)]

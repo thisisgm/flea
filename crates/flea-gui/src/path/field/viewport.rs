@@ -1,14 +1,16 @@
 //! Shared horizontal geometry and selection ink for single-line text fields.
 use super::{glyphs, Line};
-use crate::palette::{color, role};
+use crate::palette::{color, role, BACKDROP_LIMITS, NAME_CONTRAST, SELECTION_CONTRAST_TARGET};
 use flea::theme::{ensure_ratio, ratio};
 use gpui::{fill, px, Bounds, Hsla, Pixels, Window};
 
 const CARET_ROOM: Pixels = px(3.);
+const WASH_ATTEMPTS: usize = 3;
+const WASH_REDUCTION: f32 = 0.5;
+const FALLBACK_WASH: f32 = 0.1;
 
 impl Line {
-    /// Keep a single origin for glyphs, selection, hit testing and IME. Snap the
-    /// leading clip to a visual glyph edge, independent of logical byte order.
+    /// Snap the shared text and input origin to a visual glyph edge.
     pub(crate) fn reveal(&mut self, caret: Pixels, width: Pixels) {
         let room = (width - CARET_ROOM).max(px(0.));
         let Some(run) = &self.run else {
@@ -40,21 +42,27 @@ impl Selection {
     pub fn new(ground: Hsla, mut wash: Hsla, text: Hsla) -> Self {
         let base = color(ground).quantized();
         let original = color(text).alpha(1.).quantized();
-        let plain = ensure_ratio(original, base, 4.65);
-        for _ in 0..3 {
+        let plain = ensure_ratio(original, base, SELECTION_CONTRAST_TARGET);
+        for _ in 0..WASH_ATTEMPTS {
             let selected = color(wash).over(base).quantized();
-            let ink = ensure_ratio(plain, selected, 4.65);
-            if ratio(ink, base) >= 4.5 {
+            let ink = ensure_ratio(plain, selected, SELECTION_CONTRAST_TARGET);
+            if ratio(ink, base) >= NAME_CONTRAST && ratio(ink, selected) >= NAME_CONTRAST {
                 return Self {
                     wash,
                     ink: role(ink),
                 };
             }
-            wash.a *= 0.5;
+            wash.a *= WASH_REDUCTION;
         }
-        // Opposite contrast polarities on an unusual mid-tone theme.
+        // Move the selected ground away from the shared text ink.
+        let [dark, light] = BACKDROP_LIMITS;
+        let toward = if plain.luminance() < base.luminance() {
+            light
+        } else {
+            dark
+        };
         Self {
-            wash: role(plain).opacity(0.1),
+            wash: role(toward).opacity(FALLBACK_WASH),
             ink: role(plain),
         }
     }
@@ -68,6 +76,20 @@ impl Selection {
 mod tests {
     use super::*;
     use crate::palette::Theme;
+
+    #[test]
+    fn midtone_selection_fallback_keeps_shared_text_legible() {
+        let ground = Theme::from_text("background='#787878'").background;
+        let [dark, light] = BACKDROP_LIMITS;
+        let black = role(dark);
+        let selection = Selection::new(ground, black, black);
+        let base = color(ground).quantized();
+        let selected = color(selection.wash).over(base).quantized();
+        let ink = color(selection.ink).quantized();
+        assert_eq!(selection.wash, role(light).opacity(FALLBACK_WASH));
+        assert!(ratio(ink, base) >= NAME_CONTRAST);
+        assert!(ratio(ink, selected) >= NAME_CONTRAST);
+    }
 
     #[test]
     fn selected_text_contrasts_on_field_and_save_grounds() {

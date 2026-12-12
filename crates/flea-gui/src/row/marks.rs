@@ -40,8 +40,7 @@ macro_rules! svg {
     };
 }
 
-// At 12 px the normal two-unit diagonal leaves no fully covered pixel.
-// Menus and Columns share the same disclosure mask in both directions.
+// Use one stroke width that covers a full pixel in the 12 px disclosure masks.
 pub(crate) const CHEVRON_RIGHT: &[u8] = svg!("M9 18l6-6-6-6", "3.5");
 pub(crate) const CHEVRON_LEFT: &[u8] = svg!("M15 18l-6-6 6-6", "3.5");
 

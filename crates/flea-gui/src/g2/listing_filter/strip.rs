@@ -217,7 +217,7 @@ impl Element for StripElement {
         let scale = height / HEIGHT;
         let pad = px(PAD_X * scale);
         let gap = px(GAP * scale);
-        let line_height = px(self.pane_height.unwrap_or(HEIGHT - RULE));
+        let line_height = px(height - RULE);
         let middle = |height: Pixels| top + (line_height - height) / 2.;
         let side = px(MARK * scale);
         let mark = Bounds::new(point(left + pad, middle(side)), size(side, side));

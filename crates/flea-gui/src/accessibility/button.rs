@@ -1,6 +1,4 @@
-//! Native button and checkbox semantics. GPUI divs expose selection but
-//! have no disabled property. A disabled control contributes one inert node
-//! covering its existing hit box, with no focus or activation listener.
+//! A disabled button or checkbox exposes one inert node covering its hit box.
 use gpui::{
     accesskit::{Node, Toggled},
     prelude::*,

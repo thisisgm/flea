@@ -34,7 +34,8 @@ impl Shell {
         let alias = alias_at(target, &self.chrome.aliases);
         let home = std::env::var("HOME").unwrap_or_default();
         let parts = crumbs(target, &home, alias.as_ref());
-        let mut path: String = fit_crumbs(parts, 64)
+        const ERROR_PATH_BUDGET: usize = 64;
+        let mut path: String = fit_crumbs(parts, ERROR_PATH_BUDGET)
             .into_iter()
             .map(|part| part.text)
             .collect();

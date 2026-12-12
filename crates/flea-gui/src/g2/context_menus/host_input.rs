@@ -237,8 +237,7 @@ impl Shell {
         };
         let target = self.menu_target_rect(side, host, facts, pane, window);
         self.open_menu(side, row, (target.x, target.y + target.h), window, cx);
-        // The snapshot can outlive this input event. Only its keyboard request
-        // needs a second placement choice once the real card height is known.
+        // Refit only keyboard placement once the saved card has a measured height.
         if self.menu.presentation.at.is_some() {
             self.menu.presentation.target = Some(target);
         }

@@ -110,8 +110,7 @@ fn viewport(
                 let wide = host.input.in_lane || host.input.grab.is_some();
                 let now = cx.background_executor().now();
                 let opacity = host.input.opacity(now, cx.reduce_motion());
-                // A full last visible row can hide an entire line of tiles. Keep
-                // a thin position indicator in the existing gutter as Grid settles.
+                // Show a thin gutter indicator when a complete row hides overflow.
                 let overflow = frame.max_scroll() > 0.5;
                 let width = if wide {
                     10.

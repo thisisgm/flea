@@ -227,3 +227,30 @@ fn backend_failure_closes_open_filter_and_new_folder_paints_enabled_washes(
         "clicking disabled New Folder leaves keyboard focus on Cancel"
     );
 }
+
+#[gpui::test]
+fn tab_ring_omits_navigation_buttons_while_the_toolbar_is_disabled(cx: &mut gpui::TestAppContext) {
+    let f = super::tests::fixture::fixture(cx, "{}", None);
+    let picker = f.picker.clone();
+    picker.update(f.cx, |picker, cx| {
+        picker.chrome.history.push("/work".to_owned());
+        picker.listing.location = "/work/folder".to_owned();
+        let contains_navigation = |picker: &super::Picker, cx: &gpui::App| {
+            let stops = picker.focus_stops(cx);
+            [
+                stops.contains(&picker.chrome.back),
+                stops.contains(&picker.chrome.up),
+            ]
+        };
+        assert_eq!(contains_navigation(picker, cx), [true, true]);
+        picker.chrome.menu = Some(0);
+        assert_eq!(contains_navigation(picker, cx), [false, false]);
+        picker.chrome.menu = None;
+        picker.backend_failed(cx);
+        assert!(
+            picker.can_go_back(),
+            "the failed backend leaves navigation history"
+        );
+        assert_eq!(contains_navigation(picker, cx), [false, false]);
+    });
+}

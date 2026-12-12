@@ -147,3 +147,25 @@ fn highlight_hover_on_lets_the_resting_pointer_light_rows_and_open_flyouts(
         "resting on a flyout parent opens its flyout"
     );
 }
+
+#[gpui::test]
+fn escape_closes_the_main_menu_with_a_pointer_preview_open(cx: &mut TestAppContext) {
+    let (fixture, (_, at), _) = opened(cx, true);
+    rest(cx, &fixture, at);
+    fixture
+        .handle
+        .update(cx, |root, _, cx| {
+            let menu = root.shell.read(cx).menu.menu.borrow();
+            assert!(menu.opened());
+            assert!(menu.flyout.as_ref().is_some_and(|flyout| flyout.preview));
+            assert_eq!(menu.card.as_ref().unwrap().cursor, Some(0));
+        })
+        .unwrap();
+    VisualTestContext::from_window(fixture.handle.into(), cx).simulate_keystrokes("escape");
+    fixture
+        .handle
+        .update(cx, |root, _, cx| {
+            assert!(!root.shell.read(cx).menu.menu.borrow().opened());
+        })
+        .unwrap();
+}

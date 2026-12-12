@@ -53,7 +53,8 @@ impl Element for CrumbElement {
         let mut paint = paint.borrow_mut();
         let pad = self.pad(&paint.scale());
         let mut ink = Ink::of(Palette::inherited(&window.text_style(), theme));
-        if paint.scale().field < 12. {
+        const COMPACT_FIELD_SCALE: f32 = 12.;
+        if paint.scale().field < COMPACT_FIELD_SCALE {
             ink.muted = crate::palette::small_label(ink.background, ink.muted);
         }
         // Dual draws each path on its own pane, so the chrome keeps its slot and builds no crumbs.

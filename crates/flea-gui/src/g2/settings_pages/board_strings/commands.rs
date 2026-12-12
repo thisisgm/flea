@@ -282,5 +282,3 @@ pub(in crate::g2::settings_pages) const KEYMAP: &[&str] = &[
     "A",
     "Open agent here",
 ];
-
-// Every mark each settings board draws inside its card, named by its path data.

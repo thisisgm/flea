@@ -5,8 +5,7 @@ use super::{
 };
 use crate::i18n::I18n;
 
-/// Commands that open a dialog or editor need the same cue in menus and the shortcut sheet.
-/// Counted labels carry their own punctuation in the catalog.
+/// Use the same dialog cue in menus and the shortcut sheet unless the catalog supplies it.
 pub(crate) fn command_label(catalog: &I18n, key: &str) -> String {
     punctuate(key, catalog.tr(key))
 }

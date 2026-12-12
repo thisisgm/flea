@@ -14,7 +14,7 @@ use gpui::{
 };
 use std::rc::Rc;
 
-// Board grid.html and Theme.qml: the cursor's 18% wash, the 35% mark plate, an 8% hover, the 14% match wash and a cut tile's 0.55.
+// Grid uses ink.selection.fill for selected tiles.
 const CURSOR_WASH: f32 = 0.18;
 const HOVER: f32 = 0.08;
 const MATCH_WASH: f32 = 0.14;

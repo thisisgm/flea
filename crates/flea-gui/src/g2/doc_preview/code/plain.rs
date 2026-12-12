@@ -1,5 +1,4 @@
-//! Plain text in Columns gets at most one card of continuations per logical line.
-//! Keep byte offsets in the expanded text for the existing selection and glyph caches.
+//! Bound plain-text continuations to one Columns card and retain expanded byte offsets.
 use super::{shape, CodeView, Prepared};
 use crate::row::unit_cells;
 use unicode_segmentation::UnicodeSegmentation;
@@ -39,8 +38,7 @@ impl CodeView {
 }
 
 fn prepare(runs: &[(i64, String)], cells: usize, capacity: usize) -> Prepared {
-    // Allow a space at the right edge of each row and one cluster to detect overflow.
-    // Bound even the tab expansion of a single enormous line to the card.
+    // Allow space for the right edge and overflow detection while bounding tab expansion.
     let mut left = cells
         .saturating_add(1)
         .saturating_mul(capacity)

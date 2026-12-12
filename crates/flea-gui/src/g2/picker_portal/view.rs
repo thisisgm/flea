@@ -147,6 +147,16 @@ impl Render for Picker {
         {
             window.focus(&self.chrome.cancel, cx);
         }
+        if (!self.toolbar_enabled(0) && self.chrome.back.is_focused(window))
+            || (!self.toolbar_enabled(1) && self.chrome.up.is_focused(window))
+        {
+            let focus = if self.backend_unavailable() {
+                &self.chrome.cancel
+            } else {
+                &self.focus
+            };
+            window.focus(focus, cx);
+        }
         self.read_control_focus(window);
         self.chrome.probe.clear();
         let focused = self.focus.is_focused(window) || self.find.owner.typing();

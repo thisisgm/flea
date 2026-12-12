@@ -107,8 +107,7 @@ fn fit_ancestors(
     list
 }
 
-// Plain paths keep their tail. A single oversized leaf keeps both ends.
-// Measure the final string, including the ellipsis, without splitting a grapheme.
+// Fit the path tail or both ends of an oversized leaf without splitting graphemes.
 fn shorten(text: &mut String, room: f32, tail_only: bool, measure: &mut impl FnMut(&str) -> f32) {
     let mut edges: Vec<_> = text.grapheme_indices(true).map(|(at, _)| at).collect();
     edges.push(text.len());

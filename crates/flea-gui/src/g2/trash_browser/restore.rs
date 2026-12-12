@@ -53,7 +53,8 @@ impl TrashPane {
 
     pub(super) fn restore_available(&self) -> bool {
         self.restore.visible
-            && self.empty_available()
+            && !self.host.view.busy()
+            && !self.host.view.operation_active
             && !self.interaction_held()
             && !self.host.view.confirming
             && self.host.view.opened

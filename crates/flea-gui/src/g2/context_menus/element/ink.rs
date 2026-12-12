@@ -21,6 +21,10 @@ pub struct MenuInk {
 }
 
 impl MenuInk {
+    pub(super) fn cursor_wash(&self) -> Hsla {
+        self.accent.opacity(crate::list::CURSOR_WASH)
+    }
+
     pub(super) fn row_inks(&self, line: &Line, lifted: bool, dim: f32) -> (Hsla, Hsla) {
         let red = matches!(line.ink, Ink::Errored | Ink::Danger);
         let foreground = if red { self.error } else { self.label }.opacity(dim);
@@ -101,7 +105,8 @@ mod tests {
                     let menu = MenuInk::on_surface(&palette, theme.surface);
                     let surface = color(menu.surface).quantized();
                     let highlight = color(menu.wash).over(surface).quantized();
-                    for ground in [surface, highlight] {
+                    let cursor = color(menu.cursor_wash()).over(surface).quantized();
+                    for ground in [surface, highlight, cursor] {
                         let ink = color(menu.disclosure).alpha(f64::from(peak) / 255.);
                         let measured = ratio(ink.over(ground).quantized(), ground);
                         assert!(measured >= 3., "{name} {body}px peak {peak}: {measured}");

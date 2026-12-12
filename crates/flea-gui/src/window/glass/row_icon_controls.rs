@@ -96,6 +96,8 @@ fn grounds(parts: &ThemeColors, glass: Inputs, wash: Color) -> impl Iterator<Ite
         })
 }
 
+const ROLE_CONTRAST_TARGET: f64 = 3.15;
+
 fn contrast(ink: Hsla, ground: Color) -> f64 {
     ratio(color(ink).quantized().over(ground).quantized(), ground)
 }
@@ -121,6 +123,7 @@ fn glass_p2_row_icons_and_chevrons() {
     let mut failures = Vec::new();
     let mut minimum = f64::INFINITY;
     let mut clipboard_minimum = f64::INFINITY;
+    let mut full_dim_checks = 0;
     let views = [View::List, View::Columns, View::Grid];
     for (view, (index, mark)) in views
         .into_iter()
@@ -213,7 +216,8 @@ fn glass_p2_row_icons_and_chevrons() {
                 if mark == ClipMark::Copy {
                     assert_eq!(icons[&index], icons[&PLAIN], "{context} file icon");
                 } else {
-                    assert!(icons[&index].a >= crate::list::CUT_DIM);
+                    let alpha = icons[&index].a;
+                    assert!(alpha >= crate::list::CUT_DIM, "{context} cut alpha {alpha}");
                 }
                 if appearance == Transparent {
                     for ground in grounds(&parts, theme.glass, wash(&parts, view, index, grey)) {
@@ -258,9 +262,17 @@ fn glass_p2_row_icons_and_chevrons() {
                             } else {
                                 opaque_icon(theme, view, index)
                             };
-                            if !(index == CUT && mark == ClipMark::Cut)
-                                && contrast(role, ground) >= 3.15
-                            {
+                            let cut = index == CUT && mark == ClipMark::Cut;
+                            if cut {
+                                let dimmed = Hsla {
+                                    a: crate::list::CUT_DIM,
+                                    ..ink
+                                };
+                                if contrast(dimmed, ground) >= ROLE_CONTRAST_TARGET {
+                                    assert_eq!(ink.a, dimmed.a, "{context} cut alpha");
+                                    full_dim_checks += 1;
+                                }
+                            } else if contrast(role, ground) >= ROLE_CONTRAST_TARGET {
                                 assert_eq!(ink, role, "{context} {kind} row {index}");
                             }
                             continue;
@@ -283,5 +295,9 @@ fn glass_p2_row_icons_and_chevrons() {
     }
     println!("GLASS_P2 lowest row icon and chevron contrast: {minimum:.6}:1");
     println!("GLASS_P2 lowest clipboard mark contrast: {clipboard_minimum:.6}:1");
+    assert!(
+        full_dim_checks > 0,
+        "the stock fixtures exercise minimum cut opacity"
+    );
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }

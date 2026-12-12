@@ -355,7 +355,7 @@ fn paint_card(
                     if lit == Some(index) {
                         Some(ink.wash)
                     } else if card.cursor == Some(index) {
-                        Some(ink.accent.opacity(crate::list::CURSOR_WASH))
+                        Some(ink.cursor_wash())
                     } else if card.hovered == Some(index) {
                         Some(ink.wash)
                     } else {

@@ -19,6 +19,8 @@ use probe::EmptyOmiShellRenders;
 #[path = "render_footer.rs"]
 mod footer;
 
+const LOADING_CAPTION_WIDTH_FRACTION: f32 = 0.9;
+
 impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         #[cfg(test)]
@@ -293,7 +295,9 @@ impl Render for Shell {
                                             host.list.borrow().typeface.font.family.clone(),
                                         )
                                         .text_color(loading_ink)
-                                        .max_w(gpui::px(pane_width(side) * 0.9))
+                                        .max_w(gpui::px(
+                                            pane_width(side) * LOADING_CAPTION_WIDTH_FRACTION,
+                                        ))
                                         .truncate()
                                         .child(host.loading_caption(&self.chrome.aliases)),
                                     &host.list.borrow().typeface,

@@ -108,8 +108,7 @@ fn quad_element(
         .debug_selector(move || name.into())
         .w(bounds.size.width)
         .h(bounds.size.height)
-        // Layout rounds the width separately. Snap both original glyph edges
-        // together so the wash and its underline end on the same device pixel.
+        // Snap both glyph edges together so the wash and underline end on the same device pixel.
         .child(
             gpui::canvas(
                 |_, _, _| {},

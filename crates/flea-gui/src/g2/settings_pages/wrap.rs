@@ -33,8 +33,7 @@ impl SettingsView {
             .unwrap_or(1)
     }
 
-    /// Keep each column name together. A line break replaces the list separator
-    /// between lines so even an expanded separator cannot turn into a fragment.
+    /// Keep each column name whole and replace separators at line breaks.
     pub(super) fn summary(&self, row: &Row, width: f32, window: &Window) -> Vec<String> {
         let Text::List(items) = &row.value else {
             return Vec::new();

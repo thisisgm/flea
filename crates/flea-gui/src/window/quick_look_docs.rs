@@ -47,6 +47,8 @@ pub(crate) struct Look {
     pub mark: Mark,
 }
 
+const ARCHIVE_ROW_HEIGHT: f32 = 27.;
+
 impl Look {
     fn scale(&self) -> crate::g2::type_scale::TypeScale {
         crate::g2::type_scale::TypeScale::at(&self.face)
@@ -170,7 +172,7 @@ impl Look {
                 gap: card::GAP,
                 margin: 2. * card::PAD,
                 // A wheel line is independent of the overlay toolbar.
-                row_height: 27.,
+                row_height: ARCHIVE_ROW_HEIGHT,
             },
         )
     }

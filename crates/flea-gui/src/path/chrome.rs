@@ -111,6 +111,10 @@ impl Control {
 
 /// Theme.hitMin: a chrome button's hit box is at least this wide.
 const HIT_MIN: f32 = 24.;
+const MIN_ADDRESS_CAPTIONS: f32 = 6.;
+const TOOLBAR_BUTTONS: f32 = 10.;
+const TOOLBAR_DIVIDER_WIDTH: f32 = 2.;
+const TOOLBAR_GAPS: f32 = 12.;
 
 /// ChromeBar.qml and ChromeButton.qml at a text size: the band, the mark, its slot and focus ring, gaps and padding.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -143,17 +147,17 @@ impl Sizes {
         }
     }
 
-    /// Reserve a readable address even in Grid, where Filter and Sort replace Search.
-    /// Ten button slots (including Copy) and two dividers leave twelve gaps around the address.
+    /// Reserve readable address space even with the full Grid toolbar.
     pub(super) fn toolbar(face: &Typeface, width: Pixels) -> Self {
         let mut sizes = Self::at(face);
-        let address = 6. * f32::from(face.caption);
-        let space = f32::from(width) - 10. * sizes.slot - 2. - address;
+        let address = MIN_ADDRESS_CAPTIONS * f32::from(face.caption);
+        let space =
+            f32::from(width) - TOOLBAR_BUTTONS * sizes.slot - TOOLBAR_DIVIDER_WIDTH - address;
         let min = Metrics::for_typeface(face).edge;
-        sizes.gap = ((space - 2. * sizes.pad) / 12.)
+        sizes.gap = ((space - 2. * sizes.pad) / TOOLBAR_GAPS)
             .floor()
             .clamp(min, sizes.gap);
-        sizes.pad = ((space - 12. * sizes.gap) / 2.)
+        sizes.pad = ((space - TOOLBAR_GAPS * sizes.gap) / 2.)
             .floor()
             .clamp(min, sizes.pad);
         sizes

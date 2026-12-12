@@ -17,15 +17,17 @@ impl PluginsPane {
             return row;
         }
         let hover = self.tokens.hover();
-        row.when(cursor, |row| row.bg(self.tokens.accent.opacity(0.18)))
-            .when(
-                !cursor && crate::list::hover_wash::HoverWash::on(cx),
-                |row| row.hover(move |style| style.bg(hover)),
-            )
-            .on_click(cx.listener(move |pane, _, _, cx| {
-                let effect = pane.page.click(index, pane.wire.as_ref());
-                pane.after(effect, cx);
-            }))
+        row.when(cursor, |row| {
+            row.bg(self.tokens.accent.opacity(crate::list::CURSOR_WASH))
+        })
+        .when(
+            !cursor && crate::list::hover_wash::HoverWash::on(cx),
+            |row| row.hover(move |style| style.bg(hover)),
+        )
+        .on_click(cx.listener(move |pane, _, _, cx| {
+            let effect = pane.page.click(index, pane.wire.as_ref());
+            pane.after(effect, cx);
+        }))
     }
 
     pub(super) fn line(&self, index: usize) -> Stateful<Div> {

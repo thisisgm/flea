@@ -56,8 +56,7 @@ impl Ink {
         on_ground(base, ground, 4.6)
     }
 
-    /// The keyboard wash is stronger than hover. Resolve controls on that
-    /// surface once per panel draw, without changing the resting palette.
+    /// Resolve controls against the stronger keyboard wash without changing resting ink.
     pub(crate) fn focused_row(self) -> Self {
         use crate::palette::{color, on_ground};
         let ground = color(self.wash18).over(color(self.surface)).quantized();
@@ -70,9 +69,7 @@ impl Ink {
         }
     }
 
-    /// GPUI samples the 16 px SVGs at twice their size. List lines straddle
-    /// pixels and Columns has partially covered corners. Resolve the visible
-    /// stroke first, then compensate for its coverage in the source ink.
+    /// Compensate source ink for partial pixel coverage in the small view marks.
     pub(super) fn focused_view_mark(self, glyph: &str, current: bool) -> Hsla {
         use crate::palette::{color, role};
         use flea::theme::ensure_ratio;

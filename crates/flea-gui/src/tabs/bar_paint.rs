@@ -56,8 +56,7 @@ impl Band {
         )
     }
 
-    // The square-capped plus spans 16 of the mark's 24 units. Snap both strokes
-    // to device pixels so the quiet ink has a solid core even at the smallest size.
+    // Snap both square-capped plus strokes to keep a solid core at small sizes.
     fn plus(self, left: Pixels, top: Pixels, ink: Hsla, window: &mut Window) {
         let center = point(left + px(HIT_MIN / 2.), top + self.body / 2.);
         let arm = window.pixel_snap(self.mark * (7. / 24.));

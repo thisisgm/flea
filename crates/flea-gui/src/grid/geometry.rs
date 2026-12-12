@@ -106,8 +106,7 @@ impl Metrics {
     }
 }
 
-/// Larger text already grows both caption lines. Keep vertical whitespace
-/// at the board size so it does not push captions under the status bar.
+/// Keep board whitespace as larger captions grow toward the status bar.
 pub fn grid_pad_y(pad_x: f32, density: Density) -> f32 {
     (pad_x.min(Metrics::board().pad_x) * (0.5 + density.ratio())).round()
 }
