@@ -2,6 +2,8 @@ use flea::ipc::agent_wire as rpc;
 use flea::jsondoc::{self, Json};
 use std::process::Command;
 
+#[path = "mcp_support/batch_limits.rs"]
+mod batch_limits;
 #[path = "mcp_support/client.rs"]
 mod client;
 #[path = "mcp_support/mock.rs"]

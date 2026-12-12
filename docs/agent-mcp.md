@@ -71,7 +71,12 @@ a tool is running. The server runs one tool call at a time and queues up
 to 16 pending calls. Additional calls get JSON-RPC error `-32000`.
 
 Send UTF-8 JSON-RPC on stdin, one message per newline, up to 1 MiB
-including the newline. Stdout carries JSON-RPC only. Tool outcomes
+including the newline. Batches with more than 64 items get `-32600`
+before any item runs. The server retains up to 4 MiB of encoded batch
+replies across all batches awaiting completion or output. If another
+reply would exceed that budget, the affected batch gets one `-32000`
+error with a null ID in place of its reply array. Calls already queued
+still run. Stdout carries JSON-RPC only. Tool outcomes
 are compact JSON in the first `content` item's `text` field. On a tool
 failure the result has `isError: true` and the decoded text contains a
 `code` and `message`.

@@ -256,6 +256,7 @@ fn serve(
                     thread::sleep(DELAYED_REPLY);
                 }
                 Some("await_disconnect") => {
+                    reader.get_ref().set_read_timeout(None).unwrap();
                     emit_event(WAIT_STARTED);
                     assert!(reader.fill_buf().unwrap().is_empty());
                     emit_event(WAIT_DISCONNECTED);

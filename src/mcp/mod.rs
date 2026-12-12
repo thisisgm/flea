@@ -1,4 +1,5 @@
 //! Stdio entry point for Flea's read-only MCP tools.
+mod batch;
 mod bridge;
 mod catalog;
 mod shutdown;

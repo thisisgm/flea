@@ -1,3 +1,4 @@
+use super::batch::{self, ReplyBudget, Target, MAX_BATCH_ITEMS};
 use super::shutdown::{Shutdown, WaitCancelled};
 use super::{bridge::Bridge, catalog, object, string, tool_error, Options, ToolResult};
 use crate::ipc::agent_wire::{self as rpc, Error, Fault, Id, Request};
@@ -123,6 +124,7 @@ fn read_frames(
     send: &SyncSender<Job>,
 ) -> io::Result<()> {
     let mut initialized = false;
+    let budget = ReplyBudget::default();
     let mut line = Vec::new();
     loop {
         line.clear();
@@ -141,14 +143,17 @@ fn read_frames(
             continue;
         }
         match decode(&line) {
+            Ok(Json::Arr(batch)) if batch.len() > MAX_BATCH_ITEMS => {
+                write_fault(Fault::invalid("MCP batch has too many items"), output)?;
+            }
             Ok(Json::Arr(batch)) if !batch.is_empty() => {
-                write_batch(batch, initialized, output, send)?
+                write_batch(batch, initialized, &budget, output, send)?;
             }
-            Ok(value) => {
-                if let Some(response) = respond(value, &mut initialized, false) {
-                    response.send(Target::Single, output, send)?;
-                }
-            }
+            Ok(value) => match respond(value, &mut initialized, false) {
+                Some(Response::Immediate(reply)) => Target::Single.write(reply, output)?,
+                Some(Response::Tool(call)) => call.send(Target::Single, output, send)?,
+                None => {}
+            },
             Err(fault) => write_fault(fault, output)?,
         }
     }
@@ -173,22 +178,30 @@ fn write_fault(fault: Fault, output: &Mutex<impl Write>) -> io::Result<()> {
 fn write_batch(
     batch: Vec<Json>,
     mut initialized: bool,
+    budget: &ReplyBudget,
     output: &Mutex<impl Write>,
     send: &SyncSender<Job>,
 ) -> io::Result<()> {
-    let responses = batch
-        .into_iter()
-        .filter_map(|value| respond(value, &mut initialized, true))
-        .collect::<Vec<_>>();
-    if responses.is_empty() {
-        return Ok(());
+    let mut replies = budget.batch(batch.len());
+    let mut calls = Vec::new();
+    for value in batch {
+        match respond(value, &mut initialized, true) {
+            Some(Response::Immediate(reply)) => {
+                if !replies.push_reply(reply) {
+                    drop(replies);
+                    return batch::write_overloaded(output);
+                }
+            }
+            Some(Response::Tool(call)) => calls.push((replies.push_pending(), call)),
+            None => {}
+        }
     }
-    let batch = Arc::new(Mutex::new(Batch {
-        remaining: responses.len(),
-        replies: vec![String::new(); responses.len()],
-    }));
-    for (index, response) in responses.into_iter().enumerate() {
-        response.send(Target::Batch(Arc::clone(&batch), index), output, send)?;
+    if calls.is_empty() {
+        return replies.write(output);
+    }
+    let replies = Arc::new(Mutex::new(Some(replies)));
+    for (index, call) in calls {
+        call.send(Target::Batch(Arc::clone(&replies), index), output, send)?;
     }
     Ok(())
 }
@@ -209,73 +222,23 @@ enum Response {
     Tool(Call),
 }
 
-impl Response {
+impl Call {
     fn send(
         self,
         target: Target,
         output: &Mutex<impl Write>,
         send: &SyncSender<Job>,
     ) -> io::Result<()> {
-        match self {
-            Self::Immediate(reply) => target.write(reply, output),
-            Self::Tool(call) => match send.try_send(Job { call, target }) {
-                Ok(()) => Ok(()),
-                Err(TrySendError::Full(Job { call, target })) => {
-                    let error = Error::new(rpc::OVERLOADED, "MCP tool queue is full");
-                    target.write(rpc::encode_response(call.id, Err(error)), output)
-                }
-                Err(TrySendError::Disconnected(_)) => Err(io::Error::new(
-                    io::ErrorKind::BrokenPipe,
-                    "MCP tool worker disconnected",
-                )),
-            },
-        }
-    }
-}
-
-enum Target {
-    Single,
-    Batch(Arc<Mutex<Batch>>, usize),
-}
-
-struct Batch {
-    remaining: usize,
-    replies: Vec<String>,
-}
-
-impl Target {
-    fn write(self, reply: String, output: &Mutex<impl Write>) -> io::Result<()> {
-        match self {
-            Self::Single => {
-                let mut output = output
-                    .lock()
-                    .map_err(|_| io::Error::other("MCP stdout lock poisoned"))?;
-                output.write_all(reply.as_bytes())?;
-                output.flush()
+        match send.try_send(Job { call: self, target }) {
+            Ok(()) => Ok(()),
+            Err(TrySendError::Full(Job { call, target })) => {
+                let error = Error::new(rpc::OVERLOADED, "MCP tool queue is full");
+                target.write(rpc::encode_response(call.id, Err(error)), output)
             }
-            Self::Batch(batch, index) => {
-                let replies = {
-                    let mut batch = batch
-                        .lock()
-                        .map_err(|_| io::Error::other("MCP response batch lock poisoned"))?;
-                    batch.replies[index] = reply;
-                    batch.remaining -= 1;
-                    if batch.remaining != 0 {
-                        return Ok(());
-                    }
-                    std::mem::take(&mut batch.replies)
-                };
-                let mut output = output
-                    .lock()
-                    .map_err(|_| io::Error::other("MCP stdout lock poisoned"))?;
-                for (index, mut reply) in replies.into_iter().enumerate() {
-                    reply.pop();
-                    output.write_all(if index == 0 { b"[" } else { b"," })?;
-                    output.write_all(reply.as_bytes())?;
-                }
-                output.write_all(b"]\n")?;
-                output.flush()
-            }
+            Err(TrySendError::Disconnected(_)) => Err(io::Error::new(
+                io::ErrorKind::BrokenPipe,
+                "MCP tool worker disconnected",
+            )),
         }
     }
 }
