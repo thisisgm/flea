@@ -17,7 +17,7 @@ use std::rc::Rc;
 mod ime;
 mod viewport;
 pub use ime::{ime_bounds, ime_box, ime_index};
-pub(crate) use viewport::{text_clip, Selection};
+pub(crate) use viewport::Selection;
 #[cfg(test)]
 pub(crate) mod marks;
 
@@ -336,7 +336,6 @@ impl Element for FieldElement {
         let entry = &view.entry;
         // A path is file content: its line, wash and caret keep their order in a mirrored window.
         window.with_unmirrored(frame, |window| {
-            let band = text_clip(band, line.scroll, ink.foreground, window);
             window.with_content_mask(Some(ContentMask { bounds: band }), |window| {
                 let washed = entry.washed();
                 let mut text_ink = ink.foreground;

@@ -367,7 +367,7 @@ fn long_path_clips_at_a_shaped_edge_and_home_restores_the_origin(cx: &mut TestAp
         let run = line.run.as_ref().unwrap().line();
         assert!(caret.left() + px(2.) < frame.right() - (left - frame.left()));
         assert!(line.scroll > px(0.));
-        let first = line.scroll + px(14.);
+        let first = line.scroll;
         assert!(run
             .runs
             .iter()

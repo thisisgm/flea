@@ -2,7 +2,7 @@
 use crate::list::{Palette, Typeface};
 use crate::path::{
     entry::Entry,
-    field::{text_clip, Line, Selection},
+    field::{Line, Selection},
 };
 use gpui::{
     fill, point, px, relative, size, AnyElement, App, Bounds, ContentMask, Context, DispatchPhase,
@@ -266,8 +266,7 @@ impl<T: EntryHost> Element for Input<T> {
             if filter {
                 window.paint_quad(fill(bounds, palette.background));
             }
-            let clip = text_clip(bounds, line.scroll, palette.foreground, window);
-            window.with_content_mask(Some(ContentMask { bounds: clip }), |window| {
+            window.with_content_mask(Some(ContentMask { bounds }), |window| {
                 let mut text_ink = palette.foreground;
                 if active && !entry.selected.is_empty() {
                     let (from, to) = line.entry_span(entry, &entry.selected);

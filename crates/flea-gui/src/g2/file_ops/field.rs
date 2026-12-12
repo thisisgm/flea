@@ -1,5 +1,5 @@
 //! Text input occupies only the existing destination slot; the card retains its own frame and metrics.
-use crate::path::field::{text_clip, Selection};
+use crate::path::field::Selection;
 use flea::ui_logic_file_ops::card;
 use gpui::{
     div, fill, point, prelude::*, px, relative, size, AlignItems, AnyElement, App, AvailableSpace,
@@ -321,8 +321,7 @@ impl<V: FieldView> Element for Destination<V> {
                 selection.paint(window, cx);
                 text_ink = mark.ink;
             }
-            let clip = text_clip(bounds, bounds.left() - origin, text_ink, window);
-            window.with_content_mask(Some(ContentMask { bounds: clip }), |window| {
+            window.with_content_mask(Some(ContentMask { bounds }), |window| {
                 if let Some(run) = &run {
                     crate::path::paint::paint_run(
                         run,

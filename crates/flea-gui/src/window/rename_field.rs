@@ -4,7 +4,7 @@ use super::{
     Shell,
 };
 use crate::path::{
-    field::{text_clip, Line, Selection},
+    field::{Line, Selection},
     paint::paint_run,
 };
 use gpui::{
@@ -233,7 +233,7 @@ impl Element for FieldElement {
             && shell.rename.bulk.is_none()
             && shell.menu.text.is_none()
             && focus.is_focused(window);
-        window.with_content_mask(Some(ContentMask { bounds: clip }), |window| {
+        window.with_content_mask(Some(ContentMask { bounds }), |window| {
             // The small field follows half of the compositor's corner radius.
             window.paint_quad(quad(
                 frame,
@@ -260,7 +260,6 @@ impl Element for FieldElement {
             let boundary = origin + line.x_for(stem);
             // A file name keeps its order in a mirrored window: line, washes and caret move as one.
             window.with_unmirrored(frame, |window| {
-                let band = text_clip(band, line.scroll, ink.foreground, window);
                 window.with_content_mask(Some(ContentMask { bounds: band }), |window| {
                     let washed = entry.washed();
                     let mut text_ink = ink.foreground;

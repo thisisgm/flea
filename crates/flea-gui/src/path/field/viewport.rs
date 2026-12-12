@@ -2,61 +2,31 @@
 use super::{glyphs, Line};
 use crate::palette::{color, role};
 use flea::theme::{ensure_ratio, ratio};
-use gpui::{fill, point, px, size, Bounds, Hsla, Pixels, Window};
+use gpui::{fill, px, Bounds, Hsla, Pixels, Window};
 
-// Three two-pixel dots with space before the first complete glyph.
-const GUTTER: Pixels = px(14.);
 const CARET_ROOM: Pixels = px(3.);
-
-fn gutter(width: Pixels) -> Pixels {
-    if width >= GUTTER * 2. {
-        GUTTER
-    } else {
-        px(0.)
-    }
-}
 
 impl Line {
     /// Keep a single origin for glyphs, selection, hit testing and IME. Snap the
     /// leading clip to a visual glyph edge, independent of logical byte order.
     pub(crate) fn reveal(&mut self, caret: Pixels, width: Pixels) {
         let room = (width - CARET_ROOM).max(px(0.));
-        let gap = gutter(width);
         let Some(run) = &self.run else {
             self.scroll = px(0.);
             return;
         };
         let end = (run.line().width - room).max(px(0.));
-        let offset = self.scroll.min(end).max(caret - room).min(caret - gap);
+        let offset = self.scroll.min(end).max(caret - room).min(caret);
         if offset <= px(0.) {
             self.scroll = px(0.);
             return;
         }
         let first = glyphs(run)
             .map(|(_, x)| x)
-            .filter(|&x| x >= offset + gap)
+            .filter(|&x| x >= offset)
             .fold(caret, |first, x| first.min(x));
-        self.scroll = first - gap;
+        self.scroll = first;
     }
-}
-
-/// The dots are decoration. They never enter the shaped line or its byte offsets.
-pub(crate) fn text_clip(
-    mut band: Bounds<Pixels>,
-    scroll: Pixels,
-    ink: Hsla,
-    window: &mut Window,
-) -> Bounds<Pixels> {
-    let gap = gutter(band.size.width);
-    if scroll > px(0.) && gap > px(0.) {
-        for x in [1., 5., 9.] {
-            let at = point(band.left() + px(x), band.center().y - px(1.));
-            window.paint_quad(fill(Bounds::new(at, size(px(2.), px(2.))), ink));
-        }
-        band.origin.x += gap;
-        band.size.width -= gap;
-    }
-    band
 }
 
 #[derive(Clone, Copy)]
