@@ -1,6 +1,7 @@
 //! Dual rests unselected icons and keeps every selected icon legible in both panes.
-use super::{element::Shown, picker::mark_ink, ListView, Palette, RowState, RowStates};
-use crate::palette::Theme;
+use super::{element::Shown, ListView, Palette, RowState, RowStates};
+use crate::palette::{color, RowIcons, Theme};
+use flea::theme::ratio;
 
 const LATTE: &str = "background='#eff1f5'\nforeground='#4c4f69'\naccent='#1e66f5'\ndark_background='#e3e4e8'\nmuted='#acb0be'";
 const SUNSET: &str = "background='#1c120d'\nforeground='#c6b395'\naccent='#d28a41'\ndark_background='#150d0a'\nmuted='#68544b'";
@@ -23,6 +24,19 @@ fn pane(current: bool) -> RowStates {
         other_pane: !current,
         ..RowStates::default()
     }
+}
+
+fn mark_ink(row: &Shown, view: &ListView, palette: Palette, states: &RowStates) -> gpui::Hsla {
+    let wash = row.state.wash(&palette, states.focused);
+    super::picker::mark_ink(
+        row,
+        view,
+        palette,
+        states,
+        &mut RowIcons::new(palette.background),
+        wash,
+    )
+    .ink
 }
 
 #[test]
@@ -67,21 +81,27 @@ fn fixlist_crcmpo1_f3_f4_dual_marks_rest_in_the_muted_frame() {
                 palette.selection.icon,
                 "{name}: marked {current}"
             );
-            // Row.qml:178's dual arm lifts nothing but the current cursor, so a hovered row and a drop target stay muted.
-            for (what, state) in [("hovered", hovered), ("drop target", target)] {
-                assert_eq!(
-                    mark_ink(&shown(state), &dual, palette, &pane(current)),
-                    palette.muted_frame,
-                    "{name}: {what} {current}"
-                );
+            for state in [hovered, target, cursor] {
+                let wash = state.wash(&palette, current).unwrap();
+                let ground = color(wash).over(color(palette.background)).quantized();
+                let mut row = shown(state);
+                for cut in [false, true] {
+                    row.clip = cut.then_some(crate::row::marks::ClipMark::Cut);
+                    let ink = mark_ink(&row, &dual, palette, &pane(current));
+                    let contrast = ratio(color(ink).over(ground).quantized(), ground);
+                    assert!(
+                        contrast >= 3.,
+                        "{name} {state:?} {current} {cut}: {contrast}"
+                    );
+                    if !cut && (!state.cursor || !current) {
+                        assert_ne!(ink, palette.foreground, "keep the inactive icon quiet");
+                    }
+                }
             }
         }
-        // F4: the other pane's cursor stays in the muted frame on its grey rung; the current pane's cursor lifts, menu or not.
-        assert_eq!(
-            mark_ink(&shown(cursor), &dual, palette, &pane(false)),
-            palette.muted_frame,
-            "{name}: other pane cursor"
-        );
+        // The inactive pane's original muted frame fails on the grey cursor.
+        let other = color(cursor.wash(&palette, false).unwrap()).over(color(palette.background));
+        assert!(ratio(color(palette.muted_frame), other) < 3., "{name}");
         assert_eq!(
             mark_ink(&shown(cursor), &dual, palette, &pane(true)),
             palette.foreground,

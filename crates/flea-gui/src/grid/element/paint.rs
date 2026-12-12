@@ -297,10 +297,10 @@ impl Element for GridElement {
             viewport.register(window, owner.handler(crate::state::Shell::grid_a11y_open));
         }
         let ink = *ink;
-        let plane = self.focus.selection_fill().is_none().then(|| {
-            use crate::window::glass::producers;
-            producers::color(producers::Producer::Listing, ink.background, window, cx)
-        });
+        use crate::window::glass::producers;
+        let listing = producers::color(producers::Producer::Listing, ink.background, window, cx);
+        let mut icons = crate::palette::RowIcons::new(listing);
+        let plane = self.focus.selection_fill().is_none().then_some(listing);
         let marks =
             crate::window::glass::producers::row_marks(ink.background, ink.foreground, window, cx);
         let mut state = self.state.borrow_mut();
@@ -346,7 +346,7 @@ impl Element for GridElement {
             // One layer for every picture, mark and glyph, so the scene orders the whole grid once rather than once a tile.
             window.paint_layer(bounds, |window| {
                 for drawn in &state.drawn {
-                    self.paint_tile(state, drawn, origin, (&ink, marks), window, cx);
+                    self.paint_tile(state, drawn, origin, (&ink, marks, &mut icons), window, cx);
                 }
             });
             if let Some(tip) = &state.tip {

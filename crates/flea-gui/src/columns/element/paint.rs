@@ -15,6 +15,7 @@ impl TrackElement {
         let theme = cx.try_global::<Theme>().copied().unwrap_or_default();
         let marks = producers::row_marks(palette.background, palette.foreground, window, cx);
         let plane = producers::color(producers::Producer::Listing, palette.background, window, cx);
+        let mut icons = crate::palette::RowIcons::new(plane);
         let paint = self.paint.borrow();
         paint.language_paint.borrow_mut().clear();
         let focus = &paint.drawn.as_ref().expect("prepainted track").focus;
@@ -140,6 +141,7 @@ impl TrackElement {
                                 inks.clip = marks.muted_frame;
                             }
                             let selected = focus.marked(view.slot, *index);
+                            let wash = focus.plate(&palette, view.slot, *index, lifted);
                             if selected {
                                 inks.mark = palette.selection.file_icon(*clip == Clip::Cut);
                                 inks.chevron = palette.selection.icon;
@@ -162,6 +164,9 @@ impl TrackElement {
                                     point(left + px(mark_x), top + px(mark_y)),
                                     size(px(mark), px(mark)),
                                 );
+                                if !selected {
+                                    inks.mark = icons.on(inks.mark, wash, None).prepare(at, window);
+                                }
                                 #[cfg(test)]
                                 crate::bfx_cols_tests::record_mark(&key, at);
                                 if window
@@ -264,6 +269,10 @@ impl TrackElement {
                                 } else {
                                     CHEVRON_SVG
                                 };
+                                if !selected {
+                                    let active = marks.map_or(palette.foreground, |m| m.active);
+                                    inks.chevron = icons.on(active, wash, None).prepare(at, window);
+                                }
                                 #[cfg(test)]
                                 crate::window::glass::record_chevron(*index, inks.chevron);
                                 paint_svg(chevron, at, inks.chevron, window, cx);

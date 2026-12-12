@@ -137,7 +137,12 @@ fn glass_p2_row_icons_and_chevrons() {
                 ..Theme::from_text(text)
             };
             cx.update(|cx| cx.set_global(theme));
-            for (appearance, grey) in [(Opaque, false), (Transparent, false), (Transparent, true)] {
+            for (appearance, grey) in [
+                (Opaque, false),
+                (Opaque, true),
+                (Transparent, false),
+                (Transparent, true),
+            ] {
                 handle
                     .update(&mut cx, |root, _, _| root.grey = grey)
                     .expect("row paint window");
@@ -205,9 +210,11 @@ fn glass_p2_row_icons_and_chevrons() {
                     [(index, mark.svg().0.to_string(), expected_ink)],
                     "{context} clipboard mark ink"
                 );
-                let opacity = if mark == ClipMark::Cut { 0.55 } else { 1. };
-                let expected_icon = icons[&PLAIN].opacity(opacity);
-                assert_eq!(icons[&index], expected_icon, "{context} file icon");
+                if mark == ClipMark::Copy {
+                    assert_eq!(icons[&index], icons[&PLAIN], "{context} file icon");
+                } else {
+                    assert!(icons[&index].a >= crate::list::CUT_DIM);
+                }
                 if appearance == Transparent {
                     for ground in grounds(&parts, theme.glass, wash(&parts, view, index, grey)) {
                         let ink = contrast(marks.clipboard[0].2, ground);
@@ -222,9 +229,6 @@ fn glass_p2_row_icons_and_chevrons() {
 
                 for (kind, painted) in [("icon", icons), ("chevron", marks.chevrons)] {
                     for (index, ink) in painted {
-                        if index == CUT && mark == ClipMark::Cut {
-                            continue;
-                        }
                         if index == MARKED {
                             assert_eq!(ink, selection.icon, "{context} selected {kind}");
                             for backdrop in crate::palette::BACKDROP_LIMITS {
@@ -240,15 +244,27 @@ fn glass_p2_row_icons_and_chevrons() {
                             }
                             continue;
                         }
+                        let row_wash = wash(&parts, view, index, grey);
                         if appearance == Opaque {
-                            assert_eq!(
-                                ink,
-                                opaque_icon(theme, view, index),
-                                "{name} {view:?} {kind} row {index}"
+                            let ground = row_wash.over(color(plane)).quantized();
+                            let measured = contrast(ink, ground);
+                            assert!(
+                                measured >= FRAME_CONTRAST,
+                                "{context} {kind} row {index}: {measured}"
                             );
+                            minimum = minimum.min(measured);
+                            let role = if kind == "chevron" {
+                                theme.foreground
+                            } else {
+                                opaque_icon(theme, view, index)
+                            };
+                            if !(index == CUT && mark == ClipMark::Cut)
+                                && contrast(role, ground) >= 3.15
+                            {
+                                assert_eq!(ink, role, "{context} {kind} row {index}");
+                            }
                             continue;
                         }
-                        let row_wash = wash(&parts, view, index, grey);
                         let contrast = worst(&parts, theme.glass, row_wash, ink);
                         minimum = minimum.min(contrast);
                         let primary_contrast = worst(&parts, theme.glass, row_wash, glass_inks[0]);

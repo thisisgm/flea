@@ -1,7 +1,7 @@
 //! The list draws row plates and viewport-cached text in one masked paint pass.
 use super::{loading_bar, paint_line, paint_mark, Frame, ListElement};
 use crate::{
-    list::{self, columns::Column, CURSOR_WASH, GREY_CURSOR, HOVER, MATCH_WASH},
+    list::{self, columns::Column, MATCH_WASH},
     palette::{Selection, Theme},
     row::format,
     window::glass::producers,
@@ -20,16 +20,17 @@ impl ListElement {
         cx: &mut App,
     ) {
         let Frame {
-            palette,
+            mut palette,
             text,
             metrics,
             layout,
             row_width,
             caption,
         } = frame;
-        let mut mark_palette = palette.mark_inks(window, cx);
-        mark_palette.selection = text.selection;
+        palette.selection = text.selection;
+        let mark_palette = palette.mark_inks(window, cx);
         let plane = producers::color(producers::Producer::Listing, palette.background, window, cx);
+        let mut icons = crate::palette::RowIcons::new(plane);
         let theme = cx.try_global::<Theme>().copied().unwrap_or_default();
         let state = self.state.borrow();
         state.language_paint.borrow_mut().clear();
@@ -58,17 +59,7 @@ impl ListElement {
                     let height = px(grow.height(shown.view, row));
                     let ground = Bounds::new(point(left, top), size(bounds.size.width, height));
                     let s = shown.state;
-                    let wash = if s.selected {
-                        Some(text.selection.fill)
-                    } else if s.drop_target || (s.cursor && focused) {
-                        Some(palette.accent.opacity(CURSOR_WASH))
-                    } else if s.cursor {
-                        Some(palette.foreground.opacity(GREY_CURSOR))
-                    } else if s.hover_lit {
-                        Some(palette.foreground.opacity(HOVER))
-                    } else {
-                        None
-                    };
+                    let wash = s.wash(&palette, focused);
                     let contrast_edge = theme.high_contrast && (s.cursor || s.selected);
                     let accent_edge = s.drop_target || (s.cursor && focused) || contrast_edge;
                     let stroke = (accent_edge || (s.cursor && s.selected)).then(|| {
@@ -153,7 +144,14 @@ impl ListElement {
                         checks_painted += list::picker::paint_check(
                             shown, view, metrics, palette, origin, window, cx,
                         );
-                        let ink = list::picker::mark_ink(shown, view, mark_palette, &self.states);
+                        let ink = list::picker::mark_ink(
+                            shown,
+                            view,
+                            mark_palette,
+                            &self.states,
+                            &mut icons,
+                            shown.state.wash(&palette, focused),
+                        );
                         let (marks, pictures) = list::picker::paint_icon(
                             shown,
                             (view, metrics),

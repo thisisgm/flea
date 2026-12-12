@@ -130,18 +130,38 @@ pub(super) fn paint_check(
     1
 }
 
-/// Unselected Dual icons rest in the muted frame except for the current pane's cursor.
+impl super::RowState {
+    pub(super) fn wash(self, palette: &Palette, focused: bool) -> Option<Hsla> {
+        if self.selected {
+            Some(palette.selection.fill)
+        } else if self.drop_target || (self.cursor && focused) {
+            Some(palette.accent.opacity(super::CURSOR_WASH))
+        } else if self.cursor {
+            Some(palette.foreground.opacity(super::GREY_CURSOR))
+        } else if self.hover_lit {
+            Some(palette.foreground.opacity(super::HOVER))
+        } else {
+            None
+        }
+    }
+}
+
+/// Dual starts with the muted frame except for the current pane's cursor.
 pub(super) fn mark_ink(
     shown: &Shown,
     view: &ListView,
     palette: Palette,
     states: &RowStates,
-) -> Hsla {
+    icons: &mut crate::palette::RowIcons,
+    wash: Option<Hsla>,
+) -> crate::palette::RowIcon {
     let state = shown.state;
     if state.selected && view.picker.is_none() {
-        return palette
-            .selection
-            .file_icon(shown.clip == Some(ClipMark::Cut));
+        return crate::palette::RowIcon::plain(
+            palette
+                .selection
+                .file_icon(shown.clip == Some(ClipMark::Cut)),
+        );
     }
     let ink = if view.dual {
         if state.cursor && !states.other_pane {
@@ -154,17 +174,18 @@ pub(super) fn mark_ink(
     } else {
         palette.metadata_frame
     };
-    if shown.clip == Some(ClipMark::Cut) {
+    let ink = if shown.clip == Some(ClipMark::Cut) {
         ink.opacity(super::CUT_DIM)
     } else {
         ink
-    }
+    };
+    icons.on(ink, wash, None)
 }
 
 pub(super) fn paint_icon(
     shown: &Shown,
     layout: (&ListView, Metrics),
-    ink: Hsla,
+    ink: crate::palette::RowIcon,
     origin: (Pixels, Pixels, Option<&flea::protocol::RowFacts>),
     captured: (
         &std::cell::RefCell<Vec<crate::row::language_capture::Painted>>,
@@ -203,6 +224,8 @@ pub(super) fn paint_icon(
         .or_else(|| shown.prepared.as_ref().map(|prepared| prepared.mark))
         .unwrap_or(Mark::File);
     let (key, data) = mark.svg();
+    let slot = Bounds::new(at, size(px(metrics.mark), px(metrics.mark)));
+    let ink = ink.prepare(slot, window);
     if paint_mark(key.clone(), data, at, metrics.mark, ink, window, cx) && row.is_some() {
         captured
             .0
@@ -212,7 +235,7 @@ pub(super) fn paint_icon(
                 key,
                 data,
                 ink,
-                slot: Bounds::new(at, size(px(metrics.mark), px(metrics.mark))),
+                slot,
                 label_x: captured.1,
                 cursor: shown.state.cursor,
                 hovered: shown.state.hovered,

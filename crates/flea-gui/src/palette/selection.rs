@@ -75,13 +75,7 @@ impl Selection {
         }
         self.icon = frame_ink(self.icon, grounds).unwrap_or(self.ink);
         // Keep the cut treatment as faint as the selected plate permits.
-        self.cut_icon = (0..=9)
-            .map(|step| {
-                self.ink
-                    .opacity((list::CUT_DIM + 0.05 * step as f32).min(1.))
-            })
-            .find(|&candidate| clears(candidate, grounds))
-            .unwrap_or(self.ink);
+        self.cut_icon = cut_ink(self.ink, grounds);
         // A search hit can add a second wash over the selected name. Reverse the
         // wash toward the contrasting endpoint when the accent would obscure it.
         if grounds
@@ -170,6 +164,103 @@ impl Selection {
 }
 
 type Grounds = [flea::theme::Color; 2];
+
+fn cut_ink(ink: Hsla, grounds: Grounds) -> Hsla {
+    (0..=9)
+        .map(|step| ink.opacity((list::CUT_DIM + 0.05 * step as f32).min(1.)))
+        .find(|&candidate| clears(candidate, grounds))
+        .unwrap_or(ink)
+}
+
+/// One cache per painted view. Rows share a handful of washes and icon roles,
+/// regardless of how many files are visible or which ones are cut.
+pub(crate) struct RowIcons {
+    plane: Hsla,
+    variants: Vec<(IconKey, RowIcon)>,
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct RowIcon {
+    pub ink: Hsla,
+    backing: Option<Hsla>,
+}
+
+impl RowIcon {
+    pub fn plain(ink: Hsla) -> Self {
+        Self { ink, backing: None }
+    }
+
+    pub fn prepare(self, slot: Bounds<Pixels>, window: &mut Window) -> Hsla {
+        if let Some(backing) = self.backing {
+            window.paint_quad(fill(slot, backing));
+        }
+        self.ink
+    }
+}
+
+#[derive(Clone, Copy, PartialEq)]
+struct IconKey {
+    ink: Hsla,
+    wash: Option<Hsla>,
+    overlay: Option<Hsla>,
+}
+
+impl RowIcons {
+    pub fn new(plane: Hsla) -> Self {
+        Self {
+            plane,
+            variants: Vec::new(),
+        }
+    }
+
+    pub fn on(&mut self, ink: Hsla, wash: Option<Hsla>, overlay: Option<Hsla>) -> RowIcon {
+        let key = IconKey { ink, wash, overlay };
+        if let Some((_, resolved)) = self.variants.iter().find(|(seen, _)| *seen == key) {
+            return *resolved;
+        }
+        let resolved = self.resolve(key);
+        self.variants.push((key, resolved));
+        resolved
+    }
+
+    fn resolve(&self, IconKey { ink, wash, overlay }: IconKey) -> RowIcon {
+        // Grid can draw a drop wash over a hovered tile. Round each layer as painted.
+        let composite = |base| {
+            [wash, overlay]
+                .into_iter()
+                .flatten()
+                .fold(base, |ground, layer| color(layer).over(ground).quantized())
+        };
+        let base = color(self.plane);
+        let mut grounds =
+            BACKDROP_LIMITS.map(|backdrop| composite(base.over(backdrop).quantized()));
+        if self.plane.a == 1.
+            && wash.is_none()
+            && overlay.is_none()
+            && ink.a == 1.
+            && ratio(color(ink).quantized(), grounds[0]) >= 3.
+        {
+            return RowIcon::plain(ink);
+        }
+        let mut opaque = ink;
+        opaque.a = 1.;
+        let mut backing = None;
+        let resolved = frame_ink(opaque, grounds).unwrap_or_else(|| {
+            // At extreme manual transparency the two endpoints may require opposite inks.
+            // Pin only this SVG slot to the row color, leaving the rest of the view clear.
+            let fixed = composite(base.alpha(1.).quantized());
+            grounds = [fixed; 2];
+            backing = Some(role(fixed));
+            role(ensure_ratio(color(opaque), fixed, FRAME_TARGET))
+        });
+        let ink = if ink.a < 1. {
+            cut_ink(resolved, grounds)
+        } else {
+            resolved
+        };
+        RowIcon { ink, backing }
+    }
+}
 
 fn clears(ink: Hsla, [dark, light]: Grounds) -> bool {
     let ink = color(ink).quantized();

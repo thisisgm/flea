@@ -257,7 +257,7 @@ fn paint_row(
                 ),
                 size(px(metrics.chevron), px(metrics.chevron)),
             );
-            paint_mark(key, data, bounds, ink.frame.opacity(dim), window, cx);
+            paint_mark(key, data, bounds, ink.disclosure.opacity(dim), window, cx);
         }
         edge -= px(metrics.chevron + metrics.gap);
     }

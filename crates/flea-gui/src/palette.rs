@@ -161,7 +161,7 @@ mod defaults;
 mod desktop;
 mod selection;
 pub(crate) use desktop::{control_ink, header_ink, row_control, small_label};
-pub(crate) use selection::Selection;
+pub(crate) use selection::{RowIcon, RowIcons, Selection};
 
 /// The requested output-image background, independent of the window theme.
 pub(crate) fn output_background(

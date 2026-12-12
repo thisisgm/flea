@@ -14,11 +14,11 @@ impl GridElement {
         state: &GridState,
         drawn: &Drawn,
         origin: gpui::Point<Pixels>,
-        inks: (&Ink, Option<RowMarks>),
+        inks: (&Ink, Option<RowMarks>, &mut crate::palette::RowIcons),
         window: &mut Window,
         cx: &App,
     ) {
-        let (ink, marks) = inks;
+        let (ink, marks, icons) = inks;
         let selected = drawn.selected && self.focus.selection_fill().is_none();
         let frame_ink = if selected {
             ink.selection.icon
@@ -49,16 +49,22 @@ impl GridElement {
                     .map_or(crate::row::marks::Mark::File, |tile| tile.mark)
                     .svg()
             });
+            let slot = bounds_of(origin, layout.mark(drawn.slot));
             let mark_ink = if selected {
                 ink.selection.file_icon(cut)
-            } else if drawn.cursor || drawn.selected {
-                marks
-                    .map_or(ink.foreground, |marks| marks.active)
-                    .opacity(dim)
             } else {
-                frame_ink.opacity(dim)
+                let role = if drawn.cursor || drawn.selected {
+                    marks.map_or(ink.foreground, |marks| marks.active)
+                } else {
+                    frame_ink
+                };
+                let wash = super::plate(drawn, ink, self.focus.focused());
+                let drop = (drawn.drop.is_some() && !drawn.selected)
+                    .then(|| ink.accent.opacity(crate::list::CURSOR_WASH));
+                icons
+                    .on(role.opacity(dim), wash, drop)
+                    .prepare(slot, window)
             };
-            let slot = bounds_of(origin, layout.mark(drawn.slot));
             if window
                 .paint_svg(
                     slot,
