@@ -48,6 +48,7 @@ impl Shell {
         let state_view = self.pane_state_view(side, cx);
         let (menu_target, rename_slot) = self.column_menu_focus(side);
         let host = self.panes[side].as_mut()?;
+        let caption = mark_drawn.then(|| host.loading_caption(&self.chrome.aliases));
         let active = host.columns.as_mut()?;
         active.settle_hover(host.pane.held.listing, blocked || host.pane.busy());
         rest::rehover(host, blocked, window);
@@ -278,12 +279,12 @@ impl Shell {
                         .child(signal),
                     );
                 }
-            } else if mark_drawn {
+            } else if let Some(caption) = &caption {
                 track = track.child(loading_tile(
                     Rc::clone(&host.pane.swap.mark),
                     &typeface,
                     palette.muted,
-                    host.state_text.message.clone().into(),
+                    caption.clone(),
                     window,
                 ));
             }

@@ -53,6 +53,21 @@ pub(crate) struct PaneHost {
 }
 
 impl PaneHost {
+    /// Name an incoming folder without changing the committed breadcrumb or count.
+    pub(super) fn loading_caption(&self, aliases: &[crate::path::crumbs::Alias]) -> SharedString {
+        let message = &self.state_text.message;
+        let target = self.pane.place();
+        if target == self.pane.path() || self.pane.state.search {
+            return message.clone().into();
+        }
+        let mut name = crate::path::crumbs::failed_name(target, aliases);
+        name.retain(|c| !c.is_control() && !matches!(c, '\u{2028}' | '\u{2029}'));
+        if name.is_empty() {
+            return message.clone().into();
+        }
+        format!("{message} · {name}").into()
+    }
+
     #[cfg(test)]
     pub fn new(path: String, select: Option<String>, height: f32, locale: &Snapshot) -> Self {
         Self::with_typeface(path, select, height, locale, Typeface::omarchy_default())

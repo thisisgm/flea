@@ -304,7 +304,9 @@ impl Render for Shell {
                                             host.list.borrow().typeface.font.family.clone(),
                                         )
                                         .text_color(loading_ink)
-                                        .child(host.state_text.message.clone()),
+                                        .max_w(gpui::px(pane_width(side) * 0.9))
+                                        .truncate()
+                                        .child(host.loading_caption(&self.chrome.aliases)),
                                     &host.list.borrow().typeface,
                                     window,
                                 )),

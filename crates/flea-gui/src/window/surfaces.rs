@@ -10,6 +10,8 @@ use crate::{
 };
 use gpui::{AnyView, AppContext, Context, Entity};
 
+mod read_error;
+
 /// A listing the backend refused, kept raw so its sentence translates again when the language changes.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Refusal {
@@ -173,27 +175,28 @@ impl Shell {
         if let Some(hero) = self.surfaces[side].hero.clone() {
             hero.update(cx, |hero, cx| hero.set_hint(hint.clone(), cx));
         }
-        let surfaces = &mut self.surfaces[side];
-        if surfaces.shown == Some(key) {
+        if self.surfaces[side].shown == Some(key) {
             return;
         }
+        let catalog = self.locale.catalog.clone();
+        let facts = match kind {
+            Kind::Waiting => Some(Facts::waiting(&catalog)),
+            Kind::Locked => self.surfaces[side].refused(&catalog),
+            Kind::Error => self.read_error(side, &host.pane.state.target),
+            _ => None,
+        };
+        let surfaces = &mut self.surfaces[side];
         let entered = surfaces.shown.map(|(previous, _, _)| previous) != Some(kind);
         surfaces.shown = Some(key);
         if !matches!(kind, Kind::Locked | Kind::Error) {
             surfaces.refusal = None;
             surfaces.said = None;
         }
-        let catalog = self.locale.catalog.clone();
         let typeface = host.list.borrow().typeface.clone();
         let metrics = if self.view == View::Grid && kind != Kind::Waiting {
             GRID
         } else {
             LIST
-        };
-        let facts = match kind {
-            Kind::Waiting => Some(Facts::waiting(&catalog)),
-            Kind::Locked | Kind::Error => surfaces.refused(&catalog),
-            _ => None,
         };
         let mut view: Option<AnyView> = None;
         if kind == Kind::Empty {
