@@ -63,6 +63,10 @@ fn wording_nightly_offers_keep_the_full_version_in_about_and_the_menu() {
             "available standalone 0.4.4-nightly.20261210.142 0.4.4-nightly.20261210.143",
             "0.4.4-nightly.20261210.143",
         ),
+        (
+            "available pacman_nightly 0.4.4nightly.20261210.abcDEF0-1 0.4.4nightly.20261210.abcdef0-2",
+            "0.4.4nightly.20261210.abcdef0-2",
+        ),
     ] {
         let status = answered(&idle(), line, 1);
         assert_eq!(say(&value(&status)), format!("{expected} available"));
@@ -75,7 +79,7 @@ fn wording_nightly_offers_keep_the_full_version_in_about_and_the_menu() {
     );
     assert_eq!(
         say(&value(&status)),
-        "Up to date · 0.4.4-nightly.20261210.abcdef0"
+        "Up to date \u{b7} 0.4.4-nightly.20261210.abcdef0"
     );
     let status = answered(
         &idle(),
@@ -84,6 +88,6 @@ fn wording_nightly_offers_keep_the_full_version_in_about_and_the_menu() {
     );
     assert_eq!(
         say(&value(&status)),
-        "Up to date · 0.4.4nightly.20261210.abcdef0"
+        "Up to date \u{b7} 0.4.4nightly.20261210.abcdef0"
     );
 }

@@ -126,10 +126,9 @@ fn update_feed_pacman_can_use_exact_release_checksums() {
     .unwrap();
     assert_eq!(release.asset.name, package);
     assert_eq!(release.asset.sha256, PACKAGE_HASH);
-    assert_eq!(
-        release.package_version,
-        Version::package("0.4.4nightly.20261210.142-1")
-    );
+    let version = release.package_version.unwrap();
+    assert_eq!(version.text, "0.4.4nightly.20261210.142-1");
+    assert_eq!(Some(version.parsed), Version::package(&version.text));
     assert_eq!(fallback_calls, 1);
     for revision in [1, 2] {
         let name = format!("flea-nightly-0.4.4nightly.20261210.142-{revision}-{ARCH}.pkg.tar.zst");
@@ -169,7 +168,7 @@ fn update_nightly_package_checks_order_releases_before_revisions() {
             result.state, expected,
             "run {installed_run} revision {installed_rev} to {offered}"
         );
-        assert_eq!(result.latest.as_deref(), Some(version.as_str()));
+        assert_eq!(result.latest.as_deref(), Some(offered.as_str()));
     }
 }
 
@@ -178,18 +177,21 @@ fn update_hash_named_nightlies_can_be_offered_to_both_managed_install_kinds() {
     use super::super::{from_release, Kind, State};
 
     const OFFER: &str = "0.4.4-nightly.20261210.abcdef0";
-    let package = format!("flea-nightly-0.4.4nightly.20261210.abcdef0-2-{ARCH}.pkg.tar.zst");
+    const PACKAGE_OFFER: &str = "0.4.4nightly.20261210.abcdef0-2";
+    let package = format!("flea-nightly-{PACKAGE_OFFER}-{ARCH}.pkg.tar.zst");
     let input = fixture().replace(VERSION, OFFER);
-    for (kind, installed, release) in [
+    for (kind, installed, release, latest) in [
         (
             Kind::Standalone,
-            "0.4.4-nightly.20261210.fffffff",
+            "0.4.4-nightly.20261210.1234567",
             tarball(input.as_bytes()).unwrap(),
+            OFFER,
         ),
         (
             Kind::PacmanNightly,
             "0.4.4nightly.20261210.abcdef0-1",
             declared_package(OFFER, &package),
+            PACKAGE_OFFER,
         ),
     ] {
         let result = from_release(
@@ -200,6 +202,6 @@ fn update_hash_named_nightlies_can_be_offered_to_both_managed_install_kinds() {
             release,
         );
         assert_eq!(result.state, State::Available);
-        assert_eq!(result.latest.as_deref(), Some(OFFER));
+        assert_eq!(result.latest.as_deref(), Some(latest));
     }
 }

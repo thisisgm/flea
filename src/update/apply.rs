@@ -75,7 +75,7 @@ fn execute(
         notes: check
             .release
             .as_ref()
-            .map(|release| release.notes.clone())
+            .and_then(|release| release.notes.clone())
             .unwrap_or_default(),
         switch,
     })?;

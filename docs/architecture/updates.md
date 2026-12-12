@@ -31,9 +31,11 @@ no network requests.
 
 Nightly versions compare by base version and date, then by run number where both
 builds are numbered. A numbered run supersedes a commit-stamped build on the same
-date. For distinct seven-digit commit stamps on the same date, the feed selects
-the offered build. Canonical decimal stamps are treated as run numbers. For an
-identical package build, a higher package revision is an update.
+date. A stamp of seven hexadecimal digits always identifies a commit, including
+stamps made entirely of decimal digits. Runs use one to six decimal digits
+without leading zeros (1 through 999999). For distinct commits on the same
+date, the feed selects the offered build. For an identical package build, a
+higher package revision is an update.
 
 ### Apply and relaunch
 
@@ -53,8 +55,11 @@ package validation policy. SHA-256 checks the asset against the published digest
 Standalone activation takes the same installation-directory lock as the installer.
 It checks the archive paths and entry types, stages the bundle under the install
 root, validates the launcher, helpers and assets, and smoke-tests the staged
-launcher's `--version`. It rechecks the selected channel before publishing the
-version directory and atomically renaming the new `current` link over the old one.
+launcher's `--version`. If an existing `versions/<version>` has a `META` marker
+matching `sha256=<digest>`, Flea revalidates and smoke-tests that directory in
+place without unpacking the archive again. It rechecks the selected channel
+before publishing the version directory and atomically renaming the new
+`current` link over the old one.
 The previous version remains available and a failed activation leaves `current`
 pointing to it. A switch to Stable backs up settings when the target's state version
 requires it. `flea --update relaunch` starts the active standalone version in a

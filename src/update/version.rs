@@ -11,13 +11,13 @@ enum NightlyBuild {
 impl NightlyBuild {
     // Sample input: "142" for a run or "abcdef0" for a commit.
     fn parse(text: &str) -> Option<Self> {
-        if let Some(run) = number(text) {
-            return Some(Self::Run(run));
+        if text.len() == COMMIT_HEX_DIGITS && text.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+            return u32::from_str_radix(text, 16).ok().map(Self::Commit);
         }
-        if text.len() != COMMIT_HEX_DIGITS || !text.bytes().all(|byte| byte.is_ascii_hexdigit()) {
-            return None;
+        if text.len() < COMMIT_HEX_DIGITS {
+            return number(text).filter(|&run| run > 0).map(Self::Run);
         }
-        u32::from_str_radix(text, 16).ok().map(Self::Commit)
+        None
     }
 }
 
@@ -91,8 +91,7 @@ impl Version {
     }
 
     pub fn is_update_for(self, installed: Self) -> bool {
-        // On the same date, numbered runs supersede commit stamps. Between two
-        // distinct commits that day, the feed selects the offer.
+        // The feed selects between distinct commits on the same date.
         if self.base == installed.base
             && matches!(
                 (self.track, installed.track),
@@ -177,7 +176,21 @@ mod tests {
         ] {
             assert_eq!(commit(stamp).is_update_for(installed), available, "{stamp}");
         }
-        assert!(!installed.is_update_for(commit("20261210.1234567")));
+        let numeric_commit = commit("20261210.1234567");
+        assert_eq!(
+            numeric_commit.track,
+            Track::Nightly(20_261_210, NightlyBuild::Commit(0x1234567))
+        );
+        assert!(installed.is_update_for(numeric_commit));
+        assert_eq!(
+            NightlyBuild::parse("0123456"),
+            Some(NightlyBuild::Commit(0x0123456))
+        );
+        assert_eq!(NightlyBuild::parse("1"), Some(NightlyBuild::Run(1)));
+        assert_eq!(
+            NightlyBuild::parse("999999"),
+            Some(NightlyBuild::Run(999_999))
+        );
         let package = |version| Version::package(version).unwrap();
         let installed = package("0.4.4nightly.20261210.abcdef0-2");
         assert!(package("0.4.4nightly.20261210.ABCDEF0-3").is_update_for(installed));
@@ -197,7 +210,9 @@ mod tests {
             "0.4.4-nightly.20260431.42",
             "0.4.4-nightly.20261200.42",
             "0.4.4-nightly.21000229.42",
+            "0.4.4-nightly.20261210.0",
             "0.4.4-nightly.20261210.09",
+            "0.4.4-nightly.20261210.12345678",
             "0.4.4-nightly.20261210.abcdef",
             "0.4.4-nightly.20261210.abcdef00",
             "0.4.4-nightly.20261210.abcdefg",

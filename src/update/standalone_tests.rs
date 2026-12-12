@@ -316,8 +316,7 @@ fn update_standalone_relaunch_uses_current_and_closes_inherited_descriptors() {
         )
         .unwrap();
     let file = fs::File::open(root.file("open", "")).unwrap();
-    // F_DUPFD leaves CLOEXEC clear so the cleanup must come from relaunch.
-    // SAFETY: file keeps the source descriptor open and F_DUPFD takes an integer minimum.
+    // SAFETY: file is open and F_DUPFD takes an integer minimum and leaves CLOEXEC clear.
     let fd = unsafe { libc::fcntl(file.as_raw_fd(), libc::F_DUPFD, MIN_INHERITED_FD) };
     assert!(fd >= MIN_INHERITED_FD);
     // SAFETY: successful F_DUPFD returns a new descriptor owned by this test.

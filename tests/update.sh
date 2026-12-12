@@ -336,6 +336,26 @@ fixture_feed() {
 out=$("${cli_env[@]}" "${release_env[@]}" STUB_FEED="$(fixture_feed "$digest")" "$BIN" --update check); rc=$?
 check "OPR offers a Nightly package switch" "switch opr 0.3.2-1 $version|0" "$out|$rc"
 check "Nightly checks used GitHub through curl and never used checkupdates" "1|0" "$(called curl)|$(called checkupdates)"
+feed=$(fixture_feed "$digest")
+for notes in null '"Faster folder updates"'; do
+  document=$feed
+  if [ "$notes" != null ]; then
+    document="{\"notes\":$notes,${feed#\{}"
+  fi
+  out=$("${cli_env[@]}" "${release_env[@]}" STUB_FEED="$document" "$BIN" --update check --json); rc=$?
+  check "Nightly switch with notes $notes exits successfully" "0" "$rc"
+  # Sample input: {"state":"switch","notes":null} and the argument null.
+  PYTHONDONTWRITEBYTECODE=1 python3 -B -c '
+import json, sys
+doc = json.load(sys.stdin)
+sys.exit(0 if doc["state"] == "switch" and doc["notes"] == json.loads(sys.argv[1]) else 1)
+' "$notes" <<< "$out"
+  check "Nightly switch JSON preserves notes $notes" "0" "$?"
+done
+out=$("${cli_env[@]}" "${release_env[@]}" STUB_OWNER=flea-nightly \
+  STUB_INSTALLED=0.4.4nightly.20261210.42-1 STUB_FEED="$feed" "$BIN" --update check); rc=$?
+check "Nightly package check includes the offered revision" \
+  "switch pacman_nightly 0.4.4nightly.20261210.42-1 0.4.4nightly.20261210.42-2|0" "$out|$rc"
 : > "$calls"
 "${cli_env[@]}" "${release_env[@]}" STUB_FEED="$(fixture_feed "$digest")" "$BIN" --update 2>"$D/stderr"; rc=$?
 check "Nightly package verification handed off one literal pacman path" "0|1" "$rc|$(called pkexec)"

@@ -13,7 +13,7 @@ use version::Version;
 use workdir::{owned_dir, trusted_ancestry};
 
 pub const META: &str = ".flea-install-meta";
-const SHARED_WRITE: u32 = 0o022;
+pub(crate) const SHARED_WRITE: u32 = 0o022;
 const OWNER_EXECUTE: u32 = 0o100;
 
 #[derive(Debug)]
@@ -38,7 +38,7 @@ impl Layout {
         }
         trusted_ancestry(root).ok()?;
         for path in [root, versions, running] {
-            owned_dir(path, SHARED_WRITE).ok()?;
+            owned_install_dir(path).ok()?;
         }
         if launcher(running).ok()?.as_path() != exe {
             return None;
@@ -75,10 +75,14 @@ impl Layout {
                 "current does not name a managed Flea version",
             ));
         }
-        owned_dir(&target, SHARED_WRITE)?;
+        owned_install_dir(&target)?;
         open_regular(&target.join(META))?;
         Ok(target)
     }
+}
+
+pub fn owned_install_dir(path: &Path) -> io::Result<()> {
+    owned_dir(path, SHARED_WRITE)
 }
 
 pub fn open_regular(path: &Path) -> io::Result<File> {
@@ -112,7 +116,7 @@ pub fn executable(path: &Path) -> io::Result<()> {
 
 pub fn launcher(version: &Path) -> io::Result<PathBuf> {
     let bin = version.join("bin");
-    owned_dir(&bin, SHARED_WRITE)?;
+    owned_install_dir(&bin)?;
     let path = bin.join("flea");
     executable(&path)?;
     Ok(path)

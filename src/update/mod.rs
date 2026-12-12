@@ -126,7 +126,8 @@ impl CheckResult {
                 "notes".into(),
                 self.release
                     .as_ref()
-                    .map_or(Json::Null, |release| text(&release.notes)),
+                    .and_then(|release| release.notes.as_deref())
+                    .map_or(Json::Null, text),
             ),
             (
                 "error".into(),
@@ -259,19 +260,19 @@ fn from_release(
     let Some(offer) = Version::release(&release.version) else {
         return CheckResult::failed(kind, installed, "the update has an invalid release version");
     };
-    let available = if kind == Kind::PacmanNightly && track == Channel::Nightly {
-        let Some(package) = release.package_version else {
+    let (offer, latest) = if kind == Kind::PacmanNightly && track == Channel::Nightly {
+        let Some(package) = &release.package_version else {
             return CheckResult::failed(
                 kind,
                 installed,
                 "the update has an invalid package version",
             );
         };
-        have.map(|have| package.is_update_for(have))
+        (package.parsed, &package.text)
     } else {
-        have.map(|have| offer.is_update_for(have))
+        (offer, &release.version)
     };
-    let state = match available {
+    let state = match have.map(|have| offer.is_update_for(have)) {
         _ if switch => State::Switch,
         Some(true) => State::Available,
         Some(false) => State::Current,
@@ -291,7 +292,7 @@ fn from_release(
     } else {
         false
     };
-    let mut report = CheckResult::new(state, kind, installed, Some(release.version.clone()));
+    let mut report = CheckResult::new(state, kind, installed, Some(latest.clone()));
     report.release = Some(release);
     report.downgrade_warning = downgrade_warning;
     report

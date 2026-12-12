@@ -154,7 +154,7 @@ fn pkgver(version: &str) -> &str {
 
 // pkgver alone, unless that is what is installed and only the package release moved.
 fn shown_version(latest: &str, installed: &str) -> String {
-    if pkgver(latest) == pkgver(installed) {
+    if pkgver(latest).eq_ignore_ascii_case(pkgver(installed)) {
         latest.to_owned()
     } else {
         pkgver(latest).to_owned()

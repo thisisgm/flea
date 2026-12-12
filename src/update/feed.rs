@@ -19,10 +19,16 @@ const ASSET_DIGEST_ERROR: &str = "invalid release feed field: assets.sha256";
 #[derive(Debug)]
 pub(super) struct Release {
     pub version: String,
-    pub package_version: Option<Version>,
-    pub notes: String,
+    pub package_version: Option<PackageVersion>,
+    pub notes: Option<String>,
     pub min_state_version: u32,
     pub asset: Asset,
+}
+
+#[derive(Debug)]
+pub(super) struct PackageVersion {
+    pub text: String,
+    pub parsed: Version,
 }
 
 #[derive(Debug)]
@@ -82,12 +88,13 @@ fn parse(
     }
     let min_state_version = integer(&doc, "min_state_version")
         .ok_or("invalid release feed field: min_state_version")?;
-    let notes = field(&doc, "notes").unwrap_or_default();
-    if notes.len() > MAX_NOTES
-        || notes
-            .chars()
-            .any(|c| c.is_control() && c != '\n' && c != '\t')
-    {
+    let notes = field(&doc, "notes");
+    if notes.is_some_and(|text| {
+        text.len() > MAX_NOTES
+            || text
+                .chars()
+                .any(|c| c.is_control() && c != '\n' && c != '\t')
+    }) {
         return Err("invalid release feed field: notes");
     }
     let assets = doc
@@ -121,7 +128,7 @@ fn parse(
     Ok(Release {
         version: version.to_owned(),
         package_version,
-        notes: notes.to_owned(),
+        notes: notes.map(str::to_owned),
         min_state_version,
         asset: Asset {
             url: format!("{RELEASES}/{tag}/{name}"),
@@ -137,7 +144,7 @@ fn package_asset(
     version: &str,
     tag: &str,
     package_checksum: impl FnOnce(&str, &str) -> Result<String, &'static str>,
-) -> Result<(String, String, Version), &'static str> {
+) -> Result<(String, String, PackageVersion), &'static str> {
     let pkgver = version.replace("-nightly.", "nightly.");
     let prefix = format!("flea-nightly-{pkgver}-");
     let suffix = format!("-{ARCH}.pkg.tar.zst");
@@ -149,20 +156,24 @@ fn package_asset(
             let name = field(asset, "name")?;
             let package = name.strip_prefix("flea-nightly-")?.strip_suffix(&suffix)?;
             let version = Version::package(package)?;
-            name.starts_with(&prefix).then_some((name, asset, version))
+            name.starts_with(&prefix)
+                .then_some((name, asset, package, version))
         });
     match (matches.next(), matches.next()) {
-        (Some((name, asset, version)), None) => Ok((
+        (Some((name, asset, package, parsed)), None) => Ok((
             name.to_owned(),
             field(asset, "sha256").ok_or(ASSET_DIGEST_ERROR)?.to_owned(),
-            version,
+            PackageVersion {
+                text: package.to_owned(),
+                parsed,
+            },
         )),
         (None, None) => {
-            let name = format!("{prefix}{LEGACY_PKGREL}{suffix}");
-            let version =
-                Version::package(&format!("{pkgver}-{LEGACY_PKGREL}")).ok_or(ASSET_NAME_ERROR)?;
+            let text = format!("{pkgver}-{LEGACY_PKGREL}");
+            let parsed = Version::package(&text).ok_or(ASSET_NAME_ERROR)?;
+            let name = format!("flea-nightly-{text}{suffix}");
             let digest = package_checksum(tag, &name)?;
-            Ok((name, digest, version))
+            Ok((name, digest, PackageVersion { text, parsed }))
         }
         _ => Err(ASSET_NAME_ERROR),
     }

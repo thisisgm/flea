@@ -2,7 +2,9 @@ use crate::state::Shell;
 use flea::ui_logic_settings_pages::{about, update};
 use flea::update_local::Layout;
 use gpui::Context;
-use std::path::Path;
+use std::ffi::{c_char, c_int, CString};
+use std::os::unix::ffi::OsStrExt;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 #[cfg(test)]
@@ -25,19 +27,43 @@ fn owner(binary: &Path) -> String {
         .unwrap_or_default()
 }
 
+const DEFAULT_PATH: &str = "/bin:/usr/bin";
+const AT_FDCWD: c_int = -100;
+const X_OK: c_int = 1;
+const AT_EACCESS: c_int = 0x200;
+
+extern "C" {
+    fn faccessat(dir: c_int, path: *const c_char, mode: c_int, flags: c_int) -> c_int;
+}
+
+fn can_execute(path: &Path) -> bool {
+    let Ok(name) = CString::new(path.as_os_str().as_bytes()) else {
+        return false;
+    };
+    // SAFETY: name is a live NUL-terminated path and faccessat only reads it.
+    path.is_file() && unsafe { faccessat(AT_FDCWD, name.as_ptr(), X_OK, AT_EACCESS) == 0 }
+}
+
+// Sample input: "flea" resolves through PATH and "./flea" uses the current directory.
+fn resolve(binary: PathBuf) -> Option<PathBuf> {
+    let path = if binary.as_os_str().as_bytes().contains(&b'/') {
+        binary
+    } else {
+        let search = std::env::var_os("PATH").unwrap_or_else(|| DEFAULT_PATH.into());
+        std::env::split_paths(&search)
+            .map(|dir| dir.join(&binary))
+            .find(|path| can_execute(path))?
+    };
+    path.canonicalize().ok()
+}
+
 // Both pacman queries and the standalone layout check run on the background executor.
 pub(super) fn probe() -> (String, about::PackageFacts, bool) {
-    let binary = crate::window::startup::binary();
+    let Some(binary) = resolve(crate::window::startup::binary()) else {
+        return (String::new(), about::PackageFacts::default(), false);
+    };
     let owner = owner(&binary);
-    let standalone = owner.is_empty()
-        && binary
-            .parent()
-            .is_some_and(|path| !path.as_os_str().is_empty())
-        && binary
-            .canonicalize()
-            .ok()
-            .and_then(|path| Layout::detect(&path))
-            .is_some();
+    let standalone = owner.is_empty() && Layout::detect(&binary).is_some();
     let package = if owner.is_empty() {
         about::PackageFacts::default()
     } else {

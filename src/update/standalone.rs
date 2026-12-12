@@ -1,8 +1,8 @@
 use super::archive;
 use flea::update_local::{
-    executable, launcher, open_regular,
+    executable, launcher, open_regular, owned_install_dir,
     version::Version,
-    workdir::{make_tree, owned_dir, WorkDir},
+    workdir::{make_tree, WorkDir},
     Layout, META,
 };
 use std::fs;
@@ -52,7 +52,7 @@ impl Install {
         }
         let root = self.0.root();
         let _lock = InstallLock::take(root)?;
-        owned_dir(&root.join("versions"), 0o022)?;
+        owned_install_dir(&root.join("versions"))?;
         let previous = self.0.current()?;
         if previous != self.0.running() {
             return Err(io::Error::other(
@@ -66,7 +66,7 @@ impl Install {
         let marker = format!("sha256={digest}\n");
         let candidate = match target.symlink_metadata() {
             Ok(_) => {
-                owned_dir(&target, 0o022)?;
+                owned_install_dir(&target)?;
                 let mut saved = String::new();
                 open_regular(&target.join(META))?
                     .take(META_LIMIT)
@@ -163,7 +163,7 @@ fn validate(version: &Path) -> io::Result<()> {
     .into_iter()
     .chain(ASSET_DIRS.map(|dir| share.join(dir)))
     {
-        owned_dir(&dir, 0o022).map_err(|err| {
+        owned_install_dir(&dir).map_err(|err| {
             io::Error::other(format!(
                 "invalid standalone directory {}: {err}",
                 dir.display()

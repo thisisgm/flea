@@ -4,6 +4,8 @@ use flea::ui_logic_settings_pages::{
     rows::{Kind, Row},
     update, Text,
 };
+use flea::update_local::workdir::{make_tree, WorkDir};
+use std::{fs, os::unix::fs::symlink};
 
 // The About rows for a build whose owner query answered owner, with the updater's answer for an unowned build.
 fn drawn(owner: &str) -> Vec<Row> {
@@ -78,20 +80,28 @@ fn probed(owner: &str, answer: &str, cx: &mut gpui::TestAppContext) -> (Drawn, D
         kind: "opr".to_owned(),
         ..update::idle()
     };
-    probed_with_update(owner, answer, false, status, cx)
+    probed_with_update(
+        (owner.into(), about::package_facts(answer), false),
+        status,
+        true,
+        cx,
+    )
 }
 
 fn probed_with_update(
-    owner: &str,
-    answer: &str,
-    standalone: bool,
+    (owner, package, standalone): (String, about::PackageFacts, bool),
     status: update::Status,
+    automatic: bool,
     cx: &mut gpui::TestAppContext,
 ) -> (Drawn, Drawn) {
     let (backend, _requests) = crate::backend::Backend::test_channel();
     let (entity, cx) = cx.add_window_view(|window, cx| {
         let mut shell = crate::state::tests::shell_with(backend, cx);
-        shell.launch.settings.data = flea::uischema::defaults();
+        shell.launch.settings.data = if automatic {
+            flea::uischema::defaults()
+        } else {
+            flea::jsondoc::parse(r#"{"updates":{"autoCheck":false}}"#).unwrap()
+        };
         shell.open_settings(window, cx);
         shell
             .settings
@@ -119,7 +129,7 @@ fn probed_with_update(
             )
         };
         let before = read(shell, cx);
-        shell.settings_owner(owner, &about::package_facts(answer), standalone, cx);
+        shell.settings_owner(&owner, &package, standalone, cx);
         (before, read(shell, cx))
     })
 }
@@ -132,13 +142,74 @@ fn settings_about_reopening_preserves_standalone_update_actions(cx: &mut gpui::T
         (true, checked.clone(), "launch"),
         (false, checked, "launch"),
     ] {
-        let (before, (rows, after)) = probed_with_update("", "", standalone, status, cx);
+        let facts = (String::new(), about::PackageFacts::default(), standalone);
+        let (before, (rows, after)) = probed_with_update(facts, status, true, cx);
         assert_eq!(after, before.1);
         assert_eq!(update::on_activate(&after), action);
         let flea = row(&rows, "settings.about.update_flea");
         assert_eq!(flea.kind, Kind::Action);
         assert!(!flea.inert);
     }
+}
+
+const PATH_PROBE_CHILD: &str =
+    "window::settings::provenance::tests::settings_about_standalone_path_probe_child";
+const PATH_PROBE_ENV: &str = "FLEA_TEST_ABOUT_PATH_PROBE";
+
+#[test]
+fn settings_about_direct_standalone_launch_keeps_manual_check() {
+    const PRIVATE: u32 = 0o700;
+    let fixture = WorkDir::new(Path::new("/tmp")).unwrap();
+    let root = fixture.path();
+    let version = root.join("install/versions/0.4.4");
+    make_tree(&version.join("bin"), PRIVATE).unwrap();
+    make_tree(&root.join("bin"), PRIVATE).unwrap();
+    let launcher = version.join("bin/flea");
+    flea::executable_file::write(&launcher, b"#!/bin/sh\nexit 0\n", PRIVATE).unwrap();
+    fs::write(version.join(flea::update_local::META), "sha256=fixture\n").unwrap();
+    symlink("versions/0.4.4", root.join("install/current")).unwrap();
+    symlink("../install/current/bin/flea", root.join("bin/flea")).unwrap();
+    fs::write(root.join("flea"), "nonexecutable first PATH match\n").unwrap();
+    flea::executable_file::write(&root.join("bin/pacman"), b"#!/bin/sh\nexit 1\n", PRIVATE)
+        .unwrap();
+    let output = Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", PATH_PROBE_CHILD, "--nocapture"])
+        .env_clear()
+        .env("HOME", root)
+        .env("PATH", ":bin")
+        .env(PATH_PROBE_ENV, "1")
+        .current_dir(root)
+        .output()
+        .unwrap();
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        output.status.success() && stdout.contains("manual standalone check is active"),
+        "{stdout}\n{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
+
+#[gpui::test]
+fn settings_about_standalone_path_probe_child(cx: &mut gpui::TestAppContext) {
+    if std::env::var_os(PATH_PROBE_ENV).is_none() {
+        return;
+    }
+    assert_eq!(
+        crate::window::startup::binary().as_path(),
+        Path::new("flea")
+    );
+    assert!(Command::new("flea").status().unwrap().success());
+    let facts = probe();
+    assert!(facts.0.is_empty());
+    assert!(facts.2);
+    let (_, (rows, status)) = probed_with_update(facts, update::idle(), false, cx);
+    assert_eq!(status, update::idle());
+    assert!(!row(&rows, "settings.about.check_automatically").on);
+    let flea = row(&rows, "settings.about.update_flea");
+    assert_eq!(flea.kind, Kind::Action);
+    assert!(!flea.inert);
+    assert_eq!(update::on_activate(&status), "check");
+    println!("manual standalone check is active");
 }
 
 #[gpui::test]
