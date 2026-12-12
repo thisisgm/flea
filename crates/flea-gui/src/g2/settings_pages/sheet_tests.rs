@@ -143,6 +143,6 @@ fn the_mac_sheet_query_ctrl_i_finds_properties() {
             sheet.ranked.iter().map(|row| &row.keys).collect::<Vec<_>>()
         );
         assert_eq!(found[0].keys, "ctrl-i");
-        assert_eq!(found[0].label.resolve(&sheet.catalog), "Properties");
+        assert_eq!(found[0].label.resolve(&sheet.catalog), "Properties…");
     }
 }

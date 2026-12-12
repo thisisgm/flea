@@ -5,13 +5,29 @@ use super::{
 };
 use crate::i18n::I18n;
 
-/// Commands that enter an editor need the same cue in menus and the shortcut sheet.
+/// Commands that open a dialog or editor need the same cue in menus and the shortcut sheet.
 /// Counted labels carry their own punctuation in the catalog.
 pub(crate) fn command_label(catalog: &I18n, key: &str) -> String {
-    let mut label = catalog.tr(key);
+    punctuate(key, catalog.tr(key))
+}
+
+fn punctuate(key: &str, mut label: String) -> String {
     if matches!(
         key,
-        "menu.row.rename" | "network.rename" | "settings.menus.rename" | "keys.action.rename"
+        "menu.row.rename"
+            | "network.rename"
+            | "settings.menus.rename"
+            | "keys.action.rename"
+            | "menu.row.unlock"
+            | "device.menu.unlock"
+            | "menu.row.flash_image"
+            | "device.menu.flash_image"
+            | "menu.row.new_file"
+            | "menu.row.flash_drive"
+            | "settings.menus.flash_drive"
+            | "menu.row.properties"
+            | "settings.menus.properties"
+            | "keys.action.properties"
     ) && !label.ends_with('…')
     {
         label.push('…');

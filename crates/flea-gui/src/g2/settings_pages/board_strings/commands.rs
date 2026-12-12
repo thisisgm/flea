@@ -29,7 +29,7 @@ pub(in crate::g2::settings_pages) const MENUS: &[&str] = &[
     "Open in Agent",
     "Move To…",
     "Copy To…",
-    "Properties",
+    "Properties…",
 ];
 
 pub(in crate::g2::settings_pages) const MENUS_EXTRAS: &[&str] = &[

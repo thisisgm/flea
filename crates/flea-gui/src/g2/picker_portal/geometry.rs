@@ -92,7 +92,11 @@ impl Live<'_> {
                 "keys.action.viewGrid",
                 self.picker.toolbar_enabled(3),
             ),
-            ("picker-filter", "picker.browser.filter", true),
+            (
+                "picker-filter",
+                "picker.browser.filter",
+                self.picker.filter_enabled(),
+            ),
             ("picker-new-folder", "picker.browser.new_folder", true),
         ] {
             if let Some(bounds) = self.picker.chrome.probe.bounds(id) {

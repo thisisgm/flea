@@ -141,10 +141,7 @@ fn u06_live_menu_pointer_mount_paint_hover_disabled_and_outside_press(cx: &mut T
         None,
         Default::default(),
     );
-    assert_eq!(
-        read(cx, handle, "contextMenuCursor").stdout.trim(),
-        rename.0.to_string()
-    );
+    assert_eq!(read(cx, handle, "contextMenuCursor").stdout.trim(), "0");
     VisualTestContext::from_window(handle.into(), cx).simulate_mouse_down(
         paste.1,
         MouseButton::Left,
@@ -155,10 +152,7 @@ fn u06_live_menu_pointer_mount_paint_hover_disabled_and_outside_press(cx: &mut T
         "true\n",
         "disabled Paste sends nothing and leaves the menu open"
     );
-    assert_eq!(
-        read(cx, handle, "contextMenuCursor").stdout.trim(),
-        rename.0.to_string()
-    );
+    assert_eq!(read(cx, handle, "contextMenuCursor").stdout.trim(), "0");
     VisualTestContext::from_window(handle.into(), cx).simulate_mouse_down(
         gpui::point(px(2.), px(2.)),
         MouseButton::Left,

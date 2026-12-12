@@ -299,17 +299,16 @@ impl Render for Picker {
                 .when(self.chrome.answer.is_focused(window), |button| {
                     button.border_color(palette.foreground)
                 })
-                // A refused answer is drawn and its press does nothing, as DialogButton.qml says.
-                .on_click(cx.listener(
-                    move |picker, _: &ClickEvent, window, cx| {
+                .when(available, |button| {
+                    button.on_click(cx.listener(move |picker, _: &ClickEvent, window, cx| {
                         picker.record_submission_focus(window, cx);
-                        match (available, reviewing) {
-                            (false, _) => {}
-                            (true, true) => picker.replace(cx),
-                            (true, false) => picker.accept(cx),
+                        if reviewing {
+                            picker.replace(cx);
+                        } else {
+                            picker.accept(cx);
                         }
-                    },
-                )),
+                    }))
+                }),
             );
         let footer = self.footer(&palette, theme, rule, window, &face, size);
         let folder_card = self.folder_card(window, cx);

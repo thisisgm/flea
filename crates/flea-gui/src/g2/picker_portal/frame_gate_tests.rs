@@ -68,3 +68,83 @@ fn vf_frames_picker_open(cx: &mut TestAppContext) {
 fn vf_frames_picker_save(cx: &mut TestAppContext) {
     check(cx, true);
 }
+
+fn wash(f: &mut super::tests::fixture::Fixture, id: &'static str) -> f32 {
+    let (scale, quads) = frame_gate::capture(f.cx);
+    let bounds = f.cx.debug_bounds(id).unwrap().scale(scale);
+    // GPUI draws the fill separately and can split the transparent border into four strips.
+    let own = || quads.iter().filter(|quad| quad.bounds == bounds);
+    assert!(own().any(|quad| quad.border_widths.top.0 > 0.), "{id}");
+    own()
+        .filter(|quad| quad.border_widths.top.0 == 0.)
+        .filter_map(|quad| quad.background.as_solid())
+        .map(|fill| fill.a)
+        .fold(0., f32::max)
+}
+
+#[gpui::test]
+fn enabled_answer_and_cancel_wash_their_existing_frames_on_hover_and_press(
+    cx: &mut TestAppContext,
+) {
+    use gpui::{point, Modifiers, MouseButton};
+    let mut f = fixture(cx, r#"{"folder":"/d/sub"}"#, None);
+    super::pointer_tests::seed(&mut f);
+    assert!(f.read(|picker| picker.can_accept()));
+    for id in ["picker-cancel", "picker-answer"] {
+        let rest = wash(&mut f, id);
+        let at = f.cx.debug_bounds(id).unwrap().center();
+        f.cx.simulate_mouse_move(at, None, Modifiers::none());
+        let hover = wash(&mut f, id);
+        f.cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::none());
+        let press = wash(&mut f, id);
+        assert!(
+            rest < hover && hover < press,
+            "{id}: {rest}, {hover}, {press}"
+        );
+        let outside = point(px(1.), px(1.));
+        f.cx.simulate_mouse_move(outside, Some(MouseButton::Left), Modifiers::none());
+        f.cx.simulate_mouse_up(outside, MouseButton::Left, Modifiers::none());
+        assert_eq!(wash(&mut f, id), rest);
+    }
+}
+
+#[gpui::test]
+fn filter_stays_pressed_until_dismissal_and_disabled_controls_stay_inert(cx: &mut TestAppContext) {
+    use gpui::{point, Modifiers, MouseButton};
+    let mut f = fixture(
+        cx,
+        r#"{"folder":"/d/sub","filters":[{"label":"Text","globs":["*.txt"]}]}"#,
+        None,
+    );
+    super::pointer_tests::seed(&mut f);
+    let id = "picker-filter";
+    let rest = wash(&mut f, id);
+    let at = f.cx.debug_bounds(id).unwrap().center();
+    f.cx.simulate_mouse_move(at, None, Modifiers::none());
+    let hover = wash(&mut f, id);
+    f.cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::none());
+    let pressed = wash(&mut f, id);
+    assert!(
+        rest < hover && hover < pressed,
+        "{rest}, {hover}, {pressed}"
+    );
+    f.cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
+    f.cx.simulate_mouse_move(point(px(1.), px(1.)), None, Modifiers::none());
+    assert_eq!(wash(&mut f, id), pressed);
+    assert!(f.read(|picker| picker.chrome.menu_view.is_some()));
+    f.cx.simulate_keystrokes("escape");
+    assert_eq!(wash(&mut f, id), rest);
+
+    f.update(|picker, cx| picker.accept(cx));
+    assert!(f.read(|picker| picker.accept_state().submitting()));
+    for id in ["picker-filter", "picker-answer"] {
+        let rest = wash(&mut f, id);
+        let at = f.cx.debug_bounds(id).unwrap().center();
+        f.cx.simulate_mouse_move(at, None, Modifiers::none());
+        assert_eq!(wash(&mut f, id), rest);
+        f.cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::none());
+        assert_eq!(wash(&mut f, id), rest);
+        f.cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
+    }
+    assert!(f.read(|picker| picker.chrome.menu_view.is_none()));
+}

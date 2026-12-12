@@ -92,7 +92,7 @@ fn paint(
     let (card, lit) = match part {
         Part::Card => (
             menu.revealed_card().map(|(card, _)| card),
-            menu.flyout.as_ref().and_then(|flyout| flyout.parent),
+            menu.keyboard_flyout().and_then(|flyout| flyout.parent),
         ),
         Part::Flyout => (menu.flyout.as_ref().map(|flyout| &flyout.card), None),
         Part::Retired => (menu.faded.as_ref().map(|faded| &faded.flyout.card), None),

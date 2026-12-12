@@ -128,16 +128,17 @@ fn highlight_hover_on_lets_the_resting_pointer_light_rows_and_open_flyouts(
     cx: &mut TestAppContext,
 ) {
     let (fixture, (parent, parent_at), (plain, plain_at)) = opened(cx, true);
-    rest(cx, &fixture, plain_at);
-    assert_eq!(
-        read(cx, fixture.handle, "contextMenuCursor").stdout.trim(),
-        plain.to_string()
-    );
-    rest(cx, &fixture, parent_at);
-    assert_eq!(
-        read(cx, fixture.handle, "contextMenuCursor").stdout.trim(),
-        parent.to_string()
-    );
+    for (row, at) in [(plain, plain_at), (parent, parent_at)] {
+        rest(cx, &fixture, at);
+        assert_eq!(read(cx, fixture.handle, "contextMenuCursor").stdout, "0\n");
+        fixture
+            .handle
+            .update(cx, |root, _, cx| {
+                let menu = root.shell.read(cx).menu.menu.borrow();
+                assert_eq!(menu.card.as_ref().unwrap().hovered, Some(row));
+            })
+            .unwrap();
+    }
     assert_ne!(
         read(cx, fixture.handle, "contextMenuSubmenuEntries")
             .stdout

@@ -324,7 +324,7 @@ fn trash_and_rail_rows() {
     check(
         "a mounted volume offers Open, Unmount, Eject and Flash image",
         labels(&i18n, &rail_entries(&stick)),
-        "Open|Unmount|Eject|Flash Image".into(),
+        "Open|Unmount|Eject|Flash Image…".into(),
     );
     check(
         "Mount and Unmount share the drive mark",

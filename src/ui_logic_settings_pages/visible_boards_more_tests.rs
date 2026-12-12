@@ -86,7 +86,7 @@ pub(super) const BOARDS: &[super::Board] = &[
             "[off]",
             "Copy To…",
             "[off]",
-            "Properties",
+            "Properties…",
             "[off]",
         ],
     ),

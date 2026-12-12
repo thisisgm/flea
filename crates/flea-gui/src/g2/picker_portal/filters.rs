@@ -5,11 +5,14 @@ use flea::ui_logic_picker_listing::request::Chip;
 use gpui::{AppContext, Context, KeyDownEvent, Window};
 
 impl Picker {
+    pub(super) fn filter_enabled(&self) -> bool {
+        !self.req.filters.is_empty()
+            && !self.backend_unavailable()
+            && !self.accept_state().submitting()
+    }
+
     pub(super) fn open_filter(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.req.filters.is_empty()
-            || self.backend_unavailable()
-            || self.accept_state().submitting()
-        {
+        if !self.filter_enabled() {
             return;
         }
         let mut chips: Vec<Chip> = self

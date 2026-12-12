@@ -269,6 +269,7 @@ fn menu_edge_fade_parent_cannot_paint_over_an_overlapping_flyout() {
     let expected = capture(&mut app, handle);
     let flyout = menu.borrow_mut().card.replace(original).unwrap();
     menu.borrow_mut().flyout = Some(Flyout {
+        preview: false,
         parent: Some(0),
         action: "overlap".into(),
         card: flyout,
@@ -317,12 +318,14 @@ fn menu_edge_fade_closing_card_keeps_its_own_ink_and_draws_once() {
     let closing = menu.borrow_mut().card.replace(original).unwrap();
     let (_, active_menu) = open(&mut app, 8.);
     menu.borrow_mut().flyout = Some(Flyout {
+        preview: false,
         parent: Some(0),
         action: "active".into(),
         card: active_menu.borrow_mut().card.take().unwrap(),
     });
     menu.borrow_mut().faded = Some(Faded {
         flyout: Flyout {
+            preview: false,
             parent: Some(0),
             action: "closing".into(),
             card: closing,
@@ -348,4 +351,50 @@ fn menu_edge_fade_closing_card_keeps_its_own_ink_and_draws_once() {
         actual, expected,
         "closing card must retain its own row ink and edge fades"
     );
+}
+
+#[test]
+fn hovering_a_parent_keeps_the_cursor_and_paints_one_seam_on_either_side() {
+    let mut app = app();
+    let (handle, menu) = open(&mut app, 8.);
+    let catalog = crate::test_catalogs::english();
+    let face = bench_typeface();
+    let env = Env {
+        catalog: &catalog,
+        preset: "default",
+        key_hints: true,
+        typeface: &face,
+        inset: 4.,
+    };
+    let output = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(format!(
+        "../../.superpowers/menu-edge-fade/run-{}",
+        std::process::id()
+    ));
+    std::fs::create_dir_all(&output).unwrap();
+    for x in [20., 320.] {
+        let mut items = rows();
+        items[1].submenu = Some(rows());
+        let work = menu.borrow().work;
+        app.update_window(handle.into(), |_, window, _| {
+            let mut menu = menu.borrow_mut();
+            menu.open(Face::File, items, (x, 20.), work, "fade", &env, window);
+            menu.hover(x + 20., 72., &env, window);
+        })
+        .unwrap();
+        let image = capture(&mut app, handle);
+        image.save(output.join(format!("seam-{x}.png"))).unwrap();
+        let menu = menu.borrow();
+        let parent = menu.card.as_ref().unwrap();
+        let flyout = menu.flyout.as_ref().unwrap().card.frame;
+        let left = parent.frame.x.min(flyout.x) as u32;
+        let seam = parent.frame.x.max(flyout.x) as u32;
+        let frame = image.get_pixel(left, 105);
+        assert_eq!(image.get_pixel(seam, 105), frame);
+        assert_ne!(image.get_pixel(seam - 1, 105), frame);
+        assert_ne!(image.get_pixel(seam + 1, 105), frame);
+        assert_ne!(
+            image.get_pixel(x as u32 + 4, 40),
+            image.get_pixel(x as u32 + 4, 77)
+        );
+    }
 }

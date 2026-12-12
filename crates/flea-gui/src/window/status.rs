@@ -204,6 +204,10 @@ impl Shell {
                 crate::g2::file_search::Search::status(&host.search.owner, catalog).0,
             )
         };
+        let scan_errors = self
+            .surfaces
+            .each_ref()
+            .map(|surface| surface.displayed_scan_error());
         let revision = self.locale.revision;
         let catalog = self.locale.catalog.clone();
         let probe = self
@@ -238,7 +242,7 @@ impl Shell {
                         cx.emit(ArmLost(arm));
                     }
                 }
-                line.set_pane_state(&state_message, kind == Kind::Waiting, cx);
+                line.set_pane_state(&state_message, kind == Kind::Waiting, scan_errors, cx);
                 line.set_retry_line(&retry, cx);
                 if footer.search != search {
                     line.update(cx, |m, now| m.set_search(&search, now));

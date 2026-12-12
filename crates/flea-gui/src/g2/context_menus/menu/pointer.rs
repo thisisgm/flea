@@ -1,4 +1,4 @@
-//! The pointer and the wheel over an open menu: hover takes the cursor, a press chooses or closes, the wheel and touchpad step rows.
+//! Pointer previews never take the keyboard cursor. A press chooses the row under the pointer.
 use super::super::lines::Env;
 use super::{Card, Menu, Outcome};
 use flea::ui_logic_context_menus::{fit, Entry};
@@ -14,42 +14,84 @@ impl Menu {
         window: &Window,
         cx: &App,
     ) -> Outcome {
-        if !crate::list::hover_wash::HoverWash::on(cx) {
-            return Outcome::Nothing;
+        if crate::list::hover_wash::HoverWash::on(cx) {
+            self.hover(x, y, env, window)
+        } else {
+            self.clear_hover()
         }
-        self.hover(x, y, env, window)
     }
 
-    /// The pointer over the cards: the row under it takes the cursor, and a flyout parent opens its flyout lit.
-    pub fn hover(&mut self, x: f32, y: f32, env: &Env, window: &Window) -> Outcome {
+    fn clear_hover(&mut self) -> Outcome {
+        let mut changed = self
+            .card
+            .as_mut()
+            .and_then(|card| card.hovered.take())
+            .is_some();
         if let Some(flyout) = &mut self.flyout {
-            if flyout.card.contains(x, y) {
-                let at = flyout.card.row_at(x, y);
-                if at.is_some() && at != flyout.card.cursor {
-                    flyout.card.cursor = at;
-                    return Outcome::Redraw;
-                }
-                return Outcome::Nothing;
+            changed |= flyout.card.hovered.take().is_some();
+            if flyout.preview {
+                self.retire_flyout();
+                changed = true;
             }
         }
+        if changed {
+            Outcome::Redraw
+        } else {
+            Outcome::Nothing
+        }
+    }
+
+    pub fn hover(&mut self, x: f32, y: f32, env: &Env, window: &Window) -> Outcome {
         let Some(card) = &mut self.card else {
             return Outcome::Nothing;
         };
+        if let Some(flyout) = &mut self.flyout {
+            if flyout.card.contains(x, y) {
+                let leaf = flyout.card.row_at(x, y);
+                // Keep the preview's parent lit across the seam.
+                let cleared = !flyout.preview && card.hovered.take().is_some();
+                if flyout.card.hovered == leaf && !cleared {
+                    return Outcome::Nothing;
+                }
+                flyout.card.hovered = leaf;
+                return Outcome::Redraw;
+            }
+        }
         let Some(row) = card.row_at(x, y) else {
-            return Outcome::Nothing;
+            return self.clear_hover();
         };
-        if card.cursor == Some(row) && self.flyout.as_ref().is_none_or(|f| f.parent == Some(row)) {
+        let left_leaf = self
+            .flyout
+            .as_mut()
+            .and_then(|f| f.card.hovered.take())
+            .is_some();
+        if card.hovered == Some(row) && !left_leaf {
             return Outcome::Nothing;
         }
-        card.cursor = Some(row);
-        let entry = &card.entries[row];
-        let leaves = (!entry.disabled).then(|| entry.submenu.clone()).flatten();
-        let action = entry.action.to_string();
-        self.retire_flyout();
-        if let Some(leaves) = leaves {
-            self.open_flyout(Some(row), &action, leaves, env, window);
+        card.hovered = Some(row);
+        // An explicitly opened flyout keeps its keys even over another parent.
+        if self
+            .flyout
+            .as_ref()
+            .is_some_and(|f| !f.preview || f.parent == Some(row))
+        {
+            return Outcome::Redraw;
         }
+        self.retire_flyout();
+        self.open_row(row, true, env, window);
         Outcome::Redraw
+    }
+
+    // A deliberate click or wheel step in a preview enters that flyout.
+    fn enter_preview(&mut self) {
+        if let Some(flyout) = self.flyout.as_mut().filter(|f| f.preview) {
+            flyout.preview = false;
+            flyout.card.cursor = Card::first(&flyout.card.entries);
+            if let Some(card) = &mut self.card {
+                card.cursor = flyout.parent;
+                card.hovered = None;
+            }
+        }
     }
 
     /// A press: a row chooses, the ground outside both cards closes the menu.
@@ -62,29 +104,23 @@ impl Menu {
         env: &Env,
         window: &Window,
     ) -> Outcome {
-        let in_flyout = self.flyout.as_ref().is_some_and(|f| f.card.contains(x, y));
-        let in_card = self.card.as_ref().is_some_and(|c| c.contains(x, y));
-        if !in_flyout && !in_card {
+        let Some((in_flyout, card)) = self.card_under(x, y) else {
             return self.close();
-        }
-        let _ = self.hover(x, y, env, window);
-        if in_flyout {
-            let leaf = self.flyout.as_ref().and_then(|f| {
-                f.card
-                    .row_at(x, y)
-                    .map(|at| f.card.entries[at].id.to_string())
-            });
-            return leaf.map_or(Outcome::Nothing, |leaf| {
-                self.choose_leaf(&leaf, live, identity_now)
-            });
-        }
-        if self.card.as_ref().and_then(|c| c.row_at(x, y)).is_none() {
+        };
+        let Some(row) = card.row_at(x, y) else {
             return Outcome::Nothing;
+        };
+        card.hovered = None;
+        if in_flyout {
+            let leaf = card.entries[row].id.to_string();
+            self.enter_preview();
+            if let Some(flyout) = &mut self.flyout {
+                flyout.card.cursor = Some(row);
+            }
+            return self.choose_leaf(&leaf, live, identity_now);
         }
-        // Only the flyout's own parent keeps it open under the pointer; a press there opens it afresh, as v0.3.12 onActivated does.
-        if self.flyout.is_some() {
-            return self.enter_row(env, window);
-        }
+        card.cursor = Some(row);
+        self.retire_flyout();
         self.choose(live, identity_now, env, window)
     }
 
@@ -127,6 +163,9 @@ impl Menu {
     fn walk(&mut self, in_flyout: bool, steps: i32) -> Outcome {
         if steps == 0 {
             return Outcome::Nothing;
+        }
+        if in_flyout {
+            self.enter_preview();
         }
         for _ in 0..steps.unsigned_abs() {
             let _ = self.step(in_flyout, steps.signum() as isize);

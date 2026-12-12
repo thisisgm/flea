@@ -55,8 +55,8 @@ impl Live<'_> {
             (self.picker.chrome.probe.live_pointer(id), &mut source)
         {
             fields.extend([
-                ("hovered".into(), Json::Bool(hovered)),
-                ("pressed".into(), Json::Bool(pressed)),
+                ("hovered".into(), Json::Bool(enabled && hovered)),
+                ("pressed".into(), Json::Bool(enabled && pressed)),
             ]);
         }
         project(source, kind)
@@ -118,14 +118,12 @@ impl Live<'_> {
             }
         }
         if let Some(bounds) = self.picker.chrome.probe.bounds("picker-filter") {
-            let enabled =
-                !self.picker.backend_unavailable() && !self.picker.accept_state().submitting();
             controls.extend(self.observed(
                 "picker-filter",
                 &self.picker.filter_label(),
                 bounds,
                 "PickerFilter",
-                enabled,
+                self.picker.filter_enabled(),
             ));
         }
         let idle = !self.picker.accept_state().submitting() && !self.picker.backend_unavailable();

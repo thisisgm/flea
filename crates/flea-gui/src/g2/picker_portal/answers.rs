@@ -5,7 +5,7 @@ use super::size::Size;
 use super::view::{BUTTON_HEIGHT, BUTTON_SIDE, GAP, SIDE};
 use super::Picker;
 use crate::g2::file_ops::glyph::{Glyph, Paint};
-use crate::list::Palette;
+use crate::list::{Palette, GREY_CURSOR, HOVER};
 use gpui::{div, prelude::*, px, Context, Div, MouseButton, SharedString, Stateful, Window};
 
 // picker-filter: the trigger is as wide as the menu card it opens, with a 16 px chevron in 80% ink.
@@ -15,7 +15,6 @@ const CHEVRON_INK: f32 = 0.8;
 const FILTER_INSET: f32 = 8.;
 // DialogButton.qml dims refused buttons to 55%; the trigger shares it and hover lays the 8% wash.
 const REFUSED: f32 = 0.55;
-const HOVER: f32 = 0.08;
 // A DialogButton's 1 px frame, outside its text padding.
 const FRAME: f32 = 1.;
 // picker-save's spacer after New Folder…, so 24 px stand between it and the label.
@@ -84,7 +83,8 @@ impl Picker {
         }
         let focused = self.chrome.filter.is_focused(window);
         let size = Size::of(window, cx);
-        let enabled = !self.backend_unavailable() && !self.accept_state().submitting();
+        let enabled = self.filter_enabled();
+        let open = self.chrome.menu_view.is_some();
         Some(
             self.chrome
                 .probe
@@ -103,7 +103,15 @@ impl Picker {
                 .text_size(px(size.body))
                 .rounded(px(crate::compositor::corner(cx)))
                 .when(!enabled, |view| view.opacity(REFUSED))
-                .hover(|view| view.bg(palette.foreground.opacity(HOVER)))
+                .when(enabled, |view| {
+                    let pressed = palette.foreground.opacity(GREY_CURSOR);
+                    if open {
+                        view.bg(pressed)
+                    } else {
+                        view.hover(|view| view.bg(palette.foreground.opacity(HOVER)))
+                            .active(|view| view.bg(pressed))
+                    }
+                })
                 .border_1()
                 .border_color(if focused {
                     palette.accent
@@ -137,11 +145,13 @@ impl Picker {
                 )
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                 // Enter, Space and Down open the menu on their press in control_key; gpui's keyboard click on the release would reopen it after a pick.
-                .on_click(cx.listener(|picker, event: &gpui::ClickEvent, window, cx| {
-                    if !event.is_keyboard() {
-                        picker.open_filter(window, cx);
-                    }
-                })),
+                .when(enabled, |view| {
+                    view.on_click(cx.listener(|picker, event: &gpui::ClickEvent, window, cx| {
+                        if !event.is_keyboard() {
+                            picker.open_filter(window, cx);
+                        }
+                    }))
+                }),
         )
     }
 
@@ -222,24 +232,36 @@ pub(super) fn answer(
     slot: Slot,
 ) -> Stateful<Div> {
     let lit = default && available;
-    let hover = drawn.clone();
-    let down = drawn.clone();
-    let up = drawn.clone();
-    let outside = drawn.clone();
     div()
         .id(id)
         .debug_selector(move || id.into())
         .relative()
         .children(drawn.probe(slot, [1.; 4]))
-        .on_hover(move |hovered, _, _| hover.pointer(slot, Some(*hovered), None))
-        .on_mouse_down(MouseButton::Left, move |_, _, _| {
-            down.pointer(slot, None, Some(true))
-        })
-        .on_mouse_up(MouseButton::Left, move |_, _, _| {
-            up.pointer(slot, None, Some(false))
-        })
-        .on_mouse_up_out(MouseButton::Left, move |_, _, _| {
-            outside.pointer(slot, None, Some(false))
+        .when(available, |button| {
+            let hover = drawn.clone();
+            let down = drawn.clone();
+            let up = drawn.clone();
+            let outside = drawn.clone();
+            let wash = |opacity| {
+                if lit {
+                    palette.accent.opacity(WASH + opacity)
+                } else {
+                    palette.foreground.opacity(opacity)
+                }
+            };
+            button
+                .hover(|view| view.bg(wash(HOVER)))
+                .active(|view| view.bg(wash(GREY_CURSOR)))
+                .on_hover(move |hovered, _, _| hover.pointer(slot, Some(*hovered), None))
+                .on_mouse_down(MouseButton::Left, move |_, _, _| {
+                    down.pointer(slot, None, Some(true))
+                })
+                .on_mouse_up(MouseButton::Left, move |_, _, _| {
+                    up.pointer(slot, None, Some(false))
+                })
+                .on_mouse_up_out(MouseButton::Left, move |_, _, _| {
+                    outside.pointer(slot, None, Some(false))
+                })
         })
         .flex_none()
         .flex()

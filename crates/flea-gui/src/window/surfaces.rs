@@ -33,6 +33,7 @@ pub(crate) struct Surfaces {
     notice: Option<Entity<StateMessage>>,
     pub(super) reload_watch: Option<gpui::Subscription>,
     refusal: Option<Refusal>,
+    scan_error: Option<u64>,
     /// A catalog key that names the refusal instead of its own sentence: a rename the dead backend may not have finished.
     said: Option<&'static str>,
     shown: Option<(Kind, View, u64)>,
@@ -89,6 +90,7 @@ impl Surfaces {
     /// A refused listing lands its message; the next sync redraws the state even when the kind stays put.
     pub(crate) fn refuse(&mut self, refusal: Refusal) {
         self.refusal = Some(refusal);
+        self.scan_error = None;
         self.said = None;
         self.shown = None;
     }
@@ -247,7 +249,10 @@ impl Shell {
         let facts = match kind {
             Kind::Waiting => Some(Facts::waiting(&catalog)),
             Kind::Locked => self.surfaces[side].refused(&catalog),
-            Kind::Error => self.read_error(side, &host.pane.state.target),
+            Kind::Error => self.read_error(side, &host.pane.state.target).or_else(|| {
+                self.surfaces[side].scan_error = None;
+                self.surfaces[side].refused(&catalog)
+            }),
             _ => None,
         };
         let surfaces = &mut self.surfaces[side];
@@ -255,6 +260,7 @@ impl Shell {
         surfaces.shown = Some(key);
         if !matches!(kind, Kind::Locked | Kind::Error) {
             surfaces.refusal = None;
+            surfaces.scan_error = None;
             surfaces.said = None;
         }
         let typeface = host.list.borrow().typeface.clone();

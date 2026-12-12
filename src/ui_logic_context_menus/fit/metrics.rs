@@ -135,10 +135,13 @@ impl Metrics {
             .min(work.h - 2. * vertical)
             .max(0.);
         let right = work.x + work.w;
-        let x = if frame.x + frame.w + width <= right {
-            frame.x + frame.w
-        } else if frame.x - width >= work.x {
-            frame.x - width
+        // Superimpose the two one-pixel frame edges. Content and hit testing use this same rect.
+        let beside = frame.x + frame.w - 1.;
+        let flipped = frame.x + 1. - width;
+        let x = if beside + width <= right {
+            beside
+        } else if flipped >= work.x {
+            flipped
         } else {
             (right - horizontal - width).max(work.x)
         };
