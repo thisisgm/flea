@@ -6,12 +6,12 @@ pkgname=flea-bin
 _pkgname=flea
 pkgver=0.4.4
 pkgrel=1
-pkgdesc='Fast, keyboard-first file manager for Omarchy (prebuilt binary)'
+pkgdesc='Fast, keyboard-first file manager for Linux (prebuilt binary)'
 arch=('x86_64' 'aarch64')
 url='https://github.com/thisisgm/flea'
 license=('Apache-2.0' 'BSD-2-Clause' 'BSD-3-Clause' 'CC0-1.0' 'ISC' 'MIT' 'MPL-2.0' 'Unicode-3.0' 'Zlib')
 # The root PKGBUILD's depends and optdepends in its order, which says what uses each; verify refuses a tag where they differ.
-depends=('bat' 'bubblewrap' 'expect' 'fontconfig' 'gcc-libs' 'glib2' 'glibc' 'gvfs' 'gvfs-afc' 'gvfs-dnssd' 'gvfs-gphoto2' 'gvfs-mtp' 'gvfs-nfs' 'gvfs-smb' 'hicolor-icon-theme' 'jq' 'libglvnd' 'libheif' 'libjpeg-turbo' 'libxcb' 'libxkbcommon' 'libxkbcommon-x11' 'mpv' 'omarchy' 'poppler-glib' 'python' 'python-gobject' 'quickjs-ng' 'qt6-declarative' 'qt6-webengine' 'ripgrep' 'shared-mime-info' 'udisks2' 'usbmuxd' 'util-linux' 'vulkan-driver' 'vulkan-icd-loader' 'wayland' 'wl-clipboard' 'xdg-terminal-exec' 'xdg-utils')
+depends=('bat' 'bubblewrap' 'expect' 'fontconfig' 'gcc-libs' 'glib2' 'glibc' 'gvfs' 'gvfs-afc' 'gvfs-dnssd' 'gvfs-gphoto2' 'gvfs-mtp' 'gvfs-nfs' 'gvfs-smb' 'hicolor-icon-theme' 'jq' 'libglvnd' 'libheif' 'libjpeg-turbo' 'libxcb' 'libxkbcommon' 'libxkbcommon-x11' 'mpv' 'poppler-glib' 'python' 'python-gobject' 'qt6-declarative' 'qt6-webengine' 'quickjs-ng' 'ripgrep' 'shared-mime-info' 'udisks2' 'usbmuxd' 'util-linux' 'vulkan-driver' 'vulkan-icd-loader' 'wayland' 'wl-clipboard' 'xdg-terminal-exec' 'xdg-utils')
 optdepends=('7zip: 7z archive support'
             'dropbox-cli: Dropbox browsing and share links'
             'ffmpeg: media metadata previews'
@@ -19,6 +19,7 @@ optdepends=('7zip: 7z archive support'
             'imagemagick: image conversion'
             'libarchive: archive listing and extraction'
             'libreoffice: office document previews'
+            'omarchy: Omarchy desktop integration and bar shelf plugin'
             'owly: AirDrop sending and receiving'
             'tailscale: Taildrop sharing'
             'vulkan-swrast: software rendering on a GPU without a Vulkan driver'
@@ -51,6 +52,7 @@ package() {
   install -Dm644 packaging/com.thisisgm.flea.FileManager1.service -t "$pkgdir/usr/share/dbus-1/services"
   install -Dm755 tools/flea-mpris "$pkgdir/usr/lib/flea/flea-mpris"
   install -Dm644 packaging/com.thisisgm.flea.desktop -t "$pkgdir/usr/share/applications"
+  install -Dm644 packaging/com.thisisgm.flea.metainfo.xml -t "$pkgdir/usr/share/metainfo"
   install -Dm644 packaging/com.thisisgm.flea.svg packaging/com.thisisgm.flea-logo.svg -t "$pkgdir/usr/share/icons/hicolor/scalable/apps"
   install -Dm644 LICENSE THIRD-PARTY-LICENSES.txt -t "$pkgdir/usr/share/licenses/$pkgname"
   # The removal note, a tracked alpm hook rather than a scriptlet, so the package stays its file list.

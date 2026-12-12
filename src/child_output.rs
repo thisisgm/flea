@@ -18,10 +18,12 @@ pub fn capture(
     max_bytes: usize,
     buffer: &mut [u8],
 ) -> io::Result<(Vec<u8>, ExitStatus)> {
-    let mut stdout = child.stdout.take().expect("helper stdout was piped");
     // Wait for EOF first so the group leader stays unreaped while a descendant holds the pipe.
-    let bytes = read(&mut stdout, deadline, max_bytes, buffer);
-    drop(stdout);
+    let bytes = child
+        .stdout
+        .take()
+        .ok_or_else(|| io::Error::other("helper stdout was not piped"))
+        .and_then(|mut stdout| read(&mut stdout, deadline, max_bytes, buffer));
     let result = bytes.and_then(|bytes| wait(&mut child, deadline).map(|status| (bytes, status)));
     if result.is_err() {
         let _ = crate::procsignal::signal_group(child.id() as i32, SIGKILL);

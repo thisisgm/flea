@@ -117,13 +117,13 @@ fn main() {
     {
         exit(shelfops::send(&args[1..]));
     }
-    if args.get(1).map(String::as_str) == Some("--plugin-host") {
-        exit(backend::pluginhost::run());
-    }
 
-    // IPC owns its arguments, including strings that spell another mode flag.
-    if args.get(1).map(String::as_str) == Some("ipc") {
-        exit(flea::ipc::client::run(&args[2..]));
+    // These entry points own their arguments before global flag or display parsing.
+    match args.get(1).map(String::as_str) {
+        Some("--plugin-host") => exit(backend::pluginhost::run()),
+        Some("ipc") => exit(flea::ipc::client::run(&args[2..])),
+        Some("mcp") => exit(flea::mcp::run(&args[2..])),
+        _ => {}
     }
 
     // flea --action <id> and flea --actions: one request to a running window's IPC socket, never a new window.

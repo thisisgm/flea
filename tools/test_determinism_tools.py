@@ -2,12 +2,14 @@
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
 import unittest
 
 sys.dont_write_bytecode = True
+from tools import determinism
 from tools.determinism_lint_cases import AstGrepTests, GpuiLintTests
 from tools.gpui_lint.cargo import source_checks
 
@@ -47,7 +49,50 @@ class DeterminismTools(unittest.TestCase):
             with self.subTest(tool=name):
                 self.assert_result(name, ROOT, 0)
 
+    def assert_omarchy_optional(self, path, text):
+        # Sample input: arch=('x86_64' 'aarch64')
+        _, arches = determinism.package_array(path, text, "arch")
+        self.assertCountEqual(arches, ("x86_64", "aarch64"), str(path))
+        for arch in arches:
+            for array, expected in (("depends", 0), ("optdepends", 1)):
+                # Sample input: optdepends=('omarchy: Omarchy desktop integration and bar shelf plugin')
+                _, entries = determinism.package_array(path, text, array)
+                scoped = f"{array}_{arch}"
+                # Sample input: optdepends_x86_64=('omarchy: Desktop integration')
+                has_literal = re.search(rf"(?m)^{scoped}=[ \t]*\(", text)
+                # Default an absent array to empty so the parser still rejects any nonliteral write.
+                scoped_text = text if has_literal else f"{text}\n{scoped}=()\n"
+                # Sample input: depends_x86_64=('glibc')
+                _, extra = determinism.package_array(path, scoped_text, scoped)
+                # Sample input: omarchy>=1.0 or omarchy: Desktop integration
+                names = [re.split(r"[:<>=]", entry, maxsplit=1)[0] for entry in entries + extra]
+                self.assertEqual(names.count("omarchy"), expected, f"{path}: {arch} {array}")
+
+    def test_pkgbuilds_keep_omarchy_optional(self):
+        for recipe in ("PKGBUILD", PACKAGES):
+            with self.subTest(recipe=recipe):
+                path = ROOT / recipe
+                self.assert_omarchy_optional(path, path.read_text(encoding="utf-8"))
+
+    def test_omarchy_guard_rejects_arch_specific_dependencies(self):
+        path = Path("PKGBUILD")
+        text = "arch=('x86_64' 'aarch64')\ndepends=('glibc')\noptdepends=('omarchy: Desktop integration')\n"
+        for arch in ("x86_64", "aarch64"):
+            for array, entry in (("depends", "omarchy"), ("optdepends", "omarchy: Desktop integration")):
+                with self.subTest(arch=arch, array=array):
+                    with self.assertRaises(AssertionError) as failure:
+                        self.assert_omarchy_optional(path, text + f"{array}_{arch}=('{entry}')\n")
+                    self.assertIn(f"{arch} {array}", str(failure.exception))
+
+    def test_omarchy_guard_rejects_malformed_arch_specific_arrays(self):
+        path = Path("PKGBUILD")
+        text = "arch=('x86_64' 'aarch64')\ndepends=('glibc')\noptdepends=('omarchy: Desktop integration')\n"
+        for assignment in ("depends_x86_64=omarchy", "optdepends_aarch64=('omarchy'"):
+            with self.subTest(assignment=assignment), self.assertRaises(determinism.InputError):
+                self.assert_omarchy_optional(path, text + assignment + "\n")
+
     def test_hook_check_guard_covers_new_inputs(self):
+        # Sample input: GIT_DIR\nGIT_WORK_TREE\n
         git_local_vars = subprocess.check_output(["git", "rev-parse", "--local-env-vars"], text=True).splitlines()
         git_env = {name: value for name, value in os.environ.items() if name not in git_local_vars}
         git_env.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull)
@@ -216,6 +261,13 @@ class DeterminismTools(unittest.TestCase):
         self.assert_result("flea-pkgbuild-parity", self.root, 1, "-glib2")
         self.write(PACKAGES, (ROOT / PACKAGES).read_text().replace("-Dm755 flea-gui", "-Dm644 flea-gui"))
         self.assert_result("flea-pkgbuild-parity", self.root, 1, "+install -Dm644 flea-gui")
+        prebuilt = (ROOT / PACKAGES).read_text()
+        self.write(PACKAGES, prebuilt.replace(
+            "            'omarchy: Omarchy desktop integration and bar shelf plugin'\n", ""))
+        self.assert_result("flea-pkgbuild-parity", self.root, 1, "align optdepends")
+        self.write(PACKAGES, prebuilt.replace(
+            '  install -Dm644 packaging/com.thisisgm.flea.metainfo.xml -t "$pkgdir/usr/share/metainfo"\n', ""))
+        self.assert_result("flea-pkgbuild-parity", self.root, 1, "-install -Dm644 packaging/com.thisisgm.flea.metainfo.xml")
         self.write(PACKAGES, (ROOT / PACKAGES).read_text())
         self.write("Makefile", (ROOT / "Makefile").read_text().replace(
             "install -Dm755 target/release/flea-gui", "install -Dm644 target/release/flea-gui"))
@@ -231,6 +283,7 @@ class DeterminismTools(unittest.TestCase):
     def test_pkgbuild_parity_checks_makefile_even_with_inline_source_recipe(self):
         source = (ROOT / "PKGBUILD").read_text()
         prebuilt = (ROOT / PACKAGES).read_text()
+        # Sample input: package() {\n  cd "$_pkgname-$pkgver-linux-$CARCH"\n  install -Dm755 flea-gui ...\n}\n
         inline_recipe = prebuilt.split('  cd "$_pkgname-$pkgver-linux-$CARCH"\n', 1)[1].rsplit("\n}", 1)[0]
         inline_source = source.replace('  make DESTDIR="$pkgdir" VERSION="$pkgver-$pkgrel" install', inline_recipe)
         self.write("PKGBUILD", inline_source)

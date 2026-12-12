@@ -64,7 +64,7 @@ impl Request {
     }
 
     // Sample input: a Json object parsed from {"jsonrpc":"2.0","method":"agent.ping"}.
-    pub(super) fn from_json(value: Json) -> Result<Self, Fault> {
+    pub(crate) fn from_json(value: Json) -> Result<Self, Fault> {
         let invalid = || Fault::invalid("Invalid Request");
         if value.get("jsonrpc").and_then(Json::as_str) != Some(VERSION) {
             return Err(invalid());
@@ -135,14 +135,14 @@ pub struct Fault {
 }
 
 impl Fault {
-    pub(super) fn invalid(message: &str) -> Self {
+    pub(crate) fn invalid(message: &str) -> Self {
         Self {
             id: Some(Id::Null),
             error: Error::new(INVALID_REQUEST, message),
         }
     }
 
-    pub(super) fn parse() -> Self {
+    pub(crate) fn parse() -> Self {
         Self {
             id: Some(Id::Null),
             error: Error::new(PARSE_ERROR, "Parse error"),
@@ -176,7 +176,7 @@ impl Response {
     }
 }
 
-fn encode_response(id: Id, outcome: Result<Json, Error>) -> String {
+pub(crate) fn encode_response(id: Id, outcome: Result<Json, Error>) -> String {
     let payload = match outcome {
         Ok(result) => ("result".into(), result),
         Err(error) => ("error".into(), error.json()),
@@ -211,7 +211,7 @@ pub fn read_reply(input: &mut impl BufRead) -> Result<Json, ReadError> {
 }
 
 // Sample input: b"{\"result\":\"pong\"}", with raw string controls rejected for JSON-RPC.
-pub(super) fn validate_text(bytes: &[u8]) -> Result<&str, Fault> {
+pub(crate) fn validate_text(bytes: &[u8]) -> Result<&str, Fault> {
     let line = std::str::from_utf8(bytes).map_err(|_| Fault::parse())?;
     let mut quoted = false;
     let mut escaped = false;

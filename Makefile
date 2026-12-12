@@ -18,6 +18,7 @@ install:
 	install -Dm644 packaging/com.thisisgm.flea.FileManager1.service -t "$(DESTDIR)/usr/share/dbus-1/services"
 	install -Dm755 tools/flea-mpris "$(DESTDIR)/usr/lib/flea/flea-mpris"
 	install -Dm644 packaging/com.thisisgm.flea.desktop -t "$(DESTDIR)/usr/share/applications"
+	install -Dm644 packaging/com.thisisgm.flea.metainfo.xml -t "$(DESTDIR)/usr/share/metainfo"
 	install -Dm644 packaging/com.thisisgm.flea.svg packaging/com.thisisgm.flea-logo.svg -t "$(DESTDIR)/usr/share/icons/hicolor/scalable/apps"
 	install -Dm644 LICENSE THIRD-PARTY-LICENSES.txt -t "$(DESTDIR)/usr/share/licenses/flea"
 # Issue 173: an alpm hook, not a scriptlet, prints the per-user undo commands on removal.
