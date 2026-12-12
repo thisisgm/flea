@@ -1,7 +1,7 @@
 use flea::bytename::ExactText as _;
 use super::{archivework::Work, codereq, htmlcache, htmldeps, jail, opsreq::OpMsg, regfile, sandbox, thumbcache};
 use crate::json::{escape, field_bool, field_str, field_usize};
-use std::collections::HashMap;
+use std::collections::VecDeque;
 use std::io::{Read, Write};
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
@@ -48,8 +48,14 @@ pub fn spawn(ask: Ask, tx: Sender<OpMsg>) {
         PROGRAM.cancel(&job);
         let answer = reply(&job.ask, "cancelled", "", 0, "");
         job.finish(Some(answer));
-    } else if let Some(job) = PROGRAM.defer_if_probing(job) {
-        job.start(Renderer::Discover);
+    } else {
+        let immediate = PROGRAM.queue_check(job, |worker| {
+            // Dropping the closure on spawn failure releases the queue reservation.
+            let _ = std::thread::Builder::new().spawn(move || worker.run(htmlcache::root));
+        });
+        if let Some(job) = immediate {
+            job.start(Renderer::Discover);
+        }
     }
 }
 
@@ -62,6 +68,11 @@ struct Job {
 enum Renderer {
     Discover,
     Resolved(Option<PathBuf>),
+}
+
+enum CacheCheck {
+    Complete(Option<String>),
+    Miss(Input),
 }
 
 impl Job {
@@ -77,20 +88,10 @@ impl Job {
     }
 
     fn run(self, renderer: Renderer) {
-        let Some(input) = Input::open(&self.ask, &self.ticket) else {
-            self.finish(None);
-            return;
+        let input = match self.check_cache(htmlcache::root) {
+            CacheCheck::Complete(answer) => return self.finish(answer),
+            CacheCheck::Miss(input) => input,
         };
-        if htmlcache::hit(&input.dest, self.ask.width, self.ask.height, input.folder()) {
-            let answer = input.cached(&self.ask);
-            self.finish(answer);
-            return;
-        }
-        // Check ownership before discovery or rendering. Publish checks it again.
-        if self.ticket.superseded() || !htmlcache::replaceable(&input.dest) {
-            self.finish(None);
-            return;
-        }
         match renderer {
             Renderer::Resolved(qml) => self.render(input, qml.as_deref()),
             Renderer::Discover => match PROGRAM.lookup(self, Instant::now()) {
@@ -104,6 +105,33 @@ impl Job {
                 }
                 Lookup::Deferred => {}
             },
+        }
+    }
+
+    fn check_cache(&self, root: impl FnOnce() -> PathBuf) -> CacheCheck {
+        let Some(input) = Input::open(&self.ask, &self.ticket, root) else {
+            return CacheCheck::Complete(None);
+        };
+        if htmlcache::hit(&input.dest, self.ask.width, self.ask.height, input.folder()) {
+            return CacheCheck::Complete(input.cached(&self.ask));
+        }
+        // Check ownership before discovery or rendering. Publish checks it again.
+        if self.ticket.superseded() || !htmlcache::replaceable(&input.dest) {
+            return CacheCheck::Complete(None);
+        }
+        CacheCheck::Miss(input)
+    }
+
+    fn check_during_probe(self, cache: &htmlqml::ProgramCache, root: impl FnOnce() -> PathBuf) {
+        match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.check_cache(root))) {
+            Ok(CacheCheck::Complete(answer)) => self.finish(answer),
+            Ok(CacheCheck::Miss(input)) => {
+                drop(input);
+                if let Some(job) = cache.park_miss(self) {
+                    job.start(Renderer::Discover);
+                }
+            }
+            Err(_) => self.finish(None),
         }
     }
 
@@ -122,23 +150,24 @@ impl Job {
 }
 
 #[derive(Default)]
-struct Pending(HashMap<String, Job>);
+struct Pending(VecDeque<Job>);
 
 impl Pending {
     fn insert(&mut self, job: Job) {
         if !job.ticket.superseded() {
-            self.0.insert(job.ask.slot.clone(), job);
+            self.0.retain(|queued| queued.ask.slot != job.ask.slot);
+            self.0.push_back(job);
         }
     }
 
     fn cancel(&mut self, job: &Job) {
         if !job.ticket.superseded() {
-            self.0.remove(&job.ask.slot);
+            self.0.retain(|queued| queued.ask.slot != job.ask.slot);
         }
     }
 
     fn resume(self, qml: Option<&Path>, mut start: impl FnMut(Job, Option<&Path>)) {
-        for job in self.0.into_values() {
+        for job in self.0 {
             if !job.ticket.superseded() {
                 start(job, qml);
             }
@@ -217,7 +246,7 @@ struct Input {
 }
 
 impl Input {
-    fn open(ask: &Ask, ticket: &codereq::Ticket) -> Option<Self> {
+    fn open(ask: &Ask, ticket: &codereq::Ticket, root: impl FnOnce() -> PathBuf) -> Option<Self> {
         let path = flea::bytename::view(&ask.path);
         if ticket.superseded() || !path.is_absolute() || !sandbox::available() {
             return None;
@@ -228,7 +257,7 @@ impl Input {
         if meta.len() > MAX_BYTES {
             return None;
         }
-        let cache = htmlcache::root();
+        let cache = root();
         let dest = cache.join(format!(
             "{}.png",
             htmlcache::key(&path, &meta, ask.width, ask.height)

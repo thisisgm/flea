@@ -5,7 +5,7 @@ use std::ffi::OsStr;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
-use std::sync::{LazyLock, Mutex, MutexGuard, OnceLock};
+use std::sync::{Condvar, LazyLock, Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, Instant};
 
 const QT6_LOCATIONS: &[&str] = &["/usr/lib/qt6/bin/qml", "/usr/lib64/qt6/bin/qml"];
@@ -17,6 +17,7 @@ const VERSION_BYTES: u64 = 256;
 pub(super) struct ProgramCache {
     found: OnceLock<PathBuf>,
     state: Mutex<Discovery>,
+    wake_checks: Condvar,
 }
 
 #[derive(Default)]
@@ -24,6 +25,8 @@ struct Discovery {
     retry_at: Option<Instant>,
     // Some reserves the single probe and holds the latest jobs until it completes.
     pending: Option<Pending>,
+    // Some reserves one cache worker, even while it is checking a job outside the lock.
+    checks: Option<Pending>,
 }
 
 pub(super) enum Lookup<'a> {
@@ -34,6 +37,11 @@ pub(super) enum Lookup<'a> {
 
 pub(super) struct Probe<'a>(Option<&'a ProgramCache>);
 
+pub(super) struct CacheWorker<'a> {
+    cache: &'a ProgramCache,
+    active: bool,
+}
+
 impl ProgramCache {
     fn state(&self) -> MutexGuard<'_, Discovery> {
         self.state
@@ -41,20 +49,48 @@ impl ProgramCache {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
-    // Requests arriving during discovery need neither a worker nor an open input file.
-    pub(super) fn defer_if_probing(&self, job: Job) -> Option<Job> {
-        if self.found.get().is_none() {
-            if let Some(pending) = &mut self.state().pending {
-                pending.insert(job);
-                return None;
-            }
+    pub(super) fn queue_check<'a>(
+        &'a self,
+        job: Job,
+        start: impl FnOnce(CacheWorker<'a>),
+    ) -> Option<Job> {
+        if self.found.get().is_some() {
+            return Some(job);
+        }
+        let mut state = self.state();
+        let Some(pending) = &mut state.pending else {
+            return Some(job);
+        };
+        pending.cancel(&job);
+        let needs_worker = state.checks.is_none();
+        state.checks.get_or_insert_default().insert(job);
+        drop(state);
+        if needs_worker {
+            start(CacheWorker {
+                cache: self,
+                active: true,
+            });
+        } else {
+            self.wake_checks.notify_one();
+        }
+        None
+    }
+
+    pub(super) fn park_miss(&self, job: Job) -> Option<Job> {
+        if let Some(pending) = &mut self.state().pending {
+            pending.insert(job);
+            return None;
         }
         Some(job)
     }
 
     pub(super) fn cancel(&self, job: &Job) {
-        if let Some(pending) = &mut self.state().pending {
+        let mut state = self.state();
+        if let Some(pending) = &mut state.pending {
             pending.cancel(job);
+        }
+        if let Some(checks) = &mut state.checks {
+            checks.cancel(job);
         }
     }
 
@@ -83,7 +119,48 @@ impl ProgramCache {
         let mut state = self.state();
         let found = path.map(|path| self.found.get_or_init(|| path).as_path());
         state.retry_at = found.is_none().then(|| now + RETRY_AFTER);
-        (found, state.pending.take().expect("probe reservation"))
+        let pending = state.pending.take().expect("probe reservation");
+        self.wake_checks.notify_one();
+        (found, pending)
+    }
+}
+
+impl CacheWorker<'_> {
+    pub(super) fn run(mut self, root: impl Fn() -> PathBuf) {
+        let cache = self.cache;
+        loop {
+            let job = {
+                let mut state = cache
+                    .wake_checks
+                    .wait_while(cache.state(), |state| {
+                        state.pending.is_some()
+                            && state
+                                .checks
+                                .as_ref()
+                                .is_some_and(|checks| checks.0.is_empty())
+                    })
+                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+                let checks = state.checks.as_mut();
+                let Some(job) = checks.and_then(|checks| checks.0.pop_front()) else {
+                    state.checks = None;
+                    self.active = false;
+                    return;
+                };
+                job
+            };
+            job.check_during_probe(cache, &root);
+        }
+    }
+}
+
+impl Drop for CacheWorker<'_> {
+    fn drop(&mut self) {
+        if self.active {
+            let pending = self.cache.state().checks.take();
+            if let Some(pending) = pending {
+                pending.fail();
+            }
+        }
     }
 }
 
@@ -186,6 +263,49 @@ mod tests {
     use crate::backend::htmlreq::Ask;
     use crate::backend::testdir::TestDir;
     use std::sync::mpsc;
+
+    #[test]
+    fn cache_worker_coalesces_a_burst_and_releases_its_reservation_on_drop() {
+        let cache = ProgramCache::default();
+        let job = |slot: &str| {
+            let (tx, rx) = mpsc::channel();
+            let ask = Ask::parse(&format!(r#"{{"slot":"{slot}"}}"#));
+            (Job::new(ask, tx), rx)
+        };
+        let (cold, _) = job("cache-worker-probe");
+        let Lookup::Probe(_probe) = cache.lookup(cold, Instant::now()) else {
+            panic!("expected discovery reservation");
+        };
+        let (first, mut waiting) = job("cache-worker-first");
+        let mut worker = None;
+        assert!(cache.queue_check(first, |w| worker = Some(w)).is_none());
+        for _ in 0..63 {
+            let (next, rx) = job("cache-worker-first");
+            assert!(cache
+                .queue_check(next, |_| panic!("second worker"))
+                .is_none());
+            assert!(matches!(
+                waiting.try_recv(),
+                Err(mpsc::TryRecvError::Disconnected)
+            ));
+            waiting = rx;
+        }
+        let (other, other_rx) = job("cache-worker-second");
+        assert!(cache
+            .queue_check(other, |_| panic!("second worker"))
+            .is_none());
+        drop(worker);
+        for rx in [waiting, other_rx] {
+            assert!(matches!(
+                rx.try_recv().unwrap(),
+                crate::backend::opsreq::OpMsg::Meta { line } if line.contains(r#""state":"failed""#)
+            ));
+        }
+        let (next, _) = job("cache-worker-restart");
+        let mut replacement = None;
+        assert!(cache.queue_check(next, |w| replacement = Some(w)).is_none());
+        assert!(replacement.is_some());
+    }
 
     #[test]
     fn failed_probe_retries_after_cooldown_and_keeps_a_found_program() {

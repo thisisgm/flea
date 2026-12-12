@@ -63,7 +63,7 @@ fn expired_discovery_coalesces_slots_until_the_one_probe_finishes() {
         let mut previous = raced_rx;
         for token in 3..=64 {
             let (latest, rx) = job("html-expiry", token);
-            assert!(cache.defer_if_probing(latest).is_none());
+            assert!(cache.park_miss(latest).is_none());
             assert!(matches!(
                 previous.try_recv(),
                 Err(mpsc::TryRecvError::Disconnected)
@@ -71,9 +71,9 @@ fn expired_discovery_coalesces_slots_until_the_one_probe_finishes() {
             previous = rx;
         }
         let (other, other_rx) = job("html-expiry-other", 65);
-        assert!(cache.defer_if_probing(other).is_none());
+        assert!(cache.park_miss(other).is_none());
         let (cancelled, cancelled_rx) = job("html-expiry-cancel", 66);
-        assert!(cache.defer_if_probing(cancelled).is_none());
+        assert!(cache.park_miss(cancelled).is_none());
         let (cancel, _) = job("html-expiry-cancel", 67);
         cache.cancel(&cancel);
         cancel.ticket.discard();
@@ -103,6 +103,76 @@ fn expired_discovery_coalesces_slots_until_the_one_probe_finishes() {
         worker.join().unwrap();
     });
     assert_eq!(probes.load(Ordering::Relaxed), 1);
+}
+
+#[test]
+fn warm_html_in_both_slots_replies_before_discovery_completes() {
+    let fixture = TestDir::new("html-warm-during-probe");
+    let path = fixture.file("warm.html", "first\nsecond\n");
+    let key = htmlcache::key(&path, &path.metadata().unwrap(), 300, 600);
+    let png = fixture.join(&format!("{key}.png"));
+    std::fs::write(
+        &png,
+        b"\x89PNG\r\n\x1a\n\x00\x00\x00\x0dIHDR\x00\x00\x01\x2c\x00\x00\x02\x58",
+    )
+    .unwrap();
+    std::fs::write(
+        htmldeps::sidecar(&png),
+        r#"{"version":1,"dependencies":[]}"#,
+    )
+    .unwrap();
+    let job = |slot: &str, token: usize, path: &Path| {
+        let (tx, rx) = mpsc::channel();
+        let ask = Ask::parse(&format!(
+            r#"{{"slot":"{slot}","token":{token},"path":"{}","width":300,"height":600}}"#,
+            escape(&path.exact_text())
+        ));
+        (Job::new(ask, tx), rx)
+    };
+    let cache = htmlqml::ProgramCache::default();
+    let (cold, cold_rx) = job("look", 1, &fixture.file("cold.html", "cold"));
+    let Lookup::Probe(probe) = cache.lookup(cold, Instant::now()) else {
+        panic!("cold job must reserve discovery");
+    };
+    std::thread::scope(|scope| {
+        let (_, pending) = probe.run(Instant::now, || {
+            let (look, look_rx) = job("look", 2, &path);
+            let mut worker = None;
+            assert!(cache.queue_check(look, |w| worker = Some(w)).is_none());
+            let (column, column_rx) = job("column", 3, &path);
+            assert!(cache
+                .queue_check(column, |_| panic!("second worker"))
+                .is_none());
+            let (cancelled, cancelled_rx) = job("cancel-check", 4, &path);
+            assert!(cache
+                .queue_check(cancelled, |_| panic!("second worker"))
+                .is_none());
+            let (cancel, _) = job("cancel-check", 5, &path);
+            cache.cancel(&cancel);
+            cancel.ticket.discard();
+            assert!(matches!(
+                cancelled_rx.try_recv(),
+                Err(mpsc::TryRecvError::Disconnected)
+            ));
+            assert!(matches!(
+                cold_rx.try_recv(),
+                Err(mpsc::TryRecvError::Disconnected)
+            ));
+
+            scope.spawn(|| worker.unwrap().run(|| fixture.path().into()));
+            for (token, rx) in [(2, look_rx), (3, column_rx)] {
+                assert!(matches!(
+                    rx.recv_timeout(Duration::from_secs(5)).unwrap(),
+                    OpMsg::Meta { line }
+                        if line.contains(&format!(r#""token":{token},"state":"ready""#))
+                        && line.contains(&escape(&png.exact_text()))
+                        && line.contains(r#""total":2"#)
+                ));
+            }
+            None
+        });
+        assert!(pending.0.is_empty());
+    });
 }
 
 #[test]
