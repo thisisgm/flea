@@ -54,20 +54,10 @@ impl TrackElement {
                 let cursor = active && focus.cursor == Some(*index);
                 let lifted = (!cursor && lifted_row(view, held, *index))
                     || focus.dropping(view.slot, *index);
-                let selected = focus.marked(view.slot, *index);
-                let contrast_edge = theme.high_contrast && (cursor || selected);
-                let stroke = if focus.edge(view.slot, *index) || contrast_edge {
-                    let width = if contrast_edge && cursor && selected {
-                        EDGE * 2.
-                    } else {
-                        EDGE
-                    };
-                    Some((row_box(top, width, at), palette.edge()))
-                } else if cursor && selected {
-                    Some((row_box(top, EDGE, at), palette.muted_frame))
-                } else {
-                    None
-                };
+                let contrast_edge =
+                    theme.high_contrast && (cursor || focus.marked(view.slot, *index));
+                let stroke = (focus.edge(view.slot, *index) || contrast_edge)
+                    .then(|| (row_box(top, EDGE, at), palette.edge()));
                 if let Some(plate) = focus.plate(&palette, view.slot, *index, lifted) {
                     let ground = row_box(top, width, at);
                     Selection::paint_row(plane, ground, plate, stroke, window);
@@ -160,7 +150,7 @@ impl TrackElement {
                                     size(px(mark), px(mark)),
                                 );
                                 if !selected {
-                                    inks.mark = icons.on(inks.mark, wash, None).prepare(at, window);
+                                    inks.mark = icons.on(inks.mark, wash, None);
                                 }
                                 #[cfg(test)]
                                 crate::bfx_cols_tests::record_mark(&key, at);
@@ -266,7 +256,7 @@ impl TrackElement {
                                 };
                                 if !selected {
                                     let active = marks.map_or(palette.foreground, |m| m.active);
-                                    inks.chevron = icons.on(active, wash, None).prepare(at, window);
+                                    inks.chevron = icons.on(active, wash, None);
                                 }
                                 #[cfg(test)]
                                 crate::window::glass::record_chevron(*index, inks.chevron);

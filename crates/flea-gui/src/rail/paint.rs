@@ -26,17 +26,18 @@ pub(super) fn paint_ground(
         window.paint_quad(fill(ground, palette.foreground.opacity(crate::list::HOVER)));
     }
     let keyboard = model.focused && !model.pointer_focus;
-    let cursor = keyboard && model.cursor == Some(row.index);
+    let highlighted = if keyboard { model.cursor } else { model.lit };
     // SidebarRow.qml: the row behind a focused eject mark keeps the grey cursor ground.
-    if cursor || model.lit == Some(row.index) {
-        let plate = if cursor && !model.mark_focused {
+    let wash = keyboard && !model.mark_focused;
+    if highlighted == Some(row.index) {
+        let plate = if wash {
             palette.accent.opacity(crate::list::CURSOR_WASH)
         } else {
             palette.foreground.opacity(crate::list::GREY_CURSOR)
         };
         window.paint_quad(fill(ground, plate));
         // HIG rail-favorites and SidebarRow.qml: the keyboard cursor keeps its accent edge, eject focus included.
-        if cursor {
+        if keyboard {
             window.paint_quad(fill(
                 Bounds::new(
                     point(px(row.rect.x), px(row.rect.y)),

@@ -133,7 +133,6 @@ impl Shell {
     ) -> Option<gpui::AnyElement> {
         let held = held?;
         let list = host.list.borrow();
-        let dual = list.view.dual;
         let words = Rc::clone(&list.view.words);
         if host.search.contents.as_ref().is_none_or(|(made, state)| {
             !Rc::ptr_eq(made, &words) || state.borrow().typeface != list.typeface
@@ -164,7 +163,7 @@ impl Shell {
             palette,
             state,
         )
-        .with_states(rows, dual);
+        .with_states(rows);
         Some(
             div()
                 .absolute()

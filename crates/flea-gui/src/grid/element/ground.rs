@@ -78,21 +78,13 @@ pub(super) fn paint_ground(
     };
     let accent =
         (drawn.cursor && focused) || (ink.high_contrast && (drawn.cursor || drawn.selected));
-    if accent || (drawn.cursor && drawn.selected) {
-        let mut color = if accent {
-            ink.accent_frame
-        } else {
-            ink.muted_frame
-        };
+    if accent {
+        let mut color = ink.accent_frame;
         if let Some(plane) = plane {
             (ground, color) = Selection::stroke(plane, ground, color);
         }
         window.paint_quad(fill(frame, ground));
-        let mut edge = outline(frame, color, BorderStyle::Solid);
-        if ink.high_contrast && drawn.cursor && drawn.selected {
-            edge.border_widths = px(2.).into();
-        }
-        window.paint_quad(edge);
+        window.paint_quad(outline(frame, color, BorderStyle::Solid));
     } else {
         window.paint_quad(fill(frame, ground));
     }

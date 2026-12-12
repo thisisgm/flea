@@ -7,23 +7,28 @@ fn icon_variants_follow_the_painted_layers_and_reuse_identical_rows() {
     let theme = Theme::default();
     let hover = Some(theme.foreground.opacity(list::HOVER));
     let drop = Some(theme.accent.opacity(list::CURSOR_WASH));
-    for plane in [theme.background, theme.background.opacity(0.1)] {
+    for plane in [
+        theme.background,
+        theme.background.opacity(0.94),
+        theme.background.opacity(0.1),
+    ] {
         let mut icons = RowIcons::new(plane, theme.surface);
         for (wash, overlay) in [(None, None), (hover, None), (hover, drop)] {
             for ink in [theme.muted_frame, theme.muted_frame.opacity(list::CUT_DIM)] {
                 let icon = icons.on(ink, wash, overlay);
-                assert_eq!(icon.backing.is_some(), plane.a < 1.);
-                if let Some(backing) = icon.backing {
-                    assert_eq!(backing.a, 1.);
-                }
                 for backdrop in BACKDROP_LIMITS {
-                    let mut ground = color(plane).over(backdrop).quantized();
-                    for layer in [wash, overlay, icon.backing].into_iter().flatten() {
+                    let mut ground = if plane.a < 0.2 {
+                        assert_eq!(icon.a, 1., "extreme glass keeps a solid glyph");
+                        color(theme.background).quantized()
+                    } else {
+                        color(plane).over(backdrop).quantized()
+                    };
+                    for layer in [wash, overlay].into_iter().flatten() {
                         ground = color(layer).over(ground).quantized();
                     }
-                    assert!(ratio(color(icon.ink).over(ground).quantized(), ground) >= 3.);
+                    assert!(ratio(color(icon).over(ground).quantized(), ground) >= 3.);
                 }
-                assert_eq!(icon.ink, icons.on(ink, wash, overlay).ink);
+                assert_eq!(icon, icons.on(ink, wash, overlay));
             }
         }
         assert_eq!(icons.variants.len(), 6);

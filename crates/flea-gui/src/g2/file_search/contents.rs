@@ -132,7 +132,6 @@ pub struct ContentsElement {
     held: Rc<Held>,
     scroll_y: f32,
     rows: RowStates,
-    dual: bool,
     palette: Palette,
     state: Rc<RefCell<ContentsState>>,
 }
@@ -150,16 +149,14 @@ impl ContentsElement {
             held,
             scroll_y,
             rows,
-            dual: false,
             palette,
             state,
         }
     }
 
     /// The same listing-scoped selection, focus and pointer snapshot as the underlying list.
-    pub fn with_states(mut self, rows: RowStates, dual: bool) -> Self {
+    pub fn with_states(mut self, rows: RowStates) -> Self {
         self.rows = rows;
-        self.dual = dual;
         self
     }
 
@@ -302,8 +299,8 @@ impl Element for ContentsElement {
                         Bounds::new(point(left, top), size(bounds.size.width, px(layout.pitch)));
                     let focused = row.drop_target || (row.cursor && self.rows.focused);
                     let stroke = focused.then(|| {
-                        let x = left + Selection::cursor_inset(self.dual);
-                        let edge = Bounds::new(point(x, top), size(px(EDGE_W), px(layout.pitch)));
+                        let edge =
+                            Bounds::new(point(left, top), size(px(EDGE_W), px(layout.pitch)));
                         (edge, palette.edge())
                     });
                     Selection::paint_row(palette.background, block, wash, stroke, window);

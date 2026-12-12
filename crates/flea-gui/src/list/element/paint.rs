@@ -63,22 +63,10 @@ impl ListElement {
                     let contrast_edge = theme.high_contrast && (s.cursor || s.selected);
                     let accent_edge = s.drop_target || (s.cursor && focused) || contrast_edge;
                     // During rename the field owns keyboard focus and paints its own frame.
-                    let stroke =
-                        (!s.renaming && (accent_edge || (s.cursor && s.selected))).then(|| {
-                            let width = if contrast_edge && s.cursor && s.selected {
-                                metrics.edge * 2.
-                            } else {
-                                metrics.edge
-                            };
-                            let x = left + Selection::cursor_inset(view.dual);
-                            let at = Bounds::new(point(x, top), size(px(width), px(row)));
-                            let ink = if accent_edge {
-                                palette.accent_frame
-                            } else {
-                                palette.muted_frame
-                            };
-                            (at, ink)
-                        });
+                    let stroke = (!s.renaming && accent_edge).then(|| {
+                        let at = Bounds::new(point(left, top), size(px(metrics.edge), px(row)));
+                        (at, palette.accent_frame)
+                    });
                     if let Some(wash) = wash {
                         if view.picker.is_some() {
                             window.paint_quad(fill(ground, wash));

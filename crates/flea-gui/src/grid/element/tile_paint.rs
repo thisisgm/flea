@@ -61,9 +61,7 @@ impl GridElement {
                 let wash = super::plate(drawn, ink, self.focus.focused());
                 let drop = (drawn.drop.is_some() && !drawn.selected)
                     .then(|| ink.accent.opacity(crate::list::CURSOR_WASH));
-                icons
-                    .on(role.opacity(dim), wash, drop)
-                    .prepare(slot, window)
+                icons.on(role.opacity(dim), wash, drop)
             };
             if window
                 .paint_svg(

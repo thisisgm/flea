@@ -154,14 +154,12 @@ pub(super) fn mark_ink(
     states: &RowStates,
     icons: &mut crate::palette::RowIcons,
     wash: Option<Hsla>,
-) -> crate::palette::RowIcon {
+) -> Hsla {
     let state = shown.state;
     if state.selected && view.picker.is_none() {
-        return crate::palette::RowIcon::plain(
-            palette
-                .selection
-                .file_icon(shown.clip == Some(ClipMark::Cut)),
-        );
+        return palette
+            .selection
+            .file_icon(shown.clip == Some(ClipMark::Cut));
     }
     let ink = if view.dual {
         if state.cursor && !states.other_pane {
@@ -185,7 +183,7 @@ pub(super) fn mark_ink(
 pub(super) fn paint_icon(
     shown: &Shown,
     layout: (&ListView, Metrics),
-    ink: crate::palette::RowIcon,
+    ink: Hsla,
     origin: (Pixels, Pixels, Option<&flea::protocol::RowFacts>),
     captured: (
         &std::cell::RefCell<Vec<crate::row::language_capture::Painted>>,
@@ -225,7 +223,6 @@ pub(super) fn paint_icon(
         .unwrap_or(Mark::File);
     let (key, data) = mark.svg();
     let slot = Bounds::new(at, size(px(metrics.mark), px(metrics.mark)));
-    let ink = ink.prepare(slot, window);
     if paint_mark(key.clone(), data, at, metrics.mark, ink, window, cx) && row.is_some() {
         captured
             .0

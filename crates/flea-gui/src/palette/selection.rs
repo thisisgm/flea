@@ -2,7 +2,7 @@
 use super::{color, role, BACKDROP_LIMITS, NAME_CONTRAST};
 use crate::{list, window::glass::producers};
 use flea::theme::{ensure_ratio, ratio};
-use gpui::{fill, px, App, Bounds, Hsla, Pixels, Window};
+use gpui::{fill, App, Bounds, Hsla, Pixels, Window};
 
 // Leave room for device-channel rounding when translucent quads blend.
 const TARGET: f64 = NAME_CONTRAST + 0.1;
@@ -100,11 +100,6 @@ impl Selection {
         }
     }
 
-    /// Dual overlays a two-pixel pane stripe. Leave one pixel between the two strokes.
-    pub fn cursor_inset(dual: bool) -> Pixels {
-        px(if dual { 3. } else { 0. })
-    }
-
     pub fn paint_row(
         plane: Hsla,
         bounds: Bounds<Pixels>,
@@ -164,26 +159,7 @@ fn cut_ink(ink: Hsla, grounds: Grounds) -> Hsla {
 pub(crate) struct RowIcons {
     plane: Hsla,
     surface: Hsla,
-    variants: Vec<(IconKey, RowIcon)>,
-}
-
-#[derive(Clone, Copy)]
-pub(crate) struct RowIcon {
-    pub ink: Hsla,
-    backing: Option<Hsla>,
-}
-
-impl RowIcon {
-    pub fn plain(ink: Hsla) -> Self {
-        Self { ink, backing: None }
-    }
-
-    pub fn prepare(self, slot: Bounds<Pixels>, window: &mut Window) -> Hsla {
-        if let Some(backing) = self.backing {
-            window.paint_quad(fill(slot, backing));
-        }
-        self.ink
-    }
+    variants: Vec<(IconKey, Hsla)>,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -202,7 +178,7 @@ impl RowIcons {
         }
     }
 
-    pub fn on(&mut self, ink: Hsla, wash: Option<Hsla>, overlay: Option<Hsla>) -> RowIcon {
+    pub fn on(&mut self, ink: Hsla, wash: Option<Hsla>, overlay: Option<Hsla>) -> Hsla {
         let key = IconKey { ink, wash, overlay };
         if let Some((_, resolved)) = self.variants.iter().find(|(seen, _)| *seen == key) {
             return *resolved;
@@ -212,7 +188,7 @@ impl RowIcons {
         resolved
     }
 
-    fn resolve(&self, IconKey { ink, wash, overlay }: IconKey) -> RowIcon {
+    fn resolve(&self, IconKey { ink, wash, overlay }: IconKey) -> Hsla {
         // Grid can draw a drop wash over a hovered tile. Round each layer as painted.
         let composite = |base| {
             [wash, overlay]
@@ -243,25 +219,21 @@ impl RowIcons {
             && ink.a == 1.
             && ratio(color(ink).quantized(), grounds[0]) >= 3.
         {
-            return RowIcon::plain(ink);
+            return ink;
         }
         let mut opaque = ink;
         opaque.a = 1.;
-        let mut backing = None;
-        let resolved = frame_ink(opaque, grounds).unwrap_or_else(|| {
-            // At extreme manual transparency the two endpoints may require opposite inks.
-            // Pin only this SVG slot to the row color, leaving the rest of the view clear.
+        let Some(resolved) = frame_ink(opaque, grounds) else {
+            // Extreme manual transparency can span both contrast polarities.
+            // Keep a solid glyph in the theme's polarity on the shared row.
             let fixed = composite(base.alpha(1.).quantized());
-            grounds = [fixed; 2];
-            backing = Some(role(fixed));
-            role(ensure_ratio(color(opaque), fixed, FRAME_TARGET))
-        });
-        let ink = if ink.a < 1. {
+            return role(ensure_ratio(color(opaque), fixed, FRAME_TARGET));
+        };
+        if ink.a < 1. {
             cut_ink(resolved, grounds)
         } else {
             resolved
-        };
-        RowIcon { ink, backing }
+        }
     }
 }
 
