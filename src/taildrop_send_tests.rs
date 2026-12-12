@@ -91,3 +91,55 @@ fn the_gui_sender_alias_reuses_only_its_own_launcher_in_an_owner_only_directory(
     fs::set_permissions(&shared, fs::Permissions::from_mode(0o755)).unwrap();
     assert!(gui_sender_in(&shared, &launcher).is_err());
 }
+
+#[test]
+fn gui_sender_resolves_explicit_and_path_launchers_and_requires_executability() {
+    const CHILD: &str = "FLEA_TEST_GUI_SENDER";
+    if let Some(root) = std::env::var_os(CHILD).map(PathBuf::from) {
+        assert!(root.is_absolute() && root.join(".flea-test-sandbox").is_file());
+        let launcher = root.join("flea-test-launcher");
+        let explicit = gui_sender(&launcher).unwrap();
+        assert_eq!(explicit.read_link().unwrap(), launcher);
+        assert_eq!(
+            gui_sender(Path::new("flea-test-launcher")).unwrap(),
+            explicit
+        );
+        for name in [
+            root.join("disabled"),
+            root.join("missing"),
+            PathBuf::from("missing"),
+        ] {
+            let error = gui_sender(&name).unwrap_err();
+            assert_eq!(error.kind(), io::ErrorKind::NotFound);
+            assert_eq!(
+                error.to_string(),
+                format!("Taildrop launcher {} is not executable", name.display())
+            );
+        }
+        return;
+    }
+
+    let fixture = TestDir::new("taildrop-gui-resolution");
+    fixture.script("flea-test-launcher", "#!/bin/sh\nexit 0\n");
+    let disabled = fixture.file("disabled", "not executable");
+    fs::set_permissions(disabled, fs::Permissions::from_mode(0o600)).unwrap();
+    let runtime = fixture.dir("runtime");
+    fs::set_permissions(&runtime, fs::Permissions::from_mode(0o700)).unwrap();
+    let (_, module) = module_path!().split_once("::").unwrap();
+    let output = Command::new(std::env::current_exe().unwrap())
+        .arg("--exact")
+        .arg(format!(
+            "{module}::gui_sender_resolves_explicit_and_path_launchers_and_requires_executability"
+        ))
+        .env(CHILD, fixture.path())
+        .env("PATH", fixture.path())
+        .env("XDG_RUNTIME_DIR", runtime)
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success() && String::from_utf8_lossy(&output.stdout).contains("1 passed"),
+        "{}{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+}

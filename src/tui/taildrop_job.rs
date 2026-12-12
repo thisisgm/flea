@@ -1,8 +1,10 @@
 use super::{Peer, Taildrop};
 use crate::i18n::I18n;
 use crate::tui::words::Text;
+use crate::tui::{cwd, model::Model};
 use flea::taildrop_send;
-use std::io;
+use std::io::{self, Write};
+use std::os::unix::process::CommandExt;
 use std::process::{Command, ExitStatus, Stdio};
 
 impl Taildrop {
@@ -33,6 +35,13 @@ impl Taildrop {
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null());
+        let stock = std::path::Path::new(command.get_program())
+            .file_name()
+            .is_some_and(|name| name == taildrop_send::STOCK);
+        if stock {
+            // The restored terminal may send SIGINT to Flea's foreground group while it waits.
+            command.process_group(0);
+        }
         self.child = Some(command.spawn().map_err(|error| {
             let cause = format!(
                 "{}: {}",
@@ -41,32 +50,47 @@ impl Taildrop {
             );
             send_failure(&peer.label, cause)
         })?);
-        self.stock_send = std::path::Path::new(command.get_program())
-            .file_name()
-            .is_some_and(|name| name == taildrop_send::STOCK);
+        self.stock_send = stock;
         self.sending = Some(peer.label.clone());
         self.sent = None;
         self.outcome = None;
         Ok(())
     }
-    // The stock sender has no desktop notification, so wait after restoring the terminal.
-    pub(in crate::tui) fn finish_stock_send(&mut self, i18n: &I18n) {
-        if let Some(outcome) = self.stock_send_outcome() {
-            let text = match outcome {
-                Ok(text) | Err(text) => text,
-            };
-            eprintln!("{}", text.render(i18n));
-        }
-    }
-
-    pub(super) fn stock_send_outcome(&mut self) -> Option<Result<Text, Text>> {
+    fn finish_stock_send(&mut self, i18n: &I18n, report: &mut impl Write) {
         if !self.stock_send {
-            return None;
+            return;
         }
-        let label = self.sending.take()?;
-        let status = self.child.take()?.wait();
-        Some(send_outcome(label, status))
+        let (Some(label), Some(mut child)) = (self.sending.take(), self.child.take()) else {
+            return;
+        };
+        self.stock_send = false;
+        let status = match child.try_wait() {
+            Ok(None) => {
+                let _ = writeln!(report, "Waiting for Taildrop to finish sending to {label}.");
+                let _ = report.flush();
+                child.wait()
+            }
+            Ok(Some(status)) => Ok(status),
+            Err(error) => Err(error),
+        };
+        let (Ok(text) | Err(text)) = send_outcome(label, status);
+        let _ = writeln!(report, "{}", text.render(i18n));
     }
+}
+
+// The caller has restored the terminal. Only the stock sender needs its outcome reported here.
+pub(in crate::tui) fn finish_quit(
+    mut model: Model,
+    options: &cwd::Options,
+    clean: bool,
+    report: &mut impl Write,
+) -> io::Result<i32> {
+    model.taildrop.finish_stock_send(&model.i18n, report);
+    let directory = model.last_directory.take();
+    let chosen = model.chosen.take();
+    let no_cwd = model.no_cwd;
+    drop(model);
+    options.finish(directory.as_deref(), chosen.as_deref(), clean, no_cwd)
 }
 
 pub(super) fn send_outcome(label: String, status: io::Result<ExitStatus>) -> Result<Text, Text> {

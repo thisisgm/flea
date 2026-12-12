@@ -125,7 +125,7 @@ impl Terminal {
     ) -> Launch<'a> {
         if let Some(printed) = printed {
             // Ghostty needs a new instance to honor the working directory.
-            let ghostty = Path::new(&printed[0]).file_name() == Some(OsStr::new("ghostty"));
+            let ghostty = is_ghostty(&printed[0]);
             if ghostty || payload.is_empty() {
                 let mut argv = printed.to_vec();
                 if ghostty {
@@ -154,6 +154,7 @@ pub struct CommandBatch {
     terminal: Terminal,
     probes: HashMap<PathBuf, Option<Vec<OsString>>>,
     deadline: Instant,
+    ghostty: Option<PathBuf>,
 }
 
 impl Default for CommandBatch {
@@ -165,6 +166,7 @@ impl Default for CommandBatch {
             ),
             probes: HashMap::new(),
             deadline: Instant::now() + PROBE_TIMEOUT,
+            ghostty: None,
         }
     }
 }
@@ -181,9 +183,19 @@ impl CommandBatch {
         } else {
             None
         };
+        if let Some(argv) = printed {
+            self.ghostty = is_ghostty(&argv[0]).then(|| PathBuf::from(&argv[0]));
+        } else if let Some(program) = &self.ghostty {
+            // A previous probe identified Ghostty. Build fresh directory arguments for this launch.
+            return standard_launch(program.clone(), directory, payload);
+        }
         self.terminal
             .launch(directory, payload, XdgExec::Separator, printed)
     }
+}
+
+fn is_ghostty(program: &OsStr) -> bool {
+    Path::new(program).file_name() == Some(OsStr::new("ghostty"))
 }
 
 fn flag_with_path(flag: &str, directory: &Path) -> OsString {

@@ -2,9 +2,10 @@ use flea::terminal_launch::{self, XdgExec};
 use std::io;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
-use std::sync::{Condvar, Mutex, PoisonError};
-use std::time::Duration;
+use std::process::{Command, Stdio};
+
+#[path = "terminal_reaper.rs"]
+mod reaper;
 
 // The exit status ui/Opener.qml reads. 0 is a successful handoff and needs no name.
 pub const FAILED: i32 = 2;
@@ -31,10 +32,15 @@ pub fn open_terminal(path: &str) -> i32 {
         return FAILED;
     };
     let terminal = terminal_launch::resolve(&target, &[], XdgExec::Separator).command();
+    let program = terminal.get_program().to_owned();
     match spawn(terminal) {
         Ok(()) => 0,
-        Err(_) => {
-            eprintln!("flea: nothing on this system could be asked to open a terminal there");
+        Err(error) => {
+            eprintln!(
+                "flea: could not open {} with {}: {error}",
+                target.display(),
+                program.to_string_lossy()
+            );
             FAILED
         }
     }
@@ -63,60 +69,9 @@ pub(crate) fn open_argv(
     spawn(batch.resolve(&target, &payload).command())
 }
 
-struct PendingTerminals {
-    started: bool,
-    children: Vec<Child>,
-}
-
-static PENDING: Mutex<PendingTerminals> = Mutex::new(PendingTerminals {
-    started: false,
-    children: Vec::new(),
-});
-static NEW_TERMINAL: Condvar = Condvar::new();
-
 fn spawn(mut terminal: Command) -> io::Result<()> {
     detach(&mut terminal);
-    {
-        // Start the reaper first so a failed thread start cannot leave an unowned child.
-        let mut pending = PENDING.lock().unwrap_or_else(PoisonError::into_inner);
-        if !pending.started {
-            std::thread::Builder::new()
-                .name("flea-terminal-reaper".into())
-                .spawn(reap_terminals)?;
-            pending.started = true;
-        }
-    }
-    let child = terminal.spawn()?;
-    PENDING
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .children
-        .push(child);
-    NEW_TERMINAL.notify_one();
-    Ok(())
-}
-
-fn reap_terminals() {
-    let mut children = Vec::new();
-    loop {
-        {
-            let pending = PENDING.lock().unwrap_or_else(PoisonError::into_inner);
-            let mut pending = NEW_TERMINAL
-                .wait_while(pending, |pending| {
-                    children.is_empty() && pending.children.is_empty()
-                })
-                .unwrap_or_else(PoisonError::into_inner);
-            children.append(&mut pending.children);
-        }
-        children.retain_mut(|child| match child.try_wait() {
-            Ok(status) => status.is_none(),
-            Err(error) => error.kind() == io::ErrorKind::Interrupted,
-        });
-        // Use a bounded wait only while a terminal is still running.
-        if !children.is_empty() {
-            std::thread::sleep(Duration::from_millis(50));
-        }
-    }
+    reaper::spawn(&mut terminal)
 }
 
 // The guards every program Flea starts and does not wait for carries; src/update.rs hands its updater the same.

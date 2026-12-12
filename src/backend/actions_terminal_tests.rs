@@ -5,6 +5,15 @@ use std::time::{Duration, Instant};
 
 #[test]
 fn terminal_action_probes_once_and_launches_every_literal_selection() {
+    terminal_action_batch(false);
+}
+
+#[test]
+fn answering_terminal_probe_uses_each_directory_once() {
+    terminal_action_batch(true);
+}
+
+fn terminal_action_batch(answer: bool) {
     const CHILD: &str = "FLEA_TEST_TERMINAL_BATCH";
     let Some(root) = std::env::var_os(CHILD).map(PathBuf::from) else {
         let fixture = TestDir::new("actions-terminal-batch");
@@ -13,18 +22,36 @@ fn terminal_action_probes_once_and_launches_every_literal_selection() {
             r#"#!/bin/sh
 if [ "$1" = '--print-cmd=\0' ]; then
     printf '%s\n' "$2" >> "$0.probes"
+    if [ "$FLEA_TEST_TERMINAL_ANSWER" = yes ]; then
+        printf '%s\000--working-directory=%s' "${0%/*}/ghostty" "${2#--dir=}"
+        exit 0
+    fi
     exec /usr/bin/sleep 30
 fi
 printf '%s\000' "$@" > "$0.pending.$$"
 /usr/bin/mv "$0.pending.$$" "$0.launch.$$"
 "#,
         );
+        fixture.script(
+            "ghostty",
+            r#"#!/bin/sh
+printf '%s\000' "$@" > "$0.pending.$$"
+/usr/bin/mv "$0.pending.$$" "$0.launch.$$"
+"#,
+        );
+        let test = if answer {
+            "answering_terminal_probe_uses_each_directory_once"
+        } else {
+            "terminal_action_probes_once_and_launches_every_literal_selection"
+        };
         let (_, module) = module_path!().split_once("::").unwrap();
         let output = Command::new(std::env::current_exe().unwrap())
             .arg("--exact")
-            .arg(format!(
-                "{module}::terminal_action_probes_once_and_launches_every_literal_selection"
-            ))
+            .arg(format!("{module}::{test}"))
+            .env(
+                "FLEA_TEST_TERMINAL_ANSWER",
+                if answer { "yes" } else { "no" },
+            )
             .env(CHILD, fixture.path())
             .env("PATH", fixture.path())
             .env("XDG_CONFIG_HOME", fixture.path())
@@ -88,12 +115,22 @@ run=["/usr/bin/true", "{path}", "--label={name}"]
         format!("{}\n", response(42, true, "")),
     );
 
+    let (program, prefix, separator) = if answer {
+        (
+            "ghostty",
+            "--working-directory=",
+            "\0--gtk-single-instance=false\0-e",
+        )
+    } else {
+        ("xdg-terminal-exec", "--dir=", "\0--")
+    };
+    let launch_prefix = format!("{program}.launch.");
     let mut expected: Vec<_> = paths
         .iter()
         .map(|path| {
             let dir = path.parent().unwrap().canonicalize().unwrap();
             format!(
-                "--dir={}\0--\0/usr/bin/true\0{}\0--label={}\0",
+                "{prefix}{}{separator}\0/usr/bin/true\0{}\0--label={}\0",
                 dir.display(),
                 path.display(),
                 path.file_name().unwrap().to_str().unwrap(),
@@ -111,7 +148,7 @@ run=["/usr/bin/true", "{path}", "--label={name}"]
                     .file_name()
                     .to_str()
                     .unwrap()
-                    .starts_with("xdg-terminal-exec.launch.")
+                    .starts_with(&launch_prefix)
                     .then(|| std::fs::read(entry.path()).unwrap())
             })
             .collect();
@@ -124,9 +161,13 @@ run=["/usr/bin/true", "{path}", "--label={name}"]
     expected.sort();
     launches.sort();
     assert_eq!(launches, expected);
+    let expected_probes = [&first_dir, &second_dir][..if answer { 2 } else { 1 }]
+        .iter()
+        .map(|dir| format!("--dir={}\n", dir.canonicalize().unwrap().display()))
+        .collect::<String>();
     assert_eq!(
         std::fs::read_to_string(root.join("xdg-terminal-exec.probes")).unwrap(),
-        format!("--dir={}\n", first_dir.canonicalize().unwrap().display())
+        expected_probes
     );
 }
 
@@ -261,6 +302,30 @@ exit 0
         !exited(partial_pid),
         "action replied before the held terminal exited"
     );
+    let status_path = std::fs::read_dir(format!("/proc/{}/task", backend.0.id()))
+        .unwrap()
+        .map(|task| task.unwrap().path())
+        .find(|path| {
+            std::fs::read_to_string(path.join("comm")).is_ok_and(|name| name == "flea-terminal-r\n")
+        })
+        .unwrap()
+        .join("status");
+    let switches = || {
+        std::fs::read_to_string(&status_path)
+            .unwrap()
+            .lines()
+            .find_map(|line| line.strip_prefix("voluntary_ctxt_switches:"))
+            .unwrap()
+            .trim()
+            .parse::<u64>()
+            .unwrap()
+    };
+    // Allow the registration wake to settle before measuring the held terminal.
+    std::thread::sleep(Duration::from_millis(100));
+    let before = switches();
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(switches(), before, "the reaper woke for an idle terminal");
+    assert!(!exited(partial_pid));
     fixture.file("xterm.release", "release");
     wait_for_terminal_test(
         || exited(partial_pid),

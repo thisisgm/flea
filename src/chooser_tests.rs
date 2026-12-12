@@ -349,3 +349,32 @@ fn reclaim_upgrades_a_legacy_plain_override_to_vendor_routing() {
     release_chooser(dir.path()).unwrap();
     assert!(!path.exists());
 }
+
+#[test]
+fn reclaim_keeps_user_edits_in_a_legacy_plain_override() {
+    let dir = TestDir::new("chooser-legacy-edit");
+    let vendor = dir.file("vendor.conf", "[preferred]\ndefault=kde\n");
+    let text = format!("{GROUP}\n{IFACE}={PREFERRED}\nSecret=gnome-keyring\n");
+    let path = dir.file("portals.conf", &text);
+    let target =
+        inherited::effective_conf(dir.path(), "flea --picker", "GNOME", |_| Some(vendor)).unwrap();
+    assert!(target.2.is_some());
+    claim_chooser(target, PREFERRED).unwrap();
+    assert_eq!(fs::read_to_string(path).unwrap(), text);
+}
+
+#[test]
+fn reclaim_keeps_a_symlink_to_a_legacy_plain_override() {
+    let dir = TestDir::new("chooser-legacy-symlink");
+    let vendor = dir.file("vendor.conf", "[preferred]\ndefault=kde\n");
+    let text = format!("{GROUP}\n{IFACE}={PREFERRED}\n");
+    let managed = dir.file("managed.conf", &text);
+    let path = dir.join("portals.conf");
+    std::os::unix::fs::symlink(&managed, &path).unwrap();
+    let target =
+        inherited::effective_conf(dir.path(), "flea --picker", "GNOME", |_| Some(vendor)).unwrap();
+    assert!(target.2.is_some());
+    claim_chooser(target, PREFERRED).unwrap();
+    assert_eq!(path.read_link().unwrap(), managed);
+    assert_eq!(fs::read_to_string(path).unwrap(), text);
+}

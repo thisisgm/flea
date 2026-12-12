@@ -261,6 +261,7 @@ fn probe_failure_is_reaped_and_falls_back(name: &str, body: &str, expected: io::
     assert_reaped();
 
     let payload = [OsString::from("literal command '$1'"), OsString::new()];
+    std::fs::remove_file(&pid_file).unwrap();
     let launch = resolve_in(
         fixture.path(),
         &payload,
@@ -333,6 +334,7 @@ printf '/fixture/ghostty\000--working-directory=%s' "${2#--dir=}"
         terminal: Terminal::find(Some(fixture.path().as_os_str()), None),
         probes: HashMap::new(),
         deadline: Instant::now() + PROBE_TIMEOUT,
+        ghostty: None,
     };
     for arg in [OsStr::from_bytes(b"one\xff"), OsStr::new("two ; '$1'")] {
         let payload = [
@@ -360,4 +362,39 @@ printf '/fixture/ghostty\000--working-directory=%s' "${2#--dir=}"
         std::fs::read_to_string(fixture.join("xdg-terminal-exec.probes")).unwrap(),
         format!("--dir={}\n", directory.display())
     );
+}
+
+#[test]
+fn batch_keeps_the_known_ghostty_correction_after_the_probe_deadline() {
+    let fixture = TestDir::new("terminal-spent-batch");
+    fixture.script(
+        XDG,
+        "#!/bin/sh\nprintf 'ghostty\\000--working-directory=%s' \"${2#--dir=}\"\n",
+    );
+    let mut batch = CommandBatch {
+        terminal: Terminal::find(Some(fixture.path().as_os_str()), None),
+        probes: HashMap::new(),
+        deadline: Instant::now() + PROBE_TIMEOUT,
+        ghostty: None,
+    };
+    let first = fixture.dir("first");
+    let later = fixture.dir("later");
+    let payload = [OsString::from("literal argument")];
+    assert!(batch
+        .resolve(&first, &payload)
+        .argv
+        .contains(&GHOSTTY_SINGLE_INSTANCE.into()));
+    batch.deadline = Instant::now();
+    let launch = batch.resolve(&later, &payload);
+    assert_eq!(
+        launch.argv,
+        [
+            "ghostty".into(),
+            GHOSTTY_SINGLE_INSTANCE.into(),
+            flag_with_path("--working-directory=", &later),
+            "-e".into(),
+            payload[0].clone(),
+        ],
+    );
+    assert!(!batch.probes.contains_key(&later));
 }

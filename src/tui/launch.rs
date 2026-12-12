@@ -32,7 +32,10 @@ impl Drop for Pending {
 pub fn terminal(model: &mut Model, window: bool) -> io::Result<()> {
     let jobs = &mut model.terminal_launches.0;
     if jobs.len() >= MAX_PENDING_TERMINALS {
-        return Err(io::ErrorKind::WouldBlock.into());
+        return Err(io::Error::new(
+            io::ErrorKind::WouldBlock,
+            super::words::Text::Key("dialogs.file.terminal.busy"),
+        ));
     }
     let label = if window {
         "tui.actions.new_flea_window"
@@ -58,7 +61,13 @@ pub(super) fn poll(model: &mut Model) {
         match job.join() {
             Ok(Ok(child)) => model.launched(label, child),
             Ok(Err(error)) => model.fail_io(&error),
-            Err(_) => model.fail_io(&io::ErrorKind::Other.into()),
+            Err(_) => model.fail_text(super::words::args(
+                "tui.launch.could_not_finish",
+                vec![
+                    super::words::Text::Key(label),
+                    "the launch worker panicked".into(),
+                ],
+            )),
         }
     }
 }

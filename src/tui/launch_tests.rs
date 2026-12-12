@@ -38,6 +38,13 @@ fn wait_until<T>(mut ready: impl FnMut() -> Option<T>) -> T {
 }
 
 impl Model {
+    pub(in crate::tui) fn wait_for_terminal_workers(&mut self) {
+        wait_until(|| {
+            poll(self);
+            (!self.terminal_launches.running()).then_some(())
+        });
+    }
+
     pub(in crate::tui) fn wait_for_terminal_launches(&mut self) {
         wait_until(|| {
             self.poll_launches();
@@ -52,7 +59,8 @@ root=${FLEA_TEST_TERMINAL_ROOT:?}
 if [ "$1" = '--print-cmd=\0' ]; then
     printf '%s\n' "$$" > "$root/probe.pid"
     if [ "$FLEA_TEST_TERMINAL_MODE" = oversize ]; then
-        printf '%065537d' 0
+        printf 'ghostty\000%065537d' 0
+        exit 0
     fi
     IFS= read -r reply < "$root/gate"
     exit 1
@@ -67,6 +75,7 @@ fn both_terminal_keys_remain_responsive_during_gated_probes() {
         for mode in ["gate", "timeout", "oversize"] {
             let fixture = TestDir::new("tui-terminal-probe");
             fixture.script("xdg-terminal-exec", FIXTURE);
+            fixture.script("ghostty", "#!/bin/sh\nexit 44\n");
             assert!(Command::new("mkfifo")
                 .arg(fixture.join("gate"))
                 .status()
@@ -126,6 +135,7 @@ fn terminal_probe_child() {
     let map = Map::parse(&format!(
         "[[ctrl]]\nkey = \"T\"\naction = \"{action}\"\n[[text]]\nchar = \"?\"\naction = \"keymapSheet\""
     ));
+    let started = Instant::now();
     actions::key(&mut model, &Key::character('T', "ctrl"), &map, &mut wire).unwrap();
     assert!(model.terminal_launches.running());
     let probe = wait_until(|| {
@@ -146,6 +156,12 @@ fn terminal_probe_child() {
         gate.write_all(b"go\n").unwrap();
     }
     model.wait_for_terminal_launches();
+    if mode == "oversize" {
+        assert!(
+            started.elapsed() < Duration::from_secs(1),
+            "the cap must reject the probe before timeout"
+        );
+    }
     assert!(model.error.is_empty(), "{}", model.error);
     let launches = fs::read_to_string(root.join("launch.pids")).unwrap();
     let terminal = launches.trim().parse::<u32>().unwrap();
@@ -172,4 +188,40 @@ fn terminal_probe_child() {
     }
     assert_eq!(fs::read(root.join("launch.args")).unwrap(), expected);
     wire::finish(wire, reader);
+}
+
+#[test]
+fn a_full_terminal_queue_reports_the_cap() {
+    let mut model = Model::new(Path::new("/nonexistent").to_owned(), &Json::Null);
+    model.i18n = crate::i18n::test_catalogs::english();
+    for _ in 0..MAX_PENDING_TERMINALS {
+        terminal(&mut model, false).unwrap();
+    }
+    let error = terminal(&mut model, false).unwrap_err();
+    assert_eq!(error.kind(), io::ErrorKind::WouldBlock);
+    model.fail_io(&error);
+    assert_eq!(
+        model.error,
+        "Still opening the last terminal; try again in a moment."
+    );
+    assert_eq!(model.terminal_launches.0.len(), MAX_PENDING_TERMINALS);
+}
+
+#[test]
+fn a_panicked_launch_worker_is_named_in_the_footer() {
+    let mut model = Model::new(Path::new("/nonexistent").to_owned(), &Json::Null);
+    model.i18n = crate::i18n::test_catalogs::english();
+    let label = "keys.action.openTerminal";
+    model
+        .terminal_launches
+        .0
+        .push((label, thread::spawn(|| panic!("fixture"))));
+    model.wait_for_terminal_workers();
+    assert_eq!(
+        model.error,
+        format!(
+            "{} could not finish (the launch worker panicked)",
+            model.i18n.tr(label)
+        )
+    );
 }

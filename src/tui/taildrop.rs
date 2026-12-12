@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 
 #[path = "taildrop_job.rs"]
 mod job;
+pub(super) use job::finish_quit;
 use job::send_outcome;
 
 const UNREAD: &str = "tui.taildrop.unread";
