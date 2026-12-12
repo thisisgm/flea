@@ -32,10 +32,8 @@ crates/flea-gui/src/window/dispatch/openwith_tests.rs 449
 crates/flea-gui/src/window/dispatch/quick_look_state_tests.rs 427
 crates/flea-gui/src/window/events_ipc.rs 437
 crates/flea-gui/src/window/network.rs 411
-crates/flea-gui/src/window/status.rs 408
 crates/flea-gui/src/g2/context_menus/delivery.rs 423
 src/backend/mod.rs 410
-crates/flea-gui/src/window/columns_render.rs 407
 crates/flea-gui/src/window/composition.rs 401
 crates/flea-gui/src/g2/file_clipboard/join_tests.rs 447
 crates/flea-gui/src/tabs/join_tests.rs 449
@@ -58,8 +56,6 @@ crates/flea-gui/src/window/navigate.rs 409
 crates/flea-gui/src/window/rail.rs 411
 crates/flea-gui/src/window/search.rs 369
 crates/flea-gui/src/window/search_tests.rs 481
-crates/flea-gui/src/columns/element.rs 434
-crates/flea-gui/src/g2/context_menus/element.rs 451
 crates/flea-gui/src/window/quick_look.rs 401
 crates/flea-gui/src/g2/picker_listing/route_ports_tests.rs 407
 crates/flea-gui/src/list.rs 415
@@ -78,9 +74,7 @@ crates/flea-gui/src/g2/device_rail/view_quad_tests.rs 517
 crates/flea-gui/src/g2/model_preview/frame_tests.rs 512
 crates/flea-gui/src/g2/model_preview/tests.rs 410
 crates/flea-gui/src/g2/settings_pages/board_strings.rs 894
-crates/flea-gui/src/g2/settings_pages/draw.rs 648
 crates/flea-gui/src/g2/settings_pages/tests.rs 459
-crates/flea-gui/src/g2/settings_pages/view.rs 493
 crates/flea-gui/src/g2/plugin_settings/page_tests.rs 596
 crates/flea-gui/src/g2/plugin_settings/view.rs 558
 crates/flea-gui/src/columns/mod.rs 404
@@ -89,12 +83,9 @@ crates/flea-gui/src/g2/trash_browser/pane.rs 456
 crates/flea-gui/src/g2/trash_browser/list.rs 405
 crates/flea-gui/src/g2/settings_pages/panel.rs 421
 crates/flea-gui/src/window/settings/fix1_tests.rs 409
-crates/flea-gui/src/g2/file_search/contents.rs 430
-crates/flea-gui/src/grid/element/paint.rs 463
 crates/flea-gui/src/list/element.rs 667
 crates/flea-gui/src/path/paint.rs 451
 crates/flea-gui/src/row/marks.rs 421
-crates/flea-gui/src/tabs/bar.rs 495
 crates/flea-gui/src/tabs/host.rs 422
 crates/flea-gui/src/tabs/state.rs 871
 crates/flea-gui/src/tabs/transfer.rs 944
@@ -243,7 +234,6 @@ crates/flea-gui/src/window/columns.rs 409
 crates/flea-gui/src/g2/context_menus/join.rs 437
 crates/flea-gui/src/g2/file_search/i50_query_host_tests.rs 403
 crates/flea-gui/src/g2/trash_browser/join.rs 401
-crates/flea-gui/src/palette.rs 401
 crates/flea-gui/src/window/dispatch/opener/targets.rs 401
 crates/flea-gui/src/window/dispatch/quick_look_body_tests.rs 401
 crates/flea-gui/src/window/dispatch/quick_look_reply_tests.rs 402
