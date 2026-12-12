@@ -47,7 +47,7 @@ def instrument(source, commit):
     mod.write_text(mod.read_text() + '\npub(crate) mod stagebench;\n')
     main = source / 'src/main.rs'
     walk = source / 'src/backend/searchwalk.rs'
-    entry = '    if args.get(1).map(String::as_str) == Some("--plugin-host") {'
+    entry = '    // flea --action <id> and flea --actions:'
     walk_test = '#[cfg(test)]\npub(crate) fn walk('
     stage = """    if args.get(1).map(String::as_str) == Some("--search-stage") {
         if let Err(error) = backend::stagebench::main(&args) {
