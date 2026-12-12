@@ -11,7 +11,7 @@ pub(crate) fn command_label(catalog: &I18n, key: &str) -> String {
     let mut label = catalog.tr(key);
     if matches!(
         key,
-        "menu.row.rename" | "settings.menus.rename" | "keys.action.rename"
+        "menu.row.rename" | "network.rename" | "settings.menus.rename" | "keys.action.rename"
     ) && !label.ends_with('…')
     {
         label.push('…');
