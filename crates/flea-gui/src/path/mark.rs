@@ -75,29 +75,6 @@ pub fn divider(ink: gpui::Hsla, mark: f32, cover: Cover) -> Div {
     )
 }
 
-/// Keep mode selection visible even when the keyboard ring moves elsewhere.
-pub(crate) fn view_indicator(
-    slot: f32,
-    mark: f32,
-    band: f32,
-    ink: gpui::Hsla,
-    cover: Cover,
-) -> impl IntoElement {
-    canvas(
-        |_, _, _| {},
-        move |bounds, _, window, _| {
-            if !cover.hides(bounds) {
-                window.paint_quad(gpui::fill(bounds, ink));
-            }
-        },
-    )
-    .absolute()
-    .bottom(px(1.))
-    .left(px(((slot - mark) / 2.).round()))
-    .w(px(mark))
-    .h(px(if band < 26. { 1. } else { 2. }))
-}
-
 /// Theme.chromeMarkSize at text size 14.
 pub const MARK: f32 = 16.;
 

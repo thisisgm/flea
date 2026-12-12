@@ -1,14 +1,82 @@
 //! Shape one contents result using the listing's shared file marks.
 use super::{Block, ContentsState, Prepared};
 use crate::g2::file_search::run::{run_in, text_runs, wash_span};
+use crate::list::{mark_bounds, Typeface, END_W, LABEL_X, PAD_X};
 use crate::{columns::cache::size_text, row};
-use gpui::{point, px, Font, FontFeatures, GlyphRun, Hsla, Pixels, TextRun, Window};
+use gpui::{point, px, size, Bounds, Font, FontFeatures, GlyphRun, Hsla, Pixels, TextRun, Window};
+use std::borrow::Cow;
+use unicode_segmentation::UnicodeSegmentation;
+
+/// Scale the board's two bands together, including the block pitch used for input.
+pub(crate) struct BlockLayout {
+    pub(crate) pitch: f32,
+    pub(crate) band: f32,
+    pub(super) line: f32,
+    pub(super) label: Pixels,
+    pub(super) end: Pixels,
+    pub(super) gap: Pixels,
+    scale: f32,
+}
+
+impl BlockLayout {
+    pub(crate) fn new(face: &Typeface) -> Self {
+        // The contents board is drawn at the default 14 px base.
+        let scale = f32::from(face.base) / 14.;
+        let band = (super::ROW_H * scale).round();
+        let line = (super::LINE_H * scale).round();
+        Self {
+            pitch: band + line + (super::BLOCK_PAD * scale).round(),
+            band,
+            line,
+            label: px((LABEL_X * scale).round()),
+            end: px((END_W * scale).round()),
+            gap: px(crate::list::Metrics::for_typeface(face).gap),
+            scale,
+        }
+    }
+
+    pub(super) fn mark(&self, left: Pixels, top: Pixels) -> Bounds<Pixels> {
+        let mark = mark_bounds(px(0.), px(0.));
+        let side = mark.size.width * self.scale;
+        Bounds::new(
+            point(
+                left + mark.left() * self.scale,
+                top + (px(self.band) - side) / 2.,
+            ),
+            size(side, side),
+        )
+    }
+}
+
+// The probe uses the actual runs (including a lifted hit's bold weight).
+fn fit<T>(
+    value: &str,
+    room: Pixels,
+    font_size: Pixels,
+    shape: impl Fn(usize) -> (GlyphRun, T),
+) -> (GlyphRun, T) {
+    if room <= px(0.) {
+        return shape(0);
+    }
+    let guess = (f32::from(room) / (f32::from(font_size) * 0.6)) as usize;
+    let mut winner = None;
+    let cells = row::fit_budget(guess, row::cell_count(value), |cells| {
+        let candidate = shape(cells);
+        if candidate.0.line().width > room {
+            return false;
+        }
+        winner = Some(candidate);
+        true
+    });
+    winner.unwrap_or_else(|| shape(cells))
+}
 
 pub(super) fn prepare(
     block: &Block,
     state: &ContentsState,
     lifted: bool,
-    cells: usize,
+    width: Pixels,
+    layout: &BlockLayout,
     window: &Window,
 ) -> Prepared {
     let face = &state.typeface;
@@ -23,38 +91,101 @@ pub(super) fn prepare(
         "{} ",
         row::decorated_name(&crate::list::outline::display(&block.row))
     );
-    let line = right_elide(&block.line, cells);
-    let line_run = run_in(&line, &state.query);
+    let size = plain(&size_text(&block.row, None, &state.words), face.caption);
+    let room = width - layout.end - layout.label - size.line().width - layout.gap;
+    let (name, ()) = fit(&name, room, face.body, |cells| {
+        let label = if cells == 0 {
+            "".into()
+        } else {
+            row::middle_elide(&name, cells)
+        };
+        (plain(&label, face.body), ())
+    });
+    let location = flea::bytename::display(&block.location);
+    let (location, ()) = fit(&location, room - name.line().width, face.caption, |cells| {
+        let path = if cells == 0 {
+            "".into()
+        } else {
+            row::left_elide(&location, cells)
+        };
+        (plain(&path, face.caption), ())
+    });
+    let number = plain(&block.line_no.to_string(), face.caption);
+    let line_x = layout
+        .label
+        .max(px(PAD_X * layout.scale) + number.line().width + layout.gap);
+    let room = width - layout.end - line_x;
+    let hit = run_in(&block.line, &state.query)
+        .map(|range| row::elide_around(&block.line, block.line.len(), range).1);
     let unjoined = Font {
         features: FontFeatures::disable_ligatures(),
         ..face.font.clone()
     };
-    let line_glyphs = shaped(
-        &line,
-        face.caption,
-        text_runs(&line, line_run, lifted, &unjoined),
-    );
+    let (line_glyphs, line_run) = fit(&block.line, room, face.caption, |cells| {
+        let (line, run) = snippet(&block.line, hit, cells);
+        (
+            shaped(
+                &line,
+                face.caption,
+                text_runs(&line, run, lifted, &unjoined),
+            ),
+            run,
+        )
+    });
     Prepared {
-        name: plain(&name, face.body),
-        location: plain(&flea::bytename::display(&block.location), face.caption),
-        size: plain(&size_text(&block.row, None, &state.words), face.caption),
-        number: plain(&block.line_no.to_string(), face.caption),
+        name,
+        location,
+        size,
+        number,
+        line_x,
         wash: wash_span(line_glyphs.line(), line_run, lifted),
         line: line_glyphs,
         mark: row::marks::Mark::for_facts(&block.row, state.languages),
     }
 }
 
-const ELLIPSIS: char = '\u{2026}';
+type Span = (usize, usize);
 
-// A line cut on the right to the cells it has, the board's text-overflow ellipsis on a monospaced face.
-fn right_elide(text: &str, cells: usize) -> String {
-    if text.chars().count() <= cells {
-        return text.to_owned();
+/// Keep context next to the match. Near either end the other side gets the spare cells.
+fn snippet(text: &str, hit: Option<Span>, cells: usize) -> (Cow<'_, str>, Option<Span>) {
+    if cells == 0 {
+        return ("".into(), None);
     }
-    let mut cut: String = text.chars().take(cells.saturating_sub(1)).collect();
-    cut.push(ELLIPSIS);
-    cut
+    let Some((start, end)) = hit else {
+        return (row::right_elide(text, cells), None);
+    };
+    if text.len() <= cells {
+        return (text.into(), hit);
+    }
+    let (before, matched, after) = (&text[..start], &text[start..end], &text[end..]);
+    let Some(spare) = cells.checked_sub(row::cell_count(matched)) else {
+        let mut left = cells;
+        let mut kept = 0;
+        for cluster in matched.graphemes(true) {
+            let Some(rest) = left.checked_sub(row::unit_cells(cluster)) else {
+                break;
+            };
+            left = rest;
+            kept += cluster.len();
+        }
+        return (matched[..kept].into(), Some((0, kept)));
+    };
+    let head =
+        row::cell_count(before).min((spare / 2).max(spare.saturating_sub(row::cell_count(after))));
+    let tail = spare - head;
+    let prefix = if head == 0 {
+        "".into()
+    } else {
+        row::left_elide(before, head)
+    };
+    let suffix = if tail == 0 {
+        "".into()
+    } else {
+        row::right_elide(after, tail)
+    };
+    let at = prefix.len();
+    let run = Some((at, at + matched.len()));
+    (format!("{prefix}{matched}{suffix}").into(), run)
 }
 
 pub(super) fn paint_at(
@@ -71,4 +202,68 @@ pub(super) fn paint_at(
     window
         .paint_glyph_run(point(x, baseline), run, color)
         .is_ok()
+}
+
+#[cfg(test)]
+#[test]
+fn contents_snippet_balances_context_and_keeps_the_hit_on_grapheme_boundaries() {
+    let text = "0123456789RéPORTabcdefghij";
+    let hit = run_in(text, "réport");
+    let (drawn, span) = snippet(text, hit, 14);
+    assert_eq!(drawn, "…789RéPORTabc…");
+    let (start, end) = span.unwrap();
+    assert_eq!(&drawn[start..end], "RéPORT");
+    assert_eq!(snippet(text, hit, 6).0, "RéPORT");
+    assert_eq!(snippet(text, hit, 0).0, "");
+    let text = "01234567界e\u{301}x";
+    let hit = run_in(text, "界e\u{301}x");
+    assert_eq!(snippet(text, hit, 3).0, "界e\u{301}");
+}
+
+#[cfg(test)]
+#[test]
+fn contents_large_face_reserves_size_and_six_digit_gutter_before_fitting_a_late_match() {
+    use crate::list::bench::{bench_typeface, english, real_cx};
+    let mut cx = real_cx();
+    let handle = cx.add_window(|_, _| gpui::Empty);
+    let mut state = ContentsState::new(
+        bench_typeface().at_base(20),
+        row::format::Words::from_catalog(&english()),
+    );
+    state.query = "report".into();
+    let mut block = Block {
+        row: flea::protocol::RowFacts {
+            name: "main.rs".into(),
+            size: 123_456,
+            mode: 0o100644,
+            ..Default::default()
+        },
+        location: "long/location/".repeat(30),
+        line_no: 123_456,
+        line: format!("{}Report{}", "prefix ".repeat(40), " suffix".repeat(40)),
+    };
+    let layout = BlockLayout::new(&state.typeface);
+    assert_eq!((layout.band, layout.line, layout.pitch), (44., 29., 79.));
+    assert_eq!(super::visible_at(79., 158., 500, layout.pitch), 1..3);
+    handle
+        .update(&mut cx, |_, window, _| {
+            let width = px(540.);
+            let shown = prepare(&block, &state, false, width, &layout, window);
+            let room = width - layout.label - layout.end - shown.size.line().width - layout.gap;
+            assert!(shown.size.line().width > px(0.));
+            assert_eq!(shown.name.line().len, "main.rs ".len());
+            assert!((1..block.location.len()).contains(&shown.location.line().len));
+            assert!(shown.name.line().width + shown.location.line().width <= room);
+            assert_eq!(shown.number.line().len, 6);
+            assert!(shown.line_x - layout.gap - shown.number.line().width >= px(20.));
+            assert!(shown.line_x + shown.line.line().width <= width - layout.end);
+            let (start, end) = shown.wash.expect("late match is visible");
+            assert!(start > px(0.) && start < end && end < shown.line.line().width);
+            block.row.name = "wide-name".repeat(22);
+            let narrow = prepare(&block, &state, true, width, &layout, window);
+            assert!(narrow.name.line().len < block.row.name.len());
+            assert!(narrow.name.line().width + narrow.location.line().width <= room);
+            assert!(narrow.line_x + narrow.line.line().width <= width - layout.end);
+        })
+        .unwrap();
 }

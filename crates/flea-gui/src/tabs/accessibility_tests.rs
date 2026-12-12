@@ -134,7 +134,7 @@ fn pb_tabs_a_press_on_each_control_taps_that_tab_or_new_tab(cx: &mut gpui::TestA
 }
 
 #[gpui::test]
-fn tab_edge_controls_and_plus_follow_the_mounted_band(cx: &mut gpui::TestAppContext) {
+fn tab_fill_controls_and_plus_follow_the_mounted_band(cx: &mut gpui::TestAppContext) {
     use crate::{
         backend::Backend,
         ipc::Adapter,
@@ -152,7 +152,7 @@ fn tab_edge_controls_and_plus_follow_the_mounted_band(cx: &mut gpui::TestAppCont
     cx.run_until_parked();
     let dark = "background='#1a1b26'\nforeground='#a9b1d6'\ndark_background='#13141c'";
     let light = "background='#eff1f5'\nforeground='#4c4f69'\ndark_background='#e3e4e8'";
-    for (base, height, colors) in [(10, 19., light), (14, 27., dark), (20, 37., light)] {
+    for (base, height, colors) in [(10, 21., light), (14, 30., dark), (20, 43., light)] {
         cx.update(|window, cx| {
             let theme = Theme::from_text(colors);
             cx.set_global(theme);
@@ -200,11 +200,11 @@ fn tab_edge_controls_and_plus_follow_the_mounted_band(cx: &mut gpui::TestAppCont
                     let b = quad.bounds;
                     b.origin.x.as_f32() == f32::from(tab.left()) * scale
                         && b.size.width.as_f32() == frame.tab_width * scale
-                        && b.origin.y.as_f32() == f32::from(strip.bottom() - px(3.)) * scale
-                        && b.size.height.as_f32() == 3. * scale
-                        && quad.background.as_solid() == Some(theme.accent_frame)
+                        && b.origin.y.as_f32() == f32::from(strip.top()) * scale
+                        && b.size.height.as_f32() == (height - 1.) * scale
+                        && quad.background.as_solid() == Some(theme.background)
                 }),
-                "active edge must close the {height}px band"
+                "active fill must stop at the hairline of the {height}px band"
             );
             let strokes: Vec<_> = quads
                 .iter()

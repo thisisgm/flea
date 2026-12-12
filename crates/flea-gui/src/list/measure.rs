@@ -47,7 +47,7 @@ impl ListState {
             Metrics::for_typeface(&self.typeface).for_dual(self.view.dual, self.typeface.body);
         metrics.row = self.columns_row();
         if self.view.contents {
-            metrics.row = crate::g2::file_search::contents::BLOCK_H;
+            metrics.row = crate::g2::file_search::contents::BlockLayout::new(&self.typeface).pitch;
         }
         metrics
     }

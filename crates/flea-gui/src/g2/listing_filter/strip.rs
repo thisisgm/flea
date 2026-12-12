@@ -11,7 +11,7 @@ use gpui::{
 use query_paint::QueryLine;
 use std::{cell::RefCell, rc::Rc};
 
-// The same inner band as Search. The picker embeds the original fixed board.
+// The filter and Search share the header's band.
 pub use crate::g2::file_search::strip::HEIGHT;
 use crate::g2::file_search::strip::{
     CARET_GAP, CARET_H, CARET_W, GAP, HAIRLINE as RULE, MARK, PAD_X, RULE_OPACITY as RULE_ALPHA,
@@ -134,7 +134,7 @@ impl StripElement {
         }
     }
 
-    pub(super) fn for_pane(state: Rc<RefCell<StripState>>) -> Self {
+    pub(crate) fn for_pane(state: Rc<RefCell<StripState>>) -> Self {
         let height = state.borrow().height();
         Self {
             state,

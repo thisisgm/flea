@@ -83,7 +83,7 @@ fn the_strip_lays_out_as_the_filter_board_draws_it(cx: &mut TestAppContext) {
     assert_eq!(
         (laid.rule.origin.y, laid.rule.size.height),
         (px(HEIGHT - 1.), px(1.)),
-        "a 1 rule closes the 27 strip"
+        "the strip ends with a one-pixel rule"
     );
     let mid = |bounds: gpui::Bounds<Pixels>| bounds.origin.y + bounds.size.height / 2.;
     assert_eq!(

@@ -321,7 +321,7 @@ fn u05_empty_geometry_observes_the_painted_hero_then_drops_it(cx: &mut TestAppCo
     assert_eq!(read(cx, handle, "emptyShown"), Reply::value("true"));
     assert_eq!(
         read(cx, handle, "emptyStateRect"),
-        Reply::value("192 57 908 613")
+        Reply::value("192 60 908 610")
     );
     let mark = gpui::VisualTestContext::from_window(handle.into(), cx)
         .debug_bounds("fb1-hero-mark")

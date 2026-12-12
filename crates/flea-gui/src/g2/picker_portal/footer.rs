@@ -3,7 +3,7 @@ use super::drawn::Slot;
 use super::size::Size;
 use super::view::{GAP, SIDE};
 use super::Picker;
-use crate::list::{Metrics, Palette, Typeface};
+use crate::list::{Palette, Typeface};
 use gpui::{div, prelude::*, px, Div, Hsla, SharedString, Window};
 
 impl Picker {
@@ -59,7 +59,7 @@ impl Picker {
             .flex()
             .flex_row()
             .items_center()
-            .h(px(Metrics::for_typeface(face).chrome))
+            .h(size.bar)
             .px(size.px(SIDE))
             .text_size(px(size.caption))
             .text_color(palette.foreground)

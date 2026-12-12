@@ -90,6 +90,22 @@ fn word<'a>(value: &'a Json, key: &str) -> &'a str {
 }
 
 impl Settings {
+    /// A temporary overlay leaves the stored width and Show sidebar setting intact.
+    pub(crate) fn rail_mode(&self, width: f32, view: View, min: f32) -> crate::rail::Mode {
+        use crate::rail::Mode;
+        let mode = Mode::from_places(self.data.get("places").unwrap_or(&Json::Null));
+        let panes = if view == View::Dual {
+            2. * min + 1.
+        } else {
+            min
+        };
+        if mode == Mode::Docked && width < self.rail_width + panes {
+            Mode::Overlay
+        } else {
+            mode
+        }
+    }
+
     pub fn from_json(data: Json) -> Self {
         let view = match word(&data, "view") {
             "list" => View::List,

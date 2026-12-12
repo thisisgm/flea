@@ -54,7 +54,6 @@ impl Element for StripElement {
         self.labels
             .borrow_mut()
             .prepare(&self.frame, band.inset, window);
-        // Every tab and New tab take the pointing hand, as the shipped strip's HoverHandlers did.
         let reach = px(self.frame.tab_width) * self.frame.labels.len() as f32 + px(HIT_MIN);
         let pointer = Bounds::new(
             point(bounds.origin.x + px(PAD_X), bounds.origin.y),
@@ -91,7 +90,7 @@ impl Element for StripElement {
                 complete: !self.frame.labels.is_empty(),
             }));
         }
-        window.set_cursor_style(CursorStyle::PointingHand, pointer);
+        window.set_cursor_style(CursorStyle::Arrow, pointer);
         let palette = *palette;
         let labels = self.labels.borrow();
         let frame = &self.frame;
@@ -139,11 +138,6 @@ impl Element for StripElement {
                                 .opacity(fade),
                         ));
                     }
-                    let edge = Bounds::new(
-                        point(x, bounds.bottom() - px(ACCENT_EDGE)),
-                        size(width, px(ACCENT_EDGE)),
-                    );
-                    window.paint_quad(fill(edge, palette.accent_frame.opacity(fade)));
                 } else if slot + 1 < count {
                     let separator = Bounds::new(
                         point(x + width - px(1.), top + (band.body - band.separator) / 2.),

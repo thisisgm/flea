@@ -10,8 +10,7 @@ use gpui::{
     div, prelude::*, px, ClickEvent, Context, KeyDownEvent, MouseButton, SharedString, Window,
 };
 
-// The picker boards' sizes (picker-open, picker-save): title band, answer band, DialogButton.
-const TITLE_HEIGHT: f32 = 34.;
+// The padded dialog action row and its controls scale with the chooser's spacing.
 const ANSWERS_HEIGHT: f32 = 59.;
 pub(super) const BUTTON_HEIGHT: f32 = 30.;
 pub(super) const SIDE: f32 = 14.;
@@ -201,7 +200,7 @@ impl Render for Picker {
             .flex_none()
             .flex()
             .items_center()
-            .h(size.px(TITLE_HEIGHT))
+            .h(size.bar)
             .px(size.px(SIDE))
             .bg(surface)
             .border_b_1()

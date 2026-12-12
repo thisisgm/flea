@@ -10,10 +10,9 @@ use std::{cell::RefCell, rc::Rc};
 
 const LABEL_X: f32 = 14.;
 const MARK: f32 = 16.;
-const ACCENT_EDGE: f32 = 3.;
 const SEPARATOR_HEIGHT: f32 = 12.;
 const HAIR: f32 = 0.12;
-// The keyboard frame lies inside a tab's box, clear of the rule, the current tab's accent edge and the separator.
+// The keyboard frame lies inside a tab's box, clear of the rule and separator.
 const FRAME_INSET: f32 = 3.;
 // The tab a drag holds draws ghosted, at the shipped disabled opacity.
 const GHOST: f32 = 0.55;
@@ -23,7 +22,6 @@ const X_MARK: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2
 // Keep the fixed close and New tab targets while scaling the ink within them.
 #[derive(Clone, Copy)]
 struct Band {
-    height: Pixels,
     body: Pixels,
     inset: f32,
     mark: Pixels,
@@ -34,7 +32,6 @@ impl Band {
     fn new(height: Pixels) -> Self {
         let scale = f32::from(height) / HEIGHT;
         Self {
-            height,
             body: height - px(1.),
             inset: (LABEL_X * scale).round(),
             mark: px((MARK * scale).round().min(HIT_MIN)),
@@ -54,7 +51,7 @@ impl Band {
             point(left + px(FRAME_INSET), top + px(FRAME_INSET)),
             size(
                 width - px(2. * FRAME_INSET),
-                self.height - px(2. * FRAME_INSET + ACCENT_EDGE),
+                self.body - px(2. * FRAME_INSET),
             ),
         )
     }

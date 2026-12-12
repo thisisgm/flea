@@ -1,7 +1,19 @@
 //! The toolbar button owns pointer capture, its sized mark and its focus frame.
-use super::{ChromeView, Sizes, ACTIONS, GLYPHS};
+use super::{action_label, ChromeView, Sizes, ACTIONS, GLYPHS, MODES};
 use crate::path::mark::{mark_ink, mark_sized};
-use gpui::{canvas, div, prelude::*, px, Context, MouseButton};
+use gpui::{accesskit::Action, canvas, div, prelude::*, px, Context, Hsla, MouseButton};
+
+fn surface(live: bool, over: bool, pressed: bool, ink: Hsla) -> Option<Hsla> {
+    if !live {
+        None
+    } else if pressed {
+        Some(ink.opacity(crate::list::GREY_CURSOR))
+    } else if over {
+        Some(ink.opacity(crate::list::HOVER))
+    } else {
+        None
+    }
+}
 
 impl ChromeView {
     pub(super) fn button(
@@ -21,28 +33,50 @@ impl ChromeView {
             frame.controls[index].reachable = true;
             frame.controls[index].enabled = enabled;
         }
-        let focused = self.frame.borrow().controls[index].focused && enabled;
+        let live = enabled && self.inputs.live;
+        let control = frame.borrow().controls[index];
+        let focused = control.focused && live;
         let ink = mark_ink(enabled, focused, resting, foreground);
-        let hoverable = self.inputs.live;
-        let live = enabled && hoverable;
-        div()
-            .id(("chrome-button", index))
+        let fill = surface(live, control.pointer_over, control.pressed, foreground);
+        let ring = || {
+            div()
+                .absolute()
+                .left(px(((sizes.slot - sizes.ring) / 2.).round()))
+                .top(px(((sizes.inner() - sizes.ring) / 2.).round()))
+                .size(px(sizes.ring))
+                .rounded(px(self.inputs.corner / 2.))
+        };
+        let selected = MODES
+            .iter()
+            .find(|(slot, _)| *slot == index)
+            .map(|(_, mode)| self.inputs.view == *mode);
+        let label = action_label(&self.path.read(cx).catalog, ACTIONS[index]);
+        crate::accessibility::button(div().id(("chrome-button", index)), label, selected, live)
             .w(px(sizes.slot))
             .h(px(sizes.band))
             .flex_none()
-            .cursor_pointer()
             .relative()
             .flex()
             .justify_center()
-            .track_focus(&self.focus[index])
+            // Keep a disabled former focus owner mounted until key navigation rehomes it.
+            .when(live || control.focused, |button| {
+                button.track_focus(&self.focus[index])
+            })
+            .when(live, |button| {
+                let owner = cx.entity().downgrade();
+                button.on_a11y_action(Action::Click, move |_, _, cx| {
+                    let _ = owner.update(cx, |view, cx| view.activate_button(index, cx));
+                })
+            })
             .hover_listener_mode(gpui::HoverListenerMode::InputModalityIndependent)
             .on_hover(cx.listener(move |view, hovered: &bool, _, cx| {
                 let mut frame = view.frame.borrow_mut();
                 let control = &mut frame.controls[index];
+                let was_hovered = control.hovered;
                 control.pointer_over = *hovered;
                 control.hovered = control.pointer_over && control.enabled && view.inputs.live;
                 let down = control.pointer_down && control.hovered && control.enabled;
-                if control.pressed != down {
+                if control.pressed != down || control.hovered != was_hovered {
                     control.set_pressed(down, cx.background_executor().now(), cx.reduce_motion());
                     cx.notify();
                 }
@@ -92,7 +126,7 @@ impl ChromeView {
                     drop(frame);
                     cx.notify();
                     if activate {
-                        cx.emit(ACTIONS[index]);
+                        view.activate_button(index, cx);
                     }
                     cx.stop_propagation();
                 }),
@@ -113,6 +147,7 @@ impl ChromeView {
                     }
                 }),
             )
+            .when_some(fill, |button, fill| button.child(ring().bg(fill)))
             .child(
                 div()
                     .h(px(sizes.inner()))
@@ -135,16 +170,92 @@ impl ChromeView {
                 .size_full(),
             )
             .when(focused, |button| {
-                button.child(
-                    div()
-                        .absolute()
-                        .left(px(((sizes.slot - sizes.ring) / 2.).round()))
-                        .top(px(((sizes.inner() - sizes.ring) / 2.).round()))
-                        .size(px(sizes.ring))
-                        .rounded(px(self.inputs.corner / 2.))
-                        .border_1()
-                        .border_color(foreground),
-                )
+                button.child(ring().border_1().border_color(foreground))
             })
+    }
+
+    fn activate_button(&self, index: usize, cx: &mut Context<Self>) {
+        let control = self.frame.borrow().controls[index];
+        if !self.inputs.live || !control.enabled || !control.reachable {
+            return;
+        }
+        // A saved accessibility action can arrive between an input change and layout.
+        let allowed = match index {
+            0 => self.inputs.back,
+            1 => self.inputs.up,
+            2 => self.inputs.view != super::View::Grid,
+            3 => self.inputs.view == super::View::Grid && self.inputs.filter,
+            4 => self.inputs.view == super::View::Grid && self.inputs.sort,
+            super::COPY => self.inputs.view != super::View::Dual && !self.path.read(cx).editing(),
+            _ => true,
+        };
+        if allowed {
+            cx.emit(ACTIONS[index]);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::path::{suggestions::Unranked, view::PathView};
+    use crate::window::startup::View;
+    use gpui::{accesskit::Node, Element, TestAppContext};
+    use std::{cell::RefCell, rc::Rc, sync::Arc};
+
+    #[gpui::test]
+    fn toolbar_accessibility_uses_the_visible_mode_and_rechecks_saved_actions(
+        cx: &mut TestAppContext,
+    ) {
+        let catalog = Arc::new(crate::test_catalogs::english());
+        let path = cx.new(|cx| PathView::new(catalog, Box::new(Unranked), cx));
+        let chrome = cx.new(|cx| {
+            ChromeView::new(
+                path,
+                super::super::Inputs {
+                    view: View::Grid,
+                    live: true,
+                    back: false,
+                    up: true,
+                    filter: true,
+                    sort: true,
+                    corner: 0.,
+                },
+                cx,
+            )
+        });
+        let events = Rc::new(RefCell::new(Vec::new()));
+        let seen = events.clone();
+        let _subscription = chrome.update(cx, |_, cx| {
+            cx.subscribe_self(move |_, action: &&'static str, _| seen.borrow_mut().push(*action))
+        });
+        chrome.update(cx, |view, cx| {
+            let sizes = Sizes::at(&crate::list::Typeface::omarchy_default());
+            for (index, label, selected) in [
+                (1, "Parent folder", None),
+                (3, "Filter", None),
+                (5, "List view", Some(false)),
+                (7, "Grid view", Some(true)),
+                (10, "Copy folder path", None),
+            ] {
+                let control = view.button(sizes, index, true, Hsla::default(), Hsla::default(), cx);
+                let mut node = Node::new(control.a11y_role().unwrap());
+                control.write_a11y_info(&mut node);
+                assert_eq!(node.role(), gpui::Role::Button);
+                assert_eq!(node.label(), Some(label));
+                assert_eq!(node.is_selected(), selected);
+                assert!(node.supports_action(Action::Click));
+            }
+            view.activate_button(5, cx);
+            view.inputs.up = false;
+            view.activate_button(1, cx);
+            view.inputs.view = View::Dual;
+            view.activate_button(3, cx);
+            view.activate_button(10, cx);
+            view.inputs.live = false;
+            view.activate_button(7, cx);
+        });
+        cx.run_until_parked();
+        assert_eq!(*events.borrow(), ["viewList"]);
     }
 }

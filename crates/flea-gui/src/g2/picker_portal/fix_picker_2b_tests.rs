@@ -5,25 +5,23 @@ use super::tests::fixture::{fixture, Fixture};
 use flea::jsondoc::{self, Json};
 use gpui::{px, size, TestAppContext};
 
-// The bands, the field, New Folder and the first rail row, in that order.
-const MEASURED: [&str; 6] = [
-    "picker-title-band",
-    "picker-answers-band",
-    "picker-status-band",
-    "pk1-filename",
-    "picker-new-folder",
-    "picker-rail-row-0",
-];
-
-fn heights(f: &mut Fixture<'_>) -> [f32; 6] {
-    MEASURED.map(|selector| {
-        f32::from(
+fn check_heights(f: &mut Fixture<'_>, bar: f32, ratio: f32) {
+    for (selector, expected) in [
+        ("picker-title-band", bar),
+        ("picker-back", bar),
+        ("picker-path-slot", bar),
+        ("pk2-header", bar),
+        ("picker-status-band", bar),
+        ("picker-answers-band", (59. * ratio).round()),
+        ("pk1-filename", (30. * ratio).round()),
+        ("picker-new-folder", (30. * ratio).round()),
+        ("picker-rail-row-0", (29. * ratio).round()),
+    ] {
+        let bounds =
             f.cx.debug_bounds(selector)
-                .unwrap_or_else(|| panic!("{selector} is drawn"))
-                .size
-                .height,
-        )
-    })
+                .unwrap_or_else(|| panic!("{selector} is drawn"));
+        assert_eq!(bounds.size.height, px(expected), "{selector}");
+    }
 }
 
 // Installs Omarchy's fonts and Flea's stored text size as the chooser's launch does, then draws a fresh frame.
@@ -57,21 +55,11 @@ fn fix_picker_2b_save_chooser_follows_flea_text_size(cx: &mut TestAppContext) {
         .say(Line::Reply(r#"{"t":"listed","n":0,"path":"/d"}"#.into()));
     f.cx.run_until_parked();
     let base = install(&mut f, "{}");
-    let board = heights(&mut f);
-    assert_eq!(
-        board,
-        [34., 59., (30. * base as f32 / 14.).round(), 30., 30., 29.],
-        "following Omarchy's {base} px base draws the boards"
-    );
+    check_heights(&mut f, (30. * base as f32 / 14.).round(), 1.);
+    install(&mut f, r#"{"display":{"textSize":{"mode":14}}}"#);
+    check_heights(&mut f, 30., 14. / base as f32);
     install(&mut f, r#"{"display":{"textSize":{"mode":20}}}"#);
-    let ratio = 20. / base as f32;
-    let mut expected = board.map(|length| (length * ratio).round());
-    expected[2] = 43.;
-    assert_eq!(
-        heights(&mut f),
-        expected,
-        "at text size 20 the status bar matches the window and controls scale by 20/{base}"
-    );
+    check_heights(&mut f, 43., 20. / base as f32);
     let members = f.read(|picker| picker.drawn.snapshot_members());
     assert!(
         members.contains(r#""body":20,"#),

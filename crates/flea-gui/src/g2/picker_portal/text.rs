@@ -161,7 +161,8 @@ impl<T: EntryHost> Element for Input<T> {
         cx: &mut App,
     ) -> (LayoutId, Self::RequestLayoutState) {
         let mut child = self.strip.as_ref().map(|state| {
-            crate::g2::listing_filter::strip::StripElement::new(state.clone()).into_any_element()
+            crate::g2::listing_filter::strip::StripElement::for_pane(state.clone())
+                .into_any_element()
         });
         let children = child.as_mut().map(|child| child.request_layout(window, cx));
         let style = Style {
@@ -188,15 +189,17 @@ impl<T: EntryHost> Element for Input<T> {
             .as_ref()
             .and_then(|state| state.borrow().laid)
             .map_or(bounds, |laid| {
+                let gap = laid.query.left() - laid.mark.right();
                 let right = laid
                     .summary
                     .map_or(laid.way_out.left(), |summary| summary.left())
-                    - px(9.);
+                    - gap;
+                // The editable overlay repaints the query ground. Leave the bottom rule intact.
                 Bounds::new(
                     laid.query.origin,
                     size(
                         (right - laid.query.left()).max(px(0.)),
-                        laid.query.size.height,
+                        laid.rule.top() - laid.query.top(),
                     ),
                 )
             });

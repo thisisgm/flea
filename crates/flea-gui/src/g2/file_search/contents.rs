@@ -5,7 +5,7 @@ mod palette;
 pub use palette::Palette;
 #[path = "contents_text.rs"]
 mod text;
-use crate::list::{mark_bounds, RowStates, Typeface, END_W, LABEL_X, PAD_X};
+use crate::list::{RowStates, Typeface};
 use crate::{palette::Selection, row};
 use flea::protocol::RowFacts;
 use gpui::{
@@ -14,6 +14,7 @@ use gpui::{
     Window,
 };
 use std::{cell::RefCell, collections::HashMap, rc::Rc};
+pub(crate) use text::BlockLayout;
 use text::{paint_at, prepare};
 
 #[cfg(test)]
@@ -29,8 +30,6 @@ pub const ROW_H: f32 = 31.;
 pub const LINE_H: f32 = 20.;
 pub const BLOCK_PAD: f32 = 4.;
 pub const BLOCK_H: f32 = ROW_H + LINE_H + BLOCK_PAD;
-// The line number sits right-aligned in the 23 mark column, the line on the label column.
-const NUMBER_W: f32 = 23.;
 const CURSOR_WASH: f32 = 0.18;
 // ui.py .row.hover: the pointer's row is the foreground at 8%, and its mark lifts to the foreground.
 const HOVER: f32 = 0.08;
@@ -66,8 +65,12 @@ impl Held {
 
 /// Visible blocks for a viewport: every block any pixel of the viewport crosses, and none past the count.
 pub fn visible(scroll_y: f32, height: f32, total: usize) -> std::ops::Range<usize> {
-    let first = (scroll_y.max(0.) / BLOCK_H).floor() as usize;
-    let last = (((scroll_y.max(0.) + height) / BLOCK_H).ceil() as usize).min(total);
+    visible_at(scroll_y, height, total, BLOCK_H)
+}
+
+fn visible_at(scroll_y: f32, height: f32, total: usize, pitch: f32) -> std::ops::Range<usize> {
+    let first = (scroll_y.max(0.) / pitch).floor() as usize;
+    let last = (((scroll_y.max(0.) + height) / pitch).ceil() as usize).min(total);
     first.min(last)..last
 }
 
@@ -77,6 +80,7 @@ pub struct Prepared {
     pub size: GlyphRun,
     pub number: GlyphRun,
     pub line: GlyphRun,
+    pub line_x: Pixels,
     // The run's span on the line, absent inside the cursor's highlight where the run is bold instead.
     pub wash: Option<(Pixels, Pixels)>,
     pub mark: row::marks::Mark,
@@ -86,7 +90,7 @@ pub struct Prepared {
 struct Key {
     listing: usize,
     lifted: bool,
-    cells: usize,
+    width: Pixels,
     scale: u32,
     languages: bool,
 }
@@ -208,13 +212,13 @@ impl Element for ContentsElement {
         _: &mut App,
     ) {
         let mut state = self.state.borrow_mut();
-        let advance = f32::from(state.typeface.caption) * 0.6;
-        let room = f32::from(bounds.size.width) - LABEL_X - END_W;
-        let cells = (room / advance).floor().max(0.) as usize;
-        let range = visible(
+        let layout = BlockLayout::new(&state.typeface);
+        let width = bounds.size.width;
+        let range = visible_at(
             self.scroll_y,
             f32::from(bounds.size.height),
             self.held.total,
+            layout.pitch,
         );
         // The bound follows the viewport: entries outside three screens of it go.
         let keep = range.start.saturating_sub(range.len() * 2)..range.end + range.len() * 2;
@@ -232,7 +236,7 @@ impl Element for ContentsElement {
             let key = Key {
                 listing: self.held.listing,
                 lifted: self.rows.row(index, self.held.listing).cursor,
-                cells,
+                width,
                 scale: window.scale_factor().to_bits(),
                 languages: state.languages,
             };
@@ -245,7 +249,8 @@ impl Element for ContentsElement {
                 Some(prepared) => prepared,
                 None => {
                     state.misses += 1;
-                    let prepared = Rc::new(prepare(block, &state, key.lifted, cells, window));
+                    let prepared =
+                        Rc::new(prepare(block, &state, key.lifted, width, &layout, window));
                     state.entries.insert(index, (key, Rc::clone(&prepared)));
                     prepared
                 }
@@ -266,6 +271,8 @@ impl Element for ContentsElement {
     ) {
         let state = self.state.borrow();
         let palette = self.palette;
+        let layout = BlockLayout::new(&state.typeface);
+        let (band, line) = (layout.band, layout.line);
         let selection = Selection {
             fill: palette.marked,
             matched: palette.accent.opacity(RUN_WASH),
@@ -278,7 +285,7 @@ impl Element for ContentsElement {
             for (index, prepared) in &state.visible {
                 let row = self.rows.row(*index, self.held.listing);
                 let lifted = row.lifted();
-                let top = bounds.origin.y + px(*index as f32 * BLOCK_H - self.scroll_y);
+                let top = bounds.origin.y + px(*index as f32 * layout.pitch - self.scroll_y);
                 let wash = if row.selected {
                     Some(selection.fill)
                 } else if row.drop_target || (row.cursor && self.rows.focused) {
@@ -291,17 +298,15 @@ impl Element for ContentsElement {
                     None
                 };
                 if let Some(wash) = wash {
-                    let block = Bounds::new(point(left, top), size(bounds.size.width, px(BLOCK_H)));
+                    let block =
+                        Bounds::new(point(left, top), size(bounds.size.width, px(layout.pitch)));
                     let focused = row.drop_target || (row.cursor && self.rows.focused);
                     let stroke = focused.then(|| {
                         let x = left + Selection::cursor_inset(self.dual);
-                        let edge = Bounds::new(point(x, top), size(px(EDGE_W), px(BLOCK_H)));
+                        let edge = Bounds::new(point(x, top), size(px(EDGE_W), px(layout.pitch)));
                         (edge, palette.edge())
                     });
                     Selection::paint_row(palette.background, block, wash, stroke, window);
-                    if row.selected {
-                        selection.marker(block.origin, PAD_X, ROW_H, window);
-                    }
                 }
                 let ink = if row.selected {
                     selection.ink
@@ -319,40 +324,41 @@ impl Element for ContentsElement {
                     palette.metadata_frame
                 };
                 let _ = window.paint_svg(
-                    mark_bounds(left, top),
+                    layout.mark(left, top),
                     key,
                     Some(data),
                     TransformationMatrix::unit(),
                     mark_ink,
                     cx,
                 );
-                let name_x = left + px(LABEL_X);
-                paint_at(&prepared.name, name_x, top, ROW_H, ink, window);
+                let name_x = left + layout.label;
+                paint_at(&prepared.name, name_x, top, band, ink, window);
                 let location_x = name_x + prepared.name.line().width;
-                paint_at(&prepared.location, location_x, top, ROW_H, meta, window);
-                let size_right = right - px(END_W);
+                paint_at(&prepared.location, location_x, top, band, meta, window);
+                let size_right = right - layout.end;
                 paint_at(
                     &prepared.size,
                     size_right - prepared.size.line().width,
                     top,
-                    ROW_H,
+                    band,
                     meta,
                     window,
                 );
-                let line_top = top + px(ROW_H);
-                let number_right = left + px(PAD_X + NUMBER_W);
+                let line_top = top + px(band);
+                let line_x = left + prepared.line_x;
+                let number_right = line_x - layout.gap;
                 let _number_painted = paint_at(
                     &prepared.number,
                     number_right - prepared.number.line().width,
                     line_top,
-                    LINE_H,
+                    line,
                     gutter,
                     window,
                 );
                 if let Some((start, end)) = prepared.wash {
                     let tall = f32::from(state.typeface.caption) * RUN_LINE;
                     let wash = Bounds::new(
-                        point(name_x + start, line_top + px((LINE_H - tall) / 2.)),
+                        point(line_x + start, line_top + px((line - tall) / 2.)),
                         size(end - start, px(tall)),
                     );
                     let highlight = if row.selected {
@@ -362,7 +368,7 @@ impl Element for ContentsElement {
                     };
                     window.paint_quad(fill(wash, highlight));
                 }
-                let _line_painted = paint_at(&prepared.line, name_x, line_top, LINE_H, ink, window);
+                let _line_painted = paint_at(&prepared.line, line_x, line_top, line, ink, window);
                 #[cfg(test)]
                 if let Some(block) = self.held.block(*index) {
                     PAINTED_LINES.with(|lines| {
@@ -372,7 +378,7 @@ impl Element for ContentsElement {
                             *index,
                             block.line_no,
                             block.line.clone(),
-                            Bounds::new(point(left, line_top), size(bounds.size.width, px(LINE_H))),
+                            Bounds::new(point(left, line_top), size(bounds.size.width, px(line))),
                             _number_painted,
                             _line_painted,
                             row.selected,

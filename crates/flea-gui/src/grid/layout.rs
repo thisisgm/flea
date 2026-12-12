@@ -12,7 +12,6 @@ fn large_text_keeps_the_fourth_home_caption_above_the_footer() {
         pad_x: 20.,
         min_cell: 208.,
         caption_line: 17. * 15. / 11.,
-        chrome: 37.,
         ..Metrics::board()
     };
     let grid = Layout::new(
@@ -95,9 +94,9 @@ impl Layout {
     pub fn visible_rows(&self) -> usize {
         ((self.height / self.cell_height).ceil() as usize).max(1)
     }
-    /// Both margins, the rows and the chrome-high footer the status bar floats over.
+    /// The pane already excludes the status bar. Only the two margins and rows scroll.
     pub fn extent(&self) -> f32 {
-        2. * self.metrics.gap + self.rows() as f32 * self.cell_height + self.metrics.chrome
+        2. * self.metrics.gap + self.rows() as f32 * self.cell_height
     }
     pub fn max_scroll(&self) -> f32 {
         (self.extent() - self.height).max(0.)
@@ -127,7 +126,7 @@ impl Layout {
         if self.extent() <= self.height || view / self.columns != self.tile_rows() - 1 {
             return scroll;
         }
-        scroll.max(self.row_top(self.rows()) + self.metrics.gap - self.height)
+        self.max_scroll()
     }
 
     /// GridArea.qml coversCursor: the tile overlaps the viewport.

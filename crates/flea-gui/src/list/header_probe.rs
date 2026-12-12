@@ -34,10 +34,7 @@ pub(crate) fn element(side: usize, state: Rc<RefCell<ListState>>) -> impl IntoEl
                     _ => left + px(cell.x),
                 };
                 let baseline = window.pixel_snap(
-                    top + px(metrics.header_top)
-                        + (px(metrics.header - metrics.header_top) - line.ascent - line.descent)
-                            / 2.
-                        + line.ascent,
+                    top + (px(metrics.header) - line.ascent - line.descent) / 2. + line.ascent,
                 );
                 let ink = Bounds::new(
                     point(x, baseline - line.ascent),

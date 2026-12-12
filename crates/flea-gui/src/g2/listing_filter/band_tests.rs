@@ -7,7 +7,7 @@ use gpui::{px, size, TestAppContext};
 fn filter_follows_search_through_live_resize_and_escape(cx: &mut TestAppContext) {
     let (handle, _requests) = open(cx);
     let mut handler = input(cx, handle);
-    for (base, height) in [(10, 19.), (14, 27.), (20, 37.), (14, 27.)] {
+    for (base, height) in [(10, 21.), (14, 30.), (20, 43.), (14, 30.)] {
         edit(cx, handle, |shell, _, cx| {
             shell.launch.settings.data = flea::jsondoc::parse(&format!(
                 "{{\"display\":{{\"textSize\":{{\"mode\":{base}}}}}}}"

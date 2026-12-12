@@ -10,8 +10,8 @@ use std::{cell::RefCell, rc::Rc};
 mod query_paint;
 pub use query_paint::QueryPaint;
 
-// Board search.html: a 27 strip, 14 padding, a 16 mark, 9 gaps, a 2 by 13 caret 1 after the query, a 1 hairline.
-pub const HEIGHT: f32 = 27.;
+// Search occupies the same band as the column titles.
+pub const HEIGHT: f32 = crate::list::Metrics::BAR_HEIGHT;
 pub const PAD_X: f32 = 14.;
 pub const MARK: f32 = 16.;
 pub const GAP: f32 = 9.;

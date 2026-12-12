@@ -1,9 +1,5 @@
 use super::Shell;
-use crate::window::{
-    composition::{Geometry, FALLBACK_BAR_HEIGHTS},
-    lifecycle::Phase,
-    startup::View,
-};
+use crate::window::{composition::Geometry, lifecycle::Phase, startup::View};
 use gpui::{Context, Window};
 
 impl Shell {
@@ -18,17 +14,19 @@ impl Shell {
 
     pub(crate) fn geometry_for(&self, view: View, window: &Window) -> Geometry {
         let viewport = self.seam.viewport().unwrap_or(window.viewport_size());
-        let bars = self.font_key.as_ref().map_or(FALLBACK_BAR_HEIGHTS, |_| {
-            let metrics = crate::list::Metrics::for_typeface(&self.active_typeface());
-            (metrics.chrome, metrics.header)
-        });
+        let bar = self
+            .font_key
+            .as_ref()
+            .map_or(crate::list::Metrics::BAR_HEIGHT, |_| {
+                crate::list::Metrics::for_typeface(&self.active_typeface()).chrome
+            });
         let mut geometry = Geometry::with_bars_min(
             f32::from(viewport.width),
             f32::from(viewport.height),
             &self.launch.settings,
             view,
             self.has_tabs(),
-            bars,
+            bar,
             self.dual_min(),
         );
         let detail = self.surfaces[0].detail_height;

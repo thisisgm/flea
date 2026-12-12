@@ -6,8 +6,8 @@ use super::{
 use gpui::SharedString;
 use std::collections::VecDeque;
 
-// Board tabs-two.html: a 27 strip with a 1 hair, tabs from 14, 26 tall, label at 14, a 24 close slot, a 16 mark.
-pub const HEIGHT: f32 = 27.;
+// The strip includes the bottom rule. Close and add targets retain their own widths.
+pub const HEIGHT: f32 = crate::list::Metrics::BAR_HEIGHT;
 pub const PAD_X: f32 = 14.;
 pub const HIT_MIN: f32 = 24.;
 
@@ -15,7 +15,7 @@ pub const HIT_MIN: f32 = 24.;
 pub const HOVER_SWITCH_MS: u64 = 400;
 // Acknowledged lifts settle when their captured pane finishes loading.
 pub const ACK_POLL_MS: u64 = 100;
-// Board tabs.html: the tab menu opens 3 under the strip, clear of the current tab's accent bar.
+// Board tabs.html: the tab menu opens 3 under the strip.
 pub const MENU_GAP: f32 = 3.;
 
 // A drag names the insertion point, not the tab it takes.

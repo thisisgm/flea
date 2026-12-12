@@ -2,7 +2,7 @@
 use super::view::{GAP, SIDE};
 use super::Picker;
 use crate::{g2::picker_listing::chrome::PathBar, list::Palette};
-use gpui::{div, prelude::*, Context, Entity, Render, WeakEntity, Window};
+use gpui::{accesskit::Action, div, prelude::*, px, Context, Entity, Render, WeakEntity, Window};
 use std::{cell::RefCell, rc::Rc};
 
 // picker-path: each bare chrome mark takes a 24 px slot the strip's height.
@@ -40,86 +40,85 @@ impl Render for ChromeView {
             (
                 "picker-back",
                 "arrow-left",
-                owner.can_go_back(),
-                Some(owner.chrome.back.clone()),
+                "back",
+                Some(&owner.chrome.back),
             ),
-            (
-                "picker-up",
-                "arrow-up",
-                owner.can_go_up(),
-                Some(owner.chrome.up.clone()),
-            ),
-            ("picker-list", "list", true, None),
-            ("picker-grid-view", "grid", true, None),
+            ("picker-up", "arrow-up", "up", Some(&owner.chrome.up)),
+            ("picker-list", "list", "viewList", None),
+            ("picker-grid-view", "grid", "viewGrid", None),
         ];
         let mut controls = Vec::new();
-        for (index, (id, glyph, enabled, focus)) in buttons.into_iter().enumerate() {
-            let selected = (index == 2 && mode == "list") || (index == 3 && mode == "grid");
-            let ink = palette.mark(enabled && (index < 2 || selected));
-            let handle = picker.clone();
-            let mut control = owner
+        for (index, (id, glyph, action, focus)) in buttons.into_iter().enumerate() {
+            let selected = (index >= 2).then_some(mode == glyph);
+            let enabled = owner.toolbar_enabled(index);
+            let ink = palette.mark(enabled && selected.unwrap_or(true));
+            let label = crate::path::chrome::action_label(&owner.locale.catalog, action);
+            let slot = owner
                 .chrome
                 .probe
                 .attach(div().relative(), id)
                 .id(id)
                 .debug_selector(move || id.into())
                 .w(size.px(MARK_WIDTH))
-                .h(size.path_height())
+                .h_full()
                 .flex_none()
                 .flex()
                 .items_center()
-                .justify_center()
-                .when(!enabled, |view| view.opacity(0.55))
-                .child(crate::path::mark::mark(glyph, ink, frame.clone(), index))
-                .when(selected, |view| {
-                    view.child(crate::path::mark::view_indicator(
-                        size.len(MARK_WIDTH),
-                        crate::path::mark::MARK,
-                        f32::from(size.path_height()),
-                        palette.accent_frame,
-                        frame.borrow().cover.clone(),
-                    ))
-                });
+                .justify_center();
+            let mut control = crate::accessibility::button(slot, label, selected, enabled);
+            let mark = crate::path::mark::mark(glyph, ink, frame.clone(), index);
+            if !enabled {
+                controls.push(control.opacity(crate::list::CUT_DIM).child(mark));
+                continue;
+            }
             if let Some(focus) = focus {
                 control = control
-                    .track_focus(&focus)
+                    .track_focus(focus)
                     .when(focus.is_focused(window), |view| {
                         view.border_1().border_color(palette.foreground)
                     });
             }
-            let pressed = picker.clone();
-            control = control.on_mouse_down(gpui::MouseButton::Left, move |_, _, cx| {
-                let now = cx.background_executor().now();
-                pressed.update(cx, |picker, _| picker.chrome.pressed_at = Some(now));
+            let weak = self.picker.clone();
+            control = control.on_a11y_action(Action::Click, move |_, window, cx| {
+                let _ = weak.update(cx, |picker, cx| picker.toolbar_press(index, window, cx));
             });
-            // Enter and Space act on their press in control_key; gpui's keyboard click on the release would step a second time (EY-355).
-            controls.push(control.on_click(move |event, window, cx| {
-                let held = handle.read(cx).chrome.pressed_at;
-                let long = matches!(event, gpui::ClickEvent::Mouse(_))
-                    && !crate::path::tap::short_press(held, cx.background_executor().now());
-                if !enabled || long || event.is_keyboard() {
-                    return;
-                }
-                handle.update(cx, |picker, cx| {
-                    window.focus(&picker.focus, cx);
-                    match index {
-                        0 => picker.go_back(cx),
-                        1 => picker.go_up(cx),
-                        2 => picker.user_set_view("list", cx),
-                        _ => picker.user_set_view("grid", cx),
+            // Keep the pointer listener off the named node. Enter and Space already
+            // act on key down in control_key, and accessible Click has no press time.
+            let pressed = picker.clone();
+            let handle = picker.clone();
+            let pointer = div()
+                .id("picker-button-pointer")
+                .size_full()
+                .flex()
+                .items_center()
+                .justify_center()
+                .hover(|view| view.bg(palette.foreground.opacity(crate::list::HOVER)))
+                .active(|view| view.bg(palette.foreground.opacity(crate::list::GREY_CURSOR)))
+                .child(mark)
+                .on_mouse_down(gpui::MouseButton::Left, move |_, _, cx| {
+                    let now = cx.background_executor().now();
+                    pressed.update(cx, |picker, _| picker.chrome.pressed_at = Some(now));
+                })
+                .on_click(move |event, window, cx| {
+                    if matches!(event, gpui::ClickEvent::Mouse(_))
+                        && crate::path::tap::short_press(
+                            handle.read(cx).chrome.pressed_at,
+                            cx.background_executor().now(),
+                        )
+                    {
+                        handle.update(cx, |picker, cx| picker.toolbar_press(index, window, cx));
                     }
                 });
-            }));
+            controls.push(control.child(pointer));
         }
         let mut controls = controls.into_iter();
         div()
             .size_full()
+            .relative()
             .flex()
             .items_center()
             .gap(size.px(GAP))
             .px(size.px(SIDE))
-            .border_b_1()
-            .border_color(palette.foreground.opacity(0.12))
             .children(controls.next())
             .children(controls.next())
             .child(
@@ -136,5 +135,68 @@ impl Render for ChromeView {
                     .child(self.path.clone()),
             )
             .children(controls)
+            // As in the main toolbar, the rule sits inside the full-height path slot.
+            .child(
+                div()
+                    .absolute()
+                    .left_0()
+                    .bottom_0()
+                    .w_full()
+                    .h(px(1.))
+                    .bg(palette.foreground.opacity(0.12)),
+            )
     }
+}
+
+impl Picker {
+    pub(super) fn toolbar_enabled(&self, index: usize) -> bool {
+        !self.answered()
+            && !self.accept_state().submitting()
+            && !self.folder_busy()
+            && self.chrome.menu.is_none()
+            && self.chrome.menu_view.is_none()
+            && match index {
+                0 => !self.backend_unavailable() && self.can_go_back(),
+                1 => self.can_go_up(),
+                2 | 3 => true,
+                _ => false,
+            }
+    }
+
+    fn toolbar_press(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.toolbar_enabled(index) {
+            return;
+        }
+        window.focus(&self.focus, cx);
+        match index {
+            0 => self.go_back(cx),
+            1 => self.go_up(cx),
+            2 => self.user_set_view("list", cx),
+            _ => self.user_set_view("grid", cx),
+        }
+    }
+}
+
+#[cfg(test)]
+#[gpui::test]
+fn picker_toolbar_accepts_direct_activation_and_rechecks_modal_state(
+    cx: &mut gpui::TestAppContext,
+) {
+    let fixture = super::tests::fixture::fixture(cx, "{}", None);
+    let picker = fixture.picker.clone();
+    fixture.cx.update(|window, cx| {
+        picker.update(cx, |picker, cx| {
+            assert!(!picker.toolbar_enabled(0));
+            picker.set_view("list", cx);
+            picker.toolbar_press(3, window, cx);
+            assert_eq!(picker.browse.listing.read(cx).view_mode(), "grid");
+            picker.chrome.menu = Some(0);
+            assert!(!picker.toolbar_enabled(2));
+            picker.toolbar_press(2, window, cx);
+            assert_eq!(picker.browse.listing.read(cx).view_mode(), "grid");
+            picker.chrome.menu = None;
+            picker.toolbar_press(2, window, cx);
+            assert_eq!(picker.browse.listing.read(cx).view_mode(), "list");
+        });
+    });
 }

@@ -16,6 +16,23 @@ use std::{cell::RefCell, rc::Rc, time::Instant};
 mod address;
 mod button;
 
+const MODES: [(usize, View); 4] = [
+    (5, View::List),
+    (6, View::Columns),
+    (7, View::Grid),
+    (8, View::Dual),
+];
+
+pub(crate) fn action_label(catalog: &flea::i18n::I18n, action: &str) -> String {
+    let key = match action {
+        "back" => "historyBack",
+        "up" => "parent",
+        "copyAddress" => "copydirpath",
+        other => other,
+    };
+    catalog.tr(&format!("keys.action.{key}"))
+}
+
 /// The copy mark after the path is the last control, so every earlier index keeps its place.
 pub const COPY: usize = 10;
 
@@ -238,30 +255,15 @@ impl Render for ChromeView {
         let cover = self.frame.borrow().cover.clone();
         let hair = theme.rule(palette.foreground, crate::list::HAIRLINE);
         right = right.child(divider(hair, sizes.mark, cover.clone()));
-        for (index, mode) in [
-            (5, View::List),
-            (6, View::Columns),
-            (7, View::Grid),
-            (8, View::Dual),
-        ] {
-            let current = self.inputs.view == mode;
-            let button = self.button(
+        for (index, mode) in MODES {
+            right = right.child(self.button(
                 sizes,
                 index,
                 true,
-                resting_ink(true, current, &palette),
+                resting_ink(true, self.inputs.view == mode, &palette),
                 palette.foreground,
                 cx,
-            );
-            right = right.child(button.when(current, |button| {
-                button.child(super::mark::view_indicator(
-                    sizes.slot,
-                    sizes.mark,
-                    sizes.band,
-                    palette.accent_frame,
-                    cover.clone(),
-                ))
-            }));
+            ));
         }
         right = right
             .child(divider(hair, sizes.mark, cover))

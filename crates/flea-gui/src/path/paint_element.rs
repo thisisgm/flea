@@ -151,7 +151,7 @@ impl Element for CrumbElement {
         // The ancestors rest muted in the chrome and in the foreground on a dual pane; the leaf and a lit parent draw in the foreground.
         let rest = if pane { ink.foreground } else { ink.muted };
         let style = match strip.hovered.and_then(|at| strip.crumbs().get(at)) {
-            Some(crumb) if crumb.parent() => CursorStyle::PointingHand,
+            Some(crumb) if crumb.parent() => CursorStyle::Arrow,
             _ => CursorStyle::IBeam,
         };
         window.set_cursor_style(style, hitbox);
