@@ -70,7 +70,16 @@ impl Render for ChromeView {
                 .items_center()
                 .justify_center()
                 .when(!enabled, |view| view.opacity(0.55))
-                .child(crate::path::mark::mark(glyph, ink, frame.clone(), index));
+                .child(crate::path::mark::mark(glyph, ink, frame.clone(), index))
+                .when(selected, |view| {
+                    view.child(crate::path::mark::view_indicator(
+                        size.len(MARK_WIDTH),
+                        crate::path::mark::MARK,
+                        size.len(PATH_HEIGHT),
+                        palette.accent_frame,
+                        frame.borrow().cover.clone(),
+                    ))
+                });
             if let Some(focus) = focus {
                 control = control
                     .track_focus(&focus)

@@ -7,6 +7,44 @@ use crate::grid::element::pictures::paint_in_slot;
 use crate::row::marks::{ClipMark, Mark};
 use gpui::{outline, point, px, size, App, BorderStyle, Bounds, Hsla, Pixels, Window};
 
+/// The compact board widths are floors. Reserve a complete local YYYY-MM-DD and
+/// both bold sort directions without sampling entries or resizing on sort.
+pub(super) fn widths(
+    state: &super::ListState,
+    advance: f32,
+    window: &Window,
+) -> super::columns::StoredWidths {
+    use super::columns::{Column, StoredWidths};
+    let face = &state.typeface;
+    let words = &state.view.words;
+    let measure = |text: &str, font: &gpui::Font| {
+        let run = super::row_text::run_of(text.len(), font);
+        f32::from(
+            window
+                .text_system()
+                .layout_line(text, face.caption, &[run], None)
+                .width,
+        )
+    };
+    let bold = face.font.clone().bold();
+    let width = |label: &str, floor: f32| {
+        [false, true]
+            .map(|desc| measure(&crate::navigation::sort::title(label, desc), &bold))
+            .into_iter()
+            .fold(floor, f32::max)
+            .ceil() as u32
+    };
+    // A fallback face can give localized digits a different advance from ASCII zero.
+    let digit = (0..10)
+        .filter_map(|n| char::from_u32(words.locale.zero_digit as u32 + n))
+        .map(|digit| measure(&digit.to_string(), &face.font))
+        .fold(advance, f32::max);
+    let date = (8. * digit + 2. * measure("-", &face.font)).max(10. * advance);
+    StoredWidths::default()
+        .with(Column::Size, width(&words.size, 70_f32.max(9. * advance)))
+        .with(Column::Date, width(&words.modified, 80_f32.max(date)))
+}
+
 pub fn check_size(small: f32, hairline: f32) -> f32 {
     small + hairline + 4. * hairline
 }

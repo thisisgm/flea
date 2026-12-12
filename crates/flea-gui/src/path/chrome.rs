@@ -254,23 +254,13 @@ impl Render for ChromeView {
                 cx,
             );
             right = right.child(button.when(current, |button| {
-                let cover = cover.clone();
-                let accent = palette.accent_frame;
-                button.child(
-                    canvas(
-                        |_, _, _| {},
-                        move |bounds, _, window, _| {
-                            if !cover.hides(bounds) {
-                                window.paint_quad(gpui::fill(bounds, accent));
-                            }
-                        },
-                    )
-                    .absolute()
-                    .bottom(px(1.))
-                    .left(px(((sizes.slot - sizes.mark) / 2.).round()))
-                    .w(px(sizes.mark))
-                    .h(px(if sizes.band < 26. { 1. } else { 2. })),
-                )
+                button.child(super::mark::view_indicator(
+                    sizes.slot,
+                    sizes.mark,
+                    sizes.band,
+                    palette.accent_frame,
+                    cover.clone(),
+                ))
             }));
         }
         right = right
