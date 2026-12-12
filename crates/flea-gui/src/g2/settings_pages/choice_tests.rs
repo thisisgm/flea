@@ -1,4 +1,4 @@
-//! Inspect the selected segment's painted fill against the actual row and choice boxes.
+//! Selection uses the existing glyph or chip ink inside a single row highlight.
 use super::{geometry_tests::settings_in, scroll_tests::draw, Ink, SettingsView};
 use crate::{
     list::{bench, Typeface},
@@ -6,7 +6,7 @@ use crate::{
 };
 use gpui::{px, size, Bounds, Entity, Modifiers, Pixels, VisualTestContext};
 
-fn check_fill(
+fn check_choice(
     view: &Entity<SettingsView>,
     cx: &mut VisualTestContext,
     id: &str,
@@ -47,16 +47,22 @@ fn check_fill(
             .iter()
             .any(|quad| quad.bounds == ring && quad.border_color.a > 0.);
         assert!(!outlined, "focus belongs to the row fill for {id}");
-        let mut fills = window.painted_quads().into_iter().filter(|quad| {
-            quad.bounds.is_contained_within(&row)
-                && quad.background.as_solid() == Some(ink.selected)
-        });
-        let selected = fills.next().expect("selected choice has a fill");
+        let quads = window.painted_quads();
         assert!(
-            fills.next().is_none(),
-            "only one choice has the selected fill"
+            !quads.iter().any(|quad| {
+                quad.bounds.is_contained_within(&row)
+                    && quad.background.as_solid() == Some(ink.selected)
+            }),
+            "no second highlight inside {id}"
         );
-        assert_eq!(selected.bounds, target);
+        if id != "view" {
+            assert!(
+                quads
+                    .iter()
+                    .any(|quad| { quad.bounds == target && quad.border_color == ink.foreground }),
+                "the existing chip border identifies the value of {id}"
+            );
+        }
     });
     cell
 }
@@ -85,17 +91,17 @@ fn density_selection_survives_focus_and_follows_the_value_in_both_directions() {
             view
         });
         cx.simulate_resize(size(px(900.), px(730.)));
-        check_fill(&view, cx, "view", 0, true);
-        let compact = check_fill(&view, cx, "density", 1, false);
+        check_choice(&view, cx, "view", 0, true);
+        let compact = check_choice(&view, cx, "density", 1, false);
         cx.simulate_keystrokes("j j");
-        assert_eq!(check_fill(&view, cx, "density", 1, true), compact);
+        assert_eq!(check_choice(&view, cx, "density", 1, true), compact);
         cx.simulate_keystrokes("enter j");
-        check_fill(&view, cx, "density", 2, false);
+        check_choice(&view, cx, "density", 2, false);
         view.update(cx, |view, cx| {
             view.typeface = Typeface::omarchy_default().at_base(9);
             cx.notify();
         });
-        check_fill(&view, cx, "columnsLimit", 1, false);
+        check_choice(&view, cx, "columnsLimit", 1, false);
     }
 }
 
@@ -110,7 +116,7 @@ fn six_size_choices_keep_their_hit_boxes_when_the_long_label_is_selected() {
         SettingsView::new(panel, cx)
     });
     cx.simulate_resize(size(px(1280.), px(800.)));
-    check_fill(&view, cx, "preview.thumbSize", 1, false);
+    check_choice(&view, cx, "preview.thumbSize", 1, false);
     let sizes = |cx: &mut VisualTestContext| {
         view.read_with(cx, |view, _| {
             (0..6)
@@ -124,7 +130,7 @@ fn six_size_choices_keep_their_hit_boxes_when_the_long_label_is_selected() {
     };
     let before = sizes(cx);
     cx.simulate_click(before[3].center(), Modifiers::none());
-    check_fill(&view, cx, "preview.thumbSize", 3, true);
+    check_choice(&view, cx, "preview.thumbSize", 3, true);
     assert_eq!(before, sizes(cx));
 }
 

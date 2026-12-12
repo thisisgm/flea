@@ -223,7 +223,6 @@ impl Rows<'_> {
                     .text_color(if current { ink.foreground } else { ink.muted })
                     .child(SharedString::from(name.clone()))
             };
-            let cell = cell.when(current, |cell| cell.bg(ink.selected));
             self.choice_button(cell, line, Press::Pick(stop), name, Some(current), cx)
         });
         div()

@@ -319,12 +319,12 @@ impl Element for StripElement {
             window,
         );
         if let Some(volume) = layout.volume {
-            self.volume_focus(placed, window);
+            let volume_ink = self.volume_ink(placed, window);
             paint_track(
                 span_bounds(volume, content),
                 f32::from(view.level) / 100.,
                 caption,
-                &ink,
+                &volume_ink,
                 window,
             );
         }

@@ -3,7 +3,7 @@ use super::{span_bounds, Placed, StripElement};
 use crate::accessibility::set_active_descendant;
 use gpui::{
     accesskit::{Action, Node},
-    outline, A11ySubtreeBuilder, App, BorderStyle, Role, Window,
+    A11ySubtreeBuilder, App, Role, Window,
 };
 use std::rc::Rc;
 
@@ -50,18 +50,11 @@ impl StripElement {
         set_active_descendant(builder.parent_node(), placed.slider, volume.focused);
     }
 
-    pub(super) fn volume_focus(&self, placed: &Placed, window: &mut Window) {
+    pub(super) fn volume_ink(&self, placed: &Placed, window: &mut Window) -> super::MediaInk {
         let cache = self.cache.borrow();
-        let (Some(volume), Some(span)) = (&cache.volume, placed.layout.volume) else {
-            return;
+        let Some(volume) = &cache.volume else {
+            return self.ink;
         };
-        if volume.focused {
-            window.paint_quad(outline(
-                span_bounds(span, placed.content),
-                self.ink.foreground,
-                BorderStyle::Solid,
-            ));
-        }
         if let Some(id) = placed.slider {
             for (action, step) in [
                 (Action::Increment, VOLUME_STEP),
@@ -70,6 +63,14 @@ impl StripElement {
                 let adjust = volume.adjust.clone();
                 window.on_a11y_action(id, action, move |_, _, cx| adjust(step, cx));
             }
+        }
+        if volume.focused {
+            super::MediaInk {
+                accent_frame: self.ink.foreground,
+                ..self.ink
+            }
+        } else {
+            self.ink
         }
     }
 }
