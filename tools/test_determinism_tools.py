@@ -2,12 +2,14 @@
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
 import unittest
 
 sys.dont_write_bytecode = True
+from tools import determinism
 from tools.determinism_lint_cases import AstGrepTests, GpuiLintTests
 from tools.gpui_lint.cargo import source_checks
 
@@ -46,6 +48,18 @@ class DeterminismTools(unittest.TestCase):
         for name in ("flea-ci-filter-check", "flea-dtneeded-check", "flea-pkgbuild-parity"):
             with self.subTest(tool=name):
                 self.assert_result(name, ROOT, 0)
+
+    def test_pkgbuilds_keep_omarchy_optional(self):
+        for recipe in ("PKGBUILD", PACKAGES):
+            path = ROOT / recipe
+            text = path.read_text(encoding="utf-8")
+            for array, expected in (("depends", 0), ("optdepends", 1)):
+                with self.subTest(recipe=recipe, array=array):
+                    # Sample input: optdepends=('omarchy: Omarchy desktop integration and bar shelf plugin')
+                    _, entries = determinism.package_array(path, text, array)
+                    # Sample input: omarchy>=1.0 or omarchy: Omarchy desktop integration and bar shelf plugin
+                    names = [re.split(r"[:<>=]", entry, maxsplit=1)[0] for entry in entries]
+                    self.assertEqual(names.count("omarchy"), expected)
 
     def test_hook_check_guard_covers_new_inputs(self):
         git_local_vars = subprocess.check_output(["git", "rev-parse", "--local-env-vars"], text=True).splitlines()

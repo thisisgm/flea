@@ -25,18 +25,22 @@ ARCH = platform.machine()
 
 class AppStreamMetainfo(unittest.TestCase):
     def test_component_matches_desktop_entry_and_package_version(self):
+        # Sample input: <component type="desktop-application"><id>com.thisisgm.flea</id></component>
         component = ElementTree.parse(METAINFO).getroot()
         self.assertEqual(component.tag, "component")
         self.assertEqual(component.get("type"), "desktop-application")
         self.assertEqual(component.findtext("id"), DESKTOP.stem)
 
         desktop = ConfigParser(interpolation=None)
+        desktop.optionxform = str
+        # Sample input: [Desktop Entry]\nExec=flea --gui %f
         desktop.read(DESKTOP, encoding="utf-8")
         entry = desktop["Desktop Entry"]
         self.assertEqual(component.findtext("name"), entry["Name"])
         self.assertEqual(component.findtext("summary"), entry["Comment"])
         self.assertEqual(component.findtext("launchable[@type='desktop-id']"), DESKTOP.name)
         self.assertEqual(component.findtext("provides/binary"), "flea")
+        # Sample input: Exec=flea --gui %f
         self.assertEqual(entry["Exec"].split()[0], "flea")
 
         fields = {
@@ -57,12 +61,14 @@ class AppStreamMetainfo(unittest.TestCase):
         self.assertIsNone(component.find(".//custom"))
 
         with (REPO / "Cargo.toml").open("rb") as cargo:
+            # Sample input: [package]\nversion = "0.4.4"
             version = tomllib.load(cargo)["package"]["version"]
         release = component.find("releases/release")
         self.assertIsNotNone(release)
         self.assertEqual(release.get("version"), version)
         for recipe in ("PKGBUILD", "packaging/flea-bin/PKGBUILD"):
             with self.subTest(recipe=recipe):
+                # Sample input: pkgver=0.4.4
                 self.assertRegex((REPO / recipe).read_text(), rf"(?m)^pkgver={re.escape(version)}$")
 
 
@@ -121,6 +127,7 @@ class BinTarball(unittest.TestCase):
 
     def assert_staged_metainfo(self, version):
         root = f"flea-{version}-linux-{ARCH}"
+        # Sample input: flea-v0.4.4-linux-x86_64.tar.gz contains flea-0.4.4-linux-x86_64/packaging/com.thisisgm.flea.metainfo.xml
         with tarfile.open(self.archive_path(version)) as archive:
             member = archive.getmember(f"{root}/packaging/{METAINFO.name}")
             self.assertTrue(member.isfile())
