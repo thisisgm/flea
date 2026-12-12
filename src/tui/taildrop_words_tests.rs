@@ -57,11 +57,13 @@ fn finished(code: i32) -> Child {
     child.wait().unwrap();
     child
 }
-#[test]
-fn quitting_reaps_the_stock_send_and_reports_its_exit_status() {
-    use crate::backend::testdir::TestDir;
+#[path = "taildrop_quit_tests.rs"]
+mod quit_tests;
 
-    let fixture = TestDir::new("taildrop-quit");
+const SHORT_QUIT_TIMEOUT: Duration = Duration::from_millis(25);
+const QUIT_TEST_LIMIT: Duration = Duration::from_secs(1);
+
+fn sender_model(program: &std::path::Path) -> crate::tui::model::Model {
     let peer = Peer {
         id: "alpha".into(),
         label: "Alpha".into(),
@@ -69,91 +71,124 @@ fn quitting_reaps_the_stock_send_and_reports_its_exit_status() {
     };
     let mut model = crate::tui::render::frame_tests::model();
     model.i18n = crate::i18n::test_catalogs::english();
-    let stock = fixture.script(
-        taildrop_send::STOCK,
-        r#"#!/bin/sh
-attempt=0
-while [ "$attempt" -lt 150 ]; do
-    [ ! -f "$1" ] || exit 7
-    /usr/bin/sleep 0.02
-    attempt=$((attempt + 1))
-done
-exit 8
-"#,
-    );
-    let gate = fixture.join("release");
     model
         .taildrop
-        .send_using(&peer, &["/work/file".into()], || {
-            let mut command = Command::new(stock);
-            command.arg(&gate);
-            Ok(command)
-        })
+        .send_using(&peer, &["/work/file".into()], || Ok(Command::new(program)))
         .unwrap();
-    let pid = model.taildrop.child.as_ref().unwrap().id();
-    // SAFETY: getpgid reads the process group of our live child.
-    assert_eq!(unsafe { libc::getpgid(pid as i32) }, pid as i32);
-    let (mut wire, reader) = crate::tui::wire::echo_wire();
-    let map = crate::tui::keymap::Map::parse("[[text]]\nchar = \"q\"\naction = \"quit\"");
-    let key = crate::tui::input::Key::character('q', "");
-    crate::tui::actions::key(&mut model, &key, &map, &mut wire).unwrap();
-    assert!(model.quit);
-    let result = std::thread::scope(|scope| {
-        let (send, receive) = std::sync::mpsc::channel();
-        let release = scope.spawn(move || {
-            let notice = receive.recv_timeout(Duration::from_secs(3));
-            // Release even after an incorrect or missing notice, so a failed test can finish.
-            std::fs::write(gate, b"go\n").unwrap();
-            assert_eq!(
-                notice.unwrap(),
-                "Waiting for Taildrop to finish sending to Alpha."
-            );
-        });
-        let mut report = QuitReport {
-            lines: Vec::new(),
-            ready: Some(send),
-        };
-        let code = finish_quit(
-            model,
-            &crate::tui::cwd::Options::default(),
-            true,
-            &mut report,
-        )
-        .unwrap();
-        release.join().unwrap();
-        assert_eq!(code, 0);
-        String::from_utf8(report.lines).unwrap()
-    });
-    assert_eq!(
-        result.lines().collect::<Vec<_>>(),
-        [
-            "Waiting for Taildrop to finish sending to Alpha.",
-            "Could not send to Alpha (exit status: 7)"
-        ]
+    model
+}
+
+fn quit_report(model: crate::tui::model::Model, timeout: Option<Duration>) -> String {
+    let options = crate::tui::cwd::Options::default();
+    let mut report = Vec::new();
+    let code = match timeout {
+        Some(timeout) => job::finish_quit_with_timeout(model, &options, true, &mut report, timeout),
+        None => finish_quit(model, &options, true, &mut report),
+    };
+    assert_eq!(code.unwrap(), 0);
+    String::from_utf8(report).unwrap()
+}
+
+fn child_proc(taildrop: &Taildrop) -> std::path::PathBuf {
+    std::path::Path::new("/proc").join(taildrop.child.as_ref().unwrap().id().to_string())
+}
+
+#[test]
+fn quit_reaps_a_refresh_after_a_finished_stock_send() {
+    const CHILD: &str = "FLEA_TEST_TAILDROP_REFRESH";
+    let Some(root) = std::env::var_os(CHILD).map(std::path::PathBuf::from) else {
+        let fixture = crate::backend::testdir::TestDir::new("taildrop-refresh-quit");
+        fixture.script(
+            taildrop_send::STOCK,
+            "#!/bin/sh\ncase \"$*\" in 'status --json') exec /usr/bin/sleep infinity;; esac\n",
+        );
+        let output = Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "tui::taildrop::tests::quit_reaps_a_refresh_after_a_finished_stock_send",
+            ])
+            .env(CHILD, fixture.path())
+            .env("PATH", fixture.path())
+            .output()
+            .unwrap();
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        assert!(
+            output.status.success() && stdout.contains("1 passed"),
+            "{stdout}"
+        );
+        return;
+    };
+    assert!(root.is_absolute() && root.join(".flea-test-sandbox").is_file());
+    let mut model = sender_model(&root.join(taildrop_send::STOCK));
+    assert!(model
+        .taildrop
+        .child
+        .as_mut()
+        .unwrap()
+        .wait()
+        .unwrap()
+        .success());
+    model.taildrop.poll();
+    assert!(model.taildrop.sent.as_ref().unwrap().is_ok());
+    assert!(!model.taildrop.stock_send);
+    model.taildrop.refresh();
+    let proc = child_proc(&model.taildrop);
+    assert!(proc.exists());
+    assert!(quit_report(model, None).is_empty());
+    assert!(!proc.exists(), "refresh child survived quit");
+}
+
+#[test]
+fn quit_times_out_and_reaps_a_hung_stock_sender() {
+    let fixture = crate::backend::testdir::TestDir::new("taildrop-hung-quit");
+    let stock = fixture.script(
+        taildrop_send::STOCK,
+        "#!/bin/sh\nexec /usr/bin/sleep infinity\n",
     );
-    assert!(!std::path::Path::new("/proc").join(pid.to_string()).exists());
-    crate::tui::wire::finish(wire, reader);
+    let model = sender_model(&stock);
+    let proc = child_proc(&model.taildrop);
+    let pid = model.taildrop.child.as_ref().unwrap().id();
+    let started = Instant::now();
+    let report = std::thread::scope(|scope| {
+        let (done, watchdog) = mpsc::channel();
+        scope.spawn(move || {
+            if watchdog.recv_timeout(QUIT_TEST_LIMIT) == Err(mpsc::RecvTimeoutError::Timeout) {
+                let _ = flea::procsignal::signal_group(pid as i32, flea::forkjail::SIGKILL);
+            }
+        });
+        let report = quit_report(model, Some(SHORT_QUIT_TIMEOUT));
+        done.send(()).unwrap();
+        report
+    });
+    assert!(started.elapsed() < QUIT_TEST_LIMIT);
+    assert!(!proc.exists(), "hung sender survived quit");
+    assert_eq!(
+        report,
+        "Taildrop is already busy\nCould not send to Alpha (operation timed out)\n"
+    );
 }
 
-struct QuitReport {
-    lines: Vec<u8>,
-    ready: Option<std::sync::mpsc::Sender<String>>,
-}
-
-impl io::Write for QuitReport {
-    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-        self.lines.extend_from_slice(bytes);
-        Ok(bytes.len())
+#[test]
+fn quit_leaves_a_non_stock_sender_running_without_reporting_it() {
+    let fixture = crate::backend::testdir::TestDir::new("taildrop-detached-quit");
+    let launcher = fixture.script(
+        taildrop_send::OMARCHY,
+        "#!/bin/sh\nexec /usr/bin/sleep infinity\n",
+    );
+    let model = sender_model(&launcher);
+    let proc = child_proc(&model.taildrop);
+    let pid = model.taildrop.child.as_ref().unwrap().id();
+    let started = Instant::now();
+    let report = quit_report(model, Some(SHORT_QUIT_TIMEOUT));
+    let elapsed = started.elapsed();
+    let still_running =
+        flea::procsignal::signal_process(pid as i32, flea::forkjail::SIGKILL).is_ok();
+    let deadline = Instant::now() + QUIT_TEST_LIMIT;
+    while proc.exists() && Instant::now() < deadline {
+        std::thread::sleep(SHORT_QUIT_TIMEOUT);
     }
-
-    fn flush(&mut self) -> io::Result<()> {
-        if let Some(ready) = self.ready.take() {
-            ready
-                .send(String::from_utf8_lossy(&self.lines).trim_end().to_owned())
-                .unwrap();
-        }
-        Ok(())
-    }
+    assert!(!proc.exists(), "fixture sender was not reaped");
+    assert!(still_running && elapsed < QUIT_TEST_LIMIT && report.is_empty());
 }
 
 #[test]

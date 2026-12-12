@@ -310,6 +310,7 @@ exit 0
         })
         .unwrap()
         .join("status");
+    // Sample input: "voluntary_ctxt_switches:\t6".
     let switches = || {
         std::fs::read_to_string(&status_path)
             .unwrap()

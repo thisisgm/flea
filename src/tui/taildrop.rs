@@ -132,6 +132,7 @@ impl Taildrop {
         if self.child.is_some() {
             return;
         }
+        self.stock_send = false;
         self.peers.clear();
         self.error.clear();
         self.problem = None;
@@ -181,6 +182,7 @@ impl Taildrop {
                 }
             };
             self.child = None;
+            self.stock_send = false;
             let outcome = send_outcome(std::mem::take(label), status);
             self.sending = None;
             self.sent(outcome);

@@ -11,6 +11,7 @@ use std::time::{Duration, Instant};
 const PROBE_TIMEOUT: Duration = Duration::from_secs(1);
 const MAX_PROBE_OUTPUT: usize = 64 * 1024;
 const XDG: &str = "xdg-terminal-exec";
+const GHOSTTY_DIRECTORY: &str = "--working-directory=";
 const GHOSTTY_SINGLE_INSTANCE: &str = "--gtk-single-instance=false";
 const TERMINALS: &[&str] = &[
     "ghostty",
@@ -129,7 +130,14 @@ impl Terminal {
             if ghostty || payload.is_empty() {
                 let mut argv = printed.to_vec();
                 if ghostty {
-                    argv.push(GHOSTTY_SINGLE_INSTANCE.into());
+                    let command = argv
+                        .iter()
+                        .position(|arg| arg == "-e")
+                        .unwrap_or(argv.len());
+                    if !payload.is_empty() {
+                        argv.truncate(command);
+                    }
+                    argv.insert(command, GHOSTTY_SINGLE_INSTANCE.into());
                     if !payload.is_empty() {
                         argv.push("-e".into());
                         argv.extend_from_slice(payload);
@@ -154,7 +162,7 @@ pub struct CommandBatch {
     terminal: Terminal,
     probes: HashMap<PathBuf, Option<Vec<OsString>>>,
     deadline: Instant,
-    ghostty: Option<PathBuf>,
+    ghostty: Option<Vec<OsString>>,
 }
 
 impl Default for CommandBatch {
@@ -183,15 +191,37 @@ impl CommandBatch {
         } else {
             None
         };
-        if let Some(argv) = printed {
-            self.ghostty = is_ghostty(&argv[0]).then(|| PathBuf::from(&argv[0]));
-        } else if let Some(program) = &self.ghostty {
-            // A previous probe identified Ghostty. Build fresh directory arguments for this launch.
-            return standard_launch(program.clone(), directory, payload);
-        }
+        let relocated;
+        let printed = if let Some(argv) = printed {
+            self.ghostty = is_ghostty(&argv[0]).then(|| argv.to_vec());
+            Some(argv)
+        } else if let Some(argv) = &self.ghostty {
+            relocated = ghostty_at(argv, directory);
+            Some(relocated.as_slice())
+        } else {
+            None
+        };
         self.terminal
             .launch(directory, payload, XdgExec::Separator, printed)
     }
+}
+
+fn ghostty_at(argv: &[OsString], directory: &Path) -> Vec<OsString> {
+    let mut argv = argv.to_vec();
+    let mut has_directory = false;
+    for arg in &mut argv[1..] {
+        if arg == "-e" {
+            break;
+        }
+        if arg.as_bytes().starts_with(GHOSTTY_DIRECTORY.as_bytes()) {
+            *arg = flag_with_path(GHOSTTY_DIRECTORY, directory);
+            has_directory = true;
+        }
+    }
+    if !has_directory {
+        argv.insert(1, flag_with_path(GHOSTTY_DIRECTORY, directory));
+    }
+    argv
 }
 
 fn is_ghostty(program: &OsStr) -> bool {
@@ -233,9 +263,8 @@ fn xdg_launch<'a>(
 
 fn working_directory_flag(name: &str) -> Option<&'static str> {
     match name {
-        "ghostty" | "foot" | "kgx" | "gnome-terminal" | "xfce4-terminal" => {
-            Some("--working-directory=")
-        }
+        "ghostty" => Some(GHOSTTY_DIRECTORY),
+        "foot" | "kgx" | "gnome-terminal" | "xfce4-terminal" => Some("--working-directory="),
         "alacritty" | "ptyxis" => Some("--working-directory"),
         "kitty" => Some("--directory"),
         "wezterm" => Some("--cwd"),

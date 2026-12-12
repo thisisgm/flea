@@ -60,6 +60,7 @@ if [ "$1" = '--print-cmd=\0' ]; then
     printf '%s\n' "$$" > "$root/probe.pid"
     if [ "$FLEA_TEST_TERMINAL_MODE" = oversize ]; then
         printf 'ghostty\000%065537d' 0
+        IFS= read -r reply < "$root/gate"
         exit 0
     fi
     IFS= read -r reply < "$root/gate"
