@@ -15,7 +15,7 @@ impl TrackElement {
         let theme = cx.try_global::<Theme>().copied().unwrap_or_default();
         let marks = producers::row_marks(palette.background, palette.foreground, window, cx);
         let plane = producers::color(producers::Producer::Listing, palette.background, window, cx);
-        let mut icons = crate::palette::RowIcons::new(plane);
+        let mut icons = crate::palette::RowIcons::new(plane, theme.surface);
         let paint = self.paint.borrow();
         paint.language_paint.borrow_mut().clear();
         let focus = &paint.drawn.as_ref().expect("prepainted track").focus;

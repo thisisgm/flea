@@ -108,7 +108,15 @@ fn quad_element(
         .debug_selector(move || name.into())
         .w(bounds.size.width)
         .h(bounds.size.height)
-        .bg(ink)
+        // Layout rounds the width separately. Snap both original glyph edges
+        // together so the wash and its underline end on the same device pixel.
+        .child(
+            gpui::canvas(
+                |_, _, _| {},
+                move |_, _, window, _| window.paint_quad(fill(bounds, ink)),
+            )
+            .size_full(),
+        )
         .into_any_element();
     let _ = element.prepaint_as_root(
         bounds.origin,

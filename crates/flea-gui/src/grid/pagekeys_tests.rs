@@ -116,7 +116,7 @@ fn grid_keeps_a_position_cue_until_every_tile_fits(cx: &mut TestAppContext) {
             shell.set_view(View::Grid, window, cx);
         })
         .unwrap();
-    let cx = VisualTestContext::from_window(handle.into(), cx);
+    let cx = &mut VisualTestContext::from_window(handle.into(), cx);
     let settled = |cx: &mut VisualTestContext| {
         frame(cx, handle);
         cx.executor()

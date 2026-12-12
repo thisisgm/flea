@@ -33,7 +33,7 @@ fn mark_ink(row: &Shown, view: &ListView, palette: Palette, states: &RowStates) 
         view,
         palette,
         states,
-        &mut RowIcons::new(palette.background),
+        &mut RowIcons::new(palette.background, palette.background),
         wash,
     )
     .ink

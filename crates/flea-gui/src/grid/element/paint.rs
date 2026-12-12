@@ -299,7 +299,10 @@ impl Element for GridElement {
         let ink = *ink;
         use crate::window::glass::producers;
         let listing = producers::color(producers::Producer::Listing, ink.background, window, cx);
-        let mut icons = crate::palette::RowIcons::new(listing);
+        let surface = cx
+            .try_global::<crate::palette::Theme>()
+            .map_or(listing, |theme| theme.surface);
+        let mut icons = crate::palette::RowIcons::new(listing, surface);
         let plane = self.focus.selection_fill().is_none().then_some(listing);
         let marks =
             crate::window::glass::producers::row_marks(ink.background, ink.foreground, window, cx);

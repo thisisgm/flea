@@ -30,8 +30,8 @@ impl ListElement {
         palette.selection = text.selection;
         let mark_palette = palette.mark_inks(window, cx);
         let plane = producers::color(producers::Producer::Listing, palette.background, window, cx);
-        let mut icons = crate::palette::RowIcons::new(plane);
         let theme = cx.try_global::<Theme>().copied().unwrap_or_default();
+        let mut icons = crate::palette::RowIcons::new(plane, theme.surface);
         let state = self.state.borrow();
         state.language_paint.borrow_mut().clear();
         let view = &state.view;

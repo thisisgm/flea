@@ -28,9 +28,18 @@ fn check_line(
     });
     cx.update(|window, cx| {
         let scale = window.scale_factor();
+        // The probe stores logical boxes, while the renderer reports device quads.
+        let physical = |mut bounds: Bounds<Pixels>| {
+            if window.layout_mirrored() {
+                bounds.origin.x = window.viewport_size().width - bounds.right();
+            }
+            bounds.scale(scale)
+        };
+        let row = physical(row);
+        let target = physical(cell);
         let ink = Ink::inherited(&window.text_style(), *cx.global::<Theme>());
         let mut lines = window.painted_quads().into_iter().filter(|quad| {
-            quad.bounds.is_contained_within(&row.scale(scale))
+            quad.bounds.is_contained_within(&row)
                 && quad.bounds.size.height.0 == 2. * scale
                 && quad.background.as_solid() == Some(ink.accent_frame)
         });
@@ -41,7 +50,6 @@ fn check_line(
         for edge in [b.origin.x.0, b.origin.y.0] {
             assert!((edge - edge.round()).abs() < 0.001);
         }
-        let target = cell.scale(scale);
         assert!((b.center().x.0 - target.center().x.0).abs() <= 0.51);
         assert!(b.top() > target.bottom());
         let surface = color(ink.surface);

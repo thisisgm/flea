@@ -8,7 +8,7 @@ fn icon_variants_follow_the_painted_layers_and_reuse_identical_rows() {
     let hover = Some(theme.foreground.opacity(list::HOVER));
     let drop = Some(theme.accent.opacity(list::CURSOR_WASH));
     for plane in [theme.background, theme.background.opacity(0.1)] {
-        let mut icons = RowIcons::new(plane);
+        let mut icons = RowIcons::new(plane, theme.surface);
         for (wash, overlay) in [(None, None), (hover, None), (hover, drop)] {
             for ink in [theme.muted_frame, theme.muted_frame.opacity(list::CUT_DIM)] {
                 let icon = icons.on(ink, wash, overlay);

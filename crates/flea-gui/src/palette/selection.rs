@@ -176,6 +176,7 @@ fn cut_ink(ink: Hsla, grounds: Grounds) -> Hsla {
 /// regardless of how many files are visible or which ones are cut.
 pub(crate) struct RowIcons {
     plane: Hsla,
+    surface: Hsla,
     variants: Vec<(IconKey, RowIcon)>,
 }
 
@@ -206,9 +207,10 @@ struct IconKey {
 }
 
 impl RowIcons {
-    pub fn new(plane: Hsla) -> Self {
+    pub fn new(plane: Hsla, surface: Hsla) -> Self {
         Self {
             plane,
+            surface,
             variants: Vec::new(),
         }
     }
@@ -234,6 +236,20 @@ impl RowIcons {
         let base = color(self.plane);
         let mut grounds =
             BACKDROP_LIMITS.map(|backdrop| composite(base.over(backdrop).quantized()));
+        // A cut icon on glass reads through either listing or surface glass.
+        // Bound its dimming by the darkest and lightest painted endpoints.
+        if ink.a < 1. && self.plane.a < 1. {
+            let surface = color(self.surface).alpha(base.a);
+            for backdrop in BACKDROP_LIMITS {
+                let ground = composite(surface.over(backdrop).quantized());
+                if ground.luminance() < grounds[0].luminance() {
+                    grounds[0] = ground;
+                }
+                if ground.luminance() > grounds[1].luminance() {
+                    grounds[1] = ground;
+                }
+            }
+        }
         if self.plane.a == 1.
             && wash.is_none()
             && overlay.is_none()
