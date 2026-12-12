@@ -169,7 +169,7 @@ impl Rows<'_> {
                             .when(steps, |chevron| {
                                 let label =
                                     format!("{} ({})", self.text(row), row.value.resolve(catalog));
-                                self.choice_button(chevron, line, Press::Step, label, None, cx)
+                                self.control_target(chevron, line, Press::Step, label, None, cx)
                             }),
                     )
                 },
@@ -177,8 +177,8 @@ impl Rows<'_> {
             .when(row.kind == Kind::Lock, |line| {
                 line.child(mark("lock", self.s().of(MARK_SLOT), ink.muted_frame))
             })
-            .when(row.kind == Kind::Check, |line| {
-                line.child(check(row_state(row), ink, self.corner(), self.s()))
+            .when_some(line.checkbox_state(), |line, state| {
+                line.child(check(state, ink, self.corner(), self.s()))
             })
     }
 
@@ -208,6 +208,11 @@ impl Rows<'_> {
                     .values
                     .get(stop)
                     .map_or("file", |value| view_mark(value));
+                let tone = if line.lifted {
+                    ink.focused_view_mark(glyph, current)
+                } else {
+                    tone
+                };
                 cell.child(mark(glyph, self.s().of(g::VIEW_MARK), tone))
             } else {
                 cell.h(self.px(CHIP_H))
@@ -223,7 +228,7 @@ impl Rows<'_> {
                     .text_color(if current { ink.foreground } else { ink.muted })
                     .child(SharedString::from(name.clone()))
             };
-            self.choice_button(cell, line, Press::Pick(stop), name, Some(current), cx)
+            self.control_target(cell, line, Press::Pick(stop), name, Some(current), cx)
         });
         div()
             .flex()
@@ -233,7 +238,7 @@ impl Rows<'_> {
             .children(cells)
     }
 
-    fn choice_button(
+    pub(in crate::g2::settings_pages) fn control_target(
         &self,
         control: gpui::Stateful<Div>,
         line: &Line<'_>,
@@ -247,7 +252,10 @@ impl Rows<'_> {
             .or(line.hit)
             .filter(|_| focusable(line.row) && !line.row.inert);
         let hit = line.hit;
-        let control = crate::accessibility::button(control, label, selected, index.is_some());
+        let control = match line.toggled() {
+            Some(value) => crate::accessibility::checkbox(control, label, value, index.is_some()),
+            None => crate::accessibility::button(control, label, selected, index.is_some()),
+        };
         let focused = line.lifted && selected != Some(false) && self.view.panel.query.is_none();
         control.when_some(index, |control, index| {
             let control = control.when(focused, |control| control.aria_active_descendant());
@@ -257,7 +265,7 @@ impl Rows<'_> {
                 if view.editor.retired || view.panel.searching() != hit.is_some() {
                     return;
                 }
-                // A saved action must still name this choice after a search or pane change.
+                // A saved action must still name this control after a search or pane change.
                 let row = if let Some(hit) = hit {
                     view.panel
                         .target_at(hit)
@@ -354,7 +362,7 @@ mod tests {
                 };
                 for (stop, option) in row.labels.iter().enumerate() {
                     let label = option.resolve(&view.panel.catalog);
-                    let cell = rows.choice_button(
+                    let cell = rows.control_target(
                         div().id(("settings-cell", stop)),
                         &line,
                         Press::Pick(stop),

@@ -171,11 +171,14 @@ fn row_cursor(row: &Row) -> gpui::CursorStyle {
     }
 }
 
+fn row_hoverable(line: &Line<'_>) -> bool {
+    !line.lifted
+        && (line.hit.is_some() || (line.index.is_some() && focusable(line.row) && !line.row.inert))
+}
+
 impl Line<'_> {
     pub(in crate::g2::settings_pages) fn hoverable(&self, cx: &gpui::App) -> bool {
-        !self.lifted
-            && (self.hit.is_some() || (self.index.is_some() && focusable(self.row)))
-            && crate::list::hover_wash::HoverWash::on(cx)
+        row_hoverable(self) && crate::list::hover_wash::HoverWash::on(cx)
     }
 }
 
@@ -188,18 +191,26 @@ impl Rows<'_> {
         cx: &mut Context<SettingsView>,
     ) -> Stateful<Div> {
         let row = line.row;
-        let clicks =
-            matches!(
-                row.kind,
-                Kind::Check | Kind::Action | Kind::Group | Kind::Favourite
-            ) || (row.kind == Kind::Choice && row.labels.is_empty() && row.values.is_empty());
+        let clicks = matches!(row.kind, Kind::Action | Kind::Group | Kind::Favourite)
+            || (row.kind == Kind::Choice && row.labels.is_empty() && row.values.is_empty());
         let hover = self.ink.hover;
         let base = base.when(line.hoverable(cx), |row| row.hover(move |s| s.bg(hover)));
+        if line.checkbox_state().is_some() {
+            return self.control_target(
+                base.cursor(row_cursor(row)),
+                line,
+                Press::Row,
+                self.text(row),
+                None,
+                cx,
+            );
+        }
         if let Some(hit) = line.hit {
+            let active = clicks && !row.inert;
             return base
                 .cursor(row_cursor(row))
                 .on_click(cx.listener(move |view, _, _, cx| {
-                    if clicks {
+                    if active {
                         view.panel.press_hit(hit, Press::Row);
                     } else {
                         view.panel.hit = hit;
@@ -208,7 +219,7 @@ impl Rows<'_> {
                     view.flush(cx);
                 }));
         }
-        let Some(index) = line.index.filter(|_| focusable(row)) else {
+        let Some(index) = line.index.filter(|_| focusable(row) && !row.inert) else {
             return base;
         };
         base.cursor(row_cursor(row)).when(clicks, |base| {
@@ -298,4 +309,18 @@ fn only_enabled_external_about_rows_take_the_hand() {
         row.available = false;
         assert_eq!(row_cursor(&row), Arrow);
     }
+}
+
+#[test]
+fn inert_about_update_rows_stay_quiet_on_section_pages() {
+    let mut row = Row::action(
+        "updateFlea",
+        "settings.about.update_flea",
+        "download",
+        flea::ui_logic_settings_pages::Text::data("Checking"),
+    );
+    assert!(row_hoverable(&Line::row(&row, 0, false)));
+    row.inert = true;
+    assert!(!row_hoverable(&Line::row(&row, 0, false)));
+    assert!(row_hoverable(&Line::result(&row, None, Some(0), false)));
 }

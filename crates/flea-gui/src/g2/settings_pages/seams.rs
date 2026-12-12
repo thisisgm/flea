@@ -48,6 +48,14 @@ impl Ink {
         })
     }
 
+    /// Tracked and joined headings inherit one ink across the match and the bare surface.
+    pub(super) fn matched_heading(self) -> Hsla {
+        use crate::palette::{color, on_ground};
+        let ground = color(self.wash14).over(color(self.surface)).quantized();
+        let base = on_ground(self.muted, color(self.surface).quantized(), 4.6);
+        on_ground(base, ground, 4.6)
+    }
+
     /// The keyboard wash is stronger than hover. Resolve controls on that
     /// surface once per panel draw, without changing the resting palette.
     pub(crate) fn focused_row(self) -> Self {
@@ -60,6 +68,27 @@ impl Ink {
             muted: lift(self.muted, 4.6),
             ..self
         }
+    }
+
+    /// GPUI samples the 16 px SVGs at twice their size. List lines straddle
+    /// pixels and Columns has partially covered corners. Resolve the visible
+    /// stroke first, then compensate for its coverage in the source ink.
+    pub(super) fn focused_view_mark(self, glyph: &str, current: bool) -> Hsla {
+        use crate::palette::{color, role};
+        use flea::theme::ensure_ratio;
+        let ground = color(self.wash18).over(color(self.surface)).quantized();
+        let coverage = match glyph {
+            "list" => 0.64,
+            "columns" => 0.90,
+            _ => 1.,
+        };
+        let stroke = if current {
+            ensure_ratio(ground.mix(color(self.foreground), coverage), ground, 6.5)
+        } else {
+            // Some light themes supply the full text ink as their frame.
+            ensure_ratio(ground.mix(color(self.muted_frame), 0.5), ground, 3.12)
+        };
+        role(ground.mix(stroke, 1. / coverage).quantized())
     }
 
     /// Fills the mixes from the base roles, as the boards' CSS mixes them.

@@ -55,7 +55,7 @@ impl PluginsPane {
             .child(SharedString::from(text.to_string()))
     }
 
-    pub(super) fn checkbox(&self, on: bool, index: usize, cx: &mut Context<Self>) -> Stateful<Div> {
+    pub(super) fn checkbox(&self, on: bool, index: usize) -> Stateful<Div> {
         let t = &self.tokens;
         let frame = div()
             .id(("st2-box", index))
@@ -66,12 +66,7 @@ impl PluginsPane {
             .justify_center()
             .border(self.px(m::BOX_BORDER))
             .rounded(px(self.radius / 2.))
-            .border_color(if on { t.fg } else { t.muted_frame })
-            .on_click(cx.listener(move |pane, _, _, cx| {
-                cx.stop_propagation();
-                pane.page.toggle(index, pane.wire.as_ref());
-                cx.notify();
-            }));
+            .border_color(if on { t.fg } else { t.muted_frame });
         if on {
             frame
                 .bg(t.fg)
@@ -147,14 +142,14 @@ impl PluginsPane {
             } else {
                 "plugins.switch.off"
             });
-            row = row.child(
+            row = super::toggle_target(row, label, on, true, cursor).child(
                 div()
                     .flex()
                     .items_center()
                     .gap(self.px(m::GAP))
                     .h(self.px(14.))
                     .child(tracked(&word, self.scale().line(m::TRACKING)))
-                    .child(self.checkbox(on, index, cx)),
+                    .child(self.checkbox(on, index)),
             );
         }
         if let Some(action) = action {

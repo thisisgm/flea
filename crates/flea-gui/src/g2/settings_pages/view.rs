@@ -347,7 +347,6 @@ impl Render for SettingsView {
                 view.flush(cx);
             }),
         )
-        .track_focus(&self.focus)
         .capture_key_down(cx.listener(Self::search_capture))
         .on_key_down(cx.listener(Self::key_down))
         .size_full()
@@ -369,8 +368,7 @@ impl Render for SettingsView {
             }),
         )
         .child(marks::card(
-            div()
-                .id("settings-card")
+            self.dialog()
                 .absolute()
                 .left(px(left))
                 .top(px(top))

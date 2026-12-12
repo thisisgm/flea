@@ -13,6 +13,7 @@ use gpui::{
     MouseDownEvent, SharedString, StyledText,
 };
 
+mod checkbox;
 mod controls;
 mod hint;
 mod ruler;
@@ -88,14 +89,6 @@ impl<'a> Line<'a> {
 
 pub use super::marks::check;
 
-fn row_state(row: &Row) -> Master {
-    if row.on {
-        Master::All
-    } else {
-        Master::None
-    }
-}
-
 pub struct Rows<'v> {
     pub view: &'v SettingsView,
     pub ink: &'v Ink,
@@ -103,7 +96,7 @@ pub struct Rows<'v> {
 }
 
 impl Rows<'_> {
-    fn text(&self, row: &Row) -> String {
+    pub(super) fn text(&self, row: &Row) -> String {
         row.label.resolve(&self.view.panel.catalog)
     }
 
@@ -219,7 +212,7 @@ impl Rows<'_> {
             .gap(self.px(GAP));
         if let Some(section) = &line.section {
             end = end.child(SharedString::from(section.clone()));
-        } else if row.master {
+        } else if let Some(state) = line.checkbox_state() {
             let spacing = self.view.heading_spacing();
             end = end
                 .child(washed(
@@ -229,7 +222,7 @@ impl Rows<'_> {
                     ink.wash14,
                     spacing,
                 ))
-                .child(check(row.state, ink, self.corner(), self.s()));
+                .child(check(state, ink, self.corner(), self.s()));
         } else if !row.action.is_empty() {
             end = end.child(
                 div()

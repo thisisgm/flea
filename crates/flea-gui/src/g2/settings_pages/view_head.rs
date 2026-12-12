@@ -15,6 +15,16 @@ use gpui::{
 };
 
 impl SettingsView {
+    // An active descendant needs a focused node in the accessibility tree.
+    // The card owns the keys, while the backdrop only dismisses the dialog.
+    pub(super) fn dialog(&self) -> gpui::Stateful<Div> {
+        div()
+            .id("settings-card")
+            .role(gpui::Role::Dialog)
+            .aria_label(self.panel.catalog.tr("settings.title"))
+            .track_focus(&self.focus)
+    }
+
     /// The head: the title's sliders mark in its own ink, the pane's name, esc and the close mark.
     pub(super) fn head(&self, ink: &Ink, cx: &mut Context<Self>) -> Div {
         let s = self.panel.scale;
@@ -92,6 +102,9 @@ impl SettingsView {
     ) -> Div {
         let (text, run) = heading_text(label, run, self.panel.catalog.language());
         washed(&text, run, lifted, ink.wash14, self.heading_spacing())
+            .when(run.is_some() && !lifted, |title| {
+                title.text_color(ink.matched_heading())
+            })
     }
 }
 

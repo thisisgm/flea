@@ -7,9 +7,13 @@ mod board_strings;
 mod board_tests;
 #[cfg(test)]
 mod card_height_tests;
+#[cfg(all(test, target_os = "linux"))]
+mod checkbox_tests;
 #[cfg(test)]
 mod choice_tests;
 pub mod claim;
+#[cfg(test)]
+mod contrast_tests;
 pub mod cover;
 mod draw;
 pub mod geometry;

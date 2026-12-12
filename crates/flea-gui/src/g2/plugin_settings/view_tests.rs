@@ -376,3 +376,13 @@ fn mounted_plugins_follow_settings_size_and_keep_long_labels_clear_of_targets(
         }
     }
 }
+
+#[cfg(target_os = "linux")]
+impl PluginsPane {
+    pub(in crate::g2) fn with_test_plugin(cx: &mut gpui::Context<Self>) -> Self {
+        let wire = Rc::new(Recorder::default());
+        let mut pane = Self::new(english(), wire, tokens(), 8., cx);
+        pane.receive(&listing(1, vec![checksums(true, None)]), cx);
+        pane
+    }
+}

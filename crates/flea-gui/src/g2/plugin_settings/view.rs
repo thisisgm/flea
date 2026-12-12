@@ -17,6 +17,11 @@ use std::sync::Arc;
 
 mod parts;
 
+fn toggle_target(row: AnyRow, label: &str, on: bool, enabled: bool, cursor: bool) -> AnyRow {
+    crate::accessibility::checkbox(row, label.to_owned(), on.into(), enabled)
+        .when(enabled && cursor, |row| row.aria_active_descendant())
+}
+
 pub struct PluginsPane {
     pub(super) editor: Editor,
     pub(super) input_focus: FocusHandle,
@@ -171,12 +176,19 @@ impl PluginsPane {
                 failure,
                 ..
             } => {
+                // The row opens the plugin. Only its switch toggles it.
+                let switch = toggle_target(self.checkbox(*on, index), name, *on, true, cursor)
+                    .on_click(cx.listener(move |pane, _, _, cx| {
+                        cx.stop_propagation();
+                        pane.page.toggle(index, pane.wire.as_ref());
+                        cx.notify();
+                    }));
                 let line = self
                     .line(index)
                     .child(self.slot(glyph, m::MARK, mark))
                     .child(self.label(name, t.fg))
                     .children(failure.as_deref().map(|word| row_value(word, t.error)))
-                    .child(self.checkbox(*on, index, cx))
+                    .child(switch)
                     .children(self.chevron());
                 self.interactive(line, index, cursor, true, cx)
             }
@@ -191,7 +203,8 @@ impl PluginsPane {
                     .line(index)
                     .child(self.slot(glyph, m::ROW_GLYPH, ""))
                     .child(self.label(label, t.fg))
-                    .child(self.checkbox(*on, index, cx));
+                    .child(self.checkbox(*on, index));
+                let line = toggle_target(line, label, *on, *available, cursor);
                 self.interactive(line, index, cursor, *available, cx)
                     .when(!available, |row| row.opacity(m::DISABLED))
             }
