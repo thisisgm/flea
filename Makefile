@@ -9,6 +9,8 @@ install:
 	install -Dm755 target/release/flea-gui "$(DESTDIR)/usr/bin/flea-gui"
 	install -Dm755 tools/flea-gio-auth "$(DESTDIR)/usr/lib/flea/flea-gio-auth"
 	install -Dm755 tools/flea-udisks "$(DESTDIR)/usr/lib/flea/flea-udisks"
+	install -Dm644 tools/flea_helper.py tools/flea_portal_request.py \
+	  tools/flea_udisks_properties.py tools/flea_udisks_volume.py -t "$(DESTDIR)/usr/lib/flea"
 # The portal backend, its registration and its D-Bus activation; xdg-desktop-portal reads portals/ out of every data dir.
 	install -Dm755 tools/flea-portal "$(DESTDIR)/usr/lib/flea/flea-portal"
 	install -Dm644 packaging/flea.portal -t "$(DESTDIR)/usr/share/xdg-desktop-portal/portals"

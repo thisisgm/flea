@@ -8,7 +8,6 @@ use flea::bytename::ExactText as _;
 use std::borrow::Cow;
 use std::collections::HashMap;
 use std::io::{Read, Write};
-use std::path::Path;
 use std::process::{ExitStatus, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::Sender;
@@ -17,6 +16,10 @@ use std::time::Duration;
 
 #[path = "csvrange.rs"]
 mod csvrange;
+
+#[path = "codeargv.rs"]
+mod codeargv;
+use codeargv::{colour_argv, json_argv};
 
 // Past this many bytes a file is too large to colour.
 const LARGE_BYTES: usize = 1_048_576;
@@ -27,7 +30,6 @@ const LONG_LINE: usize = 5000;
 const MAX_COUNT: usize = 400;
 // Only the path where the jail has not exited yet polls at all, so this is that case's step.
 const REAP_STEP: Duration = Duration::from_millis(1);
-const BAT_FLAGS: [&str; 7] = ["--no-config", "--no-custom-assets", "--theme=ansi", "--color=always", "--style=plain", "--paging=never", "--wrap=never"];
 
 pub struct Ask {
     token: usize,
@@ -192,22 +194,19 @@ impl Ticket {
 pub fn spawn(ask: Ask, tx: Sender<OpMsg>) {
     let ticket = begin(&format!("code:{}", ask.slot));
     std::thread::spawn(move || {
-        let bat = if sandbox::available() { bat_in(&std::env::var("PATH").unwrap_or_default()) } else { None };
+        let bat = if sandbox::available() {
+            bat_in(&std::env::var_os("PATH").unwrap_or_default())
+        } else {
+            None
+        };
         if let Some(line) = answer(&ask, bat.as_deref(), &ticket) {
             ticket.finish(line, &tx);
         }
     });
 }
 
-// The first bat on the path, only when the jail can see it: the jail binds /usr, so the file the link resolves to must lie under it.
-// Sample input: "/usr/local/bin:/usr/bin" with /usr/bin/bat gives Some("/usr/bin/bat"); a bat under /home, or a link from /usr into it, gives None.
-fn bat_in(path: &str) -> Option<String> {
-    bat_under(path, Path::new("/usr"))
-}
-
-fn bat_under(path: &str, root: &Path) -> Option<String> {
-    let found = path.split(':').filter(|d| !d.is_empty()).map(|d| flea::bytename::view(d).join("bat")).find(|p| p.is_file())?.canonicalize().ok()?;
-    found.starts_with(root.canonicalize().ok()?).then(|| found.exact_text().into_owned())
+fn bat_in(path: &std::ffi::OsStr) -> Option<String> {
+    sandbox::programs::bat(path).map(|program| program.exact_text().into_owned())
 }
 
 // None means a newer request took the slot while this one ran.
@@ -319,13 +318,9 @@ fn colour(ask: &Ask, data: &[u8], (bat, range): (&str, &str), formatted: bool, t
     if ticket.superseded() {
         return None;
     }
-    let inner = match &ask.source {
-        Source::File(_) if formatted => json_argv(bat, range),
-        Source::File(path) => text_argv(bat, path, "", range),
-        Source::Text { name, lang, .. } => text_argv(bat, name, lang, range),
-    };
-    let mut full = sandbox::wrap_readonly_extra(&inner, &[]);
-    sandbox::add_status(&mut full, inner.len());
+    let json = formatted.then(|| json_argv(bat, range)).flatten();
+    let (inner, formatted) = colour_argv(&ask.source, bat, range, json);
+    let full = codeargv::jail_argv(&inner);
     let spawned = jail::spawn_jailed(&full, |cmd| {
         cmd.env_clear().env("PATH", std::env::var_os("PATH").unwrap_or_default());
         cmd.env("LANG", std::env::var_os("LANG").unwrap_or_else(|| "C.UTF-8".into()));
@@ -365,32 +360,6 @@ fn colour(ask: &Ask, data: &[u8], (bat, range): (&str, &str), formatted: bool, t
         Ok(count) => count.parse().map_or(Colour::Failed, |total| Colour::Lines { total: Some(total), lines }),
         Err(_) => Colour::Failed,
     })
-}
-
-// bat panics when it finds no home directory, which a jail has no passwd entry to give it for a user the system looks up elsewhere.
-fn bat_cmd(bat: &str) -> Vec<String> {
-    ["env", "HOME=/tmp", bat].iter().chain(BAT_FLAGS.iter()).map(|arg| arg.to_string()).collect()
-}
-
-fn text_argv(bat: &str, name: &str, lang: &str, range: &str) -> Vec<String> {
-    let mut argv = bat_cmd(bat);
-    if !lang.is_empty() {
-        argv.push(format!("--language={lang}"));
-    } else if !name.is_empty() {
-        argv.push(format!("--file-name={name}"));
-    }
-    argv.push(format!("--line-range={range}"));
-    argv
-}
-
-// The stdin bytes go to the jail's own /tmp (a private tmpfs in every jail) so jq's exit status is not lost in a pipe; a file jq refuses is coloured as it is.
-fn json_argv(bat: &str, range: &str) -> Vec<String> {
-    let flags = BAT_FLAGS.join(" ");
-    let script = format!(
-        "export HOME=/tmp; cat > /tmp/i; if jq --indent 2 . /tmp/i > /tmp/j 2>/dev/null; then wc -l < /tmp/j; exec \"$2\" {flags} --language=json --line-range=\"$1\" /tmp/j; \
-         else echo x; exec \"$2\" {flags} --language=json --line-range=\"$1\" /tmp/i; fi"
-    );
-    ["sh", "-c", &script, "sh", range, bat].iter().map(|arg| arg.to_string()).collect()
 }
 
 // Sample output: {"t":"code","token":4,"slot":"look","state":"styled","first":1,"total":2,"lines":[[5,"fn",0," main"],[]]}

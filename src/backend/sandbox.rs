@@ -1,6 +1,9 @@
 use flea::bytename::ExactText as _;
 use std::path::Path;
 
+#[path = "sandbox_programs.rs"]
+pub(crate) mod programs;
+
 // bwrap costs a few ms over a bare exec here and systemd-run costs 23.8 ms; see AGENTS.md "Thumbnail sandbox".
 pub(crate) const BWRAP: &str = "bwrap";
 // bwrap has no rlimit option, so stock prlimit carries them; see AGENTS.md "Thumbnail sandbox".
@@ -38,6 +41,12 @@ pub(crate) const BWRAP_FLAGS: &[&str] = &[
     "--ro-bind",
     "/etc",
     "/etc",
+    "--ro-bind-try",
+    "/nix/store",
+    "/nix/store",
+    "--ro-bind-try",
+    "/run/current-system",
+    "/run/current-system",
     "--symlink",
     "usr/lib",
     "/lib",
@@ -331,3 +340,29 @@ mod memory_tests;
 #[cfg(test)]
 #[path = "sandbox_f3d_tests.rs"]
 mod f3d_tests;
+
+#[cfg(test)]
+#[test]
+fn every_backend_jail_has_the_optional_nix_system_binds() {
+    let inner = ["tool".into()];
+    let input = Path::new("/input");
+    let output = Path::new("/output");
+    for argv in [
+        wrap(&inner, input, output),
+        wrap_worker(&inner, input),
+        wrap_readonly(&inner, input),
+        wrap_compile(&inner, &[input], output),
+        wrap_stream(&inner, Some(input)),
+        wrap_html(&inner, input, output),
+    ] {
+        for path in ["/nix/store", "/run/current-system"] {
+            assert_eq!(
+                argv.windows(3)
+                    .filter(|args| *args == ["--ro-bind-try", path, path])
+                    .count(),
+                1,
+                "{argv:?}",
+            );
+        }
+    }
+}

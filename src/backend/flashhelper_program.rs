@@ -1,9 +1,6 @@
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
-// FLEA_UDISKS overrides the bundled and packaged helpers.
-const HELPER_PATH: &str = "/usr/lib/flea/flea-udisks";
-
 pub(crate) fn helper_path() -> PathBuf {
     let exe = std::env::current_exe().ok();
     let manual = std::env::var_os("FLEA_UDISKS");
@@ -11,7 +8,7 @@ pub(crate) fn helper_path() -> PathBuf {
 }
 
 fn helper_path_for(exe: Option<&Path>, manual: Option<&OsStr>) -> PathBuf {
-    flea::install_paths::helper_program_for(exe, manual, "flea-udisks", HELPER_PATH)
+    flea::install_paths::helper_program_for(exe, manual, "flea-udisks")
 }
 
 #[cfg(test)]
@@ -48,7 +45,10 @@ mod tests {
             std::time::Duration::from_secs(2)
         ));
         fs::remove_file(&bundled)?;
-        assert_eq!(resolve(None), Path::new(HELPER_PATH));
+        assert_eq!(
+            resolve(None),
+            flea::install_paths::helper_program_for(None, None, "flea-udisks")
+        );
         Ok(())
     }
 }

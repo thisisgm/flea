@@ -18,12 +18,15 @@ pub fn source() -> Option<PathBuf> {
     source_for(
         std::env::current_exe().ok().as_deref(),
         std::env::var("FLEA_SHELF").ok().as_deref(),
-        Path::new("/usr/share/flea/shelf"),
+        [
+            Path::new("/usr/share/flea"),
+            Path::new("/usr/local/share/flea"),
+        ],
     )
 }
 
-fn source_for(exe: Option<&Path>, manual: Option<&str>, packaged: &Path) -> Option<PathBuf> {
-    crate::paths::data_dir_for(exe, manual, packaged, "shelf", "manifest.json")
+fn source_for(exe: Option<&Path>, manual: Option<&str>, system: [&Path; 2]) -> Option<PathBuf> {
+    crate::paths::data_dir_for(exe, manual, system, "shelf", "manifest.json")
 }
 
 // Where Omarchy looks for a user's own plugins, one folder per id.
@@ -176,20 +179,32 @@ mod tests {
         fs::write(&exe, "")?;
         let bundled = root.join("prefix/share/flea/shelf");
         let manual = root.join("manual");
-        let packaged = root.join("system/shelf");
+        let packaged = root.join("system");
+        let local = root.join("local");
+        let adjacent = exe.parent().unwrap().join("shelf");
         let dev = root.join("shelf");
-        for dir in [&bundled, &manual, &packaged, &dev] {
+        for dir in [
+            &bundled,
+            &manual,
+            &adjacent,
+            &packaged.join("shelf"),
+            &local.join("shelf"),
+            &dev,
+        ] {
             fs::create_dir_all(dir)?;
             fs::write(dir.join("manifest.json"), "{}")?;
         }
-        let resolve = |value| source_for(Some(&exe), value, &packaged);
+        let resolve = |value| source_for(Some(&exe), value, [&packaged, &local]);
         assert_eq!(resolve(manual.to_str()).as_ref(), Some(&manual));
         assert_eq!(resolve(None).as_ref(), Some(&bundled));
         fs::remove_file(bundled.join("manifest.json"))?;
-        assert_eq!(resolve(None).as_ref(), Some(&packaged));
         fs::create_dir(bundled.join("manifest.json"))?;
-        assert_eq!(resolve(None).as_ref(), Some(&packaged));
-        fs::remove_file(packaged.join("manifest.json"))?;
+        assert_eq!(resolve(None).as_ref(), Some(&adjacent));
+        fs::remove_file(adjacent.join("manifest.json"))?;
+        assert_eq!(resolve(None), Some(packaged.join("shelf")));
+        fs::remove_file(packaged.join("shelf/manifest.json"))?;
+        assert_eq!(resolve(None), Some(local.join("shelf")));
+        fs::remove_file(local.join("shelf/manifest.json"))?;
         assert_eq!(resolve(None), Some(dev));
         Ok(())
     }

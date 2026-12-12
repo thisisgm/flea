@@ -125,7 +125,12 @@ fn only_a_thumbnailable_appimage_row_carries_the_a_flag() {
     let aliases = Aliases::from_str("");
     // The exe has a third-party thumbnailer and the same generic icon, which is the row Images mode must keep as a mark.
     let exe = "[Thumbnailer Entry]\nTryExec=/bin/sh\nExec=/bin/sh %i %o\nMimeType=application/x-ms-dos-executable;\n";
-    let thumbs = Thumbnailers::from_entries(&[("e.thumbnailer".to_string(), exe.to_string())], &aliases).with_appimage_route(&aliases, true);
+    let thumbs =
+        Thumbnailers::from_entries(&[("e.thumbnailer".to_string(), exe.to_string())], &aliases)
+            .with_appimage_route(
+                &aliases,
+                Some(crate::backend::thumbspec::AppImagePrograms::fixture()),
+            );
     let mime = Db::from_str("50:application/vnd.appimage:*.AppImage\n50:application/x-ms-dos-executable:*.exe\n50:image/jpeg:*.jpg\n");
     let icons = Names::from_str("application/vnd.appimage:application-x-executable\napplication/x-ms-dos-executable:application-x-executable\n");
     let mut kinds = Kinds::from_pairs(&[]);

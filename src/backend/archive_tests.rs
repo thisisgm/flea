@@ -252,3 +252,25 @@ fn a_raw_named_archive_is_read_by_its_shown_suffix() {
         "{argv:?}"
     );
 }
+
+#[test]
+fn the_selected_alias_is_shared_by_archive_commands() {
+    let dir = crate::backend::testdir::TestDir::new("archive-seven-alias");
+    let tool = dir.script("7zz", "#!/bin/sh\nexit 0\n");
+    let tool = tool.to_str().unwrap();
+    let formats = Formats::with_tools(false, Some(tool.into()));
+    let input = Path::new("/fixture/a.7z");
+    let dest = Path::new("/fixture");
+    let names = ["a.txt".into()];
+    let format = "7z";
+    let commands = [
+        formats.list_argv(input).unwrap().0,
+        formats.technical_list_argv(input).unwrap(),
+        formats.extract_argv(input, dest).unwrap(),
+        formats.compress_argv(format, input, dest, &names).unwrap(),
+        super::super::archivepass::extract_argv(&formats, input, dest).unwrap(),
+    ];
+    for command in commands {
+        assert_eq!(command[0], tool);
+    }
+}
