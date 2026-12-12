@@ -215,11 +215,11 @@ fn update_standalone_reaps_a_hung_launcher_after_oversized_output() {
 markers="${{0%/*}}/.."
 printf '%s\n' "$$" > "$markers/pid"
 trap '' PIPE
-printf '%s' '{}'
+printf '%s' '{}' || exit 1
 printf wrote > "$markers/wrote"
 trap 'printf term > "$markers/term"; exit 143' TERM
-sleep 4
-printf done > "$markers/finished"
+# Record completion before the parent shell can run a deferred TERM trap.
+/bin/sh -c 'sleep 4 && printf done > "$1/finished"' sh "$markers"
 "#,
             "x".repeat(SMOKE_OUTPUT_LIMIT as usize + 1)
         )
@@ -231,7 +231,7 @@ printf done > "$markers/finished"
     assert!(error.to_string().contains("expected version"), "{error}");
     assert!(
         root.join("wrote").exists(),
-        "launcher did not survive printf"
+        "launcher did not write oversized output"
     );
     assert!(
         root.join("term").exists(),
