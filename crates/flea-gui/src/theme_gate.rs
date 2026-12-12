@@ -1,6 +1,6 @@
 //! The GPUI theme gate reads the installed inventory, never a copied palette formula.
 #[path = "theme_gate/contrast.rs"]
-mod contrast;
+pub(crate) mod contrast;
 pub(crate) mod frame;
 mod isolation;
 mod live;

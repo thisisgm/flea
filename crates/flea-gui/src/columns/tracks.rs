@@ -61,6 +61,7 @@ pub(super) struct Shown<'a> {
 
 pub(super) struct Tracks {
     views: Rc<[TrackView]>,
+    expanded: bool,
     pub height: f32,
     /// Row density's row, which every peek track draws at.
     row: f32,
@@ -74,6 +75,7 @@ impl Tracks {
     pub fn new(height: f32) -> Self {
         Self {
             views: Rc::from([]),
+            expanded: false,
             height,
             row: ROW_HEIGHT,
             constructed: 0,
@@ -137,7 +139,8 @@ impl Tracks {
     ) {
         let here = lens.here;
         let mut views = Vec::with_capacity(layout.count);
-        for track in layout.tracks() {
+        self.expanded = shown.host.shown.has_row && !shown.host.third_shown(shown.settings);
+        for track in layout.placed_tracks(self.expanded) {
             let depth = track.slot.depth();
             let view = match track.slot {
                 Slot::Active => TrackView {
@@ -238,25 +241,16 @@ impl Tracks {
 
     /// A share or width change over the same slots moves each drawn track in place, its rows untouched.
     pub fn place(&mut self, layout: &Layout) {
-        let same = layout.tracks().count() == self.views.len()
-            && layout
-                .tracks()
-                .zip(self.views.iter())
-                .all(|(track, view)| track.slot == view.slot);
-        let moved = layout
-            .tracks()
-            .zip(self.views.iter())
-            .any(|(track, view)| track.x != view.x || track.width != view.width);
-        if same && moved {
-            self.views = layout
-                .tracks()
-                .zip(self.views.iter())
-                .map(|(track, view)| TrackView {
-                    x: track.x,
-                    width: track.width,
-                    ..view.clone()
-                })
-                .collect();
+        if layout.count != self.views.len() {
+            return;
+        }
+        for (at, track) in layout.placed_tracks(self.expanded).enumerate() {
+            let view = &self.views[at];
+            if track.x != view.x || track.width != view.width {
+                let view = &mut Rc::make_mut(&mut self.views)[at];
+                view.x = track.x;
+                view.width = track.width;
+            }
         }
     }
 

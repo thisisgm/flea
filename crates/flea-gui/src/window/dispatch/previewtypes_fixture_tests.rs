@@ -41,10 +41,11 @@ pub(super) fn open_with_preview<'a>(
     rem: Option<f32>,
     load_on: &str,
 ) -> (Entity<Shell>, &'a mut VisualTestContext) {
-    let document = flea::jsondoc::parse(
-        &format!(r#"{{"keys":"default","view":"columns","preview":{{"column":true,"loadOn":"{load_on}"}},"places":{{"rail":"shown","showHome":true,"showTrash":true}}}}"#),
-    )
-    .unwrap();
+    // Load the full settings shape. Otherwise the first preview toggle introduces
+    // default sort and hidden keys, forcing a folder reload the fixture never answers.
+    let document = flea::uistate::from_file(&format!(
+        r#"{{"keys":"default","view":"columns","preview":{{"column":true,"loadOn":"{load_on}"}},"places":{{"rail":"shown","showHome":true,"showTrash":true}}}}"#
+    ));
     let home = std::env::var("HOME").unwrap_or_else(|_| "/".into());
     let launch = Launch::resolve(
         Settings::from_json(document),

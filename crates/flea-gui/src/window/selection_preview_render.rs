@@ -142,15 +142,8 @@ impl Render for SelectionPreview {
         .absolute()
         .size_full();
         // PreviewColumn.qml: a tall kind fills the column down to the name, so the name and facts are never cut.
-        let mut media = div()
-            .relative()
-            .w_full()
-            .border_1()
-            .border_color(
-                crate::presentation::frames::Frames::from_palette(&roles, self.corner).ink,
-            )
-            .rounded(px(self.corner))
-            .overflow_hidden()
+        let mut media = self
+            .media_frame(&roles, window, cx)
             .child(frame_probe)
             .children(capture::column(frame, FRAME_BORDER, roles.muted_frame))
             .debug_selector(|| "column-preview-frame".into());

@@ -50,6 +50,37 @@ pub(crate) fn line_ink(roles: &crate::list::Palette) -> gpui::Hsla {
 }
 
 impl SelectionPreview {
+    /// Focus changes only the ink. Keep the document inset and wrap width fixed.
+    pub(crate) fn media_frame(
+        &self,
+        roles: &crate::list::Palette,
+        window: &gpui::Window,
+        cx: &gpui::App,
+    ) -> gpui::Div {
+        use crate::window::glass::producers::{color, Producer};
+        use gpui::prelude::*;
+
+        let frame = crate::presentation::frames::Frames::from_palette(roles, self.corner);
+        let media = gpui::div()
+            .relative()
+            .w_full()
+            .border_1()
+            .rounded(gpui::px(frame.radius))
+            .overflow_hidden();
+        if !self.focus.contains_focused(window, cx) {
+            return media.border_color(frame.ink);
+        }
+        let plane = color(Producer::Listing, roles.background, window, cx);
+        let (backing, accent) = crate::palette::Selection::stroke(
+            plane,
+            roles.background.opacity(0.),
+            roles.accent_frame,
+        );
+        media
+            .border_color(accent)
+            .when(backing.a > 0., |media| media.bg(backing))
+    }
+
     pub(crate) fn name_ink(
         &self,
         frame: &Frame,
