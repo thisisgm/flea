@@ -7,6 +7,8 @@ mod board_strings;
 mod board_tests;
 #[cfg(test)]
 mod card_height_tests;
+#[cfg(test)]
+mod choice_tests;
 pub mod claim;
 pub mod cover;
 mod draw;

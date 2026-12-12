@@ -2,6 +2,7 @@
 use super::g::{CHIP_GAP, CHIP_H};
 use super::*;
 use flea::ui_logic_settings_pages::{visible::marks, Text};
+use gpui::{canvas, fill, point, size, Bounds};
 
 impl Rows<'_> {
     /// The mark slot every control row keeps, open where the board gives the row no mark.
@@ -151,7 +152,7 @@ impl Rows<'_> {
             })
     }
 
-    /// Words in a set wear the chip, the chosen one in foreground; View's four marks stand bare, as on the board.
+    /// Words keep their frames and View's marks stand bare. Both underline the current choice.
     fn segment(
         &self,
         row: &Row,
@@ -174,25 +175,14 @@ impl Rows<'_> {
                 .probe
                 .attach(div(), format!("choice:{}:{stop}", row.id))
                 .id(("settings-cell", stop))
+                .relative()
                 .flex_none();
             let cell = if glyphs {
                 let glyph = row
                     .values
                     .get(stop)
                     .map_or("file", |value| view_mark(value));
-                cell.relative()
-                    .child(mark(glyph, self.s().of(g::VIEW_MARK), tone))
-                    .when(current, |cell| {
-                        cell.child(
-                            div()
-                                .absolute()
-                                .left_0()
-                                .bottom(px(-3.))
-                                .w_full()
-                                .h(px(2.))
-                                .bg(ink.accent_frame),
-                        )
-                    })
+                cell.child(mark(glyph, self.s().of(g::VIEW_MARK), tone))
             } else {
                 cell.h(self.px(CHIP_H))
                     .min_w(self.px(CHIP_H))
@@ -207,6 +197,32 @@ impl Rows<'_> {
                     .text_color(if current { ink.foreground } else { ink.muted })
                     .child(SharedString::from(label.resolve(catalog)))
             };
+            let cell = cell.when(current, |cell| {
+                // Keep one pixel clear of the frame without taking space from the label.
+                let border = if glyphs { 0. } else { g::BORDER };
+                let width = self.px(g::VIEW_MARK);
+                let accent = ink.accent_frame;
+                cell.child(
+                    canvas(
+                        |_, _, _| {},
+                        move |bounds, _, window, _| {
+                            let width = window.pixel_snap(width);
+                            let left = window.pixel_snap(bounds.center().x - width / 2.);
+                            let top = window.pixel_snap(bounds.top());
+                            let line = Bounds::new(
+                                point(left, top),
+                                size(width, window.pixel_snap(bounds.size.height)),
+                            );
+                            window.paint_quad(fill(line, accent));
+                        },
+                    )
+                    .absolute()
+                    .left_0()
+                    .bottom(px(-3. - border))
+                    .w_full()
+                    .h(px(2.)),
+                )
+            });
             (cell, stop, current)
         });
         let mut out = div()
