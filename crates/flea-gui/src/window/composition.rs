@@ -83,11 +83,7 @@ impl Geometry {
         let height = height.max(0.);
         let top = chrome + if tabs { header } else { 0. };
         let bottom = (height - chrome).max(top);
-        let places = settings
-            .data
-            .get("places")
-            .unwrap_or(&flea::jsondoc::Json::Null);
-        let mode = crate::rail::Mode::from_places(places);
+        let mode = settings.rail_mode();
         let rail = if mode == crate::rail::Mode::Docked {
             settings.rail_width.clamp(0., width)
         } else {

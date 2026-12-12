@@ -23,6 +23,10 @@ pub(super) fn run(
             shell.settings_update(true, window, cx);
             true
         }
+        Order::Action(event) if event.action == "sidebar" => {
+            shell.toggle_sidebar(window, cx);
+            true
+        }
         _ => false,
     }
 }

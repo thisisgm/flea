@@ -48,8 +48,25 @@ impl Shell {
 
     /// U11's accepted document updates both placement and content atomically.
     pub fn rail_state(&mut self, state: &Json, cx: &mut Context<Self>) {
+        let old_auto_hide = self
+            .launch
+            .settings
+            .data
+            .get("places")
+            .and_then(|p| p.get("autoHide"))
+            .and_then(Json::as_bool)
+            == Some(true);
+        let new_auto_hide = state
+            .get("places")
+            .and_then(|p| p.get("autoHide"))
+            .and_then(Json::as_bool)
+            == Some(true);
+        if old_auto_hide != new_auto_hide {
+            self.launch.settings.rail_pinned = false;
+        }
         self.launch.settings.data = state.clone();
         self.path_favourites(state, cx);
+        let mode = self.rail_mode();
         if let Some(join) = &self.rail {
             let places = state.get("places").unwrap_or(&Json::Null);
             join.host.update(cx, |host, cx| {
@@ -57,7 +74,7 @@ impl Shell {
                     geometry::width_stop(places.get("sidebarWidth").and_then(Json::as_f64)),
                     cx,
                 );
-                host.set_mode(Mode::from_places(places), cx);
+                host.set_mode(mode, cx);
             });
             join.devices
                 .update(cx, |source, cx| source.adopt_state(state, cx));

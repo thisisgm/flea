@@ -351,3 +351,6 @@ fn u08_fix1_relocated_cursor_is_revealed_and_missing_or_ambiguous_identity_clear
     rows(&shell, vec![row("A", "/a")], cx);
     assert_eq!(ipc(&shell, "railCursor", &[], cx).stdout.trim(), "-1");
 }
+
+#[path = "rail_sidebar_toggle_tests.rs"]
+mod sidebar_toggle;

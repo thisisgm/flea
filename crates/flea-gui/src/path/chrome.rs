@@ -18,8 +18,10 @@ mod button;
 
 /// The copy mark after the path is the last control, so every earlier index keeps its place.
 pub const COPY: usize = 10;
+/// The sidebar toggle sits at the leading edge of the toolbar, appended here so every earlier index keeps its place.
+pub const SIDEBAR: usize = 11;
 
-pub const GLYPHS: [&str; 11] = [
+pub const GLYPHS: [&str; 12] = [
     "arrow-left",
     "arrow-up",
     "search",
@@ -31,8 +33,9 @@ pub const GLYPHS: [&str; 11] = [
     "dual",
     "sliders",
     "copy",
+    "sidebar",
 ];
-pub const ACTIONS: [&str; 11] = [
+pub const ACTIONS: [&str; 12] = [
     "back",
     "up",
     "search",
@@ -44,9 +47,10 @@ pub const ACTIONS: [&str; 11] = [
     "viewDual",
     "settings",
     "copyAddress",
+    "sidebar",
 ];
 /// The order the keyboard walks the controls, as they stand left to right: the copy mark follows the path.
-pub const ORDER: [usize; 11] = [0, 1, COPY, 2, 3, 4, 5, 6, 7, 8, 9];
+pub const ORDER: [usize; 12] = [SIDEBAR, 0, 1, COPY, 2, 3, 4, 5, 6, 7, 8, 9];
 
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Control {
@@ -144,7 +148,7 @@ fn visual_geometry_toolbar_marks_keep_the_board_origin_at_14_and_20() {
 #[derive(Default)]
 pub struct Frame {
     pub bounds: Option<Bounds<Pixels>>,
-    pub controls: [Control; 11],
+    pub controls: [Control; 12],
     /// The open Settings card, whose marks underneath are left undrawn.
     pub cover: crate::g2::settings_pages::cover::Cover,
     /// The pointer is over the path's own slot, which is what shows the copy mark.
@@ -154,6 +158,8 @@ pub struct Frame {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Inputs {
     pub view: View,
+    /// The sidebar toggle only shows while Auto-hide is on: `Some(docked)`, else `None`.
+    pub sidebar: Option<bool>,
     pub back: bool,
     pub up: bool,
     pub filter: bool,
@@ -166,7 +172,7 @@ pub struct ChromeView {
     pub path: Entity<PathView>,
     pub inputs: Inputs,
     pub frame: Rc<RefCell<Frame>>,
-    pub focus: [FocusHandle; 11],
+    pub focus: [FocusHandle; 12],
 }
 
 impl EventEmitter<&'static str> for ChromeView {}
@@ -252,7 +258,7 @@ impl Render for ChromeView {
             ));
         }
         right = right
-            .child(divider(hair, sizes.mark, cover))
+            .child(divider(hair, sizes.mark, cover.clone()))
             .child(self.button(sizes, 9, true, palette.foreground, palette.foreground, cx));
         let frame = self.frame.clone();
         let pointer_frame = self.frame.clone();
@@ -271,9 +277,23 @@ impl Render for ChromeView {
                     .px(px(sizes.pad))
                     .child(
                         div()
+                            .h_full()
                             .flex()
+                            .items_center()
                             .gap(px(sizes.gap))
                             .flex_none()
+                            .when_some(self.inputs.sidebar, |leading, docked| {
+                                leading
+                                    .child(self.button(
+                                        sizes,
+                                        SIDEBAR,
+                                        true,
+                                        resting_ink(true, docked, &palette),
+                                        palette.foreground,
+                                        cx,
+                                    ))
+                                    .child(divider(hair, sizes.mark, cover))
+                            })
                             .child(self.button(
                                 sizes,
                                 0,

@@ -254,8 +254,9 @@ pub(super) fn rehearse(window: &Window, cx: &mut Context<crate::state::Shell>) {
             if REHEARSED.swap(true, Ordering::Relaxed) {
                 return None;
             }
+            // Image's arcs run path code the straight-edged marks never reach.
             let flock = carry::Flock {
-                marks: vec![Mark::FileText],
+                marks: vec![Mark::Image, Mark::FileText],
                 name: "a".into(),
             };
             let font = shell.active_typeface().font;
