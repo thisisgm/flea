@@ -1,9 +1,77 @@
 //! The wrap pieces of a Settings label its room keeps whole, matching GPUI line breaks so no piece splits inside itself.
 use super::{geometry::LABEL_LINES, view::SettingsView};
+use flea::ui_logic_settings_pages::{rows::Row, Text};
 use gpui::{px, Font, FontWeight, TextRun, Window};
 use unicode_segmentation::UnicodeSegmentation;
 
 impl SettingsView {
+    /// Count body lines with the same face and whole-pixel width used to paint them.
+    pub(super) fn body_lines(&self, text: &str, width: f32, window: &Window) -> usize {
+        let run = TextRun {
+            len: text.len(),
+            font: self.typeface.font.clone(),
+            color: Default::default(),
+            background_color: None,
+            underline: None,
+            strikethrough: None,
+        };
+        window
+            .text_system()
+            .shape_text(
+                text.to_owned().into(),
+                self.typeface.body,
+                &[run],
+                Some(px(width.floor().max(1.))),
+                None,
+            )
+            .map(|lines| {
+                lines
+                    .iter()
+                    .map(|line| line.wrap_boundaries().len() + 1)
+                    .sum()
+            })
+            .unwrap_or(1)
+    }
+
+    /// Keep each column name together. A line break replaces the list separator
+    /// between lines so even an expanded separator cannot turn into a fragment.
+    pub(super) fn summary(&self, row: &Row, width: f32, window: &Window) -> Vec<String> {
+        let Text::List(items) = &row.value else {
+            return Vec::new();
+        };
+        let catalog = &self.panel.catalog;
+        let fits = |text| self.shaped(text, self.typeface.body, window) <= width.floor();
+        if fits(row.value.resolve(catalog)) {
+            return Vec::new();
+        }
+        let separator = catalog.tr("settings.list.separator");
+        let mut lines: Vec<String> = Vec::new();
+        for item in items {
+            let name = item.resolve(catalog);
+            if let Some(last) = lines.last_mut() {
+                let joined = format!("{last}{separator}{name}");
+                if fits(joined.clone()) {
+                    *last = joined;
+                    continue;
+                }
+            }
+            lines.push(name);
+        }
+        lines
+    }
+
+    pub(super) fn summary_lines(&self, row: &Row, width: f32, window: &Window) -> usize {
+        if !matches!(row.value, Text::List(_)) {
+            return 1;
+        }
+        let room = self.room(row, false, width, window).value;
+        self.summary(row, room, window)
+            .iter()
+            .map(|line| self.body_lines(line, room, window))
+            .sum::<usize>()
+            .max(1)
+    }
+
     /// Values and captions yield enough room for the complete label within the existing two-line row.
     pub(super) fn label_width(&self, label: &str, window: &Window) -> f32 {
         let mut low = self.longest_word(label, window);

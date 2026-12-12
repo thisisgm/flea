@@ -1,5 +1,5 @@
 //! One Settings pane row per kind, as ui/SettingsRow.qml draws it at the settings boards' measures.
-use super::geometry::{self as g, Scale, CHIP_GAP, CHIP_H, GAP, KEY_COLUMNS, MARK_SLOT, PAD_X};
+use super::geometry::{self as g, Scale, GAP, KEY_COLUMNS, MARK_SLOT, PAD_X};
 use super::marks::{mark, washed};
 use super::panel::Press;
 use super::seams::Ink;
@@ -7,14 +7,15 @@ use super::view::SettingsView;
 use flea::ui_logic_settings_pages::{
     rows::{Kind, Master, Role, Row},
     search::Run,
-    visible::marks,
 };
 use gpui::{
     div, prelude::*, px, AnyElement, Context, Div, FontWeight, HighlightStyle, Hsla, MouseButton,
     MouseDownEvent, SharedString, StyledText,
 };
 
+mod controls;
 mod hint;
+mod ruler;
 pub(super) mod user_keys;
 
 /// The key column of the Settings > Keys board's preview.
@@ -35,6 +36,8 @@ pub struct Line<'a> {
     pub keys_w: f32,
     /// A control row's value and caption caps from shaped widths, so the drawn label keeps the room it was measured in.
     pub room: Option<g::Room>,
+    /// Whole column names packed into the trailing value when one line cannot hold them.
+    pub summary: Vec<String>,
     /// A wrapping hint's units as the pane places them, packed at the measured width.
     pub units: Vec<String>,
 }
@@ -51,6 +54,7 @@ impl<'a> Line<'a> {
             segment: false,
             keys_w: KEYS_W,
             room: None,
+            summary: Vec::new(),
             units: Vec::new(),
         }
     }
@@ -66,6 +70,7 @@ impl<'a> Line<'a> {
             segment: false,
             keys_w: KEYS_W,
             room: None,
+            summary: Vec::new(),
             units: Vec::new(),
         }
     }
@@ -262,59 +267,6 @@ impl Rows<'_> {
         }
     }
 
-    fn ruler(
-        &self,
-        base: gpui::Stateful<Div>,
-        line: &Line<'_>,
-        cx: &mut Context<SettingsView>,
-    ) -> gpui::Stateful<Div> {
-        let row = line.row;
-        let ink = self.ink;
-        let index = line.index.or(line.hit);
-        let hit = line.hit;
-        base.flex()
-            .gap(self.px(2.))
-            .pt(self.px(7.))
-            .pl(px(self.s().label_x()))
-            .pr(self.px(PAD_X))
-            .text_size(self.view.typeface.caption)
-            .children(row.stops.iter().enumerate().map(|(stop, size)| {
-                let marked = stop == row.index;
-                div()
-                    .id(("settings-stop", stop))
-                    .flex_1()
-                    .flex()
-                    .flex_col()
-                    .items_center()
-                    .opacity(if marked { 1. } else { 0.4 })
-                    .child(
-                        div()
-                            .h(self.px(18.))
-                            .line_height(self.px(18.))
-                            .text_color(if marked { ink.foreground } else { ink.muted })
-                            .child(SharedString::from(size.to_string())),
-                    )
-                    .child(
-                        div()
-                            .w(self.px(if marked { 3. } else { 2. }))
-                            .h(self.px(if marked { 5. } else { 3. }))
-                            .bg(if row.on && marked {
-                                ink.accent
-                            } else {
-                                ink.muted_frame
-                            }),
-                    )
-                    .when_some(index.filter(|_| row.on), |tick, index| {
-                        tick.cursor_pointer()
-                            .on_click(cx.listener(move |view, _, _, cx| {
-                                view.panel.press_shown(index, hit, Press::Pick(stop));
-                                view.flush(cx);
-                                cx.stop_propagation();
-                            }))
-                    })
-            }))
-    }
-
     fn hero(&self, base: gpui::Stateful<Div>, row: &Row) -> gpui::Stateful<Div> {
         let catalog = &self.view.panel.catalog;
         base.pt(self.px(14.))
@@ -336,31 +288,6 @@ impl Rows<'_> {
                     .text_size(self.view.typeface.caption)
                     .child(SharedString::from(row.value.resolve(catalog))),
             )
-    }
-
-    /// The mark slot every control row keeps, open where the board gives the row no mark.
-    fn slot(&self, row: &Row) -> Div {
-        let urgent = row.role == Role::Error;
-        let ink = if urgent {
-            self.ink.error
-        } else {
-            self.ink.muted_frame
-        };
-        let s = self.s();
-        let drawn = match (row.mark, row.glyph) {
-            ("", "") => None,
-            ("", glyph) => Some(mark(glyph, s.of(g::ROW_MARK), ink)),
-            ("flea", _) => Some(mark("flea", s.of(g::ROW_MARK), ink)),
-            (brand, _) => Some(mark(brand, s.of(g::BRAND_MARK), ink)),
-        };
-        div()
-            .w(self.px(MARK_SLOT))
-            .h(self.px(g::ROW_MARK))
-            .flex_none()
-            .flex()
-            .items_center()
-            .justify_center()
-            .children(drawn)
     }
 
     fn favourite(
@@ -465,184 +392,5 @@ impl Rows<'_> {
             Some(_) => self.view.probe.attach(wrap, format!("{row}:{part}")),
             None => wrap,
         }
-    }
-
-    /// A label and its control: value, caption, segment or chevron, lock, box, in SettingsRow.qml's order.
-    fn control(
-        &self,
-        base: gpui::Stateful<Div>,
-        line: &Line<'_>,
-        wrapped: bool,
-        cx: &mut Context<SettingsView>,
-    ) -> gpui::Stateful<Div> {
-        let row = line.row;
-        let ink = self.ink;
-        let catalog = &self.view.panel.catalog;
-        let urgent = row.role == Role::Error;
-        let label_ink = if urgent {
-            ink.error
-        } else if matches!(row.kind, Kind::Lock | Kind::Fact) {
-            ink.muted
-        } else {
-            ink.foreground
-        };
-        let segment = row.kind == Kind::Choice && line.segment && row.labels.len() > 1;
-        let steps = row.kind == Kind::Choice && !segment;
-        let width = self.view.panel.pane.0;
-        let shows_value = matches!(row.kind, Kind::Fact | Kind::Action)
-            || steps
-            || (row.kind == Kind::Check && !row.value.is_empty());
-        let value_ink = if row.role == Role::Accent {
-            ink.accent
-        } else if steps || row.role == Role::Live {
-            ink.foreground
-        } else {
-            ink.muted
-        };
-        let index = line.index.or(line.hit);
-        let hit = line.hit;
-        let room = line.room.unwrap_or(g::Room {
-            label: 0.,
-            value: width * g::VALUE_SHARE,
-            caption: (width * g::CAPTION_SHARE).round(),
-        });
-        let value = div()
-            .max_w(px(room.value))
-            .whitespace_nowrap()
-            .text_color(value_ink)
-            .map(|value| {
-                if row.elide_head {
-                    value.text_ellipsis_start()
-                } else {
-                    value.text_ellipsis()
-                }
-            })
-            .child(SharedString::from(row.value.resolve(catalog)));
-        base.flex()
-            .items_center()
-            .gap(self.px(GAP))
-            .px(self.px(PAD_X))
-            .child(self.slot(row))
-            .child(self.label(line, label_ink, wrapped))
-            .when(shows_value, |line| line.child(value))
-            .when(!row.caption.is_empty(), |line| {
-                line.child(
-                    div()
-                        .max_w(px(room.caption))
-                        .whitespace_nowrap()
-                        .text_ellipsis()
-                        .text_size(self.view.typeface.caption)
-                        .text_color(ink.muted)
-                        .child(SharedString::from(row.caption.resolve(catalog))),
-                )
-            })
-            .when(segment, |line| {
-                line.child(self.segment(row, index, hit, cx))
-            })
-            .when(steps || (row.kind == Kind::Action && !row.inert), |line| {
-                line.child(
-                    div()
-                        .id(("settings-chevron", index.unwrap_or(0)))
-                        .child(mark(
-                            crate::locale_geometry::trailing_chevron(
-                                crate::locale_geometry::Direction::from_locale(catalog.locale())
-                                    .is_rtl(),
-                            ),
-                            self.s().of(MARK_SLOT),
-                            ink.muted_frame,
-                        ))
-                        .when_some(index.filter(|_| steps), |chevron, index| {
-                            chevron.on_click(cx.listener(move |view, _, _, cx| {
-                                view.panel.press_shown(index, hit, Press::Step);
-                                view.flush(cx);
-                                cx.stop_propagation();
-                            }))
-                        }),
-                )
-            })
-            .when(row.kind == Kind::Lock, |line| {
-                line.child(mark("lock", self.s().of(MARK_SLOT), ink.muted_frame))
-            })
-            .when(row.kind == Kind::Check, |line| {
-                line.child(check(row_state(row), ink, self.corner(), self.s()))
-            })
-    }
-
-    /// Words in a set wear the chip, the chosen one in foreground; View's four marks stand bare, as on the board.
-    fn segment(
-        &self,
-        row: &Row,
-        index: Option<usize>,
-        hit: Option<usize>,
-        cx: &mut Context<SettingsView>,
-    ) -> Div {
-        let ink = self.ink;
-        let catalog = &self.view.panel.catalog;
-        let glyphs = marks(row);
-        let cells = row.labels.iter().enumerate().map(|(stop, label)| {
-            let current = *label == row.value;
-            let tone = if current {
-                ink.foreground
-            } else {
-                ink.muted_frame
-            };
-            let cell = self
-                .view
-                .probe
-                .attach(div(), format!("choice:{}:{stop}", row.id))
-                .id(("settings-cell", stop))
-                .flex_none();
-            let cell = if glyphs {
-                cell.child(mark(
-                    row.values
-                        .get(stop)
-                        .map_or("file", |value| view_mark(value)),
-                    self.s().of(g::VIEW_MARK),
-                    tone,
-                ))
-            } else {
-                cell.h(self.px(CHIP_H))
-                    .min_w(self.px(CHIP_H))
-                    .px(self.px(g::CHIP_PAD))
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .border_1()
-                    .rounded(px(self.corner()))
-                    .border_color(tone)
-                    .text_size(self.view.typeface.caption)
-                    .text_color(if current { ink.foreground } else { ink.muted })
-                    .child(SharedString::from(label.resolve(catalog)))
-            };
-            (cell, stop, current)
-        });
-        let mut out = div()
-            .flex()
-            .items_center()
-            .gap(self.px(if glyphs { g::VIEW_MARK_GAP } else { CHIP_GAP }))
-            .when(glyphs, |strip| strip.mr(self.px(GAP)).mt(self.px(-2.)));
-        for (cell, stop, current) in cells {
-            out = out.child(cell.when_some(index, |cell, index| {
-                cell.when(!current, |cell| cell.cursor_pointer())
-                    .on_click(cx.listener(move |view, _, _, cx| {
-                        if !current {
-                            view.panel.press_shown(index, hit, Press::Pick(stop));
-                            view.flush(cx);
-                        }
-                        cx.stop_propagation();
-                    }))
-            }));
-        }
-        out
-    }
-}
-
-/// The view a Last-used view value names, as its mark.
-fn view_mark(value: &str) -> &'static str {
-    match value {
-        "columns" => "columns",
-        "grid" => "grid",
-        "dual" => "dual",
-        _ => "list",
     }
 }

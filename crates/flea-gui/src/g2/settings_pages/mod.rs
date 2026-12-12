@@ -50,6 +50,7 @@ mod scroll_mounted_tests;
 #[cfg(test)]
 mod scroll_tests;
 pub mod seams;
+mod sections;
 #[cfg(test)]
 mod session_tests;
 pub mod sheet;

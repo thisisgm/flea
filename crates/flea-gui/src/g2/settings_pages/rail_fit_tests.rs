@@ -1,4 +1,4 @@
-//! A Settings rail label that is wider than its row is cut with an ellipsis inside the rail, never drawn past it.
+//! Localized Settings section labels stay inside their rows at every width.
 use super::{geometry::PAD_X, view::SettingsView};
 use flea::ui_logic_settings_pages::pages::SECTIONS;
 use std::path::PathBuf;
@@ -60,4 +60,31 @@ fn every_rail_label_stays_inside_its_row_in_every_language() {
             );
         }
     }
+}
+
+#[test]
+fn focused_preview_section_wraps_without_displacing_the_next_hit_target() {
+    let platform = gpui_platform::current_platform(true).text_system();
+    let mut app =
+        gpui::TestAppContext::build_with_text_system(gpui::TestDispatcher::new(0), None, platform);
+    let (view, cx) = app.add_window_view(|window, cx| {
+        let view = SettingsView::new(settings_in("uk"), cx);
+        window.focus(&view.focus, cx);
+        view
+    });
+    cx.simulate_resize(gpui::size(gpui::px(900.), gpui::px(730.)));
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+    let next = view.read_with(cx, |view, _| view.probe.bounds("rail:keys").unwrap());
+    cx.simulate_keystrokes("tab j j j");
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+    let label = cx.debug_bounds("settings-rail-label-preview").unwrap();
+    view.read_with(cx, |view, _| {
+        assert_eq!(view.panel.section, "preview");
+        assert_eq!(view.panel.side, super::Side::Rail);
+        let row = view.probe.bounds("rail:preview").unwrap();
+        assert!(label.size.height > gpui::px(view.panel.scale.rail_row));
+        assert!(label.origin.y >= row.origin.y && label.bottom() <= row.bottom());
+        assert_eq!(view.probe.bounds("rail:keys").unwrap(), next);
+        assert!(row.bottom() <= next.origin.y);
+    });
 }

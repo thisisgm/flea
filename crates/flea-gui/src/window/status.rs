@@ -291,19 +291,23 @@ impl Render for Footer {
                 .width;
             f32::from(width)
         };
-        let disk_width = measure(&self.filesystem).min(self.zone_width);
         // HIG locked-menu lets the full notice use the count zone's unpainted space.
         let count_width = measure(&self.counts).min(self.zone_width);
-        let room = (self.width - 28. - disk_width - (14. + count_width + 14.)).max(0.);
+        // Two outside insets and a gap on each side of the message.
+        let available = (self.width - 4. * 14. - count_width).max(0.);
+        let disk = measure(&self.filesystem);
+        let disk_zone = self.disk_zone(disk, available, cx);
+        let disk_width = disk.min(disk_zone);
+        let room = (available - disk_width).max(0.);
         let hair = theme.rule(ink.foreground, crate::list::HAIRLINE);
         let counts_text = counts::elided(&self.counts, self.zone_width, measure);
         self.counts_text = counts_text.layout().clone();
         // A block zone, not a flex row: only a text given its zone's width is cut with the ellipsis StatusBar.qml draws.
-        let text = |name, value: SharedString, child: gpui::AnyElement| {
+        let text = |name, width, value: SharedString, child: gpui::AnyElement| {
             let element = self.painted.watch(
                 div()
                     .relative()
-                    .w(px(self.zone_width))
+                    .w(px(width))
                     .h(px(height))
                     .line_height(px(height))
                     .overflow_hidden()
@@ -342,6 +346,7 @@ impl Render for Footer {
             .child(
                 text(
                     "counts",
+                    self.zone_width,
                     self.counts.clone(),
                     counts_text.into_any_element(),
                 )
@@ -351,6 +356,7 @@ impl Render for Footer {
             .child(
                 text(
                     "disk",
+                    disk_zone,
                     self.filesystem.clone(),
                     self.filesystem.clone().into_any_element(),
                 )

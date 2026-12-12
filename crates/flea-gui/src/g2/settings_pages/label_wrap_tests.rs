@@ -139,3 +139,48 @@ fn i50_fit_settings_wrap_51(cx: &mut gpui::TestAppContext) {
     }
     panic!("the today row never collides down to {NARROWEST}px");
 }
+
+#[gpui::test]
+fn focused_columns_summary_keeps_whole_names_and_the_following_row(cx: &mut gpui::TestAppContext) {
+    use super::{tests::panel, SettingsView};
+    let names = [
+        "[Name of file Name of file]",
+        "[File size File size]",
+        "[Last modified Last modified]",
+    ];
+    let (view, cx) = cx.add_window_view(|window, cx| {
+        let view = SettingsView::new(panel("{}"), cx);
+        window.focus(&view.focus, cx);
+        view
+    });
+    cx.simulate_resize(gpui::size(gpui::px(900.), gpui::px(730.)));
+    view.update(cx, |view, cx| {
+        let row = view
+            .panel
+            .rows
+            .iter_mut()
+            .find(|row| row.id == "columns")
+            .unwrap();
+        row.value = Text::List(names.iter().map(|&name| Text::data(name)).collect());
+        cx.notify();
+    });
+    cx.simulate_keystrokes("j j j");
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+    let summary = cx
+        .debug_bounds("settings-summary")
+        .expect("expanded column names");
+    cx.update(|window, cx| {
+        let view = view.read(cx);
+        let row = &view.panel.rows[view.panel.cursor];
+        assert_eq!(row.id, "columns");
+        let width = view.room(row, false, view.panel.pane.0, window).value;
+        assert_eq!(view.summary(row, width, window), names);
+        let bounds = view.probe.bounds("row:columns").unwrap();
+        let next = view.probe.bounds("row:addressBar").unwrap();
+        assert!(summary.size.height > gpui::px(view.panel.scale.row));
+        assert!(summary.origin.y >= bounds.origin.y && summary.bottom() <= bounds.bottom());
+        assert!(bounds.bottom() <= next.origin.y);
+    });
+    cx.simulate_keystrokes("enter");
+    view.read_with(cx, |view, _| assert_eq!(view.panel.section, "columns"));
+}

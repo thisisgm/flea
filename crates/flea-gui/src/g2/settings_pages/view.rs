@@ -1,8 +1,8 @@
 //! Draws the Settings card over its ground: the head, the rail with its search field, and the pane's rows or results.
 use super::draw::{Line, Rows};
-use super::geometry::{self as g, Scale, BORDER, FADE, PAD_X, RAIL_W};
+use super::geometry::{self as g, Scale, FADE};
 use super::input::{Editor, Host};
-use super::marks::{self, mark};
+use super::marks;
 use super::panel::{Panel, Press, Side};
 use super::seams::{Ink, Request};
 use crate::list::Typeface;
@@ -14,8 +14,8 @@ use flea::ui_logic_settings_pages::{
 };
 use gpui::{
     div, linear_color_stop, linear_gradient, prelude::*, px, Context, Div, EventEmitter,
-    FocusHandle, KeyDownEvent, MouseButton, MouseUpEvent, Render, ScrollWheelEvent, SharedString,
-    Stateful, Window,
+    FocusHandle, KeyDownEvent, MouseButton, MouseUpEvent, Render, ScrollWheelEvent, Stateful,
+    Window,
 };
 
 #[cfg(test)]
@@ -76,88 +76,6 @@ impl SettingsView {
             cx.emit(request);
         }
         cx.notify();
-    }
-
-    fn rail(&self, ink: &Ink, cx: &mut Context<Self>) -> Div {
-        let s = self.panel.scale;
-        let searching = self.panel.searching();
-        let mut rail = self
-            .probe
-            .attach(div(), "rail")
-            .w(px(s.of(RAIL_W)))
-            .h_full()
-            .flex_none()
-            .pt(px(s.of(g::RAIL_PAD_TOP)))
-            .border_r_1()
-            .border_color(ink.rule)
-            .flex()
-            .flex_col();
-        if self.panel.query.is_some() {
-            rail = rail.child(
-                div().px(px(s.of(PAD_X))).pb(px(s.of(g::GAP))).child(
-                    Self::field(cx.entity(), ink, self.panel.facts.corner, &self.typeface, s)
-                        .relative()
-                        .child(self.search_clear(cx)),
-                ),
-            );
-        }
-        rail.children(SECTIONS.iter().map(|section| {
-            // While a query stands no section is current; Columns is View's own page.
-            let current = !searching
-                && (section.id == self.panel.section
-                    || (self.panel.section == "columns" && section.id == "view"));
-            let keys = current && self.panel.side == Side::Rail;
-            let id = section.id;
-            self.probe
-                .attach(div(), format!("rail:{id}"))
-                .id(SharedString::from(format!("settings-rail-{id}")))
-                .relative()
-                .h(px(s.rail_row))
-                .flex()
-                .items_center()
-                .gap(px(s.of(g::GAP)))
-                .px(px(s.of(PAD_X)))
-                .cursor_pointer()
-                .when(keys, |row| {
-                    row.bg(ink.wash18)
-                        .child(div().absolute().inset_0().bg(ink.hover))
-                })
-                .when(current && !keys, |row| row.bg(ink.selected))
-                .when(keys, |row| {
-                    row.child(
-                        div()
-                            .absolute()
-                            .left(px(-BORDER))
-                            .top_0()
-                            .bottom_0()
-                            .w(px(2.))
-                            .bg(ink.accent_frame),
-                    )
-                })
-                .child(mark(
-                    section.glyph,
-                    s.of(g::RAIL_MARK),
-                    if current {
-                        ink.foreground
-                    } else {
-                        ink.muted_frame
-                    },
-                ))
-                .child(
-                    div()
-                        .debug_selector(move || format!("settings-rail-label-{id}"))
-                        .flex_1()
-                        .min_w_0()
-                        .overflow_hidden()
-                        .whitespace_nowrap()
-                        .text_ellipsis()
-                        .child(SharedString::from(self.panel.catalog.tr(section.label))),
-                )
-                .on_click(cx.listener(move |view, _, _, cx| {
-                    view.panel.choose(id);
-                    view.flush(cx);
-                }))
-        }))
     }
 
     /// The pane's lines: the section's rows, or while a query stands each result group's heading and hits.
@@ -242,7 +160,9 @@ impl SettingsView {
                     Kind::Fact | Kind::Lock | Kind::Check | Kind::Choice | Kind::Action
                 ) && !row.elide_right
                 {
-                    return self.label_lines(row, bold, width, window);
+                    return self
+                        .label_lines(row, bold, width, window)
+                        .max(self.summary_lines(row, width, window));
                 }
                 if row.kind != Kind::Hint || row.elide_right {
                     return 1;
@@ -289,7 +209,9 @@ impl SettingsView {
         let width = self.panel.pane.0;
         for line in &mut lines {
             line.segment = line.row.kind == Kind::Choice && self.fits(line.row, width, window);
-            line.room = Some(self.room(line.row, line.segment, width, window));
+            let room = self.room(line.row, line.segment, width, window);
+            line.summary = self.summary(line.row, room.value, window);
+            line.room = Some(room);
             super::draw::user_keys::measure(line, &self.typeface, &self.panel.catalog, window);
             if line.row.kind == Kind::Hint && !line.row.elide_right {
                 line.units = self.hint_units(line.row, width, window);
@@ -460,7 +382,7 @@ impl Render for SettingsView {
                         .flex()
                         .flex_1()
                         .min_h_0()
-                        .child(self.rail(&ink, cx))
+                        .child(self.rail(&ink, window, cx))
                         .child(self.pane(&ink, window, cx)),
                 ),
         ))
