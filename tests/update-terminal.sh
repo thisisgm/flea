@@ -93,6 +93,7 @@ refuse_stable_switch() {
   ) 2>"$D/stderr"; status=$?
   check "$label reaches authorization and propagates refusal" "2|1|1" \
     "$status|$(called pkexec)|$(grep -Fxc 'flea: pkexec/pacman could not install flea (exit status: 126)' "$D/stderr")"
+  # Sample input: flea: backed up settings to /state/flea/ui.json.1765400000000000000.pre-downgrade.bak
   reported_backup=$(sed -n 's/^flea: backed up settings to //p' "$D/stderr")
   check "$label reports a complete backup of current settings" "0" "$(cmp -s "$stable_ui" "$reported_backup"; printf '%s' "$?")"
 }

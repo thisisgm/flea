@@ -208,13 +208,19 @@ fn update_workdir_sweep_leaves_unmarked_dirs_links_and_other_files_alone() {
         std::env::consts::ARCH
     ));
     fs::write(&unrelated, b"foreign").unwrap();
+    let target = cache.join("link-target");
+    private_dir(&target);
+    fs::write(target.join(MARKER), LOCK_PROTOCOL).unwrap();
+    let linked_package = target.join(nightly_asset());
+    fs::write(&linked_package, b"linked package").unwrap();
     let link = cache.join(".flea-update-99-1700000000000000000-2");
-    symlink(&foreign, &link).unwrap();
+    symlink(&target, &link).unwrap();
 
     drop(WorkDir::download(&cache).unwrap());
 
     assert_eq!(fs::read(package).unwrap(), b"foreign package");
     assert!(link.is_symlink());
+    assert_eq!(fs::read(linked_package).unwrap(), b"linked package");
     assert!(foreign.join(MARKER).is_file());
     assert_eq!(fs::read(&unrelated).unwrap(), b"foreign");
 }

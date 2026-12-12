@@ -125,11 +125,12 @@ fn is_backup_temp(name: &str) -> bool {
 }
 
 fn matches_backup(path: &Path, contents: &[u8]) -> io::Result<bool> {
+    const COMPARE_CHUNK_BYTES: usize = 8192;
     let (mut file, metadata) = regfile::open_if_regular_with_meta(path, O_NOFOLLOW)?;
     if metadata.len() != contents.len() as u64 {
         return Ok(false);
     }
-    let mut buffer = [0; 8192];
+    let mut buffer = [0; COMPARE_CHUNK_BYTES];
     for expected in contents.chunks(buffer.len()) {
         let actual = &mut buffer[..expected.len()];
         file.read_exact(actual)?;

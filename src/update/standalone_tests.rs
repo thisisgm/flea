@@ -105,11 +105,13 @@ fn update_standalone_retry_reclaims_interrupted_downloads_and_unpacking() {
     let asset = format!("flea-v0.4.4-linux-{ARCH}.tar.gz");
     let nightly = format!("flea-v0.4.4-nightly.20261210.42-linux-{ARCH}.tar.gz");
     let unpacked = format!("flea-0.4.4-linux-{ARCH}/flea");
+    let nightly_unpacked = format!("flea-0.4.4-nightly.20261210.42-linux-{ARCH}/flea");
+    let stages = [(&asset, &unpacked), (&nightly, &nightly_unpacked)];
     let mut abandoned = Vec::new();
-    for (id, partial_asset) in [&asset, &nightly].into_iter().enumerate() {
+    for (id, (partial_asset, partial_bundle)) in stages.into_iter().enumerate() {
         abandoned.extend([
             interrupted(&cache, id, partial_asset),
-            interrupted(install_root, id, &unpacked),
+            interrupted(install_root, id, partial_bundle),
         ]);
     }
     let active_download = WorkDir::new(&cache).unwrap();
