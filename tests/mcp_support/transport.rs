@@ -1,6 +1,6 @@
 use super::{
     client::{self, expect_id, tool_result, Client},
-    mock::{MockWindow, Runtime, LATE_DISCONNECT},
+    mock::{MockWindow, Runtime, DELAY_SNAPSHOT_ROW_LIMIT, LATE_DISCONNECT},
     parse, pid, text,
 };
 use flea::ipc::agent_wire as rpc;
@@ -104,6 +104,68 @@ fn late_wait_disconnect_fails_with_context_without_replaying() {
 }
 
 #[test]
+fn stdin_eof_delivers_action_reply_after_initialize() {
+    let runtime = Runtime::new();
+    let mut client = Client::uninitialized(&runtime, &[]);
+    let initialize = client.request("initialize", client::INITIALIZE_PARAMS);
+    let action = client.send_tool("flea_act", r#"{"action":"pane.open"}"#);
+    client.close_stdin();
+
+    let reply = client.reply();
+    expect_id(&reply, initialize);
+    assert!(reply.get("result").is_some());
+    let reply = client.reply();
+    expect_id(&reply, action);
+    let (failed, payload) = tool_result(&reply);
+    assert!(failed);
+    assert_eq!(payload.get("code"), Some(&text("TIER_DISABLED")));
+    client.finish();
+}
+
+#[test]
+fn stdin_eof_delivers_complete_ping_and_snapshot_batch() {
+    let runtime = Runtime::new();
+    let _window = MockWindow::start(&runtime.0);
+    let mut client = Client::start(&runtime, &[]);
+    client.send(concat!(
+        r#"[{"jsonrpc":"2.0","id":10,"method":"ping"},"#,
+        r#"{"jsonrpc":"2.0","id":11,"method":"tools/call","params":{"name":"flea_snapshot"}}]"#,
+    ));
+    client.close_stdin();
+
+    let reply = client.reply();
+    let [ping, snapshot] = reply.as_array().unwrap() else {
+        panic!("Expected both batch replies: {reply:?}");
+    };
+    expect_id(ping, 10);
+    assert!(ping.get("result").is_some());
+    expect_id(snapshot, 11);
+    let (failed, payload) = tool_result(snapshot);
+    assert!(!failed, "{payload:?}");
+    assert_eq!(payload.get("revision"), Some(&pid(17)));
+    client.finish();
+}
+
+#[test]
+fn stdin_eof_preserves_active_snapshot_socket() {
+    let runtime = Runtime::new();
+    let window = MockWindow::start(&runtime.0);
+    let mut client = Client::start(&runtime, &["--pid", &window.pid().to_string()]);
+    client.payload("flea_wait", r#"{"revision_gt":16}"#);
+    let args = format!(r#"{{"row_limit":{DELAY_SNAPSHOT_ROW_LIMIT}}}"#);
+    let id = client.send_tool("flea_snapshot", &args);
+    window.expect_snapshot();
+    client.close_stdin();
+
+    let reply = client.reply();
+    expect_id(&reply, id);
+    let (failed, payload) = tool_result(&reply);
+    assert!(!failed, "{payload:?}");
+    assert_eq!(payload.get("revision"), Some(&pid(17)));
+    client.finish();
+}
+
+#[test]
 fn stdin_eof_disconnects_active_wait_and_discards_queued_waits() {
     let runtime = Runtime::new();
     let window = MockWindow::start(&runtime.0);
@@ -133,11 +195,43 @@ fn stdin_eof_disconnects_active_wait_and_discards_queued_waits() {
 
     let mut observer = Client::start(&runtime, &flags);
     let status = observer.payload("flea_capabilities", "{}");
+    assert_eq!(status.get("connection"), Some(&pid(1)));
     assert_eq!(
         status.get("wait_connections"),
         Some(&Json::Arr(vec![pid(0)]))
     );
     observer.finish();
+}
+
+#[test]
+fn stdin_eof_completes_mixed_batch_with_a_cancelled_wait() {
+    let runtime = Runtime::new();
+    let window = MockWindow::start(&runtime.0);
+    let mut client = Client::start(&runtime, &["--pid", &window.pid().to_string()]);
+    client.send(concat!(
+        r#"[{"jsonrpc":"2.0","id":10,"method":"ping"},"#,
+        r#"{"jsonrpc":"2.0","id":11,"method":"tools/call","params":{"name":"flea_wait","arguments":{"path_eq":"await_disconnect"}}},"#,
+        r#"{"jsonrpc":"2.0","id":12,"method":"tools/call","params":{"name":"flea_capabilities"}}]"#,
+    ));
+    window.expect_wait();
+    client.close_stdin();
+
+    let reply = client.reply();
+    let [ping, wait, capabilities] = reply.as_array().unwrap() else {
+        panic!("Expected all batch replies: {reply:?}");
+    };
+    expect_id(ping, 10);
+    assert!(ping.get("result").is_some());
+    expect_id(wait, 11);
+    let (failed, payload) = tool_result(wait);
+    assert!(failed);
+    assert_eq!(payload.get("code"), Some(&text("IPC_ERROR")));
+    expect_id(capabilities, 12);
+    let (failed, payload) = tool_result(capabilities);
+    assert!(!failed, "{payload:?}");
+    assert_eq!(payload.get("connection"), Some(&pid(1)));
+    client.finish();
+    window.expect_wait_disconnect();
 }
 
 #[test]

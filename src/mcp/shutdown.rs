@@ -1,7 +1,7 @@
 use std::io;
 use std::net::Shutdown as SocketShutdown;
 use std::os::unix::net::UnixStream;
-use std::sync::{Arc, Mutex, Weak};
+use std::sync::{Arc, Mutex, MutexGuard};
 
 #[derive(Default)]
 pub(super) struct Shutdown(Mutex<State>);
@@ -10,32 +10,56 @@ pub(super) struct Shutdown(Mutex<State>);
 enum State {
     #[default]
     Idle,
-    Watching(Weak<UnixStream>),
+    Waiting(Arc<UnixStream>),
     Stopped,
 }
 
+#[derive(Debug)]
+pub(super) struct WaitCancelled;
+
+impl std::fmt::Display for WaitCancelled {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("Wait cancelled because MCP stdin closed")
+    }
+}
+
+impl std::error::Error for WaitCancelled {}
+
 impl Shutdown {
-    pub(super) fn watch(&self, socket: &Arc<UnixStream>) -> io::Result<()> {
-        let mut state = self.0.lock().unwrap();
-        if matches!(*state, State::Stopped) {
-            return Err(io::ErrorKind::Interrupted.into());
+    pub(super) fn wait<T>(
+        &self,
+        socket: Arc<UnixStream>,
+        exchange: impl FnOnce() -> io::Result<T>,
+    ) -> io::Result<T> {
+        {
+            let mut state = self.state();
+            if matches!(*state, State::Stopped) {
+                return Err(io::Error::other(WaitCancelled));
+            }
+            *state = State::Waiting(socket);
         }
-        // The worker owns each connection and can drop it immediately on an IPC error.
-        *state = State::Watching(Arc::downgrade(socket));
-        Ok(())
+        let result = exchange();
+        let mut state = self.state();
+        if matches!(*state, State::Stopped) {
+            return result.map_err(|_| io::Error::other(WaitCancelled));
+        }
+        *state = State::Idle;
+        result
     }
 
     pub(super) fn is_stopped(&self) -> bool {
-        matches!(*self.0.lock().unwrap(), State::Stopped)
+        matches!(*self.state(), State::Stopped)
     }
 
     pub(super) fn stop(&self) {
-        let previous = std::mem::replace(&mut *self.0.lock().unwrap(), State::Stopped);
-        let State::Watching(socket) = previous else {
-            return;
-        };
-        if let Some(socket) = socket.upgrade() {
+        let mut state = self.state();
+        if let State::Waiting(socket) = &*state {
             let _ = socket.shutdown(SocketShutdown::Both);
         }
+        *state = State::Stopped;
+    }
+
+    fn state(&self) -> MutexGuard<'_, State> {
+        self.0.lock().unwrap()
     }
 }

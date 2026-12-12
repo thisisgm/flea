@@ -20,12 +20,14 @@ const WAIT_STARTED: &str = "MOCK_WAIT_STARTED";
 const WAIT_DISCONNECTED: &str = "MOCK_WAIT_DISCONNECTED";
 const WAIT_PARTIAL_REPLY: &str = "MOCK_WAIT_PARTIAL_REPLY";
 const IDLE_DISCONNECTED: &str = "MOCK_IDLE_DISCONNECTED";
+const SNAPSHOT_STARTED: &str = "MOCK_SNAPSHOT_STARTED";
 const START_TIMEOUT: Duration = Duration::from_secs(5);
 const MOCK_READ_TIMEOUT: Duration = Duration::from_secs(5);
 const REVISION: u64 = 17;
 const DELAYED_REPLY: Duration = Duration::from_millis(5_250);
 const PARTIAL_REPLY_CHUNK_DELAY: Duration = Duration::from_millis(2_500);
 pub(super) const LATE_DISCONNECT: Duration = Duration::from_millis(850);
+pub(super) const DELAY_SNAPSHOT_ROW_LIMIT: u64 = 7;
 
 #[derive(Clone, Copy)]
 pub(crate) enum MockMode {
@@ -162,6 +164,10 @@ impl MockWindow {
         self.expect_event(IDLE_DISCONNECTED);
     }
 
+    pub(crate) fn expect_snapshot(&self) {
+        self.expect_event(SNAPSHOT_STARTED);
+    }
+
     fn expect_event(&self, expected: &str) {
         assert_eq!(
             self.events.recv_timeout(START_TIMEOUT).expect(expected),
@@ -179,6 +185,7 @@ fn read_events(stdout: impl io::Read, send: mpsc::Sender<&'static str>) {
             WAIT_DISCONNECTED,
             WAIT_PARTIAL_REPLY,
             IDLE_DISCONNECTED,
+            SNAPSHOT_STARTED,
         ]
         .into_iter()
         .find(|event| line.split_ascii_whitespace().last() == Some(event))
@@ -296,6 +303,10 @@ fn serve(
                 ),
             ])),
             "agent.snapshot" => {
+                if params.get("row_limit") == Some(&number(DELAY_SNAPSHOT_ROW_LIMIT)) {
+                    emit_event(SNAPSHOT_STARTED);
+                    thread::sleep(Duration::from_millis(500));
+                }
                 saw_snapshot = true;
                 Ok(object([("revision", number(REVISION)), ("params", params)]))
             }

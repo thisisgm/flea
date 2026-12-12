@@ -1,5 +1,5 @@
-use super::shutdown::Shutdown;
-use super::{bridge::Bridge, catalog, object, string, Options, ToolResult};
+use super::shutdown::{Shutdown, WaitCancelled};
+use super::{bridge::Bridge, catalog, object, string, tool_error, Options, ToolResult};
 use crate::ipc::agent_wire::{self as rpc, Error, Fault, Id, Request};
 use crate::jsondoc::{self, Json};
 use std::ffi::{c_int, c_short};
@@ -91,13 +91,13 @@ pub(super) fn serve(
             let _worker_lifetime = worker_lifetime;
             let mut bridge = Bridge::new(options, shutdown);
             for Job { call, target } in receive {
-                if shutdown.is_stopped() {
-                    break;
-                }
-                let result = tool_result(bridge.call(call.tool, call.arguments));
-                if shutdown.is_stopped() {
-                    break;
-                }
+                let result = match bridge.call(call.tool, call.arguments) {
+                    Some(result) => result,
+                    None if matches!(target, Target::Single) => continue,
+                    // Resolve the batch slot so its other replies can be written.
+                    None => Err(tool_error("IPC_ERROR", WaitCancelled.to_string())),
+                };
+                let result = tool_result(result);
                 target.write(rpc::encode_response(call.id, Ok(result)), output)?;
             }
             Ok(())

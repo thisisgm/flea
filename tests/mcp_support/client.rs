@@ -146,8 +146,12 @@ impl Client {
             .collect()
     }
 
-    pub(crate) fn finish(mut self) {
+    pub(crate) fn close_stdin(&mut self) {
         self.input.take();
+    }
+
+    pub(crate) fn finish(mut self) {
+        self.close_stdin();
         assert_eq!(self.line(), "");
         let status = self.child.wait().unwrap();
         let stderr = io::read_to_string(self.child.stderr.take().unwrap()).unwrap();

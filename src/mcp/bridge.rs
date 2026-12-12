@@ -1,7 +1,7 @@
 mod socket;
 
 use super::catalog::{Route, Tool};
-use super::shutdown::Shutdown;
+use super::shutdown::{Shutdown, WaitCancelled};
 use super::{number, object, string, tool_error, unsigned, Options, ToolResult};
 use crate::ipc::{agent_wire as rpc, endpoint};
 use crate::jsondoc::{self, Json};
@@ -32,6 +32,17 @@ struct Window {
     role: Option<String>,
 }
 
+enum CallError {
+    Tool(Json),
+    Cancelled,
+}
+
+impl From<Json> for CallError {
+    fn from(error: Json) -> Self {
+        Self::Tool(error)
+    }
+}
+
 impl<'a> Bridge<'a> {
     pub(super) fn new(options: Options, shutdown: &'a Shutdown) -> Self {
         Self {
@@ -41,14 +52,25 @@ impl<'a> Bridge<'a> {
         }
     }
 
-    pub(super) fn call(&mut self, tool: &Tool, arguments: Option<Json>) -> ToolResult {
+    pub(super) fn call(&mut self, tool: &Tool, arguments: Option<Json>) -> Option<ToolResult> {
+        if tool.route == Route::Wait && self.shutdown.is_stopped() {
+            return None;
+        }
+        match self.dispatch(tool, arguments) {
+            Ok(value) => Some(Ok(value)),
+            Err(CallError::Tool(error)) => Some(Err(error)),
+            Err(CallError::Cancelled) => None,
+        }
+    }
+
+    fn dispatch(&mut self, tool: &Tool, arguments: Option<Json>) -> Result<Json, CallError> {
         if tool.route == Route::Act {
             let message = if self.options.read_only {
                 "Actions are disabled by --read-only"
             } else {
                 "Tier 1 and Tier 2 actions are not enabled in this release"
             };
-            return Err(tool_error("TIER_DISABLED", message));
+            return Err(tool_error("TIER_DISABLED", message).into());
         }
 
         let mut fields = tool.validate(arguments)?;
@@ -59,7 +81,7 @@ impl<'a> Bridge<'a> {
             .map(|pid| pid as u32);
         let route = tool.route;
         let method = match route {
-            Route::Windows => return self.list_windows(),
+            Route::Windows => return self.list_windows().map_err(Into::into),
             Route::Capabilities => "agent.capabilities",
             Route::Snapshot if fields.iter().any(|(key, _)| key == "since_revision") => {
                 "agent.diff"
@@ -72,10 +94,10 @@ impl<'a> Bridge<'a> {
         let endpoints = self.endpoints()?;
         let pid = match explicit.or(self.options.pid) {
             Some(pid) => pid,
-            None => match windows(&endpoints, self.shutdown).as_slice() {
-                [] => return Err(no_window(None)),
+            None => match windows(&endpoints).as_slice() {
+                [] => return Err(no_window(None).into()),
                 [window] => window.pid,
-                many => return Err(ambiguous(many)),
+                many => return Err(ambiguous(many).into()),
             },
         };
         let path = endpoints
@@ -91,13 +113,14 @@ impl<'a> Bridge<'a> {
             return Err(tool_error(
                 "INVALID_ARGUMENTS",
                 "Arguments exceed the window IPC request limit",
-            ));
+            )
+            .into());
         }
         self.exchange(pid, path, method, &line, wait_deadline)
     }
 
     fn list_windows(&mut self) -> ToolResult {
-        let windows = windows(&self.endpoints()?, self.shutdown)
+        let windows = windows(&self.endpoints()?)
             .into_iter()
             .map(Window::json)
             .collect();
@@ -133,20 +156,24 @@ impl<'a> Bridge<'a> {
         method: &str,
         line: &str,
         wait_deadline: Option<Instant>,
-    ) -> ToolResult {
-        let failure = |error| ipc_error(method, pid, error);
+    ) -> Result<Json, CallError> {
+        let wait = wait_deadline.map(|deadline| (deadline, self.shutdown));
+        let failure = |error: io::Error| {
+            if error
+                .get_ref()
+                .is_some_and(|cause| cause.is::<WaitCancelled>())
+            {
+                CallError::Cancelled
+            } else {
+                ipc_error(method, pid, error).into()
+            }
+        };
         // Keeping the agent connection alive keeps its snapshot revision history available.
         if let Some(mut agent) = self.agents.remove(&pid) {
-            match agent.exchange(
-                line,
-                WRITE_TIMEOUT,
-                REPLY_TIMEOUT,
-                wait_deadline,
-                self.shutdown,
-            ) {
+            match agent.exchange(line, WRITE_TIMEOUT, REPLY_TIMEOUT, wait) {
                 Ok(result) => {
                     self.agents.insert(pid, agent);
-                    return result;
+                    return result.map_err(Into::into);
                 }
                 // The window may have received the wait once any request bytes were sent.
                 Err(error)
@@ -154,29 +181,25 @@ impl<'a> Bridge<'a> {
                         && (wait_deadline.is_none() || !agent.wrote_request()) => {}
                 Err(error) => return Err(failure(error)),
             }
-        }
-        if self.shutdown.is_stopped() {
-            return Err(failure(io::ErrorKind::Interrupted.into()));
+            if wait.is_some() && self.shutdown.is_stopped() {
+                return Err(CallError::Cancelled);
+            }
         }
         let connect_timeout = wait_deadline.map_or(CONNECT_TIMEOUT, |deadline| {
             CONNECT_TIMEOUT.min(deadline.saturating_duration_since(Instant::now()))
         });
         let mut agent =
             Agent::open(pid, path, connect_timeout).map_err(|error| match error.kind() {
-                io::ErrorKind::NotFound | io::ErrorKind::ConnectionRefused => no_window(Some(pid)),
+                io::ErrorKind::NotFound | io::ErrorKind::ConnectionRefused => {
+                    no_window(Some(pid)).into()
+                }
                 _ => failure(error),
             })?;
         let result = agent
-            .exchange(
-                line,
-                WRITE_TIMEOUT,
-                REPLY_TIMEOUT,
-                wait_deadline,
-                self.shutdown,
-            )
+            .exchange(line, WRITE_TIMEOUT, REPLY_TIMEOUT, wait)
             .map_err(failure)?;
         self.agents.insert(pid, agent);
-        result
+        result.map_err(Into::into)
     }
 }
 
@@ -190,17 +213,16 @@ fn disconnected(error: &io::Error) -> bool {
     )
 }
 
-fn windows(endpoints: &[(u32, PathBuf)], shutdown: &Shutdown) -> Vec<Window> {
+fn windows(endpoints: &[(u32, PathBuf)]) -> Vec<Window> {
     let line = request_line("agent.capabilities", object([]));
     endpoints
         .iter()
-        .take_while(|_| !shutdown.is_stopped())
         .filter_map(|(pid, path)| {
             let mut agent = Agent::open(*pid, path, PROBE_TIMEOUT).ok()?;
-            let role = match agent
-                .exchange(&line, PROBE_TIMEOUT, PROBE_TIMEOUT, None, shutdown)
-                .ok()?
-            {
+            let result = agent
+                .exchange(&line, PROBE_TIMEOUT, PROBE_TIMEOUT, None)
+                .ok()?;
+            let role = match result {
                 Ok(result)
                     if result.get("protocol").and_then(Json::as_str) == Some("flea-agent") =>
                 {

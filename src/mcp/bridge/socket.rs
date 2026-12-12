@@ -37,13 +37,29 @@ impl Agent {
         line: &str,
         write_timeout: Duration,
         read_timeout: Duration,
+        wait: Option<(Instant, &Shutdown)>,
+    ) -> io::Result<ToolResult> {
+        self.0.get_mut().wrote_request = false;
+        match wait {
+            Some((deadline, shutdown)) => {
+                let socket = Arc::clone(&self.0.get_ref().socket);
+                shutdown.wait(socket, || {
+                    self.request(line, write_timeout, read_timeout, Some(deadline))
+                })
+            }
+            None => self.request(line, write_timeout, read_timeout, None),
+        }
+    }
+
+    fn request(
+        &mut self,
+        line: &str,
+        write_timeout: Duration,
+        read_timeout: Duration,
         overall_deadline: Option<Instant>,
-        shutdown: &Shutdown,
     ) -> io::Result<ToolResult> {
         let write_deadline = Instant::now() + write_timeout;
         let socket = self.0.get_mut();
-        socket.wrote_request = false;
-        shutdown.watch(&socket.socket)?;
         socket.deadline =
             overall_deadline.map_or(write_deadline, |deadline| deadline.min(write_deadline));
         wire::write_line(socket, line)?;
