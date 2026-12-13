@@ -27,6 +27,7 @@ impl Shell {
         host.restarts
             .retain(|&at| now.duration_since(at) < RESTART_WINDOW);
         if host.restarts.len() >= RESTART_LIMIT {
+            // Catalogs use the plural forms for exactly 10 seconds.
             let error = Failure {
                 key: "window.backend_restart_limit",
                 detail: RESTART_WINDOW.as_secs().to_string(),
@@ -49,7 +50,7 @@ impl Shell {
         host.nav.gate.paths_pending = false;
         host.outline_request = None;
         host.watch_task = None;
-        host.garbled_request = None;
+        host.garbled_wait = None;
         host.pane.greatest_listing = 0;
         let opened = if retry {
             host.nav.open_without_history(

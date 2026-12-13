@@ -2445,7 +2445,7 @@
   "window.backend_read": "Fon jarayoni javobini oʻqib boʻlmadi: %1",
   "window.backend_reader": "Fon jarayoni javoblarini oʻqish ishga tushmadi: %1",
   "window.backend_report": "%1",
-  "window.backend_restart_limit": "Fon jarayoni juda ko‘p marta qayta ishga tushdi. %1 soniya kuting va qayta urinib ko‘ring.",
+  "window.backend_restart_limit": "Fon jarayoni juda koʻp marta qayta ishga tushdi. %1 soniya kuting va qayta urinib koʻring.",
   "window.backend_start": "Fon jarayoni ishga tushmadi: %1",
   "window.backend_stopped": "Fon jarayoni soʻrovlarni qabul qilishni toʻxtatdi",
   "window.backend_timeout": "Fon jarayoni 30 soniya ichida yopilmadi",

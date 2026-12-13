@@ -110479,13 +110479,13 @@
       "call_sites": [
         {
           "excerpt": "key: \"window.backend_restart_limit\",",
-          "line": 31,
+          "line": 32,
           "path": "crates/flea-gui/src/window/backend_recovery.rs",
           "surface": "gui",
           "usage": "key-declaration"
         }
       ],
-      "context": "window.backend_restart_limit: crates/flea-gui/src/window/backend_recovery.rs:31",
+      "context": "window.backend_restart_limit: crates/flea-gui/src/window/backend_recovery.rs:32",
       "coverage": "occurrence-needs-owner-verification",
       "english": "The backend restarted too many times. Wait %1 seconds and retry.",
       "kind": "text",

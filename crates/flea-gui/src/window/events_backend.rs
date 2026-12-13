@@ -18,13 +18,7 @@ impl Shell {
             BackendEvent::Garbled(error) => {
                 let diagnostic = self.locale.catalog.tr_args(error.key, &[&error.detail]);
                 let _ = writeln!(std::io::stderr().lock(), "flea-gui: {diagnostic}");
-                if let Some(host) = self.panes[side]
-                    .as_mut()
-                    .filter(|host| host.pane.busy() && !host.pane.swap.has_ready())
-                {
-                    host.garbled_request = Some(host.pane.list_requests as u64);
-                    self.arm_listing_wait(side, window, cx);
-                }
+                self.arm_garbled_wait(side, window, cx);
                 if self.trash.as_ref().is_some_and(|host| {
                     host.backend_side == side && host.pane.read(cx).view().opened
                 }) {
@@ -42,6 +36,59 @@ impl Shell {
             }
             event => Some(event),
         }
+    }
+
+    fn arm_garbled_wait(&mut self, side: usize, window: &Window, cx: &mut Context<Self>) {
+        let Some(host) = &mut self.panes[side] else {
+            return;
+        };
+        let request = host.pane.list_requests;
+        if !host.pane.busy()
+            || host.pane.swap.has_ready()
+            || host.stopped
+            || host.error.is_some()
+            || host
+                .garbled_wait
+                .as_ref()
+                .is_some_and(|(id, _)| *id == request)
+        {
+            return;
+        }
+        let timer = cx
+            .background_executor()
+            .timer(std::time::Duration::from_millis(
+                super::super::startup::LISTING_WAIT_MS,
+            ));
+        host.garbled_wait = Some((
+            request,
+            cx.spawn_in(window, async move |this, cx| {
+                timer.await;
+                let _ = this.update_in(cx, |shell, window, cx| {
+                    let Some(host) = &mut shell.panes[side] else {
+                        return;
+                    };
+                    host.garbled_wait = None;
+                    if host.pane.list_requests == request
+                        && host.pane.busy()
+                        && !host.pane.swap.has_ready()
+                        && !host.stopped
+                        && host.error.is_none()
+                    {
+                        shell.receive(
+                            side,
+                            BackendEvent::Refused {
+                                operation: "parse-swap".into(),
+                                path: String::new(),
+                                message: String::new(),
+                                mode: 0,
+                            },
+                            window,
+                            cx,
+                        );
+                    }
+                });
+            }),
+        ));
     }
 
     pub(in crate::window) fn backend_failed(
@@ -69,7 +116,7 @@ impl Shell {
                 self.surfaces[side].refuse(refusal);
             }
         }
-        host.garbled_request = None;
+        host.garbled_wait = None;
         self.deadlines[side] = None;
         host.nav.after_failure(&mut host.pane, "backend");
         host.input.queued = None;
@@ -115,7 +162,7 @@ impl Shell {
             .fail(&operation, &path, &message, mode, host.pane.now());
         if ended {
             if !host.pane.busy() {
-                host.garbled_request = None;
+                host.garbled_wait = None;
                 self.deadlines[side] = None;
             }
             self.surfaces[side].refuse(crate::window::surfaces::Refusal {

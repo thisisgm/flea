@@ -2393,7 +2393,7 @@
   "window.backend_read": "Ekki tókst að lesa svar bakendans: %1",
   "window.backend_reader": "Ekki tókst að ræsa lesara bakendans: %1",
   "window.backend_report": "%1",
-  "window.backend_restart_limit": "Bakgrunnsferlið var endurræst of oft. Bíddu í %1 sekúndur og reyndu aftur.",
+  "window.backend_restart_limit": "Bakendinn var endurræst of oft. Bíddu í %1 sekúndur og reyndu aftur.",
   "window.backend_start": "Ekki tókst að ræsa bakendann: %1",
   "window.backend_stopped": "Bakendinn hætti að taka við beiðnum",
   "window.backend_timeout": "Bakendinn lauk ekki lokun innan 30 sekúndna",

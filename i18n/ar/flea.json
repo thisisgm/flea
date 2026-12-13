@@ -2873,7 +2873,7 @@
   "window.backend_read": "تعذّرت قراءة رد الخلفية: ⁨%1⁩",
   "window.backend_reader": "تعذّر بدء قارئ الخلفية: ⁨%1⁩",
   "window.backend_report": "⁨%1⁩",
-  "window.backend_restart_limit": "أعيد تشغيل عملية الخلفية مرات كثيرة. انتظر ⁦%1⁩ ثانية ثم أعد المحاولة.",
+  "window.backend_restart_limit": "أعيد تشغيل الخلفية مرات كثيرة. انتظر ⁦%1⁩ ثوانٍ ثم أعد المحاولة.",
   "window.backend_start": "تعذّر بدء الخلفية: ⁨%1⁩",
   "window.backend_stopped": "توقفت الخلفية عن قبول الطلبات",
   "window.backend_timeout": "لم يكتمل إغلاق الخلفية خلال ⁦30⁩ ثانية",

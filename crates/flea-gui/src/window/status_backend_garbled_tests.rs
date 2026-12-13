@@ -44,6 +44,54 @@ pub(super) fn pair(
 }
 
 #[gpui::test]
+fn atomicity_late_garble_gives_a_slow_listing_its_full_grace(cx: &mut TestAppContext) {
+    let (backend, _requests) = Backend::test_channel();
+    let handle = cx.add_window(|_, cx| crate::state::tests::shell_with(backend, cx));
+    frame(cx, handle);
+    handle
+        .update(cx, |shell, window, cx| {
+            assert_eq!(
+                shell.step(0, Step::Open("/next".into()), window, cx),
+                Ok(true)
+            );
+        })
+        .unwrap();
+    advance(cx, 9_950);
+    handle
+        .update(cx, |shell, window, cx| {
+            shell.receive(0, Backend::test_wire_line("garbled"), window, cx);
+        })
+        .unwrap();
+    advance(cx, 51);
+    handle
+        .update(cx, |shell, _, _| {
+            let host = shell.panes[0].as_ref().unwrap();
+            assert!(host.waiting);
+            assert_eq!(host.pane.state.kind, crate::pane::Kind::Waiting);
+            assert!(host.pane.busy());
+            assert!(!shell.surfaces[0].garbled_swap());
+        })
+        .unwrap();
+    advance(cx, 1_999);
+    handle
+        .update(cx, |shell, window, cx| {
+            pair(shell, "/next", 1, 1, window, cx);
+            assert!(shell.panes[0].as_ref().unwrap().garbled_wait.is_none());
+        })
+        .unwrap();
+    advance(cx, LISTING_WAIT_MS);
+    frame(cx, handle);
+    handle
+        .update(cx, |shell, _, _| {
+            let pane = shell.pane(0).unwrap();
+            assert!(!pane.busy());
+            assert_eq!((pane.path(), pane.held.total), ("/next", 1));
+            assert!(!shell.surfaces[0].garbled_swap());
+        })
+        .unwrap();
+}
+
+#[gpui::test]
 fn atomicity_garbled_retained_refresh_recovers_without_a_prearmed_deadline(
     cx: &mut TestAppContext,
 ) {
@@ -64,7 +112,7 @@ fn atomicity_garbled_retained_refresh_recovers_without_a_prearmed_deadline(
             assert!(pane.swap.retains_rows());
             assert!(shell.deadlines[0].is_none());
             shell.receive(0, Backend::test_wire_line("garbled"), window, cx);
-            assert!(shell.deadlines[0].is_some());
+            assert!(shell.panes[0].as_ref().unwrap().garbled_wait.is_some());
         })
         .unwrap();
     advance(cx, LISTING_WAIT_MS + 1);
@@ -116,7 +164,7 @@ fn atomicity_garbled_lines_preserve_the_parked_cursor_restore(cx: &mut TestAppCo
                     .unwrap()
                     .parked_until
                     .is_some());
-                assert!(host.garbled_request.is_none());
+                assert!(host.garbled_wait.is_none());
                 (count, index)
             })
             .unwrap();
@@ -181,7 +229,7 @@ fn atomicity_garbled_request_does_not_fail_a_superseding_listing(cx: &mut TestAp
                 window,
                 cx,
             ));
-            assert!(shell.panes[0].as_ref().unwrap().garbled_request.is_none());
+            assert!(shell.panes[0].as_ref().unwrap().garbled_wait.is_none());
         })
         .unwrap();
     advance(cx, LISTING_WAIT_MS + 1);

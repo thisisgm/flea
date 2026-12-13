@@ -304,7 +304,7 @@ impl Shell {
                 };
                 let received = host.pane.receive(reply);
                 if host.pane.swap.has_ready() || !host.pane.busy() {
-                    host.garbled_request = None;
+                    host.garbled_wait = None;
                 }
                 match received {
                     Ok(true) => {

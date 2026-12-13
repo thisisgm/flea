@@ -2,7 +2,7 @@
 const MAX_LINE_BYTES: usize = 16 * 1024 * 1024;
 // One path-list reply can carry the selection from a million-row listing.
 const MAX_BULK_LINE_BYTES: usize = 256 * 1024 * 1024;
-const BULK_PREFIXES: [&[u8]; 2] = [br#"{"t":"paths","#, br#"{"t":"imagepaths","#];
+const BULK_PREFIXES: [&[u8]; 2] = [br#"{"t":"paths","#, br#"{"t":"roots","#];
 
 #[derive(Default)]
 pub(super) struct Lines {
@@ -78,20 +78,39 @@ mod tests {
 
     #[test]
     fn atomicity_bulk_path_replies_land_intact_and_release_the_buffer() {
-        for kind in ["paths", "imagepaths"] {
-            let mut lines = Lines::default();
-            let reply = format!(r#"{{"t":"{kind}","paths":["/a-long-file-name"]}}"#);
-            for (index, chunk) in reply.as_bytes().chunks(3).enumerate() {
-                lines.push_with_limits(chunk, false, 24, 128, |_| {
-                    panic!("rejected the bulk reply at chunk {index}");
-                });
-            }
-            assert!(lines.bytes.capacity() > 24);
-            lines.push_with_limits(b"\n", false, 24, 128, |line| {
-                assert_eq!(line, Some(reply.as_bytes()));
+        let mut lines = Lines::default();
+        let reply = r#"{"t":"paths","paths":["/a-long-file-name"]}"#;
+        for (index, chunk) in reply.as_bytes().chunks(3).enumerate() {
+            lines.push_with_limits(chunk, false, 24, 128, |_| {
+                panic!("rejected the bulk reply at chunk {index}");
             });
-            assert_eq!(lines.bytes.capacity(), 0);
         }
+        assert!(lines.bytes.capacity() > 24);
+        lines.push_with_limits(b"\n", false, 24, 128, |line| {
+            assert_eq!(line, Some(reply.as_bytes()));
+        });
+        assert_eq!(lines.bytes.capacity(), 0);
+    }
+
+    #[test]
+    fn atomicity_bulk_roots_exceed_the_ordinary_limit_and_release_the_buffer() {
+        let mut lines = Lines::default();
+        let path = "/source/file";
+        let entries = MAX_LINE_BYTES / (path.len() + 3) + 1;
+        let paths = format!(r#""{path}","#).repeat(entries);
+        let reply = format!(
+            r#"{{"t":"roots","id":1,"job":true,"kind":"copy","paths":[{}]}}"#,
+            paths.trim_end_matches(','),
+        );
+        assert!(reply.len() > MAX_LINE_BYTES);
+        for chunk in reply.as_bytes().chunks(8192) {
+            lines.push(chunk, false, |_| panic!("rejected the bulk roots reply"));
+        }
+        assert!(lines.bytes.capacity() > MAX_LINE_BYTES);
+        lines.push(b"\n", false, |line| {
+            assert_eq!(line, Some(reply.as_bytes()));
+        });
+        assert_eq!(lines.bytes.capacity(), 0);
     }
 
     #[test]

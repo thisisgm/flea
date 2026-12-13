@@ -105,7 +105,13 @@ impl Shell {
             return;
         };
         let request = host.pane.list_requests;
-        host.garbled_request = host.garbled_request.filter(|&id| id == request as u64);
+        if host
+            .garbled_wait
+            .as_ref()
+            .is_some_and(|(id, _)| *id != request)
+        {
+            host.garbled_wait = None;
+        }
         if self.deadlines[side]
             .as_ref()
             .is_some_and(|(id, _)| *id == request)
@@ -132,21 +138,7 @@ impl Shell {
                     {
                         return;
                     }
-                    if host.garbled_request.take() == Some(request as u64)
-                        && !host.pane.swap.has_ready()
-                    {
-                        shell.receive(
-                            side,
-                            crate::backend::Event::Refused {
-                                operation: "parse-swap".into(),
-                                path: String::new(),
-                                message: String::new(),
-                                mode: 0,
-                            },
-                            window,
-                            cx,
-                        );
-                    } else if !host.pane.swap.retains_rows() {
+                    if !host.pane.swap.retains_rows() {
                         shell.show_waiting_place(side, cx);
                         if side == 0 {
                             shell.ensure_ipc_reader(window, cx);

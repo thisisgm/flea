@@ -663,7 +663,7 @@
   "picker.browser.list_failed_reason": "%1",
   "send.rclone.reason": "%1",
   "window.backend_report": "%1",
-  "window.backend_restart_limit": "Het achtergrondproces is te vaak opnieuw gestart. Wacht %1 seconden en probeer het opnieuw.",
+  "window.backend_restart_limit": "De backend is te vaak opnieuw gestart. Wacht %1 seconden en probeer het opnieuw.",
   "dialogs.output.error.name": "Voer een bestandsnaam in met de extensie van het gekozen formaat.",
   "dialogs.output.error.operation": "De bewerking kon niet worden voltooid. %1",
   "dialogs.output.error.output": "De uitvoer kon niet worden gecontroleerd. %1",

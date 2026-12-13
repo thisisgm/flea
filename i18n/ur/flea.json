@@ -2445,7 +2445,7 @@
   "window.backend_read": "بیک اینڈ کا جواب پڑھا نہیں جا سکا: ⁨%1⁩",
   "window.backend_reader": "بیک اینڈ ریڈر شروع نہیں ہو سکا: ⁨%1⁩",
   "window.backend_report": "⁨%1⁩",
-  "window.backend_restart_limit": "پس منظر کا عمل بہت زیادہ بار دوبارہ شروع ہوا۔ ⁦%1⁩ سیکنڈ انتظار کریں اور پھر کوشش کریں۔",
+  "window.backend_restart_limit": "بیک اینڈ بہت زیادہ بار دوبارہ شروع ہوا۔ ⁦%1⁩ سیکنڈ انتظار کریں اور پھر کوشش کریں۔",
   "window.backend_start": "بیک اینڈ شروع نہیں ہو سکا: ⁨%1⁩",
   "window.backend_stopped": "بیک اینڈ نے درخواستیں قبول کرنا بند کر دیا",
   "window.backend_timeout": "بیک اینڈ 30 سیکنڈ میں مکمل بند نہیں ہوا",
