@@ -313,8 +313,20 @@ fn f07_a_late_catalogue_refreshes_the_visible_open_with_preview(cx: &mut TestApp
 fn f07_a_late_catalogue_keeps_the_entered_leaf_by_id(cx: &mut TestAppContext) {
     let (handle, id) = hover_open_with_after_deadline(cx);
     VisualTestContext::from_window(handle.into(), cx).simulate_keystrokes("right");
-    check_open_with(cx, handle, OPEN_WITH_OTHER, Some(OPEN_WITH_OTHER));
+    let old_id = check_open_with(cx, handle, OPEN_WITH_OTHER, Some(OPEN_WITH_OTHER));
+    let at = handle
+        .update(cx, |root, _, cx| {
+            let menu = root.shell.read(cx).menu.menu.borrow();
+            let card = &menu.flyout.as_ref().unwrap().card;
+            point(px(card.frame.x + 20.), px(card.row_screen_top(0) + 8.))
+        })
+        .unwrap();
+    let mut visual = VisualTestContext::from_window(handle.into(), cx);
+    visual.simulate_mouse_move(at, None, Default::default());
     deliver_example_edit(cx, handle, id);
+    let new_id = check_open_with(cx, handle, EXAMPLE_EDIT, Some(OPEN_WITH_OTHER));
+    assert_ne!(new_id, old_id);
+    visual.simulate_mouse_move(point(at.x + px(1.), at.y), None, Default::default());
     check_open_with(cx, handle, EXAMPLE_EDIT, Some(OPEN_WITH_OTHER));
 }
 

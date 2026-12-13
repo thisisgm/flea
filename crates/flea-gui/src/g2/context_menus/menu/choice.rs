@@ -104,6 +104,7 @@ impl Menu {
             {
                 flyout.card.cursor = Some(index);
                 flyout.card.settle();
+                flyout.card.seed_pointer(self.last_pointer);
             }
         }
     }

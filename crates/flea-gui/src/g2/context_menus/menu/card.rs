@@ -5,6 +5,16 @@ use std::sync::atomic::{AtomicU64, Ordering};
 static NEXT_CARD_ID: AtomicU64 = AtomicU64::new(1);
 
 impl super::Menu {
+    /// Moves the keyboard cursor to a live row of the open card, as an answer that lands under the menu may ask.
+    pub fn land(&mut self, index: usize) {
+        if let Some(card) = &mut self.card {
+            if card.entries.get(index).is_some_and(Entry::steppable) {
+                card.cursor = Some(index);
+                card.settle();
+            }
+        }
+    }
+
     /// Keep the target name visible beside or below a card that flips upward.
     pub(in crate::g2::context_menus) fn avoid_target(&mut self, target: Rect, inset: f32) {
         let Some(card) = &mut self.card else { return };
@@ -24,6 +34,7 @@ impl super::Menu {
             frame.x = self.work.x + self.work.w - frame.w;
         }
         self.at = (frame.x, frame.y);
+        card.seed_pointer(self.last_pointer);
     }
 }
 
@@ -135,6 +146,10 @@ impl Card {
             }
         }
         None
+    }
+
+    pub(super) fn seed_pointer(&mut self, pointer: Option<(f32, f32)>) {
+        self.pointer_row = pointer.and_then(|(x, y)| self.row_at(x, y));
     }
 
     pub(super) fn contains(&self, x: f32, y: f32) -> bool {

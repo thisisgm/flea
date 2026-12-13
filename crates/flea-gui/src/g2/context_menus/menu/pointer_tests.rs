@@ -1,7 +1,7 @@
 //! Pointer and keyboard navigation share one cursor per menu card.
 use super::super::super::tests::{file_rows, window, with, WIDE};
 use super::super::{Card, Face, Outcome};
-use gpui::TestAppContext;
+use gpui::{point, px, TestAppContext, VisualTestContext};
 
 fn row(card: &Card, action: &str) -> (usize, f32, f32) {
     let index = card
@@ -162,6 +162,67 @@ fn one_pixel_of_motion_keeps_the_key_entered_flyout(cx: &mut TestAppContext) {
         assert!(flyout.preview);
         assert_eq!(flyout.parent, Some(parent));
         assert_eq!(flyout.card.cursor, None);
+    });
+}
+
+#[gpui::test]
+fn first_motion_in_the_opening_row_keeps_key_navigation(cx: &mut TestAppContext) {
+    let (handle, _) = window(cx);
+    let (x, y) = (40., 30.);
+    VisualTestContext::from_window(handle.into(), cx).simulate_mouse_move(
+        point(px(x), px(y)),
+        None,
+        Default::default(),
+    );
+    with(cx, handle, |menu, env, window| {
+        let work = flea::ui_logic_context_menus::fit::Rect { h: 100., ..WIDE };
+        for anchor in [(x, y), (35., 29.)] {
+            let rows = file_rows()
+                .into_iter()
+                .filter(|row| matches!(&*row.action, "copy" | "copyAs"))
+                .collect();
+            menu.open(Face::File, rows, anchor, work, "a", env, window);
+            let card = menu.card.as_ref().unwrap();
+            let (copy, _, _) = row(card, "copy");
+            let (parent, _, parent_y) = row(card, "copyAs");
+            assert_eq!(card.row_at(x, y), Some(copy));
+            assert_eq!(
+                menu.act("cursorDown", None, "a", env, window),
+                Outcome::Redraw
+            );
+            assert_eq!(
+                menu.act("menuRight", None, "a", env, window),
+                Outcome::Redraw
+            );
+            assert_eq!(menu.pointer_moved(x + 1., y, env, window), Outcome::Nothing);
+            assert_eq!(menu.card.as_ref().unwrap().cursor, Some(parent));
+            assert_eq!(menu.keyboard_flyout().unwrap().parent, Some(parent));
+
+            assert_eq!(
+                menu.pointer_moved(x + 1., parent_y, env, window),
+                Outcome::Redraw
+            );
+            assert!(menu.flyout.as_ref().unwrap().preview);
+        }
+    });
+}
+
+#[gpui::test]
+fn first_motion_in_a_new_flyout_keeps_the_keyboard_leaf(cx: &mut TestAppContext) {
+    let (handle, _) = window(cx);
+    with(cx, handle, |menu, env, window| {
+        menu.open(Face::File, file_rows(), (40., 40.), WIDE, "a", env, window);
+        let (parent, _, _) = row(menu.card.as_ref().unwrap(), "copyAs");
+        menu.land(parent);
+        menu.act("menuRight", None, "a", env, window);
+        let fly = &menu.keyboard_flyout().unwrap().card;
+        let (x, y) = (fly.frame.x + 20., fly.row_screen_top(0) + 8.);
+        menu.act("parent", None, "a", env, window);
+        assert_eq!(menu.pointer_moved(x, y, env, window), Outcome::Nothing);
+        menu.act("menuRight", None, "a", env, window);
+        menu.act("cursorDown", None, "a", env, window);
+        assert_eq!(menu.pointer_moved(x + 1., y, env, window), Outcome::Nothing);
+        assert_eq!(menu.keyboard_flyout().unwrap().card.cursor, Some(1));
     });
 }
 

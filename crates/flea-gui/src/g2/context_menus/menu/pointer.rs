@@ -7,6 +7,7 @@ use gpui::Window;
 impl Menu {
     /// Follow live rows, keeping the last keyboard target over padding, disabled rows and ground.
     pub fn pointer_moved(&mut self, x: f32, y: f32, env: &Env, window: &Window) -> Outcome {
+        self.last_pointer = Some((x, y));
         let (in_flyout, card) = match (&mut self.flyout, &mut self.card) {
             (Some(flyout), main) if flyout.card.contains(x, y) => {
                 if let Some(main) = main {

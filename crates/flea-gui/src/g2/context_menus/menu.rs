@@ -73,6 +73,7 @@ pub struct Menu {
     pub history: bool,
     // Where the menu was asked to open, which every later fit places it from again.
     at: (f32, f32),
+    last_pointer: Option<(f32, f32)>,
     // A width floor in nominal pixels, scaled like every other menu metric; 0 keeps the shared menu width.
     pub minimum: f32,
 }
@@ -80,16 +81,6 @@ pub struct Menu {
 impl Menu {
     pub fn opened(&self) -> bool {
         self.card.is_some()
-    }
-
-    /// Moves the keyboard cursor to a live row of the open card, as an answer that lands under the menu may ask.
-    pub fn land(&mut self, index: usize) {
-        if let Some(card) = &mut self.card {
-            if card.entries.get(index).is_some_and(Entry::steppable) {
-                card.cursor = Some(index);
-                card.settle();
-            }
-        }
     }
 
     fn floor(&self, env: &Env) -> f32 {
@@ -124,9 +115,13 @@ impl Menu {
         let metrics = built.metrics;
         let width = metrics.flyout_width(floor, built.widest, work.w);
         let frame = metrics.place(at, width, metrics.content_height(&entries), work, env.inset);
+        let pointer = window.mouse_position();
+        self.last_pointer = Some((pointer.x.into(), pointer.y.into()));
         // Every open lands on the first live row, the pointer's included, as v0.3.12 place() does.
         let cursor = Card::first(&entries);
-        self.card = Some(Card::new(entries, built, frame, cursor));
+        let mut card = Card::new(entries, built, frame, cursor);
+        card.seed_pointer(self.last_pointer);
+        self.card = Some(card);
         self.fades.closing = None;
         self.face = face;
         self.identity = identity.to_owned();
@@ -193,6 +188,7 @@ impl Menu {
         self.fades.closing = self.card.take().or(self.fades.closing.take());
         self.retire_flyout();
         self.handle.clear();
+        self.last_pointer = None;
         if was {
             Outcome::Closed
         } else {
@@ -245,6 +241,7 @@ impl Menu {
             .full_h
             .min((self.work.y + self.work.h - env.inset - fly.frame.y) as i32 - 2 * metrics.pad);
         fly.settle();
+        fly.seed_pointer(self.last_pointer);
         self.faded = None;
         self.flyout = Some(Flyout {
             parent,
@@ -350,6 +347,7 @@ impl Menu {
         next.content_y = content_y;
         next.busy = busy;
         next.settle();
+        next.seed_pointer(self.last_pointer);
         self.card = Some(next);
         if let Some(row) = preview_row {
             self.retire_flyout();
@@ -368,6 +366,7 @@ impl Menu {
                 if let Some(flyout) = &mut self.flyout {
                     flyout.card.cursor = cursor;
                     flyout.card.settle();
+                    flyout.card.seed_pointer(self.last_pointer);
                 }
             }
             (None, Some(row)) => {
@@ -385,6 +384,7 @@ impl Menu {
                 if let Some(flyout) = &mut self.flyout {
                     flyout.card.cursor = Some(kept.submenu_cursor);
                     flyout.card.settle();
+                    flyout.card.seed_pointer(self.last_pointer);
                 }
             }
             (None, None) => self.retire_flyout(),
