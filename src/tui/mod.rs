@@ -94,6 +94,7 @@ mod print_tests;
 mod print_ui_tests;
 mod prompts;
 mod render;
+mod run;
 mod settings;
 mod sort_actions;
 mod stage;
@@ -107,7 +108,6 @@ mod wait;
 mod wake;
 mod words;
 // src/gui.rs reads the background hex from here, so the OEM key precedence has one parser.
-mod run;
 pub(crate) mod theme;
 mod warm;
 mod wire;
@@ -136,7 +136,10 @@ fn drain_wire_events(model: &mut model::Model, wire: &mut wire::Wire) -> io::Res
     while let Ok(event) = wire.events.try_recv() {
         match event {
             Ok(value) => model.receive(value, wire)?,
-            Err(wire::ReplyError::Oversized(message)) => model.fail(message),
+            Err(wire::ReplyError::Oversized(detail)) => model.fail_text(words::Text::Args(
+                "window.backend_protocol",
+                vec![words::Text::Data(detail)],
+            )),
             Err(wire::ReplyError::Fatal(message)) => return Err(io::Error::other(message)),
         }
     }

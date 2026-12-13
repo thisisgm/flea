@@ -46,11 +46,30 @@ fn event_loop_surfaces_oversized_reply_and_applies_the_next_reply() {
 
     crate::tui::drain_wire_events(&mut model, &mut wire).unwrap();
 
-    assert_eq!(model.error, "backend reply exceeded line limit");
+    assert_eq!(
+        model.error,
+        "The backend reply is invalid: backend reply exceeded line limit"
+    );
     assert_eq!(
         model.current_path(),
         Some(PathBuf::from("/listing/next.txt"))
     );
+    finish(wire, reader);
+}
+
+#[test]
+fn event_loop_returns_fatal_reply_error() {
+    let (mut wire, reader) = echo_wire();
+    let (tx, events) = mpsc::channel();
+    wire.events = events;
+    let message = "The file list stopped; restart Flea";
+    tx.send(Err(ReplyError::Fatal(message.to_owned()))).unwrap();
+    let mut model = Model::new(PathBuf::from("/listing"), &Json::Null);
+
+    let error = crate::tui::drain_wire_events(&mut model, &mut wire).unwrap_err();
+
+    assert_eq!(error.kind(), io::ErrorKind::Other);
+    assert_eq!(error.to_string(), message);
     finish(wire, reader);
 }
 
