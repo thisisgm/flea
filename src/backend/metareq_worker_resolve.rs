@@ -50,6 +50,26 @@ pub(super) fn classify(
     })
 }
 
+fn apply_component(resolved: &mut PathBuf, part: Component<'_>) -> bool {
+    match part {
+        Component::RootDir => {
+            resolved.clear();
+            resolved.push(part);
+        }
+        Component::CurDir => {}
+        Component::ParentDir => match resolved.components().next_back() {
+            Some(Component::Normal(_)) => {
+                resolved.pop();
+            }
+            Some(Component::RootDir) => {}
+            _ => resolved.push(part),
+        },
+        Component::Normal(_) => resolved.push(part),
+        Component::Prefix(_) => return false,
+    }
+    true
+}
+
 fn walk(
     path: &Path,
     body: &str,
@@ -63,41 +83,38 @@ fn walk(
     let mut hops = 0;
     while let Some(part) = pending.pop_front() {
         active.check_deadline()?;
-        match part {
-            Component::RootDir => {
-                resolved.clear();
-                resolved.push(part);
-            }
-            Component::CurDir => {}
-            Component::ParentDir => match resolved.components().next_back() {
-                Some(Component::Normal(_)) => {
-                    resolved.pop();
-                }
-                Some(Component::RootDir) => {}
-                _ => resolved.push(part),
-            },
-            Component::Normal(_) => {
-                resolved.push(part);
-                if let Some(key) = remote_key(&resolved, body) {
-                    return Ok(Some(key));
-                }
-                if hops > 0 && !active.redirect(local_key(&resolved, body))? {
-                    return Ok(None);
-                }
-                if let Ok(target) = read_link(&resolved) {
-                    let Some(storage) = targets.get(hops) else {
-                        active.check_deadline()?;
-                        resolved.extend(pending);
-                        return Ok(Some(local_key(&resolved, body)));
-                    };
-                    hops += 1;
-                    resolved.pop();
-                    for part in storage.get_or_init(|| target).components().rev() {
-                        pending.push_front(part);
+        if !apply_component(&mut resolved, part) {
+            return Ok(None);
+        }
+        if !matches!(part, Component::Normal(_)) {
+            continue;
+        }
+        if let Some(key) = remote_key(&resolved, body) {
+            return Ok(Some(key));
+        }
+        if hops > 0 && !active.redirect(local_key(&resolved, body))? {
+            return Ok(None);
+        }
+        if let Ok(target) = read_link(&resolved) {
+            active.check_deadline()?;
+            resolved.pop();
+            let Some(storage) = targets.get(hops) else {
+                for part in target.components().chain(pending) {
+                    if !apply_component(&mut resolved, part) {
+                        return Ok(None);
+                    }
+                    if matches!(part, Component::Normal(_)) {
+                        if let Some(key) = remote_key(&resolved, body) {
+                            return Ok(Some(key));
+                        }
                     }
                 }
+                return Ok(Some(ProbeKey::Local(resolved)));
+            };
+            hops += 1;
+            for part in storage.get_or_init(|| target).components().rev() {
+                pending.push_front(part);
             }
-            Component::Prefix(_) => return Ok(None),
         }
     }
     active.check_deadline()?;

@@ -1,5 +1,8 @@
 use super::*;
 
+#[path = "metareq_worker_resolve_hop_tests.rs"]
+mod hop_tests;
+
 fn workers(fixtures: Fixtures) -> Workers {
     Workers {
         routing: None,
