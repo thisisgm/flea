@@ -339,7 +339,7 @@ fn destination(
             || !Rc::ptr_eq(&drawn.tracks, tracks)
             || drawn.at != at
             || !drawn.bounds.contains(&point)
-            || matches!(view.rows, TrackRows::Preview)
+            || matches!(view.rows, TrackRows::Preview | TrackRows::Blank)
             || drawn
                 .held
                 .as_ref()

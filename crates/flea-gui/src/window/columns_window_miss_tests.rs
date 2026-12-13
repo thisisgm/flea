@@ -2,8 +2,13 @@ use super::host;
 use crate::{
     backend::Event,
     columns::{geometry::Slot, TrackRows, TrackView},
+    g2::drag_drop::join::pane_spot,
     list::pane::{Held, Move},
     state::Shell,
+    window::{
+        columns::{drop_spot, spring_spot},
+        startup::View,
+    },
 };
 use flea::protocol::Reply;
 use gpui::{
@@ -135,6 +140,45 @@ fn click(visual: &mut VisualTestContext, at: Point<Pixels>, button: MouseButton)
 fn drag_to(visual: &mut VisualTestContext, to: Point<Pixels>) {
     visual.simulate_mouse_move(to, Some(MouseButton::Left), Modifiers::none());
     visual.run_until_parked();
+}
+
+#[test]
+fn blank_child_background_drops_resolve_to_active() {
+    let mut cx = host::context();
+    let (handle, _requests) = host::open(&mut cx, ACTIVE);
+    host::change(&mut cx, handle, |shell, window, cx| {
+        shell.launch.settings.data =
+            flea::jsondoc::parse(r#"{"preview":{"column":false}}"#).unwrap();
+        let host = shell.panes[0].as_mut().unwrap();
+        host.pane.held = Rc::new(Held {
+            listing: host.pane.held.listing,
+            total: 2,
+            start: 0,
+            rows: vec![host::row("file.txt", false), host::row("d02", true)],
+        });
+        host.selected = vec![0];
+        host.changed(&shell.locale);
+        shell.sync_columns(window, cx);
+        host::settle(shell, window, cx);
+    });
+    host::frame(&mut cx, handle);
+    host::change(&mut cx, handle, |shell, _, _| {
+        let host = shell.panes[0].as_ref().unwrap();
+        assert_eq!(host.drawn_view, Some(View::Columns));
+        assert_eq!(host.path, ACTIVE);
+        assert_eq!(host.selected, [0]);
+        let columns = host.columns.as_ref().unwrap();
+        let child = columns.painters.get(Slot::Child).unwrap().borrow();
+        let drawn = child.drawn.as_ref().unwrap();
+        assert_eq!(drawn.view().rows, TrackRows::Blank);
+        assert!(drawn.view().enabled && drawn.view().path.is_empty());
+        let at = drawn.bounds.center();
+        for carried in [&[0][..], &[][..]] {
+            assert_eq!(drop_spot(host, at, carried), None, "carried {carried:?}");
+            assert_eq!(pane_spot(host, at, carried), ACTIVE, "carried {carried:?}");
+            assert_eq!(spring_spot(host, at, carried), None, "carried {carried:?}");
+        }
+    });
 }
 
 #[test]
