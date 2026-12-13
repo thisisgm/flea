@@ -208,9 +208,13 @@ fn repeated_paints_reuse_both_grounds_and_multiple_edges() {
             }
         }
     };
+    ROW_ICONS.with_borrow_mut(|cache| *cache = PaintCache::new());
+    STROKE.with_borrow_mut(|cache| *cache = PaintCache::new());
     paint();
     let icon_next = ROW_ICONS.with_borrow(|cache| cache.next);
     let stroke_next = STROKE.with_borrow(|cache| cache.next);
+    assert_eq!(icon_next, 4);
+    assert_eq!(stroke_next, 4);
     paint();
     assert_eq!(ROW_ICONS.with_borrow(|cache| cache.next), icon_next);
     assert_eq!(STROKE.with_borrow(|cache| cache.next), stroke_next);

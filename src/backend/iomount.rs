@@ -41,7 +41,7 @@ pub(super) fn clear_stuck(mount: &Path) {
         .unwrap_or_else(|poisoned| poisoned.into_inner())
         .remove(mount);
 }
-// Find the nearest mount lexically, so a dead server costs no filesystem call here.
+// Sample body: "1 0 8:1 / / rw - ext4 /dev/a rw" keys /foo to / without touching the mounted filesystem.
 pub fn mount_key(path: &Path, body: &str) -> PathBuf {
     if let Some(root) = super::extclass::gvfs_root(path) {
         return root;
@@ -56,29 +56,11 @@ pub fn mount_key_plain(path: &Path, body: &str) -> PathBuf {
         .map(|e| e.mount)
         .unwrap_or_else(|| path.to_path_buf())
 }
-// A mount whose syscalls can wedge: gvfs, network fstypes and any FUSE daemon.
-pub(crate) fn mountinfo() -> std::sync::Arc<str> {
-    use std::{
-        cell::RefCell,
-        sync::Arc,
-        time::{Duration, Instant},
-    };
-    thread_local! {
-        static MOUNTS: RefCell<Option<(Instant, Arc<str>)>> = const { RefCell::new(None) };
-    }
-    MOUNTS.with_borrow_mut(|cache| {
-        if let Some((_, body)) = cache
-            .as_ref()
-            .filter(|(at, _)| at.elapsed() < Duration::from_secs(1))
-        {
-            return Arc::clone(body);
-        }
-        let body = Arc::from(std::fs::read_to_string("/proc/self/mountinfo").unwrap_or_default());
-        *cache = Some((Instant::now(), Arc::clone(&body)));
-        body
-    })
-}
+pub(crate) use mount_cache::mountinfo;
+#[path = "iomount_cache.rs"]
+mod mount_cache;
 
+// A mount whose syscalls can wedge: gvfs, network fstypes and any FUSE daemon.
 pub fn is_remote(path: &Path, body: &str) -> bool {
     if super::extclass::gvfs_class(path).is_some() {
         return true;

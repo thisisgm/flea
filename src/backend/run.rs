@@ -212,7 +212,15 @@ pub fn run() -> i32 {
     st.nearby.close();
     st.contents.clear();
     st.dirsize_worker.cancel();
-    drain(&mut out, &mut st, &mut ops, &mut flash, &rx, &pool, &cache);
+    drain_buffered(
+        &mut out,
+        &mut st,
+        &mut ops,
+        &mut flash,
+        (&rx, buffered),
+        &pool,
+        &cache,
+    );
     0
 }
 
@@ -249,8 +257,11 @@ mod writes;
 use dispatch::dispatch_event;
 #[cfg(test)]
 use dispatch::{dispatch, dispatch_inner};
+#[cfg(test)]
+pub(crate) use drain::drain;
+use drain::drain_buffered;
 pub use drain::let_go_of_client;
-pub(crate) use drain::{drain, search_root_info};
+pub(crate) use drain::search_root_info;
 pub(crate) use landing::say;
 use landing::{land, say_changed};
 

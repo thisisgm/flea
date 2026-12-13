@@ -44,14 +44,19 @@ impl Shell {
         };
         let result = self.dispatch_key_action(event, arm_live, window, cx);
         if cursor_key && result == KeyRun::Ran {
-            if let Some(host) = self.panes[side]
-                .as_mut()
-                .filter(|host| before != Some(host.pane.cursor))
-            {
-                host.input.cursor_settle.step(&host.pane);
-            }
+            self.record_cursor_step(side, before);
         }
         result
+    }
+
+    pub(in crate::window) fn record_cursor_step(&mut self, side: usize, before: Option<usize>) {
+        if let Some(host) = self.panes[side]
+            .as_mut()
+            .filter(|host| before.is_some_and(|row| row != host.pane.cursor))
+        {
+            host.nav.gate.navigating(host.pane.now());
+            host.input.cursor_settle.step(&host.pane);
+        }
     }
 
     fn dispatch_key_action(

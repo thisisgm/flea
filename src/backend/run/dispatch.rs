@@ -331,6 +331,7 @@ pub(super) fn dispatch_event(
     Control::Continue
 }
 
+// Listing-gate replays enter the same execution gate as requests read by the main loop.
 fn replay_requests(
     out: &mut impl Write,
     st: &mut State,

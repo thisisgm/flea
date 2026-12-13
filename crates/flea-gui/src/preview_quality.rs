@@ -6,7 +6,7 @@ mod render;
 pub(crate) mod reuse;
 pub(crate) use readiness::{media_ready, pdf_ready};
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 use gpui::{App, Context, RenderImage, Window};
 use std::{
     cell::RefCell,
@@ -43,19 +43,23 @@ async fn decode(
     if !request.current.load(Ordering::Acquire) {
         return Err(());
     }
+    let identity = reuse::file_identity(&request.path).ok_or(())?;
+    if let Some(picture) = reuse::recall(&request.path, request.version, request.size, identity) {
+        return Ok(picture);
+    }
     let _source = crate::g2::quick_look_overlay::photo_source::hold(&request.path);
-    let identity = reuse::file_identity(&request.path);
     let picture = render::run(&request)?;
-    if !request.current.load(Ordering::Acquire) {
+    if !request.current.load(Ordering::Acquire)
+        || !reuse::keep(
+            &request.path,
+            request.version,
+            request.size,
+            &picture,
+            Some(identity),
+        )
+    {
         return Err(());
     }
-    reuse::keep(
-        &request.path,
-        request.version,
-        request.size,
-        &picture,
-        identity,
-    );
     Ok(picture)
 }
 
@@ -149,35 +153,25 @@ impl Refinement {
                 current: Arc::new(AtomicBool::new(true)),
                 seed: Arc::new(Mutex::new(seed)),
             };
-            let primed = reuse::kept(&request.path, request.version)
-                .filter(|(size, _)| *size == request.size)
-                .map(|(_, image)| Ok(image));
-            let result = Rc::new(RefCell::new(primed));
-            if result.borrow().is_none() {
-                let (send, receive) = async_channel::bounded(1);
-                let job = request.clone();
-                let pool = PERMITS.with(Clone::clone);
-                let work = cx.background_executor().spawn(async move {
-                    let picture = decode(job.clone(), pool).await;
-                    if let Ok(mut seed) = job.seed.lock() {
-                        seed.take();
-                    }
-                    let _ = send.send(picture).await;
-                });
-                let result = Rc::clone(&result);
-                self.notification = Some(cx.spawn(async move |this, cx| {
-                    let _work = work;
-                    if let Ok(picture) = receive.recv().await {
-                        *result.borrow_mut() = Some(picture);
-                        let _ = this.update(cx, |_, cx| cx.notify());
-                    }
-                }));
-            }
-            if let Ok(mut seed) = request.seed.lock() {
-                if self.notification.is_none() {
+            let result = Rc::new(RefCell::new(None));
+            let (send, receive) = async_channel::bounded(1);
+            let job = request.clone();
+            let pool = PERMITS.with(Clone::clone);
+            let work = cx.background_executor().spawn(async move {
+                let picture = decode(job.clone(), pool).await;
+                if let Ok(mut seed) = job.seed.lock() {
                     seed.take();
                 }
-            }
+                let _ = send.send(picture).await;
+            });
+            let slot = Rc::clone(&result);
+            self.notification = Some(cx.spawn(async move |this, cx| {
+                let _work = work;
+                if let Ok(picture) = receive.recv().await {
+                    *slot.borrow_mut() = Some(picture);
+                    let _ = this.update(cx, |_, cx| cx.notify());
+                }
+            }));
             self.result = Some(result);
             self.requested = Some(request);
         }

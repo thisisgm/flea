@@ -1,6 +1,12 @@
 //! Construction and timing for the retained preview owner.
 use super::*;
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum RefinementMode {
+    Active,
+    Deferred,
+}
+
 pub struct SelectionPreview {
     pub(crate) port: Port,
     pub(crate) outbox: Outbox,
@@ -21,6 +27,7 @@ pub struct SelectionPreview {
     pub(crate) corner: f32,
     pub(crate) full_facts: bool,
     pub(crate) automatic: bool,
+    pub(super) refinement_mode: RefinementMode,
     pub(crate) media_backend: Option<Rc<dyn crate::g2::media_preview::engine::Backend>>,
     pub(crate) caches: crate::g2::media_preview::surface::Caches,
     pub(crate) loading_mark: Rc<crate::feedback::spinner::Crawl>,
@@ -62,6 +69,7 @@ impl SelectionPreview {
             corner: 0.,
             full_facts: false,
             automatic: true,
+            refinement_mode: RefinementMode::Active,
             media_backend: None,
             caches: Default::default(),
             loading_mark: Rc::default(),

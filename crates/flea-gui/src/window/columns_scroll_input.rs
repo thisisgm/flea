@@ -91,10 +91,11 @@ impl Shell {
             cx.stop_propagation();
         }
         let after = state.input.frame.map(|frame| frame.scroll);
-        if scroll != after || motion != state.input.motion_state() {
-            if let Some(y) = after {
-                write(host, slot, y);
-            }
+        let moving = motion != state.input.motion_state();
+        if let Some(y) = after.filter(|_| scroll != after) {
+            write(host, slot, y);
+        }
+        if scroll != after || moving {
             cx.notify();
         }
     }

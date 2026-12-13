@@ -143,7 +143,7 @@ fn a_watch_starts_once_and_the_second_is_silent() {
         outline: Default::default(),
         contents: Default::default(),
         git: None,
-        metadata: None,
+        metadata: Default::default(),
         peeks_out: 0,
         listing: Listing::new(),
         base: Default::default(),

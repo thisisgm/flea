@@ -17,8 +17,10 @@ pub(crate) enum Producer {
     Unknown,
 }
 
+const PRODUCER_COUNT: usize = Producer::Unknown as usize + 1;
+
 impl Producer {
-    pub(super) const ALL: [Self; 9] = [
+    pub(super) const ALL: [Self; PRODUCER_COUNT] = [
         Self::Chrome,
         Self::Header,
         Self::Path,
@@ -198,7 +200,10 @@ pub(crate) fn backdrop(owner: Producer, color: Hsla) -> impl IntoElement {
     .size_full()
 }
 
-pub(crate) fn observed(window: &Window, cx: &App) -> ([Option<u8>; 9], bool) {
+pub(crate) fn observed(
+    window: &Window,
+    cx: &App,
+) -> ([Option<u8>; super::samples::OWNER_COUNT], bool) {
     super::samples::observed(window, cx)
 }
 

@@ -214,7 +214,7 @@ impl SelectionPreview {
             );
             let media = matches!(kind, Kind::Audio | Kind::Video);
             self.outbox.borrow_mut().push(format!(
-                r#"{{"c":"meta","row":{},"token":{generation},"text":{text},"media":{media},"archive":{}}}"#,
+                r#"{{"c":"meta","consumer":"columns","row":{},"token":{generation},"text":{text},"media":{media},"archive":{}}}"#,
                 frame.subject.index,
                 kind == Kind::Archive
             ));
@@ -305,7 +305,9 @@ impl SelectionPreview {
             return;
         };
         // A sharp picture that is already decoded wins over a thumbnail that lands in the same poll.
-        Self::early_picture(frame, (width, height), window, cx);
+        if self.refinement_mode == super::owner::RefinementMode::Active {
+            Self::early_picture(frame, (width, height), window, cx);
+        }
         Self::load_source(frame, window, cx);
         Self::load_animation(frame, window, cx);
         let renderer_ready = match &frame.mounted {

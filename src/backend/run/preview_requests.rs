@@ -66,7 +66,7 @@ pub(in crate::backend::run) fn route(
                     crate::backend::peek::worker::Job::run,
                 )
             });
-            match scans.submit(latest, job) {
+            match scans.submit(latest.then_some("child"), job) {
                 Ok(Some(previous)) => say(out, &previous.reply("superseded")),
                 Ok(None) => st.peeks_out += 1,
                 Err(job) => say(out, &job.reply("failed")),
@@ -185,12 +185,12 @@ pub(in crate::backend::run) fn route(
                     archive: archive.then(|| Arc::clone(&tb.formats)),
                     tx: ops.tx.clone(),
                 };
-                let worker = st.metadata.get_or_insert_with(|| {
-                    mailbox::Worker::start(1, crate::backend::metareq::Job::run)
-                });
-                if let Err(job) = worker.submit(true, job) {
-                    job.unavailable();
-                }
+                let slot = match crate::json::field_str(line, "consumer").as_deref() {
+                    Some("columns") => Some("columns"),
+                    Some("quickLook") => Some("quickLook"),
+                    _ => None,
+                };
+                st.metadata.submit(slot, job);
             }
         }
         // The Make executable row's own probe, answered on a thread: an open on a hung mount never returns.
@@ -290,7 +290,14 @@ pub(in crate::backend::run) fn route(
         Request::Quit => return Control::Quit,
         // corner: an unrecognised line is answered with silence, see AGENTS.md.
         Request::Unknown => {}
-        _ => return Control::Continue,
+        _ => say(
+            out,
+            &error_line(&FleaError {
+                where_: "request".into(),
+                path: String::new(),
+                msg: "the backend has no handler for this request".into(),
+            }),
+        ),
     }
     finish_request(out, ops)
 }

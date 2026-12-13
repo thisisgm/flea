@@ -156,6 +156,7 @@ impl Scrolling {
             self.input.kinetic.start_return(&mut axis, true);
             self.input.glide = None;
             self.apply(axis);
+            self.update_motion_at(now);
             return true;
         };
         // Columns touchpad pixels pass through ungained, as v0.3.12's FastScrollHandler moves them.
@@ -190,8 +191,16 @@ impl Scrolling {
         if before != axis.at {
             self.input.moved(now);
         }
-        self.input.motion_at.get_or_insert(now);
+        self.update_motion_at(now);
         consumed
+    }
+
+    fn update_motion_at(&mut self, now: Instant) {
+        if self.input.moving() {
+            self.input.motion_at.get_or_insert(now);
+        } else {
+            self.input.motion_at = None;
+        }
     }
 
     pub fn advance(&mut self, now: Instant, reduced: bool) -> Option<f32> {
@@ -200,6 +209,7 @@ impl Scrolling {
             now.saturating_duration_since(at).as_secs_f64() * 1000.
         });
         let before = axis.at;
+        let scroll = self.input.frame?.scroll;
         self.input.kinetic.advance(&mut axis, dt, reduced);
         let to = self.apply(axis);
         if before != axis.at {
@@ -212,7 +222,7 @@ impl Scrolling {
             }
         }
         self.input.motion_at = self.input.moving().then_some(now);
-        Some(to)
+        (scroll != to).then_some(to)
     }
 
     pub fn hold(&mut self) -> Option<f32> {
@@ -222,6 +232,7 @@ impl Scrolling {
         let mut axis = self.axis()?;
         axis.at = f64::from(to);
         self.input.kinetic.press(&mut axis);
+        self.input.motion_at = None;
         Some(self.apply(axis))
     }
 
@@ -230,8 +241,8 @@ impl Scrolling {
         if self.input.kinetic.overscrolled(&axis) {
             self.input.kinetic.start_return(&mut axis, reduced);
             self.apply(axis);
-            self.input.motion_at = Some(now);
         }
+        self.update_motion_at(now);
     }
 }
 
@@ -240,5 +251,93 @@ pub(super) fn snapshot(rows: &crate::columns::TrackRows, filter: Option<*const u
         crate::columns::TrackRows::Peek(rows) => Rc::as_ptr(rows) as *const () as usize,
         crate::columns::TrackRows::Listing => filter.map_or(0, |rows| rows as usize),
         _ => 0,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use gpui::{point, px, size, Bounds};
+    use std::time::Duration;
+
+    #[test]
+    fn a_reversed_notch_glides_after_idle_at_either_boundary() {
+        let mut frame = Frame {
+            bounds: Bounds {
+                origin: point(px(0.), px(0.)),
+                size: size(px(300.), px(300.)),
+            },
+            row: 20.,
+            lane: 8.,
+            content: 2000.,
+            scroll: 0.,
+            listing: 1,
+            total: 100,
+            columns: 1,
+            cell_width: 292.,
+            grow: Default::default(),
+            cell_origin: (0., 0.),
+        };
+        let wheel = |y| ScrollWheelEvent {
+            delta: ScrollDelta::Lines(point(0., y)),
+            ..Default::default()
+        };
+        let now = Instant::now();
+        for (at, outward) in [(0., 3.), (frame.max_scroll(), -3.)] {
+            let mut state = Scrolling::default();
+            frame.scroll = at;
+            state.prepare("/files", frame, 0);
+            state.wheel(&wheel(outward), now, false);
+            assert_eq!(state.input.motion_at, None);
+            assert_eq!(state.input.frame.unwrap().scroll, at);
+            let inward = now + Duration::from_millis(250);
+            state.wheel(&wheel(-outward), inward, false);
+            let target = state.input.frame.unwrap().scroll;
+            assert_ne!(target, at);
+            state.advance(inward + Duration::from_millis(16), false);
+            let drawn = state.input.drawn(target);
+            assert!(drawn > at.min(target) && drawn < at.max(target));
+            assert!(state.input.glide.is_some());
+        }
+    }
+
+    #[test]
+    fn outward_notches_do_not_notify_the_mounted_columns_shell() {
+        use crate::{columns::geometry::Slot, window::columns_tests::host};
+        use std::cell::Cell;
+
+        let mut cx = host::context();
+        let (handle, _requests) = host::open(&mut cx, "/srv/a/b/c");
+        host::change(&mut cx, handle, |shell, window, cx| {
+            let names: Vec<_> = (0..120).map(|row| format!("row-{row}")).collect();
+            let rows: Vec<_> = names.iter().map(|name| (name.as_str(), false)).collect();
+            host::peek(shell, "/srv/a/b", &rows, false, window, cx);
+            host::settle(shell, window, cx);
+        });
+        host::frame(&mut cx, handle);
+        let entity = handle.update(&mut cx, |_, _, cx| cx.entity()).unwrap();
+        let changes = Rc::new(Cell::new(0));
+        let heard = Rc::clone(&changes);
+        let _watch = cx.update(|app| app.observe(&entity, move |_, _| heard.set(heard.get() + 1)));
+        host::change(&mut cx, handle, |shell, _, cx| {
+            let host = shell.panes[0].as_ref().unwrap();
+            let columns = host.columns.as_ref().unwrap();
+            let frame = columns.scroll[Slot::Parent.index()].input.frame.unwrap();
+            let event = ScrollWheelEvent {
+                position: frame.bounds.center(),
+                delta: ScrollDelta::Lines(point(0., 3.)),
+                ..Default::default()
+            };
+            assert!(frame.max_scroll() > 0.);
+            assert_eq!(frame.scroll, 0.);
+            shell.columns_scroll_wheel(0, &event, cx);
+            let host = shell.panes[0].as_ref().unwrap();
+            assert_eq!(host.columns.as_ref().unwrap().area.scroll(Slot::Parent), 0.);
+            assert!(
+                host.nav.gate.navigation_until > host.pane.now(),
+                "the wheel reached the track"
+            );
+        });
+        assert_eq!(changes.get(), 0);
     }
 }

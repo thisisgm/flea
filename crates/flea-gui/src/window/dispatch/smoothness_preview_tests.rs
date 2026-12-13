@@ -122,5 +122,79 @@ fn retained_refresh_preserves_the_pending_preview_and_queues_cursor_keys_silentl
     assert!(!lines()
         .iter()
         .any(|line| line.contains(r#""c":"thumbcancel""#)));
+    land(
+        &shell,
+        cx,
+        "/files",
+        vec![
+            file("pending.rs", "text-x-rust", "Rust source", 0o100644),
+            folder("next"),
+        ],
+        3,
+    );
+    assert_eq!(
+        shell.read_with(cx, |shell, _| shell.panes[0].as_ref().unwrap().pane.cursor),
+        1
+    );
+    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+}
+
+#[gpui::test]
+fn quick_look_repeat_moves_the_card_and_defers_the_listing_watch(cx: &mut TestAppContext) {
+    let (shell, cx) = open(cx, "/files");
+    let photos = (0..10)
+        .map(|row| {
+            file(
+                &format!("photo-{row}.jpg"),
+                "image-jpeg",
+                "JPEG image",
+                0o100644,
+            )
+        })
+        .collect();
+    land(&shell, cx, "/files", photos, 5);
+    local(&shell, cx, "/files");
+    cx.update(|window, app| {
+        shell.update(app, |shell, cx| {
+            assert!(shell.open_quick_look(0, window, cx));
+        })
+    });
+    draw(cx);
+    let _ = lines();
+    answer(&shell, cx, r#"{"t":"changed","path":"/files"}"#);
+    for row in 1..=9 {
+        cx.executor().advance_clock(Duration::from_millis(60));
+        key(cx, "down");
+        draw(cx);
+        assert_eq!(
+            shell.read_with(cx, |shell, _| shell.quick_look.as_ref().unwrap().row),
+            Some(row)
+        );
+        let asks = lines();
+        assert!(
+            !asks.iter().any(|line| line.contains(r#""c":"list""#)),
+            "{asks:?}"
+        );
+        if row > 1 {
+            assert!(
+                !asks
+                    .iter()
+                    .any(|line| line.contains(r#""consumer":"columns""#)),
+                "{asks:?}"
+            );
+        }
+    }
+    cx.executor().advance_clock(Duration::from_millis(599));
+    draw(cx);
+    assert!(!lines().iter().any(|line| line.contains(r#""c":"list""#)));
+    cx.executor().advance_clock(Duration::from_millis(1));
+    draw(cx);
+    assert_eq!(
+        lines()
+            .iter()
+            .filter(|line| line.contains(r#""c":"list""#))
+            .count(),
+        1
+    );
     shell.update(cx, |shell, _| shell.stop_for_app_quit());
 }

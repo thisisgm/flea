@@ -41,7 +41,7 @@ impl Shell {
                                 if document.get("superseded").and_then(|flag| flag.as_bool())
                                     == Some(true)
                                 {
-                                    columns.area.peeks.pending.drop_one(&reply.sent());
+                                    columns.area.peek_superseded(&reply, &pane);
                                     return;
                                 }
                                 let landed = columns.area.peeked(&reply, &pane, ports, now);

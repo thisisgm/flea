@@ -274,7 +274,7 @@ fn the_facts_ride_the_one_meta_reply_and_no_second_message_follows() {
     let worker = super::super::run::mailbox::Worker::start(1, Job::run);
     assert!(worker
         .submit(
-            true,
+            Some("preview"),
             Job {
                 row: 5,
                 path: p,

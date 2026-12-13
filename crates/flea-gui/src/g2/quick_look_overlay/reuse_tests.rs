@@ -1,5 +1,5 @@
 //! A JPEG's bounded first frame needs sharp refinement; only refined pixels are kept for reuse.
-use crate::preview_quality::reuse;
+use crate::preview_quality::{reuse, tests::Root};
 
 #[test]
 fn preview_quality_reuse_jpeg_bounded_first_frame_requires_sharp_refinement() {
@@ -74,7 +74,10 @@ fn preview_quality_reuse_keeps_the_newest_refined_picture_of_each_file_version()
             image::RgbaImage::new(w, h),
         )]))
     };
-    let path = std::path::Path::new("/nonexistent/pq-perf-kept/photo.jpg");
+    let fixture = Root::new();
+    let original = fixture.0.join("photo.jpg");
+    let path = original.as_path();
+    std::fs::write(path, b"fixture source").unwrap();
     let (version, first, newer) = ((17, 4), picture(41, 27), picture(64, 43));
     reuse::keep(path, version, (41, 27), &first, reuse::file_identity(path));
     let (size, image) = reuse::kept(path, version).expect("a refined picture is kept");
@@ -86,7 +89,9 @@ fn preview_quality_reuse_keeps_the_newest_refined_picture_of_each_file_version()
     reuse::keep(path, version, (64, 43), &newer, reuse::file_identity(path));
     let (size, image) = reuse::kept(path, version).unwrap();
     assert!(size == (64, 43) && std::sync::Arc::ptr_eq(&image, &newer));
-    let large = std::path::Path::new("/nonexistent/pq-perf-kept/large.jpg");
+    let large_file = fixture.0.join("large.jpg");
+    let large = large_file.as_path();
+    std::fs::write(large, b"fixture source").unwrap();
     reuse::keep(
         large,
         version,
@@ -98,10 +103,9 @@ fn preview_quality_reuse_keeps_the_newest_refined_picture_of_each_file_version()
         reuse::kept(large, version).is_none(),
         "a picture over half the budget is not kept"
     );
-    let others: Vec<_> = (0..8)
-        .map(|n| std::path::PathBuf::from(format!("/nonexistent/pq-perf-kept/{n}.jpg")))
-        .collect();
+    let others: Vec<_> = (0..8).map(|n| fixture.0.join(format!("{n}.jpg"))).collect();
     for other in &others {
+        std::fs::write(other, b"fixture source").unwrap();
         reuse::keep(
             other,
             version,
@@ -119,7 +123,10 @@ fn preview_quality_reuse_keeps_the_newest_refined_picture_of_each_file_version()
 
 #[test]
 fn preview_quality_reuse_counts_every_animation_frame_in_its_budget() {
-    let path = std::path::Path::new("/nonexistent/pq-perf-kept/animated.gif");
+    let fixture = Root::new();
+    let source = fixture.0.join("animated.gif");
+    let path = source.as_path();
+    std::fs::write(path, b"fixture source").unwrap();
     let frames: Vec<_> = (0..12)
         .map(|_| image::Frame::new(image::RgbaImage::new(512, 512)))
         .collect();

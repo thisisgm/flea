@@ -87,7 +87,7 @@ fn cancel_running(live: &Live) {
     live.1.cancel_all();
 }
 
-// Accept LF and CRLF, then send any trailing line and Closed before returning false at EOF.
+// Sample input: b"{\"c\":\"pi" then b"ng\"}\r\n" sends {"c":"ping"}, and EOF flushes the tail before Closed.
 pub(crate) fn feed(
     tail: &mut Vec<u8>,
     bytes: &[u8],

@@ -43,10 +43,8 @@ pub(in crate::backend::run) fn say_changed(out: &mut impl Write, st: &mut State)
     say(out, &changed_line(&st.base));
 }
 
-// One answer, written and flushed: the four read-only requests below differ only in what they say.
+// Write and flush one answer before the next backend event is handled.
 pub(crate) fn say(out: &mut impl Write, line: &str) {
     writeln!(out, "{}", line).ok();
     out.flush().ok();
 }
-
-// Listing-gate replays enter the same execution gate as requests read by the main loop.

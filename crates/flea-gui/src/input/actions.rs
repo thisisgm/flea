@@ -105,11 +105,7 @@ impl Shell {
         }
         let climbs = action == "escape" && self.escape_climbs();
         if let Some(step) = step_of(action) {
-            let taken = self.move_on(self.focus_side, action, step, 1, window, cx);
-            if taken {
-                cx.notify();
-            }
-            return taken;
+            return self.move_on(self.focus_side, action, step, 1, window, cx);
         }
         let Some(host) = &mut self.panes[self.focus_side] else {
             return false;
@@ -259,6 +255,9 @@ impl Shell {
                 count,
                 wrap && !action.starts_with("extend"),
             );
+            if host.pane.cursor == from {
+                return true;
+            }
             host.pane.reveal_cursor();
         }
         if let Some(mut frame) = frame {
@@ -271,6 +270,9 @@ impl Shell {
                 super::scroll::reveal(frame, to, 3)
             };
             host.pane.scroll_to(scroll);
+        }
+        if host.pane.cursor == from && host.pane.scroll_y == before_scroll {
+            return true;
         }
         let extend = matches!(action, "extendUp" | "extendDown");
         let pulled = host.input.take_pull(from, host.pane.held.listing);
@@ -293,6 +295,7 @@ impl Shell {
         }
         self.seam.selected(host.pane.cursor);
         self.arm_input_tick(side, window, cx);
+        cx.notify();
         true
     }
 
@@ -354,7 +357,6 @@ impl Shell {
                 self.move_on(side, action, step, count, window, cx);
             }
         }
-        cx.notify();
     }
 }
 

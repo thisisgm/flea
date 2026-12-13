@@ -124,6 +124,11 @@ impl Shell {
                 view.catalog = self.locale.catalog.clone();
                 view.corner = self.corner;
                 view.automatic = setting.automatic;
+                view.refinement_mode = if covered || settling {
+                    super::owner::RefinementMode::Deferred
+                } else {
+                    super::owner::RefinementMode::Active
+                };
                 if covered {
                     view.stop_media(window, cx);
                 }
@@ -168,9 +173,6 @@ impl Shell {
                     || (!class_on
                         && preview.get("thumbnails").and_then(Json::as_str) != Some("off"));
                 view.follow(subject, manual, false, window, cx);
-                if !covered {
-                    view.refine_picture(window, cx);
-                }
             });
             entity.read(cx).port.0.borrow_mut().wanted = false;
             for line in std::mem::take(&mut *entity.read(cx).outbox.borrow_mut()) {

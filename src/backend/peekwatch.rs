@@ -35,12 +35,12 @@ impl PeekWatch {
         }
     }
 
-    // The peek worker arms with this descriptor, so a dead mount never blocks the loop.
     #[cfg(test)]
     pub fn raw_fd(&self) -> c_int {
         self.pump.fd
     }
 
+    // The peek worker leases the descriptor so it can arm the watch off the backend loop.
     pub(super) fn lease(&self) -> std::sync::Arc<Pump> {
         std::sync::Arc::clone(&self.pump)
     }

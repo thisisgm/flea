@@ -288,8 +288,10 @@ impl<K: Copy + PartialEq, V: Copy, const N: usize> PaintCache<K, V, N> {
 }
 
 type Cached = ((Selection, Hsla, bool), Selection);
-type Strokes = PaintCache<(Hsla, Hsla, Hsla), (Hsla, Hsla), 8>;
-type Icons = PaintCache<(Hsla, Hsla, IconKey), Hsla, 64>;
+const STROKE_CACHE_CAPACITY: usize = 8;
+const ICON_CACHE_CAPACITY: usize = 64;
+type Strokes = PaintCache<(Hsla, Hsla, Hsla), (Hsla, Hsla), STROKE_CACHE_CAPACITY>;
+type Icons = PaintCache<(Hsla, Hsla, IconKey), Hsla, ICON_CACHE_CAPACITY>;
 thread_local! {
     static LAST: std::cell::Cell<Option<Cached>> = const { std::cell::Cell::new(None) };
     static STROKE: RefCell<Strokes> = const { RefCell::new(PaintCache::new()) };

@@ -205,5 +205,3 @@ pub(in crate::backend::run) fn tick_walkers(
         forget_rows(st, pool);
     }
 }
-
-// A thread stuck in a dead mount's call holds the exit and the pipes with it, so the client is let go of first.

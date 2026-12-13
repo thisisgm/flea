@@ -261,24 +261,22 @@ fn a_turned_photo_s_orientation_rides_on_the_same_line_and_as_stored_reads_one()
     assert!(meta_line(1, &m).contains(r#""w":4000,"h":3000,"orient":6,"#));
 }
 
-// The real path a meta request takes: run.rs hands spawn these arguments and reads back one OpMsg.
+// Submit the same metadata job as the request router and read its OpMsg.
 fn answered(path: &std::path::Path) -> Option<String> {
     let (tx, rx) = std::sync::mpsc::channel();
-    let worker = super::super::run::mailbox::Worker::start(1, Job::run);
-    assert!(worker
-        .submit(
-            true,
-            Job {
-                row: 7,
-                path: path.to_path_buf(),
-                text: true,
-                media: false,
-                archive: None,
-                token: 0,
-                tx,
-            }
-        )
-        .is_ok());
+    let mut workers = Workers::default();
+    workers.submit(
+        None,
+        Job {
+            row: 7,
+            path: path.to_path_buf(),
+            text: true,
+            media: false,
+            archive: None,
+            token: 0,
+            tx,
+        },
+    );
     match rx.recv_timeout(BOUND) {
         Ok(OpMsg::Meta { line }) => Some(line),
         _ => None,

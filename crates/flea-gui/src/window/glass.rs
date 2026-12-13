@@ -151,7 +151,7 @@ pub(crate) fn mount(window: &Window, appearance: WindowBackgroundAppearance, cx:
         Mounted {
             clear: appearance != WindowBackgroundAppearance::Opaque,
             rail_overlay: false,
-            samples: [None; 9],
+            samples: [None; samples::OWNER_COUNT],
             inspect: false,
             sample_draw: None,
         },

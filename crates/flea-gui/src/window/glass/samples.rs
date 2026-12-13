@@ -1,8 +1,10 @@
 //! Paint samples gathered into fixed slots during glass inspection.
 use super::{producers::Producer, Reader, Windows};
-use crate::ipc::Adapter;
+use crate::ipc::{server::Answer, Adapter};
 use crate::palette::Theme;
+use flea::ipc::wire::Reply;
 use gpui::{App, Hsla, Window};
+use std::sync::mpsc::SyncSender;
 
 #[derive(Clone, Copy)]
 pub(super) struct Sample {
@@ -10,16 +12,16 @@ pub(super) struct Sample {
     alpha: u8,
 }
 
-pub(super) type Samples = [Option<Sample>; 9];
+pub(super) const OWNER_COUNT: usize = Producer::ALL.len();
+pub(super) type Samples = [Option<Sample>; OWNER_COUNT];
 
 pub(super) fn active(window: &Window, cx: &App) -> bool {
-    cfg!(test)
-        || cx.try_global::<Windows>().is_some_and(|book| {
-            book.0
-                .borrow()
-                .get(&window.window_handle().window_id())
-                .is_some_and(|mounted| mounted.inspect)
-        })
+    cx.try_global::<Windows>().is_some_and(|book| {
+        book.0
+            .borrow()
+            .get(&window.window_handle().window_id())
+            .is_some_and(|mounted| mounted.inspect)
+    })
 }
 
 pub(super) fn record(owner: Producer, color: Hsla, window: &Window, cx: &App) {
@@ -33,11 +35,11 @@ pub(super) fn record(owner: Producer, color: Hsla, window: &Window, cx: &App) {
     let Some(mounted) = mounted.get_mut(&window.window_handle().window_id()) else {
         return;
     };
-    if !cfg!(test) && !mounted.inspect {
+    if !mounted.inspect {
         return;
     }
     if mounted.sample_draw != Some(draw) {
-        mounted.samples = [None; 9];
+        mounted.samples = [None; OWNER_COUNT];
         mounted.sample_draw = Some(draw);
     }
     let theme = cx.try_global::<Theme>().copied().unwrap_or_default();
@@ -49,9 +51,9 @@ pub(super) fn record(owner: Producer, color: Hsla, window: &Window, cx: &App) {
     });
 }
 
-pub(super) fn observed(window: &Window, cx: &App) -> ([Option<u8>; 9], bool) {
+pub(super) fn observed(window: &Window, cx: &App) -> ([Option<u8>; OWNER_COUNT], bool) {
     let theme = cx.try_global::<Theme>().copied().unwrap_or_default();
-    let mut painted = [None; 9];
+    let mut painted = [None; OWNER_COUNT];
     let mut fresh = true;
     if let Some(book) = cx.try_global::<Windows>() {
         if let Some(mounted) = book.0.borrow().get(&window.window_handle().window_id()) {
@@ -84,7 +86,7 @@ fn set_inspection(window: &Window, cx: &App, inspect: bool) {
         {
             mounted.inspect = inspect;
             if inspect {
-                mounted.samples = [None; 9];
+                mounted.samples = [None; OWNER_COUNT];
             }
         }
     }
@@ -104,7 +106,6 @@ pub(in crate::window) fn inspect_call(
     request: &flea::ipc::wire::Request,
     answer: &std::sync::mpsc::SyncSender<crate::ipc::server::Answer>,
 ) -> bool {
-    use crate::ipc::server::Answer;
     use flea::ipc::{registry, wire::Request};
     let (target, function, arguments) = match request {
         Request::Call {
@@ -129,12 +130,48 @@ pub(in crate::window) fn inspect_call(
         }
         return true;
     }
-    let answer = answer.clone();
+    let answer = DeferredAnswer(Some(answer.clone()));
     window.defer(cx, move |window, cx| {
         capture(window, cx);
         if let Some(reply) = (Reader { window, cx }).call("glass", &[]) {
-            let _ = answer.try_send(Answer { reply, quit: false });
+            answer.send(reply);
         }
     });
     true
+}
+
+struct DeferredAnswer(Option<SyncSender<Answer>>);
+
+impl DeferredAnswer {
+    fn send(mut self, reply: Reply) {
+        if let Some(answer) = self.0.take() {
+            let _ = answer.try_send(Answer { reply, quit: false });
+        }
+    }
+}
+
+impl Drop for DeferredAnswer {
+    fn drop(&mut self) {
+        if let Some(answer) = self.0.take() {
+            let reply = Reply::error(3, "FLEA_IPC_UNAVAILABLE flea.glass: window closed");
+            let _ = answer.try_send(Answer { reply, quit: false });
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_inspection_dropped_before_the_window_draws_answers_unavailable() {
+        let (send, receive) = std::sync::mpsc::sync_channel(1);
+        drop(DeferredAnswer(Some(send)));
+        let answer = receive.try_recv().unwrap();
+        assert_eq!(
+            answer.reply,
+            Reply::error(3, "FLEA_IPC_UNAVAILABLE flea.glass: window closed")
+        );
+        assert!(!answer.quit);
+    }
 }

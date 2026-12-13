@@ -344,32 +344,9 @@ pub fn meta_reply(row: usize, meta: &Meta, token: usize) -> String {
     line
 }
 
-pub(super) struct Job {
-    pub path: std::path::PathBuf,
-    pub row: usize,
-    pub text: bool,
-    pub media: bool,
-    pub archive: Option<std::sync::Arc<Formats>>,
-    pub token: usize,
-    pub tx: std::sync::mpsc::Sender<OpMsg>,
-}
-
-impl Job {
-    pub(super) fn run(self) {
-        let meta = read(&self.path, self.text, self.media, self.archive.as_deref());
-        self.reply(&meta);
-    }
-
-    pub(super) fn unavailable(self) {
-        self.reply(&Meta::empty());
-    }
-
-    fn reply(&self, meta: &Meta) {
-        let _ = self.tx.send(OpMsg::Meta {
-            line: meta_reply(self.row, meta, self.token),
-        });
-    }
-}
+pub(super) use worker::{Job, Workers};
+#[path = "metareq_worker.rs"]
+mod worker;
 
 #[cfg(test)]
 #[path = "metareq_photo_tests.rs"]

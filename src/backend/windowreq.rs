@@ -96,24 +96,22 @@ pub(crate) fn window_metas(
     start: usize,
     count: usize,
 ) -> Result<(Vec<Meta>, f64), FleaError> {
-    if st.held == Held::Walk {
-        if let Some(session) = st.search_session.as_mut() {
-            if st.base == session.scope && !super::iomount::is_remote(&st.base, &session.body) {
-                return Ok(session.row_cache.window(
-                    &st.base,
-                    &st.listing,
-                    start,
-                    count,
-                    &session.body,
-                ));
-            }
-        }
-    }
     if count == 0 {
         return Ok((Vec::new(), 0.0));
     }
-    let body = super::iomount::mountinfo();
-    if super::iomount::is_remote(&st.base, &body) {
+    let body = super::iomount::mountinfo()
+        .map_err(|_| super::iomount::internal_failure("window", &st.base))?;
+    let remote = super::iomount::is_remote(&st.base, &body);
+    if st.held == Held::Walk {
+        if let Some(session) = st.search_session.as_mut() {
+            if st.base == session.scope && !remote {
+                return Ok(session
+                    .row_cache
+                    .window(&st.base, &st.listing, start, count, &body));
+            }
+        }
+    }
+    if remote {
         let rows = super::meta::window_rows(&st.listing, start, count);
         let threaded = st.listing.threaded_cached_with(&body);
         let base = st.base.clone();

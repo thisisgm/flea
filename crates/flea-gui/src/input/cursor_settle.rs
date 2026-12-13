@@ -43,10 +43,7 @@ impl CursorSettle {
 
 impl Shell {
     pub(crate) fn arm_cursor_settle(&mut self, window: &Window, cx: &mut Context<Self>) {
-        if self.view != crate::window::startup::View::Columns {
-            return;
-        }
-        for (side, host) in self.panes.iter_mut().take(1).enumerate() {
+        for (side, host) in self.panes.iter_mut().enumerate() {
             let Some(host) = host else { continue };
             let now = host.pane.now();
             let settle = &mut host.input.cursor_settle;
@@ -93,5 +90,45 @@ mod tests {
         assert_eq!(settle.due(2, 4, 180), None);
         settle.record(1, 5, 279);
         assert_eq!(settle.due(1, 5, 279), None);
+    }
+
+    #[gpui::test]
+    fn settle_timer_arms_in_list_and_on_duals_secondary(cx: &mut gpui::TestAppContext) {
+        use crate::window::startup::View;
+
+        cx.update(crate::state::constructor_fixture::isolated_services);
+        let (backend, requests) = crate::backend::Backend::test_channel();
+        let (shell, cx) = cx.add_window_view(|_, cx| {
+            cx.on_release(move |_, _| drop(requests)).detach();
+            crate::state::tests::shell_with(backend, cx)
+        });
+        for (view, side) in [(View::List, 0), (View::Dual, 1)] {
+            cx.update(|window, app| {
+                shell.update(app, |shell, cx| {
+                    shell.set_view(view, window, cx);
+                    let host = shell.panes[side].as_mut().unwrap();
+                    host.input.cursor_settle.step(&host.pane);
+                    host.input.cursor_settle.step(&host.pane);
+                    assert!(host.input.cursor_settle.waiting(&host.pane));
+                    shell.arm_cursor_settle(window, cx);
+                    assert!(shell.panes[side]
+                        .as_ref()
+                        .unwrap()
+                        .input
+                        .cursor_settle
+                        .task
+                        .is_some());
+                })
+            });
+            cx.run_until_parked();
+            cx.executor()
+                .advance_clock(Duration::from_millis(SETTLE_MS));
+            cx.run_until_parked();
+            shell.read_with(cx, |shell, _| {
+                let host = shell.panes[side].as_ref().unwrap();
+                assert!(!host.input.cursor_settle.waiting(&host.pane));
+                assert!(host.input.cursor_settle.task.is_none());
+            });
+        }
     }
 }

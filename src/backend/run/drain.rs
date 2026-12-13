@@ -1,5 +1,6 @@
 use super::*;
 
+// Let the client go before waiting on a thread that may still hold the pipes on a dead mount.
 pub fn let_go_of_client() {
     use std::os::unix::io::AsRawFd;
     extern "C" {
@@ -17,13 +18,26 @@ pub fn let_go_of_client() {
     }
 }
 
-// A worker inside a child owns a temp file in the shared cache that only its own return publishes or removes; see AGENTS.md "Thumbnail requests".
+#[cfg(test)]
 pub(crate) fn drain(
     out: &mut impl Write,
     st: &mut State,
     ops: &mut Ops,
     flash: &mut flashslot::Ctx,
     rx: &Receiver<Event>,
+    pool: &Pool,
+    cache: &Cache,
+) {
+    drain_buffered(out, st, ops, flash, (rx, VecDeque::new()), pool, cache);
+}
+
+// A worker inside a child owns a temp file in the shared cache that only its own return publishes or removes; see AGENTS.md "Thumbnail requests".
+pub(super) fn drain_buffered(
+    out: &mut impl Write,
+    st: &mut State,
+    ops: &mut Ops,
+    flash: &mut flashslot::Ctx,
+    (rx, mut buffered): (&Receiver<Event>, VecDeque<Event>),
     pool: &Pool,
     cache: &Cache,
 ) {
@@ -38,7 +52,8 @@ pub(crate) fn drain(
         flash.slot.cancel(id);
     }
     // A trash batch past its announce has freed the slot but still owes its journal entry, so the drain waits for it too; a journal no request started owes none.
-    while st.peeks_out > 0
+    while !buffered.is_empty()
+        || st.peeks_out > 0
         || st.outstanding > 0
         || ops.live.running().is_some()
         || !ops.pending.is_empty()
@@ -50,7 +65,11 @@ pub(crate) fn drain(
         || !ops.detached.is_empty()
         || flash.slot.running().is_some()
     {
-        match rx.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
+        let event = buffered.pop_front().map_or_else(
+            || rx.recv_timeout(deadline.saturating_duration_since(Instant::now())),
+            Ok,
+        );
+        match event {
             Ok(Event::Thumb(d)) => report_done(out, st, pool, d),
             Ok(Event::Op(m)) => report_op(out, ops, m),
             Ok(Event::PeekResult(line)) => {

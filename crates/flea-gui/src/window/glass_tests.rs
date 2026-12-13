@@ -305,6 +305,10 @@ fn op_glass_list_and_columns_panes_draw_the_user_alpha(cx: &mut TestAppContext) 
     );
     let handle = launch(cx);
     draw(handle, cx);
+    cx.update_window(handle.into(), |_, window, cx| {
+        super::glass::samples::capture(window, cx)
+    })
+    .unwrap();
     handle
         .update(cx, |root, window, cx| {
             root.shell.update(cx, |shell, _| {

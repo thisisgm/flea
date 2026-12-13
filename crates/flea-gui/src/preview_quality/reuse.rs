@@ -6,12 +6,13 @@ use std::{
     sync::{Arc, Mutex},
 };
 
+type Identity = crate::g2::quick_look_overlay::photo_source::Identity;
 type Kept = (
     PathBuf,
     (u64, i64),
     (u32, u32),
     Arc<RenderImage>,
-    Option<crate::g2::quick_look_overlay::photo_source::Identity>,
+    Option<Identity>,
 );
 static KEPT: Mutex<VecDeque<Kept>> = Mutex::new(VecDeque::new());
 const KEPT_PICTURES: usize = 8;
@@ -19,9 +20,7 @@ const KEPT_BYTES: usize = 16 << 20;
 static DECODES: Mutex<VecDeque<PathBuf>> = Mutex::new(VecDeque::new());
 const LEDGER: usize = 64;
 
-pub(crate) fn file_identity(
-    path: &Path,
-) -> Option<crate::g2::quick_look_overlay::photo_source::Identity> {
+pub(crate) fn file_identity(path: &Path) -> Option<Identity> {
     path.metadata()
         .ok()
         .map(|meta| crate::g2::quick_look_overlay::photo_source::identity(&meta))
@@ -39,13 +38,14 @@ pub(crate) fn keep(
     version: (u64, i64),
     size: (u32, u32),
     image: &Arc<RenderImage>,
-    identity: Option<crate::g2::quick_look_overlay::photo_source::Identity>,
-) {
+    identity: Option<Identity>,
+) -> bool {
     let current = file_identity(path);
+    let unchanged = current.is_some() && current == identity;
     if let Ok(mut kept) = KEPT.lock() {
-        if current != identity || bytes(image) > KEPT_BYTES / 2 {
+        if !unchanged || bytes(image) > KEPT_BYTES / 2 {
             kept.retain(|(at, _, _, _, stamp)| at != path || *stamp == current);
-            return;
+            return unchanged;
         }
         kept.retain(|(at, ..)| at != path);
         kept.push_back((path.to_path_buf(), version, size, image.clone(), identity));
@@ -55,6 +55,7 @@ pub(crate) fn keep(
             kept.pop_front();
         }
     }
+    unchanged
 }
 
 /// The kept picture of this file version and the device size it was drawn for.
@@ -67,6 +68,23 @@ pub(crate) fn kept(path: &Path, version: (u64, i64)) -> Option<((u32, u32), Arc<
     let result = (entry.2, entry.3.clone());
     kept.push_back(entry);
     Some(result)
+}
+
+/// Runs on the decode worker with an identity read from the live file.
+pub(super) fn recall(
+    path: &Path,
+    version: (u64, i64),
+    size: (u32, u32),
+    identity: Identity,
+) -> Option<Arc<RenderImage>> {
+    let mut kept = KEPT.lock().ok()?;
+    let index = kept.iter().position(|(at, held, dimensions, _, stamp)| {
+        at == path && *held == version && *dimensions == size && *stamp == Some(identity)
+    })?;
+    let entry = kept.remove(index)?;
+    let image = entry.3.clone();
+    kept.push_back(entry);
+    Some(image)
 }
 
 /// One read of a source file's pixels, for the decodes-per-open reader.
