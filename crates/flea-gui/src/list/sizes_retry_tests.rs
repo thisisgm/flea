@@ -89,7 +89,7 @@ fn paths_cannot_start_a_sort_after_path_listing_or_direction_drift(cx: &mut Test
                 set_total(&mut host.pane, 20);
                 host.selected = vec![9];
                 invert(shell, 3, window, cx);
-                assert_eq!(commands(&mut lines, "paths").len(), 1);
+                assert_eq!(paths_before_sort(&mut lines).len(), 1);
                 let host = shell.panes[0].as_mut().unwrap();
                 match drift {
                     0 => {
@@ -127,7 +127,7 @@ fn sort_refusal_can_drop_an_anchor_still_waiting_on_paths(cx: &mut TestAppContex
             set_total(&mut host.pane, 20);
             host.selected = vec![9];
             invert(shell, 3, window, cx);
-            assert_eq!(commands(&mut lines, "paths").len(), 1);
+            assert_eq!(paths_before_sort(&mut lines).len(), 1);
             shell.receive(
                 0,
                 Event::Refused {
@@ -145,4 +145,40 @@ fn sort_refusal_can_drop_an_anchor_still_waiting_on_paths(cx: &mut TestAppContex
             assert!(sorts(&mut lines).is_empty());
         })
     });
+}
+
+#[gpui::test]
+fn ask_list_sizes_retries_when_its_last_waiting_row_is_cancelled(cx: &mut TestAppContext) {
+    use super::super::super::Key;
+    let (backend, mut lines) = Backend::test_lines();
+    let cx = cx.add_empty_window();
+    let entity = cx.update(|_, cx| cx.new(|cx| shell_with(backend, cx)));
+    cx.update(|window, cx| {
+        entity.update(cx, |shell, cx| {
+            shell.view = crate::window::startup::View::List;
+            mount_listing(shell, window, cx);
+            let host = shell.panes[0].as_mut().unwrap();
+            host.sizes.waiting.push(2);
+            host.sizes.sizes.applied(&[2]);
+            invert(shell, 3, window, cx);
+            assert!(sorts(&mut lines).is_empty());
+            let geometry = shell.geometry(window);
+            let host = shell.panes[0].as_mut().unwrap();
+            host.drawn_list = false;
+            let key = Key::read(
+                host,
+                geometry.panes[0],
+                false,
+                shell.slots.strip_height,
+                &shell.launch.settings.data,
+            );
+            host.sizes.key = Some(key.clone());
+            shell.ask_list_sizes(0, key, window, cx);
+            let host = shell.panes[0].as_ref().unwrap();
+            assert!(host.sizes.waiting.is_empty());
+            assert_eq!(host.sizes.cancels, 1);
+        })
+    });
+    cx.run_until_parked();
+    assert_eq!(sorts(&mut lines).len(), 1);
 }

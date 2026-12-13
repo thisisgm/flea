@@ -72,6 +72,12 @@ impl Selection {
             self.shift = None;
         }
     }
+    pub(super) fn range_start(&self, from: usize, pulled: Option<usize>) -> usize {
+        self.shift
+            .as_ref()
+            .filter(|(_, last, _)| *last == from)
+            .map_or_else(|| pulled.unwrap_or(from), |(anchor, _, _)| *anchor)
+    }
     pub fn extend(
         &mut self,
         rows: &mut Vec<usize>,

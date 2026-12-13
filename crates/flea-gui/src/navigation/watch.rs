@@ -18,6 +18,7 @@ pub struct Gate {
     pub selection_band: bool,
     pub collision_pending: bool,
     pub paths_pending: bool,
+    pub paths_orphans: usize,
     pub clip_pending: bool,
     pub(crate) navigation_until: u64,
 }

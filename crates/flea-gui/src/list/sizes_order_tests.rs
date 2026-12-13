@@ -320,11 +320,14 @@ fn only_sent_and_landed_attempts_suppress_pairs_with_a_fixed_capacity() {
     };
     let mut guard = Guard::default();
     let sizes = DirSizes::default();
-    let window = |batch| Held {
-        rows: vec![
+    let batch_rows = |batch| {
+        [
             row(&format!("small-{batch}"), false, 1),
             row("large", false, 9),
-        ],
+        ]
+    };
+    let window = |batch| Held {
+        rows: batch_rows(batch).into(),
         ..Default::default()
     };
     assert!(guard.propose(order, &window(0), &sizes));
@@ -341,6 +344,19 @@ fn only_sent_and_landed_attempts_suppress_pairs_with_a_fixed_capacity() {
     assert_eq!(guard.fifo.len(), CAP);
     assert!(guard.propose(order, &window(0), &sizes));
     assert!(!guard.propose(order, &window(CAP), &sizes));
+    let rows = (1..=CAP + 1).flat_map(batch_rows).collect();
+    assert!(guard.propose(
+        order,
+        &Held {
+            rows,
+            ..Default::default()
+        },
+        &sizes
+    ));
+    assert_eq!(
+        guard.proposed,
+        [[(format!("small-{}", CAP + 1), 1), ("large".into(), 9)]]
+    );
 }
 
 #[path = "sizes_settle_tests.rs"]
@@ -348,3 +364,6 @@ mod settle;
 
 #[path = "sizes_retry_tests.rs"]
 mod retry;
+
+#[path = "sizes_live_input_tests.rs"]
+mod live_input;

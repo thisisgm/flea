@@ -175,13 +175,7 @@ impl Navigator {
             self.refresh_owed = Some((path, select));
             return Ok(false);
         }
-        if self
-            .anchor
-            .take()
-            .is_some_and(|anchor| anchor.need_paths.is_some())
-        {
-            self.gate.paths_pending = false;
-        }
+        self.discard_anchor();
         self.pending_select = select;
         self.select_locate = None;
         let options = Options {
@@ -261,27 +255,18 @@ impl Navigator {
         if let Some(slot) = deleted.as_ref().map(|anchor| anchor.index) {
             pane.cursor = slot.min(pane.held.total.saturating_sub(1));
         }
-        let mut anchor = deleted.unwrap_or_else(|| {
+        let anchor = deleted.unwrap_or_else(|| {
             let mut anchor = Anchor::capture(pane, selected, select, want_changed);
             anchor.grid_offset = self.viewport.as_ref().map(|view| view.offset(pane.cursor));
             anchor
         });
-        let need = anchor.unnamed();
-        if !need.is_empty() && !self.gate.paths_pending {
-            if let Some(action) = pane.row_action(need.clone()) {
-                anchor.need_paths = Some(need);
-                self.gate.paths_pending = true;
-                self.anchor = Some(anchor);
-                self.emit(Command::Paths(action));
-                return true;
-            }
-        }
-        self.start_anchor(pane, anchor)
+        self.discard_anchor();
+        self.request_reread(pane, anchor)
     }
 
-    fn start_anchor(&mut self, pane: &mut Pane, anchor: Anchor) -> bool {
+    pub(super) fn start_anchor(&mut self, pane: &mut Pane, anchor: Anchor) -> bool {
+        self.discard_anchor();
         if anchor.path != pane.path() {
-            self.anchor = None;
             return false;
         }
         let path = anchor.path.clone();
@@ -305,7 +290,10 @@ impl Navigator {
 
     // The batched paths answer fills names outside the held rows.
     pub fn take_paths(&mut self, pane: &mut Pane, paths: &[String], selected: &[usize]) -> bool {
-        let Some(mut anchor) = self.anchor.take().filter(|a| a.need_paths.is_some()) else {
+        if !self.anchor.as_ref().is_some_and(|a| a.need_paths.is_some()) {
+            return false;
+        }
+        let Some(mut anchor) = self.anchor.take() else {
             return false;
         };
         self.gate.paths_pending = false;

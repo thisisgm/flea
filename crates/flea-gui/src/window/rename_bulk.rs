@@ -22,7 +22,8 @@ impl Shell {
         let Some(host) = self.panes[side].as_mut() else {
             return false;
         };
-        if self.rename.paths.is_some() || host.nav.gate.paths_pending {
+        if self.rename.paths.is_some() || host.nav.gate.paths_pending || host.nav.gate.clip_pending
+        {
             let said = lines::paths_busy(&catalog);
             self.rename_say(said, false, cx);
             return true;
@@ -38,7 +39,10 @@ impl Shell {
             .ok_or_else(stopped)
             .and_then(|backend| backend.rows("paths", action))
         {
-            Ok(()) => self.rename.paths = Some(side),
+            Ok(()) => {
+                host.nav.gate.paths_pending = true;
+                self.rename.paths = Some(side);
+            }
             Err(error) => {
                 host.record_error(error, &self.locale);
                 cx.notify();

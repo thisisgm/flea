@@ -12,7 +12,10 @@ impl Shell {
         cx: &mut Context<Self>,
     ) -> bool {
         use crate::backend::Event;
-        match event {
+        let pending = self.panes[side]
+            .as_ref()
+            .is_some_and(|host| host.nav.gate.clip_pending);
+        let taken = match event {
             Event::Failed(_) | Event::Drained => {
                 self.clipboard_backend_ended(side);
                 self.carry_source_ended(side, window, cx);
@@ -32,7 +35,16 @@ impl Shell {
                     || self.clipboard_paths_failed(side, window, cx)
             }
             _ => false,
+        };
+        if taken
+            && pending
+            && self.panes[side]
+                .as_ref()
+                .is_some_and(|host| !host.nav.gate.clip_pending)
+        {
+            self.settle_size_order(side, window, cx);
         }
+        taken
     }
 
     /// A backend clip line; true when the Clipboard took it.

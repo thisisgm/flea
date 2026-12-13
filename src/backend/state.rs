@@ -126,17 +126,18 @@ impl Tables {
 }
 
 impl State {
-    // Worker floors carry forward while exact sizes must come from fresh watches.
-    pub fn sort_sizes(&mut self) -> super::dirsize::Known {
+    // A silent correction can use the complete worker answer that triggered it.
+    pub fn sort_sizes(&mut self, settle: bool) -> super::dirsize::Known {
         let known = self
             .dirsizes
             .iter()
             .filter(|&(&row, size)| {
-                matches!(size, super::dirsize::CachedSize::WorkerFloor(_))
+                use super::dirsize::CachedSize::{WorkerFloor, WorkerUnpinned};
+                (matches!(size, WorkerFloor(_)) || (settle && matches!(size, WorkerUnpinned(_))))
                     && row < self.listing.len()
                     && self.listing.is_dir(row)
             })
-            .map(|(&row, &size)| (self.listing.path(&self.base, row), size.size()))
+            .map(|(&row, &size)| (self.listing.path(&self.base, row), size))
             .collect();
         self.settled.snapshot(&self.base, known, |parent| {
             !self.outline.disabled && self.outline.open.contains(parent)

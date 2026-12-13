@@ -1,5 +1,5 @@
 // Settled folder sizes by path, trusted only while every folder each one counted stays watched and unchanged.
-use super::dirsize::{walk_display_armed, DirSize, Known};
+use super::dirsize::{walk_display_armed, CachedSize, DirSize, Known};
 use super::inotifyburst::each_event;
 use super::watch::{
     BUF, IN_CLOEXEC, IN_CREATE, IN_DELETE, IN_DELETE_SELF, IN_DONT_FOLLOW, IN_MODIFY,
@@ -279,6 +279,8 @@ impl Settled {
         mut known: Known,
         outline_open: impl Fn(&Path) -> bool,
     ) -> Known {
+        #[cfg(test)]
+        SNAPSHOT_CALLS.set(SNAPSHOT_CALLS.get() + 1);
         self.sizes.retain(|path, (bytes, pins)| {
             if !known.contains_key(path)
                 && !path.parent().is_some_and(|parent| {
@@ -287,19 +289,11 @@ impl Settled {
             {
                 return true;
             }
-            if pins.fresh() && pins.root.is_some_and(|root| identity(path) == Some(root)) {
-                known.insert(
-                    path.clone(),
-                    DirSize {
-                        bytes: *bytes,
-                        partial: false,
-                    },
-                );
-                true
-            } else {
-                known.remove(path);
-                false
+            let fresh = pins.fresh() && pins.root.is_some_and(|root| identity(path) == Some(root));
+            if fresh {
+                known.insert(path.clone(), CachedSize::Watched(*bytes));
             }
+            fresh
         });
         known
     }
@@ -339,3 +333,8 @@ impl Settled {
 #[cfg(test)]
 #[path = "dirsizewatch_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+thread_local! {
+    pub(super) static SNAPSHOT_CALLS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}

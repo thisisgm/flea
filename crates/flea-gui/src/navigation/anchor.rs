@@ -2,8 +2,16 @@
 use super::folder_state::Order;
 use super::history::{join, select_match};
 use crate::pane::Pane;
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
+
+#[path = "anchor_mark_merge.rs"]
+mod mark_merge;
+#[path = "anchor_preference.rs"]
+mod preference;
+#[cfg(test)]
+pub(crate) use mark_merge::merge_work;
+pub use preference::Preference;
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Viewport {
@@ -30,7 +38,7 @@ pub struct Mark {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) struct SizeSort {
+pub(crate) struct SizeSort {
     pub listing: usize,
     pub order: Order,
 }
@@ -46,7 +54,7 @@ pub struct Anchor {
     pub select: bool,
     pub want_changed: bool,
     pub marks: Vec<Mark>,
-    pub kept: BTreeSet<usize>,
+    landed_marks: Vec<usize>,
     pub had_marks: bool,
     pub lone: bool,
     pub need_paths: Option<Vec<usize>>,
@@ -83,7 +91,7 @@ impl Anchor {
         Self::capture_rows(pane, selected, select, want_changed, false)
     }
 
-    pub(super) fn capture_size_sort(pane: &Pane, selected: &[usize], sort: SizeSort) -> Self {
+    pub(crate) fn capture_size_sort(pane: &Pane, selected: &[usize], sort: SizeSort) -> Self {
         let all_selected = pane.held.total > 0 && selected.len() == pane.held.total;
         let mut anchor = Self::capture_rows(pane, selected, false, false, all_selected);
         anchor.size_sort = Some(sort);
@@ -120,7 +128,7 @@ impl Anchor {
             had_marks: !selected.is_empty(),
             lone: selected.len() == 1,
             marks,
-            kept: BTreeSet::new(),
+            landed_marks: Vec::new(),
             need_paths: None,
             locate: None,
             locate_done: false,
@@ -141,7 +149,7 @@ impl Anchor {
 
     pub(super) fn size_paths(&self) -> Vec<usize> {
         let mut need = self.unnamed();
-        if !self.all_selected && self.name.is_empty() && !need.contains(&self.index) {
+        if self.name.is_empty() && !need.contains(&self.index) {
             need.push(self.index);
         }
         need
@@ -183,24 +191,20 @@ impl Anchor {
     // The batched paths answer fills the names outside the held window before the re-list.
     pub fn fill_paths(&mut self, paths: &[String]) {
         let need = self.need_paths.take().unwrap_or_default();
-        let size_sort = self.size_sort.is_some();
         let prefix = self.path.trim_end_matches('/');
         let names: HashMap<_, _> = need
             .into_iter()
             .zip(paths)
             .filter_map(|(index, path)| {
-                let name = if size_sort {
-                    // The backend joins outline rows to this same listing base.
-                    path.strip_prefix(prefix)
-                        .and_then(|rest| rest.strip_prefix('/'))
-                        .unwrap_or(path)
-                } else {
-                    path.rsplit('/').next().unwrap_or(path)
-                };
+                // The backend joins outline rows to this same listing base.
+                let name = path
+                    .strip_prefix(prefix)
+                    .and_then(|rest| rest.strip_prefix('/'))
+                    .unwrap_or_else(|| path.rsplit('/').next().unwrap_or(path));
                 (!name.is_empty()).then_some((index, name))
             })
             .collect();
-        if size_sort {
+        if self.size_sort.is_some() {
             if let Some(&name) = names.get(&self.index) {
                 self.name = name.to_owned();
             }
@@ -227,17 +231,22 @@ impl Anchor {
             .enumerate()
             .map(|(at, row)| (row.name.as_str(), pane.held.index_at(at)))
             .collect();
-        let mut pending = Vec::new();
-        for mark in std::mem::take(&mut self.marks) {
-            match mark.name.as_deref().map(|name| indices.get(name)) {
-                Some(Some(&at)) => {
-                    self.kept.insert(at);
+        let mut landed = HashSet::new();
+        self.marks.retain(|mark| match mark.name.as_deref() {
+            Some(name) => match indices.get(name) {
+                Some(&index) => {
+                    landed.insert(index);
+                    false
                 }
-                Some(None) => pending.push(mark),
-                None => {}
-            }
-        }
-        self.marks = pending;
+                None => true,
+            },
+            None => false,
+        });
+        self.landed_marks
+            .extend(pane.held.rows.iter().enumerate().filter_map(|(at, _)| {
+                let index = pane.held.index_at(at);
+                landed.contains(&index).then_some(index)
+            }));
     }
 
     pub fn land(&mut self, pane: &mut Pane, index: usize) {
@@ -255,7 +264,7 @@ impl Anchor {
             return;
         }
         selected.clear();
-        selected.extend(std::mem::take(&mut self.kept));
+        selected.append(&mut self.landed_marks);
         // Anchor.js finishAnchor: a lone mark comes back lone, so a plain move still carries it.
         self.lone = self.lone && selected.len() == 1;
     }
@@ -271,9 +280,9 @@ impl Anchor {
             selected.clear();
             selected.extend(0..total);
             self.lone &= selected.len() == 1;
-            return None;
+        } else {
+            self.sweep(pane);
         }
-        self.sweep(pane);
         let mut paths: Vec<String> = self
             .marks
             .iter()
@@ -289,9 +298,8 @@ impl Anchor {
             }
         }
         if !paths.is_empty() && self.locate.is_none() {
-            if self.size_sort.is_some() {
-                selected.clear();
-                selected.extend(self.kept.iter().copied());
+            if self.size_sort.is_some() && !self.all_selected {
+                selected.clone_from(&self.landed_marks);
             }
             return Some(paths);
         }
@@ -299,7 +307,9 @@ impl Anchor {
             selected.clear();
             selected.push(pane.cursor);
         }
-        self.finish(selected);
+        if !self.all_selected {
+            self.finish(selected);
+        }
         None
     }
 
@@ -311,75 +321,32 @@ impl Anchor {
         selected: &mut Vec<usize>,
     ) {
         self.locate_done = true;
-        let indices: HashMap<_, _> = matches
-            .iter()
-            .map(|(path, index)| (path.as_str(), *index))
+        let cursor = (self.locate_cursor == Some(pane.cursor))
+            .then(|| self.target())
+            .flatten();
+        if let Some((_, at)) =
+            cursor.and_then(|path| matches.iter().find(|(name, _)| *name == path))
+        {
+            self.land(pane, *at);
+        }
+        let pending: HashSet<_> = self
+            .marks
+            .drain(..)
+            .filter_map(|mark| mark.name)
+            .map(|name| join(&self.path, &name))
             .collect();
-        if self.locate_cursor == Some(pane.cursor) {
-            if let Some(at) = self
-                .target()
-                .and_then(|path| indices.get(path.as_str()).copied())
-            {
-                self.land(pane, at);
-            }
-        }
-        if self.size_sort.is_some() && !selected.iter().copied().eq(self.kept.iter().copied()) {
-            self.lone = false;
-            return;
-        }
-        for mark in &self.marks {
-            let Some(name) = &mark.name else { continue };
-            let path = join(&self.path, name);
-            if let Some(&index) = indices.get(path.as_str()) {
-                self.kept.insert(index);
-            }
-        }
-        self.finish(selected);
-    }
-}
-
-// A preference re-list keeps cursor and marks by name; a mark outside the window clears them whole.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Preference {
-    pub path: String,
-    pub name: String,
-    pub index: usize,
-    pub start: usize,
-    pub selected: Vec<String>,
-}
-
-impl Preference {
-    pub fn capture(pane: &Pane, selected: &[usize]) -> Self {
-        let names: Option<Vec<String>> = selected
+        let located = matches
             .iter()
-            .map(|&index| pane.held.row(index).map(|row| row.name.clone()))
-            .collect();
-        Self {
-            path: pane.path().into(),
-            name: cursor_name(pane),
-            index: pane.cursor,
-            start: pane.held.start,
-            selected: names.unwrap_or_default(),
+            .filter(|(path, index)| *index < pane.held.total && pending.contains(path))
+            .map(|(_, index)| *index);
+        if self.size_sort.is_some() {
+            self.lone &= *selected == self.landed_marks;
+            mark_merge::merge(selected, located);
+            self.lone &= selected.len() == 1;
+        } else {
+            mark_merge::merge(&mut self.landed_marks, located);
+            self.finish(selected);
         }
-    }
-
-    pub fn apply(&self, pane: &mut Pane, selected: &mut Vec<usize>) {
-        let total = pane.held.total;
-        let cursor =
-            index_of(pane, &self.name).or_else(|| (total > 0).then(|| self.index.min(total - 1)));
-        let marks: Vec<usize> = self
-            .selected
-            .iter()
-            .filter_map(|name| index_of(pane, name))
-            .collect();
-        if let Some(cursor) = cursor {
-            pane.cursor = cursor;
-            pane.reveal_cursor();
-        }
-        selected.clear();
-        selected.extend(marks);
-        selected.sort_unstable();
-        selected.dedup();
     }
 }
 

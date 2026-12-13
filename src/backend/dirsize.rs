@@ -42,7 +42,7 @@ impl CachedSize {
     }
 }
 
-pub type Known = HashMap<PathBuf, DirSize>;
+pub type Known = HashMap<PathBuf, CachedSize>;
 pub type SortSizes = Vec<Option<SortSize>>;
 
 #[derive(Clone, Copy, Debug)]
@@ -92,14 +92,10 @@ fn walk_unknown(
             continue;
         }
         if !known.is_empty() {
-            if let Some(&size) = known.get(&listing.path(base, row)) {
+            if let Some(&cached) = known.get(&listing.path(base, row)) {
                 *slot = Some(SortSize {
-                    size,
-                    cached: Some(if size.partial {
-                        CachedSize::WorkerFloor(size.bytes)
-                    } else {
-                        CachedSize::Watched(size.bytes)
-                    }),
+                    size: cached.size(),
+                    cached: Some(cached),
                 });
                 continue;
             }
@@ -138,6 +134,12 @@ pub fn sort_walk_known(
     deadline: Instant,
     known: &Known,
 ) -> SortSizes {
+    #[cfg(test)]
+    let deadline = if EXPIRE_SORT_WALK.get() {
+        Instant::now()
+    } else {
+        deadline
+    };
     if !refuses_folder_sizes(class) {
         return walk_all_known(base, l, deadline, known);
     }
@@ -348,3 +350,8 @@ mod tests;
 #[cfg(test)]
 #[path = "dirsize_sort_tests.rs"]
 mod sort_tests;
+
+#[cfg(test)]
+thread_local! {
+    pub(super) static EXPIRE_SORT_WALK: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}

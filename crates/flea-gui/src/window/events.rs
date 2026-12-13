@@ -49,6 +49,23 @@ impl Shell {
             return;
         };
         let event = self.filesystem_flags(side, event);
+        let paths_reply = match &event {
+            BackendEvent::Paths(_) => true,
+            BackendEvent::Refused {
+                operation, path, ..
+            } => operation == "paths" || (operation == "stale" && path == "paths"),
+            _ => false,
+        };
+        if paths_reply
+            && self.panes[side]
+                .as_mut()
+                .is_some_and(|host| host.nav.consume_orphan_paths(&mut host.pane))
+        {
+            self.run_navigation(side, window, cx);
+            self.settle_size_order(side, window, cx);
+            self.arm_watch(side, window, cx);
+            return;
+        }
         // PaneWire.qml onFailed: a dead backend with a rename out names the rename, in the state slot and the bar.
         let rename_out = matches!(event, BackendEvent::Failed(_))
             && self

@@ -35,7 +35,7 @@ impl Navigator {
                 .as_ref()
                 .is_some_and(|anchor| anchor.path != pane.path())
             {
-                self.anchor = None;
+                self.discard_anchor();
             }
             self.land_restore(pane);
             self.landing_select(pane, selected);
@@ -228,9 +228,13 @@ impl Navigator {
                 .map(|request| request.order)
                 .unwrap_or(self.drawn_order());
         }
-        if matches!(operation, "paths" | "stale") && self.gate.paths_pending {
+        if operation == "paths" && self.gate.paths_pending {
+            if self.consume_orphan_paths(pane) {
+                return;
+            }
             if self.has_size_sort() {
-                self.clear_size_sort();
+                self.anchor = None;
+                self.gate.paths_pending = false;
             } else {
                 self.take_paths(pane, &[], &[]);
             }

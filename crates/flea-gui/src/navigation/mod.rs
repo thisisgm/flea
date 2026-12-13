@@ -5,6 +5,7 @@ mod fresh;
 pub mod history;
 mod landing;
 mod orders;
+mod paths;
 mod retry;
 mod selected;
 #[path = "size_settle.rs"]
@@ -93,6 +94,7 @@ pub struct Navigator {
     pub history: History,
     pub restore: Option<Restore>,
     pub anchor: Option<Anchor>,
+    reread_after_paths: Option<Anchor>,
     pub(crate) deletion_anchor: Option<Anchor>,
     pub(crate) viewport: Option<anchor::Viewport>,
     pub(crate) grid_landing: Option<(usize, usize, f32)>,
@@ -321,6 +323,7 @@ impl Navigator {
             return Ok(false);
         }
         self.clear_size_sort();
+        self.reread_after_paths = None;
         // This read covers prior notices; a later notice can still race the read and must survive.
         if path == pane.path() {
             self.watch.clear();

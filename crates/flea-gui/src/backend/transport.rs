@@ -308,7 +308,7 @@ pub(super) fn command_line(command: &Command) -> Option<String> {
             let fields = order_fields(*order, *folders_first, *group_by_kind, *hidden_last);
             match first {
                 Some(first) => format!(
-                    "{{\"c\":\"sort\",{fields},\"anchor\":\"{}\",\"first\":{}}}",
+                    "{{\"c\":\"sort\",{fields},\"settle\":true,\"anchor\":\"{}\",\"first\":{}}}",
                     escape(&first.path),
                     first.count
                 ),

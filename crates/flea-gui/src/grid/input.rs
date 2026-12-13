@@ -93,13 +93,17 @@ impl Shell {
             let at = cursor_view.unwrap_or(0);
             match action {
                 "cursorFirst" => Some(0),
-                "cursorLast" => total.checked_sub(1),
+                "cursorLast" | "extendLast" => total.checked_sub(1),
                 "pageUp" => Some(at.saturating_sub(page)),
                 "pageDown" => Some(at.saturating_add(page).min(total.saturating_sub(1))),
                 _ => return false,
             }
         };
         if grid.next_view.is_some() {
+            return true;
+        }
+        let next = next.and_then(|view| shown.at(view));
+        if next.is_some_and(|to| crate::input::actions::defer_move(host, action, to)) {
             return true;
         }
         if let Some(grid) = host.grid.as_mut() {
@@ -114,15 +118,12 @@ impl Shell {
                 cx.notify();
             }
         }
-        if let Some(next) = next.and_then(|view| shown.at(view)) {
+        if let Some(next) = next {
             if let Some(grid) = host.grid.as_mut() {
                 grid.refollow();
             }
             if next != cursor {
-                if matches!(
-                    action,
-                    "extendUp" | "extendDown" | "extendLeft" | "extendRight"
-                ) {
+                if action.starts_with("extend") {
                     let pulled = host.input.take_pull(cursor, host.pane.held.listing);
                     host.input.selection.extend(
                         &mut host.selected,

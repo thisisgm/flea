@@ -295,7 +295,7 @@ pub(in crate::backend::run) fn route(
                 && !crate::json::field_bool(line, "foldersByName")
                 && !crate::backend::iomount::is_remote(&base, &body)
             {
-                st.sort_sizes()
+                st.sort_sizes(crate::json::field_bool(line, "settle"))
             } else {
                 Default::default()
             };

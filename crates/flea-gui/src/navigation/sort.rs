@@ -199,6 +199,7 @@ impl super::Navigator {
             return Ok(false);
         }
         self.clear_size_sort();
+        self.reread_after_paths = None;
         let (folders_first, group_by_kind, hidden_last) = self.sort_flags();
         self.start_sort(pane, order, chosen);
         self.emit(super::Command::Sort {

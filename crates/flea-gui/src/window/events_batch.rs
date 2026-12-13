@@ -44,6 +44,7 @@ impl Shell {
     ) {
         if let Some(host) = self.panes[side].as_mut() {
             host.stopped = true;
+            host.nav.reset_paths();
             host.backend = None;
             self.surfaces[side].invalidate_state();
         }

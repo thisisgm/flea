@@ -10,6 +10,13 @@ pub(super) fn commands(lines: &mut impl FnMut() -> Option<String>, kind: &str) -
         .collect()
 }
 
+pub(super) fn paths_before_sort(lines: &mut impl FnMut() -> Option<String>) -> Vec<Json> {
+    let wire: Vec<_> = std::iter::from_fn(lines).collect();
+    assert!(!wire.iter().any(|line| line.contains(r#""c":"sort""#)));
+    let mut wire = wire.into_iter();
+    commands(&mut || wire.next(), "paths")
+}
+
 pub(super) fn set_total(pane: &mut crate::pane::Pane, total: usize) {
     pane.held = Rc::new(Held {
         listing: pane.held.listing,
@@ -104,11 +111,15 @@ fn user_sort_discards_marks_captured_by_the_silent_sort(cx: &mut TestAppContext)
                 shell.step(0, Step::SortColumn("name".into()), window, cx),
                 Ok(true)
             );
-            assert_eq!(sorts(&mut lines).len(), 1);
+            assert!(!shell.panes[0].as_ref().unwrap().nav.has_size_sort());
+            let user_sort = sorts(&mut lines);
+            assert_eq!(user_sort.len(), 1);
+            assert!(user_sort[0].get("settle").is_none());
             landed(shell, 4, 2, ordered(), window, cx);
-            assert!(shell.panes[0].as_ref().unwrap().selected.is_empty());
             landed(shell, 5, 2, ordered(), window, cx);
-            assert!(shell.panes[0].as_ref().unwrap().selected.is_empty());
+            let host = shell.panes[0].as_ref().unwrap();
+            assert!(host.selected.is_empty());
+            assert_eq!(host.pane.held.row(host.pane.cursor).unwrap().name, "large");
         })
     });
 }
@@ -125,7 +136,7 @@ fn failed_user_sort_leaves_no_paths_gate_after_the_stale_answer(cx: &mut TestApp
             set_total(&mut host.pane, 20);
             host.selected = vec![9];
             invert(shell, 3, window, cx);
-            assert_eq!(commands(&mut lines, "paths").len(), 1);
+            assert_eq!(paths_before_sort(&mut lines).len(), 1);
             assert!(shell.panes[0].as_ref().unwrap().nav.gate.paths_pending);
             assert_eq!(
                 shell.step(0, Step::SortColumn("name".into()), window, cx),
@@ -166,7 +177,7 @@ fn off_window_outline_paths_keep_each_current_mark_by_identity(cx: &mut TestAppC
             host.pane.cursor = 0;
             host.selected = vec![0, count];
             invert(shell, 3, window, cx);
-            let requests = commands(&mut lines, "paths");
+            let requests = paths_before_sort(&mut lines);
             assert_eq!(requests.len(), 1);
             assert_eq!(
                 requests[0].get("rows"),
@@ -272,8 +283,15 @@ fn a_large_sparse_anchor_remaps_exact_ids_with_shuffled_answers() {
         rows: vec![row("held", false, 0)],
     });
     let selected: Vec<_> = std::iter::once(0).chain((400..10_400).step_by(2)).collect();
-    let mut anchor = Anchor::capture(&pane, &selected, false, false);
-    anchor.need_paths = Some(anchor.unnamed());
+    let mut anchor = Anchor::capture_size_sort(
+        &pane,
+        &selected,
+        crate::navigation::anchor::SizeSort {
+            listing: 3,
+            order: DESCENDING,
+        },
+    );
+    anchor.need_paths = Some(selected[1..].to_vec());
     let paths: Vec<_> = selected[1..]
         .iter()
         .map(|index| format!("/files/row-{index}"))
@@ -287,15 +305,20 @@ fn a_large_sparse_anchor_remaps_exact_ids_with_shuffled_answers() {
     });
     let mut remapped = Vec::new();
     assert_eq!(anchor.apply(&mut pane, &mut remapped), Some(paths.clone()));
-    let matches: Vec<_> = paths
+    let mut matches: Vec<_> = paths
         .into_iter()
         .enumerate()
         .rev()
-        .map(|(index, path)| (path, index * 3 + 100))
+        .map(|(index, path)| (path, (index * 37 % 5000) * 3 + 100))
         .collect();
+    let active = "/files/row-400";
+    let removed = matches.iter().position(|(path, _)| path == active).unwrap();
+    assert_eq!(matches.remove(removed).1, 100);
     anchor.located(&mut pane, &matches, &mut remapped);
+    let work = crate::navigation::anchor::merge_work();
+    assert!(work > 0 && work <= 12 * (matches.len() + 1));
     assert!(remapped
         .iter()
         .copied()
-        .eq(std::iter::once(50).chain((100..15_100).step_by(3))));
+        .eq(std::iter::once(50).chain((103..15_100).step_by(3))));
 }

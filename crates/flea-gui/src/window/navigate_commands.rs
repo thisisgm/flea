@@ -48,6 +48,7 @@ impl Shell {
                         mode: 0,
                     });
                 }
+                host.nav.reset_paths();
                 host.input.queued = None;
                 host.changed(&self.locale);
                 host.record_error(error, &self.locale);

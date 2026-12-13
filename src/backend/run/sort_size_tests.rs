@@ -197,6 +197,10 @@ fn outline_size_list_reuses_fresh_watches_and_resort_evicts_stale_descendants() 
         exchange(&list, st);
         assert_eq!(st.listing.name(1), "open/child");
         assert_eq!(st.dirsizes.get(&1), Some(&CachedSize::Watched(50_000)));
+        assert_eq!(st.settled.get(&watched), Some(50_000));
+        exchange(&list, st);
+        assert_eq!(st.settled.get(&watched), Some(50_000));
+        assert_eq!(st.dirsizes.get(&1), Some(&CachedSize::Watched(50_000)));
         dir.file("files/open/child/data", &"c".repeat(32_768));
         let deadline = Instant::now() + Duration::from_secs(5);
         while observer.fresh() {
@@ -215,5 +219,94 @@ fn outline_size_list_reuses_fresh_watches_and_resort_evicts_stale_descendants() 
             matches!(st.dirsizes.get(&2), Some(CachedSize::Unpinned(bytes)) if (32_768..50_000).contains(bytes))
         );
         assert_eq!(st.settled.get(&watched), None);
+    });
+}
+
+#[test]
+fn folders_by_name_list_leaves_watched_sizes_out_of_listing_seeds() {
+    let dir = TestDir::new("size-folders-by-name");
+    let base = dir.dir("files");
+    let child = dir.dir("files/child");
+    dir.file("files/child/data", "child");
+    with_sort_backend(&dir, |st, exchange, _| {
+        let (_, pins) = walk_watched(
+            &child,
+            Instant::now() + Duration::from_secs(5),
+            &|| false,
+            &TreeWatch::new(),
+        );
+        assert!(st.settled.settle(child.clone(), 73, pins));
+        let calls = crate::backend::dirsizewatch::SNAPSHOT_CALLS.get();
+        exchange(
+            &format!(
+                r#"{{"c":"list","path":"{}","by":"size","foldersByName":true,"first":1}}"#,
+                base.display()
+            ),
+            st,
+        );
+        assert_eq!(crate::backend::dirsizewatch::SNAPSHOT_CALLS.get(), calls);
+        assert_eq!(st.listing.name(0), "child");
+        assert_eq!(st.settled.get(&child), Some(73));
+        assert!(st.dirsizes.is_empty());
+    });
+}
+
+#[test]
+fn silent_size_sort_keeps_a_complete_unpinnable_worker_answer_at_cutoff() {
+    let dir = TestDir::new("size-sort-hard-link");
+    let base = dir.dir("files");
+    let first = dir.dir("files/a");
+    let larger = dir.dir("files/b");
+    dir.file("files/a/data", &"a".repeat(40_000));
+    dir.file("shared", &"b".repeat(90_000));
+    std::fs::hard_link(dir.join("shared"), larger.join("data")).unwrap();
+    with_sort_backend(&dir, |st, exchange, events_rx| {
+        let list = format!(r#"{{"c":"list","path":"{}","first":2}}"#, base.display());
+        exchange(&list, st);
+        let watch = TreeWatch::new();
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let (small, small_pins) = walk_watched(&first, deadline, &|| false, &watch);
+        let (complete, pins) = walk_watched(&larger, deadline, &|| false, &watch);
+        assert!(!complete.partial && complete.bytes > small.bytes && !pins.fresh());
+        assert!(st.settled.settle(first, small.bytes, small_pins));
+
+        let explicit = r#"{"c":"sort","by":"size","desc":true,"foldersFirst":false,"first":2}"#;
+        crate::backend::dirsize::EXPIRE_SORT_WALK.set(true);
+        exchange(explicit, st);
+        assert_eq!((st.listing.name(0), st.listing.name(1)), ("a", "b"));
+        exchange(r#"{"c":"dirsize","rows":[1]}"#, st);
+        start_next(st);
+        let mut done = loop {
+            if let Event::DirSize(done) = events_rx.recv_timeout(Duration::from_secs(5)).unwrap() {
+                break done;
+            }
+        };
+        done.result = complete;
+        done.pins = pins;
+        let mut answer = Vec::new();
+        report_dirsize(&mut answer, st, done);
+        let answer = crate::jsondoc::parse(std::str::from_utf8(&answer).unwrap().trim()).unwrap();
+        assert_eq!(
+            answer.get("partial").and_then(|value| value.as_bool()),
+            Some(false)
+        );
+        let cached = CachedSize::WorkerUnpinned(complete.bytes);
+        assert_eq!(st.dirsizes.get(&1), Some(&cached));
+        assert_eq!(st.settled.get(&larger), None);
+        assert!(!st.sort_sizes(false).contains_key(&larger));
+        assert_eq!(st.sort_sizes(true).get(&larger), Some(&cached));
+        for _ in 0..2 {
+            let reply = exchange(
+                r#"{"c":"sort","by":"size","desc":true,"foldersFirst":false,"settle":true,"first":2}"#,
+                st,
+            );
+            assert!(reply.contains(r#""t":"rows""#));
+            assert_eq!((st.listing.name(0), st.listing.name(1)), ("b", "a"));
+            assert_eq!(st.dirsizes.get(&0), Some(&cached));
+            assert_eq!(st.settled.get(&larger), None);
+        }
+        exchange(explicit, st);
+        crate::backend::dirsize::EXPIRE_SORT_WALK.set(false);
+        assert_eq!((st.listing.name(0), st.listing.name(1)), ("a", "b"));
     });
 }

@@ -122,6 +122,7 @@ impl Shell {
         };
         host.nav.gate = Gate {
             paths_pending: host.nav.gate.paths_pending,
+            paths_orphans: host.nav.gate.paths_orphans,
             navigation_until: host.nav.gate.navigation_until,
             search: gate.search || host.search.owner.active(),
             ..gate

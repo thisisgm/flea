@@ -166,6 +166,7 @@ fn append(out: &mut Listing, from: &Listing, index: usize, prefix: &str) -> Opti
     Some(row)
 }
 
+// Sample input: {"c":"list","path":"/home/gm","outlinePaths":["/home/gm/A","/home/gm/A/B","/srv/C"]}
 pub(super) fn open_paths(line: &str) -> BTreeSet<PathBuf> {
     crate::json::field_str_array(line, "outlinePaths")
         .into_iter()
@@ -185,7 +186,6 @@ pub fn expand(
     known: &Arc<Known>,
     sized: &mut SortSizes,
 ) -> (f64, f64) {
-    // Sample input: {"c":"list","path":"/home/gm","outlinePaths":["/home/gm/A","/home/gm/A/B","/srv/C"]}
     let paths = open_paths(line);
     // The session remembers folders open elsewhere, and a listing holding none of them is left as it was read.
     if !paths.iter().any(|path| path.parent() == Some(base)) {

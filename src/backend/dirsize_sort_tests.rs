@@ -10,19 +10,14 @@ fn a_known_size_survives_an_expired_sort_budget() {
     let mut listing = Listing::new();
     listing.push("unknown", true);
     listing.push("known", true);
-    let known = Known::from([(
-        path,
-        DirSize {
-            bytes: 73,
-            partial: false,
-        },
-    )]);
+    let known = Known::from([(path, CachedSize::Watched(73))]);
     let result = walk_all_known(dir.path(), &listing, Instant::now(), &known);
     let unknown = result[0].unwrap();
     let cached = result[1].unwrap();
     assert!(unknown.size.partial && unknown.cached.is_none());
     assert_eq!(cached.size.bytes, 73);
-    assert!(!cached.size.partial && cached.cached.is_some());
+    assert!(!cached.size.partial);
+    assert_eq!(cached.cached, Some(CachedSize::Watched(73)));
 }
 
 #[test]

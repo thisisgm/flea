@@ -168,9 +168,9 @@ impl Shell {
             &mut texts,
         );
         let pending = board.paths_pending(backend) || self.carry_pending(side, window, cx);
-        if let Some(host) = self.panes[side].as_mut() {
-            host.nav.gate.clip_pending = pending;
-        }
+        let released = self.panes[side].as_mut().is_some_and(|host| {
+            std::mem::replace(&mut host.nav.gate.clip_pending, pending) && !pending
+        });
         if let Some(menu_side) = self.menu.captured.as_ref().map(|capture| capture.side) {
             let (available, failed, _) = self.clipboard_menu_facts(menu_side);
             if (
@@ -237,6 +237,9 @@ impl Shell {
             if self.ask_operation(side, &request, &[], cut, window, cx) {
                 self.clipboard.captured[side] = Some(captured);
             }
+        }
+        if released {
+            self.settle_size_order(side, window, cx);
         }
         cx.notify();
         result

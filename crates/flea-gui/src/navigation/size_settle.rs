@@ -24,13 +24,8 @@ impl Navigator {
     }
 
     pub(super) fn clear_size_sort(&mut self) {
-        if self.has_size_sort()
-            && self
-                .anchor
-                .take()
-                .is_some_and(|anchor| anchor.need_paths.is_some())
-        {
-            self.gate.paths_pending = false;
+        if self.has_size_sort() {
+            self.discard_anchor();
         }
     }
 
@@ -115,6 +110,36 @@ impl Navigator {
         }) {
             anchor.refresh_size_targets(pane, selected);
         }
+    }
+
+    pub(crate) fn clear_locating_size_marks(&mut self) -> bool {
+        self.anchor.as_mut().is_some_and(|anchor| {
+            if anchor.size_sort.is_none() || anchor.locate.is_none() || anchor.marks.is_empty() {
+                return false;
+            }
+            anchor.marks.clear();
+            anchor.lone = false;
+            true
+        })
+    }
+
+    pub(crate) fn size_sort_locating(&self) -> bool {
+        self.anchor
+            .as_ref()
+            .is_some_and(|anchor| anchor.size_sort.is_some() && anchor.locate.is_some())
+    }
+
+    pub(crate) fn take_locating_size_mark(&mut self, name: &str) -> bool {
+        self.anchor
+            .as_mut()
+            .filter(|anchor| anchor.size_sort.is_some() && anchor.locate.is_some())
+            .is_some_and(|anchor| {
+                let before = anchor.marks.len();
+                anchor
+                    .marks
+                    .retain(|mark| mark.name.as_deref() != Some(name));
+                anchor.marks.len() != before
+            })
     }
 
     pub(crate) fn size_sort_landing(&self, pane: &Pane) -> bool {

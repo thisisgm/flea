@@ -71,9 +71,9 @@ impl Guard {
         self.owed = false;
         self.proposed = order
             .inversions(held, sizes)
-            .take(CAP)
             .map(|pair| pair.map(|(name, bytes)| (name.to_owned(), bytes)))
             .filter(|pair| !self.attempted.contains(pair))
+            .take(CAP)
             .collect();
         !self.proposed.is_empty()
     }

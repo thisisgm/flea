@@ -118,6 +118,7 @@ impl Shell {
         }
         host.garbled_wait = None;
         self.deadlines[side] = None;
+        host.nav.reset_paths();
         host.nav.after_failure(&mut host.pane, "backend");
         host.input.queued = None;
         host.changed(&self.locale);
@@ -175,8 +176,20 @@ impl Shell {
         if ended || (operation == "fsinfo" && current) {
             self.surfaces[side].filesystem.settle_without_facts();
         }
-        host.nav.after_failure(&mut host.pane, &operation);
+        let navigation_op = if operation == "stale" && path == "paths" {
+            "paths"
+        } else {
+            &operation
+        };
+        if operation == "sort" && host.nav.has_size_sort() {
+            host.sizes.size_sort_abandoned(false);
+        }
+        host.nav.after_failure(&mut host.pane, navigation_op);
         self.run_navigation(side, window, cx);
+        if navigation_op == "paths" || operation == "sort" {
+            self.replay_queued(side, window, cx);
+            self.settle_size_order(side, window, cx);
+        }
         if !ended {
             if !matches!(operation.as_str(), "scan" | "list" | "window") || current {
                 self.status_refused(&operation, &message, &named, cx);

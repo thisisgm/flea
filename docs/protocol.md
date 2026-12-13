@@ -434,8 +434,10 @@ Re-sorts the current listing by `by` and answers a `listed` line. The orders are
 
 - `"name"` works on phase-1 data alone: `read` is `0.0` and `sort` is the sort.
 - `"size"` and `"mtime"` pay the metadata pass first, one `lstat` per row of the whole
-  listing split across the cores, then sort. A size sort reuses fresh watched sizes and
-  completed answers from the current directory listing. Workers pull the remaining folders
+  listing split across the cores, then sort. A size sort reuses fresh watched sizes and worker
+  floors from the current listing. Optional `"settle":true` lets a silent size correction also
+  reuse complete worker answers that could not be watched. These answers remain unwatched.
+  Explicit user sorts omit `settle`. Workers pull the remaining folders
   from one queue under a shared 250 ms budget. Walk time is included in `read`, and `sort`
   measures how long it takes to order the rows.
 - `"kind"` compares MIME type strings obtained from filenames, with
