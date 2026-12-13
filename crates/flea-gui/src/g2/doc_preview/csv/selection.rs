@@ -10,10 +10,11 @@ use gpui::{
 };
 use std::sync::Arc;
 
+const BYTES_PER_MIB: u64 = 1024 * 1024;
+
 impl CsvView {
     pub(super) fn selection_layout(&mut self, bounds: Bounds<Pixels>) {
         self.selection.spans.clear();
-        self.selection.contiguous = true;
         let g = self.feed.geometry;
         let top = bounds.top() + px(g.head_height as f32);
         let clip = Bounds::from_corners(point(bounds.left(), top), bounds.bottom_right());
@@ -94,13 +95,25 @@ impl CsvView {
         }
     }
 
-    pub(super) fn selection_notice(&self) -> Option<String> {
-        let limit = BYTE_GATE / 1048576;
-        if self.feed.answer == csv_feed::Answer::Large {
-            Some(format!("CSV preview exceeds the {limit} MiB limit"))
-        } else {
-            (self.selection_limited && self.selection.engaged())
-                .then(|| format!("Available rows only (full copy limit: {limit} MiB)"))
+    pub(super) fn report_preview_limit(&mut self, cx: &mut Context<Self>) {
+        if self.feed.answer == csv_feed::Answer::Large && !self.preview_limit_reported {
+            self.preview_limit_reported = true;
+            self.selection_footer.say(
+                |catalog| catalog.tr_args("document.csv_preview_limit", &[&csv_limit()]),
+                cx,
+            );
+        }
+    }
+
+    fn complete_selection(&mut self, missing: bool, cx: &mut Context<Self>) {
+        self.selection.contiguous = !missing;
+        self.selection.set_pending(false);
+        self.selection.complete_copy(cx);
+        if missing {
+            self.selection_footer.say(
+                |catalog| catalog.tr_args("document.csv_copy_limit", &[&csv_limit()]),
+                cx,
+            );
         }
     }
 
@@ -115,16 +128,8 @@ impl CsvView {
             .range(range.start.chunk..=range.end.chunk)
             .count()
             != range.end.chunk - range.start.chunk + 1;
-        self.selection.contiguous = true;
-        self.selection_limited = false;
-        if !missing {
-            self.selection.set_pending(false);
-            self.selection.complete_copy(cx);
-        } else if self.path.is_empty() {
-            self.selection_limited = true;
-            self.selection.contiguous = false;
-            self.selection.set_pending(false);
-            self.selection.complete_copy(cx);
+        if !missing || self.path.is_empty() {
+            self.complete_selection(missing, cx);
         } else if self.selection_read.is_none() {
             self.selection.set_pending(true);
             let path = self.path.clone();
@@ -143,16 +148,14 @@ impl CsvView {
                         add_available(&mut view.selection, &table, &range);
                     }
                     if let Some(range) = view.selection.range() {
-                        view.selection_limited = view
+                        let missing = view
                             .selection
                             .chunks
                             .range(range.start.chunk..=range.end.chunk)
                             .count()
                             != range.end.chunk - range.start.chunk + 1;
-                        view.selection.contiguous = !view.selection_limited;
+                        view.complete_selection(missing, cx);
                     }
-                    view.selection.set_pending(false);
-                    view.selection.complete_copy(cx);
                     cx.notify();
                 });
             }));
@@ -187,7 +190,8 @@ impl CsvView {
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|view, event: &MouseDownEvent, window, cx| {
-                    view.selection_limited = false;
+                    view.selection_read = None;
+                    view.selection.set_pending(false);
                     if let Some(hit) = view.selection.hit(event.position) {
                         view.add_record(hit.chunk);
                     }
@@ -216,11 +220,16 @@ impl CsvView {
             )
             .on_mouse_down_out(cx.listener(|view, event: &MouseDownEvent, _, cx| {
                 if event.button == MouseButton::Left && view.selection.engaged() {
+                    view.selection_read = None;
                     view.selection.clear_range();
                     cx.notify();
                 }
             }))
     }
+}
+
+fn csv_limit() -> String {
+    (BYTE_GATE / BYTES_PER_MIB).to_string()
 }
 
 fn add_available(

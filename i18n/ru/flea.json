@@ -564,6 +564,10 @@
   "document.archive_unpacked": "Распаковано %1",
   "document.archive_unreadable": "Не удалось прочитать этот архив.",
   "document.binary_frame": "двоичный файл",
+  "document.csv_preview_limit": "Предпросмотр CSV превышает ограничение в %1 МиБ.",
+  "document.csv_copy_limit": "Скопированы только доступные строки. Ограничение полного копирования: %1 МиБ.",
+  "document.pdf_copy_bytes_limit": "Выделение в PDF превышает ограничение копирования (%1 МиБ).",
+  "document.pdf_copy_pages_limit": "Выделение в PDF превышает ограничение копирования (%1 страниц).",
   "document.csv_rows": {
     "one": "%1 строка",
     "few": "%1 строки",

@@ -1,4 +1,4 @@
-use super::{Active, Chunk, Position, SelectAll, Selection, Span};
+use super::{Active, Chunk, CopyState, Position, SelectAll, Selection, Span};
 use gpui::{
     div, fill, point, px, size, App, Bounds, ContentMask, Context, CursorStyle, Div, GlyphRun,
     Hsla, InteractiveElement, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, Pixels,
@@ -77,7 +77,7 @@ impl Selection {
         let mut state = self.state.borrow_mut();
         state.head = end;
         state.copied = None;
-        state.pending = true;
+        state.copy_state = CopyState::Pending;
     }
 
     pub(crate) fn all_chunks(&self, window: &Window, cx: &mut App) {
@@ -163,6 +163,36 @@ pub(crate) fn selectable<V: 'static>(
 impl Selection {
     pub(crate) fn engaged(&self) -> bool {
         self.state.borrow().anchor.is_some()
+    }
+
+    /// Marks the range's text as still on its way, so Copy waits for it instead of taking what is drawn.
+    pub fn set_pending(&self, pending: bool) {
+        self.state.borrow_mut().copy_state = if pending {
+            CopyState::Pending
+        } else {
+            CopyState::Idle
+        };
+    }
+
+    /// True while a range's text is on its way or a Copy is waiting for it.
+    pub fn waiting(&self) -> bool {
+        let s = self.state.borrow();
+        s.copy_state == CopyState::Pending || s.copy_requested
+    }
+
+    pub(in crate::g2::doc_preview) fn block_copy(&self) {
+        let mut state = self.state.borrow_mut();
+        state.copy_state = CopyState::Blocked;
+        state.copy_requested = false;
+        state.copied = None;
+        state.dragging = false;
+    }
+
+    pub(in crate::g2::doc_preview) fn unblock_copy(&self) {
+        let mut state = self.state.borrow_mut();
+        if state.copy_state == CopyState::Blocked {
+            state.copy_state = CopyState::Idle;
+        }
     }
 
     pub(crate) fn clear_range(&self) {

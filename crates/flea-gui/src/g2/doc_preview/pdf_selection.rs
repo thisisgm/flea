@@ -19,8 +19,29 @@ use {
     gpui::{point, Hsla},
 };
 
-const COPY_BYTES: usize = 8 * 1024 * 1024;
+const BYTES_PER_MIB: usize = 1024 * 1024;
+const COPY_BYTES: usize = 8 * BYTES_PER_MIB;
 const COPY_PAGES: usize = 4096;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum CopyLimit {
+    Bytes,
+    Pages,
+}
+
+impl CopyLimit {
+    fn message(self, catalog: &flea::i18n::I18n) -> String {
+        match self {
+            Self::Bytes => catalog.tr_args(
+                "document.pdf_copy_bytes_limit",
+                &[&(COPY_BYTES / BYTES_PER_MIB).to_string()],
+            ),
+            Self::Pages => {
+                catalog.tr_args("document.pdf_copy_pages_limit", &[&COPY_PAGES.to_string()])
+            }
+        }
+    }
+}
 
 #[derive(Default)]
 pub(super) struct PdfSelection {
@@ -28,7 +49,8 @@ pub(super) struct PdfSelection {
     pages: Geometry,
     next_page: Option<usize>,
     copy_bytes: usize,
-    visible_geometry: [Option<usize>; 4],
+    copy_limited: Option<CopyLimit>,
+    visible_geometry: [Option<usize>; geometry::PAGES],
     requested: BTreeSet<usize>,
     frame: Bounds<Pixels>,
     press: Option<Press>,
@@ -64,55 +86,73 @@ impl PdfView {
         if !self.text.requested.remove(&page) {
             return;
         }
-        let visible = self.text_page_visible(page);
-        if let Some(PageText {
-            mut text,
-            points,
-            boxes,
-        }) = text
-        {
-            if !text.ends_with('\n') {
-                text.push('\n');
-            }
-            text.shrink_to_fit();
-            let previous = self
-                .text
-                .selection
-                .chunks
-                .get(&page)
-                .map_or(0, |chunk| chunk.raw.capacity());
-            let bytes = self.text.copy_bytes - previous + text.capacity();
-            if bytes > COPY_BYTES || self.text.selection.chunks.len() >= COPY_PAGES && previous == 0
-            {
-                self.text.abort_copy();
-            } else {
-                self.text.copy_bytes = bytes;
-                self.text
-                    .selection
-                    .chunks
-                    .insert(page, Chunk::literal(text));
-                if visible {
-                    self.text.pages.insert(page, points, boxes);
-                }
-            }
-        } else if self.text.selection.chunks.len() < COPY_PAGES {
+        let has_text = text.is_some();
+        let (mut text, points, boxes) = text.map_or_else(
+            || (String::new(), (1., 1.), Vec::new()),
+            |text| (text.text, text.points, text.boxes),
+        );
+        if has_text && !text.ends_with('\n') {
+            text.push('\n');
+        }
+        text.shrink_to_fit();
+        let previous = self.text.selection.chunks.get(&page);
+        let bytes = self.text.copy_bytes - previous.map_or(0, |chunk| chunk.raw.capacity())
+            + text.capacity();
+        let limit = if bytes > COPY_BYTES {
+            Some(CopyLimit::Bytes)
+        } else if self.text.selection.chunks.len() >= COPY_PAGES && previous.is_none() {
+            Some(CopyLimit::Pages)
+        } else {
+            None
+        };
+        if let Some(limit) = limit {
+            self.abort_copy(limit, cx);
+        } else {
+            self.text.copy_bytes = bytes;
             self.text
                 .selection
                 .chunks
-                .entry(page)
-                .or_insert_with(|| Chunk::literal(String::new()));
-            if visible {
-                self.text.pages.insert(page, (1., 1.), Vec::new());
+                .insert(page, Chunk::literal(text));
+            if self.text_page_visible(page) {
+                let visible = self.visible_text_pages();
+                self.text
+                    .pages
+                    .insert(page, points, boxes, |id| visible.contains(&Some(id)));
             }
-        } else {
-            self.text.abort_copy();
         }
         if !self.text.selection.dragging()
+            && self.text.copy_limited.is_none()
             && (self.text.next_page.is_some() || self.text.selection.waiting())
         {
             self.finish_text(cx);
         }
         cx.notify();
+    }
+
+    fn abort_copy(&mut self, limit: CopyLimit, cx: &mut Context<Self>) {
+        self.text.keep_geometry_text();
+        self.text.next_page = None;
+        self.text.press = None;
+        self.text.replay = None;
+        self.text.requested.clear();
+        let selected = self.text.selection.range().is_some();
+        self.text.selection.block_copy();
+        if selected && self.text.copy_limited.replace(limit).is_none() {
+            self.selection_footer
+                .say(move |catalog| limit.message(catalog), cx);
+        }
+    }
+
+    fn visible_text_pages(&self) -> [Option<usize>; geometry::PAGES] {
+        let mut pages = [None; geometry::PAGES];
+        if self.surface.continuous {
+            for (slot, (page, _, _)) in pages.iter_mut().zip(self.drawn_pages()) {
+                *slot = Some(page);
+            }
+        } else {
+            pages[0] = Some(self.surface.drawn_page());
+        }
+        pages
     }
 
     fn text_page_visible(&self, page: usize) -> bool {
@@ -170,6 +210,8 @@ impl PdfView {
 
     pub(crate) fn select_all_text(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(last) = self.surface.page_count().checked_sub(1) {
+            self.text.copy_limited = None;
+            self.text.selection.unblock_copy();
             self.text.press = None;
             self.text.replay = None;
             self.text.selection.all(
@@ -184,6 +226,27 @@ impl PdfView {
             self.settle_text(cx);
             cx.notify();
         }
+    }
+}
+
+#[cfg(test)]
+impl PdfView {
+    pub(crate) fn test_reply_copy_page(
+        &mut self,
+        page: usize,
+        bytes: usize,
+        cx: &mut Context<Self>,
+    ) {
+        assert!(
+            self.text.requested.contains(&page),
+            "missing request for {page}"
+        );
+        let text = (bytes != 0).then(|| PageText {
+            text: "x".repeat(bytes),
+            points: (1., 1.),
+            boxes: Vec::new(),
+        });
+        self.text_answered(page, text, cx);
     }
 }
 

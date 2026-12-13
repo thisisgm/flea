@@ -93,22 +93,14 @@ impl PdfView {
         if self.text.selection.dragging()
             || self.text.replay.is_some()
             || self.text.next_page.is_some()
+            || self.text.copy_limited.is_some()
         {
             return;
         }
         let contains = |page: usize| (range.start.chunk..=range.end.chunk).contains(&page);
-        let mut visible = [None; 4];
-        if self.surface.continuous {
-            for (slot, page) in visible.iter_mut().zip(
-                self.drawn_pages()
-                    .map(|(page, _, _)| page)
-                    .filter(|&page| contains(page)),
-            ) {
-                *slot = Some(page);
-            }
-        } else {
-            let page = self.surface.drawn_page();
-            visible[0] = contains(page).then_some(page);
+        let mut visible = self.visible_text_pages();
+        for slot in &mut visible {
+            *slot = slot.filter(|&page| contains(page));
         }
         if self.text.visible_geometry != visible {
             self.text.visible_geometry = visible;
@@ -127,6 +119,8 @@ impl PdfView {
         cx: &mut Context<Self>,
     ) -> bool {
         let engaged = self.text.selection.engaged();
+        self.text.copy_limited = None;
+        self.text.selection.unblock_copy();
         self.text.next_page = None;
         self.text.press = None;
         self.text.replay = None;

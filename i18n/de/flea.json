@@ -962,6 +962,10 @@
   "document.pdf_zoom_in": "Vergrößern",
   "document.pdf_expand": "Erweitern",
   "document.pdf_close": "Schließen",
+  "document.csv_preview_limit": "Die CSV-Vorschau überschreitet das Limit von %1 MiB.",
+  "document.csv_copy_limit": "Nur verfügbare Zeilen wurden kopiert. Limit für die vollständige Kopie: %1 MiB.",
+  "document.pdf_copy_bytes_limit": "Die PDF-Auswahl überschreitet das Kopierlimit von %1 MiB.",
+  "document.pdf_copy_pages_limit": "Die PDF-Auswahl überschreitet das Kopierlimit von %1 Seiten.",
   "document.csv_rows": {
     "one": "%1 Zeile",
     "other": "%1 Zeilen"

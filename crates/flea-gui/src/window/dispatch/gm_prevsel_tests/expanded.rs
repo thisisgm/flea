@@ -113,7 +113,8 @@ fn column_filename_and_compact_facts_copy_and_clear(cx: &mut TestAppContext) {
     let start = point(facts.left() + px(1.), facts.center().y);
     let end = point(facts.right() - px(1.), facts.center().y);
     drag(cx, start, end);
-    sentinel(cx, "before compact facts select all");
+    cx.simulate_click(start, Modifiers::none());
+    assert_cleared(cx, "before compact facts select all");
     cx.simulate_keystrokes("ctrl-a ctrl-c");
     assert_eq!(clipboard(cx).as_deref(), Some("Text"));
     cx.simulate_keystrokes("escape");

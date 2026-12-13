@@ -498,6 +498,10 @@
   "document.archive_unpacked": "%1 sau giải nén",
   "document.archive_unreadable": "Không thể đọc tệp nén này.",
   "document.binary_frame": "tệp nhị phân",
+  "document.csv_preview_limit": "Bản xem trước CSV vượt quá giới hạn %1 MiB.",
+  "document.csv_copy_limit": "Chỉ các hàng có sẵn được sao chép. Giới hạn sao chép toàn bộ: %1 MiB.",
+  "document.pdf_copy_bytes_limit": "Phần được chọn trong PDF vượt quá giới hạn sao chép %1 MiB.",
+  "document.pdf_copy_pages_limit": "Phần được chọn trong PDF vượt quá giới hạn sao chép %1 trang.",
   "document.csv_rows": {
     "other": "%1 hàng"
   },

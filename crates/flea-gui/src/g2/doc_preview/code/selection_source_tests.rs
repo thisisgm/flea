@@ -161,3 +161,22 @@ fn r2_formatted_select_all_restarts_before_delayed_drag_reply() {
         },
     );
 }
+
+#[gpui::test]
+fn r3_formatted_last_row_keeps_newline_while_raw_read_is_pending(cx: &mut gpui::TestAppContext) {
+    let view = cx.new(|cx| {
+        let mut view = super::super::vf4_tests::view(false);
+        view.lines.set_subject("test.json", false, None);
+        view.lines.active = true;
+        view.lines.sent(1);
+        assert!(view.lines.answered(formatted_reply(1, 1, 1, &["{}"])));
+        view.selection_read = Some(cx.spawn(async |_, _| std::future::pending::<()>().await));
+        view
+    });
+    view.update(cx, |view, _| {
+        assert!(view.formatted_selection());
+        assert!(view.selection_read.is_some());
+        assert!(view.hold_selection_row(0));
+        assert_eq!(view.selection.chunks[&0].text(), "{}\n");
+    });
+}

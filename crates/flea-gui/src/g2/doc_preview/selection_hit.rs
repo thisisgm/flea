@@ -100,13 +100,15 @@ fn r2_elided_span_maps_its_line_end_to_full_source(cx: &mut gpui::TestAppContext
             .layout_line("kept", px(14.), &[run], None);
         let bounds =
             gpui::Bounds::new(gpui::point(px(0.), px(0.)), gpui::size(line.width, px(20.)));
+        let clip = gpui::Bounds::new(bounds.origin, gpui::size(line.width / 2., px(20.)));
+        assert!(line.closest_index_for_x(clip.right()) < line.len);
         let mut selection = Selection::default();
         selection.spans.push(Span {
             chunk: 3,
             start: 8,
             len: line.len,
             bounds,
-            clip: bounds,
+            clip,
             reach: bounds.right(),
             line,
             end_byte: Some(50),
@@ -116,7 +118,7 @@ fn r2_elided_span_maps_its_line_end_to_full_source(cx: &mut gpui::TestAppContext
             Some(Position { chunk: 3, byte: 8 })
         );
         assert_eq!(
-            selection.hit(bounds.bottom_right()),
+            selection.hit(clip.bottom_right()),
             Some(Position { chunk: 3, byte: 50 })
         );
     });

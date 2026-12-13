@@ -39,7 +39,15 @@ struct State {
     word: Option<Range<Position>>,
     copied: Option<String>,
     copy_requested: bool,
-    pending: bool,
+    copy_state: CopyState,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum CopyState {
+    #[default]
+    Idle,
+    Pending,
+    Blocked,
 }
 
 #[derive(Default)]
@@ -87,17 +95,6 @@ impl Selection {
         self.chunks.clear();
         self.lines = None;
         self.gaps.clear();
-    }
-
-    /// Marks the range's text as still on its way, so Copy waits for it instead of taking what is drawn.
-    pub fn set_pending(&self, pending: bool) {
-        self.state.borrow_mut().pending = pending;
-    }
-
-    /// True while a range's text is on its way or a Copy is waiting for it.
-    pub fn waiting(&self) -> bool {
-        let s = self.state.borrow();
-        s.pending || s.copy_requested
     }
 
     fn chunk(&self, id: usize) -> Option<std::borrow::Cow<'_, Chunk>> {
@@ -208,7 +205,7 @@ impl Selection {
 
     pub fn text(&self) -> Option<String> {
         let range = self.range()?;
-        if self.state.borrow().pending
+        if self.state.borrow().copy_state != CopyState::Idle
             || self
                 .gaps
                 .iter()
@@ -228,13 +225,14 @@ impl Selection {
             }
             return (!out.is_empty()).then_some(out);
         }
+        let across_rows = range.start.chunk != range.end.chunk;
         let mut next = range.start.chunk;
         for (&id, chunk) in self.chunks.range(range.start.chunk..=range.end.chunk) {
             if self.contiguous && id != next {
                 return None;
             }
             next = id + 1;
-            chunk.append_selected(&mut out, chunk.raw_span(id, &range))?;
+            chunk.append_selected(&mut out, chunk.raw_span(id, &range), across_rows)?;
         }
         if self.contiguous && next != range.end.chunk + 1 {
             return None;
@@ -247,7 +245,7 @@ impl Selection {
         let copied = self.text();
         let mut state = self.state.borrow_mut();
         state.copied = copied;
-        if state.copy_requested && !state.pending && !state.dragging {
+        if state.copy_requested && state.copy_state == CopyState::Idle && !state.dragging {
             state.copy_requested = false;
             if let Some(text) = &state.copied {
                 cx.write_to_clipboard(ClipboardItem::new_string(text.clone()));
@@ -385,8 +383,8 @@ pub fn key(event: &KeyDownEvent, window: &mut Window, cx: &mut App) -> bool {
             return true;
         }
         let selected = state.anchor.is_some_and(|anchor| anchor != state.head);
-        if selected && (state.pending || state.dragging) {
-            state.copy_requested = true;
+        if selected && (state.copy_state != CopyState::Idle || state.dragging) {
+            state.copy_requested = state.copy_state != CopyState::Blocked;
             cx.stop_propagation();
             return true;
         }

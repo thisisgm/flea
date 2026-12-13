@@ -107,8 +107,9 @@ pub(in crate::g2::doc_preview) fn file(bytes: &[u8]) -> (std::fs::File, String) 
     extern "C" {
         fn memfd_create(name: *const std::ffi::c_char, flags: u32) -> i32;
     }
+    const MFD_CLOEXEC: u32 = 1;
     // SAFETY: The name is NUL-terminated and these flags request close on exec.
-    let fd = unsafe { memfd_create(c"flea-preview-selection".as_ptr(), 1) };
+    let fd = unsafe { memfd_create(c"flea-preview-selection".as_ptr(), MFD_CLOEXEC) };
     assert!(fd >= 0);
     // SAFETY: A successful memfd_create returns a new owned descriptor.
     let mut file = unsafe { std::fs::File::from_raw_fd(fd) };

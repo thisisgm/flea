@@ -1013,6 +1013,10 @@
   "document.pdf_zoom_in": "Zúmáil isteach",
   "document.pdf_expand": "Leathnaigh",
   "document.pdf_close": "Dún",
+  "document.csv_preview_limit": "Sáraíonn réamhamharc CSV an teorainn %1 MiB.",
+  "document.csv_copy_limit": "Níor cóipeáladh ach na sraitheanna atá ar fáil. Teorainn na cóipe iomláine: %1 MiB.",
+  "document.pdf_copy_bytes_limit": "Sáraíonn an roghnú PDF an teorainn chóipeála %1 MiB.",
+  "document.pdf_copy_pages_limit": "Sáraíonn an roghnú PDF an teorainn chóipeála %1 leathanach.",
   "document.csv_rows": {
     "one": "%1 ró",
     "two": "%1 ró",

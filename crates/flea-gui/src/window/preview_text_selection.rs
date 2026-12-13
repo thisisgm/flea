@@ -1,7 +1,40 @@
 //! Preview Copy and Escape keep the listing's focus; without a range every key keeps its table's meaning.
 use crate::{g2::doc_preview::selection, state::Shell};
 use flea::keys::Context as Keys;
-use gpui::{Context, KeyDownEvent, MouseButton, MouseDownEvent, Window};
+use gpui::{App, Context, KeyDownEvent, MouseButton, MouseDownEvent, WeakEntity, Window};
+
+#[derive(Default)]
+pub(crate) struct PreviewFooter(Option<WeakEntity<Shell>>);
+
+impl PreviewFooter {
+    pub(crate) fn mount(&mut self, window: &Window, cx: &App) {
+        self.0 = window
+            .root::<super::root::Root>()
+            .flatten()
+            .map(|root| root.read(cx).shell.downgrade())
+            .or_else(|| {
+                window
+                    .root::<Shell>()
+                    .flatten()
+                    .map(|shell| shell.downgrade())
+            });
+    }
+
+    pub(crate) fn say(
+        &self,
+        message: impl FnOnce(&flea::i18n::I18n) -> String + 'static,
+        cx: &mut App,
+    ) {
+        if let Some(shell) = self.0.clone() {
+            cx.defer(move |cx| {
+                let _ = shell.update(cx, |shell, cx| {
+                    let text = message(&shell.locale.catalog);
+                    shell.status_note(&text, cx);
+                });
+            });
+        }
+    }
+}
 
 impl Shell {
     pub(crate) fn key_with_preview(

@@ -167,7 +167,7 @@ fn pdf_mounted_drag_select_all_escape_and_missing_layout() {
 fn mounted_pdf(pages: usize, cx: &mut Context<PdfView>) -> PdfView {
     render::without_threads(|| {
         let mut view = PdfView::new(
-            false,
+            pages > 1,
             Palette {
                 background: Hsla::default(),
             },
@@ -207,15 +207,17 @@ fn mounted_pdf(pages: usize, cx: &mut Context<PdfView>) -> PdfView {
 #[test]
 fn r2_pdf_select_all_bounds_geometry_and_releases_on_escape_blur_or_hide() {
     use crate::g2::doc_preview::selection;
-    const COUNT: usize = 12;
+    const COUNT: usize = geometry::PAGES + 4;
     run(
         |_, cx| mounted_pdf(COUNT, cx),
         |view, cx| {
             for reset in 0..3 {
-                let at = view.read_with(cx, |view, _| {
-                    let (x, y, w, h) = view.single_rect().expect("drawn PDF");
-                    point(px((x + 0.2 * w) as f32), px((y + 0.15 * h) as f32))
+                view.update(cx, |view, _| show_stack_page(view, 0));
+                cx.update(|window, cx| {
+                    window.refresh();
+                    window.draw(cx).clear(cx);
                 });
+                let at = view.read_with(cx, |view, _| view.test_stack_point());
                 cx.simulate_click(at, gpui::Modifiers::none());
                 cx.update(|_, cx| {
                     cx.write_to_clipboard(gpui::ClipboardItem::new_string("pending PDF".into()))
@@ -227,23 +229,31 @@ fn r2_pdf_select_all_bounds_geometry_and_releases_on_escape_blur_or_hide() {
                             view.text.requested.contains(&page),
                             "missing sequential request {page}"
                         );
-                        let bounds = Rectangle {
-                            x1: 10.,
-                            y1: 10.,
-                            x2: 20.,
-                            y2: 20.,
+                        show_stack_page(view, page);
+                        let boxes = if page == COUNT - 2 {
+                            geometry::BYTES / size_of::<Rectangle>()
+                        } else {
+                            1
                         };
                         view.text_answered(
                             page,
-                            Some(PageText {
-                                text: format!("page {page}"),
-                                points: (100., 100.),
-                                boxes: vec![bounds; 32_768],
-                            }),
+                            Some(page_text(format!("page {page}"), boxes)),
                             cx,
                         );
-                        assert!(view.text.pages.len() <= 4);
+                        assert!(view.text.pages.len() <= geometry::PAGES);
                         assert!(view.text.pages.bytes() <= geometry::BYTES);
+                        assert!(view.text.pages.contains(page), "drawn page {page}");
+                        if page == geometry::PAGES {
+                            assert_eq!(view.text.pages.len(), geometry::PAGES);
+                            assert!(
+                                !view.text.pages.contains(0),
+                                "page budget evicts old geometry"
+                            );
+                        }
+                        if page == COUNT - 2 {
+                            assert_eq!(view.text.pages.len(), 1);
+                            assert_eq!(view.text.pages.bytes(), geometry::BYTES);
+                        }
                     });
                 }
                 let expected = (0..COUNT)
@@ -310,3 +320,78 @@ impl PdfView {
         self.text.selection.engaged()
     }
 }
+
+fn page_text(text: String, boxes: usize) -> PageText {
+    PageText {
+        text,
+        points: (100., 100.),
+        boxes: vec![
+            Rectangle {
+                x1: 10.,
+                x2: 20.,
+                y1: 10.,
+                y2: 20.
+            };
+            boxes
+        ],
+    }
+}
+
+fn show_stack_page(view: &mut PdfView, page: usize) {
+    let surface = &mut view.surface;
+    surface.set_frame(100., 90., 1., 9.);
+    surface.scroll_to(surface.layout.tops[page]);
+    render_stack_page(surface, page);
+}
+
+fn render_stack_page(surface: &mut super::super::surface::Surface, page: usize) {
+    surface.reply(
+        Reply::Rendered {
+            doc: 1,
+            page,
+            width: surface.render_width,
+            image: Arc::new(RenderImage::new(vec![image::Frame::new(
+                image::RgbaImage::new(4, 4),
+            )])),
+            took: Duration::ZERO,
+        },
+        0,
+    );
+}
+
+impl PdfView {
+    pub(crate) fn test_stack_point(&self) -> Point<Pixels> {
+        let (_, top, height) = self.drawn_pages().next().expect("drawn page");
+        self.text.frame.origin + point(px(12.), px((top + height * 0.15).max(1.) as f32))
+    }
+
+    pub(crate) fn test_copy_waiting(&self) -> bool {
+        self.text.selection.waiting()
+    }
+
+    pub(crate) fn test_copy_limited(&self) -> bool {
+        self.text.copy_limited.is_some()
+    }
+}
+
+#[test]
+fn r3_pdf_parked_press_is_dropped_when_text_exceeds_the_cap() {
+    run(
+        |_, cx| mounted_pdf(1, cx),
+        |view, cx| {
+            let at = view.read_with(cx, |view, _| view.test_page_center());
+            cx.simulate_click(at, gpui::Modifiers::none());
+            view.update(cx, |view, cx| {
+                assert!(view.text.press.is_some());
+                view.text_answered(0, Some(page_text("x".repeat(COPY_BYTES), 0)), cx);
+                assert!(view.text.press.is_none());
+                assert!(view.text.requested.is_empty());
+            });
+            cx.simulate_click(at, gpui::Modifiers::none());
+            view.read_with(cx, |view, _| assert!(view.text.requested.contains(&0)));
+        },
+    );
+}
+
+#[path = "pdf_selection_window_tests.rs"]
+mod window_tests;

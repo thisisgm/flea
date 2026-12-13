@@ -520,6 +520,10 @@
   "document.archive_unpacked": "%1 আনপ্যাক হয়েছে",
   "document.archive_unreadable": "এই আর্কাইভ পড়া যায়নি।",
   "document.binary_frame": "বাইনারি ফাইল",
+  "document.csv_preview_limit": "CSV পূর্বরূপ %1 MiB সীমা ছাড়িয়েছে।",
+  "document.csv_copy_limit": "শুধু উপলব্ধ সারিগুলি কপি করা হয়েছে। সম্পূর্ণ কপির সীমা: %1 MiB।",
+  "document.pdf_copy_bytes_limit": "PDF নির্বাচন %1 MiB কপি সীমা ছাড়িয়েছে।",
+  "document.pdf_copy_pages_limit": "PDF নির্বাচন %1 পৃষ্ঠা কপি সীমা ছাড়িয়েছে।",
   "document.csv_rows": {
     "one": "%1টি সারি",
     "other": "%1টি সারি"

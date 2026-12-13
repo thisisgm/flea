@@ -49,9 +49,7 @@ impl Chunk {
         for cell in cells {
             let start = raw.len();
             raw.push_str(cell);
-            if cell.contains(['\t', '\n', '\r', '"']) {
-                fields.push(start..raw.len());
-            }
+            fields.push(start..raw.len());
             raw.push('\t');
         }
         raw.pop();
@@ -109,7 +107,17 @@ impl Chunk {
         &self,
         out: &mut String,
         bytes: Range<usize>,
+        across_rows: bool,
     ) -> Option<()> {
+        if !across_rows
+            && self
+                .fields
+                .iter()
+                .any(|field| field.start <= bytes.start && bytes.end <= field.end)
+        {
+            out.push_str(self.raw.get(bytes)?);
+            return Some(());
+        }
         let mut from = bytes.start;
         for field in &self.fields {
             let start = field.start.max(bytes.start);

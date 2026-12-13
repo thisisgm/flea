@@ -536,6 +536,10 @@
   "document.archive_unpacked": "⁨%1⁩ לאחר פריסה",
   "document.archive_unreadable": "לא ניתן היה לקרוא את הארכיון.",
   "document.binary_frame": "קובץ בינארי",
+  "document.csv_preview_limit": "תצוגת CSV חורגת מהמגבלה של ⁦%1 MiB⁩.",
+  "document.csv_copy_limit": "רק השורות הזמינות הועתקו. מגבלת העתקה מלאה: ⁦%1 MiB⁩.",
+  "document.pdf_copy_bytes_limit": "הבחירה ב־PDF חורגת ממגבלת ההעתקה של ⁦%1 MiB⁩.",
+  "document.pdf_copy_pages_limit": "הבחירה ב־PDF חורגת ממגבלת ההעתקה של ⁨%1⁩ עמודים.",
   "document.csv_rows": {
     "one": "⁨%1⁩ שורה",
     "other": "⁨%1⁩ שורות",

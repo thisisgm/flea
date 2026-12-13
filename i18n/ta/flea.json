@@ -520,6 +520,10 @@
   "document.archive_unpacked": "%1 பிரிக்கப்பட்டது",
   "document.archive_unreadable": "இந்தக் காப்பகத்தைப் படிக்க முடியவில்லை.",
   "document.binary_frame": "இருமக் கோப்பு",
+  "document.csv_preview_limit": "CSV முன்னோட்டம் %1 MiB வரம்பை மீறுகிறது.",
+  "document.csv_copy_limit": "கிடைக்கும் வரிசைகள் மட்டும் நகலெடுக்கப்பட்டன. முழு நகல் வரம்பு: %1 MiB.",
+  "document.pdf_copy_bytes_limit": "PDF தேர்வு நகல் வரம்பை (%1 MiB) மீறுகிறது.",
+  "document.pdf_copy_pages_limit": "PDF தேர்வு நகல் வரம்பை (%1 பக்கங்கள்) மீறுகிறது.",
   "document.csv_rows": {
     "one": "%1 வரிசை",
     "other": "%1 வரிசைகள்"

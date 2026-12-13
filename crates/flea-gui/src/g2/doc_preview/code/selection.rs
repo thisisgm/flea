@@ -66,9 +66,7 @@ impl CodeView {
             return false;
         };
         let mut raw: String = runs.iter().map(|(_, text)| text.as_str()).collect();
-        if id + 1 < self.lines.shown()
-            || (self.formatted_selection() && self.selection_read.is_none())
-        {
+        if id + 1 < self.lines.shown() || self.formatted_selection() {
             raw.push('\n');
         }
         self.selection.chunks.insert(id, Chunk::new(raw));

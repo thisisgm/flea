@@ -520,6 +520,10 @@
   "document.archive_unpacked": "⁨%1⁩ کھولا گیا",
   "document.archive_unreadable": "یہ آرکائیو پڑھا نہیں جا سکا۔",
   "document.binary_frame": "بائنری فائل",
+  "document.csv_preview_limit": "CSV کا پیش منظر ⁦%1 MiB⁩ کی حد سے بڑا ہے۔",
+  "document.csv_copy_limit": "صرف دستیاب قطاریں نقل ہوئیں۔ مکمل نقل کی حد: ⁦%1 MiB⁩۔",
+  "document.pdf_copy_bytes_limit": "PDF کا منتخب حصہ نقل کی حد (⁦%1 MiB⁩) سے بڑا ہے۔",
+  "document.pdf_copy_pages_limit": "PDF کا منتخب حصہ نقل کی حد (⁨%1⁩ صفحات) سے بڑا ہے۔",
   "document.csv_rows": {
     "one": "⁨%1⁩ قطار",
     "other": "⁨%1⁩ قطاریں"

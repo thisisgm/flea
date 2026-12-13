@@ -721,6 +721,10 @@
   "preview.archiveUnreadable": "Dit archief kon niet worden gelezen.",
   "document.binary_frame": "binair bestand",
   "document.markdown_binary": "binair bestand",
+  "document.csv_preview_limit": "Het CSV-voorbeeld overschrijdt de limiet van %1 MiB.",
+  "document.csv_copy_limit": "Alleen beschikbare rijen zijn gekopieerd. Limiet voor volledig kopiëren: %1 MiB.",
+  "document.pdf_copy_bytes_limit": "De PDF-selectie overschrijdt de kopieerlimiet van %1 MiB.",
+  "document.pdf_copy_pages_limit": "De PDF-selectie overschrijdt de kopieerlimiet van %1 pagina’s.",
   "document.csv_rows": {
     "one": "%1 rij",
     "other": "%1 rijen"

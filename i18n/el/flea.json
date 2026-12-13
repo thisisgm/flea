@@ -514,6 +514,10 @@
   "document.archive_unpacked": "%1 μετά την αποσυμπίεση",
   "document.archive_unreadable": "Δεν ήταν δυνατή η ανάγνωση αυτού του συμπιεσμένου αρχείου.",
   "document.binary_frame": "δυαδικό αρχείο",
+  "document.csv_preview_limit": "Η προεπισκόπηση CSV υπερβαίνει το όριο των %1 MiB.",
+  "document.csv_copy_limit": "Αντιγράφηκαν μόνο οι διαθέσιμες γραμμές. Όριο πλήρους αντιγραφής: %1 MiB.",
+  "document.pdf_copy_bytes_limit": "Η επιλογή PDF υπερβαίνει το όριο αντιγραφής των %1 MiB.",
+  "document.pdf_copy_pages_limit": "Η επιλογή PDF υπερβαίνει το όριο αντιγραφής των %1 σελίδων.",
   "document.csv_rows": {
     "one": "%1 γραμμή",
     "other": "%1 γραμμές"

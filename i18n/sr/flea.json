@@ -542,6 +542,10 @@
   "document.archive_unpacked": "Распаковано %1",
   "document.archive_unreadable": "Није могуће прочитати ову архиву.",
   "document.binary_frame": "бинарна датотека",
+  "document.csv_preview_limit": "Преглед CSV-а премашује ограничење од %1 MiB.",
+  "document.csv_copy_limit": "Копирани су само доступни редови. Ограничење потпуног копирања: %1 MiB.",
+  "document.pdf_copy_bytes_limit": "Избор у PDF-у премашује ограничење копирања од %1 MiB.",
+  "document.pdf_copy_pages_limit": "Избор у PDF-у премашује ограничење копирања од %1 страница.",
   "document.csv_rows": {
     "few": "%1 реда",
     "one": "%1 ред",

@@ -103,7 +103,7 @@ fn r2_csv_tsv_quotes_tabs_newlines_carriage_returns_and_quotes() {
     );
     let chunk = Chunk::table(&["a\rb".into()]);
     let mut out = String::new();
-    assert_eq!(chunk.append_selected(&mut out, 0..3), Some(()));
+    assert_eq!(chunk.append_selected(&mut out, 0..3, true), Some(()));
     assert_eq!(out, "\"a\rb\"");
 }
 
@@ -126,10 +126,7 @@ fn r2_large_csv_copies_available_rows_and_reports_the_byte_limit() {
             cx.run_until_parked();
             assert_eq!(clipboard(cx).as_deref(), Some("Name\tOther\nalpha\t1\n"));
             view.read_with(cx, |view, _| {
-                assert_eq!(
-                    view.selection_notice().as_deref(),
-                    Some("Available rows only (full copy limit: 1 MiB)")
-                );
+                assert!(!view.selection.contiguous);
             });
         },
     );
@@ -143,4 +140,15 @@ fn r2_idle_csv_mouse_down_out_emits_no_notification() {
             crate::g2::doc_preview::selection::tests::mounted::assert_idle_click_silent(&view, cx);
         },
     );
+}
+
+#[test]
+fn r3_csv_copies_one_cell_raw_and_quotes_a_range_crossing_cells() {
+    let chunk = Chunk::table(&["a\tb\"c".into(), "end".into()]);
+    let mut copied = String::new();
+    assert_eq!(chunk.append_selected(&mut copied, 1..4, false), Some(()));
+    assert_eq!(copied, "\tb\"");
+    copied.clear();
+    assert_eq!(chunk.append_selected(&mut copied, 1..9, false), Some(()));
+    assert_eq!(copied, "\"\tb\"\"c\"\tend");
 }

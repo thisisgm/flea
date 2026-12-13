@@ -962,6 +962,10 @@
   "document.pdf_zoom_in": "Suumi sisse",
   "document.pdf_expand": "Laienda",
   "document.pdf_close": "Sulge",
+  "document.csv_preview_limit": "CSV eelvaade ületab %1 MiB piiri.",
+  "document.csv_copy_limit": "Kopeeriti ainult saadaolevad read. Täieliku kopeerimise piir: %1 MiB.",
+  "document.pdf_copy_bytes_limit": "PDF-i valik ületab kopeerimispiiri %1 MiB.",
+  "document.pdf_copy_pages_limit": "PDF-i valik ületab kopeerimispiiri %1 lehekülge.",
   "document.csv_rows": {
     "one": "%1 rida",
     "other": "%1 rida"

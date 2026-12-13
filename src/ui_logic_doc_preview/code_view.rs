@@ -50,6 +50,12 @@ impl Answer {
     }
 }
 
+#[test]
+fn r3_formatted_answer_is_settled_and_accepts_more_rows() {
+    assert!(Answer::Formatted.settled());
+    assert!(!Answer::Formatted.terminal());
+}
+
 /// What an ask carries: the path for the backend to open, or the bytes the caller read with the name that picks the language.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Source {

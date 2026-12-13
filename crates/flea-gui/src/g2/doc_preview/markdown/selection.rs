@@ -1,6 +1,6 @@
 //! Selection follows the rendered text's layout order; Source keeps the file's original bytes.
 use super::{MarkdownView, View};
-use crate::g2::doc_preview::selection::{Chunk, Lines, Position, Span};
+use crate::g2::doc_preview::selection::{Chunk, Lines, Position, Span, TO_END};
 use flea::ui_logic_doc_preview::markdown::{
     markdown_flow::{Atom, Laid},
     markdown_layout::Item,
@@ -85,7 +85,7 @@ impl MarkdownView {
             let all = self
                 .selection
                 .range()
-                .is_some_and(|range| range.end.byte == usize::MAX);
+                .is_some_and(|range| range.end.byte == TO_END);
             if same_document && all && !blocked {
                 self.selection.chunks.clear();
                 if let Some(end) = self.selection_end() {
@@ -144,7 +144,7 @@ impl MarkdownView {
         }
         let gaps = &self.selection.gaps;
         self.selection.set_pending(range.is_some_and(|range| {
-            (range.end.byte == usize::MAX && !self.doc.complete)
+            (range.end.byte == TO_END && !self.doc.complete)
                 || gaps
                     .iter()
                     .any(|gap| range.start.chunk < gap.end && gap.start <= range.end.chunk)
@@ -173,7 +173,7 @@ impl MarkdownView {
         };
         Some(Position {
             chunk,
-            byte: crate::g2::doc_preview::selection::TO_END,
+            byte: TO_END,
         })
     }
 

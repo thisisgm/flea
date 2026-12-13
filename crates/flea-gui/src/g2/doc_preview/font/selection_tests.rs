@@ -57,6 +57,8 @@ fn font_preview_facts_share_drag_copy_select_all_and_escape() {
             cx.update(|_, cx| {
                 cx.write_to_clipboard(gpui::ClipboardItem::new_string("before select all".into()))
             });
+            cx.simulate_keystrokes("ctrl-c");
+            assert_eq!(clipboard(cx).as_deref(), Some("before select all"));
             cx.simulate_keystrokes("ctrl-a ctrl-c");
             assert_eq!(clipboard(cx).as_deref(), Some(want.as_str()));
             cx.simulate_keystrokes("escape");

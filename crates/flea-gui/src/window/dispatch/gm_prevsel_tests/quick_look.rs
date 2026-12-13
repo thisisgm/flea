@@ -7,6 +7,12 @@ use gpui::{ClipboardItem, Modifiers, TestAppContext, VisualTestContext};
 
 fn copy(cx: &mut VisualTestContext, label: &str) -> Option<String> {
     cx.update(|_, cx| cx.write_to_clipboard(ClipboardItem::new_string(label.to_owned())));
+    press(cx, "ctrl-c");
+    assert_eq!(
+        cx.update(|_, cx| cx.read_from_clipboard().and_then(|item| item.text()))
+            .as_deref(),
+        Some(label)
+    );
     press(cx, "ctrl-a ctrl-c");
     cx.update(|_, cx| cx.read_from_clipboard().and_then(|item| item.text()))
 }
@@ -146,6 +152,13 @@ fn r2_pdf_without_layout_claims_shell_ctrl_a_while_listing_is_focused(cx: &mut T
     let selected = shell.read_with(cx, |shell, _| {
         shell.panes[0].as_ref().unwrap().selected.len()
     });
+    cx.update(|_, cx| cx.write_to_clipboard(ClipboardItem::new_string("before PDF copy".into())));
+    press(cx, "ctrl-c");
+    assert_eq!(
+        cx.update(|_, cx| cx.read_from_clipboard().and_then(|item| item.text()))
+            .as_deref(),
+        Some("before PDF copy")
+    );
     press(cx, "ctrl-a");
     assert_eq!(
         shell.read_with(cx, |shell, _| shell.panes[0]
@@ -155,7 +168,6 @@ fn r2_pdf_without_layout_claims_shell_ctrl_a_while_listing_is_focused(cx: &mut T
             .len()),
         selected
     );
-    cx.update(|_, cx| cx.write_to_clipboard(ClipboardItem::new_string("before PDF copy".into())));
     press(cx, "ctrl-c");
     assert_eq!(
         cx.update(|_, cx| cx.read_from_clipboard().and_then(|item| item.text()))

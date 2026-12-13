@@ -2742,7 +2742,8 @@ ordinal, or the next ordinal after the file for a physical-line ask. Every other
 reply omits these two fields. The roles are the foreground (0) and bat's ANSI colors
 31 to 36 in order: red, green, yellow, blue, magenta, cyan. A one-line `.json` file is formatted
 with `jq` first. On success its `total` and lines describe the formatted text, and the reply
-includes `"formatted":true`.
+includes `"formatted":true`. If `jq` fails or is absent, the reply omits `formatted` and
+`total` and `lines` describe the raw text.
 
 ### html
 

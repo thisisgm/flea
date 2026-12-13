@@ -272,14 +272,15 @@ pub fn warm_faces(face: &TableFace, window: &Window) -> usize {
 }
 
 impl Render for CsvView {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let (laid, painted) = (cx.entity(), cx.entity());
         let bars = crate::g2::quick_look_overlay::scroller::overlay::surface(
             cx.entity(),
             self.palette.foreground,
             crate::compositor::corner(cx),
         );
-        let notice = self.selection_notice();
+        self.selection_footer.mount(window, cx);
+        self.report_preview_limit(cx);
         self.selectable(cx)
             .relative()
             .size_full()
@@ -294,21 +295,5 @@ impl Render for CsvView {
                 .size_full(),
             )
             .child(bars)
-            .when_some(notice, |surface, notice| {
-                let theme = cx
-                    .try_global::<crate::palette::Theme>()
-                    .copied()
-                    .unwrap_or_default();
-                surface.child(
-                    gpui::div()
-                        .absolute()
-                        .bottom_0()
-                        .right_0()
-                        .px_2()
-                        .bg(theme.surface)
-                        .text_color(theme.foreground)
-                        .child(notice),
-                )
-            })
     }
 }

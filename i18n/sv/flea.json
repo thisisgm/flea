@@ -520,6 +520,10 @@
   "document.archive_unpacked": "%1 uppackat",
   "document.archive_unreadable": "Arkivet kunde inte läsas.",
   "document.binary_frame": "binärfil",
+  "document.csv_preview_limit": "CSV-förhandsvisningen överskrider gränsen på %1 MiB.",
+  "document.csv_copy_limit": "Endast tillgängliga rader kopierades. Gräns för fullständig kopiering: %1 MiB.",
+  "document.pdf_copy_bytes_limit": "PDF-markeringen överskrider kopieringsgränsen på %1 MiB.",
+  "document.pdf_copy_pages_limit": "PDF-markeringen överskrider kopieringsgränsen på %1 sidor.",
   "document.csv_rows": {
     "one": "%1 rad",
     "other": "%1 rader"

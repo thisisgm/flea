@@ -3,7 +3,7 @@ use crate::g2::doc_preview::{poppler::Rectangle, selection::input::SELECTION};
 use gpui::{fill, point, px, Bounds, ContentMask, Hsla, Pixels, Window};
 use std::collections::VecDeque;
 
-const PAGES: usize = 4;
+pub(super) const PAGES: usize = 8;
 pub(super) const BYTES: usize = 2 * 1024 * 1024;
 
 #[derive(Default)]
@@ -26,7 +26,13 @@ impl Geometry {
         self.get(page).is_some()
     }
 
-    pub(super) fn insert(&mut self, page: usize, points: (f64, f64), mut boxes: Vec<Rectangle>) {
+    pub(super) fn insert(
+        &mut self,
+        page: usize,
+        points: (f64, f64),
+        mut boxes: Vec<Rectangle>,
+        visible: impl Fn(usize) -> bool,
+    ) {
         if boxes.capacity() > BYTES / size_of::<Rectangle>() {
             boxes = Vec::new();
         }
@@ -34,7 +40,11 @@ impl Geometry {
         while self.0.len() >= PAGES
             || self.bytes() + boxes.capacity() * size_of::<Rectangle>() > BYTES
         {
-            self.0.pop_front();
+            let Some(stale) = self.0.iter().position(|(id, _)| !visible(*id)) else {
+                boxes = Vec::new();
+                break;
+            };
+            self.0.remove(stale);
         }
         self.0.push_back((page, PageGeometry { points, boxes }));
     }
@@ -106,14 +116,10 @@ impl PdfSelection {
         self.requested.clear();
         self.next_page = None;
         self.copy_bytes = 0;
-        self.visible_geometry = [None; 4];
+        self.copy_limited = None;
+        self.visible_geometry = [None; PAGES];
         self.press = None;
         self.replay = None;
-    }
-
-    pub(super) fn abort_copy(&mut self) {
-        self.keep_geometry_text();
-        self.next_page = None;
     }
 
     pub(super) fn keep_geometry_text(&mut self) {
@@ -204,12 +210,17 @@ fn r2_pdf_geometry_evicts_by_pages_and_bytes_and_coalesces_line_runs() {
         y2: 3.,
     };
     let mut pages = Geometry::default();
-    for page in 0..8 {
-        pages.insert(page, (10., 10.), vec![bounds; 1]);
+    for page in 0..=PAGES {
+        pages.insert(page, (10., 10.), vec![bounds; 1], |_| false);
     }
-    assert_eq!(pages.len(), 4);
-    assert!(!pages.contains(3));
-    pages.insert(8, (10., 10.), vec![bounds; BYTES / size_of::<Rectangle>()]);
+    assert_eq!(pages.len(), PAGES);
+    assert!(!pages.contains(0));
+    pages.insert(
+        PAGES + 1,
+        (10., 10.),
+        vec![bounds; BYTES / size_of::<Rectangle>()],
+        |_| false,
+    );
     assert_eq!(pages.len(), 1);
     assert_eq!(pages.bytes(), BYTES);
     let rect = |x: f32, y: f32| Bounds::new(point(px(x), px(y)), gpui::size(px(2.), px(8.)));
@@ -221,4 +232,24 @@ fn r2_pdf_geometry_evicts_by_pages_and_bytes_and_coalesces_line_runs() {
         line_bands([first, second, third, fourth].into_iter()).collect::<Vec<_>>(),
         [first.union(&second), third, fourth]
     );
+}
+
+#[test]
+fn r3_pdf_geometry_preserves_drawn_pages_under_byte_pressure() {
+    let bounds = Rectangle {
+        x1: 1.,
+        y1: 1.,
+        x2: 2.,
+        y2: 2.,
+    };
+    let cap = BYTES / size_of::<Rectangle>();
+    let mut pages = Geometry::default();
+    for page in 0..PAGES {
+        pages.insert(page, (10., 10.), vec![bounds; cap / PAGES], |_| false);
+    }
+    let drawn = |page| page == 0 || page == PAGES;
+    pages.insert(PAGES, (10., 10.), vec![bounds; cap / 2], drawn);
+    assert!(pages.contains(0) && pages.contains(PAGES));
+    assert!(!pages.contains(1));
+    assert!(pages.bytes() <= BYTES);
 }

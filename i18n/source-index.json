@@ -1,9 +1,9 @@
 {
-  "catalog_file_sha256": "6668274f5972e1b41b1c5e36049bea5ccbdfe6e8094af45fa1a61c6295adc501",
-  "catalog_sha256": "eaa82ccb237f3e90fcc8c53126d6eeef2ff2b2f4dd8befa7d4291d80811003dd",
+  "catalog_file_sha256": "cd391ded2f488c282566afddd8b12b4f600591090f4c79f616fcbb268c32c508",
+  "catalog_sha256": "d51c8e07970b65766e288c23fccce88bc1a9216bd1219c2d25444d027faade02",
   "counts": {
     "direct_references": 0,
-    "keys": 2336,
+    "keys": 2340,
     "plurals": 114
   },
   "direct_references": {},
@@ -58465,6 +58465,54 @@
       "resolved_source_hash": "9a3924b98ad3",
       "source_hash": "9a3924b98ad3"
     },
+    "document.csv_copy_limit": {
+      "call_sites": [
+        {
+          "excerpt": "|catalog| catalog.tr_args(\"document.csv_copy_limit\", &[&csv_limit()]),",
+          "line": 114,
+          "path": "crates/flea-gui/src/g2/doc_preview/csv/selection.rs",
+          "surface": "gui",
+          "usage": "translated-call"
+        }
+      ],
+      "context": "document.csv_copy_limit: crates/flea-gui/src/g2/doc_preview/csv/selection.rs:114",
+      "coverage": "existing-translated-call",
+      "english": "Copied available rows only. Full copy limit: %1 MiB.",
+      "kind": "text",
+      "omarchy_reference": null,
+      "placeholders": [
+        "%1"
+      ],
+      "plural_categories": [],
+      "resolved_english": "Copied available rows only. Full copy limit: %1 MiB.",
+      "resolved_sha256": "a4118f44ba234b86d9b4195497f5f3608fe7ea5ff1cc9b97ef163d440f9c98fe",
+      "resolved_source_hash": "9ca27dbbe0ca",
+      "source_hash": "9ca27dbbe0ca"
+    },
+    "document.csv_preview_limit": {
+      "call_sites": [
+        {
+          "excerpt": "|catalog| catalog.tr_args(\"document.csv_preview_limit\", &[&csv_limit()]),",
+          "line": 102,
+          "path": "crates/flea-gui/src/g2/doc_preview/csv/selection.rs",
+          "surface": "gui",
+          "usage": "translated-call"
+        }
+      ],
+      "context": "document.csv_preview_limit: crates/flea-gui/src/g2/doc_preview/csv/selection.rs:102",
+      "coverage": "existing-translated-call",
+      "english": "CSV preview exceeds the %1 MiB limit.",
+      "kind": "text",
+      "omarchy_reference": null,
+      "placeholders": [
+        "%1"
+      ],
+      "plural_categories": [],
+      "resolved_english": "CSV preview exceeds the %1 MiB limit.",
+      "resolved_sha256": "54e24864d3f5ae36d77b12239089471fa1a3a2133b7ae278570242d5eb08b2cb",
+      "resolved_source_hash": "ad70539a1c1e",
+      "source_hash": "ad70539a1c1e"
+    },
     "document.csv_rows": {
       "call_sites": [
         {
@@ -59121,6 +59169,54 @@
       "resolved_sha256": "d7cf5045c01b2eb981a4b2640ddf66c8de124d3874c0df894afd23a04e256eca",
       "resolved_source_hash": "7d9eb7acb13e",
       "source_hash": "7d9eb7acb13e"
+    },
+    "document.pdf_copy_bytes_limit": {
+      "call_sites": [
+        {
+          "excerpt": "\"document.pdf_copy_bytes_limit\",",
+          "line": 36,
+          "path": "crates/flea-gui/src/g2/doc_preview/pdf_selection.rs",
+          "surface": "gui",
+          "usage": "translated-call"
+        }
+      ],
+      "context": "document.pdf_copy_bytes_limit: crates/flea-gui/src/g2/doc_preview/pdf_selection.rs:36",
+      "coverage": "existing-translated-call",
+      "english": "PDF selection exceeds the %1 MiB copy limit.",
+      "kind": "text",
+      "omarchy_reference": null,
+      "placeholders": [
+        "%1"
+      ],
+      "plural_categories": [],
+      "resolved_english": "PDF selection exceeds the %1 MiB copy limit.",
+      "resolved_sha256": "7b485cb4256b5fa51a5ad219377e9665b33a92a1d6e4ed64aa95b249a7141d14",
+      "resolved_source_hash": "b84577a11545",
+      "source_hash": "b84577a11545"
+    },
+    "document.pdf_copy_pages_limit": {
+      "call_sites": [
+        {
+          "excerpt": "catalog.tr_args(\"document.pdf_copy_pages_limit\", &[&COPY_PAGES.to_string()])",
+          "line": 40,
+          "path": "crates/flea-gui/src/g2/doc_preview/pdf_selection.rs",
+          "surface": "gui",
+          "usage": "translated-call"
+        }
+      ],
+      "context": "document.pdf_copy_pages_limit: crates/flea-gui/src/g2/doc_preview/pdf_selection.rs:40",
+      "coverage": "existing-translated-call",
+      "english": "PDF selection exceeds the %1-page copy limit.",
+      "kind": "text",
+      "omarchy_reference": null,
+      "placeholders": [
+        "%1"
+      ],
+      "plural_categories": [],
+      "resolved_english": "PDF selection exceeds the %1-page copy limit.",
+      "resolved_sha256": "bade258512b64baae76768900128307f8073ca6e6608c78bc67d9477a97b12dd",
+      "resolved_source_hash": "2dad740b06e3",
+      "source_hash": "2dad740b06e3"
     },
     "document.pdf_expand": {
       "call_sites": [
@@ -255555,6 +255651,7 @@
     "crates/flea-gui/src/g2/doc_preview/csv/mod.rs": "ca0c31c1b5c7606bef590d7c8e072536491ac02b63fd244938f3aa0d317f0405",
     "crates/flea-gui/src/g2/doc_preview/csv/paint.rs": "d189361311e8efba7ae6c4bc3c090b2179ecf392e31e05bf239d149e485ac7e0",
     "crates/flea-gui/src/g2/doc_preview/csv/scroll.rs": "3d5c4a56f9d2e3916383ccb118c2d05cb3e77ff99c9f5b064e523a820d768260",
+    "crates/flea-gui/src/g2/doc_preview/csv/selection.rs": "ba402b5c4964485aca0f11956862d5c1d6dc00d8487069fe74a94f0fbaa6a424",
     "crates/flea-gui/src/g2/doc_preview/font/mod.rs": "64ae87191276dbacb69d6719fc9c06dc9079b89fb829b7fa2420e63dee5e1f1a",
     "crates/flea-gui/src/g2/doc_preview/html/capture.rs": "5c6dedc7e6c0165a182e2b9c3478c2eb63ab74df1f60a58df501a30a9bc60983",
     "crates/flea-gui/src/g2/doc_preview/html/decode.rs": "a7c9b4322c101e22eb207219fb463ffe3f4b30ddf2e29672f8046158bef24ece",
@@ -255586,6 +255683,7 @@
     "crates/flea-gui/src/g2/doc_preview/office/m9_g2rows_14.rs": "714df887004b392eca2d54ecef63c0cb3153cb17e94a9856a578a55d3eb4e848",
     "crates/flea-gui/src/g2/doc_preview/office/mod.rs": "9d8d63fa2ef8278360769a6798a0479755a0e016addb1320436d5545ef424c56",
     "crates/flea-gui/src/g2/doc_preview/paging.rs": "a995c8eb23035b5c5471fca6f9bc599d679c16322ec0267aaf26726e1ad435d1",
+    "crates/flea-gui/src/g2/doc_preview/pdf_selection.rs": "2471d0d147d0eaaa931bb8230b636ec1d2143a664f4b8d69b39ce071241c2df9",
     "crates/flea-gui/src/g2/doc_preview/poppler.rs": "ac637a1a44b6cd9cc159fd6eb34adafab671961a9d658c488b98b7a530d02024",
     "crates/flea-gui/src/g2/doc_preview/render.rs": "60f4b1de25953fc845fe94e65bef72059b44d64acc97917610f0584e9b926341",
     "crates/flea-gui/src/g2/doc_preview/selection.rs": "a118dcda2b2752a4cbf82f9972a0621db119cedd1076c0564c7fd299bf41c885",
@@ -258284,7 +258382,7 @@
       "source_files": 172
     },
     "gui": {
-      "keys_with_occurrences": 576,
+      "keys_with_occurrences": 580,
       "missing_literal_candidates": 2443,
       "source_files": 1275
     },

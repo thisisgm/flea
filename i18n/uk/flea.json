@@ -564,6 +564,10 @@
   "document.archive_unpacked": "%1 після розпакування",
   "document.archive_unreadable": "Не вдалося прочитати цей архів.",
   "document.binary_frame": "двійковий файл",
+  "document.csv_preview_limit": "Попередній перегляд CSV перевищує обмеження в %1 МіБ.",
+  "document.csv_copy_limit": "Скопійовано лише доступні рядки. Обмеження повного копіювання: %1 МіБ.",
+  "document.pdf_copy_bytes_limit": "Виділення в PDF перевищує обмеження копіювання (%1 МіБ).",
+  "document.pdf_copy_pages_limit": "Виділення в PDF перевищує обмеження копіювання (%1 сторінок).",
   "document.csv_rows": {
     "few": "%1 рядки",
     "many": "%1 рядків",

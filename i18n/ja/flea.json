@@ -484,6 +484,10 @@
   "document.archive_unpacked": "展開後 %1",
   "document.archive_unreadable": "このアーカイブを読み取れませんでした。",
   "document.binary_frame": "バイナリファイル",
+  "document.csv_preview_limit": "CSV のプレビューは %1 MiB の上限を超えています。",
+  "document.csv_copy_limit": "利用可能な行のみコピーしました。全体をコピーできる上限は %1 MiB です。",
+  "document.pdf_copy_bytes_limit": "PDF の選択範囲はコピーの上限（%1 MiB）を超えています。",
+  "document.pdf_copy_pages_limit": "PDF の選択範囲はコピーの上限（%1 ページ）を超えています。",
   "document.csv_rows": {
     "other": "%1 行"
   },

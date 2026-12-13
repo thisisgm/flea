@@ -89,7 +89,8 @@ pub struct DrawRow {
 pub struct CsvView {
     selection: super::selection::Selection,
     selection_read: Option<Task<()>>,
-    selection_limited: bool,
+    selection_footer: crate::window::preview_text_selection::PreviewFooter,
+    preview_limit_reported: bool,
     pub feed: Feed,
     slot: &'static str,
     path: String,
@@ -120,7 +121,8 @@ impl CsvView {
         CsvView {
             selection: Default::default(),
             selection_read: None,
-            selection_limited: false,
+            selection_footer: Default::default(),
+            preview_limit_reported: false,
             feed: Feed::new(None, geometry),
             slot: if look { "look" } else { "column" },
             path: String::new(),
@@ -149,7 +151,7 @@ impl CsvView {
     fn fresh(&mut self, path: &str) {
         self.selection.clear();
         self.selection_read = None;
-        self.selection_limited = false;
+        self.preview_limit_reported = false;
         self.feed.reset(csv::delimiter(path));
         self.path = path.to_string();
         self.scroll = (0., 0.);

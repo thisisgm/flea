@@ -520,6 +520,10 @@
   "document.archive_unpacked": "%1 след разопаковане",
   "document.archive_unreadable": "Този архив не може да бъде прочетен.",
   "document.binary_frame": "двоичен файл",
+  "document.csv_preview_limit": "Прегледът на CSV надвишава ограничението от %1 MiB.",
+  "document.csv_copy_limit": "Копирани са само наличните редове. Ограничение за пълно копиране: %1 MiB.",
+  "document.pdf_copy_bytes_limit": "Избраното в PDF надвишава ограничението за копиране от %1 MiB.",
+  "document.pdf_copy_pages_limit": "Избраното в PDF надвишава ограничението за копиране от %1 страници.",
   "document.csv_rows": {
     "one": "%1 ред",
     "other": "%1 реда"

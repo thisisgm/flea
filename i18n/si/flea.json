@@ -520,6 +520,10 @@
   "document.archive_unpacked": "%1 දිගහැර ඇත",
   "document.archive_unreadable": "මෙම සංරක්ෂිතය කියවිය නොහැකි විය.",
   "document.binary_frame": "ද්විමය ගොනුව",
+  "document.csv_preview_limit": "CSV පෙරදසුන %1 MiB සීමාව ඉක්මවයි.",
+  "document.csv_copy_limit": "ලබා ගත හැකි පේළි පමණක් පිටපත් කරන ලදී. සම්පූර්ණ පිටපත් සීමාව: %1 MiB.",
+  "document.pdf_copy_bytes_limit": "PDF තේරීම පිටපත් කිරීමේ සීමාව (%1 MiB) ඉක්මවයි.",
+  "document.pdf_copy_pages_limit": "PDF තේරීම පිටපත් කිරීමේ සීමාව (පිටු %1) ඉක්මවයි.",
   "document.csv_rows": {
     "one": "පේළි %1 ක්",
     "other": "පේළි %1 ක්"

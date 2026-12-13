@@ -165,7 +165,7 @@ fn runs(doc: &Json) -> Vec<Vec<(i64, String)>> {
         .collect()
 }
 
-/// Sample input: {"t":"code","token":4,"slot":"look","state":"styled","first":1,"total":2,"lines":[[5,"fn"],[]]}.
+/// Sample input: {"t":"code","token":4,"slot":"look","state":"styled","formatted":true,"first":1,"total":2,"lines":[[5,"fn"],[]]} (also slot "column").
 pub(crate) fn code_reply(doc: &Json) -> code_view::Reply {
     let state = Answer::parse(doc.get("state").and_then(Json::as_str).unwrap_or(""));
     let state = match (state, doc.get("formatted").and_then(Json::as_bool)) {
@@ -227,4 +227,20 @@ pub(crate) fn font_reply(doc: &Json) -> flea::ui_logic_doc_preview::font::Reply 
             .map(str::to_owned)
             .collect(),
     }
+}
+
+#[test]
+fn r3_code_wire_distinguishes_formatted_and_styled_in_both_slots() -> Result<(), String> {
+    for slot in ["look", "column"] {
+        for (flag, expected) in [
+            (r#","formatted":true"#, Answer::Formatted),
+            ("", Answer::Styled),
+        ] {
+            let line =
+                format!(r#"{{"t":"code","token":4,"slot":"{slot}","state":"styled"{flag}}}"#);
+            let doc = flea::jsondoc::parse(&line)?;
+            assert_eq!(code_reply(&doc).state, expected, "{slot}");
+        }
+    }
+    Ok(())
 }

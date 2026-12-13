@@ -608,6 +608,10 @@
   "document.archive_unpacked": "فُك ضغط ⁨%1⁩",
   "document.archive_unreadable": "تعذّرت قراءة هذا الأرشيف.",
   "document.binary_frame": "ملف ثنائي",
+  "document.csv_preview_limit": "تتجاوز معاينة CSV حد ⁦%1 MiB⁩.",
+  "document.csv_copy_limit": "تم نسخ الصفوف المتاحة فقط. حد النسخ الكامل: ⁦%1 MiB⁩.",
+  "document.pdf_copy_bytes_limit": "يتجاوز تحديد PDF حد النسخ البالغ ⁦%1 MiB⁩.",
+  "document.pdf_copy_pages_limit": "يتجاوز تحديد PDF حد النسخ البالغ ⁨%1⁩ صفحة.",
   "document.csv_rows": {
     "few": "⁨%1⁩ صفوف",
     "many": "⁨%1⁩ صفًا",

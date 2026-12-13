@@ -514,6 +514,10 @@
   "document.archive_unpacked": "%1 ang na-unpack",
   "document.archive_unreadable": "Hindi mabasa ang archive na ito.",
   "document.binary_frame": "binary na file",
+  "document.csv_preview_limit": "Lumampas ang preview ng CSV sa limitasyong %1 MiB.",
+  "document.csv_copy_limit": "Mga available na row lang ang nakopya. Limitasyon sa buong pagkopya: %1 MiB.",
+  "document.pdf_copy_bytes_limit": "Lumampas ang pinili sa PDF sa limitasyon sa pagkopya na %1 MiB.",
+  "document.pdf_copy_pages_limit": "Lumampas ang pinili sa PDF sa limitasyon sa pagkopya na %1 pahina.",
   "document.csv_rows": {
     "one": "%1 row",
     "other": "%1 row"

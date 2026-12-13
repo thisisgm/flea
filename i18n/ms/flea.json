@@ -945,6 +945,10 @@
   "document.pdf_zoom_in": "Zum masuk",
   "document.pdf_expand": "Kembangkan",
   "document.pdf_close": "Tutup",
+  "document.csv_preview_limit": "Pratonton CSV melebihi had %1 MiB.",
+  "document.csv_copy_limit": "Hanya baris yang tersedia disalin. Had salinan penuh: %1 MiB.",
+  "document.pdf_copy_bytes_limit": "Pilihan PDF melebihi had salinan %1 MiB.",
+  "document.pdf_copy_pages_limit": "Pilihan PDF melebihi had salinan %1 halaman.",
   "document.csv_rows": {
     "other": "%1 baris"
   },

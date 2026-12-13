@@ -536,6 +536,10 @@
   "document.archive_unpacked": "%1 descomprimido",
   "document.archive_unreadable": "No se pudo leer este archivo comprimido.",
   "document.binary_frame": "archivo binario",
+  "document.csv_preview_limit": "La vista previa de CSV supera el límite de %1 MiB.",
+  "document.csv_copy_limit": "Solo se copiaron las filas disponibles. Límite de copia completa: %1 MiB.",
+  "document.pdf_copy_bytes_limit": "La selección del PDF supera el límite de copia de %1 MiB.",
+  "document.pdf_copy_pages_limit": "La selección del PDF supera el límite de copia de %1 páginas.",
   "document.csv_rows": {
     "one": "%1 fila",
     "many": "%1 filas",

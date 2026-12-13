@@ -498,6 +498,10 @@
   "document.archive_unpacked": "解壓縮後 %1",
   "document.archive_unreadable": "無法讀取此封存檔。",
   "document.binary_frame": "二進位檔案",
+  "document.csv_preview_limit": "CSV 預覽超過 %1 MiB 上限。",
+  "document.csv_copy_limit": "僅複製可用的列。完整複製上限為 %1 MiB。",
+  "document.pdf_copy_bytes_limit": "選取的 PDF 內容超過複製上限（%1 MiB）。",
+  "document.pdf_copy_pages_limit": "選取的 PDF 內容超過複製上限（%1 頁）。",
   "document.csv_rows": {
     "other": "%1 列"
   },

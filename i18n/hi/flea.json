@@ -514,6 +514,10 @@
   "document.archive_unpacked": "%1 अनपैक किया गया",
   "document.archive_unreadable": "यह आर्काइव पढ़ा नहीं जा सका।",
   "document.binary_frame": "बाइनरी फ़ाइल",
+  "document.csv_preview_limit": "CSV पूर्वावलोकन %1 MiB की सीमा से बड़ा है।",
+  "document.csv_copy_limit": "केवल उपलब्ध पंक्तियां कॉपी की गईं। पूरी कॉपी की सीमा: %1 MiB।",
+  "document.pdf_copy_bytes_limit": "PDF चयन %1 MiB की कॉपी सीमा से बड़ा है।",
+  "document.pdf_copy_pages_limit": "PDF चयन %1 पृष्ठ की कॉपी सीमा से बड़ा है।",
   "document.csv_rows": {
     "one": "%1 पंक्ति",
     "other": "%1 पंक्तियाँ"

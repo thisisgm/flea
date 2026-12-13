@@ -962,6 +962,10 @@
   "document.pdf_zoom_in": "Nagyítás",
   "document.pdf_expand": "Kibontás",
   "document.pdf_close": "Bezárás",
+  "document.csv_preview_limit": "A CSV előnézete meghaladja a(z) %1 MiB-os korlátot.",
+  "document.csv_copy_limit": "Csak az elérhető sorok lettek másolva. A teljes másolás korlátja: %1 MiB.",
+  "document.pdf_copy_bytes_limit": "A PDF-kijelölés meghaladja a másolási korlátot (%1 MiB).",
+  "document.pdf_copy_pages_limit": "A PDF-kijelölés meghaladja a másolási korlátot (%1 oldal).",
   "document.csv_rows": {
     "one": "%1 sor",
     "other": "%1 sor"

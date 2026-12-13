@@ -119,6 +119,7 @@ impl Render for PdfView {
         if let Some(theme) = cx.try_global::<crate::palette::Theme>() {
             self.palette.background = theme.background;
         }
+        self.selection_footer.mount(window, cx);
         let (laid, painted) = (cx.entity(), cx.entity());
         let ink = crate::list::Palette::inherited(
             &window.text_style(),
