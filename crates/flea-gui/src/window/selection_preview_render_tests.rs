@@ -143,20 +143,26 @@ fn render_in(cx: &mut TestAppContext, state: PreviewState) {
 
     if state == PreviewState::Settling {
         cx.run_until_parked();
-        cx.executor()
-            .advance_clock(std::time::Duration::from_millis(SETTLE_MS - 2));
-        cx.run_until_parked();
         let notified = Rc::new(std::cell::Cell::new(0));
         let seen = notified.clone();
-        let _watch = cx.update(|_, cx| cx.observe(&shell, move |_, _| seen.set(seen.get() + 1)));
+        let _watch = cx.update(|_, cx| {
+            shell.update(cx, |shell, _| {
+                // The initial Columns draw can rearm its landing timer while parking.
+                let host = shell.panes[0].as_mut().unwrap();
+                if let Some(columns) = host.columns.as_mut() {
+                    columns.timer = None;
+                }
+            });
+            cx.observe(&shell, move |_, _| seen.set(seen.get() + 1))
+        });
         cx.executor()
-            .advance_clock(std::time::Duration::from_millis(1));
+            .advance_clock(std::time::Duration::from_millis(SETTLE_MS - 1));
         cx.run_until_parked();
         shell.read_with(cx, |shell, _| {
             let host = shell.panes[0].as_ref().unwrap();
             assert!(host.input.cursor_settle.waiting(&host.pane));
         });
-        assert_eq!(notified.replace(0), 0, "no repaint before settle expires");
+        assert_eq!(notified.get(), 0, "no repaint before settle expires");
         cx.executor()
             .advance_clock(std::time::Duration::from_millis(1));
         cx.run_until_parked();

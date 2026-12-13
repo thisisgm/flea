@@ -181,19 +181,25 @@ fn healthy_remote_probes_serialize_and_supersede_queued_cursor_moves() {
 }
 
 #[test]
-fn a_stalled_local_parent_refuses_siblings_and_leaves_other_folders_healthy() {
+fn stalled_symlink_siblings_share_backoff_and_leave_unrelated_rows_healthy() {
     let dir = TestDir::new("meta-local-stuck");
-    let dead = dir.dir("dead-mount");
+    let dead = dir.dir("dead");
+    let siblings = dir.dir("siblings");
     let remote = dir.dir("healthy-mount");
     let remote_file = dir.file("healthy-mount/row.txt", "one\n");
-    let local_file = dir.file("local.txt", "one\n");
-    let link = dir.join("nas");
-    symlink(&dead, &link).unwrap();
-    let _body = iomount::test_hold_body(format!(
-        "{}3 1 0:3 / {} rw - nfs4 server:/b rw\n",
-        remote_mount(&dead),
-        remote.display()
-    ));
+    let local_file = dir.file("siblings/local.txt", "one\n");
+    let other_file = dir.file("dead/healthy.txt", "one\n");
+    let healthy_link = siblings.join("healthy-link.txt");
+    let healthy_target = dir.file("healthy.txt", "one\n");
+    symlink(&healthy_target, &healthy_link).unwrap();
+    let _body = iomount::test_hold_body(remote_mount(&remote));
+    let links: Vec<_> = (0..35)
+        .map(|token| {
+            let link = siblings.join(format!("link{token}.txt"));
+            symlink(format!("../dead/f{token}"), &link).unwrap();
+            link
+        })
+        .collect();
     let (local_tx, local_rx) = mpsc::channel();
     let (remote_tx, remote_rx) = mpsc::channel();
     let (started, arrived) = mpsc::channel();
@@ -213,23 +219,25 @@ fn a_stalled_local_parent_refuses_siblings_and_leaves_other_folders_healthy() {
         })),
         ..Default::default()
     };
-    workers.submit(None, job(&link.join("f0"), 0, &local_tx));
+    workers.submit(None, job(&links[0], 0, &local_tx));
     arrived.recv_timeout(WAIT).unwrap();
     expect_failed(&local_rx, 0);
-    let key = ProbeKey::Parent(link.clone());
+    let key = ProbeKey::LinkTarget(dead);
     assert!(key.is_stuck());
     assert_eq!(LOCAL_PROBES.lock().unwrap().get(&key), Some(&1));
 
     workers.submit(None, job(&remote_file, 36, &remote_tx));
-    for token in 1..34 {
-        workers.submit(None, job(&link.join(format!("f{token}")), token, &local_tx));
+    for (token, link) in links.iter().enumerate().skip(1) {
+        workers.submit(None, job(link, token, &local_tx));
         expect_failed(&local_rx, token);
     }
-    workers.submit(None, job(&link.join("f34"), 34, &local_tx));
     workers.submit(None, job(&local_file, 35, &local_tx));
-    expect_failed(&local_rx, 34);
     expect_ok(&local_rx, 35);
     expect_ok(&remote_rx, 36);
+    workers.submit(None, job(&other_file, 37, &local_tx));
+    expect_ok(&local_rx, 37);
+    workers.submit(None, job(&healthy_link, 38, &local_tx));
+    expect_ok(&local_rx, 38);
     assert_eq!(invocations.load(Ordering::Relaxed), 1);
     drop(release);
 }
@@ -240,6 +248,9 @@ fn a_stalled_remote_probe_only_marks_its_own_mount_stuck() {
     let a = dir.dir("mount-a");
     let b = dir.dir("mount-b");
     let local = dir.file("local.txt", "one\n");
+    let links = dir.dir("links");
+    let blocked_link = links.join("blocked-link.txt");
+    symlink("../mount-a/blocked.txt", &blocked_link).unwrap();
     let healthy = dir.file("mount-b/healthy.txt", "one\n");
     let body = format!(
         "{}3 1 0:3 / {} rw - fuse.sshfs server:/b rw\n",
@@ -263,7 +274,7 @@ fn a_stalled_remote_probe_only_marks_its_own_mount_stuck() {
         })),
         ..Default::default()
     };
-    workers.submit(None, job(&a.join("blocked.txt"), 1, &tx));
+    workers.submit(None, job(&blocked_link, 1, &tx));
     expect_failed(&rx, 1);
     assert!(iomount::is_stuck(&a, iomount::STUCK_TTL));
     assert_eq!(

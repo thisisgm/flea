@@ -2,7 +2,7 @@ use super::*;
 use crate::backend::{iomount, run::mailbox::Worker};
 use std::{
     collections::HashMap,
-    path::PathBuf,
+    path::{Component, PathBuf},
     sync::{mpsc, LazyLock, Mutex},
     time::{Duration, Instant},
 };
@@ -27,7 +27,7 @@ impl Workers {
         let key = ProbeKey::for_path(&job.path, &body);
         let lane = match &key {
             ProbeKey::Mount(_) => &mut self.remote,
-            ProbeKey::Parent(_) => &mut self.local,
+            ProbeKey::Local(_) | ProbeKey::LinkTarget(_) => &mut self.local,
         };
         let worker = lane.get_or_insert_with(|| {
             Worker::start(QUEUE, |(job, key): Probe| {
@@ -151,56 +151,96 @@ fn unavailable_reply(tx: &mpsc::Sender<OpMsg>, row: usize, token: usize) {
 #[derive(Clone, Eq, Hash, PartialEq)]
 enum ProbeKey {
     Mount(PathBuf),
-    Parent(PathBuf),
+    Local(PathBuf),
+    LinkTarget(PathBuf),
 }
 
 type ProbeTable = Mutex<HashMap<ProbeKey, usize>>;
+type StuckTable = Mutex<HashMap<PathBuf, Instant>>;
 static LOCAL_PROBES: LazyLock<ProbeTable> = LazyLock::new(|| Mutex::new(HashMap::new()));
 static REMOTE_PROBES: LazyLock<ProbeTable> = LazyLock::new(|| Mutex::new(HashMap::new()));
-static STUCK_PARENTS: LazyLock<Mutex<HashMap<PathBuf, Instant>>> =
-    LazyLock::new(|| Mutex::new(HashMap::new()));
+static STUCK_LOCAL: LazyLock<StuckTable> = LazyLock::new(|| Mutex::new(HashMap::new()));
+static STUCK_LINK_TARGETS: LazyLock<StuckTable> = LazyLock::new(|| Mutex::new(HashMap::new()));
+
+fn lexical(path: &Path) -> PathBuf {
+    let mut normalized = PathBuf::new();
+    for part in path.components() {
+        match part {
+            Component::CurDir => {}
+            Component::ParentDir => match normalized.components().next_back() {
+                Some(Component::Normal(_)) => {
+                    normalized.pop();
+                }
+                Some(Component::RootDir) => {}
+                _ => normalized.push(part),
+            },
+            _ => normalized.push(part),
+        }
+    }
+    normalized
+}
+
+fn lexical_parent(path: &Path) -> PathBuf {
+    let parent = lexical(path.parent().unwrap_or(path));
+    if parent.as_os_str().is_empty() {
+        PathBuf::from(".")
+    } else {
+        parent
+    }
+}
 
 impl ProbeKey {
     fn for_path(path: &Path, body: &str) -> Self {
-        // Classify lexically so a symlink or a changed parent cannot block either mailbox.
         if iomount::is_remote(path, body) {
-            Self::Mount(iomount::mount_key(path, body))
+            return Self::Mount(iomount::mount_key(path, body));
+        }
+        // Read the local link itself and classify its target without following it.
+        let Ok(target) = std::fs::read_link(path) else {
+            return Self::Local(lexical_parent(path));
+        };
+        let resolved = lexical(&path.parent().unwrap_or(Path::new(".")).join(target));
+        if iomount::is_remote(&resolved, body) {
+            Self::Mount(iomount::mount_key(&resolved, body))
         } else {
-            let parent = path.parent().unwrap_or(path);
-            let parent = if parent.as_os_str().is_empty() {
-                Path::new(".")
-            } else {
-                parent
-            };
-            Self::Parent(parent.components().collect())
+            Self::LinkTarget(lexical_parent(&resolved))
         }
     }
 
     fn probes(&self) -> &'static ProbeTable {
         match self {
             Self::Mount(_) => &REMOTE_PROBES,
-            Self::Parent(_) => &LOCAL_PROBES,
+            Self::Local(_) | Self::LinkTarget(_) => &LOCAL_PROBES,
+        }
+    }
+
+    fn stuck_table(&self) -> (&Path, Option<&'static StuckTable>) {
+        match self {
+            Self::Mount(mount) => (mount, None),
+            Self::Local(parent) => (parent, Some(&STUCK_LOCAL)),
+            Self::LinkTarget(parent) => (parent, Some(&STUCK_LINK_TARGETS)),
         }
     }
 
     fn is_stuck(&self) -> bool {
-        match self {
-            Self::Mount(mount) => iomount::is_stuck(mount, iomount::STUCK_TTL),
-            Self::Parent(parent) => STUCK_PARENTS.lock().is_ok_and(|stuck| {
+        let (path, table) = self.stuck_table();
+        match table {
+            None => iomount::is_stuck(path, iomount::STUCK_TTL),
+            Some(table) => table.lock().is_ok_and(|stuck| {
                 stuck
-                    .get(parent)
+                    .get(path)
                     .is_some_and(|marked| marked.elapsed() < iomount::STUCK_TTL)
             }),
         }
     }
 
     fn mark_stuck(&self) {
-        match self {
-            Self::Mount(mount) => iomount::mark_stuck(mount),
-            Self::Parent(parent) => {
-                if let Ok(mut stuck) = STUCK_PARENTS.lock() {
+        let (path, table) = self.stuck_table();
+        match table {
+            None => iomount::mark_stuck(path),
+            Some(table) => {
+                if let Ok(mut stuck) = table.lock() {
                     stuck.retain(|_, marked| marked.elapsed() < iomount::STUCK_TTL);
-                    stuck.insert(parent.clone(), Instant::now());
+                    stuck.insert(path.to_owned(), Instant::now());
                 }
             }
         }
