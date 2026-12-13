@@ -99,11 +99,28 @@ impl Prepared {
     }
 
     pub(super) fn source_end(&self, kept: &Range<usize>) -> usize {
-        if kept.is_empty() {
-            self.source_offset(kept.start)
-        } else {
-            self.source_offset(kept.end - 1) + 1
+        self.source_offset(kept.end)
+    }
+
+    pub(super) fn ellipsis_end(&self, range: &Range<usize>, mut cells: usize) -> usize {
+        let gaps = self
+            .plain
+            .as_ref()
+            .map_or(&[][..], |window| window.gaps.as_slice());
+        let first = gaps.partition_point(|&(at, _)| at <= range.start);
+        let ends = gaps[first..]
+            .iter()
+            .map(|&(at, _)| at)
+            .take_while(|&at| at < range.end)
+            .chain(std::iter::once(range.end));
+        let mut start = range.start;
+        for end in ends {
+            if let Some(at) = ellipsis_cut(&self.text[start..end], &mut cells) {
+                return start + at;
+            }
+            start = end;
         }
+        range.end
     }
 }
 
@@ -291,16 +308,20 @@ fn walk_rows(
     }
 }
 
-/// Only the last visible continuation needs to leave a cell for the ellipsis.
-pub(super) fn ellipsis_end(text: &str, cells: usize) -> usize {
-    let mut used = 0;
+fn ellipsis_cut(text: &str, cells: &mut usize) -> Option<usize> {
     for (at, unit) in text.grapheme_indices(true) {
-        used += unit_cells(unit);
-        if used >= cells {
-            return at;
+        let width = unit_cells(unit);
+        if width >= *cells {
+            return Some(at);
         }
+        *cells -= width;
     }
-    text.len()
+    None
+}
+
+#[cfg(test)]
+fn ellipsis_end(text: &str, mut cells: usize) -> usize {
+    ellipsis_cut(text, &mut cells).unwrap_or(text.len())
 }
 
 #[cfg(test)]

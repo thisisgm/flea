@@ -230,8 +230,7 @@ fn walk_segment(
     ControlFlow::Continue(end)
 }
 
-// Recover only the context the cursor asks for, directly from the runs. An open
-// cluster can cross at most one expanded tab, since adjacent spaces always break.
+// Read cursor context from the runs, carrying at most one tab because adjacent spaces break.
 struct Context<'a> {
     previous: Chunk<'a>,
     before: Position,

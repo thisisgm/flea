@@ -324,8 +324,7 @@ pub fn shape_row(
 ) -> Shaped {
     let mut range = prepared.rows[row].clone();
     if continuation {
-        let text = &prepared.text[range.clone()];
-        range.end = range.start + super::plain::ellipsis_end(text, shaping.cells);
+        range.end = prepared.ellipsis_end(&range, shaping.cells);
     }
     let first = prepared
         .pieces
