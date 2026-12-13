@@ -176,63 +176,65 @@ fn quick_look_thin_picture_and_symlink_replace_the_held_card_after_waiting(
     image::RgbImage::new(1, 4096).save(&tall).unwrap();
     std::os::unix::fs::symlink(&wide, &wide_link).unwrap();
     std::os::unix::fs::symlink(&tall, &tall_link).unwrap();
-    let (look, cx) = start(cx, 1200., 760.);
-    cx.simulate_scale_factor_change(1.);
-    open(cx, &look, &from, (16., 16.), false);
-    let mut previous = await_raster(cx, &look);
-    for (path, dims, linked) in [
-        (&wide, (4096., 1.), false),
-        (&tall, (1., 4096.), false),
-        (&wide_link, (4096., 1.), true),
-        (&tall_link, (1., 4096.), true),
-    ] {
-        look.update(cx, |look, _| look.manual_raster = true);
-        open(cx, &look, path, dims, linked);
-        draw_without_identity_reads(cx);
-        cx.run_until_parked();
-        cx.executor().advance_clock(Duration::from_millis(
-            crate::feedback::delay::SHOW_AFTER_MS + 1,
-        ));
-        draw_without_identity_reads(cx);
-        look.read_with(cx, |look, cx| {
-            assert!(look.waiting_due && look.waiting(cx));
-            assert!(look.raster_in_flight, "thin picture must request a raster");
-            assert!(Arc::ptr_eq(&previous, look.held_raster().unwrap()));
-        });
-        look.update(cx, |look, cx| {
-            look.manual_raster = false;
-            look.retire_svg(cx);
-        });
-        let next = await_raster(cx, &look);
-        let size = next.size(0);
-        if dims.0 < dims.1 {
-            assert_eq!(size.width.0, 1);
-            assert!(size.height.0 > 1);
-        } else {
-            assert_eq!(size.height.0, 1);
-            assert!(size.width.0 > 1);
+    for scale in [1., 2.] {
+        let (look, cx) = start(cx, 1200., 760.);
+        cx.simulate_scale_factor_change(scale);
+        let minimum = px(scale.recip());
+        open(cx, &look, &from, (16., 16.), false);
+        let mut previous = await_raster(cx, &look);
+        for (path, dims, linked) in [
+            (&wide, (4096., 1.), false),
+            (&tall, (1., 4096.), false),
+            (&wide_link, (4096., 1.), true),
+            (&tall_link, (1., 4096.), true),
+        ] {
+            look.update(cx, |look, _| look.manual_raster = true);
+            open(cx, &look, path, dims, linked);
+            draw_without_identity_reads(cx);
+            cx.run_until_parked();
+            cx.executor().advance_clock(Duration::from_millis(
+                crate::feedback::delay::SHOW_AFTER_MS + 1,
+            ));
+            draw_without_identity_reads(cx);
+            look.read_with(cx, |look, cx| {
+                assert!(look.waiting_due && look.waiting(cx));
+                assert!(look.raster_in_flight, "thin picture must request a raster");
+                assert!(Arc::ptr_eq(&previous, look.held_raster().unwrap()));
+            });
+            look.update(cx, |look, cx| {
+                look.manual_raster = false;
+                look.retire_svg(cx);
+            });
+            let next = await_raster(cx, &look);
+            let size = next.size(0);
+            if dims.0 < dims.1 {
+                assert_eq!(size.width.0, 1);
+                assert!(size.height.0 > 1);
+            } else {
+                assert_eq!(size.height.0, 1);
+                assert!(size.width.0 > 1);
+            }
+            draw_without_identity_reads(cx);
+            assert!(cx.debug_bounds("pv1-card-held").is_none());
+            assert!(cx.debug_bounds("pv1-card").is_some());
+            let picture = cx.debug_bounds("pv1-picture").unwrap();
+            let surface = cx.debug_bounds("pv1-surface").unwrap();
+            let thin_axis = if dims.0 < dims.1 {
+                picture.size.width
+            } else {
+                picture.size.height
+            };
+            assert_eq!(thin_axis, minimum, "{path:?} at {scale}x");
+            let overlap = picture.intersect(&surface).size;
+            assert!(
+                overlap.width >= minimum && overlap.height >= minimum,
+                "{path:?} draws {picture:?} inside {surface:?} at {scale}x"
+            );
+            assert!(!Arc::ptr_eq(&previous, &next));
+            previous = next;
         }
-        draw_without_identity_reads(cx);
-        assert!(cx.debug_bounds("pv1-card-held").is_none());
-        assert!(cx.debug_bounds("pv1-card").is_some());
-        let picture = cx.debug_bounds("pv1-picture").unwrap();
-        let surface = cx.debug_bounds("pv1-surface").unwrap();
-        let logical_pixel = cx.update(|window, _| px(window.scale_factor().recip()));
-        let thin_axis = if dims.0 < dims.1 {
-            picture.size.width
-        } else {
-            picture.size.height
-        };
-        assert_eq!(thin_axis, logical_pixel);
-        let overlap = picture.intersect(&surface).size;
-        assert!(
-            overlap.width >= logical_pixel && overlap.height >= logical_pixel,
-            "{path:?} draws {picture:?} inside {surface:?}"
-        );
-        assert!(!Arc::ptr_eq(&previous, &next));
-        previous = next;
+        cx.update(|window, _| window.remove_window());
     }
-    cx.update(|window, _| window.remove_window());
 }
 
 #[test]
