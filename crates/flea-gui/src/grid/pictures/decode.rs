@@ -56,19 +56,41 @@ pub(super) fn spawn_file<T: 'static>(
     target: Option<u32>,
     cx: &mut Context<T>,
 ) -> Task<Option<Decoded>> {
+    spawn_file_with(file, target, cx, || {})
+}
+
+fn spawn_file_with<T: 'static>(
+    file: &str,
+    target: Option<u32>,
+    cx: &mut Context<T>,
+    on_fallback: impl FnOnce() + 'static,
+) -> Task<Option<Decoded>> {
     let path: Arc<Path> = Arc::from(&*flea::bytename::view(file));
-    let fallback = <ImageAssetLoader as Asset>::load(Resource::Path(Arc::clone(&path)), cx);
-    cx.background_executor().spawn(async move {
-        match decode_png_file(&path, target) {
+    cx.spawn(async move |_, cx| {
+        let png_path = Arc::clone(&path);
+        let png = cx
+            .background_executor()
+            .spawn(async move { decode_png_file(&png_path, target) })
+            .await;
+        match png {
             PngOutcome::Decoded(decoded) => Some(decoded),
             PngOutcome::Invalid => None,
             PngOutcome::NotPng => {
-                let image = fallback.await.ok()?;
-                Some(fit_loaded(image, target))
+                cx.update(|app| {
+                    on_fallback();
+                    let fallback = <ImageAssetLoader as Asset>::load(Resource::Path(path), app);
+                    app.background_executor()
+                        .spawn(async move { Some(fit_loaded(fallback.await.ok()?, target)) })
+                })
+                .await
             }
         }
     })
 }
+
+#[cfg(test)]
+#[path = "decode_tests.rs"]
+mod tests;
 
 pub(super) fn spawn_shrink<T: 'static>(
     source: Arc<RenderImage>,

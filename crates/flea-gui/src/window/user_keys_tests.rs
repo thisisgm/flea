@@ -60,6 +60,7 @@ pub(super) fn mount(
     cx: &mut TestAppContext,
     file: PathBuf,
 ) -> (gpui::Entity<Shell>, &mut VisualTestContext) {
+    cx.executor().allow_parking();
     let (backend, _requests) = Backend::test_channel();
     let (shell, cx) = cx.add_window_view(|window, cx| {
         let mut shell = crate::state::tests::shell_with(backend, cx);
@@ -73,10 +74,12 @@ pub(super) fn mount(
     cx.run_until_parked();
     (shell, cx)
 }
-
-pub(super) fn settle(cx: &mut VisualTestContext) {
-    cx.executor().advance_clock(Duration::from_secs(3));
-    cx.run_until_parked();
+pub(super) fn await_keys(mut loaded: impl FnMut() -> bool) {
+    let deadline = std::time::Instant::now() + Duration::from_secs(5);
+    while !loaded() {
+        assert!(std::time::Instant::now() < deadline);
+        std::thread::sleep(Duration::from_millis(1));
+    }
 }
 
 #[gpui::test]
@@ -89,9 +92,11 @@ fn user_keys_load_reload_and_vanish_with_their_file(cx: &mut TestAppContext) {
         assert_eq!(shell.user_keys.facts.keys.bindings.len(), 1)
     });
     std::fs::write(&file, "[[ctrlshift]]\nkey = \"Y\"\naction = \"settings\"\n[[ctrlshift]]\nkey = \"U\"\naction = \"toggleHidden\"\n").unwrap();
-    settle(cx);
-    shell.update(cx, |shell, _| {
-        assert_eq!(shell.user_keys.facts.keys.bindings.len(), 2)
+    await_keys(|| {
+        cx.run_until_parked();
+        shell.update(cx, |shell, _| {
+            shell.user_keys.facts.keys.bindings.len() == 2
+        })
     });
     // An editor's atomic save is reloaded as well as an in-place write.
     std::fs::write(
@@ -100,15 +105,19 @@ fn user_keys_load_reload_and_vanish_with_their_file(cx: &mut TestAppContext) {
     )
     .unwrap();
     std::fs::rename(root.join("next.toml"), &file).unwrap();
-    settle(cx);
-    shell.update(cx, |shell, _| {
-        assert_eq!(shell.user_keys.facts.keys.bindings[0].mods, "ctrl")
+    await_keys(|| {
+        cx.run_until_parked();
+        shell.update(cx, |shell, _| {
+            shell.user_keys.facts.keys.bindings[0].mods == "ctrl"
+        })
     });
     assert!(file.is_absolute() && root.join(".flea-test-sandbox").is_file());
     std::fs::remove_file(&file).unwrap();
-    settle(cx);
-    shell.update(cx, |shell, _| {
-        assert!(shell.user_keys.facts.keys.bindings.is_empty())
+    await_keys(|| {
+        cx.run_until_parked();
+        shell.update(cx, |shell, _| {
+            shell.user_keys.facts.keys.bindings.is_empty()
+        })
     });
     cleanup(&root);
 }
@@ -336,6 +345,7 @@ fn user_keys_existing_idle_host_bootstraps_after_file_load(cx: &mut TestAppConte
     .unwrap();
     let host = cx.update(crate::g2::plugins::service);
     host.update(cx, |host, _| host.plugins = vec![checksums()]);
+    cx.executor().allow_parking();
     // Hold the first Shell frame while the real read and deferred attachment run.
     let cx = cx.add_empty_window();
     let (backend, _requests) = Backend::test_channel();

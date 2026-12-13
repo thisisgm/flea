@@ -45,10 +45,14 @@ fn a_folder_created_later_is_seen_through_its_parent_and_then_watched() {
     let _wake = start(
         "test",
         vec![dir.clone().into()],
-        UNREACHED_TICK,
+        Duration::from_millis(10),
         move || send.send(()).is_ok(),
     )
     .unwrap();
+    assert!(matches!(
+        woken.recv_timeout(QUIET),
+        Err(mpsc::RecvTimeoutError::Timeout)
+    ));
     std::fs::create_dir_all(&dir).unwrap();
     assert!(
         woken.recv_timeout(GUARD).is_ok(),

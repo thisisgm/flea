@@ -1,5 +1,5 @@
 //! The user's key file (`$XDG_CONFIG_HOME/flea/keys.toml`): read at start and on change, consulted after the key table leaves a listing key unbound, and before it where an entry's `replaces` takes the chord.
-use crate::state::Shell;
+use crate::{dirwake, state::Shell};
 use flea::{
     jsondoc::Json,
     keys::user::{self, UserBinding},
@@ -7,7 +7,12 @@ use flea::{
     ui_logic_settings_pages::pages::{user_binding_refusals, UserKeyFacts},
 };
 use gpui::{Context, KeyDownEvent, Modifiers, Task, Window};
-use std::{io::Read, os::unix::fs::MetadataExt, path::PathBuf, time::Duration};
+use std::{
+    io::Read,
+    os::unix::fs::MetadataExt,
+    path::{Path, PathBuf},
+    time::Duration,
+};
 
 #[path = "user_keys_layout.rs"]
 pub(crate) mod layout;
@@ -20,7 +25,32 @@ pub(crate) mod test_fixture;
 #[path = "user_keys_projection_tests.rs"]
 mod projection_tests;
 
-const POLL: Duration = Duration::from_secs(2);
+#[cfg(test)]
+#[path = "user_keys_watch_tests.rs"]
+mod watch_tests;
+
+const FALLBACK_POLL: Duration = Duration::from_secs(2);
+
+fn watch(path: &Path) -> (Option<dirwake::DirWake>, async_channel::Receiver<()>) {
+    watch_with_tick(path, FALLBACK_POLL)
+}
+
+fn watch_with_tick(
+    path: &Path,
+    tick: Duration,
+) -> (Option<dirwake::DirWake>, async_channel::Receiver<()>) {
+    let (send, receiver) = async_channel::bounded(1);
+    let dirs = dirwake::DirWatch::file(path).into_iter().collect();
+    let wake = dirwake::start("user-keys", dirs, tick, move || {
+        !matches!(
+            send.try_send(()),
+            Err(async_channel::TrySendError::Closed(()))
+        )
+    })
+    .map_err(|error| eprintln!("flea-gui: user-keys wake: {error}; changes wait for the poll"))
+    .ok();
+    (wake, receiver)
+}
 
 // Failed reads retry even when a permission repair leaves coarse filesystem timestamps unchanged.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -41,7 +71,7 @@ pub(crate) struct Join {
     pub(crate) path: Option<PathBuf>,
     stamp: Option<Stamp>,
     pub(crate) said: Vec<String>,
-    poll: Option<Task<()>>,
+    watch: Option<Task<()>>,
     pub(crate) layout: layout::Cache,
     layout_watch: Option<gpui::Subscription>,
 }
@@ -168,9 +198,9 @@ impl Shell {
         }
     }
 
-    /// Starts the read-and-poll loop once per window; the path comes from the config home unless a test set one.
+    /// Starts the live key file watch once per window; the path comes from the config home unless a test set one.
     pub(crate) fn follow_user_keys(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.user_keys.poll.is_some() {
+        if self.user_keys.watch.is_some() {
             return;
         }
         // A test names its own file, so no test reads the build host's config home.
@@ -192,26 +222,37 @@ impl Shell {
                 let _ = shell.update(cx, |shell, cx| shell.user_keys_changed(window, cx));
             });
         }));
-        self.user_keys.poll = Some(cx.spawn_in(window, async move |this, cx| loop {
-            let Ok(last) = this.update(cx, |shell, _| shell.user_keys.stamp) else {
-                break;
-            };
-            let path = path.clone();
-            let changed = cx
+        self.user_keys.watch = Some(cx.spawn_in(window, async move |this, cx| {
+            let watched_path = path.clone();
+            let (wake, changes) = cx
                 .background_executor()
-                .spawn(async move { read(&path, last) })
+                .spawn(async move { watch(&watched_path) })
                 .await;
-            if let Some((stamp, keys)) = changed {
-                let applied = this.update_in(cx, |shell, window, cx| {
-                    shell.user_keys.stamp = stamp;
-                    shell.user_keys.facts.keys = keys;
-                    shell.user_keys_changed(window, cx);
-                });
-                if applied.is_err() {
+            loop {
+                let Ok(last) = this.update(cx, |shell, _| shell.user_keys.stamp) else {
+                    break;
+                };
+                let path = path.clone();
+                let changed = cx
+                    .background_executor()
+                    .spawn(async move { read(&path, last) })
+                    .await;
+                if let Some((stamp, keys)) = changed {
+                    let applied = this.update_in(cx, |shell, window, cx| {
+                        shell.user_keys.stamp = stamp;
+                        shell.user_keys.facts.keys = keys;
+                        shell.user_keys_changed(window, cx);
+                    });
+                    if applied.is_err() {
+                        break;
+                    }
+                }
+                if wake.is_none() {
+                    cx.background_executor().timer(FALLBACK_POLL).await;
+                } else if changes.recv().await.is_err() {
                     break;
                 }
             }
-            cx.background_executor().timer(POLL).await;
         }));
     }
 
