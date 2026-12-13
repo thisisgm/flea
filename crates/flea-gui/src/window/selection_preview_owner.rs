@@ -5,6 +5,7 @@ use super::*;
 pub(super) enum RefinementMode {
     Active,
     Deferred,
+    Covered,
 }
 
 pub struct SelectionPreview {

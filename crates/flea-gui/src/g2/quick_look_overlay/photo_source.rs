@@ -34,7 +34,7 @@ static SOURCES: Mutex<Vec<Weak<Source>>> = Mutex::new(Vec::new());
 
 /// Keeps a decode of `path` that is running, or done and still held, alive for a request queued behind it.
 pub(crate) fn hold(path: &Path) -> Option<Arc<Source>> {
-    let identity = identity(&path.metadata().ok()?);
+    let identity = crate::preview_quality::reuse::file_identity(path)?;
     let sources = SOURCES.lock().ok()?;
     sources
         .iter()

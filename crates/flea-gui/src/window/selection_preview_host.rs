@@ -116,6 +116,10 @@ impl Shell {
                 if view.mode != mode && view.visible {
                     view.hide(window, cx);
                 }
+                if covered {
+                    view.pause(window, cx);
+                    return;
+                }
                 view.visible = true;
                 view.mode = mode;
                 view.width = width;
@@ -124,14 +128,11 @@ impl Shell {
                 view.catalog = self.locale.catalog.clone();
                 view.corner = self.corner;
                 view.automatic = setting.automatic;
-                view.refinement_mode = if covered || settling {
+                view.refinement_mode = if settling {
                     super::owner::RefinementMode::Deferred
                 } else {
                     super::owner::RefinementMode::Active
                 };
-                if covered {
-                    view.stop_media(window, cx);
-                }
                 view.full_facts = self
                     .launch
                     .settings

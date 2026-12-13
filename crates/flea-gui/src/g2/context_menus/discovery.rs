@@ -1,7 +1,11 @@
 //! Menu discovery reuses the backend's bounded Actions and application registry producers.
 use super::{delivery::string, menu::Outcome};
 use crate::state::Shell;
-use flea::{json::escape, jsondoc::Json, ui_logic_context_menus::build::Peer};
+use flea::{
+    json::escape,
+    jsondoc::Json,
+    ui_logic_context_menus::build::{App, Peer},
+};
 use gpui::{Context, Window};
 
 /// How long a menu waits on the applications catalogue before it draws without it.
@@ -51,7 +55,7 @@ impl Shell {
             ),
             cx,
         );
-        // A hung catalogue opens the menu after the deadline with Open With kept for Another Application; delivery.rs fills it from a late answer.
+        // A hung catalogue opens the menu with Another Application; a late answer fills it in place.
         let id = capture.id;
         cx.spawn_in(window, async move |this, cx| {
             cx.background_executor()
@@ -73,6 +77,51 @@ impl Shell {
             });
         })
         .detach();
+    }
+
+    pub(super) fn menu_applications_reply(
+        &mut self,
+        side: usize,
+        reply: &Json,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.menu.reading = false;
+        self.menu.context.open_with_loaded = true;
+        self.menu.context.open_with_apps = reply
+            .get("applications")
+            .and_then(Json::as_array)
+            .unwrap_or(&[])
+            .iter()
+            .map(|app| App {
+                id: string(app, "id").into(),
+                label: string(app, "label").into(),
+                icon: string(app, "icon").into(),
+                default: app.get("default").and_then(Json::as_bool) == Some(true),
+            })
+            .collect();
+        if std::mem::take(&mut self.menu.context.open_with_late) {
+            if let Some(entry) = self
+                .menu_entries()
+                .into_iter()
+                .find(|e| e.action == "openWith")
+            {
+                if let Some(pane) = &self.panes[side] {
+                    let list = pane.list.borrow();
+                    let env = self.menu_env(&list.typeface);
+                    if self.menu.menu.borrow_mut().replace_leaves(
+                        "openWith",
+                        entry.submenu,
+                        &env,
+                        window,
+                    ) {
+                        cx.notify();
+                    }
+                }
+            }
+        }
+        self.refresh_menu(window, cx);
+        self.activate_menu(window, cx);
     }
 
     pub(crate) fn menu_discovery_reply(

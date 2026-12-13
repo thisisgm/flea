@@ -7,6 +7,7 @@ pub(crate) mod reuse;
 pub(crate) use readiness::{media_ready, pdf_ready};
 #[cfg(test)]
 pub(crate) mod tests;
+use crate::g2::quick_look_overlay::photo_source::{self, Identity};
 use gpui::{App, Context, RenderImage, Window};
 use std::{
     cell::RefCell,
@@ -24,50 +25,94 @@ thread_local! {
     static PERMITS: (async_channel::Sender<()>, async_channel::Receiver<()>) = permits();
 }
 
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+enum Retention {
+    #[default]
+    Shared,
+    // Quick Look owns its session rasters.
+    Session,
+}
+
 #[derive(Clone)]
 pub(crate) struct Request {
     pub path: PathBuf,
     pub size: (u32, u32),
     pub version: (u64, i64),
+    retention: Retention,
     current: Arc<AtomicBool>,
     seed: Arc<Mutex<Option<Arc<RenderImage>>>>,
+    #[cfg(test)]
+    after_render: Option<Arc<dyn Fn() + Send + Sync>>,
 }
-type Picture = Result<Arc<RenderImage>, ()>;
+
+#[derive(Clone)]
+struct Loaded {
+    image: Arc<RenderImage>,
+    identity: Option<Identity>,
+}
 
 async fn decode(
     request: Request,
     pool: (async_channel::Sender<()>, async_channel::Receiver<()>),
-) -> Picture {
+) -> Result<Loaded, ()> {
     if !request.current.load(Ordering::Acquire) {
         return Err(());
     }
-    let identity = reuse::file_identity(&request.path).ok_or(())?;
-    if let Some(picture) = reuse::recall(&request.path, request.version, request.size, identity) {
-        return Ok(picture);
+    let recall = |identity| {
+        reuse::recall(&request.path, request.version, request.size, identity).map(|image| Loaded {
+            image,
+            identity: None,
+        })
+    };
+    if request.retention == Retention::Shared {
+        let identity = reuse::file_identity(&request.path).ok_or(())?;
+        if let Some(loaded) = recall(identity) {
+            return Ok(loaded);
+        }
     }
+    // Keep a source decode alive while this request waits for a permit.
+    let _source = photo_source::hold(&request.path);
     pool.1.recv().await.map_err(|_| ())?;
     let _permit = Permit(pool.0);
     if !request.current.load(Ordering::Acquire) {
         return Err(());
     }
-    let identity = reuse::file_identity(&request.path).ok_or(())?;
-    if let Some(picture) = reuse::recall(&request.path, request.version, request.size, identity) {
-        return Ok(picture);
+    let identity = reuse::file_identity(&request.path);
+    if request.retention == Retention::Shared {
+        if let Some(loaded) = recall(identity.ok_or(())?) {
+            return Ok(loaded);
+        }
     }
-    let _source = crate::g2::quick_look_overlay::photo_source::hold(&request.path);
-    let picture = render::run(&request)?;
-    if !request.current.load(Ordering::Acquire)
-        || !reuse::keep(
-            &request.path,
-            request.version,
-            request.size,
-            &picture,
-            Some(identity),
-        )
-    {
+    let image = render::run(&request)?;
+    #[cfg(test)]
+    if let Some(after_render) = &request.after_render {
+        after_render();
+    }
+    if !request.current.load(Ordering::Acquire) {
         return Err(());
     }
-    Ok(picture)
+    let identity = match request.retention {
+        Retention::Shared => {
+            if !reuse::keep(
+                &request.path,
+                request.version,
+                request.size,
+                &image,
+                identity,
+            ) {
+                return Err(());
+            }
+            None
+        }
+        Retention::Session => {
+            identity.filter(|stamp| reuse::file_identity(&request.path) == Some(*stamp))
+        }
+    };
+    request
+        .current
+        .load(Ordering::Acquire)
+        .then_some(Loaded { image, identity })
+        .ok_or(())
 }
 
 fn permits() -> (async_channel::Sender<()>, async_channel::Receiver<()>) {
@@ -107,21 +152,47 @@ impl Basis {
     }
 }
 
-#[derive(Default)]
+type RefinementResult = Rc<RefCell<Option<Result<Loaded, ()>>>>;
+
 pub(crate) struct Refinement {
     pub requested: Option<Request>,
     pub ready: bool,
     pub basis: Basis,
+    pub(crate) identity: Option<Identity>,
+    retention: Retention,
     notification: Option<gpui::Task<()>>,
-    result: Option<Rc<RefCell<Option<Picture>>>>,
+    result: Option<RefinementResult>,
 }
+impl Default for Refinement {
+    fn default() -> Self {
+        Self::new(Retention::Shared)
+    }
+}
+
 impl Refinement {
+    fn new(retention: Retention) -> Self {
+        Self {
+            requested: None,
+            ready: false,
+            basis: Basis::default(),
+            identity: None,
+            retention,
+            notification: None,
+            result: None,
+        }
+    }
+
+    pub(crate) fn session() -> Self {
+        Self::new(Retention::Session)
+    }
+
     pub fn clear(&mut self, _: &mut App) {
         self.cancel();
     }
     /// Stops the request and releases its result.
     pub fn cancel(&mut self) {
         self.ready = false;
+        self.identity = None;
         self.notification = None;
         self.result = None;
         if let Some(request) = self.requested.take() {
@@ -157,8 +228,11 @@ impl Refinement {
                 path,
                 size,
                 version,
+                retention: self.retention,
                 current: Arc::new(AtomicBool::new(true)),
                 seed: Arc::new(Mutex::new(seed)),
+                #[cfg(test)]
+                after_render: None,
             };
             let result = Rc::new(RefCell::new(None));
             let (send, receive) = async_channel::bounded(1);
@@ -182,9 +256,12 @@ impl Refinement {
             self.result = Some(result);
             self.requested = Some(request);
         }
-        let loaded = self.result.as_ref()?.borrow().clone();
-        self.ready = matches!(loaded, Some(Ok(_)));
-        loaded
+        let loaded = self.result.as_ref()?.borrow().clone()?;
+        self.ready = loaded.is_ok();
+        Some(loaded.map(|loaded| {
+            self.identity = loaded.identity;
+            loaded.image
+        }))
     }
 }
 impl Drop for Refinement {

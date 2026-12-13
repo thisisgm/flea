@@ -354,7 +354,7 @@ fn menu_edge_fade_closing_card_keeps_its_own_ink_and_draws_once() {
 }
 
 #[test]
-fn hovering_a_parent_keeps_the_cursor_and_paints_one_seam_on_either_side() {
+fn hovering_a_parent_moves_the_wash_and_paints_one_seam_on_either_side() {
     let mut app = app();
     let (handle, menu) = open(&mut app, 8.);
     let catalog = crate::test_catalogs::english();
@@ -378,16 +378,16 @@ fn hovering_a_parent_keeps_the_cursor_and_paints_one_seam_on_either_side() {
         app.update_window(handle.into(), |_, window, _| {
             let mut menu = menu.borrow_mut();
             menu.open(Face::File, items, (x, 20.), work, "fade", &env, window);
-            menu.hover(x + 20., 72., &env, window);
+            menu.pointer_moved(x + 20., 72., &env, window);
         })
         .unwrap();
         let image = capture(&mut app, handle);
         image.save(output.join(format!("seam-{x}.png"))).unwrap();
         let menu = menu.borrow();
         let parent = menu.card.as_ref().unwrap();
-        assert_eq!(parent.cursor, Some(0));
         let inside = parent.frame.x as u32 + 4;
-        assert_ne!(image.get_pixel(inside, 40), image.get_pixel(inside, 105));
+        assert_eq!(image.get_pixel(inside, 40), image.get_pixel(inside, 105));
+        assert_ne!(image.get_pixel(inside, 72), image.get_pixel(inside, 40));
         let flyout = menu.flyout.as_ref().unwrap().card.frame;
         assert_eq!(flyout.x < parent.frame.x, flips_left);
         let left = parent.frame.x.min(flyout.x) as u32;

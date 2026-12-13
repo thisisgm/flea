@@ -5,6 +5,16 @@ use std::sync::atomic::{AtomicU64, Ordering};
 static NEXT_CARD_ID: AtomicU64 = AtomicU64::new(1);
 
 impl super::Menu {
+    /// Moves the keyboard cursor to a live row of the open card, as an answer that lands under the menu may ask.
+    pub fn land(&mut self, index: usize) {
+        if let Some(card) = &mut self.card {
+            if card.entries.get(index).is_some_and(Entry::steppable) {
+                card.cursor = Some(index);
+                card.settle_cursor(self.last_pointer);
+            }
+        }
+    }
+
     /// Keep the target name visible beside or below a card that flips upward.
     pub(in crate::g2::context_menus) fn avoid_target(&mut self, target: Rect, inset: f32) {
         let Some(card) = &mut self.card else { return };
@@ -24,6 +34,7 @@ impl super::Menu {
             frame.x = self.work.x + self.work.w - frame.w;
         }
         self.at = (frame.x, frame.y);
+        card.seed_pointer(self.last_pointer);
     }
 }
 
@@ -37,7 +48,7 @@ pub struct Card {
     // The view the work area allows before a half-row trim.
     pub(super) full_h: i32,
     pub cursor: Option<usize>,
-    pub hovered: Option<usize>,
+    pub(super) pointer_row: Option<usize>,
     // The wheel's and the touchpad's leftover travel, one each per card, as each v0.3.12 CardScroll keeps its own.
     pub(super) notch: i32,
     pub(super) touch: f32,
@@ -62,7 +73,7 @@ impl Card {
             frame,
             content_y: 0,
             cursor,
-            hovered: None,
+            pointer_row: None,
             notch: 0,
             touch: 0.,
             busy: Default::default(),
@@ -94,8 +105,16 @@ impl Card {
         self.frame.h = (h + 2 * self.built.metrics.pad) as f32;
     }
 
-    pub(super) fn step(&mut self, delta: isize) {
-        self.hovered = None;
+    // A scroll or trim can change the row under a stationary pointer.
+    pub(super) fn settle_cursor(&mut self, pointer: Option<(f32, f32)>) {
+        let before = (self.content_y, self.view_h);
+        self.settle();
+        if (self.content_y, self.view_h) != before {
+            self.seed_pointer(pointer);
+        }
+    }
+
+    pub(super) fn step(&mut self, delta: isize, pointer: Option<(f32, f32)>) {
         let from = self.cursor.map_or(
             if delta > 0 {
                 -1
@@ -109,7 +128,7 @@ impl Card {
                 self.cursor = Some(at);
             }
         }
-        self.settle();
+        self.settle_cursor(pointer);
     }
 
     pub fn row_screen_top(&self, index: usize) -> f32 {
@@ -136,6 +155,10 @@ impl Card {
             }
         }
         None
+    }
+
+    pub(super) fn seed_pointer(&mut self, pointer: Option<(f32, f32)>) {
+        self.pointer_row = pointer.and_then(|(x, y)| self.row_at(x, y));
     }
 
     pub(super) fn contains(&self, x: f32, y: f32) -> bool {

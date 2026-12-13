@@ -128,11 +128,13 @@ impl QuickLook {
         cx.notify();
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn doc_parts(
         &self,
         subject: &Subject,
         doc: &Doc,
         look: &Look,
+        is_held: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
@@ -172,10 +174,7 @@ impl QuickLook {
                 .debug_selector(|| "pv1-media".into())
                 .size_full()
                 .child(card)
-                .child(super::observations::bounds(
-                    &self.observations,
-                    |observed, bounds| observed.surface = Some(bounds),
-                ))
+                .children(self.painted_bounds(|observed, bounds| observed.surface = Some(bounds)))
                 .into_any_element()];
         }
         // ql-archive: no bar over the card; its own heading opens it, and a failure recipe sits at the top.
@@ -183,7 +182,7 @@ impl QuickLook {
         let body = match doc.failure(&i18n, cx) {
             Some(failure) => {
                 let ink = if failure.error { look.error } else { look.meta };
-                let button = super::button::open_with(self, look, window, cx);
+                let button = super::button::open_with(self, look, is_held, window, cx);
                 recipe(
                     self.scale,
                     failure.glyph,
@@ -204,10 +203,9 @@ impl QuickLook {
                     .w_full()
                     .overflow_hidden()
                     .child(doc.element())
-                    .child(super::observations::bounds(
-                        &self.observations,
-                        |observed, bounds| observed.surface = Some(bounds),
-                    )),
+                    .children(
+                        self.painted_bounds(|observed, bounds| observed.surface = Some(bounds)),
+                    ),
             )
             .into_any_element(),
         };

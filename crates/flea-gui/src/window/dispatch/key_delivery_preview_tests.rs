@@ -148,7 +148,7 @@ fn preview_focus_paints_the_frame_through_paging_resize_and_return(cx: &mut Test
 }
 
 #[test]
-fn columns_preview_toggle_lends_file_rows_the_child_hit_area_until_a_folder_lands() {
+fn columns_preview_toggle_keeps_the_blank_child_outside_the_file_hit_area() {
     use crate::{columns::geometry::Slot, window::columns_tests::host};
 
     let mut app = crate::list::bench::real_cx();
@@ -173,33 +173,33 @@ fn columns_preview_toggle_lends_file_rows_the_child_hit_area_until_a_folder_land
     };
     let split = active(cx);
     let preview = cx.debug_bounds("column-preview").unwrap();
+    let child = read(&shell, cx, "columnTrackRect", &["child"]);
+    assert!(!child.is_empty());
     cx.simulate_keystrokes("alt-p");
     pump(cx);
-    let (expanded, row, label) = active(cx);
-    assert_eq!(expanded.origin, split.0.origin);
-    assert_eq!(expanded.right(), preview.right());
-    assert_eq!(label.as_deref(), Some(name), "the expanded name fits");
+    assert_eq!(active(cx), split);
     assert!(cx.debug_bounds("column-preview").is_none());
-    assert_eq!(read(&shell, cx, "columnTrackRect", &["child"]), "");
+    assert_eq!(read(&shell, cx, "columnTrackRect", &["child"]), child);
     assert_eq!(
         delivery(&shell, cx).get("listFocus"),
         Some(&Json::Bool(true))
     );
-    let at = gpui::point(preview.center().x, expanded.top() + px(1.5 * row));
+    let blank = gpui::point(preview.center().x, split.0.top() + px(1.5 * split.1));
     shell.read_with(cx, |shell, _| {
         let host = shell.panes[0].as_ref().unwrap();
         assert_eq!(
-            host.input.hit(at),
-            Some(1),
-            "former preview area belongs to the file track"
+            host.input.hit(blank),
+            None,
+            "the blank Child is outside the Active hit area"
         );
     });
+    let at = gpui::point(split.0.center().x, blank.y);
     cx.simulate_mouse_move(at, None, gpui::Modifiers::none());
     cx.simulate_mouse_down(at, gpui::MouseButton::Left, gpui::Modifiers::none());
     cx.simulate_mouse_up(at, gpui::MouseButton::Left, gpui::Modifiers::none());
     pump(cx);
     assert_eq!(read(&shell, cx, "cursor", &[]), "1");
-    assert_eq!(active(cx).0, expanded);
+    assert_eq!(active(cx).0, split.0);
     cx.simulate_keystrokes("down");
     pump(cx);
     shell.update_in(cx, host::settle);
@@ -208,7 +208,7 @@ fn columns_preview_toggle_lends_file_rows_the_child_hit_area_until_a_folder_land
     assert_eq!(read(&shell, cx, "columnNames", &["child"]), "x");
     cx.simulate_keystrokes("up");
     pump(cx);
-    assert_eq!(active(cx).0, expanded);
+    assert_eq!(active(cx).0, split.0);
     cx.simulate_keystrokes("alt-p");
     pump(cx);
     assert_eq!(active(cx), split);

@@ -260,7 +260,6 @@ pub static POINTER: &[PointerBinding] = &[
     PointerBinding::new("listing", "right", "any", "menu", "keys.label.a22b048d011a", "right", 0, 1),
     PointerBinding::new("listing", "middle", "dir", "openTab", "keys.label.17f30d3d5153", "middle", 0, 1),
     PointerBinding::new("listing", "middle", "file", "nothing", "keys.label.18bfdfc84ab4", "middle", 0, 1),
-    PointerBinding::new("column", "left", "dir", "open", "keys.label.c5f15f85156b", "left", 0, 1),
     PointerBinding::new("neighbour", "left", "dir", "reveal", "keys.label.0b225601d6bd", "left", 0, 1),
     PointerBinding::new("neighbour", "left", "file", "nothing", "keys.label.704fb7f8818b", "left", 0, 1),
     PointerBinding::new("neighbour", "left x2", "file", "open", "keys.label.cc5b682e634f", "left", 0, 2),

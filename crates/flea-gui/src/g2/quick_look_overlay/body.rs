@@ -4,11 +4,10 @@ use flea::i18n::I18n;
 use flea::ui_logic_preview_core::{
     compare::DiffRow,
     kinds::{self, State},
-    pixels::is_vector_name,
     rect::Shape,
     swap::js_round,
 };
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 /// A bar control left of Close, as the PDF strip lists them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -23,7 +22,7 @@ pub enum Body {
     Text { lines: Vec<String>, count: String },
     /// ql-image: the picture alone on the background, fit to the card.
     Image { path: PathBuf, w: f64, h: f64 },
-    /// ql-symlink: the target's picture under a bar naming the link and "→ target" in the metadata ink.
+    /// ql-symlink: the target's picture under a bar naming the link and the target in the metadata ink.
     Link {
         path: PathBuf,
         w: f64,
@@ -56,6 +55,15 @@ pub enum Body {
 }
 
 impl Body {
+    pub(super) fn picture_path(&self) -> Option<&std::path::Path> {
+        match self {
+            Self::Image { path, .. } | Self::Link { path, .. } | Self::Raw { path, .. } => {
+                Some(path)
+            }
+            _ => None,
+        }
+    }
+
     /// The can't-show card for a refused preview: a failed read keeps the kind's bar, its strip and the error mark.
     pub fn cannot_show(
         i18n: &I18n,
@@ -187,7 +195,10 @@ pub struct Fit {
 }
 
 fn scale(room_w: f64, room_h: f64, w: f64, h: f64, vector: bool) -> Option<(f64, f64)> {
-    if w.is_nan() || h.is_nan() || w <= 0. || h <= 0. {
+    if [room_w, room_h, w, h]
+        .iter()
+        .any(|v| !v.is_finite() || *v <= 0.)
+    {
         return None;
     }
     // A raster is never enlarged; a vector fills its room along the limiting axis (v0.3.12).
@@ -203,9 +214,16 @@ fn scale(room_w: f64, room_h: f64, w: f64, h: f64, vector: bool) -> Option<(f64,
 }
 
 /// The interim and RAW picture: the size rounds, then the offset; ql-image 800x600 lands 765x574 at 69,0.
-pub fn fit_rounded(room_w: f64, room_h: f64, w: f64, h: f64, vector: bool) -> Option<Fit> {
+pub(super) fn fit_rounded(
+    room_w: f64,
+    room_h: f64,
+    w: f64,
+    h: f64,
+    vector: bool,
+    minimum: f64,
+) -> Option<Fit> {
     let (fw, fh) = scale(room_w, room_h, w, h, vector)?;
-    let (w, h) = (js_round(fw), js_round(fh));
+    let (w, h) = (js_round(fw).max(minimum), js_round(fh).max(minimum));
     Some(Fit {
         x: js_round((room_w - w) / 2.),
         y: js_round((room_h - h) / 2.),
@@ -224,31 +242,20 @@ pub fn fit_own(room_w: f64, room_h: f64, w: f64, h: f64) -> Option<Fit> {
     })
 }
 
-/// The rounded fit for a picture file: a vector path fills its room, a raster path keeps its pixels.
-pub fn fit_rounded_path(room_w: f64, room_h: f64, w: f64, h: f64, path: &Path) -> Option<Fit> {
-    let vector = path
-        .file_name()
-        .and_then(|n| n.to_str())
-        .is_some_and(is_vector_name);
-    fit_rounded(room_w, room_h, w, h, vector)
-}
-
-/// The painted fit for a picture file: a vector path fills its room, a raster path keeps its pixels.
-pub fn fit_painted_path(room_w: f64, room_h: f64, w: f64, h: f64, path: &Path) -> Option<Fit> {
-    let vector = path
-        .file_name()
-        .and_then(|n| n.to_str())
-        .is_some_and(is_vector_name);
-    fit_painted(room_w, room_h, w, h, vector)
-}
-
 /// A painted aspect fit in whole pixels toward the origin. An 800x600 link fits a 902x544 pane at 725x544.
-pub fn fit_painted(room_w: f64, room_h: f64, w: f64, h: f64, vector: bool) -> Option<Fit> {
+pub(super) fn fit_painted(
+    room_w: f64,
+    room_h: f64,
+    w: f64,
+    h: f64,
+    vector: bool,
+    minimum: f64,
+) -> Option<Fit> {
     let (fw, fh) = scale(room_w, room_h, w, h, vector)?;
-    let (w, h) = (fw.floor(), fh.floor());
+    let (w, h) = (fw.floor().max(minimum), fh.floor().max(minimum));
     Some(Fit {
-        x: ((room_w - w) / 2.).floor(),
-        y: ((room_h - h) / 2.).floor(),
+        x: ((room_w - w).max(0.) / 2.).floor(),
+        y: ((room_h - h).max(0.) / 2.).floor(),
         w,
         h,
     })

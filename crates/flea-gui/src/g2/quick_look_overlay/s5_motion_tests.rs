@@ -35,7 +35,7 @@ fn s5_quick_look_picture_fade_waits_for_its_raster(cx: &mut TestAppContext) {
             cx,
         );
         // Hold the decode independently of the deterministic animation clock.
-        look.raster_in_flight = true;
+        look.manual_raster = true;
     });
     let draw = |cx: &mut gpui::VisualTestContext| {
         cx.update(|window, cx| {
@@ -145,7 +145,7 @@ fn shown(
         cx.add_window_view(|_, _| QuickLook::new(Arc::new(crate::test_catalogs::english())));
     look.update(cx, |look, cx| {
         look.open(picture("a.png"), false, cx);
-        look.raster_in_flight = true;
+        look.manual_raster = true;
     });
     draw(cx);
     let first = land(&look, cx);
@@ -173,6 +173,36 @@ fn b17_quick_look_move_between_pictures_swaps_without_a_fade(cx: &mut TestAppCon
             "the held picture still draws"
         );
     });
+    look.update(cx, |look, cx| look.reveal_cap(cx));
+    assert!(cx.debug_bounds("pv1-card-held").is_some());
+    assert!(cx.debug_bounds("pv1-card").is_none());
+    let (surface, picture_bounds) = look.read_with(cx, |look, _| {
+        let observed = look.observations.borrow();
+        (observed.surface, observed.picture)
+    });
+    assert!(surface.is_some() && picture_bounds.is_some());
+    look.read_with(cx, |look, _| {
+        assert_eq!(look.held_raster().unwrap().id, first)
+    });
+    look.update(cx, |look, cx| look.open(picture("c.png"), false, cx));
+    draw(cx);
+    steady(
+        &look,
+        cx,
+        1056,
+        "the first ready picture persists across skipped rows",
+    );
+    look.read_with(cx, |look, app| {
+        let observed = look.observations.borrow();
+        assert_eq!(
+            (observed.surface, observed.picture),
+            (surface, picture_bounds)
+        );
+        assert!(look.waiting(app));
+        assert_eq!(look.held_raster().unwrap().id, first);
+        assert!(!look.revealed);
+    });
+    assert!(cx.debug_bounds("pv1-waiting").is_some());
     let next = land(&look, cx);
     draw(cx);
     look.read_with(cx, |look, _| {
@@ -239,7 +269,7 @@ fn an_animated_picture_plays_on_its_own_clock_with_motion_off(cx: &mut TestAppCo
         cx.add_window_view(|_, _| QuickLook::new(Arc::new(crate::test_catalogs::english())));
     look.update(cx, |look, cx| {
         look.open(picture("loop.gif"), true, cx);
-        look.raster_in_flight = true;
+        look.manual_raster = true;
     });
     draw(cx);
     let held = |ms| {

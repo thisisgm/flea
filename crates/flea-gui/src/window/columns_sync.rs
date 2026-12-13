@@ -83,6 +83,7 @@ impl Shell {
             let was_visible = columns.area.visible;
             if !visible {
                 columns.scroll = Default::default();
+                columns.neighbour_tap = None;
                 columns.area.set_visible(false, &pane, ports, now);
                 columns.area.drawn.clear();
                 columns.timer = None;

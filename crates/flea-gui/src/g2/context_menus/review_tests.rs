@@ -278,7 +278,7 @@ fn r1_refresh_keeps_a_clicked_flyout_open_on_its_leaf(cx: &mut TestAppContext) {
             menu.wheel(x, mid, -120);
         }
         let y = menu.card.as_ref().unwrap().row_screen_top(copy_as) + 10.;
-        menu.hover(x, y, env, window);
+        menu.pointer_moved(x, y, env, window);
         menu.click(x, y, None, "a", env, window);
         assert_eq!(
             menu.flyout.as_ref().map(|f| (f.parent, f.card.cursor)),

@@ -54,8 +54,7 @@ pub(crate) use requested::requested;
 mod review_r2;
 
 pub(crate) struct Columns {
-    /// The neighbour file a first tap selected, which the same gesture's second tap opens wherever the tracks moved.
-    pub file_tap: Option<String>,
+    neighbour_tap: Option<gestures::NeighbourTap>,
     pub area: Area,
     pub preview_hosted: bool,
     pub painters: Painters,
@@ -67,7 +66,6 @@ pub(crate) struct Columns {
     paint_pending: std::cell::Cell<bool>,
     pub shown: [Option<(String, crate::columns::TrackState, u64)>; 5],
     pub timer: Option<(u64, Task<()>)>,
-    /// The switch into Columns is held on the List until every drawn column answers or CAP_MS passes.
     pub entering: bool,
     arm_entry: bool,
     pub counters: Counters,
@@ -80,7 +78,7 @@ pub(crate) struct Columns {
     held: std::rc::Rc<crate::list::pane::Held>,
 }
 
-/// Counts List holds, expired entries and frames that drew an unanswered track without a tile.
+/// Counts entry holds, fallbacks, and unanswered tracks drawn without a tile.
 #[derive(Debug, Default)]
 pub struct Counters {
     pub holds: usize,
@@ -118,7 +116,7 @@ impl Columns {
         );
         area.set_weights(super::selection_preview::host::tracks(&settings.data));
         Self {
-            file_tap: None,
+            neighbour_tap: None,
             area,
             preview_hosted: false,
             painters: Painters::default(),
@@ -194,8 +192,8 @@ fn with_pane<R>(
     read: impl FnOnce(PaneView<'_>) -> R,
 ) -> R {
     let folders = nav.folders.borrow();
-    // ColumnsArea.qml cursorRow: a cursor the filter hides has no row, so no third column follows it.
     let hidden = shown.is_some_and(|rows| !rows.contains(&pane.cursor));
+    let cursor_row = pane.held.row(pane.cursor).filter(|_| !hidden);
     let orders = |path: &str| folders.peek_order(path);
     read(PaneView {
         lens: Lens {
@@ -206,7 +204,8 @@ fn with_pane<R>(
             orders: &orders,
         },
         base: pane.path(),
-        cursor_row: pane.held.row(pane.cursor).filter(|_| !hidden),
+        cursor_row,
+        window_miss: !hidden && cursor_row.is_none() && pane.held.total > 0,
         cursor: pane.cursor,
         listing: pane.held.listing,
         in_flight: pane.busy(),
@@ -242,7 +241,6 @@ fn with_area<R>(
         columns.area.landing.tick(now);
         let file = pane.cursor_row.is_some_and(|row| !row.dir);
         let held = &columns.area.host.shown;
-        // A hold that ends unseen still shows the row as it stands: a file, or none once a filter matches nothing.
         let none = shown.as_deref().is_some_and(<[usize]>::is_empty) && held.has_row;
         if !settling && swap.idle() && ((file && (held.is_dir || !held.has_row)) || (!file && none))
         {
@@ -263,7 +261,6 @@ fn with_area<R>(
         };
         let done = change(columns, pane, &mut ports);
         columns.settle_entry(&pane, &mut ports, now);
-        // A draw can win the deadline race: publish its landing transition before the timer is discarded.
         if columns.area.landing.version != revision {
             columns.area.sync(&pane, &mut ports, now);
             columns.seen = None;

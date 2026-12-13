@@ -1,5 +1,7 @@
 //! The real asset path must retain its first pixels, then cover the physical rect after resizing.
 use super::*;
+
+mod session;
 use gpui::{div, img, prelude::*, px, Render, TestAppContext, VisualTestContext};
 use std::{path::Path, time::Duration};
 
@@ -333,15 +335,17 @@ fn preview_quality_recalls_a_sharp_picture_while_both_decode_permits_are_held() 
         path,
         size,
         version,
+        retention: Retention::Shared,
         current: Arc::new(AtomicBool::new(true)),
         seed: Arc::new(Mutex::new(None)),
+        after_render: None,
     };
     let result = futures_lite::future::block_on(futures_lite::future::poll_once(decode(
         request,
         (send, receive),
     )));
     let recalled = result.expect("cache hit waits for no permit").unwrap();
-    assert!(Arc::ptr_eq(&recalled, &sharp));
+    assert!(Arc::ptr_eq(&recalled.image, &sharp));
     drop(held);
 }
 
@@ -358,8 +362,10 @@ fn preview_quality_recalls_a_sharp_picture_kept_while_waiting_for_a_permit() {
         path: path.clone(),
         size,
         version,
+        retention: Retention::Shared,
         current: Arc::new(AtomicBool::new(true)),
         seed: Arc::new(Mutex::new(None)),
+        after_render: None,
     };
     let mut queued = std::pin::pin!(decode(request, (send.clone(), receive)));
     assert!(
@@ -375,6 +381,6 @@ fn preview_quality_recalls_a_sharp_picture_kept_while_waiting_for_a_permit() {
     send.try_send(()).unwrap();
 
     let recalled = futures_lite::future::block_on(queued).unwrap();
-    assert!(Arc::ptr_eq(&recalled, &sharp));
+    assert!(Arc::ptr_eq(&recalled.image, &sharp));
     assert_eq!(reuse::decodes(&path), 0);
 }

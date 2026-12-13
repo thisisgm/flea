@@ -140,7 +140,7 @@ fn retained_refresh_preserves_the_pending_preview_and_queues_cursor_keys_silentl
 }
 
 #[gpui::test]
-fn quick_look_repeat_moves_the_card_and_defers_the_listing_watch(cx: &mut TestAppContext) {
+fn quick_look_repeat_settles_the_card_and_defers_the_listing_watch(cx: &mut TestAppContext) {
     let (shell, cx) = open(cx, "/files");
     let photos = (0..10)
         .map(|row| {
@@ -166,10 +166,10 @@ fn quick_look_repeat_moves_the_card_and_defers_the_listing_watch(cx: &mut TestAp
         cx.executor().advance_clock(Duration::from_millis(60));
         key(cx, "down");
         draw(cx);
-        assert_eq!(
-            shell.read_with(cx, |shell, _| shell.quick_look.as_ref().unwrap().row),
-            Some(row)
-        );
+        shell.read_with(cx, |shell, _| {
+            assert_eq!(shell.panes[0].as_ref().unwrap().pane.cursor, row);
+            assert_eq!(shell.quick_look.as_ref().unwrap().row, Some(1));
+        });
         let asks = lines();
         assert!(
             !asks.iter().any(|line| line.contains(r#""c":"list""#)),
@@ -179,12 +179,23 @@ fn quick_look_repeat_moves_the_card_and_defers_the_listing_watch(cx: &mut TestAp
             assert!(
                 !asks
                     .iter()
-                    .any(|line| line.contains(r#""consumer":"columns""#)),
+                    .any(|line| line.contains(r#""consumer":"columns""#)
+                        || line.contains(r#""consumer":"quickLook""#)),
                 "{asks:?}"
             );
         }
     }
-    cx.executor().advance_clock(Duration::from_millis(599));
+    cx.executor().advance_clock(Duration::from_millis(70));
+    draw(cx);
+    assert_eq!(
+        shell.read_with(cx, |shell, _| shell.quick_look.as_ref().unwrap().row),
+        Some(9)
+    );
+    let requests = lines();
+    assert_eq!(field(ask(&requests, "meta"), "row"), 9);
+    assert!(!requests.iter().any(|line| line.contains(r#""c":"list""#)));
+
+    cx.executor().advance_clock(Duration::from_millis(529));
     draw(cx);
     assert!(!lines().iter().any(|line| line.contains(r#""c":"list""#)));
     cx.executor().advance_clock(Duration::from_millis(1));

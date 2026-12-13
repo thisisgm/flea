@@ -17,15 +17,18 @@ pub enum Mode {
     Heif,
     /// TIFF and ICO, through the image crate at the drawn size.
     Picture,
+    /// A speculative sharp decode that only accepts still pictures.
+    Prefetch,
 }
 
-const MODES: [Mode; 6] = [
+const MODES: [Mode; 7] = [
     Mode::First,
     Mode::Sharp,
     Mode::Vector,
     Mode::CompressedVector,
     Mode::Heif,
     Mode::Picture,
+    Mode::Prefetch,
 ];
 
 /// A request is the mode byte and the target's width and height as little-endian u32s.

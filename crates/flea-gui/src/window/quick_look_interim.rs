@@ -3,6 +3,9 @@ use super::*;
 use crate::window::selection_preview::{Kind, Mounted};
 use std::sync::Arc;
 
+// Allows thumbnail rounding while rejecting a crop with a different aspect.
+const ASPECT_TOLERANCE: f64 = 0.02;
+
 impl Shell {
     fn column_picture(
         &self,
@@ -37,7 +40,11 @@ impl Shell {
         if meta.w == 0 || meta.h == 0 || meta.raw.is_some() {
             return None;
         }
-        Some((meta.clone(), frame.image.clone()?))
+        let image = frame.image.clone()?;
+        let size = image.size(0);
+        let (w, h) = keys::upright(meta.w, meta.h, meta.orient);
+        let ratio = f64::from(size.width.0) * h / (f64::from(size.height.0) * w);
+        ((ratio - 1.).abs() <= ASPECT_TOLERANCE).then(|| (meta.clone(), image))
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -102,7 +109,12 @@ impl Shell {
         self.quick_look_header(token, early, cx);
         if let (Some((_, image)), Some(host)) = (interim, self.quick_look.as_ref()) {
             host.view.update(cx, |view, cx| {
-                view.picture_interim(flea::bytename::exact(path), image, cx);
+                view.picture_interim(
+                    flea::bytename::exact(path),
+                    image,
+                    window.scale_factor().into(),
+                    cx,
+                );
             });
         }
     }

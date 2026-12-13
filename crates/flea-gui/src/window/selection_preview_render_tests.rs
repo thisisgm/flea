@@ -111,7 +111,12 @@ fn render_in(cx: &mut TestAppContext, state: PreviewState) {
                 view.port.0.borrow_mut().loading_at = None;
                 view.pending = Some(pending(shell, 42));
                 if state != PreviewState::Active {
-                    assert!(view.refinement_mode == RefinementMode::Deferred);
+                    let expected = if state == PreviewState::Covered {
+                        RefinementMode::Covered
+                    } else {
+                        RefinementMode::Deferred
+                    };
+                    assert!(view.refinement_mode == expected);
                     view.render(window, cx);
                     let frame = view.pending.as_ref().unwrap();
                     assert!(frame.image.is_none());
@@ -122,6 +127,11 @@ fn render_in(cx: &mut TestAppContext, state: PreviewState) {
                 }
                 answer_thumbnail(view.pending.as_mut().unwrap());
                 view.render(window, cx);
+                if state == PreviewState::Covered {
+                    assert!(view.drawn.is_none(), "the covered preview does not poll");
+                    assert!(view.pending.as_ref().unwrap().quality.requested.is_none());
+                    return;
+                }
                 assert!(view.pending.is_none(), "poll lands the answered thumbnail");
                 let frame = view.drawn.as_ref().unwrap();
                 assert_eq!(frame.generation, 42);

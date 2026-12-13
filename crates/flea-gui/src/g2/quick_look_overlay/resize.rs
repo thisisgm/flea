@@ -72,24 +72,34 @@ fn taps(source: u32, target: u32) -> Axis {
     axis
 }
 
-/// Reduces `N`-channel rows to four-channel `target` rows, lane `c` written to byte `order[c]` of each pixel.
-/// One and three channel sources read as opaque grey or RGB; four channels pass through unchanged.
+/// Reduces `N`-channel rows to four-channel `target` rows, lane `c` written to byte `order[c]` of each pixel. One and three channel sources read as opaque grey or RGB; four channels pass through unchanged.
 pub(crate) fn reduce<const N: usize>(
     source: &[u8],
     size: (u32, u32),
     target: (u32, u32),
     order: [usize; 4],
 ) -> Vec<u8> {
-    // Each output row is summed exactly as one band sums it.
+    reduce_in::<N>(source, size, target, order, bands(size))
+}
+
+/// Filters straight RGBA in premultiplied space and restores straight color before quantizing.
+pub(super) fn reduce_alpha(
+    source: &[u8],
+    size: (u32, u32),
+    target: (u32, u32),
+    order: [usize; 4],
+) -> Vec<u8> {
+    reduce_with_alpha::<4, true>(source, size, target, order, bands(size), Kernel::detect())
+}
+
+fn bands(size: (u32, u32)) -> usize {
     let large = u64::from(size.0) * u64::from(size.1) >= BAND_SOURCE_PIXELS;
     let threads = std::thread::available_parallelism().map_or(1, |n| n.get());
-    reduce_in::<N>(
-        source,
-        size,
-        target,
-        order,
-        if large { threads.min(BANDS) } else { 1 },
-    )
+    if large {
+        threads.min(BANDS)
+    } else {
+        1
+    }
 }
 
 const BANDS: usize = 4;
@@ -109,6 +119,17 @@ pub(crate) fn reduce_in<const N: usize>(
 }
 
 fn reduce_with<const N: usize>(
+    source: &[u8],
+    size: (u32, u32),
+    target: (u32, u32),
+    order: [usize; 4],
+    bands: usize,
+    kernel: Kernel,
+) -> Vec<u8> {
+    reduce_with_alpha::<N, false>(source, size, target, order, bands, kernel)
+}
+
+fn reduce_with_alpha<const N: usize, const ALPHA: bool>(
     source: &[u8],
     (sw, sh): (u32, u32),
     (tw, th): (u32, u32),
@@ -137,7 +158,7 @@ fn reduce_with<const N: usize>(
     // A band thread panicking poisons nothing that is read again: the scope re-raises its panic.
     let run = move |index: usize| {
         if let Ok(mut chunk) = slots[index].lock() {
-            resize.band::<N>(index * per, &mut chunk);
+            resize.band::<N, ALPHA>(index * per, &mut chunk);
         }
     };
     std::thread::scope(|scope| {
@@ -167,7 +188,7 @@ struct Resize<'a> {
 }
 
 impl Resize<'_> {
-    fn band<const N: usize>(&self, top: usize, out: &mut [u8]) {
+    fn band<const N: usize, const ALPHA: bool>(&self, top: usize, out: &mut [u8]) {
         // RGB's last SIMD load may read a fourth lane, which is overwritten before storing.
         let mut sums = vec![0.; self.stride + usize::from(N == 3)];
         let columns = &self.columns;
@@ -179,13 +200,13 @@ impl Resize<'_> {
             let start = tap.first * self.stride;
             let source = &self.source[start..start + weights.len() * self.stride];
             self.kernel
-                .vertical(source, weights, &mut sums[..self.stride]);
+                .vertical::<ALPHA>(source, weights, &mut sums[..self.stride]);
 
             // Bounded taps keep the accumulated opaque alpha within 0.5 of 255.
             let alpha = (N != 4 && !(self.rows.bounded_weights && columns.bounded_weights))
                 .then(|| weights.iter().fold(0., |sum, w| sum + 255. * w));
             self.kernel
-                .horizontal::<N>(&sums, columns, line, self.order, alpha);
+                .horizontal::<N, ALPHA>(&sums, columns, line, self.order, alpha);
         }
     }
 }
