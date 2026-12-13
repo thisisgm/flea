@@ -1,8 +1,8 @@
-//! The code view (ui/CodeLines.qml, PreviewText.qml, CodeRefusal.qml): the lines of one file or text coloured by the
-//! backend, asked a screen and a margin at a time, painted as pre-shaped glyph runs with a muted number gutter.
+//! Requests viewport-sized code lines and paints cached glyph runs with a muted number gutter.
 pub mod bar;
 mod capture;
 pub mod paint;
+mod plain;
 mod scroll;
 mod search_match;
 mod selection;
@@ -63,7 +63,7 @@ pub struct Metrics {
 /// The kind's mark as an atlas key and its SVG, the row's own mark (Rust, HTML, a file).
 pub type Mark = (SharedString, &'static [u8]);
 /// The prepared lines, keyed by the text width and wrap they were prepared for.
-type PreparedLines = (Option<(usize, bool)>, Lru<usize, Rc<Prepared>>);
+type PreparedLines = (Option<plain::Layout>, Lru<usize, Rc<Prepared>>);
 
 pub struct CodeView {
     pub selection: crate::g2::doc_preview::selection::Selection,
@@ -92,7 +92,7 @@ pub struct CodeView {
     /// One advance of "0" at the body size, read once per face.
     pub(super) advance: Option<Pixels>,
     pub cache: RowCache,
-    /// Each held line laid out once for the cells and wrap it was prepared at.
+    /// Prepared lines and plain-text row windows for the current geometry.
     prepared: RefCell<PreparedLines>,
     catalog: Option<Arc<I18n>>,
     /// Frames painted and lines shaped, for the count tests and the native idle check.
@@ -262,6 +262,7 @@ impl CodeView {
 
     /// One `code` reply from the host; any other token is dropped.
     pub fn reply(&mut self, reply: Reply, cx: &mut Context<Self>) {
+        self.invalidate_plain_reply(&reply);
         if self.lines.answered(reply) {
             self.settle_end();
             if self.refusal().is_some() {
@@ -327,22 +328,6 @@ impl CodeView {
         self.prepared.get_mut().1.clear();
     }
 
-    /// A held line laid out at the view's cells, prepared once and then read from the cache; None for an unheld line.
-    pub fn prepared(&self, line: usize) -> Option<Rc<Prepared>> {
-        let advance = self.advance?;
-        let runs = self.lines.row(line + 1)?;
-        let key = (self.text_cells(advance), self.wrap);
-        let mut prepared = self.prepared.borrow_mut();
-        if prepared.0 != Some(key) {
-            prepared.1.clear();
-            prepared.0 = Some(key);
-        }
-        Some(prepared.1.get_or_make(line, || {
-            self.wraps.set(self.wraps.get() + 1);
-            Rc::new(shape::prepare(runs, key.0, key.1))
-        }))
-    }
-
     /// Bounds the prepared lines to the cache's reach around the view.
     pub(super) fn bound_prepared(&mut self, lines: usize) {
         self.prepared.get_mut().1.bound(lines);
@@ -354,7 +339,7 @@ impl CodeView {
             return 1;
         }
         self.prepared(line)
-            .map_or(1, |prepared| prepared.rows.len())
+            .map_or(1, |prepared| prepared.total_rows)
     }
 
     /// The rows held shaped, for the count tests.
@@ -366,7 +351,7 @@ impl CodeView {
     pub fn has_number(&self, line: usize) -> bool {
         self.cache
             .rows
-            .peek(&(line, 0))
+            .peek(&(line, 0, false))
             .is_some_and(|shaped| shaped.number.is_some())
     }
 

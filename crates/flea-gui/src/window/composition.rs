@@ -3,8 +3,6 @@ use super::startup::{Settings, View};
 use crate::list::Metrics;
 use gpui::{div, prelude::*, px, AnyElement, AnyView, Div, SharedString};
 
-pub(crate) const FALLBACK_BAR_HEIGHTS: (f32, f32) = (Metrics::BAR_HEIGHT, 27.);
-
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Rect {
     pub x: f32,
@@ -61,7 +59,7 @@ impl Geometry {
             settings,
             view,
             tabs,
-            FALLBACK_BAR_HEIGHTS,
+            Metrics::BAR_HEIGHT,
             crate::dual::ROOM_MIN,
         )
     }
@@ -76,18 +74,14 @@ impl Geometry {
         settings: &Settings,
         view: View,
         tabs: bool,
-        (chrome, header): (f32, f32),
+        bar: f32,
         min: f32,
     ) -> Self {
         let width = width.max(0.);
         let height = height.max(0.);
-        let top = chrome + if tabs { header } else { 0. };
-        let bottom = (height - chrome).max(top);
-        let places = settings
-            .data
-            .get("places")
-            .unwrap_or(&flea::jsondoc::Json::Null);
-        let mode = crate::rail::Mode::from_places(places);
+        let top = if tabs { 2. * bar } else { bar };
+        let bottom = (height - bar).max(top);
+        let mode = settings.rail_mode(width, view, min);
         let rail = if mode == crate::rail::Mode::Docked {
             settings.rail_width.clamp(0., width)
         } else {
@@ -108,8 +102,8 @@ impl Geometry {
             room
         };
         Self {
-            chrome: Rect::at(0., 0., width, chrome),
-            tabs: Rect::at(0., chrome, width, top - chrome),
+            chrome: Rect::at(0., 0., width, bar),
+            tabs: Rect::at(0., bar, width, top - bar),
             rail: Rect::at(
                 0.,
                 top,
@@ -130,8 +124,8 @@ impl Geometry {
                     bottom - top,
                 ),
             ],
-            status: Rect::at(0., (height - chrome).max(0.), width, chrome),
-            header,
+            status: Rect::at(0., (height - bar).max(0.), width, bar),
+            header: bar,
         }
     }
 

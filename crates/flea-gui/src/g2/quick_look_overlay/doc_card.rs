@@ -3,7 +3,7 @@ use super::{
     card::recipe,
     chrome,
     doc::{Doc, View},
-    look::{self, Look},
+    look::Look,
     Body, Outcome, QuickLook, Subject,
 };
 use crate::g2::media_preview::{self, ink::MediaInk};
@@ -78,6 +78,11 @@ impl QuickLook {
             self.close(cx);
             return Some(Command::Close);
         }
+        if let View::Media(media) = &doc.view {
+            if self.volume_action(media, action, cx) {
+                return Some(Command::Nothing);
+            }
+        }
         if matches!(action, "cursorDown" | "cursorUp") && doc.pages(cx).is_none() {
             return None;
         }
@@ -146,6 +151,7 @@ impl QuickLook {
                 .unwrap_or_default();
             // Preview.qml: audio's strip never hides; a video's shows while paused and on pointer contact.
             let paused = media.player.read(cx).state.playback != Playback::Playing;
+            self.sync_volume_control(media, cx);
             let weak = cx.entity().downgrade();
             let card = media_preview::surface::QuickLook {
                 player: &media.player,
@@ -179,12 +185,13 @@ impl QuickLook {
                 let ink = if failure.error { look.error } else { look.meta };
                 let button = super::button::open_with(self, look, window, cx);
                 recipe(
+                    self.scale,
                     failure.glyph,
                     ink,
                     &failure.sentence,
                     look.foreground,
                     Some(button),
-                    if is_archive { 0. } else { look::BAR },
+                    if is_archive { 0. } else { self.scale.bar },
                 )
             }
             // File content keeps its own layout in a mirrored window.

@@ -16,6 +16,23 @@ use std::{cell::RefCell, rc::Rc, time::Instant};
 mod address;
 mod button;
 
+const MODES: [(usize, View); 4] = [
+    (5, View::List),
+    (6, View::Columns),
+    (7, View::Grid),
+    (8, View::Dual),
+];
+
+pub(crate) fn action_label(catalog: &flea::i18n::I18n, action: &str) -> String {
+    let key = match action {
+        "back" => "historyBack",
+        "up" => "parent",
+        "copyAddress" => "copydirpath",
+        other => other,
+    };
+    catalog.tr(&format!("keys.action.{key}"))
+}
+
 /// The copy mark after the path is the last control, so every earlier index keeps its place.
 pub const COPY: usize = 10;
 
@@ -94,6 +111,10 @@ impl Control {
 
 /// Theme.hitMin: a chrome button's hit box is at least this wide.
 const HIT_MIN: f32 = 24.;
+const MIN_ADDRESS_CAPTIONS: f32 = 6.;
+const TOOLBAR_BUTTONS: f32 = 10.;
+const TOOLBAR_DIVIDER_WIDTH: f32 = 2.;
+const TOOLBAR_GAPS: f32 = 12.;
 
 /// ChromeBar.qml and ChromeButton.qml at a text size: the band, the mark, its slot and focus ring, gaps and padding.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -124,6 +145,22 @@ impl Sizes {
             gap: metrics.gap,
             pad: metrics.pad,
         }
+    }
+
+    /// Reserve readable address space even with the full Grid toolbar.
+    pub(super) fn toolbar(face: &Typeface, width: Pixels) -> Self {
+        let mut sizes = Self::at(face);
+        let address = MIN_ADDRESS_CAPTIONS * f32::from(face.caption);
+        let space =
+            f32::from(width) - TOOLBAR_BUTTONS * sizes.slot - TOOLBAR_DIVIDER_WIDTH - address;
+        let min = Metrics::for_typeface(face).edge;
+        sizes.gap = ((space - 2. * sizes.pad) / TOOLBAR_GAPS)
+            .floor()
+            .clamp(min, sizes.gap);
+        sizes.pad = ((space - TOOLBAR_GAPS * sizes.gap) / 2.)
+            .floor()
+            .clamp(min, sizes.pad);
+        sizes
     }
 
     /// Keep the mark's parity so centring never puts an odd-sized mark half a pixel high.
@@ -185,7 +222,9 @@ impl ChromeView {
 impl Render for ChromeView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = crate::window::glass::producers::chrome_theme(window, cx);
-        let palette = Palette::inherited(&window.text_style(), theme);
+        let mut palette = Palette::inherited(&window.text_style(), theme);
+        let chrome = theme.chrome();
+        palette.muted_frame = crate::palette::control_ink(chrome, palette.muted_frame);
         for control in &mut self.frame.borrow_mut().controls {
             if control.visible {
                 control.bounds = None;
@@ -197,7 +236,10 @@ impl Render for ChromeView {
         for (index, focus) in self.focus.iter().enumerate() {
             self.frame.borrow_mut().controls[index].focused = focus.is_focused(window);
         }
-        let sizes = Sizes::at(&Typeface::for_window(window, cx));
+        let sizes = Sizes::toolbar(
+            &Typeface::for_window(window, cx),
+            window.viewport_size().width,
+        );
         let ink = |enabled| resting_ink(enabled, true, &palette);
         let mut right = div()
             .h_full()
@@ -236,12 +278,7 @@ impl Render for ChromeView {
         let cover = self.frame.borrow().cover.clone();
         let hair = theme.rule(palette.foreground, crate::list::HAIRLINE);
         right = right.child(divider(hair, sizes.mark, cover.clone()));
-        for (index, mode) in [
-            (5, View::List),
-            (6, View::Columns),
-            (7, View::Grid),
-            (8, View::Dual),
-        ] {
+        for (index, mode) in MODES {
             right = right.child(self.button(
                 sizes,
                 index,
@@ -261,7 +298,7 @@ impl Render for ChromeView {
             .relative()
             .child(crate::window::glass::producers::backdrop(
                 crate::window::glass::producers::Producer::Chrome,
-                theme.chrome(),
+                chrome,
             ))
             .child(
                 div()

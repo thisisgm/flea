@@ -253,7 +253,11 @@ impl Shell {
                     }
                     return;
                 }
-                self.status_refused(&operation, &message, &named, cx);
+                if operation == "scan" {
+                    self.report_scan_error(side, &message, &named, cx);
+                } else {
+                    self.status_refused(&operation, &message, &named, cx);
+                }
             }
             BackendEvent::ReloadChanged(changed) => {
                 host.nav.reload_changed = Some(changed);

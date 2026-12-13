@@ -1,6 +1,9 @@
 //! Visible rail geometry, measured from prepared text before paint.
 use super::*;
 
+#[path = "spacing.rs"]
+mod spacing;
+
 #[cfg(test)]
 #[path = "visual_geometry_tests.rs"]
 mod visual_geometry_tests;
@@ -19,7 +22,8 @@ pub(super) fn layout(
     cache: &mut text::Cache,
 ) -> Laid {
     let (width, height) = dimensions;
-    let metrics = RailMetrics::for_typeface(typeface);
+    let mut metrics = RailMetrics::for_typeface(typeface);
+    spacing::fit_headings(&mut metrics, sections, height);
     let mut laid = Laid {
         painted: true,
         width,
@@ -27,7 +31,7 @@ pub(super) fn layout(
         row_gap: metrics.gap,
         ..Laid::default()
     };
-    let mut y = metrics.top - model.scroll;
+    let mut y = metrics.top;
     let mut index = 0usize;
     for (slide, section) in sections.iter().enumerate() {
         let first = slide == 0;
@@ -36,7 +40,11 @@ pub(super) fn layout(
                 y += metrics.panel_gap;
             }
         } else {
-            let group_gap = if first { 0. } else { metrics.panel_gap };
+            let group_gap = if first {
+                0.
+            } else {
+                spacing::group_gap(&metrics, section, height - y)
+            };
             let tracking = if section.caseless {
                 0.
             } else {
@@ -62,11 +70,11 @@ pub(super) fn layout(
                 (lead, lead + text_height + metrics.gap)
             };
             let text_width = run.width;
-            let rect = Rect::new(metrics.pad, y, text_width, height);
+            let rect = Rect::new(metrics.pad, y - model.scroll, text_width, height);
             let add = section.has_add.then(|| {
                 Rect::new(
                     width - metrics.pad - metrics.slot,
-                    y + top_padding + (text_height - metrics.slot) / 2.,
+                    rect.y + top_padding + (text_height - metrics.slot) / 2.,
                     metrics.slot,
                     metrics.slot,
                 )
@@ -83,7 +91,7 @@ pub(super) fn layout(
             y += rect.height;
         }
         for row in &section.rows {
-            let top = y;
+            let top = y - model.scroll;
             if Some(index) == model.cursor {
                 laid.cursor_y = Some(top);
             }
@@ -165,7 +173,8 @@ pub(super) fn layout(
                 label_rect,
                 detail_rect,
                 indicator_rect,
-                indicator_visible: dot,
+                // The lock already identifies an unmounted encrypted volume.
+                indicator_visible: dot && row.glyph != "lock",
                 eject: dot && row.releasable,
                 label_width,
                 label_needs: needs,
@@ -185,7 +194,7 @@ pub(super) fn layout(
             y += metrics.row;
         }
     }
-    laid.content_height = y + model.scroll + metrics.top;
+    laid.content_height = y + metrics.top;
     laid
 }
 
@@ -214,7 +223,8 @@ impl RailElement {
             if top < 0. {
                 model.scroll = (model.scroll + top).max(0.);
             } else if top + metrics.row > laid.height {
-                model.scroll += top + metrics.row - laid.height;
+                let inset = metrics.top.min((laid.height - metrics.row).max(0.));
+                model.scroll += top + metrics.row + inset - laid.height;
             }
         }
         model.reveal_cursor = false;

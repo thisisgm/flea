@@ -311,3 +311,44 @@ fn review_u07_hover_clears_when_chrome_stops_taking_input(cx: &mut TestAppContex
         "inputLive=false must retire an existing hover without another pointer move"
     );
 }
+
+#[gpui::test]
+fn toolbar_reduced_motion_paints_distinct_hover_and_press_inside_the_slot(cx: &mut TestAppContext) {
+    cx.update(|cx| cx.set_reduce_motion(true));
+    let (chrome, cx) = open(cx);
+    let slot = control(&chrome, cx).bounds.unwrap();
+    let at = slot.center();
+    let fills = |cx: &mut VisualTestContext| {
+        cx.run_until_parked();
+        cx.update(|window, cx| {
+            window.draw(cx).clear(cx);
+            let bounds = slot.scale(window.scale_factor());
+            window
+                .painted_quads()
+                .iter()
+                .filter_map(|quad| {
+                    let ink = quad.background.as_solid()?;
+                    // At some sizes the ring occupies the full slot width.
+                    (quad.bounds.left() >= bounds.left()
+                        && quad.bounds.right() <= bounds.right()
+                        && quad.bounds.top() >= bounds.top()
+                        && quad.bounds.bottom() <= bounds.bottom()
+                        && (ink.a == crate::list::HOVER || ink.a == crate::list::GREY_CURSOR))
+                        .then_some(ink.a)
+                })
+                .collect::<Vec<_>>()
+        })
+    };
+    assert!(fills(cx).is_empty());
+    cx.simulate_mouse_move(at, None, Modifiers::none());
+    assert_eq!(fills(cx), [crate::list::HOVER]);
+    down(cx, at);
+    assert_eq!(fills(cx), [crate::list::GREY_CURSOR]);
+    cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
+    assert_eq!(fills(cx), [crate::list::HOVER]);
+    chrome.update(cx, |view, cx| {
+        view.inputs.live = false;
+        cx.notify();
+    });
+    assert!(fills(cx).is_empty());
+}

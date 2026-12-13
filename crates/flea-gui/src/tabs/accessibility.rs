@@ -1,5 +1,5 @@
 //! TabBar.qml's accessible strip: each painted tab is a named tab and New tab a button, both pressable.
-use super::{atomic::Press, bar::Frame, bar::HEIGHT, bar::HIT_MIN, bar::PAD_X};
+use super::{atomic::Press, bar::Frame, bar::HIT_MIN, bar::PAD_X};
 use crate::state::Shell;
 use gpui::{
     accesskit::{Action, Node, NodeId, Rect},
@@ -49,7 +49,7 @@ impl Frame {
                 bounds.left() + px(PAD_X + slot as f32 * self.tab_width),
                 bounds.top(),
             ),
-            size(px(width), px(HEIGHT)),
+            size(px(width), bounds.size.height),
         ))
     }
 }

@@ -1,7 +1,7 @@
 use super::{Rows, COPIED, CUT, DROP, HEIGHT, HOVERED, LIFTED, MARKED, PLAIN, WIDTH};
 use crate::{
     g2::file_clipboard::marks::{GridMarks, ViewMarks},
-    list::{bench::real_cx, hover_wash::HoverWash, HOVER, TRACK},
+    list::{bench::real_cx, hover_wash::HoverWash, HOVER},
     palette::{color, Theme},
     row::{language_capture::Painted, marks::ClipMark},
     window::{
@@ -65,7 +65,6 @@ fn wash(parts: &ThemeColors, view: View, index: usize, grey: bool) -> Color {
     match index {
         0 if grey => cursor,
         0 | DROP => accent,
-        MARKED if view == View::Grid && grey => parts.foreground.alpha(f64::from(TRACK)),
         MARKED => marked,
         HOVERED => parts.foreground.alpha(f64::from(HOVER)),
         LIFTED if view == View::Columns => parts.foreground.alpha(f64::from(HOVER)),
@@ -76,9 +75,9 @@ fn wash(parts: &ThemeColors, view: View, index: usize, grey: bool) -> Color {
 
 fn opaque_icon(theme: Theme, view: View, index: usize) -> Hsla {
     match (view, index) {
-        (View::List, 0 | MARKED | DROP | HOVERED)
-        | (View::Columns, 0 | DROP)
-        | (View::Grid, 0 | MARKED) => theme.foreground,
+        (View::List, 0 | DROP | HOVERED) | (View::Columns, 0 | DROP) | (View::Grid, 0) => {
+            theme.foreground
+        }
         (View::List, _) => theme.metadata_frame,
         _ => theme.muted_frame,
     }
@@ -96,6 +95,8 @@ fn grounds(parts: &ThemeColors, glass: Inputs, wash: Color) -> impl Iterator<Ite
             })
         })
 }
+
+const ROLE_CONTRAST_TARGET: f64 = 3.15;
 
 fn contrast(ink: Hsla, ground: Color) -> f64 {
     ratio(color(ink).quantized().over(ground).quantized(), ground)
@@ -122,6 +123,7 @@ fn glass_p2_row_icons_and_chevrons() {
     let mut failures = Vec::new();
     let mut minimum = f64::INFINITY;
     let mut clipboard_minimum = f64::INFINITY;
+    let mut full_dim_checks = 0;
     let views = [View::List, View::Columns, View::Grid];
     for (view, (index, mark)) in views
         .into_iter()
@@ -138,17 +140,32 @@ fn glass_p2_row_icons_and_chevrons() {
                 ..Theme::from_text(text)
             };
             cx.update(|cx| cx.set_global(theme));
-            for (appearance, grey) in [(Opaque, false), (Transparent, false), (Transparent, true)] {
+            for (appearance, grey) in [
+                (Opaque, false),
+                (Opaque, true),
+                (Transparent, false),
+                (Transparent, true),
+            ] {
                 handle
                     .update(&mut cx, |root, _, _| root.grey = grey)
                     .expect("row paint window");
-                let marks = cx
+                let (marks, selection, plane) = cx
                     .update_window(handle.into(), |_, window, cx| {
                         glass::mount(window, appearance, cx);
                         MARKS.replace(Some(Marks::default()));
                         window.refresh();
                         window.draw(cx).clear(cx);
-                        MARKS.take().expect("row mark capture was armed")
+                        use glass::producers::{self, Producer};
+                        let plane =
+                            producers::color(Producer::Listing, theme.background, window, cx);
+                        let selection =
+                            crate::palette::Selection::new(theme.foreground, theme.accent)
+                                .for_window(theme.background, window, cx);
+                        (
+                            MARKS.take().expect("row mark capture was armed"),
+                            selection,
+                            plane,
+                        )
                     })
                     .expect("row paint window");
                 let icons = handle
@@ -196,9 +213,12 @@ fn glass_p2_row_icons_and_chevrons() {
                     [(index, mark.svg().0.to_string(), expected_ink)],
                     "{context} clipboard mark ink"
                 );
-                let opacity = if mark == ClipMark::Cut { 0.55 } else { 1. };
-                let expected_icon = icons[&PLAIN].opacity(opacity);
-                assert_eq!(icons[&index], expected_icon, "{context} file icon");
+                if mark == ClipMark::Copy {
+                    assert_eq!(icons[&index], icons[&PLAIN], "{context} file icon");
+                } else {
+                    let alpha = icons[&index].a;
+                    assert!(alpha >= crate::list::CUT_DIM, "{context} cut alpha {alpha}");
+                }
                 if appearance == Transparent {
                     for ground in grounds(&parts, theme.glass, wash(&parts, view, index, grey)) {
                         let ink = contrast(marks.clipboard[0].2, ground);
@@ -213,18 +233,50 @@ fn glass_p2_row_icons_and_chevrons() {
 
                 for (kind, painted) in [("icon", icons), ("chevron", marks.chevrons)] {
                     for (index, ink) in painted {
-                        if index == CUT && mark == ClipMark::Cut {
-                            continue;
-                        }
-                        if appearance == Opaque {
-                            assert_eq!(
-                                ink,
-                                opaque_icon(theme, view, index),
-                                "{name} {view:?} {kind} row {index}"
-                            );
+                        if index == MARKED {
+                            assert_eq!(ink, selection.icon, "{context} selected {kind}");
+                            for backdrop in crate::palette::BACKDROP_LIMITS {
+                                let ground = color(selection.fill)
+                                    .over(color(plane).over(backdrop).quantized())
+                                    .quantized();
+                                let measured = contrast(ink, ground);
+                                assert!(
+                                    measured >= FRAME_CONTRAST,
+                                    "{context} selected {kind}: {measured}"
+                                );
+                                minimum = minimum.min(measured);
+                            }
                             continue;
                         }
                         let row_wash = wash(&parts, view, index, grey);
+                        if appearance == Opaque {
+                            let ground = row_wash.over(color(plane)).quantized();
+                            let measured = contrast(ink, ground);
+                            assert!(
+                                measured >= FRAME_CONTRAST,
+                                "{context} {kind} row {index}: {measured}"
+                            );
+                            minimum = minimum.min(measured);
+                            let role = if kind == "chevron" {
+                                theme.foreground
+                            } else {
+                                opaque_icon(theme, view, index)
+                            };
+                            let cut = index == CUT && mark == ClipMark::Cut;
+                            if cut {
+                                let dimmed = Hsla {
+                                    a: crate::list::CUT_DIM,
+                                    ..ink
+                                };
+                                if contrast(dimmed, ground) >= ROLE_CONTRAST_TARGET {
+                                    assert_eq!(ink.a, dimmed.a, "{context} cut alpha");
+                                    full_dim_checks += 1;
+                                }
+                            } else if contrast(role, ground) >= ROLE_CONTRAST_TARGET {
+                                assert_eq!(ink, role, "{context} {kind} row {index}");
+                            }
+                            continue;
+                        }
                         let contrast = worst(&parts, theme.glass, row_wash, ink);
                         minimum = minimum.min(contrast);
                         let primary_contrast = worst(&parts, theme.glass, row_wash, glass_inks[0]);
@@ -243,5 +295,9 @@ fn glass_p2_row_icons_and_chevrons() {
     }
     println!("GLASS_P2 lowest row icon and chevron contrast: {minimum:.6}:1");
     println!("GLASS_P2 lowest clipboard mark contrast: {clipboard_minimum:.6}:1");
+    assert!(
+        full_dim_checks > 0,
+        "the stock fixtures exercise minimum cut opacity"
+    );
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }

@@ -9,7 +9,6 @@ pub(crate) fn list_candidate(
     listing: usize,
     right: Pixels,
     identity: usize,
-    other_pane: bool,
 ) -> Option<Candidate> {
     let drawn = &state.drawn;
     if drawn.listing != listing || !drawn.mask.contains(&at) {
@@ -49,17 +48,13 @@ pub(crate) fn list_candidate(
     }
     let palette = drawn.palette?;
     let marks = shown.state;
-    let wash = if marks.cursor {
+    let wash = if marks.selected {
+        Some(palette.selection.fill)
+    } else if marks.cursor {
         Some(if state.drawn_focused {
             palette.accent.opacity(CURSOR_WASH)
         } else {
             palette.foreground.opacity(GREY_CURSOR)
-        })
-    } else if marks.selected {
-        Some(if other_pane && !state.drawn_focused {
-            palette.foreground.opacity(GREY_CURSOR)
-        } else {
-            palette.marked
         })
     } else if marks.hover_lit {
         Some(palette.foreground.opacity(HOVER))
@@ -82,7 +77,11 @@ pub(crate) fn list_candidate(
         height: super::line_height(&state.typeface, metrics.row),
         pad: px(metrics.pad / 2.),
         ground: wash.map_or(palette.background, |wash| palette.background.blend(wash)),
-        ink: palette.name(prepared.ink, marks.lifted()),
+        ink: if marks.selected {
+            palette.selection.ink
+        } else {
+            palette.name(prepared.ink, marks.lifted())
+        },
         framed: !marks.cursor && !marks.selected && !marks.hover_lit,
         hair: palette.foreground.opacity(crate::list::HAIRLINE),
     })

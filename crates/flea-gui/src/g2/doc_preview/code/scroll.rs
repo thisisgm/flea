@@ -5,6 +5,18 @@ use gpui::{px, Bounds, Context, Pixels, Point, ScrollWheelEvent};
 use std::time::Duration;
 
 impl CodeView {
+    /// F and B: one page by whole rows, snapping a partial row under the top padding.
+    pub fn page(&mut self, direction: i64, fallback: f32, cx: &mut Context<Self>) {
+        let viewport = if self.frame.1 > 0. {
+            self.frame.1
+        } else {
+            fallback
+        };
+        let step = flea::ui_logic_doc_preview::code_view::page_step(viewport, self.metrics.row);
+        let partial = self.offset % self.metrics.row.max(1.);
+        self.scroll_by(direction as f32 * step - partial, cx);
+    }
+
     pub(crate) fn observed_scroll_y(&self) -> f64 {
         self.scroll.y
     }
@@ -127,6 +139,18 @@ impl CodeView {
             self.reveal_scroll(cx);
         }
         self.flush(cx);
+    }
+
+    pub(super) fn clamp_reflow(&mut self) {
+        if self.top == 0 && self.offset == 0. {
+            return;
+        }
+        self.clamp_end();
+        let row = self.metrics.row.max(1.);
+        let height = self.rows_of(self.top) as f32 * row;
+        if self.offset >= height {
+            self.offset = height - row;
+        }
     }
 
     // The view never scrolls past the point where the file's last line meets the bottom edge.

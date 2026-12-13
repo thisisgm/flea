@@ -101,7 +101,7 @@ impl Shell {
                 );
                 let frame = (
                     rect.w as f32,
-                    rect.h as f32 - crate::g2::quick_look_overlay::look::BAR,
+                    rect.h as f32 - crate::list::Metrics::for_typeface(&key.face).chrome,
                 );
                 let view = cx.new(|cx| {
                     look.markdown(&path, None, &shell.locale.catalog, Some(frame), window, cx)

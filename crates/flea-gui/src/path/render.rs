@@ -100,7 +100,7 @@ impl Render for PathView {
     }
 }
 
-/// A dual pane's own strip, for the pane's 27 px band; empty and unbuilt while the view is single.
+/// A dual pane's own path strip, as tall as the header; empty and unbuilt while the view is single.
 pub fn pane_strip(view: &Entity<PathView>, side: usize, cx: &mut gpui::App) -> AnyElement {
     if !view.read(cx).inputs.dual {
         return div().into_any_element();

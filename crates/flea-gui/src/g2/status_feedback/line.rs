@@ -71,6 +71,7 @@ pub struct MessageLine {
     messages: Messages,
     catalog: Arc<I18n>,
     state_message: String,
+    scan_errors: [Option<u64>; 2],
     waiting: bool,
     retry: String,
     drawn: Drawn,
@@ -97,6 +98,7 @@ impl MessageLine {
             messages: Messages::new(preset),
             catalog,
             state_message: String::new(),
+            scan_errors: [None; 2],
             waiting: false,
             retry: String::new(),
             drawn: Drawn::default(),
@@ -147,12 +149,20 @@ impl MessageLine {
 
     /// The pane's own state sentence, under which the dismiss key is no news.
     pub fn set_state_message(&mut self, text: &str, cx: &mut Context<Self>) {
-        self.set_pane_state(text, false, cx);
+        self.set_pane_state(text, false, [None; 2], cx);
     }
 
     /// Waiting is a persistent pane state, outside the timed operation error queue.
-    pub fn set_pane_state(&mut self, text: &str, waiting: bool, cx: &mut Context<Self>) {
-        if self.state_message != text || self.waiting != waiting {
+    pub fn set_pane_state(
+        &mut self,
+        text: &str,
+        waiting: bool,
+        scan_errors: [Option<u64>; 2],
+        cx: &mut Context<Self>,
+    ) {
+        if self.state_message != text || self.waiting != waiting || self.scan_errors != scan_errors
+        {
+            self.scan_errors = scan_errors;
             self.state_message = text.into();
             self.waiting = waiting;
             self.refresh(cx);
@@ -182,6 +192,10 @@ impl MessageLine {
 
     fn refresh(&mut self, cx: &mut Context<Self>) {
         let mut drawn = Drawn::from(self.messages.line(&self.catalog, &self.state_message));
+        let head = self.messages.errors().first().map(|entry| entry.serial);
+        if drawn.error && head.is_some() && self.scan_errors.contains(&head) {
+            drawn = Drawn::default();
+        }
         if self.waiting && !drawn.error {
             drawn = Drawn {
                 primary: self.state_message.clone().into(),
@@ -324,7 +338,6 @@ impl Render for MessageLine {
                             .id("fb1-undo")
                             .debug_selector(|| "fb1-undo".into())
                             .flex_none()
-                            .cursor_pointer()
                             .text_color(ink.muted)
                             .hover(move |style| style.text_color(ink.foreground))
                             // A press and its release on the target, as the oracle's ReleaseWithinBounds tap; a drag ending here does nothing.

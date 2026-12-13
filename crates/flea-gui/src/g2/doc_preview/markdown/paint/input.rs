@@ -1,14 +1,54 @@
 //! The frame's input: the wheel and keys scroll the document, or a wide table under the wheel, and a click opens an allowed link.
 use super::super::{MarkdownView, View};
-use super::{inside, Hit, Pointer};
+use super::{Hit, Pointer};
 use flea::ui_logic_doc_preview::markdown::{
     markdown_keys::{across, sideways},
     markdown_layout::Metrics,
     markdown_resolve::is_external_link,
 };
-use gpui::{px, Context, MouseUpEvent, Pixels, ScrollWheelEvent, TouchPhase};
+use gpui::{
+    point, px, size, Bounds, Context, Hitbox, HitboxBehavior, MouseUpEvent, Pixels,
+    ScrollWheelEvent, TouchPhase, Window,
+};
+
+fn inside(rect: (f32, f32, f32, f32), (x, y): (f32, f32)) -> bool {
+    x >= rect.0 && y >= rect.1 && x < rect.0 + rect.2 && y < rect.1 + rect.3
+}
+
+fn visible_link(hit: &Hit) -> Option<(Bounds<Pixels>, &str)> {
+    let Hit::Link { rect, clip, url } = hit else {
+        return None;
+    };
+    let (x, y, w, h) = *rect;
+    let visible = Bounds::new(point(px(x), px(y)), size(px(w), px(h))).intersect(clip);
+    (visible.size.width > px(0.) && visible.size.height > px(0.) && is_external_link(url))
+        .then_some((visible, url))
+}
+
+fn link_at(hit: &Hit, (x, y): (f32, f32)) -> Option<&str> {
+    let (visible, url) = visible_link(hit)?;
+    (px(x) >= visible.left()
+        && px(x) < visible.right()
+        && px(y) >= visible.top()
+        && px(y) < visible.bottom())
+    .then_some(url)
+}
 
 impl MarkdownView {
+    pub(super) fn link_hitboxes(&self, bounds: Bounds<Pixels>, window: &mut Window) -> Vec<Hitbox> {
+        if self.selection.dragging() {
+            return Vec::new();
+        }
+        self.hits
+            .iter()
+            .filter_map(visible_link)
+            .map(|(link, _)| {
+                let zone = Bounds::new(bounds.origin + link.origin, link.size);
+                window.insert_hitbox(zone, HitboxBehavior::Normal)
+            })
+            .collect()
+    }
+
     fn local(&self, at: gpui::Point<Pixels>) -> (f32, f32) {
         (
             f32::from(at.x) - self.bounds.0,
@@ -83,17 +123,11 @@ impl MarkdownView {
     /// Opens the link under a point of the frame in the default application, true when one opened.
     /// Only a link that names an allowed scheme opens.
     pub fn open_link_at(&mut self, at: (f32, f32), cx: &mut Context<Self>) -> bool {
-        let url = self.hits.iter().find_map(|hit| match hit {
-            Hit::Link { rect, url } if inside(*rect, at) => Some(url.clone()),
-            _ => None,
-        });
-        match url.filter(|url| is_external_link(url)) {
-            Some(url) => {
-                cx.open_url(&url);
-                true
-            }
-            None => false,
-        }
+        let Some(url) = self.hits.iter().find_map(|hit| link_at(hit, at)) else {
+            return false;
+        };
+        cx.open_url(url);
+        true
     }
 
     /// The last frame's links: each one's rect in the frame and its address.
@@ -101,7 +135,7 @@ impl MarkdownView {
         self.hits
             .iter()
             .filter_map(|hit| match hit {
-                Hit::Link { rect, url } => Some((*rect, url.clone())),
+                Hit::Link { rect, url, .. } => Some((*rect, url.clone())),
                 Hit::Table { .. } => None,
             })
             .collect()
@@ -168,5 +202,27 @@ impl MarkdownView {
         } else {
             self.scroll_to(self.scroll + pixels, cx);
         }
+    }
+}
+
+#[test]
+fn markdown_hand_covers_only_visible_external_links() {
+    let clip = Bounds::new(point(px(8.), px(4.)), size(px(20.), px(12.)));
+    let link = |x, url: &str| Hit::Link {
+        rect: (x, 0., 40., 20.),
+        clip,
+        url: url.to_owned(),
+    };
+    for url in ["https://example.org", "mailto:reader@example.org"] {
+        let hit = link(0., url);
+        assert_eq!(visible_link(&hit), Some((clip, url)));
+        assert_eq!(link_at(&hit, (8., 4.)), Some(url));
+        for at in [(7., 5.), (9., 3.), (28., 5.), (9., 16.)] {
+            assert_eq!(link_at(&hit, at), None);
+        }
+        assert_eq!(visible_link(&link(28., url)), None);
+    }
+    for url in ["notes.md", "#section", "file:///tmp/notes.md"] {
+        assert_eq!(visible_link(&link(0., url)), None);
     }
 }

@@ -209,16 +209,12 @@ impl Render for ListingView {
             .when(self.view_mode() == "list", |view| {
                 view.child(
                     div()
+                        .flex_none()
                         .debug_selector(|| "pk2-header".into())
                         .child(HeaderElement::new(self.state.clone())),
                 )
             })
-            .children(self.strip.clone().map(|strip| {
-                div()
-                    .flex_none()
-                    .h(gpui::px(crate::g2::listing_filter::strip::HEIGHT))
-                    .child(strip)
-            }))
+            .children(self.strip.clone())
             .child(
                 div()
                     .relative()

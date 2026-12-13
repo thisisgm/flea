@@ -144,10 +144,14 @@ impl Writable {
 
     /// A folder no kept listed line names reads writable, Backend.qml's default.
     pub(crate) fn of(&self, folder: &str) -> bool {
+        self.known(folder).unwrap_or(true)
+    }
+
+    fn known(&self, folder: &str) -> Option<bool> {
         self.0
             .iter()
             .find(|(path, _)| path == folder)
-            .is_none_or(|(_, writable)| *writable)
+            .map(|(_, writable)| *writable)
     }
 }
 
@@ -174,13 +178,6 @@ impl Backend {
         self.thumbs.load(std::sync::atomic::Ordering::Relaxed)
     }
 
-    /// Backend.qml dirWritable for this folder; a folder no listed line has named yet reads writable.
-    pub fn dir_writable(&self, path: &str) -> bool {
-        self.folders
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .of(path)
-    }
     pub(crate) fn formats_requests(&self) -> usize {
         self.formats_requests.load(Ordering::Relaxed)
     }

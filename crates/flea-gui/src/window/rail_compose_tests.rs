@@ -222,3 +222,31 @@ mod rail_language;
 
 #[path = "rail_language_every_tests.rs"]
 mod rail_language_every;
+
+#[gpui::test]
+fn a_constrained_rail_temporarily_overlays_without_changing_preferences(cx: &mut TestAppContext) {
+    for view in ["list", "dual"] {
+        let (shell, cx) = open(false, view, cx);
+        let saved = shell.read_with(cx, |shell, _| shell.launch.settings.data.clone());
+        for (width, mode) in [
+            (1100., Mode::Docked),
+            (350., Mode::Overlay),
+            (1100., Mode::Docked),
+        ] {
+            cx.simulate_resize(gpui::size(gpui::px(width), gpui::px(700.)));
+            frame(cx);
+            cx.update(|window, cx| {
+                let shell = shell.read(cx);
+                let layout = shell.geometry(window);
+                assert_eq!(layout.rail_overlay, mode == Mode::Overlay);
+                assert_eq!(shell.rail.as_ref().unwrap().host.read(cx).rail.mode(), mode);
+                assert_eq!(
+                    layout.panes[0].x,
+                    if mode == Mode::Docked { 192. } else { 0. }
+                );
+                assert!(layout.panes[0].width >= (width - layout.panes[0].x - 1.) / 2.);
+                assert_eq!(shell.launch.settings.data, saved);
+            });
+        }
+    }
+}

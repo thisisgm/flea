@@ -70,10 +70,12 @@ pub(in crate::g2::context_menus) fn ink(window: &Window, cx: &App) -> MenuInk {
     let theme = cx.try_global::<Theme>().copied().unwrap_or_default();
     // A failed provider and a destructive row read in the theme's error role.
     MenuInk {
-        surface: theme.surface,
         error: theme.error,
         tags: theme.tag_menu_inks,
-        ..MenuInk::from_palette(&Palette::inherited(&window.text_style(), theme))
+        ..MenuInk::on_surface(
+            &Palette::inherited(&window.text_style(), theme),
+            theme.surface,
+        )
     }
 }
 
@@ -90,7 +92,7 @@ fn paint(
     let (card, lit) = match part {
         Part::Card => (
             menu.revealed_card().map(|(card, _)| card),
-            menu.flyout.as_ref().and_then(|flyout| flyout.parent),
+            menu.keyboard_flyout().and_then(|flyout| flyout.parent),
         ),
         Part::Flyout => (menu.flyout.as_ref().map(|flyout| &flyout.card), None),
         Part::Retired => (menu.faded.as_ref().map(|faded| &faded.flyout.card), None),

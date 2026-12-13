@@ -1,5 +1,7 @@
 //! Confirmation, transfers and Jobs: one host, one dialog shell, the cards and the Jobs strip.
+mod activity;
 mod cards;
+mod confirmation;
 mod copy_to;
 mod dialog;
 mod feedback;

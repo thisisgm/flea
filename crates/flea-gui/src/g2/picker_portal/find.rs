@@ -37,7 +37,9 @@ impl gpui::Render for QueryView {
             self.strip.borrow_mut().typeface = Typeface::for_window(window, cx);
         }
         gpui::div()
-            .size_full()
+            .flex_none()
+            .w_full()
+            .h(gpui::px(self.strip.borrow().height()))
             .children(self.picker.upgrade().map(|picker| {
                 super::text::Input::new(picker, self.strip.borrow().typeface.clone())
                     .strip(self.strip.clone())

@@ -261,6 +261,9 @@ impl Shell {
         }
         self.user_keys.said = lines;
         self.sync_settings_user_keys(cx);
+        if self.surfaces[self.focus_side].hero.is_some() {
+            cx.notify();
+        }
     }
 
     pub(crate) fn sync_settings_user_keys(&mut self, cx: &mut Context<Self>) {

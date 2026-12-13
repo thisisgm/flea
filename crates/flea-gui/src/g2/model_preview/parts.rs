@@ -15,8 +15,8 @@ pub const WORD_GAP: f32 = 14.;
 pub const LABEL_COLUMN: f32 = 101.;
 pub const FACT_ROW: f32 = 21.;
 pub const GROUP_GAP: f32 = 9.;
-/// Board strip: 27 px tall, 9 px padding and gap, a 2 px track and a 6 px square handle.
-pub const STRIP: f32 = 27.;
+/// The layer strip shares the bar height and includes its top divider.
+pub const STRIP: f32 = crate::list::Metrics::BAR_HEIGHT;
 pub const STRIP_PAD: f32 = 9.;
 pub const TRACK: f32 = 2.;
 pub const HANDLE: f32 = 6.;

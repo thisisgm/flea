@@ -6,7 +6,7 @@ use crate::{
 };
 
 pub(super) fn visible(host: &PaneHost, columns: bool) -> Vec<usize> {
-    let class = host.sizes.class.as_deref();
+    let class = host.sizes.class();
     if !wants_sizes(
         if columns { "columns" } else { "list" },
         &[],
@@ -76,6 +76,13 @@ pub(super) fn visible(host: &PaneHost, columns: bool) -> Vec<usize> {
 }
 
 impl State {
+    /// Grid can receive fsinfo without a List size walk, so use the answer's own path.
+    pub(crate) fn local_folder(&self, path: &str) -> bool {
+        self.class
+            .as_ref()
+            .is_some_and(|(folder, class)| folder == path && class.is_empty())
+    }
+
     pub(crate) fn cancel(&mut self, backend: &crate::backend::Backend) {
         self.pause(backend);
         self.forget();

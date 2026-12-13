@@ -65,6 +65,32 @@ fn strip(f: &mut Fixture) -> Option<(String, bool, String)> {
 }
 
 #[gpui::test]
+fn filter_reserves_one_header_height_and_keeps_its_rule_above_the_rows(cx: &mut TestAppContext) {
+    let mut f = fixture(cx, r#"{"folder":"/d"}"#, None);
+    listed(&mut f, &["alpha.txt", "notes.txt"]);
+    press(&mut f, "/", Some("/"));
+    for (base, height) in [(14, 30.), (20, 43.)] {
+        f.cx.update(|window, cx| {
+            cx.set_global(crate::presentation::Fonts::from_sources(
+                "",
+                "",
+                "monospace".into(),
+            ));
+            cx.set_global(crate::list::Typeface::omarchy_default().at_base(base));
+            window.refresh();
+            window.draw(cx).clear(cx);
+        });
+        let header = f.cx.debug_bounds("pk2-header").unwrap();
+        let rows = f.cx.debug_bounds("pk2-listing").unwrap();
+        let input = f.read(|picker| picker.find.drawn.borrow().bounds.unwrap());
+        assert_eq!(header.size.height, gpui::px(height));
+        assert_eq!(input.top(), header.bottom());
+        assert_eq!(input.bottom() + gpui::px(1.), rows.top());
+        assert_eq!(rows.top() - header.bottom(), gpui::px(height));
+    }
+}
+
+#[gpui::test]
 fn slash_filters_the_whole_listing_and_enter_opens_the_single_match(cx: &mut TestAppContext) {
     let mut f = fixture(cx, r#"{"folder":"/d"}"#, None);
     f.cx.run_until_parked();

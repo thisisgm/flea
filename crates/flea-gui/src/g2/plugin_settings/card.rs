@@ -23,11 +23,11 @@ impl PluginsPane {
         div()
             .id(id)
             .debug_selector(move || id.into())
-            .h(px(m::FIELD))
-            .px(px(m::FIELD_PAD))
+            .h(self.px(m::FIELD))
+            .px(self.px(m::FIELD_PAD))
             .flex()
             .items_center()
-            .text_size(px(m::BODY))
+            .text_size(self.input_typeface.body)
             .text_color(if destructive { t.error } else { t.fg })
             .border_1()
             .rounded(px(self.radius))
@@ -46,11 +46,11 @@ impl PluginsPane {
             Card::None => return None,
             Card::Add(card) => {
                 let field = div()
-                    .h(px(m::FIELD))
-                    .px(px(m::FIELD_PAD))
+                    .h(self.px(m::FIELD))
+                    .px(self.px(m::FIELD_PAD))
                     .flex()
                     .items_center()
-                    .text_size(px(m::BODY))
+                    .text_size(self.input_typeface.body)
                     .text_color(t.fg)
                     .bg(t.bg)
                     .border_1()
@@ -59,16 +59,16 @@ impl PluginsPane {
                     .child(Field::mount(pane.clone(), &self.input_typeface, true));
                 let label = tracked(
                     &i18n.tr("plugins.add.field").to_uppercase(),
-                    m::FIELD_TRACKING,
+                    self.scale().line(m::FIELD_TRACKING),
                 )
-                .text_size(px(m::CAPTION))
-                .line_height(px(14.))
+                .text_size(self.input_typeface.caption)
+                .line_height(self.px(14.))
                 .text_color(t.muted)
-                .mb(px(m::FIELD_LABEL_GAP));
+                .mb(self.px(m::FIELD_LABEL_GAP));
                 let mut parts = vec![div().child(label).child(field)];
                 parts.push(
                     div()
-                        .text_size(px(m::CAPTION))
+                        .text_size(self.input_typeface.caption)
                         .line_height(gpui::relative(1.5))
                         .text_color(t.muted)
                         .child(SharedString::from(i18n.tr("plugins.add.warning"))),
@@ -76,7 +76,7 @@ impl PluginsPane {
                 if let Some(error) = &card.error {
                     parts.push(
                         div()
-                            .text_size(px(m::CAPTION))
+                            .text_size(self.input_typeface.caption)
                             .line_height(gpui::relative(1.5))
                             .text_color(t.error)
                             .child(SharedString::from(error.clone())),
@@ -86,8 +86,8 @@ impl PluginsPane {
                     .flex()
                     .justify_end()
                     .items_center()
-                    .gap(px(m::GAP))
-                    .mt(px(m::BUTTONS_ABOVE))
+                    .gap(self.px(m::GAP))
+                    .mt(self.px(m::BUTTONS_ABOVE))
                     .child(self.button(
                         &i18n.tr("plugins.add.cancel"),
                         (false, true, false),
@@ -104,14 +104,14 @@ impl PluginsPane {
                 name, busy, error, ..
             } => {
                 let mut parts = vec![div()
-                    .text_size(px(m::CAPTION))
+                    .text_size(self.input_typeface.caption)
                     .line_height(gpui::relative(1.5))
                     .text_color(t.muted)
                     .child(SharedString::from(i18n.tr("plugins.remove.body")))];
                 if let Some(error) = error {
                     parts.push(
                         div()
-                            .text_size(px(m::CAPTION))
+                            .text_size(self.input_typeface.caption)
                             .line_height(gpui::relative(1.5))
                             .text_color(t.error)
                             .child(SharedString::from(error.clone())),
@@ -121,8 +121,8 @@ impl PluginsPane {
                     .flex()
                     .justify_end()
                     .items_center()
-                    .gap(px(m::GAP))
-                    .mt(px(m::BUTTONS_ABOVE))
+                    .gap(self.px(m::GAP))
+                    .mt(self.px(m::BUTTONS_ABOVE))
                     .child(self.button(
                         &i18n.tr("plugins.add.cancel"),
                         (false, true, false),
@@ -143,8 +143,8 @@ impl PluginsPane {
         let header = div()
             .flex()
             .items_center()
-            .gap(px(m::GAP))
-            .text_size(px(m::CARD_TITLE))
+            .gap(self.px(m::GAP))
+            .text_size(self.px(m::CARD_TITLE))
             .font_weight(FontWeight::BOLD)
             .text_color(t.fg)
             .child(
@@ -157,7 +157,7 @@ impl PluginsPane {
             )
             .child(
                 div()
-                    .text_size(px(m::CAPTION))
+                    .text_size(self.input_typeface.caption)
                     .font_weight(FontWeight::NORMAL)
                     .text_color(t.muted)
                     .child(SharedString::from(i18n.tr("plugins.card.esc"))),
@@ -165,11 +165,12 @@ impl PluginsPane {
         Some(
             div()
                 .flex_none()
-                .w(px(m::CARD_WIDTH))
-                .p(px(m::CARD_PAD))
+                .w(self.px(m::CARD_WIDTH))
+                .max_w(gpui::relative(1.))
+                .p(self.px(m::CARD_PAD))
                 .flex()
                 .flex_col()
-                .gap(px(m::CARD_GAP))
+                .gap(self.px(m::CARD_GAP))
                 .bg(t.surface)
                 .border_1()
                 .border_color(t.frame())

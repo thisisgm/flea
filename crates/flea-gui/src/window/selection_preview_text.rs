@@ -43,6 +43,8 @@ pub(super) fn code(
     let size = subject.row.size;
     let view = cx.new(|cx| {
         let mut view = look.code(kind == Kind::Code);
+        // Only the initial Columns text view opts in. A later wrap toggle survives a remote reply.
+        view.wrap = kind == Kind::Text;
         view.max_bytes = look.text_limit;
         view.set_host(Some(Box::new(wire.clone())), cx);
         view.set_catalog(catalog.clone(), cx);

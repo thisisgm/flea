@@ -41,6 +41,7 @@ pub(super) fn paint(
         return;
     }
     let drawn = &state.drawn;
+    let Some(palette) = drawn.palette else { return };
     let metrics = &drawn.metrics;
     let right = Column::ALL
         .into_iter()
@@ -70,6 +71,7 @@ pub(super) fn paint(
         };
         let top = bounds.origin.y + px(drawn.grow.top(shown.view, metrics.row) - scroll_y);
         let ink = match mark.letter {
+            _ if shown.state.selected => palette.selection.ink,
             'A' => theme.code_inks[1],
             'D' => theme.error,
             '?' => theme.muted,

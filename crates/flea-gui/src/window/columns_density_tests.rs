@@ -316,6 +316,13 @@ fn b23_columns_row_is_the_list_row_at_every_text_size() {
         assert_eq!(list.columns_row(), DENSITIES[3].1);
         drop(list);
         assert_eq!(host_pane.columns_rows(), (BLOCK_H, ROW_H));
+        for (base, pitch, band) in [(10, 39., 22.), (20, 79., 44.)] {
+            let mut list = host_pane.list.borrow_mut();
+            list.set_typeface(Typeface::omarchy_default().at_base(base));
+            assert_eq!(list.file_metrics().row, pitch);
+            drop(list);
+            assert_eq!(host_pane.columns_rows(), (pitch, band));
+        }
         let mut list = host_pane.list.borrow_mut();
         list.view.contents = false;
         list.density = Density::Compact;

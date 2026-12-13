@@ -6,7 +6,7 @@ use super::{
     Body, QuickLook,
 };
 use crate::feedback::delay;
-use gpui::{div, prelude::*, px, AnyElement, App, Context};
+use gpui::{div, prelude::*, AnyElement, App, Context};
 
 impl QuickLook {
     /// A new subject starts its hold; the mark may draw once `delay::SHOW_AFTER_MS` passes with the answer still out.
@@ -64,15 +64,15 @@ impl QuickLook {
                 .flex_col()
                 .items_center()
                 .justify_center()
-                .gap(px(look::GAP))
+                .gap(self.scale.px(look::GAP))
                 .child(mark(
                     subject.mark_with_languages(self.languages),
-                    look::MARK,
+                    self.scale.of(look::MARK),
                     look.muted,
                 ))
                 .child(text(
                     &self.i18n.tr("pane.reading"),
-                    look::CAPTION,
+                    self.scale.caption,
                     look.muted,
                 ))
                 .into_any_element(),

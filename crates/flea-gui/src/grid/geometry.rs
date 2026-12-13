@@ -79,7 +79,6 @@ pub struct Metrics {
     pub hairline: f32,
     pub min_cell: f32,
     pub caption_line: f32,
-    pub chrome: f32,
     pub clip_mark: f32,
     pub body_small: f32,
     pub caption: f32,
@@ -95,7 +94,6 @@ impl Metrics {
             hairline: 1.,
             min_cell: 146.,
             caption_line: 12. * 15. / 11.,
-            chrome: 27.,
             clip_mark: 12.,
             body_small: 13.,
             caption: 12.,
@@ -108,9 +106,9 @@ impl Metrics {
     }
 }
 
-/// Density.gridPadY: the vertical pad tracks density with Compact anchored at the horizontal pad.
+/// Keep board whitespace as larger captions grow toward the status bar.
 pub fn grid_pad_y(pad_x: f32, density: Density) -> f32 {
-    (pad_x * (0.5 + density.ratio())).round()
+    (pad_x.min(Metrics::board().pad_x) * (0.5 + density.ratio())).round()
 }
 
 /// Width less one gap and the scroll lane, so no tile sits under the bar; columnsFor(800, 146, 96, 7, 8, 0) is 5.

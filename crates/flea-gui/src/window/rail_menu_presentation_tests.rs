@@ -110,7 +110,7 @@ fn own_menu(cx: &mut TestAppContext, pointer: bool) {
     let entries = read(&shell, cx, "contextMenuEntries", &[]);
     let rename = entries
         .split('|')
-        .position(|label| label == "Rename")
+        .position(|label| label == "Rename…")
         .unwrap();
     for _ in 0..entries.split('|').count() {
         if read(&shell, cx, "contextMenuCursor", &[]) == rename.to_string() {

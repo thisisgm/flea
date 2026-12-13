@@ -296,8 +296,8 @@ fn the_pane_describe_reports_the_marks_counters(cx: &mut TestAppContext) {
 fn a_narrow_dual_pane_clips_its_mark_at_the_pane_edge(cx: &mut TestAppContext) {
     for side in 0..2 {
         let (handle, _keep) = open(cx, true);
-        // A 192 px rail, two 20 px panes and the 1 px between them make each pane narrower than the centred 44 px mark.
-        cx.simulate_window_resize(handle.into(), size(px(233.), px(400.)));
+        // The rail collapses, leaving two 20 px panes and a divider for the 44 px mark.
+        cx.simulate_window_resize(handle.into(), size(px(41.), px(400.)));
         let mark = load_side(cx, handle, side);
         let mut past = false;
         for frames in 0..25 {

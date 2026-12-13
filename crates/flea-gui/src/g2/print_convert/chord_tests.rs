@@ -55,14 +55,24 @@ fn op4_pointer_hover_after_a_chord_leaves_the_body_scroll_alone(cx: &mut TestApp
     vcx.simulate_mouse_move(at, None, Modifiers::none());
     vcx.run_until_parked();
     let after = view.read_with(vcx, |v, _| v.body_scroll.handle.offset());
-    let cursor = view.read_with(vcx, |v, _| match &v.model.card {
-        Some(Card::Convert(c)) => c.cursor,
-        _ => usize::MAX,
+    let (cursor, hovered) = view.read_with(vcx, |v, _| {
+        (
+            match &v.model.card {
+                Some(Card::Convert(c)) => c.cursor,
+                _ => usize::MAX,
+            },
+            v.hovered,
+        )
     });
     eprintln!(
-        "pointer chord hover probe: row{index} pointer={at:?} offset {before:?} -> {after:?} cursor={cursor}"
+        "pointer chord hover probe: row{index} pointer={at:?} offset {before:?} -> {after:?} cursor={cursor} hovered={hovered:?}"
     );
-    assert_eq!(cursor, index, "hover did not move the cursor to the row");
+    assert_eq!(cursor, 0, "hover must leave the format keyboard cursor");
+    assert_eq!(
+        hovered,
+        Some(super::controls::Control::Choice(Focus::Formats, index)),
+        "hover tracks the clipped row for paint"
+    );
     assert_eq!(
         before, after,
         "a hover after a key chord scrolled the clamped body"
@@ -71,6 +81,8 @@ fn op4_pointer_hover_after_a_chord_leaves_the_body_scroll_alone(cx: &mut TestApp
 
 #[gpui::test]
 fn op4_pointer_a_click_after_a_chord_never_reorders(cx: &mut TestAppContext) {
+    // At the board size the scrolled preview still exposes its last tile.
+    cx.update(|cx| cx.set_global(crate::list::Typeface::omarchy_default()));
     let (view, vcx) = cx.add_window_view(|window, cx| {
         let p =
             crate::list::Palette::inherited(&window.text_style(), crate::palette::Theme::default());

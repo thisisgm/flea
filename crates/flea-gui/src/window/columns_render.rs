@@ -48,6 +48,7 @@ impl Shell {
         let state_view = self.pane_state_view(side, cx);
         let (menu_target, rename_slot) = self.column_menu_focus(side);
         let host = self.panes[side].as_mut()?;
+        let caption = mark_drawn.then(|| host.loading_caption(&self.chrome.aliases));
         let active = host.columns.as_mut()?;
         active.settle_hover(host.pane.held.listing, blocked || host.pane.busy());
         rest::rehover(host, blocked, window);
@@ -75,19 +76,26 @@ impl Shell {
         let columns = host.columns.as_mut()?;
         columns.area.set_row(peek_row);
         let tracks = Rc::clone(columns.area.tracks());
-        columns.painters.retain(&tracks);
+        // Keep the logical slot for the next folder, but no painter or hitbox for a collapsed child.
+        let mounted = match tracks.as_ref() {
+            [visible @ .., last] if last.slot == Slot::Child && last.width == 0. => visible,
+            all => all,
+        };
+        columns.painters.retain(mounted);
         for slot in 0..columns.heroes.len() {
-            if !tracks
+            if !mounted
                 .iter()
                 .any(|track| track.slot.index() == slot && track.state == TrackState::Loading)
             {
                 columns.loading_since[slot].set(None);
             }
-            if !tracks.iter().any(|track| track.slot.index() == slot) {
-                if let Some(hero) = &columns.heroes[slot] {
-                    hero.update(cx, |hero, cx| hero.hide(cx));
-                }
-                columns.shown[slot] = None;
+            if mounted.iter().any(|track| track.slot.index() == slot) {
+                continue;
+            }
+            if let (Some((_, TrackState::Empty, _)), Some(hero)) =
+                (columns.shown[slot].take(), &columns.heroes[slot])
+            {
+                hero.update(cx, |hero, cx| hero.hide(cx));
             }
         }
         let list = host.list.borrow();
@@ -123,7 +131,7 @@ impl Shell {
             host.filter.shown.as_deref(),
             |pane| pane.child(),
         );
-        columns.counters.blank_frames += usize::from(tracks.iter().any(|view| {
+        columns.counters.blank_frames += usize::from(mounted.iter().any(|view| {
             let requested = if view.slot == Slot::Child {
                 !child.is_empty() && columns.area.drawn.contains(&child)
             } else {
@@ -141,7 +149,7 @@ impl Shell {
                     _ => false,
                 }
         }));
-        for (at, view) in tracks.iter().enumerate() {
+        for (at, view) in mounted.iter().enumerate() {
             // HIG cols-filter-nomatch and cols4-hero-search: nothing stands right of an active column that matched nothing.
             if no_match.is_some() && view.slot.index() > Slot::Active.index() {
                 continue;
@@ -278,12 +286,12 @@ impl Shell {
                         .child(signal),
                     );
                 }
-            } else if mark_drawn {
+            } else if let Some(caption) = &caption {
                 track = track.child(loading_tile(
                     Rc::clone(&host.pane.swap.mark),
                     &typeface,
                     palette.muted,
-                    host.state_text.message.clone().into(),
+                    caption.clone(),
                     window,
                 ));
             }
@@ -339,7 +347,7 @@ impl Shell {
         area = area.children(census::surface(
             host.pane.path(),
             &columns.painters,
-            &tracks,
+            mounted,
         ));
         area = area.children(super::edge::surface(self, side, cx));
         Some(

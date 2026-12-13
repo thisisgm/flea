@@ -159,7 +159,10 @@ fn u13_join_mounted_editor_paint_mask_selection_caret_hit_and_ime_matrix() {
                 redraw(cx);
                 view.read_with(cx, |view, _| {
                     assert_eq!(view.editor.entry.cursor(), path.len());
-                    assert!(view.editor.drawn.borrow().line.scroll > px(0.));
+                    let drawn = view.editor.drawn.borrow();
+                    assert!(drawn.line.scroll > px(0.));
+                    let paint = drawn.paint.as_ref().unwrap();
+                    assert!(paint.caret.unwrap().right() < paint.mask.right());
                 });
                 let (bounds, expected) = view.read_with(cx, |view, _| {
                     let drawn = view.editor.drawn.borrow();

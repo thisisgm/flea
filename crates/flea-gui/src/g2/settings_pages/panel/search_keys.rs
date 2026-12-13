@@ -9,7 +9,7 @@ use flea::ui_logic_settings_pages::{
     pages::SECTIONS,
     rows::{focusable, Kind, Row},
 };
-use gpui::{div, prelude::*, px, Context, Div, KeyDownEvent, MouseMoveEvent, Stateful, Window};
+use gpui::{div, prelude::*, Context, Div, KeyDownEvent, Stateful, Window};
 
 impl Panel {
     pub(super) fn search_selection(&self) -> Option<(usize, String)> {
@@ -70,7 +70,10 @@ impl Panel {
         self.target_at(self.hit)
     }
 
-    fn target_at(&self, mut left: usize) -> Option<(usize, usize)> {
+    pub(in crate::g2::settings_pages) fn target_at(
+        &self,
+        mut left: usize,
+    ) -> Option<(usize, usize)> {
         for group in &self.results {
             let span = group.hits.len().max(1);
             if left < span {
@@ -101,6 +104,7 @@ impl Panel {
         let Some((section, index)) = self.target_at(hit) else {
             return;
         };
+        self.hit = hit;
         let Some(row) = self.everything_rows(section).get(index) else {
             return;
         };
@@ -132,10 +136,12 @@ impl Panel {
             "escape" => {
                 self.query = None;
                 self.results.clear();
+                self.bump_generation();
                 return;
             }
             "backspace" if query.is_empty() => {
                 self.query = None;
+                self.bump_generation();
                 return;
             }
             "backspace" => {
@@ -159,8 +165,27 @@ impl Panel {
     }
 }
 
+fn row_cursor(row: &Row) -> gpui::CursorStyle {
+    if !row.url.is_empty() && focusable(row) && !row.inert {
+        gpui::CursorStyle::PointingHand
+    } else {
+        gpui::CursorStyle::Arrow
+    }
+}
+
+fn row_hoverable(line: &Line<'_>) -> bool {
+    !line.lifted
+        && (line.hit.is_some() || (line.index.is_some() && focusable(line.row) && !line.row.inert))
+}
+
+impl Line<'_> {
+    pub(in crate::g2::settings_pages) fn hoverable(&self, cx: &gpui::App) -> bool {
+        row_hoverable(self) && crate::list::hover_wash::HoverWash::on(cx)
+    }
+}
+
 impl Rows<'_> {
-    /// Result hover moves the highlight with Highlight on hover on; its real controls retain their normal writers.
+    /// Hover is paint only. Keys keep their row until a press or explicit navigation.
     pub(in crate::g2::settings_pages) fn pointer(
         &self,
         base: Stateful<Div>,
@@ -168,21 +193,29 @@ impl Rows<'_> {
         cx: &mut Context<SettingsView>,
     ) -> Stateful<Div> {
         let row = line.row;
-        let clicks =
-            matches!(
-                row.kind,
-                Kind::Check | Kind::Action | Kind::Group | Kind::Favourite
-            ) || (row.kind == Kind::Choice && row.labels.is_empty() && row.values.is_empty());
+        let clicks = matches!(row.kind, Kind::Action | Kind::Group | Kind::Favourite)
+            || (row.kind == Kind::Choice && row.labels.is_empty() && row.values.is_empty());
+        let hover = self.ink.hover;
+        let base = base.when(line.hoverable(cx), |row| row.hover(move |s| s.bg(hover)));
+        if line.checkbox_state().is_some() {
+            return self.control_target(
+                base.cursor(row_cursor(row)),
+                line,
+                Press::Row,
+                self.text(row),
+                None,
+                cx,
+            );
+        }
+        let generation = self.view.panel.generation;
         if let Some(hit) = line.hit {
             return base
-                .on_mouse_move(cx.listener(move |view, _: &MouseMoveEvent, _, cx| {
-                    if view.panel.hit != hit && crate::list::hover_wash::HoverWash::on(cx) {
-                        view.panel.hit = hit;
-                        cx.notify();
-                    }
-                }))
+                .cursor(row_cursor(row))
                 .on_click(cx.listener(move |view, _, _, cx| {
-                    if clicks {
+                    let Some(row) = view.shown_row(generation, hit, Some(hit)) else {
+                        return;
+                    };
+                    if clicks && !row.inert {
                         view.panel.press_hit(hit, Press::Row);
                     } else {
                         view.panel.hit = hit;
@@ -191,24 +224,20 @@ impl Rows<'_> {
                     view.flush(cx);
                 }));
         }
-        let Some(index) = line.index.filter(|_| focusable(row)) else {
+        let Some(index) = line.index.filter(|_| focusable(row) && !row.inert) else {
             return base;
         };
-        base.cursor_pointer()
-            .on_mouse_move(cx.listener(move |view, _: &MouseMoveEvent, _, cx| {
-                if (view.panel.cursor != index || view.panel.side != Side::Pane)
-                    && crate::list::hover_wash::HoverWash::on(cx)
+        base.cursor(row_cursor(row)).when(clicks, |base| {
+            base.on_click(cx.listener(move |view, _, _, cx| {
+                if view
+                    .shown_row(generation, index, None)
+                    .is_some_and(|row| focusable(row) && !row.inert)
                 {
-                    view.panel.pointer(index);
-                    cx.notify();
-                }
-            }))
-            .when(clicks, |base| {
-                base.on_click(cx.listener(move |view, _, _, cx| {
                     view.panel.press(index, Press::Row);
                     view.flush(cx);
-                }))
-            })
+                }
+            }))
+        })
     }
 }
 
@@ -232,24 +261,15 @@ impl SettingsView {
         &self,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
-        self.probe
+        let control = self
+            .probe
             .attach(div(), "search-clear")
-            .id("settings-search-clear")
-            .absolute()
-            .right_0()
-            .top_0()
-            .bottom_0()
-            .w(px(30.))
-            .cursor_pointer()
-            .on_click(cx.listener(|view, _, _, cx| {
-                view.editor.clear();
-                view.panel.query = Some(String::new());
-                view.panel.hit = 0;
-                view.panel.results_scroll = 0.;
-                view.panel.rebuild();
-                view.flush(cx);
-                cx.stop_propagation();
-            }))
+            .id("settings-search-clear");
+        super::super::input_host::clear_button(control, self, cx, |view, cx| {
+            view.editor.clear();
+            view.panel.query_changed(String::new());
+            view.flush(cx);
+        })
     }
 
     /// A plugin card keeps URL input; the standing search otherwise owns slash and its query keys.
@@ -279,4 +299,86 @@ impl SettingsView {
             cx.stop_propagation();
         }
     }
+}
+
+#[test]
+fn only_enabled_external_about_rows_take_the_hand() {
+    use gpui::CursorStyle::{Arrow, PointingHand};
+
+    let rows = super::about::rows(&Default::default(), false, "English", Vec::new());
+    let links: Vec<_> = rows
+        .iter()
+        .filter(|row| row_cursor(row) == PointingHand)
+        .map(|row| row.id.as_str())
+        .collect();
+    assert_eq!(links, ["reportIssue", "support"]);
+    for mut row in rows {
+        row.inert = true;
+        assert_eq!(row_cursor(&row), Arrow);
+        row.inert = false;
+        row.available = false;
+        assert_eq!(row_cursor(&row), Arrow);
+    }
+}
+
+#[test]
+fn inert_about_update_rows_stay_quiet_on_section_pages() {
+    let mut row = Row::action(
+        "updateFlea",
+        "settings.about.update_flea",
+        "download",
+        flea::ui_logic_settings_pages::Text::data("Checking"),
+    );
+    assert!(row_hoverable(&Line::row(&row, 0, false)));
+    row.inert = true;
+    assert!(!row_hoverable(&Line::row(&row, 0, false)));
+    assert!(row_hoverable(&Line::result(&row, None, Some(0), false)));
+}
+
+#[cfg(test)]
+#[gpui::test]
+fn stale_row_and_search_hit_generations_are_rejected(cx: &mut gpui::TestAppContext) {
+    let view = cx.update(|cx| {
+        use gpui::AppContext as _;
+        cx.new(|cx| SettingsView::new(crate::g2::settings_pages::tests::panel("{}"), cx))
+    });
+    view.update(cx, |view, _| {
+        let row_gen = view.panel.generation;
+        let row_at = view.panel.cursor;
+        assert!(view.shown_row(row_gen, row_at, None).is_some());
+        view.panel.show_section("display");
+        assert!(view.shown_row(row_gen, row_at, None).is_none());
+
+        view.panel.query_changed("trash".to_owned());
+        let search_gen = view.panel.generation;
+        assert!(view.shown_row(search_gen, 0, Some(0)).is_some());
+        assert!(view.shown_row(search_gen, 0, None).is_none());
+        view.panel.query_changed("density".to_owned());
+        let next_gen = view.panel.generation;
+        assert!(view.shown_row(next_gen, 0, Some(0)).is_some());
+        assert!(view.shown_row(search_gen, 0, Some(0)).is_none());
+        view.panel.search_key("escape", "");
+        assert!(view.shown_row(next_gen, 0, Some(0)).is_none());
+        let after_esc = view.panel.generation;
+        assert_ne!(after_esc, next_gen);
+        assert!(view.shown_row(after_esc, row_at, None).is_some());
+
+        view.panel.key("/", "/", false);
+        let slash_gen = view.panel.generation;
+        assert_ne!(slash_gen, after_esc);
+        assert!(view.shown_row(after_esc, row_at, None).is_none());
+
+        view.panel.search_key("backspace", "");
+        let after_bs = view.panel.generation;
+        assert_ne!(after_bs, slash_gen);
+        assert!(!view.panel.searching());
+        assert!(view.shown_row(slash_gen, row_at, None).is_none());
+        assert!(view.shown_row(after_bs, row_at, None).is_some());
+
+        view.panel.key("/", "/", false);
+        let slash_two = view.panel.generation;
+        view.panel.search_key("escape", "");
+        assert!(!view.panel.searching());
+        assert!(view.shown_row(slash_two, row_at, None).is_none());
+    });
 }

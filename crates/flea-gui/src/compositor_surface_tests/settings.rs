@@ -34,6 +34,12 @@ pub(super) fn check(cx: &mut TestAppContext, corner: f32) {
             shell.open_settings(window, cx);
             shell.settings.panel.clone().unwrap()
         });
+        // Keep the menu viewport tall enough for the last checkbox below the taller header.
+        if section.id == "menus" {
+            let mut viewport = vcx.update(|window, _| window.viewport_size());
+            viewport.height += px(3.);
+            vcx.simulate_resize(viewport);
+        }
         shell.update(vcx, |shell, cx| {
             // Set the section and its fixed About state together, before observers can start desktop probes.
             shell.settings.about_open = section.id == "about";
@@ -102,7 +108,7 @@ pub(super) fn check(cx: &mut TestAppContext, corner: f32) {
             plugin_settings::view::PluginsPane::new(
                 Arc::default(),
                 Rc::new(Wire),
-                plugin_settings::seam::Tokens::interim(&palette),
+                plugin_settings::seam::Tokens::on_surface(&palette, theme),
                 shell.corner,
                 cx,
             )

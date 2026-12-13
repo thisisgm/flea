@@ -4,6 +4,29 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 static NEXT_CARD_ID: AtomicU64 = AtomicU64::new(1);
 
+impl super::Menu {
+    /// Keep the target name visible beside or below a card that flips upward.
+    pub(in crate::g2::context_menus) fn avoid_target(&mut self, target: Rect, inset: f32) {
+        let Some(card) = &mut self.card else { return };
+        let frame = &mut card.frame;
+        if frame.y >= target.y + target.h || frame.y + frame.h <= target.y {
+            return;
+        }
+        let right = target.x + target.w;
+        if right + frame.w <= self.work.x + self.work.w {
+            frame.x = right;
+        } else if target.x - frame.w >= self.work.x {
+            frame.x = target.x - frame.w;
+        } else if target.y - frame.h >= self.work.y + inset {
+            frame.y = target.y - frame.h;
+        } else {
+            // Neither side fits the whole name. Leave as much of its start as possible.
+            frame.x = self.work.x + self.work.w - frame.w;
+        }
+        self.at = (frame.x, frame.y);
+    }
+}
+
 pub struct Card {
     pub(in crate::g2::context_menus) access_id: u64,
     pub entries: Vec<Entry>,
@@ -14,6 +37,7 @@ pub struct Card {
     // The view the work area allows before a half-row trim.
     pub(super) full_h: i32,
     pub cursor: Option<usize>,
+    pub hovered: Option<usize>,
     // The wheel's and the touchpad's leftover travel, one each per card, as each v0.3.12 CardScroll keeps its own.
     pub(super) notch: i32,
     pub(super) touch: f32,
@@ -38,6 +62,7 @@ impl Card {
             frame,
             content_y: 0,
             cursor,
+            hovered: None,
             notch: 0,
             touch: 0.,
             busy: Default::default(),
@@ -70,6 +95,7 @@ impl Card {
     }
 
     pub(super) fn step(&mut self, delta: isize) {
+        self.hovered = None;
         let from = self.cursor.map_or(
             if delta > 0 {
                 -1

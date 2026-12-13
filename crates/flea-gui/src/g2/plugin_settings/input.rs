@@ -87,8 +87,7 @@ impl PluginsPane {
     ) -> bool {
         let changed = self.input_focus != focus
             || self.input_enabled != enabled
-            || self.input_typeface.font != typeface.font
-            || self.input_typeface.body != typeface.body;
+            || self.input_typeface != typeface;
         self.input_focus = focus;
         self.input_typeface = typeface;
         self.input_enabled = enabled;
@@ -104,7 +103,7 @@ impl PluginsPane {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.source_key(event, window, cx) {
+        if !self.input_enabled || self.source_key(event, window, cx) {
             return;
         }
         let keystroke = &event.keystroke;

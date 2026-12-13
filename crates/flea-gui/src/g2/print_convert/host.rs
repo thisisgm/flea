@@ -23,6 +23,7 @@ pub struct OutputEvent(pub Effect);
 
 pub struct OutputView {
     pub model: Model,
+    pub(super) scale: crate::g2::type_scale::TypeScale,
     pub(super) editor: super::editor::Editor,
     pub catalog: Arc<I18n>,
     pub palette: CardPalette,
@@ -51,6 +52,7 @@ impl OutputView {
     pub fn new(catalog: Arc<I18n>, palette: CardPalette, cx: &mut Context<Self>) -> Self {
         Self {
             model: Model::default(),
+            scale: Default::default(),
             editor: Default::default(),
             catalog,
             palette,
@@ -302,7 +304,13 @@ impl Render for OutputView {
             let _ = window.drop_image(image);
         }
         self.sync_editor();
-        self.editor.face = Some(crate::list::Typeface::for_window(window, cx));
+        let face = crate::list::Typeface::for_window(window, cx);
+        let scale = crate::g2::type_scale::TypeScale::at(&face);
+        if scale != self.scale {
+            self.body_scroll.request_reveal();
+            self.scale = scale;
+        }
+        self.editor.face = Some(face);
         let room = window.viewport_size();
         self.body_scroll.prepare(&self.model);
         let mut root = div()
@@ -349,6 +357,6 @@ impl Render for OutputView {
         } else {
             root = root.children(super::printer_menu::closing(self));
         }
-        root.text_size(px(14.))
+        root.text_size(px(self.scale.body))
     }
 }

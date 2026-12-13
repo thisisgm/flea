@@ -53,7 +53,7 @@ use flea::ui_logic_preview_core::{
     ground::{Button, Effect, Ground, Pointer},
     keys::{self, Command, PdfCommand, Surface},
     kinds::State,
-    rect::{self, Shape, TOKENS},
+    rect::{self, Shape},
 };
 use gpui::{point, px, size, AnyWindowHandle, Bounds, Context, EventEmitter, Pixels, RenderImage};
 use scroller::{Axis, Scroll};
@@ -88,6 +88,7 @@ pub enum Hit {
     Word(usize),
     /// A mounted view's strip control, by its index in the view's own strip.
     Strip(usize),
+    Volume,
     CopyPatch,
     Close,
     OpenWith,
@@ -129,6 +130,7 @@ pub struct QuickLook {
     pub(crate) languages: bool,
     pub(crate) i18n: Arc<I18n>,
     pub(crate) look: Option<Look>,
+    scale: super::type_scale::TypeScale,
     pub(crate) subject: Option<Subject>,
     chrome_generation: u64,
     svg: Option<SvgPicture>,
@@ -160,6 +162,7 @@ pub struct QuickLook {
     /// Survives the shield's release so a press taken while hidden cannot activate newly revealed chrome.
     pub(crate) chrome_armed: bool,
     pub(crate) scroll: Scroll,
+    diff_widths: viewport::DiffWidths,
     /// The mounted view's notifications: each re-reads its readiness, its page shape and the PDF's opening page.
     doc_watch: Option<gpui::Subscription>,
     /// The view the host takes back as its warm entry, so the close leaves it built.
@@ -184,6 +187,7 @@ impl QuickLook {
             languages: true,
             i18n,
             look: None,
+            scale: Default::default(),
             subject: None,
             chrome_generation: 0,
             svg: None,
@@ -210,6 +214,7 @@ impl QuickLook {
             pressed: None,
             chrome_armed: false,
             scroll: Scroll::default(),
+            diff_widths: viewport::DiffWidths::default(),
             doc_watch: None,
         }
     }
@@ -350,6 +355,7 @@ impl QuickLook {
         self.pressed = None;
         self.chrome_armed = false;
         self.scroll = Scroll::default();
+        self.diff_widths = viewport::DiffWidths::default();
         cx.notify();
     }
 
@@ -376,7 +382,12 @@ impl QuickLook {
             .subject
             .as_ref()
             .map_or(Shape::unknown(State::Unsupported), |s| s.shape);
-        let want = rect::surface(&shape, w, h, self.expanded, TOKENS);
+        // A PDF's width follows the page aspect ratio below the live bar.
+        let tokens = rect::Tokens {
+            bar: f64::from(self.scale.bar),
+            ..rect::TOKENS
+        };
+        let want = rect::surface(&shape, w, h, self.expanded, tokens);
         let (span_w, span_h) = (rect::card_span(want.w, w), rect::card_span(want.h, h));
         let at = |room, span| px(rect::card_origin(room, span) as f32);
         Bounds::new(

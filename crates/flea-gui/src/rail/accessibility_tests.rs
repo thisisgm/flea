@@ -9,6 +9,15 @@ use std::sync::Arc;
 
 struct Rail(Entity<Producer>);
 
+impl Target {
+    fn row_index(&self) -> usize {
+        match self {
+            Self::Row { index, .. } => *index,
+            Self::AddShare => panic!("expected a place"),
+        }
+    }
+}
+
 impl Render for Rail {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         div().w(px(194.)).h(px(60.)).child(self.0.clone())
@@ -83,7 +92,7 @@ fn rail_accessibility_exposes_visible_places_and_refuses_stale_or_invalid_target
         assert!(controls.len() < view.count());
         let current = controls
             .iter()
-            .find(|control| control.target.index == home.index)
+            .find(|control| control.target.row_index() == home.index)
             .unwrap();
         assert_eq!(current.node.role(), Role::Button);
         assert_eq!(current.node.label(), Some("Home"));
@@ -94,7 +103,7 @@ fn rail_accessibility_exposes_visible_places_and_refuses_stale_or_invalid_target
         let invalid = controls
             .iter()
             .find(|control| {
-                view.entry_at(control.target.index)
+                view.entry_at(control.target.row_index())
                     .unwrap()
                     .invalid_record()
             })
@@ -104,22 +113,22 @@ fn rail_accessibility_exposes_visible_places_and_refuses_stale_or_invalid_target
         (current.target.clone(), invalid.target.clone())
     });
     producer.update(cx, |view, cx| {
-        let path = view.entry_at(target.index).unwrap().path.clone();
+        let path = view.entry_at(target.row_index()).unwrap().path.clone();
         target.press(view, cx);
         let requests = view.drain_events();
         assert_eq!(requests.len(), 1);
         assert_eq!(requests[0].event, Event::Open(path));
-        let replaced = Target {
+        let replaced = Target::Row {
+            index: target.row_index(),
             identity: Identity::Place(Group::Home, Kind::Home, "/wrong".into()),
-            ..target
         };
         replaced.press(view, cx);
         assert!(view.drain_events().is_empty());
 
-        view.model.borrow_mut().renaming = Some(replaced.index);
+        view.model.borrow_mut().renaming = Some(replaced.row_index());
         invalid.press(view, cx);
         assert!(view.drain_events().is_empty());
-        assert_eq!(view.model.borrow().renaming, Some(replaced.index));
+        assert_eq!(view.model.borrow().renaming, Some(replaced.row_index()));
     });
 }
 
@@ -159,3 +168,39 @@ fn rail_accessibility_entry_lookup_crosses_sections(cx: &mut TestAppContext) {
 
 #[path = "accessibility_shell_tests.rs"]
 mod shell;
+
+#[gpui::test]
+fn network_heading_exposes_one_add_share_action_even_without_rows(cx: &mut TestAppContext) {
+    let (rail, cx) = cx.add_window_view(|_, cx| {
+        Rail(cx.new(|cx| {
+            Producer::from_sections(
+                Arc::new(crate::test_catalogs::english()),
+                vec![RailSection {
+                    heading: Heading::Key("places.heading.network"),
+                    rows: Vec::new(),
+                }],
+                "/bin/false".into(),
+                cx,
+            )
+        }))
+    });
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+    let producer = rail.read_with(cx, |rail, _| rail.0.clone());
+    producer.update(cx, |view, cx| {
+        let slot = view.laid.borrow().headers[0].add.unwrap();
+        let mut buttons = controls(&view.laid.borrow(), &view.model.borrow(), view);
+        assert_eq!(buttons.len(), 1);
+        let add = buttons.pop().unwrap();
+        assert_eq!(add.bounds, box_of(add_hit(slot)));
+        assert_eq!(add.node.label(), Some("Add a Network Share"));
+        assert_eq!(add.node.role(), Role::Button);
+        assert!(add.node.supports_action(Action::Click));
+        assert_eq!(add.node.is_selected(), None);
+        add.target.press(view, cx);
+        assert_eq!(view.model.borrow().add_presses, 1);
+        view.model.borrow().cover.set(Some(box_of(slot)));
+        assert!(controls(&view.laid.borrow(), &view.model.borrow(), view).is_empty());
+        add.target.press(view, cx);
+        assert_eq!(view.model.borrow().add_presses, 1);
+    });
+}

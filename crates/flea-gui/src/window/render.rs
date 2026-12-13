@@ -19,6 +19,8 @@ use probe::EmptyOmiShellRenders;
 #[path = "render_footer.rs"]
 mod footer;
 
+const LOADING_CAPTION_WIDTH_FRACTION: f32 = 0.9;
+
 impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         #[cfg(test)]
@@ -30,17 +32,6 @@ impl Render for Shell {
         if let Some(renders) = cx.try_global::<EmptyOmiShellRenders>() {
             renders.0.set(renders.0.get() + 1);
         }
-        super::glass::rail_overlay(
-            window,
-            self.launch
-                .settings
-                .data
-                .get("places")
-                .and_then(|p| p.get("autoHide"))
-                .and_then(flea::jsondoc::Json::as_bool)
-                == Some(true),
-            cx,
-        );
         self.sync_font_settings(cx);
         self.keep_midnight_wake(cx);
         self.sync_search_text();
@@ -304,7 +295,11 @@ impl Render for Shell {
                                             host.list.borrow().typeface.font.family.clone(),
                                         )
                                         .text_color(loading_ink)
-                                        .child(host.state_text.message.clone()),
+                                        .max_w(gpui::px(
+                                            pane_width(side) * LOADING_CAPTION_WIDTH_FRACTION,
+                                        ))
+                                        .truncate()
+                                        .child(host.loading_caption(&self.chrome.aliases)),
                                     &host.list.borrow().typeface,
                                     window,
                                 )),

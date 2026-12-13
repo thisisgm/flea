@@ -144,8 +144,14 @@ fn columns_hidden_names_respect_the_tracks_normal_ink() {
                     .unwrap();
                 assert_eq!(inks.len(), 4);
                 for (index, ink) in inks {
+                    if selected && !dim {
+                        let selected_ground =
+                            color(palette.selection.fill).over(ground).quantized();
+                        assert!(ratio(color(ink).quantized(), selected_ground) >= 4.5);
+                        continue;
+                    }
                     let hidden = matches!(index, 1 | 2);
-                    let plated = hover == Some(index) || selected && !dim;
+                    let plated = hover == Some(index);
                     let expected = if hidden && !plated && (!dim || use_hidden) {
                         quiet
                     } else {

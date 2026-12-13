@@ -1,9 +1,10 @@
 //! The list draws row plates and viewport-cached text in one masked paint pass.
 use super::{loading_bar, paint_line, paint_mark, Frame, ListElement};
 use crate::{
-    list::{self, columns::Column, CURSOR_WASH, GREY_CURSOR, HOVER, MATCH_WASH},
-    palette::Theme,
+    list::{self, columns::Column, MATCH_WASH},
+    palette::{Selection, Theme},
     row::format,
+    window::glass::producers,
 };
 use gpui::{fill, point, px, size, App, Bounds, ContentMask, Pixels, Window};
 
@@ -19,16 +20,18 @@ impl ListElement {
         cx: &mut App,
     ) {
         let Frame {
-            palette,
+            mut palette,
             text,
             metrics,
             layout,
             row_width,
             caption,
         } = frame;
-        let marked_wash = std::cell::OnceCell::new();
+        palette.selection = text.selection;
         let mark_palette = palette.mark_inks(window, cx);
+        let plane = producers::color(producers::Producer::Listing, palette.background, window, cx);
         let theme = cx.try_global::<Theme>().copied().unwrap_or_default();
+        let mut icons = crate::palette::RowIcons::new(plane, theme.surface);
         let state = self.state.borrow();
         state.language_paint.borrow_mut().clear();
         let view = &state.view;
@@ -56,41 +59,23 @@ impl ListElement {
                     let height = px(grow.height(shown.view, row));
                     let ground = Bounds::new(point(left, top), size(bounds.size.width, height));
                     let s = shown.state;
-                    // A drop target always gets the accent wash; a marked cursor only draws its rung so washes do not stack.
-                    let wash = if s.drop_target {
-                        Some(palette.accent.opacity(CURSOR_WASH))
-                    } else if s.cursor {
-                        Some(if focused {
-                            palette.accent.opacity(CURSOR_WASH)
-                        } else {
-                            palette.foreground.opacity(GREY_CURSOR)
-                        })
-                    } else if s.selected {
-                        Some(if self.states.other_pane && !focused {
-                            palette.foreground.opacity(GREY_CURSOR)
-                        } else {
-                            *marked_wash.get_or_init(|| {
-                                crate::window::glass::producers::marked_wash(
-                                    palette.marked,
-                                    window,
-                                    cx,
-                                )
-                            })
-                        })
-                    } else if s.hover_lit {
-                        Some(palette.foreground.opacity(HOVER))
-                    } else {
-                        None
-                    };
+                    let wash = s.wash(&palette, focused);
+                    let accent_edge =
+                        s.drop_target || (s.cursor && (focused || theme.high_contrast));
+                    // During rename the field owns keyboard focus and paints its own frame.
+                    let stroke = (!s.renaming && accent_edge).then(|| {
+                        let at = Bounds::new(point(left, top), size(px(metrics.edge), px(row)));
+                        (at, palette.accent_frame)
+                    });
                     if let Some(wash) = wash {
-                        window.paint_quad(fill(ground, wash));
-                    }
-                    let contrast_edge = theme.high_contrast && (s.cursor || s.selected);
-                    if s.drop_target || (s.cursor && focused) || contrast_edge {
-                        window.paint_quad(fill(
-                            Bounds::new(point(left, top), size(px(metrics.edge), px(row))),
-                            palette.accent_frame,
-                        ));
+                        if view.picker.is_some() {
+                            window.paint_quad(fill(ground, wash));
+                            if let Some((at, ink)) = stroke {
+                                window.paint_quad(fill(at, ink));
+                            }
+                        } else {
+                            Selection::paint_row(plane, ground, wash, stroke, window);
+                        }
                     }
                     let Some(prepared) = &shown.prepared else {
                         window.paint_quad(fill(
@@ -122,7 +107,11 @@ impl ListElement {
                         let to = (x + run_end).min(limit);
                         window.paint_quad(fill(
                             Bounds::from_corners(point(from, y), point(to, y + height)),
-                            palette.accent.opacity(MATCH_WASH),
+                            if s.selected {
+                                text.selection.matched
+                            } else {
+                                palette.accent.opacity(MATCH_WASH)
+                            },
                         ));
                     }
                 }
@@ -141,7 +130,14 @@ impl ListElement {
                         checks_painted += list::picker::paint_check(
                             shown, view, metrics, palette, origin, window, cx,
                         );
-                        let ink = list::picker::mark_ink(shown, view, mark_palette, &self.states);
+                        let ink = list::picker::mark_ink(
+                            shown,
+                            view,
+                            mark_palette,
+                            &self.states,
+                            &mut icons,
+                            shown.state.wash(&palette, focused),
+                        );
                         let (marks, pictures) = list::picker::paint_icon(
                             shown,
                             (view, metrics),
@@ -156,7 +152,9 @@ impl ListElement {
                         let Some(prepared) = &shown.prepared else {
                             continue;
                         };
-                        let meta = if lifted || view.picker.is_some() {
+                        let meta = if shown.state.selected {
+                            text.selection.ink
+                        } else if lifted || view.picker.is_some() {
                             text.foreground
                         } else {
                             text.metadata
@@ -185,7 +183,7 @@ impl ListElement {
                                 }
                                 Column::Mode => left + px(cell.x),
                             };
-                            let ink = if column == Column::Date && recent {
+                            let ink = if column == Column::Date && recent && !lifted {
                                 text.foreground
                             } else {
                                 meta
@@ -211,7 +209,11 @@ impl ListElement {
                                 self.held.row(shown.index),
                                 &metrics,
                             );
-                            let ink = text.name(prepared.ink, shown.state.lifted());
+                            let ink = if shown.state.selected {
+                                text.selection.ink
+                            } else {
+                                text.name(prepared.ink, shown.state.lifted())
+                            };
                             let line = shown.name_line_for(prepared);
                             let name_mask = ContentMask {
                                 bounds: shown.name_slot(row_names, &metrics),
@@ -242,7 +244,7 @@ impl ListElement {
                                     + prepared.name.line().width
                                     + px(metrics.gap);
                                 let caption_ink = if shown.state.lifted() {
-                                    text.foreground
+                                    ink
                                 } else {
                                     text.metadata
                                 };
@@ -260,12 +262,18 @@ impl ListElement {
                     list::tags::paint(&state, &self.held, bounds, &theme, window);
                     list::git::paint(&state, &self.held, bounds, &theme, window);
                     // RowDropTarget.qml: the label is an accent caption at the row's right padding, in place of the hidden cells.
-                    if let (Some((_, caption)), Some(line)) = (state.drawn.drop, &state.drop_line) {
-                        let ink = crate::window::glass::producers::drop_caption(
-                            palette.accent,
-                            window,
-                            cx,
-                        );
+                    if let (Some((index, caption)), Some(line)) =
+                        (state.drawn.drop, &state.drop_line)
+                    {
+                        let ink = if self.states.row(index, self.held.listing).selected {
+                            text.selection.ink
+                        } else {
+                            crate::window::glass::producers::drop_caption(
+                                palette.accent,
+                                window,
+                                cx,
+                            )
+                        };
                         #[cfg(test)]
                         crate::window::glass::record_drop_caption(ink);
                         paint_line(
@@ -295,7 +303,11 @@ impl ListElement {
                             continue;
                         };
                         let (key, data) = clip.svg();
-                        let ink = mark_palette.muted_frame;
+                        let ink = if shown.state.selected && view.picker.is_none() {
+                            text.selection.icon
+                        } else {
+                            mark_palette.muted_frame
+                        };
                         #[cfg(test)]
                         crate::window::glass::record_clipboard_mark(shown.index, &key, ink);
                         paint_mark(key, data, mark.origin, metrics.clip, ink, window, cx);

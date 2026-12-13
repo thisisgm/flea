@@ -14,15 +14,20 @@ impl GridElement {
         state: &GridState,
         drawn: &Drawn,
         origin: gpui::Point<Pixels>,
-        inks: (&Ink, Option<RowMarks>),
+        inks: (&Ink, Option<RowMarks>, &mut crate::palette::RowIcons),
         window: &mut Window,
         cx: &App,
     ) {
-        let (ink, marks) = inks;
-        let frame_ink = marks.map_or_else(
-            || producers::text_ink(ink.muted_frame, window, cx),
-            |marks| marks.muted_frame,
-        );
+        let (ink, marks, icons) = inks;
+        let selected = drawn.selected && self.focus.selection_fill().is_none();
+        let frame_ink = if selected {
+            ink.selection.icon
+        } else {
+            marks.map_or_else(
+                || producers::text_ink(ink.muted_frame, window, cx),
+                |marks| marks.muted_frame,
+            )
+        };
         let Some(layout) = state.layout.as_ref() else {
             panic!("prepaint laid the grid out");
         };
@@ -44,19 +49,27 @@ impl GridElement {
                     .map_or(crate::row::marks::Mark::File, |tile| tile.mark)
                     .svg()
             });
-            let mark_ink = if drawn.cursor || drawn.selected {
-                marks.map_or(ink.foreground, |marks| marks.active)
-            } else {
-                frame_ink
-            };
             let slot = bounds_of(origin, layout.mark(drawn.slot));
+            let mark_ink = if selected {
+                ink.selection.file_icon(cut)
+            } else {
+                let role = if drawn.cursor || drawn.selected {
+                    marks.map_or(ink.foreground, |marks| marks.active)
+                } else {
+                    frame_ink
+                };
+                let wash = super::plate(drawn, ink, self.focus.focused());
+                let drop = (drawn.drop.is_some() && !drawn.selected)
+                    .then(|| ink.accent.opacity(crate::list::CURSOR_WASH));
+                icons.on(role.opacity(dim), wash, drop)
+            };
             if window
                 .paint_svg(
                     slot,
                     key.clone(),
                     Some(data),
                     TransformationMatrix::unit(),
-                    mark_ink.opacity(dim),
+                    mark_ink,
                     cx,
                 )
                 .is_ok()
@@ -69,13 +82,13 @@ impl GridElement {
                         index: drawn.listing,
                         key,
                         data,
-                        ink: mark_ink.opacity(dim),
+                        ink: mark_ink,
                         slot,
                         label_x: f32::from(origin.x) + drawn.caption.x,
                         cursor: drawn.cursor,
                         hovered: drawn.hovered,
                         cut,
-                        opacity: dim,
+                        opacity: mark_ink.a,
                     });
             }
         }
@@ -119,7 +132,11 @@ impl GridElement {
             let run = &labels[kind as usize];
             let top = caption.origin.y + px(line);
             let x = caption.origin.x + (caption.size.width - run.line().width) / 2.;
-            let accent = producers::drop_caption(ink.accent, window, cx);
+            let accent = if drawn.selected {
+                ink.selection.ink
+            } else {
+                producers::drop_caption(ink.accent, window, cx)
+            };
             #[cfg(test)]
             crate::window::glass::record_drop_caption(accent);
             let _ = window.paint_glyph_run(point(x, baseline(run, top, line, window)), run, accent);

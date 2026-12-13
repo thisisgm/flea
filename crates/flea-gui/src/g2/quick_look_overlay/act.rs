@@ -9,6 +9,7 @@ impl QuickLook {
         }
         match hit {
             Hit::Close => self.close(cx),
+            Hit::Volume => {}
             Hit::OpenWith => cx.emit(Event::OpenWith),
             Hit::CopyPatch => cx.emit(Event::CopyPatch),
             Hit::Word(index) => {

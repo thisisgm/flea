@@ -47,7 +47,7 @@ impl ListState {
             Metrics::for_typeface(&self.typeface).for_dual(self.view.dual, self.typeface.body);
         metrics.row = self.columns_row();
         if self.view.contents {
-            metrics.row = crate::g2::file_search::contents::BLOCK_H;
+            metrics.row = crate::g2::file_search::contents::BlockLayout::new(&self.typeface).pitch;
         }
         metrics
     }
@@ -67,6 +67,10 @@ impl ListState {
             small: of(self.typeface.body_small),
             caption: of(self.typeface.caption),
         };
+        if self.view.picker.is_some() {
+            // Choosers own their widths and never persist them. Refresh with the face or catalog.
+            self.view.stored = super::picker::widths(self, advance.caption, window);
+        }
         self.advance = Some(advance);
         advance
     }
@@ -107,8 +111,11 @@ impl ListState {
         let (metrics, mut tokens) = self.measure(window);
         tokens.flush_size = self.view.dual;
         if self.view.picker.is_some() {
-            tokens.measured[super::columns::Column::Size.slot()] = 70.;
-            tokens.measured[super::columns::Column::Date.slot()] = 80.;
+            // Drop a whole column before cutting its values or consuming the checkbox slot.
+            tokens.name_min += super::picker::leading(&self.view, &metrics);
+            for column in [columns::Column::Size, columns::Column::Date] {
+                tokens.measured[column.slot()] = tokens.wanted(column, self.view.stored);
+            }
         }
         if self.view.tags_shown {
             tokens.name_min += flea::ui_logic_rail_places::tags::ROW_SLOT + metrics.gap;

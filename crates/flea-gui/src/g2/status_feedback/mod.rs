@@ -93,6 +93,8 @@ pub struct Counters {
     pub frames: std::cell::Cell<usize>,
     /// Timers it armed to wake at a deadline.
     pub timers: std::cell::Cell<usize>,
+    #[cfg(test)]
+    pub hides: std::cell::Cell<usize>,
 }
 
 pub(crate) fn bump(cell: &std::cell::Cell<usize>) {

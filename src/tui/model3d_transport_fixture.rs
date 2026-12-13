@@ -71,6 +71,8 @@ os.chmod(root / 'runtime', 0o700)
 (root / 'Prints/bracket.stl').write_bytes(models.stl(models.bracket(), 'bracket.stl'))
 (root / 'Prints/shelf-kit.3mf').write_bytes(models.shelf_kit_3mf(1200000))
 env = dict(PATH='/usr/bin:/bin', HOME=str(root / 'home'), LANG='C.UTF-8', TERM='xterm-kitty', COLORTERM='truecolor')
+# The triangle count assertion uses English thousands separators.
+env['LC_NUMERIC'] = 'en_US.UTF-8'
 for variable, name in [('XDG_CONFIG_HOME','config'), ('XDG_CACHE_HOME','cache'), ('XDG_STATE_HOME','state'), ('XDG_DATA_HOME','data'), ('XDG_RUNTIME_DIR','runtime')]:
     env[variable] = str(root / name)
 master, slave = pty.openpty()

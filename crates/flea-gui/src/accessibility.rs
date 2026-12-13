@@ -1,4 +1,6 @@
 //! Synthetic controls share their painted viewport and a frame-local Click listener.
+mod button;
+pub(crate) use button::{button, checkbox};
 pub(crate) mod listing;
 
 use crate::state::Shell;

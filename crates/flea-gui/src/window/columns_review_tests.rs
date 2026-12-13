@@ -324,3 +324,75 @@ fn u09_review_r1_peek_tiles_draw_inside_their_own_track() {
         "the hero mark at {hero:?} is outside its Child track {child:?}"
     );
 }
+
+#[test]
+fn collapsing_the_child_notifies_its_empty_hero_only_once() {
+    use crate::list::pane::{Held, Move};
+    use std::rc::Rc;
+
+    let mut cx = context();
+    let (window, _requests) = open(&mut cx, "/srv/a/b/c");
+    change(&mut cx, window, |shell, window, cx| {
+        shell.launch.settings.data =
+            flea::jsondoc::parse(r#"{"preview":{"column":false}}"#).unwrap();
+        let host = shell.panes[0].as_mut().unwrap();
+        host.pane.held = Rc::new(Held {
+            listing: host.pane.held.listing,
+            total: 2,
+            start: 0,
+            rows: vec![
+                super::host::row("d01", true),
+                super::host::row("file.txt", false),
+            ],
+        });
+        host.changed(&shell.locale);
+        shell.sync_columns(window, cx);
+        peek(shell, "/srv/a/b/c/d01", &[], false, window, cx);
+        settle(shell, window, cx);
+    });
+    frame(&mut cx, window);
+
+    let child = Slot::Child.index();
+    let hero = window
+        .update(&mut cx, |shell, _, cx| {
+            let columns = shell.panes[0].as_ref().unwrap().columns.as_ref().unwrap();
+            let hero = columns.heroes[child].as_ref().unwrap();
+            assert!(hero.read(cx).rotation().visible());
+            hero.clone()
+        })
+        .unwrap();
+    // GPUI invalidates a mounted view directly, so count hides at their notify site.
+    let counters = window
+        .update(&mut cx, |_, _, cx| hero.read(cx).counters.clone())
+        .unwrap();
+    assert_eq!(counters.hides.get(), 0);
+
+    let move_cursor = |cx: &mut _, movement| {
+        change(cx, window, |shell, window, cx| {
+            assert!(shell.panes[0].as_mut().unwrap().pane.move_cursor(movement));
+            shell.sync_columns(window, cx);
+        });
+        frame(cx, window);
+    };
+    move_cursor(&mut cx, Move::Down);
+    change(&mut cx, window, |shell, _, cx| {
+        let columns = shell.panes[0].as_ref().unwrap().columns.as_ref().unwrap();
+        assert!(columns.painters.get(Slot::Child).is_none());
+        assert!(!hero.read(cx).rotation().visible());
+    });
+    assert_eq!(
+        counters.hides.get(),
+        1,
+        "collapse must notify the hero once"
+    );
+    for _ in 0..3 {
+        frame(&mut cx, window);
+    }
+    assert_eq!(counters.hides.get(), 1, "collapsed renders must stay quiet");
+    move_cursor(&mut cx, Move::Up);
+    change(&mut cx, window, |shell, _, cx| {
+        let columns = shell.panes[0].as_ref().unwrap().columns.as_ref().unwrap();
+        assert!(columns.painters.get(Slot::Child).is_some());
+        assert!(hero.read(cx).rotation().visible());
+    });
+}

@@ -204,3 +204,70 @@ fn addrcopy_a_folder_that_is_not_utf8_copies_its_exact_bytes(cx: &mut TestAppCon
     assert_eq!(status(&shell, cx), "Copied /files/col\u{fffd}");
     shell.update(cx, |shell, _| shell.stop_for_app_quit());
 }
+
+#[gpui::test]
+fn narrow_toolbar_keeps_the_folder_copy_and_view_controls(cx: &mut TestAppContext) {
+    use crate::window::dispatch::test_shell::open_root_at;
+
+    let folder = "/files/Documents/Studio";
+    let (shell, cx) = open_root_at(cx, folder);
+    land(&shell, cx, folder, vec![row("child", true)], 1);
+    cx.simulate_resize(gpui::size(px(350.), px(700.)));
+    draw(cx);
+    let text = read(&shell, cx, "crumbText", &[]);
+    assert!(text.contains('…') && text.ends_with("/Studio"), "{text}");
+    let (left, end, y) = line(&shell, cx);
+    hover(cx, point(px(left + end - 2.), px(y)));
+    assert!(shown(&shell, cx));
+    assert_eq!(line(&shell, cx), (left, end, y));
+    shell.read_with(cx, |shell, cx| {
+        let chrome = shell.chrome.view.as_ref().unwrap().read(cx);
+        let frame = chrome.frame.borrow();
+        let copy = frame.controls[crate::path::chrome::COPY].bounds.unwrap();
+        assert!(copy.left() >= px(left + end));
+        assert!(copy.right() <= frame.controls[2].bounds.unwrap().left());
+        for control in &frame.controls[5..=8] {
+            assert!(control.reachable && control.enabled && control.visible);
+            assert_eq!(control.bounds.unwrap().size, gpui::size(px(24.), px(30.)));
+        }
+    });
+    let centre = read(&shell, cx, "chromeButtonCentre", &["copy"]);
+    press(cx, &centre, 1);
+    assert_eq!(clipboard(cx).as_deref(), Some(folder));
+    cx.simulate_keystrokes("ctrl-l");
+    draw(cx);
+    assert_eq!(read(&shell, cx, "pathBarText", &[]), format!("{folder}/"));
+    cx.simulate_keystrokes("escape");
+    cx.simulate_resize(gpui::size(px(1280.), px(700.)));
+    draw(cx);
+    assert_eq!(read(&shell, cx, "crumbText", &[]), folder);
+    let parent = read(&shell, cx, "crumbCentre", &["2"]);
+    press(cx, &parent, 1);
+    assert_eq!(asked(&shell, cx), "/files/Documents");
+    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+}
+
+#[gpui::test]
+fn narrow_toolbar_plain_path_in_grid_keeps_the_tail_and_edits_the_full_path(
+    cx: &mut TestAppContext,
+) {
+    let (shell, cx) = crate::window::dispatch::test_shell::open_root_with(
+        cx,
+        r#""view":"grid","addressBar":"path","keys":"default""#,
+        None,
+    );
+    let name = "A very long directory ending in Studio";
+    land(&shell, cx, "/files", vec![row(name, true)], 1);
+    cx.simulate_keystrokes("enter");
+    let folder = format!("/files/{name}");
+    land(&shell, cx, &folder, vec![row("child", true)], 2);
+    cx.simulate_resize(gpui::size(px(350.), px(700.)));
+    draw(cx);
+    let text = read(&shell, cx, "crumbText", &[]);
+    assert!(text.starts_with('…') && text.ends_with("Studio"), "{text}");
+    assert_eq!(read(&shell, cx, "crumbCount", &[]), "1");
+    let centre = read(&shell, cx, "crumbCentre", &["0"]);
+    press(cx, &centre, 1);
+    assert_eq!(read(&shell, cx, "pathBarText", &[]), format!("{folder}/"));
+    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+}

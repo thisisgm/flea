@@ -3,7 +3,7 @@ use super::menu::{Face, Outcome};
 use super::tests::{file_rows, window, with, WIDE};
 use gpui::TestAppContext;
 
-// EY-536: a still pointer's notches step one enabled row each; the scene's pointer-at before every notch is a hover on Copy, which re-lights it first.
+// EY-536: a still pointer's notches step one enabled row each; repeated hover events do not reset the wheel cursor.
 #[gpui::test]
 fn fixmenus_ey536_a_still_pointer_wheel_steps_one_enabled_row_per_notch(cx: &mut TestAppContext) {
     let (handle, _) = window(cx);
@@ -16,7 +16,7 @@ fn fixmenus_ey536_a_still_pointer_wheel_steps_one_enabled_row_per_notch(cx: &mut
                 .position(|row| !row.separator && row.action == action)
                 .unwrap()
         };
-        let [cut, copy, duplicate, rename] = ["cut", "copy", "duplicate", "rename"].map(at);
+        let [copy, duplicate, rename] = ["copy", "duplicate", "rename"].map(at);
         let (x, y) = (card.frame.x + 30., card.row_screen_top(copy) + 10.);
         // A notch down is -120 raw units and a notch up +120, as the platform wheel reports them.
         let notches = [-120, -120, 120];
@@ -43,9 +43,8 @@ fn fixmenus_ey536_a_still_pointer_wheel_steps_one_enabled_row_per_notch(cx: &mut
             })
             .collect();
         assert_eq!(
-            warped,
-            [Some(duplicate), Some(duplicate), Some(cut)],
-            "the GPUI capture's 10, 12, 12, 9 is a hover on Copy before each notch"
+            warped, still,
+            "a hover on Copy before each notch must not redirect wheel steps"
         );
     });
 }

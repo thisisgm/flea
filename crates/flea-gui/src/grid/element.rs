@@ -132,6 +132,7 @@ pub struct Ink {
     pub muted_frame: Hsla,
     pub accent: Hsla,
     pub accent_frame: Hsla,
+    pub(crate) selection: crate::palette::Selection,
     pub high_contrast: bool,
     /// Settings > View > Highlight on hover: the pointer's tile takes the 8% wash; the name tip shows either way.
     pub hover_wash: bool,

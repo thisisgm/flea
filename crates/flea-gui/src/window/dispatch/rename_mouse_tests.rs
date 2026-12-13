@@ -246,3 +246,29 @@ fn rename_window_blur_ends_selection_drag(cx: &mut TestAppContext) {
     cx.simulate_mouse_up(start, MouseButton::Left, Modifiers::default());
     close(&shell, cx);
 }
+
+#[gpui::test]
+fn rename_fill_tracks_the_stem_without_an_extra_selection_line(cx: &mut TestAppContext) {
+    use crate::path::field::marks::marks;
+
+    let (shell, cx, _lines) = ready(cx, "default");
+    cx.simulate_keystrokes("f2");
+    draw(cx);
+    let (frame, stem) = shell.read_with(cx, |shell, _| {
+        let edit = shell.rename.edit.as_ref().unwrap();
+        let dot = edit.entry.text.rfind('.').unwrap();
+        (edit.line.frame.unwrap(), dot)
+    });
+    let (start, end) = points(&shell, cx, 0, stem);
+    let opened = cx.update(|window, _| marks(window, frame));
+    assert!(opened.underlines.is_empty());
+    assert!(opened
+        .washes
+        .iter()
+        .any(|edge| { opened.lands(edge.left(), start.x) && opened.lands(edge.right(), end.x) }));
+    cx.simulate_click(end, Modifiers::default());
+    draw(cx);
+    let collapsed = cx.update(|window, _| marks(window, frame));
+    assert!(collapsed.underlines.is_empty() && collapsed.washes.is_empty());
+    close(&shell, cx);
+}

@@ -135,6 +135,7 @@ pub enum TableId {
 pub enum Hit {
     Link {
         rect: (f32, f32, f32, f32),
+        clip: Bounds<Pixels>,
         url: String,
     },
     Table {
@@ -144,10 +145,6 @@ pub enum Hit {
         /// The first body row across the whole content width, where the sideways shift puts it.
         row: Option<(f32, f32, f32, f32)>,
     },
-}
-
-fn inside(rect: (f32, f32, f32, f32), (x, y): (f32, f32)) -> bool {
-    x >= rect.0 && y >= rect.1 && x < rect.0 + rect.2 && y < rect.1 + rect.3
 }
 
 /// A touchpad stroke's taker until it ends: a table it went to sideways, or the document.
@@ -379,9 +376,15 @@ impl Render for MarkdownView {
             .child(
                 canvas(
                     move |bounds, window, cx| {
-                        laid.update(cx, |view, cx| view.prepare(bounds, window, cx))
+                        laid.update(cx, |view, cx| {
+                            let released = view.prepare(bounds, window, cx);
+                            (released, view.link_hitboxes(bounds, window))
+                        })
                     },
-                    move |bounds, released, window, cx| {
+                    move |bounds, (released, links), window, cx| {
+                        for link in &links {
+                            window.set_cursor_style(gpui::CursorStyle::PointingHand, link);
+                        }
                         for image in released {
                             let _ = window.drop_image(image);
                         }

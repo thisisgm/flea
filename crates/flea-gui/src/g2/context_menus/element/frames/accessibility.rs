@@ -142,8 +142,8 @@ impl Element for Surface {
                 size(px(card.frame.w - 2.), px(height as f32)),
             );
             let child = viewport.push(builder, id, row, node, target);
-            let focused =
-                card.cursor == Some(index) && (self.part == Part::Flyout || menu.flyout.is_none());
+            let focused = card.cursor == Some(index)
+                && (self.part == Part::Flyout || menu.keyboard_flyout().is_none());
             set_active_descendant(builder.parent_node(), child, focused);
         }
     }

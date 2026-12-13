@@ -16,6 +16,9 @@ fn key(cx: &mut TestAppContext, handle: WindowHandle<Root>, value: &str) {
     VisualTestContext::from_window(handle.into(), cx).simulate_keystrokes(value);
 }
 
+#[path = "keyboard_position_tests.rs"]
+mod keyboard_position_tests;
+
 #[gpui::test]
 fn u06_live_menu_pointer_mount_paint_hover_disabled_and_outside_press(cx: &mut TestAppContext) {
     cx.update(|cx| {
@@ -79,39 +82,49 @@ fn u06_live_menu_pointer_mount_paint_hover_disabled_and_outside_press(cx: &mut T
         }),
         "the reader's card bounds must exist in the painted frame"
     );
-    let (rename, paste) = handle
+    let centres = |cx: &mut TestAppContext| {
+        handle
+            .update(cx, |root, _, cx| {
+                let shell = root.shell.read(cx);
+                let menu = shell.menu.menu.borrow();
+                let card = menu.card.as_ref().unwrap();
+                let centre = |action| {
+                    let index = card
+                        .entries
+                        .iter()
+                        .position(|entry| entry.action == action)
+                        .unwrap();
+                    (
+                        index,
+                        gpui::point(
+                            px(card.frame.x + card.frame.w / 2.),
+                            px(card.row_screen_top(index)
+                                + flea::ui_logic_context_menus::fit::ROW as f32 / 2.),
+                        ),
+                    )
+                };
+                (centre("rename"), centre("paste"))
+            })
+            .unwrap()
+    };
+    let (resting, _) = centres(cx);
+    handle
         .update(cx, |root, _, cx| {
-            let shell = root.shell.read(cx);
-            let menu = shell.menu.menu.borrow();
-            let card = menu.card.as_ref().unwrap();
-            let centre = |action| {
-                let index = card
-                    .entries
-                    .iter()
-                    .position(|entry| entry.action == action)
-                    .unwrap();
-                (
-                    index,
-                    gpui::point(
-                        px(card.frame.x + card.frame.w / 2.),
-                        px(card.row_screen_top(index)
-                            + flea::ui_logic_context_menus::fit::ROW as f32 / 2.),
-                    ),
-                )
-            };
-            (centre("rename"), centre("paste"))
+            let menu = root.shell.read(cx).menu.menu.borrow();
+            assert_eq!(menu.anchor(), (f32::from(point.x), f32::from(point.y)));
         })
         .unwrap();
     key(cx, handle, "escape");
     frame(cx, handle);
     VisualTestContext::from_window(handle.into(), cx).simulate_mouse_move(
-        rename.1,
+        resting.1,
         None,
         Default::default(),
     );
     key(cx, handle, "m");
     ready(cx, &mut fixture);
     frame(cx, handle);
+    let (rename, paste) = centres(cx);
     assert_eq!(
         read(cx, handle, "contextMenuCursor").stdout,
         "0\n",
@@ -128,10 +141,7 @@ fn u06_live_menu_pointer_mount_paint_hover_disabled_and_outside_press(cx: &mut T
         None,
         Default::default(),
     );
-    assert_eq!(
-        read(cx, handle, "contextMenuCursor").stdout.trim(),
-        rename.0.to_string()
-    );
+    assert_eq!(read(cx, handle, "contextMenuCursor").stdout.trim(), "0");
     VisualTestContext::from_window(handle.into(), cx).simulate_mouse_down(
         paste.1,
         MouseButton::Left,
@@ -142,10 +152,7 @@ fn u06_live_menu_pointer_mount_paint_hover_disabled_and_outside_press(cx: &mut T
         "true\n",
         "disabled Paste sends nothing and leaves the menu open"
     );
-    assert_eq!(
-        read(cx, handle, "contextMenuCursor").stdout.trim(),
-        rename.0.to_string()
-    );
+    assert_eq!(read(cx, handle, "contextMenuCursor").stdout.trim(), "0");
     VisualTestContext::from_window(handle.into(), cx).simulate_mouse_down(
         gpui::point(px(2.), px(2.)),
         MouseButton::Left,

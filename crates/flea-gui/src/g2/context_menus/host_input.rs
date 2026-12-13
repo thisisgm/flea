@@ -1,4 +1,6 @@
 //! The menu's input layer occludes the listing and keeps resting-pointer opens on the first row.
+mod anchor;
+
 use super::{element::MenuElement, menu::Outcome};
 use crate::{input::PLATFORM_SCROLL_GAIN, pane::states::Kind, state::Shell, window::startup::View};
 use gpui::{
@@ -216,26 +218,29 @@ impl Shell {
         if self.wheel_blocked(cx) {
             return;
         }
-        if host.pane.held.row(host.pane.cursor).is_none() && self.locked_folder(side).is_none() {
-            self.menu_notice(side, self.locale.catalog.tr("clipboard.no_cursor_row"), cx);
-            return;
-        }
         let geometry = self.geometry(window);
         let row = (host.pane.held.total > 0).then_some(host.pane.cursor);
-        let pane = geometry.rows(side, self.view == View::Dual, self.slots.strip_height);
-        let y = pane.y + host.pane.cursor as f32 * host.pane.row_height() - host.pane.scroll_y
-            + host.pane.row_height() / 2.;
+        let pane = geometry.rows(
+            side,
+            self.view == View::Dual,
+            self.slots.strip_height_for(side),
+        );
         // Pane.qml openCursorMenu: the locked hero has no rows, so its menu opens at the listing's centre.
-        let locked = self.locked_folder(side).is_some();
-        let centre = (pane.x + pane.width / 2., pane.y + pane.height / 2.);
-        // In Columns the cursor row is in the active column, so the menu opens over that column's row.
-        let at = if locked {
-            centre
-        } else {
-            self.columns_cursor_anchor(side)
-                .unwrap_or((pane.x + 14., y))
+        if self.locked_folder(side).is_some() {
+            let centre = (pane.x + pane.width / 2., pane.y + pane.height / 2.);
+            self.open_menu(side, row, centre, window, cx);
+            return;
+        }
+        let Some(facts) = host.pane.held.row(host.pane.cursor) else {
+            self.menu_notice(side, self.locale.catalog.tr("clipboard.no_cursor_row"), cx);
+            return;
         };
-        self.open_menu(side, row, at, window, cx);
+        let target = self.menu_target_rect(side, host, facts, pane, window);
+        self.open_menu(side, row, (target.x, target.y + target.h), window, cx);
+        // Refit only keyboard placement once the saved card has a measured height.
+        if self.menu.presentation.at.is_some() {
+            self.menu.presentation.target = Some(target);
+        }
     }
 
     /// m, the Menu key and Shift+F10: an empty folder has no row to open, so Focus.js says so instead of opening the folder menu.

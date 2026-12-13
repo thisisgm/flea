@@ -137,6 +137,8 @@ fn a_wait_whose_mark_is_drawn_keeps_it_across_a_superseding_place(cx: &mut TestA
     assert!(tick(cx, handle, since + CAP_MS));
     assert!(tick(cx, handle, since + SHOW_AFTER_MS));
     let next = shell(cx, handle, |shell, window, cx| {
+        let host = shell.panes[0].as_ref().unwrap();
+        assert!(host.loading_caption(&[]).ends_with(" · slow"));
         let options = Options {
             supersede: true,
             ..Options::default()
@@ -151,6 +153,8 @@ fn a_wait_whose_mark_is_drawn_keeps_it_across_a_superseding_place(cx: &mut TestA
             shell.mark_drawn(0),
             "a wait already past the delay does not start it again"
         );
+        let host = shell.panes[0].as_ref().unwrap();
+        assert!(host.loading_caption(&[]).ends_with(" · slower"));
     });
 }
 

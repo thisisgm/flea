@@ -205,3 +205,33 @@ fn s8_15_a_share_with_unknown_room_names_its_kind_and_no_free_figure(cx: &mut Te
         "a sized share that is full says so"
     );
 }
+
+#[gpui::test]
+fn disk_borrows_idle_space_and_returns_it_when_a_notice_arrives(cx: &mut TestAppContext) {
+    let handle = open(cx);
+    cx.simulate_window_resize(handle.into(), gpui::size(gpui::px(900.), gpui::px(730.)));
+    frame(cx, handle);
+    answer(cx, handle, "/files", "tmpfs local filesystem tmpfs local");
+    frame(cx, handle);
+    let idle = json(cx, handle, "statusFooterState");
+    let disk = idle.get("disk").unwrap();
+    let left = idle.get("left").unwrap();
+    let number = |field: &flea::jsondoc::Json, key: &str| field.get(key).unwrap().as_f64().unwrap();
+    assert!(number(disk, "implicitWidth") > 291.);
+    assert_eq!(disk.get("truncated").unwrap().as_bool(), Some(false));
+    assert!(number(disk, "x") >= number(left, "x") + number(left, "implicitWidth") + 14.);
+
+    handle
+        .update(cx, |shell, _, cx| shell.status_note("Folder copied", cx))
+        .unwrap();
+    frame(cx, handle);
+    frame(cx, handle);
+    let active = json(cx, handle, "statusFooterState");
+    let disk = active.get("disk").unwrap();
+    let centre = active.get("centre").unwrap();
+    assert_eq!(number(disk, "width"), 291.);
+    assert_eq!(disk.get("truncated").unwrap().as_bool(), Some(true));
+    assert_eq!(centre.get("text").unwrap().as_str(), Some("Folder copied"));
+    assert_eq!(centre.get("truncated").unwrap().as_bool(), Some(false));
+    assert!(number(centre, "x") + number(centre, "width") + 13. <= number(disk, "x"));
+}

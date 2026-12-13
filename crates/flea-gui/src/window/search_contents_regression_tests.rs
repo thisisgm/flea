@@ -92,6 +92,12 @@ fn g12_vfix_marked_blocks_paint_above_the_opaque_contents_ground() {
                 .unwrap_or_default();
             let palette = crate::list::Palette::inherited(&window.text_style(), theme);
             let quads = window.painted_quads();
+            let markers = quads.iter().filter(|quad| {
+                quad.bounds.size.width.as_f32() == 4. * scale
+                    && quad.bounds.size.height.as_f32() == 4. * scale
+                    && quad.bounds.left().as_f32() == 8. * scale
+            });
+            assert_eq!(markers.count(), 0, "selection uses the block surface");
             let last_ground = |index: usize| {
                 let x = 860. * scale;
                 let y = (index as f32 * BLOCK_H + 40.) * scale;
@@ -105,27 +111,14 @@ fn g12_vfix_marked_blocks_paint_above_the_opaque_contents_ground() {
                     })
                     .and_then(|quad| quad.background.as_solid())
             };
-            let marked = if focused {
-                palette.marked
-            } else {
-                palette.foreground.opacity(crate::list::TRACK)
-            };
-            for index in [0, 1] {
+            // Moving focus changes the cursor edge, never the three selected fills.
+            for index in [0, 1, 2] {
                 assert_eq!(
                     last_ground(index),
-                    Some(marked),
+                    Some(palette.marked),
                     "marked block {index}, focused={focused}, hover={hovered:?}"
                 );
             }
-            assert_eq!(
-                last_ground(2),
-                Some(if focused {
-                    palette.accent.opacity(crate::list::CURSOR_WASH)
-                } else {
-                    palette.foreground.opacity(crate::list::GREY_CURSOR)
-                }),
-                "cursor on a marked block draws only its rung"
-            );
             assert_eq!(
                 last_ground(3),
                 Some(if hovered.is_some() && wash {

@@ -89,7 +89,7 @@ impl QuickLook {
                     .get(index)
                     .is_some_and(|(word, _)| word == label)
             }),
-            Hit::OpenWith => false,
+            Hit::OpenWith | Hit::Volume => false,
         }
     }
 }

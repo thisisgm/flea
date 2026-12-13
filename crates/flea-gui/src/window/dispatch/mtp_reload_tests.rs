@@ -279,7 +279,14 @@ fn mtp_reload_permission_and_real_errors_keep_their_original_state(cx: &mut Test
     });
     draw(cx);
     assert!(cx.debug_bounds("fb1-reload").is_none());
-    assert!(cx.debug_bounds("fb1-state-detail").is_none());
+    assert!(cx.debug_bounds("fb1-state-detail").is_some());
+    shell.read_with(cx, |shell, cx| {
+        let notice = shell.surfaces[0].notice().unwrap().read(cx);
+        let facts = notice.facts().unwrap();
+        assert_eq!(facts.kind, crate::g2::status_feedback::state::Kind::Error);
+        assert_eq!(facts.sentence.as_ref(), "/files/phone could not be read.");
+        assert_eq!(facts.detail.as_ref(), "Go to folder · Ctrl+L");
+    });
     shell.update(cx, |shell, _| shell.stop_for_app_quit());
 }
 

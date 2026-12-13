@@ -4,7 +4,7 @@ use crate::{
         filter::{Asked, Drawn, Filter, LineKey, PaneSeam},
         keys::{self, Classified},
         present,
-        strip::{self, StripState},
+        strip::StripState,
         wire::{self, Line},
         StripView,
     },
@@ -227,6 +227,9 @@ impl Shell {
         let owner = &host.filter.owner;
         if !owner.up() {
             self.slots.strips[side] = None;
+            if self.slots.strips.iter().all(Option::is_none) {
+                self.slots.strip_height = 0.;
+            }
             return;
         }
         let folder = std::path::Path::new(&host.path)
@@ -257,6 +260,7 @@ impl Shell {
             host.filter.input_generation = None;
         }
         drop(entry);
+        self.slots.strip_height = strip.height();
         drop(strip);
         if let Some(counts) = owner.counts(listing) {
             host.status = present::status(&counts, &self.locale.catalog).into();
@@ -269,7 +273,6 @@ impl Shell {
             .clone();
         view.update(cx, |_, cx| cx.notify());
         self.slots.strips[side] = Some(view.into());
-        self.slots.strip_height = strip::HEIGHT;
     }
 
     /// Whether "/" or a standing filter owns this action on the focused pane, ahead of the pane's own moves.

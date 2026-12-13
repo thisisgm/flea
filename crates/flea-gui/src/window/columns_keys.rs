@@ -11,10 +11,8 @@ impl PaneHost {
     pub(crate) fn columns_rows(&self) -> (f32, f32) {
         let list = self.list.borrow();
         if list.view.contents {
-            (
-                crate::g2::file_search::contents::BLOCK_H,
-                crate::g2::file_search::contents::ROW_H,
-            )
+            let layout = crate::g2::file_search::contents::BlockLayout::new(&list.typeface);
+            (layout.pitch, layout.band)
         } else {
             (list.columns_row(), list.columns_row())
         }
