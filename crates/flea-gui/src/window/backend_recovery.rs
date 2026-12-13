@@ -140,19 +140,13 @@ impl Shell {
                 return Ok(false);
             }
         };
-        let replies = backend.replies.clone();
-        host.reader = Some(cx.spawn_in(window, async move |shell, cx| {
-            while let Ok(event) = replies.recv().await {
-                if shell
-                    .update_in(cx, |shell, window, cx| {
-                        shell.receive(side, event, window, cx)
-                    })
-                    .is_err()
-                {
-                    break;
-                }
-            }
-        }));
+        host.reader = Some(Self::backend_reader(
+            side,
+            host,
+            backend.replies.clone(),
+            window,
+            cx,
+        ));
         self.clipboard.board.unwatch(side as u64);
         self.clipboard.board.watch(
             side as u64,

@@ -265,6 +265,7 @@ impl Shell {
             Ok(backend) => {
                 host.reader = Some(Self::backend_reader(
                     side,
+                    &mut host,
                     backend.replies.clone(),
                     window,
                     cx,
