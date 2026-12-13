@@ -24,8 +24,9 @@ pub(crate) fn number(meta: Option<&Json>, key: &str) -> i64 {
 }
 
 impl SelectionPreview {
+    // PDF, Office and model previews hold the drag-start width to defer raster work until release.
     pub(in crate::window) fn layout_width(&self, kind: Kind) -> f32 {
-        if matches!(kind, Kind::Pdf | Kind::Model) {
+        if matches!(kind, Kind::Pdf | Kind::Office | Kind::Model) {
             self.list_drag_width.unwrap_or(self.width)
         } else {
             self.width

@@ -328,7 +328,7 @@ impl SelectionPreview {
             )
         };
         let pad = crate::list::Metrics::for_typeface(&self.face).pad;
-        measure(kind) + measure(tail) > (self.width - 2. * pad).max(1.)
+        measure(kind) + measure(tail) > (self.layout_width(frame.kind) - 2. * pad).max(1.)
     }
 
     /// A mirrored line reads its tail toward the kind; the complete size stays LTR.
