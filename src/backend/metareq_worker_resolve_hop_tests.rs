@@ -63,9 +63,20 @@ fn ninth_link_routes_absolute_and_relative_targets_to_the_remote_lane() {
 #[test]
 fn tenth_link_timeout_does_not_mark_local_siblings_stuck() {
     let dir = TestDir::new("meta-tenth-local");
-    let sibling = dir.file("healthy.txt", "one\n");
     symlink("healthy.txt", dir.join("link10")).unwrap();
-    let link = nine_links(&dir, Path::new("link10"));
+    assert_isolated_timeout(&dir, Path::new("link10"), dir.join("link10"));
+}
+
+#[test]
+fn ninth_link_target_with_dotdot_does_not_mark_its_parent_stuck() {
+    let dir = TestDir::new("meta-ninth-dotdot");
+    symlink(dir.dir("subdir"), dir.join("link10")).unwrap();
+    assert_isolated_timeout(&dir, Path::new("link10/.."), dir.path().to_owned());
+}
+
+fn assert_isolated_timeout(dir: &TestDir, target: &Path, resolved: PathBuf) {
+    let sibling = dir.file("healthy.txt", "one\n");
+    let link = nine_links(dir, target);
     let (entered, parked) = mpsc::channel();
     let (release, blocked) = mpsc::channel::<()>();
     let blocked = Mutex::new(blocked);
@@ -77,7 +88,7 @@ fn tenth_link_timeout_does_not_mark_local_siblings_stuck() {
     });
     let mut workers = lanes(Some(local), None);
     let (tx, rx) = mpsc::channel();
-    let key = ProbeKey::Local(dir.join("link10"));
+    let key = ProbeKey::Isolated(resolved);
     workers.submit(None, job(&link, 1, &tx));
     parked.recv_timeout(WAIT).unwrap();
     assert_eq!(active_count(&key), Some(1));

@@ -109,7 +109,7 @@ fn walk(
                         }
                     }
                 }
-                return Ok(Some(ProbeKey::Local(resolved)));
+                return Ok(Some(ProbeKey::Isolated(resolved)));
             };
             hops += 1;
             for part in storage.get_or_init(|| target).components().rev() {

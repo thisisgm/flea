@@ -134,7 +134,7 @@ impl Workers {
                 match resolve::classify(submission.job.path.clone(), key, body, deadline, read_link)
                 {
                     Some(key @ ProbeKey::Mount(_)) => submit_remote(&local_remote, submission, key),
-                    Some(key @ ProbeKey::Local(_)) => {
+                    Some(key @ (ProbeKey::Local(_) | ProbeKey::Isolated(_))) => {
                         let job = submission.job;
                         #[cfg(test)]
                         if let Some(read) = &local_read {

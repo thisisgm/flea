@@ -1,4 +1,4 @@
-use super::{iomount, Duration, Path, PathBuf};
+use super::{iomount, Duration, PathBuf};
 use std::{
     collections::HashMap,
     sync::{mpsc, Arc, LazyLock, Mutex},
@@ -12,10 +12,11 @@ const PROBE_KEYS: usize = 32;
 pub(super) enum ProbeKey {
     Mount(PathBuf),
     Local(PathBuf),
+    Isolated(PathBuf),
 }
 
 type ProbeTable = Mutex<HashMap<ProbeKey, usize>>;
-type StuckTable = Mutex<HashMap<PathBuf, Instant>>;
+type StuckTable = Mutex<HashMap<ProbeKey, Instant>>;
 #[cfg(test)]
 pub(super) fn active_count(key: &ProbeKey) -> Option<usize> {
     key.probes().lock().ok()?.get(key).copied()
@@ -29,37 +30,28 @@ impl ProbeKey {
     fn probes(&self) -> &'static ProbeTable {
         match self {
             Self::Mount(_) => &REMOTE_PROBES,
-            Self::Local(_) => &LOCAL_PROBES,
-        }
-    }
-
-    fn stuck_table(&self) -> (&Path, Option<&'static StuckTable>) {
-        match self {
-            Self::Mount(mount) => (mount, None),
-            Self::Local(parent) => (parent, Some(&STUCK_LOCAL)),
+            Self::Local(_) | Self::Isolated(_) => &LOCAL_PROBES,
         }
     }
 
     pub(super) fn is_stuck(&self) -> bool {
-        let (path, table) = self.stuck_table();
-        match table {
-            None => iomount::is_stuck(path, iomount::STUCK_TTL),
-            Some(table) => table.lock().is_ok_and(|stuck| {
+        match self {
+            Self::Mount(path) => iomount::is_stuck(path, iomount::STUCK_TTL),
+            Self::Local(_) | Self::Isolated(_) => STUCK_LOCAL.lock().is_ok_and(|stuck| {
                 stuck
-                    .get(path)
+                    .get(self)
                     .is_some_and(|marked| marked.elapsed() < iomount::STUCK_TTL)
             }),
         }
     }
 
     fn mark_stuck(&self) {
-        let (path, table) = self.stuck_table();
-        match table {
-            None => iomount::mark_stuck(path),
-            Some(table) => {
-                if let Ok(mut stuck) = table.lock() {
+        match self {
+            Self::Mount(path) => iomount::mark_stuck(path),
+            Self::Local(_) | Self::Isolated(_) => {
+                if let Ok(mut stuck) = STUCK_LOCAL.lock() {
                     stuck.retain(|_, marked| marked.elapsed() < iomount::STUCK_TTL);
-                    stuck.insert(path.to_owned(), Instant::now());
+                    stuck.insert(self.clone(), Instant::now());
                 }
             }
         }
