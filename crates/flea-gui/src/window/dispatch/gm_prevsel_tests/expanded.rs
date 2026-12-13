@@ -1,5 +1,9 @@
 use super::*;
 
+fn sentinel(cx: &mut VisualTestContext, label: &str) {
+    cx.update(|_, cx| cx.write_to_clipboard(ClipboardItem::new_string(label.to_owned())));
+}
+
 fn clipboard(cx: &mut VisualTestContext) -> Option<String> {
     cx.update(|_, cx| cx.read_from_clipboard().and_then(|item| item.text()))
 }
@@ -98,26 +102,42 @@ fn column_filename_and_compact_facts_copy_and_clear(cx: &mut TestAppContext) {
     drag(cx, start, end);
     cx.simulate_keystrokes("ctrl-c");
     assert_eq!(clipboard(cx).as_deref(), Some("main.rs"));
+    cx.simulate_click(start, Modifiers::none());
+    sentinel(cx, "before filename select all");
     cx.simulate_keystrokes("ctrl-a ctrl-c escape");
     assert_eq!(clipboard(cx).as_deref(), Some("main.rs"));
+    assert_cleared(cx, "after filename escape");
     let facts = cx
         .debug_bounds("column-preview-facts")
         .expect("compact preview facts");
     let start = point(facts.left() + px(1.), facts.center().y);
     let end = point(facts.right() - px(1.), facts.center().y);
     drag(cx, start, end);
+    sentinel(cx, "before compact facts select all");
     cx.simulate_keystrokes("ctrl-a ctrl-c");
     assert_eq!(clipboard(cx).as_deref(), Some("Text"));
-    cx.simulate_keystrokes("escape i");
+    cx.simulate_keystrokes("escape");
+    assert_cleared(cx, "after compact facts escape");
+    cx.simulate_keystrokes("i");
     pump(cx);
     let value = cx
         .debug_bounds("column-preview-value-0")
         .expect("full facts value");
+    sentinel(cx, "before value click");
     cx.simulate_click(
         point(value.left() + px(1.), value.center().y),
         Modifiers::none(),
     );
+    sentinel(cx, "before full facts select all");
     cx.simulate_keystrokes("ctrl-a ctrl-c");
     assert_eq!(clipboard(cx).as_deref(), Some("Text"));
+    cx.simulate_keystrokes("escape");
+    assert_cleared(cx, "after full facts escape");
     shell.update(cx, |shell, _| shell.stop_for_app_quit());
+}
+
+fn assert_cleared(cx: &mut VisualTestContext, label: &str) {
+    sentinel(cx, label);
+    cx.simulate_keystrokes("ctrl-c");
+    assert_eq!(clipboard(cx).as_deref(), Some(label));
 }

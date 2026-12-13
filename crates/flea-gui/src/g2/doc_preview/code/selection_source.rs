@@ -4,6 +4,13 @@ use flea::ui_logic_doc_preview::code_view::{Ask, Reply, Source, LINE_CAP};
 use gpui::{AppContext, Context};
 use std::io::Read;
 
+#[derive(Clone, Copy)]
+pub(super) struct Fetch {
+    pub(super) token: u64,
+    first_missing: usize,
+    range_start: usize,
+}
+
 pub(in crate::g2::doc_preview) fn read(path: &str, limit: u64) -> Option<String> {
     let file = flea::backend::regfile::open_regular(&flea::bytename::view(path))?;
     if file.metadata().ok()?.len() > limit {
@@ -33,7 +40,8 @@ impl CodeView {
         self.selection_read = Some(cx.spawn(async move |this, cx| {
             let text = read.await;
             let _ = this.update(cx, |view, cx| {
-                let text = text.filter(|text| view.same_selection_source(text));
+                let text = text
+                    .filter(|text| !view.formatted_selection() && view.same_selection_source(text));
                 if text.is_some() {
                     view.selection.chunks.clear();
                 }
@@ -58,12 +66,11 @@ impl CodeView {
         self.lines.token == token
             || self
                 .selection_fetch
-                .is_some_and(|(fetch, _)| fetch == token)
+                .is_some_and(|fetch| fetch.token == token)
     }
 
     pub(super) fn formatted_selection(&self) -> bool {
-        matches!(self.selection_original, Some(None))
-            && self.lines.path.to_ascii_lowercase().ends_with(".json")
+        self.lines.answer == flea::ui_logic_doc_preview::code_view::Answer::Formatted
     }
 
     pub(super) fn settle_selection(&mut self, cx: &mut Context<Self>) {
@@ -85,13 +92,23 @@ impl CodeView {
                     .find(|id| !self.hold_selection_row(*id))
                 {
                     let ask = Ask {
-                        source: Source::Path(self.lines.path.clone()),
+                        source: match self.lines.text.as_ref().filter(|_| self.lines.from_text) {
+                            Some(text) => Source::Text {
+                                text: text.clone(),
+                                name: self.lines.path.rsplit('/').next().unwrap_or("").to_owned(),
+                            },
+                            None => Source::Path(self.lines.path.clone()),
+                        },
                         first: missing + 1,
                         count: (range.end.chunk - missing + 1).min(LINE_CAP),
                     };
                     let Some(host) = &self.host else { return };
                     let token = host.ask_code(&format!("{}:selection", self.slot), &ask);
-                    self.selection_fetch = Some((token, missing));
+                    self.selection_fetch = Some(Fetch {
+                        token,
+                        first_missing: missing,
+                        range_start: range.start.chunk,
+                    });
                     self.selection.set_pending(true);
                     return;
                 }
@@ -101,10 +118,16 @@ impl CodeView {
     }
 
     pub(super) fn selection_answered(&mut self, reply: Reply, cx: &mut Context<Self>) {
-        let Some((_, expected)) = self.selection_fetch.take() else {
+        let Some(fetch) = self.selection_fetch.take() else {
             return;
         };
-        if reply.first != expected + 1 || reply.total != self.lines.total || reply.lines.is_empty()
+        let expected = fetch.first_missing;
+        if reply.first != expected + 1
+            || reply.total != self.lines.total
+            || !reply.state.settled()
+            || (reply.state == flea::ui_logic_doc_preview::code_view::Answer::Formatted)
+                != self.formatted_selection()
+            || reply.lines.is_empty()
         {
             self.selection.set_pending(false);
             self.selection.complete_copy(cx);
@@ -118,7 +141,12 @@ impl CodeView {
             }
             self.selection.chunk_text(id, text);
         }
-        self.fetch_selection(expected + count, cx);
+        let widened = self
+            .selection
+            .range()
+            .is_some_and(|range| range.start.chunk < fetch.range_start);
+        let from = if widened { 0 } else { expected + count };
+        self.fetch_selection(from, cx);
     }
 
     pub(super) fn same_selection_source(&self, text: &str) -> bool {
@@ -130,8 +158,8 @@ impl CodeView {
         let unchanged = self.selection.chunks.iter().all(|(n, chunk)| {
             rows.get(*n).is_some_and(|raw| {
                 let original = crate::g2::doc_preview::selection::Chunk::new((*raw).to_owned());
-                original.text.trim_end_matches(['\r', '\n'])
-                    == chunk.text.trim_end_matches(['\r', '\n'])
+                original.text().trim_end_matches(['\r', '\n'])
+                    == chunk.text().trim_end_matches(['\r', '\n'])
             })
         });
         unchanged

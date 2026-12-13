@@ -69,7 +69,7 @@ pub struct CodeView {
     pub selection: crate::g2::doc_preview::selection::Selection,
     selection_original: Option<Option<crate::g2::doc_preview::selection::Lines>>,
     selection_read: Option<gpui::Task<()>>,
-    selection_fetch: Option<(u64, usize)>,
+    selection_fetch: Option<selection_source::Fetch>,
     pub lines: Lines,
     host: Option<Box<dyn CodeHost>>,
     pub slot: &'static str,
@@ -270,7 +270,7 @@ impl CodeView {
     pub fn reply(&mut self, reply: Reply, cx: &mut Context<Self>) {
         if self
             .selection_fetch
-            .is_some_and(|(token, _)| token == reply.token)
+            .is_some_and(|fetch| fetch.token == reply.token)
         {
             self.selection_answered(reply, cx);
             return;

@@ -85,6 +85,7 @@ impl CsvView {
                 } else {
                     0
                 },
+                end_byte: (cut && !windowed).then_some(value.len()),
                 x: (x + shift) as f32,
                 w: w as f32,
                 right,
@@ -101,6 +102,7 @@ impl CsvView {
             let value = header.get(c).map(String::as_str).unwrap_or("");
             let mut cell = shape((HEADER, c), value, Face::Head, x, w, slots[c].right);
             cell.start += start;
+            cell.end_byte = cell.end_byte.map(|end| end + start);
             head.push(cell);
         }
         let mut n = 0;
@@ -134,6 +136,7 @@ impl CsvView {
                 let right = slots[c].right;
                 let mut cell = shape((record, c), value, body_face(value), x, w, right);
                 cell.start += start;
+                cell.end_byte = cell.end_byte.map(|end| end + start);
                 draw.cells.push(cell);
             }
             n += 1;
@@ -276,6 +279,7 @@ impl Render for CsvView {
             self.palette.foreground,
             crate::compositor::corner(cx),
         );
+        let notice = self.selection_notice();
         self.selectable(cx)
             .relative()
             .size_full()
@@ -290,5 +294,21 @@ impl Render for CsvView {
                 .size_full(),
             )
             .child(bars)
+            .when_some(notice, |surface, notice| {
+                let theme = cx
+                    .try_global::<crate::palette::Theme>()
+                    .copied()
+                    .unwrap_or_default();
+                surface.child(
+                    gpui::div()
+                        .absolute()
+                        .bottom_0()
+                        .right_0()
+                        .px_2()
+                        .bg(theme.surface)
+                        .text_color(theme.foreground)
+                        .child(notice),
+                )
+            })
     }
 }

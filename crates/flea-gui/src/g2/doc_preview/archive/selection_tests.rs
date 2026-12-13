@@ -3,7 +3,21 @@ use crate::g2::doc_preview::selection::tests::mounted::{clipboard, drag_points, 
 
 #[test]
 fn archive_drag_across_ellipsis_copies_the_entire_entry() {
-    let name = format!("path/{}.txt", "long-filename-".repeat(20));
+    archive_elided_copy(true);
+}
+
+#[test]
+fn r2_quick_look_archive_elided_title_copies_full_name() {
+    archive_elided_copy(false);
+}
+
+fn archive_elided_copy(column: bool) {
+    let name = format!("{}.zip", "long-filename-".repeat(16));
+    let path = if column {
+        "/fixture/a.zip".into()
+    } else {
+        format!("/fixture/{name}")
+    };
     run(
         |_, cx| {
             let theme = crate::palette::Theme::default();
@@ -29,11 +43,11 @@ fn archive_drag_across_ellipsis_copies_the_entire_entry() {
                 mark,
                 crate::row::marks::Mark::Folder.svg(),
             );
-            view.column = true;
+            view.column = column;
             view.set_catalog(Arc::new(crate::test_catalogs::english()), cx);
-            view.set_subject("/fixture/a.zip", false, cx);
+            view.set_subject(&path, false, cx);
             view.answered(
-                "/fixture/a.zip",
+                &path,
                 Meta {
                     entries: 1,
                     names: vec![(name.clone(), false)],
@@ -45,7 +59,7 @@ fn archive_drag_across_ellipsis_copies_the_entire_entry() {
         },
         |view, cx| {
             let (from, to) = view.read_with(cx, |view, _| {
-                assert!(view.drawn()[0].0.ends_with('\u{2026}'));
+                assert!(view.drawn()[0].0.contains('\u{2026}'));
                 let span = &view.selection.spans[0];
                 let y = span.bounds.center().y;
                 (
@@ -57,7 +71,11 @@ fn archive_drag_across_ellipsis_copies_the_entire_entry() {
             cx.simulate_keystrokes("ctrl-c");
             assert_eq!(clipboard(cx).as_deref(), Some(name.as_str()));
             cx.simulate_keystrokes("ctrl-a ctrl-c");
-            assert_eq!(clipboard(cx), Some(format!("{name}\n")));
+            if column {
+                assert_eq!(clipboard(cx), Some(format!("{name}\n")));
+            } else {
+                assert!(clipboard(cx).unwrap().starts_with(&format!("{name}\n")));
+            }
             cx.simulate_keystrokes("escape");
             view.read_with(cx, |view, _| assert!(view.selection.range().is_none()));
         },

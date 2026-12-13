@@ -6,7 +6,7 @@ extern "C" {
 }
 
 const MAX_TEXT: usize = 1024 * 1024;
-const MAX_RECTS: usize = 256 * 1024;
+const MAX_RECTS: usize = 64 * 1024;
 
 #[derive(Clone, Copy, Debug)]
 #[repr(C)]

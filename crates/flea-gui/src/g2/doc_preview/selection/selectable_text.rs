@@ -4,13 +4,54 @@ use gpui::{
     canvas, point, prelude::*, size, App, Bounds, Context, ElementId, Font, Hsla, IntoElement,
     Pixels, Window,
 };
+use std::rc::Rc;
 
 #[derive(Default)]
 pub(crate) struct SelectableText {
     selection: Selection,
+    shaped: Option<Shaped>,
+}
+
+struct Shaped {
+    font: Font,
+    size: Pixels,
+    width: Pixels,
+    run: Rc<gpui::GlyphRun>,
 }
 
 impl SelectableText {
+    fn shaped(
+        &mut self,
+        text: &str,
+        font: &Font,
+        size: Pixels,
+        width: Pixels,
+        window: &Window,
+    ) -> Rc<gpui::GlyphRun> {
+        if let Some(cached) = &self.shaped {
+            if cached.font == *font
+                && cached.size == size
+                && cached.width == width
+                && self
+                    .selection
+                    .chunks
+                    .get(&0)
+                    .is_some_and(|chunk| chunk.raw == text)
+            {
+                return Rc::clone(&cached.run);
+            }
+        }
+        let (_, run) = shape::elided(window, text, font, size, width, Elide::End);
+        let run = Rc::new(run);
+        self.shaped = Some(Shaped {
+            font: font.clone(),
+            size,
+            width,
+            run: Rc::clone(&run),
+        });
+        run
+    }
+
     pub(crate) fn select_all_text(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.selection.all_chunks(window, cx);
         self.selection.arm(window, cx, Self::select_all_text);
@@ -110,14 +151,9 @@ pub(crate) fn line(
             .child(
                 canvas(
                     move |bounds, window, cx| {
-                        let (_, run) = shape::elided(
-                            window,
-                            &text,
-                            &font,
-                            font_size,
-                            bounds.size.width,
-                            Elide::End,
-                        );
+                        let run = laid.update(cx, |view, _| {
+                            view.shaped(&text, &font, font_size, bounds.size.width, window)
+                        });
                         let metrics = run.line();
                         let baseline = bounds.top()
                             + (line - metrics.ascent - metrics.descent) / 2.
@@ -133,4 +169,23 @@ pub(crate) fn line(
                 .size_full(),
             )
     })
+}
+
+#[gpui::test]
+fn r2_unchanged_selectable_text_repaint_reuses_the_glyph_run(cx: &mut gpui::TestAppContext) {
+    let (_, cx) = cx.add_window_view(|_, _| gpui::Empty);
+    cx.update(|window, _| {
+        let mut view = SelectableText::default();
+        let font = gpui::font("monospace");
+        let size = gpui::px(14.);
+        let width = gpui::px(35.);
+        let text = "Long text to elide";
+        let first = view.shaped(text, &font, size, width, window);
+        let band = Bounds::new(point(gpui::px(0.), gpui::px(0.)), gpui::size(width, size));
+        view.layout(text, &first, band, band);
+        let second = view.shaped(text, &font, size, width, window);
+        assert!(Rc::ptr_eq(&first, &second));
+        let changed = view.shaped(text, &font, size, width * 2., window);
+        assert!(!Rc::ptr_eq(&first, &changed));
+    });
 }

@@ -65,6 +65,7 @@ impl TableFace {
 /// One drawn cell: its text box from the frame's left, its alignment, its text and its shaped run.
 pub struct DrawCell {
     start: usize,
+    end_byte: Option<usize>,
     pub x: f32,
     pub w: f32,
     pub right: bool,
@@ -88,6 +89,7 @@ pub struct DrawRow {
 pub struct CsvView {
     selection: super::selection::Selection,
     selection_read: Option<Task<()>>,
+    selection_limited: bool,
     pub feed: Feed,
     slot: &'static str,
     path: String,
@@ -118,6 +120,7 @@ impl CsvView {
         CsvView {
             selection: Default::default(),
             selection_read: None,
+            selection_limited: false,
             feed: Feed::new(None, geometry),
             slot: if look { "look" } else { "column" },
             path: String::new(),
@@ -146,6 +149,7 @@ impl CsvView {
     fn fresh(&mut self, path: &str) {
         self.selection.clear();
         self.selection_read = None;
+        self.selection_limited = false;
         self.feed.reset(csv::delimiter(path));
         self.path = path.to_string();
         self.scroll = (0., 0.);

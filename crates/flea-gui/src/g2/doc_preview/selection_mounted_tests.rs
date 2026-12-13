@@ -3,10 +3,12 @@ use gpui::{
     div, prelude::*, AnyView, FocusHandle, Render, TestAppContext, TestDispatcher,
     VisualTestContext,
 };
+use std::rc::Rc;
 
 struct Host {
     child: AnyView,
     focus: FocusHandle,
+    inset: bool,
 }
 
 impl Render for Host {
@@ -17,11 +19,31 @@ impl Render for Host {
             .on_key_down(|event, window, cx| {
                 key(event, window, cx);
             })
-            .child(self.child.clone())
+            .child(
+                div()
+                    .size_full()
+                    .when(self.inset, |frame| frame.p_8())
+                    .child(self.child.clone()),
+            )
     }
 }
 
 pub(in crate::g2::doc_preview) fn run<V: Render + 'static>(
+    build: impl FnOnce(&mut Window, &mut gpui::Context<V>) -> V,
+    test: impl FnOnce(gpui::Entity<V>, &mut VisualTestContext),
+) {
+    mount(false, build, test);
+}
+
+pub(in crate::g2::doc_preview) fn run_inset<V: Render + 'static>(
+    build: impl FnOnce(&mut Window, &mut gpui::Context<V>) -> V,
+    test: impl FnOnce(gpui::Entity<V>, &mut VisualTestContext),
+) {
+    mount(true, build, test);
+}
+
+fn mount<V: Render + 'static>(
+    inset: bool,
     build: impl FnOnce(&mut Window, &mut gpui::Context<V>) -> V,
     test: impl FnOnce(gpui::Entity<V>, &mut VisualTestContext),
 ) {
@@ -39,6 +61,7 @@ pub(in crate::g2::doc_preview) fn run<V: Render + 'static>(
         Host {
             child: child.into(),
             focus,
+            inset,
         }
     });
     let mut visual = VisualTestContext::from_window(w.into(), &cx);
@@ -77,4 +100,30 @@ pub(in crate::g2::doc_preview) fn drag_points(
 
 pub(in crate::g2::doc_preview) fn clipboard(cx: &mut VisualTestContext) -> Option<String> {
     cx.update(|_, cx| cx.read_from_clipboard().and_then(|item| item.text()))
+}
+
+pub(in crate::g2::doc_preview) fn file(bytes: &[u8]) -> (std::fs::File, String) {
+    use std::{io::Write, os::fd::FromRawFd};
+    extern "C" {
+        fn memfd_create(name: *const std::ffi::c_char, flags: u32) -> i32;
+    }
+    // SAFETY: The name is NUL-terminated and these flags request close on exec.
+    let fd = unsafe { memfd_create(c"flea-preview-selection".as_ptr(), 1) };
+    assert!(fd >= 0);
+    // SAFETY: A successful memfd_create returns a new owned descriptor.
+    let mut file = unsafe { std::fs::File::from_raw_fd(fd) };
+    file.write_all(bytes).expect("write selection fixture");
+    (file, format!("/proc/self/fd/{fd}"))
+}
+
+pub(in crate::g2::doc_preview) fn assert_idle_click_silent<V: 'static>(
+    view: &gpui::Entity<V>,
+    cx: &mut VisualTestContext,
+) {
+    let calls = Rc::new(std::cell::Cell::new(0));
+    let observed = Rc::clone(&calls);
+    let _sub = cx.update(|_, cx| cx.observe(view, move |_, _| observed.set(observed.get() + 1)));
+    cx.simulate_click(point(px(2.), px(2.)), gpui::Modifiers::none());
+    cx.run_until_parked();
+    assert_eq!(calls.get(), 0);
 }

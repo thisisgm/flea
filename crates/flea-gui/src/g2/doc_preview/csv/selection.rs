@@ -44,6 +44,9 @@ impl CsvView {
                     ink,
                     clip.intersect(&band),
                 );
+                if let Some(span) = self.selection.spans.last_mut() {
+                    span.end_byte = cell.end_byte;
+                }
             }
         }
     }
@@ -71,7 +74,7 @@ impl CsvView {
                     line: Arc::clone(line),
                     clip: bounds.intersect(&clip),
                     reach: bounds.right(),
-                    end_byte: None,
+                    end_byte: cell.end_byte,
                 },
                 &cell.run,
                 at,
@@ -87,7 +90,17 @@ impl CsvView {
             self.selection
                 .chunks
                 .entry(id)
-                .or_insert_with(|| row(cells));
+                .or_insert_with(|| Chunk::table(cells));
+        }
+    }
+
+    pub(super) fn selection_notice(&self) -> Option<String> {
+        let limit = BYTE_GATE / 1048576;
+        if self.feed.answer == csv_feed::Answer::Large {
+            Some(format!("CSV preview exceeds the {limit} MiB limit"))
+        } else {
+            (self.selection_limited && self.selection.engaged())
+                .then(|| format!("Available rows only (full copy limit: {limit} MiB)"))
         }
     }
 
@@ -95,15 +108,24 @@ impl CsvView {
         let Some(range) = self.selection.range() else {
             return;
         };
-        for id in range.start.chunk..=range.end.chunk {
-            self.add_record(id);
-        }
-        let missing = (range.start.chunk..=range.end.chunk)
-            .any(|id| !self.selection.chunks.contains_key(&id));
+        add_available(&mut self.selection, &self.feed.table, &range);
+        let missing = self
+            .selection
+            .chunks
+            .range(range.start.chunk..=range.end.chunk)
+            .count()
+            != range.end.chunk - range.start.chunk + 1;
+        self.selection.contiguous = true;
+        self.selection_limited = false;
         if !missing {
             self.selection.set_pending(false);
             self.selection.complete_copy(cx);
-        } else if !self.path.is_empty() && self.selection_read.is_none() {
+        } else if self.path.is_empty() {
+            self.selection_limited = true;
+            self.selection.contiguous = false;
+            self.selection.set_pending(false);
+            self.selection.complete_copy(cx);
+        } else if self.selection_read.is_none() {
             self.selection.set_pending(true);
             let path = self.path.clone();
             let delim = self.feed.delim;
@@ -118,14 +140,16 @@ impl CsvView {
                 let _ = this.update(cx, |view, cx| {
                     view.selection_read = None;
                     if let (Some(table), Some(range)) = (table, view.selection.range()) {
-                        for id in range.start.chunk..=range.end.chunk {
-                            if let Some(cells) = cells(&table, id) {
-                                view.selection
-                                    .chunks
-                                    .entry(id)
-                                    .or_insert_with(|| row(cells));
-                            }
-                        }
+                        add_available(&mut view.selection, &table, &range);
+                    }
+                    if let Some(range) = view.selection.range() {
+                        view.selection_limited = view
+                            .selection
+                            .chunks
+                            .range(range.start.chunk..=range.end.chunk)
+                            .count()
+                            != range.end.chunk - range.start.chunk + 1;
+                        view.selection.contiguous = !view.selection_limited;
                     }
                     view.selection.set_pending(false);
                     view.selection.complete_copy(cx);
@@ -163,6 +187,7 @@ impl CsvView {
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|view, event: &MouseDownEvent, window, cx| {
+                    view.selection_limited = false;
                     if let Some(hit) = view.selection.hit(event.position) {
                         view.add_record(hit.chunk);
                     }
@@ -190,11 +215,32 @@ impl CsvView {
                 cx.listener(move |view, _, _, cx| release(view, cx)),
             )
             .on_mouse_down_out(cx.listener(|view, event: &MouseDownEvent, _, cx| {
-                if event.button == MouseButton::Left {
+                if event.button == MouseButton::Left && view.selection.engaged() {
                     view.selection.clear_range();
                     cx.notify();
                 }
             }))
+    }
+}
+
+fn add_available(
+    selection: &mut crate::g2::doc_preview::selection::Selection,
+    table: &csv::Table,
+    range: &std::ops::Range<Position>,
+) {
+    let ids = (range.start.chunk == 0).then_some(0).into_iter().chain(
+        table
+            .by_record
+            .range(range.start.chunk + 1..=range.end.chunk + 1)
+            .map(|(&record, _)| record - 1),
+    );
+    for id in ids {
+        if let Some(cells) = cells(table, id) {
+            selection
+                .chunks
+                .entry(id)
+                .or_insert_with(|| Chunk::table(cells));
+        }
     }
 }
 
@@ -206,55 +252,6 @@ fn cells(table: &csv::Table, id: usize) -> Option<&[String]> {
     }
 }
 
-fn row(cells: &[String]) -> Chunk {
-    let mut text = cells.join("\t");
-    text.push('\n');
-    Chunk::literal(text)
-}
-
-#[test]
-fn csv_drag_copy_all_and_sheet_change_use_tsv_bytes() {
-    use super::super::selection::tests::mounted::{clipboard, drag_points, endpoints, run};
-    use crate::g2::doc_preview::csv::{TableFace, TablePalette};
-    run(
-        |_, cx| {
-            let ink = crate::palette::Theme::default().foreground;
-            let mut view = CsvView::new(
-                true,
-                TableFace {
-                    font: gpui::font("monospace"),
-                    caption: px(12.),
-                    line: 16.,
-                    row_padding_x: 6.,
-                    hairline: 1.,
-                },
-                TablePalette {
-                    foreground: ink,
-                    bright: ink,
-                    muted: ink,
-                },
-            );
-            view.set_text("Sheet.tsv", "Name\tCount\nalpha\t12\nbeta\t34\n", cx);
-            view
-        },
-        |view, cx| {
-            let (start, end) = view.read_with(cx, |view, _| endpoints(&view.selection));
-            drag_points(start, end, cx);
-            cx.simulate_keystrokes("ctrl-c");
-            assert_eq!(
-                clipboard(cx).as_deref(),
-                Some("Name\tCount\nalpha\t12\nbeta\t34")
-            );
-            cx.simulate_keystrokes("ctrl-a ctrl-c");
-            assert_eq!(
-                clipboard(cx).as_deref(),
-                Some("Name\tCount\nalpha\t12\nbeta\t34\n")
-            );
-            cx.simulate_keystrokes("escape");
-            view.read_with(cx, |view, _| assert!(view.selection.range().is_none()));
-            drag_points(start, end, cx);
-            view.update(cx, |view, cx| view.set_text("Other.tsv", "different\n", cx));
-            view.read_with(cx, |view, _| assert!(view.selection.range().is_none()));
-        },
-    );
-}
+#[cfg(test)]
+#[path = "selection_tests.rs"]
+mod tests;

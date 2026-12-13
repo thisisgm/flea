@@ -167,9 +167,14 @@ fn runs(doc: &Json) -> Vec<Vec<(i64, String)>> {
 
 /// Sample input: {"t":"code","token":4,"slot":"look","state":"styled","first":1,"total":2,"lines":[[5,"fn"],[]]}.
 pub(crate) fn code_reply(doc: &Json) -> code_view::Reply {
+    let state = Answer::parse(doc.get("state").and_then(Json::as_str).unwrap_or(""));
+    let state = match (state, doc.get("formatted").and_then(Json::as_bool)) {
+        (Answer::Styled, Some(true)) => Answer::Formatted,
+        _ => state,
+    };
     code_view::Reply {
         token: number(doc, "token") as u64,
-        state: Answer::parse(doc.get("state").and_then(Json::as_str).unwrap_or("")),
+        state,
         first: doc.get("first").map_or(1, |_| number(doc, "first")),
         total: number(doc, "total"),
         lines: runs(doc),

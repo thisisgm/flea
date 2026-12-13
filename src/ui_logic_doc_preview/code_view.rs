@@ -21,6 +21,7 @@ pub enum Answer {
     #[default]
     Pending,
     Styled,
+    Formatted,
     Plain,
     Binary,
     Large,
@@ -40,7 +41,7 @@ impl Answer {
     }
 
     pub fn settled(self) -> bool {
-        matches!(self, Answer::Styled | Answer::Plain)
+        matches!(self, Answer::Styled | Answer::Formatted | Answer::Plain)
     }
 
     /// Binary, large and failed end the file: nothing more is asked until a new view starts.

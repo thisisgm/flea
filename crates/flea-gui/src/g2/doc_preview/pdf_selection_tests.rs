@@ -54,9 +54,7 @@ fn text_pdf() -> std::fs::File {
 
 #[test]
 fn poppler_worker_extracts_text_and_maps_top_origin_coordinates() {
-    if super::super::poppler::available().is_err() {
-        return;
-    }
+    super::super::poppler::available().expect("Poppler is required for PDF selection proof");
     let file = text_pdf();
     let path = format!("/proc/self/fd/{}", file.as_raw_fd());
     let renderer = render::Renderer::spawn();
@@ -88,45 +86,7 @@ fn poppler_worker_extracts_text_and_maps_top_origin_coordinates() {
 #[test]
 fn pdf_mounted_drag_select_all_escape_and_missing_layout() {
     run(
-        |_, cx| {
-            render::without_threads(|| {
-                let mut view = PdfView::new(
-                    false,
-                    Palette {
-                        background: Hsla::default(),
-                    },
-                    Metrics {
-                        gap: 9.,
-                        margin: 0.,
-                        row_height: 20.,
-                    },
-                    cx,
-                );
-                view.surface.opening(1);
-                view.apply(
-                    Reply::Opened {
-                        doc: 1,
-                        sizes: vec![(100., 100.)],
-                        read: 1,
-                    },
-                    cx,
-                );
-                let image = Arc::new(RenderImage::new(vec![image::Frame::new(
-                    image::RgbaImage::new(4, 4),
-                )]));
-                view.apply(
-                    Reply::Rendered {
-                        doc: 1,
-                        page: 0,
-                        width: 400,
-                        image,
-                        took: Duration::ZERO,
-                    },
-                    cx,
-                );
-                view
-            })
-        },
+        |_, cx| mounted_pdf(1, cx),
         |view, cx| {
             let (start, end) = view.read_with(cx, |view, _| {
                 let (x, y, w, h) = view.single_rect().expect("drawn PDF");
@@ -191,10 +151,162 @@ fn pdf_mounted_drag_select_all_escape_and_missing_layout() {
                 )
             });
             drag_points(start, end, cx);
-            view.read_with(cx, |view, _| assert!(view.text.selection.range().is_none()));
-            cx.update(|window, cx| view.update(cx, |view, cx| view.select_all_text(window, cx)));
-            cx.simulate_keystrokes("ctrl-c");
+            view.read_with(cx, |view, _| {
+                assert!(view.text.selection.range().is_none());
+                assert!(view.text.selection.engaged());
+            });
+            cx.update(|_, cx| {
+                cx.write_to_clipboard(gpui::ClipboardItem::new_string("no layout sentinel".into()))
+            });
+            cx.simulate_keystrokes("ctrl-a ctrl-c");
             assert_eq!(clipboard(cx).as_deref(), Some("No boxes\n"));
         },
     );
+}
+
+fn mounted_pdf(pages: usize, cx: &mut Context<PdfView>) -> PdfView {
+    render::without_threads(|| {
+        let mut view = PdfView::new(
+            false,
+            Palette {
+                background: Hsla::default(),
+            },
+            Metrics {
+                gap: 9.,
+                margin: 0.,
+                row_height: 20.,
+            },
+            cx,
+        );
+        view.surface.opening(1);
+        view.apply(
+            Reply::Opened {
+                doc: 1,
+                sizes: vec![(100., 100.); pages],
+                read: 1,
+            },
+            cx,
+        );
+        let image = Arc::new(RenderImage::new(vec![image::Frame::new(
+            image::RgbaImage::new(4, 4),
+        )]));
+        view.apply(
+            Reply::Rendered {
+                doc: 1,
+                page: 0,
+                width: 400,
+                image,
+                took: Duration::ZERO,
+            },
+            cx,
+        );
+        view
+    })
+}
+
+#[test]
+fn r2_pdf_select_all_bounds_geometry_and_releases_on_escape_blur_or_hide() {
+    use crate::g2::doc_preview::selection;
+    const COUNT: usize = 12;
+    run(
+        |_, cx| mounted_pdf(COUNT, cx),
+        |view, cx| {
+            for reset in 0..3 {
+                let at = view.read_with(cx, |view, _| {
+                    let (x, y, w, h) = view.single_rect().expect("drawn PDF");
+                    point(px((x + 0.2 * w) as f32), px((y + 0.15 * h) as f32))
+                });
+                cx.simulate_click(at, gpui::Modifiers::none());
+                cx.update(|_, cx| {
+                    cx.write_to_clipboard(gpui::ClipboardItem::new_string("pending PDF".into()))
+                });
+                cx.simulate_keystrokes("ctrl-a ctrl-c");
+                for page in 0..COUNT {
+                    view.update(cx, |view, cx| {
+                        assert!(
+                            view.text.requested.contains(&page),
+                            "missing sequential request {page}"
+                        );
+                        let bounds = Rectangle {
+                            x1: 10.,
+                            y1: 10.,
+                            x2: 20.,
+                            y2: 20.,
+                        };
+                        view.text_answered(
+                            page,
+                            Some(PageText {
+                                text: format!("page {page}"),
+                                points: (100., 100.),
+                                boxes: vec![bounds; 32_768],
+                            }),
+                            cx,
+                        );
+                        assert!(view.text.pages.len() <= 4);
+                        assert!(view.text.pages.bytes() <= geometry::BYTES);
+                    });
+                }
+                let expected = (0..COUNT)
+                    .map(|page| format!("page {page}\n"))
+                    .collect::<String>();
+                assert_eq!(clipboard(cx).as_deref(), Some(expected.as_str()));
+                match reset {
+                    0 => cx.simulate_keystrokes("escape"),
+                    1 => cx.update(selection::blur),
+                    _ => cx.update(|window, cx| {
+                        view.update(cx, |view, cx| view.set_active(false, window, cx))
+                    }),
+                }
+                view.read_with(cx, |view, _| {
+                    assert!(view.text.pages.is_empty());
+                    assert!(view.text.selection.chunks.is_empty());
+                    assert!(view.text.requested.is_empty());
+                    assert!(!view.text.selection.engaged() && !view.text.selection.waiting());
+                    assert_eq!(view.text.copy_bytes, 0);
+                });
+            }
+        },
+    );
+}
+
+#[test]
+fn r2_idle_pdf_mouse_down_out_emits_no_notification() {
+    use crate::g2::doc_preview::selection::tests::mounted::{assert_idle_click_silent, run_inset};
+    run_inset(
+        |_, cx| mounted_pdf(1, cx),
+        |view, cx| assert_idle_click_silent(&view, cx),
+    );
+}
+
+impl PdfView {
+    pub(crate) fn test_page_center(&self) -> Point<Pixels> {
+        let (x, y, w, h) = self.single_rect().expect("drawn PDF");
+        self.text.frame.origin + point(px((x + w / 2.) as f32), px((y + h / 2.) as f32))
+    }
+
+    pub(crate) fn test_reply_without_boxes(
+        &mut self,
+        doc: u64,
+        text: &str,
+        cx: &mut Context<Self>,
+    ) {
+        assert_eq!(self.surface.doc, Some(doc));
+        assert!(self.text.requested.contains(&0));
+        self.apply(
+            Reply::Text {
+                doc,
+                page: 0,
+                text: Some(PageText {
+                    text: text.to_owned(),
+                    points: (100., 100.),
+                    boxes: Vec::new(),
+                }),
+            },
+            cx,
+        );
+    }
+
+    pub(crate) fn test_text_engaged(&self) -> bool {
+        self.text.selection.engaged()
+    }
 }

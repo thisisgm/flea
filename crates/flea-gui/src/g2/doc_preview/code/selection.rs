@@ -42,7 +42,7 @@ impl CodeView {
 
     /// The viewport contributes displayed rows while selection owns a separate fetch for any missing rows.
     pub(super) fn selection_chunks(&mut self) {
-        if self.selection_original.is_none() {
+        if self.selection_original.is_none() && !self.formatted_selection() {
             if let Some(text) = &self.lines.text {
                 self.selection_original = Some(Some(document_lines(text)));
             }
@@ -66,7 +66,9 @@ impl CodeView {
             return false;
         };
         let mut raw: String = runs.iter().map(|(_, text)| text.as_str()).collect();
-        if id + 1 < self.lines.shown() || self.formatted_selection() {
+        if id + 1 < self.lines.shown()
+            || (self.formatted_selection() && self.selection_read.is_none())
+        {
             raw.push('\n');
         }
         self.selection.chunks.insert(id, Chunk::new(raw));
@@ -86,6 +88,7 @@ impl CodeView {
         if self.refusal().is_some() {
             return;
         }
+        self.selection_fetch = None;
         self.start_selection_read(cx);
         self.selection_chunks();
         self.selection.press(event, event.position, window, cx);
@@ -100,6 +103,7 @@ impl CodeView {
         if shown == 0 || self.refusal().is_some() {
             return;
         }
+        self.selection_fetch = None;
         self.start_selection_read(cx);
         self.selection_chunks();
         self.selection.all(

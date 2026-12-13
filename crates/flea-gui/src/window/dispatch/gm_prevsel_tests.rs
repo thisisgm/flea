@@ -356,3 +356,6 @@ mod focus;
 
 #[path = "gm_prevsel_tests/expanded.rs"]
 mod expanded;
+
+#[path = "gm_prevsel_tests/quick_look.rs"]
+mod quick_look;

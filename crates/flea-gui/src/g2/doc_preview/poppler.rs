@@ -199,10 +199,16 @@ impl Document {
     }
 
     fn page(&self, index: usize) -> Option<Page<'_>> {
+        if index >= self.page_count() {
+            return None;
+        }
         let index = c_int::try_from(index).ok()?;
-        // SAFETY: raw is a live document and Poppler answers null for an index outside it.
+        // SAFETY: raw is a live document and the index is within its page count.
         let raw = unsafe { (self.api.get_page)(self.raw, index) };
-        (!raw.is_null()).then_some(Page {
+        if raw.is_null() {
+            return None;
+        }
+        Some(Page {
             raw,
             api: self.api,
             _document: std::marker::PhantomData,

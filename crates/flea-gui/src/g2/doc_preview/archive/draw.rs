@@ -31,7 +31,7 @@ impl ArchiveView {
                 self.selection.spans.last_mut(),
                 self.selection.chunks.get(&id),
             ) {
-                span.end_byte = Some(chunk.text.trim_end_matches('\n').len());
+                span.end_byte = Some(chunk.text().trim_end_matches('\n').len());
             }
             self.selection
                 .draw(id, run, point(x, baseline), ink, window, cx);
@@ -52,19 +52,19 @@ impl ArchiveView {
                 crate::palette::hidden_name_ink(p.muted, p.background)
             }
         };
-        if let Some((_, name)) = &frame.name {
+        if let Some(name) = &frame.name {
             let height = m.name * 1.3;
             let ink = if self.hidden {
                 hidden_ink(window)
             } else {
                 p.foreground
             };
-            text(name, left, y, height, ink, window);
+            text(&name.run, left, y, height, ink, window);
             y += height + px(m.gap);
         }
-        if let Some((_, line)) = &frame.line {
+        if let Some(line) = &frame.line {
             let height = m.caption * 1.3;
-            text(line, left, y, height, p.muted, window);
+            text(&line.run, left, y, height, p.muted, window);
             y += height + px(m.gap);
         }
         let row = px(m.row);
@@ -89,11 +89,25 @@ impl ArchiveView {
             } else {
                 p.muted
             };
-            text(&entry.text.1, left + glyph + px(m.gap), y, row, ink, window);
+            text(
+                &entry.text.run,
+                left + glyph + px(m.gap),
+                y,
+                row,
+                ink,
+                window,
+            );
             y += row;
         }
-        if let Some((_, more)) = &frame.more {
-            text(more, left, y, row, p.muted.opacity(m.more_opacity), window);
+        if let Some(more) = &frame.more {
+            text(
+                &more.run,
+                left,
+                y,
+                row,
+                p.muted.opacity(m.more_opacity),
+                window,
+            );
         }
     }
 }

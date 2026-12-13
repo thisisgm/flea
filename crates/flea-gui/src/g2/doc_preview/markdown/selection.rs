@@ -173,7 +173,7 @@ impl MarkdownView {
         };
         Some(Position {
             chunk,
-            byte: usize::MAX,
+            byte: crate::g2::doc_preview::selection::TO_END,
         })
     }
 

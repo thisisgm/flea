@@ -1,0 +1,253 @@
+use super::{PdfView, Position, Press};
+use gpui::{
+    div, point, px, Bounds, Context, CursorStyle, Div, InteractiveElement, MouseButton,
+    MouseDownEvent, MouseMoveEvent, Pixels, Point, Styled, Window,
+};
+
+impl PdfView {
+    fn displayed_text_page(&self, at: Point<Pixels>) -> Option<(usize, Bounds<Pixels>)> {
+        let bounds = self.text.frame;
+        if self.surface.continuous {
+            self.drawn_pages().find_map(|(page, top, height)| {
+                let rect = Bounds::new(
+                    bounds.origin + point(px(0.), px(top as f32)),
+                    gpui::size(px(self.surface.width as f32), px(height as f32)),
+                );
+                rect.contains(&at).then_some((page, rect))
+            })
+        } else {
+            let (x, y, w, h) = self.single_rect()?;
+            let rect = Bounds::new(
+                bounds.origin + point(px(x as f32), px(y as f32)),
+                gpui::size(px(w as f32), px(h as f32)),
+            );
+            rect.contains(&at)
+                .then_some((self.surface.drawn_page(), rect))
+        }
+    }
+
+    fn text_hit(
+        &self,
+        page: usize,
+        rect: Bounds<Pixels>,
+        at: Point<Pixels>,
+    ) -> Option<(Position, Position)> {
+        let geometry = self.text.pages.get(page)?;
+        let text = &self.text.selection.chunks.get(&page)?.raw;
+        let (from, to, bounds) = geometry.characters(text, rect).min_by_key(|&(_, _, b)| {
+            let dx = (b.left() - at.x).max(at.x - b.right()).max(px(0.));
+            let dy = (b.top() - at.y).max(at.y - b.bottom()).max(px(0.));
+            (f32::from(dy).to_bits(), f32::from(dx).to_bits())
+        })?;
+        let caret = if at.x < bounds.center().x { from } else { to };
+        Some((
+            Position {
+                chunk: page,
+                byte: caret,
+            },
+            Position {
+                chunk: page,
+                byte: from,
+            },
+        ))
+    }
+
+    pub(in crate::g2::doc_preview) fn layout_text(
+        &mut self,
+        bounds: Bounds<Pixels>,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.text.frame = bounds;
+        let Some(press) = self.text.press.take() else {
+            self.replay_text_motion(window, cx);
+            self.refresh_selection_geometry();
+            return;
+        };
+        if !self.text.selection.engaged() {
+            return;
+        }
+        let Some((page, rect)) = self.displayed_text_page(press.event.position) else {
+            return;
+        };
+        if page != press.page {
+            return;
+        }
+        if !self.text.pages.contains(press.page) {
+            self.text.press = Some(press);
+            return;
+        }
+        self.apply_text_press(&press.event, page, rect, window, cx);
+        if let Some(at) = press.moved {
+            self.move_text(at, window, cx);
+        }
+        if press.released {
+            self.release_text(cx);
+        }
+    }
+
+    fn refresh_selection_geometry(&mut self) {
+        let Some(range) = self.text.selection.range() else {
+            return;
+        };
+        if self.text.selection.dragging()
+            || self.text.replay.is_some()
+            || self.text.next_page.is_some()
+        {
+            return;
+        }
+        let contains = |page: usize| (range.start.chunk..=range.end.chunk).contains(&page);
+        let mut visible = [None; 4];
+        if self.surface.continuous {
+            for (slot, page) in visible.iter_mut().zip(
+                self.drawn_pages()
+                    .map(|(page, _, _)| page)
+                    .filter(|&page| contains(page)),
+            ) {
+                *slot = Some(page);
+            }
+        } else {
+            let page = self.surface.drawn_page();
+            visible[0] = contains(page).then_some(page);
+        }
+        if self.text.visible_geometry != visible {
+            self.text.visible_geometry = visible;
+            for page in visible.into_iter().flatten() {
+                if !self.text.pages.contains(page) {
+                    self.request_text(page);
+                }
+            }
+        }
+    }
+
+    fn press_text(
+        &mut self,
+        event: &MouseDownEvent,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let engaged = self.text.selection.engaged();
+        self.text.next_page = None;
+        self.text.press = None;
+        self.text.replay = None;
+        let Some((page, rect)) = self.displayed_text_page(event.position) else {
+            if engaged {
+                self.text.clear();
+            }
+            return engaged;
+        };
+        if !event.modifiers.shift || !engaged {
+            self.text.keep_geometry_text();
+        }
+        if self.text.pages.contains(page) {
+            self.apply_text_press(event, page, rect, window, cx);
+        } else {
+            self.request_text(page);
+            if !event.modifiers.shift || !self.text.selection.engaged() {
+                self.text.selection.all(Position::default(), window, cx);
+            }
+            self.text.press = Some(Press {
+                event: event.clone(),
+                page,
+                moved: None,
+                released: false,
+            });
+        }
+        self.arm_text(window, cx);
+        true
+    }
+
+    fn apply_text_press(
+        &mut self,
+        event: &MouseDownEvent,
+        page: usize,
+        rect: Bounds<Pixels>,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some((caret, character)) = self.text_hit(page, rect, event.position) {
+            let word = (event.click_count == 2).then(|| self.text.selection.word(character));
+            self.text.selection.press_at(event, caret, word, window, cx);
+        } else {
+            self.text.selection.all(Position::default(), window, cx);
+        }
+    }
+
+    fn move_text(&mut self, at: Point<Pixels>, window: &Window, cx: &mut Context<Self>) {
+        if let Some(press) = &mut self.text.press {
+            press.moved = Some(at);
+        } else if self.text.selection.dragging() {
+            self.text.replay = Some((at, false));
+            self.replay_text_motion(window, cx);
+        }
+    }
+
+    fn replay_text_motion(&mut self, window: &Window, cx: &mut Context<Self>) {
+        let Some((at, released)) = self.text.replay.take() else {
+            return;
+        };
+        if !self.text.selection.dragging() {
+            return;
+        }
+        if let Some((page, rect)) = self.displayed_text_page(at) {
+            if !self.text.pages.contains(page) {
+                self.request_text(page);
+                self.text.replay = Some((at, released));
+                return;
+            }
+            if let Some((caret, _)) = self.text_hit(page, rect, at) {
+                self.text.selection.motion_at(caret, window, cx);
+            }
+        }
+        if released {
+            self.release_text(cx);
+        }
+    }
+
+    fn release_text(&mut self, cx: &mut Context<Self>) {
+        if let Some(press) = &mut self.text.press {
+            press.released = true;
+        } else if let Some((_, released)) = &mut self.text.replay {
+            *released = true;
+        } else if self.text.selection.dragging() {
+            self.settle_text(cx);
+            self.text.selection.release(cx);
+        }
+    }
+
+    pub(in crate::g2::doc_preview) fn text_input(cx: &mut Context<Self>) -> Div {
+        div()
+            .cursor(CursorStyle::IBeam)
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|view, event: &MouseDownEvent, window, cx| {
+                    if view.press_text(event, window, cx) {
+                        cx.notify();
+                    }
+                    cx.stop_propagation();
+                }),
+            )
+            .on_mouse_move(cx.listener(|view, event: &MouseMoveEvent, window, cx| {
+                if event.pressed_button == Some(MouseButton::Left)
+                    && (view.text.press.is_some() || view.text.selection.dragging())
+                {
+                    view.move_text(event.position, window, cx);
+                    cx.notify();
+                }
+            }))
+            .on_mouse_up(
+                MouseButton::Left,
+                cx.listener(|view, _, _, cx| view.release_text(cx)),
+            )
+            .on_mouse_up_out(
+                MouseButton::Left,
+                cx.listener(|view, _, _, cx| view.release_text(cx)),
+            )
+            .on_mouse_down_out(cx.listener(|view, event: &MouseDownEvent, _, cx| {
+                if event.button == MouseButton::Left && view.text.selection.engaged() {
+                    view.text.clear();
+                    cx.notify();
+                }
+            }))
+    }
+}

@@ -32,6 +32,24 @@ impl Selection {
         );
     }
 
+    pub(in crate::g2::doc_preview) fn arm_clear<V: 'static>(
+        &self,
+        window: &Window,
+        cx: &mut Context<V>,
+        clear: fn(&mut V),
+    ) {
+        let view = cx.weak_entity();
+        if let Some(active) = cx
+            .global_mut::<Active>()
+            .0
+            .get_mut(&window.window_handle().window_id())
+        {
+            active.clear = Some(Rc::new(move |cx| {
+                let _ = view.update(cx, |view, _| clear(view));
+            }));
+        }
+    }
+
     pub(super) fn set_action(&self, window: &Window, cx: &mut App, select: SelectAll) {
         self.publish(window, cx);
         if let Some(active) = cx
@@ -196,7 +214,8 @@ impl Selection {
     }
 }
 
-const SELECTION: f32 = 0.24;
+// Matches the rename and path field selection wash.
+pub(crate) const SELECTION: f32 = 0.24;
 
 /// Paint the field selection recipe over the original run, keeping its shaping and clip.
 pub fn paint(

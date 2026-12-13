@@ -26,7 +26,7 @@ fn gm_prevsel_original_tabs_crlf_unicode_and_terminal_newline_survive_copy() {
         Position { chunk: 1, byte: 7 },
     );
     assert_eq!(s.text().as_deref(), Some("\u{3b1}\t\u{3b2}\r\nsecond\n"));
-    assert_eq!(s.chunks[&0].text, "\u{3b1}       \u{3b2}\r\n");
+    assert_eq!(s.chunks[&0].text(), "\u{3b1}       \u{3b2}\r\n");
     assert_eq!(s.part(0, 0, 2), Some(0..2));
     assert_eq!(s.part(2, 0, 4), None);
 }
@@ -319,3 +319,37 @@ fn gm_prevsel_a_double_click_selects_only_the_word_under_the_pointer(
 
 #[path = "selection_mounted_tests.rs"]
 pub(in crate::g2::doc_preview) mod mounted;
+
+#[test]
+fn r2_literal_tab_uses_its_own_byte_for_hit_mapping() {
+    let chunk = Chunk::literal("a\tb".into());
+    assert_eq!(chunk.text(), "a\tb");
+    assert_eq!(chunk.raw_at(1, false), 1);
+    assert_eq!(chunk.raw_at(2, true), 2);
+}
+
+#[gpui::test]
+fn r2_blur_resets_every_selection_state_field(cx: &mut gpui::TestAppContext) {
+    let (_, cx) = cx.add_window_view(|_, _| gpui::Empty);
+    cx.update(|window, cx| {
+        let selection = Selection::default();
+        selection.publish(window, cx);
+        *selection.state.borrow_mut() = State {
+            anchor: Some(Position::default()),
+            head: Position {
+                chunk: 2,
+                byte: TO_END,
+            },
+            dragging: true,
+            word: Some(Position::default()..Position { chunk: 0, byte: 2 }),
+            copied: Some("old text".into()),
+            copy_requested: true,
+            pending: true,
+        };
+        blur(window, cx);
+        let state = selection.state.borrow();
+        assert!(state.anchor.is_none() && state.head == Position::default());
+        assert!(!state.dragging && !state.copy_requested && !state.pending);
+        assert!(state.word.is_none() && state.copied.is_none());
+    });
+}

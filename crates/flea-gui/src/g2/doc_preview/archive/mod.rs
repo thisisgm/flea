@@ -44,8 +44,12 @@ pub struct Metrics {
     pub more_opacity: f32,
 }
 
-/// One line of text as drawn: the text kept and its shaped run.
-pub type Text = (String, Rc<GlyphRun>);
+/// A shaped archive line and its complete source text.
+pub struct Text {
+    drawn: String,
+    run: GlyphRun,
+    full: String,
+}
 
 /// What one frame paints: the name, the count line, the listed rows and the "+ N more" line, each shaped once.
 #[derive(Default)]
@@ -57,7 +61,6 @@ pub struct Frame {
 }
 
 struct Entry {
-    full: String,
     dir: bool,
     hidden: bool,
     text: Text,
@@ -233,7 +236,7 @@ impl ArchiveView {
             .chain(frame.line.iter())
             .chain(rows)
             .chain(frame.more.iter());
-        all.map(|(text, run)| (text.clone(), f32::from(run.line().width)))
+        all.map(|text| (text.drawn.clone(), f32::from(text.run.line().width)))
             .collect()
     }
 
@@ -250,7 +253,11 @@ impl ArchiveView {
         let full = px(width - 2. * m.inset);
         let text = |text: String, size: Pixels, room: Pixels, elide: Elide| {
             let (kept, run) = shape::elided(window, &text, &m.font, size, room, elide);
-            (kept, Rc::new(run))
+            Text {
+                drawn: kept,
+                run,
+                full: text,
+            }
         };
         let beside = full - px(m.glyph + m.gap);
         let name = std::path::Path::new(&self.path)
@@ -264,7 +271,6 @@ impl ArchiveView {
             rows: archive::entries(meta, shown)
                 .iter()
                 .map(|(name, dir)| Entry {
-                    full: name.clone(),
                     dir: *dir,
                     hidden: crate::row::is_hidden_name(name),
                     text: text(name.clone(), m.caption, beside, Elide::End),
@@ -279,9 +285,9 @@ impl ArchiveView {
             .name
             .iter()
             .chain(&frame.line)
-            .map(|text| text.0.as_str())
-            .chain(frame.rows.iter().map(|entry| entry.full.as_str()))
-            .chain(frame.more.iter().map(|text| text.0.as_str()));
+            .map(|text| text.full.as_str())
+            .chain(frame.rows.iter().map(|entry| entry.text.full.as_str()))
+            .chain(frame.more.iter().map(|text| text.full.as_str()));
         for (id, text) in lines.enumerate() {
             self.selection
                 .chunks

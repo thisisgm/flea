@@ -32,7 +32,7 @@ impl Selection {
             .min(span.len);
         Some(Position {
             chunk: span.chunk,
-            byte: if byte == span.len {
+            byte: if byte == span.len || at.x >= span.clip.right() {
                 span.end_byte.unwrap_or(span.start + byte)
             } else {
                 span.start + byte
@@ -58,7 +58,7 @@ impl Selection {
         };
         let blank = self.chunk(at.chunk).is_none_or(|chunk| {
             chunk
-                .text
+                .text()
                 .get(at.byte..)
                 .and_then(|rest| rest.chars().next())
                 .is_none_or(char::is_whitespace)
@@ -73,12 +73,51 @@ impl Selection {
         let Some(chunk) = self.chunk(hit.chunk) else {
             return hit..hit;
         };
-        let at = hit.byte.min(chunk.text.len().saturating_sub(1));
+        let at = hit.byte.min(chunk.text().len().saturating_sub(1));
         let word = chunk
-            .text
+            .text()
             .split_word_bound_indices()
             .find(|(i, word)| *i <= at && at < i + word.len());
         let (start, end) = word.map_or((hit.byte, hit.byte), |(i, w)| (i, i + w.len()));
         Position { byte: start, ..hit }..Position { byte: end, ..hit }
     }
+}
+
+#[gpui::test]
+fn r2_elided_span_maps_its_line_end_to_full_source(cx: &mut gpui::TestAppContext) {
+    let (_, cx) = cx.add_window_view(|_, _| gpui::Empty);
+    cx.update(|window, _| {
+        let run = gpui::TextRun {
+            len: 4,
+            font: gpui::font("monospace"),
+            color: gpui::Hsla::default(),
+            background_color: None,
+            underline: None,
+            strikethrough: None,
+        };
+        let line = window
+            .text_system()
+            .layout_line("kept", px(14.), &[run], None);
+        let bounds =
+            gpui::Bounds::new(gpui::point(px(0.), px(0.)), gpui::size(line.width, px(20.)));
+        let mut selection = Selection::default();
+        selection.spans.push(Span {
+            chunk: 3,
+            start: 8,
+            len: line.len,
+            bounds,
+            clip: bounds,
+            reach: bounds.right(),
+            line,
+            end_byte: Some(50),
+        });
+        assert_eq!(
+            selection.hit(bounds.origin),
+            Some(Position { chunk: 3, byte: 8 })
+        );
+        assert_eq!(
+            selection.hit(bounds.bottom_right()),
+            Some(Position { chunk: 3, byte: 50 })
+        );
+    });
 }

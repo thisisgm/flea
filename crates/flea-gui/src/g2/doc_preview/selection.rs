@@ -28,6 +28,9 @@ pub struct Position {
     pub byte: usize,
 }
 
+/// The last byte of a selected chunk is resolved when its source arrives.
+pub(crate) const TO_END: usize = usize::MAX;
+
 #[derive(Default)]
 struct State {
     anchor: Option<Position>,
@@ -43,10 +46,13 @@ struct State {
 struct Active(HashMap<WindowId, ActiveSelection>);
 
 type SelectAll = Rc<dyn Fn(&mut Window, &mut App)>;
+type Clear = Rc<dyn Fn(&mut App)>;
 
+#[derive(Default)]
 struct ActiveSelection {
     state: Weak<RefCell<State>>,
     select_all: Option<SelectAll>,
+    clear: Option<Clear>,
 }
 impl Global for Active {}
 
@@ -60,6 +66,7 @@ pub struct Span {
     pub clip: Bounds<Pixels>,
     /// Where the next piece of the same line starts, so a range running on washes the gap between them.
     pub reach: Pixels,
+    /// An elided run maps its line end to the full source length.
     pub end_byte: Option<usize>,
 }
 
@@ -227,7 +234,7 @@ impl Selection {
                 return None;
             }
             next = id + 1;
-            out.push_str(chunk.raw.get(chunk.raw_span(id, &range))?);
+            chunk.append_selected(&mut out, chunk.raw_span(id, &range))?;
         }
         if self.contiguous && next != range.end.chunk + 1 {
             return None;
@@ -256,20 +263,24 @@ impl Selection {
             .global_mut::<Active>()
             .0
             .entry(window.window_handle().window_id());
-        let active = slot.or_insert_with(|| ActiveSelection {
-            state: Weak::new(),
-            select_all: None,
-        });
+        let active = slot.or_default();
         if active.state.ptr_eq(&Rc::downgrade(&self.state)) {
             return;
         }
         if let Some(previous) = active.state.upgrade() {
             *previous.borrow_mut() = State::default();
         }
-        *active = ActiveSelection {
-            state: Rc::downgrade(&self.state),
-            select_all: None,
-        };
+        let previous = std::mem::replace(
+            active,
+            ActiveSelection {
+                state: Rc::downgrade(&self.state),
+                select_all: None,
+                clear: None,
+            },
+        );
+        if let Some(clear) = previous.clear {
+            clear(cx);
+        }
     }
 
     /// Where a piece's wash ends when the range runs on past it: the start of the line's next piece.
@@ -306,23 +317,28 @@ impl Selection {
 }
 
 /// A window losing the front clears its range and drops any waiting Copy.
-pub fn blur(window: &Window, cx: &mut App) {
-    if let Some(state) = cx
-        .try_global::<Active>()
-        .and_then(|a| a.0.get(&window.window_handle().window_id()))
-        .and_then(|active| active.state.upgrade())
-    {
-        *state.borrow_mut() = State::default();
+pub fn blur(window: &mut Window, cx: &mut App) {
+    reset_window(window, cx);
+}
+
+fn reset_window(window: &Window, cx: &mut App) -> bool {
+    let id = window.window_handle().window_id();
+    let Some(active) = cx.try_global::<Active>().and_then(|map| map.0.get(&id)) else {
+        return false;
+    };
+    let clear = active.clear.clone();
+    let engaged = active
+        .state
+        .upgrade()
+        .is_some_and(|state| std::mem::take(&mut *state.borrow_mut()).anchor.is_some());
+    if let Some(clear) = clear {
+        clear(cx);
     }
+    engaged
 }
 
 pub fn clear_window(window: &mut Window, cx: &mut App) {
-    if let Some(state) = cx
-        .try_global::<Active>()
-        .and_then(|a| a.0.get(&window.window_handle().window_id()))
-        .and_then(|active| active.state.upgrade())
-    {
-        *state.borrow_mut() = State::default();
+    if reset_window(window, cx) {
         window.refresh();
     }
 }
@@ -349,12 +365,13 @@ pub fn key(event: &KeyDownEvent, window: &mut Window, cx: &mut App) -> bool {
     let mods = event.keystroke.modifiers;
     if event.keystroke.key == "escape" && !mods.modified() && state.anchor.is_some() {
         let selected = state.anchor.is_some_and(|anchor| anchor != state.head);
-        *state = State::default();
-        window.refresh();
+        drop(state);
+        clear_window(window, cx);
         if selected {
             cx.stop_propagation();
             return true;
         }
+        return false;
     }
     if event.keystroke.key.eq_ignore_ascii_case("c")
         && mods.control
