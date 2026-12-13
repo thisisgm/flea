@@ -464,6 +464,7 @@
   "window.backend_eof": "A háttérfolyamat lezárta a válaszfolyamát",
   "window.backend_stopped": "A háttérfolyamat már nem fogad kéréseket",
   "window.backend_report": "%1",
+  "window.backend_restart_limit": "A háttérfolyamat túl sokszor indult újra. Várjon %1 másodpercet, majd próbálja újra.",
   "window.column_name": "Név",
   "window.column_size": "Méret",
   "window.column_modified": "Módosítva",

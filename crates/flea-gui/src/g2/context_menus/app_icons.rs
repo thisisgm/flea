@@ -226,7 +226,7 @@ pub(crate) fn load<T: 'static>(
             continue;
         };
         if let Some(image) = evicted.filter(|image| Arc::strong_count(image) == 1) {
-            cx.drop_image(image, None);
+            cx.defer(move |cx| cx.drop_image(image, None));
         }
         #[cfg(test)]
         let completion_gate = completion_gate.clone();

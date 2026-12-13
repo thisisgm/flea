@@ -7,6 +7,7 @@
   "dialogs.output.error.legacy": "%1",
   "feedback.error.backend": "%1",
   "window.backend_report": "%1",
+  "window.backend_restart_limit": "Proses latar belakang terlalu sering dimulai ulang. Tunggu %1 detik, lalu coba lagi.",
   "send.rclone.reason": "%1",
   "picker.browser.list_failed_reason": "%1",
   "network.save_failed": "%1",

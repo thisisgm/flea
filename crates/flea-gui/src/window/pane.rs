@@ -45,7 +45,7 @@ pub(crate) struct PaneHost {
     pub waiting: bool,
     pub stopped: bool,
     pub(super) restarts: std::collections::VecDeque<std::time::Instant>,
-    pub(super) garbled_wait: Option<(usize, Task<()>)>,
+    pub(super) garbled_request: Option<u64>,
     pub nav: Navigator,
     pub watch_task: Option<(u64, Task<()>)>,
     pub retry_line: RefCell<Option<super::retry::RetryLine>>,
@@ -67,7 +67,7 @@ impl PaneHost {
         if name.is_empty() {
             return message.clone().into();
         }
-        format!("{message} · {name}").into()
+        format!("{message} \u{b7} {name}").into()
     }
 
     #[cfg(test)]
@@ -124,7 +124,7 @@ impl PaneHost {
             waiting: false,
             stopped: false,
             restarts: Default::default(),
-            garbled_wait: None,
+            garbled_request: None,
             nav: Navigator::new(Rc::default(), Rc::default()),
             watch_task: None,
             retry_line: RefCell::new(None),

@@ -8,7 +8,8 @@ use std::{
     thread,
 };
 
-const REPLY_CHANNEL_CAP: usize = 4096;
+// Bound undrained replies while letting the worker backpressure the child pipe.
+pub(super) const REPLY_CHANNEL_CAP: usize = 4096;
 
 impl Backend {
     pub fn start_listing(listing: &crate::navigation::Listing) -> io::Result<Self> {
@@ -36,6 +37,7 @@ impl Backend {
         Self::start_with(command, line)
     }
 
+    // The first line is written before any control, so the child always lists first.
     pub fn start_with(command: Command, first_line: String) -> io::Result<Self> {
         let (requests, receiver) = mpsc::channel();
         let (wake, listener) = UnixStream::pair()?;

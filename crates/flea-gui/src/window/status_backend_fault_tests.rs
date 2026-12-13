@@ -1,5 +1,8 @@
 use super::*;
 
+#[path = "status_backend_garbled_tests.rs"]
+mod garbled;
+
 // EY-468: one line the backend writes that is not protocol costs that line only; the listing stays, as v0.3.12 does.
 #[gpui::test]
 fn ey468_one_garbled_backend_line_keeps_the_listing_and_selection(cx: &mut TestAppContext) {
@@ -57,20 +60,15 @@ fn ey468_a_garbled_line_after_the_list_request_keeps_the_listing(cx: &mut TestAp
                 shell.panes[0].as_ref().unwrap().pane.busy(),
                 "the list stays out"
             );
-            let rows = vec![flea::protocol::RowFacts::default(); 10];
-            for reply in [
-                flea::protocol::Reply::Listed {
-                    path: "/next".into(),
-                    total: 10,
-                },
-                flea::protocol::Reply::Rows {
-                    start: 0,
-                    rows,
-                    listing: 3,
-                },
-            ] {
-                shell.receive(0, crate::backend::Event::Reply(reply), window, cx);
-            }
+        })
+        .unwrap();
+    garbled::advance(cx, 500);
+    handle
+        .update(cx, |shell, window, cx| {
+            let host = shell.panes[0].as_ref().unwrap();
+            assert!(host.pane.busy());
+            assert!(!shell.surfaces[0].garbled_swap());
+            garbled::pair(shell, "/next", 10, 10, window, cx);
         })
         .unwrap();
     for _ in 0..4 {
@@ -130,8 +128,7 @@ fn atomicity_garbled_swap_releases_busy_and_retries_the_failed_destination(
         })
         .unwrap();
     cx.run_until_parked();
-    cx.executor().advance_clock(Duration::from_millis(260));
-    cx.run_until_parked();
+    garbled::advance(cx, crate::window::startup::LISTING_WAIT_MS + 1);
     while requests().is_some() {}
     frame(cx, handle);
     handle
@@ -278,7 +275,68 @@ fn atomicity_retry_and_open_place_respawn_a_crashed_child_with_a_circuit_breaker
             assert_eq!(shell.step(0, Step::Retry, window, cx), Ok(false));
             let host = shell.panes[0].as_ref().unwrap();
             assert!(host.stopped);
-            assert!(host.status.contains("three times"));
+            assert_eq!(
+                host.failure.as_ref().unwrap().key,
+                "window.backend_restart_limit"
+            );
+            assert_eq!(
+                host.status.as_ref(),
+                "The backend restarted too many times. Wait 10 seconds and retry."
+            );
+            let fixture = crate::dirwake::tests::scratch("restart-limit-locale");
+            let german = fixture.path().join("de");
+            std::fs::create_dir(&german).unwrap();
+            std::fs::write(
+                german.join("flea.json"),
+                r#"{"window.backend_restart_limit":"Der Hintergrundprozess wurde zu oft neu gestartet. Bitte %1 Sekunden warten."}"#,
+            )
+            .unwrap();
+            let mut paths = crate::test_catalogs::english_paths();
+            paths.omarchy = fixture.path().join("omarchy");
+            paths.catalogs.insert(0, fixture.path().to_owned());
+            let catalog = flea::i18n::I18n::load_with_session(
+                paths,
+                vec![("LANG".into(), "de_DE.UTF-8".into())],
+            );
+            assert_eq!(catalog.language(), "de");
+            shell.apply_locale(
+                crate::window::locale::Snapshot {
+                    revision: shell.locale.revision + 1,
+                    catalog: std::sync::Arc::new(catalog),
+                },
+                cx,
+            );
+            let host = shell.panes[0].as_ref().unwrap();
+            assert_eq!(
+                host.status.as_ref(),
+                "Der Hintergrundprozess wurde zu oft neu gestartet. Bitte 10 Sekunden warten."
+            );
+        })
+        .unwrap();
+}
+
+#[gpui::test]
+fn atomicity_closing_a_window_prevents_backend_respawn(cx: &mut TestAppContext) {
+    use crate::window::lifecycle::Phase;
+    let handle = open(cx);
+    handle
+        .update(cx, |shell, window, cx| {
+            assert!(shell.lifecycle.attach(1));
+            shell.lifecycle.drained(0);
+            let host = shell.panes[0].as_mut().unwrap();
+            host.backend = None;
+            host.stopped = true;
+            assert!(shell.lifecycle.begin_close());
+            assert_eq!(shell.lifecycle.phase(), Phase::Draining);
+            assert_eq!(
+                shell.respawn_pane_backend(0, "/next".into(), window, cx),
+                Ok(false)
+            );
+            let host = shell.panes[0].as_ref().unwrap();
+            assert!(host.backend.is_none());
+            assert!(host.restarts.is_empty());
+            shell.lifecycle.drained(1);
+            assert_eq!(shell.lifecycle.phase(), Phase::Closed);
         })
         .unwrap();
 }

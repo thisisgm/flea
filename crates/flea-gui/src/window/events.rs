@@ -37,6 +37,7 @@ impl Shell {
             return;
         };
         let event = self.filesystem_flags(side, event);
+        // PaneWire.qml onFailed: a dead backend with a rename out names the rename, in the state slot and the bar.
         let rename_out = matches!(event, BackendEvent::Failed(_))
             && self
                 .rename
@@ -218,7 +219,9 @@ impl Shell {
                 message,
                 mode,
             } => {
-                self.backend_refused(side, operation, path, message, mode, window, cx);
+                if !self.backend_refused(side, operation, path, message, mode, window, cx) {
+                    return;
+                }
             }
             BackendEvent::ReloadChanged(changed) => {
                 host.nav.reload_changed = Some(changed);
@@ -299,7 +302,11 @@ impl Shell {
                     } => Some((operation.clone(), message.clone(), *mode)),
                     _ => None,
                 };
-                match host.pane.receive(reply) {
+                let received = host.pane.receive(reply);
+                if host.pane.swap.has_ready() || !host.pane.busy() {
+                    host.garbled_request = None;
+                }
+                match received {
                     Ok(true) => {
                         if let Some((operation, message, mode)) = failure {
                             said = Some((operation.clone(), message.clone()));

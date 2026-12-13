@@ -2497,6 +2497,7 @@
   "window.backend_read": "Nepavyko perskaityti posistemės atsakymo: %1",
   "window.backend_reader": "Nepavyko paleisti posistemės skaitytuvo: %1",
   "window.backend_report": "%1",
+  "window.backend_restart_limit": "Foninis procesas buvo paleistas iš naujo per daug kartų. Palaukite %1 sek. ir bandykite dar kartą.",
   "window.backend_start": "Nepavyko paleisti posistemės: %1",
   "window.backend_stopped": "Posistemė nebepriima užklausų",
   "window.backend_timeout": "Posistemė neužsidarė per 30 sekundžių",

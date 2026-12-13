@@ -2497,6 +2497,7 @@
   "window.backend_read": "Impossible de lire la réponse du moteur : %1",
   "window.backend_reader": "Impossible de lancer le lecteur du moteur : %1",
   "window.backend_report": "%1",
+  "window.backend_restart_limit": "Le processus d’arrière-plan a redémarré trop de fois. Attendez %1 secondes et réessayez.",
   "window.backend_start": "Impossible de lancer le moteur : %1",
   "window.backend_stopped": "Le moteur n’accepte plus de requêtes",
   "window.backend_timeout": "Le moteur n’a pas terminé sa fermeture dans les 30 secondes",

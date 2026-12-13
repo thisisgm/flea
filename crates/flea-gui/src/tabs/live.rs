@@ -332,6 +332,7 @@ impl Shell {
                 cx,
             );
         } else if let Some(next) = next.filter(|next| *next != self.view || *next == View::Grid) {
+            // An unchanged Grid still defers paint until the destination rows cover its viewport.
             self.set_view(next, window, cx);
         }
     }

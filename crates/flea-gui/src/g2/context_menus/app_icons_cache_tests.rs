@@ -1,4 +1,5 @@
 use super::*;
+use gpui::AppContext;
 
 fn icon() -> Arc<RenderImage> {
     Arc::new(RenderImage::new(vec![image::Frame::new(
@@ -42,4 +43,73 @@ fn atomicity_icon_completions_share_a_refresh() {
     let key = ("later".into(), 16);
     let (request, _) = cache.request(key.clone()).unwrap();
     assert!(cache.complete(&key, request, icon()));
+}
+
+struct AtlasHost(Vec<String>);
+
+impl gpui::Render for AtlasHost {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl gpui::IntoElement {
+        use gpui::{div, prelude::*};
+        let ink = crate::palette::Theme::default().foreground;
+        div()
+            .size_full()
+            .flex()
+            .flex_wrap()
+            .children(self.0.iter().map(|name| mark(name.clone(), 16., ink)))
+    }
+}
+
+#[gpui::test]
+fn atomicity_icon_eviction_releases_the_active_window_atlas(cx: &mut gpui::TestAppContext) {
+    let names: Vec<_> = (0..MAX_HELD_ICONS).map(|index| index.to_string()).collect();
+    let handle = cx.add_window(|window, cx| {
+        let side = pixels(16., window);
+        let cache = cx.default_global::<AppIcons>();
+        for name in &names {
+            let key = (name.clone(), side);
+            let (request, _) = cache.request(key.clone()).unwrap();
+            cache.complete(&key, request, icon());
+        }
+        AtlasHost(names.clone())
+    });
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests/fixtures/vf-more-app-icon.png")
+        .to_str()
+        .unwrap()
+        .to_owned();
+    cx.update_window(handle.into(), |_, window, cx| {
+        window.refresh();
+        window.draw(cx).clear(cx);
+    })
+    .unwrap();
+    let evicted = handle
+        .update(cx, |host, window, cx| {
+            let cache = cx.default_global::<AppIcons>();
+            let side = pixels(16., window);
+            for name in &names {
+                let image = cache.held[&(name.clone(), side)].image.as_ref().unwrap();
+                assert!(window.has_image_atlas_entry(image));
+            }
+            let oldest = cache.held[&(names[0].clone(), side)]
+                .image
+                .as_ref()
+                .unwrap();
+            assert_eq!(Arc::strong_count(oldest), 1);
+            let mut probe = Arc::try_unwrap(icon()).unwrap();
+            probe.id = oldest.id;
+            load([path.clone()], 16., window, cx);
+            host.0[0] = path.clone();
+            cx.notify();
+            probe
+        })
+        .unwrap();
+    cx.run_until_parked();
+    cx.update_window(handle.into(), |_, window, cx| {
+        window.refresh();
+        window.draw(cx).clear(cx);
+        let new_icon = held_at(&path, 16., window, cx).unwrap();
+        assert!(window.has_image_atlas_entry(&new_icon));
+        assert!(!window.has_image_atlas_entry(&evicted));
+    })
+    .unwrap();
 }

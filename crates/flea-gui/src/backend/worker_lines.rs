@@ -1,4 +1,8 @@
+// Bound the temporary allocation for a normal reply.
 const MAX_LINE_BYTES: usize = 16 * 1024 * 1024;
+// One path-list reply can carry the selection from a million-row listing.
+const MAX_BULK_LINE_BYTES: usize = 256 * 1024 * 1024;
+const BULK_PREFIXES: [&[u8]; 2] = [br#"{"t":"paths","#, br#"{"t":"imagepaths","#];
 
 #[derive(Default)]
 pub(super) struct Lines {
@@ -7,19 +11,39 @@ pub(super) struct Lines {
 }
 
 impl Lines {
-    pub(super) fn push(&mut self, chunk: &[u8], eof: bool, mut emit: impl FnMut(Option<&[u8]>)) {
+    // Sample input: b"{\"t\":\"changed\",\"path\":\"/files\"}\n" emits one reply.
+    pub(super) fn push(&mut self, chunk: &[u8], eof: bool, emit: impl FnMut(Option<&[u8]>)) {
+        self.push_with_limits(chunk, eof, MAX_LINE_BYTES, MAX_BULK_LINE_BYTES, emit);
+    }
+
+    fn push_with_limits(
+        &mut self,
+        chunk: &[u8],
+        eof: bool,
+        ordinary: usize,
+        bulk: usize,
+        mut emit: impl FnMut(Option<&[u8]>),
+    ) {
         for piece in chunk.split_inclusive(|&byte| byte == b'\n') {
             let body = piece.strip_suffix(b"\n");
             let bytes = body.unwrap_or(piece);
             if !self.discarding {
-                if self.bytes.len() + bytes.len() > MAX_LINE_BYTES {
-                    self.bytes.clear();
+                let needed = self.bytes.len() + bytes.len();
+                let limit = if BULK_PREFIXES.iter().any(|prefix| {
+                    let (head, tail) = prefix.split_at(self.bytes.len().min(prefix.len()));
+                    self.bytes.starts_with(head) && bytes.starts_with(tail)
+                }) {
+                    bulk
+                } else {
+                    ordinary
+                };
+                if needed > limit {
+                    self.reset(ordinary);
                     self.discarding = true;
                     emit(None);
                 } else {
-                    let needed = self.bytes.len() + bytes.len();
                     if needed > self.bytes.capacity() {
-                        let capacity = (self.bytes.capacity() * 2).max(needed).min(MAX_LINE_BYTES);
+                        let capacity = (self.bytes.capacity() * 2).max(needed).min(limit);
                         self.bytes.reserve_exact(capacity - self.bytes.len());
                     }
                     self.bytes.extend_from_slice(bytes);
@@ -28,13 +52,21 @@ impl Lines {
             if body.is_some() {
                 if !self.discarding {
                     emit(Some(self.bytes.strip_suffix(b"\r").unwrap_or(&self.bytes)));
-                    self.bytes.clear();
+                    self.reset(ordinary);
                 }
                 self.discarding = false;
             }
         }
         if eof && !self.bytes.is_empty() {
             emit(Some(&self.bytes));
+            self.reset(ordinary);
+        }
+    }
+
+    fn reset(&mut self, ordinary: usize) {
+        if self.bytes.len() > ordinary || self.bytes.capacity() > ordinary {
+            self.bytes = Vec::new();
+        } else {
             self.bytes.clear();
         }
     }
@@ -45,23 +77,46 @@ mod tests {
     use super::*;
 
     #[test]
-    fn atomicity_oversized_backend_line_recovers_at_next_delimiter() {
-        let mut lines = Lines::default();
-        let mut rejected = 0;
-        let block = [b'x'; 16 * 1024];
-        for _ in 0..MAX_LINE_BYTES / block.len() + 4 {
-            lines.push(&block, false, |event| {
-                assert!(event.is_none());
-                rejected += 1;
+    fn atomicity_bulk_path_replies_land_intact_and_release_the_buffer() {
+        for kind in ["paths", "imagepaths"] {
+            let mut lines = Lines::default();
+            let reply = format!(r#"{{"t":"{kind}","paths":["/a-long-file-name"]}}"#);
+            for (index, chunk) in reply.as_bytes().chunks(3).enumerate() {
+                lines.push_with_limits(chunk, false, 24, 128, |_| {
+                    panic!("rejected the bulk reply at chunk {index}");
+                });
+            }
+            assert!(lines.bytes.capacity() > 24);
+            lines.push_with_limits(b"\n", false, 24, 128, |line| {
+                assert_eq!(line, Some(reply.as_bytes()));
             });
-            assert!(lines.bytes.capacity() <= MAX_LINE_BYTES);
+            assert_eq!(lines.bytes.capacity(), 0);
         }
-        assert_eq!(rejected, 1);
-        let mut events = Vec::new();
-        lines.push(b"discard\n{}\r\nlast", false, |line| {
-            events.push(line.map(<[u8]>::to_vec));
-        });
-        lines.push(b"", true, |line| events.push(line.map(<[u8]>::to_vec)));
-        assert_eq!(events, [Some(b"{}".to_vec()), Some(b"last".to_vec())]);
+    }
+
+    #[test]
+    fn atomicity_oversized_backend_lines_recover_at_next_delimiter() {
+        for prefix in [b"ordinary".as_slice(), BULK_PREFIXES[0]] {
+            let mut lines = Lines::default();
+            let mut rejected = 0;
+            let limit = if prefix == BULK_PREFIXES[0] { 64 } else { 24 };
+            lines.push_with_limits(prefix, false, 24, 64, |_| panic!("short prefix"));
+            for _ in prefix.len()..=limit + 4 {
+                lines.push_with_limits(b"x", false, 24, 64, |event| {
+                    assert!(event.is_none());
+                    rejected += 1;
+                });
+                assert!(lines.bytes.capacity() <= limit);
+            }
+            assert_eq!(rejected, 1);
+            let mut events = Vec::new();
+            lines.push_with_limits(b"discard\n{}\r\nlast", false, 24, 64, |line| {
+                events.push(line.map(<[u8]>::to_vec));
+            });
+            lines.push_with_limits(b"", true, 24, 64, |line| {
+                events.push(line.map(<[u8]>::to_vec));
+            });
+            assert_eq!(events, [Some(b"{}".to_vec()), Some(b"last".to_vec())]);
+        }
     }
 }

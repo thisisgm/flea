@@ -163,16 +163,14 @@ impl Shell {
                 _ => {}
             }
         }
-        if !active {
-            if let Some(view) = host.search.origin.take() {
-                host.pane.scroll_y = host.search.scroll;
-                host.pane.scroll_by(0.);
-                if self.view == View::List || view == View::Grid {
-                    next = Some(view);
-                }
+        if let Some(view) = host.search.origin.take_if(|_| !active) {
+            host.pane.scroll_y = host.search.scroll;
+            host.pane.scroll_by(0.);
+            if self.view == View::List || self.view == view {
+                next = Some(view);
             }
         }
-        if let Some(next) = next {
+        if let Some(next) = next.filter(|next| *next != self.view || *next == View::Grid) {
             self.set_view(next, window, cx);
         }
         if send_failed {
@@ -226,7 +224,9 @@ impl Shell {
             if host.pane.busy() {
                 return true;
             }
+            // Each fresh open starts here; Home and wider scopes belong to the current search.
             host.search.owner.session.scope = Scope::Folder;
+            // Every view keeps itself: Columns per HIG cols4-hero-search, Grid's tiles per v0.3.12 GridArea.
             host.search.origin = Some(self.view);
             host.search.scroll = host.pane.scroll_y;
         }

@@ -2445,6 +2445,7 @@
   "window.backend_read": "Arka uç yanıtı okunamadı: %1",
   "window.backend_reader": "Arka uç okuyucusu başlatılamadı: %1",
   "window.backend_report": "%1",
+  "window.backend_restart_limit": "Arka plan işlemi çok fazla kez yeniden başlatıldı. %1 saniye bekleyip tekrar deneyin.",
   "window.backend_start": "Arka uç başlatılamadı: %1",
   "window.backend_stopped": "Arka uç istek kabul etmeyi bıraktı",
   "window.backend_timeout": "Arka uç 30 saniye içinde kapanmayı tamamlamadı",

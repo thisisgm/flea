@@ -500,6 +500,7 @@
   "window.backend_eof": "Dhún an t-inneall a shruth freagartha",
   "window.backend_stopped": "Stop an t-inneall de ghlacadh le hiarratais",
   "window.backend_report": "%1",
+  "window.backend_restart_limit": "Atosaíodh an próiseas cúlra an iomarca uaireanta. Fan %1 soicind agus bain triail eile as.",
   "window.column_name": "Ainm",
   "window.column_size": "Méid",
   "window.column_modified": "Athraithe",

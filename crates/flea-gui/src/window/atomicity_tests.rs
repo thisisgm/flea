@@ -117,3 +117,31 @@ fn atomicity_tab_switch_keeps_grid_until_destination_coverage(cx: &mut TestAppCo
             .band_ready());
     });
 }
+
+#[gpui::test]
+fn atomicity_exiting_search_keeps_columns_chosen_during_search(cx: &mut TestAppContext) {
+    let (handle, _requests) = open(cx);
+    frame(cx, handle);
+    edit(cx, handle, |shell, window, cx| {
+        shell.set_view(View::Grid, window, cx);
+        shell.panes[0]
+            .as_mut()
+            .unwrap()
+            .search
+            .owner
+            .session
+            .wire
+            .contents = true;
+    });
+    control_key(cx, handle, "g");
+    edit(cx, handle, |shell, window, cx| {
+        assert_eq!(shell.view, View::List);
+        assert!(shell.panes[0].as_ref().unwrap().search.owner.active());
+        shell.set_view(View::Columns, window, cx);
+        assert_eq!(shell.view, View::Columns);
+        assert!(shell.panes[0].as_ref().unwrap().search.owner.active());
+        shell.search_leave(0, window, cx);
+        assert_eq!(shell.view, View::Columns);
+        assert!(!shell.panes[0].as_ref().unwrap().search.owner.active());
+    });
+}

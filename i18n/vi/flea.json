@@ -2338,6 +2338,7 @@
   "window.backend_read": "Không thể đọc phản hồi từ tiến trình nền: %1",
   "window.backend_reader": "Không thể khởi động bộ đọc tiến trình nền: %1",
   "window.backend_report": "%1",
+  "window.backend_restart_limit": "Tiến trình nền đã khởi động lại quá nhiều lần. Hãy đợi %1 giây rồi thử lại.",
   "window.backend_start": "Không thể khởi động tiến trình nền: %1",
   "window.backend_stopped": "Tiến trình nền ngừng nhận yêu cầu",
   "window.backend_timeout": "Tiến trình nền chưa đóng xong trong vòng 30 giây",

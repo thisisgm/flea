@@ -277,7 +277,7 @@ impl<'a> Worker<'a> {
             None => {
                 let _ = self
                     .output
-                    .send_blocking(transport::garbled("backend reply exceeds 16 MiB"));
+                    .send_blocking(transport::garbled("backend reply exceeds its size limit"));
             }
         });
         self.lines = lines;

@@ -13,11 +13,18 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<BackendEvent> {
+        // One unreadable line is logged and refused as v0.3.12's "parse" failure: the footer says it, a listing out still lands.
         match event {
             BackendEvent::Garbled(error) => {
                 let diagnostic = self.locale.catalog.tr_args(error.key, &[&error.detail]);
                 let _ = writeln!(std::io::stderr().lock(), "flea-gui: {diagnostic}");
-                self.arm_garbled_wait(side, window, cx);
+                if let Some(host) = self.panes[side]
+                    .as_mut()
+                    .filter(|host| host.pane.busy() && !host.pane.swap.has_ready())
+                {
+                    host.garbled_request = Some(host.pane.list_requests as u64);
+                    self.arm_listing_wait(side, window, cx);
+                }
                 if self.trash.as_ref().is_some_and(|host| {
                     host.backend_side == side && host.pane.read(cx).view().opened
                 }) {
@@ -62,7 +69,8 @@ impl Shell {
                 self.surfaces[side].refuse(refusal);
             }
         }
-        host.garbled_wait = None;
+        host.garbled_request = None;
+        self.deadlines[side] = None;
         host.nav.after_failure(&mut host.pane, "backend");
         host.input.queued = None;
         host.changed(&self.locale);
@@ -86,11 +94,12 @@ impl Shell {
         mode: u32,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) {
+    ) -> bool {
         let Some(host) = self.panes[side].as_mut() else {
-            return;
+            return false;
         };
         let current = path.is_empty() || path == host.pane.path() || path == host.pane.place();
+        // A denied row of the shown listing is this folder, so the footer says the pane's own sentence too.
         let listed = crate::navigation::history::parent_of(&path) == host.path;
         let this_folder = path == host.path
             || (operation == "scan"
@@ -105,6 +114,10 @@ impl Shell {
             .pane
             .fail(&operation, &path, &message, mode, host.pane.now());
         if ended {
+            if !host.pane.busy() {
+                host.garbled_request = None;
+                self.deadlines[side] = None;
+            }
             self.surfaces[side].refuse(crate::window::surfaces::Refusal {
                 operation: operation.clone(),
                 message: message.clone(),
@@ -121,7 +134,7 @@ impl Shell {
             if !matches!(operation.as_str(), "scan" | "list" | "window") || current {
                 self.status_refused(&operation, &message, &named, cx);
             }
-            return;
+            return false;
         }
         if operation == "scan" {
             self.report_scan_error(side, &message, &named, cx);
@@ -137,5 +150,6 @@ impl Shell {
                 cx,
             );
         }
+        ended
     }
 }

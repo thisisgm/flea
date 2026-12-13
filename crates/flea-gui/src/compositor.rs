@@ -305,6 +305,7 @@ impl Service {
     }
 }
 
+// Sample input: workspace>>2\n is one compositor event.
 fn read_event(reader: &mut impl BufRead, line: &mut Vec<u8>) -> io::Result<usize> {
     line.clear();
     let count = reader

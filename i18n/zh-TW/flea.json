@@ -2338,6 +2338,7 @@
   "window.backend_read": "無法讀取後端回覆：%1",
   "window.backend_reader": "無法啟動後端讀取器：%1",
   "window.backend_report": "%1",
+  "window.backend_restart_limit": "背景程序重新啟動次數過多。請等待 %1 秒後再試。",
   "window.backend_start": "無法啟動後端：%1",
   "window.backend_stopped": "後端已停止接受要求",
   "window.backend_timeout": "後端未在 30 秒內完成關閉",

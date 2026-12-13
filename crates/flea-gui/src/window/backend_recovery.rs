@@ -1,5 +1,5 @@
 use crate::{
-    backend::{Backend, Event, Failure},
+    backend::{Backend, Failure},
     navigation::{Command, Refusal},
     state::Shell,
 };
@@ -8,8 +8,6 @@ use std::time::{Duration, Instant};
 
 const RESTART_LIMIT: usize = 3;
 const RESTART_WINDOW: Duration = Duration::from_secs(10);
-// Let an unrelated garbled line pass if the requested listing pair still arrives.
-const GARBLED_GRACE: Duration = Duration::from_millis(250);
 
 impl Shell {
     pub(super) fn respawn_pane_backend(
@@ -19,6 +17,9 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Result<bool, Refusal> {
+        if self.lifecycle.phase() != super::lifecycle::Phase::Open {
+            return Ok(false);
+        }
         let Some(host) = self.panes[side].as_mut().filter(|host| host.stopped) else {
             return Ok(false);
         };
@@ -27,10 +28,8 @@ impl Shell {
             .retain(|&at| now.duration_since(at) < RESTART_WINDOW);
         if host.restarts.len() >= RESTART_LIMIT {
             let error = Failure {
-                key: "window.backend_report",
-                detail:
-                    "The backend restarted three times in 10 seconds. Wait 10 seconds and retry."
-                        .into(),
+                key: "window.backend_restart_limit",
+                detail: RESTART_WINDOW.as_secs().to_string(),
             };
             host.record_error(error, &self.locale);
             let text = host.status.clone();
@@ -50,7 +49,7 @@ impl Shell {
         host.nav.gate.paths_pending = false;
         host.outline_request = None;
         host.watch_task = None;
-        host.garbled_wait = None;
+        host.garbled_request = None;
         host.pane.greatest_listing = 0;
         let opened = if retry {
             host.nav.open_without_history(
@@ -152,49 +151,5 @@ impl Shell {
         }
         cx.notify();
         Ok(true)
-    }
-
-    pub(super) fn arm_garbled_wait(
-        &mut self,
-        side: usize,
-        window: &Window,
-        cx: &mut Context<Self>,
-    ) {
-        let Some(host) = self.panes[side].as_mut().filter(|host| host.pane.busy()) else {
-            return;
-        };
-        let request = host.pane.list_requests;
-        if host
-            .garbled_wait
-            .as_ref()
-            .is_some_and(|(id, _)| *id == request)
-        {
-            return;
-        }
-        host.garbled_wait = Some((
-            request,
-            cx.spawn_in(window, async move |shell, cx| {
-                cx.background_executor().timer(GARBLED_GRACE).await;
-                let _ = shell.update_in(cx, |shell, window, cx| {
-                    let Some(host) = shell.panes[side].as_mut() else {
-                        return;
-                    };
-                    host.garbled_wait = None;
-                    if host.pane.list_requests == request && host.pane.busy() {
-                        shell.receive(
-                            side,
-                            Event::Refused {
-                                operation: "parse-swap".into(),
-                                path: String::new(),
-                                message: String::new(),
-                                mode: 0,
-                            },
-                            window,
-                            cx,
-                        );
-                    }
-                });
-            }),
-        ));
     }
 }
