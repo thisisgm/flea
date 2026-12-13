@@ -72,7 +72,7 @@ fn check(cx: &mut TestAppContext, extension: &str, dimensions: (u32, u32), borro
         );
         if borrowed {
             let interim = Arc::new(RenderImage::from_bgra(1, 1, vec![0, 0, 240, 255]).unwrap());
-            look.picture_interim(path.clone(), interim, cx);
+            look.picture_interim(path.clone(), interim, 1., cx);
         }
     });
     let started = Instant::now();
@@ -99,6 +99,11 @@ fn check(cx: &mut TestAppContext, extension: &str, dimensions: (u32, u32), borro
             look.quality_decodes(),
             1,
             "first paint and final pixels come from one original decode"
+        );
+        let version = (look.raster_latest.load(Ordering::SeqCst), 0);
+        assert!(
+            crate::preview_quality::reuse::kept(&path, version).is_none(),
+            "Quick Look's refinement belongs to its own session"
         );
         (look.svg_raster().unwrap(), look.quality_pixels().unwrap().0)
     });
@@ -200,7 +205,7 @@ fn over_bound(cx: &mut TestAppContext, borrowed: bool) {
             cx,
         );
         if borrowed {
-            look.picture_interim(path.clone(), interim, cx);
+            look.picture_interim(path.clone(), interim, 1., cx);
         }
     });
     let started = Instant::now();
@@ -238,6 +243,113 @@ fn over_bound(cx: &mut TestAppContext, borrowed: bool) {
             quality.requested.is_some() || !quality.ready,
             "scaled fallback is not sharp refinement"
         );
+    });
+    cx.update(|window, _| window.remove_window());
+}
+
+#[gpui::test]
+fn quick_look_step_back_reuses_a_large_raster_and_close_clears_it(cx: &mut TestAppContext) {
+    let root = Root::new();
+    let a = root.0.join("large.png");
+    let b = root.0.join("small.png");
+    image::RgbImage::new(1920, 1200).save(&a).unwrap();
+    image::RgbImage::new(16, 16).save(&b).unwrap();
+    cx.update(|cx| cx.set_reduce_motion(true));
+    let (look, cx) =
+        cx.add_window_view(|_, _| QuickLook::new(Arc::new(crate::test_catalogs::english())));
+    cx.simulate_resize(size(px(2700.), px(1600.)));
+    let open =
+        |path: &std::path::Path, (w, h), look: &mut QuickLook, cx: &mut Context<QuickLook>| {
+            look.open(
+                Subject {
+                    name: path.file_name().unwrap().to_str().unwrap().into(),
+                    hidden: false,
+                    icon: "image-png".into(),
+                    mode: 0o100644,
+                    state: State::Image,
+                    shape: Shape {
+                        kind: State::Image,
+                        known: true,
+                        w,
+                        h,
+                        orient: 1,
+                    },
+                    body: Body::Image {
+                        path: path.to_owned(),
+                        w,
+                        h,
+                    },
+                },
+                false,
+                cx,
+            );
+        };
+    let draw = |cx: &mut gpui::VisualTestContext| {
+        cx.update(|window, cx| {
+            window.refresh();
+            window.draw(cx).clear(cx);
+        });
+    };
+    let await_raster = |cx: &mut gpui::VisualTestContext| {
+        let started = Instant::now();
+        loop {
+            draw(cx);
+            cx.run_until_parked();
+            if let Some(raster) = look.read_with(cx, |look, _| look.svg_raster()) {
+                break raster;
+            }
+            assert!(
+                started.elapsed() < Duration::from_secs(30),
+                "the fixture raster must land"
+            );
+            std::thread::sleep(Duration::from_millis(2));
+        }
+    };
+    look.update(cx, |look, cx| open(&a, (1920., 1200.), look, cx));
+    let first = await_raster(cx);
+    assert!(first.as_bytes(0).unwrap().len() > 8 << 20);
+    let decodes = crate::preview_quality::reuse::decodes(&a);
+    cx.update(|window, cx| {
+        look.update(cx, |look, cx| {
+            look.prefetch(
+                vec![b.clone()],
+                window.viewport_size(),
+                window.scale_factor().into(),
+                cx,
+            );
+        });
+    });
+    cx.run_until_parked();
+    cx.executor().advance_clock(Duration::from_millis(35));
+    let started = Instant::now();
+    let prefetched = loop {
+        cx.run_until_parked();
+        if let Some(image) = look.update(cx, |look, _| look.raster_cache.get(&b, (16, 16))) {
+            break image;
+        }
+        assert!(
+            started.elapsed() < Duration::from_secs(30),
+            "the adjacent raster must be cached"
+        );
+        std::thread::sleep(Duration::from_millis(2));
+    };
+    look.update(cx, |look, cx| open(&b, (16., 16.), look, cx));
+    draw(cx);
+    look.read_with(cx, |look, _| {
+        assert!(Arc::ptr_eq(&prefetched, &look.svg_raster().unwrap()));
+        assert!(!look.raster_in_flight);
+    });
+    look.update(cx, |look, cx| open(&a, (1920., 1200.), look, cx));
+    draw(cx);
+    look.read_with(cx, |look, _| {
+        assert!(look.revealed && look.held.is_none());
+        assert!(Arc::ptr_eq(&first, &look.svg_raster().unwrap()));
+        assert!(!look.raster_in_flight);
+    });
+    assert_eq!(crate::preview_quality::reuse::decodes(&a), decodes);
+    look.update(cx, |look, cx| {
+        look.close(cx);
+        assert!(look.raster_cache.keys().is_empty());
     });
     cx.update(|window, _| window.remove_window());
 }

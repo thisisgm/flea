@@ -336,3 +336,6 @@ fn quick_look_column_pdf_expands_collapses_and_returns_keys_to_the_listing(
         close(&shell, cx);
     });
 }
+
+#[path = "quick_look_step_tests.rs"]
+mod stepping;

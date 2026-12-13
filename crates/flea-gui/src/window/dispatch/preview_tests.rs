@@ -243,7 +243,9 @@ fn the_cursor_keys_move_under_the_card_and_it_follows_each_file(cx: &mut TestApp
     answer(&shell, cx, reply);
     assert_eq!(read(&shell, cx, "previewKind", &[]), "image");
     assert!(matches!(body(&shell, cx), Some(Body::Image { w, h, .. }) if w == 800. && h == 600.));
-    // The unsupported row shows the calm can't-show card at once.
+    // An isolated step to an unsupported row opens the calm card at once.
+    cx.executor()
+        .advance_clock(std::time::Duration::from_millis(100));
     press(cx, "down");
     assert_eq!(
         read(&shell, cx, "previewState", &[]),

@@ -111,6 +111,11 @@ impl Shell {
                 if view.mode != mode && view.visible {
                     view.hide(window, cx);
                 }
+                if covered {
+                    view.pause(window, cx);
+                    return;
+                }
+                view.coverage = super::owner::Coverage::Exposed;
                 view.visible = true;
                 view.mode = mode;
                 view.width = width;
@@ -119,9 +124,6 @@ impl Shell {
                 view.catalog = self.locale.catalog.clone();
                 view.corner = self.corner;
                 view.automatic = setting.automatic;
-                if covered {
-                    view.stop_media(window, cx);
-                }
                 view.full_facts = self
                     .launch
                     .settings

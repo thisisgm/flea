@@ -175,6 +175,9 @@ pub fn decode(
     mode: Mode,
     current: &dyn Fn() -> bool,
 ) -> Result<Arc<RenderImage>, RasterRefusal> {
+    if !current() {
+        return Err(RasterRefusal::Unreadable);
+    }
     super::rest::prune();
     // A row's exact text decodes to its own bytes, see docs/architecture/exact-names.md.
     let exact = path
@@ -205,6 +208,9 @@ pub fn decode(
         if let Some(image) = reused.as_deref().and_then(wire::copy) {
             return Ok(image);
         }
+    }
+    if !current() {
+        return Err(RasterRefusal::Unreadable);
     }
     let (mine, theirs) = fdpass::pair().map_err(|_| RasterRefusal::Unreadable)?;
     send(&wire::request(mode, target), file.as_file(), &theirs)?;

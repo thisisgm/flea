@@ -23,7 +23,7 @@ pub enum Body {
     Text { lines: Vec<String>, count: String },
     /// ql-image: the picture alone on the background, fit to the card.
     Image { path: PathBuf, w: f64, h: f64 },
-    /// ql-symlink: the target's picture under a bar naming the link and "→ target" in the metadata ink.
+    /// ql-symlink: the target's picture under a bar naming the link and the target in the metadata ink.
     Link {
         path: PathBuf,
         w: f64,
@@ -56,6 +56,15 @@ pub enum Body {
 }
 
 impl Body {
+    pub(super) fn picture_path(&self) -> Option<&std::path::Path> {
+        match self {
+            Self::Image { path, .. } | Self::Link { path, .. } | Self::Raw { path, .. } => {
+                Some(path)
+            }
+            _ => None,
+        }
+    }
+
     /// The can't-show card for a refused preview: a failed read keeps the kind's bar, its strip and the error mark.
     pub fn cannot_show(
         i18n: &I18n,

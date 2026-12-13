@@ -13,6 +13,9 @@ pub(super) struct Held {
 impl QuickLook {
     /// Keeps the shown subject, its picture, scroll and zoom; a mounted view stays open until the hold lets it go.
     pub(super) fn hold_card(&mut self, cx: &mut Context<Self>) {
+        if !self.content_ready(cx) {
+            return;
+        }
         let Some(subject) = self.subject.take() else {
             return;
         };
@@ -26,6 +29,10 @@ impl QuickLook {
             scroll: std::mem::take(&mut self.scroll),
             zoom: self.zoom,
         });
+    }
+
+    pub(super) fn held_raster(&self) -> Option<&std::sync::Arc<gpui::RenderImage>> {
+        self.held.as_ref()?.svg.as_ref()?.image.as_ref()
     }
 
     pub(super) fn release_held(&mut self, cx: &mut Context<Self>) {

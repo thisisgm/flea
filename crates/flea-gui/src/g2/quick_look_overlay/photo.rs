@@ -1,5 +1,5 @@
 //! Scaled photo decoding, run in the preview worker (`jail`): PNG reducers, libjpeg-turbo DCT scaling, animations, the image crate otherwise.
-// The jail opens its files through this one regular-file guard too.
+pub(crate) use flea::backend::imagesize;
 pub(super) use flea::backend::regfile;
 use gpui::RenderImage;
 use std::{

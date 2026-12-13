@@ -26,12 +26,20 @@ thread_local! {
     static RELEASED: std::cell::RefCell<Vec<Request>> = const { std::cell::RefCell::new(Vec::new()) };
 }
 
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+enum Retention {
+    #[default]
+    Shared,
+    Session,
+}
+
 #[derive(Clone)]
 pub(crate) struct Request {
     pub path: PathBuf,
     pub size: (u32, u32),
     pub version: (u64, i64),
     owner: u64,
+    retention: Retention,
     current: Arc<AtomicBool>,
     wake: async_channel::Sender<()>,
     seed: Arc<Mutex<Option<Arc<RenderImage>>>>,
@@ -62,9 +70,11 @@ impl Asset for Loader {
                 if !request.current.load(Ordering::Acquire) {
                     return Err(());
                 }
-                let identity = reuse::file_identity(&request.path);
+                let identity = (request.retention == Retention::Shared)
+                    .then(|| reuse::file_identity(&request.path))
+                    .flatten();
                 let image = render::run(&request);
-                if let Ok(image) = &image {
+                if let (Retention::Shared, Ok(image)) = (request.retention, &image) {
                     reuse::keep(
                         &request.path,
                         request.version,
@@ -134,15 +144,36 @@ impl Basis {
     }
 }
 
-#[derive(Default)]
 pub(crate) struct Refinement {
     pub requested: Option<Request>,
     pub ready: bool,
     pub basis: Basis,
+    retention: Retention,
     notification: Option<gpui::Task<()>>,
     primed: Option<Arc<RenderImage>>,
 }
+impl Default for Refinement {
+    fn default() -> Self {
+        Self::new(Retention::Shared)
+    }
+}
+
 impl Refinement {
+    fn new(retention: Retention) -> Self {
+        Self {
+            requested: None,
+            ready: false,
+            basis: Basis::default(),
+            retention,
+            notification: None,
+            primed: None,
+        }
+    }
+
+    pub(crate) fn session() -> Self {
+        Self::new(Retention::Session)
+    }
+
     pub fn clear(&mut self, cx: &mut App) {
         self.cancel();
         sweep(cx);
@@ -189,23 +220,26 @@ impl Refinement {
                 size,
                 version,
                 owner: NEXT.fetch_add(1, Ordering::Relaxed),
+                retention: self.retention,
                 current: Arc::new(AtomicBool::new(true)),
                 wake,
                 seed: Arc::new(Mutex::new(seed)),
             };
             // A kept refinement of this file version already drew these exact device pixels.
-            let identity = reuse::file_identity(&request.path);
-            self.primed = reuse::kept(&request.path, request.version)
-                .filter(|(size, _)| *size == request.size)
-                .map(|(_, image)| image);
-            if let Some(image) = &self.primed {
-                reuse::keep(
-                    &request.path,
-                    request.version,
-                    request.size,
-                    image,
-                    identity,
-                );
+            if request.retention == Retention::Shared {
+                let identity = reuse::file_identity(&request.path);
+                self.primed = reuse::kept(&request.path, request.version)
+                    .filter(|(size, _)| *size == request.size)
+                    .map(|(_, image)| image);
+                if let Some(image) = &self.primed {
+                    reuse::keep(
+                        &request.path,
+                        request.version,
+                        request.size,
+                        image,
+                        identity,
+                    );
+                }
             }
             let key = request.clone();
             self.notification = self.primed.is_none().then(|| {
