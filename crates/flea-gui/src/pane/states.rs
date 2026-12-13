@@ -124,12 +124,3 @@ impl State {
         true
     }
 }
-
-pub fn hero_span(slot_width: f32, active_x: f32, natural_width: f32) -> (f32, f32) {
-    let start = if slot_width / 2. - natural_width / 2. < active_x {
-        active_x
-    } else {
-        0.
-    };
-    (start, (slot_width - start).max(0.))
-}

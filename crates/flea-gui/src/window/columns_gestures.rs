@@ -3,12 +3,29 @@ use super::PaneHost;
 use crate::{
     columns::{
         geometry::{Slot, NAME_X},
+        preview_host::START_DRAG_DISTANCE,
         TrackRows, TrackView,
     },
+    navigation::history::join,
     state::Shell,
+    window::navigate::Step,
 };
-use gpui::{div, prelude::*, px, Context, Pixels, Point};
+use gpui::{div, prelude::*, px, Context, MouseButton, Pixels, Point};
 use std::rc::Rc;
+
+pub(super) struct NeighbourTap {
+    slot: Slot,
+    pub base: String,
+    pub path: String,
+    pub dir: bool,
+    pub at: Point<Pixels>,
+}
+
+impl NeighbourTap {
+    fn input_ready(&self, columns: &super::Columns, place: &str) -> bool {
+        self.base == place && (self.slot != Slot::Child || !columns.area.window_miss())
+    }
+}
 
 pub(super) fn surface(
     side: usize,
@@ -60,21 +77,28 @@ pub(super) fn draggable(
         .child(area)
         .capture_any_mouse_down(
             cx.listener(move |shell, event: &gpui::MouseDownEvent, _, cx| {
-                let covered = shell.jobs_card_at(event.position, cx);
+                let blocked = shell.pointer_input_blocked(event.position, cx);
                 let Some(host) = shell.panes[side].as_mut() else {
                     return;
                 };
-                let pressed = (event.button == gpui::MouseButton::Left && !covered)
+                let left = event.button == MouseButton::Left && !blocked;
+                let pressed = left
                     .then(|| hover_at(host, event.position))
                     .flatten()
                     .map(|hover| (hover, event.modifiers));
                 if let Some(columns) = host.columns.as_mut() {
                     columns.pressed = pressed;
+                    columns.neighbour_tap = columns.neighbour_tap.take().filter(|tap| {
+                        left && event.click_count == 2
+                            && tap.input_ready(columns, host.pane.place())
+                            && (event.position - tap.at).magnitude()
+                                <= f64::from(START_DRAG_DISTANCE)
+                    });
                 }
             }),
         )
         .on_click(cx.listener(move |shell, event, window, cx| {
-            shell.columns_clicked_file(side, event, window, cx)
+            shell.columns_clicked_row(side, event, window, cx)
         }))
         .on_drag(Seed { side }, move |_, _, window, cx| {
             let _ = lifter.update(cx, |shell, cx| shell.begin_file_drag(side, window, cx));
@@ -84,8 +108,8 @@ pub(super) fn draggable(
 }
 
 impl Shell {
-    /// A completed neighbour file tap selects it; GPUI cancels this click when the press becomes a drag.
-    fn columns_clicked_file(
+    /// GPUI cancels the click when the press becomes a drag.
+    fn columns_clicked_row(
         &mut self,
         side: usize,
         event: &gpui::ClickEvent,
@@ -95,13 +119,19 @@ impl Shell {
         let gpui::ClickEvent::Mouse(event) = event else {
             return;
         };
-        if event.down.click_count != 1
-            || self.shown_view() != crate::window::startup::View::Columns
+        if self.shown_view() != crate::window::startup::View::Columns
             || self.pointer_input_blocked(event.up.position, cx)
             || cx
                 .try_global::<crate::g2::file_clipboard::carry::Carrying>()
                 .is_some_and(|carrying| carrying.active())
         {
+            return;
+        }
+        if event.down.click_count == 2 {
+            self.columns_open_neighbour_tap(side, window, cx);
+            return;
+        }
+        if event.down.click_count != 1 {
             return;
         }
         let Some(host) = self.panes[side]
@@ -132,14 +162,57 @@ impl Shell {
         let TrackRows::Peek(rows) = &view.rows else {
             return;
         };
-        let Some(row) = rows.get(hover.index).filter(|row| !row.dir) else {
+        let Some(row) = rows.get(hover.index) else {
             return;
         };
-        let (base, name) = (view.path.clone(), row.name.clone());
-        self.columns_neighbour_file(side, &base, &name, window, cx);
+        let target = join(&view.path, &row.name);
+        if row.dir && (view.slot != Slot::Child || self.launch.settings.single_click_open()) {
+            if target != host.path {
+                let _ = self.step(side, Step::OpenPlace(target), window, cx);
+            }
+        } else {
+            let tap = NeighbourTap {
+                slot: view.slot,
+                base: view.path.clone(),
+                path: target,
+                dir: row.dir,
+                at: event.up.position,
+            };
+            self.columns_select_neighbour(side, tap, window, cx);
+        }
         self.sync_columns(window, cx);
         cx.stop_propagation();
         cx.notify();
+    }
+
+    fn columns_open_neighbour_tap(
+        &mut self,
+        side: usize,
+        window: &mut gpui::Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(host) = self.panes[side].as_mut().filter(|host| !host.stopped) else {
+            return;
+        };
+        let Some(columns) = host.columns.as_mut() else {
+            return;
+        };
+        let Some(tap) = columns
+            .neighbour_tap
+            .take()
+            .filter(|tap| tap.input_ready(columns, host.pane.place()))
+        else {
+            return;
+        };
+        if tap.dir {
+            if host.nav.pending_select.as_deref() == Some(&tap.path) {
+                host.nav.pending_select = None;
+            }
+            let _ = self.step(side, Step::OpenPlace(tap.path), window, cx);
+        } else {
+            self.open_file(side, tap.path, window, cx);
+        }
+        cx.stop_propagation();
     }
 }
 
@@ -176,11 +249,14 @@ pub(crate) struct Hover {
 }
 
 impl Hover {
-    /// Whether the hovered track still shows the same path and rows, under the same active listing.
+    /// Whether the hovered track still accepts input for the same path, rows and active listing.
     pub(crate) fn holds(&self, tracks: &Rc<[TrackView]>, listing: usize) -> bool {
         self.listing == listing
             && tracks.iter().any(|view| {
-                view.slot == self.slot && view.path == self.path && view.rows == self.rows
+                view.enabled
+                    && view.slot == self.slot
+                    && view.path == self.path
+                    && view.rows == self.rows
             })
     }
 }
@@ -263,7 +339,7 @@ fn destination(
             || !Rc::ptr_eq(&drawn.tracks, tracks)
             || drawn.at != at
             || !drawn.bounds.contains(&point)
-            || matches!(view.rows, TrackRows::Preview)
+            || matches!(view.rows, TrackRows::Preview | TrackRows::Blank)
             || drawn
                 .held
                 .as_ref()

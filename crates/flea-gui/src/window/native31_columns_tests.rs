@@ -133,7 +133,6 @@ fn native31_file_without_preview_paints_its_mounted_right_hairline() {
                     .collect();
                 let columns = shell.panes[0].as_ref().unwrap().columns.as_ref().unwrap();
                 assert!(!columns.area.settings.column);
-                assert!(!columns.area.host.third_shown(columns.area.settings));
                 assert!(matches!(
                     columns.area.tracks().last().unwrap().rows,
                     crate::columns::TrackRows::Blank
@@ -143,12 +142,8 @@ fn native31_file_without_preview_paints_its_mounted_right_hairline() {
                 let layout = &columns.area.layout;
                 let split = layout.track(Slot::Active).unwrap();
                 assert_eq!(rect[0], shell.geometry(window).panes[0].x + split.x);
-                if populated {
-                    assert_eq!(rect[2], layout.width - split.x);
-                    assert!(columns.painters.get(Slot::Child).is_none());
-                } else {
-                    assert_eq!(rect[2], split.width);
-                }
+                assert_eq!(rect[2], split.width);
+                assert!(columns.painters.get(Slot::Child).is_some());
                 assert_eq!(
                     rect,
                     [
@@ -176,8 +171,8 @@ fn native31_file_without_preview_paints_its_mounted_right_hairline() {
                     .collect::<Vec<_>>();
                 assert_eq!(
                     hairlines.len(),
-                    usize::from(populated),
-                    "populated={populated}: expected one full-height 12% foreground paint command, none for no row"
+                    1,
+                    "populated={populated}: expected one full-height 12% foreground paint command"
                 );
                 if let Some(quad) = hairlines.first() {
                     assert_eq!(quad.background.as_solid(), Some(ink));

@@ -2474,7 +2474,6 @@
   "keys.label.3f2fe331c42f": "extend the selection to the row",
   "keys.label.bcf58eaeff52": "go back through the history, or up a directory when there is none",
   "keys.label.37962655f9c9": "go forward again through a back, and nothing when there is none",
-  "keys.label.c5f15f85156b": "go into that directory on one tap, as its neighbours do",
   "keys.label.bfa65befcad0": "go to the file in its own directory, selected",
   "keys.label.704fb7f8818b": "no action",
   "keys.label.a22b048d011a": "open the context menu at the pointer, on the selection the row is in",

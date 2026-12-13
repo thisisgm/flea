@@ -1,23 +1,6 @@
 //! Resize state, persistence and width constraints shared by every Columns hairline.
-use super::geometry::{Layout, Line, Slot, Track};
+use super::geometry::{Layout, Line};
 use super::preview_host::{EDGE_MARK, EDGE_ZONE, START_DRAG_DISTANCE};
-
-impl Layout {
-    /// Borrow the hidden preview's width without changing the saved split or ancestor origins.
-    pub(super) fn placed_tracks(&self, expanded: bool) -> impl Iterator<Item = Track> + '_ {
-        self.tracks().map(move |mut track| {
-            match track.slot {
-                Slot::Active if expanded => track.width = (self.width - track.x).max(0.),
-                Slot::Child if expanded => {
-                    track.x = self.width;
-                    track.width = 0.;
-                }
-                _ => {}
-            }
-            track
-        })
-    }
-}
 
 /// Hairlines resize their left track live, the third takes the difference, and release stores the share once.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -229,13 +212,11 @@ impl super::Area {
         self.store_edge(Some(store))
     }
 
-    /// The pointer moved over the area: a column hairline is always hot, the preview edge only while the third shows.
+    /// Each laid-out divider can be resized regardless of its track content.
     pub fn edge_hover(&mut self, x: f32) {
-        let third = self.host.third_shown(self.settings);
         let hot = self.layout.lines().find(|&line| {
-            (third || line != Line::Preview)
-                && Edge::zone_at(&self.layout, line)
-                    .is_some_and(|(left, width)| (left..left + width).contains(&x))
+            Edge::zone_at(&self.layout, line)
+                .is_some_and(|(left, width)| (left..left + width).contains(&x))
         });
         self.host.edge.hovered = hot.is_some();
         if let Some(line) = hot.filter(|_| !self.host.edge.dragging) {
