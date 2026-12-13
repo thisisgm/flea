@@ -198,13 +198,14 @@ impl super::Navigator {
         if order == self.order {
             return Ok(false);
         }
-        let folders = self.folders.borrow().clone();
+        self.clear_size_sort();
+        let (folders_first, group_by_kind, hidden_last) = self.sort_flags();
         self.start_sort(pane, order, chosen);
         self.emit(super::Command::Sort {
             order,
-            folders_first: folders.folders_first,
-            group_by_kind: folders.group_by_kind,
-            hidden_last: folders.hidden_last,
+            folders_first,
+            group_by_kind,
+            hidden_last,
             first: None,
         });
         self.order = order;
@@ -230,52 +231,6 @@ impl super::Navigator {
         pane.swap.sorts_out.push_back(count);
         self.emit(super::Command::Window { start: 0, count });
         Ok(true)
-    }
-
-    pub(crate) fn settle_size_order(&mut self, pane: &mut crate::pane::Pane, selected: &[usize]) {
-        let mut anchor = super::anchor::Anchor::capture(pane, selected, false, false);
-        anchor.size_sort = Some(pane.held.listing);
-        let mut need = anchor.unnamed();
-        if anchor.name.is_empty() && !need.contains(&anchor.index) {
-            need.push(anchor.index);
-        }
-        if let Some(action) = pane.row_action(need.clone()) {
-            anchor.need_paths = Some(need);
-            self.gate.paths_pending = true;
-            self.anchor = Some(anchor);
-            self.emit(super::Command::Paths(action));
-        } else {
-            self.start_size_sort(pane, anchor);
-        }
-    }
-
-    pub(super) fn start_size_sort(
-        &mut self,
-        pane: &mut crate::pane::Pane,
-        anchor: super::anchor::Anchor,
-    ) {
-        if anchor.size_sort != Some(pane.held.listing)
-            || anchor.path != pane.path()
-            || self.order.key != "size"
-            || self.busy(pane)
-            || self.sort_snapshot(pane).is_err()
-        {
-            return;
-        }
-        let Some(path) = anchor.target() else { return };
-        let folders = self.folders.borrow().clone();
-        let count = pane.first_count();
-        pane.requests.cancel();
-        pane.swap.sorts_out.push_back(count);
-        self.queue_sort(self.order, false);
-        self.anchor = Some(anchor);
-        self.emit(super::Command::Sort {
-            order: self.order,
-            folders_first: folders.folders_first,
-            group_by_kind: folders.group_by_kind,
-            hidden_last: folders.hidden_last,
-            first: Some(AnchoredWindow { path, count }),
-        });
     }
 
     pub fn sort_column(
@@ -324,6 +279,7 @@ impl super::Navigator {
         if pane.busy() {
             return Err(super::Refusal::Busy);
         }
+        self.clear_size_sort();
         let path = pane.path().to_owned();
         let patch = self.folders.borrow_mut().forget(&path);
         if let Some(patch) = patch {

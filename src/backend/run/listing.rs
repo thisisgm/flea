@@ -140,7 +140,9 @@ fn adopt_listed_as(
         0
     };
     st.base = exact.into_owned();
-    st.settled.listed(&st.base);
+    st.settled.listed(&st.base, |parent| {
+        !st.outline.disabled && st.outline.open.contains(parent)
+    });
     st.listing = done.listing;
     // A list holds a directory now, so only its own re-read counts.
     st.held = Held::List;

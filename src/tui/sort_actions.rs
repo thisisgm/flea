@@ -1,9 +1,9 @@
-use flea::bytename::ExactText as _;
 use super::{
     model::Model,
     wire::{word, Wire},
 };
 use crate::jsondoc::Json;
+use flea::bytename::ExactText as _;
 use std::io;
 
 pub fn act(m: &mut Model, action: &str, w: &mut Wire) -> io::Result<()> {
@@ -36,7 +36,7 @@ pub fn act(m: &mut Model, action: &str, w: &mut Wire) -> io::Result<()> {
             _ => "name",
         }
         .into();
-        m.reverse = matches!(m.sort.as_str(), "size" | "date");
+        m.reverse = flea::ui_logic_picker_listing::sort::default_desc(&m.sort);
     }
     let mut request = vec![
         ("c", word("sort")),

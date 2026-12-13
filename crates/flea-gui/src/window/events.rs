@@ -257,7 +257,7 @@ impl Shell {
                         true
                     }
                     Some(id) => host.nav.take_located_many(
-                        &host.pane,
+                        &mut host.pane,
                         &located.directory,
                         id,
                         located.ok,
@@ -278,13 +278,14 @@ impl Shell {
                     host.nav.settle(&host.pane, now);
                     self.tab_landed(side, window, cx);
                     self.run_navigation(side, window, cx);
+                    self.settle_size_order(side, window, cx);
                     self.replay_queued(side, window, cx);
                     self.arm_watch(side, window, cx);
                 }
                 return;
             }
             BackendEvent::Paths(paths) => {
-                if host.nav.take_paths(&mut host.pane, &paths) {
+                if host.nav.take_paths(&mut host.pane, &paths, &host.selected) {
                     let now = host.pane.now();
                     host.nav.settle(&host.pane, now);
                     self.run_navigation(side, window, cx);
@@ -303,6 +304,9 @@ impl Shell {
                     } => Some((operation.clone(), message.clone(), *mode)),
                     _ => None,
                 };
+                if matches!(reply, flea::protocol::Reply::Rows { .. }) {
+                    host.nav.refresh_size_anchor(&host.pane, &host.selected);
+                }
                 let received = host.pane.receive(reply);
                 if host.pane.swap.has_ready() || !host.pane.busy() {
                     host.garbled_wait = None;

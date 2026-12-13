@@ -7,6 +7,8 @@ mod landing;
 mod orders;
 mod retry;
 mod selected;
+#[path = "size_settle.rs"]
+mod size_settle;
 pub mod sort;
 mod steps;
 pub mod watch;
@@ -318,6 +320,7 @@ impl Navigator {
         if !pane.begin(path.into(), options, now) {
             return Ok(false);
         }
+        self.clear_size_sort();
         // This read covers prior notices; a later notice can still race the read and must survive.
         if path == pane.path() {
             self.watch.clear();

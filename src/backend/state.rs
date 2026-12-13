@@ -57,7 +57,7 @@ pub struct State {
     // The last window's mode, mtime and link-dir flag per row, so a thumb request reuses them with no stat.
     pub window_meta: HashMap<usize, (u32, i64, bool)>,
     // Answered directory rows, kept until the next list or sort reassigns what a row index names.
-    pub dirsizes: HashMap<usize, (u64, bool)>,
+    pub dirsizes: HashMap<usize, super::dirsize::CachedSize>,
     // Rows still to walk, one at a time; dirsizecancel empties this without touching dirsizes.
     pub dirsize_queue: Vec<usize>,
     pub dirsize_worker: super::dirsizeworker::Worker,
@@ -126,22 +126,24 @@ impl Tables {
 }
 
 impl State {
-    // Every window clamps against the full known result count without adopting its held remainder.
+    // Worker floors carry forward while exact sizes must come from fresh watches.
     pub fn sort_sizes(&mut self) -> super::dirsize::Known {
         let known = self
             .dirsizes
             .iter()
-            .filter(|(row, _)| **row < self.listing.len() && self.listing.is_dir(**row))
-            .map(|(&row, &(bytes, partial))| {
-                (
-                    self.listing.path(&self.base, row),
-                    super::dirsize::DirSize { bytes, partial },
-                )
+            .filter(|&(&row, size)| {
+                matches!(size, super::dirsize::CachedSize::WorkerFloor(_))
+                    && row < self.listing.len()
+                    && self.listing.is_dir(row)
             })
+            .map(|(&row, &size)| (self.listing.path(&self.base, row), size.size()))
             .collect();
-        self.settled.snapshot(&self.base, known)
+        self.settled.snapshot(&self.base, known, |parent| {
+            !self.outline.disabled && self.outline.open.contains(parent)
+        })
     }
 
+    // Every window clamps against the full known result count without adopting its held remainder.
     pub(crate) fn window_start(&self, start: usize) -> usize {
         let held = self
             .search_session

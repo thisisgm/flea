@@ -187,7 +187,7 @@ impl Navigator {
     // Only the anchor's own batch reply resolves it; a refused one lands what is already kept.
     pub fn take_located_many(
         &mut self,
-        pane: &Pane,
+        pane: &mut Pane,
         directory: &str,
         id: u64,
         ok: bool,
@@ -200,7 +200,7 @@ impl Navigator {
         if anchor.locate != Some(id) || anchor.locate_done || directory != pane.path() {
             return false;
         }
-        anchor.located(if ok { matches } else { &[] }, selected);
+        anchor.located(pane, if ok { matches } else { &[] }, selected);
         if anchor.lone {
             self.lone_mark = selected.first().copied();
         }
@@ -217,13 +217,7 @@ impl Navigator {
             self.select_locate = None;
         }
         if operation == "sort" {
-            if self
-                .anchor
-                .as_ref()
-                .is_some_and(|anchor| anchor.size_sort.is_some())
-            {
-                self.anchor = None;
-            }
+            self.clear_size_sort();
             if let Some(at) = self.orders.requests.iter().position(|request| request.sort) {
                 self.orders.requests.remove(at);
             }
@@ -235,7 +229,11 @@ impl Navigator {
                 .unwrap_or(self.drawn_order());
         }
         if matches!(operation, "paths" | "stale") && self.gate.paths_pending {
-            self.take_paths(pane, &[]);
+            if self.has_size_sort() {
+                self.clear_size_sort();
+            } else {
+                self.take_paths(pane, &[], &[]);
+            }
             return;
         }
         let ended = !pane.busy() && matches!(pane.state.kind, Kind::Error | Kind::Locked);

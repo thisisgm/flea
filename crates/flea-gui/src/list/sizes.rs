@@ -170,6 +170,18 @@ impl State {
 }
 
 impl State {
+    pub(crate) fn size_order_landed(&mut self, correction: bool) {
+        self.size_order.landed(correction);
+    }
+
+    pub(crate) fn size_sort_sent(&mut self) {
+        self.size_order.sent();
+    }
+
+    pub(crate) fn size_sort_abandoned(&mut self, gated: bool) {
+        self.size_order.abandon(gated);
+    }
+
     /// A folder's finished walk for one row of the held listing; a partial or missing walk has no size to state.
     pub(crate) fn walked(&self, listing: usize, row: usize) -> Option<u64> {
         self.sizes
@@ -245,7 +257,6 @@ impl Shell {
             state.cancel(backend);
             if state.path != host.path {
                 state.class = None;
-                state.size_order = order::Guard::default();
             }
             state.sizes = carried.unwrap_or_default();
             state.path = host.path.clone();
@@ -270,8 +281,13 @@ impl Shell {
         }
         let visible = demand::visible(host, self.view == View::Columns);
         host.sizes.task = None;
-        if let Err(error) = host.sizes.retain_visible(backend, &visible) {
-            host.record_error(error, &self.locale);
+        match host
+            .sizes
+            .retain_visible(backend, &visible, host.nav.order.key == "size")
+        {
+            Ok(true) => Self::defer_size_order(side, window, cx),
+            Ok(false) => {}
+            Err(error) => host.record_error(error, &self.locale),
         }
         host.sizes.discard_cancelled(&mut host.list.borrow_mut());
         let state = &mut host.sizes;
@@ -289,6 +305,12 @@ impl Shell {
                 this.update(cx, |shell, cx| shell.ask_list_sizes(side, key, window, cx))
             });
         }));
+    }
+
+    fn defer_size_order(side: usize, window: &Window, cx: &mut Context<Self>) {
+        cx.defer_in(window, move |shell, window, cx| {
+            shell.settle_size_order(side, window, cx)
+        });
     }
 
     fn ask_list_sizes(&mut self, side: usize, key: Key, window: &Window, cx: &mut Context<Self>) {
@@ -320,10 +342,17 @@ impl Shell {
         host.sizes.task = None;
         let visible = demand::visible(host, self.view == View::Columns);
         host.sizes.key = Some(key);
-        if let Err(error) = host.sizes.retain_visible(backend, &visible) {
-            host.record_error(error, &self.locale);
-            cx.notify();
-            return;
+        match host
+            .sizes
+            .retain_visible(backend, &visible, host.nav.order.key == "size")
+        {
+            Ok(true) => Self::defer_size_order(side, window, cx),
+            Ok(false) => {}
+            Err(error) => {
+                host.record_error(error, &self.locale);
+                cx.notify();
+                return;
+            }
         }
         host.sizes.paint_dirty |= host.sizes.sizes.retain_previous(&visible);
         host.sizes.discard_cancelled(&mut host.list.borrow_mut());

@@ -5,7 +5,10 @@ use crate::{
     state::Shell,
 };
 use gpui::{Context, Window};
-use std::collections::HashSet;
+use std::{
+    collections::{HashMap, HashSet, VecDeque},
+    rc::Rc,
+};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct SizeOrder {
@@ -23,8 +26,7 @@ impl SizeOrder {
         held: &'a Held,
         sizes: &'a DirSizes,
     ) -> impl Iterator<Item = [RowSize<'a>; 2]> {
-        let mut previous = None;
-        let mut partition = None;
+        let mut previous = HashMap::new();
         held.rows.iter().enumerate().filter_map(move |(at, row)| {
             let (parent, leaf) = row.name.rsplit_once('/').unwrap_or(("", &row.name));
             let grouped = self.folders_first || self.group_by_kind;
@@ -33,10 +35,6 @@ impl SizeOrder {
                 self.hidden_last && leaf.starts_with('.'),
                 grouped && row.dir,
             );
-            if partition != Some(bucket) {
-                partition = Some(bucket);
-                previous = None;
-            }
             let bytes = if row.dir {
                 sizes.answered(held.index_at(at))?.bytes
             } else if grouped {
@@ -46,7 +44,7 @@ impl SizeOrder {
                 row.size
             };
             let current = (row.name.as_str(), bytes);
-            let prior: RowSize<'_> = previous.replace(current)?;
+            let prior: RowSize<'_> = previous.insert(bucket, current)?;
             let inverted = if self.order.desc {
                 prior.1 < bytes
             } else {
@@ -57,26 +55,56 @@ impl SizeOrder {
     }
 }
 
+type Inversion = [(String, u64); 2];
+
 #[derive(Default)]
 pub(super) struct Guard {
-    order: Option<SizeOrder>,
-    attempted: HashSet<[(String, u64); 2]>,
+    pub(super) owed: bool,
+    proposed: Vec<Inversion>,
+    in_flight: Vec<Inversion>,
+    attempted: HashSet<Rc<Inversion>>,
+    fifo: VecDeque<Rc<Inversion>>,
 }
 
 impl Guard {
-    fn remember_inversions(&mut self, order: SizeOrder, held: &Held, sizes: &DirSizes) -> bool {
-        if self.order != Some(order) {
-            self.order = Some(order);
-            self.attempted.clear();
+    fn propose(&mut self, order: SizeOrder, held: &Held, sizes: &DirSizes) -> bool {
+        self.owed = false;
+        self.proposed = order
+            .inversions(held, sizes)
+            .take(CAP)
+            .map(|pair| pair.map(|(name, bytes)| (name.to_owned(), bytes)))
+            .filter(|pair| !self.attempted.contains(pair))
+            .collect();
+        !self.proposed.is_empty()
+    }
+
+    pub(super) fn sent(&mut self) {
+        self.in_flight = std::mem::take(&mut self.proposed);
+    }
+
+    pub(super) fn abandon(&mut self, gated: bool) {
+        self.owed |= gated && !self.proposed.is_empty();
+        self.proposed.clear();
+        self.in_flight.clear();
+    }
+
+    pub(super) fn landed(&mut self, correction: bool) {
+        if !correction {
+            *self = Self::default();
+            return;
         }
-        let mut changed = false;
-        // Names and byte counts survive renumbering and overlapping held windows.
-        for pair in order.inversions(held, sizes) {
-            changed |= self
-                .attempted
-                .insert(pair.map(|(name, bytes)| (name.to_owned(), bytes)));
+        self.owed = false;
+        for pair in self.in_flight.drain(..) {
+            let pair = Rc::new(pair);
+            if self.attempted.insert(Rc::clone(&pair)) {
+                self.fifo.push_back(pair);
+            }
+            if self.fifo.len() > CAP {
+                if let Some(earliest) = self.fifo.pop_front() {
+                    self.attempted.remove(&earliest);
+                }
+            }
         }
-        changed
     }
 }
 
@@ -90,13 +118,15 @@ impl Shell {
         let Some(host) = self.panes[side].as_mut() else {
             return;
         };
-        if host.nav.order.key != "size"
+        if !host.sizes.size_order.owed
+            || host.sizes.held.listing != host.pane.held.listing
+            || host.nav.order.key != "size"
             || host.pane.state.search
             || host.stopped
             || host.nav.holds_sort()
             || host.nav.busy(&host.pane)
             || host.nav.sort_snapshot(&host.pane).is_err()
-            || host.sizes.dir_sizes().has_pending()
+            || !host.sizes.waiting.is_empty()
         {
             return;
         }
@@ -112,7 +142,7 @@ impl Shell {
         if host
             .sizes
             .size_order
-            .remember_inversions(order, &host.pane.held, &host.sizes.sizes)
+            .propose(order, &host.pane.held, &host.sizes.sizes)
         {
             host.nav.settle_size_order(&mut host.pane, &host.selected);
             self.run_navigation(side, window, cx);
@@ -154,7 +184,9 @@ impl Shell {
                 list.view.folder_size(host.pane.held.listing, row, size);
                 list.retain_folder_sizes(&host.sizes.sizes);
                 cx.notify();
-                return host.nav.order.key == "size" && host.sizes.waiting.is_empty();
+                let finished = host.nav.order.key == "size" && host.sizes.waiting.is_empty();
+                host.sizes.size_order.owed |= finished;
+                return finished;
             }
             _ => {}
         }

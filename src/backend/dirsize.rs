@@ -19,20 +19,43 @@ pub struct DirSize {
     pub partial: bool,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CachedSize {
+    Unpinned(u64),
+    Watched(u64),
+    WorkerUnpinned(u64),
+    WorkerFloor(u64),
+}
+
+impl CachedSize {
+    pub fn size(self) -> DirSize {
+        match self {
+            Self::Unpinned(bytes) | Self::Watched(bytes) | Self::WorkerUnpinned(bytes) => DirSize {
+                bytes,
+                partial: false,
+            },
+            Self::WorkerFloor(bytes) => DirSize {
+                bytes,
+                partial: true,
+            },
+        }
+    }
+}
+
 pub type Known = HashMap<PathBuf, DirSize>;
 pub type SortSizes = Vec<Option<SortSize>>;
 
 #[derive(Clone, Copy, Debug)]
 pub struct SortSize {
     pub size: DirSize,
-    pub answered: bool,
+    pub cached: Option<CachedSize>,
 }
 
 impl SortSize {
     pub(super) fn walked(size: DirSize) -> Self {
         Self {
             size,
-            answered: !size.partial,
+            cached: (!size.partial).then_some(CachedSize::Unpinned(size.bytes)),
         }
     }
 }
@@ -72,7 +95,11 @@ fn walk_unknown(
             if let Some(&size) = known.get(&listing.path(base, row)) {
                 *slot = Some(SortSize {
                     size,
-                    answered: true,
+                    cached: Some(if size.partial {
+                        CachedSize::WorkerFloor(size.bytes)
+                    } else {
+                        CachedSize::Watched(size.bytes)
+                    }),
                 });
                 continue;
             }

@@ -310,8 +310,10 @@ pub fn test_reset() {
 }
 #[cfg(test)]
 use listing::hand_back_late;
-pub use listing::{list_dir, ListErr, ListOut};
+#[cfg(test)]
+pub use listing::list_dir;
 pub(crate) use listing::{list_dir_known, scan_dir};
+pub use listing::{ListErr, ListOut};
 #[path = "iomount_listing.rs"]
 mod listing;
 

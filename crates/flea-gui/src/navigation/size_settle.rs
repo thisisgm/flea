@@ -1,0 +1,131 @@
+//! A silent correction anchors the latest input until the sorted window replaces its row indices.
+use super::{
+    anchor::{Anchor, SizeSort},
+    history::join,
+    sort::AnchoredWindow,
+    Command, Navigator,
+};
+use crate::pane::Pane;
+
+impl Navigator {
+    pub(super) fn sort_flags(&self) -> (bool, bool, bool) {
+        let folders = self.folders.borrow();
+        (
+            folders.folders_first,
+            folders.group_by_kind,
+            folders.hidden_last,
+        )
+    }
+
+    pub(crate) fn has_size_sort(&self) -> bool {
+        self.anchor
+            .as_ref()
+            .is_some_and(|anchor| anchor.size_sort.is_some())
+    }
+
+    pub(super) fn clear_size_sort(&mut self) {
+        if self.has_size_sort()
+            && self
+                .anchor
+                .take()
+                .is_some_and(|anchor| anchor.need_paths.is_some())
+        {
+            self.gate.paths_pending = false;
+        }
+    }
+
+    pub(crate) fn settle_size_order(&mut self, pane: &mut Pane, selected: &[usize]) {
+        let sort = SizeSort {
+            listing: pane.held.listing,
+            order: self.order,
+        };
+        let anchor = Anchor::capture_size_sort(pane, selected, sort);
+        let need = anchor.size_paths();
+        self.start_size_sort(pane, anchor, need);
+    }
+
+    pub(super) fn resume_size_sort(
+        &mut self,
+        pane: &mut Pane,
+        mut anchor: Anchor,
+        selected: &[usize],
+    ) {
+        let before = anchor.size_paths();
+        anchor.refresh_size_targets(pane, selected);
+        let queried: std::collections::HashSet<_> = before.into_iter().collect();
+        let need = anchor
+            .size_paths()
+            .into_iter()
+            .filter(|row| !queried.contains(row))
+            .collect();
+        self.start_size_sort(pane, anchor, need);
+    }
+
+    fn start_size_sort(&mut self, pane: &mut Pane, mut anchor: Anchor, need: Vec<usize>) {
+        if anchor.size_sort
+            != Some(SizeSort {
+                listing: pane.held.listing,
+                order: self.order,
+            })
+            || anchor.path != pane.path()
+            || self.order.key != "size"
+            || self.busy(pane)
+            || self.sort_snapshot(pane).is_err()
+        {
+            return;
+        }
+        if let Some(action) = pane.row_action(need) {
+            anchor.need_paths = Some(action.rows.clone());
+            self.gate.paths_pending = true;
+            self.anchor = Some(anchor);
+            self.emit(Command::Paths(action));
+            return;
+        }
+        let Some(path) = anchor.target().or_else(|| {
+            pane.held
+                .rows
+                .first()
+                .map(|row| join(pane.path(), &row.name))
+        }) else {
+            return;
+        };
+        let (folders_first, group_by_kind, hidden_last) = self.sort_flags();
+        let count = pane.first_count();
+        pane.requests.cancel();
+        pane.swap.sorts_out.push_back(count);
+        self.orders.path = pane.path().into();
+        self.queue_sort(self.order, false);
+        self.anchor = Some(anchor);
+        self.emit(Command::Sort {
+            order: self.order,
+            folders_first,
+            group_by_kind,
+            hidden_last,
+            first: Some(AnchoredWindow { path, count }),
+        });
+    }
+
+    pub(crate) fn refresh_size_anchor(&mut self, pane: &Pane, selected: &[usize]) {
+        if let Some(anchor) = self.anchor.as_mut().filter(|anchor| {
+            anchor
+                .size_sort
+                .is_some_and(|sort| sort.listing == pane.held.listing)
+                && anchor.need_paths.is_none()
+                && anchor.locate.is_none()
+        }) {
+            anchor.refresh_size_targets(pane, selected);
+        }
+    }
+
+    pub(crate) fn size_sort_landing(&self, pane: &Pane) -> bool {
+        self.sort_landing(pane)
+            && self.anchor.as_ref().is_some_and(|anchor| {
+                anchor.path == pane.path()
+                    && anchor
+                        .size_sort
+                        .is_some_and(|sort| sort.listing != pane.held.listing)
+                    && anchor.need_paths.is_none()
+                    && anchor.locate.is_none()
+            })
+    }
+}

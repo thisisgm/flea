@@ -273,9 +273,18 @@ impl Settled {
         None
     }
 
-    pub fn snapshot(&mut self, base: &Path, mut known: Known) -> Known {
+    pub fn snapshot(
+        &mut self,
+        base: &Path,
+        mut known: Known,
+        outline_open: impl Fn(&Path) -> bool,
+    ) -> Known {
         self.sizes.retain(|path, (bytes, pins)| {
-            if path.parent() != Some(base) {
+            if !known.contains_key(path)
+                && !path.parent().is_some_and(|parent| {
+                    parent == base || (parent.starts_with(base) && outline_open(parent))
+                })
+            {
                 return true;
             }
             if pins.fresh() && pins.root.is_some_and(|root| identity(path) == Some(root)) {
@@ -296,10 +305,12 @@ impl Settled {
     }
 
     // Only a whole walk with every folder watched is kept; anything else gives its watches back here.
-    pub fn settle(&mut self, path: PathBuf, bytes: u64, pins: Pins) {
-        if pins.fresh() {
-            self.sizes.insert(path, (bytes, pins));
+    pub fn settle(&mut self, path: PathBuf, bytes: u64, pins: Pins) -> bool {
+        if !pins.fresh() {
+            return false;
         }
+        self.sizes.insert(path, (bytes, pins));
+        true
     }
 
     // The folders the client's other tabs show, named by its list request.
@@ -308,12 +319,14 @@ impl Settled {
     }
 
     // A new listing keeps the folders it and the other tabs list; the rest give their watches back.
-    pub fn listed(&mut self, base: &Path) {
+    pub fn listed(&mut self, base: &Path, outline_open: impl Fn(&Path) -> bool) {
         let keep = &self.keep;
         self.sizes.retain(|path, (_, pins)| {
-            path.parent()
-                .is_some_and(|parent| parent == base || keep.iter().any(|tab| tab == parent))
-                && pins.fresh()
+            path.parent().is_some_and(|parent| {
+                parent == base
+                    || (parent.starts_with(base) && outline_open(parent))
+                    || keep.iter().any(|tab| tab == parent)
+            }) && pins.fresh()
         });
     }
 

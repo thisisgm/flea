@@ -9,6 +9,7 @@ use flea::bytename::ExactText as _;
 use std::{
     collections::BTreeSet,
     path::{Path, PathBuf},
+    sync::Arc,
 };
 
 #[derive(Default)]
@@ -99,12 +100,19 @@ pub fn request(
                 st.outline.open.remove(&path);
             }
         }
-        let at = st.listing.name(anchor.filter(|&row| row < st.listing.len()).unwrap_or(lead));
+        let at = st
+            .listing
+            .name(anchor.filter(|&row| row < st.listing.len()).unwrap_or(lead));
         // The re-list keeps the window's cursor row; a close that hides it selects the outermost folder closing over it.
         let select = folders
             .iter()
             .map(|&row| st.listing.name(row))
-            .filter(|name| !open && at.strip_prefix(name).is_some_and(|rest| rest.starts_with('/')))
+            .filter(|name| {
+                !open
+                    && at
+                        .strip_prefix(name)
+                        .is_some_and(|rest| rest.starts_with('/'))
+            })
             .min_by_key(|name| name.len())
             .unwrap_or(at);
         Some(st.base.join(select))
@@ -158,6 +166,14 @@ fn append(out: &mut Listing, from: &Listing, index: usize, prefix: &str) -> Opti
     Some(row)
 }
 
+pub(super) fn open_paths(line: &str) -> BTreeSet<PathBuf> {
+    crate::json::field_str_array(line, "outlinePaths")
+        .into_iter()
+        .map(flea::bytename::exact)
+        .collect()
+}
+
+#[allow(clippy::too_many_arguments)]
 pub fn expand(
     listing: &mut Listing,
     base: &Path,
@@ -166,28 +182,32 @@ pub fn expand(
     mime: std::sync::Arc<super::mime::Db>,
     fd: i32,
     tx: super::events::Sender<super::events::Event>,
+    known: &Arc<Known>,
+    sized: &mut SortSizes,
 ) -> (f64, f64) {
     // Sample input: {"c":"list","path":"/home/gm","outlinePaths":["/home/gm/A","/home/gm/A/B","/srv/C"]}
-    let paths: BTreeSet<PathBuf> = crate::json::field_str_array(line, "outlinePaths")
-        .into_iter()
-        .map(flea::bytename::exact)
-        .collect();
+    let paths = open_paths(line);
     // The session remembers folders open elsewhere, and a listing holding none of them is left as it was read.
     if !paths.iter().any(|path| path.parent() == Some(base)) {
         return (0., 0.);
     }
     let mut out = Listing::new();
+    let mut expanded_sizes = Vec::new();
+    let carry_sizes = !sized.is_empty();
     let (mut read_ms, mut sort_ms) = (0., 0.);
     out.base_dev = listing.base_dev;
     for index in 0..listing.len() {
         if append(&mut out, listing, index, "").is_none() {
             continue;
         }
+        if carry_sizes {
+            expanded_sizes.push(sized.get(index).copied().flatten());
+        }
         let path = listing.path(base, index);
         if !listing.is_dir(index) || !paths.contains(&path) {
             continue;
         }
-        match super::iomount::list_dir(
+        match super::iomount::list_dir_known(
             path.exact_text().into_owned(),
             hidden,
             0,
@@ -196,6 +216,7 @@ pub fn expand(
             fd,
             tx.clone(),
             &super::iomount::mount_body(),
+            Arc::clone(known),
         ) {
             Ok(child) => {
                 read_ms += child.read_ms;
@@ -212,7 +233,9 @@ pub fn expand(
                     .extend(child.listing.outline_watches.iter().copied());
                 let prefix = format!("{}/", listing.name(index));
                 for i in 0..child.listing.len() {
-                    append(&mut out, &child.listing, i, &prefix);
+                    if append(&mut out, &child.listing, i, &prefix).is_some() && carry_sizes {
+                        expanded_sizes.push(child.sized.get(i).copied().flatten());
+                    }
                 }
                 for name in child.listing.outline_open {
                     out.outline_open.insert(format!("{prefix}{name}"));
@@ -226,6 +249,7 @@ pub fn expand(
         }
     }
     *listing = out;
+    *sized = expanded_sizes;
     (read_ms, sort_ms)
 }
 
@@ -313,8 +337,18 @@ pub fn ordered(
             if append(out, group, i, &prefix).is_none() {
                 continue;
             }
-            sized.push(seeds.get(parent).and_then(|seed| seed.get(i).copied().flatten()));
-            flatten(&format!("{prefix}{}", group.name(i)), groups, seeds, out, sized);
+            sized.push(
+                seeds
+                    .get(parent)
+                    .and_then(|seed| seed.get(i).copied().flatten()),
+            );
+            flatten(
+                &format!("{prefix}{}", group.name(i)),
+                groups,
+                seeds,
+                out,
+                sized,
+            );
         }
     }
     let mut out = Listing::new();

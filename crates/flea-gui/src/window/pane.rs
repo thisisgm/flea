@@ -222,6 +222,8 @@ impl PaneHost {
         let generation = self.pane.held.listing;
         let before = std::mem::take(&mut self.path);
         if generation != self.applied_listing {
+            self.sizes
+                .size_order_landed(self.nav.size_sort_landing(&self.pane));
             if before == self.pane.path()
                 && self.pane.swap.retained_listing == Some(self.applied_listing)
             {

@@ -1,16 +1,15 @@
 use super::*;
 use crate::backend::{
-    dirsize::DirSize,
+    dirsize::{CachedSize, DirSize},
     dirsizewatch::{walk_watched, TreeWatch},
 };
 
-#[test]
-fn size_resort_recaches_watched_and_worker_sizes_at_their_new_rows() {
-    let dir = TestDir::new("size-resort-cache");
-    let base = dir.dir("files");
-    let watched = dir.dir("files/watched");
-    let worker = dir.dir("files/worker");
-    dir.file("files/tiny", "t");
+type Exchange<'a> = dyn FnMut(&str, &mut State) -> String + 'a;
+
+fn with_sort_backend(
+    dir: &TestDir,
+    test: impl FnOnce(&mut State, &mut Exchange<'_>, std::sync::mpsc::Receiver<Event>),
+) {
     let tb = Tables::load();
     let (events, events_rx) = crate::backend::events::channel();
     let mut st = State::new(crate::backend::dirsizeworker::Worker::with_walk(
@@ -60,82 +59,161 @@ fn size_resort_recaches_watched_and_worker_sizes_at_their_new_rows() {
         );
         String::from_utf8(out).unwrap()
     };
-    let list = format!(r#"{{"c":"list","path":"{}","first":3}}"#, base.display());
-    exchange(&list, &mut st);
-    let (size, pins) = walk_watched(
-        &watched,
-        Instant::now() + Duration::from_secs(5),
-        &|| false,
-        &TreeWatch::new(),
-    );
-    assert!(!size.partial && pins.fresh());
-    // Distinct supplied sizes make a fallback to the directories' entry or current walked sizes observable.
-    st.settled.settle(watched.clone(), 60_000, pins);
-    let worker_row = st.listing.index_of(&base, &worker).unwrap();
-    exchange(
-        &format!(r#"{{"c":"dirsize","rows":[{worker_row}]}}"#),
-        &mut st,
-    );
-    start_next(&mut st);
-    let deadline = Instant::now() + Duration::from_secs(5);
-    let done = loop {
-        if let Event::DirSize(done) = events_rx
-            .recv_timeout(deadline.saturating_duration_since(Instant::now()))
-            .unwrap()
-        {
-            break done;
-        }
-    };
-    report_dirsize(&mut Vec::new(), &mut st, done);
-    let sort = format!(
-        r#"{{"c":"sort","by":"size","desc":true,"anchor":"{}","first":1}}"#,
-        watched.display()
-    );
-    for _ in 0..2 {
-        let reply = exchange(&sort, &mut st);
-        let mut lines = reply.lines();
-        assert_eq!(
-            crate::json::field_usize(lines.next().unwrap(), "anchorIndex"),
-            Some(1)
+    test(&mut st, &mut exchange, events_rx);
+}
+
+#[test]
+fn size_resort_recaches_watched_and_worker_sizes_at_their_new_rows() {
+    let dir = TestDir::new("size-resort-cache");
+    let base = dir.dir("files");
+    let watched = dir.dir("files/watched");
+    let worker = dir.dir("files/worker");
+    dir.file("files/tiny", "t");
+    with_sort_backend(&dir, |st, exchange, events_rx| {
+        let list = format!(r#"{{"c":"list","path":"{}","first":3}}"#, base.display());
+        exchange(&list, st);
+        let (size, pins) = walk_watched(
+            &watched,
+            Instant::now() + Duration::from_secs(5),
+            &|| false,
+            &TreeWatch::new(),
         );
-        let rows = flea::protocol::parse_reply(lines.next().unwrap()).unwrap();
-        let flea::protocol::Reply::Rows { rows, start, .. } = rows else {
-            panic!("sort must carry its anchor window")
+        assert!(!size.partial && pins.fresh());
+        // Distinct supplied sizes make a fallback to the directories' entry or current walked sizes observable.
+        st.settled.settle(watched.clone(), 60_000, pins);
+        let worker_row = st.listing.index_of(&base, &worker).unwrap();
+        exchange(&format!(r#"{{"c":"dirsize","rows":[{worker_row}]}}"#), st);
+        start_next(st);
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let done = loop {
+            if let Event::DirSize(done) = events_rx
+                .recv_timeout(deadline.saturating_duration_since(Instant::now()))
+                .unwrap()
+            {
+                break done;
+            }
         };
-        assert_eq!((start, rows[0].name.as_str()), (1, "watched"));
-        assert_eq!(
-            (st.listing.name(0), st.listing.name(1)),
-            ("worker", "watched")
+        report_dirsize(&mut Vec::new(), st, done);
+        let sort = format!(
+            r#"{{"c":"sort","by":"size","desc":true,"anchor":"{}","first":1}}"#,
+            watched.display()
         );
-        let sizes = exchange(r#"{"c":"dirsize","rows":[0,1]}"#, &mut st);
-        let mut answers = sizes
-            .lines()
-            .map(|line| crate::jsondoc::parse(line).unwrap());
-        let worker_answer = answers.next().unwrap();
-        let watched_answer = answers.next().unwrap();
-        assert_eq!(
-            worker_answer.get("bytes").and_then(|n| n.as_f64()),
-            Some(90_000.0)
+        for _ in 0..2 {
+            let reply = exchange(&sort, st);
+            let mut lines = reply.lines();
+            assert_eq!(
+                crate::json::field_usize(lines.next().unwrap(), "anchorIndex"),
+                Some(1)
+            );
+            let rows = flea::protocol::parse_reply(lines.next().unwrap()).unwrap();
+            let flea::protocol::Reply::Rows { rows, start, .. } = rows else {
+                panic!("sort must carry its anchor window")
+            };
+            assert_eq!((start, rows[0].name.as_str()), (1, "watched"));
+            assert_eq!(
+                (st.listing.name(0), st.listing.name(1)),
+                ("worker", "watched")
+            );
+            let sizes = exchange(r#"{"c":"dirsize","rows":[0,1]}"#, st);
+            let mut answers = sizes
+                .lines()
+                .map(|line| crate::jsondoc::parse(line).unwrap());
+            let worker_answer = answers.next().unwrap();
+            let watched_answer = answers.next().unwrap();
+            assert_eq!(
+                worker_answer.get("bytes").and_then(|n| n.as_f64()),
+                Some(90_000.0)
+            );
+            assert_eq!(
+                worker_answer.get("partial").and_then(|n| n.as_bool()),
+                Some(true)
+            );
+            assert_eq!(
+                watched_answer.get("bytes").and_then(|n| n.as_f64()),
+                Some(60_000.0)
+            );
+            assert_eq!(
+                watched_answer.get("partial").and_then(|n| n.as_bool()),
+                Some(false)
+            );
+            assert!(st.dirsize_queue.is_empty() && !st.dirsize_worker.busy());
+        }
+        let list = format!(
+            r#"{{"c":"list","by":"size","desc":true,"path":"{}","first":3}}"#,
+            base.display()
         );
-        assert_eq!(
-            worker_answer.get("partial").and_then(|n| n.as_bool()),
-            Some(true)
+        exchange(&list, st);
+        assert_eq!(st.listing.name(0), "watched");
+        assert_eq!(st.dirsizes.get(&0), Some(&CachedSize::Watched(60_000)));
+    });
+}
+
+#[test]
+fn explicit_size_sort_rewalks_unpinned_list_seeds_after_a_file_grows() {
+    let dir = TestDir::new("size-resort-short-walk");
+    let base = dir.dir("files");
+    dir.dir("files/small");
+    dir.dir("files/large");
+    dir.file("files/small/data", "small");
+    dir.file("files/large/data", &"l".repeat(16_384));
+    with_sort_backend(&dir, |st, exchange, _| {
+        let list = format!(
+            r#"{{"c":"list","by":"size","desc":true,"path":"{}","first":2}}"#,
+            base.display()
         );
-        assert_eq!(
-            watched_answer.get("bytes").and_then(|n| n.as_f64()),
-            Some(60_000.0)
+        exchange(&list, st);
+        assert_eq!(st.listing.name(1), "small");
+        assert!(matches!(st.dirsizes.get(&1), Some(CachedSize::Unpinned(_))));
+        dir.file("files/small/data", &"s".repeat(32_768));
+        exchange(r#"{"c":"sort","by":"size","desc":false,"first":2}"#, st);
+        assert_eq!((st.listing.name(0), st.listing.name(1)), ("large", "small"));
+        assert!(
+            matches!(st.dirsizes.get(&1), Some(CachedSize::Unpinned(bytes)) if (32_768..50_000).contains(bytes))
         );
-        assert_eq!(
-            watched_answer.get("partial").and_then(|n| n.as_bool()),
-            Some(false)
+    });
+}
+
+#[test]
+fn outline_size_list_reuses_fresh_watches_and_resort_evicts_stale_descendants() {
+    let dir = TestDir::new("size-resort-outline-watch");
+    let base = dir.dir("files");
+    let parent = dir.dir("files/open");
+    let watched = dir.dir("files/open/child");
+    dir.dir("files/open/other");
+    dir.file("files/open/child/data", "old");
+    dir.file("files/open/other/data", &"o".repeat(16_384));
+    with_sort_backend(&dir, |st, exchange, _| {
+        let watch = TreeWatch::new();
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let (_, observer) = walk_watched(&watched, deadline, &|| false, &watch);
+        let (_, pins) = walk_watched(&watched, deadline, &|| false, &watch);
+        assert!(observer.fresh());
+        assert!(st.settled.settle(watched.clone(), 50_000, pins));
+        st.outline.open.insert(parent);
+        let list = format!(
+            r#"{{"c":"list","by":"size","desc":true,"path":"{}","first":3}}"#,
+            base.display()
         );
-        assert!(st.dirsize_queue.is_empty() && !st.dirsize_worker.busy());
-    }
-    let list = format!(
-        r#"{{"c":"list","by":"size","desc":true,"path":"{}","first":3}}"#,
-        base.display()
-    );
-    exchange(&list, &mut st);
-    assert_eq!(st.listing.name(0), "watched");
-    assert_eq!(st.dirsizes.get(&0), Some(&(60_000, false)));
+        exchange(&list, st);
+        assert_eq!(st.listing.name(1), "open/child");
+        assert_eq!(st.dirsizes.get(&1), Some(&CachedSize::Watched(50_000)));
+        dir.file("files/open/child/data", &"c".repeat(32_768));
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while observer.fresh() {
+            assert!(
+                Instant::now() < deadline,
+                "the directory watch missed the write"
+            );
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        exchange(r#"{"c":"sort","by":"size","desc":false,"first":3}"#, st);
+        assert_eq!(
+            (st.listing.name(1), st.listing.name(2)),
+            ("open/other", "open/child")
+        );
+        assert!(
+            matches!(st.dirsizes.get(&2), Some(CachedSize::Unpinned(bytes)) if (32_768..50_000).contains(bytes))
+        );
+        assert_eq!(st.settled.get(&watched), None);
+    });
 }

@@ -304,14 +304,14 @@ impl Navigator {
     }
 
     // The batched paths answer fills names outside the held rows.
-    pub fn take_paths(&mut self, pane: &mut Pane, paths: &[String]) -> bool {
+    pub fn take_paths(&mut self, pane: &mut Pane, paths: &[String], selected: &[usize]) -> bool {
         let Some(mut anchor) = self.anchor.take().filter(|a| a.need_paths.is_some()) else {
             return false;
         };
         self.gate.paths_pending = false;
         anchor.fill_paths(paths);
         if anchor.size_sort.is_some() {
-            self.start_size_sort(pane, anchor);
+            self.resume_size_sort(pane, anchor, selected);
         } else {
             self.start_anchor(pane, anchor);
         }

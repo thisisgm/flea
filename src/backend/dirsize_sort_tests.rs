@@ -20,9 +20,9 @@ fn a_known_size_survives_an_expired_sort_budget() {
     let result = walk_all_known(dir.path(), &listing, Instant::now(), &known);
     let unknown = result[0].unwrap();
     let cached = result[1].unwrap();
-    assert!(unknown.size.partial && !unknown.answered);
+    assert!(unknown.size.partial && unknown.cached.is_none());
     assert_eq!(cached.size.bytes, 73);
-    assert!(!cached.size.partial && cached.answered);
+    assert!(!cached.size.partial && cached.cached.is_some());
 }
 
 #[test]
@@ -59,7 +59,7 @@ fn an_idle_worker_takes_the_small_sibling_behind_a_slow_walk() {
     });
     assert!(finished
         .iter()
-        .all(|slot| slot.is_some_and(|result| result.answered)));
+        .all(|slot| slot.is_some_and(|result| result.cached.is_some())));
 }
 
 #[test]
