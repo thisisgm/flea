@@ -30,23 +30,23 @@ impl Geometry {
         &mut self,
         page: usize,
         points: (f64, f64),
-        mut boxes: Vec<Rectangle>,
+        boxes: Vec<Rectangle>,
         visible: impl Fn(usize) -> bool,
-    ) {
+    ) -> bool {
         if boxes.capacity() > BYTES / size_of::<Rectangle>() {
-            boxes = Vec::new();
+            return false;
         }
         self.retain(|id| id != page);
         while self.0.len() >= PAGES
             || self.bytes() + boxes.capacity() * size_of::<Rectangle>() > BYTES
         {
             let Some(stale) = self.0.iter().position(|(id, _)| !visible(*id)) else {
-                boxes = Vec::new();
-                break;
+                return false;
             };
             self.0.remove(stale);
         }
         self.0.push_back((page, PageGeometry { points, boxes }));
+        true
     }
 
     pub(super) fn retain(&mut self, mut keep: impl FnMut(usize) -> bool) {
@@ -118,6 +118,8 @@ impl PdfSelection {
         self.copy_bytes = 0;
         self.copy_limited = None;
         self.visible_geometry = [None; PAGES];
+        self.drawn_geometry = [None; PAGES];
+        self.deferred_geometry.clear();
         self.press = None;
         self.replay = None;
     }
@@ -141,15 +143,34 @@ impl PdfSelection {
         accent: Hsla,
         window: &mut Window,
     ) {
+        if let Some(bands) = self.highlight_bands(page, rect) {
+            window.with_content_mask(
+                Some(ContentMask {
+                    bounds: rect.intersect(&self.frame),
+                }),
+                |window| {
+                    for band in bands {
+                        window.paint_quad(fill(band, accent.opacity(SELECTION)));
+                    }
+                },
+            );
+        }
+    }
+
+    pub(super) fn highlight_bands(
+        &self,
+        page: usize,
+        rect: Bounds<Pixels>,
+    ) -> Option<impl Iterator<Item = Bounds<Pixels>> + '_> {
         let (Some(range), Some(geometry), Some(text)) = (
             self.selection.range(),
             self.pages.get(page),
             self.selection.chunks.get(&page),
         ) else {
-            return;
+            return None;
         };
         if page < range.start.chunk || page > range.end.chunk {
-            return;
+            return None;
         }
         let from = if page == range.start.chunk {
             range.start.byte
@@ -163,17 +184,8 @@ impl PdfSelection {
         };
         let selected = geometry
             .characters(&text.raw, rect)
-            .filter_map(|(start, end, bounds)| (start < to && from < end).then_some(bounds));
-        window.with_content_mask(
-            Some(ContentMask {
-                bounds: rect.intersect(&self.frame),
-            }),
-            |window| {
-                for band in line_bands(selected) {
-                    window.paint_quad(fill(band, accent.opacity(SELECTION)));
-                }
-            },
-        );
+            .filter_map(move |(start, end, bounds)| (start < to && from < end).then_some(bounds));
+        Some(line_bands(selected))
     }
 }
 

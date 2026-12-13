@@ -1,14 +1,27 @@
 //! Preview Copy and Escape keep the listing's focus; without a range every key keeps its table's meaning.
-use crate::{g2::doc_preview::selection, state::Shell};
+use crate::{
+    g2::{doc_preview::selection, status_feedback::line::MessageLine},
+    state::Shell,
+};
 use flea::keys::Context as Keys;
 use gpui::{App, Context, KeyDownEvent, MouseButton, MouseDownEvent, WeakEntity, Window};
+use std::{cell::RefCell, rc::Rc};
+
+struct OwnedNote {
+    line: WeakEntity<MessageLine>,
+    serial: u64,
+    text: String,
+}
 
 #[derive(Default)]
-pub(crate) struct PreviewFooter(Option<WeakEntity<Shell>>);
+pub(crate) struct PreviewFooter {
+    shell: Option<WeakEntity<Shell>>,
+    owned: Rc<RefCell<Option<OwnedNote>>>,
+}
 
 impl PreviewFooter {
     pub(crate) fn mount(&mut self, window: &Window, cx: &App) {
-        self.0 = window
+        self.shell = window
             .root::<super::root::Root>()
             .flatten()
             .map(|root| root.read(cx).shell.downgrade())
@@ -25,7 +38,7 @@ impl PreviewFooter {
         message: impl FnOnce(&flea::i18n::I18n) -> String + 'static,
         cx: &mut App,
     ) {
-        if let Some(shell) = self.0.clone() {
+        if let Some(shell) = self.shell.clone() {
             cx.defer(move |cx| {
                 let _ = shell.update(cx, |shell, cx| {
                     let text = message(&shell.locale.catalog);
@@ -33,6 +46,36 @@ impl PreviewFooter {
                 });
             });
         }
+    }
+
+    pub(crate) fn say_owned(
+        &self,
+        message: impl FnOnce(&flea::i18n::I18n) -> String + 'static,
+        cx: &mut App,
+    ) {
+        if let Some(shell) = self.shell.clone() {
+            let owned = Rc::clone(&self.owned);
+            cx.defer(move |cx| {
+                let _ = shell.update(cx, |shell, cx| {
+                    let text = message(&shell.locale.catalog);
+                    let (line, serial) = shell.status_owned_note(&text, cx);
+                    owned.replace(Some(OwnedNote { line, serial, text }));
+                });
+            });
+        }
+    }
+
+    pub(crate) fn clear_owned(&self, cx: &mut App) {
+        let owned = Rc::clone(&self.owned);
+        cx.defer(move |cx| {
+            if let Some(note) = owned.take() {
+                let _ = note.line.update(cx, |line, cx| {
+                    if line.drawn().primary.as_ref() == note.text.as_str() {
+                        line.update(cx, |messages, now| messages.withdraw(note.serial, now));
+                    }
+                });
+            }
+        });
     }
 }
 

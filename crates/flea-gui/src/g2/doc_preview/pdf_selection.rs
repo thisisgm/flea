@@ -51,6 +51,8 @@ pub(super) struct PdfSelection {
     copy_bytes: usize,
     copy_limited: Option<CopyLimit>,
     visible_geometry: [Option<usize>; geometry::PAGES],
+    drawn_geometry: [Option<usize>; geometry::PAGES],
+    deferred_geometry: BTreeSet<usize>,
     requested: BTreeSet<usize>,
     frame: Bounds<Pixels>,
     press: Option<Press>,
@@ -113,11 +115,14 @@ impl PdfView {
                 .selection
                 .chunks
                 .insert(page, Chunk::literal(text));
-            if self.text_page_visible(page) {
-                let visible = self.visible_text_pages();
-                self.text
+            let visible = self.sync_drawn_geometry();
+            if visible.contains(&Some(page))
+                && !self
+                    .text
                     .pages
-                    .insert(page, points, boxes, |id| visible.contains(&Some(id)));
+                    .insert(page, points, boxes, |id| visible.contains(&Some(id)))
+            {
+                self.text.deferred_geometry.insert(page);
             }
         }
         if !self.text.selection.dragging()
@@ -138,8 +143,41 @@ impl PdfView {
         let selected = self.text.selection.range().is_some();
         self.text.selection.block_copy();
         if selected && self.text.copy_limited.replace(limit).is_none() {
+            self.repeat_copy_limit(cx);
+        }
+    }
+
+    fn repeat_copy_limit(&mut self, cx: &mut Context<Self>) {
+        if let Some(limit) = self.text.copy_limited {
             self.selection_footer
-                .say(move |catalog| limit.message(catalog), cx);
+                .say_owned(move |catalog| limit.message(catalog), cx);
+        }
+    }
+
+    pub(super) fn clear_copy_limit(&mut self, cx: &mut Context<Self>) {
+        if self.text.copy_limited.take().is_some() {
+            self.selection_footer.clear_owned(cx);
+        }
+    }
+
+    pub(super) fn clear_text(&mut self, cx: &mut Context<Self>) {
+        self.clear_copy_limit(cx);
+        self.text.clear();
+    }
+
+    fn sync_drawn_geometry(&mut self) -> [Option<usize>; geometry::PAGES] {
+        let visible = self.visible_text_pages();
+        if self.text.drawn_geometry != visible {
+            self.text.drawn_geometry = visible;
+            self.text.deferred_geometry.clear();
+            self.text.visible_geometry = [None; geometry::PAGES];
+        }
+        visible
+    }
+
+    fn request_geometry(&mut self, page: usize) {
+        if !self.text.deferred_geometry.contains(&page) {
+            self.request_text(page);
         }
     }
 
@@ -205,12 +243,12 @@ impl PdfView {
         self.text.selection.arm(window, cx, Self::select_all_text);
         self.text
             .selection
-            .arm_clear(window, cx, |view| view.text.clear());
+            .arm_actions(window, cx, Self::clear_text, Self::repeat_copy_limit);
     }
 
     pub(crate) fn select_all_text(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(last) = self.surface.page_count().checked_sub(1) {
-            self.text.copy_limited = None;
+            self.clear_copy_limit(cx);
             self.text.selection.unblock_copy();
             self.text.press = None;
             self.text.replay = None;

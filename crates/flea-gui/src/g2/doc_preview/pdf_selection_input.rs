@@ -59,6 +59,7 @@ impl PdfView {
         cx: &mut Context<Self>,
     ) {
         self.text.frame = bounds;
+        self.sync_drawn_geometry();
         let Some(press) = self.text.press.take() else {
             self.replay_text_motion(window, cx);
             self.refresh_selection_geometry();
@@ -74,6 +75,7 @@ impl PdfView {
             return;
         }
         if !self.text.pages.contains(press.page) {
+            self.request_geometry(press.page);
             self.text.press = Some(press);
             return;
         }
@@ -98,7 +100,7 @@ impl PdfView {
             return;
         }
         let contains = |page: usize| (range.start.chunk..=range.end.chunk).contains(&page);
-        let mut visible = self.visible_text_pages();
+        let mut visible = self.text.drawn_geometry;
         for slot in &mut visible {
             *slot = slot.filter(|&page| contains(page));
         }
@@ -106,7 +108,7 @@ impl PdfView {
             self.text.visible_geometry = visible;
             for page in visible.into_iter().flatten() {
                 if !self.text.pages.contains(page) {
-                    self.request_text(page);
+                    self.request_geometry(page);
                 }
             }
         }
@@ -119,14 +121,15 @@ impl PdfView {
         cx: &mut Context<Self>,
     ) -> bool {
         let engaged = self.text.selection.engaged();
-        self.text.copy_limited = None;
+        self.clear_copy_limit(cx);
+        self.sync_drawn_geometry();
         self.text.selection.unblock_copy();
         self.text.next_page = None;
         self.text.press = None;
         self.text.replay = None;
         let Some((page, rect)) = self.displayed_text_page(event.position) else {
             if engaged {
-                self.text.clear();
+                self.clear_text(cx);
             }
             return engaged;
         };
@@ -136,7 +139,7 @@ impl PdfView {
         if self.text.pages.contains(page) {
             self.apply_text_press(event, page, rect, window, cx);
         } else {
-            self.request_text(page);
+            self.request_geometry(page);
             if !event.modifiers.shift || !self.text.selection.engaged() {
                 self.text.selection.all(Position::default(), window, cx);
             }
@@ -185,7 +188,7 @@ impl PdfView {
         }
         if let Some((page, rect)) = self.displayed_text_page(at) {
             if !self.text.pages.contains(page) {
-                self.request_text(page);
+                self.request_geometry(page);
                 self.text.replay = Some((at, released));
                 return;
             }
@@ -239,7 +242,7 @@ impl PdfView {
             )
             .on_mouse_down_out(cx.listener(|view, event: &MouseDownEvent, _, cx| {
                 if event.button == MouseButton::Left && view.text.selection.engaged() {
-                    view.text.clear();
+                    view.clear_text(cx);
                     cx.notify();
                 }
             }))

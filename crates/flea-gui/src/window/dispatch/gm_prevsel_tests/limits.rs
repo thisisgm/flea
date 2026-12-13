@@ -77,41 +77,61 @@ fn footer(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> String {
 fn exercise_pdf_limit(cx: &mut TestAppContext, pages: usize, bytes: usize, notice: &str) {
     render::without_threads(|| {
         let (shell, cx, pdf) = column_pdf(cx, pages);
-        let at = pdf.read_with(cx, |pdf, _| pdf.test_stack_point());
-        cx.simulate_click(at, Modifiers::none());
-        cx.update(|window, cx| window.focus(&shell.read(cx).focus.clone(), cx));
-        pdf.read_with(cx, |pdf, _| assert!(pdf.test_text_engaged()));
-        assert!(cx.update(|window, cx| shell.read(cx).focus.is_focused(window)));
-        cx.update(|_, cx| cx.write_to_clipboard(ClipboardItem::new_string("PDF sentinel".into())));
+        let block_copy = |cx: &mut VisualTestContext| {
+            let at = pdf.read_with(cx, |pdf, _| pdf.test_stack_point());
+            cx.simulate_click(at, Modifiers::none());
+            cx.update(|window, cx| window.focus(&shell.read(cx).focus.clone(), cx));
+            pdf.read_with(cx, |pdf, _| assert!(pdf.test_text_engaged()));
+            assert!(cx.update(|window, cx| shell.read(cx).focus.is_focused(window)));
+            cx.update(|_, cx| {
+                cx.write_to_clipboard(ClipboardItem::new_string("PDF sentinel".into()))
+            });
+            pump(cx);
+            cx.simulate_keystrokes("ctrl-a ctrl-c");
+            pdf.read_with(cx, |pdf, _| assert!(pdf.test_copy_waiting()));
+            pdf.update(cx, |pdf, cx| {
+                for page in 0..pages {
+                    pdf.test_reply_copy_page(page, bytes, cx);
+                }
+                assert!(pdf.test_copy_limited());
+                assert!(!pdf.test_copy_waiting());
+            });
+            assert!(pump(cx).iter().all(|line| !line.contains(r#""c":"paths""#)));
+            assert_eq!(footer(&shell, cx), notice);
+        };
+
+        block_copy(cx);
+        cx.run_until_parked();
+        cx.executor().advance_clock(Duration::from_millis(4001));
         pump(cx);
-        cx.simulate_keystrokes("ctrl-a ctrl-c");
-        pdf.read_with(cx, |pdf, _| assert!(pdf.test_copy_waiting()));
-        pdf.update(cx, |pdf, cx| {
-            for page in 0..pages {
-                pdf.test_reply_copy_page(page, bytes, cx);
-            }
-            assert!(pdf.test_copy_limited());
-            assert!(!pdf.test_copy_waiting());
-        });
-        let before = pump(cx);
-        assert!(before.iter().all(|line| !line.contains(r#""c":"paths""#)));
-        assert_eq!(footer(&shell, cx), notice);
+        assert!(footer(&shell, cx).is_empty());
+
         cx.simulate_keystrokes("ctrl-c");
         assert!(pump(cx).iter().all(|line| !line.contains(r#""c":"paths""#)));
+        assert_eq!(footer(&shell, cx), notice);
         assert_eq!(
             cx.update(|_, cx| cx.read_from_clipboard().and_then(|item| item.text()))
                 .as_deref(),
             Some("PDF sentinel")
         );
-        cx.simulate_keystrokes("escape ctrl-c");
+        cx.simulate_keystrokes("escape");
+        pump(cx);
+        assert!(footer(&shell, cx).is_empty());
+        cx.simulate_keystrokes("ctrl-c");
         assert!(pump(cx).iter().any(|line| line.contains(r#""c":"paths""#)));
+        pdf.read_with(cx, |pdf, _| assert!(!pdf.test_copy_limited()));
+
+        block_copy(cx);
+        shell.update(cx, |shell, cx| shell.status_note("Newer footer note", cx));
+        cx.update(crate::g2::doc_preview::selection::clear_window);
+        assert_eq!(footer(&shell, cx), "Newer footer note");
         pdf.read_with(cx, |pdf, _| assert!(!pdf.test_copy_limited()));
         shell.update(cx, |shell, _| shell.stop_for_app_quit());
     });
 }
 
 #[gpui::test]
-fn r3_pdf_page_cap_owns_both_copy_keystrokes_in_the_listing(cx: &mut TestAppContext) {
+fn r4_pdf_page_cap_renews_and_releases_its_footer_note(cx: &mut TestAppContext) {
     exercise_pdf_limit(
         cx,
         4097,
@@ -121,11 +141,11 @@ fn r3_pdf_page_cap_owns_both_copy_keystrokes_in_the_listing(cx: &mut TestAppCont
 }
 
 #[gpui::test]
-fn r3_pdf_byte_cap_owns_both_copy_keystrokes_in_the_listing(cx: &mut TestAppContext) {
+fn r4_pdf_byte_cap_renews_and_releases_its_footer_note(cx: &mut TestAppContext) {
     exercise_pdf_limit(
         cx,
-        1,
-        8 * 1024 * 1024,
+        9,
+        1024 * 1024 - 1,
         "PDF selection exceeds the 8 MiB copy limit.",
     );
 }

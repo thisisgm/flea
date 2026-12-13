@@ -1,7 +1,6 @@
 //! Mouse selection over the existing shaped preview runs, without moving keyboard focus.
 use gpui::{
-    App, Bounds, ClipboardItem, Global, KeyDownEvent, LineLayout, MouseDownEvent, Pixels, Point,
-    Window, WindowId,
+    App, Bounds, ClipboardItem, Global, LineLayout, MouseDownEvent, Pixels, Point, Window, WindowId,
 };
 pub(crate) mod input;
 pub(crate) mod selectable_text;
@@ -19,7 +18,7 @@ mod hit;
 
 #[path = "selection_text.rs"]
 mod text;
-pub use input::paint;
+pub use input::{key, paint};
 pub use text::{Chunk, Lines};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
@@ -61,6 +60,7 @@ struct ActiveSelection {
     state: Weak<RefCell<State>>,
     select_all: Option<SelectAll>,
     clear: Option<Clear>,
+    repeat_blocked: Option<Clear>,
 }
 impl Global for Active {}
 
@@ -273,7 +273,7 @@ impl Selection {
             ActiveSelection {
                 state: Rc::downgrade(&self.state),
                 select_all: None,
-                clear: None,
+                ..ActiveSelection::default()
             },
         );
         if let Some(clear) = previous.clear {
@@ -339,57 +339,6 @@ pub fn clear_window(window: &mut Window, cx: &mut App) {
     if reset_window(window, cx) {
         window.refresh();
     }
-}
-
-/// Handles text-selection keys while a preview owns the selection.
-pub fn key(event: &KeyDownEvent, window: &mut Window, cx: &mut App) -> bool {
-    let Some(active) = cx
-        .try_global::<Active>()
-        .and_then(|a| a.0.get(&window.window_handle().window_id()))
-    else {
-        return false;
-    };
-    let Some(state) = active.state.upgrade() else {
-        return false;
-    };
-    if input::is_select_all(event) && state.borrow().anchor.is_some() {
-        if let Some(select_all) = active.select_all.clone() {
-            select_all(window, cx);
-            cx.stop_propagation();
-            return true;
-        }
-    }
-    let mut state = state.borrow_mut();
-    let mods = event.keystroke.modifiers;
-    if event.keystroke.key == "escape" && !mods.modified() && state.anchor.is_some() {
-        let selected = state.anchor.is_some_and(|anchor| anchor != state.head);
-        drop(state);
-        clear_window(window, cx);
-        if selected {
-            cx.stop_propagation();
-            return true;
-        }
-        return false;
-    }
-    if event.keystroke.key.eq_ignore_ascii_case("c")
-        && mods.control
-        && !mods.alt
-        && !mods.platform
-        && !mods.shift
-    {
-        if let Some(text) = &state.copied {
-            cx.write_to_clipboard(ClipboardItem::new_string(text.clone()));
-            cx.stop_propagation();
-            return true;
-        }
-        let selected = state.anchor.is_some_and(|anchor| anchor != state.head);
-        if selected && (state.copy_state != CopyState::Idle || state.dragging) {
-            state.copy_requested = state.copy_state != CopyState::Blocked;
-            cx.stop_propagation();
-            return true;
-        }
-    }
-    false
 }
 
 #[cfg(test)]

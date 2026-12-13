@@ -155,6 +155,7 @@ impl PdfView {
 
     /// Ends pending work and releases cached pictures after existing draw references retire.
     pub fn close(&mut self, cx: &mut Context<Self>) {
+        self.clear_copy_limit(cx);
         self.text = Default::default();
         self.timer = None;
         self.bars = Default::default();
@@ -190,6 +191,7 @@ impl PdfView {
     /// The subject: a new path resets Quick Look's zoom; it opens on the next frame when idle, at the settle otherwise.
     pub fn set_path(&mut self, path: &str, window: &mut Window, cx: &mut Context<Self>) {
         if self.surface.path != path {
+            self.clear_copy_limit(cx);
             self.text = Default::default();
         }
         let now = self.now(cx);
@@ -204,7 +206,7 @@ impl PdfView {
 
     pub fn set_active(&mut self, active: bool, window: &mut Window, cx: &mut Context<Self>) {
         if !active {
-            self.text.clear();
+            self.clear_text(cx);
         }
         let now = self.now(cx);
         self.surface.set_active(active, now);
@@ -256,6 +258,7 @@ impl PdfView {
         for command in self.surface.take_commands() {
             match command {
                 Command::Open(path) => {
+                    self.clear_copy_limit(cx);
                     self.text = Default::default();
                     let doc = self.renderer.open(path, self.surface.continuous);
                     self.surface.opening(doc);

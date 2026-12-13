@@ -539,7 +539,7 @@
   "document.csv_preview_limit": "Previzualizarea CSV depășește limita de %1 MiB.",
   "document.csv_copy_limit": "Au fost copiate doar rândurile disponibile. Limita pentru copierea completă: %1 MiB.",
   "document.pdf_copy_bytes_limit": "Selecția din PDF depășește limita de copiere de %1 MiB.",
-  "document.pdf_copy_pages_limit": "Selecția din PDF depășește limita de copiere de %1 pagini.",
+  "document.pdf_copy_pages_limit": "Selecția din PDF depășește limita de copiere de %1 de pagini.",
   "document.csv_rows": {
     "few": "%1 rânduri",
     "one": "%1 rând",

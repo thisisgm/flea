@@ -1,8 +1,8 @@
 use super::{Active, Chunk, CopyState, Position, SelectAll, Selection, Span};
 use gpui::{
-    div, fill, point, px, size, App, Bounds, ContentMask, Context, CursorStyle, Div, GlyphRun,
-    Hsla, InteractiveElement, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, Pixels,
-    Point, Styled, Window,
+    div, fill, point, px, size, App, Bounds, ClipboardItem, ContentMask, Context, CursorStyle, Div,
+    GlyphRun, Hsla, InteractiveElement, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent,
+    Pixels, Point, Styled, Window,
 };
 use std::{ops::Range, rc::Rc, sync::Arc};
 
@@ -32,20 +32,25 @@ impl Selection {
         );
     }
 
-    pub(in crate::g2::doc_preview) fn arm_clear<V: 'static>(
+    pub(in crate::g2::doc_preview) fn arm_actions<V: 'static>(
         &self,
         window: &Window,
         cx: &mut Context<V>,
-        clear: fn(&mut V),
+        clear: fn(&mut V, &mut Context<V>),
+        repeat: fn(&mut V, &mut Context<V>),
     ) {
         let view = cx.weak_entity();
+        let blocked_view = view.clone();
         if let Some(active) = cx
             .global_mut::<Active>()
             .0
             .get_mut(&window.window_handle().window_id())
         {
             active.clear = Some(Rc::new(move |cx| {
-                let _ = view.update(cx, |view, _| clear(view));
+                let _ = view.update(cx, clear);
+            }));
+            active.repeat_blocked = Some(Rc::new(move |cx| {
+                let _ = blocked_view.update(cx, repeat);
             }));
         }
     }
@@ -280,4 +285,63 @@ pub(crate) fn select_office_text(
         let pdf = office.pdf.clone();
         pdf.update(cx, |view, cx| view.select_all_text(window, cx));
     }
+}
+
+/// Handles text-selection keys while a preview owns the selection.
+pub fn key(event: &KeyDownEvent, window: &mut Window, cx: &mut App) -> bool {
+    let Some(active) = cx
+        .try_global::<Active>()
+        .and_then(|a| a.0.get(&window.window_handle().window_id()))
+    else {
+        return false;
+    };
+    let Some(state) = active.state.upgrade() else {
+        return false;
+    };
+    if is_select_all(event) && state.borrow().anchor.is_some() {
+        if let Some(select_all) = active.select_all.clone() {
+            select_all(window, cx);
+            cx.stop_propagation();
+            return true;
+        }
+    }
+    let mut state = state.borrow_mut();
+    let mods = event.keystroke.modifiers;
+    if event.keystroke.key == "escape" && !mods.modified() && state.anchor.is_some() {
+        let selected = state.anchor.is_some_and(|anchor| anchor != state.head);
+        drop(state);
+        super::clear_window(window, cx);
+        if selected {
+            cx.stop_propagation();
+            return true;
+        }
+        return false;
+    }
+    if event.keystroke.key.eq_ignore_ascii_case("c")
+        && mods.control
+        && !mods.alt
+        && !mods.platform
+        && !mods.shift
+    {
+        if let Some(text) = &state.copied {
+            cx.write_to_clipboard(ClipboardItem::new_string(text.clone()));
+            cx.stop_propagation();
+            return true;
+        }
+        let selected = state.anchor.is_some_and(|anchor| anchor != state.head);
+        if selected && (state.copy_state != CopyState::Idle || state.dragging) {
+            if state.copy_state == CopyState::Blocked {
+                let repeat = active.repeat_blocked.clone();
+                drop(state);
+                if let Some(repeat) = repeat {
+                    repeat(cx);
+                }
+            } else {
+                state.copy_requested = true;
+            }
+            cx.stop_propagation();
+            return true;
+        }
+    }
+    false
 }

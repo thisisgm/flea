@@ -108,7 +108,7 @@ fn r2_csv_tsv_quotes_tabs_newlines_carriage_returns_and_quotes() {
 }
 
 #[test]
-fn r2_large_csv_copies_available_rows_and_reports_the_byte_limit() {
+fn r2_large_csv_copies_available_rows() {
     let (source, path) = file(b"Name,Other\nalpha,1\n");
     source.set_len(BYTE_GATE + 1).expect("sparse large CSV");
     run(
