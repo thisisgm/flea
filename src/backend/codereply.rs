@@ -270,13 +270,18 @@ fn reply_at(
     source: Option<&[u8]>,
 ) -> String {
     let mut out = format!(
-        r#"{{"t":"code","token":{},"slot":"{}","state":"{}","first":{},"total":{},"lines":["#,
+        r#"{{"t":"code","token":{},"slot":"{}","state":"{}","first":{},"total":{}"#,
         ask.token,
         escape(&ask.slot),
         state,
         first,
         total
     );
+    if let Some(source) = source {
+        use std::fmt::Write as _;
+        let _ = write!(out, r#","rev":"{:032x}""#, source_revision(source));
+    }
+    out.push_str(r#","lines":["#);
     for (i, line) in lines.iter().enumerate() {
         out.push_str(if i == 0 { "[" } else { ",[" });
         for (j, (role, text)) in line.iter().enumerate() {
@@ -289,10 +294,6 @@ fn reply_at(
         out.push(']');
     }
     out.push(']');
-    if let Some(source) = source {
-        use std::fmt::Write as _;
-        let _ = write!(out, r#","rev":"{:032x}""#, source_revision(source));
-    }
     out.push('}');
     out
 }
@@ -328,7 +329,9 @@ fn code_replies_share_a_revision_for_the_same_source_bytes() {
     let old_rev = revision(styled(&ask, Some(4), old, &[]));
     let new_rev = revision(styled(&ask, Some(4), new, &[]));
     assert_ne!(old_rev, new_rev);
-    assert_eq!(old_rev, revision(plain(&ask, old)));
+    let old_plain = plain(&ask, old);
+    assert!(old_plain.contains(&format!(r#","rev":"{old_rev}","lines":["#)));
+    assert_eq!(old_rev, revision(old_plain));
     assert_eq!(new_rev, revision(plain(&ask, new)));
     assert!(!reply(&ask, "failed", 0, &[]).contains(r#""rev""#));
 }
