@@ -223,6 +223,15 @@ pub(super) fn bounds(
 }
 
 impl super::QuickLook {
+    pub(super) fn painted_bounds(
+        &self,
+        record: impl Fn(&mut Observations, gpui::Bounds<gpui::Pixels>) + 'static,
+    ) -> Option<gpui::AnyElement> {
+        self.held
+            .is_none()
+            .then(|| bounds(&self.observations, record))
+    }
+
     /// Clears the painted boxes before a render, so a box reads only while this frame draws its element.
     pub(crate) fn forget_painted_bounds(&self) {
         let mut observed = self.observations.borrow_mut();
@@ -244,10 +253,14 @@ impl super::QuickLook {
             }
             match &subject.body {
                 super::Body::Text { count, .. } => !count.is_empty(),
-                super::Body::Image { .. } | super::Body::Link { .. } | super::Body::Raw { .. } => {
-                    self.svg
-                        .as_ref()
-                        .is_some_and(|picture| picture.image.is_some() || picture.refusal.is_some())
+                super::Body::Image { w, .. }
+                | super::Body::Link { w, .. }
+                | super::Body::Raw { w, .. } => {
+                    *w > 0.
+                        && self.svg.as_ref().is_some_and(|picture| {
+                            subject.body.picture_path() == Some(picture.path.as_path())
+                                && (picture.image.is_some() || picture.refusal.is_some())
+                        })
                 }
                 _ => self.revealed,
             }
@@ -275,6 +288,9 @@ impl super::QuickLook {
     }
 
     pub(crate) fn reveal_cap(&mut self, cx: &mut gpui::Context<Self>) {
+        if self.defers_picture_swap() && !self.content_ready(cx) {
+            return;
+        }
         self.observe_reveal(true, cx);
         self.mark_revealed(cx);
     }

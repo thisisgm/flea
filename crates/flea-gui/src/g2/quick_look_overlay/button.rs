@@ -9,6 +9,7 @@ use gpui::{div, prelude::*, px, AnyElement, ClickEvent, Context, MouseButton, Wi
 pub fn open_with(
     ql: &QuickLook,
     look: &Look,
+    is_held: bool,
     window: &mut Window,
     cx: &mut Context<QuickLook>,
 ) -> AnyElement {
@@ -69,29 +70,34 @@ pub fn open_with(
         .justify_center()
         .child(frame)
         .child(super::card::text(&label, ql.scale.body, look.foreground))
-        .on_hover(cx.listener(|ql, hovered: &bool, _, cx| {
-            if !ql.is_open() {
-                return;
-            }
-            let now = hovered.then_some(Hit::OpenWith);
-            if ql.hovered != now {
-                ql.hovered = now;
-                cx.notify();
-            }
-        }))
-        .on_mouse_down(
-            MouseButton::Left,
-            cx.listener(|ql, _, _, cx| {
-                if !ql.is_open() {
-                    return;
-                }
-                ql.pressed = Some(Hit::OpenWith);
-                cx.notify();
-            }),
-        )
-        .on_click(cx.listener(|ql, _: &ClickEvent, _, cx| {
-            ql.pressed = None;
-            ql.activate(Hit::OpenWith, cx);
-        }))
+        .when(!is_held, |button| {
+            button
+                .on_hover(cx.listener(|ql, hovered: &bool, _, cx| {
+                    if !ql.is_open() {
+                        return;
+                    }
+                    let now = hovered.then_some(Hit::OpenWith);
+                    if ql.hovered != now {
+                        ql.hovered = now;
+                        cx.notify();
+                    }
+                }))
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(|ql, _, _, cx| {
+                        if !ql.is_open() {
+                            return;
+                        }
+                        ql.pressed = Some(Hit::OpenWith);
+                        cx.notify();
+                    }),
+                )
+                .on_click(cx.listener(|ql, _: &ClickEvent, _, cx| {
+                    ql.pressed = None;
+                    if ql.held.is_none() {
+                        ql.activate(Hit::OpenWith, cx);
+                    }
+                }))
+        })
         .into_any_element()
 }

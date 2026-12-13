@@ -72,15 +72,12 @@ fn check(cx: &mut TestAppContext, extension: &str, dimensions: (u32, u32), borro
         );
         if borrowed {
             let interim = Arc::new(RenderImage::from_bgra(1, 1, vec![0, 0, 240, 255]).unwrap());
-            look.picture_interim(path.clone(), interim, cx);
+            look.picture_interim(path.clone(), interim, 1., cx);
         }
     });
     let started = Instant::now();
     loop {
-        cx.update(|window, cx| {
-            window.refresh();
-            window.draw(cx).clear(cx);
-        });
+        super::atomicity_tests::draw_without_identity_reads(cx);
         cx.run_until_parked();
         if look.read_with(cx, |look, _| {
             look.quality_pixels().is_some_and(|(_, ready)| ready)
@@ -99,6 +96,11 @@ fn check(cx: &mut TestAppContext, extension: &str, dimensions: (u32, u32), borro
             look.quality_decodes(),
             1,
             "first paint and final pixels come from one original decode"
+        );
+        let version = (look.raster_latest.load(Ordering::SeqCst), 0);
+        assert!(
+            crate::preview_quality::reuse::kept(&path, version).is_none(),
+            "Quick Look's refinement belongs to its own session"
         );
         (look.svg_raster().unwrap(), look.quality_pixels().unwrap().0)
     });
@@ -200,7 +202,7 @@ fn over_bound(cx: &mut TestAppContext, borrowed: bool) {
             cx,
         );
         if borrowed {
-            look.picture_interim(path.clone(), interim, cx);
+            look.picture_interim(path.clone(), interim, 1., cx);
         }
     });
     let started = Instant::now();

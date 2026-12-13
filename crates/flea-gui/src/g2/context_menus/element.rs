@@ -352,14 +352,10 @@ fn paint_card(
                 let row_top = view.origin.y + px(top as f32);
                 paint_row(
                     line,
-                    if lit == Some(index) {
-                        Some(ink.wash)
-                    } else if card.cursor == Some(index) {
-                        Some(ink.cursor_wash())
-                    } else if card.hovered == Some(index) {
-                        Some(ink.wash)
+                    if let Some(parent) = lit {
+                        (parent == index).then_some(ink.wash)
                     } else {
-                        None
+                        (card.cursor == Some(index)).then(|| ink.cursor_wash())
                     },
                     ink,
                     &card.busy,

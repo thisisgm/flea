@@ -19,9 +19,20 @@ const KEPT_BYTES: usize = 16 << 20;
 static DECODES: Mutex<VecDeque<PathBuf>> = Mutex::new(VecDeque::new());
 const LEDGER: usize = 64;
 
+#[cfg(test)]
+thread_local! {
+    pub(crate) static IDENTITY_READS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 pub(crate) fn file_identity(
     path: &Path,
 ) -> Option<crate::g2::quick_look_overlay::photo_source::Identity> {
+    #[cfg(test)]
+    IDENTITY_READS.set(IDENTITY_READS.get() + 1);
+    // Protocol paths may encode exact name bytes, so restore them before stat.
+    let path = path
+        .to_str()
+        .map_or(std::borrow::Cow::Borrowed(path), flea::bytename::text_path);
     path.metadata()
         .ok()
         .map(|meta| crate::g2::quick_look_overlay::photo_source::identity(&meta))

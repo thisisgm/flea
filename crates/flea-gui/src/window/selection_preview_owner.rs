@@ -1,6 +1,12 @@
 //! Construction and timing for the retained preview owner.
 use super::*;
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Coverage {
+    Exposed,
+    Covered,
+}
+
 pub struct SelectionPreview {
     pub(crate) port: Port,
     pub(crate) outbox: Outbox,
@@ -9,6 +15,7 @@ pub struct SelectionPreview {
     pub(crate) drawn: Option<Frame>,
     pub(super) document_inks: Option<crate::palette::Theme>,
     pub(crate) visible: bool,
+    pub(super) coverage: Coverage,
     pub(crate) mode: crate::window::startup::View,
     pub(crate) class: Option<(String, String)>,
     pub(crate) rect: Rc<RefCell<Option<gpui::Bounds<gpui::Pixels>>>>,
@@ -50,6 +57,7 @@ impl SelectionPreview {
             drawn: None,
             document_inks: None,
             visible: false,
+            coverage: Coverage::Exposed,
             mode: crate::window::startup::View::List,
             class: None,
             rect: Rc::default(),

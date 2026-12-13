@@ -1,6 +1,8 @@
 //! A provider cannot resize a painted menu, and the existing loading mark cannot blink past its minimum stand.
 use super::join_tests::{open, read, receive};
-use gpui::{AppContext, TestAppContext, VisualTestContext};
+use crate::window::root::Root;
+use flea::ui_logic_context_menus::{rows::OPEN_WITH_OTHER, Text};
+use gpui::{point, px, AppContext, TestAppContext, VisualTestContext, WindowHandle};
 use std::time::Duration;
 
 #[gpui::test]
@@ -202,9 +204,7 @@ fn uish_misc_a_catalogue_that_never_answers_does_not_keep_the_menu_shut(cx: &mut
         .contains("rename"));
 }
 
-// A catalogue past the deadline has not said the file has no applications, so Open With stays until its answer lands.
-#[gpui::test]
-fn f07_a_late_catalogue_keeps_open_with_until_its_answer(cx: &mut TestAppContext) {
+fn hover_open_with_after_deadline(cx: &mut TestAppContext) -> (WindowHandle<Root>, usize) {
     let mut fixture = open(cx);
     let handle = fixture.handle;
     handle
@@ -233,48 +233,113 @@ fn f07_a_late_catalogue_keeps_open_with_until_its_answer(cx: &mut TestAppContext
     cx.executor().advance_clock(Duration::from_millis(200));
     cx.run_until_parked();
     assert_eq!(read(cx, handle, "contextMenuVisible").stdout, "true\n");
-    let model = read(cx, handle, "contextMenuModel").stdout;
-    assert!(
-        model.contains("openWith"),
-        "the deadline keeps the row: {model}"
-    );
-    receive(cx, handle, &format!("{{\"t\":\"menuaction\",\"id\":{id},\"op\":\"applications\",\"ok\":true,\"applications\":[{{\"id\":\"org.example.Edit.desktop\",\"label\":\"Example Edit\",\"icon\":\"\",\"default\":true}}]}}"));
-    cx.run_until_parked();
-    assert!(!model.contains("Example Edit"), "{model}");
-    let filled = read(cx, handle, "contextMenuModel").stdout;
-    assert!(
-        filled.contains("Example Edit"),
-        "the late answer fills it: {filled}"
-    );
+    let at = handle
+        .update(cx, |root, _, cx| {
+            let menu = root.shell.read(cx).menu.menu.borrow();
+            let card = menu.card.as_ref().unwrap();
+            let row = card
+                .entries
+                .iter()
+                .position(|entry| entry.action == "openWith")
+                .unwrap();
+            point(px(card.frame.x + 20.), px(card.row_screen_top(row) + 8.))
+        })
+        .unwrap();
+    let mut visual = VisualTestContext::from_window(handle.into(), cx);
+    visual.simulate_mouse_move(point(at.x - px(2.), at.y), None, Default::default());
+    visual.simulate_mouse_move(at, None, Default::default());
+    (handle, id)
 }
 
-// An open card keeps its rows in place, so a late empty answer leaves Open With on Another Application.
+const EXAMPLE_EDIT: &str = "org.example.Edit.desktop";
+
+fn check_open_with(
+    cx: &mut TestAppContext,
+    handle: WindowHandle<Root>,
+    first: &str,
+    selected: Option<&str>,
+) -> u64 {
+    handle
+        .update(cx, |root, _, cx| {
+            let menu = root.shell.read(cx).menu.menu.borrow();
+            let card = menu.card.as_ref().unwrap();
+            let flyout = menu.flyout.as_ref().expect("the Open With flyout");
+            assert_eq!(menu.card.as_ref().unwrap().cursor, flyout.parent);
+            assert_eq!(card.entries[flyout.parent.unwrap()].action, "openWith");
+            assert_eq!(flyout.card.entries[0].id, first);
+            if first == EXAMPLE_EDIT {
+                assert_eq!(
+                    flyout.card.entries[0].label,
+                    Some(Text::Data("Example Edit".into()))
+                );
+            }
+            assert_eq!(flyout.preview, selected.is_none());
+            assert_eq!(
+                flyout
+                    .card
+                    .cursor
+                    .map(|row| flyout.card.entries[row].id.as_ref()),
+                selected
+            );
+            flyout.card.access_id
+        })
+        .unwrap()
+}
+
+fn deliver_example_edit(cx: &mut TestAppContext, handle: WindowHandle<Root>, id: usize) {
+    receive(cx, handle, &format!("{{\"t\":\"menuaction\",\"id\":{id},\"op\":\"applications\",\"ok\":true,\"applications\":[{{\"id\":\"{EXAMPLE_EDIT}\",\"label\":\"Example Edit\",\"icon\":\"\",\"default\":true}}]}}"));
+    cx.run_until_parked();
+}
+
+#[gpui::test]
+fn f07_a_late_catalogue_refreshes_the_visible_open_with_preview(cx: &mut TestAppContext) {
+    for key in ["right", "enter"] {
+        let (handle, id) = hover_open_with_after_deadline(cx);
+        check_open_with(cx, handle, OPEN_WITH_OTHER, None);
+        deliver_example_edit(cx, handle, id);
+        assert!(read(cx, handle, "contextMenuModel")
+            .stdout
+            .contains("Example Edit"));
+        let card_id = check_open_with(cx, handle, EXAMPLE_EDIT, None);
+        VisualTestContext::from_window(handle.into(), cx).simulate_keystrokes(key);
+        assert_eq!(
+            check_open_with(cx, handle, EXAMPLE_EDIT, Some(EXAMPLE_EDIT)),
+            card_id
+        );
+    }
+}
+
+#[gpui::test]
+fn f07_a_late_catalogue_keeps_the_entered_leaf_by_id(cx: &mut TestAppContext) {
+    let (handle, id) = hover_open_with_after_deadline(cx);
+    VisualTestContext::from_window(handle.into(), cx).simulate_keystrokes("right");
+    let old_id = check_open_with(cx, handle, OPEN_WITH_OTHER, Some(OPEN_WITH_OTHER));
+    let at = handle
+        .update(cx, |root, _, cx| {
+            let menu = root.shell.read(cx).menu.menu.borrow();
+            let card = &menu.flyout.as_ref().unwrap().card;
+            point(px(card.frame.x + 20.), px(card.row_screen_top(0) + 8.))
+        })
+        .unwrap();
+    let mut visual = VisualTestContext::from_window(handle.into(), cx);
+    visual.simulate_mouse_move(at, None, Default::default());
+    deliver_example_edit(cx, handle, id);
+    let new_id = check_open_with(cx, handle, EXAMPLE_EDIT, Some(OPEN_WITH_OTHER));
+    assert_ne!(new_id, old_id);
+    visual.simulate_mouse_move(point(at.x + px(1.), at.y), None, Default::default());
+    check_open_with(cx, handle, EXAMPLE_EDIT, Some(OPEN_WITH_OTHER));
+}
+
 #[gpui::test]
 fn f07_a_late_empty_catalogue_keeps_the_open_rows_in_place(cx: &mut TestAppContext) {
-    let mut fixture = open(cx);
-    let handle = fixture.handle;
-    VisualTestContext::from_window(handle.into(), cx).simulate_keystrokes("m");
-    let snapshot = (fixture.requests)().unwrap();
-    let id = flea::json::field_usize(&snapshot, "id").unwrap();
-    receive(cx, handle, &format!("{{\"t\":\"menuaction\",\"id\":{id},\"op\":\"snapshot\",\"ok\":true,\"kinds\":[32768]}}"));
-    cx.run_until_parked();
-    cx.executor().advance_clock(Duration::from_millis(
-        super::discovery::APPLICATIONS_WAIT_MS,
-    ));
-    cx.run_until_parked();
-    cx.update_window(handle.into(), |_, window, cx| {
-        window.refresh();
-        window.draw(cx).clear(cx);
-        assert!(window.simulate_next_frame(cx) > 0);
-    })
-    .unwrap();
-    cx.executor().advance_clock(Duration::from_millis(200));
-    cx.run_until_parked();
+    let (handle, id) = hover_open_with_after_deadline(cx);
+    let card_id = check_open_with(cx, handle, OPEN_WITH_OTHER, None);
     let before = read(cx, handle, "contextMenuModel").stdout;
     receive(cx, handle, &format!("{{\"t\":\"menuaction\",\"id\":{id},\"op\":\"applications\",\"ok\":true,\"applications\":[]}}"));
     cx.run_until_parked();
     assert!(before.contains("openWith"), "{before}");
     assert_eq!(read(cx, handle, "contextMenuModel").stdout, before);
+    assert_eq!(check_open_with(cx, handle, OPEN_WITH_OTHER, None), card_id);
 }
 
 #[gpui::test]

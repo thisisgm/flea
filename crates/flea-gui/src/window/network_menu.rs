@@ -313,24 +313,25 @@ impl Shell {
                     .on_mouse_move(cx.listener(|shell, event: &MouseMoveEvent, window, cx| {
                         let typeface = shell.active_typeface();
                         let env = shell.menu_env(&typeface);
-                        let mut moved = false;
                         if let Some(network) = shell.rail.as_ref().and_then(|j| j.network.as_ref())
                         {
                             let mut menu = network.menu.borrow_mut();
                             let before = menu.card.as_ref().map(|card| card.cursor);
-                            menu.pointer_moved(
+                            let outcome = menu.pointer_moved(
                                 event.position.x.into(),
                                 event.position.y.into(),
                                 &env,
                                 window,
-                                cx,
                             );
-                            moved = menu.card.as_ref().map(|card| card.cursor) != before;
+                            let moved = menu.card.as_ref().map(|card| card.cursor) != before;
+                            drop(menu);
+                            if moved {
+                                shell.nearby_touch();
+                            }
+                            if outcome == Outcome::Redraw {
+                                cx.notify();
+                            }
                         }
-                        if moved {
-                            shell.nearby_touch();
-                        }
-                        cx.notify();
                         cx.stop_propagation();
                     }))
                     .on_mouse_down(MouseButton::Left, cx.listener(Self::network_menu_click))

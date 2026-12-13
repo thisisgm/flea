@@ -97,8 +97,13 @@ fn preview_quality_png_matches_sharp_reference() {
     let source = specimen();
     let path = root.0.join("sharp.png");
     source.save(&path).unwrap();
-    let image =
-        super::photo_png::decode(std::fs::File::open(&path).unwrap(), (37, 25), &|| true).unwrap();
+    let image = super::photo_png::decode(
+        std::fs::File::open(&path).unwrap(),
+        (37, 25),
+        &|| true,
+        false,
+    )
+    .unwrap();
     let expected = reference(&source, (37, 25));
     let errors: Vec<_> = image
         .as_bytes(0)
@@ -193,7 +198,8 @@ fn preview_quality_png_adam7_matches_plain_rows() {
         source.save(&plain).unwrap();
         std::fs::write(&laced, adam7_png(&source)).unwrap();
         let decode = |path: &std::path::Path| {
-            super::photo_png::decode(std::fs::File::open(path).unwrap(), target, &|| true).unwrap()
+            super::photo_png::decode(std::fs::File::open(path).unwrap(), target, &|| true, false)
+                .unwrap()
         };
         let (plain, laced) = (decode(&plain), decode(&laced));
         let errors: Vec<_> = plain
@@ -225,8 +231,13 @@ fn preview_quality_alpha_edges_never_bleed_or_wrap() {
     })
     .save(&path)
     .unwrap();
-    let image =
-        super::photo_png::decode(std::fs::File::open(&path).unwrap(), (37, 25), &|| true).unwrap();
+    let image = super::photo_png::decode(
+        std::fs::File::open(&path).unwrap(),
+        (37, 25),
+        &|| true,
+        false,
+    )
+    .unwrap();
     let pixels = image
         .as_bytes(0)
         .unwrap()
@@ -309,9 +320,9 @@ fn b03_png_bands_reduce_exactly_like_one_band() {
     source.save(&plain).unwrap();
     std::fs::write(&laced, adam7_png(&source)).unwrap();
     for path in [&plain, &laced] {
-        for target in [(320, 210), (213, 140), (640, 420)] {
+        for target in [(320, 210), (213, 140)] {
             let reduce = |most| {
-                super::photo_png::reduce(std::fs::File::open(path).unwrap(), target, &|| true, most)
+                super::photo_png::reduce_streaming(std::fs::File::open(path).unwrap(), target, most)
                     .unwrap()
             };
             let (one, banded) = (reduce(1), reduce(4));

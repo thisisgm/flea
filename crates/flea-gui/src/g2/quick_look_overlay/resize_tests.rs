@@ -1,5 +1,5 @@
 //! The streamed reduction is image's Catmull-Rom, byte for byte, for every channel layout it reads.
-use super::{reduce, reduce_in};
+use super::{reduce, reduce_in, reduce_with_alpha, Kernel};
 use image::{imageops, Rgba, RgbaImage};
 
 fn noise(w: u32, h: u32, seed: u32) -> RgbaImage {
@@ -179,8 +179,17 @@ fn resize_kernels_handle_empty_targets_and_half_ties() {
         assert_eq!(scalar, expected, "byte({sums:?})");
         for (name, kernel) in super::Kernel::available() {
             let mut actual = [0; 4];
-            kernel.horizontal::<4>(&sums, &columns, &mut actual, [0, 1, 2, 3], None);
+            kernel.horizontal::<4, false>(&sums, &columns, &mut actual, [0, 1, 2, 3], None);
             assert_eq!(actual, scalar, "{name} {sums:?}");
         }
+    }
+}
+
+#[test]
+fn alpha_reduction_keeps_straight_colour_in_every_kernel() {
+    let source = [255, 0, 0, 255, 0, 0, 0, 0, 0, 0, 0, 255, 0, 0, 0, 0];
+    for (name, kernel) in Kernel::available() {
+        let actual = reduce_with_alpha::<4, true>(&source, (4, 1), (3, 1), [2, 1, 0, 3], 1, kernel);
+        assert_eq!(&actual[..4], &[0, 0, 255, 177], "{name}");
     }
 }

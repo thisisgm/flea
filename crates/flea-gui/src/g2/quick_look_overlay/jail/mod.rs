@@ -95,7 +95,7 @@ pub fn decode(
         let renderer = gpui::SvgRenderer::new(Arc::new(()));
         worker::decode_open(file.into_inner(), mode, target, &renderer)
     };
-    if image.is_ok() && matches!(mode, Mode::First | Mode::Sharp) {
+    if image.is_ok() && matches!(mode, Mode::First | Mode::Sharp | Mode::Prefetch) {
         crate::preview_quality::reuse::decoded(path);
     }
     image

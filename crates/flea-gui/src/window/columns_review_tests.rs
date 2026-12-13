@@ -326,10 +326,9 @@ fn u09_review_r1_peek_tiles_draw_inside_their_own_track() {
 }
 
 #[test]
-fn collapsing_the_child_notifies_its_empty_hero_only_once() {
+fn blanking_the_child_keeps_its_painter_and_hides_its_hero_once() {
     use crate::list::pane::{Held, Move};
     use std::rc::Rc;
-
     let mut cx = context();
     let (window, _requests) = open(&mut cx, "/srv/a/b/c");
     change(&mut cx, window, |shell, window, cx| {
@@ -352,18 +351,20 @@ fn collapsing_the_child_notifies_its_empty_hero_only_once() {
     });
     frame(&mut cx, window);
 
-    let child = Slot::Child.index();
-    let hero = window
+    let (hero, counters, painter, width) = window
         .update(&mut cx, |shell, _, cx| {
             let columns = shell.panes[0].as_ref().unwrap().columns.as_ref().unwrap();
-            let hero = columns.heroes[child].as_ref().unwrap();
+            let hero = columns.heroes[Slot::Child.index()].as_ref().unwrap();
             assert!(hero.read(cx).rotation().visible());
-            hero.clone()
+            let paint = columns.painters.get(Slot::Child).unwrap();
+            let width = paint.borrow().drawn.as_ref().unwrap().bounds.size.width;
+            (
+                hero.clone(),
+                hero.read(cx).counters.clone(),
+                Rc::clone(paint),
+                width,
+            )
         })
-        .unwrap();
-    // GPUI invalidates a mounted view directly, so count hides at their notify site.
-    let counters = window
-        .update(&mut cx, |_, _, cx| hero.read(cx).counters.clone())
         .unwrap();
     assert_eq!(counters.hides.get(), 0);
 
@@ -377,22 +378,21 @@ fn collapsing_the_child_notifies_its_empty_hero_only_once() {
     move_cursor(&mut cx, Move::Down);
     change(&mut cx, window, |shell, _, cx| {
         let columns = shell.panes[0].as_ref().unwrap().columns.as_ref().unwrap();
-        assert!(columns.painters.get(Slot::Child).is_none());
+        let blank = columns.painters.get(Slot::Child).unwrap();
+        assert!(Rc::ptr_eq(blank, &painter));
+        let blank = blank.borrow();
+        let drawn = blank.drawn.as_ref().unwrap();
+        assert_eq!(drawn.bounds.size.width, width);
+        assert_eq!(drawn.view().rows, crate::columns::TrackRows::Blank);
         assert!(!hero.read(cx).rotation().visible());
     });
-    assert_eq!(
-        counters.hides.get(),
-        1,
-        "collapse must notify the hero once"
-    );
+    assert_eq!(counters.hides.get(), 1);
     for _ in 0..3 {
         frame(&mut cx, window);
     }
-    assert_eq!(counters.hides.get(), 1, "collapsed renders must stay quiet");
+    assert_eq!(counters.hides.get(), 1, "blank renders must stay quiet");
     move_cursor(&mut cx, Move::Up);
-    change(&mut cx, window, |shell, _, cx| {
-        let columns = shell.panes[0].as_ref().unwrap().columns.as_ref().unwrap();
-        assert!(columns.painters.get(Slot::Child).is_some());
+    change(&mut cx, window, |_, _, cx| {
         assert!(hero.read(cx).rotation().visible());
     });
 }

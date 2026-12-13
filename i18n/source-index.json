@@ -1,9 +1,9 @@
 {
-  "catalog_file_sha256": "cd391ded2f488c282566afddd8b12b4f600591090f4c79f616fcbb268c32c508",
-  "catalog_sha256": "d51c8e07970b65766e288c23fccce88bc1a9216bd1219c2d25444d027faade02",
+  "catalog_file_sha256": "21e4177efbf9cac8a8d44774bd9e0d788c73f64d28e0e7e38a37c42f49174e33",
+  "catalog_sha256": "a78188948105c9b6e715610b899d42a22a31f8c5a278f57a4014a09771e23717",
   "counts": {
     "direct_references": 0,
-    "keys": 2340,
+    "keys": 2339,
     "plurals": 114
   },
   "direct_references": {},
@@ -73223,28 +73223,6 @@
       "resolved_sha256": "5c04bf41dd1dd78d9e1864a63eec607bea2e9d9e9b4f1ce85901de18f5757d1b",
       "resolved_source_hash": "c2fc6e7bc3be",
       "source_hash": "c2fc6e7bc3be"
-    },
-    "keys.label.c5f15f85156b": {
-      "call_sites": [
-        {
-          "excerpt": "PointerBinding::new(\"column\", \"left\", \"dir\", \"open\", \"keys.label.c5f15f85156b\", \"left\", 0, 1),",
-          "line": 263,
-          "path": "src/keys_generated.rs",
-          "surface": "generated/tooling",
-          "usage": "key-declaration"
-        }
-      ],
-      "context": "keys.label.c5f15f85156b: src/keys_generated.rs:237",
-      "coverage": "occurrence-needs-owner-verification",
-      "english": "go into that directory on one tap, as its neighbours do",
-      "kind": "text",
-      "omarchy_reference": null,
-      "placeholders": [],
-      "plural_categories": [],
-      "resolved_english": "go into that directory on one tap, as its neighbours do",
-      "resolved_sha256": "2eae2d8ff8c1e619d239d8a152ebd7f95e31b871e61d1d2233c8aaec4bd36fe6",
-      "resolved_source_hash": "c5f15f85156b",
-      "source_hash": "c5f15f85156b"
     },
     "keys.label.c7ad88ff7f52": {
       "call_sites": [

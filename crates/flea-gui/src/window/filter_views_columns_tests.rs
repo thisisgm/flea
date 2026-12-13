@@ -2,7 +2,10 @@
 use super::{filter, footer};
 use crate::{
     backend::Backend,
-    columns::geometry::Slot,
+    columns::{
+        geometry::{Line, Slot, DIVIDER},
+        TrackRows, TrackState,
+    },
     state::Shell,
     visual::geometry::Probe,
     window::{columns_tests::host, startup::View},
@@ -88,7 +91,7 @@ fn ey10_ey12_columns_keep_their_columns_under_the_no_match_headline() {
                 .count();
             (
                 shell.geometry(window).panes[0],
-                columns.area.layout.active_x(),
+                columns.area.layout.track(Slot::Active).unwrap(),
                 parents,
             )
         })
@@ -101,10 +104,26 @@ fn ey10_ey12_columns_keep_their_columns_under_the_no_match_headline() {
     assert!(visual.debug_bounds("no-match-hero").is_some());
     assert_eq!(
         f32::from(slot.origin.x),
-        pane.x + active,
-        "four columns put the headline in the active span"
+        pane.x + active.x,
+        "four columns put the headline in the active track"
     );
-    assert_eq!(f32::from(slot.size.width), pane.width - active);
+    assert_eq!(f32::from(slot.size.width), active.width - DIVIDER);
+    visual.simulate_mouse_move(
+        gpui::point(slot.right(), slot.center().y),
+        None,
+        gpui::Modifiers::none(),
+    );
+    host::change(&mut visual, window, |shell, _, _| {
+        let area = &shell.panes[0]
+            .as_ref()
+            .unwrap()
+            .columns
+            .as_ref()
+            .unwrap()
+            .area;
+        assert!(area.host.edge.hovered);
+        assert_eq!(area.host.edge.at, Line::Preview);
+    });
 }
 
 /// The ids of every role the capture probe reads from the frame drawn last.
@@ -121,7 +140,7 @@ fn probed(shell: &Shell, window: &Window) -> Vec<String> {
 }
 
 #[test]
-fn ey12_capture_reads_no_track_the_no_match_headline_replaced() {
+fn ey12_capture_reads_a_blank_child_under_the_no_match_headline() {
     let mut cx = host::context();
     let (window, _requests) = host::open_at(&mut cx, "/srv/a/b/c", 2100., 4);
     host::change(&mut cx, window, |shell, window, cx| {
@@ -143,18 +162,15 @@ fn ey12_capture_reads_no_track_the_no_match_headline_replaced() {
     window
         .update(&mut cx, |shell, window, _| {
             let columns = shell.panes[0].as_ref().unwrap().columns.as_ref().unwrap();
-            assert!(
-                columns
-                    .painters
-                    .get(Slot::Child)
-                    .is_some_and(|paint| paint.borrow().drawn.is_some()),
-                "the replaced track still holds the frame it drew before the filter"
-            );
+            let child_paint = columns.painters.get(Slot::Child).unwrap().borrow();
+            let drawn = child_paint.drawn.as_ref().unwrap();
+            assert!(matches!(drawn.view().rows, TrackRows::Blank));
+            assert_eq!(drawn.view().state, TrackState::Rows);
             let after = probed(shell, window);
-            assert!(
-                after.iter().all(|id| !id.starts_with(&child)),
-                "HIG cols-filter-nomatch: nothing stands right of the active column: {after:?}"
-            );
+            assert!(after.iter().any(|id| id == &child));
+            assert!(after
+                .iter()
+                .all(|id| !id.starts_with(&format!("{child}-row-"))));
             let active = format!("columns-0-{}", Slot::Active.index());
             assert!(after.iter().any(|id| id.starts_with(&active)));
         })
@@ -277,67 +293,106 @@ fn ey12_columns_search_that_finds_nothing_keeps_the_columns() {
     );
 }
 
-/// The active track's right hairline and the Child track's rows, as the area last laid them out.
-fn third(shell: &Shell) -> (Option<f32>, bool) {
-    let columns = shell.panes[0].as_ref().unwrap().columns.as_ref().unwrap();
-    let tracks = columns.area.tracks();
-    let active = tracks.iter().find(|track| track.slot == Slot::Active);
-    let child = tracks.iter().find(|track| track.slot == Slot::Child);
-    (
-        active.and_then(|track| track.divider_x()),
-        child.is_some_and(|track| !matches!(track.rows, crate::columns::TrackRows::Blank)),
-    )
-}
-
 #[test]
-fn ey318_no_match_on_a_file_cursor_drops_the_third_column_once_its_hold_ends() {
-    let mut cx = host::context();
-    let (window, _requests) = host::open(&mut cx, "/srv/a/b/c");
-    host::change(&mut cx, window, |shell, window, cx| {
-        host::settle(shell, window, cx);
-        let host = shell.panes[0].as_mut().unwrap();
-        host.pane.held = std::rc::Rc::new(crate::list::pane::Held {
-            listing: 3,
-            total: 2,
-            start: 0,
-            rows: vec![host::row("d01", true), host::row("notes.txt", false)],
+fn columns_keep_the_same_widths_through_folder_file_no_match_and_empty() {
+    use crate::{
+        backend::Event,
+        list::pane::{Held, Move},
+    };
+    use flea::protocol::Reply;
+    use std::rc::Rc;
+
+    for preview in [false, true] {
+        let mut cx = host::context();
+        let (window, _requests) = host::open(&mut cx, "/srv/a/b/c");
+        host::change(&mut cx, window, |shell, window, cx| {
+            shell.launch.settings.data =
+                flea::jsondoc::parse(&format!(r#"{{"preview":{{"column":{preview}}}}}"#)).unwrap();
+            let pane = shell.panes[0].as_mut().unwrap();
+            pane.pane.held = Rc::new(Held {
+                listing: 3,
+                total: 2,
+                start: 0,
+                rows: vec![host::row("d01", true), host::row("notes.txt", false)],
+            });
+            pane.changed(&shell.locale);
+            shell.sync_columns(window, cx);
+            host::settle(shell, window, cx);
         });
-        host.changed(&shell.locale);
-        host.pane.cursor = 1;
-        shell.sync_columns(window, cx);
-    });
-    host::frame(&mut cx, window);
-    let rest = window.update(&mut cx, |shell, _, _| third(shell)).unwrap();
-    assert!(
-        rest.0.is_some(),
-        "a file cursor stands a third column at rest"
-    );
-    // Entering Columns on a file holds its preview until it lands, and the filter answer arrives under that hold.
-    host::change(&mut cx, window, |shell, _, cx| {
-        let port = &mut shell.panes[0].as_mut().unwrap().preview_port;
-        crate::columns::preview_host::ThirdSwap::hold(port, "/srv/a/b/c\n1");
-        filter(shell, "zzz", 2, 3, "", cx)
-    });
-    host::frame(&mut cx, window);
-    let held = window.update(&mut cx, |shell, _, _| third(shell)).unwrap();
-    assert!(
-        held.0.is_some(),
-        "the live hold keeps the third column through the answer"
-    );
-    // The file's preview hold ends by its cap or its landing, which no Columns event follows.
-    host::change(&mut cx, window, |shell, _, _| {
-        let port = &mut shell.panes[0].as_mut().unwrap().preview_port;
-        crate::columns::preview_host::ThirdSwap::cancel(port);
-    });
-    host::frame(&mut cx, window);
-    window
-        .update(&mut cx, |shell, _, cx| {
+        let frame = |cx: &mut _, check: fn(&TrackRows) -> bool| {
+            host::frame(cx, window);
+            window
+                .update(cx, |shell, _, _| {
+                    let columns = shell.panes[0].as_ref().unwrap().columns.as_ref().unwrap();
+                    let tracks = columns.area.tracks();
+                    let child = tracks.last().unwrap();
+                    assert!(check(&child.rows));
+                    assert!(
+                        tracks
+                            .iter()
+                            .find(|track| track.slot == Slot::Active)
+                            .unwrap()
+                            .divider
+                    );
+                    tracks
+                        .iter()
+                        .map(|track| {
+                            let paint = columns.painters.get(track.slot).unwrap().borrow();
+                            let drawn = paint.drawn.as_ref().unwrap();
+                            assert_eq!(drawn.view(), track);
+                            (drawn.bounds.origin.x, drawn.bounds.size.width)
+                        })
+                        .collect::<Vec<_>>()
+                })
+                .unwrap()
+        };
+        let folder = frame(&mut cx, |rows| matches!(rows, TrackRows::Peek(_)));
+        host::change(&mut cx, window, |shell, window, cx| {
+            assert!(shell.panes[0]
+                .as_mut()
+                .unwrap()
+                .pane
+                .move_cursor(Move::Down));
+            shell.sync_columns(window, cx);
+        });
+        let file = if preview {
+            frame(&mut cx, |rows| matches!(rows, TrackRows::Preview))
+        } else {
+            frame(&mut cx, |rows| matches!(rows, TrackRows::Blank))
+        };
+        host::change(&mut cx, window, |shell, _, cx| {
+            let port = &mut shell.panes[0].as_mut().unwrap().preview_port;
+            crate::columns::preview_host::ThirdSwap::hold(port, "/srv/a/b/c\n1");
+            filter(shell, "zzz", 2, 3, "", cx);
+        });
+        let no_match = frame(&mut cx, |rows| matches!(rows, TrackRows::Blank));
+        host::change(&mut cx, window, |shell, window, cx| {
             assert_eq!(footer(shell, cx).0, "0 of 2 shown");
-            assert_eq!(
-                third(shell),
-                (None, false),
-                "HIG cols-filter-nomatch: no third column and no hairline right of the active one"
+            shell.filter_update(
+                0,
+                |filter, pane| {
+                    filter.close(pane);
+                    None
+                },
+                cx,
             );
-        })
-        .unwrap();
+            for reply in [
+                Reply::Listed {
+                    path: "/srv/a/b/c".into(),
+                    total: 0,
+                },
+                Reply::Rows {
+                    start: 0,
+                    listing: 4,
+                    rows: Vec::new(),
+                },
+            ] {
+                shell.receive(0, Event::Reply(reply), window, cx);
+            }
+        });
+        let empty = frame(&mut cx, |rows| matches!(rows, TrackRows::Blank));
+        assert_eq!(folder, file);
+        assert_eq!(file, no_match);
+        assert_eq!(no_match, empty);
+    }
 }

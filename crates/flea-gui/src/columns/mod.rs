@@ -39,6 +39,7 @@ pub struct PaneView<'a> {
     pub base: &'a str,
     /// The cursor's row while the filter shows it, else None.
     pub cursor_row: Option<&'a RowFacts>,
+    pub window_miss: bool,
     pub cursor: usize,
     /// The held window's listing generation, so rows landing under an unmoved cursor still follow it.
     pub listing: usize,
@@ -69,6 +70,7 @@ struct Seen {
     order: (bool, bool),
     child: String,
     cursor: (usize, usize),
+    window_miss: bool,
     shown_child: String,
 }
 
@@ -85,9 +87,7 @@ pub struct Area {
     pub carry: Option<Plan>,
     /// keep.drawn: every column directory drawn at the last refresh, which each watching peek names.
     pub drawn: Vec<String>,
-    /// Peek lines for the backend, drained by the shell's transport.
     pub outbox: Vec<String>,
-    /// Every previewWidth share the edge stored, in order, drained by the shell into View settings.
     pub stored: Vec<u32>,
     /// preview.tracks as weights, empty for equal columns left of the third.
     pub weights: Vec<f32>,
@@ -224,6 +224,7 @@ impl Area {
         let child = pane.child();
         let moment = Moment {
             carried_gap: self.carry.is_some() && pane.in_flight && pane.cursor_row.is_none(),
+            window_miss: pane.window_miss,
             filter_hid_cursor: pane.filter_hid_cursor,
             settled,
             answered_child: self.answered(&pane.lens, &child),
@@ -249,11 +250,7 @@ impl Area {
         }
         let child = pane.child();
         // A settled entrance lasts its own landing: the hero entrance runs again once the child leaves.
-        if self
-            .hero_settled
-            .as_deref()
-            .is_some_and(|path| path != child)
-        {
+        if !pane.window_miss && self.hero_settled.as_deref() != Some(child.as_str()) {
             self.hero_settled = None;
         }
         let seen = Seen {
@@ -262,6 +259,7 @@ impl Area {
             order: (pane.lens.hidden, pane.lens.hidden_last),
             child: child.clone(),
             cursor: (pane.cursor, pane.listing),
+            window_miss: pane.window_miss,
             shown_child: self.seen.shown_child.clone(),
         };
         let first = self.seen == Seen::default() && self.tracks.views().is_empty();
@@ -280,20 +278,15 @@ impl Area {
             ports.preview.ask_cursor_thumb();
             self.refresh(pane, ports);
             self.move_third(pane, ports, false, now);
-        } else if !first && seen.cursor != self.seen.cursor {
+        } else if !first
+            && (seen.cursor != self.seen.cursor || self.seen.window_miss && !pane.window_miss)
+        {
             ports.preview.ask_cursor_thumb();
             self.move_third(pane, ports, false, now);
             ports.preview.follow_selection();
         }
         if pane.cursor_row.is_some() != self.host.shown.has_row {
             self.move_third(pane, ports, false, now);
-        }
-        // The edge hidden under a held button ends the drag like a release; a column hairline stays.
-        if !self.host.third_shown(self.settings) && self.host.edge.at == geometry::Line::Preview {
-            self.host.edge.hovered = false;
-            if self.host.edge.dragging {
-                self.edge_release();
-            }
         }
         self.seen = Seen {
             shown_child: self.host.shown.child.clone(),
@@ -395,6 +388,11 @@ impl Area {
         let shown = tracks::Shown {
             host: &self.host,
             settings: self.settings,
+            window_miss: pane.window_miss,
+            blank: match pane.cursor_row {
+                Some(row) => !row.dir && !self.settings.column,
+                None => !(pane.window_miss || pane.filter_hid_cursor || pane.in_flight),
+            },
         };
         self.tracks
             .rebuild(&self.layout, pane.lens, &self.peeks, &self.landing, shown);

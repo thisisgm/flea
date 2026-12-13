@@ -7,6 +7,20 @@ use gpui::{ImageAssetLoader, Window};
 mod retention_tests;
 
 impl SelectionPreview {
+    pub(super) fn pause(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.coverage == super::owner::Coverage::Covered {
+            return;
+        }
+        self.coverage = super::owner::Coverage::Covered;
+        self.timer = None;
+        self.cancel_pending(window, cx);
+        self.port.cancel();
+        self.stop_media(window, cx);
+        if let Some(frame) = &mut self.drawn {
+            frame.quality.clear(cx);
+        }
+    }
+
     pub(super) fn stop_media(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(frame) = self.drawn.as_mut() else {
             return;

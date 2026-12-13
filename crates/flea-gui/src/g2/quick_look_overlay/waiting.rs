@@ -41,8 +41,7 @@ impl QuickLook {
         };
         match &subject.body {
             Body::Text { lines, count } => lines.is_empty() && count.is_empty(),
-            // A sizeless meta reply mounts CannotShow, so an unsized picture still waits on meta or its header.
-            Body::Image { w, .. } | Body::Link { w, .. } | Body::Raw { w, .. } => *w <= 0.,
+            Body::Image { .. } | Body::Link { .. } | Body::Raw { .. } => !self.content_ready(cx),
             Body::Doc(doc) => !doc.ready(cx),
             Body::Refused { sentence, .. } => sentence.is_empty(),
             Body::CannotShow { .. } | Body::Diff { .. } => false,

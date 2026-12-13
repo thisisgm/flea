@@ -343,6 +343,26 @@ impl Doc {
         {
             return Shape::unknown(State::Unsupported);
         }
+        if matches!(state, State::Text | State::Code)
+            && matches!(&self.view, View::Code(view) if view.read(cx).size == 0
+                || state == State::Text && view.read(cx).blank())
+        {
+            return Shape {
+                kind: state,
+                ..Shape::empty_text()
+            };
+        }
+        if let View::Archive(view) = &self.view {
+            if let Some((w, h)) = view.read(cx).quick_look_size() {
+                return Shape {
+                    kind: State::Archive,
+                    known: true,
+                    w,
+                    h,
+                    orient: 1,
+                };
+            }
+        }
         let pdf = match &self.view {
             View::Pdf(v) => Some(v.clone()),
             View::Office(v) if !v.read(cx).office.wants_sheets() => Some(v.read(cx).pdf.clone()),
