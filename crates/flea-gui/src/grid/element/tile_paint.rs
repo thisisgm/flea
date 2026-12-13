@@ -29,7 +29,7 @@ impl GridElement {
             )
         };
         let Some(layout) = state.layout.as_ref() else {
-            panic!("prepaint laid the grid out");
+            return;
         };
         let cut = drawn.clip.as_ref().is_some_and(|clip| clip.cut);
         let dim = if cut { CUT } else { 1. };
@@ -101,7 +101,7 @@ impl GridElement {
         window.with_content_mask(Some(ContentMask { bounds: caption }), |window| {
             for at in 0..tile.lines.len().min(drawn.lines) {
                 let Some(shaped) = caption_line(state, drawn, at) else {
-                    panic!("prepared caption line");
+                    continue;
                 };
                 let (run, centred) = (&shaped.run, shaped.centred);
                 let top = caption.origin.y + px(at as f32 * line);

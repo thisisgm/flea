@@ -2258,6 +2258,7 @@
   "window.backend_read": "バックエンドの応答を読み取れませんでした: %1",
   "window.backend_reader": "バックエンドの読み取り処理を開始できませんでした: %1",
   "window.backend_report": "%1",
+  "window.backend_restart_limit": "バックエンドが再起動を繰り返しました。%1 秒待ってからもう一度お試しください。",
   "window.backend_start": "バックエンドを開始できませんでした: %1",
   "window.backend_stopped": "バックエンドがリクエストの受け付けを停止しました",
   "window.backend_timeout": "バックエンドが 30 秒以内に終了しませんでした",

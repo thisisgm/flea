@@ -2393,6 +2393,7 @@
   "window.backend_read": "Kunne ikke lese svaret fra bakgrunnsprosessen: %1",
   "window.backend_reader": "Kunne ikke starte leseren for bakgrunnsprosessen: %1",
   "window.backend_report": "%1",
+  "window.backend_restart_limit": "Bakgrunnsprosessen har startet på nytt for mange ganger. Vent %1 sekunder og prøv igjen.",
   "window.backend_start": "Kunne ikke starte bakgrunnsprosessen: %1",
   "window.backend_stopped": "Bakgrunnsprosessen sluttet å ta imot forespørsler",
   "window.backend_timeout": "Bakgrunnsprosessen avsluttet ikke innen 30 sekunder",

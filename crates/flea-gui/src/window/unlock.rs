@@ -195,7 +195,7 @@ impl Shell {
                 });
             }
             Effect::FocusPane => {
-                window.focus(&self.focus, cx);
+                window.focus(&self.overlay_return_focus(cx), cx);
                 self.keyboard.context = flea::keys::Context::Listing;
             }
             // The card's own children and name poll stay inside UnlockView.

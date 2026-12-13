@@ -1,9 +1,9 @@
 {
-  "catalog_file_sha256": "62f0fe8a04320b848b706de9b8af106c5bae13dd6ab34324cf16b7ba47c626cc",
-  "catalog_sha256": "61c7854663f547b8ec3a1e75f9d53eaa29ff527c78b225e500567cd9d1420c90",
+  "catalog_file_sha256": "564f68b440bb4dc0ea0c0291c91bf4e826aad9896401b4d683affa0b098f44ca",
+  "catalog_sha256": "9c9a20facc7603b6f941c1316e0a31f30d7afa84d0119f86bf2714831d535bfe",
   "counts": {
     "direct_references": 0,
-    "keys": 2335,
+    "keys": 2336,
     "plurals": 114
   },
   "direct_references": {},
@@ -110474,6 +110474,30 @@
       "resolved_sha256": "a5d93870657f73fd009bd3d7a3a0a6dcdfa08fea0fde2fec73b3969c3888b7d2",
       "resolved_source_hash": "509fbea9543c",
       "source_hash": "509fbea9543c"
+    },
+    "window.backend_restart_limit": {
+      "call_sites": [
+        {
+          "excerpt": "key: \"window.backend_restart_limit\",",
+          "line": 32,
+          "path": "crates/flea-gui/src/window/backend_recovery.rs",
+          "surface": "gui",
+          "usage": "key-declaration"
+        }
+      ],
+      "context": "window.backend_restart_limit: crates/flea-gui/src/window/backend_recovery.rs:32",
+      "coverage": "occurrence-needs-owner-verification",
+      "english": "The backend restarted too many times. Wait %1 seconds and retry.",
+      "kind": "text",
+      "omarchy_reference": null,
+      "placeholders": [
+        "%1"
+      ],
+      "plural_categories": [],
+      "resolved_english": "The backend restarted too many times. Wait %1 seconds and retry.",
+      "resolved_sha256": "a8b9f0a16f81c1067b59da1ca662dc2195e39c558429fdf111bf61ddf76012b9",
+      "resolved_source_hash": "dc0f954395ab",
+      "source_hash": "dc0f954395ab"
     },
     "window.backend_start": {
       "call_sites": [

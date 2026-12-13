@@ -120,7 +120,7 @@ impl Service {
                         catalog: Arc::new(catalog),
                     };
                     {
-                        let mut state = worker_state.lock().expect("catalog subscribers");
+                        let mut state = worker_state.lock().unwrap_or_else(PoisonError::into_inner);
                         state.current = Some(snapshot.clone());
                         state.subscribers.retain(|subscriber| {
                             if subscriber.sender.receiver_count() <= 1 {
@@ -208,7 +208,7 @@ impl Service {
 
     pub fn subscribe(&self) -> Receiver<Snapshot> {
         let (sender, receiver) = async_channel::bounded(1);
-        let mut state = self.state.lock().expect("catalog subscribers");
+        let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some(snapshot) = &state.current {
             let _ = sender.try_send(snapshot.clone());
         }
@@ -225,7 +225,7 @@ impl Service {
     pub fn current(&self) -> Option<Snapshot> {
         self.state
             .lock()
-            .expect("catalog subscribers")
+            .unwrap_or_else(PoisonError::into_inner)
             .current
             .clone()
     }

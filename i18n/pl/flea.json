@@ -2601,6 +2601,7 @@
   "window.backend_read": "Nie udało się odczytać odpowiedzi procesu zaplecza: %1",
   "window.backend_reader": "Nie udało się uruchomić odczytu odpowiedzi procesu zaplecza: %1",
   "window.backend_report": "%1",
+  "window.backend_restart_limit": "Proces zaplecza uruchamiał się ponownie zbyt wiele razy. Odczekaj %1 sekund i spróbuj ponownie.",
   "window.backend_start": "Nie udało się uruchomić procesu zaplecza: %1",
   "window.backend_stopped": "Proces zaplecza przestał przyjmować żądania",
   "window.backend_timeout": "Proces zaplecza nie zakończył zamykania w ciągu 30 sekund",

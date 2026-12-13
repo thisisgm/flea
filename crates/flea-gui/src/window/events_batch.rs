@@ -1,4 +1,5 @@
 use super::*;
+use crate::window::lifecycle::Phase;
 use async_channel::Receiver;
 
 const MAX_BATCH: usize = 64;
@@ -31,6 +32,25 @@ fn deliver(
 }
 
 impl Shell {
+    pub(super) fn backend_drained(
+        &mut self,
+        side: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(host) = self.panes[side].as_mut() {
+            host.stopped = true;
+            host.backend = None;
+            self.surfaces[side].invalidate_state();
+        }
+        self.chrome.jumps[side] = 0;
+        self.retire_status_owner(side, window, cx);
+        self.lifecycle.drained(side);
+        if self.lifecycle.phase() == Phase::Closed {
+            window.remove_window();
+        }
+    }
+
     pub(crate) fn backend_reader(
         side: usize,
         replies: Receiver<BackendEvent>,

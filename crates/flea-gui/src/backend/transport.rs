@@ -6,7 +6,7 @@ use flea::{json::escape, jsondoc, protocol::parse_reply_envelope, protocol::Repl
 use std::io::{self, Write};
 
 pub(super) fn failed(output: &async_channel::Sender<Event>, error: Failure) {
-    let _sent = output.try_send(Event::Failed(error));
+    let _sent = output.send_blocking(Event::Failed(error));
     #[cfg(test)]
     if let Err(error) = _sent {
         panic!(

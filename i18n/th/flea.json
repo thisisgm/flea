@@ -2338,6 +2338,7 @@
   "window.backend_read": "อ่านคำตอบจากส่วนเบื้องหลังไม่ได้: %1",
   "window.backend_reader": "เริ่มตัวอ่านคำตอบจากส่วนเบื้องหลังไม่ได้: %1",
   "window.backend_report": "%1",
+  "window.backend_restart_limit": "ส่วนเบื้องหลังเริ่มใหม่หลายครั้งเกินไป โปรดรอ %1 วินาทีแล้วลองอีกครั้ง",
   "window.backend_start": "เริ่มส่วนเบื้องหลังไม่ได้: %1",
   "window.backend_stopped": "ส่วนเบื้องหลังหยุดรับคำขอแล้ว",
   "window.backend_timeout": "ส่วนเบื้องหลังปิดไม่เสร็จภายใน 30 วินาที",

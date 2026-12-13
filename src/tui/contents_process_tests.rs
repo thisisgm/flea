@@ -136,7 +136,7 @@ pub(super) fn until(m: &mut Model, wire: &mut Wire, kind: &str) -> Json {
         let value = match event {
             Ok(value) => value,
             Err(error) => {
-                last = error;
+                last = format!("{error:?}");
                 continue;
             }
         };

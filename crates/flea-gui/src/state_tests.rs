@@ -361,7 +361,7 @@ fn platform_quit_stops_window_tasks_and_releases_backend_ownership(cx: &mut Test
     entity.update(cx, |shell, cx| {
         shell._ipc_reader = Some(cx.spawn(async |_, _| std::future::pending::<()>().await));
         shell._locale_reader = Some(cx.spawn(async |_, _| std::future::pending::<()>().await));
-        shell.deadlines[0] = Some(cx.spawn(async |_, _| std::future::pending::<()>().await));
+        shell.deadlines[0] = Some((0, cx.spawn(async |_, _| std::future::pending::<()>().await)));
         shell.panes[0].as_mut().unwrap().reader =
             Some(cx.spawn(async |_, _| std::future::pending::<()>().await));
         shell.stop_for_app_quit();

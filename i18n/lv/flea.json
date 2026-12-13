@@ -2497,6 +2497,7 @@
   "window.backend_read": "Aizmugursistēmas atbildi nevarēja nolasīt: %1",
   "window.backend_reader": "Aizmugursistēmas atbilžu lasītāju nevarēja palaist: %1",
   "window.backend_report": "%1",
+  "window.backend_restart_limit": "Aizmugursistēma ir restartēta pārāk daudz reižu. Uzgaidiet %1 sekundes un mēģiniet vēlreiz.",
   "window.backend_start": "Aizmugursistēmu nevarēja palaist: %1",
   "window.backend_stopped": "Aizmugursistēma pārstāja pieņemt pieprasījumus",
   "window.backend_timeout": "Aizmugursistēma nepabeidza aizvēršanos 30 sekunžu laikā",

@@ -2497,6 +2497,7 @@
   "window.backend_read": "Impossibile leggere la risposta del backend: %1",
   "window.backend_reader": "Impossibile avviare il lettore del backend: %1",
   "window.backend_report": "%1",
+  "window.backend_restart_limit": "Il backend è stato riavviato troppe volte. Attendi %1 secondi e riprova.",
   "window.backend_start": "Impossibile avviare il backend: %1",
   "window.backend_stopped": "Il backend non accetta più richieste",
   "window.backend_timeout": "Il backend non ha terminato la chiusura entro 30 secondi",
