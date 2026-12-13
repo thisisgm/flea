@@ -291,7 +291,7 @@ impl Input {
     }
 
     fn folder(&self) -> &Path {
-        self.path.parent().expect("input has a parent")
+        self.path.parent().unwrap_or_else(|| Path::new("/"))
     }
 
     fn cached(self, ask: &Ask) -> Option<String> {

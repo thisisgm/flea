@@ -109,17 +109,17 @@ impl ProgramCache {
         if state.retry_at.is_some_and(|at| now < at) {
             return Lookup::Ready(job, None);
         }
-        let mut pending = Pending::default();
-        pending.insert(job);
-        state.pending = Some(pending);
+        state.pending.insert(Pending::default()).insert(job);
         Lookup::Probe(Probe(Some(self)))
     }
 
     fn publish(&self, path: Option<PathBuf>, now: Instant) -> (Option<&Path>, Pending) {
         let mut state = self.state();
+        let Some(mut pending) = state.pending.take() else {
+            return (None, Pending::default());
+        };
         let found = path.map(|path| self.found.get_or_init(|| path).as_path());
         state.retry_at = found.is_none().then(|| now + RETRY_AFTER);
-        let mut pending = state.pending.take().expect("probe reservation");
         if let Some(checks) = &mut state.checks {
             pending.0.append(&mut checks.0);
         }
@@ -173,10 +173,9 @@ impl<'a> Probe<'a> {
         now: impl FnOnce() -> Instant,
         discover: impl FnOnce() -> Option<PathBuf>,
     ) -> (Option<&'a Path>, Pending) {
-        let path = discover();
-        let completed = self.0.unwrap().publish(path, now());
+        let completed = self.0.map(|cache| cache.publish(discover(), now()));
         self.0 = None;
-        completed
+        completed.unwrap_or_default()
     }
 }
 
