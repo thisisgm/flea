@@ -287,7 +287,7 @@ pub(super) const PREVIEW: &[&str] = &[
     "Display",
     "Menus",
     "About",
-    "Preview pane",
+    "Preview Pane",
     "Show the preview column",
     "Show the preview pane in List view",
     "Load",

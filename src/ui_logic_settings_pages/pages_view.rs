@@ -287,6 +287,7 @@ pub fn preview_rows(state: &State<'_>) -> Vec<Row> {
     let list = is_true(data, &p("list"));
     let thumbs_on = word(data, &p("thumbnails"), "media") != "off";
     let load = Row {
+        // Load applies only when at least one preview pane is enabled.
         available: column || list,
         ..choice(
             "preview.loadOn",

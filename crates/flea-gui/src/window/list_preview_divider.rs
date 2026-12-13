@@ -1,13 +1,13 @@
 //! The List splitter's hit zone sits over preview padding, outside the file-drag source.
 use super::{
     composition::Geometry,
-    list_preview::{saved_percent, Drag},
+    list_preview::{saved_percent, stored_width, Drag, DIVIDER_WIDTH},
 };
 use crate::{list::Palette, state::Shell};
 use flea::jsondoc::Json;
 use gpui::{
     canvas, div, prelude::*, px, AnyElement, Context, DispatchPhase, Div, MouseButton,
-    MouseDownEvent, MouseMoveEvent, MouseUpEvent, Window,
+    MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point, Window,
 };
 
 impl Shell {
@@ -59,10 +59,12 @@ impl Shell {
                 .cursor(gpui::CursorStyle::ResizeLeftRight)
                 .hover_listener_mode(gpui::HoverListenerMode::InputModalityIndependent)
                 .on_hover(cx.listener(|shell, hovered: &bool, _, cx| {
-                    shell.list_preview.hovered = *hovered;
-                    cx.notify();
+                    if shell.list_preview.hovered != *hovered {
+                        shell.list_preview.hovered = *hovered;
+                        cx.notify();
+                    }
                 }))
-                .child(div().w(px(1.)).h_full().bg(if lit {
+                .child(div().w(px(DIVIDER_WIDTH)).h_full().bg(if lit {
                     palette.accent_frame
                 } else {
                     palette.muted_frame
@@ -100,11 +102,7 @@ impl Shell {
                                             shell.read(cx).list_preview.drag.is_some()
                                         }) {
                                             shell.update(cx, |shell, cx| {
-                                                shell.list_preview_end(
-                                                    event.position.x.into(),
-                                                    window,
-                                                    cx,
-                                                )
+                                                shell.list_preview_end(event.position, window, cx)
                                             });
                                             cx.stop_propagation();
                                         }
@@ -119,14 +117,19 @@ impl Shell {
                 .on_mouse_down(
                     MouseButton::Left,
                     cx.listener(|shell, event: &MouseDownEvent, window, cx| {
+                        if shell.pointer_input_blocked(event.position, cx) {
+                            return;
+                        }
                         window.prevent_default();
                         cx.stop_propagation();
                         let Some(rect) = shell.geometry(window).list_preview else {
                             return;
                         };
                         if event.click_count >= 2 {
-                            shell.list_preview.drag = None;
-                            shell.set_list_preview_width(0, window, cx);
+                            shell.list_preview_cancel(cx);
+                            if stored_width(&shell.launch.settings.data) != 0. {
+                                shell.set_list_preview_width(0, window, cx);
+                            }
                         } else {
                             shell.list_preview.drag =
                                 Some(Drag::begin(event.position.x.into(), rect.width));
@@ -143,11 +146,11 @@ impl Shell {
         }
     }
 
-    fn list_preview_end(&mut self, x: f32, window: &mut Window, cx: &mut Context<Self>) {
+    fn list_preview_end(&mut self, at: Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
         if self.list_preview.drag.is_none() {
             return;
         }
-        self.list_preview_move(x, cx);
+        self.list_preview_move(at.x.into(), cx);
         let geometry = self.geometry(window);
         let moved = self
             .list_preview
@@ -158,11 +161,20 @@ impl Shell {
             let room = geometry.status.width - geometry.panes[0].x;
             self.set_list_preview_width(saved_percent(rect.width, room), window, cx);
         }
+        let settled = self.geometry(window);
+        self.list_preview.hovered = settled
+            .list_preview_edge_x
+            .zip(settled.list_preview)
+            .is_some_and(|(edge, rect)| {
+                (edge..edge + crate::dual::ZONE).contains(&at.x.into())
+                    && (rect.y..rect.y + rect.height).contains(&at.y.into())
+            });
     }
 
     pub(crate) fn list_preview_cancel(&mut self, cx: &mut Context<Self>) {
-        self.list_preview.hovered = false;
-        if self.list_preview.drag.take().is_some() {
+        let dragged = self.list_preview.drag.take().is_some();
+        let hovered = std::mem::take(&mut self.list_preview.hovered);
+        if dragged || hovered {
             cx.notify();
         }
     }

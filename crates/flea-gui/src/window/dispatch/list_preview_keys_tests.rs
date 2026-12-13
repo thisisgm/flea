@@ -76,7 +76,9 @@ fn list_preview_document_keys_load_page_select_and_open_quick_look(cx: &mut Test
         .and_then(|item| item.text())
         .unwrap();
     assert!(text.starts_with("line 0\n") && text.contains("line 199"));
-    cx.simulate_keystrokes("escape escape space");
+    cx.simulate_keystrokes("escape escape");
+    assert!(cx.update(|window, cx| shell.read(cx).focus.is_focused(window)));
+    cx.simulate_keystrokes("space");
     draw(cx);
     assert!(shell.read_with(cx, |shell, _| shell.quick_look.is_some()));
 }

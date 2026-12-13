@@ -55,15 +55,17 @@ impl ChromeView {
             .map(|(_, mode)| self.inputs.view == *mode)
             .or_else(|| (index == PREVIEW).then_some(self.inputs.preview).flatten());
         let label = action_label(&self.path.read(cx).catalog, ACTIONS[index]);
+        let tip = (index == PREVIEW && live).then(|| label.clone());
         crate::accessibility::button(
-            div().id(("chrome-button", index)),
-            label.clone(),
+            div()
+                .id(("chrome-button", index))
+                .when_some(tip, |button, tip| {
+                    button.tooltip(move |_, cx| cx.new(|_| PreviewTip(tip.clone())).into())
+                }),
+            label,
             selected,
             live,
         )
-        .when(index == PREVIEW && live, |button| {
-            button.tooltip(move |_, cx| cx.new(|_| PreviewTip(label.clone())).into())
-        })
         .w(px(sizes.slot))
         .h(px(sizes.band))
         .flex_none()

@@ -8,6 +8,7 @@ use crate::{
     state::Shell,
     window::{
         composition::Geometry,
+        list_preview::{DEFAULT_SHARE, DIVIDER_WIDTH, LIST_MIN_WIDTH, MIN_ROOM, PREVIEW_MIN_WIDTH},
         selection_preview::Kind,
         startup::View,
         u07_tests::{press, read},
@@ -61,6 +62,10 @@ fn saved_width(shell: &Entity<Shell>, cx: &VisualTestContext) -> f64 {
     setting(shell, cx, "listWidth").as_f64().unwrap_or(0.)
 }
 
+fn revision(shell: &Entity<Shell>, cx: &VisualTestContext) -> u64 {
+    shell.read_with(cx, |shell, _| shell.settings.revision)
+}
+
 fn toolbar(shell: &Entity<Shell>, cx: &mut VisualTestContext) {
     let at = read(shell, cx, "chromeButtonCentre", &["eye"]);
     press(cx, &at, 1);
@@ -88,6 +93,11 @@ fn list_preview_opt_in_through_key_and_toolbar_tracks_the_active_view(cx: &mut T
     assert!(cx.debug_bounds("list-preview-folder").is_some());
     toolbar(&shell, cx);
     assert_eq!(enabled(&shell, cx), (false, false));
+    toolbar(&shell, cx);
+    assert_eq!(enabled(&shell, cx), (true, false));
+    cx.simulate_keystrokes("alt-p");
+    draw(cx);
+    assert_eq!(enabled(&shell, cx), (false, false));
 
     shell.update(cx, |shell, cx| {
         shell.view = View::Columns;
@@ -98,6 +108,11 @@ fn list_preview_opt_in_through_key_and_toolbar_tracks_the_active_view(cx: &mut T
     draw(cx);
     assert_eq!(enabled(&shell, cx), (false, true));
     toolbar(&shell, cx);
+    assert_eq!(enabled(&shell, cx), (false, false));
+    toolbar(&shell, cx);
+    assert_eq!(enabled(&shell, cx), (false, true));
+    cx.simulate_keystrokes("alt-p");
+    draw(cx);
     assert_eq!(enabled(&shell, cx), (false, false));
 
     for view in [View::Dual, View::Grid] {
@@ -135,15 +150,22 @@ fn list_preview_collapses_at_the_room_threshold_and_never_appears_on_covers(
         }
     });
 
-    cx.simulate_resize(size(px(500.), px(650.)));
-    draw(cx);
-    assert!(geometry(&shell, cx).list_preview.is_none());
+    let rail = wide.panes[0].x;
+    let resize = |room: f32, cx: &mut VisualTestContext| {
+        cx.simulate_resize(size(px(rail + room), px(700.)));
+        draw(cx);
+        let geometry = geometry(&shell, cx);
+        assert_eq!(geometry.status.width - geometry.panes[0].x, room);
+        geometry.list_preview
+    };
+    let threshold = resize(MIN_ROOM, cx);
+    assert_eq!(threshold.unwrap().width, PREVIEW_MIN_WIDTH);
+    assert!(resize(MIN_ROOM - DIVIDER_WIDTH, cx).is_none());
     assert!(cx.debug_bounds("list-preview-divider").is_none());
     assert!(enabled(&shell, cx).0);
     assert!(!read(&shell, cx, "chromeButtonCentre", &["eye"]).is_empty());
-    cx.simulate_resize(size(px(1100.), px(700.)));
-    draw(cx);
-    assert_eq!(geometry(&shell, cx).list_preview, wide.list_preview);
+    assert_eq!(resize(MIN_ROOM, cx), threshold);
+    assert_eq!(resize(wide.status.width - rail, cx), wide.list_preview);
 
     shell.update(cx, |shell, cx| {
         shell.slots.covers[0] = Some(cx.new(|_| Cover).into());
@@ -163,29 +185,46 @@ fn list_preview_divider_clamps_live_saves_once_and_resets(cx: &mut TestAppContex
     let before = geometry(&shell, cx);
     let rect = before.list_preview.unwrap();
     let room = before.status.width - before.panes[0].x;
-    assert_eq!(rect.width, (room * 0.33).clamp(220., room - 281.).floor());
+    let max = room - LIST_MIN_WIDTH - DIVIDER_WIDTH;
+    assert_eq!(
+        rect.width,
+        (room * DEFAULT_SHARE).clamp(PREVIEW_MIN_WIDTH, max).floor()
+    );
     let y = px(rect.y + 50.);
     let at = point(px(before.list_preview_edge_x.unwrap() + 2.), y);
     let right = point(px(before.status.width - 2.), y);
     let left = point(px(before.panes[0].x), y);
 
+    let revision = revision(&shell, cx);
     cx.simulate_mouse_move(at, None, Modifiers::none());
     cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::none());
     assert!(shell.read_with(cx, |shell, _| shell.list_preview.drag.is_some()));
     cx.simulate_mouse_move(right, Some(MouseButton::Left), Modifiers::none());
     draw(cx);
-    assert_eq!(geometry(&shell, cx).list_preview.unwrap().width, 220.);
+    assert_eq!(
+        geometry(&shell, cx).list_preview.unwrap().width,
+        PREVIEW_MIN_WIDTH
+    );
     cx.simulate_mouse_move(left, Some(MouseButton::Left), Modifiers::none());
     draw(cx);
     assert_eq!(
         geometry(&shell, cx).list_preview.unwrap().width,
-        (room - 281.).floor()
+        max.floor()
     );
     assert_eq!(saved_width(&shell, cx), 0.);
-    let revision = shell.read_with(cx, |shell, _| shell.settings.revision);
+    assert_eq!(
+        shell.read_with(cx, |shell, _| shell.settings.revision),
+        revision
+    );
+    // A captured pointer can leave its last hover set until mouse-up reconciles the final position.
+    shell.update(cx, |shell, _| shell.list_preview.hovered = true);
     cx.simulate_mouse_up(left, MouseButton::Left, Modifiers::none());
     draw(cx);
-    assert!(saved_width(&shell, cx) > 0.);
+    assert_eq!(
+        saved_width(&shell, cx),
+        (100. * max.floor() / room).ceil() as f64
+    );
+    assert!(!shell.read_with(cx, |shell, _| shell.list_preview.hovered));
     assert_eq!(
         shell.read_with(cx, |shell, _| shell.settings.revision),
         revision + 1
@@ -328,3 +367,9 @@ fn list_preview_keeps_the_drawn_frame_across_rapid_steps_misses_and_refresh(
 
 #[path = "list_preview_keys_tests.rs"]
 mod keys;
+
+#[path = "list_preview_divider_tests.rs"]
+mod divider;
+
+#[path = "list_preview_lifecycle_tests.rs"]
+mod lifecycle;

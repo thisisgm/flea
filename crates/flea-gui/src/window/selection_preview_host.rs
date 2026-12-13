@@ -1,7 +1,46 @@
 //! Production Shell mount, backend fanout and view visibility.
-use super::{owner::RefinementMode, *};
+use super::*;
 use crate::{backend::Event, state::Shell, window::startup::View};
 use gpui::{AppContext, Window};
+
+#[cfg(test)]
+thread_local! {
+    pub(crate) static PATH_COPIES: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+    pub(crate) static PRODUCER_PARSES: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
+pub(super) fn subject_directory(path: &str) -> String {
+    #[cfg(test)]
+    PATH_COPIES.set(PATH_COPIES.get() + 1);
+    path.to_owned()
+}
+
+fn return_list_focus(
+    view: &SelectionPreview,
+    focus: &gpui::FocusHandle,
+    keyboard: &mut flea::keys::Context,
+    window: &mut Window,
+    cx: &mut Context<SelectionPreview>,
+) {
+    if view.mode == View::List && view.focus.contains_focused(window, cx) {
+        window.focus(focus, cx);
+        *keyboard = flea::keys::Context::Listing;
+    }
+}
+
+fn show_list_empty(
+    view: &mut SelectionPreview,
+    focus: &gpui::FocusHandle,
+    keyboard: &mut flea::keys::Context,
+    window: &mut Window,
+    cx: &mut Context<SelectionPreview>,
+) {
+    return_list_focus(view, focus, keyboard, window, cx);
+    if view.refinement_mode != RefinementMode::Empty {
+        view.clear_content(window, cx);
+        view.refinement_mode = RefinementMode::Empty;
+    }
+}
 
 pub(crate) fn settings(data: &Json) -> crate::columns::preview_host::PreviewSettings {
     let preview = data.get("preview").unwrap_or(&Json::Null);
@@ -71,56 +110,42 @@ impl Shell {
                         cx,
                     )
                 });
-                entity.update(cx, |view, cx| view.observe_frames(window, cx));
                 host.preview_watch = Some(cx.observe(&entity, |_, _, cx| cx.notify()));
                 host.preview = Some(entity);
             }
             let Some(entity) = host.preview.clone() else {
                 continue;
             };
-            let mode = self.view;
-            let subject = visible.then(|| Subject::for_pane(host, mode)).flatten();
-            let (width, height) = if let Some(rect) = geometry.list_preview {
-                (rect.width, rect.height)
-            } else if visible {
-                column_size(host, &geometry, &self.slots, &self.launch.settings)
-            } else {
-                (0., 0.)
-            };
-            let folder_wait = self.view == View::Columns
-                && entity.read(cx).drawn.is_some()
-                && host.columns.as_ref().is_some_and(|columns| {
-                    columns.area.host.preview_visible(columns.area.settings)
-                });
             if let Some(columns) = host.columns.as_mut() {
                 columns.preview_hosted = visible;
             }
-            let busy = host.pane.busy();
-            let retains_rows = host.pane.swap.retains_rows();
-            let settling = host.input.cursor_settle.waiting(&host.pane);
-            let list_miss = mode == View::List
-                && host.pane.held.total > 0
-                && host.pane.held.row(host.pane.cursor).is_none();
-            let path = host.pane.path().to_owned();
+            let current = entity.read(cx);
+            if !visible && !current.visible && current.outbox.borrow().is_empty() {
+                continue;
+            }
+            let mode = self.view;
+            let focus = &self.focus;
+            let keyboard = &mut self.keyboard.context;
             entity.update(cx, |view, cx| {
                 if !visible {
                     if view.visible {
-                        if view.mode == View::List && view.focus.contains_focused(window, cx) {
-                            window.focus(&self.focus, cx);
-                            self.keyboard.context = flea::keys::Context::Listing;
-                        }
+                        return_list_focus(view, focus, keyboard, window, cx);
                         view.hide(window, cx);
                     }
                     return;
                 }
                 if view.mode != mode && view.visible {
+                    return_list_focus(view, focus, keyboard, window, cx);
                     view.hide(window, cx);
                 }
                 if covered {
                     view.pause(window, cx);
                     return;
                 }
-                view.visible = true;
+                let (width, height) = geometry.list_preview.map_or_else(
+                    || column_size(host, &geometry, &self.slots, &self.launch.settings),
+                    |rect| (rect.width, rect.height),
+                );
                 view.mode = mode;
                 view.width = width;
                 view.height = height;
@@ -128,14 +153,6 @@ impl Shell {
                 view.catalog = self.locale.catalog.clone();
                 view.corner = self.corner;
                 view.automatic = setting.automatic;
-                let was_empty = view.refinement_mode == RefinementMode::Empty;
-                view.refinement_mode = if was_empty && subject.is_none() {
-                    RefinementMode::Empty
-                } else if settling || list_miss || (mode == View::List && busy) {
-                    RefinementMode::Deferred
-                } else {
-                    RefinementMode::Active
-                };
                 view.full_facts = self
                     .launch
                     .settings
@@ -143,10 +160,59 @@ impl Shell {
                     .get("previewFacts")
                     .and_then(Json::as_str)
                     == Some("full");
-                if list_miss || (mode == View::List && busy && !retains_rows) {
-                    view.hold_follow(None, window, cx);
+                let busy = host.pane.busy();
+                let retains_rows = host.pane.swap.retains_rows();
+                let settling = host.input.cursor_settle.waiting(&host.pane);
+                let list = mode == View::List;
+                let list_drag = list
+                    && self
+                        .list_preview
+                        .drag
+                        .is_some_and(|drag| drag.live_width.is_some());
+                if list {
+                    if !view.visible {
+                        view.observe_frames(window, cx);
+                        view.visible = true;
+                    }
+                    let shown = host.filter.shown_total(host.pane.held.total);
+                    if shown == 0 && (host.filter.shown.is_some() || !busy) {
+                        show_list_empty(view, focus, keyboard, window, cx);
+                        return;
+                    }
+                    if busy && !retains_rows {
+                        view.hold_navigation(window, cx);
+                        if host.pane.held.rows.is_empty() && view.drawn.is_some() {
+                            return_list_focus(view, focus, keyboard, window, cx);
+                            view.clear_content(window, cx);
+                        }
+                        return;
+                    }
+                    if host.pane.held.row(host.pane.cursor).is_none() {
+                        view.refinement_mode = RefinementMode::Deferred;
+                        view.hold_follow(None, window, cx);
+                        return;
+                    }
+                }
+                let subject = Subject::for_pane(host, mode);
+                if list && subject.is_none() && !settling && !busy {
+                    show_list_empty(view, focus, keyboard, window, cx);
                     return;
                 }
+                let folder_wait = !list
+                    && view.drawn.is_some()
+                    && host.columns.as_ref().is_some_and(|columns| {
+                        columns.area.host.preview_visible(columns.area.settings)
+                    });
+                if !list && !view.visible && (busy || settling || subject.is_some() || folder_wait)
+                {
+                    view.observe_frames(window, cx);
+                    view.visible = true;
+                }
+                view.refinement_mode = if settling || list_drag || (list && busy) {
+                    RefinementMode::Deferred
+                } else {
+                    RefinementMode::Active
+                };
                 if settling || (busy && retains_rows) {
                     view.hold_follow(subject.as_ref(), window, cx);
                     return;
@@ -155,33 +221,27 @@ impl Shell {
                     view.follow(None, false, false, window, cx);
                     return;
                 }
-                if mode == View::List {
-                    if subject.is_none() {
-                        if !was_empty {
-                            view.hide(window, cx);
-                            view.visible = true;
-                        }
-                        view.refinement_mode = RefinementMode::Empty;
-                        return;
-                    }
-                    if subject
+                if list
+                    && subject
                         .as_ref()
                         .is_some_and(|subject| subject.row.dir && subject.selected_count <= 1)
-                    {
-                        view.follow_folder(subject, window, cx);
-                        return;
-                    }
-                }
-                if subject.is_none() && !folder_wait {
-                    view.hide(window, cx);
+                {
+                    view.follow_folder(subject, window, cx);
                     return;
                 }
+                if subject.is_none() && !folder_wait {
+                    if view.visible {
+                        view.hide(window, cx);
+                    }
+                    return;
+                }
+                let path = host.pane.path();
                 if view
                     .class
                     .as_ref()
-                    .is_none_or(|(directory, _)| directory != &path)
+                    .is_none_or(|(directory, _)| directory != path)
                 {
-                    view.class = Some((path.clone(), "?".into()));
+                    view.class = Some((path.to_owned(), "?".into()));
                     view.outbox.borrow_mut().push(r#"{"c":"fsinfo"}"#.into());
                 }
                 let class = view.class.as_ref().map_or("?", |(_, class)| class.as_str());
@@ -199,7 +259,11 @@ impl Shell {
                         && preview.get("thumbnails").and_then(Json::as_str) != Some("off"));
                 view.follow(subject, manual, false, window, cx);
             });
-            entity.read(cx).port.0.borrow_mut().wanted = false;
+            let view = entity.read(cx);
+            if !view.visible && view.outbox.borrow().is_empty() {
+                continue;
+            }
+            view.port.0.borrow_mut().wanted = false;
             for line in std::mem::take(&mut *entity.read(cx).outbox.borrow_mut()) {
                 if let Some(backend) = host.backend.as_ref().filter(|_| !host.stopped) {
                     if let Err(error) = backend.line(line) {
@@ -212,6 +276,29 @@ impl Shell {
         }
     }
 
+    pub(crate) fn hold_list_preview_navigation(
+        &self,
+        side: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.view != View::List {
+            return;
+        }
+        let Some(host) = self.panes[side]
+            .as_ref()
+            .filter(|host| host.pane.busy() && !host.pane.swap.retains_rows())
+        else {
+            return;
+        };
+        if let Some(view) = host.preview.as_ref().filter(|view| {
+            let view = view.read(cx);
+            view.visible && view.mode == View::List
+        }) {
+            view.update(cx, |view, cx| view.hold_navigation(window, cx));
+        }
+    }
+
     pub(crate) fn selection_preview_event(
         &mut self,
         side: usize,
@@ -221,14 +308,17 @@ impl Shell {
     ) -> bool {
         let Some(entity) = self.panes[side]
             .as_ref()
-            .and_then(|host| host.preview.clone())
+            .and_then(|host| host.preview.as_ref())
+            .filter(|entity| entity.read(cx).visible)
+            .cloned()
         else {
             return false;
         };
         match event {
-            Event::Failed(_) | Event::Drained => {
-                entity.update(cx, |view, cx| view.hide(window, cx))
-            }
+            Event::Failed(_) | Event::Drained => entity.update(cx, |view, cx| {
+                return_list_focus(view, &self.focus, &mut self.keyboard.context, window, cx);
+                view.hide(window, cx);
+            }),
             Event::FilesystemDetails { facts, class } => entity.update(cx, |view, cx| {
                 if view
                     .class
@@ -251,6 +341,8 @@ impl Shell {
                     }
                 }),
             Event::Producer(line) => {
+                #[cfg(test)]
+                PRODUCER_PARSES.set(PRODUCER_PARSES.get() + 1);
                 let Ok(document) = flea::jsondoc::parse(line) else {
                     return false;
                 };

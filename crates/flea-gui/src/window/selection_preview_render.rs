@@ -23,10 +23,20 @@ pub(crate) fn number(meta: Option<&Json>, key: &str) -> i64 {
         .unwrap_or(0.) as i64
 }
 
+impl SelectionPreview {
+    pub(super) fn shows_transport(&self, frame: &Frame) -> bool {
+        !self.loading()
+            && !self.manual_empty(frame)
+            && self.refinement_mode != RefinementMode::Navigating
+            && matches!(frame.mounted, Mounted::Media(_))
+    }
+}
+
 impl Render for SelectionPreview {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let exposed = self.refinement_mode != super::owner::RefinementMode::Covered;
-        if exposed {
+        let navigating = self.refinement_mode == RefinementMode::Navigating;
+        if exposed && !navigating {
             self.poll(window, cx);
         }
         if self.refinement_mode == super::owner::RefinementMode::Active {
@@ -72,7 +82,10 @@ impl Render for SelectionPreview {
                     );
                 }
                 if let Some(id) = window.current_draw_id() {
-                    frames.borrow_mut().stage(id, stamp);
+                    let mut frames = frames.borrow_mut();
+                    if frames.available {
+                        frames.stage(id, stamp);
+                    }
                 }
             },
         )
@@ -119,7 +132,11 @@ impl Render for SelectionPreview {
                 );
             }
         }
-        let gif_at = if loading { 0 } else { self.gif_frame(cx) };
+        let gif_at = if loading || navigating {
+            0
+        } else {
+            self.gif_frame(cx)
+        };
         let Some(frame) = self.presented() else {
             *self.frame_rect.borrow_mut() = None;
             *self.play_rect.borrow_mut() = None;
@@ -131,7 +148,8 @@ impl Render for SelectionPreview {
                 },
             );
         };
-        if frame.manual || !matches!(frame.mounted, Mounted::Media(_)) {
+        let transport = self.shows_transport(frame);
+        if !transport {
             *self.play_rect.borrow_mut() = None;
         }
         let empty = self.manual_empty(frame);
@@ -139,7 +157,8 @@ impl Render for SelectionPreview {
         let full = self.show_full_facts(frame, window, cx);
         let facts = self.facts(frame, cx);
         let (row, name_row) = self.fact_row();
-        let (width, height) = self.frame_size(kind, if full { facts.len() } else { 1 });
+        let (width, height) =
+            self.frame_size_with_transport(kind, if full { facts.len() } else { 1 }, transport);
         let bounds = self.frame_rect.clone();
         let frame_probe = gpui::canvas(
             |bounds, _, _| bounds,
@@ -297,7 +316,7 @@ impl Render for SelectionPreview {
         if empty {
             return root;
         }
-        if let (false, Mounted::Media(player)) = (loading, &frame.mounted) {
+        if let (true, Mounted::Media(player)) = (transport, &frame.mounted) {
             let entity = cx.entity().downgrade();
             let on_input = Rc::new(move |input, window: &mut Window, cx: &mut gpui::App| {
                 let _ = entity.update(cx, |view, cx| view.play(input, window, cx));
@@ -316,6 +335,10 @@ impl Render for SelectionPreview {
                     .relative()
                     .w_full()
                     .h(px(media_preview::ink::size::STRIP))
+                    .when(self.mode == crate::window::startup::View::List, |strip| {
+                        strip.flex_none()
+                    })
+                    .debug_selector(|| "column-preview-transport".into())
                     .child(StripElement {
                         view: media_preview::surface::column_view(
                             player.as_ref().map(|p| p.read(cx)),

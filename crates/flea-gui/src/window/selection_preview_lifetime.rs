@@ -21,6 +21,15 @@ impl SelectionPreview {
         }
     }
 
+    pub(super) fn hold_navigation(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.refinement_mode != RefinementMode::Navigating {
+            self.refinement_mode = RefinementMode::Navigating;
+            self.hold_follow(None, window, cx);
+            self.stop_media(window, cx);
+            self.gif = None;
+        }
+    }
+
     pub(super) fn stop_media(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(frame) = self.drawn.as_mut() else {
             return;
@@ -90,18 +99,28 @@ impl SelectionPreview {
         }
     }
     pub(crate) fn hide(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.clear_content(window, cx);
+        self.stop_observing_frames();
+        self.previewer.0 = None;
+        if self.class.as_ref().is_some_and(|(_, class)| class == "?") {
+            self.class = None;
+        }
+        self.visible = false;
+        self.refinement_mode = RefinementMode::Active;
+        *self.rect.borrow_mut() = None;
+    }
+
+    pub(super) fn clear_content(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.loading_mark.show(false, Default::default());
         self.cancel_pending(window, cx);
         if let Some(frame) = self.drawn.take() {
             self.dispose(frame, window, cx);
         }
-        self.visible = false;
-        self.refinement_mode = super::owner::RefinementMode::Active;
         self.timer = None;
+        self.gif = None;
         observation::release(&mut self.port.0.borrow_mut(), self.now(cx), "hidden", false);
         self.port.cancel();
         self.port.0.borrow_mut().ready = false;
-        *self.rect.borrow_mut() = None;
         *self.frame_rect.borrow_mut() = None;
         *self.play_rect.borrow_mut() = None;
     }

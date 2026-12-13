@@ -54,13 +54,17 @@ impl Shell {
         let Some(preview) = host.preview.clone().filter(|p| p.read(cx).visible) else {
             return quiet;
         };
-        let subject = Subject::for_pane(host, self.view);
         match event.action {
             "loadPreview" => {
+                let subject = Subject::for_pane(host, self.view);
                 preview.update(cx, |view, cx| view.follow(subject, false, true, window, cx))
             }
             "focusPreview" if !preview.read(cx).focus.is_focused(window) => {
-                let focus = preview.read(cx).focus.clone();
+                let view = preview.read(cx);
+                if view.refinement_mode == super::selection_preview::RefinementMode::Empty {
+                    return true;
+                }
+                let focus = view.focus.clone();
                 window.focus(&focus, cx);
                 self.keyboard.context = preview.read(cx).key_context();
             }

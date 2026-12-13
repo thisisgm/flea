@@ -134,7 +134,7 @@ pub(super) const BOARDS: &[super::Board] = &[
         "preview",
         r#"{}"#,
         &[
-            "Preview pane",
+            "Preview Pane",
             "Show the preview column",
             "[on]",
             "Show the preview pane in List view",

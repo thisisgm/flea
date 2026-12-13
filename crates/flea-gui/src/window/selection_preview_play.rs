@@ -35,7 +35,10 @@ impl SelectionPreview {
     }
 
     pub(crate) fn play(&mut self, input: StripInput, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.visible || self.pending.is_some() {
+        if !self.visible
+            || self.refinement_mode == RefinementMode::Navigating
+            || self.pending.is_some()
+        {
             return;
         }
         let Some(frame) = self.drawn.as_mut().filter(|f| !f.manual) else {

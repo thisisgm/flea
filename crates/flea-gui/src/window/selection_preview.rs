@@ -51,6 +51,7 @@ pub(crate) mod multi;
 pub(crate) mod observation;
 #[path = "selection_preview_owner.rs"]
 mod owner;
+pub(crate) use owner::RefinementMode;
 pub use owner::SelectionPreview;
 #[path = "selection_preview_picture.rs"]
 pub(crate) mod picture;
@@ -211,7 +212,9 @@ impl Subject {
         host: &super::pane::PaneHost,
         mode: super::startup::View,
     ) -> Option<Self> {
-        let row = host.pane.held.row(host.pane.cursor)?;
+        let row = host.pane.held.row(host.pane.cursor).filter(|_| {
+            mode != super::startup::View::List || host.filter.shown_total(host.pane.held.total) > 0
+        })?;
         if row.name.is_empty()
             || (row.dir && host.selected.len() <= 1 && mode != super::startup::View::List)
         {
@@ -225,7 +228,7 @@ impl Subject {
                 .or(row.inline);
         }
         Some(Self {
-            directory: host.pane.path().into(),
+            directory: host::subject_directory(host.pane.path()),
             listing: host.pane.held.listing,
             index: host.pane.cursor,
             row,
