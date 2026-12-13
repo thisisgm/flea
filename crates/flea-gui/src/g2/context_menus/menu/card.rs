@@ -105,11 +105,11 @@ impl Card {
         self.frame.h = (h + 2 * self.built.metrics.pad) as f32;
     }
 
-    // Scrolling can bring a different row under a stationary pointer.
+    // A scroll or trim can change the row under a stationary pointer.
     pub(super) fn settle_cursor(&mut self, pointer: Option<(f32, f32)>) {
-        let before = self.content_y;
+        let before = (self.content_y, self.view_h);
         self.settle();
-        if self.content_y != before {
+        if (self.content_y, self.view_h) != before {
             self.seed_pointer(pointer);
         }
     }

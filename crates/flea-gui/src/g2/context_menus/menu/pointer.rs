@@ -155,3 +155,7 @@ impl Menu {
 #[cfg(test)]
 #[path = "pointer_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "pointer_trim_tests.rs"]
+mod trim_tests;
