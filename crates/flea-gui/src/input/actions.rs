@@ -105,7 +105,7 @@ impl Shell {
         }
         let climbs = action == "escape" && self.escape_climbs();
         if let Some(step) = step_of(action) {
-            return self.move_on(self.focus_side, action, step, window, cx);
+            return self.move_on(self.focus_side, action, step, 1, window, cx);
         }
         let Some(host) = &mut self.panes[self.focus_side] else {
             return false;
@@ -172,7 +172,7 @@ pub(crate) struct Queued {
 }
 
 // The held action's own name, so a run keeps no copy of the key.
-fn held(action: &str) -> Option<&'static str> {
+pub(crate) fn held(action: &str) -> Option<&'static str> {
     Some(match action {
         "cursorUp" => "cursorUp",
         "cursorDown" => "cursorDown",
@@ -186,12 +186,16 @@ fn held(action: &str) -> Option<&'static str> {
     })
 }
 
+#[path = "step_index.rs"]
+mod indices;
+
 impl Shell {
     fn move_on(
         &mut self,
         side: usize,
         action: &str,
         step: Move,
+        count: usize,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
@@ -226,31 +230,31 @@ impl Shell {
             // Quick Look follows adjacent files, regardless of the grid behind it.
             let columns = if following { 1 } else { frame.columns.max(1) };
             let page = page_items((frame.viewport() / frame.row).ceil() as usize) * columns;
-            let to = match step {
-                Move::Up => at.saturating_sub(columns),
-                Move::Down => at.saturating_add(columns),
-                Move::PageUp => at.saturating_sub(page),
-                Move::PageDown => at.saturating_add(page),
-                Move::Home => 0,
-                Move::End => frame.total - 1,
-            }
-            .min(frame.total - 1);
-            let to = match (wrap, action, at, frame.total) {
-                (true, "cursorDown", at, total) if at + 1 == total => 0,
-                (true, "cursorUp", 0, total) => total - 1,
-                _ => to,
-            };
+            let to = indices::advance(
+                at,
+                frame.total,
+                columns,
+                page,
+                step,
+                count,
+                wrap && !action.starts_with("extend"),
+            );
             host.pane.cursor = host.input.index(to);
         } else {
-            if !host.pane.move_cursor(step) {
+            let total = host.pane.held.total;
+            if total == 0 {
                 return true;
             }
-            let total = host.pane.held.total;
-            host.pane.cursor = match (wrap, action, from) {
-                (true, "cursorDown", at) if at + 1 == total => 0,
-                (true, "cursorUp", 0) => total - 1,
-                _ => host.pane.cursor,
-            };
+            let page = page_items(host.pane.visible_rows());
+            host.pane.cursor = indices::advance(
+                from,
+                total,
+                1,
+                page,
+                step,
+                count,
+                wrap && !action.starts_with("extend"),
+            );
             host.pane.reveal_cursor();
         }
         if let Some(mut frame) = frame {
@@ -263,6 +267,9 @@ impl Shell {
                 super::scroll::reveal(frame, to, 3)
             };
             host.pane.scroll_to(scroll);
+        }
+        if host.pane.cursor == from && host.pane.scroll_y == before_scroll {
+            return true;
         }
         let extend = matches!(action, "extendUp" | "extendDown");
         let pulled = host.input.take_pull(from, host.pane.held.listing);
@@ -343,11 +350,8 @@ impl Shell {
             return;
         }
         for (action, count) in queued.runs {
-            let Some(step) = step_of(action) else {
-                continue;
-            };
-            for _ in 0..count {
-                self.move_on(side, action, step, window, cx);
+            if let Some(step) = step_of(action) {
+                self.move_on(side, action, step, count, window, cx);
             }
         }
     }
@@ -371,3 +375,7 @@ impl crate::input::PaneInput {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "actions_tests.rs"]
+mod tests;

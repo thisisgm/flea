@@ -213,6 +213,7 @@ impl Shell {
         let action = if step > 0 { "cursorDown" } else { "cursorUp" };
         let held = self.keyboard.context;
         let focus = self.focus_side;
+        let before = self.panes[side].as_ref().map(|host| host.pane.cursor);
         self.focus_side = side;
         self.keyboard.context = Keys::Listing;
         // The listing's own move, so a filter, the wrap setting and the selection follow it as they do with no card.
@@ -225,6 +226,7 @@ impl Shell {
         } else {
             self.input_action(action, window, cx);
         }
+        self.record_cursor_step(side, before);
         self.keyboard.context = held;
         self.focus_side = focus;
         let Some(pane) = &self.panes[side] else {

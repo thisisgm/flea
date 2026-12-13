@@ -80,6 +80,10 @@ fn ey430_opaque_strip_paints_surface_under_a_background_plate(cx: &mut TestAppCo
     cx.run_until_parked();
     draw(handle, cx);
     draw(handle, cx);
+    cx.update_window(handle.into(), |_, window, cx| {
+        crate::window::glass::samples::capture(window, cx)
+    })
+    .unwrap();
     handle
         .update(cx, |root, window, cx| {
             assert!(

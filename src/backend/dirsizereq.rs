@@ -173,6 +173,8 @@ mod tests {
             contents: Default::default(),
             trash_asked: Vec::new(),
             git: None,
+            metadata: Default::default(),
+            peeks_out: 0,
             listing,
             base,
             asked: Vec::new(),

@@ -3,6 +3,10 @@ use crate::navigation::folder_state::Order;
 use flea::{json::escape, jsondoc::Json};
 use std::{collections::HashMap, rc::Rc};
 
+#[path = "peek_pending.rs"]
+mod pending;
+pub use pending::Pending;
+
 /// A peek answers at most this many rows, src/backend/peek.rs PEEK_CAP.
 pub const PEEK_CAP: usize = 512;
 
@@ -30,48 +34,6 @@ pub fn sent_key(key: &str, first: usize, order: &str) -> String {
         format!("{key}\n{first}")
     } else {
         format!("{key}\n{first}\n{order}")
-    }
-}
-
-/// The asks this view made and still awaits, counted per sent key, so another client's reply never lands in a column.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Pending(HashMap<String, u32>);
-
-impl Pending {
-    pub fn track(&mut self, sent: &str) {
-        *self.0.entry(sent.to_owned()).or_insert(0) += 1;
-    }
-
-    pub fn has(&self, sent: &str) -> bool {
-        self.count(sent) > 0
-    }
-
-    pub fn count(&self, sent: &str) -> u32 {
-        self.0.get(sent).copied().unwrap_or(0)
-    }
-
-    /// One ask answered or superseded; a key asked twice keeps one.
-    pub fn drop_one(&mut self, sent: &str) {
-        if let Some(left) = self.0.get_mut(sent) {
-            *left -= 1;
-            if *left == 0 {
-                self.0.remove(sent);
-            }
-        }
-    }
-
-    pub fn len(&self) -> usize {
-        self.0.values().map(|count| *count as usize).sum()
-    }
-
-    pub fn is_empty(&self) -> bool {
-        self.0.is_empty()
-    }
-
-    pub(super) fn carry(&self, sent: &str, into: &mut Self) {
-        if let Some(count) = self.0.get(sent) {
-            into.0.insert(sent.to_owned(), *count);
-        }
     }
 }
 
@@ -120,7 +82,7 @@ impl Ask<'_> {
     }
 
     /// The wire line: a columns ask always watches and names every drawn directory, so the backend unwatches the rest.
-    pub fn line(&self) -> String {
+    pub fn line(&self, child: bool) -> String {
         let keep: Vec<String> = self
             .keep
             .iter()
@@ -131,7 +93,7 @@ impl Ask<'_> {
             .map(|order| format!(",\"by\":\"{}\",\"desc\":{}", escape(order.key), order.desc))
             .unwrap_or_default();
         format!(
-            "{{\"c\":\"peek\",\"path\":\"{}\",\"first\":{},\"hidden\":{},\"hiddenLast\":{},\"watch\":true,\"keep\":[{}]{order}}}",
+            "{{\"c\":\"peek\",\"path\":\"{}\",\"first\":{},\"hidden\":{},\"hiddenLast\":{},\"watch\":true,\"child\":{child},\"keep\":[{}]{order}}}",
             escape(self.path),
             self.first,
             self.hidden,
@@ -320,14 +282,14 @@ impl Peeks {
     }
 
     /// onPeeked: only a reply this view asked for under the folder's current order lands.
-    pub fn land(&mut self, reply: &Peeked, current_order: &str) -> Landed {
+    pub(super) fn land(&mut self, reply: &Peeked, current_order: &str) -> (Landed, bool) {
         let sent = reply.sent();
         if !self.pending.has(&sent) {
-            return Landed::Unasked;
+            return (Landed::Unasked, false);
         }
-        self.pending.drop_one(&sent);
+        let changed = self.pending.drop_one(&sent);
         if reply.order != current_order {
-            return Landed::StaleOrder;
+            return (Landed::StaleOrder, changed);
         }
         let key = reply.key();
         self.rows.insert(key.clone(), Rc::clone(&reply.rows));
@@ -338,7 +300,7 @@ impl Peeks {
             None => self.denials.remove(&key),
         };
         self.version += 1;
-        Landed::Stored
+        (Landed::Stored, changed)
     }
 
     /// Store one column directly, the carry's seed from the listing it leaves.

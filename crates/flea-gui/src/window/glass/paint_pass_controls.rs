@@ -95,6 +95,10 @@ fn draw_scene<T: gpui::Render>(handle: WindowHandle<T>, cx: &mut TestAppContext)
 }
 
 fn value<T: gpui::Render>(handle: WindowHandle<T>, cx: &mut TestAppContext) -> Json {
+    cx.update_window(handle.into(), |_, window, cx| {
+        glass::samples::capture(window, cx)
+    })
+    .unwrap();
     handle
         .update(cx, |_, window, cx| {
             let reply = glass::Reader { window, cx }.call("glass", &[]).unwrap();

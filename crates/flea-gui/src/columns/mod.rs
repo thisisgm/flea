@@ -8,10 +8,12 @@ mod glyphs;
 pub mod landing;
 pub mod menu;
 pub mod paint;
+mod peek_flow;
 pub mod peeks;
 pub mod preview_host;
 mod resize;
 pub mod sets;
+mod timing;
 mod tracks;
 pub(crate) mod walks;
 
@@ -24,7 +26,7 @@ use carry::Plan;
 use flea::protocol::RowFacts;
 use geometry::{keep_asks, neighbour_asks, Layout};
 use landing::Landing;
-use peeks::{Landed, Lens, Peeked, Peeks};
+use peeks::{Lens, Peeks};
 use preview_host::{
     swap_key, Cursor, Host, Moment, Move, PreviewProducer, PreviewSettings, ThirdSwap,
 };
@@ -91,9 +93,9 @@ pub struct Area {
     pub stored: Vec<u32>,
     /// preview.tracks as weights, empty for equal columns left of the third.
     pub weights: Vec<f32>,
-    /// The weights a column hairline stored last, drained by the shell into View settings.
     pub stored_tracks: Option<Vec<u32>>,
     pub peek_requests: usize,
+    pub(crate) defer_cursor: bool,
     /// The child path whose empty reply landed settled, so its hero skips the entrance.
     pub hero_settled: Option<String>,
     /// Qt.callLater's settle: the time it was deferred, due at once on the next tick.
@@ -126,6 +128,7 @@ impl Area {
             weights: Vec::new(),
             stored_tracks: None,
             peek_requests: 0,
+            defer_cursor: false,
             hero_settled: None,
             settle_later: None,
             seen: Seen::default(),
@@ -185,16 +188,6 @@ impl Area {
         self.peeks.answered(&lens.key(path), path)
     }
 
-    /// ask(): again re-asks a held column, rearm asks with the first ask out, because the backend unwatched it.
-    pub fn ask(&mut self, lens: &Lens<'_>, path: &str, again: bool, rearm: bool) {
-        let ask = lens.ask(path, &self.drawn);
-        if self.peeks.should_ask(&ask, again, rearm) {
-            self.peeks.pending.track(&ask.sent());
-            self.outbox.push(ask.line());
-            self.peek_requests += 1;
-        }
-    }
-
     /// refreshNeighbours: a hidden view asks nothing, nor a carried navigation before its rows land.
     pub fn refresh(&mut self, pane: &PaneView<'_>, ports: &mut Ports<'_>) {
         if !self.visible || self.carry.is_some() && pane.in_flight {
@@ -202,8 +195,13 @@ impl Area {
         }
         let lens = pane.lens;
         let asks = neighbour_asks(lens.here, self.layout.width, self.limit);
-        let plan = keep_asks(&mut self.drawn, &asks, &pane.child());
         let shown = &self.host.shown;
+        let child = if self.defer_cursor {
+            shown.child.clone()
+        } else {
+            pane.child()
+        };
+        let plan = keep_asks(&mut self.drawn, &asks, &child);
         if shown.is_dir && !shown.child.is_empty() && !self.drawn.contains(&shown.child) {
             self.drawn.push(shown.child.clone());
         }
@@ -245,6 +243,10 @@ impl Area {
 
     /// The one entry after any pane change: each derived value that moved runs its ColumnsArea handler, in order.
     pub fn sync(&mut self, pane: &PaneView<'_>, ports: &mut Ports<'_>, now: u64) {
+        if self.defer_cursor && self.visible {
+            self.rebuild(pane);
+            return;
+        }
         if self.settle_later.take().is_some() && pane.filter_hid_cursor {
             self.move_third(pane, ports, true, now);
         }
@@ -298,55 +300,6 @@ impl Area {
         self.rebuild(pane);
     }
 
-    /// onPeeked: a reply this view asked for under the folder's current order lands, the rest drop.
-    pub fn peeked(
-        &mut self,
-        reply: &Peeked,
-        pane: &PaneView<'_>,
-        ports: &mut Ports<'_>,
-        now: u64,
-    ) -> Landed {
-        let lens = pane.lens;
-        let child = pane.child();
-        let cursor_is_dir = pane.cursor_row.is_some_and(|row| row.dir);
-        let landed = self.peeks.land(reply, &lens.tag(&reply.path));
-        if landed != Landed::Stored {
-            return landed;
-        }
-        let settles = geometry::should_settle_hero(
-            cursor_is_dir,
-            &reply.path,
-            &child,
-            reply.denied.is_some(),
-            reply.rows.len(),
-        );
-        if settles {
-            self.hero_settled = Some(reply.path.clone());
-        }
-        self.landing.answered(&reply.path);
-        let answered = self.answered(&lens, &child);
-        self.host
-            .peek_landed(Self::cursor(pane, &child), answered, ports.swap);
-        self.sync(pane, ports, now);
-        landed
-    }
-
-    /// The backend says a watched column directory changed: a drawn, answered column asks again.
-    pub fn changed(&mut self, path: &str, lens: &Lens<'_>) {
-        if self.drawn.iter().any(|drawn| drawn == path) && self.answered(lens, path) {
-            self.ask(lens, path, true, false);
-        }
-    }
-
-    /// A folder's remembered order changed with the path unchanged: each drawn column held under another order asks again.
-    pub fn orders_changed(&mut self, lens: &Lens<'_>) {
-        if self.visible {
-            for path in self.drawn.clone() {
-                self.ask(lens, &path, false, false);
-            }
-        }
-    }
-
     /// The view shown or hidden; becoming visible asks for everything, since nothing else changed.
     pub fn set_visible(
         &mut self,
@@ -365,34 +318,16 @@ impl Area {
         self.sync(pane, ports, now);
     }
 
-    /// One timer serves the landing's cap and minimum and the folder fallback.
-    pub fn tick(&mut self, pane: &PaneView<'_>, ports: &mut Ports<'_>, now: u64) {
-        self.landing.tick(now);
-        let child = pane.child();
-        let answered = self.answered(&pane.lens, &child);
-        self.host
-            .fall_back(Self::cursor(pane, &child), answered, ports.swap, now);
-        self.sync(pane, ports, now);
-    }
-
-    pub fn next_deadline(&self) -> Option<u64> {
-        self.landing
-            .next_deadline()
-            .into_iter()
-            .chain(self.host.fallback_at)
-            .chain(self.settle_later)
-            .min()
-    }
-
     fn rebuild(&mut self, pane: &PaneView<'_>) {
         let shown = tracks::Shown {
             host: &self.host,
             settings: self.settings,
             window_miss: pane.window_miss,
-            blank: match pane.cursor_row {
-                Some(row) => !row.dir && !self.settings.column,
-                None => !(pane.window_miss || pane.filter_hid_cursor || pane.in_flight),
-            },
+            blank: !self.defer_cursor
+                && match pane.cursor_row {
+                    Some(row) => !row.dir && !self.settings.column,
+                    None => !(pane.window_miss || pane.filter_hid_cursor || pane.in_flight),
+                },
         };
         self.tracks
             .rebuild(&self.layout, pane.lens, &self.peeks, &self.landing, shown);

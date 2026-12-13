@@ -111,8 +111,7 @@ fn header_size(frame: &Frame) -> Option<(f64, f64)> {
     Some(if facts.orient >= 5 { (h, w) } else { (w, h) })
 }
 
-/// The device size a frame refines to. A local JPEG fits its header size until a thumbnail is drawn; a drawn
-/// thumbnail, or a picture refined from one, keeps its own geometry, so the sharp pixels replace it in place.
+/// A local JPEG fits its header size until a thumbnail lands, then refinement keeps the drawn geometry.
 fn refine_size(frame: &Frame, room: (f32, f32), scale: f32) -> Option<(u32, u32)> {
     let header = header_size(frame).map(|(w, h)| fitted((w, h), 1., room, scale));
     let own = frame.quality.ready

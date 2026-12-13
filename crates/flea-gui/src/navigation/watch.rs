@@ -2,6 +2,7 @@
 
 // The deadline absorbs later notifications instead of restarting, so continuous change still settles.
 pub const WATCH_MS: u64 = 400;
+const NAVIGATION_MS: u64 = 600;
 
 // The states that own the rows; a re-read renumbers every row, so it waits while any is set.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -18,9 +19,14 @@ pub struct Gate {
     pub collision_pending: bool,
     pub paths_pending: bool,
     pub clip_pending: bool,
+    pub(crate) navigation_until: u64,
 }
 
 impl Gate {
+    pub(crate) fn navigating(&mut self, now: u64) {
+        self.navigation_until = now.saturating_add(NAVIGATION_MS);
+    }
+
     pub fn owned(&self) -> bool {
         self.blocks_listing_activation() || self.filter_typing || self.search
     }
@@ -46,6 +52,7 @@ pub struct Watch {
     pub due: Option<u64>,
     pub notices: usize,
     pub rereads: usize,
+    owed: bool,
 }
 
 impl Watch {
@@ -66,10 +73,15 @@ impl Watch {
     pub fn owe(&mut self, now: u64) {
         self.stale = true;
         self.due = Some(now);
+        self.owed = true;
     }
 
     // True when the owed re-read is due and nothing holds the rows; a held debt is kept, not dropped.
-    pub fn fire(&mut self, now: u64, busy: bool) -> bool {
+    pub fn fire(&mut self, now: u64, busy: bool, navigation_until: u64) -> bool {
+        if !self.owed && now < navigation_until && self.due.is_some_and(|due| now >= due) {
+            self.due = Some(navigation_until);
+            return false;
+        }
         match self.due {
             Some(due) if now >= due => {
                 self.due = None;
@@ -77,6 +89,7 @@ impl Watch {
                     return false;
                 }
                 self.stale = false;
+                self.owed = false;
                 self.rereads += 1;
                 true
             }
@@ -87,7 +100,11 @@ impl Watch {
     // Busy going false pays a held debt through the same deadline.
     pub fn settle(&mut self, now: u64, busy: bool) {
         if self.stale && !busy && self.due.is_none() {
-            self.due = Some(now.saturating_add(WATCH_MS));
+            self.due = Some(if self.owed {
+                now
+            } else {
+                now.saturating_add(WATCH_MS)
+            });
         }
     }
 
@@ -99,6 +116,7 @@ impl Watch {
     pub fn clear(&mut self) {
         self.stale = false;
         self.due = None;
+        self.owed = false;
     }
 }
 

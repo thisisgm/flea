@@ -1,5 +1,6 @@
 //! Native input policy shared by the mounted view and the window's read-only observers.
-mod actions;
+pub(crate) mod actions;
+pub(crate) mod cursor_settle;
 pub(crate) use actions::follow_cursor;
 mod band;
 mod element;
@@ -121,6 +122,7 @@ pub struct PaneInput {
     pub(crate) motion_at: Option<std::time::Instant>,
     epoch: Option<std::time::Instant>,
     pub(crate) queued: Option<actions::Queued>,
+    pub(crate) cursor_settle: cursor_settle::CursorSettle,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]

@@ -2,8 +2,9 @@
 use super::*;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum Coverage {
-    Exposed,
+pub(super) enum RefinementMode {
+    Active,
+    Deferred,
     Covered,
 }
 
@@ -15,7 +16,6 @@ pub struct SelectionPreview {
     pub(crate) drawn: Option<Frame>,
     pub(super) document_inks: Option<crate::palette::Theme>,
     pub(crate) visible: bool,
-    pub(super) coverage: Coverage,
     pub(crate) mode: crate::window::startup::View,
     pub(crate) class: Option<(String, String)>,
     pub(crate) rect: Rc<RefCell<Option<gpui::Bounds<gpui::Pixels>>>>,
@@ -28,6 +28,7 @@ pub struct SelectionPreview {
     pub(crate) corner: f32,
     pub(crate) full_facts: bool,
     pub(crate) automatic: bool,
+    pub(super) refinement_mode: RefinementMode,
     pub(crate) media_backend: Option<Rc<dyn crate::g2::media_preview::engine::Backend>>,
     pub(crate) caches: crate::g2::media_preview::surface::Caches,
     pub(crate) loading_mark: Rc<crate::feedback::spinner::Crawl>,
@@ -57,7 +58,6 @@ impl SelectionPreview {
             drawn: None,
             document_inks: None,
             visible: false,
-            coverage: Coverage::Exposed,
             mode: crate::window::startup::View::List,
             class: None,
             rect: Rc::default(),
@@ -70,6 +70,7 @@ impl SelectionPreview {
             corner: 0.,
             full_facts: false,
             automatic: true,
+            refinement_mode: RefinementMode::Active,
             media_backend: None,
             caches: Default::default(),
             loading_mark: Rc::default(),

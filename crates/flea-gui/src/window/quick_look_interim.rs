@@ -93,7 +93,7 @@ impl Shell {
         };
         let token = token();
         let line = format!(
-            r#"{{"c":"meta","row":{index},"token":{token},"text":false,"media":false,"archive":false}}"#
+            r#"{{"c":"meta","consumer":"quickLook","row":{index},"token":{token},"text":false,"media":false,"archive":false}}"#
         );
         let ask = Ask::Meta {
             path: path.clone(),

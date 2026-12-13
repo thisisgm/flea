@@ -8,10 +8,10 @@ mod retention_tests;
 
 impl SelectionPreview {
     pub(super) fn pause(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.coverage == super::owner::Coverage::Covered {
+        if self.refinement_mode == super::owner::RefinementMode::Covered {
             return;
         }
-        self.coverage = super::owner::Coverage::Covered;
+        self.refinement_mode = super::owner::RefinementMode::Covered;
         self.timer = None;
         self.cancel_pending(window, cx);
         self.port.cancel();
@@ -96,6 +96,7 @@ impl SelectionPreview {
             self.dispose(frame, window, cx);
         }
         self.visible = false;
+        self.refinement_mode = super::owner::RefinementMode::Active;
         self.timer = None;
         observation::release(&mut self.port.0.borrow_mut(), self.now(cx), "hidden", false);
         self.port.cancel();

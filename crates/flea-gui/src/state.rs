@@ -263,19 +263,13 @@ impl Shell {
         let started = Backend::start_listing(&listing);
         match started {
             Ok(backend) => {
-                let replies = backend.replies.clone();
-                host.reader = Some(cx.spawn_in(window, async move |this, cx| {
-                    while let Ok(event) = replies.recv().await {
-                        if cx
-                            .update(|window, cx| {
-                                this.update(cx, |shell, cx| shell.receive(side, event, window, cx))
-                            })
-                            .is_err()
-                        {
-                            break;
-                        }
-                    }
-                }));
+                host.reader = Some(Self::backend_reader(
+                    side,
+                    &mut host,
+                    backend.replies.clone(),
+                    window,
+                    cx,
+                ));
                 // Each backend watches the clipboard from its start, as Backend.qml does.
                 self.clipboard.board.watch(
                     side as u64,

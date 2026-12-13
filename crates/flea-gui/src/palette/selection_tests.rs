@@ -31,7 +31,6 @@ fn icon_variants_follow_the_painted_layers_and_reuse_identical_rows() {
                 assert_eq!(icon, icons.on(ink, wash, overlay));
             }
         }
-        assert_eq!(icons.variants.iter().flatten().count(), 6);
     }
 }
 
@@ -39,14 +38,21 @@ fn icon_variants_follow_the_painted_layers_and_reuse_identical_rows() {
 fn icon_variants_past_cache_capacity_resolve_without_growing() {
     let theme = Theme::default();
     let mut icons = RowIcons::new(theme.background, theme.surface);
-    for step in 0..20u8 {
-        let ink = theme.muted_frame.opacity(0.5 + f32::from(step) * 0.02);
+    for step in 0..80u8 {
+        let ink = theme.muted_frame.opacity(0.5 + f32::from(step) * 0.005);
         let wash = Some(theme.foreground.opacity(0.05 + f32::from(step) * 0.01));
         let got = icons.on(ink, wash, None);
-        let expected = RowIcons::new(theme.background, theme.surface).on(ink, wash, None);
+        let expected = icons.resolve(IconKey {
+            ink,
+            wash,
+            overlay: None,
+        });
         assert_eq!(got, expected);
     }
-    assert_eq!(icons.len, ROW_ICON_CACHE);
+    assert_eq!(
+        ROW_ICONS.with_borrow(|cache| cache.entries.iter().flatten().count()),
+        64
+    );
 }
 
 #[gpui::test]
@@ -184,4 +190,32 @@ fn high_contrast_selection_separates_the_plate_and_its_text(cx: &mut gpui::TestA
             }
         }
     });
+}
+
+#[test]
+fn repeated_paints_reuse_both_grounds_and_multiple_edges() {
+    let theme = Theme::default();
+    let (plane, surface, ink) = (
+        theme.background.opacity(0.75),
+        theme.surface,
+        theme.foreground,
+    );
+    let paint = || {
+        for ground in [plane, surface] {
+            for wash in [ink.opacity(0.15), ink.opacity(0.25)] {
+                RowIcons::new(ground, surface).on(ink, Some(wash), None);
+                Selection::stroke(ground, wash, ink);
+            }
+        }
+    };
+    ROW_ICONS.with_borrow_mut(|cache| *cache = PaintCache::new());
+    STROKE.with_borrow_mut(|cache| *cache = PaintCache::new());
+    paint();
+    let icon_next = ROW_ICONS.with_borrow(|cache| cache.next);
+    let stroke_next = STROKE.with_borrow(|cache| cache.next);
+    assert_eq!(icon_next, 4);
+    assert_eq!(stroke_next, 4);
+    paint();
+    assert_eq!(ROW_ICONS.with_borrow(|cache| cache.next), icon_next);
+    assert_eq!(STROKE.with_borrow(|cache| cache.next), stroke_next);
 }

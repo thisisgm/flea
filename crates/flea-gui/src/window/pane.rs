@@ -30,6 +30,7 @@ pub(crate) struct PaneHost {
     pub grid: Option<crate::grid::host::GridHost>,
     pub backend: Option<Backend>,
     pub reader: Option<Task<()>>,
+    pub(crate) backend_reader_token: Option<Rc<()>>,
     pub transition: Option<Task<()>>,
     pub transition_at: Option<std::time::Instant>,
     /// Ascending, unique row indices; producers normalize once when the selection changes.
@@ -111,6 +112,7 @@ impl PaneHost {
             grid: None,
             backend: None,
             reader: None,
+            backend_reader_token: None,
             transition: None,
             transition_at: None,
             selected: Vec::new(),

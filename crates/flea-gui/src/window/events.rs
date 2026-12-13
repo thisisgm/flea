@@ -1,4 +1,3 @@
-use super::lifecycle::Phase;
 use crate::{
     backend::{Event as BackendEvent, Failure},
     state::Shell,
@@ -6,6 +5,8 @@ use crate::{
 use gpui::{Context, Window};
 #[path = "events_backend.rs"]
 mod backend;
+#[path = "events_batch.rs"]
+mod batch;
 #[path = "events_filesystem.rs"]
 mod filesystem;
 #[path = "events_ipc.rs"]
@@ -24,6 +25,17 @@ pub(crate) use slow::slow_sentence;
 
 impl Shell {
     pub(crate) fn receive(
+        &mut self,
+        side: usize,
+        event: BackendEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.receive_one(side, event, window, cx);
+        cx.notify();
+    }
+
+    fn receive_one(
         &mut self,
         side: usize,
         event: BackendEvent,
@@ -162,9 +174,7 @@ impl Shell {
         let Some(host) = &mut self.panes[side] else {
             return;
         };
-        if host.grid_refusal(&event) {
-            cx.notify();
-        }
+        host.grid_refusal(&event);
         let before = host.pane.path().to_owned();
         let event = match event {
             BackendEvent::Plugins(_) => unreachable!("plugins handled above"),
@@ -199,17 +209,7 @@ impl Shell {
                 }
                 return;
             }
-            BackendEvent::Drained => {
-                host.stopped = true;
-                host.backend = None;
-                self.surfaces[side].invalidate_state();
-                self.chrome.jumps[side] = 0;
-                self.retire_status_owner(side, window, cx);
-                self.lifecycle.drained(side);
-                if self.lifecycle.phase() == Phase::Closed {
-                    window.remove_window();
-                }
-            }
+            BackendEvent::Drained => self.backend_drained(side, window, cx),
             BackendEvent::Failed(error) => {
                 self.backend_failed(side, error, rename_out, window, cx);
             }
@@ -278,7 +278,6 @@ impl Shell {
                     self.run_navigation(side, window, cx);
                     self.replay_queued(side, window, cx);
                     self.arm_watch(side, window, cx);
-                    cx.notify();
                 }
                 return;
             }
@@ -362,6 +361,5 @@ impl Shell {
         self.arm_transition(side, window, cx);
         self.fileops_arrival(side, window, cx);
         self.ipc_listing_answered(side, window, cx);
-        cx.notify();
     }
 }
