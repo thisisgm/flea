@@ -1484,7 +1484,7 @@ row = "file"
 does = "nothing"
 label = "a file has no directory to open in a tab"
 
-# GM 2026-12-13 (supersedes 2026-09-11): Active folders honor openMode via "listing", Parent and ancestor folders open on release, and Child folders honor openMode. In double-click mode the first Child folder tap promotes its containing directory and selects the folder, and the second enters it.
+# Decided 2026-12-13 (supersedes 2026-09-11): Active folders honor openMode via "listing", Parent and ancestor folders open on release, and Child folders honor openMode. In double-click mode the first Child folder tap promotes its containing directory and selects the folder, and the second enters it.
 [[pointer]]
 where = "neighbour"
 press = "left"
