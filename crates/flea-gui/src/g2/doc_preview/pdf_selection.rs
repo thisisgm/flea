@@ -58,6 +58,7 @@ pub(super) struct PdfSelection {
     frame: Bounds<Pixels>,
     press: Option<Press>,
     replay: Option<(Point<Pixels>, bool)>,
+    stationary_press: Option<Point<Pixels>>,
 }
 
 struct Press {

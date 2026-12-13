@@ -80,7 +80,7 @@ impl PdfView {
             }
             return;
         }
-        self.apply_text_press(&press.event, page, rect, window, cx);
+        self.apply_text_press(&press.event, page, rect, press.released, window, cx);
         if let Some(at) = press.moved {
             self.text.replay = Some((at, press.released));
             self.replay_text_motion(window, cx);
@@ -138,10 +138,12 @@ impl PdfView {
             self.text.keep_geometry_text();
         }
         if self.text.pages.contains(page) {
-            self.apply_text_press(event, page, rect, window, cx);
+            self.apply_text_press(event, page, rect, false, window, cx);
         } else if self.surface.doc.is_some() {
             if !event.modifiers.shift || !self.text.selection.engaged() {
                 self.text.selection.all(Position::default(), window, cx);
+            } else {
+                self.text.selection.cancel_copy_request();
             }
             if self.request_target_geometry(page) {
                 self.text.press = Some(Press {
@@ -161,12 +163,16 @@ impl PdfView {
         event: &MouseDownEvent,
         page: usize,
         rect: Bounds<Pixels>,
+        released: bool,
         window: &Window,
         cx: &mut Context<Self>,
     ) {
         if let Some((caret, character)) = self.text_hit(page, rect, event.position) {
             let word = (event.click_count == 2).then(|| self.text.selection.word(character));
-            self.text.selection.press_at(event, caret, word, window, cx);
+            self.text.stationary_press = Some(event.position);
+            self.text
+                .selection
+                .press_at(event, caret, word, released, window, cx);
         } else {
             self.text.selection.all(Position::default(), window, cx);
         }
@@ -174,8 +180,10 @@ impl PdfView {
 
     fn move_text(&mut self, at: Point<Pixels>, window: &Window, cx: &mut Context<Self>) {
         if let Some(press) = &mut self.text.press {
-            press.moved = Some(at);
-        } else if self.text.selection.dragging() {
+            if press.moved.is_some() || at != press.event.position {
+                press.moved = Some(at);
+            }
+        } else if self.text.selection.dragging() && self.text.stationary_press != Some(at) {
             self.text.replay = Some((at, false));
             self.replay_text_motion(window, cx);
         }
@@ -188,13 +196,14 @@ impl PdfView {
         if !self.text.selection.dragging() {
             return;
         }
+        self.text.stationary_press = None;
         if let Some((page, rect)) = self.displayed_text_page(at) {
             if !self.text.pages.contains(page) && self.request_target_geometry(page) {
                 self.text.replay = Some((at, released));
                 return;
             }
             if let Some((caret, _)) = self.text_hit(page, rect, at) {
-                self.text.selection.motion_at(caret, window, cx);
+                self.text.selection.motion_at(caret, released, window, cx);
             }
         }
         if released {
@@ -203,18 +212,20 @@ impl PdfView {
     }
 
     fn release_text(&mut self, at: Point<Pixels>, window: &Window, cx: &mut Context<Self>) {
+        let displayed = self.displayed_text_page(at).is_some();
         if let Some(press) = &mut self.text.press {
             press.released = true;
-            if press.moved.is_some() || at != press.event.position {
+            if displayed && (press.moved.is_some() || at != press.event.position) {
                 press.moved = Some(at);
             }
         } else if self.text.selection.dragging() {
-            if self.text.replay.is_some()
-                || self
-                    .displayed_text_page(at)
-                    .is_some_and(|(page, _)| !self.text.pages.contains(page))
-            {
-                self.text.replay = Some((at, true));
+            let target = if displayed {
+                (self.text.replay.is_some() || self.text.stationary_press != Some(at)).then_some(at)
+            } else {
+                self.text.replay.map(|(waiting_at, _)| waiting_at)
+            };
+            if let Some(target) = target {
+                self.text.replay = Some((target, true));
                 self.replay_text_motion(window, cx);
             } else {
                 self.finish_text_drag(cx);

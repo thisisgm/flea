@@ -1,4 +1,28 @@
 use super::*;
+use gpui::{Entity, VisualTestContext};
+
+pub(super) const DRAG_BOXES: usize = 40_000;
+
+pub(super) fn mount_drag_pages(view: &Entity<PdfView>, cx: &mut VisualTestContext, defer: bool) {
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            let surface = &mut view.surface;
+            surface.scroll_to(surface.layout.tops[1] - 50.);
+            for page in 0..2 {
+                render_stack_page(surface, page);
+            }
+            view.request_text(0);
+            view.text_answered(0, Some(dense_page_text(DRAG_BOXES)), cx);
+            if defer {
+                view.request_text(1);
+                view.text_answered(1, Some(dense_page_text(DRAG_BOXES)), cx);
+                assert_eq!(view.text.deferred_geometry, BTreeSet::from([1]));
+            }
+        });
+        window.refresh();
+        window.draw(cx).clear(cx);
+    });
+}
 
 pub(super) fn render_stack_page(
     surface: &mut crate::g2::doc_preview::surface::Surface,

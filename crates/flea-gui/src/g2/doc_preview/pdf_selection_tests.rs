@@ -287,28 +287,11 @@ fn r6_pdf_oversized_drag_destination_drops_parked_replay() {
 
 fn drag_between_drawn_pages(oversized: bool) {
     use gpui::{Modifiers, MouseButton};
-    const BOXES: usize = 40_000;
+    use window_tests::{mount_drag_pages, DRAG_BOXES};
     run(
         |_, cx| mounted_pdf(2, cx),
         |view, cx| {
-            cx.update(|window, cx| {
-                view.update(cx, |view, cx| {
-                    let surface = &mut view.surface;
-                    surface.scroll_to(surface.layout.tops[1] - 50.);
-                    for page in 0..2 {
-                        render_stack_page(surface, page);
-                    }
-                    view.request_text(0);
-                    view.text_answered(0, Some(window_tests::dense_page_text(BOXES)), cx);
-                    if !oversized {
-                        view.request_text(1);
-                        view.text_answered(1, Some(window_tests::dense_page_text(BOXES)), cx);
-                        assert_eq!(view.text.deferred_geometry, BTreeSet::from([1]));
-                    }
-                });
-                window.refresh();
-                window.draw(cx).clear(cx);
-            });
+            mount_drag_pages(&view, cx, !oversized);
             let (start, within, destination, end, viewport_top) = view.read_with(cx, |view, _| {
                 let rect = |index| {
                     let (_, top, height) = view.drawn_pages().nth(index).expect("drawn page");
@@ -347,7 +330,7 @@ fn drag_between_drawn_pages(oversized: bool) {
                     let boxes = if oversized {
                         geometry::BYTES / size_of::<Rectangle>() + 1
                     } else {
-                        BOXES
+                        DRAG_BOXES
                     };
                     view.text_answered(1, Some(window_tests::dense_page_text(boxes)), cx);
                     for _ in 0..3 {
@@ -389,5 +372,8 @@ fn drag_between_drawn_pages(oversized: bool) {
 
 #[path = "pdf_selection_window_tests.rs"]
 mod window_tests;
+
+#[path = "pdf_selection_release_tests.rs"]
+mod release_tests;
 
 use window_tests::render_stack_page;
