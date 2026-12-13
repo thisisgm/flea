@@ -8,6 +8,9 @@ use std::borrow::Cow;
 use std::io::{Read, Write};
 use std::process::Stdio;
 
+const FNV1A_128_OFFSET: u128 = 0x6c62_272e_07bb_0142_62b8_2175_6295_c58d;
+const FNV1A_128_PRIME: u128 = 0x0000_0000_0100_0000_0000_0000_0000_013b;
+
 // None means a newer request took the slot while this one ran.
 pub(super) fn answer(ask: &Ask, bat: Option<&str>, ticket: &Ticket) -> Option<String> {
     let Some(range) = ask.range() else {
@@ -247,13 +250,13 @@ pub(super) fn reply(ask: &Ask, state: &str, total: usize, lines: &[Line]) -> Str
 
 // FNV-1a 128 over the bytes rendered by the backend and their length.
 fn source_revision(source: &[u8]) -> u128 {
-    let mut hash = 0x6c62272e07bb014262b821756295c58d_u128;
+    let mut hash = FNV1A_128_OFFSET;
     for byte in source
         .iter()
         .copied()
         .chain((source.len() as u64).to_le_bytes())
     {
-        hash = (hash ^ u128::from(byte)).wrapping_mul(0x0000000001000000000000000000013b);
+        hash = (hash ^ u128::from(byte)).wrapping_mul(FNV1A_128_PRIME);
     }
     hash
 }

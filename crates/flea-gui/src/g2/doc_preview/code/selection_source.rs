@@ -61,8 +61,13 @@ impl CodeView {
         };
         let whole = range.start == Position::default() && range.end.byte == usize::MAX;
         let rows: Vec<_> = text.split_inclusive('\n').collect();
-        let exact = rows.len() == self.lines.total && self.same_selection_source(&rows);
-        let append = !whole && rows.len() > self.lines.total && self.same_selection_source(&rows);
+        let exact = !self.lines.rev_changed
+            && rows.len() == self.lines.total
+            && self.same_selection_source(&rows);
+        let append = !self.lines.rev_changed
+            && !whole
+            && rows.len() > self.lines.total
+            && self.same_selection_source(&rows);
         if exact || append || (whole && !text.is_empty()) {
             let lines = document_lines(&text);
             if whole && !exact {
@@ -74,6 +79,7 @@ impl CodeView {
             self.selection.chunks.clear();
             self.selection.lines = Some(lines);
         } else if whole
+            || self.lines.rev_changed
             || !(range.start.chunk..=range.end.chunk).all(|id| self.hold_selection_row(id))
         {
             self.block_changed(cx);
