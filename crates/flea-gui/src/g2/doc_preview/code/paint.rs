@@ -1,5 +1,4 @@
-//! The code view's layout and paint: the lines in view shaped once into the cache, then painted from their glyph runs,
-//! with the binary and too-large frames drawn as the kind's mark over one caption.
+//! Lays out and paints cached glyph runs or draws the kind mark and caption for a refused preview.
 use super::shape::{self, Shaped, Shaping};
 use super::CodeView;
 use gpui::{
@@ -14,8 +13,7 @@ const CACHE_SCREENS: usize = 3;
 const NUMBER_RISE: f32 = 1.;
 const FRAME_MARK_OPACITY: f32 = 0.7;
 
-/// What a frame is built from beyond the view's revision: the first line, the offset into it, the frame, the row
-/// metrics and the shaping, as bits so an unchanged frame compares equal.
+/// Layout inputs beyond the view's revision, with float bits for exact frame reuse.
 #[derive(Clone, Debug, PartialEq)]
 pub struct FrameKey {
     revision: u64,
@@ -164,7 +162,8 @@ impl CodeView {
             }
             for r in first..last {
                 let cut = plain && r + 1 == last && last < count;
-                let shaped = self.cache.rows.get_or_make((line, r, cut), || {
+                let key = (line, r, prepared.row_offset, cut);
+                let shaped = self.cache.rows.get_or_make(key, || {
                     Rc::new(shape::shape_row(
                         window,
                         shaping,
@@ -211,17 +210,12 @@ impl CodeView {
                         .paint_glyph_run(point(origin.x + text_left + piece.x, y), &piece.run, ink)
                         .is_ok()
                     {
-                        if let Some(prepared) = self
-                            .prepared
-                            .borrow()
-                            .1
-                            .peek(&shaped.line.saturating_sub(1))
-                        {
+                        if let Some(prepared) = self.prepared.borrow().1.peek(&shaped.line) {
                             self.painted_syntax
                                 .borrow_mut()
                                 .push(super::capture::Syntax {
                                     text: Rc::clone(prepared),
-                                    span: piece.start..piece.start + piece.len,
+                                    span: piece.text_start..piece.text_start + piece.len,
                                     ink,
                                 });
                         }

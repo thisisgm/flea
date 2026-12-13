@@ -1,5 +1,4 @@
-//! The code view (ui/CodeLines.qml, PreviewText.qml, CodeRefusal.qml): the lines of one file or text coloured by the
-//! backend, asked a screen and a margin at a time, painted as pre-shaped glyph runs with a muted number gutter.
+//! Requests viewport-sized code lines and paints cached glyph runs with a muted number gutter.
 pub mod bar;
 mod capture;
 pub mod paint;
@@ -352,7 +351,7 @@ impl CodeView {
     pub fn has_number(&self, line: usize) -> bool {
         self.cache
             .rows
-            .peek(&(line, 0, false))
+            .peek(&(line, 0, 0, false))
             .is_some_and(|shaped| shaped.number.is_some())
     }
 

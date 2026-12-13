@@ -1,4 +1,79 @@
 use super::*;
+use flea::jsondoc::Json;
+
+fn draw_columns(app: &mut gpui::HeadlessAppContext, handle: gpui::WindowHandle<CodeView>) {
+    app.update_window(handle.into(), |_, window, cx| {
+        window.refresh();
+        window.draw(cx).clear(cx);
+    })
+    .expect("draw the Columns view");
+}
+
+#[test]
+fn columns_language_capture_keeps_scrolled_paragraph_text() {
+    let (mut app, handle) = mount_columns_view(240., 89.);
+    draw_columns(&mut app, handle);
+    let expected = handle
+        .update(&mut app, |code, _, cx| {
+            let cells = code.text_cells(code.advance.expect("mounted font advance"));
+            let marker = "SCROLLED";
+            let expected = format!("{marker}{}", "z".repeat(cells - marker.len()));
+            let text = format!(
+                "{}{expected}{}",
+                "x".repeat(cells * 71),
+                "y".repeat(cells * 29)
+            );
+            open_paragraph(code, text, cx);
+            expected
+        })
+        .expect("open the paragraph");
+    draw_columns(&mut app, handle);
+    for rows in [64, 5, 2] {
+        handle
+            .update(&mut app, |code, _, cx| {
+                code.scroll_rows(rows, cx);
+            })
+            .expect("scroll the paragraph");
+        draw_columns(&mut app, handle);
+    }
+    handle
+        .update(&mut app, |code, _, _| {
+            let prepared = code.prepared(0).expect("scrolled paragraph window");
+            assert_eq!(prepared.row_offset, 71);
+            assert!(prepared.byte_offset > 0);
+            let capture = code.language_capture();
+            let Some(Json::Arr(bodies)) = capture.get("bodies") else {
+                panic!("expected captured bodies");
+            };
+            assert_eq!(bodies.first(), Some(&Json::Str(expected)));
+        })
+        .expect("read the scrolled capture");
+}
+
+#[test]
+fn columns_language_capture_keeps_text_after_a_clipped_grapheme() {
+    let (mut app, handle) = mount_columns_view(240., 89.);
+    let cluster = format!("a{}", "\u{301}".repeat(128));
+    handle
+        .update(&mut app, |code, _, cx| {
+            open_paragraph(code, format!("first line\n{cluster}TAIL"), cx);
+        })
+        .expect("open the paragraph with a clipped cluster");
+    draw_columns(&mut app, handle);
+    handle
+        .update(&mut app, |code, _, _| {
+            let capture = code.language_capture();
+            assert_eq!(
+                capture.get("bodies"),
+                Some(&Json::Arr(vec![
+                    Json::Str("first line".into()),
+                    Json::Str(cluster[..63].into()),
+                    Json::Str("TAIL".into()),
+                ]))
+            );
+        })
+        .expect("read the clipped cluster capture");
+}
 
 fn shape_plain(
     code: &CodeView,

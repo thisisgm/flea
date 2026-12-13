@@ -114,7 +114,7 @@ fn columns_plain_text_wraps_in_the_drawn_card_until_explicitly_disabled(cx: &mut
         assert_eq!(spans.map(|span| span.len).sum::<usize>(), body.len());
         let rows = (view.frame.1 / view.metrics.row).floor() as usize;
         let last = rows - 2 - line.rows.len() - 1;
-        let clipped = view.cache.rows.peek(&(3, last, true)).unwrap();
+        let clipped = view.cache.rows.peek(&(3, last, 0, true)).unwrap();
         assert_eq!(clipped.pieces.last().unwrap().len, 0, "final ellipsis");
         (view.wraps.get(), view.cache.shaped())
     });

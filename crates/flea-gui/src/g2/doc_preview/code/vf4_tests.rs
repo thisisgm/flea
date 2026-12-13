@@ -118,12 +118,11 @@ fn code_rows_keep_the_board_pitch_and_fit_taller_glyphs() {
     }
 }
 
-fn with_columns_view(
+fn mount_columns_view(
     width: f32,
     height: f32,
-    test: impl FnOnce(&mut CodeView, &mut gpui::Window, &mut Context<CodeView>, gpui::Bounds<Pixels>),
-) {
-    use gpui::{point, size, AppContext, Bounds, HeadlessAppContext};
+) -> (gpui::HeadlessAppContext, gpui::WindowHandle<CodeView>) {
+    use gpui::{size, AppContext, HeadlessAppContext};
     use std::{borrow::Cow, sync::Arc};
 
     let mut app = HeadlessAppContext::with_platform(
@@ -138,9 +137,8 @@ fn with_columns_view(
             )])
             .unwrap();
     });
-    let size = size(px(width), px(height));
     let handle = app
-        .open_window(size, |_, cx| {
+        .open_window(size(px(width), px(height)), |_, cx| {
             cx.new(|_| {
                 let mut code = view(false);
                 code.slot = "column";
@@ -149,9 +147,20 @@ fn with_columns_view(
             })
         })
         .unwrap();
+    (app, handle)
+}
+
+fn with_columns_view(
+    width: f32,
+    height: f32,
+    test: impl FnOnce(&mut CodeView, &mut gpui::Window, &mut Context<CodeView>, gpui::Bounds<Pixels>),
+) {
+    use gpui::{point, size, Bounds};
+
+    let (mut app, handle) = mount_columns_view(width, height);
     handle
         .update(&mut app, |code, window, cx| {
-            let bounds = Bounds::new(point(px(0.), px(0.)), size);
+            let bounds = Bounds::new(point(px(0.), px(0.)), size(px(width), px(height)));
             test(code, window, cx, bounds);
         })
         .unwrap();

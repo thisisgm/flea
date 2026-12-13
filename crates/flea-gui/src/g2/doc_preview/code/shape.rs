@@ -1,6 +1,4 @@
-//! The code view's two bounded caches: held lines or plain-text windows prepared as expanded byte ranges, and
-//! each row in view shaped once into glyph runs per coloured piece; the ink is chosen at paint, so a theme change
-//! reshapes nothing, and a line wrapped into thousands of rows shapes only the rows the view reaches.
+//! Bounded caches for prepared text and visible glyph runs; paint chooses the ink so theme changes reuse shaping.
 use flea::ui_logic_doc_preview::{code, code_text};
 use gpui::{Font, GlyphRun, Hsla, Pixels, TextRun, Window};
 use std::{cell::Cell, collections::HashMap, hash::Hash, ops::Range, rc::Rc};
@@ -15,9 +13,10 @@ pub fn shaped_bytes() -> usize {
     SHAPED_BYTES.with(Cell::get)
 }
 
-/// One coloured piece of a row: its ink index (0 the foreground, 1 to 6 bat's colours) and its x from the text's left.
+/// One coloured piece with a full-line source offset and a local offset into the prepared window.
 pub struct Piece {
     pub start: usize,
+    pub text_start: usize,
     pub len: usize,
     pub ink: usize,
     pub x: Pixels,
@@ -31,7 +30,7 @@ pub struct Shaped {
     pub number: Option<GlyphRun>,
 }
 
-/// Tab-filled text, ink runs and row ranges for a line or its prepared window.
+/// Tab-filled text, ink runs and row ranges for a line or window, with clipped cluster gaps omitted.
 pub struct Prepared {
     pub text: String,
     pub pieces: Vec<(usize, usize)>,
@@ -135,11 +134,11 @@ impl<K: Copy + Eq + Hash, V: Clone> Lru<K, V> {
     }
 }
 
-/// The shaped rows in view, keyed by (line, row, clipped continuation).
+/// The shaped rows in view, keyed by (line, row, prepared window start row, clipped continuation).
 #[derive(Default)]
 pub struct RowCache {
     shaping: Option<Shaping>,
-    pub rows: Lru<(usize, usize, bool), Rc<Shaped>>,
+    pub rows: Lru<(usize, usize, usize, bool), Rc<Shaped>>,
 }
 
 impl RowCache {
@@ -191,8 +190,7 @@ pub enum Elide {
     Middle,
 }
 
-/// The text as it fits `width`, cut with an ellipsis where it does not (Text.ElideRight or ElideMiddle), shaped.
-/// Only a head (and for the middle cut a tail) a little wider than the room is ever shaped, never the whole text.
+/// Shapes text to fit `width`, probing only the head and any middle-cut tail needed for the ellipsis.
 pub fn elided(
     window: &Window,
     text: &str,
@@ -351,6 +349,7 @@ pub fn shape_row(
             let width = run.line().width;
             pieces.push(Piece {
                 start: prepared.source_offset(from),
+                text_start: from,
                 len: to - from,
                 ink: *ink,
                 x,
@@ -364,6 +363,7 @@ pub fn shape_row(
         let ink = pieces.last().map_or(0, |piece| piece.ink);
         pieces.push(Piece {
             start: prepared.source_end(&range),
+            text_start: range.end,
             len: 0,
             ink,
             x,
@@ -375,6 +375,7 @@ pub fn shape_row(
     if pieces.is_empty() {
         pieces.push(Piece {
             start: prepared.source_offset(range.start),
+            text_start: range.start,
             len: 0,
             ink: 0,
             x,
