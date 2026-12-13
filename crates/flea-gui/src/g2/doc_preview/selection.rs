@@ -2,6 +2,7 @@
 use gpui::{
     App, Bounds, ClipboardItem, Global, LineLayout, MouseDownEvent, Pixels, Point, Window, WindowId,
 };
+mod ink;
 pub(crate) mod input;
 pub(crate) mod selectable_text;
 

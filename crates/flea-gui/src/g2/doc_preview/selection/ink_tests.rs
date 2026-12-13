@@ -1,40 +1,86 @@
-use super::input::selected_ink;
-use crate::palette::Theme;
+use super::input::{selected_ink, SELECTION};
+use crate::palette::{color, Theme};
+use flea::theme::ratio;
+use gpui::Hsla;
 
-#[test]
-fn dark_selection_lifts_muted_ink_and_keeps_heading_brighter() {
+fn dark_theme() -> Theme {
     let mut theme = Theme::default();
-    theme.surface.l = 0.2;
-    theme.muted.l = 0.55;
+    theme.surface.l = 0.20;
+    theme.accent.l = 0.40;
+    theme.muted.l = 0.48;
     theme.foreground.l = 0.78;
-    theme.foreground_bright.l = 0.92;
+    theme.foreground_bright.l = 0.98;
+    theme
+}
 
-    let muted = selected_ink(theme.muted, &theme);
-    let body = selected_ink(theme.foreground, &theme);
-    let heading = selected_ink(theme.foreground_bright, &theme);
-    assert!(muted.l >= 0.86);
-    assert!(heading.l > body.l);
-    assert!(heading.l <= 0.95);
+fn selected_contrast(ink: Hsla, theme: &Theme) -> f64 {
+    let wash = color(theme.surface).mix(color(theme.accent), SELECTION.into());
+    ratio(color(ink), wash)
 }
 
 #[test]
-fn selected_syntax_keeps_hue_and_saturation_on_dark_and_light_surfaces() {
-    let mut theme = Theme::default();
-    let inks = [theme.code_inks[0], theme.code_inks[1]];
-    assert_ne!(inks[0].h, inks[1].h);
-    for surface in [0.2, 0.5, 0.9] {
-        theme.surface.l = surface;
-        for ink in inks {
+fn selected_roles_clear_contrast_on_dark_and_light_washes() {
+    let dark = dark_theme();
+    let mut light = dark;
+    light.surface.l = 0.95;
+    light.accent.l = 0.20;
+    light.muted.l = 0.49;
+    light.foreground.l = 0.39;
+    for ink in &mut light.code_inks {
+        ink.l = 0.39;
+    }
+    for theme in [dark, light] {
+        for ink in [theme.muted, theme.foreground]
+            .into_iter()
+            .chain(theme.code_inks)
+        {
             let selected = selected_ink(ink, &theme);
-            assert_eq!((selected.h, selected.s, selected.a), (ink.h, ink.s, ink.a));
-            let range = if surface < 0.5 {
-                0.86..=0.95
-            } else {
-                0.08..=0.22
-            };
-            assert!(range.contains(&selected.l));
+            assert!(selected_contrast(selected, &theme) >= 6.2, "{selected:?}");
         }
     }
+}
+
+#[test]
+fn already_legible_heading_stays_brighter_than_body_on_dark_wash() {
+    let theme = dark_theme();
+    let body = selected_ink(theme.foreground, &theme);
+    let heading = selected_ink(theme.foreground_bright, &theme);
+    assert_eq!(heading, theme.foreground_bright);
+    assert!(color(heading).luminance() > color(body).luminance());
+}
+
+#[test]
+fn selected_syntax_lifts_teal_only_as_far_as_needed() {
+    let mut theme = dark_theme();
+    let ink = &mut theme.code_inks[0];
+    ink.h = 0.48;
+    ink.s = 0.60;
+    ink.l = 0.42;
+    let ink = *ink;
+    assert!(selected_contrast(ink, &theme) < 6.2);
+    let selected = selected_ink(ink, &theme);
+    assert_eq!((selected.h, selected.a), (ink.h, ink.a));
+    assert_eq!(selected.s, ink.s + 0.25);
+    assert!(selected.l > ink.l && selected.l < 0.75, "{selected:?}");
+    assert!(selected_contrast(selected, &theme) >= 6.2);
+}
+
+#[test]
+fn selected_ink_uses_the_cap_when_the_target_is_out_of_range() {
+    let mut theme = dark_theme();
+    theme.surface.s = 0.0;
+    theme.accent.s = 0.0;
+    theme.surface.l = 0.44;
+    theme.accent.l = 0.44;
+    let selected = selected_ink(theme.muted, &theme);
+    assert_eq!(selected.l, 0.95);
+    assert!(selected_contrast(selected, &theme) < 6.2);
+
+    theme.surface.l = 0.52;
+    theme.accent.l = 0.52;
+    let selected = selected_ink(theme.muted, &theme);
+    assert_eq!(selected.l, 0.08);
+    assert!(selected_contrast(selected, &theme) < 6.2);
 }
 
 thread_local! {

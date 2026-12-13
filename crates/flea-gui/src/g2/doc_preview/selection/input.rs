@@ -1,3 +1,4 @@
+pub(crate) use super::ink::selected_ink;
 use super::{Active, Chunk, CopyState, Position, SelectAll, Selection, Span};
 use gpui::{
     div, fill, point, px, size, App, Bounds, ClipboardItem, ContentMask, Context, CursorStyle, Div,
@@ -255,26 +256,6 @@ impl Selection {
 pub(crate) const SELECTION: f32 = 0.24;
 // A deeper accent wash stays visible on bright PDF paper and keeps dark glyphs legible.
 pub(crate) const PDF_SELECTION: f32 = 0.36;
-
-// Midpoint that determines whether selected ink needs to lighten or darken.
-const DARK_SURFACE_CUTOFF: f32 = 0.5;
-// Move each ink toward higher contrast while preserving differences within the clamp.
-const SELECTED_LIGHTNESS_SHIFT: f32 = 0.10;
-// Keep dark-surface ink legible and leave room for brighter roles.
-const DARK_SELECTED_MIN_L: f32 = 0.86;
-const DARK_SELECTED_MAX_L: f32 = 0.95;
-// Keep light-surface ink dark enough to read and leave room for darker roles.
-const LIGHT_SELECTED_MIN_L: f32 = 0.08;
-const LIGHT_SELECTED_MAX_L: f32 = 0.22;
-
-pub(crate) fn selected_ink(ink: Hsla, theme: &crate::palette::Theme) -> Hsla {
-    let l = if theme.surface.l < DARK_SURFACE_CUTOFF {
-        (ink.l + SELECTED_LIGHTNESS_SHIFT).clamp(DARK_SELECTED_MIN_L, DARK_SELECTED_MAX_L)
-    } else {
-        (ink.l - SELECTED_LIGHTNESS_SHIFT).clamp(LIGHT_SELECTED_MIN_L, LIGHT_SELECTED_MAX_L)
-    };
-    Hsla { l, ..ink }
-}
 
 /// Paint the field selection recipe over the original run, keeping its shaping and clip.
 pub fn paint(
