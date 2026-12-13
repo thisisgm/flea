@@ -51,18 +51,111 @@ fn child(cx: &mut TestAppContext) -> (WindowHandle<Shell>, Point<Pixels>, Reques
 }
 
 #[test]
-fn columns_click_child_folder_responds_without_clicking_its_parent() {
+fn columns_click_child_folder_selects_and_peeks_after_promotion() {
     let mut cx = host::context();
     let (handle, at, _requests) = child(&mut cx);
     let mut vcx = VisualTestContext::from_window(handle.into(), &cx);
     vcx.simulate_mouse_move(at, None, Modifiers::none());
     vcx.simulate_mouse_down(at, MouseButton::Left, Modifiers::none());
     vcx.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
+    host::change(&mut vcx, handle, |shell, window, cx| {
+        let pane = shell.panes[0].as_ref().unwrap();
+        assert_eq!(pane.pane.place(), "/srv/a/b/c/d01");
+        assert_eq!(
+            pane.nav.pending_select.as_deref(),
+            Some("/srv/a/b/c/d01/inside")
+        );
+        land_promoted_child(shell, window, cx);
+        let pane = shell.panes[0].as_ref().unwrap();
+        assert_eq!(pane.path, "/srv/a/b/c/d01");
+        assert_eq!(pane.selected, [0]);
+        let columns = pane.columns.as_ref().unwrap();
+        assert_eq!(
+            columns.area.tracks().last().unwrap().path,
+            "/srv/a/b/c/d01/inside"
+        );
+    });
+}
+
+fn land_promoted_child(
+    shell: &mut Shell,
+    window: &mut gpui::Window,
+    cx: &mut gpui::Context<Shell>,
+) {
+    use crate::backend::Event;
+    use flea::protocol::Reply;
+    for reply in [
+        Reply::Listed {
+            path: "/srv/a/b/c/d01".into(),
+            total: 2,
+        },
+        Reply::Rows {
+            start: 0,
+            listing: 4,
+            rows: vec![host::row("inside", true), host::row("notes.txt", false)],
+        },
+    ] {
+        shell.receive(0, Event::Reply(reply), window, cx);
+    }
+    host::settle(shell, window, cx);
+}
+
+#[test]
+fn columns_child_folder_double_click_enters_on_release_before_or_after_promotion_lands() {
+    for landed in [false, true] {
+        let mut cx = host::context();
+        let (handle, at, _requests) = child(&mut cx);
+        let mut vcx = VisualTestContext::from_window(handle.into(), &cx);
+        vcx.simulate_mouse_move(at, None, Modifiers::none());
+        vcx.simulate_mouse_down(at, MouseButton::Left, Modifiers::none());
+        vcx.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
+        if landed {
+            host::change(&mut vcx, handle, land_promoted_child);
+            host::frame(&mut vcx, handle);
+        }
+        vcx.simulate_event(gpui::MouseDownEvent {
+            position: at,
+            button: MouseButton::Left,
+            click_count: 2,
+            ..Default::default()
+        });
+        host::change(&mut vcx, handle, |shell, _, _| {
+            assert_eq!(
+                shell.panes[0].as_ref().unwrap().pane.place(),
+                "/srv/a/b/c/d01"
+            );
+        });
+        vcx.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
+        host::change(&mut vcx, handle, |shell, _, _| {
+            let pane = shell.panes[0].as_ref().unwrap();
+            assert_eq!(
+                pane.pane.place(),
+                "/srv/a/b/c/d01/inside",
+                "landed={landed}"
+            );
+            assert!(pane.nav.pending_select.is_none());
+        });
+    }
+}
+
+#[test]
+fn columns_child_folder_single_click_mode_enters_on_release() {
+    let mut cx = host::context();
+    let (handle, at, _requests) = child(&mut cx);
+    host::change(&mut cx, handle, |shell, _, _| {
+        shell.launch.settings.data = flea::jsondoc::parse(r#"{"openMode":"single"}"#).unwrap();
+    });
+    let mut vcx = VisualTestContext::from_window(handle.into(), &cx);
+    vcx.simulate_mouse_move(at, None, Modifiers::none());
+    vcx.simulate_mouse_down(at, MouseButton::Left, Modifiers::none());
+    host::change(&mut vcx, handle, |shell, _, _| {
+        assert_eq!(shell.panes[0].as_ref().unwrap().pane.place(), "/srv/a/b/c");
+    });
+    vcx.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
     host::change(&mut vcx, handle, |shell, _, _| {
         assert_eq!(
             shell.panes[0].as_ref().unwrap().pane.place(),
-            "/srv/a/b/c/d01/inside",
-            "a visible child folder takes the first click"
+            "/srv/a/b/c/d01/inside"
         );
     });
 }

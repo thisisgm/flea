@@ -244,20 +244,7 @@ impl Shell {
             } else {
                 "file"
             };
-            let column = self.view == crate::window::startup::View::Columns
-                && kind == "dir"
-                && event.button == MouseButton::Left
-                && !press.event.modifiers.control
-                && !press.event.modifiers.shift;
-            if column && count != 1 {
-                return;
-            }
-            let effect = pointer(
-                if column { "column" } else { "listing" },
-                kind,
-                &press.event,
-            )
-            .map(|binding| binding.effect);
+            let effect = pointer("listing", kind, &press.event).map(|binding| binding.effect);
             if matches!(effect, None | Some("nothing")) {
                 return;
             }

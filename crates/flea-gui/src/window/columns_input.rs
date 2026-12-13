@@ -101,8 +101,7 @@ impl Shell {
             self.keyboard.context = flea::keys::Context::Listing;
         }
         cx.stop_propagation();
-        // ColumnsArea.qml:543-546: the child column takes a background right click while its shown folder still loads.
-        // Finder rule 5 keeps the columns still, so it opens that folder's path menu as an answered child does.
+        // The waiting child opens its own background menu without moving the columns.
         let waiting_child = event.button == MouseButton::Right
             && view.slot == Slot::Child
             && row.is_none()
@@ -179,59 +178,18 @@ impl Shell {
             }
             return;
         }
-        if event.button != MouseButton::Left {
+        if event.button != MouseButton::Left || view.slot != Slot::Active || row.is_none() {
             return;
         }
-        let Some((name, dir)) = row else { return };
-        if view.slot == Slot::Active {
-            host.pane.cursor = index;
-            match host.filter.shown.as_deref() {
-                Some(rows) => host
-                    .pane
-                    .reveal_view(rows.iter().position(|&row| row == index).unwrap_or(0)),
-                None => host.pane.reveal_cursor(),
-            }
-        }
-        if dir && (view.slot != Slot::Active || event.click_count == 2) {
-            let target = crate::navigation::history::join(&view.path, &name);
-            let _ = self.step(
-                side,
-                super::super::navigate::Step::OpenPlace(target),
-                window,
-                cx,
-            );
-        }
-        if !dir && view.slot != Slot::Active && !blocked {
-            // A first tap selects on release, so a held press can still lift this peek's file.
-            if event.click_count == 2 {
-                let path = crate::navigation::history::join(&view.path, &name);
-                self.open_file(side, path, window, cx);
-            }
+        host.pane.cursor = index;
+        match host.filter.shown.as_deref() {
+            Some(rows) => host
+                .pane
+                .reveal_view(rows.iter().position(|&row| row == index).unwrap_or(0)),
+            None => host.pane.reveal_cursor(),
         }
         self.sync_columns(window, cx);
         cx.notify();
-    }
-
-    /// Every press first ends a neighbour file tap; only that gesture's second tap opens the file, before any track sees it.
-    pub(crate) fn columns_file_tap(
-        &mut self,
-        side: usize,
-        event: &MouseDownEvent,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let blocked = self.pointer_input_blocked(event.position, cx);
-        let Some(file) = self.panes[side]
-            .as_mut()
-            .and_then(|host| host.columns.as_mut())
-            .and_then(|columns| columns.file_tap.take())
-        else {
-            return;
-        };
-        if event.button == MouseButton::Left && event.click_count == 2 && !blocked {
-            cx.stop_propagation();
-            self.open_file(side, file, window, cx);
-        }
     }
 
     pub(crate) fn columns_landed(

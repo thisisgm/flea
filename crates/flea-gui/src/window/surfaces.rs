@@ -57,20 +57,6 @@ impl Surfaces {
             });
         }
     }
-    pub(crate) fn natural_width(&self, window: &gpui::Window, cx: &gpui::App) -> Option<f32> {
-        match self.shown?.0 {
-            Kind::Empty => self
-                .hero
-                .as_ref()
-                .map(|hero| hero.read(cx).natural_width(window)),
-            Kind::Locked | Kind::Error | Kind::Waiting => self
-                .notice
-                .as_ref()
-                .map(|notice| notice.read(cx).natural_width(window)),
-            _ => None,
-        }
-    }
-
     /// PaneStates' two layers as the last sync mounted them: the empty hero shown, and a state message with facts.
     pub(crate) fn layers(&self, cx: &gpui::App) -> (bool, bool) {
         let kind = self.shown.map(|(kind, _, _)| kind);
