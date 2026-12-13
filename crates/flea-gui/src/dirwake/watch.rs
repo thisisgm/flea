@@ -162,13 +162,8 @@ fn arm_input(inotify: c_int, spec: &DirWatch, placed: &mut Watches) -> io::Resul
         if meta.is_file() {
             // The inode reports writes through hard links outside the watched directories.
             return match place(inotify, placed, &path, FILE_MASK, None) {
-                // The parent already sees chmod and replacement of an unreadable file.
-                Err(error)
-                    if missing_component(&error)
-                        || error.kind() == io::ErrorKind::PermissionDenied =>
-                {
-                    Ok(())
-                }
+                // The parent remains armed while a refused inode watch waits for re-arm.
+                Err(error) if missing_component(&error) => Ok(()),
                 result => result,
             };
         }

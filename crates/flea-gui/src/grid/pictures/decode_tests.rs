@@ -26,7 +26,10 @@ fn only_non_png_files_start_the_fallback_loader(cx: &mut TestAppContext) {
     ] {
         let task = owner.update(cx, |_, cx| {
             let calls = Rc::clone(&calls);
-            spawn_file_with(file, Some(16), cx, move || calls.set(calls.get() + 1))
+            let file = file.to_owned();
+            cx.spawn(async move |_, cx| {
+                load_file_with(&file, Some(16), cx, move || calls.set(calls.get() + 1)).await
+            })
         });
         cx.run_until_parked();
         let decoded = futures_lite::future::block_on(futures_lite::future::poll_once(task))

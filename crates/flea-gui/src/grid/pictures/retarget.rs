@@ -49,11 +49,10 @@ impl Pictures {
             }) => {
                 if decode::needs_upgrade(*capped, target) && !file.is_empty() {
                     if redecoding.as_ref().is_none_or(|run| run.target != target) {
-                        let work = decode::spawn_file(file, target, cx);
                         let answered = file.to_owned();
                         let pictures = Rc::downgrade(self);
                         let task = cx.spawn(async move |this, cx| {
-                            let decoded = work.await;
+                            let decoded = decode::load_file(&answered, target, cx).await;
                             let _ = this.update(cx, |_, cx| {
                                 if let Some(pictures) = pictures.upgrade() {
                                     pictures.redecoded(listing, row, &answered, target, decoded);
@@ -106,11 +105,10 @@ impl Pictures {
                 _task,
                 ..
             }) if *decoding_target != target => {
-                let work = decode::spawn_file(file, target, cx);
                 let answered = file.to_owned();
                 let pictures = Rc::downgrade(self);
                 *_task = cx.spawn(async move |this, cx| {
-                    let decoded = work.await;
+                    let decoded = decode::load_file(&answered, target, cx).await;
                     let _ = this.update(cx, |_, cx| {
                         if let Some(pictures) = pictures.upgrade() {
                             pictures.decoded(listing, row, &answered, target, decoded);

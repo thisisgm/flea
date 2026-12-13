@@ -78,3 +78,60 @@ mod tests {
         assert_eq!(path("literal\\400"), PathBuf::from("literal\\400"));
     }
 }
+
+/// Resolve links until a caller-supplied mount boundary, optionally accepting the nearest existing ancestor.
+pub fn resolve_for_mount(
+    path: &std::path::Path,
+    nearest: bool,
+    stop: impl Fn(&std::path::Path) -> bool,
+    read_link: impl Fn(&std::path::Path) -> std::io::Result<PathBuf>,
+) -> Option<PathBuf> {
+    use std::{io::ErrorKind, path::Component};
+    let parts = |path: &std::path::Path| -> Vec<OsString> {
+        path.components()
+            .filter(|c| matches!(c, Component::Normal(_) | Component::ParentDir))
+            .rev()
+            .map(|c| c.as_os_str().to_owned())
+            .collect()
+    };
+    let mut todo = parts(path);
+    let mut at = PathBuf::from("/");
+    let mut hops = 0;
+    while let Some(name) = todo.pop() {
+        if name == ".." {
+            at.pop();
+            continue;
+        }
+        let next = at.join(&name);
+        if stop(&next) {
+            let mut out = next;
+            out.extend(todo.iter().rev());
+            return Some(out);
+        }
+        match read_link(&next) {
+            Ok(target) => {
+                hops += 1;
+                if hops > 40 {
+                    return None;
+                }
+                if target.is_absolute() {
+                    at = PathBuf::from("/");
+                }
+                todo.extend(parts(&target));
+            }
+            Err(e) if e.kind() == ErrorKind::InvalidInput => at = next,
+            Err(e)
+                if nearest
+                    && matches!(e.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory) =>
+            {
+                return Some(at);
+            }
+            Err(_) => return None,
+        }
+    }
+    Some(at)
+}
+
+#[path = "mount_table_watch.rs"]
+mod watch;
+pub use watch::inotify_reliable;

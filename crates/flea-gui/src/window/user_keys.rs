@@ -1,5 +1,5 @@
 //! The user's key file (`$XDG_CONFIG_HOME/flea/keys.toml`): read at start and on change, consulted after the key table leaves a listing key unbound, and before it where an entry's `replaces` takes the chord.
-use crate::{dirwake, state::Shell};
+use crate::state::Shell;
 use flea::{
     jsondoc::Json,
     keys::user::{self, UserBinding},
@@ -11,7 +11,6 @@ use std::{
     io::Read,
     os::unix::fs::MetadataExt,
     path::{Path, PathBuf},
-    time::Duration,
 };
 
 #[path = "user_keys_layout.rs"]
@@ -25,32 +24,8 @@ pub(crate) mod test_fixture;
 #[path = "user_keys_projection_tests.rs"]
 mod projection_tests;
 
-#[cfg(test)]
-#[path = "user_keys_watch_tests.rs"]
-mod watch_tests;
-
-const FALLBACK_POLL: Duration = Duration::from_secs(2);
-
-fn watch(path: &Path) -> (Option<dirwake::DirWake>, async_channel::Receiver<()>) {
-    watch_with_tick(path, FALLBACK_POLL)
-}
-
-fn watch_with_tick(
-    path: &Path,
-    tick: Duration,
-) -> (Option<dirwake::DirWake>, async_channel::Receiver<()>) {
-    let (send, receiver) = async_channel::bounded(1);
-    let dirs = dirwake::DirWatch::file(path).into_iter().collect();
-    let wake = dirwake::start("user-keys", dirs, tick, move || {
-        !matches!(
-            send.try_send(()),
-            Err(async_channel::TrySendError::Closed(()))
-        )
-    })
-    .map_err(|error| eprintln!("flea-gui: user-keys wake: {error}; changes wait for the poll"))
-    .ok();
-    (wake, receiver)
-}
+#[path = "user_keys_follow.rs"]
+mod follow;
 
 // Failed reads retry even when a permission repair leaves coarse filesystem timestamps unchanged.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -83,14 +58,21 @@ pub(crate) enum Bound {
     Plugin(String),
 }
 
-pub(super) fn read(path: &PathBuf, last: Option<Stamp>) -> Option<(Option<Stamp>, user::UserKeys)> {
+type KeyRead = Option<(Option<Stamp>, user::UserKeys)>;
+
+pub(super) fn read(path: &Path, last: Option<Stamp>) -> KeyRead {
     let problem = |detail: String| user::UserKeys {
         bindings: Vec::new(),
         problems: vec![user::Problem { line: 0, detail }],
     };
     let metadata = match std::fs::metadata(path) {
         Ok(metadata) => metadata,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+        Err(error)
+            if matches!(
+                error.kind(),
+                std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory
+            ) =>
+        {
             let stamp = Some(Stamp::Absent);
             return (stamp != last).then(|| (stamp, user::UserKeys::default()));
         }
@@ -196,64 +178,6 @@ impl Shell {
                     .collect(),
             );
         }
-    }
-
-    /// Starts the live key file watch once per window; the path comes from the config home unless a test set one.
-    pub(crate) fn follow_user_keys(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.user_keys.watch.is_some() {
-            return;
-        }
-        // A test names its own file, so no test reads the build host's config home.
-        if cfg!(test) && self.user_keys.path.is_none() {
-            return;
-        }
-        if self.user_keys.path.is_none() {
-            self.user_keys.path = flea::userfile::config_home()
-                .ok()
-                .map(|home| home.join(user::FILE));
-        }
-        let Some(path) = self.user_keys.path.clone() else {
-            return;
-        };
-        let shell = cx.entity().downgrade();
-        let handle = window.window_handle();
-        self.user_keys.layout_watch = Some(cx.on_keyboard_layout_change(move |cx| {
-            let _ = handle.update(cx, |_, window, cx| {
-                let _ = shell.update(cx, |shell, cx| shell.user_keys_changed(window, cx));
-            });
-        }));
-        self.user_keys.watch = Some(cx.spawn_in(window, async move |this, cx| {
-            let watched_path = path.clone();
-            let (wake, changes) = cx
-                .background_executor()
-                .spawn(async move { watch(&watched_path) })
-                .await;
-            loop {
-                let Ok(last) = this.update(cx, |shell, _| shell.user_keys.stamp) else {
-                    break;
-                };
-                let path = path.clone();
-                let changed = cx
-                    .background_executor()
-                    .spawn(async move { read(&path, last) })
-                    .await;
-                if let Some((stamp, keys)) = changed {
-                    let applied = this.update_in(cx, |shell, window, cx| {
-                        shell.user_keys.stamp = stamp;
-                        shell.user_keys.facts.keys = keys;
-                        shell.user_keys_changed(window, cx);
-                    });
-                    if applied.is_err() {
-                        break;
-                    }
-                }
-                if wake.is_none() {
-                    cx.background_executor().timer(FALLBACK_POLL).await;
-                } else if changes.recv().await.is_err() {
-                    break;
-                }
-            }
-        }));
     }
 
     /// The bindings, the enabled plugin actions or the preset changed: refresh Settings > Keys and say each new refusal once on stderr.

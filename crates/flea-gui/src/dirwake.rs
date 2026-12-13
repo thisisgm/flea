@@ -93,17 +93,23 @@ impl From<PathBuf> for DirWatch {
 
 type Watches = HashMap<c_int, Vec<Option<OsString>>>;
 
-fn matches_events(mut bytes: &[u8], watches: &Watches) -> bool {
-    while let Some(header) = bytes.get(..EVENT_HEADER) {
+fn events(mut bytes: &[u8]) -> impl Iterator<Item = (c_int, u32, &[u8])> {
+    std::iter::from_fn(move || {
+        let header = bytes.get(..EVENT_HEADER)?;
         let word = |at| u32::from_ne_bytes(header[at..at + 4].try_into().expect("inotify word"));
         let wd = word(0) as c_int;
         let mask = word(4);
         let length = word(12) as usize;
-        let Some(name) = bytes[EVENT_HEADER..].get(..length) else {
-            break;
-        };
+        let name = bytes[EVENT_HEADER..].get(..length)?;
         let name = name.split(|&byte| byte == 0).next().unwrap_or_default();
-        if mask & IN_IGNORED == 0
+        bytes = &bytes[EVENT_HEADER + length..];
+        Some((wd, mask, name))
+    })
+}
+
+fn matches_events(bytes: &[u8], watches: &Watches) -> bool {
+    events(bytes).any(|(wd, mask, name)| {
+        mask & IN_IGNORED == 0
             && (wd == -1
                 || watches.get(&wd).is_some_and(|filters| {
                     name.is_empty()
@@ -113,22 +119,24 @@ fn matches_events(mut bytes: &[u8], watches: &Watches) -> bool {
                                 .is_none_or(|filter| filter.as_bytes() == name)
                         })
                 }))
-        {
-            return true;
-        }
-        bytes = &bytes[EVENT_HEADER + length..];
-    }
-    false
+    })
 }
 
-fn drain(inotify: c_int, buf: &mut [u8], watches: &Watches) -> bool {
+fn drain(
+    inotify: c_int,
+    buf: &mut [u8],
+    watches: &Watches,
+    observe: &mut impl FnMut(&[u8]),
+) -> bool {
     let mut changed = false;
     for _ in 0..MAX_DRAIN_READS {
         let read = unsafe { read(inotify, buf.as_mut_ptr().cast(), buf.len()) };
         let Ok(read @ 1..) = usize::try_from(read) else {
             break;
         };
-        changed |= matches_events(&buf[..read], watches);
+        let batch = &buf[..read];
+        observe(batch);
+        changed |= matches_events(batch, watches);
     }
     changed
 }
@@ -148,9 +156,29 @@ fn start_with(
     name: &'static str,
     dirs: Vec<DirWatch>,
     tick: Duration,
+    wake: impl FnMut() -> bool + Send + 'static,
+    inotify_enabled: bool,
+    before_rearm: impl FnMut() + Send + 'static,
+) -> io::Result<DirWake> {
+    start_observed(
+        name,
+        dirs,
+        tick,
+        wake,
+        inotify_enabled,
+        before_rearm,
+        |_| {},
+    )
+}
+
+fn start_observed(
+    name: &'static str,
+    dirs: Vec<DirWatch>,
+    tick: Duration,
     mut wake: impl FnMut() -> bool + Send + 'static,
     inotify_enabled: bool,
     mut before_rearm: impl FnMut() + Send + 'static,
+    mut observe: impl FnMut(&[u8]) + Send + 'static,
 ) -> io::Result<DirWake> {
     let inotify = Fd(if inotify_enabled {
         unsafe { inotify_init1(NONBLOCK | CLOEXEC) }
@@ -208,7 +236,7 @@ fn start_with(
                     }
                     thread::sleep(tick);
                 }
-                let event = fds[0].revents != 0 && drain(inotify.0, &mut buf, &held);
+                let event = fds[0].revents != 0 && drain(inotify.0, &mut buf, &held, &mut observe);
                 let changed = event || ready < 0 || (!armed && Instant::now() >= due);
                 if changed && inotify.0 >= 0 {
                     // Leave events arriving during arm queued for the next poll.
@@ -229,3 +257,7 @@ fn start_with(
 #[cfg(test)]
 #[path = "dirwake_tests.rs"]
 pub(crate) mod tests;
+
+#[cfg(test)]
+#[path = "dirwake_edge_tests.rs"]
+mod edge_tests;

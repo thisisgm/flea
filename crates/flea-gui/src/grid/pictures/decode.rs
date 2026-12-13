@@ -1,6 +1,6 @@
 //! Off-thread thumbnail decode and slot-sized Catmull-Rom downscaling into GPUI BGRA textures.
 use crate::g2::quick_look_overlay::resize::reduce;
-use gpui::{Asset, Context, ImageAssetLoader, RenderImage, Resource, Task};
+use gpui::{Asset, AsyncApp, Context, ImageAssetLoader, RenderImage, Resource, Task};
 use std::{
     fs::File,
     io::{BufRead, BufReader},
@@ -51,41 +51,39 @@ pub(super) fn oversized((w, h): (u32, u32), target: Option<u32>) -> bool {
     })
 }
 
-pub(super) fn spawn_file<T: 'static>(
+pub(super) async fn load_file(
     file: &str,
     target: Option<u32>,
-    cx: &mut Context<T>,
-) -> Task<Option<Decoded>> {
-    spawn_file_with(file, target, cx, || {})
+    cx: &mut AsyncApp,
+) -> Option<Decoded> {
+    load_file_with(file, target, cx, || {}).await
 }
 
-fn spawn_file_with<T: 'static>(
+async fn load_file_with(
     file: &str,
     target: Option<u32>,
-    cx: &mut Context<T>,
-    on_fallback: impl FnOnce() + 'static,
-) -> Task<Option<Decoded>> {
+    cx: &mut AsyncApp,
+    on_fallback: impl FnOnce(),
+) -> Option<Decoded> {
     let path: Arc<Path> = Arc::from(&*flea::bytename::view(file));
-    cx.spawn(async move |_, cx| {
-        let png_path = Arc::clone(&path);
-        let png = cx
-            .background_executor()
-            .spawn(async move { decode_png_file(&png_path, target) })
-            .await;
-        match png {
-            PngOutcome::Decoded(decoded) => Some(decoded),
-            PngOutcome::Invalid => None,
-            PngOutcome::NotPng => {
-                cx.update(|app| {
-                    on_fallback();
-                    let fallback = <ImageAssetLoader as Asset>::load(Resource::Path(path), app);
-                    app.background_executor()
-                        .spawn(async move { Some(fit_loaded(fallback.await.ok()?, target)) })
-                })
-                .await
-            }
+    let png_path = Arc::clone(&path);
+    let png = cx
+        .background_executor()
+        .spawn(async move { decode_png_file(&png_path, target) })
+        .await;
+    match png {
+        PngOutcome::Decoded(decoded) => Some(decoded),
+        PngOutcome::Invalid => None,
+        PngOutcome::NotPng => {
+            cx.update(|app| {
+                on_fallback();
+                let fallback = <ImageAssetLoader as Asset>::load(Resource::Path(path), app);
+                app.background_executor()
+                    .spawn(async move { Some(fit_loaded(fallback.await.ok()?, target)) })
+            })
+            .await
         }
-    })
+    }
 }
 
 #[cfg(test)]

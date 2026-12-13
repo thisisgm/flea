@@ -4,9 +4,13 @@ use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{
     atomic::{AtomicBool, Ordering},
-    Arc, Condvar, Mutex,
+    Arc, Mutex,
 };
 use std::time::{Duration, Instant};
+
+#[path = "watchpoll_schedule.rs"]
+mod schedule;
+use schedule::{run, MountWatch, Schedule};
 
 // Inotify never delivers a remote change, so the open network folder is re-statted here.
 pub const POLL_SECS: u64 = 5;
@@ -44,7 +48,8 @@ fn apply(state: &mut (PathBuf, i64), stat_path: &Path, mtime: i64) -> Option<Pat
 }
 
 // One mark per dead path with its helper's return flag, so a blocked helper holds its wedge past the TTL.
-type Classify = Arc<dyn Fn(&Path) -> &'static str + Send + Sync>;
+type Classify = Arc<dyn Fn(&Path) -> Option<&'static str> + Send + Sync>;
+type Probe = (Option<&'static str>, i64);
 type Stat = Arc<dyn Fn(&Path) -> i64 + Send + Sync>;
 type Wedged = Arc<Mutex<HashMap<PathBuf, (Instant, Arc<AtomicBool>)>>>;
 
@@ -54,7 +59,7 @@ fn classify_and_stat_under_deadline(
     classify: Classify,
     stat: Stat,
     timeout: Duration,
-) -> (Option<(&'static str, i64)>, Arc<AtomicBool>) {
+) -> (Option<Probe>, Arc<AtomicBool>) {
     let done = Arc::new(AtomicBool::new(false));
     let back = Arc::clone(&done);
     let (over, rx) = std::sync::mpsc::channel();
@@ -64,7 +69,11 @@ fn classify_and_stat_under_deadline(
         .spawn(move || {
             let class = classify(&owned);
             // A class no poll wants costs no stat, so a local folder never waits on its own mtime.
-            let mtime = if polls(class) { stat(&owned) } else { 0 };
+            let mtime = if class.is_some_and(polls) {
+                stat(&owned)
+            } else {
+                0
+            };
             back.store(true, Ordering::Relaxed);
             let _ = over.send((class, mtime));
         })
@@ -107,7 +116,8 @@ fn poll_once(
                 .unwrap_or_else(|p| p.into_inner())
                 .insert(open.to_path_buf(), (Instant::now(), done));
         }
-        Some((class, mtime)) => {
+        Some((None, _)) => {}
+        Some((Some(class), mtime)) => {
             if !polls(class) {
                 return false;
             }
@@ -130,15 +140,20 @@ fn poll_once(
 
 struct Folder {
     state: Mutex<(PathBuf, i64)>,
-    local: AtomicBool,
+    locality: Mutex<(u64, bool)>,
 }
 
 impl Folder {
     fn new(path: PathBuf) -> Arc<Self> {
         Arc::new(Self {
             state: Mutex::new((path, 0)),
-            local: AtomicBool::new(false),
+            locality: Mutex::new((0, false)),
         })
+    }
+
+    fn recheck(&self) {
+        let mut locality = self.locality.lock().unwrap_or_else(|p| p.into_inner());
+        *locality = (locality.0.wrapping_add(1), false);
     }
 
     fn close(&self) {
@@ -156,6 +171,8 @@ struct Watched {
     children: HashMap<PathBuf, Arc<Folder>>,
     changed: bool,
     stopped: bool,
+    #[cfg(test)]
+    settled: Option<std::sync::mpsc::Sender<()>>,
 }
 
 impl Watched {
@@ -190,7 +207,8 @@ fn poll_round(
 ) -> bool {
     let mut active = false;
     for folder in folders {
-        if folder.local.load(Ordering::Relaxed) {
+        let (generation, local) = *folder.locality.lock().unwrap_or_else(|p| p.into_inner());
+        if local {
             continue;
         }
         let path = folder
@@ -201,34 +219,26 @@ fn poll_round(
             .clone();
         if !path.as_os_str().is_empty() {
             let remote = poll_once(&path, &folder.state, wedged, classify, stat, timeout, tx);
-            folder.local.store(!remote, Ordering::Relaxed);
+            let mut locality = folder.locality.lock().unwrap_or_else(|p| p.into_inner());
+            if locality.0 == generation {
+                locality.1 = !remote;
+            }
             active |= remote;
         }
     }
     active
 }
 
-type Schedule = Arc<(Mutex<Watched>, Condvar)>;
-
 pub struct Poller {
-    schedule: Schedule,
-    startup: super::lazy::Lazy<()>,
+    startup: super::lazy::Lazy<Arc<Schedule>>,
 }
 
 impl Poller {
     pub fn new(tx: Sender<Event>) -> Self {
-        Self::with_hooks(tx, super::extclass::classify, stat_mtime)
-    }
-
-    fn with_hooks(
-        tx: Sender<Event>,
-        classify: impl Fn(&Path) -> &'static str + Send + Sync + 'static,
-        stat: impl Fn(&Path) -> i64 + Send + Sync + 'static,
-    ) -> Self {
         Self::with_interval(
             tx,
-            Arc::new(classify),
-            Arc::new(stat),
+            Arc::new(super::extclass::watch_class),
+            Arc::new(stat_mtime),
             Duration::from_secs(POLL_SECS),
         )
     }
@@ -239,33 +249,32 @@ impl Poller {
         stat: Stat,
         interval: Duration,
     ) -> Self {
-        let schedule: Schedule = Arc::default();
-        let shared = Arc::clone(&schedule);
+        Self::with_mounts(tx, classify, stat, interval, MountWatch::default)
+    }
+
+    fn with_mounts(
+        tx: Sender<Event>,
+        classify: Classify,
+        stat: Stat,
+        interval: Duration,
+        mounts: impl FnOnce() -> MountWatch + Send + 'static,
+    ) -> Self {
         let startup = super::lazy::Lazy::new(move || {
+            let schedule = Arc::new(Schedule::new());
+            let shared = Arc::clone(&schedule);
             let thread = std::thread::Builder::new()
                 .name("flea-watchpoll".into())
-                .spawn(move || {
-                    run(&shared, &classify, &stat, interval, &tx);
-                });
+                .spawn(move || run(&shared, &classify, &stat, interval, &tx, mounts()));
             if let Err(error) = thread {
                 eprintln!("flea: could not start watch poller: {error}");
             }
+            schedule
         });
-        Self { schedule, startup }
-    }
-
-    fn change(&self, update: impl FnOnce(&mut Watched) -> bool) {
-        let (state, wake) = &*self.schedule;
-        let mut state = state.lock().unwrap_or_else(|p| p.into_inner());
-        if update(&mut state) {
-            state.changed = true;
-            wake.notify_one();
-        }
+        Self { startup }
     }
 
     pub fn set(&self, path: PathBuf) {
-        let _ = &*self.startup;
-        self.change(|state| {
+        self.startup.change(|state| {
             if let Some(previous) = state.open.replace(Folder::new(path)) {
                 previous.close();
             }
@@ -275,22 +284,26 @@ impl Poller {
 
     pub fn set_children(&self, paths: impl IntoIterator<Item = PathBuf>) {
         let mut wanted: HashSet<_> = paths.into_iter().collect();
-        if !wanted.is_empty() {
-            let _ = &*self.startup;
-        }
-        self.change(|state| {
-            let before = state.children.len();
-            let mut recheck = false;
+        let schedule = if wanted.is_empty() {
+            let Some(schedule) = self.startup.get() else {
+                return;
+            };
+            schedule
+        } else {
+            &*self.startup
+        };
+        schedule.change(|state| {
+            let had_children = !state.children.is_empty();
             state.children.retain(|path, folder| {
                 if wanted.remove(path) {
-                    recheck |= folder.local.swap(false, Ordering::Relaxed);
+                    folder.recheck();
                     true
                 } else {
                     folder.close();
                     false
                 }
             });
-            let changed = recheck || before != state.children.len() || !wanted.is_empty();
+            let changed = had_children || !wanted.is_empty();
             state.children.extend(
                 wanted
                     .into_iter()
@@ -301,62 +314,31 @@ impl Poller {
     }
 
     pub fn clear(&self) {
-        self.change(|state| {
-            state.clear();
-            true
-        });
+        if let Some(schedule) = self.startup.get() {
+            schedule.change(|state| {
+                state.clear();
+                true
+            });
+        }
     }
 }
 
 impl Drop for Poller {
     fn drop(&mut self) {
-        self.change(|state| {
-            state.clear();
-            state.stopped = true;
-            true
-        });
-    }
-}
-
-fn run(
-    schedule: &Schedule,
-    classify: &Classify,
-    stat: &Stat,
-    interval: Duration,
-    tx: &Sender<Event>,
-) {
-    let (state, wake) = &**schedule;
-    let wedged = Wedged::default();
-    let mut state_guard = state.lock().unwrap_or_else(|p| p.into_inner());
-    let mut active = false;
-    let unchanged = |state: &mut Watched| !state.changed && !state.stopped;
-    loop {
-        state_guard = if active {
-            wake.wait_timeout_while(state_guard, interval, unchanged)
-                .unwrap_or_else(|p| p.into_inner())
-                .0
-        } else {
-            wake.wait_while(state_guard, unchanged)
-                .unwrap_or_else(|p| p.into_inner())
-        };
-        if state_guard.stopped {
-            return;
+        if let Some(schedule) = self.startup.get() {
+            schedule.change(|state| {
+                state.clear();
+                state.stopped = true;
+                true
+            });
         }
-        state_guard.changed = false;
-        let folders = state_guard.folders();
-        drop(state_guard);
-        active = poll_round(
-            &folders,
-            &wedged,
-            classify,
-            stat,
-            Duration::from_secs(STAT_TIMEOUT_SECS),
-            tx,
-        );
-        state_guard = state.lock().unwrap_or_else(|p| p.into_inner());
     }
 }
 
 #[cfg(test)]
 #[path = "watchpoll_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "watchpoll_live_tests.rs"]
+mod live_tests;
