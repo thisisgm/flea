@@ -6,6 +6,7 @@ pub(super) enum RefinementMode {
     Active,
     Deferred,
     Covered,
+    Empty,
 }
 
 pub struct SelectionPreview {

@@ -52,7 +52,8 @@ pub const DEFAULTS: &str = r#"{
     "screenshots": true, "recordings": true, "recent": 3
   },
   "preview": {
-    "column": true, "loadOn": "automatic",
+    "column": true, "list": false, "loadOn": "automatic",
+    "listWidth": 0,
     "thumbnails": "media", "thumbSize": "medium",
     "thumbNetwork": false, "thumbPhone": false, "thumbUsb": true,
     "ctrlZoom": true, "volume": 100, "width": 0, "tracks": [], "wrap": false
@@ -169,7 +170,9 @@ pub const SHELF: &[(&str, Rule)] = &[
 
 pub const PREVIEW: &[(&str, Rule)] = &[
     ("column", Rule::Bool),
+    ("list", Rule::Bool),
     ("loadOn", Rule::Word(&["automatic", "manual"])),
+    ("listWidth", Rule::Count(0.0, 100.0)),
     ("thumbnails", Rule::Word(&["off", "images", "media"])),
     (
         "thumbSize",
@@ -328,3 +331,31 @@ mod defaults_tests;
 #[cfg(test)]
 #[path = "uischema_rules_tests.rs"]
 mod rules_tests;
+
+#[test]
+fn list_preview_defaults_and_validates_its_own_width() {
+    let defaults = defaults();
+    let preview = defaults.get("preview").unwrap();
+    assert_eq!(preview.get("list").and_then(Json::as_bool), Some(false));
+    assert_eq!(preview.get("listWidth").and_then(Json::as_f64), Some(0.));
+
+    let patch =
+        crate::jsondoc::parse(r#"{"preview":{"list":true,"listWidth":100,"width":42}}"#).unwrap();
+    let updated = crate::uistate::patched(&defaults, &patch).unwrap();
+    let preview = updated.get("preview").unwrap();
+    assert_eq!(preview.get("list").and_then(Json::as_bool), Some(true));
+    assert_eq!(preview.get("listWidth").and_then(Json::as_f64), Some(100.));
+    assert_eq!(preview.get("width").and_then(Json::as_f64), Some(42.));
+    assert_eq!(
+        crate::uistate::from_file(&crate::jsondoc::render(&updated)),
+        updated
+    );
+    for value in ["-1", "101", "1.5", "true"] {
+        let patch =
+            crate::jsondoc::parse(&format!(r#"{{"preview":{{"listWidth":{value}}}}}"#)).unwrap();
+        assert!(
+            crate::uistate::patched(&defaults, &patch).is_err(),
+            "{value}"
+        );
+    }
+}

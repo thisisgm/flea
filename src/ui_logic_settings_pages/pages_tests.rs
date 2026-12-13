@@ -270,8 +270,15 @@ fn preview_rows_keep_their_dependents() {
         assert!(row.caption.is_empty());
         assert_eq!(say(&row.value), word);
     }
-    assert_eq!(format!("{:?}|{}|{}", preview[3].kind, say(&preview[3].label), preview[3].footer), "Hint|Ctrl+Space loads the current selection.|false");
-    assert_eq!(say(&preview_rows(&State::new(&json("{}")))[3].label), "Automatic follows the cursor.");
+    let hint = &preview[4];
+    assert_eq!(
+        format!("{:?}|{}|{}", hint.kind, say(&hint.label), hint.footer),
+        "Hint|Ctrl+Space loads the current selection.|false"
+    );
+    assert_eq!(
+        say(&preview_rows(&State::new(&json("{}")))[4].label),
+        "Automatic follows the cursor."
+    );
     let shown_data = json(r#"{"preview":{"column":true,"thumbnails":"off"}}"#);
     let shown = preview_rows(&State::new(&shown_data));
     let load = find(&preview, "preview.loadOn");

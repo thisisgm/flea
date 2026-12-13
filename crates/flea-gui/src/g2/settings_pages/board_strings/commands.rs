@@ -197,7 +197,7 @@ pub(in crate::g2::settings_pages) const KEYMAP: &[&str] = &[
     "ctrl-4",
     "Dual pane",
     "alt-p",
-    "Preview column",
+    "Preview pane",
     "i",
     "Facts",
     "ctrl-space",

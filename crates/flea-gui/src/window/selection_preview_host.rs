@@ -1,5 +1,5 @@
 //! Production Shell mount, backend fanout and view visibility.
-use super::*;
+use super::{owner::RefinementMode, *};
 use crate::{backend::Event, state::Shell, window::startup::View};
 use gpui::{AppContext, Window};
 
@@ -53,9 +53,12 @@ impl Shell {
             let Some(host) = self.panes[side].as_mut() else {
                 continue;
             };
-            let visible = setting.column
-                && side == 0
-                && self.view == View::Columns
+            let visible = side == 0
+                && match self.view {
+                    View::Columns => setting.column,
+                    View::List => geometry.list_preview.is_some(),
+                    View::Dual | View::Grid => false,
+                }
                 && self.slots.covers[side].is_none()
                 && !host.stopped
                 && host.backend.is_some();
@@ -75,24 +78,15 @@ impl Shell {
             let Some(entity) = host.preview.clone() else {
                 continue;
             };
-            let subject = Subject::for_pane(host);
-            let share = share(&self.launch.settings.data);
-            let width = crate::columns::geometry::Layout::weighted(
-                geometry.panes[side].width,
-                Some(self.launch.settings.columns as f64),
-                share.into(),
-                None,
-                &tracks(&self.launch.settings.data),
-            )
-            .third_width;
-            // The search strip over Columns, as columns_search_strip reads it, from the host already borrowed.
-            let search = if self.view == View::Columns && host.search.owner.active() {
-                crate::list::Metrics::for_typeface(&host.list.borrow().typeface).header
+            let mode = self.view;
+            let subject = visible.then(|| Subject::for_pane(host, mode)).flatten();
+            let (width, height) = if let Some(rect) = geometry.list_preview {
+                (rect.width, rect.height)
+            } else if visible {
+                column_size(host, &geometry, &self.slots, &self.launch.settings)
             } else {
-                0.
+                (0., 0.)
             };
-            let strip = self.slots.strip_height_for(side) + search;
-            let height = geometry.content_height_for(side, self.view, strip);
             let folder_wait = self.view == View::Columns
                 && entity.read(cx).drawn.is_some()
                 && host.columns.as_ref().is_some_and(|columns| {
@@ -104,11 +98,17 @@ impl Shell {
             let busy = host.pane.busy();
             let retains_rows = host.pane.swap.retains_rows();
             let settling = host.input.cursor_settle.waiting(&host.pane);
-            let mode = self.view;
+            let list_miss = mode == View::List
+                && host.pane.held.total > 0
+                && host.pane.held.row(host.pane.cursor).is_none();
             let path = host.pane.path().to_owned();
             entity.update(cx, |view, cx| {
                 if !visible {
                     if view.visible {
+                        if view.mode == View::List && view.focus.contains_focused(window, cx) {
+                            window.focus(&self.focus, cx);
+                            self.keyboard.context = flea::keys::Context::Listing;
+                        }
                         view.hide(window, cx);
                     }
                     return;
@@ -128,10 +128,13 @@ impl Shell {
                 view.catalog = self.locale.catalog.clone();
                 view.corner = self.corner;
                 view.automatic = setting.automatic;
-                view.refinement_mode = if settling {
-                    super::owner::RefinementMode::Deferred
+                let was_empty = view.refinement_mode == RefinementMode::Empty;
+                view.refinement_mode = if was_empty && subject.is_none() {
+                    RefinementMode::Empty
+                } else if settling || list_miss || (mode == View::List && busy) {
+                    RefinementMode::Deferred
                 } else {
-                    super::owner::RefinementMode::Active
+                    RefinementMode::Active
                 };
                 view.full_facts = self
                     .launch
@@ -140,6 +143,10 @@ impl Shell {
                     .get("previewFacts")
                     .and_then(Json::as_str)
                     == Some("full");
+                if list_miss || (mode == View::List && busy && !retains_rows) {
+                    view.hold_follow(None, window, cx);
+                    return;
+                }
                 if settling || (busy && retains_rows) {
                     view.hold_follow(subject.as_ref(), window, cx);
                     return;
@@ -147,6 +154,23 @@ impl Shell {
                 if busy {
                     view.follow(None, false, false, window, cx);
                     return;
+                }
+                if mode == View::List {
+                    if subject.is_none() {
+                        if !was_empty {
+                            view.hide(window, cx);
+                            view.visible = true;
+                        }
+                        view.refinement_mode = RefinementMode::Empty;
+                        return;
+                    }
+                    if subject
+                        .as_ref()
+                        .is_some_and(|subject| subject.row.dir && subject.selected_count <= 1)
+                    {
+                        view.follow_folder(subject, window, cx);
+                        return;
+                    }
                 }
                 if subject.is_none() && !folder_wait {
                     view.hide(window, cx);
@@ -244,4 +268,27 @@ impl Shell {
             }
         }
     }
+}
+
+fn column_size(
+    host: &crate::window::pane::PaneHost,
+    geometry: &crate::window::composition::Geometry,
+    slots: &crate::window::composition::Slots,
+    settings: &crate::window::startup::Settings,
+) -> (f32, f32) {
+    let width = crate::columns::geometry::Layout::weighted(
+        geometry.panes[0].width,
+        Some(settings.columns as f64),
+        share(&settings.data).into(),
+        None,
+        &tracks(&settings.data),
+    )
+    .third_width;
+    let search = if host.search.owner.active() {
+        crate::list::Metrics::for_typeface(&host.list.borrow().typeface).header
+    } else {
+        0.
+    };
+    let height = geometry.content_height(View::Columns, slots.strip_height_for(0) + search);
+    (width, height)
 }

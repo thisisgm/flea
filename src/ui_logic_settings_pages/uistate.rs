@@ -18,7 +18,12 @@ pub const WINDOW_KEYS: &[&str] = &[
 ];
 
 // Per-window leaves, as "key.leaf" (WINDOW_LEAF_KEYS in UiState.js).
-pub const WINDOW_LEAF_KEYS: &[&str] = &["places.rail", "preview.column", "preview.thumbSize"];
+pub const WINDOW_LEAF_KEYS: &[&str] = &[
+    "places.rail",
+    "preview.column",
+    "preview.list",
+    "preview.thumbSize",
+];
 
 // The column names and the schema's shape for the columns key (invalidKeys in UiState.js).
 const COLUMN_KEYS: &[&str] = &["name", "mode", "size", "date", "kind"];

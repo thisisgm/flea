@@ -59,6 +59,9 @@ impl Render for Shell {
         self.sync_footer_height(window, cx);
         self.sync_tabs(window, cx);
         let geometry = self.geometry(window);
+        if geometry.list_preview.is_none() {
+            self.list_preview_cancel(cx);
+        }
         self.size_trash(&geometry, cx);
         self.trash_frame(window, cx);
         self.sync_chrome(window, cx);
@@ -361,6 +364,7 @@ impl Render for Shell {
                     typeface: self.active_typeface(),
                     focus: &self.dual_focus,
                     pane_edge: self.dual_edge(&geometry, palette),
+                    list_preview: self.list_preview_elements(&geometry, palette, cx),
                 },
                 view,
                 self.visual

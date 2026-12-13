@@ -1342,7 +1342,7 @@
   "keys.action.textSizeUp": "Grotere tekst",
   "keys.action.toggleHidden": "Verborgen bestanden",
   "settings.row.show_hidden": "Verborgen bestanden tonen",
-  "keys.action.togglePreview": "Voorbeeldkolom",
+  "keys.action.togglePreview": "Voorbeeldvenster",
   "keys.action.toggleSelect": "Selecteren",
   "keys.toggleSelect": "Selecteren",
   "keys.action.toggleWrap": "Regelomloop",
@@ -1987,6 +1987,7 @@
     "other": "+ nog %1"
   },
   "preview.no_preview": "geen voorbeeld",
+  "preview.no_selection": "Geen item geselecteerd",
   "preview.no_thumb": "er kon geen voorbeeld worden gemaakt",
   "preview.pages": {
     "one": "%1 pagina",
@@ -2223,7 +2224,7 @@
   "settings.group.cursor": "Cursor",
   "settings.group.opening": "Openen",
   "settings.group.preset": "Voorinstelling",
-  "settings.group.preview_column": "Voorbeeldkolom",
+  "settings.group.preview_column": "Voorbeeldvenster",
   "settings.group.scale": "Schaal",
   "settings.row.scale": "Schaal",
   "settings.group.sorting": "Sortering",
@@ -2296,6 +2297,7 @@
   "settings.row.open_while_dragging": "Mappen openen tijdens slepen",
   "settings.row.preset": "Sneltoetsvoorinstelling",
   "settings.row.preview_column": "Voorbeeldkolom tonen",
+  "settings.row.preview_list": "Voorbeeldvenster in lijstweergave tonen",
   "settings.row.remember_sort": "Sortering per map onthouden",
   "settings.row.remember_view": "Weergave per map onthouden",
   "settings.row.show_git_status": "Git-status tonen",

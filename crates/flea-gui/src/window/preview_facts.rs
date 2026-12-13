@@ -232,6 +232,9 @@ impl SelectionPreview {
         if self.manual_empty(frame) {
             return Vec::new();
         }
+        if frame.kind == Kind::Folder {
+            return super::selection_preview::folder_facts(frame, &self.catalog);
+        }
         if frame.kind == Kind::Multi {
             return facts::multi_facts(
                 &super::selection_preview::multi::rows(&frame.subject),

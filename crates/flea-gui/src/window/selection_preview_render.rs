@@ -123,7 +123,13 @@ impl Render for SelectionPreview {
         let Some(frame) = self.presented() else {
             *self.frame_rect.borrow_mut() = None;
             *self.play_rect.borrow_mut() = None;
-            return root.child(self.loading_view(roles.muted));
+            return root.child(
+                if self.refinement_mode == super::owner::RefinementMode::Empty {
+                    self.empty_list_preview(&roles)
+                } else {
+                    self.loading_view(roles.muted)
+                },
+            );
         };
         if frame.manual || !matches!(frame.mounted, Mounted::Media(_)) {
             *self.play_rect.borrow_mut() = None;
@@ -254,6 +260,10 @@ impl Render for SelectionPreview {
                     };
                     media.child(Self::video_frame(failed, element, cx))
                 }
+                _ if frame.kind == Kind::Folder => media.child(
+                    state_mark(Glyph::Row(Mark::Folder), roles.muted_frame, None)
+                        .debug_selector(|| "list-preview-folder".into()),
+                ),
                 _ if frame.kind == Kind::Multi => {
                     media.child(multi::stack(&frame.subject, mark_size, roles.muted_frame))
                 }

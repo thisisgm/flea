@@ -1,0 +1,330 @@
+//! The List split through the native Root, toolbar, preview renderer and backend seam.
+use super::super::{
+    rename_tests::draw,
+    test_shell::{land, land_on, open_root_with, row, sent, set_cursor},
+};
+use crate::{
+    backend::Event,
+    state::Shell,
+    window::{
+        composition::Geometry,
+        selection_preview::Kind,
+        startup::View,
+        u07_tests::{press, read},
+    },
+};
+use flea::{jsondoc::Json, protocol::RowFacts};
+use gpui::{
+    div, point, px, size, AppContext, Entity, IntoElement, Modifiers, MouseButton, Render,
+    TestAppContext, VisualTestContext, Window,
+};
+use std::time::Duration;
+
+fn open<'a>(
+    cx: &'a mut TestAppContext,
+    settings: &str,
+) -> (Entity<Shell>, &'a mut VisualTestContext) {
+    let (shell, cx) = open_root_with(cx, settings, None);
+    shell.update(cx, |shell, _| {
+        shell.launch.settings.data =
+            flea::uistate::from_file(&flea::jsondoc::render(&shell.launch.settings.data));
+    });
+    draw(cx);
+    (shell, cx)
+}
+
+fn geometry(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> Geometry {
+    cx.update(|window, cx| shell.read(cx).geometry(window))
+}
+
+fn setting(shell: &Entity<Shell>, cx: &VisualTestContext, key: &str) -> Json {
+    shell.read_with(cx, |shell, _| {
+        shell
+            .launch
+            .settings
+            .data
+            .get("preview")
+            .and_then(|preview| preview.get(key))
+            .cloned()
+            .unwrap_or(Json::Null)
+    })
+}
+
+fn enabled(shell: &Entity<Shell>, cx: &VisualTestContext) -> (bool, bool) {
+    (
+        setting(shell, cx, "list").as_bool() == Some(true),
+        setting(shell, cx, "column").as_bool() != Some(false),
+    )
+}
+
+fn saved_width(shell: &Entity<Shell>, cx: &VisualTestContext) -> f64 {
+    setting(shell, cx, "listWidth").as_f64().unwrap_or(0.)
+}
+
+fn toolbar(shell: &Entity<Shell>, cx: &mut VisualTestContext) {
+    let at = read(shell, cx, "chromeButtonCentre", &["eye"]);
+    press(cx, &at, 1);
+    draw(cx);
+}
+
+#[gpui::test]
+fn list_preview_opt_in_through_key_and_toolbar_tracks_the_active_view(cx: &mut TestAppContext) {
+    let (shell, cx) = open(cx, r#""view":"list","preview":{"column":false}"#);
+    land(&shell, cx, "/files", vec![row("photos", true)], 1);
+    assert_eq!(enabled(&shell, cx), (false, false));
+    let initial = geometry(&shell, cx);
+    assert!(initial.list_preview.is_none());
+    assert_eq!(
+        initial.panes[0].width,
+        initial.status.width - initial.panes[0].x
+    );
+    assert!(shell.read_with(cx, |shell, _| shell.selection_preview(0).is_none()));
+    assert!(!sent().iter().any(|line| line.contains(r#""c":"meta""#)));
+
+    cx.simulate_keystrokes("alt-p");
+    draw(cx);
+    assert_eq!(enabled(&shell, cx), (true, false));
+    assert!(read(&shell, cx, "cohesionControls", &[]).contains("Preview pane"));
+    assert!(cx.debug_bounds("list-preview-folder").is_some());
+    toolbar(&shell, cx);
+    assert_eq!(enabled(&shell, cx), (false, false));
+
+    shell.update(cx, |shell, cx| {
+        shell.view = View::Columns;
+        cx.notify();
+    });
+    draw(cx);
+    cx.simulate_keystrokes("alt-p");
+    draw(cx);
+    assert_eq!(enabled(&shell, cx), (false, true));
+    toolbar(&shell, cx);
+    assert_eq!(enabled(&shell, cx), (false, false));
+
+    for view in [View::Dual, View::Grid] {
+        shell.update(cx, |shell, cx| {
+            shell.view = view;
+            cx.notify();
+        });
+        draw(cx);
+        cx.simulate_keystrokes("alt-p");
+        assert_eq!(enabled(&shell, cx), (false, false));
+        assert!(read(&shell, cx, "chromeButtonCentre", &["eye"]).is_empty());
+    }
+}
+
+struct Cover;
+
+impl Render for Cover {
+    fn render(&mut self, _: &mut Window, _: &mut gpui::Context<Self>) -> impl IntoElement {
+        div()
+    }
+}
+
+#[gpui::test]
+fn list_preview_collapses_at_the_room_threshold_and_never_appears_on_covers(
+    cx: &mut TestAppContext,
+) {
+    let (shell, cx) = open(cx, r#""view":"list","preview":{"list":true}"#);
+    land(&shell, cx, "/files", vec![row("photos", true)], 1);
+    let wide = geometry(&shell, cx);
+    assert!(wide.list_preview.is_some());
+    cx.update(|window, cx| {
+        let shell = shell.read(cx);
+        for view in [View::Columns, View::Grid, View::Dual] {
+            assert!(shell.geometry_for(view, window).list_preview.is_none());
+        }
+    });
+
+    cx.simulate_resize(size(px(500.), px(650.)));
+    draw(cx);
+    assert!(geometry(&shell, cx).list_preview.is_none());
+    assert!(cx.debug_bounds("list-preview-divider").is_none());
+    assert!(enabled(&shell, cx).0);
+    assert!(!read(&shell, cx, "chromeButtonCentre", &["eye"]).is_empty());
+    cx.simulate_resize(size(px(1100.), px(700.)));
+    draw(cx);
+    assert_eq!(geometry(&shell, cx).list_preview, wide.list_preview);
+
+    shell.update(cx, |shell, cx| {
+        shell.slots.covers[0] = Some(cx.new(|_| Cover).into());
+        cx.notify();
+    });
+    draw(cx);
+    let covered = geometry(&shell, cx);
+    assert!(covered.list_preview.is_none());
+    assert_eq!(covered.panes[0].width, wide.status.width - wide.panes[0].x);
+    assert!(cx.debug_bounds("list-preview-divider").is_none());
+}
+
+#[gpui::test]
+fn list_preview_divider_clamps_live_saves_once_and_resets(cx: &mut TestAppContext) {
+    let (shell, cx) = open(cx, r#""view":"list","preview":{"list":true,"width":44}"#);
+    land(&shell, cx, "/files", vec![folder("photos")], 1);
+    let before = geometry(&shell, cx);
+    let rect = before.list_preview.unwrap();
+    let room = before.status.width - before.panes[0].x;
+    assert_eq!(rect.width, (room * 0.33).clamp(220., room - 281.).floor());
+    let y = px(rect.y + 50.);
+    let at = point(px(before.list_preview_edge_x.unwrap() + 2.), y);
+    let right = point(px(before.status.width - 2.), y);
+    let left = point(px(before.panes[0].x), y);
+
+    cx.simulate_mouse_move(at, None, Modifiers::none());
+    cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::none());
+    assert!(shell.read_with(cx, |shell, _| shell.list_preview.drag.is_some()));
+    cx.simulate_mouse_move(right, Some(MouseButton::Left), Modifiers::none());
+    draw(cx);
+    assert_eq!(geometry(&shell, cx).list_preview.unwrap().width, 220.);
+    cx.simulate_mouse_move(left, Some(MouseButton::Left), Modifiers::none());
+    draw(cx);
+    assert_eq!(
+        geometry(&shell, cx).list_preview.unwrap().width,
+        (room - 281.).floor()
+    );
+    assert_eq!(saved_width(&shell, cx), 0.);
+    let revision = shell.read_with(cx, |shell, _| shell.settings.revision);
+    cx.simulate_mouse_up(left, MouseButton::Left, Modifiers::none());
+    draw(cx);
+    assert!(saved_width(&shell, cx) > 0.);
+    assert_eq!(
+        shell.read_with(cx, |shell, _| shell.settings.revision),
+        revision + 1
+    );
+    let edge = geometry(&shell, cx).list_preview_edge_x.unwrap();
+    press(cx, &format!("{} {}", edge + 2., f32::from(y)), 2);
+    draw(cx);
+    assert_eq!(saved_width(&shell, cx), 0.);
+    assert_eq!(geometry(&shell, cx).list_preview, Some(rect));
+    assert_eq!(setting(&shell, cx, "width").as_f64(), Some(44.));
+}
+
+fn folder(name: &str) -> RowFacts {
+    RowFacts {
+        inline: Some(4096),
+        mode: 0o40755,
+        real_modes: true,
+        mtime: 1740000000,
+        ..row(name, true)
+    }
+}
+
+fn shown(shell: &Entity<Shell>, cx: &VisualTestContext) -> (Kind, String, u64) {
+    shell.read_with(cx, |shell, cx| {
+        let preview = shell.selection_preview(0).unwrap();
+        let frame = preview.read(cx).drawn.as_ref().unwrap();
+        (frame.kind, frame.subject.row.name.clone(), frame.generation)
+    })
+}
+
+#[gpui::test]
+fn list_preview_folder_facts_are_selectable_and_empty_keeps_the_divider(cx: &mut TestAppContext) {
+    let (shell, cx) = open(
+        cx,
+        r#""view":"list","preview":{"list":true,"loadOn":"manual"}"#,
+    );
+    land(&shell, cx, "/files", vec![folder("photos-folder")], 1);
+    let split = geometry(&shell, cx).list_preview;
+    let (kind, name, token) = shown(&shell, cx);
+    assert_eq!((kind, name.as_str()), (Kind::Folder, "photos-folder"));
+    let owner = format!(r#"{{"t":"meta","row":0,"token":{token},"owner":"local-user"}}"#);
+    cx.update(|window, cx| {
+        shell.update(cx, |shell, cx| {
+            shell.receive(0, Event::Producer(owner), window, cx);
+        })
+    });
+    draw(cx);
+    assert!(cx.debug_bounds("list-preview-folder").is_some());
+    let values = shell.read_with(cx, |shell, cx| {
+        let preview = shell.selection_preview(0).unwrap();
+        let preview = preview.read(cx);
+        preview.facts(preview.drawn.as_ref().unwrap(), cx)
+    });
+    assert!(values.iter().any(|(_, value)| value.contains("local-user")));
+    assert!(values.len() >= 4, "{values:?}");
+
+    let at = cx.debug_bounds("column-preview-name").unwrap();
+    let start = point(at.left() + px(0.5), at.center().y);
+    let end = point(at.right() - px(1.), at.center().y);
+    cx.simulate_mouse_down(start, MouseButton::Left, Modifiers::none());
+    cx.simulate_mouse_move(end, Some(MouseButton::Left), Modifiers::none());
+    assert!(!cx.update(|_, cx| cx.has_active_drag()));
+    cx.simulate_mouse_up(end, MouseButton::Left, Modifiers::none());
+    cx.simulate_keystrokes("ctrl-c");
+    let copied = cx.update(|_, cx| cx.read_from_clipboard().and_then(|item| item.text()));
+    assert_eq!(copied.as_deref(), Some("photos-folder"));
+    assert!(cx.update(|window, cx| shell.read(cx).focus.is_focused(window)));
+    cx.simulate_keystrokes("ctrl-tab");
+    assert!(cx.update(|window, cx| shell
+        .read(cx)
+        .selection_preview(0)
+        .unwrap()
+        .read(cx)
+        .focus
+        .is_focused(window)));
+    cx.simulate_keystrokes("escape escape");
+    assert!(cx.update(|window, cx| shell.read(cx).focus.is_focused(window)));
+
+    land(&shell, cx, "/files", vec![], 2);
+    assert!(cx.debug_bounds("list-preview-empty").is_some());
+    assert!(cx.debug_bounds("list-preview-divider").is_some());
+    assert_eq!(geometry(&shell, cx).list_preview, split);
+}
+
+#[gpui::test]
+fn list_preview_keeps_the_drawn_frame_across_rapid_steps_misses_and_refresh(
+    cx: &mut TestAppContext,
+) {
+    let (shell, cx) = open(cx, r#""view":"list","preview":{"list":true}"#);
+    let first = shell.read_with(cx, |shell, _| {
+        shell.panes[0]
+            .as_ref()
+            .unwrap()
+            .pane
+            .swap
+            .pending
+            .as_ref()
+            .unwrap()
+            .first
+    });
+    let mut rows = vec![folder("one"), folder("two"), folder("three")];
+    rows.extend((3..first).map(|at| folder(&format!("folder-{at}"))));
+    land_on(&shell, cx, 0, "/files", rows, first + 10, 1);
+    cx.simulate_keystrokes("down");
+    draw(cx);
+    let two = shown(&shell, cx);
+    assert_eq!(two.1, "two");
+    cx.executor().advance_clock(Duration::from_millis(20));
+    cx.simulate_keystrokes("down");
+    draw(cx);
+    assert_eq!(shown(&shell, cx), two);
+    cx.executor().advance_clock(Duration::from_millis(80));
+    draw(cx);
+    let three = shown(&shell, cx);
+    assert_eq!(three.1, "three");
+    set_cursor(&shell, cx, first + 5);
+    draw(cx);
+    assert_eq!(shown(&shell, cx), three);
+    assert!(cx.debug_bounds("list-preview-folder").is_some());
+
+    set_cursor(&shell, cx, 2);
+    cx.update(|window, cx| {
+        shell.update(cx, |shell, cx| {
+            let host = shell.panes[0].as_mut().unwrap();
+            assert!(host
+                .nav
+                .reread(&mut host.pane, &host.selected, false, false));
+            shell.run_navigation(0, window, cx);
+        })
+    });
+    draw(cx);
+    assert!(shell.read_with(cx, |shell, _| shell.panes[0]
+        .as_ref()
+        .unwrap()
+        .pane
+        .swap
+        .retains_rows()));
+    assert_eq!(shown(&shell, cx), three);
+}
+
+#[path = "list_preview_keys_tests.rs"]
+mod keys;

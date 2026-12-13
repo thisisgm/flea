@@ -2,12 +2,12 @@
 use super::{path::PathAdapter, Adapter};
 use crate::{
     g2::rail_places::rows::Laid,
-    path::chrome::{Control, Frame},
+    path::chrome::{Control, Frame, GLYPHS},
 };
 use flea::{ipc::wire::Reply, jsondoc::Json};
 
-/// Toolbar names in GLYPHS order: ChromeBar.qml's untranslated v0.3.12 names, followed by the copy mark's.
-const NAMES: [&str; 11] = [
+/// Stable toolbar names in GLYPHS order for the cohesion reader.
+const NAMES: [&str; GLYPHS.len()] = [
     "Back",
     "Parent folder",
     "Search",
@@ -19,6 +19,7 @@ const NAMES: [&str; 11] = [
     "dual",
     "sliders",
     "Copy path",
+    "Preview pane",
 ];
 
 pub(crate) struct MainCohesion<'a> {
