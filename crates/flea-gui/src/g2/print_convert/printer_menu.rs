@@ -207,7 +207,7 @@ impl OutputView {
             self.printer_menu
                 .menu
                 .borrow_mut()
-                .pointer_moved(x, y, &env, window, cx)
+                .pointer_moved(x, y, &env, window)
         };
         self.printer_outcome(outcome, cx);
     }

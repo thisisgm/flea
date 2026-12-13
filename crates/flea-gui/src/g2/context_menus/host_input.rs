@@ -342,7 +342,6 @@ impl Shell {
                     point.1,
                     &self.menu_env(&list.typeface),
                     window,
-                    cx,
                 );
                 drop(list);
                 self.menu_outcome(outcome, window, cx);

@@ -323,7 +323,6 @@ impl Shell {
                                 event.position.y.into(),
                                 &env,
                                 window,
-                                cx,
                             );
                             moved = menu.card.as_ref().map(|card| card.cursor) != before;
                         }

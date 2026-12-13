@@ -3,7 +3,7 @@ use super::menu::{Face, Outcome};
 use super::tests::{file_rows, window, with, WIDE};
 use gpui::TestAppContext;
 
-// EY-536: a still pointer's notches step one enabled row each; repeated hover events do not reset the wheel cursor.
+// EY-536: a still pointer's notches step one enabled row each.
 #[gpui::test]
 fn fixmenus_ey536_a_still_pointer_wheel_steps_one_enabled_row_per_notch(cx: &mut TestAppContext) {
     let (handle, _) = window(cx);
@@ -32,19 +32,6 @@ fn fixmenus_ey536_a_still_pointer_wheel_steps_one_enabled_row_per_notch(cx: &mut
             still,
             [Some(duplicate), Some(rename), Some(duplicate)],
             "v0.3.12's 6, 9, 10, 9: Paste is disabled and skipped"
-        );
-        menu.card.as_mut().unwrap().cursor = Some(copy);
-        let warped: Vec<_> = notches
-            .iter()
-            .map(|&units| {
-                menu.hover(x, y, env, window);
-                menu.wheel(x, y, units);
-                menu.card.as_ref().unwrap().cursor
-            })
-            .collect();
-        assert_eq!(
-            warped, still,
-            "a hover on Copy before each notch must not redirect wheel steps"
         );
     });
 }

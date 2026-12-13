@@ -51,6 +51,7 @@ pub enum Outcome {
 pub struct Flyout {
     // The row it hangs from, None for a lone flyout c or P opened over a hidden row.
     pub parent: Option<usize>,
+    // The parent holds the cursor until a leaf is hovered or the flyout is entered by key or wheel.
     pub preview: bool,
     pub action: String,
     pub card: Card,
@@ -297,6 +298,15 @@ impl Menu {
             .as_ref()
             .filter(|f| f.parent.is_none())
             .map(|f| (f.action.clone(), f.card.cursor));
+        let preview_row = self
+            .flyout
+            .as_ref()
+            .filter(|flyout| flyout.preview)
+            .and_then(|flyout| {
+                entries
+                    .iter()
+                    .position(|entry| entry.action == flyout.action)
+            });
         let (sub_row, sub_cursor) = self
             .keyboard_flyout()
             .map_or((None, 0), |f| (f.parent, f.card.cursor.unwrap_or(0)));
@@ -327,6 +337,11 @@ impl Menu {
         next.busy = busy;
         next.settle();
         self.card = Some(next);
+        if let Some(row) = preview_row {
+            self.retire_flyout();
+            self.open_row(row, true, env, window);
+            return true;
+        }
         match (lone, kept.submenu_row) {
             (Some((action, cursor)), _) => {
                 self.open_flyout(

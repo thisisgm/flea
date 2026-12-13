@@ -198,7 +198,6 @@ impl Shell {
                         event.position.y.into(),
                         &env,
                         window,
-                        cx,
                     );
                     cx.notify();
                     cx.stop_propagation();
