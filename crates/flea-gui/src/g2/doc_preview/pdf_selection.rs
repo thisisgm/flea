@@ -142,7 +142,7 @@ impl PdfView {
                         self.text.oversized_geometry.insert(page);
                         if press {
                             self.text.press = None;
-                            self.text.selection.cancel_copy_gesture();
+                            self.cancel_text_press(cx);
                         }
                         if drag
                             && self
@@ -282,6 +282,13 @@ impl PdfView {
         self.text.selection.contiguous = true;
         self.text.next_page = self.text.selection.range().map(|range| range.start.chunk);
         self.finish_text(cx);
+    }
+
+    pub(super) fn cancel_text_press(&mut self, cx: &mut Context<Self>) {
+        self.text.selection.cancel_copy_gesture();
+        if self.text.selection.range().is_some() {
+            self.settle_text(cx);
+        }
     }
 
     fn arm_text(&self, window: &Window, cx: &mut Context<Self>) {

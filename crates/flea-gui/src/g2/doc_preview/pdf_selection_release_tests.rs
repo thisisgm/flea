@@ -6,6 +6,9 @@ use crate::g2::doc_preview::selection::tests::mounted::run_inset;
 use gpui::{ClipboardItem, Entity, Modifiers, MouseButton, MouseUpEvent, VisualTestContext};
 use std::{cell::Cell, rc::Rc};
 
+#[path = "pdf_selection_cancel_tests.rs"]
+mod cancel_tests;
+
 const PAGE_END: Position = Position { chunk: 1, byte: 2 };
 
 struct Points {

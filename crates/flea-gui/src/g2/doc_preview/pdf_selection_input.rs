@@ -75,14 +75,14 @@ impl PdfView {
             .displayed_text_page(press.event.position)
             .filter(|&(page, _)| page == press.page)
         else {
-            self.text.selection.cancel_copy_gesture();
+            self.cancel_text_press(cx);
             return;
         };
         if !self.text.pages.contains(press.page) {
             if self.request_geometry(page) {
                 self.text.press = Some(press);
             } else {
-                self.text.selection.cancel_copy_gesture();
+                self.cancel_text_press(cx);
             }
             return;
         }
@@ -160,7 +160,7 @@ impl PdfView {
                     released: false,
                 });
             } else {
-                self.text.selection.cancel_copy_gesture();
+                self.cancel_text_press(cx);
             }
         }
         self.arm_text(window, cx);
@@ -184,18 +184,23 @@ impl PdfView {
         }
     }
 
-    fn move_text(&mut self, at: Point<Pixels>, window: &Window, cx: &mut Context<Self>) {
+    fn move_text(&mut self, at: Point<Pixels>, window: &Window, cx: &mut Context<Self>) -> bool {
         if self.displayed_text_page(at).is_none() {
-            return;
+            return false;
         }
         if let Some(press) = &mut self.text.press {
-            if press.moved.is_some() || at != press.event.position {
-                press.moved = Some(at);
+            if at == press.moved.unwrap_or(press.event.position) {
+                return false;
             }
-        } else if self.text.selection.dragging() && self.text.stationary_press != Some(at) {
-            self.text.replay = Some((at, false));
-            self.replay_text_motion(window, cx);
+            press.moved = Some(at);
+            return true;
         }
+        if !self.text.selection.dragging() || self.text.stationary_press == Some(at) {
+            return false;
+        }
+        self.text.replay = Some((at, false));
+        self.replay_text_motion(window, cx);
+        true
     }
 
     fn replay_text_motion(&mut self, window: &Window, cx: &mut Context<Self>) {
@@ -266,8 +271,8 @@ impl PdfView {
             .on_mouse_move(cx.listener(|view, event: &MouseMoveEvent, window, cx| {
                 if event.pressed_button == Some(MouseButton::Left)
                     && (view.text.press.is_some() || view.text.selection.dragging())
+                    && view.move_text(event.position, window, cx)
                 {
-                    view.move_text(event.position, window, cx);
                     cx.notify();
                 }
             }))
