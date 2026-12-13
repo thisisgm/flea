@@ -143,7 +143,7 @@ impl Worker {
 
     // A test walk arms nothing, so its sizes are never kept by path.
     #[cfg(test)]
-    fn with_walk<F>(events: crate::backend::events::Sender<Event>, walk: F) -> Self
+    pub(super) fn with_walk<F>(events: crate::backend::events::Sender<Event>, walk: F) -> Self
     where
         F: Fn(&std::path::Path, &dyn Fn() -> bool) -> dirsize::DirSize + Send + 'static,
     {

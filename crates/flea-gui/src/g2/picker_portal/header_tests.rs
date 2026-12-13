@@ -69,24 +69,24 @@ fn picker_gm_title_taps_sort_name_size_and_date(cx: &mut TestAppContext) {
     }
     let (line, key, desc) = tap(&mut f, Some(Column::Size));
     assert!(
-        line.contains(r#""by":"size","desc":false"#),
-        "Size sorts ascending: {line}"
+        line.contains(r#""by":"size","desc":true"#),
+        "Size sorts descending: {line}"
     );
-    assert_eq!((key, desc), ("size", false), "the header marks Size");
+    assert_eq!((key, desc), ("size", true), "the header marks Size");
     answer(&mut f, 2);
     let (line, key, desc) = tap(&mut f, Some(Column::Size));
     assert!(
-        line.contains(r#""by":"size","desc":true"#),
+        line.contains(r#""by":"size","desc":false"#),
         "Size again reverses: {line}"
     );
-    assert_eq!((key, desc), ("size", true));
+    assert_eq!((key, desc), ("size", false));
     answer(&mut f, 3);
     let (line, key, desc) = tap(&mut f, Some(Column::Date));
     assert!(
-        line.contains(r#""by":"mtime","desc":false"#),
-        "Modified sorts ascending: {line}"
+        line.contains(r#""by":"mtime","desc":true"#),
+        "Modified sorts descending: {line}"
     );
-    assert_eq!((key, desc), ("mtime", false));
+    assert_eq!((key, desc), ("mtime", true));
     answer(&mut f, 4);
     let (line, key, desc) = tap(&mut f, None);
     assert!(

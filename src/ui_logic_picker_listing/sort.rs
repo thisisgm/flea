@@ -1,7 +1,11 @@
 //! Picker sort remembering over three orders, decided windowless.
 pub const PICKER_ORDERS: [&str; 3] = ["name", "size", "mtime"];
 
-// One column step: new column ascends, sorted reverses, unoffered asks nothing.
+pub fn default_desc(key: &str) -> bool {
+    matches!(key, "size" | "mtime" | "date" | "btime")
+}
+
+// A click on the active column reverses its order.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PickerOrder {
     pub key: String,
@@ -12,15 +16,13 @@ pub fn picker_column_order(current: &PickerOrder, key: &str) -> Option<PickerOrd
     if !PICKER_ORDERS.contains(&key) {
         return None;
     }
-    if current.key == key {
-        return Some(PickerOrder {
-            key: key.to_owned(),
-            desc: !current.desc,
-        });
-    }
     Some(PickerOrder {
         key: key.to_owned(),
-        desc: false,
+        desc: if current.key == key {
+            !current.desc
+        } else {
+            default_desc(key)
+        },
     })
 }
 
@@ -30,7 +32,7 @@ pub fn picker_next_order(current: &PickerOrder) -> PickerOrder {
     let key = PICKER_ORDERS[(at + 1) % PICKER_ORDERS.len()];
     PickerOrder {
         key: key.to_owned(),
-        desc: false,
+        desc: default_desc(key),
     }
 }
 

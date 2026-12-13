@@ -303,14 +303,18 @@ impl Navigator {
         started
     }
 
-    // The batched paths answer for the anchor fills unheld names, then starts the held list.
+    // The batched paths answer fills names outside the held rows.
     pub fn take_paths(&mut self, pane: &mut Pane, paths: &[String]) -> bool {
         let Some(mut anchor) = self.anchor.take().filter(|a| a.need_paths.is_some()) else {
             return false;
         };
         self.gate.paths_pending = false;
         anchor.fill_paths(paths);
-        self.start_anchor(pane, anchor);
+        if anchor.size_sort.is_some() {
+            self.start_size_sort(pane, anchor);
+        } else {
+            self.start_anchor(pane, anchor);
+        }
         true
     }
 

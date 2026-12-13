@@ -1,5 +1,6 @@
 //! Header and s/S sort decisions, and the folder sizes that follow their rows by name.
 use super::folder_state::{Order, ORDERS};
+use flea::ui_logic_picker_listing::sort::default_desc;
 
 #[path = "sort_sizes.rs"]
 mod sizes;
@@ -12,6 +13,12 @@ pub enum Request {
     Forget,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AnchoredWindow {
+    pub path: String,
+    pub count: usize,
+}
+
 // A tab handoff carries its live order, independently of the shared folder preference.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Snapshot {
@@ -19,21 +26,26 @@ pub struct Snapshot {
     pub order: Order,
 }
 
-// The sorted column reverses; any other starts ascending.
+// A click on the active column reverses its order.
 pub fn column_order(current: Order, key: &str) -> Option<Order> {
     let key = ORDERS.iter().copied().find(|order| *order == key)?;
     Some(Order {
         key,
-        desc: current.key == key && !current.desc,
+        desc: if current.key == key {
+            !current.desc
+        } else {
+            default_desc(key)
+        },
     })
 }
 
-// Always ascending; an outside order starts over at the first.
+// An outside order starts over at the first.
 pub fn next_order(current: Order) -> Order {
     let at = ORDERS.iter().position(|key| *key == current.key);
+    let key = ORDERS[at.map_or(0, |at| (at + 1) % ORDERS.len())];
     Order {
-        key: ORDERS[at.map_or(0, |at| (at + 1) % ORDERS.len())],
-        desc: false,
+        key,
+        desc: default_desc(key),
     }
 }
 
@@ -138,7 +150,7 @@ impl super::Navigator {
         result
     }
 
-    fn holds_sort(&self) -> bool {
+    pub(crate) fn holds_sort(&self) -> bool {
         self.gate.editing || self.gate.rename_pending
     }
 
@@ -193,6 +205,7 @@ impl super::Navigator {
             folders_first: folders.folders_first,
             group_by_kind: folders.group_by_kind,
             hidden_last: folders.hidden_last,
+            first: None,
         });
         self.order = order;
         if chosen && self.is_folder(pane) {
@@ -217,6 +230,52 @@ impl super::Navigator {
         pane.swap.sorts_out.push_back(count);
         self.emit(super::Command::Window { start: 0, count });
         Ok(true)
+    }
+
+    pub(crate) fn settle_size_order(&mut self, pane: &mut crate::pane::Pane, selected: &[usize]) {
+        let mut anchor = super::anchor::Anchor::capture(pane, selected, false, false);
+        anchor.size_sort = Some(pane.held.listing);
+        let mut need = anchor.unnamed();
+        if anchor.name.is_empty() && !need.contains(&anchor.index) {
+            need.push(anchor.index);
+        }
+        if let Some(action) = pane.row_action(need.clone()) {
+            anchor.need_paths = Some(need);
+            self.gate.paths_pending = true;
+            self.anchor = Some(anchor);
+            self.emit(super::Command::Paths(action));
+        } else {
+            self.start_size_sort(pane, anchor);
+        }
+    }
+
+    pub(super) fn start_size_sort(
+        &mut self,
+        pane: &mut crate::pane::Pane,
+        anchor: super::anchor::Anchor,
+    ) {
+        if anchor.size_sort != Some(pane.held.listing)
+            || anchor.path != pane.path()
+            || self.order.key != "size"
+            || self.busy(pane)
+            || self.sort_snapshot(pane).is_err()
+        {
+            return;
+        }
+        let Some(path) = anchor.target() else { return };
+        let folders = self.folders.borrow().clone();
+        let count = pane.first_count();
+        pane.requests.cancel();
+        pane.swap.sorts_out.push_back(count);
+        self.queue_sort(self.order, false);
+        self.anchor = Some(anchor);
+        self.emit(super::Command::Sort {
+            order: self.order,
+            folders_first: folders.folders_first,
+            group_by_kind: folders.group_by_kind,
+            hidden_last: folders.hidden_last,
+            first: Some(AnchoredWindow { path, count }),
+        });
     }
 
     pub fn sort_column(

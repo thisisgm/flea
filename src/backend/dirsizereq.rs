@@ -76,12 +76,11 @@ pub fn start_next(st: &mut State) {
 }
 
 // corner: a folder the sort budget cut off seeds nothing, so the worker still walks it properly.
-pub fn seed_answered(st: &mut State, sized: &[Option<crate::backend::dirsize::DirSize>]) {
-    for (row, size) in sized.iter().enumerate() {
-        if let Some(size) = size {
-            if !size.partial {
-                st.dirsizes.insert(row, (size.bytes, size.partial));
-            }
+pub fn seed_answered(st: &mut State, sized: &[Option<super::dirsize::SortSize>]) {
+    for (row, result) in sized.iter().enumerate() {
+        if let Some(result) = result.filter(|result| result.answered) {
+            st.dirsizes
+                .insert(row, (result.size.bytes, result.size.partial));
         }
     }
 }
@@ -200,21 +199,21 @@ mod tests {
 
     #[test]
     fn a_floor_is_not_seeded_so_the_worker_still_walks_that_folder() {
-        use crate::backend::dirsize::DirSize;
+        use crate::backend::dirsize::{DirSize, SortSize};
         let sandbox = TestDir::new("dirsize-seed");
         sandbox.dir("a");
         sandbox.dir("b");
         let (events, _rx) = channel();
         let mut st = state(sandbox.path().to_path_buf(), events);
         let sized = vec![
-            Some(DirSize {
+            Some(SortSize::walked(DirSize {
                 bytes: 40,
                 partial: false,
-            }),
-            Some(DirSize {
+            })),
+            Some(SortSize::walked(DirSize {
                 bytes: 9,
                 partial: true,
-            }),
+            })),
             None,
         ];
         seed_answered(&mut st, &sized);

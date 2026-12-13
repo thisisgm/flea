@@ -290,12 +290,28 @@ pub(in crate::backend::run) fn route(
             let body = std::fs::read_to_string("/proc/self/mountinfo").unwrap_or_default();
             let base = st.base.clone();
             let listing = st.listing.clone();
+            let known = if by == "size"
+                && st.held == Held::List
+                && !crate::json::field_bool(line, "foldersByName")
+                && !crate::backend::iomount::is_remote(&base, &body)
+            {
+                st.sort_sizes()
+            } else {
+                Default::default()
+            };
+            let first = crate::json::field_usize(line, "first").filter(|&first| first > 0);
             let mime = std::sync::Arc::clone(&tb.mime);
             let line_owned = line.to_string();
             // A key that names no order is refused by name, so a client's sort mark can only describe the order it got.
             match crate::backend::iomount::call_bulk(&base.clone(), &body, "sort", move || {
                 let mut l = listing;
-                match crate::backend::ordering::request(&mut l, &base, &mime, &line_owned) {
+                match crate::backend::ordering::request_known(
+                    &mut l,
+                    &base,
+                    &mime,
+                    &line_owned,
+                    &known,
+                ) {
                     Err(msg) => Err(msg.to_string()),
                     Ok((pass_ms, sort_ms, sized)) => {
                         let dev = crate::backend::fsinfo::dev_of(&base);
@@ -350,6 +366,10 @@ pub(in crate::backend::run) fn route(
                         ),
                     };
                     writeln!(out, "{}", line).ok();
+                    if let Some(first) = first {
+                        let start = st.listing.first_start(&st.base, anchor.as_deref(), first);
+                        write_window(out, st, start, first, tb);
+                    }
                 }
             }
             out.flush().ok();

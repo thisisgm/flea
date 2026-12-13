@@ -127,6 +127,21 @@ impl Tables {
 
 impl State {
     // Every window clamps against the full known result count without adopting its held remainder.
+    pub fn sort_sizes(&mut self) -> super::dirsize::Known {
+        let known = self
+            .dirsizes
+            .iter()
+            .filter(|(row, _)| **row < self.listing.len() && self.listing.is_dir(**row))
+            .map(|(&row, &(bytes, partial))| {
+                (
+                    self.listing.path(&self.base, row),
+                    super::dirsize::DirSize { bytes, partial },
+                )
+            })
+            .collect();
+        self.settled.snapshot(&self.base, known)
+    }
+
     pub(crate) fn window_start(&self, start: usize) -> usize {
         let held = self
             .search_session

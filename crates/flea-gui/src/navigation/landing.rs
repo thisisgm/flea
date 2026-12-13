@@ -217,6 +217,13 @@ impl Navigator {
             self.select_locate = None;
         }
         if operation == "sort" {
+            if self
+                .anchor
+                .as_ref()
+                .is_some_and(|anchor| anchor.size_sort.is_some())
+            {
+                self.anchor = None;
+            }
             if let Some(at) = self.orders.requests.iter().position(|request| request.sort) {
                 self.orders.requests.remove(at);
             }

@@ -161,7 +161,12 @@ fn an_exhausted_budget_floors_every_folder() {
 fn expired_order(d: &TestDir, l: &mut Listing) -> String {
     let walked = walk_all(d.path(), l, Instant::now() - Duration::from_secs(1));
     let mut rows: Vec<usize> = (0..l.len()).filter(|&i| l.is_dir(i)).collect();
-    rows.sort_by_key(|&i| (walked_bytes(&walked, i), l.name(i).to_string()));
+    rows.sort_by_key(|&i| {
+        (
+            walked[i].map_or(0, |size| size.bytes),
+            l.name(i).to_string(),
+        )
+    });
     rows.iter()
         .map(|&i| l.name(i))
         .collect::<Vec<_>>()
@@ -172,8 +177,16 @@ fn expired_order(d: &TestDir, l: &mut Listing) -> String {
 fn a_size_sort_on_a_share_walks_no_folder_and_keeps_the_expired_order() {
     let (d, mut l) = tree("sizenet");
     let expired = expired_order(&d, &mut l);
-    let (_, _, seed) = sort_by_stat_as(&mut l, d.path(), "network", SortBy::Size, false, false);
-    let folders: Vec<DirSize> = seed.iter().flatten().copied().collect();
+    let (_, _, seed) = sort_by_stat_as(
+        &mut l,
+        d.path(),
+        "network",
+        SortBy::Size,
+        false,
+        false,
+        &Known::new(),
+    );
+    let folders: Vec<_> = seed.iter().flatten().map(|result| result.size).collect();
     assert_eq!(folders.len(), 2, "both folders carry an answer");
     assert!(
         folders.iter().all(|f| f.partial),
@@ -199,18 +212,34 @@ fn a_size_sort_on_a_share_walks_no_folder_and_keeps_the_expired_order() {
 fn a_phone_is_refused_like_a_share_and_a_local_class_still_walks() {
     for class in ["network", "phone"] {
         let (d, mut l) = tree("sizephone");
-        let (_, _, seed) = sort_by_stat_as(&mut l, d.path(), class, SortBy::Size, false, false);
+        let (_, _, seed) = sort_by_stat_as(
+            &mut l,
+            d.path(),
+            class,
+            SortBy::Size,
+            false,
+            false,
+            &Known::new(),
+        );
         assert!(
-            seed.iter().flatten().all(|f| f.partial),
+            seed.iter().flatten().all(|f| f.size.partial),
             "{} walks nothing",
             class
         );
     }
     for class in ["", "usb"] {
         let (d, mut l) = tree("sizelocal");
-        let (_, _, seed) = sort_by_stat_as(&mut l, d.path(), class, SortBy::Size, false, false);
+        let (_, _, seed) = sort_by_stat_as(
+            &mut l,
+            d.path(),
+            class,
+            SortBy::Size,
+            false,
+            false,
+            &Known::new(),
+        );
         assert!(
-            seed.iter().flatten().all(|f| !f.partial),
+            seed.iter().flatten().all(|f| !f.size.partial),
             "class {:?} still walks",
             class
         );

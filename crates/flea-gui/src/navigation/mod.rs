@@ -49,6 +49,7 @@ pub enum Command {
         folders_first: bool,
         group_by_kind: bool,
         hidden_last: bool,
+        first: Option<sort::AnchoredWindow>,
     },
     Locate {
         path: String,
@@ -213,6 +214,11 @@ impl Navigator {
         self.orders.explicit = true;
         let folders = self.folders.borrow();
         self.orders.preferences = Some((folders.global, folders.remember_sort));
+        drop(folders);
+        self.queue_sort(order, chosen);
+    }
+
+    fn queue_sort(&mut self, order: Order, chosen: bool) {
         self.orders.requests.push_back(RequestedOrder {
             order,
             sort: true,

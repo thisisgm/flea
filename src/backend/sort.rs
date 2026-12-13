@@ -1,6 +1,6 @@
-use crate::backend::dirsize::DirSize;
+use crate::backend::dirsize::{Known, SortSizes};
 use crate::backend::listing::{Listing, Span};
-use crate::backend::metasort::sort_by_stat;
+use crate::backend::metasort::sort_by_stat_known;
 use std::cmp::Ordering;
 use std::path::Path;
 use std::time::Instant;
@@ -40,10 +40,11 @@ pub fn sort_listing(
     by: SortBy,
     desc: bool,
     hidden_last: bool,
-) -> (f64, f64, Vec<Option<DirSize>>) {
+    known: &Known,
+) -> (f64, f64, SortSizes) {
     match by {
         SortBy::Name => (0.0, sort_by_name(l, desc, hidden_last), Vec::new()),
-        SortBy::Size | SortBy::Mtime => sort_by_stat(l, base, by, desc, hidden_last),
+        SortBy::Size | SortBy::Mtime => sort_by_stat_known(l, base, by, desc, hidden_last, known),
     }
 }
 

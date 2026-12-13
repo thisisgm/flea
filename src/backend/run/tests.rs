@@ -293,3 +293,6 @@ fn a_search_root_is_statted_through_the_bound() {
         "the root's stat takes exactly one bound call"
     );
 }
+
+#[path = "sort_size_tests.rs"]
+mod sort_size_tests;

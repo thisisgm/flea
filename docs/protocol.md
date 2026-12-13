@@ -434,10 +434,10 @@ Re-sorts the current listing by `by` and answers a `listed` line. The orders are
 
 - `"name"` works on phase-1 data alone: `read` is `0.0` and `sort` is the sort.
 - `"size"` and `"mtime"` pay the metadata pass first, one `lstat` per row of the whole
-  listing split across the cores, then sort. A size sort also walks every folder's subtree
-  under one shared 250 ms budget for the whole sort, and that walk is part of the pass,
-  so its time lands in `read` too. `read` is that pass in milliseconds and `sort`
-  is the sort, so the two costs stay readable apart on the wire.
+  listing split across the cores, then sort. A size sort reuses fresh watched sizes and
+  completed answers from the current directory listing. Workers pull the remaining folders
+  from one queue under a shared 250 ms budget. Walk time is included in `read`, and `sort`
+  measures how long it takes to order the rows.
 - `"kind"` compares MIME type strings obtained from filenames, with
   `application/octet-stream` for an unknown name and `inode/directory` for a folder.
   Files with equal kind order by extension, none first with the Finder comparison, then by name; folders keep name order.
@@ -504,17 +504,18 @@ that same metadata pass.
 never a `listed` line in name order. The error names the supplied string key, or an
 empty key when no string was supplied. This prevents a refused request from silently
 resetting the existing order. A refused `sort` leaves the listing in its existing
-order. `sort` never emits a `rows` line on its own;
-follow it with `window` to see the reordered rows. A missing `desc` defaults to `false`.
+order. A missing `desc` defaults to `false`. Send `window` to read reordered rows, or
+include a positive `first` count in `sort` to receive an initial `rows` window directly
+after `listed`. That window includes the anchor if it was found, using the same
+start rule as a `list` with `select`.
 
 An optional `anchor` names the cursor's logical row for this re-sort as an absolute path,
 `{"c":"sort","by":"size","anchor":"/home/user/amber"}`, and the `listed` line answers it with
 `"anchor"` echoing that path and `"anchorIndex"` carrying its index in the new order, or `-1`
 when that path is not in the listing. Each reply answers only its own request's anchor, so a
 burst of re-sorts needs no shared generation count: the client moves the cursor only when the
-reply's anchor is still the newest one it sent, and ignores a superseded or foreign one. A
-request without `anchor` answers exactly the `listed` line it always has, so every older client
-keeps parsing what it knows.
+reply's anchor is still the newest one it sent, and ignores a superseded or foreign one.
+Without an `anchor`, the `listed` line carries its usual fields.
 
 `mtime` names the same stat field that `rows` carries as `m`; the GUI labels it
 "Modified". `date` is also accepted as an alias for `mtime`, matching the saved

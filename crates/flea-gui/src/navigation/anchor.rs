@@ -46,6 +46,7 @@ pub struct Anchor {
     pub locate: Option<u64>,
     pub locate_done: bool,
     pub landed: bool,
+    pub(super) size_sort: Option<usize>,
 }
 
 // The listing row holding a name in the window the pane holds now.
@@ -94,6 +95,7 @@ impl Anchor {
             locate: None,
             locate_done: false,
             landed: false,
+            size_sort: None,
         }
     }
 
@@ -109,9 +111,19 @@ impl Anchor {
     pub fn fill_paths(&mut self, paths: &[String]) {
         let need = self.need_paths.take().unwrap_or_default();
         for (index, path) in need.iter().zip(paths) {
-            let name = path.rsplit('/').next().unwrap_or(path).to_owned();
+            let name = if self.size_sort.is_some() {
+                let prefix = self.path.trim_end_matches('/');
+                path.strip_prefix(prefix)
+                    .and_then(|rest| rest.strip_prefix('/'))
+                    .unwrap_or(path)
+            } else {
+                path.rsplit('/').next().unwrap_or(path)
+            };
+            if self.size_sort.is_some() && *index == self.index && !name.is_empty() {
+                self.name = name.to_owned();
+            }
             for mark in self.marks.iter_mut().filter(|mark| mark.index == *index) {
-                mark.name = Some(name.clone());
+                mark.name = Some(name.to_owned());
             }
         }
     }

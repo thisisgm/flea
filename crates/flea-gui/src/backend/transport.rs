@@ -303,10 +303,18 @@ pub(super) fn command_line(command: &Command) -> Option<String> {
             folders_first,
             group_by_kind,
             hidden_last,
-        } => format!(
-            "{{\"c\":\"sort\",{}}}",
-            order_fields(*order, *folders_first, *group_by_kind, *hidden_last)
-        ),
+            first,
+        } => {
+            let fields = order_fields(*order, *folders_first, *group_by_kind, *hidden_last);
+            match first {
+                Some(first) => format!(
+                    "{{\"c\":\"sort\",{fields},\"anchor\":\"{}\",\"first\":{}}}",
+                    escape(&first.path),
+                    first.count
+                ),
+                None => format!("{{\"c\":\"sort\",{fields}}}"),
+            }
+        }
         Command::Locate { path } => format!("{{\"c\":\"locate\",\"path\":\"{}\"}}", escape(path)),
         Command::LocateMany { paths, id } => {
             let paths: Vec<String> = paths

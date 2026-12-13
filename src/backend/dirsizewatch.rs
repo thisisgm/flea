@@ -1,5 +1,5 @@
 // Settled folder sizes by path, trusted only while every folder each one counted stays watched and unchanged.
-use super::dirsize::{walk_display_armed, DirSize};
+use super::dirsize::{walk_display_armed, DirSize, Known};
 use super::inotifyburst::each_event;
 use super::watch::{
     BUF, IN_CLOEXEC, IN_CREATE, IN_DELETE, IN_DELETE_SELF, IN_DONT_FOLLOW, IN_MODIFY,
@@ -271,6 +271,28 @@ impl Settled {
         }
         self.sizes.remove(path);
         None
+    }
+
+    pub fn snapshot(&mut self, base: &Path, mut known: Known) -> Known {
+        self.sizes.retain(|path, (bytes, pins)| {
+            if path.parent() != Some(base) {
+                return true;
+            }
+            if pins.fresh() && pins.root.is_some_and(|root| identity(path) == Some(root)) {
+                known.insert(
+                    path.clone(),
+                    DirSize {
+                        bytes: *bytes,
+                        partial: false,
+                    },
+                );
+                true
+            } else {
+                known.remove(path);
+                false
+            }
+        });
+        known
     }
 
     // Only a whole walk with every folder watched is kept; anything else gives its watches back here.

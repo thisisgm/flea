@@ -7,7 +7,7 @@ pub struct ListOut {
     pub listing: crate::backend::listing::Listing,
     pub read_ms: f64,
     pub sort_ms: f64,
-    pub sized: Vec<Option<crate::backend::dirsize::DirSize>>,
+    pub sized: crate::backend::dirsize::SortSizes,
     pub dev: u64,
     pub writable: bool,
     pub first_metas: Vec<crate::backend::meta::Meta>,
@@ -54,6 +54,31 @@ pub fn list_dir(
     loop_tx: crate::backend::events::Sender<crate::backend::events::Event>,
     body: &str,
 ) -> Result<ListOut, ListErr> {
+    list_dir_known(
+        path,
+        hidden,
+        first,
+        line,
+        mime,
+        fd,
+        loop_tx,
+        body,
+        Default::default(),
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn list_dir_known(
+    path: String,
+    hidden: bool,
+    first: usize,
+    line: String,
+    mime: std::sync::Arc<crate::backend::mime::Db>,
+    fd: std::ffi::c_int,
+    loop_tx: crate::backend::events::Sender<crate::backend::events::Event>,
+    body: &str,
+    known: super::super::dirsize::Known,
+) -> Result<ListOut, ListErr> {
     let path_buf = flea::bytename::exact(&path);
     let late_tx = loop_tx.clone();
     call_with_flag(
@@ -63,7 +88,7 @@ pub fn list_dir(
         CALL_DEADLINE,
         STUCK_TTL,
         move |out: Result<ListOut, ListErr>| hand_back_late(&out, &late_tx),
-        move || scan_dir(path, hidden, first, line, mime, fd, loop_tx),
+        move || scan_dir_known(path, hidden, first, line, mime, fd, loop_tx, &known),
     )
     .map_err(|timeout| ListErr {
         error: timeout,
@@ -83,13 +108,36 @@ pub(crate) fn scan_dir(
     fd: std::ffi::c_int,
     loop_tx: crate::backend::events::Sender<crate::backend::events::Event>,
 ) -> Result<ListOut, ListErr> {
+    scan_dir_known(
+        path,
+        hidden,
+        first,
+        line,
+        mime,
+        fd,
+        loop_tx,
+        &Default::default(),
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn scan_dir_known(
+    path: String,
+    hidden: bool,
+    first: usize,
+    line: String,
+    mime: std::sync::Arc<crate::backend::mime::Db>,
+    fd: std::ffi::c_int,
+    loop_tx: crate::backend::events::Sender<crate::backend::events::Event>,
+    known: &super::super::dirsize::Known,
+) -> Result<ListOut, ListErr> {
     let base = flea::bytename::exact(&path);
     let wd = crate::backend::watch::Watch::add_raw(fd, &base);
     match crate::backend::scan::scan(&path, hidden) {
         Ok((mut l, read_ms)) => {
             crate::backend::picker::filter_listing(&mut l, &mime, &line);
             let (pass_ms, sort_ms, mut sized) =
-                match crate::backend::ordering::request(&mut l, &base, &mime, &line) {
+                match crate::backend::ordering::request_known(&mut l, &base, &mime, &line, known) {
                     Ok(timing) => timing,
                     Err(msg) => {
                         let error = FleaError {

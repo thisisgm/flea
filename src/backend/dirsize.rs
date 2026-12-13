@@ -1,11 +1,12 @@
 use crate::backend::extclass::refuses_folder_sizes;
 use crate::backend::listing::Listing;
 use crate::backend::meta::Stat;
+use std::collections::HashMap;
 #[cfg(test)]
 use std::os::unix::fs::MetadataExt;
-use std::path::Path;
-use std::time::Duration;
-use std::time::Instant;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::{Duration, Instant};
 
 // A directory over this deadline answers with what it saw, marked partial: a floor, not a wrong exact number.
 pub(super) const DEADLINE_MS: u64 = 2000;
@@ -18,46 +19,123 @@ pub struct DirSize {
     pub partial: bool,
 }
 
+pub type Known = HashMap<PathBuf, DirSize>;
+pub type SortSizes = Vec<Option<SortSize>>;
+
+#[derive(Clone, Copy, Debug)]
+pub struct SortSize {
+    pub size: DirSize,
+    pub answered: bool,
+}
+
+impl SortSize {
+    pub(super) fn walked(size: DirSize) -> Self {
+        Self {
+            size,
+            answered: !size.partial,
+        }
+    }
+}
+
 // A partial walk is a floor and sorts as one, with no special case in the comparison.
-pub fn walked_bytes(walked: &[Option<DirSize>], row: usize) -> u64 {
+pub fn walked_bytes(walked: &[Option<SortSize>], row: usize) -> u64 {
     walked
         .get(row)
         .and_then(|w| *w)
-        .map(|w| w.bytes)
+        .map(|w| w.size.bytes)
         .unwrap_or(0)
 }
 
 // One shared deadline bounds the whole folder pass; non-directory rows stay None.
-pub fn walk_all(base: &Path, l: &Listing, deadline: Instant) -> Vec<Option<DirSize>> {
-    let n = l.len();
-    let mut out = vec![None; n];
+fn walk_all_known(base: &Path, l: &Listing, deadline: Instant, known: &Known) -> SortSizes {
+    let workers = std::thread::available_parallelism().map_or(1, |n| n.get());
     let mounts = super::iomount::mount_body();
-    let mounts = mounts.as_str();
-    let workers = std::thread::available_parallelism()
-        .map(|w| w.get())
-        .unwrap_or(1);
-    // Ceiling division, so every row lands in exactly one chunk; max(1) keeps chunks_mut off zero.
-    let per_worker = n.div_ceil(workers).max(1);
-    std::thread::scope(|s| {
-        for (k, slots) in out.chunks_mut(per_worker).enumerate() {
-            let first = k * per_worker;
-            s.spawn(move || {
-                for (j, slot) in slots.iter_mut().enumerate() {
-                    if l.is_dir(first + j) {
-                        *slot = Some(walk_display(
-                            &l.path(base, first + j),
-                            &|| Instant::now() >= deadline,
-                            mounts,
-                        ));
-                    }
-                }
-            });
+    walk_unknown(base, l, known, workers, |path| {
+        walk_display(path, &|| Instant::now() >= deadline, &mounts)
+    })
+}
+
+fn walk_unknown(
+    base: &Path,
+    listing: &Listing,
+    known: &Known,
+    workers: usize,
+    walk: impl Fn(&Path) -> DirSize + Sync,
+) -> SortSizes {
+    let mut out = vec![None; listing.len()];
+    let mut work = Vec::new();
+    for (row, slot) in out.iter_mut().enumerate() {
+        if !listing.is_dir(row) {
+            continue;
+        }
+        if !known.is_empty() {
+            if let Some(&size) = known.get(&listing.path(base, row)) {
+                *slot = Some(SortSize {
+                    size,
+                    answered: true,
+                });
+                continue;
+            }
+        }
+        work.push(row);
+    }
+    let next = AtomicUsize::new(0);
+    let take_work = || {
+        let mut done = Vec::new();
+        while let Some(&row) = work.get(next.fetch_add(1, Ordering::Relaxed)) {
+            done.push((row, SortSize::walked(walk(&listing.path(base, row)))));
+        }
+        done
+    };
+    std::thread::scope(|scope| {
+        let workers: Vec<_> = (0..workers.min(work.len()))
+            .map(|_| scope.spawn(take_work))
+            .collect();
+        for worker in workers {
+            for (row, size) in worker
+                .join()
+                .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
+            {
+                out[row] = Some(size);
+            }
         }
     });
     out
 }
 
-// On a share or a phone a size sort walks nothing: each folder keeps its entry size, partial, as an expired walk answers.
+pub fn sort_walk_known(
+    base: &Path,
+    class: &str,
+    l: &Listing,
+    stats: &[Stat],
+    deadline: Instant,
+    known: &Known,
+) -> SortSizes {
+    if !refuses_folder_sizes(class) {
+        return walk_all_known(base, l, deadline, known);
+    }
+    // A share or phone sorts folders by entry size without walking them.
+    (0..l.len())
+        .map(|i| {
+            l.is_dir(i).then(|| {
+                SortSize::walked(DirSize {
+                    bytes: stats[i].size,
+                    partial: true,
+                })
+            })
+        })
+        .collect()
+}
+
+#[cfg(test)]
+pub fn walk_all(base: &Path, l: &Listing, deadline: Instant) -> Vec<Option<DirSize>> {
+    walk_all_known(base, l, deadline, &Known::new())
+        .into_iter()
+        .map(|item| item.map(|result| result.size))
+        .collect()
+}
+
+#[cfg(test)]
 pub fn sort_walk(
     base: &Path,
     class: &str,
@@ -65,16 +143,9 @@ pub fn sort_walk(
     stats: &[Stat],
     deadline: Instant,
 ) -> Vec<Option<DirSize>> {
-    if !refuses_folder_sizes(class) {
-        return walk_all(base, l, deadline);
-    }
-    (0..l.len())
-        .map(|i| {
-            l.is_dir(i).then(|| DirSize {
-                bytes: stats[i].size,
-                partial: true,
-            })
-        })
+    sort_walk_known(base, class, l, stats, deadline, &Known::new())
+        .into_iter()
+        .map(|item| item.map(|result| result.size))
         .collect()
 }
 
@@ -246,3 +317,7 @@ mod mount_tests;
 #[cfg(test)]
 #[path = "dirsize_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "dirsize_sort_tests.rs"]
+mod sort_tests;

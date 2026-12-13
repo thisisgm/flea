@@ -63,7 +63,7 @@ fn gridchrome_search_menu_sorts_results_without_changing_folder_preferences(
                 assert_eq!(sorts[0].get("by").and_then(Json::as_str), Some(leaf));
                 assert_eq!(
                     sorts[0].get("desc").and_then(Json::as_bool),
-                    Some(leaf == "name")
+                    Some(matches!(leaf, "name" | "size" | "mtime"))
                 );
                 shell.read_with(cx, |shell, _| {
                     let host = shell.panes[0].as_ref().unwrap();

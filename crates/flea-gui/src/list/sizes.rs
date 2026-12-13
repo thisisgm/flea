@@ -16,6 +16,9 @@ mod demand;
 #[path = "sizes_paint.rs"]
 mod paint;
 
+#[path = "sizes_order.rs"]
+mod order;
+
 // ui/Pane.qml: the first rest is 70 ms, subsequent rests 120 ms, with 240 answered rows.
 const FIRST_MS: u64 = 70;
 const SETTLE_MS: u64 = 120;
@@ -132,6 +135,7 @@ pub(crate) struct State {
     paint_dirty: bool,
     sizes: DirSizes,
     waiting: Vec<usize>,
+    size_order: order::Guard,
     key: Option<Key>,
     task: Option<Task<()>>,
     /// Backend.qml dirSizeRequests: every non-empty dirsize line this pane's backend was sent.
@@ -241,6 +245,7 @@ impl Shell {
             state.cancel(backend);
             if state.path != host.path {
                 state.class = None;
+                state.size_order = order::Guard::default();
             }
             state.sizes = carried.unwrap_or_default();
             state.path = host.path.clone();
@@ -348,41 +353,6 @@ impl Shell {
                 host.record_error(error, &self.locale);
                 cx.notify();
             }
-        }
-    }
-
-    pub(crate) fn list_details(&mut self, side: usize, reply: Reply, cx: &mut Context<Self>) {
-        let Some(host) = self.panes[side].as_mut() else {
-            return;
-        };
-        if host.pane.busy() || host.stopped {
-            return;
-        }
-        match reply {
-            Reply::Filesystem { path, class } if path == host.path => {
-                let answer = (path, class);
-                if host.sizes.class.as_ref() != Some(&answer) {
-                    host.sizes.class = Some(answer);
-                    host.sizes.key = None;
-                    cx.notify();
-                }
-            }
-            Reply::Sized { listing, row, size }
-                if host.sizes.held.listing == host.pane.held.listing
-                    && host.sizes.path == host.path
-                    && listing.is_none_or(|listing| listing == host.pane.held.listing) =>
-            {
-                let Some(at) = host.sizes.waiting.iter().position(|asked| *asked == row) else {
-                    return;
-                };
-                host.sizes.waiting.swap_remove(at);
-                host.sizes.sizes.remember(row, size, CAP);
-                let mut list = host.list.borrow_mut();
-                list.view.folder_size(host.pane.held.listing, row, size);
-                list.retain_folder_sizes(&host.sizes.sizes);
-                cx.notify();
-            }
-            _ => {}
         }
     }
 }

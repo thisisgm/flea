@@ -50,3 +50,34 @@ fn a_key_the_schema_shares_passes_through_as_is() {
     assert_eq!((effect.leaf_key.as_str(), effect.leaf_reverse), ("size", false));
     assert_eq!(effect.remember, Some(("/d".into(), "size".into(), false)));
 }
+
+#[test]
+fn picker_switches_and_cycles_with_each_columns_default() {
+    for key in ["size", "mtime", "date", "btime"] {
+        assert!(default_desc(key));
+    }
+    for key in ["name", "kind", "unknown"] {
+        assert!(!default_desc(key));
+    }
+    let order = |key: &str, desc| PickerOrder {
+        key: key.into(),
+        desc,
+    };
+    let name = order("name", false);
+    let size = order("size", true);
+    let modified = order("mtime", true);
+    assert_eq!(picker_next_order(&name), size);
+    assert_eq!(picker_next_order(&size), modified);
+    assert_eq!(picker_next_order(&modified), name);
+    assert_eq!(picker_column_order(&name, "size"), Some(size.clone()));
+    assert_eq!(picker_column_order(&size, "mtime"), Some(modified.clone()));
+    assert_eq!(picker_column_order(&modified, "name"), Some(name));
+    assert_eq!(
+        picker_column_order(&size, "size"),
+        Some(order("size", false))
+    );
+    assert_eq!(
+        picker_column_order(&modified, "mtime"),
+        Some(order("mtime", false))
+    );
+}

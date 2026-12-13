@@ -1,7 +1,11 @@
 //! Session expansions compose ordinary directory listings into one row numbering.
-use flea::bytename::ExactText as _;
-use super::{dirsize::DirSize, listing::Listing, state::State};
+use super::{
+    dirsize::{Known, SortSizes},
+    listing::Listing,
+    state::State,
+};
 use crate::jsondoc::Json;
+use flea::bytename::ExactText as _;
 use std::{
     collections::BTreeSet,
     path::{Path, PathBuf},
@@ -247,7 +251,8 @@ pub fn ordered(
     base: &Path,
     mime: &super::mime::Db,
     line: &str,
-) -> Result<(f64, f64, Vec<Option<DirSize>>), &'static str> {
+    known: &Known,
+) -> Result<(f64, f64, SortSizes), &'static str> {
     let mut groups = std::collections::BTreeMap::<String, Listing>::new();
     for i in 0..listing.len() {
         let name = listing.name(i);
@@ -275,9 +280,15 @@ pub fn ordered(
     }
     let mut pass = 0.;
     let mut sort = 0.;
-    let mut seeds = std::collections::BTreeMap::<String, Vec<Option<DirSize>>>::new();
+    let mut seeds = std::collections::BTreeMap::<String, SortSizes>::new();
     for (parent, group) in &mut groups {
-        let (p, s, seed) = super::ordering::request(group, &base.join(parent), mime, line)?;
+        let (p, s, seed) = super::ordering::request_known(
+            group,
+            &base.join(flea::bytename::view(parent)),
+            mime,
+            line,
+            known,
+        )?;
         pass += p;
         sort += s;
         seeds.insert(parent.clone(), seed);
@@ -286,9 +297,9 @@ pub fn ordered(
     fn flatten(
         parent: &str,
         groups: &std::collections::BTreeMap<String, Listing>,
-        seeds: &std::collections::BTreeMap<String, Vec<Option<DirSize>>>,
+        seeds: &std::collections::BTreeMap<String, SortSizes>,
         out: &mut Listing,
-        sized: &mut Vec<Option<DirSize>>,
+        sized: &mut SortSizes,
     ) {
         let Some(group) = groups.get(parent) else {
             return;

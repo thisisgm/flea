@@ -36,7 +36,7 @@ pub fn act(m: &mut Model, action: &str, w: &mut Wire) -> io::Result<()> {
             _ => "name",
         }
         .into();
-        m.reverse = false;
+        m.reverse = matches!(m.sort.as_str(), "size" | "date");
     }
     let mut request = vec![
         ("c", word("sort")),

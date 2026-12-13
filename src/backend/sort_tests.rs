@@ -65,6 +65,7 @@ fn sort_listing_routes_name_to_the_phase_one_order_and_never_stats() {
         SortBy::Name,
         true,
         false,
+        &Known::new(),
     );
     assert_eq!(pass, 0.0, "name pays no metadata pass");
     assert_eq!(l.name(0), "zzz-dir");

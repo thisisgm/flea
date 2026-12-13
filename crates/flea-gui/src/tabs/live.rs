@@ -246,6 +246,7 @@ impl Live for Pane<'_> {
             folders_first: folders.folders_first,
             group_by_kind: folders.group_by_kind,
             hidden_last: folders.hidden_last,
+            first: None,
         });
         drop(folders);
         self.host.selected.clear();

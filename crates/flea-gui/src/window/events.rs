@@ -198,7 +198,9 @@ impl Shell {
             BackendEvent::Session { .. } => unreachable!(),
             BackendEvent::Garbled(_) => unreachable!("refused as parse above"),
             BackendEvent::ListDetails(reply) => {
-                self.list_details(side, reply, cx);
+                if self.list_details(side, reply, cx) {
+                    self.settle_size_order(side, window, cx);
+                }
                 return;
             }
             BackendEvent::Filesystem(facts) => {

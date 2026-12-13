@@ -1,5 +1,7 @@
 // The two orders the metadata pass makes possible, size and date; see AGENTS.md "Two-phase listing".
-use crate::backend::dirsize::{sort_walk, walked_bytes, DirSize, SORT_BUDGET_MS};
+use crate::backend::dirsize::{
+    sort_walk_known, walked_bytes, Known, SortSize, SortSizes, SORT_BUDGET_MS,
+};
 use crate::backend::extclass::classify;
 use crate::backend::listing::{Listing, Span};
 use crate::backend::meta::{stat_all, Stat};
@@ -9,19 +11,31 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 // A size sort walks folders under one shared deadline and returns those sizes in final row order.
+#[cfg(test)]
 pub fn sort_by_stat(
     l: &mut Listing,
     base: &Path,
     by: SortBy,
     desc: bool,
     hidden_last: bool,
-) -> (f64, f64, Vec<Option<DirSize>>) {
+) -> (f64, f64, SortSizes) {
+    sort_by_stat_known(l, base, by, desc, hidden_last, &Known::new())
+}
+
+pub fn sort_by_stat_known(
+    l: &mut Listing,
+    base: &Path,
+    by: SortBy,
+    desc: bool,
+    hidden_last: bool,
+    known: &Known,
+) -> (f64, f64, SortSizes) {
     let class = if matches!(by, SortBy::Size) {
         classify(base)
     } else {
         ""
     };
-    sort_by_stat_as(l, base, class, by, desc, hidden_last)
+    sort_by_stat_as(l, base, class, by, desc, hidden_last, known)
 }
 
 // The class is a parameter so a test can sort a local tree as a share; only a size sort reads it.
@@ -32,17 +46,19 @@ fn sort_by_stat_as(
     by: SortBy,
     desc: bool,
     hidden_last: bool,
-) -> (f64, f64, Vec<Option<DirSize>>) {
+    known: &Known,
+) -> (f64, f64, SortSizes) {
     let (stats, mut pass_ms) = stat_all(base, l);
     let walked = match by {
         SortBy::Size => {
             let t = Instant::now();
-            let walked = sort_walk(
+            let walked = sort_walk_known(
                 base,
                 class,
                 l,
                 &stats,
                 t + Duration::from_millis(SORT_BUDGET_MS),
+                known,
             );
             pass_ms += t.elapsed().as_secs_f64() * 1000.0;
             walked
@@ -73,7 +89,7 @@ fn sort_by_stat_as(
             _ => key_order(l, &stats, &walked, by, a, b),
         }
     });
-    let seed: Vec<Option<DirSize>> = match by {
+    let seed: SortSizes = match by {
         SortBy::Size => order.iter().map(|&i| walked[i as usize]).collect(),
         _ => Vec::new(),
     };
@@ -86,7 +102,7 @@ fn sort_by_stat_as(
 fn key_order(
     l: &Listing,
     stats: &[Stat],
-    walked: &[Option<DirSize>],
+    walked: &[Option<SortSize>],
     by: SortBy,
     a: usize,
     b: usize,
