@@ -67,8 +67,9 @@ impl Render for Shell {
         let background = palette.background;
         let viewport = self.seam.viewport();
         self.sync_quick_look_warm(window, cx);
-        self.sync_selection_previews(window, cx);
+        self.arm_cursor_settle(window, cx);
         self.sync_columns(window, cx);
+        self.sync_selection_previews(window, cx);
         let view = self.shown_view();
         let heights = std::array::from_fn(|side| {
             viewport.map_or_else(

@@ -45,6 +45,8 @@ mod scroll_input;
 mod scroll_tests;
 #[path = "columns_shown.rs"]
 mod shown;
+#[path = "columns_sync.rs"]
+mod sync;
 pub(crate) use requested::requested;
 
 #[cfg(test)]
@@ -78,8 +80,7 @@ pub(crate) struct Columns {
     held: std::rc::Rc<crate::list::pane::Held>,
 }
 
-/// The Columns surface's swap counters, as the pane's own: a hold per entry kept on the List, a fallback per entry that
-/// outlasted its cap, a blank frame per frame that drew an unanswered track with no tile.
+/// Counts List holds, expired entries and frames that drew an unanswered track without a tile.
 #[derive(Debug, Default)]
 pub struct Counters {
     pub holds: usize,
@@ -102,6 +103,7 @@ struct Seen {
     orders: [Option<crate::navigation::folder_state::Order>; 5],
     // The filter's drawn rows by identity, so a new answer under an unmoved cursor re-lays the columns.
     filter: Option<*const usize>,
+    settling: bool,
 }
 
 impl Columns {
@@ -218,6 +220,8 @@ fn with_area<R>(
 ) -> Option<R> {
     let now = host.pane.now();
     let columns = host.columns.as_mut()?;
+    let settling = host.input.cursor_settle.waiting(&host.pane) && !host.pane.busy();
+    columns.area.defer_cursor = settling;
     let mut swap = host.preview_port.clone();
     let mut preview = host.preview_port.clone();
     let shown = host.filter.shown.clone();
@@ -240,7 +244,8 @@ fn with_area<R>(
         let held = &columns.area.host.shown;
         // A hold that ends unseen still shows the row as it stands: a file, or none once a filter matches nothing.
         let none = shown.as_deref().is_some_and(<[usize]>::is_empty) && held.has_row;
-        if swap.idle() && ((file && (held.is_dir || !held.has_row)) || (!file && none)) {
+        if !settling && swap.idle() && ((file && (held.is_dir || !held.has_row)) || (!file && none))
+        {
             columns.area.host.show_cursor_row(
                 crate::columns::preview_host::Cursor {
                     row: file,
@@ -257,7 +262,6 @@ fn with_area<R>(
             preview: &mut preview,
         };
         let done = change(columns, pane, &mut ports);
-        columns.preview_hosted = ports.preview.ipc("previewColumnState", &[]).is_some();
         columns.settle_entry(&pane, &mut ports, now);
         // A draw can win the deadline race: publish its landing transition before the timer is discarded.
         if columns.area.landing.version != revision {
@@ -280,124 +284,5 @@ fn flush(host: &mut PaneHost, locale: &super::locale::Snapshot) {
                 break;
             }
         }
-    }
-}
-
-impl Shell {
-    pub(crate) fn sync_columns(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let geometry = self.geometry(window);
-        let visible = self.view == View::Columns;
-        let preview_settings = super::selection_preview::host::settings(&self.launch.settings.data);
-        let preview_share = f64::from(super::selection_preview::host::share(
-            &self.launch.settings.data,
-        ));
-        let preview_tracks = super::selection_preview::host::tracks(&self.launch.settings.data);
-        let limit = Some(self.launch.settings.columns as f64);
-        let width = geometry.panes[0].width;
-        let height =
-            (geometry.panes[0].height - self.slots.strip_height - self.columns_search_strip(0))
-                .max(0.);
-        let Some(host) = self.panes[0].as_mut() else {
-            return;
-        };
-        if visible {
-            let landing = host.landing_height(
-                View::Columns,
-                geometry.content_height(View::List, self.slots.strip_height),
-                height,
-            );
-            host.pane.set_height(landing);
-        }
-        if host.columns.is_none() && visible {
-            host.columns = Some(Columns::new(width, height, &self.launch.settings));
-        }
-        if let Some(columns) = &mut host.columns {
-            if columns.area.share != preview_share {
-                columns.area.set_share(preview_share);
-                columns.seen = None;
-            }
-            if columns.area.weights != preview_tracks {
-                columns.area.set_weights(preview_tracks);
-                columns.seen = None;
-            }
-            // ColumnsArea.columnsLimit: a Settings change re-lays the drawn columns live.
-            columns.set_limit(limit);
-            if columns.area.settings != preview_settings {
-                columns.area.settings = preview_settings;
-                columns.seen = None;
-            }
-        }
-        let revision = self.locale.revision;
-        let now = host.pane.now();
-        let held = host.pane.held.clone();
-        let filter = host.filter.shown.as_ref().map(|rows| rows.as_ptr());
-        with_area(host, |columns, pane, ports| {
-            let key = Seen {
-                cursor: pane.cursor,
-                listing: pane.listing,
-                first: pane.lens.first,
-                in_flight: pane.in_flight,
-                hidden: pane.lens.hidden,
-                hidden_last: pane.lens.hidden_last,
-                visible,
-                width,
-                height,
-                revision,
-                orders: std::array::from_fn(|at| {
-                    columns
-                        .area
-                        .drawn
-                        .get(at)
-                        .and_then(|path| (pane.lens.orders)(path))
-                }),
-                filter,
-            };
-            if columns.seen == Some(key)
-                && columns.path == pane.lens.here
-                && std::rc::Rc::ptr_eq(&columns.held, &held)
-            {
-                return;
-            }
-            columns.seen = Some(key);
-            columns.held = held;
-            let was_visible = columns.area.visible;
-            if !visible {
-                columns.scroll = Default::default();
-                columns.area.set_visible(false, &pane, ports, now);
-                columns.area.drawn.clear();
-                columns.timer = None;
-                columns.entering = false;
-                columns.arm_entry = true;
-                columns.painters.park();
-                for since in &columns.loading_since {
-                    since.set(None);
-                }
-                columns.paint_pending.set(false);
-                for hero in columns.heroes.iter().flatten() {
-                    hero.update(cx, |hero, cx| hero.hide(cx));
-                }
-                columns.shown = Default::default();
-                return;
-            }
-            columns.area.resize(width, height);
-            if !was_visible {
-                columns.area.set_visible(true, &pane, ports, now);
-            }
-            if columns.path != pane.lens.here {
-                if !columns.path.is_empty() {
-                    columns.area.path_landed(&pane, ports, now);
-                }
-                columns.path = pane.lens.here.to_owned();
-            }
-            columns.area.orders_changed(&pane.lens);
-            columns.area.flight_ended(&pane, ports, now);
-            columns.area.sync(&pane, ports, now);
-            if std::mem::take(&mut columns.arm_entry) {
-                columns.hold_entry(&pane, now);
-            }
-        });
-        flush(host, &self.locale);
-        self.arm_columns(window, cx);
-        self.persist_columns_edge(0, window, cx);
     }
 }

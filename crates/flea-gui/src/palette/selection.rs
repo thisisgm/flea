@@ -3,6 +3,7 @@ use super::{color, role, BACKDROP_LIMITS, NAME_CONTRAST};
 use crate::{list, window::glass::producers};
 use flea::theme::{ensure_ratio, ratio};
 use gpui::{fill, App, Bounds, Hsla, Pixels, Window};
+use std::cell::RefCell;
 
 // Leave room for device-channel rounding when translucent quads blend.
 pub(crate) const TARGET: f64 = NAME_CONTRAST + 0.1;
@@ -134,28 +135,25 @@ impl Selection {
     /// Resolve the cursor edge on its plate and flatten the wash if backdrops need opposite inks.
     pub fn stroke(plane: Hsla, wash: Hsla, edge: Hsla) -> (Hsla, Hsla) {
         let key = (plane, wash, edge);
-        if let Some((seen, result)) = STROKE.get() {
-            if seen == key {
-                return result;
-            }
-        }
-        let base = color(plane);
-        let grounds = BACKDROP_LIMITS.map(|backdrop| {
-            color(wash)
-                .over(base.over(backdrop).quantized())
-                .quantized()
-        });
-        let result = if let Some(ink) = frame_ink(edge, grounds) {
-            (wash, ink)
-        } else {
-            let fixed = color(wash).over(base).quantized();
-            (
-                role(fixed),
-                role(ensure_ratio(color(edge).alpha(1.), fixed, FRAME_TARGET)),
-            )
-        };
-        STROKE.set(Some((key, result)));
-        result
+        STROKE.with_borrow_mut(|cache| {
+            cache.get_or_insert(key, || {
+                let base = color(plane);
+                let grounds = BACKDROP_LIMITS.map(|backdrop| {
+                    color(wash)
+                        .over(base.over(backdrop).quantized())
+                        .quantized()
+                });
+                if let Some(ink) = frame_ink(edge, grounds) {
+                    (wash, ink)
+                } else {
+                    let fixed = color(wash).over(base).quantized();
+                    (
+                        role(fixed),
+                        role(ensure_ratio(color(edge).alpha(1.), fixed, FRAME_TARGET)),
+                    )
+                }
+            })
+        })
     }
 }
 
@@ -168,14 +166,10 @@ fn cut_ink(ink: Hsla, grounds: Grounds) -> Hsla {
         .unwrap_or(ink)
 }
 
-const ROW_ICON_CACHE: usize = 16;
-
-/// Cache wash and icon role combinations once per painted view.
+/// A row painter's grounds, used to look up icon contrast across paints.
 pub(crate) struct RowIcons {
     plane: Hsla,
     surface: Hsla,
-    variants: [Option<(IconKey, Hsla)>; ROW_ICON_CACHE],
-    len: usize,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -187,27 +181,14 @@ struct IconKey {
 
 impl RowIcons {
     pub fn new(plane: Hsla, surface: Hsla) -> Self {
-        Self {
-            plane,
-            surface,
-            variants: [None; ROW_ICON_CACHE],
-            len: 0,
-        }
+        Self { plane, surface }
     }
 
     pub fn on(&mut self, ink: Hsla, wash: Option<Hsla>, overlay: Option<Hsla>) -> Hsla {
         let key = IconKey { ink, wash, overlay };
-        for &(seen, resolved) in self.variants[..self.len].iter().flatten() {
-            if seen == key {
-                return resolved;
-            }
-        }
-        let resolved = self.resolve(key);
-        if self.len < ROW_ICON_CACHE {
-            self.variants[self.len] = Some((key, resolved));
-            self.len += 1;
-        }
-        resolved
+        ROW_ICONS.with_borrow_mut(|cache| {
+            cache.get_or_insert((self.plane, self.surface, key), || self.resolve(key))
+        })
     }
 
     fn resolve(&self, IconKey { ink, wash, overlay }: IconKey) -> Hsla {
@@ -282,11 +263,37 @@ fn frame_ink(ink: Hsla, grounds: Grounds) -> Option<Hsla> {
         .find(|&candidate| clears(candidate, grounds))
 }
 
+struct PaintCache<K, V, const N: usize> {
+    entries: [Option<(K, V)>; N],
+    next: usize,
+}
+
+impl<K: Copy + PartialEq, V: Copy, const N: usize> PaintCache<K, V, N> {
+    const fn new() -> Self {
+        Self {
+            entries: [None; N],
+            next: 0,
+        }
+    }
+
+    fn get_or_insert(&mut self, key: K, value: impl FnOnce() -> V) -> V {
+        if let Some((_, value)) = self.entries.iter().flatten().find(|(seen, _)| *seen == key) {
+            return *value;
+        }
+        let value = value();
+        self.entries[self.next] = Some((key, value));
+        self.next = (self.next + 1) % N;
+        value
+    }
+}
+
 type Cached = ((Selection, Hsla, bool), Selection);
-type Stroke = ((Hsla, Hsla, Hsla), (Hsla, Hsla));
+type Strokes = PaintCache<(Hsla, Hsla, Hsla), (Hsla, Hsla), 8>;
+type Icons = PaintCache<(Hsla, Hsla, IconKey), Hsla, 64>;
 thread_local! {
     static LAST: std::cell::Cell<Option<Cached>> = const { std::cell::Cell::new(None) };
-    static STROKE: std::cell::Cell<Option<Stroke>> = const { std::cell::Cell::new(None) };
+    static STROKE: RefCell<Strokes> = const { RefCell::new(PaintCache::new()) };
+    static ROW_ICONS: RefCell<Icons> = const { RefCell::new(PaintCache::new()) };
 }
 
 #[cfg(test)]

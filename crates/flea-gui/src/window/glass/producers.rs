@@ -184,35 +184,15 @@ pub(crate) fn paint(
     window: &mut Window,
     cx: &App,
 ) {
-    let theme = cx.try_global::<Theme>().copied().unwrap_or_default();
     let color = self::color(owner, color, window, cx);
     window.paint_quad(fill(bounds, color));
-    super::samples::record(owner, bounds, color, theme, window, cx);
+    super::samples::record(owner, color, window, cx);
 }
 
 pub(crate) fn backdrop(owner: Producer, color: Hsla) -> impl IntoElement {
     canvas(
         |_, _, _| (),
         move |bounds, _, window, cx| paint(owner, bounds, color, window, cx),
-    )
-    .absolute()
-    .size_full()
-}
-
-pub(crate) fn observer(owner: Producer, color: Hsla) -> impl IntoElement {
-    canvas(
-        |_, _, _| (),
-        move |bounds, _, window, cx| {
-            let theme = cx.try_global::<Theme>().copied().unwrap_or_default();
-            super::samples::record(
-                owner,
-                bounds,
-                self::color(owner, color, window, cx),
-                theme,
-                window,
-                cx,
-            );
-        },
     )
     .absolute()
     .size_full()
@@ -229,8 +209,22 @@ pub(crate) trait BodyGround {
 
 impl BodyGround for gpui::Div {
     fn body_ground(self, color: Hsla, window: &Window, cx: &App) -> Self {
-        self.bg(self::color(Producer::Body, color, window, cx))
-            .child(observer(Producer::Body, color))
+        let color = self::color(Producer::Body, color, window, cx);
+        let body = self.bg(color);
+        if super::samples::active(window, cx) {
+            body.child(
+                canvas(
+                    |_, _, _| (),
+                    move |_, _, window, cx| {
+                        super::samples::record(Producer::Body, color, window, cx);
+                    },
+                )
+                .absolute()
+                .size_full(),
+            )
+        } else {
+            body
+        }
     }
 }
 

@@ -84,13 +84,19 @@ impl Shell {
             state.input.stroke = false;
             return;
         }
+        host.nav.gate.navigating(host.pane.now());
+        let scroll = state.input.frame.map(|frame| frame.scroll);
+        let motion = state.input.motion_state();
         if state.wheel(event, now, reduced) {
             cx.stop_propagation();
         }
-        if let Some(frame) = state.input.frame {
-            write(host, slot, frame.scroll);
+        let after = state.input.frame.map(|frame| frame.scroll);
+        if scroll != after || motion != state.input.motion_state() {
+            if let Some(y) = after {
+                write(host, slot, y);
+            }
+            cx.notify();
         }
-        cx.notify();
     }
 
     pub(crate) fn columns_bar_down(

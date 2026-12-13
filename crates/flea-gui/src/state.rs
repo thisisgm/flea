@@ -266,12 +266,12 @@ impl Shell {
                 let replies = backend.replies.clone();
                 host.reader = Some(cx.spawn_in(window, async move |this, cx| {
                     while let Ok(event) = replies.recv().await {
-                        if cx
-                            .update(|window, cx| {
-                                this.update(cx, |shell, cx| shell.receive(side, event, window, cx))
+                        let result = cx.update(|window, cx| {
+                            this.update(cx, |shell, cx| {
+                                shell.receive_batch(side, event, &replies, window, cx)
                             })
-                            .is_err()
-                        {
+                        });
+                        if !matches!(result, Ok(Ok(false))) {
                             break;
                         }
                     }

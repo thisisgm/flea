@@ -20,17 +20,19 @@ impl GridView {
         focus: &dyn FocusFacts,
         delta: f32,
         glide_at: Option<Instant>,
-    ) {
+    ) -> bool {
         let (from, before) = (self.drawn_scroll(), self.scroll);
         self.scroll_by(shown, focus, delta);
-        if self.scroll != before {
-            self.glide = glide_at.map(|start| Glide {
-                from,
-                to: self.scroll,
-                start,
-                at: from,
-            });
+        if self.scroll == before {
+            return false;
         }
+        self.glide = glide_at.map(|start| Glide {
+            from,
+            to: self.scroll,
+            start,
+            at: from,
+        });
+        true
     }
 
     /// The position paint draws: the glide's while it heads for the current scroll, else the scroll.

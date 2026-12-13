@@ -23,6 +23,45 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> KeyRun {
+        let side = self.focus_side;
+        let cursor_key = self.keyboard.context == flea::keys::Context::Listing
+            && (crate::input::actions::held(action).is_some()
+                || matches!(
+                    action,
+                    "cursorLeft" | "cursorRight" | "extendLeft" | "extendRight"
+                ));
+        let before = self.panes[side].as_mut().map(|host| {
+            if cursor_key {
+                host.nav.gate.navigating(host.pane.now());
+            }
+            host.pane.cursor
+        });
+        let event = ActionEvent {
+            action,
+            seat,
+            pair_armed,
+            context: self.keyboard.context,
+        };
+        let result = self.dispatch_key_action(event, arm_live, window, cx);
+        if cursor_key && result == KeyRun::Ran {
+            if let Some(host) = self.panes[side]
+                .as_mut()
+                .filter(|host| before != Some(host.pane.cursor))
+            {
+                host.input.cursor_settle.step(&host.pane);
+            }
+        }
+        result
+    }
+
+    fn dispatch_key_action(
+        &mut self,
+        event: ActionEvent,
+        arm_live: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> KeyRun {
+        let action = event.action;
         let Some(host) = &self.panes[self.focus_side] else {
             return KeyRun::Unclaimed;
         };
@@ -35,6 +74,7 @@ impl Shell {
             return KeyRun::Kept;
         }
         let busy = host.pane.busy();
+        let silent = host.pane.swap.retains_rows() && crate::input::actions::held(action).is_some();
         // Search keeps its unavailable listing controls silent, even while a query is in flight.
         if matches!(action, "filter" | "sortNext" | "sortReverse")
             && self.search_action(action, window, cx)
@@ -56,7 +96,9 @@ impl Shell {
         }
         if self.keyboard.context == flea::keys::Context::Listing && requests::swallows(busy, action)
         {
-            self.status_note(&self.locale.catalog.tr("pane.busy"), cx);
+            if !silent {
+                self.status_note(&self.locale.catalog.tr("pane.busy"), cx);
+            }
             self.hold_cursor_key(action);
             return KeyRun::Busy;
         }
@@ -64,12 +106,9 @@ impl Shell {
         if !self.filter_claims(action, cx) && self.key_only_action(action, window, cx) {
             return KeyRun::Ran;
         }
-        let context = self.keyboard.context;
         let event = ActionEvent {
-            action,
-            seat,
-            context,
-            pair_armed,
+            context: self.keyboard.context,
+            ..event
         };
         if self.dispatch_claimed(Order::Action(event), window, cx) {
             KeyRun::Ran

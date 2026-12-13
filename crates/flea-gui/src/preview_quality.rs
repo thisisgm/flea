@@ -7,23 +7,21 @@ pub(crate) mod reuse;
 pub(crate) use readiness::{media_ready, pdf_ready};
 #[cfg(test)]
 mod tests;
-use gpui::{App, Asset, Context, RenderImage, Window};
+use gpui::{App, Context, RenderImage, Window};
 use std::{
-    hash::{Hash, Hasher},
+    cell::RefCell,
     path::PathBuf,
+    rc::Rc,
     sync::{
-        atomic::{AtomicBool, AtomicU64, Ordering},
+        atomic::{AtomicBool, Ordering},
         Arc, Mutex,
     },
 };
 
-static NEXT: AtomicU64 = AtomicU64::new(1);
 // At most two refinement renders at once, and always one fewer than gpui's background threads, since a render can wait out a helper's deadline.
 const WORKERS: usize = 2;
 thread_local! {
     static PERMITS: (async_channel::Sender<()>, async_channel::Receiver<()>) = permits();
-    // Requests released on the App's thread, even by a drop without App; the next sweep removes their assets.
-    static RELEASED: std::cell::RefCell<Vec<Request>> = const { std::cell::RefCell::new(Vec::new()) };
 }
 
 #[derive(Clone)]
@@ -31,62 +29,34 @@ pub(crate) struct Request {
     pub path: PathBuf,
     pub size: (u32, u32),
     pub version: (u64, i64),
-    owner: u64,
     current: Arc<AtomicBool>,
-    wake: async_channel::Sender<()>,
     seed: Arc<Mutex<Option<Arc<RenderImage>>>>,
 }
-impl Hash for Request {
-    fn hash<H: Hasher>(&self, state: &mut H) {
-        (&self.path, self.size, self.version, self.owner).hash(state);
-    }
-}
+type Picture = Result<Arc<RenderImage>, ()>;
 
-pub(crate) enum Loader {}
-impl Asset for Loader {
-    type Source = Request;
-    type Output = Result<Arc<RenderImage>, ()>;
-    fn load(
-        request: Request,
-        _cx: &mut App,
-    ) -> impl std::future::Future<Output = Self::Output> + Send + 'static {
-        let wake = request.wake.clone();
-        // A request queued behind a decode of the same file keeps that decode for its own size.
-        let source = crate::g2::quick_look_overlay::photo_source::hold(&request.path);
-        let pool = PERMITS.with(Clone::clone);
-        async move {
-            let _source = source;
-            let result = async move {
-                pool.1.recv().await.map_err(|_| ())?;
-                let _held = Permit(pool.0);
-                if !request.current.load(Ordering::Acquire) {
-                    return Err(());
-                }
-                let identity = reuse::file_identity(&request.path);
-                let image = render::run(&request);
-                if let Ok(image) = &image {
-                    reuse::keep(
-                        &request.path,
-                        request.version,
-                        request.size,
-                        image,
-                        identity,
-                    );
-                }
-                if let Ok(mut seed) = request.seed.lock() {
-                    seed.take();
-                }
-                request
-                    .current
-                    .load(Ordering::Acquire)
-                    .then_some(image)
-                    .ok_or(())?
-            }
-            .await;
-            let _ = wake.try_send(());
-            result
-        }
+async fn decode(
+    request: Request,
+    pool: (async_channel::Sender<()>, async_channel::Receiver<()>),
+) -> Picture {
+    pool.1.recv().await.map_err(|_| ())?;
+    let _held = Permit(pool.0);
+    if !request.current.load(Ordering::Acquire) {
+        return Err(());
     }
+    let _source = crate::g2::quick_look_overlay::photo_source::hold(&request.path);
+    let identity = reuse::file_identity(&request.path);
+    let picture = render::run(&request)?;
+    if !request.current.load(Ordering::Acquire) {
+        return Err(());
+    }
+    reuse::keep(
+        &request.path,
+        request.version,
+        request.size,
+        &picture,
+        identity,
+    );
+    Ok(picture)
 }
 
 fn permits() -> (async_channel::Sender<()>, async_channel::Receiver<()>) {
@@ -103,14 +73,6 @@ struct Permit(async_channel::Sender<()>);
 impl Drop for Permit {
     fn drop(&mut self) {
         let _ = self.0.try_send(());
-    }
-}
-
-/// Removes the asset of every released request, including those whose owner was dropped without App.
-pub(crate) fn sweep(cx: &mut App) {
-    let released = RELEASED.with_borrow_mut(std::mem::take);
-    for request in released {
-        cx.remove_asset::<Loader>(&request);
     }
 }
 
@@ -140,22 +102,19 @@ pub(crate) struct Refinement {
     pub ready: bool,
     pub basis: Basis,
     notification: Option<gpui::Task<()>>,
-    primed: Option<Arc<RenderImage>>,
+    result: Option<Rc<RefCell<Option<Picture>>>>,
 }
 impl Refinement {
-    pub fn clear(&mut self, cx: &mut App) {
+    pub fn clear(&mut self, _: &mut App) {
         self.cancel();
-        sweep(cx);
     }
-    /// Stops the request at once; its asset leaves the cache at the next sweep.
+    /// Stops the request and releases its result.
     pub fn cancel(&mut self) {
         self.ready = false;
         self.notification = None;
-        self.primed = None;
+        self.result = None;
         if let Some(request) = self.requested.take() {
             request.current.store(false, Ordering::Release);
-            // A drop during thread teardown has no App left to sweep, so its request is let go.
-            let _ = RELEASED.try_with(|released| released.borrow_mut().push(request));
         }
     }
     pub fn poll<T: 'static>(
@@ -183,60 +142,46 @@ impl Refinement {
             .is_none_or(|old| old.path != path || old.size != size || old.version != version)
         {
             self.clear(cx);
-            let (wake, receive) = async_channel::bounded(1);
             let request = Request {
                 path,
                 size,
                 version,
-                owner: NEXT.fetch_add(1, Ordering::Relaxed),
                 current: Arc::new(AtomicBool::new(true)),
-                wake,
                 seed: Arc::new(Mutex::new(seed)),
             };
-            // A kept refinement of this file version already drew these exact device pixels.
-            let identity = reuse::file_identity(&request.path);
-            self.primed = reuse::kept(&request.path, request.version)
+            let primed = reuse::kept(&request.path, request.version)
                 .filter(|(size, _)| *size == request.size)
-                .map(|(_, image)| image);
-            if let Some(image) = &self.primed {
-                reuse::keep(
-                    &request.path,
-                    request.version,
-                    request.size,
-                    image,
-                    identity,
-                );
+                .map(|(_, image)| Ok(image));
+            let result = Rc::new(RefCell::new(primed));
+            if result.borrow().is_none() {
+                let (send, receive) = async_channel::bounded(1);
+                let job = request.clone();
+                let pool = PERMITS.with(Clone::clone);
+                let work = cx.background_executor().spawn(async move {
+                    let picture = decode(job.clone(), pool).await;
+                    if let Ok(mut seed) = job.seed.lock() {
+                        seed.take();
+                    }
+                    let _ = send.send(picture).await;
+                });
+                let result = Rc::clone(&result);
+                self.notification = Some(cx.spawn(async move |this, cx| {
+                    let _work = work;
+                    if let Ok(picture) = receive.recv().await {
+                        *result.borrow_mut() = Some(picture);
+                        let _ = this.update(cx, |_, cx| cx.notify());
+                    }
+                }));
             }
-            let key = request.clone();
-            self.notification = self.primed.is_none().then(|| {
-                cx.spawn(async move |this, cx| {
-                    if receive.recv().await.is_err() {
-                        return;
-                    }
-                    while key.current.load(Ordering::Acquire) {
-                        let ready = this.update(cx, |_, cx| {
-                            let ready = cx.fetch_asset::<Loader>(&key).is_some();
-                            if ready {
-                                cx.notify();
-                            }
-                            ready
-                        });
-                        if !matches!(ready, Ok(false)) {
-                            break;
-                        }
-                        cx.background_executor()
-                            .timer(std::time::Duration::from_millis(1))
-                            .await;
-                    }
-                })
-            });
+            if let Ok(mut seed) = request.seed.lock() {
+                if self.notification.is_none() {
+                    seed.take();
+                }
+            }
+            self.result = Some(result);
             self.requested = Some(request);
         }
-        if let Some(image) = &self.primed {
-            self.ready = true;
-            return Some(Ok(image.clone()));
-        }
-        let loaded = cx.fetch_asset::<Loader>(self.requested.as_ref().unwrap());
+        let loaded = self.result.as_ref()?.borrow().clone();
         self.ready = matches!(loaded, Some(Ok(_)));
         loaded
     }

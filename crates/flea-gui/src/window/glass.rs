@@ -10,7 +10,8 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 pub(crate) mod producers;
 mod recipe;
-mod samples;
+pub(super) mod samples;
+pub(super) use samples::inspect_call;
 
 #[cfg(test)]
 pub(crate) use super::glass_tests::row_paint_controls::{
@@ -123,6 +124,8 @@ struct Mounted {
     clear: bool,
     rail_overlay: bool,
     samples: samples::Samples,
+    inspect: bool,
+    sample_draw: Option<u64>,
 }
 
 #[derive(Default)]
@@ -148,7 +151,9 @@ pub(crate) fn mount(window: &Window, appearance: WindowBackgroundAppearance, cx:
         Mounted {
             clear: appearance != WindowBackgroundAppearance::Opaque,
             rail_overlay: false,
-            samples: Vec::new(),
+            samples: [None; 9],
+            inspect: false,
+            sample_draw: None,
         },
     );
 }

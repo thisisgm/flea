@@ -120,7 +120,7 @@ impl Ask<'_> {
     }
 
     /// The wire line: a columns ask always watches and names every drawn directory, so the backend unwatches the rest.
-    pub fn line(&self) -> String {
+    pub fn line(&self, child: bool) -> String {
         let keep: Vec<String> = self
             .keep
             .iter()
@@ -131,7 +131,7 @@ impl Ask<'_> {
             .map(|order| format!(",\"by\":\"{}\",\"desc\":{}", escape(order.key), order.desc))
             .unwrap_or_default();
         format!(
-            "{{\"c\":\"peek\",\"path\":\"{}\",\"first\":{},\"hidden\":{},\"hiddenLast\":{},\"watch\":true,\"keep\":[{}]{order}}}",
+            "{{\"c\":\"peek\",\"path\":\"{}\",\"first\":{},\"hidden\":{},\"hiddenLast\":{},\"watch\":true,\"child\":{child},\"keep\":[{}]{order}}}",
             escape(self.path),
             self.first,
             self.hidden,

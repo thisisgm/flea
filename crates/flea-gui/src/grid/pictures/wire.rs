@@ -111,7 +111,6 @@ impl Shell {
                 );
             }
             pictures.flush_retired(window, cx);
-            crate::preview_quality::sweep(cx);
             if connected {
                 self.send_picture_lines(side, lines, cx);
             }

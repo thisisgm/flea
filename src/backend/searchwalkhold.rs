@@ -10,12 +10,21 @@ impl WalkProbes {
     ) -> (std::sync::mpsc::Receiver<()>, std::sync::mpsc::Sender<()>) {
         let (parked_tx, parked_rx) = std::sync::mpsc::channel();
         let (release_tx, release_rx) = std::sync::mpsc::channel();
-        *self.hold.lock().unwrap() = Some(WalkHold { at, dir: None, late: false, parked: parked_tx, release: release_rx });
+        *self.hold.lock().unwrap() = Some(WalkHold {
+            at,
+            dir: None,
+            late: false,
+            parked: parked_tx,
+            release: release_rx,
+        });
         (parked_rx, release_tx)
     }
 
     // Arms the hold on the directory named `dir` instead of a count, so which directory parks never races the threads.
-    pub(crate) fn test_hold_walk_in(&self, dir: &str) -> (std::sync::mpsc::Receiver<()>, std::sync::mpsc::Sender<()>) {
+    pub(crate) fn test_hold_walk_in(
+        &self,
+        dir: &str,
+    ) -> (std::sync::mpsc::Receiver<()>, std::sync::mpsc::Sender<()>) {
         let (parked_rx, release_tx) = self.test_hold_walk_at(usize::MAX);
         if let Some(hold) = self.hold.lock().unwrap().as_mut() {
             hold.dir = Some(dir.to_string());
@@ -24,21 +33,31 @@ impl WalkProbes {
     }
 
     // Arms the hold after the directory named `dir` is read and before its rows land, where a cancel can still come between.
-    pub(crate) fn test_hold_walk_late_in(&self, dir: &str) -> (std::sync::mpsc::Receiver<()>, std::sync::mpsc::Sender<()>) {
+    pub(crate) fn test_hold_walk_late_in(
+        &self,
+        dir: &str,
+    ) -> (std::sync::mpsc::Receiver<()>, std::sync::mpsc::Sender<()>) {
         let held = self.test_hold_walk_in(dir);
         if let Some(hold) = self.hold.lock().unwrap().as_mut() {
             hold.late = true;
         }
         held
     }
-
 }
 
 // Parks one walk after opening the named directory or reaching the requested count.
-pub(crate) fn hold_walk_if_due(slot: &std::sync::Mutex<Option<WalkHold>>, opened: usize, dir: &Path, late: bool) {
+pub(crate) fn hold_walk_if_due(
+    slot: &std::sync::Mutex<Option<WalkHold>>,
+    opened: usize,
+    dir: &Path,
+    late: bool,
+) {
     let mut slot = slot.lock().unwrap();
     let due = slot.as_ref().is_some_and(|hold| {
-        let named = hold.dir.as_deref().is_some_and(|name| dir.file_name() == Some(std::ffi::OsStr::new(name)));
+        let named = hold
+            .dir
+            .as_deref()
+            .is_some_and(|name| dir.file_name() == Some(std::ffi::OsStr::new(name)));
         hold.late == late && (opened >= hold.at || named)
     });
     if due {
@@ -59,12 +78,15 @@ pub(crate) struct WalkHold {
 }
 
 // Tests waiting for a walk or tag landing keep recursive notifications distinct from that completion.
-pub(crate) fn wait_landed(rx: &std::sync::mpsc::Receiver<crate::backend::events::Event>, timeout: std::time::Duration) {
+pub(crate) fn wait_landed(
+    rx: &std::sync::mpsc::Receiver<crate::backend::events::Event>,
+    timeout: std::time::Duration,
+) {
     let deadline = std::time::Instant::now() + timeout;
     loop {
         match rx.recv_timeout(deadline.saturating_duration_since(std::time::Instant::now())) {
             Ok(crate::backend::events::Event::SearchWalked) => return,
-            Ok(crate::backend::events::Event::SearchDelta(_)) => {},
+            Ok(crate::backend::events::Event::SearchDelta(_)) => {}
             _ => panic!("the expected search walk or tag landing did not arrive"),
         }
     }
@@ -89,8 +111,15 @@ pub(crate) fn wait_walk_landed(
                 event_name(&event)
             );
         } else if session.walk_done.load(std::sync::atomic::Ordering::Acquire) {
-            while !session.probes.landing_sent.load(std::sync::atomic::Ordering::Acquire) {
-                assert!(std::time::Instant::now() < deadline, "the walk sends its landing");
+            while !session
+                .probes
+                .landing_sent
+                .load(std::sync::atomic::Ordering::Acquire)
+            {
+                assert!(
+                    std::time::Instant::now() < deadline,
+                    "the walk sends its landing"
+                );
                 std::thread::sleep(std::time::Duration::from_millis(1));
             }
             for event in rx.try_iter() {
@@ -127,6 +156,7 @@ pub(crate) fn event_name(event: &crate::backend::events::Event) -> String {
         Event::AbandonWatch(wd) => format!("AbandonWatch({wd})"),
         Event::PeekArmed(wd, path) => format!("PeekArmed({wd}, {})", path.display()),
         Event::PeekChanged(wd) => format!("PeekChanged({wd})"),
+        Event::PeekResult(_) => "PeekResult".into(),
         Event::PeekGone(wd) => format!("PeekGone({wd})"),
         Event::SearchWalked => "SearchWalked".into(),
         Event::SearchDelta(token) => format!("SearchDelta({token})"),
@@ -161,11 +191,14 @@ pub(crate) fn take_joined_walk(
     }
 }
 
-pub(crate) fn assert_no_landing(rx: &std::sync::mpsc::Receiver<crate::backend::events::Event>, timeout: std::time::Duration) {
+pub(crate) fn assert_no_landing(
+    rx: &std::sync::mpsc::Receiver<crate::backend::events::Event>,
+    timeout: std::time::Duration,
+) {
     let deadline = std::time::Instant::now() + timeout;
     loop {
         match rx.recv_timeout(deadline.saturating_duration_since(std::time::Instant::now())) {
-            Ok(crate::backend::events::Event::SearchDelta(_)) => {},
+            Ok(crate::backend::events::Event::SearchDelta(_)) => {}
             Err(std::sync::mpsc::RecvTimeoutError::Timeout) => return,
             _ => panic!("an unexpected search walk or tag landing arrived"),
         }
@@ -180,18 +213,36 @@ pub(crate) struct ReadHold {
 }
 
 impl WalkProbes {
-    pub(crate) fn test_hold_scan_in(&self, dir: &str, after: usize) -> (std::sync::mpsc::Receiver<()>, std::sync::mpsc::Sender<()>) {
+    pub(crate) fn test_hold_scan_in(
+        &self,
+        dir: &str,
+        after: usize,
+    ) -> (std::sync::mpsc::Receiver<()>, std::sync::mpsc::Sender<()>) {
         let (parked, wait) = std::sync::mpsc::channel();
         let (release, resume) = std::sync::mpsc::channel();
-        *self.read_hold.lock().unwrap() = Some(ReadHold { dir: dir.to_string(), after, parked, release: resume });
+        *self.read_hold.lock().unwrap() = Some(ReadHold {
+            dir: dir.to_string(),
+            after,
+            parked,
+            release: resume,
+        });
         (wait, release)
     }
 }
 
-pub(crate) fn hold_read_if_due(slot: &std::sync::Mutex<Option<ReadHold>>, dir: &Path, count: usize) {
-    let due = slot.lock().unwrap().as_ref().is_some_and(|hold|
-        dir.file_name() == Some(std::ffi::OsStr::new(&hold.dir)) && count >= hold.after);
-    let hold = if due { slot.lock().unwrap().take() } else { None };
+pub(crate) fn hold_read_if_due(
+    slot: &std::sync::Mutex<Option<ReadHold>>,
+    dir: &Path,
+    count: usize,
+) {
+    let due = slot.lock().unwrap().as_ref().is_some_and(|hold| {
+        dir.file_name() == Some(std::ffi::OsStr::new(&hold.dir)) && count >= hold.after
+    });
+    let hold = if due {
+        slot.lock().unwrap().take()
+    } else {
+        None
+    };
     if let Some(hold) = hold {
         let _ = hold.parked.send(());
         let _ = hold.release.recv();

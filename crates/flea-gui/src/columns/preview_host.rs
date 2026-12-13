@@ -57,8 +57,6 @@ pub trait PreviewProducer {
     fn follow_selection(&mut self);
     fn arm_settle(&mut self);
     fn ask_cursor_thumb(&mut self);
-    /// One flea.column* preview function forwarded whole; None while the producer has not ported it.
-    fn ipc(&self, function: &str, arguments: &[String]) -> Option<String>;
 }
 
 /// The moment a cursor move reads besides the cursor itself.

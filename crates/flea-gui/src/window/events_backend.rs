@@ -1,11 +1,30 @@
 use crate::{
     backend::{Event as BackendEvent, Failure},
     state::Shell,
+    window::lifecycle::Phase,
 };
 use gpui::{Context, Window};
 use std::io::Write;
 
 impl Shell {
+    pub(super) fn backend_drained(
+        &mut self,
+        side: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(host) = self.panes[side].as_mut() {
+            host.stopped = true;
+            host.backend = None;
+        }
+        self.chrome.jumps[side] = 0;
+        self.retire_status_owner(side, window, cx);
+        self.lifecycle.drained(side);
+        if self.lifecycle.phase() == Phase::Closed {
+            window.remove_window();
+        }
+    }
+
     pub(super) fn backend_line(
         &mut self,
         side: usize,

@@ -183,15 +183,7 @@ impl Reader<'_> {
 }
 impl Adapter for Reader<'_> {
     fn call(&self, function: &str, arguments: &[String]) -> Option<Reply> {
-        let value = self.value(function, arguments)?;
-        if let Some(view) = self.view {
-            view.port
-                .0
-                .borrow_mut()
-                .readers
-                .insert(function.into(), value.clone());
-        }
-        Some(Reply::value(value))
+        self.value(function, arguments).map(Reply::value)
     }
 }
 

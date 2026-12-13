@@ -41,10 +41,12 @@ pub(crate) fn keep(
     image: &Arc<RenderImage>,
     identity: Option<crate::g2::quick_look_overlay::photo_source::Identity>,
 ) {
-    if bytes(image) > KEPT_BYTES / 2 || file_identity(path) != identity {
-        return;
-    }
+    let current = file_identity(path);
     if let Ok(mut kept) = KEPT.lock() {
+        if current != identity || bytes(image) > KEPT_BYTES / 2 {
+            kept.retain(|(at, _, _, _, stamp)| at != path || *stamp == current);
+            return;
+        }
         kept.retain(|(at, ..)| at != path);
         kept.push_back((path.to_path_buf(), version, size, image.clone(), identity));
         while kept.len() > KEPT_PICTURES
@@ -57,11 +59,14 @@ pub(crate) fn keep(
 
 /// The kept picture of this file version and the device size it was drawn for.
 pub(crate) fn kept(path: &Path, version: (u64, i64)) -> Option<((u32, u32), Arc<RenderImage>)> {
-    let identity = file_identity(path);
-    let kept = KEPT.lock().ok()?;
-    kept.iter()
-        .find(|(at, held, _, _, stamp)| at == path && *held == version && *stamp == identity)
-        .map(|(_, _, size, image, _)| (*size, image.clone()))
+    let mut kept = KEPT.lock().ok()?;
+    let index = kept
+        .iter()
+        .position(|(at, held, ..)| at == path && *held == version)?;
+    let entry = kept.remove(index)?;
+    let result = (entry.2, entry.3.clone());
+    kept.push_back(entry);
+    Some(result)
 }
 
 /// One read of a source file's pixels, for the decodes-per-open reader.
@@ -79,4 +84,24 @@ pub(crate) fn decodes(path: &Path) -> usize {
     DECODES
         .lock()
         .map_or(0, |ledger| ledger.iter().filter(|at| *at == path).count())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn recall_uses_the_row_version_after_the_path_disappears() {
+        let root = crate::preview_quality::tests::Root::new();
+        let path = root.0.join("kept.jpg");
+        std::fs::write(&path, b"source").unwrap();
+        let picture = Arc::new(RenderImage::from_bgra(1, 1, vec![255; 4]).unwrap());
+        let version = (6, 42);
+        keep(&path, version, (1, 1), &picture, file_identity(&path));
+        std::fs::remove_file(&path).unwrap();
+        assert_eq!(file_identity(&path), None);
+        let (_, recalled) = kept(&path, version).unwrap();
+        assert!(Arc::ptr_eq(&recalled, &picture));
+        assert!(kept(&path, (6, 43)).is_none());
+    }
 }

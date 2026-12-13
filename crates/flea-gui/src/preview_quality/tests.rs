@@ -213,17 +213,18 @@ fn preview_quality_a_dropped_refinement_releases_its_picture(cx: &mut TestAppCon
     });
     cx.simulate_scale_factor_change(1.25);
     wait(&view, cx, physical(101., 67., 1.25));
-    let key = view.read_with(cx, |v, _| v.refinement.requested.clone().unwrap());
-    // Replaced without clear, as a dropped owner is; the next refinement's request sweeps it.
+    let ready = view.read_with(cx, |v, _| {
+        Rc::downgrade(v.refinement.result.as_ref().unwrap())
+    });
     view.update(cx, |v, _| {
         v.refinement = Refinement::default();
         v.width = 103.;
     });
     wait(&view, cx, physical(103., 67., 1.25));
-    let kept = view.update(cx, |_, cx| {
-        matches!(cx.fetch_asset::<Loader>(&key), Some(Ok(_)))
-    });
-    assert!(!kept, "the dropped request's picture left the asset cache");
+    assert!(
+        ready.upgrade().is_none(),
+        "the dropped request released its result slot"
+    );
     view.update(cx, |v, cx| {
         v.active = false;
         v.refinement.clear(cx);

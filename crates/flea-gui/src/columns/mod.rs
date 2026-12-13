@@ -12,6 +12,7 @@ pub mod peeks;
 pub mod preview_host;
 mod resize;
 pub mod sets;
+mod timing;
 mod tracks;
 pub(crate) mod walks;
 
@@ -87,13 +88,12 @@ pub struct Area {
     pub drawn: Vec<String>,
     /// Peek lines for the backend, drained by the shell's transport.
     pub outbox: Vec<String>,
-    /// Every previewWidth share the edge stored, in order, drained by the shell into View settings.
     pub stored: Vec<u32>,
     /// preview.tracks as weights, empty for equal columns left of the third.
     pub weights: Vec<f32>,
-    /// The weights a column hairline stored last, drained by the shell into View settings.
     pub stored_tracks: Option<Vec<u32>>,
     pub peek_requests: usize,
+    pub(crate) defer_cursor: bool,
     /// The child path whose empty reply landed settled, so its hero skips the entrance.
     pub hero_settled: Option<String>,
     /// Qt.callLater's settle: the time it was deferred, due at once on the next tick.
@@ -126,6 +126,7 @@ impl Area {
             weights: Vec::new(),
             stored_tracks: None,
             peek_requests: 0,
+            defer_cursor: false,
             hero_settled: None,
             settle_later: None,
             seen: Seen::default(),
@@ -190,7 +191,9 @@ impl Area {
         let ask = lens.ask(path, &self.drawn);
         if self.peeks.should_ask(&ask, again, rearm) {
             self.peeks.pending.track(&ask.sent());
-            self.outbox.push(ask.line());
+            let child =
+                std::path::Path::new(path).parent() == Some(std::path::Path::new(lens.here));
+            self.outbox.push(ask.line(child));
             self.peek_requests += 1;
         }
     }
@@ -202,8 +205,13 @@ impl Area {
         }
         let lens = pane.lens;
         let asks = neighbour_asks(lens.here, self.layout.width, self.limit);
-        let plan = keep_asks(&mut self.drawn, &asks, &pane.child());
         let shown = &self.host.shown;
+        let child = if self.defer_cursor {
+            shown.child.clone()
+        } else {
+            pane.child()
+        };
+        let plan = keep_asks(&mut self.drawn, &asks, &child);
         if shown.is_dir && !shown.child.is_empty() && !self.drawn.contains(&shown.child) {
             self.drawn.push(shown.child.clone());
         }
@@ -244,6 +252,10 @@ impl Area {
 
     /// The one entry after any pane change: each derived value that moved runs its ColumnsArea handler, in order.
     pub fn sync(&mut self, pane: &PaneView<'_>, ports: &mut Ports<'_>, now: u64) {
+        if self.defer_cursor && self.visible {
+            self.rebuild(pane);
+            return;
+        }
         if self.settle_later.take().is_some() && pane.filter_hid_cursor {
             self.move_third(pane, ports, true, now);
         }
@@ -331,6 +343,10 @@ impl Area {
             self.hero_settled = Some(reply.path.clone());
         }
         self.landing.answered(&reply.path);
+        if self.defer_cursor {
+            self.rebuild(pane);
+            return landed;
+        }
         let answered = self.answered(&lens, &child);
         self.host
             .peek_landed(Self::cursor(pane, &child), answered, ports.swap);
@@ -370,25 +386,6 @@ impl Area {
             }
         }
         self.sync(pane, ports, now);
-    }
-
-    /// One timer serves the landing's cap and minimum and the folder fallback.
-    pub fn tick(&mut self, pane: &PaneView<'_>, ports: &mut Ports<'_>, now: u64) {
-        self.landing.tick(now);
-        let child = pane.child();
-        let answered = self.answered(&pane.lens, &child);
-        self.host
-            .fall_back(Self::cursor(pane, &child), answered, ports.swap, now);
-        self.sync(pane, ports, now);
-    }
-
-    pub fn next_deadline(&self) -> Option<u64> {
-        self.landing
-            .next_deadline()
-            .into_iter()
-            .chain(self.host.fallback_at)
-            .chain(self.settle_later)
-            .min()
     }
 
     fn rebuild(&mut self, pane: &PaneView<'_>) {

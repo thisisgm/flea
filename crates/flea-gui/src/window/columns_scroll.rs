@@ -86,6 +86,7 @@ impl crate::state::Shell {
                 writes[view.slot.index()] = Some((view.slot, y));
             }
             if state.input.moving() {
+                host.nav.gate.navigating(host.pane.now());
                 window.request_animation_frame()
             }
         }

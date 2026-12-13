@@ -98,7 +98,12 @@ impl Shell {
                 && host.columns.as_ref().is_some_and(|columns| {
                     columns.area.host.preview_visible(columns.area.settings)
                 });
+            if let Some(columns) = host.columns.as_mut() {
+                columns.preview_hosted = visible;
+            }
             let busy = host.pane.busy();
+            let retains_rows = host.pane.swap.retains_rows();
+            let settling = host.input.cursor_settle.waiting(&host.pane);
             let mode = self.view;
             let path = host.pane.path().to_owned();
             entity.update(cx, |view, cx| {
@@ -129,6 +134,10 @@ impl Shell {
                     .get("previewFacts")
                     .and_then(Json::as_str)
                     == Some("full");
+                if settling || (busy && retains_rows) {
+                    view.hold_follow(subject.as_ref(), window, cx);
+                    return;
+                }
                 if busy {
                     view.follow(None, false, false, window, cx);
                     return;
@@ -159,22 +168,10 @@ impl Shell {
                     || (!class_on
                         && preview.get("thumbnails").and_then(Json::as_str) != Some("off"));
                 view.follow(subject, manual, false, window, cx);
+                if !covered {
+                    view.refine_picture(window, cx);
+                }
             });
-            let published = readers::Reader {
-                view: Some(entity.read(cx)),
-                window,
-                active: visible,
-                cx,
-            }
-            .value("previewColumnState", &[])
-            .unwrap_or_default();
-            entity
-                .read(cx)
-                .port
-                .0
-                .borrow_mut()
-                .readers
-                .insert("previewColumnState".into(), published);
             entity.read(cx).port.0.borrow_mut().wanted = false;
             for line in std::mem::take(&mut *entity.read(cx).outbox.borrow_mut()) {
                 if let Some(backend) = host.backend.as_ref().filter(|_| !host.stopped) {

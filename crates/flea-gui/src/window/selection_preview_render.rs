@@ -38,7 +38,6 @@ pub(crate) fn number(meta: Option<&Json>, key: &str) -> i64 {
 impl Render for SelectionPreview {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.poll(window, cx);
-        self.refine_picture(window, cx);
         let theme = cx
             .try_global::<crate::palette::Theme>()
             .copied()

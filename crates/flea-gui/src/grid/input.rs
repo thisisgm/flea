@@ -315,9 +315,13 @@ impl Shell {
                     .shown
                     .as_deref()
                     .map_or(Shown::All(host.pane.held.total), Shown::Only);
-                grid.view
-                    .wheel_by(shown, &GridHost::focus(&host.pane), delta, glide_at);
-                cx.notify();
+                host.nav.gate.navigating(host.pane.now());
+                if grid
+                    .view
+                    .wheel_by(shown, &GridHost::focus(&host.pane), delta, glide_at)
+                {
+                    cx.notify();
+                }
             }
         }
         true

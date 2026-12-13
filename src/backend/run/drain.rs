@@ -1,0 +1,102 @@
+use super::*;
+
+pub fn let_go_of_client() {
+    use std::os::unix::io::AsRawFd;
+    extern "C" {
+        fn dup2(old: i32, new: i32) -> i32;
+    }
+    let _ = io::stdout().flush();
+    if let Ok(null) = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open("/dev/null")
+    {
+        for fd in [0, 1] {
+            unsafe { dup2(null.as_raw_fd(), fd) };
+        }
+    }
+}
+
+// A worker inside a child owns a temp file in the shared cache that only its own return publishes or removes; see AGENTS.md "Thumbnail requests".
+pub(crate) fn drain(
+    out: &mut impl Write,
+    st: &mut State,
+    ops: &mut Ops,
+    flash: &mut flashslot::Ctx,
+    rx: &Receiver<Event>,
+    pool: &Pool,
+    cache: &Cache,
+) {
+    let deadline = Instant::now() + DRAIN_LIMIT;
+    // A clean shutdown cancels the slot operation and each detached job, so a cancelled copy removes its partial destination and each Work cleanup runs.
+    if let Some(id) = ops.live.running() {
+        ops.live.cancel(id);
+    }
+    ops.detached.cancel_all();
+    // A closing window cancels the flash and waits for its flashdone; the worker wipes first unless verify keeps the proven image.
+    if let Some(id) = flash.slot.running() {
+        flash.slot.cancel(id);
+    }
+    // A trash batch past its announce has freed the slot but still owes its journal entry, so the drain waits for it too; a journal no request started owes none.
+    while st.peeks_out > 0
+        || st.outstanding > 0
+        || ops.live.running().is_some()
+        || !ops.pending.is_empty()
+        || ops
+            .journal
+            .get()
+            .is_some_and(|journal| journal.deferred.is_some())
+        || !ops.settling.is_empty()
+        || !ops.detached.is_empty()
+        || flash.slot.running().is_some()
+    {
+        match rx.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
+            Ok(Event::Thumb(d)) => report_done(out, st, pool, d),
+            Ok(Event::Op(m)) => report_op(out, ops, m),
+            Ok(Event::PeekResult(line)) => {
+                st.peeks_out = st.peeks_out.saturating_sub(1);
+                say(out, &line);
+            }
+            Ok(Event::Flash(m)) => flash.report(out, &m),
+            Ok(_) => {}
+            Err(_) => break,
+        }
+    }
+    if let Some(journal) = ops.journal.get_mut() {
+        journal.release_held();
+    }
+    let thumb_replies: Vec<_> = st
+        .thumb_replies
+        .iter()
+        .filter_map(|weak| weak.upgrade())
+        .collect();
+    pool.cancel_all();
+    // The queue is empty now, so no worker can start a new job and the temps still on disk are exactly the abandoned ones.
+    if st.outstanding > 0 {
+        sweep_own_temps(&cache.large_dir());
+    }
+    // corner: a row the deadline cut short is answered empty rather than left unanswered, see AGENTS.md "Thumbnail requests".
+    for (_, row) in std::mem::take(&mut st.asked) {
+        writeln!(out, "{}", thumbed_line(row, "", 0.0)).ok();
+    }
+    st.thumb_replies.clear();
+    for shared in thumb_replies {
+        crate::backend::thumbreq::identity::complete(out, st, &Some(shared), "", 0.0);
+    }
+    st.thumb_mtimes.clear();
+    crate::backend::trashthumb::drain(out, st);
+    out.flush().ok();
+}
+
+// The walk root's figures, statted through the bound so a dead server answers instead of hanging.
+pub(crate) fn search_root_info(base: &Path) -> Result<(u64, bool), FleaError> {
+    let body = std::fs::read_to_string("/proc/self/mountinfo").unwrap_or_default();
+    let owned = base.to_path_buf();
+    let key = owned.clone();
+    crate::backend::iomount::call(&key, &body, "search", move || {
+        (
+            crate::backend::fsinfo::dev_of(&owned),
+            crate::backend::ops::dir_writable(&owned),
+        )
+    })
+}

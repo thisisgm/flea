@@ -28,8 +28,7 @@ pub enum Event {
     List(crate::backend::listwork::Done),
     // A flash worker's own thread reports here, on the same single receiver as every other event.
     Flash(super::flashslot::FlashMsg),
-    // The watch descriptor that saw it, so a burst belonging to the directory the client has already
-    // left is dropped rather than answered for the new one; see src/backend/watch.rs.
+    // The descriptor serves as a guard against a notice from the previous directory.
     Changed(i32),
     // The watch descriptor whose mount went away, so the pane leaves the volume instead of re-listing it.
     Unmounted(i32),
@@ -43,6 +42,7 @@ pub enum Event {
     AbandonWatch(i32),
     // A peek armed a watch on a column's directory; the loop holds it and names it when it fires.
     PeekArmed(i32, PathBuf),
+    PeekResult(String),
     // The peek watch descriptor that saw a change, answered as a changed line for that column's directory.
     PeekChanged(i32),
     // The kernel dropped a peek watch itself, a deleted or unmounted directory, so the loop stops holding it.
@@ -87,8 +87,7 @@ fn cancel_running(live: &Live) {
     live.1.cancel_all();
 }
 
-// Sample input: b"{\"c\":\"pi" then b"ng\"}\r\n" sends {"c":"ping"}; CR LF ends a line as LF does.
-// False once input is over: the end sends the rest, then Closed, as BufRead::lines stops.
+// Accept LF and CRLF, then send any trailing line and Closed before returning false at EOF.
 pub(crate) fn feed(
     tail: &mut Vec<u8>,
     bytes: &[u8],
