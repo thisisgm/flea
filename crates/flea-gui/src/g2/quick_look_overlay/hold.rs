@@ -1,6 +1,8 @@
 //! A move keeps the shown card drawn until the new subject reveals, so the swap takes one frame.
 use super::{look::Look, QuickLook, Scroll, Subject, SvgPicture};
-use gpui::{div, px, AnyElement, Context, IntoElement, ParentElement, Styled, Window};
+use gpui::{
+    div, px, AnyElement, Context, InteractiveElement, IntoElement, ParentElement, Styled, Window,
+};
 
 /// The shown card a move replaced, drawn until the new subject reveals.
 pub(super) struct Held {
@@ -13,6 +15,9 @@ pub(super) struct Held {
 impl QuickLook {
     /// Keeps the shown subject, its picture, scroll and zoom; a mounted view stays open until the hold lets it go.
     pub(super) fn hold_card(&mut self, cx: &mut Context<Self>) {
+        if !self.content_ready(cx) {
+            return;
+        }
         let Some(subject) = self.subject.take() else {
             return;
         };
@@ -26,6 +31,10 @@ impl QuickLook {
             scroll: std::mem::take(&mut self.scroll),
             zoom: self.zoom,
         });
+    }
+
+    pub(super) fn held_raster(&self) -> Option<&std::sync::Arc<gpui::RenderImage>> {
+        self.held.as_ref()?.svg.as_ref()?.image.as_ref()
     }
 
     pub(super) fn release_held(&mut self, cx: &mut Context<Self>) {
@@ -72,6 +81,15 @@ impl QuickLook {
                 .size_full()
                 .opacity(motion.opacity)
                 .child(surface)
+                .child(
+                    div()
+                        .absolute()
+                        .left(card.origin.x)
+                        .top(card.origin.y)
+                        .w(card.size.width)
+                        .h(card.size.height)
+                        .occlude(),
+                )
                 .into_any_element(),
         )
     }

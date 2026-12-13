@@ -10,6 +10,8 @@ impl QuickLook {
         let now = self.observation_time(cx);
         self.observations.borrow_mut().closed(now);
         self.closing = Some(subject);
+        self.cancel_prefetch();
+        self.raster_latest.fetch_add(1, Ordering::SeqCst);
         self.strip_hide_task = None;
         self.strip_shown = false;
         self.ground.reset();
@@ -57,6 +59,7 @@ impl QuickLook {
         self.ground.reset();
         self.release_held(cx);
         self.retire_svg(cx);
+        self.clear_raster_cache(cx);
         self.zoom = 1.;
         self.revealed = false;
         self.expanded = false;

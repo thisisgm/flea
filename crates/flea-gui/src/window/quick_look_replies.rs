@@ -34,8 +34,7 @@ fn number(doc: &Json, key: &str) -> f64 {
 }
 
 impl Shell {
-    // Sample input: {"t":"code","token":7,"slot":"quicklook","state":"plain","first":1,"total":2,"lines":[[0,"a"],[]]}; a meta, compare or menuaction line carries the ask's token the same way (menuaction as "id").
-    /// A backend line the open card asked for; false for every other line.
+    // Sample input: {"t":"code","token":7,"slot":"quicklook","state":"plain","first":1,"total":2,"lines":[[0,"a"],[]]}; a meta, compare or menuaction line carries the ask's token the same way (menuaction as "id"). A backend line the open card asked for; false for every other line.
     pub(crate) fn quick_look_line(
         &mut self,
         side: usize,
@@ -265,7 +264,7 @@ impl Shell {
         let Some(path) = path else { return };
         let read = cx
             .background_executor()
-            .spawn(async move { flea::backend::imagesize::header(&path) });
+            .spawn(async move { crate::g2::quick_look_overlay::photo::imagesize::header(&path) });
         cx.spawn(async move |this, cx| {
             let Some(found) = read.await else { return };
             let _ =

@@ -37,8 +37,10 @@ pub(crate) fn number(meta: Option<&Json>, key: &str) -> i64 {
 
 impl Render for SelectionPreview {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        self.poll(window, cx);
-        self.refine_picture(window, cx);
+        if self.coverage == super::owner::Coverage::Exposed {
+            self.poll(window, cx);
+            self.refine_picture(window, cx);
+        }
         let theme = cx
             .try_global::<crate::palette::Theme>()
             .copied()
@@ -49,7 +51,9 @@ impl Render for SelectionPreview {
         let loading = self.loading();
         let due = self.reveal(cx);
         self.loading_mark.show(
-            due && self.visible && (loading || self.drawn.is_none()),
+            due && self.visible
+                && self.coverage == super::owner::Coverage::Exposed
+                && (loading || self.drawn.is_none()),
             theme.accent,
         );
         let ink = media_preview::ink::MediaInk::inherited(&window.text_style(), theme);

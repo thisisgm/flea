@@ -75,7 +75,7 @@ fn warm_for(mode: Mode, renderer: &SvgRenderer) {
         Mode::Vector | Mode::CompressedVector => warm_once(&FONTS, || {
             let _ = raster::default_raster(renderer.clone())(WARM_SVG, (16, 16));
         }),
-        Mode::Picture => {}
+        Mode::Picture | Mode::Prefetch => {}
     }
 }
 
@@ -104,7 +104,7 @@ fn job(mode: Mode, target: (u32, u32), renderer: &SvgRenderer) -> i32 {
     // Final when a later request would repeat this decode: Sharp after a same-path First, or any host-decoded repeat.
     let exact = match mode {
         Mode::First => photo::sharp_matches_first(&mut input),
-        Mode::Sharp => false,
+        Mode::Sharp | Mode::Prefetch => false,
         Mode::Vector | Mode::CompressedVector | Mode::Heif | Mode::Picture => true,
     };
     let output = forkjail::OUTPUT_FD;
@@ -154,6 +154,7 @@ pub fn decode_open(
     match mode {
         Mode::First => photo::decode_file(input, target, &|| true).map_err(unreadable),
         Mode::Sharp => photo::sharp_file(input, target, &|| true).map_err(unreadable),
+        Mode::Prefetch => photo::prefetch_file(input, target).map_err(unreadable),
         Mode::Vector | Mode::CompressedVector | Mode::Heif | Mode::Picture => {
             let name = bound_name(mode);
             let bytes = raster::read_open(input, name)?;

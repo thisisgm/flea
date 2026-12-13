@@ -58,10 +58,14 @@ fn ds_ql_source_carry_survives_other_file_kinds(cx: &mut TestAppContext) {
         let (shell, cx, _requests) = fixture(cx);
         press(cx, "r");
         for (cursor, kind) in [("1", "text"), ("2", "text"), ("3", "unsupported")] {
+            cx.executor()
+                .advance_clock(std::time::Duration::from_millis(100));
             press(cx, "down");
             assert_eq!(read(&shell, cx, "cursor", &[]), cursor);
             assert_eq!(read(&shell, cx, "previewKind", &[]), kind);
         }
+        cx.executor()
+            .advance_clock(std::time::Duration::from_millis(100));
         press(cx, "down");
         assert_markdown(&shell, cx, "e.md", "source");
         close(&shell, cx);

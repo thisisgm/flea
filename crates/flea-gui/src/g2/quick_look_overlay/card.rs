@@ -25,6 +25,7 @@ mod s5_tests;
 impl Render for QuickLook {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.window = Some(window.window_handle());
+        self.device_scale = f64::from(window.scale_factor());
         self.forget_painted_bounds();
         self.drop_retired(window);
         if !self.visible() {
@@ -37,12 +38,10 @@ impl Render for QuickLook {
             self.scale = scale;
         }
         let active = self.subject.is_some();
-        let picture = self.subject.as_ref().is_some_and(|subject| {
-            matches!(
-                subject.body,
-                Body::Image { .. } | Body::Link { .. } | Body::Raw { .. }
-            )
-        });
+        let picture = self
+            .subject
+            .as_ref()
+            .is_some_and(|s| s.body.picture_path().is_some());
         // Decoding begins before the reveal clock, so the first raster gets the full fade and rise.
         if picture {
             let card = self.card(window.viewport_size());
@@ -54,7 +53,9 @@ impl Render for QuickLook {
             );
         }
         let motion = self.motion.sample(
-            active && (self.kept_shown || self.revealed && (!picture || self.content_ready(cx))),
+            active
+                && (self.kept_shown
+                    || self.revealed && (!picture || self.content_ready(cx) || self.waiting_due)),
             cx.background_executor().now(),
             cx.reduce_motion(),
         );
@@ -90,22 +91,15 @@ impl Render for QuickLook {
             )
         });
         // A mounted view lays out unseen while held back, so it can ask for its first screen before the reveal.
-        let laying = self.has_doc()
-            || self.subject.as_ref().is_some_and(|subject| {
-                matches!(
-                    subject.body,
-                    Body::Image { .. } | Body::Link { .. } | Body::Raw { .. }
-                )
-            });
-        // A move draws the held card over the new subject until it reveals, then swaps in one frame.
         let holding = self.held.is_some() && !self.revealed;
-        if self.revealed || laying || !active || (self.kept_shown && !holding) {
+        if self.revealed || self.has_doc() || !holding && (picture || !active || self.kept_shown) {
             let shown = if holding { 0. } else { motion.opacity };
             let surface = self.surface(card, None, &look, window, cx);
             overlay = overlay.child(div().absolute().size_full().opacity(shown).child(surface));
         }
         if holding {
             overlay = overlay.children(self.held_layer(motion, &look, window, cx));
+            overlay = overlay.children(active.then(|| self.waiting_mark(&look, cx)).flatten());
         }
         if !active {
             self.closing = self.subject.take();
@@ -172,8 +166,19 @@ impl QuickLook {
             f64::from(f32::from(card.size.width)),
             f64::from(f32::from(card.size.height)),
         );
-        let raster = raster.unwrap_or_else(|| self.picture_raster(w, h, window, cx));
-        let frame = self.picture_frame(&raster, w, h, cx);
+        let is_held = raster.is_some();
+        let id = if is_held { "pv1-card-held" } else { "pv1-card" };
+        let raster = raster.unwrap_or_else(|| {
+            self.svg
+                .as_ref()
+                .map(super::SvgPicture::state)
+                .unwrap_or_default()
+        });
+        let frame = if self.held.is_none() {
+            self.picture_frame(&raster, w, h, cx)
+        } else {
+            0
+        };
         let subject = self.subject.as_ref().expect("an open card has a subject");
         // A refused or unreadable host-decoded picture shows the kind's can't-show card, never img(path).
         let shown: Cow<'_, Body> = match (&subject.body, raster.refusal) {
@@ -208,8 +213,8 @@ impl QuickLook {
         let framed = shown.framed(cx);
         let look = &look.on_ground(framed, window, cx);
         let mut surface = div()
-            .id("pv1-card")
-            .debug_selector(|| "pv1-card".into())
+            .id(id)
+            .debug_selector(move || id.into())
             .absolute()
             .left(card.origin.x)
             .top(card.origin.y)
@@ -218,12 +223,7 @@ impl QuickLook {
             .flex()
             .flex_col()
             .overflow_hidden()
-            .child(super::observations::bounds(
-                &self.observations,
-                |observed, bounds| {
-                    observed.surface = Some(bounds);
-                },
-            ));
+            .children(self.painted_bounds(|observed, bounds| observed.surface = Some(bounds)));
         surface = if framed {
             surface
                 .bg(look.surface)
@@ -279,10 +279,9 @@ impl QuickLook {
                         s.of(look::PAD),
                         s.of(look::TEXT_VIEW_BOTTOM),
                     )
-                    .child(super::observations::bounds(
-                        &self.observations,
-                        |observed, bounds| observed.surface = Some(bounds),
-                    ))
+                    .children(
+                        self.painted_bounds(|observed, bounds| observed.surface = Some(bounds)),
+                    )
                     .children(rows)
                     .children(self.scroll.bars(look));
                     // File content keeps its own layout in a mirrored window.
@@ -308,7 +307,7 @@ impl QuickLook {
                 } else {
                     (Glyph::Row(Mark::File), look.meta, look.meta, 0.)
                 };
-                let button = super::button::open_with(self, look, window, cx);
+                let button = super::button::open_with(self, look, is_held, window, cx);
                 parts.push(recipe(s, glyph, mark_ink, sentence, ink, Some(button), top));
                 parts
             }
@@ -341,7 +340,7 @@ impl QuickLook {
                 }
                 parts
             }
-            Body::Doc(doc) => self.doc_parts(subject, doc, look, window, cx),
+            Body::Doc(doc) => self.doc_parts(subject, doc, look, is_held, window, cx),
             // A Compare whose diff is still out draws its bar alone, and the waiting mark after the hold.
             Body::Refused { title, sentence } if sentence.is_empty() => {
                 vec![bar::refusal_bar(mark_of, title, look, self, cx)]

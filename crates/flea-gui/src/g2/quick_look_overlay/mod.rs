@@ -3,6 +3,7 @@ mod act;
 pub mod bar;
 pub mod body;
 pub mod button;
+mod cache;
 pub mod card;
 mod catalog;
 pub mod chrome;
@@ -11,6 +12,7 @@ pub mod decode;
 pub mod doc;
 mod doc_card;
 mod doc_keys;
+mod geometry;
 pub mod glyph;
 mod hold;
 pub mod jail;
@@ -30,6 +32,8 @@ mod photo_source_tests;
 mod photo_tests;
 mod picture;
 mod pointer;
+mod prefetch;
+pub(crate) use prefetch::prefetch_name;
 #[cfg(test)]
 mod quality_tests;
 pub(crate) mod raster;
@@ -77,6 +81,7 @@ pub enum Event {
     Closed,
     OpenWith,
     CopyPatch,
+    PictureReady,
     Follow(i32),
 }
 
@@ -105,17 +110,6 @@ struct SvgPicture {
     interim: bool,
 }
 
-impl SvgPicture {
-    /// The raster as a host holds it, keyed by the device size this request asked for.
-    fn state(&self) -> RasterState {
-        RasterState {
-            size: Some(self.size),
-            image: self.image.clone(),
-            refusal: self.refusal,
-        }
-    }
-}
-
 pub struct QuickLook {
     pub(crate) motion: crate::reveal::Reveal,
     pub(crate) closing: Option<Subject>,
@@ -131,6 +125,7 @@ pub struct QuickLook {
     pub(crate) i18n: Arc<I18n>,
     pub(crate) look: Option<Look>,
     scale: super::type_scale::TypeScale,
+    device_scale: f64,
     pub(crate) subject: Option<Subject>,
     chrome_generation: u64,
     svg: Option<SvgPicture>,
@@ -141,6 +136,10 @@ pub struct QuickLook {
     raster: Option<Rasterizer>,
     raster_latest: Arc<AtomicU64>,
     raster_in_flight: bool,
+    #[cfg(test)]
+    manual_raster: bool,
+    raster_cache: cache::Cache,
+    prefetch_latest: Arc<AtomicU64>,
     /// The window the card last drew in; a retired tile is freed there even after the host unmounts.
     window: Option<AnyWindowHandle>,
     /// LATENCY-ATOMIC's hold ran out with the subject's answer still out, so the waiting mark draws.
@@ -188,6 +187,7 @@ impl QuickLook {
             i18n,
             look: None,
             scale: Default::default(),
+            device_scale: 1.,
             subject: None,
             chrome_generation: 0,
             svg: None,
@@ -197,6 +197,10 @@ impl QuickLook {
             raster: None,
             raster_latest: Arc::new(AtomicU64::new(0)),
             raster_in_flight: false,
+            #[cfg(test)]
+            manual_raster: false,
+            raster_cache: cache::Cache::default(),
+            prefetch_latest: Arc::new(AtomicU64::new(0)),
             window: None,
             waiting_due: false,
             waiting_hold: None,
@@ -297,6 +301,7 @@ impl QuickLook {
     /// Opens on a subject; revealed is false while the swap still holds the card back.
     pub fn open(&mut self, subject: Subject, revealed: bool, cx: &mut Context<Self>) {
         self.close_task = None;
+        self.cancel_prefetch();
         self.chrome_generation = self.chrome_generation.wrapping_add(1);
         let interrupted_close = self.closing.is_some();
         if let Some(closing) = self.closing.take() {
@@ -311,7 +316,8 @@ impl QuickLook {
             }
         }
         // A move from a shown card stays shown; the old card draws until the new subject reveals.
-        let moving = self.subject.is_some() && (self.revealed || self.held.is_some());
+        let moving = self.subject.is_some()
+            && (self.held.is_some() || self.revealed && self.content_ready(cx));
         self.kept_shown = moving;
         // A view drawn twice in one frame is not held: the same mounted view simply redraws.
         let same_view = self
@@ -347,6 +353,7 @@ impl QuickLook {
         self.arm_waiting(cx);
         self.retire_svg(cx);
         if interrupted_close {
+            self.clear_raster_cache(cx);
             Self::trim_after_close(cx);
         }
         self.zoom = 1.;
@@ -361,8 +368,19 @@ impl QuickLook {
 
     /// The swap's first whole frame: the card draws.
     pub fn reveal(&mut self, cx: &mut Context<Self>) {
-        self.observe_reveal(false, cx);
-        self.mark_revealed(cx);
+        if !self.defers_picture_swap() || self.content_ready(cx) {
+            self.observe_reveal(false, cx);
+            self.mark_revealed(cx);
+        }
+    }
+
+    /// A held card stays visible until the incoming picture has a drawable answer.
+    pub(crate) fn defers_picture_swap(&self) -> bool {
+        self.held.is_some()
+            && self
+                .subject
+                .as_ref()
+                .is_some_and(|s| s.body.picture_path().is_some())
     }
 
     /// The new subject draws from this frame on, and the card a move held is let go in the same frame.
@@ -370,29 +388,5 @@ impl QuickLook {
         self.revealed = true;
         self.release_held(cx);
         cx.notify();
-    }
-
-    /// The card's window rect for a window of this size, the same arithmetic as Theme.qml.
-    pub fn card(&self, window: gpui::Size<Pixels>) -> Bounds<Pixels> {
-        let (w, h) = (
-            f64::from(f32::from(window.width)),
-            f64::from(f32::from(window.height)),
-        );
-        let shape = self
-            .subject
-            .as_ref()
-            .map_or(Shape::unknown(State::Unsupported), |s| s.shape);
-        // A PDF's width follows the page aspect ratio below the live bar.
-        let tokens = rect::Tokens {
-            bar: f64::from(self.scale.bar),
-            ..rect::TOKENS
-        };
-        let want = rect::surface(&shape, w, h, self.expanded, tokens);
-        let (span_w, span_h) = (rect::card_span(want.w, w), rect::card_span(want.h, h));
-        let at = |room, span| px(rect::card_origin(room, span) as f32);
-        Bounds::new(
-            point(at(w, span_w), at(h, span_h)),
-            size(px(span_w as f32), px(span_h as f32)),
-        )
     }
 }
