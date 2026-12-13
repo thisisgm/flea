@@ -69,15 +69,6 @@ impl Chunk {
         }
     }
 
-    pub(crate) fn append_newline(&mut self) {
-        if !self.raw.ends_with('\n') {
-            self.raw.push('\n');
-            if let Some(text) = &mut self.shown {
-                text.push('\n');
-            }
-        }
-    }
-
     pub(crate) fn text(&self) -> &str {
         self.shown.as_deref().unwrap_or(&self.raw)
     }
@@ -181,6 +172,10 @@ pub struct Lines {
 impl Lines {
     pub fn new(text: Arc<str>, starts: Arc<Vec<usize>>) -> Self {
         Self { text, starts }
+    }
+
+    pub(crate) fn len(&self) -> usize {
+        self.starts.len()
     }
 
     pub(super) fn raw(&self, line: usize) -> Option<&str> {

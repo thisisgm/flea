@@ -12,10 +12,10 @@ pub(super) fn mount_drag_pages(view: &Entity<PdfView>, cx: &mut VisualTestContex
                 render_stack_page(surface, page);
             }
             view.request_text(0);
-            view.text_answered(0, Some(dense_page_text(DRAG_BOXES)), cx);
+            view.text_answered(0, ExtractedText::Text(dense_page_text(DRAG_BOXES)), cx);
             if defer {
                 view.request_text(1);
-                view.text_answered(1, Some(dense_page_text(DRAG_BOXES)), cx);
+                view.text_answered(1, ExtractedText::Text(dense_page_text(DRAG_BOXES)), cx);
                 assert_eq!(view.text.deferred_geometry, BTreeSet::from([1]));
             }
         });
@@ -57,7 +57,11 @@ fn r3_pdf_drawn_geometry_refresh_covers_all_six_slots() {
                     assert_eq!(view.drawn_pages().count(), 6);
                     view.select_all_text(window, cx);
                     for page in 0..COUNT {
-                        view.text_answered(page, Some(page_text("page".into(), 1)), cx);
+                        view.text_answered(
+                            page,
+                            ExtractedText::Text(page_text("page".into(), 1)),
+                            cx,
+                        );
                     }
                     assert!(view
                         .drawn_pages()
@@ -73,7 +77,11 @@ fn r3_pdf_drawn_geometry_refresh_covers_all_six_slots() {
                         [6, 7, 8]
                     );
                     for page in 6..9 {
-                        view.text_answered(page, Some(page_text("page".into(), 1)), cx);
+                        view.text_answered(
+                            page,
+                            ExtractedText::Text(page_text("page".into(), 1)),
+                            cx,
+                        );
                     }
                     assert!(view
                         .drawn_pages()
@@ -117,7 +125,7 @@ fn r2_pdf_select_all_bounds_geometry_and_releases_on_escape_blur_or_hide() {
                         };
                         view.text_answered(
                             page,
-                            Some(page_text(format!("page {page}"), boxes)),
+                            ExtractedText::Text(page_text(format!("page {page}"), boxes)),
                             cx,
                         );
                         assert!(view.text.pages.len() <= geometry::PAGES);
@@ -193,7 +201,7 @@ fn r4_pdf_recovers_dense_geometry_after_scrolling() {
                     view.select_all_text(window, cx);
                     for page in 0..2 {
                         assert!(view.text.requested.contains(&page));
-                        view.text_answered(page, Some(dense_page_text(BOXES)), cx);
+                        view.text_answered(page, ExtractedText::Text(dense_page_text(BOXES)), cx);
                     }
                     assert!(view.text.pages.bytes() <= geometry::BYTES);
                     assert!(view.text.pages.contains(0));
@@ -210,7 +218,7 @@ fn r4_pdf_recovers_dense_geometry_after_scrolling() {
                     );
                     view.layout_text(view.text.frame, window, cx);
                     assert_eq!(view.text.requested.iter().copied().collect::<Vec<_>>(), [1]);
-                    view.text_answered(1, Some(dense_page_text(BOXES)), cx);
+                    view.text_answered(1, ExtractedText::Text(dense_page_text(BOXES)), cx);
                     assert_eq!(view.text.pages.bytes(), BOXES * size_of::<Rectangle>());
                     cx.notify();
                 });
@@ -262,7 +270,11 @@ fn r3_pdf_parked_press_is_dropped_when_text_exceeds_the_cap() {
             cx.simulate_click(at, gpui::Modifiers::none());
             view.update(cx, |view, cx| {
                 assert!(view.text.press.is_some());
-                view.text_answered(0, Some(page_text("x".repeat(COPY_BYTES), 0)), cx);
+                view.text_answered(
+                    0,
+                    ExtractedText::Text(page_text("x".repeat(COPY_BYTES), 0)),
+                    cx,
+                );
                 assert!(view.text.press.is_none());
                 assert!(view.text.requested.is_empty());
             });
@@ -297,7 +309,7 @@ fn r5_pdf_press_prioritizes_deferred_drawn_geometry() {
                     view.select_all_text(window, cx);
                     for page in 0..2 {
                         assert!(view.text.requested.contains(&page));
-                        view.text_answered(page, Some(dense_page_text(BOXES)), cx);
+                        view.text_answered(page, ExtractedText::Text(dense_page_text(BOXES)), cx);
                     }
                     assert_eq!(view.text.deferred_geometry, BTreeSet::from([1]));
                     assert!(view.text.pages.contains(0));
@@ -318,7 +330,7 @@ fn r5_pdf_press_prioritizes_deferred_drawn_geometry() {
             cx.update(|window, cx| {
                 view.update(cx, |view, cx| {
                     assert_eq!(view.text.requested, BTreeSet::from([1]));
-                    view.text_answered(1, Some(dense_page_text(BOXES)), cx);
+                    view.text_answered(1, ExtractedText::Text(dense_page_text(BOXES)), cx);
                     for _ in 0..3 {
                         view.layout_text(view.text.frame, window, cx);
                         assert!(view.text.requested.is_empty());
@@ -365,7 +377,7 @@ fn r5_pdf_oversize_geometry_drops_parked_press() {
                 view.update(cx, |view, cx| {
                     assert!(view.text.press.is_some());
                     let boxes = geometry::BYTES / size_of::<Rectangle>() + 1;
-                    view.text_answered(0, Some(dense_page_text(boxes)), cx);
+                    view.text_answered(0, ExtractedText::Text(dense_page_text(boxes)), cx);
                     assert_eq!(view.text.oversized_geometry, BTreeSet::from([0]));
                     for _ in 0..3 {
                         assert!(view.text.press.is_none());

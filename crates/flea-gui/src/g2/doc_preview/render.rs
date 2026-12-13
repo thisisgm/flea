@@ -1,5 +1,5 @@
 //! A surface's own render thread: it opens each document once, reads every page size once, and renders the pages still wanted.
-use super::poppler::{Failure, PageText};
+use super::poppler::{ExtractedText, Failure};
 use gpui::RenderImage;
 use std::{
     cell::Cell,
@@ -75,7 +75,7 @@ pub enum Reply {
     Text {
         doc: DocId,
         page: usize,
-        text: Option<PageText>,
+        text: ExtractedText,
     },
     RenderFailed {
         doc: DocId,

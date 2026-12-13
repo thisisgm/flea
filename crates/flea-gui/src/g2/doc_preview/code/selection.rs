@@ -43,16 +43,15 @@ impl CodeView {
 
     /// The viewport contributes displayed rows while selection owns a separate fetch for any missing rows.
     pub(super) fn selection_chunks(&mut self) {
-        if self.selection_original.is_none() && !self.formatted_selection() {
-            if let Some(text) = &self.lines.text {
-                self.selection_original = Some(Some(document_lines(text)));
-            }
-        }
-        if let Some(Some(original)) = &self.selection_original {
-            self.selection.lines = Some(original.clone());
+        if self.selection.lines.is_some() {
             return;
         }
-        self.selection.lines = None;
+        if !self.formatted_selection() {
+            if let Some(text) = &self.lines.text {
+                self.selection.lines = Some(document_lines(text));
+                return;
+            }
+        }
         let (from, to) = self.lines.needed(self.view());
         for n in from..=to {
             self.hold_selection_row(n - 1);
@@ -81,29 +80,29 @@ impl CodeView {
         cx: &mut Context<Self>,
     ) {
         if self.scroll_press(event.position, cx) {
+            if self.selection_source.copy_changed {
+                self.clear_selection(cx);
+            }
             self.selection.release(cx);
             return;
         }
         if self.refusal().is_some() {
             return;
         }
-        self.selection_fetch = None;
-        self.start_selection_read(cx);
+        self.reset_selection_source(cx);
         self.selection_chunks();
         self.selection.press(event, event.position, window, cx);
-        self.selection.arm(window, cx, Self::select_all_text);
-        self.selection.set_pending(self.selection_read.is_some());
+        self.arm_selection(window, cx);
         cx.stop_propagation();
         cx.notify();
     }
 
     pub(crate) fn select_all_text(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.clear_selection(cx);
         let shown = self.lines.shown();
         if shown == 0 || self.refusal().is_some() {
             return;
         }
-        self.selection_fetch = None;
-        self.start_selection_read(cx);
         self.selection_chunks();
         self.selection.all(
             Position {
@@ -113,7 +112,7 @@ impl CodeView {
             window,
             cx,
         );
-        self.selection.arm(window, cx, Self::select_all_text);
+        self.arm_selection(window, cx);
         self.settle_selection(cx);
         cx.notify();
     }

@@ -45,7 +45,7 @@ fn reply_page_one(view: &mut PdfView, boxes: usize, cx: &mut Context<PdfView>) {
         Reply::Text {
             doc: 1,
             page: 1,
-            text: Some(dense_page_text(boxes)),
+            text: ExtractedText::Text(dense_page_text(boxes)),
         },
         cx,
     );

@@ -22,7 +22,7 @@ fn triple_click_selects_pdf_line_with_cached_or_deferred_geometry() {
                         Reply::Text {
                             doc: 1,
                             page: 0,
-                            text: Some(text),
+                            text: ExtractedText::Text(text),
                         },
                         cx,
                     );

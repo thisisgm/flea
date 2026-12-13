@@ -1,5 +1,5 @@
 use super::{
-    poppler::PageText,
+    poppler::ExtractedText,
     render::Reply,
     selection::{Chunk, Position, Selection, TO_END},
     PdfView,
@@ -14,7 +14,7 @@ use geometry::{Admission, Geometry};
 mod input;
 #[cfg(test)]
 use {
-    super::poppler::Rectangle,
+    super::poppler::{PageText, Rectangle},
     geometry::rect_on_page,
     gpui::{point, Hsla},
 };
@@ -27,6 +27,7 @@ const COPY_PAGES: usize = 4096;
 enum CopyLimit {
     Bytes,
     Pages,
+    Unreadable,
 }
 
 impl CopyLimit {
@@ -36,6 +37,7 @@ impl CopyLimit {
                 "document.pdf_copy_bytes_limit",
                 &[&(COPY_BYTES / BYTES_PER_MIB).to_string()],
             ),
+            Self::Unreadable => catalog.tr("document.pdf_unreadable"),
             Self::Pages => {
                 catalog.tr_args("document.pdf_copy_pages_limit", &[&COPY_PAGES.to_string()])
             }
@@ -86,18 +88,28 @@ impl PdfView {
         cx.notify();
     }
 
-    fn text_answered(&mut self, page: usize, text: Option<PageText>, cx: &mut Context<Self>) {
+    fn text_answered(&mut self, page: usize, text: ExtractedText, cx: &mut Context<Self>) {
         if !self.text.requested.remove(&page) {
             return;
         }
-        let has_text = text.is_some();
-        let (mut text, points, boxes) = text.map_or_else(
-            || (String::new(), (1., 1.), Vec::new()),
-            |text| (text.text, text.points, text.boxes),
-        );
-        if has_text && !text.ends_with('\n') {
-            text.push('\n');
-        }
+        let (mut text, points, boxes) = match text {
+            ExtractedText::Text(mut page) => {
+                if !page.text.ends_with('\n') {
+                    page.text.push('\n');
+                }
+                (page.text, page.points, page.boxes)
+            }
+            ExtractedText::Empty => (String::new(), (1., 1.), Vec::new()),
+            ExtractedText::OverLimit | ExtractedText::Failed => {
+                let limit = match text {
+                    ExtractedText::OverLimit => CopyLimit::Bytes,
+                    _ => CopyLimit::Unreadable,
+                };
+                self.abort_copy(limit, cx);
+                cx.notify();
+                return;
+            }
+        };
         text.shrink_to_fit();
         let previous = self.text.selection.chunks.get(&page);
         let bytes = self.text.copy_bytes - previous.map_or(0, |chunk| chunk.raw.capacity())
@@ -332,11 +344,15 @@ impl PdfView {
             self.text.requested.contains(&page),
             "missing request for {page}"
         );
-        let text = (bytes != 0).then(|| PageText {
-            text: "x".repeat(bytes),
-            points: (1., 1.),
-            boxes: Vec::new(),
-        });
+        let text = if bytes == 0 {
+            ExtractedText::Empty
+        } else {
+            ExtractedText::Text(PageText {
+                text: "x".repeat(bytes),
+                points: (1., 1.),
+                boxes: Vec::new(),
+            })
+        };
         self.text_answered(page, text, cx);
     }
 }

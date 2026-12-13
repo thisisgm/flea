@@ -36,7 +36,7 @@ fn assert_ninth_page_settles(drag: bool) {
                     assert_eq!(view.drawn_pages().count(), SHOWN);
                     for page in 0..geometry::PAGES {
                         view.request_text(page);
-                        view.text_answered(page, Some(dense_page_text(2)), cx);
+                        view.text_answered(page, ExtractedText::Text(dense_page_text(2)), cx);
                     }
                     assert_eq!(view.text.pages.len(), geometry::PAGES);
                     assert!(!view.text.pages.contains(DESTINATION));
@@ -61,7 +61,7 @@ fn assert_ninth_page_settles(drag: bool) {
                         Reply::Text {
                             doc: 1,
                             page: DESTINATION,
-                            text: Some(dense_page_text(2)),
+                            text: ExtractedText::Text(dense_page_text(2)),
                         },
                         cx,
                     );

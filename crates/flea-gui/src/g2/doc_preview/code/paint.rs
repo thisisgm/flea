@@ -315,6 +315,7 @@ fn baseline(run: &GlyphRun, top: Pixels, row: Pixels, window: &Window) -> Pixels
 
 impl Render for CodeView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.selection_source.footer.mount(window, cx);
         let (laid, painted) = (cx.entity(), cx.entity());
         let theme = cx
             .try_global::<crate::palette::Theme>()
@@ -338,8 +339,7 @@ impl Render for CodeView {
             .cursor(gpui::CursorStyle::IBeam)
             .on_mouse_down_out(cx.listener(|view, event: &gpui::MouseDownEvent, _, cx| {
                 if event.button == gpui::MouseButton::Left && view.selection.engaged() {
-                    view.selection.clear_range();
-                    cx.notify();
+                    view.clear_selection(cx);
                 }
             }))
             .on_hover(cx.listener(|view, hovered: &bool, _, cx| {

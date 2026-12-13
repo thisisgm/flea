@@ -83,7 +83,7 @@ fn deliver_geometry(view: &Entity<PdfView>, cx: &mut VisualTestContext) {
             let top = view.surface.view_top.to_bits();
             let mut text = dense_page_text(DRAG_BOXES);
             text.text.replace_range(2..3, " ");
-            view.text_answered(1, Some(text), cx);
+            view.text_answered(1, ExtractedText::Text(text), cx);
             view.layout_text(view.text.frame, window, cx);
             assert_eq!(view.surface.view_top.to_bits(), top);
             assert!(view.text.requested.is_empty());

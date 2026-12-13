@@ -41,7 +41,9 @@ type Data = unsafe extern "C" fn(*mut c_void) -> *mut u8;
 type Stride = unsafe extern "C" fn(*mut c_void) -> c_int;
 
 mod text;
-pub(super) use text::{PageText, Rectangle};
+#[cfg(test)]
+pub(super) use text::PageText;
+pub(super) use text::{ExtractedText, Rectangle};
 
 struct Api {
     text: Option<text::Api>,
@@ -188,9 +190,11 @@ impl Document {
         Ok(Document { raw, api })
     }
 
-    pub(super) fn page_text(&self, index: usize) -> Option<PageText> {
-        let page = self.page(index)?;
-        self.api.text.as_ref()?.extract(&page)
+    pub(super) fn page_text(&self, index: usize) -> ExtractedText {
+        match (self.page(index), self.api.text.as_ref()) {
+            (Some(page), Some(text)) => text.extract(&page),
+            _ => ExtractedText::Failed,
+        }
     }
 
     pub fn page_count(&self) -> usize {

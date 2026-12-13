@@ -23,6 +23,13 @@ pub struct PageText {
     pub boxes: Vec<Rectangle>,
 }
 
+pub enum ExtractedText {
+    Text(PageText),
+    Empty,
+    OverLimit,
+    Failed,
+}
+
 type GetText = unsafe extern "C" fn(*mut c_void) -> *mut c_char;
 type GetLayout = unsafe extern "C" fn(*mut c_void, *mut *mut Rectangle, *mut u32) -> c_int;
 type Free = unsafe extern "C" fn(*mut c_void);
@@ -51,27 +58,32 @@ impl Api {
         })
     }
 
-    pub(super) fn extract(&self, page: &Page<'_>) -> Option<PageText> {
+    pub(super) fn extract(&self, page: &Page<'_>) -> ExtractedText {
         let points = page.size();
         if ![points.0, points.1]
             .into_iter()
             .all(|n| n.is_finite() && n > 0.)
         {
-            return None;
+            return ExtractedText::Failed;
         }
         // SAFETY: Poppler owns the live page and returns a nullable, NUL-terminated GLib allocation.
         let text = Owned(unsafe { (self.text)(page.raw) }, self.free);
         if text.0.is_null() {
-            return None;
+            return ExtractedText::Failed;
         }
         // SAFETY: The live allocation is NUL-terminated and strnlen scans at most the byte cap plus one.
         let len = unsafe { strnlen(text.0, MAX_TEXT + 1) };
-        if len == 0 || len > MAX_TEXT {
-            return None;
+        if len == 0 {
+            return ExtractedText::Empty;
+        }
+        if len > MAX_TEXT {
+            return ExtractedText::OverLimit;
         }
         // SAFETY: strnlen measured len bytes in the allocation that text still owns.
         let bytes = unsafe { std::slice::from_raw_parts(text.0.cast::<u8>(), len) };
-        let value = std::str::from_utf8(bytes).ok()?;
+        let Ok(value) = std::str::from_utf8(bytes) else {
+            return ExtractedText::Failed;
+        };
         let (mut rects, mut count) = (std::ptr::null_mut(), 0);
         // SAFETY: The page is live and both output pointers have their documented C types.
         let ok = unsafe { (self.layout)(page.raw, &mut rects, &mut count) };
@@ -88,7 +100,7 @@ impl Api {
         } else {
             Vec::new()
         };
-        Some(PageText {
+        ExtractedText::Text(PageText {
             text: value.to_owned(),
             points,
             boxes,

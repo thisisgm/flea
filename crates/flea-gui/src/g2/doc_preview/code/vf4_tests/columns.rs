@@ -281,8 +281,8 @@ fn tabbed_backend_rows_match_original_selection_bytes() {
             cx,
         );
         code.selection_chunks();
-        assert!(code.same_selection_source("all:\r\n\t@echo ok\n"));
-        assert!(!code.same_selection_source("all:\n        @echo ok\n"));
+        assert!(code.same_selection_source(&["all:\r\n", "\t@echo ok\n"]));
+        assert!(!code.same_selection_source(&["all:\n", "        @echo ok\n"]));
     });
 }
 

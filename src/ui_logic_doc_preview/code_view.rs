@@ -198,6 +198,10 @@ impl Lines {
         self.held.get(&line)
     }
 
+    pub fn held_rows(&self) -> impl Iterator<Item = (usize, &Runs)> {
+        self.held.iter().map(|(&line, runs)| (line, runs))
+    }
+
     pub fn held(&self) -> usize {
         self.held.len()
     }

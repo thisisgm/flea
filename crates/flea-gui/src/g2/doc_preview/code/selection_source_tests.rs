@@ -53,7 +53,7 @@ fn formatted_json_fetches_missing_display_rows_and_writes_waiting_copy() {
             drag_points(start, end, cx);
             cx.run_until_parked();
             view.read_with(cx, |view, _| {
-                assert!(matches!(view.selection_original, Some(None)));
+                assert!(view.selection.lines.is_none());
                 assert!(view.selection.chunks[&3].text().ends_with('\n'));
             });
             cx.simulate_keystrokes("ctrl-c");
@@ -154,7 +154,10 @@ fn r2_formatted_select_all_restarts_before_delayed_drag_reply() {
             assert_ne!(new, old);
             view.update(cx, |view, cx| {
                 view.reply(formatted_reply(old, 4, rows.len(), &rows[3..]), cx);
-                assert_eq!(view.selection_fetch.map(|fetch| fetch.token), Some(new));
+                assert_eq!(
+                    view.selection_source.fetch.map(|fetch| fetch.token),
+                    Some(new)
+                );
                 view.reply(formatted_reply(new, 1, rows.len(), &rows), cx);
             });
             assert_eq!(clipboard(cx), Some(format!("{}\n", rows.join("\n"))));
@@ -170,13 +173,196 @@ fn r3_formatted_last_row_keeps_newline_while_raw_read_is_pending(cx: &mut gpui::
         view.lines.active = true;
         view.lines.sent(1);
         assert!(view.lines.answered(formatted_reply(1, 1, 1, &["{}"])));
-        view.selection_read = Some(cx.spawn(async |_, _| std::future::pending::<()>().await));
+        view.selection_source.read =
+            Some(cx.spawn(async |_, _| std::future::pending::<()>().await));
         view
     });
     view.update(cx, |view, _| {
         assert!(view.formatted_selection());
-        assert!(view.selection_read.is_some());
+        assert!(view.selection_source.read.is_some());
         assert!(view.hold_selection_row(0));
         assert_eq!(view.selection.chunks[&0].text(), "{}\n");
     });
+}
+
+const OLD: &str = "old one\nold two\nold three\n";
+const NEW: &str = "new one\nnew two\nnew three\n";
+
+fn plain_view(path: &str, host: &Host, cx: &mut Context<CodeView>) -> CodeView {
+    let mut view = super::super::vf4_tests::view(false);
+    view.set_host(Some(Box::new(host.clone())), cx);
+    view.set_subject(path, OLD.len() as u64, false, None, cx);
+    view.set_active(true, cx);
+    for (token, first, text) in [(100, 1, "old one"), (101, 3, "old three")] {
+        view.lines.sent(token);
+        view.reply(
+            Reply {
+                token,
+                state: Answer::Plain,
+                first,
+                total: 3,
+                lines: vec![vec![(0, text.into())]],
+            },
+            cx,
+        );
+    }
+    view
+}
+
+fn edit(path: &str, text: &str) {
+    std::fs::write(path, text).expect("rewrite fixture");
+}
+
+fn no_selection_ask(host: &Host) {
+    assert!(host
+        .0
+        .borrow()
+        .iter()
+        .all(|(slot, _)| slot != "look:selection"));
+}
+
+fn first_row(view: &CodeView) -> (gpui::Point<gpui::Pixels>, gpui::Point<gpui::Pixels>) {
+    let span = &view.selection.spans[0];
+    let y = span.bounds.center().y;
+    (
+        gpui::point(span.bounds.left(), y),
+        gpui::point(span.bounds.right(), y),
+    )
+}
+
+#[test]
+fn changed_disk_select_all_rebuilds_and_new_drag_uses_displayed_version() {
+    let (_file, path) = file(OLD.as_bytes());
+    let host = Host::default();
+    run(
+        |_, cx| plain_view(&path, &host, cx),
+        |view, cx| {
+            edit(&path, NEW);
+            let (start, end) = view.read_with(cx, |view, _| first_row(view));
+            drag_points(start, end, cx);
+            cx.simulate_keystrokes("ctrl-a ctrl-c");
+            cx.run_until_parked();
+            assert_eq!(clipboard(cx).as_deref(), Some(NEW));
+
+            drag_points(start, end, cx);
+            cx.simulate_keystrokes("ctrl-c");
+            cx.run_until_parked();
+            assert_eq!(clipboard(cx).as_deref(), Some("old one"));
+            view.read_with(cx, |view, _| assert!(view.selection.lines.is_none()));
+
+            edit(&path, "latest\n");
+            cx.simulate_keystrokes("ctrl-a ctrl-c");
+            cx.run_until_parked();
+            assert_eq!(clipboard(cx).as_deref(), Some("latest\n"));
+            no_selection_ask(&host);
+        },
+    );
+}
+
+#[test]
+fn changed_disk_partial_drag_blocks_missing_rows_and_new_press_unblocks() {
+    let (_file, path) = file(OLD.as_bytes());
+    let host = Host::default();
+    run(
+        |_, cx| plain_view(&path, &host, cx),
+        |view, cx| {
+            edit(&path, NEW);
+            let (start, end) = view.read_with(cx, |view, _| endpoints(&view.selection));
+            drag_points(start, end, cx);
+            cx.simulate_keystrokes("ctrl-c");
+            cx.run_until_parked();
+            assert_eq!(clipboard(cx), None);
+            view.read_with(cx, |view, _| {
+                assert!(view.selection_source.copy_changed);
+                assert!(view.selection.text().is_none());
+            });
+            let (start, end) = view.read_with(cx, |view, _| first_row(view));
+            drag_points(start, end, cx);
+            cx.simulate_keystrokes("ctrl-c");
+            cx.run_until_parked();
+            assert_eq!(clipboard(cx).as_deref(), Some("old one"));
+            view.read_with(cx, |view, _| assert!(!view.selection_source.copy_changed));
+            no_selection_ask(&host);
+        },
+    );
+}
+
+#[test]
+fn appended_disk_text_supplies_missing_rows_and_expands_select_all() {
+    let (_file, path) = file(OLD.as_bytes());
+    let host = Host::default();
+    run(
+        |_, cx| plain_view(&path, &host, cx),
+        |view, cx| {
+            let grown = format!("{OLD}appended\n");
+            edit(&path, &grown);
+            let (start, end) = view.read_with(cx, |view, _| endpoints(&view.selection));
+            drag_points(start, end, cx);
+            cx.simulate_keystrokes("ctrl-c");
+            cx.run_until_parked();
+            assert_eq!(clipboard(cx).as_deref(), Some(OLD.trim_end()));
+            cx.simulate_keystrokes("ctrl-a ctrl-c");
+            cx.run_until_parked();
+            assert_eq!(clipboard(cx).as_deref(), Some(grown.as_str()));
+            no_selection_ask(&host);
+        },
+    );
+}
+
+#[gpui::test]
+fn formatted_copy_rejects_changed_total_and_overlap_with_owned_notice(
+    app: &mut gpui::TestAppContext,
+) {
+    use crate::window::dispatch::test_shell::open_root;
+    const MESSAGE: &str = "File changed on disk; copy was not made.";
+
+    let (shell, cx) = open_root(app, "omarchy");
+    let host = Host::default();
+    let view = cx.update(|window, cx| {
+        cx.new(|cx| {
+            let mut view = plain_view("fixture.json", &host, cx);
+            view.lines.answer = Answer::Formatted;
+            view.selection_source.footer.mount(window, cx);
+            view
+        })
+    });
+    for (total, last) in [(4, "old three"), (3, "new three")] {
+        cx.update(|window, cx| {
+            view.update(cx, |view, cx| view.select_all_text(window, cx));
+        });
+        cx.simulate_keystrokes("ctrl-c");
+        view.update(cx, |view, cx| {
+            let token = view
+                .selection_source
+                .fetch
+                .expect("selection request")
+                .token;
+            view.reply(formatted_reply(token, 2, total, &["new two", last]), cx);
+            assert!(view.selection_source.copy_changed);
+            assert!(!view.selection.chunks.contains_key(&1));
+        });
+        cx.run_until_parked();
+        let footer = |cx: &mut gpui::VisualTestContext| {
+            shell.update(cx, |shell, cx| {
+                shell
+                    .footer(cx)
+                    .read(cx)
+                    .message_line()
+                    .read(cx)
+                    .drawn()
+                    .primary
+                    .to_string()
+            })
+        };
+        assert_eq!(clipboard(cx), None);
+        assert_eq!(footer(cx), MESSAGE);
+        shell.update(cx, |shell, cx| shell.status_note("New notice", cx));
+        cx.simulate_keystrokes("ctrl-c");
+        cx.run_until_parked();
+        assert_eq!(footer(cx), MESSAGE);
+        cx.simulate_keystrokes("escape");
+        cx.run_until_parked();
+        assert!(footer(cx).is_empty());
+    }
+    shell.update(cx, |shell, _| shell.stop_for_app_quit());
 }

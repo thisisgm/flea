@@ -67,7 +67,7 @@ fn poppler_worker_extracts_text_and_maps_top_origin_coordinates() {
     assert_eq!(opened, doc);
     let Reply::Text {
         page: 0,
-        text: Some(text),
+        text: ExtractedText::Text(text),
         ..
     } = renderer.replies.recv_blocking().expect("text reply")
     else {
@@ -80,7 +80,7 @@ fn poppler_worker_extracts_text_and_maps_top_origin_coordinates() {
     assert!((f32::from(first.left()) - 50.).abs() < 1.);
     assert!((75. ..110.).contains(&f32::from(first.top())));
     let document = Document::open(path.as_ref()).expect("reopen PDF");
-    assert!(document.page_text(1).is_none());
+    assert!(matches!(document.page_text(1), ExtractedText::Failed));
 }
 
 #[test]
@@ -103,7 +103,7 @@ fn pdf_mounted_drag_select_all_escape_and_missing_layout() {
                     Reply::Text {
                         doc: 1,
                         page: 0,
-                        text: Some(PageText {
+                        text: ExtractedText::Text(PageText {
                             text: "AB".into(),
                             points: (100., 100.),
                             boxes: vec![
@@ -141,7 +141,7 @@ fn pdf_mounted_drag_select_all_escape_and_missing_layout() {
                     Reply::Text {
                         doc: 1,
                         page: 0,
-                        text: Some(PageText {
+                        text: ExtractedText::Text(PageText {
                             text: "No boxes".into(),
                             points: (100., 100.),
                             boxes: Vec::new(),
@@ -222,7 +222,7 @@ impl PdfView {
             Reply::Text {
                 doc,
                 page: 0,
-                text: Some(PageText {
+                text: ExtractedText::Text(PageText {
                     text: text.to_owned(),
                     points: (100., 100.),
                     boxes: Vec::new(),
@@ -332,7 +332,11 @@ fn drag_between_drawn_pages(oversized: bool) {
                     } else {
                         DRAG_BOXES
                     };
-                    view.text_answered(1, Some(window_tests::dense_page_text(boxes)), cx);
+                    view.text_answered(
+                        1,
+                        ExtractedText::Text(window_tests::dense_page_text(boxes)),
+                        cx,
+                    );
                     for _ in 0..3 {
                         view.layout_text(view.text.frame, window, cx);
                         assert!(view.text.requested.is_empty());
@@ -383,3 +387,6 @@ mod visibility_tests;
 
 #[path = "pdf_selection_line_tests.rs"]
 mod line_tests;
+
+#[path = "pdf_selection_extract_tests.rs"]
+mod extract_tests;
