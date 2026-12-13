@@ -1,50 +1,108 @@
 use super::*;
 use crate::backend::{iomount, run::mailbox::Worker};
 use std::{
+    cell::RefCell,
     collections::HashMap,
     path::{Component, PathBuf},
-    sync::{mpsc, LazyLock, Mutex},
+    sync::{mpsc, LazyLock, Mutex, OnceLock},
     time::{Duration, Instant},
 };
 
 const QUEUE: usize = 8;
 const PROBES_PER_KEY: usize = 2;
 const PROBE_KEYS: usize = 32;
-type Probe = (Job, ProbeKey);
+const MAX_LINK_HOPS: usize = 8;
+type Probe = (Job, ProbeKey, Arc<str>);
+
+#[cfg_attr(not(test), derive(Default))]
+pub(in crate::backend) struct Workers {
+    routing: Option<Worker<Submission>>,
+    #[cfg(test)]
+    lanes: Lanes,
+    #[cfg(test)]
+    body: Option<Arc<str>>,
+}
+
+#[cfg(test)]
+impl Default for Workers {
+    fn default() -> Self {
+        Self {
+            routing: None,
+            lanes: Lanes::default(),
+            // Capture the thread-local mount fixtures before leaving the test thread.
+            body: iomount::mountinfo().ok(),
+        }
+    }
+}
+
+struct Submission {
+    slot: Option<&'static str>,
+    job: Job,
+}
 
 #[derive(Default)]
-pub(in crate::backend) struct Workers {
+struct Lanes {
     local: Option<Worker<Probe>>,
     remote: Option<Worker<Probe>>,
 }
 
 impl Workers {
     pub(in crate::backend) fn submit(&mut self, slot: Option<&'static str>, job: Job) {
-        let Some(body) = job.mountinfo() else {
+        #[cfg(test)]
+        if self.body.is_none() {
             job.unavailable();
             return;
-        };
-        let key = ProbeKey::for_path(&job.path, &body);
-        let lane = match &key {
-            ProbeKey::Mount(_) => &mut self.remote,
-            ProbeKey::Local(_) | ProbeKey::LinkTarget(_) => &mut self.local,
-        };
-        let worker = lane.get_or_insert_with(|| {
-            Worker::start(QUEUE, |(job, key): Probe| {
-                job.run_with(key, iomount::CALL_DEADLINE, read);
+        }
+        let routing = self.routing.get_or_insert_with(|| {
+            #[cfg(not(test))]
+            let lanes = Lanes::default();
+            #[cfg(test)]
+            let lanes = std::mem::take(&mut self.lanes);
+            #[cfg(test)]
+            let body = self.body.clone();
+            let lanes = RefCell::new(lanes);
+            Worker::start(2 * QUEUE, move |submission: Submission| {
+                #[cfg(not(test))]
+                let body = submission.job.mountinfo();
+                #[cfg(test)]
+                let body = body.clone();
+                lanes.borrow_mut().route(submission, body);
             })
         });
-        if let Ok(Some((job, _))) | Err((job, _)) = worker.submit(slot, (job, key)) {
-            job.unavailable();
+        // Consumer slots coalesce within each lane after the mount snapshot is available.
+        if let Err(submission) = routing.submit(None, Submission { slot, job }) {
+            submission.job.unavailable();
         }
     }
 
     #[cfg(test)]
     pub(in crate::backend) fn test_park_local(&mut self, park: impl Fn() + Send + 'static) {
-        self.local = Some(Worker::start(QUEUE, move |(job, key): Probe| {
+        self.lanes.local = Some(Worker::start(QUEUE, move |(job, key, body): Probe| {
             park();
-            job.run_with(key, iomount::CALL_DEADLINE, read);
+            job.run_with((key, body), iomount::CALL_DEADLINE, || {}, read);
         }));
+    }
+}
+
+impl Lanes {
+    fn route(&mut self, Submission { slot, job }: Submission, body: Option<Arc<str>>) {
+        let Some(body) = body else {
+            job.unavailable();
+            return;
+        };
+        let key = ProbeKey::lexical(&job.path, &body);
+        let lane = match &key {
+            ProbeKey::Mount(_) => &mut self.remote,
+            ProbeKey::Local(_) => &mut self.local,
+        };
+        let worker = lane.get_or_insert_with(|| {
+            Worker::start(QUEUE, |(job, key, body): Probe| {
+                job.run_with((key, body), iomount::CALL_DEADLINE, || {}, read);
+            })
+        });
+        if let Ok(Some((job, _, _))) | Err((job, _, _)) = worker.submit(slot, (job, key, body)) {
+            job.unavailable();
+        }
     }
 }
 
@@ -87,21 +145,22 @@ impl Job {
             self.unavailable();
             return;
         };
-        let key = ProbeKey::for_path(&self.path, &body);
-        self.run_with(key, iomount::CALL_DEADLINE, read);
+        let key = ProbeKey::lexical(&self.path, &body);
+        self.run_with((key, body), iomount::CALL_DEADLINE, || {}, read);
     }
 
     fn run_with(
         self,
-        key: ProbeKey,
+        (key, body): (ProbeKey, Arc<str>),
         deadline: Duration,
+        before_classify: impl FnOnce() + Send + 'static,
         read: impl FnOnce(&Path, bool, bool, Option<&Formats>) -> Meta + Send + 'static,
     ) {
         if key.is_stuck() {
             self.unavailable();
             return;
         }
-        let Some(permit) = ProbePermit::take(key.clone()) else {
+        let Some(mut permit) = ProbePermit::take(key.clone()) else {
             self.unavailable();
             return;
         };
@@ -109,27 +168,54 @@ impl Job {
         let archive = self.archive.clone();
         let (text, media) = (self.text, self.media);
         let (send, receive) = mpsc::channel();
+        let expires = Instant::now() + deadline;
+        let resolved_key = Arc::new(OnceLock::new());
+        let resolved = Arc::clone(&resolved_key);
         // Only the mailbox waiter can reply, even if a timed-out syscall eventually returns.
         let started = std::thread::Builder::new().spawn(move || {
+            if matches!(permit.0, ProbeKey::Local(_)) {
+                before_classify();
+                let Some(target) = classify(&path, &body, expires) else {
+                    let _ = send.send(None);
+                    return;
+                };
+                if target != permit.0 {
+                    if target.is_stuck() {
+                        return;
+                    }
+                    let Some(target_permit) = ProbePermit::take(target) else {
+                        return;
+                    };
+                    permit = target_permit;
+                }
+            }
+            // The waiter seals the key on timeout, preventing a late transition to read.
+            if Instant::now() >= expires {
+                let _ = send.send(None);
+                return;
+            }
+            if resolved.set(permit.0.clone()).is_err() {
+                return;
+            }
             let meta = read(&path, text, media, archive.as_deref());
             drop(permit);
-            let _ = send.send(meta);
+            let _ = send.send(Some(meta));
         });
         if started.is_err() {
             self.unavailable();
             return;
         }
-        let result = receive.recv_timeout(deadline);
+        let result = receive.recv_timeout(expires.saturating_duration_since(Instant::now()));
         drop(receive);
         match result {
-            Ok(meta) => {
-                if let ProbeKey::Mount(mount) = &key {
+            Ok(Some(meta)) => {
+                if let Some(ProbeKey::Mount(mount)) = resolved_key.get() {
                     iomount::clear_stuck(mount);
                 }
                 self.reply(&meta);
             }
-            Err(mpsc::RecvTimeoutError::Timeout) => {
-                key.mark_stuck();
+            Ok(None) | Err(mpsc::RecvTimeoutError::Timeout) => {
+                resolved_key.get_or_init(|| key).mark_stuck();
                 self.unavailable();
             }
             Err(mpsc::RecvTimeoutError::Disconnected) => self.unavailable(),
@@ -152,7 +238,6 @@ fn unavailable_reply(tx: &mpsc::Sender<OpMsg>, row: usize, token: usize) {
 enum ProbeKey {
     Mount(PathBuf),
     Local(PathBuf),
-    LinkTarget(PathBuf),
 }
 
 type ProbeTable = Mutex<HashMap<ProbeKey, usize>>;
@@ -160,7 +245,6 @@ type StuckTable = Mutex<HashMap<PathBuf, Instant>>;
 static LOCAL_PROBES: LazyLock<ProbeTable> = LazyLock::new(|| Mutex::new(HashMap::new()));
 static REMOTE_PROBES: LazyLock<ProbeTable> = LazyLock::new(|| Mutex::new(HashMap::new()));
 static STUCK_LOCAL: LazyLock<StuckTable> = LazyLock::new(|| Mutex::new(HashMap::new()));
-static STUCK_LINK_TARGETS: LazyLock<StuckTable> = LazyLock::new(|| Mutex::new(HashMap::new()));
 
 fn lexical(path: &Path) -> PathBuf {
     let mut normalized = PathBuf::new();
@@ -180,36 +264,65 @@ fn lexical(path: &Path) -> PathBuf {
     normalized
 }
 
-fn lexical_parent(path: &Path) -> PathBuf {
-    let parent = lexical(path.parent().unwrap_or(path));
+fn local_directory(path: &Path) -> PathBuf {
+    let parent = path.parent().unwrap_or(path);
     if parent.as_os_str().is_empty() {
         PathBuf::from(".")
+    } else if matches!(
+        parent.to_str(),
+        Some("/" | "/mnt" | "/media" | "/run/media")
+    ) {
+        path.to_owned()
     } else {
-        parent
+        parent.to_owned()
     }
 }
 
+fn classify(path: &Path, body: &str, expires: Instant) -> Option<ProbeKey> {
+    let mut path = lexical(path);
+    for hops in 0..=MAX_LINK_HOPS {
+        let key = ProbeKey::lexical(&path, body);
+        if matches!(key, ProbeKey::Mount(_))
+            || hops == MAX_LINK_HOPS
+            || (hops > 0 && key.is_stuck())
+        {
+            return Some(key);
+        }
+        // Inspect parents first so read_link never traverses an unclassified link.
+        let ancestors: Vec<_> = path
+            .ancestors()
+            .filter(|p| p.file_name().is_some())
+            .collect();
+        let mut next = None;
+        for prefix in ancestors.into_iter().rev() {
+            if Instant::now() >= expires {
+                return None;
+            }
+            if let Ok(target) = std::fs::read_link(prefix) {
+                let suffix = path.strip_prefix(prefix).ok()?;
+                let parent = prefix.parent().unwrap_or(Path::new(""));
+                next = Some(lexical(&parent.join(target).join(suffix)));
+                break;
+            }
+        }
+        let Some(next) = next else { return Some(key) };
+        path = next;
+    }
+    None
+}
+
 impl ProbeKey {
-    fn for_path(path: &Path, body: &str) -> Self {
+    fn lexical(path: &Path, body: &str) -> Self {
         if iomount::is_remote(path, body) {
             return Self::Mount(iomount::mount_key(path, body));
         }
-        // Read the local link itself and classify its target without following it.
-        let Ok(target) = std::fs::read_link(path) else {
-            return Self::Local(lexical_parent(path));
-        };
-        let resolved = lexical(&path.parent().unwrap_or(Path::new(".")).join(target));
-        if iomount::is_remote(&resolved, body) {
-            Self::Mount(iomount::mount_key(&resolved, body))
-        } else {
-            Self::LinkTarget(lexical_parent(&resolved))
-        }
+        Self::Local(local_directory(&lexical(path)))
     }
 
     fn probes(&self) -> &'static ProbeTable {
         match self {
             Self::Mount(_) => &REMOTE_PROBES,
-            Self::Local(_) | Self::LinkTarget(_) => &LOCAL_PROBES,
+            Self::Local(_) => &LOCAL_PROBES,
         }
     }
 
@@ -217,7 +330,6 @@ impl ProbeKey {
         match self {
             Self::Mount(mount) => (mount, None),
             Self::Local(parent) => (parent, Some(&STUCK_LOCAL)),
-            Self::LinkTarget(parent) => (parent, Some(&STUCK_LINK_TARGETS)),
         }
     }
 
