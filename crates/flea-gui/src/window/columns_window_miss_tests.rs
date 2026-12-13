@@ -7,8 +7,8 @@ use crate::{
 };
 use flea::protocol::Reply;
 use gpui::{
-    point, px, Bounds, Modifiers, MouseButton, Pixels, Point, TestAppContext, VisualTestContext,
-    WindowHandle,
+    point, px, Bounds, ExternalDragPayload, Modifiers, MouseButton, Pixels, Point, TestAppContext,
+    VisualTestContext, WindowHandle,
 };
 use std::rc::Rc;
 
@@ -122,10 +122,19 @@ fn assert_no_navigation(cx: &mut TestAppContext, handle: WindowHandle<Shell>, be
     });
 }
 
-fn click(visual: &mut VisualTestContext, at: Point<Pixels>, button: MouseButton) {
+fn press(visual: &mut VisualTestContext, at: Point<Pixels>, button: MouseButton) {
     visual.simulate_mouse_move(at, None, Modifiers::none());
     visual.simulate_mouse_down(at, button, Modifiers::none());
+}
+
+fn click(visual: &mut VisualTestContext, at: Point<Pixels>, button: MouseButton) {
+    press(visual, at, button);
     visual.simulate_mouse_up(at, button, Modifiers::none());
+}
+
+fn drag_to(visual: &mut VisualTestContext, to: Point<Pixels>) {
+    visual.simulate_mouse_move(to, Some(MouseButton::Left), Modifiers::none());
+    visual.run_until_parked();
 }
 
 #[test]
@@ -207,18 +216,28 @@ fn a_missing_cursor_window_ignores_held_child_folder_clicks_in_both_open_modes()
 }
 
 #[test]
-fn a_missing_cursor_window_ignores_held_child_row_and_background_menus() {
-    for rows in [&[("old-folder", true)][..], &[][..]] {
-        let mut cx = host::context();
-        let (handle, _requests) = open(&mut cx, rows);
-        miss(&mut cx, handle);
-        let at = child_frame(&mut cx, handle).row;
-        let mut visual = VisualTestContext::from_window(handle.into(), &cx);
-        click(&mut visual, at, MouseButton::Right);
-        host::change(&mut visual, handle, |shell, _, _| {
-            assert!(shell.menu.captured.is_none());
-        });
-    }
+fn a_missing_cursor_window_ignores_held_child_background_menus() {
+    let mut cx = host::context();
+    let (handle, _requests) = open(&mut cx, &[]);
+    let at = child_frame(&mut cx, handle).row;
+    let mut visual = VisualTestContext::from_window(handle.into(), &cx);
+    click(&mut visual, at, MouseButton::Right);
+    host::change(&mut visual, handle, |shell, _, _| {
+        let captured = shell.menu.captured.as_ref().expect("Child background menu");
+        assert!(captured.background);
+        assert_eq!(captured.path, CHILD);
+    });
+    visual.simulate_keystrokes("escape");
+    host::change(&mut visual, handle, |shell, _, _| {
+        assert!(shell.menu.captured.is_none());
+    });
+
+    miss(&mut visual, handle);
+    assert_eq!(child_frame(&mut visual, handle).row, at);
+    click(&mut visual, at, MouseButton::Right);
+    host::change(&mut visual, handle, |shell, _, _| {
+        assert!(shell.menu.captured.is_none());
+    });
 }
 
 #[test]
@@ -227,22 +246,39 @@ fn a_missing_cursor_window_rejects_new_and_retained_child_drags_and_releases() {
         let mut cx = host::context();
         let (handle, _requests) = open(&mut cx, &[("old-folder", true)]);
         let at = child_frame(&mut cx, handle).row;
+        let to = point(at.x + px(24.), at.y);
         let before = list_requests(&mut cx, handle);
-        if !press_before_miss {
-            miss(&mut cx, handle);
-            host::frame(&mut cx, handle);
-        }
         let mut visual = VisualTestContext::from_window(handle.into(), &cx);
-        visual.simulate_mouse_move(at, None, Modifiers::none());
-        visual.simulate_mouse_down(at, MouseButton::Left, Modifiers::none());
+        press(&mut visual, at, MouseButton::Left);
+        drag_to(&mut visual, to);
+        host::change(&mut visual, handle, |shell, window, cx| {
+            let Some(ExternalDragPayload::Mime(payload)) = shell.file_drag_payload(window, cx)
+            else {
+                panic!("Child row should lift a MIME drag payload");
+            };
+            let expected = format!("file://{CHILD}/old-folder\r\n");
+            let uris = payload.data.get("text/uri-list").expect("Child drag URIs");
+            assert_eq!(&uris[..], expected.as_bytes());
+        });
+        visual.simulate_keystrokes("escape");
+        visual.simulate_mouse_up(to, MouseButton::Left, Modifiers::none());
+        visual.run_until_parked();
+        host::change(&mut visual, handle, |shell, window, cx| {
+            assert!(shell.file_drag_payload(window, cx).is_none());
+        });
+        assert_no_navigation(&mut visual, handle, before);
+
+        if !press_before_miss {
+            miss(&mut visual, handle);
+            host::frame(&mut visual, handle);
+        }
+        press(&mut visual, at, MouseButton::Left);
         if press_before_miss {
             miss(&mut visual, handle);
             host::frame(&mut visual, handle);
         }
         let up = if drag {
-            let to = point(at.x + px(24.), at.y);
-            visual.simulate_mouse_move(to, Some(MouseButton::Left), Modifiers::none());
-            visual.run_until_parked();
+            drag_to(&mut visual, to);
             host::change(&mut visual, handle, |shell, window, cx| {
                 assert!(shell.file_drag_payload(window, cx).is_none());
             });
@@ -251,6 +287,9 @@ fn a_missing_cursor_window_rejects_new_and_retained_child_drags_and_releases() {
             at
         };
         visual.simulate_mouse_up(up, MouseButton::Left, Modifiers::none());
+        host::change(&mut visual, handle, |shell, window, cx| {
+            assert!(shell.file_drag_payload(window, cx).is_none());
+        });
         assert_no_navigation(&mut visual, handle, before);
     }
 }
