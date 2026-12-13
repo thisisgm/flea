@@ -6,11 +6,17 @@ use std::os::unix::net::UnixStream;
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::mpsc::{self, Receiver};
 
+#[derive(Debug, PartialEq)]
+pub enum ReplyError {
+    Oversized(String),
+    Fatal(String),
+}
+
 pub struct Wire {
     child: Child,
     pub listing: Option<usize>,
     input: ChildStdin,
-    pub events: Receiver<Result<Json, String>>,
+    pub events: Receiver<Result<Json, ReplyError>>,
     // One byte per backend event, so the main loop wakes for it instead of waiting out its input timeout.
     wake: Option<UnixStream>,
 }
@@ -60,10 +66,9 @@ impl Wire {
                 true
             };
             read_replies(output, &mut send);
-            send(Err(super::words::Text::Key(
-                "tui.wire.the_file_list_stopped_restart_flea",
-            )
-            .to_string()));
+            send(Err(ReplyError::Fatal(
+                super::words::Text::Key("tui.wire.the_file_list_stopped_restart_flea").to_string(),
+            )));
         });
         Ok(Self {
             listing: None,
@@ -126,14 +131,15 @@ impl Wire {
     }
 }
 
-fn read_replies(mut output: impl Read, mut send: impl FnMut(Result<Json, String>) -> bool) {
+fn read_replies(mut output: impl Read, mut send: impl FnMut(Result<Json, ReplyError>) -> bool) {
     let mut lines = Lines::default();
     let mut chunk = [0; 16 * 1024];
     loop {
         let count = match output.read(&mut chunk) {
             Ok(count) => count,
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
             Err(error) => {
-                send(Err(error.to_string()));
+                send(Err(ReplyError::Fatal(error.to_string())));
                 break;
             }
         };
@@ -143,8 +149,11 @@ fn read_replies(mut output: impl Read, mut send: impl FnMut(Result<Json, String>
                 let result = match line {
                     Some(bytes) => std::str::from_utf8(bytes)
                         .map_err(|error| error.to_string())
-                        .and_then(jsondoc::parse),
-                    None => Err("backend reply exceeded line limit".to_owned()),
+                        .and_then(jsondoc::parse)
+                        .map_err(ReplyError::Fatal),
+                    None => Err(ReplyError::Oversized(
+                        "backend reply exceeded line limit".to_owned(),
+                    )),
                 };
                 connected = send(result);
             }

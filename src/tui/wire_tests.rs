@@ -4,28 +4,87 @@ use std::path::PathBuf;
 use std::time::Duration;
 // How long a test waits, in milliseconds, for the wake socket to poll ready; the poll returns as soon as it does.
 const WAKE_WAIT_MS: i32 = 5000;
-#[test]
-fn oversized_backend_reply_recovers_at_the_next_line() {
+
+fn oversized_then_reply(reply: &str) -> impl Read + '_ {
     use flea::backend_lines::MAX_LINE_BYTES;
-    let reply = r#"{"t":"listed","n":1}"#;
-    let input = io::repeat(b'x')
+    io::repeat(b'x')
         .take(MAX_LINE_BYTES as u64 + 1)
         .chain("\n".as_bytes())
         .chain(reply.as_bytes())
-        .chain("\n".as_bytes());
+        .chain("\n".as_bytes())
+}
+
+#[test]
+fn oversized_backend_reply_recovers_at_the_next_line() {
+    let reply = r#"{"t":"listed","n":1}"#;
     let mut events = Vec::new();
-    read_replies(input, |event| {
+    read_replies(oversized_then_reply(reply), |event| {
         events.push(event);
         true
     });
     assert_eq!(
         events,
         [
-            Err("backend reply exceeded line limit".to_owned()),
-            jsondoc::parse(reply)
+            Err(ReplyError::Oversized(
+                "backend reply exceeded line limit".to_owned()
+            )),
+            Ok(jsondoc::parse(reply).unwrap())
         ]
     );
 }
+
+#[test]
+fn event_loop_surfaces_oversized_reply_and_applies_the_next_reply() {
+    let (mut wire, reader) = echo_wire();
+    let (tx, events) = mpsc::channel();
+    wire.events = events;
+    let reply = r#"{"t":"rows","start":0,"rows":[{"n":"next.txt"}]}"#;
+    read_replies(oversized_then_reply(reply), |event| tx.send(event).is_ok());
+    let mut model = Model::new(PathBuf::from("/listing"), &Json::Null);
+    model.total = 1;
+    assert!(model.current_path().is_none());
+
+    crate::tui::drain_wire_events(&mut model, &mut wire).unwrap();
+
+    assert_eq!(model.error, "backend reply exceeded line limit");
+    assert_eq!(
+        model.current_path(),
+        Some(PathBuf::from("/listing/next.txt"))
+    );
+    finish(wire, reader);
+}
+
+#[test]
+fn interrupted_read_preserves_a_partial_reply() {
+    struct InterruptOnce(u8);
+
+    impl Read for InterruptOnce {
+        fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+            let step = self.0;
+            self.0 += 1;
+            match step {
+                0 => (&b"{\"t\":\"listed\","[..]).read(buffer),
+                1 => Err(io::ErrorKind::Interrupted.into()),
+                2 => (&b"\"n\":1}\n"[..]).read(buffer),
+                3 => Ok(0),
+                _ => panic!("read again after EOF"),
+            }
+        }
+    }
+
+    let mut input = InterruptOnce(0);
+    let mut events = Vec::new();
+    read_replies(&mut input, |event| {
+        events.push(event);
+        true
+    });
+    assert_eq!(input.0, 4);
+    assert_eq!(
+        events,
+        [Ok(jsondoc::parse(r#"{"t":"listed","n":1}"#).unwrap())]
+    );
+}
+
 #[test]
 fn a_wake_the_reader_closed_leaves_the_poll() {
     let (mut wire, reader) = echo_wire();
@@ -71,7 +130,7 @@ fn backend_stop_is_queued_before_the_wake_rings() {
     );
     let event = wire.events.try_recv();
     assert!(
-        matches!(&event, Ok(Err(error)) if error == "The file list stopped; restart Flea"),
+        matches!(&event, Ok(Err(ReplyError::Fatal(error))) if error == "The file list stopped; restart Flea"),
         "a ringing wake had no stop queued: {:?}",
         event.map(|value| value.map(|_| ()))
     );
