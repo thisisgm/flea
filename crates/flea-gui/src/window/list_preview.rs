@@ -45,7 +45,7 @@ pub(crate) struct Divider {
 #[derive(Clone, Copy)]
 pub(crate) struct Drag {
     start: f32,
-    width: f32,
+    pub(super) start_width: f32,
     pub live_width: Option<f32>,
 }
 
@@ -53,7 +53,7 @@ impl Drag {
     pub fn begin(start: f32, width: f32) -> Self {
         Self {
             start,
-            width,
+            start_width: width,
             live_width: None,
         }
     }
@@ -61,7 +61,7 @@ impl Drag {
     pub fn travel_to(&mut self, x: f32) {
         let travel = self.start - x;
         if self.live_width.is_some() || travel.abs() >= crate::dual::layout::CLICK_TRAVEL_PX {
-            self.live_width = Some(self.width + travel);
+            self.live_width = Some(self.start_width + travel);
         }
     }
 }

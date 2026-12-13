@@ -107,7 +107,9 @@ fn list_preview_zero_match_returns_focus_and_ignores_the_hidden_cursor(cx: &mut 
     let lines = sent();
     assert_eq!(field(ask(&lines, "meta"), "token"), shown(&shell, cx).2);
 
+    let parses = host::PRODUCER_PARSES.get();
     land_filter(&shell, cx, "zzz", "", request);
+    assert_eq!(host::PRODUCER_PARSES.get(), parses);
     assert!(cx.debug_bounds("list-preview-empty").is_some());
     assert!(cx.debug_bounds("list-preview-folder").is_none());
     assert_listing_focus(&shell, cx);
@@ -116,6 +118,8 @@ fn list_preview_zero_match_returns_focus_and_ignores_the_hidden_cursor(cx: &mut 
         host.pane.held.row(host.pane.cursor).is_some()
     }));
 
+    cx.simulate_keystrokes("ctrl-tab");
+    assert_listing_focus(&shell, cx);
     cx.simulate_keystrokes("ctrl-space");
     draw(cx);
     assert_eq!(cx.debug_bounds("list-preview-divider"), Some(divider));

@@ -21,7 +21,13 @@ impl SelectionPreview {
         }
     }
 
-    pub(super) fn hold_navigation(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn hold_navigation(
+        &mut self,
+        commits: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.navigation_commit.get_or_insert(commits);
         if self.refinement_mode != RefinementMode::Navigating {
             self.refinement_mode = RefinementMode::Navigating;
             self.hold_follow(None, window, cx);
@@ -100,6 +106,7 @@ impl SelectionPreview {
     }
     pub(crate) fn hide(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.clear_content(window, cx);
+        self.navigation_commit = None;
         self.stop_observing_frames();
         self.previewer.0 = None;
         if self.class.as_ref().is_some_and(|(_, class)| class == "?") {

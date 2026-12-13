@@ -159,11 +159,12 @@ impl SelectionPreview {
             .max(board)
     }
 
-    /// Facts.js tallHeight for a tall kind, else the 16 by 10 frame every other state shares.
+    /// Sizes a preview frame without reserving a transport strip.
     pub(crate) fn frame_size(&self, kind: Kind, facts: usize) -> (f32, f32) {
         self.frame_size_with_transport(kind, facts, false)
     }
 
+    /// List caps the 16:10 media frame at the height left after the name, facts and transport.
     pub(crate) fn frame_size_with_transport(
         &self,
         kind: Kind,
@@ -171,7 +172,7 @@ impl SelectionPreview {
         transport: bool,
     ) -> (f32, f32) {
         let metrics = crate::list::Metrics::for_typeface(&self.face);
-        let width = (self.width - 2. * metrics.pad).max(1.);
+        let width = (self.layout_width(kind) - 2. * metrics.pad).max(1.);
         let aspect = (width * 10. / 16.).round();
         if self.mode != super::startup::View::List && !kind.tall() {
             return (width, aspect);

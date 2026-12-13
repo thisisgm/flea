@@ -373,3 +373,9 @@ mod divider;
 
 #[path = "list_preview_lifecycle_tests.rs"]
 mod lifecycle;
+
+#[path = "list_preview_retirement_tests.rs"]
+mod retirement;
+
+#[path = "list_preview_raster_tests.rs"]
+mod raster;

@@ -84,10 +84,36 @@ fn list_preview_divider_respects_blocked_input_and_skips_an_already_default_rese
     assert_eq!(revision(&shell, cx), rev + 1);
     assert_eq!(saved_width(&shell, cx), 0.);
     let at = divider(cx);
+    cx.simulate_mouse_move(at, None, Modifiers::none());
+    draw(cx);
+    assert!(shell.read_with(cx, |shell, _| shell.list_preview.hovered));
     press(cx, &format!("{} {}", f32::from(at.x), f32::from(at.y)), 2);
     draw(cx);
+    assert!(shell.read_with(cx, |shell, _| shell.list_preview.hovered));
     assert_eq!(revision(&shell, cx), rev + 1);
     assert_eq!(saved_width(&shell, cx), 0.);
+}
+
+#[gpui::test]
+fn list_preview_divider_release_on_hit_zone_keeps_hover(cx: &mut TestAppContext) {
+    let (shell, cx) = open(cx, r#""view":"list","preview":{"list":true}"#);
+    land(&shell, cx, "/files", vec![folder("photos")], 1);
+    resize_content(&shell, cx);
+    let start = divider(cx);
+    let end = point(start.x - px(64.), start.y);
+    cx.simulate_mouse_down(start, MouseButton::Left, Modifiers::none());
+    move_divider(cx, end);
+    assert!(shell.read_with(cx, |shell, _| {
+        shell.list_preview.drag.unwrap().live_width.is_some()
+    }));
+    let rev = revision(&shell, cx);
+    release(cx, end);
+    assert_eq!(revision(&shell, cx), rev + 1);
+    assert!(cx
+        .debug_bounds("list-preview-divider")
+        .unwrap()
+        .contains(&end));
+    assert!(shell.read_with(cx, |shell, _| shell.list_preview.hovered));
 }
 
 #[gpui::test]

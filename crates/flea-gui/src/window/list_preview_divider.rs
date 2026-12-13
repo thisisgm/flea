@@ -126,7 +126,9 @@ impl Shell {
                             return;
                         };
                         if event.click_count >= 2 {
-                            shell.list_preview_cancel(cx);
+                            if shell.list_preview.drag.take().is_some() {
+                                cx.notify();
+                            }
                             if stored_width(&shell.launch.settings.data) != 0. {
                                 shell.set_list_preview_width(0, window, cx);
                             }

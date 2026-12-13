@@ -164,15 +164,26 @@ impl Shell {
                 let retains_rows = host.pane.swap.retains_rows();
                 let settling = host.input.cursor_settle.waiting(&host.pane);
                 let list = mode == View::List;
-                let list_drag = list
-                    && self
-                        .list_preview
-                        .drag
-                        .is_some_and(|drag| drag.live_width.is_some());
+                view.list_drag_width = self
+                    .list_preview
+                    .drag
+                    .filter(|drag| list && drag.live_width.is_some())
+                    .map(|drag| drag.start_width);
                 if list {
                     if !view.visible {
                         view.observe_frames(window, cx);
                         view.visible = true;
+                    }
+                    let commits = host.pane.swap.counters.commits;
+                    if view
+                        .navigation_commit
+                        .is_some_and(|before| before != commits)
+                    {
+                        return_list_focus(view, focus, keyboard, window, cx);
+                        view.clear_content(window, cx);
+                        view.navigation_commit = None;
+                    } else if !busy {
+                        view.navigation_commit = None;
                     }
                     let shown = host.filter.shown_total(host.pane.held.total);
                     if shown == 0 && (host.filter.shown.is_some() || !busy) {
@@ -180,7 +191,7 @@ impl Shell {
                         return;
                     }
                     if busy && !retains_rows {
-                        view.hold_navigation(window, cx);
+                        view.hold_navigation(commits, window, cx);
                         if host.pane.held.rows.is_empty() && view.drawn.is_some() {
                             return_list_focus(view, focus, keyboard, window, cx);
                             view.clear_content(window, cx);
@@ -208,11 +219,12 @@ impl Shell {
                     view.observe_frames(window, cx);
                     view.visible = true;
                 }
-                view.refinement_mode = if settling || list_drag || (list && busy) {
-                    RefinementMode::Deferred
-                } else {
-                    RefinementMode::Active
-                };
+                view.refinement_mode =
+                    if settling || view.list_drag_width.is_some() || (list && busy) {
+                        RefinementMode::Deferred
+                    } else {
+                        RefinementMode::Active
+                    };
                 if settling || (busy && retains_rows) {
                     view.hold_follow(subject.as_ref(), window, cx);
                     return;
@@ -295,7 +307,8 @@ impl Shell {
             let view = view.read(cx);
             view.visible && view.mode == View::List
         }) {
-            view.update(cx, |view, cx| view.hold_navigation(window, cx));
+            let commits = host.pane.swap.counters.commits;
+            view.update(cx, |view, cx| view.hold_navigation(commits, window, cx));
         }
     }
 

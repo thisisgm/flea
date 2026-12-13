@@ -24,6 +24,14 @@ pub(crate) fn number(meta: Option<&Json>, key: &str) -> i64 {
 }
 
 impl SelectionPreview {
+    pub(in crate::window) fn layout_width(&self, kind: Kind) -> f32 {
+        if matches!(kind, Kind::Pdf | Kind::Model) {
+            self.list_drag_width.unwrap_or(self.width)
+        } else {
+            self.width
+        }
+    }
+
     pub(super) fn shows_transport(&self, frame: &Frame) -> bool {
         !self.loading()
             && !self.manual_empty(frame)
@@ -111,6 +119,9 @@ impl Render for SelectionPreview {
             })
             .debug_selector(|| "column-preview".into())
             .child(outer);
+        if let Some(frame) = self.presented().filter(|_| self.list_drag_width.is_some()) {
+            root = root.w(px(self.layout_width(frame.kind)));
+        }
         // A pending document lays out unseen at its frame's size, so the view sends the asks its first screen needs.
         if let Some(frame) = self.pending.as_ref().filter(|f| !f.manual) {
             if let Mounted::Doc(doc) = &frame.mounted {
