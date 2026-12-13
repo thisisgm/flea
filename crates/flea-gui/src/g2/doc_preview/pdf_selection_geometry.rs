@@ -1,7 +1,7 @@
 use super::PdfSelection;
 use crate::g2::doc_preview::{poppler::Rectangle, selection::input::SELECTION};
 use gpui::{fill, point, px, Bounds, ContentMask, Hsla, Pixels, Window};
-use std::collections::VecDeque;
+use std::collections::{BTreeSet, VecDeque};
 
 pub(super) const PAGES: usize = 8;
 pub(super) const BYTES: usize = 2 * 1024 * 1024;
@@ -32,6 +32,7 @@ impl Geometry {
         points: (f64, f64),
         boxes: Vec<Rectangle>,
         visible: impl Fn(usize) -> bool,
+        mut defer_drawn: Option<&mut BTreeSet<usize>>,
     ) -> bool {
         if boxes.capacity() > BYTES / size_of::<Rectangle>() {
             return false;
@@ -40,10 +41,15 @@ impl Geometry {
         while self.0.len() >= PAGES
             || self.bytes() + boxes.capacity() * size_of::<Rectangle>() > BYTES
         {
-            let Some(stale) = self.0.iter().position(|(id, _)| !visible(*id)) else {
+            if let Some(stale) = self.0.iter().position(|(id, _)| !visible(*id)) {
+                self.0.remove(stale);
+            } else if let Some(deferred) = defer_drawn.as_mut() {
+                if let Some((id, _)) = self.0.pop_front() {
+                    deferred.insert(id);
+                }
+            } else {
                 return false;
-            };
-            self.0.remove(stale);
+            }
         }
         self.0.push_back((page, PageGeometry { points, boxes }));
         true
@@ -223,7 +229,7 @@ fn r2_pdf_geometry_evicts_by_pages_and_bytes_and_coalesces_line_runs() {
     };
     let mut pages = Geometry::default();
     for page in 0..=PAGES {
-        pages.insert(page, (10., 10.), vec![bounds; 1], |_| false);
+        pages.insert(page, (10., 10.), vec![bounds; 1], |_| false, None);
     }
     assert_eq!(pages.len(), PAGES);
     assert!(!pages.contains(0));
@@ -232,6 +238,7 @@ fn r2_pdf_geometry_evicts_by_pages_and_bytes_and_coalesces_line_runs() {
         (10., 10.),
         vec![bounds; BYTES / size_of::<Rectangle>()],
         |_| false,
+        None,
     );
     assert_eq!(pages.len(), 1);
     assert_eq!(pages.bytes(), BYTES);
@@ -257,10 +264,10 @@ fn r3_pdf_geometry_preserves_drawn_pages_under_byte_pressure() {
     let cap = BYTES / size_of::<Rectangle>();
     let mut pages = Geometry::default();
     for page in 0..PAGES {
-        pages.insert(page, (10., 10.), vec![bounds; cap / PAGES], |_| false);
+        pages.insert(page, (10., 10.), vec![bounds; cap / PAGES], |_| false, None);
     }
     let drawn = |page| page == 0 || page == PAGES;
-    pages.insert(PAGES, (10., 10.), vec![bounds; cap / 2], drawn);
+    pages.insert(PAGES, (10., 10.), vec![bounds; cap / 2], drawn, None);
     assert!(pages.contains(0) && pages.contains(PAGES));
     assert!(!pages.contains(1));
     assert!(pages.bytes() <= BYTES);

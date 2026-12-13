@@ -4,6 +4,7 @@ use crate::{
     state::Shell,
     window::selection_preview::Mounted,
 };
+use flea::ui_logic_status_feedback::{messages::MESSAGE_MS, status::Hint};
 use gpui::{ClipboardItem, Entity, Modifiers, RenderImage, TestAppContext, VisualTestContext};
 use std::{sync::Arc, time::Duration};
 
@@ -102,7 +103,8 @@ fn exercise_pdf_limit(cx: &mut TestAppContext, pages: usize, bytes: usize, notic
 
         block_copy(cx);
         cx.run_until_parked();
-        cx.executor().advance_clock(Duration::from_millis(4001));
+        cx.executor()
+            .advance_clock(Duration::from_millis(MESSAGE_MS + 1));
         pump(cx);
         assert!(footer(&shell, cx).is_empty());
 
@@ -114,6 +116,19 @@ fn exercise_pdf_limit(cx: &mut TestAppContext, pages: usize, bytes: usize, notic
                 .as_deref(),
             Some("PDF sentinel")
         );
+        shell.update(cx, |shell, cx| {
+            let line = shell.footer(cx).read(cx).message_line();
+            line.update(cx, |line, cx| {
+                line.update(cx, |messages, now| {
+                    messages.say("Covering footer error", true, "", Hint::None, now);
+                });
+            });
+        });
+        assert_eq!(footer(&shell, cx), "Covering footer error");
+        cx.simulate_keystrokes("escape");
+        pump(cx);
+        assert_eq!(footer(&shell, cx), "Covering footer error");
+        pdf.read_with(cx, |pdf, _| assert!(!pdf.test_copy_limited()));
         cx.simulate_keystrokes("escape");
         pump(cx);
         assert!(footer(&shell, cx).is_empty());

@@ -116,13 +116,24 @@ impl PdfView {
                 .chunks
                 .insert(page, Chunk::literal(text));
             let visible = self.sync_drawn_geometry();
+            let targeted = self
+                .text
+                .press
+                .as_ref()
+                .is_some_and(|press| press.page == page);
             if visible.contains(&Some(page))
-                && !self
-                    .text
-                    .pages
-                    .insert(page, points, boxes, |id| visible.contains(&Some(id)))
+                && !self.text.pages.insert(
+                    page,
+                    points,
+                    boxes,
+                    |id| visible.contains(&Some(id)),
+                    targeted.then_some(&mut self.text.deferred_geometry),
+                )
             {
                 self.text.deferred_geometry.insert(page);
+                if targeted {
+                    self.text.press = None;
+                }
             }
         }
         if !self.text.selection.dragging()
@@ -175,10 +186,12 @@ impl PdfView {
         visible
     }
 
-    fn request_geometry(&mut self, page: usize) {
-        if !self.text.deferred_geometry.contains(&page) {
-            self.request_text(page);
+    fn request_geometry(&mut self, page: usize) -> bool {
+        if self.text.deferred_geometry.contains(&page) {
+            return false;
         }
+        self.request_text(page);
+        self.text.requested.contains(&page)
     }
 
     fn visible_text_pages(&self) -> [Option<usize>; geometry::PAGES] {

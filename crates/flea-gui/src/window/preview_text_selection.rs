@@ -10,7 +10,6 @@ use std::{cell::RefCell, rc::Rc};
 struct OwnedNote {
     line: WeakEntity<MessageLine>,
     serial: u64,
-    text: String,
 }
 
 #[derive(Default)]
@@ -59,7 +58,7 @@ impl PreviewFooter {
                 let _ = shell.update(cx, |shell, cx| {
                     let text = message(&shell.locale.catalog);
                     let (line, serial) = shell.status_owned_note(&text, cx);
-                    owned.replace(Some(OwnedNote { line, serial, text }));
+                    owned.replace(Some(OwnedNote { line, serial }));
                 });
             });
         }
@@ -70,9 +69,7 @@ impl PreviewFooter {
         cx.defer(move |cx| {
             if let Some(note) = owned.take() {
                 let _ = note.line.update(cx, |line, cx| {
-                    if line.drawn().primary.as_ref() == note.text.as_str() {
-                        line.update(cx, |messages, now| messages.withdraw(note.serial, now));
-                    }
+                    line.update(cx, |messages, now| messages.withdraw(note.serial, now));
                 });
             }
         });

@@ -388,3 +388,7 @@ mod wheel_tests;
 
 #[path = "view_scroll.rs"]
 mod scroll;
+
+#[cfg(test)]
+#[path = "view_tests.rs"]
+mod tests;

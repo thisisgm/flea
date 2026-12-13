@@ -75,8 +75,9 @@ impl PdfView {
             return;
         }
         if !self.text.pages.contains(press.page) {
-            self.request_geometry(press.page);
-            self.text.press = Some(press);
+            if self.request_geometry(page) {
+                self.text.press = Some(press);
+            }
             return;
         }
         self.apply_text_press(&press.event, page, rect, window, cx);
@@ -138,8 +139,9 @@ impl PdfView {
         }
         if self.text.pages.contains(page) {
             self.apply_text_press(event, page, rect, window, cx);
-        } else {
-            self.request_geometry(page);
+        } else if self.surface.doc.is_some() {
+            self.text.deferred_geometry.remove(&page);
+            self.request_text(page);
             if !event.modifiers.shift || !self.text.selection.engaged() {
                 self.text.selection.all(Position::default(), window, cx);
             }
@@ -187,8 +189,7 @@ impl PdfView {
             return;
         }
         if let Some((page, rect)) = self.displayed_text_page(at) {
-            if !self.text.pages.contains(page) {
-                self.request_geometry(page);
+            if !self.text.pages.contains(page) && self.request_geometry(page) {
                 self.text.replay = Some((at, released));
                 return;
             }

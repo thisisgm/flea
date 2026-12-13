@@ -133,3 +133,108 @@ pub(super) fn dense_page_text(boxes: usize) -> PageText {
     }
     text
 }
+
+#[test]
+fn r4_pdf_recovers_dense_geometry_after_scrolling() {
+    const BOXES: usize = 40_000;
+    run(
+        |_, cx| mounted_pdf(2, cx),
+        |view, cx| {
+            cx.update(|window, cx| {
+                view.update(cx, |view, cx| {
+                    let surface = &mut view.surface;
+                    surface.scroll_to(surface.layout.tops[1] - 50.);
+                    for page in 0..2 {
+                        render_stack_page(surface, page);
+                    }
+                    assert_eq!(view.drawn_pages().count(), 2);
+                    view.select_all_text(window, cx);
+                    for page in 0..2 {
+                        assert!(view.text.requested.contains(&page));
+                        view.text_answered(page, Some(dense_page_text(BOXES)), cx);
+                    }
+                    assert!(view.text.pages.bytes() <= geometry::BYTES);
+                    assert!(view.text.pages.contains(0));
+                    assert!(!view.text.pages.contains(1));
+                    for _ in 0..3 {
+                        view.layout_text(view.text.frame, window, cx);
+                        assert!(view.text.requested.is_empty());
+                    }
+
+                    view.surface.scroll_to(view.surface.layout.tops[1]);
+                    assert_eq!(
+                        view.drawn_pages().map(|(id, _, _)| id).collect::<Vec<_>>(),
+                        [1]
+                    );
+                    view.layout_text(view.text.frame, window, cx);
+                    assert_eq!(view.text.requested.iter().copied().collect::<Vec<_>>(), [1]);
+                    view.text_answered(1, Some(dense_page_text(BOXES)), cx);
+                    assert_eq!(view.text.pages.bytes(), BOXES * size_of::<Rectangle>());
+                    cx.notify();
+                });
+                window.refresh();
+                window.draw(cx).clear(cx);
+            });
+            let rect = view.read_with(cx, |view, _| {
+                let (_, top, height) = view.drawn_pages().next().expect("recovered page");
+                Bounds::new(
+                    view.text.frame.origin + point(px(0.), px(top as f32)),
+                    size(px(view.surface.width as f32), px(height as f32)),
+                )
+            });
+            let at = |x: f32| rect.origin + point(rect.size.width * x, rect.size.height * 0.15);
+            drag_points(at(0.11), at(0.29), cx);
+            view.read_with(cx, |view, _| {
+                let band = view
+                    .text
+                    .highlight_bands(1, rect)
+                    .expect("selected page")
+                    .collect::<Vec<_>>();
+                assert_eq!(
+                    band,
+                    [rect_on_page(
+                        rect,
+                        (100., 100.),
+                        Rectangle {
+                            x1: 10.,
+                            x2: 30.,
+                            y1: 10.,
+                            y2: 20.,
+                        }
+                    )
+                    .expect("two-character highlight")]
+                );
+            });
+            cx.simulate_keystrokes("ctrl-c");
+            assert_eq!(clipboard(cx).as_deref(), Some("AB"));
+        },
+    );
+}
+
+#[test]
+fn r3_pdf_parked_press_is_dropped_when_text_exceeds_the_cap() {
+    run(
+        |_, cx| mounted_pdf(1, cx),
+        |view, cx| {
+            let at = view.read_with(cx, |view, _| view.test_page_center());
+            cx.simulate_click(at, gpui::Modifiers::none());
+            view.update(cx, |view, cx| {
+                assert!(view.text.press.is_some());
+                view.text_answered(0, Some(page_text("x".repeat(COPY_BYTES), 0)), cx);
+                assert!(view.text.press.is_none());
+                assert!(view.text.requested.is_empty());
+            });
+            cx.simulate_click(at, gpui::Modifiers::none());
+            view.read_with(cx, |view, _| assert!(view.text.requested.contains(&0)));
+        },
+    );
+}
+
+#[test]
+fn r2_idle_pdf_mouse_down_out_emits_no_notification() {
+    use crate::g2::doc_preview::selection::tests::mounted::{assert_idle_click_silent, run_inset};
+    run_inset(
+        |_, cx| mounted_pdf(1, cx),
+        |view, cx| assert_idle_click_silent(&view, cx),
+    );
+}
