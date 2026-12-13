@@ -15,9 +15,7 @@ pub enum Step {
     MouseBack,
     Up,
     Refresh(Option<String>),
-    /// The re-list an operation's result owes: it supersedes a re-read in flight and lands on the first row with nothing marked.
     Fresh,
-    /// The re-read that keeps the cursor's row and its marks by name, with no reload notice.
     Reread,
     Reload,
     Retry,
@@ -65,13 +63,23 @@ impl Shell {
         if leaves {
             self.search_leave(side, window, cx);
         }
+        if let Some(host) = self
+            .panes
+            .get(side)
+            .and_then(Option::as_ref)
+            .filter(|host| host.stopped)
+        {
+            let target = match step {
+                Step::Open(path) | Step::OpenPlace(path) => path,
+                Step::Retry | Step::Reload => super::state_reload::retry_target(host).to_owned(),
+                _ => return Ok(false),
+            };
+            return self.respawn_pane_backend(side, target, window, cx);
+        }
         let failure = self.locale.catalog.tr("navigation.save_failed");
         let Some(host) = self.panes.get_mut(side).and_then(Option::as_mut) else {
             return Ok(false);
         };
-        if host.stopped {
-            return Ok(false);
-        }
         host.prepare_grid_anchor();
         let (nav, pane, selected) = (&mut host.nav, &mut host.pane, &mut host.selected);
         let result = match step {
@@ -105,7 +113,6 @@ impl Shell {
         result
     }
 
-    // Producers that own the rows report here; a released gate pays the owed re-read and held sort.
     pub fn set_gate(
         &mut self,
         side: usize,
@@ -250,6 +257,7 @@ impl Shell {
                 continue;
             };
             if let Err(error) = sent {
+                host.stopped |= error.key == "window.backend_stopped";
                 if host.pane.fail("backend", "", "", 0, host.pane.now()) {
                     self.surfaces[side].refuse(crate::window::surfaces::Refusal {
                         operation: "backend".into(),
@@ -279,7 +287,6 @@ impl Shell {
         }
     }
 
-    /// PaneStates' PointHandler: a held press owns the rows, so a watched re-read waits for its release.
     pub(crate) fn hold_pointer(
         &mut self,
         side: usize,
@@ -299,7 +306,6 @@ impl Shell {
         }
     }
 
-    // A lost release cancels gesture state before allowing a watched listing to replace its rows.
     pub(crate) fn cancel_pointer(
         &mut self,
         side: usize,

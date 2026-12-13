@@ -127,11 +127,10 @@ impl OutputView {
         } else if key == "enter" {
             if self.model.focus == Some(Focus::Cancel) {
                 self.model.close();
-            } else if matches!(
-                self.model.focus,
-                Some(Focus::Check | Focus::Duplex | Focus::Grayscale)
-            ) {
-                self.activate(Control::Check(self.model.focus.unwrap()), window, cx);
+            } else if let Some(focus @ (Focus::Check | Focus::Duplex | Focus::Grayscale)) =
+                self.model.focus
+            {
+                self.activate(Control::Check(focus), window, cx);
             } else {
                 self.model.submit(&self.catalog);
             }
@@ -142,11 +141,10 @@ impl OutputView {
             )
         {
             let was_formats = self.model.focus == Some(Focus::Formats);
-            let focus = if was_formats {
-                Focus::Check
-            } else {
-                self.model.focus.unwrap()
+            let Some(focus) = self.model.focus else {
+                return;
             };
+            let focus = if was_formats { Focus::Check } else { focus };
             self.activate(Control::Check(focus), window, cx);
             if was_formats {
                 self.model.focus = Some(Focus::Formats);

@@ -31,7 +31,7 @@ impl Pane {
         if matches!(operation, "scan" | "window") && !path.is_empty() && path != self.place() {
             return false;
         }
-        if operation != "backend"
+        if !matches!(operation, "backend" | "parse-swap")
             && self
                 .swap
                 .pending
@@ -59,7 +59,6 @@ impl Pane {
             self.retire_anchor();
             return self.swap.can_land(now) && self.commit(now);
         }
-        // EY-468: one unreadable line is not the listing's answer, so a listing out still lands its pair as v0.3.12 does.
         if operation == "parse" {
             return false;
         }

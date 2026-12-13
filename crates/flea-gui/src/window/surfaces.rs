@@ -40,6 +40,16 @@ pub(crate) struct Surfaces {
 }
 
 impl Surfaces {
+    pub(super) fn invalidate_state(&mut self) {
+        self.shown = None;
+    }
+
+    pub(super) fn garbled_swap(&self) -> bool {
+        self.refusal
+            .as_ref()
+            .is_some_and(|refusal| refusal.operation == "parse-swap")
+    }
+
     pub(super) fn notice(&self) -> Option<&Entity<StateMessage>> {
         self.notice.as_ref()
     }
@@ -78,7 +88,7 @@ impl Surfaces {
         self.refusal = Some(refusal);
         self.scan_error = None;
         self.said = None;
-        self.shown = None;
+        self.invalidate_state();
     }
 
     /// PaneWire.qml onFailed: a sentence that replaces the refusal's own, in the state slot and as its state message.
@@ -90,7 +100,16 @@ impl Surfaces {
     /// The failed pane's state sentence, as its state slot draws it.
     pub(crate) fn refused(&self, catalog: &flea::i18n::I18n) -> Option<Facts> {
         let refusal = self.refusal.as_ref()?;
-        let mut facts = Facts::failed(&refusal.operation, &refusal.message, refusal.mode, catalog);
+        let mut facts = Facts::failed(
+            if self.garbled_swap() {
+                "parse"
+            } else {
+                &refusal.operation
+            },
+            &refusal.message,
+            refusal.mode,
+            catalog,
+        );
         if let Some(said) = self.said {
             facts.sentence = catalog.tr(said).into();
         }
@@ -281,7 +300,10 @@ impl Shell {
                 hero.update(cx, |hero, cx| hero.hide(cx));
             }
         }
-        if let Some(facts) = facts {
+        if let Some(mut facts) = facts {
+            if kind == Kind::Error && (host.stopped || surfaces.garbled_swap()) {
+                facts.reload = Some(catalog.tr("keys.action.reload").into());
+            }
             let notice = surfaces
                 .notice
                 .get_or_insert_with(|| cx.new(|_| StateMessage::new()))

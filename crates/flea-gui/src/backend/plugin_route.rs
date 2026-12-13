@@ -41,21 +41,33 @@ impl Backend {
     }
 
     pub(crate) fn plugin_active(&self) -> bool {
-        self.plugin_route
-            .get()
-            .is_some_and(|route| route.state.lock().unwrap().active)
+        self.plugin_route.get().is_some_and(|route| {
+            route
+                .state
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .active
+        })
     }
 
     pub(crate) fn plugin_epoch(&self) -> u64 {
-        self.plugin_route
-            .get()
-            .map_or(0, |route| route.state.lock().unwrap().epoch)
+        self.plugin_route.get().map_or(0, |route| {
+            route
+                .state
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .epoch
+        })
     }
 }
 
 impl Route {
     pub(crate) fn current(&self, epoch: u64) -> bool {
-        self.state.lock().unwrap().epoch == epoch
+        self.state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .epoch
+            == epoch
     }
 
     /// The place has answered `line`, the oldest it took, so an eject no longer waits for a transfer it named.
@@ -124,7 +136,10 @@ impl Route {
                     .iter()
                     .any(|p| p.as_str().is_some_and(|s| s.starts_with("plugin://")))
             });
-        let mut state = self.state.lock().unwrap();
+        let mut state = self
+            .state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         // A list or listpaths moves the route only once its line is placed, so a refused list keeps the pane's last route.
         let next = match command {
             "list" => State {

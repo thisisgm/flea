@@ -28,7 +28,8 @@ pub struct Notice {
 
 pub(crate) struct Pane<'a> {
     pub host: &'a mut PaneHost,
-    pub view: &'a mut View,
+    pub view: View,
+    pub next_view: &'a mut Option<View>,
     pub settings: &'a Settings,
     pub home: &'a str,
     pub catalog: &'a I18n,
@@ -102,25 +103,23 @@ impl Live for Pane<'_> {
         self.host.pane.first_count()
     }
     fn view(&self) -> &'static str {
-        view_name(*self.view)
+        view_name(self.next_view.unwrap_or(self.view))
     }
     fn adopt_view(&mut self, path: &str, view: &'static str) {
-        if *self.view == View::Dual {
+        if self.view == View::Dual {
             return;
         }
         let folders = self.host.nav.folders.borrow();
         let own = folders.owns_view(path);
         let view = folders.view_for(path, view);
         drop(folders);
-        *self.view = match view {
+        *self.next_view = Some(match view {
             "grid" => View::Grid,
             "columns" => View::Columns,
             _ => View::List,
-        };
+        });
         // A folder that keeps its own view leaves the standing view alone; any other view becomes it.
-        if !own {
-            *self.adopted_view = Some(view);
-        }
+        *self.adopted_view = (!own).then_some(view);
     }
     fn hidden(&self) -> bool {
         self.host.nav.folders.borrow().hidden
@@ -319,18 +318,21 @@ impl Shell {
 
     /// Pane.qml adoptView: a tab that brings back a view the folder does not own makes it the standing view.
     pub(crate) fn adopt_tab_view(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(name) = self.strip.adopted_view.take() else {
-            return;
-        };
-        if self.view == View::Dual
-            || pages::word(&self.launch.settings.data, &["view"], "list") == name
-        {
+        let next = self.strip.next_view.take();
+        let saved = self.strip.adopted_view.take();
+        if self.view == View::Dual {
             return;
         }
-        self.change_settings(
-            Json::Obj(vec![("view".into(), Json::Str(name.into()))]),
-            window,
-            cx,
-        );
+        if let Some(name) =
+            saved.filter(|name| pages::word(&self.launch.settings.data, &["view"], "list") != *name)
+        {
+            self.change_settings(
+                Json::Obj(vec![("view".into(), Json::Str(name.into()))]),
+                window,
+                cx,
+            );
+        } else if let Some(next) = next.filter(|next| *next != self.view || *next == View::Grid) {
+            self.set_view(next, window, cx);
+        }
     }
 }

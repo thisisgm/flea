@@ -261,3 +261,44 @@ fn parse_line_routes_other_replies_to_their_owners() {
         );
     }
 }
+
+#[test]
+fn atomicity_backend_drop_recovers_poisoned_closing_lock() {
+    let (backend, _) = Backend::test_channel();
+    let closing = backend.closing.clone();
+    assert!(std::panic::catch_unwind(|| {
+        let _guard = closing.lock().unwrap();
+        panic!("poison the backend closing lock");
+    })
+    .is_err());
+    drop(backend);
+    assert!(matches!(
+        *closing.lock().unwrap_err().into_inner(),
+        Closing::Quit(_)
+    ));
+}
+
+#[test]
+fn atomicity_bounded_reply_channel_delivers_a_flood_without_dropping_events() {
+    let mut command = Command::new("/bin/bash");
+    command.args([
+        "-c",
+        r#"IFS= read -r first
+for ((i=0; i<4100; i++)); do
+    printf '%s\n' '{"t":"changed","path":"/files"}'
+done
+while IFS= read -r line; do :; done
+"#,
+    ]);
+    let backend = Backend::start_with(command, r#"{"c":"noop"}"#.into()).unwrap();
+    let _completion = backend.test_completion().unwrap();
+    assert_eq!(backend.replies.capacity(), Some(4096));
+    for _ in 0..4100 {
+        assert!(matches!(
+            backend.replies.recv_blocking().unwrap(),
+            Event::Changed { .. }
+        ));
+    }
+    backend.close_stdin();
+    backend.drained().recv_blocking().unwrap();
+}

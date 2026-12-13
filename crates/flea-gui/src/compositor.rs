@@ -21,6 +21,7 @@ const RECONNECT_CAP: Duration = Duration::from_secs(1);
 const SOCKET_TIMEOUT: Duration = Duration::from_millis(250);
 // Hyprland option replies are small JSON objects.
 const MAX_SOCKET_REPLY: usize = 16 * 1024;
+const MAX_EVENT_LINE_BYTES: usize = 64 * 1024;
 
 #[derive(Default)]
 pub(crate) struct Corner(pub f32);
@@ -229,7 +230,10 @@ impl Service {
                     // Subscribe before reading so a reload racing the query is not lost.
                     let stream = with_timeout(&path, timeout).ok();
                     {
-                        let mut state = control.0.lock().unwrap();
+                        let mut state = control
+                            .0
+                            .lock()
+                            .unwrap_or_else(std::sync::PoisonError::into_inner);
                         if state.stopped {
                             return;
                         }
@@ -246,14 +250,17 @@ impl Service {
                     if let Some(stream) = stream {
                         backoff = RECONNECT_FIRST;
                         let mut reader = BufReader::new(stream);
-                        let mut line = Vec::new();
+                        let mut line = Vec::with_capacity(MAX_EVENT_LINE_BYTES);
                         loop {
-                            line.clear();
-                            match reader.read_until(b'\n', &mut line) {
+                            match read_event(&mut reader, &mut line) {
                                 Ok(0) | Err(_) => break,
                                 Ok(_) if reload(&line) => {
                                     // A reload still buffered after Drop is never acted on.
-                                    if control.0.lock().unwrap().stopped
+                                    if control
+                                        .0
+                                        .lock()
+                                        .unwrap_or_else(std::sync::PoisonError::into_inner)
+                                        .stopped
                                         || read_at(Some(&query), &command, timeout)
                                             .is_some_and(|reading| !publish(reading))
                                     {
@@ -263,7 +270,10 @@ impl Service {
                                 Ok(_) => {}
                             }
                         }
-                        let mut state = control.0.lock().unwrap();
+                        let mut state = control
+                            .0
+                            .lock()
+                            .unwrap_or_else(std::sync::PoisonError::into_inner);
                         state.socket = None;
                         if state.stopped {
                             return;
@@ -276,10 +286,15 @@ impl Service {
                     // Retry the subscription, never poll the rounding option; Drop wakes this wait.
                     let (state, _) = control
                         .1
-                        .wait_timeout_while(control.0.lock().unwrap(), backoff, |state| {
-                            !state.stopped
-                        })
-                        .unwrap();
+                        .wait_timeout_while(
+                            control
+                                .0
+                                .lock()
+                                .unwrap_or_else(std::sync::PoisonError::into_inner),
+                            backoff,
+                            |state| !state.stopped,
+                        )
+                        .unwrap_or_else(std::sync::PoisonError::into_inner);
                     if state.stopped {
                         return;
                     }
@@ -290,9 +305,25 @@ impl Service {
     }
 }
 
+fn read_event(reader: &mut impl BufRead, line: &mut Vec<u8>) -> io::Result<usize> {
+    line.clear();
+    let count = reader
+        .take(MAX_EVENT_LINE_BYTES as u64)
+        .read_until(b'\n', line)?;
+    if count == MAX_EVENT_LINE_BYTES && !line.ends_with(b"\n") {
+        line.clear();
+        reader.skip_until(b'\n')?;
+    }
+    Ok(count)
+}
+
 impl Drop for Service {
     fn drop(&mut self) {
-        let mut state = self.0 .0.lock().unwrap();
+        let mut state = self
+            .0
+             .0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         state.stopped = true;
         if let Some(socket) = state.socket.take() {
             let _ = socket.shutdown(Shutdown::Both);

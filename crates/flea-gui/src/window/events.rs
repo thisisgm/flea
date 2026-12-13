@@ -30,14 +30,13 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(event) = self.backend_line(side, event, cx) else {
+        let Some(event) = self.backend_line(side, event, window, cx) else {
             return;
         };
         let Some(event) = self.plugin_place_event(side, event) else {
             return;
         };
         let event = self.filesystem_flags(side, event);
-        // PaneWire.qml onFailed: a dead backend with a rename out names the rename, in the state slot and the bar.
         let rename_out = matches!(event, BackendEvent::Failed(_))
             && self
                 .rename
@@ -202,6 +201,7 @@ impl Shell {
             BackendEvent::Drained => {
                 host.stopped = true;
                 host.backend = None;
+                self.surfaces[side].invalidate_state();
                 self.chrome.jumps[side] = 0;
                 self.retire_status_owner(side, window, cx);
                 self.lifecycle.drained(side);
@@ -218,46 +218,7 @@ impl Shell {
                 message,
                 mode,
             } => {
-                let current =
-                    path.is_empty() || path == host.pane.path() || path == host.pane.place();
-                // A denied row of the shown listing is this folder, so the footer says the pane's own sentence too.
-                let listed = crate::navigation::history::parent_of(&path) == host.path;
-                let this_folder = path == host.path
-                    || (operation == "scan"
-                        && listed
-                        && flea::ui_logic_status_feedback::errors::denied(&operation, &message));
-                let named = if this_folder {
-                    String::new()
-                } else {
-                    crate::path::crumbs::failed_name(&path, &self.chrome.aliases)
-                };
-                let ended = host
-                    .pane
-                    .fail(&operation, &path, &message, mode, host.pane.now());
-                if ended {
-                    self.surfaces[side].refuse(crate::window::surfaces::Refusal {
-                        operation: operation.clone(),
-                        message: message.clone(),
-                        mode,
-                    });
-                    host.changed(&self.locale);
-                }
-                if ended || (operation == "fsinfo" && current) {
-                    self.surfaces[side].filesystem.settle_without_facts();
-                }
-                host.nav.after_failure(&mut host.pane, &operation);
-                self.run_navigation(side, window, cx);
-                if !ended {
-                    if !matches!(operation.as_str(), "scan" | "list" | "window") || current {
-                        self.status_refused(&operation, &message, &named, cx);
-                    }
-                    return;
-                }
-                if operation == "scan" {
-                    self.report_scan_error(side, &message, &named, cx);
-                } else {
-                    self.status_refused(&operation, &message, &named, cx);
-                }
+                self.backend_refused(side, operation, path, message, mode, window, cx);
             }
             BackendEvent::ReloadChanged(changed) => {
                 host.nav.reload_changed = Some(changed);

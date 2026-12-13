@@ -155,10 +155,11 @@ impl Shell {
         host.nav.gate.search = active;
         let kind = host.search.owner.session.kind;
         // A contents result is a List block (HIG search-contents); a names search keeps Grid's tiles.
+        let mut next = None;
         if active && was != (true, kind) {
             match kind {
-                Kind::Contents if self.view == View::Grid => self.view = View::List,
-                Kind::Names if host.search.origin == Some(View::Grid) => self.view = View::Grid,
+                Kind::Contents if self.view == View::Grid => next = Some(View::List),
+                Kind::Names if host.search.origin == Some(View::Grid) => next = Some(View::Grid),
                 _ => {}
             }
         }
@@ -166,10 +167,13 @@ impl Shell {
             if let Some(view) = host.search.origin.take() {
                 host.pane.scroll_y = host.search.scroll;
                 host.pane.scroll_by(0.);
-                if self.view == View::List {
-                    self.view = view;
+                if self.view == View::List || view == View::Grid {
+                    next = Some(view);
                 }
             }
+        }
+        if let Some(next) = next {
+            self.set_view(next, window, cx);
         }
         if send_failed {
             self.search_landed(side, true, window, cx);
@@ -222,9 +226,7 @@ impl Shell {
             if host.pane.busy() {
                 return true;
             }
-            // Each fresh open starts here; Home and wider scopes belong to the current search.
             host.search.owner.session.scope = Scope::Folder;
-            // Every view keeps itself: Columns per HIG cols4-hero-search, Grid's tiles per v0.3.12 GridArea.
             host.search.origin = Some(self.view);
             host.search.scroll = host.pane.scroll_y;
         }

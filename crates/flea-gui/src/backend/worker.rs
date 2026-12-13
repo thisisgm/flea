@@ -116,6 +116,10 @@ fn retry(error: &io::Error) -> bool {
     )
 }
 
+#[path = "worker_lines.rs"]
+mod lines;
+use lines::Lines;
+
 pub(super) struct Worker<'a> {
     requests: Receiver<Control>,
     wake: UnixStream,
@@ -124,7 +128,7 @@ pub(super) struct Worker<'a> {
     folders: Arc<Mutex<super::Writable>>,
     transfers: Arc<Mutex<super::transfers::Transfers>>,
     output: &'a async_channel::Sender<Event>,
-    bytes: Vec<u8>,
+    lines: Lines,
     eof: bool,
 }
 
@@ -147,7 +151,7 @@ impl<'a> Worker<'a> {
             folders,
             transfers,
             output,
-            bytes: Vec::new(),
+            lines: Lines::default(),
             eof: false,
         }
     }
@@ -164,7 +168,8 @@ impl<'a> Worker<'a> {
         let initial = Pending::from_line(first_line);
         let result = self.pump(input, stdout, initial);
         // pump owns both pipes, so stdin closes before a forced kill and no reader outlives reap; after a stdin close the child is only reaped, never killed.
-        let released = *self.closing.lock().unwrap() == Closing::Stdin;
+        let released =
+            *self.closing.lock().unwrap_or_else(PoisonError::into_inner) == Closing::Stdin;
         if result.is_err() && !released {
             let _ = child.kill();
         }
@@ -194,7 +199,7 @@ impl<'a> Worker<'a> {
                 }
             }
             // Read close state after consuming its wakeup so poll cannot miss a concurrent quit.
-            let closing = *self.closing.lock().unwrap();
+            let closing = *self.closing.lock().unwrap_or_else(PoisonError::into_inner);
             let deadline = match closing {
                 Closing::Quit(deadline) => Some(deadline),
                 Closing::Open | Closing::Stdin => None,
@@ -247,11 +252,10 @@ impl<'a> Worker<'a> {
                     .write(input)
                     .map_err(|error| failure("window.backend_write", error))?;
             }
-            if pending.as_ref().is_some_and(|p| p.offset == p.bytes.len()) {
-                let sent = pending.take().unwrap();
-                if sent.quit {
-                    input = None;
-                }
+            if pending.as_ref().is_some_and(|p| p.offset == p.bytes.len())
+                && pending.take().is_some_and(|sent| sent.quit)
+            {
+                input = None;
             }
             if !progress {
                 self.wait(input.as_ref(), &stdout, pending.is_some(), deadline)?;
@@ -267,21 +271,16 @@ impl<'a> Worker<'a> {
             Err(error) => return Err(failure("window.backend_read", error)),
         };
         self.eof = count == 0;
-        let previous = self.bytes.len();
-        self.bytes.extend_from_slice(&chunk[..count]);
-        let mut start = 0;
-        for end in previous..self.bytes.len() {
-            if self.bytes[end] == b'\n' {
-                let line = &self.bytes[start..end];
-                self.line(line.strip_suffix(b"\r").unwrap_or(line));
-                start = end + 1;
+        let mut lines = std::mem::take(&mut self.lines);
+        lines.push(&chunk[..count], self.eof, |line| match line {
+            Some(line) => self.line(line),
+            None => {
+                let _ = self
+                    .output
+                    .send_blocking(transport::garbled("backend reply exceeds 16 MiB"));
             }
-        }
-        if self.eof && start < self.bytes.len() {
-            self.line(&self.bytes[start..]);
-            start = self.bytes.len();
-        }
-        self.bytes.drain(..start);
+        });
+        self.lines = lines;
         Ok(count != 0)
     }
 
@@ -289,7 +288,7 @@ impl<'a> Worker<'a> {
         let line = match std::str::from_utf8(bytes) {
             Ok(line) => line,
             Err(error) => {
-                let _ = self.output.try_send(transport::garbled(error));
+                let _ = self.output.send_blocking(transport::garbled(error));
                 return;
             }
         };
@@ -311,9 +310,9 @@ impl<'a> Worker<'a> {
                 .record(folder, writable);
         }
         if let Some(changed) = parsed.reload_changed {
-            let _ = self.output.try_send(Event::ReloadChanged(changed));
+            let _ = self.output.send_blocking(Event::ReloadChanged(changed));
         }
-        let _ = self.output.try_send(parsed.event);
+        let _ = self.output.send_blocking(parsed.event);
     }
 
     fn wait(

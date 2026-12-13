@@ -10,13 +10,14 @@ impl Shell {
         &mut self,
         side: usize,
         event: BackendEvent,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<BackendEvent> {
-        // One unreadable line is logged and refused as v0.3.12's "parse" failure: the footer says it, a listing out still lands.
         match event {
             BackendEvent::Garbled(error) => {
                 let diagnostic = self.locale.catalog.tr_args(error.key, &[&error.detail]);
                 let _ = writeln!(std::io::stderr().lock(), "flea-gui: {diagnostic}");
+                self.arm_garbled_wait(side, window, cx);
                 if self.trash.as_ref().is_some_and(|host| {
                     host.backend_side == side && host.pane.read(cx).view().opened
                 }) {
@@ -36,7 +37,7 @@ impl Shell {
         }
     }
 
-    pub(super) fn backend_failed(
+    pub(in crate::window) fn backend_failed(
         &mut self,
         side: usize,
         error: Failure,
@@ -61,6 +62,8 @@ impl Shell {
                 self.surfaces[side].refuse(refusal);
             }
         }
+        host.garbled_wait = None;
+        host.nav.after_failure(&mut host.pane, "backend");
         host.input.queued = None;
         host.changed(&self.locale);
         host.record_error(error, &self.locale);
@@ -71,6 +74,68 @@ impl Shell {
         self.retire_status_owner(side, window, cx);
         if !rename_out {
             self.status_refused("backend", "", "", cx);
+        }
+    }
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn backend_refused(
+        &mut self,
+        side: usize,
+        operation: String,
+        path: String,
+        message: String,
+        mode: u32,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(host) = self.panes[side].as_mut() else {
+            return;
+        };
+        let current = path.is_empty() || path == host.pane.path() || path == host.pane.place();
+        let listed = crate::navigation::history::parent_of(&path) == host.path;
+        let this_folder = path == host.path
+            || (operation == "scan"
+                && listed
+                && flea::ui_logic_status_feedback::errors::denied(&operation, &message));
+        let named = if this_folder {
+            String::new()
+        } else {
+            crate::path::crumbs::failed_name(&path, &self.chrome.aliases)
+        };
+        let ended = host
+            .pane
+            .fail(&operation, &path, &message, mode, host.pane.now());
+        if ended {
+            self.surfaces[side].refuse(crate::window::surfaces::Refusal {
+                operation: operation.clone(),
+                message: message.clone(),
+                mode,
+            });
+            host.changed(&self.locale);
+        }
+        if ended || (operation == "fsinfo" && current) {
+            self.surfaces[side].filesystem.settle_without_facts();
+        }
+        host.nav.after_failure(&mut host.pane, &operation);
+        self.run_navigation(side, window, cx);
+        if !ended {
+            if !matches!(operation.as_str(), "scan" | "list" | "window") || current {
+                self.status_refused(&operation, &message, &named, cx);
+            }
+            return;
+        }
+        if operation == "scan" {
+            self.report_scan_error(side, &message, &named, cx);
+        } else {
+            self.status_refused(
+                if operation == "parse-swap" {
+                    "parse"
+                } else {
+                    &operation
+                },
+                &message,
+                &named,
+                cx,
+            );
         }
     }
 }
