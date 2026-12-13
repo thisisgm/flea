@@ -73,3 +73,12 @@ fn json_runs_with_programs_only_in_a_nix_profile() {
     assert!(output.status.success(), "{output:?}");
     assert_eq!(output.stdout, b"3\n{\n  \"a\": 1\n}\n");
 }
+
+#[test]
+fn both_bat_routes_keep_literal_tabs_for_selection() {
+    let argv = text_argv("/usr/bin/bat", "Makefile", "", "1:2");
+    assert!(argv.iter().any(|arg| arg == "--tabs=0"));
+    let json = json_argv_with("/usr/bin/bat", "1:2", |name| Some(format!("/bin/{name}")))
+        .expect("all formatter programs");
+    assert!(json[2].contains("--tabs=0"));
+}

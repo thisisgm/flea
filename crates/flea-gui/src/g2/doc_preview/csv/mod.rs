@@ -1,6 +1,7 @@
 //! The CSV table as a GPUI view: the column's fitted table and Quick Look's grid, fed raw lines by the code engine and
 //! parsed off the UI thread; each frame lays out only the cells it shows, and a frame of cache hits allocates nothing.
 mod cells;
+mod selection;
 
 pub use cells::{CellCache, Shaped};
 use flea::i18n::I18n;
@@ -63,6 +64,7 @@ impl TableFace {
 
 /// One drawn cell: its text box from the frame's left, its alignment, its text and its shaped run.
 pub struct DrawCell {
+    start: usize,
     pub x: f32,
     pub w: f32,
     pub right: bool,
@@ -84,6 +86,8 @@ pub struct DrawRow {
 }
 
 pub struct CsvView {
+    selection: super::selection::Selection,
+    selection_read: Option<Task<()>>,
     pub feed: Feed,
     slot: &'static str,
     path: String,
@@ -112,6 +116,8 @@ impl CsvView {
     pub fn new(look: bool, face: TableFace, palette: TablePalette) -> Self {
         let geometry = face.geometry(look);
         CsvView {
+            selection: Default::default(),
+            selection_read: None,
             feed: Feed::new(None, geometry),
             slot: if look { "look" } else { "column" },
             path: String::new(),
@@ -138,6 +144,8 @@ impl CsvView {
     }
 
     fn fresh(&mut self, path: &str) {
+        self.selection.clear();
+        self.selection_read = None;
         self.feed.reset(csv::delimiter(path));
         self.path = path.to_string();
         self.scroll = (0., 0.);
@@ -253,6 +261,7 @@ impl CsvView {
             self.ask();
         }
         self.prepare(body, window);
+        self.selection_layout(bounds);
     }
 
     fn ask(&mut self) {

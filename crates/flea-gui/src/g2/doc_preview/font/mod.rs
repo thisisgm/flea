@@ -3,6 +3,7 @@
 use super::code::shape::{self, Elide};
 use super::code::{KindBar, Mark};
 use super::html::decode;
+use super::selection::selectable_text::SelectableText;
 use flea::i18n::I18n;
 use flea::ui_logic_doc_preview::font::{self, Page, Reply};
 use flea::ui_logic_doc_preview::refusal::Refusal;
@@ -48,6 +49,7 @@ pub struct Samples {
 }
 
 pub struct FontView {
+    selection: SelectableText,
     pub page: Page,
     host: Option<Box<dyn FontHost>>,
     pub theme: Theme,
@@ -68,6 +70,7 @@ pub struct FontView {
 impl FontView {
     pub fn new(theme: Theme, metrics: Metrics, mark: Mark) -> Self {
         FontView {
+            selection: SelectableText::default(),
             page: Page::default(),
             host: None,
             theme,
@@ -91,6 +94,7 @@ impl FontView {
 
     pub fn set_catalog(&mut self, catalog: Arc<I18n>, cx: &mut Context<Self>) {
         self.catalog = Some(catalog);
+        self.selection = SelectableText::default();
         self.facts = None;
         cx.notify();
     }
@@ -98,6 +102,7 @@ impl FontView {
     pub fn set_subject(&mut self, path: &str, size: u64, cx: &mut Context<Self>) {
         self.page.path = path.to_string();
         self.page.size = size;
+        self.selection = SelectableText::default();
         self.facts = None;
         cx.notify();
     }
@@ -130,6 +135,7 @@ impl FontView {
         if !self.page.answered(reply) {
             return;
         }
+        self.selection = SelectableText::default();
         self.facts = None;
         let Some(look) = self.page.look.clone() else {
             if let Some(old) = self.shown.take() {
@@ -282,6 +288,15 @@ impl FontView {
                 .rects(pane, scale, height)
                 .map(|placed| (key, Rc::new(placed)));
         }
+        if let (Some((_, placed)), Some((text, run))) = (&self.placed, &self.facts) {
+            let line = run.line();
+            let origin = point(
+                bounds.left() + px((font::SIDE * self.theme.size_ratio).round() as f32),
+                bounds.top() + px(placed.1),
+            );
+            let band = Bounds::new(origin, size(line.width, line.ascent + line.descent));
+            self.selection.layout(text, run, band, bounds);
+        }
         (
             std::mem::take(&mut self.released),
             self.facts.as_ref().map(|(_, run)| Rc::clone(run)),
@@ -300,7 +315,19 @@ impl FontView {
         self.facts.as_ref().map(|(text, _)| text.as_str())
     }
 
-    fn paint(&self, bounds: Bounds<Pixels>, facts: Option<&GlyphRun>, window: &mut Window) {
+    pub(crate) fn select_all_text(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.selection.select_all_in(window, cx);
+        self.selection.arm(window, cx, Self::select_all_text);
+        cx.notify();
+    }
+
+    fn paint(
+        &self,
+        bounds: Bounds<Pixels>,
+        facts: Option<&GlyphRun>,
+        window: &mut Window,
+        cx: &gpui::App,
+    ) {
         self.painted.set(self.painted.get() + 1);
         let (Some(shown), Some((_, placed))) =
             (self.shown.as_ref().filter(|_| self.drawn()), &self.placed)
@@ -315,7 +342,8 @@ impl FontView {
         if let Some(run) = facts {
             let x = bounds.origin.x + px((font::SIDE * self.theme.size_ratio).round() as f32);
             let y = bounds.origin.y + px(*facts_top) + run.line().ascent;
-            let _ = window.paint_glyph_run(point(x, y), run, self.theme.muted);
+            self.selection
+                .draw(run, point(x, y), self.theme.muted, window, cx);
         }
     }
 }
@@ -323,17 +351,26 @@ impl FontView {
 impl Render for FontView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let (laid, painted) = (cx.entity(), cx.entity());
-        canvas(
-            move |bounds, window, cx| laid.update(cx, |view, _| view.layout(bounds, window)),
-            move |bounds, (released, facts), window, cx| {
-                for image in released {
-                    let _ = window.drop_image(image);
-                }
-                window.with_content_mask(Some(ContentMask { bounds }), |window| {
-                    painted.read(cx).paint(bounds, facts.as_deref(), window)
-                });
-            },
-        )
-        .size_full()
+        SelectableText::gestures(cx, |view| &mut view.selection, Self::select_all_text)
+            .size_full()
+            .child(
+                canvas(
+                    move |bounds, window, cx| {
+                        laid.update(cx, |view, _| view.layout(bounds, window))
+                    },
+                    move |bounds, (released, facts), window, cx| {
+                        for image in released {
+                            let _ = window.drop_image(image);
+                        }
+                        window.with_content_mask(Some(ContentMask { bounds }), |window| {
+                            painted.read(cx).paint(bounds, facts.as_deref(), window, cx)
+                        });
+                    },
+                )
+                .size_full(),
+            )
     }
 }
+
+#[cfg(test)]
+mod selection_tests;

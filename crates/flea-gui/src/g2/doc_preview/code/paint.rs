@@ -335,9 +335,12 @@ impl Render for CodeView {
             .on_mouse_move(
                 cx.listener(|view, event, window, cx| view.text_motion(event, window, cx)),
             )
-            .on_mouse_down_out(cx.listener(|view, _: &gpui::MouseDownEvent, _, cx| {
-                view.selection.clear();
-                cx.notify();
+            .cursor(gpui::CursorStyle::IBeam)
+            .on_mouse_down_out(cx.listener(|view, event: &gpui::MouseDownEvent, _, cx| {
+                if event.button == gpui::MouseButton::Left && view.selection.engaged() {
+                    view.selection.clear_range();
+                    cx.notify();
+                }
             }))
             .on_hover(cx.listener(|view, hovered: &bool, _, cx| {
                 if !hovered && view.scroll.lane.take().is_some() {
@@ -353,7 +356,7 @@ impl Render for CodeView {
             .on_mouse_up(
                 gpui::MouseButton::Left,
                 cx.listener(|view, _, _, cx| {
-                    view.selection.release(cx);
+                    view.text_release(cx);
                     if view.scroll.release() {
                         cx.notify();
                     }
@@ -362,7 +365,7 @@ impl Render for CodeView {
             .on_mouse_up_out(
                 gpui::MouseButton::Left,
                 cx.listener(|view, _, _, cx| {
-                    view.selection.release(cx);
+                    view.text_release(cx);
                     if view.scroll.release() {
                         cx.notify();
                     }

@@ -1,4 +1,7 @@
 //! One retained selection preview per pane; completed frames survive replacement work.
+#[path = "selection_preview_selectable.rs"]
+mod selectable;
+
 use crate::{
     columns::preview_host::{PreviewProducer, ThirdSwap},
     g2::{

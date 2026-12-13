@@ -319,7 +319,6 @@ impl WindowText {
             self.omitted +=
                 skip.span.end.offset - skip.span.start.offset - (self.text.len() - before);
             self.gaps.push((self.text.len(), self.omitted));
-            self.last_run = None;
             at = skip.span.end;
         }
         self.copy_range(runs, at, row.end.offset);
@@ -328,7 +327,11 @@ impl WindowText {
 
     fn copy_range(&mut self, runs: &Runs, at: Position, end: usize) {
         for chunk in Chunks::new(runs, at, end) {
-            if self.last_run != Some(chunk.start.run) {
+            let after_gap = self
+                .gaps
+                .last()
+                .is_some_and(|&(at, _)| at == self.text.len());
+            if after_gap || self.last_run != Some(chunk.start.run) {
                 self.last_run = Some(chunk.start.run);
                 self.pieces.push((chunk.ink, self.text.len()));
             }

@@ -1,6 +1,6 @@
 //! The code viewport's existing glyph runs also provide selection hit testing.
 use super::{paint::Frame, CodeView};
-use crate::g2::doc_preview::selection::{Chunk, Lines, Span};
+use crate::g2::doc_preview::selection::{Chunk, Lines, Position, Span};
 use gpui::{point, px, size, Bounds, Context, MouseDownEvent, MouseMoveEvent, Pixels, Window};
 use std::sync::Arc;
 
@@ -34,12 +34,13 @@ impl CodeView {
                     clip: rect.intersect(&self.selection.clip),
                     line: Arc::clone(piece.run.line()),
                     reach: rect.right(),
+                    end_byte: None,
                 });
             }
         }
     }
 
-    /// The caller's bytes or the original read give whole lines; without them only the held rows can be copied.
+    /// The viewport contributes displayed rows while selection owns a separate fetch for any missing rows.
     pub(super) fn selection_chunks(&mut self) {
         if self.selection_original.is_none() {
             if let Some(text) = &self.lines.text {
@@ -53,14 +54,23 @@ impl CodeView {
         self.selection.lines = None;
         let (from, to) = self.lines.needed(self.view());
         for n in from..=to {
-            if let Some(runs) = self.lines.row(n) {
-                let mut raw: String = runs.iter().map(|(_, text)| text.as_str()).collect();
-                if n < self.lines.shown() {
-                    raw.push('\n');
-                }
-                self.selection.chunks.insert(n - 1, Chunk::new(raw));
-            }
+            self.hold_selection_row(n - 1);
         }
+    }
+
+    pub(super) fn hold_selection_row(&mut self, id: usize) -> bool {
+        if self.selection.chunks.contains_key(&id) {
+            return true;
+        }
+        let Some(runs) = self.lines.row(id + 1) else {
+            return false;
+        };
+        let mut raw: String = runs.iter().map(|(_, text)| text.as_str()).collect();
+        if id + 1 < self.lines.shown() || self.formatted_selection() {
+            raw.push('\n');
+        }
+        self.selection.chunks.insert(id, Chunk::new(raw));
+        true
     }
 
     pub(super) fn text_press(
@@ -79,9 +89,37 @@ impl CodeView {
         self.start_selection_read(cx);
         self.selection_chunks();
         self.selection.press(event, event.position, window, cx);
+        self.selection.arm(window, cx, Self::select_all_text);
         self.selection.set_pending(self.selection_read.is_some());
         cx.stop_propagation();
         cx.notify();
+    }
+
+    pub(crate) fn select_all_text(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let shown = self.lines.shown();
+        if shown == 0 || self.refusal().is_some() {
+            return;
+        }
+        self.start_selection_read(cx);
+        self.selection_chunks();
+        self.selection.all(
+            Position {
+                chunk: shown - 1,
+                byte: usize::MAX,
+            },
+            window,
+            cx,
+        );
+        self.selection.arm(window, cx, Self::select_all_text);
+        self.settle_selection(cx);
+        cx.notify();
+    }
+
+    pub(super) fn text_release(&mut self, cx: &mut Context<Self>) {
+        if self.selection.dragging() {
+            self.settle_selection(cx);
+            self.selection.release(cx);
+        }
     }
 
     pub(super) fn text_motion(

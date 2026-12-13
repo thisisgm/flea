@@ -1,0 +1,234 @@
+use super::{Active, Chunk, Position, SelectAll, Selection, Span};
+use gpui::{
+    div, fill, point, px, size, App, Bounds, ContentMask, Context, CursorStyle, Div, GlyphRun,
+    Hsla, InteractiveElement, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, Pixels,
+    Point, Styled, Window,
+};
+use std::{ops::Range, rc::Rc, sync::Arc};
+
+pub(crate) fn is_select_all(event: &KeyDownEvent) -> bool {
+    let mods = event.keystroke.modifiers;
+    event.keystroke.key.eq_ignore_ascii_case("a")
+        && mods.control
+        && !mods.alt
+        && !mods.platform
+        && !mods.shift
+}
+
+impl Selection {
+    pub(crate) fn arm<V: 'static>(
+        &self,
+        window: &Window,
+        cx: &mut Context<V>,
+        select: fn(&mut V, &mut Window, &mut Context<V>),
+    ) {
+        let view = cx.weak_entity();
+        self.set_action(
+            window,
+            cx,
+            Rc::new(move |window, cx| {
+                let _ = view.update(cx, |view, cx| select(view, window, cx));
+            }),
+        );
+    }
+
+    pub(super) fn set_action(&self, window: &Window, cx: &mut App, select: SelectAll) {
+        self.publish(window, cx);
+        if let Some(active) = cx
+            .global_mut::<Active>()
+            .0
+            .get_mut(&window.window_handle().window_id())
+        {
+            active.select_all = Some(select);
+        }
+    }
+
+    pub(crate) fn all(&self, end: Position, window: &Window, cx: &mut App) {
+        let mut state = self.state.borrow_mut();
+        state.anchor = Some(Position::default());
+        state.head = end;
+        state.dragging = false;
+        state.word = None;
+        state.copy_requested = false;
+        state.copied = None;
+        drop(state);
+        self.publish(window, cx);
+    }
+
+    pub(crate) fn extend_all(&self, end: Position) {
+        let mut state = self.state.borrow_mut();
+        state.head = end;
+        state.copied = None;
+        state.pending = true;
+    }
+
+    pub(crate) fn all_chunks(&self, window: &Window, cx: &mut App) {
+        if let Some((&chunk, _)) = self.chunks.last_key_value() {
+            self.all(
+                Position {
+                    chunk,
+                    byte: usize::MAX,
+                },
+                window,
+                cx,
+            );
+            self.complete_copy(cx);
+        }
+    }
+
+    pub(crate) fn chunk_text(&mut self, id: usize, text: String) {
+        self.chunks.insert(id, Chunk::new(text));
+    }
+
+    pub(crate) fn span(
+        &mut self,
+        id: usize,
+        start: usize,
+        run: &GlyphRun,
+        bounds: Bounds<Pixels>,
+        clip: Bounds<Pixels>,
+    ) {
+        self.spans.push(Span {
+            chunk: id,
+            start,
+            len: run.line().len,
+            bounds,
+            line: Arc::clone(run.line()),
+            clip: bounds.intersect(&clip),
+            reach: bounds.right(),
+            end_byte: None,
+        });
+    }
+}
+
+pub(crate) fn selectable<V: 'static>(
+    cx: &mut Context<V>,
+    selection: impl Fn(&mut V) -> &mut Selection + Copy + 'static,
+    select_all: fn(&mut V, &mut Window, &mut Context<V>),
+) -> Div {
+    let release = cx.listener(move |view, _, _, cx| selection(view).release(cx));
+    div()
+        .cursor(CursorStyle::IBeam)
+        .on_mouse_down(
+            MouseButton::Left,
+            cx.listener(move |view, event: &MouseDownEvent, window, cx| {
+                let state = selection(view);
+                state.press(event, event.position, window, cx);
+                state.arm(window, cx, select_all);
+                cx.stop_propagation();
+                cx.notify();
+            }),
+        )
+        .on_mouse_move(
+            cx.listener(move |view, event: &MouseMoveEvent, window, cx| {
+                let state = selection(view);
+                if state.dragging() && event.pressed_button == Some(MouseButton::Left) {
+                    state.motion(event.position, window, cx);
+                    cx.notify();
+                }
+            }),
+        )
+        .on_mouse_up(MouseButton::Left, release)
+        .on_mouse_up_out(
+            MouseButton::Left,
+            cx.listener(move |view, _, _, cx| selection(view).release(cx)),
+        )
+        .on_mouse_down_out(cx.listener(move |view, event: &MouseDownEvent, _, cx| {
+            let state = selection(view);
+            if event.button == MouseButton::Left && state.engaged() {
+                state.clear_range();
+                cx.notify();
+            }
+        }))
+}
+
+impl Selection {
+    pub(crate) fn engaged(&self) -> bool {
+        self.state.borrow().anchor.is_some()
+    }
+
+    pub(crate) fn clear_range(&self) {
+        *self.state.borrow_mut() = Default::default();
+    }
+
+    pub(crate) fn draw(
+        &self,
+        index: usize,
+        run: &GlyphRun,
+        origin: Point<Pixels>,
+        color: Hsla,
+        window: &mut Window,
+        cx: &App,
+    ) {
+        let _ = window.paint_glyph_run(origin, run, color);
+        if let Some(span) = self.spans.get(index) {
+            self.draw_span(span, run, origin, color, window, cx);
+        }
+    }
+
+    pub(crate) fn draw_span(
+        &self,
+        span: &Span,
+        run: &GlyphRun,
+        origin: Point<Pixels>,
+        color: Hsla,
+        window: &mut Window,
+        cx: &App,
+    ) {
+        if let Some(part) = self.part(span.chunk, span.start, span.len) {
+            let accent = cx
+                .try_global::<crate::palette::Theme>()
+                .copied()
+                .unwrap_or_default()
+                .accent;
+            window.paint_layer(span.clip, |window| {
+                paint(
+                    run,
+                    origin,
+                    span.bounds,
+                    part,
+                    None,
+                    (accent, color),
+                    window,
+                );
+            });
+        }
+    }
+}
+
+const SELECTION: f32 = 0.24;
+
+/// Paint the field selection recipe over the original run, keeping its shaping and clip.
+pub fn paint(
+    run: &gpui::GlyphRun,
+    origin: Point<Pixels>,
+    band: Bounds<Pixels>,
+    selected: Range<usize>,
+    reach: Option<Pixels>,
+    (accent, foreground): (Hsla, Hsla),
+    window: &mut Window,
+) {
+    let line = run.line();
+    let from = origin.x + line.x_for_index(selected.start);
+    let to = (origin.x + line.x_for_index(selected.end)).max(reach.unwrap_or(px(0.)));
+    let bounds = Bounds::new(point(from, band.top()), size(to - from, band.size.height));
+    window.with_content_mask(Some(ContentMask { bounds }), |window| {
+        window.paint_quad(fill(bounds, accent.opacity(SELECTION)));
+        let _ = window.paint_glyph_run(origin, run, foreground);
+    });
+}
+
+pub(crate) fn select_office_text(
+    view: &gpui::Entity<crate::g2::doc_preview::office::OfficeView>,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let office = view.read(cx);
+    if office.office.wants_sheets() {
+        let table = office.table.clone();
+        table.update(cx, |view, cx| view.select_all_text(window, cx));
+    } else {
+        let pdf = office.pdf.clone();
+        pdf.update(cx, |view, cx| view.select_all_text(window, cx));
+    }
+}

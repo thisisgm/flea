@@ -15,7 +15,9 @@ impl Shell {
             && !self.menu_opened()
             && self.rename.edit.is_none()
             && !self.path_holds_keyboard(window, cx);
-        if eligible && selection::key(event, window, cx) {
+        if eligible
+            && (selection::key(event, window, cx) || self.focused_preview_key(event, window, cx))
+        {
             return;
         }
         if !eligible {
@@ -26,6 +28,57 @@ impl Shell {
         if look != self.quick_look_open(cx) {
             selection::clear_window(window, cx);
         }
+    }
+
+    fn focused_preview_key(
+        &mut self,
+        event: &KeyDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let select_all = selection::input::is_select_all(event);
+        if self.quick_look_open(cx) {
+            if select_all {
+                if let Some(host) = &self.quick_look {
+                    let doc = host
+                        .view
+                        .read(cx)
+                        .subject()
+                        .and_then(|subject| subject.body.doc())
+                        .cloned();
+                    if let Some(doc) = doc {
+                        doc.select_all_text(window, cx);
+                        cx.stop_propagation();
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+        let Some(preview) = self
+            .selection_preview(self.focus_side)
+            .filter(|preview| preview.read(cx).focus.is_focused(window))
+        else {
+            return false;
+        };
+        let redraw = preview.update(cx, |preview, cx| {
+            if select_all {
+                preview.select_all_text(window, cx);
+                true
+            } else if event.keystroke.key == "r" && !event.keystroke.modifiers.modified() {
+                let changed = preview.toggle_document_source(cx);
+                if changed {
+                    selection::clear_window(window, cx);
+                }
+                changed
+            } else {
+                false
+            }
+        });
+        if redraw {
+            cx.stop_propagation();
+        }
+        redraw
     }
 
     /// GPUI moves focus on an outside press without changing the key table; route the next key to the listing.

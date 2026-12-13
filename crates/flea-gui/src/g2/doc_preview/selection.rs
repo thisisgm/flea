@@ -1,8 +1,11 @@
 //! Mouse selection over the existing shaped preview runs, without moving keyboard focus.
 use gpui::{
-    fill, point, px, size, App, Bounds, ClipboardItem, ContentMask, Global, Hsla, KeyDownEvent,
-    LineLayout, MouseDownEvent, Pixels, Point, Window, WindowId,
+    App, Bounds, ClipboardItem, Global, KeyDownEvent, LineLayout, MouseDownEvent, Pixels, Point,
+    Window, WindowId,
 };
+pub(crate) mod input;
+pub(crate) mod selectable_text;
+
 use std::{
     cell::RefCell,
     collections::{BTreeMap, HashMap},
@@ -16,10 +19,8 @@ mod hit;
 
 #[path = "selection_text.rs"]
 mod text;
+pub use input::paint;
 pub use text::{Chunk, Lines};
-
-/// The field selection recipe's accent wash, as the rename and path fields draw it.
-const SELECTION: f32 = 0.24;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Position {
@@ -39,7 +40,14 @@ struct State {
 }
 
 #[derive(Default)]
-struct Active(HashMap<WindowId, Weak<RefCell<State>>>);
+struct Active(HashMap<WindowId, ActiveSelection>);
+
+type SelectAll = Rc<dyn Fn(&mut Window, &mut App)>;
+
+struct ActiveSelection {
+    state: Weak<RefCell<State>>,
+    select_all: Option<SelectAll>,
+}
 impl Global for Active {}
 
 /// One drawn piece. Only the visible glyph layouts are retained for hit testing.
@@ -52,6 +60,7 @@ pub struct Span {
     pub clip: Bounds<Pixels>,
     /// Where the next piece of the same line starts, so a range running on washes the gap between them.
     pub reach: Pixels,
+    pub end_byte: Option<usize>,
 }
 
 #[derive(Default)]
@@ -114,16 +123,20 @@ impl Selection {
             self.clear();
             return;
         };
-        let previous = cx
-            .try_global::<Active>()
-            .and_then(|a| a.0.get(&window.window_handle().window_id()))
-            .and_then(Weak::upgrade);
-        if let Some(previous) = previous.filter(|s| !Rc::ptr_eq(s, &self.state)) {
-            *previous.borrow_mut() = State::default();
-        }
+        let word = (event.click_count == 2).then(|| self.word_under(at, hit));
+        self.press_at(event, hit, word, window, cx);
+    }
+
+    pub(super) fn press_at(
+        &self,
+        event: &MouseDownEvent,
+        hit: Position,
+        word: Option<Range<Position>>,
+        window: &Window,
+        cx: &mut App,
+    ) {
         let mut s = self.state.borrow_mut();
-        if event.click_count == 2 {
-            let word = self.word_under(at, hit);
+        if let Some(word) = word {
             s.anchor = Some(word.start);
             s.head = word.end;
             s.word = Some(word);
@@ -146,32 +159,36 @@ impl Selection {
             return;
         }
         if let Some(hit) = self.hit(at) {
-            let word = self.state.borrow().word.clone();
-            let head = if let Some(word) = &word {
-                if hit < word.start {
-                    self.word(hit).start
-                } else {
-                    self.word(hit).end
-                }
-            } else {
-                hit
-            };
-            let mut state = self.state.borrow_mut();
-            if let Some(word) = word {
-                state.anchor = Some(if hit < word.start {
-                    word.end
-                } else {
-                    word.start
-                });
-            }
-            if state.head != head {
-                state.copy_requested = false;
-                state.copied = None;
-            }
-            state.head = head;
-            drop(state);
-            self.publish(window, cx);
+            self.motion_at(hit, window, cx);
         }
+    }
+
+    pub(super) fn motion_at(&self, hit: Position, window: &Window, cx: &mut App) {
+        let word = self.state.borrow().word.clone();
+        let head = if let Some(word) = &word {
+            if hit < word.start {
+                self.word(hit).start
+            } else {
+                self.word(hit).end
+            }
+        } else {
+            hit
+        };
+        let mut state = self.state.borrow_mut();
+        if let Some(word) = word {
+            state.anchor = Some(if hit < word.start {
+                word.end
+            } else {
+                word.start
+            });
+        }
+        if state.head != head {
+            state.copy_requested = false;
+            state.copied = None;
+        }
+        state.head = head;
+        drop(state);
+        self.publish(window, cx);
     }
 
     /// Ends a drag and takes the range's text once, for a Copy now or one asked during the drag.
@@ -235,10 +252,24 @@ impl Selection {
         if cx.try_global::<Active>().is_none() {
             cx.set_global(Active::default());
         }
-        cx.global_mut::<Active>().0.insert(
-            window.window_handle().window_id(),
-            Rc::downgrade(&self.state),
-        );
+        let slot = cx
+            .global_mut::<Active>()
+            .0
+            .entry(window.window_handle().window_id());
+        let active = slot.or_insert_with(|| ActiveSelection {
+            state: Weak::new(),
+            select_all: None,
+        });
+        if active.state.ptr_eq(&Rc::downgrade(&self.state)) {
+            return;
+        }
+        if let Some(previous) = active.state.upgrade() {
+            *previous.borrow_mut() = State::default();
+        }
+        *active = ActiveSelection {
+            state: Rc::downgrade(&self.state),
+            select_all: None,
+        };
     }
 
     /// Where a piece's wash ends when the range runs on past it: the start of the line's next piece.
@@ -274,14 +305,14 @@ impl Selection {
     }
 }
 
-/// A window losing the front drops a waiting Copy, so text that lands later never overwrites another app's copy.
+/// A window losing the front clears its range and drops any waiting Copy.
 pub fn blur(window: &Window, cx: &mut App) {
     if let Some(state) = cx
         .try_global::<Active>()
         .and_then(|a| a.0.get(&window.window_handle().window_id()))
-        .and_then(Weak::upgrade)
+        .and_then(|active| active.state.upgrade())
     {
-        state.borrow_mut().copy_requested = false;
+        *state.borrow_mut() = State::default();
     }
 }
 
@@ -289,22 +320,31 @@ pub fn clear_window(window: &mut Window, cx: &mut App) {
     if let Some(state) = cx
         .try_global::<Active>()
         .and_then(|a| a.0.get(&window.window_handle().window_id()))
-        .and_then(Weak::upgrade)
+        .and_then(|active| active.state.upgrade())
     {
         *state.borrow_mut() = State::default();
         window.refresh();
     }
 }
 
-/// Returns true only for a preview range's Copy or Escape; other keys keep their current owner.
+/// Handles text-selection keys while a preview owns the selection.
 pub fn key(event: &KeyDownEvent, window: &mut Window, cx: &mut App) -> bool {
-    let Some(state) = cx
+    let Some(active) = cx
         .try_global::<Active>()
         .and_then(|a| a.0.get(&window.window_handle().window_id()))
-        .and_then(Weak::upgrade)
     else {
         return false;
     };
+    let Some(state) = active.state.upgrade() else {
+        return false;
+    };
+    if input::is_select_all(event) && state.borrow().anchor.is_some() {
+        if let Some(select_all) = active.select_all.clone() {
+            select_all(window, cx);
+            cx.stop_propagation();
+            return true;
+        }
+    }
     let mut state = state.borrow_mut();
     let mods = event.keystroke.modifiers;
     if event.keystroke.key == "escape" && !mods.modified() && state.anchor.is_some() {
@@ -337,26 +377,6 @@ pub fn key(event: &KeyDownEvent, window: &mut Window, cx: &mut App) -> bool {
     false
 }
 
-/// Paint the field selection recipe over the original run, keeping its shaping and clip.
-pub fn paint(
-    run: &gpui::GlyphRun,
-    origin: Point<Pixels>,
-    band: Bounds<Pixels>,
-    selected: Range<usize>,
-    reach: Option<Pixels>,
-    (accent, foreground): (Hsla, Hsla),
-    window: &mut Window,
-) {
-    let line = run.line();
-    let from = origin.x + line.x_for_index(selected.start);
-    let to = (origin.x + line.x_for_index(selected.end)).max(reach.unwrap_or(px(0.)));
-    let bounds = Bounds::new(point(from, band.top()), size(to - from, band.size.height));
-    window.with_content_mask(Some(ContentMask { bounds }), |window| {
-        window.paint_quad(fill(bounds, accent.opacity(SELECTION)));
-        let _ = window.paint_glyph_run(origin, run, foreground);
-    });
-}
-
 #[cfg(test)]
 #[path = "selection_tests.rs"]
-mod tests;
+pub(super) mod tests;

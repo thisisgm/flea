@@ -336,8 +336,8 @@ impl SelectionPreview {
 
 /// The compact facts line, in the name's ink as the board and v0.3.12 draw it.
 pub(super) fn compact_facts_line(
-    kind: String,
-    tail: String,
+    kind: impl gpui::IntoElement,
+    tail: impl gpui::IntoElement,
     row: f32,
     line: f32,
     roles: &crate::list::Palette,
@@ -368,12 +368,6 @@ fn vf4_r1_compact_facts_line_draws_in_the_name_ink() {
     let theme = crate::palette::Theme::default();
     let roles = crate::list::Palette::inherited(&gpui::TextStyle::default(), theme);
     assert_ne!(roles.foreground, roles.metadata);
-    let mut line = compact_facts_line(
-        "Markdown document".into(),
-        " · 193 B".into(),
-        17.,
-        17.,
-        &roles,
-    );
+    let mut line = compact_facts_line("Markdown document", " \u{b7} 193 B", 17., 17., &roles);
     assert_eq!(line.style().text.color, Some(roles.foreground));
 }

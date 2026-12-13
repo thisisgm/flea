@@ -263,3 +263,25 @@ fn columns_same_token_reply_invalidates_only_changed_preparation() {
         assert_eq!((pieces[1].start, pieces[1].len, pieces[1].ink), (4, 4, 2));
     });
 }
+
+#[test]
+fn tabbed_backend_rows_match_original_selection_bytes() {
+    with_columns_view(240., 89., |code, _, cx, _| {
+        code.lines.engine = true;
+        code.set_subject("/fixture/Makefile", 16, false, None, cx);
+        code.lines.sent(1);
+        code.reply(
+            Reply {
+                token: 1,
+                state: Answer::Styled,
+                first: 1,
+                total: 2,
+                lines: vec![vec![(0, "all:".into())], vec![(1, "\t@echo ok".into())]],
+            },
+            cx,
+        );
+        code.selection_chunks();
+        assert!(code.same_selection_source("all:\r\n\t@echo ok\n"));
+        assert!(!code.same_selection_source("all:\n        @echo ok\n"));
+    });
+}

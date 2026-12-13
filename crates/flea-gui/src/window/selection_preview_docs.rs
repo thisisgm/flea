@@ -289,7 +289,7 @@ impl Doc {
             (_, "code") if slot.split(':').next() != Some(SLOT) => false,
             (Doc::Code(view), "code") => {
                 let reply = code_reply(doc);
-                let mine = view.read(cx).lines.token == reply.token;
+                let mine = view.read(cx).owns_reply(reply.token);
                 view.update(cx, |view, cx| view.reply(reply, cx));
                 mine
             }

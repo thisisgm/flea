@@ -1,9 +1,10 @@
 //! Read original bytes only when touched, off the UI thread and within the preview's storage gate.
 use super::CodeView;
+use flea::ui_logic_doc_preview::code_view::{Ask, Reply, Source, LINE_CAP};
 use gpui::{AppContext, Context};
 use std::io::Read;
 
-fn read(path: &str, limit: u64) -> Option<String> {
+pub(in crate::g2::doc_preview) fn read(path: &str, limit: u64) -> Option<String> {
     let file = flea::backend::regfile::open_regular(&flea::bytename::view(path))?;
     if file.metadata().ok()?.len() > limit {
         return None;
@@ -38,16 +39,89 @@ impl CodeView {
                 }
                 view.selection_original =
                     Some(text.as_deref().map(super::selection::document_lines));
+                if view.formatted_selection() {
+                    if let Some(last) = view.lines.shown().checked_sub(1) {
+                        if let Some(chunk) = view.selection.chunks.get_mut(&last) {
+                            chunk.append_newline();
+                        }
+                    }
+                }
                 view.selection_read = None;
-                view.selection.set_pending(false);
                 view.selection_chunks();
-                view.selection.complete_copy(cx);
+                view.settle_selection(cx);
                 cx.notify();
             });
         }));
     }
 
-    fn same_selection_source(&self, text: &str) -> bool {
+    pub(crate) fn owns_reply(&self, token: u64) -> bool {
+        self.lines.token == token
+            || self
+                .selection_fetch
+                .is_some_and(|(fetch, _)| fetch == token)
+    }
+
+    pub(super) fn formatted_selection(&self) -> bool {
+        matches!(self.selection_original, Some(None))
+            && self.lines.path.to_ascii_lowercase().ends_with(".json")
+    }
+
+    pub(super) fn settle_selection(&mut self, cx: &mut Context<Self>) {
+        self.selection
+            .set_pending(self.selection_read.is_some() || self.selection_fetch.is_some());
+        if self.selection.waiting()
+            && (self.selection_read.is_some() || self.selection_fetch.is_some())
+        {
+            return;
+        }
+        self.fetch_selection(0, cx);
+    }
+
+    fn fetch_selection(&mut self, from: usize, cx: &mut Context<Self>) {
+        self.selection.set_pending(false);
+        if self.selection.lines.is_none() {
+            if let Some(range) = self.selection.range() {
+                if let Some(missing) = (range.start.chunk.max(from)..=range.end.chunk)
+                    .find(|id| !self.hold_selection_row(*id))
+                {
+                    let ask = Ask {
+                        source: Source::Path(self.lines.path.clone()),
+                        first: missing + 1,
+                        count: (range.end.chunk - missing + 1).min(LINE_CAP),
+                    };
+                    let Some(host) = &self.host else { return };
+                    let token = host.ask_code(&format!("{}:selection", self.slot), &ask);
+                    self.selection_fetch = Some((token, missing));
+                    self.selection.set_pending(true);
+                    return;
+                }
+            }
+        }
+        self.selection.complete_copy(cx);
+    }
+
+    pub(super) fn selection_answered(&mut self, reply: Reply, cx: &mut Context<Self>) {
+        let Some((_, expected)) = self.selection_fetch.take() else {
+            return;
+        };
+        if reply.first != expected + 1 || reply.total != self.lines.total || reply.lines.is_empty()
+        {
+            self.selection.set_pending(false);
+            self.selection.complete_copy(cx);
+            return;
+        }
+        let count = reply.lines.len();
+        for (id, runs) in (expected..).zip(reply.lines) {
+            let mut text: String = runs.into_iter().map(|(_, text)| text).collect();
+            if id + 1 < reply.total || self.formatted_selection() {
+                text.push('\n');
+            }
+            self.selection.chunk_text(id, text);
+        }
+        self.fetch_selection(expected + count, cx);
+    }
+
+    pub(super) fn same_selection_source(&self, text: &str) -> bool {
         let rows: Vec<&str> = text.split_inclusive('\n').collect();
         if rows.len() != self.lines.total {
             return false;
@@ -83,3 +157,7 @@ fn gm_prevsel_original_read_is_bounded_and_rejects_nonregular_files() {
         .unwrap()
         .starts_with("Name:"));
 }
+
+#[cfg(test)]
+#[path = "selection_source_tests.rs"]
+mod tests;

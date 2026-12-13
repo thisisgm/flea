@@ -6,7 +6,7 @@ mod plain;
 mod scroll;
 mod search_match;
 mod selection;
-mod selection_source;
+pub(super) mod selection_source;
 pub mod shape;
 #[cfg(test)]
 mod vf4_tests;
@@ -69,6 +69,7 @@ pub struct CodeView {
     pub selection: crate::g2::doc_preview::selection::Selection,
     selection_original: Option<Option<crate::g2::doc_preview::selection::Lines>>,
     selection_read: Option<gpui::Task<()>>,
+    selection_fetch: Option<(u64, usize)>,
     pub lines: Lines,
     host: Option<Box<dyn CodeHost>>,
     pub slot: &'static str,
@@ -125,6 +126,7 @@ impl CodeView {
             selection: Default::default(),
             selection_original: None,
             selection_read: None,
+            selection_fetch: None,
             lines: Lines::new(1),
             host: None,
             slot,
@@ -164,6 +166,7 @@ impl CodeView {
         self.selection.clear();
         self.selection_original = None;
         self.selection_read = None;
+        self.selection_fetch = None;
         self.lines.engine = host.is_some();
         self.host = host;
         self.lines.fresh();
@@ -190,6 +193,7 @@ impl CodeView {
         self.selection.clear();
         self.selection_original = None;
         self.selection_read = None;
+        self.selection_fetch = None;
         self.size = size;
         self.read_failed = false;
         self.top = 0;
@@ -211,6 +215,7 @@ impl CodeView {
             self.end_pending = false;
             self.selection.clear();
             self.selection_read = None;
+            self.selection_fetch = None;
         }
         self.active = active;
         self.lines.set_active(active && self.size <= self.max_bytes);
@@ -221,6 +226,7 @@ impl CodeView {
     pub fn set_read_failed(&mut self, cx: &mut Context<Self>) {
         self.selection.clear();
         self.selection_read = None;
+        self.selection_fetch = None;
         self.read_failed = true;
         self.revision += 1;
         cx.notify();
@@ -262,6 +268,13 @@ impl CodeView {
 
     /// One `code` reply from the host; any other token is dropped.
     pub fn reply(&mut self, reply: Reply, cx: &mut Context<Self>) {
+        if self
+            .selection_fetch
+            .is_some_and(|(token, _)| token == reply.token)
+        {
+            self.selection_answered(reply, cx);
+            return;
+        }
         self.invalidate_plain_reply(&reply);
         if self.lines.answered(reply) {
             self.settle_end();

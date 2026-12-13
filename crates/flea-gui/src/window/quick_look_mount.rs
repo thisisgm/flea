@@ -314,7 +314,7 @@ pub(crate) fn on_line(
         (_, "code" | "html") if !mine => false,
         (View::Code(view), "code") => {
             let reply = code_reply(json);
-            let taken = view.read(cx).lines.token == reply.token;
+            let taken = view.read(cx).owns_reply(reply.token);
             view.update(cx, |view, cx| view.reply(reply, cx));
             taken
         }

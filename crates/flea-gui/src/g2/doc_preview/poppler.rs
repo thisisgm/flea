@@ -40,7 +40,11 @@ type Scale = unsafe extern "C" fn(*mut c_void, c_double, c_double);
 type Data = unsafe extern "C" fn(*mut c_void) -> *mut u8;
 type Stride = unsafe extern "C" fn(*mut c_void) -> c_int;
 
+mod text;
+pub(super) use text::{PageText, Rectangle};
+
 struct Api {
+    text: Option<text::Api>,
     new_from_fd: NewFromFd,
     pages: Pages,
     get_page: GetPage,
@@ -91,6 +95,7 @@ unsafe fn load() -> Result<Api, String> {
     let glib = library(c"libglib-2.0.so.0")?;
     let cairo = library(c"libcairo.so.2")?;
     Ok(Api {
+        text: text::Api::load(poppler, glib),
         new_from_fd: symbol(poppler, c"poppler_document_new_from_fd")?,
         pages: symbol(poppler, c"poppler_document_get_n_pages")?,
         get_page: symbol(poppler, c"poppler_document_get_page")?,
@@ -181,6 +186,11 @@ impl Document {
             return Err(Failure::Unreadable);
         }
         Ok(Document { raw, api })
+    }
+
+    pub(super) fn page_text(&self, index: usize) -> Option<PageText> {
+        let page = self.page(index)?;
+        self.api.text.as_ref()?.extract(&page)
     }
 
     pub fn page_count(&self) -> usize {

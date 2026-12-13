@@ -32,7 +32,11 @@ impl Selection {
             .min(span.len);
         Some(Position {
             chunk: span.chunk,
-            byte: span.start + byte,
+            byte: if byte == span.len {
+                span.end_byte.unwrap_or(span.start + byte)
+            } else {
+                span.start + byte
+            },
         })
     }
 
@@ -65,7 +69,7 @@ impl Selection {
         self.word(at)
     }
 
-    pub(super) fn word(&self, hit: Position) -> Range<Position> {
+    pub(in crate::g2::doc_preview) fn word(&self, hit: Position) -> Range<Position> {
         let Some(chunk) = self.chunk(hit.chunk) else {
             return hit..hit;
         };

@@ -3,7 +3,7 @@ mod columns;
 use super::*;
 use gpui::px;
 
-fn view(numbered: bool) -> CodeView {
+pub(super) fn view(numbered: bool) -> CodeView {
     let ink = crate::palette::Theme::default().foreground;
     let mut view = CodeView::new(
         "look",

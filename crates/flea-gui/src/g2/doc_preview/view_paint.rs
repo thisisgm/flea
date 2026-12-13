@@ -2,8 +2,8 @@
 use super::PdfView;
 use flea::ui_logic_doc_preview::pdf;
 use gpui::{
-    canvas, div, fill, point, prelude::*, px, size, Bounds, ContentMask, Context, Corners, Hsla,
-    Pixels, Render, RenderImage, Window,
+    canvas, fill, point, prelude::*, px, size, Bounds, ContentMask, Context, Corners, Hsla, Pixels,
+    Render, RenderImage, Window,
 };
 use std::sync::Arc;
 
@@ -70,9 +70,14 @@ impl PdfView {
         })
     }
 
-    fn paint(&self, bounds: Bounds<Pixels>, window: &mut Window) {
+    fn paint(&self, bounds: Bounds<Pixels>, window: &mut Window, cx: &gpui::App) {
         self.painted.set(self.painted.get() + 1);
         let veil = self.palette.veil();
+        let accent = cx
+            .try_global::<crate::palette::Theme>()
+            .copied()
+            .unwrap_or_default()
+            .accent;
         let s = &self.surface;
         window.with_content_mask(Some(ContentMask { bounds }), |window| {
             if s.continuous {
@@ -85,6 +90,7 @@ impl PdfView {
                         size(px(s.width as f32), px(height as f32)),
                     );
                     page(window, rect, image, veil);
+                    self.text.paint(page_no, rect, accent, window);
                 }
             } else if let (Some((x, y, w, h)), Some(image)) = (self.single_rect(), s.single_image())
             {
@@ -93,6 +99,7 @@ impl PdfView {
                     size(px(w as f32), px(h as f32)),
                 );
                 page(window, rect, image, veil);
+                self.text.paint(s.drawn_page(), rect, accent, window);
             }
         });
     }
@@ -125,7 +132,7 @@ impl Render for PdfView {
             ink,
             crate::compositor::corner(cx),
         );
-        div()
+        Self::text_input(cx)
             .relative()
             .size_full()
             .on_scroll_wheel(cx.listener(|view, event, _, cx| view.wheel(event, cx)))
@@ -133,13 +140,17 @@ impl Render for PdfView {
                 canvas(
                     move |bounds, window, cx| {
                         let scale = window.scale_factor();
-                        laid.update(cx, |view, cx| view.layout(bounds, scale, cx))
+                        laid.update(cx, |view, cx| {
+                            let released = view.layout(bounds, scale, cx);
+                            view.layout_text(bounds, window, cx);
+                            released
+                        })
                     },
                     move |bounds, released, window, cx| {
                         for image in released {
                             let _ = window.drop_image(image);
                         }
-                        painted.read(cx).paint(bounds, window);
+                        painted.read(cx).paint(bounds, window, cx);
                     },
                 )
                 .size_full(),
