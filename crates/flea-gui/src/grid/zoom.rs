@@ -18,6 +18,12 @@ pub fn zoom_travel(input: ZoomInput) -> f32 {
     }
 }
 
+/// preview.ctrlZoom, on unless set off: ctrl and the wheel zoom the grid and a Quick Look picture.
+pub(crate) fn ctrl_zoom(settings: &flea::jsondoc::Json) -> bool {
+    let set = settings.get("preview").and_then(|v| v.get("ctrlZoom"));
+    set.and_then(flea::jsondoc::Json::as_bool) != Some(false)
+}
+
 impl GridView {
     /// GridArea.qml zoomWheel: travel accrues and whole steps walk the thumbnail stops; the answer is the size to persist as preview.thumbSize.
     pub fn zoom(
@@ -48,15 +54,7 @@ impl crate::state::Shell {
         window: &mut gpui::Window,
         cx: &mut gpui::Context<Self>,
     ) {
-        let enabled = self
-            .launch
-            .settings
-            .data
-            .get("preview")
-            .and_then(|v| v.get("ctrlZoom"))
-            .and_then(flea::jsondoc::Json::as_bool)
-            != Some(false);
-        if event.modifiers.control && enabled {
+        if event.modifiers.control && ctrl_zoom(&self.launch.settings.data) {
             let input = match event.delta {
                 gpui::ScrollDelta::Pixels(delta) => ZoomInput {
                     touchpad: true,

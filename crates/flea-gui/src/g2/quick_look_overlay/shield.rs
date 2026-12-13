@@ -4,7 +4,7 @@ use flea::ui_logic_preview_core::ground::{Button, Pointer};
 use gpui::{
     fill, relative, size, App, Bounds, DispatchPhase, Hitbox, HitboxBehavior, Hsla, IntoElement,
     LayoutId, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, PinchEvent, Pixels, Point,
-    ScrollDelta, ScrollWheelEvent, Style, Window,
+    ScrollDelta, ScrollWheelEvent, Style, TouchPhase, Window,
 };
 use std::rc::Rc;
 
@@ -17,6 +17,12 @@ pub struct Hand {
     pub wheel: Option<ScrollDelta>,
     /// A move made with the left button down; a held knob or pan ends on a move without it.
     pub held: bool,
+    /// Ctrl held on a wheel turn, so the turn may zoom a picture instead of scrolling it.
+    pub control: bool,
+    /// A touchpad pinch's phase and its scale change since the last event.
+    pub pinch: Option<(TouchPhase, f32)>,
+    /// The card in window coordinates, as the shield was painted with it.
+    pub card: Bounds<Pixels>,
 }
 
 /// Called with each event the shield has already consumed.
@@ -96,14 +102,17 @@ impl Leaf for Shield {
                         return;
                     }
                     cx.stop_propagation();
-                    let read: fn(&$event) -> (Pointer, Option<ScrollDelta>, bool) = $pointer;
-                    let (pointer, wheel, held) = read(event);
+                    let read: fn(&$event) -> (Pointer, Option<ScrollDelta>, bool, bool) = $pointer;
+                    let (pointer, wheel, held, control) = read(event);
                     let hand = Hand {
                         pointer,
                         at: event.position,
                         inside: card.contains(&event.position),
                         wheel,
                         held,
+                        control,
+                        pinch: None,
+                        card,
                     };
                     on_pointer(hand, window, cx);
                 });
@@ -115,6 +124,7 @@ impl Leaf for Shield {
                 clicks: e.click_count
             },
             None,
+            false,
             false
         ));
         end!(MouseUpEvent, true, |e| (
@@ -122,18 +132,39 @@ impl Leaf for Shield {
                 button: button(e.button)
             },
             None,
+            false,
             false
         ));
         end!(MouseMoveEvent, true, |e| (
             Pointer::Move,
             None,
-            e.pressed_button == Some(MouseButton::Left)
+            e.pressed_button == Some(MouseButton::Left),
+            false
         ));
         end!(ScrollWheelEvent, false, |e| (
             Pointer::Wheel,
             Some(e.delta),
-            false
+            false,
+            e.modifiers.control
         ));
-        end!(PinchEvent, false, |_| (Pointer::Pinch, None, false));
+        // A pinch carries its own phase and scale, so it is handed on here rather than through end!.
+        let on_pointer = Rc::clone(&self.on_pointer);
+        window.on_mouse_event(move |event: &PinchEvent, phase, window, cx| {
+            if phase != DispatchPhase::Bubble || !bounds.contains(&event.position) {
+                return;
+            }
+            cx.stop_propagation();
+            let hand = Hand {
+                pointer: Pointer::Pinch,
+                at: event.position,
+                inside: card.contains(&event.position),
+                wheel: None,
+                held: false,
+                control: false,
+                pinch: Some((event.phase, event.delta)),
+                card,
+            };
+            on_pointer(hand, window, cx);
+        });
     }
 }
