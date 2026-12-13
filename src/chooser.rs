@@ -210,8 +210,13 @@ fn legacy_override(text: &str) -> bool {
 }
 
 fn inherit_chooser(template: &Path, preferred: &str) -> Result<String, String> {
-    let base = read_text(template, TEMPLATE_LIMIT)
-        .map_err(|error| format!("portal template could not be read: {}", io_message(&error)))?;
+    let base = read_text(template, TEMPLATE_LIMIT).map_err(|error| {
+        format!(
+            "{} could not be read: {}",
+            template.display(),
+            io_message(&error)
+        )
+    })?;
     let claimed = set_preferred(&base, IFACE, preferred).unwrap_or(base);
     let restored = drop_preferred(&claimed, IFACE);
     Ok(inherited::mark(

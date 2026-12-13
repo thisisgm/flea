@@ -10,7 +10,7 @@ handoff_in() {
   grep -ho 'Command::new("[a-z0-9-]\+")' "$1" | cut -d'"' -f2 | sort -u
 }
 open_handoff=$(handoff_in src/open.rs)
-# The terminal resolver looks up the XDG helper by name before building argv.
+# Sample input: const XDG: &str = "xdg-terminal-exec";
 terminal_handoff=$(sed -n 's/^const XDG: &str = "\([a-z0-9-]\+\)";$/\1/p' src/terminal_launch.rs)
 # Sample input: copier.command = ["sh", "-c", "printf '%s' \"$1\" | wl-copy", "_", text]
 # The window has a handoff of its own and it is a pipeline inside an sh -c string, not a Command::new,
