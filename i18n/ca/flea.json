@@ -2497,6 +2497,7 @@
   "window.backend_read": "No s'ha pogut llegir la resposta del motor: %1",
   "window.backend_reader": "No s'ha pogut iniciar el lector del motor: %1",
   "window.backend_report": "%1",
+  "window.backend_restart_limit": "El motor s'ha reiniciat massa vegades. Espereu %1 segons i torneu-ho a provar.",
   "window.backend_start": "No s'ha pogut iniciar el motor: %1",
   "window.backend_stopped": "El motor ha deixat d'acceptar sol·licituds",
   "window.backend_timeout": "El motor no ha acabat de tancar-se en 30 segons",

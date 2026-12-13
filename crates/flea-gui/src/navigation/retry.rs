@@ -1,6 +1,6 @@
-//! A transfer's failed sources are selected again once their folder settles, as ui/PaneWire.qml locateRetry.
-use super::{Command, Navigator};
-use crate::pane::Pane;
+//! Retry requests for a stalled listing or failed transfer.
+use super::{Command, Navigator, Refusal};
+use crate::pane::{swap::Options, Kind, Pane};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Retry {
@@ -12,6 +12,23 @@ pub struct Retry {
 }
 
 impl Navigator {
+    // Reload.js begin past the wait: the stalled listing lets go as Anchor.clearWaiting does, then the folder waited on is asked again.
+    pub fn retry(&mut self, pane: &mut Pane, selected: &[usize]) -> Result<bool, Refusal> {
+        let waited = if pane.state.kind == Kind::Error && !pane.busy() {
+            pane.state.target.clone()
+        } else {
+            pane.place().to_owned()
+        };
+        let now = pane.now();
+        pane.swap.end(now, "retried");
+        pane.state.kind = Kind::Loading;
+        // A place whose rows never landed retries its navigation, so its first rows are no change.
+        if pane.listed.as_deref() != Some(waited.as_str()) {
+            return self.open_without_history(pane, &waited, Options::default(), None, true);
+        }
+        self.reload(pane, selected)
+    }
+
     // transferdone's retryPaths; an empty list or a later transfer drops what an earlier one owed.
     pub fn retry_failed(&mut self, pane: &Pane, paths: &[String]) {
         self.retry = (!paths.is_empty()).then(|| Retry {

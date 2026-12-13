@@ -2497,6 +2497,7 @@
   "window.backend_read": "Răspunsul procesului de fundal nu a putut fi citit: %1",
   "window.backend_reader": "Cititorul procesului de fundal nu a putut porni: %1",
   "window.backend_report": "%1",
+  "window.backend_restart_limit": "Procesul de fundal a repornit de prea multe ori. Așteptați %1 secunde și încercați din nou.",
   "window.backend_start": "Procesul de fundal nu a putut porni: %1",
   "window.backend_stopped": "Procesul de fundal nu mai acceptă cereri",
   "window.backend_timeout": "Procesul de fundal nu și-a terminat închiderea în 30 de secunde",

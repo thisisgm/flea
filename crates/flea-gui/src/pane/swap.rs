@@ -203,6 +203,12 @@ impl Swap {
         true
     }
 
+    pub(crate) fn has_ready(&self) -> bool {
+        self.pending
+            .as_ref()
+            .is_some_and(|pending| pending.ready.is_some())
+    }
+
     pub fn busy(&self) -> bool {
         self.pending
             .as_ref()

@@ -134,7 +134,7 @@ fn settled(m: &mut Model, wire: &mut wire::Wire) {
         let value = match event {
             Ok(value) => value,
             Err(error) => {
-                last = error;
+                last = format!("{error:?}");
                 continue;
             }
         };
@@ -215,7 +215,7 @@ fn tui_contents_fix2_failed_navigation_restores_real_search_paging() {
             let value = match event {
                 Ok(value) => value,
                 Err(error) => {
-                    last = error;
+                    last = format!("{error:?}");
                     continue;
                 }
             };

@@ -78,7 +78,7 @@ pub struct Shell {
     pub(crate) dual_hover: bool,
     pub(crate) sidebar: crate::window::sidebar_edge::SidebarEdge,
     pub(crate) dual_blur: Option<gpui::Subscription>,
-    pub(crate) deadlines: [Option<Task<()>>; 2],
+    pub(crate) deadlines: [Option<(usize, Task<()>)>; 2],
     /// The one wake at local midnight while Highlight today's dates is on.
     pub(crate) midnight: Option<Task<()>>,
     pub(crate) opener: [crate::window::dispatch::opener::Lane; 2],

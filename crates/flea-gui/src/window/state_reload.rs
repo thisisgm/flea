@@ -1,4 +1,4 @@
-//! The waiting state's button and keyboard Reload share one navigation owner.
+//! The waiting and recoverable error surfaces share the keyboard Reload action.
 use crate::{
     g2::status_feedback::state::Reload, input::focus::Stop, pane::states::Kind, state::Shell,
 };
@@ -14,7 +14,25 @@ pub(super) fn requested(host: &mut super::pane::PaneHost) {
     host.waiting = false;
 }
 
+pub(super) fn retry_target(host: &super::pane::PaneHost) -> &str {
+    if !host.pane.busy() && host.pane.state.kind == Kind::Error {
+        &host.pane.state.target
+    } else {
+        host.pane.place()
+    }
+}
+
 impl Shell {
+    pub(super) fn state_can_reload(&self, side: usize) -> bool {
+        self.panes[side]
+            .as_ref()
+            .is_some_and(|host| match host.pane.state.kind {
+                Kind::Waiting => host.waiting,
+                Kind::Error => host.stopped || self.surfaces[side].garbled_swap(),
+                _ => false,
+            })
+    }
+
     pub(super) fn show_waiting_place(&mut self, side: usize, cx: &mut Context<Self>) {
         let Some(host) = self.panes[side].as_mut() else {
             return;
@@ -44,7 +62,7 @@ impl Shell {
         if host.search.owner.active() {
             return;
         }
-        let step = if host.pane.busy() && host.waiting {
+        let step = if (host.pane.busy() && host.waiting) || host.pane.state.kind == Kind::Error {
             super::navigate::Step::Retry
         } else {
             super::navigate::Step::Reload
@@ -53,8 +71,7 @@ impl Shell {
     }
 
     pub(crate) fn state_reload_focus(&self, side: usize, cx: &gpui::App) -> Option<FocusHandle> {
-        let host = self.panes[side].as_ref()?;
-        if host.pane.state.kind != Kind::Waiting || self.shown_pane(side).is_none() {
+        if !self.state_can_reload(side) || self.shown_pane(side).is_none() {
             return None;
         }
         let notice = self.surfaces[side].notice()?.read(cx);
@@ -72,9 +89,7 @@ impl Shell {
         let name = STOPS[side];
         let notice = self.surfaces[side].notice().cloned();
         let visible = self.shown_pane(side).is_some()
-            && self.panes[side]
-                .as_ref()
-                .is_some_and(|host| host.waiting && host.pane.state.kind == Kind::Waiting)
+            && self.state_can_reload(side)
             && notice.as_ref().is_some_and(|notice| {
                 notice
                     .read(cx)
@@ -98,9 +113,7 @@ impl Shell {
                 Some(
                     cx.subscribe_in(&notice, window, move |shell, _, _: &Reload, window, cx| {
                         // A queued click from a removed state never becomes a reload of its replacement.
-                        if shell.panes[side].as_ref().is_some_and(|host| {
-                            host.pane.state.kind == Kind::Waiting && host.waiting
-                        }) {
+                        if shell.state_can_reload(side) {
                             shell.focus_pane(side, cx);
                             shell.reload_folder(side, window, cx);
                         }

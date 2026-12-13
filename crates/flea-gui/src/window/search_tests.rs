@@ -345,3 +345,6 @@ mod uish;
 
 #[path = "search_session_tests.rs"]
 mod session_tests;
+
+#[path = "atomicity_tests.rs"]
+mod atomicity;

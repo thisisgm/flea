@@ -132,7 +132,7 @@ impl Worker {
             let family = self
                 .state
                 .lock()
-                .expect("presentation subscribers")
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
                 .current
                 .fonts
                 .family
@@ -156,7 +156,10 @@ impl Worker {
             }
             self.inputs = changed;
             applied = self.appearance;
-            let mut state = self.state.lock().expect("presentation subscribers");
+            let mut state = self
+                .state
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
             if !snapshot.parsed.0 && state.current.parsed.0 {
                 if self.omarchy {
                     continue;

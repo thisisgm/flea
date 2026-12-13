@@ -464,6 +464,7 @@
   "window.backend_eof": "Taustaprotsess sulges oma vastusevoo",
   "window.backend_stopped": "Taustaprotsess ei võta enam päringuid vastu",
   "window.backend_report": "%1",
+  "window.backend_restart_limit": "Taustaprotsess on liiga palju kordi taaskäivitunud. Oota %1 sekundit ja proovi uuesti.",
   "window.column_name": "Nimi",
   "window.column_size": "Suurus",
   "window.column_modified": "Muudetud",

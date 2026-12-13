@@ -464,6 +464,7 @@
   "window.backend_eof": "The backend closed its reply stream",
   "window.backend_stopped": "The backend stopped accepting requests",
   "window.backend_report": "%1",
+  "window.backend_restart_limit": "The backend restarted too many times. Wait %1 seconds and retry.",
   "window.column_name": "Name",
   "window.column_size": "Size",
   "window.column_modified": "Modified",

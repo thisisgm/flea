@@ -261,3 +261,5 @@ mod pb_tags_tests;
 
 pub(crate) mod git_status;
 mod preview_text_selection;
+
+mod backend_recovery;

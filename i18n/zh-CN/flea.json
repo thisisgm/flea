@@ -442,6 +442,7 @@
   "window.backend_eof": "后端关闭了其回复流",
   "window.backend_stopped": "后端已停止接受请求",
   "window.backend_report": "%1",
+  "window.backend_restart_limit": "后端重启次数过多。请等待 %1 秒后重试。",
   "window.column_name": "名称",
   "window.column_size": "大小",
   "window.column_modified": "修改时间",

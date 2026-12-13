@@ -476,6 +476,7 @@
   "window.backend_eof": "O processo de serviço fechou o fluxo de respostas",
   "window.backend_stopped": "O processo de serviço deixou de aceitar pedidos",
   "window.backend_report": "%1",
+  "window.backend_restart_limit": "O processo de serviço reiniciou demasiadas vezes. Aguarde %1 segundos e tente novamente.",
   "window.column_name": "Nome",
   "window.column_size": "Tamanho",
   "window.column_modified": "Modificado",

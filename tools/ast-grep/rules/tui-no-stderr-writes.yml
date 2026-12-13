@@ -6,7 +6,7 @@ files:
   - 'src/tui/**/*.rs'
 ignores:
   - 'src/tui/**/*_tests.rs'
-  - 'src/tui/mod.rs'
+  - 'src/tui/run.rs'
   - 'src/tui/terminal.rs'
   - 'src/tui/terminal_editor.rs'
   - 'src/tui/batch.rs'

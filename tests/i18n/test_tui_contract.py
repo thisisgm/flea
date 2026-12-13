@@ -161,9 +161,11 @@ class TuiContractTests(unittest.TestCase):
         model = dict((path, code) for path, code, _ in self.sources)["src/tui/model.rs"]
         self.assertRegex(model, r"#\[cfg\(not\(test\)\)\]\s*let i18n = crate::i18n::I18n::default\(\);")
         # The run loop follows a language change through the frame catalog, with no restart.
-        run = dict((path, code) for path, code, _ in self.sources)["src/tui/mod.rs"]
+        run = dict((path, code) for path, code, _ in self.sources)["src/tui/run.rs"]
         loop = block(run, run.index("while !model.quit"))
-        self.assertIn("model.refresh_frame_locale()", loop)
+        self.assertIn("locale.prepare(&mut model, &mut wire)?;", loop)
+        settings = dict((path, code) for path, code, _ in self.sources)["src/tui/settings.rs"]
+        self.assertIn("model.refresh_frame_locale()", block(settings, settings.index("pub fn prepare(")))
         words = dict((path, code) for path, code, _ in self.sources)["src/tui/words.rs"]
         self.assertIn("self.i18n.poll_changed()", words)
 
@@ -175,7 +177,7 @@ class TuiContractTests(unittest.TestCase):
         # I50-11-AMBIG resolves each chord part on its own, through the legend half of the shared API.
         self.assertIn("flea::keys::display::chord_legend(", code["src/tui/words.rs"])
         self.assertIn("snapshot.legend(", code["src/tui/key_sheet.rs"])
-        run = code["src/tui/mod.rs"]
+        run = code["src/tui/run.rs"]
         self.assertIn("keycaps.apply(&mut model, &map);", block(run, run.index("while !model.quit")))
         setter = block(code["src/tui/words.rs"], code["src/tui/words.rs"].index("pub fn set_keycaps("))
         # Sample input: self.keycap_labels = labels; or m.keycap_labels.insert(k, v) writes; m.keycap_labels.get(k) reads.

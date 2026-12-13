@@ -2497,6 +2497,7 @@
   "window.backend_read": "לא ניתן היה לקרוא את תשובת מנגנון הרקע: ⁨%1⁩",
   "window.backend_reader": "לא ניתן היה להפעיל את קורא מנגנון הרקע: ⁨%1⁩",
   "window.backend_report": "⁨%1⁩",
+  "window.backend_restart_limit": "מנגנון הרקע הופעל מחדש יותר מדי פעמים. יש להמתין ⁦%1⁩ שניות ולנסות שוב.",
   "window.backend_start": "לא ניתן היה להפעיל את מנגנון הרקע: ⁨%1⁩",
   "window.backend_stopped": "מנגנון הרקע הפסיק לקבל בקשות",
   "window.backend_timeout": "מנגנון הרקע לא סיים להיסגר תוך ⁨30⁩ שניות",
