@@ -8,15 +8,18 @@ use std::{
     time::Duration,
 };
 
-const PREFETCH_DELAY: Duration = Duration::from_millis(30);
+// Give the active picture 30 ms to settle while keeping adjacent warm-up responsive.
+pub(super) const PREFETCH_DELAY: Duration = Duration::from_millis(30);
 
 pub(crate) fn prefetch_name(name: &str) -> bool {
     !flea::ui_logic_preview_core::kinds::is_raw(name)
-        && !name.rsplit_once('.').is_some_and(|(_, ext)| {
-            ["gif", "webp", "apng"]
-                .iter()
-                .any(|kind| ext.eq_ignore_ascii_case(kind))
-        })
+        && !flea::bytename::display(name)
+            .rsplit_once('.')
+            .is_some_and(|(_, ext)| {
+                ["gif", "webp", "apng"]
+                    .iter()
+                    .any(|kind| ext.eq_ignore_ascii_case(kind))
+            })
 }
 
 impl QuickLook {

@@ -120,3 +120,44 @@ fn quick_look_key_burst_skips_requests_until_the_cursor_settles(cx: &mut TestApp
     );
     close(&shell, cx);
 }
+
+#[gpui::test]
+fn quick_look_prefetches_the_png_neighbour_and_skips_the_gif_name(cx: &mut TestAppContext) {
+    use super::super::super::{
+        preview_quality_tests::{wait, Root},
+        preview_tests::{answer, opened_at, press},
+    };
+    use crate::preview_quality::reuse::decodes;
+
+    let root = Root::new();
+    let still = root.0.join("still.png");
+    let animation = root.0.join("animation.gif");
+    image::RgbImage::new(16, 16).save(&still).unwrap();
+    // The bytes can decode as a still, so zero decodes exercises the Shell's name filter.
+    std::fs::copy(&still, &animation).unwrap();
+    let folder = root.0.to_str().unwrap();
+    let (shell, cx, mut requests) = opened_at(cx, folder);
+    land(
+        &shell,
+        cx,
+        folder,
+        vec![
+            file("still.png", "image-png"),
+            file("photo.png", "image-png"),
+            file("animation.gif", "image-gif"),
+        ],
+        3,
+    );
+    set_cursor(&shell, cx, 1);
+    press(cx, "space");
+    let asked = token(&sent(&mut requests, "meta")[0]);
+    answer(
+        &shell,
+        cx,
+        format!(r#"{{"t":"meta","row":1,"token":{asked},"w":1200,"h":800,"orient":1}}"#),
+    );
+    // The forward GIF neighbour would be processed before the backward PNG neighbour.
+    wait(cx, |_| decodes(&still) > 0);
+    assert_eq!(decodes(&animation), 0);
+    close(&shell, cx);
+}

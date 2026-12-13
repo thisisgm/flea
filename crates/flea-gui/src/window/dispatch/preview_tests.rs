@@ -1,5 +1,5 @@
 //! Space, l, the cursor keys and Escape open, follow and close Quick Look on the production Shell, read back through the state IPC.
-use super::test_shell::{keystroke, land, open_root, row, set_cursor};
+use super::test_shell::{keystroke, land, open_root_at, row, set_cursor};
 use crate::{
     backend::{Backend, Event as BackendEvent},
     g2::quick_look_overlay::Body,
@@ -20,7 +20,14 @@ mod inactive;
 
 // The window under its root with the pane's backend replaced by one that records each request line.
 pub(super) fn opened(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext, Lines) {
-    let (shell, cx) = open_root(cx, "default");
+    opened_at(cx, "/files")
+}
+
+pub(super) fn opened_at<'a>(
+    cx: &'a mut TestAppContext,
+    path: &str,
+) -> (Entity<Shell>, &'a mut VisualTestContext, Lines) {
+    let (shell, cx) = open_root_at(cx, path);
     cx.update(|window, _| window.activate_window());
     cx.run_until_parked();
     assert!(

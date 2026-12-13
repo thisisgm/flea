@@ -109,6 +109,7 @@ pub fn png_orientation(file: &mut (impl Read + Seek)) -> Option<u8> {
         match &chunk[4..] {
             b"eXIf" => {
                 reader.seek_relative(i64::from(len)).ok()?;
+                // Read the CRC to require the whole chunk before walking the TIFF data.
                 reader.read_exact(&mut [0; PNG_CRC_BYTES]).ok()?;
                 reader
                     .seek_relative(-i64::from(len) - PNG_CRC_BYTES as i64)

@@ -57,7 +57,7 @@ fn written(image: &RenderImage) -> Vec<u8> {
 
 #[test]
 fn a_request_round_trips_and_a_malformed_one_starts_nothing() {
-    for mode in [
+    let modes = [
         Mode::First,
         Mode::Sharp,
         Mode::Vector,
@@ -65,7 +65,8 @@ fn a_request_round_trips_and_a_malformed_one_starts_nothing() {
         Mode::Heif,
         Mode::Picture,
         Mode::Prefetch,
-    ] {
+    ];
+    for mode in modes {
         assert_eq!(
             parse_request(&request(mode, (640, 480))),
             Some((mode, (640, 480)))
@@ -76,6 +77,8 @@ fn a_request_round_trips_and_a_malformed_one_starts_nothing() {
         [4, 128, 2, 0, 0, 224, 1, 0, 0]
     );
     let mut unknown = request(Mode::First, (10, 10));
+    unknown[0] = modes.len() as u8;
+    assert_eq!(parse_request(&unknown), None, "the first invalid mode");
     unknown[0] = u8::MAX;
     assert_eq!(parse_request(&unknown), None, "an unknown mode");
     assert_eq!(

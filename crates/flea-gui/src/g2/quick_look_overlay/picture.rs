@@ -1,7 +1,7 @@
 //! Quick Look's image fit, physical decode request and zoomed picture viewport.
 use super::{
     bar::{self, Name},
-    body::{fit_own, fit_painted_path, fit_rounded_path, Fit},
+    body::{fit_own, fit_painted, fit_rounded, Fit},
     card::text,
     look::Look,
     scroller::View,
@@ -339,12 +339,11 @@ pub(super) fn fit_body(
     } else {
         (sw / device, sh / device)
     };
+    let minimum = device.recip();
     let mut fit = match own {
         Some(own) => own,
-        None if painted => {
-            fit_painted_path(w, room_h, fit_w, fit_h, path)?.at_least_device_pixel(device)
-        }
-        None => fit_rounded_path(w, room_h, fit_w, fit_h, path)?.at_least_device_pixel(device),
+        None if painted => fit_painted(w, room_h, fit_w, fit_h, vector, minimum)?,
+        None => fit_rounded(w, room_h, fit_w, fit_h, vector, minimum)?,
     };
     fit.y += top;
     Some((path, fit, (sw, sh)))

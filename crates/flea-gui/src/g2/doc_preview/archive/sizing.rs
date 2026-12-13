@@ -116,4 +116,39 @@ mod tests {
         assert_eq!(truncated.0, complete.0);
         assert!((truncated.1 - complete.1 - f64::from(m.row)).abs() < 0.001);
     }
+
+    #[test]
+    fn shown_reserves_an_overflow_row_for_truncation_and_the_column() {
+        use super::super::Palette;
+        use crate::{palette::Theme, row::marks::Mark};
+
+        let theme = Theme::default();
+        let palette = Palette {
+            background: theme.surface,
+            foreground: theme.foreground,
+            muted: theme.muted,
+            muted_frame: theme.muted_frame,
+        };
+        let mark = Mark::File.svg();
+        let mut view = ArchiveView::new(palette, metrics(), mark.clone(), mark, Mark::Folder.svg());
+        view.meta = Some(Meta {
+            entries: 3,
+            names: vec![("name".into(), false); 3],
+            ..Meta::default()
+        });
+
+        // 132 after a 65.8 px header leaves room for exactly three rows.
+        assert_eq!(view.shown(132.), 3, "the complete index fills the card");
+        view.meta.as_mut().unwrap().entries = 4;
+        assert_eq!(view.shown(132.), 2, "the truncated index reserves a row");
+
+        view.meta.as_mut().unwrap().entries = 3;
+        view.column = true;
+        let room = 66.;
+        assert_eq!(
+            view.shown(94.),
+            archive::shown(room, f64::from(view.metrics.row)),
+            "the column always reserves a row"
+        );
+    }
 }

@@ -29,6 +29,7 @@ pub(crate) fn file_identity(
 ) -> Option<crate::g2::quick_look_overlay::photo_source::Identity> {
     #[cfg(test)]
     IDENTITY_READS.set(IDENTITY_READS.get() + 1);
+    // Protocol paths may encode exact name bytes, so restore them before stat.
     let path = path
         .to_str()
         .map_or(std::borrow::Cow::Borrowed(path), flea::bytename::text_path);

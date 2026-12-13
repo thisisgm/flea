@@ -31,7 +31,7 @@ thread_local! {
 enum Retention {
     #[default]
     Shared,
-    // Quick Look owns and retires its session rasters, so it bypasses shared reuse.
+    // Quick Look owns its session rasters and bypasses the shared raster cache.
     Session,
 }
 
@@ -45,6 +45,8 @@ pub(crate) struct Request {
     current: Arc<AtomicBool>,
     wake: async_channel::Sender<()>,
     seed: Arc<Mutex<Option<Arc<RenderImage>>>>,
+    #[cfg(test)]
+    after_render: Option<Arc<dyn Fn() + Send + Sync>>,
 }
 impl Hash for Request {
     fn hash<H: Hasher>(&self, state: &mut H) {
@@ -72,6 +74,7 @@ impl Asset for Loader {
             (request.retention == Retention::Shared).then(|| photo_source::hold(&request.path));
         let pool = PERMITS.with(Clone::clone);
         async move {
+            // Defer Session's source hold so its stat runs off the UI thread.
             let _source = source.unwrap_or_else(|| photo_source::hold(&request.path));
             let result = async move {
                 pool.1.recv().await.map_err(|_| ())?;
@@ -81,6 +84,10 @@ impl Asset for Loader {
                 }
                 let identity = reuse::file_identity(&request.path);
                 let image = render::run(&request);
+                #[cfg(test)]
+                if let Some(after_render) = &request.after_render {
+                    after_render();
+                }
                 if let (Retention::Shared, Ok(image)) = (request.retention, &image) {
                     reuse::keep(
                         &request.path,
@@ -239,6 +246,8 @@ impl Refinement {
                 current: Arc::new(AtomicBool::new(true)),
                 wake,
                 seed: Arc::new(Mutex::new(seed)),
+                #[cfg(test)]
+                after_render: None,
             };
             // A kept refinement of this file version already drew these exact device pixels.
             if request.retention == Retention::Shared {

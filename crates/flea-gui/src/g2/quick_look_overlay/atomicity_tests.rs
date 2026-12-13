@@ -4,6 +4,8 @@ use flea::ui_logic_preview_core::{kinds::State, rect::Shape};
 use gpui::{px, size, Entity, TestAppContext, VisualTestContext};
 use std::time::{Duration, Instant};
 
+const PREFETCH_TIMER_MARGIN: Duration = Duration::from_millis(5);
+
 pub(super) fn draw_without_identity_reads(cx: &mut VisualTestContext) {
     use crate::preview_quality::reuse::IDENTITY_READS;
     cx.update(|window, cx| {
@@ -48,11 +50,12 @@ fn open(
     look.update(cx, |look, cx| {
         let path = path.to_owned();
         let body = if link {
+            let target = std::fs::read_link(&path).unwrap();
             Body::Link {
                 path,
                 w,
                 h,
-                target: "portrait.png".into(),
+                target: target.file_name().unwrap().to_str().unwrap().into(),
             }
         } else {
             Body::Image { path, w, h }
@@ -103,7 +106,8 @@ fn prefetch(cx: &mut VisualTestContext, look: &Entity<QuickLook>, paths: Vec<Pat
         });
     });
     cx.run_until_parked();
-    cx.executor().advance_clock(Duration::from_millis(35));
+    cx.executor()
+        .advance_clock(super::prefetch::PREFETCH_DELAY + PREFETCH_TIMER_MARGIN);
 }
 
 fn await_key(
@@ -165,15 +169,22 @@ fn quick_look_thin_picture_and_symlink_replace_the_held_card_after_waiting(
     let from = root.0.join("from.png");
     let wide = root.0.join("wide.png");
     let tall = root.0.join("portrait.png");
-    let link = root.0.join("link.png");
+    let wide_link = root.0.join("wide-link.png");
+    let tall_link = root.0.join("tall-link.png");
     image::RgbImage::new(16, 16).save(&from).unwrap();
     image::RgbImage::new(4096, 1).save(&wide).unwrap();
     image::RgbImage::new(1, 4096).save(&tall).unwrap();
-    std::os::unix::fs::symlink(&tall, &link).unwrap();
+    std::os::unix::fs::symlink(&wide, &wide_link).unwrap();
+    std::os::unix::fs::symlink(&tall, &tall_link).unwrap();
     let (look, cx) = start(cx, 1200., 760.);
     open(cx, &look, &from, (16., 16.), false);
     let mut previous = await_raster(cx, &look);
-    for (path, dims, linked) in [(&wide, (4096., 1.), false), (&link, (1., 4096.), true)] {
+    for (path, dims, linked) in [
+        (&wide, (4096., 1.), false),
+        (&tall, (1., 4096.), false),
+        (&wide_link, (4096., 1.), true),
+        (&tall_link, (1., 4096.), true),
+    ] {
         look.update(cx, |look, _| look.manual_raster = true);
         open(cx, &look, path, dims, linked);
         draw_without_identity_reads(cx);
@@ -193,7 +204,7 @@ fn quick_look_thin_picture_and_symlink_replace_the_held_card_after_waiting(
         });
         let next = await_raster(cx, &look);
         let size = next.size(0);
-        if linked {
+        if dims.0 < dims.1 {
             assert_eq!(size.width.0, 1);
             assert!(size.height.0 > 1);
         } else {
@@ -203,16 +214,29 @@ fn quick_look_thin_picture_and_symlink_replace_the_held_card_after_waiting(
         draw_without_identity_reads(cx);
         assert!(cx.debug_bounds("pv1-card-held").is_none());
         assert!(cx.debug_bounds("pv1-card").is_some());
-        let drawn = cx.debug_bounds("pv1-picture").unwrap().size;
+        let picture = cx.debug_bounds("pv1-picture").unwrap();
+        let surface = cx.debug_bounds("pv1-surface").unwrap();
         let logical_pixel = cx.update(|window, _| px(window.scale_factor().recip()));
-        assert_eq!(
-            if linked { drawn.width } else { drawn.height },
-            logical_pixel
+        let overlap = picture.intersect(&surface).size;
+        assert!(
+            overlap.width >= logical_pixel && overlap.height >= logical_pixel,
+            "{path:?} draws {picture:?} inside {surface:?}"
         );
         assert!(!Arc::ptr_eq(&previous, &next));
         previous = next;
     }
     cx.update(|window, _| window.remove_window());
+}
+
+#[test]
+fn prefetch_skips_animation_suffixes_in_exact_byte_names() {
+    for raw in [b"img\xff.gif".as_slice(), b"img\xff.webp", b"img\xff.apng"] {
+        let name = flea::bytename::name_text(raw);
+        assert!(!super::prefetch_name(&name), "{name:?}");
+    }
+    assert!(super::prefetch_name(&flea::bytename::name_text(
+        b"img\xff.png"
+    )));
 }
 
 #[gpui::test]

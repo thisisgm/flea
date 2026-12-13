@@ -64,8 +64,14 @@ pub fn column(view: Column, look: &Look) -> AnyElement {
                 .file_name()
                 .and_then(|n| n.to_str())
                 .is_some_and(is_vector_name);
-            let fit =
-                super::body::fit_painted(room_w, f64::from(look::COLUMN_FRAME - 2.), w, h, vector);
+            let fit = super::body::fit_painted(
+                room_w,
+                f64::from(look::COLUMN_FRAME - 2.),
+                w,
+                h,
+                vector,
+                0.,
+            );
             let (pw, ph) = fit.map_or((0., 0.), |f| (f.w as f32, f.h as f32));
             let source = view
                 .raster
