@@ -6,7 +6,7 @@ use super::{
     RasterState,
 };
 use flea::ui_logic_preview_core::{facts::Fact, pixels::is_vector_name};
-use gpui::{div, img, prelude::*, px, AnyElement, ImageSource, ObjectFit, SharedString};
+use gpui::{div, img, prelude::*, px, AnyElement, ImageSource, ObjectFit, SharedString, Window};
 use std::path::PathBuf;
 
 /// What the frame holds.
@@ -45,8 +45,24 @@ fn caption(content: &str, ink: gpui::Hsla) -> gpui::Div {
         .child(SharedString::from(content.to_owned()))
 }
 
+#[derive(gpui::IntoElement)]
+struct ColumnElement {
+    view: Column,
+    look: Look,
+}
+
+impl RenderOnce for ColumnElement {
+    fn render(self, window: &mut Window, _: &mut gpui::App) -> impl IntoElement {
+        render_column(self.view, &self.look, f64::from(window.scale_factor()))
+    }
+}
+
 /// Inset 14 px in the host's bounds: the frame, the 20 px name and the facts, 9 px apart.
 pub fn column(view: Column, look: &Look) -> AnyElement {
+    ColumnElement { view, look: *look }.into_any_element()
+}
+
+fn render_column(view: Column, look: &Look, device: f64) -> AnyElement {
     let framed = |d: gpui::Div| {
         d.relative()
             .overflow_hidden()
@@ -70,7 +86,7 @@ pub fn column(view: Column, look: &Look) -> AnyElement {
                 w,
                 h,
                 vector,
-                0.,
+                device.recip(),
             );
             let (pw, ph) = fit.map_or((0., 0.), |f| (f.w as f32, f.h as f32));
             let source = view
@@ -178,4 +194,65 @@ pub fn column(view: Column, look: &Look) -> AnyElement {
         .child(name)
         .child(facts)
         .into_any_element()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use gpui::{size, Context, Render, TestAppContext};
+
+    struct ThinPicture {
+        path: PathBuf,
+        w: f64,
+        h: f64,
+    }
+
+    impl Render for ThinPicture {
+        fn render(&mut self, window: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let look = Look::of_text(&window.text_style(), crate::palette::Theme::default());
+            div().relative().size_full().child(column(
+                Column {
+                    width: 300.,
+                    raster: RasterState::default(),
+                    name: "thin picture".into(),
+                    frame: Frame::Picture {
+                        path: self.path.clone(),
+                        w: self.w,
+                        h: self.h,
+                    },
+                    facts: Facts::Table(Vec::new()),
+                },
+                &look,
+            ))
+        }
+    }
+
+    #[gpui::test]
+    fn thin_column_pictures_overlap_the_frame_by_a_device_pixel(cx: &mut TestAppContext) {
+        let root = super::super::photo_tests::Root::new();
+        for (w, h) in [(4096, 1), (1, 4096)] {
+            let path = root.0.join(format!("{w}x{h}.png"));
+            image::RgbImage::new(w, h).save(&path).unwrap();
+            let (_, cx) = cx.add_window_view(|_, _| ThinPicture {
+                path,
+                w: f64::from(w),
+                h: f64::from(h),
+            });
+            cx.simulate_resize(size(px(300.), px(400.)));
+            for scale in [1., 2.] {
+                cx.simulate_scale_factor_change(scale);
+                cx.update(|window, cx| {
+                    window.refresh();
+                    window.draw(cx).clear(cx);
+                });
+                let picture = cx.debug_bounds("pv1-column-picture").unwrap();
+                let frame = cx.debug_bounds("pv1-column-frame").unwrap();
+                let overlap = picture.intersect(&frame).size;
+                let minimum = px(scale.recip());
+                assert_eq!(picture.size.width.min(picture.size.height), minimum);
+                assert!(overlap.width >= minimum && overlap.height >= minimum);
+            }
+            cx.update(|window, _| window.remove_window());
+        }
+    }
 }

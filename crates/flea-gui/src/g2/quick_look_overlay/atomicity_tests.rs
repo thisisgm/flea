@@ -177,6 +177,7 @@ fn quick_look_thin_picture_and_symlink_replace_the_held_card_after_waiting(
     std::os::unix::fs::symlink(&wide, &wide_link).unwrap();
     std::os::unix::fs::symlink(&tall, &tall_link).unwrap();
     let (look, cx) = start(cx, 1200., 760.);
+    cx.simulate_scale_factor_change(1.);
     open(cx, &look, &from, (16., 16.), false);
     let mut previous = await_raster(cx, &look);
     for (path, dims, linked) in [
@@ -217,6 +218,12 @@ fn quick_look_thin_picture_and_symlink_replace_the_held_card_after_waiting(
         let picture = cx.debug_bounds("pv1-picture").unwrap();
         let surface = cx.debug_bounds("pv1-surface").unwrap();
         let logical_pixel = cx.update(|window, _| px(window.scale_factor().recip()));
+        let thin_axis = if dims.0 < dims.1 {
+            picture.size.width
+        } else {
+            picture.size.height
+        };
+        assert_eq!(thin_axis, logical_pixel);
         let overlap = picture.intersect(&surface).size;
         assert!(
             overlap.width >= logical_pixel && overlap.height >= logical_pixel,

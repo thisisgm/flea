@@ -5,6 +5,7 @@ const WIDTH_MIN: f32 = 440.;
 const WIDTH_MAX: f32 = 760.;
 const HEIGHT_MIN: f32 = 200.;
 const LABEL_PADDING: f32 = 24.;
+const COLUMN_HEAD_INSETS: f32 = 2.;
 const HEADER_LINE_HEIGHT: f32 = 1.3;
 const ASCII_ADVANCE: f32 = 0.65;
 const WIDE_ADVANCE: f32 = 1.15;
@@ -45,7 +46,7 @@ impl ArchiveView {
     pub fn shown(&self, height: f32) -> usize {
         let m = &self.metrics;
         let head = if self.column {
-            2. * m.inset
+            COLUMN_HEAD_INSETS * m.inset
         } else {
             m.inset + f32::from(m.name + m.caption) * HEADER_LINE_HEIGHT + 2. * m.gap
         };
