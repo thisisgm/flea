@@ -82,3 +82,67 @@ fn a_small_png_keeps_its_size_in_the_live_column_frame(cx: &mut TestAppContext) 
         );
     }
 }
+
+#[gpui::test]
+fn selection_preview_fitted_paints_thin_originals_at_both_scales(cx: &mut TestAppContext) {
+    use flea::ui_logic_preview_core::pixels::decode_size;
+    use gpui::px;
+
+    let root = Root::new("thin-originals");
+    let dir = root.0.to_string_lossy();
+    for (w, h) in [(4096, 1), (1, 4096)] {
+        let name = format!("{w}x{h}.png");
+        image::RgbaImage::from_pixel(w, h, image::Rgba([255; 4]))
+            .save(root.0.join(&name))
+            .expect("write thin original");
+        for scale in [1_f32, 2.] {
+            let (shell, cx) = open(cx, &dir);
+            cx.simulate_scale_factor_change(scale);
+            super::test_shell::land(
+                &shell,
+                cx,
+                &dir,
+                vec![file(&name, "image-png", "Image", 0o100644)],
+                1,
+            );
+            let lines = local(&shell, cx, &dir);
+            meta(&shell, cx, &lines, &format!(r#","w":{w},"h":{h}"#));
+            thumbed(&shell, cx, &lines, 0, "");
+            settle(cx);
+
+            let image = cx
+                .debug_bounds("column-preview-image")
+                .expect("the original is drawn");
+            let room = cx
+                .debug_bounds("column-preview-picture")
+                .expect("the column frame is drawn");
+            let minimum = px(scale.recip());
+            assert_eq!(image.size.width.min(image.size.height), minimum);
+            let overlap = image.intersect(&room).size;
+            assert!(overlap.width >= minimum && overlap.height >= minimum);
+            let (decoded_w, decoded_h) = decode_size(
+                f64::from(image.size.width),
+                f64::from(image.size.height),
+                f64::from(scale),
+                f64::from(w),
+                f64::from(h),
+                false,
+            );
+            assert_eq!(decoded_w.min(decoded_h), 1);
+            assert!(decoded_w.max(decoded_h) > 1);
+
+            let raster = shell.read_with(cx, |shell, cx| {
+                shell
+                    .selection_preview(0)
+                    .expect("the Columns preview is mounted")
+                    .read(cx)
+                    .drawn
+                    .as_ref()
+                    .and_then(|frame| frame.image.clone())
+                    .expect("the original was decoded")
+            });
+            assert!(cx.update(|window, _| window.has_image_atlas_entry(&raster)));
+            cx.update(|window, _| window.remove_window());
+        }
+    }
+}

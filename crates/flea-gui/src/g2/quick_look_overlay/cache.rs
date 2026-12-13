@@ -116,3 +116,159 @@ impl QuickLook {
         }
     }
 }
+
+#[cfg(test)]
+mod limit_tests {
+    use super::*;
+    use crate::g2::quick_look_overlay::{Body, Subject};
+    use flea::ui_logic_preview_core::{kinds::State, rect::Shape};
+    use gpui::{AppContext, TestAppContext};
+
+    fn key(index: usize) -> Key {
+        Key::new(
+            Path::new(&format!("/cache/{index}.png")),
+            (16, 16),
+            (0, 0, 0, 0, 0, 0, 0),
+        )
+    }
+
+    fn raster(width: u32, height: u32) -> Arc<RenderImage> {
+        Arc::new(RenderImage::new(vec![image::Frame::new(
+            image::RgbaImage::from_pixel(width, height, image::Rgba([255; 4])),
+        )]))
+    }
+
+    fn cache_order(look: &QuickLook, indices: &[usize]) {
+        assert!(look
+            .raster_cache
+            .keys()
+            .into_iter()
+            .eq(indices.iter().copied().map(key)));
+    }
+
+    #[gpui::test]
+    fn cache_evicts_the_oldest_image_on_the_sixth_insert(cx: &mut TestAppContext) {
+        cx.update(|cx| {
+            let look = cx.new(|_| QuickLook::new(Arc::new(crate::test_catalogs::english())));
+            look.update(cx, |look, cx| {
+                for index in 0..6 {
+                    look.keep_raster(key(index), raster(16, 16), cx);
+                }
+                assert_eq!(look.raster_cache.0.len(), 5);
+                cache_order(look, &[1, 2, 3, 4, 5]);
+                assert!(look.raster_cache.get(&key(0)).is_none());
+            });
+        });
+    }
+
+    #[gpui::test]
+    fn cache_evicts_multiple_oldest_images_to_fit_64_mib(cx: &mut TestAppContext) {
+        cx.update(|cx| {
+            let look = cx.new(|_| QuickLook::new(Arc::new(crate::test_catalogs::english())));
+            look.update(cx, |look, cx| {
+                for index in 0..3 {
+                    look.keep_raster(key(index), raster(1024, 4352), cx);
+                }
+                cache_order(look, &[0, 1, 2]);
+                look.keep_raster(key(3), raster(2048, 4352), cx);
+                cache_order(look, &[2, 3]);
+                let bytes = look
+                    .raster_cache
+                    .0
+                    .iter()
+                    .map(|entry| entry.bytes)
+                    .sum::<usize>();
+                assert_eq!(bytes, 51 << 20);
+                assert!(bytes <= 64 << 20);
+            });
+        });
+    }
+
+    #[gpui::test]
+    fn cache_reuse_moves_the_image_to_the_back_of_the_lru(cx: &mut TestAppContext) {
+        cx.update(|cx| {
+            let look = cx.new(|_| QuickLook::new(Arc::new(crate::test_catalogs::english())));
+            look.update(cx, |look, cx| {
+                for index in 0..5 {
+                    look.keep_raster(key(index), raster(16, 16), cx);
+                }
+                let reused = look.raster_cache.get(&key(0)).expect("cached image");
+                look.keep_raster(key(5), raster(16, 16), cx);
+                cache_order(look, &[2, 3, 4, 0, 5]);
+                assert!(look.raster_cache.contains(&reused));
+                assert!(look.raster_cache.get(&key(1)).is_none());
+            });
+        });
+    }
+
+    #[gpui::test]
+    fn cache_retires_unheld_evictions_but_keeps_the_held_atlas_tile(cx: &mut TestAppContext) {
+        let (look, cx) =
+            cx.add_window_view(|_, _| QuickLook::new(Arc::new(crate::test_catalogs::english())));
+        let active = raster(16, 16);
+        look.update(cx, |look, cx| {
+            let path = key(0).path;
+            look.manual_raster = true;
+            look.open(
+                Subject {
+                    name: "0.png".into(),
+                    hidden: false,
+                    icon: "image-png".into(),
+                    mode: 0o100644,
+                    state: State::Image,
+                    shape: Shape {
+                        kind: State::Image,
+                        known: true,
+                        w: 16.,
+                        h: 16.,
+                        orient: 1,
+                    },
+                    body: Body::Image {
+                        path: path.clone(),
+                        w: 16.,
+                        h: 16.,
+                    },
+                },
+                true,
+                cx,
+            );
+            look.picture_interim(path, active.clone(), 1., cx);
+            look.keep_raster(key(0), active.clone(), cx);
+        });
+        cx.update(|window, cx| {
+            window.refresh();
+            window.draw(cx).clear(cx);
+            assert!(window.has_image_atlas_entry(&active));
+        });
+        let unheld = raster(16, 16);
+        let unheld_id = unheld.id;
+        let unheld_weak = Arc::downgrade(&unheld);
+        look.update(cx, |look, cx| {
+            look.hold_card(cx);
+            assert!(look
+                .held_raster()
+                .is_some_and(|image| Arc::ptr_eq(image, &active)));
+            look.keep_raster(key(1), unheld, cx);
+            for index in 2..7 {
+                look.keep_raster(key(index), raster(16, 16), cx);
+            }
+            cache_order(look, &[2, 3, 4, 5, 6]);
+        });
+        cx.run_until_parked();
+        look.read_with(cx, |look, _| {
+            assert_eq!(look.retired_ids, [unheld_id]);
+            assert!(Arc::strong_count(&active) > 1);
+        });
+        assert!(unheld_weak.upgrade().is_none());
+        assert!(cx.update(|window, _| window.has_image_atlas_entry(&active)));
+
+        let active_id = active.id;
+        drop(active);
+        look.update(cx, |look, cx| look.release_held(cx));
+        cx.run_until_parked();
+        look.read_with(cx, |look, _| {
+            assert_eq!(look.retired_ids, [unheld_id, active_id])
+        });
+        cx.update(|window, _| window.remove_window());
+    }
+}

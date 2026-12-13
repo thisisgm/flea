@@ -64,11 +64,16 @@ pub(super) fn drawn(
         limit,
     );
     let scale = f64::from(fit as f32);
+    let minimum = if device > 0. && w > 0. && h > 0. {
+        f64::from(device).recip()
+    } else {
+        0.
+    };
     match crate::preview_quality::fitted_pixels(w, h, fit, limit, device.into()) {
         Some(own) => crate::preview_quality::own_size(own, device.into()),
         None => crate::preview_quality::logical_size(
-            (w * scale).round(),
-            (h * scale).round(),
+            (w * scale).round().max(minimum),
+            (h * scale).round().max(minimum),
             device.into(),
         ),
     }
