@@ -13,41 +13,78 @@ fn draw_columns(app: &mut gpui::HeadlessAppContext, handle: gpui::WindowHandle<C
 fn columns_language_capture_keeps_scrolled_paragraph_text() {
     let (mut app, handle) = mount_columns_view(240., 89.);
     draw_columns(&mut app, handle);
-    let expected = handle
+    let rows = handle
         .update(&mut app, |code, _, cx| {
             let cells = code.text_cells(code.advance.expect("mounted font advance"));
-            let marker = "SCROLLED";
-            let expected = format!("{marker}{}", "z".repeat(cells - marker.len()));
-            let text = format!(
-                "{}{expected}{}",
-                "x".repeat(cells * 71),
-                "y".repeat(cells * 29)
-            );
-            open_paragraph(code, text, cx);
-            expected
+            let rows: Vec<_> = (0..101)
+                .map(|row| {
+                    let marker = if row == 71 {
+                        "SCROLLED".into()
+                    } else {
+                        format!("ROW{row:03}")
+                    };
+                    format!("{marker}{}", "z".repeat(cells - marker.len()))
+                })
+                .collect();
+            open_paragraph(code, rows.concat(), cx);
+            rows
         })
         .expect("open the paragraph");
-    draw_columns(&mut app, handle);
-    for rows in [64, 5, 2] {
-        handle
+    let mut overlap = 0;
+    let mut reverse = 0;
+    for (top, scroll) in [
+        (0, 0),
+        (64, 64),
+        (69, 5),
+        (71, 2),
+        (70, -1),
+        (69, -1),
+        (68, -1),
+        (67, -1),
+        (66, -1),
+        (65, -1),
+    ] {
+        let before = handle
             .update(&mut app, |code, _, cx| {
-                code.scroll_rows(rows, cx);
+                if scroll != 0 {
+                    code.scroll_rows(scroll, cx);
+                }
+                code.cache.shaped()
             })
             .expect("scroll the paragraph");
         draw_columns(&mut app, handle);
+        let built = handle
+            .update(&mut app, |code, _, _| {
+                assert_eq!((code.top, code.offset), (0, top as f32 * code.metrics.row));
+                if top == 71 {
+                    let prepared = code.prepared(0).expect("scrolled paragraph window");
+                    assert_eq!(prepared.row_offset, 71);
+                    assert!(prepared.byte_offset > 0);
+                }
+                let mut bodies: Vec<_> =
+                    rows[top..top + 3].iter().cloned().map(Json::Str).collect();
+                let cut = &rows[top + 3];
+                bodies.push(Json::Str(cut[..cut.len() - 1].into()));
+                bodies.push(Json::Str(String::new()));
+                assert_eq!(
+                    code.language_capture().get("bodies"),
+                    Some(&Json::Arr(bodies)),
+                    "captured bodies at top {top}"
+                );
+                code.cache.shaped() - before
+            })
+            .expect("read the scrolled capture");
+        if top == 71 {
+            overlap = built;
+        }
+        if scroll == -1 {
+            reverse += built;
+        }
     }
-    handle
-        .update(&mut app, |code, _, _| {
-            let prepared = code.prepared(0).expect("scrolled paragraph window");
-            assert_eq!(prepared.row_offset, 71);
-            assert!(prepared.byte_offset > 0);
-            let capture = code.language_capture();
-            let Some(Json::Arr(bodies)) = capture.get("bodies") else {
-                panic!("expected captured bodies");
-            };
-            assert_eq!(bodies.first(), Some(&Json::Str(expected)));
-        })
-        .expect("read the scrolled capture");
+    assert!(
+        overlap == 3 && reverse <= 7,
+        "top 71 built {overlap} rows and six reverse steps built {reverse} rows"
+    );
 }
 
 #[test]

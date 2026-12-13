@@ -351,7 +351,7 @@ impl CodeView {
     pub fn has_number(&self, line: usize) -> bool {
         self.cache
             .rows
-            .peek(&(line, 0, 0, false))
+            .peek(&(line, 0, false))
             .is_some_and(|shaped| shaped.number.is_some())
     }
 

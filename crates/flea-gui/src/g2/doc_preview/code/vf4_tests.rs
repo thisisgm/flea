@@ -203,7 +203,7 @@ fn columns_scroll_shapes_paragraph_tail_before_the_next_line() {
         assert_eq!(code.top, 0);
         assert_eq!(code.offset, row * 16.);
         let (_, shaped) = &tail.rows[0];
-        assert_eq!(shaped.line, 0);
+        assert_eq!((shaped.line, shaped.row), (0, 16));
         let piece = &shaped.pieces[0];
         let prepared = code.prepared(0).expect("paragraph window");
         assert!(prepared.covers(16..17));

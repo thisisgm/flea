@@ -8,14 +8,13 @@ thread_local! {
     static SHAPED_BYTES: Cell<usize> = const { Cell::new(0) };
 }
 
-/// The bytes shaped on this thread so far, for the count tests.
 pub fn shaped_bytes() -> usize {
     SHAPED_BYTES.with(Cell::get)
 }
 
-/// One coloured piece with a full-line source offset and a local offset into the prepared window.
 pub struct Piece {
     pub start: usize,
+    // Byte offset in the row's retained text.
     pub text_start: usize,
     pub len: usize,
     pub ink: usize,
@@ -26,6 +25,7 @@ pub struct Piece {
 /// One row of a line as shaped, and the gutter number on the line's first row.
 pub struct Shaped {
     pub line: usize,
+    pub row: usize,
     pub pieces: Vec<Piece>,
     pub number: Option<GlyphRun>,
 }
@@ -134,11 +134,11 @@ impl<K: Copy + Eq + Hash, V: Clone> Lru<K, V> {
     }
 }
 
-/// The shaped rows in view, keyed by (line, row, prepared window start row, clipped continuation).
+/// The shaped rows in view, keyed by (line, row, clipped continuation).
 #[derive(Default)]
 pub struct RowCache {
     shaping: Option<Shaping>,
-    pub rows: Lru<(usize, usize, usize, bool), Rc<Shaped>>,
+    pub rows: Lru<(usize, usize, bool), Rc<Shaped>>,
 }
 
 impl RowCache {
@@ -349,7 +349,7 @@ pub fn shape_row(
             let width = run.line().width;
             pieces.push(Piece {
                 start: prepared.source_offset(from),
-                text_start: from,
+                text_start: from - range.start,
                 len: to - from,
                 ink: *ink,
                 x,
@@ -363,7 +363,7 @@ pub fn shape_row(
         let ink = pieces.last().map_or(0, |piece| piece.ink);
         pieces.push(Piece {
             start: prepared.source_end(&range),
-            text_start: range.end,
+            text_start: range.end - range.start,
             len: 0,
             ink,
             x,
@@ -375,7 +375,7 @@ pub fn shape_row(
     if pieces.is_empty() {
         pieces.push(Piece {
             start: prepared.source_offset(range.start),
-            text_start: range.start,
+            text_start: 0,
             len: 0,
             ink: 0,
             x,
@@ -384,6 +384,7 @@ pub fn shape_row(
     }
     Shaped {
         line: number.saturating_sub(1),
+        row: prepared.row_offset + row,
         pieces,
         number: gutter,
     }

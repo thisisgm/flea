@@ -162,7 +162,7 @@ impl CodeView {
             }
             for r in first..last {
                 let cut = plain && r + 1 == last && last < count;
-                let key = (line, r, prepared.row_offset, cut);
+                let key = (line, r, cut);
                 let shaped = self.cache.rows.get_or_make(key, || {
                     Rc::new(shape::shape_row(
                         window,
@@ -203,6 +203,12 @@ impl CodeView {
                     let baseline = baseline(number, top, row, window) - px(NUMBER_RISE);
                     let _ = window.paint_glyph_run(point(x, baseline), number, self.palette.gutter);
                 }
+                let prepared = self.prepared.borrow();
+                let capture = prepared.1.peek(&shaped.line).and_then(|prepared| {
+                    let local = shaped.row.checked_sub(prepared.row_offset)?;
+                    let range = prepared.rows.get(local)?;
+                    Some((prepared, range.start))
+                });
                 for piece in &shaped.pieces {
                     let ink: Hsla = self.palette.inks[piece.ink];
                     let y = baseline(&piece.run, top, row, window);
@@ -210,12 +216,13 @@ impl CodeView {
                         .paint_glyph_run(point(origin.x + text_left + piece.x, y), &piece.run, ink)
                         .is_ok()
                     {
-                        if let Some(prepared) = self.prepared.borrow().1.peek(&shaped.line) {
+                        if let Some((prepared, row_start)) = capture {
+                            let start = row_start + piece.text_start;
                             self.painted_syntax
                                 .borrow_mut()
                                 .push(super::capture::Syntax {
                                     text: Rc::clone(prepared),
-                                    span: piece.text_start..piece.text_start + piece.len,
+                                    span: start..start + piece.len,
                                     ink,
                                 });
                         }
