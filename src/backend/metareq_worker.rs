@@ -4,7 +4,7 @@ use std::{
     collections::HashMap,
     path::PathBuf,
     sync::{mpsc, LazyLock, Mutex},
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 const QUEUE: usize = 8;
@@ -27,7 +27,7 @@ impl Workers {
         let key = ProbeKey::for_path(&job.path, &body);
         let lane = match &key {
             ProbeKey::Mount(_) => &mut self.remote,
-            ProbeKey::Path(_) => &mut self.local,
+            ProbeKey::Parent(_) => &mut self.local,
         };
         let worker = lane.get_or_insert_with(|| {
             Worker::start(QUEUE, |(job, key): Probe| {
@@ -97,18 +97,11 @@ impl Job {
         deadline: Duration,
         read: impl FnOnce(&Path, bool, bool, Option<&Formats>) -> Meta + Send + 'static,
     ) {
-        let mount = match &key {
-            ProbeKey::Mount(mount) => Some(mount.clone()),
-            ProbeKey::Path(_) => None,
-        };
-        if mount
-            .as_ref()
-            .is_some_and(|mount| iomount::is_stuck(mount, iomount::STUCK_TTL))
-        {
+        if key.is_stuck() {
             self.unavailable();
             return;
         }
-        let Some(permit) = ProbePermit::take(key) else {
+        let Some(permit) = ProbePermit::take(key.clone()) else {
             self.unavailable();
             return;
         };
@@ -128,16 +121,18 @@ impl Job {
         }
         let result = receive.recv_timeout(deadline);
         drop(receive);
-        if let Some(mount) = mount {
-            match &result {
-                Ok(_) => iomount::clear_stuck(&mount),
-                Err(mpsc::RecvTimeoutError::Timeout) => iomount::mark_stuck(&mount),
-                Err(mpsc::RecvTimeoutError::Disconnected) => (),
-            }
-        }
         match result {
-            Ok(meta) => self.reply(&meta),
-            Err(_) => self.unavailable(),
+            Ok(meta) => {
+                if let ProbeKey::Mount(mount) = &key {
+                    iomount::clear_stuck(mount);
+                }
+                self.reply(&meta);
+            }
+            Err(mpsc::RecvTimeoutError::Timeout) => {
+                key.mark_stuck();
+                self.unavailable();
+            }
+            Err(mpsc::RecvTimeoutError::Disconnected) => self.unavailable(),
         }
     }
 }
@@ -156,8 +151,14 @@ fn unavailable_reply(tx: &mpsc::Sender<OpMsg>, row: usize, token: usize) {
 #[derive(Clone, Eq, Hash, PartialEq)]
 enum ProbeKey {
     Mount(PathBuf),
-    Path(PathBuf),
+    Parent(PathBuf),
 }
+
+type ProbeTable = Mutex<HashMap<ProbeKey, usize>>;
+static LOCAL_PROBES: LazyLock<ProbeTable> = LazyLock::new(|| Mutex::new(HashMap::new()));
+static REMOTE_PROBES: LazyLock<ProbeTable> = LazyLock::new(|| Mutex::new(HashMap::new()));
+static STUCK_PARENTS: LazyLock<Mutex<HashMap<PathBuf, Instant>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
 
 impl ProbeKey {
     fn for_path(path: &Path, body: &str) -> Self {
@@ -165,20 +166,53 @@ impl ProbeKey {
         if iomount::is_remote(path, body) {
             Self::Mount(iomount::mount_key(path, body))
         } else {
-            Self::Path(path.to_path_buf())
+            let parent = path.parent().unwrap_or(path);
+            let parent = if parent.as_os_str().is_empty() {
+                Path::new(".")
+            } else {
+                parent
+            };
+            Self::Parent(parent.components().collect())
+        }
+    }
+
+    fn probes(&self) -> &'static ProbeTable {
+        match self {
+            Self::Mount(_) => &REMOTE_PROBES,
+            Self::Parent(_) => &LOCAL_PROBES,
+        }
+    }
+
+    fn is_stuck(&self) -> bool {
+        match self {
+            Self::Mount(mount) => iomount::is_stuck(mount, iomount::STUCK_TTL),
+            Self::Parent(parent) => STUCK_PARENTS.lock().is_ok_and(|stuck| {
+                stuck
+                    .get(parent)
+                    .is_some_and(|marked| marked.elapsed() < iomount::STUCK_TTL)
+            }),
+        }
+    }
+
+    fn mark_stuck(&self) {
+        match self {
+            Self::Mount(mount) => iomount::mark_stuck(mount),
+            Self::Parent(parent) => {
+                if let Ok(mut stuck) = STUCK_PARENTS.lock() {
+                    stuck.retain(|_, marked| marked.elapsed() < iomount::STUCK_TTL);
+                    stuck.insert(parent.clone(), Instant::now());
+                }
+            }
         }
     }
 }
-
-static PROBES: LazyLock<Mutex<HashMap<ProbeKey, usize>>> =
-    LazyLock::new(|| Mutex::new(HashMap::new()));
 
 // A permit stays with the syscall after its waiter times out.
 struct ProbePermit(ProbeKey);
 
 impl ProbePermit {
     fn take(key: ProbeKey) -> Option<Self> {
-        let mut probes = PROBES.lock().ok()?;
+        let mut probes = key.probes().lock().ok()?;
         if !probes.contains_key(&key) && probes.len() >= PROBE_KEYS {
             return None;
         }
@@ -193,7 +227,7 @@ impl ProbePermit {
 
 impl Drop for ProbePermit {
     fn drop(&mut self) {
-        if let Ok(mut probes) = PROBES.lock() {
+        if let Ok(mut probes) = self.0.probes().lock() {
             if let Some(active) = probes.get_mut(&self.0) {
                 *active -= 1;
                 if *active == 0 {

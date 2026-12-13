@@ -5,7 +5,10 @@ use crate::{
 };
 use std::{
     os::unix::fs::symlink,
-    sync::mpsc::{self, Receiver, Sender},
+    sync::{
+        atomic::{AtomicUsize, Ordering},
+        mpsc::{self, Receiver, Sender},
+    },
 };
 
 const WAIT: Duration = Duration::from_secs(5);
@@ -178,44 +181,56 @@ fn healthy_remote_probes_serialize_and_supersede_queued_cursor_moves() {
 }
 
 #[test]
-fn exhausted_symlink_permits_leave_an_unrelated_sibling_healthy() {
-    let dir = TestDir::new("meta-link-permits");
-    let dead = dir.dir("dead");
-    let target = dir.file("dead/target.txt", "one\n");
-    let _body = iomount::test_hold_body(remote_mount(&dead));
-    let local = dir.file("local.txt", "one\n");
-    let link = dir.join("link.txt");
-    let healthy_link = dir.join("healthy-link.txt");
-    symlink(&target, &link).unwrap();
-    symlink(&local, &healthy_link).unwrap();
-    let (tx, rx) = mpsc::channel();
-    let (arrive, arrived) = mpsc::channel();
+fn a_stalled_local_parent_refuses_siblings_and_leaves_other_folders_healthy() {
+    let dir = TestDir::new("meta-local-stuck");
+    let dead = dir.dir("dead-mount");
+    let remote = dir.dir("healthy-mount");
+    let remote_file = dir.file("healthy-mount/row.txt", "one\n");
+    let local_file = dir.file("local.txt", "one\n");
+    let link = dir.join("nas");
+    symlink(&dead, &link).unwrap();
+    let _body = iomount::test_hold_body(format!(
+        "{}3 1 0:3 / {} rw - nfs4 server:/b rw\n",
+        remote_mount(&dead),
+        remote.display()
+    ));
+    let (local_tx, local_rx) = mpsc::channel();
+    let (remote_tx, remote_rx) = mpsc::channel();
+    let (started, arrived) = mpsc::channel();
     let (release, blocked) = mpsc::channel::<()>();
     let blocked = Mutex::new(blocked);
+    let invocations = Arc::new(AtomicUsize::new(0));
+    let observed = invocations.clone();
     let mut workers = Workers {
         local: Some(fixture_worker(DEADLINE, move |token, _| {
-            if token < 3 {
-                arrive.send(token).unwrap();
+            if token < 35 {
+                observed.fetch_add(1, Ordering::Relaxed);
+            }
+            if token == 0 {
+                started.send(()).unwrap();
                 let _ = blocked.lock().unwrap().recv_timeout(WAIT);
             }
         })),
         ..Default::default()
     };
-    for token in [1, 2] {
-        workers.submit(None, job(&link, token, &tx));
-        assert_eq!(arrived.recv_timeout(WAIT).unwrap(), token);
-        expect_failed(&rx, token);
+    workers.submit(None, job(&link.join("f0"), 0, &local_tx));
+    arrived.recv_timeout(WAIT).unwrap();
+    expect_failed(&local_rx, 0);
+    let key = ProbeKey::Parent(link.clone());
+    assert!(key.is_stuck());
+    assert_eq!(LOCAL_PROBES.lock().unwrap().get(&key), Some(&1));
+
+    workers.submit(None, job(&remote_file, 36, &remote_tx));
+    for token in 1..34 {
+        workers.submit(None, job(&link.join(format!("f{token}")), token, &local_tx));
+        expect_failed(&local_rx, token);
     }
-    assert_eq!(
-        PROBES.lock().unwrap().get(&ProbeKey::Path(link.clone())),
-        Some(&2)
-    );
-    workers.submit(None, job(&link, 3, &tx));
-    expect_failed(&rx, 3);
-    workers.submit(None, job(&healthy_link, 4, &tx));
-    expect_ok(&rx, 4);
-    workers.submit(None, job(&local, 5, &tx));
-    expect_ok(&rx, 5);
+    workers.submit(None, job(&link.join("f34"), 34, &local_tx));
+    workers.submit(None, job(&local_file, 35, &local_tx));
+    expect_failed(&local_rx, 34);
+    expect_ok(&local_rx, 35);
+    expect_ok(&remote_rx, 36);
+    assert_eq!(invocations.load(Ordering::Relaxed), 1);
     drop(release);
 }
 
@@ -235,9 +250,13 @@ fn a_stalled_remote_probe_only_marks_its_own_mount_stuck() {
     let (tx, rx) = mpsc::channel();
     let (release, blocked) = mpsc::channel::<()>();
     let blocked = Mutex::new(blocked);
+    let refused_invocations = Arc::new(AtomicUsize::new(0));
+    let observed = refused_invocations.clone();
     let mut workers = Workers {
         remote: Some(fixture_worker(DEADLINE, move |token, _| {
-            assert_ne!(token, 2, "a stuck mount must decline new probes");
+            if token == 2 {
+                observed.fetch_add(1, Ordering::Relaxed);
+            }
             if token == 1 {
                 let _ = blocked.lock().unwrap().recv_timeout(WAIT);
             }
@@ -248,11 +267,15 @@ fn a_stalled_remote_probe_only_marks_its_own_mount_stuck() {
     expect_failed(&rx, 1);
     assert!(iomount::is_stuck(&a, iomount::STUCK_TTL));
     assert_eq!(
-        PROBES.lock().unwrap().get(&ProbeKey::Mount(a.clone())),
+        REMOTE_PROBES
+            .lock()
+            .unwrap()
+            .get(&ProbeKey::Mount(a.clone())),
         Some(&1)
     );
     workers.submit(None, job(&a.join("rejected.txt"), 2, &tx));
     expect_failed(&rx, 2);
+    assert_eq!(refused_invocations.load(Ordering::Relaxed), 0);
     workers.submit(None, job(&healthy, 3, &tx));
     expect_ok(&rx, 3);
     workers.submit(None, job(&local, 4, &tx));

@@ -3,7 +3,7 @@ use gpui::{Context, Task, Window};
 use std::time::Duration;
 
 const RAPID_MS: u64 = 120;
-const SETTLE_MS: u64 = 80;
+pub(crate) const SETTLE_MS: u64 = 80;
 
 #[derive(Default)]
 pub(crate) struct CursorSettle {

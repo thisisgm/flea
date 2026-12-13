@@ -1,6 +1,7 @@
 use super::*;
 use crate::{
     backend::Backend,
+    input::cursor_settle::SETTLE_MS,
     state::{tests::shell_with, Shell},
     window::startup::View,
 };
@@ -100,6 +101,10 @@ fn render_in(cx: &mut TestAppContext, state: PreviewState) {
             }
 
             shell.sync_selection_previews(window, cx);
+            if state == PreviewState::Settling {
+                // Keep preview notifications out of the Shell timer observation.
+                shell.panes[0].as_mut().unwrap().preview_watch = None;
+            }
             let preview = shell.selection_preview(0).unwrap();
             preview.update(cx, |view, cx| {
                 view.drawn = None;
@@ -138,13 +143,24 @@ fn render_in(cx: &mut TestAppContext, state: PreviewState) {
 
     if state == PreviewState::Settling {
         cx.run_until_parked();
-        let notified = Rc::new(std::cell::Cell::new(false));
-        let seen = notified.clone();
-        let _watch = cx.update(|_, cx| cx.observe(&shell, move |_, _| seen.set(true)));
         cx.executor()
-            .advance_clock(std::time::Duration::from_millis(80));
+            .advance_clock(std::time::Duration::from_millis(SETTLE_MS - 2));
         cx.run_until_parked();
-        assert!(notified.get(), "the settle timer requests a repaint");
+        let notified = Rc::new(std::cell::Cell::new(0));
+        let seen = notified.clone();
+        let _watch = cx.update(|_, cx| cx.observe(&shell, move |_, _| seen.set(seen.get() + 1)));
+        cx.executor()
+            .advance_clock(std::time::Duration::from_millis(1));
+        cx.run_until_parked();
+        shell.read_with(cx, |shell, _| {
+            let host = shell.panes[0].as_ref().unwrap();
+            assert!(host.input.cursor_settle.waiting(&host.pane));
+        });
+        assert_eq!(notified.replace(0), 0, "no repaint before settle expires");
+        cx.executor()
+            .advance_clock(std::time::Duration::from_millis(1));
+        cx.run_until_parked();
+        assert!(notified.get() >= 1, "the settle timer requests a repaint");
         cx.update(|window, cx| window.draw(cx).clear(cx));
         preview.read_with(cx, |view, _| {
             assert!(view.refinement_mode == RefinementMode::Active);
