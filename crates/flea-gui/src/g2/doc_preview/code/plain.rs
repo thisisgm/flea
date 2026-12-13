@@ -102,6 +102,7 @@ impl Prepared {
         self.source_offset(kept.end)
     }
 
+    // Segment at gaps so a clipped cluster prefix never joins the next stored unit.
     pub(super) fn ellipsis_end(&self, range: &Range<usize>, mut cells: usize) -> usize {
         let gaps = self
             .plain
