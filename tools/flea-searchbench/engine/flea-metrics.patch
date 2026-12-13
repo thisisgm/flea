@@ -62,7 +62,7 @@
 +            let priors = session.priors.is_some();
 +            let index = session.index.lock().unwrap();
 +            writeln!(out, r#"{{"t":"searchready","n":{},"bytes":{},"ms":{:.6},"capped":{},"partial_reason":"{}","d10_priors":{}}}"#,
-+                index.len(), crate::backend::searchindex::index_bytes(&index),
++                index.len(), index.bytes(false),
 +                session.opened_at.elapsed().as_secs_f64() * 1000.0, index.partial.is_some(), index.partial.unwrap_or(""), priors).ok();
 +            drop(index);
 +            out.flush().ok();
@@ -120,7 +120,7 @@
 +            let priors = session.priors.is_some();
 +            let index = session.index.lock().unwrap();
 +            writeln!(out, r#"{{"t":"searchready","n":{},"bytes":{},"ms":{:.6},"capped":{},"partial_reason":"{}","d10_priors":{}}}"#,
-+                index.len(), super::searchindex::index_bytes(&index),
++                index.len(), index.bytes(false),
 +                session.opened_at.elapsed().as_secs_f64() * 1000.0, index.partial.is_some(), index.partial.unwrap_or(""), priors).ok();
 +            drop(index);
 +            out.flush().ok();

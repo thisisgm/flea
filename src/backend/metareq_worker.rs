@@ -10,11 +10,11 @@ use std::{
 
 #[path = "metareq_worker_probe.rs"]
 mod probe;
-use probe::{bounded, ProbeKey};
+pub(in crate::backend) use probe::{bounded, ProbeKey};
 
 #[path = "metareq_worker_resolve.rs"]
 mod resolve;
-pub(in crate::backend) use resolve::bounded_path;
+pub(in crate::backend) use resolve::resolve_key;
 
 const QUEUE: usize = 8;
 type Probe = (Job, ProbeKey);

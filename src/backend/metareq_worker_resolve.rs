@@ -50,19 +50,14 @@ pub(super) fn classify(
     })
 }
 
-pub(in crate::backend) fn bounded_path<T: Send + 'static>(
+pub(in crate::backend) fn resolve_key(
     path: PathBuf,
     body: Arc<str>,
     deadline: Duration,
-    run: impl FnOnce() -> T + Send + 'static,
-) -> Option<T> {
-    let key = remote_key(&path, &body).or_else(|| {
+) -> Option<ProbeKey> {
+    remote_key(&path, &body).or_else(|| {
         let key = local_key(&path, &body);
         classify(path, key, body, deadline, |part| std::fs::read_link(part))
-    })?;
-    bounded(key, deadline, move |active| {
-        active.check_deadline()?;
-        Ok(Some(run()))
     })
 }
 

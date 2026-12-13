@@ -2,7 +2,7 @@ use super::*;
 use crate::backend::{
     events::{Event, Sender},
     iomount,
-    metareq::bounded_path,
+    metareq::{bounded, resolve_key, ProbeKey},
     peekpump::Pump,
 };
 use std::{io, sync::Arc, time::Duration};
@@ -48,7 +48,8 @@ impl Job {
             }
         };
         let scanned = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            bounded_path(base, body, deadline, move || {
+            let key = resolve_key(base, body, deadline)?;
+            let run = move || {
                 // Arm before scanning so a creation during the scan can trigger a refresh.
                 if let Some(pump) = &self.watch {
                     let wd = crate::backend::watch::Watch::add_raw(
@@ -60,7 +61,16 @@ impl Job {
                         .send(Event::PeekArmed(wd, flea::bytename::exact(&self.path)));
                 }
                 scan(self)
-            })
+            };
+            match key {
+                ProbeKey::Local(_) => Some(run()),
+                ProbeKey::Mount(_) | ProbeKey::Isolated(_) => {
+                    bounded(key, deadline, move |active| {
+                        active.check_deadline()?;
+                        Ok(Some(run()))
+                    })
+                }
+            }
         }));
         let _ = tx.send(Event::PeekResult(scanned.ok().flatten().unwrap_or(reply)));
     }

@@ -9,7 +9,7 @@ const PROBES_PER_KEY: usize = 2;
 const PROBE_KEYS: usize = 32;
 
 #[derive(Clone, Eq, Hash, PartialEq)]
-pub(super) enum ProbeKey {
+pub(in crate::backend) enum ProbeKey {
     Mount(PathBuf),
     Local(PathBuf),
     Isolated(PathBuf),
@@ -34,7 +34,7 @@ impl ProbeKey {
         }
     }
 
-    pub(super) fn is_stuck(&self) -> bool {
+    pub(in crate::backend) fn is_stuck(&self) -> bool {
         match self {
             Self::Mount(path) => iomount::is_stuck(path, iomount::STUCK_TTL),
             Self::Local(_) | Self::Isolated(_) => STUCK_LOCAL.lock().is_ok_and(|stuck| {
@@ -92,16 +92,16 @@ impl Drop for ProbePermit {
     }
 }
 
-pub(super) struct TimedOut;
+pub(in crate::backend) struct TimedOut;
 
-pub(super) struct ActiveProbe {
+pub(in crate::backend) struct ActiveProbe {
     permit: ProbePermit,
     attribution: Arc<Mutex<Option<ProbeKey>>>,
     expires: Instant,
 }
 
 impl ActiveProbe {
-    pub(super) fn check_deadline(&self) -> Result<(), TimedOut> {
+    pub(in crate::backend) fn check_deadline(&self) -> Result<(), TimedOut> {
         if Instant::now() >= self.expires {
             return Err(TimedOut);
         }
@@ -124,7 +124,7 @@ impl ActiveProbe {
     }
 }
 
-pub(super) fn bounded<T: Send + 'static>(
+pub(in crate::backend) fn bounded<T: Send + 'static>(
     key: ProbeKey,
     deadline: Duration,
     run: impl FnOnce(&mut ActiveProbe) -> Result<Option<T>, TimedOut> + Send + 'static,

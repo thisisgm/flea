@@ -1,13 +1,16 @@
 // Bench-only entry points compile inside the candidate backend, never the packaged binary.
 use super::searchindex::Index;
+use super::searchread::RowFlags;
+use super::searchreq::SearchRow;
 use super::searchsession::Session;
+use std::ffi::OsStr;
 use std::io::{self, BufRead, Write};
 use std::path::Path;
 use std::time::Instant;
 
-fn paths(rows: &[(String, bool)]) -> String {
+fn paths(rows: &[SearchRow]) -> String {
     rows.iter()
-        .map(|(path, _)| format!("\"{}\"", crate::json::escape(path)))
+        .map(|(path, _, _)| format!("\"{}\"", crate::json::escape(path)))
         .collect::<Vec<_>>()
         .join(",")
 }
@@ -90,7 +93,9 @@ fn serve(threads: usize) -> Result<(), String> {
                 let cpu = cpu_ns();
                 let mut index = Index::new();
                 for path in text.lines() {
-                    if !index.push(path, false) {
+                    let (parent, name) = path.rsplit_once('/').unwrap_or(("", path));
+                    let entry = (OsStr::new(name), RowFlags::new(false, false));
+                    if !index.push_entries(OsStr::new(parent), std::iter::once(entry)) {
                         return Err("partial match index".into());
                     }
                 }
@@ -130,7 +135,7 @@ fn serve(threads: usize) -> Result<(), String> {
                     let rank = answer
                         .rows
                         .iter()
-                        .position(|(path, _)| path == fields[2])
+                        .position(|(path, _, _)| path == fields[2])
                         .map_or(0, |p| p + 1);
                     say(&format!(
                         r#"{{"t":"audit","gen":{gen},"n":{},"rank":{rank},"core_ms":{core_ms}}}"#,

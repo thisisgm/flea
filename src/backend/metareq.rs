@@ -344,7 +344,7 @@ pub fn meta_reply(row: usize, meta: &Meta, token: usize) -> String {
     line
 }
 
-pub(super) use worker::{bounded_path, Job, Workers};
+pub(super) use worker::{bounded, resolve_key, Job, ProbeKey, Workers};
 #[path = "metareq_worker.rs"]
 mod worker;
 

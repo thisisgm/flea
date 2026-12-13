@@ -12,6 +12,7 @@ pub(in crate::backend) struct Worker<T> {
 
 impl<T: Send + 'static> Worker<T> {
     pub(in crate::backend) fn start(capacity: usize, run: impl Fn(T) + Send + 'static) -> Self {
+        assert!(capacity > 0);
         let queue = Arc::new((Mutex::new(Some(VecDeque::new())), Condvar::new()));
         let inbox = Arc::clone(&queue);
         let started = std::thread::Builder::new().spawn(move || {
@@ -58,7 +59,7 @@ impl<T: Send + 'static> Worker<T> {
         };
         let existing =
             slot.and_then(|slot| jobs.iter().position(|(queued, _)| *queued == Some(slot)));
-        if self.capacity == 0 || (existing.is_none() && jobs.len() >= self.capacity) {
+        if existing.is_none() && jobs.len() >= self.capacity {
             return Err(job);
         }
         let previous = existing.and_then(|at| jobs.remove(at));
@@ -85,26 +86,22 @@ mod tests {
 
     #[test]
     fn full_queue_rejects_without_losing_work_and_returns_replaced_jobs() {
-        let mut worker = Worker {
+        let worker = Worker {
             queue: Arc::new((Mutex::new(Some(VecDeque::new())), Condvar::new())),
-            capacity: 0,
+            capacity: 2,
         };
-        assert_eq!(worker.submit(Some("cursor"), 1), Err(1));
-        assert_eq!(worker.submit(None, 2), Err(2));
-
-        worker.capacity = 2;
-        assert_eq!(worker.submit(Some("cursor"), 3), Ok(None));
-        assert_eq!(worker.submit(None, 4), Ok(None));
-        assert_eq!(worker.submit(None, 5), Err(5));
-        assert_eq!(worker.submit(Some("other"), 6), Err(6));
-        assert_eq!(worker.submit(Some("cursor"), 7), Ok(Some(3)));
-
-        worker.capacity = 0;
-        assert_eq!(worker.submit(Some("cursor"), 8), Err(8));
-        assert_eq!(worker.submit(None, 9), Err(9));
+        assert_eq!(worker.submit(Some("cursor"), 1), Ok(None));
+        assert_eq!(worker.submit(None, 2), Ok(None));
+        assert_eq!(worker.submit(None, 3), Err(3));
+        assert_eq!(worker.submit(Some("other"), 4), Err(4));
         assert_eq!(
             *worker.queue.0.lock().unwrap(),
-            Some(VecDeque::from([(None, 4), (Some("cursor"), 7)]))
+            Some(VecDeque::from([(Some("cursor"), 1), (None, 2)]))
+        );
+        assert_eq!(worker.submit(Some("cursor"), 5), Ok(Some(1)));
+        assert_eq!(
+            *worker.queue.0.lock().unwrap(),
+            Some(VecDeque::from([(None, 2), (Some("cursor"), 5)]))
         );
     }
 
