@@ -371,7 +371,7 @@ impl Doc {
             Doc::Html(view) => view.update(cx, |view, cx| view.set_active(false, cx)),
             Doc::Archive(view) => view.update(cx, |view, cx| view.set_active(false, cx)),
             Doc::Office(view) => view.update(cx, |view, cx| view.leave(window, cx)),
-            Doc::Table(_) => {}
+            Doc::Table(view) => view.update(cx, |view, cx| view.clear_selection(cx)),
         }
     }
 

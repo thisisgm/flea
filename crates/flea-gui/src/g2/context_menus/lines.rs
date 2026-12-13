@@ -197,7 +197,7 @@ impl Built {
             let Some(label) = &line.label else { continue };
             let room = line.label_room(width - 2.);
             line.elided = (label.width() > room).then(|| {
-                let (text, run) = elided(
+                let (text, run, _) = elided(
                     window,
                     &label.text,
                     &env.typeface.font,

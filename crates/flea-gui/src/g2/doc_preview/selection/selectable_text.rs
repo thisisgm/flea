@@ -41,7 +41,7 @@ impl SelectableText {
                 return Rc::clone(&cached.run);
             }
         }
-        let (_, run) = shape::elided(window, text, font, size, width, Elide::End);
+        let (_, run, _) = shape::elided(window, text, font, size, width, Elide::End);
         let run = Rc::new(run);
         self.shaped = Some(Shaped {
             font: font.clone(),

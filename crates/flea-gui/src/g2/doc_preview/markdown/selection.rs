@@ -278,6 +278,7 @@ pub(super) fn span(
         line: Arc::clone(line),
         reach: bounds.right(),
         end_byte: None,
+        middle_elision: None,
     });
     index
 }

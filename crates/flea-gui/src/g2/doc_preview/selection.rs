@@ -39,10 +39,16 @@ struct State {
     anchor: Option<Position>,
     head: Position,
     dragging: bool,
-    word: Option<Range<Position>>,
+    unit: Option<(Unit, Range<Position>)>,
     copied: Option<String>,
     copy_requested: bool,
     copy_state: CopyState,
+}
+
+#[derive(Clone, Copy)]
+pub(super) enum Unit {
+    Word,
+    Line,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -81,6 +87,8 @@ pub struct Span {
     pub reach: Pixels,
     /// An elided run maps its line end to the full source length.
     pub end_byte: Option<usize>,
+    /// Source offsets on either side of the inserted ellipsis.
+    pub middle_elision: Option<(usize, usize)>,
 }
 
 #[derive(Default)]
@@ -132,30 +140,29 @@ impl Selection {
             self.clear();
             return;
         };
-        let word = (event.click_count == 2).then(|| self.word_under(at, hit));
-        self.press_at(event, hit, word, window, cx);
+        let unit = self.click_unit(event.click_count, hit, || self.word_under(at, hit));
+        self.press_at(event, hit, unit, window, cx);
     }
 
     pub(super) fn press_at(
         &self,
         event: &MouseDownEvent,
         hit: Position,
-        word: Option<Range<Position>>,
+        unit: Option<(Unit, Range<Position>)>,
         window: &Window,
         cx: &mut App,
     ) {
         let mut s = self.state.borrow_mut();
-        if let Some(word) = word {
-            s.anchor = Some(word.start);
-            s.head = word.end;
-            s.word = Some(word);
+        if let Some((_, range)) = &unit {
+            s.anchor = Some(range.start);
+            s.head = range.end;
         } else {
             if !event.modifiers.shift || s.anchor.is_none() {
                 s.anchor = Some(hit);
             }
             s.head = hit;
-            s.word = None;
         }
+        s.unit = unit;
         s.dragging = true;
         if s.copy_state != CopyState::Gesture {
             s.copy_requested = false;
@@ -189,24 +196,23 @@ impl Selection {
     }
 
     pub(super) fn motion_at(&self, hit: Position, window: &Window, cx: &mut App) {
-        let word = self.state.borrow().word.clone();
-        let head = if let Some(word) = &word {
-            if hit < word.start {
-                self.word(hit).start
+        let unit = self.state.borrow().unit.clone();
+        let mut state = self.state.borrow_mut();
+        let head = if let Some((unit, anchor)) = unit {
+            let range = match unit {
+                Unit::Word => self.word(hit),
+                Unit::Line => self.line(hit),
+            };
+            if hit < anchor.start {
+                state.anchor = Some(anchor.end);
+                range.start
             } else {
-                self.word(hit).end
+                state.anchor = Some(anchor.start);
+                range.end
             }
         } else {
             hit
         };
-        let mut state = self.state.borrow_mut();
-        if let Some(word) = word {
-            state.anchor = Some(if hit < word.start {
-                word.end
-            } else {
-                word.start
-            });
-        }
         if state.head != head {
             if state.copy_state != CopyState::Gesture {
                 state.copy_requested = false;

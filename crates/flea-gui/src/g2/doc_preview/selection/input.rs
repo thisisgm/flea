@@ -72,7 +72,7 @@ impl Selection {
         state.anchor = Some(Position::default());
         state.head = end;
         state.dragging = false;
-        state.word = None;
+        state.unit = None;
         if state.copy_state == CopyState::Gesture {
             state.copy_state = CopyState::Idle;
         }
@@ -124,6 +124,7 @@ impl Selection {
             clip: bounds.intersect(&clip),
             reach: bounds.right(),
             end_byte: None,
+            middle_elision: None,
         });
     }
 }
@@ -232,7 +233,7 @@ impl Selection {
         window: &mut Window,
         cx: &App,
     ) {
-        if let Some(part) = self.part(span.chunk, span.start, span.len) {
+        if let Some(part) = self.span_part(span) {
             let theme = cx
                 .try_global::<crate::palette::Theme>()
                 .copied()

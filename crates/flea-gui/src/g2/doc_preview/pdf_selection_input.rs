@@ -176,9 +176,11 @@ impl PdfView {
         cx: &mut Context<Self>,
     ) {
         if let Some((caret, character)) = self.text_hit(page, rect, event.position) {
-            let word = (event.click_count == 2).then(|| self.text.selection.word(character));
+            let selection = &self.text.selection;
+            let unit =
+                selection.click_unit(event.click_count, character, || selection.word(character));
             self.text.stationary_press = Some(event.position);
-            self.text.selection.press_at(event, caret, word, window, cx);
+            selection.press_at(event, caret, unit, window, cx);
         } else {
             self.text.selection.all(Position::default(), window, cx);
         }

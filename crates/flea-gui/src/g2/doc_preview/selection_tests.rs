@@ -106,6 +106,7 @@ fn gm_prevsel_clipped_text_cannot_become_a_selection_endpoint(cx: &mut gpui::Tes
                 line: line.clone(),
                 reach: bounds.right(),
                 end_byte: None,
+                middle_elision: None,
             });
         }
         assert_eq!(s.hit(point(px(210.), px(10.))).unwrap().chunk, 0);
@@ -283,6 +284,7 @@ fn gm_prevsel_a_double_click_selects_only_the_word_under_the_pointer(
             line: line.clone(),
             reach: bounds.right(),
             end_byte: None,
+            middle_elision: None,
         });
         let double = |x: Pixels| MouseDownEvent {
             position: point(x, px(10.)),
@@ -341,7 +343,10 @@ fn r2_blur_resets_every_selection_state_field(cx: &mut gpui::TestAppContext) {
                 byte: TO_END,
             },
             dragging: true,
-            word: Some(Position::default()..Position { chunk: 0, byte: 2 }),
+            unit: Some((
+                Unit::Word,
+                Position::default()..Position { chunk: 0, byte: 2 },
+            )),
             copied: Some("old text".into()),
             copy_requested: true,
             copy_state: CopyState::Blocked,
@@ -351,6 +356,6 @@ fn r2_blur_resets_every_selection_state_field(cx: &mut gpui::TestAppContext) {
         assert!(state.anchor.is_none() && state.head == Position::default());
         assert!(!state.dragging && !state.copy_requested);
         assert_eq!(state.copy_state, CopyState::Idle);
-        assert!(state.word.is_none() && state.copied.is_none());
+        assert!(state.unit.is_none() && state.copied.is_none());
     });
 }

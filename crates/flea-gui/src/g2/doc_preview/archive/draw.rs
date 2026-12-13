@@ -16,22 +16,21 @@ impl ArchiveView {
         let left = bounds.origin.x + px(m.inset);
         let mut y = bounds.origin.y + px(m.inset);
         let mut id = 0;
-        let mut text = |run: &GlyphRun,
+        let mut text = |text: &Text,
                         x: Pixels,
                         top: Pixels,
                         height: Pixels,
                         ink: Hsla,
                         window: &mut Window| {
+            let run = &text.run;
             let line = run.line();
             let baseline =
                 window.pixel_snap(top + (height - line.ascent - line.descent) / 2. + line.ascent);
             let band = Bounds::new(point(x, top), size(line.width.max(px(1.)), height));
             self.selection.span(id, 0, run, band, bounds);
-            if let (Some(span), Some(chunk)) = (
-                self.selection.spans.last_mut(),
-                self.selection.chunks.get(&id),
-            ) {
-                span.end_byte = Some(chunk.text().trim_end_matches('\n').len());
+            if let Some(span) = self.selection.spans.last_mut() {
+                span.end_byte = Some(text.full.len());
+                span.middle_elision = text.middle;
             }
             self.selection
                 .draw(id, run, point(x, baseline), ink, window, cx);
@@ -59,12 +58,12 @@ impl ArchiveView {
             } else {
                 p.foreground
             };
-            text(&name.run, left, y, height, ink, window);
+            text(name, left, y, height, ink, window);
             y += height + px(m.gap);
         }
         if let Some(line) = &frame.line {
             let height = m.caption * 1.3;
-            text(&line.run, left, y, height, p.muted, window);
+            text(line, left, y, height, p.muted, window);
             y += height + px(m.gap);
         }
         let row = px(m.row);
@@ -89,25 +88,11 @@ impl ArchiveView {
             } else {
                 p.muted
             };
-            text(
-                &entry.text.run,
-                left + glyph + px(m.gap),
-                y,
-                row,
-                ink,
-                window,
-            );
+            text(&entry.text, left + glyph + px(m.gap), y, row, ink, window);
             y += row;
         }
         if let Some(more) = &frame.more {
-            text(
-                &more.run,
-                left,
-                y,
-                row,
-                p.muted.opacity(m.more_opacity),
-                window,
-            );
+            text(more, left, y, row, p.muted.opacity(m.more_opacity), window);
         }
     }
 }

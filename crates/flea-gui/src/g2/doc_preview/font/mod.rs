@@ -267,7 +267,7 @@ impl FontView {
         if self.facts.is_none() && self.drawn() {
             if let Some(catalog) = &self.catalog {
                 let text = self.page.facts_line(catalog);
-                let (kept, run) = shape::elided(
+                let (kept, run, _) = shape::elided(
                     window,
                     &text,
                     &self.metrics.font,

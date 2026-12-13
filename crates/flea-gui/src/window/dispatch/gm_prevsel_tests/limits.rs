@@ -210,7 +210,7 @@ fn r3_csv_limits_report_in_the_shell_footer(cx: &mut TestAppContext) {
     let Some(Body::Doc(doc)) = look::body(&shell, cx) else {
         panic!("CSV card");
     };
-    let View::Table(table) = doc.view else {
+    let View::Table(table) = &doc.view else {
         panic!("CSV table");
     };
     table.update(cx, |table, _| table.feed.records = 4);
@@ -224,5 +224,7 @@ fn r3_csv_limits_report_in_the_shell_footer(cx: &mut TestAppContext) {
         footer(&shell, cx),
         "Copied available rows only. Full copy limit: 1 MiB."
     );
+    cx.update(|_, cx| doc.close(cx));
+    assert!(footer(&shell, cx).is_empty());
     look::close(&shell, cx);
 }

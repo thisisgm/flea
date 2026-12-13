@@ -1,14 +1,14 @@
 use super::{cells::HEADER, CsvView, DrawCell};
 use crate::g2::doc_preview::{
     code::selection_source::read,
-    selection::{Chunk, Position, Span},
+    selection::{Chunk, Position, Selection, Span},
 };
 use flea::ui_logic_doc_preview::{code_view::BYTE_GATE, csv, csv_feed};
 use gpui::{
     div, point, px, size, App, AppContext, Bounds, ContentMask, Context, CursorStyle, Div, Hsla,
     InteractiveElement, MouseButton, MouseDownEvent, MouseMoveEvent, Pixels, Styled, Window,
 };
-use std::sync::Arc;
+use std::{ops::Range, sync::Arc};
 
 const BYTES_PER_MIB: u64 = 1024 * 1024;
 
@@ -76,6 +76,7 @@ impl CsvView {
                     clip: bounds.intersect(&clip),
                     reach: bounds.right(),
                     end_byte: cell.end_byte,
+                    middle_elision: None,
                 },
                 &cell.run,
                 at,
@@ -110,11 +111,80 @@ impl CsvView {
         self.selection.set_pending(false);
         self.selection.complete_copy(cx);
         if missing {
-            self.selection_footer.say(
+            self.clear_copy_limit(cx);
+            self.copy_limited = true;
+            self.selection_footer.say_owned(
                 |catalog| catalog.tr_args("document.csv_copy_limit", &[&csv_limit()]),
                 cx,
             );
+        } else {
+            self.clear_copy_limit(cx);
         }
+    }
+
+    fn clear_copy_limit(&mut self, cx: &mut Context<Self>) {
+        if std::mem::take(&mut self.copy_limited) {
+            self.selection_footer.clear_owned(cx);
+        }
+    }
+
+    fn discard_reread_chunks(&mut self) {
+        if std::mem::take(&mut self.reread_chunks) {
+            self.selection.chunks.clear();
+        }
+    }
+
+    pub(crate) fn clear_selection(&mut self, cx: &mut Context<Self>) {
+        self.clear_copy_limit(cx);
+        self.discard_reread_chunks();
+        self.selection_read = None;
+        self.selection.clear_range();
+    }
+
+    fn arm_selection(&self, window: &Window, cx: &mut Context<Self>) {
+        self.selection.arm(window, cx, Self::select_all_text);
+        self.selection
+            .arm_actions(window, cx, Self::clear_selection, |_, _| {});
+    }
+
+    fn finish_reread(&mut self, table: Option<csv::Table>, cx: &mut Context<Self>) {
+        self.selection_read = None;
+        let Some(range) = self.selection.range() else {
+            return;
+        };
+        let Some(table) = table else {
+            self.complete_selection(missing_chunks(&self.selection, &range), cx);
+            return;
+        };
+        if self.same_csv_source(&table) {
+            add_available(&mut self.selection, &table, &range);
+        } else if range.start == Position::default()
+            && range.end.byte == usize::MAX
+            && table.header.is_some()
+        {
+            let end = Position {
+                chunk: record_count(&table) - 1,
+                byte: usize::MAX,
+            };
+            self.selection.chunks.clear();
+            add_available(&mut self.selection, &table, &(range.start..end));
+            self.selection.extend_all(end);
+            self.reread_chunks = true;
+        }
+        self.complete_selection(false, cx);
+    }
+
+    fn same_csv_source(&self, table: &csv::Table) -> bool {
+        record_count(table) == self.feed.records
+            && self.feed.table.header == table.header
+            && self.feed.table.rows.iter().all(|row| {
+                table
+                    .at_record(row.record)
+                    .is_some_and(|other| row.cells == other.cells)
+            })
+            && self.selection.chunks.iter().all(|(&id, chunk)| {
+                cells(table, id).is_some_and(|cells| Chunk::table(cells).raw == chunk.raw)
+            })
     }
 
     fn finish_range(&mut self, cx: &mut Context<Self>) {
@@ -122,12 +192,7 @@ impl CsvView {
             return;
         };
         add_available(&mut self.selection, &self.feed.table, &range);
-        let missing = self
-            .selection
-            .chunks
-            .range(range.start.chunk..=range.end.chunk)
-            .count()
-            != range.end.chunk - range.start.chunk + 1;
+        let missing = missing_chunks(&self.selection, &range);
         if !missing || self.path.is_empty() {
             self.complete_selection(missing, cx);
         } else if self.selection_read.is_none() {
@@ -143,19 +208,7 @@ impl CsvView {
             self.selection_read = Some(cx.spawn(async move |this, cx| {
                 let table = job.await;
                 let _ = this.update(cx, |view, cx| {
-                    view.selection_read = None;
-                    if let (Some(table), Some(range)) = (table, view.selection.range()) {
-                        add_available(&mut view.selection, &table, &range);
-                    }
-                    if let Some(range) = view.selection.range() {
-                        let missing = view
-                            .selection
-                            .chunks
-                            .range(range.start.chunk..=range.end.chunk)
-                            .count()
-                            != range.end.chunk - range.start.chunk + 1;
-                        view.complete_selection(missing, cx);
-                    }
+                    view.finish_reread(table, cx);
                     cx.notify();
                 });
             }));
@@ -163,6 +216,7 @@ impl CsvView {
     }
 
     pub(crate) fn select_all_text(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.clear_selection(cx);
         if self.feed.table.header.is_some() {
             self.selection.all(
                 Position {
@@ -172,7 +226,7 @@ impl CsvView {
                 window,
                 cx,
             );
-            self.selection.arm(window, cx, Self::select_all_text);
+            self.arm_selection(window, cx);
             self.finish_range(cx);
             cx.notify();
         }
@@ -190,13 +244,15 @@ impl CsvView {
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|view, event: &MouseDownEvent, window, cx| {
+                    view.clear_copy_limit(cx);
+                    view.discard_reread_chunks();
                     view.selection_read = None;
                     view.selection.set_pending(false);
                     if let Some(hit) = view.selection.hit(event.position) {
                         view.add_record(hit.chunk);
                     }
                     view.selection.press(event, event.position, window, cx);
-                    view.selection.arm(window, cx, Self::select_all_text);
+                    view.arm_selection(window, cx);
                     cx.stop_propagation();
                     cx.notify();
                 }),
@@ -220,8 +276,7 @@ impl CsvView {
             )
             .on_mouse_down_out(cx.listener(|view, event: &MouseDownEvent, _, cx| {
                 if event.button == MouseButton::Left && view.selection.engaged() {
-                    view.selection_read = None;
-                    view.selection.clear_range();
+                    view.clear_selection(cx);
                     cx.notify();
                 }
             }))
@@ -232,11 +287,19 @@ fn csv_limit() -> String {
     (BYTE_GATE / BYTES_PER_MIB).to_string()
 }
 
-fn add_available(
-    selection: &mut crate::g2::doc_preview::selection::Selection,
-    table: &csv::Table,
-    range: &std::ops::Range<Position>,
-) {
+fn record_count(table: &csv::Table) -> usize {
+    table
+        .by_record
+        .last_key_value()
+        .map_or(usize::from(table.header.is_some()), |(&record, _)| record)
+}
+
+fn missing_chunks(selection: &Selection, range: &Range<Position>) -> bool {
+    let ids = range.start.chunk..=range.end.chunk;
+    selection.chunks.range(ids.clone()).count() != ids.end() - ids.start() + 1
+}
+
+fn add_available(selection: &mut Selection, table: &csv::Table, range: &Range<Position>) {
     let ids = (range.start.chunk == 0).then_some(0).into_iter().chain(
         table
             .by_record

@@ -91,6 +91,8 @@ pub struct CsvView {
     selection_read: Option<Task<()>>,
     selection_footer: crate::window::preview_text_selection::PreviewFooter,
     preview_limit_reported: bool,
+    copy_limited: bool,
+    reread_chunks: bool,
     pub feed: Feed,
     slot: &'static str,
     path: String,
@@ -123,6 +125,8 @@ impl CsvView {
             selection_read: None,
             selection_footer: Default::default(),
             preview_limit_reported: false,
+            copy_limited: false,
+            reread_chunks: false,
             feed: Feed::new(None, geometry),
             slot: if look { "look" } else { "column" },
             path: String::new(),
@@ -148,9 +152,9 @@ impl CsvView {
         self.host = Some(host);
     }
 
-    fn fresh(&mut self, path: &str) {
+    fn fresh(&mut self, path: &str, cx: &mut Context<Self>) {
+        self.clear_selection(cx);
         self.selection.clear();
-        self.selection_read = None;
         self.preview_limit_reported = false;
         self.feed.reset(csv::delimiter(path));
         self.path = path.to_string();
@@ -165,13 +169,13 @@ impl CsvView {
 
     /// A file the engine reads: its first ask goes at the next layout, once the frame's rows are known.
     pub fn set_path(&mut self, path: &str, cx: &mut Context<Self>) {
-        self.fresh(path);
+        self.fresh(path, cx);
         cx.notify();
     }
 
     /// The caller's own text, named for its delimiter, drawn plain with no engine.
     pub fn set_text(&mut self, name: &str, text: &str, cx: &mut Context<Self>) {
-        self.fresh(name);
+        self.fresh(name, cx);
         self.path.clear();
         self.feed.answer_plain(text);
         self.parse_now(cx);

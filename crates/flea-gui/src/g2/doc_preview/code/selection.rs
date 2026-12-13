@@ -35,6 +35,7 @@ impl CodeView {
                     line: Arc::clone(piece.run.line()),
                     reach: rect.right(),
                     end_byte: None,
+                    middle_elision: None,
                 });
             }
         }

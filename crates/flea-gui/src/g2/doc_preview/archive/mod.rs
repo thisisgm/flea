@@ -49,6 +49,7 @@ pub struct Text {
     drawn: String,
     run: GlyphRun,
     full: String,
+    middle: Option<(usize, usize)>,
 }
 
 /// What one frame paints: the name, the count line, the listed rows and the "+ N more" line, each shaped once.
@@ -241,11 +242,12 @@ impl ArchiveView {
         let m = self.metrics.clone();
         let full = px(width - 2. * m.inset);
         let text = |text: String, size: Pixels, room: Pixels, elide: Elide| {
-            let (kept, run) = shape::elided(window, &text, &m.font, size, room, elide);
+            let (kept, run, middle) = shape::elided(window, &text, &m.font, size, room, elide);
             Text {
                 drawn: kept,
                 run,
                 full: text,
+                middle,
             }
         };
         let beside = full - px(m.glyph + m.gap);

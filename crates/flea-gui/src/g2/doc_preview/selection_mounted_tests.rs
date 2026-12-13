@@ -128,3 +128,24 @@ pub(in crate::g2::doc_preview) fn assert_idle_click_silent<V: 'static>(
     cx.run_until_parked();
     assert_eq!(calls.get(), 0);
 }
+
+pub(in crate::g2::doc_preview) fn click_count(
+    at: Point<Pixels>,
+    count: usize,
+    cx: &mut VisualTestContext,
+) {
+    use gpui::{Modifiers, MouseButton, MouseDownEvent, MouseUpEvent};
+    cx.simulate_event(MouseDownEvent {
+        position: at,
+        modifiers: Modifiers::none(),
+        button: MouseButton::Left,
+        click_count: count,
+        first_mouse: false,
+    });
+    cx.simulate_event(MouseUpEvent {
+        position: at,
+        modifiers: Modifiers::none(),
+        button: MouseButton::Left,
+        click_count: count,
+    });
+}

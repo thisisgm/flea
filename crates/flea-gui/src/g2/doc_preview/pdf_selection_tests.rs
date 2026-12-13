@@ -380,3 +380,6 @@ use window_tests::render_stack_page;
 
 #[path = "pdf_selection_visibility_tests.rs"]
 mod visibility_tests;
+
+#[path = "pdf_selection_line_tests.rs"]
+mod line_tests;
