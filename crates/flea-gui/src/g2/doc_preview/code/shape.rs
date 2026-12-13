@@ -41,8 +41,8 @@ pub struct Prepared {
     pub total_rows: usize,
     /// Expanded bytes preceding this window, for selection offsets.
     pub byte_offset: usize,
-    /// The line continues past its prepared rows.
     pub cut: bool,
+    pub(super) plain: Option<super::plain::PlainWindow>,
 }
 
 /// What every cached row was shaped for; any change drops them all.
@@ -291,6 +291,7 @@ pub fn prepare(runs: &[(i64, String)], cells: usize, wrap: bool) -> Prepared {
         pieces,
         rows,
         cut,
+        plain: None,
     }
 }
 
@@ -321,6 +322,7 @@ pub fn shape_row(
     number: usize,
     continuation: bool,
 ) -> Shaped {
+    let byte_offset = prepared.row_byte_offset(row);
     let mut range = prepared.rows[row].clone();
     if continuation {
         let text = &prepared.text[range.clone()];
@@ -350,7 +352,7 @@ pub fn shape_row(
             );
             let width = run.line().width;
             pieces.push(Piece {
-                start: prepared.byte_offset + from,
+                start: byte_offset + from,
                 len: to - from,
                 ink: *ink,
                 x,
@@ -363,7 +365,7 @@ pub fn shape_row(
         let run = glyphs(window, "\u{2026}", &shaping.font, shaping.body);
         let ink = pieces.last().map_or(0, |piece| piece.ink);
         pieces.push(Piece {
-            start: prepared.byte_offset + range.end,
+            start: byte_offset + range.end,
             len: 0,
             ink,
             x,
@@ -374,7 +376,7 @@ pub fn shape_row(
         .then(|| glyphs(window, &number.to_string(), &shaping.font, shaping.caption));
     if pieces.is_empty() {
         pieces.push(Piece {
-            start: prepared.byte_offset + range.start,
+            start: byte_offset + range.start,
             len: 0,
             ink: 0,
             x,

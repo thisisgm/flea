@@ -56,7 +56,7 @@ impl CodeView {
         if self.wrap {
             // Unheld lines occupy one row, as rows_of() does, without scanning or preparing them.
             for (line, prepared) in self.prepared.borrow().1.iter() {
-                let extra = prepared.rows.len().saturating_sub(1);
+                let extra = prepared.total_rows.saturating_sub(1);
                 if *line < self.lines.shown() {
                     total += extra;
                     if *line < self.top {

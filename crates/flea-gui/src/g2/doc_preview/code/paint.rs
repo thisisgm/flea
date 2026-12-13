@@ -39,18 +39,6 @@ impl CodeView {
         self.refusal().is_none() && self.lines.answer.settled() && self.lines.total == 0
     }
 
-    /// F and B: one page by whole rows, snapping a partial row under the top padding.
-    pub fn page(&mut self, direction: i64, fallback: f32, cx: &mut Context<Self>) {
-        let viewport = if self.frame.1 > 0. {
-            self.frame.1
-        } else {
-            fallback
-        };
-        let step = flea::ui_logic_doc_preview::code_view::page_step(viewport, self.metrics.row);
-        let partial = self.offset % self.metrics.row.max(1.);
-        self.scroll_by(direction as f32 * step - partial, cx);
-    }
-
     fn advance(&mut self, window: &Window) -> Pixels {
         if let Some(advance) = self.advance {
             return advance;
@@ -92,6 +80,9 @@ impl CodeView {
         // fit_scroll reads wrapped row counts before build. Keep those preparations for paint.
         let rows = (self.frame.1 / self.metrics.row.max(1.)).ceil() as usize + 1;
         self.bound_prepared(rows * CACHE_SCREENS);
+        if moved && self.plain_column() {
+            self.clamp_reflow();
+        }
         self.fit_scroll(Bounds::new(
             bounds.origin + point(px(inset), px(self.metrics.top)),
             size(

@@ -263,6 +263,7 @@ impl CodeView {
 
     /// One `code` reply from the host; any other token is dropped.
     pub fn reply(&mut self, reply: Reply, cx: &mut Context<Self>) {
+        self.invalidate_plain_reply(&reply);
         if self.lines.answered(reply) {
             self.settle_end();
             if self.refusal().is_some() {
