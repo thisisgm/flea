@@ -41,8 +41,7 @@ pub(super) fn open_with_preview<'a>(
     rem: Option<f32>,
     load_on: &str,
 ) -> (Entity<Shell>, &'a mut VisualTestContext) {
-    // Load the full settings shape. Otherwise the first preview toggle introduces
-    // default sort and hidden keys, forcing a folder reload the fixture never answers.
+    // Load all settings so the first preview toggle cannot introduce defaults and force a new listing.
     let document = flea::uistate::from_file(&format!(
         r#"{{"keys":"default","view":"columns","preview":{{"column":true,"loadOn":"{load_on}"}},"places":{{"rail":"shown","showHome":true,"showTrash":true}}}}"#
     ));
@@ -206,3 +205,6 @@ pub(super) fn thumbed(
         ),
     );
 }
+
+#[path = "smoothness_preview_tests.rs"]
+mod smoothness_tests;

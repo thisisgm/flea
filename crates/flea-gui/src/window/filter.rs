@@ -237,10 +237,14 @@ impl Shell {
             .and_then(|name| name.to_str())
             .unwrap_or("/");
         let mut strip = host.filter.strip.borrow_mut();
-        strip.text = present::strip(owner, listing, folder, &self.locale.catalog);
+        let mut text = present::strip(owner, listing, folder, &self.locale.catalog);
         let entry = owner.entry.borrow();
         if owner.typing() {
-            strip.text.query = entry.text.clone().into();
+            text.query = entry.text.clone().into();
+        }
+        let changed = text != strip.text || entry.session() != host.filter.input_generation;
+        if changed {
+            strip.text = text;
         }
         if let Some(generation) = entry.session() {
             if host.filter.input_generation != Some(generation) {
@@ -271,7 +275,9 @@ impl Shell {
             .view
             .get_or_insert_with(|| cx.new(|_| StripView { state }))
             .clone();
-        view.update(cx, |_, cx| cx.notify());
+        if changed {
+            view.update(cx, |_, cx| cx.notify());
+        }
         self.slots.strips[side] = Some(view.into());
     }
 
@@ -349,35 +355,7 @@ impl Shell {
                 true
             }
             _ => {
-                let vertical = match action {
-                    "cursorDown" | "cursorUp" => input::vertical_step(
-                        host,
-                        self.view == crate::window::startup::View::Grid,
-                        action == "cursorDown",
-                    ),
-                    _ => 0,
-                };
-                let page = (host.pane.visible_rows() / 2).max(1) as isize;
-                self.filter_update(
-                    side,
-                    |filter, pane| {
-                        match action {
-                            "cursorDown" | "cursorUp" => filter.step(vertical, pane),
-                            "pageDown" => filter.step(page, pane),
-                            "pageUp" => filter.step(-page, pane),
-                            "cursorFirst" => filter.set_cursor_view(0, pane),
-                            _ => filter.set_cursor_view(isize::MAX, pane),
-                        }
-                        None
-                    },
-                    cx,
-                );
-                if let Some(host) = self.panes[side].as_mut() {
-                    host.input
-                        .selection
-                        .follow(&mut host.selected, host.pane.cursor);
-                    host.input.keyboard();
-                }
+                self.filter_step(side, action, cx);
                 true
             }
         }
@@ -387,3 +365,6 @@ impl Shell {
 #[path = "filter_input.rs"]
 mod input;
 pub(crate) use input::plain_enter;
+
+#[path = "filter_step.rs"]
+mod step;

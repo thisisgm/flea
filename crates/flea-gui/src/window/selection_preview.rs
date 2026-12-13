@@ -28,6 +28,8 @@ use std::{
 mod doc_readers;
 #[path = "selection_preview_docs.rs"]
 pub(crate) mod docs;
+#[path = "selection_preview_events.rs"]
+mod events;
 #[path = "selection_preview_fitted.rs"]
 mod fitted;
 #[path = "selection_preview_frames.rs"]
@@ -211,19 +213,22 @@ impl Subject {
             index: host.pane.cursor,
             row: row.clone(),
             selected_count: host.selected.len(),
-            selected: host
-                .pane
-                .held
-                .rows
-                .iter()
-                .enumerate()
-                .filter(|(offset, _)| {
-                    host.selected
-                        .binary_search(&host.pane.held.index_at(*offset))
-                        .is_ok()
-                })
-                .map(|(_, row)| row.clone())
-                .collect(),
+            selected: if host.selected.len() > 1 {
+                host.pane
+                    .held
+                    .rows
+                    .iter()
+                    .enumerate()
+                    .filter(|(offset, _)| {
+                        host.selected
+                            .binary_search(&host.pane.held.index_at(*offset))
+                            .is_ok()
+                    })
+                    .map(|(_, row)| row.clone())
+                    .collect()
+            } else {
+                Vec::new()
+            },
         })
     }
     fn path(&self) -> String {
@@ -306,7 +311,6 @@ pub(crate) struct SwapState {
     pub wait: crate::feedback::delay::Wait,
     pub folder: bool,
     pub wanted: bool,
-    pub readers: std::collections::HashMap<String, String>,
 }
 
 impl SwapState {
@@ -368,9 +372,6 @@ impl PreviewProducer for Port {
     }
     fn ask_cursor_thumb(&mut self) {
         self.0.borrow_mut().wanted = true;
-    }
-    fn ipc(&self, name: &str, _: &[String]) -> Option<String> {
-        self.0.borrow().readers.get(name).cloned()
     }
 }
 

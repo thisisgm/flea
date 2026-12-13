@@ -320,7 +320,7 @@ impl Navigator {
 
     pub fn fire_watch(&mut self, pane: &mut Pane, selected: &[usize], now: u64) -> bool {
         let busy = self.busy(pane);
-        if !self.watch.fire(now, busy) {
+        if !self.watch.fire(now, busy, self.gate.navigation_until) {
             self.watch.settle(now, busy);
             return false;
         }

@@ -357,3 +357,6 @@ fn u09_live_columns_refilled_window_under_the_same_cursor_updates_its_child() {
         );
     });
 }
+
+#[path = "columns_peek_race_tests.rs"]
+mod peek_race;

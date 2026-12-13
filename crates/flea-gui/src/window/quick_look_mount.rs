@@ -211,7 +211,7 @@ impl Shell {
         let line = kind.meta().map(|(media, archive)| {
             host.meta = token;
             format!(
-                r#"{{"c":"meta","row":{index},"token":{token},"text":false,"media":{media},"archive":{archive}}}"#
+                r#"{{"c":"meta","consumer":"quickLook","row":{index},"token":{token},"text":false,"media":{media},"archive":{archive}}}"#
             )
         });
         let revealed = doc.ready(cx);

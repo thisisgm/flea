@@ -22,6 +22,14 @@ pub enum Doc {
     Office(Entity<OfficeView>),
 }
 
+/// An empty text or code preview shows the document glyph.
+pub(super) fn code_blank(frame: &Frame, cx: &gpui::App) -> bool {
+    match &frame.mounted {
+        Mounted::Doc(Doc::Code(view)) => view.read(cx).blank(),
+        _ => false,
+    }
+}
+
 /// The theme and type the views draw with, read once per mount.
 #[derive(Clone)]
 pub(crate) struct Look {

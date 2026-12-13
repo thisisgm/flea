@@ -17,18 +17,6 @@ pub(super) const FRAME_BORDER: f32 = 1.;
 /// The opacity of a symlink's or an undrawn kind's state mark.
 const STATE_MARK_OPACITY: f32 = 0.7;
 
-impl SelectionPreview {
-    /// An empty text or code file settled with nothing to draw: its frame stands the document glyph in.
-    pub(crate) fn code_blank(&self, frame: &Frame, cx: &gpui::App) -> bool {
-        match &frame.mounted {
-            Mounted::Doc(crate::window::selection_preview::docs::Doc::Code(view)) => {
-                view.read(cx).blank()
-            }
-            _ => false,
-        }
-    }
-}
-
 pub(crate) fn number(meta: Option<&Json>, key: &str) -> i64 {
     meta.and_then(|meta| meta.get(key))
         .and_then(Json::as_f64)
@@ -37,8 +25,11 @@ pub(crate) fn number(meta: Option<&Json>, key: &str) -> i64 {
 
 impl Render for SelectionPreview {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        if self.coverage == super::owner::Coverage::Exposed {
+        let exposed = self.refinement_mode != super::owner::RefinementMode::Covered;
+        if exposed {
             self.poll(window, cx);
+        }
+        if self.refinement_mode == super::owner::RefinementMode::Active {
             self.refine_picture(window, cx);
         }
         let theme = cx
@@ -51,9 +42,7 @@ impl Render for SelectionPreview {
         let loading = self.loading();
         let due = self.reveal(cx);
         self.loading_mark.show(
-            due && self.visible
-                && self.coverage == super::owner::Coverage::Exposed
-                && (loading || self.drawn.is_none()),
+            due && self.visible && exposed && (loading || self.drawn.is_none()),
             theme.accent,
         );
         let ink = media_preview::ink::MediaInk::inherited(&window.text_style(), theme);
@@ -207,7 +196,7 @@ impl Render for SelectionPreview {
                 cache: self.caches.view.clone(),
                 painted: Default::default(),
             });
-        } else if self.code_blank(frame, cx) {
+        } else if docs::code_blank(frame, cx) {
             media = media.child(
                 state_mark(
                     Glyph::kind(&frame.subject.row.icon, frame.subject.row.mode),
@@ -342,3 +331,7 @@ impl Render for SelectionPreview {
         )
     }
 }
+
+#[cfg(test)]
+#[path = "selection_preview_render_tests.rs"]
+mod tests;

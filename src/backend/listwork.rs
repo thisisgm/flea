@@ -114,6 +114,7 @@ pub fn start(
     if finish_search(out, st, true) {
         forget_rows(st, pool);
     }
+    // Listing reads its own fresh snapshot; cached window and peek reads also check mount changes.
     let body = super::iomount::mount_body();
     if !threaded(&flea::bytename::view(&job.path), &job.line, &body) {
         if let Some(listed) = folder::restore(st, &job) {

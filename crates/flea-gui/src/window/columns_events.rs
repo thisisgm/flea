@@ -38,6 +38,12 @@ impl Shell {
                     match reply {
                         Ok(reply) => {
                             with_area(host, |columns, pane, ports| {
+                                if document.get("superseded").and_then(|flag| flag.as_bool())
+                                    == Some(true)
+                                {
+                                    columns.area.peek_superseded(&reply, &pane);
+                                    return;
+                                }
                                 let landed = columns.area.peeked(&reply, &pane, ports, now);
                                 if landed == crate::columns::peeks::Landed::StaleOrder
                                     && columns.area.visible

@@ -127,6 +127,9 @@ impl Shell {
                 host.input
                     .step_motion(now, &mut host.pane, cx.reduce_motion());
             }
+            if host.input.moving() {
+                host.nav.gate.navigating(host.pane.now());
+            }
             if host.input.animating(now, cx.reduce_motion()) {
                 window.request_animation_frame();
             }
@@ -136,6 +139,7 @@ impl Shell {
                     .as_mut()
                     .is_some_and(|grid| grid.view.step_glide(now))
             {
+                host.nav.gate.navigating(host.pane.now());
                 window.request_animation_frame();
             }
         }
