@@ -13,7 +13,7 @@ use std::{
 
 const MAX_LINK_HOPS: usize = 8;
 
-fn remote_key(path: &Path, body: &str) -> Option<ProbeKey> {
+pub(super) fn remote_key(path: &Path, body: &str) -> Option<ProbeKey> {
     iomount::is_remote(path, body).then(|| ProbeKey::Mount(iomount::mount_key(path, body)))
 }
 
@@ -40,14 +40,12 @@ pub(super) fn local_key(path: &Path, body: &str) -> ProbeKey {
 
 pub(super) fn classify(
     path: PathBuf,
+    key: ProbeKey,
     body: Arc<str>,
     deadline: Duration,
     read_link: impl Fn(&Path) -> io::Result<PathBuf> + Send + 'static,
 ) -> Option<ProbeKey> {
-    if let Some(key) = remote_key(&path, &body) {
-        return Some(key);
-    }
-    bounded(local_key(&path, &body), deadline, move |active| {
+    bounded(key, deadline, move |active| {
         walk(&path, &body, active, &read_link)
     })
 }
@@ -88,7 +86,9 @@ fn walk(
                 }
                 if let Ok(target) = read_link(&resolved) {
                     let Some(storage) = targets.get(hops) else {
-                        return Ok(None);
+                        active.check_deadline()?;
+                        resolved.extend(pending);
+                        return Ok(Some(local_key(&resolved, body)));
                     };
                     hops += 1;
                     resolved.pop();

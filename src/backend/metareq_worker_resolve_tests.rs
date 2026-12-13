@@ -3,6 +3,7 @@ use super::*;
 fn workers(fixtures: Fixtures) -> Workers {
     Workers {
         routing: None,
+        next_order: 0,
         fixtures: Some(fixtures),
     }
 }
@@ -22,7 +23,7 @@ fn dotdot_after_a_link_routes_to_the_remote_lane_before_the_local_read() {
     let (good_tx, good_rx) = mpsc::channel();
     let direct_reads = Arc::new(AtomicUsize::new(0));
     let seen = direct_reads.clone();
-    let remote = fixture_worker(iomount::CALL_DEADLINE, move |token, path| {
+    let remote = fixture_read(iomount::CALL_DEADLINE, move |token, path| {
         if token == 2 {
             seen.fetch_add(1, Ordering::Relaxed);
         }
@@ -32,7 +33,7 @@ fn dotdot_after_a_link_routes_to_the_remote_lane_before_the_local_read() {
             let _ = blocked.lock().unwrap().recv_timeout(2 * WAIT);
         }
     });
-    let local = Worker::start(QUEUE, move |(job, key): Probe| {
+    let local = Box::new(move |(job, key): Probe| {
         let good = good.clone();
         job.run_with(key, DEADLINE, move |path, text, media, archive| {
             assert_eq!(path, Path::new("/work/rows/good"));
@@ -49,10 +50,8 @@ fn dotdot_after_a_link_routes_to_the_remote_lane_before_the_local_read() {
             }
             _ => Err(io::Error::from(io::ErrorKind::InvalidInput)),
         }),
-        lanes: Lanes {
-            local: Some(local),
-            remote: Some(remote),
-        },
+        local_read: Some(local),
+        remote: Some(Worker::start(QUEUE, remote)),
         ..Fixtures::live()
     });
     workers.submit(Some("quickLook"), job(bad, 1, &tx));
@@ -102,7 +101,7 @@ fn parked_second_link_marks_only_the_redirected_directory() {
         }
         Err(io::Error::from(io::ErrorKind::InvalidInput))
     });
-    let local = Worker::start(QUEUE, move |(job, key): Probe| {
+    let local = Box::new(move |(job, key): Probe| {
         let good = good.clone();
         job.run_with(key, DEADLINE, move |path, text, media, archive| {
             assert_eq!(path, Path::new("/local/healthy/good.txt"));
@@ -113,10 +112,7 @@ fn parked_second_link_marks_only_the_redirected_directory() {
         mountinfo: Box::new(|| Ok(LOCAL.into())),
         read_link,
         classify_deadline: DEADLINE,
-        lanes: Lanes {
-            local: Some(local),
-            remote: None,
-        },
+        local_read: Some(local),
         ..Fixtures::live()
     });
     workers.submit(None, job(link, 1, &tx));
@@ -161,7 +157,7 @@ fn local_drive_keys_leave_the_sibling_drive_readable() {
         let (release, blocked) = mpsc::channel::<()>();
         let blocked = Arc::new(Mutex::new(blocked));
         let (tx, rx) = mpsc::channel();
-        let local = Worker::start(QUEUE, move |(job, key): Probe| {
+        let local = Box::new(move |(job, key): Probe| {
             let token = job.token;
             let good = good.clone();
             let entered = entered.clone();
@@ -176,10 +172,7 @@ fn local_drive_keys_leave_the_sibling_drive_readable() {
         });
         let mut workers = workers(Fixtures {
             mountinfo: Box::new(move || Ok(body.clone())),
-            lanes: Lanes {
-                local: Some(local),
-                remote: None,
-            },
+            local_read: Some(local),
             read_link: Arc::new(|_| Err(io::Error::from(io::ErrorKind::InvalidInput))),
             ..Fixtures::live()
         });
@@ -211,7 +204,7 @@ fn routing_mountinfo_error_replies_once_without_a_probe() {
     let calls = Arc::new(AtomicUsize::new(0));
     let links = calls.clone();
     let reads = calls.clone();
-    let local = fixture_worker(DEADLINE, move |_, _| {
+    let local = fixture_read(DEADLINE, move |_, _| {
         reads.fetch_add(1, Ordering::Relaxed);
     });
     let mut workers = workers(Fixtures {
@@ -223,10 +216,7 @@ fn routing_mountinfo_error_replies_once_without_a_probe() {
             links.fetch_add(1, Ordering::Relaxed);
             Err(io::Error::from(io::ErrorKind::InvalidInput))
         }),
-        lanes: Lanes {
-            local: Some(local),
-            remote: None,
-        },
+        local_read: Some(local),
         ..Fixtures::live()
     });
     workers.submit(None, job(&dir.file("one.txt", "one\n"), 1, &tx));
@@ -268,4 +258,50 @@ fn cursor_moves_coalesce_before_mountinfo_or_link_probes() {
     expect_ok(&rx, 1);
     expect_ok(&rx, 3);
     assert_eq!(calls.load(Ordering::Relaxed), 2);
+}
+
+#[test]
+fn a_readable_ninth_symlink_keeps_the_bounded_metadata_read() {
+    let dir = TestDir::new("meta-nine-links");
+    dir.file("target.txt", "one\n");
+    symlink("target.txt", dir.join("link9")).unwrap();
+    for hop in 1..9 {
+        symlink(format!("link{}", hop + 1), dir.join(&format!("link{hop}"))).unwrap();
+    }
+    let (tx, rx) = mpsc::channel();
+    let mut workers = workers(Fixtures::live());
+    workers.submit(None, job(&dir.join("link1"), 1, &tx));
+    expect_ok(&rx, 1);
+}
+
+#[test]
+fn an_older_symlink_cannot_supersede_a_newer_remote_request() {
+    let dir = TestDir::new("meta-remote-slot-order");
+    let mount = dir.dir("remote");
+    let direct = dir.file("remote/file.txt", "one\n");
+    let link = dir.join("link");
+    symlink(&direct, &link).unwrap();
+    let body = Arc::<str>::from(remote_mount(&mount));
+    let (entered, parked) = mpsc::channel();
+    let (release, resume) = mpsc::channel::<()>();
+    let resume = Mutex::new(resume);
+    let (tx, rx) = mpsc::channel();
+    let old = link.clone();
+    let mut workers = workers(Fixtures {
+        mountinfo: Box::new(move || Ok(body.clone())),
+        read_link: Arc::new(move |path| {
+            if path == old {
+                entered.send(()).unwrap();
+                resume.lock().unwrap().recv_timeout(WAIT).unwrap();
+            }
+            std::fs::read_link(path)
+        }),
+        ..Fixtures::live()
+    });
+    workers.submit(Some("columns"), job(&link, 1, &tx));
+    parked.recv_timeout(WAIT).unwrap();
+    workers.submit(Some("columns"), job(&direct, 2, &tx));
+    expect_ok(&rx, 2);
+    release.send(()).unwrap();
+    expect_failed(&rx, 1);
 }

@@ -55,7 +55,8 @@ fn expect_failed(rx: &Receiver<OpMsg>, token: usize) {
 fn metadata_returns_failure_flags_if_the_worker_is_unavailable() {
     let dir = TestDir::new("meta-unavailable");
     let (tx, rx) = mpsc::channel();
-    let mut workers = lanes(Some(Worker::unavailable(QUEUE)), None);
+    let mut workers = lanes(None, None);
+    workers.fixtures.as_mut().unwrap().local_available = false;
     workers.submit(
         Some("columns"),
         job(&dir.file("file.txt", "one\n"), 13, &tx),
@@ -63,12 +64,12 @@ fn metadata_returns_failure_flags_if_the_worker_is_unavailable() {
     expect_failed(&rx, 13);
 }
 
-fn fixture_worker(
+fn fixture_read(
     deadline: Duration,
     before_read: impl Fn(usize, &Path) + Send + Sync + 'static,
-) -> Worker<Probe> {
+) -> Box<dyn Fn(Probe) + Send> {
     let before_read = Arc::new(before_read);
-    Worker::start(QUEUE, move |(job, key): Probe| {
+    Box::new(move |(job, key): Probe| {
         let token = job.token;
         let before_read = before_read.clone();
         job.run_with(key, deadline, move |path, text, media, archive| {
@@ -78,11 +79,15 @@ fn fixture_worker(
     })
 }
 
-fn lanes(local: Option<Worker<Probe>>, remote: Option<Worker<Probe>>) -> Workers {
-    let mut fixtures = Fixtures::snapshot();
-    fixtures.lanes = Lanes { local, remote };
+fn lanes(local_read: Option<Box<dyn Fn(Probe) + Send>>, remote: Option<Worker<Probe>>) -> Workers {
+    let fixtures = Fixtures {
+        local_read,
+        remote,
+        ..Fixtures::snapshot()
+    };
     Workers {
         routing: None,
+        next_order: 0,
         fixtures: Some(fixtures),
     }
 }
@@ -106,10 +111,11 @@ fn a_parked_classifier_leaves_dispatch_free_and_only_replies_once() {
     let reads = Arc::new(AtomicUsize::new(0));
     let observed = reads.clone();
     let stall = stalled.clone();
+    let remote_job = job(&remote, 3, &remote_tx);
     let dispatch = std::thread::spawn(move || {
         let _body = iomount::test_hold_body(remote_mount(&mount));
         let mut workers = lanes(
-            Some(fixture_worker(WAIT, move |token, _| {
+            Some(fixture_read(WAIT, move |token, _| {
                 if token == 1 {
                     observed.fetch_add(1, Ordering::Relaxed);
                 }
@@ -119,6 +125,7 @@ fn a_parked_classifier_leaves_dispatch_free_and_only_replies_once() {
         let fixtures = workers.fixtures.as_mut().unwrap();
         fixtures.classify_deadline = DEADLINE;
         fixtures.read_link = Arc::new(move |path| {
+            assert!(!path.starts_with(&mount));
             if path == stall {
                 entered.send(()).unwrap();
                 resume.lock().unwrap().recv().unwrap();
@@ -128,17 +135,23 @@ fn a_parked_classifier_leaves_dispatch_free_and_only_replies_once() {
         });
         workers.submit(None, job(&stalled, 1, &tx));
         workers.submit(None, job(&local, 2, &tx));
-        workers.submit(None, job(&remote, 3, &remote_tx));
         submitted
             .send(workers)
             .unwrap_or_else(|_| panic!("dispatch receiver dropped"));
     });
     parked.recv_timeout(WAIT).unwrap();
-    let _workers = returned
+    let mut workers = returned
         .recv_timeout(WAIT)
         .expect("submit returned while classifier parked");
+    workers.submit(None, remote_job);
+    let OpMsg::Meta { line } = remote_rx.recv_timeout(DEADLINE / 2).unwrap() else {
+        panic!("expected remote metadata while classification was parked");
+    };
+    assert_eq!(field_usize(&line, "token"), Some(3));
+    assert_eq!(field_usize(&line, "lines"), Some(1));
+    assert!(!field_bool(&line, "lfailed"));
+    assert!(rx.try_recv().is_err());
     expect_failed(&rx, 1);
-    expect_ok(&remote_rx, 3);
     expect_ok(&rx, 2);
     let key = ProbeKey::Local(blocked_dir);
     assert!(key.is_stuck());
@@ -184,7 +197,7 @@ fn swapped_path(parent: bool) {
     let resume = Mutex::new(resume);
     let blocked = Mutex::new(blocked);
     let mut workers = lanes(
-        Some(fixture_worker(DEADLINE, move |token, path| {
+        Some(fixture_read(DEADLINE, move |token, path| {
             if token == 1 {
                 started.send(()).unwrap();
                 resume.lock().unwrap().recv_timeout(WAIT).unwrap();
@@ -232,12 +245,15 @@ fn healthy_remote_probes_serialize_and_supersede_queued_cursor_moves() {
     let blocked = Mutex::new(blocked);
     let mut workers = lanes(
         None,
-        Some(fixture_worker(WAIT, move |token, _| {
-            start.send(token).unwrap();
-            if token == 1 {
-                blocked.lock().unwrap().recv_timeout(WAIT).unwrap();
-            }
-        })),
+        Some(Worker::start(
+            QUEUE,
+            fixture_read(WAIT, move |token, _| {
+                start.send(token).unwrap();
+                if token == 1 {
+                    blocked.lock().unwrap().recv_timeout(WAIT).unwrap();
+                }
+            }),
+        )),
     );
     workers.submit(Some("quickLook"), job(&path, 1, &tx));
     assert_eq!(started.recv_timeout(WAIT).unwrap(), 1);
@@ -294,7 +310,7 @@ fn stalled_symlink_siblings_share_backoff_and_leave_unrelated_rows_healthy() {
     let invocations = Arc::new(AtomicUsize::new(0));
     let observed = invocations.clone();
     let mut workers = lanes(
-        Some(fixture_worker(DEADLINE, move |token, _| {
+        Some(fixture_read(DEADLINE, move |token, _| {
             if token < 35 || token == 39 {
                 observed.fetch_add(1, Ordering::Relaxed);
             }
@@ -357,8 +373,8 @@ fn a_stalled_remote_probe_only_marks_its_own_mount_stuck() {
         }
     };
     let mut workers = lanes(
-        Some(fixture_worker(DEADLINE, fixture.clone())),
-        Some(fixture_worker(DEADLINE, fixture)),
+        Some(fixture_read(DEADLINE, fixture.clone())),
+        Some(Worker::start(QUEUE, fixture_read(DEADLINE, fixture))),
     );
     workers.submit(None, job(&mount_link.join("f0"), 1, &tx));
     expect_failed(&rx, 1);

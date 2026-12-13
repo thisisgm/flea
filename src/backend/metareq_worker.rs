@@ -1,6 +1,12 @@
 use super::*;
 use crate::backend::{iomount, run::mailbox::Worker};
-use std::{cell::RefCell, io, path::PathBuf, sync::mpsc, time::Duration};
+use std::{
+    collections::HashMap,
+    io,
+    path::PathBuf,
+    sync::{mpsc, Mutex},
+    time::Duration,
+};
 
 #[path = "metareq_worker_probe.rs"]
 mod probe;
@@ -11,10 +17,12 @@ mod resolve;
 
 const QUEUE: usize = 8;
 type Probe = (Job, ProbeKey);
+type LocalProbe = (Submission, ProbeKey, Arc<str>);
 
 #[cfg_attr(not(test), derive(Default))]
 pub(in crate::backend) struct Workers {
     routing: Option<Worker<Submission>>,
+    next_order: u64,
     #[cfg(test)]
     fixtures: Option<Fixtures>,
 }
@@ -24,6 +32,7 @@ impl Default for Workers {
     fn default() -> Self {
         Self {
             routing: None,
+            next_order: 0,
             fixtures: Some(Fixtures::snapshot()),
         }
     }
@@ -36,7 +45,9 @@ type ReadLink = Arc<dyn Fn(&Path) -> io::Result<PathBuf> + Send + Sync>;
 
 #[cfg(test)]
 struct Fixtures {
-    lanes: Lanes,
+    local_read: Option<Box<dyn Fn(Probe) + Send>>,
+    local_available: bool,
+    remote: Option<Worker<Probe>>,
     mountinfo: MountInfo,
     read_link: ReadLink,
     classify_deadline: Duration,
@@ -47,7 +58,9 @@ struct Fixtures {
 impl Fixtures {
     fn live() -> Self {
         Self {
-            lanes: Lanes::default(),
+            local_read: None,
+            local_available: true,
+            remote: None,
             mountinfo: Box::new(iomount::mountinfo),
             read_link: Arc::new(|path| std::fs::read_link(path)),
             classify_deadline: iomount::CALL_DEADLINE,
@@ -60,7 +73,9 @@ impl Fixtures {
         let snapshot = iomount::mountinfo().map_err(|err| err.kind());
         let failed_snapshot = snapshot.is_err();
         Self {
-            lanes: Lanes::default(),
+            local_read: None,
+            local_available: true,
+            remote: None,
             mountinfo: Box::new(move || snapshot.clone().map_err(io::Error::from)),
             read_link: Arc::new(|path| std::fs::read_link(path)),
             classify_deadline: iomount::CALL_DEADLINE,
@@ -72,12 +87,13 @@ impl Fixtures {
 struct Submission {
     slot: Option<&'static str>,
     job: Job,
+    order: u64,
 }
 
 #[derive(Default)]
-struct Lanes {
-    local: Option<Worker<Probe>>,
-    remote: Option<Worker<Probe>>,
+struct RemoteLane {
+    worker: Option<Worker<Probe>>,
+    newest: HashMap<&'static str, u64>,
 }
 
 impl Workers {
@@ -90,18 +106,24 @@ impl Workers {
         }
         let routing = self.routing.get_or_insert_with(|| {
             #[cfg(not(test))]
-            let (lanes, mountinfo, deadline) =
-                (Lanes::default(), iomount::mountinfo, iomount::CALL_DEADLINE);
+            let (mountinfo, deadline, remote_fixture) =
+                (iomount::mountinfo, iomount::CALL_DEADLINE, None);
             #[cfg(test)]
             let Fixtures {
-                lanes,
+                local_read,
+                local_available,
+                remote: remote_fixture,
                 mountinfo,
                 read_link,
                 classify_deadline: deadline,
                 ..
             } = self.fixtures.take().unwrap_or_else(Fixtures::live);
-            let lanes = RefCell::new(lanes);
-            Worker::start(2 * QUEUE, move |submission| {
+            let remote = Arc::new(Mutex::new(RemoteLane {
+                worker: remote_fixture,
+                ..RemoteLane::default()
+            }));
+            let local_remote = remote.clone();
+            let run_local = move |(submission, key, body): LocalProbe| {
                 #[cfg(test)]
                 let read_link = {
                     let read_link = read_link.clone();
@@ -109,51 +131,109 @@ impl Workers {
                 };
                 #[cfg(not(test))]
                 let read_link = |path: &Path| std::fs::read_link(path);
-                lanes
-                    .borrow_mut()
-                    .route(submission, mountinfo(), deadline, read_link);
+                match resolve::classify(submission.job.path.clone(), key, body, deadline, read_link)
+                {
+                    Some(key @ ProbeKey::Mount(_)) => submit_remote(&local_remote, submission, key),
+                    Some(key @ ProbeKey::Local(_)) => {
+                        let job = submission.job;
+                        #[cfg(test)]
+                        if let Some(read) = &local_read {
+                            read((job, key));
+                            return;
+                        }
+                        read_metadata((job, key));
+                    }
+                    None => submission.job.unavailable(),
+                }
+            };
+            #[cfg(not(test))]
+            let local = Worker::start(QUEUE, run_local);
+            #[cfg(test)]
+            let local = if local_available {
+                Worker::start(QUEUE, run_local)
+            } else {
+                Worker::unavailable(QUEUE)
+            };
+            Worker::start(2 * QUEUE, move |submission| {
+                route(submission, mountinfo(), &local, &remote);
             })
         });
-        if let Ok(Some(previous)) | Err(previous) = routing.submit(slot, Submission { slot, job }) {
+        let order = self.next_order;
+        self.next_order += 1;
+        if let Ok(Some(previous)) | Err(previous) =
+            routing.submit(slot, Submission { slot, job, order })
+        {
             previous.job.unavailable();
         }
     }
 
     #[cfg(test)]
     pub(in crate::backend) fn test_park_local(&mut self, park: impl Fn() + Send + 'static) {
-        self.fixtures.get_or_insert_with(Fixtures::live).lanes.local =
-            Some(Worker::start(QUEUE, move |(job, key): Probe| {
+        self.fixtures.get_or_insert_with(Fixtures::live).local_read =
+            Some(Box::new(move |probe| {
                 park();
-                job.run_with(key, iomount::CALL_DEADLINE, read);
+                read_metadata(probe);
             }));
     }
 }
 
-impl Lanes {
-    fn route(
-        &mut self,
-        Submission { slot, job }: Submission,
-        body: io::Result<Arc<str>>,
-        deadline: Duration,
-        read_link: impl Fn(&Path) -> io::Result<PathBuf> + Send + 'static,
-    ) {
-        let Some(key) = job.classify(body, deadline, read_link) else {
+fn route(
+    submission: Submission,
+    body: io::Result<Arc<str>>,
+    local: &Worker<LocalProbe>,
+    remote: &Mutex<RemoteLane>,
+) {
+    let body = match body {
+        Ok(body) => body,
+        Err(err) => {
+            eprintln!(
+                "flea: /proc/self/mountinfo: {err} while reading metadata for {}",
+                submission.job.path.display()
+            );
+            submission.job.unavailable();
+            return;
+        }
+    };
+    if let Some(key) = resolve::remote_key(&submission.job.path, &body) {
+        submit_remote(remote, submission, key);
+        return;
+    }
+    let key = resolve::local_key(&submission.job.path, &body);
+    if let Ok(Some((previous, _, _))) | Err((previous, _, _)) =
+        local.submit(submission.slot, (submission, key, body))
+    {
+        previous.job.unavailable();
+    }
+}
+
+fn submit_remote(
+    remote: &Mutex<RemoteLane>,
+    Submission { slot, job, order }: Submission,
+    key: ProbeKey,
+) {
+    let Ok(mut remote) = remote.lock() else {
+        job.unavailable();
+        return;
+    };
+    if let Some(slot) = slot {
+        // A local classifier can finish after a newer request reaches the remote lane.
+        let newest = remote.newest.entry(slot).or_default();
+        if order < *newest {
             job.unavailable();
             return;
-        };
-        let lane = match &key {
-            ProbeKey::Mount(_) => &mut self.remote,
-            ProbeKey::Local(_) => &mut self.local,
-        };
-        let worker = lane.get_or_insert_with(|| {
-            Worker::start(QUEUE, |(job, key): Probe| {
-                job.run_with(key, iomount::CALL_DEADLINE, read);
-            })
-        });
-        if let Ok(Some((job, _))) | Err((job, _)) = worker.submit(slot, (job, key)) {
-            job.unavailable();
         }
+        *newest = order;
     }
+    let worker = remote
+        .worker
+        .get_or_insert_with(|| Worker::start(QUEUE, read_metadata));
+    if let Ok(Some((job, _))) | Err((job, _)) = worker.submit(slot, (job, key)) {
+        job.unavailable();
+    }
+}
+
+fn read_metadata((job, key): Probe) {
+    job.run_with(key, iomount::CALL_DEADLINE, read);
 }
 
 pub(in crate::backend) struct Job {
@@ -182,30 +262,18 @@ impl Job {
         });
     }
 
-    fn classify(
-        &self,
-        body: io::Result<Arc<str>>,
-        deadline: Duration,
-        read_link: impl Fn(&Path) -> io::Result<PathBuf> + Send + 'static,
-    ) -> Option<ProbeKey> {
-        match body {
-            Ok(body) => resolve::classify(self.path.clone(), body, deadline, read_link),
-            Err(err) => {
-                eprintln!(
-                    "flea: /proc/self/mountinfo: {err} while reading metadata for {}",
-                    self.path.display()
-                );
-                None
-            }
-        }
-    }
-
     #[cfg(test)]
     pub(in crate::backend) fn run(self) {
         let deadline = iomount::CALL_DEADLINE;
-        if let Some(key) = self.classify(iomount::mountinfo(), deadline, |path| {
-            std::fs::read_link(path)
-        }) {
+        let key = iomount::mountinfo().ok().and_then(|body| {
+            resolve::remote_key(&self.path, &body).or_else(|| {
+                let key = resolve::local_key(&self.path, &body);
+                resolve::classify(self.path.clone(), key, body, deadline, |path| {
+                    std::fs::read_link(path)
+                })
+            })
+        });
+        if let Some(key) = key {
             self.run_with(key, deadline, read);
         } else {
             self.unavailable();
