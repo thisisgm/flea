@@ -17,7 +17,10 @@ impl Diagnostics {
 
     pub(super) fn report(&self, message: fmt::Arguments<'_>) {
         if let Self::Pending(pending) = self {
-            if let Some(messages) = &mut *pending.lock().expect("presentation diagnostics") {
+            if let Some(messages) = &mut *pending
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+            {
                 messages.push(message.to_string());
                 return;
             }
@@ -27,7 +30,9 @@ impl Diagnostics {
 
     pub(super) fn publish(&self) {
         if let Self::Pending(pending) = self {
-            let mut pending = pending.lock().expect("presentation diagnostics");
+            let mut pending = pending
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
             for message in pending.take().into_iter().flatten() {
                 eprintln!("{message}");
             }

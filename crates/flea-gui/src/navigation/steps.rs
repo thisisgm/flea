@@ -228,19 +228,6 @@ impl Navigator {
         }
     }
 
-    // Reload.js begin past the wait: the stalled listing lets go as Anchor.clearWaiting does, then the folder waited on is asked again.
-    pub fn retry(&mut self, pane: &mut Pane, selected: &[usize]) -> Result<bool, Refusal> {
-        let waited = pane.place().to_owned();
-        let now = pane.now();
-        pane.swap.end(now, "retried");
-        pane.state.kind = Kind::Loading;
-        // A place whose rows never landed retries its navigation, so its first rows are no change.
-        if pane.listed.as_deref() != Some(waited.as_str()) {
-            return self.open_without_history(pane, &waited, Options::default(), None, true);
-        }
-        self.reload(pane, selected)
-    }
-
     // The re-read PaneWire.qml onTransferDone asks for, taken here as a watch notice due at once, so the anchored re-read keeps the cursor's file, the marks and the view, and whatever owns the rows holds the debt; a search keeps its rows.
     pub fn refresh_after_transfer(
         &mut self,

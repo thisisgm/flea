@@ -2449,6 +2449,7 @@
   "window.backend_read": "ব্যাকএন্ডের উত্তর পড়া যায়নি: %1",
   "window.backend_reader": "ব্যাকএন্ডের রিডার শুরু করা যায়নি: %1",
   "window.backend_report": "%1",
+  "window.backend_restart_limit": "ব্যাকএন্ডটি অনেকবার পুনরায় চালু হয়েছে। %1 সেকেন্ড অপেক্ষা করে আবার চেষ্টা করুন।",
   "window.backend_start": "ব্যাকএন্ড শুরু করা যায়নি: %1",
   "window.backend_stopped": "ব্যাকএন্ড অনুরোধ গ্রহণ বন্ধ করেছে",
   "window.backend_timeout": "ব্যাকএন্ড ৩০ সেকেন্ডে বন্ধ হওয়া শেষ করেনি",

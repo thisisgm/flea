@@ -148,7 +148,10 @@ impl Shell {
                     crate::g2::quick_look_overlay::jail::warm();
                 }
                 shell.quick_look_host(side, window, cx);
-                shell.panes[side].as_mut().unwrap().look_warm.timer = None;
+                let Some(host) = shell.panes[side].as_mut() else {
+                    return;
+                };
+                host.look_warm.timer = None;
                 cx.notify();
             });
         }));

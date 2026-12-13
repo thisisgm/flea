@@ -20,6 +20,7 @@ pub struct UnlockView {
     pub host: Host,
     pub(super) drawn: std::cell::RefCell<crate::g2::file_ops::editor::Drawn>,
     pub(super) input_active: bool,
+    pub(super) empty_entry: crate::path::entry::Entry,
     pub(super) input_palette: Option<crate::g2::file_ops::palette::CardPalette>,
     pub rail: Option<RailView>,
     /// What the card last painted and the pointer holds, for unlockState.
@@ -50,6 +51,7 @@ impl UnlockView {
             host: Host::default(),
             drawn: Default::default(),
             input_active: false,
+            empty_entry: Default::default(),
             input_palette: None,
             rail: None,
             probes: Default::default(),

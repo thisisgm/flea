@@ -2501,6 +2501,7 @@
   "window.backend_read": "Não foi possível ler a resposta do backend: %1",
   "window.backend_reader": "Não foi possível iniciar o leitor do backend: %1",
   "window.backend_report": "%1",
+  "window.backend_restart_limit": "O backend reiniciou muitas vezes. Aguarde %1 segundos e tente novamente.",
   "window.backend_start": "Não foi possível iniciar o backend: %1",
   "window.backend_stopped": "O backend parou de aceitar solicitações",
   "window.backend_timeout": "O backend não terminou de fechar em 30 segundos",

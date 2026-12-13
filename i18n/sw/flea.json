@@ -2449,6 +2449,7 @@
   "window.backend_read": "Jibu la huduma halikuweza kusomwa: %1",
   "window.backend_reader": "Kisomaji cha huduma hakikuweza kuanza: %1",
   "window.backend_report": "%1",
+  "window.backend_restart_limit": "Huduma imeanzishwa upya mara nyingi kupita kiasi. Subiri sekunde %1 kisha ujaribu tena.",
   "window.backend_start": "Huduma haikuweza kuanza: %1",
   "window.backend_stopped": "Huduma imeacha kupokea maombi",
   "window.backend_timeout": "Huduma haikukamilisha kufunga ndani ya sekunde 30",

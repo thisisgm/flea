@@ -68,9 +68,13 @@ impl Shell {
         };
         if blocked || (host.pane.busy() && !host.pane.swap.retains_rows()) {
             host.input.cancel(&mut host.selected, &mut host.pane.cursor);
-            host.input.hovered = None;
-            if let Some(columns) = host.columns.as_mut() {
-                columns.hover = None;
+            let had_hover = host.input.hovered.take().is_some();
+            let had_column_hover = host
+                .columns
+                .as_mut()
+                .is_some_and(|columns| columns.hover.take().is_some());
+            if blocked && (had_hover || had_column_hover) {
+                cx.notify();
             }
             return;
         }

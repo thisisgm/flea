@@ -170,15 +170,19 @@ fn railnet_mount_and_info_open_hands_keyboard_to_list(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn railnet_stopped_direct_and_service_opens_keep_existing_place_and_rail_focus(
-    cx: &mut TestAppContext,
-) {
+fn railnet_failed_backend_restart_keeps_existing_place_and_rail_focus(cx: &mut TestAppContext) {
     for mounted in [true, false] {
         let recorder = Rc::new(Recorder::default());
         let (shell, cx, _lines) = root(recorder.clone(), cx);
         publish(&shell, mounted, cx);
         shell.update(cx, |shell, _| {
             shell.panes[0].as_mut().unwrap().stopped = true;
+        });
+        cx.update(|_, cx| {
+            cx.set_global(crate::state::constructor_fixture::Services {
+                backend: |_, _| Err(std::io::Error::other("fixture backend cannot restart")),
+                monitor: None,
+            });
         });
         let before = place(&shell, 0, cx);
         enter_share(&shell, cx);

@@ -2501,6 +2501,7 @@
   "window.backend_read": "No se pudo leer la respuesta del proceso de fondo: %1",
   "window.backend_reader": "No se pudo iniciar el lector del proceso de fondo: %1",
   "window.backend_report": "%1",
+  "window.backend_restart_limit": "El proceso de fondo se reinició demasiadas veces. Espera %1 segundos e inténtalo de nuevo.",
   "window.backend_start": "No se pudo iniciar el proceso de fondo: %1",
   "window.backend_stopped": "El proceso de fondo dejó de aceptar solicitudes",
   "window.backend_timeout": "El proceso de fondo no terminó de cerrarse en 30 segundos",

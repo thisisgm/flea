@@ -65,13 +65,13 @@ impl Shell {
         if leaves {
             self.search_leave(side, window, cx);
         }
-        let failure = self.locale.catalog.tr("navigation.save_failed");
         let Some(host) = self.panes.get_mut(side).and_then(Option::as_mut) else {
             return Ok(false);
         };
         if host.stopped {
-            return Ok(false);
+            return self.respawn_pane_backend(side, step, window, cx);
         }
+        let failure = self.locale.catalog.tr("navigation.save_failed");
         host.prepare_grid_anchor();
         let (nav, pane, selected) = (&mut host.nav, &mut host.pane, &mut host.selected);
         let result = match step {
@@ -250,6 +250,7 @@ impl Shell {
                 continue;
             };
             if let Err(error) = sent {
+                host.stopped |= error.key == "window.backend_stopped";
                 if host.pane.fail("backend", "", "", 0, host.pane.now()) {
                     self.surfaces[side].refuse(crate::window::surfaces::Refusal {
                         operation: "backend".into(),

@@ -2501,6 +2501,7 @@
   "window.backend_read": "Nije moguće pročitati odgovor pozadinskog procesa: %1",
   "window.backend_reader": "Nije moguće pokrenuti čitač pozadinskog procesa: %1",
   "window.backend_report": "%1",
+  "window.backend_restart_limit": "Pozadinski proces ponovno se pokrenuo previše puta. Pričekajte %1 sekundi i pokušajte ponovno.",
   "window.backend_start": "Nije moguće pokrenuti pozadinski proces: %1",
   "window.backend_stopped": "Pozadinski proces prestao je prihvaćati zahtjeve",
   "window.backend_timeout": "Pozadinski proces nije dovršio zatvaranje unutar 30 sekundi",

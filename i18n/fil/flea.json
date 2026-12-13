@@ -2397,6 +2397,7 @@
   "window.backend_read": "Hindi mabasa ang sagot ng backend: %1",
   "window.backend_reader": "Hindi masimulan ang tagabasa ng backend: %1",
   "window.backend_report": "%1",
+  "window.backend_restart_limit": "Masyadong maraming beses na nag-restart ang backend. Maghintay ng %1 segundo at subukan muli.",
   "window.backend_start": "Hindi masimulan ang backend: %1",
   "window.backend_stopped": "Huminto ang backend sa pagtanggap ng mga hiling",
   "window.backend_timeout": "Hindi natapos ang pagsasara ng backend sa loob ng 30 segundo",

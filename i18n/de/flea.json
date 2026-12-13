@@ -464,6 +464,7 @@
   "window.backend_eof": "Das Backend hat seinen Antwortstrom geschlossen",
   "window.backend_stopped": "Das Backend nimmt keine Anfragen mehr an",
   "window.backend_report": "%1",
+  "window.backend_restart_limit": "Das Backend wurde zu oft neu gestartet. Warten Sie %1 Sekunden und versuchen Sie es erneut.",
   "window.column_name": "Name",
   "window.column_size": "Größe",
   "window.column_modified": "Geändert",

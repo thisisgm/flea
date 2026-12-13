@@ -2663,6 +2663,7 @@
   "window.backend_read": "Odgovora zaledja ni bilo mogoče prebrati: %1",
   "window.backend_reader": "Bralnika zaledja ni bilo mogoče zagnati: %1",
   "window.backend_report": "%1",
+  "window.backend_restart_limit": "Zaledje se je prevečkrat znova zagnalo. Počakajte %1 sekund in poskusite znova.",
   "window.backend_start": "Zaledja ni bilo mogoče zagnati: %1",
   "window.backend_stopped": "Zaledje je nehalo sprejemati zahteve",
   "window.backend_timeout": "Zaledje se ni zaprlo v 30 sekundah",

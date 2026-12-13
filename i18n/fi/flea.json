@@ -2397,6 +2397,7 @@
   "window.backend_read": "Taustaprosessin vastausta ei voitu lukea: %1",
   "window.backend_reader": "Taustaprosessin lukijaa ei voitu käynnistää: %1",
   "window.backend_report": "%1",
+  "window.backend_restart_limit": "Taustaprosessi käynnistyi uudelleen liian monta kertaa. Odota %1 sekuntia ja yritä uudelleen.",
   "window.backend_start": "Taustaprosessia ei voitu käynnistää: %1",
   "window.backend_stopped": "Taustaprosessi lakkasi vastaanottamasta pyyntöjä",
   "window.backend_timeout": "Taustaprosessi ei sulkeutunut 30 sekunnissa",

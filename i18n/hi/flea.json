@@ -2397,6 +2397,7 @@
   "window.backend_read": "बैकएंड का उत्तर पढ़ा नहीं जा सका: %1",
   "window.backend_reader": "बैकएंड का रीडर शुरू नहीं हो सका: %1",
   "window.backend_report": "%1",
+  "window.backend_restart_limit": "बैकएंड बहुत बार फिर से शुरू हुआ। %1 सेकंड प्रतीक्षा करें और फिर कोशिश करें।",
   "window.backend_start": "बैकएंड शुरू नहीं हो सका: %1",
   "window.backend_stopped": "बैकएंड ने अनुरोध स्वीकार करना बंद कर दिया",
   "window.backend_timeout": "बैकएंड 30 सेकंड में बंद नहीं हुआ",

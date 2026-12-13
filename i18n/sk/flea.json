@@ -2556,6 +2556,7 @@
   "window.backend_read": "Odpoveď backendu sa nepodarilo prečítať: %1",
   "window.backend_reader": "Čítač odpovedí backendu sa nepodarilo spustiť: %1",
   "window.backend_report": "%1",
+  "window.backend_restart_limit": "Backend sa reštartoval príliš veľakrát. Počkajte %1 sekúnd a skúste to znova.",
   "window.backend_start": "Backend sa nepodarilo spustiť: %1",
   "window.backend_stopped": "Backend prestal prijímať požiadavky",
   "window.backend_timeout": "Backend sa neukončil do 30 sekúnd",

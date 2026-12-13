@@ -101,35 +101,53 @@ impl Shell {
         window: &Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(host) = &self.panes[side] else {
+        let Some(host) = &mut self.panes[side] else {
             return;
         };
         let request = host.pane.list_requests;
-        self.deadlines[side] = Some(cx.spawn_in(window, async move |this, cx| {
-            cx.background_executor()
-                .timer(std::time::Duration::from_millis(
-                    super::startup::LISTING_WAIT_MS,
-                ))
-                .await;
-            let _ = cx.update(|window, cx| {
-                this.update(cx, |shell, cx| {
-                    if let Some(host) = &mut shell.panes[side] {
-                        if host.pane.list_requests == request
-                            && host.pane.busy()
-                            && !host.pane.swap.retains_rows()
-                            && !host.stopped
-                            && host.error.is_none()
-                        {
-                            shell.show_waiting_place(side, cx);
-                            if side == 0 {
-                                shell.ensure_ipc_reader(window, cx);
-                            }
-                            cx.notify();
-                        }
+        if host
+            .garbled_wait
+            .as_ref()
+            .is_some_and(|(id, _)| *id != request)
+        {
+            host.garbled_wait = None;
+        }
+        if self.deadlines[side]
+            .as_ref()
+            .is_some_and(|(id, _)| *id == request)
+        {
+            return;
+        }
+        self.deadlines[side] = Some((
+            request,
+            cx.spawn_in(window, async move |this, cx| {
+                cx.background_executor()
+                    .timer(std::time::Duration::from_millis(
+                        super::startup::LISTING_WAIT_MS,
+                    ))
+                    .await;
+                let _ = this.update_in(cx, |shell, window, cx| {
+                    shell.deadlines[side] = None;
+                    let Some(host) = &mut shell.panes[side] else {
+                        return;
+                    };
+                    if host.pane.list_requests != request
+                        || !host.pane.busy()
+                        || host.stopped
+                        || host.error.is_some()
+                    {
+                        return;
                     }
-                })
-            });
-        }));
+                    if !host.pane.swap.retains_rows() {
+                        shell.show_waiting_place(side, cx);
+                        if side == 0 {
+                            shell.ensure_ipc_reader(window, cx);
+                        }
+                        cx.notify();
+                    }
+                });
+            }),
+        ));
     }
 
     pub(crate) fn arm_transition(&mut self, side: usize, window: &Window, cx: &mut Context<Self>) {

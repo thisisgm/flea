@@ -174,6 +174,14 @@ impl Shell {
         if !host.recent.on {
             return None;
         }
+        if host.stopped
+            && matches!(
+                step,
+                Step::Retry | Step::Reload | Step::Back | Step::MouseBack | Step::Up
+            )
+        {
+            return None;
+        }
         match step {
             Step::Back | Step::MouseBack | Step::Up => {
                 let result = host.close_recent();

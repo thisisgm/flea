@@ -321,3 +321,33 @@ fn trickling_reply_cannot_extend_the_socket_deadline() {
     ));
     server.join().unwrap();
 }
+
+#[test]
+fn atomicity_oversized_compositor_line_recovers_at_next_delimiter() {
+    let mut bytes = vec![b'x'; MAX_EVENT_LINE_BYTES * 3];
+    bytes.extend_from_slice(b"configreloaded>>\nconfigreloaded>>\n");
+    let mut reader = BufReader::with_capacity(113, bytes.as_slice());
+    let mut line = Vec::with_capacity(MAX_EVENT_LINE_BYTES);
+    assert_eq!(
+        read_event(&mut reader, &mut line).unwrap(),
+        MAX_EVENT_LINE_BYTES
+    );
+    assert!(line.is_empty());
+    assert!(line.capacity() <= MAX_EVENT_LINE_BYTES);
+    assert_eq!(read_event(&mut reader, &mut line).unwrap(), 17);
+    assert!(reload(&line));
+    assert_eq!(read_event(&mut reader, &mut line).unwrap(), 0);
+}
+
+#[test]
+fn atomicity_compositor_drop_recovers_poisoned_control_lock() {
+    let service = Service(Arc::default());
+    let control = service.0.clone();
+    assert!(std::panic::catch_unwind(|| {
+        let _guard = control.0.lock().unwrap();
+        panic!("poison the compositor control lock");
+    })
+    .is_err());
+    drop(service);
+    assert!(control.0.lock().err().unwrap().into_inner().stopped);
+}
