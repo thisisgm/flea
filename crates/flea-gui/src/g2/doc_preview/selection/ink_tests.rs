@@ -13,9 +13,21 @@ fn dark_theme() -> Theme {
     theme
 }
 
+fn selection_wash(theme: &Theme) -> flea::theme::Color {
+    color(theme.surface).mix(color(theme.accent), SELECTION.into())
+}
+
 fn selected_contrast(ink: Hsla, theme: &Theme) -> f64 {
-    let wash = color(theme.surface).mix(color(theme.accent), SELECTION.into());
-    ratio(color(ink), wash)
+    ratio(color(ink), selection_wash(theme))
+}
+
+fn grey_wash(lightness: f32) -> Theme {
+    let mut theme = dark_theme();
+    theme.surface.s = 0.0;
+    theme.accent.s = 0.0;
+    theme.surface.l = lightness;
+    theme.accent.l = lightness;
+    theme
 }
 
 #[test]
@@ -67,20 +79,68 @@ fn selected_syntax_lifts_teal_only_as_far_as_needed() {
 
 #[test]
 fn selected_ink_uses_the_cap_when_the_target_is_out_of_range() {
-    let mut theme = dark_theme();
-    theme.surface.s = 0.0;
-    theme.accent.s = 0.0;
-    theme.surface.l = 0.44;
-    theme.accent.l = 0.44;
+    let theme = grey_wash(0.44);
     let selected = selected_ink(theme.muted, &theme);
     assert_eq!(selected.l, 0.95);
     assert!(selected_contrast(selected, &theme) < 6.2);
 
-    theme.surface.l = 0.52;
-    theme.accent.l = 0.52;
+    let theme = grey_wash(0.52);
     let selected = selected_ink(theme.muted, &theme);
     assert_eq!(selected.l, 0.08);
     assert!(selected_contrast(selected, &theme) < 6.2);
+}
+
+#[test]
+fn dark_wash_preserves_bright_heading_when_target_is_unreachable() {
+    let theme = grey_wash(0.42);
+    let wash = selection_wash(&theme);
+    assert!((0.14..0.16).contains(&wash.luminance()));
+    let mut limit = theme.foreground_bright;
+    limit.l = 1.0;
+    assert!(ratio(color(limit), wash) < 6.2);
+
+    let ink = theme.foreground_bright;
+    let heading = selected_ink(ink, &theme);
+    let body = selected_ink(theme.foreground, &theme);
+    assert_eq!(heading, ink);
+    assert!(heading.l > 0.95);
+    assert!(selected_contrast(heading, &theme) >= selected_contrast(ink, &theme));
+    assert!(color(heading).luminance() > color(body).luminance());
+}
+
+#[test]
+fn light_wash_preserves_dark_heading_when_target_is_unreachable() {
+    let mut theme = grey_wash(0.52);
+    theme.foreground.l = 0.39;
+    theme.foreground_bright.l = 0.04;
+    let wash = selection_wash(&theme);
+    let mut limit = theme.foreground_bright;
+    limit.l = 0.0;
+    assert!(ratio(color(limit), wash) < 6.2);
+
+    let ink = theme.foreground_bright;
+    let heading = selected_ink(ink, &theme);
+    let body = selected_ink(theme.foreground, &theme);
+    assert_eq!(heading, ink);
+    assert!(heading.l < 0.08);
+    assert!(selected_contrast(heading, &theme) >= selected_contrast(ink, &theme));
+    assert!(color(heading).luminance() < color(body).luminance());
+}
+
+#[test]
+fn grey_wash_above_crossover_darkens_ink_only_if_contrast_improves() {
+    let mut theme = grey_wash(0.475);
+    assert!((0.185..0.195).contains(&selection_wash(&theme).luminance()));
+
+    let ink = theme.muted;
+    let selected = selected_ink(ink, &theme);
+    assert!(selected.l < ink.l);
+    assert!(selected_contrast(selected, &theme) > selected_contrast(ink, &theme));
+
+    theme.foreground_bright.s = 0.0;
+    theme.foreground_bright.l = 1.0;
+    let bright = theme.foreground_bright;
+    assert_eq!(selected_ink(bright, &theme), bright);
 }
 
 thread_local! {
