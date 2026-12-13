@@ -13,7 +13,24 @@ use x11rb::{CURRENT_TIME, NONE};
 const READ_TIMEOUT: Duration = Duration::from_secs(3);
 const READ_ATTEMPTS: usize = 2;
 
-pub fn read_png(max_bytes: usize, timeout: Duration) -> Result<Vec<u8>, String> {
+#[derive(Debug)]
+pub enum PngReadError {
+    TooLarge,
+    Timeout,
+    Unavailable(String),
+}
+
+impl PngReadError {
+    pub fn into_message(self) -> String {
+        match self {
+            Self::TooLarge => "the clipboard image is too large to paste".into(),
+            Self::Timeout => "the clipboard did not answer".into(),
+            Self::Unavailable(message) => message,
+        }
+    }
+}
+
+pub fn read_png(max_bytes: usize, timeout: Duration) -> Result<Vec<u8>, PngReadError> {
     let read = || -> XResult<Vec<u8>> {
         let display = Display::open()?;
         if display.owner()? == NONE {
@@ -28,9 +45,9 @@ pub fn read_png(max_bytes: usize, timeout: Duration) -> Result<Vec<u8>, String> 
         Ok(reader.bytes(display.atoms.PNG)?.unwrap_or_default())
     };
     read().map_err(|error| match error.downcast_ref::<ReadLimit>() {
-        Some(ReadLimit::Size(_)) => "the clipboard image is too large to paste".into(),
-        Some(ReadLimit::Timeout) => "the clipboard did not answer".into(),
-        None => clipboard_error(error),
+        Some(ReadLimit::Size(_)) => PngReadError::TooLarge,
+        Some(ReadLimit::Timeout) => PngReadError::Timeout,
+        None => PngReadError::Unavailable(clipboard_error(error)),
     })
 }
 

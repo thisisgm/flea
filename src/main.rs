@@ -111,6 +111,13 @@ fn main() {
     let args: Vec<String> = std::env::args_os()
         .map(|a| flea::bytename::path_text(std::path::Path::new(&a)).into_owned())
         .collect();
+    if args
+        .first()
+        .is_some_and(|program| flea::taildrop_send::is_gui_sender(program))
+    {
+        exit(shelfops::send(&args[1..]));
+    }
+
     // These entry points own their arguments before global flag or display parsing.
     match args.get(1).map(String::as_str) {
         Some("--plugin-host") => exit(backend::pluginhost::run()),
@@ -357,35 +364,5 @@ fn dumb_terminal(term: Option<&std::ffi::OsStr>) -> bool {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn only_a_dumb_terminal_is_refused() {
-        assert!(dumb_terminal(Some("dumb".as_ref())));
-        for term in [
-            Some("xterm-256color"),
-            Some("linux"),
-            Some("vt100"),
-            Some(""),
-            None,
-        ] {
-            assert!(!dumb_terminal(term.map(std::ffi::OsStr::new)), "{term:?}");
-        }
-    }
-
-    #[test]
-    fn a_path_named_flash_still_opens() {
-        let bare = ["flea".to_string(), "flash".to_string()];
-        assert!(
-            !flash_picker(&bare),
-            "a bare flash is a path, not the picker"
-        );
-        let picker = [
-            "flea".to_string(),
-            "flash".to_string(),
-            "choose".to_string(),
-        ];
-        assert!(flash_picker(&picker), "flash choose runs the picker");
-    }
-}
+#[path = "main_tests.rs"]
+mod tests;

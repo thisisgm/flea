@@ -114,6 +114,7 @@ impl Wait {
 // These workers and children have no wake descriptor. Apply the existing cadence only until their work is consumed.
 fn polling_work(model: &Model, graphics: &Graphics) -> bool {
     !model.launches.is_empty()
+        || model.terminal_launches.running()
         || model.taildrop.loading()
         || model.completer.running()
         || model.preview_reader.outstanding(model.preview_generation)

@@ -292,3 +292,6 @@ fn a_raw_named_script_runs_on_a_raw_named_file() {
         "{said}"
     );
 }
+
+#[path = "actions_terminal_tests.rs"]
+mod terminal_batch;

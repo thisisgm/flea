@@ -2,14 +2,18 @@ use super::words::Text;
 use crate::i18n::I18n;
 use crate::jsondoc::{self, Json};
 use std::io::{self, Read};
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Stdio};
 use std::sync::mpsc::{self, Receiver};
 use std::time::{Duration, Instant};
+
+#[path = "taildrop_job.rs"]
+mod job;
+pub(super) use job::finish_quit;
+use job::send_outcome;
 
 const UNREAD: &str = "tui.taildrop.unread";
 const TOO_LARGE: &str = "tui.taildrop.too_large";
 const MAX_STATUS_BYTES: u64 = 4 * 1024 * 1024;
-const SENDER: &str = "omarchy-tailscale-send";
 
 // The reader thread: the status call's whole answer, or InvalidData once it passes its limit.
 fn read_status(output: impl Read + Send + 'static) -> mpsc::Receiver<io::Result<Vec<u8>>> {
@@ -52,6 +56,7 @@ pub struct Taildrop {
     i18n: Option<I18n>,
     outcome: Option<Result<Text, Text>>,
     sending: Option<String>,
+    stock_send: bool,
     pub sent: Option<Result<String, String>>,
 }
 
@@ -69,6 +74,7 @@ impl Taildrop {
             i18n: None,
             outcome: None,
             sending: None,
+            stock_send: false,
             sent: None,
         }
     }
@@ -126,6 +132,7 @@ impl Taildrop {
         if self.child.is_some() {
             return;
         }
+        self.stock_send = false;
         self.peers.clear();
         self.error.clear();
         self.problem = None;
@@ -164,34 +171,21 @@ impl Taildrop {
     }
     pub fn poll(&mut self) {
         let Some(child) = &mut self.child else { return };
-        if let Some(label) = &self.sending {
-            match child.try_wait() {
-                Ok(Some(status)) => {
-                    let result = if status.success() {
-                        Ok(Text::Args("tui.taildrop.sent", vec![label.clone().into()]))
-                    } else {
-                        Err(Text::Args(
-                            "tui.taildrop.failed",
-                            vec![label.clone().into(), status.to_string().into()],
-                        ))
-                    };
-                    self.sent(result);
-                    self.child = None;
-                    self.sending = None;
-                }
-                Err(e) => {
-                    let result = Text::Args(
-                        "tui.taildrop.failed",
-                        vec![label.clone().into(), crate::error::io_message(&e).into()],
-                    );
+        if let Some(label) = &mut self.sending {
+            let status = match child.try_wait() {
+                Ok(Some(status)) => Ok(status),
+                Ok(None) => return,
+                Err(error) => {
                     let _ = child.kill();
                     let _ = child.wait();
-                    self.child = None;
-                    self.sending = None;
-                    self.sent(Err(result));
+                    Err(error)
                 }
-                Ok(None) => {}
-            }
+            };
+            self.child = None;
+            self.stock_send = false;
+            let outcome = send_outcome(std::mem::take(label), status);
+            self.sending = None;
+            self.sent(outcome);
             return;
         }
         if self.started.elapsed() >= STATUS_DEADLINE {
@@ -232,59 +226,12 @@ impl Taildrop {
             },
         }
     }
-    pub fn send(&mut self, peer: &Peer, paths: &[String]) -> io::Result<()> {
-        self.send_with(SENDER, peer, paths)
-    }
-    pub(super) fn send_with(
-        &mut self,
-        sender: &str,
-        peer: &Peer,
-        paths: &[String],
-    ) -> io::Result<()> {
-        if self.child.is_some() {
-            return Err(io::Error::other(Text::Key("tui.taildrop.busy")));
-        }
-        if paths.is_empty()
-            || paths
-                .iter()
-                .any(|path| !std::path::Path::new(path).is_absolute())
-        {
-            return Err(io::Error::other(Text::Key("tui.taildrop.absolute")));
-        }
-        self.child = Some(
-            Command::new(sender)
-                .arg(&peer.address)
-                .args(flea::bytename::args(paths))
-                .stdin(Stdio::null())
-                .stdout(Stdio::null())
-                .stderr(Stdio::null())
-                .spawn()
-                .map_err(|error| spawn_failure(sender, &peer.label, &error))?,
-        );
-        self.sending = Some(peer.label.clone());
-        self.sent = None;
-        self.outcome = None;
-        Ok(())
-    }
-}
-
-// A sender that cannot start names Taildrop, the peer, the sender program and the OS cause, since tailscale itself may be running fine.
-fn spawn_failure(sender: &str, label: &str, error: &io::Error) -> io::Error {
-    let cause = format!("{sender}: {}", crate::error::io_message(error));
-    io::Error::other(Text::Args(
-        "jobs.taildrop.reason",
-        vec![Text::Args(
-            "tui.taildrop.failed",
-            vec![label.to_string().into(), cause.into()],
-        )],
-    ))
 }
 
 impl Drop for Taildrop {
     fn drop(&mut self) {
         if let Some(mut child) = self.child.take() {
             if self.sending.is_some() {
-                // The OEM sender owns its notification and continues after the TUI closes.
                 std::thread::spawn(move || {
                     let _ = child.wait();
                 });

@@ -6,11 +6,6 @@ use std::os::unix::process::CommandExt;
 const UMASK_CHILD_TEST: &str = "backend::pasteimage::paste_tests::a_paste_under_umask_077_child";
 const UMASK_CHILD_DEST: &str = "FLEA_PASTE_UMASK_DEST";
 
-// libc is no dependency here, so umask is declared, not linked: it lives in the libc every Linux process links.
-extern "C" {
-    fn umask(mask: u32) -> u32;
-}
-
 // A paste never touches another paste's temp: the old per-process name holding "other" survives a paste.
 #[test]
 fn a_paste_leaves_another_pastes_temp_alone() {
@@ -66,9 +61,10 @@ fn a_paste_takes_the_umask_mode() {
         .arg(UMASK_CHILD_TEST)
         .arg("--nocapture")
         .env(UMASK_CHILD_DEST, &dest);
+    // SAFETY: the pre-exec hook only sets the child process's umask.
     unsafe {
         child.pre_exec(|| {
-            umask(0o077);
+            libc::umask(0o077);
             Ok(())
         });
     }
@@ -129,7 +125,7 @@ fn an_oversize_image_is_too_large_even_when_the_writer_dies() {
         "head -c 280000000 /dev/zero; exit 1".to_string(),
     ];
     assert_eq!(
-        read_paste(&argv),
+        read_paste(&argv, PASTE_TIMEOUT),
         Err("the clipboard image is too large to paste".to_string())
     );
 }
@@ -142,7 +138,7 @@ fn a_failed_clipboard_with_little_output_is_nothing_to_paste() {
         "-c".to_string(),
         "printf 'x'; exit 3".to_string(),
     ];
-    assert_eq!(read_paste(&argv), Ok(Vec::new()));
+    assert_eq!(read_paste(&argv, PASTE_TIMEOUT), Ok(Vec::new()));
 }
 
 #[test]
@@ -259,4 +255,93 @@ fn a_missing_tool_names_itself() {
         "got {}",
         line
     );
+}
+
+#[test]
+fn a_wayland_clipboard_wins_then_yields_to_xclip_or_the_native_reader() {
+    let fixture = TestDir::new("pasteimage-readers");
+    let both = fixture.dir("both");
+    fixture.script(
+        "both/wl-paste",
+        "#!/bin/sh\n[ \"$*\" = '--type image/png' ] && printf wayland\n",
+    );
+    fixture.script(
+        "both/xclip",
+        "#!/bin/sh\n[ \"$*\" = '-selection clipboard -t image/png -o' ] && printf x11\n",
+    );
+    let x11_only = fixture.dir("x11-only");
+    fixture.script("x11-only/xclip", "#!/bin/sh\nprintf x11\n");
+    let empty_wayland = fixture.dir("empty-wayland");
+    fixture.script("empty-wayland/wl-paste", "#!/bin/sh\nexit 1\n");
+    fixture.script("empty-wayland/xclip", "#!/bin/sh\nprintf x11\n");
+    let wayland = Some(OsStr::new("wayland-1"));
+    let display = Some(OsStr::new(":99"));
+    let native = || Ok(b"native".to_vec());
+
+    let read = |path: &Path| {
+        read_clipboard(
+            wayland,
+            display,
+            Some(path.as_os_str()),
+            PASTE_TIMEOUT,
+            native,
+        )
+        .unwrap()
+    };
+    assert_eq!(read(&both), b"wayland");
+    assert_eq!(read(&x11_only), b"x11");
+    assert_eq!(read(&empty_wayland), b"x11");
+    assert_eq!(read(fixture.path()), b"native");
+    assert_eq!(
+        read_clipboard(None, display, Some(both.as_os_str()), PASTE_TIMEOUT, native).unwrap(),
+        b"native"
+    );
+    let refused = || Err(PngReadError::Unavailable("X11 connection failed".into()));
+    assert_eq!(
+        read_clipboard(
+            None,
+            display,
+            Some(both.as_os_str()),
+            PASTE_TIMEOUT,
+            refused
+        )
+        .unwrap(),
+        b"x11"
+    );
+    assert_eq!(
+        read_clipboard(None, display, None, PASTE_TIMEOUT, refused).unwrap_err(),
+        "X11 connection failed"
+    );
+    assert!(read_clipboard(wayland, None, None, PASTE_TIMEOUT, native)
+        .unwrap_err()
+        .contains(WAYLAND_PACKAGE));
+    assert!(read_clipboard(None, None, None, PASTE_TIMEOUT, native)
+        .unwrap_err()
+        .contains("no Wayland or X11 display"));
+}
+
+#[test]
+fn native_x11_size_and_timeout_errors_skip_xclip() {
+    let fixture = TestDir::new("pasteimage-x11-limits");
+    fixture.script("xclip", "#!/bin/sh\nprintf fallback > \"$0.ran\"\n");
+    for (error, message) in [
+        (
+            PngReadError::TooLarge,
+            "the clipboard image is too large to paste",
+        ),
+        (PngReadError::Timeout, "the clipboard did not answer"),
+    ] {
+        assert_eq!(
+            read_clipboard(
+                None,
+                Some(OsStr::new(":0")),
+                Some(fixture.path().as_os_str()),
+                PASTE_TIMEOUT,
+                || Err(error),
+            )
+            .unwrap_err(),
+            message
+        );
+        assert!(!fixture.join("xclip.ran").exists());
+    }
 }

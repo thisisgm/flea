@@ -353,14 +353,10 @@ pub fn run(path: Option<&str>, select: Option<&str>, options: &cwd::Options) -> 
             }
         }
         let clean = model.quit && !terminal.stopped();
-        let directory = model.last_directory.clone();
-        let chosen = model.chosen.take();
-        let no_cwd = model.no_cwd;
         model.model3d.stop(&mut wire)?;
         drop(graphics);
-        drop(model);
         drop(terminal);
-        options.finish(directory.as_deref(), chosen.as_deref(), clean, no_cwd)
+        taildrop::finish_quit(model, options, clean, &mut std::io::stderr())
     })();
     match result {
         Ok(code) => code,
