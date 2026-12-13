@@ -34,6 +34,7 @@ impl Panel {
             self.query = Some(String::new());
             self.hit = 0;
             self.results_scroll = 0.;
+            self.bump_generation();
             return;
         }
         let row = self.rows.get(self.cursor).cloned();

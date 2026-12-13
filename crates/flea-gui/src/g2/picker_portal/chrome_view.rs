@@ -147,6 +147,9 @@ impl Render for ChromeView {
     }
 }
 
+pub(super) const TOOLBAR_BACK: usize = 0;
+pub(super) const TOOLBAR_UP: usize = 1;
+
 impl Picker {
     pub(super) fn toolbar_enabled(&self, index: usize) -> bool {
         !self.answered()
@@ -155,8 +158,8 @@ impl Picker {
             && self.chrome.menu.is_none()
             && self.chrome.menu_view.is_none()
             && match index {
-                0 => !self.backend_unavailable() && self.can_go_back(),
-                1 => self.can_go_up(),
+                TOOLBAR_BACK => !self.backend_unavailable() && self.can_go_back(),
+                TOOLBAR_UP => self.can_go_up(),
                 2 | 3 => true,
                 _ => false,
             }
@@ -168,8 +171,8 @@ impl Picker {
         }
         window.focus(&self.focus, cx);
         match index {
-            0 => self.go_back(cx),
-            1 => self.go_up(cx),
+            TOOLBAR_BACK => self.go_back(cx),
+            TOOLBAR_UP => self.go_up(cx),
             2 => self.user_set_view("list", cx),
             _ => self.user_set_view("grid", cx),
         }

@@ -90,21 +90,23 @@ impl<'a> Line<'a> {
 impl SettingsView {
     pub(in crate::g2::settings_pages) fn shown_row(
         &self,
+        generation: u64,
         index: usize,
         hit: Option<usize>,
-        id: &str,
     ) -> Option<&Row> {
-        if self.editor.retired || self.panel.searching() != hit.is_some() {
+        if self.editor.retired
+            || self.panel.generation != generation
+            || self.panel.searching() != hit.is_some()
+        {
             return None;
         }
-        let row = if let Some(hit) = hit {
+        if let Some(hit) = hit {
             self.panel
                 .target_at(hit)
                 .and_then(|(section, at)| self.panel.everything_rows(section).get(at))
         } else {
             self.panel.rows.get(index)
-        };
-        row.filter(|row| row.id == id)
+        }
     }
 }
 

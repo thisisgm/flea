@@ -257,13 +257,13 @@ impl Rows<'_> {
             None => crate::accessibility::button(control, label, selected, index.is_some()),
         };
         let focused = line.lifted && selected != Some(false) && self.view.panel.query.is_none();
+        let generation = self.view.panel.generation;
         control.when_some(index, |control, index| {
             let control = control.when(focused, |control| control.aria_active_descendant());
-            let id = line.row.id.clone();
             control.on_click(cx.listener(move |view, _, _, cx| {
                 cx.stop_propagation();
                 let Some(row) = view
-                    .shown_row(index, hit, &id)
+                    .shown_row(generation, index, hit)
                     .filter(|row| focusable(row) && !row.inert)
                 else {
                     return;
@@ -292,18 +292,15 @@ impl Rows<'_> {
             self.text(row)
         );
         let index = line.index.filter(|_| focusable(row));
+        let generation = self.view.panel.generation;
         crate::accessibility::button(control, label, None, index.is_some()).when_some(
             index,
             |button, index| {
-                let value = row.value.clone();
-                let name = row.label.clone();
                 button.on_click(cx.listener(move |view, _, _, cx| {
                     cx.stop_propagation();
-                    if !view.editor.retired
-                        && !view.panel.searching()
-                        && view.panel.rows.get(index).is_some_and(|row| {
-                            row.kind == Kind::Favourite && row.value == value && row.label == name
-                        })
+                    if view
+                        .shown_row(generation, index, None)
+                        .is_some_and(|row| row.kind == Kind::Favourite)
                     {
                         view.panel.press(index, Press::Remove);
                         view.flush(cx);

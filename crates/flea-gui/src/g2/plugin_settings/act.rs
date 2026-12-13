@@ -44,6 +44,21 @@ impl PluginsPage {
         }
     }
 
+    /// A click on the nth chip looks up its option at click time instead of cloning on paint.
+    pub fn pick_option(&mut self, index: usize, option: usize, wire: &dyn PluginsWire) {
+        let value = match self.rows.get(index) {
+            Some(Row::Choice {
+                available: true,
+                values,
+                ..
+            }) => values.get(option).cloned(),
+            _ => None,
+        };
+        if let Some(value) = value {
+            self.pick(index, &value, wire);
+        }
+    }
+
     pub(super) fn back(&mut self) {
         self.focus = self.open.take().unwrap_or_default();
         self.cursor = None;

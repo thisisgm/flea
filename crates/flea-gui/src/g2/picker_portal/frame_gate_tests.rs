@@ -254,3 +254,57 @@ fn tab_ring_omits_navigation_buttons_while_the_toolbar_is_disabled(cx: &mut gpui
         assert_eq!(contains_navigation(picker, cx), [false, false]);
     });
 }
+
+#[gpui::test]
+fn disabled_navigation_buttons_hand_off_focus_and_ignore_enter(cx: &mut gpui::TestAppContext) {
+    let mut f = super::tests::fixture::fixture(cx, "{}", None);
+    f.update(|picker, cx| {
+        picker.chrome.history.push("/work".to_owned());
+        picker.listing.location = "/work/folder".to_owned();
+        cx.notify();
+    });
+    f.cx.run_until_parked();
+
+    let (back, up, cancel, list) = f.read(|picker| {
+        (
+            picker.chrome.back.clone(),
+            picker.chrome.up.clone(),
+            picker.chrome.cancel.clone(),
+            picker.focus.clone(),
+        )
+    });
+    // Closing the toolbar for a menu hands Back focus back to the listing, and Enter stays inert.
+    f.cx.update(|window, cx| window.focus(&back, cx));
+    f.update(|picker, _| picker.chrome.menu = Some(0));
+    let enter = gpui::KeyDownEvent {
+        keystroke: gpui::Keystroke::parse("enter").unwrap(),
+        is_held: false,
+        prefer_character_input: false,
+    };
+    let history_before = f.read(|picker| picker.chrome.history.len());
+    f.cx.update(|window, cx| {
+        f.picker.update(cx, |picker, cx| {
+            assert!(picker.control_key(&enter, window, cx));
+        });
+    });
+    assert_eq!(f.read(|picker| picker.chrome.history.len()), history_before);
+    f.cx.update(|window, cx| window.draw(cx).clear(cx));
+    assert!(f.cx.update(|window, _| list.is_focused(window)));
+
+    // Backend failure disables Up and moves focus to Cancel rather than the broken listing.
+    f.update(|picker, _| picker.chrome.menu = None);
+    f.cx.update(|window, cx| window.focus(&up, cx));
+    f.update(|picker, cx| picker.backend_failed(cx));
+    let location_before = f.read(|picker| picker.listing.location.clone());
+    f.cx.update(|window, cx| {
+        f.picker.update(cx, |picker, cx| {
+            assert!(picker.control_key(&enter, window, cx));
+        });
+    });
+    assert_eq!(
+        f.read(|picker| picker.listing.location.clone()),
+        location_before
+    );
+    f.cx.update(|window, cx| window.draw(cx).clear(cx));
+    assert!(f.cx.update(|window, _| cancel.is_focused(window)));
+}

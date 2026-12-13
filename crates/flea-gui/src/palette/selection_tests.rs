@@ -31,8 +31,22 @@ fn icon_variants_follow_the_painted_layers_and_reuse_identical_rows() {
                 assert_eq!(icon, icons.on(ink, wash, overlay));
             }
         }
-        assert_eq!(icons.variants.len(), 6);
+        assert_eq!(icons.variants.iter().flatten().count(), 6);
     }
+}
+
+#[test]
+fn icon_variants_past_cache_capacity_resolve_without_growing() {
+    let theme = Theme::default();
+    let mut icons = RowIcons::new(theme.background, theme.surface);
+    for step in 0..20u8 {
+        let ink = theme.muted_frame.opacity(0.5 + f32::from(step) * 0.02);
+        let wash = Some(theme.foreground.opacity(0.05 + f32::from(step) * 0.01));
+        let got = icons.on(ink, wash, None);
+        let expected = RowIcons::new(theme.background, theme.surface).on(ink, wash, None);
+        assert_eq!(got, expected);
+    }
+    assert_eq!(icons.len, ROW_ICON_CACHE);
 }
 
 #[gpui::test]

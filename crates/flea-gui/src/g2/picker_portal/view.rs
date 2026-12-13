@@ -147,8 +147,10 @@ impl Render for Picker {
         {
             window.focus(&self.chrome.cancel, cx);
         }
-        if (!self.toolbar_enabled(0) && self.chrome.back.is_focused(window))
-            || (!self.toolbar_enabled(1) && self.chrome.up.is_focused(window))
+        if (!self.toolbar_enabled(super::chrome_view::TOOLBAR_BACK)
+            && self.chrome.back.is_focused(window))
+            || (!self.toolbar_enabled(super::chrome_view::TOOLBAR_UP)
+                && self.chrome.up.is_focused(window))
         {
             let focus = if self.backend_unavailable() {
                 &self.chrome.cancel

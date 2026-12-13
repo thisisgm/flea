@@ -209,7 +209,6 @@ impl PluginsPane {
                     .enumerate()
                     .map(|(n, (value, label))| {
                         let on = value == selected;
-                        let value = value.clone();
                         div()
                             .id(("st2-chip", index * 64 + n))
                             .h(self.px(m::CHIP))
@@ -232,7 +231,7 @@ impl PluginsPane {
                             )
                             .on_click(cx.listener(move |pane, _, _, cx| {
                                 cx.stop_propagation();
-                                pane.page.pick(index, &value, pane.wire.as_ref());
+                                pane.page.pick_option(index, n, pane.wire.as_ref());
                                 pane.after(Effect::None, cx);
                             }))
                     }),

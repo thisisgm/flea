@@ -8,6 +8,8 @@ use crate::g2::file_ops::glyph::Glyph;
 use flea::{ui_logic_file_ops::card as layout, ui_logic_print_convert::output::Kind};
 use gpui::{div, prelude::*, px, relative, AnyElement, Context, Div, FontWeight};
 
+pub(super) const HOVER_WASH: f32 = 0.08;
+
 fn rule(view: &OutputView, bleed: bool) -> Div {
     div()
         .flex_none()
@@ -208,7 +210,7 @@ fn convert(
                 row = row.bg(if focused {
                     p.accent.opacity(0.18)
                 } else {
-                    p.foreground.opacity(0.08)
+                    p.foreground.opacity(HOVER_WASH)
                 });
                 if focused {
                     row = row.child(
@@ -222,7 +224,7 @@ fn convert(
                     );
                 }
             } else if hovered {
-                row = row.bg(p.foreground.opacity(0.08));
+                row = row.bg(p.foreground.opacity(HOVER_WASH));
             }
             let row = row.on_mouse_move(cx.listener(
                 move |view, event: &gpui::MouseMoveEvent, _, _| {

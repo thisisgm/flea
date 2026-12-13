@@ -34,10 +34,11 @@ impl View {
     }
 }
 
-/// One maximum per open patch and font. Only rows entering the viewport need shaping.
+/// One maximum per open patch, font and body size. Only rows entering the viewport need shaping.
 #[derive(Default)]
 pub(super) struct DiffWidths {
     font: Option<Font>,
+    body_bits: u32,
     visible: Range<usize>,
     widest: f64,
 }
@@ -46,11 +47,14 @@ impl DiffWidths {
     fn measure(
         &mut self,
         font: Font,
+        body: f32,
         visible: Range<usize>,
         mut width: impl FnMut(usize) -> f64,
     ) -> f64 {
-        if self.font.as_ref() != Some(&font) {
+        let body_bits = body.to_bits();
+        if self.font.as_ref() != Some(&font) || self.body_bits != body_bits {
             self.font = Some(font);
+            self.body_bits = body_bits;
             self.visible = 0..0;
             self.widest = 0.;
         }
@@ -102,17 +106,17 @@ impl QuickLook {
                 };
                 let visible = view.diff_rows(self.scroll.y, rows.len(), s);
                 let style = window.text_style();
-                let widest = self
-                    .diff_widths
-                    .measure(style.to_run(0).font, visible, |index| {
-                        let line = &rows[index].text;
-                        let run = style.to_run(line.len());
-                        let width = window
-                            .text_system()
-                            .layout_line(line, px(s.body), &[run], None)
-                            .width;
-                        f64::from(f32::from(width))
-                    });
+                let widest =
+                    self.diff_widths
+                        .measure(style.to_run(0).font, s.body, visible, |index| {
+                            let line = &rows[index].text;
+                            let run = style.to_run(line.len());
+                            let width = window
+                                .text_system()
+                                .layout_line(line, px(s.body), &[run], None)
+                                .width;
+                            f64::from(f32::from(width))
+                        });
                 view.content_w =
                     f64::from(s.of(look::DIFF_TEXT)) + widest + f64::from(s.of(look::DIFF_END_PAD));
                 Some(view)
@@ -195,21 +199,23 @@ fn quick_look_controls_and_content_meet_at_the_bar_divider(cx: &mut gpui::TestAp
 
 #[cfg(test)]
 #[test]
-fn compare_measures_only_entering_rows_and_keeps_the_widest_until_the_font_changes() {
+fn compare_measures_entering_rows_and_resets_when_the_font_or_size_changes() {
     let mut widths = DiffWidths::default();
     let face = gpui::font("JetBrains Mono");
+    let body = 14.;
     let mut measured = Vec::new();
     let lines = ["abcdef", "界界界界", "ab"];
     let mut measure = |i: usize| {
         measured.push(i);
         crate::row::cell_count(lines[i]) as f64 * 10.
     };
-    assert_eq!(widths.measure(face.clone(), 0..1, &mut measure), 60.);
-    assert_eq!(widths.measure(face.clone(), 0..2, &mut measure), 80.);
-    assert_eq!(widths.measure(face.clone(), 0..2, &mut measure), 80.);
-    assert_eq!(widths.measure(face, 2..3, &mut measure), 80.);
+    assert_eq!(widths.measure(face.clone(), body, 0..1, &mut measure), 60.);
+    assert_eq!(widths.measure(face.clone(), body, 0..2, &mut measure), 80.);
+    assert_eq!(widths.measure(face.clone(), body, 0..2, &mut measure), 80.);
+    assert_eq!(widths.measure(face.clone(), body, 2..3, &mut measure), 80.);
     assert_eq!(measured, vec![0, 1, 2]);
-    assert_eq!(widths.measure(gpui::font("Other"), 2..3, |_| 15.), 15.);
+    assert_eq!(widths.measure(face, 16., 2..3, |_| 24.), 24.);
+    assert_eq!(widths.measure(gpui::font("Other"), 16., 2..3, |_| 15.), 15.);
 }
 
 #[cfg(test)]

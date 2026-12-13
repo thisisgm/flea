@@ -68,6 +68,7 @@ pub struct Panel {
     pub view_height: f32,
     /// A favourite's grip held down: its row and where the press began.
     pub grip: Option<(usize, f32)>,
+    pub(in crate::g2::settings_pages) generation: u64,
     store: Box<dyn Store>,
     everything: Vec<(usize, Vec<Row>)>,
 }
@@ -97,6 +98,7 @@ impl Panel {
             scale: Scale::default(),
             view_height: 0.,
             grip: None,
+            generation: 0,
             store,
             everything: Vec::new(),
         };
@@ -139,8 +141,13 @@ impl Panel {
         })
     }
 
+    pub(super) fn bump_generation(&mut self) {
+        self.generation = self.generation.wrapping_add(1);
+    }
+
     /// Rows come from the document, so every write or catalog change rebuilds the pane and any standing search.
     pub fn rebuild(&mut self) {
+        self.bump_generation();
         self.rows = self.section_rows(self.section);
         self.view_height = geometry::heights(&self.section_rows("view"), &[], self.scale)
             .iter()

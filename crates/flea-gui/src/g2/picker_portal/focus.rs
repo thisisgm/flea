@@ -1,4 +1,5 @@
 //! One Tab ring and keyboard activation for the chooser's visible, enabled controls.
+use super::chrome_view::{TOOLBAR_BACK, TOOLBAR_UP};
 use super::Picker;
 use gpui::{Context, FocusHandle, KeyDownEvent, Window};
 
@@ -14,7 +15,6 @@ impl Picker {
             ("picker-new-folder", &self.chrome.new_folder),
             ("picker-folder-cancel", &self.chrome.folder_cancel),
             ("picker-folder-create", &self.chrome.folder_create),
-            ("picker-rail", &self.rail.focus),
         ]
         .into_iter()
         .find(|(_, focus)| focus.is_focused(window))
@@ -26,10 +26,10 @@ impl Picker {
             return vec![self.chrome.cancel.clone()];
         }
         let mut stops = Vec::new();
-        if self.toolbar_enabled(0) {
+        if self.toolbar_enabled(TOOLBAR_BACK) {
             stops.push(self.chrome.back.clone());
         }
-        if self.toolbar_enabled(1) {
+        if self.toolbar_enabled(TOOLBAR_UP) {
             stops.push(self.chrome.up.clone());
         }
         if let Some(rail) = &self.chrome.rail_focus {
@@ -105,11 +105,11 @@ impl Picker {
                 self.accept(cx);
             }
         } else if self.chrome.back.is_focused(window) {
-            if self.toolbar_enabled(0) {
+            if self.toolbar_enabled(TOOLBAR_BACK) {
                 self.go_back(cx);
             }
         } else if self.chrome.up.is_focused(window) {
-            if self.toolbar_enabled(1) {
+            if self.toolbar_enabled(TOOLBAR_UP) {
                 self.go_up(cx);
             }
         } else if self.chrome.new_folder.is_focused(window) {

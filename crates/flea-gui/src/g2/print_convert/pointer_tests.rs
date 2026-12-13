@@ -296,7 +296,9 @@ fn highlight_hover_governs_the_convert_format_list(cx: &mut TestAppContext) {
             Some(super::controls::Control::Choice(Focus::Formats, index)),
             "pointer hover tracks the hovered row for paint without stealing focus"
         );
-        let hover_ink = view.read_with(vcx, |view, _| view.palette.foreground.opacity(0.08));
+        let hover_ink = view.read_with(vcx, |view, _| {
+            view.palette.foreground.opacity(super::view::HOVER_WASH)
+        });
         let painted = vcx.update(|window, cx| {
             window.draw(cx).clear(cx);
             let bounds = row.scale(window.scale_factor());

@@ -77,6 +77,9 @@ impl SettingsView {
         let mut high = self
             .shaped(label.to_owned(), self.typeface.body, window)
             .max(low);
+        if high.ceil() - low.floor() <= 1. {
+            return high.ceil();
+        }
         let run = TextRun {
             len: label.len(),
             font: Font {
@@ -88,13 +91,14 @@ impl SettingsView {
             underline: None,
             strikethrough: None,
         };
+        let shared: gpui::SharedString = label.to_owned().into();
         // Search only whole layout pixels; the room calculation adds its own rounding slack.
         while high.ceil() - low.floor() > 1. {
             let width = ((low + high) / 2.).floor();
             let fits = window
                 .text_system()
                 .shape_text(
-                    label.to_owned().into(),
+                    shared.clone(),
                     self.typeface.body,
                     std::slice::from_ref(&run),
                     Some(px(width)),
@@ -124,7 +128,9 @@ pub(super) fn unbroken(label: &str) -> Vec<&str> {
     let mut before_previous = ' ';
     let mut pieces = Vec::new();
     for (at, grapheme) in label.grapheme_indices(true) {
-        let letter = grapheme.chars().next().expect("nonempty grapheme");
+        let Some(letter) = grapheme.chars().next() else {
+            continue;
+        };
         if letter == ' ' {
             continue;
         }

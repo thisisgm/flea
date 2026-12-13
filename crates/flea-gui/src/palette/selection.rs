@@ -168,11 +168,14 @@ fn cut_ink(ink: Hsla, grounds: Grounds) -> Hsla {
         .unwrap_or(ink)
 }
 
+const ROW_ICON_CACHE: usize = 16;
+
 /// Cache wash and icon role combinations once per painted view.
 pub(crate) struct RowIcons {
     plane: Hsla,
     surface: Hsla,
-    variants: Vec<(IconKey, Hsla)>,
+    variants: [Option<(IconKey, Hsla)>; ROW_ICON_CACHE],
+    len: usize,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -187,17 +190,23 @@ impl RowIcons {
         Self {
             plane,
             surface,
-            variants: Vec::new(),
+            variants: [None; ROW_ICON_CACHE],
+            len: 0,
         }
     }
 
     pub fn on(&mut self, ink: Hsla, wash: Option<Hsla>, overlay: Option<Hsla>) -> Hsla {
         let key = IconKey { ink, wash, overlay };
-        if let Some((_, resolved)) = self.variants.iter().find(|(seen, _)| *seen == key) {
-            return *resolved;
+        for &(seen, resolved) in self.variants[..self.len].iter().flatten() {
+            if seen == key {
+                return resolved;
+            }
         }
         let resolved = self.resolve(key);
-        self.variants.push((key, resolved));
+        if self.len < ROW_ICON_CACHE {
+            self.variants[self.len] = Some((key, resolved));
+            self.len += 1;
+        }
         resolved
     }
 

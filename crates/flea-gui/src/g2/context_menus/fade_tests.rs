@@ -386,6 +386,8 @@ fn hovering_a_parent_keeps_the_cursor_and_paints_one_seam_on_either_side() {
         let menu = menu.borrow();
         let parent = menu.card.as_ref().unwrap();
         assert_eq!(parent.cursor, Some(0));
+        let inside = parent.frame.x as u32 + 4;
+        assert_ne!(image.get_pixel(inside, 40), image.get_pixel(inside, 105));
         let flyout = menu.flyout.as_ref().unwrap().card.frame;
         assert_eq!(flyout.x < parent.frame.x, flips_left);
         let left = parent.frame.x.min(flyout.x) as u32;
