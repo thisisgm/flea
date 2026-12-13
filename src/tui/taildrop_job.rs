@@ -77,7 +77,7 @@ impl Taildrop {
             Err(error) => Err(error),
         };
         let (Ok(text) | Err(text)) = send_outcome(label, status);
-        let _ = writeln!(report, "{}", text.render(i18n));
+        let _ = writeln!(report, "{}", crate::tui::cells::clean(&text.render(i18n)));
     }
 }
 

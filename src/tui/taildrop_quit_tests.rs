@@ -5,12 +5,18 @@ const QUIT_TEST_LIMIT: Duration = Duration::from_secs(1);
 #[test]
 fn quitting_reaps_a_finished_stock_send_and_reports_its_exit_status() {
     let fixture = crate::backend::testdir::TestDir::new("taildrop-quit");
-    for (code, expected) in [
-        (0, "Sent to Alpha\n"),
-        (7, "Could not send to Alpha (exit status: 7)\n"),
+    for (code, label, expected) in [
+        (0, "Alpha", "Sent to Alpha\n"),
+        (7, "Alpha", "Could not send to Alpha (exit status: 7)\n"),
+        (
+            0,
+            "Alpha\x1b]52;c;dGVzdA==\x07\u{202e}Host",
+            "Sent to Alpha]52;c;dGVzdA==Host\n",
+        ),
     ] {
         let stock = fixture.script(taildrop_send::STOCK, &format!("#!/bin/sh\nexit {code}\n"));
         let mut model = sender_model(&stock);
+        model.taildrop.sending = Some(label.into());
         let proc = child_proc(&model.taildrop);
         let pid = model.taildrop.child.as_ref().unwrap().id();
         let mut info = std::mem::MaybeUninit::<libc::siginfo_t>::uninit();
