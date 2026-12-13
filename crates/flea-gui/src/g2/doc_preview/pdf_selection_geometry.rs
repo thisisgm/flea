@@ -9,6 +9,12 @@ pub(super) const BYTES: usize = 2 * 1024 * 1024;
 #[derive(Default)]
 pub(super) struct Geometry(VecDeque<(usize, PageGeometry)>);
 
+pub(super) enum Admission {
+    Stored,
+    Deferred,
+    Oversized,
+}
+
 pub(super) struct PageGeometry {
     points: (f64, f64),
     boxes: Vec<Rectangle>,
@@ -33,9 +39,9 @@ impl Geometry {
         boxes: Vec<Rectangle>,
         visible: impl Fn(usize) -> bool,
         mut defer_drawn: Option<&mut BTreeSet<usize>>,
-    ) -> bool {
+    ) -> Admission {
         if boxes.capacity() > BYTES / size_of::<Rectangle>() {
-            return false;
+            return Admission::Oversized;
         }
         self.retain(|id| id != page);
         while self.0.len() >= PAGES
@@ -48,11 +54,11 @@ impl Geometry {
                     deferred.insert(id);
                 }
             } else {
-                return false;
+                return Admission::Deferred;
             }
         }
         self.0.push_back((page, PageGeometry { points, boxes }));
-        true
+        Admission::Stored
     }
 
     pub(super) fn retain(&mut self, mut keep: impl FnMut(usize) -> bool) {
@@ -126,6 +132,7 @@ impl PdfSelection {
         self.visible_geometry = [None; PAGES];
         self.drawn_geometry = [None; PAGES];
         self.deferred_geometry.clear();
+        self.oversized_geometry.clear();
         self.press = None;
         self.replay = None;
     }

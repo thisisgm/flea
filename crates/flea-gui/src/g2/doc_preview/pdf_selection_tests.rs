@@ -260,21 +260,6 @@ fn show_stack_page(view: &mut PdfView, page: usize) {
     render_stack_page(surface, page);
 }
 
-fn render_stack_page(surface: &mut super::super::surface::Surface, page: usize) {
-    surface.reply(
-        Reply::Rendered {
-            doc: 1,
-            page,
-            width: surface.render_width,
-            image: Arc::new(RenderImage::new(vec![image::Frame::new(
-                image::RgbaImage::new(4, 4),
-            )])),
-            took: Duration::ZERO,
-        },
-        0,
-    );
-}
-
 impl PdfView {
     pub(crate) fn test_stack_point(&self) -> Point<Pixels> {
         let (_, top, height) = self.drawn_pages().next().expect("drawn page");
@@ -291,7 +276,17 @@ impl PdfView {
 }
 
 #[test]
-fn r5_pdf_press_prioritizes_deferred_drawn_geometry() {
+fn r6_pdf_drag_prioritizes_deferred_drawn_geometry() {
+    drag_between_drawn_pages(false);
+}
+
+#[test]
+fn r6_pdf_oversized_drag_destination_drops_parked_replay() {
+    drag_between_drawn_pages(true);
+}
+
+fn drag_between_drawn_pages(oversized: bool) {
+    use gpui::{Modifiers, MouseButton};
     const BOXES: usize = 40_000;
     run(
         |_, cx| mounted_pdf(2, cx),
@@ -303,90 +298,96 @@ fn r5_pdf_press_prioritizes_deferred_drawn_geometry() {
                     for page in 0..2 {
                         render_stack_page(surface, page);
                     }
-                    view.select_all_text(window, cx);
-                    for page in 0..2 {
-                        assert!(view.text.requested.contains(&page));
-                        view.text_answered(page, Some(window_tests::dense_page_text(BOXES)), cx);
+                    view.request_text(0);
+                    view.text_answered(0, Some(window_tests::dense_page_text(BOXES)), cx);
+                    if !oversized {
+                        view.request_text(1);
+                        view.text_answered(1, Some(window_tests::dense_page_text(BOXES)), cx);
+                        assert_eq!(view.text.deferred_geometry, BTreeSet::from([1]));
                     }
-                    assert_eq!(view.text.deferred_geometry, BTreeSet::from([1]));
-                    assert!(view.text.pages.contains(0));
-                    cx.notify();
                 });
                 window.refresh();
                 window.draw(cx).clear(cx);
             });
-            let rect = view.read_with(cx, |view, _| {
-                let (_, top, height) = view.drawn_pages().nth(1).expect("second drawn page");
-                Bounds::new(
-                    view.text.frame.origin + point(px(0.), px(top as f32)),
-                    size(px(view.surface.width as f32), px(height as f32)),
+            let (start, within, destination, end, viewport_top) = view.read_with(cx, |view, _| {
+                let rect = |index| {
+                    let (_, top, height) = view.drawn_pages().nth(index).expect("drawn page");
+                    (top, height)
+                };
+                let at = |index, x, y| {
+                    let (top, height) = rect(index);
+                    view.text.frame.origin
+                        + point(
+                            px(view.surface.width as f32 * x),
+                            px((top + height * y) as f32),
+                        )
+                };
+                (
+                    at(0, 0.11, 0.95),
+                    at(0, 0.29, 0.95),
+                    at(1, 0.21, 0.15),
+                    at(1, 0.29, 0.15),
+                    view.surface.view_top,
                 )
             });
-            let at = |x| rect.origin + point(rect.size.width * x, rect.size.height * 0.15);
-            drag_points(at(0.11), at(0.29), cx);
+            cx.simulate_mouse_down(start, MouseButton::Left, Modifiers::none());
+            cx.simulate_mouse_move(within, Some(MouseButton::Left), Modifiers::none());
+            let last_range = view.read_with(cx, |view, _| {
+                view.text.selection.range().expect("within page 0")
+            });
+            cx.simulate_mouse_move(destination, Some(MouseButton::Left), Modifiers::none());
+            view.read_with(cx, |view, _| {
+                assert_eq!(view.text.requested, BTreeSet::from([1]));
+                assert_eq!(view.text.replay, Some((destination, false)));
+            });
+            cx.simulate_mouse_up(end, MouseButton::Left, Modifiers::none());
             cx.update(|window, cx| {
                 view.update(cx, |view, cx| {
-                    assert_eq!(view.text.requested, BTreeSet::from([1]));
-                    view.text_answered(1, Some(window_tests::dense_page_text(BOXES)), cx);
+                    assert_eq!(view.text.replay, Some((end, true)));
+                    let boxes = if oversized {
+                        geometry::BYTES / size_of::<Rectangle>() + 1
+                    } else {
+                        BOXES
+                    };
+                    view.text_answered(1, Some(window_tests::dense_page_text(boxes)), cx);
                     for _ in 0..3 {
                         view.layout_text(view.text.frame, window, cx);
                         assert!(view.text.requested.is_empty());
                     }
                     assert_eq!(view.drawn_pages().count(), 2);
-                    assert_eq!(view.text.deferred_geometry, BTreeSet::from([0]));
-                    assert!(!view.text.pages.contains(0));
-                    assert!(view.text.pages.contains(1));
+                    assert_eq!(view.surface.view_top.to_bits(), viewport_top.to_bits());
+                    assert!(view.text.replay.is_none());
+                    assert!(!view.text.selection.dragging());
                     assert!(view.text.pages.bytes() <= geometry::BYTES);
-                    assert!(view.text.press.is_none());
-                    assert_eq!(
-                        view.text
-                            .highlight_bands(1, rect)
-                            .expect("selected page")
-                            .collect::<Vec<_>>(),
-                        [rect_on_page(
-                            rect,
-                            (100., 100.),
-                            Rectangle {
-                                x1: 10.,
-                                x2: 30.,
-                                y1: 10.,
-                                y2: 20.,
-                            }
-                        )
-                        .expect("two-character highlight")]
-                    );
-                });
-            });
-            cx.simulate_keystrokes("ctrl-c");
-            assert_eq!(clipboard(cx).as_deref(), Some("AB"));
-        },
-    );
-}
-
-#[test]
-fn r5_pdf_oversize_geometry_drops_parked_press() {
-    run(
-        |_, cx| mounted_pdf(1, cx),
-        |view, cx| {
-            let at = view.read_with(cx, |view, _| view.test_page_center());
-            cx.simulate_click(at, gpui::Modifiers::none());
-            cx.update(|window, cx| {
-                view.update(cx, |view, cx| {
-                    assert!(view.text.press.is_some());
-                    let boxes = geometry::BYTES / size_of::<Rectangle>() + 1;
-                    view.text_answered(0, Some(window_tests::dense_page_text(boxes)), cx);
-                    assert_eq!(view.text.deferred_geometry, BTreeSet::from([0]));
-                    for _ in 0..3 {
-                        assert!(view.text.press.is_none());
-                        assert!(view.text.requested.is_empty());
-                        view.layout_text(view.text.frame, window, cx);
+                    let range = view.text.selection.range().expect("settled range");
+                    if oversized {
+                        assert_eq!(range, last_range);
+                        assert_eq!(view.text.oversized_geometry, BTreeSet::from([1]));
+                        assert!(view.text.pages.contains(0));
+                        assert!(!view.text.pages.contains(1));
+                    } else {
+                        assert_eq!(range.end, Position { chunk: 1, byte: 2 });
+                        assert_eq!(view.text.deferred_geometry, BTreeSet::from([0]));
+                        assert!(!view.text.pages.contains(0));
+                        let (page, rect) = view.displayed_text_page(end).expect("drag destination");
+                        assert!(view
+                            .text
+                            .highlight_bands(page, rect)
+                            .expect("destination highlight")
+                            .next()
+                            .is_some());
                     }
-                    assert!(view.text.pages.is_empty());
                 });
             });
+            if !oversized {
+                cx.simulate_keystrokes("ctrl-c");
+                assert!(clipboard(cx).is_some_and(|text| text.ends_with("AB")));
+            }
         },
     );
 }
 
 #[path = "pdf_selection_window_tests.rs"]
 mod window_tests;
+
+use window_tests::render_stack_page;

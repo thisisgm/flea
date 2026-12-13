@@ -9,7 +9,7 @@ use std::collections::BTreeSet;
 
 #[path = "pdf_selection_geometry.rs"]
 mod geometry;
-use geometry::Geometry;
+use geometry::{Admission, Geometry};
 #[path = "pdf_selection_input.rs"]
 mod input;
 #[cfg(test)]
@@ -53,6 +53,7 @@ pub(super) struct PdfSelection {
     visible_geometry: [Option<usize>; geometry::PAGES],
     drawn_geometry: [Option<usize>; geometry::PAGES],
     deferred_geometry: BTreeSet<usize>,
+    oversized_geometry: BTreeSet<usize>,
     requested: BTreeSet<usize>,
     frame: Bounds<Pixels>,
     press: Option<Press>,
@@ -116,23 +117,42 @@ impl PdfView {
                 .chunks
                 .insert(page, Chunk::literal(text));
             let visible = self.sync_drawn_geometry();
-            let targeted = self
-                .text
-                .press
-                .as_ref()
-                .is_some_and(|press| press.page == page);
-            if visible.contains(&Some(page))
-                && !self.text.pages.insert(
+            if visible.contains(&Some(page)) {
+                let press = self
+                    .text
+                    .press
+                    .as_ref()
+                    .is_some_and(|press| press.page == page);
+                let drag = self.text.replay.is_some_and(|(at, _)| {
+                    self.displayed_text_page(at)
+                        .is_some_and(|(target, _)| target == page)
+                });
+                match self.text.pages.insert(
                     page,
                     points,
                     boxes,
                     |id| visible.contains(&Some(id)),
-                    targeted.then_some(&mut self.text.deferred_geometry),
-                )
-            {
-                self.text.deferred_geometry.insert(page);
-                if targeted {
-                    self.text.press = None;
+                    (press || drag).then_some(&mut self.text.deferred_geometry),
+                ) {
+                    Admission::Stored => {}
+                    Admission::Deferred => {
+                        self.text.deferred_geometry.insert(page);
+                    }
+                    Admission::Oversized => {
+                        self.text.oversized_geometry.insert(page);
+                        if press {
+                            self.text.press = None;
+                        }
+                        if drag
+                            && self
+                                .text
+                                .replay
+                                .take()
+                                .is_some_and(|(_, released)| released)
+                        {
+                            self.finish_text_drag(cx);
+                        }
+                    }
                 }
             }
         }
@@ -181,17 +201,25 @@ impl PdfView {
         if self.text.drawn_geometry != visible {
             self.text.drawn_geometry = visible;
             self.text.deferred_geometry.clear();
+            self.text.oversized_geometry.clear();
             self.text.visible_geometry = [None; geometry::PAGES];
         }
         visible
     }
 
     fn request_geometry(&mut self, page: usize) -> bool {
-        if self.text.deferred_geometry.contains(&page) {
+        if self.text.deferred_geometry.contains(&page)
+            || self.text.oversized_geometry.contains(&page)
+        {
             return false;
         }
         self.request_text(page);
         self.text.requested.contains(&page)
+    }
+
+    fn request_target_geometry(&mut self, page: usize) -> bool {
+        self.text.deferred_geometry.remove(&page);
+        self.request_geometry(page)
     }
 
     fn visible_text_pages(&self) -> [Option<usize>; geometry::PAGES] {

@@ -1,11 +1,11 @@
 use super::{PdfView, Position, Press};
 use gpui::{
     div, point, px, Bounds, Context, CursorStyle, Div, InteractiveElement, MouseButton,
-    MouseDownEvent, MouseMoveEvent, Pixels, Point, Styled, Window,
+    MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point, Styled, Window,
 };
 
 impl PdfView {
-    fn displayed_text_page(&self, at: Point<Pixels>) -> Option<(usize, Bounds<Pixels>)> {
+    pub(super) fn displayed_text_page(&self, at: Point<Pixels>) -> Option<(usize, Bounds<Pixels>)> {
         let bounds = self.text.frame;
         if self.surface.continuous {
             self.drawn_pages().find_map(|(page, top, height)| {
@@ -82,10 +82,10 @@ impl PdfView {
         }
         self.apply_text_press(&press.event, page, rect, window, cx);
         if let Some(at) = press.moved {
-            self.move_text(at, window, cx);
-        }
-        if press.released {
-            self.release_text(cx);
+            self.text.replay = Some((at, press.released));
+            self.replay_text_motion(window, cx);
+        } else if press.released {
+            self.finish_text_drag(cx);
         }
     }
 
@@ -140,17 +140,17 @@ impl PdfView {
         if self.text.pages.contains(page) {
             self.apply_text_press(event, page, rect, window, cx);
         } else if self.surface.doc.is_some() {
-            self.text.deferred_geometry.remove(&page);
-            self.request_text(page);
             if !event.modifiers.shift || !self.text.selection.engaged() {
                 self.text.selection.all(Position::default(), window, cx);
             }
-            self.text.press = Some(Press {
-                event: event.clone(),
-                page,
-                moved: None,
-                released: false,
-            });
+            if self.request_target_geometry(page) {
+                self.text.press = Some(Press {
+                    event: event.clone(),
+                    page,
+                    moved: None,
+                    released: false,
+                });
+            }
         }
         self.arm_text(window, cx);
         true
@@ -189,7 +189,7 @@ impl PdfView {
             return;
         }
         if let Some((page, rect)) = self.displayed_text_page(at) {
-            if !self.text.pages.contains(page) && self.request_geometry(page) {
+            if !self.text.pages.contains(page) && self.request_target_geometry(page) {
                 self.text.replay = Some((at, released));
                 return;
             }
@@ -198,16 +198,32 @@ impl PdfView {
             }
         }
         if released {
-            self.release_text(cx);
+            self.finish_text_drag(cx);
         }
     }
 
-    fn release_text(&mut self, cx: &mut Context<Self>) {
+    fn release_text(&mut self, at: Point<Pixels>, window: &Window, cx: &mut Context<Self>) {
         if let Some(press) = &mut self.text.press {
             press.released = true;
-        } else if let Some((_, released)) = &mut self.text.replay {
-            *released = true;
+            if press.moved.is_some() || at != press.event.position {
+                press.moved = Some(at);
+            }
         } else if self.text.selection.dragging() {
+            if self.text.replay.is_some()
+                || self
+                    .displayed_text_page(at)
+                    .is_some_and(|(page, _)| !self.text.pages.contains(page))
+            {
+                self.text.replay = Some((at, true));
+                self.replay_text_motion(window, cx);
+            } else {
+                self.finish_text_drag(cx);
+            }
+        }
+    }
+
+    pub(super) fn finish_text_drag(&mut self, cx: &mut Context<Self>) {
+        if self.text.selection.dragging() {
             self.settle_text(cx);
             self.text.selection.release(cx);
         }
@@ -235,11 +251,15 @@ impl PdfView {
             }))
             .on_mouse_up(
                 MouseButton::Left,
-                cx.listener(|view, _, _, cx| view.release_text(cx)),
+                cx.listener(|view, event: &MouseUpEvent, window, cx| {
+                    view.release_text(event.position, window, cx)
+                }),
             )
             .on_mouse_up_out(
                 MouseButton::Left,
-                cx.listener(|view, _, _, cx| view.release_text(cx)),
+                cx.listener(|view, event: &MouseUpEvent, window, cx| {
+                    view.release_text(event.position, window, cx)
+                }),
             )
             .on_mouse_down_out(cx.listener(|view, event: &MouseDownEvent, _, cx| {
                 if event.button == MouseButton::Left && view.text.selection.engaged() {
