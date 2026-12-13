@@ -216,28 +216,35 @@ fn a_missing_cursor_window_ignores_held_child_folder_clicks_in_both_open_modes()
 }
 
 #[test]
-fn a_missing_cursor_window_ignores_held_child_background_menus() {
-    let mut cx = host::context();
-    let (handle, _requests) = open(&mut cx, &[]);
-    let at = child_frame(&mut cx, handle).row;
-    let mut visual = VisualTestContext::from_window(handle.into(), &cx);
-    click(&mut visual, at, MouseButton::Right);
-    host::change(&mut visual, handle, |shell, _, _| {
-        let captured = shell.menu.captured.as_ref().expect("Child background menu");
-        assert!(captured.background);
-        assert_eq!(captured.path, CHILD);
-    });
-    visual.simulate_keystrokes("escape");
-    host::change(&mut visual, handle, |shell, _, _| {
-        assert!(shell.menu.captured.is_none());
-    });
+fn a_missing_cursor_window_ignores_held_child_row_and_background_menus() {
+    let cases: &[&[(&str, bool)]] = &[&[], &[("old-folder", true)]];
+    for &rows in cases {
+        let mut cx = host::context();
+        let (handle, _requests) = open(&mut cx, rows);
+        let at = child_frame(&mut cx, handle).row;
+        let mut visual = VisualTestContext::from_window(handle.into(), &cx);
+        click(&mut visual, at, MouseButton::Right);
+        host::change(&mut visual, handle, |shell, _, _| {
+            let captured = shell.menu.captured.as_ref().expect("Child menu");
+            assert_eq!(captured.background, rows.is_empty());
+            assert_eq!(captured.path, CHILD);
+            assert_eq!(
+                captured.target.as_ref().map(|row| row.name.as_str()),
+                rows.first().map(|&(name, _)| name)
+            );
+        });
+        visual.simulate_keystrokes("escape");
+        host::change(&mut visual, handle, |shell, _, _| {
+            assert!(shell.menu.captured.is_none());
+        });
 
-    miss(&mut visual, handle);
-    assert_eq!(child_frame(&mut visual, handle).row, at);
-    click(&mut visual, at, MouseButton::Right);
-    host::change(&mut visual, handle, |shell, _, _| {
-        assert!(shell.menu.captured.is_none());
-    });
+        miss(&mut visual, handle);
+        assert_eq!(child_frame(&mut visual, handle).row, at);
+        click(&mut visual, at, MouseButton::Right);
+        host::change(&mut visual, handle, |shell, _, _| {
+            assert!(shell.menu.captured.is_none(), "menu opened for {rows:?}");
+        });
+    }
 }
 
 #[test]
