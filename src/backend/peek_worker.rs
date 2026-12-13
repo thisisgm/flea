@@ -1,9 +1,11 @@
 use super::*;
 use crate::backend::{
     events::{Event, Sender},
+    iomount,
+    metareq::bounded_path,
     peekpump::Pump,
 };
-use std::sync::Arc;
+use std::{io, sync::Arc, time::Duration};
 
 pub(in crate::backend) const QUEUE: usize = 24;
 
@@ -22,10 +24,19 @@ pub(in crate::backend) struct Job {
 
 impl Job {
     pub(in crate::backend) fn run(self) {
+        self.run_with(iomount::mountinfo(), iomount::CALL_DEADLINE, Self::scan);
+    }
+
+    fn run_with(
+        self,
+        body: io::Result<Arc<str>>,
+        deadline: Duration,
+        scan: impl FnOnce(Self) -> String + Send + 'static,
+    ) {
         let reply = self.reply("failed");
         let base = flea::bytename::exact(&self.path);
         let tx = self.tx.clone();
-        let body = match super::super::iomount::mountinfo() {
+        let body = match body {
             Ok(body) => body,
             Err(err) => {
                 eprintln!(
@@ -36,11 +47,10 @@ impl Job {
                 return;
             }
         };
-        // Guard peek_line_details when iomount::call runs the local scan inline.
         let scanned = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            super::super::iomount::call(&base, &body, "peek", move || {
+            bounded_path(base, body, deadline, move || {
                 // Arm before scanning so a creation during the scan can trigger a refresh.
-                if let Some(pump) = self.watch {
+                if let Some(pump) = &self.watch {
                     let wd = crate::backend::watch::Watch::add_raw(
                         pump.fd,
                         &flea::bytename::view(&self.path),
@@ -49,20 +59,22 @@ impl Job {
                         .tx
                         .send(Event::PeekArmed(wd, flea::bytename::exact(&self.path)));
                 }
-                peek_line_details(
-                    &self.path,
-                    self.first,
-                    self.details,
-                    self.hidden,
-                    self.order,
-                    &self.focus,
-                    (&self.mime, &self.icons),
-                )
+                scan(self)
             })
         }));
-        let _ = tx.send(Event::PeekResult(
-            scanned.ok().and_then(Result::ok).unwrap_or(reply),
-        ));
+        let _ = tx.send(Event::PeekResult(scanned.ok().flatten().unwrap_or(reply)));
+    }
+
+    fn scan(self) -> String {
+        peek_line_details(
+            &self.path,
+            self.first,
+            self.details,
+            self.hidden,
+            self.order,
+            &self.focus,
+            (&self.mime, &self.icons),
+        )
     }
 
     pub(in crate::backend) fn reply(&self, flag: &str) -> String {
@@ -72,3 +84,7 @@ impl Job {
         )
     }
 }
+
+#[cfg(test)]
+#[path = "peek_worker_tests.rs"]
+mod tests;

@@ -65,6 +65,7 @@ fn unchanged(source: &File) -> bool {
         events: POLLPRI,
         revents: 0,
     };
+    // SAFETY: The aligned stack pointer refers to one PollFd (nfds = 1) for the synchronous call, and fd is borrowed from the open source file.
     unsafe { poll(&mut watch, 1, 0) == 0 }
 }
 
