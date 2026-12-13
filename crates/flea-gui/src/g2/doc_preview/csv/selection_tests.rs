@@ -4,7 +4,7 @@ use crate::g2::doc_preview::selection::tests::mounted::{
     click_count, clipboard, drag_points, endpoints, file, run, run_inset,
 };
 
-fn table_view(look: bool) -> CsvView {
+pub(super) fn table_view(look: bool) -> CsvView {
     let ink = crate::palette::Theme::default().foreground;
     CsvView::new(
         look,
@@ -177,7 +177,7 @@ fn changed_csv_select_all_rebuilds_one_version_and_next_drag_uses_displayed_rows
                 Some("New\tUnits\nbeta\t2\ngamma\t3\ndelta\t4\nepsilon\t5\n")
             );
             view.read_with(cx, |view, _| {
-                assert!(view.reread_chunks && !view.copy_limited);
+                assert!(view.reread_chunks && view.copy_notice.is_none());
                 assert_eq!(view.selection.range().unwrap().end.chunk, 4);
             });
 
@@ -185,51 +185,7 @@ fn changed_csv_select_all_rebuilds_one_version_and_next_drag_uses_displayed_rows
             cx.simulate_keystrokes("ctrl-c");
             assert_eq!(clipboard(cx).as_deref(), Some("Old\tCount\nalpha\t1"));
             view.read_with(cx, |view, _| {
-                assert!(!view.reread_chunks && !view.copy_limited);
-            });
-        },
-    );
-}
-
-#[test]
-fn changed_csv_partial_drag_across_unloaded_row_drops_pending_copy() {
-    use gpui::Modifiers;
-
-    const OLD: &str = "Old,Count\nalpha,1\nmissing,2\nlast,3\n";
-    let (_source, path) = file(OLD.as_bytes());
-    run(
-        |_, cx| {
-            let mut view = table_view(true);
-            view.set_text("changing.csv", OLD, cx);
-            view.path = path.clone();
-            view
-        },
-        |view, cx| {
-            let (start, end) = view.read_with(cx, |view, _| endpoints(&view.selection));
-            cx.simulate_mouse_down(start, MouseButton::Left, Modifiers::none());
-            cx.simulate_mouse_move(end, Some(MouseButton::Left), Modifiers::none());
-            view.update(cx, |view, _| {
-                let table = &mut view.feed.table;
-                table.rows.remove(1);
-                table.by_record.remove(&3);
-                table.by_record.insert(4, 1);
-                table.by_line.remove(&3);
-                table.by_line.insert(4, 1);
-            });
-            std::fs::write(&path, "New,Units\nbeta,9\nchanged,8\nomega,7\n").expect("replace CSV");
-            cx.update(|_, cx| {
-                cx.write_to_clipboard(gpui::ClipboardItem::new_string("sentinel".into()))
-            });
-            cx.simulate_mouse_up(end, MouseButton::Left, Modifiers::none());
-            cx.simulate_keystrokes("ctrl-c");
-            cx.run_until_parked();
-            assert_eq!(clipboard(cx).as_deref(), Some("sentinel"));
-            view.read_with(cx, |view, _| {
-                assert!(view.selection.contiguous);
-                assert!(!view.selection.chunks.contains_key(&2));
-                assert!(!view.selection.waiting() && !view.copy_limited);
-                assert_eq!(view.selection.text(), None);
-                assert_eq!(view.selection.range().unwrap().end.chunk, 3);
+                assert!(!view.reread_chunks && view.copy_notice.is_none());
             });
         },
     );
@@ -325,7 +281,7 @@ fn csv_owned_copy_limit_is_withdrawn_on_clear_and_subject_change(app: &mut gpui:
         cx.run_until_parked();
         assert!(footer(cx).is_empty());
         table.read_with(cx, |view, _| {
-            assert!(!view.copy_limited);
+            assert!(view.copy_notice.is_none());
             assert_eq!(view.selection.range().is_some(), reset == 4);
         });
     }

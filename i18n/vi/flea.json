@@ -499,6 +499,7 @@
   "document.archive_unreadable": "Không thể đọc tệp nén này.",
   "document.binary_frame": "tệp nhị phân",
   "document.csv_preview_limit": "Bản xem trước CSV vượt quá giới hạn %1 MiB.",
+  "document.csv_copy_changed": "T\u1ec7p tr\u00ean \u0111\u0129a \u0111\u00e3 thay \u0111\u1ed5i. Kh\u00f4ng c\u00f3 g\u00ec \u0111\u01b0\u1ee3c sao ch\u00e9p.",
   "document.csv_copy_limit": "Chỉ các hàng có sẵn được sao chép. Giới hạn sao chép toàn bộ: %1 MiB.",
   "document.pdf_copy_bytes_limit": "Phần được chọn trong PDF vượt quá giới hạn sao chép %1 MiB.",
   "document.pdf_copy_pages_limit": "Phần được chọn trong PDF vượt quá giới hạn sao chép %1 trang.",

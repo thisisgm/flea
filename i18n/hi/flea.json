@@ -515,6 +515,7 @@
   "document.archive_unreadable": "यह आर्काइव पढ़ा नहीं जा सका।",
   "document.binary_frame": "बाइनरी फ़ाइल",
   "document.csv_preview_limit": "CSV पूर्वावलोकन %1 MiB की सीमा से बड़ा है।",
+  "document.csv_copy_changed": "\u0921\u093f\u0938\u094d\u0915 \u092a\u0930 \u092b\u093c\u093e\u0907\u0932 \u092c\u0926\u0932 \u0917\u0908 \u0939\u0948\u0964 \u0915\u0949\u092a\u0940 \u0928\u0939\u0940\u0902 \u0915\u0940 \u0917\u0908\u0964",
   "document.csv_copy_limit": "केवल उपलब्ध पंक्तियां कॉपी की गईं। पूरी कॉपी की सीमा: %1 MiB।",
   "document.pdf_copy_bytes_limit": "PDF चयन %1 MiB की कॉपी सीमा से बड़ा है।",
   "document.pdf_copy_pages_limit": "PDF चयन %1 पृष्ठ की कॉपी सीमा से बड़ा है।",

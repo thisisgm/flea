@@ -537,6 +537,7 @@
   "document.archive_unreadable": "Această arhivă nu a putut fi citită.",
   "document.binary_frame": "fișier binar",
   "document.csv_preview_limit": "Previzualizarea CSV depășește limita de %1 MiB.",
+  "document.csv_copy_changed": "Fi\u0219ierul de pe disc a fost modificat. Copierea nu a fost efectuat\u0103.",
   "document.csv_copy_limit": "Au fost copiate doar rândurile disponibile. Limita pentru copierea completă: %1 MiB.",
   "document.pdf_copy_bytes_limit": "Selecția din PDF depășește limita de copiere de %1 MiB.",
   "document.pdf_copy_pages_limit": "Selecția din PDF depășește limita de copiere de %1 de pagini.",

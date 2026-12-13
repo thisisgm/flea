@@ -23,6 +23,7 @@ mod hit;
 #[path = "selection_text.rs"]
 mod text;
 pub use input::{key, paint};
+pub(super) use text::chunk_matches_cells;
 pub use text::{Chunk, Lines};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
@@ -197,22 +198,21 @@ impl Selection {
 
     pub(super) fn motion_at(&self, hit: Position, window: &Window, cx: &mut App) {
         let unit = self.state.borrow().unit.clone();
-        let mut state = self.state.borrow_mut();
-        let head = if let Some((unit, anchor)) = unit {
+        let (anchor, head) = if let Some((unit, anchor)) = unit {
             let range = match unit {
                 Unit::Word => self.word(hit),
                 Unit::Line => self.line(hit),
             };
             if hit < anchor.start {
-                state.anchor = Some(anchor.end);
-                range.start
+                (Some(anchor.end), range.start)
             } else {
-                state.anchor = Some(anchor.start);
-                range.end
+                (Some(anchor.start), range.end)
             }
         } else {
-            hit
+            (None, hit)
         };
+        let mut state = self.state.borrow_mut();
+        state.anchor = anchor.or(state.anchor);
         if state.head != head {
             if state.copy_state != CopyState::Gesture {
                 state.copy_requested = false;

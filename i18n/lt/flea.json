@@ -537,6 +537,7 @@
   "document.archive_unreadable": "Nepavyko perskaityti šio archyvo.",
   "document.binary_frame": "dvejetainis failas",
   "document.csv_preview_limit": "CSV peržiūra viršija %1 MiB ribą.",
+  "document.csv_copy_changed": "Failas diske pasikeit\u0117. Kopijavimas neatliktas.",
   "document.csv_copy_limit": "Nukopijuotos tik pasiekiamos eilutės. Viso turinio kopijavimo riba: %1 MiB.",
   "document.pdf_copy_bytes_limit": "PDF pažymėta sritis viršija kopijavimo ribą (%1 MiB).",
   "document.pdf_copy_pages_limit": "PDF pažymėta sritis viršija kopijavimo ribą (%1 puslapių).",

@@ -485,6 +485,7 @@
   "document.archive_unreadable": "このアーカイブを読み取れませんでした。",
   "document.binary_frame": "バイナリファイル",
   "document.csv_preview_limit": "CSV のプレビューは %1 MiB の上限を超えています。",
+  "document.csv_copy_changed": "\u30c7\u30a3\u30b9\u30af\u4e0a\u306e\u30d5\u30a1\u30a4\u30eb\u304c\u5909\u66f4\u3055\u308c\u305f\u305f\u3081\u3001\u30b3\u30d4\u30fc\u3067\u304d\u307e\u305b\u3093\u3067\u3057\u305f\u3002",
   "document.csv_copy_limit": "利用可能な行のみコピーしました。全体をコピーできる上限は %1 MiB です。",
   "document.pdf_copy_bytes_limit": "PDF の選択範囲はコピーの上限（%1 MiB）を超えています。",
   "document.pdf_copy_pages_limit": "PDF の選択範囲はコピーの上限（%1 ページ）を超えています。",

@@ -537,6 +537,7 @@
   "document.archive_unreadable": "Nije moguće pročitati ovu arhivu.",
   "document.binary_frame": "binarna datoteka",
   "document.csv_preview_limit": "Pretpregled CSV-a premašuje ograničenje od %1 MiB.",
+  "document.csv_copy_changed": "Datoteka na disku je izmijenjena. Kopiranje nije izvr\u0161eno.",
   "document.csv_copy_limit": "Kopirani su samo dostupni redci. Ograničenje potpunog kopiranja: %1 MiB.",
   "document.pdf_copy_bytes_limit": "Odabir u PDF-u premašuje ograničenje kopiranja od %1 MiB.",
   "document.pdf_copy_pages_limit": "Odabir u PDF-u premašuje ograničenje kopiranja od %1 stranica.",

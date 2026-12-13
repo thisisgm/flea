@@ -521,6 +521,7 @@
   "document.archive_unreadable": "یہ آرکائیو پڑھا نہیں جا سکا۔",
   "document.binary_frame": "بائنری فائل",
   "document.csv_preview_limit": "CSV کا پیش منظر ⁦%1 MiB⁩ کی حد سے بڑا ہے۔",
+  "document.csv_copy_changed": "\u0688\u0633\u06a9 \u067e\u0631 \u0641\u0627\u0626\u0644 \u0628\u062f\u0644 \u06af\u0626\u06cc \u06c1\u06d2\u06d4 \u0646\u0642\u0644 \u0646\u06c1\u06cc\u06ba \u06a9\u06cc \u06af\u0626\u06cc\u06d4",
   "document.csv_copy_limit": "صرف دستیاب قطاریں نقل ہوئیں۔ مکمل نقل کی حد: ⁦%1 MiB⁩۔",
   "document.pdf_copy_bytes_limit": "PDF کا منتخب حصہ نقل کی حد (⁦%1 MiB⁩) سے بڑا ہے۔",
   "document.pdf_copy_pages_limit": "PDF کا منتخب حصہ نقل کی حد (⁨%1⁩ صفحات) سے بڑا ہے۔",

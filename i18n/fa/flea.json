@@ -515,6 +515,7 @@
   "document.archive_unreadable": "خواندن این بایگانی ممکن نشد.",
   "document.binary_frame": "فایل دودویی",
   "document.csv_preview_limit": "پیش‌نمایش CSV از حد ⁦%1 MiB⁩ فراتر است.",
+  "document.csv_copy_changed": "\u067e\u0631\u0648\u0646\u062f\u0647 \u0631\u0648\u06cc \u062f\u06cc\u0633\u06a9 \u062a\u063a\u06cc\u06cc\u0631 \u06a9\u0631\u062f\u0647 \u0627\u0633\u062a\u061b \u0686\u06cc\u0632\u06cc \u06a9\u067e\u06cc \u0646\u0634\u062f.",
   "document.csv_copy_limit": "فقط ردیف‌های موجود کپی شدند. حد کپی کامل: ⁦%1 MiB⁩.",
   "document.pdf_copy_bytes_limit": "انتخاب PDF از حد کپی ⁦%1 MiB⁩ فراتر است.",
   "document.pdf_copy_pages_limit": "انتخاب PDF از حد کپی ⁨%1⁩ صفحه فراتر است.",

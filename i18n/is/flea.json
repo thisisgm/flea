@@ -515,6 +515,7 @@
   "document.archive_unreadable": "Ekki tókst að lesa þetta safn.",
   "document.binary_frame": "tvíundarskrá",
   "document.csv_preview_limit": "Forskoðun CSV fer yfir %1 MiB mörkin.",
+  "document.csv_copy_changed": "Skr\u00e1in \u00e1 disknum hefur breyst. Ekkert var afrita\u00f0.",
   "document.csv_copy_limit": "Aðeins tiltækar raðir voru afritaðar. Mörk fyrir afritun alls efnis: %1 MiB.",
   "document.pdf_copy_bytes_limit": "Valið í PDF fer yfir afritunarmörkin (%1 MiB).",
   "document.pdf_copy_pages_limit": "Valið í PDF fer yfir afritunarmörkin (%1 síður).",

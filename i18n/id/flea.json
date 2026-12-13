@@ -1191,6 +1191,7 @@
   "document.markdown_close": "Tutup",
   "preview.close": "Tutup",
   "document.csv_preview_limit": "Pratinjau CSV melebihi batas %1 MiB.",
+  "document.csv_copy_changed": "Berkas di disk telah berubah. Penyalinan tidak dilakukan.",
   "document.csv_copy_limit": "Hanya baris yang tersedia yang disalin. Batas penyalinan penuh: %1 MiB.",
   "document.pdf_copy_bytes_limit": "Pilihan PDF melebihi batas penyalinan %1 MiB.",
   "document.pdf_copy_pages_limit": "Pilihan PDF melebihi batas penyalinan %1 halaman.",

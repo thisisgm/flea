@@ -1,7 +1,7 @@
 use super::{cells::HEADER, CsvView, DrawCell};
 use crate::g2::doc_preview::{
     code::selection_source::read,
-    selection::{Chunk, Position, Selection, Span},
+    selection::{chunk_matches_cells, Chunk, Position, Selection, Span},
 };
 use flea::ui_logic_doc_preview::{code_view::BYTE_GATE, csv, csv_feed};
 use gpui::{
@@ -11,6 +11,12 @@ use gpui::{
 use std::{ops::Range, sync::Arc};
 
 const BYTES_PER_MIB: u64 = 1024 * 1024;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum CopyNotice {
+    Limit,
+    Changed,
+}
 
 impl CsvView {
     pub(super) fn selection_layout(&mut self, bounds: Bounds<Pixels>) {
@@ -111,19 +117,29 @@ impl CsvView {
         self.selection.set_pending(false);
         self.selection.complete_copy(cx);
         if missing {
-            self.clear_copy_limit(cx);
-            self.copy_limited = true;
-            self.selection_footer.say_owned(
-                |catalog| catalog.tr_args("document.csv_copy_limit", &[&csv_limit()]),
-                cx,
-            );
+            self.copy_notice = Some(CopyNotice::Limit);
+            self.repeat_copy_notice(cx);
         } else {
-            self.clear_copy_limit(cx);
+            self.clear_copy_notice(cx);
         }
     }
 
-    fn clear_copy_limit(&mut self, cx: &mut Context<Self>) {
-        if std::mem::take(&mut self.copy_limited) {
+    fn repeat_copy_notice(&mut self, cx: &mut Context<Self>) {
+        if let Some(notice) = self.copy_notice {
+            self.selection_footer.say_owned(
+                move |catalog| match notice {
+                    CopyNotice::Limit => {
+                        catalog.tr_args("document.csv_copy_limit", &[&csv_limit()])
+                    }
+                    CopyNotice::Changed => catalog.tr("document.csv_copy_changed"),
+                },
+                cx,
+            );
+        }
+    }
+
+    fn clear_copy_notice(&mut self, cx: &mut Context<Self>) {
+        if self.copy_notice.take().is_some() {
             self.selection_footer.clear_owned(cx);
         }
     }
@@ -135,7 +151,8 @@ impl CsvView {
     }
 
     pub(crate) fn clear_selection(&mut self, cx: &mut Context<Self>) {
-        self.clear_copy_limit(cx);
+        self.clear_copy_notice(cx);
+        self.selection.unblock_copy();
         self.discard_reread_chunks();
         self.selection_read = None;
         self.selection.clear_range();
@@ -144,7 +161,7 @@ impl CsvView {
     fn arm_selection(&self, window: &Window, cx: &mut Context<Self>) {
         self.selection.arm(window, cx, Self::select_all_text);
         self.selection
-            .arm_actions(window, cx, Self::clear_selection, |_, _| {});
+            .arm_actions(window, cx, Self::clear_selection, Self::repeat_copy_notice);
     }
 
     fn finish_reread(&mut self, table: Option<csv::Table>, cx: &mut Context<Self>) {
@@ -169,13 +186,18 @@ impl CsvView {
             self.selection.chunks.clear();
             add_available(&mut self.selection, &table, &(range.start..end));
             self.selection.extend_all(end);
-            self.reread_chunks = true;
+        } else {
+            self.selection.block_copy();
+            self.copy_notice = Some(CopyNotice::Changed);
+            self.repeat_copy_notice(cx);
+            return;
         }
+        self.reread_chunks = true;
         self.complete_selection(false, cx);
     }
 
     fn same_csv_source(&self, table: &csv::Table) -> bool {
-        record_count(table) == self.feed.records
+        record_count(table) >= self.feed.records
             && self.feed.table.header == table.header
             && self.feed.table.rows.iter().all(|row| {
                 table
@@ -183,7 +205,7 @@ impl CsvView {
                     .is_some_and(|other| row.cells == other.cells)
             })
             && self.selection.chunks.iter().all(|(&id, chunk)| {
-                cells(table, id).is_some_and(|cells| Chunk::table(cells).raw == chunk.raw)
+                cells(table, id).is_some_and(|cells| chunk_matches_cells(chunk, cells))
             })
     }
 
@@ -244,7 +266,8 @@ impl CsvView {
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|view, event: &MouseDownEvent, window, cx| {
-                    view.clear_copy_limit(cx);
+                    view.clear_copy_notice(cx);
+                    view.selection.unblock_copy();
                     view.discard_reread_chunks();
                     view.selection_read = None;
                     view.selection.set_pending(false);
@@ -324,6 +347,9 @@ fn cells(table: &csv::Table, id: usize) -> Option<&[String]> {
     }
 }
 
+#[cfg(test)]
+#[path = "selection_r15_tests.rs"]
+mod reread_tests;
 #[cfg(test)]
 #[path = "selection_tests.rs"]
 mod tests;

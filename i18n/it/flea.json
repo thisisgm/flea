@@ -537,6 +537,7 @@
   "document.archive_unreadable": "Impossibile leggere questo archivio.",
   "document.binary_frame": "file binario",
   "document.csv_preview_limit": "L’anteprima CSV supera il limite di %1 MiB.",
+  "document.csv_copy_changed": "Il file sul disco \u00e8 cambiato. La copia non \u00e8 stata effettuata.",
   "document.csv_copy_limit": "Sono state copiate solo le righe disponibili. Limite della copia completa: %1 MiB.",
   "document.pdf_copy_bytes_limit": "La selezione PDF supera il limite di copia di %1 MiB.",
   "document.pdf_copy_pages_limit": "La selezione PDF supera il limite di copia di %1 pagine.",

@@ -521,6 +521,7 @@
   "document.archive_unreadable": "இந்தக் காப்பகத்தைப் படிக்க முடியவில்லை.",
   "document.binary_frame": "இருமக் கோப்பு",
   "document.csv_preview_limit": "CSV முன்னோட்டம் %1 MiB வரம்பை மீறுகிறது.",
+  "document.csv_copy_changed": "\u0bb5\u0b9f\u0bcd\u0b9f\u0bbf\u0bb2\u0bcd \u0b89\u0bb3\u0bcd\u0bb3 \u0b95\u0bcb\u0baa\u0bcd\u0baa\u0bc1 \u0bae\u0bbe\u0bb1\u0bbf\u0bb5\u0bbf\u0b9f\u0bcd\u0b9f\u0ba4\u0bc1. \u0ba8\u0b95\u0bb2\u0bc6\u0b9f\u0bc1\u0b95\u0bcd\u0b95\u0baa\u0bcd\u0baa\u0b9f\u0bb5\u0bbf\u0bb2\u0bcd\u0bb2\u0bc8.",
   "document.csv_copy_limit": "கிடைக்கும் வரிசைகள் மட்டும் நகலெடுக்கப்பட்டன. முழு நகல் வரம்பு: %1 MiB.",
   "document.pdf_copy_bytes_limit": "PDF தேர்வு நகல் வரம்பை (%1 MiB) மீறுகிறது.",
   "document.pdf_copy_pages_limit": "PDF தேர்வு நகல் வரம்பை (%1 பக்கங்கள்) மீறுகிறது.",

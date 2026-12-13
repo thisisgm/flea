@@ -1,9 +1,9 @@
 {
-  "catalog_file_sha256": "745de941a14f28775b0862a30c58079d629471d1202bd67b0665fe52e14c3f45",
-  "catalog_sha256": "8b6fd98edc326e51955f02f4cea6548a7b52608e0d95024fd7b5c397f93cb9e5",
+  "catalog_file_sha256": "cb8ed8f78b74187110105f2fe47b4cbf45aa636d7fffccdcd29b39f9d918a114",
+  "catalog_sha256": "8115a3c74ff9459b7c33c45a6ca20b3a5567f35f5374c452f5c6beeb0226a291",
   "counts": {
     "direct_references": 0,
-    "keys": 2340,
+    "keys": 2341,
     "plurals": 114
   },
   "direct_references": {},
@@ -58465,17 +58465,39 @@
       "resolved_source_hash": "9a3924b98ad3",
       "source_hash": "9a3924b98ad3"
     },
-    "document.csv_copy_limit": {
+    "document.csv_copy_changed": {
       "call_sites": [
         {
-          "excerpt": "|catalog| catalog.tr_args(\"document.csv_copy_limit\", &[&csv_limit()]),",
-          "line": 114,
+          "excerpt": "CopyNotice::Changed => catalog.tr(\"document.csv_copy_changed\"),",
+          "line": 134,
           "path": "crates/flea-gui/src/g2/doc_preview/csv/selection.rs",
           "surface": "gui",
           "usage": "translated-call"
         }
       ],
-      "context": "document.csv_copy_limit: crates/flea-gui/src/g2/doc_preview/csv/selection.rs:114",
+      "context": "document.csv_copy_changed: crates/flea-gui/src/g2/doc_preview/csv/selection.rs:134",
+      "coverage": "existing-translated-call",
+      "english": "File changed on disk; copy was not made.",
+      "kind": "text",
+      "omarchy_reference": null,
+      "placeholders": [],
+      "plural_categories": [],
+      "resolved_english": "File changed on disk; copy was not made.",
+      "resolved_sha256": "0f837ecdcf45c69b2c1604002ee140b88bbf000de15d2ac9c9113691925c8cce",
+      "resolved_source_hash": "6d4ad1ee2b98",
+      "source_hash": "6d4ad1ee2b98"
+    },
+    "document.csv_copy_limit": {
+      "call_sites": [
+        {
+          "excerpt": "catalog.tr_args(\"document.csv_copy_limit\", &[&csv_limit()])",
+          "line": 132,
+          "path": "crates/flea-gui/src/g2/doc_preview/csv/selection.rs",
+          "surface": "gui",
+          "usage": "translated-call"
+        }
+      ],
+      "context": "document.csv_copy_limit: crates/flea-gui/src/g2/doc_preview/csv/selection.rs:132",
       "coverage": "existing-translated-call",
       "english": "Copied available rows only. Full copy limit: %1 MiB.",
       "kind": "text",
@@ -58493,13 +58515,13 @@
       "call_sites": [
         {
           "excerpt": "|catalog| catalog.tr_args(\"document.csv_preview_limit\", &[&csv_limit()]),",
-          "line": 102,
+          "line": 109,
           "path": "crates/flea-gui/src/g2/doc_preview/csv/selection.rs",
           "surface": "gui",
           "usage": "translated-call"
         }
       ],
-      "context": "document.csv_preview_limit: crates/flea-gui/src/g2/doc_preview/csv/selection.rs:102",
+      "context": "document.csv_preview_limit: crates/flea-gui/src/g2/doc_preview/csv/selection.rs:109",
       "coverage": "existing-translated-call",
       "english": "CSV preview exceeds the %1 MiB limit.",
       "kind": "text",
@@ -255650,10 +255672,10 @@
     "crates/flea-gui/src/g2/doc_preview/code/selection_source.rs": "6f90a4f3b3ca94cb77c178c91a29cccf2ec4dbd394a4ea7eee02fa303a988c82",
     "crates/flea-gui/src/g2/doc_preview/code/shape.rs": "7889e446ab5034f5175247bb55d3be483e4fbedb97828d94d7e23f577b113d8d",
     "crates/flea-gui/src/g2/doc_preview/csv/cells.rs": "451fb79f43a800a758fd80be46ac6559296b27ddd5391b029d4a77498305a116",
-    "crates/flea-gui/src/g2/doc_preview/csv/mod.rs": "ca0c31c1b5c7606bef590d7c8e072536491ac02b63fd244938f3aa0d317f0405",
+    "crates/flea-gui/src/g2/doc_preview/csv/mod.rs": "63a92c76ae0c6949282470d4cd459d2678b13ebd7d0df428079fb17f572ac024",
     "crates/flea-gui/src/g2/doc_preview/csv/paint.rs": "d189361311e8efba7ae6c4bc3c090b2179ecf392e31e05bf239d149e485ac7e0",
     "crates/flea-gui/src/g2/doc_preview/csv/scroll.rs": "3d5c4a56f9d2e3916383ccb118c2d05cb3e77ff99c9f5b064e523a820d768260",
-    "crates/flea-gui/src/g2/doc_preview/csv/selection.rs": "ba402b5c4964485aca0f11956862d5c1d6dc00d8487069fe74a94f0fbaa6a424",
+    "crates/flea-gui/src/g2/doc_preview/csv/selection.rs": "32a5ddcef00ba3d091571e6230bd5b40b8e162b5f8d42f2aafe1d2ac12d2768c",
     "crates/flea-gui/src/g2/doc_preview/font/mod.rs": "64ae87191276dbacb69d6719fc9c06dc9079b89fb829b7fa2420e63dee5e1f1a",
     "crates/flea-gui/src/g2/doc_preview/html/capture.rs": "5c6dedc7e6c0165a182e2b9c3478c2eb63ab74df1f60a58df501a30a9bc60983",
     "crates/flea-gui/src/g2/doc_preview/html/decode.rs": "a7c9b4322c101e22eb207219fb463ffe3f4b30ddf2e29672f8046158bef24ece",
@@ -255688,9 +255710,9 @@
     "crates/flea-gui/src/g2/doc_preview/pdf_selection.rs": "2471d0d147d0eaaa931bb8230b636ec1d2143a664f4b8d69b39ce071241c2df9",
     "crates/flea-gui/src/g2/doc_preview/poppler.rs": "ac637a1a44b6cd9cc159fd6eb34adafab671961a9d658c488b98b7a530d02024",
     "crates/flea-gui/src/g2/doc_preview/render.rs": "60f4b1de25953fc845fe94e65bef72059b44d64acc97917610f0584e9b926341",
-    "crates/flea-gui/src/g2/doc_preview/selection.rs": "a118dcda2b2752a4cbf82f9972a0621db119cedd1076c0564c7fd299bf41c885",
+    "crates/flea-gui/src/g2/doc_preview/selection.rs": "74ab39f1a5875d3ce97b5ad2b335bc2a201fc2b305cd27d47371944ae29c7bf7",
     "crates/flea-gui/src/g2/doc_preview/selection_hit.rs": "8e0ba37db047d27f6dfa9ef6659a90df2753be95d0507a4fad97eb6beb35846f",
-    "crates/flea-gui/src/g2/doc_preview/selection_text.rs": "572817052e92adceedc0f2c7c5864043d02376a76e48deca47a5e2e9ed83afa3",
+    "crates/flea-gui/src/g2/doc_preview/selection_text.rs": "82a30e0bba49de982773db445f7920875ccbc2e57505a41cf36572213cd69eeb",
     "crates/flea-gui/src/g2/doc_preview/surface.rs": "32effae705eb371be4489bb7a4b7016fc7c02895fa24d7a90729a4d011db54d7",
     "crates/flea-gui/src/g2/doc_preview/surface_want.rs": "8e6656550f5e823f117cf09b36e0ded9aaab3f3062508cb6c5e2fef758218834",
     "crates/flea-gui/src/g2/doc_preview/view.rs": "62f6165cf234c8b545be51ec27980424a28b9a12613a9a91e9c747f652c1db60",
@@ -258384,7 +258406,7 @@
       "source_files": 172
     },
     "gui": {
-      "keys_with_occurrences": 580,
+      "keys_with_occurrences": 582,
       "missing_literal_candidates": 2443,
       "source_files": 1275
     },

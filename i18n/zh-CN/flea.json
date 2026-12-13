@@ -937,6 +937,7 @@
   "document.pdf_expand": "展开",
   "document.pdf_close": "关闭",
   "document.csv_preview_limit": "CSV 预览超出 %1 MiB 上限。",
+  "document.csv_copy_changed": "\u78c1\u76d8\u4e0a\u7684\u6587\u4ef6\u5df2\u66f4\u6539\uff0c\u672a\u6267\u884c\u590d\u5236\u3002",
   "document.csv_copy_limit": "仅已复制可用行。完整复制上限为 %1 MiB。",
   "document.pdf_copy_bytes_limit": "所选 PDF 内容超出复制上限（%1 MiB）。",
   "document.pdf_copy_pages_limit": "所选 PDF 内容超出复制上限（%1 页）。",

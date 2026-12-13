@@ -974,6 +974,7 @@
   "document.pdf_expand": "Expand",
   "document.pdf_close": "Close",
   "document.csv_preview_limit": "CSV preview exceeds the %1 MiB limit.",
+  "document.csv_copy_changed": "File changed on disk; copy was not made.",
   "document.csv_copy_limit": "Copied available rows only. Full copy limit: %1 MiB.",
   "document.pdf_copy_bytes_limit": "PDF selection exceeds the %1 MiB copy limit.",
   "document.pdf_copy_pages_limit": "PDF selection exceeds the %1-page copy limit.",

@@ -12,6 +12,15 @@ pub struct Chunk {
     fields: Vec<Range<usize>>,
 }
 
+pub(in crate::g2::doc_preview) fn chunk_matches_cells(chunk: &Chunk, cells: &[String]) -> bool {
+    chunk.fields.len() == cells.len()
+        && chunk
+            .fields
+            .iter()
+            .zip(cells)
+            .all(|(field, cell)| chunk.raw.get(field.clone()) == Some(cell.as_str()))
+}
+
 impl Chunk {
     pub fn new(raw: String) -> Self {
         let mut column = 0;

@@ -5,7 +5,22 @@ use crate::{
     state::{tests::shell_with, Shell},
     window::startup::View,
 };
-use gpui::TestAppContext;
+use gpui::{Entity, TestAppContext, VisualTestContext};
+
+struct PreviewRoot(Entity<SelectionPreview>);
+
+impl Render for PreviewRoot {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        self.0.clone()
+    }
+}
+
+fn draw(cx: &mut VisualTestContext) {
+    cx.update(|window, cx| {
+        window.refresh();
+        window.draw(cx).clear(cx);
+    });
+}
 
 fn thumbnail() -> Arc<RenderImage> {
     Arc::new(RenderImage::from_bgra(2, 2, vec![255; 16]).unwrap())
@@ -84,7 +99,7 @@ fn render_in(cx: &mut TestAppContext, state: PreviewState) {
         shell
     });
     let preview = cx.update(|window, cx| {
-        shell.update(cx, |shell, cx| {
+        let preview = shell.update(cx, |shell, cx| {
             match state {
                 PreviewState::Covered => {
                     assert!(shell.open_quick_look(0, window, cx));
@@ -106,7 +121,7 @@ fn render_in(cx: &mut TestAppContext, state: PreviewState) {
                 shell.panes[0].as_mut().unwrap().preview_watch = None;
             }
             let preview = shell.selection_preview(0).unwrap();
-            preview.update(cx, |view, cx| {
+            preview.update(cx, |view, _| {
                 view.drawn = None;
                 view.port.0.borrow_mut().loading_at = None;
                 view.pending = Some(pending(shell, 42));
@@ -117,39 +132,55 @@ fn render_in(cx: &mut TestAppContext, state: PreviewState) {
                         RefinementMode::Deferred
                     };
                     assert!(view.refinement_mode == expected);
-                    view.render(window, cx);
-                    let frame = view.pending.as_ref().unwrap();
-                    assert!(frame.image.is_none());
-                    assert!(
-                        frame.quality.requested.is_none(),
-                        "early_picture stays deferred"
-                    );
                 }
-                answer_thumbnail(view.pending.as_mut().unwrap());
-                view.render(window, cx);
-                if state == PreviewState::Covered {
-                    assert!(view.drawn.is_none(), "the covered preview does not poll");
-                    assert!(view.pending.as_ref().unwrap().quality.requested.is_none());
-                    return;
-                }
-                assert!(view.pending.is_none(), "poll lands the answered thumbnail");
-                let frame = view.drawn.as_ref().unwrap();
-                assert_eq!(frame.generation, 42);
-                assert_eq!(
-                    frame.quality.requested.is_some(),
-                    state == PreviewState::Active
-                );
             });
+            preview
+        });
+        window.replace_root(cx, |_, _| PreviewRoot(preview.clone()));
+        preview
+    });
 
-            if state == PreviewState::Covered {
+    if state != PreviewState::Active {
+        draw(cx);
+        preview.read_with(cx, |view, _| {
+            let frame = view.pending.as_ref().unwrap();
+            assert!(frame.image.is_none());
+            assert!(
+                frame.quality.requested.is_none(),
+                "early_picture stays deferred"
+            );
+        });
+    }
+    preview.update(cx, |view, cx| {
+        answer_thumbnail(view.pending.as_mut().unwrap());
+        cx.notify();
+    });
+    draw(cx);
+    preview.read_with(cx, |view, _| {
+        if state == PreviewState::Covered {
+            assert!(view.drawn.is_none(), "the covered preview does not poll");
+            assert!(view.pending.as_ref().unwrap().quality.requested.is_none());
+        } else {
+            assert!(view.pending.is_none(), "poll lands the answered thumbnail");
+            let frame = view.drawn.as_ref().unwrap();
+            assert_eq!(frame.generation, 42);
+            assert_eq!(
+                frame.quality.requested.is_some(),
+                state == PreviewState::Active
+            );
+        }
+    });
+
+    if state == PreviewState::Covered {
+        cx.update(|window, cx| {
+            shell.update(cx, |shell, cx| {
                 let host = shell.quick_look.as_ref().unwrap();
                 host.view.update(cx, |view, cx| view.close(cx));
                 assert!(!shell.quick_look_open(cx));
                 shell.sync_selection_previews(window, cx);
-            }
-            preview
-        })
-    });
+            });
+        });
+    }
 
     if state == PreviewState::Settling {
         cx.run_until_parked();
@@ -157,7 +188,6 @@ fn render_in(cx: &mut TestAppContext, state: PreviewState) {
         let seen = notified.clone();
         let _watch = cx.update(|_, cx| {
             shell.update(cx, |shell, _| {
-                // The initial Columns draw can rearm its landing timer while parking.
                 let host = shell.panes[0].as_mut().unwrap();
                 if let Some(columns) = host.columns.as_mut() {
                     columns.timer = None;
@@ -177,7 +207,13 @@ fn render_in(cx: &mut TestAppContext, state: PreviewState) {
             .advance_clock(std::time::Duration::from_millis(1));
         cx.run_until_parked();
         assert!(notified.get() >= 1, "the settle timer requests a repaint");
-        cx.update(|window, cx| window.draw(cx).clear(cx));
+        cx.update(|window, cx| {
+            shell.update(cx, |shell, cx| shell.sync_selection_previews(window, cx));
+        });
+    }
+
+    if state != PreviewState::Active {
+        draw(cx);
         preview.read_with(cx, |view, _| {
             assert!(view.refinement_mode == RefinementMode::Active);
             let frame = view.drawn.as_ref().unwrap();
@@ -186,19 +222,6 @@ fn render_in(cx: &mut TestAppContext, state: PreviewState) {
                 frame.quality.requested.is_some(),
                 "the first active render refines"
             );
-        });
-    } else if state == PreviewState::Covered {
-        cx.update(|window, cx| {
-            preview.update(cx, |view, cx| {
-                assert!(view.refinement_mode == RefinementMode::Active);
-                view.render(window, cx);
-                let frame = view.drawn.as_ref().unwrap();
-                assert_eq!(frame.generation, 42);
-                assert!(
-                    frame.quality.requested.is_some(),
-                    "the first active render refines"
-                );
-            });
         });
     }
 }
