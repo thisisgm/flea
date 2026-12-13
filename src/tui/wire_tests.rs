@@ -34,6 +34,41 @@ fn oversized_backend_reply_recovers_at_the_next_line() {
 }
 
 #[test]
+fn large_menuaction_validate_reply_reaches_the_tui_intact() {
+    let path = format!("/source/{}.txt", "x".repeat(240));
+    let path_count = 70_000;
+    let paths = format!(r#""{path}","#).repeat(path_count);
+    let reply = format!(
+        r#"{{"t":"menuaction","id":1,"op":"validate","ok":true,"action":"rename","paths":[{}],"dest":""}}"#,
+        paths.trim_end_matches(',')
+    );
+    assert!(reply.len() > flea::backend_lines::MAX_LINE_BYTES);
+
+    let mut events = Vec::new();
+    read_replies(reply.as_bytes().chain(b"\n".as_slice()), |event| {
+        events.push(event);
+        true
+    });
+
+    assert_eq!(events.len(), 1);
+    let json = events
+        .pop()
+        .unwrap()
+        .expect("menuaction reply should parse");
+    assert_eq!(text(&json, "t"), "menuaction");
+    assert_eq!(count(&json, "id"), 1);
+    assert_eq!(text(&json, "op"), "validate");
+    assert!(flag(&json, "ok"));
+    assert_eq!(text(&json, "action"), "rename");
+    assert_eq!(json.get("dest").and_then(Json::as_str), Some(""));
+    let received_paths = json.get("paths").and_then(Json::as_array).unwrap();
+    assert_eq!(received_paths.len(), path_count);
+    assert!(received_paths
+        .iter()
+        .all(|value| value.as_str() == Some(path.as_str())));
+}
+
+#[test]
 fn event_loop_surfaces_oversized_reply_and_applies_the_next_reply() {
     let (mut wire, reader) = echo_wire();
     let (tx, events) = mpsc::channel();

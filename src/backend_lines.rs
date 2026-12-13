@@ -2,10 +2,11 @@
 pub const MAX_LINE_BYTES: usize = 16 * 1024 * 1024;
 // One path-list reply can carry the selection from a million-row listing.
 const MAX_BULK_LINE_BYTES: usize = 256 * 1024 * 1024;
-const BULK_PREFIXES: [&[u8]; 3] = [
+const BULK_PREFIXES: [&[u8]; 4] = [
     br#"{"t":"paths","#,
     br#"{"t":"roots","#,
     br#"{"t":"transferdone","#,
+    br#"{"t":"menuaction","#,
 ];
 
 /// Frames backend stdout and reports each oversized reply once.
@@ -105,6 +106,13 @@ mod tests {
     #[test]
     fn atomicity_bulk_transferdone_releases_the_buffer() {
         assert_large_reply(r#"{"t":"transferdone","id":1,"ok":0,"failed":1,"retryPaths":["#);
+    }
+
+    #[test]
+    fn atomicity_bulk_menuaction_validate_releases_the_buffer() {
+        assert_large_reply(
+            r#"{"t":"menuaction","id":1,"op":"validate","ok":true,"action":"rename","paths":["#,
+        );
     }
 
     fn assert_large_reply(prefix: &str) {
