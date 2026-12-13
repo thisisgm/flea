@@ -52,21 +52,60 @@ impl Menu {
         if !in_flyout {
             self.retire_flyout();
         }
-        match (in_flyout, &mut self.flyout, &mut self.card) {
-            (true, Some(flyout), _) => flyout.card.step(delta),
-            (_, _, Some(card)) => {
-                card.step(delta);
-            }
+        let card = match (in_flyout, &mut self.flyout, &mut self.card) {
+            (true, Some(flyout), _) => &mut flyout.card,
+            (_, _, Some(card)) => card,
             _ => return Outcome::Nothing,
-        }
+        };
+        card.step(delta, self.last_pointer);
         Outcome::Redraw
     }
 
     fn enter_row(&mut self, env: &Env, window: &Window) -> Outcome {
+        if self.flyout.is_some() {
+            return self.enter_preview();
+        }
         let Some(row) = self.card.as_ref().and_then(|card| card.cursor) else {
             return Outcome::Nothing;
         };
         self.open_row(row, false, env, window)
+    }
+
+    pub(super) fn enter_preview(&mut self) -> Outcome {
+        let Some(flyout) = self.flyout.as_mut().filter(|f| f.preview) else {
+            return Outcome::Nothing;
+        };
+        flyout.preview = false;
+        flyout.card.cursor = Card::first(&flyout.card.entries);
+        flyout.card.settle_cursor(self.last_pointer);
+        Outcome::Redraw
+    }
+
+    pub(super) fn refresh_open_leaves(&mut self, row: usize, env: &Env, window: &Window) {
+        let Some(flyout) = self.flyout.as_ref().filter(|f| f.parent == Some(row)) else {
+            return;
+        };
+        let preview = flyout.preview;
+        let selected = flyout
+            .card
+            .cursor
+            .map(|index| flyout.card.entries[index].id.clone());
+        if self.open_row(row, preview, env, window) == Outcome::Nothing {
+            self.retire_flyout();
+            return;
+        }
+        if let (Some(selected), Some(flyout)) = (selected, &mut self.flyout) {
+            if let Some(index) = flyout
+                .card
+                .entries
+                .iter()
+                .position(|leaf| leaf.id == selected && leaf.steppable())
+            {
+                flyout.card.cursor = Some(index);
+                flyout.card.settle();
+                flyout.card.seed_pointer(self.last_pointer);
+            }
+        }
     }
 
     pub(super) fn open_row(

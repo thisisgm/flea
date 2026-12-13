@@ -23,7 +23,7 @@ mod keyboard_position_tests;
 fn u06_live_menu_pointer_mount_paint_hover_disabled_and_outside_press(cx: &mut TestAppContext) {
     cx.update(|cx| {
         cx.set_reduce_motion(true);
-        cx.set_global(crate::list::hover_wash::HoverWash(true));
+        cx.set_global(crate::list::hover_wash::HoverWash(false));
     });
     let mut fixture = open(cx);
     let handle = fixture.handle;
@@ -107,13 +107,17 @@ fn u06_live_menu_pointer_mount_paint_hover_disabled_and_outside_press(cx: &mut T
             })
             .unwrap()
     };
-    let (resting, _) = centres(cx);
     handle
         .update(cx, |root, _, cx| {
             let menu = root.shell.read(cx).menu.menu.borrow();
             assert_eq!(menu.anchor(), (f32::from(point.x), f32::from(point.y)));
         })
         .unwrap();
+    key(cx, handle, "escape");
+    frame(cx, handle);
+    key(cx, handle, "m");
+    ready(cx, &mut fixture);
+    let (resting, _) = centres(cx);
     key(cx, handle, "escape");
     frame(cx, handle);
     VisualTestContext::from_window(handle.into(), cx).simulate_mouse_move(
@@ -141,7 +145,15 @@ fn u06_live_menu_pointer_mount_paint_hover_disabled_and_outside_press(cx: &mut T
         None,
         Default::default(),
     );
-    assert_eq!(read(cx, handle, "contextMenuCursor").stdout.trim(), "0");
+    assert_eq!(read(cx, handle, "contextMenuCursor").stdout, "0\n");
+    let mut visual = VisualTestContext::from_window(handle.into(), cx);
+    visual.simulate_mouse_move(gpui::point(px(2.), px(2.)), None, Default::default());
+    visual.simulate_mouse_move(moved, None, Default::default());
+    let selected = rename.0.to_string();
+    assert_eq!(
+        read(cx, handle, "contextMenuCursor").stdout.trim(),
+        selected
+    );
     VisualTestContext::from_window(handle.into(), cx).simulate_mouse_down(
         paste.1,
         MouseButton::Left,
@@ -152,7 +164,10 @@ fn u06_live_menu_pointer_mount_paint_hover_disabled_and_outside_press(cx: &mut T
         "true\n",
         "disabled Paste sends nothing and leaves the menu open"
     );
-    assert_eq!(read(cx, handle, "contextMenuCursor").stdout.trim(), "0");
+    assert_eq!(
+        read(cx, handle, "contextMenuCursor").stdout.trim(),
+        selected
+    );
     VisualTestContext::from_window(handle.into(), cx).simulate_mouse_down(
         gpui::point(px(2.), px(2.)),
         MouseButton::Left,

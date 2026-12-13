@@ -33,8 +33,12 @@ justify adding another cue.
   functional boundaries, keyboard focus, IME composition and drag targets.
 - Fix legibility in the existing foreground, fill or weight. Keep focus,
   selection and hover distinguishable. Hover must leave keyboard actions on
-  their current target. Give each built-in Settings option a distinct,
-  meaningful icon. Check the rendered artwork as well as the icon name.
+  their current target, except in popup and context menus (decided 2026-12-13).
+  These menus always move their single active highlight and open submenus when
+  the pointer crosses into a different enabled row, regardless of Highlight
+  on hover. Motion within a row leaves keyboard and wheel targets untouched.
+  Give each built-in Settings option a distinct, meaningful icon. Check the
+  rendered artwork as well as the icon name.
 - Trace shared painters to every caller. Compare original and candidate
   native captures at the same scale. Exercise rest, hover, press, keyboard
   focus, selection, disabled state, editing and dismissal where applicable.

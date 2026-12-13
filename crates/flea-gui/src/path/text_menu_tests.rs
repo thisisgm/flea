@@ -62,7 +62,7 @@ fn click(cx: &mut VisualTestContext, at: Point<Pixels>, button: MouseButton) {
 }
 
 #[gpui::test]
-fn highlight_hover_governs_the_text_menu_cursor(cx: &mut TestAppContext) {
+fn pointer_moves_the_text_menu_cursor_with_either_hover_setting(cx: &mut TestAppContext) {
     let (view, cx) = field(cx);
     cx.write_to_clipboard(ClipboardItem::new_string("/menu".into()));
     click(cx, point(px(200.), px(33.)), MouseButton::Right);
@@ -73,29 +73,18 @@ fn highlight_hover_governs_the_text_menu_cursor(cx: &mut TestAppContext) {
                 .borrow()
                 .card
                 .as_ref()
-                .map(|card| (card.cursor, card.hovered))
+                .and_then(|card| card.cursor)
         })
     };
-    let (before, _) = state(&view, cx).unwrap();
+    let before = state(&view, cx);
     let target = ROWS.iter().position(|id| *id == "edit:selectAll");
     assert_ne!(before, target, "the menu opens away from Select All");
-    let at = view.read_with(cx, |v, _| {
-        row_point(&v.text_menu.menu.borrow(), "edit:selectAll")
-    });
-    for (on, nudge) in [(false, 0.), (true, 4.)] {
+    for (on, id) in [(false, "edit:selectAll"), (true, "edit:paste")] {
         cx.update(|_, cx| cx.set_global(crate::list::hover_wash::HoverWash(on)));
-        cx.simulate_mouse_move(point(at.x + px(nudge), at.y), None, Modifiers::none());
+        let at = view.read_with(cx, |v, _| row_point(&v.text_menu.menu.borrow(), id));
+        cx.simulate_mouse_move(at, None, Modifiers::none());
         draw(cx);
-        let (now, hovered) = state(&view, cx).unwrap();
-        assert_eq!(
-            now, before,
-            "hover leaves the text menu keyboard cursor on its target"
-        );
-        assert_eq!(
-            hovered,
-            on.then_some(target).flatten(),
-            "hover wash follows the pointer only when highlight on hover is on"
-        );
+        assert_eq!(state(&view, cx), ROWS.iter().position(|row| *row == id));
     }
 }
 
