@@ -124,6 +124,8 @@ mod limit_tests {
     use flea::ui_logic_preview_core::{kinds::State, rect::Shape};
     use gpui::{AppContext, TestAppContext};
 
+    const RGBA_BYTES: usize = 4;
+
     fn key(index: usize) -> Key {
         Key::new(
             Path::new(&format!("/cache/{index}.png")),
@@ -134,52 +136,56 @@ mod limit_tests {
 
     fn raster(width: u32, height: u32) -> Arc<RenderImage> {
         Arc::new(RenderImage::new(vec![image::Frame::new(
-            image::RgbaImage::from_pixel(width, height, image::Rgba([255; 4])),
+            image::RgbaImage::from_pixel(width, height, image::Rgba([255; RGBA_BYTES])),
         )]))
     }
 
-    fn cache_order(look: &QuickLook, indices: &[usize]) {
+    fn cache_order(look: &QuickLook, indices: impl IntoIterator<Item = usize>) {
         assert!(look
             .raster_cache
             .keys()
             .into_iter()
-            .eq(indices.iter().copied().map(key)));
+            .eq(indices.into_iter().map(key)));
     }
 
     #[gpui::test]
-    fn cache_evicts_the_oldest_image_on_the_sixth_insert(cx: &mut TestAppContext) {
+    fn cache_evicts_the_oldest_image_over_the_count_limit(cx: &mut TestAppContext) {
         cx.update(|cx| {
             let look = cx.new(|_| QuickLook::new(Arc::new(crate::test_catalogs::english())));
             look.update(cx, |look, cx| {
-                for index in 0..6 {
+                for index in 0..=IMAGES {
                     look.keep_raster(key(index), raster(16, 16), cx);
                 }
-                assert_eq!(look.raster_cache.0.len(), 5);
-                cache_order(look, &[1, 2, 3, 4, 5]);
+                assert_eq!(look.raster_cache.0.len(), IMAGES);
+                cache_order(look, 1..=IMAGES);
                 assert!(look.raster_cache.get(&key(0)).is_none());
             });
         });
     }
 
     #[gpui::test]
-    fn cache_evicts_multiple_oldest_images_to_fit_64_mib(cx: &mut TestAppContext) {
+    fn cache_evicts_multiple_oldest_images_to_fit_the_byte_limit(cx: &mut TestAppContext) {
         cx.update(|cx| {
             let look = cx.new(|_| QuickLook::new(Arc::new(crate::test_catalogs::english())));
             look.update(cx, |look, cx| {
+                let width = 1024;
+                let row_bytes = width as usize * RGBA_BYTES;
+                // Each small raster exceeds a quarter of the budget by at most one row.
+                let height = (BYTES / 4 / row_bytes + 1) as u32;
                 for index in 0..3 {
-                    look.keep_raster(key(index), raster(1024, 4352), cx);
+                    look.keep_raster(key(index), raster(width, height), cx);
                 }
-                cache_order(look, &[0, 1, 2]);
-                look.keep_raster(key(3), raster(2048, 4352), cx);
-                cache_order(look, &[2, 3]);
+                cache_order(look, 0..3);
+                look.keep_raster(key(3), raster(2 * width, height), cx);
+                cache_order(look, [2, 3]);
                 let bytes = look
                     .raster_cache
                     .0
                     .iter()
                     .map(|entry| entry.bytes)
                     .sum::<usize>();
-                assert_eq!(bytes, 51 << 20);
-                assert!(bytes <= 64 << 20);
+                assert_eq!(bytes, 3 * row_bytes * height as usize);
+                assert!(bytes <= BYTES);
             });
         });
     }
@@ -189,12 +195,12 @@ mod limit_tests {
         cx.update(|cx| {
             let look = cx.new(|_| QuickLook::new(Arc::new(crate::test_catalogs::english())));
             look.update(cx, |look, cx| {
-                for index in 0..5 {
+                for index in 0..IMAGES {
                     look.keep_raster(key(index), raster(16, 16), cx);
                 }
                 let reused = look.raster_cache.get(&key(0)).expect("cached image");
-                look.keep_raster(key(5), raster(16, 16), cx);
-                cache_order(look, &[2, 3, 4, 0, 5]);
+                look.keep_raster(key(IMAGES), raster(16, 16), cx);
+                cache_order(look, (2..IMAGES).chain([0, IMAGES]));
                 assert!(look.raster_cache.contains(&reused));
                 assert!(look.raster_cache.get(&key(1)).is_none());
             });
@@ -249,10 +255,10 @@ mod limit_tests {
                 .held_raster()
                 .is_some_and(|image| Arc::ptr_eq(image, &active)));
             look.keep_raster(key(1), unheld, cx);
-            for index in 2..7 {
+            for index in 2..IMAGES + 2 {
                 look.keep_raster(key(index), raster(16, 16), cx);
             }
-            cache_order(look, &[2, 3, 4, 5, 6]);
+            cache_order(look, 2..IMAGES + 2);
         });
         cx.run_until_parked();
         look.read_with(cx, |look, _| {

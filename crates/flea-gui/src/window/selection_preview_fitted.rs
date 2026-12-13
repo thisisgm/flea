@@ -64,6 +64,7 @@ pub(super) fn drawn(
         limit,
     );
     let scale = f64::from(fit as f32);
+    // A positive source axis needs one device pixel so thin originals cannot round to zero.
     let minimum = if device > 0. && w > 0. && h > 0. {
         f64::from(device).recip()
     } else {

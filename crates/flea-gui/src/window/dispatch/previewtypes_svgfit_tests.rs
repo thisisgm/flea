@@ -85,7 +85,6 @@ fn a_small_png_keeps_its_size_in_the_live_column_frame(cx: &mut TestAppContext) 
 
 #[gpui::test]
 fn selection_preview_fitted_paints_thin_originals_at_both_scales(cx: &mut TestAppContext) {
-    use flea::ui_logic_preview_core::pixels::decode_size;
     use gpui::px;
 
     let root = Root::new("thin-originals");
@@ -120,16 +119,6 @@ fn selection_preview_fitted_paints_thin_originals_at_both_scales(cx: &mut TestAp
             assert_eq!(image.size.width.min(image.size.height), minimum);
             let overlap = image.intersect(&room).size;
             assert!(overlap.width >= minimum && overlap.height >= minimum);
-            let (decoded_w, decoded_h) = decode_size(
-                f64::from(image.size.width),
-                f64::from(image.size.height),
-                f64::from(scale),
-                f64::from(w),
-                f64::from(h),
-                false,
-            );
-            assert_eq!(decoded_w.min(decoded_h), 1);
-            assert!(decoded_w.max(decoded_h) > 1);
 
             let raster = shell.read_with(cx, |shell, cx| {
                 shell
@@ -141,6 +130,14 @@ fn selection_preview_fitted_paints_thin_originals_at_both_scales(cx: &mut TestAp
                     .and_then(|frame| frame.image.clone())
                     .expect("the original was decoded")
             });
+            let decoded = raster.size(0);
+            let (thin, long) = if w < h {
+                (decoded.width.0, decoded.height.0)
+            } else {
+                (decoded.height.0, decoded.width.0)
+            };
+            assert_eq!(thin, 1);
+            assert!(long > 1);
             assert!(cx.update(|window, _| window.has_image_atlas_entry(&raster)));
             cx.update(|window, _| window.remove_window());
         }
