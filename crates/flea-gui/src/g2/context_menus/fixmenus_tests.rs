@@ -33,6 +33,18 @@ fn fixmenus_ey536_a_still_pointer_wheel_steps_one_enabled_row_per_notch(cx: &mut
             [Some(duplicate), Some(rename), Some(duplicate)],
             "v0.3.12's 6, 9, 10, 9: Paste is disabled and skipped"
         );
+        let warped: Vec<_> = notches
+            .iter()
+            .map(|&units| {
+                menu.pointer_moved(x, y, env, window);
+                menu.wheel(x, y, units);
+                menu.card.as_ref().unwrap().cursor
+            })
+            .collect();
+        assert_eq!(
+            warped, still,
+            "a move on Copy must not reset the wheel cursor"
+        );
     });
 }
 

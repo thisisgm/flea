@@ -2,6 +2,7 @@
 use super::join_tests::{open, read, ready, Fixture};
 use crate::list::hover_wash::HoverWash;
 use gpui::{point, px, AppContext, Pixels, Point, TestAppContext, VisualTestContext};
+use std::{cell::Cell, rc::Rc};
 
 fn draw(cx: &mut TestAppContext, fixture: &Fixture) {
     cx.update_window(fixture.handle.into(), |_, window, cx| {
@@ -145,4 +146,36 @@ fn escape_closes_the_main_menu_with_only_a_pointer_preview_open(cx: &mut TestApp
         read(cx, fixture.handle, "contextMenuVisible").stdout,
         "false\n"
     );
+}
+
+#[gpui::test]
+fn shell_notifies_for_a_row_change_and_stays_quiet_within_the_row(cx: &mut TestAppContext) {
+    let (fixture, (_, parent), (_, plain)) = opened(cx, false);
+    rest(cx, &fixture, plain);
+    cx.run_until_parked();
+    let shell = fixture
+        .handle
+        .update(cx, |root, _, _| root.shell.clone())
+        .unwrap();
+    let notifications = Rc::new(Cell::new(0));
+    let seen = Rc::clone(&notifications);
+    let _subscription = cx.update(|cx| cx.observe(&shell, move |_, _| seen.set(seen.get() + 1)));
+
+    for dx in [1., 2., 3.] {
+        VisualTestContext::from_window(fixture.handle.into(), cx).simulate_mouse_move(
+            point(plain.x + px(dx), plain.y),
+            None,
+            Default::default(),
+        );
+        cx.run_until_parked();
+    }
+    assert_eq!(notifications.get(), 0);
+
+    VisualTestContext::from_window(fixture.handle.into(), cx).simulate_mouse_move(
+        parent,
+        None,
+        Default::default(),
+    );
+    cx.run_until_parked();
+    assert!(notifications.get() >= 1);
 }

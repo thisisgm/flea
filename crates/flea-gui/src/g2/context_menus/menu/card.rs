@@ -37,6 +37,7 @@ pub struct Card {
     // The view the work area allows before a half-row trim.
     pub(super) full_h: i32,
     pub cursor: Option<usize>,
+    pub(super) pointer_row: Option<usize>,
     // The wheel's and the touchpad's leftover travel, one each per card, as each v0.3.12 CardScroll keeps its own.
     pub(super) notch: i32,
     pub(super) touch: f32,
@@ -61,6 +62,7 @@ impl Card {
             frame,
             content_y: 0,
             cursor,
+            pointer_row: None,
             notch: 0,
             touch: 0.,
             busy: Default::default(),

@@ -5,11 +5,7 @@ use crate::{
     state::Shell,
     window::{dispatch::Order, navigate::Step},
 };
-use flea::{
-    json::escape,
-    jsondoc::Json,
-    ui_logic_context_menus::{build::App, refresh},
-};
+use flea::{json::escape, jsondoc::Json, ui_logic_context_menus::refresh};
 use gpui::{Context, Window};
 
 pub(crate) fn string<'a>(value: &'a Json, key: &str) -> &'a str {
@@ -234,39 +230,7 @@ impl Shell {
                     self.discover_menu(window, cx);
                 }
             }
-            "applications" => {
-                self.menu.reading = false;
-                self.menu.context.open_with_loaded = true;
-                let late = std::mem::replace(&mut self.menu.context.open_with_late, false);
-                self.menu.context.open_with_apps = reply
-                    .get("applications")
-                    .and_then(Json::as_array)
-                    .unwrap_or(&[])
-                    .iter()
-                    .map(|app| App {
-                        id: string(app, "id").into(),
-                        label: string(app, "label").into(),
-                        icon: string(app, "icon").into(),
-                        default: app.get("default").and_then(Json::as_bool) == Some(true),
-                    })
-                    .collect();
-                // refresh_menu leaves a card it already opened alone, so the card the deadline opened takes the answer here.
-                if late {
-                    let fresh = self
-                        .menu_entries()
-                        .into_iter()
-                        .find(|e| e.action == "openWith");
-                    if let Some(entry) = fresh {
-                        self.menu
-                            .menu
-                            .borrow_mut()
-                            .replace_leaves("openWith", entry.submenu);
-                        cx.notify();
-                    }
-                }
-                self.refresh_menu(window, cx);
-                self.activate_menu(window, cx);
-            }
+            "applications" => self.menu_applications_reply(side, &reply, window, cx),
             "validate" if self.menu.activating => {
                 let Some((action, leaf)) = &self.menu.pending else {
                     return true;

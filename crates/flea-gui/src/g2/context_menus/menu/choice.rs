@@ -82,6 +82,32 @@ impl Menu {
         Outcome::Redraw
     }
 
+    pub(super) fn refresh_open_leaves(&mut self, row: usize, env: &Env, window: &Window) {
+        let Some(flyout) = self.flyout.as_ref().filter(|f| f.parent == Some(row)) else {
+            return;
+        };
+        let preview = flyout.preview;
+        let selected = flyout
+            .card
+            .cursor
+            .map(|index| flyout.card.entries[index].id.clone());
+        if self.open_row(row, preview, env, window) == Outcome::Nothing {
+            self.retire_flyout();
+            return;
+        }
+        if let (Some(selected), Some(flyout)) = (selected, &mut self.flyout) {
+            if let Some(index) = flyout
+                .card
+                .entries
+                .iter()
+                .position(|leaf| leaf.id == selected && leaf.steppable())
+            {
+                flyout.card.cursor = Some(index);
+                flyout.card.settle();
+            }
+        }
+    }
+
     pub(super) fn open_row(
         &mut self,
         row: usize,

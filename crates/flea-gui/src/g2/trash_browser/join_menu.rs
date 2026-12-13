@@ -193,13 +193,15 @@ impl Shell {
                         &shell.launch.settings.data,
                         &typeface,
                     );
-                    host.menu.borrow_mut().pointer_moved(
+                    let outcome = host.menu.borrow_mut().pointer_moved(
                         event.position.x.into(),
                         event.position.y.into(),
                         &env,
                         window,
                     );
-                    cx.notify();
+                    if outcome == Outcome::Redraw {
+                        cx.notify();
+                    }
                     cx.stop_propagation();
                 }))
                 .on_mouse_down(MouseButton::Left, cx.listener(Self::trash_menu_click))

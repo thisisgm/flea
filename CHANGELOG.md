@@ -8,6 +8,7 @@ are archived on [GitHub Releases](https://github.com/thisisgm/flea/releases).
 Highlights on `main` since `v0.4.3`; complete release notes and contributor credits are finalized
 when `0.4.4` is tagged.
 
+- Context and popup menus move selection and open submenus as the pointer crosses rows, regardless of Highlight on hover.
 - Both GUI and TUI follow Omarchy, custom `~/.config/flea/colors.toml`, KDE, GTK, and desktop portal appearance settings across Linux desktops (#557), with standalone GTK, locale, and icon fallbacks (#541).
 - Large-folder scanning, `statx`, and sorting run faster (#568), and completed listing arenas trim and shrink spans (#559).
 - Search cuts latency and memory with reused query workers (#597), columnar name prefiltering (#609), selective basename posting visits (#616), compacted 8-byte search rows (#627), and query-edit or folder-listing candidate reuse (#611, #612).

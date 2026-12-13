@@ -165,13 +165,27 @@ impl Menu {
     }
 
     // The card's rows keep their places, so the cursor under the operator does not move.
-    pub fn replace_leaves(&mut self, action: &str, leaves: Option<Vec<Entry>>) {
-        let card = self.card.as_mut();
-        if let Some(entry) =
-            card.and_then(|card| card.entries.iter_mut().find(|e| e.action == action))
-        {
-            entry.submenu = leaves;
+    pub fn replace_leaves(
+        &mut self,
+        action: &str,
+        leaves: Option<Vec<Entry>>,
+        env: &Env,
+        window: &Window,
+    ) -> bool {
+        let Some((row, entry)) = self.card.as_mut().and_then(|card| {
+            card.entries
+                .iter_mut()
+                .enumerate()
+                .find(|(_, entry)| entry.action == action)
+        }) else {
+            return false;
+        };
+        if entry.submenu == leaves {
+            return false;
         }
+        entry.submenu = leaves;
+        self.refresh_open_leaves(row, env, window);
+        true
     }
 
     pub fn close(&mut self) -> Outcome {

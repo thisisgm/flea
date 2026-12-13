@@ -7,35 +7,61 @@ use gpui::Window;
 impl Menu {
     /// Follow live rows, keeping the last keyboard target over padding, disabled rows and ground.
     pub fn pointer_moved(&mut self, x: f32, y: f32, env: &Env, window: &Window) -> Outcome {
-        let Some((in_flyout, card)) = self.card_under(x, y) else {
+        let (in_flyout, card) = match (&mut self.flyout, &mut self.card) {
+            (Some(flyout), main) if flyout.card.contains(x, y) => {
+                if let Some(main) = main {
+                    main.pointer_row = None;
+                }
+                (true, Some(&mut flyout.card))
+            }
+            (flyout, main) => {
+                if let Some(flyout) = flyout {
+                    flyout.card.pointer_row = None;
+                }
+                (false, main.as_mut())
+            }
+        };
+        let Some(card) = card else {
+            return Outcome::Nothing;
+        };
+        if !in_flyout && !card.contains(x, y) {
+            card.pointer_row = None;
             if self.flyout.as_ref().is_some_and(|flyout| flyout.preview) {
                 self.retire_flyout();
                 return Outcome::Redraw;
             }
             return Outcome::Nothing;
-        };
-        let Some(row) = card.row_at(x, y) else {
+        }
+        let row = card.row_at(x, y);
+        if card.pointer_row == row {
+            return Outcome::Nothing;
+        }
+        card.pointer_row = row;
+        let Some(row) = row else {
             return Outcome::Nothing;
         };
-        let moved = card.cursor != Some(row);
-        card.cursor = Some(row);
+        let moved = card.cursor.replace(row) != Some(row);
         if in_flyout {
             if let Some(flyout) = &mut self.flyout {
+                let entered = flyout.preview;
                 flyout.preview = false;
+                if entered || moved {
+                    return Outcome::Redraw;
+                }
+            }
+            return Outcome::Nothing;
+        }
+        if let Some(flyout) = self.flyout.as_mut().filter(|f| f.parent == Some(row)) {
+            if !flyout.preview {
+                flyout.preview = true;
+                flyout.card.cursor = None;
+                return Outcome::Redraw;
             }
             return if moved {
                 Outcome::Redraw
             } else {
                 Outcome::Nothing
             };
-        }
-        if let Some(flyout) = self.flyout.as_mut().filter(|f| f.parent == Some(row)) {
-            if flyout.preview {
-                return Outcome::Nothing;
-            }
-            flyout.preview = true;
-            flyout.card.cursor = None;
-            return Outcome::Redraw;
         }
         let retired = self.flyout.is_some();
         self.retire_flyout();
