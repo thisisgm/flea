@@ -5,12 +5,11 @@ mod tests;
 
 use super::{shape, CodeView, Prepared};
 use crate::row::unit_cells;
-use source::{copy_row, walk_units, Position, Runs};
+use source::{walk_units, Position, Runs, Skip, WindowText, CLUSTER_BYTES};
 use std::{ops::ControlFlow, ops::Range, rc::Rc};
 use unicode_segmentation::UnicodeSegmentation;
 
 const CHECKPOINT_ROWS: usize = 32;
-const MIN_ROW_BYTES: usize = 64;
 
 #[derive(Clone, Copy, PartialEq)]
 pub(super) struct Layout {
@@ -91,21 +90,38 @@ impl Prepared {
         rows.start >= self.row_offset && rows.end <= self.row_offset + self.rows.len()
     }
 
-    pub(super) fn row_byte_offset(&self, row: usize) -> usize {
-        self.plain.as_ref().map_or(self.byte_offset, |window| {
-            window.row_starts[row] - self.rows[row].start
-        })
+    pub(super) fn source_offset(&self, byte: usize) -> usize {
+        let omitted = self.plain.as_ref().map_or(0, |window| {
+            let next = window.gaps.partition_point(|&(at, _)| at <= byte);
+            next.checked_sub(1).map_or(0, |i| window.gaps[i].1)
+        });
+        self.byte_offset + byte + omitted
+    }
+
+    pub(super) fn source_end(&self, kept: &Range<usize>) -> usize {
+        if kept.is_empty() {
+            self.source_offset(kept.start)
+        } else {
+            self.source_offset(kept.end - 1) + 1
+        }
     }
 }
 
 pub(super) struct PlainWindow {
     index: Rc<WrapIndex>,
-    // A clipped row leaves a gap in the expanded source, so each stored row has its own origin.
-    row_starts: Vec<usize>,
+    // Each gap maps a retained byte boundary to the cumulative omitted source bytes.
+    gaps: Vec<(usize, usize)>,
+}
+
+#[derive(Clone, Copy)]
+struct Checkpoint {
+    at: Position,
+    next_skip: usize,
 }
 
 struct WrapIndex {
-    checkpoints: Vec<Position>,
+    checkpoints: Vec<Checkpoint>,
+    skips: Vec<Skip>,
     total_rows: usize,
 }
 
@@ -113,15 +129,44 @@ impl WrapIndex {
     fn new(runs: &Runs, cells: usize) -> Self {
         let mut index = Self {
             checkpoints: Vec::new(),
+            skips: Vec::new(),
             total_rows: 0,
         };
-        walk_rows(runs, cells, Position::default(), |row| {
-            if index.total_rows.is_multiple_of(CHECKPOINT_ROWS) {
-                index.checkpoints.push(row.start);
+        walk_rows(
+            runs,
+            cells,
+            Position::default(),
+            &[],
+            |span, width| {
+                if span.end.offset - span.start.offset > CLUSTER_BYTES {
+                    index.skips.push(Skip {
+                        span: span.clone(),
+                        width,
+                    });
+                }
+            },
+            |row| {
+                if index.total_rows.is_multiple_of(CHECKPOINT_ROWS) {
+                    index.checkpoints.push(Checkpoint {
+                        at: row.start,
+                        next_skip: 0,
+                    });
+                }
+                index.total_rows += 1;
+                ControlFlow::Continue(())
+            },
+        );
+        let mut next_skip = 0;
+        for checkpoint in &mut index.checkpoints {
+            while index
+                .skips
+                .get(next_skip)
+                .is_some_and(|skip| skip.span.start.offset < checkpoint.at.offset)
+            {
+                next_skip += 1;
             }
-            index.total_rows += 1;
-            ControlFlow::Continue(())
-        });
+            checkpoint.next_skip = next_skip;
+        }
         index
     }
 
@@ -132,51 +177,68 @@ impl WrapIndex {
         start: usize,
         capacity: usize,
     ) -> Prepared {
-        let capacity = capacity.max(1);
+        let checkpoint = self.checkpoints.get(start / CHECKPOINT_ROWS);
         let mut spans = Vec::new();
-        if let Some(&at) = self.checkpoints.get(start / CHECKPOINT_ROWS) {
-            let mut skip = start % CHECKPOINT_ROWS;
-            walk_rows(runs, cells, at, |row| {
-                if skip > 0 {
-                    skip -= 1;
-                } else {
-                    spans.push(row);
-                    if spans.len() == capacity {
-                        return ControlFlow::Break(());
+        let mut skips = &self.skips[checkpoint.map_or(0, |checkpoint| checkpoint.next_skip)..];
+        if let Some(checkpoint) = checkpoint {
+            let capacity = capacity.max(1);
+            let mut skip_rows = start % CHECKPOINT_ROWS;
+            walk_rows(
+                runs,
+                cells,
+                checkpoint.at,
+                skips,
+                |_, _| {},
+                |row| {
+                    if skip_rows > 0 {
+                        skip_rows -= 1;
+                    } else {
+                        spans.push(row);
+                        if spans.len() == capacity {
+                            return ControlFlow::Break(());
+                        }
                     }
-                }
-                ControlFlow::Continue(())
-            });
+                    ControlFlow::Continue(())
+                },
+            );
         }
-        // Allow a normal overwide grapheme even in a one-cell row, with a finite budget for combining marks.
-        let row_bytes = cells.saturating_add(1).saturating_mul(4).max(MIN_ROW_BYTES);
-        let bytes = spans
+        let base = spans.first().map_or(0, |row| row.start.offset);
+        let end = spans.last().map_or(base, |row| row.end.offset);
+        while skips
+            .first()
+            .is_some_and(|skip| skip.span.start.offset < base)
+        {
+            skips = &skips[1..];
+        }
+        let omitted = skips
             .iter()
-            .map(|row| (row.end.offset - row.start.offset).min(row_bytes))
-            .sum();
-        let mut text = String::with_capacity(bytes);
-        let mut pieces = Vec::new();
-        let mut last_run = None;
-        let row_starts = spans.iter().map(|row| row.start.offset).collect::<Vec<_>>();
+            .take_while(|skip| skip.span.start.offset < end)
+            .map(Skip::omitted_at_least)
+            .sum::<usize>();
+        let mut stored = WindowText::new(end - base - omitted);
         let rows = spans
             .into_iter()
             .map(|row| {
-                let from = text.len();
-                copy_row(runs, row, row_bytes, &mut text, &mut pieces, &mut last_run);
-                from..text.len()
+                let count = skips
+                    .iter()
+                    .take_while(|skip| skip.span.start.offset < row.end.offset)
+                    .count();
+                let stored_row = stored.copy_row(runs, row, &skips[..count]);
+                skips = &skips[count..];
+                stored_row
             })
             .collect::<Vec<_>>();
         Prepared {
             row_offset: start,
             total_rows: self.total_rows,
-            byte_offset: row_starts.first().copied().unwrap_or_default(),
+            byte_offset: base,
             cut: start + rows.len() < self.total_rows,
             rows,
-            text,
-            pieces,
+            text: stored.text,
+            pieces: stored.pieces,
             plain: Some(PlainWindow {
                 index: Rc::clone(self),
-                row_starts,
+                gaps: stored.gaps,
             }),
         }
     }
@@ -186,6 +248,8 @@ fn walk_rows(
     runs: &Runs,
     cells: usize,
     at: Position,
+    skips: &[Skip],
+    mut observe: impl FnMut(&Range<Position>, usize),
     mut visit: impl FnMut(Range<Position>) -> ControlFlow<()>,
 ) {
     let (mut row_start, mut used, mut space) = (at, 0, None);
@@ -194,7 +258,8 @@ fn walk_rows(
         row_start = end;
         result
     };
-    let end = walk_units(runs, at, |unit, width, is_space| {
+    let end = walk_units(runs, at, skips, |unit, width, is_space| {
+        observe(&unit, width);
         if used + width > cells {
             if is_space {
                 used = 0;

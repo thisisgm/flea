@@ -322,7 +322,6 @@ pub fn shape_row(
     number: usize,
     continuation: bool,
 ) -> Shaped {
-    let byte_offset = prepared.row_byte_offset(row);
     let mut range = prepared.rows[row].clone();
     if continuation {
         let text = &prepared.text[range.clone()];
@@ -352,7 +351,7 @@ pub fn shape_row(
             );
             let width = run.line().width;
             pieces.push(Piece {
-                start: byte_offset + from,
+                start: prepared.source_offset(from),
                 len: to - from,
                 ink: *ink,
                 x,
@@ -365,7 +364,7 @@ pub fn shape_row(
         let run = glyphs(window, "\u{2026}", &shaping.font, shaping.body);
         let ink = pieces.last().map_or(0, |piece| piece.ink);
         pieces.push(Piece {
-            start: byte_offset + range.end,
+            start: prepared.source_end(&range),
             len: 0,
             ink,
             x,
@@ -376,7 +375,7 @@ pub fn shape_row(
         .then(|| glyphs(window, &number.to_string(), &shaping.font, shaping.caption));
     if pieces.is_empty() {
         pieces.push(Piece {
-            start: byte_offset + range.start,
+            start: prepared.source_offset(range.start),
             len: 0,
             ink: 0,
             x,

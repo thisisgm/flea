@@ -1,3 +1,5 @@
+mod columns;
+
 use super::*;
 use gpui::px;
 

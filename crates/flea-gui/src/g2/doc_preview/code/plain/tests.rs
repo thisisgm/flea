@@ -92,9 +92,64 @@ fn columns_window_clips_an_oversized_grapheme_at_a_utf8_boundary() {
     let line = prepare_window(&runs, 1, 0, 2);
     assert!(source::take_bytes() < 3 * tail_at);
     assert_eq!(line.total_rows, 3);
-    assert!(line.text.len() < 2 * MIN_ROW_BYTES);
-    let end = cluster.floor_char_boundary(MIN_ROW_BYTES);
+    assert!(line.text.len() < 2 * CLUSTER_BYTES);
+    let end = cluster.floor_char_boundary(CLUSTER_BYTES);
     assert_eq!(&line.text[line.rows[0].clone()], &cluster[..end]);
     assert_eq!(&line.text[line.rows[1].clone()], "b");
-    assert_eq!(line.row_byte_offset(1) + line.rows[1].start, tail_at);
+    assert_eq!(line.source_offset(line.rows[1].start), tail_at);
+}
+
+#[test]
+fn columns_seek_skips_an_indexed_mebibyte_grapheme_in_both_directions() {
+    const CELLS: usize = 64;
+    const CAPACITY: usize = 8;
+    let cluster = format!("a{}", "\u{301}".repeat(499_999));
+    let tail_at = cluster.len();
+    let runs = [(0, format!("{cluster}{}", "x".repeat(4096)))];
+    let index = Rc::new(WrapIndex::new(&runs, CELLS));
+    assert_eq!(index.total_rows, 65);
+    assert_eq!(index.skips.len(), 1);
+    source::take_bytes();
+
+    for start in [8, 16, 8, 16, 8] {
+        let line = index.window(&runs, CELLS, start, CAPACITY);
+        assert_eq!(line.text, "x".repeat(CELLS * CAPACITY));
+        assert_eq!(line.byte_offset, tail_at + start * CELLS - 1);
+        assert_eq!(line.rows.len(), CAPACITY);
+    }
+    let scanned = source::take_bytes();
+    assert!(
+        scanned <= 16_384,
+        "{scanned} bytes scanned across five windows"
+    );
+
+    let line = index.window(&runs, CELLS, CHECKPOINT_ROWS, CAPACITY);
+    assert_eq!(line.byte_offset, tail_at + CHECKPOINT_ROWS * CELLS - 1);
+    assert_eq!(line.text, "x".repeat(CELLS * CAPACITY));
+    assert!(source::take_bytes() <= 2048);
+}
+
+#[test]
+fn columns_clip_across_runs_without_losing_tab_positions() {
+    let marks = "\u{301}".repeat(2_000);
+    let tail = "\u{200d}\u{1f525}";
+    let runs = [
+        (0, "ab\t".into()),
+        (0, "\u{2764}".into()),
+        (1, marks.clone()),
+        (2, String::new()),
+        (1, tail.into()),
+        (1, "\tz".into()),
+    ];
+    let index = Rc::new(WrapIndex::new(&runs, 32));
+    assert_eq!(index.skips.len(), 1);
+    let skip = &index.skips[0];
+    assert_eq!(skip.span.start.offset, 8);
+    assert_eq!(skip.span.end.offset, 8 + 3 + marks.len() + tail.len());
+    assert_eq!(index.total_rows, 1);
+    let line = index.window(&runs, 32, 0, 1);
+    let prefix = format!("ab      \u{2764}{}", &marks[..60]);
+    let expected_pad = 8 - (2_003 % 8);
+    assert_eq!(line.text, format!("{prefix}{}z", " ".repeat(expected_pad)));
+    assert_eq!(line.source_offset(prefix.len()), skip.span.end.offset);
 }
