@@ -520,6 +520,11 @@
   "document.archive_unpacked": "Mfinyazo wa %1 umefunguliwa",
   "document.archive_unreadable": "Jalada hili halikuweza kusomwa.",
   "document.binary_frame": "faili ya binary",
+  "document.csv_preview_limit": "Onyesho la awali la CSV linazidi kikomo cha %1 MiB.",
+  "document.csv_copy_changed": "Faili kwenye diski imebadilika. Hakuna kilichonakiliwa.",
+  "document.csv_copy_limit": "Safu mlalo zinazopatikana pekee ndizo zilizonakiliwa. Kikomo cha kunakili yote: %1 MiB.",
+  "document.pdf_copy_bytes_limit": "Sehemu iliyochaguliwa ya PDF inazidi kikomo cha kunakili cha %1 MiB.",
+  "document.pdf_copy_pages_limit": "Sehemu iliyochaguliwa ya PDF inazidi kikomo cha kunakili cha kurasa %1.",
   "document.csv_rows": {
     "one": "Safu %1",
     "other": "Safu %1"

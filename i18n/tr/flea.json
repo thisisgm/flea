@@ -520,6 +520,11 @@
   "document.archive_unpacked": "Açılmış boyut %1",
   "document.archive_unreadable": "Bu arşiv okunamadı.",
   "document.binary_frame": "ikili dosya",
+  "document.csv_preview_limit": "CSV önizlemesi %1 MiB sınırını aşıyor.",
+  "document.csv_copy_changed": "Diskteki dosya de\u011fi\u015fti. Kopyalama yap\u0131lmad\u0131.",
+  "document.csv_copy_limit": "Yalnızca mevcut satırlar kopyalandı. Tam kopyalama sınırı: %1 MiB.",
+  "document.pdf_copy_bytes_limit": "PDF seçimi, %1 MiB kopyalama sınırını aşıyor.",
+  "document.pdf_copy_pages_limit": "PDF seçimi, %1 sayfalık kopyalama sınırını aşıyor.",
   "document.csv_rows": {
     "one": "%1 satır",
     "other": "%1 satır"

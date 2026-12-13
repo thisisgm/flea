@@ -1,6 +1,7 @@
 //! Lays out and paints cached glyph runs or draws the kind mark and caption for a refused preview.
 use super::shape::{self, Shaped, Shaping};
 use super::CodeView;
+use crate::g2::doc_preview::selection::{input::selected_ink, paint};
 use gpui::{
     canvas, div, point, prelude::*, px, size, Bounds, ContentMask, Context, GlyphRun, Hsla, Pixels,
     Render, TransformationMatrix, Window,
@@ -191,6 +192,10 @@ impl CodeView {
             return;
         }
         let row = px(self.metrics.row);
+        let theme = cx
+            .try_global::<crate::palette::Theme>()
+            .copied()
+            .unwrap_or_default();
         let (gutter, text_left) = (px(self.gutter_right(advance)), px(self.text_left(advance)));
         let clip = Bounds::new(origin, size(bounds.size.width, px(self.frame.1)));
         window.with_content_mask(Some(ContentMask { bounds: clip }), |window| {
@@ -228,18 +233,13 @@ impl CodeView {
                         }
                     }
                     if let Some(part) = self.selection.part(shaped.line, piece.start, piece.len) {
-                        let accent = cx
-                            .try_global::<crate::palette::Theme>()
-                            .copied()
-                            .unwrap_or_default()
-                            .accent;
-                        crate::g2::doc_preview::selection::paint(
+                        paint(
                             &piece.run,
                             point(origin.x + text_left + piece.x, y),
                             Bounds::new(point(origin.x, top), size(bounds.size.width, row)),
                             part,
                             None,
-                            (accent, self.palette.foreground),
+                            (theme.accent, selected_ink(ink, &theme)),
                             window,
                         );
                     }
@@ -315,6 +315,7 @@ fn baseline(run: &GlyphRun, top: Pixels, row: Pixels, window: &Window) -> Pixels
 
 impl Render for CodeView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.selection_source.footer.mount(window, cx);
         let (laid, painted) = (cx.entity(), cx.entity());
         let theme = cx
             .try_global::<crate::palette::Theme>()
@@ -335,9 +336,11 @@ impl Render for CodeView {
             .on_mouse_move(
                 cx.listener(|view, event, window, cx| view.text_motion(event, window, cx)),
             )
-            .on_mouse_down_out(cx.listener(|view, _: &gpui::MouseDownEvent, _, cx| {
-                view.selection.clear();
-                cx.notify();
+            .cursor(gpui::CursorStyle::IBeam)
+            .on_mouse_down_out(cx.listener(|view, event: &gpui::MouseDownEvent, _, cx| {
+                if event.button == gpui::MouseButton::Left && view.selection.engaged() {
+                    view.clear_selection(cx);
+                }
             }))
             .on_hover(cx.listener(|view, hovered: &bool, _, cx| {
                 if !hovered && view.scroll.lane.take().is_some() {
@@ -353,7 +356,7 @@ impl Render for CodeView {
             .on_mouse_up(
                 gpui::MouseButton::Left,
                 cx.listener(|view, _, _, cx| {
-                    view.selection.release(cx);
+                    view.text_release(cx);
                     if view.scroll.release() {
                         cx.notify();
                     }
@@ -362,7 +365,7 @@ impl Render for CodeView {
             .on_mouse_up_out(
                 gpui::MouseButton::Left,
                 cx.listener(|view, _, _, cx| {
-                    view.selection.release(cx);
+                    view.text_release(cx);
                     if view.scroll.release() {
                         cx.notify();
                     }

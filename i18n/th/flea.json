@@ -498,6 +498,11 @@
   "document.archive_unpacked": "คลายแล้ว %1",
   "document.archive_unreadable": "อ่านไฟล์บีบอัดนี้ไม่ได้",
   "document.binary_frame": "ไฟล์ไบนารี",
+  "document.csv_preview_limit": "ตัวอย่าง CSV เกินขีดจำกัด %1 MiB",
+  "document.csv_copy_changed": "\u0e44\u0e1f\u0e25\u0e4c\u0e1a\u0e19\u0e14\u0e34\u0e2a\u0e01\u0e4c\u0e21\u0e35\u0e01\u0e32\u0e23\u0e40\u0e1b\u0e25\u0e35\u0e48\u0e22\u0e19\u0e41\u0e1b\u0e25\u0e07 \u0e08\u0e36\u0e07\u0e44\u0e21\u0e48\u0e44\u0e14\u0e49\u0e04\u0e31\u0e14\u0e25\u0e2d\u0e01",
+  "document.csv_copy_limit": "คัดลอกเฉพาะแถวที่มีอยู่ ขีดจำกัดการคัดลอกทั้งหมด: %1 MiB",
+  "document.pdf_copy_bytes_limit": "ส่วนที่เลือกใน PDF เกินขีดจำกัดการคัดลอก %1 MiB",
+  "document.pdf_copy_pages_limit": "ส่วนที่เลือกใน PDF เกินขีดจำกัดการคัดลอก %1 หน้า",
   "document.csv_rows": {
     "other": "%1 แถว"
   },

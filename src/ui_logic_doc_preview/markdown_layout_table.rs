@@ -49,7 +49,7 @@ pub fn natural_width(markup: &str, ctx: &mut Ctx) -> f32 {
     laid.items
         .iter()
         .map(|item| match item {
-            Item::Text { x, laid, .. } => x + laid.width,
+            Item::Text { x, laid, .. } | Item::Marker { x, laid, .. } => x + laid.width,
             _ => 0.0,
         })
         .fold(0.0, f32::max)

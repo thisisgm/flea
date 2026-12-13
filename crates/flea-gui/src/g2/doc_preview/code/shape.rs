@@ -198,7 +198,7 @@ pub fn elided(
     size: Pixels,
     width: Pixels,
     elide: Elide,
-) -> (String, GlyphRun) {
+) -> (String, GlyphRun, Option<(usize, usize)>) {
     // A first guess at the characters that fit, from an advance of a quarter of the size; it doubles until it is wrong.
     let guess = (f32::from(width) / (f32::from(size) * 0.25).max(1.)).ceil() as usize + 1;
     let (end, head) = grown(guess, |chars| {
@@ -211,15 +211,14 @@ pub fn elided(
         (end, run, done)
     });
     if end == text.len() && head.line().width <= width {
-        return (text.to_owned(), head);
+        return (text.to_owned(), head, None);
     }
     let ellipsis = glyphs(window, "\u{2026}", font, size).line().width;
-    let next = |at: usize| at + text[at..].chars().next().map_or(0, char::len_utf8);
-    let kept = match elide {
+    let (kept, middle) = match elide {
         Elide::End => {
             let room = (width - ellipsis).max(Pixels::ZERO);
             let cut = head.line().index_for_x(room).unwrap_or(end);
-            format!("{}\u{2026}", &text[..cut])
+            (format!("{}\u{2026}", &text[..cut]), None)
         }
         Elide::Middle => {
             let room = ((width - ellipsis) / 2.).max(Pixels::ZERO);
@@ -233,13 +232,14 @@ pub fn elided(
             let line = tail.line();
             let from = line
                 .index_for_x(line.width - room)
-                .map_or(text.len(), |at| next(start + at))
+                .map_or(text.len(), |at| text.ceil_char_boundary(start + at + 1))
                 .max(cut);
-            format!("{}\u{2026}{}", &text[..cut], &text[from..])
+            let shown = format!("{}\u{2026}{}", &text[..cut], &text[from..]);
+            (shown, Some((cut, from)))
         }
     };
     let run = glyphs(window, &kept, font, size);
-    (kept, run)
+    (kept, run, middle)
 }
 
 // Shapes a growing piece of a text, doubling its characters until `shape` says it is done.

@@ -514,6 +514,11 @@
   "document.archive_unpacked": "%1 purettuna",
   "document.archive_unreadable": "Arkistoa ei voitu lukea.",
   "document.binary_frame": "binääritiedosto",
+  "document.csv_preview_limit": "CSV-esikatselu ylittää %1 MiB:n rajan.",
+  "document.csv_copy_changed": "Levyll\u00e4 oleva tiedosto muuttui. Kopiointia ei tehty.",
+  "document.csv_copy_limit": "Vain käytettävissä olevat rivit kopioitiin. Koko sisällön kopiointiraja: %1 MiB.",
+  "document.pdf_copy_bytes_limit": "PDF-valinta ylittää kopiointirajan (%1 MiB).",
+  "document.pdf_copy_pages_limit": "PDF-valinta ylittää kopiointirajan (%1 sivua).",
   "document.csv_rows": {
     "one": "%1 rivi",
     "other": "%1 riviä"

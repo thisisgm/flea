@@ -980,6 +980,11 @@
   "document.pdf_zoom_in": "Ampliar",
   "document.pdf_expand": "Expandir",
   "document.pdf_close": "Fechar",
+  "document.csv_preview_limit": "A pré-visualização do CSV excede o limite de %1 MiB.",
+  "document.csv_copy_changed": "O ficheiro foi alterado no disco. A c\u00f3pia n\u00e3o foi efetuada.",
+  "document.csv_copy_limit": "Só foram copiadas as linhas disponíveis. Limite de cópia integral: %1 MiB.",
+  "document.pdf_copy_bytes_limit": "A seleção do PDF excede o limite de cópia de %1 MiB.",
+  "document.pdf_copy_pages_limit": "A seleção do PDF excede o limite de cópia de %1 páginas.",
   "document.csv_rows": {
     "one": "%1 linha",
     "other": "%1 linhas",

@@ -389,3 +389,6 @@ impl Doc {
         }
     }
 }
+
+#[path = "doc_selection.rs"]
+mod selection;

@@ -536,6 +536,11 @@
   "document.archive_unpacked": "⁨%1⁩ לאחר פריסה",
   "document.archive_unreadable": "לא ניתן היה לקרוא את הארכיון.",
   "document.binary_frame": "קובץ בינארי",
+  "document.csv_preview_limit": "תצוגת CSV חורגת מהמגבלה של ⁦%1 MiB⁩.",
+  "document.csv_copy_changed": "\u05d4\u05e7\u05d5\u05d1\u05e5 \u05d4\u05e9\u05ea\u05e0\u05d4 \u05d1\u05d3\u05d9\u05e1\u05e7. \u05d4\u05d4\u05e2\u05ea\u05e7\u05d4 \u05dc\u05d0 \u05d1\u05d5\u05e6\u05e2\u05d4.",
+  "document.csv_copy_limit": "רק השורות הזמינות הועתקו. מגבלת העתקה מלאה: ⁦%1 MiB⁩.",
+  "document.pdf_copy_bytes_limit": "הבחירה ב־PDF חורגת ממגבלת ההעתקה של ⁦%1 MiB⁩.",
+  "document.pdf_copy_pages_limit": "הבחירה ב־PDF חורגת ממגבלת ההעתקה של ⁨%1⁩ עמודים.",
   "document.csv_rows": {
     "one": "⁨%1⁩ שורה",
     "other": "⁨%1⁩ שורות",

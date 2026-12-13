@@ -40,7 +40,13 @@ type Scale = unsafe extern "C" fn(*mut c_void, c_double, c_double);
 type Data = unsafe extern "C" fn(*mut c_void) -> *mut u8;
 type Stride = unsafe extern "C" fn(*mut c_void) -> c_int;
 
+mod text;
+#[cfg(test)]
+pub(super) use text::PageText;
+pub(super) use text::{ExtractedText, Rectangle};
+
 struct Api {
+    text: Option<text::Api>,
     new_from_fd: NewFromFd,
     pages: Pages,
     get_page: GetPage,
@@ -91,6 +97,7 @@ unsafe fn load() -> Result<Api, String> {
     let glib = library(c"libglib-2.0.so.0")?;
     let cairo = library(c"libcairo.so.2")?;
     Ok(Api {
+        text: text::Api::load(poppler, glib),
         new_from_fd: symbol(poppler, c"poppler_document_new_from_fd")?,
         pages: symbol(poppler, c"poppler_document_get_n_pages")?,
         get_page: symbol(poppler, c"poppler_document_get_page")?,
@@ -183,16 +190,29 @@ impl Document {
         Ok(Document { raw, api })
     }
 
+    pub(super) fn page_text(&self, index: usize) -> ExtractedText {
+        match (self.page(index), self.api.text.as_ref()) {
+            (Some(page), Some(text)) => text.extract(&page),
+            _ => ExtractedText::Failed,
+        }
+    }
+
     pub fn page_count(&self) -> usize {
         // SAFETY: raw is a live document.
         usize::try_from(unsafe { (self.api.pages)(self.raw) }).unwrap_or(0)
     }
 
     fn page(&self, index: usize) -> Option<Page<'_>> {
+        if index >= self.page_count() {
+            return None;
+        }
         let index = c_int::try_from(index).ok()?;
-        // SAFETY: raw is a live document and Poppler answers null for an index outside it.
+        // SAFETY: raw is a live document and the index is within its page count.
         let raw = unsafe { (self.api.get_page)(self.raw, index) };
-        (!raw.is_null()).then_some(Page {
+        if raw.is_null() {
+            return None;
+        }
+        Some(Page {
             raw,
             api: self.api,
             _document: std::marker::PhantomData,

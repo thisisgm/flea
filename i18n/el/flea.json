@@ -514,6 +514,11 @@
   "document.archive_unpacked": "%1 μετά την αποσυμπίεση",
   "document.archive_unreadable": "Δεν ήταν δυνατή η ανάγνωση αυτού του συμπιεσμένου αρχείου.",
   "document.binary_frame": "δυαδικό αρχείο",
+  "document.csv_preview_limit": "Η προεπισκόπηση CSV υπερβαίνει το όριο των %1 MiB.",
+  "document.csv_copy_changed": "\u03a4\u03bf \u03b1\u03c1\u03c7\u03b5\u03af\u03bf \u03c3\u03c4\u03bf\u03bd \u03b4\u03af\u03c3\u03ba\u03bf \u03ac\u03bb\u03bb\u03b1\u03be\u03b5. \u0394\u03b5\u03bd \u03ad\u03b3\u03b9\u03bd\u03b5 \u03b1\u03bd\u03c4\u03b9\u03b3\u03c1\u03b1\u03c6\u03ae.",
+  "document.csv_copy_limit": "Αντιγράφηκαν μόνο οι διαθέσιμες γραμμές. Όριο πλήρους αντιγραφής: %1 MiB.",
+  "document.pdf_copy_bytes_limit": "Η επιλογή PDF υπερβαίνει το όριο αντιγραφής των %1 MiB.",
+  "document.pdf_copy_pages_limit": "Η επιλογή PDF υπερβαίνει το όριο αντιγραφής των %1 σελίδων.",
   "document.csv_rows": {
     "one": "%1 γραμμή",
     "other": "%1 γραμμές"

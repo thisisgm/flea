@@ -1,7 +1,7 @@
 use super::{sandbox, Source};
 use flea::bytename::ExactText as _;
 
-const BAT_FLAGS: [&str; 7] = [
+const BAT_FLAGS: [&str; 8] = [
     "--no-config",
     "--no-custom-assets",
     "--theme=ansi",
@@ -9,6 +9,7 @@ const BAT_FLAGS: [&str; 7] = [
     "--style=plain",
     "--paging=never",
     "--wrap=never",
+    "--tabs=0",
 ];
 
 pub(super) fn jail_argv(inner: &[String]) -> Vec<String> {

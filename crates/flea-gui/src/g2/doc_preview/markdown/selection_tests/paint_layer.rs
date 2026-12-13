@@ -116,3 +116,42 @@ fn markdown_paint_layer_keeps_nested_masks_and_selection_order() {
     })
     .unwrap();
 }
+
+#[test]
+fn selected_markdown_paints_the_run_ink() {
+    use crate::g2::doc_preview::selection::{ink_tests::painted_inks, input::selected_ink};
+
+    let theme = crate::palette::Theme::default();
+    let hex = super::super::super::style::hex(theme.accent);
+    let markup = format!("<font color=\"{hex}\">Selected</font>");
+    let (mut cx, handle, view) = mount(false, false, &markup, vec![Block::run(&markup)]);
+    let (at, ink) = view.read_with(&cx, |view, _| {
+        let [span] = view.selection.spans.as_slice() else {
+            panic!("expected one colored span");
+        };
+        let ink = view
+            .ops
+            .iter()
+            .find_map(|op| match op {
+                Op::Text { color, .. } => Some(*color),
+                _ => None,
+            })
+            .expect("colored glyph run");
+        (span.bounds.center(), ink)
+    });
+    let selected = selected_ink(ink, &theme);
+    assert_ne!(selected, palette().foreground);
+    assert_ne!(selected, ink);
+
+    let mut visual = VisualTestContext::from_window(handle.into(), &cx);
+    visual.simulate_mouse_down(at, MouseButton::Left, Modifiers::none());
+    visual.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
+    visual.simulate_keystrokes("ctrl-a");
+    let painted = cx
+        .update_window(handle.into(), |_, window, cx| {
+            window.refresh();
+            painted_inks(|| window.draw(cx).clear(cx))
+        })
+        .unwrap();
+    assert_eq!(painted, [selected]);
+}

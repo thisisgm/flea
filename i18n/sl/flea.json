@@ -564,6 +564,11 @@
   "document.archive_unpacked": "%1 razpakirano",
   "document.archive_unreadable": "Tega arhiva ni bilo mogoče prebrati.",
   "document.binary_frame": "binarna datoteka",
+  "document.csv_preview_limit": "Predogled CSV presega omejitev %1 MiB.",
+  "document.csv_copy_changed": "Datoteka na disku je bila spremenjena. Kopiranje ni bilo izvedeno.",
+  "document.csv_copy_limit": "Kopirane so bile samo razpoložljive vrstice. Omejitev celotnega kopiranja: %1 MiB.",
+  "document.pdf_copy_bytes_limit": "Izbor v PDF presega omejitev kopiranja (%1 MiB).",
+  "document.pdf_copy_pages_limit": "Izbor v PDF presega omejitev kopiranja (%1 strani).",
   "document.csv_rows": {
     "few": "%1 vrstice",
     "one": "%1 vrstica",

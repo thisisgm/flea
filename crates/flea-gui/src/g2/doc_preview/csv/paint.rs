@@ -2,7 +2,7 @@
 use super::cells::{HEADER, NUMBER};
 use super::*;
 use flea::ui_logic_doc_preview::csv_feed::{body_face, elide, RULE_OPACITY};
-use gpui::{canvas, div, fill, point, prelude::*, px, size, ContentMask, Render, TextRun};
+use gpui::{canvas, fill, point, prelude::*, px, size, ContentMask, Render, TextRun};
 use std::fmt::Write as _;
 
 /// Float slack on a box's character cells: f32 glyph advances (7.2000003 for 7.2) leave a box sized to its widest cell a hair short of it.
@@ -77,6 +77,15 @@ impl CsvView {
                 }
             });
             DrawCell {
+                start: if windowed {
+                    value
+                        .char_indices()
+                        .nth(start)
+                        .map_or(value.len(), |(at, _)| at)
+                } else {
+                    0
+                },
+                end_byte: (cut && !windowed).then_some(value.len()),
                 x: (x + shift) as f32,
                 w: w as f32,
                 right,
@@ -88,10 +97,13 @@ impl CsvView {
             }
         };
         let header = feed.table.header.as_deref().unwrap_or_default();
-        for c in columns.clone() {
+        for (start, c) in cell_offsets(header, columns.clone()) {
             let (x, w) = feed.cell_box(&slots[c]);
             let value = header.get(c).map(String::as_str).unwrap_or("");
-            head.push(shape((HEADER, c), value, Face::Head, x, w, slots[c].right));
+            let mut cell = shape((HEADER, c), value, Face::Head, x, w, slots[c].right);
+            cell.start += start;
+            cell.end_byte = cell.end_byte.map(|end| end + start);
+            head.push(cell);
         }
         let mut n = 0;
         for index in first..last.max(first) {
@@ -118,12 +130,14 @@ impl CsvView {
             draw.record = record;
             draw.number = number;
             draw.cells.clear();
-            for c in columns.clone() {
+            for (start, c) in cell_offsets(&row.cells, columns.clone()) {
                 let (x, w) = feed.cell_box(&slots[c]);
                 let value = row.cells.get(c).map(String::as_str).unwrap_or("");
                 let right = slots[c].right;
-                draw.cells
-                    .push(shape((record, c), value, body_face(value), x, w, right));
+                let mut cell = shape((record, c), value, body_face(value), x, w, right);
+                cell.start += start;
+                cell.end_byte = cell.end_byte.map(|end| end + start);
+                draw.cells.push(cell);
             }
             n += 1;
         }
@@ -142,7 +156,7 @@ impl CsvView {
             .map(|c| &*c.text)
     }
 
-    fn paint(&self, bounds: Bounds<Pixels>, window: &mut Window) {
+    fn paint(&self, bounds: Bounds<Pixels>, window: &mut Window, cx: &App) {
         self.painted.set(self.painted.get() + 1);
         if self.head.is_empty() {
             return;
@@ -159,17 +173,30 @@ impl CsvView {
             for row in &self.rows {
                 let top = origin.y + px(row.top + g.body_pad_y as f32);
                 if let Some(number) = &row.number {
-                    cell(window, origin.x, top, number, palette.muted);
+                    let (at, band) = number.ink_at(origin.x, top);
+                    window.with_content_mask(Some(ContentMask { bounds: band }), |window| {
+                        let _ = window.paint_glyph_run(
+                            point(at.x, window.pixel_snap(at.y)),
+                            &number.run,
+                            palette.muted,
+                        );
+                    });
                 }
                 for c in &row.cells {
-                    cell(window, origin.x, top, c, palette.foreground);
+                    self.paint_cell(
+                        (row.record, origin.x, top),
+                        c,
+                        palette.foreground,
+                        window,
+                        cx,
+                    );
                 }
             }
         });
         window.with_content_mask(Some(ContentMask { bounds }), |window| {
             let top = origin.y + px(g.head_pad_y as f32);
             for c in &self.head {
-                cell(window, origin.x, top, c, palette.bright);
+                self.paint_cell((HEADER, origin.x, top), c, palette.bright, window, cx);
             }
             let hairline = px(self.face.hairline);
             let rule = Bounds::new(
@@ -192,27 +219,38 @@ pub(super) fn text_run(value: &str, font: Font) -> TextRun {
     }
 }
 
-// One cell inside its box, clipped to it, its baseline one ascent under the row's text top.
-fn cell(window: &mut Window, left: Pixels, top: Pixels, c: &DrawCell, color: Hsla) {
-    let line = c.run.line();
-    let x = left
-        + px(c.tx)
-        + if c.right && !c.windowed {
-            (px(c.w) - line.width).max(px(0.))
+impl DrawCell {
+    pub(super) fn ink_at(
+        &self,
+        left: Pixels,
+        top: Pixels,
+    ) -> (gpui::Point<Pixels>, Bounds<Pixels>) {
+        let line = self.run.line();
+        let shift = if self.right && !self.windowed {
+            (px(self.w) - line.width).max(px(0.))
         } else {
             px(0.)
         };
-    let clip = Bounds::new(
-        point(left + px(c.x), top),
-        size(px(c.w), line.ascent + line.descent),
-    );
-    window.with_content_mask(Some(ContentMask { bounds: clip }), |window| {
-        let _ = window.paint_glyph_run(
-            point(x, window.pixel_snap(top + line.ascent)),
-            &c.run,
-            color,
+        let origin = point(left + px(self.tx) + shift, top + line.ascent);
+        let clip = Bounds::new(
+            point(left + px(self.x), top),
+            size(px(self.w), line.ascent + line.descent),
         );
-    });
+        (origin, clip)
+    }
+}
+
+fn cell_offsets(
+    cells: &[String],
+    columns: Range<usize>,
+) -> impl Iterator<Item = (usize, usize)> + '_ {
+    (0..columns.end)
+        .scan(0, |start, i| {
+            let at = *start;
+            *start += cells.get(i).map_or(0, String::len) + 1;
+            Some((at, i))
+        })
+        .skip(columns.start)
 }
 
 /// Resolves the table's three faces and shapes a digit row in each, so a first table never waits on a font load.
@@ -234,14 +272,16 @@ pub fn warm_faces(face: &TableFace, window: &Window) -> usize {
 }
 
 impl Render for CsvView {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let (laid, painted) = (cx.entity(), cx.entity());
         let bars = crate::g2::quick_look_overlay::scroller::overlay::surface(
             cx.entity(),
             self.palette.foreground,
             crate::compositor::corner(cx),
         );
-        div()
+        self.selection_footer.mount(window, cx);
+        self.report_preview_limit(cx);
+        self.selectable(cx)
             .relative()
             .size_full()
             .on_scroll_wheel(cx.listener(|view, event, _, cx| view.wheel(event, cx)))
@@ -250,7 +290,7 @@ impl Render for CsvView {
                     move |bounds, window, cx: &mut App| {
                         laid.update(cx, |view, _| view.layout(bounds, window))
                     },
-                    move |bounds, _, window, cx| painted.read(cx).paint(bounds, window),
+                    move |bounds, _, window, cx| painted.read(cx).paint(bounds, window, cx),
                 )
                 .size_full(),
             )

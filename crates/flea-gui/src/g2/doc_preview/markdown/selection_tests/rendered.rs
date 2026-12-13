@@ -97,3 +97,92 @@ fn gm_prevsel_an_inline_code_wash_bridges_the_chip_padding() {
         );
     });
 }
+
+#[test]
+fn rendered_list_markers_have_no_selection_spans_or_clipboard_text() {
+    use flea::ui_logic_doc_preview::markdown::{self, Words};
+
+    for list in [
+        "- First item\n- Second item",
+        "1. First item\n2. Second item",
+    ] {
+        let raw = format!("# Heading\n\n{list}\n");
+        let blocks = markdown::blocks(
+            &raw,
+            &markdown::Ctx {
+                dir: "/md-lists",
+                chrome: "#181825",
+                ink: "#c0caf5",
+                words: &Words::english(),
+            },
+        );
+        let (cx, handle, view) = mount(false, false, &raw, blocks);
+        let at = view.read_with(&cx, |view, _| {
+            let markers = view
+                .doc
+                .laid
+                .iter()
+                .flatten()
+                .flat_map(|laid| &laid.geometry.items)
+                .filter(|item| matches!(item, layout::Item::Marker { .. }))
+                .count();
+            assert_eq!(markers, 2);
+            assert_eq!(view.selection.spans.len(), 3);
+            view.selection.spans[0].bounds.center()
+        });
+        let mut visual = VisualTestContext::from_window(handle.into(), &cx);
+        visual.simulate_mouse_down(at, MouseButton::Left, Modifiers::none());
+        visual.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
+        visual.simulate_keystrokes("ctrl-a ctrl-c");
+        let copied = visual.update(|_, cx| cx.read_from_clipboard().and_then(|c| c.text()));
+        assert_eq!(
+            copied.as_deref(),
+            Some("Heading\nFirst item\nSecond item\n")
+        );
+    }
+}
+
+#[test]
+fn html_prose_list_marker_stays_out_of_selection_and_copy() {
+    use flea::ui_logic_doc_preview::markdown::{self, Words};
+
+    let raw = "<ol><li>First item</li><li>Second item</li></ol>";
+    let blocks = markdown::blocks(
+        raw,
+        &markdown::Ctx {
+            dir: "/md-lists",
+            chrome: "",
+            ink: "",
+            words: &Words::english(),
+        },
+    );
+    assert!(matches!(blocks.as_slice(), [Block::Run { .. }]));
+    let (cx, handle, view) = mount(false, false, raw, blocks);
+    let at = view.read_with(&cx, |view, _| {
+        let geometry = &view.doc.laid[0]
+            .as_ref()
+            .expect("HTML list layout")
+            .geometry;
+        let [layout::Item::Marker {
+            laid: first_marker, ..
+        }, layout::Item::Text { laid: first, .. }, layout::Item::Marker {
+            laid: second_marker,
+            ..
+        }, layout::Item::Text { laid: second, .. }] = geometry.items.as_slice()
+        else {
+            panic!("expected a marker and body for each HTML list item");
+        };
+        assert_eq!(super::super::text(first_marker), "1.");
+        assert_eq!(super::super::text(second_marker), "2.");
+        assert_eq!(super::super::text(first), "First item");
+        assert_eq!(super::super::text(second), "Second item");
+        assert_eq!(view.selection.spans.len(), 2);
+        view.selection.spans[0].bounds.center()
+    });
+    let mut visual = VisualTestContext::from_window(handle.into(), &cx);
+    visual.simulate_mouse_down(at, MouseButton::Left, Modifiers::none());
+    visual.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
+    visual.simulate_keystrokes("ctrl-a ctrl-c");
+    let copied = visual.update(|_, cx| cx.read_from_clipboard().and_then(|c| c.text()));
+    assert_eq!(copied.as_deref(), Some("First item\nSecond item\n"));
+}

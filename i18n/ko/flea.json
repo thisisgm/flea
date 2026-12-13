@@ -1178,6 +1178,11 @@
   "network.close": "닫기",
   "document.markdown_close": "닫기",
   "preview.close": "닫기",
+  "document.csv_preview_limit": "CSV 미리 보기가 %1 MiB 제한을 초과합니다.",
+  "document.csv_copy_changed": "\ub514\uc2a4\ud06c\uc758 \ud30c\uc77c\uc774 \ubcc0\uacbd\ub418\uc5b4 \ubcf5\uc0ac\ud558\uc9c0 \uc54a\uc558\uc2b5\ub2c8\ub2e4.",
+  "document.csv_copy_limit": "사용 가능한 행만 복사했습니다. 전체 복사 제한: %1 MiB.",
+  "document.pdf_copy_bytes_limit": "PDF 선택 영역이 복사 제한(%1 MiB)을 초과합니다.",
+  "document.pdf_copy_pages_limit": "PDF 선택 영역이 복사 제한(%1페이지)을 초과합니다.",
   "document.csv_rows": {
     "other": "%1행"
   },

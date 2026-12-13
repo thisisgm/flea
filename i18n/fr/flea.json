@@ -536,6 +536,11 @@
   "document.archive_unpacked": "%1 décompressés",
   "document.archive_unreadable": "Impossible de lire cette archive.",
   "document.binary_frame": "fichier binaire",
+  "document.csv_preview_limit": "L’aperçu CSV dépasse la limite de %1 Mio.",
+  "document.csv_copy_changed": "Le fichier a chang\u00e9 sur le disque. La copie n\u2019a pas \u00e9t\u00e9 effectu\u00e9e.",
+  "document.csv_copy_limit": "Seules les lignes disponibles ont été copiées. Limite de la copie complète : %1 Mio.",
+  "document.pdf_copy_bytes_limit": "La sélection PDF dépasse la limite de copie de %1 Mio.",
+  "document.pdf_copy_pages_limit": "La sélection PDF dépasse la limite de copie de %1 pages.",
   "document.csv_rows": {
     "one": "%1 ligne",
     "many": "%1 lignes",

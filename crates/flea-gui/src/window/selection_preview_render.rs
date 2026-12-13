@@ -89,6 +89,13 @@ impl Render for SelectionPreview {
             .track_focus(&self.focus)
             // SelectionPreview.qml takes the keyboard from focusPreview alone; a click leaves the listing focused.
             .capture_any_mouse_down(|_, window, _| window.prevent_default())
+            .on_mouse_down(gpui::MouseButton::Left, |event, window, cx| {
+                crate::g2::doc_preview::selection::clear_window(window, cx);
+                // A promoted Columns row can receive its second click over the backdrop.
+                if event.click_count != 2 {
+                    cx.stop_propagation();
+                }
+            })
             .debug_selector(|| "column-preview".into())
             .child(outer);
         // A pending document lays out unseen at its frame's size, so the view sends the asks its first screen needs.
@@ -313,74 +320,15 @@ impl Render for SelectionPreview {
                     .child(record),
             );
         }
-        root = root.child(
-            div()
-                .debug_selector(|| "column-preview-name".into())
-                .text_color(self.name_ink(frame, &roles, window, cx))
-                .w_full()
-                .flex_none()
-                .overflow_hidden()
-                .whitespace_nowrap()
-                .text_ellipsis()
-                .h(px(name_row))
-                .text_size(self.face.body)
-                .line_height(px(name_row))
-                .child(if frame.kind == Kind::Multi {
-                    self.catalog
-                        .trn("preview.selected", frame.subject.selected_count as i64)
-                } else {
-                    flea::bytename::display(&frame.subject.row.name).into_owned()
-                }),
-        );
-        if full {
-            let (line, _, gap) = self.fact_grid(frame.kind);
-            let label_width = self.label_column(frame.kind, &facts, width, window);
-            let mut table = div()
-                .debug_selector(|| "column-preview-facts".into())
-                .flex()
-                .flex_col()
-                .flex_none()
-                .gap(px(gap));
-            for (index, (label, value)) in facts.into_iter().enumerate() {
-                table = table.child(
-                    div()
-                        .debug_selector(move || format!("column-preview-fact-{index}"))
-                        .flex()
-                        .w_full()
-                        .h(px(row))
-                        .pt(px(1.))
-                        .line_height(px(line))
-                        .child(
-                            div()
-                                .w(px(label_width))
-                                .flex_none()
-                                .overflow_hidden()
-                                .whitespace_nowrap()
-                                .text_ellipsis()
-                                .text_color(crate::window::preview_facts::label_ink(&roles))
-                                .child(label),
-                        )
-                        .child(
-                            div()
-                                .debug_selector(move || format!("column-preview-value-{index}"))
-                                .flex_1()
-                                .min_w_0()
-                                .overflow_hidden()
-                                .whitespace_nowrap()
-                                .text_ellipsis()
-                                .child(value),
-                        ),
-                );
-            }
-            root = root.child(table);
-        } else {
-            let (kind, tail) = self.compact(frame, cx);
-            let line = self.fact_grid(frame.kind).0;
-            root = root.child(super::super::preview_facts::compact_facts_line(
-                kind, tail, row, line, &roles,
-            ));
-        }
-        root
+        super::selectable::facts(
+            self,
+            frame,
+            root,
+            (row, name_row, width, &roles),
+            full.then_some(facts),
+            window,
+            cx,
+        )
     }
 }
 

@@ -514,6 +514,11 @@
   "document.archive_unpacked": "%1 pakket ut",
   "document.archive_unreadable": "Kunne ikke lese dette arkivet.",
   "document.binary_frame": "binærfil",
+  "document.csv_preview_limit": "CSV-forhåndsvisningen overskrider grensen på %1 MiB.",
+  "document.csv_copy_changed": "Filen p\u00e5 disken er endret. Ingenting ble kopiert.",
+  "document.csv_copy_limit": "Bare tilgjengelige rader ble kopiert. Grense for full kopiering: %1 MiB.",
+  "document.pdf_copy_bytes_limit": "PDF-utvalget overskrider kopieringsgrensen på %1 MiB.",
+  "document.pdf_copy_pages_limit": "PDF-utvalget overskrider kopieringsgrensen på %1 sider.",
   "document.csv_rows": {
     "one": "%1 rad",
     "other": "%1 rader"

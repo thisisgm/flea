@@ -520,6 +520,11 @@
   "document.archive_unpacked": "%1 след разопаковане",
   "document.archive_unreadable": "Този архив не може да бъде прочетен.",
   "document.binary_frame": "двоичен файл",
+  "document.csv_preview_limit": "Прегледът на CSV надвишава ограничението от %1 MiB.",
+  "document.csv_copy_changed": "\u0424\u0430\u0439\u043b\u044a\u0442 \u043d\u0430 \u0434\u0438\u0441\u043a\u0430 \u0435 \u043f\u0440\u043e\u043c\u0435\u043d\u0435\u043d. \u041a\u043e\u043f\u0438\u0440\u0430\u043d\u0435\u0442\u043e \u043d\u0435 \u0435 \u0438\u0437\u0432\u044a\u0440\u0448\u0435\u043d\u043e.",
+  "document.csv_copy_limit": "Копирани са само наличните редове. Ограничение за пълно копиране: %1 MiB.",
+  "document.pdf_copy_bytes_limit": "Избраното в PDF надвишава ограничението за копиране от %1 MiB.",
+  "document.pdf_copy_pages_limit": "Избраното в PDF надвишава ограничението за копиране от %1 страници.",
   "document.csv_rows": {
     "one": "%1 ред",
     "other": "%1 реда"

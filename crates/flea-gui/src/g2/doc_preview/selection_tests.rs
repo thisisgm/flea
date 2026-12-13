@@ -1,5 +1,6 @@
 //! Selection retains source bytes and treats only visible, clipped runs as endpoints.
 use super::*;
+use gpui::{point, px, size, Hsla};
 
 fn selected(chunks: &[(usize, &str)], start: Position, end: Position) -> Selection {
     let s = Selection::default();
@@ -20,12 +21,12 @@ fn selected(chunks: &[(usize, &str)], start: Position, end: Position) -> Selecti
 #[test]
 fn gm_prevsel_original_tabs_crlf_unicode_and_terminal_newline_survive_copy() {
     let s = selected(
-        &[(0, "α\tβ\r\n"), (1, "second\n")],
+        &[(0, "\u{3b1}\t\u{3b2}\r\n"), (1, "second\n")],
         Position { chunk: 0, byte: 0 },
         Position { chunk: 1, byte: 7 },
     );
-    assert_eq!(s.text().as_deref(), Some("α\tβ\r\nsecond\n"));
-    assert_eq!(s.chunks[&0].text, "α       β\r\n");
+    assert_eq!(s.text().as_deref(), Some("\u{3b1}\t\u{3b2}\r\nsecond\n"));
+    assert_eq!(s.chunks[&0].text(), "\u{3b1}       \u{3b2}\r\n");
     assert_eq!(s.part(0, 0, 2), Some(0..2));
     assert_eq!(s.part(2, 0, 4), None);
 }
@@ -33,11 +34,11 @@ fn gm_prevsel_original_tabs_crlf_unicode_and_terminal_newline_survive_copy() {
 #[test]
 fn gm_prevsel_reversed_partial_range_has_identical_bytes() {
     let mut s = selected(
-        &[(0, "héllo\n"), (1, "第二 line")],
+        &[(0, "h\u{e9}llo\n"), (1, "\u{7b2c}\u{4e8c} line")],
         Position { chunk: 1, byte: 6 },
         Position { chunk: 0, byte: 1 },
     );
-    assert_eq!(s.text().as_deref(), Some("éllo\n第二"));
+    assert_eq!(s.text().as_deref(), Some("\u{e9}llo\n\u{7b2c}\u{4e8c}"));
     s.clear();
     assert_eq!(s.text(), None);
     assert!(!s.dragging());
@@ -59,7 +60,7 @@ fn gm_prevsel_missing_source_lines_never_copy_a_partial_range() {
 #[test]
 fn gm_prevsel_unicode_words_and_punctuation_use_word_boundaries() {
     let s = selected(
-        &[(0, "héllo, world")],
+        &[(0, "h\u{e9}llo, world")],
         Position::default(),
         Position::default(),
     );
@@ -104,6 +105,8 @@ fn gm_prevsel_clipped_text_cannot_become_a_selection_endpoint(cx: &mut gpui::Tes
                 clip: bounds.intersect(&visible),
                 line: line.clone(),
                 reach: bounds.right(),
+                end_byte: None,
+                middle_elision: None,
             });
         }
         assert_eq!(s.hit(point(px(210.), px(10.))).unwrap().chunk, 0);
@@ -257,7 +260,7 @@ fn gm_prevsel_a_double_click_selects_only_the_word_under_the_pointer(
 ) {
     let (_, cx) = cx.add_window_view(|_, _| gpui::Empty);
     cx.update(|window, cx| {
-        let text = "héllo world";
+        let text = "h\u{e9}llo world";
         let run = gpui::TextRun {
             len: text.len(),
             font: gpui::font("monospace"),
@@ -280,6 +283,8 @@ fn gm_prevsel_a_double_click_selects_only_the_word_under_the_pointer(
             clip: bounds,
             line: line.clone(),
             reach: bounds.right(),
+            end_byte: None,
+            middle_elision: None,
         });
         let double = |x: Pixels| MouseDownEvent {
             position: point(x, px(10.)),
@@ -298,7 +303,7 @@ fn gm_prevsel_a_double_click_selects_only_the_word_under_the_pointer(
             (px(-10.), px(10.), None),
             (right_half, px(10.), Some("world")),
             (space, px(10.), None),
-            (px(1.), px(10.), Some("héllo")),
+            (px(1.), px(10.), Some("h\u{e9}llo")),
         ] {
             let mut event = double(x);
             event.position.y = y;
@@ -311,5 +316,46 @@ fn gm_prevsel_a_double_click_selects_only_the_word_under_the_pointer(
                 "a range is what is washed"
             );
         }
+    });
+}
+
+#[path = "selection_mounted_tests.rs"]
+pub(in crate::g2::doc_preview) mod mounted;
+
+#[test]
+fn r2_literal_tab_uses_its_own_byte_for_hit_mapping() {
+    let chunk = Chunk::literal("a\tb".into());
+    assert_eq!(chunk.text(), "a\tb");
+    assert_eq!(chunk.raw_at(2, false), 2);
+    assert_eq!(chunk.raw_at(2, true), 2);
+}
+
+#[gpui::test]
+fn r2_blur_resets_every_selection_state_field(cx: &mut gpui::TestAppContext) {
+    let (_, cx) = cx.add_window_view(|_, _| gpui::Empty);
+    cx.update(|window, cx| {
+        let selection = Selection::default();
+        selection.publish(window, cx);
+        *selection.state.borrow_mut() = State {
+            anchor: Some(Position::default()),
+            head: Position {
+                chunk: 2,
+                byte: TO_END,
+            },
+            dragging: true,
+            unit: Some((
+                Unit::Word,
+                Position::default()..Position { chunk: 0, byte: 2 },
+            )),
+            copied: Some("old text".into()),
+            copy_requested: true,
+            copy_state: CopyState::Blocked,
+        };
+        blur(window, cx);
+        let state = selection.state.borrow();
+        assert!(state.anchor.is_none() && state.head == Position::default());
+        assert!(!state.dragging && !state.copy_requested);
+        assert_eq!(state.copy_state, CopyState::Idle);
+        assert!(state.unit.is_none() && state.copied.is_none());
     });
 }

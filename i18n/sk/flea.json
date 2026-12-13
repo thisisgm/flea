@@ -542,6 +542,11 @@
   "document.archive_unpacked": "Rozbalené %1",
   "document.archive_unreadable": "Tento archív sa nepodarilo prečítať.",
   "document.binary_frame": "binárny súbor",
+  "document.csv_preview_limit": "Náhľad CSV prekračuje limit %1 MiB.",
+  "document.csv_copy_changed": "S\u00fabor na disku sa zmenil. Kop\u00edrovanie sa nevykonalo.",
+  "document.csv_copy_limit": "Skopírovali sa iba dostupné riadky. Limit úplného kopírovania: %1 MiB.",
+  "document.pdf_copy_bytes_limit": "Výber v PDF prekračuje limit kopírovania %1 MiB.",
+  "document.pdf_copy_pages_limit": "Výber v PDF prekračuje limit kopírovania %1 strán.",
   "document.csv_rows": {
     "one": "%1 riadok",
     "few": "%1 riadky",

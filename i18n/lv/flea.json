@@ -536,6 +536,11 @@
   "document.archive_unpacked": "%1 atpakots",
   "document.archive_unreadable": "Šo arhīvu nevarēja nolasīt.",
   "document.binary_frame": "binārs fails",
+  "document.csv_preview_limit": "CSV priekšskatījums pārsniedz %1 MiB ierobežojumu.",
+  "document.csv_copy_changed": "Fails disk\u0101 ir main\u012bts. Kop\u0113\u0161ana netika veikta.",
+  "document.csv_copy_limit": "Nokopētas tikai pieejamās rindas. Pilnas kopēšanas ierobežojums: %1 MiB.",
+  "document.pdf_copy_bytes_limit": "PDF atlase pārsniedz kopēšanas ierobežojumu (%1 MiB).",
+  "document.pdf_copy_pages_limit": "PDF atlase pārsniedz kopēšanas ierobežojumu (%1 lappuses).",
   "document.csv_rows": {
     "one": "%1 rinda",
     "other": "%1 rindas",

@@ -536,6 +536,11 @@
   "document.archive_unpacked": "%1 descomprimits",
   "document.archive_unreadable": "No s'ha pogut llegir aquest arxiu.",
   "document.binary_frame": "fitxer binari",
+  "document.csv_preview_limit": "La previsualització CSV supera el límit de %1 MiB.",
+  "document.csv_copy_changed": "El fitxer ha canviat al disc. No s\u2019ha fet la c\u00f2pia.",
+  "document.csv_copy_limit": "Només s'han copiat les files disponibles. Límit de còpia completa: %1 MiB.",
+  "document.pdf_copy_bytes_limit": "La selecció PDF supera el límit de còpia de %1 MiB.",
+  "document.pdf_copy_pages_limit": "La selecció PDF supera el límit de còpia de %1 pàgines.",
   "document.csv_rows": {
     "many": "%1 files",
     "one": "%1 fila",

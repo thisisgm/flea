@@ -520,6 +520,11 @@
   "document.archive_unpacked": "%1 ochib chiqarildi",
   "document.archive_unreadable": "Bu arxivni oʻqib boʻlmadi.",
   "document.binary_frame": "ikkilik fayl",
+  "document.csv_preview_limit": "CSV koʻrib chiqish hajmi %1 MiB chegaradan oshdi.",
+  "document.csv_copy_changed": "Diskdagi fayl o\u2018zgardi. Nusxa olinmadi.",
+  "document.csv_copy_limit": "Faqat mavjud qatorlar nusxalandi. Toʻliq nusxalash chegarasi: %1 MiB.",
+  "document.pdf_copy_bytes_limit": "PDF tanlovi nusxalash chegarasidan oshdi (%1 MiB).",
+  "document.pdf_copy_pages_limit": "PDF tanlovi nusxalash chegarasidan oshdi (%1 sahifa).",
   "document.csv_rows": {
     "one": "%1 ta qator",
     "other": "%1 ta qator"

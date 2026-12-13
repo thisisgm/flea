@@ -564,6 +564,11 @@
   "document.archive_unpacked": "Распаковано %1",
   "document.archive_unreadable": "Не удалось прочитать этот архив.",
   "document.binary_frame": "двоичный файл",
+  "document.csv_preview_limit": "Предпросмотр CSV превышает ограничение в %1 МиБ.",
+  "document.csv_copy_changed": "\u0424\u0430\u0439\u043b \u043d\u0430 \u0434\u0438\u0441\u043a\u0435 \u0438\u0437\u043c\u0435\u043d\u0438\u043b\u0441\u044f. \u041a\u043e\u043f\u0438\u0440\u043e\u0432\u0430\u043d\u0438\u0435 \u043d\u0435 \u0432\u044b\u043f\u043e\u043b\u043d\u0435\u043d\u043e.",
+  "document.csv_copy_limit": "Скопированы только доступные строки. Ограничение полного копирования: %1 МиБ.",
+  "document.pdf_copy_bytes_limit": "Выделение в PDF превышает ограничение копирования (%1 МиБ).",
+  "document.pdf_copy_pages_limit": "Выделение в PDF превышает ограничение копирования (%1 страниц).",
   "document.csv_rows": {
     "one": "%1 строка",
     "few": "%1 строки",

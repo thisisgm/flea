@@ -220,6 +220,7 @@ fn columns_same_token_reply_invalidates_only_changed_preparation() {
             state: Answer::Styled,
             first: 1,
             total: 2,
+            rev: None,
             lines: vec![vec![(0, "x".repeat(4096))], vec![(0, "unchanged".into())]],
         };
         code.lines.sent(token);
@@ -262,4 +263,66 @@ fn columns_same_token_reply_invalidates_only_changed_preparation() {
         assert_eq!(pieces.len(), 2);
         assert_eq!((pieces[1].start, pieces[1].len, pieces[1].ink), (4, 4, 2));
     });
+}
+
+#[test]
+fn tabbed_backend_rows_match_original_selection_bytes() {
+    with_columns_view(240., 89., |code, _, cx, _| {
+        code.lines.engine = true;
+        code.set_subject("/fixture/Makefile", 16, false, None, cx);
+        code.lines.sent(1);
+        code.reply(
+            Reply {
+                token: 1,
+                state: Answer::Styled,
+                first: 1,
+                total: 2,
+                rev: None,
+                lines: vec![vec![(0, "all:".into())], vec![(1, "\t@echo ok".into())]],
+            },
+            cx,
+        );
+        code.selection_chunks();
+        assert!(code.same_selection_source(&["all:\r\n", "\t@echo ok\n"]));
+        assert!(!code.same_selection_source(&["all:\n", "        @echo ok\n"]));
+    });
+}
+
+#[test]
+fn selected_code_paints_each_syntax_color() {
+    use crate::g2::doc_preview::selection::{ink_tests::painted_inks, input::selected_ink};
+
+    let theme = crate::palette::Theme::default();
+    let (mut app, handle) = mount_columns_view(240., 89.);
+    handle
+        .update(&mut app, |code, window, cx| {
+            code.palette.inks[1..].copy_from_slice(&theme.code_inks);
+            let text = "fn \"value\"";
+            code.set_subject("fixture.rs", text.len() as u64, true, Some(text.into()), cx);
+            code.set_active(true, cx);
+            code.lines.sent(1);
+            code.reply(
+                Reply {
+                    token: 1,
+                    state: Answer::Styled,
+                    first: 1,
+                    total: 1,
+                    rev: None,
+                    lines: vec![vec![(1, "fn ".into()), (2, "\"value\"".into())]],
+                },
+                cx,
+            );
+            code.select_all_text(window, cx);
+        })
+        .unwrap();
+
+    let painted = app
+        .update_window(handle.into(), |_, window, cx| {
+            window.refresh();
+            painted_inks(|| window.draw(cx).clear(cx))
+        })
+        .unwrap();
+    let expected = [theme.code_inks[0], theme.code_inks[1]].map(|ink| selected_ink(ink, &theme));
+    assert_ne!(expected[0].h, expected[1].h);
+    assert_eq!(painted, expected);
 }

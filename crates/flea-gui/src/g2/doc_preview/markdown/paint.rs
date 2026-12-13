@@ -277,6 +277,10 @@ fn draw(
     window: &mut Window,
     cx: &App,
 ) {
+    let theme = cx
+        .try_global::<crate::palette::Theme>()
+        .copied()
+        .unwrap_or_default();
     while let Some((op, rest)) = ops.split_first() {
         ops = rest;
         match op {
@@ -296,12 +300,7 @@ fn draw(
                 let at = point(at.x, window.pixel_snap(at.y));
                 let _ = window.paint_glyph_run(at, run, *color);
                 if let Some(index) = selected {
-                    let accent = cx
-                        .try_global::<crate::palette::Theme>()
-                        .copied()
-                        .unwrap_or_default()
-                        .accent;
-                    view.selection_run(*index, run, at, accent, window);
+                    view.selection_run(*index, run, at, *color, &theme, window);
                 }
             }
             Op::Mark {
@@ -347,6 +346,7 @@ impl Render for MarkdownView {
         div()
             .id("pv2-markdown-view")
             .size_full()
+            .cursor(gpui::CursorStyle::IBeam)
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|view, event, window, cx| view.text_press(event, window, cx)),
@@ -354,9 +354,11 @@ impl Render for MarkdownView {
             .on_mouse_move(
                 cx.listener(|view, event, window, cx| view.text_motion(event, window, cx)),
             )
-            .on_mouse_down_out(cx.listener(|view, _: &gpui::MouseDownEvent, _, cx| {
-                view.selection.clear();
-                cx.notify();
+            .on_mouse_down_out(cx.listener(|view, event: &gpui::MouseDownEvent, _, cx| {
+                if event.button == gpui::MouseButton::Left && view.selection.engaged() {
+                    view.selection.clear_range();
+                    cx.notify();
+                }
             }))
             .on_mouse_up_out(
                 MouseButton::Left,

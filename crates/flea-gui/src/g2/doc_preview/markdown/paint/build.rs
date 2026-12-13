@@ -80,9 +80,7 @@ impl Build<'_> {
         width
     }
 
-    fn laid(&mut self, laid: &Laid, x0: f32, y0: f32) {
-        let id = super::super::selection::chunk(self.block, self.text_id);
-        self.text_id += 1;
+    fn laid(&mut self, laid: &Laid, x0: f32, y0: f32, id: Option<usize>) {
         let mut byte = 0;
         for (i, line) in laid.lines.iter().enumerate() {
             if i > 0 {
@@ -128,14 +126,16 @@ impl Build<'_> {
                         let (x, baseline, color) =
                             (x0 + x, base + look.shift, self.palette.ink(&look.ink));
                         self.text(text, look.face, look.px, x, baseline, color);
-                        self.select_last(id, byte);
-                        // A chip's padding sits between two pieces, so the earlier piece's wash reaches this one.
-                        let spans = &mut self.selection.spans;
-                        if let Some(span) = previous.and_then(|i: usize| spans.get_mut(i)) {
-                            span.reach = gpui::px(x);
+                        if let Some(id) = id {
+                            self.select_last(id, byte);
+                            // Extend the previous run's wash across chip padding.
+                            let spans = &mut self.selection.spans;
+                            if let Some(span) = previous.and_then(|i: usize| spans.get_mut(i)) {
+                                span.reach = gpui::px(x);
+                            }
+                            previous = spans.len().checked_sub(1);
+                            byte += text.len();
                         }
-                        previous = spans.len().checked_sub(1);
-                        byte += text.len();
                         if look.underline {
                             self.ops.push(Op::Decoration {
                                 rect: (
@@ -220,7 +220,12 @@ impl Build<'_> {
     pub(super) fn items(&mut self, items: &[Item], x0: f32, y0: f32) {
         for item in items {
             match item {
-                Item::Text { x, y, laid } => self.laid(laid, x0 + x, y0 + y),
+                Item::Text { x, y, laid } => {
+                    let id = super::super::selection::chunk(self.block, self.text_id);
+                    self.text_id += 1;
+                    self.laid(laid, x0 + x, y0 + y, Some(id));
+                }
+                Item::Marker { x, y, laid } => self.laid(laid, x0 + x, y0 + y, None),
                 Item::Ground {
                     x,
                     y,
