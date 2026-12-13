@@ -61,47 +61,75 @@ fn metadata_returns_failure_flags_if_the_worker_is_unavailable() {
     expect_failed(&rx, 13);
 }
 
+fn fixture_worker(
+    deadline: Duration,
+    before_read: impl Fn(usize, &Path) + Send + Sync + 'static,
+) -> Worker<Probe> {
+    let before_read = Arc::new(before_read);
+    Worker::start(QUEUE, move |(job, key): Probe| {
+        let token = job.token;
+        let before_read = before_read.clone();
+        job.run_with(key, deadline, move |path, text, media, archive| {
+            before_read(token, path);
+            read(path, text, media, archive)
+        });
+    })
+}
+
 #[test]
-fn a_stalled_link_follow_times_out_without_holding_local_metadata() {
-    let dir = TestDir::new("meta-link");
+fn a_regular_row_swapped_to_a_symlink_cannot_park_the_local_mailbox() {
+    swapped_path(false);
+}
+
+#[test]
+fn an_intermediate_directory_swapped_to_a_symlink_cannot_park_the_local_mailbox() {
+    swapped_path(true);
+}
+
+fn swapped_path(parent: bool) {
+    let dir = TestDir::new("meta-swap");
     let local = dir.file("local.txt", "one\n");
-    let link = dir.join("link.txt");
-    symlink(&local, &link).unwrap();
-    let _body = iomount::test_hold_body(LOCAL.into());
+    let original_parent = dir.dir("original");
+    let original = dir.file("original/row.txt", "before\n");
+    let parked_parent = dir.dir("parked-mount");
+    let parked = dir.file("parked-mount/row.txt", "after\n");
+    let (replace, replacement) = if parent {
+        (&original_parent, &parked_parent)
+    } else {
+        (&original, &parked)
+    };
+    let _body = iomount::test_hold_body(remote_mount(&parked_parent));
     let (tx, rx) = mpsc::channel();
-    let (arrive, arrived) = mpsc::channel();
+    let (started, arrived) = mpsc::channel();
+    let (swapped, resume) = mpsc::channel();
+    let (resolved, target) = mpsc::channel();
     let (release, blocked) = mpsc::channel();
-    let (done, returned) = mpsc::channel();
-    let fixture = Mutex::new(Some((arrive, blocked, done)));
+    let resume = Mutex::new(resume);
+    let blocked = Mutex::new(blocked);
     let mut workers = Workers {
-        local: Some(Worker::start(QUEUE, move |job: Job| {
-            let hook = (job.token == 1).then(|| fixture.lock().unwrap().take().unwrap());
-            job.run_with(
-                Arc::from(LOCAL),
-                DEADLINE,
-                move |path, text, media, archive| {
-                    let done = hook.map(|(arrive, blocked, done)| {
-                        arrive.send(()).unwrap();
-                        blocked.recv_timeout(WAIT).unwrap();
-                        done
-                    });
-                    let meta = read(path, text, media, archive);
-                    if let Some(done) = done {
-                        done.send(()).unwrap();
-                    }
-                    meta
-                },
-            );
+        local: Some(fixture_worker(DEADLINE, move |token, path| {
+            if token == 1 {
+                started.send(()).unwrap();
+                resume.lock().unwrap().recv_timeout(WAIT).unwrap();
+                resolved.send(path.canonicalize().unwrap()).unwrap();
+                blocked.lock().unwrap().recv_timeout(WAIT).unwrap();
+            }
         })),
         ..Default::default()
     };
-    workers.submit(Some("columns"), job(&link, 1, &tx));
+    workers.submit(Some("columns"), job(&original, 1, &tx));
     arrived.recv_timeout(WAIT).unwrap();
+    let moved = dir.join("moved");
+    dir.assert_contains(replace);
+    dir.assert_contains(&moved);
+    std::fs::rename(replace, &moved).unwrap();
+    symlink(replacement, replace).unwrap();
+    swapped.send(()).unwrap();
+    assert_eq!(target.recv_timeout(WAIT).unwrap(), parked);
     workers.submit(Some("columns"), job(&local, 2, &tx));
-    expect_ok(&rx, 2);
     expect_failed(&rx, 1);
+    expect_ok(&rx, 2);
     release.send(()).unwrap();
-    returned.recv_timeout(WAIT).unwrap();
     drop(tx);
     assert!(matches!(
         rx.recv_timeout(WAIT),
@@ -109,59 +137,126 @@ fn a_stalled_link_follow_times_out_without_holding_local_metadata() {
     ));
 }
 
+fn remote_mount(path: &Path) -> String {
+    format!(
+        "{LOCAL}2 1 0:2 / {} rw - nfs4 server:/a rw\n",
+        path.display()
+    )
+}
+
 #[test]
-fn two_stalled_remote_probes_only_exhaust_their_own_mount() {
-    let dir = TestDir::new("meta-remote");
-    let a = dir.dir("mount-a");
-    let b = dir.dir("mount-b");
+fn healthy_remote_probes_serialize_and_supersede_queued_cursor_moves() {
+    let dir = TestDir::new("meta-remote-healthy");
+    let path = dir.file("row.txt", "one\n");
+    let _body = iomount::test_hold_body(remote_mount(dir.path()));
+    let (tx, rx) = mpsc::channel();
+    let (start, started) = mpsc::channel();
+    let (release, blocked) = mpsc::channel();
+    let blocked = Mutex::new(blocked);
+    let mut workers = Workers {
+        remote: Some(fixture_worker(WAIT, move |token, _| {
+            start.send(token).unwrap();
+            if token == 1 {
+                blocked.lock().unwrap().recv_timeout(WAIT).unwrap();
+            }
+        })),
+        ..Default::default()
+    };
+    workers.submit(Some("quickLook"), job(&path, 1, &tx));
+    assert_eq!(started.recv_timeout(WAIT).unwrap(), 1);
+    for token in 2..=4 {
+        workers.submit(Some("quickLook"), job(&path, token, &tx));
+    }
+    expect_failed(&rx, 2);
+    expect_failed(&rx, 3);
+    assert!(started.try_recv().is_err());
+    release.send(()).unwrap();
+    expect_ok(&rx, 1);
+    assert_eq!(started.recv_timeout(WAIT).unwrap(), 4);
+    expect_ok(&rx, 4);
+    assert!(rx.try_recv().is_err());
+}
+
+#[test]
+fn exhausted_symlink_permits_leave_an_unrelated_sibling_healthy() {
+    let dir = TestDir::new("meta-link-permits");
+    let dead = dir.dir("dead");
+    let target = dir.file("dead/target.txt", "one\n");
+    let _body = iomount::test_hold_body(remote_mount(&dead));
     let local = dir.file("local.txt", "one\n");
-    let healthy = b.join("healthy.txt");
-    std::fs::write(&healthy, "one\n").unwrap();
-    let body = format!(
-        "{LOCAL}2 1 0:2 / {} rw - nfs4 server:/a rw\n3 1 0:3 / {} rw - fuse.sshfs server:/b rw\n",
-        a.display(),
-        b.display()
-    );
-    let _body = iomount::test_hold_body(body.clone());
-    let body: Arc<str> = body.into();
+    let link = dir.join("link.txt");
+    let healthy_link = dir.join("healthy-link.txt");
+    symlink(&target, &link).unwrap();
+    symlink(&local, &healthy_link).unwrap();
     let (tx, rx) = mpsc::channel();
     let (arrive, arrived) = mpsc::channel();
     let (release, blocked) = mpsc::channel::<()>();
-    let blocked = Arc::new(Mutex::new(blocked));
+    let blocked = Mutex::new(blocked);
     let mut workers = Workers {
-        remote: Some(Worker::start(QUEUE, move |job: Job| {
-            let token = job.token;
-            let arrive = arrive.clone();
-            let blocked = blocked.clone();
-            job.run_with(body.clone(), DEADLINE, move |path, text, media, archive| {
-                if token < 3 {
-                    arrive.send(token).unwrap();
-                    let _ = blocked.lock().unwrap().recv_timeout(WAIT);
-                }
-                read(path, text, media, archive)
-            });
+        local: Some(fixture_worker(DEADLINE, move |token, _| {
+            if token < 3 {
+                arrive.send(token).unwrap();
+                let _ = blocked.lock().unwrap().recv_timeout(WAIT);
+            }
         })),
         ..Default::default()
     };
     for token in [1, 2] {
-        workers.submit(None, job(&a.join("blocked.txt"), token, &tx));
+        workers.submit(None, job(&link, token, &tx));
         assert_eq!(arrived.recv_timeout(WAIT).unwrap(), token);
+        expect_failed(&rx, token);
     }
-    workers.submit(None, job(&a.join("rejected.txt"), 3, &tx));
+    assert_eq!(
+        PROBES.lock().unwrap().get(&ProbeKey::Path(link.clone())),
+        Some(&2)
+    );
+    workers.submit(None, job(&link, 3, &tx));
     expect_failed(&rx, 3);
-    workers.submit(None, job(&healthy, 4, &tx));
+    workers.submit(None, job(&healthy_link, 4, &tx));
     expect_ok(&rx, 4);
     workers.submit(None, job(&local, 5, &tx));
     expect_ok(&rx, 5);
-    let failures = [reply(&rx), reply(&rx)];
-    let mut tokens = failures.map(|line| {
-        assert!(field_bool(&line, "lfailed") && field_bool(&line, "afailed"));
-        field_usize(&line, "token").unwrap()
-    });
-    tokens.sort_unstable();
-    assert_eq!(tokens, [1, 2]);
-    let probes = PROBES.lock().unwrap();
-    assert_eq!(probes.get(&ProbeKey::Mount(a)), Some(&2));
-    drop(probes);
     drop(release);
+}
+
+#[test]
+fn a_stalled_remote_probe_only_marks_its_own_mount_stuck() {
+    let dir = TestDir::new("meta-remote-stuck");
+    let a = dir.dir("mount-a");
+    let b = dir.dir("mount-b");
+    let local = dir.file("local.txt", "one\n");
+    let healthy = dir.file("mount-b/healthy.txt", "one\n");
+    let body = format!(
+        "{}3 1 0:3 / {} rw - fuse.sshfs server:/b rw\n",
+        remote_mount(&a),
+        b.display()
+    );
+    let _body = iomount::test_hold_body(body);
+    let (tx, rx) = mpsc::channel();
+    let (release, blocked) = mpsc::channel::<()>();
+    let blocked = Mutex::new(blocked);
+    let mut workers = Workers {
+        remote: Some(fixture_worker(DEADLINE, move |token, _| {
+            assert_ne!(token, 2, "a stuck mount must decline new probes");
+            if token == 1 {
+                let _ = blocked.lock().unwrap().recv_timeout(WAIT);
+            }
+        })),
+        ..Default::default()
+    };
+    workers.submit(None, job(&a.join("blocked.txt"), 1, &tx));
+    expect_failed(&rx, 1);
+    assert!(iomount::is_stuck(&a, iomount::STUCK_TTL));
+    assert_eq!(
+        PROBES.lock().unwrap().get(&ProbeKey::Mount(a.clone())),
+        Some(&1)
+    );
+    workers.submit(None, job(&a.join("rejected.txt"), 2, &tx));
+    expect_failed(&rx, 2);
+    workers.submit(None, job(&healthy, 3, &tx));
+    expect_ok(&rx, 3);
+    workers.submit(None, job(&local, 4, &tx));
+    expect_ok(&rx, 4);
+    drop(release);
+    iomount::clear_stuck(&a);
 }

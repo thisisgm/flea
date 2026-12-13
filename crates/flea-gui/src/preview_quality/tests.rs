@@ -344,3 +344,37 @@ fn preview_quality_recalls_a_sharp_picture_while_both_decode_permits_are_held() 
     assert!(Arc::ptr_eq(&recalled, &sharp));
     drop(held);
 }
+
+#[test]
+fn preview_quality_recalls_a_sharp_picture_kept_while_waiting_for_a_permit() {
+    let root = Root::new();
+    let path = root.0.join("queued.svg");
+    svg(&path);
+    let size = (1, 1);
+    let version = (1, 1);
+    let sharp = Arc::new(RenderImage::from_bgra(1, 1, vec![255; 4]).unwrap());
+    let (send, receive) = async_channel::bounded(1);
+    let request = Request {
+        path: path.clone(),
+        size,
+        version,
+        current: Arc::new(AtomicBool::new(true)),
+        seed: Arc::new(Mutex::new(None)),
+    };
+    let mut queued = std::pin::pin!(decode(request, (send.clone(), receive)));
+    assert!(
+        futures_lite::future::block_on(futures_lite::future::poll_once(queued.as_mut())).is_none()
+    );
+    assert!(reuse::keep(
+        &path,
+        version,
+        size,
+        &sharp,
+        reuse::file_identity(&path)
+    ));
+    send.try_send(()).unwrap();
+
+    let recalled = futures_lite::future::block_on(queued).unwrap();
+    assert!(Arc::ptr_eq(&recalled, &sharp));
+    assert_eq!(reuse::decodes(&path), 0);
+}

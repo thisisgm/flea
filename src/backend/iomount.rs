@@ -57,6 +57,8 @@ pub fn mount_key_plain(path: &Path, body: &str) -> PathBuf {
         .unwrap_or_else(|| path.to_path_buf())
 }
 pub(crate) use mount_cache::mountinfo;
+#[cfg(test)]
+pub(crate) use mount_cache::with_mountinfo_failure;
 #[path = "iomount_cache.rs"]
 mod mount_cache;
 

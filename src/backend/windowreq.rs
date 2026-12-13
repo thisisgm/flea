@@ -136,22 +136,28 @@ mod tests {
 
     #[test]
     fn window_mountinfo_failure_preserves_the_path_and_cause() {
-        let base = std::path::Path::new("/window/base");
-        let reply = error_line(&mountinfo_failure(
-            base,
-            std::io::Error::other("fixture cause"),
-        ));
+        let dir = super::super::testdir::TestDir::new("window-mount-table");
+        let (events, _rx) = super::super::events::channel();
+        let mut state = State::new(super::super::dirsizeworker::Worker::new(events));
+        state.base = dir.path().to_path_buf();
+        let error = super::super::iomount::with_mountinfo_failure(|| {
+            match window_metas(&mut state, 0, 1) {
+                Ok(_) => panic!("window_metas must report the mount table read failure"),
+                Err(error) => error,
+            }
+        });
+        let reply = error_line(&error);
         assert_eq!(
             crate::json::field_str(&reply, "where").as_deref(),
             Some("window")
         );
         assert_eq!(
             crate::json::field_str(&reply, "path").as_deref(),
-            base.to_str()
+            dir.path().to_str()
         );
         assert_eq!(
             crate::json::field_str(&reply, "msg").as_deref(),
-            Some("/proc/self/mountinfo: fixture cause")
+            Some("/proc/self/mountinfo: fixture mount table read failed")
         );
     }
 }

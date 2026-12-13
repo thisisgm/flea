@@ -45,17 +45,17 @@ async fn decode(
     if let Some(picture) = reuse::recall(&request.path, request.version, request.size, identity) {
         return Ok(picture);
     }
+    pool.1.recv().await.map_err(|_| ())?;
+    let _permit = Permit(pool.0);
+    if !request.current.load(Ordering::Acquire) {
+        return Err(());
+    }
+    let identity = reuse::file_identity(&request.path).ok_or(())?;
+    if let Some(picture) = reuse::recall(&request.path, request.version, request.size, identity) {
+        return Ok(picture);
+    }
     let _source = crate::g2::quick_look_overlay::photo_source::hold(&request.path);
-    let picture = {
-        pool.1.recv().await.map_err(|_| ())?;
-        let permit = Permit(pool.0);
-        if !request.current.load(Ordering::Acquire) {
-            return Err(());
-        }
-        let picture = render::run(&request);
-        drop(permit);
-        picture?
-    };
+    let picture = render::run(&request)?;
     if !request.current.load(Ordering::Acquire)
         || !reuse::keep(
             &request.path,

@@ -45,7 +45,7 @@ impl<T> Cache<T> {
 
 pub(crate) fn mountinfo() -> io::Result<Arc<str>> {
     #[cfg(test)]
-    if let Some(kind) = tests::MOUNTINFO_FAILURE.get() {
+    if let Some(kind) = MOUNTINFO_FAILURE.get() {
         return Err(io::Error::new(kind, "fixture mount table read failed"));
     }
     #[cfg(test)]
@@ -76,51 +76,66 @@ fn load() -> io::Result<(File, String)> {
 }
 
 #[cfg(test)]
+pub(crate) fn with_mountinfo_failure<T>(f: impl FnOnce() -> T) -> T {
+    let previous = MOUNTINFO_FAILURE.replace(Some(io::ErrorKind::PermissionDenied));
+    struct Restore(Option<io::ErrorKind>);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            MOUNTINFO_FAILURE.set(self.0);
+        }
+    }
+    let _restore = Restore(previous);
+    f()
+}
+
+#[cfg(test)]
+thread_local! {
+    static MOUNTINFO_FAILURE: std::cell::Cell<Option<io::ErrorKind>> = const {
+        std::cell::Cell::new(None)
+    };
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
-
-    thread_local! {
-        pub(super) static MOUNTINFO_FAILURE: std::cell::Cell<Option<io::ErrorKind>> = const {
-            std::cell::Cell::new(None)
-        };
-    }
 
     #[test]
     fn failed_mountinfo_read_answers_peek_and_metadata_requests() {
         use crate::backend::{events, metareq, opsreq::OpMsg, peek, state::Tables};
         use crate::json::field_bool;
 
-        let path = std::path::PathBuf::from("/fixture/mount-table");
+        let dir = crate::backend::testdir::TestDir::new("mount-table");
+        let path = dir.path().to_path_buf();
         let tb = Tables::load();
         let (events, peeks) = events::channel();
         let (tx, metadata) = std::sync::mpsc::channel();
-        MOUNTINFO_FAILURE.set(Some(io::ErrorKind::PermissionDenied));
-        peek::worker::Job {
-            path: path.to_string_lossy().into_owned(),
-            first: 4,
-            details: false,
-            hidden: false,
-            order: peek::Order::wire(false, None, false).unwrap(),
-            focus: String::new(),
-            watch: None,
-            tx: events,
-            mime: Arc::clone(&tb.mime),
-            icons: Arc::clone(&tb.icons),
-        }
-        .run();
-        metareq::Workers::default().submit(
-            None,
-            metareq::Job {
-                path,
-                row: 4,
-                text: true,
-                media: false,
-                archive: None,
-                token: 12,
-                tx,
-            },
-        );
-        MOUNTINFO_FAILURE.set(None);
+        with_mountinfo_failure(|| {
+            peek::worker::Job {
+                path: path.to_string_lossy().into_owned(),
+                first: 4,
+                details: false,
+                hidden: false,
+                order: peek::Order::wire(false, None, false).unwrap(),
+                focus: String::new(),
+                watch: None,
+                tx: events,
+                mime: Arc::clone(&tb.mime),
+                icons: Arc::clone(&tb.icons),
+            }
+            .run();
+            metareq::Workers::default().submit(
+                None,
+                metareq::Job {
+                    path,
+                    row: 4,
+                    text: true,
+                    media: false,
+                    archive: None,
+                    token: 12,
+                    tx,
+                },
+            );
+        });
 
         let wait = Duration::from_secs(1);
         let events::Event::PeekResult(peek) = peeks.recv_timeout(wait).unwrap() else {
@@ -175,7 +190,11 @@ mod tests {
             .output()
             .unwrap();
         let stderr = String::from_utf8_lossy(&child.stderr);
-        if stderr.contains("unshare: unshare failed: Operation not permitted") {
+        if !child.status.success()
+            && stderr.lines().any(|line| {
+                line.starts_with("unshare:") && line.contains("Operation not permitted")
+            })
+        {
             eprintln!("mount namespace event skipped: unshare returned EPERM");
             return;
         }

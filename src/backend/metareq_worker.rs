@@ -9,12 +9,13 @@ use std::{
 
 const QUEUE: usize = 8;
 const PROBES_PER_KEY: usize = 2;
-const MOUNT_KEYS: usize = 32;
+const PROBE_KEYS: usize = 32;
+type Probe = (Job, ProbeKey);
 
 #[derive(Default)]
 pub(in crate::backend) struct Workers {
-    local: Option<Worker<Job>>,
-    remote: Option<Worker<Job>>,
+    local: Option<Worker<Probe>>,
+    remote: Option<Worker<Probe>>,
 }
 
 impl Workers {
@@ -23,22 +24,26 @@ impl Workers {
             job.unavailable();
             return;
         };
-        let lane = if iomount::is_remote(&job.path, &body) {
-            &mut self.remote
-        } else {
-            &mut self.local
+        let key = ProbeKey::for_path(&job.path, &body);
+        let lane = match &key {
+            ProbeKey::Mount(_) => &mut self.remote,
+            ProbeKey::Path(_) => &mut self.local,
         };
-        let worker = lane.get_or_insert_with(|| Worker::start(QUEUE, Job::run));
-        if let Ok(Some(job)) | Err(job) = worker.submit(slot, job) {
+        let worker = lane.get_or_insert_with(|| {
+            Worker::start(QUEUE, |(job, key): Probe| {
+                job.run_with(key, iomount::CALL_DEADLINE, read);
+            })
+        });
+        if let Ok(Some((job, _))) | Err((job, _)) = worker.submit(slot, (job, key)) {
             job.unavailable();
         }
     }
 
     #[cfg(test)]
     pub(in crate::backend) fn test_park_local(&mut self, park: impl Fn() + Send + 'static) {
-        self.local = Some(Worker::start(QUEUE, move |job: Job| {
+        self.local = Some(Worker::start(QUEUE, move |(job, key): Probe| {
             park();
-            job.run();
+            job.run_with(key, iomount::CALL_DEADLINE, read);
         }));
     }
 }
@@ -76,75 +81,63 @@ impl Job {
         }
     }
 
+    #[cfg(test)]
     pub(in crate::backend) fn run(self) {
         let Some(body) = self.mountinfo() else {
             self.unavailable();
             return;
         };
-        self.run_with(body, iomount::CALL_DEADLINE, read);
+        let key = ProbeKey::for_path(&self.path, &body);
+        self.run_with(key, iomount::CALL_DEADLINE, read);
     }
 
     fn run_with(
         self,
-        body: Arc<str>,
+        key: ProbeKey,
         deadline: Duration,
         read: impl FnOnce(&Path, bool, bool, Option<&Formats>) -> Meta + Send + 'static,
     ) {
-        let job = self;
-        let key = if iomount::is_remote(&job.path, &body) {
-            Some(ProbeKey::Mount(iomount::mount_key(&job.path, &body)))
-        } else if std::fs::symlink_metadata(&job.path).is_ok_and(|meta| meta.is_symlink()) {
-            Some(ProbeKey::Link)
-        } else {
-            None
+        let mount = match &key {
+            ProbeKey::Mount(mount) => Some(mount.clone()),
+            ProbeKey::Path(_) => None,
         };
-        let path = job.path.clone();
-        let archive = job.archive.clone();
-        let (text, media) = (job.text, job.media);
-        let read = move || read(&path, text, media, archive.as_deref());
-        let Some(key) = key else {
-            match std::panic::catch_unwind(std::panic::AssertUnwindSafe(read)) {
-                Ok(meta) => job.reply(&meta),
-                Err(_) => job.unavailable(),
-            }
-            return;
-        };
-        let Some(permit) = ProbePermit::take(key) else {
-            job.unavailable();
-            return;
-        };
-        // Keep the mailbox free while this probe waits for its own deadline.
-        let failed_tx = job.tx.clone();
-        let (row, token) = (job.row, job.token);
-        if std::thread::Builder::new()
-            .spawn(move || {
-                let is_link = permit.0 == ProbeKey::Link;
-                let read = move || permit.read(read);
-                let meta = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                    if is_link {
-                        follow_link(deadline, read)
-                    } else {
-                        iomount::call_with(
-                            &job.path,
-                            &body,
-                            "meta",
-                            deadline,
-                            iomount::STUCK_TTL,
-                            read,
-                        )
-                        .ok()
-                    }
-                }))
-                .ok()
-                .flatten();
-                match meta {
-                    Some(meta) => job.reply(&meta),
-                    None => job.unavailable(),
-                }
-            })
-            .is_err()
+        if mount
+            .as_ref()
+            .is_some_and(|mount| iomount::is_stuck(mount, iomount::STUCK_TTL))
         {
-            unavailable_reply(&failed_tx, row, token);
+            self.unavailable();
+            return;
+        }
+        let Some(permit) = ProbePermit::take(key) else {
+            self.unavailable();
+            return;
+        };
+        let path = self.path.clone();
+        let archive = self.archive.clone();
+        let (text, media) = (self.text, self.media);
+        let (send, receive) = mpsc::channel();
+        // Only the mailbox waiter can reply, even if a timed-out syscall eventually returns.
+        let started = std::thread::Builder::new().spawn(move || {
+            let meta = read(&path, text, media, archive.as_deref());
+            drop(permit);
+            let _ = send.send(meta);
+        });
+        if started.is_err() {
+            self.unavailable();
+            return;
+        }
+        let result = receive.recv_timeout(deadline);
+        drop(receive);
+        if let Some(mount) = mount {
+            match &result {
+                Ok(_) => iomount::clear_stuck(&mount),
+                Err(mpsc::RecvTimeoutError::Timeout) => iomount::mark_stuck(&mount),
+                Err(mpsc::RecvTimeoutError::Disconnected) => (),
+            }
+        }
+        match result {
+            Ok(meta) => self.reply(&meta),
+            Err(_) => self.unavailable(),
         }
     }
 }
@@ -160,20 +153,21 @@ fn unavailable_reply(tx: &mpsc::Sender<OpMsg>, row: usize, token: usize) {
     });
 }
 
-fn follow_link(deadline: Duration, read: impl FnOnce() -> Meta + Send + 'static) -> Option<Meta> {
-    let (send, receive) = mpsc::channel();
-    std::thread::Builder::new()
-        .spawn(move || {
-            let _ = send.send(read());
-        })
-        .ok()?;
-    receive.recv_timeout(deadline).ok()
-}
-
 #[derive(Clone, Eq, Hash, PartialEq)]
 enum ProbeKey {
     Mount(PathBuf),
-    Link,
+    Path(PathBuf),
+}
+
+impl ProbeKey {
+    fn for_path(path: &Path, body: &str) -> Self {
+        // Classify lexically so a symlink or a changed parent cannot block either mailbox.
+        if iomount::is_remote(path, body) {
+            Self::Mount(iomount::mount_key(path, body))
+        } else {
+            Self::Path(path.to_path_buf())
+        }
+    }
 }
 
 static PROBES: LazyLock<Mutex<HashMap<ProbeKey, usize>>> =
@@ -185,14 +179,7 @@ struct ProbePermit(ProbeKey);
 impl ProbePermit {
     fn take(key: ProbeKey) -> Option<Self> {
         let mut probes = PROBES.lock().ok()?;
-        if !probes.contains_key(&key)
-            && matches!(key, ProbeKey::Mount(_))
-            && probes
-                .keys()
-                .filter(|key| matches!(key, ProbeKey::Mount(_)))
-                .count()
-                >= MOUNT_KEYS
-        {
+        if !probes.contains_key(&key) && probes.len() >= PROBE_KEYS {
             return None;
         }
         let active = probes.entry(key.clone()).or_default();
@@ -201,10 +188,6 @@ impl ProbePermit {
         }
         *active += 1;
         Some(Self(key))
-    }
-
-    fn read(self, read: impl FnOnce() -> Meta) -> Meta {
-        read()
     }
 }
 

@@ -82,7 +82,7 @@ fn render_in(cx: &mut TestAppContext, state: PreviewState) {
         };
         shell
     });
-    cx.update(|window, cx| {
+    let preview = cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             match state {
                 PreviewState::Covered => {
@@ -94,6 +94,7 @@ fn render_in(cx: &mut TestAppContext, state: PreviewState) {
                     host.input.cursor_settle.step(&host.pane);
                     host.input.cursor_settle.step(&host.pane);
                     assert!(host.input.cursor_settle.waiting(&host.pane));
+                    shell.arm_cursor_settle(window, cx);
                 }
                 PreviewState::Active => (),
             }
@@ -125,26 +126,47 @@ fn render_in(cx: &mut TestAppContext, state: PreviewState) {
                 );
             });
 
-            if state != PreviewState::Active {
-                if state == PreviewState::Covered {
-                    let host = shell.quick_look.as_ref().unwrap();
-                    host.view.update(cx, |view, cx| view.close(cx));
-                    assert!(!shell.quick_look_open(cx));
-                } else {
-                    shell.panes[0].as_mut().unwrap().input.cursor_settle = Default::default();
-                }
+            if state == PreviewState::Covered {
+                let host = shell.quick_look.as_ref().unwrap();
+                host.view.update(cx, |view, cx| view.close(cx));
+                assert!(!shell.quick_look_open(cx));
                 shell.sync_selection_previews(window, cx);
-                preview.update(cx, |view, cx| {
-                    assert!(view.refinement_mode == RefinementMode::Active);
-                    view.render(window, cx);
-                    let frame = view.drawn.as_ref().unwrap();
-                    assert_eq!(frame.generation, 42);
-                    assert!(
-                        frame.quality.requested.is_some(),
-                        "the first active render refines"
-                    );
-                });
             }
-        });
+            preview
+        })
     });
+
+    if state == PreviewState::Settling {
+        cx.run_until_parked();
+        let notified = Rc::new(std::cell::Cell::new(false));
+        let seen = notified.clone();
+        let _watch = cx.update(|_, cx| cx.observe(&shell, move |_, _| seen.set(true)));
+        cx.executor()
+            .advance_clock(std::time::Duration::from_millis(80));
+        cx.run_until_parked();
+        assert!(notified.get(), "the settle timer requests a repaint");
+        cx.update(|window, cx| window.draw(cx).clear(cx));
+        preview.read_with(cx, |view, _| {
+            assert!(view.refinement_mode == RefinementMode::Active);
+            let frame = view.drawn.as_ref().unwrap();
+            assert_eq!(frame.generation, 42);
+            assert!(
+                frame.quality.requested.is_some(),
+                "the first active render refines"
+            );
+        });
+    } else if state == PreviewState::Covered {
+        cx.update(|window, cx| {
+            preview.update(cx, |view, cx| {
+                assert!(view.refinement_mode == RefinementMode::Active);
+                view.render(window, cx);
+                let frame = view.drawn.as_ref().unwrap();
+                assert_eq!(frame.generation, 42);
+                assert!(
+                    frame.quality.requested.is_some(),
+                    "the first active render refines"
+                );
+            });
+        });
+    }
 }
