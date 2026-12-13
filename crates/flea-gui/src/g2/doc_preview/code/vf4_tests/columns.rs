@@ -220,6 +220,7 @@ fn columns_same_token_reply_invalidates_only_changed_preparation() {
             state: Answer::Styled,
             first: 1,
             total: 2,
+            rev: None,
             lines: vec![vec![(0, "x".repeat(4096))], vec![(0, "unchanged".into())]],
         };
         code.lines.sent(token);
@@ -276,6 +277,7 @@ fn tabbed_backend_rows_match_original_selection_bytes() {
                 state: Answer::Styled,
                 first: 1,
                 total: 2,
+                rev: None,
                 lines: vec![vec![(0, "all:".into())], vec![(1, "\t@echo ok".into())]],
             },
             cx,
@@ -305,6 +307,7 @@ fn selected_code_paints_each_syntax_color() {
                     state: Answer::Styled,
                     first: 1,
                     total: 1,
+                    rev: None,
                     lines: vec![vec![(1, "fn ".into()), (2, "\"value\"".into())]],
                 },
                 cx,

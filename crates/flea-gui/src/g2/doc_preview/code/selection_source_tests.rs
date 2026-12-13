@@ -6,7 +6,7 @@ use flea::ui_logic_doc_preview::code_view::Answer;
 use std::{cell::RefCell, rc::Rc};
 
 #[derive(Clone, Default)]
-struct Host(Rc<RefCell<Vec<(String, Ask)>>>);
+pub(super) struct Host(pub(super) Rc<RefCell<Vec<(String, Ask)>>>);
 
 impl super::super::CodeHost for Host {
     fn ask_code(&self, slot: &str, ask: &Ask) -> u64 {
@@ -36,6 +36,7 @@ fn formatted_json_fetches_missing_display_rows_and_writes_waiting_copy() {
                     state: Answer::Formatted,
                     first: 1,
                     total: 4,
+                    rev: None,
                     lines: vec![vec![(0, source[0].into())], vec![(1, source[1].into())]],
                 },
                 cx,
@@ -76,6 +77,7 @@ fn formatted_json_fetches_missing_display_rows_and_writes_waiting_copy() {
                         state: Answer::Formatted,
                         first: 3,
                         total: 4,
+                        rev: None,
                         lines: source[2..]
                             .iter()
                             .map(|line| vec![(0, (*line).into())])
@@ -91,12 +93,13 @@ fn formatted_json_fetches_missing_display_rows_and_writes_waiting_copy() {
     );
 }
 
-fn formatted_reply(token: u64, first: usize, total: usize, rows: &[&str]) -> Reply {
+pub(super) fn formatted_reply(token: u64, first: usize, total: usize, rows: &[&str]) -> Reply {
     Reply {
         token,
         state: Answer::Formatted,
         first,
         total,
+        rev: None,
         lines: rows.iter().map(|line| vec![(0, (*line).into())]).collect(),
     }
 }
@@ -201,6 +204,7 @@ fn plain_view(path: &str, host: &Host, cx: &mut Context<CodeView>) -> CodeView {
                 state: Answer::Plain,
                 first,
                 total: 3,
+                rev: None,
                 lines: vec![vec![(0, text.into())]],
             },
             cx,

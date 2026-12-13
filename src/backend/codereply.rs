@@ -105,6 +105,7 @@ pub(super) fn plain(ask: &Ask, data: &[u8]) -> String {
             range.first,
             range.total,
             &plain_lines(data, range.first, range.count),
+            Some(data),
         );
         out.insert_str(
             out.len() - 1,
@@ -121,6 +122,7 @@ pub(super) fn plain(ask: &Ask, data: &[u8]) -> String {
         ask.first,
         line_count(data),
         &plain_lines(data, ask.first, ask.count),
+        Some(data),
     )
 }
 
@@ -231,7 +233,7 @@ fn colour(
 
 fn styled(ask: &Ask, formatted: Option<usize>, source: &[u8], lines: &[Line]) -> String {
     let total = formatted.unwrap_or_else(|| line_count(source));
-    let mut answer = reply(ask, "styled", total, lines);
+    let mut answer = reply_at(ask, "styled", ask.first, total, lines, Some(source));
     if formatted.is_some() {
         answer.insert_str(answer.len() - 1, r#","formatted":true"#);
     }
@@ -240,10 +242,30 @@ fn styled(ask: &Ask, formatted: Option<usize>, source: &[u8], lines: &[Line]) ->
 
 // Sample output: {"t":"code","token":4,"slot":"look","state":"styled","first":1,"total":2,"lines":[[5,"fn",0," main"],[]]}
 pub(super) fn reply(ask: &Ask, state: &str, total: usize, lines: &[Line]) -> String {
-    reply_at(ask, state, ask.first, total, lines)
+    reply_at(ask, state, ask.first, total, lines, None)
 }
 
-fn reply_at(ask: &Ask, state: &str, first: usize, total: usize, lines: &[Line]) -> String {
+// FNV-1a 128 over the bytes rendered by the backend and their length.
+fn source_revision(source: &[u8]) -> u128 {
+    let mut hash = 0x6c62272e07bb014262b821756295c58d_u128;
+    for byte in source
+        .iter()
+        .copied()
+        .chain((source.len() as u64).to_le_bytes())
+    {
+        hash = (hash ^ u128::from(byte)).wrapping_mul(0x0000000001000000000000000000013b);
+    }
+    hash
+}
+
+fn reply_at(
+    ask: &Ask,
+    state: &str,
+    first: usize,
+    total: usize,
+    lines: &[Line],
+    source: Option<&[u8]>,
+) -> String {
     let mut out = format!(
         r#"{{"t":"code","token":{},"slot":"{}","state":"{}","first":{},"total":{},"lines":["#,
         ask.token,
@@ -263,7 +285,12 @@ fn reply_at(ask: &Ask, state: &str, first: usize, total: usize, lines: &[Line]) 
         }
         out.push(']');
     }
-    out.push_str("]}");
+    out.push(']');
+    if let Some(source) = source {
+        use std::fmt::Write as _;
+        let _ = write!(out, r#","rev":"{:032x}""#, source_revision(source));
+    }
+    out.push('}');
     out
 }
 
@@ -276,4 +303,29 @@ fn r2_styled_code_reply_marks_only_formatter_output() {
     let formatted = styled(&ask, Some(1), raw, &[]);
     assert!(formatted.contains(r#""state":"styled""#));
     assert!(formatted.contains(r#""formatted":true"#));
+}
+
+#[test]
+fn code_replies_share_a_revision_for_the_same_source_bytes() {
+    let ask = Ask::parse(r#"{"path":"/example.json"}"#);
+    let revision = |answer: String| {
+        let doc = flea::jsondoc::parse(&answer).unwrap();
+        let rev = doc
+            .get("rev")
+            .and_then(flea::jsondoc::Json::as_str)
+            .unwrap();
+        assert_eq!(rev.len(), 32);
+        assert!(rev
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)));
+        rev.to_owned()
+    };
+    let old = br#"{"one":1,"two":2}"#;
+    let new = br#"{"one":9,"two":8}"#;
+    let old_rev = revision(styled(&ask, Some(4), old, &[]));
+    let new_rev = revision(styled(&ask, Some(4), new, &[]));
+    assert_ne!(old_rev, new_rev);
+    assert_eq!(old_rev, revision(plain(&ask, old)));
+    assert_eq!(new_rev, revision(plain(&ask, new)));
+    assert!(!reply(&ask, "failed", 0, &[]).contains(r#""rev""#));
 }

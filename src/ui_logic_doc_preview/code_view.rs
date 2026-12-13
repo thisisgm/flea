@@ -78,6 +78,7 @@ pub struct Reply {
     pub first: usize,
     pub total: usize,
     pub lines: Vec<Runs>,
+    pub rev: Option<String>,
 }
 
 /// The lines the view shows: the 1-based first line in view and how many rows of lines fit.
@@ -102,6 +103,9 @@ pub struct Lines {
     pub margin: usize,
     pub answer: Answer,
     pub total: usize,
+    /// The first source revision held by this view and whether a later viewport answer disagreed.
+    pub rev: Option<String>,
+    pub rev_changed: bool,
     held: BTreeMap<usize, Runs>,
     /// The token of the ask in flight, 0 when none.
     pub token: u64,
@@ -125,6 +129,8 @@ impl Lines {
 
     fn reset(&mut self) {
         self.held.clear();
+        self.rev = None;
+        self.rev_changed = false;
         self.total = 0;
         self.answer = Answer::Pending;
         self.token = 0;
@@ -289,6 +295,13 @@ impl Lines {
             return false;
         }
         self.token = 0;
+        if reply.state.settled() {
+            if self.rev.is_none() {
+                self.rev = reply.rev;
+            } else if reply.rev.is_some() && self.rev != reply.rev {
+                self.rev_changed = true;
+            }
+        }
         self.answer = reply.state;
         self.total = reply.total;
         for (i, runs) in reply.lines.into_iter().enumerate() {

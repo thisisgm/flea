@@ -178,6 +178,7 @@ pub(crate) fn code_reply(doc: &Json) -> code_view::Reply {
         first: doc.get("first").map_or(1, |_| number(doc, "first")),
         total: number(doc, "total"),
         lines: runs(doc),
+        rev: doc.get("rev").and_then(Json::as_str).map(str::to_owned),
     }
 }
 
@@ -232,14 +233,20 @@ pub(crate) fn font_reply(doc: &Json) -> flea::ui_logic_doc_preview::font::Reply 
 #[test]
 fn r3_code_wire_distinguishes_formatted_and_styled_in_both_slots() -> Result<(), String> {
     for slot in ["look", "column"] {
-        for (flag, expected) in [
-            (r#","formatted":true"#, Answer::Formatted),
-            ("", Answer::Styled),
+        for (flag, expected, rev) in [
+            (
+                r#","formatted":true,"rev":"00112233445566778899aabbccddeeff""#,
+                Answer::Formatted,
+                Some("00112233445566778899aabbccddeeff"),
+            ),
+            ("", Answer::Styled, None),
         ] {
             let line =
                 format!(r#"{{"t":"code","token":4,"slot":"{slot}","state":"styled"{flag}}}"#);
             let doc = flea::jsondoc::parse(&line)?;
-            assert_eq!(code_reply(&doc).state, expected, "{slot}");
+            let reply = code_reply(&doc);
+            assert_eq!(reply.state, expected, "{slot}");
+            assert_eq!(reply.rev.as_deref(), rev, "{slot}");
         }
     }
     Ok(())

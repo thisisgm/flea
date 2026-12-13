@@ -154,6 +154,10 @@ impl CodeView {
     }
 
     fn fetch_selection(&mut self, from: usize, cx: &mut Context<Self>) {
+        if self.lines.rev_changed {
+            self.block_changed(cx);
+            return;
+        }
         self.selection.set_pending(false);
         if self.selection.lines.is_none() {
             if let Some(range) = self.selection.range() {
@@ -191,7 +195,8 @@ impl CodeView {
             return;
         };
         let expected = fetch.first_missing;
-        if reply.total != self.lines.total {
+        if reply.total != self.lines.total || self.lines.rev != reply.rev || self.lines.rev_changed
+        {
             self.block_changed(cx);
             return;
         }
@@ -276,3 +281,7 @@ fn gm_prevsel_original_read_is_bounded_and_rejects_nonregular_files() {
 #[cfg(test)]
 #[path = "selection_source_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "selection_source_rev_tests.rs"]
+mod rev_tests;
