@@ -31,23 +31,51 @@ fn redraw(cx: &mut VisualTestContext) {
     });
 }
 
+fn first_screen(path: String, cx: &mut Context<CsvView>) -> CsvView {
+    let mut view = tests::table_view(true);
+    view.set_path("partially-loaded.csv", cx);
+    view.path = path;
+    view.feed.margin = 0;
+    assert_eq!(view.feed.ask().expect("first screen ask").count, 2);
+    view.feed.sent(1);
+    assert!(view.answered(
+        r#"{"t":"code","token":1,"state":"plain","first":1,"total":4,"records":4,"firstRecord":1,"lines":[[0,"Name"],[0,"first"]]}"#,
+        cx,
+    ));
+    view
+}
+
+#[test]
+fn csv_select_all_copies_growth_below_the_loaded_window() {
+    for text in [
+        "Name\nfirst\nOLD\ninserted\nlast\n",
+        "Name\nfirst\nOLD\nlast\nappended\n",
+    ] {
+        let (_file, path) = file(ORIGINAL.as_bytes());
+        run(
+            |_, cx| first_screen(path.clone(), cx),
+            |view, cx| {
+                let (start, _) = view.read_with(cx, |view, _| {
+                    assert_eq!(view.feed.records, 4);
+                    assert!(view.feed.table.at_record(3).is_none());
+                    endpoints(&view.selection)
+                });
+                std::fs::write(&path, text).expect("grow CSV below the loaded window");
+                cx.simulate_click(start, Modifiers::none());
+                cx.simulate_keystrokes("ctrl-a ctrl-c");
+                cx.run_until_parked();
+                assert_eq!(clipboard(cx).as_deref(), Some(text));
+                view.read_with(cx, |view, _| assert_eq!(view.copy_notice, None));
+            },
+        );
+    }
+}
+
 #[test]
 fn matching_csv_reread_does_not_supply_text_for_the_next_gesture() {
     let (_file, path) = file(ORIGINAL.as_bytes());
     run(
-        |_, cx| {
-            let mut view = tests::table_view(true);
-            view.set_path("partially-loaded.csv", cx);
-            view.path = path.clone();
-            view.feed.margin = 0;
-            assert_eq!(view.feed.ask().expect("first screen ask").count, 2);
-            view.feed.sent(1);
-            assert!(view.answered(
-                r#"{"t":"code","token":1,"state":"plain","first":1,"total":4,"records":4,"firstRecord":1,"lines":[[0,"Name"],[0,"first"]]}"#,
-                cx,
-            ));
-            view
-        },
+        |_, cx| first_screen(path.clone(), cx),
         |view, cx| {
             let (start, _) = view.read_with(cx, |view, _| {
                 assert!(view.feed.table.at_record(3).is_none());
@@ -150,10 +178,10 @@ fn csv_copy_checks_disk_and_owns_the_changed_notice(app: &mut TestAppContext) {
         cx.simulate_mouse_down(start, MouseButton::Left, Modifiers::none());
         cx.simulate_mouse_move(end, Some(MouseButton::Left), Modifiers::none());
         table.update(cx, |view, _| remove_middle_row(view));
-        let on_disk = if reset == 0 {
-            format!("{ORIGINAL}appended\n")
-        } else {
-            CHANGED.to_owned()
+        let on_disk = match reset {
+            0 => format!("{ORIGINAL}appended\n"),
+            1 => "Name\nfirst\ninserted\nOLD\nlast\n".to_owned(),
+            _ => CHANGED.to_owned(),
         };
         std::fs::write(&path, on_disk).expect("change CSV on disk");
         cx.update(|_, cx| cx.write_to_clipboard(ClipboardItem::new_string("sentinel".into())));
@@ -164,10 +192,7 @@ fn csv_copy_checks_disk_and_owns_the_changed_notice(app: &mut TestAppContext) {
         if reset == 0 {
             assert_eq!(clipboard(cx).as_deref(), Some(ORIGINAL.trim_end()));
             assert_eq!(footer(&shell, cx), before);
-            cx.simulate_keystrokes("ctrl-a ctrl-c");
-            cx.run_until_parked();
-            assert_eq!(clipboard(cx).as_deref(), Some(ORIGINAL));
-            assert_eq!(footer(&shell, cx), before);
+            table.read_with(cx, |view, _| assert_eq!(view.copy_notice, None));
             continue;
         }
 

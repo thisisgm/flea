@@ -173,14 +173,18 @@ impl CsvView {
             self.complete_selection(missing_chunks(&self.selection, &range), cx);
             return;
         };
-        if self.same_csv_source(&table) {
+        let whole = range.start == Position::default() && range.end.byte == usize::MAX;
+        let records = record_count(&table);
+        let count_matches = if whole {
+            records == self.feed.records
+        } else {
+            records >= self.feed.records
+        };
+        if count_matches && self.same_loaded_rows(&table) {
             add_available(&mut self.selection, &table, &range);
-        } else if range.start == Position::default()
-            && range.end.byte == usize::MAX
-            && table.header.is_some()
-        {
+        } else if whole && table.header.is_some() {
             let end = Position {
-                chunk: record_count(&table) - 1,
+                chunk: records - 1,
                 byte: usize::MAX,
             };
             self.selection.chunks.clear();
@@ -196,9 +200,8 @@ impl CsvView {
         self.complete_selection(false, cx);
     }
 
-    fn same_csv_source(&self, table: &csv::Table) -> bool {
-        record_count(table) >= self.feed.records
-            && self.feed.table.header == table.header
+    fn same_loaded_rows(&self, table: &csv::Table) -> bool {
+        self.feed.table.header == table.header
             && self.feed.table.rows.iter().all(|row| {
                 table
                     .at_record(row.record)

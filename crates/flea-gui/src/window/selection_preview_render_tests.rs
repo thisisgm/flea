@@ -3,17 +3,9 @@ use crate::{
     backend::Backend,
     input::cursor_settle::SETTLE_MS,
     state::{tests::shell_with, Shell},
-    window::startup::View,
+    window::{columns_tests::host, startup::View},
 };
-use gpui::{Entity, TestAppContext, VisualTestContext};
-
-struct PreviewRoot(Entity<SelectionPreview>);
-
-impl Render for PreviewRoot {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        self.0.clone()
-    }
-}
+use gpui::{TestAppContext, VisualTestContext};
 
 fn draw(cx: &mut VisualTestContext) {
     cx.update(|window, cx| {
@@ -98,8 +90,10 @@ fn render_in(cx: &mut TestAppContext, state: PreviewState) {
         };
         shell
     });
-    let preview = cx.update(|window, cx| {
-        let preview = shell.update(cx, |shell, cx| {
+    cx.update(|window, cx| {
+        shell.update(cx, |shell, cx| {
+            host::settle(shell, window, cx);
+            assert!(shell.shown_view() == View::Columns);
             match state {
                 PreviewState::Covered => {
                     assert!(shell.open_quick_look(0, window, cx));
@@ -110,33 +104,30 @@ fn render_in(cx: &mut TestAppContext, state: PreviewState) {
                     host.input.cursor_settle.step(&host.pane);
                     host.input.cursor_settle.step(&host.pane);
                     assert!(host.input.cursor_settle.waiting(&host.pane));
-                    shell.arm_cursor_settle(window, cx);
                 }
                 PreviewState::Active => (),
             }
-
-            shell.sync_selection_previews(window, cx);
-            if state == PreviewState::Settling {
-                // Keep preview notifications out of the Shell timer observation.
-                shell.panes[0].as_mut().unwrap().preview_watch = None;
-            }
-            let preview = shell.selection_preview(0).unwrap();
-            preview.update(cx, |view, _| {
-                view.drawn = None;
-                view.port.0.borrow_mut().loading_at = None;
-                view.pending = Some(pending(shell, 42));
-                if state != PreviewState::Active {
-                    let expected = if state == PreviewState::Covered {
-                        RefinementMode::Covered
-                    } else {
-                        RefinementMode::Deferred
-                    };
-                    assert!(view.refinement_mode == expected);
-                }
-            });
-            preview
         });
-        window.replace_root(cx, |_, _| PreviewRoot(preview.clone()));
+    });
+    draw(cx);
+    let preview = shell.update(cx, |shell, cx| {
+        if state == PreviewState::Settling {
+            // Keep preview notifications out of the Shell timer observation.
+            shell.panes[0].as_mut().unwrap().preview_watch = None;
+        }
+        let preview = shell.selection_preview(0).unwrap();
+        preview.update(cx, |view, _| {
+            let expected = match state {
+                PreviewState::Active => RefinementMode::Active,
+                PreviewState::Settling => RefinementMode::Deferred,
+                PreviewState::Covered => RefinementMode::Covered,
+            };
+            assert!(view.refinement_mode == expected);
+            *view.rect.borrow_mut() = None;
+            view.drawn = None;
+            view.port.0.borrow_mut().loading_at = None;
+            view.pending = Some(pending(shell, 42));
+        });
         preview
     });
 
@@ -144,6 +135,7 @@ fn render_in(cx: &mut TestAppContext, state: PreviewState) {
         draw(cx);
         preview.read_with(cx, |view, _| {
             let frame = view.pending.as_ref().unwrap();
+            assert_eq!(frame.generation, 42);
             assert!(frame.image.is_none());
             assert!(
                 frame.quality.requested.is_none(),
@@ -157,6 +149,7 @@ fn render_in(cx: &mut TestAppContext, state: PreviewState) {
     });
     draw(cx);
     preview.read_with(cx, |view, _| {
+        assert!(view.rect.borrow().is_some(), "Shell lays out the preview");
         if state == PreviewState::Covered {
             assert!(view.drawn.is_none(), "the covered preview does not poll");
             assert!(view.pending.as_ref().unwrap().quality.requested.is_none());
@@ -172,13 +165,10 @@ fn render_in(cx: &mut TestAppContext, state: PreviewState) {
     });
 
     if state == PreviewState::Covered {
-        cx.update(|window, cx| {
-            shell.update(cx, |shell, cx| {
-                let host = shell.quick_look.as_ref().unwrap();
-                host.view.update(cx, |view, cx| view.close(cx));
-                assert!(!shell.quick_look_open(cx));
-                shell.sync_selection_previews(window, cx);
-            });
+        shell.update(cx, |shell, cx| {
+            let host = shell.quick_look.as_ref().unwrap();
+            host.view.update(cx, |view, cx| view.close(cx));
+            assert!(!shell.quick_look_open(cx));
         });
     }
 
@@ -190,6 +180,7 @@ fn render_in(cx: &mut TestAppContext, state: PreviewState) {
             shell.update(cx, |shell, _| {
                 let host = shell.panes[0].as_mut().unwrap();
                 if let Some(columns) = host.columns.as_mut() {
+                    // The initial Columns draw can rearm its landing timer while parking.
                     columns.timer = None;
                 }
             });
@@ -207,9 +198,6 @@ fn render_in(cx: &mut TestAppContext, state: PreviewState) {
             .advance_clock(std::time::Duration::from_millis(1));
         cx.run_until_parked();
         assert!(notified.get() >= 1, "the settle timer requests a repaint");
-        cx.update(|window, cx| {
-            shell.update(cx, |shell, cx| shell.sync_selection_previews(window, cx));
-        });
     }
 
     if state != PreviewState::Active {
