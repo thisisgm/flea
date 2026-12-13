@@ -91,19 +91,12 @@ impl Model {
             Some(Card::Combine(_)) => Action::Combine,
             None => return,
         };
-        let Some(source) = self
-            .selection
-            .as_ref()
-            .and_then(|selection| selection.files.first())
-        else {
-            return;
-        };
         self.run = Some(Run {
             ticket,
             operation: None,
             cancel_requested: false,
             action,
-            source: source.path.clone(),
+            source: self.selection.as_ref().unwrap().files[0].path.clone(),
             last_receipt: None,
         });
         self.busy = true;

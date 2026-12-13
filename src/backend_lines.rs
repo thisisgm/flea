@@ -1,18 +1,23 @@
 // Bound the temporary allocation for a normal reply.
-const MAX_LINE_BYTES: usize = 16 * 1024 * 1024;
+pub const MAX_LINE_BYTES: usize = 16 * 1024 * 1024;
 // One path-list reply can carry the selection from a million-row listing.
 const MAX_BULK_LINE_BYTES: usize = 256 * 1024 * 1024;
-const BULK_PREFIXES: [&[u8]; 2] = [br#"{"t":"paths","#, br#"{"t":"roots","#];
+const BULK_PREFIXES: [&[u8]; 3] = [
+    br#"{"t":"paths","#,
+    br#"{"t":"roots","#,
+    br#"{"t":"transferdone","#,
+];
 
+/// Frames backend stdout and reports each oversized reply once.
 #[derive(Default)]
-pub(super) struct Lines {
+pub struct Lines {
     bytes: Vec<u8>,
     discarding: bool,
 }
 
 impl Lines {
     // Sample input: b"{\"t\":\"changed\",\"path\":\"/files\"}\n" emits one reply.
-    pub(super) fn push(&mut self, chunk: &[u8], eof: bool, emit: impl FnMut(Option<&[u8]>)) {
+    pub fn push(&mut self, chunk: &[u8], eof: bool, emit: impl FnMut(Option<&[u8]>)) {
         self.push_with_limits(chunk, eof, MAX_LINE_BYTES, MAX_BULK_LINE_BYTES, emit);
     }
 
@@ -94,17 +99,23 @@ mod tests {
 
     #[test]
     fn atomicity_bulk_roots_exceed_the_ordinary_limit_and_release_the_buffer() {
+        assert_large_reply(r#"{"t":"roots","id":1,"job":true,"kind":"copy","paths":["#);
+    }
+
+    #[test]
+    fn atomicity_bulk_transferdone_releases_the_buffer() {
+        assert_large_reply(r#"{"t":"transferdone","id":1,"ok":0,"failed":1,"retryPaths":["#);
+    }
+
+    fn assert_large_reply(prefix: &str) {
         let mut lines = Lines::default();
         let path = "/source/file";
         let entries = MAX_LINE_BYTES / (path.len() + 3) + 1;
         let paths = format!(r#""{path}","#).repeat(entries);
-        let reply = format!(
-            r#"{{"t":"roots","id":1,"job":true,"kind":"copy","paths":[{}]}}"#,
-            paths.trim_end_matches(','),
-        );
+        let reply = format!("{prefix}{}]}}", paths.trim_end_matches(','));
         assert!(reply.len() > MAX_LINE_BYTES);
         for chunk in reply.as_bytes().chunks(8192) {
-            lines.push(chunk, false, |_| panic!("rejected the bulk roots reply"));
+            lines.push(chunk, false, |_| panic!("rejected the bulk reply"));
         }
         assert!(lines.bytes.capacity() > MAX_LINE_BYTES);
         lines.push(b"\n", false, |line| {

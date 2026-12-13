@@ -69,12 +69,7 @@ impl Shell {
             return Ok(false);
         };
         if host.stopped {
-            let target = match step {
-                Step::Open(path) | Step::OpenPlace(path) => path,
-                Step::Retry | Step::Reload => super::state_reload::retry_target(host).to_owned(),
-                _ => return Ok(false),
-            };
-            return self.respawn_pane_backend(side, target, window, cx);
+            return self.respawn_pane_backend(side, step, window, cx);
         }
         let failure = self.locale.catalog.tr("navigation.save_failed");
         host.prepare_grid_anchor();

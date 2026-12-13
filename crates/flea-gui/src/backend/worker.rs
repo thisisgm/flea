@@ -1,4 +1,5 @@
 use super::{failure, transport, Closing, Control, Event, Failure};
+use flea::backend_lines::Lines;
 use flea::protocol::Request;
 use std::io::{self, Read, Write};
 use std::os::{fd::AsRawFd, unix::net::UnixStream};
@@ -115,10 +116,6 @@ fn retry(error: &io::Error) -> bool {
         io::ErrorKind::WouldBlock | io::ErrorKind::Interrupted
     )
 }
-
-#[path = "worker_lines.rs"]
-mod lines;
-use lines::Lines;
 
 pub(super) struct Worker<'a> {
     requests: Receiver<Control>,

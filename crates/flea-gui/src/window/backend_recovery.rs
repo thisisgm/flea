@@ -1,3 +1,4 @@
+use super::navigate::Step;
 use crate::{
     backend::{Backend, Failure},
     navigation::{Command, Refusal},
@@ -13,7 +14,7 @@ impl Shell {
     pub(super) fn respawn_pane_backend(
         &mut self,
         side: usize,
-        target_path: String,
+        step: Step,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Result<bool, Refusal> {
@@ -23,6 +24,18 @@ impl Shell {
         let Some(host) = self.panes[side].as_mut().filter(|host| host.stopped) else {
             return Ok(false);
         };
+        let retry = matches!(step, Step::Retry | Step::Reload);
+        let recent_retry = retry && host.recent.on;
+        let recent_back = host.recent.on && matches!(step, Step::Back | Step::MouseBack | Step::Up);
+        let retry_target = super::state_reload::retry_target(host);
+        let target_path = match &step {
+            Step::Open(path) | Step::OpenPlace(path) => path.as_str(),
+            Step::Retry | Step::Reload => retry_target,
+            _ if recent_back => host.recent.from.as_str(),
+            _ => return Ok(false),
+        };
+        let same_target = target_path == retry_target;
+        let target_path = target_path.to_owned();
         let now = Instant::now();
         host.restarts
             .retain(|&at| now.duration_since(at) < RESTART_WINDOW);
@@ -39,7 +52,7 @@ impl Shell {
             return Ok(false);
         }
 
-        let retry = target_path == super::state_reload::retry_target(host);
+        let recent_order = host.nav.order;
         host.reader = None;
         host.backend = None;
         host.pane.fail("backend", "", "", 0, host.pane.now());
@@ -52,7 +65,14 @@ impl Shell {
         host.watch_task = None;
         host.garbled_wait = None;
         host.pane.greatest_listing = 0;
-        let opened = if retry {
+        let opened = if recent_retry {
+            host.nav.order = recent_order;
+            host.pane.swap.end(host.pane.now(), "recent");
+            host.nav
+                .list_paths(&mut host.pane, &host.recent.paths, false)
+        } else if recent_back {
+            host.close_recent()
+        } else if same_target {
             host.nav.open_without_history(
                 &mut host.pane,
                 &target_path,
@@ -66,21 +86,34 @@ impl Shell {
         if !opened {
             return Ok(false);
         }
-        let Some(listing) = host
-            .nav
-            .take()
-            .into_iter()
-            .find_map(|command| match command {
-                Command::List(listing) => Some(listing),
-                _ => None,
-            })
+        let Some((listing, paths)) =
+            host.nav
+                .take()
+                .into_iter()
+                .find_map(|command| match command {
+                    Command::List(listing) => Some((listing, None)),
+                    Command::ListPaths(listing, paths) => Some((listing, Some(paths))),
+                    _ => None,
+                })
         else {
             return Ok(false);
         };
 
         host.restarts.push_back(now);
         let virtual_place = listing.path.starts_with("plugin://");
-        let started = if virtual_place {
+        let started = if recent_retry {
+            #[cfg(test)]
+            if cx
+                .try_global::<crate::state::constructor_fixture::Services>()
+                .is_some()
+            {
+                crate::state::constructor_fixture::start_backend(&listing, cx)
+            } else {
+                Backend::start_idle()
+            }
+            #[cfg(not(test))]
+            Backend::start_idle()
+        } else if virtual_place {
             Backend::start_idle()
         } else {
             #[cfg(test)]
@@ -133,7 +166,11 @@ impl Shell {
         self.lifecycle.restarted(side);
         self.plugin_place_routes(window, cx);
         if let Some(host) = self.panes[side].as_mut() {
-            if virtual_place {
+            if let Some(paths) = paths {
+                host.nav.out.push(Command::ListPaths(listing, paths));
+                self.cancel_recent_ask(side, cx);
+                self.run_navigation(side, window, cx);
+            } else if virtual_place {
                 host.nav.out.push(Command::List(listing));
                 self.run_navigation(side, window, cx);
             } else {

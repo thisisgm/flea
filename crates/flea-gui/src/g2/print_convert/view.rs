@@ -297,11 +297,9 @@ fn convert(
 }
 
 pub(super) fn convert_path(view: &OutputView, s: &super::convert::Convert) -> String {
-    if let [first, .., last] = s.outputs.as_slice() {
-        if s.kind != Kind::Pdf {
-            return first.clone();
-        }
-        let last = last.rsplit('/').next().unwrap_or("");
+    if s.kind == Kind::Pdf && s.outputs.len() > 1 {
+        let first = s.outputs.first().unwrap();
+        let last = s.outputs.last().unwrap().rsplit('/').next().unwrap_or("");
         view.catalog
             .tr_args("dialogs.output.output_range", &[first, last])
     } else {

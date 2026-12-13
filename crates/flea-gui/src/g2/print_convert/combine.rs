@@ -26,12 +26,7 @@ pub struct Combine {
 
 impl Combine {
     pub fn new(selection: &Selection) -> Self {
-        let first = Path::new(
-            selection
-                .files
-                .first()
-                .map_or("", |file| file.path.as_str()),
-        );
+        let first = Path::new(&selection.files[0].path);
         let format = output::combined_format(first).to_string();
         Self {
             name: output::combined_name(first, &format),
@@ -82,8 +77,7 @@ impl Combine {
         {
             return Err("dialogs.output.error.name");
         }
-        let first = selection.files.first().ok_or("dialogs.output.error.name")?;
-        Ok(Path::new(&first.path)
+        Ok(Path::new(&selection.files[0].path)
             .with_file_name(&self.name)
             .to_string_lossy()
             .into_owned())
@@ -95,13 +89,7 @@ impl Model {
         if !self.editable() {
             return;
         }
-        let Some(selection) = &self.selection else {
-            return;
-        };
-        let Some(first) = selection.files.first() else {
-            return;
-        };
-        let count = selection.files.len();
+        let count = self.selection.as_ref().map_or(0, |s| s.files.len());
         let Some(Card::Combine(c)) = &mut self.card else {
             return;
         };
@@ -146,7 +134,10 @@ impl Model {
                     c.settings.background = Background::White;
                 }
                 if !c.custom_name {
-                    c.name = output::combined_name(Path::new(&first.path), format);
+                    c.name = output::combined_name(
+                        Path::new(&self.selection.as_ref().unwrap().files[0].path),
+                        format,
+                    );
                 }
             }
             _ => return,
@@ -172,8 +163,8 @@ impl Model {
         selection.files.insert(to, file);
         c.focused = Some(to);
         self.focus = Some(Focus::Preview);
-        if let Some(first) = selection.files.first().filter(|_| !c.custom_name) {
-            c.name = output::combined_name(Path::new(&first.path), &c.format);
+        if !c.custom_name {
+            c.name = output::combined_name(Path::new(&selection.files[0].path), &c.format);
         }
         self.probe(catalog);
     }

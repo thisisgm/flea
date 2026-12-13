@@ -2,6 +2,8 @@ use super::*;
 
 #[path = "status_backend_garbled_tests.rs"]
 mod garbled;
+#[path = "status_backend_recent_tests.rs"]
+mod recent;
 
 // EY-468: one line the backend writes that is not protocol costs that line only; the listing stays, as v0.3.12 does.
 #[gpui::test]
@@ -174,7 +176,7 @@ fn atomicity_garbled_swap_releases_busy_and_retries_the_failed_destination(
 }
 
 fn crashing_child(path: &str, first: usize) -> std::io::Result<Backend> {
-    let mut child = std::process::Command::new("/bin/sh");
+    let mut child = std::process::Command::new("sh");
     child.args([
         "-c",
         r#"
@@ -329,7 +331,12 @@ fn atomicity_closing_a_window_prevents_backend_respawn(cx: &mut TestAppContext) 
             assert!(shell.lifecycle.begin_close());
             assert_eq!(shell.lifecycle.phase(), Phase::Draining);
             assert_eq!(
-                shell.respawn_pane_backend(0, "/next".into(), window, cx),
+                shell.respawn_pane_backend(
+                    0,
+                    crate::window::navigate::Step::Open("/next".into()),
+                    window,
+                    cx
+                ),
                 Ok(false)
             );
             let host = shell.panes[0].as_ref().unwrap();
