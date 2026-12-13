@@ -1,4 +1,5 @@
 use super::*;
+use crate::window::dispatch::test_shell::open_root;
 use std::ops::Range;
 
 const OVERSIZED_BOXES: usize = 65_537;
@@ -40,6 +41,22 @@ fn start_extension(view: &Entity<PdfView>, points: &Points, cx: &mut VisualTestC
     });
 }
 
+fn scroll_cancel(view: &Entity<PdfView>, points: &Points, cx: &mut VisualTestContext) {
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            view.surface.scroll_to(0.);
+            assert_ne!(
+                view.displayed_text_page(points.right_of_b)
+                    .map(|(page, _)| page),
+                Some(1)
+            );
+            view.layout_text(view.text.frame, window, cx);
+            assert!(view.text.press.is_none());
+            assert_eq!(view.text.requested, BTreeSet::from([1]));
+        });
+    });
+}
+
 fn reply_page_one(view: &mut PdfView, boxes: usize, cx: &mut Context<PdfView>) {
     view.apply(
         Reply::Text {
@@ -71,21 +88,83 @@ fn r9_pdf_scroll_cancelled_shift_click_restores_copy() {
     run_release(|view, points, cx| {
         let selected = select_first_page(&view, &points, cx);
         start_extension(&view, &points, cx);
-        cx.update(|window, cx| {
+        scroll_cancel(&view, &points, cx);
+        view.update(cx, |view, cx| reply_page_one(view, DRAG_BOXES, cx));
+        assert_surviving_copy(&view, selected, cx);
+    });
+}
+
+#[test]
+fn cancelled_failed_reply_allows_queued_copy() {
+    cancelled_error_allows_copy(ExtractedText::Failed, true);
+}
+
+#[test]
+fn cancelled_failed_reply_allows_fresh_copy() {
+    cancelled_error_allows_copy(ExtractedText::Failed, false);
+}
+
+#[test]
+fn cancelled_over_limit_reply_allows_queued_copy() {
+    cancelled_error_allows_copy(ExtractedText::OverLimit, true);
+}
+
+#[test]
+fn cancelled_over_limit_reply_allows_fresh_copy() {
+    cancelled_error_allows_copy(ExtractedText::OverLimit, false);
+}
+
+fn cancelled_error_allows_copy(text: ExtractedText, queued: bool) {
+    run_release(|view, points, cx| {
+        let (range, copied) = select_first_page(&view, &points, cx);
+        view.read_with(cx, |view, _| {
+            assert!(!view.text.selection.chunks.contains_key(&1));
+        });
+        start_extension(&view, &points, cx);
+        scroll_cancel(&view, &points, cx);
+        if queued {
+            cx.simulate_keystrokes("ctrl-c");
+        }
+        assert_eq!(clipboard(cx).as_deref(), Some(SENTINEL));
+
+        let mut app = cx.cx.clone();
+        let (shell, footer_cx) = open_root(&mut app, "omarchy");
+        footer_cx.update(|window, cx| {
             view.update(cx, |view, cx| {
-                view.surface.scroll_to(0.);
-                assert_ne!(
-                    view.displayed_text_page(points.right_of_b)
-                        .map(|(page, _)| page),
-                    Some(1)
+                view.selection_footer.mount(window, cx);
+                view.apply(
+                    Reply::Text {
+                        doc: 1,
+                        page: 1,
+                        text,
+                    },
+                    cx,
                 );
-                view.layout_text(view.text.frame, window, cx);
-                assert!(view.text.press.is_none());
-                assert_eq!(view.text.requested, BTreeSet::from([1]));
-                reply_page_one(view, DRAG_BOXES, cx);
             });
         });
-        assert_surviving_copy(&view, selected, cx);
+        view.read_with(cx, |view, _| {
+            assert!(view.text.requested.is_empty());
+            assert!(view.text.copy_limited.is_none());
+            assert!(!view.text.selection.waiting());
+            assert_eq!(view.text.selection.range(), Some(range));
+        });
+        if !queued {
+            assert_eq!(clipboard(cx).as_deref(), Some(SENTINEL));
+            cx.simulate_keystrokes("ctrl-c");
+        }
+        assert_eq!(clipboard(cx).as_deref(), Some(copied.as_str()));
+        footer_cx.run_until_parked();
+        shell.update(footer_cx, |shell, cx| {
+            assert!(shell
+                .footer(cx)
+                .read(cx)
+                .message_line()
+                .read(cx)
+                .drawn()
+                .primary
+                .is_empty());
+            shell.stop_for_app_quit();
+        });
     });
 }
 

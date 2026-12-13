@@ -105,7 +105,11 @@ impl PdfView {
                     ExtractedText::OverLimit => CopyLimit::Bytes,
                     _ => CopyLimit::Unreadable,
                 };
-                self.abort_copy(limit, cx);
+                if self.page_active_for_selection(page) {
+                    self.abort_copy(limit, cx);
+                } else {
+                    self.finish_text_reply(cx);
+                }
                 cx.notify();
                 return;
             }
@@ -169,6 +173,29 @@ impl PdfView {
                 }
             }
         }
+        self.finish_text_reply(cx);
+        cx.notify();
+    }
+
+    fn page_active_for_selection(&self, page: usize) -> bool {
+        let in_range = self
+            .text
+            .selection
+            .range()
+            .is_some_and(|range| (range.start.chunk..=range.end.chunk).contains(&page));
+        let for_press = self
+            .text
+            .press
+            .as_ref()
+            .is_some_and(|press| press.page == page);
+        let for_replay = self.text.replay.is_some_and(|(at, _)| {
+            self.displayed_text_page(at)
+                .is_some_and(|(target, _)| target == page)
+        });
+        in_range || for_press || for_replay
+    }
+
+    fn finish_text_reply(&mut self, cx: &mut Context<Self>) {
         if !self.text.selection.dragging()
             && self.text.press.is_none()
             && self.text.replay.is_none()
@@ -177,7 +204,6 @@ impl PdfView {
         {
             self.finish_text(cx);
         }
-        cx.notify();
     }
 
     fn abort_copy(&mut self, limit: CopyLimit, cx: &mut Context<Self>) {
