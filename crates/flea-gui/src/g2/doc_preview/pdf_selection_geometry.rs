@@ -135,6 +135,7 @@ impl PdfSelection {
         self.oversized_geometry.clear();
         self.press = None;
         self.replay = None;
+        self.stationary_press = None;
     }
 
     pub(super) fn keep_geometry_text(&mut self) {

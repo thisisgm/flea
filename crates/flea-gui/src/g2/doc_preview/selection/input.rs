@@ -72,6 +72,9 @@ impl Selection {
         state.head = end;
         state.dragging = false;
         state.word = None;
+        if state.copy_state == CopyState::Gesture {
+            state.copy_state = CopyState::Idle;
+        }
         state.copy_requested = false;
         state.copied = None;
         drop(state);
@@ -182,7 +185,7 @@ impl Selection {
     /// True while a range's text is on its way or a Copy is waiting for it.
     pub fn waiting(&self) -> bool {
         let s = self.state.borrow();
-        s.copy_state == CopyState::Pending || s.copy_requested
+        matches!(s.copy_state, CopyState::Pending | CopyState::Gesture) || s.copy_requested
     }
 
     pub(in crate::g2::doc_preview) fn block_copy(&self) {
@@ -329,7 +332,9 @@ pub fn key(event: &KeyDownEvent, window: &mut Window, cx: &mut App) -> bool {
             return true;
         }
         let selected = state.anchor.is_some_and(|anchor| anchor != state.head);
-        if selected && (state.copy_state != CopyState::Idle || state.dragging) {
+        if state.copy_state == CopyState::Gesture
+            || (selected && (state.copy_state != CopyState::Idle || state.dragging))
+        {
             if state.copy_state == CopyState::Blocked {
                 let repeat = active.repeat_blocked.clone();
                 drop(state);

@@ -118,21 +118,20 @@ impl PdfView {
                 .chunks
                 .insert(page, Chunk::literal(text));
             let visible = self.sync_drawn_geometry();
-            if visible.contains(&Some(page)) {
-                let press = self
-                    .text
-                    .press
-                    .as_ref()
-                    .is_some_and(|press| press.page == page);
-                let drag = self.text.replay.is_some_and(|(at, _)| {
-                    self.displayed_text_page(at)
-                        .is_some_and(|(target, _)| target == page)
-                });
+            let press = self.text.press.as_ref().is_some_and(|press| {
+                press.page == page && Self::text_page_visible(&self.surface, page)
+            });
+            let drag = self.text.replay.is_some_and(|(at, _)| {
+                self.displayed_text_page(at)
+                    .is_some_and(|(target, _)| target == page)
+            });
+            if visible.contains(&Some(page)) || press || drag {
+                let surface = &self.surface;
                 match self.text.pages.insert(
                     page,
                     points,
                     boxes,
-                    |id| visible.contains(&Some(id)),
+                    |id| Self::text_page_visible(surface, id),
                     (press || drag).then_some(&mut self.text.deferred_geometry),
                 ) {
                     Admission::Stored => {}
@@ -143,6 +142,7 @@ impl PdfView {
                         self.text.oversized_geometry.insert(page);
                         if press {
                             self.text.press = None;
+                            self.text.selection.cancel_copy_gesture();
                         }
                         if drag
                             && self
@@ -158,6 +158,8 @@ impl PdfView {
             }
         }
         if !self.text.selection.dragging()
+            && self.text.press.is_none()
+            && self.text.replay.is_none()
             && self.text.copy_limited.is_none()
             && (self.text.next_page.is_some() || self.text.selection.waiting())
         {
@@ -171,6 +173,7 @@ impl PdfView {
         self.text.next_page = None;
         self.text.press = None;
         self.text.replay = None;
+        self.text.stationary_press = None;
         self.text.requested.clear();
         let selected = self.text.selection.range().is_some();
         self.text.selection.block_copy();
@@ -235,11 +238,11 @@ impl PdfView {
         pages
     }
 
-    fn text_page_visible(&self, page: usize) -> bool {
-        if self.surface.continuous {
-            self.drawn_pages().any(|(drawn, _, _)| drawn == page)
+    fn text_page_visible(surface: &super::surface::Surface, page: usize) -> bool {
+        if surface.continuous {
+            Self::drawn_stack_pages(surface).any(|(drawn, _, _)| drawn == page)
         } else {
-            self.surface.drawn_page() == page
+            surface.drawn_page() == page && surface.single_image().is_some()
         }
     }
 
@@ -270,7 +273,7 @@ impl PdfView {
         if self.text.requested.is_empty() {
             self.text.selection.complete_copy(cx);
             let mut pages = std::mem::take(&mut self.text.pages);
-            pages.retain(|page| self.text_page_visible(page));
+            pages.retain(|page| Self::text_page_visible(&self.surface, page));
             self.text.pages = pages;
         }
     }
@@ -294,6 +297,7 @@ impl PdfView {
             self.text.selection.unblock_copy();
             self.text.press = None;
             self.text.replay = None;
+            self.text.stationary_press = None;
             self.text.selection.all(
                 Position {
                     chunk: last,

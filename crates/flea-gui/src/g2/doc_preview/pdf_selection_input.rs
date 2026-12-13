@@ -7,6 +7,9 @@ use gpui::{
 impl PdfView {
     pub(super) fn displayed_text_page(&self, at: Point<Pixels>) -> Option<(usize, Bounds<Pixels>)> {
         let bounds = self.text.frame;
+        if !bounds.contains(&at) {
+            return None;
+        }
         if self.surface.continuous {
             self.drawn_pages().find_map(|(page, top, height)| {
                 let rect = Bounds::new(
@@ -68,19 +71,22 @@ impl PdfView {
         if !self.text.selection.engaged() {
             return;
         }
-        let Some((page, rect)) = self.displayed_text_page(press.event.position) else {
+        let Some((page, rect)) = self
+            .displayed_text_page(press.event.position)
+            .filter(|&(page, _)| page == press.page)
+        else {
+            self.text.selection.cancel_copy_gesture();
             return;
         };
-        if page != press.page {
-            return;
-        }
         if !self.text.pages.contains(press.page) {
             if self.request_geometry(page) {
                 self.text.press = Some(press);
+            } else {
+                self.text.selection.cancel_copy_gesture();
             }
             return;
         }
-        self.apply_text_press(&press.event, page, rect, press.released, window, cx);
+        self.apply_text_press(&press.event, page, rect, window, cx);
         if let Some(at) = press.moved {
             self.text.replay = Some((at, press.released));
             self.replay_text_motion(window, cx);
@@ -128,6 +134,7 @@ impl PdfView {
         self.text.next_page = None;
         self.text.press = None;
         self.text.replay = None;
+        self.text.stationary_press = None;
         let Some((page, rect)) = self.displayed_text_page(event.position) else {
             if engaged {
                 self.clear_text(cx);
@@ -138,13 +145,13 @@ impl PdfView {
             self.text.keep_geometry_text();
         }
         if self.text.pages.contains(page) {
-            self.apply_text_press(event, page, rect, false, window, cx);
+            self.text.selection.begin_copy_gesture();
+            self.apply_text_press(event, page, rect, window, cx);
         } else if self.surface.doc.is_some() {
             if !event.modifiers.shift || !self.text.selection.engaged() {
                 self.text.selection.all(Position::default(), window, cx);
-            } else {
-                self.text.selection.cancel_copy_request();
             }
+            self.text.selection.begin_copy_gesture();
             if self.request_target_geometry(page) {
                 self.text.press = Some(Press {
                     event: event.clone(),
@@ -152,6 +159,8 @@ impl PdfView {
                     moved: None,
                     released: false,
                 });
+            } else {
+                self.text.selection.cancel_copy_gesture();
             }
         }
         self.arm_text(window, cx);
@@ -163,22 +172,22 @@ impl PdfView {
         event: &MouseDownEvent,
         page: usize,
         rect: Bounds<Pixels>,
-        released: bool,
         window: &Window,
         cx: &mut Context<Self>,
     ) {
         if let Some((caret, character)) = self.text_hit(page, rect, event.position) {
             let word = (event.click_count == 2).then(|| self.text.selection.word(character));
             self.text.stationary_press = Some(event.position);
-            self.text
-                .selection
-                .press_at(event, caret, word, released, window, cx);
+            self.text.selection.press_at(event, caret, word, window, cx);
         } else {
             self.text.selection.all(Position::default(), window, cx);
         }
     }
 
     fn move_text(&mut self, at: Point<Pixels>, window: &Window, cx: &mut Context<Self>) {
+        if self.displayed_text_page(at).is_none() {
+            return;
+        }
         if let Some(press) = &mut self.text.press {
             if press.moved.is_some() || at != press.event.position {
                 press.moved = Some(at);
@@ -203,7 +212,7 @@ impl PdfView {
                 return;
             }
             if let Some((caret, _)) = self.text_hit(page, rect, at) {
-                self.text.selection.motion_at(caret, released, window, cx);
+                self.text.selection.motion_at(caret, window, cx);
             }
         }
         if released {
@@ -230,10 +239,12 @@ impl PdfView {
             } else {
                 self.finish_text_drag(cx);
             }
+            cx.notify();
         }
     }
 
     pub(super) fn finish_text_drag(&mut self, cx: &mut Context<Self>) {
+        self.text.stationary_press = None;
         if self.text.selection.dragging() {
             self.settle_text(cx);
             self.text.selection.release(cx);

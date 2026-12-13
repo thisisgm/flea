@@ -61,7 +61,12 @@ impl PdfView {
 
     /// The stack's pages any part of the frame shows that hold an image, with each page's top inside the frame.
     pub fn drawn_pages(&self) -> impl Iterator<Item = (usize, f64, f64)> + '_ {
-        let s = &self.surface;
+        Self::drawn_stack_pages(&self.surface)
+    }
+
+    pub(in crate::g2::doc_preview) fn drawn_stack_pages(
+        s: &super::Surface,
+    ) -> impl Iterator<Item = (usize, f64, f64)> + '_ {
         s.slots.iter().filter_map(move |slot| {
             s.image(slot.page)?;
             let top = s.layout.tops.get(slot.page)? - s.view_top;

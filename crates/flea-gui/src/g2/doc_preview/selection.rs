@@ -46,6 +46,7 @@ enum CopyState {
     #[default]
     Idle,
     Pending,
+    Gesture,
     Blocked,
 }
 
@@ -128,7 +129,7 @@ impl Selection {
             return;
         };
         let word = (event.click_count == 2).then(|| self.word_under(at, hit));
-        self.press_at(event, hit, word, false, window, cx);
+        self.press_at(event, hit, word, window, cx);
     }
 
     pub(super) fn press_at(
@@ -136,7 +137,6 @@ impl Selection {
         event: &MouseDownEvent,
         hit: Position,
         word: Option<Range<Position>>,
-        released: bool,
         window: &Window,
         cx: &mut App,
     ) {
@@ -153,7 +153,7 @@ impl Selection {
             s.word = None;
         }
         s.dragging = true;
-        if !released {
+        if s.copy_state != CopyState::Gesture {
             s.copy_requested = false;
         }
         s.copied = None;
@@ -161,8 +161,18 @@ impl Selection {
         self.publish(window, cx);
     }
 
-    pub(super) fn cancel_copy_request(&self) {
-        self.state.borrow_mut().copy_requested = false;
+    pub(super) fn begin_copy_gesture(&self) {
+        let mut state = self.state.borrow_mut();
+        state.dragging = false;
+        state.copy_state = CopyState::Gesture;
+        state.copy_requested = false;
+        state.copied = None;
+    }
+
+    pub(super) fn cancel_copy_gesture(&self) {
+        let mut state = self.state.borrow_mut();
+        state.copy_state = CopyState::Idle;
+        state.copy_requested = false;
     }
 
     pub fn motion(&mut self, at: Point<Pixels>, window: &Window, cx: &mut App) {
@@ -170,11 +180,11 @@ impl Selection {
             return;
         }
         if let Some(hit) = self.hit(at) {
-            self.motion_at(hit, false, window, cx);
+            self.motion_at(hit, window, cx);
         }
     }
 
-    pub(super) fn motion_at(&self, hit: Position, released: bool, window: &Window, cx: &mut App) {
+    pub(super) fn motion_at(&self, hit: Position, window: &Window, cx: &mut App) {
         let word = self.state.borrow().word.clone();
         let head = if let Some(word) = &word {
             if hit < word.start {
@@ -194,7 +204,7 @@ impl Selection {
             });
         }
         if state.head != head {
-            if !released {
+            if state.copy_state != CopyState::Gesture {
                 state.copy_requested = false;
             }
             state.copied = None;
