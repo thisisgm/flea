@@ -159,21 +159,16 @@ impl Shell {
                 }
                 // Each page extends the card's own lines, so a long read never copies what it already holds.
                 let count = catalog.trn("preview.lines", total as i64);
-                let held = self.quick_look_land(cx, |subject| {
-                    if total == 0 && subject.state == State::Text {
-                        subject.shape = Shape::empty_text();
+                let held = self.quick_look_land(cx, |subject| match &mut subject.body {
+                    Body::Text {
+                        lines,
+                        count: shown,
+                    } => {
+                        lines.extend(keys::plain_lines(&doc));
+                        *shown = count;
+                        lines.len()
                     }
-                    match &mut subject.body {
-                        Body::Text {
-                            lines,
-                            count: shown,
-                        } => {
-                            lines.extend(keys::plain_lines(&doc));
-                            *shown = count;
-                            lines.len()
-                        }
-                        _ => total,
-                    }
+                    _ => total,
                 });
                 if held.is_some_and(|held| held < total) {
                     let next = super::token();

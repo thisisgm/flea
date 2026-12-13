@@ -87,9 +87,22 @@ pub(crate) fn decode_sharp(
 
 /// An open photo at full detail, held at `target`.
 pub(crate) fn sharp_file(
+    file: File,
+    target: (u32, u32),
+    current: &dyn Fn() -> bool,
+) -> Result<Arc<RenderImage>, ()> {
+    sharp(file, target, current, false)
+}
+
+pub(super) fn prefetch_file(file: File, target: (u32, u32)) -> Result<Arc<RenderImage>, ()> {
+    sharp(file, target, &|| true, true)
+}
+
+fn sharp(
     mut file: File,
     target: (u32, u32),
     current: &dyn Fn() -> bool,
+    still_only: bool,
 ) -> Result<Arc<RenderImage>, ()> {
     if target.0 == 0
         || target.1 == 0
@@ -99,7 +112,11 @@ pub(crate) fn sharp_file(
     }
     let format = sniff(&mut file)?;
     if format == image::ImageFormat::Png {
-        return super::photo_png::decode(file, target, current);
+        return super::photo_png::decode(file, target, current, still_only);
+    }
+    // Check the opened file itself so names and concurrent replacements cannot admit an animation.
+    if still_only && matches!(format, image::ImageFormat::Gif | image::ImageFormat::WebP) {
+        return Err(());
     }
     if let Some(animation) = animation(&mut file, format, target, current)? {
         return Ok(animation);

@@ -7,6 +7,7 @@ pub(crate) mod reuse;
 pub(crate) use readiness::{media_ready, pdf_ready};
 #[cfg(test)]
 mod tests;
+use crate::g2::quick_look_overlay::photo_source::{self, Identity};
 use gpui::{App, Asset, Context, RenderImage, Window};
 use std::{
     hash::{Hash, Hasher},
@@ -30,6 +31,7 @@ thread_local! {
 enum Retention {
     #[default]
     Shared,
+    // Quick Look owns and retires its session rasters, so it bypasses shared reuse.
     Session,
 }
 
@@ -50,29 +52,34 @@ impl Hash for Request {
     }
 }
 
+#[derive(Clone)]
+pub(crate) struct Loaded {
+    image: Arc<RenderImage>,
+    identity: Option<Identity>,
+}
+
 pub(crate) enum Loader {}
 impl Asset for Loader {
     type Source = Request;
-    type Output = Result<Arc<RenderImage>, ()>;
+    type Output = Result<Loaded, ()>;
     fn load(
         request: Request,
         _cx: &mut App,
     ) -> impl std::future::Future<Output = Self::Output> + Send + 'static {
         let wake = request.wake.clone();
         // A request queued behind a decode of the same file keeps that decode for its own size.
-        let source = crate::g2::quick_look_overlay::photo_source::hold(&request.path);
+        let source =
+            (request.retention == Retention::Shared).then(|| photo_source::hold(&request.path));
         let pool = PERMITS.with(Clone::clone);
         async move {
-            let _source = source;
+            let _source = source.unwrap_or_else(|| photo_source::hold(&request.path));
             let result = async move {
                 pool.1.recv().await.map_err(|_| ())?;
                 let _held = Permit(pool.0);
                 if !request.current.load(Ordering::Acquire) {
                     return Err(());
                 }
-                let identity = (request.retention == Retention::Shared)
-                    .then(|| reuse::file_identity(&request.path))
-                    .flatten();
+                let identity = reuse::file_identity(&request.path);
                 let image = render::run(&request);
                 if let (Retention::Shared, Ok(image)) = (request.retention, &image) {
                     reuse::keep(
@@ -86,11 +93,16 @@ impl Asset for Loader {
                 if let Ok(mut seed) = request.seed.lock() {
                     seed.take();
                 }
+                let image = image?;
+                let identity = identity.filter(|identity| {
+                    request.retention == Retention::Session
+                        && reuse::file_identity(&request.path) == Some(*identity)
+                });
                 request
                     .current
                     .load(Ordering::Acquire)
-                    .then_some(image)
-                    .ok_or(())?
+                    .then_some(Loaded { image, identity })
+                    .ok_or(())
             }
             .await;
             let _ = wake.try_send(());
@@ -148,6 +160,7 @@ pub(crate) struct Refinement {
     pub requested: Option<Request>,
     pub ready: bool,
     pub basis: Basis,
+    pub(crate) identity: Option<Identity>,
     retention: Retention,
     notification: Option<gpui::Task<()>>,
     primed: Option<Arc<RenderImage>>,
@@ -164,6 +177,7 @@ impl Refinement {
             requested: None,
             ready: false,
             basis: Basis::default(),
+            identity: None,
             retention,
             notification: None,
             primed: None,
@@ -181,6 +195,7 @@ impl Refinement {
     /// Stops the request at once; its asset leaves the cache at the next sweep.
     pub fn cancel(&mut self) {
         self.ready = false;
+        self.identity = None;
         self.notification = None;
         self.primed = None;
         if let Some(request) = self.requested.take() {
@@ -271,8 +286,13 @@ impl Refinement {
             return Some(Ok(image.clone()));
         }
         let loaded = cx.fetch_asset::<Loader>(self.requested.as_ref().unwrap());
-        self.ready = matches!(loaded, Some(Ok(_)));
-        loaded
+        loaded.map(|loaded| {
+            loaded.map(|loaded| {
+                self.ready = true;
+                self.identity = loaded.identity;
+                loaded.image
+            })
+        })
     }
 }
 impl Drop for Refinement {

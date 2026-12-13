@@ -100,9 +100,22 @@ fn worker_decoders_child() {
     .unwrap();
     let gif = dir.path("moving.gif");
     sandbox::animated_gif(&gif);
+    let renamed = dir.path("moving.png");
+    std::fs::copy(&gif, &renamed).unwrap();
+    let sent = jail::sent_here();
+    assert_eq!(
+        decoded(&renamed, (20, 20), Mode::Prefetch),
+        Err(RasterRefusal::Unreadable)
+    );
+    assert_eq!(
+        jail::sent_here() - sent,
+        1,
+        "the worker refused the speculative GIF"
+    );
     let fixtures = |name: &str| repo("src/backend/imageformats_fixtures").join(name);
     let cases: Vec<(PathBuf, Mode, (u32, u32), usize)> = vec![
         (png.clone(), Mode::First, (300, 200), 1),
+        (png.clone(), Mode::Prefetch, (300, 200), 1),
         (png, Mode::Sharp, (300, 200), 1),
         (jpeg.clone(), Mode::First, (400, 300), 1),
         (jpeg, Mode::Sharp, (400, 300), 1),

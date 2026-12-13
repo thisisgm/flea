@@ -187,7 +187,7 @@ pub fn decode(
     let key = answered(file.as_file(), target);
     // A final answer serves a Sharp request after its First, or a host-decoded repeat, as a copy so the two images stay apart.
     let from = match mode {
-        Mode::First => None,
+        Mode::First | Mode::Prefetch => None,
         Mode::Sharp => Some(Mode::First),
         Mode::Vector | Mode::CompressedVector | Mode::Heif | Mode::Picture => Some(mode),
     };

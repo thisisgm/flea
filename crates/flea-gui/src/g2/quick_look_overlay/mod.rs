@@ -33,6 +33,7 @@ mod photo_tests;
 mod picture;
 mod pointer;
 mod prefetch;
+pub(crate) use prefetch::prefetch_name;
 #[cfg(test)]
 mod quality_tests;
 pub(crate) mod raster;
@@ -107,7 +108,6 @@ struct SvgPicture {
     refusal: Option<RasterRefusal>,
     quality: crate::preview_quality::Refinement,
     interim: bool,
-    identity: Option<cache::Key>,
 }
 
 pub struct QuickLook {
@@ -374,7 +374,7 @@ impl QuickLook {
         }
     }
 
-    /// The new subject draws from this frame on, and the card a move held is let go in the same frame.
+    /// A held card stays visible until the incoming picture has a drawable answer.
     pub(crate) fn defers_picture_swap(&self) -> bool {
         self.held.is_some()
             && self
@@ -383,6 +383,7 @@ impl QuickLook {
                 .is_some_and(|s| s.body.picture_path().is_some())
     }
 
+    /// The new subject draws from this frame on, and the card a move held is let go in the same frame.
     pub(crate) fn mark_revealed(&mut self, cx: &mut Context<Self>) {
         self.revealed = true;
         self.release_held(cx);

@@ -17,6 +17,8 @@ const BANDS: usize = 4;
 const BAND_ROWS: u32 = 64;
 // Scanlines in flight to one band before the inflating thread waits for it.
 const QUEUED: usize = 64;
+// Keep the contiguous RGBA decode buffer within 64 MiB.
+const CONTIGUOUS_MAX_PIXELS: u64 = 16_777_216;
 
 /// Straight 8-bit pixels as premultiplied BGRA, the order the sums keep.
 fn premultiplied(colour: png::ColorType, pixel: &[u8]) -> Option<[f32; 4]> {
@@ -93,17 +95,36 @@ pub(super) fn decode(
     file: File,
     target: (u32, u32),
     current: &dyn Fn() -> bool,
+    still_only: bool,
 ) -> Result<Arc<RenderImage>, ()> {
     let threads = std::thread::available_parallelism().map_or(1, |count| count.get());
-    reduce(file, target, current, BANDS.min(threads.saturating_sub(1)))
+    reduce(
+        file,
+        target,
+        current,
+        BANDS.min(threads.saturating_sub(1)),
+        CONTIGUOUS_MAX_PIXELS,
+        still_only,
+    )
+}
+
+#[cfg(test)]
+pub(super) fn reduce_streaming(
+    file: File,
+    target: (u32, u32),
+    most: usize,
+) -> Result<Arc<RenderImage>, ()> {
+    reduce(file, target, &|| true, most, 0, false)
 }
 
 /// The reduction with at most `most` bands, whatever the core count; one band reduces on the inflating thread.
-pub(super) fn reduce(
+fn reduce(
     mut file: File,
     target: (u32, u32),
     current: &dyn Fn() -> bool,
     most: usize,
+    contiguous_max_pixels: u64,
+    still_only: bool,
 ) -> Result<Arc<RenderImage>, ()> {
     let orientation = orientation(&mut file)?;
     let mut decoder = png::Decoder::new_with_limits(
@@ -115,6 +136,9 @@ pub(super) fn reduce(
     decoder.set_transformations(png::Transformations::EXPAND | png::Transformations::STRIP_16);
     let mut reader = decoder.read_info().map_err(|_| ())?;
     let info = reader.info();
+    if still_only && info.animation_control.is_some() {
+        return Err(());
+    }
     let (sw, sh, interlaced) = (info.width, info.height, info.interlaced);
     if u64::from(sw) * u64::from(sh) > flea::ui_logic_preview_core::pixels::MAX_SOURCE_PIXELS {
         return Err(());
@@ -152,7 +176,8 @@ pub(super) fn reduce(
         )?;
         return render(target, bytes, orientation);
     }
-    if u64::from(sw) * u64::from(sh) <= 16_777_216 {
+    // Large sources use bounded scanline storage and area taps in place of the contiguous Catmull-Rom pass.
+    if u64::from(sw) * u64::from(sh) <= contiguous_max_pixels {
         let bytes = contiguous(&mut reader, source, target, colour, current)?;
         return render(target, bytes, orientation);
     }

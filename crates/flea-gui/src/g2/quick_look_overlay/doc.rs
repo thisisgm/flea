@@ -343,10 +343,14 @@ impl Doc {
         {
             return Shape::unknown(State::Unsupported);
         }
-        if state == State::Text
-            && matches!(&self.view, View::Code(view) if view.read(cx).size == 0 || view.read(cx).blank())
+        if matches!(state, State::Text | State::Code)
+            && matches!(&self.view, View::Code(view) if view.read(cx).size == 0
+                || state == State::Text && view.read(cx).blank())
         {
-            return Shape::empty_text();
+            return Shape {
+                kind: state,
+                ..Shape::empty_text()
+            };
         }
         if let View::Archive(view) = &self.view {
             if let Some((w, h)) = view.read(cx).quick_look_size() {

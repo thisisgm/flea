@@ -12,13 +12,17 @@ pub struct Shape {
     pub orient: u32,
 }
 
+// Logical size of a compact card for empty text.
+const EMPTY_WIDTH: f64 = 440.;
+const EMPTY_HEIGHT: f64 = 200.;
+
 impl Shape {
     pub fn empty_text() -> Self {
         Self {
             kind: State::Text,
             known: true,
-            w: 440.0,
-            h: 200.0,
+            w: EMPTY_WIDTH,
+            h: EMPTY_HEIGHT,
             orient: 1,
         }
     }
@@ -122,6 +126,21 @@ pub fn card_origin(room: f64, span: f64) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn seen_text_code_and_archive_use_the_compact_shape() {
+        for kind in [State::Text, State::Code, State::Archive] {
+            let compact = Shape {
+                kind,
+                ..Shape::empty_text()
+            };
+            assert_eq!(rect(compact, false), "440x200");
+            assert_eq!(
+                surface(&compact, 400., 180., false, TOKENS),
+                Size { w: 328., h: 132. }
+            );
+        }
+    }
 
     fn shape(kind: State, w: f64, h: f64, orient: u32) -> Shape {
         Shape {

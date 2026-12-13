@@ -166,11 +166,8 @@ impl QuickLook {
             f64::from(f32::from(card.size.width)),
             f64::from(f32::from(card.size.height)),
         );
-        let id = if raster.is_some() {
-            "pv1-card-held"
-        } else {
-            "pv1-card"
-        };
+        let is_held = raster.is_some();
+        let id = if is_held { "pv1-card-held" } else { "pv1-card" };
         let raster = raster.unwrap_or_else(|| {
             self.svg
                 .as_ref()
@@ -310,7 +307,7 @@ impl QuickLook {
                 } else {
                     (Glyph::Row(Mark::File), look.meta, look.meta, 0.)
                 };
-                let button = super::button::open_with(self, look, window, cx);
+                let button = super::button::open_with(self, look, is_held, window, cx);
                 parts.push(recipe(s, glyph, mark_ink, sentence, ink, Some(button), top));
                 parts
             }
@@ -343,7 +340,7 @@ impl QuickLook {
                 }
                 parts
             }
-            Body::Doc(doc) => self.doc_parts(subject, doc, look, window, cx),
+            Body::Doc(doc) => self.doc_parts(subject, doc, look, is_held, window, cx),
             // A Compare whose diff is still out draws its bar alone, and the waiting mark after the hold.
             Body::Refused { title, sentence } if sentence.is_empty() => {
                 vec![bar::refusal_bar(mark_of, title, look, self, cx)]

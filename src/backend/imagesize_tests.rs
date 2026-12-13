@@ -360,3 +360,34 @@ fn a_png_has_no_frame_count() {
     std::fs::write(d.join("a.png"), png_header(10, 10)).unwrap();
     assert_eq!(gif_frames(&d.join("a.png")), 0);
 }
+
+#[test]
+fn png_exif_is_bounded_by_the_first_idat_and_its_own_chunk() {
+    use std::io::Cursor;
+    let chunk = |kind: &[u8; 4], payload: &[u8]| {
+        let mut bytes = (payload.len() as u32).to_be_bytes().to_vec();
+        bytes.extend_from_slice(kind);
+        bytes.extend_from_slice(payload);
+        bytes.extend_from_slice(&[0; 4]);
+        bytes
+    };
+    let jpeg = exif_jpeg(b"II", ORIENTATION_TAG, 6);
+    let start = 6 + EXIF_MAGIC.len();
+    let end = 4 + u16::from_be_bytes([jpeg[4], jpeg[5]]) as usize;
+    let tiff = &jpeg[start..end];
+    let exif = chunk(b"eXIf", tiff);
+    let idat = chunk(b"IDAT", &[0; 20]);
+    let mut bad_offset = tiff.to_vec();
+    bad_offset[4..8].copy_from_slice(&u32::MAX.to_le_bytes());
+    for (chunks, expected) in [
+        ([exif.as_slice(), &idat].concat(), Some(6)),
+        ([idat.as_slice(), &exif].concat(), None),
+        (exif[..exif.len() - 1].to_vec(), None),
+        (chunk(b"eXIf", &bad_offset), None),
+    ] {
+        let mut png = png_header(3, 2);
+        png.extend_from_slice(&[8, 2, 0, 0, 0, 0, 0, 0, 0]);
+        png.extend_from_slice(&chunks);
+        assert_eq!(png_orientation(&mut Cursor::new(png)), expected);
+    }
+}

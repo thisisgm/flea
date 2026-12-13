@@ -11,12 +11,15 @@ pub fn decode_size(
     if !sane(fit_w) || !sane(fit_h) || !sane(scale) {
         return (0, 0);
     }
-    let (mut w, mut h) = ((fit_w * scale).ceil() as u32, (fit_h * scale).ceil() as u32);
-    if !vector {
-        w = w.min(src_w.max(0.0) as u32);
-        h = h.min(src_h.max(0.0) as u32);
-    }
-    bounded_raster(w.max(1), h.max(1))
+    let side = |fit: f64, source: f64| {
+        let pixels = ((fit * scale).ceil() as u32).max(1);
+        if vector {
+            pixels
+        } else {
+            pixels.min((source as u32).max(1))
+        }
+    };
+    bounded_raster(side(fit_w, src_w), side(fit_h, src_h))
 }
 
 // A vector file over this never reaches the parser: crafted parse cost has no smaller bound.

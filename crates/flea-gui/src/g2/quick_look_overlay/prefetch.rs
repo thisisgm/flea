@@ -8,6 +8,17 @@ use std::{
     time::Duration,
 };
 
+const PREFETCH_DELAY: Duration = Duration::from_millis(30);
+
+pub(crate) fn prefetch_name(name: &str) -> bool {
+    !flea::ui_logic_preview_core::kinds::is_raw(name)
+        && !name.rsplit_once('.').is_some_and(|(_, ext)| {
+            ["gif", "webp", "apng"]
+                .iter()
+                .any(|kind| ext.eq_ignore_ascii_case(kind))
+        })
+}
+
 impl QuickLook {
     pub(crate) fn cancel_prefetch(&self) {
         self.prefetch_latest.fetch_add(1, Ordering::SeqCst);
@@ -33,9 +44,7 @@ impl QuickLook {
         let geometry = self.card_geometry(viewport, device);
         let bar = f64::from(self.scale.bar);
         cx.spawn(async move |this, cx| {
-            cx.background_executor()
-                .timer(Duration::from_millis(30))
-                .await;
+            cx.background_executor().timer(PREFETCH_DELAY).await;
             for path in paths {
                 let current_epoch = latest.clone();
                 let keys = keys.clone();
@@ -52,7 +61,7 @@ impl QuickLook {
                             return None;
                         }
                         let image =
-                            jail::decode(&path, target, jail::Mode::Sharp, &current).ok()?;
+                            jail::decode(&path, target, jail::Mode::Prefetch, &current).ok()?;
                         (current() && key.still_matches()).then_some((key, image))
                     })
                     .await;

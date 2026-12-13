@@ -28,8 +28,16 @@ impl Key {
         })
     }
 
+    pub(super) fn new(path: &Path, target: (u32, u32), identity: Identity) -> Self {
+        Self {
+            path: exact(path).into_owned(),
+            identity,
+            target,
+        }
+    }
+
     pub(super) fn still_matches(&self) -> bool {
-        Self::read(&self.path, self.target).as_ref() == Some(self)
+        crate::preview_quality::reuse::file_identity(&self.path) == Some(self.identity)
     }
 }
 
@@ -48,17 +56,15 @@ struct Entry {
 pub(super) struct Cache(VecDeque<Entry>);
 
 impl Cache {
-    pub(super) fn get(&mut self, path: &Path, target: (u32, u32)) -> Option<Arc<RenderImage>> {
+    pub(super) fn has_target(&self, path: &Path, target: (u32, u32)) -> bool {
         let path = exact(path);
-        if !self
-            .0
+        self.0
             .iter()
             .any(|e| e.key.path == *path && e.key.target == target)
-        {
-            return None;
-        }
-        let key = Key::read(&path, target)?;
-        let index = self.0.iter().position(|e| e.key == key)?;
+    }
+
+    pub(super) fn get(&mut self, key: &Key) -> Option<Arc<RenderImage>> {
+        let index = self.0.iter().position(|e| e.key == *key)?;
         let entry = self.0.remove(index)?;
         let image = entry.image.clone();
         self.0.push_back(entry);

@@ -229,3 +229,30 @@ fn preview_quality_a_dropped_refinement_releases_its_picture(cx: &mut TestAppCon
         v.refinement.clear(cx);
     });
 }
+
+#[gpui::test]
+fn session_loader_keeps_its_identity_but_leaves_shared_reuse_empty(cx: &mut TestAppContext) {
+    let root = Root::new();
+    let path = root.0.join("session.svg");
+    svg(&path);
+    let (wake, _) = async_channel::bounded(1);
+    let request = Request {
+        path: path.clone(),
+        size: (80, 60),
+        version: (1, 1),
+        owner: NEXT.fetch_add(1, Ordering::Relaxed),
+        retention: Retention::Session,
+        current: Arc::new(AtomicBool::new(true)),
+        wake,
+        seed: Arc::new(Mutex::new(None)),
+    };
+    assert!(cx.update(|cx| cx.fetch_asset::<Loader>(&request)).is_none());
+    cx.run_until_parked();
+    let loaded = cx
+        .update(|cx| cx.fetch_asset::<Loader>(&request))
+        .expect("the Session load finished")
+        .expect("the Session raster decoded");
+    assert_eq!(loaded.image.size(0).width.0, 80);
+    assert!(loaded.identity.is_some());
+    assert!(reuse::kept(&path, request.version).is_none());
+}

@@ -1,4 +1,4 @@
-// Pixel dimensions read from a file header, because the preview column names them and the wire does not carry them. Only the first bytes are read: no image is ever decoded to answer this.
+// Pixel dimensions and orientation come from a header and bounded metadata walks. This probe never decodes pixels.
 use crate::backend::regfile::open_regular;
 use std::io::{BufReader, Read, Seek, SeekFrom};
 use std::path::Path;
@@ -93,21 +93,32 @@ fn png(b: &[u8]) -> Option<(u32, u32)> {
     Some((be32(b, 16)?, be32(b, 20)?))
 }
 
-// Bound chunk headers and the EXIF bytes read; large IDAT payloads are only seeked over.
+// Limit the number of chunk headers before IDAT. The TIFF reader is separately bounded by the eXIf chunk length.
 const PNG_CHUNKS: usize = 8192;
+const PNG_CHUNK_HEADER_BYTES: usize = 8;
+const PNG_CRC_BYTES: usize = 4;
 
+// Sample input: PNG signature | IHDR | length(4) "eXIf" TIFF payload CRC(4) | IDAT.
 pub fn png_orientation(file: &mut (impl Read + Seek)) -> Option<u8> {
     file.seek(SeekFrom::Start(PNG_MAGIC.len() as u64)).ok()?;
+    let mut reader = BufReader::new(file);
     for _ in 0..PNG_CHUNKS {
-        let mut chunk = [0u8; 8];
-        file.read_exact(&mut chunk).ok()?;
+        let mut chunk = [0u8; PNG_CHUNK_HEADER_BYTES];
+        reader.read_exact(&mut chunk).ok()?;
         let len = be32(&chunk, 0)?;
         match &chunk[4..] {
-            b"eXIf" => return read_exif_orientation(file, u64::from(len)),
-            b"IEND" => return None,
-            _ => {
-                file.seek(SeekFrom::Current(i64::from(len) + 4)).ok()?;
+            b"eXIf" => {
+                reader.seek_relative(i64::from(len)).ok()?;
+                reader.read_exact(&mut [0; PNG_CRC_BYTES]).ok()?;
+                reader
+                    .seek_relative(-i64::from(len) - PNG_CRC_BYTES as i64)
+                    .ok()?;
+                return read_exif_orientation(&mut reader, u64::from(len));
             }
+            b"IDAT" | b"IEND" => return None,
+            _ => reader
+                .seek_relative(i64::from(len) + PNG_CRC_BYTES as i64)
+                .ok()?,
         }
     }
     None
@@ -206,11 +217,11 @@ const ORIENTATION_TAG: u16 = 0x0112;
 const TIFF_MAGIC: u16 = 42;
 const IFD_ENTRY_BYTES: usize = 12;
 
-// Sample input, the TIFF block after "Exif\0\0": "II" 2A 00 | IFD0 offset(4) | count(2) | per entry tag(2) type(2) count(4) value(4), in the byte order the first two bytes name; orientation is a SHORT in the value's head.
 fn exif_orientation(tiff: &[u8]) -> Option<u8> {
     read_exif_orientation(&mut std::io::Cursor::new(tiff), tiff.len() as u64)
 }
 
+// Sample input: "II" 2A 00 | IFD0 offset(4) | count(2) | tag(2) type(2) count(4) value(4).
 fn read_exif_orientation(reader: &mut (impl Read + Seek), len: u64) -> Option<u8> {
     let start = reader.stream_position().ok()?;
     let mut header = [0; 8];

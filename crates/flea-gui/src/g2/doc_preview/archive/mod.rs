@@ -1,6 +1,7 @@
 //! Quick Look's archive page (ui/Preview.qml archivePane): the name, the index's count line, as many entries as the frame has room for, each with its file or folder mark, and the "+ N more" line; a failed index draws one sentence.
 #[cfg(test)]
 mod ink_tests;
+mod sizing;
 #[cfg(test)]
 pub(crate) use ink_tests::capture_inks;
 
@@ -183,37 +184,6 @@ impl ArchiveView {
         self.refusal()
             .and_then(Refusal::sentence_key)
             .map(|key| i18n.tr(key))
-    }
-
-    pub(crate) fn quick_look_size(&self) -> Option<(f64, f64)> {
-        let meta = self.meta.as_ref().filter(|meta| !meta.failed)?;
-        let m = &self.metrics;
-        let head = 2. * m.inset + 1.3 * f32::from(m.name + m.caption) + 2. * m.gap;
-        let height = head + (meta.names.len() + 1) as f32 * m.row;
-        let width = 24.
-            + meta
-                .names
-                .iter()
-                .map(|(name, _)| name.chars().count())
-                .max()
-                .unwrap_or(0) as f32
-                * f32::from(m.caption)
-                * 0.65;
-        Some((
-            f64::from(width.clamp(440., 760.)),
-            f64::from(height.max(200.)),
-        ))
-    }
-
-    /// The rows the frame lists below the name and the count line, the "+ N more" line held back.
-    pub fn shown(&self, height: f32) -> usize {
-        let m = &self.metrics;
-        let head = if self.column {
-            2. * m.inset
-        } else {
-            m.inset + f32::from(m.name) * 1.3 + m.gap + f32::from(m.caption) * 1.3 + m.gap
-        };
-        archive::shown(f64::from((height - head).max(0.)), f64::from(m.row))
     }
 
     /// The texts the frame draws for a height, as the probes read them.

@@ -341,8 +341,10 @@ pub(super) fn fit_body(
     };
     let mut fit = match own {
         Some(own) => own,
-        None if painted => fit_painted_path(w, room_h, fit_w, fit_h, path)?,
-        None => fit_rounded_path(w, room_h, fit_w, fit_h, path)?,
+        None if painted => {
+            fit_painted_path(w, room_h, fit_w, fit_h, path)?.at_least_device_pixel(device)
+        }
+        None => fit_rounded_path(w, room_h, fit_w, fit_h, path)?.at_least_device_pixel(device),
     };
     fit.y += top;
     Some((path, fit, (sw, sh)))

@@ -1,6 +1,8 @@
 //! A move keeps the shown card drawn until the new subject reveals, so the swap takes one frame.
 use super::{look::Look, QuickLook, Scroll, Subject, SvgPicture};
-use gpui::{div, px, AnyElement, Context, IntoElement, ParentElement, Styled, Window};
+use gpui::{
+    div, px, AnyElement, Context, InteractiveElement, IntoElement, ParentElement, Styled, Window,
+};
 
 /// The shown card a move replaced, drawn until the new subject reveals.
 pub(super) struct Held {
@@ -79,6 +81,15 @@ impl QuickLook {
                 .size_full()
                 .opacity(motion.opacity)
                 .child(surface)
+                .child(
+                    div()
+                        .absolute()
+                        .left(card.origin.x)
+                        .top(card.origin.y)
+                        .w(card.size.width)
+                        .h(card.size.height)
+                        .occlude(),
+                )
                 .into_any_element(),
         )
     }

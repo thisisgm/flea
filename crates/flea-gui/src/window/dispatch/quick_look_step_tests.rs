@@ -2,34 +2,62 @@ use super::*;
 
 #[gpui::test]
 fn quick_look_archive_and_empty_text_draw_compact_cards(cx: &mut TestAppContext) {
-    use super::super::super::preview_tests::body;
+    use super::super::super::preview_tests::{answer, body, code_reply};
     use crate::g2::quick_look_overlay::{doc::View, Body};
     use gpui::{px, size};
 
-    let (shell, cx, _requests) = opened(cx);
+    let (shell, cx, mut requests) = opened(cx);
     cx.simulate_resize(size(px(2560.), px(1440.)));
     let mut empty = file("1", "application-octet-stream");
     empty.kind = flea::ui_logic_preview_core::kinds::UNKNOWN_KIND.into();
     empty.size = 0;
+    let mut code = file("empty.rs", "text-x-rust");
+    code.size = 0;
     land(
         &shell,
         cx,
         "/files",
-        vec![empty, file("pair.zip", "application-zip")],
-        2,
+        vec![empty, code, file("pair.zip", "application-zip")],
+        3,
     );
-    set_cursor(&shell, cx, 0);
-    cx.simulate_keystrokes("space");
-    cx.executor()
-        .advance_clock(std::time::Duration::from_millis(100));
-    draw(cx);
-    assert_eq!(
-        cx.debug_bounds("pv1-card").unwrap().size,
-        size(px(440.), px(200.))
-    );
-    cx.simulate_keystrokes("escape");
-    draw(cx);
-    set_cursor(&shell, cx, 1);
+    for (index, name, state) in [
+        (0, "1", flea::ui_logic_preview_core::kinds::State::Text),
+        (
+            1,
+            "empty.rs",
+            flea::ui_logic_preview_core::kinds::State::Code,
+        ),
+    ] {
+        set_cursor(&shell, cx, index);
+        cx.simulate_keystrokes("space");
+        draw(cx);
+        let view = shell.read_with(cx, |shell, _| {
+            shell.quick_look.as_ref().unwrap().view.clone()
+        });
+        view.read_with(cx, |look, _| {
+            let subject = look.subject().unwrap();
+            assert_eq!(subject.name, name);
+            assert_eq!(subject.state, state);
+            assert!(matches!(
+                subject.body.doc().map(|doc| &doc.view),
+                Some(View::Code(_))
+            ));
+        });
+        for ask in sent(&mut requests, "code") {
+            let reply = code_reply(token(&ask), &[], 0);
+            answer(&shell, cx, reply);
+        }
+        cx.executor()
+            .advance_clock(std::time::Duration::from_millis(100));
+        draw(cx);
+        assert_eq!(
+            cx.debug_bounds("pv1-card").unwrap().size,
+            size(px(440.), px(200.))
+        );
+        cx.simulate_keystrokes("escape");
+        draw(cx);
+    }
+    set_cursor(&shell, cx, 2);
     cx.simulate_keystrokes("space");
     let Some(Body::Doc(doc)) = body(&shell, cx) else {
         panic!("archive document");

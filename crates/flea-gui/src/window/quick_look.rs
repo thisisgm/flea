@@ -45,6 +45,8 @@ fn token() -> u64 {
 
 /// The most lines one code ask returns (src/backend/codereq.rs MAX_COUNT).
 const PAGE: usize = 400;
+const S_IFMT: u32 = 0o170000;
+const S_IFREG: u32 = 0o100000;
 
 /// What the open card still waits for from the backend.
 #[derive(Clone, Debug, PartialEq)]
@@ -217,7 +219,7 @@ impl Shell {
         let empty_text = state == State::Unsupported
             && row.kind == kinds::UNKNOWN_KIND
             && row.size == 0
-            && row.mode & 0o170000 == 0o100000
+            && row.mode & S_IFMT == S_IFREG
             && row.link.is_none();
         let mount = mount::Mount::of(row)
             .or_else(|| empty_text.then_some(mount::Mount::Text))

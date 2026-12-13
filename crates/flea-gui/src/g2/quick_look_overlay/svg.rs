@@ -54,7 +54,6 @@ impl QuickLook {
             refusal: None,
             quality: crate::preview_quality::Refinement::session(),
             interim: true,
-            identity: None,
         });
         self.reveal(cx);
     }
@@ -117,15 +116,10 @@ impl QuickLook {
             refusal: None,
             quality: crate::preview_quality::Refinement::session(),
             interim,
-            identity: None,
         });
         self.raster_latest.fetch_add(1, Ordering::SeqCst);
         self.raster_in_flight = false;
-        if let Some(image) = self.raster_cache.get(path, (dw, dh)) {
-            self.land_raster(image, true, None, cx);
-        } else {
-            self.start_raster(cx);
-        }
+        self.start_raster(cx);
         self.svg.as_ref().map(SvgPicture::state).unwrap_or_default()
     }
 
@@ -142,9 +136,12 @@ impl QuickLook {
         let size = picture.size;
         let version = (self.raster_latest.load(Ordering::SeqCst), 0);
         let path = picture.path.clone();
-        let identity = picture.identity.clone();
         if let Some(Ok(image)) = picture.quality.poll(path, size, version, window, cx) {
-            self.land_raster(image, true, identity.filter(cache::Key::still_matches), cx);
+            let key = picture
+                .quality
+                .identity
+                .map(|id| cache::Key::new(&picture.path, size, id));
+            self.land_raster(image, true, key, cx);
         }
     }
 
@@ -159,15 +156,48 @@ impl QuickLook {
             latest: self.raster_latest.clone(),
             raster: self.raster.clone(),
         };
-        let epoch = job.epoch;
         let interim = svg.interim;
         self.raster_in_flight = true;
         #[cfg(test)]
         if self.manual_raster {
             return;
         }
+        if !self.raster_cache.has_target(&job.path, job.size) {
+            self.decode_raster(job, interim, None, cx);
+            return;
+        }
+        let path = job.path.clone();
+        let size = job.size;
+        let work = cx
+            .background_executor()
+            .spawn(async move { cache::Key::read(&path, size) });
+        cx.spawn(async move |this, cx| {
+            let key = work.await;
+            let _ = this.update(cx, |ql, cx| {
+                if job.latest.load(Ordering::SeqCst) != job.epoch {
+                    return;
+                }
+                if let Some(image) = key.as_ref().and_then(|key| ql.raster_cache.get(key)) {
+                    ql.raster_in_flight = false;
+                    ql.land_raster(image, true, None, cx);
+                } else {
+                    ql.decode_raster(job, interim, key, cx);
+                }
+            });
+        })
+        .detach();
+    }
+
+    fn decode_raster(
+        &mut self,
+        job: raster::Job,
+        interim: bool,
+        key: Option<cache::Key>,
+        cx: &mut Context<Self>,
+    ) {
+        let epoch = job.epoch;
         let work = cx.background_executor().spawn(async move {
-            let identity = cache::Key::read(&job.path, job.size);
+            let identity = key.or_else(|| cache::Key::read(&job.path, job.size));
             let (landed, final_quality) = decode(&job, interim);
             (
                 landed,
@@ -218,7 +248,6 @@ impl QuickLook {
             return;
         };
         svg.refusal = None;
-        svg.identity = identity.clone();
         svg.quality.ready = final_quality;
         let borrowed = std::mem::take(&mut svg.interim);
         let old = svg.image.replace(image.clone());
@@ -342,3 +371,7 @@ fn decode(job: &raster::Job, interim: bool) -> (raster::RasterOutcome, bool) {
 #[cfg(test)]
 #[path = "settle_tests.rs"]
 mod settle_tests;
+
+#[cfg(test)]
+#[path = "atomicity_tests.rs"]
+mod atomicity_tests;

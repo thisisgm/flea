@@ -195,8 +195,20 @@ pub struct Fit {
     pub h: f64,
 }
 
+impl Fit {
+    pub(super) fn at_least_device_pixel(mut self, device: f64) -> Self {
+        let minimum = device.recip();
+        self.w = self.w.max(minimum);
+        self.h = self.h.max(minimum);
+        self
+    }
+}
+
 fn scale(room_w: f64, room_h: f64, w: f64, h: f64, vector: bool) -> Option<(f64, f64)> {
-    if w.is_nan() || h.is_nan() || w <= 0. || h <= 0. {
+    if [room_w, room_h, w, h]
+        .iter()
+        .any(|v| !v.is_finite() || *v <= 0.)
+    {
         return None;
     }
     // A raster is never enlarged; a vector fills its room along the limiting axis (v0.3.12).

@@ -64,6 +64,7 @@ fn a_request_round_trips_and_a_malformed_one_starts_nothing() {
         Mode::CompressedVector,
         Mode::Heif,
         Mode::Picture,
+        Mode::Prefetch,
     ] {
         assert_eq!(
             parse_request(&request(mode, (640, 480))),
@@ -75,7 +76,7 @@ fn a_request_round_trips_and_a_malformed_one_starts_nothing() {
         [4, 128, 2, 0, 0, 224, 1, 0, 0]
     );
     let mut unknown = request(Mode::First, (10, 10));
-    unknown[0] = 6;
+    unknown[0] = u8::MAX;
     assert_eq!(parse_request(&unknown), None, "an unknown mode");
     assert_eq!(
         parse_request(&request(Mode::First, (0, 10))),

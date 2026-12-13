@@ -61,6 +61,7 @@ impl Shell {
             .filter(|row| {
                 !row.dir
                     && row.link.is_none()
+                    && crate::g2::quick_look_overlay::prefetch_name(&row.name)
                     && kinds::quick_look_kind(&row.icon, &row.name, false) == State::Image
             })
             .map(|row| {
