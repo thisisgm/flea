@@ -6,7 +6,7 @@ pub(crate) mod input;
 pub(crate) mod selectable_text;
 
 #[cfg(test)]
-mod ink_tests;
+pub(super) mod ink_tests;
 
 use std::{
     cell::RefCell,
