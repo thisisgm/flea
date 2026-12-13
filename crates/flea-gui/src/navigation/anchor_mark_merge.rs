@@ -1,6 +1,10 @@
 //! Merge sorted selections with locate replies, including replies delivered out of row order.
 
-// The wire normally delivers ascending indices. Radix order the shuffled case in a fixed number of linear passes.
+const RADIX_BITS: u32 = 8;
+const RADIX_BUCKETS: usize = 1 << RADIX_BITS;
+const RADIX_MASK: usize = RADIX_BUCKETS - 1;
+
+// Radix ordering keeps shuffled sparse remaps linear in the marks, even in 100k-row listings.
 fn order(rows: &mut Vec<usize>) -> usize {
     if rows.is_sorted() {
         return rows.len();
@@ -8,9 +12,9 @@ fn order(rows: &mut Vec<usize>) -> usize {
     let max = rows.iter().copied().max().unwrap_or(0);
     let mut scratch = vec![0; rows.len()];
     let mut work = rows.len() * 2;
-    for shift in (0..(usize::BITS - max.leading_zeros())).step_by(8) {
-        let byte = |row: usize| (row >> shift) & 255;
-        let mut offsets = [0; 256];
+    for shift in (0..(usize::BITS - max.leading_zeros())).step_by(RADIX_BITS as usize) {
+        let byte = |row: usize| (row >> shift) & RADIX_MASK;
+        let mut offsets = [0; RADIX_BUCKETS];
         for &row in rows.iter() {
             offsets[byte(row)] += 1;
         }

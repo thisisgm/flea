@@ -39,6 +39,7 @@ impl Shell {
             return;
         }
         press.selected_on_press = true;
+        host.nav.clear_locating_size_marks();
         host.input.selection.only(&mut host.selected, row);
         host.nav.landed = None;
         // Leave the row under the pointer until release can reveal it.

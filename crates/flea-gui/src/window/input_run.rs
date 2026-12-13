@@ -79,6 +79,7 @@ impl Shell {
             return KeyRun::Kept;
         }
         let busy = host.pane.busy();
+        let pending_targets = host.row_targets_pending();
         let silent = host.pane.swap.retains_rows() && crate::input::actions::held(action).is_some();
         // Search keeps its unavailable listing controls silent, even while a query is in flight.
         if matches!(action, "filter" | "sortNext" | "sortReverse")
@@ -99,8 +100,11 @@ impl Shell {
             self.input_action(action, window, cx);
             return KeyRun::Ran;
         }
-        if self.keyboard.context == flea::keys::Context::Listing && requests::swallows(busy, action)
-        {
+        if listing && pending_targets && consumes_rows(action) {
+            self.status_note(&self.locale.catalog.tr("pane.busy"), cx);
+            return KeyRun::Busy;
+        }
+        if listing && requests::swallows(busy, action) {
             if !silent {
                 self.status_note(&self.locale.catalog.tr("pane.busy"), cx);
             }
@@ -121,4 +125,38 @@ impl Shell {
             KeyRun::Unclaimed
         }
     }
+}
+
+fn consumes_rows(action: &str) -> bool {
+    matches!(
+        action,
+        "open"
+            | "openTab"
+            | "openInPlace"
+            | "closeInPlace"
+            | "rename"
+            | "duplicate"
+            | "trash"
+            | "trashArm"
+            | "deletePermanently"
+            | "carry"
+            | "copy"
+            | "cut"
+            | "cutArm"
+            | "copyAs"
+            | "copyPath"
+            | "copyRelative"
+            | "copyName"
+            | "copyStem"
+            | "copyUri"
+            | "copyQuoted"
+            | "properties"
+            | "preview"
+            | "loadPreview"
+            | "pageForward"
+            | "reveal"
+            | "menu"
+            | "print"
+            | "openAgent"
+    )
 }

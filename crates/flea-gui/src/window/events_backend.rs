@@ -185,10 +185,14 @@ impl Shell {
             host.sizes.size_sort_abandoned(false);
         }
         host.nav.after_failure(&mut host.pane, navigation_op);
-        self.run_navigation(side, window, cx);
-        if navigation_op == "paths" || operation == "sort" {
-            self.replay_queued(side, window, cx);
-            self.settle_size_order(side, window, cx);
+        if navigation_op == "paths" {
+            self.after_paths_release(side, window, cx);
+        } else {
+            self.run_navigation(side, window, cx);
+            if operation == "sort" {
+                self.replay_queued(side, window, cx);
+                self.settle_size_order(side, window, cx);
+            }
         }
         if !ended {
             if !matches!(operation.as_str(), "scan" | "list" | "window") || current {

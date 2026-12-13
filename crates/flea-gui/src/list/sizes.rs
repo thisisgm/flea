@@ -171,7 +171,7 @@ impl State {
 
 impl State {
     pub(crate) fn size_order_landed(&mut self, correction: bool) {
-        self.size_order.landed(correction);
+        self.size_order.landed(correction, self.held.rows.len());
     }
 
     pub(crate) fn size_sort_sent(&mut self) {

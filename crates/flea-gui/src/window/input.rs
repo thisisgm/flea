@@ -271,16 +271,6 @@ impl Shell {
             resolved
         } else {
             self.grid_sideways(event, window.layout_mirrored())
-                .or_else(|| {
-                    (self.keyboard.context == flea::keys::Context::Listing
-                        && event.keystroke.key == "end"
-                        && event.keystroke.modifiers
-                            == gpui::Modifiers {
-                                shift: true,
-                                ..Default::default()
-                            })
-                    .then_some("extendLast")
-                })
                 .map(Dispatch::Action)
                 .unwrap_or(resolved)
         };

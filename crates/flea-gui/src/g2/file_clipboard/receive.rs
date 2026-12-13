@@ -21,18 +21,24 @@ impl Shell {
                 self.carry_source_ended(side, window, cx);
                 false
             }
-            Event::Producer(line) => self.clipboard_line(side, line, window, cx),
+            Event::Producer(line) => return self.clipboard_line(side, line, window, cx),
             Event::Paths(paths) => {
-                self.drag_paths(side, paths, window, cx)
-                    || self.carry_paths(side, paths, window, cx)
-                    || self.clipboard_paths(side, paths, window, cx)
+                if !self.drag_paths(side, paths, window, cx)
+                    && !self.carry_paths(side, paths, window, cx)
+                {
+                    return self.clipboard_paths(side, paths, window, cx);
+                }
+                true
             }
             Event::Refused {
                 operation, path, ..
             } if operation == "paths" || (operation == "stale" && path == "paths") => {
-                self.drag_paths_failed(side, window, cx)
-                    || self.carry_paths_failed(side, window, cx)
-                    || self.clipboard_paths_failed(side, window, cx)
+                if !self.drag_paths_failed(side, window, cx)
+                    && !self.carry_paths_failed(side, window, cx)
+                {
+                    return self.clipboard_paths_failed(side, window, cx);
+                }
+                true
             }
             _ => false,
         };
@@ -42,7 +48,7 @@ impl Shell {
                 .as_ref()
                 .is_some_and(|host| !host.nav.gate.clip_pending)
         {
-            self.settle_size_order(side, window, cx);
+            self.after_paths_release(side, window, cx);
         }
         taken
     }

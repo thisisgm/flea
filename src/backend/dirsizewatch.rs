@@ -292,6 +292,8 @@ impl Settled {
             let fresh = pins.fresh() && pins.root.is_some_and(|root| identity(path) == Some(root));
             if fresh {
                 known.insert(path.clone(), CachedSize::Watched(*bytes));
+            } else {
+                known.remove(path);
             }
             fresh
         });

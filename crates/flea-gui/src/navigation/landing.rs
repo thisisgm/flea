@@ -208,6 +208,12 @@ impl Navigator {
         true
     }
 
+    pub(crate) fn has_pending_locate(&self) -> bool {
+        self.anchor
+            .as_ref()
+            .is_some_and(|anchor| anchor.locate.is_some())
+    }
+
     // A listing that ended in a refusal owes no landing, and its anchor must not hold the watch forever.
     pub fn after_failure(&mut self, pane: &mut Pane, operation: &str) {
         if matches!(operation, "locate" | "window" | "backend" | "stale")
@@ -229,7 +235,7 @@ impl Navigator {
                 .unwrap_or(self.drawn_order());
         }
         if operation == "paths" && self.gate.paths_pending {
-            if self.consume_orphan_paths(pane) {
+            if self.consume_orphan_paths() {
                 return;
             }
             if self.has_size_sort() {

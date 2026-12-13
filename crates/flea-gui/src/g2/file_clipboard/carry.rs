@@ -1,8 +1,8 @@
 //! Carry over the live Shell: captured paths land through DG2 and op1 in this process or another window's endpoint.
 use super::flock::{FlockElement, NameCache};
-use super::join::{picks, PaneWire};
+use super::join::PaneWire;
 use super::seams::Wire;
-use crate::{palette::Theme, row::marks::Mark, state::Shell};
+use crate::{palette::Theme, row::marks::Mark, state::Shell, window::pane::PaneHost};
 use flea::ui_logic_file_clipboard::carry::{Answer, Carry, LiftOut, Source};
 use flea::ui_logic_status_feedback::status::Hint;
 use gpui::{App, Window};
@@ -74,6 +74,17 @@ pub const GLYPH: f32 = 19.;
 pub const NAME_AT: (f32, f32) = (28., 1.);
 pub const NAME_SIZE: f32 = 14.;
 
+// The rows a verb acts on: the selection, else the cursor row; an empty listing has none.
+pub(super) fn picks(host: &PaneHost) -> Vec<usize> {
+    if host.pane.held.total == 0 {
+        Vec::new()
+    } else if host.selected.is_empty() {
+        vec![host.pane.cursor]
+    } else {
+        host.selected.clone()
+    }
+}
+
 pub(super) fn window_id(window: &Window) -> u64 {
     window.window_handle().window_id().as_u64()
 }
@@ -85,6 +96,9 @@ impl Shell {
         let Some(host) = self.panes[side].as_ref() else {
             return false;
         };
+        if host.row_targets_pending() {
+            return true;
+        }
         let rows = picks(host);
         let source = Source {
             window: window_id(window),

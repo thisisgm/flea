@@ -4,6 +4,22 @@ use crate::{navigation::Command, state::Shell};
 use gpui::{Context, Window};
 
 impl Shell {
+    pub(crate) fn after_paths_release(
+        &mut self,
+        side: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(host) = self.panes[side].as_mut() {
+            host.nav.resume_reread_after_paths(&mut host.pane);
+            host.nav.settle(&host.pane, host.pane.now());
+        }
+        self.settle_size_order(side, window, cx);
+        self.run_navigation(side, window, cx);
+        self.replay_queued(side, window, cx);
+        self.arm_watch(side, window, cx);
+    }
+
     pub(crate) fn run_navigation(
         &mut self,
         side: usize,

@@ -126,7 +126,7 @@ impl Tables {
 }
 
 impl State {
-    // A silent correction can use the complete worker answer that triggered it.
+    // A silent correction may also use complete worker answers that could not be watched.
     pub fn sort_sizes(&mut self, settle: bool) -> super::dirsize::Known {
         let known = self
             .dirsizes

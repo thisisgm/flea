@@ -197,6 +197,9 @@ impl Shell {
                     host.input.shown.as_deref(),
                 );
             }
+            if !band.additive && !band.shift {
+                host.nav.clear_locating_size_marks();
+            }
             if band.active {
                 if let Some(last) = band.last {
                     host.pane.cursor = last;
@@ -279,8 +282,8 @@ impl Shell {
                     None
                 }
                 Some("menu") => {
-                    marked =
-                        !host.selected.is_empty() && host.selected.binary_search(&row).is_err();
+                    marked = host.selected.binary_search(&row).is_err()
+                        && (host.nav.clear_locating_size_marks() || !host.selected.is_empty());
                     if marked {
                         selection.clear(&mut host.selected);
                     }
@@ -295,6 +298,7 @@ impl Shell {
                     Some("reveal")
                 }
                 Some("selectOnly" | "open") => {
+                    host.nav.clear_locating_size_marks();
                     selection.only(&mut host.selected, row);
                     (effect == Some("open") || single_click).then_some("open")
                 }

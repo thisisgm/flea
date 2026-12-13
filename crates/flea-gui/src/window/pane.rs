@@ -56,6 +56,10 @@ pub(crate) struct PaneHost {
 }
 
 impl PaneHost {
+    pub(crate) fn row_targets_pending(&self) -> bool {
+        self.nav.has_pending_locate() || self.input.has_queued()
+    }
+
     /// Name an incoming folder without changing the committed breadcrumb or count.
     pub(super) fn loading_caption(&self, aliases: &[crate::path::crumbs::Alias]) -> SharedString {
         let message = &self.state_text.message;

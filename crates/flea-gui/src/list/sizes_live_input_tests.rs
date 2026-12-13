@@ -3,7 +3,15 @@ use crate::{
     backend::{Event, Located},
     window::navigate::Step,
 };
-use flea::jsondoc::Json;
+use flea::{jsondoc::Json, keys};
+
+fn key(shell: &mut Shell, action: &str, chord: &str, window: &mut Window, cx: &mut Context<Shell>) {
+    let binding = keys::binding_rows("default", keys::Frontend::Gui)
+        .find(|binding| binding.action == action && binding.key == chord)
+        .unwrap();
+    let event = crate::window::dispatch::test_shell::keystroke(binding);
+    shell.key(&event, window, cx);
+}
 
 fn locate(id: u64, path: &str, index: usize) -> Event {
     Event::Located(Located {
@@ -165,7 +173,7 @@ fn select_all_queries_only_its_off_window_cursor_and_locates_it_after_sort(
 
 #[gpui::test]
 fn off_window_invert_and_extend_replay_after_sorted_rows_land(cx: &mut TestAppContext) {
-    for action in ["invertSelection", "extendLast", "cursorLast"] {
+    for action in ["invertSelection", "extendDown", "cursorLast"] {
         let (backend, mut lines) = Backend::test_lines();
         let cx = cx.add_empty_window();
         let entity = cx.update(|_, cx| cx.new(|cx| shell_with(backend, cx)));
@@ -177,16 +185,24 @@ fn off_window_invert_and_extend_replay_after_sorted_rows_land(cx: &mut TestAppCo
                 let count = host.pane.first_count();
                 let total = 100_000;
                 set_total(&mut host.pane, total);
-                host.selected = vec![0];
+                let start = usize::from(action == "extendDown");
+                host.pane.cursor = start;
+                host.selected = vec![start];
                 invert(shell, 3, window, cx);
                 assert_eq!(sorts(&mut lines).len(), 1);
-                assert!(shell.input_action(action, window, cx));
+                let chord = match action {
+                    "invertSelection" => "V",
+                    "extendDown" => "Down",
+                    _ => "End",
+                };
+                key(shell, action, chord, window, cx);
                 if action == "cursorLast" {
-                    assert!(shell.input_action("toggleSelect", window, cx));
+                    key(shell, "toggleSelect", "v", window, cx);
                 }
                 let host = shell.panes[0].as_ref().unwrap();
-                assert_eq!(host.selected, [0]);
-                assert_eq!(host.pane.cursor, 0);
+                assert_eq!(host.selected, [start]);
+                assert_eq!(host.pane.cursor, start);
+                assert!(host.input.has_queued());
                 landed(shell, 4, total, sorted_window(count), window, cx);
                 let host = shell.panes[0].as_ref().unwrap();
                 let selected = host.selected.iter().copied();
@@ -194,9 +210,9 @@ fn off_window_invert_and_extend_replay_after_sorted_rows_land(cx: &mut TestAppCo
                 if action == "invertSelection" {
                     assert!(selected.eq((0..total).filter(|&row| row != 1)));
                     assert_eq!(host.pane.cursor, 1);
-                } else if action == "extendLast" {
-                    assert!(selected.eq(1..total));
-                    assert_eq!(host.pane.cursor, total - 1);
+                } else if action == "extendDown" {
+                    assert!(selected.eq([0, 1]));
+                    assert_eq!(host.pane.cursor, 1);
                 } else {
                     assert!(selected.eq([1, total - 1]));
                     assert_eq!(host.pane.cursor, total - 1);
@@ -210,7 +226,7 @@ fn off_window_invert_and_extend_replay_after_sorted_rows_land(cx: &mut TestAppCo
 fn locate_merges_a_live_toggle_and_honors_escape(cx: &mut TestAppContext) {
     for (action, expected) in [
         ("toggleSelect", vec![0, 1, 400]),
-        ("remove", vec![400]),
+        ("remove", vec![1]),
         ("escape", vec![]),
         ("escape-empty", vec![]),
     ] {
@@ -237,7 +253,31 @@ fn locate_merges_a_live_toggle_and_honors_escape(cx: &mut TestAppContext) {
                 let locate_wire = commands(&mut lines, "locate");
                 assert_eq!(locate_wire.len(), 1);
                 let host = shell.panes[0].as_mut().unwrap();
-                host.pane.cursor = usize::from(action == "remove");
+                if action == "remove" {
+                    host.pane.cursor = 400;
+                    host.pane.requests.cancel();
+                    let request = host.pane.anchor_window(400).unwrap();
+                    let mut rows = vec![row("outside", false, 0)];
+                    rows.extend(
+                        (401..400 + request.count)
+                            .map(|index| row(&format!("row-{index}"), false, 0)),
+                    );
+                    shell.receive(
+                        0,
+                        Event::Reply(PaneReply::Rows {
+                            listing: 4,
+                            start: 400,
+                            rows,
+                        }),
+                        window,
+                        cx,
+                    );
+                    let host = shell.panes[0].as_ref().unwrap();
+                    assert_eq!(host.pane.held.row(400).unwrap().name, "outside");
+                    assert_eq!(host.selected, [1]);
+                } else {
+                    host.pane.cursor = 0;
+                }
                 let key = if action.starts_with("escape") {
                     "escape"
                 } else {
@@ -269,7 +309,7 @@ fn carry_gate_release_retries_owed_size_order(cx: &mut TestAppContext) {
             assert!(shell.panes[0].as_ref().unwrap().nav.gate.clip_pending);
             invert(shell, 3, window, cx);
             assert!(sorts(&mut lines).is_empty());
-            shell.receive(0, Event::Paths(vec!["/files/small".into()]), window, cx);
+            shell.receive(0, Event::Paths(vec!["/files/clip".into()]), window, cx);
             assert!(!shell.panes[0].as_ref().unwrap().nav.gate.clip_pending);
             let sent = sorts(&mut lines);
             assert_eq!(sent.len(), 1);
@@ -280,3 +320,6 @@ fn carry_gate_release_retries_owed_size_order(cx: &mut TestAppContext) {
         })
     });
 }
+
+#[path = "sizes_pending_input_tests.rs"]
+mod pending;

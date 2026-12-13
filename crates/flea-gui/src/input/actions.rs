@@ -115,7 +115,9 @@ impl Shell {
         {
             let held = &host.pane.held;
             let needs_rows = match action {
-                "toggleSelect" => held.row(host.pane.cursor).is_none(),
+                "toggleSelect" => {
+                    held.row(host.pane.cursor).is_none() || host.selected.len() == held.total
+                }
                 "invertSelection" => held.rows.len() < held.total || host.nav.size_sort_locating(),
                 _ => false,
             };
@@ -124,10 +126,11 @@ impl Shell {
                 return true;
             }
         }
-        let cleared_pending = action == "escape" && host.nav.clear_locating_size_marks();
-        if action == "escape" && host.nav.has_size_sort() && host.input.queued.is_some() {
+        if action == "escape" && host.nav.has_size_sort() && host.input.has_queued() {
             host.input.queue(action, host.pane.path());
+            return true;
         }
+        let cleared_pending = action == "escape" && host.nav.clear_locating_size_marks();
         // Empty Escape still cancels a ground click, then falls through to the listing's notice or climb.
         if action == "escape" && host.selected.is_empty() {
             host.input.selection.reset();

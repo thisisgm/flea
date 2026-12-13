@@ -161,7 +161,12 @@ fn ask_list_sizes_retries_when_its_last_waiting_row_is_cancelled(cx: &mut TestAp
             host.sizes.waiting.push(2);
             host.sizes.sizes.applied(&[2]);
             invert(shell, 3, window, cx);
-            assert!(sorts(&mut lines).is_empty());
+        })
+    });
+    cx.run_until_parked();
+    assert!(sorts(&mut lines).is_empty());
+    cx.update(|window, cx| {
+        entity.update(cx, |shell, cx| {
             let geometry = shell.geometry(window);
             let host = shell.panes[0].as_mut().unwrap();
             host.drawn_list = false;

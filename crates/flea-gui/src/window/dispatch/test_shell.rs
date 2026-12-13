@@ -324,7 +324,7 @@ pub(crate) fn german_press(key: &str, typed: &str, us: Option<&str>, altgr: bool
 }
 
 // The keystroke the platform delivers for a table row, Shift on a cased letter as Linux sends it.
-pub(super) fn keystroke(binding: &keys::Binding) -> KeyDownEvent {
+pub(crate) fn keystroke(binding: &keys::Binding) -> KeyDownEvent {
     let text = binding.mods == "text";
     let key = match binding.key {
         _ if text => binding.key.to_lowercase(),

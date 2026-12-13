@@ -38,7 +38,7 @@ impl Shell {
                     host.nav.gate.paths_pending = false;
                 }
                 self.bulk_rename_open(side, paths.clone(), window, cx);
-                self.settle_size_order(side, window, cx);
+                self.after_paths_release(side, window, cx);
                 return true;
             }
         }
@@ -72,8 +72,9 @@ impl Shell {
                     if let Some(host) = self.panes[side].as_mut() {
                         host.nav.gate.paths_pending = false;
                     }
-                    self.settle_size_order(side, window, cx);
-                    self.status_refused(operation, message, path, cx);
+                    let name = crate::path::crumbs::failed_name(path, &self.chrome.aliases);
+                    self.status_refused(operation, message, &name, cx);
+                    self.after_paths_release(side, window, cx);
                     return true;
                 }
                 BackendEvent::Drained | BackendEvent::Failed(_) => self.rename.paths = None,

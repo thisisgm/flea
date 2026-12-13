@@ -20,7 +20,7 @@ impl Navigator {
         self.gate.paths_pending = false;
     }
 
-    pub(crate) fn consume_orphan_paths(&mut self, pane: &mut Pane) -> bool {
+    pub(crate) fn consume_orphan_paths(&mut self) -> bool {
         if self.gate.paths_orphans == 0 {
             return false;
         }
@@ -32,29 +32,33 @@ impl Navigator {
                 .is_some_and(|anchor| anchor.need_paths.is_some())
         {
             self.gate.paths_pending = false;
-            if let Some(anchor) = self.reread_after_paths.take() {
-                if !pane.busy() && anchor.path == pane.path() {
-                    self.request_reread(pane, anchor);
-                }
-            }
         }
         true
     }
 
+    pub(crate) fn resume_reread_after_paths(&mut self, pane: &mut Pane) {
+        if self.gate.paths_pending || self.gate.clip_pending {
+            return;
+        }
+        if let Some(anchor) = self.reread_after_paths.take() {
+            if !pane.busy() && anchor.path == pane.path() {
+                self.request_reread(pane, anchor);
+            }
+        }
+    }
+
     pub(super) fn request_reread(&mut self, pane: &mut Pane, mut anchor: Anchor) -> bool {
         let need = anchor.unnamed();
-        if !need.is_empty() && self.gate.paths_orphans != 0 {
+        if !need.is_empty() && (self.gate.paths_pending || self.gate.clip_pending) {
             self.reread_after_paths = Some(anchor);
             return true;
         }
-        if !self.gate.paths_pending {
-            if let Some(action) = pane.row_action(need) {
-                anchor.need_paths = Some(action.rows.clone());
-                self.gate.paths_pending = true;
-                self.anchor = Some(anchor);
-                self.emit(Command::Paths(action));
-                return true;
-            }
+        if let Some(action) = pane.row_action(need) {
+            anchor.need_paths = Some(action.rows.clone());
+            self.gate.paths_pending = true;
+            self.anchor = Some(anchor);
+            self.emit(Command::Paths(action));
+            return true;
         }
         self.start_anchor(pane, anchor)
     }

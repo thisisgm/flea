@@ -256,18 +256,26 @@ fn select_all_during_size_sort_needs_no_paths_or_locate(cx: &mut TestAppContext)
                 assert!(wire.iter().any(|line| line.contains(r#""c":"sort""#)));
                 assert!(!wire.iter().any(|line| line.contains(r#""c":"paths""#)));
                 let host = shell.panes[0].as_mut().unwrap();
+                let count = host.pane.first_count();
+                shell.keyboard.context = flea::keys::Context::Listing;
                 if during_sort {
-                    host.selected = (0..total).collect();
+                    assert!(shell.input_action("selectAll", window, cx));
                 }
+                assert!(shell.input_action("toggleSelect", window, cx));
+                let host = shell.panes[0].as_ref().unwrap();
+                assert!(host.input.has_queued());
+                assert_eq!(host.selected.len(), total);
                 let mut rows = ordered();
-                rows.extend(
-                    (2..host.pane.first_count())
-                        .map(|index| row(&format!("row-{index}"), false, 0)),
-                );
+                rows.extend((2..count).map(|index| row(&format!("row-{index}"), false, 0)));
                 landed(shell, 4, total, rows, window, cx);
                 assert!(commands(&mut lines, "locate").is_empty());
                 let host = shell.panes[0].as_ref().unwrap();
-                assert!(host.selected.iter().copied().eq(0..total));
+                assert_eq!(host.pane.held.row(1).unwrap().name, "small");
+                assert!(host
+                    .selected
+                    .iter()
+                    .copied()
+                    .eq((0..total).filter(|&row| row != 1)));
             })
         });
     }
@@ -316,7 +324,8 @@ fn a_large_sparse_anchor_remaps_exact_ids_with_shuffled_answers() {
     assert_eq!(matches.remove(removed).1, 100);
     anchor.located(&mut pane, &matches, &mut remapped);
     let work = crate::navigation::anchor::merge_work();
-    assert!(work > 0 && work <= 12 * (matches.len() + 1));
+    const MAX_WORK_PER_MARK: usize = 12;
+    assert!(work > 0 && work <= MAX_WORK_PER_MARK * (matches.len() + 1));
     assert!(remapped
         .iter()
         .copied()

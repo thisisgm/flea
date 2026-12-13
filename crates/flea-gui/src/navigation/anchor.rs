@@ -221,6 +221,7 @@ impl Anchor {
     }
 
     fn sweep(&mut self, pane: &Pane) {
+        self.landed_marks.clear();
         if self.marks.is_empty() {
             return;
         }

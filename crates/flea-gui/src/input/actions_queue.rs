@@ -96,6 +96,10 @@ impl Shell {
 }
 
 impl crate::input::PaneInput {
+    pub(crate) fn has_queued(&self) -> bool {
+        self.queued.is_some()
+    }
+
     pub(crate) fn queue(&mut self, action: &str, place: &str) {
         let action = match action {
             "invertSelection" => "invertSelection",

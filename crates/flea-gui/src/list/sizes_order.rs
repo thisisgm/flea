@@ -88,18 +88,19 @@ impl Guard {
         self.in_flight.clear();
     }
 
-    pub(super) fn landed(&mut self, correction: bool) {
+    pub(super) fn landed(&mut self, correction: bool, held_len: usize) {
         if !correction {
             *self = Self::default();
             return;
         }
         self.owed = false;
+        let capacity = held_len.max(CAP);
         for pair in self.in_flight.drain(..) {
             let pair = Rc::new(pair);
             if self.attempted.insert(Rc::clone(&pair)) {
                 self.fifo.push_back(pair);
             }
-            if self.fifo.len() > CAP {
+            while self.fifo.len() > capacity {
                 if let Some(earliest) = self.fifo.pop_front() {
                     self.attempted.remove(&earliest);
                 }

@@ -59,11 +59,9 @@ impl Shell {
         if paths_reply
             && self.panes[side]
                 .as_mut()
-                .is_some_and(|host| host.nav.consume_orphan_paths(&mut host.pane))
+                .is_some_and(|host| host.nav.consume_orphan_paths())
         {
-            self.run_navigation(side, window, cx);
-            self.settle_size_order(side, window, cx);
-            self.arm_watch(side, window, cx);
+            self.after_paths_release(side, window, cx);
             return;
         }
         // PaneWire.qml onFailed: a dead backend with a rename out names the rename, in the state slot and the bar.
@@ -303,10 +301,7 @@ impl Shell {
             }
             BackendEvent::Paths(paths) => {
                 if host.nav.take_paths(&mut host.pane, &paths, &host.selected) {
-                    let now = host.pane.now();
-                    host.nav.settle(&host.pane, now);
-                    self.run_navigation(side, window, cx);
-                    self.arm_watch(side, window, cx);
+                    self.after_paths_release(side, window, cx);
                 }
                 return;
             }

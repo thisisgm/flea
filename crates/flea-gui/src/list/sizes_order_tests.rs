@@ -78,7 +78,7 @@ fn size_order_checks_known_neighbors_within_each_partition() {
     let mut guard = Guard::default();
     assert!(guard.propose(order, &visible, &sizes));
     guard.sent();
-    guard.landed(true);
+    guard.landed(true, visible.rows.len());
     assert!(!guard.propose(order, &visible, &sizes));
     sizes.remember(
         13,
@@ -338,7 +338,7 @@ fn only_sent_and_landed_attempts_suppress_pairs_with_a_fixed_capacity() {
     for batch in 0..=CAP {
         assert!(guard.propose(order, &window(batch), &sizes));
         guard.sent();
-        guard.landed(true);
+        guard.landed(true, window(batch).rows.len());
     }
     assert_eq!(guard.attempted.len(), CAP);
     assert_eq!(guard.fifo.len(), CAP);
@@ -357,6 +357,33 @@ fn only_sent_and_landed_attempts_suppress_pairs_with_a_fixed_capacity() {
         guard.proposed,
         [[(format!("small-{}", CAP + 1), 1), ("large".into(), 9)]]
     );
+}
+
+#[test]
+fn persistent_inversions_beyond_the_batch_cap_do_not_cycle() {
+    let held = Held {
+        rows: (0..CAP + 2)
+            .map(|index| row(&format!("file-{index}"), false, index as u64))
+            .collect(),
+        ..Held::default()
+    };
+    let order = SizeOrder {
+        order: DESCENDING,
+        folders_first: false,
+        group_by_kind: false,
+        hidden_last: false,
+    };
+    let mut guard = Guard::default();
+    let sizes = DirSizes::default();
+    for expected in [CAP, 1] {
+        guard.owed = true;
+        assert!(guard.propose(order, &held, &sizes));
+        assert_eq!(guard.proposed.len(), expected);
+        guard.sent();
+        guard.landed(true, held.rows.len());
+    }
+    guard.owed = true;
+    assert!(!guard.propose(order, &held, &sizes));
 }
 
 #[path = "sizes_settle_tests.rs"]

@@ -3,12 +3,13 @@
 mod view_marks;
 
 use super::{
+    carry::picks,
     keys::Verb,
     marks::ViewMarks,
     seams::{Captured, Foreign, MenuAction, Owner, Publish, Sink, Wire},
     Clipboard, Landing, Take,
 };
-use crate::{state::Shell, window::pane::PaneHost};
+use crate::state::Shell;
 use flea::i18n::I18n;
 use flea::ui_logic_file_clipboard::{self as core, PasteAsk};
 use flea::ui_logic_file_ops::collide::{text, texts, Request};
@@ -57,17 +58,6 @@ impl Owner for Texts {
 
     fn drain_foreign(&mut self) -> Vec<Foreign> {
         Vec::new()
-    }
-}
-
-// The rows a verb acts on: the selection, else the cursor row; an empty listing has none.
-pub(super) fn picks(host: &PaneHost) -> Vec<usize> {
-    if host.pane.held.total == 0 {
-        Vec::new()
-    } else if host.selected.is_empty() {
-        vec![host.pane.cursor]
-    } else {
-        host.selected.clone()
     }
 }
 
@@ -239,7 +229,7 @@ impl Shell {
             }
         }
         if released {
-            self.settle_size_order(side, window, cx);
+            self.after_paths_release(side, window, cx);
         }
         cx.notify();
         result
@@ -262,6 +252,9 @@ impl Shell {
         let Some(host) = self.panes[side].as_ref() else {
             return false;
         };
+        if host.row_targets_pending() && matches!(verb, Verb::Copy | Verb::Cut) {
+            return true;
+        }
         let rows = picks(host);
         self.clipboard_run(
             side,
