@@ -224,7 +224,7 @@ fn assert_painted_highlight_end(
             .copied()
             .unwrap_or_default()
             .accent;
-        let wash = accent.opacity(crate::g2::doc_preview::selection::input::SELECTION);
+        let wash = accent.opacity(crate::g2::doc_preview::selection::input::PDF_SELECTION);
         let scale = window.scale_factor();
         let right = window
             .painted_quads()

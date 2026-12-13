@@ -5,6 +5,9 @@ use gpui::{
 pub(crate) mod input;
 pub(crate) mod selectable_text;
 
+#[cfg(test)]
+mod ink_tests;
+
 use std::{
     cell::RefCell,
     collections::{BTreeMap, HashMap},

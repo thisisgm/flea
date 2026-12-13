@@ -277,6 +277,10 @@ fn draw(
     window: &mut Window,
     cx: &App,
 ) {
+    let theme = cx
+        .try_global::<crate::palette::Theme>()
+        .copied()
+        .unwrap_or_default();
     while let Some((op, rest)) = ops.split_first() {
         ops = rest;
         match op {
@@ -296,12 +300,7 @@ fn draw(
                 let at = point(at.x, window.pixel_snap(at.y));
                 let _ = window.paint_glyph_run(at, run, *color);
                 if let Some(index) = selected {
-                    let accent = cx
-                        .try_global::<crate::palette::Theme>()
-                        .copied()
-                        .unwrap_or_default()
-                        .accent;
-                    view.selection_run(*index, run, at, accent, window);
+                    view.selection_run(*index, run, at, *color, &theme, window);
                 }
             }
             Op::Mark {

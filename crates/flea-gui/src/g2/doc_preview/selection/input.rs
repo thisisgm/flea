@@ -232,11 +232,10 @@ impl Selection {
         cx: &App,
     ) {
         if let Some(part) = self.part(span.chunk, span.start, span.len) {
-            let accent = cx
+            let theme = cx
                 .try_global::<crate::palette::Theme>()
                 .copied()
-                .unwrap_or_default()
-                .accent;
+                .unwrap_or_default();
             window.paint_layer(span.clip, |window| {
                 paint(
                     run,
@@ -244,7 +243,7 @@ impl Selection {
                     span.bounds,
                     part,
                     None,
-                    (accent, color),
+                    (theme.accent, selected_ink(color, &theme)),
                     window,
                 );
             });
@@ -254,6 +253,16 @@ impl Selection {
 
 // Matches the rename and path field selection wash.
 pub(crate) const SELECTION: f32 = 0.24;
+pub(crate) const PDF_SELECTION: f32 = 0.36;
+
+pub(crate) fn selected_ink(ink: Hsla, theme: &crate::palette::Theme) -> Hsla {
+    let l = if theme.surface.l < 0.5 {
+        (ink.l + 0.10).clamp(0.86, 0.95)
+    } else {
+        (ink.l - 0.10).clamp(0.08, 0.22)
+    };
+    Hsla { l, ..ink }
+}
 
 /// Paint the field selection recipe over the original run, keeping its shaping and clip.
 pub fn paint(

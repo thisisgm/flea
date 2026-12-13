@@ -1,5 +1,5 @@
 use super::PdfSelection;
-use crate::g2::doc_preview::{poppler::Rectangle, selection::input::SELECTION};
+use crate::g2::doc_preview::{poppler::Rectangle, selection::input::PDF_SELECTION};
 use gpui::{fill, point, px, Bounds, ContentMask, Hsla, Pixels, Window};
 use std::collections::{BTreeSet, VecDeque};
 
@@ -164,7 +164,7 @@ impl PdfSelection {
                 }),
                 |window| {
                     for band in bands {
-                        window.paint_quad(fill(band, accent.opacity(SELECTION)));
+                        window.paint_quad(fill(band, accent.opacity(PDF_SELECTION)));
                     }
                 },
             );

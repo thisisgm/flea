@@ -1,6 +1,8 @@
 //! Selection follows the rendered text's layout order; Source keeps the file's original bytes.
 use super::{MarkdownView, View};
-use crate::g2::doc_preview::selection::{Chunk, Lines, Position, Span, TO_END};
+use crate::g2::doc_preview::selection::{
+    input::selected_ink, Chunk, Lines, Position, Span, TO_END,
+};
 use flea::ui_logic_doc_preview::markdown::{
     markdown_flow::{Atom, Laid},
     markdown_layout::Item,
@@ -219,7 +221,8 @@ impl MarkdownView {
         index: usize,
         run: &GlyphRun,
         origin: gpui::Point<gpui::Pixels>,
-        accent: gpui::Hsla,
+        color: gpui::Hsla,
+        theme: &crate::palette::Theme,
         window: &mut Window,
     ) {
         let Some(span) = self.selection.spans.get(index) else {
@@ -244,7 +247,7 @@ impl MarkdownView {
                     band,
                     part,
                     reach,
-                    (accent, self.palette.foreground),
+                    (theme.accent, selected_ink(color, theme)),
                     window,
                 );
             });
