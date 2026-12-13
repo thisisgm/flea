@@ -154,27 +154,31 @@ impl CodeView {
         let mut y = -self.offset;
         let mut line = self.top;
         while y < self.frame.1 && line < self.lines.shown() {
-            let Some(prepared) = self.prepared(line) else {
+            let Some(mut prepared) = self.prepared(line) else {
                 y += row;
                 line += 1;
                 continue;
             };
-            let count = if self.wrap { prepared.rows.len() } else { 1 };
-            let first = ((-y / row).floor().max(0.) as usize).min(count);
+            let count = if self.wrap { prepared.total_rows } else { 1 };
+            let first = ((-f64::from(y) / f64::from(row)).floor().max(0.) as usize).min(count);
+            let bottom = (f64::from(self.frame.1) - f64::from(y)) / f64::from(row);
             let last = if self.slot == "column" {
-                ((self.frame.1 - y) / row).floor()
+                bottom.floor()
             } else {
-                ((self.frame.1 - y) / row).ceil()
+                bottom.ceil()
             };
             let last = (last.max(0.) as usize).min(count);
+            if plain && first < last && !prepared.covers(first..last) {
+                prepared = self.prepared_from(line, first).unwrap_or(prepared);
+            }
             for r in first..last {
-                let cut = plain && r + 1 == last && (last < count || prepared.cut);
+                let cut = plain && r + 1 == last && last < count;
                 let shaped = self.cache.rows.get_or_make((line, r, cut), || {
                     Rc::new(shape::shape_row(
                         window,
                         shaping,
                         &prepared,
-                        r,
+                        r - prepared.row_offset,
                         line + 1,
                         cut,
                     ))

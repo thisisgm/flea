@@ -1,4 +1,4 @@
-//! The code view's two bounded caches: each held line prepared once (tabs filled, wrapped or cut, as byte ranges), and
+//! The code view's two bounded caches: held lines or plain-text windows prepared as expanded byte ranges, and
 //! each row in view shaped once into glyph runs per coloured piece; the ink is chosen at paint, so a theme change
 //! reshapes nothing, and a line wrapped into thousands of rows shapes only the rows the view reaches.
 use flea::ui_logic_doc_preview::{code, code_text};
@@ -31,11 +31,16 @@ pub struct Shaped {
     pub number: Option<GlyphRun>,
 }
 
-/// One line laid out once: its text with tabs filled, where each coloured piece starts, and each row's byte range.
+/// Tab-filled text, ink runs and row ranges for a line or its prepared window.
 pub struct Prepared {
     pub text: String,
     pub pieces: Vec<(usize, usize)>,
     pub rows: Vec<Range<usize>>,
+    /// Index of the first stored row in the logical line.
+    pub row_offset: usize,
+    pub total_rows: usize,
+    /// Expanded bytes preceding this window, for selection offsets.
+    pub byte_offset: usize,
     /// The line continues past its prepared rows.
     pub cut: bool,
 }
@@ -97,6 +102,10 @@ impl<K: Copy + Eq + Hash, V: Clone> Lru<K, V> {
         while self.entries.len() > self.capacity {
             self.evict();
         }
+    }
+
+    pub(super) fn remove(&mut self, key: &K) {
+        self.entries.remove(key);
     }
 
     pub fn get_or_make(&mut self, key: K, make: impl FnOnce() -> V) -> V {
@@ -275,6 +284,9 @@ pub fn prepare(runs: &[(i64, String)], cells: usize, wrap: bool) -> Prepared {
     };
     let rows = bytes_of(&text, spans);
     Prepared {
+        row_offset: 0,
+        total_rows: rows.len(),
+        byte_offset: 0,
         text,
         pieces,
         rows,
@@ -338,7 +350,7 @@ pub fn shape_row(
             );
             let width = run.line().width;
             pieces.push(Piece {
-                start: from,
+                start: prepared.byte_offset + from,
                 len: to - from,
                 ink: *ink,
                 x,
@@ -351,18 +363,18 @@ pub fn shape_row(
         let run = glyphs(window, "\u{2026}", &shaping.font, shaping.body);
         let ink = pieces.last().map_or(0, |piece| piece.ink);
         pieces.push(Piece {
-            start: range.end,
+            start: prepared.byte_offset + range.end,
             len: 0,
             ink,
             x,
             run,
         });
     }
-    let gutter = (shaping.numbered && row == 0)
+    let gutter = (shaping.numbered && prepared.row_offset == 0 && row == 0)
         .then(|| glyphs(window, &number.to_string(), &shaping.font, shaping.caption));
     if pieces.is_empty() {
         pieces.push(Piece {
-            start: range.start,
+            start: prepared.byte_offset + range.start,
             len: 0,
             ink: 0,
             x,

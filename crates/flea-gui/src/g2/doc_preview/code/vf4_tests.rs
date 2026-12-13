@@ -115,3 +115,139 @@ fn code_rows_keep_the_board_pitch_and_fit_taller_glyphs() {
         }
     }
 }
+
+#[test]
+fn columns_scroll_shapes_paragraph_tail_before_the_next_line() {
+    use gpui::{point, size, AppContext, Bounds, HeadlessAppContext};
+    use std::{borrow::Cow, sync::Arc};
+
+    let mut app = HeadlessAppContext::with_platform(
+        gpui_platform::current_platform(true).text_system(),
+        Arc::new(()),
+        gpui_platform::current_headless_renderer,
+    );
+    app.update(|cx| {
+        cx.text_system()
+            .add_fonts(vec![Cow::Borrowed(
+                include_bytes!("../../../../tests/fonts/JetBrainsMono-Regular.ttf").as_slice(),
+            )])
+            .unwrap();
+    });
+    let size = size(px(240.), px(89.));
+    let handle = app
+        .open_window(size, |_, cx| {
+            cx.new(|_| {
+                let mut code = view(false);
+                code.slot = "column";
+                code.wrap = true;
+                code
+            })
+        })
+        .unwrap();
+    handle
+        .update(&mut app, |code, window, cx| {
+            let bounds = Bounds::new(point(px(0.), px(0.)), size);
+            code.layout(bounds, window, cx);
+            let cells = code.text_cells(code.advance.expect("mounted font advance"));
+            let row = code.metrics.row;
+            let marker = "TAIL-MARKER";
+            let marker_at = cells * 16;
+            let text = format!(
+                "{}{marker}\n{}",
+                "x".repeat(marker_at),
+                "y".repeat(cells * 8)
+            );
+            code.set_subject("paragraph.txt", text.len() as u64, true, Some(text), cx);
+            code.set_active(true, cx);
+            let first = code.layout(bounds, window, cx);
+            assert_eq!(first.rows.len(), 4);
+            assert!(first.rows.iter().all(|(_, shaped)| shaped.line == 0));
+
+            code.scroll_by(row / 2., cx);
+            let partial = code.layout(bounds, window, cx);
+            assert_eq!(partial.rows.len(), 5);
+            code.scroll_by(-row / 2., cx);
+            for start in [4, 8, 12] {
+                code.scroll_by(row * 4., cx);
+                let frame = code.layout(bounds, window, cx);
+                assert_eq!(frame.rows[0].1.pieces[0].start, cells * start);
+            }
+            code.scroll_by(row * 4., cx);
+            let tail = code.layout(bounds, window, cx);
+            assert_eq!(code.top, 0);
+            assert_eq!(code.offset, row * 16.);
+            let (_, shaped) = &tail.rows[0];
+            assert_eq!(shaped.line, 0);
+            let piece = &shaped.pieces[0];
+            let prepared = code.prepared(0).expect("paragraph window");
+            assert!(prepared.covers(16..17));
+            assert_eq!(piece.start, marker_at);
+            let start = piece.start - prepared.byte_offset;
+            assert_eq!(&prepared.text[start..start + piece.len], marker);
+            assert_eq!(piece.run.line().len, marker.len());
+
+            code.scroll_by(row, cx);
+            let next = code.layout(bounds, window, cx);
+            assert_eq!(code.top, 1);
+            assert_eq!(next.rows[0].1.line, 1);
+        })
+        .unwrap();
+}
+
+#[test]
+fn columns_windows_match_full_wrap_across_run_and_tab_boundaries() {
+    use crate::row::unit_cells;
+    use unicode_segmentation::UnicodeSegmentation;
+
+    let samples = [
+        &["one lo", "ng word", " before ", "a\tb", "\tc "][..],
+        &["\u{754c}w ", "e", "\u{301}", " \t", "\u{300} ", "\u{754c}"][..],
+        &[
+            "\u{1f1e6}",
+            "\u{1f1e7}",
+            "\u{1f1e8}",
+            "\u{1f1e9}",
+            "\u{1f1ea}",
+        ][..],
+        &[
+            "\u{1f469}",
+            "\u{200d}",
+            "\u{1f4bb} ",
+            "\u{0915}\u{094d}",
+            "\u{0937}",
+        ][..],
+    ];
+    for sample in samples {
+        let runs: Vec<_> = sample.iter().map(|text| (0, (*text).into())).collect();
+        let raw: Vec<_> = sample.iter().map(|&text| (0, text)).collect();
+        let (expanded, _) = shape::expand(&raw);
+        for cells in 1..=12 {
+            let mut rest = expanded.as_str();
+            let mut expected = Vec::new();
+            while !rest.is_empty() {
+                let (mut used, mut space) = (0, None);
+                let mut end = rest.len();
+                for (at, unit) in rest.grapheme_indices(true) {
+                    used += unit_cells(unit);
+                    if unit == " " {
+                        space = Some(at + 1);
+                    }
+                    if used > cells {
+                        end = space.unwrap_or(if at == 0 { unit.len() } else { at });
+                        break;
+                    }
+                }
+                expected.push(&rest[..end]);
+                rest = &rest[end..];
+            }
+            for (start, pair) in expected.chunks(2).enumerate() {
+                let line = plain::prepare_window(&runs, cells, start * 2, 2);
+                assert_eq!(line.total_rows, expected.len(), "{sample:?}, {cells}");
+                assert_eq!(line.text, pair.concat(), "{sample:?}, {cells}, {start}");
+                for (row, want) in line.rows.iter().zip(pair) {
+                    assert_eq!(&line.text[row.clone()], *want);
+                }
+            }
+        }
+    }
+}

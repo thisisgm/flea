@@ -93,7 +93,7 @@ pub struct CodeView {
     /// One advance of "0" at the body size, read once per face.
     pub(super) advance: Option<Pixels>,
     pub cache: RowCache,
-    /// Each held line laid out once for the cells and wrap it was prepared at.
+    /// Prepared lines and plain-text row windows for the current geometry.
     prepared: RefCell<PreparedLines>,
     catalog: Option<Arc<I18n>>,
     /// Frames painted and lines shaped, for the count tests and the native idle check.
@@ -328,22 +328,6 @@ impl CodeView {
         self.prepared.get_mut().1.clear();
     }
 
-    /// A held line laid out at the view's cells, prepared once and then read from the cache; None for an unheld line.
-    pub fn prepared(&self, line: usize) -> Option<Rc<Prepared>> {
-        let advance = self.advance?;
-        let runs = self.lines.row(line + 1)?;
-        let key = plain::Layout::new(self, self.text_cells(advance));
-        let mut prepared = self.prepared.borrow_mut();
-        if prepared.0 != Some(key) {
-            prepared.1.clear();
-            prepared.0 = Some(key);
-        }
-        Some(prepared.1.get_or_make(line, || {
-            self.wraps.set(self.wraps.get() + 1);
-            Rc::new(key.prepare(runs))
-        }))
-    }
-
     /// Bounds the prepared lines to the cache's reach around the view.
     pub(super) fn bound_prepared(&mut self, lines: usize) {
         self.prepared.get_mut().1.bound(lines);
@@ -355,7 +339,7 @@ impl CodeView {
             return 1;
         }
         self.prepared(line)
-            .map_or(1, |prepared| prepared.rows.len())
+            .map_or(1, |prepared| prepared.total_rows)
     }
 
     /// The rows held shaped, for the count tests.
