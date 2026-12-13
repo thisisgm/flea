@@ -18,6 +18,7 @@ when `0.4.4` is tagged.
 - Startup work overlaps with shared English strings (#619), and measured row text layouts are reused (#621).
 - List views decode slot-sized thumbnails (#625), image thumbnailing uses a persistent sandboxed worker (#623), and preview picture workers start on demand (#618).
 - Per-folder `.hidden` files are honored (#549), hidden file names are shaded in listings (#564), and clicking an unmarked row selects it on press (#558).
+- In Columns, Active and Child folders follow the configured open mode. In double-click mode, one click selects and peeks, and two enter. Parent folders become Active on release. Track widths and the divider between Active and Child stay fixed, and empty and no-match notices stay inside Active so the layout does not jump or flicker.
 - User `keys.toml` entries can take a chord from a built-in action with `replaces`, or unbind it with `action = "none"` (#539).
 - X11 file and text clipboard copies are supported (#561).
 - Quick Look image reduction is vectorized (#615), toolbar and status bar heights align to 30 px (#629), and viewport controls are exposed to screen readers (#608, #614).

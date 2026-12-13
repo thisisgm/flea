@@ -14,10 +14,17 @@ use gpui::{div, prelude::*, px, Context, MouseButton, Pixels, Point};
 use std::rc::Rc;
 
 pub(super) struct NeighbourTap {
+    slot: Slot,
     pub base: String,
     pub path: String,
     pub dir: bool,
     pub at: Point<Pixels>,
+}
+
+impl NeighbourTap {
+    fn input_ready(&self, columns: &super::Columns, place: &str) -> bool {
+        self.base == place && (self.slot != Slot::Child || !columns.area.window_miss())
+    }
 }
 
 pub(super) fn surface(
@@ -83,7 +90,7 @@ pub(super) fn draggable(
                     columns.pressed = pressed;
                     columns.neighbour_tap = columns.neighbour_tap.take().filter(|tap| {
                         left && event.click_count == 2
-                            && host.pane.place() == tap.base
+                            && tap.input_ready(columns, host.pane.place())
                             && (event.position - tap.at).magnitude()
                                 <= f64::from(START_DRAG_DISTANCE)
                     });
@@ -165,6 +172,7 @@ impl Shell {
             }
         } else {
             let tap = NeighbourTap {
+                slot: view.slot,
                 base: view.path.clone(),
                 path: target,
                 dir: row.dir,
@@ -186,11 +194,14 @@ impl Shell {
         let Some(host) = self.panes[side].as_mut().filter(|host| !host.stopped) else {
             return;
         };
-        let tap = host
-            .columns
-            .as_mut()
-            .and_then(|columns| columns.neighbour_tap.take());
-        let Some(tap) = tap.filter(|tap| host.pane.place() == tap.base) else {
+        let Some(columns) = host.columns.as_mut() else {
+            return;
+        };
+        let Some(tap) = columns
+            .neighbour_tap
+            .take()
+            .filter(|tap| tap.input_ready(columns, host.pane.place()))
+        else {
             return;
         };
         if tap.dir {
@@ -238,11 +249,14 @@ pub(crate) struct Hover {
 }
 
 impl Hover {
-    /// Whether the hovered track still shows the same path and rows, under the same active listing.
+    /// Whether the hovered track still accepts input for the same path, rows and active listing.
     pub(crate) fn holds(&self, tracks: &Rc<[TrackView]>, listing: usize) -> bool {
         self.listing == listing
             && tracks.iter().any(|view| {
-                view.slot == self.slot && view.path == self.path && view.rows == self.rows
+                view.enabled
+                    && view.slot == self.slot
+                    && view.path == self.path
+                    && view.rows == self.rows
             })
     }
 }

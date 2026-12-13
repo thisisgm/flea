@@ -1357,8 +1357,7 @@ keys = "?"
 action = "keymapSheet"
 label = "Keyboard Shortcuts"
 
-# The pointer contract, the mouse's half of this table. tools/flea-keymap-gen turns it into
-# the shared frontend bindings. Listing clicks use the configured open mode.
+# tools/flea-keymap-gen generates shared pointer bindings. Listing clicks use the configured open mode.
 #
 # The effect field is "does" and not "action" on purpose. tools/flea-acceptance derives its whole key
 # checklist from every 'action = ' line in this file, without scoping to a table, so an action= here
@@ -1485,8 +1484,7 @@ row = "file"
 does = "nothing"
 label = "a file has no directory to open in a tab"
 
-# In GPUI, a Parent or ancestor folder opens on release. A Child folder follows the open mode.
-# In double-click mode a Child folder's first tap promotes its containing directory and selects it.
+# GM 2026-12-13 (supersedes 2026-09-11): Active folders honor openMode via "listing", Parent and ancestor folders open on release, and Child folders honor openMode. In double-click mode the first Child folder tap promotes its containing directory and selects the folder, and the second enters it.
 [[pointer]]
 where = "neighbour"
 press = "left"

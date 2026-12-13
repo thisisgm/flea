@@ -66,6 +66,7 @@ pub trait PreviewProducer {
 pub struct Moment {
     /// A carried landing in flight with no cursor row yet: the rows empty before they fill.
     pub carried_gap: bool,
+    /// The cursor's viewport rows are pending, so the previous Child stays painted.
     pub window_miss: bool,
     /// A filter hid the cursor row with rows still shown; the move lands one event later.
     pub filter_hid_cursor: bool,

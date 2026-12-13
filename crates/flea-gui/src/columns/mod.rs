@@ -388,6 +388,7 @@ impl Area {
         let shown = tracks::Shown {
             host: &self.host,
             settings: self.settings,
+            window_miss: pane.window_miss,
             blank: match pane.cursor_row {
                 Some(row) => !row.dir && !self.settings.column,
                 None => !(pane.window_miss || pane.filter_hid_cursor || pane.in_flight),

@@ -106,7 +106,8 @@ impl Shell {
             && view.slot == Slot::Child
             && row.is_none()
             && host.columns.as_ref().is_some_and(|columns| {
-                columns.area.host.fallback_at.is_none()
+                !columns.area.window_miss()
+                    && columns.area.host.fallback_at.is_none()
                     && columns.area.host.shown.child == view.path
             })
             && match &view.rows {

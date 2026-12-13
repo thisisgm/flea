@@ -42,7 +42,7 @@ pub struct TrackView {
     pub lifted_at: Option<usize>,
     pub divider: bool,
     pub state: TrackState,
-    /// False while a stand-in from the last listing draws, which takes no input.
+    /// False while a stand-in or a stale Child draws without accepting input.
     pub enabled: bool,
 }
 
@@ -58,6 +58,7 @@ pub(super) struct Shown<'a> {
     pub host: &'a Host,
     pub settings: PreviewSettings,
     pub blank: bool,
+    pub window_miss: bool,
 }
 
 pub(super) struct Tracks {
@@ -158,6 +159,7 @@ impl Tracks {
                     let (rows, state, enabled) =
                         Self::peek(&path, !path.is_empty(), &lens, peeks, landing, true);
                     let enabled = enabled
+                        && !shown.window_miss
                         && shown.host.fallback_at.is_none()
                         && peeks.answered(&lens.key(&path), &path);
                     TrackView {
@@ -189,7 +191,7 @@ impl Tracks {
                     lifted_at: None,
                     divider: false,
                     state: TrackState::Rows,
-                    enabled: true,
+                    enabled: !shown.window_miss,
                 },
                 _ => {
                     let mut next = here;
@@ -311,6 +313,10 @@ impl Tracks {
 
 /// The peek tracks' own scroll; the active track's is the pane's.
 impl super::Area {
+    pub(crate) fn window_miss(&self) -> bool {
+        self.seen.window_miss
+    }
+
     /// askDropDevs: a drag entering the pane asks each drawn peek track's visible folder rows, in slot order.
     pub fn drop_asks(&self) -> Vec<String> {
         if !self.visible {
