@@ -3,11 +3,13 @@ use crate::{
     backend::testdir::TestDir,
     json::{field_bool, field_usize},
 };
+use probe::active_count;
 use std::{
     os::unix::fs::symlink,
     sync::{
         atomic::{AtomicUsize, Ordering},
         mpsc::{self, Receiver, Sender},
+        Mutex,
     },
 };
 
@@ -65,37 +67,24 @@ fn fixture_worker(
     deadline: Duration,
     before_read: impl Fn(usize, &Path) + Send + Sync + 'static,
 ) -> Worker<Probe> {
-    fixture_probe(deadline, |_| {}, before_read)
+    let before_read = Arc::new(before_read);
+    Worker::start(QUEUE, move |(job, key): Probe| {
+        let token = job.token;
+        let before_read = before_read.clone();
+        job.run_with(key, deadline, move |path, text, media, archive| {
+            before_read(token, path);
+            read(path, text, media, archive)
+        });
+    })
 }
 
 fn lanes(local: Option<Worker<Probe>>, remote: Option<Worker<Probe>>) -> Workers {
+    let mut fixtures = Fixtures::snapshot();
+    fixtures.lanes = Lanes { local, remote };
     Workers {
-        lanes: Lanes { local, remote },
-        ..Default::default()
+        routing: None,
+        fixtures: Some(fixtures),
     }
-}
-
-fn fixture_probe(
-    deadline: Duration,
-    before_classify: impl Fn(usize) + Send + Sync + 'static,
-    before_read: impl Fn(usize, &Path) + Send + Sync + 'static,
-) -> Worker<Probe> {
-    let before_classify = Arc::new(before_classify);
-    let before_read = Arc::new(before_read);
-    Worker::start(QUEUE, move |(job, key, body): Probe| {
-        let token = job.token;
-        let before_classify = before_classify.clone();
-        let before_read = before_read.clone();
-        job.run_with(
-            (key, body),
-            deadline,
-            move || before_classify(token),
-            move |path, text, media, archive| {
-                before_read(token, path);
-                read(path, text, media, archive)
-            },
-        );
-    })
 }
 
 #[test]
@@ -116,24 +105,27 @@ fn a_parked_classifier_leaves_dispatch_free_and_only_replies_once() {
     let resume = Mutex::new(resume);
     let reads = Arc::new(AtomicUsize::new(0));
     let observed = reads.clone();
-    let worker = fixture_probe(
-        DEADLINE,
-        move |token| {
-            if token == 1 {
+    let stall = stalled.clone();
+    let dispatch = std::thread::spawn(move || {
+        let _body = iomount::test_hold_body(remote_mount(&mount));
+        let mut workers = lanes(
+            Some(fixture_worker(WAIT, move |token, _| {
+                if token == 1 {
+                    observed.fetch_add(1, Ordering::Relaxed);
+                }
+            })),
+            None,
+        );
+        let fixtures = workers.fixtures.as_mut().unwrap();
+        fixtures.classify_deadline = DEADLINE;
+        fixtures.read_link = Arc::new(move |path| {
+            if path == stall {
                 entered.send(()).unwrap();
                 resume.lock().unwrap().recv().unwrap();
                 finished.send(()).unwrap();
             }
-        },
-        move |token, _| {
-            if token == 1 {
-                observed.fetch_add(1, Ordering::Relaxed);
-            }
-        },
-    );
-    let dispatch = std::thread::spawn(move || {
-        let _body = iomount::test_hold_body(remote_mount(&mount));
-        let mut workers = lanes(Some(worker), None);
+            std::fs::read_link(path)
+        });
         workers.submit(None, job(&stalled, 1, &tx));
         workers.submit(None, job(&local, 2, &tx));
         workers.submit(None, job(&remote, 3, &remote_tx));
@@ -145,12 +137,12 @@ fn a_parked_classifier_leaves_dispatch_free_and_only_replies_once() {
     let _workers = returned
         .recv_timeout(WAIT)
         .expect("submit returned while classifier parked");
-    expect_ok(&remote_rx, 3);
     expect_failed(&rx, 1);
+    expect_ok(&remote_rx, 3);
     expect_ok(&rx, 2);
     let key = ProbeKey::Local(blocked_dir);
     assert!(key.is_stuck());
-    assert_eq!(LOCAL_PROBES.lock().unwrap().get(&key), Some(&1));
+    assert_eq!(active_count(&key), Some(1));
     release.send(()).unwrap();
     exited.recv_timeout(WAIT).unwrap();
     assert!(matches!(
@@ -252,8 +244,13 @@ fn healthy_remote_probes_serialize_and_supersede_queued_cursor_moves() {
     for token in 2..=4 {
         workers.submit(Some("quickLook"), job(&path, token, &tx));
     }
-    expect_failed(&rx, 2);
-    expect_failed(&rx, 3);
+    let mut superseded = [reply(&rx), reply(&rx)].map(|line| {
+        assert!(field_bool(&line, "lfailed"));
+        assert!(field_bool(&line, "afailed"));
+        field_usize(&line, "token")
+    });
+    superseded.sort_unstable();
+    assert_eq!(superseded, [Some(2), Some(3)]);
     assert!(started.try_recv().is_err());
     release.send(()).unwrap();
     expect_ok(&rx, 1);
@@ -313,7 +310,7 @@ fn stalled_symlink_siblings_share_backoff_and_leave_unrelated_rows_healthy() {
     expect_failed(&local_rx, 0);
     let key = ProbeKey::Local(dead.clone());
     assert!(key.is_stuck());
-    assert_eq!(LOCAL_PROBES.lock().unwrap().get(&key), Some(&1));
+    assert_eq!(active_count(&key), Some(1));
     workers.submit(None, job(&remote_file, 36, &remote_tx));
     for (token, link) in links.iter().enumerate().skip(1) {
         workers.submit(None, job(link, token, &local_tx));
@@ -367,7 +364,7 @@ fn a_stalled_remote_probe_only_marks_its_own_mount_stuck() {
     expect_failed(&rx, 1);
     assert!(iomount::is_stuck(&a, iomount::STUCK_TTL));
     let key = ProbeKey::Mount(a.clone());
-    assert_eq!(REMOTE_PROBES.lock().unwrap().get(&key), Some(&1));
+    assert_eq!(active_count(&key), Some(1));
     workers.submit(None, job(&a.join("rejected.txt"), 2, &tx));
     expect_failed(&rx, 2);
     assert_eq!(refused_invocations.load(Ordering::Relaxed), 0);
@@ -377,24 +374,5 @@ fn a_stalled_remote_probe_only_marks_its_own_mount_stuck() {
     iomount::clear_stuck(&a);
 }
 
-#[test]
-fn a_stalled_mount_container_link_leaves_sibling_keys_available() {
-    let dir = TestDir::new("meta-mount-container");
-    let link = dir.join("usb");
-    symlink("/mnt/usb1", &link).unwrap();
-    let _body = iomount::test_hold_body(LOCAL.into());
-    let (tx, rx) = mpsc::channel();
-    let (release, blocked) = mpsc::channel::<()>();
-    let blocked = Mutex::new(blocked);
-    let mut workers = lanes(
-        Some(fixture_worker(DEADLINE, move |_, _| {
-            let _ = blocked.lock().unwrap().recv_timeout(WAIT);
-        })),
-        None,
-    );
-    workers.submit(None, job(&link, 1, &tx));
-    expect_failed(&rx, 1);
-    assert!(ProbeKey::lexical(Path::new("/mnt/usb1"), LOCAL).is_stuck());
-    assert!(!ProbeKey::lexical(Path::new("/mnt/usb2"), LOCAL).is_stuck());
-    drop(release);
-}
+#[path = "metareq_worker_resolve_tests.rs"]
+mod resolve_tests;
