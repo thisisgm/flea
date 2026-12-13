@@ -1,6 +1,7 @@
 //! Pointer and keyboard navigation share one cursor per menu card.
 use super::super::super::tests::{file_rows, window, with, WIDE};
-use super::super::{Card, Face, Outcome};
+use super::super::{Card, Face, Menu, Outcome};
+use flea::ui_logic_context_menus::{fit, Entry, Text};
 use gpui::{point, px, TestAppContext, VisualTestContext};
 
 fn row(card: &Card, action: &str) -> (usize, f32, f32) {
@@ -10,6 +11,105 @@ fn row(card: &Card, action: &str) -> (usize, f32, f32) {
         .position(|entry| entry.action == action)
         .unwrap();
     (index, card.frame.x + 20., card.row_screen_top(index) + 8.)
+}
+
+fn scroll_card(menu: &Menu, flyout: bool) -> &Card {
+    if flyout {
+        &menu.keyboard_flyout().unwrap().card
+    } else {
+        menu.card.as_ref().unwrap()
+    }
+}
+
+#[gpui::test]
+fn scrolling_keeps_cursor_until_pointer_crosses_a_row(cx: &mut TestAppContext) {
+    #[derive(Debug)]
+    enum Input {
+        Keyboard,
+        Wheel,
+        Touchpad,
+        Land,
+    }
+    use Input::*;
+
+    let (handle, _) = window(cx);
+    with(cx, handle, |menu, env, window| {
+        let work = fit::Rect { h: 150., ..WIDE };
+        let last = 11;
+        let cross = last - 1;
+        let steps = (last - 1) as i32;
+        let entries = || {
+            (0..=last)
+                .map(|index| Entry::leaf(index.to_string(), Text::Data(format!("Row {index}"))))
+                .collect::<Vec<_>>()
+        };
+        for (flyout, input) in [
+            (false, Keyboard),
+            (false, Wheel),
+            (false, Touchpad),
+            (false, Land),
+            (true, Keyboard),
+            (true, Wheel),
+            (true, Touchpad),
+        ] {
+            let mut rows = entries();
+            rows[0].submenu = Some(entries());
+            rows[cross].submenu = Some(entries());
+            menu.open(Face::File, rows, (40., 40.), work, "a", env, window);
+            if flyout {
+                assert_eq!(
+                    menu.act("menuRight", None, "a", env, window),
+                    Outcome::Redraw
+                );
+            }
+            let card = scroll_card(menu, flyout);
+            let (x, y) = (card.frame.x + 20., card.row_screen_top(1) + 8.);
+            let row_height = card.built.metrics.row as f32;
+            let before = card.content_y;
+            assert_eq!(card.row_at(x, y), Some(1));
+            assert_eq!(menu.pointer_moved(x, y, env, window), Outcome::Redraw);
+            match input {
+                Keyboard => {
+                    for _ in 1..last {
+                        menu.act("cursorDown", None, "a", env, window);
+                    }
+                }
+                Wheel => assert_eq!(menu.wheel(x, y, -steps * fit::NOTCH_UNITS), Outcome::Redraw),
+                Touchpad => assert_eq!(
+                    menu.touchpad(x, y, -steps as f32 * row_height, true),
+                    Outcome::Redraw
+                ),
+                Land => menu.land(last),
+            }
+            let card = scroll_card(menu, flyout);
+            assert!(card.content_y > before, "{input:?}, flyout={flyout}");
+            let under_pointer = card.row_at(x, y).unwrap();
+            assert_ne!(under_pointer, 1);
+            assert_ne!(under_pointer, last);
+            assert_eq!(card.row_at(x + 1., y), Some(under_pointer));
+            assert_eq!(card.cursor, Some(last));
+            let cross_y = card.row_screen_top(cross) + 8.;
+            assert_ne!(under_pointer, cross);
+            assert_eq!(card.row_at(x + 1., cross_y), Some(cross));
+
+            assert_eq!(
+                menu.pointer_moved(x + 1., y, env, window),
+                Outcome::Nothing,
+                "{input:?}, flyout={flyout}"
+            );
+            assert_eq!(scroll_card(menu, flyout).cursor, Some(last));
+            assert_eq!(
+                menu.pointer_moved(x + 1., cross_y, env, window),
+                Outcome::Redraw
+            );
+            assert_eq!(scroll_card(menu, flyout).cursor, Some(cross));
+            if !flyout {
+                let submenu = menu.flyout.as_ref().unwrap();
+                assert_eq!(submenu.parent, Some(cross));
+                assert!(submenu.preview);
+            }
+        }
+    });
 }
 
 #[gpui::test]

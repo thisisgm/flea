@@ -10,7 +10,7 @@ impl super::Menu {
         if let Some(card) = &mut self.card {
             if card.entries.get(index).is_some_and(Entry::steppable) {
                 card.cursor = Some(index);
-                card.settle();
+                card.settle_cursor(self.last_pointer);
             }
         }
     }
@@ -105,7 +105,16 @@ impl Card {
         self.frame.h = (h + 2 * self.built.metrics.pad) as f32;
     }
 
-    pub(super) fn step(&mut self, delta: isize) {
+    // Scrolling can bring a different row under a stationary pointer.
+    pub(super) fn settle_cursor(&mut self, pointer: Option<(f32, f32)>) {
+        let before = self.content_y;
+        self.settle();
+        if self.content_y != before {
+            self.seed_pointer(pointer);
+        }
+    }
+
+    pub(super) fn step(&mut self, delta: isize, pointer: Option<(f32, f32)>) {
         let from = self.cursor.map_or(
             if delta > 0 {
                 -1
@@ -119,7 +128,7 @@ impl Card {
                 self.cursor = Some(at);
             }
         }
-        self.settle();
+        self.settle_cursor(pointer);
     }
 
     pub fn row_screen_top(&self, index: usize) -> f32 {

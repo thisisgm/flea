@@ -276,7 +276,7 @@ impl Menu {
                 let leaves = card.entries[row].submenu.clone().unwrap_or_default();
                 if let Some(card) = &mut self.card {
                     card.cursor = Some(row);
-                    card.settle();
+                    card.settle_cursor(self.last_pointer);
                 }
                 self.open_flyout(Some(row), action, leaves, env, window);
                 Outcome::Redraw

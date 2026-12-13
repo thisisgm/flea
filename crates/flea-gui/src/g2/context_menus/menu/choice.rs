@@ -52,13 +52,12 @@ impl Menu {
         if !in_flyout {
             self.retire_flyout();
         }
-        match (in_flyout, &mut self.flyout, &mut self.card) {
-            (true, Some(flyout), _) => flyout.card.step(delta),
-            (_, _, Some(card)) => {
-                card.step(delta);
-            }
+        let card = match (in_flyout, &mut self.flyout, &mut self.card) {
+            (true, Some(flyout), _) => &mut flyout.card,
+            (_, _, Some(card)) => card,
             _ => return Outcome::Nothing,
-        }
+        };
+        card.step(delta, self.last_pointer);
         Outcome::Redraw
     }
 
@@ -78,7 +77,7 @@ impl Menu {
         };
         flyout.preview = false;
         flyout.card.cursor = Card::first(&flyout.card.entries);
-        flyout.card.settle();
+        flyout.card.settle_cursor(self.last_pointer);
         Outcome::Redraw
     }
 
