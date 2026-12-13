@@ -16,8 +16,8 @@ here=$(cd "$(dirname "$0")" && pwd)
 repo=$(dirname "$here")
 
 # Sample input: 0.4.4, 0.4.4-nightly.20261210.142 or 0.4.4-nightly.20261210.abcdef0
-if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-nightly\.[0-9]{8}\.([0-9]+|[0-9a-fA-F]{7}))?$ ]]; then
-  echo "flea-bin-tarball: version '$version' is not X.Y.Z or X.Y.Z-nightly.YYYYMMDD.RUN (decimal run or 7-digit hex SHA)" >&2
+if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-nightly\.[0-9]{8}\.([1-9][0-9]{0,5}|[0-9a-fA-F]{7}))?$ ]]; then
+  echo "flea-bin-tarball: version '$version' is not X.Y.Z or X.Y.Z-nightly.YYYYMMDD.STAMP (1 to 6 decimal digits without leading zeros or 7 hex digits)" >&2
   exit 2
 fi
 
