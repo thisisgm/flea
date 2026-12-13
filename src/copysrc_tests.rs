@@ -21,7 +21,7 @@ const SOURCES: [(&str, &str); 22] = [
     ("terminal.rs", include_str!("terminal.rs")),
     ("udiskierule.rs", include_str!("udiskierule.rs")),
     ("uistatecli.rs", include_str!("uistatecli.rs")),
-    ("update.rs", include_str!("update.rs")),
+    ("update/mod.rs", include_str!("update/mod.rs")),
 ];
 
 // Each file's code without its test modules, whether they sit inline or in a file of their own, and without comment lines, so a comment may still say a retired word.
@@ -48,7 +48,10 @@ fn code_of(source: &str) -> String {
 }
 
 fn code(file: &str) -> String {
-    let (_, source) = SOURCES.iter().find(|(name, _)| *name == file).unwrap_or_else(|| panic!("{} is not a listed source", file));
+    let (_, source) = SOURCES
+        .iter()
+        .find(|(name, _)| *name == file)
+        .unwrap_or_else(|| panic!("{} is not a listed source", file));
     code_of(source)
 }
 
@@ -89,14 +92,18 @@ const WRITTEN: [(&str, &str, usize); 36] = [
     ("terminal.rs", "flea: that folder could not be opened in a terminal; check that it still exists", 1),
     ("uistatecli.rs", "flea: the shelf plugin was not installed ({})", 1),
     ("uistatecli.rs", "flea: the shelf plugin was not removed ({})", 1),
-    ("update.rs", "pacman could not find the package that installed Flea", 1),
+    ("update/mod.rs", "pacman could not find the package that installed Flea", 1),
 ];
 
 #[test]
 fn every_rewritten_sentence_stands_in_its_file_as_often_as_it_is_printed() {
     for (file, sentence, times) in WRITTEN {
         let held = code(file).matches(sentence).count();
-        assert_eq!(held, times, "{} should carry {:?} {} time(s)", file, sentence, times);
+        assert_eq!(
+            held, times,
+            "{} should carry {:?} {} time(s)",
+            file, sentence, times
+        );
     }
 }
 
@@ -150,14 +157,20 @@ fn debug_kinds(held: &str) -> Vec<String> {
     let lines: Vec<&str> = held.lines().collect();
     let mut found = Vec::new();
     for (at, line) in lines.iter().enumerate() {
-        if !line.contains("{:?}") { continue; }
+        if !line.contains("{:?}") {
+            continue;
+        }
         // A statement ends at its semicolon, so read on to it, at most five lines.
         let mut statement = String::new();
         for next in lines.iter().skip(at).take(5) {
             statement.push_str(next);
-            if next.trim_end().ends_with(';') || next.trim_end().ends_with('{') { break; }
+            if next.trim_end().ends_with(';') || next.trim_end().ends_with('{') {
+                break;
+            }
         }
-        if statement.contains("kind()") { found.push(line.trim().to_string()); }
+        if statement.contains("kind()") {
+            found.push(line.trim().to_string());
+        }
     }
     found
 }
@@ -167,15 +180,27 @@ fn debug_kinds(held: &str) -> Vec<String> {
 fn no_message_prints_an_error_kind_in_debug_form() {
     for (file, _) in SOURCES.iter().filter(|(file, _)| *file != "favourites.rs") {
         let lines = debug_kinds(&code(file));
-        assert!(lines.is_empty(), "{} prints an error kind in Debug form: {:?}", file, lines);
+        assert!(
+            lines.is_empty(),
+            "{} prints an error kind in Debug form: {:?}",
+            file,
+            lines
+        );
     }
 }
 
 // The pre-pass shelfzip.rs shape put the format on one line and the kind on the next; the check reads across it.
 #[test]
 fn a_debug_kind_split_over_two_lines_is_still_caught() {
-    let split = "return Err(format!(\"{} is the only folder ({:?})\",\n    dir.display(),\n    e.kind()));";
+    let split =
+        "return Err(format!(\"{} is the only folder ({:?})\",\n    dir.display(),\n    e.kind()));";
     assert_eq!(debug_kinds(split).len(), 1, "the format line is reported");
-    assert!(debug_kinds("return Err(format!(\"{} is the only folder ({})\", dir.display(), io_message(&e)));").is_empty());
-    assert!(debug_kinds("println!(\"{:?}\", name);\nlet k = e.kind();").is_empty(), "a kind in the next statement is not this one");
+    assert!(debug_kinds(
+        "return Err(format!(\"{} is the only folder ({})\", dir.display(), io_message(&e)));"
+    )
+    .is_empty());
+    assert!(
+        debug_kinds("println!(\"{:?}\", name);\nlet k = e.kind();").is_empty(),
+        "a kind in the next statement is not this one"
+    );
 }

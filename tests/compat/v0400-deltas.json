@@ -1,6 +1,11 @@
 {
   "cli:ui-state": [
     {
+      "from": "    \"autoCheck\": true\n",
+      "to": "    \"autoCheck\": true,\n    \"channel\": \"stable\",\n    \"channelSetByUser\": false\n",
+      "reason": "Release channels add two settings keys with downgrade-safe defaults."
+    },
+    {
       "from": "      \"openAsText\"\n    ]",
       "to": "      \"openAsText\",\n      \"openAgent\"\n    ]",
       "reason": "src/uimigrate.rs hides openAgent; actions remains shown when the prior runScript row was shown."
@@ -68,6 +73,11 @@
   ],
   "cli:ui-state-write": [
     {
+      "from": "    \"autoCheck\": true\n",
+      "to": "    \"autoCheck\": true,\n    \"channel\": \"stable\",\n    \"channelSetByUser\": false\n",
+      "reason": "Release channels add two settings keys with downgrade-safe defaults."
+    },
+    {
       "from": "      \"openAsText\"\n    ]",
       "to": "      \"openAsText\",\n      \"openAgent\"\n    ]",
       "reason": "src/uimigrate.rs hides openAgent; actions remains shown when the prior runScript row was shown."
@@ -134,6 +144,11 @@
     }
   ],
   "state:ui-state": [
+    {
+      "from": "    \"autoCheck\": true\n",
+      "to": "    \"autoCheck\": true,\n    \"channel\": \"stable\",\n    \"channelSetByUser\": false\n",
+      "reason": "Release channels add two settings keys with downgrade-safe defaults."
+    },
     {
       "from": "      \"openAsText\"\n    ]",
       "to": "      \"openAsText\",\n      \"openAgent\",\n      \"actions\"\n    ]",
@@ -277,7 +292,19 @@
       "reason": "41a1b755b adds Shelf clipboard copy and lists the clip verb in its usage error."
     }
   ],
+  "cli-stderr:usage-update": [
+    {
+      "from": "flea: --update takes nothing, or check\n",
+      "to": "flea: --update takes nothing, check, or relaunch\n",
+      "reason": "The updater accepts relaunch for managed standalone installs."
+    }
+  ],
   "cli-usage:actions": [
+    {
+      "from": "       flea --update [check]\n",
+      "to": "       flea --channel [stable|nightly]\n       flea --update [check [--channel stable|nightly] [--json] | relaunch]\n",
+      "reason": "The updater advertises channel selection, check options and standalone relaunch."
+    },
     {
       "from": "       flea ipc [--pid N|--any] call",
       "to": "       flea --action <id> [--window <pid>] | --actions [--window <pid>]\n       flea ipc [--pid N|--any] call",

@@ -16,8 +16,8 @@ here=$(cd "$(dirname "$0")" && pwd)
 repo=$(dirname "$here")
 
 # Sample input: 0.4.4, 0.4.4-nightly.20261210.142 or 0.4.4-nightly.20261210.abcdef0
-if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-nightly\.[0-9]{8}\.([0-9]+|[0-9a-fA-F]{7}))?$ ]]; then
-  echo "flea-bin-tarball: version '$version' is not X.Y.Z or X.Y.Z-nightly.YYYYMMDD.RUN (decimal run or 7-digit hex SHA)" >&2
+if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-nightly\.[0-9]{8}\.([1-9][0-9]{0,5}|[0-9a-fA-F]{7}))?$ ]]; then
+  echo "flea-bin-tarball: version '$version' is not X.Y.Z or X.Y.Z-nightly.YYYYMMDD.STAMP (1 to 6 decimal digits without leading zeros or 7 hex digits)" >&2
   exit 2
 fi
 
@@ -61,6 +61,8 @@ install -Dm755 "$binary" "$root/flea"
 install -Dm755 "$gui" "$root/flea-gui"
 install -Dm644 "$repo/LICENSE" "$repo/THIRD-PARTY-LICENSES.txt" -t "$root"
 install -Dm755 "$repo/tools/flea-gio-auth" "$repo/tools/flea-udisks" "$repo/tools/flea-portal" "$repo/tools/flea-filemanager1" "$repo/tools/flea-mpris" -t "$root/tools"
+install -Dm644 "$repo/tools/flea_helper.py" "$repo/tools/flea_portal_request.py" \
+  "$repo/tools/flea_udisks_properties.py" "$repo/tools/flea_udisks_volume.py" -t "$root/tools"
 install -Dm644 "$repo/packaging/flea.portal" \
   "$repo/packaging/org.freedesktop.impl.portal.desktop.flea.service" \
   "$repo/packaging/com.thisisgm.flea.FileManager1.service" \

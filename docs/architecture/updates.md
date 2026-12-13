@@ -1,93 +1,91 @@
 ## Updates
 
-Omarchy installs; Flea may check and launch. That revises the About board's "no duplicate
-updater" rule (decided 2026-09-22), and it is the whole design: Flea asks the source that will install an
-update whether it has one, and hands installing to Omarchy's own updater. Nothing in Flea downloads,
-verifies, unpacks or writes a package, and pacman stays the only writer of `/usr/bin/flea`.
+The updater in `src/update/` chooses an update source from the installation and the
+selected channel. A fresh install follows its build channel. `flea --channel stable`
+and `flea --channel nightly` save an explicit preference in `ui.json` without
+contacting an update source. `flea --update check --channel <channel>` overrides
+the preference for one check. See the [CLI contract](../cli-contract.md) for output
+fields and exit statuses.
 
-**What is checked.** `flea --update check` is `src/update.rs`. It asks `pacman -Qqo` which package owns
-the running binary, `std::env::current_exe()` rather than a literal `/usr/bin/flea`, so a checkout build
-run beside an installed package reports itself and not the package. `pacman -Qi` under `LC_ALL=C`, because
-pacman translates its field names, then gives the installed version and "Validated By", and the owner
-decides the kind:
+### Install detection and checks
 
-- `flea` validated by a signature is OPR's package, and `checkupdates` is asked. pacman-contrib is a hard
-  dependency of `omarchy`, so it is on every box Flea installs on. It syncs a private copy of the sync
-  databases without root and exits 0 with updates, 2 with none and 1 on an error; it is never given
-  `--nosync`, which answers 2 when it has no copy to read. GitHub is never asked for OPR, because it
-  would announce a tag OPR cannot install yet.
-- `flea-bin`, signed or not, is `release`: the prebuilt release binary, which About names a release build
-  that Omarchy update keeps current, never a checkout to rebuild.
-- Any other owner is `local`: a `flea` no signature validated (a local `makepkg -si` build), the former
-  AUR name `flea-git`, and any other name. A binary no package owns is `unowned`. All three are
-  `unchecked`: no source here describes them, and none is asked. A box that still has an AUR package moves
-  to OPR's `flea` through `omarchy update` once the OPR recipe declares `replaces=('flea-bin' 'flea-git')`:
-  pacman's `-Syu` takes that replacement, and upgrades a same-name AUR `flea` to a newer repository build.
+The CLI queries `pacman -Qqo` for the running executable's resolved path, then
+reads `pacman -Qi` under the C locale for the installed version and validation type.
+A signed `flea` package is OPR (`opr`). The dedicated `flea-nightly` package is
+`pacman_nightly`, `flea-bin` is `release`, and other package owners are `local`.
+For an ownerless executable, the updater validates the managed layout
+`versions/<version>/bin/flea`, the install marker, and the `current` link in an
+owner-controlled directory. A matching installation is `standalone`. An unmanaged
+binary is `unowned`. Release, local, and unowned builds report `unchecked` and make
+no network requests.
 
-About's unchecked package kinds use the existing "Release build" state and "Omarchy update installs newer
-releases." note. Only an unowned binary uses "Built from source" and the checkout rebuild note; a checkout
-or unpacked binary beside an installed package never borrows that package's ownership.
+- **OPR Stable.** `checkupdates` compares against the repository pacman will use.
+  It refreshes a private copy of the sync databases and needs no root access.
+- **Nightly packages.** A channel-specific release feed names the architecture's
+  package and its SHA-256 digest. The updater can read the named release checksum
+  for older feeds that lack a package entry. A package switch back to Stable
+  queries pacman's repository for the OPR version.
+- **Standalone.** The selected channel's feed supplies the architecture's bundle
+  and SHA-256 digest. The feed's channel, version, tag, and artifact names are
+  validated before an offer is shown.
 
-Every version that reaches `vercmp` or a screen matches `^[0-9]+(\.[0-9]+){2}-[0-9]+$` first, which is
-how network text is kept out of the line; `vercmp` then decides. The line is
-`<state> <kind> <installed> <latest>`, the states `available`, `current`, `failed` and `unchecked`, the
-kinds `opr`, `release`, `local` and `unowned`, and `-` for a version the check does not have. See
-"Modes" for the exit statuses.
+Nightly versions compare by base version and date, then by run number where both
+builds are numbered. A numbered run supersedes a commit-stamped build on the same
+date. A stamp of seven hexadecimal digits always identifies a commit, including
+stamps made entirely of decimal digits. Runs use one to six decimal digits
+without leading zeros (1 through 999999). For distinct commits on the same
+date, the feed selects the offered build. For an identical package build, a
+higher package revision is an update.
 
-**What is launched.** `flea --update` spawns `omarchy-launch-floating-terminal-with-presentation
-omarchy-update`, the command Omarchy's own menu and its bar widget run, as a fixed argv; nothing the
-network said reaches argv or a shell. It updates OPR `flea` through pacman, with Omarchy's snapshot,
-keyring, migrations and pacman guard in step, and it asks for sudo in a real terminal. It goes through
-Rust for the same reason `--terminal` does, "Transparent huge
-pages": `terminal::detach` is the one set of guards both use, the huge page hand-back, the display-GPU
-pin and theme trade dropped, `/dev/null` on all three descriptors and a process group of its own.
+### Apply and relaunch
 
-**Why nothing is replaced in place.** A self-replacing download was rejected in the research: the
-binary is package-owned, so `pacman -Qkk` would fail and the next upgrade would overwrite it; the
-package also ships the QML under `/usr/share/flea/ui`, the helpers, the portal and two D-Bus services,
-so a newer binary against older QML is a skew bug; a `~/.local/bin` copy would put two Fleas on the box;
-and it would need HTTP, TLS and archive code this crate does not have, for no more than same-origin
-checksum integrity. OPR's signature remains the authenticity.
+`flea --update` uses the selected channel. OPR Stable upgrades launch Omarchy's
+fixed `omarchy-launch-floating-terminal-with-presentation omarchy-update` command.
+Omarchy handles the system update, authorization, and its usual snapshot and pacman
+checks.
 
-**The window.** `ui/UpdateCheck.qml` is a singleton that owns both processes, the state (pure, in
-`ui/js/Update.js`) and two `Timer`s. A check starts four ways: Enter on Settings > About's Update Flea
-row, Settings > About opening (`ui/AboutFacts.qml`), a single look one minute after the window opens,
-which asks only when About would, and a six hour timer that counts from the last answer, whichever
-trigger asked for it. `ui/WindowBody.qml` starts both timers with the window. `updates.autoCheck` in
-`src/uischema.rs`, "Check automatically" under the row and on by default, governs the three automatic
-triggers and never a press. About opening does not ask again while
-an answer from the last six hours stands, and a failed check never stands. The row, its eight states,
-the caption and the note line follow the Update Flea boards (`UpdateStates`, `Main` and `UpdateMenu` in
-the 0.3.3 design canvas). Enter checks from idle and up to date, opens Omarchy's updater from available
-and from a check that failed, because the updater can still run, and does nothing while a check or an
-update runs; a local or unpackaged build is a fact row. A launch is final for the process: the row reads
-"Updating in terminal", the note asks for a restart, and no automatic check runs again, because pacman
-may replace QML this process still loads lazily.
+For a direct update, Flea streams the asset into a private cache directory and
+verifies its SHA-256 against the release metadata. It reopens and verifies the
+stored file before installation. Nightly package updates use pacman `-U` with the
+verified file. A managed package switch back to Stable uses pacman `-S` for OPR's
+`flea`. Package authorization goes through polkit, with a terminal fallback when
+unavailable. Pacman owns all system package writes and applies its configured
+package validation policy. SHA-256 checks the asset against the published digest.
+For a detached package install, Flea holds a shared lock through terminal startup.
+The terminal takes its own lock before starting sudo and removes the cached
+package after the command returns, including on cancellation. If readiness has
+not arrived after ten seconds, Flea reports a retryable error. Check for a late
+terminal before retrying. A later download reclaims abandoned marked directories
+containing a Nightly package or standalone bundle when it can lock them
+exclusively. Marked directories from installers predating the lock protocol
+are only reclaimed when both the directory and marker predate the current boot.
 
-The background menu carries Update Flea only while a check has found a newer build, in the last group
-under Settings, with the version in the hint slot beside the rail's 6 px status square; every other
-state leaves that menu exactly as it was. Choosing it launches, the footer says "Opening Omarchy update
-· restart Flea when it finishes", and the row is gone, because the state is then `launched`. It is an
-Extras switch in Settings > Menus and ships visible. `ui/js/Focus.js` reaches the singleton through
-`ui/Opener.qml`'s `updateFlea`, because a `.pragma library` cannot name a QML singleton.
+Standalone activation takes the same installation-directory lock as the installer.
+While holding that lock, it reclaims abandoned marked unpack stages that it can
+lock exclusively. It checks the archive paths and entry types, stages the bundle
+under the install root, validates the launcher, helpers and assets, and smoke-tests the staged
+launcher's `--version`. If an existing `versions/<version>` has a `META` marker
+matching `sha256=<digest>`, Flea revalidates and smoke-tests that directory in
+place without unpacking the archive again. It rechecks the selected channel
+before publishing the version directory and atomically renaming the new
+`current` link over the old one.
+The previous version remains available and a failed activation leaves `current`
+pointing to it. A switch to Stable backs up settings when the target's state version
+requires it. `flea --update relaunch` starts the active standalone version in a
+detached process.
 
-**Privacy.** This is the first request Flea can make on its own: `Cargo.toml` has no dependencies, and
-everything else that reaches another machine, a network mount or a LocalSend send through `localsend-cli`,
-starts from something someone did. For an OPR install it is `checkupdates` fetching the
-sync databases from the mirrors pacman already uses. A local or unpackaged build makes no request at
-all, only the two local pacman queries. Requests happen only on a press of Update Flea, when Settings >
-About opens, one minute after a window opens (off the launch
-path, so no benchmark or first frame pays for it) and every six hours after that, all but the first
-only with "Check automatically" on; off means nothing leaves the box until someone presses the row.
-Nothing is written: the answer lives in the running process.
+### Settings and tests
 
-**Tests.** `src/update_tests.rs` feeds each parser canned output and never runs pacman.
-`tests/update.sh` drives the binary with only a stub directory on `PATH`, so a program the suite forgot to
-stub fails to start rather than reaching a mirror, and asserts the printed line, the exit status, that curl
-never runs, the presenter's argv, descriptors and process group, and the huge page hand-back through a stub
-`qs`. `tests/js/update.js`, `tests/js/settingsabout.js`, `tests/js/menu.js` and `tests/js/settingsmenus.js`
-hold the row states, the About rows, the menu row and its switch. The GUI suites launch a `target/`
-binary, which no package owns, so an automatic check there answers `unchecked unowned` and asks nothing.
+The GPUI About panel and background menu render updater results from the CLI.
+The About provenance probe uses the same managed-layout check as the CLI, so a
+standalone install keeps its Update Flea action. The automatic setting governs the
+About check and background polls. Manual checks still work with automatic checks
+disabled.
+
+The updater tests cover version order, feed validation, SHA-256, package handoff,
+and standalone activation and failure paths. `tests/update.sh` exercises the built
+CLI with scripted package tools and a detached presenter. Settings tests cover
+About update actions and version labels.
 
 ---
 

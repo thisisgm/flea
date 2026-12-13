@@ -112,7 +112,9 @@ impl Target {
         if batch.remaining != 0 {
             return Ok(());
         }
-        let finished = pending.take().expect("completed response batch");
+        let Some(finished) = pending.take() else {
+            return Ok(());
+        };
         drop(pending);
         finished.write(output)
     }

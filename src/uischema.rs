@@ -64,7 +64,7 @@ pub const DEFAULTS: &str = r#"{
             "moveto", "copyto", "copyAs", "pasteAs",
             "invertSelection", "extThumbs", "run", "openAsText", "openAgent",
             "toggleHidden", "toggleLangMarks"] },
-  "updates": { "autoCheck": true },
+  "updates": { "autoCheck": true, "channel": "stable", "channelSetByUser": false },
   "plugins": {},
   "menuVersion": 1,
   "stateVersion": 4
@@ -205,7 +205,11 @@ pub const DISPLAY: &[(&str, Rule)] = &[
 pub const MENU: &[(&str, Rule)] = &[("hidden", Rule::Ids)];
 
 // Settings > About's "Check automatically": on, it governs About opening and the 6 hour poll, never a press.
-pub const UPDATES: &[(&str, Rule)] = &[("autoCheck", Rule::Bool)];
+pub const UPDATES: &[(&str, Rule)] = &[
+    ("autoCheck", Rule::Bool),
+    ("channel", Rule::Word(&["stable", "nightly"])),
+    ("channelSetByUser", Rule::Bool),
+];
 
 pub const SCHEMA: &[(&str, Rule)] = &[
     ("view", Rule::Word(&["list", "columns", "grid", "dual"])),
