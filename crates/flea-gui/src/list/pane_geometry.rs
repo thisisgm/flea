@@ -87,6 +87,20 @@ impl Pane {
             self.scroll_to(top + self.row_height - self.height);
         }
     }
+    /// The window the drawn rows need, by match position when a filter shows only some rows.
+    pub fn wanted_window_in(&mut self, shown: Option<&[usize]>) -> Option<(usize, usize)> {
+        match shown {
+            Some(shown) => self.wanted_filtered_window(shown),
+            None => self.wanted_window(),
+        }
+    }
+    /// Reveal the cursor; a filtered list scrolls by the cursor's match position, not its listing index.
+    pub fn reveal_cursor_in(&mut self, shown: Option<&[usize]>) {
+        match shown.and_then(|shown| shown.iter().position(|&row| row == self.cursor)) {
+            Some(view) => self.reveal_view(view),
+            None => self.reveal_cursor(),
+        }
+    }
     pub fn reveal_cursor(&mut self) {
         let top = self.cursor as f32 * self.row_height;
         if top < self.scroll_y {

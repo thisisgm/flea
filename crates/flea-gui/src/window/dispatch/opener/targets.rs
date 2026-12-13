@@ -22,15 +22,14 @@ pub(super) enum Pending {
         // None awaits the snapshot; Some retains its first row kind until validation.
         kind: Option<usize>,
     },
-    // One validated archive waits for its own row, since Quick Look reads the cursor row; close names a snapshot this lane still holds.
-    Archive {
+    // The cursor opener and Quick Look both read the held row.
+    Row {
         id: u64,
         listing: usize,
         path: String,
         rows: Vec<usize>,
         index: usize,
-        target: String,
-        close: bool,
+        action: RowOpen,
     },
     Gallery {
         ask: viewerorder::Ask,
@@ -39,119 +38,13 @@ pub(super) enum Pending {
     },
 }
 
+pub(super) enum RowOpen {
+    Cursor,
+    // close names a snapshot this lane still holds.
+    Archive { target: String, close: bool },
+}
+
 impl Shell {
-    fn open_archive_path(
-        &mut self,
-        side: usize,
-        index: usize,
-        target: String,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        if self.opener[side].pending.is_some() || self.opener[side].guard.pending() {
-            let text = busy_text(&self.locale.catalog);
-            self.opener_say(side, text, false, cx);
-            return;
-        }
-        let Some(host) = self.panes[side].as_ref() else {
-            return;
-        };
-        self.menu.sequence += 1;
-        let id = self.menu.sequence;
-        self.opener[side].pending = Some(Pending::Archive {
-            id,
-            listing: host.pane.held.listing,
-            path: host.pane.path().to_owned(),
-            rows: host.selected.clone(),
-            index,
-            target,
-            close: false,
-        });
-        self.opener_watch(side, id, window, cx);
-        self.reveal_open_archive(side, index, window, cx);
-    }
-
-    fn reveal_open_archive(
-        &mut self,
-        side: usize,
-        index: usize,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        if let Some(host) = self.panes[side].as_mut() {
-            host.pane.cursor = index;
-            host.pane.reveal_cursor();
-        }
-        self.opener_archive_ready(side, window, cx);
-        cx.notify();
-    }
-
-    // Quick Look reads the cursor row, so an offscreen validated archive waits for the existing bounded row request.
-    pub(crate) fn opener_archive_ready(
-        &mut self,
-        side: usize,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let Some(Pending::Archive {
-            id,
-            listing,
-            path,
-            rows,
-            index,
-            target,
-            ..
-        }) = self.opener[side].pending.as_ref()
-        else {
-            return;
-        };
-        let (id, index) = (*id, *index);
-        // The bare preview below acts on the focused pane's cursor, so a wait on an unfocused pane ends quietly.
-        if side != self.focus_side {
-            self.open_selection_end(side, id, cx);
-            return;
-        }
-        let Some(host) = self.panes[side].as_mut() else {
-            return;
-        };
-        if host.stopped
-            || host.pane.busy()
-            || host.pane.held.listing != *listing
-            || host.pane.path() != path
-            || host.selected != *rows
-            || host.pane.cursor != index
-        {
-            self.open_selection_end(side, id, cx);
-            return;
-        }
-        if index >= host.pane.held.total {
-            self.open_selection_end(side, id, cx);
-            self.opener_refused(side, OpenRefusal::NotLoaded, cx);
-            return;
-        }
-        let Some(row) = host.pane.held.row(index) else {
-            let wanted = host.pane.wanted_window();
-            if let (Some((start, count)), Some(backend)) = (wanted, host.backend.as_ref()) {
-                if backend.window(start, count).is_err() {
-                    self.open_selection_end(side, id, cx);
-                    self.opener_refused(side, OpenRefusal::NotLoaded, cx);
-                }
-            }
-            return;
-        };
-        if row.dir || join(host.pane.path(), &row.name) != *target {
-            self.open_selection_end(side, id, cx);
-            self.opener_refused(side, OpenRefusal::NotLoaded, cx);
-            return;
-        }
-        self.open_selection_end(side, id, cx);
-        self.dispatch(
-            Order::Action(ActionEvent::bare("preview", Keys::Listing)),
-            window,
-            cx,
-        );
-    }
-
     #[cfg(test)]
     pub(crate) fn open_selection_parked(&self, side: usize) -> bool {
         self.opener[side].pending.is_some()
@@ -329,7 +222,7 @@ impl Shell {
                 // One marked archive stays inside Flea: Quick Look opens on its own row once that row is loaded.
                 Some(paths) if count == 1 && !directory && archive_path(&paths[0]) => {
                     let (listing, path, rows) = (*listing, path.clone(), rows.clone());
-                    self.opener[side].pending = Some(Pending::Archive {
+                    self.opener[side].pending = Some(Pending::Row {
                         id,
                         listing,
                         path,
@@ -338,10 +231,12 @@ impl Shell {
                             .map(|host| host.selected.clone())
                             .unwrap_or(rows),
                         index: first,
-                        target: paths[0].clone(),
-                        close: true,
+                        action: RowOpen::Archive {
+                            target: paths[0].clone(),
+                            close: true,
+                        },
                     });
-                    self.reveal_open_archive(side, first, window, cx);
+                    self.reveal_open_row(side, first, window, cx);
                 }
                 // One marked file opens the way Enter opens it, its cards included.
                 Some(paths) => {
@@ -360,8 +255,14 @@ impl Shell {
     fn open_selection_end(&mut self, side: usize, id: u64, cx: &mut Context<Self>) {
         let pending = self.opener[side].pending.take();
         self.opener[side].wait = None;
-        // A menu's archive wait holds no snapshot, and a stopped backend's failed close is not an error.
-        if !matches!(pending, Some(Pending::Archive { close: false, .. })) {
+        // A bare cursor or menu archive wait holds no snapshot. A stopped backend's failed close is harmless.
+        if !matches!(
+            pending,
+            Some(Pending::Row {
+                action: RowOpen::Cursor | RowOpen::Archive { close: false, .. },
+                ..
+            })
+        ) {
             if let Some(backend) = self.panes[side]
                 .as_ref()
                 .and_then(|host| host.backend.as_ref())

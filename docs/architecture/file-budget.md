@@ -34,6 +34,10 @@ The Stage13 landing correction retains exact scoped composition ceilings for the
 
 ## File budget
 
+Scrolling that leaves the cursor in place takes `crates/flea-gui/src/input/mod.rs` from 395 to 404 lines, measured with `wc -l`, for the pane's scroll field and the early return in the scroll rule. The window setting sync shared by render and settings application lives in `crates/flea-gui/src/input/scroll_cursor.rs`. The schema and both callers stay below 400 lines.
+
+The opener's bounded row wait moves into `crates/flea-gui/src/window/dispatch/opener/targets_open.rs` so both an unloaded Enter and the existing archive preview can use it. That file is 391 lines, and the snapshot reply owner in `targets.rs` ratchets from 401 to 302 lines, measured with `wc -l`. The global limits stay unchanged.
+
 The OPR sandbox-capability guards add three lines to each of ten contents review tests. The exact scoped ceiling for `src/backend/contents_review_tests.rs` is 476 lines, measured with `wc -l`. Every test still runs in full on namespace-capable hosts, and the global 400-line cap stays unchanged.
 
 The RAW3 join onto the 0.3.11 stage records the merged `wc -l` ceilings at `src/backend/metareq.rs` 541, `src/backend/menu_actions.rs` 674, `tests/js/facts.js` 415 and `ui/js/Facts.js` 402. `ui/MenuActionDialog.qml` crosses the unchanged 400-line cap at 402 for the initial photo facts combined with the deferred file facts, each pair drawn once in the board's order; its scoped ceiling is the merged count. No code or comment was compressed to meet a cap.

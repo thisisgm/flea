@@ -242,7 +242,7 @@ impl Shell {
         }
         self.ipc_listing_answered(side, window, cx);
         if changed {
-            self.opener_archive_ready(side, window, cx);
+            self.opener_row_ready(side, window, cx);
         }
         if timer || changed || path_changed {
             self.search_landed(side, false, window, cx);

@@ -86,6 +86,9 @@ fn whole_lines(frame: Frame, scroll: f32) -> (usize, usize) {
     (top, bottom)
 }
 
+mod scroll_cursor;
+pub(crate) use scroll_cursor::ScrollCursor;
+
 #[derive(Default)]
 pub struct PaneInput {
     pub selection: Selection,
@@ -121,6 +124,8 @@ pub struct PaneInput {
     pub(crate) motion_at: Option<std::time::Instant>,
     epoch: Option<std::time::Instant>,
     pub(crate) queued: Option<actions::Queued>,
+    /// ui.json "scrollKeepsCursor" for this pane's window, set by the shell before each frame.
+    pub(crate) scroll_cursor: ScrollCursor,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -247,7 +252,11 @@ impl PaneInput {
         (pull.to == cursor && pull.listing == listing).then_some(pull.from)
     }
     /// List.qml:213-231 and Filter.js:241-251: after a scroll outside a band the cursor stays in the viewport rows.
+    /// With "scrollKeepsCursor" on the cursor stays where it was, and the next cursor key reveals it again.
     pub fn scrolled(&mut self, scroll: f32, cursor: &mut usize) {
+        if self.scroll_cursor == ScrollCursor::Keep {
+            return;
+        }
         let views = |frame: Frame| {
             self.shown
                 .as_ref()

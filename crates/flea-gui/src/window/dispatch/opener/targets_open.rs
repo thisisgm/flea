@@ -218,10 +218,174 @@ impl Shell {
     }
 }
 
+impl Shell {
+    pub(in crate::window::dispatch) fn open_unloaded_cursor(
+        &mut self,
+        side: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let Some(host) = self.panes[side].as_ref() else {
+            return false;
+        };
+        let index = host.pane.cursor;
+        if host.input.scroll_cursor != crate::input::ScrollCursor::Keep
+            || index >= host.pane.held.total
+            || !flea::ui_logic_listing_filter::cursor_shown(
+                host.filter.shown.as_deref(),
+                Some(index),
+            )
+            || !host.search.owner.operable(host.pane.held.listing, index)
+            || host.stopped
+        {
+            return false;
+        }
+        if self.opener[side].pending.is_some() || self.opener[side].guard.pending() {
+            let text = busy_text(&self.locale.catalog);
+            self.opener_say(side, text, false, cx);
+            return true;
+        }
+        self.menu.sequence += 1;
+        let id = self.menu.sequence;
+        self.opener[side].pending = Some(Pending::Row {
+            id,
+            listing: host.pane.held.listing,
+            path: host.pane.path().to_owned(),
+            rows: host.selected.clone(),
+            index,
+            action: RowOpen::Cursor,
+        });
+        self.opener_watch(side, id, window, cx);
+        self.reveal_open_row(side, index, window, cx);
+        true
+    }
+
+    pub(super) fn open_archive_path(
+        &mut self,
+        side: usize,
+        index: usize,
+        target: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.opener[side].pending.is_some() || self.opener[side].guard.pending() {
+            let text = busy_text(&self.locale.catalog);
+            self.opener_say(side, text, false, cx);
+            return;
+        }
+        let Some(host) = self.panes[side].as_ref() else {
+            return;
+        };
+        self.menu.sequence += 1;
+        let id = self.menu.sequence;
+        self.opener[side].pending = Some(Pending::Row {
+            id,
+            listing: host.pane.held.listing,
+            path: host.pane.path().to_owned(),
+            rows: host.selected.clone(),
+            index,
+            action: RowOpen::Archive {
+                target,
+                close: false,
+            },
+        });
+        self.opener_watch(side, id, window, cx);
+        self.reveal_open_row(side, index, window, cx);
+    }
+
+    pub(super) fn reveal_open_row(
+        &mut self,
+        side: usize,
+        index: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(host) = self.panes[side].as_mut() {
+            host.pane.cursor = index;
+            host.pane.reveal_cursor_in(host.filter.shown.as_deref());
+        }
+        self.opener_row_ready(side, window, cx);
+        cx.notify();
+    }
+
+    // Wait for the existing bounded row request before replaying the cursor action.
+    pub(crate) fn opener_row_ready(
+        &mut self,
+        side: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(Pending::Row {
+            id,
+            listing,
+            path,
+            rows,
+            index,
+            action,
+        }) = self.opener[side].pending.as_ref()
+        else {
+            return;
+        };
+        let (id, index) = (*id, *index);
+        // Both actions use the focused pane's cursor.
+        if side != self.focus_side {
+            self.open_selection_end(side, id, cx);
+            return;
+        }
+        let Some(host) = self.panes[side].as_mut() else {
+            return;
+        };
+        if host.stopped
+            || host.pane.busy()
+            || host.pane.held.listing != *listing
+            || host.pane.path() != path
+            || host.selected != *rows
+            || host.pane.cursor != index
+        {
+            self.open_selection_end(side, id, cx);
+            return;
+        }
+        if index >= host.pane.held.total {
+            self.open_selection_end(side, id, cx);
+            self.opener_refused(side, OpenRefusal::NotLoaded, cx);
+            return;
+        }
+        let Some(row) = host.pane.held.row(index) else {
+            let wanted = host.pane.wanted_window_in(host.filter.shown.as_deref());
+            if let (Some((start, count)), Some(backend)) = (wanted, host.backend.as_ref()) {
+                if backend.window(start, count).is_err() {
+                    self.open_selection_end(side, id, cx);
+                    self.opener_refused(side, OpenRefusal::NotLoaded, cx);
+                }
+            }
+            return;
+        };
+        let action = match action {
+            RowOpen::Cursor => "open",
+            RowOpen::Archive { target, .. }
+                if !row.dir && join(host.pane.path(), &row.name) == *target =>
+            {
+                "preview"
+            }
+            RowOpen::Archive { .. } => {
+                self.open_selection_end(side, id, cx);
+                self.opener_refused(side, OpenRefusal::NotLoaded, cx);
+                return;
+            }
+        };
+        self.open_selection_end(side, id, cx);
+        self.dispatch(
+            Order::Action(ActionEvent::bare(action, Keys::Listing)),
+            window,
+            cx,
+        );
+    }
+}
+
 impl Pending {
     pub(super) fn id(&self) -> Option<u64> {
         match self {
-            Self::Selection { id, .. } | Self::Archive { id, .. } => Some(*id),
+            Self::Selection { id, .. } | Self::Row { id, .. } => Some(*id),
             Self::Gallery { .. } => None,
         }
     }
