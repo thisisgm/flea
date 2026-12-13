@@ -15,6 +15,8 @@ type Kept = (
     Option<Identity>,
 );
 static KEPT: Mutex<VecDeque<Kept>> = Mutex::new(VecDeque::new());
+#[cfg(test)]
+pub(super) static KEEP_GATE: Mutex<()> = Mutex::new(());
 const KEPT_PICTURES: usize = 8;
 const KEPT_BYTES: usize = 16 << 20;
 static DECODES: Mutex<VecDeque<PathBuf>> = Mutex::new(VecDeque::new());
@@ -34,6 +36,18 @@ fn bytes(image: &RenderImage) -> usize {
 
 /// Keeps the newest refined picture of a file version, the last eight within 16 MiB, so going back draws it again.
 pub(crate) fn keep(
+    path: &Path,
+    version: (u64, i64),
+    size: (u32, u32),
+    image: &Arc<RenderImage>,
+    identity: Option<Identity>,
+) -> bool {
+    #[cfg(test)]
+    let _guard = KEEP_GATE.lock().unwrap_or_else(|err| err.into_inner());
+    keep_locked(path, version, size, image, identity)
+}
+
+pub(super) fn keep_locked(
     path: &Path,
     version: (u64, i64),
     size: (u32, u32),
@@ -115,7 +129,14 @@ mod tests {
         std::fs::write(&path, b"source").unwrap();
         let picture = Arc::new(RenderImage::from_bgra(1, 1, vec![255; 4]).unwrap());
         let version = (6, 42);
-        keep(&path, version, (1, 1), &picture, file_identity(&path));
+        let _guard = KEEP_GATE.lock().unwrap_or_else(|err| err.into_inner());
+        assert!(keep_locked(
+            &path,
+            version,
+            (1, 1),
+            &picture,
+            file_identity(&path)
+        ));
         std::fs::remove_file(&path).unwrap();
         assert_eq!(file_identity(&path), None);
         let (_, recalled) = kept(&path, version).unwrap();

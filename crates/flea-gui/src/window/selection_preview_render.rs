@@ -392,3 +392,7 @@ impl Render for SelectionPreview {
         root
     }
 }
+
+#[cfg(test)]
+#[path = "selection_preview_render_tests.rs"]
+mod tests;

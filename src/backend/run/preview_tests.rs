@@ -202,3 +202,152 @@ fn buffered_peek_is_reported_after_quit_or_stdin_closure() {
             .any(|sent| sent == line));
     }
 }
+
+struct RouteFixture {
+    root: TestDir,
+    st: State,
+    tb: Tables,
+    pool: Pool,
+    cache: Cache,
+    ops: Ops,
+    replies: std::sync::mpsc::Receiver<OpMsg>,
+    flash: flashslot::Ctx,
+    watch: Watch,
+    peeks: PeekWatch,
+    fsinfo: FsInfo,
+    poller: crate::backend::watchpoll::Poller,
+    events: Sender<Event>,
+}
+
+impl RouteFixture {
+    fn new() -> Self {
+        let root = TestDir::new("preview-route");
+        root.file("file.txt", "one\n");
+        let cache_path = root.dir("cache");
+        let tb = Tables::load();
+        let (events, _) = crate::backend::events::channel();
+        let mut st = State::new(crate::backend::dirsizeworker::Worker::new(events.clone()));
+        st.base = root.path().to_owned();
+        st.listing.push("file.txt", false);
+        let (tx, replies) = channel();
+        let (flash, _) = channel();
+        Self {
+            root,
+            st,
+            pool: Pool::lazy(1, &tb, cache_path.clone(), events.clone()),
+            tb,
+            cache: Cache::at(cache_path),
+            ops: Ops::new(tx),
+            replies,
+            flash: flashslot::Ctx::new(flash),
+            watch: Watch::start(events.clone()),
+            peeks: PeekWatch::start(events.clone()),
+            fsinfo: FsInfo::new(events.clone()),
+            poller: crate::backend::watchpoll::Poller::new(events.clone()),
+            events,
+        }
+    }
+
+    fn route(&mut self, line: &str) -> String {
+        let mut out = Vec::new();
+        let control = preview_requests::route(
+            (parse_request(line), line),
+            &mut out,
+            &mut self.st,
+            &mut Services {
+                tb: &self.tb,
+                pool: &self.pool,
+                cache: &self.cache,
+                ops: &mut self.ops,
+                flash: &mut self.flash,
+                watch: &mut self.watch,
+                peeks: &mut self.peeks,
+                fsinfo: &mut self.fsinfo,
+                poller: &self.poller,
+                loop_tx: &self.events,
+            },
+        );
+        assert!(control == Control::Continue);
+        String::from_utf8(out).unwrap()
+    }
+
+    fn meta(&self, token: usize, failed: bool) {
+        let OpMsg::Meta { line } = self.replies.recv_timeout(Duration::from_secs(5)).unwrap()
+        else {
+            panic!("expected a metadata reply");
+        };
+        assert_eq!(crate::json::field_usize(&line, "token"), Some(token));
+        assert_eq!(crate::json::field_bool(&line, "lfailed"), failed);
+        assert_eq!(crate::json::field_bool(&line, "afailed"), failed);
+    }
+}
+
+#[test]
+fn preview_route_maps_consumer_slots_and_preserves_fifo_for_unslotted_meta() {
+    for [first, second] in [["columns", "quickLook"], ["quickLook", "columns"]] {
+        let mut fixture = RouteFixture::new();
+        let (arrive, arrived) = channel();
+        let (release, blocked) = channel::<()>();
+        let park_once = std::cell::Cell::new(true);
+        fixture.st.metadata.test_park_local(move || {
+            if park_once.replace(false) {
+                arrive.send(()).unwrap();
+                blocked.recv_timeout(Duration::from_secs(5)).unwrap();
+            }
+        });
+        let request = |token, consumer: Option<&str>| {
+            let consumer =
+                consumer.map_or_else(String::new, |name| format!(r#","consumer":"{name}""#));
+            format!(r#"{{"c":"meta","row":0,"text":true,"token":{token}{consumer}}}"#)
+        };
+        fixture.route(&request(0, None));
+        arrived.recv_timeout(Duration::from_secs(5)).unwrap();
+        for (token, consumer) in [
+            (1, Some(first)),
+            (2, None),
+            (3, Some(second)),
+            (4, Some("another")),
+            (5, Some(first)),
+            (6, None),
+            (7, Some("another")),
+        ] {
+            fixture.route(&request(token, consumer));
+        }
+        fixture.meta(1, true);
+        release.send(()).unwrap();
+        for token in [0, 2, 3, 4, 5, 6, 7] {
+            fixture.meta(token, false);
+        }
+    }
+}
+
+#[test]
+fn preview_route_names_unrouted_requests_and_runs_finish_request() {
+    use crate::backend::{jobs, undo};
+    let mut fixture = RouteFixture::new();
+    let made = fixture.root.file("made", "");
+    let mut old_journal = undo::Journal::new();
+    fixture.ops.jobs.adopt(
+        &mut Vec::new(),
+        1,
+        "copy",
+        "",
+        1,
+        Arc::new(std::sync::atomic::AtomicBool::new(false)),
+    );
+    let key = old_journal.push_for_job(undo::Entry {
+        op: "copy".into(),
+        steps: vec![undo::Step::Created { path: made }],
+    });
+    let row = &mut fixture.ops.jobs.rows[0];
+    row.state = jobs::State::Done;
+    row.undo = true;
+    row.undo_key = Some(key.expect("fixture has an old undo token"));
+    *fixture.ops.journal = undo::Journal::new();
+    let reply = fixture.route(r#"{"c":"window","start":0,"count":1}"#);
+    let error = reply.lines().next().unwrap();
+    assert_eq!(field_str(error, "t").as_deref(), Some("error"));
+    assert_eq!(field_str(error, "path").as_deref(), Some("window"));
+    assert!(!fixture.ops.jobs.rows[0].undo);
+    assert!(fixture.ops.jobs.rows[0].undo_key.is_none());
+}

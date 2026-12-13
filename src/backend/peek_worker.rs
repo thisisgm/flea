@@ -25,10 +25,18 @@ impl Job {
         let reply = self.reply("failed");
         let base = flea::bytename::exact(&self.path);
         let tx = self.tx.clone();
-        let Ok(body) = super::super::iomount::mountinfo() else {
-            let _ = tx.send(Event::PeekResult(reply));
-            return;
+        let body = match super::super::iomount::mountinfo() {
+            Ok(body) => body,
+            Err(err) => {
+                eprintln!(
+                    "flea: /proc/self/mountinfo: {err} while peeking {}",
+                    base.display()
+                );
+                let _ = tx.send(Event::PeekResult(reply));
+                return;
+            }
         };
+        // Guard peek_line_details when iomount::call runs the local scan inline.
         let scanned = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             super::super::iomount::call(&base, &body, "peek", move || {
                 // Arm before scanning so a creation during the scan can trigger a refresh.

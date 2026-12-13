@@ -255,9 +255,6 @@ impl Shell {
                 count,
                 wrap && !action.starts_with("extend"),
             );
-            if host.pane.cursor == from {
-                return true;
-            }
             host.pane.reveal_cursor();
         }
         if let Some(mut frame) = frame {
@@ -378,3 +375,7 @@ impl crate::input::PaneInput {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "actions_tests.rs"]
+mod tests;

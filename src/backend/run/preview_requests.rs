@@ -294,7 +294,7 @@ pub(in crate::backend::run) fn route(
             out,
             &error_line(&FleaError {
                 where_: "request".into(),
-                path: String::new(),
+                path: crate::json::field_str(line, "c").unwrap_or_default(),
                 msg: "the backend has no handler for this request".into(),
             }),
         ),

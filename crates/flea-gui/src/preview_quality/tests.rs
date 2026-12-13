@@ -253,8 +253,16 @@ fn preview_quality_validates_a_direct_recall_after_a_same_version_replacement(
     let version = (before.len(), before.mtime());
     let identity = reuse::file_identity(&path);
     let stale = Arc::new(RenderImage::from_bgra(41, 27, vec![255; 41 * 27 * 4]).unwrap());
-    assert!(reuse::keep(&path, version, (41, 27), &stale, identity));
-    assert!(reuse::kept(&path, version).is_some());
+    let guard = reuse::KEEP_GATE
+        .lock()
+        .unwrap_or_else(|err| err.into_inner());
+    assert!(reuse::keep_locked(
+        &path,
+        version,
+        (41, 27),
+        &stale,
+        identity
+    ));
     std::fs::write(&replacement, source("tan")).unwrap();
     std::fs::File::options()
         .write(true)
@@ -269,6 +277,11 @@ fn preview_quality_validates_a_direct_recall_after_a_same_version_replacement(
         (before.len(), before.modified().unwrap())
     );
     assert_ne!(after.ino(), before.ino());
+    let (_, still_kept) = reuse::kept(&path, version).unwrap();
+    assert!(Arc::ptr_eq(&still_kept, &stale));
+    let current = reuse::file_identity(&path).unwrap();
+    assert!(reuse::recall(&path, version, (41, 27), current).is_none());
+    drop(guard);
     let seed = Arc::new(RenderImage::from_bgra(1, 1, vec![0; 4]).unwrap());
     let (view, cx) = cx.add_window_view(|_, _| Probe {
         refinement: Refinement::default(),
@@ -287,4 +300,47 @@ fn preview_quality_validates_a_direct_recall_after_a_same_version_replacement(
         assert!(!Arc::ptr_eq(&view.image, &stale));
         assert_ne!(view.image.as_bytes(0), stale.as_bytes(0));
     });
+}
+
+#[test]
+fn preview_quality_recalls_a_sharp_picture_while_both_decode_permits_are_held() {
+    let root = Root::new();
+    let path = root.0.join("source.svg");
+    svg(&path);
+    let size = (1, 1);
+    let version = (1, 1);
+    let sharp = Arc::new(RenderImage::from_bgra(1, 1, vec![255; 4]).unwrap());
+    let _guard = reuse::KEEP_GATE
+        .lock()
+        .unwrap_or_else(|err| err.into_inner());
+    assert!(reuse::keep_locked(
+        &path,
+        version,
+        size,
+        &sharp,
+        reuse::file_identity(&path)
+    ));
+
+    let (send, receive) = async_channel::bounded(2);
+    for _ in 0..2 {
+        send.try_send(()).unwrap();
+    }
+    let held = [(); 2].map(|()| {
+        receive.try_recv().unwrap();
+        Permit(send.clone())
+    });
+    let request = Request {
+        path,
+        size,
+        version,
+        current: Arc::new(AtomicBool::new(true)),
+        seed: Arc::new(Mutex::new(None)),
+    };
+    let result = futures_lite::future::block_on(futures_lite::future::poll_once(decode(
+        request,
+        (send, receive),
+    )));
+    let recalled = result.expect("cache hit waits for no permit").unwrap();
+    assert!(Arc::ptr_eq(&recalled, &sharp));
+    drop(held);
 }

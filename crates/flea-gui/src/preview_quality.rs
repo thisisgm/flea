@@ -38,8 +38,6 @@ async fn decode(
     request: Request,
     pool: (async_channel::Sender<()>, async_channel::Receiver<()>),
 ) -> Picture {
-    pool.1.recv().await.map_err(|_| ())?;
-    let _held = Permit(pool.0);
     if !request.current.load(Ordering::Acquire) {
         return Err(());
     }
@@ -48,7 +46,16 @@ async fn decode(
         return Ok(picture);
     }
     let _source = crate::g2::quick_look_overlay::photo_source::hold(&request.path);
-    let picture = render::run(&request)?;
+    let picture = {
+        pool.1.recv().await.map_err(|_| ())?;
+        let permit = Permit(pool.0);
+        if !request.current.load(Ordering::Acquire) {
+            return Err(());
+        }
+        let picture = render::run(&request);
+        drop(permit);
+        picture?
+    };
     if !request.current.load(Ordering::Acquire)
         || !reuse::keep(
             &request.path,

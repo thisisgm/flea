@@ -45,6 +45,10 @@ impl<T> Cache<T> {
 
 pub(crate) fn mountinfo() -> io::Result<Arc<str>> {
     #[cfg(test)]
+    if let Some(kind) = tests::MOUNTINFO_FAILURE.get() {
+        return Err(io::Error::new(kind, "fixture mount table read failed"));
+    }
+    #[cfg(test)]
     if let Some(body) = super::TEST_BODY.with(|slot| slot.borrow().clone()) {
         return Ok(body.into());
     }
@@ -74,6 +78,115 @@ fn load() -> io::Result<(File, String)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    thread_local! {
+        pub(super) static MOUNTINFO_FAILURE: std::cell::Cell<Option<io::ErrorKind>> = const {
+            std::cell::Cell::new(None)
+        };
+    }
+
+    #[test]
+    fn failed_mountinfo_read_answers_peek_and_metadata_requests() {
+        use crate::backend::{events, metareq, opsreq::OpMsg, peek, state::Tables};
+        use crate::json::field_bool;
+
+        let path = std::path::PathBuf::from("/fixture/mount-table");
+        let tb = Tables::load();
+        let (events, peeks) = events::channel();
+        let (tx, metadata) = std::sync::mpsc::channel();
+        MOUNTINFO_FAILURE.set(Some(io::ErrorKind::PermissionDenied));
+        peek::worker::Job {
+            path: path.to_string_lossy().into_owned(),
+            first: 4,
+            details: false,
+            hidden: false,
+            order: peek::Order::wire(false, None, false).unwrap(),
+            focus: String::new(),
+            watch: None,
+            tx: events,
+            mime: Arc::clone(&tb.mime),
+            icons: Arc::clone(&tb.icons),
+        }
+        .run();
+        metareq::Workers::default().submit(
+            None,
+            metareq::Job {
+                path,
+                row: 4,
+                text: true,
+                media: false,
+                archive: None,
+                token: 12,
+                tx,
+            },
+        );
+        MOUNTINFO_FAILURE.set(None);
+
+        let wait = Duration::from_secs(1);
+        let events::Event::PeekResult(peek) = peeks.recv_timeout(wait).unwrap() else {
+            panic!("expected a peek result");
+        };
+        assert!(field_bool(&peek, "failed"));
+        let OpMsg::Meta { line } = metadata.recv_timeout(wait).unwrap() else {
+            panic!("expected a metadata result");
+        };
+        assert!(field_bool(&line, "lfailed") && field_bool(&line, "afailed"));
+    }
+
+    #[test]
+    fn mountinfo_pollpri_reports_unchanged_and_detects_a_private_mount_event() {
+        use std::process::Command;
+
+        const CHILD: &str = "FLEA_TEST_MOUNTINFO_POLL_CHILD";
+        let mountinfo = File::open(MOUNTINFO).unwrap();
+        assert!(unchanged(&mountinfo));
+        if std::env::var_os(CHILD).is_some() {
+            let dir = crate::backend::testdir::TestDir::new("mount-pollpri");
+            let mounted = Command::new("mount")
+                .arg("--bind")
+                .arg(dir.path())
+                .arg(dir.path())
+                .status()
+                .unwrap();
+            assert!(mounted.success());
+            let changed = !unchanged(&mountinfo);
+            let unmounted = Command::new("umount").arg(dir.path()).status().unwrap();
+            assert!(unmounted.success());
+            assert!(changed, "poll must see the private mount event");
+            return;
+        }
+
+        let name = module_path!().split_once("::").unwrap().1;
+        let test = format!(
+            "{name}::mountinfo_pollpri_reports_unchanged_and_detects_a_private_mount_event"
+        );
+        let child = Command::new("unshare")
+            .args([
+                "--user",
+                "--map-root-user",
+                "--mount",
+                "--propagation",
+                "private",
+            ])
+            .arg(std::env::current_exe().unwrap())
+            .args(["--exact", &test, "--nocapture"])
+            .env("LC_ALL", "C")
+            .env(CHILD, "1")
+            .output()
+            .unwrap();
+        let stderr = String::from_utf8_lossy(&child.stderr);
+        if stderr.contains("unshare: unshare failed: Operation not permitted") {
+            eprintln!("mount namespace event skipped: unshare returned EPERM");
+            return;
+        }
+        let stdout = String::from_utf8_lossy(&child.stdout);
+        assert!(
+            child.status.success(),
+            "{stdout}
+{stderr}"
+        );
+        assert!(stdout.contains("1 passed"), "{stdout}");
+    }
 
     #[test]
     fn a_mount_change_inside_the_ttl_routes_the_next_stat_through_the_deadline() {

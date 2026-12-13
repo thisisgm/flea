@@ -99,8 +99,7 @@ pub(crate) fn window_metas(
     if count == 0 {
         return Ok((Vec::new(), 0.0));
     }
-    let body = super::iomount::mountinfo()
-        .map_err(|_| super::iomount::internal_failure("window", &st.base))?;
+    let body = super::iomount::mountinfo().map_err(|err| mountinfo_failure(&st.base, err))?;
     let remote = super::iomount::is_remote(&st.base, &body);
     if st.held == Held::Walk {
         if let Some(session) = st.search_session.as_mut() {
@@ -120,5 +119,39 @@ pub(crate) fn window_metas(
         })
     } else {
         Ok(super::meta::stat_range(&st.base, &st.listing, start, count))
+    }
+}
+
+fn mountinfo_failure(base: &std::path::Path, err: std::io::Error) -> FleaError {
+    FleaError {
+        where_: "window".into(),
+        path: base.to_string_lossy().into_owned(),
+        msg: format!("/proc/self/mountinfo: {err}"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn window_mountinfo_failure_preserves_the_path_and_cause() {
+        let base = std::path::Path::new("/window/base");
+        let reply = error_line(&mountinfo_failure(
+            base,
+            std::io::Error::other("fixture cause"),
+        ));
+        assert_eq!(
+            crate::json::field_str(&reply, "where").as_deref(),
+            Some("window")
+        );
+        assert_eq!(
+            crate::json::field_str(&reply, "path").as_deref(),
+            base.to_str()
+        );
+        assert_eq!(
+            crate::json::field_str(&reply, "msg").as_deref(),
+            Some("/proc/self/mountinfo: fixture cause")
+        );
     }
 }
