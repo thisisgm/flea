@@ -1,5 +1,5 @@
 use super::{role, ParsedTheme, Theme};
-use crate::list::{CURSOR_WASH, GREY_CURSOR, HOVER, MARK_FILL, NORMAL};
+use crate::list::{CURSOR_WASH, GREY_CURSOR, HOVER, NORMAL};
 use flea::{
     desktop_theme::{Palette, ACCENT_RATIO, HIGH_CONTRAST_ACCENT_RATIO, TEXT_RATIO},
     theme::{ensure_ratio, ratio, Color},
@@ -73,7 +73,7 @@ impl Theme {
         };
         let focus = view.mix(accent, CURSOR_WASH.into());
         let cursor = view.mix(foreground, GREY_CURSOR.into());
-        let marked = view.mix(foreground, MARK_FILL.into());
+        let marked = view.mix(color(self.marked), self.marked.a.into());
         self.accent_frame = role(
             [view, surface, chrome, header, focus, cursor, marked]
                 .into_iter()

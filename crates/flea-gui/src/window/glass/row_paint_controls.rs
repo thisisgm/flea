@@ -215,7 +215,7 @@ fn glass_p1_views_paint_marked_rows_and_drop_captions() {
     let mut expected = Vec::new();
     for view in [View::List, View::Columns, View::Grid] {
         let handle = cx.open_window(size(px(WIDTH), px(HEIGHT)), |_, _| Rows::new(view));
-        for (appearance, marks) in [(Opaque, [1, 0]), (Transparent, [0, 1])] {
+        for appearance in [Opaque, Transparent] {
             let (painted_marks, captions) = cx
                 .update_window(handle.into(), |_, window, cx| {
                     glass::mount(window, appearance, cx);
@@ -223,11 +223,20 @@ fn glass_p1_views_paint_marked_rows_and_drop_captions() {
                     window.refresh();
                     window.draw(cx).clear(cx);
                     let quads = window.painted_quads();
-                    let marks = [MARK_FILL, MARKED_WASH].map(|alpha| {
-                        let fill = Some(theme.foreground.opacity(alpha));
+                    let themed = crate::palette::Selection::new(theme.foreground, theme.accent)
+                        .themed(&theme, theme.foreground)
+                        .for_window(theme.background, window, cx)
+                        .fill;
+                    let greys =
+                        [MARK_FILL, MARKED_WASH].map(|alpha| theme.foreground.opacity(alpha));
+                    let marks = [vec![themed], greys.to_vec()].map(|fills| {
                         quads
                             .iter()
-                            .filter(|quad| quad.background.as_solid() == fill)
+                            .filter(|quad| {
+                                quad.background
+                                    .as_solid()
+                                    .is_some_and(|fill| fills.contains(&fill))
+                            })
                             .count()
                     });
                     (marks, DROP_CAPTIONS.take().expect("capture was set"))
@@ -239,7 +248,7 @@ fn glass_p1_views_paint_marked_rows_and_drop_captions() {
                 solid_drop.clone()
             };
             frames.push((view, appearance, painted_marks, captions));
-            expected.push((view, appearance, marks, vec![drop_ink]));
+            expected.push((view, appearance, [1, 0], vec![drop_ink]));
         }
         handle
             .update(&mut cx, |_, window, _| window.remove_window())
@@ -260,11 +269,11 @@ fn partial_selection_keeps_its_plate_as_the_cursor_enters_and_leaves() {
     for view in [View::List, View::Columns, View::Grid] {
         let handle = cx.open_window(size(px(WIDTH), px(HEIGHT)), |_, _| Rows::new(view));
         use WindowBackgroundAppearance::{Opaque, Transparent};
-        for (appearance, alpha, high_contrast) in [
-            (Opaque, MARK_FILL, false),
-            (Transparent, MARKED_WASH, false),
-            (Opaque, MARK_FILL, true),
-            (Transparent, MARKED_WASH, true),
+        for (appearance, high_contrast) in [
+            (Opaque, false),
+            (Transparent, false),
+            (Opaque, true),
+            (Transparent, true),
         ] {
             cx.update(|cx| {
                 cx.set_global(Theme {
@@ -287,13 +296,11 @@ fn partial_selection_keeps_its_plate_as_the_cursor_enters_and_leaves() {
                         window.refresh();
                         window.draw(cx).clear(cx);
                         let quads = window.painted_quads();
-                        let fill = if high_contrast {
-                            crate::palette::Selection::new(theme.foreground, theme.accent)
-                                .for_window(theme.background, window, cx)
-                                .fill
-                        } else {
-                            theme.foreground.opacity(alpha)
-                        };
+                        let fill = crate::palette::Selection::new(theme.foreground, theme.accent)
+                            .themed(&theme, theme.foreground)
+                            .for_window(theme.background, window, cx)
+                            .fill;
+                        assert_ne!(fill, theme.foreground.opacity(MARK_FILL), "grey plate");
                         let mut marked = quads
                             .iter()
                             .filter(|quad| quad.background.as_solid() == Some(fill));

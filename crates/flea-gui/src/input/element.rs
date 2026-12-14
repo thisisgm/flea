@@ -175,7 +175,9 @@ fn viewport(
                         window.paint_quad(gpui::quad(
                             rect,
                             gpui::Corners::default(),
-                            palette.accent.opacity(palette.marked.a),
+                            palette
+                                .accent
+                                .opacity(palette.marked.a.min(crate::list::MARK_FILL)),
                             gpui::Edges::all(px(1.)),
                             palette.accent,
                             gpui::BorderStyle::Solid,
