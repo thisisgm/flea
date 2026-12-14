@@ -1,6 +1,8 @@
 use super::*;
 use crate::{input::Frame, window::startup::View};
-use gpui::{point, px, size, Bounds, Modifiers, MouseButton, MouseDownEvent, MouseUpEvent};
+use gpui::{
+    point, px, size, Bounds, Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
+};
 use std::rc::Rc;
 
 const OUTSIDE: usize = 400;
@@ -205,6 +207,57 @@ fn pointer_replacement_discards_pending_marks(cx: &mut TestAppContext) {
                 shell.receive(0, locate(locate_id, "/files/outside", OUTSIDE), window, cx);
                 assert_eq!(shell.panes[0].as_ref().unwrap().selected, expected);
             })
+        });
+    }
+}
+
+#[gpui::test]
+fn replacement_band_discards_pending_marks_in_either_reply_order(cx: &mut TestAppContext) {
+    for reply_before_release in [true, false] {
+        let (backend, mut lines) = Backend::test_lines();
+        let cx = cx.add_empty_window();
+        let entity = cx.update(|_, cx| cx.new(|cx| shell_with(backend, cx)));
+        cx.update(|window, cx| {
+            entity.update(cx, |shell, cx| {
+                let id = land_with_pending_mark(shell, &mut lines, vec![0, OUTSIDE], window, cx);
+                let answer = || locate(id, "/files/outside", OUTSIDE);
+                let host = shell.panes[0].as_mut().unwrap();
+                assert_eq!(host.selected, [1]);
+                assert!(host.pane.held.row(OUTSIDE).is_none());
+                assert!(host.nav.has_locating_size_marks());
+                host.pane.scroll_to(0.);
+                pointer_frame(host, 0, 2);
+                let down = MouseDownEvent {
+                    position: point(px(40.), px(60.)),
+                    button: MouseButton::Left,
+                    click_count: 1,
+                    ..Default::default()
+                };
+                shell.pointer_down(0, &down, window, cx);
+                let position = point(px(80.), px(10.));
+                let drag = MouseMoveEvent {
+                    position,
+                    pressed_button: Some(MouseButton::Left),
+                    ..Default::default()
+                };
+                shell.pointer_move(0, &drag, true, window, cx);
+                assert_eq!(shell.panes[0].as_ref().unwrap().selected, [0, 1]);
+                if reply_before_release {
+                    shell.receive(0, answer(), window, cx);
+                    assert_eq!(shell.panes[0].as_ref().unwrap().selected, [0, 1]);
+                }
+                let up = MouseUpEvent {
+                    position,
+                    button: MouseButton::Left,
+                    click_count: 1,
+                    modifiers: Modifiers::none(),
+                };
+                shell.pointer_up(0, &up, window, cx);
+                if !reply_before_release {
+                    shell.receive(0, answer(), window, cx);
+                }
+                assert_eq!(shell.panes[0].as_ref().unwrap().selected, [0, 1]);
+            });
         });
     }
 }

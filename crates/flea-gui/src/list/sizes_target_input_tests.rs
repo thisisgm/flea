@@ -199,6 +199,7 @@ fn pane_menu_arm_preserves_marks_with_queued_input_or_a_pending_clicked_mark(
                     0
                 } else {
                     show_outside(shell, window, cx);
+                    shell.panes[0].as_mut().unwrap().pane.cursor = 1;
                     OUTSIDE
                 };
                 let host = shell.panes[0].as_mut().unwrap();
@@ -208,9 +209,10 @@ fn pane_menu_arm_preserves_marks_with_queued_input_or_a_pending_clicked_mark(
                 host.status = Default::default();
                 let right = press(MouseButton::Right, 10., Modifiers::none());
                 click(shell, clicked, &right, window, cx);
+                let host = shell.panes[0].as_ref().unwrap();
+                assert_eq!(host.pane.cursor, 1);
                 assert_busy(shell);
                 assert!(shell.menu.captured.is_none());
-                let host = shell.panes[0].as_ref().unwrap();
                 assert_eq!(host.selected, [1]);
                 assert!(host.nav.has_locating_size_marks());
                 assert_eq!(host.input.has_queued(), queued);
