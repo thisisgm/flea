@@ -13,6 +13,8 @@ use std::{
 use flea::mount_table::MountWatch as KernelMountWatch;
 
 const POLLIN: i16 = 0x001;
+// poll takes whole milliseconds, so round the remaining duration up.
+const NANOS_PER_MILLISECOND: u128 = 1_000_000;
 
 pub(super) struct Schedule {
     state: Mutex<Watched>,
@@ -93,7 +95,7 @@ fn poll_timeout(renewed: bool, timed: bool, interval: Duration) -> i32 {
     if renewed {
         0
     } else if timed {
-        i32::try_from(interval.as_nanos().div_ceil(1_000_000)).unwrap_or(i32::MAX)
+        i32::try_from(interval.as_nanos().div_ceil(NANOS_PER_MILLISECOND)).unwrap_or(i32::MAX)
     } else {
         -1
     }

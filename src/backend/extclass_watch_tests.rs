@@ -4,7 +4,7 @@ use crate::backend::testdir::TestDir;
 const LOCAL: &str = "1 0 0:30 / / rw - ext4 /dev/a rw\n";
 const EXT4_SUPER_MAGIC: i64 = 0xEF53;
 
-fn plain_path(_: &Path) -> io::Result<PathBuf> {
+fn plain_path(_: &Path, _: &str) -> io::Result<PathBuf> {
     Err(io::ErrorKind::InvalidInput.into())
 }
 
@@ -44,7 +44,7 @@ fn watch_class_parks_only_after_confirming_a_local_path() {
         classify_with_probes(
             path,
             || Ok(LOCAL.into()),
-            |_| Err(io::ErrorKind::NotFound.into()),
+            |_, _| Err(io::ErrorKind::NotFound.into()),
             |_| panic!("an unresolved path must not reach statfs"),
         ),
         None

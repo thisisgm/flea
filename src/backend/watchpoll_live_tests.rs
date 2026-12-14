@@ -8,6 +8,7 @@ use std::sync::{
 const INTERVAL: Duration = Duration::from_millis(20);
 const QUIET: Duration = Duration::from_millis(120);
 const GUARD: Duration = Duration::from_secs(STAT_TIMEOUT_SECS);
+const LOCAL_TABLE: &str = "1 0 0:30 / / rw - ext4 /dev/a rw\n";
 
 fn poller(
     tx: Sender<Event>,
@@ -21,7 +22,7 @@ fn poller(
         Arc::new(move |path, watch| {
             let class = classify(path);
             if class.is_some_and(|class| !polls(class)) {
-                *watch = test_path_watch(path);
+                extclass::watch::class_with_paths(path, || Ok(LOCAL_TABLE.into()), watch);
             }
             class
         }),
@@ -30,20 +31,6 @@ fn poller(
         move || MountWatch::simulated(mounts),
     );
     (poller, signal)
-}
-
-fn test_path_watch(path: &Path) -> Option<PathWatch> {
-    let mut watch = PathWatch::open().ok()?;
-    flea::mount_table::resolve_for_mount(
-        path,
-        false,
-        |_| false,
-        |component| {
-            watch.arm_component(component)?;
-            std::fs::read_link(component)
-        },
-    )?;
-    Some(watch)
 }
 
 fn finish_round(poller: &Poller) {
@@ -273,23 +260,38 @@ fn retained_child_rejects_locality_from_the_previous_registration() {
 
 #[test]
 fn replacing_a_resolved_symlink_ancestor_unparks_the_folder() {
+    check_symlink_retarget(false);
+}
+
+#[test]
+fn a_virtiofs_symlink_to_a_local_folder_stays_active() {
+    check_symlink_retarget(true);
+}
+
+fn check_symlink_retarget(blind_parent: bool) {
     use std::{fs, os::unix::fs::symlink};
 
     let fixture = TestDir::new("watchpoll-replaced-ancestor");
     let root = fixture.path().canonicalize().unwrap();
     let local = root.join("local");
     let remote = root.join("share");
+    let links = root.join("links");
     fs::create_dir_all(local.join("folder")).unwrap();
     fs::create_dir_all(remote.join("folder")).unwrap();
-    symlink("target", root.join("entry")).unwrap();
-    symlink("local", root.join("target")).unwrap();
-    let sibling = root.join("sibling");
+    fs::create_dir(&links).unwrap();
+    symlink("links/target", root.join("entry")).unwrap();
+    symlink("../local", links.join("target")).unwrap();
+    let sibling = links.join("sibling");
     fs::write(&sibling, b"before").unwrap();
     let opened = root.join("entry/folder");
-    let body = format!(
-        "1 0 0:30 / / rw - ext4 /dev/a rw\n2 1 0:40 / {} rw - cifs share rw\n",
+    let mut body = format!(
+        "{LOCAL_TABLE}2 1 0:40 / {} rw - cifs share rw\n",
         remote.display()
     );
+    if blind_parent {
+        let mount = format!("3 1 0:50 / {} rw - virtiofs shared rw\n", links.display());
+        body.push_str(&mount);
+    }
     let (tx, events) = crate::backend::events::channel();
     let (seen, classified) = channel();
     let (statted, stats) = channel();
@@ -298,7 +300,7 @@ fn replacing_a_resolved_symlink_ancestor_unparks_the_folder() {
         tx,
         Arc::new(move |path, watch| {
             let class = extclass::watch::class_with_paths(path, || Ok(body.clone()), watch);
-            seen.send(class).unwrap();
+            seen.send((class, watch.is_some())).unwrap();
             class
         }),
         Arc::new(move |path| {
@@ -310,21 +312,29 @@ fn replacing_a_resolved_symlink_ancestor_unparks_the_folder() {
         move || MountWatch::simulated(signal),
     );
     poller.set(opened.clone());
-    finish_round(&poller);
-    assert_eq!(classified.recv_timeout(GUARD).unwrap(), Some(""));
-    fs::write(&sibling, b"after").unwrap();
-    fs::rename(&sibling, root.join("renamed-sibling")).unwrap();
     assert_eq!(
-        classified.recv_timeout(QUIET),
-        Err(RecvTimeoutError::Timeout)
+        classified.recv_timeout(GUARD).unwrap(),
+        (Some(""), !blind_parent)
     );
+    if blind_parent {
+        // A second classification must arrive before any filesystem or mount event.
+        assert_eq!(classified.recv_timeout(GUARD).unwrap(), (Some(""), false));
+    } else {
+        finish_round(&poller);
+        fs::write(&sibling, b"after").unwrap();
+        fs::rename(&sibling, links.join("renamed-sibling")).unwrap();
+        assert_eq!(
+            classified.recv_timeout(QUIET),
+            Err(RecvTimeoutError::Timeout)
+        );
+    }
 
-    symlink("share", root.join("next")).unwrap();
-    fs::rename(root.join("next"), root.join("target")).unwrap();
-    assert_eq!(classified.recv_timeout(GUARD).unwrap(), Some("network"));
+    symlink("../share", links.join("next")).unwrap();
+    fs::rename(links.join("next"), links.join("target")).unwrap();
     let before = stats.recv_timeout(GUARD).unwrap();
+    finish_round(&poller);
     assert!(
-        events.try_recv().is_err(),
+        matches!(events.try_recv(), Err(std::sync::mpsc::TryRecvError::Empty)),
         "the first remote stat baselines"
     );
     let folder = fs::File::open(remote.join("folder")).unwrap();
@@ -344,14 +354,18 @@ fn an_unarmed_local_folder_retries_on_the_timed_interval() {
     let (poller, _mounts) = poller(
         tx,
         move |_| {
-            seen.send(()).unwrap();
+            seen.send(Instant::now()).unwrap();
             Some("")
         },
         |_| panic!("a local classification must skip the mtime stat"),
     );
     poller.set(path.clone());
-    classified.recv_timeout(GUARD).unwrap();
-    classified.recv_timeout(GUARD).unwrap();
+    let mut previous = classified.recv_timeout(GUARD).unwrap();
+    for _ in 0..2 {
+        let next = classified.recv_timeout(GUARD).unwrap();
+        assert!(next.duration_since(previous) >= INTERVAL);
+        previous = next;
+    }
 
     std::fs::create_dir(path).unwrap();
     finish_round(&poller);

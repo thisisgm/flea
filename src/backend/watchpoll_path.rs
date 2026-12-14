@@ -33,6 +33,8 @@ const STRUCTURAL: u32 = IN_MOVED_FROM
     | IN_ONLYDIR
     | IN_DONT_FOLLOW;
 const MAX_DRAIN_READS: usize = 16;
+// Batch inotify reads while leaving room for a maximum-length filename.
+const INOTIFY_READ_BYTES: usize = 4096;
 const INVALIDATED: u32 = IN_Q_OVERFLOW | IN_DELETE_SELF | IN_MOVE_SELF | IN_IGNORED;
 
 pub(in crate::backend) struct PathWatch {
@@ -79,7 +81,7 @@ impl PathWatch {
         if events & POLLIN == 0 {
             return false;
         }
-        let mut bytes = [0; 4096];
+        let mut bytes = [0; INOTIFY_READ_BYTES];
         let mut file = &self.file;
         for _ in 0..MAX_DRAIN_READS {
             match file.read(&mut bytes) {
