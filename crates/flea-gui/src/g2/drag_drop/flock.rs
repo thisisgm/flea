@@ -254,7 +254,7 @@ pub(super) fn rehearse(window: &Window, cx: &mut Context<crate::state::Shell>) {
             if REHEARSED.swap(true, Ordering::Relaxed) {
                 return None;
             }
-            // Rehearse both arc (Image) and straight-line (FileText) paths plus digits/punctuation off-thread.
+            // Warm arc (Image) and straight-line (FileText) SVG paths plus digits/punctuation in background draw.
             let flock = carry::Flock {
                 marks: vec![Mark::Image, Mark::FileText],
                 name: "a_0-1.jpg".into(),
