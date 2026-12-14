@@ -12,7 +12,7 @@ pub struct Rect {
 }
 
 impl Rect {
-    fn at(x: f32, y: f32, width: f32, height: f32) -> Self {
+    pub(super) fn at(x: f32, y: f32, width: f32, height: f32) -> Self {
         Self {
             x,
             y,
@@ -20,7 +20,7 @@ impl Rect {
             height: height.max(0.),
         }
     }
-    fn element(self) -> Div {
+    pub(super) fn element(self) -> Div {
         div()
             .absolute()
             .left(px(self.x))
@@ -38,6 +38,8 @@ pub struct Geometry {
     pub rail: Rect,
     pub rail_overlay: bool,
     pub panes: [Rect; 2],
+    pub list_preview: Option<Rect>,
+    pub list_preview_edge_x: Option<f32>,
     pub status: Rect,
     header: f32,
 }
@@ -53,7 +55,7 @@ impl Geometry {
     }
 
     pub fn measure(width: f32, height: f32, settings: &Settings, view: View, tabs: bool) -> Self {
-        Self::with_bars_min(
+        let mut geometry = Self::with_bars_min(
             width,
             height,
             settings,
@@ -61,7 +63,9 @@ impl Geometry {
             tabs,
             Metrics::BAR_HEIGHT,
             crate::dual::ROOM_MIN,
-        )
+        );
+        geometry.split_list(view, &settings.data, None);
+        geometry
     }
 
     pub fn header_height(&self) -> f32 {
@@ -124,6 +128,8 @@ impl Geometry {
                     bottom - top,
                 ),
             ],
+            list_preview: None,
+            list_preview_edge_x: None,
             status: Rect::at(0., (height - bar).max(0.), width, bar),
             header: bar,
         }
@@ -193,6 +199,7 @@ pub(crate) struct Content<'a> {
     pub typeface: crate::list::Typeface,
     pub focus: &'a crate::dual::focus::Focus,
     pub pane_edge: Option<Div>,
+    pub list_preview: [Option<AnyElement>; 2],
 }
 
 /// ChromeBar.qml, the tab strip and the docked rail take the keyboard only from Tab, never from a press.
@@ -219,6 +226,7 @@ pub(crate) fn render(
         typeface,
         focus,
         pane_edge,
+        list_preview,
     } = content;
     let metrics = crate::list::Metrics::for_typeface(&typeface);
     let text =
@@ -357,7 +365,9 @@ pub(crate) fn render(
         }
         root = root.child(pane.child(div().flex_1().min_h_0().overflow_hidden().child(content)));
     }
-    root = root.children(pane_edge);
+    root = root
+        .children(list_preview.into_iter().flatten())
+        .children(pane_edge);
     if let Some(view) = slots.rail.as_ref().filter(|_| geometry.rail_overlay) {
         // PaneRail.qml: the overlay owns only its edge and body (the host hears those presses), so its stop hangs on a zero-size node.
         root = root.child(

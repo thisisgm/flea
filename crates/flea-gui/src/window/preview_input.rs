@@ -18,6 +18,15 @@ const QUIET: &[&str] = &[
 ];
 
 impl Shell {
+    pub(crate) fn toggle_selection_preview(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        // Grid and Dual consume the binding without changing either preview setting.
+        if let Some((key, on)) = super::list_preview::toggle(&self.launch.settings.data, self.view)
+        {
+            let leaf = Json::Obj(vec![(key.into(), Json::Bool(!on))]);
+            self.change_settings(Json::Obj(vec![("preview".into(), leaf)]), window, cx);
+        }
+    }
+
     /// Runs a resolved action on the side's preview and answers whether it ran or was kept quiet.
     pub(crate) fn selection_preview_action(
         &mut self,
@@ -30,11 +39,7 @@ impl Shell {
             return false;
         }
         if event.action == "togglePreview" {
-            let column =
-                super::selection_preview::host::settings(&self.launch.settings.data).column;
-            let leaf = Json::Obj(vec![("column".into(), Json::Bool(!column))]);
-            let patch = Json::Obj(vec![("preview".into(), leaf)]);
-            self.change_settings(patch, window, cx);
+            self.toggle_selection_preview(window, cx);
             return true;
         }
         // Focus.js:126-127 and the act() preview cases: with no shown preview these keys are quiet.
@@ -49,13 +54,17 @@ impl Shell {
         let Some(preview) = host.preview.clone().filter(|p| p.read(cx).visible) else {
             return quiet;
         };
-        let subject = Subject::for_pane(host);
         match event.action {
             "loadPreview" => {
+                let subject = Subject::for_pane(host, self.view);
                 preview.update(cx, |view, cx| view.follow(subject, false, true, window, cx))
             }
             "focusPreview" if !preview.read(cx).focus.is_focused(window) => {
-                let focus = preview.read(cx).focus.clone();
+                let view = preview.read(cx);
+                if view.refinement_mode == super::selection_preview::RefinementMode::Empty {
+                    return true;
+                }
+                let focus = view.focus.clone();
                 window.focus(&focus, cx);
                 self.keyboard.context = preview.read(cx).key_context();
             }

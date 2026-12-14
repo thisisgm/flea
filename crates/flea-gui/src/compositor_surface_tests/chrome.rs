@@ -53,6 +53,7 @@ pub(super) fn check(cx: &mut TestAppContext, corner: f32) {
             path::chrome::ChromeView::new(
                 path,
                 path::chrome::Inputs {
+                    preview: None,
                     view: crate::window::startup::View::List,
                     back: true,
                     up: true,

@@ -7,6 +7,25 @@ fn view(text: &str) -> Vec<Row> {
     view_rows(&State::new(&parse(text).expect("fixture parses")))
 }
 
+#[test]
+fn preview_rows_follow_list_and_columns_independently() {
+    assert!(crate::ui_logic_settings_pages::uistate::WINDOW_LEAF_KEYS.contains(&"preview.list"));
+    let data = parse(r#"{"preview":{"column":false,"list":true}}"#).unwrap();
+    let rows = preview_rows(&State::new(&data));
+    assert_eq!(rows[1].id, "preview.column");
+    assert_eq!(rows[2].id, "preview.list");
+    assert!(!rows[1].on);
+    assert!(rows[2].on);
+    assert!(row(&rows, "preview.loadOn").available);
+    assert!(
+        !row(
+            &preview_rows(&State::new(&parse("{}").unwrap())),
+            "preview.list"
+        )
+        .on
+    );
+}
+
 fn row<'a>(rows: &'a [Row], id: &str) -> &'a Row {
     rows.iter()
         .find(|row| row.id == id)

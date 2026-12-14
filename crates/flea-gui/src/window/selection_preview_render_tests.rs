@@ -20,7 +20,11 @@ fn thumbnail() -> Arc<RenderImage> {
 
 fn pending(shell: &Shell, generation: u64) -> Frame {
     Frame {
-        subject: Subject::for_pane(shell.panes[0].as_ref().unwrap()).unwrap(),
+        subject: Subject::for_pane(
+            shell.panes[0].as_ref().unwrap(),
+            crate::window::startup::View::Columns,
+        )
+        .unwrap(),
         generation,
         kind: Kind::Image,
         mounted: Mounted::Basic,

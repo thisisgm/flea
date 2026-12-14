@@ -98,6 +98,7 @@ impl Shell {
                     edit.line.end_selection_drag();
                 }
                 shell.dual_cancel(cx);
+                shell.list_preview_cancel(cx);
                 for side in 0..2 {
                     shell.cancel_pointer(side, window, cx);
                 }

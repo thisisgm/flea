@@ -35,8 +35,10 @@ pub(crate) fn action_label(catalog: &flea::i18n::I18n, action: &str) -> String {
 
 /// The copy mark after the path is the last control, so every earlier index keeps its place.
 pub const COPY: usize = 10;
+const PREVIEW: usize = 11;
+const CONTROL_COUNT: usize = 12;
 
-pub const GLYPHS: [&str; 11] = [
+pub const GLYPHS: [&str; CONTROL_COUNT] = [
     "arrow-left",
     "arrow-up",
     "search",
@@ -48,8 +50,9 @@ pub const GLYPHS: [&str; 11] = [
     "dual",
     "sliders",
     "copy",
+    "eye",
 ];
-pub const ACTIONS: [&str; 11] = [
+pub const ACTIONS: [&str; CONTROL_COUNT] = [
     "back",
     "up",
     "search",
@@ -61,9 +64,10 @@ pub const ACTIONS: [&str; 11] = [
     "viewDual",
     "settings",
     "copyAddress",
+    "togglePreview",
 ];
 /// The order the keyboard walks the controls, as they stand left to right: the copy mark follows the path.
-pub const ORDER: [usize; 11] = [0, 1, COPY, 2, 3, 4, 5, 6, 7, 8, 9];
+pub const ORDER: [usize; CONTROL_COUNT] = [0, 1, COPY, 2, 3, 4, 5, 6, 7, 8, PREVIEW, 9];
 
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Control {
@@ -112,6 +116,7 @@ impl Control {
 /// Theme.hitMin: a chrome button's hit box is at least this wide.
 const HIT_MIN: f32 = 24.;
 const MIN_ADDRESS_CAPTIONS: f32 = 6.;
+// Grid uses Filter and Sort where List and Columns use Search and Preview.
 const TOOLBAR_BUTTONS: f32 = 10.;
 const TOOLBAR_DIVIDER_WIDTH: f32 = 2.;
 const TOOLBAR_GAPS: f32 = 12.;
@@ -181,7 +186,7 @@ fn visual_geometry_toolbar_marks_keep_the_board_origin_at_14_and_20() {
 #[derive(Default)]
 pub struct Frame {
     pub bounds: Option<Bounds<Pixels>>,
-    pub controls: [Control; 11],
+    pub controls: [Control; CONTROL_COUNT],
     /// The open Settings card, whose marks underneath are left undrawn.
     pub cover: crate::g2::settings_pages::cover::Cover,
     /// The pointer is over the path's own slot, which is what shows the copy mark.
@@ -191,6 +196,7 @@ pub struct Frame {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Inputs {
     pub view: View,
+    pub preview: Option<bool>,
     pub back: bool,
     pub up: bool,
     pub filter: bool,
@@ -203,7 +209,7 @@ pub struct ChromeView {
     pub path: Entity<PathView>,
     pub inputs: Inputs,
     pub frame: Rc<RefCell<Frame>>,
-    pub focus: [FocusHandle; 11],
+    pub focus: [FocusHandle; CONTROL_COUNT],
 }
 
 impl EventEmitter<&'static str> for ChromeView {}
@@ -289,6 +295,16 @@ impl Render for ChromeView {
             ));
         }
         right = right
+            .children(self.inputs.preview.map(|on| {
+                self.button(
+                    sizes,
+                    PREVIEW,
+                    true,
+                    resting_ink(true, on, &palette),
+                    palette.foreground,
+                    cx,
+                )
+            }))
             .child(divider(hair, sizes.mark, cover))
             .child(self.button(sizes, 9, true, palette.foreground, palette.foreground, cx));
         let frame = self.frame.clone();

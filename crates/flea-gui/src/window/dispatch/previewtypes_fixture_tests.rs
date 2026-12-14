@@ -206,5 +206,7 @@ pub(super) fn thumbed(
     );
 }
 
+#[path = "list_preview_tests.rs"]
+mod list_preview_tests;
 #[path = "smoothness_preview_tests.rs"]
 mod smoothness_tests;

@@ -23,6 +23,18 @@ impl SelectionPreview {
                 taken |= mine && view.on_line(doc, line, &path, window, cx);
             }
         }
+        if text("t") == "meta" {
+            if let Some(frame) = self
+                .drawn
+                .as_mut()
+                .filter(|frame| frame.kind == Kind::Folder && frame.generation == number("token"))
+            {
+                frame.meta = Some(doc.clone());
+                frame.facts = flea::ui_logic_preview_core::meta::parse(line);
+                cx.notify();
+                return true;
+            }
+        }
         let Some(frame) = self.pending.as_mut() else {
             return taken;
         };

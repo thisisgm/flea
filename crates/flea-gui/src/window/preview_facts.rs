@@ -159,25 +159,48 @@ impl SelectionPreview {
             .max(board)
     }
 
-    /// Facts.js tallHeight for a tall kind, else the 16 by 10 frame every other state shares.
+    /// Sizes a preview frame without reserving a transport strip.
     pub(crate) fn frame_size(&self, kind: Kind, facts: usize) -> (f32, f32) {
+        self.frame_size_with_transport(kind, facts, false)
+    }
+
+    /// List caps the 16:10 media frame at the height left after the name, facts and transport.
+    pub(crate) fn frame_size_with_transport(
+        &self,
+        kind: Kind,
+        facts: usize,
+        transport: bool,
+    ) -> (f32, f32) {
         let metrics = crate::list::Metrics::for_typeface(&self.face);
-        let width = (self.width - 2. * metrics.pad).max(1.);
+        let width = (self.layout_width(kind) - 2. * metrics.pad).max(1.);
+        let aspect = (width * 10. / 16.).round();
+        if self.mode != super::startup::View::List && !kind.tall() {
+            return (width, aspect);
+        }
         let (row, name) = self.fact_row();
-        let height = if kind.tall() {
-            facts::tall_height(
-                self.height as f64,
-                metrics.pad as f64,
-                name as f64,
-                (row * facts as f32 + self.fact_grid(kind).2 * facts.saturating_sub(1) as f32)
-                    as f64,
-                metrics.gap as f64,
-            )
-            .max(1.) as f32
+        let fact_height =
+            row * facts as f32 + self.fact_grid(kind).2 * facts.saturating_sub(1) as f32;
+        let reserve = if transport {
+            crate::g2::media_preview::ink::size::STRIP + metrics.gap
         } else {
-            (width * 10. / 16.).round()
+            0.
         };
-        (width, height)
+        let remaining = facts::tall_height(
+            (self.height - reserve) as f64,
+            metrics.pad as f64,
+            name as f64,
+            fact_height as f64,
+            metrics.gap as f64,
+        )
+        .max(1.) as f32;
+        (
+            width,
+            if kind.tall() {
+                remaining
+            } else {
+                aspect.min(remaining)
+            },
+        )
     }
 
     /// The state Facts.js draws: Error only for PreviewColumn.qml's failure; a picture or model that failed keeps its kind.
@@ -231,6 +254,9 @@ impl SelectionPreview {
     pub(crate) fn facts(&self, frame: &Frame, cx: &gpui::App) -> Vec<(String, String)> {
         if self.manual_empty(frame) {
             return Vec::new();
+        }
+        if frame.kind == Kind::Folder {
+            return super::selection_preview::folder_facts(frame, &self.catalog);
         }
         if frame.kind == Kind::Multi {
             return facts::multi_facts(
@@ -302,7 +328,7 @@ impl SelectionPreview {
             )
         };
         let pad = crate::list::Metrics::for_typeface(&self.face).pad;
-        measure(kind) + measure(tail) > (self.width - 2. * pad).max(1.)
+        measure(kind) + measure(tail) > (self.layout_width(frame.kind) - 2. * pad).max(1.)
     }
 
     /// A mirrored line reads its tail toward the kind; the complete size stays LTR.

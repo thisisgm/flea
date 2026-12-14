@@ -20,13 +20,21 @@ impl SelectionPreview {
         let Some(frame) = self.drawn.as_ref() else {
             return;
         };
-        let (width, height) = self.frame_size(frame.kind, if self.full_facts { 3 } else { 1 });
-        let Some(frame) = self.drawn.as_mut().filter(|frame| !frame.manual) else {
-            return;
-        };
-        if !matches!(frame.kind, Kind::Image | Kind::Video) {
+        if frame.manual || !matches!(frame.kind, Kind::Image | Kind::Video) {
             return;
         }
+        let facts = if self.mode == crate::window::startup::View::List {
+            self.facts(frame, cx).len()
+        } else if self.full_facts {
+            3
+        } else {
+            1
+        };
+        let (width, height) =
+            self.frame_size_with_transport(frame.kind, facts, self.shows_transport(frame));
+        let Some(frame) = self.drawn.as_mut() else {
+            return;
+        };
         if let Mounted::Media(Some(player)) = &frame.mounted {
             let (w, h) = crate::preview_quality::physical(
                 f64::from((width - 2.).max(1.)),

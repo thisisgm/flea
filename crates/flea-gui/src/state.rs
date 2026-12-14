@@ -76,6 +76,7 @@ pub struct Shell {
     pub(crate) dual_written: Option<String>,
     pub(crate) dual_drag: Option<crate::dual::Drag>,
     pub(crate) dual_hover: bool,
+    pub(crate) list_preview: crate::window::list_preview::Divider,
     pub(crate) sidebar: crate::window::sidebar_edge::SidebarEdge,
     pub(crate) dual_blur: Option<gpui::Subscription>,
     pub(crate) deadlines: [Option<(usize, Task<()>)>; 2],
@@ -176,6 +177,7 @@ impl Shell {
             dual_written: None,
             dual_drag: None,
             dual_hover: false,
+            list_preview: Default::default(),
             sidebar: Default::default(),
             dual_blur: None,
         };

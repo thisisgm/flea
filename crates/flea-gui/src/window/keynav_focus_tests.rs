@@ -90,7 +90,7 @@ fn keynav_vfix_chrome_raw_navigation_skips_hidden_and_disabled_controls(cx: &mut
     key(cx, handle, "tab");
     chrome(cx, handle, "arrow-up");
     for glyph in [
-        "copy", "search", "list", "columns", "grid", "dual", "sliders",
+        "copy", "search", "list", "columns", "grid", "dual", "eye", "sliders",
     ] {
         key(cx, handle, "right");
         chrome(cx, handle, glyph);
@@ -98,7 +98,7 @@ fn keynav_vfix_chrome_raw_navigation_skips_hidden_and_disabled_controls(cx: &mut
     key(cx, handle, "right");
     chrome(cx, handle, "sliders");
     key(cx, handle, "left");
-    chrome(cx, handle, "dual");
+    chrome(cx, handle, "eye");
     key(cx, handle, "home");
     chrome(cx, handle, "arrow-up");
     key(cx, handle, "left");
@@ -184,6 +184,8 @@ fn keynav_vfix_chrome_activation_keeps_view_control_and_settings_returns_to_list
     let handle = listing(cx);
     key(cx, handle, "shift-tab");
     chrome(cx, handle, "sliders");
+    key(cx, handle, "left");
+    chrome(cx, handle, "eye");
     key(cx, handle, "left");
     key(cx, handle, "left");
     chrome(cx, handle, "grid");

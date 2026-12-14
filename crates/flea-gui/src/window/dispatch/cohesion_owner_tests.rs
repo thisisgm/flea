@@ -195,7 +195,11 @@ fn cohesion_owner_pdf_lane_joins_main_controls(cx: &mut TestAppContext) {
             let preview = shell
                 .selection_preview(0)
                 .expect("the production column is mounted");
-            let subject = Subject::for_pane(shell.panes[0].as_ref().unwrap()).unwrap();
+            let subject = Subject::for_pane(
+                shell.panes[0].as_ref().unwrap(),
+                crate::window::startup::View::Columns,
+            )
+            .unwrap();
             let pdf = crate::g2::doc_preview::render::without_threads(|| {
                 cx.new(|cx| {
                     PdfView::new(

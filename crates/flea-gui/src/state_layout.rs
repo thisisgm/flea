@@ -38,6 +38,8 @@ impl Shell {
         }
         if view != View::Dual && (self.slots.covers[0].is_some() || self.flash_covers(0)) {
             geometry.cover_single();
+        } else if self.seam.viewport().is_none() {
+            geometry.split_list(view, &self.launch.settings.data, self.list_preview.drag);
         }
         geometry
     }
