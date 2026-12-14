@@ -3,6 +3,8 @@ use crate::backend::testdir::TestDir;
 
 const AMD: (u32, u32) = (0x1002, 0x15bf);
 const RTX: (u32, u32) = (0x10de, 0x28a1);
+const RADEON_DGPU: (u32, u32) = (0x1002, 0x744c);
+const XE: (u32, u32) = (0x8086, 0xa7a0);
 const NVIDIA: &str = "{\"ICD\":{\"library_path\":\"libGLX_nvidia.so.0\"}}\n";
 const RADEON: &str = "{\"ICD\":{\"library_path\":\"libvulkan_radeon.so\"}}\n";
 const INTEL: &str = "{\"ICD\":{\"library_path\":\"libvulkan_intel.so\"}}\n";
@@ -52,9 +54,19 @@ fn icd_dir(t: &TestDir, radeon: bool) -> PathBuf {
 
 // The reported laptop: Hyprland on a lit 780M, the RTX 4050 in runtime suspend with its HDMI port empty.
 fn laptop(t: &TestDir, status: Option<&str>, hdmi: &str) -> (PathBuf, PathBuf, PathBuf) {
+    hybrid(t, (AMD, RTX), status, hdmi)
+}
+
+// A lit iGPU on its panel beside a dGPU in the given power state, each with its PCI device and DRM nodes.
+fn hybrid(
+    t: &TestDir,
+    (inner, outer): ((u32, u32), (u32, u32)),
+    status: Option<&str>,
+    hdmi: &str,
+) -> (PathBuf, PathBuf, PathBuf) {
     let (pci, drm) = (t.dir("pci"), t.dir("drm"));
-    let igpu = pci_gpu(&pci, "0000:c4:00.0", AMD, Some("active"));
-    let dgpu = pci_gpu(&pci, "0000:01:00.0", RTX, status);
+    let igpu = pci_gpu(&pci, "0000:c4:00.0", inner, Some("active"));
+    let dgpu = pci_gpu(&pci, "0000:01:00.0", outer, status);
     drm_gpu(
         &drm,
         "card0",
@@ -69,6 +81,26 @@ fn laptop(t: &TestDir, status: Option<&str>, hdmi: &str) -> (PathBuf, PathBuf, P
 // The idle NVIDIA rule stays off here, so only the asleep rule can drop the dGPU.
 fn asleep_rule(pci: &Path, drm: &Path, icd: &Path) -> (Vec<String>, bool) {
     unused_manifests(pci, drm, &[icd.to_path_buf()], false, true)
+}
+
+// The launch decision with only these variables set.
+fn decide(
+    pci: &Path,
+    drm: &Path,
+    roots: &[PathBuf],
+    pairs: &[(&str, &str)],
+) -> (Option<String>, bool) {
+    let var = |name: &str| {
+        pairs
+            .iter()
+            .find(|(key, _)| *key == name)
+            .map(|(_, value)| OsString::from(value))
+    };
+    decide_exclusion(var, pci, drm, roots)
+}
+
+fn names(list: &[&str]) -> Vec<String> {
+    list.iter().map(|name| name.to_string()).collect()
 }
 
 #[test]
@@ -183,12 +215,17 @@ fn a_gpu_is_asleep_only_when_every_device_naming_it_is() {
 #[test]
 fn a_connected_connector_that_resolves_to_no_device_makes_nothing_asleep() {
     let t = TestDir::new("icdsleep-unresolved");
-    let (_, drm, _) = laptop(&t, Some("suspended"), "disconnected");
+    let (pci, drm, icd) = laptop(&t, Some("suspended"), "disconnected");
     let lit = sleep::lit_devices(&drm).unwrap();
     assert_eq!(lit.len(), 1);
     std::fs::create_dir_all(drm.join("card7-DP-9")).unwrap();
     std::fs::write(drm.join("card7-DP-9/status"), "connected\n").unwrap();
     assert_eq!(sleep::lit_devices(&drm), None);
+    // The rule itself then keeps the suspended RTX's driver, since an unresolved display could be on it.
+    assert_eq!(
+        asleep_rule(&pci, &drm, &icd),
+        (names(&["intel_icd.x86_64.json"]), false)
+    );
 }
 
 #[test]
@@ -196,21 +233,9 @@ fn the_keep_switch_and_a_prime_offload_request_keep_an_asleep_dgpu() {
     let t = TestDir::new("icdsleep-decide");
     let (pci, drm, _) = laptop(&t, Some("suspended"), "disconnected");
     let roots = [t.dir("root")];
-    let decide = |pairs: &'static [(&'static str, &'static str)]| {
-        decide_exclusion(
-            |name| {
-                pairs
-                    .iter()
-                    .find(|(key, _)| *key == name)
-                    .map(|(_, value)| OsString::from(value))
-            },
-            &pci,
-            &drm,
-            &roots,
-        )
-    };
+    let launch = |pairs: &[(&str, &str)]| decide(&pci, &drm, &roots, pairs);
     assert_eq!(
-        decide(&[]),
+        launch(&[]),
         (
             Some("nvidia_icd.json,intel_icd.x86_64.json".to_string()),
             true
@@ -222,14 +247,69 @@ fn the_keep_switch_and_a_prime_offload_request_keep_an_asleep_dgpu() {
         &[("__NV_PRIME_RENDER_OFFLOAD", "1")][..],
     ] {
         assert_eq!(
-            decide(pairs),
+            launch(pairs),
             (Some("intel_icd.x86_64.json".to_string()), false),
             "{pairs:?}"
         );
     }
     // An operator's own driver choice still wins outright.
     assert_eq!(
-        decide(&[("VK_LOADER_DRIVERS_DISABLE", "*intel*")]),
+        launch(&[("VK_LOADER_DRIVERS_DISABLE", "*intel*")]),
         (None, false)
+    );
+}
+
+// The compositor names a GPU the idle rule cannot resolve, so only the asleep rule can drop the suspended RTX.
+#[test]
+fn an_asleep_dgpu_loses_its_driver_where_the_idle_rule_declines() {
+    let t = TestDir::new("icdsleep-unresolved-primary");
+    let roots = [t.dir("root")];
+    let link = t.dir("dev").join("amd-igpu");
+    let pairs = [("AQ_DRM_DEVICES", link.to_str().unwrap())];
+    let (pci, drm, _) = laptop(&t, Some("suspended"), "disconnected");
+    let var = |name: &str| (name == pairs[0].0).then(|| OsString::from(pairs[0].1));
+    assert!(!idle::nvidia_idle(var, &drm));
+    assert_eq!(
+        decide(&pci, &drm, &roots, &pairs),
+        (
+            Some("nvidia_icd.json,intel_icd.x86_64.json".to_string()),
+            true
+        )
+    );
+    // The same RTX awake keeps its driver, so the asleep rule alone dropped it.
+    let t = TestDir::new("icdsleep-unresolved-primary-awake");
+    let roots = [t.dir("root")];
+    let (pci, drm, _) = laptop(&t, Some("active"), "disconnected");
+    assert_eq!(
+        decide(&pci, &drm, &roots, &pairs),
+        (Some("intel_icd.x86_64.json".to_string()), false)
+    );
+}
+
+#[test]
+fn an_asleep_radeon_beside_a_lit_intel_igpu_loses_its_driver() {
+    let t = TestDir::new("icdsleep-intel-radeon");
+    let (pci, drm, icd) = hybrid(&t, (XE, RADEON_DGPU), Some("suspended"), "disconnected");
+    assert_eq!(
+        asleep_rule(&pci, &drm, &icd),
+        (names(&["nvidia_icd.json", "radeon_icd.x86_64.json"]), false)
+    );
+    // With the rule off the Radeon keeps its driver, and Intel's stays in both.
+    assert_eq!(
+        unused_manifests(&pci, &drm, std::slice::from_ref(&icd), false, false),
+        (names(&["nvidia_icd.json"]), false)
+    );
+}
+
+// The filter is per vendor, so an awake AMD iGPU keeps radv even while the AMD dGPU beside it sleeps.
+#[test]
+fn an_asleep_dgpu_keeps_a_driver_its_awake_same_vendor_igpu_needs() {
+    let t = TestDir::new("icdsleep-same-vendor");
+    let (pci, drm, icd) = hybrid(&t, (AMD, RADEON_DGPU), Some("suspended"), "disconnected");
+    let (dropped, nvidia) = asleep_rule(&pci, &drm, &icd);
+    assert!(!dropped.contains(&"radeon_icd.x86_64.json".to_string()));
+    assert_eq!(
+        (dropped, nvidia),
+        (names(&["nvidia_icd.json", "intel_icd.x86_64.json"]), false)
     );
 }
