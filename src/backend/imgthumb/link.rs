@@ -1,12 +1,12 @@
 // Backend link to `flea --image-thumb-worker`: lazy start, idle-exit respawn, and seamless exec fallback.
-use super::{ImageFormat, IDLE_ENV, REQUEST_BYTES};
+use super::{ImageFormat, PackReply, IDLE_ENV, RAW_PACK_FLAG, REQUEST_BYTES};
 use crate::backend::child::Ran;
 use crate::backend::thumbspec::Spec;
 use crate::backend::workerlink::{
     gone_because, open_job_files, read_byte, spawn_worker_process, Heard, JobFiles,
 };
 use crate::fdpass;
-use flea::forkjail::{FAILED, SUCCEEDED};
+use flea::forkjail::{FAILED, NO_SPACE, SUCCEEDED};
 use std::io::Seek;
 use std::os::fd::{AsRawFd, OwnedFd};
 use std::path::Path;
@@ -170,7 +170,6 @@ impl ImageWorkerLink {
         )
     }
 
-    #[cfg(test)]
     pub(crate) fn is_gone(&self) -> bool {
         matches!(
             self.inner.lock().unwrap_or_else(|e| e.into_inner()).state,
@@ -288,51 +287,64 @@ impl ImageWorkerLink {
         format: ImageFormat,
         limit: Duration,
     ) -> Option<Ran> {
-        self.generate_flags(input, output, size, format.as_byte(), limit)
+        self.generate_job(input, output, size, format.as_byte(), limit)
+            .map(|reply| matches!(reply, PackReply::Succeeded).then_some(Ran::Succeeded))
+            .unwrap_or_else(Some)
     }
 
-    pub(crate) fn generate_flags(
+    pub(crate) fn generate_packed(
+        &self,
+        input: &Path,
+        output: &Path,
+        size: u32,
+        format: ImageFormat,
+        limit: Duration,
+    ) -> PackReply {
+        self.generate_job(input, output, size, format.as_byte() | RAW_PACK_FLAG, limit)
+            .unwrap_or(PackReply::Gone)
+    }
+
+    fn generate_job(
         &self,
         input: &Path,
         output: &Path,
         size: u32,
         format_byte: u8,
         limit: Duration,
-    ) -> Option<Ran> {
-        if matches!(
-            self.inner.lock().unwrap_or_else(|e| e.into_inner()).state,
-            State::Gone
-        ) {
-            return None;
+    ) -> Result<PackReply, Ran> {
+        if self.is_gone() {
+            return Ok(PackReply::Gone);
         }
         let (input_file, mut output_file) = match open_job_files(input, output) {
             JobFiles::Ready(i, o) => (i, o),
-            JobFiles::NotRegular => return Some(Ran::NotStarted),
-            JobFiles::OutputUnopened => return None,
+            JobFiles::NotRegular => return Err(Ran::NotStarted),
+            JobFiles::OutputUnopened => return Ok(PackReply::Gone),
         };
         let mut payload = [0u8; REQUEST_BYTES];
         payload[..4].copy_from_slice(&size.to_le_bytes());
         payload[4] = format_byte;
         for attempt in 0..2 {
             let Ok((reply, theirs)) = fdpass::pair() else {
-                return None;
+                return Ok(PackReply::Gone);
             };
-            let sent_gen = self.send(
+            let Some(sent_gen) = self.send(
                 &payload,
                 &[
                     input_file.as_raw_fd(),
                     output_file.as_raw_fd(),
                     theirs.as_raw_fd(),
                 ],
-            )?;
+            ) else {
+                return Ok(PackReply::Gone);
+            };
             drop(theirs);
-            match read_byte(&reply, limit + REPLY_GRACE) {
-                Heard::Byte(SUCCEEDED) => return Some(Ran::Succeeded),
-                Heard::Byte(FAILED) => {
-                    let _ = output_file.set_len(0);
-                    let _ = output_file.rewind();
-                    return None;
-                }
+            let heard = read_byte(&reply, limit + REPLY_GRACE);
+            if matches!(heard, Heard::Byte(SUCCEEDED)) {
+                return Ok(PackReply::Succeeded);
+            }
+            let (reply, retry) = match heard {
+                Heard::Byte(FAILED) => (PackReply::Refused, false),
+                Heard::Byte(NO_SPACE) => (PackReply::NoSpace, false),
                 Heard::Closed if attempt == 0 => {
                     let mut inner = self.inner.lock().unwrap_or_else(|e| e.into_inner());
                     let retry = match inner.state {
@@ -348,12 +360,7 @@ impl ImageWorkerLink {
                         }
                         State::Gone => false,
                     };
-                    let _ = output_file.set_len(0);
-                    let _ = output_file.rewind();
-                    if retry {
-                        continue;
-                    }
-                    return None;
+                    (PackReply::Gone, retry)
                 }
                 heard => {
                     let mut inner = self.inner.lock().unwrap_or_else(|e| e.into_inner());
@@ -363,13 +370,16 @@ impl ImageWorkerLink {
                     ) {
                         Self::retire(&mut inner.state, gone_because(&heard));
                     }
-                    let _ = output_file.set_len(0);
-                    let _ = output_file.rewind();
-                    return None;
+                    (PackReply::Gone, false)
                 }
+            };
+            let _ = output_file.set_len(0);
+            let _ = output_file.rewind();
+            if !retry {
+                return Ok(reply);
             }
         }
-        None
+        Ok(PackReply::Gone)
     }
 }
 

@@ -1,5 +1,5 @@
 use super::link::{image_worker_shape, ImageWorkerLink};
-use super::{ImageFormat, RAW_PACK_FLAG};
+use super::{ImageFormat, PackReply};
 use crate::backend::child::Ran;
 use crate::backend::thumbs::{discard, Outcome, Tables, JOB_TIMEOUT, THUMB_SIZE};
 use crate::backend::thumbspec::{Spec, IIQ_MIME};
@@ -48,22 +48,19 @@ pub(crate) fn run_and_publish(
     let Some(pak_temp) = rawthumb::exclusive_pak_temp() else {
         return Dispatch::Unavailable;
     };
-    let ran = worker.generate_flags(
-        req.abs,
-        &pak_temp,
-        THUMB_SIZE,
-        format.as_byte() | RAW_PACK_FLAG,
-        JOB_TIMEOUT,
-    );
-    let packed = matches!(ran, Some(Ran::Succeeded))
-        .then(|| rawthumb::read_pak_file(&pak_temp))
-        .flatten();
+    let reply = worker.generate_packed(req.abs, &pak_temp, THUMB_SIZE, format, JOB_TIMEOUT);
+    let packed = match reply {
+        PackReply::Succeeded => rawthumb::read_pak_file(&pak_temp),
+        PackReply::NoSpace | PackReply::Refused | PackReply::Gone => None,
+    };
     let _ = fs::remove_file(&pak_temp);
-    if matches!(ran, None | Some(Ran::Failed)) {
-        rawthumb::reclaim_pressure();
-    }
-    if !matches!(ran, Some(Ran::Succeeded)) {
-        return Dispatch::WorkerReply(ran);
+    match reply {
+        PackReply::Succeeded => {}
+        PackReply::NoSpace => {
+            rawthumb::reclaim_pressure();
+            return Dispatch::Unavailable;
+        }
+        PackReply::Refused | PackReply::Gone => return Dispatch::WorkerReply(None),
     }
     let Some((w, h, bgra, png)) = packed.as_deref().and_then(rawthumb::unpack_pak) else {
         return Dispatch::WorkerReply(Some(Ran::NotStarted));

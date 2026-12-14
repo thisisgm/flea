@@ -1,9 +1,9 @@
 use super::*;
-use crate::backend::imgthumb::Codecs;
+use crate::backend::imgthumb::{Codecs, RAW_PACK_FLAG};
 use crate::backend::jail::{AtomicSandboxPid, Jailed};
 use crate::backend::testdir::TestDir;
 use crate::fdpass;
-use flea::forkjail::{FAILED, SUCCEEDED};
+use flea::forkjail::{FAILED, NOT_STARTED, NO_SPACE, SUCCEEDED};
 use std::fs::{DirBuilder, File};
 use std::io::Write;
 use std::os::fd::AsRawFd;
@@ -56,10 +56,8 @@ fn usage(dir: &Path) -> (usize, u64) {
 }
 
 #[test]
-fn run_and_publish_reclaims_before_worker_and_after_write_failure() {
-    let Some(runtime) =
-        runtime_for_test("run_and_publish_reclaims_before_worker_and_after_write_failure")
-    else {
+fn run_and_publish_trims_before_worker() {
+    let Some(runtime) = runtime_for_test("run_and_publish_trims_before_worker") else {
         return;
     };
     let dir = runtime.join("flea-raw");
@@ -94,21 +92,15 @@ fn run_and_publish_reclaims_before_worker_and_after_write_failure() {
     let worker = ImageWorkerLink::with_running_and_spawner(jailed, mine, None);
     let worker_dir = dir.clone();
     let responder = std::thread::spawn(move || {
-        for verdict in [SUCCEEDED, FAILED] {
-            let job = fdpass::recv(theirs.as_raw_fd()).unwrap().unwrap();
-            assert_eq!(job.payload[4], ImageFormat::Png.as_byte() | RAW_PACK_FLAG);
-            let mut fds = job.fds.into_iter().skip(1);
-            let mut output = File::from(fds.next().unwrap());
-            let reply = fds.next().unwrap();
-            if verdict == SUCCEEDED {
-                assert!(!stale.exists());
-                assert_eq!(usage(&worker_dir), (COUNT_LIMIT, BYTE_LIMIT));
-                output.write_all(&pak).unwrap();
-            } else {
-                output.write_all(b"incomplete pack").unwrap();
-            }
-            fdpass::send_byte(&reply, verdict).unwrap();
-        }
+        let job = fdpass::recv(theirs.as_raw_fd()).unwrap().unwrap();
+        assert_eq!(job.payload[4], ImageFormat::Png.as_byte() | RAW_PACK_FLAG);
+        let mut fds = job.fds.into_iter().skip(1);
+        let mut output = File::from(fds.next().unwrap());
+        let reply = fds.next().unwrap();
+        assert!(!stale.exists());
+        assert_eq!(usage(&worker_dir), (COUNT_LIMIT, BYTE_LIMIT));
+        output.write_all(&pak).unwrap();
+        fdpass::send_byte(&reply, SUCCEEDED).unwrap();
     });
 
     let temp = runtime.join("stamped.tmp");
@@ -131,15 +123,123 @@ fn run_and_publish_reclaims_before_worker_and_after_write_failure() {
         .unwrap()
         .starts_with(b"\x89PNG\r\n\x1a\n"));
 
-    assert!(matches!(
-        run_and_publish(&worker, &request, ImageFormat::Png),
-        Dispatch::WorkerReply(None)
-    ));
     responder.join().unwrap();
-    assert_eq!(usage(&dir), (0, 0));
-    let names: Vec<_> = fs::read_dir(dir)
+}
+
+fn check_worker_reply(test: &str, verdict: u8) {
+    let Some(runtime) = runtime_for_test(test) else {
+        return;
+    };
+    let dir = runtime.join("flea-raw");
+    DirBuilder::new().mode(0o700).create(&dir).unwrap();
+    let source = runtime.join("source.png");
+    let pixels = [40, 30, 20, 255];
+    let png = Codecs::load()
         .unwrap()
-        .map(|entry| entry.unwrap().file_name())
-        .collect();
-    assert_eq!(names, [".trim.lock"]);
+        .png
+        .encode(&pixels, 1, 1, 4)
+        .unwrap();
+    fs::write(&source, &png).unwrap();
+    let pending = runtime.join("ffeeddccbbaa99887766554433221100.png");
+    fs::write(&pending, &png).unwrap();
+    rawthumb::publish_raw(&pending, &fs::metadata(&pending).unwrap(), 1, 1, &pixels);
+    let sidecar = fs::read_dir(&dir)
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .find(|path| path.extension().is_some_and(|ext| ext == "bgra"))
+        .unwrap();
+    let seeded = fs::read(&sidecar).unwrap();
+
+    let (mine, theirs) = fdpass::pair().unwrap();
+    let jailed = Jailed {
+        child: Command::new("sleep").arg("30").spawn().unwrap(),
+        sandbox_pid: Arc::new(AtomicSandboxPid::empty_status()),
+    };
+    let worker = ImageWorkerLink::with_running_and_spawner(jailed, mine, None);
+    let responder = std::thread::spawn(move || {
+        let job = fdpass::recv(theirs.as_raw_fd()).unwrap().unwrap();
+        assert_eq!(job.payload[4], ImageFormat::Png.as_byte() | RAW_PACK_FLAG);
+        let mut fds = job.fds.into_iter().skip(1);
+        let mut output = File::from(fds.next().unwrap());
+        if verdict != FAILED {
+            output.write_all(b"incomplete pack").unwrap();
+        }
+        let reply = fds.next().unwrap();
+        fdpass::send_byte(&reply, verdict).unwrap();
+        if verdict != NOT_STARTED {
+            let job = fdpass::recv(theirs.as_raw_fd()).unwrap().unwrap();
+            assert_eq!(job.payload[4], ImageFormat::Png.as_byte());
+            let mut fds = job.fds.into_iter().skip(1);
+            File::from(fds.next().unwrap()).write_all(&png).unwrap();
+            fdpass::send_byte(&fds.next().unwrap(), SUCCEEDED).unwrap();
+        }
+        png
+    });
+
+    let temp = runtime.join("stamped.tmp");
+    File::create(&temp).unwrap();
+    let final_path = runtime.join("00112233445566778899aabbccddeeff.png");
+    let request = Request {
+        abs: &source,
+        temp: &temp,
+        key_uri: "file:///source.png",
+        mtime: 42,
+        final_path: &final_path,
+    };
+    let dispatch = run_and_publish(&worker, &request, ImageFormat::Png);
+    if verdict == NO_SPACE {
+        assert!(matches!(dispatch, Dispatch::Unavailable));
+        assert_eq!(
+            usage(&dir),
+            (0, 0),
+            "output exhaustion must reclaim sidecars"
+        );
+    } else {
+        assert!(matches!(dispatch, Dispatch::WorkerReply(None)));
+        assert_eq!(
+            fs::read(&sidecar).ok(),
+            Some(seeded),
+            "pending sidecar must survive"
+        );
+    }
+    assert!(fs::read_dir(&dir).unwrap().all(|entry| {
+        !entry
+            .unwrap()
+            .file_name()
+            .to_string_lossy()
+            .starts_with(".pak-")
+    }));
+    if verdict == NOT_STARTED {
+        assert!(worker.is_gone());
+        responder.join().unwrap();
+    } else {
+        assert_eq!(worker.generation(), Some(1));
+        assert!(matches!(
+            request.generate(&worker, ImageFormat::Png),
+            Some(Ran::Succeeded)
+        ));
+        assert_eq!(worker.generation(), Some(1));
+        assert_eq!(fs::read(temp).unwrap(), responder.join().unwrap());
+    }
+}
+
+#[test]
+fn packed_refusal_preserves_sidecar_and_worker() {
+    check_worker_reply("packed_refusal_preserves_sidecar_and_worker", FAILED);
+}
+
+#[test]
+fn packed_no_space_reclaims_sidecars_and_retries_plain_png() {
+    check_worker_reply(
+        "packed_no_space_reclaims_sidecars_and_retries_plain_png",
+        NO_SPACE,
+    );
+}
+
+#[test]
+fn packed_machine_error_preserves_sidecar_and_retires_worker() {
+    check_worker_reply(
+        "packed_machine_error_preserves_sidecar_and_retires_worker",
+        NOT_STARTED,
+    );
 }

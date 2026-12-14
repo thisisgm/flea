@@ -8,10 +8,11 @@ use std::time::{Duration, Instant};
 // The worker's first byte: it can serve, or the kernel's Landlock cannot hold a job.
 pub const READY: u8 = b'R';
 pub const NO_LANDLOCK: u8 = b'K';
-// Each job's one verdict: the job wrote its answer, the file failed, or this machine failed the job.
+// Each job's one verdict: success, file refusal, machine failure, or output space exhaustion.
 pub const SUCCEEDED: u8 = b'S';
 pub const FAILED: u8 = b'F';
 pub const NOT_STARTED: u8 = b'N';
+pub const NO_SPACE: u8 = b'E';
 // A caller may end its own job: this one byte with no descriptor on its reply socket, answered by CANCELLED once the child is reaped.
 pub const CANCEL: u8 = b'C';
 pub const CANCELLED: u8 = b'X';
@@ -25,6 +26,7 @@ pub const PARK_FD: c_int = 100;
 pub const CHILD_OK: i32 = 0;
 pub const CHILD_REFUSED: i32 = 1;
 pub const CHILD_MACHINE: i32 = 2;
+pub const CHILD_NO_SPACE: i32 = 3;
 
 // prctl(2): not dumpable, so no process of this user can ptrace the worker or read its descriptors; no new privileges, which Landlock requires.
 const PR_SET_DUMPABLE: c_int = 4;
@@ -116,6 +118,7 @@ pub struct Plan<'a> {
 
 /// Makes the worker undumpable, so no process of this user can ptrace it or read its descriptors.
 pub fn forbid_dumping() {
+    // SAFETY: PR_SET_DUMPABLE takes an integer flag and no pointers.
     unsafe {
         prctl(
             PR_SET_DUMPABLE,
@@ -129,6 +132,7 @@ pub fn forbid_dumping() {
 
 /// The Landlock ABI version, or None on a kernel whose Landlock cannot deny a truncation, which gets no worker.
 pub fn landlock_abi() -> Option<i64> {
+    // SAFETY: The Landlock version query requires a null attribute pointer and size zero.
     let abi = unsafe {
         syscall(
             SYS_LANDLOCK_CREATE_RULESET,
@@ -153,6 +157,7 @@ fn lock_down(abi: i64) -> Option<()> {
         handled_access_net: 0,
         scoped,
     };
+    // SAFETY: attr matches the supplied size, and a successful syscall returns an owned ruleset fd.
     unsafe {
         if prctl(
             PR_SET_NO_NEW_PRIVS,
@@ -186,6 +191,7 @@ fn keep_only_the_job(input: RawFd, output: RawFd) -> Option<()> {
         .open("/dev/null")
         .ok()?
         .into_raw_fd();
+    // SAFETY: This runs in the job child and only rearranges its own descriptors.
     unsafe {
         let parked = [
             fcntl(null, F_DUPFD_CLOEXEC, PARK_FD),
@@ -216,6 +222,7 @@ fn set_limit(resource: c_int, value: u64) -> Option<()> {
         current: value,
         maximum: value,
     };
+    // SAFETY: limit is initialized and lives through the setrlimit call.
     (unsafe { setrlimit(resource, &limit) } == 0).then_some(())
 }
 
@@ -242,5 +249,6 @@ fn child(
             Some(()) => work(),
         }
     }));
+    // SAFETY: Only the forked job calls child, and _exit skips inherited cleanup.
     unsafe { _exit(verdict.unwrap_or(CHILD_MACHINE)) }
 }

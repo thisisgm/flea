@@ -22,9 +22,12 @@ const LIMITS: Limits = Limits {
 
 // The job tells the test its pid on OUTPUT_FD, then waits forever.
 fn report_pid_then_wait() -> i32 {
+    // SAFETY: getpid takes no arguments and returns this child's pid.
     let pid = unsafe { getpid() }.to_le_bytes();
+    // SAFETY: pid is a live buffer and OUTPUT_FD is the inherited pipe writer.
     unsafe { write(OUTPUT_FD, pid.as_ptr().cast(), pid.len()) };
     loop {
+        // SAFETY: pause takes no arguments and waits for a signal in the job child.
         unsafe { pause() };
     }
 }
@@ -47,11 +50,13 @@ fn a_caller_that_hangs_up_ends_its_child_before_the_deadline() {
     });
     let mut ends = [0; 2];
     assert_eq!(
+        // SAFETY: ends points to two writable descriptors.
         unsafe { pipe(&mut ends) },
         0,
         "the test could not make a pipe"
     );
     let (pid_reader, pid_writer) =
+        // SAFETY: The successful pipe call returned two owned descriptors.
         unsafe { (File::from_raw_fd(ends[0]), OwnedFd::from_raw_fd(ends[1])) };
     let input = File::open("/dev/null").unwrap();
     let (caller_reply, worker_reply) = fdpass::pair().unwrap();
@@ -66,8 +71,10 @@ fn a_caller_that_hangs_up_ends_its_child_before_the_deadline() {
     (&pid_reader)
         .read_exact(&mut pid)
         .expect("the job never reported its pid");
+    // SAFETY: pidfd_open takes the reported child pid and no pointers.
     let raw = unsafe { pidfd_open(i32::from_le_bytes(pid), 0) };
     assert!(raw >= 0, "the test could not open the job's pidfd");
+    // SAFETY: raw is the new descriptor returned by the successful pidfd_open call.
     let pidfd = unsafe { OwnedFd::from_raw_fd(raw) };
     let mut ended = PollFd {
         fd: pidfd.as_raw_fd(),
@@ -75,12 +82,14 @@ fn a_caller_that_hangs_up_ends_its_child_before_the_deadline() {
         revents: 0,
     };
     assert_eq!(
+        // SAFETY: ended is one writable PollFd entry.
         unsafe { poll(&mut ended, 1, 0) },
         0,
         "the job ended before its caller hung up"
     );
     drop(caller_reply);
     assert_eq!(
+        // SAFETY: ended is one writable PollFd entry.
         unsafe { poll(&mut ended, 1, CHILD_WAIT_MS) },
         1,
         "a hung-up caller's child ran on toward its deadline"
@@ -135,4 +144,32 @@ fn idle_steps_run_between_requests_and_stop_when_none_remain() {
     drop(requests);
     assert_eq!(serving.join().unwrap(), (0, 3));
     assert!(heard.try_recv().is_err(), "an idle step ran after the last");
+}
+
+#[test]
+fn finish_reports_no_space_for_a_child_that_exits_with_output_exhausted() {
+    let (reply, worker_reply) = fdpass::pair().unwrap();
+    // SAFETY: The child immediately calls _exit without touching inherited state.
+    let pid = unsafe { fork() };
+    assert!(pid >= 0);
+    if pid == 0 {
+        // SAFETY: This is the forked child, which exits without running inherited destructors.
+        unsafe { _exit(CHILD_NO_SPACE) }
+    }
+    // SAFETY: pid names the unreaped test child and pidfd_open takes no pointers.
+    let raw = unsafe { pidfd_open(pid, 0) };
+    assert!(raw >= 0);
+    // SAFETY: A successful pidfd_open returned a descriptor owned by the parent.
+    let pidfd = unsafe { OwnedFd::from_raw_fd(raw) };
+    jobs::finish(jobs::Running {
+        pid,
+        pidfd,
+        reply: worker_reply,
+        deadline: Instant::now(),
+        stop: None,
+    });
+    assert_eq!(
+        fdpass::recv(reply.as_raw_fd()).unwrap().unwrap().payload,
+        [NO_SPACE]
+    );
 }

@@ -3,7 +3,7 @@ use super::*;
 use crate::backend::child::Ran;
 use crate::backend::testdir::TestDir;
 use crate::backend::workerlink::{read_byte, Heard};
-use flea::forkjail::{confine, FAILED, SUCCEEDED};
+use flea::forkjail::{confine, FAILED, NO_SPACE, SUCCEEDED};
 use std::os::fd::AsRawFd;
 use std::os::unix::process::ExitStatusExt;
 use std::process::Command;
@@ -365,6 +365,12 @@ fn packed_handoff_worker_preserves_png_and_bgra() {
     let png = dir.file("plain.png", "");
     let (pid, sock) = spawn_test_worker(codecs, abi, Duration::from_secs(30));
     let format = ImageFormat::Png.as_byte();
+    let full = std::path::Path::new("/dev/full");
+    if full.exists() {
+        let reply = send_job(&sock, &source, full, 256, format | RAW_PACK_FLAG);
+        assert!(matches!(reply, Heard::Byte(NO_SPACE)));
+        eprintln!("/dev/full produced NO_SPACE through the forked worker");
+    }
     let packed_reply = send_job(&sock, &source, &packed, 256, format | RAW_PACK_FLAG);
     let png_reply = send_job(&sock, &source, &png, 256, format);
     finish_test_worker(sock, pid);
@@ -375,4 +381,11 @@ fn packed_handoff_worker_preserves_png_and_bgra() {
     assert_eq!((w, h), (2, 1));
     assert_eq!(bgra, [56, 34, 12, 78, 35, 25, 15, 255]);
     assert_eq!(png_bytes, std::fs::read(png).unwrap());
+}
+
+#[test]
+fn write_error_exit_distinguishes_output_exhaustion_from_machine_errors() {
+    let exit = |errno| write_error_exit(&std::io::Error::from_raw_os_error(errno));
+    assert_eq!(exit(libc::ENOSPC), CHILD_NO_SPACE);
+    assert_eq!(exit(libc::EIO), CHILD_MACHINE);
 }

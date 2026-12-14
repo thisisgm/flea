@@ -12,8 +12,8 @@ use crate::backend::sandbox;
 use crate::backend::thumbs::JOB_TIMEOUT;
 use crate::fdpass;
 use flea::forkjail::{
-    forbid_dumping, landlock_abi, serve_until_idle, Limits, Plan, RLimit, CHILD_MACHINE, CHILD_OK,
-    CHILD_REFUSED, INPUT_FD, NO_LANDLOCK, OUTPUT_FD, READY,
+    forbid_dumping, landlock_abi, serve_until_idle, Limits, Plan, RLimit, CHILD_MACHINE,
+    CHILD_NO_SPACE, CHILD_OK, CHILD_REFUSED, INPUT_FD, NO_LANDLOCK, OUTPUT_FD, READY,
 };
 use std::ffi::{c_void, CStr};
 use std::io::{Read, Write};
@@ -251,6 +251,21 @@ fn tighten_nofile() -> bool {
     unsafe { setrlimit(RLIMIT_NOFILE, &limit) == 0 }
 }
 
+pub(crate) enum PackReply {
+    Succeeded,
+    Refused,
+    NoSpace,
+    Gone,
+}
+
+fn write_error_exit(err: &std::io::Error) -> i32 {
+    if err.kind() == std::io::ErrorKind::StorageFull {
+        CHILD_NO_SPACE
+    } else {
+        CHILD_MACHINE
+    }
+}
+
 fn handle_job(codecs: Codecs, size: u32, format: ImageFormat, pack_raw: bool) -> i32 {
     if !tighten_nofile() {
         return CHILD_MACHINE;
@@ -278,10 +293,8 @@ fn handle_job(codecs: Codecs, size: u32, format: ImageFormat, pack_raw: bool) ->
     // SAFETY: forkjail placed the job's write-only output file descriptor on OUTPUT_FD before calling work.
     let out_file = unsafe { std::fs::File::from_raw_fd(OUTPUT_FD) };
     let mut out = std::mem::ManuallyDrop::new(out_file);
-    if out.write_all(&out_bytes).is_err() {
-        return CHILD_MACHINE;
-    }
-    CHILD_OK
+    out.write_all(&out_bytes)
+        .map_or_else(|err| write_error_exit(&err), |()| CHILD_OK)
 }
 
 fn plan<'a>(payload: &[u8], codecs: Codecs) -> Option<Plan<'a>> {
