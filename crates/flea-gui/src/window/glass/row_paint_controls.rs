@@ -71,7 +71,7 @@ impl Rows {
     fn new(view: View) -> Self {
         let face = bench_typeface();
         let mut grid = GridState::new(face.font.clone());
-        grid.set_catalog(&crate::test_catalogs::english());
+        grid.set_catalog(&std::sync::Arc::new(crate::test_catalogs::english()));
         let held = held(
             [
                 ("cursor", "folder", true),
@@ -164,7 +164,7 @@ impl Render for Rows {
                 Rc::new(FocusSnapshot {
                     cursor: self.cursor,
                     grey: self.grey,
-                    selected: vec![MARKED],
+                    selected: Rc::from([MARKED]),
                     ..Default::default()
                 }),
                 self.clipboard

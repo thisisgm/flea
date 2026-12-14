@@ -18,6 +18,7 @@ impl GridElement {
         window: &mut Window,
         cx: &App,
     ) {
+        drawn.painted_mark.set(None);
         let (ink, marks, icons) = inks;
         let selected = drawn.selected && self.focus.selection_fill().is_none();
         let frame_ink = if selected {
@@ -42,13 +43,7 @@ impl GridElement {
                 pictures.record_paint(drawn.listing, at, window, painted);
             }
         } else {
-            let (key, data) = drawn.language.clone().unwrap_or_else(|| {
-                drawn
-                    .tile
-                    .as_ref()
-                    .map_or(crate::row::marks::Mark::File, |tile| tile.mark)
-                    .svg()
-            });
+            let (key, data) = drawn.mark_svg();
             let slot = bounds_of(origin, layout.mark(drawn.slot));
             let mark_ink = if selected {
                 ink.selection.file_icon(cut)
@@ -66,7 +61,7 @@ impl GridElement {
             if window
                 .paint_svg(
                     slot,
-                    key.clone(),
+                    key,
                     Some(data),
                     TransformationMatrix::unit(),
                     mark_ink,
@@ -75,21 +70,13 @@ impl GridElement {
                 .is_ok()
                 && self.held.row(drawn.listing).is_some()
             {
-                state
-                    .language_paint
-                    .borrow_mut()
-                    .push(crate::row::language_capture::Painted {
-                        index: drawn.listing,
-                        key,
-                        data,
+                drawn
+                    .painted_mark
+                    .set(Some(crate::row::language_capture::Placement {
                         ink: mark_ink,
                         slot,
                         label_x: f32::from(origin.x) + drawn.caption.x,
-                        cursor: drawn.cursor,
-                        hovered: drawn.hovered,
-                        cut,
-                        opacity: mark_ink.a,
-                    });
+                    }));
             }
         }
         let Some(tile) = drawn.tile.as_ref().filter(|_| !drawn.editing) else {
@@ -140,6 +127,42 @@ impl GridElement {
             #[cfg(test)]
             crate::window::glass::record_drop_caption(accent);
             let _ = window.paint_glyph_run(point(x, baseline(run, top, line, window)), run, accent);
+        }
+    }
+}
+
+impl Drawn {
+    fn mark_svg(&self) -> (gpui::SharedString, &'static [u8]) {
+        self.language.clone().unwrap_or_else(|| {
+            self.tile
+                .as_ref()
+                .map_or(crate::row::marks::Mark::File, |tile| tile.mark)
+                .svg()
+        })
+    }
+}
+
+impl GridState {
+    pub(crate) fn language_marks(
+        &self,
+    ) -> impl Iterator<Item = crate::row::language_capture::Painted> + '_ {
+        self.drawn.iter().filter_map(|tile| {
+            let placed = tile.painted_mark.get()?;
+            let cut = tile.clip.as_ref().is_some_and(|clip| clip.cut);
+            Some(placed.receipt(
+                tile.listing,
+                tile.mark_svg(),
+                tile.cursor,
+                tile.hovered,
+                cut,
+            ))
+        })
+    }
+
+    #[cfg(test)]
+    pub(crate) fn clear_language_marks(&self) {
+        for tile in &self.drawn {
+            tile.painted_mark.set(None);
         }
     }
 }

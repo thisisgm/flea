@@ -149,7 +149,7 @@ fn selection_owner_follows_the_physical_pane_in_both_directions() {
 pub(super) fn elided(
     text: &gpui::SharedString,
     room: f32,
-    measure: impl Fn(&str) -> f32,
+    mut measure: impl FnMut(&str) -> f32,
 ) -> gpui::StyledText {
     if measure(text) <= room {
         return gpui::StyledText::new(text.clone());

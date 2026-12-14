@@ -3,15 +3,16 @@ use gpui::{
     accesskit::{Node, Toggled},
     prelude::*,
     relative, size, App, Bounds, Div, Element, ElementId, GlobalElementId, InspectorElementId,
-    LayoutId, Pixels, Position, Role, Stateful, Style, Window,
+    LayoutId, Pixels, Position, Role, SharedString, Stateful, Style, Window,
 };
 
 pub(crate) fn button(
     control: Stateful<Div>,
-    label: String,
+    label: impl Into<SharedString>,
     selected: Option<bool>,
     enabled: bool,
 ) -> Stateful<Div> {
+    let label = label.into();
     if !enabled {
         return control.child(Disabled {
             label,
@@ -37,7 +38,7 @@ pub(crate) fn checkbox(
             .aria_toggled(value)
     } else {
         control.child(Disabled {
-            label,
+            label: label.into(),
             state: State::Check(value),
         })
     }
@@ -49,7 +50,7 @@ enum State {
 }
 
 struct Disabled {
-    label: String,
+    label: SharedString,
     state: State,
 }
 
@@ -169,8 +170,7 @@ mod tests {
     #[test]
     fn enabled_button_preserves_click_and_only_choices_report_selection() {
         for selected in [None, Some(false), Some(true)] {
-            let control =
-                button(div().id("test"), "Grid".into(), selected, true).on_click(|_, _, _| {});
+            let control = button(div().id("test"), "Grid", selected, true).on_click(|_, _, _| {});
             let mut node = Node::new(control.a11y_role().unwrap());
             control.write_a11y_info(&mut node);
             assert_eq!(node.role(), Role::Button);

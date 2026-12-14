@@ -118,6 +118,7 @@ impl ListElement {
                     state: marks,
                     bold_match: false,
                     picture: None,
+                    painted_mark: Default::default(),
                 });
                 continue;
             };
@@ -173,6 +174,7 @@ impl ListElement {
                 clip,
                 state: marks,
                 bold_match,
+                painted_mark: Default::default(),
                 // Row.qml dims a cut row's thumbnail with the rest of its mark.
                 picture: pictures.lend(index, facts).map(|picture| {
                     let dim = if clip == Some(ClipMark::Cut) {

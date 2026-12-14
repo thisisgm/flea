@@ -187,7 +187,7 @@ fn columns_scroll_shapes_paragraph_tail_before_the_next_line() {
         open_paragraph(code, text, cx);
         let first = code.layout(bounds, window, cx);
         assert_eq!(first.rows.len(), 4);
-        assert!(first.rows.iter().all(|(_, shaped)| shaped.line == 0));
+        assert!(first.rows.iter().all(|(_, shaped, _)| shaped.line == 0));
 
         code.scroll_by(row / 2., cx);
         let partial = code.layout(bounds, window, cx);
@@ -202,7 +202,7 @@ fn columns_scroll_shapes_paragraph_tail_before_the_next_line() {
         let tail = code.layout(bounds, window, cx);
         assert_eq!(code.top, 0);
         assert_eq!(code.offset, row * 16.);
-        let (_, shaped) = &tail.rows[0];
+        let (_, shaped, _) = &tail.rows[0];
         assert_eq!((shaped.line, shaped.row), (0, 16));
         let piece = &shaped.pieces[0];
         let prepared = code.prepared(0).expect("paragraph window");
@@ -253,7 +253,7 @@ fn widening_columns_reflows_and_paints_a_deeply_scrolled_paragraph() {
         let wider = gpui::Bounds::new(bounds.origin, gpui::size(px(480.), bounds.size.height));
         let wide = code.layout(wider, window, cx);
         assert_eq!(wide.rows.len(), 2);
-        assert!(wide.rows.iter().all(|(_, row)| row.pieces[0].len > 0));
+        assert!(wide.rows.iter().all(|(_, row, _)| row.pieces[0].len > 0));
         assert!(code.offset < before);
         assert_eq!(
             code.offset,

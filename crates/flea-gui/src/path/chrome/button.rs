@@ -3,8 +3,25 @@ use super::{action_label, ChromeView, Sizes, ACTIONS, GLYPHS, MODES, PREVIEW};
 use crate::path::mark::{mark_ink, mark_sized};
 use gpui::{
     accesskit::Action, canvas, div, prelude::*, px, AppContext, Context, Hsla, MouseButton, Render,
-    Window,
+    SharedString, Window,
 };
+use std::sync::{Arc, Weak};
+
+#[derive(Default)]
+pub(super) struct Labels {
+    catalog: Weak<flea::i18n::I18n>,
+    words: [SharedString; ACTIONS.len()],
+}
+
+impl Labels {
+    pub(super) fn update(&mut self, catalog: &Arc<flea::i18n::I18n>) {
+        let identity = Arc::downgrade(catalog);
+        if !self.catalog.ptr_eq(&identity) {
+            self.catalog = identity;
+            self.words = ACTIONS.map(|action| action_label(catalog, action).into());
+        }
+    }
+}
 
 fn surface(live: bool, over: bool, pressed: bool, ink: Hsla) -> Option<Hsla> {
     if !live {
@@ -54,7 +71,7 @@ impl ChromeView {
             .find(|(slot, _)| *slot == index)
             .map(|(_, mode)| self.inputs.view == *mode)
             .or_else(|| (index == PREVIEW).then_some(self.inputs.preview).flatten());
-        let label = action_label(&self.path.read(cx).catalog, ACTIONS[index]);
+        let label = self.labels.words[index].clone();
         let tip = (index == PREVIEW && live).then(|| label.clone());
         crate::accessibility::button(
             div()
@@ -199,7 +216,7 @@ impl ChromeView {
     }
 }
 
-struct PreviewTip(String);
+struct PreviewTip(SharedString);
 
 impl Render for PreviewTip {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {

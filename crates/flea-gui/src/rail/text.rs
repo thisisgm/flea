@@ -1,7 +1,8 @@
 //! Bounded rail text preparation; paint only consumes retained glyph runs.
 use crate::list::Typeface;
+use foldhash::HashMap;
 use gpui::{point, px, size, Bounds, Font, GlyphRun, Hsla, Pixels, TextRun, Window};
-use std::{collections::VecDeque, rc::Rc};
+use std::rc::Rc;
 
 pub struct Prepared {
     pub runs: Vec<(f32, GlyphRun)>,
@@ -38,19 +39,66 @@ impl Prepared {
     }
 }
 
-struct Entry {
-    text: String,
+#[derive(Clone, Eq, Hash, PartialEq)]
+struct Face {
     font: Font,
-    size: Pixels,
-    width: f32,
-    tracking: f32,
-    scale: f32,
+    size: u32,
+    scale: u32,
+}
+
+#[derive(Eq, Hash, PartialEq)]
+struct Style {
+    face: Face,
+    width: u32,
+    tracking: u32,
+}
+
+#[derive(Default)]
+struct Prefixes(Vec<(usize, Option<f32>)>);
+
+impl Prefixes {
+    fn fitting(&mut self, text: &str, room: f32, full: f32, width: impl Fn(&str) -> f32) -> usize {
+        if room <= 0. {
+            return 0;
+        }
+        if full <= room {
+            return text.len();
+        }
+        if self.0.is_empty() {
+            self.0 = text
+                .char_indices()
+                .skip(1)
+                .map(|(byte, _)| (byte, None))
+                .collect();
+        }
+        let mut lo = 0;
+        let mut hi = self.0.len();
+        // The search measures both sides of the final cut, including when shaping contracts a prefix.
+        while lo < hi {
+            let mid = lo + (hi - lo - 1) / 2;
+            let (end, measured) = &mut self.0[mid];
+            if *measured.get_or_insert_with(|| width(&text[..*end])) <= room {
+                lo = mid + 1;
+            } else {
+                hi = mid;
+            }
+        }
+        lo.checked_sub(1).map_or(0, |index| self.0[index].0)
+    }
+}
+
+struct Entry {
     prepared: Rc<Prepared>,
+    used: u64,
 }
 
 #[derive(Default)]
 pub struct Cache {
-    entries: VecDeque<Entry>,
+    entries: HashMap<Style, HashMap<String, Entry>>,
+    prefixes: HashMap<Face, HashMap<String, Prefixes>>,
+    prefix_count: usize,
+    clock: u64,
+    len: usize,
     pub misses: u64,
 }
 
@@ -76,19 +124,21 @@ impl Cache {
         face: &Typeface,
         window: &Window,
     ) -> Rc<Prepared> {
-        let scale = window.scale_factor();
-        if let Some(at) = self.entries.iter().position(|entry| {
-            entry.text == text
-                && entry.font == face.font
-                && entry.size == size
-                && entry.width == width
-                && entry.tracking == tracking
-                && entry.scale == scale
-        }) {
-            let entry = self.entries.remove(at).expect("the located cache entry");
-            let prepared = Rc::clone(&entry.prepared);
-            self.entries.push_back(entry);
-            return prepared;
+        self.clock += 1;
+        let font = Face {
+            font: face.font.clone(),
+            size: f32::from(size).to_bits(),
+            scale: window.scale_factor().to_bits(),
+        };
+        let style = Style {
+            face: font.clone(),
+            width: width.to_bits(),
+            tracking: tracking.to_bits(),
+        };
+        let entries = self.entries.entry(style).or_default();
+        if let Some(entry) = entries.get_mut(text) {
+            entry.used = self.clock;
+            return Rc::clone(&entry.prepared);
         }
         self.misses += 1;
         let full = shape(text, size, &face.font, window);
@@ -96,14 +146,16 @@ impl Cache {
         if f32::from(full.line().width) > width {
             let ellipsis = shape("…", size, &face.font, window);
             let room = (width - f32::from(ellipsis.line().width)).max(0.);
-            let mut cut = 0;
-            for (byte, ch) in text.char_indices() {
-                let next = byte + ch.len_utf8();
-                if f32::from(shape(&text[..next], size, &face.font, window).line().width) > room {
-                    break;
-                }
-                cut = next;
+            let widths = self.prefixes.entry(font).or_default();
+            if !widths.contains_key(text) {
+                widths.insert(text.to_owned(), Prefixes::default());
+                self.prefix_count += 1;
             }
+            let cut = widths.get_mut(text).map_or(0, |prefixes| {
+                prefixes.fitting(text, room, f32::from(full.line().width), |prefix| {
+                    f32::from(shape(prefix, size, &face.font, window).line().width)
+                })
+            });
             visible = format!("{}…", &text[..cut]);
         }
         let line = full.line();
@@ -132,21 +184,98 @@ impl Cache {
                 .push((0., shape(&visible, size, &face.font, window)));
         }
         let prepared = Rc::new(prepared);
-        self.entries.push_back(Entry {
-            text: text.to_owned(),
-            font: face.font.clone(),
-            size,
-            width,
-            tracking,
-            scale,
-            prepared: Rc::clone(&prepared),
-        });
+        entries.insert(
+            text.into(),
+            Entry {
+                prepared: Rc::clone(&prepared),
+                used: self.clock,
+            },
+        );
+        self.len += 1;
         prepared
     }
 
     pub fn bound(&mut self, capacity: usize) {
-        while self.entries.len() > capacity {
-            self.entries.pop_front();
+        if self.prefix_count > capacity {
+            self.prefixes.clear();
+            self.prefix_count = 0;
+        }
+        if self.len > capacity {
+            let mut ages: Vec<_> = self
+                .entries
+                .values()
+                .flat_map(|group| group.values())
+                .map(|entry| entry.used)
+                .collect();
+            let (_, oldest, _) = ages.select_nth_unstable(self.len - capacity - 1);
+            let oldest = *oldest;
+            self.entries.retain(|_, group| {
+                let before = group.len();
+                group.retain(|_, entry| entry.used > oldest);
+                self.len -= before - group.len();
+                !group.is_empty()
+            });
         }
     }
+}
+
+#[test]
+fn smooth_rail_elision_reuses_widths_and_preserves_the_first_overflow() {
+    let mut prefixes = Prefixes::default();
+    let samples = std::cell::Cell::new(0);
+    let width = |text: &str| {
+        samples.set(samples.get() + 1);
+        match text {
+            "a" => 5.,
+            "ab" => 11.,
+            "abc" => 9.,
+            _ => 16.,
+        }
+    };
+    assert_eq!(prefixes.fitting("abcd", 10., 16., width), 1);
+    assert_eq!(samples.get(), 2);
+    assert_eq!(prefixes.fitting("abcd", 6., 16., width), 1);
+    assert_eq!(samples.get(), 2);
+    assert_eq!(prefixes.fitting("abcd", 12., 16., width), 3);
+    assert_eq!(samples.get(), 3);
+}
+
+#[test]
+fn smooth_rail_elision_searches_cold_long_labels() {
+    let mut prefixes = Prefixes::default();
+    let text = "a".repeat(256);
+    let samples = std::cell::Cell::new(0);
+    let width = |prefix: &str| {
+        samples.set(samples.get() + 1);
+        prefix.len() as f32
+    };
+    assert_eq!(prefixes.fitting(&text, 0., 256., width), 0);
+    assert_eq!(prefixes.fitting(&text, 256., 256., width), 256);
+    assert_eq!(samples.get(), 0);
+    assert_eq!(prefixes.fitting(&text, 127., 256., width), 127);
+    assert!(samples.get() <= 12, "measured {} prefixes", samples.get());
+}
+
+#[gpui::test]
+fn smooth_rail_bound_keeps_the_most_recent_distinct_entries(cx: &mut gpui::TestAppContext) {
+    let (_, cx) = crate::window::dispatch::test_shell::open_root_with(cx, r#""view":"list""#, None);
+    cx.update(|window, cx| {
+        let face = Typeface::for_window(window, cx);
+        let mut cache = Cache::default();
+        let get = |cache: &mut Cache, text| cache.get(text, px(12.), 200., 0., &face, window);
+        let old = get(&mut cache, "old");
+        let middle = get(&mut cache, "middle");
+        let hot = get(&mut cache, "hot");
+        for _ in 0..10 {
+            assert!(Rc::ptr_eq(&get(&mut cache, "hot"), &hot));
+        }
+        cache.bound(2);
+        assert_eq!(cache.len, 2);
+        assert!(Rc::ptr_eq(&get(&mut cache, "middle"), &middle));
+        assert!(Rc::ptr_eq(&get(&mut cache, "hot"), &hot));
+        assert!(!Rc::ptr_eq(&get(&mut cache, "old"), &old));
+        cache.bound(0);
+        assert!(cache.entries.is_empty());
+        assert_eq!(cache.len, 0);
+    });
 }

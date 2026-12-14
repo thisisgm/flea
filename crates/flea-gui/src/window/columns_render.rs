@@ -41,6 +41,8 @@ impl Shell {
             .area
             .layout
             .track(Slot::Active)?;
+        #[cfg(test)]
+        super::super::motion_frame::built(super::super::motion_frame::Slot::Pane, cx);
         let room = (active_track.width - DIVIDER).max(0.);
         let no_match = self.search_empty(side, room, window, cx);
         let blocked =
@@ -57,7 +59,9 @@ impl Shell {
         let caption = mark_drawn.then(|| host.loading_caption(&self.chrome.aliases));
         let active = host.columns.as_mut()?;
         active.settle_hover(host.pane.held.listing, blocked || host.pane.busy());
-        rest::rehover(host, blocked, window);
+        if rest::rehover(host, blocked) {
+            Self::next_pane_frame(side, window, cx);
+        }
         let active = host.columns.as_mut()?;
         rows.hovered = active
             .hover
@@ -79,6 +83,7 @@ impl Shell {
             window,
             cx,
         );
+        let selected = host.shared_selection();
         let columns = host.columns.as_mut()?;
         columns.area.set_row(peek_row);
         let tracks = Rc::clone(columns.area.tracks());
@@ -111,7 +116,7 @@ impl Shell {
         let focus = Rc::new(Focus {
             drop: dropping,
             cursor: (!host.pane.busy()).then_some(host.pane.cursor),
-            selected: host.selected.clone().into(),
+            selected,
             renaming,
             rename_slot,
             menu_target,

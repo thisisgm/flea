@@ -98,7 +98,7 @@ pub struct CodeView {
     pub painted: Cell<usize>,
     /// Rows painted and line wraps computed, for the count tests.
     pub painted_rows: Cell<usize>,
-    painted_syntax: RefCell<Vec<capture::Syntax>>,
+    painted_syntax: RefCell<capture::SyntaxFrame>,
     pub wraps: Cell<usize>,
     /// Frames built by layout, for the count tests: an unchanged frame builds none.
     pub built: Cell<usize>,

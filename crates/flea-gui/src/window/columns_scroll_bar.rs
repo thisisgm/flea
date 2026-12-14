@@ -134,6 +134,7 @@ pub(super) fn surface(
                     size(px(width), px(bar.handle)),
                 );
                 let now = cx.background_executor().now();
+                let shown = state.input.shown(now);
                 let opacity = state.input.opacity(now, cx.reduce_motion());
                 if opacity > 0. && frame.max_scroll() > 0.5 {
                     if wide {
@@ -156,12 +157,13 @@ pub(super) fn surface(
                     lane,
                     knob,
                     visible: frame.max_scroll() > 0.5,
-                    shown: state.input.shown(now),
+                    shown,
                     fill: foreground.opacity(crate::list::TRACK),
                     selected_fill: foreground.opacity(crate::list::GREY_CURSOR),
                 });
-                if state.input.moving() || (opacity > 0. && opacity < 1.) {
-                    window.request_animation_frame()
+                // The reveal timer can fire at the fade's first, still opaque sample.
+                if state.input.moving() || (!shown && opacity > 0.) {
+                    Shell::next_pane_frame(side, window, cx);
                 }
                 Some(())
             });
@@ -229,11 +231,11 @@ impl Shell {
         let delay = Duration::from_millis(1000) - elapsed;
         state.input.timer = Some(cx.spawn_in(window, async move |this, cx| {
             cx.background_executor().timer(delay).await;
-            let _ = this.update_in(cx, |shell, _, cx| {
+            let _ = this.update(cx, |shell, cx| {
                 if let Some(columns) = shell.panes[side].as_mut().and_then(|h| h.columns.as_mut()) {
                     columns.scroll[slot.index()].input.timer = None;
                 }
-                cx.notify();
+                shell.notify_pane_motion(side, cx);
             });
         }));
     }

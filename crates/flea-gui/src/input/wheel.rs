@@ -141,7 +141,7 @@ impl Shell {
         let (now, reduced) = (cx.background_executor().now(), cx.reduce_motion());
         if let Some(host) = &mut self.panes[side] {
             if host.input.release(&mut host.pane, now, reduced) {
-                cx.notify();
+                self.notify_pane_motion(side, cx);
             }
         }
     }
@@ -181,7 +181,7 @@ impl Shell {
             input.kinetic.start_return(&mut axis, true);
             input.apply_axis(&mut host.pane, axis);
             if before != host.pane.scroll_y || motion != input.motion_state() {
-                cx.notify();
+                self.notify_pane_motion(side, cx);
             }
             return;
         };
@@ -220,7 +220,7 @@ impl Shell {
             if moved {
                 self.arm_input_tick(side, window, cx);
             }
-            cx.notify();
+            self.notify_pane_motion(side, cx);
         }
     }
 }

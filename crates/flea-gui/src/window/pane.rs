@@ -35,6 +35,7 @@ pub(crate) struct PaneHost {
     pub transition_at: Option<std::time::Instant>,
     /// Ascending, unique row indices; producers normalize once when the selection changes.
     pub selected: Vec<usize>,
+    shown_selection: RefCell<Rc<[usize]>>,
     pub sizes: crate::list::sizes::State,
     pub input: crate::input::PaneInput,
     pub select: Option<String>,
@@ -56,6 +57,21 @@ pub(crate) struct PaneHost {
 }
 
 impl PaneHost {
+    pub(crate) fn shared_selection(&self) -> Rc<[usize]> {
+        let mut shown = self.shown_selection.borrow_mut();
+        if shown.as_ref() != self.selected.as_slice() {
+            *shown = self
+                .input
+                .selection
+                .snapshot
+                .as_ref()
+                .filter(|rows| rows.as_ref() == self.selected.as_slice())
+                .cloned()
+                .unwrap_or_else(|| Rc::from(self.selected.as_slice()));
+        }
+        Rc::clone(&shown)
+    }
+
     pub(crate) fn row_targets_pending(&self) -> bool {
         self.nav.has_pending_locate() || self.input.has_queued()
     }
@@ -139,6 +155,7 @@ impl PaneHost {
             transition: None,
             transition_at: None,
             selected: Vec::new(),
+            shown_selection: Default::default(),
             sizes: Default::default(),
             input: Default::default(),
             error: None,
@@ -297,3 +314,34 @@ impl PaneHost {
 #[cfg(test)]
 #[path = "pane_generation_cursor_tests.rs"]
 mod generation_cursor_tests;
+
+#[cfg(test)]
+mod shared_selection_tests {
+    use super::*;
+    use crate::state::tests::shell_with;
+    use gpui::AppContext;
+
+    #[gpui::test]
+    fn smooth_frames_share_a_selection_until_it_changes(cx: &mut gpui::TestAppContext) {
+        let (backend, _requests) = Backend::test_channel();
+        let cx = cx.add_empty_window();
+        cx.update(|_, cx| {
+            let shell = cx.new(|cx| shell_with(backend, cx));
+            shell.update(cx, |shell, _| {
+                let host = shell.panes[0].as_mut().unwrap();
+                host.selected = (0..100_000).collect();
+                let first = host.shared_selection();
+                for frame in 1..=16 {
+                    host.pane.scroll_y = frame as f32 * 28.;
+                    assert!(Rc::ptr_eq(&first, &host.shared_selection()));
+                }
+                host.selected.remove(10);
+                let updated = host.shared_selection();
+                assert_eq!(first.len(), 100_000);
+                assert_eq!(updated.len(), 99_999);
+                assert!(!updated.contains(&10));
+                assert!(!Rc::ptr_eq(&first, &updated));
+            });
+        });
+    }
+}

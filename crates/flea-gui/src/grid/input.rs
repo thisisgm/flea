@@ -181,7 +181,7 @@ impl Shell {
         }
         if grid.view.hovered != hit || painted != hit {
             grid.view.hovered = hit;
-            cx.notify();
+            self.notify_pane_motion(side, cx);
         }
     }
 
@@ -193,7 +193,7 @@ impl Shell {
             let pointer = grid.view.pointer.take().is_some();
             let hovered = grid.view.hovered.take().is_some();
             if pointer || hovered {
-                cx.notify();
+                self.notify_pane_motion(side, cx);
             }
         }
     }
@@ -321,7 +321,7 @@ impl Shell {
                     .view
                     .wheel_by(shown, &GridHost::focus(&host.pane), delta, glide_at)
                 {
-                    cx.notify();
+                    self.notify_pane_motion(self.focus_side, cx);
                 }
             }
         }

@@ -95,42 +95,65 @@ impl Shell {
         self.sync_chrome_stops(window, cx);
         let path = chrome.read_with(cx, |view, _| view.path.clone());
         let host = self.panes[side].as_ref().expect("focused pane");
-        let path_inputs = super::view::Inputs {
-            git_label: host.git.paint.label.clone(),
-            paths: self.path_labels.clone(),
-            home: self.chrome.home.clone(),
-            aliases: self.chrome.aliases.clone(),
-            side,
-            dual: self.view == View::Dual,
-            failed: host.nav.path_failed(&host.pane),
-            show_hidden: host.nav.folders.borrow().hidden,
-            blocked: !inputs.live,
-            address_path: self
-                .launch
-                .settings
-                .data
-                .get("addressBar")
-                .and_then(flea::jsondoc::Json::as_str)
-                == Some("path"),
-            elide_start: false,
-            copy_mark: self.view != View::Dual,
-            first: host.pane.first_count(),
-        };
         let face = self.active_typeface();
-        path.update(cx, |view, cx| {
-            // A font-set reaches the cached path view here, so the strip repaints in the new face.
-            if view.paint.borrow_mut().set_typeface(face) {
-                cx.notify();
-            }
-            if view.inputs.side != path_inputs.side || view.inputs.dual != path_inputs.dual {
-                view.close(cx);
-            }
-            if view.corner != self.corner {
+        let shown = path.read(cx);
+        let address_path = self
+            .launch
+            .settings
+            .data
+            .get("addressBar")
+            .and_then(flea::jsondoc::Json::as_str)
+            == Some("path");
+        let dual = self.view == View::Dual;
+        let failed = host.nav.path_failed(&host.pane);
+        let show_hidden = host.nav.folders.borrow().hidden;
+        let first = host.pane.first_count();
+        let before = &shown.inputs;
+        let changed = before.git_label != host.git.paint.label
+            || before.paths != self.path_labels
+            || before.home != self.chrome.home
+            || before.aliases != self.chrome.aliases
+            || before.side != side
+            || before.dual != dual
+            || before.failed != failed
+            || before.show_hidden != show_hidden
+            || before.blocked == inputs.live
+            || before.address_path != address_path
+            || before.elide_start
+            || before.copy_mark == dual
+            || before.first != first;
+        if changed || shown.corner != self.corner || shown.paint.borrow().typeface != face {
+            let path_inputs = super::view::Inputs {
+                git_label: host.git.paint.label.clone(),
+                paths: self.path_labels.clone(),
+                home: self.chrome.home.clone(),
+                aliases: self.chrome.aliases.clone(),
+                side,
+                dual,
+                failed,
+                show_hidden,
+                blocked: !inputs.live,
+                address_path,
+                elide_start: false,
+                copy_mark: !dual,
+                first,
+            };
+            path.update(cx, |view, cx| {
+                if view.paint.borrow_mut().set_typeface(face) {
+                    cx.notify();
+                }
+                if view.inputs.side != side || view.inputs.dual != dual {
+                    view.close(cx);
+                }
                 view.corner = self.corner;
-            }
-            view.sync_frame(path_inputs);
-        });
-        chrome.update(cx, |view, _| view.inputs = inputs);
+                view.sync_frame(path_inputs);
+            });
+            self.refresh_shared_slots();
+        }
+        if changed || chrome.read(cx).inputs != inputs {
+            chrome.update(cx, |view, _| view.inputs = inputs);
+            self.refresh_shared_slots();
+        }
         for side in 0..2 {
             if self.view == View::Dual && self.chrome.panes[side].is_none() {
                 let strip = cx.new(|_| PanePath {
@@ -153,7 +176,9 @@ impl Shell {
             .pending
             .as_ref()
             .map(|_| self.visual.probe.clone());
-        path.update(cx, |view, _| view.probe = probe);
+        if path.read(cx).probe != probe {
+            path.update(cx, |view, _| view.probe = probe);
+        }
     }
 
     pub(crate) fn chrome_action(

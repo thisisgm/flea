@@ -7,11 +7,14 @@ use crate::{
     window::startup::View,
 };
 use flea::jsondoc::Json;
-use gpui::{Context, Task, Window};
-use std::{rc::Rc, time::Duration};
+use gpui::{Context, Window};
+use std::rc::Rc;
 
 #[path = "sizes_demand.rs"]
 mod demand;
+
+#[path = "sizes_settle.rs"]
+mod settle;
 
 #[path = "sizes_paint.rs"]
 mod paint;
@@ -137,7 +140,7 @@ pub(crate) struct State {
     waiting: Vec<usize>,
     size_order: order::Guard,
     key: Option<Key>,
-    task: Option<Task<()>>,
+    task: Option<settle::Pending>,
     /// Backend.qml dirSizeRequests: every non-empty dirsize line this pane's backend was sent.
     pub requests: usize,
     /// Every dirsizecancel line the backend took, so a scroll that drops waiting walks can be counted (GPUI-only dirSizeCancels).
@@ -279,32 +282,26 @@ impl Shell {
         if state.key.as_ref() == Some(&key) {
             return;
         }
-        let visible = demand::visible(host, self.view == View::Columns);
-        host.sizes.task = None;
-        match host
-            .sizes
-            .retain_visible(backend, &visible, host.nav.order.key == "size")
-        {
-            Ok(true) => Self::defer_size_order(side, window, cx),
-            Ok(false) => {}
-            Err(error) => host.record_error(error, &self.locale),
+        if !host.sizes.waiting.is_empty() {
+            let visible = demand::visible(host, self.view == View::Columns);
+            match host
+                .sizes
+                .retain_visible(backend, &visible, host.nav.order.key == "size")
+            {
+                Ok(true) => Self::defer_size_order(side, window, cx),
+                Ok(false) => {}
+                Err(error) => host.record_error(error, &self.locale),
+            }
         }
         host.sizes.discard_cancelled(&mut host.list.borrow_mut());
         let state = &mut host.sizes;
-        state.key = Some(key.clone());
+        state.key = Some(key);
         let delay = if state.asked_sizes {
             SETTLE_MS
         } else {
             FIRST_MS
         };
-        state.task = Some(cx.spawn_in(window, async move |this, cx| {
-            cx.background_executor()
-                .timer(Duration::from_millis(delay))
-                .await;
-            let _ = cx.update(|window, cx| {
-                this.update(cx, |shell, cx| shell.ask_list_sizes(side, key, window, cx))
-            });
-        }));
+        settle::arm(&mut state.task, delay, side, window, cx);
     }
 
     fn defer_size_order(side: usize, window: &Window, cx: &mut Context<Self>) {
@@ -331,17 +328,16 @@ impl Shell {
             self.slots.strip_height,
             &self.launch.settings.data,
         );
-        if host.sizes.key.as_ref() != Some(&key)
-            || host.pane.busy()
+        if host.pane.busy()
             || host.stopped
             || host.pane.state.search
+            || host.sizes.key.as_ref() != Some(&key)
             || key != current
         {
             return;
         }
         host.sizes.task = None;
         let visible = demand::visible(host, self.view == View::Columns);
-        host.sizes.key = Some(key);
         match host
             .sizes
             .retain_visible(backend, &visible, host.nav.order.key == "size")

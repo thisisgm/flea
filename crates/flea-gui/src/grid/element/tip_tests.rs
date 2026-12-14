@@ -60,6 +60,7 @@ fn hovered_tile() -> Drawn {
         clip: None,
         language: None,
         bold: false,
+        painted_mark: Default::default(),
     }
 }
 

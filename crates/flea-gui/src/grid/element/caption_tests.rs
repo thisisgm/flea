@@ -101,6 +101,7 @@ fn grid_hidden_names_use_resting_ink_on_solid_and_glass(cx: &mut gpui::TestAppCo
                     clip: None,
                     language: None,
                     bold: false,
+    painted_mark: Default::default(),
                 };
                 let lit = if selected { ink.selection.ink } else { primary };
                 assert_eq!(ink.name(Some(&plain), &drawn, window, cx), lit);
