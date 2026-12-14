@@ -12,6 +12,10 @@ use std::time::{Duration, Instant};
 mod schedule;
 use schedule::{run, MountWatch, Schedule};
 
+#[path = "watchpoll_path.rs"]
+pub(super) mod path_watch;
+use path_watch::PathWatch;
+
 // Inotify never delivers a remote change, so the open network folder is re-statted here.
 pub const POLL_SECS: u64 = 5;
 // One poll's classify plus stat waits this long, then the path is skipped so later folders still poll.
@@ -48,8 +52,8 @@ fn apply(state: &mut (PathBuf, i64), stat_path: &Path, mtime: i64) -> Option<Pat
 }
 
 // One mark per dead path with its helper's return flag, so a blocked helper holds its wedge past the TTL.
-type Classify = Arc<dyn Fn(&Path) -> Option<&'static str> + Send + Sync>;
-type Probe = (Option<&'static str>, i64);
+type Classify = Arc<dyn Fn(&Path, &mut Option<PathWatch>) -> Option<&'static str> + Send + Sync>;
+type Probe = (Option<&'static str>, i64, Option<PathWatch>);
 type Stat = Arc<dyn Fn(&Path) -> i64 + Send + Sync>;
 type Wedged = Arc<Mutex<HashMap<PathBuf, (Instant, Arc<AtomicBool>)>>>;
 
@@ -67,7 +71,8 @@ fn classify_and_stat_under_deadline(
     if std::thread::Builder::new()
         .name("flea-watchpoll-stat".into())
         .spawn(move || {
-            let class = classify(&owned);
+            let mut watch = None;
+            let class = classify(&owned, &mut watch);
             // A class no poll wants costs no stat, so a local folder never waits on its own mtime.
             let mtime = if class.is_some_and(polls) {
                 stat(&owned)
@@ -75,7 +80,7 @@ fn classify_and_stat_under_deadline(
                 0
             };
             back.store(true, Ordering::Relaxed);
-            let _ = over.send((class, mtime));
+            let _ = over.send((class, mtime, watch));
         })
         .is_err()
     {
@@ -95,7 +100,7 @@ fn poll_once(
     stat: &Stat,
     timeout: Duration,
     tx: &Sender<Event>,
-) -> bool {
+) -> Option<Arc<PathWatch>> {
     {
         let mut wedged = wedged.lock().unwrap_or_else(|p| p.into_inner());
         // A helper still out keeps its mark past the TTL, so one dead path holds one thread.
@@ -103,7 +108,7 @@ fn poll_once(
             t.elapsed() < Duration::from_secs(WEDGED_TTL_SECS) || !done.load(Ordering::Relaxed)
         });
         if wedged.contains_key(open) {
-            return true;
+            return None;
         }
     }
     // Classify runs beside the stat under the one deadline, so a wedged lookup never parks the thread.
@@ -116,10 +121,10 @@ fn poll_once(
                 .unwrap_or_else(|p| p.into_inner())
                 .insert(open.to_path_buf(), (Instant::now(), done));
         }
-        Some((None, _)) => {}
-        Some((Some(class), mtime)) => {
+        Some((None, _, _)) => {}
+        Some((Some(class), mtime, watch)) => {
             if !polls(class) {
-                return false;
+                return watch.map(Arc::new);
             }
             let send = {
                 let mut held = state.lock().unwrap_or_else(|p| p.into_inner());
@@ -135,13 +140,13 @@ fn poll_once(
             }
         }
     }
-    true
+    None
 }
 
-#[derive(Clone, Copy, Default)]
+#[derive(Default)]
 struct Locality {
     generation: u64,
-    local: bool,
+    watch: Option<Arc<PathWatch>>,
 }
 
 struct Folder {
@@ -160,7 +165,7 @@ impl Folder {
     fn recheck(&self) {
         let mut locality = self.locality.lock().unwrap_or_else(|p| p.into_inner());
         locality.generation = locality.generation.wrapping_add(1);
-        locality.local = false;
+        locality.watch = None;
     }
 
     fn close(&self) {
@@ -214,11 +219,13 @@ fn poll_round(
 ) -> bool {
     let mut active = false;
     for folder in folders {
-        let Locality { generation, local } =
-            *folder.locality.lock().unwrap_or_else(|p| p.into_inner());
-        if local {
-            continue;
-        }
+        let generation = {
+            let locality = folder.locality.lock().unwrap_or_else(|p| p.into_inner());
+            if locality.watch.is_some() {
+                continue;
+            }
+            locality.generation
+        };
         let path = folder
             .state
             .lock()
@@ -226,13 +233,13 @@ fn poll_round(
             .0
             .clone();
         if !path.as_os_str().is_empty() {
-            let remote = poll_once(&path, &folder.state, wedged, classify, stat, timeout, tx);
+            let watch = poll_once(&path, &folder.state, wedged, classify, stat, timeout, tx);
             let mut locality = folder.locality.lock().unwrap_or_else(|p| p.into_inner());
             // A probe started before Folder::recheck cannot park the folder.
             if locality.generation == generation {
-                locality.local = !remote;
+                active |= watch.is_none();
+                locality.watch = watch;
             }
-            active |= remote;
         }
     }
     active

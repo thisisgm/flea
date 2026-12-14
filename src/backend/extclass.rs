@@ -45,7 +45,7 @@ pub fn resolved_in(path: &Path, body: &str) -> PathBuf {
 fn resolve_in(
     path: &Path,
     body: &str,
-    read_link: impl Fn(&Path) -> std::io::Result<PathBuf>,
+    read_link: impl FnMut(&Path) -> std::io::Result<PathBuf>,
 ) -> Option<PathBuf> {
     if !path.is_absolute() || gvfs_class(path).is_some() {
         return Some(path.to_path_buf());

@@ -3,15 +3,16 @@ use crate::dirwake::tests::scratch;
 use async_channel::Receiver;
 use std::{
     fs,
-    os::{
-        fd::AsRawFd,
-        unix::{fs::PermissionsExt, net::UnixDatagram},
-    },
+    os::unix::{fs::PermissionsExt, net::UnixDatagram},
     sync::{
         atomic::{AtomicBool, AtomicUsize, Ordering},
         Arc,
     },
 };
+
+#[path = "user_keys_silent_edit_tests.rs"]
+mod silent_edit_tests;
+use silent_edit_tests::silent_edit;
 
 const FIRST: &str = "[[ctrlshift]]\nkey = \"K\"\naction = \"settings\"\n";
 const SECOND: &str = "[[ctrlshift]]\nkey = \"L\"\naction = \"settings\"\n";
@@ -121,55 +122,6 @@ fn mounted_keys_recover_from_one_failed_read_without_any_event(cx: &mut gpui::Te
             shell.user_keys.facts.keys.bindings == user::parse(FIRST).bindings
         })
     });
-}
-
-fn silent_edit(path: &Path, text: &str) -> fs::File {
-    use super::super::super::user_keys_tests::await_keys;
-    use std::ffi::{c_int, c_void};
-    unsafe extern "C" {
-        fn mmap(
-            address: *mut c_void,
-            length: usize,
-            protection: c_int,
-            flags: c_int,
-            fd: c_int,
-            offset: i64,
-        ) -> *mut c_void;
-        fn munmap(address: *mut c_void, length: usize) -> c_int;
-    }
-    let file = fs::OpenOptions::new()
-        .read(true)
-        .write(true)
-        .open(path)
-        .unwrap();
-    assert_eq!(file.metadata().unwrap().len(), text.len() as u64);
-    // Shared mmap bypasses inotify. Retry on coarse clocks until the reader sees a new stamp.
-    let (stamp, _) = read(path, None).unwrap();
-    const PROT_WRITE: c_int = 2;
-    const MAP_SHARED: c_int = 1;
-    await_keys(|| {
-        let address = unsafe {
-            mmap(
-                std::ptr::null_mut(),
-                text.len(),
-                PROT_WRITE,
-                MAP_SHARED,
-                file.as_raw_fd(),
-                0,
-            )
-        };
-        assert_ne!(
-            address as usize,
-            usize::MAX,
-            "mmap: {}",
-            std::io::Error::last_os_error()
-        );
-        unsafe { std::ptr::copy_nonoverlapping(text.as_ptr(), address.cast(), text.len()) };
-        assert_eq!(unsafe { munmap(address, text.len()) }, 0);
-        read(path, stamp).is_some()
-    });
-    // Hold the descriptor through the assertions because closing it would send IN_CLOSE_WRITE.
-    file
 }
 
 fn has_keys(shell: &Shell, text: &str) -> bool {

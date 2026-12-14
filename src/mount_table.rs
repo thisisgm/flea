@@ -141,7 +141,7 @@ pub fn resolve_for_mount(
     path: &std::path::Path,
     nearest: bool,
     stop: impl Fn(&std::path::Path) -> bool,
-    read_link: impl Fn(&std::path::Path) -> std::io::Result<PathBuf>,
+    mut read_link: impl FnMut(&std::path::Path) -> std::io::Result<PathBuf>,
 ) -> Option<PathBuf> {
     use std::{io::ErrorKind, path::Component};
     let parts = |path: &std::path::Path| -> Vec<OsString> {

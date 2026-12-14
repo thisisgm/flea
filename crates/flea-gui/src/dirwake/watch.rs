@@ -6,6 +6,7 @@ use std::{
     path::{Component, Path, PathBuf},
 };
 
+// SAFETY: The declarations match the Linux libc inotify ABI.
 unsafe extern "C" {
     fn inotify_add_watch(fd: c_int, path: *const c_char, mask: u32) -> c_int;
     fn inotify_rm_watch(fd: c_int, wd: c_int) -> c_int;
@@ -60,6 +61,7 @@ fn place(
 ) -> io::Result<()> {
     let raw =
         CString::new(path.as_os_str().as_bytes()).map_err(|error| at_path(path, error.into()))?;
+    // SAFETY: inotify stays open during the call and raw is a live NUL-terminated path.
     let wd = unsafe { inotify_add_watch(inotify, raw.as_ptr(), mask | IN_MASK_ADD) };
     if wd < 0 {
         return Err(at_path(path, io::Error::last_os_error()));
@@ -201,6 +203,7 @@ pub(super) fn arm(
         }
     }
     for wd in held.keys().filter(|watch| !placed.contains_key(watch)) {
+        // SAFETY: inotify stays open and wd is a watch descriptor previously returned for it.
         unsafe { inotify_rm_watch(inotify, *wd) };
     }
     *held = placed;

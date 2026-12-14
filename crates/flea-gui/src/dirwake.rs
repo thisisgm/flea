@@ -65,6 +65,7 @@ impl MountEvents {
     }
 }
 
+// SAFETY: The declarations match Linux libc, including the repr(C) PollFd layout.
 unsafe extern "C" {
     fn inotify_init1(flags: c_int) -> c_int;
     fn eventfd(initval: c_uint, flags: c_int) -> c_int;
@@ -101,6 +102,7 @@ struct Fd(c_int);
 impl Drop for Fd {
     fn drop(&mut self) {
         if self.0 >= 0 {
+            // SAFETY: This Fd owns the live descriptor and closes it once on drop.
             unsafe { close(self.0) };
         }
     }
@@ -115,6 +117,7 @@ pub(crate) struct DirWake {
 impl Drop for DirWake {
     fn drop(&mut self) {
         let one = 1u64;
+        // SAFETY: The Arc keeps the eventfd open and one provides exactly eight initialized bytes.
         while unsafe { write(self.stop.0, (&raw const one).cast(), size_of::<u64>()) } < 0 {
             if io::Error::last_os_error().kind() != io::ErrorKind::Interrupted {
                 break;
@@ -184,6 +187,7 @@ fn drain(
 ) -> bool {
     let mut changed = false;
     for _ in 0..MAX_DRAIN_READS {
+        // SAFETY: The caller keeps inotify open and buf is writable for its full length.
         let read = unsafe { read(inotify, buf.as_mut_ptr().cast(), buf.len()) };
         let Ok(read @ 1..) = usize::try_from(read) else {
             break;
@@ -270,11 +274,13 @@ fn start_loop(
     mut mounts: MountEvents,
 ) -> io::Result<DirWake> {
     let inotify = Fd(if inotify_enabled {
+        // SAFETY: These valid flags request a fresh nonblocking inotify fd that Fd owns on success.
         unsafe { inotify_init1(NONBLOCK | CLOEXEC) }
     } else {
         -1
     });
     let inotify_error = (inotify.0 < 0 && inotify_enabled).then(io::Error::last_os_error);
+    // SAFETY: These valid flags request a fresh nonblocking eventfd that Fd owns on success.
     let stop = Fd(unsafe { eventfd(0, NONBLOCK | CLOEXEC) });
     if stop.0 < 0 {
         return Err(io::Error::last_os_error());
@@ -324,6 +330,7 @@ fn start_loop(
                     },
                     mount_fd,
                 ];
+                // SAFETY: fds is a writable array of fds.len() repr(C) entries, with live descriptors or -1.
                 let ready = unsafe { poll(fds.as_mut_ptr(), fds.len(), wait) };
                 if fds[1].revents != 0 {
                     return;

@@ -1,5 +1,5 @@
 use super::{gvfs_class, magic_is_network, read_link, resolve_in};
-use crate::backend::{fsinfo, mountinfo, netfs};
+use crate::backend::{fsinfo, mountinfo, netfs, watchpoll::path_watch::PathWatch};
 use std::{
     io,
     path::{Path, PathBuf},
@@ -10,10 +10,14 @@ fn mount_table() -> io::Result<String> {
 }
 
 // None is unknown and keeps polling. Only confirmed local Some("") can park.
-pub(in crate::backend) fn watch_class(path: &Path) -> Option<&'static str> {
-    class_with(path, mount_table)
+pub(in crate::backend) fn watch_class(
+    path: &Path,
+    watch: &mut Option<PathWatch>,
+) -> Option<&'static str> {
+    class_with_paths(path, mount_table, watch)
 }
 
+#[cfg(test)]
 pub(in crate::backend) fn class_with(
     path: &Path,
     table: impl FnOnce() -> io::Result<String>,
@@ -21,10 +25,34 @@ pub(in crate::backend) fn class_with(
     classify_with_probes(path, table, read_link, fsinfo::magic_of)
 }
 
+pub(in crate::backend) fn class_with_paths(
+    path: &Path,
+    table: impl FnOnce() -> io::Result<String>,
+    watch: &mut Option<PathWatch>,
+) -> Option<&'static str> {
+    let path = std::path::absolute(path).ok()?;
+    *watch = PathWatch::open().ok();
+    classify_with_probes(
+        &path,
+        table,
+        |component| {
+            // Arm each parent before readlink, so replacements during classification stay queued.
+            if watch
+                .as_mut()
+                .is_some_and(|watch| watch.arm_component(component).is_err())
+            {
+                *watch = None;
+            }
+            read_link(component)
+        },
+        fsinfo::magic_of,
+    )
+}
+
 fn classify_with_probes(
     path: &Path,
     table: impl FnOnce() -> io::Result<String>,
-    read_link: impl Fn(&Path) -> io::Result<PathBuf>,
+    read_link: impl FnMut(&Path) -> io::Result<PathBuf>,
     magic_of: impl FnOnce(&Path) -> Option<i64>,
 ) -> Option<&'static str> {
     if let Some(class) = gvfs_class(path) {

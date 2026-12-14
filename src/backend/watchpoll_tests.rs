@@ -14,7 +14,7 @@ fn tree_outline_remote_children_use_the_existing_poll_and_release_on_collapse() 
     let path = PathBuf::from("/root/child");
     let child = Folder::new(path.clone());
     let child_mtime = Arc::new(AtomicI64::new(1));
-    let class: Classify = Arc::new(|_| Some("network"));
+    let class: Classify = Arc::new(|_, _| Some("network"));
     let stat: Stat = Arc::new({
         let child_mtime = Arc::clone(&child_mtime);
         move |_| child_mtime.load(Ordering::Relaxed)
@@ -72,7 +72,7 @@ fn a_blocked_pair_times_out_while_a_fast_one_answers() {
     // Sample input: blocked stub past 50 ms answers None, instant stub answers Some(("network", 7)).
     let (_hold, gate) = std::sync::mpsc::channel::<()>();
     let gate = Arc::new(Mutex::new(gate));
-    let network: Classify = Arc::new(|_| Some("network"));
+    let network: Classify = Arc::new(|_, _| Some("network"));
     let blocked_stub: Arc<dyn Fn(&Path) -> i64 + Send + Sync> = Arc::new(move |_| {
         gate.lock().unwrap_or_else(|p| p.into_inner()).recv().ok();
         0
@@ -95,7 +95,7 @@ fn a_blocked_pair_times_out_while_a_fast_one_answers() {
     let fast = classify_and_stat_under_deadline(Path::new("/live"), network, fast_stub, ANSWERS);
     assert!(
         fast.0
-            .is_some_and(|(class, mtime)| class == Some("network") && mtime == 7),
+            .is_some_and(|(class, mtime, _)| class == Some("network") && mtime == 7),
         "a live folder still answers under the poller's own deadline"
     );
     assert!(
@@ -120,7 +120,7 @@ fn a_dead_share_is_skipped_while_a_later_folder_still_polls() {
     *state.lock().unwrap() = (PathBuf::from("/live"), 0);
     let classify: Classify = Arc::new({
         let seen = Arc::clone(&classify_calls);
-        move |_| {
+        move |_, _| {
             seen.fetch_add(1, Ordering::Relaxed);
             Some("network")
         }
@@ -180,7 +180,7 @@ fn a_timed_out_stat_wedges_its_path_until_its_helper_returns() {
     let state = Arc::new(Mutex::new((PathBuf::new(), 0i64)));
     let wedged = Arc::new(Mutex::new(HashMap::new()));
     *state.lock().unwrap() = (PathBuf::from("/dead"), 0);
-    let network: Classify = Arc::new(|_| Some("network"));
+    let network: Classify = Arc::new(|_, _| Some("network"));
     let (entered, inside) = std::sync::mpsc::channel();
     let (release, gate) = std::sync::mpsc::channel::<()>();
     let gate = Mutex::new(gate);
@@ -261,7 +261,7 @@ fn a_blocked_classify_times_out_without_parking_later_folders() {
     *state.lock().unwrap() = (PathBuf::from("/dead"), 0);
     let (release, gate) = std::sync::mpsc::channel::<()>();
     let gate = Mutex::new(gate);
-    let classify: Classify = Arc::new(move |p| {
+    let classify: Classify = Arc::new(move |p, _| {
         if p == Path::new("/dead") {
             // Held until the test ends, so its stat cannot run inside the test; bounded so a regression fails instead of hanging.
             let _ = gate

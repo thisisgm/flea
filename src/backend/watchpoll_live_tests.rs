@@ -1,5 +1,5 @@
 use super::*;
-use crate::backend::{extclass, wake::Counter};
+use crate::backend::{extclass, testdir::TestDir, wake::Counter};
 use std::sync::{
     atomic::{AtomicI64, AtomicUsize},
     mpsc::{channel, Receiver, RecvTimeoutError},
@@ -18,12 +18,32 @@ fn poller(
     let mounts = Arc::clone(&signal);
     let poller = Poller::with_mounts(
         tx,
-        Arc::new(classify),
+        Arc::new(move |path, watch| {
+            let class = classify(path);
+            if class.is_some_and(|class| !polls(class)) {
+                *watch = test_path_watch(path);
+            }
+            class
+        }),
         Arc::new(stat),
         INTERVAL,
         move || MountWatch::simulated(mounts),
     );
     (poller, signal)
+}
+
+fn test_path_watch(path: &Path) -> Option<PathWatch> {
+    let mut watch = PathWatch::open().ok()?;
+    flea::mount_table::resolve_for_mount(
+        path,
+        false,
+        |_| false,
+        |component| {
+            watch.arm_component(component)?;
+            std::fs::read_link(component)
+        },
+    )?;
+    Some(watch)
 }
 
 fn finish_round(poller: &Poller) {
@@ -50,14 +70,19 @@ fn await_change(events: &Receiver<Event>, path: &Path) {
 
 #[test]
 fn local_registrations_park_and_drop_terminates_the_poller() {
+    let fixture = TestDir::new("watchpoll-local");
+    let local = fixture.path().join("local");
+    let child = local.join("child");
+    std::fs::create_dir_all(&child).unwrap();
     let (tx, _rx) = crate::backend::events::channel();
     let (seen, classified) = channel();
     let (statted, stats) = channel();
+    let prefix = local.clone();
     let (poller, _mounts) = poller(
         tx,
         move |path| {
             seen.send(path.to_path_buf()).ok();
-            Some(if path.starts_with("/local") && !path.ends_with("remote") {
+            Some(if path.starts_with(&prefix) && !path.ends_with("remote") {
                 ""
             } else {
                 "network"
@@ -68,9 +93,7 @@ fn local_registrations_park_and_drop_terminates_the_poller() {
             1
         },
     );
-    let local = PathBuf::from("/local");
     let remote = PathBuf::from("/remote");
-    let child = local.join("child");
     let remote_child = local.join("remote");
 
     poller.set(local.clone());
@@ -144,7 +167,8 @@ fn a_mount_notification_reclassifies_a_parked_local_root() {
             mtime.fetch_add(1, Ordering::Relaxed)
         },
     );
-    let root = PathBuf::from("/overmount");
+    let fixture = TestDir::new("watchpoll-overmount");
+    let root = fixture.path().to_path_buf();
     poller.set(root.clone());
     assert_eq!(classified.recv_timeout(GUARD).unwrap(), root);
     assert_parked(&classified, &stats);
@@ -216,8 +240,10 @@ fn retained_child_rejects_locality_from_the_previous_registration() {
             mtime.fetch_add(1, Ordering::Relaxed)
         },
     );
-    let root = PathBuf::from("/local");
+    let fixture = TestDir::new("watchpoll-retained");
+    let root = fixture.path().to_path_buf();
     let child = root.join("child");
+    std::fs::create_dir(&child).unwrap();
     poller.set(root.clone());
     poller.set_children([child.clone()]);
     inside
@@ -243,4 +269,95 @@ fn retained_child_rejects_locality_from_the_previous_registration() {
         events.recv_timeout(QUIET),
         Err(RecvTimeoutError::Timeout)
     ));
+}
+
+#[test]
+fn replacing_a_resolved_symlink_ancestor_unparks_the_folder() {
+    use std::{fs, os::unix::fs::symlink};
+
+    let fixture = TestDir::new("watchpoll-replaced-ancestor");
+    let root = fixture.path().canonicalize().unwrap();
+    let local = root.join("local");
+    let remote = root.join("share");
+    fs::create_dir_all(local.join("folder")).unwrap();
+    fs::create_dir_all(remote.join("folder")).unwrap();
+    symlink("target", root.join("entry")).unwrap();
+    symlink("local", root.join("target")).unwrap();
+    let sibling = root.join("sibling");
+    fs::write(&sibling, b"before").unwrap();
+    let opened = root.join("entry/folder");
+    let body = format!(
+        "1 0 0:30 / / rw - ext4 /dev/a rw\n2 1 0:40 / {} rw - cifs share rw\n",
+        remote.display()
+    );
+    let (tx, events) = crate::backend::events::channel();
+    let (seen, classified) = channel();
+    let (statted, stats) = channel();
+    let signal = Arc::new(Counter::open().unwrap());
+    let poller = Poller::with_mounts(
+        tx,
+        Arc::new(move |path, watch| {
+            let class = extclass::watch::class_with_paths(path, || Ok(body.clone()), watch);
+            seen.send(class).unwrap();
+            class
+        }),
+        Arc::new(move |path| {
+            let mtime = stat_mtime(path);
+            statted.send(mtime).unwrap();
+            mtime
+        }),
+        INTERVAL,
+        move || MountWatch::simulated(signal),
+    );
+    poller.set(opened.clone());
+    finish_round(&poller);
+    assert_eq!(classified.recv_timeout(GUARD).unwrap(), Some(""));
+    fs::write(&sibling, b"after").unwrap();
+    fs::rename(&sibling, root.join("renamed-sibling")).unwrap();
+    assert_eq!(
+        classified.recv_timeout(QUIET),
+        Err(RecvTimeoutError::Timeout)
+    );
+
+    symlink("share", root.join("next")).unwrap();
+    fs::rename(root.join("next"), root.join("target")).unwrap();
+    assert_eq!(classified.recv_timeout(GUARD).unwrap(), Some("network"));
+    let before = stats.recv_timeout(GUARD).unwrap();
+    assert!(
+        events.try_recv().is_err(),
+        "the first remote stat baselines"
+    );
+    let folder = fs::File::open(remote.join("folder")).unwrap();
+    let changed = std::time::UNIX_EPOCH + Duration::from_secs((before + 10) as u64);
+    folder
+        .set_times(fs::FileTimes::new().set_modified(changed))
+        .unwrap();
+    await_change(&events, &opened);
+}
+
+#[test]
+fn an_unarmed_local_folder_retries_on_the_timed_interval() {
+    let fixture = TestDir::new("watchpoll-unarmed");
+    let path = fixture.path().join("absent");
+    let (tx, _events) = crate::backend::events::channel();
+    let (seen, classified) = channel();
+    let (poller, _mounts) = poller(
+        tx,
+        move |_| {
+            seen.send(()).unwrap();
+            Some("")
+        },
+        |_| panic!("a local classification must skip the mtime stat"),
+    );
+    poller.set(path.clone());
+    classified.recv_timeout(GUARD).unwrap();
+    classified.recv_timeout(GUARD).unwrap();
+
+    std::fs::create_dir(path).unwrap();
+    finish_round(&poller);
+    classified.try_iter().for_each(drop);
+    assert_eq!(
+        classified.recv_timeout(QUIET),
+        Err(RecvTimeoutError::Timeout)
+    );
 }
