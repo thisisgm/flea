@@ -18,6 +18,13 @@ fn sidebar_toolbar_button_shows_and_pins_only_while_autohide_is_on(cx: &mut Test
         cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
         frame(cx);
     };
+    let sidebar_ink = |shell: &Entity<Shell>, cx: &mut VisualTestContext| {
+        shell.read_with(cx, |shell, cx| {
+            let chrome = shell.chrome.view.as_ref().unwrap().read(cx);
+            let ink = chrome.frame.borrow().controls[crate::path::chrome::SIDEBAR].mark_ink;
+            ink.expect("sidebar mark drawn")
+        })
+    };
 
     // 1. Auto-hide ON: starts collapsed, button pins/docks open and keeps it open across mouse move & unrelated settings updates.
     shell.update(cx, |shell, cx| {
@@ -79,8 +86,10 @@ fn sidebar_toolbar_button_shows_and_pins_only_while_autohide_is_on(cx: &mut Test
     assert_eq!(s.get("hidden").and_then(jsondoc::Json::as_bool), Some(true));
     assert_eq!(s.get("inset").and_then(jsondoc::Json::as_f64), Some(0.));
 
-    // Pin again, then verify a second click collapses it back to overlay.
+    // Pin again, then verify a second click collapses it back to overlay; the mark repaints each time.
+    let resting = sidebar_ink(&shell, cx);
     click_sidebar(&shell, cx);
+    assert_ne!(sidebar_ink(&shell, cx), resting, "a pinned toggle repaints");
     let s = jsondoc::parse(&ipc(&shell, "railState", &[], cx).stdout).unwrap();
     assert_eq!(
         s.get("hidden").and_then(jsondoc::Json::as_bool),
@@ -89,6 +98,11 @@ fn sidebar_toolbar_button_shows_and_pins_only_while_autohide_is_on(cx: &mut Test
     assert_eq!(s.get("inset").and_then(jsondoc::Json::as_f64), Some(256.));
 
     click_sidebar(&shell, cx);
+    assert_eq!(
+        sidebar_ink(&shell, cx),
+        resting,
+        "a released toggle repaints"
+    );
     let s = jsondoc::parse(&ipc(&shell, "railState", &[], cx).stdout).unwrap();
     assert_eq!(s.get("hidden").and_then(jsondoc::Json::as_bool), Some(true));
     assert_eq!(s.get("inset").and_then(jsondoc::Json::as_f64), Some(0.));

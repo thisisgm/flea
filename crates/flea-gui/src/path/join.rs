@@ -156,10 +156,7 @@ impl Shell {
             self.refresh_shared_slots();
         }
         if changed || chrome.read(cx).inputs != inputs {
-            chrome.update(cx, |view, cx| {
-                view.inputs = inputs;
-                cx.notify();
-            });
+            chrome.update(cx, |view, _| view.inputs = inputs);
             self.refresh_shared_slots();
         }
         for side in 0..2 {
