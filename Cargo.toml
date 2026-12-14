@@ -44,6 +44,13 @@ proptest = { version = "=1.12.0", default-features = false, features = ["std"] }
 # Bench-only: the flasher's loop-device seam for a marked root, never enabled by packaging or any default build.
 flash-test-seam = []
 
+[profile.dev]
+# Skip DWARF generation in dev builds so incremental links and disk footprint stay fast and compact.
+debug = false
+
+[profile.dev.package."*"]
+debug = false
+
 [profile.release]
 opt-level = 3
 lto = true
