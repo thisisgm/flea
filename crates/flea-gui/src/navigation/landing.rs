@@ -3,7 +3,10 @@ use super::{
     history::{join, select_match},
     Command, Navigator,
 };
-use crate::pane::{Kind, Pane};
+use crate::{
+    backend::Located,
+    pane::{Kind, Pane},
+};
 
 impl Navigator {
     // Called after every reply the pane took; a new commit count means a listing landed.
@@ -190,19 +193,23 @@ impl Navigator {
     pub fn take_located_many(
         &mut self,
         pane: &mut Pane,
-        directory: &str,
+        reply: &Located,
         id: u64,
-        ok: bool,
-        matches: &[(String, usize)],
         selected: &mut Vec<usize>,
+        band_marks: Option<(&mut Vec<usize>, bool)>,
     ) -> bool {
         let Some(anchor) = self.anchor.as_mut() else {
             return false;
         };
-        if anchor.locate != Some(id) || anchor.locate_done || directory != pane.path() {
+        if anchor.locate != Some(id) || anchor.locate_done || reply.directory != pane.path() {
             return false;
         }
-        anchor.located(pane, if ok { matches } else { &[] }, selected);
+        let matches = if reply.ok {
+            reply.matches.as_slice()
+        } else {
+            &[]
+        };
+        anchor.located(pane, matches, selected, band_marks);
         if anchor.lone {
             self.lone_mark = selected.first().copied();
         }

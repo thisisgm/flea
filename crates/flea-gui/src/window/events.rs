@@ -258,6 +258,7 @@ impl Shell {
                 let Some(host) = self.panes[side].as_mut() else {
                     return;
                 };
+                let mut replacing = false;
                 let taken = match located.id {
                     Some(id)
                         if host.nav.take_selected(
@@ -272,25 +273,17 @@ impl Shell {
                         true
                     }
                     Some(id) => {
-                        // A replacement drag keeps located marks in its Escape snapshot until release.
-                        let selected = host
-                            .input
-                            .band
-                            .as_mut()
-                            .filter(|band| {
-                                band.active
-                                    && !band.additive
-                                    && !band.shift
-                                    && host.nav.has_locating_size_marks()
-                            })
-                            .map_or(&mut host.selected, |band| &mut band.before);
+                        // Keep the Escape snapshot current while a replacement drag owns the live selection.
+                        let band_marks = host.input.band.as_mut().map(|band| {
+                            replacing = band.active && !band.additive;
+                            (&mut band.before, replacing)
+                        });
                         host.nav.take_located_many(
                             &mut host.pane,
-                            &located.directory,
+                            &located,
                             id,
-                            located.ok,
-                            &located.matches,
-                            selected,
+                            &mut host.selected,
+                            band_marks,
                         )
                     }
                     None => host.nav.take_located(
@@ -302,7 +295,9 @@ impl Shell {
                 };
                 if taken || tab_taken {
                     host.input.selection.sync(&host.selected);
-                    host.take_lone_mark();
+                    if !replacing {
+                        host.take_lone_mark();
+                    }
                     let now = host.pane.now();
                     host.nav.settle(&host.pane, now);
                     self.tab_landed(side, window, cx);

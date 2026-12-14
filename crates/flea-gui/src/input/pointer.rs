@@ -197,7 +197,7 @@ impl Shell {
                     host.input.shown.as_deref(),
                 );
             }
-            if !band.additive && !band.shift {
+            if !band.additive && (band.active || !band.shift) {
                 host.nav.clear_locating_size_marks();
             }
             if band.active {

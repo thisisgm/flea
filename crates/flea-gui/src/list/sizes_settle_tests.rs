@@ -322,7 +322,7 @@ fn a_large_sparse_anchor_remaps_exact_ids_with_shuffled_answers() {
     let active = "/files/row-400";
     let removed = matches.iter().position(|(path, _)| path == active).unwrap();
     assert_eq!(matches.remove(removed).1, 100);
-    anchor.located(&mut pane, &matches, &mut remapped);
+    anchor.located(&mut pane, &matches, &mut remapped, None);
     let work = crate::navigation::anchor::merge_work();
     const MAX_WORK_PER_MARK: usize = 12;
     assert!(work > 0 && work <= MAX_WORK_PER_MARK * (matches.len() + 1));

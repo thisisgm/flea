@@ -326,6 +326,7 @@ impl Anchor {
         pane: &mut Pane,
         matches: &[(String, usize)],
         selected: &mut Vec<usize>,
+        band_marks: Option<(&mut Vec<usize>, bool)>,
     ) {
         self.locate_done = true;
         let cursor = (self.locate_cursor == Some(pane.cursor))
@@ -346,7 +347,15 @@ impl Anchor {
             .iter()
             .filter(|(path, index)| *index < pane.held.total && pending.contains(path))
             .map(|(_, index)| *index);
-        if self.size_sort.is_some() {
+        let in_band = band_marks.is_some();
+        if let Some((before, replacing)) = band_marks {
+            mark_merge::merge(before, located.clone());
+            if replacing {
+                self.lone = false;
+                return;
+            }
+        }
+        if self.size_sort.is_some() || in_band {
             self.lone &= *selected == self.landed_marks;
             mark_merge::merge(selected, located);
             self.lone &= selected.len() == 1;
