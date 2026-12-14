@@ -45,22 +45,27 @@ pub(crate) fn run_and_publish(
     req: &Request<'_>,
     format: ImageFormat,
 ) -> Dispatch {
+    if worker.is_gone() {
+        return Dispatch::WorkerReply(None);
+    }
     let Some(pak_temp) = rawthumb::exclusive_pak_temp() else {
         return Dispatch::Unavailable;
     };
     let reply = worker.generate_packed(req.abs, &pak_temp, THUMB_SIZE, format, JOB_TIMEOUT);
-    let packed = match reply {
-        PackReply::Succeeded => rawthumb::read_pak_file(&pak_temp),
-        PackReply::NoSpace | PackReply::Refused | PackReply::Gone => None,
+    let packed = if matches!(reply, Ok(PackReply::Succeeded)) {
+        rawthumb::read_pak_file(&pak_temp)
+    } else {
+        None
     };
     let _ = fs::remove_file(&pak_temp);
     match reply {
-        PackReply::Succeeded => {}
-        PackReply::NoSpace => {
+        Ok(PackReply::Succeeded) => {}
+        Ok(PackReply::NoSpace) => {
             rawthumb::reclaim_pressure();
             return Dispatch::Unavailable;
         }
-        PackReply::Refused | PackReply::Gone => return Dispatch::WorkerReply(None),
+        Ok(PackReply::Refused | PackReply::Gone) => return Dispatch::WorkerReply(None),
+        Err(ran) => return Dispatch::WorkerReply(Some(ran)),
     }
     let Some((w, h, bgra, png)) = packed.as_deref().and_then(rawthumb::unpack_pak) else {
         return Dispatch::WorkerReply(Some(Ran::NotStarted));

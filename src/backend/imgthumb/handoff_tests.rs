@@ -1,4 +1,5 @@
 use super::*;
+use crate::backend::fifotest::{mkfifo, within};
 use crate::backend::imgthumb::{Codecs, RAW_PACK_FLAG};
 use crate::backend::jail::{AtomicSandboxPid, Jailed};
 use crate::backend::testdir::TestDir;
@@ -229,9 +230,9 @@ fn packed_refusal_preserves_sidecar_and_worker() {
 }
 
 #[test]
-fn packed_no_space_reclaims_sidecars_and_retries_plain_png() {
+fn packed_no_space_reclaims_sidecars_and_returns_unavailable_for_plain_retry() {
     check_worker_reply(
-        "packed_no_space_reclaims_sidecars_and_retries_plain_png",
+        "packed_no_space_reclaims_sidecars_and_returns_unavailable_for_plain_retry",
         NO_SPACE,
     );
 }
@@ -242,4 +243,85 @@ fn packed_machine_error_preserves_sidecar_and_retires_worker() {
         "packed_machine_error_preserves_sidecar_and_retires_worker",
         NOT_STARTED,
     );
+}
+
+fn check_local_rejection(test: &str, make_source: impl FnOnce(&Path)) {
+    let Some(runtime) = runtime_for_test(test) else {
+        return;
+    };
+    let source = runtime.join("source.png");
+    make_source(&source);
+    let dir = runtime.join("flea-raw");
+    DirBuilder::new().mode(0o700).create(&dir).unwrap();
+    let sidecar = dir.join("pending.bgra");
+    let seeded = b"pending pixels";
+    fs::write(&sidecar, seeded).unwrap();
+
+    let (mine, theirs) = fdpass::pair().unwrap();
+    let jailed = Jailed {
+        child: Command::new("sleep").arg("30").spawn().unwrap(),
+        sandbox_pid: Arc::new(AtomicSandboxPid::empty_status()),
+    };
+    let worker = ImageWorkerLink::with_running_and_spawner(jailed, mine, None);
+    let responder = std::thread::spawn(move || {
+        let mut messages = 0;
+        while let Some(job) = fdpass::recv(theirs.as_raw_fd()).unwrap() {
+            messages += 1;
+            fdpass::send_byte(&job.fds[2], FAILED).unwrap();
+        }
+        messages
+    });
+
+    let dispatch = within("packed local input rejection", move || {
+        let request = Request {
+            abs: &source,
+            temp: &runtime.join("stamped.tmp"),
+            key_uri: "file:///source.png",
+            mtime: 42,
+            final_path: &runtime.join("00112233445566778899aabbccddeeff.png"),
+        };
+        run_and_publish(&worker, &request, ImageFormat::Png)
+    });
+    assert_eq!(responder.join().unwrap(), 0);
+    assert!(fs::read_dir(&dir).unwrap().all(|entry| {
+        !entry
+            .unwrap()
+            .file_name()
+            .to_string_lossy()
+            .starts_with(".pak-")
+    }));
+    assert_eq!(fs::read(&sidecar).unwrap(), seeded);
+    assert!(
+        matches!(dispatch, Dispatch::WorkerReply(Some(Ran::NotStarted))),
+        "packed local input rejection must report NotStarted"
+    );
+}
+
+#[test]
+fn packed_missing_input_stays_local() {
+    check_local_rejection("packed_missing_input_stays_local", |_| {});
+}
+
+#[test]
+fn packed_fifo_input_stays_local() {
+    check_local_rejection("packed_fifo_input_stays_local", mkfifo);
+}
+
+#[test]
+fn packed_gone_worker_skips_temp_allocation() {
+    let Some(runtime) = runtime_for_test("packed_gone_worker_skips_temp_allocation") else {
+        return;
+    };
+    let request = Request {
+        abs: &runtime.join("source.png"),
+        temp: &runtime.join("stamped.tmp"),
+        key_uri: "file:///source.png",
+        mtime: 42,
+        final_path: &runtime.join("00112233445566778899aabbccddeeff.png"),
+    };
+    assert!(matches!(
+        run_and_publish(&ImageWorkerLink::disabled(), &request, ImageFormat::Png),
+        Dispatch::WorkerReply(None)
+    ));
+    assert!(!runtime.join("flea-raw").exists());
 }

@@ -299,9 +299,8 @@ impl ImageWorkerLink {
         size: u32,
         format: ImageFormat,
         limit: Duration,
-    ) -> PackReply {
+    ) -> Result<PackReply, Ran> {
         self.generate_job(input, output, size, format.as_byte() | RAW_PACK_FLAG, limit)
-            .unwrap_or(PackReply::Gone)
     }
 
     fn generate_job(
