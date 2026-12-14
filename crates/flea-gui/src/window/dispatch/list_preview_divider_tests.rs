@@ -1,0 +1,233 @@
+use super::{
+    draw, folder, geometry, land,
+    lifecycle::{assert_inside, edit, play_video},
+    open, press, revision, saved_width, shown, DIVIDER_WIDTH, LIST_MIN_WIDTH, PREVIEW_MIN_WIDTH,
+};
+use crate::{state::Shell, window::selection_preview::RefinementMode};
+use gpui::{
+    point, px, size, Entity, Modifiers, MouseButton, Pixels, Point, TestAppContext,
+    VisualTestContext,
+};
+
+fn divider(cx: &mut VisualTestContext) -> Point<Pixels> {
+    cx.debug_bounds("list-preview-divider").unwrap().center()
+}
+
+fn move_divider(cx: &mut VisualTestContext, at: Point<Pixels>) {
+    cx.simulate_mouse_move(at, Some(MouseButton::Left), Modifiers::none());
+    draw(cx);
+}
+
+fn release(cx: &mut VisualTestContext, at: Point<Pixels>) {
+    cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
+    draw(cx);
+}
+
+fn resize_content(shell: &Entity<Shell>, cx: &mut VisualTestContext) {
+    let geometry = geometry(shell, cx);
+    let rail = geometry.panes[0].x;
+    let chrome = 700. - geometry.list_preview.unwrap().height;
+    cx.simulate_resize(size(px(1600. + rail), px(540. + chrome)));
+    draw(cx);
+}
+
+#[gpui::test]
+fn list_preview_divider_escape_restores_the_width_without_saving(cx: &mut TestAppContext) {
+    let (shell, cx) = open(
+        cx,
+        r#""view":"list","preview":{"list":true,"listWidth":40}"#,
+    );
+    land(&shell, cx, "/files", vec![folder("photos")], 1);
+    let before = geometry(&shell, cx).list_preview;
+    let rev = revision(&shell, cx);
+    let start = divider(cx);
+    cx.simulate_mouse_down(start, MouseButton::Left, Modifiers::none());
+    move_divider(cx, point(start.x - px(120.), start.y));
+    assert_ne!(geometry(&shell, cx).list_preview, before);
+
+    cx.simulate_keystrokes("escape");
+    draw(cx);
+    assert!(shell.read_with(cx, |shell, _| shell.list_preview.drag.is_none()));
+    assert!(!shell.read_with(cx, |shell, _| shell.list_preview.hovered));
+    assert_eq!(geometry(&shell, cx).list_preview, before);
+    release(cx, point(start.x - px(120.), start.y));
+    assert_eq!(revision(&shell, cx), rev);
+    assert_eq!(saved_width(&shell, cx), 40.);
+}
+
+#[gpui::test]
+fn list_preview_divider_respects_blocked_input_and_skips_an_already_default_reset(
+    cx: &mut TestAppContext,
+) {
+    let (shell, cx) = open(
+        cx,
+        r#""view":"list","preview":{"list":true,"listWidth":45}"#,
+    );
+    land(&shell, cx, "/files", vec![folder("photos")], 1);
+    let before = geometry(&shell, cx).list_preview;
+    let rev = revision(&shell, cx);
+    let at = divider(cx);
+    let center = format!("{} {}", f32::from(at.x), f32::from(at.y));
+
+    shell.update(cx, |shell, _| shell.input.blocked = true);
+    cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::none());
+    assert!(shell.read_with(cx, |shell, _| shell.list_preview.drag.is_none()));
+    release(cx, at);
+    press(cx, &center, 2);
+    assert_eq!(geometry(&shell, cx).list_preview, before);
+    assert_eq!(saved_width(&shell, cx), 45.);
+    assert_eq!(revision(&shell, cx), rev);
+
+    shell.update(cx, |shell, _| shell.input.blocked = false);
+    press(cx, &center, 2);
+    draw(cx);
+    assert_eq!(revision(&shell, cx), rev + 1);
+    assert_eq!(saved_width(&shell, cx), 0.);
+    let at = divider(cx);
+    cx.simulate_mouse_move(at, None, Modifiers::none());
+    draw(cx);
+    assert!(shell.read_with(cx, |shell, _| shell.list_preview.hovered));
+    press(cx, &format!("{} {}", f32::from(at.x), f32::from(at.y)), 2);
+    draw(cx);
+    assert!(shell.read_with(cx, |shell, _| shell.list_preview.hovered));
+    assert_eq!(revision(&shell, cx), rev + 1);
+    assert_eq!(saved_width(&shell, cx), 0.);
+}
+
+#[gpui::test]
+fn list_preview_divider_release_on_hit_zone_keeps_hover(cx: &mut TestAppContext) {
+    let (shell, cx) = open(cx, r#""view":"list","preview":{"list":true}"#);
+    land(&shell, cx, "/files", vec![folder("photos")], 1);
+    resize_content(&shell, cx);
+    let start = divider(cx);
+    let end = point(start.x - px(64.), start.y);
+    cx.simulate_mouse_down(start, MouseButton::Left, Modifiers::none());
+    move_divider(cx, end);
+    assert!(shell.read_with(cx, |shell, _| {
+        shell.list_preview.drag.unwrap().live_width.is_some()
+    }));
+    let rev = revision(&shell, cx);
+    release(cx, end);
+    assert_eq!(revision(&shell, cx), rev + 1);
+    assert!(cx
+        .debug_bounds("list-preview-divider")
+        .unwrap()
+        .contains(&end));
+    assert!(shell.read_with(cx, |shell, _| shell.list_preview.hovered));
+}
+
+#[gpui::test]
+fn list_preview_divider_defers_live_video_refinement_and_keeps_transport_inside(
+    cx: &mut TestAppContext,
+) {
+    let (shell, cx) = open(cx, r#""view":"list","preview":{"list":true}"#);
+    let player = play_video(&shell, cx);
+    resize_content(&shell, cx);
+    let view = shell.read_with(cx, |shell, _| shell.selection_preview(0).unwrap());
+    let mode = |cx: &VisualTestContext| view.read_with(cx, |view, _| view.refinement_mode);
+    let decoder_size = |cx: &VisualTestContext| {
+        player.read_with(cx, |player, _| {
+            let subject = player.subject.as_ref().unwrap();
+            (subject.box_w, subject.box_h)
+        })
+    };
+    let start = divider(cx);
+    let before = decoder_size(cx);
+    let items = [
+        "column-preview-name",
+        "column-preview-facts",
+        "column-preview-transport",
+    ];
+    let layout = geometry(&shell, cx);
+    let min = point(px(layout.status.width - 2.), start.y);
+    cx.simulate_mouse_down(start, MouseButton::Left, Modifiers::none());
+    for x in [start.x + px(50.), start.x + px(90.), min.x] {
+        move_divider(cx, point(x, start.y));
+        assert_eq!(mode(cx), RefinementMode::Deferred);
+        assert_eq!(decoder_size(cx), before);
+    }
+    assert_eq!(
+        geometry(&shell, cx).list_preview.unwrap().width,
+        PREVIEW_MIN_WIDTH
+    );
+    assert_inside(cx, &items);
+    release(cx, min);
+    assert_eq!(mode(cx), RefinementMode::Active);
+    assert!(decoder_size(cx).0 < before.0);
+
+    let start = divider(cx);
+    let before = decoder_size(cx);
+    let max = point(px(layout.panes[0].x), start.y);
+    cx.simulate_mouse_down(start, MouseButton::Left, Modifiers::none());
+    move_divider(cx, max);
+    assert_eq!(mode(cx), RefinementMode::Deferred);
+    assert_eq!(decoder_size(cx), before);
+    let rect = geometry(&shell, cx).list_preview.unwrap();
+    assert_eq!(
+        (rect.width, rect.height),
+        (1600. - LIST_MIN_WIDTH - DIVIDER_WIDTH, 540.)
+    );
+    assert_inside(cx, &items);
+    release(cx, max);
+    assert_eq!(mode(cx), RefinementMode::Active);
+    assert!(decoder_size(cx).0 > before.0);
+    assert_inside(cx, &items);
+}
+
+#[gpui::test]
+fn list_preview_folder_name_and_late_owner_fit_at_both_saved_width_stops(cx: &mut TestAppContext) {
+    let (shell, cx) = open(cx, r#""view":"list","preview":{"list":true}"#);
+    land(
+        &shell,
+        cx,
+        "/files",
+        vec![folder("photos"), folder("archives")],
+        1,
+    );
+    resize_content(&shell, cx);
+    let preview_height = 540.;
+    let layout = geometry(&shell, cx);
+    let min = layout.status.width - 2.;
+    let max = layout.panes[0].x;
+    let items = ["column-preview-name", "column-preview-facts"];
+    for (index, (x, width)) in [
+        (min, PREVIEW_MIN_WIDTH),
+        (max, 1600. - LIST_MIN_WIDTH - DIVIDER_WIDTH),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        super::set_cursor(&shell, cx, index);
+        draw(cx);
+        let (_, _, token) = shown(&shell, cx);
+        let start = divider(cx);
+        let end = point(px(x), start.y);
+        cx.simulate_mouse_down(start, MouseButton::Left, Modifiers::none());
+        move_divider(cx, end);
+        assert_inside(cx, &items);
+        release(cx, end);
+        let saved = geometry(&shell, cx).list_preview.unwrap();
+        assert_eq!((saved.width, saved.height), (width, preview_height));
+
+        cx.simulate_resize(size(px(1100.), px(700.)));
+        draw(cx);
+        resize_content(&shell, cx);
+        assert_eq!(geometry(&shell, cx).list_preview, Some(saved));
+        assert_inside(cx, &items);
+        assert!(cx.debug_bounds("column-preview-fact-3").is_none());
+        edit(&shell, cx, |shell, window, cx| {
+            let owner =
+                format!(r#"{{"t":"meta","row":{index},"token":{token},"owner":"local-user"}}"#);
+            shell.receive(0, crate::backend::Event::Producer(owner), window, cx);
+        });
+        draw(cx);
+        assert_inside(
+            cx,
+            &[
+                "column-preview-fact-3",
+                "column-preview-name",
+                "column-preview-facts",
+            ],
+        );
+    }
+}

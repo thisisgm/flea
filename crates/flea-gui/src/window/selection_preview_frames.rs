@@ -29,6 +29,8 @@ pub(crate) struct Frames {
     pub blank: u64,
     pub blink_backs: u64,
     pub lost: u64,
+    #[cfg(test)]
+    pub(crate) scans: u64,
     last: (u64, u64),
     drawn: VecDeque<(u64, Stamp)>,
     pending: VecDeque<(u64, Stamp)>,
@@ -46,6 +48,10 @@ impl Frames {
     fn receive(&mut self, event: FrameFeedbackEvent) {
         match event {
             FrameFeedbackEvent::Submitted { draw_id, frame_id } => {
+                #[cfg(test)]
+                {
+                    self.scans += 1;
+                }
                 if let Some((_, stamp)) = self.drawn.iter().find(|(id, _)| *id == draw_id) {
                     if self.pending.len() == 512 {
                         self.pending.pop_front();
@@ -79,10 +85,19 @@ impl Frames {
     }
 }
 impl SelectionPreview {
-    pub(crate) fn observe_frames(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn observe_frames(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let frames = self.frames.clone();
         self.frame_feedback = window
             .observe_frame_feedback(cx, move |event, _, _| frames.borrow_mut().receive(event));
         self.frames.borrow_mut().available = self.frame_feedback.is_some();
+    }
+
+    pub(super) fn stop_observing_frames(&mut self) {
+        self.frame_feedback = None;
+        let mut frames = self.frames.borrow_mut();
+        frames.available = false;
+        frames.drawn.clear();
+        frames.pending.clear();
+        frames.animation = None;
     }
 }

@@ -1,4 +1,5 @@
 //! Wakes idle workers through inotify, with a timed poll while any required watch is unavailable.
+use flea::mount_table::MountWatch;
 use std::{
     collections::HashMap,
     ffi::{c_int, c_uint, c_void, OsString},
@@ -12,6 +13,59 @@ use std::{
 
 mod watch;
 
+#[derive(Default)]
+pub(crate) enum MountEvents {
+    #[default]
+    Off,
+    Kernel(MountWatch),
+    #[cfg(test)]
+    Simulated(std::os::unix::net::UnixDatagram),
+    #[cfg(test)]
+    Scripted(Box<dyn FnMut() -> (c_int, bool) + Send>),
+}
+
+impl MountEvents {
+    fn descriptor(&mut self) -> (PollFd, bool) {
+        let (fd, events, renewed) = match self {
+            Self::Off => (-1, 0, false),
+            Self::Kernel(watch) => {
+                let (fd, renewed) = watch.descriptor();
+                (fd, MountWatch::EVENTS, renewed)
+            }
+            #[cfg(test)]
+            Self::Simulated(socket) => {
+                use std::os::fd::AsRawFd;
+                (socket.as_raw_fd(), POLLIN, false)
+            }
+            #[cfg(test)]
+            Self::Scripted(next) => {
+                let (fd, renewed) = next();
+                (fd, POLLIN, renewed)
+            }
+        };
+        (
+            PollFd {
+                fd,
+                events,
+                revents: 0,
+            },
+            renewed,
+        )
+    }
+
+    fn changed(&mut self, events: i16) -> bool {
+        match self {
+            Self::Off => false,
+            Self::Kernel(watch) => watch.changed(events),
+            #[cfg(test)]
+            Self::Simulated(socket) => events & POLLIN != 0 && socket.recv(&mut [0]).is_ok(),
+            #[cfg(test)]
+            Self::Scripted(_) => false,
+        }
+    }
+}
+
+// SAFETY: The declarations match Linux libc, including the repr(C) PollFd layout.
 unsafe extern "C" {
     fn inotify_init1(flags: c_int) -> c_int;
     fn eventfd(initval: c_uint, flags: c_int) -> c_int;
@@ -48,6 +102,7 @@ struct Fd(c_int);
 impl Drop for Fd {
     fn drop(&mut self) {
         if self.0 >= 0 {
+            // SAFETY: This Fd owns the live descriptor and closes it once on drop.
             unsafe { close(self.0) };
         }
     }
@@ -62,6 +117,7 @@ pub(crate) struct DirWake {
 impl Drop for DirWake {
     fn drop(&mut self) {
         let one = 1u64;
+        // SAFETY: The Arc keeps the eventfd open and one provides exactly eight initialized bytes.
         while unsafe { write(self.stop.0, (&raw const one).cast(), size_of::<u64>()) } < 0 {
             if io::Error::last_os_error().kind() != io::ErrorKind::Interrupted {
                 break;
@@ -93,17 +149,24 @@ impl From<PathBuf> for DirWatch {
 
 type Watches = HashMap<c_int, Vec<Option<OsString>>>;
 
-fn matches_events(mut bytes: &[u8], watches: &Watches) -> bool {
-    while let Some(header) = bytes.get(..EVENT_HEADER) {
+// Sample input: struct inotify_event { wd, mask, cookie, len, name[len] } with NUL-padded name bytes.
+fn events(mut bytes: &[u8]) -> impl Iterator<Item = (c_int, u32, &[u8])> {
+    std::iter::from_fn(move || {
+        let header = bytes.get(..EVENT_HEADER)?;
         let word = |at| u32::from_ne_bytes(header[at..at + 4].try_into().expect("inotify word"));
         let wd = word(0) as c_int;
         let mask = word(4);
         let length = word(12) as usize;
-        let Some(name) = bytes[EVENT_HEADER..].get(..length) else {
-            break;
-        };
+        let name = bytes[EVENT_HEADER..].get(..length)?;
         let name = name.split(|&byte| byte == 0).next().unwrap_or_default();
-        if mask & IN_IGNORED == 0
+        bytes = &bytes[EVENT_HEADER + length..];
+        Some((wd, mask, name))
+    })
+}
+
+fn matches_events(bytes: &[u8], watches: &Watches) -> bool {
+    events(bytes).any(|(wd, mask, name)| {
+        mask & IN_IGNORED == 0
             && (wd == -1
                 || watches.get(&wd).is_some_and(|filters| {
                     name.is_empty()
@@ -113,22 +176,25 @@ fn matches_events(mut bytes: &[u8], watches: &Watches) -> bool {
                                 .is_none_or(|filter| filter.as_bytes() == name)
                         })
                 }))
-        {
-            return true;
-        }
-        bytes = &bytes[EVENT_HEADER + length..];
-    }
-    false
+    })
 }
 
-fn drain(inotify: c_int, buf: &mut [u8], watches: &Watches) -> bool {
+fn drain(
+    inotify: c_int,
+    buf: &mut [u8],
+    watches: &Watches,
+    observe: &mut impl FnMut(&[u8]),
+) -> bool {
     let mut changed = false;
     for _ in 0..MAX_DRAIN_READS {
+        // SAFETY: The caller keeps inotify open and buf is writable for its full length.
         let read = unsafe { read(inotify, buf.as_mut_ptr().cast(), buf.len()) };
         let Ok(read @ 1..) = usize::try_from(read) else {
             break;
         };
-        changed |= matches_events(&buf[..read], watches);
+        let batch = &buf[..read];
+        observe(batch);
+        changed |= matches_events(batch, watches);
     }
     changed
 }
@@ -140,24 +206,81 @@ pub(crate) fn start(
     tick: Duration,
     wake: impl FnMut() -> bool + Send + 'static,
 ) -> io::Result<DirWake> {
-    start_with(name, dirs, tick, wake, true, || {})
+    start_mounts(name, dirs, tick, wake, MountEvents::Off)
+}
+
+pub(crate) fn start_mounts(
+    name: &'static str,
+    dirs: Vec<DirWatch>,
+    tick: Duration,
+    wake: impl FnMut() -> bool + Send + 'static,
+    mounts: MountEvents,
+) -> io::Result<DirWake> {
+    start_loop(name, dirs, tick, wake, true, (|| {}, |_| {}), mounts)
 }
 
 // `inotify` false stands in for a kernel without it, so a test can drive the fallback.
+#[cfg(test)]
 fn start_with(
+    name: &'static str,
+    dirs: Vec<DirWatch>,
+    tick: Duration,
+    wake: impl FnMut() -> bool + Send + 'static,
+    inotify_enabled: bool,
+    before_rearm: impl FnMut() + Send + 'static,
+) -> io::Result<DirWake> {
+    start_observed(
+        name,
+        dirs,
+        tick,
+        wake,
+        inotify_enabled,
+        before_rearm,
+        |_| {},
+    )
+}
+
+#[cfg(test)]
+fn start_observed(
+    name: &'static str,
+    dirs: Vec<DirWatch>,
+    tick: Duration,
+    wake: impl FnMut() -> bool + Send + 'static,
+    inotify_enabled: bool,
+    before_rearm: impl FnMut() + Send + 'static,
+    observe: impl FnMut(&[u8]) + Send + 'static,
+) -> io::Result<DirWake> {
+    start_loop(
+        name,
+        dirs,
+        tick,
+        wake,
+        inotify_enabled,
+        (before_rearm, observe),
+        MountEvents::Off,
+    )
+}
+
+fn start_loop(
     name: &'static str,
     dirs: Vec<DirWatch>,
     tick: Duration,
     mut wake: impl FnMut() -> bool + Send + 'static,
     inotify_enabled: bool,
-    mut before_rearm: impl FnMut() + Send + 'static,
+    (mut before_rearm, mut observe): (
+        impl FnMut() + Send + 'static,
+        impl FnMut(&[u8]) + Send + 'static,
+    ),
+    mut mounts: MountEvents,
 ) -> io::Result<DirWake> {
     let inotify = Fd(if inotify_enabled {
+        // SAFETY: These valid flags request a fresh nonblocking inotify fd that Fd owns on success.
         unsafe { inotify_init1(NONBLOCK | CLOEXEC) }
     } else {
         -1
     });
     let inotify_error = (inotify.0 < 0 && inotify_enabled).then(io::Error::last_os_error);
+    // SAFETY: These valid flags request a fresh nonblocking eventfd that Fd owns on success.
     let stop = Fd(unsafe { eventfd(0, NONBLOCK | CLOEXEC) });
     if stop.0 < 0 {
         return Err(io::Error::last_os_error());
@@ -167,6 +290,8 @@ fn start_with(
     if let Some(error) = inotify_error {
         eprintln!("flea-gui: {name} wake: inotify: {error}; changes wait for the poll");
     }
+    // Subscribe before arming paths so a concurrent mount change queues another arm.
+    let _ = mounts.descriptor();
     // Armed before this returns, so a change made right after start is never missed.
     let mut armed = inotify.0 >= 0 && watch::arm(inotify.0, name, &dirs, &mut told, &mut held);
     let stopping = stop.clone();
@@ -178,14 +303,20 @@ fn start_with(
             let mut buf = [0u8; DRAIN_BYTES];
             let mut due = Instant::now() + tick;
             loop {
-                let wait = if armed {
+                let (mount_fd, renewed) = mounts.descriptor();
+                let missing_mounts = mount_fd.fd < 0 && !matches!(mounts, MountEvents::Off);
+                let timed = !armed || missing_mounts;
+                // A renewed subscription needs a re-arm for topology changes missed while closed.
+                let wait = if renewed {
+                    0
+                } else if !timed {
                     -1
                 } else {
                     let left = due.saturating_duration_since(Instant::now());
                     c_int::try_from(left.as_nanos().div_ceil(NANOS_PER_MILLISECOND))
                         .unwrap_or(c_int::MAX)
                 };
-                // poll skips a negative fd, so a missing inotify leaves only the stop descriptor.
+                // poll skips a negative fd when mountinfo or inotify is unavailable.
                 let mut fds = [
                     PollFd {
                         fd: inotify.0,
@@ -197,7 +328,9 @@ fn start_with(
                         events: POLLIN,
                         revents: 0,
                     },
+                    mount_fd,
                 ];
+                // SAFETY: fds is a writable array of fds.len() repr(C) entries, with live descriptors or -1.
                 let ready = unsafe { poll(fds.as_mut_ptr(), fds.len(), wait) };
                 if fds[1].revents != 0 {
                     return;
@@ -208,8 +341,13 @@ fn start_with(
                     }
                     thread::sleep(tick);
                 }
-                let event = fds[0].revents != 0 && drain(inotify.0, &mut buf, &held);
-                let changed = event || ready < 0 || (!armed && Instant::now() >= due);
+                let event = fds[0].revents != 0 && drain(inotify.0, &mut buf, &held, &mut observe);
+                let topology_changed = mounts.changed(fds[2].revents);
+                let changed = event
+                    || topology_changed
+                    || renewed
+                    || ready < 0
+                    || (timed && Instant::now() >= due);
                 if changed && inotify.0 >= 0 {
                     // Leave events arriving during arm queued for the next poll.
                     before_rearm();
@@ -229,3 +367,7 @@ fn start_with(
 #[cfg(test)]
 #[path = "dirwake_tests.rs"]
 pub(crate) mod tests;
+
+#[cfg(test)]
+#[path = "dirwake_edge_tests.rs"]
+mod edge_tests;

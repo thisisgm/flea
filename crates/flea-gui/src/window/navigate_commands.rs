@@ -82,6 +82,7 @@ impl Shell {
             self.cancel_recent_ask(side, cx);
         }
         if listed {
+            self.hold_list_preview_navigation(side, window, cx);
             self.arm_transition(side, window, cx);
             self.arm_listing_wait(side, window, cx);
         }

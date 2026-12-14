@@ -1,7 +1,10 @@
 //! The toolbar button owns pointer capture, its sized mark and its focus frame.
-use super::{action_label, ChromeView, Sizes, ACTIONS, GLYPHS, MODES};
+use super::{action_label, ChromeView, Sizes, ACTIONS, GLYPHS, MODES, PREVIEW};
 use crate::path::mark::{mark_ink, mark_sized};
-use gpui::{accesskit::Action, canvas, div, prelude::*, px, Context, Hsla, MouseButton};
+use gpui::{
+    accesskit::Action, canvas, div, prelude::*, px, AppContext, Context, Hsla, MouseButton, Render,
+    Window,
+};
 
 fn surface(live: bool, over: bool, pressed: bool, ink: Hsla) -> Option<Hsla> {
     if !live {
@@ -49,129 +52,129 @@ impl ChromeView {
         let selected = MODES
             .iter()
             .find(|(slot, _)| *slot == index)
-            .map(|(_, mode)| self.inputs.view == *mode);
+            .map(|(_, mode)| self.inputs.view == *mode)
+            .or_else(|| (index == PREVIEW).then_some(self.inputs.preview).flatten());
         let label = action_label(&self.path.read(cx).catalog, ACTIONS[index]);
-        crate::accessibility::button(div().id(("chrome-button", index)), label, selected, live)
-            .w(px(sizes.slot))
-            .h(px(sizes.band))
-            .flex_none()
-            .relative()
-            .flex()
-            .justify_center()
-            // Keep a disabled former focus owner mounted until key navigation rehomes it.
-            .when(live || control.focused, |button| {
-                button.track_focus(&self.focus[index])
-            })
-            .when(live, |button| {
-                let owner = cx.entity().downgrade();
-                button.on_a11y_action(Action::Click, move |_, _, cx| {
-                    let _ = owner.update(cx, |view, cx| view.activate_button(index, cx));
-                })
-            })
-            .hover_listener_mode(gpui::HoverListenerMode::InputModalityIndependent)
-            .on_hover(cx.listener(move |view, hovered: &bool, _, cx| {
-                let mut frame = view.frame.borrow_mut();
-                let control = &mut frame.controls[index];
-                let was_hovered = control.hovered;
-                control.pointer_over = *hovered;
-                control.hovered = control.pointer_over && control.enabled && view.inputs.live;
-                let down = control.pointer_down && control.hovered && control.enabled;
-                if control.pressed != down || control.hovered != was_hovered {
-                    control.set_pressed(down, cx.background_executor().now(), cx.reduce_motion());
-                    cx.notify();
-                }
-            }))
-            .on_mouse_down(
-                MouseButton::Left,
-                cx.listener(move |view, event: &gpui::MouseDownEvent, _, cx| {
-                    if live && view.inputs.live {
-                        let mut frame = view.frame.borrow_mut();
-                        let control = &mut frame.controls[index];
-                        control.pointer_down = true;
-                        control.press_origin = Some(event.position);
-                        control.press_at = Some(cx.background_executor().now());
-                        control.set_pressed(
-                            true,
-                            cx.background_executor().now(),
-                            cx.reduce_motion(),
-                        );
-                        drop(frame);
-                        cx.notify();
-                    }
-                    cx.stop_propagation();
+        let tip = (index == PREVIEW && live).then(|| label.clone());
+        crate::accessibility::button(
+            div()
+                .id(("chrome-button", index))
+                .when_some(tip, |button, tip| {
+                    button.tooltip(move |_, cx| cx.new(|_| PreviewTip(tip.clone())).into())
                 }),
-            )
-            .on_mouse_up(
-                MouseButton::Left,
-                cx.listener(move |view, event: &gpui::MouseUpEvent, _, cx| {
+            label,
+            selected,
+            live,
+        )
+        .w(px(sizes.slot))
+        .h(px(sizes.band))
+        .flex_none()
+        .relative()
+        .flex()
+        .justify_center()
+        // Keep a disabled former focus owner mounted until key navigation rehomes it.
+        .when(live || control.focused, |button| {
+            button.track_focus(&self.focus[index])
+        })
+        .when(live, |button| {
+            let owner = cx.entity().downgrade();
+            button.on_a11y_action(Action::Click, move |_, _, cx| {
+                let _ = owner.update(cx, |view, cx| view.activate_button(index, cx));
+            })
+        })
+        .hover_listener_mode(gpui::HoverListenerMode::InputModalityIndependent)
+        .on_hover(cx.listener(move |view, hovered: &bool, _, cx| {
+            let mut frame = view.frame.borrow_mut();
+            let control = &mut frame.controls[index];
+            let was_hovered = control.hovered;
+            control.pointer_over = *hovered;
+            control.hovered = control.pointer_over && control.enabled && view.inputs.live;
+            let down = control.pointer_down && control.hovered && control.enabled;
+            if control.pressed != down || control.hovered != was_hovered {
+                control.set_pressed(down, cx.background_executor().now(), cx.reduce_motion());
+                cx.notify();
+            }
+        }))
+        .on_mouse_down(
+            MouseButton::Left,
+            cx.listener(move |view, event: &gpui::MouseDownEvent, _, cx| {
+                if live && view.inputs.live {
                     let mut frame = view.frame.borrow_mut();
                     let control = &mut frame.controls[index];
-                    let activate = live
-                        && view.inputs.live
-                        && control.pointer_down
-                        && super::super::tap::within_threshold(
-                            control.press_origin,
-                            event.position,
-                        )
-                        && super::super::tap::short_press(
-                            control.press_at,
-                            cx.background_executor().now(),
-                        )
-                        && control.pressed
-                        && control
-                            .bounds
-                            .is_some_and(|bounds| bounds.contains(&event.position));
-                    control.pointer_down = false;
-                    control.set_pressed(false, cx.background_executor().now(), cx.reduce_motion());
+                    control.pointer_down = true;
+                    control.press_origin = Some(event.position);
+                    control.press_at = Some(cx.background_executor().now());
+                    control.set_pressed(true, cx.background_executor().now(), cx.reduce_motion());
                     drop(frame);
                     cx.notify();
-                    if activate {
-                        view.activate_button(index, cx);
-                    }
-                    cx.stop_propagation();
-                }),
+                }
+                cx.stop_propagation();
+            }),
+        )
+        .on_mouse_up(
+            MouseButton::Left,
+            cx.listener(move |view, event: &gpui::MouseUpEvent, _, cx| {
+                let mut frame = view.frame.borrow_mut();
+                let control = &mut frame.controls[index];
+                let activate = live
+                    && view.inputs.live
+                    && control.pointer_down
+                    && super::super::tap::within_threshold(control.press_origin, event.position)
+                    && super::super::tap::short_press(
+                        control.press_at,
+                        cx.background_executor().now(),
+                    )
+                    && control.pressed
+                    && control
+                        .bounds
+                        .is_some_and(|bounds| bounds.contains(&event.position));
+                control.pointer_down = false;
+                control.set_pressed(false, cx.background_executor().now(), cx.reduce_motion());
+                drop(frame);
+                cx.notify();
+                if activate {
+                    view.activate_button(index, cx);
+                }
+                cx.stop_propagation();
+            }),
+        )
+        .on_mouse_up_out(
+            MouseButton::Left,
+            cx.listener(move |view, _, _, cx| {
+                let mut frame = view.frame.borrow_mut();
+                let control = &mut frame.controls[index];
+                if control.pointer_down {
+                    control.pointer_down = false;
+                    control.set_pressed(false, cx.background_executor().now(), cx.reduce_motion());
+                    cx.notify();
+                }
+            }),
+        )
+        .when_some(fill, |button, fill| button.child(ring().bg(fill)))
+        .child(
+            div()
+                .h(px(sizes.inner()))
+                .flex()
+                .items_center()
+                .child(mark_sized(
+                    glyph,
+                    sizes.mark,
+                    ink,
+                    self.frame.clone(),
+                    index,
+                )),
+        )
+        .child(
+            canvas(
+                move |bounds, _, _| frame.borrow_mut().controls[index].bounds = Some(bounds),
+                |_, _, _, _| {},
             )
-            .on_mouse_up_out(
-                MouseButton::Left,
-                cx.listener(move |view, _, _, cx| {
-                    let mut frame = view.frame.borrow_mut();
-                    let control = &mut frame.controls[index];
-                    if control.pointer_down {
-                        control.pointer_down = false;
-                        control.set_pressed(
-                            false,
-                            cx.background_executor().now(),
-                            cx.reduce_motion(),
-                        );
-                        cx.notify();
-                    }
-                }),
-            )
-            .when_some(fill, |button, fill| button.child(ring().bg(fill)))
-            .child(
-                div()
-                    .h(px(sizes.inner()))
-                    .flex()
-                    .items_center()
-                    .child(mark_sized(
-                        glyph,
-                        sizes.mark,
-                        ink,
-                        self.frame.clone(),
-                        index,
-                    )),
-            )
-            .child(
-                canvas(
-                    move |bounds, _, _| frame.borrow_mut().controls[index].bounds = Some(bounds),
-                    |_, _, _, _| {},
-                )
-                .absolute()
-                .size_full(),
-            )
-            .when(focused, |button| {
-                button.child(ring().border_1().border_color(foreground))
-            })
+            .absolute()
+            .size_full(),
+        )
+        .when(focused, |button| {
+            button.child(ring().border_1().border_color(foreground))
+        })
     }
 
     fn activate_button(&self, index: usize, cx: &mut Context<Self>) {
@@ -186,12 +189,34 @@ impl ChromeView {
             2 => self.inputs.view != super::View::Grid,
             3 => self.inputs.view == super::View::Grid && self.inputs.filter,
             4 => self.inputs.view == super::View::Grid && self.inputs.sort,
+            PREVIEW => self.inputs.preview.is_some(),
             super::COPY => self.inputs.view != super::View::Dual && !self.path.read(cx).editing(),
             _ => true,
         };
         if allowed {
             cx.emit(ACTIONS[index]);
         }
+    }
+}
+
+struct PreviewTip(String);
+
+impl Render for PreviewTip {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = cx
+            .try_global::<crate::palette::Theme>()
+            .copied()
+            .unwrap_or_default();
+        let face = crate::list::Typeface::for_window(window, cx);
+        let metrics = crate::list::Metrics::for_typeface(&face);
+        div()
+            .px(px(metrics.gap))
+            .py(px(metrics.edge))
+            .bg(theme.surface)
+            .text_color(theme.foreground)
+            .text_size(face.caption)
+            .font_family(face.font.family)
+            .child(self.0.clone())
     }
 }
 
@@ -214,6 +239,7 @@ mod tests {
                 path,
                 super::super::Inputs {
                     view: View::Grid,
+                    preview: None,
                     live: true,
                     back: false,
                     up: true,

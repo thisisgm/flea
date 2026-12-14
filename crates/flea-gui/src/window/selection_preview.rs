@@ -32,6 +32,9 @@ pub(crate) mod docs;
 mod events;
 #[path = "selection_preview_fitted.rs"]
 mod fitted;
+#[path = "selection_preview_folder.rs"]
+mod folder;
+pub(super) use folder::folder_facts;
 #[path = "selection_preview_frames.rs"]
 mod frame_feedback;
 #[path = "selection_preview_host.rs"]
@@ -48,6 +51,7 @@ pub(crate) mod multi;
 pub(crate) mod observation;
 #[path = "selection_preview_owner.rs"]
 mod owner;
+pub(crate) use owner::RefinementMode;
 pub use owner::SelectionPreview;
 #[path = "selection_preview_picture.rs"]
 pub(crate) mod picture;
@@ -93,6 +97,7 @@ pub enum Kind {
     Office,
     Symlink,
     Facts,
+    Folder,
     Multi,
 }
 impl Kind {
@@ -110,6 +115,7 @@ impl Kind {
             Self::Office => "office",
             Self::Symlink => "symlink",
             Self::Facts => "unsupported",
+            Self::Folder => "folder",
             Self::Multi => "multi",
         }
     }
@@ -145,7 +151,7 @@ impl Kind {
             Self::Archive => State::Archive,
             Self::Symlink => State::Symlink,
             Self::Multi => State::Multi,
-            Self::Model | Self::Office | Self::Facts => State::Unsupported,
+            Self::Model | Self::Office | Self::Facts | Self::Folder => State::Unsupported,
         }
     }
     fn of(row: &RowFacts) -> Self {
@@ -202,16 +208,30 @@ pub(crate) struct Subject {
     pub selected_count: usize,
 }
 impl Subject {
-    pub(crate) fn for_pane(host: &super::pane::PaneHost) -> Option<Self> {
-        let row = host.pane.held.row(host.pane.cursor)?;
-        if row.name.is_empty() || (row.dir && host.selected.len() <= 1) {
+    pub(crate) fn for_pane(
+        host: &super::pane::PaneHost,
+        mode: super::startup::View,
+    ) -> Option<Self> {
+        let row = host.pane.held.row(host.pane.cursor).filter(|_| {
+            mode != super::startup::View::List || host.filter.shown_total(host.pane.held.total) > 0
+        })?;
+        if row.name.is_empty()
+            || (row.dir && host.selected.len() <= 1 && mode != super::startup::View::List)
+        {
             return None;
         }
+        let mut row = row.clone();
+        if row.dir && host.selected.len() <= 1 {
+            row.inline = host
+                .sizes
+                .walked(host.pane.held.listing, host.pane.cursor)
+                .or(row.inline);
+        }
         Some(Self {
-            directory: host.pane.path().into(),
+            directory: host::subject_directory(host.pane.path()),
             listing: host.pane.held.listing,
             index: host.pane.cursor,
-            row: row.clone(),
+            row,
             selected_count: host.selected.len(),
             selected: if host.selected.len() > 1 {
                 host.pane
@@ -237,6 +257,8 @@ impl Subject {
     fn kind(&self) -> Kind {
         if self.selected_count > 1 {
             Kind::Multi
+        } else if self.row.dir {
+            Kind::Folder
         } else {
             match Kind::of(&self.row) {
                 // A row with no known type (.jc141rc, notes) previews as text when it reads as text, a #! script as code.

@@ -94,14 +94,16 @@ impl Shell {
         {
             self.retire_menu(window, cx);
         }
-        if self.route_surface_event(side, &event, window, cx) {
-            return;
-        }
         if let BackendEvent::Producer(line) = &event {
             if self.filter_line(side, line, cx) {
                 self.filter_answered(side, window, cx);
                 return;
             }
+        }
+        if self.route_surface_event(side, &event, window, cx) {
+            return;
+        }
+        if let BackendEvent::Producer(line) = &event {
             if self.search_line(side, line, window, cx) {
                 return;
             }

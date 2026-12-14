@@ -140,6 +140,21 @@ fn missing_chain_starts_empty_and_arms_new_trash_without_sibling_notifications()
 }
 
 #[test]
+fn an_intermediate_file_can_be_replaced_by_the_missing_trash_chain() {
+    let fixture = Fixture::new();
+    let blocked = fixture.data.parent().unwrap();
+    fs::write(blocked, "").unwrap();
+    let (_monitor, heard) = fixture.start().unwrap();
+    assert_eq!(next(&heard), Heard::Count(0));
+    quiet(&heard);
+    fixture.move_out(blocked);
+    let trash = fixture.create_trash();
+    fs::write(trash.join("files/new"), "").unwrap();
+    settled(&heard, 1);
+    quiet(&heard);
+}
+
+#[test]
 fn burst_settles_once_and_counts_only_direct_files_entries() {
     let fixture = Fixture::new();
     let trash = fixture.create_trash();

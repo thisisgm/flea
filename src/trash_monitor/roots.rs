@@ -160,19 +160,10 @@ impl Watches {
             };
             path.push(name);
             let cross_mount = mounts.cross_mount(&path)?;
-            if path == home {
-                let Some(child) = self.child(&dir, name, cross_mount, Symlink::Error)? else {
-                    return Ok(());
-                };
-                dir = child;
-                break;
-            }
-            self.interest(&dir)?.children.insert(name.to_owned());
-            match fd::directory(Some(&dir), name, cross_mount) {
-                Ok(child) => dir = child,
-                Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
-                Err(error) => return Err(error.into()),
-            }
+            let Some(child) = self.child(&dir, name, cross_mount, Symlink::Error)? else {
+                return Ok(());
+            };
+            dir = child;
         }
         let meta = dir.metadata()?;
         contents.home[0] = Some((meta.dev(), meta.ino()));

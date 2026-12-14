@@ -6,7 +6,9 @@ impl SelectionPreview {
     /// A wait starts with its pending subject; the mark and caption may draw once it has lasted `delay::SHOW_AFTER_MS`.
     pub(super) fn reveal(&mut self, cx: &mut Context<Self>) -> bool {
         let now = self.now(cx);
-        let waiting = self.visible && (self.pending.is_some() || self.drawn.is_none());
+        let waiting = self.visible
+            && self.refinement_mode != super::owner::RefinementMode::Empty
+            && (self.pending.is_some() || self.drawn.is_none());
         let mut swap = self.port.0.borrow_mut();
         let due = swap.wait.observe(waiting, now);
         let later = swap.wait.held_until(now);
