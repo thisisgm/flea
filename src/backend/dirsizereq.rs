@@ -1,4 +1,5 @@
 // Viewport size requests, worker scheduling and generation-checked result publication.
+use crate::backend::dirsize::CachedSize;
 use crate::backend::dirsizeworker::Done;
 use crate::backend::proto::dirsized_line;
 use crate::backend::state::State;
@@ -28,18 +29,22 @@ pub fn queue_dirsizes(out: &mut impl Write, st: &mut State, rows: &[usize]) {
         if row >= st.listing.len() || !st.listing.is_dir(row) {
             continue;
         }
-        if let Some(&(bytes, partial)) = st.dirsizes.get(&row) {
+        if let Some(&answer) = st.dirsizes.get(&row) {
+            let size = answer.size();
             writeln!(
                 out,
                 "{}",
-                super::rowguard::stamped(dirsized_line(row, bytes, partial, 0.0), st.generation)
+                super::rowguard::stamped(
+                    dirsized_line(row, size.bytes, size.partial, 0.0),
+                    st.generation
+                )
             )
             .ok();
             continue;
         }
         // A folder walked under an earlier listing and unchanged since answers without a walk.
         if let Some(bytes) = st.settled.get(&st.listing.path(&st.base, row)) {
-            st.dirsizes.insert(row, (bytes, false));
+            st.dirsizes.insert(row, CachedSize::Watched(bytes));
             let size = crate::backend::dirsize::DirSize {
                 bytes,
                 partial: false,
@@ -76,12 +81,10 @@ pub fn start_next(st: &mut State) {
 }
 
 // corner: a folder the sort budget cut off seeds nothing, so the worker still walks it properly.
-pub fn seed_answered(st: &mut State, sized: &[Option<crate::backend::dirsize::DirSize>]) {
-    for (row, size) in sized.iter().enumerate() {
-        if let Some(size) = size {
-            if !size.partial {
-                st.dirsizes.insert(row, (size.bytes, size.partial));
-            }
+pub fn seed_answered(st: &mut State, sized: &[Option<super::dirsize::SortSize>]) {
+    for (row, result) in sized.iter().enumerate() {
+        if let Some(answer) = result.and_then(|result| result.cached) {
+            st.dirsizes.insert(row, answer);
         }
     }
 }
@@ -91,11 +94,18 @@ pub fn report_done(out: &mut impl Write, st: &mut State, done: Done) {
         return;
     }
     let result = done.result;
-    st.dirsizes.insert(done.row, (result.bytes, result.partial));
-    if !result.partial && done.row < st.listing.len() {
-        st.settled
-            .settle(st.listing.path(&st.base, done.row), result.bytes, done.pins);
-    }
+    let answer = if result.partial {
+        CachedSize::WorkerFloor(result.bytes)
+    } else if done.row < st.listing.len()
+        && st
+            .settled
+            .settle(st.listing.path(&st.base, done.row), result.bytes, done.pins)
+    {
+        CachedSize::Watched(result.bytes)
+    } else {
+        CachedSize::WorkerUnpinned(result.bytes)
+    };
+    st.dirsizes.insert(done.row, answer);
     crate::backend::answersizes::learn(st, done.row, result);
     writeln!(
         out,
@@ -125,7 +135,7 @@ mod tests {
         let mut st = state(sandbox.path().to_path_buf(), events);
         st.generation = 3;
         st.dirsize_queue = vec![0, 1, 0];
-        st.dirsizes.insert(0, (17, false));
+        st.dirsizes.insert(0, CachedSize::Unpinned(17));
         cancel(
             &mut st,
             &[0],
@@ -142,7 +152,7 @@ mod tests {
             r#"{"c":"dirsizecancel","listing":3,"rows":[0]}"#,
         );
         assert_eq!(st.dirsize_queue, [1]);
-        assert_eq!(st.dirsizes.get(&0), Some(&(17, false)));
+        assert_eq!(st.dirsizes.get(&0), Some(&CachedSize::Unpinned(17)));
         assert!(current(&st, r#"{"c":"dirsize"}"#));
         assert!(!current(&st, r#"{"c":"dirsize","listing":2}"#));
         cancel(&mut st, &[], r#"{"c":"dirsizecancel"}"#);
@@ -155,7 +165,7 @@ mod tests {
         let (events, _rx) = channel();
         let mut st = state(sandbox.path().to_path_buf(), events);
         st.generation = 8;
-        st.dirsizes.insert(0, (42, false));
+        st.dirsizes.insert(0, CachedSize::Unpinned(42));
         let mut out = Vec::new();
         queue_dirsizes(&mut out, &mut st, &[0]);
         let line = String::from_utf8(out).unwrap();
@@ -200,27 +210,27 @@ mod tests {
 
     #[test]
     fn a_floor_is_not_seeded_so_the_worker_still_walks_that_folder() {
-        use crate::backend::dirsize::DirSize;
+        use crate::backend::dirsize::{DirSize, SortSize};
         let sandbox = TestDir::new("dirsize-seed");
         sandbox.dir("a");
         sandbox.dir("b");
         let (events, _rx) = channel();
         let mut st = state(sandbox.path().to_path_buf(), events);
         let sized = vec![
-            Some(DirSize {
+            Some(SortSize::walked(DirSize {
                 bytes: 40,
                 partial: false,
-            }),
-            Some(DirSize {
+            })),
+            Some(SortSize::walked(DirSize {
                 bytes: 9,
                 partial: true,
-            }),
+            })),
             None,
         ];
         seed_answered(&mut st, &sized);
         assert_eq!(
             st.dirsizes.get(&0),
-            Some(&(40, false)),
+            Some(&CachedSize::Unpinned(40)),
             "a completed walk answers from the cache"
         );
         assert_eq!(

@@ -21,10 +21,10 @@ fn fixture(columns: usize) -> (Frame, Band, Vec<usize>) {
         anchor: (0., 0.),
         end: (0., 0.),
         before: vec![9_999],
+        before_lone: false,
         cursor: 0,
         active: true,
-        additive: false,
-        shift: false,
+        modifiers: gpui::Modifiers::none(),
         direction: 0.,
         last: None,
         cells: None,
@@ -51,7 +51,7 @@ fn vf4_band_a_one_row_update_touches_only_its_strip_on_ten_thousand_rows() {
 #[test]
 fn vf4_band_grid_strips_preserve_additive_marks_and_filtered_indices() {
     let (frame, mut band, mut selected) = fixture(4);
-    band.additive = true;
+    band.modifiers.control = true;
     band.pointer = point(px(190.), px(20_000.));
     let shown: Vec<_> = (0..10_000).rev().collect();
     assert_eq!(
@@ -83,7 +83,7 @@ fn vf4_band_strip_result_matches_a_full_oracle_across_anchor_crossings() {
     band.anchor = (180., 40_005.);
     band.before = vec![3, 9_998];
     selected.clone_from(&band.before);
-    band.additive = true;
+    band.modifiers.control = true;
     let shown: Vec<_> = (0..frame.total).rev().collect();
     for (x, y) in [
         (390., 60_005.),
@@ -112,7 +112,7 @@ fn vf4_band_strip_result_matches_a_full_oracle_across_anchor_crossings() {
 
 // The selection a full rebuild makes: the starting marks when additive, plus every covered cell's row.
 fn oracle(band: &Band, frame: Frame, shown: Option<&[usize]>) -> Vec<usize> {
-    let mut rows = if band.additive {
+    let mut rows = if band.modifiers.control {
         band.before.clone()
     } else {
         Vec::new()
@@ -164,7 +164,7 @@ fn vf4_r1_a_new_filter_answer_mid_band_rebuilds_from_the_starting_marks() {
 #[test]
 fn vf4_r1_an_additive_band_over_unsorted_marks_keeps_one_sorted_copy() {
     let (frame, mut band, _) = fixture(1);
-    band.additive = true;
+    band.modifiers.control = true;
     band.before = vec![7, 2];
     let mut selected = vec![7, 2];
     band.pointer = point(px(90.), px(70.));

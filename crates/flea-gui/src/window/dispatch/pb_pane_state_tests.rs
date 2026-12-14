@@ -332,7 +332,7 @@ fn pb_pane_global_sort_is_saved_after_landing_with_remember_sort_off(cx: &mut Te
     assert!(
         patches
             .iter()
-            .any(|patch| patch == r#"{"sort":{"key":"size","reverse":false}}"#),
+            .any(|patch| patch == r#"{"sort":{"key":"size","reverse":true}}"#),
         "landed sort patches: {patches:?}"
     );
     cx.simulate_keystrokes("enter");

@@ -121,7 +121,7 @@ fn press_in_the_listed_rows_gap_chains_the_waiting_anchor() {
     assert_eq!(sorts.len(), 1);
     assert_eq!(text(sorts[0], "anchor"), "/listing/amber", "a gap press keeps the logical row, never nothing");
     assert_eq!(text(sorts[0], "by"), "size");
-    assert!(flag(sorts[0], "desc"), "the second press is the reverse");
+    assert!(!flag(sorts[0], "desc"), "the second press is the reverse");
     model.receive(plain_rows(&["bronze", "charlie.txt", "amber"]), &mut wire).unwrap();
     assert_eq!(model.cursor, 2, "rows for the first order move nothing by themselves");
     model.receive(listed(3, "/listing", "/listing/amber", "0"), &mut wire).unwrap();

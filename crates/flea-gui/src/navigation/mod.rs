@@ -5,8 +5,11 @@ mod fresh;
 pub mod history;
 mod landing;
 mod orders;
+mod paths;
 mod retry;
 mod selected;
+#[path = "size_settle.rs"]
+mod size_settle;
 pub mod sort;
 mod steps;
 pub mod watch;
@@ -49,6 +52,7 @@ pub enum Command {
         folders_first: bool,
         group_by_kind: bool,
         hidden_last: bool,
+        first: Option<sort::AnchoredWindow>,
     },
     Locate {
         path: String,
@@ -90,6 +94,7 @@ pub struct Navigator {
     pub history: History,
     pub restore: Option<Restore>,
     pub anchor: Option<Anchor>,
+    reread_after_paths: Option<Anchor>,
     pub(crate) deletion_anchor: Option<Anchor>,
     pub(crate) viewport: Option<anchor::Viewport>,
     pub(crate) grid_landing: Option<(usize, usize, f32)>,
@@ -213,6 +218,11 @@ impl Navigator {
         self.orders.explicit = true;
         let folders = self.folders.borrow();
         self.orders.preferences = Some((folders.global, folders.remember_sort));
+        drop(folders);
+        self.queue_sort(order, chosen);
+    }
+
+    fn queue_sort(&mut self, order: Order, chosen: bool) {
         self.orders.requests.push_back(RequestedOrder {
             order,
             sort: true,
@@ -312,6 +322,8 @@ impl Navigator {
         if !pane.begin(path.into(), options, now) {
             return Ok(false);
         }
+        self.clear_size_sort();
+        self.reread_after_paths = None;
         // This read covers prior notices; a later notice can still race the read and must survive.
         if path == pane.path() {
             self.watch.clear();

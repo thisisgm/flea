@@ -43,7 +43,7 @@ pub(super) fn apply(
             for view in row * columns + l..(row * columns + r).min(frame.total) {
                 touched += 1;
                 let row = index(view);
-                if band.additive && band.before.binary_search(&row).is_ok() {
+                if band.modifiers.control && band.before.binary_search(&row).is_ok() {
                     continue;
                 }
                 if let Ok(at) = selected.binary_search(&row) {

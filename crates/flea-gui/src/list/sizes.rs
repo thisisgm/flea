@@ -16,6 +16,9 @@ mod demand;
 #[path = "sizes_paint.rs"]
 mod paint;
 
+#[path = "sizes_order.rs"]
+mod order;
+
 // ui/Pane.qml: the first rest is 70 ms, subsequent rests 120 ms, with 240 answered rows.
 const FIRST_MS: u64 = 70;
 const SETTLE_MS: u64 = 120;
@@ -132,6 +135,7 @@ pub(crate) struct State {
     paint_dirty: bool,
     sizes: DirSizes,
     waiting: Vec<usize>,
+    size_order: order::Guard,
     key: Option<Key>,
     task: Option<Task<()>>,
     /// Backend.qml dirSizeRequests: every non-empty dirsize line this pane's backend was sent.
@@ -166,6 +170,18 @@ impl State {
 }
 
 impl State {
+    pub(crate) fn size_order_landed(&mut self, correction: bool) {
+        self.size_order.landed(correction, self.held.rows.len());
+    }
+
+    pub(crate) fn size_sort_sent(&mut self) {
+        self.size_order.sent();
+    }
+
+    pub(crate) fn size_sort_abandoned(&mut self, gated: bool) {
+        self.size_order.abandon(gated);
+    }
+
     /// A folder's finished walk for one row of the held listing; a partial or missing walk has no size to state.
     pub(crate) fn walked(&self, listing: usize, row: usize) -> Option<u64> {
         self.sizes
@@ -265,8 +281,13 @@ impl Shell {
         }
         let visible = demand::visible(host, self.view == View::Columns);
         host.sizes.task = None;
-        if let Err(error) = host.sizes.retain_visible(backend, &visible) {
-            host.record_error(error, &self.locale);
+        match host
+            .sizes
+            .retain_visible(backend, &visible, host.nav.order.key == "size")
+        {
+            Ok(true) => Self::defer_size_order(side, window, cx),
+            Ok(false) => {}
+            Err(error) => host.record_error(error, &self.locale),
         }
         host.sizes.discard_cancelled(&mut host.list.borrow_mut());
         let state = &mut host.sizes;
@@ -284,6 +305,12 @@ impl Shell {
                 this.update(cx, |shell, cx| shell.ask_list_sizes(side, key, window, cx))
             });
         }));
+    }
+
+    fn defer_size_order(side: usize, window: &Window, cx: &mut Context<Self>) {
+        cx.defer_in(window, move |shell, window, cx| {
+            shell.settle_size_order(side, window, cx)
+        });
     }
 
     fn ask_list_sizes(&mut self, side: usize, key: Key, window: &Window, cx: &mut Context<Self>) {
@@ -315,10 +342,17 @@ impl Shell {
         host.sizes.task = None;
         let visible = demand::visible(host, self.view == View::Columns);
         host.sizes.key = Some(key);
-        if let Err(error) = host.sizes.retain_visible(backend, &visible) {
-            host.record_error(error, &self.locale);
-            cx.notify();
-            return;
+        match host
+            .sizes
+            .retain_visible(backend, &visible, host.nav.order.key == "size")
+        {
+            Ok(true) => Self::defer_size_order(side, window, cx),
+            Ok(false) => {}
+            Err(error) => {
+                host.record_error(error, &self.locale);
+                cx.notify();
+                return;
+            }
         }
         host.sizes.paint_dirty |= host.sizes.sizes.retain_previous(&visible);
         host.sizes.discard_cancelled(&mut host.list.borrow_mut());
@@ -348,41 +382,6 @@ impl Shell {
                 host.record_error(error, &self.locale);
                 cx.notify();
             }
-        }
-    }
-
-    pub(crate) fn list_details(&mut self, side: usize, reply: Reply, cx: &mut Context<Self>) {
-        let Some(host) = self.panes[side].as_mut() else {
-            return;
-        };
-        if host.pane.busy() || host.stopped {
-            return;
-        }
-        match reply {
-            Reply::Filesystem { path, class } if path == host.path => {
-                let answer = (path, class);
-                if host.sizes.class.as_ref() != Some(&answer) {
-                    host.sizes.class = Some(answer);
-                    host.sizes.key = None;
-                    cx.notify();
-                }
-            }
-            Reply::Sized { listing, row, size }
-                if host.sizes.held.listing == host.pane.held.listing
-                    && host.sizes.path == host.path
-                    && listing.is_none_or(|listing| listing == host.pane.held.listing) =>
-            {
-                let Some(at) = host.sizes.waiting.iter().position(|asked| *asked == row) else {
-                    return;
-                };
-                host.sizes.waiting.swap_remove(at);
-                host.sizes.sizes.remember(row, size, CAP);
-                let mut list = host.list.borrow_mut();
-                list.view.folder_size(host.pane.held.listing, row, size);
-                list.retain_folder_sizes(&host.sizes.sizes);
-                cx.notify();
-            }
-            _ => {}
         }
     }
 }

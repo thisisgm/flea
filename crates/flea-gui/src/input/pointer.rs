@@ -120,8 +120,9 @@ impl Shell {
             let before = host.selected.len();
             let touched =
                 super::update_band(frame, band, &mut host.selected, host.input.shown.as_deref());
-            if touched > 0 || before != host.selected.len() {
-                host.input.selection.changed(&host.selected);
+            let clear = band.replacing() && host.input.selection.is_lone();
+            if clear || touched > 0 || before != host.selected.len() {
+                host.input.selection.band_changed(&host.selected, clear);
             }
         } else if moved {
             host.input.pointer_origin = true;
@@ -197,14 +198,21 @@ impl Shell {
                     host.input.shown.as_deref(),
                 );
             }
+            // A Shift tap that never travels keeps the selection, as SelectionBand.qml does.
+            let ground = !band.modifiers.control && !band.modifiers.shift;
+            if band.replacing() || ground {
+                host.nav.clear_locating_size_marks();
+            }
             if band.active {
                 if let Some(last) = band.last {
                     host.pane.cursor = last;
                 }
-            } else if !band.additive && !band.shift {
+            } else if ground {
                 host.input.selection.ground(&mut host.selected);
             }
-            host.input.selection.changed(&host.selected);
+            host.input
+                .selection
+                .band_changed(&host.selected, band.replacing());
             host.input.pulled = None;
             host.nav.landed = None;
         }
@@ -264,10 +272,20 @@ impl Shell {
             let mut marked = true;
             let action = match effect {
                 Some("toggleSelect") if press.event.click_count == 1 => {
-                    if host.selected.is_empty() && from != row {
+                    if host.selected.is_empty()
+                        && !host.nav.has_locating_size_marks()
+                        && from != row
+                    {
                         selection.toggle(&mut host.selected, from);
                     }
-                    selection.toggle(&mut host.selected, row);
+                    let pending = host
+                        .pane
+                        .held
+                        .row(row)
+                        .is_some_and(|facts| host.nav.take_locating_size_mark(&facts.name));
+                    if !pending || host.selected.binary_search(&row).is_ok() {
+                        selection.toggle(&mut host.selected, row);
+                    }
                     None
                 }
                 Some("extendSelect") if press.event.click_count == 1 => {
@@ -279,11 +297,15 @@ impl Shell {
                     None
                 }
                 Some("menu") => {
-                    marked =
-                        !host.selected.is_empty() && host.selected.binary_search(&row).is_err();
-                    if marked {
-                        selection.clear(&mut host.selected);
+                    if host.row_targets_pending()
+                        && (host.input.has_queued() || host.menu_row_selected(row))
+                    {
+                        let text = self.locale.catalog.tr("pane.busy");
+                        self.fileops_say(side, &text, false, cx);
+                        return;
                     }
+                    host.clear_selection_for_menu(row);
+                    marked = false;
                     Some("menu")
                 }
                 Some("openTab") => {
@@ -295,6 +317,7 @@ impl Shell {
                     Some("reveal")
                 }
                 Some("selectOnly" | "open") => {
+                    host.nav.clear_locating_size_marks();
                     selection.only(&mut host.selected, row);
                     (effect == Some("open") || single_click).then_some("open")
                 }

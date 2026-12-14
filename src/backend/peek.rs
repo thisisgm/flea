@@ -83,6 +83,7 @@ fn peek_line_details(
                 by,
                 desc,
                 hidden_last,
+                &Default::default(),
             );
         }
         None => {

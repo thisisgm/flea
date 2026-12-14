@@ -127,7 +127,19 @@ pub fn start(
         // A local scan runs inline and a panic ends the process, as v0.3.8 did.
         let fd = watch.raw_fd();
         let tx = gate.answers();
-        let mut result = super::iomount::list_dir(
+        let known = if crate::json::field_str(&job.line, "by").as_deref() == Some("size")
+            && !crate::json::field_bool(&job.line, "foldersByName")
+        {
+            let open = super::outline::open_paths(&job.line);
+            st.settled.snapshot(
+                &flea::bytename::view(&job.path),
+                Default::default(),
+                |parent| open.contains(parent),
+            )
+        } else {
+            Default::default()
+        };
+        let mut result = super::iomount::list_dir_known(
             job.path.clone(),
             job.hidden,
             job.first,
@@ -136,6 +148,7 @@ pub fn start(
             fd,
             tx,
             &body,
+            Arc::new(known),
         );
         if let Ok(listed) = &mut result {
             folder::Stamp::attach(stamp, listed);

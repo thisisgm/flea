@@ -86,6 +86,10 @@ impl Shell {
         let Some(host) = &self.panes[self.focus_side] else {
             return;
         };
+        if host.row_targets_pending() {
+            self.status_note(&self.locale.catalog.tr("pane.busy"), cx);
+            return;
+        }
         if self.locked_folder(self.focus_side).is_some() || host.pane.held.total == 0 {
             return;
         }

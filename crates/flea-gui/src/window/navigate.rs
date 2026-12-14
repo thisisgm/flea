@@ -1,9 +1,12 @@
 //! Navigation steps routed to one pane's navigator and executed on its backend, never on a frame.
 use crate::{
-    navigation::{watch::Gate, Command, Refusal},
+    navigation::{watch::Gate, Refusal},
     state::Shell,
 };
 use gpui::{Context, Window};
+
+#[path = "navigate_commands.rs"]
+mod commands;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Step {
@@ -119,6 +122,7 @@ impl Shell {
         };
         host.nav.gate = Gate {
             paths_pending: host.nav.gate.paths_pending,
+            paths_orphans: host.nav.gate.paths_orphans,
             navigation_until: host.nav.gate.navigation_until,
             search: gate.search || host.search.owner.active(),
             ..gate
@@ -129,6 +133,7 @@ impl Shell {
         let now = host.pane.now();
         host.nav.settle(&host.pane, now);
         self.run_navigation(side, window, cx);
+        self.settle_size_order(side, window, cx);
         self.arm_watch(side, window, cx);
         self.columns_landed(side, window, cx);
         self.settle_settings(window, cx);
@@ -179,6 +184,7 @@ impl Shell {
         }
         self.tab_landed(side, window, cx);
         self.run_navigation(side, window, cx);
+        self.settle_size_order(side, window, cx);
         self.replay_queued(side, window, cx);
         self.arm_watch(side, window, cx);
         if self.panes[side]
@@ -222,64 +228,6 @@ impl Shell {
         self.launch.settings.data = data;
         host.nav
             .persist(patch, self.locale.catalog.tr("navigation.save_failed"));
-    }
-
-    pub(crate) fn run_navigation(
-        &mut self,
-        side: usize,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let Some(host) = self.panes.get_mut(side).and_then(Option::as_mut) else {
-            return;
-        };
-        host.input.selection.sync(&host.selected);
-        let commands = host.nav.take();
-        let mut listed = false;
-        let fresh = commands
-            .iter()
-            .any(|command| matches!(command, Command::List(_)));
-        for command in &commands {
-            crate::navigation::sort::apply_own_patch(&mut self.launch.settings.data, command);
-            if let Command::List(listing) | Command::ListPaths(listing, _) = command {
-                super::columns::requested(host, listing);
-                listed = true;
-                super::state_reload::requested(host);
-                host.changed(&self.locale);
-            }
-            let Some(sent) = super::outline::send_navigation(host, command) else {
-                continue;
-            };
-            if let Err(error) = sent {
-                host.stopped |= error.key == "window.backend_stopped";
-                if host.pane.fail("backend", "", "", 0, host.pane.now()) {
-                    self.surfaces[side].refuse(crate::window::surfaces::Refusal {
-                        operation: "backend".into(),
-                        message: String::new(),
-                        mode: 0,
-                    });
-                }
-                host.input.queued = None;
-                host.changed(&self.locale);
-                host.record_error(error, &self.locale);
-                break;
-            }
-        }
-        if listed {
-            let name = self.locale.catalog.tr("places.row.recent");
-            self.path_labels[side] = super::recent::path_label(host, &name);
-        }
-        if fresh {
-            self.cancel_recent_ask(side, cx);
-        }
-        if listed {
-            self.hold_list_preview_navigation(side, window, cx);
-            self.arm_transition(side, window, cx);
-            self.arm_listing_wait(side, window, cx);
-        }
-        for path in super::folder_follow::sorted_folders(&commands) {
-            self.follow_folder_sort(side, &path, window, cx);
-        }
     }
 
     /// PaneStates' PointHandler: a held press owns the rows, so a watched re-read waits for its release.

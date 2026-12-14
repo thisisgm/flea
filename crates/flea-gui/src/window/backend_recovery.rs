@@ -59,8 +59,7 @@ impl Shell {
         host.nav.after_failure(&mut host.pane, "backend");
         host.nav.take();
         host.nav.watch.clear();
-        host.nav.anchor = None;
-        host.nav.gate.paths_pending = false;
+        host.nav.reset_paths();
         host.outline_request = None;
         host.watch_task = None;
         host.garbled_wait = None;

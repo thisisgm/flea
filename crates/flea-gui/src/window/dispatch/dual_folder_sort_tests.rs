@@ -16,7 +16,7 @@ const NAME_DESC: Order = Order {
     key: "name",
     desc: true,
 };
-const SIZE: Order = Order {
+const SIZE_ASC: Order = Order {
     key: "size",
     desc: false,
 };
@@ -85,7 +85,7 @@ fn zm14_a_sort_in_one_dual_pane_is_the_folders_in_the_other(cx: &mut TestAppCont
     assert_eq!(writes(&shell, cx), 1, "the choosing pane writes once");
     assert_eq!(
         order(&shell, cx, 1),
-        SIZE,
+        SIZE_DESC,
         "the other pane on the folder takes its new sort"
     );
     // The follower re-sorts as a restore, so the right pane's own reverse is still a choice of its own.
@@ -98,12 +98,12 @@ fn zm14_a_sort_in_one_dual_pane_is_the_folders_in_the_other(cx: &mut TestAppCont
     );
     assert_eq!(
         order(&shell, cx, 0),
-        SIZE_DESC,
+        SIZE_ASC,
         "and the left pane follows back"
     );
     shell.read_with(cx, |shell, _| {
         let folders = shell.panes[0].as_ref().unwrap().nav.folders.borrow();
-        assert_eq!(folders.order_for("/files"), SIZE_DESC);
+        assert_eq!(folders.order_for("/files"), SIZE_ASC);
     });
     // Forgetting in one pane returns both to the window's order.
     assert_eq!(step(&shell, cx, 0, Step::ForgetSort), Ok(true));
@@ -127,10 +127,14 @@ fn zm14_a_listing_out_takes_the_sort_on_its_folder_only(cx: &mut TestAppContext)
     let pending = shell.read_with(cx, |shell, _| {
         shell.panes[1].as_ref().unwrap().nav.pending_sort
     });
-    assert_eq!(pending, Some(Request::Restore(SIZE)));
+    assert_eq!(pending, Some(Request::Restore(SIZE_DESC)));
     sent();
     relist(&shell, cx, 1);
-    assert_eq!(order(&shell, cx, 1), SIZE, "the landed re-read re-sorts");
+    assert_eq!(
+        order(&shell, cx, 1),
+        SIZE_DESC,
+        "the landed re-read re-sorts"
+    );
     assert!(
         sent()
             .iter()
@@ -146,14 +150,14 @@ fn zm14_a_listing_out_takes_the_sort_on_its_folder_only(cx: &mut TestAppContext)
     assert_eq!(pending, None, "a sort on /files never reaches /other");
     relist(&shell, cx, 1);
     assert_eq!(order(&shell, cx, 1), NAME);
-    assert_eq!(order(&shell, cx, 0), SIZE_DESC);
+    assert_eq!(order(&shell, cx, 0), SIZE_ASC);
     // A pane that leaves the folder before its listing lands drops the order it was holding for that folder.
     assert_eq!(step(&shell, cx, 1, Step::Open("/files".into())), Ok(true));
     assert_eq!(step(&shell, cx, 0, Step::SortReverse), Ok(true));
     let pending = shell.read_with(cx, |shell, _| {
         shell.panes[1].as_ref().unwrap().nav.pending_sort
     });
-    assert_eq!(pending, Some(Request::Restore(SIZE)));
+    assert_eq!(pending, Some(Request::Restore(SIZE_DESC)));
     assert_eq!(step(&shell, cx, 1, Step::Open("/other".into())), Ok(true));
     let pending = shell.read_with(cx, |shell, _| {
         shell.panes[1].as_ref().unwrap().nav.pending_sort
@@ -181,7 +185,7 @@ fn zm14_with_folder_memory_off_each_pane_keeps_its_own_sort(cx: &mut TestAppCont
     });
     assert_eq!(step(&shell, cx, 0, Step::SortNext), Ok(true));
     settle(cx);
-    assert_eq!(order(&shell, cx, 0), SIZE);
+    assert_eq!(order(&shell, cx, 0), SIZE_DESC);
     assert_eq!(order(&shell, cx, 1), NAME, "no folder memory, no follow");
     // A forget with folder memory off writes nothing, so the other pane keeps its own sort.
     assert_eq!(step(&shell, cx, 1, Step::SortReverse), Ok(true));

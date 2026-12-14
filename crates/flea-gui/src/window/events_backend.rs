@@ -118,6 +118,7 @@ impl Shell {
         }
         host.garbled_wait = None;
         self.deadlines[side] = None;
+        host.nav.reset_paths();
         host.nav.after_failure(&mut host.pane, "backend");
         host.input.queued = None;
         host.changed(&self.locale);
@@ -161,6 +162,12 @@ impl Shell {
             .pane
             .fail(&operation, &path, &message, mode, host.pane.now());
         if ended {
+            if matches!(
+                host.pane.state.kind,
+                crate::pane::Kind::Error | crate::pane::Kind::Locked
+            ) {
+                host.input.queued = None;
+            }
             if !host.pane.busy() {
                 host.garbled_wait = None;
                 self.deadlines[side] = None;
@@ -175,8 +182,24 @@ impl Shell {
         if ended || (operation == "fsinfo" && current) {
             self.surfaces[side].filesystem.settle_without_facts();
         }
-        host.nav.after_failure(&mut host.pane, &operation);
-        self.run_navigation(side, window, cx);
+        let navigation_op = if operation == "stale" && path == "paths" {
+            "paths"
+        } else {
+            &operation
+        };
+        if operation == "sort" && host.nav.has_size_sort() {
+            host.sizes.size_sort_abandoned(false);
+        }
+        host.nav.after_failure(&mut host.pane, navigation_op);
+        if navigation_op == "paths" {
+            self.after_paths_release(side, window, cx);
+        } else {
+            self.run_navigation(side, window, cx);
+            if operation == "sort" {
+                self.replay_queued(side, window, cx);
+                self.settle_size_order(side, window, cx);
+            }
+        }
         if !ended {
             if !matches!(operation.as_str(), "scan" | "list" | "window") || current {
                 self.status_refused(&operation, &message, &named, cx);

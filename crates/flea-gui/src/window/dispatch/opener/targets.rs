@@ -194,11 +194,12 @@ impl Shell {
                     viewerorder::Delivered::Fallback => self.open_file(side, first, window, cx),
                     viewerorder::Delivered::Nothing => {}
                 }
+                self.after_paths_release(side, window, cx);
                 true
             }
-            Event::Refused { operation, .. }
-                if matches!(operation.as_str(), "paths" | "stale" | "menuaction") =>
-            {
+            Event::Refused {
+                operation, path, ..
+            } if matches!(operation.as_str(), "paths" | "stale" | "menuaction") => {
                 if operation != "paths" {
                     if let Some(Pending::Selection { id, .. }) = self.opener[side].pending.as_ref()
                     {
@@ -208,9 +209,12 @@ impl Shell {
                         return true;
                     }
                 }
-                if matches!(self.opener[side].pending, Some(Pending::Gallery { .. })) {
+                if matches!(self.opener[side].pending, Some(Pending::Gallery { .. }))
+                    && (operation == "paths" || (operation == "stale" && path == "paths"))
+                {
                     self.opener_release(side);
                     self.opener_refused(side, OpenRefusal::NotLoaded, cx);
+                    self.after_paths_release(side, window, cx);
                     return true;
                 }
                 false
@@ -220,16 +224,6 @@ impl Shell {
             }
             _ => false,
         }
-    }
-
-    fn opener_release(&mut self, side: usize) -> Option<Pending> {
-        let pending = self.opener[side].pending.take();
-        if matches!(pending, Some(Pending::Gallery { .. })) {
-            if let Some(host) = self.panes[side].as_mut() {
-                host.nav.gate.paths_pending = false;
-            }
-        }
-        pending
     }
 
     fn open_selection_reply(

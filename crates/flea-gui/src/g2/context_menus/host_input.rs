@@ -194,10 +194,7 @@ impl Shell {
         };
         if let Some(row) = row {
             if let Some(host) = &mut self.panes[side] {
-                if !host.selected.is_empty() && !host.selected.contains(&row) {
-                    host.input.selection.clear(&mut host.selected);
-                    host.nav.landed = None;
-                }
+                host.clear_selection_for_menu(row);
             }
         }
         self.open_menu(

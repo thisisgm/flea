@@ -49,6 +49,21 @@ impl Shell {
             return;
         };
         let event = self.filesystem_flags(side, event);
+        let paths_reply = match &event {
+            BackendEvent::Paths(_) => true,
+            BackendEvent::Refused {
+                operation, path, ..
+            } => operation == "paths" || (operation == "stale" && path == "paths"),
+            _ => false,
+        };
+        if paths_reply
+            && self.panes[side]
+                .as_mut()
+                .is_some_and(|host| host.nav.consume_orphan_paths())
+        {
+            self.after_paths_release(side, window, cx);
+            return;
+        }
         // PaneWire.qml onFailed: a dead backend with a rename out names the rename, in the state slot and the bar.
         let rename_out = matches!(event, BackendEvent::Failed(_))
             && self
@@ -200,7 +215,9 @@ impl Shell {
             BackendEvent::Session { .. } => unreachable!(),
             BackendEvent::Garbled(_) => unreachable!("refused as parse above"),
             BackendEvent::ListDetails(reply) => {
-                self.list_details(side, reply, cx);
+                if self.list_details(side, reply, cx) {
+                    self.settle_size_order(side, window, cx);
+                }
                 return;
             }
             BackendEvent::Filesystem(facts) => {
@@ -243,6 +260,8 @@ impl Shell {
                 let Some(host) = self.panes[side].as_mut() else {
                     return;
                 };
+                let mut replacing = false;
+                let cursor_before = host.pane.cursor;
                 let taken = match located.id {
                     Some(id)
                         if host.nav.take_selected(
@@ -256,14 +275,20 @@ impl Shell {
                     {
                         true
                     }
-                    Some(id) => host.nav.take_located_many(
-                        &host.pane,
-                        &located.directory,
-                        id,
-                        located.ok,
-                        &located.matches,
-                        &mut host.selected,
-                    ),
+                    Some(id) => {
+                        // Keep the Escape snapshot current while a replacement drag owns the live selection.
+                        let band_marks = host.input.band.as_mut().map(|band| {
+                            replacing = band.replacing();
+                            (&mut band.before, &mut band.before_lone, replacing)
+                        });
+                        host.nav.take_located_many(
+                            &mut host.pane,
+                            &located,
+                            id,
+                            &mut host.selected,
+                            band_marks,
+                        )
+                    }
                     None => host.nav.take_located(
                         &mut host.pane,
                         &located.directory,
@@ -272,23 +297,26 @@ impl Shell {
                     ),
                 };
                 if taken || tab_taken {
+                    if let Some(band) = host.input.band.as_mut().filter(|_| taken) {
+                        band.relocate_cursor(cursor_before, host.pane.cursor);
+                    }
                     host.input.selection.sync(&host.selected);
-                    host.take_lone_mark();
+                    if !replacing {
+                        host.take_lone_mark();
+                    }
                     let now = host.pane.now();
                     host.nav.settle(&host.pane, now);
                     self.tab_landed(side, window, cx);
                     self.run_navigation(side, window, cx);
+                    self.settle_size_order(side, window, cx);
                     self.replay_queued(side, window, cx);
                     self.arm_watch(side, window, cx);
                 }
                 return;
             }
             BackendEvent::Paths(paths) => {
-                if host.nav.take_paths(&mut host.pane, &paths) {
-                    let now = host.pane.now();
-                    host.nav.settle(&host.pane, now);
-                    self.run_navigation(side, window, cx);
-                    self.arm_watch(side, window, cx);
+                if host.nav.take_paths(&mut host.pane, &paths, &host.selected) {
+                    self.after_paths_release(side, window, cx);
                 }
                 return;
             }
@@ -303,6 +331,9 @@ impl Shell {
                     } => Some((operation.clone(), message.clone(), *mode)),
                     _ => None,
                 };
+                if matches!(reply, flea::protocol::Reply::Rows { .. }) {
+                    host.nav.refresh_size_anchor(&host.pane, &host.selected);
+                }
                 let received = host.pane.receive(reply);
                 if host.pane.swap.has_ready() || !host.pane.busy() {
                     host.garbled_wait = None;

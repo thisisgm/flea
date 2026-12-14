@@ -122,8 +122,8 @@ fn ey272_s_and_shift_s_cycle_the_list_sort(cx: &mut TestAppContext) {
     assert_eq!(
         seen,
         [
-            (("size", false), false),
-            (("mtime", false), false),
+            (("size", true), false),
+            (("mtime", true), false),
             (("name", false), false)
         ],
         "s steps Size, Modified, Name and re-lists each time, PickerList.qml sortNext"

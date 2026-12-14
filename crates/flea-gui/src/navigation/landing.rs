@@ -3,7 +3,10 @@ use super::{
     history::{join, select_match},
     Command, Navigator,
 };
-use crate::pane::{Kind, Pane};
+use crate::{
+    backend::Located,
+    pane::{Kind, Pane},
+};
 
 impl Navigator {
     // Called after every reply the pane took; a new commit count means a listing landed.
@@ -35,7 +38,7 @@ impl Navigator {
                 .as_ref()
                 .is_some_and(|anchor| anchor.path != pane.path())
             {
-                self.anchor = None;
+                self.discard_anchor();
             }
             self.land_restore(pane);
             self.landing_select(pane, selected);
@@ -115,7 +118,7 @@ impl Navigator {
             return;
         }
         let paths = anchor.apply(pane, selected);
-        if paths.is_none() && anchor.had_marks && anchor.lone {
+        if paths.is_none() && anchor.locate.is_none() && anchor.had_marks && anchor.lone {
             self.lone_mark = selected.first().copied();
         }
         if anchor.landed {
@@ -128,6 +131,8 @@ impl Navigator {
             anchor.locate = Some(id);
             self.anchor = Some(anchor);
             self.emit(Command::LocateMany { paths, id });
+        } else if anchor.locate.is_some() {
+            self.anchor = Some(anchor);
         }
     }
 
@@ -187,25 +192,35 @@ impl Navigator {
     // Only the anchor's own batch reply resolves it; a refused one lands what is already kept.
     pub fn take_located_many(
         &mut self,
-        pane: &Pane,
-        directory: &str,
+        pane: &mut Pane,
+        reply: &Located,
         id: u64,
-        ok: bool,
-        matches: &[(String, usize)],
         selected: &mut Vec<usize>,
+        band_marks: Option<(&mut Vec<usize>, &mut bool, bool)>,
     ) -> bool {
         let Some(anchor) = self.anchor.as_mut() else {
             return false;
         };
-        if anchor.locate != Some(id) || anchor.locate_done || directory != pane.path() {
+        if anchor.locate != Some(id) || anchor.locate_done || reply.directory != pane.path() {
             return false;
         }
-        anchor.located(if ok { matches } else { &[] }, selected);
+        let matches = if reply.ok {
+            reply.matches.as_slice()
+        } else {
+            &[]
+        };
+        anchor.located(pane, matches, selected, band_marks);
         if anchor.lone {
             self.lone_mark = selected.first().copied();
         }
         self.anchor = None;
         true
+    }
+
+    pub(crate) fn has_pending_locate(&self) -> bool {
+        self.anchor
+            .as_ref()
+            .is_some_and(|anchor| anchor.locate.is_some())
     }
 
     // A listing that ended in a refusal owes no landing, and its anchor must not hold the watch forever.
@@ -217,6 +232,7 @@ impl Navigator {
             self.select_locate = None;
         }
         if operation == "sort" {
+            self.clear_size_sort();
             if let Some(at) = self.orders.requests.iter().position(|request| request.sort) {
                 self.orders.requests.remove(at);
             }
@@ -227,8 +243,16 @@ impl Navigator {
                 .map(|request| request.order)
                 .unwrap_or(self.drawn_order());
         }
-        if matches!(operation, "paths" | "stale") && self.gate.paths_pending {
-            self.take_paths(pane, &[]);
+        if operation == "paths" && self.gate.paths_pending {
+            if self.consume_orphan_paths() {
+                return;
+            }
+            if self.has_size_sort() {
+                self.anchor = None;
+                self.gate.paths_pending = false;
+            } else {
+                self.take_paths(pane, &[], &[]);
+            }
             return;
         }
         let ended = !pane.busy() && matches!(pane.state.kind, Kind::Error | Kind::Locked);

@@ -11,6 +11,26 @@ use std::io::Write;
 use std::sync::mpsc::Receiver;
 use std::time::Duration;
 
+#[test]
+fn stale_watched_size_evicts_a_worker_answer_from_the_sort_seed() {
+    let dir = TestDir::new("stale-watched-size");
+    let path = dir.dir("watched");
+    let watch = TreeWatch::new();
+    let mut pins = watch.pins();
+    watch.arm(&mut pins, &path);
+    pins.root = identity(&path);
+    let wd = pins.wds[0];
+    let mut settled = Settled::default();
+    assert!(settled.settle(path.clone(), 73, pins));
+
+    lock(&watch.0).changed(wd);
+    let known = Known::from([(path.clone(), CachedSize::WorkerFloor(41))]);
+    assert!(!settled
+        .snapshot(dir.path(), known, |_| false)
+        .contains_key(&path));
+    assert!(!settled.sizes.contains_key(&path));
+}
+
 const IN_OPEN: u32 = 0x20;
 const IN_NONBLOCK: c_int = 0x800;
 

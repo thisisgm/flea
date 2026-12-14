@@ -257,7 +257,7 @@ fn sol_recent_tabs_remainder_sort_keeps_root_memory_and_existing_global_fallback
             );
         });
         pair(&shell, cx, "/", true);
-        assert_eq!(read(&shell, cx, "sortMark"), "size:asc");
+        assert_eq!(read(&shell, cx, "sortMark"), "size:desc");
         act(&shell, cx, |shell, window, cx| {
             assert_eq!(shell.step(0, Step::Back, window, cx), Ok(true));
         });
@@ -275,7 +275,7 @@ fn sol_recent_tabs_remainder_sort_keeps_root_memory_and_existing_global_fallback
                 // PaneSwap.qml:224-228 keeps a completed sort as the global fallback with memory off.
                 let global = shell.launch.settings.data.get("sort").unwrap();
                 assert_eq!(global.get("key").and_then(Json::as_str), Some("size"));
-                assert_eq!(global.get("reverse").and_then(Json::as_bool), Some(false));
+                assert_eq!(global.get("reverse").and_then(Json::as_bool), Some(true));
             }
             let host = shell.panes[0].as_ref().unwrap();
             assert_eq!(host.nav.folders.borrow().get("/").unwrap().key, "size");

@@ -88,3 +88,33 @@ fn b16_a_restored_tab_order_remembers_nothing_while_a_user_sort_does() {
         assert_eq!(folders.borrow().get("/A"), remember.then_some(desc));
     }
 }
+
+#[test]
+fn columns_and_cycle_use_size_and_modified_descending() {
+    let name = Order {
+        key: "name",
+        desc: false,
+    };
+    let size = Order {
+        key: "size",
+        desc: true,
+    };
+    let modified = Order {
+        key: "mtime",
+        desc: true,
+    };
+    let kind = Order {
+        key: "kind",
+        desc: false,
+    };
+    for (current, next) in [
+        (name, size),
+        (size, modified),
+        (modified, kind),
+        (kind, name),
+    ] {
+        assert_eq!(next_order(current), next);
+        assert_eq!(column_order(current, next.key), Some(next));
+        assert_eq!(column_order(next, next.key), Some(reverse_order(next)));
+    }
+}

@@ -25,6 +25,17 @@ impl Selection {
         }
         self.snapshot = (!rows.is_empty()).then(|| Rc::from(rows));
     }
+    pub(super) fn band_changed(&mut self, rows: &[usize], replacing: bool) {
+        self.lone &= !replacing;
+        self.changed(rows);
+    }
+    pub(super) fn restore(&mut self, rows: &mut Vec<usize>, lone: bool) {
+        if let (true, &[row]) = (lone, rows.as_slice()) {
+            self.only(rows, row);
+        } else {
+            self.band_changed(rows, true);
+        }
+    }
     pub fn is_lone(&self) -> bool {
         self.lone
     }
@@ -71,6 +82,12 @@ impl Selection {
         } else {
             self.shift = None;
         }
+    }
+    pub(super) fn range_start(&self, from: usize, pulled: Option<usize>) -> usize {
+        self.shift
+            .as_ref()
+            .filter(|(_, last, _)| *last == from)
+            .map_or_else(|| pulled.unwrap_or(from), |(anchor, _, _)| *anchor)
     }
     pub fn extend(
         &mut self,

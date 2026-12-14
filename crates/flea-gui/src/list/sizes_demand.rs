@@ -113,7 +113,8 @@ impl State {
         &mut self,
         backend: &crate::backend::Backend,
         visible: &[usize],
-    ) -> Result<(), crate::backend::Failure> {
+        by_size: bool,
+    ) -> Result<bool, crate::backend::Failure> {
         let dropped: Vec<_> = self
             .waiting
             .iter()
@@ -121,11 +122,13 @@ impl State {
             .filter(|row| !visible.contains(row))
             .collect();
         if dropped.is_empty() {
-            return Ok(());
+            return Ok(false);
         }
         if dropped.len() == self.waiting.len() {
             self.cancel(backend);
-            return Ok(());
+            let finished = by_size && !self.sizes.is_empty();
+            self.size_order.owed |= finished;
+            return Ok(finished);
         }
         backend.rows(
             "dirsizecancel",
@@ -137,6 +140,6 @@ impl State {
         self.cancels += 1;
         self.waiting.retain(|row| !dropped.contains(row));
         self.paint_dirty |= self.sizes.cancel_rows(&dropped);
-        Ok(())
+        Ok(false)
     }
 }

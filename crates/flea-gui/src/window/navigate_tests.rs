@@ -89,7 +89,10 @@ fn shell_routes_steps_watch_notices_and_landings_through_one_navigator(cx: &mut 
             );
             assert_eq!(shell.step(0, Step::SortNext, window, cx), Ok(false));
             shell.set_gate(0, Gate::default(), window, cx);
-            assert_eq!(shell.panes[0].as_ref().unwrap().nav.sort_mark(), "size:asc");
+            assert_eq!(
+                shell.panes[0].as_ref().unwrap().nav.sort_mark(),
+                "size:desc"
+            );
             assert_eq!(shell.step(0, Step::Back, window, cx), Ok(true));
             assert_eq!(
                 shell.step(0, Step::Refresh(None), window, cx),

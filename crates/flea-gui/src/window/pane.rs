@@ -56,6 +56,29 @@ pub(crate) struct PaneHost {
 }
 
 impl PaneHost {
+    pub(crate) fn row_targets_pending(&self) -> bool {
+        self.nav.has_pending_locate() || self.input.has_queued()
+    }
+
+    pub(crate) fn menu_row_selected(&self, row: usize) -> bool {
+        self.selected.binary_search(&row).is_ok()
+            || self
+                .pane
+                .held
+                .row(row)
+                .is_some_and(|facts| self.nav.is_locating_size_mark(&facts.name))
+    }
+
+    pub(crate) fn clear_selection_for_menu(&mut self, row: usize) {
+        if !self.input.has_queued()
+            && !self.menu_row_selected(row)
+            && (self.nav.clear_locating_size_marks() || !self.selected.is_empty())
+        {
+            self.input.selection.clear(&mut self.selected);
+            self.nav.landed = None;
+        }
+    }
+
     /// Name an incoming folder without changing the committed breadcrumb or count.
     pub(super) fn loading_caption(&self, aliases: &[crate::path::crumbs::Alias]) -> SharedString {
         let message = &self.state_text.message;
@@ -222,6 +245,8 @@ impl PaneHost {
         let generation = self.pane.held.listing;
         let before = std::mem::take(&mut self.path);
         if generation != self.applied_listing {
+            self.sizes
+                .size_order_landed(self.nav.size_sort_landing(&self.pane));
             if before == self.pane.path()
                 && self.pane.swap.retained_listing == Some(self.applied_listing)
             {

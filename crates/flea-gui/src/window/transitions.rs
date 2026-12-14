@@ -243,6 +243,9 @@ impl Shell {
             return;
         };
         let before = host.pane.path().to_owned();
+        if host.pane.swap.unheld_ready.is_some() {
+            host.nav.refresh_size_anchor(&host.pane, &host.selected);
+        }
         let changed = host.pane.tick(host.pane.now());
         if changed {
             host.changed(&self.locale);

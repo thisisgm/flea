@@ -34,6 +34,10 @@ impl DirSizes {
         }
     }
 
+    pub(crate) fn answered(&self, row: usize) -> Option<Size> {
+        self.file.get(&row).copied().flatten()
+    }
+
     pub fn has_pending(&self) -> bool {
         self.file.values().any(Option::is_none)
     }
