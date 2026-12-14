@@ -196,7 +196,7 @@ impl Navigator {
         reply: &Located,
         id: u64,
         selected: &mut Vec<usize>,
-        band_marks: Option<(&mut Vec<usize>, bool)>,
+        band_marks: Option<(&mut Vec<usize>, &mut bool, bool)>,
     ) -> bool {
         let Some(anchor) = self.anchor.as_mut() else {
             return false;

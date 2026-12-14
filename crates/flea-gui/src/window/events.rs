@@ -259,6 +259,7 @@ impl Shell {
                     return;
                 };
                 let mut replacing = false;
+                let cursor_before = host.pane.cursor;
                 let taken = match located.id {
                     Some(id)
                         if host.nav.take_selected(
@@ -275,8 +276,8 @@ impl Shell {
                     Some(id) => {
                         // Keep the Escape snapshot current while a replacement drag owns the live selection.
                         let band_marks = host.input.band.as_mut().map(|band| {
-                            replacing = band.active && !band.additive;
-                            (&mut band.before, replacing)
+                            replacing = band.replacing();
+                            (&mut band.before, &mut band.before_lone, replacing)
                         });
                         host.nav.take_located_many(
                             &mut host.pane,
@@ -294,6 +295,9 @@ impl Shell {
                     ),
                 };
                 if taken || tab_taken {
+                    if let Some(band) = host.input.band.as_mut().filter(|_| taken) {
+                        band.relocate_cursor(cursor_before, host.pane.cursor);
+                    }
                     host.input.selection.sync(&host.selected);
                     if !replacing {
                         host.take_lone_mark();

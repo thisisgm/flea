@@ -120,8 +120,9 @@ impl Shell {
             let before = host.selected.len();
             let touched =
                 super::update_band(frame, band, &mut host.selected, host.input.shown.as_deref());
-            if touched > 0 || before != host.selected.len() {
-                host.input.selection.changed(&host.selected);
+            let replacing = band.replacing();
+            if replacing || touched > 0 || before != host.selected.len() {
+                host.input.selection.band_changed(&host.selected, replacing);
             }
         } else if moved {
             host.input.pointer_origin = true;
@@ -197,17 +198,21 @@ impl Shell {
                     host.input.shown.as_deref(),
                 );
             }
-            if !band.additive && (band.active || !band.shift) {
+            // A Shift tap that never travels keeps the selection, as SelectionBand.qml does.
+            let ground = !band.modifiers.control && !band.modifiers.shift;
+            if band.replacing() || ground {
                 host.nav.clear_locating_size_marks();
             }
             if band.active {
                 if let Some(last) = band.last {
                     host.pane.cursor = last;
                 }
-            } else if !band.additive && !band.shift {
+            } else if ground {
                 host.input.selection.ground(&mut host.selected);
             }
-            host.input.selection.changed(&host.selected);
+            host.input
+                .selection
+                .band_changed(&host.selected, band.replacing());
             host.input.pulled = None;
             host.nav.landed = None;
         }

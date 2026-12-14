@@ -326,7 +326,7 @@ impl Anchor {
         pane: &mut Pane,
         matches: &[(String, usize)],
         selected: &mut Vec<usize>,
-        band_marks: Option<(&mut Vec<usize>, bool)>,
+        band_marks: Option<(&mut Vec<usize>, &mut bool, bool)>,
     ) {
         self.locate_done = true;
         let cursor = (self.locate_cursor == Some(pane.cursor))
@@ -340,28 +340,45 @@ impl Anchor {
         let pending: HashSet<_> = self
             .marks
             .drain(..)
-            .filter_map(|mark| mark.name)
-            .map(|name| join(&self.path, &name))
+            .filter_map(|mark| mark.name.map(|name| join(&self.path, &name)))
             .collect();
         let located = matches
             .iter()
             .filter(|(path, index)| *index < pane.held.total && pending.contains(path))
             .map(|(_, index)| *index);
-        let in_band = band_marks.is_some();
-        if let Some((before, replacing)) = band_marks {
-            mark_merge::merge(before, located.clone());
-            if replacing {
-                self.lone = false;
-                return;
+        if self.size_sort.is_some() {
+            if let Some((before, before_lone, replacing)) = band_marks {
+                if *before == self.landed_marks {
+                    *before_lone = self.lone;
+                }
+                mark_merge::merge(before, located.clone());
+                *before_lone &= before.len() == 1;
+                if replacing {
+                    self.lone = false;
+                    return;
+                }
             }
-        }
-        if self.size_sort.is_some() || in_band {
             self.lone &= *selected == self.landed_marks;
             mark_merge::merge(selected, located);
             self.lone &= selected.len() == 1;
         } else {
             mark_merge::merge(&mut self.landed_marks, located);
-            self.finish(selected);
+            let Some((before, before_lone, replacing)) = band_marks else {
+                self.finish(selected);
+                return;
+            };
+            if before.is_empty() {
+                *before_lone = self.lone;
+            }
+            mark_merge::merge(before, self.landed_marks.iter().copied());
+            *before_lone &= before.len() == 1;
+            if replacing {
+                self.lone = false;
+                return;
+            }
+            let was_empty = selected.is_empty();
+            mark_merge::merge(selected, self.landed_marks.drain(..));
+            self.lone &= was_empty && selected.len() == 1;
         }
     }
 }
