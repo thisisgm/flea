@@ -9,8 +9,9 @@ use std::path::Path;
 
 // A quarter of the helper's 2 GiB address space, so the decoder's conversion copies and its own code still fit.
 pub(crate) const MAX_DECODED: u128 = 512 * 1024 * 1024;
-// Only this many directory entries are read; tags are sorted, so the size tags come first.
-const MAX_ENTRIES: u64 = 4096;
+// Classic TIFF holds at most 65,535 entries; scanning up to that cap covers unsorted directories in fixed chunks.
+const MAX_ENTRIES: u64 = u16::MAX as u64;
+const ENTRY_CHUNK: usize = 256;
 // A per-sample BitsPerSample array longer than this is read only this far.
 const MAX_SAMPLES_READ: u64 = 16;
 const TAG_WIDTH: u16 = 256;
@@ -149,33 +150,40 @@ pub(crate) fn facts(file: &mut File) -> Option<Facts> {
     };
     let mut count = [0u8; 8];
     read_at(file, ifd, &mut count[..count_len])?;
-    let entries = layout.uint(&count[..count_len]).min(MAX_ENTRIES);
-    let size = usize::try_from(entries).ok()? * layout.entry_len();
-    let mut table = vec![0u8; size];
-    file.read_exact(&mut table).ok()?;
+    let mut remaining = layout.uint(&count[..count_len]).min(MAX_ENTRIES) as usize;
+    let mut pos = ifd.checked_add(count_len as u64)?;
+    let entry_len = layout.entry_len();
+    let mut chunk = [0u8; ENTRY_CHUNK * 20];
     let (mut width, mut height) = (None, None);
     let (mut samples, mut bits) = (1, 1);
     let value_at = 4 + layout.value_len();
-    for entry in table.chunks_exact(layout.entry_len()) {
-        let tag = layout.uint(&entry[..2]) as u16;
-        let kind = layout.uint(&entry[2..4]) as u16;
-        let Some(step) = width_of(kind) else {
-            continue;
-        };
-        let n = layout.uint(&entry[4..value_at]);
-        let field = &entry[value_at..];
-        // A LONG8 cannot sit inline in a classic entry, so it names nothing this reads.
-        let Some(raw) = field.get(..step) else {
-            continue;
-        };
-        let first = layout.uint(raw);
-        match tag {
-            TAG_WIDTH => width = Some(first),
-            TAG_HEIGHT => height = Some(first),
-            TAG_SAMPLES => samples = first,
-            // An out-of-line array that cannot be read leaves the whole header to the decoder.
-            TAG_BITS => bits = widest(file, &layout, field, step, n)?,
-            _ => {}
+    while remaining > 0 {
+        let take = remaining.min(ENTRY_CHUNK);
+        let bytes = take * entry_len;
+        read_at(file, pos, &mut chunk[..bytes])?;
+        pos = pos.checked_add(bytes as u64)?;
+        remaining -= take;
+        for entry in chunk[..bytes].chunks_exact(entry_len) {
+            let tag = layout.uint(&entry[..2]) as u16;
+            let kind = layout.uint(&entry[2..4]) as u16;
+            let Some(step) = width_of(kind) else {
+                continue;
+            };
+            let n = layout.uint(&entry[4..value_at]);
+            let field = &entry[value_at..];
+            // A LONG8 cannot sit inline in a classic entry, so it names nothing this reads.
+            let Some(raw) = field.get(..step) else {
+                continue;
+            };
+            let first = layout.uint(raw);
+            match tag {
+                TAG_WIDTH => width = Some(first),
+                TAG_HEIGHT => height = Some(first),
+                TAG_SAMPLES => samples = first,
+                // An out-of-line array that cannot be read leaves the whole header to the decoder.
+                TAG_BITS => bits = widest(file, &layout, field, step, n)?,
+                _ => {}
+            }
         }
     }
     Some(Facts {

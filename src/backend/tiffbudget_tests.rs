@@ -101,10 +101,11 @@ fn an_in_budget_bigtiff_is_measured_and_admitted() {
 #[test]
 fn a_two_gib_bigtiff_with_its_directory_at_the_tail_is_refused_in_both_orders() {
     let d = TestDir::new("tiffbudget-huge");
+    let tail = u64::from(u32::MAX) + 4096;
     for little in [true, false] {
         let path = d.join("huge.tif");
         let entries = size(little, 65536, 32768, 1, 8);
-        write_tiff(&path, little, true, &entries, 3 * MIB - 4096, 3 * MIB);
+        write_tiff(&path, little, true, &entries, tail, tail + 4096);
         let found = facts_of(&path).expect("facts");
         assert_eq!((found.width, found.height), (65536, 32768));
         assert!(refused(&path), "little={}", little);
@@ -140,6 +141,11 @@ fn classic_tiffs_are_refused_by_pixels_or_decoded_bytes_and_a_photo_passes() {
             &size(little, 8000, 6000, 3, 8),
         );
         assert!(!refused(&photo));
+        let mut padded = vec![(0xfe00, SHORT, 1, num(little, 0, 2)); 5000];
+        padded.extend(size(little, 40000, 40000, 4, 8));
+        let unsorted = d.join("unsorted.tif");
+        write_tiff(&unsorted, little, false, &padded, 16, 128 * 1024);
+        assert!(refused(&unsorted), "unsorted little={}", little);
     }
 }
 
