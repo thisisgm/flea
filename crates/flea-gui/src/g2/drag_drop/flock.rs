@@ -254,9 +254,10 @@ pub(super) fn rehearse(window: &Window, cx: &mut Context<crate::state::Shell>) {
             if REHEARSED.swap(true, Ordering::Relaxed) {
                 return None;
             }
+            // Rehearse both arc (Image) and straight-line (FileText) paths plus digits/punctuation off-thread.
             let flock = carry::Flock {
-                marks: vec![Mark::FileText],
-                name: "a".into(),
+                marks: vec![Mark::Image, Mark::FileText],
+                name: "a_0-1.jpg".into(),
             };
             let font = shell.active_typeface().font;
             let sketch = sketch(&flock, &font, palette(window, cx), window)?;
