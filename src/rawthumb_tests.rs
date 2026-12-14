@@ -75,20 +75,16 @@ fn publish(path: &Path) -> PathBuf {
     )
 }
 
-#[test]
-fn one_shot_handoff_guards() {
+fn child_runtime(test: &str) -> Option<PathBuf> {
     const CHILD: &str = "FLEA_TEST_RAWTHUMB_CHILD";
-    if std::env::var_os(CHILD).is_none() {
+    if std::env::var_os(CHILD).as_deref() != Some(test.as_ref()) {
         let sandbox = TestDir::new("rawthumb");
         let runtime = sandbox.join("runtime");
         DirBuilder::new().mode(0o700).create(&runtime).unwrap();
-        let test = format!(
-            "{}::one_shot_handoff_guards",
-            module_path!().split_once("::").unwrap().1
-        );
+        let exact = format!("{}::{test}", module_path!().split_once("::").unwrap().1);
         let output = std::process::Command::new(std::env::current_exe().unwrap())
-            .args(["--exact", &test, "--nocapture"])
-            .env(CHILD, "1")
+            .args(["--exact", &exact, "--nocapture"])
+            .env(CHILD, test)
             .env("XDG_RUNTIME_DIR", runtime)
             .output()
             .unwrap();
@@ -98,7 +94,7 @@ fn one_shot_handoff_guards() {
             output.status.success() && stdout.contains("1 passed"),
             "{stdout}\n{stderr}"
         );
-        return;
+        return None;
     }
 
     let runtime = PathBuf::from(std::env::var_os("XDG_RUNTIME_DIR").unwrap());
@@ -106,6 +102,14 @@ fn one_shot_handoff_guards() {
     assert!(runtime
         .parent()
         .is_some_and(|p| p.join(".flea-test-sandbox").is_file()));
+    Some(runtime)
+}
+
+#[test]
+fn one_shot_handoff_guards() {
+    let Some(runtime) = child_runtime("one_shot_handoff_guards") else {
+        return;
+    };
     let directory = runtime.join(DIR_NAME);
     fs::create_dir(&directory).unwrap();
     fs::set_permissions(&directory, fs::Permissions::from_mode(0o755)).unwrap();
@@ -159,4 +163,117 @@ fn one_shot_handoff_guards() {
     symlink(&second_raw, &raw).unwrap();
     assert!(take_raw(&first).is_none());
     assert!(second_raw.is_file());
+}
+
+fn seed_raw(dir: &Path, count: usize, bytes: u64) {
+    let now = SystemTime::now();
+    for i in 0..count {
+        let file = File::create(dir.join(format!("seed-{i:03}.bgra"))).unwrap();
+        file.set_len(bytes).unwrap();
+        file.set_modified(now - Duration::from_secs((count - i) as u64))
+            .unwrap();
+    }
+}
+
+fn raw_usage(dir: &Path) -> (usize, u64) {
+    fs::read_dir(dir)
+        .unwrap()
+        .map(Result::unwrap)
+        .filter(|entry| entry.path().extension().is_some_and(|ext| ext == "bgra"))
+        .fold((0, 0), |(count, bytes), entry| {
+            (count + 1, bytes + entry.metadata().unwrap().len())
+        })
+}
+
+#[test]
+fn first_publication_trims_preexisting_byte_overflow() {
+    let Some(runtime) = child_runtime("first_publication_trims_preexisting_byte_overflow") else {
+        return;
+    };
+    fs::remove_file(exclusive_pak_temp().unwrap()).unwrap();
+    let directory = runtime.join(DIR_NAME);
+    let bytes = MAX_HANDOFF_BYTES / 4;
+    seed_raw(&directory, 5, bytes);
+    let png = runtime.join(NAME);
+    fs::write(&png, PNG).unwrap();
+
+    let raw = publish(&png);
+
+    assert_eq!(
+        raw_usage(&directory),
+        (4, 3 * bytes + (RAW_HEADER_LEN + BGRA.len()) as u64)
+    );
+    assert!(!directory.join("seed-000.bgra").exists());
+    assert!(!directory.join("seed-001.bgra").exists());
+    assert!(directory.join("seed-002.bgra").is_file());
+    assert!(raw.is_file());
+}
+
+#[test]
+fn mixed_pak_rejections_do_not_shift_publication_trim() {
+    let Some(runtime) = child_runtime("mixed_pak_rejections_do_not_shift_publication_trim") else {
+        return;
+    };
+    fs::remove_file(exclusive_pak_temp().unwrap()).unwrap();
+    let directory = runtime.join(DIR_NAME);
+    seed_raw(&directory, MAX_HANDOFF_FILES - TRIM_INTERVAL as usize, 1);
+    let png = runtime.join(NAME);
+    fs::write(&png, PNG).unwrap();
+    assert!(publish(&png).is_file());
+
+    for publication in 1..=TRIM_INTERVAL {
+        let pid = std::process::id();
+        let seq = NEXT_ID.load(Ordering::Relaxed);
+        let collisions: Vec<_> = (seq..seq + TEMP_TRIES as u64)
+            .map(|id| directory.join(format!(".pak-{pid}-{id}.tmp")))
+            .collect();
+        for path in &collisions {
+            File::create_new(path).unwrap();
+        }
+        assert!(exclusive_pak_temp().is_none());
+        for path in collisions {
+            fs::remove_file(path).unwrap();
+        }
+        let png = runtime.join(format!("{publication:032x}.png"));
+        fs::write(&png, PNG).unwrap();
+        assert!(publish(&png).is_file());
+        let (count, bytes) = raw_usage(&directory);
+        assert!(
+            count <= MAX_HANDOFF_FILES,
+            "periodic trim left {count} BGRA files"
+        );
+        assert!(bytes <= MAX_HANDOFF_BYTES);
+    }
+
+    assert!(!directory.join("seed-000.bgra").exists());
+    assert!(directory.join("seed-001.bgra").is_file());
+}
+
+#[test]
+fn trim_sweeps_only_stale_handoff_temps() {
+    let sandbox = TestDir::new("rawthumb-sweep");
+    let dir = sandbox.join("runtime");
+    fs::create_dir(&dir).unwrap();
+    let now = SystemTime::now();
+    let stale = now - STALE_TMP_AGE - Duration::from_secs(1);
+    for (name, modified) in [
+        (".pak-1-1.tmp", stale),
+        (".raw-1-2.tmp", stale),
+        (".pak-2-1.tmp", now),
+        (".raw-2-2.tmp", now),
+        (".other-1-1.tmp", stale),
+    ] {
+        File::create(dir.join(name))
+            .unwrap()
+            .set_modified(modified)
+            .unwrap();
+    }
+
+    trim_handoff_dir(&dir, now, 0);
+
+    assert!(!dir.join(".pak-1-1.tmp").exists());
+    assert!(!dir.join(".raw-1-2.tmp").exists());
+    assert!(dir.join(".pak-2-1.tmp").is_file());
+    assert!(dir.join(".raw-2-2.tmp").is_file());
+    assert!(dir.join(".other-1-1.tmp").is_file());
 }

@@ -1,6 +1,10 @@
 use super::super::slot_decode_tests::Sandbox;
 use super::*;
+use flea::rawthumb::{exclusive_pak_temp, pack_bgra_and_png, publish_raw, take_raw, unpack_pak};
 use gpui::{AppContext, TestAppContext};
+use std::fs::{self, DirBuilder};
+use std::os::unix::fs::DirBuilderExt;
+use std::path::PathBuf;
 use std::{cell::Cell, rc::Rc};
 
 #[gpui::test]
@@ -44,26 +48,16 @@ fn only_non_png_files_start_the_fallback_loader(cx: &mut TestAppContext) {
     }
 }
 
-#[test]
-fn raw_handoff_matches_rgb_and_rgba_png_decode() {
-    use flea::rawthumb::{
-        exclusive_pak_temp, pack_bgra_and_png, publish_raw, take_raw, unpack_pak,
-    };
-    use std::fs::{self, DirBuilder};
-    use std::os::unix::fs::DirBuilderExt;
-
+fn handoff_runtime(test: &str) -> Option<PathBuf> {
     const CHILD: &str = "FLEA_TEST_DECODE_HANDOFF_CHILD";
-    if std::env::var_os(CHILD).is_none() {
+    if std::env::var_os(CHILD).as_deref() != Some(test.as_ref()) {
         let dir = Sandbox::new("decode-handoff");
         let runtime = dir.0.join("runtime");
         DirBuilder::new().mode(0o700).create(&runtime).unwrap();
-        let test = format!(
-            "{}::raw_handoff_matches_rgb_and_rgba_png_decode",
-            module_path!().split_once("::").unwrap().1
-        );
+        let exact = format!("{}::{test}", module_path!().split_once("::").unwrap().1);
         let output = std::process::Command::new(std::env::current_exe().unwrap())
-            .args(["--exact", &test, "--nocapture"])
-            .env(CHILD, "1")
+            .args(["--exact", &exact, "--nocapture"])
+            .env(CHILD, test)
             .env("XDG_RUNTIME_DIR", runtime)
             .output()
             .unwrap();
@@ -73,16 +67,24 @@ fn raw_handoff_matches_rgb_and_rgba_png_decode() {
             output.status.success() && stdout.contains("1 passed"),
             "{stdout}\n{stderr}"
         );
-        return;
+        return None;
     }
 
-    let runtime = std::path::PathBuf::from(std::env::var_os("XDG_RUNTIME_DIR").unwrap());
+    let runtime = PathBuf::from(std::env::var_os("XDG_RUNTIME_DIR").unwrap());
     assert!(runtime.is_absolute());
     assert!(runtime
         .parent()
         .is_some_and(|p| p.join(".flea-test-sandbox").is_file()));
-    let path = runtime.join("0123456789abcdef0123456789abcdef.png");
     fs::remove_file(exclusive_pak_temp().unwrap()).unwrap();
+    Some(runtime)
+}
+
+#[test]
+fn raw_handoff_matches_rgb_and_rgba_png_decode() {
+    let Some(runtime) = handoff_runtime("raw_handoff_matches_rgb_and_rgba_png_decode") else {
+        return;
+    };
+    let path = runtime.join("0123456789abcdef0123456789abcdef.png");
     let (width, height) = (9, 5);
     for (channels, color) in [(3, image::ColorType::Rgb8), (4, image::ColorType::Rgba8)] {
         let pixels: Vec<_> = (0..width * height)
@@ -119,4 +121,34 @@ fn raw_handoff_matches_rgb_and_rgba_png_decode() {
             assert_eq!(actual.image.as_bytes(0), expected.image.as_bytes(0));
         }
     }
+}
+
+#[test]
+fn decode_png_file_consumes_bgra_before_reading_png_pixels() {
+    let Some(runtime) = handoff_runtime("decode_png_file_consumes_bgra_before_reading_png_pixels")
+    else {
+        return;
+    };
+    let path = runtime.join("0123456789abcdef0123456789abcdef.png");
+    let disk_rgba = [10, 20, 30, 255];
+    let sentinel_bgra = [53, 41, 29, 255];
+    image::save_buffer(&path, &disk_rgba, 1, 1, image::ColorType::Rgba8).unwrap();
+    publish_raw(&path, &fs::metadata(&path).unwrap(), 1, 1, &sentinel_bgra);
+    let handoff = fs::read_dir(runtime.join("flea-raw"))
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path();
+
+    let PngOutcome::Decoded(first) = decode_png_file(&path, None) else {
+        panic!("expected BGRA handoff");
+    };
+    assert_eq!(first.image.as_bytes(0), Some(sentinel_bgra.as_slice()));
+    assert!(!handoff.exists());
+
+    let PngOutcome::Decoded(second) = decode_png_file(&path, None) else {
+        panic!("expected PNG fallback");
+    };
+    assert_eq!(second.image.as_bytes(0), Some([30, 20, 10, 255].as_slice()));
 }

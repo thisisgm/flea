@@ -4,6 +4,7 @@ use std::io::{Read, Write};
 use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{Duration, SystemTime};
 
 const PAK_MAGIC: &[u8; 8] = b"FLPAK01\0";
 const PAK_HEADER_LEN: usize = 20;
@@ -14,10 +15,16 @@ const MAX_BGRA_BYTES: usize = (MAX_DIM as usize) * (MAX_DIM as usize) * 4;
 pub const MAX_PNG_BYTES: usize = 8 * 1024 * 1024;
 const MAX_PAK_BYTES: usize = PAK_HEADER_LEN + MAX_BGRA_BYTES + MAX_PNG_BYTES;
 const MAX_HANDOFF_FILES: usize = 128;
+const MAX_HANDOFF_BYTES: u64 = 32 * 1024 * 1024;
+const TRIM_INTERVAL: u64 = 32;
+const STALE_TMP_AGE: Duration = Duration::from_secs(60);
+const MIN_STEM_LEN: usize = 32;
+const MAX_STEM_LEN: usize = 64;
 const DIR_NAME: &str = "flea-raw";
 const TEMP_TRIES: usize = 8;
 
 static NEXT_ID: AtomicU64 = AtomicU64::new(1);
+static PUBLISHED_COUNT: AtomicU64 = AtomicU64::new(0);
 
 extern "C" {
     fn getuid() -> u32;
@@ -69,6 +76,7 @@ pub fn pack_bgra_and_png(
     Some(out)
 }
 
+// Format: "FLPAK01\0" | w:u32le | h:u32le | bgra_len:u32le | bgra[bgra_len] | png[...]
 pub fn unpack_pak(bytes: &[u8]) -> Option<(u32, u32, &[u8], &[u8])> {
     if !(PAK_HEADER_LEN..=MAX_PAK_BYTES).contains(&bytes.len()) || &bytes[..8] != PAK_MAGIC {
         return None;
@@ -130,7 +138,8 @@ pub fn read_pak_file(path: &Path) -> Option<Vec<u8>> {
 
 fn hex_stem(png_path: &Path) -> Option<&str> {
     let stem = png_path.file_stem()?.to_str()?;
-    let valid = (32..=64).contains(&stem.len()) && stem.bytes().all(|b| b.is_ascii_hexdigit());
+    let valid = (MIN_STEM_LEN..=MAX_STEM_LEN).contains(&stem.len())
+        && stem.bytes().all(|b| b.is_ascii_hexdigit());
     valid.then_some(stem)
 }
 
@@ -174,6 +183,11 @@ pub fn publish_raw(final_png: &Path, meta: &Metadata, w: u32, h: u32, bgra: &[u8
     let Some(dir) = handoff_dir(false) else {
         return;
     };
+    let n = PUBLISHED_COUNT.fetch_add(1, Ordering::Relaxed);
+    let incoming_bytes = (RAW_HEADER_LEN + bgra.len()) as u64;
+    if n.is_multiple_of(TRIM_INTERVAL) {
+        trim_handoff_dir(&dir, SystemTime::now(), incoming_bytes);
+    }
     let Some((temp, mut file)) = create_private_temp(&dir, "raw") else {
         return;
     };
@@ -185,45 +199,68 @@ pub fn publish_raw(final_png: &Path, meta: &Metadata, w: u32, h: u32, bgra: &[u8
     header[24..32].copy_from_slice(&meta.ino().to_le_bytes());
     header[32..40].copy_from_slice(&meta.len().to_le_bytes());
     if file.write_all(&header).is_err() || file.write_all(bgra).is_err() {
+        drop(file);
         let _ = fs::remove_file(&temp);
+        trim_handoff_dir(&dir, SystemTime::now(), incoming_bytes);
         return;
     }
     drop(file);
     let dest = raw_path(&dir, stem, meta);
     if fs::rename(&temp, &dest).is_err() {
         let _ = fs::remove_file(&temp);
-        return;
-    }
-    if NEXT_ID.fetch_add(1, Ordering::Relaxed).is_multiple_of(32) {
-        trim_handoff_dir(&dir);
     }
 }
 
-fn trim_handoff_dir(dir: &Path) {
+fn trim_handoff_dir(dir: &Path, now: SystemTime, incoming_bytes: u64) {
     let Ok(read) = fs::read_dir(dir) else {
         return;
     };
-    let mut entries: Vec<(std::time::SystemTime, PathBuf)> = read
-        .flatten()
-        .filter_map(|e| {
-            let path = e.path();
-            if path.extension().and_then(|x| x.to_str()) != Some("bgra") {
-                return None;
-            }
-            let modified = e.metadata().ok()?.modified().ok()?;
-            Some((modified, path))
-        })
-        .collect();
-    if entries.len() <= MAX_HANDOFF_FILES {
+    let mut entries = Vec::new();
+    let mut total_bytes = 0u64;
+    for entry in read.flatten() {
+        let Ok(meta) = entry.metadata() else {
+            continue;
+        };
+        if !meta.is_file() {
+            continue;
+        }
+        let Ok(modified) = meta.modified() else {
+            continue;
+        };
+        let name = entry.file_name();
+        let name = name.as_encoded_bytes();
+        if name.ends_with(b".bgra") {
+            total_bytes = total_bytes.saturating_add(meta.len());
+            entries.push((modified, entry.path(), meta.len()));
+        } else if name.ends_with(b".tmp")
+            && (name.starts_with(b".pak-") || name.starts_with(b".raw-"))
+            && now
+                .duration_since(modified)
+                .is_ok_and(|age| age > STALE_TMP_AGE)
+        {
+            let _ = fs::remove_file(entry.path());
+        }
+    }
+    // Reserve room for the pending publication before opening its temporary file.
+    let max_count = MAX_HANDOFF_FILES - 1;
+    let max_bytes = MAX_HANDOFF_BYTES - incoming_bytes;
+    let mut remaining = entries.len();
+    if remaining <= max_count && total_bytes <= max_bytes {
         return;
     }
-    entries.sort_unstable_by_key(|(t, _)| *t);
-    for (_, path) in entries.iter().take(entries.len() - MAX_HANDOFF_FILES) {
-        let _ = fs::remove_file(path);
+    entries.sort_unstable();
+    for (_, path, len) in entries {
+        if fs::remove_file(path).is_ok() {
+            remaining -= 1;
+            total_bytes = total_bytes.saturating_sub(len);
+            if remaining <= max_count && total_bytes <= max_bytes {
+                break;
+            }
+        }
     }
 }
 
-// Reads and removes a matching one-shot BGRA handoff for `png_path`, verifying identity against the PNG.
+// Format: "FLRAW01\0" | w:u32le | h:u32le | dev:u64le | ino:u64le | png_len:u64le | bgra[w*h*4]
 pub fn take_raw(png_path: &Path) -> Option<(u32, u32, Vec<u8>)> {
     let png_meta = fs::metadata(png_path).ok()?;
     if !png_meta.is_file() {
