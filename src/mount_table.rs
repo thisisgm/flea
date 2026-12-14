@@ -127,7 +127,7 @@ mod tests {
             },
         );
         assert_eq!(resolved, None);
-        assert_eq!(reads.get(), MAX_LINK_HOPS + 1);
+        assert_eq!(reads.get(), 40 + 1);
     }
 }
 

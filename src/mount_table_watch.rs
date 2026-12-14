@@ -87,6 +87,10 @@ mod tests {
         let blind = format!("1 0 0:30 / / rw - cifs //nas/root rw\n{child}");
         assert!(!reliable_in(&path, &blind));
         assert!(!reliable_in(&path, &child));
+        let local_root = "1 0 0:30 / / rw - ext4 /dev/root rw\n";
+        assert!(reliable_in(&path, &format!("{local_root}{child}")));
+        let blind_child = child.replace("ext4 /dev/a", "cifs //nas/child");
+        assert!(!reliable_in(&path, &format!("{local_root}{blind_child}")));
     }
 
     #[test]

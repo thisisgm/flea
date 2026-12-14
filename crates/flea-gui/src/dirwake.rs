@@ -20,6 +20,8 @@ pub(crate) enum MountEvents {
     Kernel(MountWatch),
     #[cfg(test)]
     Simulated(std::os::unix::net::UnixDatagram),
+    #[cfg(test)]
+    Scripted(Box<dyn FnMut() -> (c_int, bool) + Send>),
 }
 
 impl MountEvents {
@@ -34,6 +36,11 @@ impl MountEvents {
             Self::Simulated(socket) => {
                 use std::os::fd::AsRawFd;
                 (socket.as_raw_fd(), POLLIN, false)
+            }
+            #[cfg(test)]
+            Self::Scripted(next) => {
+                let (fd, renewed) = next();
+                (fd, POLLIN, renewed)
             }
         };
         (
@@ -52,6 +59,8 @@ impl MountEvents {
             Self::Kernel(watch) => watch.changed(events),
             #[cfg(test)]
             Self::Simulated(socket) => events & POLLIN != 0 && socket.recv(&mut [0]).is_ok(),
+            #[cfg(test)]
+            Self::Scripted(_) => false,
         }
     }
 }

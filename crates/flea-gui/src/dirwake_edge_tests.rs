@@ -1,9 +1,14 @@
 use super::{start, start_loop, start_observed, tests::scratch, DirWatch, MountEvents};
 use std::{
     fs,
+    os::fd::AsRawFd,
     os::unix::{fs::PermissionsExt, net::UnixDatagram},
-    sync::mpsc::{channel, RecvTimeoutError},
-    time::Duration,
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        mpsc::{channel, RecvTimeoutError},
+        Arc,
+    },
+    time::{Duration, Instant},
 };
 
 const GUARD: Duration = Duration::from_secs(5);
@@ -188,5 +193,84 @@ fn mount_signal_rearms_the_path_without_an_inotify_event() {
         Ok(()),
         "re-arm runs before the reader wakes"
     );
+    assert_eq!(wakes.recv_timeout(QUIET), Err(RecvTimeoutError::Timeout));
+}
+
+fn mount_subscription_when(mut available: impl FnMut() -> bool + Send + 'static) -> MountEvents {
+    let socket = UnixDatagram::unbound().unwrap();
+    let mut opened = false;
+    MountEvents::Scripted(Box::new(move || {
+        if available() {
+            (socket.as_raw_fd(), !std::mem::replace(&mut opened, true))
+        } else {
+            (-1, false)
+        }
+    }))
+}
+
+#[test]
+fn unavailable_mount_subscription_ticks_until_it_returns() {
+    let fixture = scratch("mount-fallback");
+    let tick = Duration::from_millis(25);
+    let (send, wakes) = channel();
+    let available = Arc::new(AtomicBool::new(false));
+    let ready = Arc::clone(&available);
+    let mut ticks = 0;
+    let started = Instant::now();
+    let _watch = start_loop(
+        "test",
+        vec![fixture.path().to_path_buf().into()],
+        tick,
+        move || {
+            ticks += 1;
+            if ticks == 2 {
+                available.store(true, Ordering::Relaxed);
+            }
+            send.send(Instant::now()).is_ok()
+        },
+        true,
+        (|| {}, |_| {}),
+        mount_subscription_when(move || ready.load(Ordering::Relaxed)),
+    )
+    .unwrap();
+
+    let first = wakes
+        .recv_timeout(GUARD)
+        .expect("mount fallback first tick");
+    let second = wakes
+        .recv_timeout(GUARD)
+        .expect("mount fallback second tick");
+    assert!(first.duration_since(started) >= tick);
+    assert!(second.duration_since(first) >= tick);
+    wakes.recv_timeout(GUARD).expect("mount subscription wake");
+    assert_eq!(wakes.recv_timeout(QUIET), Err(RecvTimeoutError::Timeout));
+}
+
+#[test]
+fn reopened_mount_subscription_rearms_and_wakes_without_a_tick() {
+    let fixture = scratch("mount-reopen");
+    let (send, wakes) = channel();
+    let (rearm, rearmed) = channel();
+    let mut probed = false;
+    let _watch = start_loop(
+        "test",
+        vec![fixture.path().to_path_buf().into()],
+        EVENT_ONLY,
+        move || send.send(()).is_ok(),
+        true,
+        (
+            move || {
+                let _ = rearm.send(());
+            },
+            |_| {},
+        ),
+        mount_subscription_when(move || std::mem::replace(&mut probed, true)),
+    )
+    .unwrap();
+
+    wakes
+        .recv_timeout(GUARD)
+        .expect("reopened mount subscription wakes");
+    assert_eq!(rearmed.try_recv(), Ok(()), "re-arm precedes the wake");
     assert_eq!(wakes.recv_timeout(QUIET), Err(RecvTimeoutError::Timeout));
 }

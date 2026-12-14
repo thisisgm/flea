@@ -124,6 +124,7 @@ fn mounted_keys_recover_from_one_failed_read_without_any_event(cx: &mut gpui::Te
 }
 
 fn silent_edit(path: &Path, text: &str) -> fs::File {
+    use super::super::super::user_keys_tests::await_keys;
     use std::ffi::{c_int, c_void};
     unsafe extern "C" {
         fn mmap(
@@ -142,27 +143,31 @@ fn silent_edit(path: &Path, text: &str) -> fs::File {
         .open(path)
         .unwrap();
     assert_eq!(file.metadata().unwrap().len(), text.len() as u64);
-    // Linux inotify does not report modifications made through a writable shared mapping.
+    // Shared mmap bypasses inotify. Retry on coarse clocks until the reader sees a new stamp.
+    let (stamp, _) = read(path, None).unwrap();
     const PROT_WRITE: c_int = 2;
     const MAP_SHARED: c_int = 1;
-    let address = unsafe {
-        mmap(
-            std::ptr::null_mut(),
-            text.len(),
-            PROT_WRITE,
-            MAP_SHARED,
-            file.as_raw_fd(),
-            0,
-        )
-    };
-    assert_ne!(
-        address as usize,
-        usize::MAX,
-        "mmap: {}",
-        std::io::Error::last_os_error()
-    );
-    unsafe { std::ptr::copy_nonoverlapping(text.as_ptr(), address.cast(), text.len()) };
-    assert_eq!(unsafe { munmap(address, text.len()) }, 0);
+    await_keys(|| {
+        let address = unsafe {
+            mmap(
+                std::ptr::null_mut(),
+                text.len(),
+                PROT_WRITE,
+                MAP_SHARED,
+                file.as_raw_fd(),
+                0,
+            )
+        };
+        assert_ne!(
+            address as usize,
+            usize::MAX,
+            "mmap: {}",
+            std::io::Error::last_os_error()
+        );
+        unsafe { std::ptr::copy_nonoverlapping(text.as_ptr(), address.cast(), text.len()) };
+        assert_eq!(unsafe { munmap(address, text.len()) }, 0);
+        read(path, stamp).is_some()
+    });
     // Hold the descriptor through the assertions because closing it would send IN_CLOSE_WRITE.
     file
 }

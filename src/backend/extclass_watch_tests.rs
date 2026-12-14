@@ -2,6 +2,7 @@ use super::*;
 use crate::backend::testdir::TestDir;
 
 const LOCAL: &str = "1 0 0:30 / / rw - ext4 /dev/a rw\n";
+const EXT4_SUPER_MAGIC: i64 = 0xEF53;
 
 fn plain_path(_: &Path) -> io::Result<PathBuf> {
     Err(io::ErrorKind::InvalidInput.into())
@@ -31,7 +32,12 @@ fn sshfs_needs_a_readable_mount_table_to_classify() {
 fn watch_class_parks_only_after_confirming_a_local_path() {
     let path = Path::new("/fixture/folder");
     assert_eq!(
-        classify_with_probes(path, || Ok(LOCAL.into()), plain_path, |_| Some(0xEF53)),
+        classify_with_probes(
+            path,
+            || Ok(LOCAL.into()),
+            plain_path,
+            |_| { Some(EXT4_SUPER_MAGIC) }
+        ),
         Some("")
     );
     assert_eq!(
