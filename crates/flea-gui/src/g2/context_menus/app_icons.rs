@@ -22,6 +22,7 @@ pub(crate) struct AppIcons {
     held: HashMap<Key, Slot>,
     clock: u64,
     pending: HashMap<AnyWindowHandle, HashSet<EntityId>>,
+    listening_for_close: bool,
     #[cfg(test)]
     completion_gate: Option<async_channel::Receiver<()>>,
 }
@@ -72,6 +73,24 @@ impl AppIcons {
 }
 
 fn notify_icons(cx: &mut App, window: AnyWindowHandle, owner: EntityId) {
+    let icons = cx.default_global::<AppIcons>();
+    if !icons.listening_for_close {
+        icons.listening_for_close = true;
+        cx.on_window_closed(|cx, closed| {
+            let icons = cx.default_global::<AppIcons>();
+            icons
+                .pending
+                .retain(|window, _| window.window_id() != closed);
+            for watching in icons
+                .held
+                .values_mut()
+                .filter_map(|slot| slot.watching.as_mut())
+            {
+                watching.retain(|(window, _)| window.window_id() != closed);
+            }
+        })
+        .detach();
+    }
     let pending = cx
         .default_global::<AppIcons>()
         .pending

@@ -1,5 +1,6 @@
 //! Sparse windows have one dense window's reach and retain only drawn matches.
 use super::*;
+use crate::grid::element::pictures::presentation::PER_FRAME;
 
 #[path = "pictures_ranked_tests.rs"]
 mod ranked;
@@ -103,7 +104,7 @@ fn fx477_sparse_filter_fetches_all_visible_facts_and_then_asks_each_thumbnail_on
         deliver(cx, handle, &thumbed(*row, PICTURE));
     }
     cx.run_until_parked();
-    for _ in 0..wanted.len().div_ceil(4) {
+    for _ in 0..wanted.len().div_ceil(PER_FRAME) {
         crate::grid::join_tests::presented_frame(cx, handle);
     }
     for row in &wanted {
@@ -270,7 +271,7 @@ fn fx477_filtered_wheel_stops_at_the_drawn_end_and_fetches_its_facts(cx: &mut Te
         deliver(cx, handle, &thumbed(row, PICTURE));
     }
     cx.run_until_parked();
-    for _ in 0..wanted.len().div_ceil(4) {
+    for _ in 0..wanted.len().div_ceil(PER_FRAME) {
         crate::grid::join_tests::presented_frame(cx, handle);
     }
     for row in wanted {

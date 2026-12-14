@@ -261,13 +261,13 @@ fn perf_list_grid_viewport_count_matches_rows_and_bounds_slots() {
     }
 
     let mut map = Map::default();
-    assert_eq!(map.slot_cap(), CAP);
-    for end in [0, 19, CAP] {
+    assert_eq!(map.slot_cap(), super::GRID_CUSHION);
+    for (end, expected) in [(0, 194), (19, 232), (CAP, CAP)] {
         map.drawn = Some(Want {
             span: (0, end),
             only: None,
         });
-        assert_eq!(map.slot_cap(), CAP);
+        assert_eq!(map.slot_cap(), expected);
     }
     map.target = Some(32);
     assert_eq!(map.slot_cap(), LIST_CAP);
@@ -342,17 +342,38 @@ fn perf_list_grid_hidpi_budget_keeps_reverse_scroll_cushion() {
     let side = 2 * edge;
     let mut map = Map {
         drawn: Some(Want {
-            span: (4, 15),
+            span: (0, 11),
             only: None,
         }),
         ..Map::default()
     };
     let budget = pixel_budget(&map);
     assert_eq!(budget, PIXELS);
-    for row in 0..16 {
+    let fills_budget = (budget / u64::from(side).pow(2)) as usize;
+    for row in 0..fills_budget + 2 {
         map.remember(row, ready(row, side, side));
     }
-    assert!(map.retained_pixels() < budget);
+    assert!(map.retained_pixels() > budget);
     evict(&mut map, &[], budget);
-    assert!(map.order.iter().copied().eq(0..16));
+    assert_eq!(map.retained_pixels(), budget);
+    assert!(map
+        .order
+        .iter()
+        .copied()
+        .eq((0..12).chain(14..fills_budget + 2)));
+}
+
+#[test]
+fn stationary_grid_geometry_changes_extend_the_refinement_settle() {
+    use super::quality::{Motion, QUIET};
+    use std::time::{Duration, Instant};
+
+    let mut motion = Motion::default();
+    let now = Instant::now();
+    assert!(!motion.deferred([0; 4], false, now));
+    assert!(motion.deferred([1; 4], false, now));
+    let resize = now + QUIET - Duration::from_millis(1);
+    assert!(motion.deferred([2; 4], false, resize));
+    assert!(motion.deferred([2; 4], false, now + QUIET));
+    assert!(!motion.deferred([2; 4], false, resize + QUIET));
 }

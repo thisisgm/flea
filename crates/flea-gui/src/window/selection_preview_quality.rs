@@ -4,7 +4,7 @@ use flea::ui_logic_preview_core::{pixels::is_vector_name, thumbs};
 use gpui::Window;
 use std::time::Duration;
 
-const RESIZE_QUIET_MS: u64 = 120;
+pub(crate) const RESIZE_QUIET_MS: u64 = 120;
 
 #[derive(Default)]
 pub(super) struct ResizeSettle {
@@ -202,4 +202,44 @@ fn fitted((w, h): (f64, f64), limit: f64, (width, height): (f32, f32), scale: f3
     crate::preview_quality::fitted_pixels(w, h, fit, limit, scale.into()).unwrap_or_else(|| {
         crate::preview_quality::physical((w * fit).round(), (h * fit).round(), scale.into())
     })
+}
+
+#[cfg(test)]
+#[gpui::test]
+fn preview_geometry_change_waits_for_resize_settle_without_drag(cx: &mut gpui::TestAppContext) {
+    let window = cx.add_window(|_, cx| {
+        let mut preview = SelectionPreview::new(
+            Port::default(),
+            Arc::new(crate::test_catalogs::english()),
+            crate::list::Typeface::omarchy_default(),
+            cx,
+        );
+        preview.width = 280.;
+        preview.height = 600.;
+        preview
+    });
+    window
+        .update(cx, |preview, window, cx| {
+            assert!(preview.picture_resize_settled(window, cx));
+            preview.width += 20.;
+            assert!(!preview.picture_resize_settled(window, cx));
+            assert!(preview.picture_resize.wake.is_some());
+        })
+        .unwrap();
+    cx.run_until_parked();
+    cx.executor()
+        .advance_clock(Duration::from_millis(RESIZE_QUIET_MS - 1));
+    window
+        .update(cx, |preview, window, cx| {
+            assert!(!preview.picture_resize_settled(window, cx));
+        })
+        .unwrap();
+    cx.executor().advance_clock(Duration::from_millis(1));
+    cx.run_until_parked();
+    window
+        .update(cx, |preview, window, cx| {
+            assert!(preview.picture_resize.wake.is_none());
+            assert!(preview.picture_resize_settled(window, cx));
+        })
+        .unwrap();
 }

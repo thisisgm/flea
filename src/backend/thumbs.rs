@@ -178,7 +178,7 @@ impl Pool {
             }
         }
         if let Some(t) = job.trace.as_mut() {
-            t.depth = q.len();
+            t.depth = 0;
         }
         q.push_back(job);
         cv.notify_one();

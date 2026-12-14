@@ -69,6 +69,7 @@ impl Pictures {
                 // Re-plan newly held facts as well as changed rows; the viewport can stay still while its sparse window fills.
                 map.key = None;
                 map.restore(held);
+                map.discard_stale(held);
                 map.seen = window_now;
             }
             let cache = map.class_for(path).map(|class| policy.cache_only(class));
@@ -296,59 +297,29 @@ impl Pictures {
             }
             return;
         }
-        let target = map.target;
-        let (listing, answered) = (map.listing, file.to_owned());
-        let pictures = Rc::downgrade(self);
-        let task = cx.spawn(async move |this, cx| {
-            let decoded = decode::load_file(&answered, target, cx).await;
-            let _ = this.update(cx, |_, cx| {
-                if let Some(pictures) = pictures.upgrade() {
-                    pictures.present(cx, move |pictures| {
-                        pictures.decoded(listing, row, &answered, target, decoded);
-                    });
-                }
-            });
-        });
         let slot = Slot::Decoding {
             identity,
             image,
             file: file.to_owned(),
-            target,
-            _task: task,
+            request: self.start_decode(row, file.to_owned(), map.target, None, cx),
         };
         map.remember(row, slot);
     }
 
-    // The decode finished: the picture is lent only if its row still waits for this very file and target.
     pub(super) fn decoded(
         &self,
-        listing: usize,
         row: usize,
-        file: &str,
-        target: Option<u32>,
+        file: String,
+        identity: Identity,
+        image: bool,
         decoded: Option<decode::Decoded>,
     ) {
         let mut map = self.map.borrow_mut();
-        let waiting = match map.slots.get(&row) {
-            Some(Slot::Decoding {
-                identity,
-                image,
-                file: wanted,
-                target: wanted_target,
-                ..
-            }) if map.listing == listing && wanted == file && *wanted_target == target => {
-                Some((identity.clone(), *image))
-            }
-            _ => None,
-        };
-        let Some((identity, image)) = waiting else {
-            return;
-        };
         let slot = match decoded {
             Some(decoded) => {
                 map.counters.decoded += 1;
                 Slot::Ready {
-                    file: file.to_owned(),
+                    file,
                     picture: Arc::new(Thumbnail {
                         identity,
                         kind: PictureKind::Image,
@@ -361,12 +332,28 @@ impl Pictures {
             }
             None => {
                 map.counters.refused += 1;
-                Slot::Failed {
-                    identity,
-                    file: file.to_owned(),
-                }
+                Slot::Failed { identity, file }
             }
         };
         map.remember(row, slot);
+    }
+}
+
+impl super::Map {
+    pub(super) fn discard_stale(&mut self, held: &Held) {
+        let stale: Vec<_> = self
+            .order
+            .iter()
+            .copied()
+            .filter(|&row| {
+                matches!(
+                    self.slots.get(&row),
+                    Some(Slot::Decoding { .. } | Slot::Ready { .. })
+                ) && self.stale(held, row)
+            })
+            .collect();
+        for row in stale {
+            self.forget(row);
+        }
     }
 }

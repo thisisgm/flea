@@ -334,3 +334,33 @@ impl MediaPlayer {
         self.publish(cx);
     }
 }
+
+#[cfg(test)]
+#[gpui::test]
+fn position_notifies_only_for_visible_clock_or_seek_changes(cx: &mut gpui::TestAppContext) {
+    use gpui::{point, px, size, AppContext, Bounds};
+    let player = cx.new(|cx| {
+        MediaPlayer::new(
+            Rc::new(super::sandbox::Sandbox::current().unwrap()),
+            None,
+            cx,
+        )
+    });
+    player.update(cx, |player, _| {
+        player.duration = 10_000;
+        assert!(!player.position_changed(100));
+        let strip = Rc::new(RefCell::new(super::strip::StripCache::default()));
+        player.track_transport(Some(&strip));
+        assert!(!player.position_changed(200));
+        strip.borrow_mut().seek = Some(Bounds::new(point(px(0.), px(0.)), size(px(10.), px(4.))));
+        assert!(!player.position_changed(300));
+        assert!(player.position_changed(600));
+        assert!(player.position_changed(1_000));
+        player.scrub.active = true;
+        assert!(!player.position_changed(1_600));
+        assert!(player.position_changed(2_000));
+        drop(strip);
+        assert!(!player.position_changed(3_000));
+        assert_eq!(player.position, 3_000);
+    });
+}

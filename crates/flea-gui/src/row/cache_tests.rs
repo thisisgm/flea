@@ -335,3 +335,30 @@ fn row_width_change_keeps_captions_and_fitting_names() {
         &cache.get_or_prepare(2, &facts, || make(6., true))
     ));
 }
+
+#[test]
+fn row_width_reuse_accounts_for_clip_indent_and_missing_glyph_advance() {
+    let shaping = Shaping {
+        name_cells: 16,
+        clip_cells: 8,
+        ..Shaping::default()
+    };
+    let mut entry = Entry {
+        facts: RowFacts::default(),
+        extra: Extra {
+            clipped: true,
+            ..Extra::default()
+        },
+        prepared: Rc::new(Prepared {
+            label: "abcde".into(),
+            name_inset: 4,
+            ..Prepared::default()
+        }),
+        used: 0,
+        revision: (1, 1, 1),
+        clip: None,
+    };
+    assert!(!entry.fits(&shaping));
+    entry.extra.clipped = false;
+    assert!(entry.fits(&shaping));
+}

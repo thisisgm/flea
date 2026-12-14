@@ -298,9 +298,9 @@ impl Element for TrackElement {
             // ColumnRow.qml dims a cut row's thumbnail with the rest of its mark.
             pictures.push(match (lender, row) {
                 (Some(lender), Some(Row::Listing(facts))) => {
-                    lender.lend(index, facts).map(|picture| {
+                    lender.lend(index, facts).and_then(|picture| {
                         let dim = if mark == Clip::Cut { CUT } else { 1. };
-                        lender.slotted(picture, slot_pixels, dim)
+                        lender.slotted_or_icon(picture, slot_pixels, dim)
                     })
                 }
                 _ => None,

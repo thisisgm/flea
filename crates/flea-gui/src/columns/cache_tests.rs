@@ -127,3 +127,55 @@ fn i50_fit_columns_glyphs_stay_inside_the_column(cx: &mut TestAppContext) {
         }
     });
 }
+
+#[gpui::test]
+fn track_width_reuses_fitting_names_and_evicts_in_use_order(cx: &mut TestAppContext) {
+    let window = cx.add_empty_window();
+    window.update(|window, _| {
+        let mut shaping = Shaping {
+            font: font("JetBrains Mono"),
+            body: px(14.),
+            caption: px(12.),
+            plain_cells: 24,
+            chevron_cells: 20,
+            clip_cells: 2,
+            size: false,
+            languages: false,
+            scale: 1.,
+            words: Default::default(),
+            locating: false,
+            query: "".into(),
+        };
+        let folder = |name: &str| RowFacts {
+            name: name.into(),
+            dir: true,
+            ..RowFacts::default()
+        };
+        let (short, medium, long) = (
+            folder("dir"),
+            folder("medium-folder"),
+            folder(&"long".repeat(12)),
+        );
+        let mut cache = TrackCache::default();
+        cache.begin(&shaping, 3);
+        let first = cache.get(0, Row::Listing(&short), false, None, &shaping, window);
+        let second = cache.get(1, Row::Listing(&medium), true, None, &shaping, window);
+        let third = cache.get(2, Row::Listing(&long), false, None, &shaping, window);
+        assert!(third.width_sensitive);
+        shaping.plain_cells = 22;
+        shaping.chevron_cells = 12;
+        cache.begin(&shaping, 3);
+        let narrow = cache.get(1, Row::Listing(&medium), true, None, &shaping, window);
+        assert!(!std::rc::Rc::ptr_eq(&second, &narrow));
+        let reused = cache.get(0, Row::Listing(&short), false, None, &shaping, window);
+        assert!(std::rc::Rc::ptr_eq(&first, &reused));
+        let reshaped = cache.get(2, Row::Listing(&long), false, None, &shaping, window);
+        assert!(!std::rc::Rc::ptr_eq(&third, &reshaped));
+        cache.begin(&shaping, 2);
+        assert!(!cache.entries.contains_key(&1));
+        assert_eq!(
+            cache.order.iter().map(|(_, row)| *row).collect::<Vec<_>>(),
+            [0, 2]
+        );
+    });
+}

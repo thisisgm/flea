@@ -25,7 +25,6 @@ impl Want {
         }
     }
 
-    #[cfg(test)]
     pub(super) fn count(&self) -> usize {
         match &self.only {
             Some((shown, first, end)) => Self::shown_slice(shown, *first, *end).len(),

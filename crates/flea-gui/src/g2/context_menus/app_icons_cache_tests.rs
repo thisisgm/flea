@@ -34,7 +34,11 @@ fn atomicity_icon_cache_evicts_the_least_recently_used_slot() {
 #[gpui::test]
 fn atomicity_icon_completions_share_a_window_frame(cx: &mut gpui::TestAppContext) {
     let window = cx.add_window(|_, _| AtlasHost(Vec::new()));
-    let owner = window.update(cx, |_, _, cx| cx.entity_id()).unwrap();
+    let entity = window.update(cx, |_, _, cx| cx.entity()).unwrap();
+    let owner = entity.entity_id();
+    let notifications = std::rc::Rc::new(std::cell::Cell::new(0));
+    let seen = notifications.clone();
+    let _subscription = cx.update(|cx| cx.observe(&entity, move |_, _| seen.set(seen.get() + 1)));
     cx.update(|cx| {
         for _ in 0..40 {
             notify_icons(cx, window.into(), owner);
@@ -45,6 +49,14 @@ fn atomicity_icon_completions_share_a_window_frame(cx: &mut gpui::TestAppContext
         assert_eq!(window.simulate_next_frame(cx), 0);
     })
     .unwrap();
+    assert_eq!(notifications.get(), 1);
+    cx.update(|cx| notify_icons(cx, window.into(), owner));
+    assert!(cx.update(|cx| cx.global::<AppIcons>().pending.contains_key(&window.into())));
+    window
+        .update(cx, |_, window, _| window.remove_window())
+        .unwrap();
+    assert!(cx.update(|cx| cx.global::<AppIcons>().pending.is_empty()));
+    assert_eq!(notifications.get(), 1);
 }
 
 struct AtlasHost(Vec<String>);

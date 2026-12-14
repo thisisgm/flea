@@ -24,7 +24,7 @@ pub(super) fn pixel_budget(map: &Map) -> u64 {
     })
 }
 
-const QUIET: Duration = Duration::from_millis(140);
+pub(super) const QUIET: Duration = Duration::from_millis(140);
 
 #[derive(Default)]
 pub(super) struct Motion {
@@ -34,7 +34,7 @@ pub(super) struct Motion {
 }
 
 impl Motion {
-    fn deferred(&mut self, geometry: [u32; 4], moving: bool, now: Instant) -> bool {
+    pub(super) fn deferred(&mut self, geometry: [u32; 4], moving: bool, now: Instant) -> bool {
         let old = self.last.replace(geometry);
         if moving || old.is_some_and(|old| old != geometry) {
             self.due = Some(now + QUIET);
@@ -98,7 +98,6 @@ pub(super) fn refine(
         return;
     }
     map.refinements.retain(|row, _| drawn.contains(row));
-    let mut spent = false;
     for &row in &wanted {
         let Some(facts) = host.pane.held.row(row) else {
             continue;
@@ -143,13 +142,9 @@ pub(super) fn refine(
         if Arc::ptr_eq(&picture.image, &image) {
             continue;
         }
-        let mut presentation = pictures.presentation.borrow_mut();
-        if presentation.refinement_budget == 0 {
-            spent = true;
+        if !pictures.claim_refinement(window, cx.entity_id()) {
             break;
         }
-        presentation.refinement_budget -= 1;
-        spent = true;
         map.bases.entry(row).or_default().made(&image, (w, h));
         let next = Arc::new(Thumbnail {
             identity: picture.identity.clone(),
@@ -158,9 +153,6 @@ pub(super) fn refine(
         });
         let old = std::mem::replace(picture, next);
         map.retire(&old);
-    }
-    if spent {
-        pictures.arm_presentation(window, cx.entity_id());
     }
     let budget = pixel_budget(map);
     evict(map, &wanted, budget);

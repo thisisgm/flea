@@ -9,14 +9,14 @@ mod decor;
 pub(crate) mod demand;
 #[cfg(test)]
 #[path = "pictures/faded_tests.rs"]
-mod faded_tests;
+pub(super) mod faded_tests;
 #[path = "pictures/policy.rs"]
 pub(crate) mod policy;
 #[cfg(test)]
 #[path = "pictures/policy_readers_tests.rs"]
 mod policy_readers_tests;
 #[path = "pictures/presentation.rs"]
-mod presentation;
+pub(super) mod presentation;
 #[path = "pictures/quality.rs"]
 mod quality;
 #[cfg(test)]
@@ -62,16 +62,11 @@ use std::{
     sync::Arc,
 };
 
-// Pane.qml settleMs, firstSettleMs and thumbCap; undrawn records give way first.
 const SETTLE_MS: u64 = 120;
 const FIRST_SETTLE_MS: u64 = 70;
-const CAP: usize = 512;
+const CAP: usize = 256;
 const LIST_CAP: usize = 128;
-
-struct Redecode {
-    target: Option<u32>,
-    _task: Task<()>,
-}
+const GRID_CUSHION: usize = 192;
 
 fn is_image(row: &RowFacts) -> bool {
     row.icon == "image-x-generic"
@@ -84,20 +79,18 @@ enum Slot {
         image: bool,
         cache: bool,
     },
-    // The decode runs on the background executor; dropping the slot drops its task and cancels it.
     Decoding {
         identity: Identity,
         image: bool,
         file: String,
-        target: Option<u32>,
-        _task: Task<()>,
+        request: presentation::Request,
     },
     Ready {
         file: String,
         picture: Arc<Thumbnail>,
         image: bool,
         capped: Option<u32>,
-        redecoding: Option<Redecode>,
+        redecoding: Option<presentation::Request>,
     },
     Failed {
         identity: Identity,
@@ -116,9 +109,15 @@ enum Slot {
 impl Slot {
     fn pixels(&self) -> u64 {
         match self {
-            Self::Ready { picture, .. } => {
+            Self::Decoding { request, .. } => request.pixels(),
+            Self::Ready {
+                picture,
+                redecoding,
+                ..
+            } => {
                 let (w, h) = picture.decoded();
                 u64::from(w) * u64::from(h)
+                    + redecoding.as_ref().map_or(0, presentation::Request::pixels)
             }
             _ => 0,
         }
@@ -268,7 +267,11 @@ impl Map {
         if self.target.is_some() {
             LIST_CAP
         } else {
-            CAP
+            let drawn = self.drawn.as_ref().map_or(0, surface::Want::count);
+            drawn
+                .saturating_mul(2)
+                .saturating_add(GRID_CUSHION)
+                .min(CAP)
         }
     }
 
