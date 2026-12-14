@@ -1,6 +1,6 @@
 //! Host geometry and typed producer slots; surfaces retain their own state and input handlers.
 use super::startup::{Settings, View};
-use gpui::{div, prelude::*, px, AnyElement, AnyView, Div, SharedString, StyleRefinement};
+use gpui::{div, prelude::*, px, AnyElement, AnyView, Div, SharedString};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Rect {
@@ -241,7 +241,7 @@ pub(crate) fn render(
                 probe.clone(),
             )
         };
-    let cache = |view: &AnyView| view.clone().cached(StyleRefinement::default().size_full());
+    let cache = |view: &AnyView| slots.child(view.clone());
     let chrome = surface(geometry.chrome.element(), "chrome", probe.clone())
         .when(glass.glassy && slots.chrome.is_none(), |div| {
             div.child(glass.chrome())

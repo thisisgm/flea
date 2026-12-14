@@ -60,7 +60,14 @@ impl PaneHost {
     pub(crate) fn shared_selection(&self) -> Rc<[usize]> {
         let mut shown = self.shown_selection.borrow_mut();
         if shown.as_ref() != self.selected.as_slice() {
-            *shown = Rc::from(self.selected.as_slice());
+            *shown = self
+                .input
+                .selection
+                .snapshot
+                .as_ref()
+                .filter(|rows| rows.as_ref() == self.selected.as_slice())
+                .cloned()
+                .unwrap_or_else(|| Rc::from(self.selected.as_slice()));
         }
         Rc::clone(&shown)
     }

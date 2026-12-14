@@ -91,10 +91,45 @@ fn smooth_cached_chrome_stays_idle_through_list_wheel_and_hover(cx: &mut gpui::T
         .zip(selected)
         .all(|(new, old)| new > old));
     cx.update(|window, cx| {
-        cx.set_global(crate::palette::Theme::default());
+        cx.set_global(crate::palette::Theme {
+            foreground: gpui::hsla(0.3, 0.8, 0.8, 1.),
+            ..Default::default()
+        });
         window.refresh();
     });
     cx.run_until_parked();
     let themed = counts(cx);
     assert!(themed.into_iter().zip(resized).all(|(new, old)| new > old));
+
+    cx.update(|window, cx| {
+        shell.update(cx, |shell, cx| {
+            assert!(shell
+                .step(
+                    0,
+                    crate::window::navigate::Step::Open("/other".into()),
+                    window,
+                    cx
+                )
+                .unwrap());
+        })
+    });
+    land(
+        &shell,
+        cx,
+        "/other",
+        vec![RowFacts {
+            name: "next".into(),
+            ..Default::default()
+        }],
+        121,
+    );
+    cx.run_until_parked();
+    let navigated = counts(cx);
+    assert!(navigated
+        .into_iter()
+        .zip(themed)
+        .all(|(new, old)| new > old));
+    shell.read_with(cx, |shell, _| {
+        assert_eq!(shell.path_labels[0].as_ref(), "/other")
+    });
 }

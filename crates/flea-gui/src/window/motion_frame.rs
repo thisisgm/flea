@@ -1,11 +1,32 @@
 use crate::state::Shell;
-use gpui::{App, AppContext, Context, Empty, Entity, Render, Subscription, Window};
+use gpui::{
+    prelude::*, AnyElement, AnyView, App, Context, Empty, Entity, Render, StyleRefinement,
+    Subscription, Window,
+};
 
 #[derive(Default)]
 pub(super) struct MotionFrames {
     panes: Option<[Entity<PaneMotion>; 2]>,
     pending: bool,
-    _shell_changed: Option<Subscription>,
+    changed: bool,
+    shell_changed: Option<Subscription>,
+}
+
+impl MotionFrames {
+    pub(super) fn mounted(&self) -> bool {
+        self.panes.is_some()
+    }
+}
+
+impl super::composition::Slots {
+    pub(super) fn child(&self, view: AnyView) -> AnyElement {
+        if self.motion.mounted() {
+            view.cached(StyleRefinement::default().size_full())
+                .into_any_element()
+        } else {
+            view.into_any_element()
+        }
+    }
 }
 
 pub(super) struct PaneMotion;
@@ -22,9 +43,9 @@ impl Shell {
         cx: &mut Context<Self>,
     ) -> ([Entity<PaneMotion>; 2], bool) {
         let motion = &mut self.slots.motion;
-        if motion._shell_changed.is_none() {
-            motion._shell_changed = Some(cx.observe(&cx.entity(), |shell, _, _| {
-                shell.slots.motion.pending = false;
+        if motion.shell_changed.is_none() {
+            motion.shell_changed = Some(cx.observe(&cx.entity(), |shell, _, _| {
+                shell.slots.motion.changed = true;
             }));
         }
         let panes = motion
@@ -32,8 +53,9 @@ impl Shell {
             .get_or_insert_with(|| std::array::from_fn(|_| cx.new(|_| PaneMotion)))
             .clone();
         // GPUI forces nested caches to refresh while rebuilding a cached parent.
-        let panes_only = std::mem::take(&mut motion.pending);
-        (panes, panes_only)
+        let pending = std::mem::take(&mut motion.pending);
+        let changed = std::mem::take(&mut motion.changed);
+        (panes, pending && !changed)
     }
 
     pub(crate) fn notify_pane_motion(&mut self, side: usize, cx: &mut Context<Self>) {

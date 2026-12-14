@@ -23,9 +23,7 @@ impl Shell {
                 .filter(|view| view.read(cx).visible);
             rect.element()
                 .occlude()
-                .children(
-                    preview.map(|view| view.cached(gpui::StyleRefinement::default().size_full())),
-                )
+                .children(preview.map(|view| self.slots.child(view.into())))
                 .into_any_element()
         });
         let divider = self

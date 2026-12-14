@@ -125,6 +125,7 @@ fn paths_match_checks_root_folder_lengths_and_names_without_allocation() {
     };
     let visible = vec![
         Shown {
+            painted_mark: Default::default(),
             index: 0,
             view: 0,
             prepared: None,
@@ -134,6 +135,7 @@ fn paths_match_checks_root_folder_lengths_and_names_without_allocation() {
             picture: None,
         },
         Shown {
+            painted_mark: Default::default(),
             index: 1,
             view: 1,
             prepared: None,
