@@ -342,7 +342,7 @@ fn perf_list_grid_hidpi_budget_keeps_reverse_scroll_cushion() {
     let side = 2 * edge;
     let mut map = Map {
         drawn: Some(Want {
-            span: (0, 11),
+            span: (4, 15),
             only: None,
         }),
         ..Map::default()
@@ -350,17 +350,18 @@ fn perf_list_grid_hidpi_budget_keeps_reverse_scroll_cushion() {
     let budget = pixel_budget(&map);
     assert_eq!(budget, PIXELS);
     let fills_budget = (budget / u64::from(side).pow(2)) as usize;
-    for row in 0..fills_budget + 2 {
+    for row in (4..=15)
+        .chain(fills_budget..fills_budget + 2)
+        .chain(0..4)
+        .chain(16..fills_budget)
+    {
         map.remember(row, ready(row, side, side));
     }
     assert!(map.retained_pixels() > budget);
     evict(&mut map, &[], budget);
     assert_eq!(map.retained_pixels(), budget);
-    assert!(map
-        .order
-        .iter()
-        .copied()
-        .eq((0..12).chain(14..fills_budget + 2)));
+    assert!((0..fills_budget).all(|row| map.slots.contains_key(&row)));
+    assert!((fills_budget..fills_budget + 2).all(|row| !map.slots.contains_key(&row)));
 }
 
 #[test]

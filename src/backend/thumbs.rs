@@ -36,6 +36,7 @@ pub struct Job {
 // Every mark is a delta from the one Instant taken at submit, so the four durations sum to the job's whole life.
 pub struct Trace {
     pub row: usize,
+    // Jobs still queued immediately after this job is popped.
     pub depth: usize,
     pub at: Instant,
     pub popped: Duration,
@@ -166,7 +167,7 @@ impl Pool {
     }
 
     // Returns the jobs it dropped to make room, so a caller can unmap and answer the rows that will now never report.
-    pub fn submit(&self, mut job: Job) -> Vec<Job> {
+    pub fn submit(&self, job: Job) -> Vec<Job> {
         let _ = &*self.startup;
         let (lock, cv) = &*self.inner;
         let mut q = lock.lock().unwrap();
@@ -176,9 +177,6 @@ impl Pool {
                 Some(j) => dropped.push(j),
                 None => break,
             }
-        }
-        if let Some(t) = job.trace.as_mut() {
-            t.depth = 0;
         }
         q.push_back(job);
         cv.notify_one();
@@ -241,9 +239,13 @@ fn worker(inner: Shared, results: Sender<Done>, tables: Arc<Tables>) {
             while q.is_empty() {
                 q = cv.wait(q).unwrap();
             }
-            let Some(job) = Pool::take(&mut q) else {
+            let Some(mut job) = Pool::take(&mut q) else {
                 continue;
             };
+            if let Some(t) = job.trace.as_mut() {
+                t.depth = q.len();
+                t.popped = t.at.elapsed();
+            }
             if tables.worker.as_ref().is_some_and(WorkerLink::may_accept)
                 && tables
                     .specs
@@ -257,9 +259,6 @@ fn worker(inner: Shared, results: Sender<Done>, tables: Arc<Tables>) {
             }
             job
         };
-        if let Some(t) = job.trace.as_mut() {
-            t.popped = t.at.elapsed();
-        }
         let started = Instant::now();
         let outcome = run_one(&tables, &mut job);
         let outcome = if job.replies.as_ref().is_some_and(identity::finish_video) {
