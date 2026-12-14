@@ -15,9 +15,13 @@ On a hybrid laptop the filter also disables NVIDIA's Vulkan drivers while the NV
 drives no display: no NVIDIA connector is connected, another GPU's connector is, that GPU has
 its own Vulkan driver installed, and the compositor's first `AQ_DRM_DEVICES` or `WLR_DRM_DEVICES` entry, when set, is that other GPU.
 Loading those drivers would wake the dGPU from runtime suspend for a window that never
-renders on it. `FLEA_VK_KEEP_NVIDIA=1`, or a PRIME offload request
+renders on it. The same holds for any GPU whose `power/runtime_status` reads `suspended`
+while it owns no connected connector, when another awake GPU has its own Vulkan driver
+installed: that GPU's vendor drivers are disabled unless an awake GPU of the same vendor
+remains. A missing status, or any other status, counts as awake, and a lone GPU is never
+dropped. `FLEA_VK_KEEP_NVIDIA=1`, or a PRIME offload request
 (`__NV_PRIME_RENDER_OFFLOAD=1`, `__VK_LAYER_NV_optimus=NVIDIA_only`, or a `DRI_PRIME` other
-than `0`), keeps them.
+than `0`), keeps them under both rules.
 Programs Flea opens never inherit the filter.
 
 `QSG_RHI_BACKEND`, `FLEA_RENDERER_AUTOMATIC` and `QT_VK_PHYSICAL_DEVICE_INDEX` are removed
