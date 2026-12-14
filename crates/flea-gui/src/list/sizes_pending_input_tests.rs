@@ -38,35 +38,64 @@ fn row_actions_wait_for_the_locate_even_with_visible_marks(cx: &mut TestAppConte
         cx.update(|window, cx| {
             entity.update(cx, |shell, cx| {
                 let locate_id = land_with_pending_mark(shell, &mut lines, marked, window, cx);
-                let host = shell.panes[0].as_ref().unwrap();
+                let host = shell.panes[0].as_mut().unwrap();
                 assert_eq!(host.pane.cursor, 1);
-                assert_eq!(host.pane.held.row(1).unwrap().name, "small");
+                let mut held = Held {
+                    listing: host.pane.held.listing,
+                    start: host.pane.held.start,
+                    total: host.pane.held.total,
+                    rows: host.pane.held.rows.clone(),
+                };
+                assert_eq!(held.rows[1].name, "small");
+                held.rows[1] = row("small", false, 10);
+                host.pane.held = Rc::new(held);
+                shell.opener[0].launch = |_| panic!("pending open launched a file");
                 for (action, chord) in [
                     ("carry", "X"),
                     ("trash", "Delete"),
                     ("deletePermanently", "Delete"),
                     ("open", "Return"),
                     ("rename", "F2"),
+                    ("tags", "T"),
                 ] {
                     key(shell, action, chord, window, cx);
                 }
                 assert!(shell.carry_lift(window, cx));
                 assert!(!shell.carry_pending(0, window, cx));
-                assert!(shell.rename.edit.is_none());
-                assert!(!std::iter::from_fn(&mut lines).any(|line| {
-                    ["paths", "trash", "menuaction", "list", "peek"]
-                        .iter()
-                        .any(|verb| line.contains(&format!(r#""c":"{verb}""#)))
-                }));
+                assert_row_actions_refused(shell, &mut lines, cx);
                 shell.receive(0, locate(locate_id, "/files/outside", OUTSIDE), window, cx);
+                assert_row_actions_refused(shell, &mut lines, cx);
                 assert!(shell.panes[0].as_ref().unwrap().selected.contains(&OUTSIDE));
             })
         });
     }
 }
 
+fn assert_row_actions_refused(
+    shell: &Shell,
+    lines: &mut impl FnMut() -> Option<String>,
+    cx: &Context<Shell>,
+) {
+    assert!(shell.rename.edit.is_none());
+    assert!(shell.menu.captured.is_none());
+    assert!(shell
+        .overlay
+        .as_ref()
+        .is_none_or(|overlay| overlay.read(cx).model.confirm.is_none()));
+    for line in std::iter::from_fn(lines) {
+        let wire = flea::jsondoc::parse(&line).unwrap();
+        assert!(
+            !matches!(
+                wire.get("c").and_then(Json::as_str),
+                Some("paths" | "trash" | "delete" | "menuaction" | "tagstates" | "list" | "peek")
+            ),
+            "{line}"
+        );
+    }
+}
+
 #[gpui::test]
-fn trash_cannot_overtake_a_queued_move(cx: &mut TestAppContext) {
+fn trash_and_tags_cannot_overtake_a_queued_move(cx: &mut TestAppContext) {
     let (backend, mut lines) = Backend::test_lines();
     let cx = cx.add_empty_window();
     let entity = cx.update(|_, cx| cx.new(|cx| shell_with(backend, cx)));
@@ -84,9 +113,10 @@ fn trash_cannot_overtake_a_queued_move(cx: &mut TestAppContext) {
             assert_eq!(host.pane.cursor, 0);
 
             key(shell, "trash", "Delete", window, cx);
-            assert!(commands(&mut lines, "trash").is_empty());
+            key(shell, "tags", "T", window, cx);
+            assert_row_actions_refused(shell, &mut lines, cx);
             landed(shell, 4, 1000, sorted_window(count), window, cx);
-            assert!(commands(&mut lines, "trash").is_empty());
+            assert_row_actions_refused(shell, &mut lines, cx);
             let host = shell.panes[0].as_ref().unwrap();
             assert_eq!(host.pane.cursor, 999);
             assert!(!host.input.has_queued());
@@ -141,21 +171,7 @@ fn pointer_replacement_discards_pending_marks(cx: &mut TestAppContext) {
                     land_with_pending_mark(shell, &mut lines, vec![0, OUTSIDE], window, cx);
                 let host = shell.panes[0].as_mut().unwrap();
                 assert_eq!(host.selected, [1]);
-                host.drawn_view = Some(View::List);
-                host.drawn_list = true;
-                host.input.frame = Some(Frame {
-                    bounds: Bounds::new(point(px(0.), px(0.)), size(px(300.), px(120.))),
-                    row: 24.,
-                    lane: 0.,
-                    content: 48.,
-                    scroll: 0.,
-                    listing: 4,
-                    total: 2,
-                    columns: 1,
-                    cell_width: 300.,
-                    grow: Default::default(),
-                    cell_origin: (0., 0.),
-                });
+                pointer_frame(host, 0, 2);
                 let position = point(px(40.), px(y));
                 let down = MouseDownEvent {
                     button,
@@ -302,3 +318,24 @@ fn gallery_paths_release_retries_owed_size_order(cx: &mut TestAppContext) {
         });
     }
 }
+
+fn pointer_frame(host: &mut crate::window::pane::PaneHost, start: usize, total: usize) {
+    host.drawn_view = Some(View::List);
+    host.drawn_list = true;
+    host.input.frame = Some(Frame {
+        bounds: Bounds::new(point(px(0.), px(0.)), size(px(300.), px(120.))),
+        row: 24.,
+        lane: 0.,
+        content: total as f32 * 24.,
+        scroll: start as f32 * 24.,
+        listing: host.pane.held.listing,
+        total,
+        columns: 1,
+        cell_width: 300.,
+        grow: Default::default(),
+        cell_origin: (0., 0.),
+    });
+}
+
+#[path = "sizes_target_input_tests.rs"]
+mod targets;

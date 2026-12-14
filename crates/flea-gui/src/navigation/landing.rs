@@ -115,7 +115,7 @@ impl Navigator {
             return;
         }
         let paths = anchor.apply(pane, selected);
-        if paths.is_none() && anchor.had_marks && anchor.lone {
+        if paths.is_none() && anchor.locate.is_none() && anchor.had_marks && anchor.lone {
             self.lone_mark = selected.first().copied();
         }
         if anchor.landed {
@@ -128,6 +128,8 @@ impl Navigator {
             anchor.locate = Some(id);
             self.anchor = Some(anchor);
             self.emit(Command::LocateMany { paths, id });
+        } else if anchor.locate.is_some() {
+            self.anchor = Some(anchor);
         }
     }
 

@@ -267,10 +267,20 @@ impl Shell {
             let mut marked = true;
             let action = match effect {
                 Some("toggleSelect") if press.event.click_count == 1 => {
-                    if host.selected.is_empty() && from != row {
+                    if host.selected.is_empty()
+                        && !host.nav.has_locating_size_marks()
+                        && from != row
+                    {
                         selection.toggle(&mut host.selected, from);
                     }
-                    selection.toggle(&mut host.selected, row);
+                    let pending = host
+                        .pane
+                        .held
+                        .row(row)
+                        .is_some_and(|facts| host.nav.take_locating_size_mark(&facts.name));
+                    if !pending || host.selected.binary_search(&row).is_ok() {
+                        selection.toggle(&mut host.selected, row);
+                    }
                     None
                 }
                 Some("extendSelect") if press.event.click_count == 1 => {

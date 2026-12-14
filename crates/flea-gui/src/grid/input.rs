@@ -93,7 +93,7 @@ impl Shell {
             let at = cursor_view.unwrap_or(0);
             match action {
                 "cursorFirst" => Some(0),
-                "cursorLast" | "extendLast" => total.checked_sub(1),
+                "cursorLast" => total.checked_sub(1),
                 "pageUp" => Some(at.saturating_sub(page)),
                 "pageDown" => Some(at.saturating_add(page).min(total.saturating_sub(1))),
                 _ => return false,

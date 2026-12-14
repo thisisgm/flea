@@ -311,7 +311,7 @@ fn expanded_outline_keeps_sibling_history_across_depths_and_hidden_buckets() {
 }
 
 #[test]
-fn only_sent_and_landed_attempts_suppress_pairs_with_a_fixed_capacity() {
+fn only_sent_and_landed_attempts_suppress_pairs_within_capacity() {
     let order = SizeOrder {
         order: DESCENDING,
         folders_first: false,

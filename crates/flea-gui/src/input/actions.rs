@@ -116,6 +116,7 @@ impl Shell {
             let held = &host.pane.held;
             let needs_rows = match action {
                 "toggleSelect" => {
+                    // A full selection travels without row identities, so its toggle waits for the sorted landing.
                     held.row(host.pane.cursor).is_none() || host.selected.len() == held.total
                 }
                 "invertSelection" => held.rows.len() < held.total || host.nav.size_sort_locating(),
@@ -189,7 +190,7 @@ fn step_of(action: &str) -> Option<Move> {
         "pageUp" => Some(Move::PageUp),
         "pageDown" => Some(Move::PageDown),
         "cursorFirst" => Some(Move::Home),
-        "cursorLast" | "extendLast" => Some(Move::End),
+        "cursorLast" => Some(Move::End),
         _ => None,
     }
 }

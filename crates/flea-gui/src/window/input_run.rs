@@ -135,6 +135,7 @@ fn consumes_rows(action: &str) -> bool {
             | "openInPlace"
             | "closeInPlace"
             | "rename"
+            | "tags"
             | "duplicate"
             | "trash"
             | "trashArm"

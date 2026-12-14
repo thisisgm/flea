@@ -19,7 +19,6 @@ pub(crate) fn held(action: &str) -> Option<&'static str> {
         "pageDown" => "pageDown",
         "cursorFirst" => "cursorFirst",
         "cursorLast" => "cursorLast",
-        "extendLast" => "extendLast",
         _ => return None,
     })
 }

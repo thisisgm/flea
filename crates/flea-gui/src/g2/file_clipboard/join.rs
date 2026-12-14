@@ -253,6 +253,8 @@ impl Shell {
             return false;
         };
         if host.row_targets_pending() && matches!(verb, Verb::Copy | Verb::Cut) {
+            let text = self.locale.catalog.tr("pane.busy");
+            self.fileops_say(side, &text, false, cx);
             return true;
         }
         let rows = picks(host);

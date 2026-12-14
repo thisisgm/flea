@@ -194,7 +194,8 @@ impl Shell {
         };
         if let Some(row) = row {
             if let Some(host) = &mut self.panes[side] {
-                if !host.selected.contains(&row)
+                if !host.input.has_queued()
+                    && !host.selected.contains(&row)
                     && (host.nav.clear_locating_size_marks() || !host.selected.is_empty())
                 {
                     host.input.selection.clear(&mut host.selected);

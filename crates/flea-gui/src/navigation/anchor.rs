@@ -220,8 +220,7 @@ impl Anchor {
         (!self.name.is_empty()).then(|| join(&self.path, &self.name))
     }
 
-    fn sweep(&mut self, pane: &Pane) {
-        self.landed_marks.clear();
+    fn sweep(&mut self, pane: &Pane, selected: &mut Vec<usize>) {
         if self.marks.is_empty() {
             return;
         }
@@ -243,11 +242,15 @@ impl Anchor {
             },
             None => false,
         });
-        self.landed_marks
-            .extend(pane.held.rows.iter().enumerate().filter_map(|(at, _)| {
-                let index = pane.held.index_at(at);
-                landed.contains(&index).then_some(index)
-            }));
+        let newly_landed = pane.held.rows.iter().enumerate().filter_map(|(at, _)| {
+            let index = pane.held.index_at(at);
+            landed.contains(&index).then_some(index)
+        });
+        if self.size_sort.is_some() && self.locate.is_some() {
+            self.lone &= *selected == self.landed_marks;
+            mark_merge::merge(selected, newly_landed.clone());
+        }
+        mark_merge::merge(&mut self.landed_marks, newly_landed);
     }
 
     pub fn land(&mut self, pane: &mut Pane, index: usize) {
@@ -282,7 +285,10 @@ impl Anchor {
             selected.extend(0..total);
             self.lone &= selected.len() == 1;
         } else {
-            self.sweep(pane);
+            self.sweep(pane, selected);
+        }
+        if self.locate.is_some() {
+            return None;
         }
         let mut paths: Vec<String> = self
             .marks
@@ -298,7 +304,7 @@ impl Anchor {
                 self.locate_cursor = Some(pane.cursor);
             }
         }
-        if !paths.is_empty() && self.locate.is_none() {
+        if !paths.is_empty() {
             if self.size_sort.is_some() && !self.all_selected {
                 selected.clone_from(&self.landed_marks);
             }

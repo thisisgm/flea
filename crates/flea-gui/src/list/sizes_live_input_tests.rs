@@ -8,7 +8,7 @@ use flea::{jsondoc::Json, keys};
 fn key(shell: &mut Shell, action: &str, chord: &str, window: &mut Window, cx: &mut Context<Shell>) {
     let binding = keys::binding_rows("default", keys::Frontend::Gui)
         .find(|binding| binding.action == action && binding.key == chord)
-        .unwrap();
+        .unwrap_or_else(|| panic!("no {action} binding on {chord}"));
     let event = crate::window::dispatch::test_shell::keystroke(binding);
     shell.key(&event, window, cx);
 }
@@ -226,7 +226,8 @@ fn off_window_invert_and_extend_replay_after_sorted_rows_land(cx: &mut TestAppCo
 fn locate_merges_a_live_toggle_and_honors_escape(cx: &mut TestAppContext) {
     for (action, expected) in [
         ("toggleSelect", vec![0, 1, 400]),
-        ("remove", vec![1]),
+        ("remove-visible", vec![400]),
+        ("remove-pending", vec![1]),
         ("escape", vec![]),
         ("escape-empty", vec![]),
     ] {
@@ -253,7 +254,7 @@ fn locate_merges_a_live_toggle_and_honors_escape(cx: &mut TestAppContext) {
                 let locate_wire = commands(&mut lines, "locate");
                 assert_eq!(locate_wire.len(), 1);
                 let host = shell.panes[0].as_mut().unwrap();
-                if action == "remove" {
+                if action == "remove-pending" {
                     host.pane.cursor = 400;
                     host.pane.requests.cancel();
                     let request = host.pane.anchor_window(400).unwrap();
@@ -275,6 +276,8 @@ fn locate_merges_a_live_toggle_and_honors_escape(cx: &mut TestAppContext) {
                     let host = shell.panes[0].as_ref().unwrap();
                     assert_eq!(host.pane.held.row(400).unwrap().name, "outside");
                     assert_eq!(host.selected, [1]);
+                } else if action == "remove-visible" {
+                    host.pane.cursor = 1;
                 } else {
                     host.pane.cursor = 0;
                 }

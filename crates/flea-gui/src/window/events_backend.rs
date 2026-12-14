@@ -162,6 +162,12 @@ impl Shell {
             .pane
             .fail(&operation, &path, &message, mode, host.pane.now());
         if ended {
+            if matches!(
+                host.pane.state.kind,
+                crate::pane::Kind::Error | crate::pane::Kind::Locked
+            ) {
+                host.input.queued = None;
+            }
             if !host.pane.busy() {
                 host.garbled_wait = None;
                 self.deadlines[side] = None;

@@ -94,6 +94,7 @@ impl Guard {
             return;
         }
         self.owed = false;
+        // Keep every pair in the held window so a persistent inversion cannot cycle back.
         let capacity = held_len.max(CAP);
         for pair in self.in_flight.drain(..) {
             let pair = Rc::new(pair);

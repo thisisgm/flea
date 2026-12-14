@@ -13,6 +13,8 @@ impl Shell {
             return;
         };
         if host.row_targets_pending() {
+            let text = self.locale.catalog.tr("pane.busy");
+            self.fileops_say(side, &text, false, cx);
             return;
         }
         let rows = picks(host);
