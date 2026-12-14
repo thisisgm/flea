@@ -28,7 +28,7 @@ pub struct FrameKey {
 /// What one frame paints: each row in view with its top, and the refusal frame's caption when one shows.
 #[derive(Default)]
 pub struct Frame {
-    pub rows: Vec<(f32, Rc<Shaped>)>,
+    pub rows: Vec<(f32, Rc<Shaped>, Rc<shape::Prepared>)>,
     pub caption: Option<GlyphRun>,
 }
 
@@ -174,7 +174,8 @@ impl CodeView {
                         cut,
                     ))
                 });
-                out.rows.push((y + r as f32 * row, shaped));
+                out.rows
+                    .push((y + r as f32 * row, shaped, Rc::clone(&prepared)));
             }
             y += count as f32 * row;
             line += 1;
@@ -182,9 +183,16 @@ impl CodeView {
         out
     }
 
-    fn paint(&self, bounds: Bounds<Pixels>, frame: &Frame, window: &mut Window, cx: &gpui::App) {
+    fn paint(
+        &self,
+        bounds: Bounds<Pixels>,
+        frame: &Rc<Frame>,
+        window: &mut Window,
+        cx: &gpui::App,
+    ) {
         self.painted.set(self.painted.get() + 1);
-        self.painted_syntax.borrow_mut().clear();
+        let mut syntax = self.painted_syntax.borrow_mut();
+        syntax.clear();
         let Some(advance) = self.advance else { return };
         let origin = bounds.origin + point(px(0.), px(self.metrics.top));
         if self.refusal().is_some() {
@@ -198,8 +206,10 @@ impl CodeView {
             .unwrap_or_default();
         let (gutter, text_left) = (px(self.gutter_right(advance)), px(self.text_left(advance)));
         let clip = Bounds::new(origin, size(bounds.size.width, px(self.frame.1)));
+        syntax.frame = Some(Rc::clone(frame));
+        syntax.inks = self.palette.inks;
         window.with_content_mask(Some(ContentMask { bounds: clip }), |window| {
-            for (top, shaped) in &frame.rows {
+            for (row_index, (top, shaped, _)) in frame.rows.iter().enumerate() {
                 let top = origin.y + px(*top);
                 self.paint_match(shaped, point(origin.x + text_left, top), row, window);
                 self.painted_rows.set(self.painted_rows.get() + 1);
@@ -208,29 +218,14 @@ impl CodeView {
                     let baseline = baseline(number, top, row, window) - px(NUMBER_RISE);
                     let _ = window.paint_glyph_run(point(x, baseline), number, self.palette.gutter);
                 }
-                let prepared = self.prepared.borrow();
-                let capture = prepared.1.peek(&shaped.line).and_then(|prepared| {
-                    let local = shaped.row.checked_sub(prepared.row_offset)?;
-                    let range = prepared.rows.get(local)?;
-                    Some((prepared, range.start))
-                });
-                for piece in &shaped.pieces {
+                for (piece_index, piece) in shaped.pieces.iter().enumerate() {
                     let ink: Hsla = self.palette.inks[piece.ink];
                     let y = baseline(&piece.run, top, row, window);
                     if window
                         .paint_glyph_run(point(origin.x + text_left + piece.x, y), &piece.run, ink)
-                        .is_ok()
+                        .is_err()
                     {
-                        if let Some((prepared, row_start)) = capture {
-                            let start = row_start + piece.text_start;
-                            self.painted_syntax
-                                .borrow_mut()
-                                .push(super::capture::Syntax {
-                                    text: Rc::clone(prepared),
-                                    span: start..start + piece.len,
-                                    ink,
-                                });
-                        }
+                        syntax.failed.push((row_index, piece_index));
                     }
                     if let Some(part) = self.selection.part(shaped.line, piece.start, piece.len) {
                         paint(

@@ -22,9 +22,12 @@ struct TestPool {
 
 impl TestPool {
     fn new(tag: &str, aliases: Arc<Aliases>, specs: Arc<Thumbnailers>) -> Self {
+        Self::start(tag, aliases, specs, Pool::idle())
+    }
+
+    fn start(tag: &str, aliases: Arc<Aliases>, specs: Arc<Thumbnailers>, pool: Pool) -> Self {
         let sandbox = TestDir::new(tag);
         sandbox.assert_contains(sandbox.path());
-        let pool = Pool::idle();
         let inner = Arc::clone(&pool.inner);
         let tables = Arc::new(Tables {
             aliases,
@@ -185,28 +188,6 @@ fn cancel_all_empties_the_queue() {
     pool.cancel_all();
     let left = pool.pending();
     assert_eq!(left, 0);
-}
-
-#[test]
-fn the_queue_is_bounded_and_drops_the_oldest_rather_than_growing() {
-    if crate::backend::sandboxprobe::skipped() {
-        return;
-    }
-    let fixture = pinned("thumbs-bounded", 603);
-    let pool = &fixture.pool;
-    for i in 0..(MAX_QUEUE * 2) {
-        pool.submit(job(&format!("/definitely/not/here-{}.jpg", i)));
-    }
-    assert_eq!(pool.pending(), MAX_QUEUE);
-    // The oldest submissions are the dropped ones, so cancelling one of those changes nothing.
-    pool.cancel(&PathBuf::from("/definitely/not/here-0.jpg"), None);
-    assert_eq!(pool.pending(), MAX_QUEUE);
-    pool.cancel(
-        &PathBuf::from(format!("/definitely/not/here-{}.jpg", MAX_QUEUE * 2 - 1)),
-        None,
-    );
-    let left = pool.pending();
-    assert_eq!(left, MAX_QUEUE - 1);
 }
 
 #[test]
@@ -376,4 +357,44 @@ fn a_decoder_failure_records_its_marker_under_the_loaded_table() {
         cache.lookup(&src, FIXTURE_MTIME, "another table"),
         Hit::Miss
     ));
+}
+
+#[test]
+fn queued_thumbnails_take_newest_and_trace_the_remaining_depth() {
+    let pool = Pool::idle();
+    for row in 0..MAX_QUEUE * 2 {
+        let mut job = job(&row.to_string());
+        job.mime.clear();
+        job.trace = Some(Trace {
+            row,
+            depth: 0,
+            at: Instant::now(),
+            popped: Duration::ZERO,
+            spawned: Duration::ZERO,
+            exited: Duration::ZERO,
+        });
+        let dropped = pool.submit(job);
+        if row < MAX_QUEUE {
+            assert!(dropped.is_empty());
+        } else {
+            assert_eq!(dropped.len(), 1);
+            assert_eq!(dropped[0].path, Path::new(&(row - MAX_QUEUE).to_string()));
+        }
+    }
+    assert_eq!(pool.pending(), MAX_QUEUE);
+    assert!(pool.cancel(Path::new("0"), None).is_empty());
+    assert_eq!(
+        pool.cancel(Path::new(&(MAX_QUEUE * 2 - 1).to_string()), None)
+            .len(),
+        1
+    );
+    let aliases = Arc::new(Aliases::load());
+    let specs = Arc::new(Thumbnailers::from_entries(&[], &aliases));
+    let fixture = TestPool::start("thumbs-depth", aliases, specs, pool);
+    let receiver = fixture.receiver.as_ref().unwrap();
+    for depth in (0..MAX_QUEUE - 1).rev() {
+        let done = receiver.recv_timeout(Duration::from_secs(10)).unwrap();
+        assert_eq!(done.path, Path::new(&(MAX_QUEUE + depth).to_string()));
+        assert_eq!(done.trace.unwrap().depth, depth);
+    }
 }

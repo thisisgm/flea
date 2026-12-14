@@ -64,6 +64,12 @@ pub struct Shown {
     pub bold_match: bool,
     /// The thumbnail drawn in the mark slot, lent while the row's facts match the answer.
     pub picture: Option<Arc<Thumbnail>>,
+    pub(crate) painted_mark: std::cell::Cell<
+        Option<(
+            crate::row::marks::Mark,
+            crate::row::language_capture::Placement,
+        )>,
+    >,
 }
 
 impl Shown {
@@ -101,3 +107,27 @@ impl Shown {
 #[cfg(test)]
 #[path = "painted_row_tests.rs"]
 mod tests;
+
+impl super::ListState {
+    pub(crate) fn language_marks(
+        &self,
+    ) -> impl Iterator<Item = crate::row::language_capture::Painted> + '_ {
+        self.visible.iter().filter_map(|row| {
+            let (mark, placed) = row.painted_mark.get()?;
+            Some(placed.receipt(
+                row.index,
+                mark.svg(),
+                row.state.cursor,
+                row.state.hovered,
+                row.clip == Some(ClipMark::Cut),
+            ))
+        })
+    }
+
+    #[cfg(test)]
+    pub(crate) fn clear_language_marks(&self) {
+        for row in &self.visible {
+            row.painted_mark.set(None);
+        }
+    }
+}

@@ -23,7 +23,7 @@ impl Shell {
                 .filter(|view| view.read(cx).visible);
             rect.element()
                 .occlude()
-                .children(preview)
+                .children(preview.map(|view| self.slots.child(view.into())))
                 .into_any_element()
         });
         let divider = self

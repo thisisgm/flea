@@ -5,9 +5,14 @@ use gpui::{
 };
 use std::{cell::RefCell, collections::BTreeMap, rc::Rc};
 
-pub(super) type Pointer = Rc<RefCell<BTreeMap<String, (bool, bool)>>>;
+pub(super) type Pointer<K = String> = Rc<RefCell<BTreeMap<K, (bool, bool)>>>;
 
-pub(super) fn listen(pointer: Pointer, id: String, bounds: Bounds<Pixels>, window: &mut Window) {
+pub(super) fn listen<K: Clone + Ord + 'static>(
+    pointer: Pointer<K>,
+    id: K,
+    bounds: Bounds<Pixels>,
+    window: &mut Window,
+) {
     pointer.borrow_mut().entry(id.clone()).or_default().0 =
         bounds.contains(&window.mouse_position());
     let (moved, down, up) = (pointer.clone(), pointer.clone(), pointer);

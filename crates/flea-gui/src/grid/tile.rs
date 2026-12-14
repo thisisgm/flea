@@ -5,8 +5,9 @@ use super::{
 };
 use crate::row::marks::Mark;
 use flea::protocol::RowFacts;
+use foldhash::HashMap;
 use gpui::{Font, GlyphRun, Hsla, Pixels, SharedString, TextRun, Window};
-use std::{collections::HashMap, ops::Range, rc::Rc};
+use std::{collections::BTreeSet, ops::Range, rc::Rc};
 
 /// One drawn caption line: its glyphs, its bytes in the caption, and the width a centred line is placed by.
 pub struct Line {
@@ -222,6 +223,7 @@ struct Entry {
 pub struct TileCache {
     shaping: Option<Shaping>,
     entries: HashMap<usize, Entry>,
+    recency: BTreeSet<(u64, usize)>,
     clock: u64,
     capacity: usize,
     pub hits: u64,
@@ -234,12 +236,11 @@ impl TileCache {
     pub fn begin(&mut self, shaping: &Shaping, capacity: usize) {
         if self.shaping.as_ref() != Some(shaping) {
             self.entries.clear();
+            self.recency.clear();
             self.shaping = Some(shaping.clone());
         }
         self.capacity = capacity.max(1);
-        while self.entries.len() > self.capacity {
-            self.evict();
-        }
+        while self.entries.len() > self.capacity && self.evict() {}
     }
 
     /// Tiles held now, never above the bound begin set.
@@ -263,7 +264,9 @@ impl TileCache {
                 && tile.mode == row.mode
                 && (tile.per_line, tile.count) == budget
             {
+                self.recency.remove(&(entry.used, listing));
                 entry.used = self.clock;
+                self.recency.insert((entry.used, listing));
                 self.hits += 1;
                 return Rc::clone(&entry.tile);
             }
@@ -273,7 +276,7 @@ impl TileCache {
             self.evict();
         }
         let tile = Rc::new(prepare());
-        self.entries.insert(
+        let replaced = self.entries.insert(
             listing,
             Entry {
                 tile: Rc::clone(&tile),
@@ -281,6 +284,10 @@ impl TileCache {
                 washes: None,
             },
         );
+        if let Some(entry) = replaced {
+            self.recency.remove(&(entry.used, listing));
+        }
+        self.recency.insert((self.clock, listing));
         self.peak = self.peak.max(self.entries.len());
         tile
     }
@@ -289,7 +296,9 @@ impl TileCache {
     pub fn kept(&mut self, listing: usize) -> Option<Rc<Tile>> {
         self.clock += 1;
         let entry = self.entries.get_mut(&listing)?;
+        self.recency.remove(&(entry.used, listing));
         entry.used = self.clock;
+        self.recency.insert((entry.used, listing));
         Some(Rc::clone(&entry.tile))
     }
 
@@ -314,83 +323,15 @@ impl TileCache {
         }
     }
 
-    fn evict(&mut self) {
-        if let Some(oldest) = self
-            .entries
-            .iter()
-            .min_by_key(|(_, entry)| entry.used)
-            .map(|(index, _)| *index)
-        {
-            self.entries.remove(&oldest);
-        }
+    fn evict(&mut self) -> bool {
+        let Some((_, oldest)) = self.recency.pop_first() else {
+            return false;
+        };
+        self.entries.remove(&oldest);
+        true
     }
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use std::cell::Cell;
-
-    fn bare(row: &RowFacts) -> Tile {
-        Tile {
-            name: row.name.clone(),
-            icon: row.icon.clone(),
-            mode: row.mode,
-            per_line: 16,
-            count: 2,
-            caption: row.name.clone(),
-            lines: Vec::new(),
-            mark: Mark::File,
-            elided: false,
-            widest: 0.,
-        }
-    }
-
-    #[test]
-    fn washes_are_measured_once_per_query_and_label_width() {
-        let row = RowFacts {
-            name: "notes.txt".into(),
-            ..RowFacts::default()
-        };
-        let mut cache = TileCache::default();
-        cache.begin(
-            &Shaping {
-                listing: 1,
-                font: gpui::font("JetBrains Mono"),
-                size: gpui::px(13.),
-                scale: 1.,
-            },
-            8,
-        );
-        cache.get_or_prepare(0, &row, (16, 2), || bare(&row));
-        let measured = Cell::new(0);
-        let mut measure = |width: f32, query: &str| {
-            cache.washes(0, &query.into(), width, |_| {
-                measured.set(measured.get() + 1);
-                [
-                    Some(Rect {
-                        x: width,
-                        y: 0.,
-                        width: 1.,
-                        height: 1.,
-                    }),
-                    None,
-                ]
-            })
-        };
-        assert_eq!(measure(129., "no")[0].unwrap().x, 129.);
-        assert_eq!(measure(129., "no")[0].unwrap().x, 129.);
-        assert_eq!(measured.get(), 1, "a still frame measures nothing");
-        assert_eq!(
-            measure(130., "no")[0].unwrap().x,
-            130.,
-            "a wider label with the same cells re-centres its washes"
-        );
-        assert_eq!(measure(130., "not")[0].unwrap().x, 130.);
-        assert_eq!(
-            measured.get(),
-            3,
-            "a new width or a new query measures once each"
-        );
-    }
-}
+#[path = "tile_tests.rs"]
+mod tests;

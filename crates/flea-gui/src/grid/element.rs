@@ -162,6 +162,7 @@ pub struct Drawn {
     clip: Option<Clip>,
     language: Option<(SharedString, &'static [u8])>,
     bold: bool,
+    painted_mark: std::cell::Cell<Option<crate::row::language_capture::Placement>>,
 }
 
 impl Drawn {
@@ -202,11 +203,11 @@ struct Bold {
 
 /// Paint state the grid keeps across frames: shaped tiles, the drop labels, and what the last frame drew.
 pub struct GridState {
-    pub(crate) language_paint: std::cell::RefCell<Vec<crate::row::language_capture::Painted>>,
     pub font: Font,
     pub(crate) frame_held: Option<Rc<Held>>,
     tiles: TileCache,
     labels: [String; 3],
+    catalog: std::sync::Weak<I18n>,
     shaped_labels: Option<[GlyphRun; 3]>,
     advance: Option<(Pixels, f32)>,
     bold: Option<Bold>,
@@ -225,10 +226,10 @@ impl GridState {
     pub fn new(font: Font) -> Self {
         Self {
             font,
-            language_paint: Default::default(),
             frame_held: None,
             tiles: TileCache::default(),
             labels: Default::default(),
+            catalog: Default::default(),
             shaped_labels: None,
             advance: None,
             bold: None,
@@ -248,7 +249,12 @@ impl GridState {
     }
 
     /// Takes a new catalog's drop labels; a change drops their shaped lines so the next frame shapes the new words once.
-    pub fn set_catalog(&mut self, catalog: &I18n) {
+    pub fn set_catalog(&mut self, catalog: &Arc<I18n>) {
+        let identity = Arc::downgrade(catalog);
+        if self.catalog.ptr_eq(&identity) {
+            return;
+        }
+        self.catalog = identity;
         let labels =
             ["grid.drop.move", "grid.drop.copy", "grid.drop.link"].map(|key| catalog.tr(key));
         if labels != self.labels {

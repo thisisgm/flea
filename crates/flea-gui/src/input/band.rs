@@ -238,7 +238,7 @@ impl Shell {
                     }) {
                         host.input.moved_at = None;
                     }
-                    cx.notify();
+                    shell.notify_pane_motion(side, cx);
                     shell.arm_input_tick(side, window, cx);
                 })
             });

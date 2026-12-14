@@ -107,6 +107,8 @@ fn reference(
         run,
         letters,
         bold: OnceCell::new(),
+        width_sensitive: false,
+        name_inset: 0,
     }
 }
 

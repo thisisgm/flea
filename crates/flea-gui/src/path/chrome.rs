@@ -216,16 +216,20 @@ pub struct ChromeView {
     pub inputs: Inputs,
     pub frame: Rc<RefCell<Frame>>,
     pub focus: [FocusHandle; CONTROL_COUNT],
+    labels: button::Labels,
 }
 
 impl EventEmitter<&'static str> for ChromeView {}
 
 impl ChromeView {
     pub fn new(path: Entity<PathView>, inputs: Inputs, cx: &mut Context<Self>) -> Self {
+        let mut labels = button::Labels::default();
+        labels.update(&path.read(cx).catalog);
         Self {
             path,
             inputs,
             frame: Default::default(),
+            labels,
             focus: std::array::from_fn(|_| cx.focus_handle()),
         }
     }
@@ -233,6 +237,9 @@ impl ChromeView {
 
 impl Render for ChromeView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        #[cfg(test)]
+        crate::window::motion_frame::built(crate::window::motion_frame::Slot::Chrome, cx);
+        self.labels.update(&self.path.read(cx).catalog);
         let theme = crate::window::glass::producers::chrome_theme(window, cx);
         let mut palette = Palette::inherited(&window.text_style(), theme);
         let chrome = theme.chrome();

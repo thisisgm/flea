@@ -201,7 +201,8 @@ impl Element for CrumbElement {
                     let x = left + px(extent.map_or(0., |(left, _)| left));
                     if let Some((_, width)) = extent {
                         paint.pointer.painted(
-                            format!("crumb:{slot}:{index}"),
+                            slot,
+                            index,
                             Bounds::new(point(x, bounds.top()), size(px(width), height)),
                             window,
                         );

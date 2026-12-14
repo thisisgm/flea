@@ -148,7 +148,7 @@ impl Shell {
             || host.input.band.is_some();
         if drawn {
             self.arm_input_tick(side, window, cx);
-            cx.notify();
+            self.notify_pane_motion(side, cx);
         }
     }
     pub(crate) fn pointer_up(

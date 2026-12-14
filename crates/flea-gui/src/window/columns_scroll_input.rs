@@ -96,7 +96,7 @@ impl Shell {
             write(host, slot, y);
         }
         if scroll != after || moving {
-            cx.notify();
+            self.notify_pane_motion(side, cx);
         }
     }
 

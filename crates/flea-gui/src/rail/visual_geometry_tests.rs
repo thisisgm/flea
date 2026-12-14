@@ -277,3 +277,34 @@ fn a_locked_device_keeps_the_detail_slot_without_a_second_state_mark() {
         assert_eq!(laid.rows[0].indicator_rect.x, laid.rows[1].indicator_rect.x);
     });
 }
+
+#[gpui::test]
+fn smooth_rail_layout_runs_once_until_scroll_changes(cx: &mut gpui::TestAppContext) {
+    let cx = cx.add_empty_window();
+    cx.update(|window, cx| {
+        let producer = cx.new(|cx| {
+            crate::g2::rail_places::producer::Producer::from_sections(
+                std::sync::Arc::new(crate::test_catalogs::english()),
+                Vec::new(),
+                "/bin/false".into(),
+                cx,
+            )
+        });
+        let drawn = producer.read(cx);
+        let model = drawn.model.clone();
+        let mut element = RailElement::new(
+            model.clone(),
+            drawn.laid.clone(),
+            drawn.typeface.clone(),
+            producer,
+        );
+        let bounds = Bounds::new(gpui::point(px(0.), px(0.)), gpui::size(px(240.), px(360.)));
+        let before = LAYOUT_CALLS.with(std::cell::Cell::get);
+        element.prepaint_rows(bounds, window, cx);
+        assert_eq!(LAYOUT_CALLS.with(std::cell::Cell::get), before + 1);
+        model.borrow_mut().scroll = 20.;
+        element.prepaint_rows(bounds, window, cx);
+        assert_eq!(model.borrow().scroll, 0.);
+        assert_eq!(LAYOUT_CALLS.with(std::cell::Cell::get), before + 3);
+    });
+}

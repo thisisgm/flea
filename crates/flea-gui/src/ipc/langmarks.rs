@@ -18,9 +18,7 @@ pub(crate) fn read(shell: &Shell, cx: &App, function: &str, arguments: &[String]
                 View::List | View::Dual => {
                     let list = host.list.borrow();
                     let rows = list
-                        .language_paint
-                        .borrow()
-                        .iter()
+                        .language_marks()
                         .filter_map(|row| {
                             list.drawn_rows
                                 .row(row.index)
@@ -33,9 +31,7 @@ pub(crate) fn read(shell: &Shell, cx: &App, function: &str, arguments: &[String]
                     let grid = host.grid.as_ref()?.state.borrow();
                     let held = grid.frame_held.as_ref()?;
                     let rows = grid
-                        .language_paint
-                        .borrow()
-                        .iter()
+                        .language_marks()
                         .filter_map(|row| held.row(row.index).map(|facts| row.json(&facts.name)))
                         .collect();
                     rows

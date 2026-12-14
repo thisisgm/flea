@@ -22,7 +22,9 @@ mod tags;
 mod text_revision;
 pub use measure::Density;
 pub use metrics::Metrics;
-pub(crate) use metrics::{mark_bounds_at, CONTROL_PADDING_Y, MARK_RATIO, STOCK_BASE};
+pub(crate) use metrics::{
+    line_bounds, mark_bounds, mark_bounds_at, CONTROL_PADDING_Y, MARK_RATIO, STOCK_BASE,
+};
 #[cfg(test)]
 mod bidi_name_tests;
 #[cfg(test)]
@@ -60,7 +62,7 @@ use crate::{
 };
 use columns::{Layout, StoredWidths, Switched, Tokens};
 use flea::jsondoc::Json;
-use gpui::{point, px, size, Bounds, GlyphRun, LineLayout, Pixels, SharedString, Window};
+use gpui::{px, Bounds, LineLayout, Pixels, SharedString, Window};
 use std::{cell::Cell, collections::HashMap, rc::Rc, sync::Arc};
 
 // The standalone contents-results Element still uses the reference board's fixed columns.
@@ -297,7 +299,6 @@ pub struct ListState {
     pub drawn_rows: Rc<pane::Held>,
     /// The listing rows a standing filter left that frame, at their view positions; None with no filter up.
     pub drawn_filter: Option<Rc<[usize]>>,
-    pub(crate) language_paint: std::cell::RefCell<Vec<crate::row::language_capture::Painted>>,
     pub header: header::HeaderState,
     // The one empty line every hidden cell shares, so a column that is not drawn shapes nothing.
     blank: Arc<LineLayout>,
@@ -333,7 +334,6 @@ impl ListState {
             drawn: Drawn::default(),
             drawn_rows: Rc::default(),
             drawn_filter: None,
-            language_paint: Default::default(),
             header: header::HeaderState::default(),
             blank: Arc::new(LineLayout::default()),
             palette_reads: 0,
@@ -386,30 +386,4 @@ impl ListState {
         self.drawn_filter = None;
         self.header.forget_titles();
     }
-}
-
-pub(crate) fn line_bounds(
-    run: &GlyphRun,
-    x: Pixels,
-    top: Pixels,
-    row: f32,
-    window: &Window,
-) -> Bounds<Pixels> {
-    let line = run.line();
-    let baseline =
-        window.pixel_snap(top + (px(row) - line.ascent - line.descent) / 2. + line.ascent);
-    Bounds::new(
-        point(x, baseline - line.ascent),
-        size(line.width, line.ascent + line.descent),
-    )
-}
-
-pub(crate) fn mark_bounds(left: Pixels, top: Pixels) -> Bounds<Pixels> {
-    Bounds::new(
-        point(
-            left + px(PAD_X + (23. - 17.) / 2.),
-            top + px((31. - 17.) / 2.),
-        ),
-        size(px(17.), px(17.)),
-    )
 }

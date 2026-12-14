@@ -11,6 +11,11 @@ mod visual_geometry_tests;
 // HIG row text sits one logical pixel above the centred font box, independent of its icon and menu anchor.
 const ROW_TEXT_LIFT: f32 = 1.;
 
+#[cfg(test)]
+thread_local! {
+    static LAYOUT_CALLS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 /// Lays out every heading and row once per paint and publishes the boxes the IPC readers answer with.
 pub(super) fn layout(
     sections: &[DrawnSection],
@@ -21,6 +26,8 @@ pub(super) fn layout(
     window: &Window,
     cache: &mut text::Cache,
 ) -> Laid {
+    #[cfg(test)]
+    LAYOUT_CALLS.with(|calls| calls.set(calls.get() + 1));
     let (width, height) = dimensions;
     let mut metrics = RailMetrics::for_typeface(typeface);
     spacing::fit_headings(&mut metrics, sections, height);
@@ -180,7 +187,7 @@ pub(super) fn layout(
                 label_needs: needs,
                 elided: needs > label_width,
                 detail,
-                detail_color: String::new(),
+                detail_color: None,
                 detail_width,
                 font_size: f32::from(typeface.caption),
                 glyph: row.glyph,
@@ -210,7 +217,8 @@ impl RailElement {
         let metrics = RailMetrics::for_typeface(&self.typeface);
         let mut model = self.model.borrow_mut();
         let mut cache = std::mem::take(&mut model.cache);
-        let mut laid = super::layout::layout(
+        let original_scroll = model.scroll;
+        let mut laid = layout(
             &model.sections,
             (f32::from(bounds.size.width), f32::from(bounds.size.height)),
             &self.typeface,
@@ -231,15 +239,17 @@ impl RailElement {
         model.scroll = model
             .scroll
             .min((laid.content_height - laid.height).max(0.));
-        laid = super::layout::layout(
-            &model.sections,
-            (f32::from(bounds.size.width), f32::from(bounds.size.height)),
-            &self.typeface,
-            &self.detail_face,
-            &model,
-            window,
-            &mut cache,
-        );
+        if model.scroll != original_scroll {
+            laid = layout(
+                &model.sections,
+                (f32::from(bounds.size.width), f32::from(bounds.size.height)),
+                &self.typeface,
+                &self.detail_face,
+                &model,
+                window,
+                &mut cache,
+            );
+        }
         let (dx, dy) = (f32::from(bounds.origin.x), f32::from(bounds.origin.y));
         for header in &mut laid.headers {
             header.rect.x += dx;
@@ -322,7 +332,7 @@ impl RailElement {
             .iter_mut()
             .map(|row| {
                 let ink = super::paint::detail_ink(&model, row.index, &palette);
-                row.detail_color = crate::ipc::rows::colour(ink);
+                row.detail_color = Some(ink);
                 cache.get(
                     &row.detail,
                     self.detail_face.caption,

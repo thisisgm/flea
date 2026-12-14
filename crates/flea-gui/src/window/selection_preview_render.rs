@@ -45,10 +45,11 @@ impl Render for SelectionPreview {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let exposed = self.refinement_mode != super::owner::RefinementMode::Covered;
         let navigating = self.refinement_mode == RefinementMode::Navigating;
+        let settled = self.picture_resize_settled(window, cx);
         if exposed && !navigating {
             self.poll(window, cx);
         }
-        if self.refinement_mode == super::owner::RefinementMode::Active {
+        if settled && self.refinement_mode == super::owner::RefinementMode::Active {
             self.refine_picture(window, cx);
         }
         let theme = cx
@@ -327,6 +328,11 @@ impl Render for SelectionPreview {
             .child(crate::locale_geometry::unmirrored(media));
         if empty {
             return root;
+        }
+        if let Mounted::Media(Some(player)) = &frame.mounted {
+            player
+                .read(cx)
+                .track_transport(transport.then_some(&self.caches.strip));
         }
         if let (true, Mounted::Media(player)) = (transport, &frame.mounted) {
             let entity = cx.entity().downgrade();

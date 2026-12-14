@@ -160,6 +160,7 @@ impl QuickLook<'_> {
         let (picture, view) = look_view(state, self.known, self.catalog, cx);
         let audio = matches!(picture, Picture::Audio { .. });
         let shown = state.subject.is_some() && (audio || self.strip_shown);
+        state.track_transport(shown.then_some(&self.caches.strip));
         if !shown {
             let mut strip = self.caches.strip.borrow_mut();
             strip.play = None;

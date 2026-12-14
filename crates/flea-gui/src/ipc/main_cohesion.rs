@@ -122,11 +122,7 @@ impl MainCohesion<'_> {
                     .filter_map(|at| self.path.crumb_box(0, at).map(|rect| (at, rect)))
                     .map(|(at, rect)| {
                         let mut row = plain("Crumb", rect, true);
-                        let flags = view
-                            .paint
-                            .borrow()
-                            .pointer
-                            .pointer(&format!("crumb:0:{at}"));
+                        let flags = view.paint.borrow().pointer.pointer(0, at);
                         row.state.hovered = flags.0;
                         row.state.pressed = flags.1;
                         row.name = &view.strips[0].crumbs()[at].text;

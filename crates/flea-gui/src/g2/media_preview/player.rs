@@ -13,8 +13,11 @@ mod atlas;
 mod controls;
 mod publish;
 use std::path::PathBuf;
-use std::rc::Rc;
 use std::sync::Arc;
+use std::{
+    cell::RefCell,
+    rc::{Rc, Weak},
+};
 
 /// What the host hands the player for one subject.
 #[derive(Clone, Debug, PartialEq)]
@@ -47,6 +50,7 @@ pub struct MediaPlayer {
     pub state: Player,
     pub position: i64,
     pub duration: i64,
+    transport: RefCell<Weak<RefCell<super::strip::StripCache>>>,
     /// Inline video returns to its poster; Quick Look holds its final frame and clock.
     pub rewind_on_end: bool,
     seeked: bool,
@@ -86,6 +90,7 @@ impl MediaPlayer {
             state: Player::default(),
             position: 0,
             duration: 0,
+            transport: RefCell::default(),
             rewind_on_end: false,
             seeked: false,
             session: Session::default(),
@@ -222,6 +227,27 @@ impl MediaPlayer {
         cx.notify();
     }
 
+    pub(crate) fn track_transport(&self, strip: Option<&Rc<RefCell<super::strip::StripCache>>>) {
+        *self.transport.borrow_mut() = strip.map_or_else(Weak::new, Rc::downgrade);
+    }
+
+    fn position_changed(&mut self, ms: i64) -> bool {
+        if self.state.has_video && self.state.media == Media::Ended {
+            return false;
+        }
+        let old = std::mem::replace(&mut self.position, ms);
+        let Some(strip) = self.transport.borrow().upgrade() else {
+            return false;
+        };
+        let Some(seek) = strip.borrow().seek else {
+            return false;
+        };
+        let width = f32::from(seek.size.width);
+        let pixel =
+            |ms| (width * flea::ui_logic_media_preview::strip::fraction(ms, self.duration)).round();
+        old.max(0) / 1000 != ms.max(0) / 1000 || (!self.scrub.active && pixel(old) != pixel(ms))
+    }
+
     fn receive(&mut self, generation: u64, incoming: Incoming, cx: &mut Context<Self>) -> bool {
         if generation != self.generation {
             return false;
@@ -234,6 +260,11 @@ impl MediaPlayer {
                     if self.state.media == Media::Loading {
                         self.state.media = Media::Buffered;
                     }
+                }
+            }
+            Incoming::Event(Event::Position(ms)) => {
+                if !self.position_changed(ms) {
+                    return true;
                 }
             }
             Incoming::Event(event) => self.event(event, cx),
@@ -251,7 +282,6 @@ impl MediaPlayer {
     }
 
     fn event(&mut self, event: Event, cx: &mut Context<Self>) {
-        let mut publish = true;
         match event {
             Event::Loaded { video, duration_ms } => {
                 self.state.has_video = video;
@@ -272,12 +302,7 @@ impl MediaPlayer {
                 self.state.playback = Playback::Stopped;
                 self.position = 0;
             }
-            Event::Position(ms) => {
-                if !(self.state.has_video && self.state.media == Media::Ended) {
-                    self.position = ms;
-                }
-                publish = false;
-            }
+            Event::Position(_) => return,
             Event::Seeked(ms) => {
                 self.position = ms;
                 self.seeked = true;
@@ -306,8 +331,36 @@ impl MediaPlayer {
         self.session.playback_changed(self.state.playback);
         let awake = self.state.keeps_awake();
         self.set_awake(awake, cx);
-        if publish {
-            self.publish(cx);
-        }
+        self.publish(cx);
     }
+}
+
+#[cfg(test)]
+#[gpui::test]
+fn position_notifies_only_for_visible_clock_or_seek_changes(cx: &mut gpui::TestAppContext) {
+    use gpui::{point, px, size, AppContext, Bounds};
+    let player = cx.new(|cx| {
+        MediaPlayer::new(
+            Rc::new(super::sandbox::Sandbox::current().unwrap()),
+            None,
+            cx,
+        )
+    });
+    player.update(cx, |player, _| {
+        player.duration = 10_000;
+        assert!(!player.position_changed(100));
+        let strip = Rc::new(RefCell::new(super::strip::StripCache::default()));
+        player.track_transport(Some(&strip));
+        assert!(!player.position_changed(200));
+        strip.borrow_mut().seek = Some(Bounds::new(point(px(0.), px(0.)), size(px(10.), px(4.))));
+        assert!(!player.position_changed(300));
+        assert!(player.position_changed(600));
+        assert!(player.position_changed(1_000));
+        player.scrub.active = true;
+        assert!(!player.position_changed(1_600));
+        assert!(player.position_changed(2_000));
+        drop(strip);
+        assert!(!player.position_changed(3_000));
+        assert_eq!(player.position, 3_000);
+    });
 }

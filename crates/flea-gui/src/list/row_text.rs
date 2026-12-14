@@ -115,7 +115,14 @@ pub(super) fn prepare_cached(
     };
     let mut shape_caption =
         |value: &str| captions.shape(value, || shape_body(value, env.shaping.caption));
-    prepare_with(facts, extra, env, shape_body, &mut shape_caption)
+    let mut prepared = prepare_with(facts, extra, env, shape_body, &mut shape_caption);
+    if facts.depth > 0 && env.shaping.advance > 0. {
+        let plain = (env.layout.name.width / env.shaping.advance)
+            .floor()
+            .max(0.) as usize;
+        prepared.name_inset = plain.saturating_sub(env.shaping.name_cells);
+    }
+    prepared
 }
 
 fn prepare_with(
@@ -165,16 +172,19 @@ fn prepare_with(
         }
         String::new()
     };
+    let mut width_sensitive = view.searching;
     let (label, run, letters, name) = fit_letters(
         &display,
         extra,
         &name_shaping,
         &view.query,
         |name, budget, elide| {
-            row::fitted_shaped(name, budget, shaping.advance, elide, |value| {
+            let fitted = row::fitted_shaped(name, budget, shaping.advance, elide, |value| {
                 let line = shape(value, shaping.body);
                 (f32::from(line.width), line)
-            })
+            });
+            width_sensitive |= fitted.0 != name;
+            fitted
         },
     );
     let words = &view.words;
@@ -228,6 +238,8 @@ fn prepare_with(
         run,
         letters,
         bold: OnceCell::new(),
+        width_sensitive,
+        name_inset: 0,
     }
 }
 

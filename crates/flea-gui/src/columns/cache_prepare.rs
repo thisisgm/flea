@@ -1,0 +1,125 @@
+//! Shape the name and captions that a Columns row draws.
+use super::*;
+use gpui::{Hsla, LineLayout, TextRun};
+use std::{borrow::Cow, sync::Arc};
+
+fn layout_line(text: &str, font: &Font, size: Pixels, window: &Window) -> Arc<LineLayout> {
+    let run = TextRun {
+        len: text.len(),
+        font: font.clone(),
+        color: Hsla::default(),
+        background_color: None,
+        underline: None,
+        strikethrough: None,
+    };
+    window.text_system().layout_line(text, size, &[run], None)
+}
+
+pub(super) fn shape(text: &str, font: &Font, size: Pixels, window: &Window) -> GlyphRun {
+    GlyphRun::new(layout_line(text, font, size, window))
+}
+
+fn shape_name(
+    (label, run, glyphs): (Cow<'_, str>, Option<(usize, usize)>, Arc<LineLayout>),
+) -> (GlyphRun, Option<MatchedName>) {
+    let matched = run.map(|run| MatchedName {
+        label: label.into_owned(),
+        run,
+        bold: OnceCell::new(),
+    });
+    (GlyphRun::new(glyphs), matched)
+}
+
+/// Shapes one row once, the name middle-elided to its cells first so no long name is shaped whole.
+pub(super) fn prepare(
+    row: Row<'_>,
+    clipped: bool,
+    walk: Option<Size>,
+    shaping: &Shaping,
+    (advance, window): (f32, &Window),
+) -> Prepared {
+    let take = if clipped { shaping.clip_cells } else { 0 };
+    let plain_cells = if clipped {
+        shaping.plain_cells.min(shaping.chevron_cells)
+    } else {
+        shaping.plain_cells
+    };
+    let shown = row::shown_name(row.name());
+    let path = shown.as_ref();
+    let name = if shaping.locating {
+        flea::ui_logic_file_search::base(path)
+    } else {
+        path
+    };
+    let location_label = if shaping.locating {
+        let location = crate::g2::file_search::run::location(
+            path,
+            "",
+            "",
+            flea::ui_logic_file_search::Scope::Folder,
+        );
+        // The location leaves the clip slot, its own gap and one cell of name before the mark.
+        let cells = (shaping.plain_cells / 2).min(plain_cells.saturating_sub(take + 2));
+        if cells == 0 {
+            String::new()
+        } else {
+            row::right_elide(&location, cells).into_owned()
+        }
+    } else {
+        String::new()
+    };
+    let reserved = if location_label.is_empty() {
+        0
+    } else {
+        location_label.chars().map(row::cells_of).sum::<usize>() + 1
+    };
+    let budget = |cells: usize| cells.saturating_sub(take).saturating_sub(reserved);
+    let run = crate::g2::file_search::run::run_in(name, &shaping.query);
+    let elide_at = |cells: usize| match run {
+        Some(run) => {
+            let (label, (start, end)) = row::elide_around(name, cells, run);
+            (label, (start < end).then_some((start, end)))
+        }
+        None => (row::middle_elide(name, cells), None),
+    };
+    let fit = |cells: usize| {
+        row::fitted_shaped(name, budget(cells), advance, elide_at, |text| {
+            let line = layout_line(text, &shaping.font, shaping.body, window);
+            (f32::from(line.width), line)
+        })
+    };
+    let label = fit(plain_cells);
+    let chevron = (row.dir() && budget(plain_cells) != budget(shaping.chevron_cells))
+        .then(|| fit(shaping.chevron_cells))
+        .filter(|text| text.0 != label.0);
+    let width_sensitive = shaping.locating
+        || label.0 != name
+        || chevron.as_ref().is_some_and(|label| label.0 != name);
+    let plain_label = label.0.clone().into_owned();
+    let (plain, plain_match) = shape_name(label);
+    let chevron = chevron.map(shape_name);
+    let (chevron, chevron_match) =
+        chevron.map_or((None, None), |(glyphs, matched)| (Some(glyphs), matched));
+    let size_label = match row {
+        Row::Listing(facts) if shaping.size => Some(super::size_text(facts, walk, &shaping.words)),
+        _ => None,
+    };
+    let size = size_label
+        .as_ref()
+        .map(|label| shape(label, &shaping.font, shaping.caption, window));
+    Prepared {
+        plain,
+        location: (!location_label.is_empty())
+            .then(|| shape(&location_label, &shaping.font, shaping.caption, window)),
+        label: plain_label,
+        location_label,
+        chevron,
+        size,
+        size_label: size_label.unwrap_or_default(),
+        mark: row.mark(shaping.languages),
+        dir: row.dir(),
+        hidden: row.hidden(),
+        matches: [plain_match, chevron_match],
+        width_sensitive,
+    }
+}

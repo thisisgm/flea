@@ -164,7 +164,7 @@ fn fx477_record_eviction_keeps_visible_matches_and_pending_cancellation() {
         }),
         ..Default::default()
     };
-    for row in 0..150 {
+    for row in 0..super::CAP {
         map.remember(row, ready(row, 1, 1));
     }
     for row in (150..900).step_by(6) {
@@ -243,7 +243,7 @@ fn perf_list_grid_joined_path_matches_history_join() {
 
 #[test]
 fn perf_list_grid_viewport_count_matches_rows_and_bounds_slots() {
-    use super::{surface::Want, CAP, LIST_CAP, SLOT_MIN, SLOT_MULT, SLOT_PAD};
+    use super::{surface::Want, CAP, LIST_CAP};
 
     for span in [(0, 0), (4, 11), (11, 4), (usize::MAX, usize::MAX)] {
         let want = Want { span, only: None };
@@ -261,13 +261,13 @@ fn perf_list_grid_viewport_count_matches_rows_and_bounds_slots() {
     }
 
     let mut map = Map::default();
-    assert_eq!(map.slot_cap(), CAP);
-    for (end, cap) in [(0, SLOT_MIN), (19, 20 * SLOT_MULT + SLOT_PAD), (CAP, CAP)] {
+    assert_eq!(map.slot_cap(), super::GRID_CUSHION);
+    for (end, expected) in [(0, 194), (19, 232), (CAP, CAP)] {
         map.drawn = Some(Want {
             span: (0, end),
             only: None,
         });
-        assert_eq!(map.slot_cap(), cap);
+        assert_eq!(map.slot_cap(), expected);
     }
     map.target = Some(32);
     assert_eq!(map.slot_cap(), LIST_CAP);
@@ -275,24 +275,25 @@ fn perf_list_grid_viewport_count_matches_rows_and_bounds_slots() {
 
 #[test]
 fn perf_list_grid_proportional_eviction_keeps_drawn_pictures() {
-    use super::{quality::pixel_budget, surface::Want, SLOT_MIN};
+    use super::{quality::pixel_budget, surface::Want, LIST_CAP};
 
+    let edge = flea::ui_logic_preview_core::thumbs::CACHE_SIZE as u32 / 2;
     let mut map = Map {
+        target: Some(edge),
         drawn: Some(Want {
             span: (0, 1),
             only: None,
         }),
         ..Map::default()
     };
-    let edge = flea::ui_logic_preview_core::thumbs::CACHE_SIZE as u32;
-    let expected = SLOT_MIN as u64 * u64::from(edge).pow(2);
-    assert_eq!(pixel_budget(&map, u64::from(edge / 2).pow(2)), expected);
-    for row in 0..4 {
+    let expected = LIST_CAP as u64 * u64::from(edge).pow(2);
+    assert_eq!(pixel_budget(&map), expected);
+    for row in 0..9 {
         map.remember(row, ready(row, 4 * edge, 4 * edge));
     }
     evict(&mut map, &[], expected);
     assert_eq!(map.retained_pixels(), expected);
-    assert!(map.order.iter().copied().eq([0, 1, 3]));
+    assert!(map.order.iter().copied().eq([0, 1].into_iter().chain(3..9)));
 }
 
 #[test]
@@ -335,12 +336,10 @@ fn perf_list_grid_hidpi_budget_keeps_reverse_scroll_cushion() {
     use super::{
         quality::{pixel_budget, PIXELS},
         surface::Want,
-        SLOT_MIN,
     };
 
     let edge = flea::ui_logic_preview_core::thumbs::CACHE_SIZE as u32;
     let side = 2 * edge;
-    let tile_pixels = u64::from(side).pow(2);
     let mut map = Map {
         drawn: Some(Want {
             span: (4, 15),
@@ -348,13 +347,34 @@ fn perf_list_grid_hidpi_budget_keeps_reverse_scroll_cushion() {
         }),
         ..Map::default()
     };
-    let budget = pixel_budget(&map, tile_pixels);
-    assert_eq!(budget, SLOT_MIN as u64 * tile_pixels);
-    assert_eq!(pixel_budget(&map, u64::MAX), PIXELS);
-    for row in 0..16 {
+    let budget = pixel_budget(&map);
+    assert_eq!(budget, PIXELS);
+    let fills_budget = (budget / u64::from(side).pow(2)) as usize;
+    for row in (4..=15)
+        .chain(fills_budget..fills_budget + 2)
+        .chain(0..4)
+        .chain(16..fills_budget)
+    {
         map.remember(row, ready(row, side, side));
     }
-    assert!(map.retained_pixels() > pixel_budget(&map, 0));
+    assert!(map.retained_pixels() > budget);
     evict(&mut map, &[], budget);
-    assert!(map.order.iter().copied().eq(0..16));
+    assert_eq!(map.retained_pixels(), budget);
+    assert!((0..fills_budget).all(|row| map.slots.contains_key(&row)));
+    assert!((fills_budget..fills_budget + 2).all(|row| !map.slots.contains_key(&row)));
+}
+
+#[test]
+fn stationary_grid_geometry_changes_extend_the_refinement_settle() {
+    use super::quality::{Motion, QUIET};
+    use std::time::{Duration, Instant};
+
+    let mut motion = Motion::default();
+    let now = Instant::now();
+    assert!(!motion.deferred([0; 4], false, now));
+    assert!(motion.deferred([1; 4], false, now));
+    let resize = now + QUIET - Duration::from_millis(1);
+    assert!(motion.deferred([2; 4], false, resize));
+    assert!(motion.deferred([2; 4], false, now + QUIET));
+    assert!(!motion.deferred([2; 4], false, resize + QUIET));
 }

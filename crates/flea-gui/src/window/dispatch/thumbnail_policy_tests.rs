@@ -359,6 +359,7 @@ fn policy_reader_pending_column_keeps_current_row_cache_source_without_preview_r
     );
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
     loop {
+        cx.update(|window, cx| window.simulate_next_frame(cx));
         host::pump(cx);
         if shell.read_with(cx, |shell, _| {
             let host = shell.panes[0].as_ref().unwrap();
