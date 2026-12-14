@@ -1,7 +1,7 @@
 //! The window's footer joins the pane count and disk facts around fb1's message service.
 use crate::{
     g2::status_feedback::{
-        line::{ArmLost, MessageLine, NoticeEnded},
+        line::{MessageLine, NoticeEnded},
         observe::Paint,
     },
     list::{Metrics, Palette, Typeface},
@@ -20,6 +20,8 @@ mod detail;
 mod filesystem;
 #[path = "status_footer.rs"]
 mod handoff;
+#[path = "status_measure.rs"]
+mod measure;
 pub(crate) use filesystem::Filesystem;
 #[cfg(test)]
 #[path = "status_paint_tests.rs"]
@@ -37,8 +39,10 @@ pub(crate) struct Footer {
     pub filesystem: SharedString,
     /// The left zone's text as last laid out, cut with an ellipsis when it outgrows its zone.
     pub counts_text: gpui::TextLayout,
+    lines: measure::Lines,
     // The search receipt last handed to the message line, so a frame at rest says nothing new.
     search: String,
+    pane_line: Option<handoff::PaneLine>,
     pub border_width: gpui::Pixels,
     pub width: f32,
     pub zone_width: f32,
@@ -65,7 +69,9 @@ impl Footer {
             counts: SharedString::default(),
             filesystem: SharedString::default(),
             counts_text: Default::default(),
+            lines: Default::default(),
             search: String::new(),
+            pane_line: None,
             border_width: px(0.),
             width: 0.,
             zone_width: 0.,
@@ -215,42 +221,28 @@ impl Shell {
             .pending
             .as_ref()
             .map(|_| self.visual.probe.clone());
-        footer.update(cx, |footer, cx| {
-            let changed = footer.path != path
-                || footer.total != total
-                || footer.selected != selected
-                || footer.kind != kind
-                || footer.counts.as_ref() != counts
-                || footer.filesystem.as_ref() != filesystem
-                || footer.width != width
-                || footer.revision != revision;
-            footer.path = path.clone();
-            footer.total = total;
-            footer.selected = selected;
-            footer.kind = kind;
-            footer.counts = counts.into();
-            footer.width = width;
-            footer.filesystem = filesystem.into();
-            footer.probe = probe;
-            footer.zone_width = ((width - 28.).max(0.) / 3.).round();
-            footer.line.update(cx, |line, cx| {
-                if footer.revision != revision {
-                    line.translated(catalog, cx);
-                }
-                if changed {
-                    if let Some(arm) = line.update(cx, |m, now| m.set_path(&path, now)) {
-                        cx.emit(ArmLost(arm));
-                    }
-                }
-                line.set_pane_state(&state_message, kind == Kind::Waiting, scan_errors, cx);
-                line.set_retry_line(&retry, cx);
-                if footer.search != search {
-                    line.update(cx, |m, now| m.set_search(&search, now));
-                }
-            });
-            footer.search = search;
-            footer.revision = revision;
-        });
+        handoff::sync(
+            &footer,
+            handoff::Snapshot {
+                path,
+                kind,
+                total,
+                selected,
+                counts,
+                filesystem,
+                width,
+                revision,
+                catalog,
+                probe,
+                search,
+                line: handoff::PaneLine {
+                    state_message,
+                    retry,
+                    scan_errors,
+                },
+            },
+            cx,
+        );
         self.slots.status = Some(footer.into());
     }
 
@@ -288,23 +280,28 @@ impl Render for Footer {
             font_size: typeface.caption.into(),
             ..window.text_style()
         };
-        let measure = |text: &str| {
-            let width = window
-                .text_system()
-                .layout_line(text, typeface.caption, &[style.to_run(text.len())], None)
-                .width;
-            f32::from(width)
+        let (count_width, disk, counts_text) = {
+            let mut measure = self.lines.prepare(
+                (self.counts.clone(), self.filesystem.clone()),
+                self.width,
+                typeface.caption,
+                style,
+                window,
+            );
+            let count_width = measure(&self.counts).min(self.zone_width);
+            let disk = measure(&self.filesystem);
+            (
+                count_width,
+                disk,
+                counts::elided(&self.counts, self.zone_width, measure),
+            )
         };
         // HIG locked-menu lets the full notice use the count zone's unpainted space.
-        let count_width = measure(&self.counts).min(self.zone_width);
-        // Two outside insets and a gap on each side of the message.
         let available = (self.width - 4. * 14. - count_width).max(0.);
-        let disk = measure(&self.filesystem);
         let disk_zone = self.disk_zone(disk, available, cx);
         let disk_width = disk.min(disk_zone);
         let room = (available - disk_width).max(0.);
         let hair = theme.rule(ink.foreground, crate::list::HAIRLINE);
-        let counts_text = counts::elided(&self.counts, self.zone_width, measure);
         self.counts_text = counts_text.layout().clone();
         // A block zone, not a flex row: only a text given its zone's width is cut with the ellipsis StatusBar.qml draws.
         let text = |name, width, value: SharedString, child: gpui::AnyElement| {

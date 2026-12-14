@@ -35,6 +35,7 @@ pub(crate) struct PaneHost {
     pub transition_at: Option<std::time::Instant>,
     /// Ascending, unique row indices; producers normalize once when the selection changes.
     pub selected: Vec<usize>,
+    shown_selection: RefCell<Rc<[usize]>>,
     pub sizes: crate::list::sizes::State,
     pub input: crate::input::PaneInput,
     pub select: Option<String>,
@@ -56,6 +57,14 @@ pub(crate) struct PaneHost {
 }
 
 impl PaneHost {
+    pub(crate) fn shared_selection(&self) -> Rc<[usize]> {
+        let mut shown = self.shown_selection.borrow_mut();
+        if shown.as_ref() != self.selected.as_slice() {
+            *shown = Rc::from(self.selected.as_slice());
+        }
+        Rc::clone(&shown)
+    }
+
     pub(crate) fn row_targets_pending(&self) -> bool {
         self.nav.has_pending_locate() || self.input.has_queued()
     }
@@ -139,6 +148,7 @@ impl PaneHost {
             transition: None,
             transition_at: None,
             selected: Vec::new(),
+            shown_selection: Default::default(),
             sizes: Default::default(),
             input: Default::default(),
             error: None,

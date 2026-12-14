@@ -141,7 +141,7 @@ pub struct Paint {
     pub strips: [Option<Bounds<Pixels>>; 3],
     /// Where the chrome's line ends after its Git label, from the strip's left edge, while the copy mark follows it.
     pub chrome_end: Option<f32>,
-    pub pointer: crate::g2::settings_pages::probe::Probe,
+    pub(crate) pointer: crate::g2::settings_pages::probe::CrumbPointer,
     pub popup: Option<Popup>,
     /// The suggestion rows the last frame laid and painted, 0 while no popup draws.
     pub drawn: usize,

@@ -43,7 +43,7 @@ pub struct Pull {
     pub listing: usize,
 }
 
-pub type HitBoxes = std::rc::Rc<[(usize, Bounds<Pixels>)]>;
+pub(crate) use views::GridHits;
 
 /// A notch's OutCubic glide: the drawn position eases from where it stood to the written one.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -91,7 +91,7 @@ fn whole_lines(frame: Frame, scroll: f32) -> (usize, usize) {
 pub struct PaneInput {
     pub selection: Selection,
     pub shown: positions::Rows,
-    pub hit_boxes: Option<HitBoxes>,
+    pub(crate) hit_boxes: Option<GridHits>,
     pub hovered: Option<usize>,
     pub pointer_origin: bool,
     pub pulled: Option<Pull>,
@@ -302,10 +302,7 @@ impl PaneInput {
             return None;
         }
         if let Some(boxes) = &self.hit_boxes {
-            return boxes
-                .iter()
-                .find(|(_, rect)| rect.contains(&point))
-                .map(|(row, _)| *row);
+            return boxes.hit(point);
         }
         frame.row_at(point).and_then(|row| self.drawn_row(row))
     }

@@ -80,7 +80,7 @@ fn row_json(index: usize, row: &LaidRow) -> String {
         "",
         "",
         escape(&row.detail),
-        escape(&row.detail_color),
+        escape(&row.detail_color.map(crate::ipc::rows::colour).unwrap_or_default()),
         (row.label_width + 0.5).floor() as i64,
         (row.label_needs + 0.5).floor() as i64,
         row.elided,

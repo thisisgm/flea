@@ -12,20 +12,6 @@ pub struct Probe(
 );
 
 impl Probe {
-    pub(crate) fn painted(&self, id: String, bounds: Bounds<Pixels>, window: &mut gpui::Window) {
-        self.record(&id, bounds);
-        pointer::listen(
-            self.1.clone(),
-            id,
-            bounds.intersect(&window.content_mask().bounds),
-            window,
-        );
-    }
-
-    pub(crate) fn record(&self, id: &str, bounds: Bounds<Pixels>) {
-        self.0.borrow_mut().insert(id.into(), bounds);
-    }
-
     pub fn clear(&self) {
         self.0.borrow_mut().clear();
     }
@@ -156,4 +142,32 @@ impl Probe {
 
 pub(super) fn row_probe(view: &super::SettingsView, id: &str) -> Div {
     view.probe.attach(div(), format!("row:{id}"))
+}
+
+#[derive(Default)]
+pub(crate) struct CrumbPointer(pointer::Pointer<(usize, usize)>);
+
+impl CrumbPointer {
+    pub(crate) fn painted(
+        &self,
+        slot: usize,
+        index: usize,
+        bounds: Bounds<Pixels>,
+        window: &mut gpui::Window,
+    ) {
+        pointer::listen(
+            self.0.clone(),
+            (slot, index),
+            bounds.intersect(&window.content_mask().bounds),
+            window,
+        );
+    }
+
+    pub(crate) fn pointer(&self, slot: usize, index: usize) -> (bool, bool) {
+        self.0
+            .borrow()
+            .get(&(slot, index))
+            .copied()
+            .unwrap_or_default()
+    }
 }

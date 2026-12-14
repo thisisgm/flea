@@ -1,7 +1,8 @@
 //! Bounded rail text preparation; paint only consumes retained glyph runs.
 use crate::list::Typeface;
+use foldhash::HashMap;
 use gpui::{point, px, size, Bounds, Font, GlyphRun, Hsla, Pixels, TextRun, Window};
-use std::{collections::VecDeque, rc::Rc};
+use std::rc::Rc;
 
 pub struct Prepared {
     pub runs: Vec<(f32, GlyphRun)>,
@@ -38,19 +39,25 @@ impl Prepared {
     }
 }
 
-struct Entry {
-    text: String,
+#[derive(Eq, Hash, PartialEq)]
+struct Style {
     font: Font,
-    size: Pixels,
-    width: f32,
-    tracking: f32,
-    scale: f32,
+    size: u32,
+    width: u32,
+    tracking: u32,
+    scale: u32,
+}
+
+struct Entry {
     prepared: Rc<Prepared>,
+    used: u64,
 }
 
 #[derive(Default)]
 pub struct Cache {
-    entries: VecDeque<Entry>,
+    entries: HashMap<Style, HashMap<String, Entry>>,
+    clock: u64,
+    len: usize,
     pub misses: u64,
 }
 
@@ -76,19 +83,18 @@ impl Cache {
         face: &Typeface,
         window: &Window,
     ) -> Rc<Prepared> {
-        let scale = window.scale_factor();
-        if let Some(at) = self.entries.iter().position(|entry| {
-            entry.text == text
-                && entry.font == face.font
-                && entry.size == size
-                && entry.width == width
-                && entry.tracking == tracking
-                && entry.scale == scale
-        }) {
-            let entry = self.entries.remove(at).expect("the located cache entry");
-            let prepared = Rc::clone(&entry.prepared);
-            self.entries.push_back(entry);
-            return prepared;
+        self.clock += 1;
+        let style = Style {
+            font: face.font.clone(),
+            size: f32::from(size).to_bits(),
+            width: width.to_bits(),
+            tracking: tracking.to_bits(),
+            scale: window.scale_factor().to_bits(),
+        };
+        let entries = self.entries.entry(style).or_default();
+        if let Some(entry) = entries.get_mut(text) {
+            entry.used = self.clock;
+            return Rc::clone(&entry.prepared);
         }
         self.misses += 1;
         let full = shape(text, size, &face.font, window);
@@ -132,21 +138,26 @@ impl Cache {
                 .push((0., shape(&visible, size, &face.font, window)));
         }
         let prepared = Rc::new(prepared);
-        self.entries.push_back(Entry {
-            text: text.to_owned(),
-            font: face.font.clone(),
-            size,
-            width,
-            tracking,
-            scale,
-            prepared: Rc::clone(&prepared),
-        });
+        entries.insert(
+            text.into(),
+            Entry {
+                prepared: Rc::clone(&prepared),
+                used: self.clock,
+            },
+        );
+        self.len += 1;
         prepared
     }
 
     pub fn bound(&mut self, capacity: usize) {
-        while self.entries.len() > capacity {
-            self.entries.pop_front();
+        if self.len > capacity {
+            let oldest = self.clock.saturating_sub(capacity as u64);
+            self.entries.retain(|_, group| {
+                let before = group.len();
+                group.retain(|_, entry| entry.used > oldest);
+                self.len -= before - group.len();
+                !group.is_empty()
+            });
         }
     }
 }

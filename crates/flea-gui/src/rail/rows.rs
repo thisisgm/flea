@@ -132,7 +132,7 @@ pub struct LaidRow {
     pub label_needs: f32,
     pub elided: bool,
     pub detail: String,
-    pub detail_color: String,
+    pub detail_color: Option<gpui::Hsla>,
     pub detail_width: f32,
     pub font_size: f32,
     pub glyph: &'static str,

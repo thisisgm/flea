@@ -111,7 +111,7 @@ impl Shell {
         let focus = Rc::new(Focus {
             drop: dropping,
             cursor: (!host.pane.busy()).then_some(host.pane.cursor),
-            selected: host.selected.clone().into(),
+            selected: host.shared_selection(),
             renaming,
             rename_slot,
             menu_target,

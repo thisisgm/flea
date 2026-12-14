@@ -6,15 +6,12 @@ use crate::{
     state::Shell,
     window::{locale::Snapshot, pane::PaneHost},
 };
-use flea::jsondoc::Json;
 use gpui::{div, prelude::*, AnyElement, AnyView, Context, IntoElement, MouseButton, Window};
 use std::rc::Rc;
 
 /// What the window gives one Grid pane beyond the pane host itself.
 pub(crate) struct PaneInputs<'a> {
     pub side: usize,
-    pub size: (f32, f32),
-    pub data: &'a Json,
     pub locale: &'a Snapshot,
     pub palette: &'a Palette,
     pub marked: bool,
@@ -34,14 +31,7 @@ impl PaneHost {
     ) -> AnyElement {
         let side = input.side;
         self.list.borrow_mut().park();
-        let content = self.render_grid(
-            input.size,
-            input.data,
-            input.locale,
-            input.renaming,
-            input.focused,
-            input.drop,
-        );
+        let content = self.render_grid(input.renaming, input.focused, input.drop);
         let content = if window.is_a11y_active() {
             content.with_accessibility(
                 crate::accessibility::PaneOwner::new(side, cx),
@@ -55,7 +45,7 @@ impl PaneHost {
             let host = shell.panes[side].as_mut()?;
             // A pane that is not Ready draws no tiles, so the last drawn ones answer no press.
             host.input.hit_boxes = (host.pane.state.kind == crate::pane::states::Kind::Ready)
-                .then(|| crate::input::views::grid_hit_boxes(host, bounds))
+                .then(|| crate::input::GridHits::new(host, bounds))
                 .flatten();
             let grid = host.grid.as_ref()?;
             grid.state.borrow_mut().bounds = bounds;

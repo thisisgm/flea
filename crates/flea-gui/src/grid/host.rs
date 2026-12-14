@@ -278,14 +278,11 @@ impl PaneHost {
 
     pub(crate) fn render_grid(
         &mut self,
-        size: (f32, f32),
-        data: &Json,
-        locale: &crate::window::locale::Snapshot,
         renaming: Option<usize>,
         focused: bool,
         dropping: Option<(usize, super::element::DropKind)>,
     ) -> GridElement {
-        self.grid_ready(size, data, locale);
+        let selected = self.shared_selection();
         let grid = self.grid.as_mut().expect("a Grid host");
         grid.overlay.renaming = renaming;
         // The run the captions mark is the filter's while it stands, else the search's, as the list reads it.
@@ -298,34 +295,26 @@ impl PaneHost {
         }
         grid.overlay.drop = dropping;
         let filtered = self.filter.shown.clone();
-        let shown = filtered
-            .as_deref()
-            .map_or(Shown::All(self.pane.held.total), Shown::Only);
         let mut focus = grid.next_view.as_ref().map_or_else(
             || GridHost::focus(&self.pane),
             |pending| pending.focus.clone(),
         );
         focus.band = self.input.band.is_some();
-        focus.selected = grid
-            .view
-            .layout(shown)
-            .drawn(grid.view.drawn_scroll())
-            .filter_map(|view| shown.at(view))
-            .filter(|row| self.selected.binary_search(row).is_ok())
-            .collect();
+        focus.selected = selected;
         if grid.view.landing_wait || grid.next_view.is_some() {
             let previous = grid.state.borrow();
             if let Some(cursor) = previous.drawn().iter().find(|tile| tile.cursor) {
                 focus.cursor = cursor.listing;
-                focus.selected = previous
+                let mut selected: Vec<_> = previous
                     .drawn()
                     .iter()
                     .filter(|tile| tile.selected)
                     .map(|tile| tile.listing)
                     .collect();
+                selected.sort_unstable();
+                focus.selected = selected.into();
             }
         }
-        focus.selected.sort_unstable();
         focus.grey = !focused;
         GridElement::new(
             Rc::clone(

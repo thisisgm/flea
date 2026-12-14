@@ -275,7 +275,7 @@ impl Shell {
                                 .try_global::<crate::palette::Theme>()
                                 .copied()
                                 .unwrap_or_default(),
-                            selected: host.selected.clone().into(),
+                            selected: host.shared_selection(),
                             status: (side == self.focus_side).then(|| host.status.clone()),
                         }),
                         observed: host.pane.swap.observed.clone(),

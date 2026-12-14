@@ -101,15 +101,9 @@ impl Render for Shell {
         let pane_width =
             |side: usize| viewport.map_or(geometry.panes[side].width, |size| f32::from(size.width));
         if self.view == View::Grid {
-            for (side, &height) in heights.iter().enumerate() {
-                if side == 1 && self.view != View::Dual {
-                    continue;
-                }
-                let Some(host) = self.panes[side].as_mut() else {
-                    continue;
-                };
+            if let Some(host) = self.panes[0].as_mut() {
                 host.settle_grid(
-                    (pane_width(side), height),
+                    (pane_width(0), heights[0]),
                     &self.launch.settings.data,
                     &self.locale,
                 );
@@ -165,8 +159,6 @@ impl Render for Shell {
                 host.drawn_list = false;
                 let input = PaneInputs {
                     side,
-                    size: (pane_width(side), heights[side]),
-                    data: &self.launch.settings.data,
                     locale: &self.locale,
                     palette: &palette,
                     marked: drawn[side],

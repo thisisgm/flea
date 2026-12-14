@@ -23,7 +23,7 @@ pub trait FocusFacts {
 pub struct FocusSnapshot {
     pub cursor: usize,
     /// Ascending, so membership is a binary search.
-    pub selected: Vec<usize>,
+    pub selected: std::rc::Rc<[usize]>,
     pub band: bool,
     /// Another control holds the keyboard, so the cursor keeps its grey plate without an accent frame.
     pub grey: bool,
