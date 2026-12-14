@@ -78,8 +78,7 @@ fn the_view_json_migration_carries_hiddencols_across_and_drops_uiscale() {
     assert_eq!(text(&from_view_json("{oops")), text(&defaults()));
 }
 
-// Settings > View > Opening. A place or "", and nothing else: a relative path in ui.json would be
-// resolved against whatever directory Flea happened to be started in.
+// Settings > View > Opening accepts a place or empty string, never a relative path.
 #[test]
 fn an_opening_folder_is_a_place_or_nothing() {
     let kept = from_file(r#"{"startIn":"folder","startFolder":"/home/gm/Work","newTab":"home"}"#);

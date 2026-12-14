@@ -1,7 +1,6 @@
 use super::*;
 
-// Handoff section 5a: "dual": { "paths": [left, right], "focus": 0 }, and an empty array means
-// no dual-pane locations have been remembered. Three paths is a shape the restore cannot read.
+// Handoff 5a: dual paths hold zero or two places; three paths is unreadable.
 #[test]
 fn dual_paths_is_two_places_or_none_and_never_a_relative_name() {
     let enabled =
@@ -127,8 +126,7 @@ fn dual_split_is_a_whole_share_and_a_bad_one_costs_that_leaf_alone() {
     );
 }
 
-// keys.toml holds 48 unique action ids and 32 of them are camelCase, so a hideable row named
-// like one of those has to survive a read rather than take the whole array down with it.
+// camelCase action ids from keys.toml must survive reads instead of rejecting the array.
 #[test]
 fn a_camel_case_action_id_is_a_menu_row_this_flea_can_keep_hidden() {
     let merged = from_file(r#"{"menu":{"hidden":["delete","newFolder","copy-path","copy_path"]}}"#);
@@ -184,8 +182,7 @@ fn a_camel_case_action_id_is_a_menu_row_this_flea_can_keep_hidden() {
     }
 }
 
-// Measured through the real singleton: seeded ["name","size","size","date"], one header-menu
-// "Hide Size" click left the drawn set at name,size,date, so a duplicate costs the user a click.
+// Duplicates in columns must be rejected so Hide Size works in one click.
 #[test]
 fn a_columns_array_holds_each_key_once_and_always_name() {
     let current = from_file("{}");

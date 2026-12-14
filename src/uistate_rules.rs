@@ -63,8 +63,7 @@ pub(super) fn fits(rule: &Rule, value: &Json) -> bool {
             }
             None => false,
         },
-        // An absolute path or a uri, or "" for one nothing has chosen or recorded. Nothing else:
-        // a relative path in ui.json would be resolved against whatever directory Flea was started in.
+        // Absolute path, URI, or empty string; relative paths would resolve against launch CWD.
         Rule::Place => match value.as_str() {
             Some(text) => text.is_empty() || is_a_place(text),
             None => false,
@@ -107,8 +106,7 @@ fn every_string(value: &Json, ok: impl Fn(&str) -> bool) -> bool {
     }
 }
 
-// The list row's own set. uischema's columns row says name is never optional and ui/js/Columns.js
-// draws it whatever this holds, so every entry is a column key, each of them once, and name is one.
+// Every entry is a unique column key and always includes name, which ui/js/Columns.js draws unconditionally.
 fn is_column_set(value: &Json) -> bool {
     let items = match value.as_array() {
         Some(items) => items,
@@ -124,8 +122,7 @@ fn is_column_set(value: &Json) -> bool {
     seen.contains(&"name")
 }
 
-// An action id is one of keys.toml's own, and 32 of its 48 are camelCase, so this is the shape of
-// an identifier rather than a case: ASCII letters, digits, hyphen and underscore, and nothing else.
+// Action ids from keys.toml are ASCII letters, digits, hyphen, or underscore (including camelCase).
 fn is_action_id(s: &str) -> bool {
     !s.is_empty()
         && s.chars()
@@ -278,8 +275,7 @@ fn is_sort_order(value: &Json) -> bool {
     }
 }
 
-// One elided line for an error sentence, never the whole pretty document. Counted in characters,
-// because a value here can be any string a user typed and a byte cut lands inside one.
+// One character-counted elided line for an error sentence so user strings never split mid-character.
 const ELIDE_AT: usize = 40;
 fn one_line(value: &Json) -> String {
     let rendered = jsondoc::render(value);
