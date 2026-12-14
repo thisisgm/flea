@@ -45,6 +45,45 @@ fn ordinary_refresh_keeps_held_marks_during_ctrl_ground_input(cx: &mut TestAppCo
     }
 }
 
+#[gpui::test]
+fn ordinary_refresh_keeps_located_marks_only_on_replacement_band_escape(cx: &mut TestAppContext) {
+    for ok in [true, false] {
+        for cancel in [true, false] {
+            with_refresh(cx, |shell, id, window, cx| {
+                let mut up = press_ground(shell, Modifiers::none(), window, cx);
+                activate_band(shell, &mut up, window, cx);
+                let host = shell.panes[0].as_ref().unwrap();
+                assert!(host.input.band.as_ref().unwrap().replacing());
+                assert_eq!(host.selected, [0]);
+                assert!(host.nav.has_pending_locate());
+
+                let Event::Located(mut reply) = locate(id, "/files/outside", OUTSIDE) else {
+                    unreachable!();
+                };
+                reply.ok = ok;
+                shell.receive(0, Event::Located(reply), window, cx);
+                let host = shell.panes[0].as_ref().unwrap();
+                assert!(!host.nav.has_pending_locate());
+                assert_eq!(host.selected, [0]);
+
+                let expected = match (cancel, ok) {
+                    (true, true) => &[1, OUTSIDE][..],
+                    (true, false) => &[1][..],
+                    (false, _) => &[0][..],
+                };
+                if cancel {
+                    escape_band(shell, window, cx);
+                } else {
+                    shell.pointer_up(0, &up, window, cx);
+                }
+                let host = shell.panes[0].as_ref().unwrap();
+                assert!(host.input.band.is_none());
+                assert_eq!(host.selected, expected);
+            });
+        }
+    }
+}
+
 fn with_refresh(
     cx: &mut TestAppContext,
     test: impl FnOnce(&mut Shell, u64, &mut Window, &mut Context<Shell>),
@@ -124,6 +163,43 @@ fn with_lone_sort_band(
             assert_eq!(shell.panes[0].as_ref().unwrap().pane.cursor, OUTSIDE);
             test(shell, &up, window, cx);
         });
+    });
+}
+
+#[gpui::test]
+fn unchanged_replacement_band_motion_skips_selection_comparison(cx: &mut TestAppContext) {
+    with_lone_sort_band(cx, true, |shell, up, window, cx| {
+        let host = shell.panes[0].as_ref().unwrap();
+        assert!(!host.input.selection.is_lone());
+        let band = host.input.band.as_ref().unwrap();
+        assert!(band.replacing());
+        let cells = band.cells.unwrap();
+        let snapshot = host.input.selection.snapshot.clone().unwrap();
+        assert_eq!(snapshot.as_ref(), [0]);
+
+        let mut up = up.clone();
+        up.position.x += px(1.);
+        move_band(shell, &up, window, cx);
+        let host = shell.panes[0].as_mut().unwrap();
+        assert_eq!(host.input.band.as_ref().unwrap().cells, Some(cells));
+        assert!(Rc::ptr_eq(
+            host.input.selection.snapshot.as_ref().unwrap(),
+            &snapshot
+        ));
+
+        // A different snapshot makes any call to Selection::changed observable.
+        let probe: Rc<[usize]> = Rc::from([OUTSIDE]);
+        host.input.selection.snapshot = Some(Rc::clone(&probe));
+        up.position.x += px(1.);
+        move_band(shell, &up, window, cx);
+        let host = shell.panes[0].as_mut().unwrap();
+        assert_eq!(host.input.band.as_ref().unwrap().cells, Some(cells));
+        assert_eq!(host.selected, [0]);
+        assert!(Rc::ptr_eq(
+            host.input.selection.snapshot.as_ref().unwrap(),
+            &probe
+        ));
+        host.input.selection.snapshot = Some(snapshot);
     });
 }
 

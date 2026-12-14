@@ -120,9 +120,9 @@ impl Shell {
             let before = host.selected.len();
             let touched =
                 super::update_band(frame, band, &mut host.selected, host.input.shown.as_deref());
-            let replacing = band.replacing();
-            if replacing || touched > 0 || before != host.selected.len() {
-                host.input.selection.band_changed(&host.selected, replacing);
+            let clear = band.replacing() && host.input.selection.is_lone();
+            if clear || touched > 0 || before != host.selected.len() {
+                host.input.selection.band_changed(&host.selected, clear);
             }
         } else if moved {
             host.input.pointer_origin = true;
