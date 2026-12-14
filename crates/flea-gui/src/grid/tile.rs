@@ -240,9 +240,7 @@ impl TileCache {
             self.shaping = Some(shaping.clone());
         }
         self.capacity = capacity.max(1);
-        while self.entries.len() > self.capacity {
-            self.evict();
-        }
+        while self.entries.len() > self.capacity && self.evict() {}
     }
 
     /// Tiles held now, never above the bound begin set.
@@ -325,10 +323,12 @@ impl TileCache {
         }
     }
 
-    fn evict(&mut self) {
-        if let Some((_, oldest)) = self.recency.pop_first() {
-            self.entries.remove(&oldest);
-        }
+    fn evict(&mut self) -> bool {
+        let Some((_, oldest)) = self.recency.pop_first() else {
+            return false;
+        };
+        self.entries.remove(&oldest);
+        true
     }
 }
 

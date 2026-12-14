@@ -54,24 +54,36 @@ struct Style {
 }
 
 #[derive(Default)]
-struct Prefixes(Vec<(usize, f32)>);
+struct Prefixes(Vec<(usize, Option<f32>)>);
 
 impl Prefixes {
-    fn fitting(&mut self, text: &str, room: f32, width: impl Fn(&str) -> f32) -> usize {
-        let (start, mut widest) = self.0.last().copied().unwrap_or_default();
-        if widest <= room {
-            for (byte, ch) in text[start..].char_indices() {
-                let end = start + byte + ch.len_utf8();
-                // Prefix widths can shrink when shaping changes a cluster. Keep the first overflow.
-                widest = widest.max(width(&text[..end]));
-                self.0.push((end, widest));
-                if widest > room {
-                    break;
-                }
+    fn fitting(&mut self, text: &str, room: f32, full: f32, width: impl Fn(&str) -> f32) -> usize {
+        if room <= 0. {
+            return 0;
+        }
+        if full <= room {
+            return text.len();
+        }
+        if self.0.is_empty() {
+            self.0 = text
+                .char_indices()
+                .skip(1)
+                .map(|(byte, _)| (byte, None))
+                .collect();
+        }
+        let mut lo = 0;
+        let mut hi = self.0.len();
+        // The search measures both sides of the final cut, including when shaping contracts a prefix.
+        while lo < hi {
+            let mid = lo + (hi - lo - 1) / 2;
+            let (end, measured) = &mut self.0[mid];
+            if *measured.get_or_insert_with(|| width(&text[..*end])) <= room {
+                lo = mid + 1;
+            } else {
+                hi = mid;
             }
         }
-        let fit = self.0.partition_point(|&(_, width)| width <= room);
-        fit.checked_sub(1).map_or(0, |index| self.0[index].0)
+        lo.checked_sub(1).map_or(0, |index| self.0[index].0)
     }
 }
 
@@ -140,7 +152,7 @@ impl Cache {
                 self.prefix_count += 1;
             }
             let cut = widths.get_mut(text).map_or(0, |prefixes| {
-                prefixes.fitting(text, room, |prefix| {
+                prefixes.fitting(text, room, f32::from(full.line().width), |prefix| {
                     f32::from(shape(prefix, size, &face.font, window).line().width)
                 })
             });
@@ -189,7 +201,14 @@ impl Cache {
             self.prefix_count = 0;
         }
         if self.len > capacity {
-            let oldest = self.clock.saturating_sub(capacity as u64);
+            let mut ages: Vec<_> = self
+                .entries
+                .values()
+                .flat_map(|group| group.values())
+                .map(|entry| entry.used)
+                .collect();
+            let (_, oldest, _) = ages.select_nth_unstable(self.len - capacity - 1);
+            let oldest = *oldest;
             self.entries.retain(|_, group| {
                 let before = group.len();
                 group.retain(|_, entry| entry.used > oldest);
@@ -213,10 +232,50 @@ fn smooth_rail_elision_reuses_widths_and_preserves_the_first_overflow() {
             _ => 16.,
         }
     };
-    assert_eq!(prefixes.fitting("abcd", 10., width), 1);
+    assert_eq!(prefixes.fitting("abcd", 10., 16., width), 1);
     assert_eq!(samples.get(), 2);
-    assert_eq!(prefixes.fitting("abcd", 6., width), 1);
+    assert_eq!(prefixes.fitting("abcd", 6., 16., width), 1);
     assert_eq!(samples.get(), 2);
-    assert_eq!(prefixes.fitting("abcd", 12., width), 3);
-    assert_eq!(samples.get(), 4);
+    assert_eq!(prefixes.fitting("abcd", 12., 16., width), 3);
+    assert_eq!(samples.get(), 3);
+}
+
+#[test]
+fn smooth_rail_elision_searches_cold_long_labels() {
+    let mut prefixes = Prefixes::default();
+    let text = "a".repeat(256);
+    let samples = std::cell::Cell::new(0);
+    let width = |prefix: &str| {
+        samples.set(samples.get() + 1);
+        prefix.len() as f32
+    };
+    assert_eq!(prefixes.fitting(&text, 0., 256., width), 0);
+    assert_eq!(prefixes.fitting(&text, 256., 256., width), 256);
+    assert_eq!(samples.get(), 0);
+    assert_eq!(prefixes.fitting(&text, 127., 256., width), 127);
+    assert!(samples.get() <= 12, "measured {} prefixes", samples.get());
+}
+
+#[gpui::test]
+fn smooth_rail_bound_keeps_the_most_recent_distinct_entries(cx: &mut gpui::TestAppContext) {
+    let (_, cx) = crate::window::dispatch::test_shell::open_root_with(cx, r#""view":"list""#, None);
+    cx.update(|window, cx| {
+        let face = Typeface::for_window(window, cx);
+        let mut cache = Cache::default();
+        let get = |cache: &mut Cache, text| cache.get(text, px(12.), 200., 0., &face, window);
+        let old = get(&mut cache, "old");
+        let middle = get(&mut cache, "middle");
+        let hot = get(&mut cache, "hot");
+        for _ in 0..10 {
+            assert!(Rc::ptr_eq(&get(&mut cache, "hot"), &hot));
+        }
+        cache.bound(2);
+        assert_eq!(cache.len, 2);
+        assert!(Rc::ptr_eq(&get(&mut cache, "middle"), &middle));
+        assert!(Rc::ptr_eq(&get(&mut cache, "hot"), &hot));
+        assert!(!Rc::ptr_eq(&get(&mut cache, "old"), &old));
+        cache.bound(0);
+        assert!(cache.entries.is_empty());
+        assert_eq!(cache.len, 0);
+    });
 }

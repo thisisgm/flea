@@ -7,6 +7,7 @@ use std::rc::Rc;
 pub(super) struct SyntaxFrame {
     pub frame: Option<Rc<Frame>>,
     pub inks: [Hsla; 7],
+    /// Entries stay ascending so language_capture can binary-search them.
     pub failed: Vec<(usize, usize)>,
 }
 

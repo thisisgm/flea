@@ -41,6 +41,8 @@ impl Shell {
             .area
             .layout
             .track(Slot::Active)?;
+        #[cfg(test)]
+        super::super::motion_frame::built(super::super::motion_frame::Slot::Pane, cx);
         let room = (active_track.width - DIVIDER).max(0.);
         let no_match = self.search_empty(side, room, window, cx);
         let blocked =

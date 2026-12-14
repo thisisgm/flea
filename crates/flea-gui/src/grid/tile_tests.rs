@@ -63,3 +63,69 @@ fn washes_are_measured_once_per_query_and_label_width() {
         "a new width or a new query measures once each"
     );
 }
+
+#[test]
+fn smooth_tile_recency_tracks_hits_replacements_and_kept_tiles() {
+    let row = |name: &str| RowFacts {
+        name: name.to_owned(),
+        ..RowFacts::default()
+    };
+    let shaping = Shaping {
+        listing: 1,
+        font: gpui::font("JetBrains Mono"),
+        size: gpui::px(13.),
+        scale: 1.,
+    };
+    let mut cache = TileCache::default();
+    cache.begin(&shaping, 3);
+    let prepare = |cache: &mut TileCache, index, row: &RowFacts| {
+        cache.get_or_prepare(index, row, (16, 2), || bare(row))
+    };
+    let first = prepare(&mut cache, 0, &row("first"));
+    prepare(&mut cache, 1, &row("old"));
+    prepare(&mut cache, 2, &row("cold"));
+    assert!(Rc::ptr_eq(&prepare(&mut cache, 0, &row("first")), &first));
+    let replacement = prepare(&mut cache, 1, &row("replacement"));
+    assert_eq!(replacement.name, "replacement");
+    assert_eq!(cache.size(), 3);
+    assert_eq!(cache.recency.len(), 3);
+
+    prepare(&mut cache, 3, &row("new"));
+    assert!(cache.kept(2).is_none());
+    assert!(Rc::ptr_eq(&cache.kept(0).unwrap(), &first));
+    cache.begin(&shaping, 2);
+    assert!(cache.kept(1).is_none());
+    cache.begin(&shaping, 1);
+    assert!(cache.kept(3).is_none());
+    assert!(Rc::ptr_eq(&cache.kept(0).unwrap(), &first));
+    assert_eq!(cache.recency.len(), 1);
+
+    cache.begin(
+        &Shaping {
+            listing: 2,
+            ..shaping
+        },
+        1,
+    );
+    assert_eq!(cache.size(), 0);
+    assert!(cache.recency.is_empty());
+}
+
+#[test]
+fn smooth_tile_shrink_exits_if_recency_is_empty() {
+    let row = RowFacts::default();
+    let shaping = Shaping {
+        listing: 1,
+        font: gpui::font("JetBrains Mono"),
+        size: gpui::px(13.),
+        scale: 1.,
+    };
+    let mut cache = TileCache::default();
+    cache.begin(&shaping, 2);
+    for index in 0..2 {
+        cache.get_or_prepare(index, &row, (16, 2), || bare(&row));
+    }
+    cache.recency.clear();
+    cache.begin(&shaping, 1);
+    assert_eq!(cache.size(), 2);
+}
