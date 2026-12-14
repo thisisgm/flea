@@ -1,5 +1,7 @@
 use super::*;
 
+// Handoff section 5a: "dual": { "paths": [left, right], "focus": 0 }, and an empty array means
+// no dual-pane locations have been remembered. Three paths is a shape the restore cannot read.
 #[test]
 fn dual_paths_is_two_places_or_none_and_never_a_relative_name() {
     let enabled =
@@ -228,8 +230,6 @@ fn a_columns_array_holds_each_key_once_and_always_name() {
         Some("comfortable")
     );
 }
-
-// ColumnsWidth caps the count at 5 and ListColumns040 remembers a dragged edge per column.
 
 fn width_of(doc: &Json) -> Option<f64> {
     doc.get("preview")

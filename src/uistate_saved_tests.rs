@@ -1,5 +1,6 @@
 use super::*;
 
+// ColumnsWidth caps the count at 5 and ListColumns040 remembers a dragged edge per column.
 #[test]
 fn a_column_limit_caps_and_a_width_remembers_only_its_own_rails() {
     let current = from_file("{}");

@@ -48,9 +48,6 @@ flash-test-seam = []
 # Skip DWARF generation in dev builds so incremental links and disk footprint stay fast and compact.
 debug = false
 
-[profile.dev.package."*"]
-debug = false
-
 [profile.release]
 opt-level = 3
 lto = true

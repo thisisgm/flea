@@ -288,9 +288,6 @@ fn a_patch_is_refused_whole_when_a_value_or_a_key_is_not_one_this_flea_knows() {
     assert!(patched(&current, &Json::Str("nope".to_string())).is_err());
 }
 
-// Handoff section 5a: "dual": { "paths": [left, right], "focus": 0 }, and an empty array means
-// no dual-pane locations have been remembered. Three paths is a shape the restore cannot read.
-
 #[path = "uistate_layout_tests.rs"]
 mod layout;
 #[path = "uistate_saved_tests.rs"]
