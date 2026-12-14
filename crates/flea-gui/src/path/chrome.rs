@@ -15,59 +15,9 @@ use std::{cell::RefCell, rc::Rc, time::Instant};
 
 mod address;
 mod button;
+mod controls;
 
-const MODES: [(usize, View); 4] = [
-    (5, View::List),
-    (6, View::Columns),
-    (7, View::Grid),
-    (8, View::Dual),
-];
-
-pub(crate) fn action_label(catalog: &flea::i18n::I18n, action: &str) -> String {
-    let key = match action {
-        "back" => "historyBack",
-        "up" => "parent",
-        "copyAddress" => "copydirpath",
-        other => other,
-    };
-    catalog.tr(&format!("keys.action.{key}"))
-}
-
-/// The copy mark after the path is the last control, so every earlier index keeps its place.
-pub const COPY: usize = 10;
-const PREVIEW: usize = 11;
-const CONTROL_COUNT: usize = 12;
-
-pub const GLYPHS: [&str; CONTROL_COUNT] = [
-    "arrow-left",
-    "arrow-up",
-    "search",
-    "filter",
-    "sort",
-    "list",
-    "columns",
-    "grid",
-    "dual",
-    "sliders",
-    "copy",
-    "eye",
-];
-pub const ACTIONS: [&str; CONTROL_COUNT] = [
-    "back",
-    "up",
-    "search",
-    "filter",
-    "sortNext",
-    "viewList",
-    "viewColumns",
-    "viewGrid",
-    "viewDual",
-    "settings",
-    "copyAddress",
-    "togglePreview",
-];
-/// The order the keyboard walks the controls, as they stand left to right: the copy mark follows the path.
-pub const ORDER: [usize; CONTROL_COUNT] = [0, 1, COPY, 2, 3, 4, 5, 6, 7, 8, PREVIEW, 9];
+pub use controls::*;
 
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Control {
@@ -120,6 +70,8 @@ const MIN_ADDRESS_CAPTIONS: f32 = 6.;
 const TOOLBAR_BUTTONS: f32 = 10.;
 const TOOLBAR_DIVIDER_WIDTH: f32 = 2.;
 const TOOLBAR_GAPS: f32 = 12.;
+/// The Auto-hide sidebar toggle adds its slot, a one-pixel divider and the two gaps around them.
+const SIDEBAR_GAPS: f32 = 2.;
 
 /// ChromeBar.qml and ChromeButton.qml at a text size: the band, the mark, its slot and focus ring, gaps and padding.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -152,17 +104,25 @@ impl Sizes {
         }
     }
 
-    /// Reserve readable address space even with the full Grid toolbar.
-    pub(super) fn toolbar(face: &Typeface, width: Pixels) -> Self {
+    /// Reserve readable address space even with the full Grid toolbar and the sidebar toggle.
+    pub(super) fn toolbar(face: &Typeface, width: Pixels, sidebar: bool) -> Self {
         let mut sizes = Self::at(face);
         let address = MIN_ADDRESS_CAPTIONS * f32::from(face.caption);
-        let space =
-            f32::from(width) - TOOLBAR_BUTTONS * sizes.slot - TOOLBAR_DIVIDER_WIDTH - address;
+        let (buttons, dividers, gaps) = if sidebar {
+            (
+                TOOLBAR_BUTTONS + 1.,
+                TOOLBAR_DIVIDER_WIDTH + 1.,
+                TOOLBAR_GAPS + SIDEBAR_GAPS,
+            )
+        } else {
+            (TOOLBAR_BUTTONS, TOOLBAR_DIVIDER_WIDTH, TOOLBAR_GAPS)
+        };
+        let space = f32::from(width) - buttons * sizes.slot - dividers - address;
         let min = Metrics::for_typeface(face).edge;
-        sizes.gap = ((space - 2. * sizes.pad) / TOOLBAR_GAPS)
+        sizes.gap = ((space - 2. * sizes.pad) / gaps)
             .floor()
             .clamp(min, sizes.gap);
-        sizes.pad = ((space - TOOLBAR_GAPS * sizes.gap) / 2.)
+        sizes.pad = ((space - gaps * sizes.gap) / 2.)
             .floor()
             .clamp(min, sizes.pad);
         sizes
@@ -197,6 +157,8 @@ pub struct Frame {
 pub struct Inputs {
     pub view: View,
     pub preview: Option<bool>,
+    /// The sidebar toggle only shows while Auto-hide is on: `Some(docked)`, else `None`.
+    pub sidebar: Option<bool>,
     pub back: bool,
     pub up: bool,
     pub filter: bool,
@@ -252,6 +214,7 @@ impl Render for ChromeView {
         let sizes = Sizes::toolbar(
             &Typeface::for_window(window, cx),
             window.viewport_size().width,
+            self.inputs.sidebar.is_some(),
         );
         let ink = |enabled| resting_ink(enabled, true, &palette);
         let mut right = div()
@@ -312,7 +275,7 @@ impl Render for ChromeView {
                     cx,
                 )
             }))
-            .child(divider(hair, sizes.mark, cover))
+            .child(divider(hair, sizes.mark, cover.clone()))
             .child(self.button(sizes, 9, true, palette.foreground, palette.foreground, cx));
         let frame = self.frame.clone();
         let pointer_frame = self.frame.clone();
@@ -331,9 +294,23 @@ impl Render for ChromeView {
                     .px(px(sizes.pad))
                     .child(
                         div()
+                            .h_full()
                             .flex()
+                            .items_center()
                             .gap(px(sizes.gap))
                             .flex_none()
+                            .when_some(self.inputs.sidebar, |leading, docked| {
+                                leading
+                                    .child(self.button(
+                                        sizes,
+                                        SIDEBAR,
+                                        true,
+                                        resting_ink(true, docked, &palette),
+                                        palette.foreground,
+                                        cx,
+                                    ))
+                                    .child(divider(hair, sizes.mark, cover))
+                            })
                             .child(self.button(
                                 sizes,
                                 0,

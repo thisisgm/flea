@@ -70,17 +70,10 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let places = self
-            .launch
-            .settings
-            .data
-            .get("places")
-            .unwrap_or(&flea::jsondoc::Json::Null);
         let shown = [
             true,
             self.panes[1].is_some(),
-            self.slots.rail.is_some()
-                && crate::rail::Mode::from_places(places) != crate::rail::Mode::Hidden,
+            self.slots.rail.is_some() && self.rail_mode() != crate::rail::Mode::Hidden,
             self.slots.chrome.is_some(),
             self.slots.tabs.is_some() && self.geometry(window).tabs.height > 0.,
             self.state_reload_focus(0, cx).is_some(),

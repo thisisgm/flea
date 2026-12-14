@@ -238,9 +238,20 @@ impl Shell {
         .any(|key| old.get(key) != data.get(key));
         let hidden_changed = old.get("hidden") != data.get("hidden");
         crate::motion::follow_settings(&data, cx);
+        let auto_hide_changed = (old
+            .get("places")
+            .and_then(|p| p.get("autoHide"))
+            .and_then(Json::as_bool)
+            == Some(true))
+            != (data
+                .get("places")
+                .and_then(|p| p.get("autoHide"))
+                .and_then(Json::as_bool)
+                == Some(true));
         let newest = self.launch.settings.newest.clone();
         let mut settings = Settings::from_json(data.clone());
         settings.newest = newest.clone();
+        settings.rail_pinned = self.launch.settings.rail_pinned && !auto_hide_changed;
         self.launch.settings = settings;
         if let Some(host) = &self.quick_look {
             let languages = data.get("langMarks").and_then(Json::as_bool) != Some(false);

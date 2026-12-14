@@ -107,10 +107,32 @@ impl Shell {
     }
 
     pub(crate) fn toggle_sidebar(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(join) = &self.rail else { return };
-        if join.host.read(cx).rail.mode() == Mode::Overlay {
+        if self.rail.is_none() {
             return;
         }
+        let places = self
+            .launch
+            .settings
+            .data
+            .get("places")
+            .unwrap_or(&Json::Null);
+        if Mode::from_places(places) == Mode::Overlay {
+            self.launch.settings.rail_pinned = !self.launch.settings.rail_pinned;
+            let mode = self.rail_mode();
+            if let Some(join) = &self.rail {
+                join.host.update(cx, |host, cx| host.set_mode(mode, cx));
+            }
+            if !self.launch.settings.rail_pinned
+                && self.dual_focus.rail.contains_focused(window, cx)
+            {
+                window.focus(&self.overlay_return_focus(cx), cx);
+                self.keyboard.context = flea::keys::Context::Listing;
+            }
+            self.sync_chrome(window, cx);
+            cx.notify();
+            return;
+        }
+        let Some(join) = &self.rail else { return };
         let hide = join.host.read(cx).rail.mode() != Mode::Hidden;
         let patch = Json::Obj(vec![(
             "places".into(),

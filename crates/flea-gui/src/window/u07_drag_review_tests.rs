@@ -10,6 +10,7 @@ fn review_u07_drag_beyond_the_oracle_threshold_cannot_rearm_a_tap(cx: &mut TestA
         ChromeView::new(path, Inputs {
             view: super::startup::View::List,
             preview: None,
+            sidebar: None,
             back: false,
             up: true,
             filter: true,
