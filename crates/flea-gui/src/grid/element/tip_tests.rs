@@ -7,6 +7,9 @@ use unicode_segmentation::UnicodeSegmentation;
 
 const WIDTH_TOLERANCE_PX: f32 = 0.5;
 
+// The grid board's width with a short pane, so the bottom row's tips must turn upward.
+const BOARD_VIEW: (f32, f32) = (908., 600.);
+
 const ISSUE_640_NAME: &str = concat!(
     "demo #\u{645}\u{631}\u{62d}\u{628}\u{627}_",
     "\u{628}\u{627}\u{644}\u{639}\u{627}\u{644}\u{645}_",
@@ -85,6 +88,7 @@ fn grid_tip_wrap_issue_640() {
             &hovered_tile(),
             ISSUE_640_NAME,
             &metrics,
+            BOARD_VIEW,
             &font,
             window,
         );
@@ -128,7 +132,7 @@ fn grid_tip_prepare_trims_trailing_whitespace_and_skips_blank_runs() {
             ("alpha\nbeta\n", &[5, 4]),
         ];
         for (name, expected_lengths) in cases {
-            let tip = prepare(None, &drawn, name, &metrics, &font, window);
+            let tip = prepare(None, &drawn, name, &metrics, BOARD_VIEW, &font, window);
             let lengths: Vec<_> = tip.lines.iter().map(|run| run.line().len).collect();
             assert_eq!(lengths, expected_lengths, "{name:?}");
             assert_eq!(tip.name, name);
@@ -224,3 +228,6 @@ fn grid_tip_wrap_handles_empty_names_and_graphemes_at_zero_width() {
         assert_eq!(wrapped(name, 0., window), clusters);
     });
 }
+
+#[path = "tip_view_tests.rs"]
+mod view;

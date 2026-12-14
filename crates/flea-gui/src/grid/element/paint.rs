@@ -201,6 +201,7 @@ impl GridElement {
                 drawn,
                 name,
                 &layout.metrics,
+                (layout.width, layout.height),
                 &state.font,
                 window,
             ))
