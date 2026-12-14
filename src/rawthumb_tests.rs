@@ -209,44 +209,115 @@ fn first_publication_trims_preexisting_byte_overflow() {
     assert!(raw.is_file());
 }
 
+fn publish_square(runtime: &Path, dir: &Path, i: usize, pixels: &[u8]) -> PathBuf {
+    let png = runtime.join(format!("{i:032x}.png"));
+    fs::write(&png, PNG).unwrap();
+    let meta = fs::metadata(&png).unwrap();
+    publish_raw(&png, &meta, 256, 256, pixels);
+    raw_path(dir, hex_stem(&png).unwrap(), &meta)
+}
+
+fn assert_within_limits(dir: &Path) -> (usize, u64) {
+    let (count, bytes) = raw_usage(dir);
+    assert!(count <= MAX_HANDOFF_FILES, "{count} BGRA files");
+    assert!(bytes <= MAX_HANDOFF_BYTES, "{bytes} BGRA bytes");
+    (count, bytes)
+}
+
 #[test]
-fn mixed_pak_rejections_do_not_shift_publication_trim() {
-    let Some(runtime) = child_runtime("mixed_pak_rejections_do_not_shift_publication_trim") else {
+fn every_publication_respects_count_and_byte_limits() {
+    let Some(runtime) = child_runtime("every_publication_respects_count_and_byte_limits") else {
         return;
     };
     fs::remove_file(exclusive_pak_temp().unwrap()).unwrap();
     let directory = runtime.join(DIR_NAME);
-    seed_raw(&directory, MAX_HANDOFF_FILES - TRIM_INTERVAL as usize, 1);
-    let png = runtime.join(NAME);
-    fs::write(&png, PNG).unwrap();
-    assert!(publish(&png).is_file());
+    let pixels = vec![17; 256 * 256 * 4];
+    for (batch, seeded) in [0, 127].into_iter().enumerate() {
+        reclaim_pressure();
+        seed_raw(&directory, seeded, 1);
+        for i in 0..140 {
+            let raw = publish_square(&runtime, &directory, batch * 140 + i, &pixels);
+            assert!(raw.is_file(), "publication {i} failed");
+            assert_within_limits(&directory);
+        }
+    }
+}
 
-    for publication in 1..=TRIM_INTERVAL {
-        let pid = std::process::id();
-        let seq = NEXT_ID.load(Ordering::Relaxed);
-        let collisions: Vec<_> = (seq..seq + TEMP_TRIES as u64)
-            .map(|id| directory.join(format!(".pak-{pid}-{id}.tmp")))
-            .collect();
-        for path in &collisions {
-            File::create_new(path).unwrap();
+#[test]
+fn concurrent_publications_respect_count_and_byte_limits() {
+    let Some(runtime) = child_runtime("concurrent_publications_respect_count_and_byte_limits")
+    else {
+        return;
+    };
+    fs::remove_file(exclusive_pak_temp().unwrap()).unwrap();
+    let directory = runtime.join(DIR_NAME);
+    seed_raw(&directory, MAX_HANDOFF_FILES, 1);
+    let pixels = vec![17; 256 * 256 * 4];
+    let start = std::sync::Barrier::new(8);
+    std::thread::scope(|scope| {
+        for thread in 0..8 {
+            let (runtime, directory, pixels, start) = (&runtime, &directory, &pixels, &start);
+            scope.spawn(move || {
+                start.wait();
+                for i in 0..20 {
+                    publish_square(runtime, directory, thread * 20 + i, pixels);
+                }
+            });
         }
-        assert!(exclusive_pak_temp().is_none());
-        for path in collisions {
-            fs::remove_file(path).unwrap();
-        }
-        let png = runtime.join(format!("{publication:032x}.png"));
-        fs::write(&png, PNG).unwrap();
-        assert!(publish(&png).is_file());
-        let (count, bytes) = raw_usage(&directory);
-        assert!(
-            count <= MAX_HANDOFF_FILES,
-            "periodic trim left {count} BGRA files"
-        );
-        assert!(bytes <= MAX_HANDOFF_BYTES);
+    });
+    assert_eq!(assert_within_limits(&directory).0, 127);
+}
+
+#[test]
+fn startup_reclaims_before_first_pak_allocation() {
+    let Some(runtime) = child_runtime("startup_reclaims_before_first_pak_allocation") else {
+        return;
+    };
+    let dir = runtime.join(DIR_NAME);
+    DirBuilder::new().mode(0o700).create(&dir).unwrap();
+    seed_raw(&dir, MAX_HANDOFF_FILES + 2, 1);
+    let pid = std::process::id();
+    for seq in 1..=TEMP_TRIES {
+        let path = dir.join(format!(".pak-{pid}-{seq}.tmp"));
+        File::create_new(path)
+            .unwrap()
+            .set_modified(SystemTime::now() - STALE_TMP_AGE - Duration::from_secs(1))
+            .unwrap();
     }
 
-    assert!(!directory.join("seed-000.bgra").exists());
-    assert!(directory.join("seed-001.bgra").is_file());
+    let pak = exclusive_pak_temp().unwrap();
+
+    assert_eq!(pak, dir.join(format!(".pak-{pid}-1.tmp")));
+    assert_eq!(
+        raw_usage(&dir),
+        (MAX_HANDOFF_FILES, MAX_HANDOFF_FILES as u64)
+    );
+    assert!(!dir.join(format!(".pak-{pid}-2.tmp")).exists());
+    let lock = fs::symlink_metadata(dir.join(".trim.lock")).unwrap();
+    assert!(lock.is_file());
+    assert_eq!(lock.mode() & 0o777, 0o600);
+}
+
+#[test]
+fn pak_allocation_failure_reclaims_and_retries_once() {
+    let Some(_runtime) = child_runtime("pak_allocation_failure_reclaims_and_retries_once") else {
+        return;
+    };
+    fs::remove_file(exclusive_pak_temp().unwrap()).unwrap();
+    let dir = handoff_dir(false).unwrap();
+    seed_raw(&dir, 2, 1);
+    let pid = std::process::id();
+    let seq = NEXT_ID.load(Ordering::Relaxed);
+    for id in seq..seq + TEMP_TRIES as u64 {
+        File::create_new(dir.join(format!(".pak-{pid}-{id}.tmp"))).unwrap();
+    }
+
+    let pak = exclusive_pak_temp().unwrap();
+
+    let retried = seq + TEMP_TRIES as u64;
+    assert_eq!(pak, dir.join(format!(".pak-{pid}-{retried}.tmp")));
+    assert_eq!(raw_usage(&dir), (0, 0));
+    assert!(dir.join(format!(".pak-{pid}-{seq}.tmp")).is_file());
 }
 
 #[test]
@@ -269,11 +340,33 @@ fn trim_sweeps_only_stale_handoff_temps() {
             .unwrap();
     }
 
-    trim_handoff_dir(&dir, now, 0);
+    let _lock = lock_trim(&dir).unwrap();
+    trim_handoff_dir(&dir, 0).unwrap();
+    assert!(dir.join(".trim.lock").is_file());
 
     assert!(!dir.join(".pak-1-1.tmp").exists());
     assert!(!dir.join(".raw-1-2.tmp").exists());
     assert!(dir.join(".pak-2-1.tmp").is_file());
     assert!(dir.join(".raw-2-2.tmp").is_file());
     assert!(dir.join(".other-1-1.tmp").is_file());
+}
+
+#[test]
+fn trim_lock_rejects_untrusted_files() {
+    let sandbox = TestDir::new("rawthumb-lock");
+    let path = sandbox.join(".trim.lock");
+    let target = sandbox.file("target", "untouched");
+    symlink(&target, &path).unwrap();
+    assert!(lock_trim(sandbox.path()).is_none());
+    assert_eq!(fs::read(&target).unwrap(), b"untouched");
+
+    fs::remove_file(&path).unwrap();
+    fs::create_dir(&path).unwrap();
+    assert!(lock_trim(sandbox.path()).is_none());
+    fs::remove_dir(&path).unwrap();
+
+    fs::write(&path, b"public lock").unwrap();
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o644)).unwrap();
+    assert!(lock_trim(sandbox.path()).is_none());
+    assert_eq!(fs::read(&path).unwrap(), b"public lock");
 }

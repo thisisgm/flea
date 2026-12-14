@@ -59,6 +59,9 @@ pub(crate) fn run_and_publish(
         .then(|| rawthumb::read_pak_file(&pak_temp))
         .flatten();
     let _ = fs::remove_file(&pak_temp);
+    if matches!(ran, None | Some(Ran::Failed)) {
+        rawthumb::reclaim_pressure();
+    }
     if !matches!(ran, Some(Ran::Succeeded)) {
         return Dispatch::WorkerReply(ran);
     }
@@ -79,3 +82,7 @@ pub(crate) fn run_and_publish(
     }
     Dispatch::Done(Outcome::Ready(req.final_path.to_path_buf()))
 }
+
+#[cfg(test)]
+#[path = "handoff_tests.rs"]
+mod tests;

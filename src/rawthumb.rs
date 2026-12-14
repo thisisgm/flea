@@ -1,9 +1,10 @@
 // Direct BGRA handoff for freshly generated thumbnails over user-private tmpfs, bypassing PNG re-decode.
 use std::fs::{self, DirBuilder, File, Metadata, OpenOptions};
-use std::io::{Read, Write};
+use std::io::{ErrorKind, Read, Write};
+use std::os::fd::AsRawFd;
 use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, SystemTime};
 
 const PAK_MAGIC: &[u8; 8] = b"FLPAK01\0";
@@ -16,7 +17,7 @@ pub const MAX_PNG_BYTES: usize = 8 * 1024 * 1024;
 const MAX_PAK_BYTES: usize = PAK_HEADER_LEN + MAX_BGRA_BYTES + MAX_PNG_BYTES;
 const MAX_HANDOFF_FILES: usize = 128;
 const MAX_HANDOFF_BYTES: u64 = 32 * 1024 * 1024;
-const TRIM_INTERVAL: u64 = 32;
+const LOCK_EX: i32 = 2;
 const STALE_TMP_AGE: Duration = Duration::from_secs(60);
 const MIN_STEM_LEN: usize = 32;
 const MAX_STEM_LEN: usize = 64;
@@ -24,10 +25,11 @@ const DIR_NAME: &str = "flea-raw";
 const TEMP_TRIES: usize = 8;
 
 static NEXT_ID: AtomicU64 = AtomicU64::new(1);
-static PUBLISHED_COUNT: AtomicU64 = AtomicU64::new(0);
+static STARTUP_TRIMMED: AtomicBool = AtomicBool::new(false);
 
 extern "C" {
     fn getuid() -> u32;
+    fn flock(fd: i32, operation: i32) -> i32;
 }
 
 fn current_uid() -> u32 {
@@ -161,11 +163,56 @@ fn create_private_temp(dir: &Path, prefix: &str) -> Option<(PathBuf, File)> {
     None
 }
 
+fn lock_trim(dir: &Path) -> Option<File> {
+    let lock = OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .mode(0o600)
+        .custom_flags(crate::oflags::O_NOFOLLOW | crate::oflags::O_NONBLOCK)
+        .open(dir.join(".trim.lock"))
+        .ok()?;
+    let meta = lock.metadata().ok()?;
+    if !meta.is_file() || !owner_only(&meta) {
+        return None;
+    }
+    loop {
+        // SAFETY: lock owns the open regular file descriptor for the duration of flock.
+        if unsafe { flock(lock.as_raw_fd(), LOCK_EX) } == 0 {
+            return Some(lock);
+        }
+        if std::io::Error::last_os_error().kind() != ErrorKind::Interrupted {
+            return None;
+        }
+    }
+}
+
 // Allocates a private tmpfs temp file for imgthumb's packed BGRA+PNG output.
 pub fn exclusive_pak_temp() -> Option<PathBuf> {
     let dir = handoff_dir(true)?;
-    let (path, _file) = create_private_temp(&dir, "pak")?;
+    if !STARTUP_TRIMMED.load(Ordering::Acquire) {
+        let _lock = lock_trim(&dir)?;
+        if !STARTUP_TRIMMED.load(Ordering::Relaxed) {
+            trim_handoff_dir(&dir, 0)?;
+            STARTUP_TRIMMED.store(true, Ordering::Release);
+        }
+    }
+    let (path, _file) = create_private_temp(&dir, "pak").or_else(|| {
+        reclaim_dir(&dir)?;
+        create_private_temp(&dir, "pak")
+    })?;
     Some(path)
+}
+
+pub fn reclaim_pressure() {
+    if let Some(dir) = handoff_dir(false) {
+        let _ = reclaim_dir(&dir);
+    }
+}
+
+fn reclaim_dir(dir: &Path) -> Option<()> {
+    let _lock = lock_trim(dir)?;
+    trim_to(dir, 0, 0)
 }
 
 fn raw_path(dir: &Path, stem: &str, png_meta: &Metadata) -> PathBuf {
@@ -183,10 +230,15 @@ pub fn publish_raw(final_png: &Path, meta: &Metadata, w: u32, h: u32, bgra: &[u8
     let Some(dir) = handoff_dir(false) else {
         return;
     };
-    let n = PUBLISHED_COUNT.fetch_add(1, Ordering::Relaxed);
     let incoming_bytes = (RAW_HEADER_LEN + bgra.len()) as u64;
-    if n.is_multiple_of(TRIM_INTERVAL) {
-        trim_handoff_dir(&dir, SystemTime::now(), incoming_bytes);
+    if incoming_bytes > MAX_HANDOFF_BYTES {
+        return;
+    }
+    let Some(_lock) = lock_trim(&dir) else {
+        return;
+    };
+    if trim_handoff_dir(&dir, incoming_bytes).is_none() {
+        return;
     }
     let Some((temp, mut file)) = create_private_temp(&dir, "raw") else {
         return;
@@ -201,7 +253,7 @@ pub fn publish_raw(final_png: &Path, meta: &Metadata, w: u32, h: u32, bgra: &[u8
     if file.write_all(&header).is_err() || file.write_all(bgra).is_err() {
         drop(file);
         let _ = fs::remove_file(&temp);
-        trim_handoff_dir(&dir, SystemTime::now(), incoming_bytes);
+        let _ = trim_to(&dir, 0, 0);
         return;
     }
     drop(file);
@@ -211,53 +263,66 @@ pub fn publish_raw(final_png: &Path, meta: &Metadata, w: u32, h: u32, bgra: &[u8
     }
 }
 
-fn trim_handoff_dir(dir: &Path, now: SystemTime, incoming_bytes: u64) {
-    let Ok(read) = fs::read_dir(dir) else {
-        return;
-    };
+fn trim_handoff_dir(dir: &Path, incoming_bytes: u64) -> Option<()> {
+    trim_to(
+        dir,
+        MAX_HANDOFF_FILES.saturating_sub(usize::from(incoming_bytes != 0)),
+        MAX_HANDOFF_BYTES.saturating_sub(incoming_bytes),
+    )
+}
+
+// Callers hold the trim lock. Consumers can unlink BGRA files without it.
+fn trim_to(dir: &Path, max_count: usize, max_bytes: u64) -> Option<()> {
+    let now = SystemTime::now();
     let mut entries = Vec::new();
     let mut total_bytes = 0u64;
-    for entry in read.flatten() {
-        let Ok(meta) = entry.metadata() else {
-            continue;
-        };
-        if !meta.is_file() {
-            continue;
-        }
-        let Ok(modified) = meta.modified() else {
-            continue;
-        };
+    for entry in fs::read_dir(dir).ok()? {
+        let entry = entry.ok()?;
         let name = entry.file_name();
         let name = name.as_encoded_bytes();
-        if name.ends_with(b".bgra") {
+        let raw = name.ends_with(b".bgra");
+        let temp =
+            name.ends_with(b".tmp") && (name.starts_with(b".pak-") || name.starts_with(b".raw-"));
+        if !raw && !temp {
+            continue;
+        }
+        let meta = match entry.metadata() {
+            Ok(meta) if meta.is_file() => meta,
+            Ok(_) => continue,
+            Err(err) if err.kind() == ErrorKind::NotFound => continue,
+            Err(_) => return None,
+        };
+        if raw {
             total_bytes = total_bytes.saturating_add(meta.len());
+            let modified = meta.modified().unwrap_or(SystemTime::UNIX_EPOCH);
             entries.push((modified, entry.path(), meta.len()));
-        } else if name.ends_with(b".tmp")
-            && (name.starts_with(b".pak-") || name.starts_with(b".raw-"))
-            && now
-                .duration_since(modified)
-                .is_ok_and(|age| age > STALE_TMP_AGE)
+        } else if meta
+            .modified()
+            .ok()
+            .and_then(|modified| now.duration_since(modified).ok())
+            .is_some_and(|age| age > STALE_TMP_AGE)
         {
             let _ = fs::remove_file(entry.path());
         }
     }
-    // Reserve room for the pending publication before opening its temporary file.
-    let max_count = MAX_HANDOFF_FILES - 1;
-    let max_bytes = MAX_HANDOFF_BYTES - incoming_bytes;
     let mut remaining = entries.len();
     if remaining <= max_count && total_bytes <= max_bytes {
-        return;
+        return Some(());
     }
     entries.sort_unstable();
     for (_, path, len) in entries {
-        if fs::remove_file(path).is_ok() {
-            remaining -= 1;
-            total_bytes = total_bytes.saturating_sub(len);
-            if remaining <= max_count && total_bytes <= max_bytes {
-                break;
-            }
+        match fs::remove_file(path) {
+            Ok(()) => {}
+            Err(err) if err.kind() == ErrorKind::NotFound => {}
+            Err(_) => continue,
+        }
+        remaining -= 1;
+        total_bytes = total_bytes.saturating_sub(len);
+        if remaining <= max_count && total_bytes <= max_bytes {
+            return Some(());
         }
     }
+    None
 }
 
 // Format: "FLRAW01\0" | w:u32le | h:u32le | dev:u64le | ino:u64le | png_len:u64le | bgra[w*h*4]

@@ -4,7 +4,7 @@ use flea::rawthumb::{exclusive_pak_temp, pack_bgra_and_png, publish_raw, take_ra
 use gpui::{AppContext, TestAppContext};
 use std::fs::{self, DirBuilder};
 use std::os::unix::fs::DirBuilderExt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::{cell::Cell, rc::Rc};
 
 #[gpui::test]
@@ -79,6 +79,13 @@ fn handoff_runtime(test: &str) -> Option<PathBuf> {
     Some(runtime)
 }
 
+fn bgra_sidecars(runtime: &Path) -> impl Iterator<Item = PathBuf> {
+    fs::read_dir(runtime.join("flea-raw"))
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .filter(|path| path.extension().is_some_and(|ext| ext == "bgra"))
+}
+
 #[test]
 fn raw_handoff_matches_rgb_and_rgba_png_decode() {
     let Some(runtime) = handoff_runtime("raw_handoff_matches_rgb_and_rgba_png_decode") else {
@@ -110,10 +117,9 @@ fn raw_handoff_matches_rgb_and_rgba_png_decode() {
         ] {
             let expected = decode_png(&path, edge).unwrap();
             publish_raw(&path, &fs::metadata(&path).unwrap(), w, h, bgra);
-            let runtime_files = runtime.join("flea-raw");
-            assert_eq!(fs::read_dir(&runtime_files).unwrap().count(), 1);
+            assert_eq!(bgra_sidecars(&runtime).count(), 1);
             let actual = decode_png(&path, edge).unwrap();
-            assert_eq!(fs::read_dir(&runtime_files).unwrap().count(), 0);
+            assert_eq!(bgra_sidecars(&runtime).count(), 0);
             assert!(take_raw(&path).is_none());
             assert_eq!(actual.capped, cap);
             assert_eq!(actual.capped, expected.capped);
@@ -134,12 +140,7 @@ fn decode_png_file_consumes_bgra_before_reading_png_pixels() {
     let sentinel_bgra = [53, 41, 29, 255];
     image::save_buffer(&path, &disk_rgba, 1, 1, image::ColorType::Rgba8).unwrap();
     publish_raw(&path, &fs::metadata(&path).unwrap(), 1, 1, &sentinel_bgra);
-    let handoff = fs::read_dir(runtime.join("flea-raw"))
-        .unwrap()
-        .next()
-        .unwrap()
-        .unwrap()
-        .path();
+    let handoff = bgra_sidecars(&runtime).next().unwrap();
 
     let PngOutcome::Decoded(first) = decode_png_file(&path, None) else {
         panic!("expected BGRA handoff");
