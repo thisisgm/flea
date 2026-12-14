@@ -200,7 +200,28 @@ pub(crate) fn decode_png(path: &Path, max_edge: Option<u32>) -> Option<Decoded> 
     }
 }
 
+fn decode_raw_handoff(path: &Path, max_edge: Option<u32>) -> Option<Decoded> {
+    let (sw, sh, bgra) = flea::rawthumb::take_raw(path)?;
+    if let Some(edge) = max_edge.map(|edge| edge.max(1)) {
+        let (tw, th) = fit_edge((sw, sh), edge);
+        if (tw, th) != (sw, sh) {
+            let scaled = reduce_rgba(bgra, (sw, sh), (tw, th), [0, 1, 2, 3]);
+            return Some(Decoded {
+                image: make_render_image(tw, th, scaled)?,
+                capped: Some(edge),
+            });
+        }
+    }
+    Some(Decoded {
+        image: make_render_image(sw, sh, bgra)?,
+        capped: None,
+    })
+}
+
 fn decode_png_file(path: &Path, max_edge: Option<u32>) -> PngOutcome {
+    if let Some(decoded) = decode_raw_handoff(path, max_edge) {
+        return PngOutcome::Decoded(decoded);
+    }
     let Ok(file) = File::open(path) else {
         return PngOutcome::Invalid;
     };

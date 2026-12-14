@@ -51,6 +51,7 @@ pub mod forkjail;
 pub mod protocol;
 pub mod qscrash;
 pub mod rawname;
+pub mod rawthumb;
 pub mod runharden;
 pub mod runtime_program;
 pub mod taildrop_send;

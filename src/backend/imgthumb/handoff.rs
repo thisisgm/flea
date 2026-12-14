@@ -1,0 +1,81 @@
+use super::link::{image_worker_shape, ImageWorkerLink};
+use super::{ImageFormat, RAW_PACK_FLAG};
+use crate::backend::child::Ran;
+use crate::backend::thumbs::{discard, Outcome, Tables, JOB_TIMEOUT, THUMB_SIZE};
+use crate::backend::thumbspec::{Spec, IIQ_MIME};
+use crate::backend::thumbwrite::write_stamped_png;
+use flea::rawthumb;
+use std::fs;
+use std::path::Path;
+
+pub(crate) struct Request<'a> {
+    pub abs: &'a Path,
+    pub temp: &'a Path,
+    pub key_uri: &'a str,
+    pub mtime: i64,
+    pub final_path: &'a Path,
+}
+
+pub(crate) enum Dispatch {
+    Done(Outcome),
+    WorkerReply(Option<Ran>),
+    Unavailable,
+}
+
+// Routes standard image specs (and extracted camera RAW JPEGs) to the persistent image worker first.
+pub(crate) fn image_route(tables: &Tables, spec: &Spec, mime: &str) -> Option<ImageFormat> {
+    let canonical = tables.aliases.canonical(mime);
+    let effective =
+        if tables.specs.raw_route(mime, &tables.aliases).is_some() && canonical != IIQ_MIME {
+            "image/jpeg"
+        } else {
+            canonical
+        };
+    image_worker_shape(spec, effective)
+}
+
+impl Request<'_> {
+    pub(crate) fn generate(&self, worker: &ImageWorkerLink, format: ImageFormat) -> Option<Ran> {
+        worker.generate(self.abs, self.temp, THUMB_SIZE, format, JOB_TIMEOUT)
+    }
+}
+
+pub(crate) fn run_and_publish(
+    worker: &ImageWorkerLink,
+    req: &Request<'_>,
+    format: ImageFormat,
+) -> Dispatch {
+    let Some(pak_temp) = rawthumb::exclusive_pak_temp() else {
+        return Dispatch::Unavailable;
+    };
+    let ran = worker.generate_flags(
+        req.abs,
+        &pak_temp,
+        THUMB_SIZE,
+        format.as_byte() | RAW_PACK_FLAG,
+        JOB_TIMEOUT,
+    );
+    let packed = matches!(ran, Some(Ran::Succeeded))
+        .then(|| rawthumb::read_pak_file(&pak_temp))
+        .flatten();
+    let _ = fs::remove_file(&pak_temp);
+    if !matches!(ran, Some(Ran::Succeeded)) {
+        return Dispatch::WorkerReply(ran);
+    }
+    let Some((w, h, bgra, png)) = packed.as_deref().and_then(rawthumb::unpack_pak) else {
+        return Dispatch::WorkerReply(Some(Ran::NotStarted));
+    };
+    if crate::cachewrite::require(req.final_path).is_err()
+        || write_stamped_png(req.temp, png, req.key_uri, req.mtime).is_err()
+    {
+        return Dispatch::Done(discard(req.temp));
+    }
+    let meta = fs::metadata(req.temp);
+    if fs::rename(req.temp, req.final_path).is_err() {
+        return Dispatch::Done(discard(req.temp));
+    }
+    if let Ok(meta) = meta {
+        rawthumb::publish_raw(req.final_path, &meta, w, h, bgra);
+    }
+    Dispatch::Done(Outcome::Ready(req.final_path.to_path_buf()))
+}

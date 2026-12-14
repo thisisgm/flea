@@ -38,7 +38,7 @@ fn send_job(
     input: &std::path::Path,
     output: &std::path::Path,
     size: u32,
-    fmt: ImageFormat,
+    flags: u8,
 ) -> Heard {
     let in_f = std::fs::File::open(input).unwrap();
     let out_f = std::fs::OpenOptions::new()
@@ -48,7 +48,7 @@ fn send_job(
     let (reply, theirs) = fdpass::pair().unwrap();
     let mut payload = [0u8; REQUEST_BYTES];
     payload[..4].copy_from_slice(&size.to_le_bytes());
-    payload[4] = fmt.as_byte();
+    payload[4] = flags;
     fdpass::send(
         sock.as_raw_fd(),
         &payload,
@@ -129,7 +129,7 @@ fn adversarial_inputs_return_fallback_and_parent_worker_keeps_serving() {
 
     for (i, (path, fmt)) in bad_cases.iter().enumerate() {
         let out = dir.file(&format!("bad_{i}.png"), "");
-        let heard = send_job(&sock, path, &out, 256, *fmt);
+        let heard = send_job(&sock, path, &out, 256, fmt.as_byte());
         assert!(
             matches!(heard, Heard::Byte(FAILED)),
             "adversarial {:?} must return FAILED for fallback",
@@ -147,15 +147,25 @@ fn adversarial_inputs_return_fallback_and_parent_worker_keeps_serving() {
     )
     .unwrap();
     let good_out = dir.file("good.png", "");
-    let heard = send_job(&sock, &valid_png, &good_out, 256, ImageFormat::Png);
+    let heard = send_job(
+        &sock,
+        &valid_png,
+        &good_out,
+        256,
+        ImageFormat::Png.as_byte(),
+    );
     assert!(matches!(heard, Heard::Byte(SUCCEEDED)));
     let written = std::fs::read(&good_out).unwrap();
     let dec = codecs.png.decode(&written).unwrap();
     assert_eq!((dec.width, dec.height), (256, 128));
 
+    finish_test_worker(sock, pid);
+}
+
+fn finish_test_worker(sock: OwnedFd, pid: c_int) {
     drop(sock);
     let mut status: c_int = 0;
-    // SAFETY: pid is the forked test worker child created above.
+    // SAFETY: pid is the forked test worker child created by spawn_test_worker.
     assert_eq!(unsafe { waitpid(pid, &mut status, 0) }, pid);
 }
 
@@ -338,4 +348,31 @@ fn link_starts_lazily_and_rejects_non_regular_inputs_without_spawning() {
         Some(Ran::NotStarted)
     ));
     assert!(link.is_unstarted(), "fifo input must not spawn worker");
+}
+
+#[test]
+fn packed_handoff_worker_preserves_png_and_bgra() {
+    let Some(abi) = landlock_abi() else {
+        eprintln!("SKIP packed handoff worker test: kernel lacks Landlock ABI >= 3");
+        return;
+    };
+    let codecs = Codecs::load().expect("codecs");
+    let dir = TestDir::new("imgthumb-packed");
+    let source = dir.join("source.png");
+    let input = [12, 34, 56, 78, 15, 25, 35, 255];
+    std::fs::write(&source, codecs.png.encode(&input, 2, 1, 4).unwrap()).unwrap();
+    let packed = dir.file("packed.tmp", "");
+    let png = dir.file("plain.png", "");
+    let (pid, sock) = spawn_test_worker(codecs, abi, Duration::from_secs(30));
+    let format = ImageFormat::Png.as_byte();
+    let packed_reply = send_job(&sock, &source, &packed, 256, format | RAW_PACK_FLAG);
+    let png_reply = send_job(&sock, &source, &png, 256, format);
+    finish_test_worker(sock, pid);
+    assert!(matches!(packed_reply, Heard::Byte(SUCCEEDED)));
+    assert!(matches!(png_reply, Heard::Byte(SUCCEEDED)));
+    let bytes = std::fs::read(packed).unwrap();
+    let (w, h, bgra, png_bytes) = flea::rawthumb::unpack_pak(&bytes).unwrap();
+    assert_eq!((w, h), (2, 1));
+    assert_eq!(bgra, [56, 34, 12, 78, 35, 25, 15, 255]);
+    assert_eq!(png_bytes, std::fs::read(png).unwrap());
 }

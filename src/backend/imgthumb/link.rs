@@ -288,6 +288,17 @@ impl ImageWorkerLink {
         format: ImageFormat,
         limit: Duration,
     ) -> Option<Ran> {
+        self.generate_flags(input, output, size, format.as_byte(), limit)
+    }
+
+    pub(crate) fn generate_flags(
+        &self,
+        input: &Path,
+        output: &Path,
+        size: u32,
+        format_byte: u8,
+        limit: Duration,
+    ) -> Option<Ran> {
         if matches!(
             self.inner.lock().unwrap_or_else(|e| e.into_inner()).state,
             State::Gone
@@ -301,7 +312,7 @@ impl ImageWorkerLink {
         };
         let mut payload = [0u8; REQUEST_BYTES];
         payload[..4].copy_from_slice(&size.to_le_bytes());
-        payload[4] = format.as_byte();
+        payload[4] = format_byte;
         for attempt in 0..2 {
             let Ok((reply, theirs)) = fdpass::pair() else {
                 return None;

@@ -43,3 +43,80 @@ fn only_non_png_files_start_the_fallback_loader(cx: &mut TestAppContext) {
         }
     }
 }
+
+#[test]
+fn raw_handoff_matches_rgb_and_rgba_png_decode() {
+    use flea::rawthumb::{
+        exclusive_pak_temp, pack_bgra_and_png, publish_raw, take_raw, unpack_pak,
+    };
+    use std::fs::{self, DirBuilder};
+    use std::os::unix::fs::DirBuilderExt;
+
+    const CHILD: &str = "FLEA_TEST_DECODE_HANDOFF_CHILD";
+    if std::env::var_os(CHILD).is_none() {
+        let dir = Sandbox::new("decode-handoff");
+        let runtime = dir.0.join("runtime");
+        DirBuilder::new().mode(0o700).create(&runtime).unwrap();
+        let test = format!(
+            "{}::raw_handoff_matches_rgb_and_rgba_png_decode",
+            module_path!().split_once("::").unwrap().1
+        );
+        let output = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", &test, "--nocapture"])
+            .env(CHILD, "1")
+            .env("XDG_RUNTIME_DIR", runtime)
+            .output()
+            .unwrap();
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(
+            output.status.success() && stdout.contains("1 passed"),
+            "{stdout}\n{stderr}"
+        );
+        return;
+    }
+
+    let runtime = std::path::PathBuf::from(std::env::var_os("XDG_RUNTIME_DIR").unwrap());
+    assert!(runtime.is_absolute());
+    assert!(runtime
+        .parent()
+        .is_some_and(|p| p.join(".flea-test-sandbox").is_file()));
+    let path = runtime.join("0123456789abcdef0123456789abcdef.png");
+    fs::remove_file(exclusive_pak_temp().unwrap()).unwrap();
+    let (width, height) = (9, 5);
+    for (channels, color) in [(3, image::ColorType::Rgb8), (4, image::ColorType::Rgba8)] {
+        let pixels: Vec<_> = (0..width * height)
+            .flat_map(|n| {
+                let px = [
+                    (n * 11) as u8,
+                    (n * 19) as u8,
+                    (n * 31) as u8,
+                    (n * 53) as u8,
+                ];
+                px.into_iter().take(channels)
+            })
+            .collect();
+        image::save_buffer(&path, &pixels, width, height, color).unwrap();
+        let png = fs::read(&path).unwrap();
+        let packed = pack_bgra_and_png(&pixels, width, height, channels, &png).unwrap();
+        let (w, h, bgra, _) = unpack_pak(&packed).unwrap();
+        for (edge, cap) in [
+            (None, None),
+            (Some(12), None),
+            (Some(4), Some(4)),
+            (Some(0), Some(1)),
+        ] {
+            let expected = decode_png(&path, edge).unwrap();
+            publish_raw(&path, &fs::metadata(&path).unwrap(), w, h, bgra);
+            let runtime_files = runtime.join("flea-raw");
+            assert_eq!(fs::read_dir(&runtime_files).unwrap().count(), 1);
+            let actual = decode_png(&path, edge).unwrap();
+            assert_eq!(fs::read_dir(&runtime_files).unwrap().count(), 0);
+            assert!(take_raw(&path).is_none());
+            assert_eq!(actual.capped, cap);
+            assert_eq!(actual.capped, expected.capped);
+            assert_eq!(actual.image.size(0), expected.image.size(0));
+            assert_eq!(actual.image.as_bytes(0), expected.image.as_bytes(0));
+        }
+    }
+}
