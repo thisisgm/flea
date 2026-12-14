@@ -270,6 +270,8 @@ impl Shell {
 
 impl Render for Footer {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        #[cfg(test)]
+        crate::window::motion_frame::built(crate::window::motion_frame::Slot::Footer, cx);
         self.painted.clear();
         let theme = crate::window::glass::producers::chrome_theme(window, cx);
         let ink = Palette::inherited(&window.text_style(), theme);

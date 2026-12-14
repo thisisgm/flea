@@ -131,7 +131,7 @@ impl Shell {
                 host.nav.gate.navigating(host.pane.now());
             }
             if host.input.animating(now, cx.reduce_motion()) {
-                window.request_animation_frame();
+                Self::next_pane_frame(side, window, cx);
             }
             if view == View::Grid
                 && host
@@ -140,7 +140,7 @@ impl Shell {
                     .is_some_and(|grid| grid.view.step_glide(now))
             {
                 host.nav.gate.navigating(host.pane.now());
-                window.request_animation_frame();
+                Self::next_pane_frame(side, window, cx);
             }
         }
         if view == View::Columns && grows != previous_grows {

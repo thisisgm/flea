@@ -161,7 +161,7 @@ pub(super) fn surface(
                     selected_fill: foreground.opacity(crate::list::GREY_CURSOR),
                 });
                 if state.input.moving() || (opacity > 0. && opacity < 1.) {
-                    window.request_animation_frame()
+                    Self::next_pane_frame(side, window, cx);
                 }
                 Some(())
             });

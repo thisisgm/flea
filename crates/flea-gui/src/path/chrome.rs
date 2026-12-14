@@ -229,6 +229,8 @@ impl ChromeView {
 
 impl Render for ChromeView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        #[cfg(test)]
+        crate::window::motion_frame::built(crate::window::motion_frame::Slot::Chrome, cx);
         self.labels.update(&self.path.read(cx).catalog);
         let theme = crate::window::glass::producers::chrome_theme(window, cx);
         let mut palette = Palette::inherited(&window.text_style(), theme);

@@ -1,7 +1,6 @@
 //! Host geometry and typed producer slots; surfaces retain their own state and input handlers.
 use super::startup::{Settings, View};
-use crate::list::Metrics;
-use gpui::{div, prelude::*, px, AnyElement, AnyView, Div, SharedString};
+use gpui::{div, prelude::*, px, AnyElement, AnyView, Div, SharedString, StyleRefinement};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Rect {
@@ -61,7 +60,7 @@ impl Geometry {
             settings,
             view,
             tabs,
-            Metrics::BAR_HEIGHT,
+            crate::list::Metrics::BAR_HEIGHT,
             crate::dual::ROOM_MIN,
         );
         geometry.split_list(view, &settings.data, None);
@@ -171,6 +170,7 @@ pub struct Slots {
     pub covers: [Option<AnyView>; 2],
     pub strip_height: f32,
     pub status: Option<AnyView>,
+    pub(super) motion: super::motion_frame::MotionFrames,
 }
 
 impl Slots {
@@ -241,6 +241,7 @@ pub(crate) fn render(
                 probe.clone(),
             )
         };
+    let cache = |view: &AnyView| view.clone().cached(StyleRefinement::default().size_full());
     let chrome = surface(geometry.chrome.element(), "chrome", probe.clone())
         .when(glass.glassy && slots.chrome.is_none(), |div| {
             div.child(glass.chrome())
@@ -249,7 +250,7 @@ pub(crate) fn render(
         .on_any_mouse_down(keep_the_keys)
         .text_size(typeface.caption);
     let mut root = div().size_full().child(match &slots.chrome {
-        Some(view) => chrome.child(view.clone()),
+        Some(view) => chrome.child(cache(view)),
         None => text(
             chrome.px(px(metrics.pad)),
             "chrome-path".into(),
@@ -267,7 +268,7 @@ pub(crate) fn render(
                 .element()
                 .track_focus(&focus.strip)
                 .on_any_mouse_down(keep_the_keys)
-                .child(view.clone()),
+                .child(cache(view)),
         );
     }
     if let Some(view) = slots.rail.as_ref().filter(|_| !geometry.rail_overlay) {
@@ -277,7 +278,7 @@ pub(crate) fn render(
                 .element()
                 .track_focus(&focus.rail)
                 .on_any_mouse_down(keep_the_keys)
-                .child(view.clone()),
+                .child(cache(view)),
         );
     }
     for (side, content) in panes.into_iter().enumerate() {
@@ -299,7 +300,7 @@ pub(crate) fn render(
                 .flex_none()
                 .text_size(typeface.caption);
             pane = pane.child(match &slots.paths[side] {
-                Some(view) => row.child(view.clone()),
+                Some(view) => row.child(cache(view)),
                 None => text(
                     row.px(px(metrics.pad)),
                     format!("{id}-text"),
@@ -360,7 +361,7 @@ pub(crate) fn render(
                     .when(glass.glassy, |div| div.child(glass.chrome()))
                     .h(px(slots.strip_height))
                     .flex_none()
-                    .child(view.clone()),
+                    .child(cache(view)),
             );
         }
         root = root.child(pane.child(div().flex_1().min_h_0().overflow_hidden().child(content)));
@@ -375,7 +376,7 @@ pub(crate) fn render(
                 .rail
                 .element()
                 .child(div().absolute().size_0().track_focus(&focus.rail))
-                .child(view.clone()),
+                .child(cache(view)),
         );
     }
     let bar = surface(geometry.status.element(), "status", probe.clone())
@@ -385,7 +386,7 @@ pub(crate) fn render(
         .px(px(metrics.pad))
         .text_size(typeface.caption);
     root.child(match &slots.status {
-        Some(view) => bar.px(px(0.)).child(view.clone()),
+        Some(view) => bar.px(px(0.)).child(cache(view)),
         None => text(
             bar,
             "status-text".into(),

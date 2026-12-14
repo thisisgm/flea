@@ -139,6 +139,8 @@ fn now(cx: &App) -> Instant {
 
 impl Render for Host {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        #[cfg(test)]
+        crate::window::motion_frame::built(crate::window::motion_frame::Slot::Rail, cx);
         self.rail.set_reduced(cx.reduce_motion());
         let at = now(cx);
         if self.rail.live() && self.content.is_none() {

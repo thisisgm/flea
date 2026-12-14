@@ -167,7 +167,7 @@ fn pvcode_quick_look_end_keeps_the_pad_under_the_last_line(cx: &mut TestAppConte
         code.update(cx, |code, cx| {
             let bounds = Bounds::new(point(px(0.), px(0.)), card.size);
             let frame = code.layout(bounds, window, cx);
-            frame.rows.last().map(|(y, _)| *y).unwrap()
+            frame.rows.last().map(|(y, _, _)| *y).unwrap()
         })
     });
     let foot = f32::from(card.size.height) - pad;
@@ -272,7 +272,7 @@ fn pvcode_columns_end_on_a_whole_line_at_rest_and_after_paging(cx: &mut TestAppC
                     frame
                         .rows
                         .iter()
-                        .all(|(y, _)| *y + code.metrics.row <= code.frame.1),
+                        .all(|(y, _, _)| *y + code.metrics.row <= code.frame.1),
                     "column paints no clipped row after {key:?}"
                 );
             })
