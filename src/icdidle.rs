@@ -10,7 +10,7 @@ const COMPOSITOR_DEVICES: [&str; 2] = ["AQ_DRM_DEVICES", "WLR_DRM_DEVICES"];
 
 // True only when a non-NVIDIA card lights a display, no NVIDIA card does, and nothing asked for the dGPU.
 pub(crate) fn nvidia_idle(var: impl Fn(&str) -> Option<OsString>, drm: &Path) -> bool {
-    if var(KEEP_NVIDIA).as_deref() == Some(OsStr::new("1")) || offload_requested(&var) {
+    if keeps_dgpu(&var) {
         return false;
     }
     for name in COMPOSITOR_DEVICES {
@@ -21,6 +21,11 @@ pub(crate) fn nvidia_idle(var: impl Fn(&str) -> Option<OsString>, drm: &Path) ->
         }
     }
     matches!(connected_vendors(drm), Some((true, false)))
+}
+
+// The keep switch or a PRIME offload request asks for the dGPU, so neither the idle nor the asleep rule drops a GPU.
+pub(crate) fn keeps_dgpu(var: impl Fn(&str) -> Option<OsString>) -> bool {
+    var(KEEP_NVIDIA).as_deref() == Some(OsStr::new("1")) || offload_requested(&var)
 }
 
 // A PRIME render offload request names the dGPU only with these values; DRI_PRIME=0 or non_NVIDIA_only ask for the default GPU.

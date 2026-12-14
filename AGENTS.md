@@ -100,7 +100,10 @@ established the invariant.
    `VK_LOADER_DRIVERS_DISABLE` for known driver manifests whose hardware is absent or idle, with
    `FLEA_VK_DISABLE` holding the filter Flea wrote. `src/icdidle.rs` adds NVIDIA's
    manifests while an NVIDIA GPU drives no display beside one that does and has its own
-   driver, so the dGPU stays suspended; `FLEA_VK_KEEP_NVIDIA=1` or a PRIME offload variable keeps them.
+   driver, so the dGPU stays suspended. `src/icdsleep.rs` drops any GPU whose PCI device and DRM
+   cards all read `power/runtime_status` "suspended" and own no connected connector, but only beside
+   an awake GPU that an installed hardware driver drives, so a lone or all-suspended GPU keeps its
+   driver. `FLEA_VK_KEEP_NVIDIA=1` or a PRIME offload variable keeps them under both rules.
    An operator's nonempty driver override or a loader settings file prevents that automatic
    exclusion; an inherited filter still matching Flea's marker is reconsidered.
    `src/open.rs` and `src/terminal.rs` remove Flea's marked filter and legacy display pin
