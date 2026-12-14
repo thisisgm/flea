@@ -1,5 +1,5 @@
 use super::{contrast, over, rgb, roles, CardPalette, Palette, TextStyle, Theme};
-use crate::list::{CURSOR_WASH, GREY_CURSOR, HAIRLINE, MARK_FILL, NORMAL};
+use crate::list::{CURSOR_WASH, GREY_CURSOR, HAIRLINE, NORMAL};
 use flea::desktop_theme::{
     resolve, Desktop, PortalAppearance, ACCENT_RATIO, CONTRAST_HIGH, HIGH_CONTRAST_ACCENT_RATIO,
     SCHEME_DARK, SCHEME_LIGHT, TEXT_RATIO,
@@ -107,7 +107,7 @@ fn structure_grounds(theme: Theme) -> [Hsla; 7] {
         composite(theme.foreground.opacity(NORMAL)),
         composite(theme.accent.opacity(CURSOR_WASH)),
         composite(theme.foreground.opacity(GREY_CURSOR)),
-        composite(theme.foreground.opacity(MARK_FILL)),
+        composite(theme.marked),
     ]
 }
 

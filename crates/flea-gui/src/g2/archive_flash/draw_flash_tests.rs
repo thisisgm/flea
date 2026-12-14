@@ -299,6 +299,7 @@ impl Render for LiveFlash {
                 now,
                 reduced,
                 window,
+                cx,
             });
         }
         let step: StepTap = Rc::new(cx.listener(|live: &mut Self, _: &MouseUpEvent, _, cx| {
@@ -329,6 +330,7 @@ impl Render for LiveFlash {
             now,
             reduced,
             window,
+            cx,
         })
     }
 }

@@ -14,6 +14,8 @@ pub struct Ink {
     pub accent: Hsla,
     pub accent_frame: Hsla,
     pub mark_fill: Hsla,
+    /// The marked plate's fill, ink and glyph pair, resolved against the window once per frame.
+    pub(crate) selection: crate::palette::Selection,
     pub error: Hsla,
     pub radius: Pixels,
 }
@@ -30,6 +32,7 @@ impl Ink {
             accent: palette.accent,
             accent_frame: palette.accent_frame,
             mark_fill: palette.marked,
+            selection: palette.selection,
             error: palette.error,
             radius,
         }

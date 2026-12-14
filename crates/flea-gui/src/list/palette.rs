@@ -35,7 +35,8 @@ impl Palette {
         } else {
             crate::palette::Roles::for_inherited(background, foreground, theme.urgent)
         };
-        let selection = crate::palette::Selection::new(foreground, theme.accent);
+        let selection =
+            crate::palette::Selection::new(foreground, theme.accent).themed(&theme, foreground);
         Self {
             background,
             foreground,

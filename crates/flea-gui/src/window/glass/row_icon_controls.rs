@@ -160,6 +160,7 @@ fn glass_p2_row_icons_and_chevrons() {
                             producers::color(Producer::Listing, theme.background, window, cx);
                         let selection =
                             crate::palette::Selection::new(theme.foreground, theme.accent)
+                                .themed(&theme, theme.foreground)
                                 .for_window(theme.background, window, cx);
                         (
                             MARKS.take().expect("row mark capture was armed"),

@@ -58,6 +58,7 @@ pub struct FlashFrame<'a> {
     pub now: Instant,
     pub reduced: bool,
     pub window: &'a mut Window,
+    pub cx: &'a App,
 }
 
 impl StandIn {
@@ -106,6 +107,7 @@ impl StandIn {
             now,
             reduced,
             window,
+            cx,
         } = p;
         let s = f32::from(typeface.body) / BOARD_BODY;
         let draw = Draw {
@@ -117,12 +119,9 @@ impl StandIn {
             press: None,
         };
         let t = draw.t;
-        let ink = RowInk {
-            caption: palette.muted,
-            meta: palette.metadata,
-            chrome,
-            marked: palette.marked,
-        };
+        // The rows sit on the pane's surface, so the selection resolves against it once per frame.
+        let selection = palette.selection.for_window(t.surface, window, cx);
+        let ink = RowInk::of(palette, chrome, selection);
         let step = &view.step;
         let mark = match step.mark {
             StepMark::Alert => glyph(Glyph::Alert, MARK * s, t.error).into_any_element(),

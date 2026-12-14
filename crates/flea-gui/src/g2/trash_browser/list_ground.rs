@@ -1,7 +1,16 @@
 //! Which ground a Trash row draws under its text, read from the paint state the pane last wrote.
 use super::board::{HOVER, WASH};
 use super::list::ListPaint;
+use crate::palette::Selection;
 use gpui::Hsla;
+
+/// The inks one painted row takes: its ground, then its text and its fallback glyph.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct RowInks {
+    pub ground: Option<Hsla>,
+    pub text: Hsla,
+    pub icon: Hsla,
+}
 
 impl ListPaint {
     /// The marked cursor row's rung and accent edge, drawn only while the list has the keyboard.
@@ -23,6 +32,29 @@ impl ListPaint {
             Some(self.ink.foreground.opacity(HOVER))
         } else {
             None
+        }
+    }
+
+    /// Whether the row draws the marked plate: marked, off the rung, and not the grey away cursor.
+    pub fn marked_plate_at(&self, index: usize) -> bool {
+        let marked = self.line(index).is_some_and(|line| line.marked);
+        marked && !self.edge_at(index) && !(index == self.cursor && self.away)
+    }
+
+    /// A marked plate takes the resolved selection fill, ink and glyph, so a light plate never carries light text.
+    pub(crate) fn row_inks(&self, index: usize, selection: &Selection) -> RowInks {
+        if self.marked_plate_at(index) {
+            RowInks {
+                ground: Some(selection.fill),
+                text: selection.ink,
+                icon: selection.icon,
+            }
+        } else {
+            RowInks {
+                ground: self.ground(index),
+                text: self.ink.foreground,
+                icon: self.ink.foreground,
+            }
         }
     }
 }

@@ -171,7 +171,7 @@ fn hidden_names_use_quiet_ink_in_the_mounted_list_until_selected() {
         .unwrap();
     frame(&mut cx, handle);
     let selected = ask(&mut cx, handle, "rowNameColor", "3");
-    let ground = super::color(theme.foreground.opacity(crate::list::MARK_FILL))
+    let ground = super::color(theme.marked)
         .over(super::color(theme.background))
         .quantized();
     let ink = flea::theme::Color::parse(&selected).unwrap();

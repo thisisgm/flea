@@ -76,6 +76,7 @@ fn selected_text_clears_the_painted_plate_and_search_hit_on_every_stock_theme(
             if ratio(color(plain.ink), plate) < NAME_CONTRAST {
                 below_before += 1;
             }
+            let plain = plain.themed(&theme, theme.foreground);
             for (appearance, user) in [
                 (Opaque, ""),
                 (Transparent, ""),
@@ -168,11 +169,9 @@ fn high_contrast_selection_separates_the_plate_and_its_text(cx: &mut gpui::TestA
                 glass::mount(window, appearance, cx);
                 let plane =
                     producers::color(producers::Producer::Listing, theme.background, window, cx);
-                let selected = Selection::new(theme.foreground, theme.accent).for_window(
-                    theme.background,
-                    window,
-                    cx,
-                );
+                let selected = Selection::new(theme.foreground, theme.accent)
+                    .themed(&theme, theme.foreground)
+                    .for_window(theme.background, window, cx);
                 for backdrop in BACKDROP_LIMITS {
                     let base = color(plane).over(backdrop).quantized();
                     let plate = color(selected.fill).over(base).quantized();

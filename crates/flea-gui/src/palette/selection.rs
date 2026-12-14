@@ -7,6 +7,8 @@ use std::cell::RefCell;
 
 // Leave room for device-channel rounding when translucent quads blend.
 pub(crate) const TARGET: f64 = NAME_CONTRAST + 0.1;
+// AAA headroom keeps selected names and icons readable through compositor glass and thin strokes.
+const SELECTED_TARGET: f64 = 7.6;
 const FRAME_TARGET: f64 = 3.15;
 const ICON_CONTRAST: f64 = 3.;
 const CUT_OPACITY_STEPS: u8 = 9;
@@ -30,6 +32,17 @@ impl Selection {
             icon: foreground,
             cut_icon: foreground.opacity(list::CUT_DIM),
         }
+    }
+
+    /// The theme's marked plate, with its selection ink where the row keeps the theme's own text.
+    pub fn themed(mut self, theme: &super::Theme, foreground: Hsla) -> Self {
+        self.fill = theme.marked;
+        if let Some(ink) = theme.marked_ink.filter(|_| foreground == theme.foreground) {
+            self.ink = ink;
+            self.icon = ink;
+            self.cut_icon = ink.opacity(list::CUT_DIM);
+        }
+        self
     }
 
     pub fn for_window(mut self, background: Hsla, window: &Window, cx: &App) -> Self {
@@ -77,7 +90,7 @@ impl Selection {
         } else {
             dark
         };
-        let ink = ensure_ratio(original, limiting, TARGET);
+        let ink = ensure_ratio(original, limiting, SELECTED_TARGET);
         if plane.a < 1.
             && (grounds.iter().any(|&ground| ratio(ink, ground) < TARGET)
                 || (dark.luminance()..=light.luminance()).contains(&ink.luminance()))
@@ -90,7 +103,10 @@ impl Selection {
         if ink != original || self.ink.a != 1. {
             self.ink = role(ink);
         }
-        self.icon = frame_ink(self.icon, grounds).unwrap_or(self.ink);
+        // A selected glyph reads like its name, never as grey on a grey plate.
+        if !reads(self.icon, grounds) {
+            self.icon = self.ink;
+        }
         // Keep the cut treatment as faint as the selected plate permits.
         self.cut_icon = cut_ink(self.ink, grounds);
         // Reverse the search wash toward the contrasting endpoint if it would obscure selected ink.
@@ -247,6 +263,14 @@ fn clears(ink: Hsla, [dark, light]: Grounds) -> bool {
             .all(|ground| ratio(ink.over(ground).quantized(), ground) >= FRAME_TARGET)
 }
 
+fn reads(ink: Hsla, grounds: Grounds) -> bool {
+    let solid = color(ink).quantized();
+    clears(ink, grounds)
+        && grounds
+            .into_iter()
+            .all(|ground| ratio(solid.over(ground).quantized(), ground) >= SELECTED_TARGET)
+}
+
 fn frame_ink(ink: Hsla, grounds: Grounds) -> Option<Hsla> {
     if clears(ink, grounds) {
         return Some(ink);
@@ -301,3 +325,6 @@ thread_local! {
 #[cfg(test)]
 #[path = "selection_tests.rs"]
 mod tests;
+#[cfg(test)]
+#[path = "selection_theme_tests.rs"]
+mod theme_tests;

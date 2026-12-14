@@ -22,6 +22,10 @@ pub struct Theme {
     pub surface: Hsla,
     pub accent: Hsla,
     pub accent_frame: Hsla,
+    /// The marked rows' plate, from shell controls, the palette's selection pair or the accent.
+    pub marked: Hsla,
+    /// The palette's selection_foreground when it reads on the marked plate.
+    pub marked_ink: Option<Hsla>,
     /// ThemeColors.qml's muted, metadata, frame, link, program and error inks, resolved by the shared theme core.
     pub muted: Hsla,
     pub metadata: Hsla,
@@ -218,7 +222,9 @@ impl Theme {
         );
         let frame = u32::from_str_radix(&raised[1..], 16).unwrap_or(accent);
         // The colour roles need no shell or font input, so an empty shell and the stock family resolve them.
-        let core = flea::theme::Theme::resolve(text, "", "", None, "monospace").colors;
+        let resolved = flea::theme::Theme::resolve(text, "", "", None, "monospace");
+        let marked = resolved.marked(color(gpui::rgb(accent).into()));
+        let core = resolved.colors;
         let roles = Roles::from_core(&core);
         let hex = |value: u32| format!("#{value:06x}");
         let (ground, plane) = (hex(background), hex(surface));
@@ -275,6 +281,8 @@ impl Theme {
             surface: gpui::rgb(surface).into(),
             accent: gpui::rgb(accent).into(),
             accent_frame: gpui::rgb(frame).into(),
+            marked: role(marked.fill),
+            marked_ink: marked.ink.map(role),
             muted: roles.muted,
             metadata: roles.metadata,
             metadata_frame: roles.metadata_frame,
@@ -298,6 +306,25 @@ impl Theme {
         // ui/js/Palette.js:31-33 isPalette: any parsed colour makes the theme ready, ui/Theme.qml:357.
         let loaded = !values.is_empty();
         (theme, ParsedTheme(loaded))
+    }
+
+    /// Shell controls can repaint the marked plate, so resolve it again with both shell files.
+    pub(crate) fn with_shell_marks(
+        mut self,
+        colors: &str,
+        theme_shell: &str,
+        user_shell: &str,
+    ) -> Self {
+        if theme_shell.is_empty() && user_shell.is_empty() {
+            return self;
+        }
+        let core = flea::theme::Theme::resolve(colors, theme_shell, user_shell, None, "monospace");
+        if core.shell_sets_selection() {
+            let marked = core.marked(color(self.accent));
+            self.marked = role(marked.fill);
+            self.marked_ink = marked.ink.map(role);
+        }
+        self
     }
 
     /// HIG list and rail-favorites draw the chrome strip on color-mix(in srgb, --surface 55%, --bg).
