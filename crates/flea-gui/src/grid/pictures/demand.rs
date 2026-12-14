@@ -147,10 +147,9 @@ impl Pictures {
                 map.trim();
             }
             self.reconcile_targets(&mut map, target, cx);
-            let budget = super::quality::pixel_budget(target);
-            if target.is_some() && map.retained_pixels() > budget {
-                let wanted = map.drawn.as_ref().map_or_else(Vec::new, Want::rows);
-                super::quality::evict(&mut map, &wanted, budget);
+            if target.is_some() {
+                let budget = super::quality::pixel_budget(&map, 0);
+                super::quality::evict(&mut map, &[], budget);
             }
         }
         drop(map);

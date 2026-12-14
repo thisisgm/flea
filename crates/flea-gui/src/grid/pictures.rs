@@ -51,10 +51,11 @@ pub(crate) use quality::picture_bounds;
 use super::{Decor, Identity, Thumbnail};
 use crate::{list::pane::Held, row::marks::Language};
 use flea::protocol::RowFacts;
+use foldhash::{HashMap, HashSet};
 use gpui::{RenderImage, Task};
 use std::{
     cell::RefCell,
-    collections::{HashMap, HashSet, VecDeque},
+    collections::VecDeque,
     rc::{Rc, Weak},
     sync::Arc,
 };
@@ -63,6 +64,9 @@ use std::{
 const SETTLE_MS: u64 = 120;
 const FIRST_SETTLE_MS: u64 = 70;
 const CAP: usize = 240;
+const SLOT_MULT: usize = 2;
+const SLOT_PAD: usize = 24;
+pub(super) const SLOT_MIN: usize = 48;
 const LIST_CAP: usize = 128;
 
 struct Redecode {
@@ -245,7 +249,14 @@ impl Map {
         if self.target.is_some() {
             LIST_CAP
         } else {
-            CAP
+            match &self.drawn {
+                Some(want) => want
+                    .count()
+                    .saturating_mul(SLOT_MULT)
+                    .saturating_add(SLOT_PAD)
+                    .clamp(SLOT_MIN, CAP),
+                None => CAP,
+            }
         }
     }
 

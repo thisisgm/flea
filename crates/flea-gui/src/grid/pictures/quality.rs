@@ -9,19 +9,18 @@ use crate::{
 use gpui::{Context, Window};
 use std::sync::Arc;
 
-// Ready pictures stay within what CAP thumbnails at the shared cache's own edge would hold.
-const PIXELS: u64 = super::CAP as u64 * EDGE * EDGE;
 const EDGE: u64 = flea::ui_logic_preview_core::thumbs::CACHE_SIZE as u64;
 
-/// Pixel budget for the active target: full Grid cache edge in Grid, tighter slot ceiling in List/Columns.
-pub(super) fn pixel_budget(target: Option<u32>) -> u64 {
-    match target {
-        None => PIXELS,
-        Some(edge) => {
-            let edge = u64::from(edge.max(1)).min(EDGE);
-            super::LIST_CAP as u64 * edge * edge
-        }
-    }
+pub(super) const PIXELS: u64 = super::CAP as u64 * EDGE * EDGE;
+
+pub(super) fn pixel_budget(map: &Map, max_tile_pixels: u64) -> u64 {
+    let tile_pixels = match map.target {
+        Some(edge) => u64::from(edge.max(1)).min(EDGE).pow(2),
+        None => max_tile_pixels.max(EDGE * EDGE),
+    };
+    (map.slot_cap() as u64)
+        .saturating_mul(tile_pixels)
+        .min(PIXELS)
 }
 
 pub(super) fn refine(
@@ -59,6 +58,7 @@ pub(super) fn refine(
     else {
         return;
     };
+    let mut max_tile_pixels = 0;
     for &row in &wanted {
         let Some(facts) = host.pane.held.row(row) else {
             continue;
@@ -86,12 +86,16 @@ pub(super) fn refine(
         }
         let fit = (side / w as f64).min(side / h as f64);
         let size = physical(w as f64 * fit, h as f64 * fit, window.scale_factor().into());
-        let seed = (facts.icon == "video-x-generic").then(|| picture.image.clone());
-        let path = crate::navigation::history::join(&host.path, &facts.name).into();
+        max_tile_pixels = max_tile_pixels.max(u64::from(size.0) * u64::from(size.1));
         let refinement = map.refinements.entry(row).or_default();
-        let Some(Ok(image)) =
-            refinement.poll_with_seed(path, size, (facts.size, facts.mtime), seed, window, cx)
-        else {
+        let Some(Ok(image)) = refinement.poll_with_seed_lazy(
+            |old| path_matches_joined(old, &host.path, &facts.name),
+            || crate::navigation::history::join(&host.path, &facts.name).into(),
+            size,
+            (facts.size, facts.mtime),
+            || (facts.icon == "video-x-generic").then(|| picture.image.clone()),
+            cx,
+        ) else {
             continue;
         };
         let Some(Slot::Ready { picture, .. }) = map.slots.get_mut(&row) else {
@@ -110,7 +114,22 @@ pub(super) fn refine(
         map.retire(&old);
         cx.notify();
     }
-    evict(map, &wanted, PIXELS);
+    let budget = pixel_budget(map, max_tile_pixels);
+    evict(map, &wanted, budget);
+}
+
+pub(super) fn path_matches_joined(path: &std::path::Path, base: &str, name: &str) -> bool {
+    let Some(text) = path.to_str() else {
+        return false;
+    };
+    let Some(rest) = text.strip_prefix(base) else {
+        return false;
+    };
+    if base.ends_with('/') {
+        rest == name
+    } else {
+        rest.strip_prefix('/') == Some(name)
+    }
 }
 
 /// Forgets the oldest rows no frame draws until Ready pixels fit `budget`; drawn rows always stay.
@@ -120,7 +139,9 @@ pub(super) fn evict(map: &mut Map, wanted: &[usize], budget: u64) {
             continue;
         }
         let Some(row) = map.order.iter().copied().find(|row| {
-            !wanted.contains(row) && matches!(map.slots.get(row), Some(Slot::Ready { .. }))
+            !wanted.contains(row)
+                && !map.drawn.as_ref().is_some_and(|drawn| drawn.contains(*row))
+                && matches!(map.slots.get(row), Some(Slot::Ready { .. }))
         }) else {
             break;
         };

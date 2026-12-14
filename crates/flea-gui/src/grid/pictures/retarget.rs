@@ -1,5 +1,5 @@
 //! View and scale target changes: upgrade capped slots for Grid/HiDPI and shrink or retire oversized List textures.
-use super::{decode, Map, Pictures, Redecode, Slot};
+use super::{decode, surface::Want, Map, Pictures, Redecode, Slot};
 use crate::grid::element::Thumbnail;
 use gpui::Context;
 use std::{rc::Rc, sync::Arc};
@@ -18,7 +18,7 @@ impl Pictures {
         match &drawn.only {
             Some((shown, first, end)) => {
                 let rows = Rc::clone(shown);
-                for &row in &rows[*first..*end] {
+                for &row in Want::shown_slice(&rows, *first, *end) {
                     self.reconcile_row(map, listing, row, target, cx);
                 }
             }

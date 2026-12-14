@@ -18,7 +18,7 @@ static KEPT: Mutex<VecDeque<Kept>> = Mutex::new(VecDeque::new());
 #[cfg(test)]
 pub(super) static KEEP_GATE: Mutex<()> = Mutex::new(());
 const KEPT_PICTURES: usize = 8;
-const KEPT_BYTES: usize = 16 << 20;
+const KEPT_BYTES: usize = 8 << 20;
 static DECODES: Mutex<VecDeque<PathBuf>> = Mutex::new(VecDeque::new());
 const LEDGER: usize = 64;
 
@@ -45,7 +45,7 @@ fn bytes(image: &RenderImage) -> usize {
         .fold(0usize, |total, pixels| total.saturating_add(pixels.len()))
 }
 
-/// Keeps the newest refined picture of a file version, the last eight within 16 MiB, so going back draws it again.
+/// Keeps the newest refined picture of a file version, the last eight within the byte budget, so going back draws it again.
 pub(crate) fn keep(
     path: &Path,
     version: (u64, i64),
@@ -68,7 +68,7 @@ pub(super) fn keep_locked(
     let current = file_identity(path);
     let unchanged = current.is_some() && current == identity;
     if let Ok(mut kept) = KEPT.lock() {
-        if !unchanged || bytes(image) > KEPT_BYTES / 2 {
+        if !unchanged || bytes(image) > KEPT_BYTES {
             kept.retain(|(at, _, _, _, stamp)| at != path || *stamp == current);
             return unchanged;
         }
@@ -153,5 +153,62 @@ mod tests {
         let (_, recalled) = kept(&path, version).unwrap();
         assert!(Arc::ptr_eq(&recalled, &picture));
         assert!(kept(&path, (6, 43)).is_none());
+    }
+
+    fn source(root: &crate::preview_quality::tests::Root, name: &str) -> (PathBuf, Identity) {
+        let path = root.0.join(name);
+        std::fs::write(&path, b"source").unwrap();
+        let identity = file_identity(&path).unwrap();
+        (path, identity)
+    }
+
+    fn picture(size: (u32, u32)) -> Arc<RenderImage> {
+        let len = size.0 as usize * size.1 as usize * 4;
+        Arc::new(RenderImage::from_bgra(size.0, size.1, vec![255; len]).unwrap())
+    }
+
+    #[test]
+    fn perf_list_grid_reuse_recalls_five_mib() {
+        let root = crate::preview_quality::tests::Root::new();
+        let (path, identity) = source(&root, "kept.jpg");
+        let size = (1280, 1024);
+        let version = (6, 42);
+        let picture = picture(size);
+        let _guard = KEEP_GATE.lock().unwrap_or_else(|err| err.into_inner());
+        assert!(keep_locked(&path, version, size, &picture, Some(identity)));
+        let recalled = recall(&path, version, size, identity).expect("5 MiB preview was not kept");
+        assert!(Arc::ptr_eq(&recalled, &picture));
+    }
+
+    #[test]
+    fn perf_list_grid_reuse_evicts_older_five_mib_picture() {
+        let root = crate::preview_quality::tests::Root::new();
+        let (older, older_id) = source(&root, "older.jpg");
+        let (newer, newer_id) = source(&root, "newer.jpg");
+        let size = (1280, 1024);
+        let version = (6, 42);
+        let first = picture(size);
+        let second = picture(size);
+        let _guard = KEEP_GATE.lock().unwrap_or_else(|err| err.into_inner());
+        assert!(keep_locked(&older, version, size, &first, Some(older_id)));
+        assert!(recall(&older, version, size, older_id).is_some());
+        assert!(keep_locked(&newer, version, size, &second, Some(newer_id)));
+        assert!(recall(&older, version, size, older_id).is_none());
+        let recalled = recall(&newer, version, size, newer_id).unwrap();
+        assert!(Arc::ptr_eq(&recalled, &second));
+        let kept = KEPT.lock().unwrap();
+        assert!(kept.iter().map(|entry| bytes(&entry.3)).sum::<usize>() <= KEPT_BYTES);
+    }
+
+    #[test]
+    fn perf_list_grid_reuse_rejects_over_eight_mib() {
+        let root = crate::preview_quality::tests::Root::new();
+        let (path, identity) = source(&root, "oversized.jpg");
+        let size = (2048, 1025);
+        let version = (6, 42);
+        let picture = picture(size);
+        let _guard = KEEP_GATE.lock().unwrap_or_else(|err| err.into_inner());
+        assert!(keep_locked(&path, version, size, &picture, Some(identity)));
+        assert!(recall(&path, version, size, identity).is_none());
     }
 }
