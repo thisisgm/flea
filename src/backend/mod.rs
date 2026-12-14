@@ -227,6 +227,7 @@ pub mod jail;
 pub mod jailreap;
 pub mod child;
 pub mod thumbs;
+pub mod tiffbudget;
 pub mod thumbreq;
 pub mod thumbdefer;
 // Test-only: a request wider than the pool's queue waits for a worker rather than being answered empty.
