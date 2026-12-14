@@ -30,7 +30,10 @@ fn job(path: &Path, token: usize, tx: &Sender<OpMsg>) -> Job {
 }
 
 fn reply(rx: &Receiver<OpMsg>) -> String {
-    let OpMsg::Meta { line } = rx.recv_timeout(WAIT).expect("one meta reply") else {
+    let OpMsg::Meta { line } = rx
+        .recv_timeout(iomount::CALL_DEADLINE + WAIT)
+        .expect("one meta reply")
+    else {
         panic!("expected metadata");
     };
     line
