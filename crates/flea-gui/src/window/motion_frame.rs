@@ -7,11 +7,25 @@ use gpui::{
 #[derive(Default)]
 pub(super) struct MotionFrames {
     panes: Option<[Entity<PaneMotion>; 2]>,
-    pending: bool,
-    changed: bool,
-    selective: bool,
-    slots_changed: bool,
+    demand: Demand,
+    replay: Replay,
     shell_changed: Option<Subscription>,
+}
+
+#[derive(Default, PartialEq, Eq)]
+enum Demand {
+    #[default]
+    Idle,
+    Pane,
+    Shell,
+}
+
+#[derive(Default, PartialEq, Eq)]
+enum Replay {
+    #[default]
+    Normal,
+    Motion,
+    RebuildSlots,
 }
 
 impl MotionFrames {
@@ -22,7 +36,7 @@ impl MotionFrames {
 
 impl super::composition::Slots {
     pub(super) fn child(&self, view: AnyView) -> AnyElement {
-        if self.motion.mounted() && !self.motion.slots_changed {
+        if self.motion.mounted() && self.motion.replay != Replay::RebuildSlots {
             view.cached(StyleRefinement::default().size_full())
                 .into_any_element()
         } else {
@@ -47,7 +61,7 @@ impl Shell {
         let motion = &mut self.slots.motion;
         if motion.shell_changed.is_none() {
             motion.shell_changed = Some(cx.observe(&cx.entity(), |shell, _, _| {
-                shell.slots.motion.changed = true;
+                shell.slots.motion.demand = Demand::Shell;
             }));
         }
         let panes = motion
@@ -55,15 +69,19 @@ impl Shell {
             .get_or_insert_with(|| std::array::from_fn(|_| cx.new(|_| PaneMotion)))
             .clone();
         // GPUI forces nested caches to refresh while rebuilding a cached parent.
-        let pending = std::mem::take(&mut motion.pending);
-        let changed = std::mem::take(&mut motion.changed);
-        motion.selective = pending && !changed;
-        motion.slots_changed = false;
-        (panes, motion.selective)
+        let scope = std::mem::take(&mut motion.demand);
+        motion.replay = if scope == Demand::Pane {
+            Replay::Motion
+        } else {
+            Replay::Normal
+        };
+        (panes, scope == Demand::Pane)
     }
 
     pub(crate) fn refresh_shared_slots(&mut self) {
-        self.slots.motion.slots_changed |= self.slots.motion.selective;
+        if self.slots.motion.replay == Replay::Motion {
+            self.slots.motion.replay = Replay::RebuildSlots;
+        }
     }
 
     pub(crate) fn notify_pane_motion(&mut self, side: usize, cx: &mut Context<Self>) {
@@ -72,7 +90,9 @@ impl Shell {
             .is_some_and(|host| host.input.grab.is_some() || host.input.band.is_some());
         if let Some(panes) = &self.slots.motion.panes {
             if !gesture && self.visual.pending.is_none() && !cx.has_active_drag() {
-                self.slots.motion.pending = true;
+                if self.slots.motion.demand == Demand::Idle {
+                    self.slots.motion.demand = Demand::Pane;
+                }
                 App::notify(cx, panes[side].entity_id());
                 return;
             }
