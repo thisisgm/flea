@@ -1,6 +1,6 @@
 //! `replaces` and Remove entries on a real Shell: a user key beats the key table only for the action it names.
 use super::user_keys::Bound;
-use super::user_keys_tests::{cleanup, mount, scratch, settings_open, settle};
+use super::user_keys_tests::{await_keys, cleanup, mount, scratch, settings_open};
 use crate::{backend::Backend, state::Shell};
 use flea::{
     ipc::wire::Reply,
@@ -11,7 +11,7 @@ use flea::{
     },
 };
 use gpui::TestAppContext;
-use std::{path::PathBuf, time::Duration};
+use std::path::PathBuf;
 
 #[gpui::test]
 fn a_key_with_replaces_runs_instead_of_the_presets_action(cx: &mut TestAppContext) {
@@ -98,7 +98,12 @@ fn a_remove_entry_silences_only_its_chord_until_it_goes(cx: &mut TestAppContext)
     });
     // The same press with the entry gone is the preset's again: the negative control.
     std::fs::write(&file, "# no keys\n").unwrap();
-    settle(cx);
+    await_keys(|| {
+        cx.run_until_parked();
+        shell.update(cx, |shell, _| {
+            shell.user_keys.facts.keys.bindings.is_empty()
+        })
+    });
     cx.simulate_keystrokes("ctrl-,");
     shell.update_in(cx, |shell, window, cx| {
         assert_eq!(settings_open(shell, window, cx), Reply::value("true"))
@@ -106,9 +111,10 @@ fn a_remove_entry_silences_only_its_chord_until_it_goes(cx: &mut TestAppContext)
     cleanup(&root);
 }
 
-// The writer saves outside both windows, as the sheet will; each open window's 2 s poll reads it back.
+// The writer saves outside both windows, as the sheet will; each open window's watch reloads it.
 #[gpui::test]
-fn a_key_the_writer_adds_is_read_by_the_poll_in_every_window(cx: &mut TestAppContext) {
+fn a_key_the_writer_adds_is_reloaded_in_every_window(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
     let root = scratch();
     let file = root.join("flea/keys.toml");
     let window = |file: PathBuf| {
@@ -139,8 +145,16 @@ fn a_key_the_writer_adds_is_read_by_the_poll_in_every_window(cx: &mut TestAppCon
         save(&file, &Seen::Absent, &change),
         Ok(user::write::Saved::Written)
     );
-    cx.executor().advance_clock(Duration::from_secs(3));
-    cx.run_until_parked();
+    await_keys(|| {
+        cx.run_until_parked();
+        [first, second].iter().all(|handle| {
+            handle
+                .update(cx, |shell, _, _| {
+                    !shell.user_keys.facts.keys.bindings.is_empty()
+                })
+                .unwrap()
+        })
+    });
     let event = gpui::KeyDownEvent {
         keystroke: gpui::Keystroke::parse("ctrl-shift-y").unwrap(),
         is_held: false,

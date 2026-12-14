@@ -6,6 +6,7 @@ use std::{
     path::{Component, Path, PathBuf},
 };
 
+// SAFETY: The declarations match the Linux libc inotify ABI.
 unsafe extern "C" {
     fn inotify_add_watch(fd: c_int, path: *const c_char, mask: u32) -> c_int;
     fn inotify_rm_watch(fd: c_int, wd: c_int) -> c_int;
@@ -19,12 +20,11 @@ const IN_MOVED_TO: u32 = 0x80;
 const IN_CREATE: u32 = 0x100;
 const IN_DELETE: u32 = 0x200;
 const IN_MOVE_SELF: u32 = 0x800;
+const IN_MASK_ADD: u32 = 1 << 29;
 const IN_ONLYDIR: u32 = 1 << 24;
 const IN_DONT_FOLLOW: u32 = 1 << 25;
-// File edits and directory moves both require a fresh read of the input.
-const DIR_MASK: u32 = IN_MODIFY
-    | IN_ATTRIB
-    | IN_CLOSE_WRITE
+// Ancestors only need component changes, so sibling writes never wake their poll.
+const ANCESTOR_MASK: u32 = IN_ATTRIB
     | IN_MOVED_FROM
     | IN_MOVED_TO
     | IN_CREATE
@@ -33,6 +33,7 @@ const DIR_MASK: u32 = IN_MODIFY
     | IN_MOVE_SELF
     | IN_ONLYDIR
     | IN_DONT_FOLLOW;
+const DIR_MASK: u32 = ANCESTOR_MASK | IN_MODIFY | IN_CLOSE_WRITE;
 const FILE_MASK: u32 =
     IN_MODIFY | IN_ATTRIB | IN_CLOSE_WRITE | IN_DELETE_SELF | IN_MOVE_SELF | IN_DONT_FOLLOW;
 // Linux resolves at most 40 symbolic links in a path lookup.
@@ -60,7 +61,8 @@ fn place(
 ) -> io::Result<()> {
     let raw =
         CString::new(path.as_os_str().as_bytes()).map_err(|error| at_path(path, error.into()))?;
-    let wd = unsafe { inotify_add_watch(inotify, raw.as_ptr(), mask) };
+    // SAFETY: inotify stays open during the call and raw is a live NUL-terminated path.
+    let wd = unsafe { inotify_add_watch(inotify, raw.as_ptr(), mask | IN_MASK_ADD) };
     if wd < 0 {
         return Err(at_path(path, io::Error::last_os_error()));
     }
@@ -95,11 +97,11 @@ impl WatchPath<'_> {
 
     fn descend(&mut self, at: &mut PathBuf, name: &OsStr) -> io::Result<bool> {
         // Arm the parent first so replacements during lookup queue another wake.
-        place(self.inotify, self.placed, at, DIR_MASK, Some(name))?;
+        place(self.inotify, self.placed, at, ANCESTOR_MASK, Some(name))?;
         at.push(name);
         let meta = match fs::symlink_metadata(&*at) {
             Ok(meta) => meta,
-            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(false),
+            Err(error) if missing_component(&error) => return Ok(false),
             Err(error) => return Err(at_path(at, error)),
         };
         if !meta.file_type().is_symlink() {
@@ -132,9 +134,19 @@ fn arm_dir(inotify: c_int, spec: &DirWatch, placed: &mut Watches) -> io::Result<
     let mut at = PathBuf::new();
     let absolute = std::path::absolute(path).map_err(|error| at_path(path, error))?;
     if watch.resolve(&absolute, &mut at)? {
-        place(inotify, placed, &at, DIR_MASK, spec.filter.as_deref())?;
+        match place(inotify, placed, &at, DIR_MASK, spec.filter.as_deref()) {
+            Err(error) if missing_component(&error) => {}
+            result => result?,
+        }
     }
     Ok(())
+}
+
+fn missing_component(error: &io::Error) -> bool {
+    matches!(
+        error.kind(),
+        io::ErrorKind::NotFound | io::ErrorKind::NotADirectory
+    )
 }
 
 fn arm_input(inotify: c_int, spec: &DirWatch, placed: &mut Watches) -> io::Result<()> {
@@ -146,13 +158,14 @@ fn arm_input(inotify: c_int, spec: &DirWatch, placed: &mut Watches) -> io::Resul
     for hop in 0..=MAX_SYMLINK_HOPS {
         let meta = match fs::symlink_metadata(&path) {
             Ok(meta) => meta,
-            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+            Err(error) if missing_component(&error) => return Ok(()),
             Err(error) => return Err(at_path(&path, error)),
         };
         if meta.is_file() {
             // The inode reports writes through hard links outside the watched directories.
             return match place(inotify, placed, &path, FILE_MASK, None) {
-                Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+                // The parent remains armed while a refused inode watch waits for re-arm.
+                Err(error) if missing_component(&error) => Ok(()),
                 result => result,
             };
         }
@@ -161,7 +174,7 @@ fn arm_input(inotify: c_int, spec: &DirWatch, placed: &mut Watches) -> io::Resul
         }
         let target = match fs::read_link(&path) {
             Ok(target) => target,
-            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+            Err(error) if missing_component(&error) => return Ok(()),
             Err(error) => return Err(at_path(&path, error)),
         };
         path.set_file_name(target);
@@ -190,6 +203,7 @@ pub(super) fn arm(
         }
     }
     for wd in held.keys().filter(|watch| !placed.contains_key(watch)) {
+        // SAFETY: inotify stays open and wd is a watch descriptor previously returned for it.
         unsafe { inotify_rm_watch(inotify, *wd) };
     }
     *held = placed;

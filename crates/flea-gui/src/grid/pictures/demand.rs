@@ -298,11 +298,10 @@ impl Pictures {
             return;
         }
         let target = map.target;
-        let work = decode::spawn_file(file, target, cx);
         let (listing, answered) = (map.listing, file.to_owned());
         let pictures = Rc::downgrade(self);
         let task = cx.spawn(async move |this, cx| {
-            let decoded = work.await;
+            let decoded = decode::load_file(&answered, target, cx).await;
             let _ = this.update(cx, |_, cx| {
                 if let Some(pictures) = pictures.upgrade() {
                     pictures.decoded(listing, row, &answered, target, decoded);
