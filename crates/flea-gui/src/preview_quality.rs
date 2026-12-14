@@ -204,10 +204,10 @@ impl Refinement {
         path: PathBuf,
         size: (u32, u32),
         version: (u64, i64),
-        _window: &mut Window,
+        window: &mut Window,
         cx: &mut Context<T>,
     ) -> Option<Result<Arc<RenderImage>, ()>> {
-        self.poll_with_seed(path, size, version, None, _window, cx)
+        self.poll_with_seed(path, size, version, None, window, cx)
     }
     pub fn poll_with_seed<T: 'static>(
         &mut self,
@@ -218,19 +218,32 @@ impl Refinement {
         _window: &mut Window,
         cx: &mut Context<T>,
     ) -> Option<Result<Arc<RenderImage>, ()>> {
-        if self
+        let same = self.requested.as_ref().is_some_and(|old| old.path == path);
+        self.poll_with_seed_lazy(|_| same, || path, size, version, || seed, cx)
+    }
+
+    pub(crate) fn poll_with_seed_lazy<T: 'static>(
+        &mut self,
+        same_path: impl FnOnce(&std::path::Path) -> bool,
+        build_path: impl FnOnce() -> PathBuf,
+        size: (u32, u32),
+        version: (u64, i64),
+        build_seed: impl FnOnce() -> Option<Arc<RenderImage>>,
+        cx: &mut Context<T>,
+    ) -> Option<Result<Arc<RenderImage>, ()>> {
+        let matches = self
             .requested
             .as_ref()
-            .is_none_or(|old| old.path != path || old.size != size || old.version != version)
-        {
+            .is_some_and(|old| old.size == size && old.version == version && same_path(&old.path));
+        if !matches {
             self.clear(cx);
             let request = Request {
-                path,
+                path: build_path(),
                 size,
                 version,
                 retention: self.retention,
                 current: Arc::new(AtomicBool::new(true)),
-                seed: Arc::new(Mutex::new(seed)),
+                seed: Arc::new(Mutex::new(build_seed())),
                 #[cfg(test)]
                 after_render: None,
             };

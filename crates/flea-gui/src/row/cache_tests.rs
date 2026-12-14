@@ -168,7 +168,7 @@ fn hit_promotion_evicts_least_recently_used_in_exact_order() {
         rev,
         None,
         || (Extra::default(), None),
-        |_| prepared(),
+        |_, _| prepared(),
     );
     assert!(Rc::ptr_eq(&p0, &marked0));
     let (marked0_hit, _, _) = cache.get_or_prepare_marked(
@@ -177,7 +177,7 @@ fn hit_promotion_evicts_least_recently_used_in_exact_order() {
         rev,
         None,
         || panic!("marked hit should not re-resolve"),
-        |_| panic!("marked hit should not reshape"),
+        |_, _| panic!("marked hit should not reshape"),
     );
     assert!(Rc::ptr_eq(&p0, &marked0_hit));
 
@@ -238,4 +238,49 @@ fn repeated_hits_compact_order_queue_with_zero_stale_leaks() {
     assert_eq!(cache.len(), 1);
     assert_eq!(cache.hits, 50_000);
     assert_eq!(cache.fallback_scans, 0);
+}
+
+#[test]
+fn perf_list_grid_caption_cache_reuses_rows_caps_entries_and_resets_shaping() {
+    let mut cache = RowCache::default();
+    let mut style = shaping(1);
+    cache.begin(&style, 2);
+    let first = cache.get_or_prepare_marked(
+        0,
+        &facts("first"),
+        (1, 1, 1),
+        None,
+        || (Extra::default(), None),
+        |_, captions| {
+            captions.shape("same caption", || Arc::new(LineLayout::default()));
+            prepared()
+        },
+    );
+    let original = Arc::clone(&cache.captions.0["same caption"]);
+    cache.begin(&style, 2);
+    let second = cache.get_or_prepare_marked(
+        1,
+        &facts("second"),
+        (1, 1, 1),
+        None,
+        || (Extra::default(), None),
+        |_, captions| {
+            let reused = captions.shape("same caption", || panic!("caption was shaped twice"));
+            assert!(Arc::ptr_eq(&original, &reused));
+            prepared()
+        },
+    );
+    assert!(!Rc::ptr_eq(&first.0, &second.0));
+
+    for number in 0..CAPTION_CAP {
+        cache
+            .captions
+            .shape(&number.to_string(), || Arc::new(LineLayout::default()));
+        assert!(cache.captions.0.len() <= CAPTION_CAP);
+    }
+    assert_eq!(cache.captions.0.len(), 1);
+    style.caption = px(13.);
+    cache.begin(&style, 2);
+    assert!(cache.captions.0.is_empty());
+    assert!(cache.is_empty());
 }

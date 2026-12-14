@@ -150,6 +150,9 @@ impl Shell {
         cx: &mut Context<Self>,
     ) -> bool {
         if let Event::Producer(line) | Event::Operations(line) = event {
+            if !line.contains("\"permissions\"") && !line.contains("\"menuaction\"") {
+                return false;
+            }
             let Ok(reply) = jsondoc::parse(line) else {
                 return false;
             };

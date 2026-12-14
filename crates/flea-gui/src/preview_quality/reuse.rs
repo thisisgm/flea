@@ -18,7 +18,7 @@ static KEPT: Mutex<VecDeque<Kept>> = Mutex::new(VecDeque::new());
 #[cfg(test)]
 pub(super) static KEEP_GATE: Mutex<()> = Mutex::new(());
 const KEPT_PICTURES: usize = 8;
-const KEPT_BYTES: usize = 16 << 20;
+const KEPT_BYTES: usize = 8 << 20;
 static DECODES: Mutex<VecDeque<PathBuf>> = Mutex::new(VecDeque::new());
 const LEDGER: usize = 64;
 
@@ -45,7 +45,7 @@ fn bytes(image: &RenderImage) -> usize {
         .fold(0usize, |total, pixels| total.saturating_add(pixels.len()))
 }
 
-/// Keeps the newest refined picture of a file version, the last eight within 16 MiB, so going back draws it again.
+/// Keeps the newest refined picture of a file version, the last eight within the byte budget, so going back draws it again.
 pub(crate) fn keep(
     path: &Path,
     version: (u64, i64),

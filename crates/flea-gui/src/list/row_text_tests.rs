@@ -242,16 +242,19 @@ fn preparation_preserves_the_original_labels_matches_and_shaped_glyphs() {
                 let actual = prepare_with(
                     &facts,
                     extra,
-                    &shaping,
-                    &view,
-                    &layout,
-                    &blank,
+                    &PrepareEnv {
+                        shaping: &shaping,
+                        view: &view,
+                        layout: &layout,
+                        blank: &blank,
+                    },
                     |value, size| {
                         if size == shaping.body {
                             new_calls.borrow_mut().push(value.to_owned());
                         }
                         layout_line(value, size)
                     },
+                    &mut |value| layout_line(value, shaping.caption),
                 );
                 assert_eq!(actual.label, expected.label);
                 assert_eq!(actual.size_text, expected.size_text);
@@ -295,4 +298,16 @@ fn preparation_preserves_the_original_labels_matches_and_shaped_glyphs() {
             }
         })
         .unwrap();
+}
+
+#[test]
+fn perf_list_grid_permissions_match_column_formatter() {
+    for bits in 0..=0o777 {
+        for mode in [bits, bits | 0o100000, bits | !0o777] {
+            assert_eq!(
+                permissions_ascii(mode).as_slice(),
+                crate::columns::sets::permissions(mode).as_bytes()
+            );
+        }
+    }
 }

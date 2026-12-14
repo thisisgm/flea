@@ -265,6 +265,9 @@ fn reply(doc: &Json) -> Option<Reply> {
 
 // Sample input: {"t":"collisions","id":7,"total":1,"names":[{"n":"a.png","d":false,"i":"image-x-generic"}],"mergeable":false}
 pub fn parse(line: &str) -> Option<Event> {
+    if line.starts_with(r#"{"t":"thumbed""#) || line.starts_with(r#"{"t":"fsinfo""#) {
+        return None;
+    }
     let doc = jsondoc::parse(line).ok()?;
     let kind = doc.get("t")?.as_str()?;
     Some(match kind {

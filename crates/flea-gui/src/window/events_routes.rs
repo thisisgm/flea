@@ -48,6 +48,12 @@ impl Shell {
         let Event::Producer(line) = event else {
             return false;
         };
+        if !line.contains("\"linktarget\"")
+            && !line.contains("\"unmounted\"")
+            && !line.contains("\"gone\"")
+        {
+            return false;
+        }
         let Ok(doc) = jsondoc::parse(line) else {
             return false;
         };

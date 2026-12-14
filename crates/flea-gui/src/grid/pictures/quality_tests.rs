@@ -219,3 +219,79 @@ fn fx477_a_viewport_larger_than_the_record_cap_keeps_every_visible_picture() {
     assert!(!map.slots.contains_key(&0));
     assert_eq!(map.order.len(), super::CAP);
 }
+
+#[test]
+fn perf_list_grid_joined_path_matches_history_join() {
+    use super::quality::path_matches_joined;
+    use crate::navigation::history::join;
+    use std::path::Path;
+
+    for base in ["/", "/a/", "/a/b", "", "/a//"] {
+        for name in ["a.png", "", "a/b", "/name", "name with spaces"] {
+            let joined = join(base, name);
+            assert!(path_matches_joined(Path::new(&joined), base, name));
+            assert!(!path_matches_joined(Path::new(&joined), base, "wrong"));
+            assert!(!path_matches_joined(Path::new(&joined), "/other", name));
+        }
+    }
+    assert!(!path_matches_joined(
+        Path::new("/ab/a.png"),
+        "/a",
+        "b/a.png"
+    ));
+}
+
+#[test]
+fn perf_list_grid_viewport_count_matches_rows_and_bounds_slots() {
+    use super::{surface::Want, CAP, LIST_CAP};
+    use std::rc::Rc;
+
+    for span in [(0, 0), (4, 11), (11, 4), (usize::MAX, usize::MAX)] {
+        let want = Want { span, only: None };
+        assert_eq!(want.count(), want.rows().len());
+    }
+    let shown: Rc<[usize]> = Rc::from([3, 10, 2, 7]);
+    for (first, end, count) in [(0, 4, 4), (1, 3, 2), (1, 9, 3), (6, 9, 0), (3, 1, 0)] {
+        let want = Want {
+            span: (0, 1000),
+            only: Some((Rc::clone(&shown), first, end)),
+        };
+        assert_eq!(want.count(), count);
+        assert_eq!(want.count(), want.rows().len());
+        assert_eq!(want.contains(10), want.rows().contains(&10));
+    }
+
+    let mut map = Map::default();
+    assert_eq!(map.slot_cap(), CAP);
+    for (end, cap) in [(0, 48), (19, 64), (CAP, CAP)] {
+        map.drawn = Some(Want {
+            span: (0, end),
+            only: None,
+        });
+        assert_eq!(map.slot_cap(), cap);
+    }
+    map.target = Some(32);
+    assert_eq!(map.slot_cap(), LIST_CAP);
+}
+
+#[test]
+fn perf_list_grid_proportional_eviction_keeps_drawn_pictures() {
+    use super::{quality::pixel_budget, surface::Want};
+
+    let mut map = Map {
+        drawn: Some(Want {
+            span: (0, 1),
+            only: None,
+        }),
+        ..Map::default()
+    };
+    let edge = flea::ui_logic_preview_core::thumbs::CACHE_SIZE as u32;
+    let expected = 48 * u64::from(edge).pow(2);
+    assert_eq!(pixel_budget(&map), expected);
+    for row in 0..4 {
+        map.remember(row, ready(row, 4 * edge, 4 * edge));
+    }
+    evict(&mut map, &[], expected);
+    assert_eq!(map.retained_pixels(), expected);
+    assert!(map.order.iter().copied().eq([0, 1, 3]));
+}

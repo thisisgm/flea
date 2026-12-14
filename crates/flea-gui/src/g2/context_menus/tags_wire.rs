@@ -38,6 +38,9 @@ impl Shell {
                 self.menu.tags.pending[side].pop_front();
             }
             Event::Producer(line) | Event::Operations(line) => {
+                if !line.contains("\"tagstates\"") {
+                    return false;
+                }
                 let Ok(reply) = jsondoc::parse(line) else {
                     return false;
                 };

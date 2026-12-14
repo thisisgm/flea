@@ -5,13 +5,24 @@ use super::{
 };
 use crate::row::{
     self,
-    cache::{Extra, Prepared, Shaping},
+    cache::{CaptionCache, Extra, Prepared, Shaping},
     format,
     marks::Mark,
 };
 use flea::protocol::RowFacts;
 use gpui::{Font, GlyphRun, Hsla, LineLayout, Pixels, TextRun, Window};
 use std::{borrow::Cow, cell::OnceCell, sync::Arc};
+
+fn permissions_ascii(mode: u32) -> [u8; 9] {
+    const TRIAD: [u8; 3] = *b"rwx";
+    let mut out = [b'-'; 9];
+    for (at, slot) in out.iter_mut().enumerate() {
+        if mode & (1 << (8 - at)) != 0 {
+            *slot = TRIAD[at % 3];
+        }
+    }
+    out
+}
 
 pub(super) fn run_of(len: usize, font: &Font) -> TextRun {
     TextRun {
@@ -94,42 +105,43 @@ fn fit_letters<S>(
     (drawn.into_owned(), run, letters, shaped)
 }
 
-/// Shapes only visible cells and keeps the name shape selected by the fit.
-pub(super) fn prepare(
+pub(super) struct PrepareEnv<'a> {
+    pub shaping: &'a Shaping,
+    pub view: &'a ListView,
+    pub layout: &'a Layout,
+    pub blank: &'a Arc<LineLayout>,
+}
+
+/// Shapes only visible cells, reusing cached caption layouts across rows.
+pub(super) fn prepare_cached(
     facts: &RowFacts,
     extra: Extra,
-    shaping: &Shaping,
-    view: &ListView,
-    layout: &Layout,
-    blank: &Arc<LineLayout>,
+    env: &PrepareEnv<'_>,
+    captions: &mut CaptionCache,
     window: &Window,
 ) -> Prepared {
     let text = window.text_system();
-    let shape = |value: &str, size: Pixels| {
-        text.layout_line(value, size, &[run_of(value.len(), &shaping.font)], None)
+    let shape_body = |value: &str, size: Pixels| {
+        text.layout_line(value, size, &[run_of(value.len(), &env.shaping.font)], None)
     };
-    prepare_with(facts, extra, shaping, view, layout, blank, shape)
+    let mut shape_caption =
+        |value: &str| captions.shape(value, || shape_body(value, env.shaping.caption));
+    prepare_with(facts, extra, env, shape_body, &mut shape_caption)
 }
 
 fn prepare_with(
     facts: &RowFacts,
     extra: Extra,
-    shaping: &Shaping,
-    view: &ListView,
-    layout: &Layout,
-    blank: &Arc<LineLayout>,
+    env: &PrepareEnv<'_>,
     shape: impl Fn(&str, Pixels) -> Arc<LineLayout>,
+    shape_caption: &mut dyn FnMut(&str) -> Arc<LineLayout>,
 ) -> Prepared {
-    let cell = |column: Column, value: &str| {
-        if layout.shown(column) {
-            GlyphRun::new(shape(
-                &row::right_elide(value, shaping.cells[column.slot()]),
-                shaping.caption,
-            ))
-        } else {
-            GlyphRun::new(Arc::clone(blank))
-        }
-    };
+    let PrepareEnv {
+        shaping,
+        view,
+        layout,
+        blank,
+    } = *env;
     let mut display = Cow::Borrowed(facts);
     let mut name_shaping = Cow::Borrowed(shaping);
     let location = if view.searching {
@@ -187,21 +199,29 @@ fn prepare_with(
     let location = if location.is_empty() {
         GlyphRun::new(Arc::clone(blank))
     } else {
-        GlyphRun::new(shape(&location, shaping.caption))
+        GlyphRun::new(shape_caption(&location))
+    };
+    let mut cell = |column: Column, value: &str| {
+        if layout.shown(column) {
+            let elided = row::right_elide(value, shaping.cells[column.slot()]);
+            GlyphRun::new(shape_caption(&elided))
+        } else {
+            GlyphRun::new(Arc::clone(blank))
+        }
     };
     let size = cell(Column::Size, &size_text);
     let date = cell(Column::Date, &date_text);
     let mode = if layout.shown(Column::Mode) {
-        let value = if view.place_recent.is_some() {
-            row::left_elide(
-                &view.recent_location(&facts.name),
-                shaping.cells[Column::Mode.slot()],
-            )
-            .into_owned()
+        if view.place_recent.is_some() {
+            let recent = view.recent_location(&facts.name);
+            let value = row::left_elide(&recent, shaping.cells[Column::Mode.slot()]);
+            cell(Column::Mode, &value)
         } else {
-            format::permissions(facts.mode)
-        };
-        cell(Column::Mode, &value)
+            let perms = permissions_ascii(facts.mode);
+            // SAFETY: permissions_ascii emits only ASCII r, w, x and hyphen bytes.
+            let value = unsafe { std::str::from_utf8_unchecked(&perms) };
+            cell(Column::Mode, value)
+        }
     } else {
         GlyphRun::new(Arc::clone(blank))
     };

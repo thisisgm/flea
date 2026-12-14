@@ -51,10 +51,11 @@ pub(crate) use quality::picture_bounds;
 use super::{Decor, Identity, Thumbnail};
 use crate::{list::pane::Held, row::marks::Language};
 use flea::protocol::RowFacts;
+use foldhash::{HashMap, HashSet};
 use gpui::{RenderImage, Task};
 use std::{
     cell::RefCell,
-    collections::{HashMap, HashSet, VecDeque},
+    collections::VecDeque,
     rc::{Rc, Weak},
     sync::Arc,
 };
@@ -245,7 +246,14 @@ impl Map {
         if self.target.is_some() {
             LIST_CAP
         } else {
-            CAP
+            match &self.drawn {
+                Some(want) => want
+                    .count()
+                    .saturating_mul(2)
+                    .saturating_add(24)
+                    .clamp(48, CAP),
+                None => CAP,
+            }
         }
     }
 
