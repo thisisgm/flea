@@ -270,12 +270,9 @@ impl Element for ContentsElement {
         let palette = self.palette;
         let layout = BlockLayout::new(&state.typeface);
         let (band, line) = (layout.band, layout.line);
-        let selection = Selection {
-            fill: palette.marked,
-            matched: palette.accent.opacity(RUN_WASH),
-            ..Selection::new(palette.foreground, palette.accent)
-        }
-        .for_window(palette.background, window, cx);
+        let selection = palette
+            .selected(RUN_WASH)
+            .for_window(palette.background, window, cx);
         let (left, right) = (bounds.origin.x, bounds.origin.x + bounds.size.width);
         window.paint_quad(fill(bounds, palette.background));
         window.with_content_mask(Some(ContentMask { bounds }), |window| {

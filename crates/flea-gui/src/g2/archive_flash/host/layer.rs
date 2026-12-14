@@ -276,6 +276,7 @@ impl Shell {
             now,
             reduced,
             window,
+            cx,
         });
         Some(
             div()

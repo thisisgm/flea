@@ -283,11 +283,13 @@ impl Leaf for TrashList {
         let board = state.board;
         let (name_x, name_w, location_x, deleted_x) = columns(&board, width);
         window.paint_quad(fill(bounds, ink.background));
+        let selection = ink.selection.for_window(ink.background, window, cx);
         window.with_content_mask(Some(ContentMask { bounds }), |window| {
             for (slot, index) in state.painted.iter().enumerate() {
                 let top = bounds.origin.y + px(*index as f32 * board.row_h - state.scroll_y);
                 let row = Bounds::new(point(left, top), size(bounds.size.width, px(board.row_h)));
-                if let Some(ground) = state.ground(*index) {
+                let inks = state.row_inks(*index, &selection);
+                if let Some(ground) = inks.ground {
                     window.paint_quad(fill(row, ground));
                 }
                 if state.edge_at(*index) {
@@ -325,7 +327,7 @@ impl Leaf for TrashList {
                             key,
                             Some(data),
                             TransformationMatrix::unit(),
-                            ink.foreground,
+                            inks.icon,
                             cx,
                         );
                     }
@@ -343,7 +345,7 @@ impl Leaf for TrashList {
                 );
                 window.with_content_mask(Some(ContentMask { bounds: names }), |window| {
                     let x = names.origin.x;
-                    paint_text(&shaped.name, x, top, board.row_h, ink.foreground, window);
+                    paint_text(&shaped.name, x, top, board.row_h, inks.text, window);
                 });
                 let location_right = left + px(location_x + board.location_w);
                 paint_text(
@@ -351,7 +353,7 @@ impl Leaf for TrashList {
                     location_right - shaped.location.line().width,
                     top,
                     board.row_h,
-                    ink.foreground,
+                    inks.text,
                     window,
                 );
                 let deleted_right = left + px(deleted_x + board.deleted_w);
@@ -360,7 +362,7 @@ impl Leaf for TrashList {
                     deleted_right - shaped.deleted.line().width,
                     top,
                     board.row_h,
-                    ink.foreground,
+                    inks.text,
                     window,
                 );
             }

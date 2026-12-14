@@ -11,6 +11,8 @@ use crate::g2::open_with_properties::shell::glyph;
 use crate::g2::status_feedback::caption::{caseless, heading_for, Tracked};
 use crate::g2::trash_browser::board::{Glyph as StripGlyph, CBTN_GLYPH, CBTN_W, HAIR, STRIP_H};
 use crate::g2::trash_browser::glyph::GlyphBox;
+use crate::list::Palette;
+use crate::palette::Selection;
 use gpui::{div, prelude::*, px, AnyElement, Div, Hsla};
 
 /// `.row` and `.rh`: the pane's 14 inset on both sides.
@@ -31,13 +33,63 @@ pub(super) const SIZE_W: f32 = 102.;
 /// Section titles keep Omarchy's caption capitals: regular weight, 1 px tracking.
 pub(super) const TRACKING: f32 = 1.;
 
-/// The inks the rows take beyond the card tokens: the caption ink, the board's metadata ink, the strip's chrome and the selection plate.
+/// The inks the rows take beyond the card tokens: the caption ink, the board's metadata ink, the strip's chrome and the selection plate with its own text and glyph inks.
 #[derive(Clone, Copy)]
 pub(super) struct RowInk {
     pub caption: Hsla,
     pub meta: Hsla,
     pub chrome: Hsla,
     pub marked: Hsla,
+    pub marked_ink: Hsla,
+    pub marked_icon: Hsla,
+}
+
+/// One drive row's inks: the plate under it, then its name, mark, model and size.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct DriveInks {
+    pub plate: Option<Hsla>,
+    pub name: Hsla,
+    pub mark: Hsla,
+    pub model: Hsla,
+    pub size: Hsla,
+}
+
+impl RowInk {
+    /// The row inks with the selection already resolved against the pane's ground for this frame.
+    pub(super) fn of(palette: &Palette, chrome: Hsla, selection: Selection) -> Self {
+        Self {
+            caption: palette.muted,
+            meta: palette.metadata,
+            chrome,
+            marked: selection.fill,
+            marked_ink: selection.ink,
+            marked_icon: selection.icon,
+        }
+    }
+
+    /// FlashDriveRows.qml: off the cursor, the chosen drive keeps the selection plate and reads in its ink.
+    pub(super) fn drive(&self, t: &Tokens, row: &DriveRow) -> DriveInks {
+        if !row.cursor && row.selected {
+            return DriveInks {
+                plate: Some(self.marked),
+                name: self.marked_ink,
+                mark: self.marked_icon,
+                model: self.marked_ink,
+                size: self.marked_ink,
+            };
+        }
+        DriveInks {
+            plate: None,
+            name: t.fg,
+            mark: if row.dimmed { t.muted_frame } else { t.fg },
+            model: if row.cursor || row.selected {
+                t.fg
+            } else {
+                self.caption
+            },
+            size: t.fg,
+        }
+    }
 }
 
 impl StandIn {
@@ -220,21 +272,14 @@ impl StandIn {
         focused: bool,
         taps: &FlashTaps,
     ) -> AnyElement {
-        let t = draw.t;
-        let mark = if row.dimmed { t.muted_frame } else { t.fg };
-        let model = if row.cursor || row.selected {
-            t.fg
-        } else {
-            ink.caption
-        };
+        let inks = ink.drive(&draw.t, row);
         let line = self
             .plate(draw, row.cursor, focused)
-            // FlashDriveRows.qml: off the cursor, the chosen drive keeps Omarchy's selection plate.
-            .when(!row.cursor && row.selected, |d| d.bg(ink.marked))
+            .when_some(inks.plate, |d, plate| d.bg(plate).text_color(inks.name))
             .when(row.dimmed, |d| d.opacity(DISABLED_OPACITY))
-            .children(self.name(draw, Glyph::Drive, mark, &row.name))
-            .child(self.detail(draw, model, &row.detail))
-            .child(self.size(draw, t.fg, &row.size));
+            .children(self.name(draw, Glyph::Drive, inks.mark, &row.name))
+            .child(self.detail(draw, inks.model, &row.detail))
+            .child(self.size(draw, inks.size, &row.size));
         let line = match taps.drives.get(at) {
             Some(tap) => {
                 let tap = tap.clone();
@@ -308,3 +353,7 @@ impl StandIn {
             .into_any_element()
     }
 }
+
+#[cfg(test)]
+#[path = "draw_flash_plate_tests.rs"]
+mod plate_tests;

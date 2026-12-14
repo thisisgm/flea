@@ -35,6 +35,8 @@ pub mod list;
 mod list_ground;
 #[cfg(test)]
 mod list_readiness_tests;
+#[cfg(test)]
+pub(crate) mod marked_ink_tests;
 pub mod monitor;
 #[cfg(test)]
 mod paint_tests;
