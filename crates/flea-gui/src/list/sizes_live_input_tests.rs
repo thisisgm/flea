@@ -326,3 +326,6 @@ fn carry_gate_release_retries_owed_size_order(cx: &mut TestAppContext) {
 
 #[path = "sizes_pending_input_tests.rs"]
 mod pending;
+
+#[path = "sizes_band_input_tests.rs"]
+mod band;

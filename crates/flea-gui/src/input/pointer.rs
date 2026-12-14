@@ -114,9 +114,6 @@ impl Shell {
             band.pointer = event.position;
             let delta = event.position - band.start;
             if f32::from(delta.x).powi(2) + f32::from(delta.y).powi(2) >= 100. {
-                if !band.active && !band.additive && !band.shift {
-                    host.nav.clear_locating_size_marks();
-                }
                 band.active = true;
             }
             frame.scroll = host.pane.scroll_y;

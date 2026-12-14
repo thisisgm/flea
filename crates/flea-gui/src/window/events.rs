@@ -271,14 +271,28 @@ impl Shell {
                     {
                         true
                     }
-                    Some(id) => host.nav.take_located_many(
-                        &mut host.pane,
-                        &located.directory,
-                        id,
-                        located.ok,
-                        &located.matches,
-                        &mut host.selected,
-                    ),
+                    Some(id) => {
+                        // A replacement drag keeps located marks in its Escape snapshot until release.
+                        let selected = host
+                            .input
+                            .band
+                            .as_mut()
+                            .filter(|band| {
+                                band.active
+                                    && !band.additive
+                                    && !band.shift
+                                    && host.nav.has_locating_size_marks()
+                            })
+                            .map_or(&mut host.selected, |band| &mut band.before);
+                        host.nav.take_located_many(
+                            &mut host.pane,
+                            &located.directory,
+                            id,
+                            located.ok,
+                            &located.matches,
+                            selected,
+                        )
+                    }
                     None => host.nav.take_located(
                         &mut host.pane,
                         &located.directory,
