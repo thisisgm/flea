@@ -20,7 +20,17 @@ fn ctrl_click(shell: &mut Shell, row: usize, window: &mut Window, cx: &mut Conte
         },
     );
     assert!(!shell.outline_hit(0, row, event.position.x));
-    shell.pointer_down(0, &event, window, cx);
+    click(shell, row, &event, window, cx);
+}
+
+fn click(
+    shell: &mut Shell,
+    row: usize,
+    event: &MouseDownEvent,
+    window: &mut Window,
+    cx: &mut Context<Shell>,
+) {
+    shell.pointer_down(0, event, window, cx);
     let host = shell.panes[0].as_ref().unwrap();
     assert_eq!(host.input.press.as_ref().unwrap().row, row);
     shell.pointer_up(
@@ -132,6 +142,95 @@ fn ctrl_click_consumes_the_pending_identity_when_it_becomes_visible(cx: &mut Tes
 }
 
 #[gpui::test]
+fn right_click_keeps_a_newly_held_pending_mark_in_either_order(cx: &mut TestAppContext) {
+    for locate_first in [false, true] {
+        let (backend, mut lines) = Backend::test_lines();
+        let cx = cx.add_empty_window();
+        let entity = cx.update(|_, cx| cx.new(|cx| shell_with(backend, cx)));
+        cx.update(|window, cx| {
+            entity.update(cx, |shell, cx| {
+                let id = land_with_pending_mark(shell, &mut lines, vec![0, OUTSIDE], window, cx);
+                let answer = || locate(id, "/files/outside", OUTSIDE);
+                show_outside(shell, window, cx);
+                let host = shell.panes[0].as_ref().unwrap();
+                assert_eq!(host.pane.held.row(OUTSIDE).unwrap().name, "outside");
+                assert_eq!(host.selected, [1]);
+                assert!(host.nav.has_locating_size_marks());
+                if locate_first {
+                    shell.receive(0, answer(), window, cx);
+                }
+                let host = shell.panes[0].as_mut().unwrap();
+                pointer_frame(host, OUTSIDE, 1000);
+                host.status = Default::default();
+                let right = press(MouseButton::Right, 10., Modifiers::none());
+                shell.menu_pointer_open(0, &right, window, cx);
+                if locate_first {
+                    assert_eq!(shell.menu.captured.as_ref().unwrap().rows, [1, OUTSIDE]);
+                    assert!(shell.panes[0].as_ref().unwrap().status.is_empty());
+                    shell.retire_menu(window, cx);
+                } else {
+                    assert_busy(shell);
+                    assert!(shell.menu.captured.is_none());
+                    let host = shell.panes[0].as_ref().unwrap();
+                    assert_eq!(host.selected, [1]);
+                    assert!(host.nav.has_locating_size_marks());
+                    shell.receive(0, answer(), window, cx);
+                }
+                assert_eq!(shell.panes[0].as_ref().unwrap().selected, [1, OUTSIDE]);
+                expect_carry_rows(shell, &mut lines, "[1,400]", window, cx);
+            });
+        });
+    }
+}
+
+#[gpui::test]
+fn pane_menu_arm_preserves_marks_with_queued_input_or_a_pending_clicked_mark(
+    cx: &mut TestAppContext,
+) {
+    for queued in [false, true] {
+        let (backend, mut lines) = Backend::test_lines();
+        let cx = cx.add_empty_window();
+        let entity = cx.update(|_, cx| cx.new(|cx| shell_with(backend, cx)));
+        cx.update(|window, cx| {
+            entity.update(cx, |shell, cx| {
+                let id = land_with_pending_mark(shell, &mut lines, vec![0, OUTSIDE], window, cx);
+                let clicked = if queued {
+                    key(shell, "invertSelection", "V", window, cx);
+                    0
+                } else {
+                    show_outside(shell, window, cx);
+                    OUTSIDE
+                };
+                let host = shell.panes[0].as_mut().unwrap();
+                assert_eq!(host.input.has_queued(), queued);
+                assert_eq!(host.selected, [1]);
+                pointer_frame(host, clicked, 1000);
+                host.status = Default::default();
+                let right = press(MouseButton::Right, 10., Modifiers::none());
+                click(shell, clicked, &right, window, cx);
+                assert_busy(shell);
+                assert!(shell.menu.captured.is_none());
+                let host = shell.panes[0].as_ref().unwrap();
+                assert_eq!(host.selected, [1]);
+                assert!(host.nav.has_locating_size_marks());
+                assert_eq!(host.input.has_queued(), queued);
+                shell.receive(0, locate(id, "/files/outside", OUTSIDE), window, cx);
+                let host = shell.panes[0].as_ref().unwrap();
+                assert!(!host.row_targets_pending());
+                if queued {
+                    let expected: Vec<_> = (0..1000)
+                        .filter(|row| ![1, OUTSIDE].contains(row))
+                        .collect();
+                    assert_eq!(host.selected, expected);
+                } else {
+                    assert_eq!(host.selected, [1, OUTSIDE]);
+                }
+            });
+        });
+    }
+}
+
+#[gpui::test]
 fn selected_row_menu_and_drag_refuse_pending_targets(cx: &mut TestAppContext) {
     for waiting_on_locate in [true, false] {
         let (backend, mut lines) = Backend::test_lines();
@@ -139,20 +238,22 @@ fn selected_row_menu_and_drag_refuse_pending_targets(cx: &mut TestAppContext) {
         let entity = cx.update(|_, cx| cx.new(|cx| shell_with(backend, cx)));
         cx.update(|window, cx| {
             entity.update(cx, |shell, cx| {
-                let clicked = if waiting_on_locate {
-                    land_with_pending_mark(shell, &mut lines, vec![0, OUTSIDE], window, cx);
-                    1
+                let (clicked, locate_id, count) = if waiting_on_locate {
+                    let id =
+                        land_with_pending_mark(shell, &mut lines, vec![0, OUTSIDE], window, cx);
+                    (1, Some(id), 0)
                 } else {
                     shell.view = View::List;
                     mount_listing(shell, window, cx);
                     let host = shell.panes[0].as_mut().unwrap();
+                    let count = host.pane.first_count();
                     set_total(&mut host.pane, 1000);
                     host.selected = vec![0];
                     invert(shell, 3, window, cx);
                     assert_eq!(sorts(&mut lines).len(), 1);
                     key(shell, "invertSelection", "V", window, cx);
                     assert!(shell.panes[0].as_ref().unwrap().input.has_queued());
-                    0
+                    (0, None, count)
                 };
                 let host = shell.panes[0].as_mut().unwrap();
                 assert!(host.row_targets_pending());
@@ -160,6 +261,7 @@ fn selected_row_menu_and_drag_refuse_pending_targets(cx: &mut TestAppContext) {
                 pointer_frame(host, 0, 1000);
                 let y = clicked as f32 * 24. + 10.;
                 let right = press(MouseButton::Right, y, Modifiers::none());
+                host.status = Default::default();
                 shell.menu_pointer_open(0, &right, window, cx);
                 assert!(shell.menu.captured.is_none());
                 assert_busy(shell);
@@ -171,6 +273,28 @@ fn selected_row_menu_and_drag_refuse_pending_targets(cx: &mut TestAppContext) {
                 assert!(!shell.begin_file_drag(0, window, cx));
                 assert_busy(shell);
                 assert_row_actions_refused(shell, &mut lines, cx);
+                if let Some(id) = locate_id {
+                    shell.receive(0, locate(id, "/files/outside", OUTSIDE), window, cx);
+                } else {
+                    landed(shell, 4, 1000, sorted_window(count), window, cx);
+                }
+                let host = shell.panes[0].as_mut().unwrap();
+                assert!(!host.row_targets_pending());
+                let clicked = *host.selected.first().unwrap();
+                assert!(host.pane.held.row(clicked).is_some());
+                pointer_frame(host, 0, 1000);
+                host.status = Default::default();
+                let right = press(
+                    MouseButton::Right,
+                    clicked as f32 * 24. + 10.,
+                    Modifiers::none(),
+                );
+                shell.menu_pointer_open(0, &right, window, cx);
+                let host = shell.panes[0].as_ref().unwrap();
+                let capture = shell.menu.captured.as_ref().unwrap();
+                assert_eq!(capture.cursor, clicked);
+                assert_eq!(capture.rows, host.selected);
+                assert!(host.status.is_empty());
             });
         });
     }

@@ -292,11 +292,15 @@ impl Shell {
                     None
                 }
                 Some("menu") => {
-                    marked = host.selected.binary_search(&row).is_err()
-                        && (host.nav.clear_locating_size_marks() || !host.selected.is_empty());
-                    if marked {
-                        selection.clear(&mut host.selected);
+                    if host.row_targets_pending()
+                        && (host.input.has_queued() || host.menu_row_selected(row))
+                    {
+                        let text = self.locale.catalog.tr("pane.busy");
+                        self.fileops_say(side, &text, false, cx);
+                        return;
                     }
+                    host.clear_selection_for_menu(row);
+                    marked = false;
                     Some("menu")
                 }
                 Some("openTab") => {

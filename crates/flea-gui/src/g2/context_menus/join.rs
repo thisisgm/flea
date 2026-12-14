@@ -277,7 +277,7 @@ impl Shell {
                 return;
             }
             let takes_selection =
-                !host.selected.is_empty() && (!keep || host.selected.contains(&row));
+                (!keep && !host.selected.is_empty()) || host.menu_row_selected(row);
             if host.row_targets_pending() && (host.input.has_queued() || takes_selection) {
                 let text = self.locale.catalog.tr("pane.busy");
                 self.fileops_say(side, &text, false, cx);

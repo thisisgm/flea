@@ -137,6 +137,16 @@ impl Navigator {
                 .is_some_and(|anchor| !anchor.marks.is_empty())
     }
 
+    pub(crate) fn is_locating_size_mark(&self, name: &str) -> bool {
+        self.size_sort_locating()
+            && self.anchor.as_ref().is_some_and(|anchor| {
+                anchor
+                    .marks
+                    .iter()
+                    .any(|mark| mark.name.as_deref() == Some(name))
+            })
+    }
+
     pub(crate) fn take_locating_size_mark(&mut self, name: &str) -> bool {
         self.anchor
             .as_mut()

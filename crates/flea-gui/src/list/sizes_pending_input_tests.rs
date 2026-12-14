@@ -38,6 +38,11 @@ fn row_actions_wait_for_the_locate_even_with_visible_marks(cx: &mut TestAppConte
         cx.update(|window, cx| {
             entity.update(cx, |shell, cx| {
                 let locate_id = land_with_pending_mark(shell, &mut lines, marked, window, cx);
+                let host = shell.panes[0].as_ref().unwrap();
+                assert_eq!(host.pane.cursor, 1);
+                assert!(host.pane.held.row(1).unwrap().dir);
+                key(shell, "open", "Return", window, cx);
+                assert_row_actions_refused(shell, &mut lines, cx);
                 let host = shell.panes[0].as_mut().unwrap();
                 assert_eq!(host.pane.cursor, 1);
                 let mut held = Held {
