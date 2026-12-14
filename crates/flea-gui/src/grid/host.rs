@@ -313,6 +313,19 @@ impl PaneHost {
                     .collect();
                 selected.sort_unstable();
                 focus.selected = selected.into();
+            } else {
+                let shown = filtered
+                    .as_deref()
+                    .map_or(Shown::All(self.pane.held.total), Shown::Only);
+                let mut visible: Vec<_> = grid
+                    .view
+                    .layout(shown)
+                    .drawn(grid.view.drawn_scroll())
+                    .filter_map(|view| shown.at(view))
+                    .filter(|row| focus.selected.binary_search(row).is_ok())
+                    .collect();
+                visible.sort_unstable();
+                focus.selected = visible.into();
             }
         }
         focus.grey = !focused;
@@ -349,6 +362,12 @@ impl crate::state::Shell {
                 .and_then(|grid| grid.failure.take());
             if let Some(failure) = failure {
                 self.receive(side, crate::backend::Event::Failed(failure), window, cx);
+                if let Some(grid) = self.panes[side]
+                    .as_ref()
+                    .and_then(|host| host.grid.as_ref())
+                {
+                    grid.state.borrow_mut().clear_frame();
+                }
             }
         }
     }

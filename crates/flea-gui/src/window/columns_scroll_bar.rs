@@ -233,7 +233,7 @@ impl Shell {
                 if let Some(columns) = shell.panes[side].as_mut().and_then(|h| h.columns.as_mut()) {
                     columns.scroll[slot.index()].input.timer = None;
                 }
-                cx.notify();
+                shell.notify_pane_motion(side, cx);
             });
         }));
     }

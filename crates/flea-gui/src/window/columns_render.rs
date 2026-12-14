@@ -57,7 +57,9 @@ impl Shell {
         let caption = mark_drawn.then(|| host.loading_caption(&self.chrome.aliases));
         let active = host.columns.as_mut()?;
         active.settle_hover(host.pane.held.listing, blocked || host.pane.busy());
-        rest::rehover(host, blocked, window);
+        if rest::rehover(host, blocked) {
+            Self::next_pane_frame(side, window, cx);
+        }
         let active = host.columns.as_mut()?;
         rows.hovered = active
             .hover

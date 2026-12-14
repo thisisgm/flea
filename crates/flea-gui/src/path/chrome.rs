@@ -217,11 +217,13 @@ impl EventEmitter<&'static str> for ChromeView {}
 
 impl ChromeView {
     pub fn new(path: Entity<PathView>, inputs: Inputs, cx: &mut Context<Self>) -> Self {
+        let mut labels = button::Labels::default();
+        labels.update(&path.read(cx).catalog);
         Self {
             path,
             inputs,
             frame: Default::default(),
-            labels: Default::default(),
+            labels,
             focus: std::array::from_fn(|_| cx.focus_handle()),
         }
     }

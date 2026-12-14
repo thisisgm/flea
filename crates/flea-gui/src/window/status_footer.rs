@@ -63,7 +63,11 @@ pub(super) struct PaneLine {
     pub scan_errors: [Option<u64>; 2],
 }
 
-pub(super) fn sync(footer: &gpui::Entity<super::Footer>, next: Snapshot, cx: &mut gpui::App) {
+pub(super) fn sync(
+    footer: &gpui::Entity<super::Footer>,
+    next: Snapshot,
+    cx: &mut gpui::App,
+) -> bool {
     let drawn = footer.read(cx);
     let changed = drawn.path != next.path
         || drawn.total != next.total
@@ -76,7 +80,7 @@ pub(super) fn sync(footer: &gpui::Entity<super::Footer>, next: Snapshot, cx: &mu
     let search = drawn.search != next.search;
     let line = drawn.pane_line.as_ref() != Some(&next.line);
     if !(changed || search || line || drawn.probe != next.probe) {
-        return;
+        return false;
     }
     footer.update(cx, |footer, cx| {
         if changed || search || line {
@@ -110,6 +114,6 @@ pub(super) fn sync(footer: &gpui::Entity<super::Footer>, next: Snapshot, cx: &mu
         footer.search = next.search;
         footer.pane_line = Some(next.line);
         footer.revision = next.revision;
-        cx.notify();
     });
+    true
 }

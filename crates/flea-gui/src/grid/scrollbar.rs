@@ -130,7 +130,7 @@ impl Shell {
         }
         if was != host.input.in_lane || host.input.grab.is_some() {
             self.arm_input_tick(side, window, cx);
-            cx.notify();
+            self.notify_pane_motion(side, cx);
         }
     }
 

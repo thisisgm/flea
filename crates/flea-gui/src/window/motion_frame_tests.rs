@@ -92,7 +92,7 @@ fn smooth_cached_chrome_stays_idle_through_list_wheel_and_hover(cx: &mut gpui::T
         .all(|(new, old)| new > old));
     cx.update(|window, cx| {
         cx.set_global(crate::palette::Theme {
-            foreground: gpui::hsla(0.3, 0.8, 0.8, 1.),
+            foreground: crate::palette::Theme::default().accent,
             ..Default::default()
         });
         window.refresh();

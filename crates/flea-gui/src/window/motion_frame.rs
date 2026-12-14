@@ -9,6 +9,8 @@ pub(super) struct MotionFrames {
     panes: Option<[Entity<PaneMotion>; 2]>,
     pending: bool,
     changed: bool,
+    selective: bool,
+    slots_changed: bool,
     shell_changed: Option<Subscription>,
 }
 
@@ -20,7 +22,7 @@ impl MotionFrames {
 
 impl super::composition::Slots {
     pub(super) fn child(&self, view: AnyView) -> AnyElement {
-        if self.motion.mounted() {
+        if self.motion.mounted() && !self.motion.slots_changed {
             view.cached(StyleRefinement::default().size_full())
                 .into_any_element()
         } else {
@@ -55,7 +57,13 @@ impl Shell {
         // GPUI forces nested caches to refresh while rebuilding a cached parent.
         let pending = std::mem::take(&mut motion.pending);
         let changed = std::mem::take(&mut motion.changed);
-        (panes, pending && !changed)
+        motion.selective = pending && !changed;
+        motion.slots_changed = false;
+        (panes, motion.selective)
+    }
+
+    pub(crate) fn refresh_shared_slots(&mut self) {
+        self.slots.motion.slots_changed |= self.slots.motion.selective;
     }
 
     pub(crate) fn notify_pane_motion(&mut self, side: usize, cx: &mut Context<Self>) {

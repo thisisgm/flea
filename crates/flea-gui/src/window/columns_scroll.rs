@@ -87,7 +87,7 @@ impl crate::state::Shell {
             }
             if state.input.moving() {
                 host.nav.gate.navigating(host.pane.now());
-                window.request_animation_frame()
+                Self::next_pane_frame(side, window, cx);
             }
         }
         for (slot, y) in writes.into_iter().flatten() {

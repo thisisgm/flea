@@ -139,23 +139,20 @@ impl Shell {
                 first,
             };
             path.update(cx, |view, cx| {
-                view.paint.borrow_mut().set_typeface(face);
+                if view.paint.borrow_mut().set_typeface(face) {
+                    cx.notify();
+                }
                 if view.inputs.side != side || view.inputs.dual != dual {
                     view.close(cx);
                 }
                 view.corner = self.corner;
                 view.sync_frame(path_inputs);
-                cx.notify();
             });
-            for pane in self.chrome.panes.iter().flatten() {
-                gpui::App::notify(cx, pane.entity_id());
-            }
+            self.refresh_shared_slots();
         }
         if changed || chrome.read(cx).inputs != inputs {
-            chrome.update(cx, |view, cx| {
-                view.inputs = inputs;
-                cx.notify();
-            });
+            chrome.update(cx, |view, _| view.inputs = inputs);
+            self.refresh_shared_slots();
         }
         for side in 0..2 {
             if self.view == View::Dual && self.chrome.panes[side].is_none() {
@@ -180,10 +177,7 @@ impl Shell {
             .as_ref()
             .map(|_| self.visual.probe.clone());
         if path.read(cx).probe != probe {
-            path.update(cx, |view, cx| {
-                view.probe = probe;
-                cx.notify();
-            });
+            path.update(cx, |view, _| view.probe = probe);
         }
     }
 

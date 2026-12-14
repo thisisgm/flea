@@ -77,7 +77,7 @@ mod tests {
             assert!(lines.layouts.is_empty());
             measure(&mut lines, &counts, 620., style.clone());
             let changed_ink = TextStyle {
-                color: gpui::hsla(0., 1., 0.5, 1.),
+                color: style.color.opacity(0.4),
                 ..style
             };
             drop(lines.prepare(counts.clone(), 620., px(12.), changed_ink.clone(), window));

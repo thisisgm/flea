@@ -221,7 +221,7 @@ impl Shell {
             .pending
             .as_ref()
             .map(|_| self.visual.probe.clone());
-        handoff::sync(
+        let changed = handoff::sync(
             &footer,
             handoff::Snapshot {
                 path,
@@ -243,6 +243,9 @@ impl Shell {
             },
             cx,
         );
+        if changed {
+            self.refresh_shared_slots();
+        }
         self.slots.status = Some(footer.into());
     }
 
