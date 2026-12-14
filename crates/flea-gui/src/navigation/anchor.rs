@@ -54,7 +54,7 @@ pub struct Anchor {
     pub select: bool,
     pub want_changed: bool,
     pub marks: Vec<Mark>,
-    landed_marks: Vec<usize>,
+    pub(super) landed_marks: Vec<usize>,
     pub had_marks: bool,
     pub lone: bool,
     pub need_paths: Option<Vec<usize>>,
@@ -210,8 +210,8 @@ impl Anchor {
             }
         }
         for mark in &mut self.marks {
-            if let Some(&name) = names.get(&mark.index) {
-                mark.name = Some(name.to_owned());
+            if mark.name.is_none() {
+                mark.name = names.get(&mark.index).map(|name| (*name).to_owned());
             }
         }
     }

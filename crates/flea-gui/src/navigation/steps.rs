@@ -259,7 +259,7 @@ impl Navigator {
             let mut anchor = Anchor::capture(pane, selected, select, want_changed);
             anchor.grid_offset = self.viewport.as_ref().map(|view| view.offset(pane.cursor));
             if !select {
-                self.carry_locating_size_marks(pane, selected, &mut anchor);
+                self.carry_locating_marks(pane, selected, &mut anchor);
             }
             anchor
         });

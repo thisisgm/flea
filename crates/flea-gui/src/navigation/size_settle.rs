@@ -1,6 +1,6 @@
 //! A silent correction anchors the latest input until the sorted window replaces its row indices.
 use super::{
-    anchor::{Anchor, SizeSort},
+    anchor::{Anchor, Mark, SizeSort},
     history::join,
     sort::AnchoredWindow,
     Command, Navigator,
@@ -113,30 +113,44 @@ impl Navigator {
         }
     }
 
-    pub(super) fn carry_locating_size_marks(
-        &self,
-        pane: &Pane,
-        selected: &[usize],
-        next: &mut Anchor,
-    ) {
+    pub(super) fn carry_locating_marks(&self, pane: &Pane, selected: &[usize], next: &mut Anchor) {
+        // Only an in-flight lookup for this folder still owes marks to the replacement reread.
         let Some(old) = self.anchor.as_ref().filter(|anchor| {
-            anchor.size_sort.is_some() && anchor.locate.is_some() && anchor.path == pane.path()
+            anchor.locate.is_some() && !anchor.locate_done && anchor.path == pane.path()
         }) else {
             return;
         };
-        if !next.all_selected && !old.marks.is_empty() {
-            let mut names: HashSet<_> = next
+        let landed = if old.size_sort.is_none() {
+            old.landed_marks.as_slice()
+        } else {
+            &[]
+        };
+        let before = next.marks.len();
+        if !next.all_selected && (!old.marks.is_empty() || !landed.is_empty()) {
+            // Named marks can have stale indices. Only unnamed marks still use current row indices.
+            let held = landed.iter().map(|&index| {
+                let name = pane.held.row(index).map(|row| row.name.as_str());
+                (index, name.ok_or(index))
+            });
+            let pending = old
                 .marks
                 .iter()
-                .filter_map(|mark| mark.name.as_deref())
+                .filter_map(|mark| mark.name.as_deref().map(|name| (mark.index, Ok(name))));
+            let carried = held.chain(pending);
+            let mut missing: HashSet<_> = carried.clone().map(|(_, key)| key).collect();
+            for mark in &next.marks {
+                missing.remove(&mark.name.as_deref().ok_or(mark.index));
+            }
+            let new_marks: Vec<_> = carried
+                .filter(|(_, key)| missing.remove(key))
+                .map(|(index, key)| Mark {
+                    index,
+                    name: key.ok().map(str::to_owned),
+                })
                 .collect();
-            let carried: Vec<_> = old
-                .marks
-                .iter()
-                .filter(|mark| mark.name.as_deref().is_some_and(|name| names.insert(name)))
-                .cloned()
-                .collect();
-            next.marks.extend(carried);
+            next.marks.extend(new_marks);
+        }
+        if next.marks.len() > before {
             next.had_marks = true;
             if selected.is_empty() && next.marks.len() == 1 {
                 next.lone = old.lone;

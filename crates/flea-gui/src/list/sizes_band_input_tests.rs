@@ -257,3 +257,6 @@ fn replacement_band_does_not_promote_a_located_lone_mark(cx: &mut TestAppContext
 
 #[path = "sizes_band_locate_regression_tests.rs"]
 mod locate_regressions;
+
+#[path = "sizes_reload_locate_tests.rs"]
+mod reload_locate;
