@@ -6,7 +6,7 @@ pkgrel=1
 pkgdesc='Fast, keyboard-first file manager for Linux'
 arch=('x86_64' 'aarch64')
 url='https://github.com/thisisgm/flea'
-license=('Apache-2.0' 'BSD-2-Clause' 'BSD-3-Clause' 'CC0-1.0' 'ISC' 'MIT' 'MPL-2.0' 'Unicode-3.0' 'Zlib')
+license=('Apache-2.0' 'BSD-2-Clause' 'BSD-3-Clause' 'CC0-1.0' 'ISC' 'MIT' 'Unicode-3.0' 'Zlib')
 
 depends=(
   'bat'                # colours code previews

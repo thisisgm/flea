@@ -1,6 +1,6 @@
 // One buffer plus a span each, see AGENTS.md "Why the listing is an arena".
 use super::scan::{S_IFMT, S_IFREG};
-use std::collections::HashMap;
+use foldhash::HashMap;
 use std::path::{Component, Path, PathBuf};
 use std::sync::OnceLock;
 
