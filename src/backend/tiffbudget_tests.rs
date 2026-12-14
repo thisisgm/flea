@@ -363,15 +363,15 @@ fn an_in_budget_bigtiff_still_reaches_its_helper() {
 }
 
 #[test]
-fn only_tiff_backed_types_are_read_for_the_budget() {
+fn only_image_types_are_read_for_the_budget() {
     let d = TestDir::new("tiffbudget-mime");
-    let path = d.join("huge.tif");
+    let path = d.join("huge.gif");
     write_tiff(&path, true, true, &size(true, 65536, 32768, 1, 8), 16, 4096);
     let tables = tables_at(&d, &[]);
     let (cache, table) = (&tables.cache, tables.specs.fingerprint());
     let hit = || cache.lookup(&path, MTIME, table);
-    for mime in ["video/mp4", "application/pdf", "image/svg+xml", "image/png"] {
-        assert!(!tiff_backed(&tables, mime), "{}", mime);
+    for mime in ["video/mp4", "application/pdf", "audio/mpeg", "text/plain"] {
+        assert!(!image_mime(&tables, mime), "{}", mime);
         assert!(
             admit(&tables, &job_for(&path, mime)),
             "{} was read as a TIFF",
@@ -379,9 +379,16 @@ fn only_tiff_backed_types_are_read_for_the_budget() {
         );
     }
     assert!(matches!(hit(), Hit::Miss));
-    for mime in ["image/x-adobe-dng", "image/x-phaseone-iiq"] {
-        assert!(tiff_backed(&tables, mime), "{}", mime);
+    for mime in [
+        "image/tiff",
+        "image/x-adobe-dng",
+        "image/x-phaseone-iiq",
+        "image/gif",
+        "image/bmp",
+        "image/avif",
+    ] {
+        assert!(image_mime(&tables, mime), "{}", mime);
     }
-    assert!(!admit(&tables, &job_for(&path, "image/tiff")));
+    assert!(!admit(&tables, &job_for(&path, "image/gif")));
     assert!(matches!(hit(), Hit::Failed));
 }

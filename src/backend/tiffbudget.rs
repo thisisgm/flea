@@ -25,7 +25,6 @@ const CLASSIC_MAGIC: u64 = 42;
 const BIGTIFF_MAGIC: u64 = 43;
 const BIGTIFF_OFFSET_BYTES: u64 = 8;
 const BIGTIFF_RESERVED: u64 = 0;
-const TIFF_MIME: &str = "image/tiff";
 
 // The first image's size facts, as the decoder will allocate them.
 #[derive(Debug, PartialEq, Eq)]
@@ -49,7 +48,7 @@ impl Facts {
 
 // False only for a TIFF over budget, after its fail marker is written; anything unreadable is left to the decoder.
 pub(crate) fn admit(tables: &Tables, job: &Job) -> bool {
-    if !tiff_backed(tables, &job.mime) || !refused(&job.path) {
+    if !image_mime(tables, &job.mime) || !refused(&job.path) {
         return true;
     }
     record_failure_for(
@@ -62,13 +61,13 @@ pub(crate) fn admit(tables: &Tables, job: &Job) -> bool {
     false
 }
 
-// Only a TIFF, or a camera RAW handed over as itself, is opened here; every other type costs no extra read.
-pub(crate) fn tiff_backed(tables: &Tables, mime: &str) -> bool {
-    let canonical = tables.aliases.canonical(mime);
-    canonical == TIFF_MIME
-        || flea::rawname::FORMATS
-            .iter()
-            .any(|(_, raw)| tables.aliases.canonical(raw) == canonical)
+// Only image types are opened here: image helpers sniff TIFF magic under other extensions, while videos and documents pay no read.
+pub(crate) fn image_mime(tables: &Tables, mime: &str) -> bool {
+    tables
+        .aliases
+        .canonical(mime)
+        .get(..6)
+        .is_some_and(|prefix| prefix.eq_ignore_ascii_case("image/"))
 }
 
 pub(crate) fn refused(path: &Path) -> bool {
