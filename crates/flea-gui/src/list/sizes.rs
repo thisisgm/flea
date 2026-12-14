@@ -282,14 +282,16 @@ impl Shell {
         if state.key.as_ref() == Some(&key) {
             return;
         }
-        let visible = demand::visible(host, self.view == View::Columns);
-        match host
-            .sizes
-            .retain_visible(backend, &visible, host.nav.order.key == "size")
-        {
-            Ok(true) => Self::defer_size_order(side, window, cx),
-            Ok(false) => {}
-            Err(error) => host.record_error(error, &self.locale),
+        if !host.sizes.waiting.is_empty() {
+            let visible = demand::visible(host, self.view == View::Columns);
+            match host
+                .sizes
+                .retain_visible(backend, &visible, host.nav.order.key == "size")
+            {
+                Ok(true) => Self::defer_size_order(side, window, cx),
+                Ok(false) => {}
+                Err(error) => host.record_error(error, &self.locale),
+            }
         }
         host.sizes.discard_cancelled(&mut host.list.borrow_mut());
         let state = &mut host.sizes;

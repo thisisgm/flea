@@ -184,10 +184,7 @@ pub(super) fn paint_icon(
     layout: (&ListView, Metrics),
     ink: Hsla,
     origin: (Pixels, Pixels, Option<&flea::protocol::RowFacts>),
-    captured: (
-        &std::cell::RefCell<Vec<crate::row::language_capture::Painted>>,
-        f32,
-    ),
+    label_x: f32,
     window: &mut Window,
     cx: &mut App,
 ) -> (usize, usize) {
@@ -195,7 +192,7 @@ pub(super) fn paint_icon(
     let (left, top, row) = origin;
     let offset =
         leading(view, &metrics) + row.map_or(0., |row| super::outline::indent(row, &metrics));
-    let cut = shown.clip == Some(ClipMark::Cut);
+    shown.painted_mark.set(None);
     if let Some(picture) = &shown.picture {
         let side = if view.dual {
             metrics.mark
@@ -222,22 +219,11 @@ pub(super) fn paint_icon(
         .unwrap_or(Mark::File);
     let (key, data) = mark.svg();
     let slot = Bounds::new(at, size(px(metrics.mark), px(metrics.mark)));
-    if paint_mark(key.clone(), data, at, metrics.mark, ink, window, cx) && row.is_some() {
-        captured
-            .0
-            .borrow_mut()
-            .push(crate::row::language_capture::Painted {
-                index: shown.index,
-                key,
-                data,
-                ink,
-                slot,
-                label_x: captured.1,
-                cursor: shown.state.cursor,
-                hovered: shown.state.hovered,
-                cut,
-                opacity: ink.a,
-            });
+    if paint_mark(key, data, at, metrics.mark, ink, window, cx) && row.is_some() {
+        shown.painted_mark.set(Some((
+            mark,
+            crate::row::language_capture::Placement { ink, slot, label_x },
+        )));
     }
     (1, 0)
 }

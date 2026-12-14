@@ -162,6 +162,7 @@ pub struct Drawn {
     clip: Option<Clip>,
     language: Option<(SharedString, &'static [u8])>,
     bold: bool,
+    painted_mark: std::cell::Cell<Option<crate::row::language_capture::Placement>>,
 }
 
 impl Drawn {
@@ -202,7 +203,6 @@ struct Bold {
 
 /// Paint state the grid keeps across frames: shaped tiles, the drop labels, and what the last frame drew.
 pub struct GridState {
-    pub(crate) language_paint: std::cell::RefCell<Vec<crate::row::language_capture::Painted>>,
     pub font: Font,
     pub(crate) frame_held: Option<Rc<Held>>,
     tiles: TileCache,
@@ -226,7 +226,6 @@ impl GridState {
     pub fn new(font: Font) -> Self {
         Self {
             font,
-            language_paint: Default::default(),
             frame_held: None,
             tiles: TileCache::default(),
             labels: Default::default(),

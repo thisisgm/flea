@@ -169,20 +169,18 @@ fn glass_p2_row_icons_and_chevrons() {
                     })
                     .expect("row paint window");
                 let icons = handle
-                    .read_with(&cx, |root, _| {
-                        let capture = |marks: &RefCell<Vec<Painted>>| {
-                            marks
-                                .borrow()
-                                .iter()
-                                .map(|mark| (mark.index, mark.ink))
-                                .collect::<BTreeMap<_, _>>()
-                        };
-                        match view {
-                            View::List => capture(&root.list.borrow().language_paint),
-                            View::Columns => capture(&root.track.borrow().language_paint),
-                            View::Grid => capture(&root.grid.borrow().language_paint),
-                            _ => unreachable!(),
-                        }
+                    .read_with(&cx, |root, _| match view {
+                        View::List => captured_inks(root.list.borrow().language_marks()),
+                        View::Columns => root
+                            .track
+                            .borrow()
+                            .language_paint
+                            .borrow()
+                            .iter()
+                            .map(|mark| (mark.index, mark.ink))
+                            .collect(),
+                        View::Grid => captured_inks(root.grid.borrow().language_marks()),
+                        _ => unreachable!(),
                     })
                     .expect("row paint window");
                 assert_eq!(
@@ -300,4 +298,8 @@ fn glass_p2_row_icons_and_chevrons() {
         "the stock fixtures exercise minimum cut opacity"
     );
     assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+fn captured_inks(marks: impl Iterator<Item = Painted>) -> BTreeMap<usize, Hsla> {
+    marks.map(|mark| (mark.index, mark.ink)).collect()
 }

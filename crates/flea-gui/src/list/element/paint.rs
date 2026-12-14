@@ -33,7 +33,6 @@ impl ListElement {
         let theme = cx.try_global::<Theme>().copied().unwrap_or_default();
         let mut icons = crate::palette::RowIcons::new(plane, theme.surface);
         let state = self.state.borrow();
-        state.language_paint.borrow_mut().clear();
         let view = &state.view;
         let left = bounds.origin.x;
         let row = metrics.row;
@@ -143,7 +142,7 @@ impl ListElement {
                             (view, metrics),
                             ink,
                             origin,
-                            (&state.language_paint, f32::from(left) + layout.name.x),
+                            f32::from(left) + layout.name.x,
                             window,
                             cx,
                         );

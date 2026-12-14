@@ -145,6 +145,7 @@ impl GridElement {
                 .map_or(0., |tile| tile.text_height(drawn_lines, line));
             caption.height = caption.height.max(painted_height.ceil());
             drawn.push(Drawn {
+                painted_mark: Default::default(),
                 view: at,
                 listing,
                 cell,
@@ -307,7 +308,6 @@ impl Element for GridElement {
         let marks =
             crate::window::glass::producers::row_marks(ink.background, ink.foreground, window, cx);
         let mut state = self.state.borrow_mut();
-        state.language_paint.borrow_mut().clear();
         state.frames += 1;
         let state = &*state;
         let origin = bounds.origin;

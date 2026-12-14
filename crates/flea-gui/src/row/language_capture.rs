@@ -2,6 +2,37 @@
 use flea::jsondoc::Json;
 use gpui::{Bounds, Hsla, Pixels, SharedString};
 
+#[derive(Clone, Copy)]
+pub(crate) struct Placement {
+    pub ink: Hsla,
+    pub slot: Bounds<Pixels>,
+    pub label_x: f32,
+}
+
+impl Placement {
+    pub(crate) fn receipt(
+        self,
+        index: usize,
+        (key, data): (SharedString, &'static [u8]),
+        cursor: bool,
+        hovered: bool,
+        cut: bool,
+    ) -> Painted {
+        Painted {
+            index,
+            key,
+            data,
+            ink: self.ink,
+            slot: self.slot,
+            label_x: self.label_x,
+            cursor,
+            hovered,
+            cut,
+            opacity: self.ink.a,
+        }
+    }
+}
+
 pub(crate) struct Painted {
     pub index: usize,
     pub key: SharedString,

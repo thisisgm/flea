@@ -80,9 +80,9 @@ fn check(cx: &mut gpui::TestAppContext, view: View) {
                 let host = shell.panes[shell.focus_side].as_ref().unwrap();
                 if view == View::Grid {
                     let grid = host.grid.as_ref().unwrap().state.borrow();
-                    grid.language_paint.borrow_mut().clear();
+                    grid.clear_language_marks();
                 } else {
-                    host.list.borrow().language_paint.borrow_mut().clear();
+                    host.list.borrow().clear_language_marks();
                 }
             })
         });
