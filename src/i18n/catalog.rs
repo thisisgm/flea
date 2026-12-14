@@ -1,6 +1,6 @@
 use super::document::{self, MAX_BYTES};
 use crate::jsondoc::Json;
-use std::collections::HashMap;
+use foldhash::{HashMap, HashMapExt};
 use std::io::Read;
 use std::path::Path;
 
@@ -39,12 +39,19 @@ pub(super) fn parse(text: &str, menu: bool) -> Catalog {
     })
 }
 
+#[cfg(test)]
+thread_local! {
+    pub(super) static PARSE_COUNT: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 // Sample input: {"items":{"other":"%1 items"}}; menu mode consumes {"apps":{"label":"Apps"}}.
 pub(super) fn parse_checked(text: &str, menu: bool) -> Result<Catalog, String> {
+    #[cfg(test)]
+    PARSE_COUNT.set(PARSE_COUNT.get() + 1);
     let Json::Obj(pairs) = document::parse(text)? else {
         return Err("expected a catalog object".into());
     };
-    let mut catalog = Catalog::new();
+    let mut catalog = Catalog::with_capacity(pairs.len());
     for (key, value) in pairs {
         if menu {
             if let Json::Obj(fields) = value {
@@ -61,14 +68,28 @@ pub(super) fn parse_checked(text: &str, menu: bool) -> Result<Catalog, String> {
     Ok(catalog)
 }
 
+pub(super) fn parse_for(text: &str, path: &Path, menu: bool) -> Catalog {
+    parse_checked(text, menu).unwrap_or_else(|error| {
+        eprintln!("flea: refusing i18n catalog {}: {error}", path.display());
+        Catalog::new()
+    })
+}
+
+pub(super) fn fallback_english(english: &Catalog, builtin: &str, matched: bool) -> Catalog {
+    if matched {
+        return Catalog::new();
+    }
+    let mut fallback = parse(builtin, false);
+    fallback.retain(|key, _| !english.contains_key(key));
+    fallback.shrink_to_fit();
+    fallback
+}
+
 pub(super) fn load(path: &Path, menu: bool) -> Catalog {
     let Some(text) = read(path) else {
         return Catalog::new();
     };
-    parse_checked(&text, menu).unwrap_or_else(|error| {
-        eprintln!("flea: refusing i18n catalog {}: {error}", path.display());
-        Catalog::new()
-    })
+    parse_for(&text, path, menu)
 }
 
 fn present(value: &Json) -> Option<&str> {

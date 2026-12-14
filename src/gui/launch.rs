@@ -56,11 +56,12 @@ pub(crate) fn settle_state() {
             return;
         }
     };
-    if let Err(e) = store.settle() {
+    let (state, settle_err) = store.settle_and_read();
+    if let Some(e) = settle_err {
         eprintln!("flea: the view state was not settled ({})", e);
     }
     // Refresh an enabled shelf's installed plugin before the window opens.
-    if let Err(e) = shelfplugin::refresh(uistatecli::shelf_enabled(&store.read())) {
+    if let Err(e) = shelfplugin::refresh(uistatecli::shelf_enabled(&state)) {
         eprintln!("flea: the shelf plugin was not refreshed ({})", e);
     }
 }

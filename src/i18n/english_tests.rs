@@ -92,3 +92,29 @@ fn english_round_trip_reloads_both_catalogs_and_leaves_held_snapshots_intact() {
     check_english(&original);
     assert!(!next.poll_changed());
 }
+
+#[test]
+fn verbatim_disk_english_skips_the_embedded_parse() {
+    let f = Fixture::new();
+    f.registry();
+    f.write("source/i18n/en/flea.json", super::BUILTIN_ENGLISH);
+    f.write(
+        "installed/i18n/en/flea.json",
+        r#"{"folder.empty":"Installed override"}"#,
+    );
+
+    super::catalog::PARSE_COUNT.set(0);
+    let i = I18n::load(f.paths());
+    assert_eq!(super::catalog::PARSE_COUNT.get(), 2);
+    assert_eq!(i.tr("folder.empty"), "Installed override");
+    assert_eq!(i.tr("mime.png"), "PNG image");
+    assert!(i.builtin_english.is_empty());
+
+    f.write("source/i18n/en/flea.json", r#"{"app.name":"Local name"}"#);
+    super::catalog::PARSE_COUNT.set(0);
+    let i = I18n::load(f.paths());
+    assert_eq!(super::catalog::PARSE_COUNT.get(), 3);
+    assert_eq!(i.tr("app.name"), "Local name");
+    assert_eq!(i.tr("mime.png"), "PNG image");
+    assert!(i.builtin_english.contains_key("mime.png"));
+}
