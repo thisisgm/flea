@@ -125,7 +125,10 @@ pub const FORK_NOTCH_LINES: f64 = 3.;
 /// Velocity decays by 0.998 per millisecond, so a tail is about half a second of lift velocity.
 pub const MOMENTUM_DECAY: f64 = 0.998;
 pub const VELOCITY_WINDOW_MS: f64 = 100.;
-pub const MIN_SPAN_MS: f64 = 16.;
+/// The span floor once two samples bound the window, short enough for a 240 Hz flick's true speed.
+pub const MIN_SPAN_MS: f64 = 4.;
+/// A lone sample has no measured span, so it keeps one 60 Hz frame.
+pub const LONE_SPAN_MS: f64 = 16.;
 pub const SPAN_ANCHOR_MS: f64 = 50.;
 pub const MAX_V_PX_PER_MS: f64 = 6.;
 pub const STOP_V_PX_PER_MS: f64 = 0.03;
@@ -207,9 +210,11 @@ pub struct Sample {
 /// Velocity over the stroke's last 100 ms; the span starts at the event before the first in-window sample.
 pub fn lift_velocity(samples: &[Sample], end: f64) -> (f64, f64) {
     let (mut xs, mut ys, mut anchor, mut first, mut last, mut n) = (0., 0., -1., -1., -1., 0);
+    let mut bounds = 0;
     for sample in samples {
         if sample.t <= end - VELOCITY_WINDOW_MS {
             anchor = sample.t;
+            bounds = 1;
         } else if sample.t <= end {
             xs += sample.x;
             ys += sample.y;
@@ -226,7 +231,12 @@ pub fn lift_velocity(samples: &[Sample], end: f64) -> (f64, f64) {
     if anchor < 0. {
         anchor = first;
     }
-    let span = MIN_SPAN_MS.max(last - anchor);
+    let floor = if n + bounds >= 2 {
+        MIN_SPAN_MS
+    } else {
+        LONE_SPAN_MS
+    };
+    let span = floor.max(last - anchor);
     let (mut vx, mut vy) = (xs / span, ys / span);
     let mut speed = (vx * vx + vy * vy).sqrt();
     if speed > MAX_V_PX_PER_MS {

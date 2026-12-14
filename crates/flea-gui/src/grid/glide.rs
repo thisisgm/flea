@@ -1,6 +1,9 @@
 //! A wheel notch's OutCubic glide: the scroll lands at once and paint follows from where it was drawn.
 use super::{FocusFacts, GridView, Shown};
-use crate::input::scroll::{out_cubic, RETURN_MS};
+use crate::input::{
+    pacing::FIRST_STEP_MS,
+    scroll::{out_cubic, RETURN_MS},
+};
 use std::time::Instant;
 
 /// A wheel notch's glide, from the drawn position to the written one over the list's RETURN_MS.
@@ -42,13 +45,15 @@ impl GridView {
             .map_or(self.scroll, |glide| glide.at)
     }
 
-    /// One frame of the glide; false once it lands, or once another write moved the scroll.
+    /// One frame of the glide on the frame clock; false once it lands, or once another write moved the scroll.
     pub fn step_glide(&mut self, now: Instant) -> bool {
         let scroll = self.scroll;
         let Some(glide) = &mut self.glide else {
             return false;
         };
-        let t = now.saturating_duration_since(glide.start).as_secs_f64() * 1000. / RETURN_MS;
+        // The first frame moves at least one 240 Hz frame, so the notch never draws where it stood.
+        let ms = now.saturating_duration_since(glide.start).as_secs_f64() * 1000.;
+        let t = ms.max(FIRST_STEP_MS) / RETURN_MS;
         if glide.to != scroll || t >= 1. {
             self.glide = None;
             return false;

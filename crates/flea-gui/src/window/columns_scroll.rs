@@ -1,16 +1,17 @@
 //! Each track retains the shared kinetic policy, the notch glide and the bar's reveal state.
 use crate::input::{
-    scroll::{is_touchpad, Axis, Limits, Wheel, TOUCH_GAIN},
-    Frame, Glide, PaneInput,
+    pacing::{ungained, EventClock},
+    scroll::{Axis, Limits},
+    wheel_ms_since as ms_since, Frame, Glide, PaneInput,
 };
-use gpui::{ScrollDelta, ScrollWheelEvent, TouchPhase};
+use gpui::{ScrollWheelEvent, TouchPhase};
 use std::{rc::Rc, time::Instant};
 
 #[derive(Default)]
 pub(crate) struct Scrolling {
     pub input: PaneInput,
     path: String,
-    epoch: Option<Instant>,
+    clock: EventClock,
     snapshot: usize,
 }
 
@@ -22,7 +23,8 @@ impl crate::state::Shell {
         cx: &mut gpui::Context<Self>,
     ) {
         let blocked = self.wheel_blocked(cx);
-        let now = cx.background_executor().now();
+        // Motion samples the frame's target time, so a step never carries draw-start jitter.
+        let now = window.frame_time();
         let reduced = cx.reduce_motion();
         let Some(host) = &mut self.panes[side] else {
             return;
@@ -141,7 +143,13 @@ impl Scrolling {
         frame.scroll
     }
 
-    pub fn wheel(&mut self, event: &ScrollWheelEvent, now: Instant, reduced: bool) -> bool {
+    pub fn wheel(
+        &mut self,
+        event: &ScrollWheelEvent,
+        clock: (Instant, Option<u32>),
+        reduced: bool,
+    ) -> bool {
+        let (now, stamp) = clock;
         let in_stroke = self.input.stroke || event.touch_phase != TouchPhase::Moved;
         self.input.stroke = match event.touch_phase {
             TouchPhase::Started => true,
@@ -151,7 +159,8 @@ impl Scrolling {
         let Some(mut axis) = self.axis() else {
             return false;
         };
-        let Some(mut wheel) = crate::input::wheel_delivery(event, in_stroke) else {
+        // Columns touchpad pixels pass through ungained, as v0.3.12's FastScrollHandler moves them.
+        let Some(wheel) = ungained(event, in_stroke) else {
             self.input.kinetic.press(&mut axis);
             self.input.kinetic.start_return(&mut axis, true);
             self.input.glide = None;
@@ -159,26 +168,16 @@ impl Scrolling {
             self.update_motion_at(now);
             return true;
         };
-        // Columns touchpad pixels pass through ungained, as v0.3.12's FastScrollHandler moves them.
-        if let ScrollDelta::Pixels(pixels) = event.delta {
-            let y = f64::from(f32::from(pixels.y));
-            wheel = if is_touchpad(wheel.phase) {
-                Wheel {
-                    pixel: y / TOUCH_GAIN,
-                    ..wheel
-                }
-            } else {
-                Wheel {
-                    pixel: y,
-                    ..Wheel::default()
-                }
-            };
+        // The follow closes to the event's own time first, so the new lag starts from what is drawn then.
+        let lagging = self.input.kinetic.lag() != 0.;
+        if let Some(was) = self.input.motion_at.filter(|_| lagging) {
+            self.input.kinetic.catch_up(ms_since(was, now));
         }
+        let motion = self.input.motion_state();
         let before = axis.at;
         let frame = self.input.frame.unwrap();
         let from = self.input.drawn(frame.scroll);
-        let epoch = *self.epoch.get_or_insert(now);
-        let at = now.saturating_duration_since(epoch).as_secs_f64() * 1000.;
+        let at = self.clock.ms(now, stamp);
         let consumed = self.input.kinetic.wheel(&mut axis, wheel, at, reduced);
         let to = self.apply(axis);
         if wheel.angle != 0. && !reduced && before != axis.at {
@@ -190,6 +189,14 @@ impl Scrolling {
         }
         if before != axis.at {
             self.input.moved(now);
+        }
+        // A motion this event started or retargeted runs from the event, never from an older frame.
+        let fresh = lagging
+            || self.input.kinetic.lag() != 0.
+            || self.input.glide != motion.1
+            || self.input.kinetic.running() != motion.2;
+        if fresh && self.input.moving() {
+            self.input.motion_at = Some(now);
         }
         self.update_motion_at(now);
         consumed
@@ -205,9 +212,7 @@ impl Scrolling {
 
     pub fn advance(&mut self, now: Instant, reduced: bool) -> Option<f32> {
         let mut axis = self.axis()?;
-        let dt = self.input.motion_at.map_or(0., |at| {
-            now.saturating_duration_since(at).as_secs_f64() * 1000.
-        });
+        let dt = self.input.motion_at.map_or(0., |at| ms_since(at, now));
         let before = axis.at;
         let scroll = self.input.frame?.scroll;
         self.input.kinetic.advance(&mut axis, dt, reduced);
@@ -257,7 +262,7 @@ pub(super) fn snapshot(rows: &crate::columns::TrackRows, filter: Option<*const u
 #[cfg(test)]
 mod tests {
     use super::*;
-    use gpui::{point, px, size, Bounds};
+    use gpui::{point, px, size, Bounds, ScrollDelta};
     use std::time::Duration;
 
     #[test]
@@ -287,11 +292,11 @@ mod tests {
             let mut state = Scrolling::default();
             frame.scroll = at;
             state.prepare("/files", frame, 0);
-            state.wheel(&wheel(outward), now, false);
+            state.wheel(&wheel(outward), (now, None), false);
             assert_eq!(state.input.motion_at, None);
             assert_eq!(state.input.frame.unwrap().scroll, at);
             let inward = now + Duration::from_millis(250);
-            state.wheel(&wheel(-outward), inward, false);
+            state.wheel(&wheel(-outward), (inward, None), false);
             let target = state.input.frame.unwrap().scroll;
             assert_ne!(target, at);
             state.advance(inward + Duration::from_millis(16), false);
@@ -341,3 +346,7 @@ mod tests {
         assert_eq!(changes.get(), 0);
     }
 }
+
+#[cfg(test)]
+#[path = "columns_pacing_tests.rs"]
+mod pacing_tests;

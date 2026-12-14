@@ -114,7 +114,7 @@ impl Shell {
         host.pane.scroll_extent = Some(frame.content);
         host.pane.scroll_to(frame.scroll);
         if let Some(grid) = host.grid.as_mut() {
-            grid.view.land_glide();
+            grid.land();
         }
         true
     }

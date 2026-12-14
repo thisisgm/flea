@@ -49,10 +49,22 @@ impl Shell {
         }
     }
 
+    #[cfg(test)]
     pub(crate) fn columns_scroll_wheel(
         &mut self,
         side: usize,
         event: &ScrollWheelEvent,
+        cx: &mut Context<Self>,
+    ) {
+        self.columns_scroll_wheel_at(side, event, None, cx);
+    }
+
+    /// One wheel event on the track under the pointer, with its device time in wrapping milliseconds.
+    pub(crate) fn columns_scroll_wheel_at(
+        &mut self,
+        side: usize,
+        event: &ScrollWheelEvent,
+        stamp: Option<u32>,
         cx: &mut Context<Self>,
     ) {
         if self.view != super::super::startup::View::Columns {
@@ -87,7 +99,7 @@ impl Shell {
         host.nav.gate.navigating(host.pane.now());
         let scroll = state.input.frame.map(|frame| frame.scroll);
         let motion = state.input.motion_state();
-        if state.wheel(event, now, reduced) {
+        if state.wheel(event, (now, stamp), reduced) {
             cx.stop_propagation();
         }
         let after = state.input.frame.map(|frame| frame.scroll);

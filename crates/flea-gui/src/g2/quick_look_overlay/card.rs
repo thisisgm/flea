@@ -56,7 +56,7 @@ impl Render for QuickLook {
             active
                 && (self.kept_shown
                     || self.revealed && (!picture || self.content_ready(cx) || self.waiting_due)),
-            cx.background_executor().now(),
+            window.frame_time(),
             cx.reduce_motion(),
         );
         if motion.animating {

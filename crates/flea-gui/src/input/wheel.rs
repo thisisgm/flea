@@ -42,6 +42,11 @@ pub(crate) fn delivery(event: &ScrollWheelEvent, in_stroke: bool) -> Option<Whee
     })
 }
 
+/// Milliseconds from `was` to `now`, zero when `was` lies ahead.
+pub(crate) fn ms_since(was: Instant, now: Instant) -> f64 {
+    now.saturating_duration_since(was).as_secs_f64() * 1000.
+}
+
 impl PaneInput {
     pub(crate) fn motion_state(&self) -> (f32, Option<Glide>, bool, Option<usize>) {
         (self.over, self.glide, self.kinetic.running(), self.hovered)
@@ -66,10 +71,9 @@ impl PaneInput {
         self.over = axis.at as f32 - pane.scroll_y;
         self.wrote = Some(pane.scroll_y);
     }
-    /// Milliseconds on the pane's own clock, the time base the tail's velocity window reads.
-    pub(super) fn ms(&mut self, now: Instant) -> f64 {
-        let epoch = *self.epoch.get_or_insert(now);
-        now.saturating_duration_since(epoch).as_secs_f64() * 1000.
+    /// Milliseconds on the event clock, the time base the tail's velocity window reads.
+    pub(super) fn ms(&mut self, now: Instant, stamp: Option<u32>) -> f64 {
+        self.clock.ms(now, stamp)
     }
     /// A press holds the tail, the return and a notch glide where they are drawn, for the row under it.
     pub(super) fn hold(&mut self, pane: &mut Pane) {
@@ -81,6 +85,7 @@ impl PaneInput {
             self.scrolled(pane.scroll_y, &mut pane.cursor);
         }
         if let Some(mut axis) = self.axis(pane.scroll_y) {
+            axis.at += self.kinetic.lag();
             self.kinetic.press(&mut axis);
             self.apply_axis(pane, axis);
         }
@@ -107,10 +112,8 @@ impl PaneInput {
     /// One presented frame of whichever motion runs; a position the motion did not write ends it first.
     pub fn step_motion(&mut self, now: Instant, pane: &mut Pane, reduced: bool) {
         self.settle(pane);
-        let dt = self.motion_at.map_or(0., |at| {
-            now.saturating_duration_since(at).as_secs_f64() * 1000.
-        });
-        if self.kinetic.running() {
+        let dt = self.motion_at.map_or(0., |at| ms_since(at, now));
+        if self.kinetic.moving() {
             if let Some(mut axis) = self.axis(pane.scroll_y) {
                 let before = pane.scroll_y;
                 self.kinetic.advance(&mut axis, dt, reduced);
@@ -155,6 +158,7 @@ impl Shell {
         let blocked = self.pointer_input_blocked(event.position, cx);
         let reduced = cx.reduce_motion();
         let now = cx.background_executor().now();
+        let stamp = window.scroll_event_timestamp_ms();
         let Some(host) = &mut self.panes[side] else {
             return;
         };
@@ -185,8 +189,13 @@ impl Shell {
             }
             return;
         };
+        // The follow closes to the event's own time first, so the new lag starts from what is drawn then.
+        let lagging = input.kinetic.lag() != 0.;
+        if let Some(was) = input.motion_at.filter(|_| lagging) {
+            input.kinetic.catch_up(ms_since(was, now));
+        }
         let from = input.drawn(host.pane.scroll_y);
-        let at = input.ms(now);
+        let at = input.ms(now, stamp);
         let consumed = input.kinetic.wheel(&mut axis, wheel, at, reduced);
         input.apply_axis(&mut host.pane, axis);
         if wheel.angle != 0. && !reduced && host.pane.scroll_y != before {
@@ -213,10 +222,17 @@ impl Shell {
         if consumed {
             cx.stop_propagation();
         }
+        // A motion this event started or retargeted runs from the event, never from an older frame.
+        let fresh = lagging
+            || input.kinetic.lag() != 0.
+            || input.glide != motion.1
+            || input.kinetic.running() != motion.2;
+        if input.moving() && fresh {
+            input.motion_at = Some(now);
+        } else if input.moving() {
+            input.motion_at.get_or_insert(now);
+        }
         if moved || motion != input.motion_state() {
-            if input.moving() {
-                input.motion_at.get_or_insert(now);
-            }
             if moved {
                 self.arm_input_tick(side, window, cx);
             }

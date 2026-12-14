@@ -171,7 +171,8 @@ fn g1_05_a_stroke_past_the_end_rubber_bands_and_returns_on_outcubic(cx: &mut Tes
             host.pane.scroll_y, max,
             "the pane keeps the clamped position"
         );
-        let drawn = host.input.drawn(host.pane.scroll_y);
+        // The written overshoot; the stroke's follow draws it within one input period.
+        let drawn = host.pane.scroll_y + host.input.over;
         assert!(
             drawn > max && drawn < max + 100.,
             "past the end the travel resists"

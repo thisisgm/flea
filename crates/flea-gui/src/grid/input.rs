@@ -220,7 +220,7 @@ impl Shell {
         let Some(grid) = host.grid.as_mut() else {
             return;
         };
-        grid.view.land_glide();
+        grid.land();
         let Some(grid) = host.grid.as_ref() else {
             return;
         };
@@ -291,6 +291,38 @@ impl Shell {
     #[cfg(test)]
     pub(crate) fn grid_scroll(&mut self, delta: f32, cx: &mut Context<Self>) -> bool {
         self.grid_scroll_at(delta, None, cx)
+    }
+
+    /// A touchpad or pixel event through the shared kinetic policy, so a lift leaves a momentum tail.
+    pub(crate) fn grid_touch_at(
+        &mut self,
+        event: &gpui::ScrollWheelEvent,
+        clock: (std::time::Instant, Option<u32>),
+        cx: &mut Context<Self>,
+    ) -> bool {
+        if self.view != View::Grid {
+            return false;
+        }
+        let Some(host) = self.panes[self.focus_side]
+            .as_mut()
+            .filter(|host| !host.pane.busy())
+        else {
+            return true;
+        };
+        let shown = host
+            .filter
+            .shown
+            .as_deref()
+            .map_or(Shown::All(host.pane.held.total), Shown::Only);
+        let focus = GridHost::focus(&host.pane);
+        let Some(grid) = host.grid.as_mut().filter(|grid| grid.next_view.is_none()) else {
+            return true;
+        };
+        host.nav.gate.navigating(host.pane.now());
+        if grid.touch_wheel(shown, &focus, event, clock) {
+            self.notify_pane_motion(self.focus_side, cx);
+        }
+        true
     }
 
     /// A scroll by `delta`, gliding from `glide_at` when a wheel notch asks for it.

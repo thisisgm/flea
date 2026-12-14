@@ -1,0 +1,125 @@
+//! List scrolling paces on the frame clock: a notch moves on its first frame and a 125 Hz stroke moves on every 240 Hz frame.
+use super::*;
+use crate::input::{
+    pacing::FIRST_STEP_MS,
+    scroll::{out_cubic, RETURN_MS},
+};
+use gpui::{point, px, ScrollDelta, ScrollWheelEvent, TouchPhase};
+use std::time::Duration;
+
+fn wheel(shell: &Entity<Shell>, cx: &mut VisualTestContext, delta: ScrollDelta, phase: TouchPhase) {
+    cx.update(|window, app| {
+        shell.update(app, |shell, cx| {
+            let frame = shell.panes[0].as_ref().unwrap().input.frame.unwrap();
+            let event = ScrollWheelEvent {
+                position: frame.bounds.center(),
+                delta,
+                modifiers: Default::default(),
+                touch_phase: phase,
+            };
+            shell.pointer_wheel(0, &event, window, cx);
+        })
+    });
+}
+
+// The drawn position, the written one and the follow's lag.
+fn drawn(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> (f32, f32, f64) {
+    shell.read_with(cx, |shell, _| {
+        let host = shell.panes[0].as_ref().unwrap();
+        (
+            host.input.drawn(host.pane.scroll_y),
+            host.pane.scroll_y,
+            host.input.kinetic.lag(),
+        )
+    })
+}
+
+const NOTCH: ScrollDelta = ScrollDelta::Lines(gpui::Point { x: 0., y: -3. });
+
+#[gpui::test]
+fn a_list_notch_moves_on_the_frame_drawn_at_its_own_instant(cx: &mut TestAppContext) {
+    let (shell, cx, _lines, _) = hundred_k(cx);
+    draw(cx);
+    let (start, _, _) = drawn(&shell, cx);
+    wheel(&shell, cx, NOTCH, TouchPhase::Moved);
+    let (_, target, _) = drawn(&shell, cx);
+    assert_eq!(target - start, 288.);
+    draw(cx);
+    let (first, _, _) = drawn(&shell, cx);
+    let expected = start + 288. * out_cubic(FIRST_STEP_MS / RETURN_MS) as f32;
+    assert!(
+        first > start && (first - expected).abs() < 0.01,
+        "frame 0 draws {first}, one 240 Hz step of OutCubic is {expected}"
+    );
+    close(&shell, cx);
+}
+
+#[gpui::test]
+fn a_mid_glide_list_notch_runs_from_its_own_event(cx: &mut TestAppContext) {
+    let (shell, cx, _lines, _) = hundred_k(cx);
+    draw(cx);
+    wheel(&shell, cx, NOTCH, TouchPhase::Moved);
+    draw(cx);
+    cx.executor().advance_clock(Duration::from_millis(8));
+    draw(cx);
+    let (before, _, _) = drawn(&shell, cx);
+    cx.executor().advance_clock(Duration::from_millis(4));
+    wheel(&shell, cx, NOTCH, TouchPhase::Moved);
+    let (motion_at, now) = shell.read_with(cx, |shell, cx| {
+        let input = &shell.panes[0].as_ref().unwrap().input;
+        (input.motion_at, cx.background_executor().now())
+    });
+    assert_eq!(motion_at, Some(now), "the retarget runs from its event");
+    draw(cx);
+    let elapsed = shell.read_with(cx, |shell, _| {
+        let glide = shell.panes[0].as_ref().unwrap().input.glide;
+        f64::from(glide.expect("the retarget glides").elapsed)
+    });
+    assert_eq!(
+        elapsed, 0.,
+        "the retarget's frame at its own instant runs 0 ms, never the 4 ms back to the last frame"
+    );
+    assert!(drawn(&shell, cx).0 > before);
+    close(&shell, cx);
+}
+
+#[gpui::test]
+fn a_125_hz_list_stroke_moves_on_every_240_hz_frame(cx: &mut TestAppContext) {
+    let (shell, cx, _lines, _) = hundred_k(cx);
+    draw(cx);
+    let (period, frame) = (8_000_000_u64, 4_166_667_u64);
+    let last = 25_u64;
+    let mut events = vec![(0, TouchPhase::Started, 0.)];
+    events.extend((1..=last).map(|at| (at * period, TouchPhase::Moved, -10.)));
+    events.push(((last + 1) * period, TouchPhase::Ended, 0.));
+    let (mut clock, mut next, mut previous) = (0_u64, 0, None);
+    let (mut statics, mut steps) = (0, 0);
+    for index in 0..60_u64 {
+        let at = index * frame;
+        while next < events.len() && events[next].0 <= at {
+            let (when, phase, y) = events[next];
+            cx.executor()
+                .advance_clock(Duration::from_nanos(when - clock));
+            clock = when;
+            wheel(&shell, cx, ScrollDelta::Pixels(point(px(0.), px(y))), phase);
+            next += 1;
+        }
+        cx.executor()
+            .advance_clock(Duration::from_nanos(at - clock));
+        clock = at;
+        draw(cx);
+        let (shown, _, _) = drawn(&shell, cx);
+        if let Some(before) = previous.filter(|_| at > period && at <= last * period) {
+            let step: f32 = shown - before;
+            assert!(step >= 0., "frame {index} moved back by {step}");
+            statics += usize::from(step == 0.);
+            steps += 1;
+        }
+        previous = Some(shown);
+    }
+    assert!(steps > 40, "the stroke spans {steps} frames");
+    assert_eq!(statics, 0, "no 240 Hz frame is static inside the stroke");
+    let (_, _, lag) = drawn(&shell, cx);
+    assert_eq!(lag, 0., "the lift lands the follow at once");
+    close(&shell, cx);
+}

@@ -215,8 +215,9 @@ impl Shell {
         &mut self,
         side: usize,
         event: &ScrollWheelEvent,
+        stamp: Option<u32>,
         cx: &mut Context<Self>,
     ) {
-        self.columns_scroll_wheel(side, event, cx);
+        self.columns_scroll_wheel_at(side, event, stamp, cx);
     }
 }
