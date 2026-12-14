@@ -377,3 +377,20 @@ fn a_decoder_failure_records_its_marker_under_the_loaded_table() {
         Hit::Miss
     ));
 }
+
+#[test]
+fn queued_thumbnails_take_newest_and_drop_oldest() {
+    let pool = Pool::idle();
+    for index in 0..MAX_QUEUE {
+        assert!(pool.submit(job(&index.to_string())).is_empty());
+    }
+    let dropped = pool.submit(job("newest"));
+    assert_eq!(dropped.len(), 1);
+    assert_eq!(dropped[0].path, Path::new("0"));
+    let mut queue = pool.inner.0.lock().unwrap();
+    assert_eq!(Pool::take(&mut queue).unwrap().path, Path::new("newest"));
+    assert_eq!(
+        Pool::take(&mut queue).unwrap().path,
+        Path::new(&(MAX_QUEUE - 1).to_string())
+    );
+}

@@ -114,6 +114,7 @@ impl SelectionPreview {
         }
         self.visible = false;
         self.refinement_mode = RefinementMode::Active;
+        self.picture_resize = Default::default();
         *self.rect.borrow_mut() = None;
     }
 

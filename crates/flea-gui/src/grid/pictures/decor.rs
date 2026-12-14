@@ -83,6 +83,61 @@ fn reduce(image: &RenderImage, width: u32, height: u32) -> Option<Arc<RenderImag
     Some(Arc::new(RenderImage::new(vec![image::Frame::new(reduced)])))
 }
 
+fn needs_mark(picture: &Thumbnail, side: u32, level: f32) -> bool {
+    let (w, h) = picture.decoded();
+    w.max(h) > side || level < 1.
+}
+
+fn make_mark(picture: &Thumbnail, side: u32, level: f32) -> Option<Arc<Thumbnail>> {
+    let (w, h) = picture.decoded();
+    let fit = f64::from(side) / f64::from(w.max(h).max(1));
+    let image = if fit < 1. {
+        let to = |edge: u32| ((f64::from(edge) * fit).round() as u32).max(1);
+        reduce(&picture.image, to(w), to(h))?
+    } else {
+        Arc::clone(&picture.image)
+    };
+    let image = if level < 1. {
+        fade(&image, level)?
+    } else {
+        image
+    };
+    Some(Arc::new(Thumbnail {
+        identity: picture.identity.clone(),
+        kind: picture.kind,
+        image,
+    }))
+}
+
+impl Faded {
+    fn matches(&self, side: u32, level: f32) -> bool {
+        self.side == side && self.level == level.to_bits()
+    }
+}
+
+impl super::Map {
+    fn keep_mark(
+        &mut self,
+        picture: &Thumbnail,
+        side: u32,
+        level: f32,
+        copy: Option<Arc<Thumbnail>>,
+        work: Option<gpui::Task<()>>,
+    ) {
+        let mark = Faded {
+            level: level.to_bits(),
+            side,
+            _source: Arc::clone(&picture.image),
+            copy,
+            _work: work,
+        };
+        let old = self.faded.insert(image_key(&picture.image), mark);
+        if let Some(copy) = old.and_then(|mark| mark.copy) {
+            self.retired.push(Arc::clone(&copy.image));
+        }
+    }
+}
+
 impl Pictures {
     pub(crate) fn record_paint(
         &self,
@@ -129,53 +184,66 @@ impl Pictures {
     pub fn waiting(&self) -> Vec<usize> {
         self.map.borrow().pending().collect()
     }
-    /// A row's picture as its mark slot draws it: filtered down to the slot's device side and, for a cut row, at its dimmed share; made once and retired with its source.
+    /// Lend the original while the mark's exact resize and cut opacity are prepared.
     pub fn slotted(&self, picture: Arc<Thumbnail>, side: u32, level: f32) -> Arc<Thumbnail> {
-        let (w, h) = picture.decoded();
-        let fit =
-            (f64::from(side) / f64::from(w.max(1))).min(f64::from(side) / f64::from(h.max(1)));
-        if fit >= 1. && level >= 1. {
+        if !needs_mark(&picture, side, level) {
             return picture;
         }
         let mut map = self.map.borrow_mut();
         let key = image_key(&picture.image);
-        if let Some(faded) = map.faded.get(&key).filter(|faded| {
-            faded.level == level.to_bits()
-                && faded.side == side
-                && Arc::ptr_eq(&faded.source, &picture.image)
-        }) {
-            return Arc::clone(&faded.copy);
+        if let Some(mark) = map.faded.get(&key).filter(|mark| mark.matches(side, level)) {
+            return mark.copy.clone().unwrap_or(picture);
         }
-        let sized = if fit < 1. {
-            let to = |edge: u32| ((f64::from(edge) * fit).round() as u32).max(1);
-            reduce(&picture.image, to(w), to(h))
-        } else {
-            Some(Arc::clone(&picture.image))
-        };
-        let Some(image) = sized.and_then(|image| {
-            if level < 1. {
-                fade(&image, level)
-            } else {
-                Some(image)
-            }
-        }) else {
+        let Some((cx, owner)) = self.presentation.borrow().owner.clone() else {
             return picture;
         };
-        let faded = Arc::new(Thumbnail {
-            identity: picture.identity.clone(),
-            kind: picture.kind,
-            image,
+        let source = Arc::clone(&picture);
+        let work = cx
+            .background_executor()
+            .spawn(async move { make_mark(&source, side, level) });
+        let map_ref = Rc::downgrade(&self.map);
+        let task = cx.spawn(async move |cx| {
+            let copy = work.await;
+            cx.update(|cx| {
+                let Some(map) = map_ref.upgrade() else {
+                    return;
+                };
+                let mut map = map.borrow_mut();
+                if let Some(mark) = map
+                    .faded
+                    .get_mut(&key)
+                    .filter(|mark| mark.matches(side, level))
+                {
+                    mark.copy = copy;
+                    cx.notify(owner);
+                }
+            });
         });
-        let kept = Faded {
-            level: level.to_bits(),
-            side,
-            source: Arc::clone(&picture.image),
-            copy: Arc::clone(&faded),
-        };
-        if let Some(old) = map.faded.insert(key, kept) {
-            map.retired.push(Arc::clone(&old.copy.image));
+        map.keep_mark(&picture, side, level, None, Some(task));
+        picture
+    }
+
+    #[cfg(test)]
+    pub(crate) fn slotted_sync(
+        &self,
+        picture: Arc<Thumbnail>,
+        side: u32,
+        level: f32,
+    ) -> Arc<Thumbnail> {
+        if !needs_mark(&picture, side, level) {
+            return picture;
         }
-        faded
+        let mut map = self.map.borrow_mut();
+        if let Some(mark) = map
+            .faded
+            .get(&image_key(&picture.image))
+            .filter(|mark| mark.matches(side, level))
+        {
+            return mark.copy.clone().unwrap_or(picture);
+        }
+        let copy = make_mark(&picture, side, level);
+        map.keep_mark(&picture, side, level, copy.clone(), None);
+        copy.unwrap_or(picture)
     }
 
     /// The picture a List row or the active Columns track draws, only while the row's facts are the ones it was made from.

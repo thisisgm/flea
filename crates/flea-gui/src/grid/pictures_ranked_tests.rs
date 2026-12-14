@@ -292,6 +292,7 @@ fn fx477_same_folder_relist_keeps_drawn_answers_live(cx: &mut TestAppContext) {
     frame(cx, handle);
     deliver(cx, handle, &thumbed(row, PICTURE));
     cx.run_until_parked();
+    crate::grid::join_tests::presented_frame(cx, handle);
     read(cx, handle, |shell| {
         assert_eq!(pictures(shell).counters().answered, 1);
         assert_eq!(pictures(shell).counters().decoded, 1);

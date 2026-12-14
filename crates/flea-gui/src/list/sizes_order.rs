@@ -185,7 +185,6 @@ impl Shell {
                 let mut list = host.list.borrow_mut();
                 list.view.folder_size(host.pane.held.listing, row, size);
                 list.retain_folder_sizes(&host.sizes.sizes);
-                cx.notify();
                 let finished = host.nav.order.key == "size" && host.sizes.waiting.is_empty();
                 host.sizes.size_order.owed |= finished;
                 return finished;

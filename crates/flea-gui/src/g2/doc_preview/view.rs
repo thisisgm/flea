@@ -223,7 +223,7 @@ impl PdfView {
                 view.flush(cx);
                 cx.notify();
             });
-            window.refresh();
+            cx.notify();
         }
         self.schedule(cx);
     }

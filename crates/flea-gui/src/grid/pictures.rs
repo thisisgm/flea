@@ -15,6 +15,8 @@ pub(crate) mod policy;
 #[cfg(test)]
 #[path = "pictures/policy_readers_tests.rs"]
 mod policy_readers_tests;
+#[path = "pictures/presentation.rs"]
+mod presentation;
 #[path = "pictures/quality.rs"]
 mod quality;
 #[cfg(test)]
@@ -63,10 +65,7 @@ use std::{
 // Pane.qml settleMs, firstSettleMs and thumbCap; undrawn records give way first.
 const SETTLE_MS: u64 = 120;
 const FIRST_SETTLE_MS: u64 = 70;
-const CAP: usize = 240;
-const SLOT_MULT: usize = 2;
-const SLOT_PAD: usize = 24;
-pub(super) const SLOT_MIN: usize = 48;
+const CAP: usize = 512;
 const LIST_CAP: usize = 128;
 
 struct Redecode {
@@ -115,6 +114,16 @@ enum Slot {
 }
 
 impl Slot {
+    fn pixels(&self) -> u64 {
+        match self {
+            Self::Ready { picture, .. } => {
+                let (w, h) = picture.decoded();
+                u64::from(w) * u64::from(h)
+            }
+            _ => 0,
+        }
+    }
+
     fn identity(&self) -> Option<&Identity> {
         match self {
             Self::Asked { identity, .. }
@@ -141,8 +150,9 @@ pub(crate) struct Key {
 struct Faded {
     level: u32,
     side: u32,
-    source: Arc<RenderImage>,
-    copy: Arc<Thumbnail>,
+    _source: Arc<RenderImage>,
+    copy: Option<Arc<Thumbnail>>,
+    _work: Option<Task<()>>,
 }
 
 #[derive(Default)]
@@ -164,6 +174,7 @@ struct Map {
     names: HashMap<Box<str>, Option<Language>>,
     retired: Vec<Arc<RenderImage>>,
     counters: Counters,
+    motion: quality::Motion,
     refinements: HashMap<usize, crate::preview_quality::Refinement>,
     traces: HashMap<usize, crate::preview_trace::Trace>,
     bases: HashMap<usize, crate::preview_quality::Basis>,
@@ -184,6 +195,11 @@ impl Map {
     }
 
     fn forget(&mut self, row: usize) {
+        self.forget_slot(row);
+        self.order.retain(|kept| *kept != row);
+    }
+
+    fn forget_slot(&mut self, row: usize) {
         self.refresh.remove(&row);
         self.traces.remove(&row);
         self.bases.remove(&row);
@@ -193,21 +209,24 @@ impl Map {
         if let Some(Slot::Ready { picture, .. }) = self.slots.remove(&row) {
             self.retire(&picture);
         }
-        self.order.retain(|kept| *kept != row);
     }
 
     // A picture leaves the listing: its texture and its faded copy go to the atlas drop.
     fn retire(&mut self, picture: &Thumbnail) {
         self.retired.push(Arc::clone(&picture.image));
         self.counters.retired += 1;
-        if let Some(faded) = self.faded.remove(&image_key(&picture.image)) {
-            self.retired.push(Arc::clone(&faded.copy.image));
+        if let Some(copy) = self
+            .faded
+            .remove(&image_key(&picture.image))
+            .and_then(|faded| faded.copy)
+        {
+            self.retired.push(Arc::clone(&copy.image));
         }
     }
 
     // Faded copies whose source no Ready slot holds, made by a paint the source had already left.
     fn sweep_faded(&mut self) {
-        let held: Vec<usize> = self
+        let held: HashSet<usize> = self
             .slots
             .values()
             .filter_map(|slot| match slot {
@@ -222,8 +241,8 @@ impl Map {
             .filter(|key| !held.contains(key))
             .collect();
         for key in gone {
-            if let Some(faded) = self.faded.remove(&key) {
-                self.retired.push(Arc::clone(&faded.copy.image));
+            if let Some(copy) = self.faded.remove(&key).and_then(|faded| faded.copy) {
+                self.retired.push(Arc::clone(&copy.image));
             }
         }
     }
@@ -249,14 +268,7 @@ impl Map {
         if self.target.is_some() {
             LIST_CAP
         } else {
-            match &self.drawn {
-                Some(want) => want
-                    .count()
-                    .saturating_mul(SLOT_MULT)
-                    .saturating_add(SLOT_PAD)
-                    .clamp(SLOT_MIN, CAP),
-                None => CAP,
-            }
+            CAP
         }
     }
 
@@ -264,11 +276,7 @@ impl Map {
         self.slots
             .values()
             .chain(self.carried.iter())
-            .filter_map(|slot| match slot {
-                Slot::Ready { picture, .. } => Some(picture.decoded()),
-                _ => None,
-            })
-            .map(|(w, h)| u64::from(w) * u64::from(h))
+            .map(Slot::pixels)
             .sum()
     }
 
@@ -341,6 +349,7 @@ impl Map {
 
     fn clear(&mut self) -> Vec<usize> {
         while self.evict_carried() {}
+        self.motion = Default::default();
         self.traces.clear();
         self.bases.clear();
         for (_, mut refinement) in self.refinements.drain() {
@@ -348,7 +357,7 @@ impl Map {
         }
         let pending = self.pending().collect();
         for row in std::mem::take(&mut self.order) {
-            self.forget(row);
+            self.forget_slot(row);
         }
         self.slots.clear();
         self.refresh.clear();
@@ -367,7 +376,8 @@ fn image_key(image: &Arc<RenderImage>) -> usize {
 /// The production Decor: the thumbnails one pane lends its Grid tiles, List rows and active Columns track, and the Grid's language marks.
 #[derive(Default)]
 pub struct Pictures {
-    map: RefCell<Map>,
+    map: Rc<RefCell<Map>>,
+    presentation: RefCell<presentation::Presentation>,
     // The clipboard marks the pane's tiles wear, which Pictures draws through; it never paints marks of its own.
     clip: RefCell<Option<Rc<dyn Decor>>>,
 }

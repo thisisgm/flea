@@ -63,11 +63,11 @@ fn open(
 
 // One frame as production runs it, where render.rs syncs the pictures every frame: settle, sync, draw.
 fn step(cx: &mut TestAppContext, handle: WindowHandle<Shell>) {
-    frame(cx, handle);
+    crate::grid::join_tests::presented_frame(cx, handle);
     handle
         .update(cx, |shell, window, cx| shell.sync_grid_pictures(window, cx))
         .unwrap();
-    frame(cx, handle);
+    crate::grid::join_tests::presented_frame(cx, handle);
 }
 
 fn deliver(cx: &mut TestAppContext, handle: WindowHandle<Shell>, line: &str) -> bool {

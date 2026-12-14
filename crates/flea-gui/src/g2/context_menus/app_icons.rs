@@ -2,27 +2,26 @@
 use crate::{g2::quick_look_overlay, state::Shell};
 use flea::ui_logic_context_menus::fit::SLOT;
 use flea::ui_logic_open_with_properties::openwith::icons::Icons;
-use gpui::{App, Bounds, Context, Global, Pixels, RenderImage, Window};
+use gpui::{AnyWindowHandle, App, Bounds, Context, EntityId, Global, Pixels, RenderImage, Window};
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     sync::{atomic::AtomicU64, Arc},
-    time::Duration,
 };
 
 const MAX_HELD_ICONS: usize = 128;
-const REFRESH_DELAY: Duration = Duration::from_millis(16);
 type Key = (String, u32);
 
 struct Slot {
     request: u64,
     used: u64,
     image: Option<Arc<RenderImage>>,
+    watching: Option<HashSet<(AnyWindowHandle, EntityId)>>,
 }
 #[derive(Default)]
 pub(crate) struct AppIcons {
     held: HashMap<Key, Slot>,
     clock: u64,
-    refresh_pending: bool,
+    pending: HashMap<AnyWindowHandle, HashSet<EntityId>>,
     #[cfg(test)]
     completion_gate: Option<async_channel::Receiver<()>>,
 }
@@ -53,6 +52,7 @@ impl AppIcons {
                 request: self.clock,
                 used: self.clock,
                 image: None,
+                watching: Some(HashSet::new()),
             },
         );
         Some((self.clock, evicted))
@@ -67,7 +67,33 @@ impl AppIcons {
             return false;
         };
         slot.image = Some(image);
-        !std::mem::replace(&mut self.refresh_pending, true)
+        true
+    }
+}
+
+fn notify_icons(cx: &mut App, window: AnyWindowHandle, owner: EntityId) {
+    let pending = cx
+        .default_global::<AppIcons>()
+        .pending
+        .entry(window)
+        .or_default();
+    let arm = pending.is_empty();
+    pending.insert(owner);
+    if arm
+        && window
+            .update(cx, |_, window, _| {
+                let handle = window.window_handle();
+                window.on_next_frame(move |_, cx| {
+                    if let Some(owners) = cx.default_global::<AppIcons>().pending.remove(&handle) {
+                        for owner in owners {
+                            cx.notify(owner);
+                        }
+                    }
+                });
+            })
+            .is_err()
+    {
+        cx.default_global::<AppIcons>().pending.remove(&window);
     }
 }
 
@@ -222,7 +248,17 @@ pub(crate) fn load<T: 'static>(
     let completion_gate = cx.default_global::<AppIcons>().completion_gate.clone();
     for icon in wanted.into_iter().filter(|icon| !icon.is_empty()) {
         let key = (icon.clone(), side);
-        let Some((request, evicted)) = cx.default_global::<AppIcons>().request(key.clone()) else {
+        let watcher = (window.window_handle(), cx.entity_id());
+        let cache = cx.default_global::<AppIcons>();
+        let next = cache.request(key.clone());
+        if let Some(watching) = cache
+            .held
+            .get_mut(&key)
+            .and_then(|slot| slot.watching.as_mut())
+        {
+            watching.insert(watcher);
+        }
+        let Some((request, evicted)) = next else {
             continue;
         };
         if let Some(image) = evicted.filter(|image| Arc::strong_count(image) == 1) {
@@ -250,23 +286,35 @@ pub(crate) fn load<T: 'static>(
         });
         cx.spawn(async move |_, cx| {
             let Some(quick_look_overlay::RasterOutcome::Raster(image)) = work.await else {
+                cx.update(|cx| {
+                    if let Some(slot) = cx
+                        .default_global::<AppIcons>()
+                        .held
+                        .get_mut(&key)
+                        .filter(|slot| slot.request == request)
+                    {
+                        slot.watching = None;
+                    }
+                });
                 return;
             };
             #[cfg(test)]
             if let Some(gate) = completion_gate {
                 let _ = gate.recv().await;
             }
-            let refresh = cx.update(|cx| {
-                cx.default_global::<AppIcons>()
-                    .complete(&key, request, image)
+            cx.update(|cx| {
+                let icons = cx.default_global::<AppIcons>();
+                if icons.complete(&key, request, image) {
+                    let watching = icons
+                        .held
+                        .get_mut(&key)
+                        .and_then(|slot| slot.watching.take())
+                        .unwrap_or_default();
+                    for (window, owner) in watching {
+                        notify_icons(cx, window, owner);
+                    }
+                }
             });
-            if refresh {
-                cx.background_executor().timer(REFRESH_DELAY).await;
-                cx.update(|cx| {
-                    cx.default_global::<AppIcons>().refresh_pending = false;
-                    cx.refresh_windows();
-                });
-            }
         })
         .detach();
     }

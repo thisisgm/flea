@@ -29,6 +29,10 @@ fn vf_look_combine_receives_held_images_and_late_thumbnail_answers(cx: &mut Test
     frame(cx, handle);
     cx.executor().advance_clock(Duration::from_millis(200));
     cx.run_until_parked();
+    cx.update_window(handle.into(), |_, window, cx| {
+        window.simulate_next_frame(cx)
+    })
+    .unwrap();
     frame(cx, handle);
     assert!(
         sent(&mut requests, "thumb").is_some(),
@@ -50,11 +54,19 @@ fn vf_look_combine_receives_held_images_and_late_thumbnail_answers(cx: &mut Test
         assert!(shell.open_output(0, Action::Combine, 1, files, window, cx));
     });
     cx.run_until_parked();
+    cx.update_window(handle.into(), |_, window, cx| {
+        window.simulate_next_frame(cx)
+    })
+    .unwrap();
     frame(cx, handle);
     shell(cx, handle, |shell, window, cx| {
         shell.receive(0, Backend::test_reply_line(&answer(1)), window, cx);
     });
     cx.run_until_parked();
+    cx.update_window(handle.into(), |_, window, cx| {
+        window.simulate_next_frame(cx)
+    })
+    .unwrap();
     frame(cx, handle);
     shell(cx, handle, |shell, _, cx| {
         let view = shell.output.view.as_ref().unwrap().read(cx);

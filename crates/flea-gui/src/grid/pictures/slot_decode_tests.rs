@@ -3,12 +3,7 @@ use super::{
     decode::{decode_png, fit_edge},
     Pictures, Slot, LIST_CAP,
 };
-use crate::{
-    backend::Backend,
-    grid::join_tests::{frame, named_shell},
-    state::Shell,
-    window::startup::View,
-};
+use crate::{backend::Backend, grid::join_tests::named_shell, state::Shell, window::startup::View};
 use flea::protocol::RowFacts;
 use gpui::{px, size, TestAppContext, WindowHandle};
 use std::{
@@ -80,11 +75,11 @@ pub(super) fn open(
 }
 
 pub(super) fn step(cx: &mut TestAppContext, handle: WindowHandle<Shell>) {
-    frame(cx, handle);
+    crate::grid::join_tests::presented_frame(cx, handle);
     handle
         .update(cx, |shell, window, cx| shell.sync_grid_pictures(window, cx))
         .unwrap();
-    frame(cx, handle);
+    crate::grid::join_tests::presented_frame(cx, handle);
 }
 
 pub(super) fn deliver(cx: &mut TestAppContext, handle: WindowHandle<Shell>, line: &str) {

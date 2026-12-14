@@ -171,20 +171,22 @@ impl Pool {
         let (lock, cv) = &*self.inner;
         let mut q = lock.lock().unwrap();
         let mut dropped = Vec::new();
-        // The oldest job is the one furthest from the viewport, so it is the one to drop.
         while q.len() >= MAX_QUEUE {
             match q.pop_front() {
                 Some(j) => dropped.push(j),
                 None => break,
             }
         }
-        // The depth at submit is the number of jobs already ahead of this one, which is what says whether the workers were starved.
         if let Some(t) = job.trace.as_mut() {
             t.depth = q.len();
         }
         q.push_back(job);
         cv.notify_one();
         dropped
+    }
+
+    fn take(queue: &mut VecDeque<Job>) -> Option<Job> {
+        queue.pop_back()
     }
 
     // Returns the queued jobs it removed; a job already inside a worker is never one of them and still reports.
@@ -239,7 +241,9 @@ fn worker(inner: Shared, results: Sender<Done>, tables: Arc<Tables>) {
             while q.is_empty() {
                 q = cv.wait(q).unwrap();
             }
-            let Some(job) = q.pop_front() else { continue };
+            let Some(job) = Pool::take(&mut q) else {
+                continue;
+            };
             if tables.worker.as_ref().is_some_and(WorkerLink::may_accept)
                 && tables
                     .specs

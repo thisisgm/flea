@@ -55,9 +55,11 @@ impl Pictures {
                             let decoded = decode::load_file(&answered, target, cx).await;
                             let _ = this.update(cx, |_, cx| {
                                 if let Some(pictures) = pictures.upgrade() {
-                                    pictures.redecoded(listing, row, &answered, target, decoded);
+                                    pictures.present(cx, move |pictures| {
+                                        pictures
+                                            .redecoded(listing, row, &answered, target, decoded);
+                                    });
                                 }
-                                cx.notify();
                             });
                         });
                         *redecoding = Some(Redecode {
@@ -79,15 +81,16 @@ impl Pictures {
                             let decoded = work.await;
                             let _ = this.update(cx, |_, cx| {
                                 if let Some(pictures) = pictures.upgrade() {
-                                    pictures.redecoded(
-                                        listing,
-                                        row,
-                                        &answered,
-                                        Some(edge),
-                                        decoded,
-                                    );
+                                    pictures.present(cx, move |pictures| {
+                                        pictures.redecoded(
+                                            listing,
+                                            row,
+                                            &answered,
+                                            Some(edge),
+                                            decoded,
+                                        );
+                                    });
                                 }
-                                cx.notify();
                             });
                         });
                         *redecoding = Some(Redecode {
@@ -111,9 +114,10 @@ impl Pictures {
                     let decoded = decode::load_file(&answered, target, cx).await;
                     let _ = this.update(cx, |_, cx| {
                         if let Some(pictures) = pictures.upgrade() {
-                            pictures.decoded(listing, row, &answered, target, decoded);
+                            pictures.present(cx, move |pictures| {
+                                pictures.decoded(listing, row, &answered, target, decoded);
+                            });
                         }
-                        cx.notify();
                     });
                 });
                 *decoding_target = target;

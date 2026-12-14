@@ -2,6 +2,16 @@
 use super::*;
 use flea::ui_logic_preview_core::{pixels::is_vector_name, thumbs};
 use gpui::Window;
+use std::time::Duration;
+
+const RESIZE_QUIET_MS: u64 = 120;
+
+#[derive(Default)]
+pub(super) struct ResizeSettle {
+    geometry: Option<[u32; 3]>,
+    pub(super) due: u64,
+    wake: Option<Task<()>>,
+}
 
 impl SelectionPreview {
     pub(super) fn full_quality(&self, cx: &gpui::App) -> bool {
@@ -14,6 +24,37 @@ impl SelectionPreview {
                 }
                 _ => !matches!(frame.kind, Kind::Image | Kind::Video) || frame.quality.ready,
             })
+    }
+
+    pub(super) fn picture_resize_settled(
+        &mut self,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let now = self.now(cx);
+        let resize = &mut self.picture_resize;
+        let geometry = [self.width, self.height, window.scale_factor()].map(f32::to_bits);
+        let old = resize.geometry.replace(geometry);
+        if self.list_drag_width.is_some() || old.is_some_and(|old| old != geometry) {
+            resize.due = now + RESIZE_QUIET_MS;
+        }
+        if self.list_drag_width.is_some() {
+            return false;
+        }
+        if now >= resize.due {
+            return true;
+        }
+        if resize.wake.is_none() {
+            let delay = Duration::from_millis(resize.due - now);
+            resize.wake = Some(cx.spawn(async move |this, cx| {
+                cx.background_executor().timer(delay).await;
+                let _ = this.update(cx, |view, cx| {
+                    view.picture_resize.wake = None;
+                    cx.notify();
+                });
+            }));
+        }
+        false
     }
 
     pub(super) fn refine_picture(&mut self, window: &mut Window, cx: &mut Context<Self>) {

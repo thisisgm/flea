@@ -28,6 +28,8 @@ pub struct Prepared {
     pub letters: Vec<(usize, usize)>,
     /// The name with its run in bold, shaped the first time the cursor rests on this row.
     pub bold: OnceCell<GlyphRun>,
+    pub(crate) width_sensitive: bool,
+    pub(crate) name_inset: usize,
 }
 
 impl Default for Prepared {
@@ -48,11 +50,13 @@ impl Default for Prepared {
             run: None,
             letters: Vec::new(),
             bold: OnceCell::new(),
+            width_sensitive: false,
+            name_inset: 0,
         }
     }
 }
 
-/// What every cached row was shaped for: the face, the name and cell budgets, the scale and the text revision; any change drops them all.
+/// What every cached row was shaped for: the face, the name and cell budgets, the scale and the text revision.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Shaping {
     pub listing: usize,
@@ -93,6 +97,27 @@ struct Entry {
     used: u64,
     revision: Revision,
     clip: Option<ClipMark>,
+}
+
+impl Entry {
+    fn fits(&self, shaping: &Shaping) -> bool {
+        let prepared = &self.prepared;
+        if prepared.width_sensitive || self.extra.drop.is_some() {
+            return false;
+        }
+        let cells = if self.extra.clipped {
+            shaping.clip_cells
+        } else {
+            shaping.name_cells
+        };
+        let cells = cells.saturating_sub(prepared.name_inset);
+        if shaping.advance > 0. {
+            f32::from(prepared.name.line().width)
+                <= cells as f32 * shaping.advance + super::fit::FIT_SLACK
+        } else {
+            super::cell_count(&prepared.label) <= cells
+        }
+    }
 }
 
 const ORDER_SLACK: usize = 4;
@@ -173,12 +198,26 @@ impl RowCache {
         self.entries.get(&index).map(|entry| &entry.facts)
     }
 
-    /// Starts a frame: a new shaping clears the rows, and the bound follows the viewport.
+    /// Starts a frame and keeps rows whose prepared cells still fit.
     pub fn begin(&mut self, shaping: &Shaping, capacity: usize) {
         if self.shaping.as_ref() != Some(shaping) {
-            self.entries.clear();
-            self.captions.0.clear();
-            self.order.clear();
+            if let Some(old) = self.shaping.as_ref() {
+                if old.font != shaping.font
+                    || old.caption != shaping.caption
+                    || old.scale != shaping.scale
+                {
+                    self.captions.0.clear();
+                }
+                let mut same = old.clone();
+                same.name_cells = shaping.name_cells;
+                same.clip_cells = shaping.clip_cells;
+                if same == *shaping {
+                    self.entries.retain(|_, entry| entry.fits(shaping));
+                } else {
+                    self.entries.clear();
+                    self.order.clear();
+                }
+            }
             self.shaping = Some(shaping.clone());
         }
         self.capacity = capacity.max(1);

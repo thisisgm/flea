@@ -31,18 +31,20 @@ fn atomicity_icon_cache_evicts_the_least_recently_used_slot() {
     assert!(cache.held[&key(1)].image.is_none());
 }
 
-#[test]
-fn atomicity_icon_completions_share_a_refresh() {
-    let mut cache = AppIcons::default();
-    for index in 0..40 {
-        let key = (index.to_string(), 16);
-        let (request, _) = cache.request(key.clone()).unwrap();
-        assert_eq!(cache.complete(&key, request, icon()), index == 0);
-    }
-    cache.refresh_pending = false;
-    let key = ("later".into(), 16);
-    let (request, _) = cache.request(key.clone()).unwrap();
-    assert!(cache.complete(&key, request, icon()));
+#[gpui::test]
+fn atomicity_icon_completions_share_a_window_frame(cx: &mut gpui::TestAppContext) {
+    let window = cx.add_window(|_, _| AtlasHost(Vec::new()));
+    let owner = window.update(cx, |_, _, cx| cx.entity_id()).unwrap();
+    cx.update(|cx| {
+        for _ in 0..40 {
+            notify_icons(cx, window.into(), owner);
+        }
+    });
+    cx.update_window(window.into(), |_, window, cx| {
+        assert_eq!(window.simulate_next_frame(cx), 1);
+        assert_eq!(window.simulate_next_frame(cx), 0);
+    })
+    .unwrap();
 }
 
 struct AtlasHost(Vec<String>);

@@ -40,7 +40,7 @@ fn fixpreview_ey526_a_small_raster_keeps_its_own_pixels_and_a_large_one_fits_the
         for (side, want) in [(1, 1.), (16, 16.), (slot_side, room), (slot_side * 4, room)] {
             let picture = picture(side);
             let pictures = Pictures::default();
-            let drawn = pictures.slotted(Arc::clone(&picture), slot_side, 1.);
+            let drawn = pictures.slotted_sync(Arc::clone(&picture), slot_side, 1.);
             let (x, y, w, h) = device(slot_rect(slot, drawn.decoded(), scale), scale);
             assert!(
                 (w - want).abs() <= 1. && (h - want).abs() <= 1.,

@@ -71,7 +71,7 @@ fn i50_fit_columns_glyphs_stay_inside_the_column(cx: &mut TestAppContext) {
     let window = cx.add_empty_window();
     window.update(|window, _| {
         let font = font("JetBrains Mono");
-        let advance = f32::from(super::shape("0", &font, px(14.), window).line().width);
+        let advance = f32::from(super::prepare::shape("0", &font, px(14.), window).line().width);
         assert!(advance > 0., "the test face shapes a digit");
         let shaping = Shaping {
             font: font.clone(),
@@ -103,7 +103,7 @@ fn i50_fit_columns_glyphs_stay_inside_the_column(cx: &mut TestAppContext) {
             };
             let prepared = cache.get(index, Row::Listing(&facts), false, None, &shaping, window);
             let width =
-                |text: &str| f32::from(super::shape(text, &font, px(14.), window).line().width);
+                |text: &str| f32::from(super::prepare::shape(text, &font, px(14.), window).line().width);
             // The widest middle elision whose shaped glyphs fit 20 cells, found by walking every budget.
             let widest = (0..=crate::row::cell_count(name))
                 .rev()

@@ -103,7 +103,7 @@ fn a_cut_row_draws_its_picture_faded_once_and_reuses_the_copy() {
         image: std::sync::Arc::new(gpui::RenderImage::new(vec![image::Frame::new(buffer)])),
     });
     let pictures = Pictures::default();
-    let faded = pictures.slotted(std::sync::Arc::clone(&picture), 64, 0.5);
+    let faded = pictures.slotted_sync(std::sync::Arc::clone(&picture), 64, 0.5);
     assert_eq!(
         faded.image.as_bytes(0).unwrap(),
         &[10, 20, 30, 128, 40, 50, 60, 50],
@@ -114,7 +114,7 @@ fn a_cut_row_draws_its_picture_faded_once_and_reuses_the_copy() {
         255,
         "the lent picture is untouched"
     );
-    let again = pictures.slotted(std::sync::Arc::clone(&picture), 64, 0.5);
+    let again = pictures.slotted_sync(std::sync::Arc::clone(&picture), 64, 0.5);
     assert!(
         std::sync::Arc::ptr_eq(&faded, &again),
         "a still frame reuses the faded copy"

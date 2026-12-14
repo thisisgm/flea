@@ -103,7 +103,9 @@ fn fx477_sparse_filter_fetches_all_visible_facts_and_then_asks_each_thumbnail_on
         deliver(cx, handle, &thumbed(*row, PICTURE));
     }
     cx.run_until_parked();
-    step(cx, handle);
+    for _ in 0..wanted.len().div_ceil(4) {
+        crate::grid::join_tests::presented_frame(cx, handle);
+    }
     for row in &wanted {
         assert!(read(cx, handle, |shell| drawn(shell, *row).1).is_some());
     }
@@ -120,6 +122,7 @@ fn fx477_late_metadata_keeps_the_current_querys_already_visible_picture(cx: &mut
     first_settle(cx, handle, &mut lines);
     deliver(cx, handle, &thumbed(6, PICTURE));
     cx.run_until_parked();
+    crate::grid::join_tests::presented_frame(cx, handle);
     filter(
         cx,
         handle,
@@ -267,7 +270,9 @@ fn fx477_filtered_wheel_stops_at_the_drawn_end_and_fetches_its_facts(cx: &mut Te
         deliver(cx, handle, &thumbed(row, PICTURE));
     }
     cx.run_until_parked();
-    step(cx, handle);
+    for _ in 0..wanted.len().div_ceil(4) {
+        crate::grid::join_tests::presented_frame(cx, handle);
+    }
     for row in wanted {
         assert!(
             read(cx, handle, |shell| drawn(shell, row).1).is_some(),

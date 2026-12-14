@@ -48,6 +48,7 @@ impl Pictures {
             policy,
             target,
         } = input;
+        self.attach(window, cx);
         let mut map = self.map.borrow_mut();
         map.policy = Some(policy);
         let mut lines = Vec::new();
@@ -148,7 +149,7 @@ impl Pictures {
             }
             self.reconcile_targets(&mut map, target, cx);
             if target.is_some() {
-                let budget = super::quality::pixel_budget(&map, 0);
+                let budget = super::quality::pixel_budget(&map);
                 super::quality::evict(&mut map, &[], budget);
             }
         }
@@ -293,7 +294,6 @@ impl Pictures {
                 map.counters.refused += usize::from(!cache);
                 map.remember(row, slot);
             }
-            cx.notify();
             return;
         }
         let target = map.target;
@@ -303,9 +303,10 @@ impl Pictures {
             let decoded = decode::load_file(&answered, target, cx).await;
             let _ = this.update(cx, |_, cx| {
                 if let Some(pictures) = pictures.upgrade() {
-                    pictures.decoded(listing, row, &answered, target, decoded);
+                    pictures.present(cx, move |pictures| {
+                        pictures.decoded(listing, row, &answered, target, decoded);
+                    });
                 }
-                cx.notify();
             });
         });
         let slot = Slot::Decoding {

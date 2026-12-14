@@ -55,7 +55,12 @@ fn plan(pictures: &Pictures, before: Want) -> Key {
     key
 }
 
-fn answers(cx: &mut TestAppContext, pictures: &Rc<Pictures>, rows: &[usize]) {
+fn answers(
+    cx: &mut TestAppContext,
+    pictures: &Rc<Pictures>,
+    rows: &[usize],
+    window: Option<gpui::AnyWindowHandle>,
+) {
     let owner = cx.new(|_| ());
     owner.update(cx, |_, cx| {
         for &row in rows {
@@ -63,6 +68,10 @@ fn answers(cx: &mut TestAppContext, pictures: &Rc<Pictures>, rows: &[usize]) {
         }
     });
     cx.run_until_parked();
+    if let Some(window) = window {
+        cx.update_window(window, |_, window, cx| window.simulate_next_frame(cx))
+            .unwrap();
+    }
     let map = pictures.map.borrow();
     assert_eq!(
         map.counters.answered,
@@ -101,7 +110,7 @@ fn fx477b_sparse_list_settle_accepts_the_seven_newly_exposed_answers(cx: &mut Te
         lines,
         [r#"{"c":"thumb","rows":[2580,2640,2700,2760,2820,2880,2940],"cacheOnly":false}"#]
     );
-    answers(cx, &pictures, newly_exposed);
+    answers(cx, &pictures, newly_exposed, None);
     assert!(pictures.map.borrow().drawn.as_ref().unwrap().contains(2940));
     assert!(!pictures.map.borrow().drawn.as_ref().unwrap().contains(0));
 }
@@ -126,7 +135,7 @@ fn fx477b_dense_list_settle_accepts_a_row_exposed_by_its_final_geometry(cx: &mut
         }),
     );
     assert_eq!(lines, [r#"{"c":"thumb","rows":[2940],"cacheOnly":false}"#]);
-    answers(cx, &pictures, &[2940]);
+    answers(cx, &pictures, &[2940], None);
 }
 
 struct Probe;
@@ -183,5 +192,5 @@ fn fx477b_an_answer_for_a_row_the_viewport_left_is_asked_again_on_return(cx: &mu
         [r#"{"c":"thumb","rows":[100],"cacheOnly":false}"#],
         "a row whose answer arrived while it was off screen is asked again once it is back"
     );
-    answers(cx, &pictures, &[100]);
+    answers(cx, &pictures, &[100], Some(window.into()));
 }
