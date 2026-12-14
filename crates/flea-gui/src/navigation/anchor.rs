@@ -62,8 +62,8 @@ pub struct Anchor {
     pub locate_done: bool,
     pub landed: bool,
     pub(super) size_sort: Option<SizeSort>,
-    all_selected: bool,
-    locate_cursor: Option<usize>,
+    pub(super) all_selected: bool,
+    pub(super) locate_cursor: Option<usize>,
 }
 
 // The listing row holding a name in the window the pane holds now.

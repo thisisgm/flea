@@ -3,6 +3,100 @@ use super::*;
 const PRE_LOCATE_CURSOR: usize = OUTSIDE + 1;
 
 #[gpui::test]
+fn reload_reissues_pending_size_mark_locate(cx: &mut TestAppContext) {
+    for (marked, held, expected) in [
+        (vec![OUTSIDE], &[][..], &[OUTSIDE][..]),
+        (vec![0, OUTSIDE], &[1][..], &[1, OUTSIDE][..]),
+    ] {
+        let (backend, mut lines) = Backend::test_lines();
+        let cx = cx.add_empty_window();
+        let entity = cx.update(|_, cx| cx.new(|cx| shell_with(backend, cx)));
+        cx.update(|window, cx| {
+            entity.update(cx, |shell, cx| {
+                let old_id = land_with_pending_mark(shell, &mut lines, marked, window, cx);
+                assert_marks(shell, held, true);
+                let count = shell.panes[0].as_ref().unwrap().pane.first_count();
+
+                key(shell, "reload", "F5", window, cx);
+                assert_eq!(commands(&mut lines, "list").len(), 1);
+                landed(shell, 5, 1000, sorted_window(count), window, cx);
+                let wire = commands(&mut lines, "locate");
+                assert_eq!(wire.len(), 1, "reload must locate the offscreen mark again");
+                assert_eq!(
+                    wire[0].get("paths").and_then(Json::as_array),
+                    Some([Json::Str("/files/outside".into())].as_slice())
+                );
+                let new_id = id(&wire[0]);
+                assert_ne!(old_id, new_id);
+
+                shell.receive(0, locate(old_id, "/files/outside", OUTSIDE + 1), window, cx);
+                let host = shell.panes[0].as_ref().unwrap();
+                assert!(host.nav.has_pending_locate());
+                assert!(host.selected.iter().all(|&row| row < OUTSIDE));
+
+                shell.receive(0, locate(new_id, "/files/outside", OUTSIDE), window, cx);
+                let host = shell.panes[0].as_ref().unwrap();
+                assert_eq!(host.selected, expected);
+                assert!(!host.nav.has_pending_locate());
+                assert!(!host.input.selection.is_lone());
+            });
+        });
+    }
+}
+
+#[gpui::test]
+fn reload_targets_the_cursor_still_owed_by_a_size_locate(cx: &mut TestAppContext) {
+    let (backend, mut lines) = Backend::test_lines();
+    let cx = cx.add_empty_window();
+    let entity = cx.update(|_, cx| cx.new(|cx| shell_with(backend, cx)));
+    cx.update(|window, cx| {
+        entity.update(cx, |shell, cx| {
+            mount_listing(shell, window, cx);
+            let host = shell.panes[0].as_mut().unwrap();
+            let count = host.pane.first_count();
+            set_total(&mut host.pane, 1000);
+            host.pane.cursor = PRE_LOCATE_CURSOR;
+            host.input
+                .selection
+                .only(&mut host.selected, PRE_LOCATE_CURSOR);
+            invert(shell, 3, window, cx);
+            assert_eq!(paths_before_sort(&mut lines).len(), 1);
+            shell.receive(0, Event::Paths(vec!["/files/outside".into()]), window, cx);
+            assert_eq!(sorts(&mut lines).len(), 1);
+            landed(shell, 4, 1000, sorted_window(count), window, cx);
+            let wire = commands(&mut lines, "locate");
+            assert_eq!(wire.len(), 1);
+            assert_marks(shell, &[], true);
+            let host = shell.panes[0].as_ref().unwrap();
+            assert!(host.nav.anchor.as_ref().unwrap().lone);
+            assert!(!host.input.selection.is_lone());
+
+            key(shell, "reload", "F5", window, cx);
+            let lists = commands(&mut lines, "list");
+            assert_eq!(lists.len(), 1);
+            assert_eq!(
+                lists[0].get("select").and_then(Json::as_str),
+                Some("/files/outside")
+            );
+            let mut rows = sorted_window(count);
+            rows[2].name = "outside".into();
+            landed(shell, 5, 1000, rows, window, cx);
+            shell.receive(
+                0,
+                locate(id(&wire[0]), "/files/outside", OUTSIDE),
+                window,
+                cx,
+            );
+            let host = shell.panes[0].as_ref().unwrap();
+            assert_eq!(host.pane.cursor, 2);
+            assert_eq!(host.selected, [2]);
+            assert!(!host.nav.has_pending_locate());
+            assert!(!host.input.selection.is_lone());
+        });
+    });
+}
+
+#[gpui::test]
 fn ordinary_refresh_keeps_held_marks_during_ctrl_ground_input(cx: &mut TestAppContext) {
     let ctrl = Modifiers {
         control: true,

@@ -6,6 +6,7 @@ use super::{
     Command, Navigator,
 };
 use crate::pane::Pane;
+use std::collections::HashSet;
 
 impl Navigator {
     pub(super) fn sort_flags(&self) -> (bool, bool, bool) {
@@ -47,7 +48,7 @@ impl Navigator {
     ) {
         let before = anchor.size_paths();
         anchor.refresh_size_targets(pane, selected);
-        let queried: std::collections::HashSet<_> = before.into_iter().collect();
+        let queried: HashSet<_> = before.into_iter().collect();
         let need = anchor
             .size_paths()
             .into_iter()
@@ -109,6 +110,43 @@ impl Navigator {
                 && anchor.locate.is_none()
         }) {
             anchor.refresh_size_targets(pane, selected);
+        }
+    }
+
+    pub(super) fn carry_locating_size_marks(
+        &self,
+        pane: &Pane,
+        selected: &[usize],
+        next: &mut Anchor,
+    ) {
+        let Some(old) = self.anchor.as_ref().filter(|anchor| {
+            anchor.size_sort.is_some() && anchor.locate.is_some() && anchor.path == pane.path()
+        }) else {
+            return;
+        };
+        if !next.all_selected && !old.marks.is_empty() {
+            let mut names: HashSet<_> = next
+                .marks
+                .iter()
+                .filter_map(|mark| mark.name.as_deref())
+                .collect();
+            let carried: Vec<_> = old
+                .marks
+                .iter()
+                .filter(|mark| mark.name.as_deref().is_some_and(|name| names.insert(name)))
+                .cloned()
+                .collect();
+            next.marks.extend(carried);
+            next.had_marks = true;
+            if selected.is_empty() && next.marks.len() == 1 {
+                next.lone = old.lone;
+            } else if next.marks.len() != 1 {
+                next.lone = false;
+            }
+        }
+        if old.locate_cursor == Some(pane.cursor) && !old.name.is_empty() {
+            next.name.clone_from(&old.name);
+            next.offset = old.offset;
         }
     }
 
