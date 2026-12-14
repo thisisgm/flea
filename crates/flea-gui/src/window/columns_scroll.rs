@@ -190,13 +190,13 @@ impl Scrolling {
         if before != axis.at {
             self.input.moved(now);
         }
-        // A motion this event started or retargeted runs from the event, never from an older frame.
+        // A motion this event started or retargeted runs from the event, never from an older frame or back past a later one.
         let fresh = lagging
             || self.input.kinetic.lag() != 0.
             || self.input.glide != motion.1
             || self.input.kinetic.running() != motion.2;
         if fresh && self.input.moving() {
-            self.input.motion_at = Some(now);
+            self.input.motion_at = Some(self.input.motion_at.map_or(now, |at| at.max(now)));
         }
         self.update_motion_at(now);
         consumed
@@ -226,7 +226,9 @@ impl Scrolling {
                 self.input.glide = None;
             }
         }
-        self.input.motion_at = self.input.moving().then_some(now);
+        // A frame stamped before the motion's own start never moves its clock back.
+        let at = self.input.motion_at.map_or(now, |at| at.max(now));
+        self.input.motion_at = self.input.moving().then_some(at);
         (scroll != to).then_some(to)
     }
 

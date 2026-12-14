@@ -130,7 +130,9 @@ impl PaneInput {
                 self.glide = None;
             }
         }
-        self.motion_at = self.moving().then_some(now);
+        // A frame stamped before the motion's own start never moves its clock back.
+        let at = self.motion_at.map_or(now, |at| at.max(now));
+        self.motion_at = self.moving().then_some(at);
     }
 }
 
@@ -222,13 +224,13 @@ impl Shell {
         if consumed {
             cx.stop_propagation();
         }
-        // A motion this event started or retargeted runs from the event, never from an older frame.
+        // A motion this event started or retargeted runs from the event, never from an older frame or back past a later one.
         let fresh = lagging
             || input.kinetic.lag() != 0.
             || input.glide != motion.1
             || input.kinetic.running() != motion.2;
         if input.moving() && fresh {
-            input.motion_at = Some(now);
+            input.motion_at = Some(input.motion_at.map_or(now, |at| at.max(now)));
         } else if input.moving() {
             input.motion_at.get_or_insert(now);
         }

@@ -161,3 +161,82 @@ fn a_125_hz_stroke_moves_on_every_240_hz_frame_and_settles_on_lift() {
         "the lift draws the written position at once"
     );
 }
+
+#[test]
+fn a_notch_behind_the_frame_clock_never_moves_motion_back() {
+    let mut state = track();
+    let start = Instant::now();
+    notch(&mut state, start);
+    // The compositor's frame clock runs ahead of the event the next notch carries.
+    let frame = start + ms(16.);
+    state.advance(frame, false);
+    notch(&mut state, start + ms(10.));
+    assert_eq!(
+        state.input.motion_at,
+        Some(frame),
+        "a retarget never pulls motion back past a drawn frame"
+    );
+    state.advance(start + ms(20.), false);
+    let glide = state.input.glide.expect("the retarget glides");
+    assert_eq!(
+        glide.elapsed, 4.,
+        "the next frame runs 4 ms past the drawn one, never 10 ms back to the event"
+    );
+}
+
+#[test]
+fn a_stroke_event_closes_the_follow_to_its_own_time_first() {
+    let mut state = track();
+    let start = Instant::now();
+    stroke(&mut state, TouchPhase::Started, 0., start, 100);
+    stroke(&mut state, TouchPhase::Moved, -10., start + ms(8.), 108);
+    assert_ne!(state.input.kinetic.lag(), 0.);
+    let before = state.input.frame.unwrap().scroll;
+    // No frame is drawn between the events, so the follow closes over the 8 ms before the second one lands.
+    stroke(&mut state, TouchPhase::Moved, -10., start + ms(16.), 116);
+    let after = state.input.frame.unwrap().scroll;
+    let lag = state.input.kinetic.lag();
+    assert!(
+        (lag - f64::from(before - after)).abs() < 1e-3,
+        "the new lag is this event's own step {}, never the old lag on top: {lag}",
+        before - after
+    );
+}
+
+#[test]
+fn a_batched_stroke_keeps_its_device_spacing_for_the_tail() {
+    let fling = |stamped: bool, spaced: bool| {
+        let mut state = track();
+        let start = Instant::now();
+        let events = [
+            (0, TouchPhase::Started, 0.),
+            (8, TouchPhase::Moved, -2.),
+            (16, TouchPhase::Moved, -2.),
+            (24, TouchPhase::Moved, -2.),
+            (24, TouchPhase::Ended, 0.),
+        ];
+        for (stamp, phase, y) in events {
+            // One socket read hands every event the same arrival time.
+            let at = start + ms(if spaced { f64::from(stamp) } else { 0. });
+            let event = ScrollWheelEvent {
+                delta: ScrollDelta::Pixels(point(px(0.), px(y))),
+                touch_phase: phase,
+                ..Default::default()
+            };
+            state.wheel(&event, (at, stamped.then_some(5000 + stamp)), false);
+        }
+        state.input.kinetic.velocity()
+    };
+    let batched = fling(true, false);
+    let spaced = fling(false, true);
+    assert!(batched != 0. && batched.abs() < crate::input::scroll::MAX_V_PX_PER_MS);
+    assert!(
+        (batched - spaced).abs() < 1e-9,
+        "stamps 8 ms apart read as {batched}, the same stroke spaced in time as {spaced}"
+    );
+    let collapsed = fling(false, false);
+    assert!(
+        collapsed.abs() > 2. * batched.abs(),
+        "without stamps one read squeezes the stroke into the span floor: {collapsed}"
+    );
+}

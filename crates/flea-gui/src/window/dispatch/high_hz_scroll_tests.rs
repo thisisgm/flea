@@ -123,3 +123,51 @@ fn a_125_hz_list_stroke_moves_on_every_240_hz_frame(cx: &mut TestAppContext) {
     assert_eq!(lag, 0., "the lift lands the follow at once");
     close(&shell, cx);
 }
+
+#[gpui::test]
+fn a_list_notch_behind_the_frame_clock_never_moves_motion_back(cx: &mut TestAppContext) {
+    let (shell, cx, _lines, _) = hundred_k(cx);
+    draw(cx);
+    wheel(&shell, cx, NOTCH, TouchPhase::Moved);
+    draw(cx);
+    cx.executor().advance_clock(Duration::from_millis(8));
+    // The compositor stamps the drawn frame ahead of the event it delivers next.
+    let ahead = shell.update(cx, |shell, cx| {
+        let ahead = cx.background_executor().now() + Duration::from_millis(8);
+        shell.panes[0].as_mut().unwrap().input.motion_at = Some(ahead);
+        ahead
+    });
+    cx.executor().advance_clock(Duration::from_millis(4));
+    wheel(&shell, cx, NOTCH, TouchPhase::Moved);
+    let motion_at = shell.read_with(cx, |shell, _| {
+        shell.panes[0].as_ref().unwrap().input.motion_at
+    });
+    assert_eq!(
+        motion_at,
+        Some(ahead),
+        "a retarget never pulls motion back past a drawn frame"
+    );
+    close(&shell, cx);
+}
+
+#[gpui::test]
+fn a_list_stroke_event_closes_the_follow_to_its_own_time_first(cx: &mut TestAppContext) {
+    let (shell, cx, _lines, _) = hundred_k(cx);
+    draw(cx);
+    let pixels = |y: f32| ScrollDelta::Pixels(point(px(0.), px(y)));
+    wheel(&shell, cx, pixels(0.), TouchPhase::Started);
+    cx.executor().advance_clock(Duration::from_millis(8));
+    wheel(&shell, cx, pixels(-10.), TouchPhase::Moved);
+    let (_, before, lag) = drawn(&shell, cx);
+    assert_ne!(lag, 0.);
+    // No frame is drawn between the events, so the follow closes over the 8 ms before the second one lands.
+    cx.executor().advance_clock(Duration::from_millis(8));
+    wheel(&shell, cx, pixels(-10.), TouchPhase::Moved);
+    let (_, after, lag) = drawn(&shell, cx);
+    assert!(
+        (lag - f64::from(before - after)).abs() < 0.5,
+        "the new lag is this event's own step {}, never the old lag on top: {lag}",
+        before - after
+    );
+    close(&shell, cx);
+}

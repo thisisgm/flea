@@ -7,7 +7,10 @@ use crate::{
     state::Shell,
     window::startup::View,
 };
-use gpui::{point, px, ScrollDelta, ScrollWheelEvent, TestAppContext, TouchPhase, WindowHandle};
+use gpui::{
+    point, px, MouseButton, MouseDownEvent, ScrollDelta, ScrollWheelEvent, TestAppContext,
+    TouchPhase, WindowHandle,
+};
 use std::time::Duration;
 
 fn grid(cx: &mut TestAppContext) -> WindowHandle<Shell> {
@@ -93,14 +96,15 @@ fn a_grid_press_holds_the_tail(cx: &mut TestAppContext) {
     cx.executor().advance_clock(Duration::from_millis(16));
     frame(cx, handle);
     handle
-        .update(cx, |shell, _, _| {
-            shell.panes[0]
-                .as_mut()
-                .unwrap()
-                .grid
-                .as_mut()
-                .unwrap()
-                .land();
+        .update(cx, |shell, window, cx| {
+            let grid = shell.panes[0].as_ref().unwrap().grid.as_ref().unwrap();
+            let press = MouseDownEvent {
+                button: MouseButton::Left,
+                position: grid.state.borrow().bounds.center(),
+                click_count: 1,
+                ..Default::default()
+            };
+            shell.grid_press(0, &press, window, cx);
         })
         .unwrap();
     let held = scroll(cx, handle);
@@ -112,4 +116,44 @@ fn a_grid_press_holds_the_tail(cx: &mut TestAppContext) {
         held.0,
         "the grid stays where it was held"
     );
+}
+
+#[gpui::test]
+fn parking_the_grid_drops_its_tail(cx: &mut TestAppContext) {
+    let handle = grid(cx);
+    flick(cx, handle);
+    handle
+        .update(cx, |shell, _, _| {
+            let grid = shell.panes[0].as_mut().unwrap().grid.as_mut().unwrap();
+            grid.park();
+            assert!(!grid.motion.running(), "a parked grid keeps no tail");
+        })
+        .unwrap();
+}
+
+#[gpui::test]
+fn a_grid_tail_stops_on_the_frame_it_reaches_an_end(cx: &mut TestAppContext) {
+    let handle = grid(cx);
+    flick(cx, handle);
+    touch(cx, handle, TouchPhase::Started, 0.);
+    for _ in 0..3 {
+        cx.executor().advance_clock(Duration::from_millis(8));
+        touch(cx, handle, TouchPhase::Moved, 8.);
+    }
+    touch(cx, handle, TouchPhase::Ended, 0.);
+    let (lifted, _, running) = scroll(cx, handle);
+    assert_eq!(lifted, 8.);
+    assert!(running, "the lift leaves a tail toward the top");
+    let mut frames = 0;
+    loop {
+        cx.executor().advance_clock(Duration::from_millis(8));
+        frame(cx, handle);
+        frames += 1;
+        let (at, _, running) = scroll(cx, handle);
+        if at == 0. {
+            assert!(!running, "the tail stops on the frame that reaches the top");
+            break;
+        }
+        assert!(running && frames < 20, "the tail reaches the top, at {at}");
+    }
 }

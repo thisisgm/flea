@@ -117,8 +117,14 @@ impl GridHost {
         }
         let dt = self.motion.at.map_or(0., |at| wheel_ms_since(at, now));
         let mut axis = self.axis(shown);
-        self.motion.kinetic.advance(&mut axis, dt, true);
+        let moved = self.motion.kinetic.advance(&mut axis, dt, true);
+        let ended = moved > 0. && (axis.at <= axis.limits.min || axis.at >= axis.limits.max);
+        let wall = ended || self.motion.kinetic.banked() != 0.;
         self.write(shown, focus, axis);
+        // The grid draws no rubber band, so a tail that reaches an end stops there on that frame.
+        if wall {
+            self.motion.halt();
+        }
         let running = self.motion.running();
         self.motion.at = running.then_some(now);
         running

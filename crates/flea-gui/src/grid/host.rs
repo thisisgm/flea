@@ -165,6 +165,8 @@ impl GridHost {
             self.refused = None;
             self.next_view = None;
         }
+        // A parked grid keeps no tail, so a return to Grid never resumes an old momentum.
+        self.motion.halt();
     }
 }
 

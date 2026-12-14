@@ -98,10 +98,6 @@ impl Kinetic {
             self.follow = None;
         }
     }
-    /// Lands the follow at once, for a view that draws only the written position.
-    pub fn land_follow(&mut self) {
-        self.follow = None;
-    }
     pub fn velocity(&self) -> f64 {
         self.velocity
     }
