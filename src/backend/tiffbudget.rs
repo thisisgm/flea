@@ -20,6 +20,12 @@ const TAG_SAMPLES: u16 = 277;
 const SHORT: u16 = 3;
 const LONG: u16 = 4;
 const LONG8: u16 = 16;
+// Header words: the classic and BigTIFF magic, then BigTIFF's offset size and its reserved word.
+const CLASSIC_MAGIC: u64 = 42;
+const BIGTIFF_MAGIC: u64 = 43;
+const BIGTIFF_OFFSET_BYTES: u64 = 8;
+const BIGTIFF_RESERVED: u64 = 0;
+const TIFF_MIME: &str = "image/tiff";
 
 // The first image's size facts, as the decoder will allocate them.
 #[derive(Debug, PartialEq, Eq)]
@@ -43,7 +49,7 @@ impl Facts {
 
 // False only for a TIFF over budget, after its fail marker is written; anything unreadable is left to the decoder.
 pub(crate) fn admit(tables: &Tables, job: &Job) -> bool {
-    if !refused(&job.path) {
+    if !tiff_backed(tables, &job.mime) || !refused(&job.path) {
         return true;
     }
     record_failure_for(
@@ -54,6 +60,15 @@ pub(crate) fn admit(tables: &Tables, job: &Job) -> bool {
         job.trash_identity.as_deref(),
     );
     false
+}
+
+// Only a TIFF, or a camera RAW handed over as itself, is opened here; every other type costs no extra read.
+pub(crate) fn tiff_backed(tables: &Tables, mime: &str) -> bool {
+    let canonical = tables.aliases.canonical(mime);
+    canonical == TIFF_MIME
+        || flea::rawname::FORMATS
+            .iter()
+            .any(|(_, raw)| tables.aliases.canonical(raw) == canonical)
 }
 
 pub(crate) fn refused(path: &Path) -> bool {
@@ -120,10 +135,12 @@ pub(crate) fn facts(file: &mut File) -> Option<Facts> {
     };
     let mut layout = Layout { little, big: false };
     let (ifd, count_len) = match layout.uint(&head[2..4]) {
-        42 => (layout.uint(&head[4..8]), 2),
-        43 => {
+        CLASSIC_MAGIC => (layout.uint(&head[4..8]), 2),
+        BIGTIFF_MAGIC => {
             read_at(file, 8, &mut head[8..16])?;
-            if layout.uint(&head[4..6]) != 8 || layout.uint(&head[6..8]) != 0 {
+            if layout.uint(&head[4..6]) != BIGTIFF_OFFSET_BYTES
+                || layout.uint(&head[6..8]) != BIGTIFF_RESERVED
+            {
                 return None;
             }
             layout.big = true;
@@ -157,7 +174,8 @@ pub(crate) fn facts(file: &mut File) -> Option<Facts> {
             TAG_WIDTH => width = Some(first),
             TAG_HEIGHT => height = Some(first),
             TAG_SAMPLES => samples = first,
-            TAG_BITS => bits = widest(file, &layout, field, step, n).unwrap_or(first),
+            // An out-of-line array that cannot be read leaves the whole header to the decoder.
+            TAG_BITS => bits = widest(file, &layout, field, step, n)?,
             _ => {}
         }
     }

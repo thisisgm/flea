@@ -47,13 +47,13 @@ fn write_tiff(path: &Path, little: bool, big: bool, entries: &[Entry], ifd: u64,
     let mut table = Vec::new();
     let (count_len, value_len) = if big { (8, 8) } else { (4, 4) };
     if big {
-        head.extend(num(little, 43, 2));
-        head.extend(num(little, 8, 2));
-        head.extend(num(little, 0, 2));
+        head.extend(num(little, BIGTIFF_MAGIC, 2));
+        head.extend(num(little, BIGTIFF_OFFSET_BYTES, 2));
+        head.extend(num(little, BIGTIFF_RESERVED, 2));
         head.extend(num(little, ifd, 8));
         table.extend(num(little, entries.len() as u64, 8));
     } else {
-        head.extend(num(little, 42, 2));
+        head.extend(num(little, CLASSIC_MAGIC, 2));
         head.extend(num(little, ifd, 4));
         table.extend(num(little, entries.len() as u64, 2));
     }
@@ -175,14 +175,59 @@ fn bits_per_sample_arrays_are_read_inline_and_from_their_offset() {
 }
 
 #[test]
+fn an_unreadable_bits_per_sample_array_falls_through_in_both_orders() {
+    let d = TestDir::new("tiffbudget-bits-truncated");
+    for little in [true, false] {
+        for offset in [4096, u64::from(u32::MAX)] {
+            // Three SHORTs sit out of line at an offset the 4096-byte file never reaches.
+            let mut entries = size(little, 1024, 1024, 3, 8);
+            entries[2] = (TAG_BITS, SHORT, 3, num(little, offset, 4));
+            let path = fixture(&d, "cut.tif", little, false, &entries);
+            assert!(facts_of(&path).is_none(), "offset={}", offset);
+            assert!(!refused(&path), "the offset was read as a bit depth");
+        }
+    }
+}
+
+#[test]
+fn the_pixel_cap_refuses_an_image_whose_decoded_bytes_fit() {
+    let d = TestDir::new("tiffbudget-pixels");
+    for little in [true, false] {
+        for big in [true, false] {
+            // 110 MP of 8-bit gray decodes to 110 MB, under MAX_DECODED, so only the pixel cap refuses it.
+            let tall = fixture(
+                &d,
+                "tall.tif",
+                little,
+                big,
+                &size(little, 11000, 10000, 1, 8),
+            );
+            let f = facts_of(&tall).expect("facts");
+            let pixels = u128::from(f.width) * u128::from(f.height);
+            assert!(pixels * u128::from(f.samples) <= MAX_DECODED);
+            assert!(pixels > u128::from(MAX_PIXELS));
+            assert!(refused(&tall), "little={} big={}", little, big);
+            let cap = fixture(
+                &d,
+                "cap.tif",
+                little,
+                big,
+                &size(little, 10000, 10000, 1, 8),
+            );
+            assert!(!refused(&cap), "little={} big={}", little, big);
+        }
+    }
+}
+
+#[test]
 fn malformed_headers_fall_through_without_a_panic() {
     let d = TestDir::new("tiffbudget-bad");
     let plain = d.file("photo.jpg", "\u{ff}\u{d8} not a tiff");
     let short_head = d.file("short.tif", "II");
     let mut header = b"II".to_vec();
-    header.extend(num(true, 43, 2));
-    header.extend(num(true, 8, 2));
-    header.extend(num(true, 0, 2));
+    header.extend(num(true, BIGTIFF_MAGIC, 2));
+    header.extend(num(true, BIGTIFF_OFFSET_BYTES, 2));
+    header.extend(num(true, BIGTIFF_RESERVED, 2));
     header.extend(num(true, 1 << 40, 8));
     let beyond = d.join("beyond.tif");
     std::fs::write(&beyond, &header).expect("write");
@@ -238,6 +283,28 @@ fn stub_running(seconds: &str) -> bool {
     })
 }
 
+fn tables_at(d: &TestDir, entries: &[(String, String)]) -> Tables {
+    let aliases = Arc::new(Aliases::load());
+    let specs = Arc::new(Thumbnailers::from_entries(entries, &aliases));
+    Tables {
+        aliases,
+        specs,
+        cache: Cache::at(d.dir("cache")),
+        worker: None,
+    }
+}
+
+fn job_for(path: &Path, mime: &str) -> Job {
+    Job {
+        replies: None,
+        path: path.to_path_buf(),
+        mtime: MTIME,
+        trash_identity: None,
+        mime: mime.to_string(),
+        trace: None,
+    }
+}
+
 // Runs one image/tiff job through a stub helper and answers the outcome, whether the stub ever ran, and the cache.
 fn run_stub(d: &TestDir, path: &Path, slot: u32) -> (Outcome, bool, Cache, Arc<Thumbnailers>) {
     let seconds = format!("1.{}{}", std::process::id(), slot);
@@ -245,26 +312,10 @@ fn run_stub(d: &TestDir, path: &Path, slot: u32) -> (Outcome, bool, Cache, Arc<T
         "[Thumbnailer Entry]\nTryExec=/usr/bin/sleep\nExec=/usr/bin/sleep {}\nMimeType=image/tiff;\n",
         seconds
     );
-    let aliases = Arc::new(Aliases::load());
-    let specs = Arc::new(Thumbnailers::from_entries(
-        &[("stub.thumbnailer".to_string(), body)],
-        &aliases,
-    ));
-    let cache_root = d.dir("cache");
-    let tables = Tables {
-        aliases,
-        specs: Arc::clone(&specs),
-        cache: Cache::at(cache_root.clone()),
-        worker: None,
-    };
-    let mut job = Job {
-        replies: None,
-        path: path.to_path_buf(),
-        mtime: MTIME,
-        trash_identity: None,
-        mime: "image/tiff".to_string(),
-        trace: None,
-    };
+    let tables = tables_at(d, &[("stub.thumbnailer".to_string(), body)]);
+    let specs = Arc::clone(&tables.specs);
+    let cache_root = d.join("cache");
+    let mut job = job_for(path, "image/tiff");
     let raw = d.join("raw");
     let run = std::thread::spawn(move || run_one_in(&tables, &mut job, &raw));
     let mut seen = false;
@@ -278,6 +329,9 @@ fn run_stub(d: &TestDir, path: &Path, slot: u32) -> (Outcome, bool, Cache, Arc<T
 
 #[test]
 fn an_over_budget_bigtiff_never_spawns_its_helper_and_is_marked_failed() {
+    if crate::backend::sandboxprobe::skipped() {
+        return;
+    }
     let d = TestDir::new("tiffbudget-stub-huge");
     let path = d.join("huge.tif");
     write_tiff(
@@ -306,4 +360,28 @@ fn an_in_budget_bigtiff_still_reaches_its_helper() {
     let path = fixture(&d, "small.tif", true, true, &size(true, 512, 512, 1, 8));
     let (_, seen, _, _) = run_stub(&d, &path, 2);
     assert!(seen, "the stub helper never ran for a 512 x 512 BigTIFF");
+}
+
+#[test]
+fn only_tiff_backed_types_are_read_for_the_budget() {
+    let d = TestDir::new("tiffbudget-mime");
+    let path = d.join("huge.tif");
+    write_tiff(&path, true, true, &size(true, 65536, 32768, 1, 8), 16, 4096);
+    let tables = tables_at(&d, &[]);
+    let (cache, table) = (&tables.cache, tables.specs.fingerprint());
+    let hit = || cache.lookup(&path, MTIME, table);
+    for mime in ["video/mp4", "application/pdf", "image/svg+xml", "image/png"] {
+        assert!(!tiff_backed(&tables, mime), "{}", mime);
+        assert!(
+            admit(&tables, &job_for(&path, mime)),
+            "{} was read as a TIFF",
+            mime
+        );
+    }
+    assert!(matches!(hit(), Hit::Miss));
+    for mime in ["image/x-adobe-dng", "image/x-phaseone-iiq"] {
+        assert!(tiff_backed(&tables, mime), "{}", mime);
+    }
+    assert!(!admit(&tables, &job_for(&path, "image/tiff")));
+    assert!(matches!(hit(), Hit::Failed));
 }
