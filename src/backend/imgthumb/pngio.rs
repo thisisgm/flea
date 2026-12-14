@@ -1,5 +1,6 @@
 // Zero-dependency dlopen wrapper for libpng16.so.16 simplified read and fast PNG write APIs.
 use super::{checked_pixel_len, dims_allowed, load_sym, open_lib, DecodedImage};
+use flea::rawthumb::MAX_PNG_BYTES;
 use std::ffi::{c_void, CStr};
 use std::os::raw::c_int;
 
@@ -16,7 +17,6 @@ const PNG_MESSAGE_BYTES: usize = 64;
 const PNG_ENCODE_SLACK_DIVISOR: usize = 8;
 const PNG_ENCODE_BASE_OVERHEAD: usize = 4096;
 pub(crate) const PNG_SIG: [u8; 8] = [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
-const MAX_OUT_PNG_BYTES: usize = 8 * 1024 * 1024;
 
 // Matches struct png_image in libpng 1.6 (version 1, frozen ABI since 1.6.0).
 #[repr(C)]
@@ -181,7 +181,7 @@ impl PngLib {
         let mut cap = expected
             .saturating_add(expected / PNG_ENCODE_SLACK_DIVISOR)
             .saturating_add(PNG_ENCODE_BASE_OVERHEAD)
-            .min(MAX_OUT_PNG_BYTES);
+            .min(MAX_PNG_BYTES);
         let mut out = vec![0u8; cap];
         for attempt in 0..2 {
             let mut img = PngImage::new();
@@ -206,7 +206,7 @@ impl PngLib {
                 out.truncate(written);
                 return Some(out);
             }
-            if attempt == 0 && written > out.len() && written <= MAX_OUT_PNG_BYTES {
+            if attempt == 0 && written > out.len() && written <= MAX_PNG_BYTES {
                 cap = written;
                 out.resize(cap, 0);
                 continue;
