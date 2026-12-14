@@ -39,13 +39,40 @@ impl Prepared {
     }
 }
 
-#[derive(Eq, Hash, PartialEq)]
-struct Style {
+#[derive(Clone, Eq, Hash, PartialEq)]
+struct Face {
     font: Font,
     size: u32,
+    scale: u32,
+}
+
+#[derive(Eq, Hash, PartialEq)]
+struct Style {
+    face: Face,
     width: u32,
     tracking: u32,
-    scale: u32,
+}
+
+#[derive(Default)]
+struct Prefixes(Vec<(usize, f32)>);
+
+impl Prefixes {
+    fn fitting(&mut self, text: &str, room: f32, width: impl Fn(&str) -> f32) -> usize {
+        let (start, mut widest) = self.0.last().copied().unwrap_or_default();
+        if widest <= room {
+            for (byte, ch) in text[start..].char_indices() {
+                let end = start + byte + ch.len_utf8();
+                // Prefix widths can shrink when shaping changes a cluster. Keep the first overflow.
+                widest = widest.max(width(&text[..end]));
+                self.0.push((end, widest));
+                if widest > room {
+                    break;
+                }
+            }
+        }
+        let fit = self.0.partition_point(|&(_, width)| width <= room);
+        fit.checked_sub(1).map_or(0, |index| self.0[index].0)
+    }
 }
 
 struct Entry {
@@ -56,6 +83,8 @@ struct Entry {
 #[derive(Default)]
 pub struct Cache {
     entries: HashMap<Style, HashMap<String, Entry>>,
+    prefixes: HashMap<Face, HashMap<String, Prefixes>>,
+    prefix_count: usize,
     clock: u64,
     len: usize,
     pub misses: u64,
@@ -84,12 +113,15 @@ impl Cache {
         window: &Window,
     ) -> Rc<Prepared> {
         self.clock += 1;
-        let style = Style {
+        let font = Face {
             font: face.font.clone(),
             size: f32::from(size).to_bits(),
+            scale: window.scale_factor().to_bits(),
+        };
+        let style = Style {
+            face: font.clone(),
             width: width.to_bits(),
             tracking: tracking.to_bits(),
-            scale: window.scale_factor().to_bits(),
         };
         let entries = self.entries.entry(style).or_default();
         if let Some(entry) = entries.get_mut(text) {
@@ -102,14 +134,16 @@ impl Cache {
         if f32::from(full.line().width) > width {
             let ellipsis = shape("…", size, &face.font, window);
             let room = (width - f32::from(ellipsis.line().width)).max(0.);
-            let mut cut = 0;
-            for (byte, ch) in text.char_indices() {
-                let next = byte + ch.len_utf8();
-                if f32::from(shape(&text[..next], size, &face.font, window).line().width) > room {
-                    break;
-                }
-                cut = next;
+            let widths = self.prefixes.entry(font).or_default();
+            if !widths.contains_key(text) {
+                widths.insert(text.to_owned(), Prefixes::default());
+                self.prefix_count += 1;
             }
+            let cut = widths.get_mut(text).map_or(0, |prefixes| {
+                prefixes.fitting(text, room, |prefix| {
+                    f32::from(shape(prefix, size, &face.font, window).line().width)
+                })
+            });
             visible = format!("{}…", &text[..cut]);
         }
         let line = full.line();
@@ -150,6 +184,10 @@ impl Cache {
     }
 
     pub fn bound(&mut self, capacity: usize) {
+        if self.prefix_count > capacity {
+            self.prefixes.clear();
+            self.prefix_count = 0;
+        }
         if self.len > capacity {
             let oldest = self.clock.saturating_sub(capacity as u64);
             self.entries.retain(|_, group| {
@@ -160,4 +198,25 @@ impl Cache {
             });
         }
     }
+}
+
+#[test]
+fn smooth_rail_elision_reuses_widths_and_preserves_the_first_overflow() {
+    let mut prefixes = Prefixes::default();
+    let samples = std::cell::Cell::new(0);
+    let width = |text: &str| {
+        samples.set(samples.get() + 1);
+        match text {
+            "a" => 5.,
+            "ab" => 11.,
+            "abc" => 9.,
+            _ => 16.,
+        }
+    };
+    assert_eq!(prefixes.fitting("abcd", 10., width), 1);
+    assert_eq!(samples.get(), 2);
+    assert_eq!(prefixes.fitting("abcd", 6., width), 1);
+    assert_eq!(samples.get(), 2);
+    assert_eq!(prefixes.fitting("abcd", 12., width), 3);
+    assert_eq!(samples.get(), 4);
 }

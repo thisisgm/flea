@@ -292,7 +292,7 @@ fn smooth_rail_layout_runs_once_until_scroll_changes(cx: &mut gpui::TestAppConte
         });
         let drawn = producer.read(cx);
         let model = drawn.model.clone();
-        let element = RailElement::new(
+        let mut element = RailElement::new(
             model.clone(),
             drawn.laid.clone(),
             drawn.typeface.clone(),

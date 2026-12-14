@@ -16,7 +16,7 @@ impl CodeView {
             ),
         );
         let Some(advance) = self.advance else { return };
-        for (top, shaped) in &frame.rows {
+        for (top, shaped, _) in &frame.rows {
             let y = bounds.top() + px(self.metrics.top + top);
             for piece in &shaped.pieces {
                 if piece.len == 0 && piece.run.line().len > 0 {
