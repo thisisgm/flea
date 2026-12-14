@@ -42,6 +42,7 @@ pub mod pane;
 pub mod presentation;
 pub mod readers;
 mod readers_controls;
+mod restore;
 #[cfg(test)]
 mod s3_tests;
 mod scrollbar;

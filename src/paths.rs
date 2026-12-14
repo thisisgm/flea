@@ -1,19 +1,6 @@
+use flea::install_paths::install_share_dir_from;
 use std::os::unix::ffi::OsStrExt;
-use std::path::{Component, PathBuf};
-
-// An empty FLEA_UI would resolve the entry against the working directory, so it is no candidate.
-fn env_ui_dir() -> Option<PathBuf> {
-    ui_dir_from(std::env::var("FLEA_UI").ok())
-}
-
-// Split so a test names the value without writing this process's environment.
-fn ui_dir_from(value: Option<String>) -> Option<PathBuf> {
-    let value = value?;
-    if value.is_empty() {
-        return None;
-    }
-    Some(PathBuf::from(value))
-}
+use std::path::{Component, Path, PathBuf};
 
 // The Quickshell entry, in its own directory so ui/qmldir's singletons stay off the startup path.
 pub const ENTRY: &str = "boot/shell.qml";
@@ -27,27 +14,68 @@ pub const PICKER_SHELL_ID: &str = "fleapicker";
 // Issue 216: names the entry file sought, since a package missing ui/boot reads as a missing dir.
 #[cfg(test)]
 pub fn missing_ui_message() -> String {
-    format!("flea: Flea's interface files are missing (/usr/share/flea/ui/{}). Reinstall flea.", ENTRY)
+    format!(
+        "flea: Flea's interface files are missing (/usr/share/flea/ui/{}). Reinstall flea.",
+        ENTRY
+    )
 }
 
 // The UI ships as data, so it is found the same way FLEA_BIN finds the binary.
 pub fn ui_dir() -> Option<PathBuf> {
-    if let Some(p) = env_ui_dir() {
-        if p.join(ENTRY).is_file() {
-            return Some(p);
-        }
-    }
-    let packaged = PathBuf::from("/usr/share/flea/ui");
-    if packaged.join(ENTRY).is_file() {
-        return Some(packaged);
-    }
-    // The dev tree keeps ui/ beside target/, so walk up from the binary.
-    let exe = std::env::current_exe().ok()?;
-    let dev = exe.parent()?.parent()?.parent()?.join("ui");
-    if dev.join(ENTRY).is_file() {
-        return Some(dev);
-    }
-    None
+    ui_dir_for(
+        std::env::current_exe().ok().as_deref(),
+        std::env::var("FLEA_UI").ok().as_deref(),
+        Path::new("/usr/share/flea"),
+        Path::new("/usr/local/share/flea"),
+    )
+}
+
+fn ui_dir_for(
+    exe: Option<&Path>,
+    manual: Option<&str>,
+    packaged: &Path,
+    local: &Path,
+) -> Option<PathBuf> {
+    data_dir_for(exe, manual, [packaged, local], "ui", ENTRY)
+}
+
+pub(crate) fn data_dir_for(
+    exe: Option<&Path>,
+    manual: Option<&str>,
+    system: [&Path; 2],
+    sub: &str,
+    entry: &str,
+) -> Option<PathBuf> {
+    data_dir_with(exe, manual, system, sub, |path| path.join(entry).is_file())
+}
+
+fn data_dir_with(
+    exe: Option<&Path>,
+    manual: Option<&str>,
+    system: [&Path; 2],
+    sub: &str,
+    has_entry: impl Fn(&Path) -> bool,
+) -> Option<PathBuf> {
+    // An empty override would resolve the entry against the working directory.
+    manual
+        .filter(|value| !value.is_empty() && has_entry(Path::new(value)))
+        .map(PathBuf::from)
+        .or_else(|| install_share_dir_from(exe?, sub).filter(|path| has_entry(path)))
+        .or_else(|| {
+            let adjacent = exe?.parent()?.join(sub);
+            has_entry(&adjacent).then_some(adjacent)
+        })
+        .or_else(|| {
+            system
+                .into_iter()
+                .map(|dir| dir.join(sub))
+                .find(|path| has_entry(path))
+        })
+        .or_else(|| {
+            // The dev tree keeps data beside target/, so walk up from the binary.
+            let dev = exe?.parent()?.parent()?.parent()?.join(sub);
+            has_entry(&dev).then_some(dev)
+        })
 }
 
 pub fn has_display() -> bool {
@@ -111,7 +139,9 @@ pub fn commandline_path(arg: &str) -> String {
     if trailing_slash && out.as_os_str().len() > 1 {
         out.push("");
     }
-    out.into_os_string().into_string().unwrap_or_else(|_| arg.to_string())
+    out.into_os_string()
+        .into_string()
+        .unwrap_or_else(|_| arg.to_string())
 }
 
 #[cfg(test)]
@@ -127,17 +157,67 @@ mod tests {
     }
 
     #[test]
-    fn an_empty_flea_ui_is_not_a_candidate() {
-        assert_eq!(ui_dir_from(Some(String::new())), None);
-        assert_eq!(ui_dir_from(None), None);
-        assert_eq!(ui_dir_from(Some("/flea-test/ui".into())), Some(PathBuf::from("/flea-test/ui")));
+    fn ui_dir_uses_the_first_candidate_with_a_regular_entry() -> std::io::Result<()> {
+        use std::fs;
+
+        let root = crate::backend::testdir::TestDir::new("ui-dir");
+        let exe = root.join("prefix/bin/flea");
+        fs::create_dir_all(root.join("prefix/bin"))?;
+        fs::write(&exe, "")?;
+        let bundled = root.join("prefix/share/flea/ui");
+        let manual = root.join("manual");
+        let packaged = root.join("system");
+        let local = root.join("local");
+        let adjacent = exe.parent().unwrap().join("ui");
+        let dev = root.join("ui");
+        for dir in [
+            &bundled,
+            &manual,
+            &adjacent,
+            &packaged.join("ui"),
+            &local.join("ui"),
+            &dev,
+        ] {
+            fs::create_dir_all(dir.join("boot"))?;
+            fs::write(dir.join(ENTRY), "")?;
+        }
+        let resolve = |value| ui_dir_for(Some(&exe), value, &packaged, &local);
+        assert_eq!(resolve(manual.to_str()).as_ref(), Some(&manual));
+        let missing = root.join("missing");
+        for value in [None, Some(""), missing.to_str()] {
+            assert_eq!(resolve(value).as_ref(), Some(&bundled));
+        }
+        fs::remove_file(bundled.join(ENTRY))?;
+        assert_eq!(resolve(None).as_ref(), Some(&adjacent));
+        fs::create_dir(bundled.join(ENTRY))?;
+        fs::remove_file(adjacent.join(ENTRY))?;
+        assert_eq!(resolve(None), Some(packaged.join("ui")));
+        fs::remove_file(packaged.join("ui").join(ENTRY))?;
+        assert_eq!(resolve(None), Some(local.join("ui")));
+        fs::remove_file(local.join("ui").join(ENTRY))?;
+        assert_eq!(resolve(None), Some(dev));
+        Ok(())
+    }
+
+    #[test]
+    fn empty_data_overrides_cannot_select_the_working_directory() {
+        let resolved = ["ui", "shelf"].map(|sub| {
+            data_dir_with(
+                None,
+                Some(""),
+                [Path::new("/system"), Path::new("/local")],
+                sub,
+                |path| path == Path::new(""),
+            )
+        });
+        assert_eq!(resolved, [None, None], "FLEA_UI and FLEA_SHELF");
     }
 
     #[test]
     fn percent_decode_reads_the_normal_case() {
         assert_eq!(percent_decode("My%20Files"), "My Files");
         assert_eq!(percent_decode("plain"), "plain");
-        assert_eq!(percent_decode("caf%C3%A9"), "café");
+        assert_eq!(percent_decode("caf%C3%A9"), "caf\u{e9}");
     }
 
     #[test]
@@ -157,18 +237,28 @@ mod tests {
 
     // Sample file line: `//@ pragma ShellId flea` in ui/boot/shell.qml.
     fn shell_id_of(text: &str) -> Option<&str> {
-        text.lines().find_map(|line| line.trim_start().strip_prefix("//@ pragma ShellId "))
+        text.lines()
+            .find_map(|line| line.trim_start().strip_prefix("//@ pragma ShellId "))
     }
 
     #[test]
     fn the_shell_ids_match_the_boot_pragmas() {
-        assert_eq!(shell_id_of(include_str!("../ui/boot/shell.qml")), Some(SHELL_ID));
-        assert_eq!(shell_id_of(include_str!("../ui/boot/picker.qml")), Some(PICKER_SHELL_ID));
+        assert_eq!(
+            shell_id_of(include_str!("../ui/boot/shell.qml")),
+            Some(SHELL_ID)
+        );
+        assert_eq!(
+            shell_id_of(include_str!("../ui/boot/picker.qml")),
+            Some(PICKER_SHELL_ID)
+        );
     }
 
     // Relative cases read the cwd cargo gave the test, because changing it would race the other tests in the process.
     fn here() -> String {
-        std::env::current_dir().unwrap().to_string_lossy().into_owned()
+        std::env::current_dir()
+            .unwrap()
+            .to_string_lossy()
+            .into_owned()
     }
 
     #[test]
@@ -190,9 +280,15 @@ mod tests {
     #[test]
     fn a_leading_dot_dot_names_the_parent_of_the_launch_directory() {
         let cwd = std::env::current_dir().unwrap();
-        let parent = cwd.parent().map(|p| p.to_string_lossy().into_owned()).unwrap_or_else(|| "/".to_string());
+        let parent = cwd
+            .parent()
+            .map(|p| p.to_string_lossy().into_owned())
+            .unwrap_or_else(|| "/".to_string());
         assert_eq!(commandline_path(".."), parent);
-        assert_eq!(commandline_path("../x"), format!("{}/x", parent.trim_end_matches('/')));
+        assert_eq!(
+            commandline_path("../x"),
+            format!("{}/x", parent.trim_end_matches('/'))
+        );
     }
 
     #[test]
@@ -203,7 +299,14 @@ mod tests {
 
     #[test]
     fn an_absolute_path_passes_through_byte_for_byte() {
-        for kept in ["/", "/etc/hostname", "/etc/", "/a/./b/../c", "//host/share", "/a//b/"] {
+        for kept in [
+            "/",
+            "/etc/hostname",
+            "/etc/",
+            "/a/./b/../c",
+            "//host/share",
+            "/a//b/",
+        ] {
             assert_eq!(commandline_path(kept), kept);
         }
     }

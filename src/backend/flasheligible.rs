@@ -1,11 +1,12 @@
 // Eligibility layers 1, 3 and 4: which drives may be flashed, from sysfs, mountinfo and swaps.
-use super::{flashdesc, flashhelper};
+use super::flashdesc;
 use crate::backend::flash::{
     Drive, REFUSED_HOLDSIMAGE, REFUSED_MEMBER, REFUSED_READONLY, REFUSED_SMALL,
 };
-use std::fs::File;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+#[path = "flasheligible_target.rs"]
+mod target;
+pub(crate) use target::{verify_target, TargetRefusal, VerifiedTarget};
 
 // Never candidates, whatever their flags say.
 const EXCLUDED_PREFIXES: [&str; 6] = ["loop", "zram", "dm-", "md", "nbd", "sr"];
@@ -29,14 +30,22 @@ pub struct Roots<'a> {
 }
 
 // Sample sysfs: <sys>/block/sda with removable, ro, size, diskseq, dev, vendor, model and holders/.
-pub fn list_drives(roots: &Roots, mountinfo: &str, swaps: &str, image: Option<&Path>, image_bytes: Option<u64>) -> Vec<Drive> {
+pub fn list_drives(
+    roots: &Roots,
+    mountinfo: &str,
+    swaps: &str,
+    image: Option<&Path>,
+    image_bytes: Option<u64>,
+) -> Vec<Drive> {
     // The pane's path may run through a link into a mount; mountinfo names the real one.
     let real = image.map(|path| path.canonicalize().unwrap_or_else(|_| path.to_path_buf()));
     let image = real.as_deref();
     let excluded = excluded_disks(roots, mountinfo, swaps);
     let mut out = Vec::new();
     for dev in block_names(roots.sys) {
-        if let Some(drive) = drive_if_candidate(roots, mountinfo, &excluded, &dev, image, image_bytes) {
+        if let Some(drive) =
+            drive_if_candidate(roots, mountinfo, &excluded, &dev, image, image_bytes)
+        {
             out.push(drive);
         }
     }
@@ -49,63 +58,6 @@ pub struct Chosen<'a> {
     pub seq: u64,
     pub serial: &'a str,
     pub bytes: u64,
-}
-
-// A checked target owns the exact descriptor that passed the final identity check.
-pub(crate) struct VerifiedTarget {
-    file: File,
-    bytes: u64,
-}
-
-impl VerifiedTarget {
-    pub(crate) fn file(&self) -> &File {
-        &self.file
-    }
-
-    pub(crate) fn bytes(&self) -> u64 {
-        self.bytes
-    }
-}
-
-pub(crate) enum TargetRefusal {
-    Prepare(&'static str),
-    Password(&'static str),
-}
-
-// Recheck the listing, require the daemon's verdict and exclusive open, then prove the returned descriptor.
-pub(crate) fn verify_target(
-    roots: &Roots,
-    tables: (&str, &str),
-    chosen: &Chosen,
-    image: (&Path, u64),
-    helper: &str,
-    cancel: &AtomicBool,
-    spawned: &mut dyn FnMut(),
-) -> Result<VerifiedTarget, TargetRefusal> {
-    if identity_changed(
-        roots,
-        tables.0,
-        tables.1,
-        chosen,
-        Some(image.0),
-        Some(image.1),
-    ) {
-        return Err(TargetRefusal::Prepare("changed"));
-    }
-    // A cancel during prepare must end before the helper raises a password prompt.
-    if cancel.load(Ordering::Relaxed) {
-        return Err(TargetRefusal::Prepare("cancelled"));
-    }
-    if !flashhelper::confirm(helper, chosen.dev) {
-        return Err(TargetRefusal::Prepare("helper"));
-    }
-    let file =
-        flashhelper::open_target(helper, chosen, spawned).map_err(TargetRefusal::Password)?;
-    flashdesc::check_descriptor(&file, chosen).map_err(TargetRefusal::Prepare)?;
-    Ok(VerifiedTarget {
-        file,
-        bytes: chosen.bytes,
-    })
 }
 
 fn identity_changed(
@@ -160,7 +112,9 @@ fn name_excluded(dev: &str, seam_loop: bool) -> bool {
 // Sorted, so the pane order is the kernel's and stable across runs.
 fn block_names(sys: &Path) -> Vec<String> {
     let mut names = Vec::new();
-    let Ok(entries) = std::fs::read_dir(sys.join("block")) else { return names; };
+    let Ok(entries) = std::fs::read_dir(sys.join("block")) else {
+        return names;
+    };
     for entry in entries.flatten() {
         if let Some(name) = entry.file_name().to_str() {
             names.push(name.to_string());
@@ -171,7 +125,14 @@ fn block_names(sys: &Path) -> Vec<String> {
 }
 
 // None when any layer refuses to list the drive at all; refused names why it cannot take the image.
-fn drive_if_candidate(roots: &Roots, mountinfo: &str, excluded: &std::collections::HashSet<String>, dev: &str, image: Option<&Path>, image_bytes: Option<u64>) -> Option<Drive> {
+fn drive_if_candidate(
+    roots: &Roots,
+    mountinfo: &str,
+    excluded: &std::collections::HashSet<String>,
+    dev: &str,
+    image: Option<&Path>,
+    image_bytes: Option<u64>,
+) -> Option<Drive> {
     // The bench seam admits a loop whose backing file is inside its root; every other excluded prefix is refused before any flag is read.
     let seam_loop = dev.starts_with("loop") && loop_permitted(dev, roots);
     if name_excluded(dev, seam_loop) || excluded.contains(dev) {
@@ -182,12 +143,20 @@ fn drive_if_candidate(roots: &Roots, mountinfo: &str, excluded: &std::collection
     if !seam_loop && !removable_or_bus(roots.sys, &base) {
         return None;
     }
-    let bytes = read_num(&base.join("size")).unwrap_or(0).saturating_mul(SECTOR_BYTES);
+    let bytes = read_num(&base.join("size"))
+        .unwrap_or(0)
+        .saturating_mul(SECTOR_BYTES);
     let seq = read_num(&base.join("diskseq")).unwrap_or(0);
-    let serial = read_text(&base.join("serial")).or_else(|_| read_text(&base.join("device").join("serial"))).unwrap_or_default();
+    let serial = read_text(&base.join("serial"))
+        .or_else(|_| read_text(&base.join("device").join("serial")))
+        .unwrap_or_default();
     let model = drive_model(&base);
     let volumes = volumes(roots, dev);
-    let label = if volumes.len() == 1 { volumes[0].clone() } else { model.clone() };
+    let label = if volumes.len() == 1 {
+        volumes[0].clone()
+    } else {
+        model.clone()
+    };
     let readonly = read_num(&base.join("ro")).unwrap_or(0) == 1;
     let held = !readonly && flashdesc::held(roots.sys, dev);
     let holds_image = !readonly
@@ -225,17 +194,29 @@ fn removable_or_bus(sys: &Path, base: &Path) -> bool {
         return true;
     }
     // The device link is relative text naming the SCSI address; the canonical path below sys holds the bus segments.
-    let (Ok(real), Ok(root)) = (std::fs::canonicalize(base), std::fs::canonicalize(sys)) else { return false };
-    real.strip_prefix(&root).unwrap_or(&real).components().any(|part| {
-        let segment = part.as_os_str().to_string_lossy().to_lowercase();
-        BUS_PREFIXES.iter().any(|prefix| segment.starts_with(prefix)) || BUS_WORDS.iter().any(|word| segment.contains(word))
-    })
+    let (Ok(real), Ok(root)) = (std::fs::canonicalize(base), std::fs::canonicalize(sys)) else {
+        return false;
+    };
+    real.strip_prefix(&root)
+        .unwrap_or(&real)
+        .components()
+        .any(|part| {
+            let segment = part.as_os_str().to_string_lossy().to_lowercase();
+            BUS_PREFIXES
+                .iter()
+                .any(|prefix| segment.starts_with(prefix))
+                || BUS_WORDS.iter().any(|word| segment.contains(word))
+        })
 }
 
 // "if the model contains the vendor, the model alone", omarchy-drive-info's own rule.
 fn drive_model(base: &Path) -> String {
-    let vendor = read_text(&base.join("device").join("vendor")).or_else(|_| read_text(&base.join("vendor"))).unwrap_or_default();
-    let model = read_text(&base.join("device").join("model")).or_else(|_| read_text(&base.join("model"))).unwrap_or_default();
+    let vendor = read_text(&base.join("device").join("vendor"))
+        .or_else(|_| read_text(&base.join("vendor")))
+        .unwrap_or_default();
+    let model = read_text(&base.join("device").join("model"))
+        .or_else(|_| read_text(&base.join("model")))
+        .unwrap_or_default();
     let (vendor, model) = (vendor.trim().to_string(), model.trim().to_string());
     if model.is_empty() {
         return vendor;
@@ -252,7 +233,9 @@ fn drive_model(base: &Path) -> String {
 // Partition entries are subdirectories carrying their own dev file.
 fn partitions(base: &Path) -> Vec<String> {
     let mut out = Vec::new();
-    let Ok(entries) = std::fs::read_dir(base) else { return out; };
+    let Ok(entries) = std::fs::read_dir(base) else {
+        return out;
+    };
     for entry in entries.flatten() {
         let path = entry.path();
         if path.is_dir() && path.join("dev").is_file() && path.join("partition").is_file() {
@@ -274,17 +257,27 @@ fn volumes(roots: &Roots, dev: &str) -> Vec<String> {
         for entry in entries.flatten() {
             let label = entry.file_name().to_string_lossy().to_string();
             let target = std::fs::read_link(entry.path()).unwrap_or_default();
-            let part = target.file_name().and_then(|n| n.to_str()).unwrap_or_default().to_string();
+            let part = target
+                .file_name()
+                .and_then(|n| n.to_str())
+                .unwrap_or_default()
+                .to_string();
             if own.contains(&part) {
                 labels.entry(part).or_insert(label);
             }
         }
     }
-    own.into_iter().map(|part| labels.remove(&part).unwrap_or(part)).collect()
+    own.into_iter()
+        .map(|part| labels.remove(&part).unwrap_or(part))
+        .collect()
 }
 
 // Every disk that is never listed: under the six system paths, under an active swap, under Flea itself.
-fn excluded_disks(roots: &Roots, mountinfo: &str, swaps: &str) -> std::collections::HashSet<String> {
+fn excluded_disks(
+    roots: &Roots,
+    mountinfo: &str,
+    swaps: &str,
+) -> std::collections::HashSet<String> {
     let mut out = std::collections::HashSet::new();
     for path in SYSTEM_PATHS {
         out.extend(disk_under(Path::new(path), mountinfo, roots));
@@ -312,7 +305,9 @@ fn swap_disks(swaps: &str, mountinfo: &str, roots: &Roots) -> Vec<String> {
     for line in swaps.lines().skip(1) {
         let file = line.split_whitespace().next().unwrap_or_default();
         if file.starts_with("/dev/") {
-            out.extend(super::flashdisk::disks_of_source(file, roots.sys, roots.dev));
+            out.extend(super::flashdisk::disks_of_source(
+                file, roots.sys, roots.dev,
+            ));
         } else if !file.is_empty() {
             out.extend(disk_under(Path::new(file), mountinfo, roots));
         }

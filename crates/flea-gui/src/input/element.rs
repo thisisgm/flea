@@ -108,7 +108,18 @@ fn viewport(
                 let bar = Bar::new(frame);
                 let ratio = frame.lane / 14.;
                 let wide = host.input.in_lane || host.input.grab.is_some();
-                let width = ((if wide { 10. } else { 6. }) * ratio).round();
+                let now = cx.background_executor().now();
+                let opacity = host.input.opacity(now, cx.reduce_motion());
+                // Show a thin gutter indicator when a complete row hides overflow.
+                let overflow = frame.max_scroll() > 0.5;
+                let width = if wide {
+                    10.
+                } else if grid {
+                    2. + 4. * opacity
+                } else {
+                    6.
+                };
+                let width = (width * ratio).round().max(2.);
                 let lane = Bounds::new(
                     point(bounds.right() - px(frame.lane), bounds.top()),
                     size(px(frame.lane), bounds.size.height),
@@ -120,13 +131,10 @@ fn viewport(
                     ),
                     size(px(width), px(bar.handle)),
                 );
-                let shown = host.input.shown(cx.background_executor().now());
-                let opacity = host
-                    .input
-                    .opacity(cx.background_executor().now(), cx.reduce_motion());
+                let shown = (grid && overflow) || host.input.shown(now);
                 // Columns paints each track's bar from its own scroll state.
                 let columns = !grid && shell.view == crate::window::startup::View::Columns;
-                if opacity > 0. && frame.max_scroll() > 0.5 && !columns {
+                if (grid || opacity > 0.) && overflow && !columns {
                     if wide {
                         window.paint_quad(fill(lane, palette.foreground.opacity(0.05 * opacity)));
                     }
@@ -137,7 +145,16 @@ fn viewport(
                     } else {
                         0.5
                     };
-                    let mut quad = fill(knob, palette.foreground.opacity(alpha * opacity));
+                    let ink = if grid {
+                        if wide {
+                            palette.foreground
+                        } else {
+                            palette.metadata
+                        }
+                    } else {
+                        palette.foreground.opacity(alpha * opacity)
+                    };
+                    let mut quad = fill(knob, ink);
                     quad.corner_radii = gpui::Corners::all(px(shell
                         .corner
                         .min(width.min(bar.handle) / 2.)
@@ -169,7 +186,7 @@ fn viewport(
                     frame,
                     lane,
                     knob,
-                    visible: frame.max_scroll() > 0.5,
+                    visible: overflow,
                     shown,
                     fill: palette.foreground.opacity(crate::list::TRACK),
                     selected_fill: palette.foreground.opacity(crate::list::GREY_CURSOR),

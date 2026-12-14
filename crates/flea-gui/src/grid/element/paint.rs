@@ -14,9 +14,8 @@ use gpui::{
 };
 use std::rc::Rc;
 
-// Board grid.html and Theme.qml: the cursor's 18% wash, the 35% mark plate, an 8% hover, the 14% match wash and a cut tile's 0.55.
+// Board grid.html and Theme.qml: 18% cursor wash, 8% hover, 14% match wash, 0.55 cut; ink.selection.fill marks selection.
 const CURSOR_WASH: f32 = 0.18;
-const MARK_PLATE: f32 = 0.35;
 const HOVER: f32 = 0.08;
 const MATCH_WASH: f32 = 0.14;
 const CUT: f32 = 0.55;
@@ -276,7 +275,10 @@ impl Element for GridElement {
         state.frame_held = Some(Rc::clone(&self.held));
         let viewport = self.owner.as_ref().map(|_| Viewport::new(bounds, window));
         (
-            state.record_frame(bounds, Ink::for_window(window, cx)),
+            state.record_frame(
+                bounds,
+                Ink::for_window(window, cx, self.focus.selection_fill()),
+            ),
             viewport,
         )
     }
@@ -295,6 +297,13 @@ impl Element for GridElement {
             viewport.register(window, owner.handler(crate::state::Shell::grid_a11y_open));
         }
         let ink = *ink;
+        use crate::window::glass::producers;
+        let listing = producers::color(producers::Producer::Listing, ink.background, window, cx);
+        let surface = cx
+            .try_global::<crate::palette::Theme>()
+            .map_or(listing, |theme| theme.surface);
+        let mut icons = crate::palette::RowIcons::new(listing, surface);
+        let plane = self.focus.selection_fill().is_none().then_some(listing);
         let marks =
             crate::window::glass::producers::row_marks(ink.background, ink.foreground, window, cx);
         let mut state = self.state.borrow_mut();
@@ -302,13 +311,6 @@ impl Element for GridElement {
         state.frames += 1;
         let state = &*state;
         let origin = bounds.origin;
-        let selected = self.focus.selection_fill().unwrap_or_else(|| {
-            crate::window::glass::producers::marked_wash(
-                ink.foreground.opacity(MARK_PLATE),
-                window,
-                cx,
-            )
-        });
         crate::window::glass::producers::paint(
             crate::window::glass::producers::Producer::Listing,
             bounds,
@@ -325,17 +327,10 @@ impl Element for GridElement {
                         .as_ref()
                         .map_or(drawn.cell, |layout| layout.frame(drawn.cell)),
                 );
-                paint_ground(
-                    frame,
-                    drawn,
-                    &ink,
-                    self.focus.focused(),
-                    Some(selected),
-                    window,
-                );
+                paint_ground(frame, drawn, &ink, self.focus.focused(), plane, window);
                 if drawn.drop.is_some() {
                     let cell = bounds_of(origin, drawn.cell);
-                    super::drop::paint(cell, &ink, window);
+                    super::drop::paint(cell, &ink, drawn.selected, window);
                 }
                 for wash in drawn.washes.iter().flatten() {
                     let at = Rect {
@@ -343,13 +338,18 @@ impl Element for GridElement {
                         y: drawn.caption.y + wash.y,
                         ..*wash
                     };
-                    window.paint_quad(fill(bounds_of(origin, at), ink.accent.opacity(MATCH_WASH)));
+                    let tint = if drawn.selected {
+                        ink.selection.matched
+                    } else {
+                        ink.accent.opacity(MATCH_WASH)
+                    };
+                    window.paint_quad(fill(bounds_of(origin, at), tint));
                 }
             }
             // One layer for every picture, mark and glyph, so the scene orders the whole grid once rather than once a tile.
             window.paint_layer(bounds, |window| {
                 for drawn in &state.drawn {
-                    self.paint_tile(state, drawn, origin, (&ink, marks), window, cx);
+                    self.paint_tile(state, drawn, origin, (&ink, marks, &mut icons), window, cx);
                 }
             });
             if let Some(tip) = &state.tip {
@@ -378,7 +378,7 @@ impl Element for GridElement {
             for drawn in state.drawn.iter().filter(|drawn| {
                 drawn.picture.is_some() && drawn.clip.as_ref().is_some_and(|clip| clip.cut)
             }) {
-                let ground = plate(drawn, &ink, self.focus.focused(), Some(selected))
+                let ground = plate(drawn, &ink, self.focus.focused())
                     .map_or(ink.background, |plate| ink.background.blend(plate));
                 let slot = bounds_of(origin, drawn.slot);
                 window.paint_layer(slot, |window| {

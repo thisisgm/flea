@@ -20,7 +20,7 @@ pub(super) fn print(
     let p = &view.palette;
     if s.queried && s.destinations.is_empty() {
         return vec![div()
-            .line_height(px(20.))
+            .line_height(view.scale.px(20.))
             .child(view.catalog.tr("dialogs.output.no_printer"))
             .into_any_element()];
     }
@@ -33,11 +33,11 @@ pub(super) fn print(
         div()
             .relative()
             .debug_selector(|| "op4-printer".into())
-            .h(px(30.))
-            .px(px(9.))
+            .h(view.scale.px(30.))
+            .px(view.scale.px(9.))
             .flex()
             .items_center()
-            .gap(px(8.))
+            .gap(view.scale.px(8.))
             .bg(p.background)
             .opacity(if ready { 1. } else { 0.55 })
             .border_1()
@@ -49,18 +49,21 @@ pub(super) fn print(
             .rounded(px(p.radius))
             .child(div().flex_1().child(s.printer_name.clone()))
             .child(
-                div().text_size(px(12.)).text_color(p.muted).child(
-                    if s.destinations
-                        .iter()
-                        .any(|d| d.name == s.printer && d.default)
-                    {
-                        view.catalog.tr("dialogs.output.default")
-                    } else {
-                        String::new()
-                    },
-                ),
+                div()
+                    .text_size(px(view.scale.caption))
+                    .text_color(p.muted)
+                    .child(
+                        if s.destinations
+                            .iter()
+                            .any(|d| d.name == s.printer && d.default)
+                        {
+                            view.catalog.tr("dialogs.output.default")
+                        } else {
+                            String::new()
+                        },
+                    ),
             )
-            .child(Glyph::svg(CHEVRON, 12., p.muted_frame))
+            .child(Glyph::svg(CHEVRON, view.scale.of(12.), p.muted_frame))
             .child(
                 gpui::canvas(move |area, _, _| bounds.set(Some(area)), |_, _, _, _| {})
                     .absolute()
@@ -71,7 +74,7 @@ pub(super) fn print(
         cx,
     );
     let copies = c::named_enabled(
-        p,
+        view,
         view.catalog.tr("dialogs.output.copies"),
         c::field(
             view,
@@ -83,7 +86,7 @@ pub(super) fn print(
         ),
         ready,
     );
-    let mut paired = div().flex().gap(px(12.)).child(copies.flex_1());
+    let mut paired = div().flex().gap(view.scale.px(12.)).child(copies.flex_1());
     let paged = view
         .model
         .selection
@@ -92,7 +95,7 @@ pub(super) fn print(
     if paged {
         paired = paired.child(
             c::named_enabled(
-                p,
+                view,
                 view.catalog.tr("dialogs.output.pages"),
                 c::field(
                     view,
@@ -109,7 +112,7 @@ pub(super) fn print(
     }
     let checks = div()
         .flex()
-        .gap(px(12.))
+        .gap(view.scale.px(12.))
         .child(
             c::check(
                 view,
@@ -135,9 +138,9 @@ pub(super) fn print(
     vec![div()
         .flex()
         .flex_col()
-        .gap(px(16.))
+        .gap(view.scale.px(16.))
         .child(c::named_enabled(
-            p,
+            view,
             view.catalog.tr("dialogs.output.printer"),
             printer,
             ready,
@@ -212,7 +215,7 @@ pub(super) fn combine(
         .position(|s_| *s_ == format!("{:?}", s.settings.background))
         .unwrap_or(0);
     let layouts = c::named_enabled(
-        p,
+        view,
         view.catalog.tr("dialogs.output.layout"),
         c::choices(
             view,
@@ -225,7 +228,7 @@ pub(super) fn combine(
         enabled,
     );
     let spacings = c::named_enabled(
-        p,
+        view,
         view.catalog.tr("dialogs.output.spacing"),
         c::choices(
             view,
@@ -238,7 +241,7 @@ pub(super) fn combine(
         enabled,
     );
     let columns = c::named_enabled(
-        p,
+        view,
         view.catalog.tr("dialogs.output.columns"),
         c::field(
             view,
@@ -250,10 +253,10 @@ pub(super) fn combine(
         ),
         enabled && s.grid(),
     )
-    .w(px(59.))
+    .w(view.scale.px(59.))
     .debug_selector(|| "op4-columns".into());
     let formats = c::named_enabled(
-        p,
+        view,
         view.catalog.tr("dialogs.output.format"),
         c::choices(
             view,
@@ -266,7 +269,7 @@ pub(super) fn combine(
         enabled,
     );
     let ground = c::named_enabled(
-        p,
+        view,
         view.catalog.tr("dialogs.output.background"),
         c::choices(
             view,
@@ -282,13 +285,13 @@ pub(super) fn combine(
     // Both rows share the largest first-column width, as the board's max-content grid does.
     let form = div()
         .flex()
-        .gap(px(24.))
+        .gap(view.scale.px(24.))
         .child(
             div()
                 .flex_none()
                 .flex()
                 .flex_col()
-                .gap(px(16.))
+                .gap(view.scale.px(16.))
                 .child(layouts)
                 .child(spacings),
         )
@@ -297,12 +300,18 @@ pub(super) fn combine(
                 .flex_1()
                 .flex()
                 .flex_col()
-                .gap(px(16.))
-                .child(div().flex().gap(px(24.)).child(columns).child(formats))
+                .gap(view.scale.px(16.))
+                .child(
+                    div()
+                        .flex()
+                        .gap(view.scale.px(24.))
+                        .child(columns)
+                        .child(formats),
+                )
                 .child(ground),
         );
     let name = c::named_enabled(
-        p,
+        view,
         view.catalog.tr("dialogs.output.name"),
         c::field(
             view,
@@ -319,7 +328,7 @@ pub(super) fn combine(
         div()
             .flex()
             .flex_col()
-            .gap(px(16.))
+            .gap(view.scale.px(16.))
             .child(form)
             .child(name)
             .into_any_element(),

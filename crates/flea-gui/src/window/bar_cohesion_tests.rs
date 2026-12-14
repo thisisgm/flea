@@ -1,4 +1,4 @@
-//! Outer 30 px toolbar and status bar cohesion with 27 px list header and docked rail alignment.
+//! Scaled 30 px bands and docked rail alignment.
 use crate::{
     list::{Metrics, Typeface},
     path::{chrome::Sizes, field, scale::Scale, suggestions::Popup},
@@ -14,24 +14,24 @@ use flea::{jsondoc::Json, protocol::RowFacts};
 use gpui::{point, px, size, Bounds, TestAppContext};
 
 #[test]
-fn bar_cohesion_metrics_separate_outer_chrome_from_list_header() {
+fn bar_cohesion_metrics_scale_all_bands_together() {
     let default = Metrics::at(px(14.));
     assert_eq!(default.chrome, 30.);
-    assert_eq!(default.header, 27.);
-    for (base, chrome, header, inner) in [
-        (10, 21., 19., 21.),
-        (12, 26., 23., 26.),
-        (14, 30., 27., 30.),
-        (15, 32., 30., 31.),
-        (16, 34., 31., 34.),
-        (18, 39., 35., 39.),
-        (20, 43., 37., 43.),
+    assert_eq!(default.header, 30.);
+    for (base, chrome, inner) in [
+        (10, 21., 21.),
+        (12, 26., 26.),
+        (14, 30., 30.),
+        (15, 32., 31.),
+        (16, 34., 34.),
+        (18, 39., 39.),
+        (20, 43., 43.),
     ] {
         let face = Typeface::omarchy_default().at_base(base);
         let metrics = Metrics::for_typeface(&face);
         assert_eq!(
             (metrics.chrome, metrics.header),
-            (chrome, header),
+            (chrome, chrome),
             "base {base}"
         );
         let sizes = Sizes::at(&face);
@@ -49,26 +49,26 @@ fn bar_cohesion_geometry_frames_rail_and_panes_between_30px_bars() {
     let list = Geometry::measure(1100., 700., &settings, View::List, false);
     assert_eq!((list.chrome.y, list.chrome.height), (0., 30.));
     assert_eq!((list.status.y, list.status.height), (670., 30.));
-    assert_eq!(list.header_height(), 27.);
+    assert_eq!(list.header_height(), 30.);
     assert_eq!(
         (list.rail.y, list.rail.width, list.rail.height),
         (30., DEFAULT_WIDTH, 640.)
     );
     assert_eq!((list.panes[0].y, list.panes[0].height), (30., 640.));
     let list_rows = list.rows(0, false, 0.);
-    assert_eq!((list_rows.y, list_rows.height), (57., 613.));
+    assert_eq!((list_rows.y, list_rows.height), (60., 610.));
     assert_eq!(list.content_height_for(0, View::Grid, 0.), 640.);
     assert_eq!(list.content_height_for(0, View::Columns, 0.), 640.);
 
     let tabbed = Geometry::measure(1100., 700., &settings, View::List, true);
-    assert_eq!((tabbed.tabs.y, tabbed.tabs.height), (30., 27.));
-    assert_eq!((tabbed.rail.y, tabbed.rail.height), (57., 613.));
-    assert_eq!((tabbed.panes[0].y, tabbed.panes[0].height), (57., 613.));
-    assert_eq!(tabbed.rows(0, false, 0.).y, 84.);
+    assert_eq!((tabbed.tabs.y, tabbed.tabs.height), (30., 30.));
+    assert_eq!((tabbed.rail.y, tabbed.rail.height), (60., 610.));
+    assert_eq!((tabbed.panes[0].y, tabbed.panes[0].height), (60., 610.));
+    assert_eq!(tabbed.rows(0, false, 0.).y, 90.);
 
     let dual = Geometry::measure(1100., 700., &settings, View::Dual, false);
     let dual_rows = dual.rows(0, true, 0.);
-    assert_eq!((dual_rows.y, dual_rows.height), (84., 586.));
+    assert_eq!((dual_rows.y, dual_rows.height), (90., 580.));
 }
 
 #[test]
@@ -99,9 +99,7 @@ fn bar_cohesion_path_controls_field_and_popup_anchor_to_30px_bar() {
 }
 
 #[gpui::test]
-fn bar_cohesion_mounted_shell_paints_30px_bars_27px_header_and_aligned_rail(
-    cx: &mut TestAppContext,
-) {
+fn bar_cohesion_mounted_shell_paints_all_30px_bands_and_aligned_rail(cx: &mut TestAppContext) {
     let (shell, cx) = open_root(cx, "default");
     cx.simulate_resize(size(px(1100.), px(700.)));
     land(
@@ -136,7 +134,7 @@ fn bar_cohesion_mounted_shell_paints_30px_bars_27px_header_and_aligned_rail(
         let header = list.header.drawn.bounds;
         assert_eq!(
             (f32::from(header.origin.y), f32::from(header.size.height)),
-            (30., 27.)
+            (30., 30.)
         );
 
         let footer = shell.surfaces[0].footer.as_ref().unwrap().read(cx);

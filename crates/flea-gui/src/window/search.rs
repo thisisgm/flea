@@ -155,21 +155,23 @@ impl Shell {
         host.nav.gate.search = active;
         let kind = host.search.owner.session.kind;
         // A contents result is a List block (HIG search-contents); a names search keeps Grid's tiles.
+        let mut next = None;
         if active && was != (true, kind) {
             match kind {
-                Kind::Contents if self.view == View::Grid => self.view = View::List,
-                Kind::Names if host.search.origin == Some(View::Grid) => self.view = View::Grid,
+                Kind::Contents if self.view == View::Grid => next = Some(View::List),
+                Kind::Names if host.search.origin == Some(View::Grid) => next = Some(View::Grid),
                 _ => {}
             }
         }
-        if !active {
-            if let Some(view) = host.search.origin.take() {
-                host.pane.scroll_y = host.search.scroll;
-                host.pane.scroll_by(0.);
-                if self.view == View::List {
-                    self.view = view;
-                }
+        if let Some(view) = host.search.origin.take_if(|_| !active) {
+            host.pane.scroll_y = host.search.scroll;
+            host.pane.scroll_by(0.);
+            if self.view == View::List || self.view == view {
+                next = Some(view);
             }
+        }
+        if let Some(next) = next.filter(|next| *next != self.view || *next == View::Grid) {
+            self.set_view(next, window, cx);
         }
         if send_failed {
             self.search_landed(side, true, window, cx);

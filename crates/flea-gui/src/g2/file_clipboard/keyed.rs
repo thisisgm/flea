@@ -1,6 +1,6 @@
 //! The listing keys the Clipboard answers beside its verbs: Copy path over the pane's targets, and the image a paste of an empty clipboard sends.
-use super::join::{picks, PaneWire};
 use super::seams::Wire;
+use super::{carry::picks, join::PaneWire};
 use crate::state::Shell;
 use flea::ui_logic_file_clipboard::{self as core, PasteAsk};
 use gpui::{Context, Window};
@@ -12,6 +12,11 @@ impl Shell {
         let Some(host) = self.panes[side].as_ref() else {
             return;
         };
+        if host.row_targets_pending() {
+            let text = self.locale.catalog.tr("pane.busy");
+            self.fileops_say(side, &text, false, cx);
+            return;
+        }
         let rows = picks(host);
         self.clipboard_run(
             side,

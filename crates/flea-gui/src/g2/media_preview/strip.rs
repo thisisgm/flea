@@ -14,6 +14,8 @@ use gpui::{
 use std::{cell::RefCell, rc::Rc};
 
 mod pointer;
+mod volume;
+pub(crate) use volume::{VolumeControl, VOLUME_STEP};
 
 /// What the strip shows this frame.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -66,6 +68,7 @@ pub struct StripCache {
     /// The seek track and the mute mark as the last paint drew them, which the Quick Look readers take as their centres.
     pub seek: Option<Bounds<Pixels>>,
     pub mute: Option<Bounds<Pixels>>,
+    pub(crate) volume: Option<VolumeControl>,
 }
 
 impl StripCache {
@@ -89,6 +92,8 @@ pub struct Placed {
     layout: Layout,
     content: Bounds<Pixels>,
     seek: Hitbox,
+    viewport: crate::accessibility::Viewport<()>,
+    slider: Option<gpui::accesskit::NodeId>,
 }
 
 pub fn metrics(typeface: &Typeface) -> Metrics {
@@ -138,8 +143,21 @@ impl Element for StripElement {
     type PrepaintState = Placed;
 
     fn id(&self) -> Option<ElementId> {
-        None
+        self.has_slider().then(|| "media-strip".into())
     }
+
+    fn a11y_role(&self) -> Option<gpui::Role> {
+        self.has_slider().then_some(gpui::Role::Group)
+    }
+
+    fn a11y_synthetic_children(
+        &mut self,
+        placed: &mut Placed,
+        builder: &mut gpui::A11ySubtreeBuilder,
+    ) {
+        self.volume_node(placed, builder);
+    }
+
     fn source_location(&self) -> Option<&'static core::panic::Location<'static>> {
         None
     }
@@ -226,6 +244,8 @@ impl Element for StripElement {
             layout,
             content,
             seek,
+            viewport: crate::accessibility::Viewport::new(bounds, window),
+            slider: None,
         }
     }
 
@@ -299,11 +319,12 @@ impl Element for StripElement {
             window,
         );
         if let Some(volume) = layout.volume {
+            let volume_ink = self.volume_ink(placed, window);
             paint_track(
                 span_bounds(volume, content),
                 f32::from(view.level) / 100.,
                 caption,
-                &ink,
+                &volume_ink,
                 window,
             );
         }
@@ -316,7 +337,7 @@ impl Element for StripElement {
             );
             let _ = window.paint_glyph_run(origin, run, ink.muted);
         }
-        window.set_cursor_style(CursorStyle::PointingHand, &placed.seek);
+        window.set_cursor_style(CursorStyle::Arrow, &placed.seek);
         self.listen(bounds, layout, content, window);
     }
 }

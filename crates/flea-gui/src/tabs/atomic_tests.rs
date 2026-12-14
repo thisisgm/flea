@@ -64,7 +64,7 @@ fn u25_tab_strip_keeps_its_completed_frame_until_the_pane_lands(cx: &mut TestApp
                 ["files", "files", "next"]
             );
             assert_eq!(shell.panes[0].as_ref().unwrap().pane.path(), "/next");
-            assert_eq!(shell.geometry(window).tabs.height, 27.);
+            assert_eq!(shell.geometry(window).tabs.height, 30.);
         })
     });
 }
@@ -266,7 +266,7 @@ fn u25_a_tab_held_past_the_cap_draws_and_answers_its_centre(cx: &mut TestAppCont
                     (y + 0.5).floor() as i64
                 ))
             );
-            assert_eq!(shell.geometry(window).tabs.height, 27.);
+            assert_eq!(shell.geometry(window).tabs.height, 30.);
         })
     });
 }

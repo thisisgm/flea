@@ -147,10 +147,9 @@ impl Pictures {
                 map.trim();
             }
             self.reconcile_targets(&mut map, target, cx);
-            let budget = super::quality::pixel_budget(target);
-            if target.is_some() && map.retained_pixels() > budget {
-                let wanted = map.drawn.as_ref().map_or_else(Vec::new, Want::rows);
-                super::quality::evict(&mut map, &wanted, budget);
+            if target.is_some() {
+                let budget = super::quality::pixel_budget(&map, 0);
+                super::quality::evict(&mut map, &[], budget);
             }
         }
         drop(map);
@@ -298,11 +297,10 @@ impl Pictures {
             return;
         }
         let target = map.target;
-        let work = decode::spawn_file(file, target, cx);
         let (listing, answered) = (map.listing, file.to_owned());
         let pictures = Rc::downgrade(self);
         let task = cx.spawn(async move |this, cx| {
-            let decoded = work.await;
+            let decoded = decode::load_file(&answered, target, cx).await;
             let _ = this.update(cx, |_, cx| {
                 if let Some(pictures) = pictures.upgrade() {
                     pictures.decoded(listing, row, &answered, target, decoded);

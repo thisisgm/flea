@@ -142,7 +142,8 @@ impl OutputView {
             })
         };
         let output_lines = probe.bounds("output").map_or(0, |bounds| {
-            (f32::from(bounds.size.height) / super::view::OUTPUT_LINE_HEIGHT).round() as usize
+            (f32::from(bounds.size.height) / self.scale.of(super::view::OUTPUT_LINE_HEIGHT)).round()
+                as usize
         });
         let state = object([
             ("opened", Json::Bool(true)),

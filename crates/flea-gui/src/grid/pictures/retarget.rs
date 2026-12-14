@@ -1,5 +1,5 @@
 //! View and scale target changes: upgrade capped slots for Grid/HiDPI and shrink or retire oversized List textures.
-use super::{decode, Map, Pictures, Redecode, Slot};
+use super::{decode, surface::Want, Map, Pictures, Redecode, Slot};
 use crate::grid::element::Thumbnail;
 use gpui::Context;
 use std::{rc::Rc, sync::Arc};
@@ -18,7 +18,7 @@ impl Pictures {
         match &drawn.only {
             Some((shown, first, end)) => {
                 let rows = Rc::clone(shown);
-                for &row in &rows[*first..*end] {
+                for &row in Want::shown_slice(&rows, *first, *end) {
                     self.reconcile_row(map, listing, row, target, cx);
                 }
             }
@@ -49,11 +49,10 @@ impl Pictures {
             }) => {
                 if decode::needs_upgrade(*capped, target) && !file.is_empty() {
                     if redecoding.as_ref().is_none_or(|run| run.target != target) {
-                        let work = decode::spawn_file(file, target, cx);
                         let answered = file.to_owned();
                         let pictures = Rc::downgrade(self);
                         let task = cx.spawn(async move |this, cx| {
-                            let decoded = work.await;
+                            let decoded = decode::load_file(&answered, target, cx).await;
                             let _ = this.update(cx, |_, cx| {
                                 if let Some(pictures) = pictures.upgrade() {
                                     pictures.redecoded(listing, row, &answered, target, decoded);
@@ -106,11 +105,10 @@ impl Pictures {
                 _task,
                 ..
             }) if *decoding_target != target => {
-                let work = decode::spawn_file(file, target, cx);
                 let answered = file.to_owned();
                 let pictures = Rc::downgrade(self);
                 *_task = cx.spawn(async move |this, cx| {
-                    let decoded = work.await;
+                    let decoded = decode::load_file(&answered, target, cx).await;
                     let _ = this.update(cx, |_, cx| {
                         if let Some(pictures) = pictures.upgrade() {
                             pictures.decoded(listing, row, &answered, target, decoded);

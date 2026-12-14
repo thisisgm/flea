@@ -56,11 +56,12 @@ pub(crate) fn settle_state() {
             return;
         }
     };
-    if let Err(e) = store.settle() {
+    let (state, settle_err) = store.settle_and_read();
+    if let Some(e) = settle_err {
         eprintln!("flea: the view state was not settled ({})", e);
     }
     // Refresh an enabled shelf's installed plugin before the window opens.
-    if let Err(e) = shelfplugin::refresh(uistatecli::shelf_enabled(&store.read())) {
+    if let Err(e) = shelfplugin::refresh(uistatecli::shelf_enabled(&state)) {
         eprintln!("flea: the shelf plugin was not refreshed ({})", e);
     }
 }
@@ -107,7 +108,7 @@ fn exec_window(start: Option<&str>, select: Option<&str>, special: Option<(&str,
     if reject_legacy_frontend() {
         return 2;
     }
-    let executable = std::env::current_exe().ok();
+    let executable = flea::install_paths::current_exe();
     let binary = gpui_binary(executable.as_deref(), |path| path.is_file());
     if let Err(error) = binary_usable(&binary) {
         eprintln!(
@@ -217,7 +218,7 @@ pub(super) fn exec_gpui_pick(reply: &str) -> i32 {
         eprintln!("flea: there is no graphical session to open a file chooser in");
         return 2;
     }
-    let executable = std::env::current_exe().ok();
+    let executable = flea::install_paths::current_exe();
     let binary = gpui_binary(executable.as_deref(), |path| path.is_file());
     let mut cmd = gpui_pick_argv(&binary, reply);
     configure_gpui(&mut cmd);
@@ -252,7 +253,7 @@ fn configure_child(cmd: &mut Command) {
 fn set_backend_binary(cmd: &mut Command) {
     // An explicit choice is the operator's.
     if std::env::var_os("FLEA_BIN").is_none_or(|value| value.is_empty()) {
-        if let Ok(binary) = std::env::current_exe() {
+        if let Some(binary) = flea::install_paths::current_exe() {
             cmd.env("FLEA_BIN", binary);
         }
     }

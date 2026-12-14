@@ -1052,7 +1052,7 @@ viewList = "List view"
 viewColumns = "Columns view"
 viewGrid = "Grid view"
 viewDual = "Dual pane"
-togglePreview = "Preview column"
+togglePreview = "Preview pane"
 factsToggle = "Facts"
 loadPreview = "Preview"
 preview = "Quick Look"
@@ -1357,18 +1357,13 @@ keys = "?"
 action = "keymapSheet"
 label = "Keyboard Shortcuts"
 
-# The pointer contract, the mouse's half of this table. tools/flea-keymap-gen turns it into
-# Keymap.POINTER and tests/js/tap.js drives ui/js/Tap.js against every listing and neighbour row, so
-# a click cannot change meaning without this file saying so and this file cannot advertise a click
-# the code does not make.
+# tools/flea-keymap-gen generates shared pointer bindings. Listing clicks use the configured open mode.
 #
 # The effect field is "does" and not "action" on purpose. tools/flea-acceptance derives its whole key
 # checklist from every 'action = ' line in this file, without scoping to a table, so an action= here
 # would put a key on that checklist that nobody can press. Do not rename it back.
 #
 # where  listing    the list view, the grid view, and the columns view's own middle column
-#        column     the columns view's middle column alone, which answers every listing row above
-#                   and then the one row of its own that the other two views do not carry
 #        neighbour  the columns view's parent and child columns, which are peeks with no cursor
 #        rail       ui/SidebarRow.qml: favourites, mounts and network places
 #        window     a press that belongs to no row at all, taken by ui/shell.qml
@@ -1489,21 +1484,7 @@ row = "file"
 does = "nothing"
 label = "a file has no directory to open in a tab"
 
-# The operator's ruling, 2026-09-11: the columns view goes into a directory on one tap, the way both
-# of its own neighbour columns already do and the way Finder's column view does. Only a directory and
-# only here: a file in this column still waits for the second tap, and one tap in the list and the
-# grid still only selects. ui/ColumnsArea.qml is the sole caller of ui/js/Tap.js tappedMiddle, which
-# is what scopes this to the middle column; a modifier still selects, because it never opens anywhere.
-[[pointer]]
-where = "column"
-press = "left"
-row = "dir"
-does = "open"
-label = "go into that directory on one tap, as its neighbours do"
-
-# A neighbour column has no cursor, so one tap on a directory makes it the pane's own listing: that is
-# the column view's reveal, the gesture Finder's own column view answers a single click with, and not
-# an open. A file waits for a double click, as v0.3.12 does (CTL2 ruling 137).
+# Decided 2026-12-13 (supersedes 2026-09-11): Active folders honor openMode via "listing", Parent and ancestor folders open on release, and Child folders honor openMode. In double-click mode the first Child folder tap promotes its containing directory and selects the folder, and the second enters it.
 [[pointer]]
 where = "neighbour"
 press = "left"
@@ -1676,7 +1657,7 @@ mods = "alt"
 key = "P"
 keys = "alt-p"
 action = "togglePreview"
-label = "Preview column"
+label = "Preview pane"
 frontend = "all"
 context = "listing"
 

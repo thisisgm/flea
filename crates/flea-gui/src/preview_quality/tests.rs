@@ -1,5 +1,7 @@
 //! The real asset path must retain its first pixels, then cover the physical rect after resizing.
 use super::*;
+
+mod session;
 use gpui::{div, img, prelude::*, px, Render, TestAppContext, VisualTestContext};
 use std::{path::Path, time::Duration};
 
@@ -10,6 +12,7 @@ struct Probe {
     height: f64,
     image: Arc<RenderImage>,
     active: bool,
+    version: (u64, i64),
     first: Option<(i32, i32)>,
 }
 impl Render for Probe {
@@ -22,7 +25,7 @@ impl Render for Probe {
             let target = physical(self.width, self.height, window.scale_factor().into());
             if let Some(Ok(image)) =
                 self.refinement
-                    .poll(self.path.clone(), target, (1, 1), window, cx)
+                    .poll(self.path.clone(), target, self.version, window, cx)
             {
                 self.image = image;
             }
@@ -42,9 +45,9 @@ impl Render for Probe {
             )
     }
 }
-pub(super) struct Root(pub(super) PathBuf);
+pub(crate) struct Root(pub(crate) PathBuf);
 impl Root {
-    pub(super) fn new() -> Self {
+    pub(crate) fn new() -> Self {
         let output = std::process::Command::new("mktemp")
             .arg("-d")
             .arg(std::env::temp_dir().join("preview-refinement.XXXXXXXX"))
@@ -110,6 +113,7 @@ fn preview_quality_refines_without_a_blank_or_geometry_change(cx: &mut TestAppCo
         height: 199.,
         image: Arc::new(RenderImage::from_bgra(8, 8, vec![255; 256]).unwrap()),
         active: true,
+        version: (1, 1),
         first: None,
     });
     draw(cx);
@@ -147,6 +151,7 @@ fn preview_quality_vectors_rasterize_again_for_size_and_cancel_old_work(cx: &mut
         height: 67.,
         image: Arc::new(RenderImage::from_bgra(8, 8, vec![255; 256]).unwrap()),
         active: true,
+        version: (1, 1),
         first: None,
     });
     cx.simulate_scale_factor_change(1.25);
@@ -209,23 +214,173 @@ fn preview_quality_a_dropped_refinement_releases_its_picture(cx: &mut TestAppCon
         height: 67.,
         image: Arc::new(RenderImage::from_bgra(8, 8, vec![255; 256]).unwrap()),
         active: true,
+        version: (1, 1),
         first: None,
     });
     cx.simulate_scale_factor_change(1.25);
     wait(&view, cx, physical(101., 67., 1.25));
-    let key = view.read_with(cx, |v, _| v.refinement.requested.clone().unwrap());
-    // Replaced without clear, as a dropped owner is; the next refinement's request sweeps it.
+    let ready = view.read_with(cx, |v, _| {
+        Rc::downgrade(v.refinement.result.as_ref().unwrap())
+    });
     view.update(cx, |v, _| {
         v.refinement = Refinement::default();
         v.width = 103.;
     });
     wait(&view, cx, physical(103., 67., 1.25));
-    let kept = view.update(cx, |_, cx| {
-        matches!(cx.fetch_asset::<Loader>(&key), Some(Ok(_)))
-    });
-    assert!(!kept, "the dropped request's picture left the asset cache");
+    assert!(
+        ready.upgrade().is_none(),
+        "the dropped request released its result slot"
+    );
     view.update(cx, |v, cx| {
         v.active = false;
         v.refinement.clear(cx);
     });
+}
+
+#[gpui::test]
+fn preview_quality_validates_a_direct_recall_after_a_same_version_replacement(
+    cx: &mut TestAppContext,
+) {
+    use std::os::unix::fs::MetadataExt;
+    let root = Root::new();
+    let path = root.0.join("source.svg");
+    let replacement = root.0.join("replacement.svg");
+    let source = |color: &str| {
+        format!(
+            r#"<svg xmlns="http://www.w3.org/2000/svg" width="41" height="27"><rect width="41" height="27" fill="{color}"/></svg>"#
+        )
+    };
+    std::fs::write(&path, source("red")).unwrap();
+    let before = path.metadata().unwrap();
+    let version = (before.len(), before.mtime());
+    let identity = reuse::file_identity(&path);
+    let stale = Arc::new(RenderImage::from_bgra(41, 27, vec![255; 41 * 27 * 4]).unwrap());
+    let guard = reuse::KEEP_GATE
+        .lock()
+        .unwrap_or_else(|err| err.into_inner());
+    assert!(reuse::keep_locked(
+        &path,
+        version,
+        (41, 27),
+        &stale,
+        identity
+    ));
+    std::fs::write(&replacement, source("tan")).unwrap();
+    std::fs::File::options()
+        .write(true)
+        .open(&replacement)
+        .unwrap()
+        .set_times(std::fs::FileTimes::new().set_modified(before.modified().unwrap()))
+        .unwrap();
+    std::fs::rename(replacement, &path).unwrap();
+    let after = path.metadata().unwrap();
+    assert_eq!(
+        (after.len(), after.modified().unwrap()),
+        (before.len(), before.modified().unwrap())
+    );
+    assert_ne!(after.ino(), before.ino());
+    let (_, still_kept) = reuse::kept(&path, version).unwrap();
+    assert!(Arc::ptr_eq(&still_kept, &stale));
+    let current = reuse::file_identity(&path).unwrap();
+    assert!(reuse::recall(&path, version, (41, 27), current).is_none());
+    drop(guard);
+    let seed = Arc::new(RenderImage::from_bgra(1, 1, vec![0; 4]).unwrap());
+    let (view, cx) = cx.add_window_view(|_, _| Probe {
+        refinement: Refinement::default(),
+        path,
+        width: 41.,
+        height: 27.,
+        image: seed,
+        active: true,
+        version,
+        first: None,
+    });
+    cx.simulate_scale_factor_change(1.);
+    wait(&view, cx, (41, 27));
+    view.read_with(cx, |view, _| {
+        assert!(view.refinement.ready);
+        assert!(!Arc::ptr_eq(&view.image, &stale));
+        assert_ne!(view.image.as_bytes(0), stale.as_bytes(0));
+    });
+}
+
+#[test]
+fn preview_quality_recalls_a_sharp_picture_while_both_decode_permits_are_held() {
+    let root = Root::new();
+    let path = root.0.join("source.svg");
+    svg(&path);
+    let size = (1, 1);
+    let version = (1, 1);
+    let sharp = Arc::new(RenderImage::from_bgra(1, 1, vec![255; 4]).unwrap());
+    let _guard = reuse::KEEP_GATE
+        .lock()
+        .unwrap_or_else(|err| err.into_inner());
+    assert!(reuse::keep_locked(
+        &path,
+        version,
+        size,
+        &sharp,
+        reuse::file_identity(&path)
+    ));
+
+    let (send, receive) = async_channel::bounded(2);
+    for _ in 0..2 {
+        send.try_send(()).unwrap();
+    }
+    let held = [(); 2].map(|()| {
+        receive.try_recv().unwrap();
+        Permit(send.clone())
+    });
+    let request = Request {
+        path,
+        size,
+        version,
+        retention: Retention::Shared,
+        current: Arc::new(AtomicBool::new(true)),
+        seed: Arc::new(Mutex::new(None)),
+        after_render: None,
+    };
+    let result = futures_lite::future::block_on(futures_lite::future::poll_once(decode(
+        request,
+        (send, receive),
+    )));
+    let recalled = result.expect("cache hit waits for no permit").unwrap();
+    assert!(Arc::ptr_eq(&recalled.image, &sharp));
+    drop(held);
+}
+
+#[test]
+fn preview_quality_recalls_a_sharp_picture_kept_while_waiting_for_a_permit() {
+    let root = Root::new();
+    let path = root.0.join("queued.svg");
+    svg(&path);
+    let size = (1, 1);
+    let version = (1, 1);
+    let sharp = Arc::new(RenderImage::from_bgra(1, 1, vec![255; 4]).unwrap());
+    let (send, receive) = async_channel::bounded(1);
+    let request = Request {
+        path: path.clone(),
+        size,
+        version,
+        retention: Retention::Shared,
+        current: Arc::new(AtomicBool::new(true)),
+        seed: Arc::new(Mutex::new(None)),
+        after_render: None,
+    };
+    let mut queued = std::pin::pin!(decode(request, (send.clone(), receive)));
+    assert!(
+        futures_lite::future::block_on(futures_lite::future::poll_once(queued.as_mut())).is_none()
+    );
+    assert!(reuse::keep(
+        &path,
+        version,
+        size,
+        &sharp,
+        reuse::file_identity(&path)
+    ));
+    send.try_send(()).unwrap();
+
+    let recalled = futures_lite::future::block_on(queued).unwrap();
+    assert!(Arc::ptr_eq(&recalled.image, &sharp));
+    assert_eq!(reuse::decodes(&path), 0);
 }

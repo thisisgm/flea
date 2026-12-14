@@ -242,32 +242,31 @@ fn clip_owner(rest: &[String]) -> Result<String, String> {
     crate::clip::own::spawn_owner("copy", rest)
 }
 
-// flea shelf send <peer> <path>...: Taildrop already ships in Flea, and a pile gathered from five
-// folders is the best payload it will ever get. Rule 4: a send leaves the pile exactly as it was,
-// because a send reports only by notification and nobody here knows whether it landed.
+// A Taildrop send leaves every item in the shelf pile until the user removes it.
 pub fn send(rest: &[String]) -> i32 {
+    // Sample input: ["phone.tail.ts.net", "/Downloads/photo.png"] names a peer and one file.
     let (peer, paths) = match rest.split_first() {
-        Some((peer, paths)) if !paths.is_empty() => (peer, paths.to_vec()),
+        Some((peer, paths)) if !paths.is_empty() => (peer, paths),
         _ => {
             eprintln!("flea: shelf send takes a peer, then the paths");
             return 2;
         }
     };
-    let finished = std::process::Command::new("omarchy-tailscale-send")
-        .arg(peer)
-        .args(flea::bytename::args(&paths))
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .status();
+    let finished = flea::taildrop_send::command(peer, paths).and_then(|mut command| {
+        command
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status()
+    });
     match finished {
         Ok(status) if status.success() => 0,
         Ok(_) => {
             eprintln!("flea: {} did not take that send", peer);
             2
         }
-        Err(_) => {
-            eprintln!("flea: omarchy-tailscale-send is not installed, so nothing was sent");
+        Err(error) => {
+            eprintln!("flea: Taildrop could not send to {peer}: {error}");
             2
         }
     }

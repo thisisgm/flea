@@ -39,6 +39,9 @@ impl Shell {
                     Some(call) => call,
                     None => return,
                 };
+                if super::super::glass::inspect_call(window, cx, &request, &answer) {
+                    return;
+                }
                 if self.network_mountinfo_call(&request, &answer, cx) {
                     return;
                 }
@@ -260,7 +263,6 @@ impl Shell {
                     crate::ipc::fileops_preview::PreviewAdapter { shell: self, cx };
                 let column_preview =
                     crate::ipc::columns_preview::ColumnsPreview { preview: &preview };
-                let glass = super::super::glass::Reader { window, cx };
                 let preview_scroll = crate::ipc::preview_scroll::PreviewScroll {
                     look: look.view,
                     cx,
@@ -294,8 +296,7 @@ impl Shell {
                     window,
                     cx,
                 };
-                let adapters: [&dyn crate::ipc::Adapter; 46] = [
-                    &glass,
+                let adapters: [&dyn crate::ipc::Adapter; 45] = [
                     &column_preview,
                     &preview_state,
                     &drag,

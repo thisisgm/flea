@@ -90,6 +90,9 @@ pub fn mark_sized(
     index: usize,
 ) -> Div {
     let own = match name {
+        // Align the thin toolbar strokes with whole pixel edges at the default size.
+        "list" if side == MARK => Some(("flea-chrome:list-16".into(), br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="currentColor"><path d="M1 3h2v2H1zM5 3h10v2H5zM1 7h2v2H1zM5 7h10v2H5zM1 11h2v2H1zM5 11h10v2H5z"/></svg>"#.as_slice())),
+        "columns" if side == MARK => Some(("flea-chrome:columns-16".into(), br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="currentColor"><path fill-rule="evenodd" d="M1 1h14v14H1zM3 3h2v10H3zM6 3h4v10H6zM11 3h2v10h-2z"/></svg>"#.as_slice())),
         "arrow-left" => Some(("flea-chrome:arrow-left".into(), br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter"><path d="M19 12H5 M12 19l-7-7 7-7"/></svg>"#.as_slice())),
         "filter" => Some(("flea-chrome:filter".into(), br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter"><path d="M3 4h18l-7 8v7l-4 2v-9z"/></svg>"#.as_slice())),
         _ => crate::g2::settings_pages::glyphs::svg(name),

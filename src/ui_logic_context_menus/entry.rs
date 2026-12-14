@@ -20,7 +20,7 @@ pub enum Text {
 impl Text {
     pub fn resolve(&self, i18n: &I18n) -> String {
         match self {
-            Self::Key(key) => i18n.tr(key),
+            Self::Key(key) => crate::keys::presentation::command_label(i18n, key),
             Self::Count(key, count) => i18n.trn(key, *count),
             Self::KeyArg(key, arg) => i18n.tr_args(key, &[&i18n.tr(arg)]),
             Self::Data(text) => text.clone(),

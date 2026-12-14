@@ -10,6 +10,8 @@ use crate::{
 };
 use gpui::{AnyView, AppContext, Context, Entity};
 
+mod read_error;
+
 /// A listing the backend refused, kept raw so its sentence translates again when the language changes.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Refusal {
@@ -31,12 +33,23 @@ pub(crate) struct Surfaces {
     notice: Option<Entity<StateMessage>>,
     pub(super) reload_watch: Option<gpui::Subscription>,
     refusal: Option<Refusal>,
+    scan_error: Option<u64>,
     /// A catalog key that names the refusal instead of its own sentence: a rename the dead backend may not have finished.
     said: Option<&'static str>,
     shown: Option<(Kind, View, u64)>,
 }
 
 impl Surfaces {
+    pub(super) fn invalidate_state(&mut self) {
+        self.shown = None;
+    }
+
+    pub(super) fn garbled_swap(&self) -> bool {
+        self.refusal
+            .as_ref()
+            .is_some_and(|refusal| refusal.operation == "parse-swap")
+    }
+
     pub(super) fn notice(&self) -> Option<&Entity<StateMessage>> {
         self.notice.as_ref()
     }
@@ -54,20 +67,6 @@ impl Surfaces {
             });
         }
     }
-    pub(crate) fn natural_width(&self, window: &gpui::Window, cx: &gpui::App) -> Option<f32> {
-        match self.shown?.0 {
-            Kind::Empty => self
-                .hero
-                .as_ref()
-                .map(|hero| hero.read(cx).natural_width(window)),
-            Kind::Locked | Kind::Error | Kind::Waiting => self
-                .notice
-                .as_ref()
-                .map(|notice| notice.read(cx).natural_width(window)),
-            _ => None,
-        }
-    }
-
     /// PaneStates' two layers as the last sync mounted them: the empty hero shown, and a state message with facts.
     pub(crate) fn layers(&self, cx: &gpui::App) -> (bool, bool) {
         let kind = self.shown.map(|(kind, _, _)| kind);
@@ -87,8 +86,9 @@ impl Surfaces {
     /// A refused listing lands its message; the next sync redraws the state even when the kind stays put.
     pub(crate) fn refuse(&mut self, refusal: Refusal) {
         self.refusal = Some(refusal);
+        self.scan_error = None;
         self.said = None;
-        self.shown = None;
+        self.invalidate_state();
     }
 
     /// PaneWire.qml onFailed: a sentence that replaces the refusal's own, in the state slot and as its state message.
@@ -100,7 +100,16 @@ impl Surfaces {
     /// The failed pane's state sentence, as its state slot draws it.
     pub(crate) fn refused(&self, catalog: &flea::i18n::I18n) -> Option<Facts> {
         let refusal = self.refusal.as_ref()?;
-        let mut facts = Facts::failed(&refusal.operation, &refusal.message, refusal.mode, catalog);
+        let mut facts = Facts::failed(
+            if self.garbled_swap() {
+                "parse"
+            } else {
+                &refusal.operation
+            },
+            &refusal.message,
+            refusal.mode,
+            catalog,
+        );
         if let Some(said) = self.said {
             facts.sentence = catalog.tr(said).into();
         }
@@ -114,32 +123,97 @@ impl Shell {
         let surfaces = &mut self.surfaces[side];
         if let Some(hero) = &surfaces.hero {
             if hero.read(cx).rotation().visible() {
-                hero.update(cx, |hero, cx| hero.hide(cx));
+                hero.update(cx, |hero, cx| {
+                    hero.set_hint(gpui::SharedString::default(), cx);
+                    hero.hide(cx);
+                });
             }
         }
         surfaces.shown = None;
         self.slots.states[side] = None;
     }
 
-    /// The empty hero's hint line, empty while key hints are off or the preset binds no newFolder chord.
-    fn empty_hint(&self) -> gpui::SharedString {
-        let hints = self
+    fn new_folder_key(&self) -> Option<String> {
+        use flea::keys::presentation::{row_for, spelled};
+
+        if self
             .launch
             .settings
             .data
             .get("keyHints")
             .and_then(flea::jsondoc::Json::as_bool)
-            == Some(true);
-        if !hints {
+            != Some(true)
+        {
+            return None;
+        }
+        let preset = self.key_preset();
+        let facts = &self.user_keys.facts;
+        let bindings = &facts.keys.bindings;
+        if bindings.is_empty() {
+            return row_for(preset, "newFolder", None).map(|row| spelled(row.keys));
+        }
+        let verdicts = facts.current_verdicts(preset)?;
+        if let Some((binding, _)) = bindings
+            .iter()
+            .zip(verdicts)
+            .find(|(binding, verdict)| binding.action == "newFolder" && verdict.answers())
+        {
+            return Some(spelled(&binding.keys()));
+        }
+        let row = row_for(preset, "newFolder", None)?;
+        let declares = |id: &str| facts.declares(id);
+        facts
+            .keys
+            .find_override(preset, row.input(), row.action, &declares, verdicts)
+            .is_none()
+            .then(|| spelled(row.keys))
+    }
+
+    fn empty_help(
+        &self,
+        side: usize,
+        host: &super::pane::PaneHost,
+        cx: &gpui::App,
+    ) -> gpui::SharedString {
+        let pane = &host.pane;
+        if side != self.focus_side
+            || self.keyboard.context != flea::keys::Context::Listing
+            || host.stopped
+            || pane.held.total != 0
+            || pane.swap.pending.is_some()
+            || pane.swap.session.open()
+            || pane.state.search
+            || !pane.state.query.is_empty()
+            || host.search.owner.active()
+            || host.search.owner.session.running
+            || host.search.owner.session.leaving
+            || host.filter.owner.up()
+            || host.filter.shown.is_some()
+            || host.recent.on
+            || (self.trash.as_ref().is_some_and(|trash| trash.side == side)
+                && self.trash_opened(cx))
+            || !host.path.starts_with('/')
+            || pane.path() != host.path
+            || !host.sizes.local_folder(&host.path)
+            || !host
+                .backend
+                .as_ref()
+                .is_some_and(|backend| backend.listed_writable(&host.path))
+            || self.transfer_where(&|_| true).is_some()
+            || (0..2).any(|side| {
+                self.operation_view(side)
+                    .is_some_and(|view| view.read(cx).model.wire.transfer.running)
+            })
+        {
             return gpui::SharedString::default();
         }
-        flea::keys::presentation::hinted(
-            &self.locale.catalog,
-            "pane.empty.hint_new_folder",
-            self.key_preset(),
-            "newFolder",
-        )
-        .into()
+        let catalog = &self.locale.catalog;
+        self.new_folder_key()
+            .map_or_else(gpui::SharedString::default, |key| {
+                catalog
+                    .tr_args("pane.empty.hint_new_folder", &[&catalog.keycap(&key)])
+                    .into()
+            })
     }
 
     /// Mounts or drops one pane's state surface to match its state; a pane that shows no state builds nothing.
@@ -164,36 +238,41 @@ impl Shell {
         }
         let kind = host.pane.state.kind;
         let key = (kind, self.view, self.locale.revision);
-        // PaneStates.qml: with key hints on, the empty hero names the bound newFolder chord; a settings change lands without a state change.
-        let hint = if kind == Kind::Empty {
-            self.empty_hint()
+        // Focus, permissions and bindings can change while the same hero stays mounted.
+        let help = if kind == Kind::Empty {
+            self.empty_help(side, host, cx)
         } else {
             gpui::SharedString::default()
         };
         if let Some(hero) = self.surfaces[side].hero.clone() {
-            hero.update(cx, |hero, cx| hero.set_hint(hint.clone(), cx));
+            hero.update(cx, |hero, cx| hero.set_hint(help.clone(), cx));
         }
-        let surfaces = &mut self.surfaces[side];
-        if surfaces.shown == Some(key) {
+        if self.surfaces[side].shown == Some(key) {
             return;
         }
+        let catalog = self.locale.catalog.clone();
+        let facts = match kind {
+            Kind::Waiting => Some(Facts::waiting(&catalog)),
+            Kind::Locked => self.surfaces[side].refused(&catalog),
+            Kind::Error => self.read_error(side, &host.pane.state.target).or_else(|| {
+                self.surfaces[side].scan_error = None;
+                self.surfaces[side].refused(&catalog)
+            }),
+            _ => None,
+        };
+        let surfaces = &mut self.surfaces[side];
         let entered = surfaces.shown.map(|(previous, _, _)| previous) != Some(kind);
         surfaces.shown = Some(key);
         if !matches!(kind, Kind::Locked | Kind::Error) {
             surfaces.refusal = None;
+            surfaces.scan_error = None;
             surfaces.said = None;
         }
-        let catalog = self.locale.catalog.clone();
         let typeface = host.list.borrow().typeface.clone();
         let metrics = if self.view == View::Grid && kind != Kind::Waiting {
             GRID
         } else {
             LIST
-        };
-        let facts = match kind {
-            Kind::Waiting => Some(Facts::waiting(&catalog)),
-            Kind::Locked | Kind::Error => surfaces.refused(&catalog),
-            _ => None,
         };
         let mut view: Option<AnyView> = None;
         if kind == Kind::Empty {
@@ -210,7 +289,7 @@ impl Shell {
             hero.update(cx, |hero, cx| {
                 hero.set_typeface(typeface.clone(), cx);
                 hero.translated(&catalog);
-                hero.set_hint(hint, cx);
+                hero.set_hint(help, cx);
                 if entered {
                     hero.show(true, cx);
                 }
@@ -221,7 +300,10 @@ impl Shell {
                 hero.update(cx, |hero, cx| hero.hide(cx));
             }
         }
-        if let Some(facts) = facts {
+        if let Some(mut facts) = facts {
+            if kind == Kind::Error && (host.stopped || surfaces.garbled_swap()) {
+                facts.reload = Some(catalog.tr("keys.action.reload").into());
+            }
             let notice = surfaces
                 .notice
                 .get_or_insert_with(|| cx.new(|_| StateMessage::new()))

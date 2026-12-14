@@ -23,7 +23,7 @@ pub(crate) fn isolated_services(cx: &mut gpui::App) {
     });
 }
 
-pub(super) fn start_backend(
+pub(crate) fn start_backend(
     listing: &crate::navigation::Listing,
     cx: &mut Context<Shell>,
 ) -> std::io::Result<Backend> {

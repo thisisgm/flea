@@ -170,8 +170,11 @@ fn hidden_names_use_quiet_ink_in_the_mounted_list_until_selected() {
         })
         .unwrap();
     frame(&mut cx, handle);
-    assert_eq!(
-        ask(&mut cx, handle, "rowNameColor", "3"),
-        colour(theme.foreground)
-    );
+    let selected = ask(&mut cx, handle, "rowNameColor", "3");
+    let ground = super::color(theme.foreground.opacity(crate::list::MARK_FILL))
+        .over(super::color(theme.background))
+        .quantized();
+    let ink = flea::theme::Color::parse(&selected).unwrap();
+    assert!(flea::theme::ratio(ink, ground) >= 4.5);
+    assert_eq!(ask(&mut cx, handle, "rowCellColor", "3"), selected);
 }

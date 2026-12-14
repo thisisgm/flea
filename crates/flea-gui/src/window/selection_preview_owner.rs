@@ -1,6 +1,15 @@
 //! Construction and timing for the retained preview owner.
 use super::*;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum RefinementMode {
+    Active,
+    Deferred,
+    Navigating,
+    Covered,
+    Empty,
+}
+
 pub struct SelectionPreview {
     pub(crate) port: Port,
     pub(crate) outbox: Outbox,
@@ -15,12 +24,15 @@ pub struct SelectionPreview {
     pub(crate) frame_rect: Rc<RefCell<Option<gpui::Bounds<gpui::Pixels>>>>,
     pub(crate) play_rect: Rc<RefCell<Option<gpui::Bounds<gpui::Pixels>>>>,
     pub(crate) width: f32,
+    pub(super) list_drag_width: Option<f32>,
+    pub(super) navigation_commit: Option<usize>,
     pub(crate) height: f32,
     pub(crate) catalog: Arc<flea::i18n::I18n>,
     pub(crate) face: crate::list::Typeface,
     pub(crate) corner: f32,
     pub(crate) full_facts: bool,
     pub(crate) automatic: bool,
+    pub(crate) refinement_mode: RefinementMode,
     pub(crate) media_backend: Option<Rc<dyn crate::g2::media_preview::engine::Backend>>,
     pub(crate) caches: crate::g2::media_preview::surface::Caches,
     pub(crate) loading_mark: Rc<crate::feedback::spinner::Crawl>,
@@ -56,12 +68,15 @@ impl SelectionPreview {
             frame_rect: Rc::default(),
             play_rect: Rc::default(),
             width: 0.,
+            list_drag_width: None,
+            navigation_commit: None,
             height: 0.,
             catalog,
             face,
             corner: 0.,
             full_facts: false,
             automatic: true,
+            refinement_mode: RefinementMode::Active,
             media_backend: None,
             caches: Default::default(),
             loading_mark: Rc::default(),

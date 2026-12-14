@@ -97,11 +97,12 @@ fn native31_file_without_preview_paints_its_mounted_right_hairline() {
     let (handle, _requests) = host::open(&mut cx, "/srv/a/b/c");
     host::change(&mut cx, handle, |shell, window, cx| {
         shell.launch.settings.data =
-            flea::jsondoc::parse(r#"{"preview":{"column":false}}"#).unwrap();
+            flea::jsondoc::parse(r#"{"preview":{"column":false,"width":35,"tracks":[4500,5500]}}"#)
+                .unwrap();
         host::settle(shell, window, cx)
     });
     host::frame(&mut cx, handle);
-    for width in [1100., 1400.] {
+    for width in [1400., 1280., 900., 1400.] {
         cx.simulate_window_resize(handle.into(), gpui::size(gpui::px(width), gpui::px(700.)));
         for populated in [true, false] {
             host::change(&mut cx, handle, |shell, window, cx| {
@@ -125,7 +126,6 @@ fn native31_file_without_preview_paints_its_mounted_right_hairline() {
             host::change(&mut cx, handle, |shell, window, cx| {
                 let reply = call(shell, "columnActiveRect", window, cx);
                 assert_eq!(reply.code, 0, "{}", reply.stderr);
-                // columnActiveRect stdout: "494 27 302 646".
                 let rect: Vec<f32> = reply
                     .stdout
                     .split_whitespace()
@@ -133,13 +133,17 @@ fn native31_file_without_preview_paints_its_mounted_right_hairline() {
                     .collect();
                 let columns = shell.panes[0].as_ref().unwrap().columns.as_ref().unwrap();
                 assert!(!columns.area.settings.column);
-                assert!(!columns.area.host.third_shown(columns.area.settings));
                 assert!(matches!(
                     columns.area.tracks().last().unwrap().rows,
                     crate::columns::TrackRows::Blank
                 ));
                 let paint = columns.painters.get(Slot::Active).unwrap().borrow();
                 let bounds = paint.drawn.as_ref().unwrap().bounds;
+                let layout = &columns.area.layout;
+                let split = layout.track(Slot::Active).unwrap();
+                assert_eq!(rect[0], shell.geometry(window).panes[0].x + split.x);
+                assert_eq!(rect[2], split.width);
+                assert!(columns.painters.get(Slot::Child).is_some());
                 assert_eq!(
                     rect,
                     [
@@ -167,8 +171,8 @@ fn native31_file_without_preview_paints_its_mounted_right_hairline() {
                     .collect::<Vec<_>>();
                 assert_eq!(
                     hairlines.len(),
-                    usize::from(populated),
-                    "populated={populated}: expected one full-height 12% foreground paint command, none for no row"
+                    1,
+                    "populated={populated}: expected one full-height 12% foreground paint command"
                 );
                 if let Some(quad) = hairlines.first() {
                     assert_eq!(quad.background.as_solid(), Some(ink));

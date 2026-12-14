@@ -37,7 +37,6 @@ fn visual_geometry_grid_caption_ink_matches_both_docs_boards(cx: &mut gpui::Test
 fn grid_hidden_names_use_resting_ink_on_solid_and_glass(cx: &mut gpui::TestAppContext) {
     use crate::{palette::hidden_name_ink, window::glass};
     use flea::protocol::RowFacts;
-    use gpui::TextStyle;
     use gpui::WindowBackgroundAppearance;
 
     let window = cx.add_empty_window();
@@ -51,7 +50,6 @@ fn grid_hidden_names_use_resting_ink_on_solid_and_glass(cx: &mut gpui::TestAppCo
         cx.set_global(theme);
         let solid_hidden = hidden_name_ink(theme.muted, theme.background);
         assert_ne!(glass_hidden, solid_hidden);
-        let ink = Ink::inherited(&TextStyle::default(), theme);
         let plain = RowFacts {
             name: "plain".into(),
             ..RowFacts::default()
@@ -69,12 +67,14 @@ fn grid_hidden_names_use_resting_ink_on_solid_and_glass(cx: &mut gpui::TestAppCo
             (WindowBackgroundAppearance::Transparent, glass_hidden),
         ] {
             glass::mount(window, appearance, cx);
+            let ink = Ink::for_window(window, cx, None);
             let primary = glass::producers::text_ink(ink.foreground, window, cx);
             assert_ne!(primary, hidden);
             for (cursor, selected, hovered, hover_wash) in [
                 (false, false, false, true),
                 (true, false, false, true),
                 (false, true, false, true),
+                (true, true, false, true),
                 (false, false, true, true),
                 (false, false, true, false),
             ] {
@@ -102,9 +102,10 @@ fn grid_hidden_names_use_resting_ink_on_solid_and_glass(cx: &mut gpui::TestAppCo
                     language: None,
                     bold: false,
                 };
-                assert_eq!(ink.name(Some(&plain), &drawn, window, cx), primary);
+                let lit = if selected { ink.selection.ink } else { primary };
+                assert_eq!(ink.name(Some(&plain), &drawn, window, cx), lit);
                 let expected = if cursor || selected || hovered && hover_wash {
-                    primary
+                    lit
                 } else {
                     hidden
                 };

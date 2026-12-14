@@ -41,10 +41,10 @@ pub(super) fn open_with_preview<'a>(
     rem: Option<f32>,
     load_on: &str,
 ) -> (Entity<Shell>, &'a mut VisualTestContext) {
-    let document = flea::jsondoc::parse(
-        &format!(r#"{{"keys":"default","view":"columns","preview":{{"column":true,"loadOn":"{load_on}"}},"places":{{"rail":"shown","showHome":true,"showTrash":true}}}}"#),
-    )
-    .unwrap();
+    // Load all settings so the first preview toggle cannot introduce defaults and force a new listing.
+    let document = flea::uistate::from_file(&format!(
+        r#"{{"keys":"default","view":"columns","preview":{{"column":true,"loadOn":"{load_on}"}},"places":{{"rail":"shown","showHome":true,"showTrash":true}}}}"#
+    ));
     let home = std::env::var("HOME").unwrap_or_else(|_| "/".into());
     let launch = Launch::resolve(
         Settings::from_json(document),
@@ -205,3 +205,8 @@ pub(super) fn thumbed(
         ),
     );
 }
+
+#[path = "list_preview_tests.rs"]
+mod list_preview_tests;
+#[path = "smoothness_preview_tests.rs"]
+mod smoothness_tests;

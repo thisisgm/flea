@@ -1,4 +1,5 @@
 //! Menu ink roles shared by every card.
+use super::super::lines::{Ink, Line};
 use super::{RULE, WASH};
 use crate::list::Palette;
 use gpui::Hsla;
@@ -14,24 +15,104 @@ pub struct MenuInk {
     pub accent: Hsla,
     pub muted: Hsla,
     pub mark: Hsla,
+    pub disclosure: Hsla,
     pub error: Hsla,
     pub tags: [Hsla; 7],
 }
 
 impl MenuInk {
+    pub(super) fn cursor_wash(&self) -> Hsla {
+        self.accent.opacity(crate::list::CURSOR_WASH)
+    }
+
+    pub(super) fn row_inks(&self, line: &Line, lifted: bool, dim: f32) -> (Hsla, Hsla) {
+        let red = matches!(line.ink, Ink::Errored | Ink::Danger);
+        let foreground = if red { self.error } else { self.label }.opacity(dim);
+        let label = if line.busy { self.muted } else { foreground };
+        let mark = if red || lifted {
+            foreground
+        } else {
+            self.mark.opacity(dim)
+        };
+        (label, mark)
+    }
+
     pub fn from_palette(palette: &Palette) -> Self {
+        Self::on_surface(palette, palette.background)
+    }
+
+    pub(super) fn on_surface(palette: &Palette, surface: Hsla) -> Self {
         let frames = crate::presentation::frames::Frames::from_palette(palette, 0.);
         Self {
-            surface: palette.background,
+            surface,
             frame: frames.ink,
             rule: frames.ink.opacity(RULE),
             wash: palette.foreground.opacity(WASH),
             label: palette.foreground,
             accent: palette.accent,
             muted: palette.muted,
-            mark: frames.ink,
+            mark: crate::palette::row_control(surface, palette.foreground, frames.ink),
+            disclosure: crate::palette::row_control(
+                surface,
+                palette.foreground,
+                palette.foreground,
+            ),
             error: palette.error,
             tags: [palette.foreground; 7],
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{
+        g2::context_menus::glyphs,
+        palette::{color, Theme},
+    };
+    use flea::theme::ratio;
+
+    #[test]
+    fn submenu_masks_clear_rest_and_highlight_in_both_directions() {
+        let renderer = gpui::SvgRenderer::new(std::sync::Arc::new(()));
+        let right = glyphs::mark("chevron-right").1;
+        let left = glyphs::CHEVRON_LEFT.1;
+        assert_ne!(right, left);
+        let stock = flea::jsondoc::parse(include_str!(
+            "../../../../../../tests/fixtures/theme-palettes.json"
+        ))
+        .unwrap();
+        for svg in [right, left] {
+            let parsed = renderer.parse_svg(svg).unwrap();
+            for body in [10., 14., 20.] {
+                let metrics = flea::ui_logic_context_menus::fit::Metrics::at(body);
+                let side = gpui::DevicePixels(metrics.chevron as i32);
+                let mask = renderer
+                    .render_parsed(&parsed, gpui::SvgSize::ExactSize(gpui::size(side, side)))
+                    .unwrap();
+                let peak = mask
+                    .as_bytes(0)
+                    .unwrap()
+                    .as_chunks::<4>()
+                    .0
+                    .iter()
+                    .map(|p| p[3])
+                    .max()
+                    .unwrap();
+                for (name, text) in stock.get("palettes").unwrap().as_object().unwrap() {
+                    let theme = Theme::from_text(text.as_str().unwrap());
+                    let palette = Palette::inherited(&gpui::TextStyle::default(), theme);
+                    let menu = MenuInk::on_surface(&palette, theme.surface);
+                    let surface = color(menu.surface).quantized();
+                    let highlight = color(menu.wash).over(surface).quantized();
+                    let cursor = color(menu.cursor_wash()).over(surface).quantized();
+                    for ground in [surface, highlight, cursor] {
+                        let ink = color(menu.disclosure).alpha(f64::from(peak) / 255.);
+                        let measured = ratio(ink.over(ground).quantized(), ground);
+                        assert!(measured >= 3., "{name} {body}px peak {peak}: {measured}");
+                    }
+                }
+            }
         }
     }
 }

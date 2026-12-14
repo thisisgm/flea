@@ -7,6 +7,7 @@ mod output;
 use async_channel::{Receiver, Sender};
 use input::Input;
 use output::Pipe;
+use std::ffi::OsString;
 use std::io;
 use std::os::unix::process::CommandExt;
 use std::process::{Command, Stdio};
@@ -29,6 +30,8 @@ mod withhold_tests;
 #[derive(Debug, Default)]
 pub struct Job {
     pub argv: Vec<String>,
+    /// Native arguments appended to argv before spawn.
+    pub native_args: Vec<OsString>,
     pub env: Vec<(String, String)>,
     pub stdin: Option<Secret>,
 }
@@ -39,16 +42,23 @@ impl Job {
         Self {
             argv,
             env: vec![("LC_ALL".into(), "C".into())],
-            stdin: None,
+            ..Self::default()
         }
     }
 
     pub fn plain(argv: &[&str]) -> Self {
         Self {
             argv: argv.iter().map(|s| s.to_string()).collect(),
-            env: Vec::new(),
-            stdin: None,
+            ..Self::default()
         }
+    }
+
+    #[cfg(test)]
+    pub fn command_line(&self) -> impl Iterator<Item = &std::ffi::OsStr> {
+        self.argv
+            .iter()
+            .map(std::ffi::OsStr::new)
+            .chain(self.native_args.iter().map(OsString::as_os_str))
     }
 }
 
@@ -225,6 +235,7 @@ fn run(mut job: Job, control: &Control, send: &Sender<Event>) {
     let mut command = Command::new(program);
     command
         .args(args)
+        .args(&job.native_args)
         .envs(job.env.iter().map(|(k, v)| (k, v)))
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());

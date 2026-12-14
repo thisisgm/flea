@@ -2,8 +2,10 @@
 extern crate self as flea;
 
 pub mod airdrop_wifi_io;
+pub mod backend_lines;
 pub mod build_info;
 pub mod bytename;
+pub mod child_output;
 pub mod chooser_startup;
 pub mod colours;
 pub mod desktop_font;
@@ -18,17 +20,22 @@ pub mod favourites;
 mod fuzzy_test_scores;
 pub mod heap;
 pub mod i18n;
+pub mod install_paths;
 pub mod ipc;
 pub mod json;
 pub mod jsondoc;
 mod jsonstring;
 pub mod keys;
+pub mod mcp;
 pub mod mount_table;
 pub mod oflags;
 pub mod ui_logic_preview_core;
 pub mod uischema;
 pub mod uistate;
 pub mod uistore;
+#[doc(hidden)]
+#[path = "update/local.rs"]
+pub mod update_local;
 // The library's state store checks only the ui shape; the binary reads every other document.
 #[allow(dead_code)]
 mod persistdoc;
@@ -44,6 +51,11 @@ pub mod forkjail;
 pub mod protocol;
 pub mod qscrash;
 pub mod rawname;
+pub mod rawthumb;
+pub mod runharden;
+pub mod runtime_program;
+pub mod taildrop_send;
+pub mod terminal_launch;
 pub mod textdecode;
 pub mod theme;
 pub mod trash_monitor;

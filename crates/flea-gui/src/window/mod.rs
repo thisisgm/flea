@@ -27,6 +27,8 @@ mod leak_tests;
 pub mod lifecycle;
 #[path = "../list/join.rs"]
 mod list_join;
+pub(crate) mod list_preview;
+mod list_preview_divider;
 pub mod locale;
 #[cfg(test)]
 mod locale_tests;
@@ -260,4 +262,6 @@ mod glass_tests;
 mod pb_tags_tests;
 
 pub(crate) mod git_status;
-mod preview_text_selection;
+pub(crate) mod preview_text_selection;
+
+mod backend_recovery;

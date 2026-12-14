@@ -115,6 +115,7 @@ impl Shell {
             return;
         };
         host.pane.cursor = index;
+        host.nav.clear_locating_size_marks();
         host.input.selection.only(&mut host.selected, index);
         host.input.pulled = None;
         host.nav.landed = None;

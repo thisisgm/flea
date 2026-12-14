@@ -1,13 +1,13 @@
 //! PNG area reduction from scanlines, including Adam7 passes, without a source-sized pixel buffer.
 use gpui::RenderImage;
-use image::metadata::Orientation;
 use std::{fs::File, io::BufReader, sync::Arc};
 
 pub(super) fn decode(
-    file: File,
+    mut file: File,
     target: (u32, u32),
     current: &dyn Fn() -> bool,
 ) -> Result<Arc<RenderImage>, ()> {
+    let orientation = super::photo_png::orientation(&mut file)?;
     let mut decoder = png::Decoder::new_with_limits(
         BufReader::new(file),
         png::Limits {
@@ -18,11 +18,6 @@ pub(super) fn decode(
     let mut reader = decoder.read_info().map_err(|_| ())?;
     let info = reader.info();
     let (sw, sh, interlaced) = (info.width, info.height, info.interlaced);
-    let orientation = info
-        .exif_metadata
-        .as_deref()
-        .and_then(Orientation::from_exif_chunk)
-        .unwrap_or(Orientation::NoTransforms);
     let (w, h) = if orientation.to_exif() >= 5 {
         (target.1, target.0)
     } else {

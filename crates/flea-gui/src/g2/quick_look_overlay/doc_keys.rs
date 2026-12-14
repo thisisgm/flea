@@ -269,12 +269,14 @@ impl Doc {
             View::Font(v) => v.update(cx, |v, cx| v.set_active(false, cx)),
             View::Pdf(v) => v.update(cx, |v, cx| v.close(cx)),
             View::Office(v) => {
-                let pdf = v.read(cx).pdf.clone();
+                let office = v.read(cx);
+                let (pdf, table) = (office.pdf.clone(), office.table.clone());
                 pdf.update(cx, |pdf, cx| pdf.close(cx));
+                table.update(cx, |table, cx| table.clear_selection(cx));
             }
             View::Media(m) => m.player.update(cx, |p, cx| p.close(cx)),
             View::Model(v) => v.update(cx, |v, cx| v.hide(cx)),
-            View::Table(_) => {}
+            View::Table(v) => v.update(cx, |v, cx| v.clear_selection(cx)),
         }
     }
 }

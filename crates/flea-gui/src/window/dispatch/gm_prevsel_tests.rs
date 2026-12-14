@@ -37,8 +37,8 @@ fn code_preview<'a>(cx: &'a mut TestAppContext, numbered: bool) -> Fixture<'a> {
     let code = ask(&asks, "code").to_owned();
     meta(&shell, cx, &asks, r#","lines":200"#);
     let mut body = vec![
-        r#"[5,"héllo",0," world"]"#.to_owned(),
-        r#"[0,"第二 line"]"#.to_owned(),
+        r#"[5,"h\u00e9llo",0," world"]"#.to_owned(),
+        r#"[0,"\u7b2c\u4e8c line"]"#.to_owned(),
     ];
     body.extend((2..200).map(|n| format!(r#"[0,"line {n}"]"#)));
     answer(
@@ -105,7 +105,7 @@ fn gm_prevsel_drag_copies_unicode_lines_without_scrolling_or_taking_focus(cx: &m
         let copied = cx.update(|_, cx| cx.read_from_clipboard().and_then(|item| item.text()));
         assert_eq!(
             copied.as_deref(),
-            Some("héllo world\n第二 line"),
+            Some("h\u{e9}llo world\n\u{7b2c}\u{4e8c} line"),
             "drag selects displayed text, not files"
         );
         view.read_with(cx, |view, _| assert_eq!((view.top, view.offset), (0, 0.)));
@@ -130,7 +130,7 @@ fn gm_prevsel_drag_copies_unicode_lines_without_scrolling_or_taking_focus(cx: &m
         cx.simulate_keystrokes("ctrl-c");
         assert_eq!(
             cx.update(|_, cx| cx.read_from_clipboard().unwrap().text()),
-            Some("héllo world\n第二 line".into())
+            Some("h\u{e9}llo world\n\u{7b2c}\u{4e8c} line".into())
         );
         cx.simulate_event(gpui::MouseDownEvent {
             position: start + point(px(4.), px(0.)),
@@ -143,7 +143,7 @@ fn gm_prevsel_drag_copies_unicode_lines_without_scrolling_or_taking_focus(cx: &m
         cx.simulate_keystrokes("ctrl-c");
         assert_eq!(
             cx.update(|_, cx| cx.read_from_clipboard().unwrap().text()),
-            Some("héllo".into())
+            Some("h\u{e9}llo".into())
         );
         cx.simulate_mouse_down(
             point(px(5.), px(690.)),
@@ -336,6 +336,11 @@ fn gm_prevsel_markdown_drag_copies_through_the_shell_in_both_views(cx: &mut Test
             crate::window::u07_tests::read(&shell, cx, "keyDeliveryState", &[])
                 .contains("\"listFocus\":true")
         );
+        cx.simulate_keystrokes("ctrl-a ctrl-c");
+        pump(cx);
+        let suffix = if view == View::Source { "\r\n" } else { "\n" };
+        let selected = cx.update(|_, cx| cx.read_from_clipboard().and_then(|item| item.text()));
+        assert_eq!(selected, Some(format!("{want}{suffix}")));
         cx.simulate_keystrokes("escape");
         markdown.read_with(cx, |markdown, _| {
             assert!(markdown.selection.range().is_none())
@@ -348,3 +353,12 @@ fn gm_prevsel_markdown_drag_copies_through_the_shell_in_both_views(cx: &mut Test
 
 #[path = "gm_prevsel_tests/focus.rs"]
 mod focus;
+
+#[path = "gm_prevsel_tests/expanded.rs"]
+mod expanded;
+
+#[path = "gm_prevsel_tests/quick_look.rs"]
+mod quick_look;
+
+#[path = "gm_prevsel_tests/limits.rs"]
+mod limits;

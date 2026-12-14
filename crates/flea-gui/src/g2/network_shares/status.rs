@@ -1,4 +1,4 @@
-//! The two-line refusal slot under Mounts as; a shown status grows the card, so the body never scrolls the chips under the title.
+//! Keep the two-line refusal above the actions when the form scrolls.
 use super::{
     drawing::{Drawn, Rect, HEIGHT},
     view::NetworkView,
@@ -9,8 +9,8 @@ use gpui::{px, Window};
 const STATUS_GROWTH: f32 = 39.;
 
 impl Drawn {
-    pub(super) fn status(&mut self, view: &NetworkView, window: &Window) {
-        let Some(key) = view.model.status else {
+    pub(super) fn layout_status(&mut self, view: &NetworkView, window: &Window) {
+        let (Some(key), Some(card)) = (view.model.status, self.card) else {
             return;
         };
         let text = view.catalog.tr_args(key, &[&view.model.detail]);
@@ -21,7 +21,9 @@ impl Drawn {
         } else {
             (38., view.palette.error_on_surface)
         };
-        let width = self.card.map_or(499., |r| r.w) - 17. - x;
+        let s = view.scale;
+        let x = x * s;
+        let width = card.w - 17. * s - x;
         let mut remaining = text.as_str();
         for line in 0..2 {
             let start = self.text.len();
@@ -29,9 +31,9 @@ impl Drawn {
                 remaining,
                 Rect {
                     x,
-                    y: 544. + line as f32 * 18.,
+                    y: self.status_y.unwrap_or(544. * s) + line as f32 * 18. * s,
                     w: width.max(0.),
-                    h: 18.,
+                    h: 18. * s,
                 },
                 ink,
                 12.,
@@ -68,6 +70,12 @@ impl Drawn {
     }
 }
 impl NetworkView {
+    /// Keep the 22 px button gap when a caption and field fit above it.
+    pub(super) fn pinned_status(&self, height: f32) -> Option<f32> {
+        let top = height - (47. + 22. + 36.) * self.scale;
+        (self.model.status.is_some() && top >= (61. + 19. + 30. + 3.) * self.scale).then_some(top)
+    }
+
     pub(super) fn status_growth(&self) -> f32 {
         if self.model.status.is_some() {
             STATUS_GROWTH
@@ -76,15 +84,6 @@ impl NetworkView {
         }
     }
     pub(super) fn content_height(&self) -> f32 {
-        HEIGHT + self.status_growth()
-    }
-    /// A status change resizes the card, so the scroll keeps only what the new height still allows.
-    pub(super) fn show_status(&mut self) {
-        if self.dimensions.1 > 0. {
-            let height = self.body_height(self.dimensions.1);
-            self.scroll = self
-                .scroll
-                .clamp(0., (self.content_height() - height).max(0.));
-        }
+        (HEIGHT + self.status_growth()) * self.scale
     }
 }

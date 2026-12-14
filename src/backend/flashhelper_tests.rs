@@ -117,7 +117,7 @@ fn escalation_sources() -> Vec<String> {
 fn a_localized_refusal_still_refuses() {
     let d = TestDir::new("flashhelper-locale");
     let stub = d.script("stub-udisks", "#!/bin/sh\necho 'el demonio dice que no' >&2\nexec python3 -c 'import socket;s=socket.fromfd(0,socket.AF_UNIX,socket.SOCK_SEQPACKET);s.sendmsg([b\"D\"],[])'\n");
-    let out = open_device_at(&stub.to_string_lossy(), "sda", "", 0, &mut || {}, ENDS_BY);
+    let out = open_device(&stub, "sda", "", 0, &mut || {}, ENDS_BY);
     assert!(matches!(out, Err(OpenFail::Denied)), "the D byte refuses whatever language stderr speaks");
 }
 
@@ -128,7 +128,7 @@ fn the_open_hands_back_the_descriptor_the_helper_sends() {
     let body = format!("#!/bin/sh\nexec python3 -c 'import socket;s=socket.fromfd(0,socket.AF_UNIX,socket.SOCK_SEQPACKET);f=open(\"{}\",\"rb\");socket.send_fds(s,[b\"O\"],[f.fileno()])'\n", file.display());
     let stub = d.script("fd-udisks", &body);
     let mut spawned = 0;
-    let out = open_device_at(&stub.to_string_lossy(), "sda", "", 0, &mut || spawned += 1, ENDS_BY);
+    let out = open_device(&stub, "sda", "", 0, &mut || spawned += 1, ENDS_BY);
     let fd = match out { Ok(fd) => fd, Err(_) => panic!("the helper sent a descriptor") };
     use std::io::Read;
     let mut text = String::new();
@@ -141,15 +141,15 @@ fn the_open_hands_back_the_descriptor_the_helper_sends() {
 #[test]
 fn an_open_ends_when_the_helper_dies_or_never_answers() {
     let d = TestDir::new("flashhelper-dies");
-    let dies = d.script("dies", "#!/bin/sh\nexit 3\n").to_string_lossy().to_string();
+    let dies = d.script("dies", "#!/bin/sh\nexit 3\n");
     let (tx, rx) = channel();
     std::thread::spawn(move || {
-        let _ = tx.send(matches!(open_device_at(&dies, "sda", "", 0, &mut || {}, OPEN_TIMEOUT), Err(OpenFail::Helper(_))));
+        let _ = tx.send(matches!(open_device(&dies, "sda", "", 0, &mut || {}, OPEN_TIMEOUT), Err(OpenFail::Helper(_))));
     });
     assert_eq!(rx.recv_timeout(ENDS_BY), Ok(true), "a helper that exits unanswered ends the wait at once, not at the prompt's bound");
-    let sleeps = d.script("sleeps", &format!("#!/bin/sh\nexec sleep {LONG_WAIT}\n")).to_string_lossy().to_string();
+    let sleeps = d.script("sleeps", &format!("#!/bin/sh\nexec sleep {LONG_WAIT}\n"));
     let started = Instant::now();
-    let out = open_device_at(&sleeps, "sda", "", 0, &mut || {}, SHORT_LIMIT);
+    let out = open_device(&sleeps, "sda", "", 0, &mut || {}, SHORT_LIMIT);
     assert!(matches!(out, Err(OpenFail::Helper(_))), "a helper that never answers is a helper failure");
     assert!(started.elapsed() < ENDS_BY, "the wait ended at its bound");
 }
@@ -159,10 +159,10 @@ fn an_open_ends_when_the_helper_dies_or_never_answers() {
 fn an_answer_followed_by_a_full_stderr_pipe_still_ends() {
     let d = TestDir::new("flashhelper-fullpipe");
     let body = "#!/bin/sh\nexec python3 -c 'import socket,sys;s=socket.fromfd(0,socket.AF_UNIX,socket.SOCK_SEQPACKET);s.sendmsg([b\"D\"],[]);sys.stderr.write(\"x\"*200000)'\n";
-    let stub = d.script("full-udisks", body).to_string_lossy().to_string();
+    let stub = d.script("full-udisks", body);
     let (tx, rx) = channel();
     std::thread::spawn(move || {
-        let _ = tx.send(open_device_at(&stub, "sda", "", 0, &mut || {}, OPEN_TIMEOUT));
+        let _ = tx.send(open_device(&stub, "sda", "", 0, &mut || {}, OPEN_TIMEOUT));
     });
     match rx.recv_timeout(ENDS_BY) {
         Ok(out) => assert!(matches!(out, Err(OpenFail::Denied)), "the D byte refuses once the pipe drains"),
@@ -174,10 +174,10 @@ fn an_answer_followed_by_a_full_stderr_pipe_still_ends() {
 #[test]
 fn stderr_child() {
     let Some(path) = std::env::var_os("FLEA_TEST_HELPER") else { return };
-    let path = path.to_string_lossy().to_string();
+    let path = Path::new(&path);
     match std::env::var("FLEA_TEST_HELPER_CALL").as_deref() {
-        Ok("eject") => drop(eject_at(&path, "sda", SHORT_LIMIT)),
-        Ok("open") => drop(open_device_at(&path, "sda", "", 0, &mut || {}, SHORT_LIMIT)),
+        Ok("eject") => drop(eject_at(path, "sda", SHORT_LIMIT)),
+        Ok("open") => drop(open_device(path, "sda", "", 0, &mut || {}, SHORT_LIMIT)),
         _ => {}
     }
 }
@@ -223,7 +223,14 @@ fn an_open_without_an_answer_names_the_helper_and_the_reason() {
 #[test]
 fn a_missing_helper_never_runs_the_spawned_hook() {
     let mut spawned = 0;
-    let out = open_device_at("/nonexistent-helper", "sda", "", 0, &mut || spawned += 1, SHORT_LIMIT);
+    let out = open_device(
+        Path::new("/nonexistent-helper"),
+        "sda",
+        "",
+        0,
+        &mut || spawned += 1,
+        SHORT_LIMIT,
+    );
     assert!(matches!(out, Err(OpenFail::Helper(_))));
     assert_eq!(spawned, 0);
 }

@@ -28,6 +28,6 @@ pub struct StripView {
 
 impl Render for StripView {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        strip::StripElement::new(Rc::clone(&self.state))
+        strip::StripElement::for_pane(Rc::clone(&self.state))
     }
 }

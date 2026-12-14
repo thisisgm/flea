@@ -43,6 +43,10 @@ pub(crate) fn delivery(event: &ScrollWheelEvent, in_stroke: bool) -> Option<Whee
 }
 
 impl PaneInput {
+    pub(crate) fn motion_state(&self) -> (f32, Option<Glide>, bool, Option<usize>) {
+        (self.over, self.glide, self.kinetic.running(), self.hovered)
+    }
+
     /// The axis the motion writes: the drawn position past an end included, bounded by this frame's geometry.
     fn axis(&self, scroll_y: f32) -> Option<Axis> {
         let frame = self.frame?;
@@ -164,7 +168,10 @@ impl Shell {
         if blocked || host.pane.busy() || host.input.band.is_some() {
             return;
         }
+        host.nav.gate.navigating(host.pane.now());
         let input = &mut host.input;
+        let motion = input.motion_state();
+        let before = host.pane.scroll_y;
         input.settle(&host.pane);
         let Some(mut axis) = input.axis(host.pane.scroll_y) else {
             return;
@@ -173,11 +180,12 @@ impl Shell {
             input.kinetic.press(&mut axis);
             input.kinetic.start_return(&mut axis, true);
             input.apply_axis(&mut host.pane, axis);
-            cx.notify();
+            if before != host.pane.scroll_y || motion != input.motion_state() {
+                cx.notify();
+            }
             return;
         };
         let from = input.drawn(host.pane.scroll_y);
-        let before = host.pane.scroll_y;
         let at = input.ms(now);
         let consumed = input.kinetic.wheel(&mut axis, wheel, at, reduced);
         input.apply_axis(&mut host.pane, axis);
@@ -192,15 +200,27 @@ impl Shell {
         input.pointer_origin = true;
         input.surface_pointer = Some(event.position);
         input.last_pointer = Some(event.position);
-        if before != host.pane.scroll_y {
+        let moved = before != host.pane.scroll_y;
+        if moved {
+            let cursor = host.pane.cursor;
             input.scrolled(host.pane.scroll_y, &mut host.pane.cursor);
+            if cursor != host.pane.cursor {
+                input.cursor_settle.step(&host.pane);
+            }
             input.moved(now);
         }
+        input.rehover(host.pane.scroll_y);
         if consumed {
             cx.stop_propagation();
         }
-        input.motion_at.get_or_insert(now);
-        self.arm_input_tick(side, window, cx);
-        cx.notify();
+        if moved || motion != input.motion_state() {
+            if input.moving() {
+                input.motion_at.get_or_insert(now);
+            }
+            if moved {
+                self.arm_input_tick(side, window, cx);
+            }
+            cx.notify();
+        }
     }
 }

@@ -5,11 +5,14 @@ use flea::ui_logic_picker_listing::request::Chip;
 use gpui::{AppContext, Context, KeyDownEvent, Window};
 
 impl Picker {
+    pub(super) fn filter_enabled(&self) -> bool {
+        !self.req.filters.is_empty()
+            && !self.backend_unavailable()
+            && !self.accept_state().submitting()
+    }
+
     pub(super) fn open_filter(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.req.filters.is_empty()
-            || self.backend_unavailable()
-            || self.accept_state().submitting()
-        {
+        if !self.filter_enabled() {
             return;
         }
         let mut chips: Vec<Chip> = self
@@ -83,7 +86,19 @@ impl Picker {
         }
     }
 
+    // Discard both menu slots immediately when the control becomes unavailable.
+    pub(super) fn discard_filter_menu(&mut self) {
+        self.chrome.menu = None;
+        self.chrome.menu_view = None;
+        self.chrome.menu_closing = None;
+    }
+
     pub fn choose_filter(&mut self, index: i64, cx: &mut Context<Self>) {
+        if !self.filter_enabled() {
+            self.discard_filter_menu();
+            cx.notify();
+            return;
+        }
         if index < -1 || index >= self.req.filters.len() as i64 {
             return;
         }
@@ -106,6 +121,11 @@ impl Picker {
         let Some(menu) = self.chrome.menu_view.clone() else {
             return false;
         };
+        if !self.filter_enabled() {
+            self.discard_filter_menu();
+            cx.notify();
+            return false;
+        }
         let chosen = menu.update(cx, |menu, cx| {
             let chosen = menu.key(event, window);
             cx.notify();

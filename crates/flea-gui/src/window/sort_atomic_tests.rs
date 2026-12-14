@@ -299,7 +299,7 @@ fn sort0400_external_settings_relists_without_replacing_explicit_sort(cx: &mut T
             host.nav.drawn_order(),
             crate::navigation::folder_state::Order {
                 key: "size",
-                desc: false
+                desc: true
             }
         );
         assert_eq!(host.pane.held.listing, 5);

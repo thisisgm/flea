@@ -1,10 +1,13 @@
 use super::host;
-use crate::backend::Event;
+use crate::{
+    backend::Event,
+    columns::geometry::{Line, Slot, DIVIDER},
+};
 use flea::protocol::Reply;
 use gpui::VisualTestContext;
 
 #[test]
-fn u09_live_columns_empty_hero_uses_the_whole_pane_or_clear_free_area() {
+fn empty_active_keeps_the_preview_edge_and_confines_its_hero() {
     for (width, count) in [(800., 2), (1400., 3), (2100., 4), (2700., 5)] {
         let mut cx = host::context();
         let (window, _requests) = host::open_at(&mut cx, "/srv/a/b/c", width, count);
@@ -33,18 +36,20 @@ fn u09_live_columns_empty_hero_uses_the_whole_pane_or_clear_free_area() {
         host::frame(&mut cx, window);
         let (pane, active) = window
             .update(&mut cx, |shell, window, _| {
-                (
-                    shell.geometry(window).panes[0],
-                    shell.panes[0]
-                        .as_ref()
-                        .unwrap()
-                        .columns
-                        .as_ref()
-                        .unwrap()
-                        .area
-                        .layout
-                        .active_x(),
-                )
+                let area = &shell.panes[0]
+                    .as_ref()
+                    .unwrap()
+                    .columns
+                    .as_ref()
+                    .unwrap()
+                    .area;
+                let active = area
+                    .tracks()
+                    .iter()
+                    .find(|track| track.slot == Slot::Active)
+                    .unwrap();
+                assert!(active.divider);
+                (shell.geometry(window).panes[0], active.clone())
             })
             .unwrap();
         let mut visual = VisualTestContext::from_window(window.into(), &cx);
@@ -54,16 +59,22 @@ fn u09_live_columns_empty_hero_uses_the_whole_pane_or_clear_free_area() {
         let mark = visual
             .debug_bounds("fb1-hero-mark")
             .expect("the hero mark painted");
-        let start = if count <= 3 { 0. } else { active };
-        assert_eq!(f32::from(slot.origin.x), pane.x + start);
-        assert_eq!(f32::from(slot.size.width), pane.width - start);
+        assert_eq!(f32::from(slot.origin.x), pane.x + active.x);
+        assert_eq!(f32::from(slot.size.width), active.width - DIVIDER);
         assert!((f32::from(mark.center().x - slot.center().x)).abs() < 1.);
-        if count == 3 {
-            assert!(
-                f32::from(slot.size.width) > pane.width / 2.,
-                "the hero was confined to the active column"
-            );
-        }
+        let edge = gpui::point(slot.right(), slot.center().y);
+        visual.simulate_mouse_move(edge, None, gpui::Modifiers::none());
+        host::change(&mut visual, window, |shell, _, _| {
+            let area = &shell.panes[0]
+                .as_ref()
+                .unwrap()
+                .columns
+                .as_ref()
+                .unwrap()
+                .area;
+            assert!(area.host.edge.hovered);
+            assert_eq!(area.host.edge.at, Line::Preview);
+        });
     }
 }
 
@@ -165,10 +176,8 @@ fn m9_columns_rows_wear_language_marks_while_lang_marks_is_on() {
     }
 }
 
-// EY-373: cols4-hero-empty.png draws four 592 px columns at 2560x1400 with the hero on the free area right of them;
-// the default three-column limit keeps cols-insideempty.png's whole-pane centre, which also clears the columns there.
 #[test]
-fn ey373_columns_empty_hero_at_2560_follows_the_board_for_its_column_count() {
+fn wide_columns_confine_the_hero_to_active() {
     for count in [3, 4] {
         let mut cx = host::context();
         let (window, _requests) = host::open_at(&mut cx, "/srv/a/b/c", 2560., count);
@@ -212,17 +221,9 @@ fn ey373_columns_empty_hero_at_2560_follows_the_board_for_its_column_count() {
         let mark = visual
             .debug_bounds("fb1-hero-mark")
             .expect("the hero mark painted");
-        let start = if count == 4 {
-            assert_eq!(
-                layout.column_width, 592.,
-                "the board's columns are 592 wide"
-            );
-            layout.active_x()
-        } else {
-            0.
-        };
-        assert_eq!(f32::from(slot.origin.x), pane.x + start);
-        assert_eq!(f32::from(slot.size.width), pane.width - start);
+        let active = layout.track(Slot::Active).unwrap();
+        assert_eq!(f32::from(slot.origin.x), pane.x + active.x);
+        assert_eq!(f32::from(slot.size.width), active.width - DIVIDER);
         assert!((f32::from(mark.center().x - slot.center().x)).abs() < 1.);
         assert!(
             f32::from(mark.origin.x) > pane.x + layout.active_x(),
@@ -230,3 +231,6 @@ fn ey373_columns_empty_hero_at_2560_follows_the_board_for_its_column_count() {
         );
     }
 }
+
+#[path = "columns_window_miss_tests.rs"]
+mod window_miss;

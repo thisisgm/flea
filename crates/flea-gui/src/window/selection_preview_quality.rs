@@ -20,13 +20,21 @@ impl SelectionPreview {
         let Some(frame) = self.drawn.as_ref() else {
             return;
         };
-        let (width, height) = self.frame_size(frame.kind, if self.full_facts { 3 } else { 1 });
-        let Some(frame) = self.drawn.as_mut().filter(|frame| !frame.manual) else {
-            return;
-        };
-        if !matches!(frame.kind, Kind::Image | Kind::Video) {
+        if frame.manual || !matches!(frame.kind, Kind::Image | Kind::Video) {
             return;
         }
+        let facts = if self.mode == crate::window::startup::View::List {
+            self.facts(frame, cx).len()
+        } else if self.full_facts {
+            3
+        } else {
+            1
+        };
+        let (width, height) =
+            self.frame_size_with_transport(frame.kind, facts, self.shows_transport(frame));
+        let Some(frame) = self.drawn.as_mut() else {
+            return;
+        };
         if let Mounted::Media(Some(player)) = &frame.mounted {
             let (w, h) = crate::preview_quality::physical(
                 f64::from((width - 2.).max(1.)),
@@ -111,8 +119,7 @@ fn header_size(frame: &Frame) -> Option<(f64, f64)> {
     Some(if facts.orient >= 5 { (h, w) } else { (w, h) })
 }
 
-/// The device size a frame refines to. A local JPEG fits its header size until a thumbnail is drawn; a drawn
-/// thumbnail, or a picture refined from one, keeps its own geometry, so the sharp pixels replace it in place.
+/// A local JPEG fits its header size until a thumbnail lands, then refinement keeps the drawn geometry.
 fn refine_size(frame: &Frame, room: (f32, f32), scale: f32) -> Option<(u32, u32)> {
     let header = header_size(frame).map(|(w, h)| fitted((w, h), 1., room, scale));
     let own = frame.quality.ready

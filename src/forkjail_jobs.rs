@@ -29,6 +29,7 @@ impl Running {
 pub fn finish(job: Running) {
     let mut status: c_int = 0;
     let reaped = loop {
+        // SAFETY: job.pid names our child and status points to writable storage.
         let result = unsafe { waitpid(job.pid, &mut status, 0) };
         if result == job.pid {
             break true;
@@ -45,6 +46,7 @@ pub fn finish(job: Running) {
         match std::process::ExitStatus::from_raw(status).code() {
             Some(CHILD_OK) if job.stop.is_none() => SUCCEEDED,
             Some(CHILD_MACHINE) => NOT_STARTED,
+            Some(CHILD_NO_SPACE) if job.stop.is_none() => NO_SPACE,
             _ => FAILED,
         }
     };
@@ -74,6 +76,7 @@ fn start<'a>(
         let _ = fdpass::send_byte(&reply, NOT_STARTED);
         return;
     };
+    // SAFETY: The forked child immediately enters the job path and exits there.
     let pid = unsafe { fork() };
     if pid == 0 {
         child(input.as_raw_fd(), output.as_raw_fd(), abi, limits, work);
@@ -84,15 +87,18 @@ fn start<'a>(
     }
     drop(input);
     drop(output);
+    // SAFETY: pid names the job child and pidfd_open takes no pointers.
     let raw = unsafe { pidfd_open(pid, 0) };
     if raw < 0 {
         // corner: with no descriptor there is no deadline to enforce, so the child is ended now and judges nothing.
         let _ = crate::procsignal::signal_process(pid, SIGKILL);
         let mut status: c_int = 0;
+        // SAFETY: pid names our child and status points to writable storage.
         unsafe { waitpid(pid, &mut status, 0) };
         let _ = fdpass::send_byte(&reply, NOT_STARTED);
         return;
     }
+    // SAFETY: A nonnegative result is a new descriptor owned by this process.
     let pidfd = unsafe { OwnedFd::from_raw_fd(raw) };
     running.push(Running {
         pid,

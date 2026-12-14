@@ -231,7 +231,7 @@ fn ey324_remove_from_network_forgets_the_saved_line_and_says_so(cx: &mut TestApp
         "sftp://user@host/folder NAS\nsmb://keep/share Keep\n",
         "NAS is forgotten",
     );
-    assert_eq!(rows, "Rename|Edit Address…|-|Remove from Network");
+    assert_eq!(rows, "Rename…|Edit Address…|-|Remove from Network");
     assert_eq!(after, "smb://keep/share Keep\n");
 }
 

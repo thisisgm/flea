@@ -1,7 +1,8 @@
-//! Settings > View > Highlight on hover reaches the live menu: off, the pointer lights no row and opens no flyout.
+//! The live context menu tracks pointer selection under both HoverWash settings.
 use super::join_tests::{open, read, ready, Fixture};
 use crate::list::hover_wash::HoverWash;
-use gpui::{point, px, AppContext, MouseButton, Pixels, Point, TestAppContext, VisualTestContext};
+use gpui::{point, px, AppContext, Pixels, Point, TestAppContext, VisualTestContext};
+use std::{cell::Cell, rc::Rc};
 
 fn draw(cx: &mut TestAppContext, fixture: &Fixture) {
     cx.update_window(fixture.handle.into(), |_, window, cx| {
@@ -70,79 +71,111 @@ fn rest(cx: &mut TestAppContext, fixture: &Fixture, at: Point<Pixels>) {
 }
 
 #[gpui::test]
-fn highlight_hover_off_leaves_the_menu_cursor_and_flyouts_to_the_keys(cx: &mut TestAppContext) {
-    let (fixture, (parent, parent_at), (plain, plain_at)) = opened(cx, false);
-    rest(cx, &fixture, plain_at);
+fn pointer_selects_main_and_flyout_rows_with_either_hover_setting(cx: &mut TestAppContext) {
+    for on in [false, true] {
+        let (fixture, (parent, parent_at), (plain, plain_at)) = opened(cx, on);
+        for (row, at) in [(plain, plain_at), (parent, parent_at)] {
+            rest(cx, &fixture, at);
+            assert_eq!(
+                read(cx, fixture.handle, "contextMenuCursor").stdout.trim(),
+                row.to_string()
+            );
+        }
+        let (leaf, leaf_at) = fixture
+            .handle
+            .update(cx, |root, _, cx| {
+                let menu = root.shell.read(cx).menu.menu.borrow();
+                let flyout = menu.flyout.as_ref().expect("hover opens the submenu");
+                assert_eq!(flyout.parent, Some(parent));
+                assert!(flyout.preview);
+                let card = &flyout.card;
+                let index = card
+                    .entries
+                    .iter()
+                    .rposition(|entry| entry.steppable())
+                    .unwrap();
+                (
+                    index,
+                    point(
+                        px(card.frame.x + card.frame.w / 2.),
+                        px(card.row_screen_top(index) + card.built.metrics.row as f32 / 2.),
+                    ),
+                )
+            })
+            .unwrap();
+        rest(cx, &fixture, leaf_at);
+        fixture
+            .handle
+            .update(cx, |root, _, cx| {
+                let menu = root.shell.read(cx).menu.menu.borrow();
+                assert_eq!(menu.card.as_ref().unwrap().cursor, Some(parent));
+                assert_eq!(menu.keyboard_flyout().unwrap().card.cursor, Some(leaf));
+            })
+            .unwrap();
+        VisualTestContext::from_window(fixture.handle.into(), cx).simulate_keystrokes("escape");
+        fixture
+            .handle
+            .update(cx, |root, _, cx| {
+                let menu = root.shell.read(cx).menu.menu.borrow();
+                assert!(menu.flyout.is_none());
+                assert_eq!(menu.card.as_ref().unwrap().cursor, Some(parent));
+            })
+            .unwrap();
+        VisualTestContext::from_window(fixture.handle.into(), cx).simulate_keystrokes("escape");
+        assert_eq!(
+            read(cx, fixture.handle, "contextMenuVisible").stdout,
+            "false\n"
+        );
+    }
+}
+
+#[gpui::test]
+fn escape_closes_the_main_menu_with_only_a_pointer_preview_open(cx: &mut TestAppContext) {
+    let (fixture, (parent, at), _) = opened(cx, false);
+    rest(cx, &fixture, at);
+    fixture
+        .handle
+        .update(cx, |root, _, cx| {
+            let menu = root.shell.read(cx).menu.menu.borrow();
+            assert!(menu.flyout.as_ref().is_some_and(|flyout| flyout.preview));
+            assert_eq!(menu.card.as_ref().unwrap().cursor, Some(parent));
+        })
+        .unwrap();
+    VisualTestContext::from_window(fixture.handle.into(), cx).simulate_keystrokes("escape");
     assert_eq!(
-        read(cx, fixture.handle, "contextMenuCursor").stdout,
-        "0\n",
-        "a pointer resting on row {plain} lights nothing"
-    );
-    rest(cx, &fixture, parent_at);
-    assert_eq!(
-        read(cx, fixture.handle, "contextMenuCursor").stdout,
-        "0\n",
-        "a pointer resting on the flyout parent {parent} lights nothing"
-    );
-    assert_eq!(
-        read(cx, fixture.handle, "contextMenuSubmenuEntries")
-            .stdout
-            .trim(),
-        "",
-        "and opens no flyout"
-    );
-    VisualTestContext::from_window(fixture.handle.into(), cx).simulate_keystrokes("j");
-    assert_ne!(
-        read(cx, fixture.handle, "contextMenuCursor").stdout,
-        "0\n",
-        "the keys still step the cursor under a resting pointer"
-    );
-    VisualTestContext::from_window(fixture.handle.into(), cx).simulate_keystrokes("up");
-    assert_eq!(
-        read(cx, fixture.handle, "contextMenuCursor").stdout,
-        "0\n",
-        "back on row 0, so the click below is what takes the parent"
-    );
-    VisualTestContext::from_window(fixture.handle.into(), cx).simulate_mouse_down(
-        parent_at,
-        MouseButton::Left,
-        Default::default(),
-    );
-    draw(cx, &fixture);
-    assert_eq!(
-        read(cx, fixture.handle, "contextMenuCursor").stdout.trim(),
-        parent.to_string(),
-        "a click still takes the row under the pointer"
-    );
-    assert_ne!(
-        read(cx, fixture.handle, "contextMenuSubmenuEntries")
-            .stdout
-            .trim(),
-        "",
-        "and a click on a flyout parent still opens its flyout"
+        read(cx, fixture.handle, "contextMenuVisible").stdout,
+        "false\n"
     );
 }
 
 #[gpui::test]
-fn highlight_hover_on_lets_the_resting_pointer_light_rows_and_open_flyouts(
-    cx: &mut TestAppContext,
-) {
-    let (fixture, (parent, parent_at), (plain, plain_at)) = opened(cx, true);
-    rest(cx, &fixture, plain_at);
-    assert_eq!(
-        read(cx, fixture.handle, "contextMenuCursor").stdout.trim(),
-        plain.to_string()
+fn shell_notifies_for_a_row_change_and_stays_quiet_within_the_row(cx: &mut TestAppContext) {
+    let (fixture, (_, parent), (_, plain)) = opened(cx, false);
+    rest(cx, &fixture, plain);
+    cx.run_until_parked();
+    let shell = fixture
+        .handle
+        .update(cx, |root, _, _| root.shell.clone())
+        .unwrap();
+    let notifications = Rc::new(Cell::new(0));
+    let seen = Rc::clone(&notifications);
+    let _subscription = cx.update(|cx| cx.observe(&shell, move |_, _| seen.set(seen.get() + 1)));
+
+    for dx in [1., 2., 3.] {
+        VisualTestContext::from_window(fixture.handle.into(), cx).simulate_mouse_move(
+            point(plain.x + px(dx), plain.y),
+            None,
+            Default::default(),
+        );
+        cx.run_until_parked();
+    }
+    assert_eq!(notifications.get(), 0);
+
+    VisualTestContext::from_window(fixture.handle.into(), cx).simulate_mouse_move(
+        parent,
+        None,
+        Default::default(),
     );
-    rest(cx, &fixture, parent_at);
-    assert_eq!(
-        read(cx, fixture.handle, "contextMenuCursor").stdout.trim(),
-        parent.to_string()
-    );
-    assert_ne!(
-        read(cx, fixture.handle, "contextMenuSubmenuEntries")
-            .stdout
-            .trim(),
-        "",
-        "resting on a flyout parent opens its flyout"
-    );
+    cx.run_until_parked();
+    assert!(notifications.get() >= 1);
 }

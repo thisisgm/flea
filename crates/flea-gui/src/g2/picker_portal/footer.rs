@@ -1,10 +1,10 @@
 //! The chooser's status bar: what is checked or said on the left, the keys on the right (PickerWindow.qml status).
 use super::drawn::Slot;
 use super::size::Size;
-use super::view::{GAP, SIDE, STATUS_HEIGHT};
+use super::view::{GAP, SIDE};
 use super::Picker;
-use crate::list::Palette;
-use gpui::{div, prelude::*, px, Context, Div, Hsla, SharedString, Window};
+use crate::list::{Palette, Typeface};
+use gpui::{div, prelude::*, px, Div, Hsla, SharedString, Window};
 
 impl Picker {
     pub fn hints(&self) -> SharedString {
@@ -26,17 +26,16 @@ impl Picker {
         &self,
         message: Option<&super::picker::Message>,
         window: &Window,
-        cx: &gpui::App,
+        face: &Typeface,
+        size: Size,
     ) -> f32 {
-        let font = crate::list::Typeface::for_window(window, cx).font;
-        let size = Size::of(window, cx);
         let said = match message {
             Some(message) => message.text.clone(),
             None if self.marks_allowed() => self.selection_status().into(),
             None => SharedString::default(),
         };
-        let hints = super::answers::shaped_width(window, &font, self.hints(), size.caption);
-        let said = super::answers::shaped_width(window, &font, said, size.caption);
+        let hints = super::answers::shaped_width(window, &face.font, self.hints(), size.caption);
+        let said = super::answers::shaped_width(window, &face.font, said, size.caption);
         let bar = f32::from(window.viewport_size().width);
         hints.min((bar - 2. * size.len(SIDE) - size.len(GAP) - said.min(bar / 2.)).max(0.))
     }
@@ -47,11 +46,11 @@ impl Picker {
         theme: crate::palette::Theme,
         rule: Hsla,
         window: &Window,
-        cx: &Context<Self>,
+        face: &Typeface,
+        size: Size,
     ) -> Div {
         let message = self.message.clone();
-        let hints_width = self.hints_width(message.as_ref(), window, cx);
-        let size = Size::of(window, cx);
+        let hints_width = self.hints_width(message.as_ref(), window, face, size);
         div()
             .debug_selector(|| "picker-status-band".into())
             .relative()
@@ -60,7 +59,7 @@ impl Picker {
             .flex()
             .flex_row()
             .items_center()
-            .h(size.px(STATUS_HEIGHT))
+            .h(size.bar)
             .px(size.px(SIDE))
             .text_size(px(size.caption))
             .text_color(palette.foreground)

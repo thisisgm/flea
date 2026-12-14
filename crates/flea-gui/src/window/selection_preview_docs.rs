@@ -22,6 +22,14 @@ pub enum Doc {
     Office(Entity<OfficeView>),
 }
 
+/// An empty text or code preview shows the document glyph.
+pub(super) fn code_blank(frame: &Frame, cx: &gpui::App) -> bool {
+    match &frame.mounted {
+        Mounted::Doc(Doc::Code(view)) => view.read(cx).blank(),
+        _ => false,
+    }
+}
+
 /// The theme and type the views draw with, read once per mount.
 #[derive(Clone)]
 pub(crate) struct Look {
@@ -289,7 +297,7 @@ impl Doc {
             (_, "code") if slot.split(':').next() != Some(SLOT) => false,
             (Doc::Code(view), "code") => {
                 let reply = code_reply(doc);
-                let mine = view.read(cx).lines.token == reply.token;
+                let mine = view.read(cx).owns_reply(reply.token);
                 view.update(cx, |view, cx| view.reply(reply, cx));
                 mine
             }
@@ -371,7 +379,7 @@ impl Doc {
             Doc::Html(view) => view.update(cx, |view, cx| view.set_active(false, cx)),
             Doc::Archive(view) => view.update(cx, |view, cx| view.set_active(false, cx)),
             Doc::Office(view) => view.update(cx, |view, cx| view.leave(window, cx)),
-            Doc::Table(_) => {}
+            Doc::Table(view) => view.update(cx, |view, cx| view.clear_selection(cx)),
         }
     }
 

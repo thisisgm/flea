@@ -34,17 +34,58 @@ impl Ink {
         } else {
             (palette.background, palette.error)
         };
+        let frame = |mark| crate::palette::row_control(surface, palette.foreground, mark);
         Self::mixed(Self {
             background: palette.background,
             surface,
             foreground: palette.foreground,
             muted: palette.muted,
-            muted_frame: palette.muted_frame,
+            muted_frame: frame(palette.muted_frame),
             accent: palette.accent,
-            accent_frame: palette.accent_frame,
+            accent_frame: frame(palette.accent_frame),
             error,
             ..Self::default()
         })
+    }
+
+    /// Tracked and joined headings inherit one ink across the match and the bare surface.
+    pub(super) fn matched_heading(self) -> Hsla {
+        use crate::palette::{color, on_ground};
+        let ground = color(self.wash14).over(color(self.surface)).quantized();
+        let base = on_ground(self.muted, color(self.surface).quantized(), 4.6);
+        on_ground(base, ground, 4.6)
+    }
+
+    /// Resolve controls against the stronger keyboard wash without changing resting ink.
+    pub(crate) fn focused_row(self) -> Self {
+        use crate::palette::{color, on_ground};
+        let ground = color(self.wash18).over(color(self.surface)).quantized();
+        let lift = |ink, floor| on_ground(ink, ground, floor);
+        Self {
+            // Small outlined glyphs lose coverage when rasterized between pixels.
+            muted_frame: lift(self.muted_frame, 3.8),
+            muted: lift(self.muted, 4.6),
+            ..self
+        }
+    }
+
+    /// Compensate source ink for partial pixel coverage in the small view marks.
+    pub(super) fn focused_view_mark(self, glyph: &str, current: bool) -> Hsla {
+        use crate::palette::{color, role};
+        use flea::theme::ensure_ratio;
+        let ground = color(self.wash18).over(color(self.surface)).quantized();
+        let coverage = match glyph {
+            "list" => 0.64,
+            "columns" => 0.90,
+            _ => 1.,
+        };
+        let stroke = if current {
+            ensure_ratio(ground.mix(color(self.foreground), coverage), ground, 6.5)
+        } else {
+            // Some light themes supply the full text ink as their frame.
+            ensure_ratio(ground.mix(color(self.muted_frame), 0.5), ground, 3.12)
+        };
+        role(ground.mix(stroke, 1. / coverage).quantized())
     }
 
     /// Fills the mixes from the base roles, as the boards' CSS mixes them.
@@ -52,7 +93,7 @@ impl Ink {
         Self {
             rule: base.muted_frame.opacity(0.4),
             hair: base.foreground.opacity(0.12),
-            hover: base.foreground.opacity(0.08),
+            hover: base.foreground.opacity(crate::list::HOVER),
             selected: base.foreground.opacity(0.18),
             wash14: base.accent.opacity(0.14),
             wash18: base.accent.opacity(0.18),

@@ -25,18 +25,23 @@ mod s5_tests;
 impl Render for QuickLook {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.window = Some(window.window_handle());
+        self.device_scale = f64::from(window.scale_factor());
         self.forget_painted_bounds();
         self.drop_retired(window);
         if !self.visible() {
             return div().into_any_element();
         }
+        let scale =
+            crate::g2::type_scale::TypeScale::at(&crate::list::Typeface::for_window(window, cx));
+        if self.scale != scale {
+            self.diff_widths = Default::default();
+            self.scale = scale;
+        }
         let active = self.subject.is_some();
-        let picture = self.subject.as_ref().is_some_and(|subject| {
-            matches!(
-                subject.body,
-                Body::Image { .. } | Body::Link { .. } | Body::Raw { .. }
-            )
-        });
+        let picture = self
+            .subject
+            .as_ref()
+            .is_some_and(|s| s.body.picture_path().is_some());
         // Decoding begins before the reveal clock, so the first raster gets the full fade and rise.
         if picture {
             let card = self.card(window.viewport_size());
@@ -48,7 +53,9 @@ impl Render for QuickLook {
             );
         }
         let motion = self.motion.sample(
-            active && (self.kept_shown || self.revealed && (!picture || self.content_ready(cx))),
+            active
+                && (self.kept_shown
+                    || self.revealed && (!picture || self.content_ready(cx) || self.waiting_due)),
             cx.background_executor().now(),
             cx.reduce_motion(),
         );
@@ -84,22 +91,15 @@ impl Render for QuickLook {
             )
         });
         // A mounted view lays out unseen while held back, so it can ask for its first screen before the reveal.
-        let laying = self.has_doc()
-            || self.subject.as_ref().is_some_and(|subject| {
-                matches!(
-                    subject.body,
-                    Body::Image { .. } | Body::Link { .. } | Body::Raw { .. }
-                )
-            });
-        // A move draws the held card over the new subject until it reveals, then swaps in one frame.
         let holding = self.held.is_some() && !self.revealed;
-        if self.revealed || laying || !active || (self.kept_shown && !holding) {
+        if self.revealed || self.has_doc() || !holding && (picture || !active || self.kept_shown) {
             let shown = if holding { 0. } else { motion.opacity };
             let surface = self.surface(card, None, &look, window, cx);
             overlay = overlay.child(div().absolute().size_full().opacity(shown).child(surface));
         }
         if holding {
             overlay = overlay.children(self.held_layer(motion, &look, window, cx));
+            overlay = overlay.children(active.then(|| self.waiting_mark(&look, cx)).flatten());
         }
         if !active {
             self.closing = self.subject.take();
@@ -161,12 +161,24 @@ impl QuickLook {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        let s = self.scale;
         let (w, h) = (
             f64::from(f32::from(card.size.width)),
             f64::from(f32::from(card.size.height)),
         );
-        let raster = raster.unwrap_or_else(|| self.picture_raster(w, h, window, cx));
-        let frame = self.picture_frame(&raster, w, h, cx);
+        let is_held = raster.is_some();
+        let id = if is_held { "pv1-card-held" } else { "pv1-card" };
+        let raster = raster.unwrap_or_else(|| {
+            self.svg
+                .as_ref()
+                .map(super::SvgPicture::state)
+                .unwrap_or_default()
+        });
+        let frame = if self.held.is_none() {
+            self.picture_frame(&raster, w, h, cx)
+        } else {
+            0
+        };
         let subject = self.subject.as_ref().expect("an open card has a subject");
         // A refused or unreadable host-decoded picture shows the kind's can't-show card, never img(path).
         let shown: Cow<'_, Body> = match (&subject.body, raster.refusal) {
@@ -201,8 +213,8 @@ impl QuickLook {
         let framed = shown.framed(cx);
         let look = &look.on_ground(framed, window, cx);
         let mut surface = div()
-            .id("pv1-card")
-            .debug_selector(|| "pv1-card".into())
+            .id(id)
+            .debug_selector(move || id.into())
             .absolute()
             .left(card.origin.x)
             .top(card.origin.y)
@@ -211,12 +223,7 @@ impl QuickLook {
             .flex()
             .flex_col()
             .overflow_hidden()
-            .child(super::observations::bounds(
-                &self.observations,
-                |observed, bounds| {
-                    observed.surface = Some(bounds);
-                },
-            ));
+            .children(self.painted_bounds(|observed, bounds| observed.surface = Some(bounds)));
         surface = if framed {
             surface
                 .bg(look.surface)
@@ -249,7 +256,7 @@ impl QuickLook {
                     let (first, last) = scroll::rows_in_view(
                         y,
                         0.,
-                        f64::from(look::TEXT_LINE),
+                        f64::from(s.of(look::TEXT_LINE)),
                         f64::from(f32::from(view.bounds.size.height)),
                         lines.len(),
                     );
@@ -257,23 +264,26 @@ impl QuickLook {
                         div()
                             .debug_selector(move || format!("pv1-line-{i}"))
                             .absolute()
-                            .left(px(look::TEXT_LEFT - look::PAD))
-                            .right(px(look::TEXT_RIGHT - look::PAD))
-                            .top(px((i as f64 * f64::from(look::TEXT_LINE) - y) as f32))
-                            .h(px(look::TEXT_LINE))
-                            .line_height(px(look::TEXT_LINE))
+                            .left(px(s.of(look::TEXT_LEFT) - s.of(look::PAD)))
+                            .right(px(s.of(look::TEXT_RIGHT) - s.of(look::PAD)))
+                            .top(px((i as f64 * f64::from(s.of(look::TEXT_LINE)) - y) as f32))
+                            .h(s.px(look::TEXT_LINE))
+                            .line_height(s.px(look::TEXT_LINE))
                             .overflow_hidden()
                             .text_ellipsis()
-                            .child(text(&lines[i], look::BODY, look.foreground))
+                            .child(text(&lines[i], s.body, look.foreground))
                             .into_any_element()
                     });
-                    let pane = pane(look::TEXT_TOP, look::PAD, look::TEXT_VIEW_BOTTOM)
-                        .child(super::observations::bounds(
-                            &self.observations,
-                            |observed, bounds| observed.surface = Some(bounds),
-                        ))
-                        .children(rows)
-                        .children(self.scroll.bars(look));
+                    let pane = pane(
+                        s.bar + s.of(look::PAD),
+                        s.of(look::PAD),
+                        s.of(look::TEXT_VIEW_BOTTOM),
+                    )
+                    .children(
+                        self.painted_bounds(|observed, bounds| observed.surface = Some(bounds)),
+                    )
+                    .children(rows)
+                    .children(self.scroll.bars(look));
                     // File content keeps its own layout in a mirrored window.
                     parts.push(crate::locale_geometry::unmirrored(pane).into_any_element());
                 }
@@ -293,12 +303,12 @@ impl QuickLook {
                         tail: None,
                     };
                     parts.push(bar::bar(mark_of, name, None, true, look, self, cx));
-                    (Glyph::Alert, look.error, look.foreground, look::BAR)
+                    (Glyph::Alert, look.error, look.foreground, s.bar)
                 } else {
                     (Glyph::Row(Mark::File), look.meta, look.meta, 0.)
                 };
-                let button = super::button::open_with(self, look, window, cx);
-                parts.push(recipe(glyph, mark_ink, sentence, ink, Some(button), top));
+                let button = super::button::open_with(self, look, is_held, window, cx);
+                parts.push(recipe(s, glyph, mark_ink, sentence, ink, Some(button), top));
                 parts
             }
             Body::Diff { title, copy, rows } => {
@@ -317,18 +327,12 @@ impl QuickLook {
                     .into_any_element()];
                 if let Some(view) = self.scroll.view {
                     let (y, x) = (self.scroll.y, self.scroll.x);
-                    let (first, last) = scroll::rows_in_view(
-                        y,
-                        f64::from(look::DIFF_MARGIN),
-                        f64::from(look::DIFF_LINE),
-                        f64::from(f32::from(view.bounds.size.height)),
-                        rows.len(),
-                    );
+                    let visible = view.diff_rows(y, rows.len(), s);
                     let width = view
                         .content_w
                         .max(f64::from(f32::from(view.bounds.size.width)));
-                    let lines = (first..last).map(|i| diff_row(i, &rows[i], look, (x, y), width));
-                    let pane = pane(look::DIFF_VIEW_TOP, 0., 0.)
+                    let lines = visible.map(|i| diff_row(i, &rows[i], s, look, (x, y), width));
+                    let pane = pane(s.bar - 1., 0., 0.)
                         .children(lines)
                         .children(self.scroll.bars(look));
                     // File content keeps its own layout in a mirrored window.
@@ -336,7 +340,7 @@ impl QuickLook {
                 }
                 parts
             }
-            Body::Doc(doc) => self.doc_parts(subject, doc, look, window, cx),
+            Body::Doc(doc) => self.doc_parts(subject, doc, look, is_held, window, cx),
             // A Compare whose diff is still out draws its bar alone, and the waiting mark after the hold.
             Body::Refused { title, sentence } if sentence.is_empty() => {
                 vec![bar::refusal_bar(mark_of, title, look, self, cx)]
@@ -344,12 +348,13 @@ impl QuickLook {
             Body::Refused { title, sentence } => vec![
                 bar::refusal_bar(mark_of, title, look, self, cx),
                 recipe(
+                    s,
                     Glyph::Row(Mark::File),
                     look.meta,
                     sentence,
                     look.meta,
                     None,
-                    look::REFUSAL_BAR + 1.,
+                    s.bar,
                 ),
             ],
         };
@@ -362,6 +367,7 @@ impl QuickLook {
 
 /// The can't-show recipe: the 40 px mark, the 14 px sentence 9 px under it, and the button 9 px more down.
 pub(super) fn recipe(
+    s: crate::g2::type_scale::TypeScale,
     glyph: Glyph,
     mark_ink: Hsla,
     sentence: &str,
@@ -382,9 +388,9 @@ pub(super) fn recipe(
         .items_center()
         .justify_center()
         .line_height(gpui::relative(1.2))
-        .gap(px(look::GAP))
-        .child(mark(glyph, look::MARK, mark_ink))
-        .child(text(sentence, look::BODY, ink))
+        .gap(s.px(look::GAP))
+        .child(mark(glyph, s.of(look::MARK), mark_ink))
+        .child(text(sentence, s.body, ink))
         .children(button)
         .into_any_element()
 }

@@ -389,3 +389,6 @@ fn i50_query_filter_scrolled_query_stays_in_the_mirrored_field(cx: &mut TestAppC
 
 #[path = "../../strips/i50_query_columns_tests.rs"]
 mod columns;
+
+#[path = "band_tests.rs"]
+mod band_tests;

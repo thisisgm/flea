@@ -170,7 +170,7 @@ fn u10_live_grid_caption_and_rect_exist_only_for_painted_tiles(cx: &mut TestAppC
 }
 
 #[gpui::test]
-fn grid_high_contrast_outlines_cursor_and_selection_after_focus_moves(cx: &mut TestAppContext) {
+fn grid_high_contrast_outlines_only_the_cursor_after_focus_moves(cx: &mut TestAppContext) {
     let (handle, _requests) = open(cx);
     let other = handle
         .update(cx, |shell, window, cx| {
@@ -185,9 +185,9 @@ fn grid_high_contrast_outlines_cursor_and_selection_after_focus_moves(cx: &mut T
     for (focused, high_contrast, selected, expected) in [
         (true, false, [1].as_slice(), [true, false, false]),
         (false, false, [1].as_slice(), [false, false, false]),
-        (true, true, [1].as_slice(), [true, true, false]),
-        (false, true, [1].as_slice(), [true, true, false]),
-        (false, true, [0, 1].as_slice(), [true, true, false]),
+        (true, true, [1].as_slice(), [true, false, false]),
+        (false, true, [1].as_slice(), [true, false, false]),
+        (false, true, [0, 1].as_slice(), [true, false, false]),
     ] {
         handle
             .update(cx, |shell, window, cx| {
@@ -205,7 +205,8 @@ fn grid_high_contrast_outlines_cursor_and_selection_after_focus_moves(cx: &mut T
             .unwrap();
         frame(cx, handle);
         handle
-            .update(cx, |shell, window, _| {
+            .update(cx, |shell, window, cx| {
+                use crate::window::glass::producers::{self, Producer};
                 let state = shell.panes[0]
                     .as_ref()
                     .unwrap()
@@ -214,8 +215,16 @@ fn grid_high_contrast_outlines_cursor_and_selection_after_focus_moves(cx: &mut T
                     .unwrap()
                     .state
                     .borrow();
+                let ink = state.ink.unwrap();
+                let plane = producers::color(Producer::Listing, ink.background, window, cx);
+                let wash = if selected.contains(&0) {
+                    ink.selection.fill
+                } else {
+                    let foreground = if focused { ink.accent } else { ink.foreground };
+                    foreground.opacity(crate::list::CURSOR_WASH)
+                };
+                let (_, edge) = crate::palette::Selection::stroke(plane, wash, ink.accent_frame);
                 let layout = state.layout.as_ref().unwrap();
-                let accent = state.ink.unwrap().accent_frame;
                 let scale = window.scale_factor();
                 let quads = window.painted_quads();
                 for (row, outlined) in expected.into_iter().enumerate() {
@@ -226,9 +235,8 @@ fn grid_high_contrast_outlines_cursor_and_selection_after_focus_moves(cx: &mut T
                     );
                     let frame = layout.frame(drawn.cell);
                     let close = |a: f32, b: f32| (a / scale - b).abs() < 0.1;
-                    let has_outline = quads.iter().any(|quad| {
+                    let outline = quads.iter().find(|quad| {
                         quad.border_style == gpui::BorderStyle::Solid
-                            && quad.border_color == accent
                             && quad.border_widths.top.0 > 0.
                             && close(
                                 quad.bounds.origin.x.0,
@@ -242,9 +250,13 @@ fn grid_high_contrast_outlines_cursor_and_selection_after_focus_moves(cx: &mut T
                             && close(quad.bounds.size.height.0, frame.height)
                     });
                     assert_eq!(
-                        has_outline, outlined,
+                        outline.is_some(),
+                        outlined,
                         "row {row}, focus={focused}, contrast={high_contrast}"
                     );
+                    if let Some(outline) = outline {
+                        assert_eq!(outline.border_color, edge, "row {row} cursor outline ink");
+                    }
                 }
             })
             .unwrap();

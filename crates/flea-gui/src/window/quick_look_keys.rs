@@ -10,7 +10,17 @@ use flea::{
     keys::Context as Keys,
     ui_logic_preview_core::{keys::Command, kinds::State, meta::Meta},
 };
-use gpui::{Context, KeyDownEvent, Window};
+use gpui::{Context, KeyDownEvent, Task, Window};
+use std::time::{Duration, Instant};
+
+const BURST_INTERVAL: Duration = Duration::from_millis(90);
+const BURST_SETTLE: Duration = Duration::from_millis(65);
+
+#[derive(Default)]
+pub(super) struct Follow {
+    last: Option<(Instant, i32)>,
+    pending: Option<Task<()>>,
+}
 
 /// Focus.js lookup: the open card's kind picks the pdf, media or preview context.
 pub(super) fn context(subject: &Subject) -> Keys {
@@ -21,8 +31,7 @@ pub(super) fn context(subject: &Subject) -> Keys {
     }
 }
 
-// Sample input: {"t":"code","token":7,"slot":"quicklook","state":"styled","first":1,"total":2,"lines":[[5,"fn",0," main"],[]]}
-/// A code reply's lines as plain text, each line's runs joined without their roles.
+// Sample input: {"t":"code","token":7,"slot":"quicklook","state":"styled","first":1,"total":2,"lines":[[5,"fn",0," main"],[]]} A code reply's lines as plain text, each line's runs joined without their roles.
 pub(super) fn plain_lines(doc: &Json) -> impl Iterator<Item = String> + '_ {
     doc.get("lines")
         .and_then(Json::as_array)
@@ -200,9 +209,11 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let previous = self.panes[side].as_ref().map(|pane| pane.pane.cursor);
         let action = if step > 0 { "cursorDown" } else { "cursorUp" };
         let held = self.keyboard.context;
         let focus = self.focus_side;
+        let before = self.panes[side].as_ref().map(|host| host.pane.cursor);
         self.focus_side = side;
         self.keyboard.context = Keys::Listing;
         // The listing's own move, so a filter, the wrap setting and the selection follow it as they do with no card.
@@ -215,19 +226,48 @@ impl Shell {
         } else {
             self.input_action(action, window, cx);
         }
+        self.record_cursor_step(side, before);
         self.keyboard.context = held;
         self.focus_side = focus;
-        // PreviewKeys.follow: a folder row leaves the card on the file it shows.
-        let file = self.panes[side]
-            .as_ref()
-            .and_then(|pane| pane.pane.held.row(pane.pane.cursor))
-            .is_some_and(|row| !row.dir);
-        let moved = self
+        let Some(pane) = &self.panes[side] else {
+            return;
+        };
+        let cursor = pane.pane.cursor;
+        let listing = pane.pane.held.listing;
+        let Some(host) = self
             .quick_look
-            .as_ref()
-            .is_some_and(|host| self.panes[side].as_ref().map(|pane| pane.pane.cursor) != host.row);
-        if file && moved {
-            self.open_quick_look(side, window, cx);
+            .as_mut()
+            .filter(|_| previous != Some(cursor))
+        else {
+            return;
+        };
+        host.view.read(cx).cancel_prefetch();
+        host.follow.pending = None;
+        let now = cx.background_executor().now();
+        let burst = host
+            .follow
+            .last
+            .replace((now, step))
+            .is_some_and(|(last, direction)| direction == step && now - last < BURST_INTERVAL);
+        // A folder leaves the current picture in place and cancels the settling file.
+        let file = pane.pane.held.row(cursor).is_some_and(|row| !row.dir);
+        if file && host.row != Some(cursor) {
+            if burst {
+                host.follow.pending = Some(cx.spawn_in(window, async move |this, cx| {
+                    cx.background_executor().timer(BURST_SETTLE).await;
+                    let _ = this.update_in(cx, |shell, window, cx| {
+                        if shell.quick_look_open(cx)
+                            && shell.panes[side].as_ref().is_some_and(|pane| {
+                                pane.pane.cursor == cursor && pane.pane.held.listing == listing
+                            })
+                        {
+                            shell.open_quick_look(side, window, cx);
+                        }
+                    });
+                }));
+            } else {
+                self.open_quick_look(side, window, cx);
+            }
         }
         cx.notify();
     }

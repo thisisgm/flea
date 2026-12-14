@@ -189,6 +189,131 @@ fn selected(handle: WindowHandle<Shell>, cx: &mut VisualTestContext) -> Vec<usiz
         .unwrap()
 }
 
+fn row_point(
+    cx: &mut TestAppContext,
+    handle: WindowHandle<Shell>,
+    slot: Slot,
+    index: usize,
+) -> Point<Pixels> {
+    handle
+        .update(cx, |shell, _, _| {
+            let columns = shell.panes[0].as_ref().unwrap().columns.as_ref().unwrap();
+            let paint = columns.painters.get(slot).unwrap().borrow();
+            let drawn = paint.drawn.as_ref().unwrap();
+            point(
+                drawn.bounds.left() + px(60.),
+                drawn.bounds.top() + px(drawn.row_height * (index as f32 + 0.5) - drawn.scroll),
+            )
+        })
+        .unwrap()
+}
+
+#[test]
+fn columns_active_folder_obeys_single_and_double_click_open_modes() {
+    for mode in ["double", "single"] {
+        let mut cx = host::context();
+        let (handle, _requests) = host::open(&mut cx, "/srv/a/b/c");
+        host::change(&mut cx, handle, |shell, window, cx| {
+            shell.launch.settings.data =
+                flea::jsondoc::parse(&format!(r#"{{"openMode":"{mode}"}}"#)).unwrap();
+            host::settle(shell, window, cx);
+        });
+        host::frame(&mut cx, handle);
+        let at = row_point(&mut cx, handle, Slot::Active, 1);
+        let mut vcx = VisualTestContext::from_window(handle.into(), &cx);
+        tap(&mut vcx, at, 1);
+        if mode == "double" {
+            host::change(&mut vcx, handle, |shell, window, cx| {
+                let host = shell.panes[0].as_ref().unwrap();
+                assert_eq!(host.pane.place(), "/srv/a/b/c");
+                assert_eq!(host.pane.cursor, 1);
+                assert_eq!(host.selected, [1]);
+                host::peek(
+                    shell,
+                    "/srv/a/b/c/d02",
+                    &[("inside", true)],
+                    false,
+                    window,
+                    cx,
+                );
+                let columns = shell.panes[0].as_ref().unwrap().columns.as_ref().unwrap();
+                assert_eq!(columns.area.tracks().last().unwrap().path, "/srv/a/b/c/d02");
+            });
+            host::frame(&mut vcx, handle);
+            tap(&mut vcx, at, 2);
+        }
+        host::change(&mut vcx, handle, |shell, _, _| {
+            let host = shell.panes[0].as_ref().unwrap();
+            assert_eq!(host.pane.place(), "/srv/a/b/c/d02");
+            assert_eq!(host.nav.counters.lists, 1);
+        });
+    }
+}
+
+#[test]
+fn columns_parent_folder_opens_only_on_click_release_and_drags() {
+    for drag in [false, true] {
+        let mut cx = host::context();
+        let (handle, _requests) = host::open(&mut cx, "/srv/a/b/c");
+        host::change(&mut cx, handle, |shell, window, cx| {
+            host::peek(
+                shell,
+                "/srv/a/b",
+                &[("c", true), ("sibling", true)],
+                false,
+                window,
+                cx,
+            );
+            host::settle(shell, window, cx);
+        });
+        host::frame(&mut cx, handle);
+        let active = row_point(&mut cx, handle, Slot::Parent, 0);
+        let at = row_point(&mut cx, handle, Slot::Parent, 1);
+        let mut vcx = VisualTestContext::from_window(handle.into(), &cx);
+        tap(&mut vcx, active, 1);
+        vcx.simulate_mouse_move(at, None, Modifiers::none());
+        vcx.simulate_mouse_down(at, MouseButton::Left, Modifiers::none());
+        host::change(&mut vcx, handle, |shell, _, _| {
+            let host = shell.panes[0].as_ref().unwrap();
+            assert_eq!(host.pane.place(), "/srv/a/b/c");
+            assert_eq!(host.nav.counters.lists, 0);
+        });
+        let up = if drag {
+            let moved = at + point(px(20.), px(0.));
+            vcx.simulate_mouse_move(moved, Some(MouseButton::Left), Modifiers::none());
+            host::change(&mut vcx, handle, |shell, window, cx| {
+                let Some(gpui::ExternalDragPayload::Mime(payload)) =
+                    shell.file_drag_payload(window, cx)
+                else {
+                    panic!("the parent folder starts a drag");
+                };
+                assert_eq!(
+                    payload
+                        .data
+                        .get("text/uri-list")
+                        .map(|bytes| bytes.to_vec()),
+                    Some(b"file:///srv/a/b/sibling\r\n".to_vec())
+                );
+            });
+            moved
+        } else {
+            at
+        };
+        vcx.simulate_mouse_up(up, MouseButton::Left, Modifiers::none());
+        host::change(&mut vcx, handle, |shell, _, _| {
+            let host = shell.panes[0].as_ref().unwrap();
+            assert_eq!(
+                host.pane.place(),
+                if drag {
+                    "/srv/a/b/c"
+                } else {
+                    "/srv/a/b/sibling"
+                }
+            );
+        });
+    }
+}
+
 #[test]
 fn ey315_columns_modified_tap_on_the_blank_area_keeps_the_selection() {
     let mut cx = host::context();

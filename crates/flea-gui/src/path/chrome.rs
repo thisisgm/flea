@@ -16,12 +16,31 @@ use std::{cell::RefCell, rc::Rc, time::Instant};
 mod address;
 mod button;
 
+const MODES: [(usize, View); 4] = [
+    (5, View::List),
+    (6, View::Columns),
+    (7, View::Grid),
+    (8, View::Dual),
+];
+
+pub(crate) fn action_label(catalog: &flea::i18n::I18n, action: &str) -> String {
+    let key = match action {
+        "back" => "historyBack",
+        "up" => "parent",
+        "copyAddress" => "copydirpath",
+        other => other,
+    };
+    catalog.tr(&format!("keys.action.{key}"))
+}
+
 /// The copy mark after the path is the last control, so every earlier index keeps its place.
 pub const COPY: usize = 10;
+const PREVIEW: usize = 11;
 /// The sidebar toggle sits at the leading edge of the toolbar, appended here so every earlier index keeps its place.
-pub const SIDEBAR: usize = 11;
+pub const SIDEBAR: usize = 12;
+const CONTROL_COUNT: usize = 13;
 
-pub const GLYPHS: [&str; 12] = [
+pub const GLYPHS: [&str; CONTROL_COUNT] = [
     "arrow-left",
     "arrow-up",
     "search",
@@ -33,9 +52,10 @@ pub const GLYPHS: [&str; 12] = [
     "dual",
     "sliders",
     "copy",
+    "eye",
     "sidebar",
 ];
-pub const ACTIONS: [&str; 12] = [
+pub const ACTIONS: [&str; CONTROL_COUNT] = [
     "back",
     "up",
     "search",
@@ -47,10 +67,11 @@ pub const ACTIONS: [&str; 12] = [
     "viewDual",
     "settings",
     "copyAddress",
+    "togglePreview",
     "sidebar",
 ];
 /// The order the keyboard walks the controls, as they stand left to right: the copy mark follows the path.
-pub const ORDER: [usize; 12] = [SIDEBAR, 0, 1, COPY, 2, 3, 4, 5, 6, 7, 8, 9];
+pub const ORDER: [usize; CONTROL_COUNT] = [SIDEBAR, 0, 1, COPY, 2, 3, 4, 5, 6, 7, 8, PREVIEW, 9];
 
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Control {
@@ -98,6 +119,11 @@ impl Control {
 
 /// Theme.hitMin: a chrome button's hit box is at least this wide.
 const HIT_MIN: f32 = 24.;
+const MIN_ADDRESS_CAPTIONS: f32 = 6.;
+// Grid uses Filter and Sort where List and Columns use Search and Preview.
+const TOOLBAR_BUTTONS: f32 = 10.;
+const TOOLBAR_DIVIDER_WIDTH: f32 = 2.;
+const TOOLBAR_GAPS: f32 = 12.;
 
 /// ChromeBar.qml and ChromeButton.qml at a text size: the band, the mark, its slot and focus ring, gaps and padding.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -130,6 +156,22 @@ impl Sizes {
         }
     }
 
+    /// Reserve readable address space even with the full Grid toolbar.
+    pub(super) fn toolbar(face: &Typeface, width: Pixels) -> Self {
+        let mut sizes = Self::at(face);
+        let address = MIN_ADDRESS_CAPTIONS * f32::from(face.caption);
+        let space =
+            f32::from(width) - TOOLBAR_BUTTONS * sizes.slot - TOOLBAR_DIVIDER_WIDTH - address;
+        let min = Metrics::for_typeface(face).edge;
+        sizes.gap = ((space - 2. * sizes.pad) / TOOLBAR_GAPS)
+            .floor()
+            .clamp(min, sizes.gap);
+        sizes.pad = ((space - TOOLBAR_GAPS * sizes.gap) / 2.)
+            .floor()
+            .clamp(min, sizes.pad);
+        sizes
+    }
+
     /// Keep the mark's parity so centring never puts an odd-sized mark half a pixel high.
     pub fn inner(&self) -> f32 {
         self.band - (self.band - self.mark).rem_euclid(2.)
@@ -148,7 +190,7 @@ fn visual_geometry_toolbar_marks_keep_the_board_origin_at_14_and_20() {
 #[derive(Default)]
 pub struct Frame {
     pub bounds: Option<Bounds<Pixels>>,
-    pub controls: [Control; 12],
+    pub controls: [Control; CONTROL_COUNT],
     /// The open Settings card, whose marks underneath are left undrawn.
     pub cover: crate::g2::settings_pages::cover::Cover,
     /// The pointer is over the path's own slot, which is what shows the copy mark.
@@ -158,6 +200,7 @@ pub struct Frame {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Inputs {
     pub view: View,
+    pub preview: Option<bool>,
     /// The sidebar toggle only shows while Auto-hide is on: `Some(docked)`, else `None`.
     pub sidebar: Option<bool>,
     pub back: bool,
@@ -172,7 +215,7 @@ pub struct ChromeView {
     pub path: Entity<PathView>,
     pub inputs: Inputs,
     pub frame: Rc<RefCell<Frame>>,
-    pub focus: [FocusHandle; 12],
+    pub focus: [FocusHandle; CONTROL_COUNT],
 }
 
 impl EventEmitter<&'static str> for ChromeView {}
@@ -191,7 +234,9 @@ impl ChromeView {
 impl Render for ChromeView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = crate::window::glass::producers::chrome_theme(window, cx);
-        let palette = Palette::inherited(&window.text_style(), theme);
+        let mut palette = Palette::inherited(&window.text_style(), theme);
+        let chrome = theme.chrome();
+        palette.muted_frame = crate::palette::control_ink(chrome, palette.muted_frame);
         for control in &mut self.frame.borrow_mut().controls {
             if control.visible {
                 control.bounds = None;
@@ -203,7 +248,10 @@ impl Render for ChromeView {
         for (index, focus) in self.focus.iter().enumerate() {
             self.frame.borrow_mut().controls[index].focused = focus.is_focused(window);
         }
-        let sizes = Sizes::at(&Typeface::for_window(window, cx));
+        let sizes = Sizes::toolbar(
+            &Typeface::for_window(window, cx),
+            window.viewport_size().width,
+        );
         let ink = |enabled| resting_ink(enabled, true, &palette);
         let mut right = div()
             .h_full()
@@ -242,12 +290,7 @@ impl Render for ChromeView {
         let cover = self.frame.borrow().cover.clone();
         let hair = theme.rule(palette.foreground, crate::list::HAIRLINE);
         right = right.child(divider(hair, sizes.mark, cover.clone()));
-        for (index, mode) in [
-            (5, View::List),
-            (6, View::Columns),
-            (7, View::Grid),
-            (8, View::Dual),
-        ] {
+        for (index, mode) in MODES {
             right = right.child(self.button(
                 sizes,
                 index,
@@ -258,6 +301,16 @@ impl Render for ChromeView {
             ));
         }
         right = right
+            .children(self.inputs.preview.map(|on| {
+                self.button(
+                    sizes,
+                    PREVIEW,
+                    true,
+                    resting_ink(true, on, &palette),
+                    palette.foreground,
+                    cx,
+                )
+            }))
             .child(divider(hair, sizes.mark, cover.clone()))
             .child(self.button(sizes, 9, true, palette.foreground, palette.foreground, cx));
         let frame = self.frame.clone();
@@ -267,7 +320,7 @@ impl Render for ChromeView {
             .relative()
             .child(crate::window::glass::producers::backdrop(
                 crate::window::glass::producers::Producer::Chrome,
-                theme.chrome(),
+                chrome,
             ))
             .child(
                 div()

@@ -132,3 +132,100 @@ fn pb_tabs_a_press_on_each_control_taps_that_tab_or_new_tab(cx: &mut gpui::TestA
         );
     });
 }
+
+#[gpui::test]
+fn tab_fill_controls_and_plus_follow_the_mounted_band(cx: &mut gpui::TestAppContext) {
+    use crate::{
+        backend::Backend,
+        ipc::Adapter,
+        palette::{color, Theme},
+        state::tests::shell_with,
+    };
+
+    let (backend, _requests) = Backend::test_channel();
+    let (shell, cx) = cx.add_window_view(|_, cx| shell_with(backend, cx));
+    cx.update(|window, cx| {
+        shell.update(cx, |shell, cx| {
+            super::join_tests::key(shell, "t", window, cx)
+        })
+    });
+    cx.run_until_parked();
+    let dark = "background='#1a1b26'\nforeground='#a9b1d6'\ndark_background='#13141c'";
+    let light = "background='#eff1f5'\nforeground='#4c4f69'\ndark_background='#e3e4e8'";
+    for (base, height, colors) in [(10, 21., light), (14, 30., dark), (20, 43., light)] {
+        cx.update(|window, cx| {
+            let theme = Theme::from_text(colors);
+            cx.set_global(theme);
+            shell.update(cx, |shell, cx| {
+                shell.launch.settings.data = flea::jsondoc::parse(&format!(
+                    "{{\"display\":{{\"textSize\":{{\"mode\":{base}}}}}}}"
+                ))
+                .unwrap();
+                cx.notify();
+            });
+            window.refresh();
+            window.draw(cx).clear(cx);
+            let shell = shell.read(cx);
+            let strip = shell.strip.bounds.get().expect("mounted tabs");
+            let frame = &shell.strip.snapshot.as_ref().unwrap().frame;
+            let tab = frame.control_bounds(strip, frame.current).unwrap();
+            let add = frame.control_bounds(strip, frame.labels.len()).unwrap();
+            assert_eq!(strip.size.height, px(height));
+            assert_eq!(tab.bottom(), strip.bottom());
+            assert_eq!(add.size, size(px(bar::HIT_MIN), px(height)));
+            let center = strip.top() + strip.size.height / 2.;
+            let at = |x| shell.tab_hit(point(x, center));
+            assert_eq!(
+                at(add.left() - px(1.)),
+                bar::Hit::Close(frame.labels.len() - 1)
+            );
+            assert_eq!(at(add.left()), bar::Hit::New);
+            assert_eq!(at(add.right()), bar::Hit::Nothing);
+            let reply = shell
+                .tab_adapter("Home")
+                .call("tabCentre", &["0".into()])
+                .unwrap();
+            let y: f32 = reply
+                .stdout
+                .split_whitespace()
+                .nth(1)
+                .unwrap()
+                .parse()
+                .unwrap();
+            assert_eq!(y, f32::from(center).round());
+            let scale = window.scale_factor();
+            let quads = window.painted_quads();
+            assert!(
+                quads.iter().any(|quad| {
+                    let b = quad.bounds;
+                    b.origin.x.as_f32() == f32::from(tab.left()) * scale
+                        && b.size.width.as_f32() == frame.tab_width * scale
+                        && b.origin.y.as_f32() == f32::from(strip.top()) * scale
+                        && b.size.height.as_f32() == (height - 1.) * scale
+                        && quad.background.as_solid() == Some(theme.background)
+                }),
+                "active fill must stop at the hairline of the {height}px band"
+            );
+            let strokes: Vec<_> = quads
+                .iter()
+                .filter(|quad| {
+                    let b = quad.bounds;
+                    b.origin.x.as_f32() >= f32::from(add.left()) * scale
+                        && b.right().as_f32() <= f32::from(add.right()) * scale
+                        && b.origin.y.as_f32() > f32::from(add.top()) * scale
+                        && b.bottom().as_f32() < f32::from(add.bottom()) * scale
+                })
+                .collect();
+            assert_eq!(strokes.len(), 2, "two solid strokes in New tab");
+            for stroke in strokes {
+                let b = stroke.bounds;
+                for edge in [b.left(), b.right(), b.top(), b.bottom()] {
+                    assert_eq!(edge.as_f32().fract(), 0.);
+                }
+                let ink = color(stroke.background.as_solid().unwrap());
+                let ground = color(theme.surface);
+                assert!(flea::theme::ratio(ink.over(ground).quantized(), ground) >= 3.);
+            }
+        });
+    }
+}

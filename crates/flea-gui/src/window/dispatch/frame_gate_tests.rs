@@ -156,12 +156,17 @@ fn menu(cx: &mut TestAppContext, header: bool) {
     cx.read(|cx| {
         let receipts = cx.global::<frame_gate::Marks>().0.borrow();
         assert!(!receipts.is_empty(), "menu glyph paint receipts required");
-        for (id, ink) in receipts.iter().filter(|(id, _)| header || id == "tags") {
-            assert_eq!(*ink, theme.muted_frame, "{id}: painted leading glyph role");
+        for (id, ink, lifted) in receipts.iter().filter(|(id, ..)| header || id == "tags") {
+            let expected = if *lifted {
+                theme.foreground
+            } else {
+                crate::palette::row_control(theme.surface, theme.foreground, theme.muted_frame)
+            };
+            assert_eq!(*ink, expected, "{id}: painted leading glyph role");
         }
         if !header {
             assert!(
-                receipts.iter().any(|(id, _)| id == "tags"),
+                receipts.iter().any(|(id, ..)| id == "tags"),
                 "Tags parent glyph painted"
             );
         }

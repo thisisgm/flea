@@ -18,8 +18,8 @@ futures-lite = "=2.6.1"
 zbus = { version = "=5.19.0", default-features = false }
 omi = "=1.0.0"
 log = "=0.4.34"
-# RenderImage's frame type, in the lock through gpui: PNG for the HTML and font helpers, TIFF and ICO for Quick Look.
-image = { version = "=0.25.10", default-features = false, features = ["png", "tiff", "ico"] }
+# RenderImage's frame type, in the lock through gpui: PNG for the HTML and font helpers, TIFF, ICO, and QOI for Quick Look.
+image = { version = "=0.25.10", default-features = false, features = ["png", "tiff", "ico", "qoi"] }
 # Grapheme clusters, so a hint never wraps inside one character; in the lock through gpui.
 unicode-segmentation = "=1.13.3"
 unicode-bidi = "=0.3.18"

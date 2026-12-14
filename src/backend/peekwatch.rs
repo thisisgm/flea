@@ -15,7 +15,8 @@ extern "C" {
 
 // Its own inotify descriptor, so a descriptor removed here can never be the listed directory's own watch.
 pub struct PeekWatch {
-    pump: super::lazy::Lazy<Pump>,
+    pump: super::lazy::Lazy<std::sync::Arc<Pump>>,
+    pub(super) scans: Option<super::run::mailbox::Worker<super::peek::worker::Job>>,
     held: VecDeque<(c_int, PathBuf)>,
     // The column directories the client draws now, once it has said; None until its first keep.
     shown: Option<Vec<PathBuf>>,
@@ -25,15 +26,23 @@ impl PeekWatch {
     // A box with no inotify keeps its neighbour columns as live as before.
     pub fn start(tx: Sender<Event>) -> PeekWatch {
         PeekWatch {
-            pump: super::lazy::Lazy::new(move || Pump::start(move |fd, stop| pump(fd, tx, stop))),
+            pump: super::lazy::Lazy::new(move || {
+                std::sync::Arc::new(Pump::start(move |fd, stop| pump(fd, tx, stop)))
+            }),
+            scans: None,
             held: VecDeque::new(),
             shown: None,
         }
     }
 
-    // The peek worker arms with this descriptor, so a dead mount never blocks the loop.
+    #[cfg(test)]
     pub fn raw_fd(&self) -> c_int {
         self.pump.fd
+    }
+
+    // The peek worker leases the descriptor so it can arm the watch off the backend loop.
+    pub(super) fn lease(&self) -> std::sync::Arc<Pump> {
+        std::sync::Arc::clone(&self.pump)
     }
 
     // Only a directory the client still draws stays watched, so a column on screen never loses its watch to one scrolled past.

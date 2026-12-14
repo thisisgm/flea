@@ -129,7 +129,7 @@ fn u07_each_visible_toolbar_control_delivers_the_action_its_owner_knows(cx: &mut
             let nav = &shell.panes[0].as_ref().unwrap().nav;
             (nav.sort_mark(), nav.counters.sorts)
         }),
-        ("size:asc".to_owned(), sorts + 1),
+        ("size:desc".to_owned(), sorts + 1),
         "the sort control must deliver the action keys.toml names"
     );
     let up = read(&shell, cx, "chromeButtonCentre", &["arrow-up"]);

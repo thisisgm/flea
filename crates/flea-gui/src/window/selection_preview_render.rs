@@ -17,28 +17,40 @@ pub(super) const FRAME_BORDER: f32 = 1.;
 /// The opacity of a symlink's or an undrawn kind's state mark.
 const STATE_MARK_OPACITY: f32 = 0.7;
 
-impl SelectionPreview {
-    /// An empty text or code file settled with nothing to draw: its frame stands the document glyph in.
-    pub(crate) fn code_blank(&self, frame: &Frame, cx: &gpui::App) -> bool {
-        match &frame.mounted {
-            Mounted::Doc(crate::window::selection_preview::docs::Doc::Code(view)) => {
-                view.read(cx).blank()
-            }
-            _ => false,
-        }
-    }
-}
-
 pub(crate) fn number(meta: Option<&Json>, key: &str) -> i64 {
     meta.and_then(|meta| meta.get(key))
         .and_then(Json::as_f64)
         .unwrap_or(0.) as i64
 }
 
+impl SelectionPreview {
+    // PDF, Office and model previews hold the drag-start width to defer raster work until release.
+    pub(in crate::window) fn layout_width(&self, kind: Kind) -> f32 {
+        if matches!(kind, Kind::Pdf | Kind::Office | Kind::Model) {
+            self.list_drag_width.unwrap_or(self.width)
+        } else {
+            self.width
+        }
+    }
+
+    pub(super) fn shows_transport(&self, frame: &Frame) -> bool {
+        !self.loading()
+            && !self.manual_empty(frame)
+            && self.refinement_mode != RefinementMode::Navigating
+            && matches!(frame.mounted, Mounted::Media(_))
+    }
+}
+
 impl Render for SelectionPreview {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        self.poll(window, cx);
-        self.refine_picture(window, cx);
+        let exposed = self.refinement_mode != super::owner::RefinementMode::Covered;
+        let navigating = self.refinement_mode == RefinementMode::Navigating;
+        if exposed && !navigating {
+            self.poll(window, cx);
+        }
+        if self.refinement_mode == super::owner::RefinementMode::Active {
+            self.refine_picture(window, cx);
+        }
         let theme = cx
             .try_global::<crate::palette::Theme>()
             .copied()
@@ -49,7 +61,7 @@ impl Render for SelectionPreview {
         let loading = self.loading();
         let due = self.reveal(cx);
         self.loading_mark.show(
-            due && self.visible && (loading || self.drawn.is_none()),
+            due && self.visible && exposed && (loading || self.drawn.is_none()),
             theme.accent,
         );
         let ink = media_preview::ink::MediaInk::inherited(&window.text_style(), theme);
@@ -79,7 +91,10 @@ impl Render for SelectionPreview {
                     );
                 }
                 if let Some(id) = window.current_draw_id() {
-                    frames.borrow_mut().stage(id, stamp);
+                    let mut frames = frames.borrow_mut();
+                    if frames.available {
+                        frames.stage(id, stamp);
+                    }
                 }
             },
         )
@@ -96,8 +111,18 @@ impl Render for SelectionPreview {
             .track_focus(&self.focus)
             // SelectionPreview.qml takes the keyboard from focusPreview alone; a click leaves the listing focused.
             .capture_any_mouse_down(|_, window, _| window.prevent_default())
+            .on_mouse_down(gpui::MouseButton::Left, |event, window, cx| {
+                crate::g2::doc_preview::selection::clear_window(window, cx);
+                // A promoted Columns row can receive its second click over the backdrop.
+                if event.click_count != 2 {
+                    cx.stop_propagation();
+                }
+            })
             .debug_selector(|| "column-preview".into())
             .child(outer);
+        if let Some(frame) = self.presented().filter(|_| self.list_drag_width.is_some()) {
+            root = root.w(px(self.layout_width(frame.kind)));
+        }
         // A pending document lays out unseen at its frame's size, so the view sends the asks its first screen needs.
         if let Some(frame) = self.pending.as_ref().filter(|f| !f.manual) {
             if let Mounted::Doc(doc) = &frame.mounted {
@@ -119,13 +144,24 @@ impl Render for SelectionPreview {
                 );
             }
         }
-        let gif_at = if loading { 0 } else { self.gif_frame(cx) };
+        let gif_at = if loading || navigating {
+            0
+        } else {
+            self.gif_frame(cx)
+        };
         let Some(frame) = self.presented() else {
             *self.frame_rect.borrow_mut() = None;
             *self.play_rect.borrow_mut() = None;
-            return root.child(self.loading_view(roles.muted));
+            return root.child(
+                if self.refinement_mode == super::owner::RefinementMode::Empty {
+                    self.empty_list_preview(&roles)
+                } else {
+                    self.loading_view(roles.muted)
+                },
+            );
         };
-        if frame.manual || !matches!(frame.mounted, Mounted::Media(_)) {
+        let transport = self.shows_transport(frame);
+        if !transport {
             *self.play_rect.borrow_mut() = None;
         }
         let empty = self.manual_empty(frame);
@@ -133,7 +169,8 @@ impl Render for SelectionPreview {
         let full = self.show_full_facts(frame, window, cx);
         let facts = self.facts(frame, cx);
         let (row, name_row) = self.fact_row();
-        let (width, height) = self.frame_size(kind, if full { facts.len() } else { 1 });
+        let (width, height) =
+            self.frame_size_with_transport(kind, if full { facts.len() } else { 1 }, transport);
         let bounds = self.frame_rect.clone();
         let frame_probe = gpui::canvas(
             |bounds, _, _| bounds,
@@ -142,15 +179,8 @@ impl Render for SelectionPreview {
         .absolute()
         .size_full();
         // PreviewColumn.qml: a tall kind fills the column down to the name, so the name and facts are never cut.
-        let mut media = div()
-            .relative()
-            .w_full()
-            .border_1()
-            .border_color(
-                crate::presentation::frames::Frames::from_palette(&roles, self.corner).ink,
-            )
-            .rounded(px(self.corner))
-            .overflow_hidden()
+        let mut media = self
+            .media_frame(&roles, window, cx)
             .child(frame_probe)
             .children(capture::column(frame, FRAME_BORDER, roles.muted_frame))
             .debug_selector(|| "column-preview-frame".into());
@@ -203,7 +233,7 @@ impl Render for SelectionPreview {
                 cache: self.caches.view.clone(),
                 painted: Default::default(),
             });
-        } else if self.code_blank(frame, cx) {
+        } else if docs::code_blank(frame, cx) {
             media = media.child(
                 state_mark(
                     Glyph::kind(&frame.subject.row.icon, frame.subject.row.mode),
@@ -261,6 +291,10 @@ impl Render for SelectionPreview {
                     };
                     media.child(Self::video_frame(failed, element, cx))
                 }
+                _ if frame.kind == Kind::Folder => media.child(
+                    state_mark(Glyph::Row(Mark::Folder), roles.muted_frame, None)
+                        .debug_selector(|| "list-preview-folder".into()),
+                ),
                 _ if frame.kind == Kind::Multi => {
                     media.child(multi::stack(&frame.subject, mark_size, roles.muted_frame))
                 }
@@ -294,7 +328,7 @@ impl Render for SelectionPreview {
         if empty {
             return root;
         }
-        if let (false, Mounted::Media(player)) = (loading, &frame.mounted) {
+        if let (true, Mounted::Media(player)) = (transport, &frame.mounted) {
             let entity = cx.entity().downgrade();
             let on_input = Rc::new(move |input, window: &mut Window, cx: &mut gpui::App| {
                 let _ = entity.update(cx, |view, cx| view.play(input, window, cx));
@@ -313,6 +347,10 @@ impl Render for SelectionPreview {
                     .relative()
                     .w_full()
                     .h(px(media_preview::ink::size::STRIP))
+                    .when(self.mode == crate::window::startup::View::List, |strip| {
+                        strip.flex_none()
+                    })
+                    .debug_selector(|| "column-preview-transport".into())
                     .child(StripElement {
                         view: media_preview::surface::column_view(
                             player.as_ref().map(|p| p.read(cx)),
@@ -327,73 +365,18 @@ impl Render for SelectionPreview {
                     .child(record),
             );
         }
-        root = root.child(
-            div()
-                .debug_selector(|| "column-preview-name".into())
-                .text_color(self.name_ink(frame, &roles, window, cx))
-                .w_full()
-                .flex_none()
-                .overflow_hidden()
-                .whitespace_nowrap()
-                .text_ellipsis()
-                .h(px(name_row))
-                .text_size(self.face.body)
-                .line_height(px(name_row))
-                .child(if frame.kind == Kind::Multi {
-                    self.catalog
-                        .trn("preview.selected", frame.subject.selected_count as i64)
-                } else {
-                    flea::bytename::display(&frame.subject.row.name).into_owned()
-                }),
-        );
-        if full {
-            let (line, _, gap) = self.fact_grid(frame.kind);
-            let label_width = self.label_column(frame.kind, &facts, width, window);
-            let mut table = div()
-                .debug_selector(|| "column-preview-facts".into())
-                .flex()
-                .flex_col()
-                .flex_none()
-                .gap(px(gap));
-            for (index, (label, value)) in facts.into_iter().enumerate() {
-                table = table.child(
-                    div()
-                        .debug_selector(move || format!("column-preview-fact-{index}"))
-                        .flex()
-                        .w_full()
-                        .h(px(row))
-                        .pt(px(1.))
-                        .line_height(px(line))
-                        .child(
-                            div()
-                                .w(px(label_width))
-                                .flex_none()
-                                .overflow_hidden()
-                                .whitespace_nowrap()
-                                .text_ellipsis()
-                                .text_color(crate::window::preview_facts::label_ink(&roles))
-                                .child(label),
-                        )
-                        .child(
-                            div()
-                                .debug_selector(move || format!("column-preview-value-{index}"))
-                                .flex_1()
-                                .min_w_0()
-                                .overflow_hidden()
-                                .whitespace_nowrap()
-                                .text_ellipsis()
-                                .child(value),
-                        ),
-                );
-            }
-            root = root.child(table);
-        } else {
-            let (kind, tail) = self.compact(frame, cx);
-            let line = self.fact_grid(frame.kind).0;
-            root = root.child(super::super::preview_facts::compact_facts_line(
-                kind, tail, row, line, &roles,
-            ));
-        }
-        root
+        super::selectable::facts(
+            self,
+            frame,
+            root,
+            (row, name_row, width, &roles),
+            full.then_some(facts),
+            window,
+            cx,
+        )
     }
 }
+
+#[cfg(test)]
+#[path = "selection_preview_render_tests.rs"]
+mod tests;

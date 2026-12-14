@@ -5,23 +5,34 @@ use gpui::{px, size, Modifiers, TestAppContext};
 #[gpui::test]
 fn picker_toolbar_gives_the_crumb_path_its_full_height(cx: &mut TestAppContext) {
     let f = fixture(cx, r#"{"folder":"/fx/v/work"}"#, None);
+    let picker = f.picker.clone();
+    f.cx.update(|window, cx| {
+        window.set_rem_size(px(14.));
+        let focus = picker.read(cx).focus.clone();
+        window.focus(&focus, cx);
+    });
     f.listing.say(Line::Reply(
         r#"{"t":"listed","n":0,"path":"/fx/v/work"}"#.into(),
     ));
     f.cx.run_until_parked();
-    let picker = f.picker.clone();
     f.cx.update(|_, cx| {
         let path = picker.read(cx).browse.path_view(cx);
         let path = path.read(cx);
         let paint = path.paint.borrow();
         let bounds = paint.area.expect("the shared path strip was laid out");
-        let height = f32::from(bounds.size.height);
-        assert!(
-            (26. ..=27.).contains(&height),
-            "crumbs fill the 27 px toolbar above its 1 px rule, got {height}"
-        );
+        assert_eq!(bounds.size.height, px(30.));
         assert!(!paint.runs[0].is_empty(), "the current folder is shaped");
         assert_eq!(path.inputs.paths[0], "/fx/v/work");
+    });
+    f.cx.simulate_keystrokes("ctrl-l");
+    f.cx.run_until_parked();
+    f.cx.update(|window, cx| {
+        let path = picker.read(cx).browse.path_view(cx);
+        let path = path.read(cx);
+        assert!(path.holds_keyboard(window));
+        let slot = path.paint.borrow().area.expect("the inline path editor");
+        assert_eq!(slot.size.height, px(30.));
+        assert_eq!(crate::path::field::frame(slot).size.height, px(26.));
     });
 }
 

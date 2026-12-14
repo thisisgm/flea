@@ -226,13 +226,11 @@ impl Sheet {
         .clamp(0., most);
     }
 
-    /// The pointer over a result highlights it; a click runs it as Enter does.
-    pub fn point(&mut self, index: usize, run: bool) {
+    /// A click selects the result and runs it as Enter does.
+    pub fn click(&mut self, index: usize) {
         if index < self.ranked.len() {
             self.cursor = index;
-            if run {
-                self.key("enter", "");
-            }
+            self.key("enter", "");
         }
     }
 

@@ -174,7 +174,7 @@ pub fn prose(
                 .first_baseline()
                 .zip(marker.first_baseline())
                 .map_or(0.0, |(a, b)| a - b);
-            out.items.push(Item::Text {
+            out.items.push(Item::Marker {
                 x,
                 y: y + dy,
                 laid: marker,
@@ -361,7 +361,7 @@ fn list_block(list: &List, width: f32, ctx: &mut Ctx) -> Geometry {
                 .first_baseline
                 .zip(marker.first_baseline())
                 .map_or(0.0, |(a, b)| a - b);
-            out.items.push(Item::Text {
+            out.items.push(Item::Marker {
                 x: cell.x,
                 y: y + dy,
                 laid: marker,

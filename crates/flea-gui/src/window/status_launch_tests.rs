@@ -142,7 +142,7 @@ fn counts(cx: &mut TestAppContext, handle: WindowHandle<Shell>) -> String {
 }
 
 fn assert_selected(cx: &mut TestAppContext, handle: WindowHandle<Shell>, side: usize) {
-    assert_eq!(counts(cx, handle), SELECTED);
+    let text = counts(cx, handle);
     handle
         .update(cx, |shell, _, _| {
             let host = shell.panes[side].as_ref().unwrap();
@@ -150,7 +150,10 @@ fn assert_selected(cx: &mut TestAppContext, handle: WindowHandle<Shell>, side: u
             assert_eq!(host.selected, [TARGET_INDEX]);
             assert!(host.select.is_none());
             if shell.view == crate::window::startup::View::Dual {
+                assert_eq!(text, format!("{} · {SELECTED}", ["Left", "Right"][side]));
                 assert!(shell.panes[1 - side].as_ref().unwrap().selected.is_empty());
+            } else {
+                assert_eq!(text, SELECTED);
             }
         })
         .unwrap();

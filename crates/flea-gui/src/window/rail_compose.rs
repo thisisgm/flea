@@ -128,7 +128,16 @@ impl Shell {
         let Some(join) = &self.rail else {
             return;
         };
-        if join.host.read(cx).rail.mode() == Mode::Hidden {
+        let viewport = self.seam.viewport().unwrap_or(window.viewport_size());
+        let mode =
+            self.launch
+                .settings
+                .rail_mode(viewport.width.into(), self.view, self.dual_min());
+        crate::window::glass::rail_overlay(window, mode == Mode::Overlay, cx);
+        if join.host.read(cx).rail.mode() != mode {
+            join.host.update(cx, |host, cx| host.set_mode(mode, cx));
+        }
+        if mode == Mode::Hidden {
             self.input.remove("rail");
             if self.dual_focus.rail.contains_focused(window, cx) {
                 window.focus(&self.overlay_return_focus(cx), cx);

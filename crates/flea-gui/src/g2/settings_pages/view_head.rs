@@ -15,6 +15,15 @@ use gpui::{
 };
 
 impl SettingsView {
+    // Set focus on the card so its active descendant is exposed to accessibility clients.
+    pub(super) fn dialog(&self) -> gpui::Stateful<Div> {
+        div()
+            .id("settings-card")
+            .role(gpui::Role::Dialog)
+            .aria_label(self.panel.catalog.tr("settings.title"))
+            .track_focus(&self.focus)
+    }
+
     /// The head: the title's sliders mark in its own ink, the pane's name, esc and the close mark.
     pub(super) fn head(&self, ink: &Ink, cx: &mut Context<Self>) -> Div {
         let s = self.panel.scale;
@@ -57,15 +66,18 @@ impl SettingsView {
             .child(
                 div()
                     .id("settings-close")
+                    .role(gpui::Role::Button)
+                    .aria_label(self.panel.catalog.tr("card.close"))
                     .size(px(24.))
                     .flex()
                     .items_center()
                     .justify_center()
-                    .cursor_pointer()
                     .child(mark("x", s.of(16.), ink.foreground))
                     .on_click(cx.listener(|view, _, _, cx| {
-                        view.panel.requests.push(Request::Close);
-                        view.flush(cx);
+                        if !view.editor.retired {
+                            view.panel.requests.push(Request::Close);
+                            view.flush(cx);
+                        }
                     })),
             )
     }
@@ -89,6 +101,9 @@ impl SettingsView {
     ) -> Div {
         let (text, run) = heading_text(label, run, self.panel.catalog.language());
         washed(&text, run, lifted, ink.wash14, self.heading_spacing())
+            .when(run.is_some() && !lifted, |title| {
+                title.text_color(ink.matched_heading())
+            })
     }
 }
 

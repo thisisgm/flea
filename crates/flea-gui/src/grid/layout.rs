@@ -5,6 +5,30 @@ use super::geometry::{
 };
 use std::ops::Range;
 
+#[test]
+fn large_text_keeps_the_fourth_home_caption_above_the_footer() {
+    let metrics = Metrics {
+        gap: 13.,
+        pad_x: 20.,
+        min_cell: 208.,
+        caption_line: 17. * 15. / 11.,
+        ..Metrics::board()
+    };
+    let grid = Layout::new(
+        metrics,
+        (708., 614.),
+        ThumbSize::MEDIUM,
+        Density::Compact,
+        13,
+        0.,
+    );
+    assert_eq!(grid.columns, 3);
+    for (view, scroll) in [(11, 0.), (12, grid.reveal(0., 12))] {
+        let label = grid.caption(grid.cell(scroll, view), false, 2);
+        assert!(label.y >= 0. && label.y + label.height <= grid.height);
+    }
+}
+
 /// One grid's geometry at one size; scroll is the content y at the view top, content y 0 being the top of the top margin.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Layout {
@@ -70,9 +94,9 @@ impl Layout {
     pub fn visible_rows(&self) -> usize {
         ((self.height / self.cell_height).ceil() as usize).max(1)
     }
-    /// Both margins, the rows and the chrome-high footer the status bar floats over.
+    /// The pane already excludes the status bar. Only the two margins and rows scroll.
     pub fn extent(&self) -> f32 {
-        2. * self.metrics.gap + self.rows() as f32 * self.cell_height + self.metrics.chrome
+        2. * self.metrics.gap + self.rows() as f32 * self.cell_height
     }
     pub fn max_scroll(&self) -> f32 {
         (self.extent() - self.height).max(0.)
@@ -102,7 +126,7 @@ impl Layout {
         if self.extent() <= self.height || view / self.columns != self.tile_rows() - 1 {
             return scroll;
         }
-        scroll.max(self.row_top(self.rows()) + self.metrics.gap - self.height)
+        self.max_scroll()
     }
 
     /// GridArea.qml coversCursor: the tile overlaps the viewport.

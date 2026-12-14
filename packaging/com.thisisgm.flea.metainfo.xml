@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>com.thisisgm.flea</id>
+  <name>Flea</name>
+  <summary>Fast, keyboard-first file manager</summary>
+  <developer id="com.thisisgm">
+    <name>GM</name>
+  </developer>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <description>
+    <p>
+      Flea lets you browse folders, preview files, and organize your work
+      from the keyboard on Linux.
+    </p>
+    <ul>
+      <li>Browse in list, column, grid, or dual-pane views, with tabs.</li>
+      <li>Preview images, PDFs, text, and media with Quick Look.</li>
+      <li>Copy, move, rename, and trash files with undo.</li>
+      <li>Find files as you type and organize them with colored tags.</li>
+      <li>Browse network shares and attached drives.</li>
+    </ul>
+  </description>
+  <launchable type="desktop-id">com.thisisgm.flea.desktop</launchable>
+  <provides>
+    <binary>flea</binary>
+  </provides>
+  <url type="homepage">https://github.com/thisisgm/flea</url>
+  <url type="bugtracker">https://github.com/thisisgm/flea/issues</url>
+  <url type="vcs-browser">https://github.com/thisisgm/flea</url>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="0.4.4" type="development" date="2026-12-09"/>
+  </releases>
+</component>

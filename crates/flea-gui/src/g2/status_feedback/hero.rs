@@ -184,6 +184,8 @@ impl EmptyHero {
 
     /// The caller cuts the hero away; its timer goes with it.
     pub fn hide(&mut self, cx: &mut Context<Self>) {
+        #[cfg(test)]
+        bump(&self.counters.hides);
         self.column_painted = None;
         self.rotation.hide();
         self.omi.show(false, gpui::Hsla::default());

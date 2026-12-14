@@ -142,7 +142,7 @@ impl Shell {
             desc: true,
         };
         host.nav.restore = None;
-        host.nav.anchor = None;
+        host.nav.discard_anchor();
         host.pane.swap.end(host.pane.now(), "recent");
         let _ = host.nav.list_paths(
             &mut host.pane,
@@ -172,6 +172,14 @@ impl Shell {
     ) -> Option<Result<bool, Refusal>> {
         let host = self.panes.get_mut(side)?.as_mut()?;
         if !host.recent.on {
+            return None;
+        }
+        if host.stopped
+            && matches!(
+                step,
+                Step::Retry | Step::Reload | Step::Back | Step::MouseBack | Step::Up
+            )
+        {
             return None;
         }
         match step {

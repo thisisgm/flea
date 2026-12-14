@@ -36,7 +36,11 @@ fn fixchrome_ey402_chooser_view_marks_follow_the_current_view(cx: &mut TestAppCo
                     .mark_ink
                     .expect("mark painted")
             });
-            assert_view_inks(&format!("{view} {name}"), &theme, current, &[other]);
+            let expected = Theme {
+                muted_frame: crate::palette::control_ink(theme.background, theme.muted_frame),
+                ..theme
+            };
+            assert_view_inks(&format!("{view} {name}"), &expected, current, &[other]);
         }
     }
 }

@@ -1,6 +1,22 @@
 //! A crumb strip's fitted pieces, where a press lands on them, and the one gesture the strip answers.
 use super::crumbs::{crumbs, fit_crumbs, fit_start, Alias, Crumb};
 
+mod toolbar;
+
+#[derive(Default, PartialEq)]
+enum Fit {
+    #[default]
+    Empty,
+    Crumbs(usize),
+    Start(usize),
+    Path(usize),
+    Toolbar {
+        room: f32,
+        face: crate::list::Typeface,
+        plain: bool,
+    },
+}
+
 /// Where a press lands: a crumb by index, or the strip's ground where no crumb is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Hit {
@@ -28,14 +44,12 @@ enum Met {
 pub struct Strip {
     crumbs: Vec<Crumb>,
     edges: Vec<f32>,
-    key: (String, String, Option<Alias>, usize),
+    key: (String, String, Option<Alias>, Fit),
     revision: u64,
     last_press: Option<Met>,
     pub hovered: Option<usize>,
     /// How many times this strip built its crumbs; a hidden strip builds none.
     pub built: u64,
-    plain: bool,
-    start: bool,
 }
 
 impl Strip {
@@ -50,7 +64,9 @@ impl Strip {
 
     /// budget is the room in characters, as the oracle's fit counts it; place then lays the crumbs out in pixels.
     pub fn fit(&mut self, path: &str, home: &str, alias: Option<&Alias>, budget: usize) -> bool {
-        self.fit_crumbs(path, home, alias, budget, false)
+        self.refit(path, home, alias, Fit::Crumbs(budget), || {
+            fit_crumbs(crumbs(path, home, alias), budget)
+        })
     }
 
     /// The picker's strip: parents elide from the left and the leaf stays whole, as PickerChrome.qml draws it.
@@ -61,38 +77,29 @@ impl Strip {
         alias: Option<&Alias>,
         budget: usize,
     ) -> bool {
-        self.fit_crumbs(path, home, alias, budget, true)
+        self.refit(path, home, alias, Fit::Start(budget), || {
+            fit_start(crumbs(path, home, alias), budget)
+        })
     }
 
-    fn fit_crumbs(
+    fn refit(
         &mut self,
         path: &str,
         home: &str,
         alias: Option<&Alias>,
-        budget: usize,
-        start: bool,
+        fit: Fit,
+        build: impl FnOnce() -> Vec<Crumb>,
     ) -> bool {
-        if self.plain || self.start != start {
-            self.clear();
-            self.plain = false;
-            self.start = start;
-        }
-        let (kept_path, kept_home, kept_alias, kept_budget) = &self.key;
-        if self.revision > 0
-            && kept_path == path
+        let (kept_path, kept_home, kept_alias, kept_fit) = &self.key;
+        if kept_path == path
             && kept_home == home
             && kept_alias.as_ref() == alias
-            && *kept_budget == budget
+            && *kept_fit == fit
         {
             return false;
         }
-        self.key = (path.to_owned(), home.to_owned(), alias.cloned(), budget);
-        let list = crumbs(path, home, alias);
-        self.crumbs = if start {
-            fit_start(list, budget)
-        } else {
-            fit_crumbs(list, budget)
-        };
+        self.key = (path.to_owned(), home.to_owned(), alias.cloned(), fit);
+        self.crumbs = build();
         self.edges.clear();
         self.revision += 1;
         self.built += 1;
@@ -102,43 +109,42 @@ impl Strip {
 
     /// ChromeBar.qml's Path mode is one foreground, inert line with left elision.
     pub fn fit_path(&mut self, path: &str, home: &str, budget: usize) -> bool {
-        if self.plain && self.key.0 == path && self.key.1 == home && self.key.3 == budget {
-            return false;
-        }
+        self.refit(path, home, None, Fit::Path(budget), || {
+            let mut leaf = Self::plain_path(path, home);
+            let count = leaf.text.chars().count();
+            if count > budget {
+                leaf.text = if budget == 0 {
+                    String::new()
+                } else {
+                    format!(
+                        "…{}",
+                        leaf.text
+                            .chars()
+                            .skip(count - budget + 1)
+                            .collect::<String>()
+                    )
+                };
+            }
+            vec![leaf]
+        })
+    }
+
+    fn plain_path(path: &str, home: &str) -> Crumb {
         let in_home = !home.is_empty()
             && (path == home
                 || path
                     .strip_prefix(home)
                     .is_some_and(|tail| tail.starts_with('/')));
-        let mut text = if in_home {
-            format!("~{}", &path[home.len()..])
-        } else {
-            path.to_owned()
-        };
-        let count = text.chars().count();
-        if count > budget {
-            text = if budget == 0 {
-                String::new()
+        Crumb {
+            text: if in_home {
+                format!("~{}", &path[home.len()..])
             } else {
-                format!(
-                    "\u{2026}{}",
-                    text.chars().skip(count - budget + 1).collect::<String>()
-                )
-            };
-        }
-        self.crumbs = vec![Crumb {
-            text,
+                path.to_owned()
+            },
             path: path.to_owned(),
             last: true,
             elided: false,
-        }];
-        self.edges.clear();
-        self.key = (path.to_owned(), home.to_owned(), None, budget);
-        self.plain = true;
-        self.revision += 1;
-        self.built += 1;
-        self.hovered = None;
-        true
+        }
     }
 
     /// A hidden strip holds no crumbs, so a single view rebuilds nothing on every move.

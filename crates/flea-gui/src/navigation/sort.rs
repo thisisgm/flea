@@ -1,5 +1,6 @@
 //! Header and s/S sort decisions, and the folder sizes that follow their rows by name.
 use super::folder_state::{Order, ORDERS};
+use flea::ui_logic_picker_listing::sort::default_desc;
 
 #[path = "sort_sizes.rs"]
 mod sizes;
@@ -12,6 +13,12 @@ pub enum Request {
     Forget,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AnchoredWindow {
+    pub path: String,
+    pub count: usize,
+}
+
 // A tab handoff carries its live order, independently of the shared folder preference.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Snapshot {
@@ -19,21 +26,26 @@ pub struct Snapshot {
     pub order: Order,
 }
 
-// The sorted column reverses; any other starts ascending.
+// A click on the active column reverses its order.
 pub fn column_order(current: Order, key: &str) -> Option<Order> {
     let key = ORDERS.iter().copied().find(|order| *order == key)?;
     Some(Order {
         key,
-        desc: current.key == key && !current.desc,
+        desc: if current.key == key {
+            !current.desc
+        } else {
+            default_desc(key)
+        },
     })
 }
 
-// Always ascending; an outside order starts over at the first.
+// An outside order starts over at the first.
 pub fn next_order(current: Order) -> Order {
     let at = ORDERS.iter().position(|key| *key == current.key);
+    let key = ORDERS[at.map_or(0, |at| (at + 1) % ORDERS.len())];
     Order {
-        key: ORDERS[at.map_or(0, |at| (at + 1) % ORDERS.len())],
-        desc: false,
+        key,
+        desc: default_desc(key),
     }
 }
 
@@ -138,7 +150,7 @@ impl super::Navigator {
         result
     }
 
-    fn holds_sort(&self) -> bool {
+    pub(crate) fn holds_sort(&self) -> bool {
         self.gate.editing || self.gate.rename_pending
     }
 
@@ -186,13 +198,16 @@ impl super::Navigator {
         if order == self.order {
             return Ok(false);
         }
-        let folders = self.folders.borrow().clone();
+        self.clear_size_sort();
+        self.reread_after_paths = None;
+        let (folders_first, group_by_kind, hidden_last) = self.sort_flags();
         self.start_sort(pane, order, chosen);
         self.emit(super::Command::Sort {
             order,
-            folders_first: folders.folders_first,
-            group_by_kind: folders.group_by_kind,
-            hidden_last: folders.hidden_last,
+            folders_first,
+            group_by_kind,
+            hidden_last,
+            first: None,
         });
         self.order = order;
         if chosen && self.is_folder(pane) {
@@ -265,6 +280,7 @@ impl super::Navigator {
         if pane.busy() {
             return Err(super::Refusal::Busy);
         }
+        self.clear_size_sort();
         let path = pane.path().to_owned();
         let patch = self.folders.borrow_mut().forget(&path);
         if let Some(patch) = patch {

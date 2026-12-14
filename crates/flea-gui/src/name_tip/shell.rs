@@ -44,7 +44,6 @@ impl Shell {
                     host.pane.held.listing,
                     right,
                     Rc::as_ptr(&host.list) as usize,
-                    view == View::Dual && side != self.focus_side,
                 ) {
                     candidate.epoch = host.pane.swap.session.generation().raw() as usize;
                     return Some(candidate);
@@ -105,7 +104,6 @@ pub(crate) fn picker(
             view.listing().held().listing,
             right,
             Rc::as_ptr(view.name_tip_state()) as usize,
-            false,
         )
     })
 }

@@ -230,7 +230,6 @@ impl PaneHost {
             hairline: tokens.hairline,
             min_cell: (125. * f32::from(list.typeface.body) / 12.).round(),
             caption_line: f32::from(list.typeface.caption) * 15. / 11.,
-            chrome: tokens.header,
             clip_mark: tokens.clip,
             body_small: f32::from(list.typeface.body_small),
             caption: f32::from(list.typeface.caption),

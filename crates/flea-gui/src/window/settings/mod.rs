@@ -29,6 +29,8 @@ mod plugins;
 mod provenance;
 mod relist;
 #[cfg(test)]
+mod reopen_tests;
+#[cfg(test)]
 mod review_tests;
 #[cfg(test)]
 mod service_tests;
@@ -313,8 +315,7 @@ impl Shell {
         let view = self.settings.panel.clone().expect("settings built");
         view.update(cx, |view, cx| {
             view.panel.facts.pane_path = pane_path;
-            view.panel.side = settings_pages::Side::Pane;
-            view.panel.show_section(view.panel.section);
+            view.begin_showing();
             window.focus(&view.focus, cx);
             cx.notify();
         });

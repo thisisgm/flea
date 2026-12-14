@@ -5,7 +5,6 @@ use crate::{
     strips::status_host::{self, Listing},
     window::pane::PaneHost,
 };
-use flea::i18n::I18n;
 use gpui::App;
 
 pub(super) struct Snapshot {
@@ -58,7 +57,8 @@ pub(super) fn flash(shell: &Shell) -> Option<Snapshot> {
     })
 }
 
-pub(super) fn folder(host: &PaneHost, catalog: &I18n) -> Snapshot {
+pub(super) fn folder(host: &PaneHost, shell: &Shell) -> Snapshot {
+    let catalog = &shell.locale.catalog;
     let kind = host.pane.state.kind;
     let held = &host.pane.held;
     let total = held.total;
@@ -97,22 +97,52 @@ pub(super) fn folder(host: &PaneHost, catalog: &I18n) -> Snapshot {
         .then(|| host.filter.owner.counts(held.listing))
         .flatten()
         .map(|counts| crate::g2::listing_filter::present::status(&counts, catalog));
+    let text = status_host::left(
+        catalog,
+        listing,
+        "",
+        Some((
+            selected,
+            bytes,
+            catalog.locale().format_size(bytes.max(0) as u64),
+        )),
+        filtered.as_deref(),
+    );
+    // Both panes can retain marks. Only the focused pane supplies this count.
+    let text = if shell.view == crate::window::startup::View::Dual
+        && shell
+            .panes
+            .iter()
+            .flatten()
+            .any(|pane| !pane.selected.is_empty())
+    {
+        let side = catalog.tr(side_key(shell.focus_side, shell.mirrored()));
+        format!("{side} · {text}")
+    } else {
+        text
+    };
     Snapshot {
         kind,
         total,
         selected,
-        text: status_host::left(
-            catalog,
-            listing,
-            "",
-            Some((
-                selected,
-                bytes,
-                catalog.locale().format_size(bytes.max(0) as u64),
-            )),
-            filtered.as_deref(),
-        ),
+        text,
     }
+}
+
+fn side_key(side: usize, mirrored: bool) -> &'static str {
+    if (side == 0) != mirrored {
+        "plugins.shelf.rail.left"
+    } else {
+        "plugins.shelf.rail.right"
+    }
+}
+
+#[test]
+fn selection_owner_follows_the_physical_pane_in_both_directions() {
+    assert_eq!(side_key(0, false), "plugins.shelf.rail.left");
+    assert_eq!(side_key(1, false), "plugins.shelf.rail.right");
+    assert_eq!(side_key(0, true), side_key(1, false));
+    assert_eq!(side_key(1, true), side_key(0, false));
 }
 
 /// StatusBar.qml's ElideRight keeps the space before the ellipsis, which GPUI's own truncation trims.

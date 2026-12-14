@@ -69,7 +69,7 @@ fn sort_keys_resort(settings: &str, cx: &mut TestAppContext) {
     assert_eq!(mark(&shell, cx), "name:asc");
     let before = sorts(&shell, cx);
     cx.simulate_keystrokes("s");
-    assert_eq!(mark(&shell, cx), "size:asc", "s steps to the next order");
+    assert_eq!(mark(&shell, cx), "size:desc", "s steps to the next order");
     assert_eq!(sorts(&shell, cx), before + 1, "the sort request goes out");
     assert_eq!(
         cursor(&shell, cx),
@@ -85,12 +85,12 @@ fn sort_keys_resort(settings: &str, cx: &mut TestAppContext) {
     capital(cx, "S");
     assert_eq!(
         mark(&shell, cx),
-        "size:desc",
+        "size:asc",
         "S reverses the order the listing is in"
     );
     assert_eq!(sorts(&shell, cx), before + 2);
     capital(cx, "S");
-    assert_eq!(mark(&shell, cx), "size:asc", "S again reverses it back");
+    assert_eq!(mark(&shell, cx), "size:desc", "S again reverses it back");
     shell.update(cx, |shell, _| shell.stop_for_app_quit());
 }
 

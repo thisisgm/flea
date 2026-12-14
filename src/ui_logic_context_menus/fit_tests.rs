@@ -275,66 +275,32 @@ fn placement() {
         flyout.x,
         480. - 4. - MENU_W,
     );
-    let wide = Rect {
-        x: 0.,
-        y: 0.,
-        w: 1200.,
+}
+
+#[test]
+fn flyouts_share_one_frame_pixel_on_either_side() {
+    let work = Rect {
+        w: 2. * MENU_W - 1.,
         h: 800.,
+        ..Rect::default()
     };
-    check(
-        "a flyout opens beside its parent where it fits",
-        place_flyout(
-            Rect {
-                x: 10.,
-                y: 10.,
-                w: MENU_W,
-                h: 300.,
-            },
-            MENU_W,
-            3 * ROW,
-            80.,
-            wide,
-            4.,
-        )
-        .x,
-        10. + MENU_W,
-    );
-    check(
-        "else it flips to its parent's left",
-        place_flyout(
-            Rect {
-                x: 1000.,
-                y: 10.,
-                w: MENU_W,
-                h: 300.,
-            },
-            MENU_W,
-            3 * ROW,
-            80.,
-            wide,
-            4.,
-        )
-        .x,
-        1000. - MENU_W,
-    );
-    check(
-        "its first row lines up with the row it hangs from",
-        place_flyout(
-            Rect {
-                x: 10.,
-                y: 10.,
-                w: MENU_W,
-                h: 300.,
-            },
-            MENU_W,
-            3 * ROW,
-            80.,
-            wide,
-            4.,
-        )
-        .y,
-        80. - PAD as f32,
-    );
+    for x in [0., work.w - MENU_W] {
+        let parent = Rect {
+            x,
+            y: 10.,
+            w: MENU_W,
+            h: 300.,
+        };
+        let flyout = place_flyout(parent, MENU_W, 3 * ROW, 80., work, 4.);
+        let (left, right) = if x == 0. {
+            (parent, flyout)
+        } else {
+            (flyout, parent)
+        };
+        assert_eq!(left.x + left.w - right.x, 1.);
+        assert_eq!((left.x, right.x + right.w), (0., work.w));
+        assert_eq!(flyout.y, 80. - PAD as f32);
+    }
 }
 
 #[test]

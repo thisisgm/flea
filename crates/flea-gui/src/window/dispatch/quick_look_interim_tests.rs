@@ -91,13 +91,11 @@ fn column<'a>(
         &shell,
         cx,
         path,
-        vec![host::file(
-            "picture.png",
-            "image-png",
-            "PNG image",
-            0o100644,
-        )],
-        1,
+        vec![
+            host::file("picture.png", "image-png", "PNG image", 0o100644),
+            host::file("second.png", "image-png", "PNG image", 0o100644),
+        ],
+        2,
     );
     host::answer(
         &shell,
@@ -374,3 +372,6 @@ fn quick_look_column_interim_frees_the_tile_the_column_let_go(cx: &mut TestAppCo
     cx.simulate_keystrokes("escape");
     host::pump(cx);
 }
+
+#[path = "quick_look_covered_tests.rs"]
+mod covered;

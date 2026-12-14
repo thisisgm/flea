@@ -347,7 +347,7 @@ fn tree_outline_size_sort_seeds_each_folder_size_at_its_outline_row() {
     let (_, _, sized) = crate::backend::ordering::request(&mut listing, dir.path(), &Db::load(), line).unwrap();
     assert_eq!(sized.len(), listing.len(), "one seed per row of the outline numbering");
     let row = |name: &str| (0..listing.len()).find(|&r| listing.name(r) == name).unwrap();
-    let size = |name: &str| sized[row(name)].unwrap().bytes;
+    let size = |name: &str| sized[row(name)].unwrap().size.bytes;
     assert!(size("A") > size("A/B") && size("A/B") > size("C"), "each folder's own walked size sits at its own row");
 }
 

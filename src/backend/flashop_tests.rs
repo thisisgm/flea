@@ -130,7 +130,7 @@ fn press_on_fake(tag: &str, seq: u64, cancelled: bool) -> (Vec<FlashMsg>, bool, 
     let swaps = d.file("swaps", NO_SWAPS);
     let body = format!("#!/bin/sh\ncase \"$1\" in\ndrives) printf '%s' '{{\"drives\":[{{\"dev\":\"sda\",\"system\":false}}]}}' ;;\nopen) : > '{}'; exec python3 -c 'import socket;s=socket.fromfd(0,socket.AF_UNIX,socket.SOCK_SEQPACKET);f=open(\"{}\",\"r+b\");socket.send_fds(s,[b\"O\"],[f.fileno()])' ;;\nesac\n",
         reached.display(), target_path.display());
-    let helper = d.script("stub-udisks", &body).to_string_lossy().to_string();
+    let helper = d.script("stub-udisks", &body);
     let (exe, ui) = roots();
     let host = Host { sys: &f.sys, dev: &f.dev, exe: &exe, ui: &ui, mountinfo: &mountinfo, swaps: &swaps, helper: &helper };
     let (tx, rx) = std::sync::mpsc::channel::<FlashMsg>();

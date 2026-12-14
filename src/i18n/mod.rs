@@ -10,18 +10,20 @@ mod watch;
 
 pub use catalog::substitute;
 use catalog::Catalog;
+use foldhash::{HashMap, HashMapExt};
 pub use locale::Locale;
 #[cfg(test)]
 use paths::catalog_dirs;
 pub use paths::Paths;
 use paths::{env_path, language_code};
-use std::collections::HashMap;
 #[cfg(test)]
 use std::path::Path;
 use std::path::PathBuf;
 #[cfg(test)]
 use watch::stamp;
 use watch::Stamp;
+
+const BUILTIN_ENGLISH: &str = include_str!("../../i18n/en/flea.json");
 
 // Omarchy's English word for each omarchy: reference in en/flea.json, drawn when Omarchy ships no catalog for it (4.0.x has no shell strings).
 const OMARCHY_ENGLISH: [(&str, &str); 6] = [
@@ -256,13 +258,18 @@ impl I18n {
         })
     }
 
-    fn flea_catalog(&mut self, code: &str) -> Catalog {
+    fn flea_catalog(&mut self, code: &str, skip_if: Option<&str>) -> (Catalog, bool) {
         let mut base = Catalog::new();
+        let mut matched = false;
         for root in self.paths.catalogs.clone().iter().rev() {
             let file = self.watch(root.join(code).join("flea.json"));
-            base.extend(catalog::load(&file, false));
+            let Some(text) = catalog::read(&file) else {
+                continue;
+            };
+            matched |= skip_if.is_some_and(|builtin| text == builtin);
+            base.extend(catalog::parse_for(&text, &file, false));
         }
-        base
+        (base, matched)
     }
 
     pub fn reload(&mut self) {
@@ -313,15 +320,13 @@ impl I18n {
             .cloned()
             .unwrap_or_else(|| self.roster.iter().find(|l| l.code == "en").unwrap().clone());
         let code = self.locale.code.clone();
-        self.english = self.flea_catalog("en");
-        self.builtin_english = catalog::parse(include_str!("../../i18n/en/flea.json"), false);
-        self.builtin_english
-            .retain(|key, _| !self.english.contains_key(key));
-        self.builtin_english.shrink_to_fit();
+        let (english, matched) = self.flea_catalog("en", Some(BUILTIN_ENGLISH));
+        self.builtin_english = catalog::fallback_english(&english, BUILTIN_ENGLISH, matched);
+        self.english = english;
         self.translated = if code == "en" {
             Catalog::new()
         } else {
-            self.flea_catalog(&code)
+            self.flea_catalog(&code, None).0
         };
         self.omarchy_english.clear();
         self.omarchy_translated.clear();

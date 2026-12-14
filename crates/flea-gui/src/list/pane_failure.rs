@@ -31,6 +31,10 @@ impl Pane {
         if matches!(operation, "scan" | "window") && !path.is_empty() && path != self.place() {
             return false;
         }
+        // EY-468: one unreadable line is not the listing's answer, so a listing out still lands its pair as v0.3.12 does.
+        if operation == "parse" {
+            return false;
+        }
         if operation != "backend"
             && self
                 .swap
@@ -59,10 +63,6 @@ impl Pane {
             self.retire_anchor();
             return self.swap.can_land(now) && self.commit(now);
         }
-        // EY-468: one unreadable line is not the listing's answer, so a listing out still lands its pair as v0.3.12 does.
-        if operation == "parse" {
-            return false;
-        }
         if operation == "window"
             && !self
                 .swap
@@ -88,6 +88,7 @@ impl Pane {
         {
             return false;
         }
+        // parse-swap fires only after LISTING_WAIT_MS if no ready pair followed a garbled line.
         let target = self.place().to_owned();
         self.requests.cancel();
         self.clear_rows(true);

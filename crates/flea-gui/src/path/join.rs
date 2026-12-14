@@ -57,6 +57,8 @@ impl Shell {
         };
         let inputs = Inputs {
             view: self.view,
+            preview: crate::window::list_preview::toggle(&self.launch.settings.data, self.view)
+                .map(|(_, on)| on),
             sidebar: self
                 .rail_auto_hide()
                 .then(|| self.rail_mode() == crate::rail::Mode::Docked),

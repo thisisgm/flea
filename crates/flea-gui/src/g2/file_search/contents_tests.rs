@@ -127,6 +127,7 @@ fn distinct_palette() -> ListPalette {
         symlink: foreground.opacity(0.8),
         executable: foreground.opacity(0.75),
         marked: foreground.opacity(0.35),
+        selection: crate::palette::Selection::new(foreground, foreground.opacity(0.9)),
         muted_frame: foreground.opacity(0.45),
         tags: theme.tag_menu_inks,
     }

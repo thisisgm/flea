@@ -36,6 +36,7 @@ pub struct SourceParts {
 }
 
 pub struct HtmlView {
+    slot: &'static str,
     pub doc: Html,
     host: Option<Box<dyn HtmlHost>>,
     code_host: Option<Box<dyn Fn() -> Box<dyn code::CodeHost>>>,
@@ -81,7 +82,7 @@ pub struct HtmlView {
 
 impl HtmlView {
     pub fn new(
-        slot: &str,
+        slot: &'static str,
         palette: Palette,
         metrics: Metrics,
         parts: SourceParts,
@@ -89,6 +90,7 @@ impl HtmlView {
         cx: &mut Context<Self>,
     ) -> Self {
         HtmlView {
+            slot,
             doc: Html::new(slot),
             host: None,
             code_host: None,
@@ -209,7 +211,7 @@ impl HtmlView {
             let host = self.code_host.as_ref().map(|make| make());
             let (wrap, catalog) = (self.wrap, self.catalog.clone());
             self.source = Some(cx.new(|cx| {
-                let mut view = CodeView::new("look", typeface, palette, metrics, mark);
+                let mut view = CodeView::new(self.slot, typeface, palette, metrics, mark);
                 view.wrap = wrap;
                 view.set_host(host, cx);
                 if let Some(catalog) = catalog {
@@ -229,7 +231,7 @@ impl HtmlView {
         );
         source.update(cx, |code, cx| {
             if subject {
-                code.max_bytes = if remote { REMOTE_GATE } else { BYTE_GATE };
+                code.max_bytes = self.doc.max_bytes;
                 code.set_subject(&path, size, remote, text, cx);
                 if failed {
                     code.set_read_failed(cx);

@@ -35,8 +35,8 @@ fn sh(script: &str) -> Vec<String> {
 fn stdin_carries_the_secret_and_nothing_else_does() {
     let job = Job {
         argv: sh("cat; printf '|%s' \"$0\" \"$*\""),
-        env: Vec::new(),
         stdin: Some(Secret::from_bytes(CANARY.as_bytes())),
+        ..Job::default()
     };
     assert!(
         !format!("{job:?}").contains(CANARY),
@@ -56,8 +56,7 @@ fn stdin_carries_the_secret_and_nothing_else_does() {
 fn kill_ends_a_hung_child_within_its_bound() {
     let job = Job {
         argv: sh("sleep 30"),
-        env: Vec::new(),
-        stdin: None,
+        ..Job::default()
     };
     let at = Instant::now();
     let (outcome, _) = finish(job, |h| h.kill());
@@ -74,8 +73,8 @@ fn kill_ends_a_hung_child_within_its_bound() {
 fn a_command_that_cannot_start_still_exits() {
     let job = Job {
         argv: vec!["/nonexistent/udisksctl".into()],
-        env: Vec::new(),
         stdin: Some(Secret::from_bytes(b"x")),
+        ..Job::default()
     };
     let (outcome, started) = finish(job, |_| {});
     assert!(!started);

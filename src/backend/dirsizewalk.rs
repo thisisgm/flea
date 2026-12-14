@@ -1,7 +1,7 @@
 use super::stat::{self, open_same, Entry, Identity};
 use super::{Arm, DevLookup, Progress, Tally};
 use crate::backend::copyfile::held_path;
-use std::collections::HashMap;
+use foldhash::{HashMap, HashMapExt};
 use std::ffi::OsString;
 use std::fs::File;
 use std::path::Path;

@@ -75,6 +75,7 @@ fn context_menu_accessibility_refuses_stale_disabled_and_occluded_choices(
                 menu.card.as_mut().unwrap().entries[choice.index].disabled = false;
                 assert!(choice.point(&menu).is_some());
                 menu.flyout = Some(Flyout {
+            preview: false,
                     parent: None,
                     action: "copyAs".into(),
                     card: old_card,

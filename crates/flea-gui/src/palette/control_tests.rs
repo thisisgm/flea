@@ -102,3 +102,83 @@ fn accent_precedence_color7_foreground_fallback() {
         0x181825,
     );
 }
+
+#[test]
+fn band_contrast_uses_the_painted_ground_for_every_stock_theme() {
+    use super::color;
+    use flea::theme::ratio;
+
+    let stock = flea::jsondoc::parse(include_str!(
+        "../../../../tests/fixtures/theme-palettes.json"
+    ))
+    .unwrap();
+    let mut failures = Vec::new();
+    for (name, text) in stock.get("palettes").unwrap().as_object().unwrap() {
+        let theme = Theme::from_text(text.as_str().unwrap());
+        let header = color(theme.background)
+            .mix(color(theme.foreground), crate::list::NORMAL.into())
+            .quantized();
+        let chrome = color(theme.chrome()).quantized();
+        let style = gpui::TextStyle::default();
+        let card = crate::g2::settings_pages::Ink::inherited(&style, theme);
+        let palette = crate::list::Palette::inherited(&style, theme);
+        let plugin = crate::g2::plugin_settings::seam::Tokens::on_surface(&palette, theme);
+        assert_eq!(card.muted_frame, plugin.muted_frame);
+        assert_eq!(card.accent_frame, plugin.accent_frame);
+        let surface = color(theme.surface).quantized();
+        for ground in [surface, color(card.hover).over(surface).quantized()] {
+            for ink in [card.muted_frame, card.accent_frame] {
+                let contrast = ratio(color(ink).quantized(), ground);
+                if contrast < 3. {
+                    failures.push(format!("{name} settings control {contrast:.3}"));
+                }
+            }
+        }
+        for (label, ground, original, drawn, floor) in [
+            (
+                "header",
+                header,
+                theme.metadata,
+                super::header_ink(theme.background, theme.foreground, theme.metadata, 27.),
+                4.5,
+            ),
+            (
+                "view",
+                chrome,
+                theme.muted_frame,
+                super::control_ink(theme.chrome(), theme.muted_frame),
+                super::desktop::CONTROL_RATIO,
+            ),
+            (
+                "surface controls",
+                color(theme.surface).quantized(),
+                theme.muted_frame,
+                super::control_ink(theme.surface, theme.muted_frame),
+                super::desktop::CONTROL_RATIO,
+            ),
+            (
+                "small header",
+                header,
+                theme.metadata,
+                super::header_ink(theme.background, theme.foreground, theme.metadata, 19.),
+                5.6,
+            ),
+            (
+                "small breadcrumb",
+                color(theme.background).quantized(),
+                theme.muted,
+                super::small_label(theme.background, theme.muted),
+                5.6,
+            ),
+        ] {
+            let contrast = ratio(color(drawn).quantized(), ground);
+            if contrast < floor {
+                failures.push(format!("{name} {label} {contrast:.3}"));
+            }
+            if ratio(color(original).quantized(), ground) >= floor {
+                assert_eq!(original, drawn, "{name} {label}");
+            }
+        }
+    }
+    assert!(failures.is_empty(), "{failures:?}");
+}

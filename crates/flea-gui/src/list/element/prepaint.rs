@@ -4,7 +4,7 @@ use crate::{
     list::{
         columns::Column,
         outline,
-        row_text::{bold_name, prepare},
+        row_text::{bold_name, prepare_cached, PrepareEnv},
         Drawn, CACHE_SCREENS, CUT_DIM,
     },
     palette::Theme,
@@ -142,11 +142,24 @@ impl ListElement {
                     clip,
                 )
             };
-            let (prepared, _extra, clip) =
-                rows.get_or_prepare_marked(index, facts, revision, drop, resolve, |extra| {
+            let (prepared, _extra, clip) = rows.get_or_prepare_marked(
+                index,
+                facts,
+                revision,
+                drop,
+                resolve,
+                |extra, captions| {
+                    // Outline indentation only changes the name and clip budgets.
                     let shaping = outline::shaping(&shaping, facts, &metrics, advance.body);
-                    prepare(facts, extra, &shaping, view, &layout, blank, window)
-                });
+                    let env = PrepareEnv {
+                        shaping: &shaping,
+                        view,
+                        layout: &layout,
+                        blank,
+                    };
+                    prepare_cached(facts, extra, &env, captions, window)
+                },
+            );
             let bold_match = marks.cursor && (view.searching || !marks.selected);
             if bold_match && prepared.run.is_some() {
                 prepared
@@ -171,7 +184,10 @@ impl ListElement {
                 }),
             });
         }
-        let text = palette.text_inks(window, cx);
+        let mut text = palette.text_inks(window, cx);
+        if self.states.selected.is_some() {
+            text.selection = palette.selection.for_window(palette.background, window, cx);
+        }
         *drawn = Drawn {
             bounds,
             mask: bounds,

@@ -18,32 +18,48 @@ pub struct Control {
 }
 
 #[cfg_attr(test, derive(Clone))]
-pub struct Target {
-    index: usize,
-    identity: Identity,
+pub enum Target {
+    Row { index: usize, identity: Identity },
+    AddShare,
 }
 
 #[derive(Hash)]
 enum Key<'a> {
-    Favourite(String),
-    Place(Group, Kind, &'a str),
+    Favourite(usize, String),
+    Place(usize, Group, Kind, &'a str),
+    AddShare,
 }
 
 impl Target {
     fn key(&self) -> Key<'_> {
-        match &self.identity {
-            Identity::Favourite(record) => Key::Favourite(flea::jsondoc::render_compact(record)),
-            Identity::Place(group, kind, key) => Key::Place(*group, *kind, key),
+        let Self::Row { index, identity } = self else {
+            return Key::AddShare;
+        };
+        match identity {
+            Identity::Favourite(record) => {
+                Key::Favourite(*index, flea::jsondoc::render_compact(record))
+            }
+            Identity::Place(group, kind, key) => Key::Place(*index, *group, *kind, key),
         }
     }
 
     fn press(&self, producer: &mut Producer, cx: &mut Context<Producer>) {
+        let Self::Row { index, identity } = self else {
+            let mut model = producer.model.borrow_mut();
+            if model.sections.iter().any(|section| section.has_add)
+                && add_control(&producer.laid.borrow(), &model).is_some()
+            {
+                model.add_presses += 1;
+                cx.notify();
+            }
+            return;
+        };
         if producer
-            .entry_at(self.index)
-            .is_some_and(|entry| !entry.invalid_record() && entry.identity() == self.identity)
+            .entry_at(*index)
+            .is_some_and(|entry| !entry.invalid_record() && entry.identity() == *identity)
         {
             producer.cancel_rename(cx);
-            producer.activate(self.index, cx);
+            producer.activate(*index, cx);
         }
     }
 }
@@ -72,7 +88,7 @@ impl RailElement {
             focused,
         } in controls.drain(..)
         {
-            let id = builder.synthetic_node_id((target.index, target.key()));
+            let id = builder.synthetic_node_id(target.key());
             let click = node.supports_action(Action::Click).then_some(target);
             let id = viewport.push(builder, id, bounds, node, click);
             set_active_descendant(builder.parent_node(), id, focused);
@@ -103,21 +119,43 @@ impl RailElement {
 }
 
 fn controls(laid: &Laid, model: &RowsModel, producer: &Producer) -> Vec<Control> {
-    laid.rows
+    let mut controls: Vec<_> = laid
+        .rows
         .iter()
         .filter_map(|row| {
             let entry = producer.entry_at(row.index)?;
             Some(Control {
                 bounds: box_of(row.rect),
                 node: row_node(row, model, !entry.invalid_record()),
-                target: Target {
+                target: Target::Row {
                     index: row.index,
                     identity: entry.identity(),
                 },
                 focused: model.focused && !model.pointer_focus && model.cursor == Some(row.index),
             })
         })
-        .collect()
+        .collect();
+    if let Some(bounds) = add_control(laid, model) {
+        let mut node = Node::new(Role::Button);
+        node.set_label(producer.catalog.tr("network.title"));
+        node.add_action(Action::Click);
+        let at = controls.partition_point(|control| control.bounds.top() < bounds.top());
+        controls.insert(
+            at,
+            Control {
+                bounds,
+                node,
+                target: Target::AddShare,
+                focused: false,
+            },
+        );
+    }
+    controls
+}
+
+fn add_control(laid: &Laid, model: &RowsModel) -> Option<Bounds<Pixels>> {
+    let add = laid.headers.iter().find_map(|header| header.add)?;
+    (!model.cover.hides(box_of(add))).then(|| box_of(add_hit(add)))
 }
 
 fn row_node(row: &LaidRow, model: &RowsModel, enabled: bool) -> Node {

@@ -1,5 +1,6 @@
 // `flea --image-thumb-worker`: zero-dep dlopen image codecs loaded once, one confined forkjail child per image.
 pub mod exif;
+pub(crate) mod handoff;
 pub mod jpeglib;
 pub mod link;
 pub mod pngio;
@@ -11,8 +12,8 @@ use crate::backend::sandbox;
 use crate::backend::thumbs::JOB_TIMEOUT;
 use crate::fdpass;
 use flea::forkjail::{
-    forbid_dumping, landlock_abi, serve_until_idle, Limits, Plan, RLimit, CHILD_MACHINE, CHILD_OK,
-    CHILD_REFUSED, INPUT_FD, NO_LANDLOCK, OUTPUT_FD, READY,
+    forbid_dumping, landlock_abi, serve_until_idle, Limits, Plan, RLimit, CHILD_MACHINE,
+    CHILD_NO_SPACE, CHILD_OK, CHILD_REFUSED, INPUT_FD, NO_LANDLOCK, OUTPUT_FD, READY,
 };
 use std::ffi::{c_void, CStr};
 use std::io::{Read, Write};
@@ -22,7 +23,8 @@ use std::time::Duration;
 
 pub const NO_LIBRARY: u8 = b'L';
 pub const REQUEST_BYTES: usize = 5;
-pub const MAX_SIZE: u32 = 1024;
+const RAW_PACK_FLAG: u8 = 0x80;
+pub const MAX_SIZE: u32 = flea::rawthumb::MAX_DIM;
 pub const MAX_INPUT_BYTES: usize = 64 * 1024 * 1024;
 pub const MAX_DIM: u32 = 32_768;
 pub const MAX_PIXELS: u64 = 100_000_000;
@@ -150,13 +152,31 @@ pub(crate) fn checked_pixel_len(w: u32, h: u32, channels: usize) -> Option<usize
     (w as usize).checked_mul(h as usize)?.checked_mul(channels)
 }
 
-/// Decodes `bytes` of `format`, applies EXIF orientation and aspect-preserving downscale, and encodes PNG.
+struct DecodedThumb {
+    upright: Vec<u8>,
+    width: u32,
+    height: u32,
+    channels: usize,
+    png: Vec<u8>,
+}
+
+#[cfg(test)]
 pub(crate) fn process_bytes(
     codecs: &Codecs,
     bytes: &[u8],
     size: u32,
     format: ImageFormat,
 ) -> Option<Vec<u8>> {
+    Some(decode_and_encode(codecs, bytes, size, format)?.png)
+}
+
+// Applies EXIF orientation and aspect-preserving downscale before encoding PNG.
+fn decode_and_encode(
+    codecs: &Codecs,
+    bytes: &[u8],
+    size: u32,
+    format: ImageFormat,
+) -> Option<DecodedThumb> {
     if bytes.is_empty() || bytes.len() > MAX_INPUT_BYTES || size == 0 || size > MAX_SIZE {
         return None;
     }
@@ -191,8 +211,18 @@ pub(crate) fn process_bytes(
         th,
         decoded.channels,
     )?;
-    let (upright, ow, oh) = exif::apply_orientation(scaled, tw, th, decoded.channels, orient)?;
-    codecs.png.encode(&upright, ow, oh, decoded.channels)
+    let (upright, width, height) =
+        exif::apply_orientation(scaled, tw, th, decoded.channels, orient)?;
+    let png = codecs
+        .png
+        .encode(&upright, width, height, decoded.channels)?;
+    Some(DecodedThumb {
+        upright,
+        width,
+        height,
+        channels: decoded.channels,
+        png,
+    })
 }
 
 fn read_bounded(fd: std::os::fd::RawFd, max_bytes: usize) -> Option<Vec<u8>> {
@@ -221,23 +251,50 @@ fn tighten_nofile() -> bool {
     unsafe { setrlimit(RLIMIT_NOFILE, &limit) == 0 }
 }
 
-fn handle_job(codecs: Codecs, size: u32, format: ImageFormat) -> i32 {
+pub(crate) enum PackReply {
+    Succeeded,
+    Refused,
+    NoSpace,
+    Gone,
+}
+
+fn write_error_exit(err: &std::io::Error) -> i32 {
+    if err.kind() == std::io::ErrorKind::StorageFull {
+        CHILD_NO_SPACE
+    } else {
+        CHILD_MACHINE
+    }
+}
+
+fn handle_job(codecs: Codecs, size: u32, format: ImageFormat, pack_raw: bool) -> i32 {
     if !tighten_nofile() {
         return CHILD_MACHINE;
     }
     let Some(input) = read_bounded(INPUT_FD, MAX_INPUT_BYTES) else {
         return CHILD_REFUSED;
     };
-    let Some(png) = process_bytes(&codecs, &input, size, format) else {
+    let Some(thumb) = decode_and_encode(&codecs, &input, size, format) else {
         return CHILD_REFUSED;
+    };
+    let out_bytes = if pack_raw {
+        let Some(packed) = flea::rawthumb::pack_bgra_and_png(
+            &thumb.upright,
+            thumb.width,
+            thumb.height,
+            thumb.channels,
+            &thumb.png,
+        ) else {
+            return CHILD_REFUSED;
+        };
+        packed
+    } else {
+        thumb.png
     };
     // SAFETY: forkjail placed the job's write-only output file descriptor on OUTPUT_FD before calling work.
     let out_file = unsafe { std::fs::File::from_raw_fd(OUTPUT_FD) };
     let mut out = std::mem::ManuallyDrop::new(out_file);
-    if out.write_all(&png).is_err() {
-        return CHILD_MACHINE;
-    }
-    CHILD_OK
+    out.write_all(&out_bytes)
+        .map_or_else(|err| write_error_exit(&err), |()| CHILD_OK)
 }
 
 fn plan<'a>(payload: &[u8], codecs: Codecs) -> Option<Plan<'a>> {
@@ -245,14 +302,15 @@ fn plan<'a>(payload: &[u8], codecs: Codecs) -> Option<Plan<'a>> {
         return None;
     }
     let size = u32::from_le_bytes([payload[0], payload[1], payload[2], payload[3]]);
-    let format = ImageFormat::from_byte(payload[4])?;
+    let pack_raw = (payload[4] & RAW_PACK_FLAG) != 0;
+    let format = ImageFormat::from_byte(payload[4] & !RAW_PACK_FLAG)?;
     if size == 0 || size > MAX_SIZE {
         return None;
     }
     Some(Plan {
         limits: LIMITS,
         deadline: JOB_TIMEOUT,
-        work: Box::new(move || handle_job(codecs, size, format)),
+        work: Box::new(move || handle_job(codecs, size, format, pack_raw)),
     })
 }
 

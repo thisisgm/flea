@@ -9,6 +9,7 @@ use gpui::{div, prelude::*, px, AnyElement, ClickEvent, Context, MouseButton, Wi
 pub fn open_with(
     ql: &QuickLook,
     look: &Look,
+    is_held: bool,
     window: &mut Window,
     cx: &mut Context<QuickLook>,
 ) -> AnyElement {
@@ -17,9 +18,9 @@ pub fn open_with(
     let run = style.to_run(label.len());
     let advance = window
         .text_system()
-        .layout_line(&label, px(look::BODY), &[run], None)
+        .layout_line(&label, px(ql.scale.body), &[run], None)
         .width;
-    let width = (advance + px(2. * look::GAP + 2.)).max(px(look::SLOT_W));
+    let width = (advance + px(2. * ql.scale.of(look::GAP) + 2.)).max(ql.scale.px(look::SLOT_W));
     let pressed = ql.pressed == Some(Hit::OpenWith);
     let focused = ql.focused == Some(Hit::OpenWith);
     let hovered = ql.hovered == Some(Hit::OpenWith);
@@ -29,7 +30,7 @@ pub fn open_with(
         0.
     };
     let inset_y = if pressed {
-        (look::BUTTON_H * (1. - look::PRESS_SCALE) / 2.).round()
+        (ql.scale.of(look::BUTTON_H) * (1. - look::PRESS_SCALE) / 2.).round()
     } else {
         0.
     };
@@ -61,38 +62,42 @@ pub fn open_with(
         .id("pv1-open-with")
         .debug_selector(|| "pv1-open-with".into())
         .relative()
-        .mt(px(look::GAP))
+        .mt(ql.scale.px(look::GAP))
         .w(width)
-        .h(px(look::BUTTON_H))
+        .h(ql.scale.px(look::BUTTON_H))
         .flex()
         .items_center()
         .justify_center()
-        .cursor_pointer()
         .child(frame)
-        .child(super::card::text(&label, look::BODY, look.foreground))
-        .on_hover(cx.listener(|ql, hovered: &bool, _, cx| {
-            if !ql.is_open() {
-                return;
-            }
-            let now = hovered.then_some(Hit::OpenWith);
-            if ql.hovered != now {
-                ql.hovered = now;
-                cx.notify();
-            }
-        }))
-        .on_mouse_down(
-            MouseButton::Left,
-            cx.listener(|ql, _, _, cx| {
-                if !ql.is_open() {
-                    return;
-                }
-                ql.pressed = Some(Hit::OpenWith);
-                cx.notify();
-            }),
-        )
-        .on_click(cx.listener(|ql, _: &ClickEvent, _, cx| {
-            ql.pressed = None;
-            ql.activate(Hit::OpenWith, cx);
-        }))
+        .child(super::card::text(&label, ql.scale.body, look.foreground))
+        .when(!is_held, |button| {
+            button
+                .on_hover(cx.listener(|ql, hovered: &bool, _, cx| {
+                    if !ql.is_open() {
+                        return;
+                    }
+                    let now = hovered.then_some(Hit::OpenWith);
+                    if ql.hovered != now {
+                        ql.hovered = now;
+                        cx.notify();
+                    }
+                }))
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(|ql, _, _, cx| {
+                        if !ql.is_open() {
+                            return;
+                        }
+                        ql.pressed = Some(Hit::OpenWith);
+                        cx.notify();
+                    }),
+                )
+                .on_click(cx.listener(|ql, _: &ClickEvent, _, cx| {
+                    ql.pressed = None;
+                    if ql.held.is_none() {
+                        ql.activate(Hit::OpenWith, cx);
+                    }
+                }))
+        })
         .into_any_element()
 }

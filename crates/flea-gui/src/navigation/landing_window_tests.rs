@@ -91,7 +91,7 @@ fn m9_g1rows_05_shell_headers_follow_each_sort_pair_and_a_refused_sort(cx: &mut 
                 host.list.borrow().view.order,
                 Order {
                     key: "size",
-                    desc: false
+                    desc: true
                 }
             );
             deliver(shell, "/files", 4, window, cx);
@@ -158,7 +158,7 @@ fn ey476_shell_external_folder_map_updates_memory_not_explicit_order(cx: &mut Te
                 host.nav.order,
                 Order {
                     key: "size",
-                    desc: false
+                    desc: true
                 }
             );
             assert_eq!(

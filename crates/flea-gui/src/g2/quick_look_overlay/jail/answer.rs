@@ -14,7 +14,7 @@ use std::time::{Duration, Instant};
 // Past the job's own deadline, the time the worker has to reap the child and answer.
 const GRACE: Duration = Duration::from_secs(1);
 // How often a waiting decode looks at whether it is still wanted.
-const SLICE_MS: c_int = 20;
+const SLICE_MS: c_int = 5;
 pub(super) const EINTR: i32 = 4;
 
 extern "C" {
@@ -28,8 +28,7 @@ pub(super) enum Heard {
     Lead(Arc<RenderImage>),
 }
 
-// Sample: [PIXELS] or [PIXELS_FINAL] with a memfd, then [SUCCEEDED]; [TOO_LARGE] then [FAILED]; or [LEAD], [CHUNK]..., [END], [SUCCEEDED].
-// A refusal carries the reason the log line names.
+// Sample: [PIXELS] or [PIXELS_FINAL] with a memfd, then [SUCCEEDED]; [TOO_LARGE] then [FAILED]; or [LEAD], [CHUNK]..., [END], [SUCCEEDED]. A refusal carries the reason the log line names.
 pub(super) fn receive(
     socket: &OwnedFd,
     target: (u32, u32),

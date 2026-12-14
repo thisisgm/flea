@@ -1,6 +1,8 @@
 //! Selection follows the rendered text's layout order; Source keeps the file's original bytes.
 use super::{MarkdownView, View};
-use crate::g2::doc_preview::selection::{Chunk, Lines, Span};
+use crate::g2::doc_preview::selection::{
+    input::selected_ink, Chunk, Lines, Position, Span, TO_END,
+};
 use flea::ui_logic_doc_preview::markdown::{
     markdown_flow::{Atom, Laid},
     markdown_layout::Item,
@@ -76,11 +78,24 @@ impl MarkdownView {
             self.wrap,
             self.shown_view() == View::Source,
         );
-        if self.selection_stamp != Some(stamp)
-            || self.status_sentence().is_some()
-            || (self.shown_view() == View::Source && self.source_refused().is_some())
-        {
-            self.selection.clear();
+        let blocked = self.status_sentence().is_some()
+            || (self.shown_view() == View::Source && self.source_refused().is_some());
+        if self.selection_stamp != Some(stamp) || blocked {
+            let same_document = self
+                .selection_stamp
+                .is_some_and(|old| old.0 == stamp.0 && old.5 == stamp.5);
+            let all = self
+                .selection
+                .range()
+                .is_some_and(|range| range.end.byte == TO_END);
+            if same_document && all && !blocked {
+                self.selection.chunks.clear();
+                if let Some(end) = self.selection_end() {
+                    self.selection.extend_all(end);
+                }
+            } else {
+                self.selection.clear();
+            }
             self.selection_stamp = Some(stamp);
         }
         if self.selection.waiting() && !self.selection.dragging() {
@@ -103,6 +118,7 @@ impl MarkdownView {
                 .text
                 .clone()
                 .map(|text| Lines::new(text, Arc::clone(&self.doc.starts)));
+            self.selection.set_pending(false);
             return;
         }
         let range = self.selection.range();
@@ -130,8 +146,10 @@ impl MarkdownView {
         }
         let gaps = &self.selection.gaps;
         self.selection.set_pending(range.is_some_and(|range| {
-            gaps.iter()
-                .any(|gap| range.start.chunk < gap.end && gap.start <= range.end.chunk)
+            (range.end.byte == TO_END && !self.doc.complete)
+                || gaps
+                    .iter()
+                    .any(|gap| range.start.chunk < gap.end && gap.start <= range.end.chunk)
         }));
     }
 
@@ -144,8 +162,31 @@ impl MarkdownView {
         self.selection_chunks(false);
         let local = event.position - point(px(self.bounds.0), px(self.bounds.1));
         self.selection.press(event, local, window, cx);
+        self.selection.arm(window, cx, Self::select_all_text);
         cx.stop_propagation();
         cx.notify();
+    }
+
+    fn selection_end(&self) -> Option<Position> {
+        let chunk = if self.shown_view() == View::Source {
+            self.doc.starts.len().checked_sub(1)?
+        } else {
+            chunk(self.doc.laid.len().checked_sub(1)?, u32::MAX as usize)
+        };
+        Some(Position {
+            chunk,
+            byte: TO_END,
+        })
+    }
+
+    pub(crate) fn select_all_text(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(end) = self.selection_end() {
+            self.selection.all(end, window, cx);
+            self.selection.arm(window, cx, Self::select_all_text);
+            self.selection_chunks(true);
+            self.selection.complete_copy(cx);
+            cx.notify();
+        }
     }
 
     pub(super) fn text_motion(
@@ -167,6 +208,10 @@ impl MarkdownView {
         if self.selection.dragging() {
             self.selection_chunks(true);
             self.selection.release(cx);
+            // Restore link cursors suppressed during text selection, even on release outside.
+            if !self.hits.is_empty() {
+                cx.notify();
+            }
         }
         self.selection.range().is_none()
     }
@@ -176,7 +221,8 @@ impl MarkdownView {
         index: usize,
         run: &GlyphRun,
         origin: gpui::Point<gpui::Pixels>,
-        accent: gpui::Hsla,
+        color: gpui::Hsla,
+        theme: &crate::palette::Theme,
         window: &mut Window,
     ) {
         let Some(span) = self.selection.spans.get(index) else {
@@ -201,7 +247,7 @@ impl MarkdownView {
                     band,
                     part,
                     reach,
-                    (accent, self.palette.foreground),
+                    (theme.accent, selected_ink(color, theme)),
                     window,
                 );
             });
@@ -231,6 +277,8 @@ pub(super) fn span(
         clip: selection.clip.intersect(&bounds),
         line: Arc::clone(line),
         reach: bounds.right(),
+        end_byte: None,
+        middle_elision: None,
     });
     index
 }

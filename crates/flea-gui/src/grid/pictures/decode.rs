@@ -1,6 +1,6 @@
 //! Off-thread thumbnail decode and slot-sized Catmull-Rom downscaling into GPUI BGRA textures.
 use crate::g2::quick_look_overlay::resize::reduce;
-use gpui::{Asset, Context, ImageAssetLoader, RenderImage, Resource, Task};
+use gpui::{Asset, AsyncApp, Context, ImageAssetLoader, RenderImage, Resource, Task};
 use std::{
     fs::File,
     io::{BufRead, BufReader},
@@ -51,24 +51,44 @@ pub(super) fn oversized((w, h): (u32, u32), target: Option<u32>) -> bool {
     })
 }
 
-pub(super) fn spawn_file<T: 'static>(
+pub(super) async fn load_file(
     file: &str,
     target: Option<u32>,
-    cx: &mut Context<T>,
-) -> Task<Option<Decoded>> {
-    let path: Arc<Path> = Arc::from(&*flea::bytename::view(file));
-    let fallback = <ImageAssetLoader as Asset>::load(Resource::Path(Arc::clone(&path)), cx);
-    cx.background_executor().spawn(async move {
-        match decode_png_file(&path, target) {
-            PngOutcome::Decoded(decoded) => Some(decoded),
-            PngOutcome::Invalid => None,
-            PngOutcome::NotPng => {
-                let image = fallback.await.ok()?;
-                Some(fit_loaded(image, target))
-            }
-        }
-    })
+    cx: &mut AsyncApp,
+) -> Option<Decoded> {
+    load_file_with(file, target, cx, || {}).await
 }
+
+async fn load_file_with(
+    file: &str,
+    target: Option<u32>,
+    cx: &mut AsyncApp,
+    on_fallback: impl FnOnce(),
+) -> Option<Decoded> {
+    let path: Arc<Path> = Arc::from(&*flea::bytename::view(file));
+    let png_path = Arc::clone(&path);
+    let png = cx
+        .background_executor()
+        .spawn(async move { decode_png_file(&png_path, target) })
+        .await;
+    match png {
+        PngOutcome::Decoded(decoded) => Some(decoded),
+        PngOutcome::Invalid => None,
+        PngOutcome::NotPng => {
+            cx.update(|app| {
+                on_fallback();
+                let fallback = <ImageAssetLoader as Asset>::load(Resource::Path(path), app);
+                app.background_executor()
+                    .spawn(async move { Some(fit_loaded(fallback.await.ok()?, target)) })
+            })
+            .await
+        }
+    }
+}
+
+#[cfg(test)]
+#[path = "decode_tests.rs"]
+mod tests;
 
 pub(super) fn spawn_shrink<T: 'static>(
     source: Arc<RenderImage>,
@@ -180,7 +200,28 @@ pub(crate) fn decode_png(path: &Path, max_edge: Option<u32>) -> Option<Decoded> 
     }
 }
 
+fn decode_raw_handoff(path: &Path, max_edge: Option<u32>) -> Option<Decoded> {
+    let (sw, sh, bgra) = flea::rawthumb::take_raw(path)?;
+    if let Some(edge) = max_edge.map(|edge| edge.max(1)) {
+        let (tw, th) = fit_edge((sw, sh), edge);
+        if (tw, th) != (sw, sh) {
+            let scaled = reduce_rgba(bgra, (sw, sh), (tw, th), [0, 1, 2, 3]);
+            return Some(Decoded {
+                image: make_render_image(tw, th, scaled)?,
+                capped: Some(edge),
+            });
+        }
+    }
+    Some(Decoded {
+        image: make_render_image(sw, sh, bgra)?,
+        capped: None,
+    })
+}
+
 fn decode_png_file(path: &Path, max_edge: Option<u32>) -> PngOutcome {
+    if let Some(decoded) = decode_raw_handoff(path, max_edge) {
+        return PngOutcome::Decoded(decoded);
+    }
     let Ok(file) = File::open(path) else {
         return PngOutcome::Invalid;
     };

@@ -19,6 +19,7 @@ fn reply(token: u64, state: Answer, first: usize, total: usize, count: usize) ->
         state,
         first,
         total,
+        rev: None,
         lines: (first..first + count)
             .map(|n| run(&format!("fn f{n}()")))
             .collect(),
@@ -150,6 +151,7 @@ fn code_terminal_answers_end_the_file() {
             state,
             first: 1,
             total: 0,
+            rev: None,
             lines: vec![]
         }));
         assert!(!lines.due, "{state:?} asks nothing more");
@@ -371,4 +373,21 @@ fn code_limit_and_plain_lines() {
         Answer::Failed,
         "an unknown state is a failed read, never a partial one"
     );
+}
+
+#[test]
+fn viewport_pins_the_first_revision_and_keeps_change_until_refresh() {
+    let mut lines = engine("/w/file.json");
+    for (token, rev, changed) in [(1, "old", false), (2, "new", true), (3, "old", true)] {
+        let mut answer = reply(token, Answer::Formatted, token as usize, 3, 1);
+        answer.rev = Some(rev.into());
+        lines.sent(token);
+        assert!(lines.answered(answer));
+        assert_eq!(lines.rev.as_deref(), Some("old"));
+        assert_eq!(lines.rev_changed, changed);
+        assert_eq!(lines.held(), token as usize);
+    }
+    lines.fresh();
+    assert_eq!(lines.rev, None);
+    assert!(!lines.rev_changed);
 }

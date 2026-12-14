@@ -2,6 +2,7 @@
 mod cache;
 pub mod markdown;
 mod paging;
+mod pdf_selection;
 pub mod poppler;
 pub mod render;
 pub mod selection;

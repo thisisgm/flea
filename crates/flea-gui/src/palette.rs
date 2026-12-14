@@ -14,7 +14,7 @@ mod tag_hue_tests;
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Theme {
     pub glass: GlassInputs,
-    /// The desktop portal requests stronger structural separators and selection edges.
+    /// The desktop portal requests stronger structural separators and selection contrast.
     pub high_contrast: bool,
     pub background: Hsla,
     pub foreground: Hsla,
@@ -112,6 +112,10 @@ pub(crate) fn color(ink: Hsla) -> flea::theme::Color {
     flea::theme::Color::rgb(ink.r.into(), ink.g.into(), ink.b.into()).alpha(ink.a.into())
 }
 
+// Extremes of the desktop visible behind a translucent listing.
+pub(crate) const BACKDROP_LIMITS: [flea::theme::Color; 2] =
+    [flea::theme::Color::BLACK, flea::theme::Color::WHITE];
+
 pub(crate) const NAME_CONTRAST: f64 = 4.5;
 pub(crate) const HIDDEN_NAME_STRENGTH: f64 = 0.65;
 
@@ -138,7 +142,7 @@ thread_local! {
     static HIDDEN_NAME: std::cell::Cell<HiddenName> = const { std::cell::Cell::new(None) };
 }
 
-fn role(color: flea::theme::Color) -> Hsla {
+pub(crate) fn role(color: flea::theme::Color) -> Hsla {
     Rgba {
         r: color.r as f32,
         g: color.g as f32,
@@ -155,6 +159,9 @@ impl Global for ParsedTheme {}
 
 mod defaults;
 mod desktop;
+mod selection;
+pub(crate) use desktop::{control_ink, header_ink, on_ground, row_control, small_label};
+pub(crate) use selection::{RowIcons, Selection, TARGET as SELECTION_CONTRAST_TARGET};
 
 /// The requested output-image background, independent of the window theme.
 pub(crate) fn output_background(

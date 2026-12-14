@@ -39,7 +39,7 @@ fn ratio(a: [f64; 3], b: [f64; 3]) -> f64 {
     (a.max(b) + 0.05) / (a.min(b) + 0.05)
 }
 
-fn contrast(ink: Hsla, ground: Hsla) -> f64 {
+pub(crate) fn contrast(ink: Hsla, ground: Hsla) -> f64 {
     ratio(over(ink, rgb(ground)), rgb(ground))
 }
 

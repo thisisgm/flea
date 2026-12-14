@@ -76,9 +76,10 @@ pub struct Shell {
     pub(crate) dual_written: Option<String>,
     pub(crate) dual_drag: Option<crate::dual::Drag>,
     pub(crate) dual_hover: bool,
+    pub(crate) list_preview: crate::window::list_preview::Divider,
     pub(crate) sidebar: crate::window::sidebar_edge::SidebarEdge,
     pub(crate) dual_blur: Option<gpui::Subscription>,
-    pub(crate) deadlines: [Option<Task<()>>; 2],
+    pub(crate) deadlines: [Option<(usize, Task<()>)>; 2],
     /// The one wake at local midnight while Highlight today's dates is on.
     pub(crate) midnight: Option<Task<()>>,
     pub(crate) opener: [crate::window::dispatch::opener::Lane; 2],
@@ -176,6 +177,7 @@ impl Shell {
             dual_written: None,
             dual_drag: None,
             dual_hover: false,
+            list_preview: Default::default(),
             sidebar: Default::default(),
             dual_blur: None,
         };
@@ -263,19 +265,13 @@ impl Shell {
         let started = Backend::start_listing(&listing);
         match started {
             Ok(backend) => {
-                let replies = backend.replies.clone();
-                host.reader = Some(cx.spawn_in(window, async move |this, cx| {
-                    while let Ok(event) = replies.recv().await {
-                        if cx
-                            .update(|window, cx| {
-                                this.update(cx, |shell, cx| shell.receive(side, event, window, cx))
-                            })
-                            .is_err()
-                        {
-                            break;
-                        }
-                    }
-                }));
+                host.reader = Some(Self::backend_reader(
+                    side,
+                    &mut host,
+                    backend.replies.clone(),
+                    window,
+                    cx,
+                ));
                 // Each backend watches the clipboard from its start, as Backend.qml does.
                 self.clipboard.board.watch(
                     side as u64,

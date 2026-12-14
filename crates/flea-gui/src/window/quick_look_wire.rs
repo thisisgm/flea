@@ -165,14 +165,20 @@ fn runs(doc: &Json) -> Vec<Vec<(i64, String)>> {
         .collect()
 }
 
-/// Sample input: {"t":"code","token":4,"slot":"look","state":"styled","first":1,"total":2,"lines":[[5,"fn"],[]]}.
+/// Sample input: {"t":"code","token":4,"slot":"look","state":"styled","formatted":true,"first":1,"total":2,"lines":[[5,"fn"],[]]} (also slot "column").
 pub(crate) fn code_reply(doc: &Json) -> code_view::Reply {
+    let state = Answer::parse(doc.get("state").and_then(Json::as_str).unwrap_or(""));
+    let state = match (state, doc.get("formatted").and_then(Json::as_bool)) {
+        (Answer::Styled, Some(true)) => Answer::Formatted,
+        _ => state,
+    };
     code_view::Reply {
         token: number(doc, "token") as u64,
-        state: Answer::parse(doc.get("state").and_then(Json::as_str).unwrap_or("")),
+        state,
         first: doc.get("first").map_or(1, |_| number(doc, "first")),
         total: number(doc, "total"),
         lines: runs(doc),
+        rev: doc.get("rev").and_then(Json::as_str).map(str::to_owned),
     }
 }
 
@@ -222,4 +228,26 @@ pub(crate) fn font_reply(doc: &Json) -> flea::ui_logic_doc_preview::font::Reply 
             .map(str::to_owned)
             .collect(),
     }
+}
+
+#[test]
+fn r3_code_wire_distinguishes_formatted_and_styled_in_both_slots() -> Result<(), String> {
+    for slot in ["look", "column"] {
+        for (flag, expected, rev) in [
+            (
+                r#","formatted":true,"rev":"00112233445566778899aabbccddeeff""#,
+                Answer::Formatted,
+                Some("00112233445566778899aabbccddeeff"),
+            ),
+            ("", Answer::Styled, None),
+        ] {
+            let line =
+                format!(r#"{{"t":"code","token":4,"slot":"{slot}","state":"styled"{flag}}}"#);
+            let doc = flea::jsondoc::parse(&line)?;
+            let reply = code_reply(&doc);
+            assert_eq!(reply.state, expected, "{slot}");
+            assert_eq!(reply.rev.as_deref(), rev, "{slot}");
+        }
+    }
+    Ok(())
 }

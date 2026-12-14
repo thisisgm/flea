@@ -1,8 +1,8 @@
-use super::{dirsize::DirSize, listing::Listing, meta::stat_all, sort::name_order};
+use super::{dirsize::SortSizes, listing::Listing, meta::stat_all, sort::name_order};
 use std::{cmp::Ordering, path::Path, time::Instant};
 
 // The TUI keeps folders alphabetic before size-sorted files; folder display sizes stay viewport requests.
-pub fn sort(l: &mut Listing, base: &Path, desc: bool, hidden_last: bool) -> (f64, f64, Vec<Option<DirSize>>) {
+pub fn sort(l: &mut Listing, base: &Path, desc: bool, hidden_last: bool) -> (f64, f64, SortSizes) {
     let (stats, ms) = stat_all(base, l);
     let start = Instant::now();
     let mut indices: Vec<usize> = (0..l.len()).collect();

@@ -282,3 +282,107 @@ fn plugin_rows_wash_under_a_resting_pointer_only_with_highlight_on_hover(cx: &mu
         );
     }
 }
+
+#[gpui::test]
+fn mounted_plugins_follow_settings_size_and_keep_long_labels_clear_of_targets(
+    cx: &mut TestAppContext,
+) {
+    use crate::g2::settings_pages::{Facts, MemoryStore, Panel, SettingsView};
+    use crate::list::{hover_wash::HoverWash, Typeface};
+    use gpui::AppContext;
+
+    let wire = Rc::new(Recorder::default());
+    let sent = wire.clone();
+    let (settings, cx) = cx.add_window_view(move |window, cx| {
+        let catalog = crate::row::fit_tests::catalog("de");
+        let mut panel = Panel::new(
+            Box::new(MemoryStore::new(flea::jsondoc::parse("{}").unwrap())),
+            Facts::default(),
+            catalog.clone(),
+        );
+        panel.show_section("plugins");
+        let mut view = SettingsView::new(panel, cx);
+        let plugin = cx.new(|cx| PluginsPane::new(catalog, sent, tokens(), 8., cx));
+        plugin.update(cx, |pane, cx| {
+            let mut local = checksums(true, None);
+            local.manifest.name = "Prüfsummen für die ausgewählten Dateien vergleichen".repeat(3);
+            pane.receive(&listing(1, vec![local]), cx);
+        });
+        cx.observe(&plugin, |_, _, cx| cx.notify()).detach();
+        view.plugins = Some(plugin);
+        window.focus(&view.focus, cx);
+        view
+    });
+    cx.simulate_resize(size(px(920.), px(760.)));
+    cx.update(|_, cx| cx.set_global(HoverWash(true)));
+    let plugins = settings.read_with(cx, |view, _| view.plugins.clone().unwrap());
+    for base in [10, 20, 14] {
+        settings.update(cx, |view, cx| {
+            view.typeface = Typeface::omarchy_default().at_base(base);
+            cx.notify();
+        });
+        cx.run_until_parked();
+        draw(cx);
+        let scale = settings.read_with(cx, |view, _| view.panel.scale);
+        let (row, check, heading) = plugins.read_with(cx, |pane, _| {
+            let bounds = |id| pane.probe.bounds(id).unwrap();
+            let row = bounds("row:mtorvik.checksums");
+            let slot = bounds("fact-test:1:1");
+            let label = bounds("fact-test:1:2");
+            let check = bounds("fact-test:1:3");
+            let chevron = bounds("fact-test:1:4");
+            assert_eq!(row.size.height, px(scale.row));
+            assert_eq!(slot.size.width, px(scale.of(19.)));
+            assert_eq!(check.size, size(px(scale.of(18.)), px(scale.of(18.))));
+            assert_eq!(chevron.size.width, px(scale.of(19.)));
+            assert!(label.right() + px(scale.of(9.)) <= check.left());
+            assert!(chevron.right() <= row.right() - px(scale.of(14.)));
+            let title = bounds("heading:plugins.installed");
+            let caption = f32::from(pane.input_typeface.caption);
+            assert!((f32::from(title.size.height) - 1.2 * caption).abs() <= 1.);
+            (row, check, bounds("row:plugins.installed"))
+        });
+        cx.simulate_mouse_move(row.center(), None, Modifiers::none());
+        draw(cx);
+        cx.update(|window, _| {
+            let painted = |bounds, fill| {
+                window
+                    .painted_quads()
+                    .iter()
+                    .any(|quad| quad.bounds == bounds && quad.background.as_solid() == Some(fill))
+            };
+            let factor = window.scale_factor();
+            assert!(painted(
+                heading.scale(factor),
+                tokens().accent.opacity(0.18)
+            ));
+            assert!(painted(row.scale(factor), tokens().hover()));
+        });
+        if base == 14 {
+            assert_eq!(row.size.height, px(37.));
+        }
+        cx.simulate_keystrokes("enter");
+        cx.run_until_parked();
+        draw(cx);
+        let cancel = cx.debug_bounds("plugins-card-cancel").unwrap();
+        assert_eq!(cancel.size.height, px(scale.of(30.)));
+        cx.simulate_keystrokes("escape");
+        cx.run_until_parked();
+        draw(cx);
+        if base == 20 {
+            cx.simulate_click(check.center(), Modifiers::none());
+            assert!(wire.last().contains(r#""op":"disable""#));
+            cx.simulate_keystrokes("up");
+        }
+    }
+}
+
+#[cfg(target_os = "linux")]
+impl PluginsPane {
+    pub(in crate::g2) fn with_test_plugin(cx: &mut gpui::Context<Self>) -> Self {
+        let wire = Rc::new(Recorder::default());
+        let mut pane = Self::new(english(), wire, tokens(), 8., cx);
+        pane.receive(&listing(1, vec![checksums(true, None)]), cx);
+        pane
+    }
+}

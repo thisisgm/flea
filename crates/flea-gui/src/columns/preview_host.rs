@@ -57,8 +57,6 @@ pub trait PreviewProducer {
     fn follow_selection(&mut self);
     fn arm_settle(&mut self);
     fn ask_cursor_thumb(&mut self);
-    /// One flea.column* preview function forwarded whole; None while the producer has not ported it.
-    fn ipc(&self, function: &str, arguments: &[String]) -> Option<String>;
 }
 
 /// The moment a cursor move reads besides the cursor itself.
@@ -66,6 +64,8 @@ pub trait PreviewProducer {
 pub struct Moment {
     /// A carried landing in flight with no cursor row yet: the rows empty before they fill.
     pub carried_gap: bool,
+    /// The cursor's viewport rows are pending, so the previous Child stays painted.
+    pub window_miss: bool,
     /// A filter hid the cursor row with rows still shown; the move lands one event later.
     pub filter_hid_cursor: bool,
     pub settled: bool,
@@ -126,7 +126,7 @@ impl Host {
         if self.shown.matches(cursor) {
             return Move::Same;
         }
-        if moment.carried_gap {
+        if moment.carried_gap || moment.window_miss {
             return Move::KeptThroughCarry;
         }
         if !moment.settled && moment.filter_hid_cursor {
@@ -210,11 +210,6 @@ impl Host {
         } else {
             !self.shown.has_row || !settings.column || preview_ready
         }
-    }
-
-    /// The preview column counts as shown when the child folder or the file preview draws, else the active track is rightmost.
-    pub fn third_shown(&self, settings: PreviewSettings) -> bool {
-        self.shown.is_dir || (self.shown.has_row && settings.column)
     }
 
     /// The file preview draws in the third column, never for a folder.

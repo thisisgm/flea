@@ -53,7 +53,7 @@ fn open(view: View) -> (TestAppContext, Handle, impl FnMut() -> Option<String>) 
                     order: folders.peek_order(path),
                     keep: &columns.area.drawn,
                 }
-                .line();
+                .line(false);
                 assert_eq!(
                     received().as_deref(),
                     Some(expected.as_str()),

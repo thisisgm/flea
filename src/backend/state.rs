@@ -3,8 +3,8 @@ use crate::backend::aliases::Aliases;
 use crate::backend::archive::Formats;
 use crate::backend::icons::Names;
 use crate::backend::kind::Kinds;
-use crate::backend::listing::Listing;
 use crate::backend::lazy::Lazy;
+use crate::backend::listing::Listing;
 use crate::backend::mime::Db;
 use crate::backend::rowguard::FIRST_LISTING;
 use crate::backend::search::Search;
@@ -41,6 +41,8 @@ pub struct State {
     pub outline: super::outline::Session,
     pub contents: super::contents::Slot,
     pub git: Option<super::gitreq::Worker>,
+    pub(super) metadata: super::metareq::Workers,
+    pub(super) peeks_out: usize,
     pub listing: Listing,
     pub base: PathBuf,
     // Only the rows a client named, so this never grows with the directory; see AGENTS.md "Thumbnail requests".
@@ -55,7 +57,7 @@ pub struct State {
     // The last window's mode, mtime and link-dir flag per row, so a thumb request reuses them with no stat.
     pub window_meta: HashMap<usize, (u32, i64, bool)>,
     // Answered directory rows, kept until the next list or sort reassigns what a row index names.
-    pub dirsizes: HashMap<usize, (u64, bool)>,
+    pub dirsizes: HashMap<usize, super::dirsize::CachedSize>,
     // Rows still to walk, one at a time; dirsizecancel empties this without touching dirsizes.
     pub dirsize_queue: Vec<usize>,
     pub dirsize_worker: super::dirsizeworker::Worker,
@@ -79,11 +81,30 @@ pub struct State {
 
 impl Tables {
     // Empty windows use the same envelope without demanding any row services.
-    pub(crate) fn rows_line(&self, base: &std::path::Path, listing: &Listing, metas: &[super::meta::Meta], start: usize, ms: f64) -> String {
+    pub(crate) fn rows_line(
+        &self,
+        base: &std::path::Path,
+        listing: &Listing,
+        metas: &[super::meta::Meta],
+        start: usize,
+        ms: f64,
+    ) -> String {
         if metas.is_empty() {
             return super::rows::empty_line(start, ms);
         }
-        super::rows::rows_line(base, listing, metas, crate::backend::rows::Window { start, ms }, crate::backend::rows::Services { mime: &self.mime, icons: &self.icons, aliases: &self.aliases, thumbs: &self.thumbs, kinds: &mut self.kinds.borrow_mut() })
+        super::rows::rows_line(
+            base,
+            listing,
+            metas,
+            crate::backend::rows::Window { start, ms },
+            crate::backend::rows::Services {
+                mime: &self.mime,
+                icons: &self.icons,
+                aliases: &self.aliases,
+                thumbs: &self.thumbs,
+                kinds: &mut self.kinds.borrow_mut(),
+            },
+        )
     }
 
     pub fn load() -> Tables {
@@ -93,14 +114,43 @@ impl Tables {
         let mime = Lazy::new(|| Arc::new(Db::load()));
         let icons = Lazy::new(|| Arc::new(Names::load()));
         let formats = Lazy::new(|| Arc::new(Formats::probe()));
-        Tables { mime, icons, aliases, thumbs, kinds: RefCell::new(Kinds::new()), formats }
+        Tables {
+            mime,
+            icons,
+            aliases,
+            thumbs,
+            kinds: RefCell::new(Kinds::new()),
+            formats,
+        }
     }
 }
 
 impl State {
+    // A silent correction may also use complete worker answers that could not be watched.
+    pub fn sort_sizes(&mut self, settle: bool) -> super::dirsize::Known {
+        let known = self
+            .dirsizes
+            .iter()
+            .filter(|&(&row, size)| {
+                use super::dirsize::CachedSize::{WorkerFloor, WorkerUnpinned};
+                (matches!(size, WorkerFloor(_)) || (settle && matches!(size, WorkerUnpinned(_))))
+                    && row < self.listing.len()
+                    && self.listing.is_dir(row)
+            })
+            .map(|(&row, &size)| (self.listing.path(&self.base, row), size))
+            .collect();
+        self.settled.snapshot(&self.base, known, |parent| {
+            !self.outline.disabled && self.outline.open.contains(parent)
+        })
+    }
+
     // Every window clamps against the full known result count without adopting its held remainder.
     pub(crate) fn window_start(&self, start: usize) -> usize {
-        let held = self.search_session.as_ref().and_then(|session| session.pending_rest.as_ref()).map_or(0, |rest| rest.len());
+        let held = self
+            .search_session
+            .as_ref()
+            .and_then(|session| session.pending_rest.as_ref())
+            .map_or(0, |rest| rest.len());
         start.min(self.listing.len().saturating_add(held))
     }
 
@@ -110,14 +160,25 @@ impl State {
             outline: Default::default(),
             contents: Default::default(),
             git: None,
-            listing: Listing::new(), base: PathBuf::new(), asked: Vec::new(), outstanding: 0, deferred: Default::default(),
+            metadata: Default::default(),
+            peeks_out: 0,
+            listing: Listing::new(),
+            base: PathBuf::new(),
+            asked: Vec::new(),
+            outstanding: 0,
+            deferred: Default::default(),
             trash_asked: Vec::new(),
             thumb_mtimes: HashMap::new(),
             thumb_replies: Default::default(),
             window_meta: HashMap::new(),
-            dirsizes: HashMap::new(), dirsize_queue: Vec::new(), dirsize_worker,
+            dirsizes: HashMap::new(),
+            dirsize_queue: Vec::new(),
+            dirsize_worker,
             settled: Default::default(),
-            search: None, search_reported: Instant::now(), generation: FIRST_LISTING - 1, held: Held::List,
+            search: None,
+            search_reported: Instant::now(),
+            generation: FIRST_LISTING - 1,
+            held: Held::List,
             search_session: None,
             search_remap: Default::default(),
             clip_watching: false,
@@ -125,4 +186,3 @@ impl State {
         }
     }
 }
-

@@ -30,11 +30,13 @@ impl Shell {
                 Action::Spawn(argv, failed) => {
                     let (done, outcome) = async_channel::bounded(1);
                     std::thread::spawn(move || {
-                        let status = command(&argv)
-                            .stdin(Stdio::null())
-                            .stdout(Stdio::null())
-                            .stderr(Stdio::null())
-                            .status();
+                        let status = send_command(&argv).and_then(|mut command| {
+                            command
+                                .stdin(Stdio::null())
+                                .stdout(Stdio::null())
+                                .stderr(Stdio::null())
+                                .status()
+                        });
                         let _ = done.send_blocking(status.is_ok_and(|status| status.success()));
                     });
                     cx.spawn_in(window, async move |this, cx| {
@@ -111,6 +113,31 @@ impl Shell {
     }
 }
 
+fn send_command(argv: &[String]) -> std::io::Result<Command> {
+    send_command_with(argv, || {
+        flea::taildrop_send::gui_sender(&crate::window::startup::binary())
+            .inspect_err(|error| eprintln!("flea: {error}"))
+    })
+}
+
+fn send_command_with(
+    argv: &[String],
+    sender: impl FnOnce() -> std::io::Result<std::path::PathBuf>,
+) -> std::io::Result<Command> {
+    use flea::{bytename, taildrop_send};
+
+    let Some((program, arguments)) = argv.split_first() else {
+        return Err(std::io::Error::from(std::io::ErrorKind::InvalidInput));
+    };
+    let mut command = if program == taildrop_send::GUI_SENDER {
+        Command::new(sender()?)
+    } else {
+        Command::new(bytename::text_path(program).as_ref())
+    };
+    command.args(bytename::args(arguments));
+    Ok(command)
+}
+
 fn command(argv: &[String]) -> Command {
     let mut command = Command::new(argv.first().map_or("", String::as_str));
     command.args(argv.iter().skip(1));
@@ -129,3 +156,49 @@ fn exit_code(status: &std::process::ExitStatus) -> i32 {
 #[cfg(test)]
 #[path = "bfx_net_process_tests.rs"]
 mod bfx_net_tests;
+
+#[cfg(test)]
+mod send_tests {
+    use super::*;
+    use flea::{bytename::ExactText, taildrop_send::GUI_SENDER};
+    use std::ffi::OsStr;
+    use std::io;
+    use std::os::unix::ffi::OsStrExt;
+    use std::path::{Path, PathBuf};
+
+    #[test]
+    fn gui_sender_uses_the_resolved_alias_and_keeps_the_resolver_error() {
+        let argv = [GUI_SENDER.into(), "peer".into()];
+        let alias = PathBuf::from("/tmp/flea-fixture/flea-taildrop-send");
+        let command = send_command_with(&argv, || Ok(alias.clone())).unwrap();
+        assert_eq!(command.get_program(), alias.as_os_str());
+        assert_eq!(command.get_args().collect::<Vec<_>>(), ["peer"]);
+
+        let denied = send_command_with(&argv, || {
+            Err(io::Error::new(
+                io::ErrorKind::PermissionDenied,
+                "alias refused",
+            ))
+        })
+        .unwrap_err();
+        assert_eq!(denied.kind(), io::ErrorKind::PermissionDenied);
+        assert_eq!(denied.to_string(), "alias refused");
+    }
+
+    #[test]
+    fn send_command_decodes_exact_program_and_argument_bytes() {
+        let program = OsStr::from_bytes(b"/tmp/sender\xff");
+        let argument = OsStr::from_bytes(b"/tmp/file\xfe");
+        let command = send_command(&[
+            Path::new(program).exact_text().into_owned(),
+            Path::new(argument).exact_text().into_owned(),
+        ])
+        .unwrap();
+        assert_eq!(command.get_program(), program);
+        assert_eq!(command.get_args().collect::<Vec<_>>(), [argument]);
+        assert_eq!(
+            send_command(&[]).unwrap_err().kind(),
+            io::ErrorKind::InvalidInput
+        );
+    }
+}

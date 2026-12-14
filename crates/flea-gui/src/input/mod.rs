@@ -1,5 +1,6 @@
 //! Native input policy shared by the mounted view and the window's read-only observers.
-mod actions;
+pub(crate) mod actions;
+pub(crate) mod cursor_settle;
 pub(crate) use actions::follow_cursor;
 mod band;
 mod element;
@@ -29,7 +30,7 @@ pub(crate) const TOUCH_GAIN: f32 = 2.5;
 
 pub(crate) use element::grid_surface;
 pub use element::{surface, surface_with, Painted};
-use gpui::{Bounds, Pixels, Point};
+use gpui::{Bounds, Modifiers, Pixels, Point};
 #[cfg(test)]
 pub(crate) use pointer::Press;
 use selection::Selection;
@@ -121,6 +122,7 @@ pub struct PaneInput {
     pub(crate) motion_at: Option<std::time::Instant>,
     epoch: Option<std::time::Instant>,
     pub(crate) queued: Option<actions::Queued>,
+    pub(crate) cursor_settle: cursor_settle::CursorSettle,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -201,11 +203,10 @@ pub struct Band {
     pub anchor: (f32, f32),
     pub end: (f32, f32),
     pub before: Vec<usize>,
+    pub before_lone: bool,
     pub cursor: usize,
     pub active: bool,
-    pub additive: bool,
-    /// A Shift tap that never travels keeps the selection, as SelectionBand.qml does.
-    pub shift: bool,
+    pub modifiers: Modifiers,
     pub direction: f32,
     pub last: Option<usize>,
     pub cells: Option<(usize, usize, usize, usize)>,
@@ -381,7 +382,7 @@ impl PaneInput {
         if let Some(band) = self.band.take().filter(|band| band.active) {
             *selected = band.before;
             *cursor = band.cursor;
-            self.selection.changed(selected);
+            self.selection.restore(selected, band.before_lone);
         }
         self.grab = None;
         self.timer = None;

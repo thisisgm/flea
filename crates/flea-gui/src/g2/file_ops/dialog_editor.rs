@@ -210,7 +210,9 @@ impl FieldView for Shell {
         self.dialog_active(window)
     }
     fn field_palette(&self) -> CardPalette {
-        self.rename.ime.palette.expect("mounted card palette")
+        self.rename.ime.palette.unwrap_or_else(|| {
+            CardPalette::from_theme(&Default::default(), Default::default(), self.corner)
+        })
     }
     fn field_focus(&self) -> Option<FocusHandle> {
         Some(self.focus.clone())

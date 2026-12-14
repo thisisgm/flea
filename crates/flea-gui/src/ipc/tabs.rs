@@ -171,7 +171,7 @@ impl Adapter for MountedTabsAdapter<'_> {
                 + bar::PAD_X
                 + slot as f32 * frame.tab_width
                 + frame.tab_width / 2.;
-            let y = f32::from(bounds.origin.y) + bar::HEIGHT / 2.;
+            let y = f32::from(bounds.origin.y + bounds.size.height / 2.);
             Some(format!("{} {}", round(x), round(y)))
         })()
         .unwrap_or_default();

@@ -39,8 +39,10 @@ fn glass_unknown_paint_cannot_be_reported_as_the_requested_alpha(cx: &mut TestAp
         )
         .unwrap()
     });
-    cx.update_window(handle.into(), |_, window, cx| window.draw(cx).clear(cx))
-        .unwrap();
+    cx.update_window(handle.into(), |_, window, cx| {
+        glass::samples::capture(window, cx)
+    })
+    .unwrap();
     handle
         .update(cx, |_, window, cx| {
             assert_eq!(
@@ -228,7 +230,10 @@ fn glass_dual_path_paints_once_and_retires_on_view_change(cx: &mut TestAppContex
             });
         })
         .unwrap();
-    draw(handle, cx);
+    cx.update_window(handle.into(), |_, window, cx| {
+        glass::samples::capture(window, cx)
+    })
+    .unwrap();
     handle
         .update(cx, |root, window, cx| {
             let bounds = root.shell.read_with(cx, |shell, cx| {
@@ -267,7 +272,10 @@ fn glass_dual_path_paints_once_and_retires_on_view_change(cx: &mut TestAppContex
                 .update(cx, |shell, cx| shell.set_view(View::List, window, cx));
         })
         .unwrap();
-    draw(handle, cx);
+    cx.update_window(handle.into(), |_, window, cx| {
+        glass::samples::capture(window, cx)
+    })
+    .unwrap();
     handle
         .update(cx, |_, window, cx| {
             assert_eq!(

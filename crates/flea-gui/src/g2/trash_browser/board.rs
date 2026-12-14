@@ -2,8 +2,8 @@
 use crate::list::{Metrics, Typeface};
 use gpui::{Pixels, SharedString};
 
-/// The flash card scales this 27 px board strip height with its type.
-pub const STRIP_H: f32 = 27.;
+/// The flash card scales the common strip height with its type.
+pub const STRIP_H: f32 = Metrics::BAR_HEIGHT;
 /// `.cbtn`: a slot at least 24 wide around a 16 glyph.
 pub const CBTN_W: f32 = 24.;
 pub const CBTN_GLYPH: f32 = 16.;
@@ -18,16 +18,16 @@ const BOARD_BODY_SMALL: f32 = 13.;
 /// The Trash view's measures at a text size, as TrashView.qml takes them from Theme.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Board {
-    /// The strip, `.chrome`: 27 tall at 14, row padding, the gap, caption type, a hairline under it.
+    /// The strip, `.chrome`: 30 tall at 14, row padding, the gap, caption type, a hairline under it.
     pub strip_h: f32,
     pub pad_x: f32,
     pub gap: f32,
     pub cbtn_w: f32,
     pub cbtn_glyph: f32,
-    /// Empty Trash…: Theme.chromeControlHeight, 20 tall at 14, with the gap as its padding.
+    /// Strip actions are 23 tall at 14, with the gap as horizontal padding.
     pub button_h: f32,
     pub button_pad: f32,
-    /// The column header, the strip's height again, a mark slot, then Original Location and Deleted.
+    /// The column header, 30 tall at 14, a mark slot, then Original Location and Deleted.
     pub header_h: f32,
     pub slot: f32,
     pub location_w: f32,
@@ -50,7 +50,7 @@ impl Board {
         let cbtn_glyph = board(CBTN_GLYPH);
         let mark = metrics.mark.round();
         Self {
-            strip_h: metrics.header,
+            strip_h: metrics.chrome,
             pad_x: metrics.pad,
             gap: metrics.gap,
             cbtn_w: CBTN_W.max(cbtn_glyph),

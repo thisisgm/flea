@@ -59,6 +59,7 @@ impl Shell {
         })
     }
 
+    /// The approved no-match mark over its headline, centred in its box; a query too long for `room` elides to fit.
     pub(crate) fn search_empty(
         &self,
         side: usize,
@@ -66,18 +67,6 @@ impl Shell {
         window: &Window,
         cx: &Context<Self>,
     ) -> Option<AnyElement> {
-        self.no_match_hero(side, room, window, cx)
-            .map(|(hero, _)| hero)
-    }
-
-    /// The approved no-match mark over its headline, centred in its box; a query too long for `room` elides to fit.
-    pub(crate) fn no_match_hero(
-        &self,
-        side: usize,
-        room: f32,
-        window: &Window,
-        cx: &Context<Self>,
-    ) -> Option<(AnyElement, f32)> {
         let (query, template) = self.no_match_query(side)?;
         let host = self.panes[side].as_ref()?;
         let face: Typeface = host.list.borrow().typeface.clone();
@@ -120,7 +109,6 @@ impl Shell {
             room - 2. * PAD_X * scale,
             measure,
         );
-        let width = measure(&headline).max(mark);
         let headline = SharedString::from(headline);
         let hero = div()
             .debug_selector(|| "no-match-hero".into())
@@ -145,7 +133,7 @@ impl Shell {
                     }),
             )
             .into_any_element();
-        Some((hero, width))
+        Some(hero)
     }
 }
 

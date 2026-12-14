@@ -194,15 +194,16 @@ fn gh333_reported_widths_on_the_mounted_list_shrink_drop_restore_and_never_rewri
             wide.cells.iter().flatten().any(|(_, w)| *w < 480.),
             "{face}: nothing shrank at 1580, so the fixture proves nothing"
         );
-        // Narrowing walks every drop the face reaches; widening returns each column, then every stored width.
-        let mut seen = vec![wide.row_names.clone()];
-        for width in [1100., 900., 760., 680., 620., 560., 520., 480., 440.] {
+        // The rail can collapse once, returning its width to the list. Check
+        // column drop order by the actual available width, including that jump.
+        let mut sizes = vec![(wide.row, wide.row_names)];
+        for width in [1100., 900., 760., 680., 620., 560., 520., 480., 440., 350.] {
             let d = check(&shell, vcx, width, face);
-            if seen.last() != Some(&d.row_names) {
-                seen.push(d.row_names.clone());
-            }
+            sizes.push((d.row, d.row_names));
         }
-        let order: Vec<&str> = seen.iter().map(String::as_str).collect();
+        sizes.sort_by(|a, b| b.0.total_cmp(&a.0));
+        let mut order: Vec<_> = sizes.iter().map(|(_, names)| names.as_str()).collect();
+        order.dedup();
         let full = ["name,size,date,kind", "name,size,date", "name,size", "name"];
         assert!(
             full.starts_with(&order) && order.len() >= 3,

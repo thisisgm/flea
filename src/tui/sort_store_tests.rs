@@ -39,3 +39,26 @@ fn new_sorts_are_session_orders_and_leave_shared_sort_settings_valid() {
         wire::finish(w, reader);
     }
 }
+
+#[test]
+fn cycling_uses_size_and_date_descending_and_name_and_kind_ascending() {
+    let (mut w, reader) = wire::echo_wire();
+    let mut m = listing(&mut w, "yazi");
+    m.sort = "name".into();
+    for (key, reverse) in [
+        ("size", true),
+        ("date", true),
+        ("kind", false),
+        ("name", false),
+    ] {
+        actions::act(&mut m, "sortNext", &mut w).unwrap();
+        assert_eq!((m.sort.as_str(), m.reverse), (key, reverse));
+    }
+    actions::act(&mut m, "sortSize", &mut w).unwrap();
+    assert_eq!((m.sort.as_str(), m.reverse), ("size", false));
+    actions::act(&mut m, "sortReverse", &mut w).unwrap();
+    assert_eq!((m.sort.as_str(), m.reverse), ("size", true));
+    actions::act(&mut m, "sortDate", &mut w).unwrap();
+    assert_eq!((m.sort.as_str(), m.reverse), ("date", false));
+    wire::finish(w, reader);
+}

@@ -102,6 +102,10 @@ impl Shell {
         if grid.next_view.is_some() {
             return true;
         }
+        let next = next.and_then(|view| shown.at(view));
+        if next.is_some_and(|to| crate::input::actions::defer_move(host, action, to)) {
+            return true;
+        }
         if let Some(grid) = host.grid.as_mut() {
             grid.state.borrow_mut().quiet = true;
             if grid.view.hovered.take().is_some() {
@@ -114,15 +118,12 @@ impl Shell {
                 cx.notify();
             }
         }
-        if let Some(next) = next.and_then(|view| shown.at(view)) {
+        if let Some(next) = next {
             if let Some(grid) = host.grid.as_mut() {
                 grid.refollow();
             }
             if next != cursor {
-                if matches!(
-                    action,
-                    "extendUp" | "extendDown" | "extendLeft" | "extendRight"
-                ) {
+                if action.starts_with("extend") {
                     let pulled = host.input.take_pull(cursor, host.pane.held.listing);
                     host.input.selection.extend(
                         &mut host.selected,
@@ -315,9 +316,13 @@ impl Shell {
                     .shown
                     .as_deref()
                     .map_or(Shown::All(host.pane.held.total), Shown::Only);
-                grid.view
-                    .wheel_by(shown, &GridHost::focus(&host.pane), delta, glide_at);
-                cx.notify();
+                host.nav.gate.navigating(host.pane.now());
+                if grid
+                    .view
+                    .wheel_by(shown, &GridHost::focus(&host.pane), delta, glide_at)
+                {
+                    cx.notify();
+                }
             }
         }
         true

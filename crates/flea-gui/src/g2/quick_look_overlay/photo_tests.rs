@@ -2,9 +2,9 @@
 use super::photo::decode;
 use std::path::PathBuf;
 
-struct Root(PathBuf);
+pub(super) struct Root(pub(super) PathBuf);
 impl Root {
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         let output = std::process::Command::new("mktemp")
             .args(["-d", "/tmp/flea-ql336.XXXXXXXX"])
             .output()

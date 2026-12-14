@@ -27,3 +27,4 @@ pub mod send_share;
 pub mod settings_pages;
 pub mod status_feedback;
 pub mod trash_browser;
+pub(crate) mod type_scale;

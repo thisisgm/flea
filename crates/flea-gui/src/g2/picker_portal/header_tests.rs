@@ -69,24 +69,24 @@ fn picker_gm_title_taps_sort_name_size_and_date(cx: &mut TestAppContext) {
     }
     let (line, key, desc) = tap(&mut f, Some(Column::Size));
     assert!(
-        line.contains(r#""by":"size","desc":false"#),
-        "Size sorts ascending: {line}"
+        line.contains(r#""by":"size","desc":true"#),
+        "Size sorts descending: {line}"
     );
-    assert_eq!((key, desc), ("size", false), "the header marks Size");
+    assert_eq!((key, desc), ("size", true), "the header marks Size");
     answer(&mut f, 2);
     let (line, key, desc) = tap(&mut f, Some(Column::Size));
     assert!(
-        line.contains(r#""by":"size","desc":true"#),
+        line.contains(r#""by":"size","desc":false"#),
         "Size again reverses: {line}"
     );
-    assert_eq!((key, desc), ("size", true));
+    assert_eq!((key, desc), ("size", false));
     answer(&mut f, 3);
     let (line, key, desc) = tap(&mut f, Some(Column::Date));
     assert!(
-        line.contains(r#""by":"mtime","desc":false"#),
-        "Modified sorts ascending: {line}"
+        line.contains(r#""by":"mtime","desc":true"#),
+        "Modified sorts descending: {line}"
     );
-    assert_eq!((key, desc), ("mtime", false));
+    assert_eq!((key, desc), ("mtime", true));
     answer(&mut f, 4);
     let (line, key, desc) = tap(&mut f, None);
     assert!(
@@ -122,4 +122,93 @@ fn picker_gm_title_taps_sort_name_size_and_date(cx: &mut TestAppContext) {
         0,
         "the release re-lists from the first row, as v0.3.12's clearListing does"
     );
+}
+
+#[test]
+fn picker_large_save_keeps_the_day_and_sorted_title_whole_until_the_column_drops() {
+    use crate::list::bench::{bench_typeface, real_cx};
+    use std::borrow::Cow;
+
+    let mut app = real_cx();
+    app.update(|cx| {
+        cx.text_system()
+            .add_fonts(vec![
+                Cow::Borrowed(
+                    include_bytes!("../../../tests/fonts/JetBrainsMono-Regular.ttf").as_slice(),
+                ),
+                Cow::Borrowed(
+                    include_bytes!("../../../tests/fonts/JetBrainsMono-Bold.ttf").as_slice(),
+                ),
+            ])
+            .unwrap();
+        cx.set_global(bench_typeface().at_base(20));
+        cx.set_global(crate::presentation::Fonts::from_sources(
+            "[font]\nbase-size=20",
+            "",
+            "JetBrains Mono".into(),
+        ));
+    });
+    let mut f = fixture(
+        &mut app,
+        r#"{"mode":"save","folder":"/d/sub","name":"report.pdf"}"#,
+        None,
+    );
+    f.cx.simulate_resize(gpui::size(px(900.), px(700.)));
+    answer(&mut f, 1);
+    let picker = f.picker.clone();
+    f.cx.update(|_, cx| {
+        let path = picker.read(cx).browse.path_view(cx);
+        let paint = path.read(cx).paint.borrow();
+        let bounds = paint.area.expect("mounted large path");
+        let frame = crate::path::field::frame(bounds);
+        assert!(f32::from(frame.size.height) >= paint.scale().caret + 2.);
+    });
+    let listing = f.read(|picker| picker.browse.listing.clone());
+    for sorted in [false, true] {
+        if sorted {
+            assert_eq!(tap(&mut f, Some(Column::Date)).1, "mtime");
+            answer(&mut f, 2);
+        }
+        f.cx.update(|window, cx| {
+            window.refresh();
+            window.draw(cx).clear(cx);
+            let state = listing.read(cx).drawn();
+            assert_eq!(state.typeface.body, px(20.));
+            assert_eq!(state.header.drawn.layout, state.drawn.layout);
+            let cell = state.drawn.layout.cell(Column::Date).unwrap();
+            let row = state.visible()[0].prepared.as_ref().unwrap();
+            assert_eq!(row.date_text.len(), 10);
+            let date_width = crate::g2::status_feedback::caption::measure(
+                row.date_text.clone().into(),
+                state.typeface.font.clone(),
+                state.typeface.caption,
+                px(0.),
+                window,
+            );
+            assert!((f32::from(row.date.line().width) - date_width).abs() < 0.5);
+            assert!(date_width <= cell.width);
+            let mut label = state.view.words.modified.clone();
+            if sorted {
+                label = crate::navigation::sort::title(&label, false);
+            }
+            let whole = crate::g2::status_feedback::caption::measure(
+                label.into(),
+                state.typeface.font.clone().bold(),
+                state.typeface.caption,
+                px(0.),
+                window,
+            );
+            let span = state.header.title_span(Some(Column::Date), cell);
+            assert!((span.width - whole).abs() < 0.5);
+        });
+    }
+    f.cx.simulate_resize(gpui::size(px(530.), px(700.)));
+    f.cx.update(|window, cx| {
+        window.refresh();
+        window.draw(cx).clear(cx);
+        let state = listing.read(cx).drawn();
+        assert_eq!(state.header.drawn.layout, state.drawn.layout);
+        assert!(!state.drawn.layout.shown(Column::Date));
+        assert!(state.drawn.layout.name.width > 0.);
+    });
 }

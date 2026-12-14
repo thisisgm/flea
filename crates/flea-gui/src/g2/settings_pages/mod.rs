@@ -7,7 +7,13 @@ mod board_strings;
 mod board_tests;
 #[cfg(test)]
 mod card_height_tests;
+#[cfg(all(test, target_os = "linux"))]
+mod checkbox_tests;
+#[cfg(test)]
+mod choice_tests;
 pub mod claim;
+#[cfg(test)]
+mod contrast_tests;
 pub mod cover;
 mod draw;
 pub mod geometry;
@@ -36,6 +42,7 @@ mod label_fit_tests;
 #[cfg(test)]
 mod label_wrap_tests;
 mod marks;
+mod option_icons;
 #[cfg(test)]
 mod overlay_tests;
 pub mod panel;
@@ -50,6 +57,7 @@ mod scroll_mounted_tests;
 #[cfg(test)]
 mod scroll_tests;
 pub mod seams;
+mod sections;
 #[cfg(test)]
 mod session_tests;
 pub mod sheet;

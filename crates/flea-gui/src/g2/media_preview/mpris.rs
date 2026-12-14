@@ -1,19 +1,20 @@
 //! One player's MPRIS bridge: the flea-mpris helper, started on the first play and ended with the player.
 use flea::ui_logic_media_preview::session::Remote;
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::io::{BufRead, BufReader, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::mpsc;
 
-/// The helper an installed Flea ships, unless the environment names another.
-pub const HELPER: &str = "/usr/lib/flea/flea-mpris";
+/// Override for the shipped helper.
 pub const HELPER_ENV: &str = "FLEA_MPRIS";
 
 pub fn program(value: Option<OsString>) -> PathBuf {
-    value
-        .filter(|value| !value.is_empty())
-        .map_or_else(|| HELPER.into(), PathBuf::from)
+    program_for(std::env::current_exe().ok().as_deref(), value.as_deref())
+}
+
+fn program_for(exe: Option<&Path>, manual: Option<&OsStr>) -> PathBuf {
+    flea::install_paths::helper_program_for(exe, manual, "flea-mpris")
 }
 
 /// The UI's end: state lines go out, remote commands come back; dropping it kills the helper.
@@ -76,5 +77,35 @@ fn run(program: PathBuf, lines: &mpsc::Receiver<String>, remote: async_channel::
     let _ = child.wait();
     if let Ok(reader) = reader {
         let _ = reader.join();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::os::unix::fs::PermissionsExt;
+
+    #[test]
+    fn mpris_override_then_bundled_helper_then_packaged_fallback() -> std::io::Result<()> {
+        let root = crate::g2::media_preview::TestRoot::new();
+        let exe = root.0.join("bin/flea-gui");
+        let bundled = root.0.join("lib/flea/flea-mpris");
+        std::fs::create_dir(root.0.join("bin"))?;
+        std::fs::write(&exe, "")?;
+        std::fs::create_dir_all(root.0.join("lib/flea"))?;
+        std::fs::write(&bundled, "#!/bin/sh\nexit 0\n")?;
+        std::fs::set_permissions(&bundled, std::fs::Permissions::from_mode(0o700))?;
+
+        let resolve = |value| program_for(Some(&exe), value);
+        let manual = OsStr::new("/fixture/mpris");
+        assert_eq!(resolve(Some(manual)), Path::new(manual));
+        assert_eq!(resolve(Some(OsStr::new(""))), bundled);
+        assert_eq!(resolve(None), bundled);
+        std::fs::remove_file(&bundled)?;
+        assert_eq!(
+            resolve(None),
+            flea::install_paths::helper_program_for(None, None, "flea-mpris")
+        );
+        Ok(())
     }
 }

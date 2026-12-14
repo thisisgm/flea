@@ -3,7 +3,6 @@ use super::Adapter;
 use crate::columns::{
     geometry::Slot,
     peeks::{join_names, Lens},
-    preview_host::PreviewProducer,
     Area, TrackRows, TrackView,
 };
 use flea::ipc::wire::Reply;
@@ -19,7 +18,7 @@ pub struct ColumnsAdapter<'a> {
     pub widths: &'a str,
     /// The child's empty tile as the states producer draws it: shown, its opacity and its mark's.
     pub child_empty: Option<(bool, f32, f32)>,
-    pub preview: Option<&'a dyn PreviewProducer>,
+    pub preview: Option<&'a dyn Adapter>,
 }
 
 pub(crate) fn slot_named(name: &str) -> Option<Slot> {
@@ -145,7 +144,7 @@ impl Adapter for ColumnsAdapter<'_> {
                 .unwrap_or_default(),
             "columnsState" => self.counters(),
             // The third column's preview reads are the producer's; with none registered the call falls through.
-            _ => return self.preview?.ipc(function, arguments).map(Reply::value),
+            _ => return self.preview?.call(function, arguments),
         };
         Some(Reply::value(value))
     }

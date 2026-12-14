@@ -7,7 +7,12 @@ mod render_tile;
 #[path = "columns_render/rest.rs"]
 mod rest;
 use crate::{
-    columns::{element::TrackElement, geometry::Slot, paint::Focus, TrackRows, TrackState},
+    columns::{
+        element::TrackElement,
+        geometry::{Slot, DIVIDER},
+        paint::Focus,
+        TrackRows, TrackState,
+    },
     state::Shell,
 };
 use gpui::{div, prelude::*, px, AnyElement, Context, IntoElement};
@@ -29,14 +34,15 @@ impl Shell {
             .copied()
             .unwrap_or_default();
         let palette = crate::list::Palette::inherited(&window.text_style(), theme);
-        // A headline wider than the span from the active column to the edge elides to fit it, as hero_span places it there.
-        let room = self.panes[side]
-            .as_ref()
-            .and_then(|host| host.columns.as_ref())
-            .map_or(0., |columns| {
-                columns.area.layout.width - columns.area.layout.active_x()
-            });
-        let no_match = self.no_match_hero(side, room, window, cx);
+        let active_track = self.panes[side]
+            .as_ref()?
+            .columns
+            .as_ref()?
+            .area
+            .layout
+            .track(Slot::Active)?;
+        let room = (active_track.width - DIVIDER).max(0.);
+        let no_match = self.search_empty(side, room, window, cx);
         let blocked =
             self.pointer_input_blocked(window.mouse_position(), cx) || cx.has_active_drag();
         let renaming = self.renaming_row(side);
@@ -48,6 +54,7 @@ impl Shell {
         let state_view = self.pane_state_view(side, cx);
         let (menu_target, rename_slot) = self.column_menu_focus(side);
         let host = self.panes[side].as_mut()?;
+        let caption = mark_drawn.then(|| host.loading_caption(&self.chrome.aliases));
         let active = host.columns.as_mut()?;
         active.settle_hover(host.pane.held.listing, blocked || host.pane.busy());
         rest::rehover(host, blocked, window);
@@ -83,11 +90,13 @@ impl Shell {
             {
                 columns.loading_since[slot].set(None);
             }
-            if !tracks.iter().any(|track| track.slot.index() == slot) {
-                if let Some(hero) = &columns.heroes[slot] {
-                    hero.update(cx, |hero, cx| hero.hide(cx));
-                }
-                columns.shown[slot] = None;
+            if tracks.iter().any(|track| track.slot.index() == slot) {
+                continue;
+            }
+            if let (Some((_, TrackState::Empty, _)), Some(hero)) =
+                (columns.shown[slot].take(), &columns.heroes[slot])
+            {
+                hero.update(cx, |hero, cx| hero.hide(cx));
             }
         }
         let list = host.list.borrow();
@@ -142,10 +151,6 @@ impl Shell {
                 }
         }));
         for (at, view) in tracks.iter().enumerate() {
-            // HIG cols-filter-nomatch and cols4-hero-search: nothing stands right of an active column that matched nothing.
-            if no_match.is_some() && view.slot.index() > Slot::Active.index() {
-                continue;
-            }
             let paint = columns.painters.painter(view.slot, &typeface);
             let scroll = if view.slot == Slot::Active {
                 host.pane.scroll_y
@@ -278,12 +283,12 @@ impl Shell {
                         .child(signal),
                     );
                 }
-            } else if mark_drawn {
+            } else if let Some(caption) = &caption {
                 track = track.child(loading_tile(
                     Rc::clone(&host.pane.swap.mark),
                     &typeface,
                     palette.muted,
-                    host.state_text.message.clone().into(),
+                    caption.clone(),
                     window,
                 ));
             }
@@ -301,40 +306,21 @@ impl Shell {
             }
             area = area.child(track);
         }
-        if let Some((hero, natural)) = no_match {
-            let (x, width) = crate::pane::states::hero_span(
-                columns.area.layout.width,
-                columns.area.layout.active_x(),
-                natural,
-            );
+        let hero = no_match
+            .map(|hero| (hero, "columns-no-match"))
+            .or_else(|| state_view.map(|state| (state.into_any_element(), "columns-state-slot")));
+        if let Some((hero, selector)) = hero {
             area = area.child(
                 div()
                     .absolute()
-                    .left(px(x))
+                    .left(px(active_track.x))
                     .top_0()
-                    .w(px(width))
+                    .w(px(room))
                     .h_full()
-                    .debug_selector(|| "columns-no-match".into())
+                    .overflow_hidden()
+                    .debug_selector(move || selector.into())
                     .child(hero),
             );
-        } else if let Some(state) = state_view {
-            if let Some(natural) = self.surfaces[side].natural_width(window, cx) {
-                let (x, width) = crate::pane::states::hero_span(
-                    columns.area.layout.width,
-                    columns.area.layout.active_x(),
-                    natural,
-                );
-                area = area.child(
-                    div()
-                        .absolute()
-                        .left(px(x))
-                        .top_0()
-                        .w(px(width))
-                        .h_full()
-                        .debug_selector(|| "columns-state-slot".into())
-                        .child(state),
-                );
-            }
         }
         area = area.children(census::surface(
             host.pane.path(),
@@ -344,9 +330,6 @@ impl Shell {
         area = area.children(super::edge::surface(self, side, cx));
         Some(
             super::gestures::draggable(area, side, cx)
-                .capture_any_mouse_down(cx.listener(move |shell, event, window, cx| {
-                    shell.columns_file_tap(side, event, window, cx)
-                }))
                 .on_mouse_down(
                     gpui::MouseButton::Left,
                     cx.listener(move |shell, event, window, cx| {

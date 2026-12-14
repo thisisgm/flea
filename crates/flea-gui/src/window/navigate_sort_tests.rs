@@ -89,7 +89,7 @@ fn ey139_remember_off_keeps_keyboard_sort_after_enter_and_parent(cx: &mut TestAp
     cx.simulate_keystrokes("s");
     let sort = request(&mut requests, "sort");
     assert_eq!(sort.get("by").and_then(Json::as_str), Some("size"));
-    assert_eq!(sort.get("desc").and_then(Json::as_bool), Some(false));
+    assert_eq!(sort.get("desc").and_then(Json::as_bool), Some(true));
     shell.read_with(cx, |shell, _| {
         assert_eq!(
             shell.panes[0]
@@ -103,7 +103,7 @@ fn ey139_remember_off_keeps_keyboard_sort_after_enter_and_parent(cx: &mut TestAp
         );
     });
     land(&shell, cx, "/work", 4, &["Empty", "A"]);
-    assert_eq!(read(&shell, cx, "sortMark", &[]), "size:asc");
+    assert_eq!(read(&shell, cx, "sortMark", &[]), "size:desc");
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             let data = flea::uistate::patched(
@@ -123,14 +123,14 @@ fn ey139_remember_off_keeps_keyboard_sort_after_enter_and_parent(cx: &mut TestAp
         "enter must keep the chosen session sort"
     );
     land(&shell, cx, "/work/A", 5, &["child"]);
-    assert_eq!(read(&shell, cx, "sortMark", &[]), "size:asc");
+    assert_eq!(read(&shell, cx, "sortMark", &[]), "size:desc");
     cx.simulate_keystrokes("h");
     let list = request(&mut requests, "list");
     assert_eq!(list.get("path").and_then(Json::as_str), Some("/work"));
     assert_eq!(list.get("by").and_then(Json::as_str), Some("size"));
     land(&shell, cx, "/work", 6, &["Empty", "A"]);
     assert_eq!(read(&shell, cx, "path", &[]), "/work");
-    assert_eq!(read(&shell, cx, "sortMark", &[]), "size:asc");
+    assert_eq!(read(&shell, cx, "sortMark", &[]), "size:desc");
     assert_eq!(read(&shell, cx, "cursor", &[]), "1");
     shell.read_with(cx, |shell, _| {
         let host = shell.panes[0].as_ref().unwrap();
@@ -141,9 +141,9 @@ fn ey139_remember_off_keeps_keyboard_sort_after_enter_and_parent(cx: &mut TestAp
     cx.simulate_keystrokes("shift-s");
     let sort = request(&mut requests, "sort");
     assert_eq!(sort.get("by").and_then(Json::as_str), Some("size"));
-    assert_eq!(sort.get("desc").and_then(Json::as_bool), Some(true));
+    assert_eq!(sort.get("desc").and_then(Json::as_bool), Some(false));
     land(&shell, cx, "/work", 7, &["A", "Empty"]);
-    assert_eq!(read(&shell, cx, "sortMark", &[]), "size:desc");
+    assert_eq!(read(&shell, cx, "sortMark", &[]), "size:asc");
     cx.simulate_keystrokes("s");
     let sort = request(&mut requests, "sort");
     assert_eq!(sort.get("by").and_then(Json::as_str), Some("mtime"));
@@ -151,7 +151,7 @@ fn ey139_remember_off_keeps_keyboard_sort_after_enter_and_parent(cx: &mut TestAp
     shell.read_with(cx, |shell, _| {
         let saved = shell.launch.settings.data.get("sort").unwrap();
         assert_eq!(saved.get("key").and_then(Json::as_str), Some("date"));
-        assert_eq!(saved.get("reverse").and_then(Json::as_bool), Some(false));
+        assert_eq!(saved.get("reverse").and_then(Json::as_bool), Some(true));
         let folders = Folders::from_settings(&shell.launch.settings.data, Vec::new());
         assert_eq!(folders.order_for("/work"), folders.order_for("/work/A"));
         assert_eq!(folders.peek_order("/work/A").unwrap().key, "mtime");
@@ -187,7 +187,7 @@ fn ey139_remember_on_keeps_each_folder_sort_and_leaves_global_untouched(cx: &mut
     let list = request(&mut requests, "list");
     assert_eq!(list.get("by").and_then(Json::as_str), Some("size"));
     land(&shell, cx, "/work", 6, &["Empty", "A"]);
-    assert_eq!(read(&shell, cx, "sortMark", &[]), "size:asc");
+    assert_eq!(read(&shell, cx, "sortMark", &[]), "size:desc");
     shell.read_with(cx, |shell, _| {
         let host = shell.panes[0].as_ref().unwrap();
         assert_eq!(host.nav.folders.borrow().global.key, "name");

@@ -1,4 +1,5 @@
 //! One Tab ring and keyboard activation for the chooser's visible, enabled controls.
+use super::chrome_view::{TOOLBAR_BACK, TOOLBAR_UP};
 use super::Picker;
 use gpui::{Context, FocusHandle, KeyDownEvent, Window};
 
@@ -14,22 +15,21 @@ impl Picker {
             ("picker-new-folder", &self.chrome.new_folder),
             ("picker-folder-cancel", &self.chrome.folder_cancel),
             ("picker-folder-create", &self.chrome.folder_create),
-            ("picker-rail", &self.rail.focus),
         ]
         .into_iter()
         .find(|(_, focus)| focus.is_focused(window))
         .map(|(id, _)| id);
     }
 
-    fn focus_stops(&self, cx: &gpui::App) -> Vec<FocusHandle> {
+    pub(super) fn focus_stops(&self, cx: &gpui::App) -> Vec<FocusHandle> {
         if self.accept_state().submitting() || self.folder_busy() {
             return vec![self.chrome.cancel.clone()];
         }
         let mut stops = Vec::new();
-        if self.can_go_back() {
+        if self.toolbar_enabled(TOOLBAR_BACK) {
             stops.push(self.chrome.back.clone());
         }
-        if self.can_go_up() {
+        if self.toolbar_enabled(TOOLBAR_UP) {
             stops.push(self.chrome.up.clone());
         }
         if let Some(rail) = &self.chrome.rail_focus {
@@ -37,12 +37,14 @@ impl Picker {
         }
         stops.push(self.focus.clone());
         if flea::ui_logic_picker_portal::saving(&self.req) {
-            stops.push(self.chrome.new_folder.clone());
+            if self.can_new_folder() {
+                stops.push(self.chrome.new_folder.clone());
+            }
             if let Some(filename) = &self.browse.filename {
                 stops.push(filename.read(cx).focus.clone());
             }
         }
-        if !self.req.filters.is_empty() {
+        if self.filter_enabled() {
             stops.push(self.chrome.filter.clone());
         }
         stops.push(self.chrome.cancel.clone());
@@ -103,9 +105,13 @@ impl Picker {
                 self.accept(cx);
             }
         } else if self.chrome.back.is_focused(window) {
-            self.go_back(cx);
+            if self.toolbar_enabled(TOOLBAR_BACK) {
+                self.go_back(cx);
+            }
         } else if self.chrome.up.is_focused(window) {
-            self.go_up(cx);
+            if self.toolbar_enabled(TOOLBAR_UP) {
+                self.go_up(cx);
+            }
         } else if self.chrome.new_folder.is_focused(window) {
             self.open_new_folder(window, cx);
         } else {

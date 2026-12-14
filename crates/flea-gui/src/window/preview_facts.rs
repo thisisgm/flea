@@ -50,6 +50,37 @@ pub(crate) fn line_ink(roles: &crate::list::Palette) -> gpui::Hsla {
 }
 
 impl SelectionPreview {
+    /// Focus changes only the ink. Keep the document inset and wrap width fixed.
+    pub(crate) fn media_frame(
+        &self,
+        roles: &crate::list::Palette,
+        window: &gpui::Window,
+        cx: &gpui::App,
+    ) -> gpui::Div {
+        use crate::window::glass::producers::{color, Producer};
+        use gpui::prelude::*;
+
+        let frame = crate::presentation::frames::Frames::from_palette(roles, self.corner);
+        let media = gpui::div()
+            .relative()
+            .w_full()
+            .border_1()
+            .rounded(gpui::px(frame.radius))
+            .overflow_hidden();
+        if !self.focus.contains_focused(window, cx) {
+            return media.border_color(frame.ink);
+        }
+        let plane = color(Producer::Listing, roles.background, window, cx);
+        let (backing, accent) = crate::palette::Selection::stroke(
+            plane,
+            roles.background.opacity(0.),
+            roles.accent_frame,
+        );
+        media
+            .border_color(accent)
+            .when(backing.a > 0., |media| media.bg(backing))
+    }
+
     pub(crate) fn name_ink(
         &self,
         frame: &Frame,
@@ -128,25 +159,48 @@ impl SelectionPreview {
             .max(board)
     }
 
-    /// Facts.js tallHeight for a tall kind, else the 16 by 10 frame every other state shares.
+    /// Sizes a preview frame without reserving a transport strip.
     pub(crate) fn frame_size(&self, kind: Kind, facts: usize) -> (f32, f32) {
+        self.frame_size_with_transport(kind, facts, false)
+    }
+
+    /// List caps the 16:10 media frame at the height left after the name, facts and transport.
+    pub(crate) fn frame_size_with_transport(
+        &self,
+        kind: Kind,
+        facts: usize,
+        transport: bool,
+    ) -> (f32, f32) {
         let metrics = crate::list::Metrics::for_typeface(&self.face);
-        let width = (self.width - 2. * metrics.pad).max(1.);
+        let width = (self.layout_width(kind) - 2. * metrics.pad).max(1.);
+        let aspect = (width * 10. / 16.).round();
+        if self.mode != super::startup::View::List && !kind.tall() {
+            return (width, aspect);
+        }
         let (row, name) = self.fact_row();
-        let height = if kind.tall() {
-            facts::tall_height(
-                self.height as f64,
-                metrics.pad as f64,
-                name as f64,
-                (row * facts as f32 + self.fact_grid(kind).2 * facts.saturating_sub(1) as f32)
-                    as f64,
-                metrics.gap as f64,
-            )
-            .max(1.) as f32
+        let fact_height =
+            row * facts as f32 + self.fact_grid(kind).2 * facts.saturating_sub(1) as f32;
+        let reserve = if transport {
+            crate::g2::media_preview::ink::size::STRIP + metrics.gap
         } else {
-            (width * 10. / 16.).round()
+            0.
         };
-        (width, height)
+        let remaining = facts::tall_height(
+            (self.height - reserve) as f64,
+            metrics.pad as f64,
+            name as f64,
+            fact_height as f64,
+            metrics.gap as f64,
+        )
+        .max(1.) as f32;
+        (
+            width,
+            if kind.tall() {
+                remaining
+            } else {
+                aspect.min(remaining)
+            },
+        )
     }
 
     /// The state Facts.js draws: Error only for PreviewColumn.qml's failure; a picture or model that failed keeps its kind.
@@ -200,6 +254,9 @@ impl SelectionPreview {
     pub(crate) fn facts(&self, frame: &Frame, cx: &gpui::App) -> Vec<(String, String)> {
         if self.manual_empty(frame) {
             return Vec::new();
+        }
+        if frame.kind == Kind::Folder {
+            return super::selection_preview::folder_facts(frame, &self.catalog);
         }
         if frame.kind == Kind::Multi {
             return facts::multi_facts(
@@ -271,7 +328,7 @@ impl SelectionPreview {
             )
         };
         let pad = crate::list::Metrics::for_typeface(&self.face).pad;
-        measure(kind) + measure(tail) > (self.width - 2. * pad).max(1.)
+        measure(kind) + measure(tail) > (self.layout_width(frame.kind) - 2. * pad).max(1.)
     }
 
     /// A mirrored line reads its tail toward the kind; the complete size stays LTR.
@@ -305,8 +362,8 @@ impl SelectionPreview {
 
 /// The compact facts line, in the name's ink as the board and v0.3.12 draw it.
 pub(super) fn compact_facts_line(
-    kind: String,
-    tail: String,
+    kind: impl gpui::IntoElement,
+    tail: impl gpui::IntoElement,
     row: f32,
     line: f32,
     roles: &crate::list::Palette,
@@ -337,12 +394,6 @@ fn vf4_r1_compact_facts_line_draws_in_the_name_ink() {
     let theme = crate::palette::Theme::default();
     let roles = crate::list::Palette::inherited(&gpui::TextStyle::default(), theme);
     assert_ne!(roles.foreground, roles.metadata);
-    let mut line = compact_facts_line(
-        "Markdown document".into(),
-        " · 193 B".into(),
-        17.,
-        17.,
-        &roles,
-    );
+    let mut line = compact_facts_line("Markdown document", " \u{b7} 193 B", 17., 17., &roles);
     assert_eq!(line.style().text.color, Some(roles.foreground));
 }

@@ -229,7 +229,7 @@ impl Shell {
     }
 
     /// The kind of a transfer of this window, sent and not yet refused or ended, that names a path `on` accepts.
-    fn transfer_where(&self, on: &dyn Fn(&str) -> bool) -> Option<Kind> {
+    pub(super) fn transfer_where(&self, on: &dyn Fn(&str) -> bool) -> Option<Kind> {
         self.panes
             .iter()
             .flatten()

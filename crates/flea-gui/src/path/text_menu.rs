@@ -281,7 +281,6 @@ impl TextMenu {
                         event.position.y.into(),
                         &env(&hover_face.0, &hover_face.1),
                         window,
-                        cx,
                     );
                     if outcome == Outcome::Redraw {
                         hover_view.update(cx, |_, cx| cx.notify());

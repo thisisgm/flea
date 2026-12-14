@@ -32,6 +32,25 @@ impl doc_preview::view::CopyHost for CopyWire {
     }
 }
 impl SelectionPreview {
+    pub(super) fn hold_follow(
+        &mut self,
+        subject: Option<&Subject>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.pending.as_ref().is_some_and(|frame| {
+            let held = &frame.subject;
+            subject.is_none_or(|wanted| {
+                held.listing != wanted.listing
+                    || held.index != wanted.index
+                    || held.directory != wanted.directory
+                    || held.row.name != wanted.row.name
+            })
+        }) {
+            self.cancel_pending(window, cx);
+        }
+    }
+
     pub(crate) fn follow(
         &mut self,
         subject: Option<Subject>,
@@ -48,7 +67,7 @@ impl SelectionPreview {
         if force {
             self.manual_subject = Some(subject.clone());
         }
-        let manual = manual && self.manual_subject.as_ref() != Some(&subject);
+        let manual = manual && !subject.row.dir && self.manual_subject.as_ref() != Some(&subject);
         if self
             .manual_subject
             .as_ref()
@@ -195,7 +214,7 @@ impl SelectionPreview {
             );
             let media = matches!(kind, Kind::Audio | Kind::Video);
             self.outbox.borrow_mut().push(format!(
-                r#"{{"c":"meta","row":{},"token":{generation},"text":{text},"media":{media},"archive":{}}}"#,
+                r#"{{"c":"meta","consumer":"columns","row":{},"token":{generation},"text":{text},"media":{media},"archive":{}}}"#,
                 frame.subject.index,
                 kind == Kind::Archive
             ));
@@ -234,74 +253,6 @@ impl SelectionPreview {
             )
             .svg(),
         }
-    }
-
-    pub(crate) fn on_line(
-        &mut self,
-        doc: &Json,
-        line: &str,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> bool {
-        let text = |key| doc.get(key).and_then(Json::as_str).unwrap_or("");
-        let number = |key| doc.get(key).and_then(Json::as_f64).unwrap_or(-1.) as u64;
-        // A drawn document keeps asking as it scrolls, so its later replies go to it as well as the pending one.
-        let mut taken = false;
-        for frame in [self.drawn.as_ref(), self.pending.as_ref()]
-            .into_iter()
-            .flatten()
-        {
-            if let Mounted::Doc(view) = &frame.mounted {
-                let path = frame.subject.path();
-                let mine = text("t") != "meta" || number("token") == frame.generation;
-                taken |= mine && view.on_line(doc, line, &path, window, cx);
-            }
-        }
-        let Some(frame) = self.pending.as_mut() else {
-            return taken;
-        };
-        match text("t") {
-            "meta" if number("token") == frame.generation => {
-                frame.meta = Some(doc.clone());
-                frame.facts = flea::ui_logic_preview_core::meta::parse(line);
-            }
-            "thumbed" if number("row") as usize == frame.subject.index => {
-                if !frame.accept_thumbnail(doc) {
-                    return taken;
-                }
-                // PaneWire.onThumbed answers the row too: the cursor row's own thumbnail lands from the same reply.
-                cx.notify();
-                return taken;
-            }
-            "model3d" => {
-                if let Mounted::Model(model) = &frame.mounted {
-                    let accepted = model.update(cx, |model, cx| model.on_line(line, cx));
-                    if accepted && text("thumbnail").starts_with('/') {
-                        frame.source = Some(std::path::PathBuf::from(text("thumbnail")).into());
-                    }
-                    return accepted;
-                }
-                return taken;
-            }
-            "pdfcopied" => {
-                if let Mounted::Pdf(pdf) = &frame.mounted {
-                    pdf.update(cx, |pdf, cx| {
-                        pdf.copied(
-                            number("id"),
-                            text("path"),
-                            text("err"),
-                            doc.get("stalled").and_then(Json::as_bool) == Some(true),
-                            cx,
-                        )
-                    });
-                } else {
-                    return taken;
-                }
-            }
-            _ => return taken,
-        }
-        cx.notify();
-        true
     }
 
     // A drawn frame loads too: a previewer plugin's picture can land after its frame was shown.
@@ -354,7 +305,9 @@ impl SelectionPreview {
             return;
         };
         // A sharp picture that is already decoded wins over a thumbnail that lands in the same poll.
-        Self::early_picture(frame, (width, height), window, cx);
+        if self.refinement_mode == super::owner::RefinementMode::Active {
+            Self::early_picture(frame, (width, height), window, cx);
+        }
         Self::load_source(frame, window, cx);
         Self::load_animation(frame, window, cx);
         let renderer_ready = match &frame.mounted {
@@ -392,8 +345,9 @@ impl SelectionPreview {
                     || frame.thumb_answered && (frame.source.is_none() || frame.image.is_some())
             }
         };
-        let ready =
-            frame.manual || frame.kind == Kind::Multi || (frame.meta.is_some() && renderer_ready);
+        let ready = frame.manual
+            || matches!(frame.kind, Kind::Multi | Kind::Folder)
+            || (frame.meta.is_some() && renderer_ready);
         let mut swap = self.port.0.borrow_mut();
         swap.now = now;
         let minimum = swap

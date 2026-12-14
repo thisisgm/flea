@@ -127,6 +127,7 @@ impl OfficeView {
         self.check = None;
         self.pdf
             .update(cx, |pdf, cx| pdf.set_active(false, window, cx));
+        self.table.update(cx, |table, cx| table.clear_selection(cx));
         cx.notify();
     }
 

@@ -135,8 +135,11 @@ impl Shell {
         if self.archive_key(event, window, cx) {
             return;
         }
-        if event.keystroke.key == "escape" && self.dual_drag.is_some() {
+        if event.keystroke.key == "escape"
+            && (self.dual_drag.is_some() || self.list_preview.drag.is_some())
+        {
             self.dual_cancel(cx);
+            self.list_preview_cancel(cx);
             cx.stop_propagation();
             return;
         }

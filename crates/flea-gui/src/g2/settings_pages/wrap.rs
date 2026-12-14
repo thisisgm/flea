@@ -1,15 +1,85 @@
 //! The wrap pieces of a Settings label its room keeps whole, matching GPUI line breaks so no piece splits inside itself.
 use super::{geometry::LABEL_LINES, view::SettingsView};
+use flea::ui_logic_settings_pages::{rows::Row, Text};
 use gpui::{px, Font, FontWeight, TextRun, Window};
 use unicode_segmentation::UnicodeSegmentation;
 
 impl SettingsView {
+    /// Count body lines with the same face and whole-pixel width used to paint them.
+    pub(super) fn body_lines(&self, text: &str, width: f32, window: &Window) -> usize {
+        let run = TextRun {
+            len: text.len(),
+            font: self.typeface.font.clone(),
+            color: Default::default(),
+            background_color: None,
+            underline: None,
+            strikethrough: None,
+        };
+        window
+            .text_system()
+            .shape_text(
+                text.to_owned().into(),
+                self.typeface.body,
+                &[run],
+                Some(px(width.floor().max(1.))),
+                None,
+            )
+            .map(|lines| {
+                lines
+                    .iter()
+                    .map(|line| line.wrap_boundaries().len() + 1)
+                    .sum()
+            })
+            .unwrap_or(1)
+    }
+
+    /// Keep each column name whole and replace separators at line breaks.
+    pub(super) fn summary(&self, row: &Row, width: f32, window: &Window) -> Vec<String> {
+        let Text::List(items) = &row.value else {
+            return Vec::new();
+        };
+        let catalog = &self.panel.catalog;
+        let fits = |text| self.shaped(text, self.typeface.body, window) <= width.floor();
+        if fits(row.value.resolve(catalog)) {
+            return Vec::new();
+        }
+        let separator = catalog.tr("settings.list.separator");
+        let mut lines: Vec<String> = Vec::new();
+        for item in items {
+            let name = item.resolve(catalog);
+            if let Some(last) = lines.last_mut() {
+                let joined = format!("{last}{separator}{name}");
+                if fits(joined.clone()) {
+                    *last = joined;
+                    continue;
+                }
+            }
+            lines.push(name);
+        }
+        lines
+    }
+
+    pub(super) fn summary_lines(&self, row: &Row, width: f32, window: &Window) -> usize {
+        if !matches!(row.value, Text::List(_)) {
+            return 1;
+        }
+        let room = self.room(row, false, width, window).value;
+        self.summary(row, room, window)
+            .iter()
+            .map(|line| self.body_lines(line, room, window))
+            .sum::<usize>()
+            .max(1)
+    }
+
     /// Values and captions yield enough room for the complete label within the existing two-line row.
     pub(super) fn label_width(&self, label: &str, window: &Window) -> f32 {
         let mut low = self.longest_word(label, window);
         let mut high = self
             .shaped(label.to_owned(), self.typeface.body, window)
             .max(low);
+        if high.ceil() - low.floor() <= 1. {
+            return high.ceil();
+        }
         let run = TextRun {
             len: label.len(),
             font: Font {
@@ -21,13 +91,14 @@ impl SettingsView {
             underline: None,
             strikethrough: None,
         };
+        let shared: gpui::SharedString = label.to_owned().into();
         // Search only whole layout pixels; the room calculation adds its own rounding slack.
         while high.ceil() - low.floor() > 1. {
             let width = ((low + high) / 2.).floor();
             let fits = window
                 .text_system()
                 .shape_text(
-                    label.to_owned().into(),
+                    shared.clone(),
                     self.typeface.body,
                     std::slice::from_ref(&run),
                     Some(px(width)),
@@ -57,7 +128,9 @@ pub(super) fn unbroken(label: &str) -> Vec<&str> {
     let mut before_previous = ' ';
     let mut pieces = Vec::new();
     for (at, grapheme) in label.grapheme_indices(true) {
-        let letter = grapheme.chars().next().expect("nonempty grapheme");
+        let Some(letter) = grapheme.chars().next() else {
+            continue;
+        };
         if letter == ' ' {
             continue;
         }

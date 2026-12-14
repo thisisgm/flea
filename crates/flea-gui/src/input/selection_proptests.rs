@@ -77,10 +77,13 @@ fn band(frame: Frame, start: (f32, f32), additive: bool, selected: &[usize]) -> 
         anchor,
         end: anchor,
         before: selected.to_vec(),
+        before_lone: false,
         cursor: 0,
         active: true,
-        additive,
-        shift: false,
+        modifiers: gpui::Modifiers {
+            control: additive,
+            ..gpui::Modifiers::none()
+        },
         direction: 0.,
         last: None,
         cells: None,

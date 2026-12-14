@@ -261,3 +261,95 @@ fn parse_line_routes_other_replies_to_their_owners() {
         );
     }
 }
+
+#[test]
+fn atomicity_backend_drop_recovers_poisoned_closing_lock() {
+    let (backend, _) = Backend::test_channel();
+    let closing = backend.closing.clone();
+    assert!(std::panic::catch_unwind(|| {
+        let _guard = closing.lock().unwrap();
+        panic!("poison the backend closing lock");
+    })
+    .is_err());
+    drop(backend);
+    assert!(matches!(
+        *closing.lock().unwrap_err().into_inner(),
+        Closing::Quit(_)
+    ));
+}
+
+fn flooded_backend() -> Backend {
+    use super::start::REPLY_CHANNEL_CAP;
+    let mut command = Command::new("/bin/bash");
+    command.args([
+        "-c",
+        r#"IFS= read -r first
+for ((i=0; i<$1; i++)); do
+    printf '%s\n' '{"t":"changed","path":"/files"}'
+done
+printf '%s\n' '{"t":"listed","path":"/blocked","n":0}'
+while IFS= read -r line; do
+    case $line in *'"quit"'*) break;; esac
+done
+"#,
+        "fixture",
+        &REPLY_CHANNEL_CAP.to_string(),
+    ]);
+    let backend = Backend::start_with(command, r#"{"c":"noop"}"#.into()).unwrap();
+    assert_eq!(backend.replies.capacity(), Some(REPLY_CHANNEL_CAP));
+    // The worker records the extra reply's folder immediately before trying to send it.
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while !backend.listed_writable("/blocked") {
+        assert!(
+            Instant::now() < deadline,
+            "producer never reached the extra reply"
+        );
+        std::thread::yield_now();
+    }
+    assert_eq!(backend.replies.len(), REPLY_CHANNEL_CAP);
+    backend
+}
+
+#[test]
+fn atomicity_bounded_reply_channel_delivers_a_flood_without_dropping_events() {
+    use super::start::REPLY_CHANNEL_CAP;
+    let backend = flooded_backend();
+    let _completion = backend.test_completion().unwrap();
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let recv = || loop {
+        match backend.replies.try_recv() {
+            Ok(event) => break event,
+            Err(async_channel::TryRecvError::Empty) if Instant::now() < deadline => {
+                std::thread::yield_now();
+            }
+            result => panic!("reply missing: {result:?}"),
+        }
+    };
+    for _ in 0..REPLY_CHANNEL_CAP {
+        assert!(matches!(recv(), Event::Changed { .. }));
+    }
+    assert!(matches!(
+        recv(),
+        Event::Reply(flea::protocol::Reply::Listed { path, .. }) if path == "/blocked"
+    ));
+    backend.close_stdin();
+    assert!(matches!(recv(), Event::Drained));
+}
+
+#[test]
+fn atomicity_backend_drop_releases_a_full_reply_channel_with_a_live_receiver() {
+    let backend = flooded_backend();
+    let replies = backend.replies.clone();
+    let worker = backend.worker.lock().unwrap().take().unwrap();
+    let (done, finished) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        drop(backend);
+        done.send(worker.join()).unwrap();
+    });
+    finished
+        .recv_timeout(Duration::from_secs(5))
+        .unwrap()
+        .unwrap();
+    assert!(replies.is_closed());
+    assert_eq!(replies.len(), super::start::REPLY_CHANNEL_CAP);
+}

@@ -39,6 +39,7 @@ fn plugin_key_binding_runs_the_menu_action_with_its_validation_and_input_card(
         shell.panes[0].as_mut().unwrap().selected = vec![0];
         shell.user_keys.path = Some(file.clone());
         crate::window::user_keys::test_fixture::seed(shell, cx);
+        cx.background_executor().allow_parking();
         shell.follow_user_keys(window, cx);
         shell
             .plugins

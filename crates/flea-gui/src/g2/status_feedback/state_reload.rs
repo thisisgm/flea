@@ -119,7 +119,6 @@ impl StateMessage {
             .px(px(LABEL_INSET * scale))
             .flex()
             .items_center()
-            .cursor_pointer()
             .font_family(self.typeface.font.family.clone())
             .text_size(self.typeface.body)
             .text_color(ink.foreground)

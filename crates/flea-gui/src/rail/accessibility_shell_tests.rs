@@ -23,7 +23,7 @@ fn saved_home(
         .find(|control| control.node.label() == Some("Home"))
         .unwrap();
     assert!(home.node.supports_action(Action::Click));
-    let index = home.target.index;
+    let index = home.target.row_index();
     let destination = view.entry_at(index).unwrap().path.clone();
     assert_ne!(destination, "/files");
     let action = element.accessible_action();

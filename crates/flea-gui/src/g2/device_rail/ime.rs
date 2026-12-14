@@ -136,13 +136,10 @@ impl UnlockView {
 
 impl FieldView for UnlockView {
     fn field_entry(&self) -> &Entry {
-        &self
-            .host
+        self.host
             .card
             .as_ref()
-            .expect("mounted unlock card")
-            .field
-            .entry
+            .map_or(&self.empty_entry, |card| &card.field.entry)
     }
     fn field_drawn(&self) -> &RefCell<Drawn> {
         &self.drawn
@@ -151,7 +148,8 @@ impl FieldView for UnlockView {
         self.input_active && self.focus_handle().is_focused(window)
     }
     fn field_palette(&self) -> CardPalette {
-        self.input_palette.expect("mounted unlock palette")
+        self.input_palette
+            .unwrap_or_else(|| CardPalette::from_theme(&Default::default(), Default::default(), 0.))
     }
     fn field_focus(&self) -> Option<FocusHandle> {
         Some(self.focus_handle().clone())
@@ -172,12 +170,16 @@ impl FieldView for UnlockView {
         self.host.card.as_ref().and_then(|card| card.field.shown())
     }
     fn field_press(&mut self, event: &MouseDownEvent, _: &mut Window, cx: &mut Context<Self>) {
-        if let Some(card) = &mut self.host.card {
-            card.focus = Some(Part::Field);
-        }
+        let Some(card) = &mut self.host.card else {
+            return;
+        };
+        card.focus = Some(Part::Field);
         self.sync_input();
         let at = self.pointer_index(event.position.x);
-        let entry = &mut self.host.card.as_mut().unwrap().field.entry;
+        let Some(card) = &mut self.host.card else {
+            return;
+        };
+        let entry = &mut card.field.entry;
         if event.click_count > 1 {
             entry.select_all();
         } else if event.modifiers.shift {
@@ -193,7 +195,10 @@ impl FieldView for UnlockView {
             return;
         }
         let at = self.pointer_index(event.position.x);
-        self.host.card.as_mut().unwrap().field.entry.select_to(at);
+        let Some(card) = &mut self.host.card else {
+            return;
+        };
+        card.field.entry.select_to(at);
         cx.notify();
     }
 }
@@ -232,7 +237,10 @@ impl EntityInputHandler for UnlockView {
     }
     fn unmark_text(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.active(window) {
-            self.host.card.as_mut().unwrap().field.entry.ime_unmark();
+            let Some(card) = &mut self.host.card else {
+                return;
+            };
+            card.field.entry.ime_unmark();
             cx.notify();
         }
     }

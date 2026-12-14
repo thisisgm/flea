@@ -18,10 +18,10 @@ fn the_chooser_offers_the_three_columns_it_draws() {
 }
 
 #[test]
-fn a_click_on_another_column_starts_it_ascending() {
+fn a_click_on_size_starts_it_descending() {
     assert_eq!(
         picker_column_order(&order("name", false), "size"),
-        Some(order("size", false))
+        Some(order("size", true))
     );
 }
 
@@ -51,11 +51,11 @@ fn rev_r3_a_column_the_chooser_does_not_offer_asks_for_nothing() {
 fn s_steps_name_size_modified_then_wraps() {
     assert_eq!(
         picker_next_order(&order("name", false)),
-        order("size", false)
+        order("size", true)
     );
     assert_eq!(
-        picker_next_order(&order("size", false)),
-        order("mtime", false)
+        picker_next_order(&order("size", true)),
+        order("mtime", true)
     );
 }
 

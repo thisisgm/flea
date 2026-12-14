@@ -43,9 +43,9 @@ class InventoryTests(unittest.TestCase):
         self.assertTrue(notice.is_file(), "flea-gui ships without third-party notices")
         text = notice.read_text()
         expected = set(next(line for line in text.splitlines() if line.startswith("Package licenses: ")).split(": ", 1)[1].split())
-        self.assertTrue({"BSD-2-Clause", "BSD-3-Clause", "Zlib", "MPL-2.0", "ISC", "CC0-1.0", "Unicode-3.0"} <= expected)
+        self.assertTrue({"BSD-2-Clause", "BSD-3-Clause", "Zlib", "ISC", "CC0-1.0", "Unicode-3.0"} <= expected)
         licenses.package_licenses(ROOT, expected)
-        for crate in ("rav1e", "av1-grain", "v_frame", "arrayref", "option-ext", "libloading", "hexf-parse", "tiny-keccak"):
+        for crate in ("encoding_rs", "tiny-skia", "zlib-rs", "arrayref", "libloading", "hexf-parse", "tiny-keccak"):
             self.assertRegex(text, rf"(?m)^{crate} [0-9]")
 
     def test_expression_precedence_and_existing_alternatives(self):

@@ -1,13 +1,14 @@
 // Listing I/O shared by the bounded scanner and deadline-bound direct callers.
 use super::{call_with_flag, CALL_DEADLINE, STUCK_TTL};
 use crate::error::FleaError;
+use std::sync::Arc;
 
 // One listing's syscalls, computed on a worker with the listing, never on the loop.
 pub struct ListOut {
     pub listing: crate::backend::listing::Listing,
     pub read_ms: f64,
     pub sort_ms: f64,
-    pub sized: Vec<Option<crate::backend::dirsize::DirSize>>,
+    pub sized: crate::backend::dirsize::SortSizes,
     pub dev: u64,
     pub writable: bool,
     pub first_metas: Vec<crate::backend::meta::Meta>,
@@ -43,6 +44,7 @@ pub(super) fn hand_back_late(
 }
 // Sample request: {"c":"list","path":"/hung/dir","first":350,"hidden":false} on an nfs mount.
 // Eight inputs: the request fields plus the mount table they classify against.
+#[cfg(test)]
 #[allow(clippy::too_many_arguments)]
 pub fn list_dir(
     path: String,
@@ -54,6 +56,31 @@ pub fn list_dir(
     loop_tx: crate::backend::events::Sender<crate::backend::events::Event>,
     body: &str,
 ) -> Result<ListOut, ListErr> {
+    list_dir_known(
+        path,
+        hidden,
+        first,
+        line,
+        mime,
+        fd,
+        loop_tx,
+        body,
+        Default::default(),
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn list_dir_known(
+    path: String,
+    hidden: bool,
+    first: usize,
+    line: String,
+    mime: std::sync::Arc<crate::backend::mime::Db>,
+    fd: std::ffi::c_int,
+    loop_tx: crate::backend::events::Sender<crate::backend::events::Event>,
+    body: &str,
+    known: Arc<super::super::dirsize::Known>,
+) -> Result<ListOut, ListErr> {
     let path_buf = flea::bytename::exact(&path);
     let late_tx = loop_tx.clone();
     call_with_flag(
@@ -63,7 +90,7 @@ pub fn list_dir(
         CALL_DEADLINE,
         STUCK_TTL,
         move |out: Result<ListOut, ListErr>| hand_back_late(&out, &late_tx),
-        move || scan_dir(path, hidden, first, line, mime, fd, loop_tx),
+        move || scan_dir_known(path, hidden, first, line, mime, fd, loop_tx, known),
     )
     .map_err(|timeout| ListErr {
         error: timeout,
@@ -83,27 +110,51 @@ pub(crate) fn scan_dir(
     fd: std::ffi::c_int,
     loop_tx: crate::backend::events::Sender<crate::backend::events::Event>,
 ) -> Result<ListOut, ListErr> {
+    scan_dir_known(
+        path,
+        hidden,
+        first,
+        line,
+        mime,
+        fd,
+        loop_tx,
+        Default::default(),
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn scan_dir_known(
+    path: String,
+    hidden: bool,
+    first: usize,
+    line: String,
+    mime: std::sync::Arc<crate::backend::mime::Db>,
+    fd: std::ffi::c_int,
+    loop_tx: crate::backend::events::Sender<crate::backend::events::Event>,
+    known: Arc<super::super::dirsize::Known>,
+) -> Result<ListOut, ListErr> {
     let base = flea::bytename::exact(&path);
     let wd = crate::backend::watch::Watch::add_raw(fd, &base);
     match crate::backend::scan::scan(&path, hidden) {
         Ok((mut l, read_ms)) => {
             crate::backend::picker::filter_listing(&mut l, &mime, &line);
-            let (pass_ms, sort_ms, mut sized) =
-                match crate::backend::ordering::request(&mut l, &base, &mime, &line) {
-                    Ok(timing) => timing,
-                    Err(msg) => {
-                        let error = FleaError {
-                            where_: "sort".to_string(),
-                            path: path.clone(),
-                            msg: msg.to_string(),
-                        };
-                        return Err(ListErr {
-                            error,
-                            mode: 0,
-                            watch_wd: wd,
-                        });
-                    }
-                };
+            let (pass_ms, sort_ms, mut sized) = match crate::backend::ordering::request_known(
+                &mut l, &base, &mime, &line, &known,
+            ) {
+                Ok(timing) => timing,
+                Err(msg) => {
+                    let error = FleaError {
+                        where_: "sort".to_string(),
+                        path: path.clone(),
+                        msg: msg.to_string(),
+                    };
+                    return Err(ListErr {
+                        error,
+                        mode: 0,
+                        watch_wd: wd,
+                    });
+                }
+            };
             let (child_read, child_sort) = crate::backend::outline::expand(
                 &mut l,
                 &base,
@@ -112,11 +163,9 @@ pub(crate) fn scan_dir(
                 mime.clone(),
                 fd,
                 loop_tx.clone(),
+                &known,
+                &mut sized,
             );
-            // Child rows shift every row after them, so sizes keyed by row index would land on the wrong rows.
-            if !l.outline_open.is_empty() {
-                sized.clear();
-            }
             // Trim the final listing after filtering and outline expansion.
             l.trim();
             let dev = crate::backend::fsinfo::dev_of(&base);

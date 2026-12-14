@@ -79,7 +79,7 @@ fn visual_pending_includes_only_shown_columns_neighbour_requests(cx: &mut TestAp
                 .area
                 .peeks
                 .pending
-                .track("capture-neighbour");
+                .track("/capture-neighbour", "capture-neighbour");
             assert_eq!(shell.pending_requests(), before + 1);
             shell.panes[0]
                 .as_mut()
@@ -133,7 +133,7 @@ fn visual_pending_includes_only_shown_columns_neighbour_requests(cx: &mut TestAp
                 .area
                 .peeks
                 .pending
-                .track("hidden-neighbour");
+                .track("/hidden-neighbour", "hidden-neighbour");
             assert_eq!(shell.pending_requests(), hidden);
         });
     });

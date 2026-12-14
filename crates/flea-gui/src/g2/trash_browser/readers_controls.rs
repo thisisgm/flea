@@ -55,7 +55,7 @@ impl TrashAdapter<'_> {
         let available = pane.empty_available();
         [
             pane.button.hover,
-            pane.view().strip_focus && available,
+            pane.on_empty(),
             pane.button.pressed,
             available,
         ]

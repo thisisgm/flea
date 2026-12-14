@@ -100,3 +100,45 @@ fn ey203_grid_page_keys_move_half_the_visible_rows_in_items(cx: &mut TestAppCont
         "PageUp from item 79 lands on item 69 of 80"
     );
 }
+
+#[gpui::test]
+fn grid_keeps_a_position_cue_until_every_tile_fits(cx: &mut TestAppContext) {
+    let (handle, _requests) = open(cx);
+    handle
+        .update(cx, |shell, window, cx| {
+            let held = &mut shell.panes[0].as_mut().unwrap().pane.held;
+            *held = Rc::new(Held {
+                listing: held.listing,
+                total: 13,
+                start: 0,
+                rows: held.rows[..13].to_vec(),
+            });
+            shell.set_view(View::Grid, window, cx);
+        })
+        .unwrap();
+    let cx = &mut VisualTestContext::from_window(handle.into(), cx);
+    let settled = |cx: &mut VisualTestContext| {
+        frame(cx, handle);
+        cx.executor()
+            .advance_clock(std::time::Duration::from_secs(2));
+        frame(cx, handle);
+        handle
+            .update(cx, |shell, _, _| {
+                shell.panes[0].as_ref().unwrap().input.drawn.unwrap()
+            })
+            .unwrap()
+    };
+    cx.simulate_resize(size(px(680.), px(400.)));
+    let top = settled(cx);
+    assert!(top.visible && top.shown);
+    assert_eq!(top.knob.top(), top.lane.top());
+    assert!(top.knob.size.width < top.lane.size.width / 2.);
+    key(cx, handle, "end");
+    let end = settled(cx);
+    assert_eq!(cursor(cx, handle), 12);
+    assert!(end.shown && end.knob.top() > top.knob.top());
+    assert_eq!(end.lane, top.lane);
+    cx.simulate_resize(size(px(1920.), px(1080.)));
+    let fits = settled(cx);
+    assert!(!fits.visible && !fits.shown);
+}

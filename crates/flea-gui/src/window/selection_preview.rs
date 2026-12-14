@@ -1,4 +1,7 @@
 //! One retained selection preview per pane; completed frames survive replacement work.
+#[path = "selection_preview_selectable.rs"]
+mod selectable;
+
 use crate::{
     columns::preview_host::{PreviewProducer, ThirdSwap},
     g2::{
@@ -25,8 +28,13 @@ use std::{
 mod doc_readers;
 #[path = "selection_preview_docs.rs"]
 pub(crate) mod docs;
+#[path = "selection_preview_events.rs"]
+mod events;
 #[path = "selection_preview_fitted.rs"]
 mod fitted;
+#[path = "selection_preview_folder.rs"]
+mod folder;
+pub(super) use folder::folder_facts;
 #[path = "selection_preview_frames.rs"]
 mod frame_feedback;
 #[path = "selection_preview_host.rs"]
@@ -43,6 +51,7 @@ pub(crate) mod multi;
 pub(crate) mod observation;
 #[path = "selection_preview_owner.rs"]
 mod owner;
+pub(crate) use owner::RefinementMode;
 pub use owner::SelectionPreview;
 #[path = "selection_preview_picture.rs"]
 pub(crate) mod picture;
@@ -88,6 +97,7 @@ pub enum Kind {
     Office,
     Symlink,
     Facts,
+    Folder,
     Multi,
 }
 impl Kind {
@@ -105,6 +115,7 @@ impl Kind {
             Self::Office => "office",
             Self::Symlink => "symlink",
             Self::Facts => "unsupported",
+            Self::Folder => "folder",
             Self::Multi => "multi",
         }
     }
@@ -140,7 +151,7 @@ impl Kind {
             Self::Archive => State::Archive,
             Self::Symlink => State::Symlink,
             Self::Multi => State::Multi,
-            Self::Model | Self::Office | Self::Facts => State::Unsupported,
+            Self::Model | Self::Office | Self::Facts | Self::Folder => State::Unsupported,
         }
     }
     fn of(row: &RowFacts) -> Self {
@@ -197,30 +208,47 @@ pub(crate) struct Subject {
     pub selected_count: usize,
 }
 impl Subject {
-    pub(crate) fn for_pane(host: &super::pane::PaneHost) -> Option<Self> {
-        let row = host.pane.held.row(host.pane.cursor)?;
-        if row.name.is_empty() || (row.dir && host.selected.len() <= 1) {
+    pub(crate) fn for_pane(
+        host: &super::pane::PaneHost,
+        mode: super::startup::View,
+    ) -> Option<Self> {
+        let row = host.pane.held.row(host.pane.cursor).filter(|_| {
+            mode != super::startup::View::List || host.filter.shown_total(host.pane.held.total) > 0
+        })?;
+        if row.name.is_empty()
+            || (row.dir && host.selected.len() <= 1 && mode != super::startup::View::List)
+        {
             return None;
         }
+        let mut row = row.clone();
+        if row.dir && host.selected.len() <= 1 {
+            row.inline = host
+                .sizes
+                .walked(host.pane.held.listing, host.pane.cursor)
+                .or(row.inline);
+        }
         Some(Self {
-            directory: host.pane.path().into(),
+            directory: host::subject_directory(host.pane.path()),
             listing: host.pane.held.listing,
             index: host.pane.cursor,
-            row: row.clone(),
+            row,
             selected_count: host.selected.len(),
-            selected: host
-                .pane
-                .held
-                .rows
-                .iter()
-                .enumerate()
-                .filter(|(offset, _)| {
-                    host.selected
-                        .binary_search(&host.pane.held.index_at(*offset))
-                        .is_ok()
-                })
-                .map(|(_, row)| row.clone())
-                .collect(),
+            selected: if host.selected.len() > 1 {
+                host.pane
+                    .held
+                    .rows
+                    .iter()
+                    .enumerate()
+                    .filter(|(offset, _)| {
+                        host.selected
+                            .binary_search(&host.pane.held.index_at(*offset))
+                            .is_ok()
+                    })
+                    .map(|(_, row)| row.clone())
+                    .collect()
+            } else {
+                Vec::new()
+            },
         })
     }
     fn path(&self) -> String {
@@ -229,6 +257,8 @@ impl Subject {
     fn kind(&self) -> Kind {
         if self.selected_count > 1 {
             Kind::Multi
+        } else if self.row.dir {
+            Kind::Folder
         } else {
             match Kind::of(&self.row) {
                 // A row with no known type (.jc141rc, notes) previews as text when it reads as text, a #! script as code.
@@ -303,7 +333,6 @@ pub(crate) struct SwapState {
     pub wait: crate::feedback::delay::Wait,
     pub folder: bool,
     pub wanted: bool,
-    pub readers: std::collections::HashMap<String, String>,
 }
 
 impl SwapState {
@@ -365,9 +394,6 @@ impl PreviewProducer for Port {
     }
     fn ask_cursor_thumb(&mut self) {
         self.0.borrow_mut().wanted = true;
-    }
-    fn ipc(&self, name: &str, _: &[String]) -> Option<String> {
-        self.0.borrow().readers.get(name).cloned()
     }
 }
 

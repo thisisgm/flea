@@ -61,7 +61,8 @@ pub(crate) const CENSUS: &[(&str, States)] = &[
     ("settings-search-field", row(0, 4, 0, 0, 0)),
     // 0401-settings-view-c + 0401-settings-hover: Omi and Rotate add 4 each; Start in and New tabs open in fall below the fixture (-8).
     ("settings-view", row(36, 0, 0, 0, 4)),
-    ("trash-strip-button", row(0, 0, 0, 0, 4)),
+    // Both Restore and Empty are disabled in the empty Trash fixture.
+    ("trash-strip-button", row(0, 0, 0, 0, 8)),
     ("unlock-card-password-buttons", row(4, 0, 0, 0, 0)),
     ("unlock-pointer-wash", row(4, 0, 0, 0, 0)),
 ];

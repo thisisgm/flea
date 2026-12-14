@@ -1,7 +1,7 @@
-//! The code view's layout and paint: the lines in view shaped once into the cache, then painted from their glyph runs,
-//! with the binary and too-large frames drawn as the kind's mark over one caption.
+//! Lays out and paints cached glyph runs or draws the kind mark and caption for a refused preview.
 use super::shape::{self, Shaped, Shaping};
 use super::CodeView;
+use crate::g2::doc_preview::selection::{input::selected_ink, paint};
 use gpui::{
     canvas, div, point, prelude::*, px, size, Bounds, ContentMask, Context, GlyphRun, Hsla, Pixels,
     Render, TransformationMatrix, Window,
@@ -14,8 +14,7 @@ const CACHE_SCREENS: usize = 3;
 const NUMBER_RISE: f32 = 1.;
 const FRAME_MARK_OPACITY: f32 = 0.7;
 
-/// What a frame is built from beyond the view's revision: the first line, the offset into it, the frame, the row
-/// metrics and the shaping, as bits so an unchanged frame compares equal.
+/// Layout inputs beyond the view's revision, with float bits for exact frame reuse.
 #[derive(Clone, Debug, PartialEq)]
 pub struct FrameKey {
     revision: u64,
@@ -37,18 +36,6 @@ impl CodeView {
     /// A settled file with no lines and no refusal: the frame stands the kind's mark in for it.
     pub fn blank(&self) -> bool {
         self.refusal().is_none() && self.lines.answer.settled() && self.lines.total == 0
-    }
-
-    /// F and B: one page by whole rows, snapping a partial row under the top padding.
-    pub fn page(&mut self, direction: i64, fallback: f32, cx: &mut Context<Self>) {
-        let viewport = if self.frame.1 > 0. {
-            self.frame.1
-        } else {
-            fallback
-        };
-        let step = flea::ui_logic_doc_preview::code_view::page_step(viewport, self.metrics.row);
-        let partial = self.offset % self.metrics.row.max(1.);
-        self.scroll_by(direction as f32 * step - partial, cx);
     }
 
     fn advance(&mut self, window: &Window) -> Pixels {
@@ -89,6 +76,12 @@ impl CodeView {
         self.frame = frame;
         self.center_match(cx);
         let advance = self.advance(window);
+        // fit_scroll reads wrapped row counts before build. Keep those preparations for paint.
+        let rows = (self.frame.1 / self.metrics.row.max(1.)).ceil() as usize + 1;
+        self.bound_prepared(rows * CACHE_SCREENS);
+        if moved && self.plain_column() {
+            self.clamp_reflow();
+        }
         self.fit_scroll(Bounds::new(
             bounds.origin + point(px(inset), px(self.metrics.top)),
             size(
@@ -147,26 +140,39 @@ impl CodeView {
         let row = self.metrics.row.max(1.);
         let rows = (self.frame.1 / row).ceil() as usize + 1;
         self.cache.begin(shaping, rows * CACHE_SCREENS);
-        self.bound_prepared(rows * CACHE_SCREENS);
+        let plain = self.plain_column();
         let mut y = -self.offset;
         let mut line = self.top;
         while y < self.frame.1 && line < self.lines.shown() {
-            let Some(prepared) = self.prepared(line) else {
+            let Some(mut prepared) = self.prepared(line) else {
                 y += row;
                 line += 1;
                 continue;
             };
-            let count = if self.wrap { prepared.rows.len() } else { 1 };
-            let first = ((-y / row).floor().max(0.) as usize).min(count);
+            let count = if self.wrap { prepared.total_rows } else { 1 };
+            let first = ((-f64::from(y) / f64::from(row)).floor().max(0.) as usize).min(count);
+            let bottom = (f64::from(self.frame.1) - f64::from(y)) / f64::from(row);
             let last = if self.slot == "column" {
-                ((self.frame.1 - y) / row).floor()
+                bottom.floor()
             } else {
-                ((self.frame.1 - y) / row).ceil()
+                bottom.ceil()
             };
             let last = (last.max(0.) as usize).min(count);
+            if plain && first < last && !prepared.covers(first..last) {
+                prepared = self.prepared_from(line, first).unwrap_or(prepared);
+            }
             for r in first..last {
-                let shaped = self.cache.rows.get_or_make((line, r), || {
-                    Rc::new(shape::shape_row(window, shaping, &prepared, r, line + 1))
+                let cut = plain && r + 1 == last && last < count;
+                let key = (line, r, cut);
+                let shaped = self.cache.rows.get_or_make(key, || {
+                    Rc::new(shape::shape_row(
+                        window,
+                        shaping,
+                        &prepared,
+                        r - prepared.row_offset,
+                        line + 1,
+                        cut,
+                    ))
                 });
                 out.rows.push((y + r as f32 * row, shaped));
             }
@@ -186,6 +192,10 @@ impl CodeView {
             return;
         }
         let row = px(self.metrics.row);
+        let theme = cx
+            .try_global::<crate::palette::Theme>()
+            .copied()
+            .unwrap_or_default();
         let (gutter, text_left) = (px(self.gutter_right(advance)), px(self.text_left(advance)));
         let clip = Bounds::new(origin, size(bounds.size.width, px(self.frame.1)));
         window.with_content_mask(Some(ContentMask { bounds: clip }), |window| {
@@ -198,6 +208,12 @@ impl CodeView {
                     let baseline = baseline(number, top, row, window) - px(NUMBER_RISE);
                     let _ = window.paint_glyph_run(point(x, baseline), number, self.palette.gutter);
                 }
+                let prepared = self.prepared.borrow();
+                let capture = prepared.1.peek(&shaped.line).and_then(|prepared| {
+                    let local = shaped.row.checked_sub(prepared.row_offset)?;
+                    let range = prepared.rows.get(local)?;
+                    Some((prepared, range.start))
+                });
                 for piece in &shaped.pieces {
                     let ink: Hsla = self.palette.inks[piece.ink];
                     let y = baseline(&piece.run, top, row, window);
@@ -205,34 +221,25 @@ impl CodeView {
                         .paint_glyph_run(point(origin.x + text_left + piece.x, y), &piece.run, ink)
                         .is_ok()
                     {
-                        if let Some(prepared) = self
-                            .prepared
-                            .borrow()
-                            .1
-                            .peek(&shaped.line.saturating_sub(1))
-                        {
+                        if let Some((prepared, row_start)) = capture {
+                            let start = row_start + piece.text_start;
                             self.painted_syntax
                                 .borrow_mut()
                                 .push(super::capture::Syntax {
                                     text: Rc::clone(prepared),
-                                    span: piece.start..piece.start + piece.len,
+                                    span: start..start + piece.len,
                                     ink,
                                 });
                         }
                     }
                     if let Some(part) = self.selection.part(shaped.line, piece.start, piece.len) {
-                        let accent = cx
-                            .try_global::<crate::palette::Theme>()
-                            .copied()
-                            .unwrap_or_default()
-                            .accent;
-                        crate::g2::doc_preview::selection::paint(
+                        paint(
                             &piece.run,
                             point(origin.x + text_left + piece.x, y),
                             Bounds::new(point(origin.x, top), size(bounds.size.width, row)),
                             part,
                             None,
-                            (accent, self.palette.foreground),
+                            (theme.accent, selected_ink(ink, &theme)),
                             window,
                         );
                     }
@@ -308,6 +315,7 @@ fn baseline(run: &GlyphRun, top: Pixels, row: Pixels, window: &Window) -> Pixels
 
 impl Render for CodeView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.selection_source.footer.mount(window, cx);
         let (laid, painted) = (cx.entity(), cx.entity());
         let theme = cx
             .try_global::<crate::palette::Theme>()
@@ -328,9 +336,11 @@ impl Render for CodeView {
             .on_mouse_move(
                 cx.listener(|view, event, window, cx| view.text_motion(event, window, cx)),
             )
-            .on_mouse_down_out(cx.listener(|view, _: &gpui::MouseDownEvent, _, cx| {
-                view.selection.clear();
-                cx.notify();
+            .cursor(gpui::CursorStyle::IBeam)
+            .on_mouse_down_out(cx.listener(|view, event: &gpui::MouseDownEvent, _, cx| {
+                if event.button == gpui::MouseButton::Left && view.selection.engaged() {
+                    view.clear_selection(cx);
+                }
             }))
             .on_hover(cx.listener(|view, hovered: &bool, _, cx| {
                 if !hovered && view.scroll.lane.take().is_some() {
@@ -346,7 +356,7 @@ impl Render for CodeView {
             .on_mouse_up(
                 gpui::MouseButton::Left,
                 cx.listener(|view, _, _, cx| {
-                    view.selection.release(cx);
+                    view.text_release(cx);
                     if view.scroll.release() {
                         cx.notify();
                     }
@@ -355,7 +365,7 @@ impl Render for CodeView {
             .on_mouse_up_out(
                 gpui::MouseButton::Left,
                 cx.listener(|view, _, _, cx| {
-                    view.selection.release(cx);
+                    view.text_release(cx);
                     if view.scroll.release() {
                         cx.notify();
                     }

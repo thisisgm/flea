@@ -97,6 +97,28 @@ struct Entry {
 
 const ORDER_SLACK: usize = 4;
 const MIN_ORDER_LIMIT: usize = 64;
+pub(crate) const CAPTION_CAP: usize = 512;
+
+#[derive(Default)]
+pub(crate) struct CaptionCache(HashMap<Box<str>, Arc<LineLayout>>);
+
+impl CaptionCache {
+    pub(crate) fn shape(
+        &mut self,
+        value: &str,
+        layout: impl FnOnce() -> Arc<LineLayout>,
+    ) -> Arc<LineLayout> {
+        if let Some(hit) = self.0.get(value) {
+            return Arc::clone(hit);
+        }
+        if self.0.len() >= CAPTION_CAP {
+            self.0.clear();
+        }
+        let line = layout();
+        self.0.insert(Box::from(value), Arc::clone(&line));
+        line
+    }
+}
 
 fn order_limit(capacity: usize) -> usize {
     capacity.saturating_mul(ORDER_SLACK).max(MIN_ORDER_LIMIT)
@@ -106,6 +128,7 @@ fn order_limit(capacity: usize) -> usize {
 pub struct RowCache {
     shaping: Option<Shaping>,
     entries: HashMap<usize, Entry>,
+    captions: CaptionCache,
     // Monotonic (row index, touch stamp) queue for amortized O(1) LRU eviction; stale stamps skip on pop.
     order: VecDeque<(usize, u64)>,
     clock: u64,
@@ -154,6 +177,7 @@ impl RowCache {
     pub fn begin(&mut self, shaping: &Shaping, capacity: usize) {
         if self.shaping.as_ref() != Some(shaping) {
             self.entries.clear();
+            self.captions.0.clear();
             self.order.clear();
             self.shaping = Some(shaping.clone());
         }
@@ -185,6 +209,16 @@ impl RowCache {
         extra: Extra,
         prepare: impl FnOnce() -> Prepared,
     ) -> Rc<Prepared> {
+        self.prepare_row(index, facts, extra, |_| prepare())
+    }
+
+    fn prepare_row(
+        &mut self,
+        index: usize,
+        facts: &RowFacts,
+        extra: Extra,
+        prepare: impl FnOnce(&mut CaptionCache) -> Prepared,
+    ) -> Rc<Prepared> {
         self.clock += 1;
         let stamp = self.clock;
         if let Some(entry) = self.entries.get_mut(&index) {
@@ -196,7 +230,7 @@ impl RowCache {
                 return prepared;
             }
             self.misses += 1;
-            let prepared = Rc::new(prepare());
+            let prepared = Rc::new(prepare(&mut self.captions));
             entry.facts.clone_from(facts);
             entry.extra = extra;
             entry.prepared = Rc::clone(&prepared);
@@ -209,7 +243,7 @@ impl RowCache {
         if self.entries.len() >= self.capacity {
             self.evict();
         }
-        let prepared = Rc::new(prepare());
+        let prepared = Rc::new(prepare(&mut self.captions));
         let entry = Entry {
             facts: facts.clone(),
             extra,
@@ -225,14 +259,14 @@ impl RowCache {
     }
 
     /// Reuse resolved marks and sizes by revision, with the drop target's (plain, clipped) budget chosen by whether its clip mark draws.
-    pub fn get_or_prepare_marked(
+    pub(crate) fn get_or_prepare_marked(
         &mut self,
         index: usize,
         facts: &RowFacts,
         revision: Revision,
         drop: Option<(usize, usize)>,
         resolve: impl FnOnce() -> (Extra, Option<ClipMark>),
-        prepare: impl FnOnce(Extra) -> Prepared,
+        prepare: impl FnOnce(Extra, &mut CaptionCache) -> Prepared,
     ) -> (Rc<Prepared>, Extra, Option<ClipMark>) {
         if let Some(entry) = self.entries.get_mut(&index) {
             let budget =
@@ -250,7 +284,7 @@ impl RowCache {
         let (resolved, clip) = resolve();
         let drop = drop.map(|(plain, clipped)| if clip.is_some() { clipped } else { plain });
         let extra = Extra { drop, ..resolved };
-        let prepared = self.get_or_prepare_with(index, facts, extra, || prepare(extra));
+        let prepared = self.prepare_row(index, facts, extra, |captions| prepare(extra, captions));
         if let Some(entry) = self.entries.get_mut(&index) {
             entry.revision = revision;
             entry.clip = clip;

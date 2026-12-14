@@ -1,3 +1,5 @@
+use std::ffi::OsStr;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 use std::time::{Duration, Instant};
 
@@ -13,7 +15,15 @@ const POLL_INTERVAL: Duration = Duration::from_millis(20);
 
 // A stopped frontend stays stopped, and a live one must export FileChooser before success is reported.
 pub fn restart() -> bool {
-    let mut restart = Command::new("systemctl");
+    systemctl().as_deref().is_some_and(restart_with)
+}
+
+pub fn systemctl() -> Option<PathBuf> {
+    flea::runtime_program::find(OsStr::new("systemctl"))
+}
+
+pub fn restart_with(systemctl: &Path) -> bool {
+    let mut restart = Command::new(systemctl);
     restart.args(["--user", "try-restart", SERVICE]);
     let restarted = bounded(restart, RESTART_TIMEOUT).is_some_and(|out| out.status.success());
     if restarted {
@@ -39,6 +49,7 @@ pub fn restart() -> bool {
     false
 }
 
+// Sample input: b"u 4\n" is the unsigned FileChooser version reported by busctl.
 fn ready_reply(bytes: &[u8]) -> bool {
     let Ok(text) = std::str::from_utf8(bytes) else {
         return false;

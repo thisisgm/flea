@@ -350,3 +350,32 @@ fn i50_path_reopened_owner_refuses_old_handler(cx: &mut TestAppContext) {
 
 #[path = "i50_mozc_tests.rs"]
 mod mozc;
+
+#[gpui::test]
+fn long_path_clips_at_a_shaped_edge_and_home_restores_the_origin(cx: &mut TestAppContext) {
+    let mut bar = bar(cx, Box::new(Unranked));
+    let text = format!("/{}file", "wide/短/".repeat(18));
+    bar.update(|view, window, cx| {
+        view.replace_text_in_range(None, &text, window, cx);
+    });
+    bar.update(|view, window, cx| {
+        let frame = view.paint.borrow().frame.unwrap();
+        let left = view.paint.borrow().field_origin;
+        let end = text.encode_utf16().count();
+        let caret = view.bounds_for_range(end..end, frame, window, cx).unwrap();
+        let line = view.line.borrow();
+        let run = line.run.as_ref().unwrap().line();
+        assert!(caret.left() + px(2.) < frame.right() - (left - frame.left()));
+        assert!(line.scroll > px(0.));
+        let first = line.scroll;
+        assert!(run
+            .runs
+            .iter()
+            .flat_map(|r| &r.glyphs)
+            .any(|glyph| (glyph.position.x - first).abs() < px(0.01)));
+        assert_eq!(view.entry.text, text);
+    });
+    bar.visual.simulate_keystrokes("home");
+    bar.visual.run_until_parked();
+    bar.read(|view| assert_eq!(view.line.borrow().scroll, px(0.)));
+}
