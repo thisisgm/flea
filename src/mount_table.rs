@@ -126,8 +126,10 @@ mod tests {
                 Ok("loop".into())
             },
         );
+        // Linux MAXSYMLINKS: 40 hops succeed, the 41st must fail.
+        const LINUX_MAXSYMLINKS: usize = 40;
         assert_eq!(resolved, None);
-        assert_eq!(reads.get(), 40 + 1);
+        assert_eq!(reads.get(), LINUX_MAXSYMLINKS + 1);
     }
 }
 
