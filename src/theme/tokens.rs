@@ -1,3 +1,4 @@
+use super::color::HUE_SATURATION_FLOOR;
 use super::parse::{finite, merge_shell};
 use super::{
     ensure_ratio, parse_colors, parse_shell, ratio, Color, Decoration, Font, Spacing, Values,
@@ -139,7 +140,7 @@ impl Theme {
         };
         let accent_frame = ensure_ratio(accent, surface, 3.0);
         let error = |ground| {
-            if urgent.qcolor_saturation() > 0.2 {
+            if urgent.qcolor_saturation() > HUE_SATURATION_FLOOR {
                 ensure_ratio(urgent, ground, 4.5_f64.max(ratio(muted, ground)))
             } else {
                 fg
@@ -176,7 +177,7 @@ impl Theme {
             executable,
             opaqueAccentFrame: accent_frame,
             accentFrame: accent_frame,
-            accentHasHue: accent.qcolor_saturation() > 0.2,
+            accentHasHue: accent.qcolor_saturation() > HUE_SATURATION_FLOOR,
         };
         let mut values = parse_shell(shell);
         values.extend(parse_shell(user_shell));

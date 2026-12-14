@@ -207,9 +207,12 @@ impl Sources {
             &self.desktop(input),
             portal,
         );
-        let (theme, parsed) =
-            Theme::from_desktop_palette(&palette, omarchy || required[OMARCHY_COLOURS].is_some());
-        let mut theme = theme.with_shell_marks(&palette.text, text(THEME_SHELL), text(USER_SHELL));
+        let (mut theme, parsed) = Theme::from_desktop_palette_with_shell(
+            &palette,
+            omarchy || required[OMARCHY_COLOURS].is_some(),
+            text(THEME_SHELL),
+            text(USER_SHELL),
+        );
         theme.glass = crate::window::glass::Inputs::resolve(
             &palette.text,
             text(THEME_SHELL),

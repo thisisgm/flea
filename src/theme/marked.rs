@@ -1,5 +1,5 @@
 //! The marked rows' plate and ink: shell controls first, then the palette's selection pair, then the accent.
-use super::{ratio, Color, Theme};
+use super::{color::HUE_SATURATION_FLOOR, ratio, Color, Theme};
 
 /// Accent wash for marked rows, kept richer than the focused cursor's 0.18 accent wash.
 pub const MARKED_ACCENT_ALPHA: f64 = 0.30;
@@ -9,6 +9,9 @@ const NAME_CONTRAST: f64 = 4.5;
 // Never thin a lowered accent wash to the focused cursor's 0.18.
 const ACCENT_FLOOR: i32 = 22;
 const PALETTE_FLOOR: i32 = 30;
+// Washes step in whole percent, starting opaque for a palette plate.
+const OPAQUE_PERCENT: i32 = 100;
+const PERCENT_SCALE: f64 = 100.0;
 
 /// The marked plate, and the palette's own selected ink when it reads on that plate.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -36,11 +39,11 @@ impl Theme {
             if ink.is_some() || ratio(foreground, plate) >= NAME_CONTRAST {
                 return Marked { fill: plate, ink };
             }
-            let fill = thinned(plate, 100, PALETTE_FLOOR, foreground, background);
+            let fill = thinned(plate, OPAQUE_PERCENT, PALETTE_FLOOR, foreground, background);
             return Marked { fill, ink: None };
         }
-        if accent.qcolor_saturation() > 0.2 {
-            let start = (MARKED_ACCENT_ALPHA * 100.).round() as i32;
+        if accent.qcolor_saturation() > HUE_SATURATION_FLOOR {
+            let start = (MARKED_ACCENT_ALPHA * PERCENT_SCALE).round() as i32;
             let fill = thinned(accent, start, ACCENT_FLOOR, foreground, background);
             return Marked { fill, ink: None };
         }
@@ -64,7 +67,7 @@ impl Theme {
 
 // Lower the wash in whole percent until the foreground reads on it, as markedPlate does.
 fn thinned(plate: Color, start: i32, floor: i32, ink: Color, ground: Color) -> Color {
-    let wash = |alpha: i32| plate.alpha(f64::from(alpha) / 100.);
+    let wash = |alpha: i32| plate.alpha(f64::from(alpha) / PERCENT_SCALE);
     let mut alpha = start;
     while alpha > floor && ratio(ink, wash(alpha).over(ground).quantized()) < NAME_CONTRAST {
         alpha -= 1;

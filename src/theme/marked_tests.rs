@@ -46,14 +46,29 @@ fn marked_palette_plate_drops_an_unreadable_selection_ink() {
     assert_eq!(marked.ink, None);
 }
 
+fn palette_plate(selection: &str) -> (Marked, f64) {
+    let colors = format!("{NIGHT}selection_background = \"{selection}\"\n");
+    let marked = theme(&colors, "").marked(c("#7aa2f7"));
+    let plate = marked.fill.over(c("#1a1b26")).quantized();
+    (marked, ratio(c("#a9b1d6"), plate))
+}
+
 #[test]
 fn marked_palette_plate_thins_until_the_foreground_reads() {
-    let colors = format!("{NIGHT}selection_background = \"#9aa5ce\"\n");
-    let t = theme(&colors, "");
-    let marked = t.marked(c("#7aa2f7"));
-    assert!(marked.fill.a < 1.);
-    let plate = marked.fill.over(c("#1a1b26")).quantized();
-    assert!(ratio(c("#a9b1d6"), plate) >= 4.5 || marked.fill.a <= 0.3);
+    let (marked, contrast) = palette_plate("#3d59a1");
+    assert_eq!(marked.fill.hex(), c("#3d59a1").hex());
+    let alpha = marked.fill.a;
+    assert!((alpha - 0.65).abs() < 1e-9, "alpha {alpha}");
+    assert!(alpha > f64::from(PALETTE_FLOOR) / PERCENT_SCALE);
+    assert!(contrast >= NAME_CONTRAST, "contrast {contrast}");
+}
+
+#[test]
+fn marked_palette_plate_stops_thinning_at_the_floor() {
+    let (marked, contrast) = palette_plate("#c0caf5");
+    assert_eq!(marked.fill.hex(), c("#c0caf5").hex());
+    assert_eq!(marked.fill.a, f64::from(PALETTE_FLOOR) / PERCENT_SCALE);
+    assert!(contrast < NAME_CONTRAST, "contrast {contrast}");
 }
 
 #[test]

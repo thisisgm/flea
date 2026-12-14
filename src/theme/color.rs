@@ -1,3 +1,6 @@
+// An accent above this QColor saturation carries a hue, as Theme.qml's accentHasHue reads it.
+pub(super) const HUE_SATURATION_FLOOR: f64 = 0.2;
+
 // Colors use unpremultiplied sRGB, as Qt.rgba and the QML contrast helpers do.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Color {

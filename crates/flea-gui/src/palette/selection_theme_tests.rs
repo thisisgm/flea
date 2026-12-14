@@ -126,3 +126,32 @@ fn marked_icons_and_edges_read_on_every_stock_plate(cx: &mut gpui::TestAppContex
         assert!(accented > 0, "chromatic stock themes take the accent plate");
     });
 }
+
+#[test]
+fn desktop_accent_frame_reads_on_the_shell_marked_plate() {
+    use flea::desktop_theme::{Palette, ACCENT_RATIO};
+    let text = "background = \"#ffffff\"\nforeground = \"#1e1e2e\"\naccent = \"#1e66f5\"\n";
+    let palette = Palette {
+        text: text.into(),
+        gtk: false,
+        high_contrast: false,
+    };
+    let shell = "[controls]\nselection-color = \"#ff0000\"\nselection-fill-alpha = 0.8\n";
+    let frame_on_plate = |theme: &Theme| {
+        let view = color(theme.background);
+        let plate = view.mix(color(theme.marked), theme.marked.a.into());
+        ratio(color(theme.accent_frame), plate.quantized())
+    };
+    let (theme, loaded) = Theme::from_desktop_palette_with_shell(&palette, false, "", shell);
+    assert!(loaded.0);
+    assert_eq!(hex(theme.marked), "#ff0000");
+    let fitted = frame_on_plate(&theme);
+    assert!(fitted >= ACCENT_RATIO, "frame {fitted}");
+    let late = Theme::from_desktop_palette(&palette, false)
+        .0
+        .with_shell_marks(text, "", shell);
+    assert_eq!(late.marked, theme.marked);
+    let stale = frame_on_plate(&late);
+    assert!(stale < ACCENT_RATIO, "shell-less frame {stale}");
+    assert_ne!(late.accent_frame, theme.accent_frame);
+}

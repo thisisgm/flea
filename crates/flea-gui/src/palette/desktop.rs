@@ -15,8 +15,21 @@ fn color(ink: Hsla) -> Color {
 }
 
 impl Theme {
+    // Only the contrast gates and tests resolve a desktop palette without shell files.
+    #[cfg(test)]
     pub(crate) fn from_desktop_palette(palette: &Palette, omarchy: bool) -> (Self, ParsedTheme) {
-        let (mut theme, parsed) = Self::from_text_observed(&palette.text);
+        Self::from_desktop_palette_with_shell(palette, omarchy, "", "")
+    }
+
+    /// Shell marks land first so the desktop accent frame is fitted against the plate rows paint.
+    pub(crate) fn from_desktop_palette_with_shell(
+        palette: &Palette,
+        omarchy: bool,
+        theme_shell: &str,
+        user_shell: &str,
+    ) -> (Self, ParsedTheme) {
+        let (theme, parsed) = Self::from_text_observed(&palette.text);
+        let mut theme = theme.with_shell_marks(&palette.text, theme_shell, user_shell);
         if !omarchy && parsed.0 {
             theme.apply_desktop_roles(palette);
         }
