@@ -51,3 +51,41 @@ impl Lines {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use gpui::{px, TestAppContext};
+
+    #[gpui::test]
+    fn smooth_footer_reuses_layouts_until_their_inputs_change(cx: &mut TestAppContext) {
+        let cx = cx.add_empty_window();
+        cx.update(|window, _| {
+            let mut lines = Lines::default();
+            let style = window.text_style();
+            let counts = ("2 items".into(), "64 GB free".into());
+            let measure =
+                |lines: &mut Lines, words: &(SharedString, SharedString), width, style| {
+                    lines.prepare(words.clone(), width, px(12.), style, window)(words.0.as_ref())
+                };
+            let width = measure(&mut lines, &counts, 550., style.clone());
+            let first = lines.layouts["2 items"].clone();
+            assert_eq!(measure(&mut lines, &counts, 550., style.clone()), width);
+            assert!(Arc::ptr_eq(&first, &lines.layouts["2 items"]));
+
+            drop(lines.prepare(counts.clone(), 620., px(12.), style.clone(), window));
+            assert!(lines.layouts.is_empty());
+            measure(&mut lines, &counts, 620., style.clone());
+            let changed_ink = TextStyle {
+                color: gpui::hsla(0., 1., 0.5, 1.),
+                ..style
+            };
+            drop(lines.prepare(counts.clone(), 620., px(12.), changed_ink.clone(), window));
+            assert!(lines.layouts.is_empty());
+            measure(&mut lines, &counts, 620., changed_ink.clone());
+            let next = ("3 items".into(), counts.1);
+            drop(lines.prepare(next, 620., px(12.), changed_ink, window));
+            assert!(lines.layouts.is_empty());
+        });
+    }
+}

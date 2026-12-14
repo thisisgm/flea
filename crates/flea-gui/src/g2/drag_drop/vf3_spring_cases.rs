@@ -31,8 +31,7 @@ pub(super) fn hit(
                 }
             }
             if let Some(boxes) = &host.input.hit_boxes {
-                let (_, bounds) = boxes.iter().find(|(index, _)| *index == row).unwrap();
-                return bounds.center();
+                return boxes.slot_bounds(row).unwrap().center();
             }
             let bounds = host.input.frame.unwrap().bounds;
             for y in 0..f32::from(bounds.size.height) as usize {

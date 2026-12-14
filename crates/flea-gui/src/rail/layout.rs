@@ -11,6 +11,11 @@ mod visual_geometry_tests;
 // HIG row text sits one logical pixel above the centred font box, independent of its icon and menu anchor.
 const ROW_TEXT_LIFT: f32 = 1.;
 
+#[cfg(test)]
+thread_local! {
+    static LAYOUT_CALLS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 /// Lays out every heading and row once per paint and publishes the boxes the IPC readers answer with.
 pub(super) fn layout(
     sections: &[DrawnSection],
@@ -21,6 +26,8 @@ pub(super) fn layout(
     window: &Window,
     cache: &mut text::Cache,
 ) -> Laid {
+    #[cfg(test)]
+    LAYOUT_CALLS.with(|calls| calls.set(calls.get() + 1));
     let (width, height) = dimensions;
     let mut metrics = RailMetrics::for_typeface(typeface);
     spacing::fit_headings(&mut metrics, sections, height);

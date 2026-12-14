@@ -12,6 +12,10 @@ pub struct Probe(
 );
 
 impl Probe {
+    pub(crate) fn record(&self, id: &str, bounds: Bounds<Pixels>) {
+        self.0.borrow_mut().insert(id.into(), bounds);
+    }
+
     pub fn clear(&self) {
         self.0.borrow_mut().clear();
     }

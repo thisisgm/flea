@@ -307,3 +307,34 @@ impl PaneHost {
 #[cfg(test)]
 #[path = "pane_generation_cursor_tests.rs"]
 mod generation_cursor_tests;
+
+#[cfg(test)]
+mod shared_selection_tests {
+    use super::*;
+    use crate::state::tests::shell_with;
+    use gpui::AppContext;
+
+    #[gpui::test]
+    fn smooth_frames_share_a_selection_until_it_changes(cx: &mut gpui::TestAppContext) {
+        let (backend, _requests) = Backend::test_channel();
+        let cx = cx.add_empty_window();
+        cx.update(|_, cx| {
+            let shell = cx.new(|cx| shell_with(backend, cx));
+            shell.update(cx, |shell, _| {
+                let host = shell.panes[0].as_mut().unwrap();
+                host.selected = (0..100_000).collect();
+                let first = host.shared_selection();
+                for frame in 1..=16 {
+                    host.pane.scroll_y = frame as f32 * 28.;
+                    assert!(Rc::ptr_eq(&first, &host.shared_selection()));
+                }
+                host.selected.remove(10);
+                let updated = host.shared_selection();
+                assert_eq!(first.len(), 100_000);
+                assert_eq!(updated.len(), 99_999);
+                assert!(!updated.contains(&10));
+                assert!(!Rc::ptr_eq(&first, &updated));
+            });
+        });
+    }
+}

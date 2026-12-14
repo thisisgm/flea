@@ -79,6 +79,7 @@ impl Shell {
             window,
             cx,
         );
+        let selected = host.shared_selection();
         let columns = host.columns.as_mut()?;
         columns.area.set_row(peek_row);
         let tracks = Rc::clone(columns.area.tracks());
@@ -111,7 +112,7 @@ impl Shell {
         let focus = Rc::new(Focus {
             drop: dropping,
             cursor: (!host.pane.busy()).then_some(host.pane.cursor),
-            selected: host.shared_selection(),
+            selected,
             renaming,
             rename_slot,
             menu_target,

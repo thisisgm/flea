@@ -51,15 +51,23 @@ impl GridHits {
             };
             boxes
                 .into_iter()
-                .any(|rect| {
-                    Bounds::new(
-                        self.bounds.origin + point(px(rect.x), px(rect.y)),
-                        size(px(rect.width), px(rect.height)),
-                    )
-                    .contains(&at)
-                })
+                .any(|rect| self.to_window(rect).contains(&at))
                 .then_some(tile.listing)
         })
+    }
+
+    fn to_window(&self, rect: crate::grid::geometry::Rect) -> Bounds<Pixels> {
+        Bounds::new(
+            self.bounds.origin + point(px(rect.x), px(rect.y)),
+            size(px(rect.width), px(rect.height)),
+        )
+    }
+
+    #[cfg(test)]
+    pub(crate) fn slot_bounds(&self, row: usize) -> Option<Bounds<Pixels>> {
+        let state = self.state.borrow();
+        let tile = state.drawn_row(row)?;
+        Some(self.to_window(if tile.editing { tile.cell } else { tile.slot }))
     }
 }
 

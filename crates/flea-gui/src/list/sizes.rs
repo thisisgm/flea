@@ -308,7 +308,7 @@ impl Shell {
         });
     }
 
-    fn ask_list_sizes(&mut self, side: usize, window: &Window, cx: &mut Context<Self>) {
+    fn ask_list_sizes(&mut self, side: usize, key: Key, window: &Window, cx: &mut Context<Self>) {
         if !matches!(self.view, View::List | View::Dual | View::Columns)
             || (side == 1 && self.view != View::Dual)
         {
@@ -326,14 +326,15 @@ impl Shell {
             self.slots.strip_height,
             &self.launch.settings.data,
         );
-        host.sizes.task = None;
         if host.pane.busy()
             || host.stopped
             || host.pane.state.search
-            || host.sizes.key.as_ref() != Some(&current)
+            || host.sizes.key.as_ref() != Some(&key)
+            || key != current
         {
             return;
         }
+        host.sizes.task = None;
         let visible = demand::visible(host, self.view == View::Columns);
         match host
             .sizes
