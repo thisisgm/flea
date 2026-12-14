@@ -7,6 +7,8 @@ use std::cell::RefCell;
 
 // Leave room for device-channel rounding when translucent quads blend.
 pub(crate) const TARGET: f64 = NAME_CONTRAST + 0.1;
+// AAA headroom keeps selected names and icons readable through compositor glass and thin strokes.
+const SELECTED_TARGET: f64 = 7.6;
 const FRAME_TARGET: f64 = 3.15;
 const ICON_CONTRAST: f64 = 3.;
 const CUT_OPACITY_STEPS: u8 = 9;
@@ -88,7 +90,7 @@ impl Selection {
         } else {
             dark
         };
-        let ink = ensure_ratio(original, limiting, TARGET);
+        let ink = ensure_ratio(original, limiting, SELECTED_TARGET);
         if plane.a < 1.
             && (grounds.iter().any(|&ground| ratio(ink, ground) < TARGET)
                 || (dark.luminance()..=light.luminance()).contains(&ink.luminance()))
@@ -266,7 +268,7 @@ fn reads(ink: Hsla, grounds: Grounds) -> bool {
     clears(ink, grounds)
         && grounds
             .into_iter()
-            .all(|ground| ratio(solid.over(ground).quantized(), ground) >= TARGET)
+            .all(|ground| ratio(solid.over(ground).quantized(), ground) >= SELECTED_TARGET)
 }
 
 fn frame_ink(ink: Hsla, grounds: Grounds) -> Option<Hsla> {

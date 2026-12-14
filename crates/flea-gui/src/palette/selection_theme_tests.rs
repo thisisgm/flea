@@ -155,3 +155,31 @@ fn desktop_accent_frame_reads_on_the_shell_marked_plate() {
     assert!(stale < ACCENT_RATIO, "shell-less frame {stale}");
     assert_ne!(late.accent_frame, theme.accent_frame);
 }
+
+#[test]
+fn marked_names_and_icons_read_through_translucent_compositor_glass() {
+    let latte = "background = \"#eff1f5\"\nforeground = \"#4c4f69\"\naccent = \"#1e66f5\"\n";
+    let glass = |ink: flea::theme::Color, wallpaper: &str| {
+        let wallpaper = flea::theme::Color::parse(wallpaper).unwrap();
+        ink.alpha(0.75).over(wallpaper).quantized()
+    };
+    for (text, lifted, wallpapers) in [
+        (NIGHT, "#e1e4f1", &["#782d4b"][..]),
+        (latte, "#2f3040", &["#a0788c", "#32233c"][..]),
+    ] {
+        let theme = Theme::from_text(text);
+        let selection = marked(&theme).resolve(theme.background);
+        let plate = color(selection.fill)
+            .over(color(theme.background))
+            .quantized();
+        for ink in [selection.ink, selection.icon] {
+            let solid = color(ink).quantized();
+            assert!(ratio(solid, plate) >= 7.5, "{text} opaque {}", hex(ink));
+            for &wallpaper in wallpapers {
+                let seen = ratio(glass(solid, wallpaper), glass(plate, wallpaper));
+                assert!(seen >= TARGET, "{text} over {wallpaper}: {seen}");
+            }
+        }
+        assert_eq!(hex(selection.ink), lifted, "{text}");
+    }
+}
