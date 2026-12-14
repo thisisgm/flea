@@ -43,6 +43,14 @@ pub(super) fn frame(cx: &mut TestAppContext, handle: WindowHandle<Shell>) {
     .unwrap();
 }
 
+pub(super) fn presented_frame(cx: &mut TestAppContext, handle: WindowHandle<Shell>) {
+    cx.update_window(handle.into(), |_, window, cx| {
+        window.simulate_next_frame(cx);
+    })
+    .unwrap();
+    frame(cx, handle);
+}
+
 pub(super) fn call(
     cx: &mut TestAppContext,
     handle: WindowHandle<Shell>,

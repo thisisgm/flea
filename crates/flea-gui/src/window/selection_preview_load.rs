@@ -305,7 +305,9 @@ impl SelectionPreview {
             return;
         };
         // A sharp picture that is already decoded wins over a thumbnail that lands in the same poll.
-        if self.refinement_mode == super::owner::RefinementMode::Active {
+        if self.refinement_mode == super::owner::RefinementMode::Active
+            && now >= self.picture_resize.due
+        {
             Self::early_picture(frame, (width, height), window, cx);
         }
         Self::load_source(frame, window, cx);

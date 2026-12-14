@@ -63,7 +63,7 @@ pub(crate) mod plugin;
 #[path = "selection_preview_plugin_tests.rs"]
 mod plugin_tests;
 #[path = "selection_preview_quality.rs"]
-mod quality;
+pub(crate) mod quality;
 #[path = "selection_preview_readers.rs"]
 pub(crate) mod readers;
 #[path = "selection_preview_render.rs"]

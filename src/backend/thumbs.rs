@@ -36,6 +36,7 @@ pub struct Job {
 // Every mark is a delta from the one Instant taken at submit, so the four durations sum to the job's whole life.
 pub struct Trace {
     pub row: usize,
+    // Jobs still queued immediately after this job is popped.
     pub depth: usize,
     pub at: Instant,
     pub popped: Duration,
@@ -166,25 +167,24 @@ impl Pool {
     }
 
     // Returns the jobs it dropped to make room, so a caller can unmap and answer the rows that will now never report.
-    pub fn submit(&self, mut job: Job) -> Vec<Job> {
+    pub fn submit(&self, job: Job) -> Vec<Job> {
         let _ = &*self.startup;
         let (lock, cv) = &*self.inner;
         let mut q = lock.lock().unwrap();
         let mut dropped = Vec::new();
-        // The oldest job is the one furthest from the viewport, so it is the one to drop.
         while q.len() >= MAX_QUEUE {
             match q.pop_front() {
                 Some(j) => dropped.push(j),
                 None => break,
             }
         }
-        // The depth at submit is the number of jobs already ahead of this one, which is what says whether the workers were starved.
-        if let Some(t) = job.trace.as_mut() {
-            t.depth = q.len();
-        }
         q.push_back(job);
         cv.notify_one();
         dropped
+    }
+
+    fn take(queue: &mut VecDeque<Job>) -> Option<Job> {
+        queue.pop_back()
     }
 
     // Returns the queued jobs it removed; a job already inside a worker is never one of them and still reports.
@@ -239,7 +239,13 @@ fn worker(inner: Shared, results: Sender<Done>, tables: Arc<Tables>) {
             while q.is_empty() {
                 q = cv.wait(q).unwrap();
             }
-            let Some(job) = q.pop_front() else { continue };
+            let Some(mut job) = Pool::take(&mut q) else {
+                continue;
+            };
+            if let Some(t) = job.trace.as_mut() {
+                t.depth = q.len();
+                t.popped = t.at.elapsed();
+            }
             if tables.worker.as_ref().is_some_and(WorkerLink::may_accept)
                 && tables
                     .specs
@@ -253,9 +259,6 @@ fn worker(inner: Shared, results: Sender<Done>, tables: Arc<Tables>) {
             }
             job
         };
-        if let Some(t) = job.trace.as_mut() {
-            t.popped = t.at.elapsed();
-        }
         let started = Instant::now();
         let outcome = run_one(&tables, &mut job);
         let outcome = if job.replies.as_ref().is_some_and(identity::finish_video) {

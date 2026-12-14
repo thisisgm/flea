@@ -9,8 +9,8 @@ no marks.
 flea: trace row=12 depth=8 queued=182.41 setup=0.31 child=94.77 after=1.02 total=278.51
 ```
 
-`row` is the listing row the job answers and `depth` is the number of jobs already queued when
-this one was submitted, which is what says whether the workers were starved. The four durations
+`row` is the listing row the job answers and `depth` is the number of jobs still queued
+immediately after a worker pops this job. The four durations
 are milliseconds and they SUM to `total`, because all of them are deltas from one `Instant`
 captured in `thumbs::trace` at submit rather than four clocks of their own. Each names a
 different suspect:

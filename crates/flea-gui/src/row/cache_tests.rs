@@ -284,3 +284,81 @@ fn perf_list_grid_caption_cache_reuses_rows_caps_entries_and_resets_shaping() {
     assert!(cache.captions.0.is_empty());
     assert!(cache.is_empty());
 }
+
+#[test]
+fn row_width_change_keeps_captions_and_fitting_names() {
+    let mut cache = RowCache::default();
+    let mut shaping = Shaping {
+        listing: 1,
+        name_cells: 12,
+        clip_cells: 10,
+        advance: 1.,
+        ..Shaping::default()
+    };
+    cache.begin(&shaping, 8);
+    let facts = RowFacts::default();
+    let make = |width, width_sensitive| Prepared {
+        name: GlyphRun::new(Arc::new(LineLayout {
+            width: gpui::px(width),
+            ..LineLayout::default()
+        })),
+        width_sensitive,
+        ..Prepared::default()
+    };
+    let short = cache.get_or_prepare(0, &facts, || make(4., false));
+    let long = cache.get_or_prepare(1, &facts, || make(11., false));
+    let elided = cache.get_or_prepare(2, &facts, || make(5., true));
+    let caption = cache
+        .captions
+        .shape("caption", || Arc::new(LineLayout::default()));
+
+    shaping.name_cells = 8;
+    shaping.clip_cells = 6;
+    cache.begin(&shaping, 8);
+
+    assert!(Arc::ptr_eq(
+        &caption,
+        &cache
+            .captions
+            .shape("caption", || panic!("caption was discarded"))
+    ));
+    assert!(Rc::ptr_eq(
+        &short,
+        &cache.get_or_prepare(0, &facts, || panic!("fitting name was discarded"))
+    ));
+    assert!(!Rc::ptr_eq(
+        &long,
+        &cache.get_or_prepare(1, &facts, || make(7., true))
+    ));
+    assert!(!Rc::ptr_eq(
+        &elided,
+        &cache.get_or_prepare(2, &facts, || make(6., true))
+    ));
+}
+
+#[test]
+fn row_width_reuse_accounts_for_clip_indent_and_missing_glyph_advance() {
+    let shaping = Shaping {
+        name_cells: 16,
+        clip_cells: 8,
+        ..Shaping::default()
+    };
+    let mut entry = Entry {
+        facts: RowFacts::default(),
+        extra: Extra {
+            clipped: true,
+            ..Extra::default()
+        },
+        prepared: Rc::new(Prepared {
+            label: "abcde".into(),
+            name_inset: 4,
+            ..Prepared::default()
+        }),
+        used: 0,
+        revision: (1, 1, 1),
+        clip: None,
+    };
+    assert!(!entry.fits(&shaping));
+    entry.extra.clipped = false;
+    assert!(entry.fits(&shaping));
+}

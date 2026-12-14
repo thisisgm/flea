@@ -179,6 +179,8 @@ fn cut_list_and_columns_rows_paint_the_faded_copy(cx: &mut TestAppContext) {
             shell.sync_clip_marks();
         }).unwrap();
         step(cx, handle);
+        cx.run_until_parked();
+        step(cx, handle);
         let cut = read(cx, handle, shown_picture);
         assert!(
             !std::sync::Arc::ptr_eq(&source, &cut),

@@ -1,5 +1,5 @@
 //! View and scale target changes: upgrade capped slots for Grid/HiDPI and shrink or retire oversized List textures.
-use super::{decode, surface::Want, Map, Pictures, Redecode, Slot};
+use super::{decode, surface::Want, Map, Pictures, Slot};
 use crate::grid::element::Thumbnail;
 use gpui::Context;
 use std::{rc::Rc, sync::Arc};
@@ -14,18 +14,17 @@ impl Pictures {
         let Some(drawn) = map.drawn.as_ref() else {
             return;
         };
-        let listing = map.listing;
         match &drawn.only {
             Some((shown, first, end)) => {
                 let rows = Rc::clone(shown);
                 for &row in Want::shown_slice(&rows, *first, *end) {
-                    self.reconcile_row(map, listing, row, target, cx);
+                    self.reconcile_row(map, row, target, cx);
                 }
             }
             None => {
                 let (first, last) = drawn.span;
                 for row in first..=last {
-                    self.reconcile_row(map, listing, row, target, cx);
+                    self.reconcile_row(map, row, target, cx);
                 }
             }
         }
@@ -34,7 +33,6 @@ impl Pictures {
     fn reconcile_row<T: 'static>(
         self: &Rc<Self>,
         map: &mut Map,
-        listing: usize,
         row: usize,
         target: Option<u32>,
         cx: &mut Context<T>,
@@ -47,87 +45,30 @@ impl Pictures {
                 redecoding,
                 ..
             }) => {
-                if decode::needs_upgrade(*capped, target) && !file.is_empty() {
+                let reload = decode::needs_upgrade(*capped, target) && !file.is_empty();
+                let shrink = target.filter(|_| decode::oversized(picture.decoded(), target));
+                if reload || shrink.is_some() {
                     if redecoding.as_ref().is_none_or(|run| run.target != target) {
-                        let answered = file.to_owned();
-                        let pictures = Rc::downgrade(self);
-                        let task = cx.spawn(async move |this, cx| {
-                            let decoded = decode::load_file(&answered, target, cx).await;
-                            let _ = this.update(cx, |_, cx| {
-                                if let Some(pictures) = pictures.upgrade() {
-                                    pictures.redecoded(listing, row, &answered, target, decoded);
-                                }
-                                cx.notify();
-                            });
-                        });
-                        *redecoding = Some(Redecode {
-                            target,
-                            _task: task,
-                        });
+                        let work = shrink
+                            .filter(|_| !reload)
+                            .map(|edge| decode::spawn_shrink(Arc::clone(&picture.image), edge, cx));
+                        *redecoding = Some(self.start_decode(row, file.clone(), target, work, cx));
                     }
-                } else if let Some(edge) =
-                    target.filter(|_| decode::oversized(picture.decoded(), target))
-                {
-                    if redecoding
-                        .as_ref()
-                        .is_none_or(|run| run.target != Some(edge))
-                    {
-                        let work = decode::spawn_shrink(Arc::clone(&picture.image), edge, cx);
-                        let answered = file.to_owned();
-                        let pictures = Rc::downgrade(self);
-                        let task = cx.spawn(async move |this, cx| {
-                            let decoded = work.await;
-                            let _ = this.update(cx, |_, cx| {
-                                if let Some(pictures) = pictures.upgrade() {
-                                    pictures.redecoded(
-                                        listing,
-                                        row,
-                                        &answered,
-                                        Some(edge),
-                                        decoded,
-                                    );
-                                }
-                                cx.notify();
-                            });
-                        });
-                        *redecoding = Some(Redecode {
-                            target: Some(edge),
-                            _task: task,
-                        });
-                    }
-                } else if redecoding.is_some() {
+                } else {
                     *redecoding = None;
                 }
             }
-            Some(Slot::Decoding {
-                file,
-                target: decoding_target,
-                _task,
-                ..
-            }) if *decoding_target != target => {
-                let answered = file.to_owned();
-                let pictures = Rc::downgrade(self);
-                *_task = cx.spawn(async move |this, cx| {
-                    let decoded = decode::load_file(&answered, target, cx).await;
-                    let _ = this.update(cx, |_, cx| {
-                        if let Some(pictures) = pictures.upgrade() {
-                            pictures.decoded(listing, row, &answered, target, decoded);
-                        }
-                        cx.notify();
-                    });
-                });
-                *decoding_target = target;
+            Some(Slot::Decoding { file, request, .. }) if request.target != target => {
+                *request = self.start_decode(row, file.clone(), target, None, cx);
             }
             _ => {}
         }
     }
 
     // An in-place upgrade or slot shrink finished: swap the picture, or forget a failed upgrade so the backend is asked again.
-    fn redecoded(
+    pub(super) fn redecoded(
         &self,
-        listing: usize,
         row: usize,
-        file: &str,
         target: Option<u32>,
         decoded: Option<decode::Decoded>,
     ) {
@@ -137,19 +78,14 @@ impl Pictures {
             Forget,
         }
         let mut map = self.map.borrow_mut();
-        if map.listing != listing {
-            return;
-        }
         let outcome = match map.slots.get_mut(&row) {
             Some(Slot::Ready {
-                file: slot_file,
+                file,
                 picture,
                 capped,
                 redecoding,
                 ..
-            }) if slot_file == file
-                && redecoding.as_ref().is_some_and(|run| run.target == target) =>
-            {
+            }) => {
                 *redecoding = None;
                 match decoded {
                     Some(decoded) => {

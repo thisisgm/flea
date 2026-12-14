@@ -3,11 +3,13 @@ use super::{
     lifecycle::{assert_inside, edit, play_video},
     open, press, revision, saved_width, shown, DIVIDER_WIDTH, LIST_MIN_WIDTH, PREVIEW_MIN_WIDTH,
 };
+use crate::window::selection_preview::quality::RESIZE_QUIET_MS;
 use crate::{state::Shell, window::selection_preview::RefinementMode};
 use gpui::{
     point, px, size, Entity, Modifiers, MouseButton, Pixels, Point, TestAppContext,
     VisualTestContext,
 };
+use std::time::Duration;
 
 fn divider(cx: &mut VisualTestContext) -> Point<Pixels> {
     cx.debug_bounds("list-preview-divider").unwrap().center()
@@ -153,6 +155,10 @@ fn list_preview_divider_defers_live_video_refinement_and_keeps_transport_inside(
     assert_inside(cx, &items);
     release(cx, min);
     assert_eq!(mode(cx), RefinementMode::Active);
+    assert_eq!(decoder_size(cx), before);
+    cx.executor()
+        .advance_clock(Duration::from_millis(RESIZE_QUIET_MS));
+    draw(cx);
     assert!(decoder_size(cx).0 < before.0);
 
     let start = divider(cx);
@@ -170,6 +176,10 @@ fn list_preview_divider_defers_live_video_refinement_and_keeps_transport_inside(
     assert_inside(cx, &items);
     release(cx, max);
     assert_eq!(mode(cx), RefinementMode::Active);
+    assert_eq!(decoder_size(cx), before);
+    cx.executor()
+        .advance_clock(Duration::from_millis(RESIZE_QUIET_MS));
+    draw(cx);
     assert!(decoder_size(cx).0 > before.0);
     assert_inside(cx, &items);
 }

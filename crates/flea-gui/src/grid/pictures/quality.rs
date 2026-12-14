@@ -1,29 +1,50 @@
 //! Grid thumbnails refine only while their rows are drawn, keyed by file facts and physical size.
 use super::{
     surface::{drawn_rows, Surface},
-    Map, Slot,
+    Map, Pictures, Slot,
 };
 use crate::{
     grid::element::Thumbnail, preview_quality::physical, state::Shell, window::pane::PaneHost,
 };
+use foldhash::HashSet;
 use gpui::{Context, Window};
-use std::sync::Arc;
+use std::{
+    rc::Rc,
+    sync::Arc,
+    time::{Duration, Instant},
+};
 
 const EDGE: u64 = flea::ui_logic_preview_core::thumbs::CACHE_SIZE as u64;
 
 pub(super) const PIXELS: u64 = super::CAP as u64 * EDGE * EDGE;
 
-pub(super) fn pixel_budget(map: &Map, max_tile_pixels: u64) -> u64 {
-    let tile_pixels = match map.target {
-        Some(edge) => u64::from(edge.max(1)).min(EDGE).pow(2),
-        None => max_tile_pixels.max(EDGE * EDGE),
-    };
-    (map.slot_cap() as u64)
-        .saturating_mul(tile_pixels)
-        .min(PIXELS)
+pub(super) fn pixel_budget(map: &Map) -> u64 {
+    map.target.map_or(PIXELS, |edge| {
+        (map.slot_cap() as u64) * u64::from(edge.max(1)).min(EDGE).pow(2)
+    })
+}
+
+pub(super) const QUIET: Duration = Duration::from_millis(140);
+
+#[derive(Default)]
+pub(super) struct Motion {
+    last: Option<[u32; 4]>,
+    due: Option<Instant>,
+    wake: Option<gpui::Task<()>>,
+}
+
+impl Motion {
+    pub(super) fn deferred(&mut self, geometry: [u32; 4], moving: bool, now: Instant) -> bool {
+        let old = self.last.replace(geometry);
+        if moving || old.is_some_and(|old| old != geometry) {
+            self.due = Some(now + QUIET);
+        }
+        self.due.is_some_and(|due| now < due)
+    }
 }
 
 pub(super) fn refine(
+    pictures: &Rc<Pictures>,
     map: &mut Map,
     host: &PaneHost,
     active: bool,
@@ -34,31 +55,49 @@ pub(super) fn refine(
         .policy
         .zip(map.class_for(&host.path))
         .is_some_and(|(policy, class)| !policy.cache_only(class));
-    let wanted = if active && allowed {
-        drawn_rows(host, Surface::Grid).map_or_else(Vec::new, |want| want.rows())
-    } else {
-        Vec::new()
-    };
-    let gone: Vec<_> = map
-        .refinements
-        .keys()
-        .copied()
-        .filter(|row| !wanted.contains(row))
-        .collect();
-    for row in gone {
-        if let Some(mut refinement) = map.refinements.remove(&row) {
-            refinement.clear(cx);
-        }
-    }
-    let Some(side) = host
+    let grid = host
         .grid
         .as_ref()
-        .map(|grid| grid.view.thumb.pixels() as f64)
-        .filter(|_| active)
-    else {
+        .filter(|_| active && allowed && !host.pane.busy());
+    let wanted = grid
+        .and_then(|_| drawn_rows(host, Surface::Grid))
+        .map_or_else(Vec::new, |want| want.rows());
+    let drawn: HashSet<_> = wanted.iter().copied().collect();
+    let Some(grid) = grid else {
+        map.motion = Motion::default();
+        map.refinements.clear();
+        if active {
+            evict(map, &wanted, pixel_budget(map));
+        }
         return;
     };
-    let mut max_tile_pixels = 0;
+    let view = &grid.view;
+    let now = cx.background_executor().now();
+    let side = view.thumb.pixels() as f64;
+    let geometry = [view.drawn_scroll(), view.size.0, view.size.1, view.scroll].map(f32::to_bits);
+    if map.motion.deferred(geometry, view.glide.is_some(), now) {
+        map.refinements.clear();
+        if map.motion.wake.is_none() {
+            let delay = map
+                .motion
+                .due
+                .map_or(QUIET, |due| due.saturating_duration_since(now));
+            let owner = cx.entity_id();
+            let pictures = Rc::downgrade(pictures);
+            map.motion.wake = Some(cx.spawn(async move |_, cx| {
+                cx.background_executor().timer(delay).await;
+                cx.update(|cx| {
+                    if let Some(pictures) = pictures.upgrade() {
+                        pictures.map.borrow_mut().motion.wake = None;
+                        cx.notify(owner);
+                    }
+                });
+            }));
+        }
+        evict(map, &wanted, pixel_budget(map));
+        return;
+    }
+    map.refinements.retain(|row, _| drawn.contains(row));
     for &row in &wanted {
         let Some(facts) = host.pane.held.row(row) else {
             continue;
@@ -86,7 +125,6 @@ pub(super) fn refine(
         }
         let fit = (side / w as f64).min(side / h as f64);
         let size = physical(w as f64 * fit, h as f64 * fit, window.scale_factor().into());
-        max_tile_pixels = max_tile_pixels.max(u64::from(size.0) * u64::from(size.1));
         let refinement = map.refinements.entry(row).or_default();
         let Some(Ok(image)) = refinement.poll_with_seed_lazy(
             |old| path_matches_joined(old, &host.path, &facts.name),
@@ -104,6 +142,9 @@ pub(super) fn refine(
         if Arc::ptr_eq(&picture.image, &image) {
             continue;
         }
+        if !pictures.claim_refinement(window, cx.entity_id()) {
+            break;
+        }
         map.bases.entry(row).or_default().made(&image, (w, h));
         let next = Arc::new(Thumbnail {
             identity: picture.identity.clone(),
@@ -112,9 +153,8 @@ pub(super) fn refine(
         });
         let old = std::mem::replace(picture, next);
         map.retire(&old);
-        cx.notify();
     }
-    let budget = pixel_budget(map, max_tile_pixels);
+    let budget = pixel_budget(map);
     evict(map, &wanted, budget);
 }
 
@@ -134,18 +174,36 @@ pub(super) fn path_matches_joined(path: &std::path::Path, base: &str, name: &str
 
 /// Forgets the oldest rows no frame draws until Ready pixels fit `budget`; drawn rows always stay.
 pub(super) fn evict(map: &mut Map, wanted: &[usize], budget: u64) {
-    while map.retained_pixels() > budget {
-        if map.evict_carried() {
-            continue;
-        }
-        let Some(row) = map.order.iter().copied().find(|row| {
-            !wanted.contains(row)
-                && !map.drawn.as_ref().is_some_and(|drawn| drawn.contains(*row))
-                && matches!(map.slots.get(row), Some(Slot::Ready { .. }))
-        }) else {
+    let mut pixels = map.retained_pixels();
+    if pixels <= budget {
+        return;
+    }
+    while pixels > budget {
+        let Some(slot) = map.carried.front() else {
             break;
         };
-        map.forget(row);
+        pixels -= slot.pixels();
+        map.evict_carried();
+    }
+    let mut keep: HashSet<usize> = wanted.iter().copied().collect();
+    if let Some(drawn) = &map.drawn {
+        keep.extend(drawn.rows());
+    }
+    let mut gone = HashSet::default();
+    for &row in &map.order {
+        if pixels <= budget {
+            break;
+        }
+        if !keep.contains(&row) {
+            if let Some(slot @ Slot::Ready { .. }) = map.slots.get(&row) {
+                pixels -= slot.pixels();
+                gone.insert(row);
+            }
+        }
+    }
+    map.order.retain(|row| !gone.contains(row));
+    for row in gone {
+        map.forget_slot(row);
     }
 }
 
@@ -200,4 +258,19 @@ pub(super) fn begin_trace(map: &mut Map, row: usize, directory: &str, name: &str
     ) {
         map.traces.insert(row, trace);
     }
+}
+
+#[cfg(test)]
+#[test]
+fn grid_refinement_waits_for_scroll_to_settle() {
+    let mut motion = Motion::default();
+    let now = Instant::now();
+    let start = [0; 4];
+    let moved = [1; 4];
+    assert!(!motion.deferred(start, false, now));
+    assert!(motion.deferred(moved, true, now));
+    let last = now + QUIET;
+    assert!(motion.deferred(moved, true, last));
+    assert!(motion.deferred(moved, false, last + QUIET - Duration::from_millis(1)));
+    assert!(!motion.deferred(moved, false, last + QUIET));
 }

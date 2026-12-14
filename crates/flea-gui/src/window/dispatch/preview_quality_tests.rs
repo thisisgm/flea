@@ -41,6 +41,7 @@ impl Drop for Root {
 fn draw(cx: &mut VisualTestContext) {
     cx.executor().advance_clock(Duration::from_millis(100));
     cx.update(|window, cx| {
+        window.simulate_next_frame(cx);
         window.refresh();
         window.draw(cx).clear(cx);
     });

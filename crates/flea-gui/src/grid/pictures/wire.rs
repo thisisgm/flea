@@ -103,6 +103,7 @@ impl Shell {
                     trace.observe(window, cx);
                 }
                 super::quality::refine(
+                    &pictures,
                     &mut map,
                     host,
                     live && surface == Some(Surface::Grid),
@@ -163,14 +164,16 @@ impl Shell {
                 (path, class)
             }
             // {"t":"thumbed","row":2,"file":"/home/u/.cache/thumbnails/large/b98fa408.png","ms":75.823}
-            Event::Producer(line)
-                if flea::json::field_str(line, "t").as_deref() == Some("thumbed") =>
-            {
-                if let (Some(pictures), Some(host), Ok(document)) = (
-                    self.grid_pictures(side),
-                    self.panes[side].as_ref(),
-                    flea::jsondoc::parse(line),
-                ) {
+            Event::Producer(line) => {
+                let Ok(document) = flea::jsondoc::parse(line) else {
+                    return false;
+                };
+                if document.get("t").and_then(flea::jsondoc::Json::as_str) != Some("thumbed") {
+                    return false;
+                }
+                if let (Some(pictures), Some(host)) =
+                    (self.grid_pictures(side), self.panes[side].as_ref())
+                {
                     if ["thumbToken", "thumbPath", "thumbListing"]
                         .iter()
                         .any(|key| document.get(key).is_some())
@@ -204,7 +207,6 @@ impl Shell {
         };
         if let Some(pictures) = self.grid_pictures(side) {
             pictures.class(path, class);
-            cx.notify();
         }
         false
     }
