@@ -124,6 +124,7 @@ impl Shell {
             || before.address_path != address_path
             || before.elide_start
             || before.copy_mark == dual
+            || before.sidebar_mark != inputs.sidebar.is_some()
             || before.first != first;
         if changed || shown.corner != self.corner || shown.paint.borrow().typeface != face {
             let path_inputs = super::view::Inputs {
@@ -139,6 +140,7 @@ impl Shell {
                 address_path,
                 elide_start: false,
                 copy_mark: !dual,
+                sidebar_mark: inputs.sidebar.is_some(),
                 first,
             };
             path.update(cx, |view, cx| {
