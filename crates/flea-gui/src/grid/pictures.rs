@@ -64,6 +64,9 @@ use std::{
 const SETTLE_MS: u64 = 120;
 const FIRST_SETTLE_MS: u64 = 70;
 const CAP: usize = 240;
+const SLOT_MULT: usize = 2;
+const SLOT_PAD: usize = 24;
+pub(super) const SLOT_MIN: usize = 48;
 const LIST_CAP: usize = 128;
 
 struct Redecode {
@@ -249,9 +252,9 @@ impl Map {
             match &self.drawn {
                 Some(want) => want
                     .count()
-                    .saturating_mul(2)
-                    .saturating_add(24)
-                    .clamp(48, CAP),
+                    .saturating_mul(SLOT_MULT)
+                    .saturating_add(SLOT_PAD)
+                    .clamp(SLOT_MIN, CAP),
                 None => CAP,
             }
         }

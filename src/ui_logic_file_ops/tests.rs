@@ -21,17 +21,44 @@ mod units;
 
 #[test]
 fn perf_list_grid_file_ops_ignores_non_operation_frames() {
-    use super::{parse, Event};
+    use super::{parse, wire::fast_ignore, Event};
 
     for line in [
         r#"{"t":"thumbed","id":7}"#,
         r#"{"t":"thumbed"}"#,
         r#"{"t":"fsinfo","id":7}"#,
         r#"{"t":"fsinfo"}"#,
-        r#"{"t":"thumbed_extra","id":7}"#,
-        r#"{"t":"fsinfo_extra"}"#,
+        r#"{"t":"thumbed","#,
     ] {
+        assert!(fast_ignore(line), "{line}");
         assert!(parse(line).is_none(), "{line}");
+    }
+    for line in [r#"{"t":"thumbed_extra","id":7}"#, r#"{"t":"fsinfo_extra"}"#] {
+        assert!(!fast_ignore(line), "{line}");
+        assert!(parse(line).is_none(), "{line}");
+    }
+    for kind in [
+        "collisions",
+        "mergecollisions",
+        "fatnames",
+        "transferstarted",
+        "extractstarted",
+        "transferprogress",
+        "transferitem",
+        "transferdone",
+        "trashed",
+        "trashstarted",
+        "trashdeletestarted",
+        "jobs",
+        "job",
+        "joberror",
+        "undone",
+        "redone",
+        "trashbrowse",
+        "menuaction",
+    ] {
+        let line = format!(r#"{{"t":"{kind}"}}"#);
+        assert!(!fast_ignore(&line), "{line}");
     }
     assert!(matches!(
         parse(r#"{"t":"transferstarted","id":7,"n":2}"#),

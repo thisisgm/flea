@@ -263,9 +263,13 @@ fn reply(doc: &Json) -> Option<Reply> {
     })
 }
 
+pub(super) fn fast_ignore(line: &str) -> bool {
+    line.starts_with(r#"{"t":"thumbed""#) || line.starts_with(r#"{"t":"fsinfo""#)
+}
+
 // Sample input: {"t":"collisions","id":7,"total":1,"names":[{"n":"a.png","d":false,"i":"image-x-generic"}],"mergeable":false}
 pub fn parse(line: &str) -> Option<Event> {
-    if line.starts_with(r#"{"t":"thumbed""#) || line.starts_with(r#"{"t":"fsinfo""#) {
+    if fast_ignore(line) {
         return None;
     }
     let doc = jsondoc::parse(line).ok()?;

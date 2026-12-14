@@ -8,8 +8,8 @@ use crate::grid::{
     element::{Identity, PictureKind, Thumbnail},
     geometry::Rect,
 };
-use gpui::RenderImage;
-use std::sync::Arc;
+use gpui::{AppContext, RenderImage, TestAppContext};
+use std::{rc::Rc, sync::Arc};
 
 fn named(name: &str, w: u32, h: u32, image: bool) -> Slot {
     let buffer = image::RgbaImage::new(w, h);
@@ -243,8 +243,7 @@ fn perf_list_grid_joined_path_matches_history_join() {
 
 #[test]
 fn perf_list_grid_viewport_count_matches_rows_and_bounds_slots() {
-    use super::{surface::Want, CAP, LIST_CAP};
-    use std::rc::Rc;
+    use super::{surface::Want, CAP, LIST_CAP, SLOT_MIN, SLOT_MULT, SLOT_PAD};
 
     for span in [(0, 0), (4, 11), (11, 4), (usize::MAX, usize::MAX)] {
         let want = Want { span, only: None };
@@ -263,7 +262,7 @@ fn perf_list_grid_viewport_count_matches_rows_and_bounds_slots() {
 
     let mut map = Map::default();
     assert_eq!(map.slot_cap(), CAP);
-    for (end, cap) in [(0, 48), (19, 64), (CAP, CAP)] {
+    for (end, cap) in [(0, SLOT_MIN), (19, 20 * SLOT_MULT + SLOT_PAD), (CAP, CAP)] {
         map.drawn = Some(Want {
             span: (0, end),
             only: None,
@@ -276,7 +275,7 @@ fn perf_list_grid_viewport_count_matches_rows_and_bounds_slots() {
 
 #[test]
 fn perf_list_grid_proportional_eviction_keeps_drawn_pictures() {
-    use super::{quality::pixel_budget, surface::Want};
+    use super::{quality::pixel_budget, surface::Want, SLOT_MIN};
 
     let mut map = Map {
         drawn: Some(Want {
@@ -286,12 +285,76 @@ fn perf_list_grid_proportional_eviction_keeps_drawn_pictures() {
         ..Map::default()
     };
     let edge = flea::ui_logic_preview_core::thumbs::CACHE_SIZE as u32;
-    let expected = 48 * u64::from(edge).pow(2);
-    assert_eq!(pixel_budget(&map), expected);
+    let expected = SLOT_MIN as u64 * u64::from(edge).pow(2);
+    assert_eq!(pixel_budget(&map, u64::from(edge / 2).pow(2)), expected);
     for row in 0..4 {
         map.remember(row, ready(row, 4 * edge, 4 * edge));
     }
     evict(&mut map, &[], expected);
     assert_eq!(map.retained_pixels(), expected);
     assert!(map.order.iter().copied().eq([0, 1, 3]));
+}
+
+#[test]
+fn perf_list_grid_drawn_want_clamps_filtered_positions() {
+    let rows = Rc::from([3, 10, 2, 7]);
+    for (first, end, expected) in [(3, 1, (1, 1)), (8, 9, (4, 4)), (2, 9, (2, 4))] {
+        let want = super::surface::drawn_want(first, end, Some(&rows)).unwrap();
+        let (_, first, end) = want.only.unwrap();
+        assert_eq!((first, end), expected);
+        assert!(first <= end && end <= rows.len());
+    }
+}
+
+#[gpui::test]
+fn perf_list_grid_retarget_accepts_inverted_filtered_positions(cx: &mut TestAppContext) {
+    let pictures = Rc::new(Pictures::default());
+    let mut map = Map {
+        drawn: Some(super::surface::Want {
+            span: (0, 0),
+            only: Some((Rc::from([0, 1, 2, 3]), 3, 1)),
+        }),
+        ..Map::default()
+    };
+    map.remember(0, ready(0, 64, 64));
+    let owner = cx.new(|_| ());
+    owner.update(cx, |_, cx| {
+        pictures.reconcile_targets(&mut map, Some(32), cx)
+    });
+    assert!(matches!(
+        map.slots.get(&0),
+        Some(Slot::Ready {
+            redecoding: None,
+            ..
+        })
+    ));
+}
+
+#[test]
+fn perf_list_grid_hidpi_budget_keeps_reverse_scroll_cushion() {
+    use super::{
+        quality::{pixel_budget, PIXELS},
+        surface::Want,
+        SLOT_MIN,
+    };
+
+    let edge = flea::ui_logic_preview_core::thumbs::CACHE_SIZE as u32;
+    let side = 2 * edge;
+    let tile_pixels = u64::from(side).pow(2);
+    let mut map = Map {
+        drawn: Some(Want {
+            span: (4, 15),
+            only: None,
+        }),
+        ..Map::default()
+    };
+    let budget = pixel_budget(&map, tile_pixels);
+    assert_eq!(budget, SLOT_MIN as u64 * tile_pixels);
+    assert_eq!(pixel_budget(&map, u64::MAX), PIXELS);
+    for row in 0..16 {
+        map.remember(row, ready(row, side, side));
+    }
+    assert!(map.retained_pixels() > pixel_budget(&map, 0));
+    evict(&mut map, &[], budget);
+    assert!(map.order.iter().copied().eq(0..16));
 }

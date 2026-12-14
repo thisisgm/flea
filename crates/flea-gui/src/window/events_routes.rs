@@ -3,6 +3,12 @@ use crate::{backend::Event, state::Shell};
 use flea::jsondoc::{self, Json};
 use gpui::{Context, Window};
 
+const OPENER_TYPES: &[&str] = &[r#""linktarget""#, r#""unmounted""#, r#""gone""#];
+
+fn accepts_line(line: &str) -> bool {
+    OPENER_TYPES.iter().any(|kind| line.contains(kind))
+}
+
 impl Shell {
     pub(super) fn route_surface_event(
         &mut self,
@@ -48,10 +54,7 @@ impl Shell {
         let Event::Producer(line) = event else {
             return false;
         };
-        if !line.contains("\"linktarget\"")
-            && !line.contains("\"unmounted\"")
-            && !line.contains("\"gone\"")
-        {
+        if !accepts_line(line) {
             return false;
         }
         let Ok(doc) = jsondoc::parse(line) else {
@@ -129,5 +132,20 @@ impl Shell {
         self.run_navigation(side, window, cx);
         let said = self.locale.catalog.tr(said);
         self.opener_say(side, said, false, cx);
+    }
+}
+
+#[cfg(test)]
+mod wire_guard_tests {
+    use super::accepts_line;
+
+    #[test]
+    fn perf_list_grid_opener_guard_accepts_handled_frames() {
+        assert!(accepts_line(r#"{"t":"linktarget"}"#));
+        assert!(accepts_line(r#"{"t":"unmounted"}"#));
+        assert!(accepts_line(r#"{"t":"gone"}"#));
+        for line in [r#"{"t":"thumbed"}"#, r#"{"t":"fsinfo"}"#, r#"{"t":"rows"}"#] {
+            assert!(!accepts_line(line), "{line}");
+        }
     }
 }

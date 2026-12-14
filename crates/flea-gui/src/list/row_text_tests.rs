@@ -304,8 +304,10 @@ fn preparation_preserves_the_original_labels_matches_and_shaped_glyphs() {
 fn perf_list_grid_permissions_match_column_formatter() {
     for bits in 0..=0o777 {
         for mode in [bits, bits | 0o100000, bits | !0o777] {
+            let ascii = format::permissions_ascii(mode);
+            assert_eq!(ascii.as_slice(), format::permissions(mode).as_bytes());
             assert_eq!(
-                permissions_ascii(mode).as_slice(),
+                ascii.as_slice(),
                 crate::columns::sets::permissions(mode).as_bytes()
             );
         }

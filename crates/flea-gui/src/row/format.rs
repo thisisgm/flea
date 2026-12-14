@@ -7,8 +7,6 @@ use flea::{
 };
 use std::ffi::{c_char, c_long};
 
-const PERMISSION_BITS: u32 = 9;
-const TRIAD: [char; 3] = ['r', 'w', 'x'];
 const NO_DATE: &str = "--";
 const NO_SIZE_YET: &str = "\u{b7}";
 const PARTIAL: &str = ">";
@@ -89,18 +87,22 @@ pub fn date_text(mtime: i64, words: &Words) -> String {
         .unwrap_or_else(|| NO_DATE.into())
 }
 
+pub fn permissions_ascii(mode: u32) -> [u8; 9] {
+    const TRIAD: [u8; 3] = *b"rwx";
+    let mut out = [b'-'; 9];
+    for (at, slot) in out.iter_mut().enumerate() {
+        if mode & (1 << (8 - at)) != 0 {
+            *slot = TRIAD[at % 3];
+        }
+    }
+    out
+}
+
 /// Format.permissions(): the nine owner, group and other bits as rwx triads.
 pub fn permissions(mode: u32) -> String {
-    (0..PERMISSION_BITS)
-        .map(|at| {
-            let bit = 1 << (PERMISSION_BITS - 1 - at);
-            if mode & bit != 0 {
-                TRIAD[at as usize % TRIAD.len()]
-            } else {
-                '-'
-            }
-        })
-        .collect()
+    std::str::from_utf8(&permissions_ascii(mode))
+        .unwrap_or("---------")
+        .to_owned()
 }
 
 /// Match.run(): where a case-insensitive needle starts in a name, as a byte range safe to slice; a close match spans its first to its last matched letter.

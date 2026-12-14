@@ -49,6 +49,12 @@ pub(super) fn run(
     true
 }
 
+const PERMISSIONS_TYPES: &[&str] = &[r#""permissions""#, r#""menuaction""#];
+
+fn accepts_line(line: &str) -> bool {
+    PERMISSIONS_TYPES.iter().any(|kind| line.contains(kind))
+}
+
 impl Shell {
     pub(crate) fn permissions_showing(&self, cx: &App) -> bool {
         self.permissions
@@ -150,7 +156,7 @@ impl Shell {
         cx: &mut Context<Self>,
     ) -> bool {
         if let Event::Producer(line) | Event::Operations(line) = event {
-            if !line.contains("\"permissions\"") && !line.contains("\"menuaction\"") {
+            if !accepts_line(line) {
                 return false;
             }
             let Ok(reply) = jsondoc::parse(line) else {
@@ -227,5 +233,19 @@ impl Shell {
             }
         }
         cx.notify();
+    }
+}
+
+#[cfg(test)]
+mod wire_guard_tests {
+    use super::accepts_line;
+
+    #[test]
+    fn perf_list_grid_permissions_guard_accepts_handled_frames() {
+        assert!(accepts_line(r#"{"t":"permissions"}"#));
+        assert!(accepts_line(r#"{"t":"menuaction"}"#));
+        for line in [r#"{"t":"thumbed"}"#, r#"{"t":"fsinfo"}"#, r#"{"t":"rows"}"#] {
+            assert!(!accepts_line(line), "{line}");
+        }
     }
 }

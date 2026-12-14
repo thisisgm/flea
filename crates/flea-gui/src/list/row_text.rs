@@ -13,17 +13,6 @@ use flea::protocol::RowFacts;
 use gpui::{Font, GlyphRun, Hsla, LineLayout, Pixels, TextRun, Window};
 use std::{borrow::Cow, cell::OnceCell, sync::Arc};
 
-fn permissions_ascii(mode: u32) -> [u8; 9] {
-    const TRIAD: [u8; 3] = *b"rwx";
-    let mut out = [b'-'; 9];
-    for (at, slot) in out.iter_mut().enumerate() {
-        if mode & (1 << (8 - at)) != 0 {
-            *slot = TRIAD[at % 3];
-        }
-    }
-    out
-}
-
 pub(super) fn run_of(len: usize, font: &Font) -> TextRun {
     TextRun {
         len,
@@ -217,9 +206,8 @@ fn prepare_with(
             let value = row::left_elide(&recent, shaping.cells[Column::Mode.slot()]);
             cell(Column::Mode, &value)
         } else {
-            let perms = permissions_ascii(facts.mode);
-            // SAFETY: permissions_ascii emits only ASCII r, w, x and hyphen bytes.
-            let value = unsafe { std::str::from_utf8_unchecked(&perms) };
+            let perms = format::permissions_ascii(facts.mode);
+            let value = std::str::from_utf8(&perms).unwrap_or("---------");
             cell(Column::Mode, value)
         }
     } else {

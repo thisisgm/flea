@@ -10,6 +10,12 @@ use flea::{
 };
 use gpui::{Context, Window};
 
+const TAGS_TYPES: &[&str] = &[r#""tagstates""#];
+
+fn accepts_line(line: &str) -> bool {
+    TAGS_TYPES.iter().any(|kind| line.contains(kind))
+}
+
 impl Shell {
     pub(crate) fn tags_event(
         &mut self,
@@ -38,7 +44,7 @@ impl Shell {
                 self.menu.tags.pending[side].pop_front();
             }
             Event::Producer(line) | Event::Operations(line) => {
-                if !line.contains("\"tagstates\"") {
+                if !accepts_line(line) {
                     return false;
                 }
                 let Ok(reply) = jsondoc::parse(line) else {
@@ -189,5 +195,18 @@ fn number(reply: &Json, key: &str) -> u64 {
     match reply.get(key) {
         Some(Json::Num(value)) => value.parse().unwrap_or(0),
         _ => 0,
+    }
+}
+
+#[cfg(test)]
+mod wire_guard_tests {
+    use super::accepts_line;
+
+    #[test]
+    fn perf_list_grid_tags_guard_accepts_handled_frames() {
+        assert!(accepts_line(r#"{"t":"tagstates"}"#));
+        for line in [r#"{"t":"thumbed"}"#, r#"{"t":"fsinfo"}"#, r#"{"t":"rows"}"#] {
+            assert!(!accepts_line(line), "{line}");
+        }
     }
 }

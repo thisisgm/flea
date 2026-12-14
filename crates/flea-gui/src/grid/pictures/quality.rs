@@ -11,11 +11,16 @@ use std::sync::Arc;
 
 const EDGE: u64 = flea::ui_logic_preview_core::thumbs::CACHE_SIZE as u64;
 
-pub(super) fn pixel_budget(map: &Map) -> u64 {
-    let edge = map
-        .target
-        .map_or(EDGE, |edge| u64::from(edge.max(1)).min(EDGE));
-    map.slot_cap() as u64 * edge * edge
+pub(super) const PIXELS: u64 = super::CAP as u64 * EDGE * EDGE;
+
+pub(super) fn pixel_budget(map: &Map, max_tile_pixels: u64) -> u64 {
+    let tile_pixels = match map.target {
+        Some(edge) => u64::from(edge.max(1)).min(EDGE).pow(2),
+        None => max_tile_pixels.max(EDGE * EDGE),
+    };
+    (map.slot_cap() as u64)
+        .saturating_mul(tile_pixels)
+        .min(PIXELS)
 }
 
 pub(super) fn refine(
@@ -53,6 +58,7 @@ pub(super) fn refine(
     else {
         return;
     };
+    let mut max_tile_pixels = 0;
     for &row in &wanted {
         let Some(facts) = host.pane.held.row(row) else {
             continue;
@@ -80,6 +86,7 @@ pub(super) fn refine(
         }
         let fit = (side / w as f64).min(side / h as f64);
         let size = physical(w as f64 * fit, h as f64 * fit, window.scale_factor().into());
+        max_tile_pixels = max_tile_pixels.max(u64::from(size.0) * u64::from(size.1));
         let refinement = map.refinements.entry(row).or_default();
         let Some(Ok(image)) = refinement.poll_with_seed_lazy(
             |old| path_matches_joined(old, &host.path, &facts.name),
@@ -107,7 +114,7 @@ pub(super) fn refine(
         map.retire(&old);
         cx.notify();
     }
-    let budget = pixel_budget(map);
+    let budget = pixel_budget(map, max_tile_pixels);
     evict(map, &wanted, budget);
 }
 

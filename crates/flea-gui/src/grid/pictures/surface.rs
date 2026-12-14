@@ -20,14 +20,14 @@ pub(crate) struct Want {
 impl Want {
     pub(super) fn contains(&self, row: usize) -> bool {
         match &self.only {
-            Some((shown, first, end)) => shown_slice(shown, *first, *end).contains(&row),
+            Some((shown, first, end)) => Self::shown_slice(shown, *first, *end).contains(&row),
             None => (self.span.0..=self.span.1).contains(&row),
         }
     }
 
     pub(super) fn count(&self) -> usize {
         match &self.only {
-            Some((shown, first, end)) => shown_slice(shown, *first, *end).len(),
+            Some((shown, first, end)) => Self::shown_slice(shown, *first, *end).len(),
             None => self
                 .span
                 .1
@@ -39,15 +39,15 @@ impl Want {
     // The listing rows a settle may ask: the span, or a filter's drawn rows only, Filter.cut.
     pub fn rows(&self) -> Vec<usize> {
         match &self.only {
-            Some((shown, first, end)) => shown_slice(shown, *first, *end).to_vec(),
+            Some((shown, first, end)) => Self::shown_slice(shown, *first, *end).to_vec(),
             None => (self.span.0..=self.span.1).collect(),
         }
     }
-}
 
-fn shown_slice(shown: &[usize], first: usize, end: usize) -> &[usize] {
-    let end = end.min(shown.len());
-    &shown[first.min(end)..end]
+    pub(super) fn shown_slice(shown: &[usize], first: usize, end: usize) -> &[usize] {
+        let end = end.min(shown.len());
+        &shown[first.min(end)..end]
+    }
 }
 
 /// The rows the surface drew in its last frame at the pane's current scroll; None while it has not drawn.
@@ -97,7 +97,7 @@ fn list_rows(host: &PaneHost) -> Option<Want> {
 }
 
 // The listing rows at drawn positions first..end: the positions themselves, or a filter's rows there (Filter.cut).
-fn drawn_want(first: usize, end: usize, shown: Option<&Rc<[usize]>>) -> Option<Want> {
+pub(super) fn drawn_want(first: usize, end: usize, shown: Option<&Rc<[usize]>>) -> Option<Want> {
     match shown {
         None => (end > first).then(|| Want {
             span: (first, end - 1),
@@ -105,7 +105,9 @@ fn drawn_want(first: usize, end: usize, shown: Option<&Rc<[usize]>>) -> Option<W
         }),
         // A filter that draws nothing still names its rows, so its settle cancels what waits.
         Some(rows) => {
-            let drawn = shown_slice(rows, first, end);
+            let end = end.min(rows.len());
+            let first = first.min(end);
+            let drawn = &rows[first..end];
             let span = (
                 drawn.iter().min().copied().unwrap_or(0),
                 drawn.iter().max().copied().unwrap_or(0),
