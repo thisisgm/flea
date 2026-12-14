@@ -157,3 +157,25 @@ fn a_grid_tail_stops_on_the_frame_it_reaches_an_end(cx: &mut TestAppContext) {
         assert!(running && frames < 20, "the tail reaches the top, at {at}");
     }
 }
+
+#[gpui::test]
+fn a_grid_frame_stamped_before_the_lift_never_moves_the_tail_clock_back(cx: &mut TestAppContext) {
+    let handle = grid(cx);
+    let lifted = flick(cx, handle);
+    handle
+        .update(cx, |shell, _, cx| {
+            let lift = cx.background_executor().now();
+            let host = shell.panes[0].as_mut().unwrap();
+            assert_eq!(host.grid.as_ref().unwrap().motion.at, Some(lift));
+            // The compositor presents a frame stamped before the lift it delivered.
+            assert!(super::step(host, lift - Duration::from_millis(4)));
+            let grid = host.grid.as_ref().unwrap();
+            assert_eq!(grid.view.scroll, lifted, "an early frame advances 0");
+            assert_eq!(
+                grid.motion.at,
+                Some(lift),
+                "an early frame never pulls the tail clock back"
+            );
+        })
+        .unwrap();
+}

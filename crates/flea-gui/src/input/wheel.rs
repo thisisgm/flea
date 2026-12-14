@@ -85,9 +85,14 @@ impl PaneInput {
             self.scrolled(pane.scroll_y, &mut pane.cursor);
         }
         if let Some(mut axis) = self.axis(pane.scroll_y) {
+            let before = pane.scroll_y;
             axis.at += self.kinetic.lag();
             self.kinetic.press(&mut axis);
             self.apply_axis(pane, axis);
+            // The press reads the row under it from the frame, so a hold that lands a lag moves the frame too.
+            if let Some(frame) = self.frame.as_mut().filter(|_| pane.scroll_y != before) {
+                frame.scroll = pane.scroll_y;
+            }
         }
     }
     /// A release returns a position a press held past an end; true when that return now runs.

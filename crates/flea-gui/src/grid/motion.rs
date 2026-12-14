@@ -126,7 +126,8 @@ impl GridHost {
             self.motion.halt();
         }
         let running = self.motion.running();
-        self.motion.at = running.then_some(now);
+        // A frame stamped before the motion's own start never moves its clock back.
+        self.motion.at = running.then_some(self.motion.at.map_or(now, |at| at.max(now)));
         running
     }
 }

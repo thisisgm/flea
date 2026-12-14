@@ -171,3 +171,47 @@ fn a_list_stroke_event_closes_the_follow_to_its_own_time_first(cx: &mut TestAppC
     );
     close(&shell, cx);
 }
+
+#[gpui::test]
+fn a_press_under_a_lagging_list_stroke_takes_the_drawn_row(cx: &mut TestAppContext) {
+    let (shell, cx, _lines, _) = hundred_k(cx);
+    draw(cx);
+    let pixels = |y: f32| ScrollDelta::Pixels(point(px(0.), px(y)));
+    wheel(&shell, cx, pixels(0.), TouchPhase::Started);
+    cx.executor().advance_clock(Duration::from_millis(8));
+    wheel(&shell, cx, pixels(-10.), TouchPhase::Moved);
+    draw(cx);
+    let (shown, written, lag) = drawn(&shell, cx);
+    assert_ne!(lag, 0., "the stroke still lags when the press lands");
+    // The first point where the drawn and the written position hold different rows sits on a row boundary.
+    let (position, row) = shell.read_with(cx, |shell, _| {
+        let frame = shell.panes[0].as_ref().unwrap().input.frame.unwrap();
+        let at = |scroll| crate::input::Frame { scroll, ..frame };
+        let (top, bottom) = (frame.bounds.top().as_f32(), frame.bounds.bottom().as_f32());
+        let x = frame.bounds.center().x;
+        (0..((bottom - top) * 4.) as usize)
+            .map(|step| point(x, px(top + step as f32 / 4.)))
+            .find_map(|position| {
+                let row = at(shown).row_at(position)?;
+                (at(written).row_at(position)? != row).then_some((position, row))
+            })
+            .expect("a boundary between the drawn and the written row")
+    });
+    cx.update(|window, app| {
+        shell.update(app, |shell, cx| {
+            let down = gpui::MouseDownEvent {
+                button: gpui::MouseButton::Left,
+                position,
+                click_count: 1,
+                ..Default::default()
+            };
+            shell.pointer_down(0, &down, window, cx);
+        })
+    });
+    let pressed = shell.read_with(cx, |shell, _| {
+        let input = &shell.panes[0].as_ref().unwrap().input;
+        input.press.as_ref().map(|press| press.row)
+    });
+    assert_eq!(pressed, Some(row), "the press takes the row drawn under it");
+    close(&shell, cx);
+}
