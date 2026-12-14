@@ -39,10 +39,14 @@ fn read_link(path: &Path) -> std::io::Result<PathBuf> {
 
 // The one link walk, stopping at the first prefix inside a mount that can wedge; sample input: a link into a cifs mount answers its edge plus the tail.
 pub fn resolved_in(path: &Path, body: &str) -> PathBuf {
-    resolve_in(path, body).unwrap_or_else(|| path.to_path_buf())
+    resolve_in(path, body, read_link).unwrap_or_else(|| path.to_path_buf())
 }
 
-fn resolve_in(path: &Path, body: &str) -> Option<PathBuf> {
+fn resolve_in(
+    path: &Path,
+    body: &str,
+    read_link: impl Fn(&Path) -> std::io::Result<PathBuf>,
+) -> Option<PathBuf> {
     if !path.is_absolute() || gvfs_class(path).is_some() {
         return Some(path.to_path_buf());
     }

@@ -31,6 +31,7 @@ mod follow;
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Stamp {
     Absent,
+    Blocked,
     Retry,
     File {
         inode: u64,
@@ -67,14 +68,14 @@ pub(super) fn read(path: &Path, last: Option<Stamp>) -> KeyRead {
     };
     let metadata = match std::fs::metadata(path) {
         Ok(metadata) => metadata,
-        Err(error)
-            if matches!(
-                error.kind(),
-                std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory
-            ) =>
-        {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
             let stamp = Some(Stamp::Absent);
             return (stamp != last).then(|| (stamp, user::UserKeys::default()));
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotADirectory => {
+            // DirWake already watches the parent of the blocking path component.
+            let stamp = Some(Stamp::Blocked);
+            return (stamp != last).then(|| (stamp, problem(format!("metadata: {error}"))));
         }
         Err(error) => return Some((Some(Stamp::Retry), problem(format!("metadata: {error}")))),
     };

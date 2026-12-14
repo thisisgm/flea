@@ -1,6 +1,47 @@
 use super::{entries, resolve_for_mount};
 use crate::backend::netfs::inotify_blind;
-use std::{cell::Cell, collections::HashMap, path::Path};
+use std::{
+    cell::Cell,
+    collections::HashMap,
+    fs::File,
+    os::fd::{AsRawFd, RawFd},
+    path::Path,
+};
+
+const POLLPRI: i16 = 0x002;
+const POLLERR: i16 = 0x008;
+const POLLHUP: i16 = 0x010;
+const POLLNVAL: i16 = 0x020;
+
+/// Mount namespace change subscription shared by idle file and directory watchers.
+#[derive(Default)]
+pub struct MountWatch {
+    file: Option<File>,
+}
+
+impl MountWatch {
+    /// Poll only priority and error events. Mountinfo is always ready for POLLIN.
+    pub const EVENTS: i16 = POLLPRI | POLLERR;
+
+    /// Returns the descriptor and whether it was just opened. A negative descriptor needs retry.
+    pub fn descriptor(&mut self) -> (RawFd, bool) {
+        let opening = self.file.is_none();
+        if opening {
+            self.file = File::open("/proc/self/mountinfo").ok();
+        }
+        let fd = self.file.as_ref().map_or(-1, AsRawFd::as_raw_fd);
+        (fd, opening && fd >= 0)
+    }
+
+    /// Bits set by poll. A stale descriptor must be reopened on the next wait.
+    pub fn changed(&mut self, events: i16) -> bool {
+        if events & (POLLNVAL | POLLHUP) != 0 {
+            self.file = None;
+            return true;
+        }
+        events & Self::EVENTS != 0
+    }
+}
 
 /// Whether inotify can observe writes at the resolved path or its nearest existing ancestor.
 pub fn inotify_reliable(path: &Path) -> bool {
@@ -37,6 +78,16 @@ fn reliable_in(path: &Path, body: &str) -> bool {
 mod tests {
     use super::*;
     use crate::backend::testdir::TestDir;
+
+    #[test]
+    fn blind_or_missing_root_rejects_a_local_child_mount() {
+        let dir = TestDir::new("keys-root-mount");
+        let path = dir.path().canonicalize().unwrap();
+        let child = format!("2 1 0:40 / {} rw - ext4 /dev/a rw\n", path.display());
+        let blind = format!("1 0 0:30 / / rw - cifs //nas/root rw\n{child}");
+        assert!(!reliable_in(&path, &blind));
+        assert!(!reliable_in(&path, &child));
+    }
 
     #[test]
     fn dangling_file_symlink_uses_the_target_ancestor_mount() {

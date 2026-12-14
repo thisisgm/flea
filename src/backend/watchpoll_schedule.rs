@@ -4,17 +4,13 @@ use crate::backend::{
     wake::{self, Counter},
 };
 use std::{
-    fs::File,
-    os::fd::AsRawFd,
     sync::{Condvar, Mutex},
     time::Duration,
 };
 
+use flea::mount_table::MountWatch as KernelMountWatch;
+
 const POLLIN: i16 = 0x001;
-const POLLPRI: i16 = 0x002;
-const POLLERR: i16 = 0x008;
-const POLLHUP: i16 = 0x010;
-const POLLNVAL: i16 = 0x020;
 
 pub(super) struct Schedule {
     state: Mutex<Watched>,
@@ -46,7 +42,7 @@ impl Schedule {
 
 #[derive(Default)]
 pub(super) struct MountWatch {
-    file: Option<File>,
+    kernel: KernelMountWatch,
     #[cfg(test)]
     test_signal: Option<std::sync::Arc<Counter>>,
 }
@@ -55,7 +51,7 @@ impl MountWatch {
     #[cfg(test)]
     pub(super) fn simulated(signal: std::sync::Arc<Counter>) -> Self {
         Self {
-            file: None,
+            kernel: KernelMountWatch::default(),
             test_signal: Some(signal),
         }
     }
@@ -65,17 +61,16 @@ impl MountWatch {
         if let Some(signal) = &self.test_signal {
             return (wake::watch(signal.fd()), false);
         }
-        let opened = self.file.is_none();
-        if opened {
-            self.file = File::open("/proc/self/mountinfo").ok();
-        }
-        let fd = PollFd {
-            fd: self.file.as_ref().map_or(-1, AsRawFd::as_raw_fd),
-            events: POLLPRI | POLLERR,
-            revents: 0,
-        };
-        let renewed = opened && fd.fd >= 0;
-        (fd, renewed)
+        let (fd, renewed) = self.kernel.descriptor();
+        // Mount changes signal POLLPRI | POLLERR. Including always-ready POLLIN would spin.
+        (
+            PollFd {
+                fd,
+                events: KernelMountWatch::EVENTS,
+                revents: 0,
+            },
+            renewed,
+        )
     }
 
     fn changed(&mut self, events: i16) -> bool {
@@ -87,16 +82,24 @@ impl MountWatch {
             }
             return false;
         }
-        if events & (POLLNVAL | POLLHUP) != 0 {
-            self.file = None;
-            return true;
-        }
-        events & (POLLPRI | POLLERR) != 0
+        self.kernel.changed(events)
+    }
+}
+
+fn poll_timeout(renewed: bool, timed: bool, interval: Duration) -> i32 {
+    // Recheck immediately on reopen because changes while the descriptor was closed are missed.
+    if renewed {
+        0
+    } else if timed {
+        i32::try_from(interval.as_millis()).unwrap_or(i32::MAX)
+    } else {
+        -1
     }
 }
 
 fn wait(schedule: &Schedule, mounts: &mut MountWatch, active: bool, interval: Duration) -> bool {
     let Some(wake) = &schedule.wake else {
+        // Without an eventfd, the condvar falls back to rechecking each interval.
         let state = schedule.state.lock().unwrap_or_else(|p| p.into_inner());
         let _wait = schedule
             .fallback
@@ -106,13 +109,7 @@ fn wait(schedule: &Schedule, mounts: &mut MountWatch, active: bool, interval: Du
     let (mount_fd, renewed) = mounts.descriptor();
     let mut fds = [wake::watch(wake.fd()), mount_fd];
     let missing_mounts = fds[1].fd < 0;
-    let timeout = if renewed {
-        0
-    } else if active || missing_mounts {
-        i32::try_from(interval.as_millis()).unwrap_or(i32::MAX)
-    } else {
-        -1
-    };
+    let timeout = poll_timeout(renewed, active || missing_mounts, interval);
     wake::wait(&mut fds, timeout);
     if fds[0].revents & POLLIN != 0 {
         wake.clear();
@@ -158,6 +155,33 @@ pub(super) fn run(
         #[cfg(test)]
         if let Some(settled) = settled {
             let _ = settled.send(());
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn mountinfo_watches_priority_events_and_rechecks_on_reopen() {
+        let mut mounts = MountWatch::default();
+        let interval = Duration::from_secs(2);
+        let (fd, renewed) = mounts.descriptor();
+        assert!(fd.fd >= 0 && renewed);
+        assert_eq!(fd.events, libc::POLLPRI | libc::POLLERR);
+        assert_eq!(poll_timeout(renewed, false, interval), 0);
+        assert!(!mounts.changed(libc::POLLIN));
+        for event in [libc::POLLPRI, libc::POLLERR] {
+            assert!(mounts.changed(event));
+            let (_, renewed) = mounts.descriptor();
+            assert_eq!(poll_timeout(renewed, false, interval), -1);
+        }
+        for event in [libc::POLLHUP, libc::POLLNVAL] {
+            assert!(mounts.changed(event));
+            let (fd, renewed) = mounts.descriptor();
+            assert!(fd.fd >= 0 && renewed);
+            assert_eq!(poll_timeout(renewed, false, interval), 0);
         }
     }
 }

@@ -1,7 +1,17 @@
 use super::*;
 use crate::dirwake::tests::scratch;
 use async_channel::Receiver;
-use std::{fs, os::unix::fs::PermissionsExt};
+use std::{
+    fs,
+    os::{
+        fd::AsRawFd,
+        unix::{fs::PermissionsExt, net::UnixDatagram},
+    },
+    sync::{
+        atomic::{AtomicBool, AtomicUsize, Ordering},
+        Arc,
+    },
+};
 
 const FIRST: &str = "[[ctrlshift]]\nkey = \"K\"\naction = \"settings\"\n";
 const SECOND: &str = "[[ctrlshift]]\nkey = \"L\"\naction = \"settings\"\n";
@@ -30,7 +40,8 @@ fn keys_reload_on_creation_replace_chmod_and_delete_then_stop() {
     let fixture = scratch("user-keys");
     let dir = fixture.path().join("config/flea");
     let path = dir.join("keys.toml");
-    let (watcher, changes) = watch_with_tick(&path, Duration::from_secs(3600));
+    let (watcher, changes) =
+        watch_with_mounts(&path, Duration::from_secs(3600), dirwake::MountEvents::Off);
     let watcher = watcher.expect("inotify setup");
     let (absent, _) = read(&path, None).unwrap();
     assert!(absent == Some(Stamp::Absent));
@@ -87,17 +98,13 @@ fn keys_reload_on_creation_replace_chmod_and_delete_then_stop() {
 #[gpui::test]
 fn mounted_keys_recover_from_one_failed_read_without_any_event(cx: &mut gpui::TestAppContext) {
     use super::super::super::user_keys_tests::{await_keys, mount_with};
-    use std::sync::{
-        atomic::{AtomicBool, Ordering},
-        Arc,
-    };
 
     let fixture = scratch("user-keys-retry");
     let path = fixture.path().join("keys.toml");
     fs::write(&path, FIRST).unwrap();
     let first = Arc::new(AtomicBool::new(true));
     let (shell, cx) = mount_with(cx, path, |shell, window, cx| {
-        shell.follow_user_keys_with(window, cx, move |path, last| {
+        shell.follow_user_keys_with(window, cx, watch, move |path, last| {
             let changed = if first.swap(false, Ordering::Relaxed) {
                 Some((Some(Stamp::Retry), user::UserKeys::default()))
             } else {
@@ -116,37 +123,208 @@ fn mounted_keys_recover_from_one_failed_read_without_any_event(cx: &mut gpui::Te
     });
 }
 
+fn silent_edit(path: &Path, text: &str) -> fs::File {
+    use std::ffi::{c_int, c_void};
+    unsafe extern "C" {
+        fn mmap(
+            address: *mut c_void,
+            length: usize,
+            protection: c_int,
+            flags: c_int,
+            fd: c_int,
+            offset: i64,
+        ) -> *mut c_void;
+        fn munmap(address: *mut c_void, length: usize) -> c_int;
+    }
+    let file = fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(path)
+        .unwrap();
+    assert_eq!(file.metadata().unwrap().len(), text.len() as u64);
+    // Linux inotify does not report modifications made through a writable shared mapping.
+    const PROT_WRITE: c_int = 2;
+    const MAP_SHARED: c_int = 1;
+    let address = unsafe {
+        mmap(
+            std::ptr::null_mut(),
+            text.len(),
+            PROT_WRITE,
+            MAP_SHARED,
+            file.as_raw_fd(),
+            0,
+        )
+    };
+    assert_ne!(
+        address as usize,
+        usize::MAX,
+        "mmap: {}",
+        std::io::Error::last_os_error()
+    );
+    unsafe { std::ptr::copy_nonoverlapping(text.as_ptr(), address.cast(), text.len()) };
+    assert_eq!(unsafe { munmap(address, text.len()) }, 0);
+    // Hold the descriptor through the assertions because closing it would send IN_CLOSE_WRITE.
+    file
+}
+
+fn has_keys(shell: &Shell, text: &str) -> bool {
+    shell.user_keys.facts.keys.bindings == user::parse(text).bindings
+}
+
 #[gpui::test]
 fn mounted_keys_on_a_blind_watch_poll_for_unreported_changes(cx: &mut gpui::TestAppContext) {
     use super::super::super::user_keys_tests::{await_keys, mount_with};
 
     let fixture = scratch("user-keys-blind");
-    let dir = fixture.path().join("watched");
-    fs::create_dir(&dir).unwrap();
-    let watched = dir.join("keys.toml");
-    let external = fixture.path().join("remote-keys.toml");
-    fs::write(&watched, FIRST).unwrap();
-    fs::write(&external, FIRST).unwrap();
-    let (watcher, events) = watch(&watched);
-    let _watcher = watcher.expect("kernel watch arms on the simulated blind mount");
-    let outside = external.clone();
-    let (shell, cx) = mount_with(cx, watched, |shell, window, cx| {
-        shell.follow_user_keys_with(window, cx, move |_, last| (false, read(&outside, last)));
+    let path = fixture.path().join("keys.toml");
+    fs::write(&path, FIRST).unwrap();
+    let (watcher, events) =
+        watch_with_mounts(&path, Duration::from_secs(3600), dirwake::MountEvents::Off);
+    let _watcher = watcher.expect("kernel watch arms on the actual file");
+    let (shell, cx) = mount_with(cx, path.clone(), |shell, window, cx| {
+        shell.follow_user_keys_with(window, cx, watch, |path, last| (false, read(path, last)));
     });
-    let matches =
-        |shell: &Shell, text| shell.user_keys.facts.keys.bindings == user::parse(text).bindings;
-    assert!(shell.read_with(cx, |shell, _| matches(shell, FIRST)));
+    assert!(shell.read_with(cx, |shell, _| has_keys(shell, FIRST)));
+    assert_eq!(signal(&events, QUIET), None);
 
-    fs::write(&external, SECOND).unwrap();
+    let _edit = silent_edit(&path, SECOND);
     assert_eq!(
         signal(&events, QUIET),
         None,
-        "external edit delivered no inotify event"
+        "the edit delivered no inotify event"
     );
+    cx.run_until_parked();
+    assert!(shell.read_with(cx, |shell, _| has_keys(shell, FIRST)));
     cx.executor().advance_clock(FALLBACK_POLL);
     await_keys(|| {
         cx.run_until_parked();
-        shell.read_with(cx, |shell, _| matches(shell, SECOND))
+        shell.read_with(cx, |shell, _| has_keys(shell, SECOND))
+    });
+}
+
+#[gpui::test]
+fn mount_changes_switch_key_following_between_events_and_polling(cx: &mut gpui::TestAppContext) {
+    use super::super::super::user_keys_tests::{await_keys, mount_with};
+
+    let fixture = scratch("user-keys-mount-change");
+    let path = fixture.path().join("keys.toml");
+    fs::write(&path, FIRST).unwrap();
+    let (notify, mount_fd) = UnixDatagram::pair().unwrap();
+    let local = Arc::new(AtomicBool::new(true));
+    let reads = Arc::new(AtomicUsize::new(0));
+    let (shell, cx) = mount_with(cx, path.clone(), |shell, window, cx| {
+        let (local, reads) = (local.clone(), reads.clone());
+        shell.follow_user_keys_with(
+            window,
+            cx,
+            move |path| {
+                watch_with_mounts(
+                    path,
+                    FALLBACK_POLL,
+                    dirwake::MountEvents::Simulated(mount_fd),
+                )
+            },
+            move |path, last| {
+                let reliable = local.load(Ordering::Relaxed);
+                reads.fetch_add(1, Ordering::Relaxed);
+                (reliable, read(path, last))
+            },
+        );
+    });
+    assert!(shell.read_with(cx, |shell, _| has_keys(shell, FIRST)));
+    cx.executor().advance_clock(2 * FALLBACK_POLL);
+    cx.run_until_parked();
+    assert_eq!(
+        reads.load(Ordering::Relaxed),
+        1,
+        "healthy local keys never tick"
+    );
+
+    local.store(false, Ordering::Relaxed);
+    notify.send(b"mount").unwrap();
+    await_keys(|| {
+        cx.run_until_parked();
+        reads.load(Ordering::Relaxed) == 2
+    });
+
+    let _edit = silent_edit(&path, SECOND);
+    cx.run_until_parked();
+    assert!(shell.read_with(cx, |shell, _| has_keys(shell, FIRST)));
+    cx.executor().advance_clock(FALLBACK_POLL);
+    await_keys(|| {
+        cx.run_until_parked();
+        shell.read_with(cx, |shell, _| has_keys(shell, SECOND))
+    });
+    let before = reads.load(Ordering::Relaxed);
+    local.store(true, Ordering::Relaxed);
+    notify.send(b"unmount").unwrap();
+    await_keys(|| {
+        cx.run_until_parked();
+        reads.load(Ordering::Relaxed) > before
+    });
+    let parked = reads.load(Ordering::Relaxed);
+    cx.executor().advance_clock(2 * FALLBACK_POLL);
+    cx.run_until_parked();
+    assert_eq!(
+        reads.load(Ordering::Relaxed),
+        parked,
+        "local keys park again"
+    );
+    fs::write(&path, FIRST).unwrap();
+    await_keys(|| {
+        cx.run_until_parked();
+        shell.read_with(cx, |shell, _| has_keys(shell, FIRST))
+    });
+}
+
+#[gpui::test]
+fn blocked_config_reports_the_settings_problem_without_polling(cx: &mut gpui::TestAppContext) {
+    use super::super::super::user_keys_tests::{await_keys, mount_with};
+    use flea::ui_logic_settings_pages::{pages::user_key_rows, rows::Kind, Text};
+
+    let fixture = scratch("user-keys-blocked-config");
+    let dir = fixture.path().join("flea");
+    let path = dir.join("keys.toml");
+    fs::write(&dir, "blocking file").unwrap();
+    let reads = Arc::new(AtomicUsize::new(0));
+    let (shell, cx) = mount_with(cx, path.clone(), |shell, window, cx| {
+        let reads = reads.clone();
+        shell.follow_user_keys_with(
+            window,
+            cx,
+            |path| watch_with_mounts(path, Duration::from_millis(10), dirwake::MountEvents::Off),
+            move |path, last| {
+                reads.fetch_add(1, Ordering::Relaxed);
+                (true, read(path, last))
+            },
+        );
+    });
+    shell.read_with(cx, |shell, _| {
+        assert!(shell.user_keys.stamp == Some(Stamp::Blocked));
+        let rows = user_key_rows(&shell.user_keys.facts, "default");
+        let [_, problem] = &rows[..] else {
+            panic!("expected a Settings problem row")
+        };
+        assert_eq!(problem.kind, Kind::Hint);
+        assert_eq!(problem.label, Text::Key("settings.hint.key_file"));
+    });
+    std::thread::sleep(QUIET);
+    cx.executor().advance_clock(2 * FALLBACK_POLL);
+    cx.run_until_parked();
+    assert_eq!(
+        reads.load(Ordering::Relaxed),
+        1,
+        "blocked keys wait for the parent watch"
+    );
+
+    fs::rename(&dir, fixture.path().join("previous")).unwrap();
+    fs::create_dir(&dir).unwrap();
+    fs::write(&path, FIRST).unwrap();
+    await_keys(|| {
+        cx.run_until_parked();
+        shell.read_with(cx, |shell, _| {
+            has_keys(shell, FIRST) && shell.user_keys.facts.keys.problems.is_empty()
+        })
     });
 }
 

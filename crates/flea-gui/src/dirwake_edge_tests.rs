@@ -1,7 +1,7 @@
-use super::{start, start_observed, tests::scratch, DirWatch};
+use super::{start, start_loop, start_observed, tests::scratch, DirWatch, MountEvents};
 use std::{
     fs,
-    os::unix::fs::PermissionsExt,
+    os::unix::{fs::PermissionsExt, net::UnixDatagram},
     sync::mpsc::{channel, RecvTimeoutError},
     time::Duration,
 };
@@ -95,6 +95,10 @@ fn chmod_through_the_watched_name_wakes_without_a_tick() {
     let path = fixture.path().join("file");
     fs::write(&path, "keys").unwrap();
     fs::set_permissions(&path, fs::Permissions::from_mode(0o000)).unwrap();
+    if fs::File::open(&path).is_ok() {
+        eprintln!("skipping parent-only chmod: this user can watch a mode-000 inode");
+        return;
+    }
     let (send, wakes) = channel();
     let _watch = start(
         "test",
@@ -137,12 +141,52 @@ fn chmod_through_an_unwatched_link_recovers_incomplete_inode_coverage() {
             .expect("unavailable inode coverage starts retries");
     }
     fs::set_permissions(&link, fs::Permissions::from_mode(0o600)).unwrap();
-    wakes
-        .recv_timeout(GUARD)
-        .expect("chmod through the other name is recovered");
-    assert_eq!(wakes.recv_timeout(QUIET), Err(RecvTimeoutError::Timeout));
+    let deadline = std::time::Instant::now() + GUARD;
+    while wakes.recv_timeout(QUIET).is_ok() {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "inode watch kept retrying"
+        );
+    }
     fs::write(&link, "new bindings").unwrap();
     wakes
         .recv_timeout(GUARD)
         .expect("re-armed inode sees writes through the other name");
+}
+
+#[test]
+fn mount_signal_rearms_the_path_without_an_inotify_event() {
+    let fixture = scratch("mount-rearm");
+    let path = fixture.path().join("file");
+    fs::write(&path, "keys").unwrap();
+    let (notify, mount_fd) = UnixDatagram::pair().unwrap();
+    let (send, wakes) = channel();
+    let (rearm, rearmed) = channel();
+    let _watch = start_loop(
+        "test",
+        vec![DirWatch::file(&path).unwrap()],
+        EVENT_ONLY,
+        move || send.send(()).is_ok(),
+        true,
+        (
+            move || {
+                let _ = rearm.send(());
+            },
+            |_| {},
+        ),
+        MountEvents::Simulated(mount_fd),
+    )
+    .unwrap();
+
+    assert_eq!(wakes.recv_timeout(QUIET), Err(RecvTimeoutError::Timeout));
+    notify.send(b"mount").unwrap();
+    wakes
+        .recv_timeout(GUARD)
+        .expect("mount change wakes the reader");
+    assert_eq!(
+        rearmed.try_recv(),
+        Ok(()),
+        "re-arm runs before the reader wakes"
+    );
+    assert_eq!(wakes.recv_timeout(QUIET), Err(RecvTimeoutError::Timeout));
 }

@@ -138,22 +138,29 @@ fn poll_once(
     true
 }
 
+#[derive(Clone, Copy, Default)]
+struct Locality {
+    generation: u64,
+    local: bool,
+}
+
 struct Folder {
     state: Mutex<(PathBuf, i64)>,
-    locality: Mutex<(u64, bool)>,
+    locality: Mutex<Locality>,
 }
 
 impl Folder {
     fn new(path: PathBuf) -> Arc<Self> {
         Arc::new(Self {
             state: Mutex::new((path, 0)),
-            locality: Mutex::new((0, false)),
+            locality: Mutex::new(Locality::default()),
         })
     }
 
     fn recheck(&self) {
         let mut locality = self.locality.lock().unwrap_or_else(|p| p.into_inner());
-        *locality = (locality.0.wrapping_add(1), false);
+        locality.generation = locality.generation.wrapping_add(1);
+        locality.local = false;
     }
 
     fn close(&self) {
@@ -207,7 +214,8 @@ fn poll_round(
 ) -> bool {
     let mut active = false;
     for folder in folders {
-        let (generation, local) = *folder.locality.lock().unwrap_or_else(|p| p.into_inner());
+        let Locality { generation, local } =
+            *folder.locality.lock().unwrap_or_else(|p| p.into_inner());
         if local {
             continue;
         }
@@ -220,8 +228,9 @@ fn poll_round(
         if !path.as_os_str().is_empty() {
             let remote = poll_once(&path, &folder.state, wedged, classify, stat, timeout, tx);
             let mut locality = folder.locality.lock().unwrap_or_else(|p| p.into_inner());
-            if locality.0 == generation {
-                locality.1 = !remote;
+            // A probe started before Folder::recheck cannot park the folder.
+            if locality.generation == generation {
+                locality.local = !remote;
             }
             active |= remote;
         }
@@ -296,6 +305,7 @@ impl Poller {
             let had_children = !state.children.is_empty();
             state.children.retain(|path, folder| {
                 if wanted.remove(path) {
+                    // Invalidate in-flight locality and wake the scheduler for a fresh round.
                     folder.recheck();
                     true
                 } else {

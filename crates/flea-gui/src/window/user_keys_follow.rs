@@ -11,21 +11,32 @@ mod watch_tests;
 const FALLBACK_POLL: Duration = Duration::from_secs(2);
 
 fn watch(path: &Path) -> (Option<dirwake::DirWake>, async_channel::Receiver<()>) {
-    watch_with_tick(path, FALLBACK_POLL)
+    watch_with_mounts(
+        path,
+        FALLBACK_POLL,
+        dirwake::MountEvents::Kernel(Default::default()),
+    )
 }
 
-fn watch_with_tick(
+fn watch_with_mounts(
     path: &Path,
     tick: Duration,
+    mounts: dirwake::MountEvents,
 ) -> (Option<dirwake::DirWake>, async_channel::Receiver<()>) {
     let (send, receiver) = async_channel::bounded(1);
     let dirs = dirwake::DirWatch::file(path).into_iter().collect();
-    let wake = dirwake::start("user-keys", dirs, tick, move || {
-        !matches!(
-            send.try_send(()),
-            Err(async_channel::TrySendError::Closed(()))
-        )
-    })
+    let wake = dirwake::start_mounts(
+        "user-keys",
+        dirs,
+        tick,
+        move || {
+            !matches!(
+                send.try_send(()),
+                Err(async_channel::TrySendError::Closed(()))
+            )
+        },
+        mounts,
+    )
     .map_err(|error| eprintln!("flea-gui: user-keys wake: {error}; changes wait for the poll"))
     .ok();
     (wake, receiver)
@@ -34,7 +45,7 @@ fn watch_with_tick(
 impl Shell {
     /// Starts the live key file watch once per window; the path comes from the config home unless a test set one.
     pub(crate) fn follow_user_keys(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.follow_user_keys_with(window, cx, |path, last| {
+        self.follow_user_keys_with(window, cx, watch, |path, last| {
             let reliable = flea::mount_table::inotify_reliable(path);
             (reliable, read(path, last))
         });
@@ -44,6 +55,9 @@ impl Shell {
         &mut self,
         window: &mut Window,
         cx: &mut Context<Self>,
+        start_watch: impl FnOnce(&Path) -> (Option<dirwake::DirWake>, async_channel::Receiver<()>)
+            + Send
+            + 'static,
         source: impl Fn(&Path, Option<Stamp>) -> (bool, KeyRead) + Clone + Send + 'static,
     ) {
         if self.user_keys.watch.is_some() {
@@ -72,7 +86,7 @@ impl Shell {
             let watched_path = path.clone();
             let (wake, changes) = cx
                 .background_executor()
-                .spawn(async move { watch(&watched_path) })
+                .spawn(async move { start_watch(&watched_path) })
                 .await;
             loop {
                 let Ok(last) = this.update(cx, |shell, _| shell.user_keys.stamp) else {

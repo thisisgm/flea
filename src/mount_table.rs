@@ -77,7 +77,62 @@ mod tests {
         );
         assert_eq!(path("literal\\400"), PathBuf::from("literal\\400"));
     }
+
+    #[test]
+    fn nearest_mount_walk_resolves_relative_links_and_parent_components() {
+        use std::{io::ErrorKind, path::Path};
+        let resolved = resolve_for_mount(
+            Path::new("/base/dir/link/keys.toml"),
+            true,
+            |_| false,
+            |path| match path.to_str() {
+                Some("/base/dir/link") => Ok("../target".into()),
+                Some("/base/target/keys.toml") => Err(ErrorKind::NotFound.into()),
+                _ => Err(ErrorKind::InvalidInput.into()),
+            },
+        );
+        assert_eq!(resolved, Some("/base/target".into()));
+    }
+
+    #[test]
+    fn nearest_mount_walk_stops_at_a_non_directory() {
+        use std::{io::ErrorKind, path::Path};
+        let resolved = resolve_for_mount(
+            Path::new("/base/file/keys.toml"),
+            true,
+            |_| false,
+            |path| {
+                let kind = if path.ends_with("keys.toml") {
+                    ErrorKind::NotADirectory
+                } else {
+                    ErrorKind::InvalidInput
+                };
+                Err(kind.into())
+            },
+        );
+        assert_eq!(resolved, Some("/base/file".into()));
+    }
+
+    #[test]
+    fn mount_walk_rejects_more_than_the_kernel_link_limit() {
+        use std::{cell::Cell, path::Path};
+        let reads = Cell::new(0);
+        let resolved = resolve_for_mount(
+            Path::new("/loop"),
+            true,
+            |_| false,
+            |_| {
+                reads.set(reads.get() + 1);
+                Ok("loop".into())
+            },
+        );
+        assert_eq!(resolved, None);
+        assert_eq!(reads.get(), MAX_LINK_HOPS + 1);
+    }
 }
+
+// Linux MAXSYMLINKS bounds the number of links followed in one lookup.
+const MAX_LINK_HOPS: usize = 40;
 
 /// Resolve links until a caller-supplied mount boundary, optionally accepting the nearest existing ancestor.
 pub fn resolve_for_mount(
@@ -111,7 +166,7 @@ pub fn resolve_for_mount(
         match read_link(&next) {
             Ok(target) => {
                 hops += 1;
-                if hops > 40 {
+                if hops > MAX_LINK_HOPS {
                     return None;
                 }
                 if target.is_absolute() {
@@ -134,4 +189,4 @@ pub fn resolve_for_mount(
 
 #[path = "mount_table_watch.rs"]
 mod watch;
-pub use watch::inotify_reliable;
+pub use watch::{inotify_reliable, MountWatch};
