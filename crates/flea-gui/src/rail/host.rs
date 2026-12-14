@@ -142,7 +142,8 @@ impl Render for Host {
         #[cfg(test)]
         crate::window::motion_frame::built(crate::window::motion_frame::Slot::Rail, cx);
         self.rail.set_reduced(cx.reduce_motion());
-        let at = now(cx);
+        // The slide samples the frame's target time, so its steps carry no draw-start jitter.
+        let at = window.frame_time();
         if self.rail.live() && self.content.is_none() {
             self.content = Some((self.build)(window, cx));
             self.constructed += 1;

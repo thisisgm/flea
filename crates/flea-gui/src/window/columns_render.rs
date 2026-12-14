@@ -347,9 +347,10 @@ impl Shell {
                         shell.columns_pointer(side, event, window, cx)
                     }),
                 )
-                .on_scroll_wheel(
-                    cx.listener(move |shell, event, _, cx| shell.columns_wheel(side, event, cx)),
-                )
+                .on_scroll_wheel(cx.listener(move |shell, event, window, cx| {
+                    let stamp = window.scroll_event_timestamp_ms();
+                    shell.columns_wheel(side, event, stamp, cx)
+                }))
                 .into_any_element(),
         )
     }

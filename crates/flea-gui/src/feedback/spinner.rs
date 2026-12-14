@@ -141,7 +141,7 @@ impl Crawl {
             let seconds = match pinned {
                 Some(seconds) => seconds.max(0.),
                 None if moving && !cx.reduce_motion() => {
-                    let now = cx.background_executor().now();
+                    let now = window.frame_time();
                     let since = self.since.get().unwrap_or(now);
                     self.since.set(Some(since));
                     now.saturating_duration_since(since).as_secs_f32()
@@ -168,7 +168,7 @@ impl Crawl {
             moving && !cx.reduce_motion(),
             pinned,
             side,
-            cx.background_executor().now(),
+            window.frame_time(),
         );
         self.offset.set(motion.seconds());
         bump(&self.counters.writes);

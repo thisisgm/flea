@@ -11,6 +11,8 @@ use std::{cell::RefCell, rc::Rc};
 
 #[path = "anchor.rs"]
 mod anchor;
+#[path = "motion.rs"]
+pub(crate) mod motion;
 
 pub(crate) struct GridHost {
     pub view: GridView,
@@ -25,6 +27,8 @@ pub(crate) struct GridHost {
     /// A window send that failed while drawing, handed to the Shell's failure path after the frame.
     pub(super) failure: Option<Failure>,
     pub(super) next_view: Option<super::transition::PendingView>,
+    /// A touchpad lift's momentum tail on the shared kinetic policy.
+    pub(crate) motion: motion::GridMotion,
 }
 
 impl GridHost {
@@ -61,6 +65,7 @@ impl GridHost {
             failed: None,
             failure: None,
             next_view: None,
+            motion: motion::GridMotion::default(),
             decor: Rc::new(Plain),
             overlay: Overlay::default(),
         }
@@ -160,6 +165,8 @@ impl GridHost {
             self.refused = None;
             self.next_view = None;
         }
+        // A parked grid keeps no tail, so a return to Grid never resumes an old momentum.
+        self.motion.halt();
     }
 }
 

@@ -16,7 +16,7 @@ fn scroll_to(host: &mut PaneHost, frame: Frame, position: f32, now: std::time::I
         .shown
         .as_deref()
         .map_or(Shown::All(host.pane.held.total), Shown::Only);
-    grid.view.land_glide();
+    grid.land();
     grid.view.scroll_by(
         shown,
         &GridHost::focus(&host.pane),

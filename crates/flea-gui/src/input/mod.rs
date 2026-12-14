@@ -5,6 +5,7 @@ pub(crate) use actions::follow_cursor;
 mod band;
 mod element;
 pub mod focus;
+pub(crate) mod pacing;
 mod pointer;
 mod pointer_press;
 mod positions;
@@ -18,7 +19,7 @@ pub use crate::window::rename::slow::policy as slow;
 pub(crate) mod views;
 mod wheel;
 pub use band::{update_band, EDGE_RATE};
-pub(crate) use wheel::delivery as wheel_delivery;
+pub(crate) use wheel::{delivery as wheel_delivery, ms_since as wheel_ms_since};
 
 // Preserve the current wheel default while keeping its applied policy explicit.
 pub(crate) const PLATFORM_SCROLL_GAIN: f32 = 3.;
@@ -56,7 +57,7 @@ pub struct Glide {
 /// The drawn position while a glide runs; the written one once it lands.
 pub fn glided(glide: Option<Glide>, at: f32) -> f32 {
     glide.map_or(at, |glide| {
-        let t = f64::from(glide.elapsed) / scroll::RETURN_MS;
+        let t = f64::from(glide.elapsed).max(pacing::FIRST_STEP_MS) / scroll::RETURN_MS;
         glide.from + (at - glide.from) * scroll::out_cubic(t) as f32
     })
 }
@@ -120,7 +121,7 @@ pub struct PaneInput {
     /// The clamped position the motion last wrote, so any other write ends the motion.
     pub(crate) wrote: Option<f32>,
     pub(crate) motion_at: Option<std::time::Instant>,
-    epoch: Option<std::time::Instant>,
+    clock: pacing::EventClock,
     pub(crate) queued: Option<actions::Queued>,
     pub(crate) cursor_settle: cursor_settle::CursorSettle,
 }
@@ -277,13 +278,13 @@ impl PaneInput {
             });
         }
     }
-    /// The position the list draws: the glide's eased one plus a touchpad overshoot.
+    /// The position the list draws: the glide's eased one plus a touchpad overshoot and the stroke's follow lag.
     pub fn drawn(&self, scroll_y: f32) -> f32 {
-        glided(self.glide, scroll_y) + self.over
+        glided(self.glide, scroll_y) + self.over + self.kinetic.lag() as f32
     }
-    /// Any motion still owed a frame: a tail, a return or a glide.
+    /// Any motion still owed a frame: a tail, a return, a touchpad follow or a glide.
     pub fn moving(&self) -> bool {
-        self.kinetic.running() || self.glide.is_some()
+        self.kinetic.moving() || self.glide.is_some()
     }
     /// A new geometry or listing ends every motion without a write; its own landing places the view.
     pub fn halt(&mut self) {

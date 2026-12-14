@@ -1,5 +1,6 @@
 //! The touchpad tail, rubber-band edges and OutCubic return for one scrolled axis, advanced once per frame.
 use super::*;
+use crate::input::pacing::Follow;
 
 /// The reveal duration every return takes, the shell's OutCubic open.
 pub const RETURN_MS: f64 = 180.;
@@ -51,6 +52,8 @@ pub struct Kinetic {
     active: bool,
     over: f64,
     glide: Option<Glide>,
+    follow: Option<Follow>,
+    touched: Option<f64>,
 }
 
 impl Default for Kinetic {
@@ -61,6 +64,8 @@ impl Default for Kinetic {
             active: false,
             over: 0.,
             glide: None,
+            follow: None,
+            touched: None,
         }
     }
 }
@@ -74,6 +79,24 @@ impl Kinetic {
     }
     pub fn running(&self) -> bool {
         self.active || self.glide.is_some()
+    }
+    /// Any motion owed a frame, the touchpad follow included.
+    pub fn moving(&self) -> bool {
+        self.running() || self.follow.is_some()
+    }
+    /// How far the drawn position still trails the written one inside a touchpad stroke.
+    pub fn lag(&self) -> f64 {
+        self.follow.map_or(0., |follow| follow.offset())
+    }
+    /// Closes `dt_ms` of the follow, so a new event starts from the position drawn at its own time.
+    pub fn catch_up(&mut self, dt_ms: f64) {
+        if self
+            .follow
+            .as_mut()
+            .is_some_and(|follow| !follow.advance(dt_ms))
+        {
+            self.follow = None;
+        }
     }
     pub fn velocity(&self) -> f64 {
         self.velocity
@@ -93,6 +116,8 @@ impl Kinetic {
         self.stop_tail();
         self.glide = None;
         self.over = 0.;
+        self.follow = None;
+        self.touched = None;
     }
 
     /// Ends the return; a snap pulls a position left past its bound back onto it.
@@ -109,6 +134,7 @@ impl Kinetic {
 
     /// A press holds the tail and the return where they are, for the row under it.
     pub fn press(&mut self, axis: &mut Axis) {
+        self.follow = None;
         self.stop_tail();
         self.stop_return(axis, false);
     }
@@ -233,7 +259,12 @@ impl Kinetic {
 
     /// Routes one event; true when it was consumed, so an edge event keeps propagating.
     pub fn wheel(&mut self, axis: &mut Axis, event: Wheel, now: f64, reduced_motion: bool) -> bool {
+        let drawn = axis.at + self.lag();
+        if !is_touchpad(event.phase) || event.phase == Phase::End {
+            self.follow = None;
+        }
         if !is_touchpad(event.phase) {
+            self.touched = None;
             if self.active {
                 self.stop_tail();
             }
@@ -248,7 +279,13 @@ impl Kinetic {
             self.write(axis, previous - travel);
             return moved(previous, axis.at);
         }
+        let period = match (event.phase, self.touched) {
+            (Phase::Begin, _) | (_, None) => 0.,
+            (_, Some(was)) => now - was,
+        };
+        self.touched = (event.phase != Phase::End).then_some(now);
         if event.phase == Phase::Begin {
+            self.follow = None;
             self.stop_tail();
             self.stop_return(axis, true);
             self.push_sample(now, 0.);
@@ -278,6 +315,9 @@ impl Kinetic {
         self.push_sample(now, down);
         let previous = axis.at;
         self.touch(axis, down);
+        if event.phase != Phase::End && !reduced_motion {
+            self.follow = Follow::new(drawn - axis.at, period);
+        }
         let mut consumed = moved(previous, axis.at);
         if event.phase == Phase::End {
             if self.overscrolled(axis) {
@@ -292,6 +332,7 @@ impl Kinetic {
 
     /// One frame of whichever motion runs, the tail first; returns the distance moved.
     pub fn advance(&mut self, axis: &mut Axis, dt_ms: f64, reduced_motion: bool) -> f64 {
+        self.catch_up(dt_ms);
         if self.active {
             return self.advance_tail(axis, dt_ms, reduced_motion);
         }

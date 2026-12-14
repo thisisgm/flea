@@ -97,6 +97,14 @@ impl crate::state::Shell {
             cx.notify();
             return;
         }
+        if matches!(event.delta, gpui::ScrollDelta::Pixels(_)) {
+            let clock = (
+                cx.background_executor().now(),
+                window.scroll_event_timestamp_ms(),
+            );
+            self.grid_touch_at(event, clock, cx);
+            return;
+        }
         let delta = -f32::from(crate::input::scroll::wheel_delta(&event.delta).y);
         let glide_at = (matches!(event.delta, gpui::ScrollDelta::Lines(_)) && !cx.reduce_motion())
             .then(|| cx.background_executor().now());
