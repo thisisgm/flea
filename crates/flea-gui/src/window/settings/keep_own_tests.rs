@@ -96,6 +96,11 @@ fn keep_own_replaces_non_object_group_and_groups_multiple_missing_leaves() {
         at(&non_obj, &["preview", "column"]).and_then(Json::as_bool),
         Some(true)
     );
+    assert_eq!(
+        at(&non_obj, &["hidden"]).and_then(Json::as_bool),
+        Some(true),
+        "sibling reread keys stay intact alongside a replaced group"
+    );
 
     let mut missing = parse(r#"{"hidden":true}"#).unwrap();
     keep_own(&mut missing, &own, std::iter::empty());
@@ -106,6 +111,11 @@ fn keep_own_replaces_non_object_group_and_groups_multiple_missing_leaves() {
     assert_eq!(
         at(&missing, &["preview", "thumbSize"]).and_then(Json::as_str),
         Some("large")
+    );
+    assert_eq!(
+        at(&missing, &["hidden"]).and_then(Json::as_bool),
+        Some(true),
+        "sibling reread keys stay intact alongside a created group"
     );
     let preview_keys = match &missing {
         Json::Obj(pairs) => pairs.iter().filter(|(k, _)| k == "preview").count(),
