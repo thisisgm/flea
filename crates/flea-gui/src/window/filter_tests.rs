@@ -19,6 +19,9 @@ mod ranked;
 #[path = "filter_barrier_tests.rs"]
 mod barrier;
 
+#[path = "filter_clipboard_tests.rs"]
+mod clipboard;
+
 fn open(cx: &mut TestAppContext) -> (Handle, impl FnMut() -> Option<String>) {
     let (backend, read) = Backend::test_lines();
     let handle = cx.add_window(|window, cx| Root {

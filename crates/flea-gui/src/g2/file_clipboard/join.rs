@@ -3,7 +3,6 @@
 mod view_marks;
 
 use super::{
-    carry::picks,
     keys::Verb,
     marks::ViewMarks,
     seams::{Captured, Foreign, MenuAction, Owner, Publish, Sink, Wire},
@@ -249,15 +248,17 @@ impl Shell {
             return false;
         };
         let side = self.focus_side;
-        let Some(host) = self.panes[side].as_ref() else {
+        if self.panes[side].is_none() {
             return false;
-        };
-        if host.row_targets_pending() && matches!(verb, Verb::Copy | Verb::Cut) {
-            let text = self.locale.catalog.tr("pane.busy");
-            self.fileops_say(side, &text, false, cx);
-            return true;
         }
-        let rows = picks(host);
+        let rows = if matches!(verb, Verb::Copy | Verb::Cut) {
+            let Some(rows) = self.pick_rows(side, cx) else {
+                return true;
+            };
+            rows
+        } else {
+            Vec::new()
+        };
         self.clipboard_run(
             side,
             Box::new(

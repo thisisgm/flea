@@ -120,7 +120,9 @@ impl Shell {
             .and_then(flea::jsondoc::Json::as_str)
             .unwrap_or("default")
             .to_owned();
-        let key = match keys::classify(&preset, event, window.modifiers()) {
+        let text_selected = owner.entry.borrow().copyable().is_some();
+        let key = match keys::classify_for_entry(&preset, event, window.modifiers(), text_selected)
+        {
             Classified::Paste => {
                 let text = cx
                     .read_from_clipboard()
