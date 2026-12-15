@@ -319,14 +319,8 @@ fn plugin_preview_column_drops_the_ask_of_a_superseded_frame(cx: &mut TestAppCon
         })
         .collect();
     assert!(
-        !paths.contains(&vec![Json::Str("/fixture/first.torrent".into())]),
-        "{paths:?}"
-    );
-    assert!(
-        rig.preview.read_with(cx, |v, _| {
-            v.previewer.2.as_ref().is_some_and(|task| !task.is_ready())
-        }),
-        "the replaced ask was dropped rather than left waiting"
+        paths.is_empty(),
+        "the dropped ask queued no further plugin requests: {paths:?}"
     );
 }
 

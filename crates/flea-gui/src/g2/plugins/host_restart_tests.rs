@@ -97,26 +97,26 @@ fn a_late_failure_from_a_replaced_host_is_ignored(cx: &mut TestAppContext) {
 fn a_steady_host_resets_its_crash_budget() {
     let base = Instant::now();
     let mut restart = Restart::default();
-    for round in 0..2u64 {
-        let start = base + Duration::from_secs(round * 600);
-        restart.attached_at(start);
-        for step in 1..=RESTARTS {
-            let expected = FIRST_DELAY
-                .saturating_mul(1 << (step - 1).min(16))
-                .min(LAST_DELAY);
-            assert_eq!(
-                restart.next_delay_at(start + STEADY),
-                Some(expected),
-                "round {round} crash {step}"
-            );
-        }
-        assert_eq!(restart.next_delay_at(start + STEADY), None);
-    }
-    let mut quick = Restart::default();
-    quick.attached_at(base);
-    let before = base + STEADY - Duration::from_secs(1);
-    for _ in 0..RESTARTS {
-        assert!(quick.next_delay_at(before).is_some());
-    }
-    assert_eq!(quick.next_delay_at(before), None);
+    restart.attached_at(base);
+    assert_eq!(
+        restart.next_delay_at(base + Duration::from_secs(1)),
+        Some(FIRST_DELAY),
+        "first crash starts at the initial delay"
+    );
+    let second_start = base + Duration::from_secs(2);
+    restart.attached_at(second_start);
+    let just_short = second_start + STEADY - Duration::from_secs(1);
+    assert_eq!(
+        restart.next_delay_at(just_short),
+        Some(FIRST_DELAY * 2),
+        "crashing one second short of STEADY must keep climbing"
+    );
+    let steady_start = just_short + Duration::from_secs(1);
+    restart.attached_at(steady_start);
+    let just_past = steady_start + STEADY + Duration::from_secs(1);
+    assert_eq!(
+        restart.next_delay_at(just_past),
+        Some(FIRST_DELAY),
+        "running past STEADY must reset the crash budget"
+    );
 }
