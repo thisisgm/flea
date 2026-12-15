@@ -19,7 +19,7 @@ use std::{
 use sys::*;
 
 #[cfg(test)]
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 #[cfg(test)]
 pub(super) use {inotify::Inotify as InotifyWatch, sys::parse_uevent};
 
@@ -64,12 +64,19 @@ pub(crate) struct DeviceWatch {
     stop: Option<Arc<OwnedFd>>,
     #[cfg(test)]
     exited: Arc<AtomicBool>,
+    #[cfg(test)]
+    coverage_full_retries: Arc<AtomicUsize>,
 }
 
 impl DeviceWatch {
     #[cfg(test)]
     pub(crate) fn exit_flag(&self) -> Arc<AtomicBool> {
         self.exited.clone()
+    }
+
+    #[cfg(test)]
+    pub(super) fn coverage_full_retries(&self) -> usize {
+        self.coverage_full_retries.load(Ordering::Relaxed)
     }
 
     fn make(stop: Option<Arc<OwnedFd>>, already_exited: bool) -> Self {
@@ -79,6 +86,8 @@ impl DeviceWatch {
             stop,
             #[cfg(test)]
             exited: Arc::new(AtomicBool::new(already_exited)),
+            #[cfg(test)]
+            coverage_full_retries: Arc::new(AtomicUsize::new(0)),
         }
     }
 
@@ -101,7 +110,23 @@ impl DeviceWatch {
         inotify: Option<Inotify>,
         settle: Duration,
     ) -> (Self, Receiver<WatchEvent>) {
-        Self::spawn(move || (mountinfo, uevent), move || inotify, settle)
+        Self::start_with_capacity(mountinfo, uevent, inotify, settle, 8)
+    }
+
+    #[cfg(test)]
+    pub(super) fn start_with_capacity(
+        mountinfo: Option<OwnedFd>,
+        uevent: Option<OwnedFd>,
+        inotify: Option<Inotify>,
+        settle: Duration,
+        capacity: usize,
+    ) -> (Self, Receiver<WatchEvent>) {
+        Self::spawn_with_capacity(
+            move || (mountinfo, uevent),
+            move || inotify,
+            settle,
+            capacity,
+        )
     }
 
     fn spawn(
@@ -109,18 +134,38 @@ impl DeviceWatch {
         open_inotify: impl FnOnce() -> Option<Inotify> + Send + 'static,
         settle: Duration,
     ) -> (Self, Receiver<WatchEvent>) {
-        let (tx, rx) = async_channel::bounded(8);
+        Self::spawn_with_capacity(open_kernel, open_inotify, settle, 8)
+    }
+
+    fn spawn_with_capacity(
+        open_kernel: impl FnOnce() -> (Option<OwnedFd>, Option<OwnedFd>) + Send + 'static,
+        open_inotify: impl FnOnce() -> Option<Inotify> + Send + 'static,
+        settle: Duration,
+        capacity: usize,
+    ) -> (Self, Receiver<WatchEvent>) {
+        let (tx, rx) = async_channel::bounded(capacity);
         let Some(stop) = open_stop().map(Arc::new) else {
             return (Self::make(None, true), rx);
         };
         let handle = Self::make(Some(stop.clone()), false);
         #[cfg(test)]
         let exited_thread = handle.exited.clone();
+        #[cfg(test)]
+        let retries_thread = handle.coverage_full_retries.clone();
         let _spawned = thread::Builder::new()
             .name("flea-device-watch".into())
             .spawn(move || {
                 if let (Some(mountinfo), Some(uevent)) = open_kernel() {
-                    run_watch(stop, mountinfo, uevent, open_inotify(), settle, tx);
+                    run_watch(
+                        stop,
+                        mountinfo,
+                        uevent,
+                        open_inotify(),
+                        settle,
+                        tx,
+                        #[cfg(test)]
+                        &retries_thread,
+                    );
                 } else {
                     drop(tx);
                 }
@@ -176,6 +221,7 @@ fn run_watch(
     mut inotify: Option<Inotify>,
     settle: Duration,
     events: Sender<WatchEvent>,
+    #[cfg(test)] coverage_full_retries: &AtomicUsize,
 ) {
     let mut coverage = coverage_event(&inotify);
     if events.try_send(coverage).is_err() {
@@ -185,16 +231,18 @@ fn run_watch(
     let mount_fd = mountinfo.as_raw_fd();
     let uevent_fd = uevent.as_raw_fd();
     let (mut pending, mut deadline, mut max_deadline) = (WakeKind::NONE, None::<Instant>, None);
-    let mut coverage_dirty = false;
+    let (mut coverage_dirty, mut coverage_retry) = (false, None::<Instant>);
     let mut buf = [0u8; DRAIN_BYTES];
     loop {
         let now = Instant::now();
-        if coverage_dirty {
+        if coverage_dirty && coverage_retry.is_none_or(|until| now >= until) {
             match events.try_send(coverage) {
-                Ok(()) => coverage_dirty = false,
+                Ok(()) => (coverage_dirty, coverage_retry) = (false, None),
                 Err(TrySendError::Closed(_)) => return,
                 Err(TrySendError::Full(_)) => {
-                    deadline = Some(deadline.map_or(now + settle, |at| at.min(now + settle)));
+                    coverage_retry = Some(now + settle);
+                    #[cfg(test)]
+                    coverage_full_retries.fetch_add(1, Ordering::Relaxed);
                 }
             }
         }
@@ -207,11 +255,12 @@ fn run_watch(
                     max_deadline = deadline;
                 }
             }
-        } else if !coverage_dirty && pending.is_empty() {
+        } else if pending.is_empty() {
             deadline = None;
             max_deadline = None;
         }
-        let timeout_ms = deadline.map_or(-1, |until| {
+        let next_wake = deadline.into_iter().chain(coverage_retry).min();
+        let timeout_ms = next_wake.map_or(-1, |until| {
             let millis = until.saturating_duration_since(now).as_millis().max(1);
             c_int::try_from(millis).unwrap_or(c_int::MAX)
         });
@@ -258,6 +307,7 @@ fn run_watch(
         if next_coverage != coverage {
             coverage = next_coverage;
             coverage_dirty = true;
+            coverage_retry = None;
         }
         if !got.is_empty() {
             pending = pending.union(got);

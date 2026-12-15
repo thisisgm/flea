@@ -72,15 +72,15 @@ impl Inotify {
         Some(this)
     }
 
-    pub(super) fn is_complete(&self) -> bool {
-        self.complete
+    pub(crate) fn is_complete(&self) -> bool {
+        self.complete && !self.dirs.is_empty()
     }
 
     pub(super) fn raw_fd(&self) -> c_int {
         self.fd.as_raw_fd()
     }
 
-    pub(super) fn rearm(&mut self) {
+    pub(crate) fn rearm(&mut self) {
         let mut watches = BTreeMap::<_, Watch>::new();
         let mut complete = true;
         for dir in &self.dirs {
