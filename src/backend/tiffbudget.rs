@@ -133,7 +133,6 @@ fn width_of(kind: u16) -> Option<usize> {
     }
 }
 
-// Sample input: "II" 2A 00 ifd(4) or "II" 2B 00 08 00 00 00 ifd(8), either order; the directory may sit at the end of the file.
 #[cfg(test)]
 pub(crate) fn facts(file: &mut File) -> Option<Facts> {
     match probe(file) {
@@ -142,6 +141,7 @@ pub(crate) fn facts(file: &mut File) -> Option<Facts> {
     }
 }
 
+// Sample input: "II" 2A 00 ifd(4) or "II" 2B 00 08 00 00 00 ifd(8), either order; the directory may sit at the end of the file.
 fn probe(file: &mut File) -> Option<Probe> {
     let mut head = [0u8; 16];
     read_at(file, 0, &mut head[..8])?;

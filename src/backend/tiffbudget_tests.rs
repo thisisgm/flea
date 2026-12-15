@@ -234,7 +234,7 @@ fn malformed_headers_fall_through_without_a_panic() {
         assert!(!refused(path));
     }
     assert!(!refused(&d.join("missing.tif")));
-    // A directory count of u64::MAX is read only to MAX_ENTRIES, and its truncated table falls through.
+    // A directory count of u64::MAX in a truncated file fails the on-disk presence check and falls through.
     let endless = d.join("endless.tif");
     write_tiff(&endless, true, true, &[], 16, 64);
     let mut file = std::fs::OpenOptions::new()
