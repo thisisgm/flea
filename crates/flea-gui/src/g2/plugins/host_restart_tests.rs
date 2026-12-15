@@ -119,4 +119,19 @@ fn a_steady_host_resets_its_crash_budget() {
         Some(FIRST_DELAY),
         "running past STEADY must reset the crash budget"
     );
+    // Exhaust all RESTARTS quick restarts, survive past STEADY on the last launch, then crash.
+    let mut full = Restart::default();
+    let mut at = base;
+    for _ in 0..RESTARTS {
+        full.attached_at(at);
+        at += Duration::from_secs(1);
+        assert!(full.next_delay_at(at).is_some());
+        at += Duration::from_secs(1);
+    }
+    full.attached_at(at);
+    assert_eq!(
+        full.next_delay_at(at + STEADY + Duration::from_secs(1)),
+        Some(FIRST_DELAY),
+        "running past STEADY after using every restart must reset the budget"
+    );
 }
