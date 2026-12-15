@@ -14,7 +14,7 @@ background-alpha = 0.34
 ## Desktop colors
 
 Flea follows Omarchy's active theme when Omarchy's theme state (`~/.local/state/omarchy/`) is
-present. When that directory is absent (0.4.4 and later), both the GUI and TUI check theme
+present. When that directory is absent (0.5.0 and later), both the GUI and TUI check theme
 sources in this order:
 
 1. `$XDG_CONFIG_HOME/flea/colors.toml` (default `~/.config/flea/colors.toml`), written in Omarchy's

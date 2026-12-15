@@ -30,6 +30,6 @@
   <url type="vcs-browser">https://github.com/thisisgm/flea</url>
   <content_rating type="oars-1.1"/>
   <releases>
-    <release version="0.4.4" type="development" date="2026-12-09"/>
+    <release version="0.5.0" type="stable" date="2026-12-15"/>
   </releases>
 </component>

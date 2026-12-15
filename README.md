@@ -97,7 +97,7 @@ See [docs/install.md](docs/install.md) for dependencies, desktop integration, an
 **The shelf** in the Omarchy bar holds files sent from any menu so you can drag them into other apps
 or pin the ones you reuse; turn it on in Settings > Plugins > Shelf ([shelf guide](shelf/README.md)).
 Flea follows Omarchy's theme and window transparency, and supports custom background opacity, desktop
-color fallbacks (0.4.4+), and drag modifiers ([appearance and desktop guide](docs/appearance.md)).
+color fallbacks (0.5.0+), and drag modifiers ([appearance and desktop guide](docs/appearance.md)).
 
 <p align="center">
   <img src="docs/images/shelf.png" alt="The Omarchy bar shelf open over Flea, with thumbnails, pins, and recent recordings">
