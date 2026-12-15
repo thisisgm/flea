@@ -360,3 +360,39 @@ fn overflow_invalidates_even_without_a_watch_descriptor() {
         Change::Invalidate
     );
 }
+
+#[test]
+fn home_ancestor_attrib_stays_silent_while_topdir_sticky_attrib_scans() {
+    let fixture = TestDir::new("trash-monitor-attrib-mask");
+    let home = fixture.join("data/Trash");
+    let top = fixture.join("volume");
+    let sibling = fixture.join("unrelated-sibling");
+    item(&home, "kept");
+    fs::create_dir(&top).unwrap();
+    let admin = top.join(".Trash");
+    fs::create_dir(&admin).unwrap();
+    fs::set_permissions(&admin, fs::Permissions::from_mode(0o777)).unwrap();
+    fs::write(&sibling, "x").unwrap();
+
+    let mut body = host_mount_body(&fixture);
+    body.push_str(&mount(&top, "8:2", "/", "ext4"));
+    let scan = Watches::new()
+        .unwrap()
+        .scan(&home, &body, &|| false)
+        .unwrap();
+
+    fs::set_permissions(&sibling, fs::Permissions::from_mode(0o600)).unwrap();
+    let mut raw = [0u8; 256];
+    assert_eq!(
+        fd::events(&scan.watches.fd, &mut raw).unwrap(),
+        0,
+        "sibling metadata touch in a home ancestor must not queue inotify events"
+    );
+
+    fs::set_permissions(&admin, fs::Permissions::from_mode(0o1777)).unwrap();
+    assert_eq!(
+        scan.watches.read().unwrap(),
+        Change::Scan,
+        "sticky-bit change on topdir .Trash must still trigger a rescan"
+    );
+}

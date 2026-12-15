@@ -13,7 +13,10 @@ use mounts::Mounts;
 
 const ENTRY: u32 = fd::IN_CREATE | fd::IN_DELETE | fd::IN_MOVED_FROM | fd::IN_MOVED_TO;
 const LOST: u32 = fd::IN_DELETE_SELF | fd::IN_MOVE_SELF | fd::IN_UNMOUNT | fd::IN_IGNORED;
-const WATCH: u32 = ENTRY | LOST | fd::IN_ATTRIB | fd::IN_ONLYDIR;
+// Omit IN_ATTRIB on home ancestors and trash leaves so sibling metadata touches never wake poll.
+const WATCH: u32 = ENTRY | LOST | fd::IN_ONLYDIR;
+// Secondary volume roots keep IN_ATTRIB to detect .Trash sticky-bit and .Trash-uid owner changes.
+const WATCH_TOPDIR: u32 = WATCH | fd::IN_ATTRIB;
 const STICKY_BIT: u32 = 0o1000;
 const INOTIFY_BUF_BYTES: usize = 8192;
 const INOTIFY_HEADER_BYTES: usize = 16;
@@ -70,7 +73,11 @@ impl Watches {
     }
 
     fn interest(&mut self, dir: &File) -> io::Result<&mut Interest> {
-        let wd = fd::watch(&self.fd, dir, WATCH)?;
+        self.interest_with(dir, WATCH)
+    }
+
+    fn interest_with(&mut self, dir: &File, flags: u32) -> io::Result<&mut Interest> {
+        let wd = fd::watch(&self.fd, dir, flags)?;
         Ok(self.interest.entry(wd).or_default())
     }
 
@@ -178,6 +185,7 @@ impl Watches {
         stopped: &impl Fn() -> bool,
     ) -> Result<(), ScanError> {
         let volume = fd::directory(None, top.as_os_str(), true)?;
+        self.interest_with(&volume, WATCH_TOPDIR)?;
         let name = uid.to_string();
         let shared = self
             .child(&volume, OsStr::new(".Trash"), false, Symlink::Skip)

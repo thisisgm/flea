@@ -23,9 +23,8 @@ const IN_MOVE_SELF: u32 = 0x800;
 const IN_MASK_ADD: u32 = 1 << 29;
 const IN_ONLYDIR: u32 = 1 << 24;
 const IN_DONT_FOLLOW: u32 = 1 << 25;
-// Ancestors only need component changes, so sibling writes never wake their poll.
-const ANCESTOR_MASK: u32 = IN_ATTRIB
-    | IN_MOVED_FROM
+// Ancestors only need component changes, so sibling writes and metadata touches never wake poll.
+const ANCESTOR_MASK: u32 = IN_MOVED_FROM
     | IN_MOVED_TO
     | IN_CREATE
     | IN_DELETE
@@ -33,7 +32,7 @@ const ANCESTOR_MASK: u32 = IN_ATTRIB
     | IN_MOVE_SELF
     | IN_ONLYDIR
     | IN_DONT_FOLLOW;
-const DIR_MASK: u32 = ANCESTOR_MASK | IN_MODIFY | IN_CLOSE_WRITE;
+const DIR_MASK: u32 = ANCESTOR_MASK | IN_ATTRIB | IN_MODIFY | IN_CLOSE_WRITE;
 const FILE_MASK: u32 =
     IN_MODIFY | IN_ATTRIB | IN_CLOSE_WRITE | IN_DELETE_SELF | IN_MOVE_SELF | IN_DONT_FOLLOW;
 // Linux resolves at most 40 symbolic links in a path lookup.
