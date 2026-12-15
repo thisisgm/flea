@@ -1,0 +1,88 @@
+//! Starts `flea --plugin-host` again after it dies, with a doubling delay and a hard budget.
+use super::{Backend, Context, Host};
+use std::time::{Duration, Instant};
+
+/// Restarts allowed in a row before the host stays down for the session.
+pub(super) const RESTARTS: u32 = 5;
+const FIRST_DELAY: Duration = Duration::from_secs(1);
+const LAST_DELAY: Duration = Duration::from_secs(30);
+/// A host that ran this long before it died starts the budget over.
+const STEADY: Duration = Duration::from_secs(120);
+
+#[derive(Default)]
+pub(super) struct Restart {
+    crashes: u32,
+    generation: u64,
+    started: Option<Instant>,
+    #[cfg(test)]
+    pub(super) launch: Option<Box<dyn FnMut() -> Option<Backend>>>,
+    pending: Option<gpui::Task<()>>,
+}
+
+impl Restart {
+    pub(super) fn attached(&mut self) -> u64 {
+        self.generation += 1;
+        self.started = Some(Instant::now());
+        self.generation
+    }
+
+    pub(super) fn is_current(&self, generation: u64) -> bool {
+        self.generation == generation
+    }
+
+    // The delay before the next start, or None once the budget is spent.
+    fn next_delay(&mut self) -> Option<Duration> {
+        if self.started.take().is_some_and(|at| at.elapsed() >= STEADY) {
+            self.crashes = 0;
+        }
+        self.crashes += 1;
+        (self.crashes <= RESTARTS).then(|| {
+            FIRST_DELAY
+                .saturating_mul(1 << (self.crashes - 1).min(16))
+                .min(LAST_DELAY)
+        })
+    }
+}
+
+impl Host {
+    pub(super) fn start_backend(&mut self, cx: &mut Context<Self>) -> bool {
+        let Some(backend) = self.launch() else {
+            return false;
+        };
+        self.attach(backend, cx);
+        true
+    }
+
+    #[cfg(not(test))]
+    fn launch(&mut self) -> Option<Backend> {
+        let mut command = std::process::Command::new(crate::window::startup::binary());
+        command.arg("--plugin-host");
+        let list = super::wire::request_line(1, "list", "", Vec::new());
+        Backend::start_with(command, list).ok()
+    }
+
+    #[cfg(test)]
+    fn launch(&mut self) -> Option<Backend> {
+        self.restart.launch.as_mut().and_then(|launch| launch())
+    }
+
+    pub(super) fn schedule_restart(&mut self, cx: &mut Context<Self>) {
+        let Some(delay) = self.restart.next_delay() else {
+            return;
+        };
+        self.restart.pending = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(delay).await;
+            let _ = this.update(cx, |host, cx| {
+                host.restart.pending = None;
+                // A start that fails spends the budget too, so a missing binary stops after a few tries.
+                if host.backend.is_none() && !host.start_backend(cx) {
+                    host.schedule_restart(cx);
+                }
+            });
+        }));
+    }
+}
+
+#[cfg(test)]
+#[path = "host_restart_tests.rs"]
+mod tests;

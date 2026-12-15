@@ -9,6 +9,16 @@ use flea::{
 };
 use std::{cell::RefCell, rc::Rc};
 
+/// The most lines one code ask returns (src/backend/codereq.rs MAX_COUNT).
+const PAGE: usize = 400;
+
+pub(super) fn code_line(token: u64, path: &str, first: usize) -> String {
+    format!(
+        r#"{{"c":"code","slot":"quicklook","token":{token},"path":"{}","first":{first},"count":{PAGE},"raw":true}}"#,
+        escape(path)
+    )
+}
+
 /// Quick Look's ask slot, as the backend's samples name it.
 pub(crate) const SLOT: &str = "look";
 /// The slot a slow PDF's copy is asked on (src/backend/pdfcopy.rs).

@@ -38,6 +38,7 @@ pub(crate) struct Host {
     backend: Option<Backend>,
     reader: Option<Task<()>>,
     quit: Option<Subscription>,
+    restart: restart::Restart,
 }
 impl EventEmitter<Response> for Host {}
 impl EventEmitter<WireLine> for Host {}
@@ -66,6 +67,7 @@ impl Host {
             backend: None,
             reader: None,
             quit: None,
+            restart: restart::Restart::default(),
         };
         host.quit = Some(cx.on_app_quit(|host, _| {
             if let Some(backend) = host.backend.take() {
@@ -73,25 +75,19 @@ impl Host {
             }
             std::future::ready(())
         }));
-        #[cfg(not(test))]
-        {
-            let mut command = std::process::Command::new(crate::window::startup::binary());
-            command.arg("--plugin-host");
-            if let Ok(backend) =
-                Backend::start_with(command, wire::request_line(1, "list", "", Vec::new()))
-            {
-                host.attach(backend, cx);
-            }
-        }
+        host.start_backend(cx);
         host
     }
 
     fn attach(&mut self, backend: Backend, cx: &mut Context<Self>) {
         let replies = backend.replies.clone();
         self.backend = Some(backend);
+        let generation = self.restart.attached();
         self.reader = Some(cx.spawn(async move |this, cx| {
             while let Ok(event) = replies.recv().await {
                 let _ = this.update(cx, |host, cx| match event {
+                    // A late line from a host that was already replaced is not this host's.
+                    _ if !host.restart.is_current(generation) => {}
                     Event::Plugins(line) => host.receive(&line, cx),
                     Event::Failed(_) | Event::Drained => host.failed(cx),
                     _ => {}
@@ -266,6 +262,9 @@ impl Host {
     }
 
     fn failed(&mut self, cx: &mut Context<Self>) {
+        if self.backend.is_none() {
+            return;
+        }
         self.ready.clear();
         self.answers.clear();
         self.pending.clear();
@@ -276,8 +275,12 @@ impl Host {
         self.backend = None;
         cx.emit(Closed);
         cx.notify();
+        self.schedule_restart(cx);
     }
 }
+
+#[path = "host_restart.rs"]
+mod restart;
 
 #[cfg(test)]
 #[path = "host_tests.rs"]

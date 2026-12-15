@@ -19,6 +19,8 @@ mod place_validation_tests;
 #[cfg(test)]
 mod plugin_place_paste_tests;
 #[cfg(test)]
+mod rail_focus_tests;
+#[cfg(test)]
 mod rail_heading_tests;
 #[cfg(test)]
 mod rail_place_fixture;

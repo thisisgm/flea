@@ -59,14 +59,18 @@ impl SelectionPreview {
         ]);
         let generation = frame.generation;
         frame.thumb_answered = false;
-        cx.spawn_in(window, async move |this, cx| {
+        // Replacing the stored ask drops the older one, so stepping never piles asks onto the plugin owner.
+        self.previewer.2 = Some(cx.spawn_in(window, async move |this, cx| {
             let mut answer = None;
             for plugin in plugins {
-                let asked = cx
-                    .update(|_, cx| {
-                        host.update(cx, |h, cx| h.request_wait(&plugin, request.clone(), cx))
+                let asked = this
+                    .update(cx, |view, cx| {
+                        view.is_latest(generation).then(|| {
+                            host.update(cx, |h, cx| h.request_wait(&plugin, request.clone(), cx))
+                        })
                     })
                     .ok()
+                    .flatten()
                     .flatten();
                 let Some(receiver) = asked else { break };
                 if let Ok(response) = receiver.recv().await {
@@ -81,8 +85,15 @@ impl SelectionPreview {
             let _ = this.update_in(cx, |view, window, cx| {
                 view.previewer_answered(generation, answer, window, cx)
             });
-        })
-        .detach();
+        }));
+    }
+
+    // The newest frame, pending before drawn, is the only one still worth a plugin ask.
+    fn is_latest(&self, generation: u64) -> bool {
+        self.pending
+            .as_ref()
+            .or(self.drawn.as_ref())
+            .is_some_and(|f| f.generation == generation)
     }
 
     // The shown or pending frame asks once the host lists a previewer it did not list before.

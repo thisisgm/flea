@@ -279,3 +279,41 @@ fn plugin_preview_column_asks_when_the_listing_lands_after_the_frame(cx: &mut Te
         "one ask per frame, however often the host changes"
     );
 }
+
+#[gpui::test]
+fn plugin_preview_column_drops_the_ask_of_a_superseded_frame(cx: &mut TestAppContext) {
+    let mut second = previewer(true);
+    second.manifest.id = "example.torrent-second".into();
+    let (mut rig, cx) = rig(cx, previewer(true));
+    let listing = wire::listing_line(&Listing {
+        id: 0,
+        plugins: vec![previewer(true), second],
+    });
+    rig.output.try_send(BackendEvent::Plugins(listing)).unwrap();
+    cx.run_until_parked();
+    rig.follow(subject("first.torrent", "application-x-bittorrent"), cx);
+    let first = rig.previews();
+    assert_eq!(first.len(), 1);
+    rig.follow(subject("second.torrent", "application-x-bittorrent"), cx);
+    assert_eq!(
+        rig.previews().len(),
+        1,
+        "the new frame asks its first plugin"
+    );
+    // The superseded frame's first plugin declines; its second plugin is never asked.
+    rig.answer(&first[0], r#"{"op":"done"}"#, cx);
+    let paths: Vec<_> = rig
+        .previews()
+        .iter()
+        .filter_map(|d| {
+            d.get("request")?
+                .get("paths")?
+                .as_array()
+                .map(<[Json]>::to_vec)
+        })
+        .collect();
+    assert!(
+        !paths.contains(&vec![Json::Str("/fixture/first.torrent".into())]),
+        "{paths:?}"
+    );
+}

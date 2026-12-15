@@ -108,7 +108,8 @@ impl SelectionPreview {
         self.clear_content(window, cx);
         self.navigation_commit = None;
         self.stop_observing_frames();
-        self.previewer.0 = None;
+        // The ask goes with the watch, so a frame shown again later asks afresh.
+        self.previewer = (None, 0, None);
         if self.class.as_ref().is_some_and(|(_, class)| class == "?") {
             self.class = None;
         }
