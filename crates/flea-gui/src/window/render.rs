@@ -150,7 +150,15 @@ impl Render for Shell {
                 // Over Grid the headline stands alone: no List frame or Grid layout may take its pointer.
                 host.drawn_view = matches!(view, View::List | View::Dual).then_some(View::List);
                 host.drawn_list = false;
-                panes[side] = Some(empty);
+                // The headline draws no ground; Columns already sits on its painted tracks.
+                panes[side] = Some(
+                    div()
+                        .relative()
+                        .size_full()
+                        .child(super::glass::Grounds::listing(theme.background))
+                        .child(empty)
+                        .into_any_element(),
+                );
                 continue;
             }
             self.seam.frame(&mut host.pane, &host.list.borrow(), window);

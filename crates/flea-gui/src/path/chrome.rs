@@ -116,10 +116,10 @@ impl Control {
 /// Theme.hitMin: a chrome button's hit box is at least this wide.
 const HIT_MIN: f32 = 24.;
 const MIN_ADDRESS_CAPTIONS: f32 = 6.;
-// Grid uses Filter and Sort where List and Columns use Search and Preview.
+// Grid uses Filter and Sort where List and Columns use Search, Preview and its divider.
 const TOOLBAR_BUTTONS: f32 = 10.;
-const TOOLBAR_DIVIDER_WIDTH: f32 = 2.;
-const TOOLBAR_GAPS: f32 = 12.;
+const TOOLBAR_DIVIDER_WIDTH: f32 = 3.;
+const TOOLBAR_GAPS: f32 = 13.;
 
 /// ChromeBar.qml and ChromeButton.qml at a text size: the band, the mark, its slot and focus ring, gaps and padding.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -301,17 +301,20 @@ impl Render for ChromeView {
                 cx,
             ));
         }
+        if let Some(on) = self.inputs.preview {
+            let sep = divider(hair, sizes.mark, cover.clone());
+            let sep = sep.debug_selector(|| "chrome-preview-divider".into());
+            let btn = self.button(
+                sizes,
+                PREVIEW,
+                true,
+                resting_ink(true, on, &palette),
+                palette.foreground,
+                cx,
+            );
+            right = right.child(sep).child(btn);
+        }
         right = right
-            .children(self.inputs.preview.map(|on| {
-                self.button(
-                    sizes,
-                    PREVIEW,
-                    true,
-                    resting_ink(true, on, &palette),
-                    palette.foreground,
-                    cx,
-                )
-            }))
             .child(divider(hair, sizes.mark, cover))
             .child(self.button(sizes, 9, true, palette.foreground, palette.foreground, cx));
         let frame = self.frame.clone();
