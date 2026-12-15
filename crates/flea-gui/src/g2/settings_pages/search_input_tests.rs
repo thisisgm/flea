@@ -134,8 +134,9 @@ fn header_search_icon_scales_toggles_cleanly_and_field_clicks_restore_focus(
         window.focus(&shell.focus, cx);
         let view = shell.settings.panel.as_ref().unwrap().read(cx);
         assert!(!view.focus.is_focused(window));
+        let field = view.probe.bounds("search-field").unwrap();
         let clear = view.probe.bounds("search-clear").unwrap();
-        let frame = point(clear.origin.x - px(95.), clear.center().y);
+        let frame = point(field.origin.x + px(4.), field.center().y);
         (frame, clear.center())
     });
     cx.simulate_click(field_frame, Modifiers::none());

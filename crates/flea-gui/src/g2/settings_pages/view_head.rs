@@ -80,15 +80,7 @@ impl SettingsView {
                     .when(crate::list::hover_wash::HoverWash::on(cx), |el| {
                         el.hover(move |s| s.bg(hover))
                     })
-                    .child(mark(
-                        "search",
-                        s.of(15.),
-                        if searching {
-                            ink.accent_frame
-                        } else {
-                            ink.muted_frame
-                        },
-                    ))
+                    .child(mark("search", s.of(15.), ink.foreground))
                     .on_click(cx.listener(|view, _, window, cx| {
                         if !view.editor.retired {
                             if view.panel.query.is_some() {

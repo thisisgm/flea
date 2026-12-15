@@ -28,10 +28,9 @@ pub(super) fn clear_button<T: Host>(
         .w(px(CLEAR_HIT_W))
         .cursor(gpui::CursorStyle::Arrow)
         .when(enabled, |button| {
-            button.on_click(cx.listener(move |view, _, window, cx| {
+            button.on_click(cx.listener(move |view, _, _, cx| {
                 if can_clear(view) {
                     clear(view, cx);
-                    window.focus(view.input_focus(window), cx);
                 }
                 cx.stop_propagation();
             }))
