@@ -110,7 +110,11 @@ fn sync_parent(path: &Path) {
         .parent()
         .filter(|dir| !dir.as_os_str().is_empty())
         .unwrap_or(Path::new("."));
-    let _ = fs::File::open(dir).and_then(|dir| dir.sync_all());
+    let result = fs::File::open(dir).and_then(|dir| dir.sync_all());
+    #[cfg(test)]
+    tests::record_sync(dir, result);
+    #[cfg(not(test))]
+    let _ = result;
 }
 
 fn write_new(tmp: &Path, text: &str) -> Result<(), String> {
@@ -123,4 +127,54 @@ fn write_new(tmp: &Path, text: &str) -> Result<(), String> {
     file.write_all(text.as_bytes())
         .and_then(|()| file.sync_all())
         .map_err(|e| format!("{} could not be written ({:?})", tmp.display(), e.kind()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::backend::testdir::TestDir;
+    use std::cell::RefCell;
+
+    thread_local! {
+        static SYNCED: RefCell<Vec<(PathBuf, bool)>> = const { RefCell::new(Vec::new()) };
+        static FORCE_ERR: RefCell<bool> = const { RefCell::new(false) };
+    }
+
+    pub(super) fn record_sync(dir: &Path, result: std::io::Result<()>) {
+        let ok = result.is_ok() && !FORCE_ERR.with(|flag| *flag.borrow());
+        SYNCED.with(|log| log.borrow_mut().push((dir.to_path_buf(), ok)));
+    }
+
+    fn take_synced() -> Vec<(PathBuf, bool)> {
+        SYNCED.with(|log| std::mem::take(&mut *log.borrow_mut()))
+    }
+
+    #[test]
+    fn replace_after_syncs_parent_only_on_success_and_ignores_sync_errors() {
+        let dir = TestDir::new("uistore-sync-parent");
+        let path = dir.join("ui.json");
+        let _ = take_synced();
+
+        assert!(replace_after(&path, "{\"a\":1}", || Ok(())).is_ok());
+        assert_eq!(take_synced(), vec![(dir.path().to_path_buf(), true)]);
+        assert_eq!(fs::read_to_string(&path).unwrap(), "{\"a\":1}");
+
+        assert!(replace_after(&path, "{\"a\":2}", || Err("stop".into())).is_err());
+        assert!(take_synced().is_empty(), "failed step skips parent sync");
+        assert_eq!(fs::read_to_string(&path).unwrap(), "{\"a\":1}");
+
+        FORCE_ERR.with(|flag| *flag.borrow_mut() = true);
+        let outcome = replace_after(&path, "{\"a\":3}", || Ok(()));
+        FORCE_ERR.with(|flag| *flag.borrow_mut() = false);
+        assert!(outcome.is_ok(), "refused directory sync stays best effort");
+        assert_eq!(take_synced(), vec![(dir.path().to_path_buf(), false)]);
+        assert_eq!(fs::read_to_string(&path).unwrap(), "{\"a\":3}");
+
+        sync_parent(&dir.join("missing/ui.json"));
+        assert_eq!(
+            take_synced(),
+            vec![(dir.join("missing"), false)],
+            "missing parent stays best effort"
+        );
+    }
 }

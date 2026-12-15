@@ -254,6 +254,20 @@ impl Tagger {
         self.eval_rule(&lua_exit_rule(self.pid), false);
     }
 
+    /// Runs `stop` off the caller thread and gives up after `timeout` if a pass is wedged.
+    pub(crate) fn stop_within(&self, timeout: Duration) -> bool {
+        self.lock().stopped = true;
+        let tagger = self.clone();
+        let (done_tx, done_rx) = std::sync::mpsc::sync_channel(1);
+        let spawned = std::thread::Builder::new()
+            .name("flea-glass-stop".into())
+            .spawn(move || {
+                tagger.stop();
+                let _ = done_tx.send(());
+            });
+        spawned.is_ok() && done_rx.recv_timeout(timeout).is_ok()
+    }
+
     fn set_rule(&self, opacity: Option<(f64, f64)>) {
         self.eval_rule(&lua_owned_rule(self.pid, opacity), opacity.is_some());
     }
@@ -340,5 +354,35 @@ fn eval_unavailable(reply: &str) -> bool {
 pub(crate) fn warn_once(message: &str) {
     if !WARNED.swap(true, Ordering::Relaxed) {
         eprintln!("flea-gui: window transparency tag skipped: {message}");
+    }
+}
+
+#[cfg(test)]
+mod stop_tests {
+    use super::*;
+
+    #[test]
+    fn stop_within_returns_before_a_wedged_pass_releases_the_gate() {
+        let dir = crate::dirwake::tests::scratch("glass-stop-within");
+        let tagger = Tagger::new(
+            std::process::id(),
+            OsString::from("false"),
+            Sources::under(dir.path(), dir.path()),
+        );
+        let held = tagger.pass_gate.lock().unwrap();
+        let started = std::time::Instant::now();
+        assert!(
+            !tagger.stop_within(Duration::from_millis(60)),
+            "a wedged pass must time out instead of blocking exit"
+        );
+        assert!(
+            started.elapsed() < Duration::from_secs(2),
+            "bounded stop returned promptly"
+        );
+        drop(held);
+        assert!(
+            tagger.stop_within(Duration::from_secs(2)),
+            "once the pass finishes, bounded stop completes"
+        );
     }
 }
