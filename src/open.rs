@@ -123,22 +123,22 @@ fn open_snapshot(target: &Path, opened: &crate::runid::Opened, ask: bool, mounts
 // Past every run decision: handed to GIO and waited on, the way the opener always did.
 fn open_normally(target: &Path, ask: bool, images: &[String]) -> i32 {
     // corner: waited for, not detached, and on an archive that wait is a cold handler start; see AGENTS.md "Opening a file".
-    let mut launcher = crate::imageopen::launcher(target, images)
+    let launcher = crate::imageopen::launcher(target, images)
         .or_else(|| empty_by_name(target))
         .unwrap_or_else(|| {
             let mut single = Command::new("gio");
             single.arg("open").arg(target);
             single
         });
-    prepare(&mut launcher);
-    let finished = launcher
-        // The handler outlives us, so an inherited pipe would kill it on its first write; see AGENTS.md "Opening a file".
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        // Its own process group, so nothing that later kills Flea's group reaches the opened program.
-        .process_group(0)
-        .status();
+    let finished = match hand_off(launcher) {
+        // Minimal Debian, Ubuntu and Alpine installs ship xdg-open without the gio tool.
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            let mut fallback = Command::new("xdg-open");
+            fallback.arg(target);
+            hand_off(fallback)
+        }
+        other => other,
+    };
     match finished {
         Ok(status) if status.success() => 0,
         // A launcher that refused, which a spawn nobody waited on used to report as a clean handoff.
@@ -156,6 +156,19 @@ fn open_normally(target: &Path, ask: bool, images: &[String]) -> i32 {
             FAILED
         }
     }
+}
+
+// The opener runs with Flea's own environment taken back and waits for its answer.
+fn hand_off(mut launcher: Command) -> std::io::Result<std::process::ExitStatus> {
+    prepare(&mut launcher);
+    launcher
+        // The handler outlives us, so an inherited pipe would kill it on its first write; see AGENTS.md "Opening a file".
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        // Its own process group, so nothing that later kills Flea's group reaches the opened program.
+        .process_group(0)
+        .status()
 }
 
 // GIO types every empty file application/x-zerosize, which nothing claims, so an empty notes.md opens with its name's type's default.

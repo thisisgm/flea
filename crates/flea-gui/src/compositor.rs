@@ -161,7 +161,7 @@ fn read(command: &Path) -> Reading {
     read_at(None, command, SOCKET_TIMEOUT).unwrap_or(UNREAD)
 }
 
-fn valid_signature(signature: &OsStr) -> bool {
+pub(crate) fn valid_signature(signature: &OsStr) -> bool {
     let bytes = signature.as_bytes();
     !matches!(bytes, b"" | b"." | b"..") && !bytes.contains(&b'/') && !bytes.contains(&0)
 }
