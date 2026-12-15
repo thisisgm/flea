@@ -115,16 +115,14 @@ fn list_preview_opt_in_through_key_and_toolbar_tracks_the_active_view(cx: &mut T
     draw(cx);
     assert_eq!(enabled(&shell, cx), (false, false));
 
-    for view in [View::Dual, View::Grid] {
-        shell.update(cx, |shell, cx| {
-            shell.view = view;
-            cx.notify();
-        });
-        draw(cx);
-        cx.simulate_keystrokes("alt-p");
-        assert_eq!(enabled(&shell, cx), (false, false));
-        assert!(read(&shell, cx, "chromeButtonCentre", &["eye"]).is_empty());
-    }
+    shell.update(cx, |shell, cx| {
+        shell.view = View::Dual;
+        cx.notify();
+    });
+    draw(cx);
+    cx.simulate_keystrokes("alt-p");
+    assert_eq!(enabled(&shell, cx), (false, false));
+    assert!(read(&shell, cx, "chromeButtonCentre", &["eye"]).is_empty());
 }
 
 struct Cover;
@@ -139,13 +137,17 @@ impl Render for Cover {
 fn list_preview_collapses_at_the_room_threshold_and_never_appears_on_covers(
     cx: &mut TestAppContext,
 ) {
-    let (shell, cx) = open(cx, r#""view":"list","preview":{"list":true}"#);
+    let (shell, cx) = open(cx, r#""view":"list","preview":{"list":true,"grid":true}"#);
     land(&shell, cx, "/files", vec![row("photos", true)], 1);
     let wide = geometry(&shell, cx);
     assert!(wide.list_preview.is_some());
     cx.update(|window, cx| {
         let shell = shell.read(cx);
-        for view in [View::Columns, View::Grid, View::Dual] {
+        assert_eq!(
+            shell.geometry_for(View::Grid, window).list_preview,
+            wide.list_preview
+        );
+        for view in [View::Columns, View::Dual] {
             assert!(shell.geometry_for(view, window).list_preview.is_none());
         }
     });
@@ -379,3 +381,6 @@ mod retirement;
 
 #[path = "list_preview_raster_tests.rs"]
 mod raster;
+
+#[path = "grid_preview_tests.rs"]
+mod grid_preview;

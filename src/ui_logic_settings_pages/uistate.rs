@@ -33,6 +33,7 @@ pub const WINDOW_LEAF_KEYS: &[&str] = &[
     "places.rail",
     "preview.column",
     "preview.list",
+    "preview.grid",
     "preview.thumbSize",
 ];
 

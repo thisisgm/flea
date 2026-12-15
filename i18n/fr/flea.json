@@ -2288,6 +2288,7 @@
   "settings.row.preset": "Préréglage des raccourcis",
   "settings.row.preview_column": "Afficher la colonne d’aperçu",
   "settings.row.preview_list": "Afficher le volet d’aperçu dans la vue en liste",
+  "settings.row.preview_grid": "Afficher le volet d’aperçu dans la vue en grille",
   "settings.row.remember_sort": "Mémoriser le tri de chaque dossier",
   "settings.row.remember_view": "Mémoriser la vue de chaque dossier",
   "settings.row.scale": "Échelle",

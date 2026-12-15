@@ -2076,6 +2076,7 @@
   "settings.row.preset": "キーバインドのプリセット",
   "settings.row.preview_column": "プレビュー列を表示",
   "settings.row.preview_list": "リスト表示でプレビューペインを表示",
+  "settings.row.preview_grid": "グリッド表示でプレビューペインを表示",
   "settings.row.remember_sort": "フォルダーごとの並び順を記憶",
   "settings.row.remember_view": "フォルダーごとの表示を記憶",
   "settings.row.scale": "表示倍率",

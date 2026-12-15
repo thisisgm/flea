@@ -1,4 +1,4 @@
-//! List preview settings, independent split geometry and drag state.
+//! List and Grid preview settings, shared split geometry and drag state.
 use super::{
     composition::{Geometry, Rect},
     startup::View,
@@ -18,21 +18,34 @@ pub(super) fn stored_width(data: &Json) -> f32 {
         .unwrap_or(0.) as f32
 }
 
-pub(crate) fn enabled(data: &Json) -> bool {
+fn enabled(data: &Json, key: &str) -> bool {
     data.get("preview")
-        .and_then(|preview| preview.get("list"))
+        .and_then(|preview| preview.get(key))
         .and_then(Json::as_bool)
         == Some(true)
 }
 
+pub(crate) fn grid_enabled(data: &Json) -> bool {
+    enabled(data, "grid")
+}
+
+pub(crate) fn is_split_view(view: View) -> bool {
+    matches!(view, View::List | View::Grid)
+}
+
+pub(crate) fn pane_enabled(data: &Json, view: View) -> bool {
+    toggle(data, view).is_some_and(|(_, enabled)| enabled)
+}
+
 pub(crate) fn toggle(data: &Json, view: View) -> Option<(&'static str, bool)> {
     match view {
-        View::List => Some(("list", enabled(data))),
+        View::List => Some(("list", enabled(data, "list"))),
+        View::Grid => Some(("grid", grid_enabled(data))),
         View::Columns => Some((
             "column",
             super::selection_preview::host::settings(data).column,
         )),
-        View::Dual | View::Grid => None,
+        View::Dual => None,
     }
 }
 
@@ -82,7 +95,7 @@ impl Geometry {
     pub(crate) fn split_list(&mut self, view: View, data: &Json, drag: Option<Drag>) {
         let list = &mut self.panes[0];
         let room = list.width;
-        if view != View::List || room < MIN_ROOM || !enabled(data) {
+        if !is_split_view(view) || room < MIN_ROOM || !pane_enabled(data, view) {
             return;
         }
         let saved = stored_width(data);

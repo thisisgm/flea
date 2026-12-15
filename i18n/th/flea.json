@@ -2147,6 +2147,7 @@
   "settings.row.preset": "ชุดปุ่มลัด",
   "settings.row.preview_column": "แสดงคอลัมน์ตัวอย่าง",
   "settings.row.preview_list": "แสดงบานหน้าต่างแสดงตัวอย่างในมุมมองรายการ",
+  "settings.row.preview_grid": "แสดงบานหน้าต่างแสดงตัวอย่างในมุมมองตาราง",
   "settings.row.remember_sort": "จำการเรียงลำดับของแต่ละโฟลเดอร์",
   "settings.row.remember_view": "จำมุมมองของแต่ละโฟลเดอร์",
   "settings.row.scale": "สเกล",

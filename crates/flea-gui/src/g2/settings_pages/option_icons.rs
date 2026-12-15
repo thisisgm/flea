@@ -29,7 +29,7 @@ pub(super) fn name(row: &Row) -> &'static str {
         "places.rail" => "sidebar",
         "places.sidebarWidth" => "panel-width",
         "trashAutoEmpty" => "timer",
-        "preview.list" => "preview",
+        "preview.list" | "preview.grid" => "preview",
         "preview.column" => "preview-column",
         "preview.loadOn" => "eye-clock",
         "preview.thumbSize" => "maximize",
@@ -182,7 +182,12 @@ mod tests {
                         .collect();
                     assert!(alpha.iter().any(|v| *v >= 128), "{id} empty at {size}");
                     if let Some(other) = masks.insert(alpha, id.clone()) {
-                        panic!("{other} and {id} reuse {icon} at {size}");
+                        assert!(
+                            other == "preview/preview.list"
+                                && id == "preview/preview.grid"
+                                && icon == "preview",
+                            "{other} and {id} reuse {icon} at {size}"
+                        );
                     }
                 }
             }

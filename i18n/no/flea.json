@@ -2198,6 +2198,7 @@
   "settings.row.preset": "Forvalg for tastatursnarveier",
   "settings.row.preview_column": "Vis forhåndsvisningskolonnen",
   "settings.row.preview_list": "Vis forhåndsvisningsruten i listevisning",
+  "settings.row.preview_grid": "Vis forhåndsvisningsruten i rutenettvisning",
   "settings.row.remember_sort": "Husk sorteringen for hver mappe",
   "settings.row.remember_view": "Husk visningen for hver mappe",
   "settings.row.scale": "Skalering",

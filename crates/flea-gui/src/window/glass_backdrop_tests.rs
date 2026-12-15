@@ -1,4 +1,4 @@
-//! Glass grounds where no rows paint one: the List preview, Grid states and the no-match headline.
+//! Glass grounds for split previews, Grid states and the no-match headline.
 use super::*;
 use gpui::{point, px, Pixels, Point};
 
@@ -141,6 +141,40 @@ fn glass_list_preview_pane_draws_one_translucent_list_ground(cx: &mut TestAppCon
                 translucent <= 1,
                 "the preview ground never spills onto the rows"
             );
+        })
+        .unwrap();
+    stop(handle, cx);
+    fixture.cleanup();
+}
+
+#[gpui::test]
+fn glass_grid_preview_and_tiles_share_the_listing_ground(cx: &mut TestAppContext) {
+    let (fixture, handle) = glassy(
+        cx,
+        "glass-grid-preview",
+        r#"{"view":"grid","preview":{"grid":true}}"#,
+    );
+    handle
+        .update(cx, |root, window, cx| {
+            root.shell.update(cx, |shell, cx| {
+                land(shell, Some(&["a.txt", "b.txt"]), false, window, cx)
+            })
+        })
+        .unwrap();
+    frames(handle, cx);
+    handle
+        .update(cx, |root, window, cx| {
+            assert!(crate::window::glass::producers::requested(window, cx) < 1.);
+            let shell = root.shell.read(cx);
+            assert_eq!(
+                shell.panes[0].as_ref().unwrap().drawn_view,
+                Some(View::Grid)
+            );
+            let geometry = shell.geometry(window);
+            for rect in [geometry.panes[0], geometry.list_preview.unwrap()] {
+                let at = centre(rect.x, rect.y, rect.width, rect.height);
+                assert_eq!(layers(window, background(cx), at), (0, 1));
+            }
         })
         .unwrap();
     stop(handle, cx);

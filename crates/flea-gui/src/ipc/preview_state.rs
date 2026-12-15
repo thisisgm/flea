@@ -38,22 +38,27 @@ impl PreviewState<'_> {
 
     fn selection(&self) -> Option<Reply> {
         let host = self.shell.panes[self.shell.focus_side].as_ref()?;
-        let column = host.preview.as_ref().map(|view| view.read(self.cx));
-        let visible = host.drawn_view == Some(View::Columns)
-            && self
-                .shell
-                .no_match_headline(self.shell.focus_side)
-                .is_none()
-            && column.is_some_and(|view| view.visible)
-            && host.columns.as_ref().is_some_and(|columns| {
-                columns.preview_hosted
-                    && columns
-                        .area
-                        .tracks()
-                        .iter()
-                        .any(|track| matches!(track.rows, TrackRows::Preview))
-            });
-        let frame = column.and_then(|view| view.pending.as_ref().or(view.drawn.as_ref()));
+        let geometry = self.shell.geometry(self.window);
+        let preview = host.preview.as_ref().map(|view| view.read(self.cx));
+        let visible = preview.is_some_and(|view| view.visible)
+            && match host.drawn_view {
+                Some(View::List | View::Grid) => geometry.list_preview.is_some(),
+                Some(View::Columns) => {
+                    self.shell
+                        .no_match_headline(self.shell.focus_side)
+                        .is_none()
+                        && host.columns.as_ref().is_some_and(|columns| {
+                            columns.preview_hosted
+                                && columns
+                                    .area
+                                    .tracks()
+                                    .iter()
+                                    .any(|track| matches!(track.rows, TrackRows::Preview))
+                        })
+                }
+                _ => false,
+            };
+        let frame = preview.and_then(|view| view.pending.as_ref().or(view.drawn.as_ref()));
         let index = frame
             .filter(|_| visible)
             .map_or(-1, |frame| frame.subject.index as i64);
@@ -63,13 +68,13 @@ impl PreviewState<'_> {
         let pending = frame
             .filter(|frame| !frame.manual && frame.kind != Kind::Multi && frame.meta.is_none())
             .map_or(0, |frame| frame.generation);
-        let width = self.shell.geometry(self.window).panes[self.shell.focus_side].width;
+        let width = geometry.panes[self.shell.focus_side].width;
         let view = match self.shell.view {
             View::List | View::Dual => "list",
             View::Grid => "grid",
             View::Columns => "columns",
         };
-        let focused = column.is_some_and(|view| view.focus.is_focused(self.window));
+        let focused = preview.is_some_and(|view| view.focus.is_focused(self.window));
         Some(Reply::value(format!(
             r#"{{"view":"{view}","width":{width},"available":{width},"inlineVisible":{visible},"index":{index},"path":"{}","focused":{focused},"pending":{pending}}}"#,
             escape(&path),

@@ -2288,6 +2288,7 @@
   "settings.row.preset": "Perfil de dreceres de teclat",
   "settings.row.preview_column": "Mostra la columna de previsualització",
   "settings.row.preview_list": "Mostra el tauler de previsualització a la vista de llista",
+  "settings.row.preview_grid": "Mostra el tauler de previsualització a la vista de graella",
   "settings.row.remember_sort": "Recorda l'ordre de cada carpeta",
   "settings.row.remember_view": "Recorda la vista de cada carpeta",
   "settings.row.scale": "Escala",

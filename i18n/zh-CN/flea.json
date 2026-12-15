@@ -695,6 +695,7 @@
   "settings.row.back": "返回",
   "settings.row.preview_column": "显示预览栏",
   "settings.row.preview_list": "在列表视图中显示预览窗格",
+  "settings.row.preview_grid": "在网格视图中显示预览窗格",
   "settings.row.load": "加载",
   "settings.row.thumbnails": "缩略图",
   "settings.row.thumb_size": "缩略图大小",
