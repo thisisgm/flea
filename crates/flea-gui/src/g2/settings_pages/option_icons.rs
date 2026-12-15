@@ -29,7 +29,8 @@ pub(super) fn name(row: &Row) -> &'static str {
         "places.rail" => "sidebar",
         "places.sidebarWidth" => "panel-width",
         "trashAutoEmpty" => "timer",
-        "preview.list" | "preview.grid" => "preview",
+        "preview.list" => "preview",
+        "preview.grid" => "preview-grid",
         "preview.column" => "preview-column",
         "preview.loadOn" => "eye-clock",
         "preview.thumbSize" => "maximize",
@@ -119,6 +120,7 @@ pub(super) fn svg(name: &str) -> Option<(SharedString, &'static [u8])> {
         "pin" => option!("pin", "M9 3h6v6l3 3v2H6v-2l3-3z M12 14v7"),
         "pin-list" => option!("pin-list", "M5 4h6v6l2 3H3l2-3z M8 13v7 M17 6h4 M17 12h4 M17 18h4"),
         "preview-column" => option!("preview-column", "M3 3h18v18H3z M8 3v18 M13 3v18 M16 8h2 M16 12h2 M16 16h2"),
+        "preview-grid" => option!("preview-grid", "M3 3h18v18H3z M14 3v18 M6 6h5v4H6z M6 14h5v4H6z"),
         "play-circle" => option!("play-circle", "M3 12a9 9 0 1 0 18 0 9 9 0 1 0-18 0 M10 8l6 4-6 4z"),
         "refresh" => option!("refresh", "M3 10a9 9 0 0 1 16-4l2 3 M21 4v5h-5 M21 14a9 9 0 0 1-16 4l-2-3 M3 20v-5h5"),
         "rotate" => option!("rotate", "M4 11a8 8 0 1 1 2 7 M4 5v6h6"),
@@ -182,12 +184,7 @@ mod tests {
                         .collect();
                     assert!(alpha.iter().any(|v| *v >= 128), "{id} empty at {size}");
                     if let Some(other) = masks.insert(alpha, id.clone()) {
-                        assert!(
-                            other == "preview/preview.list"
-                                && id == "preview/preview.grid"
-                                && icon == "preview",
-                            "{other} and {id} reuse {icon} at {size}"
-                        );
+                        panic!("{other} and {id} reuse {icon} at {size}");
                     }
                 }
             }

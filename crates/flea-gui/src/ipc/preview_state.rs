@@ -41,12 +41,14 @@ impl PreviewState<'_> {
         let geometry = self.shell.geometry(self.window);
         let preview = host.preview.as_ref().map(|view| view.read(self.cx));
         let visible = preview.is_some_and(|view| view.visible)
-            && match host.drawn_view {
-                Some(View::List | View::Grid) => geometry.list_preview.is_some(),
-                Some(View::Columns) => {
-                    self.shell
-                        .no_match_headline(self.shell.focus_side)
-                        .is_none()
+            && match self.shell.view {
+                View::List | View::Grid => geometry.list_preview.is_some(),
+                View::Columns => {
+                    host.drawn_view == Some(View::Columns)
+                        && self
+                            .shell
+                            .no_match_headline(self.shell.focus_side)
+                            .is_none()
                         && host.columns.as_ref().is_some_and(|columns| {
                             columns.preview_hosted
                                 && columns
@@ -56,7 +58,7 @@ impl PreviewState<'_> {
                                     .any(|track| matches!(track.rows, TrackRows::Preview))
                         })
                 }
-                _ => false,
+                View::Dual => false,
             };
         let frame = preview.and_then(|view| view.pending.as_ref().or(view.drawn.as_ref()));
         let index = frame

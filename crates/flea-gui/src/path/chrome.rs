@@ -116,10 +116,10 @@ impl Control {
 /// Theme.hitMin: a chrome button's hit box is at least this wide.
 const HIT_MIN: f32 = 24.;
 const MIN_ADDRESS_CAPTIONS: f32 = 6.;
-// Grid has the most controls, including Filter, Sort, Preview and Copy.
 const TOOLBAR_BUTTONS: f32 = 11.;
 const TOOLBAR_DIVIDER_WIDTH: f32 = 3.;
 const TOOLBAR_GAPS: f32 = 14.;
+const TOOLBAR_END_PADS: f32 = 2.;
 
 /// ChromeBar.qml and ChromeButton.qml at a text size: the band, the mark, its slot and focus ring, gaps and padding.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -160,11 +160,11 @@ impl Sizes {
             f32::from(width) - TOOLBAR_BUTTONS * sizes.slot - TOOLBAR_DIVIDER_WIDTH - address;
         let min = Metrics::for_typeface(face)
             .edge
-            .min((space / (TOOLBAR_GAPS + 2.)).floor().max(0.));
-        sizes.gap = ((space - 2. * sizes.pad) / TOOLBAR_GAPS)
+            .min((space / (TOOLBAR_GAPS + TOOLBAR_END_PADS)).floor().max(0.));
+        sizes.gap = ((space - TOOLBAR_END_PADS * sizes.pad) / TOOLBAR_GAPS)
             .floor()
             .clamp(min, sizes.gap);
-        sizes.pad = ((space - TOOLBAR_GAPS * sizes.gap) / 2.)
+        sizes.pad = ((space - TOOLBAR_GAPS * sizes.gap) / TOOLBAR_END_PADS)
             .floor()
             .clamp(min, sizes.pad);
         sizes

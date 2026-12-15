@@ -1,6 +1,8 @@
 use super::{
-    draw, enabled, folder, geometry, land, land_on, open, press, read, revision, saved_width,
-    setting, shown, toolbar, Kind, View, DIVIDER_WIDTH, LIST_MIN_WIDTH, PREVIEW_MIN_WIDTH,
+    draw, enabled, folder, geometry, land, land_on,
+    lifecycle::{edit, filter_request, land_filter},
+    open, press, read, revision, saved_width, setting, shown, toolbar, Kind, View, DIVIDER_WIDTH,
+    LIST_MIN_WIDTH, PREVIEW_MIN_WIDTH,
 };
 use crate::state::Shell;
 use flea::jsondoc::Json;
@@ -197,4 +199,51 @@ fn grid_preview_folder_focus_returns_to_grid_on_keys_and_empty_listing(cx: &mut 
     assert_eq!(geometry(&shell, cx).list_preview, split);
     cx.simulate_keystrokes("ctrl-tab");
     assert!(listing_focus(cx));
+}
+
+#[gpui::test]
+fn zero_match_filter_keeps_inline_visible_for_list_and_grid(cx: &mut TestAppContext) {
+    for (view, key) in [("list", "list"), ("grid", "grid")] {
+        let settings = format!(r#""view":"{view}","preview":{{"{key}":true}}"#);
+        let (shell, cx) = open(cx, &settings);
+        land(&shell, cx, "/files", vec![folder("photos")], 1);
+        let divider = cx.debug_bounds("list-preview-divider").unwrap();
+        let request = filter_request(&shell, cx, "zzz");
+        land_filter(&shell, cx, "zzz", "", request);
+        assert!(cx.debug_bounds("list-preview-empty").is_some(), "{view}");
+        assert_eq!(cx.debug_bounds("list-preview-divider"), Some(divider));
+
+        let ipc = |cx: &mut VisualTestContext| {
+            flea::jsondoc::parse(&read(&shell, cx, "previewSelectionState", &[])).unwrap()
+        };
+        let empty = ipc(cx);
+        assert_eq!(empty.get("inlineVisible"), Some(&Json::Bool(true)), "{view}");
+        assert_eq!(empty.get("index").and_then(Json::as_f64), Some(-1.), "{view}");
+        assert_eq!(empty.get("path").and_then(Json::as_str), Some(""), "{view}");
+        assert_eq!(empty.get("pending").and_then(Json::as_f64), Some(0.), "{view}");
+        assert_eq!(empty.get("focused"), Some(&Json::Bool(false)), "{view}");
+
+        edit(&shell, cx, |shell, _, cx| {
+            shell.filter_update(
+                0,
+                |filter, pane| {
+                    filter.close(pane);
+                    None
+                },
+                cx,
+            );
+        });
+        draw(cx);
+        assert_eq!(shown(&shell, cx).1, "photos", "{view}");
+        assert_eq!(ipc(cx).get("inlineVisible"), Some(&Json::Bool(true)));
+
+        toolbar(&shell, cx);
+        assert_eq!(ipc(cx).get("inlineVisible"), Some(&Json::Bool(false)));
+        toolbar(&shell, cx);
+        assert_eq!(ipc(cx).get("inlineVisible"), Some(&Json::Bool(true)));
+
+        cx.simulate_resize(size(px(400.), px(700.)));
+        draw(cx);
+        assert_eq!(ipc(cx).get("inlineVisible"), Some(&Json::Bool(false)));
+    }
 }

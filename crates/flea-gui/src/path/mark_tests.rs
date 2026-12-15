@@ -133,7 +133,7 @@ fn chrome_preview_divider_sits_between_dual_and_preview_only_when_preview_shown(
     );
 
     view.update(cx, |chrome, cx| {
-        chrome.inputs.view = View::Grid;
+        chrome.inputs.view = View::Dual;
         chrome.inputs.preview = None;
         cx.notify();
     });
@@ -142,4 +142,26 @@ fn chrome_preview_divider_sits_between_dual_and_preview_only_when_preview_shown(
         cx.debug_bounds("chrome-preview-divider").is_none(),
         "no double separator when preview toggle is absent"
     );
+}
+
+#[test]
+fn toolbar_shrinks_gaps_and_pads_below_edge_at_narrow_widths() {
+    use crate::{
+        list::{Metrics, Typeface},
+        path::chrome::Sizes,
+    };
+    use gpui::px;
+
+    let face = Typeface::omarchy_default();
+    let edge = Metrics::for_typeface(&face).edge;
+    let wide = Sizes::toolbar(&face, px(1200.));
+    assert_eq!(wide, Sizes::at(&face));
+    let narrow = Sizes::toolbar(&face, px(380.));
+    assert!(
+        narrow.gap < edge && narrow.pad < edge,
+        "narrow toolbar must shrink gap and pad below edge {edge}: {narrow:?}"
+    );
+    assert!(narrow.gap >= 0. && narrow.pad >= 0.);
+    let cramped = Sizes::toolbar(&face, px(100.));
+    assert_eq!((cramped.gap, cramped.pad), (0., 0.));
 }
