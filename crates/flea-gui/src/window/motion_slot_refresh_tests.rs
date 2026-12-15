@@ -1,4 +1,6 @@
 use super::{counts, frame, list_frame, mounted, wheel, Replay, Slot};
+use crate::window::dispatch::test_shell::land;
+use flea::protocol::RowFacts;
 use gpui::TestAppContext;
 
 #[gpui::test]
@@ -23,7 +25,28 @@ fn smooth_motion_rebuilds_slots_when_rail_changes(cx: &mut TestAppContext) {
 fn smooth_motion_rebuilds_slots_when_tab_strip_changes(cx: &mut TestAppContext) {
     let (shell, cx) = mounted(cx, "list");
     cx.simulate_keystrokes("t");
+    land(
+        &shell,
+        cx,
+        "/files",
+        (0..120)
+            .map(|i| RowFacts {
+                name: format!("row-{i}"),
+                ..Default::default()
+            })
+            .collect(),
+        121,
+    );
     frame(cx);
+    let at = list_frame(&shell, cx).bounds.center();
+    let before = counts(cx);
+    // Baseline wheel proves plain motion replays cached slots before any strip change.
+    wheel(cx, at);
+    frame(cx);
+    assert!(shell.read_with(cx, |shell, _| {
+        shell.slots.motion.replay == Replay::Motion
+    }));
+    assert_eq!(counts(cx), before);
     let strip = shell.read_with(cx, |shell, _| {
         shell.strip.view.clone().expect("mounted tab strip")
     });
@@ -36,12 +59,15 @@ fn smooth_motion_rebuilds_slots_when_tab_strip_changes(cx: &mut TestAppContext) 
     strip.update(cx, |strip, _| {
         strip.frame.focus = flipped;
     });
-    let at = list_frame(&shell, cx).bounds.center();
     wheel(cx, at);
     frame(cx);
     assert!(shell.read_with(cx, |shell, _| {
         shell.slots.motion.replay == Replay::RebuildSlots
     }));
+    assert!(counts(cx)
+        .into_iter()
+        .zip(before)
+        .all(|(after, old)| after > old));
     assert_eq!(
         strip.read_with(cx, |strip, _| strip.frame.focus),
         expected_focus
