@@ -21,6 +21,10 @@ use gpui::{AppContext, TestAppContext, VisualTestContext, Window, WindowHandle};
 use std::sync::Arc;
 
 fn launch(cx: &mut TestAppContext) -> WindowHandle<super::root::Root> {
+    launch_with(cx, r#"{"view":"list"}"#)
+}
+
+fn launch_with(cx: &mut TestAppContext, json: &str) -> WindowHandle<super::root::Root> {
     crate::test_window::opened(cx, |cx| {
         cx.set_global(crate::state::constructor_fixture::Services {
             backend: |_, cx| {
@@ -31,9 +35,7 @@ fn launch(cx: &mut TestAppContext) -> WindowHandle<super::root::Root> {
             monitor: None,
         });
         cx.set_global(crate::state::constructor_fixture::NoSettingsWorker);
-        let settings = super::startup::Settings::from_json(
-            flea::jsondoc::parse(r#"{"view":"list"}"#).unwrap(),
-        );
+        let settings = super::startup::Settings::from_json(flea::jsondoc::parse(json).unwrap());
         let launch = super::startup::Launch::resolve(
             settings,
             super::startup::Arguments {
@@ -370,6 +372,8 @@ fn op_glass_list_and_columns_panes_draw_the_user_alpha(cx: &mut TestAppContext) 
     fixture.cleanup();
 }
 
+#[path = "glass_backdrop_tests.rs"]
+mod backdrop;
 #[path = "glass_grid_tests.rs"]
 mod grid;
 #[path = "glass_tab_tests.rs"]

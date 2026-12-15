@@ -35,6 +35,15 @@ fn surface(live: bool, over: bool, pressed: bool, ink: Hsla) -> Option<Hsla> {
     }
 }
 
+/// The mark a button draws: the preview toggle shows its state, every other button its control glyph.
+pub(super) fn drawn_glyph(index: usize, preview: Option<bool>) -> &'static str {
+    match (index, preview) {
+        (PREVIEW, Some(true)) => "preview-on",
+        (PREVIEW, _) => "preview-off",
+        _ => GLYPHS[index],
+    }
+}
+
 impl ChromeView {
     pub(super) fn button(
         &self,
@@ -46,7 +55,6 @@ impl ChromeView {
         cx: &mut Context<Self>,
     ) -> gpui::Stateful<gpui::Div> {
         let frame = self.frame.clone();
-        let glyph = GLYPHS[index];
         {
             let mut frame = frame.borrow_mut();
             frame.controls[index].visible = true;
@@ -174,7 +182,7 @@ impl ChromeView {
                 .flex()
                 .items_center()
                 .child(mark_sized(
-                    glyph,
+                    drawn_glyph(index, self.inputs.preview),
                     sizes.mark,
                     ink,
                     self.frame.clone(),
@@ -244,6 +252,17 @@ mod tests {
     use crate::window::startup::View;
     use gpui::{accesskit::Node, Element, TestAppContext};
     use std::{cell::RefCell, rc::Rc, sync::Arc};
+
+    #[test]
+    fn the_preview_button_draws_its_state_and_keeps_its_control_name() {
+        assert_eq!(GLYPHS[PREVIEW], "eye");
+        assert_eq!(drawn_glyph(PREVIEW, None), "preview-off");
+        assert_eq!(drawn_glyph(PREVIEW, Some(false)), "preview-off");
+        assert_eq!(drawn_glyph(PREVIEW, Some(true)), "preview-on");
+        for index in (0..GLYPHS.len()).filter(|&index| index != PREVIEW) {
+            assert_eq!(drawn_glyph(index, Some(true)), GLYPHS[index]);
+        }
+    }
 
     #[gpui::test]
     fn toolbar_accessibility_uses_the_visible_mode_and_rechecks_saved_actions(

@@ -11,7 +11,7 @@ use crate::{
         element::TrackElement,
         geometry::{Slot, DIVIDER},
         paint::Focus,
-        TrackRows, TrackState,
+        TrackRows, TrackState, TrackView,
     },
     state::Shell,
 };
@@ -311,6 +311,7 @@ impl Shell {
             }
             area = area.child(track);
         }
+        area = area.child(remainder_ground(&tracks, palette.background));
         let hero = no_match
             .map(|hero| (hero, "columns-no-match"))
             .or_else(|| state_view.map(|state| (state.into_any_element(), "columns-state-slot")));
@@ -355,3 +356,29 @@ impl Shell {
         )
     }
 }
+
+/// The list ground right of the last track only, so no strip is clear and no track is painted twice.
+pub(super) fn remainder_ground(tracks: &[TrackView], background: gpui::Hsla) -> impl IntoElement {
+    let covered = tracks
+        .iter()
+        .map(|track| track.x + track.width)
+        .fold(0., f32::max);
+    gpui::canvas(
+        |_, _, _| (),
+        move |bounds, _, window, cx| {
+            if bounds.size.width > px(0.) && bounds.size.height > px(0.) {
+                let owner = crate::window::glass::producers::Producer::Listing;
+                crate::window::glass::producers::paint(owner, bounds, background, window, cx);
+            }
+        },
+    )
+    .absolute()
+    .left(px(covered))
+    .right_0()
+    .top_0()
+    .h_full()
+}
+
+#[cfg(test)]
+#[path = "columns_render/remainder_tests.rs"]
+mod remainder_tests;

@@ -17,12 +17,19 @@ impl Shell {
         palette: Palette,
         cx: &mut Context<Self>,
     ) -> [Option<AnyElement>; 2] {
+        let background = cx
+            .try_global::<crate::palette::Theme>()
+            .copied()
+            .unwrap_or_default()
+            .background;
         let surface = geometry.list_preview.map(|rect| {
             let preview = self
                 .selection_preview(0)
                 .filter(|view| view.read(cx).visible);
+            // The preview draws no ground, so the pane floor under glass is the list ground.
             rect.element()
                 .occlude()
+                .child(super::glass::Grounds::listing(background))
                 .children(preview.map(|view| self.slots.child(view.into())))
                 .into_any_element()
         });

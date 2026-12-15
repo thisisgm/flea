@@ -41,6 +41,11 @@ impl PaneHost {
             content
         };
         let palette = *input.palette;
+        let background = cx
+            .try_global::<crate::palette::Theme>()
+            .copied()
+            .unwrap_or_default()
+            .background;
         let scroller = crate::input::grid_surface(cx.entity(), side, move |shell, bounds| {
             let host = shell.panes[side].as_mut()?;
             // A pane that is not Ready draws no tiles, so the last drawn ones answer no press.
@@ -97,6 +102,11 @@ impl PaneHost {
             .when(
                 self.pane.state.kind == crate::pane::states::Kind::Ready,
                 |div| div.child(content),
+            )
+            // A pane that draws no tiles draws the list ground the tiles would sit on.
+            .when(
+                self.pane.state.kind != crate::pane::states::Kind::Ready,
+                |div| div.child(crate::window::glass::Grounds::listing(background)),
             )
             .child(scroller)
             .children(input.states)
