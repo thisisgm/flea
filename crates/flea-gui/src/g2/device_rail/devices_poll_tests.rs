@@ -1,6 +1,6 @@
 use super::{
     devices::{Devices, Effect, Proc, POLL_MS},
-    process::{Event, Handle, Job, Outcome, Runner},
+    process::{Event, Handle, Job, Outcome, Runner, MISSING},
     source::Source,
     watch::{WakeKind, WatchEvent},
 };
@@ -102,4 +102,48 @@ fn mount_after_idle_defers_the_stale_poll_deadline() {
         &devices.mount_exited(&Outcome::default(), now + 2)[..],
         [Effect::Start(Proc::List, _)]
     ));
+}
+
+#[gpui::test]
+fn a_missing_lsblk_stops_its_retries_until_a_window_returns(cx: &mut TestAppContext) {
+    for armed in [false, true] {
+        let calls = Rc::new(HeldLists::default());
+        let (_send, wakes) = async_channel::unbounded();
+        let source = cx.new(|_| {
+            let source = Source::new(calls.clone(), Some("testhost".into()), &Json::Null);
+            if armed {
+                source
+            } else {
+                source.with_watch_wakes(wakes)
+            }
+        });
+        source.update(cx, |source, cx| source.set_polling(true, cx));
+        cx.run_until_parked();
+        assert_eq!(calls.starts(), 1);
+        calls.answer(
+            0,
+            Outcome {
+                code: MISSING,
+                ..Outcome::default()
+            },
+        );
+        cx.run_until_parked();
+        for _ in 0..5 {
+            cx.executor()
+                .advance_clock(std::time::Duration::from_millis(POLL_MS * 12));
+            cx.run_until_parked();
+        }
+        assert_eq!(
+            calls.starts(),
+            1,
+            "armed {armed}: no lsblk retry while it is missing"
+        );
+        source.update(cx, |source, cx| source.on_window_activated(cx));
+        cx.run_until_parked();
+        assert_eq!(
+            calls.starts(),
+            2,
+            "armed {armed}: a returning window asks again"
+        );
+    }
 }

@@ -126,6 +126,11 @@ impl Source {
 
     pub(crate) fn on_window_activated(&mut self, cx: &mut Context<Self>) {
         if self.active {
+            // A missing lsblk is asked again only here, so installing it later still recovers.
+            if std::mem::take(&mut self.devices.missing) {
+                let effects = self.devices.poll(self.now(cx));
+                self.apply(effects, cx);
+            }
             let effects = self.listing.refresh_on_activation(self.now(cx));
             self.listing_effects(effects, cx);
             self.arm(cx);

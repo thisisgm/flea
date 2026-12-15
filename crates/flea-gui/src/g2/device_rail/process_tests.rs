@@ -78,6 +78,18 @@ fn a_command_that_cannot_start_still_exits() {
     };
     let (outcome, started) = finish(job, |_| {});
     assert!(!started);
+    assert_eq!(
+        outcome.code,
+        super::process::MISSING,
+        "a missing program is told apart"
+    );
+    // A program that exists but cannot run is still a plain spawn failure.
+    let job = Job {
+        argv: vec!["/proc/self/status".into()],
+        ..Job::default()
+    };
+    let (outcome, started) = finish(job, |_| {});
+    assert!(!started);
     assert_eq!(outcome.code, -1);
 }
 

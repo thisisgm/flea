@@ -1,8 +1,7 @@
 //! The gio mount listing used by the phone and network rows.
-use super::process::{Job, Outcome};
+use super::process::{Job, Outcome, MISSING};
 
 pub const POLL_MS: u64 = 5_000;
-pub(crate) const SAFETY_POLL_MS: u64 = 60_000;
 pub const TIMEOUT_MS: u64 = 10_000;
 const ACTIVATION_INTERVAL_MS: u64 = 2_000;
 
@@ -22,12 +21,14 @@ pub struct Listing {
     pub answered: bool,
     /// Off parks the poll; the last listing stands.
     pub active: bool,
-    /// Kernel and runtime wakes allow the idle gio safety poll to slow to once per minute.
+    /// Kernel and runtime wakes stand in for the idle poll once a listing has answered.
     pub event_driven: bool,
     pub running: bool,
     poll_again: bool,
     timed_out: bool,
     has_listing: bool,
+    // gio is not installed: only a window's return or a device follow-up asks again.
+    missing: bool,
     last_poll: Option<u64>,
     deadline: Option<u64>,
     followup_at: Option<u64>,
@@ -97,19 +98,16 @@ impl Listing {
     }
 
     fn poll_due(&self, now: u64) -> Option<u64> {
-        let interval = if self.event_driven && self.has_listing {
-            SAFETY_POLL_MS
-        } else {
-            POLL_MS
-        };
         if !self.active || self.running {
             return None;
         }
-        let periodic = self.last_poll.map_or(now, |start| start + interval);
+        // An armed watch turns every real change into a wake, so a held listing needs no timer.
+        let periodic = !self.missing && !(self.event_driven && self.has_listing);
+        let periodic = periodic.then(|| self.last_poll.map_or(now, |start| start + POLL_MS));
         self.followup_at
             .into_iter()
             .chain(self.activation_at)
-            .chain([periodic])
+            .chain(periodic)
             .min()
     }
 
@@ -125,6 +123,7 @@ impl Listing {
         self.running = false;
         self.deadline = None;
         let mut out = Vec::new();
+        self.missing = outcome.code == MISSING;
         if !self.timed_out && outcome.code == 0 {
             self.has_listing = true;
             self.text = outcome.stdout.clone();

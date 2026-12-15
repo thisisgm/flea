@@ -1,5 +1,5 @@
 //! The DEVICES group's service: lsblk polled into rail rows, and the gio mount and unmount legs.
-use super::process::{Job, Outcome};
+use super::process::{Job, Outcome, MISSING};
 use flea::ui_logic_device_rail::devices::{host_label, parse_devices, LSBLK_ARGV};
 use flea::ui_logic_device_rail::mounts::same_entries;
 use flea::ui_logic_device_rail::power::{mount_detail, Queued};
@@ -84,6 +84,8 @@ pub struct Devices {
     poll_armed: bool,
     next_poll: u64,
     retry_at: Option<u64>,
+    // lsblk is not installed: only a device event or a window's return lists again.
+    pub(super) missing: bool,
     list_deadline: Option<u64>,
     mount_deadline: Option<u64>,
     pub(super) verdict_deadline: Option<u64>,
@@ -145,6 +147,9 @@ impl Devices {
     }
 
     fn poll_wanted(&self) -> bool {
+        if self.missing {
+            return self.active_operation();
+        }
         if self.event_driven {
             !self.first_answered || self.active_operation()
         } else {
@@ -187,7 +192,7 @@ impl Devices {
 
     /// Run one refresh after the previous answer has been handed to its callers.
     pub(super) fn poll_after_exit(&mut self, now: u64, failed: bool) -> Vec<Effect> {
-        self.retry_at = (self.polling && failed).then_some(now + POLL_MS);
+        self.retry_at = (self.polling && failed && !self.missing).then_some(now + POLL_MS);
         if self.poll_again {
             self.poll(now)
         } else {
@@ -261,6 +266,7 @@ impl Devices {
         self.running[Proc::List as usize] = false;
         self.list_deadline = None;
         self.stream_pending = false;
+        self.missing = outcome.code == MISSING;
         let witness =
             (!self.list_timed_out && outcome.code == 0).then_some(outcome.stdout.as_str());
         let mut out = self.judge_locks(witness);
