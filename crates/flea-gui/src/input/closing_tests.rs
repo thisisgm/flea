@@ -1,5 +1,5 @@
 use super::*;
-use gpui::{Entity, ScrollDelta, ScrollWheelEvent};
+use gpui::{Entity, ScrollDelta, ScrollEvent};
 use std::time::Duration;
 
 fn mounted(cx: &mut TestAppContext) -> (Entity<Shell>, &mut gpui::VisualTestContext) {
@@ -25,7 +25,7 @@ fn closing_bar_fade_requests_a_frame_at_the_hold_deadline(cx: &mut TestAppContex
         frame.bounds.top() + px(frame.row * 2.5),
     );
     cx.simulate_mouse_move(at, None, Modifiers::none());
-    cx.simulate_event(ScrollWheelEvent {
+    cx.simulate_event(ScrollEvent {
         position: at,
         delta: ScrollDelta::Lines(gpui::point(0., -1.)),
         ..Default::default()
@@ -89,7 +89,7 @@ fn closing_refresh_cancels_an_edge_band_before_advancing_it(cx: &mut TestAppCont
         frame.bounds.bottom() - px(3.),
     );
     cx.simulate_mouse_move(at, None, Modifiers::none());
-    cx.simulate_event(ScrollWheelEvent {
+    cx.simulate_event(ScrollEvent {
         position: at,
         delta: ScrollDelta::Lines(gpui::point(0., -1.)),
         ..Default::default()

@@ -238,7 +238,7 @@ impl Selection {
                 .try_global::<crate::palette::Theme>()
                 .copied()
                 .unwrap_or_default();
-            window.paint_layer(span.clip, |window| {
+            window.paint_layer(|window| {
                 paint(
                     run,
                     origin,

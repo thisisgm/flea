@@ -44,7 +44,7 @@ impl gpui::Render for MixedScene {
 #[gpui::test]
 fn glass_cached_owner_survives_uncached_sibling_then_retires(cx: &mut TestAppContext) {
     let fixture = install(cx, "paint-pass-mixed-cache", &[(6, "")]);
-    let handle = cx.update(|cx| {
+    let handle = crate::test_window::opened(cx, |cx| {
         cx.open_window(
             WindowOptions {
                 window_background: WindowBackgroundAppearance::Transparent,
@@ -57,8 +57,8 @@ fn glass_cached_owner_survives_uncached_sibling_then_retires(cx: &mut TestAppCon
                 cx.new(|_| MixedScene { fresh, cached })
             },
         )
-        .unwrap()
-    });
+    })
+    .unwrap();
     handle
         .update(cx, |root, _, cx| {
             root.cached.update(cx, |_, cx| cx.notify());

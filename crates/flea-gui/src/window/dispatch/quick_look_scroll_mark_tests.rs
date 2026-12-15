@@ -8,7 +8,7 @@ use crate::{
     state::Shell,
 };
 use flea::jsondoc::Json;
-use gpui::{point, Entity, ScrollDelta, ScrollWheelEvent, TestAppContext, VisualTestContext};
+use gpui::{point, Entity, ScrollDelta, ScrollEvent, TestAppContext, VisualTestContext};
 use std::time::Duration;
 
 const TOTAL: usize = 5000;
@@ -70,7 +70,7 @@ fn scroll_past_the_held_lines(cx: &mut VisualTestContext, code: &Entity<CodeView
     let card = cx.debug_bounds("pv1-doc").expect("the text draws");
     let top = cx.read(|cx| code.read(cx).top);
     for _ in 0..200 {
-        cx.simulate_event(ScrollWheelEvent {
+        cx.simulate_event(ScrollEvent {
             position: card.center(),
             delta: ScrollDelta::Lines(point(0., -3.)),
             ..Default::default()

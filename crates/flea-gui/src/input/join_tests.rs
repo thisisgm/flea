@@ -28,7 +28,8 @@ fn key(shell: &mut Shell, name: &str, window: &mut gpui::Window, cx: &mut Contex
     shell.key(
         &KeyDownEvent {
             keystroke: {
-                let mut stroke = Keystroke::parse(name).unwrap();
+                let mut stroke =
+                    Keystroke::parse_with_os(name, gpui::OperatingSystem::Linux).unwrap();
                 if stroke.key.chars().count() == 1 {
                     stroke.key_char = Some(if stroke.modifiers.shift {
                         stroke.key.to_uppercase()

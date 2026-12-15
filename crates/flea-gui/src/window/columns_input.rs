@@ -3,7 +3,7 @@ use crate::{
     columns::{geometry::Slot, TrackRows},
     state::Shell,
 };
-use gpui::{px, Context, MouseButton, MouseDownEvent, ScrollWheelEvent, Window};
+use gpui::{px, Context, MouseButton, MouseDownEvent, ScrollEvent, Window};
 
 #[cfg(test)]
 #[path = "s1_columns_tests.rs"]
@@ -214,7 +214,7 @@ impl Shell {
     pub(crate) fn columns_wheel(
         &mut self,
         side: usize,
-        event: &ScrollWheelEvent,
+        event: &ScrollEvent,
         stamp: Option<u32>,
         cx: &mut Context<Self>,
     ) {

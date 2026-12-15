@@ -39,12 +39,6 @@ struct Measured {
     spent: Rc<Cell<u64>>,
     samples_and_paints: (usize, usize),
 }
-impl IntoElement for Measured {
-    type Element = Self;
-    fn into_element(self) -> Self {
-        self
-    }
-}
 impl Element for Measured {
     type RequestLayoutState = ();
     type PrepaintState = ();

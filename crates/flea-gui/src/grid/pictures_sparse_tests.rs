@@ -210,7 +210,7 @@ fn fx477_filtered_wheel_stops_at_the_drawn_end_and_fetches_its_facts(cx: &mut Te
                 .center();
             for _ in 0..24 {
                 shell.wheel(
-                    &gpui::ScrollWheelEvent {
+                    &gpui::ScrollEvent {
                         position: at,
                         delta: gpui::ScrollDelta::Lines(gpui::point(0., -3.)),
                         ..Default::default()

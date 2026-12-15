@@ -9,8 +9,7 @@ use flea::ui_logic_doc_preview::csv;
 use flea::ui_logic_doc_preview::csv::Slot;
 use flea::ui_logic_doc_preview::csv_feed::{self, Face, Feed, Geometry};
 use gpui::{
-    App, Bounds, Context, Font, FontFeatures, GlyphRun, Hsla, Pixels, ScrollWheelEvent, Task,
-    Window,
+    App, Bounds, Context, Font, FontFeatures, GlyphRun, Hsla, Pixels, ScrollEvent, Task, Window,
 };
 use std::{cell::Cell, ops::Range, rc::Rc, sync::Arc};
 
@@ -233,7 +232,7 @@ impl CsvView {
         cx.notify();
     }
 
-    fn wheel(&mut self, event: &ScrollWheelEvent, cx: &mut Context<Self>) {
+    fn wheel(&mut self, event: &ScrollEvent, cx: &mut Context<Self>) {
         let delta = crate::input::scroll::wheel_delta(&event.delta);
         self.scroll.1 -= f64::from(delta.y);
         if self.feed.geometry.look {

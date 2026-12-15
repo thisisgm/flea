@@ -24,7 +24,7 @@ use super::{
 };
 use crate::pane::Held;
 use flea::{i18n::I18n, protocol::RowFacts};
-use gpui::{font, Font, GlyphRun, Hsla, IntoElement, Pixels, RenderImage, SharedString, Window};
+use gpui::{font, Font, GlyphRun, Hsla, Pixels, RenderImage, SharedString, Window};
 use std::{cell::RefCell, rc::Rc, sync::Arc};
 
 /// Which picture a sandboxed thumbnail is: an image's own pixels, a raw photo's embedded preview, or a print file's picture.
@@ -381,12 +381,5 @@ impl GridElement {
             overlay,
             state,
         }
-    }
-}
-
-impl IntoElement for GridElement {
-    type Element = Self;
-    fn into_element(self) -> Self {
-        self
     }
 }

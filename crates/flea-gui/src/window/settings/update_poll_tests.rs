@@ -80,7 +80,7 @@ fn owner_parity_update_poll_child(cx: &mut TestAppContext) {
         fixture.path().to_str().unwrap(),
     );
     let (_sender, events) = async_channel::unbounded();
-    let handle = cx.update(|cx| {
+    let handle = crate::test_window::opened(cx, |cx| {
         // The poll does not need the real flea-settings thread, whose wakes the test scheduler rejects.
         cx.set_global(crate::state::constructor_fixture::NoSettingsWorker);
         cx.set_global(crate::state::constructor_fixture::Services {
@@ -100,8 +100,8 @@ fn owner_parity_update_poll_child(cx: &mut TestAppContext) {
             events,
             cx,
         )
-        .unwrap()
-    });
+    })
+    .unwrap();
     handle
         .update(cx, |root, _, cx| {
             assert!(

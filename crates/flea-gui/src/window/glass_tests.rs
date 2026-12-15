@@ -21,7 +21,7 @@ use gpui::{AppContext, TestAppContext, VisualTestContext, Window, WindowHandle};
 use std::sync::Arc;
 
 fn launch(cx: &mut TestAppContext) -> WindowHandle<super::root::Root> {
-    cx.update(|cx| {
+    crate::test_window::opened(cx, |cx| {
         cx.set_global(crate::state::constructor_fixture::Services {
             backend: |_, cx| {
                 let (backend, requests) = Backend::test_channel();
@@ -47,8 +47,9 @@ fn launch(cx: &mut TestAppContext) -> WindowHandle<super::root::Root> {
             catalog: Arc::new(crate::test_catalogs::english()),
         };
         let (_, events) = async_channel::unbounded();
-        super::open(launch, locale, events, cx).expect("the production startup opens")
+        super::open(launch, locale, events, cx)
     })
+    .expect("the production startup opens")
 }
 
 fn call(

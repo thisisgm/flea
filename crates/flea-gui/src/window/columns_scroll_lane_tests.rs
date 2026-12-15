@@ -2,8 +2,8 @@
 use super::super::columns_tests::host;
 use crate::{columns::geometry::Slot, list::pane::Held, state::Shell};
 use gpui::{
-    point, px, Bounds, Modifiers, MouseButton, Pixels, ScrollDelta, ScrollWheelEvent,
-    TestAppContext, VisualTestContext, WindowHandle,
+    point, px, Bounds, Modifiers, MouseButton, Pixels, ScrollDelta, ScrollEvent, TestAppContext,
+    VisualTestContext, WindowHandle,
 };
 use std::{rc::Rc, time::Duration};
 
@@ -229,7 +229,7 @@ fn pb_scroll_column_lane_is_empty_until_hover_or_motion_and_fades() {
     );
     host::frame(&mut cx, handle);
     assert_eq!(visibility(&mut cx, handle, slot), (false, 0.));
-    VisualTestContext::from_window(handle.into(), &cx).simulate_event(ScrollWheelEvent {
+    VisualTestContext::from_window(handle.into(), &cx).simulate_event(ScrollEvent {
         position: at,
         delta: ScrollDelta::Lines(point(0., -3.)),
         ..Default::default()

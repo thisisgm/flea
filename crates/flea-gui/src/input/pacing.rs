@@ -1,6 +1,6 @@
 //! Scroll pacing on the frame clock: the device event clock, a glide's first step and the touchpad follow.
 use super::scroll::{is_touchpad, Wheel, TOUCH_GAIN};
-use gpui::{ScrollDelta, ScrollWheelEvent};
+use gpui::{ScrollDelta, ScrollEvent};
 use std::time::Instant;
 
 /// A glide draws at least one 240 Hz frame along its curve, so a notch never draws a frame where it stood.
@@ -66,7 +66,7 @@ impl Follow {
 }
 
 /// A touchpad event in ungained pixels, the way Columns and Grid move them; a wheel notch keeps its angle.
-pub(crate) fn ungained(event: &ScrollWheelEvent, in_stroke: bool) -> Option<Wheel> {
+pub(crate) fn ungained(event: &ScrollEvent, in_stroke: bool) -> Option<Wheel> {
     let wheel = super::wheel_delivery(event, in_stroke)?;
     let ScrollDelta::Pixels(pixels) = event.delta else {
         return Some(wheel);

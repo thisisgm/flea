@@ -121,7 +121,7 @@ impl ListElement {
                     mut pictures_painted,
                     mut checks_painted,
                 ) = (0, 0, 0, 0);
-                window.paint_layer(bounds, |window| {
+                window.paint_layer(|window| {
                     for shown in &state.visible {
                         let lifted = shown.state.lifted();
                         let top = top_of(shown.view);

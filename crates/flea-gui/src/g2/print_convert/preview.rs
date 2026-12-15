@@ -3,8 +3,8 @@ use super::{host::OutputView, model::Card};
 use flea::ui_logic_print_convert::{composition::Background, geometry::Composition};
 use gpui::{
     fill, point, px, relative, size, App, Bounds, ContentMask, Corners, Element, ElementId, Font,
-    GlobalElementId, Hsla, InspectorElementId, IntoElement, LayoutId, Pixels, RenderImage,
-    ShapedLine, SharedString, Style, TextRun, Window,
+    GlobalElementId, Hsla, InspectorElementId, LayoutId, Pixels, RenderImage, ShapedLine,
+    SharedString, Style, TextRun, Window,
 };
 use std::{
     cell::{Cell, RefCell},
@@ -69,13 +69,6 @@ impl Preview {
         };
         out.background = c.settings.background;
         out
-    }
-}
-
-impl IntoElement for Preview {
-    type Element = Self;
-    fn into_element(self) -> Self {
-        self
     }
 }
 

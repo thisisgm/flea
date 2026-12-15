@@ -3,7 +3,7 @@ use super::{measured, open_card, TestAppContext};
 
 #[gpui::test]
 fn tall_activity_scrolls_above_the_large_text_footer(cx: &mut TestAppContext) {
-    use gpui::{point, px, Modifiers, ScrollDelta, ScrollWheelEvent, TouchPhase};
+    use gpui::{point, px, Modifiers, ScrollDelta, ScrollEvent, TouchPhase};
     let (overlay, vcx) = open_card(cx, 900., 360., |o| {
         for id in 1..=6 {
             let job = format!(
@@ -22,11 +22,12 @@ fn tall_activity_scrolls_above_the_large_text_footer(cx: &mut TestAppContext) {
     assert!(viewport.top() >= px(14.));
     let before = measured(vcx, "op1-jobs");
     assert!(before.bottom() > viewport.bottom());
-    vcx.simulate_event(ScrollWheelEvent {
+    vcx.simulate_event(ScrollEvent {
         position: viewport.center(),
         delta: ScrollDelta::Pixels(point(px(0.), px(-100.))),
         modifiers: Modifiers::none(),
         touch_phase: TouchPhase::Moved,
+        source: gpui::ScrollSource::Pointer,
     });
     vcx.run_until_parked();
     assert!(measured(vcx, "op1-jobs").top() < before.top());

@@ -11,13 +11,13 @@ default-members = ["."]
 resolver = "2"
 
 [workspace.package]
-# One compiler floor for both crates, Arch's rust 1.99, which every std call that replaced a stand-in fits under.
-rust-version = "1.99"
+# One compiler floor for both crates: the pinned GPUI needs rust 1.100.
+rust-version = "1.100"
 
 [workspace.dependencies]
-# Keep both fork revisions together here; members inherit these declarations.
-gpui = { package = "gpui-pre", git = "https://github.com/thisisgm/gpui-omarchy", rev = "3c04ff12671fab4a13feaf322cf2ebe073e658fd", default-features = false, features = ["wayland", "x11"] }
-gpui_platform = { package = "gpui-pre-platform", git = "https://github.com/thisisgm/gpui-omarchy", rev = "3c04ff12671fab4a13feaf322cf2ebe073e658fd", default-features = false, features = ["multithreaded", "x11", "wayland", "runtime_shaders"] }
+# Keep every fork revision together here; members inherit these declarations.
+gpui = { git = "https://github.com/thisisgm/gpui-omarchy", rev = "8dfb5dfee83a6e2ca6c80ebc28089b0ab02a7b0b", default-features = false, features = ["wayland", "x11"] }
+gpui_platform = { git = "https://github.com/thisisgm/gpui-omarchy", rev = "8dfb5dfee83a6e2ca6c80ebc28089b0ab02a7b0b", default-features = false, features = ["multithreaded", "x11", "wayland"] }
 
 [lib]
 path = "src/lib.rs"

@@ -117,7 +117,7 @@ impl Element for StripElement {
             size(bounds.size.width, px(1.)),
         );
         window.paint_quad(fill(rule, hair));
-        window.paint_layer(bounds, |window| {
+        window.paint_layer(|window| {
             for (index, label) in labels.drawn.iter().enumerate().take(count) {
                 let slot = frame.slots[index];
                 let x = left + px(PAD_X) + width * slot as f32;

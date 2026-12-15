@@ -3,9 +3,9 @@ use super::{live::Live, seam};
 use crate::list::Palette as Roles;
 use gpui::{
     relative, size, App, Bounds, Corners, CursorStyle, DispatchPhase, Element, ElementId,
-    GlobalElementId, Hitbox, HitboxBehavior, InspectorElementId, IntoElement, LayoutId,
-    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, RenderImage, ScrollDelta,
-    ScrollWheelEvent, Style, Window,
+    GlobalElementId, Hitbox, HitboxBehavior, InspectorElementId, LayoutId, MouseButton,
+    MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, RenderImage, ScrollDelta, ScrollEvent,
+    Style, Window,
 };
 use std::{cell::RefCell, rc::Rc, sync::Arc, time::Instant};
 
@@ -50,13 +50,6 @@ fn seconds(epoch: Instant, cx: &App) -> f64 {
         .now()
         .saturating_duration_since(epoch)
         .as_secs_f64()
-}
-
-impl IntoElement for Viewport {
-    type Element = Self;
-    fn into_element(self) -> Self {
-        self
-    }
 }
 
 impl Element for Viewport {
@@ -233,7 +226,7 @@ fn listen(viewport: &Viewport, bounds: Bounds<Pixels>, hitbox: Hitbox, window: &
         }
         window.refresh();
     });
-    window.on_mouse_event(move |e: &ScrollWheelEvent, phase, window, cx| {
+    window.on_mouse_event(move |e: &ScrollEvent, phase, window, cx| {
         if phase != DispatchPhase::Bubble || !hitbox.is_hovered(window) {
             return;
         }

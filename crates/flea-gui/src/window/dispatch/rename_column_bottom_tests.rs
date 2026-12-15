@@ -4,7 +4,7 @@ use crate::{
     columns::geometry::Slot,
     window::columns_tests::host,
 };
-use gpui::{point, px, Modifiers, MouseButton, MouseDownEvent, ScrollDelta, ScrollWheelEvent};
+use gpui::{point, px, Modifiers, MouseButton, MouseDownEvent, ScrollDelta, ScrollEvent};
 
 /// Less than one row pitch, so the bottom row stays partly below the track.
 const CUT_DEPTH: f32 = 23.;
@@ -127,11 +127,12 @@ fn rename_bottom_each_neighbour_refusal() {
                     .as_ref()
                     .unwrap()
                     .bounds;
-                let event = ScrollWheelEvent {
+                let event = ScrollEvent {
                     position: bounds.center(),
                     delta: ScrollDelta::Lines(point(0., -3.)),
                     modifiers: Modifiers::none(),
                     touch_phase: gpui::TouchPhase::Moved,
+                    source: gpui::ScrollSource::Pointer,
                 };
                 assert!(!shell.wheel_blocked(cx), "the chosen row closed the menu");
                 shell.columns_scroll_wheel(0, &event, cx);

@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 #[gpui::test]
 fn ey399_the_saved_volume_seeds_the_players_and_a_kept_level_is_saved(cx: &mut TestAppContext) {
-    let handle = cx.update(|cx| {
+    let handle = crate::test_window::opened(cx, |cx| {
         cx.set_global(crate::state::constructor_fixture::Services {
             backend: |_, cx| {
                 let (backend, requests) = Backend::test_channel();
@@ -32,8 +32,9 @@ fn ey399_the_saved_volume_seeds_the_players_and_a_kept_level_is_saved(cx: &mut T
             catalog: Arc::new(crate::test_catalogs::english()),
         };
         let (_, events) = async_channel::unbounded();
-        super::open(launch, locale, events, cx).expect("the production startup opens")
-    });
+        super::open(launch, locale, events, cx)
+    })
+    .expect("the production startup opens");
     cx.run_until_parked();
     assert_eq!(
         cx.update(|cx| MediaSound::get(cx).volume()),

@@ -3,12 +3,6 @@ allow = ["MIT", "Apache-2.0", "Zlib", "BSD-2-Clause", "BSD-3-Clause"]
 confidence-threshold = 0.95
 
 [[licenses.exceptions]]
-name = "hexf-parse"
-version = "=0.2.1"
-# Public-domain parser or hashing code inherited from GPUI.
-allow = ["CC0-1.0"]
-
-[[licenses.exceptions]]
 name = "icu_collections"
 version = "=2.3.0"
 # Unicode text data and helpers inherited from GPUI.

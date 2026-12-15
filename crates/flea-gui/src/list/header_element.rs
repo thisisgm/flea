@@ -169,7 +169,7 @@ impl Element for HeaderElement {
             metadata,
             metrics.header,
         );
-        window.paint_layer(bounds, |window| {
+        window.paint_layer(|window| {
             for column in words::CELLS {
                 let Some(cell) = HeaderState::title_cell(&layout, &metrics, column, dual) else {
                     continue;

@@ -26,7 +26,7 @@ impl gpui::Render for UnknownOwner {
 #[gpui::test]
 fn glass_unknown_paint_cannot_be_reported_as_the_requested_alpha(cx: &mut TestAppContext) {
     let fixture = install(cx, "ground-product-unknown-painted", &[(6, "")]);
-    let handle = cx.update(|cx| {
+    let handle = crate::test_window::opened(cx, |cx| {
         cx.open_window(
             gpui::WindowOptions {
                 window_background: gpui::WindowBackgroundAppearance::Transparent,
@@ -37,8 +37,8 @@ fn glass_unknown_paint_cannot_be_reported_as_the_requested_alpha(cx: &mut TestAp
                 cx.new(|_| UnknownOwner)
             },
         )
-        .unwrap()
-    });
+    })
+    .unwrap();
     cx.update_window(handle.into(), |_, window, cx| {
         glass::samples::capture(window, cx)
     })

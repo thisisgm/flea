@@ -187,7 +187,9 @@ fn theme_gate_live_switch_whole_window() {
         revision: 1,
         catalog: Arc::new(crate::test_catalogs::english()),
     };
-    let handle = cx.update(|cx| window::open(launch, locale, server.events.clone(), cx).unwrap());
+    let events = server.events.clone();
+    let handle =
+        crate::test_window::opened(&mut cx, |cx| window::open(launch, locale, events, cx)).unwrap();
     edit(&mut cx, handle, |shell, window, cx| {
         shell.follow_presentation(&source, window, cx)
     });

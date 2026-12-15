@@ -1,6 +1,6 @@
 //! Page size, pan, zoom and scroll stay with the HTML viewport.
 use super::*;
-use gpui::ScrollWheelEvent;
+use gpui::ScrollEvent;
 
 impl HtmlView {
     /// The page's drawn size at the current zoom, logical pixels; zero until a page is decoded.
@@ -79,7 +79,7 @@ impl HtmlView {
         (self.frame.1 - (self.page_size().1 as f32 - self.scroll_y)).max(0.)
     }
 
-    pub(super) fn wheel(&mut self, event: &ScrollWheelEvent, cx: &mut Context<Self>) {
+    pub(super) fn wheel(&mut self, event: &ScrollEvent, cx: &mut Context<Self>) {
         let delta = crate::input::scroll::wheel_delta(&event.delta);
         self.pan_by(-f32::from(delta.x), cx);
         self.scroll_by(-f32::from(delta.y), cx);

@@ -52,13 +52,19 @@ fn u25_desktop_destination_requires_its_actual_window_and_captured_payload(
 ) {
     let (backend, _requests) = Backend::test_channel();
     let (shell, cx) = cx.add_window_view(|_, cx| shell_with(backend, cx));
-    cx.update(|window, cx| {
+    let payload = cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             key(shell, "t", window, cx);
             let now = shell.tab_now();
             shell.with_tabs(|bar, panes| bar.tab_lift_began(panes, 0, now));
             assert!(shell.tab_native_payload(cx).is_some());
-            let payload = shell.strip.bar.out_payload.clone();
+            shell.strip.bar.out_payload.clone()
+        })
+    });
+    // A catcher window opens on the foreground turn after the lift.
+    cx.run_until_parked();
+    cx.update(|window, cx| {
+        shell.update(cx, |shell, cx| {
             let desktop = cx
                 .windows()
                 .into_iter()
@@ -236,12 +242,19 @@ fn u25_finished_and_cancelled_tab_drags_close_the_desktop_catchers(cx: &mut Test
     for cancelled in [false, true] {
         let (backend, _requests) = Backend::test_channel();
         let (shell, cx) = cx.add_window_view(|_, cx| shell_with(backend, cx));
-        cx.update(|window, cx| {
+        let now = cx.update(|window, cx| {
             shell.update(cx, |shell, cx| {
                 key(shell, "t", window, cx);
                 let now = shell.tab_now();
                 shell.with_tabs(|bar, panes| bar.tab_lift_began(panes, 0, now));
                 assert!(shell.tab_native_payload(cx).is_some());
+                now
+            })
+        });
+        // A catcher window opens on the foreground turn after the lift.
+        cx.run_until_parked();
+        cx.update(|window, cx| {
+            shell.update(cx, |shell, cx| {
                 let catchers: Vec<_> = cx
                     .windows()
                     .into_iter()
@@ -262,6 +275,28 @@ fn u25_finished_and_cancelled_tab_drags_close_the_desktop_catchers(cx: &mut Test
         });
         cx.run_until_parked();
     }
+}
+
+#[gpui::test]
+fn u25_a_drag_that_ends_before_its_catcher_opens_leaves_no_catcher(cx: &mut TestAppContext) {
+    let (backend, _requests) = Backend::test_channel();
+    let (shell, cx) = cx.add_window_view(|_, cx| shell_with(backend, cx));
+    let before = cx.update(|_, cx| cx.windows().len());
+    cx.update(|window, cx| {
+        shell.update(cx, |shell, cx| {
+            key(shell, "t", window, cx);
+            let now = shell.tab_now();
+            shell.with_tabs(|bar, panes| bar.tab_lift_began(panes, 0, now));
+            assert!(shell.tab_native_payload(cx).is_some());
+            shell.strip.bar.cancel_out(now);
+            shell.tabs_changed(window, cx);
+        })
+    });
+    cx.run_until_parked();
+    cx.update(|_, cx| {
+        assert_eq!(cx.windows().len(), before, "the cancelled open never maps");
+        assert_eq!(shell.read(cx).strip.catchers.count(), 0);
+    });
 }
 
 // SCN-PROOF-4: tabTearoffState reads one compositor client query per lift, and the catcher layer's namespace.

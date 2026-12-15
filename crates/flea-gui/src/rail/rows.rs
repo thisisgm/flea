@@ -6,7 +6,7 @@ pub(crate) mod glyph;
 use crate::list::{Palette, Typeface};
 use gpui::{
     fill, point, px, size, App, Bounds, ContentMask, Element, ElementId, GlobalElementId,
-    InspectorElementId, IntoElement, LayoutId, Pixels, TransformationMatrix, Window,
+    InspectorElementId, LayoutId, Pixels, TransformationMatrix, Window,
 };
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -309,14 +309,6 @@ impl RowsModel {
 
     pub fn shape_misses(&self) -> u64 {
         self.cache.misses
-    }
-}
-
-impl IntoElement for RailElement {
-    type Element = Self;
-
-    fn into_element(self) -> Self {
-        self
     }
 }
 

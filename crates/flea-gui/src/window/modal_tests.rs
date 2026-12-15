@@ -93,16 +93,18 @@ fn bounds(
         .expect(tag)
 }
 
-fn order(quads: &[Quad], bounds: Bounds<Pixels>, ink: Hsla, scale: f32) -> u32 {
+// Quads come back as they are drawn, ties in paint order, so a quad's rank is its stacking.
+fn rank(quads: &[Quad], bounds: Bounds<Pixels>, ink: Hsla, scale: f32) -> usize {
     quads
         .iter()
-        .filter(|quad| {
+        .enumerate()
+        .filter(|(_, quad)| {
             quad.bounds == bounds.scale(scale)
                 && quad.background.as_solid().is_some_and(|fill| {
                     (fill.h, fill.s, fill.l, fill.a) == (ink.h, ink.s, ink.l, ink.a)
                 })
         })
-        .map(|quad| quad.order)
+        .map(|(rank, _)| rank)
         .min()
         .expect("the frame paints this fill")
 }
@@ -124,8 +126,8 @@ fn a_modal_paints_after_a_deferred_menu(cx: &mut TestAppContext) {
     let card = bounds(cx, handle, "op1-card");
     let scrim = bounds(cx, handle, "op1-scrim");
     assert!(menu.intersect(&card).size.width > px(0.));
-    let menu_order = order(&quads, menu, Theme::default().foreground, scale);
-    let scrim_order = order(
+    let menu_rank = rank(&quads, menu, Theme::default().foreground, scale);
+    let scrim_rank = rank(
         &quads,
         scrim,
         palette
@@ -133,9 +135,9 @@ fn a_modal_paints_after_a_deferred_menu(cx: &mut TestAppContext) {
             .opacity(flea::ui_logic_file_ops::card::scrim_alpha(0)),
         scale,
     );
-    let card_order = order(&quads, card, palette.surface, scale);
-    assert!(menu_order < scrim_order && scrim_order < card_order,
-        "the modal scrim and card must paint after the deferred menu: menu={menu_order}, scrim={scrim_order}, card={card_order}");
+    let card_rank = rank(&quads, card, palette.surface, scale);
+    assert!(menu_rank < scrim_rank && scrim_rank < card_rank,
+        "the modal scrim and card must paint after the deferred menu: menu={menu_rank}, scrim={scrim_rank}, card={card_rank}");
 }
 
 fn keys_stay_in_card(cx: &mut TestAppContext, steal_focus: bool) {

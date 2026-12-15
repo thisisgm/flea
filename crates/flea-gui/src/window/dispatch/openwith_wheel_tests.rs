@@ -2,7 +2,7 @@
 use super::menus_tests::settle;
 use super::openwith_controls_tests::prepared;
 use crate::g2::open_with_properties::openwith::Stop;
-use gpui::{point, px, ScrollDelta, ScrollWheelEvent, TestAppContext, TouchPhase};
+use gpui::{point, px, ScrollDelta, ScrollEvent, TestAppContext, TouchPhase};
 
 fn applications() -> String {
     (0..20)
@@ -33,10 +33,11 @@ fn openwith_wheel_steps_only_the_list_and_reveals_the_highlight(cx: &mut TestApp
         (inside, -18., 8),
         (inside, 300., 0),
     ] {
-        cx.simulate_event(ScrollWheelEvent {
+        cx.simulate_event(ScrollEvent {
             position,
             delta: ScrollDelta::Lines(point(0., lines)),
             touch_phase: TouchPhase::Moved,
+            source: gpui::ScrollSource::Pointer,
             modifiers: Default::default(),
         });
         settle(cx);
@@ -106,10 +107,11 @@ fn openwith_wheel_touchpad_accumulates_travel_and_resets_on_gesture_start(cx: &m
         (0., TouchPhase::Cancelled, 1),
         (-30., TouchPhase::Moved, 2),
     ] {
-        cx.simulate_event(ScrollWheelEvent {
+        cx.simulate_event(ScrollEvent {
             position: inside,
             delta: ScrollDelta::Pixels(point(px(0.), px(pixels))),
             touch_phase: phase,
+            source: gpui::ScrollSource::Pointer,
             modifiers: Default::default(),
         });
         settle(cx);
@@ -144,10 +146,11 @@ fn openwith_wheel_pointer_takes_the_row_before_notches_without_taking_focus(
         assert_eq!(open.focus, Stop::Search);
     });
     for _ in 0..2 {
-        cx.simulate_event(ScrollWheelEvent {
+        cx.simulate_event(ScrollEvent {
             position,
             delta: ScrollDelta::Lines(point(0., -3.)),
             touch_phase: TouchPhase::Moved,
+            source: gpui::ScrollSource::Pointer,
             modifiers: Default::default(),
         });
         settle(cx);

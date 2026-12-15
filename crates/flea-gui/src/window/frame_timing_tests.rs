@@ -42,6 +42,10 @@ fn assert_counters_live(
     before: &Json,
 ) {
     shell.update(cx, |_, cx| cx.notify());
+    // An unfocused window takes one frame per inactive interval on the wall clock, so the poke waits one out.
+    if let Some(interval) = gpui::WindowOptions::default().inactive_frame_interval {
+        std::thread::sleep(interval);
+    }
     idle_frame(cx);
     let poked = scene(shell, cx);
     assert_eq!(

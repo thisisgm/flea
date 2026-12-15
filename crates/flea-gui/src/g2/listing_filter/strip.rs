@@ -5,8 +5,8 @@ mod query_paint;
 use crate::list::{Palette, Typeface};
 use gpui::{
     fill, point, px, relative, size, App, Bounds, Element, ElementId, GlobalElementId, Hsla,
-    InspectorElementId, IntoElement, LayoutId, Pixels, ShapedLine, SharedString, Style, TextAlign,
-    TextRun, TransformationMatrix, Window,
+    InspectorElementId, LayoutId, Pixels, ShapedLine, SharedString, Style, TextAlign, TextRun,
+    TransformationMatrix, Window,
 };
 use query_paint::QueryLine;
 use std::{cell::RefCell, rc::Rc};
@@ -140,13 +140,6 @@ impl StripElement {
             state,
             pane_height: Some(height),
         }
-    }
-}
-
-impl IntoElement for StripElement {
-    type Element = Self;
-    fn into_element(self) -> Self {
-        self
     }
 }
 

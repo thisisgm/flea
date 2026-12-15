@@ -1,11 +1,11 @@
 //! Only the painted Grid viewport accepts root wheel events.
 use crate::{state::Shell, window::startup};
-use gpui::{Context, ScrollWheelEvent, Window};
+use gpui::{Context, ScrollEvent, Window};
 
 impl Shell {
     pub(crate) fn wheel(
         &mut self,
-        event: &ScrollWheelEvent,
+        event: &ScrollEvent,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {

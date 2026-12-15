@@ -6,7 +6,7 @@ use crate::{
     window::{pane::PaneHost, startup::View},
 };
 use gpui::{
-    point, Entity, Hsla, Modifiers, MouseButton, ScrollDelta, ScrollWheelEvent, VisualTestContext,
+    point, Entity, Hsla, Modifiers, MouseButton, ScrollDelta, ScrollEvent, VisualTestContext,
     Window,
 };
 
@@ -181,7 +181,7 @@ fn fixlist_ey117_list_hover_follows_the_rows_a_wheel_brings_under_the_pointer(
             assert_eq!(shell.list_states(0, window, cx).hovered, Some(2));
         })
     });
-    cx.simulate_event(ScrollWheelEvent {
+    cx.simulate_event(ScrollEvent {
         position: at,
         delta: ScrollDelta::Lines(point(0., -3.)),
         ..Default::default()

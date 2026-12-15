@@ -225,7 +225,7 @@ fn fixcards_ey482_the_card_stays_inside_a_650x320_window_and_the_wheel_scrolls_i
         "the facts overflow the body here, so the wheel has room to scroll: {last:?} past {body:?}"
     );
     cx.simulate_mouse_move(body.center(), None, gpui::Modifiers::none());
-    cx.simulate_event(gpui::ScrollWheelEvent {
+    cx.simulate_event(gpui::ScrollEvent {
         position: body.center(),
         delta: gpui::ScrollDelta::Pixels(gpui::point(gpui::px(0.), gpui::px(-500.))),
         ..Default::default()

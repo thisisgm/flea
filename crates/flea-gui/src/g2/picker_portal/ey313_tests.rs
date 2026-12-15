@@ -228,11 +228,18 @@ fn ey313_the_hero_stands_over_an_empty_folder_and_leaves_with_it(cx: &mut TestAp
         caption.bottom() <= viewport.height && caption.right() <= viewport.width,
         "the hero's caption {caption:?} draws inside the {viewport:?} window, over the listing and not below it"
     );
+    // The entrance rises from clear, so the mark is read once it has risen in.
+    f.cx.executor()
+        .advance_clock(std::time::Duration::from_millis(
+            flea::ui_logic_status_feedback::OPEN_MS,
+        ));
+    draw(&mut f);
     let mark = f.cx.debug_bounds("fb1-hero-mark").unwrap();
     assert!(
         f.cx.update(|window, _| window.painted_quads().iter().any(|quad| {
             quad.bounds
                 .is_contained_within(&mark.scale(window.scale_factor()))
+                && quad.background.as_solid().is_some_and(|fill| fill.a > 0.)
         })),
         "the empty hero paints its mark, beyond reserving its slot"
     );

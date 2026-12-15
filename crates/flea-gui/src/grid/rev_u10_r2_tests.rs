@@ -9,7 +9,8 @@ fn press(cx: &mut TestAppContext, handle: WindowHandle<Shell>, name: &str) {
         .update(cx, |shell, window, cx| {
             shell.key(
                 &KeyDownEvent {
-                    keystroke: Keystroke::parse(name).unwrap(),
+                    keystroke: Keystroke::parse_with_os(name, gpui::OperatingSystem::Linux)
+                        .unwrap(),
                     is_held: false,
                     prefer_character_input: false,
                 },

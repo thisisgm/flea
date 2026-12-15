@@ -197,13 +197,6 @@ impl Render for Root {
 /// Paints after the shell has laid out, so a mark lands in this frame's slot inside its pane's clip; a crawl frame repaints only this.
 struct Overlay(Entity<Shell>, bool);
 
-impl IntoElement for Overlay {
-    type Element = Self;
-    fn into_element(self) -> Self {
-        self
-    }
-}
-
 impl Element for Overlay {
     type RequestLayoutState = ();
     type PrepaintState = ();

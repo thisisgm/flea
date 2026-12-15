@@ -2,7 +2,7 @@ use super::*;
 
 #[gpui::test]
 fn watched_refresh_waits_for_cursor_keys_and_a_wheel_at_the_boundary(cx: &mut TestAppContext) {
-    use gpui::{point, ScrollDelta, ScrollWheelEvent, TouchPhase};
+    use gpui::{point, ScrollDelta, ScrollEvent, TouchPhase};
     use std::time::Duration;
 
     let (shell, cx, _lines, _) = hundred_k(cx);
@@ -28,11 +28,12 @@ fn watched_refresh_waits_for_cursor_keys_and_a_wheel_at_the_boundary(cx: &mut Te
             let position = frame.bounds.center();
             shell.pointer_wheel(
                 0,
-                &ScrollWheelEvent {
+                &ScrollEvent {
                     position,
                     delta: ScrollDelta::Lines(point(0., 3.)),
                     modifiers: Default::default(),
                     touch_phase: TouchPhase::Moved,
+                    source: gpui::ScrollSource::Pointer,
                 },
                 window,
                 cx,
@@ -50,7 +51,7 @@ fn watched_refresh_waits_for_cursor_keys_and_a_wheel_at_the_boundary(cx: &mut Te
 
 #[gpui::test]
 fn boundary_wheels_with_the_same_hover_emit_no_more_shell_notifications(cx: &mut TestAppContext) {
-    use gpui::{point, ScrollDelta, ScrollWheelEvent};
+    use gpui::{point, ScrollDelta, ScrollEvent};
     use std::{cell::Cell, rc::Rc};
 
     let (shell, cx, _lines, _) = hundred_k(cx);
@@ -64,7 +65,7 @@ fn boundary_wheels_with_the_same_hover_emit_no_more_shell_notifications(cx: &mut
                 let frame = shell.panes[0].as_ref().unwrap().input.frame.unwrap();
                 shell.pointer_wheel(
                     0,
-                    &ScrollWheelEvent {
+                    &ScrollEvent {
                         position: frame.bounds.center(),
                         delta: ScrollDelta::Lines(point(0., y)),
                         ..Default::default()

@@ -119,7 +119,7 @@ fn ey348_wrapped_facts_keep_the_whole_card_inside_a_short_window(cx: &mut TestAp
         "the body scrolls above the pinned Close button"
     );
     visual.simulate_mouse_move(body.center(), None, gpui::Modifiers::none());
-    visual.simulate_event(gpui::ScrollWheelEvent {
+    visual.simulate_event(gpui::ScrollEvent {
         position: body.center(),
         delta: gpui::ScrollDelta::Pixels(gpui::point(px(0.), px(-500.))),
         ..Default::default()

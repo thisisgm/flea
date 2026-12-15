@@ -192,7 +192,7 @@ pub fn ground<E: StatefulInteractiveElement>(
     let aux = Rc::clone(&close);
     element
         .occlude()
-        .on_scroll_wheel(|_, _, cx| cx.stop_propagation())
+        .on_scroll(|_, _, cx| cx.stop_propagation())
         .on_click(move |event, window, cx| {
             if !event.is_keyboard() {
                 close(event, window, cx);
@@ -210,7 +210,7 @@ pub fn card<E: InteractiveElement>(element: E) -> E {
     element
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
         .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
-        .on_scroll_wheel(|_, _, cx| cx.stop_propagation())
+        .on_scroll(|_, _, cx| cx.stop_propagation())
 }
 
 /// The checkbox every surface draws: empty against filled, the tick and the mixed bar cut in the surface.

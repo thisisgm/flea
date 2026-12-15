@@ -44,7 +44,7 @@ fn a_wheel_notch_moves_the_pdf_stack_as_far_as_the_list(cx: &mut TestAppContext)
     });
     view.update(cx, |view, cx| {
         assert_eq!(view.surface.view_top, 0.);
-        let notch = ScrollWheelEvent {
+        let notch = ScrollEvent {
             delta: ScrollDelta::Lines(point(0., -3.)),
             ..Default::default()
         };

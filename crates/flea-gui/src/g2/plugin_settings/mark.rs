@@ -96,13 +96,6 @@ impl Mark {
     }
 }
 
-impl IntoElement for Mark {
-    type Element = Self;
-    fn into_element(self) -> Self {
-        self
-    }
-}
-
 impl Element for Mark {
     type RequestLayoutState = ();
     type PrepaintState = ();

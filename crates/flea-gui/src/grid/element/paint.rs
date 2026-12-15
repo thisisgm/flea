@@ -348,14 +348,14 @@ impl Element for GridElement {
                 }
             }
             // One layer for every picture, mark and glyph, so the scene orders the whole grid once rather than once a tile.
-            window.paint_layer(bounds, |window| {
+            window.paint_layer(|window| {
                 for drawn in &state.drawn {
                     self.paint_tile(state, drawn, origin, (&ink, marks, &mut icons), window, cx);
                 }
             });
             if let Some(tip) = &state.tip {
                 let plate = bounds_of(origin, tip.rect);
-                window.paint_layer(plate, |window| {
+                window.paint_layer(|window| {
                     window.paint_quad(fill(plate, ink.background));
                     window.paint_quad(outline(plate, ink.muted_frame, BorderStyle::Solid));
                     let gap = state
@@ -382,9 +382,8 @@ impl Element for GridElement {
                 let ground = plate(drawn, &ink, self.focus.focused())
                     .map_or(ink.background, |plate| ink.background.blend(plate));
                 let slot = bounds_of(origin, drawn.slot);
-                window.paint_layer(slot, |window| {
-                    window.paint_quad(fill(slot, ground.opacity(1. - CUT)))
-                });
+                window
+                    .paint_layer(|window| window.paint_quad(fill(slot, ground.opacity(1. - CUT))));
             }
         });
     }

@@ -365,8 +365,7 @@ fn the_window_opens_with_the_callers_title(cx: &mut TestAppContext) {
         checks: Box::new(Fake::new()),
         listing: Box::new(Fake::new()),
     };
-    let window = cx
-        .update(|cx| launch::open(launch, locale(), children, cx))
+    let window = crate::test_window::opened(cx, |cx| launch::open(launch, locale(), children, cx))
         .expect("the picker window opens");
     let mut visual = VisualTestContext::from_window(window.into(), cx);
     assert_eq!(visual.window_title().as_deref(), Some("Attach files"));

@@ -46,7 +46,7 @@ pub(super) fn key(
     window: &mut gpui::Window,
     cx: &mut gpui::Context<crate::state::Shell>,
 ) {
-    let mut keystroke = Keystroke::parse(chord).unwrap();
+    let mut keystroke = Keystroke::parse_with_os(chord, gpui::OperatingSystem::Linux).unwrap();
     if !keystroke.modifiers.control {
         keystroke.key_char = Some(keystroke.key.clone());
     }

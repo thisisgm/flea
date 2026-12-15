@@ -8,8 +8,7 @@ use super::{
 use crate::{navigation::folder_state::Order, palette::Theme};
 use gpui::{
     fill, point, px, relative, size, App, Bounds, ContentMask, Element, ElementId, Font,
-    GlobalElementId, GlyphRun, Hsla, InspectorElementId, IntoElement, LayoutId, Pixels, Style,
-    TextRun, Window,
+    GlobalElementId, GlyphRun, Hsla, InspectorElementId, LayoutId, Pixels, Style, TextRun, Window,
 };
 use std::{cell::RefCell, rc::Rc};
 
@@ -371,13 +370,6 @@ pub struct HeaderFrame {
     metrics: Metrics,
     layout: Layout,
     line: Option<Column>,
-}
-
-impl IntoElement for HeaderElement {
-    type Element = Self;
-    fn into_element(self) -> Self {
-        self
-    }
 }
 
 #[path = "header_element.rs"]

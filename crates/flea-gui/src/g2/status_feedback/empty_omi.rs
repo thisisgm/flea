@@ -8,7 +8,7 @@ use crate::{
 };
 use gpui::{
     px, size, App, Bounds, Element, ElementId, Entity, GlobalElementId, InspectorElementId,
-    IntoElement, LayoutId, Pixels, Style, Window,
+    LayoutId, Pixels, Style, Window,
 };
 use std::rc::Rc;
 
@@ -65,13 +65,6 @@ pub(crate) fn heroes(shell: &Shell, cx: &App) -> [Option<Entity<EmptyHero>>; 12]
 pub(super) struct Slot {
     pub mark: Rc<Crawl>,
     pub side: f32,
-}
-
-impl IntoElement for Slot {
-    type Element = Self;
-    fn into_element(self) -> Self {
-        self
-    }
 }
 
 impl Element for Slot {

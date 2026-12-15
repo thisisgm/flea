@@ -161,7 +161,7 @@ fn name_tip_real_key_scroll_press_drag_and_menu_events_arbitrate() {
                 },
                 capslock: Default::default(),
             }),
-            "scroll" => cx.simulate_event(gpui::ScrollWheelEvent {
+            "scroll" => cx.simulate_event(gpui::ScrollEvent {
                 position: at,
                 delta: gpui::ScrollDelta::Pixels(point(px(0.), px(-31.))),
                 ..Default::default()

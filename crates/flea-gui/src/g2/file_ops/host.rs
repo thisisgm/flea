@@ -345,7 +345,7 @@ impl Render for Overlay {
                 .bottom(px(bottom))
                 .occlude()
                 .on_any_mouse_down(|_, _, cx| cx.stop_propagation())
-                .on_scroll_wheel(|_, _, cx| cx.stop_propagation())
+                .on_scroll(|_, _, cx| cx.stop_propagation())
                 .child(
                     div()
                         .id("op1-jobs-scroll")
@@ -378,7 +378,7 @@ impl Render for Overlay {
                     gpui::MouseButton::Right,
                     cx.listener(|this, _, _, cx| this.dismiss(cx)),
                 )
-                .on_scroll_wheel(|_, _, cx| cx.stop_propagation());
+                .on_scroll(|_, _, cx| cx.stop_propagation());
             root = root.child(scrim);
         }
         #[cfg(test)]

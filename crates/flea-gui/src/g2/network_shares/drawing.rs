@@ -3,8 +3,8 @@ use super::{dialog::Focus, view::NetworkView};
 use crate::g2::file_ops::palette::CardPalette;
 use gpui::{
     point, px, quad, relative, size, App, BorderStyle, Bounds, Element, ElementId, Entity,
-    GlobalElementId, GlyphRun, Hsla, InspectorElementId, IntoElement, LayoutId, Pixels, Point,
-    Style, TextRun, Window,
+    GlobalElementId, GlyphRun, Hsla, InspectorElementId, LayoutId, Pixels, Point, Style, TextRun,
+    Window,
 };
 
 pub const WIDTH: f32 = 499.;
@@ -101,10 +101,16 @@ impl Drawn {
         let line = if rect.h == 14. * self.scale && self.tracking != 0. {
             let mut runs = line.runs.clone();
             for run in &mut runs {
-                for glyph in &mut run.glyphs {
-                    glyph.position.x +=
-                        px(text[..glyph.index].chars().count() as f32 * self.tracking);
-                }
+                run.glyphs = run
+                    .glyphs
+                    .iter()
+                    .cloned()
+                    .map(|mut glyph| {
+                        glyph.position.x +=
+                            px(text[..glyph.index].chars().count() as f32 * self.tracking);
+                        glyph
+                    })
+                    .collect();
             }
             std::sync::Arc::new(gpui::LineLayout {
                 font_size: line.font_size,
@@ -220,12 +226,6 @@ fn field_unit(
 }
 
 pub struct NetworkElement(pub Entity<NetworkView>);
-impl IntoElement for NetworkElement {
-    type Element = Self;
-    fn into_element(self) -> Self {
-        self
-    }
-}
 impl Element for NetworkElement {
     type RequestLayoutState = ();
     type PrepaintState = CardPalette;

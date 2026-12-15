@@ -10,8 +10,7 @@ use crate::{palette::Selection, row};
 use flea::protocol::RowFacts;
 use gpui::{
     fill, point, px, relative, size, App, Bounds, ContentMask, Element, ElementId, GlobalElementId,
-    GlyphRun, InspectorElementId, IntoElement, LayoutId, Pixels, Style, TransformationMatrix,
-    Window,
+    GlyphRun, InspectorElementId, LayoutId, Pixels, Style, TransformationMatrix, Window,
 };
 use std::{cell::RefCell, collections::HashMap, rc::Rc};
 pub(crate) use text::BlockLayout;
@@ -163,13 +162,6 @@ impl ContentsElement {
     /// The block under the pointer, which the window's hover tracking names at the join.
     pub fn hovered(mut self, index: Option<usize>) -> Self {
         self.rows.hovered = index;
-        self
-    }
-}
-
-impl IntoElement for ContentsElement {
-    type Element = Self;
-    fn into_element(self) -> Self {
         self
     }
 }

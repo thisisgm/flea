@@ -8,8 +8,7 @@ use flea::ui_logic_context_menus::fit::ROW;
 use flea::ui_logic_send_share::share::ShareBrowser;
 use gpui::{
     div, point, prelude::*, px, size, Bounds, Context, IntoElement, Modifiers, MouseButton, Render,
-    ScrollDelta, ScrollWheelEvent, TestAppContext, TouchPhase, VisualTestContext, Window,
-    WindowHandle,
+    ScrollDelta, ScrollEvent, TestAppContext, TouchPhase, VisualTestContext, Window, WindowHandle,
 };
 use std::{cell::Cell, cell::RefCell, rc::Rc};
 
@@ -195,7 +194,7 @@ impl Render for Under {
             .on_mouse_down(MouseButton::Right, move |_, _, _| {
                 right.set(right.get() + 1)
             })
-            .on_scroll_wheel(move |_, _, _| wheels.set(wheels.get() + 1))
+            .on_scroll(move |_, _, _| wheels.set(wheels.get() + 1))
             .child(overlay)
     }
 }
@@ -236,11 +235,12 @@ fn r2_h_the_open_overlay_takes_its_own_clicks_wheel_and_hover() {
     assert_eq!(probe.borrow().painted, 2, "the overlay is drawn");
     let gap = point(px(450.), px(250.));
     visual.simulate_click(gap, Modifiers::none());
-    visual.simulate_event(ScrollWheelEvent {
+    visual.simulate_event(ScrollEvent {
         position: gap,
         delta: ScrollDelta::Pixels(point(px(0.), px(-40.))),
         modifiers: Modifiers::none(),
         touch_phase: TouchPhase::Moved,
+        source: gpui::ScrollSource::Pointer,
     });
     visual.simulate_mouse_down(gap, MouseButton::Right, Modifiers::none());
     visual.simulate_mouse_up(gap, MouseButton::Right, Modifiers::none());

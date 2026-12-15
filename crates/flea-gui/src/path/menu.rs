@@ -8,7 +8,7 @@ use crate::{list::Palette, palette::Theme, row::marks::Mark};
 use gpui::{
     fill, linear_color_stop, linear_gradient, point, px, quad, relative, size, App, BorderStyle,
     Bounds, ContentMask, Element, ElementId, Entity, GlobalElementId, GlyphRun, InspectorElementId,
-    IntoElement, LayoutId, Pixels, Point, Style, TransformationMatrix, Window,
+    LayoutId, Pixels, Point, Style, TransformationMatrix, Window,
 };
 use std::rc::Rc;
 
@@ -133,13 +133,6 @@ pub fn layers(row: &Suggestion, cursor: bool) -> Layers {
         band: cursor,
         run_wash: run && !cursor,
         bold_run: run && cursor,
-    }
-}
-
-impl IntoElement for MenuElement {
-    type Element = Self;
-    fn into_element(self) -> Self {
-        self
     }
 }
 

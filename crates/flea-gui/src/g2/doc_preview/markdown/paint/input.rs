@@ -7,8 +7,8 @@ use flea::ui_logic_doc_preview::markdown::{
     markdown_resolve::is_external_link,
 };
 use gpui::{
-    point, px, size, Bounds, Context, Hitbox, HitboxBehavior, MouseUpEvent, Pixels,
-    ScrollWheelEvent, TouchPhase, Window,
+    point, px, size, Bounds, Context, Hitbox, HitboxBehavior, MouseUpEvent, Pixels, ScrollEvent,
+    TouchPhase, Window,
 };
 
 fn inside(rect: (f32, f32, f32, f32), (x, y): (f32, f32)) -> bool {
@@ -56,7 +56,7 @@ impl MarkdownView {
         )
     }
 
-    pub(super) fn wheel(&mut self, event: &ScrollWheelEvent, cx: &mut Context<Self>) {
+    pub(super) fn wheel(&mut self, event: &ScrollEvent, cx: &mut Context<Self>) {
         if self.shown_view() == View::Source {
             let dy = f32::from(event.delta.pixel_delta(px(self.source.frame.line)).y);
             self.source.scroll_by(-dy);

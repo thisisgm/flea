@@ -63,13 +63,6 @@ struct Follow {
     sizes: Sizes,
 }
 
-impl IntoElement for Follow {
-    type Element = Self;
-    fn into_element(self) -> Self {
-        self
-    }
-}
-
 impl Element for Follow {
     type RequestLayoutState = ();
     type PrepaintState = bool;

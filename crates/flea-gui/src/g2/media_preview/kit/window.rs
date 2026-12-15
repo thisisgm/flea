@@ -296,7 +296,7 @@ pub fn run(words: &[String]) -> Result<(), String> {
                 std::process::exit(2);
             }
         };
-        let opened = cx.open_window(options, |window, cx| {
+        let opening = cx.open_window(options, move |window, cx| {
             cx.new(|cx| {
                 let player = cx.new(|cx| MediaPlayer::new(backend, None, cx));
                 cx.observe_in(&player, window, |this: &mut Kit, _, window, cx| {
@@ -319,11 +319,11 @@ pub fn run(words: &[String]) -> Result<(), String> {
                 }
             })
         });
-        let Ok(handle) = opened else {
-            eprintln!("flea-media-kit: the window did not open");
-            std::process::exit(2);
-        };
         cx.spawn(async move |cx| {
+            let Ok(handle) = opening.await else {
+                eprintln!("flea-media-kit: the window did not open");
+                std::process::exit(2);
+            };
             while let Ok(line) = received.recv().await {
                 let _ = handle.update(cx, |kit, window, cx| kit.command(&line, window, cx));
             }

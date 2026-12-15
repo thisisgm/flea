@@ -327,7 +327,7 @@ impl Render for CodeView {
             .id("pv2-code-view")
             .relative()
             .size_full()
-            .on_scroll_wheel(cx.listener(|view, event, _, cx| view.wheel(event, cx)))
+            .on_scroll(cx.listener(|view, event, _, cx| view.wheel(event, cx)))
             .on_mouse_move(
                 cx.listener(|view, event, window, cx| view.text_motion(event, window, cx)),
             )

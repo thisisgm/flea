@@ -1,7 +1,7 @@
 //! B95: Up and Down from a cursor inside the scrolloff margin keep the List view where it is.
 use super::*;
 use crate::input::Frame;
-use gpui::{Entity, Modifiers, MouseButton, ScrollDelta, ScrollWheelEvent};
+use gpui::{Entity, Modifiers, MouseButton, ScrollDelta, ScrollEvent};
 
 fn mounted(cx: &mut TestAppContext) -> (Entity<Shell>, &mut gpui::VisualTestContext) {
     let (backend, _) = Backend::test_channel();
@@ -43,7 +43,7 @@ fn wheel_then_click(
     let frame = frame(shell, cx);
     let middle = point(frame.bounds.left() + px(60.), frame.bounds.center().y);
     cx.simulate_mouse_move(middle, None, Modifiers::none());
-    cx.simulate_event(ScrollWheelEvent {
+    cx.simulate_event(ScrollEvent {
         position: middle,
         delta: ScrollDelta::Lines(gpui::point(0., -3.)),
         ..Default::default()

@@ -370,7 +370,7 @@ impl Render for Shell {
             .track_focus(&self.focus)
             .on_key_down(cx.listener(Self::key_with_preview))
             .on_modifiers_changed(cx.listener(Self::root_modifiers_changed))
-            .on_scroll_wheel(cx.listener(Self::wheel))
+            .on_scroll(cx.listener(Self::wheel))
             .capture_any_mouse_down(cx.listener(Self::side_button))
             .capture_any_mouse_down(cx.listener(Self::capture_press))
             .child(Self::list_header_input(cx)),

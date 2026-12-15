@@ -13,7 +13,7 @@ use flea::ui_logic_context_menus::{fit::Rect, Entry, Text};
 use flea::ui_logic_trash_browser::host::Item;
 use gpui::{
     div, prelude::*, px, AnyElement, Context, MouseButton, MouseDownEvent, MouseMoveEvent,
-    ScrollWheelEvent, Window,
+    ScrollEvent, Window,
 };
 
 fn menu_env<'a>(
@@ -206,7 +206,7 @@ impl Shell {
                 }))
                 .on_mouse_down(MouseButton::Left, cx.listener(Self::trash_menu_click))
                 .on_mouse_down(MouseButton::Right, cx.listener(Self::trash_menu_click))
-                .on_scroll_wheel(cx.listener(|shell, event: &ScrollWheelEvent, _, cx| {
+                .on_scroll(cx.listener(|shell, event: &ScrollEvent, _, cx| {
                     if let Some(host) = &shell.trash {
                         host.menu.borrow_mut().touchpad(
                             event.position.x.into(),

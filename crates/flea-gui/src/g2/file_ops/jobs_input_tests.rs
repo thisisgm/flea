@@ -6,8 +6,8 @@ use crate::{
     window::{root::Root, startup::View},
 };
 use gpui::{
-    point, px, AppContext, Bounds, Modifiers, MouseButton, Pixels, Point, ScrollDelta,
-    ScrollWheelEvent, TestAppContext, TestDispatcher, VisualTestContext, WindowHandle,
+    point, px, AppContext, Bounds, Modifiers, MouseButton, Pixels, Point, ScrollDelta, ScrollEvent,
+    TestAppContext, TestDispatcher, VisualTestContext, WindowHandle,
 };
 
 type Handle = WindowHandle<Root>;
@@ -117,11 +117,12 @@ fn fold(cx: &mut TestAppContext, handle: Handle) {
 fn wheel(cx: &mut TestAppContext, handle: Handle, at: Point<Pixels>) {
     let mut visual = VisualTestContext::from_window(handle.into(), cx);
     visual.simulate_mouse_move(at, None, Modifiers::none());
-    visual.simulate_event(ScrollWheelEvent {
+    visual.simulate_event(ScrollEvent {
         position: at,
         delta: ScrollDelta::Lines(point(0., -3.)),
         modifiers: Modifiers::none(),
         touch_phase: gpui::TouchPhase::Moved,
+        source: gpui::ScrollSource::Pointer,
     });
 }
 
@@ -258,11 +259,12 @@ fn moving(cx: &mut TestAppContext, handle: Handle, view: View) -> bool {
 
 /// Hands one wheel to the view's own handler; an open menu or card occludes the track at the window level.
 fn wheel_handler(cx: &mut TestAppContext, handle: Handle, view: View, at: Point<Pixels>) {
-    let event = ScrollWheelEvent {
+    let event = ScrollEvent {
         position: at,
         delta: ScrollDelta::Lines(point(0., -3.)),
         modifiers: Modifiers::none(),
         touch_phase: gpui::TouchPhase::Moved,
+        source: gpui::ScrollSource::Pointer,
     };
     update(cx, handle, |shell, window, cx| {
         if view == View::Columns {

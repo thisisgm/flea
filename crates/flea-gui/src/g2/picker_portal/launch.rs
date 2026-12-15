@@ -72,18 +72,22 @@ pub fn open(
     locale: Snapshot,
     children: Children,
     cx: &mut App,
-) -> Result<WindowHandle<Picker>, String> {
+) -> Task<Result<WindowHandle<Picker>, String>> {
     let title = super::labels::Labels::new(&locale.catalog, &launch.req).title;
     let options = WindowOptions {
         app_id: Some(APP_ID.into()),
-        window_bounds: Some(WindowBounds::centered(size(px(WIDTH), px(HEIGHT)), cx)),
+        window_bounds: Some(WindowBounds::centered(
+            None,
+            size(px(WIDTH), px(HEIGHT)),
+            cx,
+        )),
         titlebar: Some(TitlebarOptions {
             title: Some(title.clone()),
             ..Default::default()
         }),
         ..Default::default()
     };
-    cx.open_window(options, |window, cx| {
+    crate::window::opening(options, cx, move |window, cx| {
         // Set again on the live window, so every platform's toplevel carries the caller's title.
         window.set_window_title(&title);
         // Register before the first draw so Wayland can deliver presentation feedback.
@@ -101,7 +105,6 @@ pub fn open(
         window.focus(&focus, cx);
         picker
     })
-    .map_err(|error| error.to_string())
 }
 
 // The compositor reader and the readings it publishes; the service stops when this is dropped.
@@ -232,7 +235,7 @@ fn run(
     service: Service,
     locale: Snapshot,
     application: gpui::Application,
-    opener: impl FnOnce(PickLaunch, Snapshot, &mut App) -> Result<WindowHandle<Picker>, String>
+    opener: impl FnOnce(PickLaunch, Snapshot, &mut App) -> Task<Result<WindowHandle<Picker>, String>>
         + 'static,
 ) -> i32 {
     // Bound before the event loop; a chooser without its test endpoint still answers its caller.
@@ -279,27 +282,32 @@ fn run(
             }
         })
         .detach();
-        match finish_opening(opener(launch, locale.clone(), cx), &locale.catalog, cx) {
-            Ok(window) => {
-                let _ = window.update(cx, |picker, window, cx| {
-                    picker.apply_settings(&settings, cx);
-                    picker.start_places(&settings, cx);
-                    picker.follow_settings(cx);
-                    let reader = follow_locale(&service, cx);
-                    picker.keep(reader);
-                    if let Some(server) = server {
-                        let events = server.events.clone();
-                        let served = serve_ipc(events, server, picker, window, cx);
-                        picker.keep(served);
-                    }
-                });
-                cx.activate(true);
-            }
-            Err(()) => {
-                // No window is a load that failed: no reply is written, and the portal answers the caller with a fault.
-                failure.set(true);
-            }
-        }
+        let opening = opener(launch, locale.clone(), cx);
+        cx.spawn(async move |cx| {
+            let opened = opening.await;
+            cx.update(|cx| match finish_opening(opened, &locale.catalog, cx) {
+                Ok(window) => {
+                    let _ = window.update(cx, |picker, window, cx| {
+                        picker.apply_settings(&settings, cx);
+                        picker.start_places(&settings, cx);
+                        picker.follow_settings(cx);
+                        let reader = follow_locale(&service, cx);
+                        picker.keep(reader);
+                        if let Some(server) = server {
+                            let events = server.events.clone();
+                            let served = serve_ipc(events, server, picker, window, cx);
+                            picker.keep(served);
+                        }
+                    });
+                    cx.activate(true);
+                }
+                Err(()) => {
+                    // No window is a load that failed: no reply is written, and the portal answers the caller with a fault.
+                    failure.set(true);
+                }
+            });
+        })
+        .detach();
     });
     i32::from(failed.get())
 }

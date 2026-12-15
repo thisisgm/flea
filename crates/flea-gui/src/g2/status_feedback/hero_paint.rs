@@ -4,7 +4,7 @@ use super::super::{bump, now_ms};
 use super::EmptyHero;
 use gpui::{
     point, size, App, Bounds, Context, Element, ElementId, Entity, Font, GlobalElementId, Hsla,
-    InspectorElementId, IntoElement, LayoutId, Pixels, Style, TextRun, Window,
+    InspectorElementId, LayoutId, Pixels, Style, TextRun, Window,
 };
 
 /// The caption's face as the last render resolved it; the painter shapes the current phrase with it.
@@ -116,13 +116,6 @@ mod rtl_tests;
 
 /// A hero with no window overlay paints its own caption after its slot has been placed.
 pub(super) struct Layer(pub Entity<EmptyHero>);
-
-impl IntoElement for Layer {
-    type Element = Self;
-    fn into_element(self) -> Self {
-        self
-    }
-}
 
 impl Element for Layer {
     type RequestLayoutState = ();

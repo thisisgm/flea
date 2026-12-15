@@ -22,7 +22,7 @@ fn seed(f: &mut Fixture) {
 fn press(f: &mut Fixture, key: &str) {
     f.cx.simulate_keystrokes(key);
     f.cx.simulate_event(KeyUpEvent {
-        keystroke: Keystroke::parse(key).unwrap(),
+        keystroke: Keystroke::parse_with_os(key, gpui::OperatingSystem::Linux).unwrap(),
     });
     f.cx.run_until_parked();
 }

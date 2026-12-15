@@ -15,7 +15,7 @@ use crate::list::pane::{visible_rows, Grow, Held, ROW_HEIGHT};
 use crate::palette::Theme;
 use gpui::{
     fill, point, px, size, App, Bounds, ContentMask, Element, ElementId, GlobalElementId,
-    InspectorElementId, IntoElement, LayoutId, Pixels, TransformationMatrix, Window,
+    InspectorElementId, LayoutId, Pixels, TransformationMatrix, Window,
 };
 use std::{cell::RefCell, rc::Rc};
 #[path = "tags.rs"]
@@ -97,13 +97,6 @@ impl TrackElement {
             },
             TrackRows::Preview | TrackRows::Blank => 0,
         }
-    }
-}
-
-impl IntoElement for TrackElement {
-    type Element = Self;
-    fn into_element(self) -> Self {
-        self
     }
 }
 

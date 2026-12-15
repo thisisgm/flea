@@ -1,6 +1,6 @@
 use super::*;
 use crate::input::scroll;
-use gpui::{point, Entity, Modifiers, MouseButton, ScrollDelta, ScrollWheelEvent, TouchPhase};
+use gpui::{point, Entity, Modifiers, MouseButton, ScrollDelta, ScrollEvent, TouchPhase};
 use std::time::Duration;
 
 fn mounted(cx: &mut TestAppContext) -> (Entity<Shell>, &mut gpui::VisualTestContext) {
@@ -24,8 +24,8 @@ fn inside(shell: &Entity<Shell>, cx: &mut gpui::VisualTestContext) -> gpui::Poin
     )
 }
 
-fn wheel(at: gpui::Point<gpui::Pixels>, delta: ScrollDelta, phase: TouchPhase) -> ScrollWheelEvent {
-    ScrollWheelEvent {
+fn wheel(at: gpui::Point<gpui::Pixels>, delta: ScrollDelta, phase: TouchPhase) -> ScrollEvent {
+    ScrollEvent {
         position: at,
         delta,
         touch_phase: phase,

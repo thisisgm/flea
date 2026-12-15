@@ -4,7 +4,7 @@ use crate::g2::media_preview::ink::size;
 use flea::ui_logic_media_preview::strip::{self as geometry, Layout};
 use gpui::{
     px, Bounds, DispatchPhase, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels,
-    ScrollWheelEvent, Window,
+    ScrollEvent, Window,
 };
 
 impl StripElement {
@@ -93,7 +93,7 @@ impl StripElement {
             }
         });
         let input = self.on_input.clone();
-        window.on_mouse_event(move |event: &ScrollWheelEvent, phase, window, cx| {
+        window.on_mouse_event(move |event: &ScrollEvent, phase, window, cx| {
             if phase != DispatchPhase::Bubble
                 || !span_bounds(layout.seek, content).contains(&event.position)
             {

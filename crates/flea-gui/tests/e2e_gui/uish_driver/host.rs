@@ -140,9 +140,11 @@ impl Host {
             revision: 1,
             catalog: Arc::new(crate::test_catalogs::english()),
         };
-        let window = self
+        let events = server.events.clone();
+        let opening = self
             .cx
-            .update(|cx| window::open(launch, locale, server.events.clone(), cx))?;
+            .update(|cx| window::open(launch, locale, events, cx));
+        let window = self.cx.foreground_executor().block_test(opening)?;
         let identity = format!(
             "{}:{}:{}",
             self.root.file_name().unwrap().to_string_lossy(),

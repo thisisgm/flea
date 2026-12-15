@@ -6,7 +6,7 @@ use crate::{
     state::Shell,
 };
 use gpui::{
-    Context, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ScrollWheelEvent, Window,
+    Context, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ScrollEvent, Window,
 };
 
 pub(super) fn write(host: &mut PaneHost, slot: Slot, y: f32) {
@@ -53,7 +53,7 @@ impl Shell {
     pub(crate) fn columns_scroll_wheel(
         &mut self,
         side: usize,
-        event: &ScrollWheelEvent,
+        event: &ScrollEvent,
         cx: &mut Context<Self>,
     ) {
         self.columns_scroll_wheel_at(side, event, None, cx);
@@ -63,7 +63,7 @@ impl Shell {
     pub(crate) fn columns_scroll_wheel_at(
         &mut self,
         side: usize,
-        event: &ScrollWheelEvent,
+        event: &ScrollEvent,
         stamp: Option<u32>,
         cx: &mut Context<Self>,
     ) {

@@ -89,7 +89,7 @@ impl TrackElement {
             }
             // One layer for every mark and glyph, so the scene orders the whole track once rather than once a line.
             let mut pictures_painted = 0;
-            window.paint_layer(bounds, |window| {
+            window.paint_layer(|window| {
                 for (at, ((index, prepared, clip), picture)) in
                     paint.visible.iter().zip(&paint.pictures).enumerate()
                 {

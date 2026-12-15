@@ -3,7 +3,7 @@ use super::wire::{coordinate, word};
 use flea::jsondoc::Json;
 use flea_gui::window::root::Root;
 use gpui::{
-    point, px, ClipboardItem, Keystroke, Modifiers, MouseButton, ScrollDelta, ScrollWheelEvent,
+    point, px, ClipboardItem, Keystroke, Modifiers, MouseButton, ScrollDelta, ScrollEvent,
     TestAppContext, TouchPhase, VisualTestContext, WindowHandle,
 };
 
@@ -32,15 +32,17 @@ pub(super) fn deliver(
             let mut key = match op {
                 "paste" => {
                     cx.write_to_clipboard(ClipboardItem::new_string(word(command, "text")?.into()));
-                    Keystroke::parse(
+                    Keystroke::parse_with_os(
                         command
                             .get("key")
                             .and_then(Json::as_str)
                             .unwrap_or("ctrl-v"),
+                        gpui::OperatingSystem::Linux,
                     )
                     .map_err(|e| e.to_string())?
                 }
-                _ => Keystroke::parse(word(command, "key")?).map_err(|e| e.to_string())?,
+                _ => Keystroke::parse_with_os(word(command, "key")?, gpui::OperatingSystem::Linux)
+                    .map_err(|e| e.to_string())?,
             };
             if op == "key" && key.key.chars().count() == 1 && key.modifiers == Modifiers::default()
             {
@@ -50,11 +52,12 @@ pub(super) fn deliver(
         }
         "mouse" => {
             let position = point(px(coordinate(command, "x")?), px(coordinate(command, "y")?));
-            let modifiers = Keystroke::parse(
+            let modifiers = Keystroke::parse_with_os(
                 command
                     .get("modifiers")
                     .and_then(Json::as_str)
                     .unwrap_or("a"),
+                gpui::OperatingSystem::Linux,
             )
             .map_err(|e| e.to_string())?
             .modifiers;
@@ -81,7 +84,7 @@ pub(super) fn deliver(
                 _ => return Err("invalid mouse phase".into()),
             }
         }
-        "wheel" => visual.simulate_event(ScrollWheelEvent {
+        "wheel" => visual.simulate_event(ScrollEvent {
             position: point(px(coordinate(command, "x")?), px(coordinate(command, "y")?)),
             delta: ScrollDelta::Pixels(point(
                 px(coordinate(command, "dx")?),
@@ -89,6 +92,7 @@ pub(super) fn deliver(
             )),
             modifiers: Modifiers::default(),
             touch_phase: TouchPhase::Moved,
+            source: gpui::ScrollSource::Pointer,
         }),
         "focus" => match command.get("active").and_then(Json::as_bool) {
             Some(true) => visual.update(|window, _| window.activate_window()),

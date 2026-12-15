@@ -6,7 +6,7 @@ use crate::{
 };
 use flea::protocol::RowFacts;
 use gpui::{
-    point, px, size, App, Entity, Global, Modifiers, Pixels, Point, ScrollDelta, ScrollWheelEvent,
+    point, px, size, App, Entity, Global, Modifiers, Pixels, Point, ScrollDelta, ScrollEvent,
     TestAppContext, TouchPhase, VisualTestContext,
 };
 use std::{cell::Cell, time::Duration};
@@ -75,11 +75,12 @@ fn pane_frames(cx: &mut VisualTestContext) -> usize {
 }
 
 fn wheel(cx: &mut VisualTestContext, at: Point<Pixels>) {
-    cx.simulate_event(ScrollWheelEvent {
+    cx.simulate_event(ScrollEvent {
         position: at,
         delta: ScrollDelta::Lines(point(0., -1.)),
         modifiers: Modifiers::none(),
         touch_phase: TouchPhase::Moved,
+        source: gpui::ScrollSource::Pointer,
     });
 }
 

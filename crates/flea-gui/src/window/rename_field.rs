@@ -10,8 +10,7 @@ use crate::path::{
 use gpui::{
     fill, point, px, quad, relative, size, App, BorderStyle, Bounds, ContentMask, CursorStyle,
     Element, ElementId, ElementInputHandler, Entity, GlobalElementId, GlyphRun, Hitbox,
-    HitboxBehavior, Hsla, InspectorElementId, IntoElement, LayoutId, Pixels, Position, Style,
-    Window,
+    HitboxBehavior, Hsla, InspectorElementId, LayoutId, Pixels, Position, Style, Window,
 };
 use std::rc::Rc;
 
@@ -64,13 +63,6 @@ pub(crate) struct FieldElement {
 impl FieldElement {
     pub(crate) fn new(shell: Entity<Shell>, side: usize) -> Self {
         Self { shell, side }
-    }
-}
-
-impl IntoElement for FieldElement {
-    type Element = Self;
-    fn into_element(self) -> Self {
-        self
     }
 }
 

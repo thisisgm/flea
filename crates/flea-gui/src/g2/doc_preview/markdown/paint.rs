@@ -265,7 +265,7 @@ impl MarkdownView {
             Bounds::new(origin + point(px(x), px(y)), size(px(w), px(h)))
         };
         window.with_content_mask(Some(ContentMask { bounds }), |window| {
-            window.paint_layer(bounds, |window| draw(self, &self.ops, &rect, window, cx));
+            window.paint_layer(|window| draw(self, &self.ops, &rect, window, cx));
         });
     }
 }
@@ -287,7 +287,7 @@ fn draw(
             Op::Quad { rect: r, color } => window.paint_quad(fill(rect(*r), *color)),
             Op::Decoration { rect: r, color } => {
                 let bounds = rect(*r);
-                window.paint_layer(bounds, |window| window.paint_quad(fill(bounds, *color)));
+                window.paint_layer(|window| window.paint_quad(fill(bounds, *color)));
             }
             Op::Text {
                 selected,
@@ -366,7 +366,7 @@ impl Render for MarkdownView {
                     view.text_release(cx);
                 }),
             )
-            .on_scroll_wheel(cx.listener(|view, event, _, cx| view.wheel(event, cx)))
+            .on_scroll(cx.listener(|view, event, _, cx| view.wheel(event, cx)))
             .on_mouse_up(
                 MouseButton::Left,
                 cx.listener(|view, event: &gpui::MouseUpEvent, _, cx| {

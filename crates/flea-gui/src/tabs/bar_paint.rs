@@ -3,8 +3,8 @@ use super::{Frame, HEIGHT, HIT_MIN, PAD_X};
 use crate::list::{Palette, Typeface};
 use gpui::{
     fill, point, px, relative, size, App, Bounds, CursorStyle, Element, ElementId, GlobalElementId,
-    GlyphRun, Hitbox, HitboxBehavior, Hsla, InspectorElementId, IntoElement, LayoutId, Pixels,
-    SharedString, Style, TextRun, TransformationMatrix, Window,
+    GlyphRun, Hitbox, HitboxBehavior, Hsla, InspectorElementId, LayoutId, Pixels, SharedString,
+    Style, TextRun, TransformationMatrix, Window,
 };
 use std::{cell::RefCell, rc::Rc};
 
@@ -178,13 +178,6 @@ pub struct StripElement {
 #[path = "bar_feedback.rs"]
 mod feedback;
 use feedback::frame_box;
-
-impl IntoElement for StripElement {
-    type Element = Self;
-    fn into_element(self) -> Self {
-        self
-    }
-}
 
 #[path = "bar_element.rs"]
 mod element;

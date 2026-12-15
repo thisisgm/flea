@@ -2,8 +2,8 @@
 use crate::list::Typeface;
 use gpui::{
     fill, point, px, relative, size, App, Bounds, Element, ElementId, GlobalElementId, GlyphRun,
-    Hsla, InspectorElementId, IntoElement, LayoutId, Pixels, SharedString, Style, TextRun,
-    TransformationMatrix, Window,
+    Hsla, InspectorElementId, LayoutId, Pixels, SharedString, Style, TextRun, TransformationMatrix,
+    Window,
 };
 use std::{cell::RefCell, rc::Rc};
 #[path = "query_paint.rs"]
@@ -232,13 +232,6 @@ fn paint_line(
     let baseline =
         window.pixel_snap(top + (px(height) - line.ascent - line.descent) / 2. + line.ascent);
     let _ = window.paint_glyph_run(point(x, baseline), run, color);
-}
-
-impl IntoElement for StripElement {
-    type Element = Self;
-    fn into_element(self) -> Self {
-        self
-    }
 }
 
 impl Element for StripElement {

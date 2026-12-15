@@ -1,7 +1,7 @@
 //! Regressions deliver platform events through the mounted Root and its real focus owners.
 use super::super::*;
 use gpui::{
-    point, px, Bounds, Modifiers, Pixels, Point, ScrollDelta, ScrollWheelEvent, VisualTestContext,
+    point, px, Bounds, Modifiers, Pixels, Point, ScrollDelta, ScrollEvent, VisualTestContext,
 };
 
 fn key(cx: &mut TestAppContext, handle: Handle, value: &str) {
@@ -12,7 +12,7 @@ fn key(cx: &mut TestAppContext, handle: Handle, value: &str) {
 fn wheel(cx: &mut TestAppContext, handle: Handle, at: Point<Pixels>, delta: ScrollDelta) {
     let mut visual = VisualTestContext::from_window(handle.into(), cx);
     visual.simulate_mouse_move(at, None, Modifiers::none());
-    visual.simulate_event(ScrollWheelEvent {
+    visual.simulate_event(ScrollEvent {
         position: at,
         delta,
         ..Default::default()

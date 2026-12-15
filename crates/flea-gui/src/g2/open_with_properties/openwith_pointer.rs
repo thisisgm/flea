@@ -12,7 +12,7 @@ pub(super) struct Wheel {
 
 impl Wheel {
     /// Rows the event moves; an event the list cannot take still ends or starts its stroke.
-    fn steps(&mut self, event: &gpui::ScrollWheelEvent, row_height: f32, takes: bool) -> i32 {
+    fn steps(&mut self, event: &gpui::ScrollEvent, row_height: f32, takes: bool) -> i32 {
         use crate::input::{scroll, wheel_delivery};
         use flea::ui_logic_context_menus::fit;
         use gpui::TouchPhase;
@@ -58,7 +58,7 @@ impl OpenWith {
     }
 
     /// The shipped menu list folds raw notches or gained touchpad travel, with no momentum tail.
-    pub fn scroll(&mut self, event: &gpui::ScrollWheelEvent, row_height: f32) {
+    pub fn scroll(&mut self, event: &gpui::ScrollEvent, row_height: f32) {
         let takes = !self.opening && self.applications() > 0;
         let steps = self.wheel.steps(event, row_height, takes);
         if steps != 0 {

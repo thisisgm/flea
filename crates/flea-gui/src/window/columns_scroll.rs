@@ -4,7 +4,7 @@ use crate::input::{
     scroll::{Axis, Limits},
     wheel_ms_since as ms_since, Frame, Glide, PaneInput,
 };
-use gpui::{ScrollWheelEvent, TouchPhase};
+use gpui::{ScrollEvent, TouchPhase};
 use std::{rc::Rc, time::Instant};
 
 #[derive(Default)]
@@ -145,7 +145,7 @@ impl Scrolling {
 
     pub fn wheel(
         &mut self,
-        event: &ScrollWheelEvent,
+        event: &ScrollEvent,
         clock: (Instant, Option<u32>),
         reduced: bool,
     ) -> bool {
@@ -285,7 +285,7 @@ mod tests {
             grow: Default::default(),
             cell_origin: (0., 0.),
         };
-        let wheel = |y| ScrollWheelEvent {
+        let wheel = |y| ScrollEvent {
             delta: ScrollDelta::Lines(point(0., y)),
             ..Default::default()
         };
@@ -330,7 +330,7 @@ mod tests {
             let host = shell.panes[0].as_ref().unwrap();
             let columns = host.columns.as_ref().unwrap();
             let frame = columns.scroll[Slot::Parent.index()].input.frame.unwrap();
-            let event = ScrollWheelEvent {
+            let event = ScrollEvent {
                 position: frame.bounds.center(),
                 delta: ScrollDelta::Lines(point(0., 3.)),
                 ..Default::default()
