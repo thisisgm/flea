@@ -97,6 +97,20 @@ impl Render for PathView {
     }
 }
 
+// The double-click word around `at`, clamped to the text and its nearest UTF-8 char boundary.
+pub(super) fn word_span(text: &str, at: usize) -> (usize, usize) {
+    let word = |c: char| c != '/' && !c.is_whitespace();
+    let at = text.floor_char_boundary(at.min(text.len()));
+    let start = text[..at]
+        .char_indices()
+        .rfind(|&(_, c)| !word(c))
+        .map_or(0, |(cut, c)| cut + c.len_utf8());
+    let end = text[at..]
+        .find(|c: char| !word(c))
+        .map_or(text.len(), |cut| at + cut);
+    (start, end)
+}
+
 // A release ends the popup press wherever it lands, even after a key between press and release hid the hover.
 fn release(view: Entity<PathView>) -> impl IntoElement {
     canvas(
@@ -238,14 +252,7 @@ impl PathView {
             1 if event.modifiers.shift => self.entry.select_to(at),
             1 => self.entry.move_to(at),
             2 => {
-                let text = &self.entry.text;
-                let word = |c: char| c != '/' && !c.is_whitespace();
-                let start = text[..at]
-                    .rfind(|c: char| !word(c))
-                    .map_or(0, |cut| cut + 1);
-                let end = text[at..]
-                    .find(|c: char| !word(c))
-                    .map_or(text.len(), |cut| at + cut);
+                let (start, end) = word_span(&self.entry.text, at);
                 self.entry.move_to(start);
                 self.entry.select_to(end);
             }
@@ -356,5 +363,33 @@ impl PathView {
             self.reveal();
             cx.notify();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::word_span;
+
+    #[test]
+    fn word_span_clamps_past_the_end() {
+        assert_eq!(word_span("abc/def", usize::MAX), (4, 7));
+        assert_eq!(word_span("abc/def", 7), (4, 7));
+    }
+
+    #[test]
+    fn word_span_snaps_inside_a_multibyte_char() {
+        let text = "/home/gm/caf\u{00E9}/doc";
+        let (start, end) = word_span(text, 13);
+        assert_eq!((start, end), (9, 14));
+        assert_eq!(&text[start..end], "caf\u{00E9}");
+    }
+
+    #[test]
+    fn word_span_steps_over_multibyte_whitespace() {
+        let text = "/home/gm/\u{00A0}caf\u{00E9}/doc";
+        let (start, end) = word_span(text, 12);
+        assert!(text.is_char_boundary(start));
+        assert_eq!((start, end), (11, 16));
+        assert_eq!(&text[start..end], "caf\u{00E9}");
     }
 }

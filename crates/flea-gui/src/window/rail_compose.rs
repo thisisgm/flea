@@ -135,14 +135,19 @@ impl Shell {
                 .settings
                 .rail_mode(viewport.width.into(), self.view, self.dual_min());
         crate::window::glass::rail_overlay(window, mode == Mode::Overlay, cx);
+        let mut shared = false;
         if join.host.read(cx).rail.mode() != mode {
             join.host.update(cx, |host, cx| host.set_mode(mode, cx));
+            shared = true;
         }
         if mode == Mode::Hidden {
             self.input.remove("rail");
             if self.dual_focus.rail.contains_focused(window, cx) {
                 window.focus(&self.overlay_return_focus(cx), cx);
                 self.keyboard.context = flea::keys::Context::Listing;
+            }
+            if shared {
+                self.refresh_shared_slots();
             }
             return;
         }
@@ -155,8 +160,12 @@ impl Shell {
         let changed = join.host.read(cx).rail.wants().focus != held;
         if changed {
             join.host.update(cx, |host, cx| host.focus(held, cx));
+            shared = true;
         }
         if !join.host.read(cx).rail.shown() {
+            if shared {
+                self.refresh_shared_slots();
+            }
             return;
         }
         let face = self.active_typeface();
@@ -164,7 +173,7 @@ impl Shell {
             .network
             .as_ref()
             .is_some_and(|network| network.menu.borrow().opened());
-        join.places.update(cx, |producer, cx| {
+        let changed = join.places.update(cx, |producer, cx| {
             producer.side = self.focus_side;
             let mut model = producer.model.borrow_mut();
             let changed =
@@ -180,7 +189,11 @@ impl Shell {
                 producer.typeface = face;
                 cx.notify();
             }
+            changed
         });
+        if shared || changed {
+            self.refresh_shared_slots();
+        }
     }
 }
 

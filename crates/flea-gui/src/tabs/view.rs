@@ -296,6 +296,9 @@ impl Shell {
                 view
             }
         };
+        if font_changed || view.read(cx).frame != frame {
+            self.refresh_shared_slots();
+        }
         view.update(cx, |strip, cx| {
             if strip.frame != frame || font_changed {
                 strip.frame = frame;
@@ -304,7 +307,6 @@ impl Shell {
         });
         self.slots.tabs = Some(view.into());
     }
-
     pub(crate) fn tab_tap(
         &mut self,
         position: Point<Pixels>,
@@ -314,7 +316,6 @@ impl Shell {
     ) {
         self.tab_tap_hit(self.tab_hit(position), middle, window, cx);
     }
-
     pub(crate) fn tab_tap_hit(
         &mut self,
         hit: Hit,
@@ -338,7 +339,6 @@ impl Shell {
         });
         self.tabs_changed(window, cx);
     }
-
     pub(crate) fn end_tab_drag(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.resolve_held_tab();
         let now = self.tab_now();

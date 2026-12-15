@@ -298,3 +298,98 @@ fn smooth_columns_rehover_and_scrollbar_fade_replay_static_slots(cx: &mut TestAp
         assert_eq!(counts(cx), before, "fade opacity {opacity}");
     }
 }
+
+#[gpui::test]
+fn cached_slots_survive_menu_close_before_pane_motion(cx: &mut TestAppContext) {
+    let (shell, cx) = mounted(cx, "list");
+    cx.update(|_, cx| cx.set_reduce_motion(false));
+    cx.background_executor.advance_clock(Duration::from_secs(2));
+    frame(cx);
+    let initial = counts(cx);
+    assert!(initial.into_iter().all(|count| count > 0), "{initial:?}");
+    cx.update(|window, cx| {
+        shell.update(cx, |shell, cx| {
+            shell.open_menu(0, Some(0), (40., 100.), window, cx);
+            let id = shell.menu.captured.as_ref().expect("menu snapshot").id;
+            for response in [
+                format!(
+                    r#"{{"t":"menuaction","id":{id},"op":"snapshot","ok":true,"kinds":[16384]}}"#
+                ),
+                format!(
+                    r#"{{"t":"menuaction","id":{id},"op":"applications","ok":true,"applications":[]}}"#
+                ),
+            ] {
+                shell.receive(0, crate::backend::Event::Producer(response), window, cx);
+            }
+            assert!(shell.menu_opened());
+        })
+    });
+    cx.background_executor
+        .advance_clock(Duration::from_millis(200));
+    crate::g2::context_menus::element::PAINTED.with(|painted| painted.borrow_mut().clear());
+    frame(cx);
+    crate::g2::context_menus::element::PAINTED.with(|painted| {
+        assert!(!painted.borrow().is_empty(), "menu card must paint");
+    });
+    // Closing starts the 140 ms fade; a midpoint frame settles Shell while the closing card stays mounted.
+    cx.simulate_keystrokes("escape");
+    frame(cx);
+    cx.background_executor
+        .advance_clock(Duration::from_millis(70));
+    crate::g2::context_menus::element::PAINTED.with(|painted| painted.borrow_mut().clear());
+    frame(cx);
+    crate::g2::context_menus::element::PAINTED.with(|painted| {
+        assert!(
+            !painted.borrow().is_empty(),
+            "closing card must still paint mid-fade"
+        );
+    });
+    let fading = counts(cx);
+    assert!(fading.into_iter().zip(initial).all(|(new, old)| new > old));
+    // Once the fade ends, Root redraws without the card while Shell stays clean and cached.
+    let draws_before_end = shell.read_with(cx, |shell, _| shell.presentation.activity.draws);
+    crate::g2::context_menus::element::PAINTED.with(|painted| painted.borrow_mut().clear());
+    cx.background_executor
+        .advance_clock(Duration::from_millis(80));
+    frame(cx);
+    frame(cx);
+    assert!(
+        shell.read_with(cx, |shell, _| shell.presentation.activity.draws) > draws_before_end,
+        "Root must draw when the closing menu fade finishes"
+    );
+    crate::g2::context_menus::element::PAINTED.with(|painted| {
+        assert!(painted.borrow().is_empty(), "closing card must unmount");
+    });
+    assert_eq!(
+        counts(cx),
+        fading,
+        "Shell must replay its cache as the card unmounts"
+    );
+    let initial_frame = list_frame(&shell, cx);
+    let at = point(
+        initial_frame.bounds.left() + px(90.),
+        initial_frame.bounds.top() + px(2.5 * initial_frame.row),
+    );
+    cx.simulate_mouse_move(at, None, Modifiers::none());
+    wheel(cx, at);
+    frame(cx);
+    let after_first = counts(cx);
+    assert!(list_frame(&shell, cx).scroll > initial_frame.scroll);
+    assert!(
+        after_first
+            .into_iter()
+            .zip(fading)
+            .all(|(new, old)| new > old),
+        "stale child caches must rebuild instead of replaying across Shell's cached frame"
+    );
+    let first_scroll = list_frame(&shell, cx).scroll;
+    wheel(cx, at);
+    frame(cx);
+    assert!(list_frame(&shell, cx).scroll > first_scroll);
+    assert_eq!(
+        counts(cx),
+        after_first,
+        "rebuilt slots must replay on the next motion frame"
+    );
+    assert!(shell.read_with(cx, |shell, _| shell.slots.motion.replay == Replay::Motion));
+}
