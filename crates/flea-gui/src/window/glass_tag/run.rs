@@ -254,6 +254,20 @@ impl Tagger {
         self.eval_rule(&lua_exit_rule(self.pid), false);
     }
 
+    /// Runs `stop` off the caller thread and gives up after `timeout` if a pass is wedged.
+    pub(crate) fn stop_within(&self, timeout: Duration) -> bool {
+        self.lock().stopped = true;
+        let tagger = self.clone();
+        let (done_tx, done_rx) = std::sync::mpsc::sync_channel(1);
+        let spawned = std::thread::Builder::new()
+            .name("flea-glass-stop".into())
+            .spawn(move || {
+                tagger.stop();
+                let _ = done_tx.send(());
+            });
+        spawned.is_ok() && done_rx.recv_timeout(timeout).is_ok()
+    }
+
     fn set_rule(&self, opacity: Option<(f64, f64)>) {
         self.eval_rule(&lua_owned_rule(self.pid, opacity), opacity.is_some());
     }
@@ -342,3 +356,7 @@ pub(crate) fn warn_once(message: &str) {
         eprintln!("flea-gui: window transparency tag skipped: {message}");
     }
 }
+
+#[cfg(test)]
+#[path = "stop_tests.rs"]
+mod stop_tests;

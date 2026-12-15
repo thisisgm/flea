@@ -254,7 +254,7 @@ fn hidden_list_preview_skips_work_and_resubscribes_after_collapse_and_in_columns
     assert_eq!(host::PATH_COPIES.get(), 0);
     assert_eq!(host::PRODUCER_PARSES.get(), 0);
     assert_eq!(scans(cx), hidden_scans);
-
+    set_cursor(&shell, cx, 0);
     cx.simulate_keystrokes("alt-p");
     draw(cx);
     let rail = geometry(&shell, cx).panes[0].x;
@@ -281,7 +281,6 @@ fn hidden_list_preview_skips_work_and_resubscribes_after_collapse_and_in_columns
             cx,
         );
     });
-    set_cursor(&shell, cx, 0);
     edit(&shell, cx, |shell, _, cx| {
         shell.view = View::Columns;
         cx.notify();

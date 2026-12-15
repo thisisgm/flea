@@ -124,6 +124,17 @@ pub fn open(
     events: async_channel::Receiver<Event>,
     cx: &mut App,
 ) -> Task<Result<WindowHandle<Root>, String>> {
+    open_following(launch, locale, events, |_, _, _| {}, cx)
+}
+
+/// Opens the main window; `follow` subscribes the shell inside the build, before the first frame.
+pub fn open_following(
+    launch: Launch,
+    locale: locale::Snapshot,
+    events: async_channel::Receiver<Event>,
+    follow: impl FnOnce(&mut Shell, &mut Window, &mut gpui::Context<Shell>) + 'static,
+    cx: &mut App,
+) -> Task<Result<WindowHandle<Root>, String>> {
     let title = locale.catalog.tr("app.name");
     // Every empty hero reads Settings > View's two empty folder rows, and every row Highlight on hover, from the first frame.
     crate::g2::status_feedback::hero::EmptyLook::apply(&launch.settings.data, cx);
@@ -170,6 +181,8 @@ pub fn open(
             shell.follow_media_volume(window, cx);
             shell.follow_file_drags(window, cx);
             shell.start_update_polling(window, cx);
+            // Locale and presentation subscribe here, so no reload published before the first frame is missed.
+            follow(shell, window, cx);
         });
         gpu_report::start(&shell, window, cx);
         let weak = shell.downgrade();

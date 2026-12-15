@@ -7,7 +7,7 @@ use crate::presentation::fonts::{shell_value, uncomment};
 use flea::jsondoc::{self, Json};
 use std::collections::BTreeSet;
 
-pub use events::{follow, start, stop};
+pub use events::{follow, start, stop, stop_within};
 
 /// The Hyprland tag Omarchy's transparency hotkey sets; Omarchy's own rule then draws the window at its Transparent opacity.
 pub const TAG: &str = "transparent";

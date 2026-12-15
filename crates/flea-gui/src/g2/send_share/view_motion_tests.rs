@@ -157,3 +157,32 @@ fn r3_e_the_mountable_view_draws_the_overlay_for_its_slot() {
     assert_eq!(probe.painted, 2, "one server-marked row per share");
     assert_eq!(probe.picked, Some(0), "the keyboard cursor is the pick");
 }
+
+// A key tapped between press and release switches GPUI to keyboard modality; the release still picks.
+#[test]
+fn a_key_between_press_and_release_still_picks_the_share() {
+    let (mut visual, browser, probe, _, _) = open_motion();
+    browser.borrow_mut().open(
+        "smb://nas",
+        "nas",
+        &["media".to_string(), "docs".to_string()],
+    );
+    draw(&mut visual);
+    let row = point(px(450.), px(ROW as f32 * 1.5));
+    visual.simulate_mouse_move(row, None, Modifiers::none());
+    draw(&mut visual);
+    visual.simulate_mouse_down(row, MouseButton::Left, Modifiers::none());
+    draw(&mut visual);
+    visual.simulate_keystrokes("a");
+    assert!(
+        visual.update(|window, _| window.last_input_was_keyboard()),
+        "the key press leaves the window in keyboard modality"
+    );
+    visual.simulate_mouse_up(row, MouseButton::Left, Modifiers::none());
+    draw(&mut visual);
+    assert_eq!(
+        probe.borrow().pick.clone(),
+        Some(("smb://nas/docs/".to_string(), "docs".to_string())),
+        "a release over the pressed row picks its share after a key press"
+    );
+}

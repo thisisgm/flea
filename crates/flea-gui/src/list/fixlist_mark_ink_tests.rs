@@ -131,3 +131,39 @@ fn fixlist_crcmpo1_f3_f4_dual_marks_rest_in_the_muted_frame() {
         );
     }
 }
+
+// A chooser's selected row keeps its selection icon marks, cut or not, never the picker-less foreground.
+#[test]
+fn picker_selected_row_marks_draw_the_selection_file_icon() {
+    use crate::row::marks::ClipMark;
+
+    let mut palette = Palette::inherited(&gpui::TextStyle::default(), Theme::from_text(LATTE));
+    let sunset = Theme::from_text(SUNSET);
+    let icon = sunset.accent;
+    let cut_icon = sunset.foreground;
+    palette.selection.icon = icon;
+    palette.selection.cut_icon = cut_icon;
+    assert_ne!(icon, cut_icon);
+    assert_ne!(palette.foreground, icon);
+    assert_ne!(palette.metadata_frame, icon);
+    let view = ListView {
+        picker: Some(true),
+        ..ListView::default()
+    };
+    let marked = RowState {
+        selected: true,
+        ..RowState::default()
+    };
+    assert_eq!(
+        mark_ink(&shown(marked), &view, palette, &pane(true)),
+        icon,
+        "a selected picker row keeps the selection icon"
+    );
+    let mut cut = shown(marked);
+    cut.clip = Some(ClipMark::Cut);
+    assert_eq!(
+        mark_ink(&cut, &view, palette, &pane(true)),
+        cut_icon,
+        "a selected cut picker row keeps the cut selection icon"
+    );
+}

@@ -324,7 +324,11 @@ impl ListingView {
                             .try_global::<crate::palette::Theme>()
                             .copied()
                             .unwrap_or_default();
-                        let palette = crate::list::Palette::inherited(&window.text_style(), theme);
+                        let mut palette =
+                            crate::list::Palette::inherited(&window.text_style(), theme);
+                        // Checked boxes draw on the marked plate in its lifted icon ink.
+                        palette.selection =
+                            palette.selection.for_window(palette.background, window, cx);
                         window.with_content_mask(
                             Some(gpui::ContentMask {
                                 bounds: state.bounds,

@@ -227,7 +227,7 @@ fn listen(viewport: &Viewport, bounds: Bounds<Pixels>, hitbox: Hitbox, window: &
         window.refresh();
     });
     window.on_mouse_event(move |e: &ScrollEvent, phase, window, cx| {
-        if phase != DispatchPhase::Bubble || !hitbox.is_hovered(window) {
+        if phase != DispatchPhase::Bubble || !hitbox.should_handle_scroll(window) {
             return;
         }
         let (delta, lines) = match e.delta {

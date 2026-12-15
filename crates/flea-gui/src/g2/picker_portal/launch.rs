@@ -279,6 +279,8 @@ fn run(
     // The chooser draws in the system font as the window does, so it resolves fontconfig's family before its first frame.
     let (fonts, presentation) = crate::presentation::Service::start();
     application.run(move |cx: &mut App| {
+        // The chooser draws text as the main window does, grayscale with its contrast.
+        cx.set_text_rendering_mode(gpui::TextRenderingMode::Grayscale);
         presentation.install(cx);
         crate::presentation::epoch::launch(&locale.catalog, &presentation.fonts.family, cx);
         cx.set_global(presentation.fonts.typeface(&settings));
@@ -294,7 +296,11 @@ fn run(
             // The service watches only while it is held, so the reader keeps it for the window's life.
             let _watching = fonts;
             while let Ok(snapshot) = updates.recv().await {
-                let face = snapshot.fonts.typeface(&settled);
+                // Each reload reads ui.json again, so a text size changed since launch is kept.
+                let read = cx
+                    .background_executor()
+                    .spawn(async { crate::window::startup::load_settings() });
+                let face = reload_face(&snapshot.fonts, &settled, read.await);
                 cx.update(|cx| {
                     snapshot.install(cx);
                     cx.set_global(face);
@@ -317,6 +323,20 @@ fn run(
         );
     });
     i32::from(failed.get())
+}
+
+fn reload_face(
+    fonts: &crate::presentation::Fonts,
+    settled: &flea::jsondoc::Json,
+    loaded: Result<crate::window::startup::Settings, String>,
+) -> crate::list::Typeface {
+    let settings = loaded
+        .map(|settings| settings.data)
+        .unwrap_or_else(|error| {
+            eprintln!("flea-gui: picker settings reload: {error}");
+            settled.clone()
+        });
+    fonts.typeface(&settings)
 }
 
 struct PickerSetup {

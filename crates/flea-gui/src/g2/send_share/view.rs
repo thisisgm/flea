@@ -284,7 +284,7 @@ impl Element for ShareBrowserElement {
             } else {
                 None
             };
-            if !up_box.is_hovered(window) {
+            if !up_box.is_hovered_at(event.position, window) {
                 return;
             }
             cx.stop_propagation();

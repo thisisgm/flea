@@ -21,6 +21,8 @@ mod keys_tests;
 #[cfg(test)]
 mod listing_tests;
 #[cfg(test)]
+mod picker_checkbox_tests;
+#[cfg(test)]
 mod rev_r4_tests;
 #[cfg(test)]
 mod route_ports_tests;

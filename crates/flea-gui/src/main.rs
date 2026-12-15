@@ -23,15 +23,23 @@ mod backend_log_tests;
 
 // Override MALLOC_ARENA_MAX to bound retained heap while the UI and workers share two arenas.
 const GUI_ARENA_MAX: i32 = 2;
+// Keep refused-startup cleanup bounded so a wedged compositor cannot hang the exit path.
+const REFUSED_GLASS_STOP_WAIT: std::time::Duration = std::time::Duration::from_millis(500);
 
-fn finish_opening<T>(opened: Result<T, String>, notice: &DriverNotice) -> T {
-    opened.unwrap_or_else(|error| {
-        renderer::unavailable(&error, &backend_log::take_refusals(), notice);
-        let _ = std::io::stdout().flush();
-        let _ = std::io::stderr().flush();
-        // Exit directly with UNAVAILABLE so renderer refusal ends non-zero instead of returning 0 from application().run().
-        std::process::exit(renderer::UNAVAILABLE);
-    })
+fn finish_opening<T>(result: Result<T, String>, notice: &DriverNotice) -> T {
+    match result {
+        Ok(window) => window,
+        Err(error) => {
+            renderer::unavailable(&error, &backend_log::take_refusals(), notice);
+            let _ = std::io::stdout().flush();
+            let _ = std::io::stderr().flush();
+            if !window::glass_tag::stop_within(REFUSED_GLASS_STOP_WAIT) {
+                eprintln!("flea-gui: compositor glass cleanup timed out during startup refusal");
+                let _ = std::io::stderr().flush();
+            }
+            std::process::exit(renderer::UNAVAILABLE);
+        }
+    }
 }
 
 fn locale_failed(error: std::io::Error) -> ! {
@@ -165,18 +173,21 @@ fn main() {
             presentation.install(cx);
             presentation::epoch::launch(&locale.catalog, &presentation.fonts.family, cx);
             let notice = DriverNotice::new(&locale.catalog);
-            let opening = window::open(launch, locale, events, cx);
-            let glass = presentation.theme.glass;
-            // The window opens on the first foreground turn; the rest of startup follows it.
+            // Hyprland's rule and tagger are armed before the window maps, so the first frame lands in its glass.
+            window::glass_tag::start(presentation.theme.glass);
+            let opening = window::open_following(
+                launch,
+                locale,
+                events,
+                move |shell, window, cx| {
+                    shell.follow_locale(&service, cx);
+                    shell.follow_presentation(&presentation_service, window, cx);
+                },
+                cx,
+            );
+            // The window opens on the first foreground turn and follows locale and presentation from its first frame.
             cx.spawn(async move |cx| {
-                let window = finish_opening(opening.await, &notice);
-                window::glass_tag::start(glass);
-                let _ = window.update(cx, |root, window, cx| {
-                    root.shell.update(cx, |shell, cx| {
-                        shell.follow_locale(&service, cx);
-                        shell.follow_presentation(&presentation_service, window, cx);
-                    })
-                });
+                let _window = finish_opening(opening.await, &notice);
                 cx.update(|cx| cx.activate(true));
             })
             .detach();
