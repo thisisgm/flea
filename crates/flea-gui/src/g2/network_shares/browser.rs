@@ -212,18 +212,12 @@ impl gpui::Render for ShareView {
                 cx.notify();
             }
         }))
-        .on_scroll_wheel(|_, _, cx| cx.stop_propagation())
+        .on_scroll(|_, _, cx| cx.stop_propagation())
         .on_mouse_down(gpui::MouseButton::Right, |_, _, cx| cx.stop_propagation())
     }
 }
 
 struct Rows(Entity<ShareView>);
-impl IntoElement for Rows {
-    type Element = Self;
-    fn into_element(self) -> Self {
-        self
-    }
-}
 impl Element for Rows {
     type RequestLayoutState = ();
     type PrepaintState = ();

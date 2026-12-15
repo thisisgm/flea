@@ -44,7 +44,7 @@ impl GridView {
 impl crate::state::Shell {
     pub(crate) fn grid_wheel(
         &mut self,
-        event: &gpui::ScrollWheelEvent,
+        event: &gpui::ScrollEvent,
         window: &mut gpui::Window,
         cx: &mut gpui::Context<Self>,
     ) {

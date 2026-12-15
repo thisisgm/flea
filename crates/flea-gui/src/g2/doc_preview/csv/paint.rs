@@ -284,7 +284,7 @@ impl Render for CsvView {
         self.selectable(cx)
             .relative()
             .size_full()
-            .on_scroll_wheel(cx.listener(|view, event, _, cx| view.wheel(event, cx)))
+            .on_scroll(cx.listener(|view, event, _, cx| view.wheel(event, cx)))
             .child(
                 canvas(
                     move |bounds, window, cx: &mut App| {

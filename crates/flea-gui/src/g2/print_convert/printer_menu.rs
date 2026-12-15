@@ -252,7 +252,7 @@ pub(super) fn overlay(view: &OutputView, cx: &mut Context<OutputView>) -> gpui::
             cx.stop_propagation();
             view.printer_pointer(e.position.x.into(), e.position.y.into(), false, window, cx);
         }))
-        .on_scroll_wheel(cx.listener(|view, e: &gpui::ScrollWheelEvent, _, cx| {
+        .on_scroll(cx.listener(|view, e: &gpui::ScrollEvent, _, cx| {
             cx.stop_propagation();
             let x = e.position.x.into();
             let y = e.position.y.into();

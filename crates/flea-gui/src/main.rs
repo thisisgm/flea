@@ -29,7 +29,7 @@ fn finish_opening<T>(opened: Result<T, String>, notice: &DriverNotice) -> T {
         renderer::unavailable(&error, &backend_log::take_refusals(), notice);
         let _ = std::io::stdout().flush();
         let _ = std::io::stderr().flush();
-        // The startup callback precedes the event loop, which clears an earlier quit request.
+        // Exit directly with UNAVAILABLE so renderer refusal ends non-zero instead of returning 0 from application().run().
         std::process::exit(renderer::UNAVAILABLE);
     })
 }
@@ -165,15 +165,21 @@ fn main() {
             presentation.install(cx);
             presentation::epoch::launch(&locale.catalog, &presentation.fonts.family, cx);
             let notice = DriverNotice::new(&locale.catalog);
-            let window = finish_opening(window::open(launch, locale, events, cx), &notice);
-            window::glass_tag::start(presentation.theme.glass);
-            let _ = window.update(cx, |root, window, cx| {
-                root.shell.update(cx, |shell, cx| {
-                    shell.follow_locale(&service, cx);
-                    shell.follow_presentation(&presentation_service, window, cx);
-                })
-            });
-            cx.activate(true);
+            let opening = window::open(launch, locale, events, cx);
+            let glass = presentation.theme.glass;
+            // The window opens on the first foreground turn; the rest of startup follows it.
+            cx.spawn(async move |cx| {
+                let window = finish_opening(opening.await, &notice);
+                window::glass_tag::start(glass);
+                let _ = window.update(cx, |root, window, cx| {
+                    root.shell.update(cx, |shell, cx| {
+                        shell.follow_locale(&service, cx);
+                        shell.follow_presentation(&presentation_service, window, cx);
+                    })
+                });
+                cx.update(|cx| cx.activate(true));
+            })
+            .detach();
         });
     window::glass_tag::stop();
     flea_gui::g2::doc_preview::reap();

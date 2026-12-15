@@ -5,8 +5,8 @@ use crate::list::Typeface;
 use flea::ui_logic_media_preview::picture::fit;
 use gpui::{
     fill, point, px, relative, App, Bounds, Corners, Element, ElementId, Font, GlobalElementId,
-    GlyphRun, Hsla, ImageId, InspectorElementId, IntoElement, LayoutId, Pixels, RenderImage, Style,
-    TextRun, TransformationMatrix, Window,
+    GlyphRun, Hsla, ImageId, InspectorElementId, LayoutId, Pixels, RenderImage, Style, TextRun,
+    TransformationMatrix, Window,
 };
 use std::{cell::RefCell, rc::Rc, sync::Arc};
 
@@ -102,13 +102,6 @@ pub struct MediaElement {
 /// Lines the paint draws, shaped in prepaint, each with the line height it sits in.
 pub struct Shaped {
     lines: Vec<(Rc<GlyphRun>, f32)>,
-}
-
-impl IntoElement for MediaElement {
-    type Element = Self;
-    fn into_element(self) -> Self {
-        self
-    }
 }
 
 fn mark(bounds: Bounds<Pixels>, glyph: Glyph, ink: Hsla, window: &mut Window, cx: &mut App) {

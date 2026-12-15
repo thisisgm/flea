@@ -4,7 +4,7 @@ use super::{
     Glide, PaneInput,
 };
 use crate::{list::pane::Pane, state::Shell, window::startup::View};
-use gpui::{Context, ScrollDelta, ScrollWheelEvent, TouchPhase, Window};
+use gpui::{Context, ScrollDelta, ScrollEvent, TouchPhase, Window};
 use std::time::Instant;
 
 #[cfg(test)]
@@ -12,7 +12,7 @@ use std::time::Instant;
 mod parity_tests;
 
 /// One native event in the shared scroll policy's units; cancellation is handled by the motion owner.
-pub(crate) fn delivery(event: &ScrollWheelEvent, in_stroke: bool) -> Option<Wheel> {
+pub(crate) fn delivery(event: &ScrollEvent, in_stroke: bool) -> Option<Wheel> {
     Some(match event.delta {
         ScrollDelta::Lines(lines) => Wheel {
             angle: f64::from(lines.y) / scroll::FORK_NOTCH_LINES * scroll::NOTCH_UNITS,
@@ -158,7 +158,7 @@ impl Shell {
     pub(crate) fn pointer_wheel(
         &mut self,
         side: usize,
-        event: &ScrollWheelEvent,
+        event: &ScrollEvent,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {

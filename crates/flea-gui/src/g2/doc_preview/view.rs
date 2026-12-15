@@ -4,7 +4,7 @@ use super::surface::{Command, Surface};
 use crate::pane::swap::{CAP_MS, MIN_SHOW_MS};
 use flea::i18n::I18n;
 use flea::ui_logic_doc_preview::viewer;
-use gpui::{App, Context, Hsla, ScrollWheelEvent, Task, Window};
+use gpui::{App, Context, Hsla, ScrollEvent, Task, Window};
 use std::{cell::Cell, time::Instant};
 
 /// The theme roles the surface reads: the window ground decides whether the white page takes its veil.
@@ -365,7 +365,7 @@ impl PdfView {
         cx.notify();
     }
 
-    fn wheel(&mut self, event: &ScrollWheelEvent, cx: &mut Context<Self>) {
+    fn wheel(&mut self, event: &ScrollEvent, cx: &mut Context<Self>) {
         let delta = f64::from(crate::input::scroll::wheel_delta(&event.delta).y);
         if self.surface.continuous {
             let top = self.surface.view_top - delta;

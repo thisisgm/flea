@@ -11,7 +11,7 @@ use crate::{
 };
 use fixture::{images, pending, thumbnail, windows};
 use flea::protocol::Reply;
-use gpui::{point, px, Modifiers, MouseButton, ScrollDelta, ScrollWheelEvent, TestAppContext};
+use gpui::{point, px, Modifiers, MouseButton, ScrollDelta, ScrollEvent, TestAppContext};
 use std::time::Duration;
 
 #[path = "deletion_grid_fixture.rs"]
@@ -92,7 +92,7 @@ fn deletion(
                 let grid = shell.panes[0].as_ref().unwrap().grid.as_ref().unwrap();
                 let layout = grid.view.layout(Shown::All(IMAGES));
                 let delta = layout.row_top(TARGET / layout.columns) - layout.height / 2.;
-                let event = ScrollWheelEvent {
+                let event = ScrollEvent {
                     position: grid.state.borrow().bounds.center(),
                     delta: ScrollDelta::Pixels(point(px(0.), px(-delta))),
                     ..Default::default()

@@ -2,7 +2,7 @@
 use super::{element::Source, Owner};
 use gpui::{
     prelude::*, EntityId, MouseDownEvent, MouseExitEvent, MouseMoveEvent, MouseUpEvent,
-    ScrollWheelEvent, Window,
+    ScrollEvent, Window,
 };
 
 pub(crate) fn key_events<E: InteractiveElement>(root: E, owner: Owner, entity: EntityId) -> E {
@@ -71,7 +71,7 @@ pub(super) fn listen(owner: &Owner, source: Source, entity: EntityId, window: &m
         }
     });
     let scrolled = owner.clone();
-    window.on_mouse_event(move |_: &ScrollWheelEvent, phase, _, cx| {
+    window.on_mouse_event(move |_: &ScrollEvent, phase, _, cx| {
         if phase.capture() && scrolled.borrow_mut().dismiss() {
             cx.notify(entity);
         }

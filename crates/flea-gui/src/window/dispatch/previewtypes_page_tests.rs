@@ -7,9 +7,7 @@ use crate::{
     window::selection_preview::{docs::Doc, Mounted},
 };
 use flea::ui_logic_doc_preview::html::View;
-use gpui::{
-    point, px, size, Entity, ScrollDelta, ScrollWheelEvent, TestAppContext, VisualTestContext,
-};
+use gpui::{point, px, size, Entity, ScrollDelta, ScrollEvent, TestAppContext, VisualTestContext};
 use std::time::{Duration, Instant};
 
 fn doc<R>(
@@ -99,7 +97,7 @@ fn page_code_after_wheel(cx: &mut TestAppContext, wrap: bool) {
         (19., "shift-f->F", step),
         (2. * step + 19., "shift-b->B", step),
     ] {
-        cx.simulate_event(ScrollWheelEvent {
+        cx.simulate_event(ScrollEvent {
             position: at,
             delta: ScrollDelta::Pixels(point(px(0.), px(-19.))),
             ..Default::default()

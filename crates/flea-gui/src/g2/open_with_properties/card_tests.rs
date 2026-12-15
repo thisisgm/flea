@@ -317,7 +317,7 @@ fn the_lane_reads_an_exit_and_a_launch_that_never_started() {
 fn a_held_enter_or_space_never_presses_again_while_held_arrows_repeat() {
     use super::keys::key_of;
     let event = |key: &str, is_held: bool| gpui::KeyDownEvent {
-        keystroke: gpui::Keystroke::parse(key).unwrap(),
+        keystroke: gpui::Keystroke::parse_with_os(key, gpui::OperatingSystem::Linux).unwrap(),
         is_held,
         prefer_character_input: false,
     };

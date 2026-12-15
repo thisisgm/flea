@@ -3,7 +3,7 @@ use super::{
     process::Line,
     tests::fixture::{fixture, Fixture},
 };
-use gpui::{point, px, Modifiers, ScrollDelta, ScrollWheelEvent, TestAppContext, TouchPhase};
+use gpui::{point, px, Modifiers, ScrollDelta, ScrollEvent, TestAppContext, TouchPhase};
 
 pub(super) fn seed(f: &mut Fixture) {
     f.cx.simulate_resize(gpui::size(px(1100.), px(700.)));
@@ -108,11 +108,12 @@ pub(super) fn wheel(f: &mut Fixture, delta: ScrollDelta, control: bool, phase: T
         ..Modifiers::none()
     };
     f.cx.simulate_mouse_move(at, None, modifiers);
-    f.cx.simulate_event(ScrollWheelEvent {
+    f.cx.simulate_event(ScrollEvent {
         position: at,
         delta,
         modifiers,
         touch_phase: phase,
+        source: gpui::ScrollSource::Pointer,
     });
     f.cx.run_until_parked();
 }
@@ -275,7 +276,7 @@ fn bfx_picker_grid_zoom_respects_preference_and_surface(cx: &mut TestAppContext)
         ..Modifiers::none()
     };
     f.cx.simulate_mouse_move(at, None, modifiers);
-    f.cx.simulate_event(ScrollWheelEvent {
+    f.cx.simulate_event(ScrollEvent {
         position: at,
         delta: ScrollDelta::Lines(point(0., 3.)),
         modifiers,

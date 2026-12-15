@@ -3,7 +3,7 @@ use super::{scroll::Bar, Frame};
 use crate::state::Shell;
 use gpui::{
     canvas, fill, point, prelude::*, px, size, Bounds, DispatchPhase, Entity, HitboxBehavior,
-    MouseDownEvent, MouseMoveEvent, MouseUpEvent, ScrollWheelEvent,
+    MouseDownEvent, MouseMoveEvent, MouseUpEvent, ScrollEvent,
 };
 
 #[derive(Clone, Copy)]
@@ -260,7 +260,7 @@ fn viewport(
                 }
             });
             let wheel = paint.clone();
-            window.on_mouse_event(move |event: &ScrollWheelEvent, phase, window, cx| {
+            window.on_mouse_event(move |event: &ScrollEvent, phase, window, cx| {
                 if !grid && phase == DispatchPhase::Bubble && hitbox.is_hovered(window) {
                     // Columns takes the wheel once, at its area, for whichever track is under it.
                     let _ = wheel.update(cx, |shell, cx| {

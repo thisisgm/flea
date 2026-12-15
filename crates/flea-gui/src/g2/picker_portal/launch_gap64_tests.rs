@@ -1,8 +1,99 @@
 //! Real event-loop refusal stays bounded and cannot publish a picker result.
-use super::{finish_opening, run, PickLaunch};
+use super::super::picker::Children;
+use super::super::tests::fixture::{Fake, Root};
+use super::{finish_opening, open_picker, open_with, run, PickLaunch, PickerSetup};
 use crate::window::locale::Service;
+use gpui::TestAppContext;
+use std::cell::{Cell, RefCell};
 use std::os::unix::fs::PermissionsExt;
-use std::{cell::Cell, process::Command, rc::Rc, time::Duration};
+use std::{process::Command, rc::Rc, time::Duration};
+
+#[gpui::test]
+fn picker_open_applies_settings_during_window_build(cx: &mut TestAppContext) {
+    let root = Root::new();
+    let reply = root.reply();
+    let launch = PickLaunch::resolve(
+        Some(r#"{"folder":"/d"}"#),
+        reply.to_str().expect("utf-8 reply path"),
+        None,
+    )
+    .expect("valid picker launch");
+    let (service, locale) =
+        Service::launch_with(crate::test_catalogs::english_paths(), || {}).expect("test locale");
+    let settings = flea::uistate::from_file(r#"{"pickerView":"grid"}"#);
+    let children = Children {
+        checks: Box::new(Fake::new()),
+        listing: Box::new(Fake::new()),
+    };
+    let failure = Rc::new(Cell::new(false));
+    let before_prepare = Rc::new(RefCell::new(None::<String>));
+    let after_prepare = Rc::new(RefCell::new(None::<String>));
+    let prepare_calls = Rc::new(Cell::new(0usize));
+    let seen_before = Rc::clone(&before_prepare);
+    let seen_after = Rc::clone(&after_prepare);
+    let calls = Rc::clone(&prepare_calls);
+    let handle = Rc::new(RefCell::new(None));
+    let captured = Rc::clone(&handle);
+    cx.update(|cx| {
+        open_picker(
+            PickerSetup {
+                launch,
+                service,
+                locale,
+                settings,
+                server: None,
+            },
+            Rc::clone(&failure),
+            move |launch, locale, prepare, cx| {
+                let opening = open_with(
+                    launch,
+                    locale,
+                    children,
+                    Box::new(move |picker, window, cx| {
+                        *seen_before.borrow_mut() =
+                            Some(picker.browse.listing.read(cx).view_mode().to_owned());
+                        calls.set(calls.get() + 1);
+                        prepare(picker, window, cx);
+                        *seen_after.borrow_mut() =
+                            Some(picker.browse.listing.read(cx).view_mode().to_owned());
+                    }),
+                    cx,
+                );
+                let captured = Rc::clone(&captured);
+                cx.spawn(async move |_| {
+                    let opened = opening.await;
+                    if let Ok(window) = opened {
+                        *captured.borrow_mut() = Some(window);
+                    }
+                    opened
+                })
+            },
+            cx,
+        );
+    });
+    cx.run_until_parked();
+    assert!(!failure.get(), "the picker window must open");
+    assert_eq!(
+        prepare_calls.get(),
+        1,
+        "open_with must run prepare during window build"
+    );
+    assert_eq!(
+        before_prepare.borrow().as_deref(),
+        Some("list"),
+        "picker starts on the default view before prepare runs"
+    );
+    assert_eq!(
+        after_prepare.borrow().as_deref(),
+        Some("grid"),
+        "open_picker prepare closure must apply settings before the first frame"
+    );
+    let window = handle.borrow_mut().take().expect("opened picker window");
+    cx.update(|cx| {
+        let _ = window.update(cx, |_, window, _| window.remove_window());
+    });
+    cx.run_until_parked();
+}
 
 #[test]
 fn sol_gap64_picker_open_refusal_quits_its_running_loop_without_a_reply() {
@@ -24,7 +115,7 @@ fn sol_gap64_picker_open_refusal_quits_its_running_loop_without_a_reply() {
                 service,
                 locale,
                 gpui_platform::application().with_windowing(gpui::WindowingRequest::Headless),
-                |_, _, _| Err("gap64-picker device=diagnostic-test".into()),
+                |_, _, _, _| gpui::Task::ready(Err("gap64-picker device=diagnostic-test".into())),
             );
             assert!(
                 !reply.exists(),

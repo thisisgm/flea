@@ -296,7 +296,7 @@ impl Shell {
     /// A touchpad or pixel event through the shared kinetic policy, so a lift leaves a momentum tail.
     pub(crate) fn grid_touch_at(
         &mut self,
-        event: &gpui::ScrollWheelEvent,
+        event: &gpui::ScrollEvent,
         clock: (std::time::Instant, Option<u32>),
         cx: &mut Context<Self>,
     ) -> bool {

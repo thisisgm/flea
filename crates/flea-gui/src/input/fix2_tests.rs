@@ -1,5 +1,5 @@
 use super::*;
-use gpui::{Entity, ScrollDelta, ScrollWheelEvent};
+use gpui::{Entity, ScrollDelta, ScrollEvent};
 use std::time::Duration;
 
 fn wheeled(cx: &mut TestAppContext) -> (Entity<Shell>, &mut gpui::VisualTestContext) {
@@ -19,7 +19,7 @@ fn wheeled(cx: &mut TestAppContext) -> (Entity<Shell>, &mut gpui::VisualTestCont
         frame.bounds.top() + px(frame.row * 2.5),
     );
     cx.simulate_mouse_move(at, None, Modifiers::none());
-    cx.simulate_event(ScrollWheelEvent {
+    cx.simulate_event(ScrollEvent {
         position: at,
         delta: ScrollDelta::Lines(gpui::point(0., -1.)),
         ..Default::default()

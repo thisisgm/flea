@@ -135,13 +135,6 @@ impl<T: EntryHost> Input<T> {
     }
 }
 
-impl<T: EntryHost> IntoElement for Input<T> {
-    type Element = Self;
-    fn into_element(self) -> Self {
-        self
-    }
-}
-
 impl<T: EntryHost> Element for Input<T> {
     type RequestLayoutState = Option<AnyElement>;
     type PrepaintState = Palette;

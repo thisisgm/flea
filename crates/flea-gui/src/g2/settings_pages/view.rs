@@ -14,8 +14,7 @@ use flea::ui_logic_settings_pages::{
 };
 use gpui::{
     div, linear_color_stop, linear_gradient, prelude::*, px, Context, Div, EventEmitter,
-    FocusHandle, KeyDownEvent, MouseButton, MouseUpEvent, Render, ScrollWheelEvent, Stateful,
-    Window,
+    FocusHandle, KeyDownEvent, MouseButton, MouseUpEvent, Render, ScrollEvent, Stateful, Window,
 };
 
 #[cfg(test)]
@@ -263,7 +262,7 @@ impl SettingsView {
             .flex_1()
             .h_full()
             .pb(px(self.panel.scale.of(g::PANE_FOOT)))
-            .on_scroll_wheel(cx.listener(|view, event: &ScrollWheelEvent, _, cx| {
+            .on_scroll(cx.listener(|view, event: &ScrollEvent, _, cx| {
                 view.panel.wheel(super::wheel::travel(event.delta));
                 cx.notify();
             }))

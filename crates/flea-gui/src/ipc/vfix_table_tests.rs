@@ -11,9 +11,7 @@ use flea::{
         Block, Figure, FigureKind, Table,
     },
 };
-use gpui::{
-    point, px, ScrollDelta, ScrollWheelEvent, TestAppContext, TouchPhase, VisualTestContext,
-};
+use gpui::{point, px, ScrollDelta, ScrollEvent, TestAppContext, TouchPhase, VisualTestContext};
 use std::sync::Arc;
 
 fn table(cx: &mut TestAppContext, handle: gpui::WindowHandle<crate::window::root::Root>) -> Json {
@@ -125,10 +123,11 @@ fn vf_readers_table_reports_painted_geometry_and_wheel_position(cx: &mut TestApp
     assert_eq!(frame.len(), 4);
     assert_eq!(row.len(), 4);
     assert!(row[2] > frame[2]);
-    VisualTestContext::from_window(handle.into(), cx).simulate_event(ScrollWheelEvent {
+    VisualTestContext::from_window(handle.into(), cx).simulate_event(ScrollEvent {
         position: point(px(frame[0] + 5.), px(frame[1] + 5.)),
         delta: ScrollDelta::Lines(point(-3., 0.)),
         touch_phase: TouchPhase::Moved,
+        source: gpui::ScrollSource::Pointer,
         modifiers: Default::default(),
     });
     VisualTestContext::from_window(handle.into(), cx).run_until_parked();
@@ -150,10 +149,11 @@ fn vf_readers_table_reports_painted_geometry_and_wheel_position(cx: &mut TestApp
             3. * row + 5.25,
         ),
     ] {
-        visual.simulate_event(ScrollWheelEvent {
+        visual.simulate_event(ScrollEvent {
             position,
             delta,
             touch_phase: TouchPhase::Moved,
+            source: gpui::ScrollSource::Pointer,
             modifiers: Default::default(),
         });
         assert_eq!(visual.read(|cx| view.read(cx).scroll), expected);
@@ -191,18 +191,20 @@ fn vfix_table_markdown_source_wheel_moves_by_source_rows(cx: &mut TestAppContext
     assert!(line > 0., "Source rows are laid out");
     let scroll_y = |visual: &VisualTestContext| visual.read(|cx| view.read(cx).source.scroll_y());
     assert_eq!(scroll_y(&visual), 0.);
-    visual.simulate_event(ScrollWheelEvent {
+    visual.simulate_event(ScrollEvent {
         position,
         delta: ScrollDelta::Lines(point(0., -3.)),
         touch_phase: TouchPhase::Moved,
+        source: gpui::ScrollSource::Pointer,
         modifiers: Default::default(),
     });
     let after_notch = scroll_y(&visual);
     assert_eq!(after_notch, 3. * line, "Source wheel detent");
-    visual.simulate_event(ScrollWheelEvent {
+    visual.simulate_event(ScrollEvent {
         position,
         delta: ScrollDelta::Pixels(point(px(0.), px(-5.25))),
         touch_phase: TouchPhase::Moved,
+        source: gpui::ScrollSource::Pointer,
         modifiers: Default::default(),
     });
     assert_eq!(scroll_y(&visual) - after_notch, 5.25, "Source touchpad");

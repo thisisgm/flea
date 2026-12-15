@@ -1,5 +1,5 @@
 use super::*;
-use gpui::{div, prelude::*, FocusHandle, ScrollDelta, ScrollWheelEvent};
+use gpui::{div, prelude::*, FocusHandle, ScrollDelta, ScrollEvent};
 
 struct StopView(FocusHandle);
 impl gpui::Render for StopView {
@@ -97,7 +97,7 @@ fn u03_cut_row_reveals_only_the_cut_and_wheel_exposes_footer(cx: &mut TestAppCon
         shell.panes[0].as_ref().unwrap().pane.scroll_y
     });
     assert!((flush - (frame.total as f32 * frame.row - frame.viewport())).abs() < 0.01);
-    cx.simulate_event(ScrollWheelEvent {
+    cx.simulate_event(ScrollEvent {
         position: point,
         delta: ScrollDelta::Lines(gpui::point(0., -1.)),
         ..Default::default()

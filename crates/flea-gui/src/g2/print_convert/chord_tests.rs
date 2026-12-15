@@ -203,11 +203,12 @@ fn op4_pointer_wheel_after_a_chord_keeps_its_offset(cx: &mut TestAppContext) {
         view.read_with(vcx, |v, _| (v.model.focus, v.body_scroll.handle.offset()))
     };
     let wheel = |vcx: &mut gpui::VisualTestContext, dy: f32| {
-        vcx.simulate_event(gpui::ScrollWheelEvent {
+        vcx.simulate_event(gpui::ScrollEvent {
             position: at,
             delta: gpui::ScrollDelta::Pixels(gpui::point(gpui::px(0.), gpui::px(dy))),
             modifiers: Modifiers::default(),
             touch_phase: gpui::TouchPhase::Moved,
+            source: gpui::ScrollSource::Pointer,
         });
         vcx.run_until_parked();
     };

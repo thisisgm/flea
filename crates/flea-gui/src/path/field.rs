@@ -9,7 +9,7 @@ use crate::palette::Theme;
 use gpui::{
     fill, point, px, quad, relative, size, App, BorderStyle, Bounds, ContentMask, CursorStyle,
     Element, ElementId, ElementInputHandler, Entity, GlobalElementId, GlyphRun, Hitbox,
-    HitboxBehavior, InspectorElementId, IntoElement, LayoutId, Pixels, Style, TextRun, Window,
+    HitboxBehavior, InspectorElementId, LayoutId, Pixels, Style, TextRun, Window,
 };
 use std::ops::Range;
 use std::rc::Rc;
@@ -214,13 +214,6 @@ pub struct FieldElement {
 impl FieldElement {
     pub fn new(view: Entity<PathView>) -> Self {
         Self { view }
-    }
-}
-
-impl IntoElement for FieldElement {
-    type Element = Self;
-    fn into_element(self) -> Self {
-        self
     }
 }
 

@@ -7,7 +7,7 @@ use gpui::{
     fill, point, px, relative, size, App, Bounds, ContentMask, Context, DispatchPhase, Element,
     ElementId, GlobalElementId, GlyphRun, HitboxBehavior, Hsla, InspectorElementId, IntoElement,
     LayoutId, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Render,
-    ScrollWheelEvent, Style, TextRun, TransformationMatrix, Window,
+    ScrollEvent, Style, TextRun, TransformationMatrix, Window,
 };
 use std::{cell::RefCell, rc::Rc};
 
@@ -112,13 +112,6 @@ impl ShareBrowserElement {
             typeface,
             palette,
         }
-    }
-}
-
-impl IntoElement for ShareBrowserElement {
-    type Element = Self;
-    fn into_element(self) -> Self {
-        self
     }
 }
 
@@ -307,7 +300,7 @@ impl Element for ShareBrowserElement {
             window.refresh();
         });
         let wheel_box = hitbox;
-        window.on_mouse_event(move |_: &ScrollWheelEvent, phase, window, cx| {
+        window.on_mouse_event(move |_: &ScrollEvent, phase, window, cx| {
             if phase == DispatchPhase::Bubble && wheel_box.clone().should_handle_scroll(window) {
                 cx.stop_propagation();
             }

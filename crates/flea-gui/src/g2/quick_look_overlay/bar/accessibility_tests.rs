@@ -40,23 +40,21 @@ fn quick_look_accessibility_rendered_bar_advertises_only_supported_clicks() {
     let tree = Rc::new(RefCell::new(None));
     let captured = tree.clone();
     gpui_platform::application().run(move |cx| {
-        let window = cx
-            .open_window(
-                WindowOptions {
-                    focus: false,
-                    ..Default::default()
-                },
-                |_, cx| {
-                    cx.new(|cx| {
-                        let mut look = QuickLook::new(Arc::new(crate::test_catalogs::english()));
-                        look.open(subject("first"), true, cx);
-                        look
-                    })
-                },
-            )
-            .expect("native Quick Look window");
-        let window = AnyWindowHandle::from(window);
+        let opening = cx.open_window(
+            WindowOptions {
+                focus: false,
+                ..Default::default()
+            },
+            |_, cx| {
+                cx.new(|cx| {
+                    let mut look = QuickLook::new(Arc::new(crate::test_catalogs::english()));
+                    look.open(subject("first"), true, cx);
+                    look
+                })
+            },
+        );
         cx.spawn(async move |cx| {
+            let window = AnyWindowHandle::from(opening.await.expect("native Quick Look window"));
             let deadline = Instant::now() + Duration::from_secs(5);
             while Instant::now() < deadline {
                 if let Ok(Some(tree)) = window.update(cx, |_, window, cx| {

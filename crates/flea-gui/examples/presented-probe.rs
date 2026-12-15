@@ -31,23 +31,20 @@ fn main() {
             ))),
             ..Default::default()
         };
-        let window = cx
-            .open_window(options, |_, cx| cx.new(|_| Probe { frames: 0 }))
-            .unwrap_or_else(|error| {
-                eprintln!("presented-probe: {error}");
-                std::process::exit(2);
-            });
         let observed = Rc::new(Cell::new(0u64));
         let counter = observed.clone();
-        if let Err(error) = window.update(cx, |_, window, cx| {
+        // The observer registers while the window is built, before its first frame.
+        let opening = cx.open_window(options, move |window, cx| {
             window
                 .observe_frame_presented(cx, move |_, _| counter.set(counter.get() + 1))
                 .detach();
-        }) {
-            eprintln!("presented-probe: the presented observer did not register: {error}");
-            std::process::exit(2);
-        }
+            cx.new(|_| Probe { frames: 0 })
+        });
         cx.spawn(async move |cx: &mut AsyncApp| {
+            let window = opening.await.unwrap_or_else(|error| {
+                eprintln!("presented-probe: {error}");
+                std::process::exit(2);
+            });
             for second in 1..=SAMPLES {
                 cx.background_executor().timer(Duration::from_secs(1)).await;
                 let Ok(frames) = window.update(cx, |_, window, _| window.presented_frames()) else {

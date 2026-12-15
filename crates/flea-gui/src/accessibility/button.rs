@@ -54,14 +54,6 @@ struct Disabled {
     state: State,
 }
 
-impl IntoElement for Disabled {
-    type Element = Self;
-
-    fn into_element(self) -> Self {
-        self
-    }
-}
-
 impl Element for Disabled {
     type RequestLayoutState = ();
     type PrepaintState = ();

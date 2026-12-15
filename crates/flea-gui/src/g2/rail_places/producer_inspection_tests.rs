@@ -175,7 +175,7 @@ fn fx_uish_def3_a_viewport_changed_during_inspection_retries_after_timeout(
             .update(cx, |places, _| places.favourites.inspecting = true);
     });
     for delta in [-1., 1.] {
-        view.simulate_event(gpui::ScrollWheelEvent {
+        view.simulate_event(gpui::ScrollEvent {
             position: gpui::point(gpui::px(60.), gpui::px(80.)),
             delta: gpui::ScrollDelta::Pixels(gpui::point(gpui::px(0.), gpui::px(delta))),
             ..Default::default()
@@ -218,7 +218,7 @@ fn fx_uish_def3_a_viewport_changed_during_inspection_retries_after_timeout(
         });
     });
     for delta in [-1., 1.] {
-        view.simulate_event(gpui::ScrollWheelEvent {
+        view.simulate_event(gpui::ScrollEvent {
             position: gpui::point(gpui::px(60.), gpui::px(80.)),
             delta: gpui::ScrollDelta::Pixels(gpui::point(gpui::px(0.), gpui::px(delta))),
             ..Default::default()

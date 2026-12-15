@@ -4,7 +4,7 @@ pub use super::row_text::{drawn_letters, drawn_name};
 use super::{columns::Layout, pane::Held, ListState, Metrics, Palette, RowStates};
 use gpui::{
     point, px, size, App, Bounds, Element, ElementId, GlobalElementId, GlyphRun, Hsla,
-    InspectorElementId, IntoElement, LayoutId, Pixels, SharedString, TransformationMatrix, Window,
+    InspectorElementId, LayoutId, Pixels, SharedString, TransformationMatrix, Window,
 };
 use std::{cell::RefCell, rc::Rc};
 
@@ -144,13 +144,6 @@ pub(super) fn paint_mark(
             cx,
         )
         .is_ok()
-}
-
-impl IntoElement for ListElement {
-    type Element = Self;
-    fn into_element(self) -> Self {
-        self
-    }
 }
 
 impl Element for ListElement {

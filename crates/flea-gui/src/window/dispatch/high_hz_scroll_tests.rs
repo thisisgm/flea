@@ -4,18 +4,19 @@ use crate::input::{
     pacing::FIRST_STEP_MS,
     scroll::{out_cubic, RETURN_MS},
 };
-use gpui::{point, px, ScrollDelta, ScrollWheelEvent, TouchPhase};
+use gpui::{point, px, ScrollDelta, ScrollEvent, TouchPhase};
 use std::time::Duration;
 
 fn wheel(shell: &Entity<Shell>, cx: &mut VisualTestContext, delta: ScrollDelta, phase: TouchPhase) {
     cx.update(|window, app| {
         shell.update(app, |shell, cx| {
             let frame = shell.panes[0].as_ref().unwrap().input.frame.unwrap();
-            let event = ScrollWheelEvent {
+            let event = ScrollEvent {
                 position: frame.bounds.center(),
                 delta,
                 modifiers: Default::default(),
                 touch_phase: phase,
+                source: gpui::ScrollSource::Pointer,
             };
             shell.pointer_wheel(0, &event, window, cx);
         })

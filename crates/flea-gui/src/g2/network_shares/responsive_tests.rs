@@ -7,9 +7,7 @@ use super::super::{
 };
 use crate::list::Typeface;
 use flea::ui_logic_network_shares::form::Protocol;
-use gpui::{
-    point, px, size, Modifiers, MouseButton, ScrollDelta, ScrollWheelEvent, TestAppContext,
-};
+use gpui::{point, px, size, Modifiers, MouseButton, ScrollDelta, ScrollEvent, TestAppContext};
 
 fn password_and_hint(view: &NetworkView) {
     let d = view.drawn.borrow();
@@ -220,11 +218,12 @@ fn network_body_thumb_tracks_wheel_drag_and_reverse_tab(cx: &mut TestAppContext)
             actions(view),
         )
     });
-    cx.simulate_event(ScrollWheelEvent {
+    cx.simulate_event(ScrollEvent {
         position: origin + point(px(body.x + body.w / 2.), px(body.y + body.h / 2.)),
         delta: ScrollDelta::Lines(point(0., -1.)),
         modifiers: Modifiers::none(),
         touch_phase: gpui::TouchPhase::Moved,
+        source: gpui::ScrollSource::Pointer,
     });
     cx.update(|window, cx| window.draw(cx).clear(cx));
     let after = card.read_with(cx, |view, _| {

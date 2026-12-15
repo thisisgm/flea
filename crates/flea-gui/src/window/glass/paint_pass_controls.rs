@@ -74,7 +74,7 @@ impl gpui::Render for Scene {
 }
 
 fn open(scene: Scene, cx: &mut TestAppContext) -> WindowHandle<Scene> {
-    cx.update(|cx| {
+    crate::test_window::opened(cx, |cx| {
         cx.open_window(
             WindowOptions {
                 window_background: WindowBackgroundAppearance::Transparent,
@@ -85,8 +85,8 @@ fn open(scene: Scene, cx: &mut TestAppContext) -> WindowHandle<Scene> {
                 cx.new(|_| scene)
             },
         )
-        .unwrap()
     })
+    .unwrap()
 }
 
 fn draw_scene<T: gpui::Render>(handle: WindowHandle<T>, cx: &mut TestAppContext) {
@@ -300,7 +300,7 @@ fn glass_cached_scene_replay_keeps_its_grounds_and_real_child_repaint_retires_an
     cx: &mut TestAppContext,
 ) {
     let fixture = install(cx, "paint-pass-cached-retired", &[(6, "")]);
-    let handle = cx.update(|cx| {
+    let handle = crate::test_window::opened(cx, |cx| {
         cx.open_window(
             WindowOptions {
                 window_background: WindowBackgroundAppearance::Transparent,
@@ -315,8 +315,8 @@ fn glass_cached_scene_replay_keeps_its_grounds_and_real_child_repaint_retires_an
                 cx.new(|_| CachedScene { content })
             },
         )
-        .unwrap()
-    });
+    })
+    .unwrap();
     draw_scene(handle, cx);
     assert_eq!(
         value(handle, cx).get("alpha").and_then(Json::as_f64),

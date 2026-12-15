@@ -331,7 +331,7 @@ fn paint_card(
         frame.origin + point(px(1.), px(metrics.pad as f32)),
         size(inner.size.width, px(card.view_h as f32)),
     );
-    window.paint_layer(frame, |window| {
+    window.paint_layer(|window| {
         window.paint_quad(quad(
             frame,
             radius,
@@ -384,7 +384,7 @@ fn paint_card(
         quad
     };
     // Equal-order quads precede glyph sprites in GPUI; fades need their own later order.
-    window.paint_layer(inner, |window| {
+    window.paint_layer(|window| {
         if top {
             window.paint_quad(fade(180.));
         }

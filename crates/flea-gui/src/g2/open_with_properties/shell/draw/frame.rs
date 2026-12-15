@@ -74,7 +74,7 @@ pub(super) fn present(
         .line_height(relative(1.2))
         .occlude()
         .on_any_mouse_down(|_, _, cx| cx.stop_propagation())
-        .on_scroll_wheel(|_, _, cx| cx.stop_propagation())
+        .on_scroll(|_, _, cx| cx.stop_propagation())
         .child(head)
         .child(draw.track(
             draw.hairline().when(card.bleed, |d| d.mx(draw.px(-PAD))),

@@ -7,7 +7,7 @@ use super::pane::TrashPane;
 use flea::ui_logic_trash_browser::words;
 use gpui::{
     div, prelude::*, px, AnyElement, Context, Hsla, MouseButton, MouseDownEvent, MouseMoveEvent,
-    MouseUpEvent, Pixels, ScrollWheelEvent, SharedString, Window,
+    MouseUpEvent, Pixels, ScrollEvent, SharedString, Window,
 };
 
 /// Empty Trash…'s look in one state: frame, wash, label ink and opacity.
@@ -349,7 +349,7 @@ impl Render for TrashPane {
                     );
                 }),
             )
-            .on_scroll_wheel(cx.listener(|pane, event: &ScrollWheelEvent, _, cx| {
+            .on_scroll(cx.listener(|pane, event: &ScrollEvent, _, cx| {
                 let row = px(pane.board().row_h);
                 pane.wheel(-f32::from(event.delta.pixel_delta(row).y), cx);
                 cx.stop_propagation();

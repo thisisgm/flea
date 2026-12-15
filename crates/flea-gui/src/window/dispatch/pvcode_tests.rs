@@ -12,8 +12,7 @@ use crate::{
     },
 };
 use gpui::{
-    point, px, size, Bounds, Entity, ScrollDelta, ScrollWheelEvent, TestAppContext,
-    VisualTestContext,
+    point, px, size, Bounds, Entity, ScrollDelta, ScrollEvent, TestAppContext, VisualTestContext,
 };
 use std::time::Duration;
 
@@ -76,7 +75,7 @@ fn pvcode_quick_look_wheel_reveals_then_retires_the_scroll_thumb(cx: &mut TestAp
         "no thumb at rest"
     );
     let at = cx.debug_bounds("pv1-doc").unwrap().center();
-    cx.simulate_event(ScrollWheelEvent {
+    cx.simulate_event(ScrollEvent {
         position: at,
         delta: ScrollDelta::Pixels(point(px(0.), px(-5.25))),
         ..Default::default()
@@ -84,7 +83,7 @@ fn pvcode_quick_look_wheel_reveals_then_retires_the_scroll_thumb(cx: &mut TestAp
     assert_eq!(cx.read(|cx| code.read(cx).offset), 5.25);
     let mut top = 0;
     for lines in [crate::input::WHEEL_LINES, 5] {
-        cx.simulate_event(ScrollWheelEvent {
+        cx.simulate_event(ScrollEvent {
             position: at,
             delta: ScrollDelta::Lines(point(0., -(lines as f32))),
             ..Default::default()
@@ -155,7 +154,7 @@ fn pvcode_quick_look_end_keeps_the_pad_under_the_last_line(cx: &mut TestAppConte
     };
     let card = cx.debug_bounds("pv1-doc").unwrap();
     for _ in 0..60 {
-        cx.simulate_event(ScrollWheelEvent {
+        cx.simulate_event(ScrollEvent {
             position: card.center(),
             delta: ScrollDelta::Lines(point(0., -3.)),
             ..Default::default()

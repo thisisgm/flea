@@ -40,7 +40,7 @@ fn right(shell: &Shell) -> PaneHost {
 fn key(shell: &mut Shell, text: &str, window: &mut Window, cx: &mut Context<Shell>) {
     shell.key(
         &KeyDownEvent {
-            keystroke: Keystroke::parse(text).unwrap(),
+            keystroke: Keystroke::parse_with_os(text, gpui::OperatingSystem::Linux).unwrap(),
             is_held: false,
             prefer_character_input: false,
         },

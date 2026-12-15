@@ -198,11 +198,12 @@ fn u06_live_menu_wheel_uses_raw_notches_and_swallowing_keeps_the_pane_still(
             gpui::point(px(frame.x + frame.w / 2.), px(frame.y + frame.h / 2.))
         })
         .unwrap();
-    let wheel = |position, delta| gpui::ScrollWheelEvent {
+    let wheel = |position, delta| gpui::ScrollEvent {
         position,
         delta,
         modifiers: Default::default(),
         touch_phase: gpui::TouchPhase::Moved,
+        source: gpui::ScrollSource::Pointer,
     };
     VisualTestContext::from_window(handle.into(), cx).simulate_event(wheel(
         gpui::point(px(2.), px(2.)),

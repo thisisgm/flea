@@ -15,7 +15,7 @@ fn descriptor() -> ActionInput {
 
 fn key(word: &str) -> KeyDownEvent {
     KeyDownEvent {
-        keystroke: Keystroke::parse(word).unwrap(),
+        keystroke: Keystroke::parse_with_os(word, gpui::OperatingSystem::Linux).unwrap(),
         is_held: false,
         prefer_character_input: false,
     }

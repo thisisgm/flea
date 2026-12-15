@@ -13,13 +13,6 @@ use std::{cell::RefCell, rc::Rc};
 
 struct Probe(Rc<RefCell<Option<TextStyle>>>);
 
-impl IntoElement for Probe {
-    type Element = Self;
-    fn into_element(self) -> Self {
-        self
-    }
-}
-
 impl Element for Probe {
     type RequestLayoutState = ();
     type PrepaintState = ();

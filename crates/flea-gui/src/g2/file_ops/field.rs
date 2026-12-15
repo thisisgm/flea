@@ -135,13 +135,6 @@ pub(super) struct Text {
     height: Pixels,
 }
 
-impl<V: FieldView> IntoElement for Destination<V> {
-    type Element = Self;
-    fn into_element(self) -> Self {
-        self
-    }
-}
-
 impl<V: FieldView> Element for Destination<V> {
     type RequestLayoutState = Text;
     type PrepaintState = Prepared;

@@ -7,7 +7,7 @@ use crate::{
     },
 };
 use gpui::{
-    point, px, Modifiers, MouseButton, ScrollDelta, ScrollWheelEvent, TouchPhase, VisualTestContext,
+    point, px, Modifiers, MouseButton, ScrollDelta, ScrollEvent, TouchPhase, VisualTestContext,
 };
 use std::{rc::Rc, time::Duration};
 
@@ -55,7 +55,7 @@ fn pb_scroll_columns_bar_is_space_at_rest_shown_on_use_and_fades() {
         None,
         Modifiers::none(),
     );
-    VisualTestContext::from_window(handle.into(), &cx).simulate_event(ScrollWheelEvent {
+    VisualTestContext::from_window(handle.into(), &cx).simulate_event(ScrollEvent {
         position: b.center(),
         delta: ScrollDelta::Lines(point(0., -3.)),
         ..Default::default()

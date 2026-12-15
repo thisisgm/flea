@@ -4,7 +4,7 @@ use crate::list::{Palette, Typeface};
 use gpui::{
     fill, point, px, size, App, Bounds, ContentMask, CursorStyle, Element, ElementId, Entity,
     FontWeight, GlobalElementId, GlyphRun, Hitbox, HitboxBehavior, Hsla, InspectorElementId,
-    IntoElement, LayoutId, Pixels, TextRun, Window,
+    LayoutId, Pixels, TextRun, Window,
 };
 use std::rc::Rc;
 
@@ -346,13 +346,6 @@ impl CrumbElement {
 
     fn pad(&self, scale: &Scale) -> f32 {
         strip_pad(self.place != Place::Chrome, scale)
-    }
-}
-
-impl IntoElement for CrumbElement {
-    type Element = Self;
-    fn into_element(self) -> Self {
-        self
     }
 }
 

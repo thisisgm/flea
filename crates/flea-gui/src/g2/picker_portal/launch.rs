@@ -67,31 +67,51 @@ impl PickLaunch {
     }
 }
 
+type Prepare = Box<dyn FnOnce(&mut Picker, &mut Window, &mut Context<Picker>)>;
+
 pub fn open(
     launch: PickLaunch,
     locale: Snapshot,
     children: Children,
     cx: &mut App,
-) -> Result<WindowHandle<Picker>, String> {
+) -> Task<Result<WindowHandle<Picker>, String>> {
+    open_with(launch, locale, children, Box::new(|_, _, _| {}), cx)
+}
+
+fn open_with(
+    launch: PickLaunch,
+    locale: Snapshot,
+    children: Children,
+    prepare: Prepare,
+    cx: &mut App,
+) -> Task<Result<WindowHandle<Picker>, String>> {
     let title = super::labels::Labels::new(&locale.catalog, &launch.req).title;
     let options = WindowOptions {
         app_id: Some(APP_ID.into()),
-        window_bounds: Some(WindowBounds::centered(size(px(WIDTH), px(HEIGHT)), cx)),
+        window_bounds: Some(WindowBounds::centered(
+            None,
+            size(px(WIDTH), px(HEIGHT)),
+            cx,
+        )),
         titlebar: Some(TitlebarOptions {
             title: Some(title.clone()),
             ..Default::default()
         }),
         ..Default::default()
     };
-    cx.open_window(options, |window, cx| {
+    crate::window::opening(options, cx, move |window, cx| {
         // Set again on the live window, so every platform's toplevel carries the caller's title.
         window.set_window_title(&title);
         // Register before the first draw so Wayland can deliver presentation feedback.
         window.observe_frame_presented(cx, |_, _| {}).detach();
         // The picker's menus draw the active keyboard group's keycaps from the first frame.
         crate::g2::context_menus::keycaps::watch(cx);
-        let picker =
-            cx.new(|cx| Picker::new(launch.req, launch.reply, &launch.home, locale, children, cx));
+        let picker = cx.new(|cx| {
+            let mut picker =
+                Picker::new(launch.req, launch.reply, &launch.home, locale, children, cx);
+            prepare(&mut picker, window, cx);
+            picker
+        });
         let weak = picker.downgrade();
         window.on_window_should_close(cx, move |_, cx| {
             weak.update(cx, |picker, cx| picker.window_closed(cx))
@@ -101,7 +121,6 @@ pub fn open(
         window.focus(&focus, cx);
         picker
     })
-    .map_err(|error| error.to_string())
 }
 
 // The compositor reader and the readings it publishes; the service stops when this is dropped.
@@ -223,7 +242,7 @@ pub fn main(reply: &str, service: Service, locale: Snapshot) -> i32 {
         service,
         locale,
         gpui_platform::application(),
-        |launch, locale, cx| open(launch, locale, children(), cx),
+        |launch, locale, prepare, cx| open_with(launch, locale, children(), prepare, cx),
     )
 }
 
@@ -232,7 +251,12 @@ fn run(
     service: Service,
     locale: Snapshot,
     application: gpui::Application,
-    opener: impl FnOnce(PickLaunch, Snapshot, &mut App) -> Result<WindowHandle<Picker>, String>
+    opener: impl FnOnce(
+            PickLaunch,
+            Snapshot,
+            Prepare,
+            &mut App,
+        ) -> Task<Result<WindowHandle<Picker>, String>>
         + 'static,
 ) -> i32 {
     // Bound before the event loop; a chooser without its test endpoint still answers its caller.
@@ -279,29 +303,76 @@ fn run(
             }
         })
         .detach();
-        match finish_opening(opener(launch, locale.clone(), cx), &locale.catalog, cx) {
-            Ok(window) => {
-                let _ = window.update(cx, |picker, window, cx| {
-                    picker.apply_settings(&settings, cx);
-                    picker.start_places(&settings, cx);
-                    picker.follow_settings(cx);
-                    let reader = follow_locale(&service, cx);
-                    picker.keep(reader);
-                    if let Some(server) = server {
-                        let events = server.events.clone();
-                        let served = serve_ipc(events, server, picker, window, cx);
-                        picker.keep(served);
-                    }
-                });
+        open_picker(
+            PickerSetup {
+                launch,
+                service,
+                locale,
+                settings,
+                server,
+            },
+            failure,
+            opener,
+            cx,
+        );
+    });
+    i32::from(failed.get())
+}
+
+struct PickerSetup {
+    launch: PickLaunch,
+    service: Service,
+    locale: Snapshot,
+    settings: flea::jsondoc::Json,
+    server: Option<Server>,
+}
+
+fn open_picker(
+    setup: PickerSetup,
+    failure: std::rc::Rc<std::cell::Cell<bool>>,
+    opener: impl FnOnce(
+            PickLaunch,
+            Snapshot,
+            Prepare,
+            &mut App,
+        ) -> Task<Result<WindowHandle<Picker>, String>>
+        + 'static,
+    cx: &mut App,
+) {
+    let PickerSetup {
+        launch,
+        service,
+        locale,
+        settings,
+        server,
+    } = setup;
+    // Apply settings and bind picker services during window build so the first frame draws settled state.
+    let prepare: Prepare = Box::new(move |picker, window, cx| {
+        picker.apply_settings(&settings, cx);
+        picker.start_places(&settings, cx);
+        picker.follow_settings(cx);
+        let reader = follow_locale(&service, cx);
+        picker.keep(reader);
+        if let Some(server) = server {
+            let events = server.events.clone();
+            let served = serve_ipc(events, server, picker, window, cx);
+            picker.keep(served);
+        }
+    });
+    let opening = opener(launch, locale.clone(), prepare, cx);
+    cx.spawn(async move |cx| {
+        let opened = opening.await;
+        cx.update(|cx| match finish_opening(opened, &locale.catalog, cx) {
+            Ok(_) => {
                 cx.activate(true);
             }
             Err(()) => {
                 // No window is a load that failed: no reply is written, and the portal answers the caller with a fault.
                 failure.set(true);
             }
-        }
-    });
-    i32::from(failed.get())
+        });
+    })
+    .detach();
 }
 
 #[cfg(test)]

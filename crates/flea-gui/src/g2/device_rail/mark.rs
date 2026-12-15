@@ -1,7 +1,7 @@
 //! The unlock card's cut marks: a Lucide path at a fixed size, painted with no allocation in paint.
 use gpui::{
-    prelude::*, px, App, Bounds, Element, ElementId, GlobalElementId, Hsla, InspectorElementId,
-    LayoutId, Pixels, SharedString, Style, TransformationMatrix, Window,
+    px, App, Bounds, Element, ElementId, GlobalElementId, Hsla, InspectorElementId, LayoutId,
+    Pixels, SharedString, Style, TransformationMatrix, Window,
 };
 
 /// A Lucide path drawn in the cut: square caps, mitred joins.
@@ -42,13 +42,6 @@ impl Mark {
             size,
             ink,
         }
-    }
-}
-
-impl IntoElement for Mark {
-    type Element = Self;
-    fn into_element(self) -> Self {
-        self
     }
 }
 

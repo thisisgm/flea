@@ -2,8 +2,7 @@
 use super::brand::{self, GRID};
 use gpui::{
     fill, point, px, size, App, Bounds, Element, ElementId, GlobalElementId, Hsla,
-    InspectorElementId, IntoElement, LayoutId, Pixels, SharedString, Style, TransformationMatrix,
-    Window,
+    InspectorElementId, LayoutId, Pixels, SharedString, Style, TransformationMatrix, Window,
 };
 
 /// The hero mark's side, three whole 22 px Omi grids.
@@ -79,13 +78,6 @@ fn square(side: f32, window: &mut Window, cx: &mut App) -> LayoutId {
 
 macro_rules! leaf {
     ($ty:ty, $side:ident, |$this:ident, $bounds:ident, $window:ident, $cx:ident| $paint:block) => {
-        impl IntoElement for $ty {
-            type Element = Self;
-            fn into_element(self) -> Self {
-                self
-            }
-        }
-
         impl Element for $ty {
             type RequestLayoutState = ();
             type PrepaintState = ();

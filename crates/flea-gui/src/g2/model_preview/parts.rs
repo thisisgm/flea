@@ -102,13 +102,6 @@ struct Track {
     roles: Roles,
 }
 
-impl IntoElement for Track {
-    type Element = Self;
-    fn into_element(self) -> Self {
-        self
-    }
-}
-
 impl Element for Track {
     type RequestLayoutState = ();
     type PrepaintState = Hitbox;

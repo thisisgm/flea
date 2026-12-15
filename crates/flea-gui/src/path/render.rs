@@ -10,7 +10,7 @@ use super::{
 use crate::window::input::{clean_paste, paste_key};
 use gpui::{
     deferred, div, prelude::*, px, AnyElement, ClipboardItem, Context, Entity, KeyDownEvent,
-    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ScrollWheelEvent, Window,
+    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ScrollEvent, Window,
 };
 
 impl Render for PathView {
@@ -78,7 +78,7 @@ impl Render for PathView {
                     cx.listener(|_, _: &MouseDownEvent, window, _| window.prevent_default()),
                 )
                 .on_mouse_move(cx.listener(Self::menu_move))
-                .on_scroll_wheel(cx.listener(Self::menu_wheel))
+                .on_scroll(cx.listener(Self::menu_wheel))
                 .child(MenuElement::new(view.clone()));
             return super::probe::wrap(root.child(deferred(menu).with_priority(1)), view, 0, probe);
         }
@@ -329,7 +329,7 @@ impl PathView {
     }
 
     // The popup steps its highlight like a menu: one row a notch, one row per row height of touchpad travel.
-    fn menu_wheel(&mut self, event: &ScrollWheelEvent, _: &mut Window, cx: &mut Context<Self>) {
+    fn menu_wheel(&mut self, event: &ScrollEvent, _: &mut Window, cx: &mut Context<Self>) {
         cx.stop_propagation();
         let row = self.paint.borrow().scale().row;
         self.wheel -= f32::from(event.delta.pixel_delta(px(row)).y) / row;

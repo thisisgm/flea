@@ -104,7 +104,7 @@ fn fix1_bar_fade_runs_on_frames_and_settles_idle(cx: &mut TestAppContext) {
         frame.bounds.top() + px(frame.row * 2.5),
     );
     cx.simulate_mouse_move(at, None, Modifiers::none());
-    cx.simulate_event(ScrollWheelEvent {
+    cx.simulate_event(ScrollEvent {
         position: at,
         delta: ScrollDelta::Lines(gpui::point(0., -1.)),
         ..Default::default()

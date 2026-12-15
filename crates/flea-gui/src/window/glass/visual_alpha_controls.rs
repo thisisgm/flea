@@ -138,7 +138,7 @@ fn glass_rail_highlight_fills_keep_the_original_palette(cx: &mut TestAppContext)
         let snapshot =
             crate::presentation::Snapshot::glass_fixture(&paths, fixture.path().join("font-cache"));
         cx.update(|cx| snapshot.install(cx));
-        let handle = cx.update(|cx| {
+        let handle = crate::test_window::opened(cx, |cx| {
             cx.open_window(
                 gpui::WindowOptions {
                     window_background: gpui::WindowBackgroundAppearance::Transparent,
@@ -166,8 +166,8 @@ fn glass_rail_highlight_fills_keep_the_original_palette(cx: &mut TestAppContext)
                     })
                 },
             )
-            .unwrap()
-        });
+        })
+        .unwrap();
         let draw_rail = |cx: &mut TestAppContext| {
             cx.update_window(handle.into(), |_, window, cx| {
                 window.refresh();

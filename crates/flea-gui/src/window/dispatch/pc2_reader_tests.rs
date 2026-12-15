@@ -10,7 +10,7 @@ use crate::{
     },
 };
 use flea::jsondoc::{self, Json};
-use gpui::{point, px, Entity, ScrollDelta, ScrollWheelEvent, TestAppContext, VisualTestContext};
+use gpui::{point, px, Entity, ScrollDelta, ScrollEvent, TestAppContext, VisualTestContext};
 use std::{sync::Arc, time::Duration};
 
 #[path = "pc2_reader_contract_tests.rs"]
@@ -79,7 +79,7 @@ fn lane(state: &Json, shown: bool, visible: bool) -> &Json {
 }
 
 fn wheel(cx: &mut VisualTestContext, at: gpui::Point<gpui::Pixels>) {
-    cx.simulate_event(ScrollWheelEvent {
+    cx.simulate_event(ScrollEvent {
         position: at,
         delta: ScrollDelta::Pixels(point(px(0.), px(-80.))),
         ..Default::default()

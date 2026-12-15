@@ -44,7 +44,7 @@ impl Render for NetworkView {
             .child(NetworkElement(cx.entity()))
             .when(self.model.opened, |input| {
                 input
-                    .on_scroll_wheel(cx.listener(|this, event: &gpui::ScrollWheelEvent, _, cx| {
+                    .on_scroll(cx.listener(|this, event: &gpui::ScrollEvent, _, cx| {
                         cx.stop_propagation();
                         let height = this.body_height(this.dimensions.1);
                         let delta = event.delta.pixel_delta(px(37. * this.scale));

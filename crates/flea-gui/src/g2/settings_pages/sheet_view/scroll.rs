@@ -1,7 +1,7 @@
 //! The sheet's scroll: the resting grid or the results under the wheel, and the highlighted result kept in view.
 use super::{SheetView, KEY_ROW};
 use crate::g2::settings_pages::wheel::travel;
-use gpui::{div, prelude::*, px, Context, Div, ScrollWheelEvent, Window};
+use gpui::{div, prelude::*, px, Context, Div, ScrollEvent, Window};
 
 /// What the last frame laid out, read before the probe clears for this one.
 pub(super) struct Measured {
@@ -34,7 +34,7 @@ impl SheetView {
             .min_h_0()
             .relative()
             .overflow_hidden()
-            .on_scroll_wheel(cx.listener(Self::wheel))
+            .on_scroll(cx.listener(Self::wheel))
             .child(self.probe.attach(content, "content"))
     }
 
@@ -89,7 +89,7 @@ impl SheetView {
         }
     }
 
-    fn wheel(&mut self, event: &ScrollWheelEvent, _: &mut Window, cx: &mut Context<Self>) {
+    fn wheel(&mut self, event: &ScrollEvent, _: &mut Window, cx: &mut Context<Self>) {
         self.sheet.scroll = (self.sheet.scroll + travel(event.delta)).clamp(0., self.most());
         cx.notify();
     }

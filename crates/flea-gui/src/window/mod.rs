@@ -98,19 +98,32 @@ mod u07_tests;
 mod uish2a_capture_tests;
 
 use crate::{ipc::server::Event, state::Shell};
-use gpui::{px, size, App, AppContext, TitlebarOptions, WindowBounds, WindowHandle, WindowOptions};
+use gpui::{
+    px, size, App, AppContext, Entity, Render, Task, TitlebarOptions, Window, WindowBounds,
+    WindowHandle, WindowOptions,
+};
 use root::Root;
 use startup::Launch;
 
 /// The app id, which Hyprland reports as the class of this app's windows.
 pub const APP_ID: &str = "com.thisisgm.flea";
 
+/// Opens a window on the next foreground turn with its refusal as text; dropping the task first cancels it.
+pub fn opening<V: 'static + Render>(
+    options: WindowOptions,
+    cx: &mut App,
+    build: impl FnOnce(&mut Window, &mut App) -> Entity<V> + 'static,
+) -> Task<Result<WindowHandle<V>, String>> {
+    let opened = cx.open_window(options, build);
+    cx.spawn(async move |_| opened.await.map_err(|error| error.to_string()))
+}
+
 pub fn open(
     launch: Launch,
     locale: locale::Snapshot,
     events: async_channel::Receiver<Event>,
     cx: &mut App,
-) -> Result<WindowHandle<Root>, String> {
+) -> Task<Result<WindowHandle<Root>, String>> {
     let title = locale.catalog.tr("app.name");
     // Every empty hero reads Settings > View's two empty folder rows, and every row Highlight on hover, from the first frame.
     crate::g2::status_feedback::hero::EmptyLook::apply(&launch.settings.data, cx);
@@ -124,14 +137,14 @@ pub fn open(
     let options = WindowOptions {
         window_background: appearance,
         app_id: Some(APP_ID.into()),
-        window_bounds: Some(WindowBounds::centered(size(px(900.), px(600.)), cx)),
+        window_bounds: Some(WindowBounds::centered(None, size(px(900.), px(600.)), cx)),
         titlebar: Some(TitlebarOptions {
             title: Some(title.into()),
             ..Default::default()
         }),
         ..Default::default()
     };
-    cx.open_window(options, |window, cx| {
+    opening(options, cx, move |window, cx| {
         glass::mount(window, appearance, cx);
         // Wayland holds its callbacks through draw, so the first presented-frame hook must be taken before any frame.
         window.observe_frame_presented(cx, |_, _| {}).detach();
@@ -170,7 +183,6 @@ pub fn open(
         });
         cx.new(|_| Root { shell })
     })
-    .map_err(|error| error.to_string())
 }
 
 #[cfg(test)]

@@ -10,8 +10,8 @@ use flea::i18n::I18n;
 use flea::ui_logic_context_menus::{fit::Rect, Entry as Row, Text};
 use gpui::{
     anchored, deferred, div, point, prelude::*, px, AnyElement, App, ClipboardItem, Context,
-    Entity, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, Pixels, Point,
-    ScrollWheelEvent, Window,
+    Entity, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, Pixels, Point, ScrollEvent,
+    Window,
 };
 use std::{
     cell::RefCell,
@@ -287,7 +287,7 @@ impl TextMenu {
                     }
                     cx.stop_propagation();
                 })
-                .on_scroll_wheel(move |event: &ScrollWheelEvent, _, cx| {
+                .on_scroll(move |event: &ScrollEvent, _, cx| {
                     wheel.borrow_mut().touchpad(
                         event.position.x.into(),
                         event.position.y.into(),

@@ -51,6 +51,8 @@ mod test_catalogs;
 use flea::i18n::{I18n, Paths};
 
 #[cfg(test)]
+mod test_window;
+#[cfg(test)]
 mod theme_gate;
 
 #[cfg(test)]

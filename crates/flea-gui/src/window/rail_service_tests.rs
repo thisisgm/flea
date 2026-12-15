@@ -281,11 +281,12 @@ mod r2_probes {
             let rect = laid.row(2).unwrap().rect;
             point(px(rect.x + 20.), px(rect.y + rect.height / 2.))
         });
-        cx.simulate_event(gpui::ScrollWheelEvent {
+        cx.simulate_event(gpui::ScrollEvent {
             position,
             delta: gpui::ScrollDelta::Pixels(point(px(0.), px(-1000.))),
             modifiers: Modifiers::none(),
             touch_phase: gpui::TouchPhase::Moved,
+            source: gpui::ScrollSource::Pointer,
         });
         frame(cx);
         let before = producer.read_with(cx, |p, _| p.model.borrow().scroll);

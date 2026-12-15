@@ -212,12 +212,14 @@ impl Watch {
             .copied()
             .unwrap_or_default();
         let near = |a: Pixels, b: Pixels| (f32::from(a) - f32::from(b)).abs() <= 1.;
+        // Quads come back as they are drawn, ties in paint order, so a quad's rank is its stacking.
         let quads: Vec<_> = window
             .painted_quads()
             .into_iter()
-            .map(|quad| {
+            .enumerate()
+            .map(|(rank, quad)| {
                 (
-                    quad.order,
+                    rank,
                     logical(quad.bounds),
                     logical(quad.content_mask.bounds),
                     quad.background,
@@ -233,16 +235,16 @@ impl Watch {
             fault(format!("the drawn rail at {body:?} painted no ground"));
             return;
         };
-        for (order, bounds, mask, _) in &quads {
+        for (rank, bounds, mask, _) in &quads {
             let over = bounds.intersect(mask).intersect(&seen);
             let own =
                 bounds.left() >= body.left() - px(1.) && bounds.right() <= body.right() + px(1.);
-            if *order >= ground.0
+            if *rank > ground.0
                 && !own
                 && f32::from(over.size.width) * f32::from(over.size.height) > 0.5
             {
                 fault(format!(
-                    "pane paint over the rail: order {order} above ground {} at {bounds:?} in {mask:?}",
+                    "pane paint over the rail: rank {rank} above ground {} at {bounds:?} in {mask:?}",
                     ground.0
                 ));
             }

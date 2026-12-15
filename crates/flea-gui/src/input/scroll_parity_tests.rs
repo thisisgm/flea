@@ -1,6 +1,6 @@
 //! Modified wheels retain the listing's normal distance and phased touchpad policy.
 use crate::{backend::Backend, state::tests::shell_with};
-use gpui::{point, px, Modifiers, ScrollDelta, ScrollWheelEvent, TestAppContext, TouchPhase};
+use gpui::{point, px, Modifiers, ScrollDelta, ScrollEvent, TestAppContext, TouchPhase};
 
 #[gpui::test]
 fn pb_scroll_list_control_wheel_scrolls_normally(cx: &mut TestAppContext) {
@@ -18,7 +18,7 @@ fn pb_scroll_list_control_wheel_scrolls_normally(cx: &mut TestAppContext) {
             .center()
     });
     for (control, expected) in [(false, 288.), (true, 576.)] {
-        cx.simulate_event(ScrollWheelEvent {
+        cx.simulate_event(ScrollEvent {
             position: at,
             delta: ScrollDelta::Lines(point(0., -3.)),
             modifiers: Modifiers {
@@ -49,7 +49,7 @@ fn pb_scroll_list_control_touchpad_uses_stroke_gain(cx: &mut TestAppContext) {
             .center()
     });
     for (phase, y) in [(TouchPhase::Started, 0.), (TouchPhase::Moved, -24.)] {
-        cx.simulate_event(ScrollWheelEvent {
+        cx.simulate_event(ScrollEvent {
             position: at,
             delta: ScrollDelta::Pixels(point(px(0.), px(y))),
             modifiers: Modifiers {
@@ -57,6 +57,7 @@ fn pb_scroll_list_control_touchpad_uses_stroke_gain(cx: &mut TestAppContext) {
                 ..Modifiers::none()
             },
             touch_phase: phase,
+            source: gpui::ScrollSource::Pointer,
         });
     }
     shell.read_with(cx, |shell, _| {
@@ -116,11 +117,12 @@ fn noscene_dual_panes_take_the_touchpad_stroke_gain(cx: &mut TestAppContext) {
                 .center()
         });
         for (phase, y) in [(TouchPhase::Started, 0.), (TouchPhase::Moved, -24.)] {
-            cx.simulate_event(ScrollWheelEvent {
+            cx.simulate_event(ScrollEvent {
                 position: at,
                 delta: ScrollDelta::Pixels(point(px(0.), px(y))),
                 modifiers: Modifiers::none(),
                 touch_phase: phase,
+                source: gpui::ScrollSource::Pointer,
             });
         }
         shell.read_with(cx, |shell, _| {

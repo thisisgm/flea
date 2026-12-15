@@ -8,8 +8,7 @@ use crate::{
 };
 use flea::{jsondoc::Json, ui_logic_preview_core::kinds::State};
 use gpui::{
-    point, px, Modifiers, MouseButton, MouseDownEvent, ScrollDelta, ScrollWheelEvent,
-    TestAppContext,
+    point, px, Modifiers, MouseButton, MouseDownEvent, ScrollDelta, ScrollEvent, TestAppContext,
 };
 
 #[path = "model_budget_tests.rs"]
@@ -53,7 +52,7 @@ fn vf5_grid_ctrl_wheel_uses_production_route_and_persists(cx: &mut TestAppContex
             .borrow()
             .bounds
     });
-    cx.simulate_event(ScrollWheelEvent {
+    cx.simulate_event(ScrollEvent {
         position: bounds.center(),
         modifiers: Modifiers {
             control: true,

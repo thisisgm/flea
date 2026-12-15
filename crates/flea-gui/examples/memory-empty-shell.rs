@@ -27,10 +27,14 @@ fn main() {
             ))),
             ..Default::default()
         };
-        if let Err(error) = cx.open_window(options, |_, cx| cx.new(|_| Empty)) {
-            eprintln!("memory-empty-shell: {error}");
-            cx.quit();
-        }
+        let opening = cx.open_window(options, |_, cx| cx.new(|_| Empty));
+        cx.spawn(async move |cx| {
+            if let Err(error) = opening.await {
+                eprintln!("memory-empty-shell: {error}");
+                cx.update(|cx| cx.quit());
+            }
+        })
+        .detach();
         cx.activate(true);
     });
 }

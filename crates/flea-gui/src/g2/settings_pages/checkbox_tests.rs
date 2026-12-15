@@ -167,18 +167,17 @@ fn native_settings_checkboxes_follow_the_row_and_leave_search_in_control() {
     let completed = Rc::new(Cell::new(false));
     let observed = completed.clone();
     gpui_platform::application().run(move |cx| {
-        let window = cx
-            .open_window(WindowOptions::default(), |window, cx| {
-                cx.new(|cx| {
-                    let view = SettingsView::new(settings_in("de"), cx);
-                    window.focus(&view.focus, cx);
-                    view
-                })
+        let opening = cx.open_window(WindowOptions::default(), |window, cx| {
+            cx.new(|cx| {
+                let view = SettingsView::new(settings_in("de"), cx);
+                window.focus(&view.focus, cx);
+                view
             })
-            .unwrap();
-        let view = window.root(cx).unwrap();
-        let window = AnyWindowHandle::from(window);
+        });
         cx.spawn(async move |cx| {
+            let window = opening.await.unwrap();
+            let view = window.root(cx).unwrap();
+            let window = AnyWindowHandle::from(window);
             let deadline = Instant::now() + Duration::from_secs(5);
             while Instant::now() < deadline {
                 let ready = window

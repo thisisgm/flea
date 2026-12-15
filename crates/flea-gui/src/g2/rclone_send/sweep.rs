@@ -2,7 +2,7 @@
 use flea::ui_logic_rclone_send::{sweep, SWEEP_SHARE};
 use gpui::{
     fill, point, px, relative, size, App, Bounds, Element, ElementId, GlobalElementId, Hsla,
-    InspectorElementId, IntoElement, LayoutId, Pixels, Style, Window,
+    InspectorElementId, LayoutId, Pixels, Style, Window,
 };
 use std::{cell::Cell, rc::Rc};
 
@@ -63,13 +63,6 @@ pub struct SweepBar {
     pub sweep: Rc<Sweep>,
     pub track: Hsla,
     pub segment: Hsla,
-}
-
-impl IntoElement for SweepBar {
-    type Element = Self;
-    fn into_element(self) -> Self {
-        self
-    }
 }
 
 impl Element for SweepBar {

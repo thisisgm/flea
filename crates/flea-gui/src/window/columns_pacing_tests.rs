@@ -30,7 +30,7 @@ fn track() -> Scrolling {
 }
 
 fn notch(state: &mut Scrolling, at: Instant) {
-    let event = ScrollWheelEvent {
+    let event = ScrollEvent {
         delta: ScrollDelta::Lines(point(0., -3.)),
         ..Default::default()
     };
@@ -38,7 +38,7 @@ fn notch(state: &mut Scrolling, at: Instant) {
 }
 
 fn stroke(state: &mut Scrolling, phase: TouchPhase, y: f32, at: Instant, stamp: u32) {
-    let event = ScrollWheelEvent {
+    let event = ScrollEvent {
         delta: ScrollDelta::Pixels(point(px(0.), px(y))),
         touch_phase: phase,
         ..Default::default()
@@ -218,7 +218,7 @@ fn a_batched_stroke_keeps_its_device_spacing_for_the_tail() {
         for (stamp, phase, y) in events {
             // One socket read hands every event the same arrival time.
             let at = start + ms(if spaced { f64::from(stamp) } else { 0. });
-            let event = ScrollWheelEvent {
+            let event = ScrollEvent {
                 delta: ScrollDelta::Pixels(point(px(0.), px(y))),
                 touch_phase: phase,
                 ..Default::default()

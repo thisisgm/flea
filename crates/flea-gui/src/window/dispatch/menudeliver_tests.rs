@@ -73,11 +73,12 @@ fn click(shell: &Entity<Shell>, cx: &mut VisualTestContext, action: &str) {
             super::menus_tests::settle(cx);
             return;
         }
-        cx.simulate_event(gpui::ScrollWheelEvent {
+        cx.simulate_event(gpui::ScrollEvent {
             position: wheel,
             delta: gpui::ScrollDelta::Lines(point(0., -3.)),
             modifiers: Modifiers::none(),
             touch_phase: gpui::TouchPhase::Moved,
+            source: gpui::ScrollSource::Pointer,
         });
         super::menus_tests::settle(cx);
     }

@@ -1,6 +1,6 @@
 //! FIX1 for the round 1 review: each test fails on the round 1 code for the reason its comment names.
 use super::*;
-use gpui::{Entity, Modifiers, MouseButton, ScrollDelta, ScrollWheelEvent};
+use gpui::{Entity, Modifiers, MouseButton, ScrollDelta, ScrollEvent};
 use std::time::Duration;
 
 fn mounted(cx: &mut TestAppContext) -> (Entity<Shell>, &mut gpui::VisualTestContext) {
@@ -67,7 +67,7 @@ fn review_wheel_clamp_moves_the_cursor_below_the_cut_top_row(cx: &mut TestAppCon
         frame.bounds.top() + px(frame.row * 2.5),
     );
     cx.simulate_mouse_move(at, None, Modifiers::none());
-    cx.simulate_event(ScrollWheelEvent {
+    cx.simulate_event(ScrollEvent {
         position: at,
         delta: ScrollDelta::Lines(gpui::point(0., -3.)),
         ..Default::default()
@@ -131,7 +131,7 @@ fn review_wheel_pull_does_not_anchor_a_range_in_the_next_listing(cx: &mut TestAp
         frame.bounds.top() + px(frame.row * 2.5),
     );
     cx.simulate_mouse_move(at, None, Modifiers::none());
-    cx.simulate_event(ScrollWheelEvent {
+    cx.simulate_event(ScrollEvent {
         position: at,
         delta: ScrollDelta::Lines(gpui::point(0., -3.)),
         ..Default::default()

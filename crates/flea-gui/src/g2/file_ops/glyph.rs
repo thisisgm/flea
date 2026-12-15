@@ -3,7 +3,7 @@ use crate::feedback::spinner;
 use flea::ui_logic_file_ops::card;
 use gpui::{
     fill, point, px, size, App, Bounds, Element, ElementId, GlobalElementId, Hsla,
-    InspectorElementId, IntoElement, LayoutId, Pixels, ShapedLine, SharedString, Style, TextRun,
+    InspectorElementId, LayoutId, Pixels, ShapedLine, SharedString, Style, TextRun,
     TransformationMatrix, Window,
 };
 use std::{rc::Rc, time::Instant};
@@ -39,13 +39,6 @@ impl Glyph {
             side,
             ink,
         }
-    }
-}
-
-impl IntoElement for Glyph {
-    type Element = Self;
-    fn into_element(self) -> Self {
-        self
     }
 }
 
@@ -147,13 +140,6 @@ pub struct Chrome {
     pub radius: f32,
     // The press's direction and start: going in while held, coming back after release.
     pub motion: Option<(bool, Instant)>,
-}
-
-impl IntoElement for Chrome {
-    type Element = Self;
-    fn into_element(self) -> Self {
-        self
-    }
 }
 
 impl Element for Chrome {
@@ -274,13 +260,6 @@ pub struct Tracked {
     pub line: f32,
     pub track: f32,
     pub ink: Hsla,
-}
-
-impl IntoElement for Tracked {
-    type Element = Self;
-    fn into_element(self) -> Self {
-        self
-    }
 }
 
 impl Element for Tracked {

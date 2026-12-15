@@ -1,7 +1,7 @@
 //! One Element implementation for leaf elements that keep no element id and need only layout, prepaint and paint.
 use gpui::{
-    relative, size, App, Bounds, Element, ElementId, GlobalElementId, InspectorElementId,
-    IntoElement, LayoutId, Pixels, Style, Window,
+    relative, size, App, Bounds, Element, ElementId, GlobalElementId, InspectorElementId, LayoutId,
+    Pixels, Style, Window,
 };
 
 pub trait Leaf: 'static {
@@ -32,14 +32,6 @@ pub fn fill_parent(window: &mut Window, cx: &mut App) -> LayoutId {
         ..Style::default()
     };
     window.request_layout(style, None, cx)
-}
-
-impl<T: Leaf> IntoElement for Painted<T> {
-    type Element = Self;
-
-    fn into_element(self) -> Self {
-        self
-    }
 }
 
 impl<T: Leaf> Element for Painted<T> {

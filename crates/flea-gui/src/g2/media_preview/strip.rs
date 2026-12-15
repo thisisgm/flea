@@ -8,8 +8,8 @@ use flea::ui_logic_media_preview::{
 };
 use gpui::{
     fill, point, px, relative, App, Bounds, CursorStyle, Element, ElementId, Font, FontFeatures,
-    GlobalElementId, GlyphRun, Hitbox, HitboxBehavior, Hsla, InspectorElementId, IntoElement,
-    LayoutId, Pixels, Style, TextRun, TransformationMatrix, Window,
+    GlobalElementId, GlyphRun, Hitbox, HitboxBehavior, Hsla, InspectorElementId, LayoutId, Pixels,
+    Style, TextRun, TransformationMatrix, Window,
 };
 use std::{cell::RefCell, rc::Rc};
 
@@ -129,13 +129,6 @@ fn span_bounds(span: Span, content: Bounds<Pixels>) -> Bounds<Pixels> {
         point(content.origin.x + px(span.x), content.origin.y),
         gpui::size(px(span.w), content.size.height),
     )
-}
-
-impl IntoElement for StripElement {
-    type Element = Self;
-    fn into_element(self) -> Self {
-        self
-    }
 }
 
 impl Element for StripElement {

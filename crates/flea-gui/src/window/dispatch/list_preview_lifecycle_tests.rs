@@ -14,7 +14,7 @@ use crate::{
 use flea::keys::Context as KeyContext;
 use gpui::{
     point, px, size, Bounds, Entity, Modifiers, Pixels, RequestFrameOptions, ScrollDelta,
-    ScrollWheelEvent, TestAppContext, TouchPhase, VisualTestContext, Window,
+    ScrollEvent, TestAppContext, TouchPhase, VisualTestContext, Window,
 };
 use std::{rc::Rc, time::Duration};
 
@@ -170,11 +170,12 @@ fn scroll(cx: &mut VisualTestContext) {
         .map_or(point(px(400.), px(400.)), |bounds| {
             point(bounds.left() - px(60.), bounds.center().y)
         });
-    cx.simulate_event(ScrollWheelEvent {
+    cx.simulate_event(ScrollEvent {
         position: at,
         delta: ScrollDelta::Pixels(point(px(0.), px(-240.))),
         modifiers: Modifiers::none(),
         touch_phase: TouchPhase::Moved,
+        source: gpui::ScrollSource::Pointer,
     });
     draw(cx);
     submit(cx);

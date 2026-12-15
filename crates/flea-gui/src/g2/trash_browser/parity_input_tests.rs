@@ -2,7 +2,7 @@
 use super::join_tests::{answer, call, draw, opened, root, shell};
 use crate::list::bench::real_cx;
 use flea::jsondoc::Json;
-use gpui::{point, px, Modifiers, ScrollDelta, ScrollWheelEvent, TouchPhase, VisualTestContext};
+use gpui::{point, px, Modifiers, ScrollDelta, ScrollEvent, TouchPhase, VisualTestContext};
 
 #[test]
 fn pb_trash_direct_keys_reach_sheet_path_and_text_size() {
@@ -134,11 +134,12 @@ fn pb_trash_scrollbar_shows_on_use_and_lane_moves_only_trash() {
             .unwrap()
     });
     let mut visual = VisualTestContext::from_window(window.into(), &cx);
-    visual.simulate_event(ScrollWheelEvent {
+    visual.simulate_event(ScrollEvent {
         position: bounds.center(),
         delta: ScrollDelta::Pixels(point(px(0.), px(-31.))),
         modifiers: Modifiers::none(),
         touch_phase: TouchPhase::Moved,
+        source: gpui::ScrollSource::Pointer,
     });
     draw(&mut cx, window);
     let mut visual = VisualTestContext::from_window(window.into(), &cx);

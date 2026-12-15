@@ -66,7 +66,7 @@ impl Render for Body {
                             .relative()
                             .flex_1()
                             .overflow_hidden()
-                            .on_scroll_wheel(move |event, _, cx| {
+                            .on_scroll(move |event, _, cx| {
                                 let _ =
                                     picker.update(cx, |picker, cx| picker.listing_wheel(event, cx));
                             })

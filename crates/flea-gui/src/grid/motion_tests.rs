@@ -8,8 +8,8 @@ use crate::{
     window::startup::View,
 };
 use gpui::{
-    point, px, MouseButton, MouseDownEvent, ScrollDelta, ScrollWheelEvent, TestAppContext,
-    TouchPhase, WindowHandle,
+    point, px, MouseButton, MouseDownEvent, ScrollDelta, ScrollEvent, TestAppContext, TouchPhase,
+    WindowHandle,
 };
 use std::time::Duration;
 
@@ -28,7 +28,7 @@ fn touch(cx: &mut TestAppContext, handle: WindowHandle<Shell>, phase: TouchPhase
     handle
         .update(cx, |shell, window, cx| {
             let grid = shell.panes[0].as_ref().unwrap().grid.as_ref().unwrap();
-            let event = ScrollWheelEvent {
+            let event = ScrollEvent {
                 position: grid.state.borrow().bounds.center(),
                 delta: ScrollDelta::Pixels(point(px(0.), px(y))),
                 touch_phase: phase,

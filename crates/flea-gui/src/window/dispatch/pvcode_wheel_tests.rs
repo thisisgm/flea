@@ -2,7 +2,7 @@
 use super::super::preview_tests;
 use crate::g2::quick_look_overlay::{look, Body, Subject};
 use flea::ui_logic_preview_core::{kinds::State, rect::Shape};
-use gpui::{point, px, ScrollDelta, ScrollWheelEvent, TestAppContext, VisualTestContext};
+use gpui::{point, px, ScrollDelta, ScrollEvent, TestAppContext, VisualTestContext};
 
 #[gpui::test]
 fn quick_look_compare_wheel_moves_by_diff_rows(cx: &mut TestAppContext) {
@@ -25,14 +25,14 @@ fn quick_look_compare_wheel_moves_by_diff_rows(cx: &mut TestAppContext) {
         })
     };
     assert_eq!(scroll_y(cx), 0.);
-    cx.simulate_event(ScrollWheelEvent {
+    cx.simulate_event(ScrollEvent {
         position: at,
         delta: ScrollDelta::Lines(point(0., -3.)),
         ..Default::default()
     });
     let after_notch = 3. * f64::from(DIFF_LINE);
     assert_eq!(scroll_y(cx), after_notch);
-    cx.simulate_event(ScrollWheelEvent {
+    cx.simulate_event(ScrollEvent {
         position: at,
         delta: ScrollDelta::Pixels(point(px(0.), px(-7.5))),
         ..Default::default()
@@ -71,7 +71,7 @@ fn quick_look_text_wheel_moves_by_text_rows(cx: &mut TestAppContext) {
     let at = cx.debug_bounds("pv1-card").unwrap().center();
     let scroll_y = |cx: &VisualTestContext| cx.read(|cx| look.read(cx).scroll.y);
     assert_eq!(scroll_y(cx), 0.);
-    cx.simulate_event(ScrollWheelEvent {
+    cx.simulate_event(ScrollEvent {
         position: at,
         delta: ScrollDelta::Lines(point(0., -3.)),
         ..Default::default()
@@ -82,7 +82,7 @@ fn quick_look_text_wheel_moves_by_text_rows(cx: &mut TestAppContext) {
         3. * f64::from(look::TEXT_LINE),
         "text wheel detent"
     );
-    cx.simulate_event(ScrollWheelEvent {
+    cx.simulate_event(ScrollEvent {
         position: at,
         delta: ScrollDelta::Pixels(point(px(0.), px(-7.5))),
         ..Default::default()

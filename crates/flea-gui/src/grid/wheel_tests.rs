@@ -10,7 +10,7 @@ use crate::{
 };
 use gpui::{
     point, px, AppContext as _, MouseButton, MouseDownEvent, MouseUpEvent, ScrollDelta,
-    ScrollWheelEvent, TestAppContext, WindowHandle,
+    ScrollEvent, TestAppContext, WindowHandle,
 };
 use std::time::Duration;
 
@@ -38,7 +38,7 @@ fn notch(cx: &mut TestAppContext, handle: WindowHandle<Shell>, lines: f32) {
                 .borrow()
                 .bounds
                 .center();
-            let event = ScrollWheelEvent {
+            let event = ScrollEvent {
                 position: at,
                 delta: ScrollDelta::Lines(point(0., lines)),
                 ..Default::default()

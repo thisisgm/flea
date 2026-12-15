@@ -157,7 +157,7 @@ impl Render for HtmlView {
         div()
             .size_full()
             .relative()
-            .on_scroll_wheel(cx.listener(|view, event, _, cx| {
+            .on_scroll(cx.listener(|view, event, _, cx| {
                 if !view.doc.source_view() {
                     view.wheel(event, cx);
                 }

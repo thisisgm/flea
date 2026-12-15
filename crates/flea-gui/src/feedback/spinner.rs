@@ -3,7 +3,7 @@
 mod player;
 use gpui::{
     fill, point, px, size, App, Bounds, ContentMask, Element, ElementId, GlobalElementId, Hsla,
-    InspectorElementId, IntoElement, LayoutId, Pixels, Style, Window,
+    InspectorElementId, LayoutId, Pixels, Style, Window,
 };
 pub(crate) use player::request_frame;
 pub use player::{device_side, Mode, Motion, OMI_GRID_PX};
@@ -300,13 +300,6 @@ pub(super) fn caption_lift(body_small: Pixels) -> Pixels {
 
 /// The mark's place in the pane's layout; it records its bounds and its pane's clip and paints nothing, so a crawl frame leaves the pane alone.
 pub struct Slot(pub Rc<Crawl>);
-
-impl IntoElement for Slot {
-    type Element = Self;
-    fn into_element(self) -> Self {
-        self
-    }
-}
 
 impl Element for Slot {
     type RequestLayoutState = ();

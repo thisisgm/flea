@@ -2,7 +2,7 @@
 use super::page::Card;
 use super::view::PluginsPane;
 use crate::g2::settings_pages::wheel::travel;
-use gpui::{Context, ScrollWheelEvent, Window};
+use gpui::{Context, ScrollEvent, Window};
 
 impl PluginsPane {
     /// How far the rows can scroll, from the latest frame's boxes.
@@ -56,12 +56,7 @@ impl PluginsPane {
     }
 
     /// A wheel or touchpad turn over the rows; a card over them keeps it.
-    pub(super) fn wheel(
-        &mut self,
-        event: &ScrollWheelEvent,
-        _: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    pub(super) fn wheel(&mut self, event: &ScrollEvent, _: &mut Window, cx: &mut Context<Self>) {
         if *self.page.card() != Card::None {
             return;
         }

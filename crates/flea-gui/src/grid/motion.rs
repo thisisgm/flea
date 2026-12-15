@@ -9,7 +9,7 @@ use crate::{
     },
     window::pane::PaneHost,
 };
-use gpui::{ScrollWheelEvent, TouchPhase};
+use gpui::{ScrollEvent, TouchPhase};
 use std::time::Instant;
 
 /// The grid's tail state; the grid draws neither overscroll nor lag, so the policy runs with returns landing at once.
@@ -71,7 +71,7 @@ impl GridHost {
         &mut self,
         shown: Shown,
         focus: &dyn FocusFacts,
-        event: &ScrollWheelEvent,
+        event: &ScrollEvent,
         clock: (Instant, Option<u32>),
     ) -> bool {
         let (now, stamp) = clock;

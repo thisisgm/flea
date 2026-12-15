@@ -275,11 +275,12 @@ fn cohesion_owner_pdf_lane_joins_main_controls(cx: &mut TestAppContext) {
                 .borrow()
         })
         .unwrap();
-    cx.simulate_event(gpui::ScrollWheelEvent {
+    cx.simulate_event(gpui::ScrollEvent {
         position: preview.center(),
         delta: gpui::ScrollDelta::Lines(gpui::point(0., -1.)),
         modifiers: gpui::Modifiers::none(),
         touch_phase: gpui::TouchPhase::Moved,
+        source: gpui::ScrollSource::Pointer,
     });
     draw(cx);
     assert!(

@@ -5,7 +5,7 @@ use super::{element::MenuElement, menu::Outcome};
 use crate::{input::PLATFORM_SCROLL_GAIN, pane::states::Kind, state::Shell, window::startup::View};
 use gpui::{
     div, prelude::*, px, Animation, AnimationExt, App, Context, Div, Entity, MouseButton,
-    MouseDownEvent, MouseMoveEvent, ScrollDelta, ScrollWheelEvent, TouchPhase, Window,
+    MouseDownEvent, MouseMoveEvent, ScrollDelta, ScrollEvent, TouchPhase, Window,
 };
 
 pub(crate) fn layer(shell: &Entity<Shell>, window: &Window, cx: &mut App) -> Option<Div> {
@@ -93,7 +93,7 @@ pub(crate) fn layer(shell: &Entity<Shell>, window: &Window, cx: &mut App) -> Opt
             .on_mouse_move(move |event, window, cx| {
                 hover.update(cx, |shell, cx| shell.menu_hover(event, window, cx))
             })
-            .on_scroll_wheel(move |event, window, cx| {
+            .on_scroll(move |event, window, cx| {
                 wheel.update(cx, |shell, cx| {
                     shell.menu_wheel(event, window, cx);
                 })
@@ -351,7 +351,7 @@ impl Shell {
 
     pub(crate) fn menu_wheel(
         &mut self,
-        event: &ScrollWheelEvent,
+        event: &ScrollEvent,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {

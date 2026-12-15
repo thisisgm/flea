@@ -160,11 +160,12 @@ fn s2_int70_native_notches_step_one_enabled_menu_row(cx: &mut TestAppContext) {
         })
         .unwrap();
     for (delta, expected) in [-3., -3., 3.].into_iter().zip(expected) {
-        VisualTestContext::from_window(handle.into(), cx).simulate_event(gpui::ScrollWheelEvent {
+        VisualTestContext::from_window(handle.into(), cx).simulate_event(gpui::ScrollEvent {
             position: at,
             delta: gpui::ScrollDelta::Lines(point(0., delta)),
             modifiers: Default::default(),
             touch_phase: gpui::TouchPhase::Moved,
+            source: gpui::ScrollSource::Pointer,
         });
         assert_eq!(
             read(cx, handle, "contextMenuCursor").stdout,

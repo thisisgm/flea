@@ -6,7 +6,7 @@ use super::{
 use crate::{state::Shell, window::u07_tests::read};
 use gpui::{
     point, px, Entity, Modifiers, MouseButton, MouseDownEvent, MouseUpEvent, ScrollDelta,
-    ScrollWheelEvent, TestAppContext, VisualTestContext,
+    ScrollEvent, TestAppContext, VisualTestContext,
 };
 use std::time::Duration;
 
@@ -55,7 +55,7 @@ fn right_click(cx: &mut VisualTestContext, x: f32, y: f32) {
 fn wheel(cx: &mut VisualTestContext) {
     let position = point(px(300.), px(300.));
     cx.simulate_mouse_move(position, None, Modifiers::none());
-    cx.simulate_event(ScrollWheelEvent {
+    cx.simulate_event(ScrollEvent {
         position,
         delta: ScrollDelta::Lines(point(0., -3.)),
         ..Default::default()
