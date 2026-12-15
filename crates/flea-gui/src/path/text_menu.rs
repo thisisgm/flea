@@ -130,8 +130,6 @@ type Shared = Rc<(Arc<I18n>, Typeface)>;
 /// The card's inset at the base text size, scaled with the face as the window's own menus scale it.
 const INSET: f32 = 4.;
 const BASE_TEXT: f32 = 12.;
-/// The pixels a wheel line moves the highlight, as the Trash browser's menu reads a wheel.
-const WHEEL_LINE: f32 = 37.;
 
 fn env<'a>(catalog: &'a I18n, typeface: &'a Typeface) -> Env<'a> {
     Env {
@@ -249,14 +247,9 @@ impl TextMenu {
             let face = Rc::new((catalog, typeface));
             let press = |menu: Rc<RefCell<Menu>>, face: Shared, view: Entity<T>| {
                 move |event: &MouseDownEvent, window: &mut Window, cx: &mut App| {
-                    let outcome = menu.borrow_mut().click(
-                        event.position.x.into(),
-                        event.position.y.into(),
-                        None,
-                        "",
-                        &env(&face.0, &face.1),
-                        window,
-                    );
+                    // Only the left button chooses; a right press over Cut or Paste closes the card.
+                    let measure = env(&face.0, &face.1);
+                    let outcome = menu.borrow_mut().press(event, None, "", &measure, window);
                     view.update(cx, |host, cx| answer(host, outcome, window, cx));
                     cx.stop_propagation();
                 }
@@ -288,13 +281,9 @@ impl TextMenu {
                     cx.stop_propagation();
                 })
                 .on_scroll(move |event: &ScrollEvent, _, cx| {
-                    wheel.borrow_mut().touchpad(
-                        event.position.x.into(),
-                        event.position.y.into(),
-                        -f32::from(event.delta.pixel_delta(px(WHEEL_LINE)).y),
-                        false,
-                    );
-                    wheel_view.update(cx, |_, cx| cx.notify());
+                    if wheel.borrow_mut().scroll(event) != Outcome::Nothing {
+                        wheel_view.update(cx, |_, cx| cx.notify());
+                    }
                     cx.stop_propagation();
                 })
         };

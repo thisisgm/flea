@@ -4,6 +4,12 @@ use crate::g2::picker_listing::{chip_input::FilterChosen, chrome::ChipMenu};
 use flea::ui_logic_picker_listing::request::Chip;
 use gpui::{AppContext, Context, KeyDownEvent, Window};
 
+// The chip card's height at the live text size, so an upward card meets its trigger at every size.
+pub(super) fn card_height(rows: usize, body: f32) -> f32 {
+    let metrics = flea::ui_logic_context_menus::fit::Metrics::at(body);
+    (metrics.row * rows as i32 + 2 * metrics.pad) as f32
+}
+
 impl Picker {
     pub(super) fn filter_enabled(&self) -> bool {
         !self.req.filters.is_empty()
@@ -33,6 +39,7 @@ impl Picker {
             .try_global::<crate::list::Typeface>()
             .cloned()
             .unwrap_or_else(crate::list::Typeface::omarchy_default);
+        let body = face.body;
         // A reopen inside the close fade keeps the closing menu, so its card fades back up from where it stood.
         let menu = self
             .chrome
@@ -45,8 +52,7 @@ impl Picker {
             .probe
             .bounds("picker-filter")
             .map_or((14., height - 86.), |bounds| {
-                let fit = flea::ui_logic_context_menus::fit::ROW as f32 * chips.len() as f32
-                    + 2. * flea::ui_logic_context_menus::fit::PAD as f32;
+                let fit = card_height(chips.len(), f32::from(body));
                 // The probe sits inside the trigger's 1 px frame; the menu meets its outer edge.
                 (
                     f32::from(bounds.left()) - 1.,
@@ -151,3 +157,7 @@ impl Picker {
             )
     }
 }
+
+#[cfg(test)]
+#[path = "filters_tests.rs"]
+mod tests;

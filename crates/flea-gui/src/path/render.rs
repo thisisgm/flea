@@ -9,8 +9,9 @@ use super::{
 };
 use crate::window::input::{clean_paste, paste_key};
 use gpui::{
-    deferred, div, prelude::*, px, AnyElement, ClipboardItem, Context, Entity, KeyDownEvent,
-    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ScrollEvent, Window,
+    canvas, deferred, div, prelude::*, px, AnyElement, ClipboardItem, Context, DispatchPhase,
+    Entity, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ScrollEvent,
+    Window,
 };
 
 impl Render for PathView {
@@ -68,18 +69,14 @@ impl Render for PathView {
                 .h(px(popup.height))
                 .occlude()
                 .on_mouse_down(MouseButton::Left, cx.listener(Self::menu_press))
-                .on_mouse_up(MouseButton::Left, cx.listener(Self::menu_release))
-                .on_mouse_up_out(
-                    MouseButton::Left,
-                    cx.listener(|view, _, _, _| view.pressed_row = None),
-                )
                 .on_mouse_down(
                     MouseButton::Right,
                     cx.listener(|_, _: &MouseDownEvent, window, _| window.prevent_default()),
                 )
                 .on_mouse_move(cx.listener(Self::menu_move))
                 .on_scroll(cx.listener(Self::menu_wheel))
-                .child(MenuElement::new(view.clone()));
+                .child(MenuElement::new(view.clone()))
+                .child(release(view.clone()));
             return super::probe::wrap(root.child(deferred(menu).with_priority(1)), view, 0, probe);
         }
         self.paint.borrow_mut().drawn = 0;
@@ -98,6 +95,22 @@ impl Render for PathView {
             probe,
         )
     }
+}
+
+// A release ends the popup press wherever it lands, even after a key between press and release hid the hover.
+fn release(view: Entity<PathView>) -> impl IntoElement {
+    canvas(
+        |_, _, _| {},
+        move |_, _, window, _| {
+            window.on_mouse_event(move |event: &MouseUpEvent, phase, window, cx| {
+                if phase == DispatchPhase::Capture && event.button == MouseButton::Left {
+                    view.update(cx, |view, cx| view.menu_release(event, window, cx));
+                }
+            });
+        },
+    )
+    .absolute()
+    .size_full()
 }
 
 /// A dual pane's own path strip, as tall as the header; empty and unbuilt while the view is single.
@@ -300,10 +313,10 @@ impl PathView {
     }
 
     fn menu_release(&mut self, event: &MouseUpEvent, _: &mut Window, cx: &mut Context<Self>) {
-        cx.stop_propagation();
         let Some((at, path)) = self.pressed_row.take() else {
             return;
         };
+        cx.stop_propagation();
         if self.row_at(event.position.x, event.position.y) == Some(at)
             && self
                 .jump

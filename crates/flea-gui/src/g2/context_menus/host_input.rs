@@ -2,10 +2,10 @@
 mod anchor;
 
 use super::{element::MenuElement, menu::Outcome};
-use crate::{input::PLATFORM_SCROLL_GAIN, pane::states::Kind, state::Shell, window::startup::View};
+use crate::{pane::states::Kind, state::Shell, window::startup::View};
 use gpui::{
     div, prelude::*, px, Animation, AnimationExt, App, Context, Div, Entity, MouseButton,
-    MouseDownEvent, MouseMoveEvent, ScrollDelta, ScrollEvent, TouchPhase, Window,
+    MouseDownEvent, MouseMoveEvent, ScrollEvent, Window,
 };
 
 pub(crate) fn layer(shell: &Entity<Shell>, window: &Window, cx: &mut App) -> Option<Div> {
@@ -358,20 +358,7 @@ impl Shell {
         if !self.menu_opened() && self.menu.presentation.at.is_none() {
             return false;
         }
-        let (x, y) = (f32::from(event.position.x), f32::from(event.position.y));
-        let outcome = match event.delta {
-            ScrollDelta::Lines(lines) => self.menu.menu.borrow_mut().wheel(
-                x,
-                y,
-                (lines.y * 120. / PLATFORM_SCROLL_GAIN).round() as i32,
-            ),
-            ScrollDelta::Pixels(pixels) => self.menu.menu.borrow_mut().touchpad(
-                x,
-                y,
-                f32::from(pixels.y) / PLATFORM_SCROLL_GAIN,
-                event.touch_phase == TouchPhase::Started,
-            ),
-        };
+        let outcome = self.menu.menu.borrow_mut().scroll(event);
         if outcome != Outcome::Nothing {
             self.menu_outcome(outcome, window, cx);
         }

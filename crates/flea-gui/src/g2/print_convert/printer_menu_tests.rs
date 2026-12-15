@@ -234,3 +234,70 @@ fn trash_font_printer_menu_opens_in_the_window_face(cx: &mut TestAppContext) {
         );
     });
 }
+
+// A right press over a destination closes the popup without choosing it; one notch down steps one row down.
+#[gpui::test]
+fn printer_menu_right_press_dismisses_and_wheel_steps_down(cx: &mut TestAppContext) {
+    let (view, vcx) = cx.add_window_view(|window, cx| {
+        let p =
+            crate::list::Palette::inherited(&window.text_style(), crate::palette::Theme::default());
+        OutputView::new(
+            Arc::new(crate::test_catalogs::english()),
+            crate::g2::file_ops::palette::CardPalette::from_list(&p, 8.),
+            cx,
+        )
+    });
+    vcx.simulate_resize(gpui::size(gpui::px(1100.), gpui::px(700.)));
+    view.update_in(vcx, |view, window, cx| {
+        view.open(Action::Print, selected(Kind::Pdf, &["a.pdf"]), window, cx);
+        let Some(Card::Print(p)) = &mut view.model.card else {
+            panic!()
+        };
+        (p.queried, p.pending, p.printer) = (true, None, "Printer0".into());
+        p.printer_name = p.printer.clone();
+        p.destinations = (0..8)
+            .map(|i| Destination {
+                name: format!("Printer{i}"),
+                default: i == 0,
+            })
+            .collect();
+        cx.notify();
+    });
+    let open = |vcx: &mut gpui::VisualTestContext| {
+        view.update_in(vcx, |view, window, cx| {
+            view.activate(Control::Field(Focus::Printer), window, cx)
+        });
+        vcx.run_until_parked();
+        view.read_with(vcx, |view, _| {
+            let menu = view.printer_menu.menu.borrow();
+            let card = menu.card.as_ref().expect("the printer menu opened");
+            let at = (card.frame.x + 40., card.row_screen_top(2) + 18.);
+            (gpui::point(gpui::px(at.0), gpui::px(at.1)), card.cursor)
+        })
+    };
+    vcx.run_until_parked();
+    let (row, _) = open(vcx);
+    vcx.simulate_mouse_move(row, None, gpui::Modifiers::default());
+    vcx.simulate_mouse_down(row, gpui::MouseButton::Right, gpui::Modifiers::default());
+    vcx.simulate_mouse_up(row, gpui::MouseButton::Right, gpui::Modifiers::default());
+    assert!(view.read_with(vcx, |view, _| !view.printer_menu.opened()
+        && matches!(&view.model.card, Some(Card::Print(p)) if p.pending.is_none())));
+    let (row, before) = open(vcx);
+    let before = before.expect("the popup opens on a row");
+    vcx.simulate_event(gpui::ScrollEvent {
+        position: row,
+        delta: gpui::ScrollDelta::Lines(gpui::point(0., -crate::input::PLATFORM_SCROLL_GAIN)),
+        modifiers: gpui::Modifiers::default(),
+        touch_phase: gpui::TouchPhase::Moved,
+        source: gpui::ScrollSource::Pointer,
+    });
+    let after = view.read_with(vcx, |view, _| {
+        view.printer_menu
+            .menu
+            .borrow()
+            .card
+            .as_ref()
+            .and_then(|card| card.cursor)
+    });
+    assert_eq!(after, Some(before + 1), "one notch down steps one row down");
+}

@@ -3,8 +3,8 @@ use crate::path::view::PathView;
 use crate::window::rename::menu::text_menu_tests::{row_ids, row_point, ROWS};
 use gpui::{
     div, point, prelude::*, px, size, AppContext, ClipboardItem, Context, Entity,
-    EntityInputHandler, Modifiers, MouseButton, Pixels, Point, TestAppContext, VisualTestContext,
-    Window,
+    EntityInputHandler, Modifiers, MouseButton, Pixels, Point, ScrollDelta, ScrollEvent,
+    ScrollSource, TestAppContext, TouchPhase, VisualTestContext, Window,
 };
 
 // The field mounted 280 by 26 at (80, 20) in a 700 by 360 window, room for the card below it.
@@ -136,4 +136,58 @@ fn a_right_press_in_the_path_field_opens_the_text_menu(cx: &mut TestAppContext) 
         cx.read_from_clipboard().and_then(|item| item.text()),
         Some("/tmp/menua".into())
     );
+}
+
+fn cursor(view: &Entity<PathView>, cx: &mut VisualTestContext) -> Option<usize> {
+    view.read_with(cx, |v, _| {
+        v.text_menu
+            .menu
+            .borrow()
+            .card
+            .as_ref()
+            .and_then(|card| card.cursor)
+    })
+}
+
+#[gpui::test]
+fn a_right_press_on_a_text_menu_row_closes_without_running_it(cx: &mut TestAppContext) {
+    let (view, cx) = field(cx);
+    cx.write_to_clipboard(ClipboardItem::new_string("/menu".into()));
+    click(cx, point(px(200.), px(33.)), MouseButton::Right);
+    let paste = view.read_with(cx, |v, _| {
+        row_point(&v.text_menu.menu.borrow(), "edit:paste")
+    });
+    click(cx, paste, MouseButton::Right);
+    view.read_with(cx, |v, _| {
+        assert!(!v.text_menu.opened(), "a right press closes the card");
+        assert!(v.entry.editing, "the path field stays open");
+        assert_eq!(v.entry.text, "/tmp", "a right press never pastes");
+    });
+}
+
+#[gpui::test]
+fn one_wheel_notch_down_steps_the_text_menu_one_row_down(cx: &mut TestAppContext) {
+    let (view, cx) = field(cx);
+    cx.write_to_clipboard(ClipboardItem::new_string("/menu".into()));
+    click(cx, point(px(200.), px(33.)), MouseButton::Right);
+    cx.update(|_, cx| cx.set_global(crate::list::hover_wash::HoverWash(true)));
+    let at = view.read_with(cx, |v, _| {
+        row_point(&v.text_menu.menu.borrow(), "edit:paste")
+    });
+    cx.simulate_mouse_move(at, None, Modifiers::none());
+    draw(cx);
+    let index = |id: &str| ROWS.iter().position(|row| *row == id);
+    assert_eq!(cursor(&view, cx), index("edit:paste"));
+    let notch = crate::input::PLATFORM_SCROLL_GAIN;
+    for (lines, id) in [(-notch, "edit:selectAll"), (notch, "edit:paste")] {
+        cx.simulate_event(ScrollEvent {
+            position: at,
+            delta: ScrollDelta::Lines(point(0., lines)),
+            modifiers: Modifiers::none(),
+            touch_phase: TouchPhase::Moved,
+            source: ScrollSource::Pointer,
+        });
+        draw(cx);
+        assert_eq!(cursor(&view, cx), index(id), "lines {lines}");
+    }
 }

@@ -15,6 +15,8 @@ pub use listing::{Cause, Escape, Facts, Filtered, Listing, NameMatcher, Substrin
 pub use save::{ProbeKey, SaveField, SaveWords};
 
 #[cfg(test)]
+mod chip_pointer_tests;
+#[cfg(test)]
 mod chrome_tests;
 #[cfg(test)]
 mod keys_tests;
