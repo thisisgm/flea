@@ -33,7 +33,10 @@ fn finish_opening<T>(result: Result<T, String>, notice: &DriverNotice) -> T {
             renderer::unavailable(&error, &backend_log::take_refusals(), notice);
             let _ = std::io::stdout().flush();
             let _ = std::io::stderr().flush();
-            window::glass_tag::stop_within(REFUSED_GLASS_STOP_WAIT);
+            if !window::glass_tag::stop_within(REFUSED_GLASS_STOP_WAIT) {
+                eprintln!("flea-gui: compositor glass cleanup timed out during startup refusal");
+                let _ = std::io::stderr().flush();
+            }
             std::process::exit(renderer::UNAVAILABLE);
         }
     }

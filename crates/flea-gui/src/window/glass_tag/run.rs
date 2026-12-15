@@ -358,31 +358,5 @@ pub(crate) fn warn_once(message: &str) {
 }
 
 #[cfg(test)]
-mod stop_tests {
-    use super::*;
-
-    #[test]
-    fn stop_within_returns_before_a_wedged_pass_releases_the_gate() {
-        let dir = crate::dirwake::tests::scratch("glass-stop-within");
-        let tagger = Tagger::new(
-            std::process::id(),
-            OsString::from("false"),
-            Sources::under(dir.path(), dir.path()),
-        );
-        let held = tagger.pass_gate.lock().unwrap();
-        let started = std::time::Instant::now();
-        assert!(
-            !tagger.stop_within(Duration::from_millis(60)),
-            "a wedged pass must time out instead of blocking exit"
-        );
-        assert!(
-            started.elapsed() < Duration::from_secs(2),
-            "bounded stop returned promptly"
-        );
-        drop(held);
-        assert!(
-            tagger.stop_within(Duration::from_secs(2)),
-            "once the pass finishes, bounded stop completes"
-        );
-    }
-}
+#[path = "stop_tests.rs"]
+mod stop_tests;

@@ -104,16 +104,26 @@ pub(super) fn replace_after(
     written
 }
 
+fn sync_dir(dir: &Path) -> std::io::Result<()> {
+    #[cfg(test)]
+    if tests::force_err() {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::PermissionDenied,
+            "simulated parent directory sync refusal",
+        ));
+    }
+    fs::File::open(dir).and_then(|dir| dir.sync_all())
+}
+
 // Best effort: the rename already holds for readers, and a filesystem that refuses a directory fsync keeps it.
 fn sync_parent(path: &Path) {
     let dir = path
         .parent()
         .filter(|dir| !dir.as_os_str().is_empty())
         .unwrap_or(Path::new("."));
-    let result = fs::File::open(dir).and_then(|dir| dir.sync_all());
+    let result = sync_dir(dir);
     #[cfg(test)]
-    tests::record_sync(dir, result);
-    #[cfg(not(test))]
+    tests::record_sync(dir, &result);
     let _ = result;
 }
 
@@ -140,9 +150,12 @@ mod tests {
         static FORCE_ERR: RefCell<bool> = const { RefCell::new(false) };
     }
 
-    pub(super) fn record_sync(dir: &Path, result: std::io::Result<()>) {
-        let ok = result.is_ok() && !FORCE_ERR.with(|flag| *flag.borrow());
-        SYNCED.with(|log| log.borrow_mut().push((dir.to_path_buf(), ok)));
+    pub(super) fn force_err() -> bool {
+        FORCE_ERR.with(|flag| *flag.borrow())
+    }
+
+    pub(super) fn record_sync(dir: &Path, result: &std::io::Result<()>) {
+        SYNCED.with(|log| log.borrow_mut().push((dir.to_path_buf(), result.is_ok())));
     }
 
     fn take_synced() -> Vec<(PathBuf, bool)> {
