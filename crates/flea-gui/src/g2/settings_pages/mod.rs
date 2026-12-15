@@ -59,6 +59,8 @@ mod scroll_mounted_tests;
 #[cfg(test)]
 mod scroll_tests;
 pub mod seams;
+#[cfg(test)]
+mod search_input_tests;
 mod sections;
 #[cfg(test)]
 mod session_tests;

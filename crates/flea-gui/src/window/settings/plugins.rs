@@ -108,7 +108,9 @@ impl Shell {
             if let (Some(panel), Some(plugin)) = (&self.settings.panel, &self.settings.plugins.pane)
             {
                 let panel = panel.read(cx);
-                let owns = showing && panel.panel.side == crate::g2::settings_pages::Side::Pane;
+                let owns = showing
+                    && panel.panel.query.is_none()
+                    && panel.panel.side == crate::g2::settings_pages::Side::Pane;
                 let parent = panel.focus.clone();
                 let focus = plugin.read(cx).focus_handle().clone();
                 if owns {

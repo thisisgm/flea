@@ -21,9 +21,11 @@ impl SettingsView {
             .flex()
             .flex_col();
         if self.panel.query.is_some() {
+            let field = Self::field(cx.entity(), ink, self.panel.facts.corner, &self.typeface, s);
             rail = rail.child(
                 div().px(px(s.of(PAD_X))).pb(px(s.of(g::GAP))).child(
-                    Self::field(cx.entity(), ink, self.panel.facts.corner, &self.typeface, s)
+                    self.probe
+                        .attach(field, "search-field")
                         .relative()
                         .child(self.search_clear(cx)),
                 ),

@@ -24,9 +24,10 @@ impl SettingsView {
             .track_focus(&self.focus)
     }
 
-    /// The head: the title's sliders mark in its own ink, the pane's name, esc and the close mark.
+    /// The head: the title's sliders mark in its own ink, the pane's name, search toggle, esc and the close mark.
     pub(super) fn head(&self, ink: &Ink, cx: &mut Context<Self>) -> Div {
         let s = self.panel.scale;
+        let button = px(s.of(24.));
         div()
             .h(px(s.head))
             .flex_none()
@@ -62,13 +63,43 @@ impl SettingsView {
                     ),
                 ),
             )
+            .child({
+                let searching = self.panel.query.is_some();
+                let hover = ink.hover;
+                self.probe
+                    .attach(div(), "search-toggle")
+                    .id("settings-search")
+                    .role(gpui::Role::Button)
+                    .aria_label(self.panel.catalog.tr("keys.action.search"))
+                    .aria_selected(searching)
+                    .size(button)
+                    .rounded(px((self.panel.facts.corner / 2.).max(0.)))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .when(crate::list::hover_wash::HoverWash::on(cx), |el| {
+                        el.hover(move |s| s.bg(hover))
+                    })
+                    .child(mark("search", s.of(15.), ink.foreground))
+                    .on_click(cx.listener(|view, _, window, cx| {
+                        if !view.editor.retired {
+                            if view.panel.query.is_some() {
+                                view.panel.close_search();
+                            } else {
+                                view.panel.open_search();
+                            }
+                            window.focus(&view.focus, cx);
+                            view.flush(cx);
+                        }
+                    }))
+            })
             .child(div().text_color(ink.muted).child("esc"))
             .child(
                 div()
                     .id("settings-close")
                     .role(gpui::Role::Button)
                     .aria_label(self.panel.catalog.tr("card.close"))
-                    .size(px(24.))
+                    .size(button)
                     .flex()
                     .items_center()
                     .justify_center()
