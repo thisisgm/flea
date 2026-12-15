@@ -116,6 +116,7 @@ impl Control {
 /// Theme.hitMin: a chrome button's hit box is at least this wide.
 const HIT_MIN: f32 = 24.;
 const MIN_ADDRESS_CAPTIONS: f32 = 6.;
+// Grid has the most controls, including Filter, Sort, Preview and Copy.
 const TOOLBAR_BUTTONS: f32 = 11.;
 const TOOLBAR_DIVIDER_WIDTH: f32 = 3.;
 const TOOLBAR_GAPS: f32 = 14.;
@@ -158,9 +159,8 @@ impl Sizes {
         let address = MIN_ADDRESS_CAPTIONS * f32::from(face.caption);
         let space =
             f32::from(width) - TOOLBAR_BUTTONS * sizes.slot - TOOLBAR_DIVIDER_WIDTH - address;
-        let min = Metrics::for_typeface(face)
-            .edge
-            .min((space / (TOOLBAR_GAPS + TOOLBAR_END_PADS)).floor().max(0.));
+        let floor = (space / (TOOLBAR_GAPS + TOOLBAR_END_PADS)).floor().max(0.);
+        let min = Metrics::for_typeface(face).edge.min(floor);
         sizes.gap = ((space - TOOLBAR_END_PADS * sizes.pad) / TOOLBAR_GAPS)
             .floor()
             .clamp(min, sizes.gap);

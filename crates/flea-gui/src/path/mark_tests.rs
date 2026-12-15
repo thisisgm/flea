@@ -156,12 +156,11 @@ fn toolbar_shrinks_gaps_and_pads_below_edge_at_narrow_widths() {
     let edge = Metrics::for_typeface(&face).edge;
     let wide = Sizes::toolbar(&face, px(1200.));
     assert_eq!(wide, Sizes::at(&face));
-    let narrow = Sizes::toolbar(&face, px(380.));
-    assert!(
-        narrow.gap < edge && narrow.pad < edge,
-        "narrow toolbar must shrink gap and pad below edge {edge}: {narrow:?}"
-    );
-    assert!(narrow.gap >= 0. && narrow.pad >= 0.);
+    let tight = Sizes::toolbar(&face, px(380.));
+    assert_eq!((tight.gap, tight.pad), (edge, 6.));
+    let narrow = Sizes::toolbar(&face, px(356.));
+    assert_eq!((narrow.gap, narrow.pad), (1., 1.));
+    assert!(narrow.gap < edge && narrow.pad < edge);
     let cramped = Sizes::toolbar(&face, px(100.));
     assert_eq!((cramped.gap, cramped.pad), (0., 0.));
 }

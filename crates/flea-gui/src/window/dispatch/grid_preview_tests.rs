@@ -217,10 +217,22 @@ fn zero_match_filter_keeps_inline_visible_for_list_and_grid(cx: &mut TestAppCont
             flea::jsondoc::parse(&read(&shell, cx, "previewSelectionState", &[])).unwrap()
         };
         let empty = ipc(cx);
-        assert_eq!(empty.get("inlineVisible"), Some(&Json::Bool(true)), "{view}");
-        assert_eq!(empty.get("index").and_then(Json::as_f64), Some(-1.), "{view}");
+        assert_eq!(
+            empty.get("inlineVisible"),
+            Some(&Json::Bool(true)),
+            "{view}"
+        );
+        assert_eq!(
+            empty.get("index").and_then(Json::as_f64),
+            Some(-1.),
+            "{view}"
+        );
         assert_eq!(empty.get("path").and_then(Json::as_str), Some(""), "{view}");
-        assert_eq!(empty.get("pending").and_then(Json::as_f64), Some(0.), "{view}");
+        assert_eq!(
+            empty.get("pending").and_then(Json::as_f64),
+            Some(0.),
+            "{view}"
+        );
         assert_eq!(empty.get("focused"), Some(&Json::Bool(false)), "{view}");
 
         edit(&shell, cx, |shell, _, cx| {
