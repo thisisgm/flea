@@ -35,6 +35,10 @@ fn picker_checkbox_paints_the_resolved_selection_icon_in_the_grid_surface(cx: &m
         let raw = palette.selection.icon;
         palette.selection = palette.selection.for_window(palette.background, window, cx);
         let expected = crate::list::picker::checked_ink(&palette);
+        assert_eq!(
+            expected, palette.selection.icon,
+            "checked_ink must resolve to the window-lifted selection icon"
+        );
         (
             window.painted_quads(),
             window.scale_factor(),

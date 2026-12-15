@@ -211,6 +211,7 @@ fn picker_checked_box_reads_on_every_stock_marked_plate(cx: &mut gpui::TestAppCo
                     palette.selection =
                         palette.selection.for_window(palette.background, window, cx);
                     let ink = crate::list::picker::checked_ink(&palette);
+                    assert_eq!(ink, palette.selection.icon, "{name}");
                     let plane = producers::color(
                         producers::Producer::Listing,
                         theme.background,
