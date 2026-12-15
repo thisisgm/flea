@@ -138,6 +138,7 @@ class DesktopFilesTest(InstallerTestCase):
         share = Path(self.env["XDG_DATA_HOME"])
         self.assertIn(f"skipped {omitted}", result.stderr)
         self.assertFalse(os.path.lexists(share / "dbus-1/services" / omitted))
+        self.assertFalse(os.path.lexists(share / "xdg-desktop-portal/portals/flea.portal"))
         self.assertTrue((share / "applications/com.thisisgm.flea.desktop").is_file())
 
     def test_uninstall_only_removes_this_installs_filemanager1_override(self):
@@ -154,15 +155,18 @@ class DesktopFilesTest(InstallerTestCase):
         ]
         for label, text, removed in cases:
             self.install("--prefix", str(prefix))
-            service = share / "dbus-1/services/org.freedesktop.FileManager1.service"
-            service.parent.mkdir(parents=True, exist_ok=True)
-            service.write_text(text)
+            for root in (share, Path(self.env["XDG_DATA_HOME"])):
+                service = root / "dbus-1/services/org.freedesktop.FileManager1.service"
+                service.parent.mkdir(parents=True, exist_ok=True)
+                service.write_text(text)
             self.install("--uninstall", "--prefix", str(prefix))
-            if removed:
-                self.assertFalse(os.path.lexists(service), label)
-                self.assertFalse(service.parent.exists(), label)
-            else:
-                self.assertEqual(service.read_text(), text, label)
+            for root in (share, Path(self.env["XDG_DATA_HOME"])):
+                service = root / "dbus-1/services/org.freedesktop.FileManager1.service"
+                if removed:
+                    self.assertFalse(os.path.lexists(service), f"{label} in {root}")
+                    self.assertFalse(service.parent.exists(), f"{label} in {root}")
+                else:
+                    self.assertEqual(service.read_text(), text, f"{label} in {root}")
 
 
 if __name__ == "__main__":

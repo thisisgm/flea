@@ -199,9 +199,12 @@ def save():
     temporary.write_text(json.dumps(owned, sort_keys=True) + "\n", encoding="utf-8")
     os.replace(temporary, manifest)
 
+ASCII_PRINTABLE_MIN = 32
+ASCII_DEL = 127
+
 # Sample input: /home/a b/.local/bin/flea is written "/home/a b/.local/bin/flea"; a quote, dollar, backtick, backslash or percent cannot be.
 def quoted(path):
-    if any(c in '"`$\\%' or ord(c) < 32 or ord(c) == 127 for c in path):
+    if any(c in '"`$\\%' or ord(c) < ASCII_PRINTABLE_MIN or ord(c) == ASCII_DEL for c in path):
         return None
     plain = all(c.isascii() and (c.isalnum() or c in "/._+@,:=-") for c in path)
     return path if plain else f'"{path}"'
@@ -232,7 +235,7 @@ for name, folder in places.items() if mode == "install" else ():
             value = line[len("Exec="):].rstrip("\r\n")
             base = value.rsplit("/", 1)[-1]
             if (not value.startswith("/") or base in ("", ".", "..")
-                    or any(c.isspace() or ord(c) < 32 or ord(c) == 127 for c in value)):
+                    or any(c.isspace() or ord(c) < ASCII_PRINTABLE_MIN or ord(c) == ASCII_DEL for c in value)):
                 print(f"flea installer: skipped {name}, Exec is not one absolute path: {value!r}", file=sys.stderr)
                 skipped = True
                 break
@@ -249,6 +252,8 @@ for name, folder in places.items() if mode == "install" else ():
     if skipped:
         continue
     wanted[f"{folder}/{name}"] = "".join(lines).encode("utf-8")
+if "dbus-1/services/org.freedesktop.impl.portal.desktop.flea.service" not in wanted:
+    wanted.pop("xdg-desktop-portal/portals/flea.portal", None)
 for name in sorted(set(owned) - set(wanted)):
     target = parent / name
     if ours(name):
@@ -270,9 +275,12 @@ for name, data in wanted.items():
     save()
 # A flea --default FileManager1 override that points into this install would dangle after uninstall.
 if mode == "remove":
-    service = parent / "dbus-1/services" / "org.freedesktop.FileManager1.service"
+    user_data = Path(os.environ.get("XDG_DATA_HOME") or (Path.home() / ".local/share"))
     mark = "# Written by `flea --default`; `flea --default off` removes it."
-    if service.is_file() and not service.is_symlink():
+    for root in dict.fromkeys((parent, user_data)):
+        service = root / "dbus-1/services" / "org.freedesktop.FileManager1.service"
+        if not service.is_file() or service.is_symlink():
+            continue
         text = service.read_text(encoding="utf-8", errors="replace")
         line = next((l for l in text.splitlines() if l.startswith("Exec=")), "")
         target = line[len("Exec="):]
