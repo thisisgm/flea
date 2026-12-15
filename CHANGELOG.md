@@ -19,23 +19,31 @@ CPU sharply against 0.4.3.
 - Ship AppStream metainfo (`com.thisisgm.flea.metainfo.xml`) and make `omarchy` an optional dependency (#492, #645, @sette7blo).
 - Support X11 file and text clipboard copies alongside Wayland (#561).
 
-### Performance and memory vs 0.4.3
+### Performance and memory
 
 Measured on bare-metal Linux (Intel Core i7-8700T, Intel UHD Graphics 630, Hyprland 120 Hz). See
-[release notes benchmark methodology](docs/release-notes-0.5.0.md#benchmarks-vs-043) for measured
-commit IDs, commands, sample counts, and process boundaries (including sandboxed workers).
+[release notes benchmark methodology](docs/release-notes-0.5.0.md#benchmark-methodology-and-scope)
+for measured commit IDs, commands, sample counts, and process boundaries (including sandboxed
+workers).
+
+#### Compared to 0.4.3
 
 | Metric | Baseline | Measured | Change | Scope |
 | --- | --- | --- | --- | --- |
 | Grid idle RAM (250 images, 3s settled) | 142.6 MiB gui / 158.1 MiB tree | 52.5 MiB gui / 70.3 MiB tree | -63.2% gui / -55.5% tree | `flea-gui` PSS and full process tree (`v0.4.3` vs `aa2bda5365`) |
 | List idle RAM (250 images, 3s settled) | 97.5 MiB gui / 118.6 MiB tree | 50.6 MiB gui / 68.6 MiB tree | -48.1% gui / -42.2% tree | `flea-gui` PSS and full process tree (`v0.4.3` vs `aa2bda5365`) |
-| Idle wakeups (30s / 10s settled) | 23.0 Hz gui (22.7 Hz tree, 0.30% CPU) | 0.70 Hz gui (0.00 Hz backend, 0.00% CPU) | -97% gui (0 periodic app polls) | All threads (`v0.4.3` vs `197cfa4b2b`) |
+| Idle wakeups (10s / 30s settled) | 23.0 Hz gui (0.30% CPU) | 0.70 Hz gui (0.00 Hz backend, 0.00% CPU) | -97.0% gui (0 periodic app polls) | All threads (`v0.4.3` vs `197cfa4b2b`) |
 | Grid scroll CPU (250 images) | 117.7 ms/f gui / 133.9 ms/f tree | 19.2 ms/f gui / 25.7 ms/f tree | -83.7% gui / -80.8% tree (5.2x faster) | `flea-gui` and full process tree incl. sandboxed workers (`v0.4.3` vs `aa2bda5365`) |
 | Grid scroll heap churn (250 images) | 14.88 MB/frame | 3.11 MB/frame | -79.1% (4.8x less churn) | `flea-gui` allocator (`v0.4.3` vs `aa2bda5365`) |
 | List scroll CPU and allocs (100k files) | 7.00 ms/f tree, 5,852 allocs/f | 5.85 ms/f tree, 3,026 allocs/f | -16.4% tree CPU, -48.3% allocs/f | Full process tree CPU + `flea-gui` allocs (`v0.4.3` vs `aa2bda5365`) |
-| Launch to interactive (250 images) | 215.1 ms warm p95 / 314.1 ms cold p95 | 156.2 ms warm p95 / 235.3 ms cold p95 | -58.9 ms warm p95 / -78.8 ms cold p95 | Whole launch to `total==250` (`v0.4.3` vs `aa2bda5365`) |
+| Launch to interactive (250 images) | 146.8 ms warm med / 215.1 ms warm p95 / 314.1 ms cold p95 | 149.4 ms warm med / 156.2 ms warm p95 / 235.3 ms cold p95 | +2.6 ms warm med / -58.9 ms warm p95 / -78.8 ms cold p95 | Whole launch to `total==250` (`v0.4.3` vs `aa2bda5365`) |
+
+#### Within 0.5.0 development (post-0.4.3 baselines)
+
+| Metric | Baseline | Measured | Change | Scope |
+| --- | --- | --- | --- | --- |
 | 10k scroll presentation pacing | p99 16.68 ms (`a23dc51be6`) | p50 16.67 ms / p99 16.67 ms | Steady 60 Hz (2-vblank) drive cadence | `wp_presentation_feedback`, 296 frames (`a23dc51be6` vs `197cfa4b2b`) |
-| 90-step floating live resize | p50 33.4 ms (`a23dc51be6`) | p50 25.1 ms | -24.8% p50, 0 blank/flicker frames | `ext-image-copy-capture-v1`, 115 frames (`a23dc51be6` vs `197cfa4b2b`) |
+| 90-step floating live resize | p50 33.44 ms (`a23dc51be6`) | p50 25.15 ms | -24.8% p50, 0 blank/flicker frames | `ext-image-copy-capture-v1`, 115 frames (`a23dc51be6` vs `197cfa4b2b`) |
 | Large-tree search walk (400k files) | 65.76 ms wall / 50 ms user CPU | 56.13 ms wall / 35 ms user CPU | -14.6% wall / -30% user CPU (-40% on 300k) | Backend walk, 4 threads, 16 AB/BA pairs (`2f4d6e63f` vs `57c3650d5f`) |
 
 - Upgraded `flea-gui` to `gpui-omarchy v0.3.0` (#610, #662, #673), caching static shell chrome, list row paint, captions, and measured text layouts (#621, #636, #661, #666), and pacing scroll and motion on the frame clock (#668).

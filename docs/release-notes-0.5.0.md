@@ -5,22 +5,29 @@ theming without requiring Omarchy, an upgrade to `gpui-omarchy v0.3.0`, a resiza
 pane, document preview text selection, searchable Settings with a header search toggle, and major
 reductions in idle RAM, idle wakeups, and scroll CPU compared to 0.4.3.
 
-## Benchmarks vs 0.4.3
+## Benchmarks
 
 Measured on bare-metal Linux (Intel Core i7-8700T, Intel UHD Graphics 630, Hyprland on 2560x1440 at
 120 Hz, `opt-level = 3`, `lto = true`, `codegen-units = 1`):
+
+### Compared to 0.4.3
 
 | Metric | Baseline | Measured | Change | Scope |
 | --- | --- | --- | --- | --- |
 | Grid idle RAM (250 images, 3s settled) | 142.6 MiB gui / 158.1 MiB tree | 52.5 MiB gui / 70.3 MiB tree | -63.2% gui / -55.5% tree | `flea-gui` PSS and full process tree (`2946657bef` vs `aa2bda5365`) |
 | List idle RAM (250 images, 3s settled) | 97.5 MiB gui / 118.6 MiB tree | 50.6 MiB gui / 68.6 MiB tree | -48.1% gui / -42.2% tree | `flea-gui` PSS and full process tree (`2946657bef` vs `aa2bda5365`) |
-| Idle wakeups (settled idle) | 23.0 Hz gui (22.7 Hz tree, 0.30% CPU) | 0.70 Hz gui (0.00 Hz backend, 0.00% CPU) | -97% gui (0 periodic app polls) | All threads (`2946657bef` vs `197cfa4b2b`) |
+| Idle wakeups (10s / 30s settled) | 23.0 Hz gui (0.30% CPU) | 0.70 Hz gui (0.00 Hz backend, 0.00% CPU) | -97.0% gui (0 periodic app polls) | All threads (`2946657bef` vs `197cfa4b2b`) |
 | Grid scroll CPU (250 images) | 117.7 ms/f gui / 133.9 ms/f tree | 19.2 ms/f gui / 25.7 ms/f tree | -83.7% gui / -80.8% tree (5.2x faster) | `flea-gui` and full process tree incl. sandboxed workers (`2946657bef` vs `aa2bda5365`) |
 | Grid scroll heap churn (250 images) | 14.88 MB/frame | 3.11 MB/frame | -79.1% (4.8x less churn) | `flea-gui` allocator (`2946657bef` vs `aa2bda5365`) |
 | List scroll CPU and allocs (100k files) | 7.00 ms/f tree, 5,852 allocs/f | 5.85 ms/f tree, 3,026 allocs/f | -16.4% tree CPU, -48.3% allocs/f | Full process tree CPU + `flea-gui` allocs (`2946657bef` vs `aa2bda5365`) |
-| Launch to interactive (250 images) | 215.1 ms warm p95 / 314.1 ms cold p95 | 156.2 ms warm p95 / 235.3 ms cold p95 | -58.9 ms warm p95 / -78.8 ms cold p95 | Whole launch to `total==250` (`2946657bef` vs `aa2bda5365`) |
+| Launch to interactive (250 images) | 146.8 ms warm med / 215.1 ms warm p95 / 314.1 ms cold p95 | 149.4 ms warm med / 156.2 ms warm p95 / 235.3 ms cold p95 | +2.6 ms warm med / -58.9 ms warm p95 / -78.8 ms cold p95 | Whole launch to `total==250` (`2946657bef` vs `aa2bda5365`) |
+
+### Within 0.5.0 development (post-0.4.3 baselines)
+
+| Metric | Baseline | Measured | Change | Scope |
+| --- | --- | --- | --- | --- |
 | 10k scroll presentation pacing | p99 16.68 ms (`a23dc51be6`) | p50 16.67 ms / p99 16.67 ms | Steady 60 Hz (2-vblank) drive cadence | `wp_presentation_feedback`, 296 frames (`a23dc51be6` vs `197cfa4b2b`) |
-| 90-step floating live resize | p50 33.4 ms (`a23dc51be6`) | p50 25.1 ms | -24.8% p50, 0 blank/flicker frames | `ext-image-copy-capture-v1`, 115 frames (`a23dc51be6` vs `197cfa4b2b`) |
+| 90-step floating live resize | p50 33.44 ms (`a23dc51be6`) | p50 25.15 ms | -24.8% p50, 0 blank/flicker frames | `ext-image-copy-capture-v1`, 115 frames (`a23dc51be6` vs `197cfa4b2b`) |
 | Large-tree search walk (400k files) | 65.76 ms wall / 50 ms user CPU | 56.13 ms wall / 35 ms user CPU | -14.6% wall / -30% user CPU (-40% on 300k) | Backend walk, 4 threads, 16 AB/BA pairs (`2f4d6e63f` vs `57c3650d5f`) |
 
 ### Benchmark methodology and scope
@@ -33,9 +40,9 @@ Measured on bare-metal Linux (Intel Core i7-8700T, Intel UHD Graphics 630, Hyprl
 - **Run 2 (GPUI 0.3.0 hardening `a23dc51be6` vs `197cfa4b2b`, 2026-12-15):**
   - *Idle wakeups:* 30s settled idle across all threads in `/proc/<pid>/task/*/status` (focused List, focused Grid, unfocused scratchpad). `flea-gui` dropped from `3.33 Hz` (`a23dc51be6`) and `23.0 Hz` (`v0.4.3`, 10s idle, `982.6 syscalls/s` with continuous `lsblk`/`gio mount` spawns) to `0.70 Hz` (20 Hyprland 1.5s ANR pings + 1 one-shot timer in 30s), `0.00 Hz` backend, `0` app-initiated periodic wakeups, and `0.00%` idle CPU.
   - *Scroll pacing:* `FLEA_GPU_REPORT=1` (`wp_presentation_feedback`) on a 10k-file folder scrolled 15,000 px over 5s (296 presented frames at 2-vblank / 60 Hz drive cadence, `p50=16.67 ms`, `p95=16.67 ms`, `p99=16.67 ms`).
-  - *Live resize:* 90-step floating resize (`900x650 -> 1560x1010 -> 1020x710`) captured via `ext-image-copy-capture-v1` (115 changed frames, `p50=33.4 -> 25.1 ms`, `0` blank or flicker frames).
+  - *Live resize:* 90-step floating resize (`900x650 -> 1560x1010 -> 1020x710`) captured via `ext-image-copy-capture-v1` (115 changed frames, `p50=33.44 -> 25.15 ms`, `0` blank or flicker frames).
 - **Run 3 (Search parallel walk `#639`, `2f4d6e63f` vs `57c3650d5f`):**
-  - Backend-only local search walk (4 walk threads, 16 interleaved AB/BA pairs per tree): 400k files / 2,220 dirs median wall `65.76 -> 56.13 ms` (-14.64%, 14/16 wins, user CPU `50 -> 35 ms`); 300k files / 6,630 dirs median wall `56.62 -> 49.76 ms` (-12.11%, 13/16 wins, user CPU `50 -> 30 ms`).
+  - Backend-only local search walk (4 walk threads, 16 interleaved AB/BA pairs per tree): 400k files / 2,220 dirs median wall `65.76 -> 56.13 ms` (-14.64%, 14/16 wins, user CPU `50 -> 35 ms`); 300k files / 6,630 dirs median wall `56.62 -> 49.76 ms` (-12.12%, 13/16 wins, user CPU `50 -> 30 ms`).
 
 ## All-distro Linux and packaging
 
