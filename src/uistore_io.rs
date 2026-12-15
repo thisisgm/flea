@@ -98,8 +98,19 @@ pub(super) fn replace_after(
     });
     if written.is_err() {
         let _ = fs::remove_file(&tmp);
+    } else {
+        sync_parent(path);
     }
     written
+}
+
+// Best effort: the rename already holds for readers, and a filesystem that refuses a directory fsync keeps it.
+fn sync_parent(path: &Path) {
+    let dir = path
+        .parent()
+        .filter(|dir| !dir.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    let _ = fs::File::open(dir).and_then(|dir| dir.sync_all());
 }
 
 fn write_new(tmp: &Path, text: &str) -> Result<(), String> {
