@@ -4,6 +4,11 @@ use flea::jsondoc::Json;
 use flea::ui_logic_settings_pages::{about, Text};
 use gpui::{Hsla, TextStyle};
 
+/// Contrast floor for muted glyph frames on a keyboard-focused settings row.
+pub(crate) const FOCUSED_FRAME_CONTRAST: f64 = 3.8;
+/// Contrast floor for muted text on a keyboard-focused settings row.
+pub(crate) const FOCUSED_TEXT_CONTRAST: f64 = 4.6;
+
 /// The ink roles Settings draws with. Seam for G1's theme service: filled from the inherited text style until it lands.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Ink {
@@ -63,8 +68,8 @@ impl Ink {
         let lift = |ink, floor| on_ground(ink, ground, floor);
         Self {
             // Small outlined glyphs lose coverage when rasterized between pixels.
-            muted_frame: lift(self.muted_frame, 3.8),
-            muted: lift(self.muted, 4.6),
+            muted_frame: lift(self.muted_frame, FOCUSED_FRAME_CONTRAST),
+            muted: lift(self.muted, FOCUSED_TEXT_CONTRAST),
             ..self
         }
     }

@@ -72,13 +72,14 @@ impl Tokens {
 
     /// Muted inks lifted to stay legible on the keyboard cursor's accent wash over the surface.
     pub fn focused_row(self) -> Self {
+        use crate::g2::settings_pages::seams::{FOCUSED_FRAME_CONTRAST, FOCUSED_TEXT_CONTRAST};
         use crate::palette::{color, on_ground};
         let wash = self.accent.opacity(crate::list::CURSOR_WASH);
         let ground = color(wash).over(color(self.surface)).quantized();
         let lift = |ink, floor| on_ground(ink, ground, floor);
         Self {
-            muted_frame: lift(self.muted_frame, 3.8),
-            muted: lift(self.muted, 4.6),
+            muted_frame: lift(self.muted_frame, FOCUSED_FRAME_CONTRAST),
+            muted: lift(self.muted, FOCUSED_TEXT_CONTRAST),
             ..self
         }
     }

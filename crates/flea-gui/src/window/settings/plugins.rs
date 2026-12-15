@@ -137,6 +137,8 @@ impl Shell {
     fn flush_settings_plugins(&mut self, cx: &mut Context<Self>) {
         let lines = std::mem::take(&mut *self.settings.plugins.queue.borrow_mut());
         for line in lines {
+            #[cfg(test)]
+            self.settings.plugins.flushed.push(line.clone());
             let sent = self
                 .plugins
                 .host

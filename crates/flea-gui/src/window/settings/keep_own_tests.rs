@@ -81,3 +81,38 @@ fn a_window_key_this_window_never_held_is_not_taken_from_the_file() {
         "an owed patch still lands"
     );
 }
+
+#[test]
+fn keep_own_replaces_non_object_group_and_groups_multiple_missing_leaves() {
+    let own = parse(r#"{"preview":{"column":true,"thumbSize":"large"}}"#).unwrap();
+    let mut non_obj = parse(r#"{"preview":null,"hidden":true}"#).unwrap();
+    keep_own(&mut non_obj, &own, std::iter::empty());
+    assert_eq!(
+        at(&non_obj, &["preview", "thumbSize"]).and_then(Json::as_str),
+        Some("large"),
+        "a non-object group is replaced when restoring held leaves"
+    );
+    assert_eq!(
+        at(&non_obj, &["preview", "column"]).and_then(Json::as_bool),
+        Some(true)
+    );
+
+    let mut missing = parse(r#"{"hidden":true}"#).unwrap();
+    keep_own(&mut missing, &own, std::iter::empty());
+    assert_eq!(
+        at(&missing, &["preview", "column"]).and_then(Json::as_bool),
+        Some(true)
+    );
+    assert_eq!(
+        at(&missing, &["preview", "thumbSize"]).and_then(Json::as_str),
+        Some("large")
+    );
+    let preview_keys = match &missing {
+        Json::Obj(pairs) => pairs.iter().filter(|(k, _)| k == "preview").count(),
+        other => panic!("expected root object, got {other:?}"),
+    };
+    assert_eq!(
+        preview_keys, 1,
+        "multiple leaves in a newly created group must not duplicate the group key"
+    );
+}

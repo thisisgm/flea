@@ -74,6 +74,16 @@ fn settings_search_mounts_the_plugins_pane_and_surfaces_its_rows(cx: &mut TestAp
             shell.settings.plugins.pane.is_some(),
             "a standing search mounts the plugin pane"
         );
+        assert!(
+            shell.settings.plugins.flushed.iter().any(|line| {
+                flea::jsondoc::parse(line).ok().is_some_and(|doc| {
+                    doc.get("c").and_then(flea::jsondoc::Json::as_str) == Some("plugins")
+                        && doc.get("op").and_then(flea::jsondoc::Json::as_str) == Some("list")
+                })
+            }),
+            "mounting Plugins for search must flush a list request: {:?}",
+            shell.settings.plugins.flushed
+        );
     });
     cx.update(|_, cx| {
         shell.update(cx, |shell, cx| {

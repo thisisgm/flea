@@ -62,6 +62,8 @@ pub(crate) struct Plugins {
     pub pane: Option<Entity<crate::g2::plugin_settings::view::PluginsPane>>,
     pub shown: bool,
     pub queue: std::rc::Rc<std::cell::RefCell<Vec<String>>>,
+    #[cfg(test)]
+    pub flushed: Vec<String>,
     pub backends: [bool; 2],
 }
 
