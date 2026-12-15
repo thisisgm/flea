@@ -19,6 +19,10 @@ impl Panel {
         if self.query.is_some() {
             return self.search_key(key, text);
         }
+        // Escape on the Columns subpage returns to View, as Back to View does.
+        if key == "escape" && self.section == "columns" {
+            return self.show_section("view");
+        }
         if key == "escape" {
             return self.requests.push(Request::Close);
         }

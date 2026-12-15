@@ -46,6 +46,8 @@ mod option_icons;
 #[cfg(test)]
 mod overlay_tests;
 pub mod panel;
+#[cfg(test)]
+mod parity_fix_tests;
 mod plugins;
 pub mod probe;
 #[cfg(test)]

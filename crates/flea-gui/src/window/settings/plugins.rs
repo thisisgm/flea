@@ -33,7 +33,14 @@ impl Shell {
         // Plugins coming into view, which a kept view does again after every close.
         let shown = showing && !self.settings.plugins.shown;
         self.settings.plugins.shown = showing;
-        if showing && self.settings.plugins.pane.is_none() {
+        // A standing search reads the installed plugins too, so it mounts the pane that lists them.
+        let searching = self.settings.opened
+            && self
+                .settings
+                .panel
+                .as_ref()
+                .is_some_and(|view| view.read(cx).panel.query.is_some());
+        if (showing || searching) && self.settings.plugins.pane.is_none() {
             let theme = cx
                 .try_global::<crate::palette::Theme>()
                 .copied()
@@ -60,8 +67,8 @@ impl Shell {
                 |shell, _, effect: &Effect, window, cx| match effect {
                     Effect::Close => shell.settings_request(Request::Close, window, cx),
                     Effect::Open(path) => {
-                        shell.settings.opened = false;
-                        window.focus(&shell.focus, cx);
+                        // The full close, so the About card, the editor and the return focus settle too.
+                        shell.settings_request(Request::Close, window, cx);
                         let _ = shell.step(
                             shell.focus_side,
                             crate::window::navigate::Step::OpenPlace(path.clone()),
@@ -79,7 +86,15 @@ impl Shell {
             ));
             if let Some(panel) = &self.settings.panel {
                 panel.update(cx, |panel, cx| {
-                    cx.observe(&view, |_, _, cx| cx.notify()).detach();
+                    cx.observe(&view, |panel, pane, cx| {
+                        let rows = pane.read(cx).page().search_rows();
+                        if panel.panel.facts.plugin_rows != rows {
+                            panel.panel.facts.plugin_rows = rows;
+                            panel.panel.rebuild();
+                        }
+                        cx.notify();
+                    })
+                    .detach();
                     panel.plugins = Some(view.clone());
                     cx.notify();
                 });
@@ -105,6 +120,20 @@ impl Shell {
         }
         self.flush_settings_plugins(cx);
     }
+    /// A Plugins search hit: the pane opens the plugin's page at the row the hit named.
+    pub(super) fn open_settings_plugin(
+        &mut self,
+        plugin: &str,
+        row: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.sync_settings_plugins(window, cx);
+        if let Some(view) = &self.settings.plugins.pane {
+            view.update(cx, |view, cx| view.open_at(plugin, row, cx));
+        }
+    }
+
     fn flush_settings_plugins(&mut self, cx: &mut Context<Self>) {
         let lines = std::mem::take(&mut *self.settings.plugins.queue.borrow_mut());
         for line in lines {

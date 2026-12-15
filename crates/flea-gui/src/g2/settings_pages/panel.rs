@@ -126,6 +126,7 @@ impl Panel {
             monitor_scale: self.facts.monitor_scale,
             hypr_animations: self.facts.hypr_animations,
             save_error: self.save_error.clone(),
+            favourite_statuses: &self.facts.favourite_statuses,
             user_keys: self.user_keys.as_ref(),
             ..State::new(data)
         };
@@ -157,7 +158,11 @@ impl Panel {
             self.everything = SECTIONS
                 .iter()
                 .enumerate()
-                .map(|(index, section)| (index, self.section_rows(section.id)))
+                .map(|(index, section)| match section.id {
+                    // The plugin pane draws Plugins itself; search reads the rows it handed over.
+                    "plugins" => (index, self.facts.plugin_rows.clone()),
+                    id => (index, self.section_rows(id)),
+                })
                 .collect();
             self.results = search::search(
                 &self.everything,
@@ -189,6 +194,8 @@ impl Panel {
     }
 
     pub fn show_section(&mut self, id: &'static str) {
+        // A grip still held from another section or showing never lands on this one's rows.
+        self.grip = None;
         self.section = id;
         self.rebuild();
         self.cursor = first_row(&self.rows);
@@ -321,9 +328,10 @@ impl Panel {
         }
     }
 
-    /// Chosen folder: the folder start mode and this path, in one write, and only with a pane behind the panel.
+    /// Chosen folder: the folder start mode and this path, in one write, and only with a place behind the panel.
     pub fn choose_start_folder(&mut self, path: &str) {
-        if path.is_empty() {
+        // Recent and other virtual views are not a folder a window can start in.
+        if !flea::uistate::is_a_place(path) {
             return;
         }
         self.write(&edit::start_folder(path));

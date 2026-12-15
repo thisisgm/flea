@@ -20,6 +20,13 @@ pub enum Card {
         busy: bool,
         error: Option<String>,
     },
+    /// A plugin's text setting under edit: its row id, its label, the draft and the field's hint.
+    Edit {
+        id: String,
+        label: String,
+        text: String,
+        placeholder: String,
+    },
 }
 
 /// The keys the section acts on, named after the G1 key table's actions.
@@ -35,6 +42,9 @@ pub enum Key {
     Backspace,
     Text(String),
 }
+
+/// The Shelf page's Pinned heading, whose action pins the folder in view.
+pub(super) const PIN_FOLDER: &str = "pinFolder";
 
 // One request a card sends once its borrow ends: op, plugin and extra fields.
 type Request = (&'static str, String, Vec<(&'static str, Json)>);
@@ -221,7 +231,7 @@ impl PluginsPage {
         match &mut self.card {
             Card::Add(card) => card.busy = false,
             Card::Remove { busy, .. } => *busy = false,
-            Card::None => {}
+            Card::None | Card::Edit { .. } => {}
         }
         self.rebuild();
     }
@@ -241,14 +251,14 @@ impl PluginsPage {
         let wanted = self
             .want
             .as_deref()
-            .and_then(|w| self.rows.iter().position(|r| r.focusable() && r.id() == w));
+            .and_then(|w| (0..self.rows.len()).find(|&i| self.stops(i) && self.rows[i].id() == w));
         if wanted.is_some() {
             self.want = None;
         }
         let found = wanted.or_else(|| {
-            self.rows
-                .iter()
-                .position(|r| r.focusable() && !self.focus.is_empty() && r.id() == self.focus)
+            (0..self.rows.len()).find(|&i| {
+                self.stops(i) && !self.focus.is_empty() && self.rows[i].id() == self.focus
+            })
         });
         self.cursor = found.or_else(|| self.near(self.cursor.unwrap_or(0)));
         self.focus = self
@@ -257,13 +267,21 @@ impl PluginsPage {
             .unwrap_or_default();
     }
 
+    /// A row the cursor stops on: a focusable one, and the Pinned heading's action only while its Shelf is on.
+    pub(super) fn stops(&self, index: usize) -> bool {
+        self.rows.get(index).is_some_and(|row| {
+            row.focusable()
+                && (row.id() != PIN_FOLDER || self.open_plugin().is_some_and(|p| p.enabled))
+        })
+    }
+
     // The focusable row at or after index, else the last one before it.
     fn near(&self, index: usize) -> Option<usize> {
-        let after = (index..self.rows.len()).find(|&i| self.rows[i].focusable());
+        let after = (index..self.rows.len()).find(|&i| self.stops(i));
         after.or_else(|| {
             (0..index.min(self.rows.len()))
                 .rev()
-                .find(|&i| self.rows[i].focusable())
+                .find(|&i| self.stops(i))
         })
     }
 
@@ -275,9 +293,9 @@ impl PluginsPage {
     fn step(&mut self, down: bool) {
         let Some(at) = self.cursor else { return };
         let next = if down {
-            (at + 1..self.rows.len()).find(|&i| self.rows[i].focusable())
+            (at + 1..self.rows.len()).find(|&i| self.stops(i))
         } else {
-            (0..at).rev().find(|&i| self.rows[i].focusable())
+            (0..at).rev().find(|&i| self.stops(i))
         };
         if let Some(next) = next {
             self.put(next);
@@ -287,6 +305,7 @@ impl PluginsPage {
     pub fn key(&mut self, key: Key, wire: &dyn PluginsWire) -> Effect {
         // A card holds the keyboard; its request goes out once the card's borrow ends.
         let mut send: Option<Request> = None;
+        let mut commit: Option<(String, String)> = None;
         match &mut self.card {
             Card::Add(card) => match key {
                 Key::Text(text) if !card.busy => {
@@ -316,10 +335,27 @@ impl PluginsPage {
                 Key::Escape => self.card = Card::None,
                 _ => {}
             },
+            Card::Edit { id, text, .. } => match key {
+                Key::Text(typed) => text.push_str(&typed),
+                Key::Backspace => {
+                    text.pop();
+                }
+                Key::Enter => commit = Some((id.clone(), text.clone())),
+                Key::Escape => self.card = Card::None,
+                _ => {}
+            },
             Card::None => return self.list_key(key, wire),
         }
         if let Some((op, plugin, extra)) = send {
             self.request(wire, op, &plugin, extra);
+        }
+        if let Some((id, text)) = commit {
+            self.card = Card::None;
+            self.set(
+                &id,
+                flea::ui_logic_plugin_settings::schema::Value::Text(text),
+                wire,
+            );
         }
         Effect::None
     }

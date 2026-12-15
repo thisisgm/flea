@@ -1,4 +1,4 @@
-//! Add Plugin source composes text; schema Field rows remain display-only.
+//! The Add card's source and a schema Field's Edit card compose text through the shared editor.
 use super::{
     page::{Card, Key},
     view::PluginsPane,
@@ -19,6 +19,7 @@ impl Host for PluginsPane {
         }
         match self.page.card() {
             Card::Add(card) if !card.busy => Some(&card.text),
+            Card::Edit { text, .. } => Some(text),
             _ => None,
         }
     }
@@ -34,9 +35,13 @@ impl Host for PluginsPane {
     }
     fn edited(&mut self, cx: &mut Context<Self>) {
         if let Some(text) = self.editor.publish() {
-            if let Card::Add(card) = &mut self.page.card {
-                card.text = text;
-                card.error = None;
+            match &mut self.page.card {
+                Card::Add(card) => {
+                    card.text = text;
+                    card.error = None;
+                }
+                Card::Edit { text: draft, .. } => *draft = text,
+                _ => {}
             }
         }
         cx.notify();
@@ -51,7 +56,7 @@ impl PluginsPane {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
-        if !matches!(self.page.card(), Card::Add(_)) {
+        if !matches!(self.page.card(), Card::Add(_) | Card::Edit { .. }) {
             return false;
         }
         self.sync_editor();
@@ -116,6 +121,7 @@ impl PluginsPane {
         let plain = !keystroke.modifiers.control
             && !keystroke.modifiers.alt
             && !keystroke.modifiers.platform;
+        let listing = *self.page.card() == Card::None;
         let key =
             match crate::window::input::reading(keystroke.key.as_str(), window.layout_mirrored()) {
                 "up" => Key::Up,
@@ -125,9 +131,16 @@ impl PluginsPane {
                 "enter" => Key::Enter,
                 "escape" => Key::Escape,
                 "backspace" => Key::Backspace,
-                "space" if !matches!(self.page.card(), Card::Add(_)) => Key::Space,
-                _ => match (&keystroke.key_char, plain) {
-                    (Some(text), true) => Key::Text(text.clone()),
+                "space" if !matches!(self.page.card(), Card::Add(_) | Card::Edit { .. }) => {
+                    Key::Space
+                }
+                _ => match (keystroke.key_char.as_deref(), plain) {
+                    // The list walks on j, k, h and l as every other Settings section does.
+                    (Some("j"), true) if listing => Key::Down,
+                    (Some("k"), true) if listing => Key::Up,
+                    (Some("h"), true) if listing => Key::Left,
+                    (Some("l"), true) if listing => Key::Right,
+                    (Some(text), true) => Key::Text(text.to_string()),
                     _ => return,
                 },
             };

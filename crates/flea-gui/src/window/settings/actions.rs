@@ -114,7 +114,11 @@ impl Shell {
         } else if id == "makeDefault" {
             self.toggle_settings_claim(window, cx);
         } else if id == "addFavourite" {
-            let Some(host) = &self.panes[self.focus_side] else {
+            // Recent and other virtual views name no folder to pin.
+            let Some(host) = self.panes[self.focus_side]
+                .as_ref()
+                .filter(|host| flea::uistate::is_a_place(&host.path))
+            else {
                 return;
             };
             let path = host.path.clone();

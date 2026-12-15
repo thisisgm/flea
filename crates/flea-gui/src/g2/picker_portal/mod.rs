@@ -87,6 +87,8 @@ mod header_tests;
 #[cfg(test)]
 mod i50_fit_tests;
 #[cfg(test)]
+mod live_settings_tests;
+#[cfg(test)]
 mod navigation_recovery_tests;
 #[cfg(test)]
 mod new_folder_tests;

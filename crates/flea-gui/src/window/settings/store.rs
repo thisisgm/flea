@@ -4,6 +4,9 @@ use flea::{jsondoc::Json, ui_logic_settings_pages::Text};
 use std::{cell::RefCell, path::PathBuf, process::Command, rc::Rc, sync::mpsc, time::Duration};
 
 #[cfg(test)]
+#[path = "keep_own_tests.rs"]
+mod keep_own_tests;
+#[cfg(test)]
 #[path = "store_read_tests.rs"]
 mod read_tests;
 
@@ -103,18 +106,38 @@ pub(super) fn unwritten(patch: &mut Json, written: &Json) {
     });
 }
 
-// A reread keeps this window's own global sort, a per-window key, and then every patch it still owes.
+// A reread keeps every per-window key and leaf as this window holds them, then every patch it still owes.
 pub(super) fn keep_own<'a>(document: &mut Json, own: &Json, owed: impl Iterator<Item = &'a Json>) {
+    use flea::ui_logic_settings_pages::uistate::{WINDOW_KEYS, WINDOW_LEAF_KEYS};
     if let Json::Obj(fields) = document {
-        fields.retain(|(key, _)| key != "sort");
-        if let Some(sort) = own.get("sort") {
-            fields.push(("sort".into(), sort.clone()));
+        for key in WINDOW_KEYS {
+            put(fields, key, own.get(key).cloned());
+        }
+        for (key, leaf) in WINDOW_LEAF_KEYS
+            .iter()
+            .filter_map(|joined| joined.split_once('.'))
+        {
+            let held = own.get(key).and_then(|group| group.get(leaf)).cloned();
+            if let Some((_, Json::Obj(group))) = fields.iter_mut().find(|(name, _)| name == key) {
+                put(group, leaf, held);
+            }
         }
     }
     for patch in owed {
         if let Ok(next) = flea::uistate::patched(document, patch) {
             *document = next;
         }
+    }
+}
+
+// Sets one field where it stands, so a reread keeps the file's key order; None drops it.
+fn put(fields: &mut Vec<(String, Json)>, key: &str, held: Option<Json>) {
+    let at = fields.iter().position(|(name, _)| name == key);
+    match (at, held) {
+        (Some(at), Some(held)) => fields[at].1 = held,
+        (Some(at), None) => drop(fields.remove(at)),
+        (None, Some(held)) => fields.push((key.to_owned(), held)),
+        (None, None) => {}
     }
 }
 

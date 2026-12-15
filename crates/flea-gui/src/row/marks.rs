@@ -147,7 +147,7 @@ impl Mark {
             ),
             Self::Symlink => ("flea-mark:symlink", svg!("M7 17L17 7 M8 7h9v9")),
         };
-        (SharedString::new_static(key), data)
+        crate::glyph_cut::styled(key, data)
     }
 }
 

@@ -1,5 +1,5 @@
 //! The panel's standing search: its hits, the highlighted result and the keys typed while the field is open.
-use super::{Panel, Press, Side};
+use super::{Panel, Press, Request, Side};
 use crate::g2::settings_pages::{
     draw::{Line, Rows},
     view::SettingsView,
@@ -89,6 +89,12 @@ impl Panel {
         let Some((section, row)) = self.hit_target() else {
             return;
         };
+        let plugin = (SECTIONS[section].id == "plugins")
+            .then(|| self.everything_rows(section).get(row))
+            .flatten()
+            .and_then(|row| row.id.split_once('/'))
+            .map(|(plugin, row)| Request::OpenPlugin(plugin.into(), row.into()));
+        self.requests.extend(plugin);
         self.query = None;
         self.results.clear();
         self.show_section(SECTIONS[section].id);
@@ -105,6 +111,9 @@ impl Panel {
             return;
         };
         self.hit = hit;
+        if SECTIONS[section].id == "plugins" {
+            return self.open_hit();
+        }
         let Some(row) = self.everything_rows(section).get(index) else {
             return;
         };

@@ -228,6 +228,8 @@ impl PluginsPane {
             Row::Number {
                 label,
                 value,
+                min,
+                max,
                 unit,
                 available,
                 ..
@@ -244,7 +246,9 @@ impl PluginsPane {
                     .line(index)
                     .child(self.slot("", m::ROW_GLYPH, ""))
                     .child(self.label(label, t.fg))
-                    .child(row_value(&shown, t.fg));
+                    .child(self.step_button(index, false, *available && value > min, cx))
+                    .child(row_value(&shown, t.fg))
+                    .child(self.step_button(index, true, *available && value < max, cx));
                 self.interactive(line, index, cursor, *available, cx)
                     .when(!available, |row| row.opacity(m::DISABLED))
             }
@@ -314,7 +318,7 @@ impl PluginsPane {
                     .when(!error.is_empty(), |line| {
                         line.child(row_value(error, t.error))
                     });
-                self.interactive(line, index, cursor, true, cx)
+                self.interactive(line, index, cursor, *available, cx)
                     .when(!available, |row| row.opacity(m::DISABLED))
             }
         }
@@ -336,11 +340,18 @@ impl Render for PluginsPane {
             None
         };
         let rows: Vec<Row> = self.page.rows().to_vec();
+        let rest = self.tokens;
         let drawn: Vec<AnyRow> = rows
             .iter()
             .enumerate()
-            .map(|(index, row)| self.row(index, row, cursor == Some(index), cx))
+            .map(|(index, row)| {
+                // The focused row's quiet inks lift against the keyboard wash, as Settings rows do.
+                let focused = cursor == Some(index);
+                self.tokens = if focused { rest.focused_row() } else { rest };
+                self.row(index, row, focused, cx)
+            })
             .collect();
+        self.tokens = rest;
         let rows = self.probe.attach(
             div()
                 .absolute()

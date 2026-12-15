@@ -154,9 +154,12 @@ impl PluginsPane {
                     .child(self.checkbox(on, index)),
             );
         }
+        // The Pinned heading's action greys with the Shelf it pins into.
+        let live = self.page.stops(index);
         if let Some(action) = action {
             row = row.child(
                 div()
+                    .when(!live, |action| action.opacity(m::DISABLED))
                     .flex()
                     .items_center()
                     .gap(self.px(m::ACTION_GAP))
@@ -174,7 +177,7 @@ impl PluginsPane {
                     ),
             );
         }
-        self.interactive(row, index, cursor, switch.is_some() || action.is_some(), cx)
+        self.interactive(row, index, cursor, live, cx)
     }
 
     pub(super) fn chevron(&self) -> Option<Mark> {
@@ -197,6 +200,7 @@ impl PluginsPane {
     ) -> Div {
         let t = self.tokens;
         let radius = self.radius;
+        let available = self.page.stops(index);
         div()
             .flex()
             .min_w_0()
@@ -209,8 +213,8 @@ impl PluginsPane {
                     .enumerate()
                     .map(|(n, (value, label))| {
                         let on = value == selected;
-                        div()
-                            .id(("st2-chip", index * 64 + n))
+                        let chip = div().id(("st2-chip", index * 64 + n));
+                        crate::accessibility::button(chip, label.clone(), Some(on), available)
                             .h(self.px(m::CHIP))
                             .min_w(self.px(m::CHIP))
                             .px(self.px(m::CHIP_PAD))
@@ -236,5 +240,36 @@ impl PluginsPane {
                             }))
                     }),
             )
+    }
+
+    // A number row's minus or plus: a chip-sized square that moves the value one step, greyed at its end.
+    pub(super) fn step_button(
+        &self,
+        index: usize,
+        up: bool,
+        live: bool,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let t = self.tokens;
+        let glyph = if up { "plus" } else { "minus" };
+        let button = div()
+            .id(("st2-step", index * 2 + usize::from(up)))
+            .size(self.px(m::CHIP))
+            .flex_none()
+            .flex()
+            .items_center()
+            .justify_center()
+            .border_1()
+            .border_color(t.frame())
+            .rounded(px(self.radius))
+            .when(!live, |b| b.opacity(m::DISABLED))
+            .children(Mark::named(glyph, self.scale().of(m::ACTION_GLYPH), t.fg));
+        crate::accessibility::button(button, if up { "+" } else { "-" }, None, live).on_click(
+            cx.listener(move |pane, _, _, cx| {
+                cx.stop_propagation();
+                pane.page.nudge(index, up, pane.wire.as_ref());
+                pane.after(Effect::None, cx);
+            }),
+        )
     }
 }

@@ -1,5 +1,5 @@
 //! What Enter, Space, the arrows and a click do to the row under the cursor.
-use super::page::{Card, PluginsPage};
+use super::page::{Card, PluginsPage, PIN_FOLDER};
 use super::seam::{Effect, PluginsWire};
 use flea::jsondoc::Json;
 use flea::ui_logic_plugin_settings::airdrop;
@@ -12,7 +12,7 @@ use flea::ui_logic_plugin_settings::schema::Value;
 impl PluginsPage {
     /// A click on a row puts the cursor there and acts as Enter does.
     pub fn click(&mut self, index: usize, wire: &dyn PluginsWire) -> Effect {
-        if self.card != Card::None || !self.rows.get(index).is_some_and(Row::focusable) {
+        if self.card != Card::None || !self.stops(index) {
             return Effect::None;
         }
         self.put(index);
@@ -21,11 +21,20 @@ impl PluginsPage {
 
     /// A click on a row's checkbox toggles it without opening anything.
     pub fn toggle(&mut self, index: usize, wire: &dyn PluginsWire) {
-        if self.card != Card::None || !self.rows.get(index).is_some_and(Row::focusable) {
+        if self.card != Card::None || !self.stops(index) {
             return;
         }
         self.put(index);
         self.activate(false, wire);
+    }
+
+    /// A click on a number row's minus or plus moves it one step that way.
+    pub fn nudge(&mut self, index: usize, up: bool, wire: &dyn PluginsWire) {
+        if self.card != Card::None || !self.stops(index) {
+            return;
+        }
+        self.put(index);
+        self.adjust(up, wire);
     }
 
     /// A click on one chip of a segment row picks that value.
@@ -75,7 +84,7 @@ impl PluginsPage {
     }
 
     // A row id names its plugin and key: shelf.<key> for the Shelf, <plugin>:<key> for a schema field.
-    fn set(&mut self, row: &str, value: Value, wire: &dyn PluginsWire) {
+    pub(super) fn set(&mut self, row: &str, value: Value, wire: &dyn PluginsWire) {
         if let (airdrop::RECEIVING_ID, Value::Choice(value)) = (row, &value) {
             return self.airdrop_receiving(value);
         }
@@ -95,14 +104,18 @@ impl PluginsPage {
     }
 
     pub(super) fn activate(&mut self, enter: bool, wire: &dyn PluginsWire) -> Effect {
-        let Some(row) = self.cursor.map(|i| self.rows[i].clone()) else {
+        let Some(row) = self
+            .cursor
+            .filter(|&i| self.stops(i))
+            .map(|i| self.rows[i].clone())
+        else {
             return Effect::None;
         };
         match row {
             Row::Group { id, .. } if id == ADD_ID => {
                 self.card = Card::Add(AddCard::default());
             }
-            Row::Group { id, .. } if id == "pinFolder" => return Effect::PinFolder,
+            Row::Group { id, .. } if id == PIN_FOLDER => return Effect::PinFolder,
             Row::Group {
                 switch: Some(on), ..
             } => {
@@ -124,8 +137,25 @@ impl PluginsPage {
                 ..
             } => self.set(&id, Value::Bool(!on), wire),
             Row::Choice { .. } | Row::Number { .. } => self.adjust(true, wire),
+            Row::Field {
+                id,
+                label,
+                value,
+                placeholder,
+                available: true,
+            } => {
+                self.card = Card::Edit {
+                    id,
+                    label,
+                    text: value,
+                    placeholder,
+                }
+            }
             Row::Action { id, .. } if id == UPDATE_ID => {
-                if let Some(plugin) = self.open.clone() {
+                let open = self.open.clone();
+                // A check already out answers for this press too.
+                let checking = |p: &String| self.updates.get(p) == Some(&Update::Checking);
+                if let Some(plugin) = open.filter(|p| !checking(p)) {
                     if self.request(wire, "update", &plugin, Vec::new()) {
                         self.updates.insert(plugin, Update::Checking);
                         self.rebuild();
@@ -147,7 +177,11 @@ impl PluginsPage {
             Row::Action { id, .. } if id == airdrop::FOLDER_ID => {
                 return Effect::AirdropFolder(self.airdrop_page().folder)
             }
-            Row::Favourite { path, .. } => return Effect::Open(path),
+            Row::Favourite {
+                path,
+                available: true,
+                ..
+            } => return Effect::Open(path),
             _ => {}
         }
         Effect::None

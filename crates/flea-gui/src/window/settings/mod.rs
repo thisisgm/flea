@@ -10,6 +10,7 @@ mod codeicons_tests;
 mod corner_tests;
 #[cfg(test)]
 mod dual_view_tests;
+mod facts;
 #[cfg(test)]
 mod fix1_tests;
 #[cfg(test)]
@@ -194,6 +195,7 @@ impl Shell {
         let live = crate::compositor::valid_corner(f64::from(corner));
         // The app global carries only the compositor value; a scene corner stays in this window.
         cx.set_global(crate::compositor::Corner(live));
+        crate::glyph_cut::follow_corner(live);
         let corner = self.visual.scene_corner.unwrap_or(live);
         self.corner = corner;
         if let Some(view) = &self.settings.panel {
@@ -208,20 +210,7 @@ impl Shell {
                 cx.notify();
             });
         }
-        if let Some(view) = &self.settings.plugins.pane {
-            let theme = cx
-                .try_global::<crate::palette::Theme>()
-                .copied()
-                .unwrap_or_default();
-            let palette = crate::list::Palette::inherited(&window.text_style(), theme);
-            view.update(cx, |view, cx| {
-                view.set_tokens(
-                    crate::g2::plugin_settings::seam::Tokens::on_surface(&palette, theme),
-                    corner,
-                    cx,
-                );
-            });
-        }
+        // restyle_frames carries the new corner to the Plugins page with its theme tokens.
         self.restyle_frames(window, cx);
         if let Some(view) = &self.chrome.view {
             let path = view.read(cx).path.clone();
@@ -306,9 +295,19 @@ impl Shell {
                     shell.settings_request(request.clone(), window, cx);
                 },
             ));
+            if let Some(join) = &self.rail {
+                // A rail inspection that lands while Settings is open reaches Places at once.
+                let places = join.places.clone();
+                self.settings.subscriptions.push(cx.observe_in(
+                    &places,
+                    window,
+                    |shell, _, window, cx| shell.sync_settings_facts(window, cx),
+                ));
+            }
             self.settings.panel = Some(view);
             self.sync_settings_user_keys(cx);
         }
+        self.sync_settings_facts(window, cx);
         self.settings.opened = true;
         // Every opening is a new showing, since a close runs its last sync while Settings still shows.
         self.settings.plugins.shown = false;
@@ -366,6 +365,9 @@ impl Shell {
                 self.move_settings_favourite(from, Some(to), window, cx)
             }
             Request::RemoveFavourite(from) => self.move_settings_favourite(from, None, window, cx),
+            Request::OpenPlugin(plugin, row) => {
+                self.open_settings_plugin(&plugin, &row, window, cx)
+            }
         }
         cx.notify();
     }

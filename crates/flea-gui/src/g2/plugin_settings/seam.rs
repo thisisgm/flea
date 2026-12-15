@@ -66,6 +66,19 @@ impl Tokens {
     }
 
     /// The boards' --frame.
+    /// Muted inks lifted to stay legible on the keyboard cursor's accent wash over the surface.
+    pub fn focused_row(self) -> Self {
+        use crate::palette::{color, on_ground};
+        let wash = self.accent.opacity(crate::list::CURSOR_WASH);
+        let ground = color(wash).over(color(self.surface)).quantized();
+        let lift = |ink, floor| on_ground(ink, ground, floor);
+        Self {
+            muted_frame: lift(self.muted_frame, 3.8),
+            muted: lift(self.muted, 4.6),
+            ..self
+        }
+    }
+
     pub fn frame(&self) -> Hsla {
         self.muted_frame
     }

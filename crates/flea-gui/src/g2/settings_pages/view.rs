@@ -53,6 +53,15 @@ impl SettingsView {
         self.panel.side = Side::Pane;
     }
 
+    fn settle_grip(&mut self, event: &MouseUpEvent, _: &mut Window, cx: &mut Context<Self>) {
+        if let Some((index, from)) = self.panel.grip.take() {
+            let travel = f32::from(event.position.y) - from;
+            let rows = (travel / self.panel.scale.of(g::FAVOURITE_H)).round() as isize;
+            self.panel.press(index, Press::Drag(rows));
+            self.flush(cx);
+        }
+    }
+
     fn key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         if self.query_key(event, window, cx) {
             return;
@@ -354,18 +363,9 @@ impl Render for SettingsView {
         .font_family(self.typeface.font.family.clone())
         .text_size(self.typeface.body)
         .text_color(ink.foreground)
-        .on_mouse_up(
-            MouseButton::Left,
-            cx.listener(|view, event: &MouseUpEvent, _, cx| {
-                if let Some((index, from)) = view.panel.grip.take() {
-                    let rows = ((f32::from(event.position.y) - from)
-                        / view.panel.scale.of(g::FAVOURITE_H))
-                    .round() as isize;
-                    view.panel.press(index, Press::Drag(rows));
-                    view.flush(cx);
-                }
-            }),
-        )
+        // Released over the card or off it, after a key or not, a held grip always settles.
+        .on_mouse_up(MouseButton::Left, cx.listener(Self::settle_grip))
+        .on_mouse_up_out(MouseButton::Left, cx.listener(Self::settle_grip))
         .child(marks::card(
             self.dialog()
                 .absolute()

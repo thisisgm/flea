@@ -37,5 +37,5 @@ pub fn svg(name: &str) -> Option<(SharedString, &'static [u8])> {
         "music" => return Some(crate::row::marks::Mark::Music.svg()),
         _ => return crate::g2::plugin_settings::glyphs::glyph(name),
     };
-    Some((SharedString::new_static(key), data.as_bytes()))
+    Some(crate::glyph_cut::styled(key, data.as_bytes()))
 }

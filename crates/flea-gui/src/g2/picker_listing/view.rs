@@ -38,6 +38,14 @@ impl ListingView {
         self.state.borrow_mut().view.set_lang_marks(
             data.get("langMarks").and_then(flea::jsondoc::Json::as_bool) != Some(false),
         );
+        // Highlight today's dates marks the chooser's rows as v0.3.12's shared Row.qml did.
+        let today = data
+            .get("highlightToday")
+            .and_then(flea::jsondoc::Json::as_bool)
+            == Some(true);
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+        let now = now.map_or(0, |since| since.as_secs() as i64);
+        self.state.borrow_mut().view.today = today.then(|| crate::row::format::day_start(now));
         cx.notify();
         changed
     }

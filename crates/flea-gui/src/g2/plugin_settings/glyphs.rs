@@ -93,6 +93,7 @@ pub fn glyph(name: &str) -> Option<(SharedString, &'static [u8])> {
             cut!("M12 15V3 M7 10l5 5 5-5 M3 15v6h18v-6"),
         ),
         "plus" => ("flea-st2:plus", cut!("M5 12h14 M12 5v14")),
+        "minus" => ("flea-st2:minus", cut!("M5 12h14")),
         "plug" => (
             "flea-st2:plug",
             cut!("M12 22v-5 M9 8V2 M15 8V2 M6 8h12v6l-3 3H9l-3-3z"),

@@ -177,6 +177,10 @@ pub struct Facts {
     /// The focused pane's folder, which Chosen folder stores; seam for G1's pane state.
     pub pane_path: String,
     pub about: about::Facts,
+    /// The rail's inspection of each favourite, in Places order: a missing or unreadable folder's line.
+    pub favourite_statuses: Vec<Text>,
+    /// The Plugins section as search reads it, handed over by the plugin pane once it lists.
+    pub plugin_rows: Vec<flea::ui_logic_settings_pages::rows::Row>,
 }
 
 impl Default for Facts {
@@ -189,6 +193,8 @@ impl Default for Facts {
             hypr_animations: true,
             language: String::new(),
             pane_path: String::new(),
+            favourite_statuses: Vec::new(),
+            plugin_rows: Vec::new(),
             about: about::Facts {
                 version: flea::build_info::version().into(),
                 ..about::Facts::default()
@@ -211,4 +217,6 @@ pub enum Request {
     },
     /// A favourite's own remove mark.
     RemoveFavourite(usize),
+    /// A Plugins search hit: the plugin's id, then the row on its page, empty for the plugin itself.
+    OpenPlugin(String, String),
 }
