@@ -1,7 +1,7 @@
-//! Settings search icon button, immediate typing without a paint barrier, AltGr input and Plugins focus isolation.
+//! Settings search icon button, immediate typing without a paint barrier, modifier guards, pointer focus and Plugins isolation.
 use super::{tests::panel, SettingsView};
 use crate::backend::Backend;
-use gpui::{KeyDownEvent, Keystroke, Modifiers, TestAppContext};
+use gpui::{point, px, KeyDownEvent, Keystroke, Modifiers, TestAppContext};
 
 fn key_event(key: &str, text: Option<&str>, modifiers: Modifiers) -> KeyDownEvent {
     KeyDownEvent {
@@ -26,7 +26,6 @@ fn typing_immediately_after_slash_and_clear_works_without_intermediate_paint(
         view
     });
     cx.update(|window, cx| window.draw(cx).clear(cx));
-    // Dispatch '/' followed immediately by 't', 'h', 'u' without any draw() between them.
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
             view.panel.key("/", "/", false);
@@ -43,7 +42,6 @@ fn typing_immediately_after_slash_and_clear_works_without_intermediate_paint(
         });
     });
     cx.update(|window, cx| window.draw(cx).clear(cx));
-    // Clear resets line.registered to None; immediate typing must still work before the next paint.
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
             view.editor.clear();
@@ -55,19 +53,10 @@ fn typing_immediately_after_slash_and_clear_works_without_intermediate_paint(
             assert_eq!(view.panel.query.as_deref(), Some("m"));
         });
     });
-    cx.update(|window, cx| window.draw(cx).clear(cx));
-    let clear = view.read_with(cx, |view, _| {
-        view.probe.bounds("search-clear").unwrap().center()
-    });
-    cx.simulate_click(clear, Modifiers::none());
-    cx.simulate_keystrokes("x");
-    view.read_with(cx, |view, _| {
-        assert_eq!(view.panel.query.as_deref(), Some("x"));
-    });
 }
 
 #[gpui::test]
-fn altgr_characters_type_into_settings_search_while_ctrl_chords_do_not(cx: &mut TestAppContext) {
+fn plain_and_shift_keys_type_while_alt_ctrl_and_super_chords_do_not(cx: &mut TestAppContext) {
     let (view, cx) = cx.add_window_view(|window, cx| {
         let view = SettingsView::new(panel("{}"), cx);
         window.focus(&view.focus, cx);
@@ -75,6 +64,10 @@ fn altgr_characters_type_into_settings_search_while_ctrl_chords_do_not(cx: &mut 
     });
     cx.simulate_keystrokes("/");
     cx.update(|window, cx| window.draw(cx).clear(cx));
+    let shift = Modifiers {
+        shift: true,
+        ..Default::default()
+    };
     let alt = Modifiers {
         alt: true,
         ..Default::default()
@@ -88,18 +81,27 @@ fn altgr_characters_type_into_settings_search_while_ctrl_chords_do_not(cx: &mut 
         control: true,
         ..Default::default()
     };
+    let platform = Modifiers {
+        platform: true,
+        ..Default::default()
+    };
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
-            assert!(view.query_key(&key_event("@", Some("@"), alt), window, cx));
-            assert!(view.query_key(&key_event("~", Some("~"), ctrl_alt), window, cx));
+            assert!(view.query_key(&key_event("a", Some("a"), Modifiers::none()), window, cx));
+            assert!(view.query_key(&key_event("A", Some("A"), shift), window, cx));
+            assert!(view.query_key(&key_event("f", Some("f"), alt), window, cx));
+            assert!(view.query_key(&key_event("g", Some("g"), ctrl_alt), window, cx));
             assert!(view.query_key(&key_event("q", Some("q"), ctrl), window, cx));
-            assert_eq!(view.panel.query.as_deref(), Some("@~"));
+            assert!(view.query_key(&key_event("s", Some("s"), platform), window, cx));
+            assert_eq!(view.panel.query.as_deref(), Some("aA"));
         });
     });
 }
 
 #[gpui::test]
-fn header_search_icon_toggles_search_and_allows_immediate_typing(cx: &mut TestAppContext) {
+fn header_search_icon_scales_toggles_cleanly_and_field_clicks_restore_focus(
+    cx: &mut TestAppContext,
+) {
     let (backend, _requests) = Backend::test_channel();
     let (shell, cx) = cx.add_window_view(|window, cx| {
         let mut shell = crate::state::tests::shell_with(backend, cx);
@@ -108,7 +110,7 @@ fn header_search_icon_toggles_search_and_allows_immediate_typing(cx: &mut TestAp
         shell
     });
     cx.update(|window, cx| window.draw(cx).clear(cx));
-    let toggle = shell.read_with(cx, |shell, cx| {
+    let (toggle, base_h) = shell.read_with(cx, |shell, cx| {
         let view = shell.settings.panel.as_ref().unwrap().read(cx);
         let bounds = view
             .probe
@@ -116,19 +118,52 @@ fn header_search_icon_toggles_search_and_allows_immediate_typing(cx: &mut TestAp
             .expect("header search icon must be drawn");
         let title = view.probe.bounds("title").expect("title must be drawn");
         assert!(bounds.origin.x > title.origin.x + title.size.width);
-        bounds.center()
+        (bounds.center(), bounds.size.height)
     });
+    // Clicking the toggle opens search and allows immediate typing.
     cx.simulate_click(toggle, Modifiers::none());
-    shell.read_with(cx, |shell, cx| {
-        let panel = &shell.settings.panel.as_ref().unwrap().read(cx).panel;
-        assert_eq!(panel.query.as_deref(), Some(""));
-    });
     cx.simulate_keystrokes("t h u m b");
     shell.read_with(cx, |shell, cx| {
         let panel = &shell.settings.panel.as_ref().unwrap().read(cx).panel;
         assert_eq!(panel.query.as_deref(), Some("thumb"));
         assert!(panel.hit_target().is_some());
     });
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+    // Blur Settings focus, click the field's outer frame (left of the clear button), and assert focus returns before any key.
+    let (field_frame, clear) = shell.update_in(cx, |shell, window, cx| {
+        window.focus(&shell.focus, cx);
+        let view = shell.settings.panel.as_ref().unwrap().read(cx);
+        assert!(!view.focus.is_focused(window));
+        let clear = view.probe.bounds("search-clear").unwrap();
+        let frame = point(clear.origin.x - px(95.), clear.center().y);
+        (frame, clear.center())
+    });
+    cx.simulate_click(field_frame, Modifiers::none());
+    shell.update_in(cx, |shell, window, cx| {
+        let focus = shell
+            .settings
+            .panel
+            .as_ref()
+            .unwrap()
+            .read(cx)
+            .focus
+            .clone();
+        assert!(focus.is_focused(window), "field click must focus search");
+        window.focus(&shell.focus, cx);
+        assert!(!focus.is_focused(window));
+    });
+    // Blur again, click clear, and assert focus returns immediately and query clears.
+    cx.simulate_click(clear, Modifiers::none());
+    shell.update_in(cx, |shell, window, cx| {
+        let view = shell.settings.panel.as_ref().unwrap().read(cx);
+        assert!(
+            view.focus.is_focused(window),
+            "clear click must keep search focused"
+        );
+        assert_eq!(view.panel.query.as_deref(), Some(""));
+    });
+    // Type, close via toggle, reopen via toggle: stale query must be gone.
+    cx.simulate_keystrokes("f o n t");
     cx.update(|window, cx| window.draw(cx).clear(cx));
     let toggle = shell.read_with(cx, |shell, cx| {
         shell
@@ -144,8 +179,36 @@ fn header_search_icon_toggles_search_and_allows_immediate_typing(cx: &mut TestAp
     });
     cx.simulate_click(toggle, Modifiers::none());
     shell.read_with(cx, |shell, cx| {
-        let panel = &shell.settings.panel.as_ref().unwrap().read(cx).panel;
-        assert_eq!(panel.query, None);
+        assert_eq!(
+            shell.settings.panel.as_ref().unwrap().read(cx).panel.query,
+            None
+        );
+    });
+    cx.simulate_click(toggle, Modifiers::none());
+    shell.read_with(cx, |shell, cx| {
+        let view = shell.settings.panel.as_ref().unwrap().read(cx);
+        assert_eq!(view.panel.query.as_deref(), Some(""));
+        assert!(view.editor.entry.text.is_empty());
+    });
+    // Enlarging text scales the search toggle target proportionally.
+    shell.update_in(cx, |shell, _, cx| {
+        let big = crate::list::Typeface::omarchy_default().at_base(20);
+        shell.restyle_settings(&big, cx);
+    });
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+    shell.read_with(cx, |shell, cx| {
+        let scaled_h = shell
+            .settings
+            .panel
+            .as_ref()
+            .unwrap()
+            .read(cx)
+            .probe
+            .bounds("search-toggle")
+            .unwrap()
+            .size
+            .height;
+        assert!(scaled_h > base_h, "toggle target must scale with text size");
     });
 }
 
@@ -158,7 +221,6 @@ fn plugins_sync_and_card_takes_text_preserve_settings_search_input(cx: &mut Test
         shell.open_settings(window, cx);
         shell
     });
-    // Navigate to Plugins pane, then press '/' to open Settings search.
     cx.simulate_keystrokes("tab down down enter");
     shell.update_in(cx, |shell, window, cx| {
         shell.sync_settings(window, cx);
@@ -176,14 +238,22 @@ fn plugins_sync_and_card_takes_text_preserve_settings_search_input(cx: &mut Test
     });
     cx.update(|window, cx| window.draw(cx).clear(cx));
     cx.simulate_keystrokes("/");
-    // Re-running sync_settings with empty query must not hand focus back to PluginsPane.
     shell.update_in(cx, |shell, window, cx| {
         shell.sync_settings(window, cx);
         let view = shell.settings.panel.as_ref().unwrap().read(cx);
         assert_eq!(view.panel.query.as_deref(), Some(""));
         assert!(view.focus.is_focused(window));
         let plain = key_event("a", Some("a"), Modifiers::none());
+        let alt = key_event(
+            "f",
+            Some("f"),
+            Modifiers {
+                alt: true,
+                ..Default::default()
+            },
+        );
         assert!(shell.card_takes_text(&plain, window, cx));
+        assert!(!shell.card_takes_text(&alt, window, cx));
     });
     cx.simulate_keystrokes("t h u m b");
     shell.read_with(cx, |shell, cx| {

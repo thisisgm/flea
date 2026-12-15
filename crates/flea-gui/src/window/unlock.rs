@@ -100,13 +100,7 @@ impl Shell {
     pub(crate) fn card_takes_text(&self, event: &KeyDownEvent, window: &Window, cx: &App) -> bool {
         let stroke = &event.keystroke;
         let held = stroke.modifiers;
-        let settings_text = (stroke.is_ime_in_progress()
-            || (stroke
-                .key_char
-                .as_deref()
-                .is_some_and(|text| !text.is_empty() && !text.chars().any(char::is_control))
-                && !held.platform
-                && (!held.control || held.alt)))
+        let settings_text = crate::g2::settings_pages::input::is_platform_text_key(stroke)
             && (self
                 .settings
                 .sheet

@@ -121,6 +121,20 @@ pub(crate) fn text_menu_answer<T: Host>(
     cx.notify();
 }
 
+/// Whether a keystroke carries printable plain or Shift text for the shared Settings editor.
+pub(crate) fn is_plain_text_key(stroke: &gpui::Keystroke) -> bool {
+    stroke
+        .key_char
+        .as_deref()
+        .is_some_and(|text| !text.is_empty() && !text.chars().any(char::is_control))
+        && stroke.modifiers.is_subset_of(&gpui::Modifiers::shift())
+}
+
+/// Whether a keystroke is platform text or active IME input that parent listeners must leave to the editor.
+pub(crate) fn is_platform_text_key(stroke: &gpui::Keystroke) -> bool {
+    stroke.is_ime_in_progress() || is_plain_text_key(stroke)
+}
+
 /// Types a plain key as the platform would once the key bubbles unhandled, so a parent listener never takes it first.
 pub(crate) fn type_key<T: Host + gpui::EntityInputHandler>(
     host: &mut T,
@@ -129,17 +143,12 @@ pub(crate) fn type_key<T: Host + gpui::EntityInputHandler>(
     cx: &mut Context<T>,
 ) -> bool {
     let stroke = &event.keystroke;
-    let Some(text) = stroke
-        .key_char
-        .as_deref()
-        .filter(|text| !text.is_empty() && !text.chars().any(char::is_control))
-    else {
-        return false;
-    };
-    let held = stroke.modifiers;
-    if held.platform || (held.control && !held.alt) || !host.live_input(window) {
+    if !is_plain_text_key(stroke) || !host.live_input(window) {
         return false;
     }
+    let Some(text) = stroke.key_char.as_deref() else {
+        return false;
+    };
     if host.editor_mut().entry.ime_replace(None, text) {
         host.edited(cx);
     }
