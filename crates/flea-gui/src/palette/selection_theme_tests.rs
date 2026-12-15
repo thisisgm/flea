@@ -183,3 +183,52 @@ fn marked_names_and_icons_read_through_translucent_compositor_glass() {
         assert_eq!(hex(selection.ink), lifted, "{text}");
     }
 }
+
+// A chooser's checked box reads on the marked plate in every stock theme, where raw accent can fade.
+#[gpui::test]
+fn picker_checked_box_reads_on_every_stock_marked_plate(cx: &mut gpui::TestAppContext) {
+    let stock = flea::jsondoc::parse(include_str!(
+        "../../../../tests/fixtures/theme-palettes.json"
+    ))
+    .unwrap();
+    let themes = stock.get("palettes").unwrap().as_object().unwrap();
+    let window = cx.add_empty_window();
+    window.update(|window, cx| {
+        let mut faded = 0;
+        for (name, text) in themes {
+            let text = text.as_str().unwrap();
+            for high_contrast in [false, true] {
+                let theme = Theme {
+                    high_contrast,
+                    glass: glass::Inputs::resolve(text, "", "", false, true),
+                    ..Theme::from_text(text)
+                };
+                cx.set_global(theme);
+                for appearance in [Opaque, Transparent] {
+                    glass::mount(window, appearance, cx);
+                    let mut palette =
+                        crate::list::Palette::inherited(&gpui::TextStyle::default(), theme);
+                    palette.selection =
+                        palette.selection.for_window(palette.background, window, cx);
+                    let ink = crate::list::picker::checked_ink(&palette);
+                    assert_eq!(ink, palette.selection.icon, "{name}");
+                    let plane = producers::color(
+                        producers::Producer::Listing,
+                        theme.background,
+                        window,
+                        cx,
+                    );
+                    for backdrop in BACKDROP_LIMITS {
+                        let base = color(plane).over(backdrop).quantized();
+                        let plate = color(palette.selection.fill).over(base).quantized();
+                        let on = |ink: Hsla| ratio(color(ink).over(plate).quantized(), plate);
+                        let tag = format!("{name} {appearance:?} hc={high_contrast}");
+                        assert!(on(ink) >= NAME_CONTRAST, "{tag} check {}", on(ink));
+                        faded += usize::from(on(theme.accent) < NAME_CONTRAST);
+                    }
+                }
+            }
+        }
+        eprintln!("PICKER check: raw accent fell under {NAME_CONTRAST} on {faded} stock plates");
+    });
+}

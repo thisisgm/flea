@@ -20,7 +20,7 @@ impl GridElement {
     ) {
         drawn.painted_mark.set(None);
         let (ink, marks, icons) = inks;
-        let selected = drawn.selected && self.focus.selection_fill().is_none();
+        let selected = drawn.selected;
         let frame_ink = if selected {
             ink.selection.icon
         } else {

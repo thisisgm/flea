@@ -56,6 +56,11 @@ pub fn leading(view: &ListView, metrics: &Metrics) -> f32 {
     }
 }
 
+/// A checked box sits on the selection plate, so its frame and mark draw in the plate's lifted icon ink.
+pub fn checked_ink(palette: &Palette) -> Hsla {
+    palette.selection.icon
+}
+
 pub fn checkbox(
     bounds: Bounds<Pixels>,
     checked: bool,
@@ -64,7 +69,7 @@ pub fn checkbox(
     cx: &mut App,
 ) {
     let ink = if checked {
-        palette.accent_frame
+        checked_ink(palette)
     } else {
         crate::presentation::frames::Frames::from_palette(palette, crate::compositor::corner(cx))
             .ink
@@ -88,7 +93,7 @@ pub fn checkbox(
                 key,
                 Some(data),
                 gpui::TransformationMatrix::unit(),
-                palette.accent,
+                ink,
                 cx,
             );
         }
@@ -155,7 +160,7 @@ pub(super) fn mark_ink(
     wash: Option<Hsla>,
 ) -> Hsla {
     let state = shown.state;
-    if state.selected && view.picker.is_none() {
+    if state.selected {
         return palette
             .selection
             .file_icon(shown.clip == Some(ClipMark::Cut));

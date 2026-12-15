@@ -279,6 +279,8 @@ fn run(
     // The chooser draws in the system font as the window does, so it resolves fontconfig's family before its first frame.
     let (fonts, presentation) = crate::presentation::Service::start();
     application.run(move |cx: &mut App| {
+        // The chooser draws text as the main window does, grayscale with its contrast.
+        cx.set_text_rendering_mode(gpui::TextRenderingMode::Grayscale);
         presentation.install(cx);
         crate::presentation::epoch::launch(&locale.catalog, &presentation.fonts.family, cx);
         cx.set_global(presentation.fonts.typeface(&settings));
@@ -294,7 +296,13 @@ fn run(
             // The service watches only while it is held, so the reader keeps it for the window's life.
             let _watching = fonts;
             while let Ok(snapshot) = updates.recv().await {
-                let face = snapshot.fonts.typeface(&settled);
+                // Each reload reads ui.json again, so a text size changed since launch is kept.
+                let read = cx.background_executor().spawn(async {
+                    crate::window::startup::load_settings().map(|settings| settings.data)
+                });
+                let face = snapshot
+                    .fonts
+                    .typeface(&read.await.unwrap_or_else(|_| settled.clone()));
                 cx.update(|cx| {
                     snapshot.install(cx);
                     cx.set_global(face);

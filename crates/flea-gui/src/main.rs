@@ -29,6 +29,8 @@ fn finish_opening<T>(opened: Result<T, String>, notice: &DriverNotice) -> T {
         renderer::unavailable(&error, &backend_log::take_refusals(), notice);
         let _ = std::io::stdout().flush();
         let _ = std::io::stderr().flush();
+        // The tagger starts before the window opens, so a refused window still removes its rule.
+        window::glass_tag::stop();
         // Exit directly with UNAVAILABLE so renderer refusal ends non-zero instead of returning 0 from application().run().
         std::process::exit(renderer::UNAVAILABLE);
     })
@@ -165,18 +167,21 @@ fn main() {
             presentation.install(cx);
             presentation::epoch::launch(&locale.catalog, &presentation.fonts.family, cx);
             let notice = DriverNotice::new(&locale.catalog);
-            let opening = window::open(launch, locale, events, cx);
-            let glass = presentation.theme.glass;
-            // The window opens on the first foreground turn; the rest of startup follows it.
+            // Hyprland's rule and tagger are armed before the window maps, so the first frame lands in its glass.
+            window::glass_tag::start(presentation.theme.glass);
+            let opening = window::open_following(
+                launch,
+                locale,
+                events,
+                move |shell, window, cx| {
+                    shell.follow_locale(&service, cx);
+                    shell.follow_presentation(&presentation_service, window, cx);
+                },
+                cx,
+            );
+            // The window opens on the first foreground turn and follows locale and presentation from its first frame.
             cx.spawn(async move |cx| {
-                let window = finish_opening(opening.await, &notice);
-                window::glass_tag::start(glass);
-                let _ = window.update(cx, |root, window, cx| {
-                    root.shell.update(cx, |shell, cx| {
-                        shell.follow_locale(&service, cx);
-                        shell.follow_presentation(&presentation_service, window, cx);
-                    })
-                });
+                finish_opening(opening.await, &notice);
                 cx.update(|cx| cx.activate(true));
             })
             .detach();
