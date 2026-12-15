@@ -324,18 +324,18 @@ fn cached_slots_survive_menu_close_before_pane_motion(cx: &mut TestAppContext) {
             assert!(shell.menu_opened());
         })
     });
-    cx.background_executor
-        .advance_clock(Duration::from_millis(200));
+    let open_settle = Duration::from_millis(flea::ui_logic_status_feedback::OPEN_MS + 20);
+    let close_fade = crate::g2::context_menus::menu::fade::CLOSE;
+    cx.background_executor.advance_clock(open_settle);
     crate::g2::context_menus::element::PAINTED.with(|painted| painted.borrow_mut().clear());
     frame(cx);
     crate::g2::context_menus::element::PAINTED.with(|painted| {
         assert!(!painted.borrow().is_empty(), "menu card must paint");
     });
-    // Closing starts the 140 ms fade; a midpoint frame settles Shell while the closing card stays mounted.
+    // Closing starts the close fade; a midpoint frame settles Shell while the closing card stays mounted.
     cx.simulate_keystrokes("escape");
     frame(cx);
-    cx.background_executor
-        .advance_clock(Duration::from_millis(70));
+    cx.background_executor.advance_clock(close_fade / 2);
     crate::g2::context_menus::element::PAINTED.with(|painted| painted.borrow_mut().clear());
     frame(cx);
     crate::g2::context_menus::element::PAINTED.with(|painted| {
@@ -349,8 +349,7 @@ fn cached_slots_survive_menu_close_before_pane_motion(cx: &mut TestAppContext) {
     // Once the fade ends, Root redraws without the card while Shell stays clean and cached.
     let draws_before_end = shell.read_with(cx, |shell, _| shell.presentation.activity.draws);
     crate::g2::context_menus::element::PAINTED.with(|painted| painted.borrow_mut().clear());
-    cx.background_executor
-        .advance_clock(Duration::from_millis(80));
+    cx.background_executor.advance_clock(close_fade);
     frame(cx);
     frame(cx);
     assert!(
@@ -393,3 +392,6 @@ fn cached_slots_survive_menu_close_before_pane_motion(cx: &mut TestAppContext) {
     );
     assert!(shell.read_with(cx, |shell, _| shell.slots.motion.replay == Replay::Motion));
 }
+
+#[path = "motion_slot_refresh_tests.rs"]
+mod slot_refresh;
