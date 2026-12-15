@@ -9,14 +9,14 @@ const _: () = {
     assert!(INOTIFY_HEADER_BYTES == size_of::<libc::inotify_event>());
 };
 
-fn mount(point: &Path, device: &str, root: &str, kind: &str) -> String {
+pub(super) fn mount(point: &Path, device: &str, root: &str, kind: &str) -> String {
     format!(
         "2 1 {device} {root} {} rw - {kind} /dev/test rw\n",
         point.display()
     )
 }
 
-fn host_mount_body(fixture: &TestDir) -> String {
+pub(super) fn host_mount_body(fixture: &TestDir) -> String {
     let mut body = mount(Path::new("/"), "8:1", "/", "ext4");
     let actual = fs::read_to_string("/proc/self/mountinfo").unwrap();
     for entry in
@@ -198,7 +198,7 @@ fn duplicate_files_directories_deduplicate_by_device_and_inode() {
     assert_eq!(contents.items.values().sum::<u64>(), 1);
 }
 
-fn item(root: &Path, name: &str) {
+pub(super) fn item(root: &Path, name: &str) {
     fs::create_dir_all(root.join("files")).unwrap();
     fs::write(root.join("files").join(name), "").unwrap();
 }

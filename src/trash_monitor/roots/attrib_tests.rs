@@ -1,30 +1,7 @@
+use super::tests::{host_mount_body, item, mount};
 use super::*;
 use crate::backend::testdir::TestDir;
-use crate::mount_table;
 use std::os::unix::fs::PermissionsExt;
-
-fn mount(point: &Path, device: &str, root: &str, kind: &str) -> String {
-    format!(
-        "2 1 {device} {root} {} rw - {kind} /dev/test rw\n",
-        point.display()
-    )
-}
-
-fn host_mount_body(fixture: &TestDir) -> String {
-    let mut body = mount(Path::new("/"), "8:1", "/", "ext4");
-    let actual = fs::read_to_string("/proc/self/mountinfo").unwrap();
-    for entry in
-        mount_table::entries(&actual).filter(|entry| fixture.path().starts_with(&entry.point))
-    {
-        body.push_str(&mount(&entry.point, entry.device, "/", entry.kind));
-    }
-    body
-}
-
-fn item(root: &Path, name: &str) {
-    fs::create_dir_all(root.join("files")).unwrap();
-    fs::write(root.join("files").join(name), "").unwrap();
-}
 
 #[test]
 fn home_ancestor_attrib_stays_silent_while_topdir_sticky_attrib_scans() {
@@ -106,4 +83,43 @@ fn unreadable_topdir_files_rescans_when_permissions_are_restored() {
         2,
         "rescan includes restored volume trash item"
     );
+}
+
+#[test]
+fn unreadable_shared_uid_dir_rescans_when_permissions_are_restored() {
+    let fixture = TestDir::new("trash-monitor-shared-uid-chmod");
+    let home = fixture.join("data/Trash");
+    let top = fixture.join("volume");
+    let uid = crate::ipc::endpoint::uid();
+    let admin = top.join(".Trash");
+    let shared_uid = admin.join(uid.to_string());
+    item(&home, "home-item");
+    item(&shared_uid, "shared-item");
+    fs::set_permissions(&admin, fs::Permissions::from_mode(0o1777)).unwrap();
+    fs::set_permissions(&shared_uid, fs::Permissions::from_mode(0o000)).unwrap();
+    if fs::read_dir(&shared_uid).is_ok() {
+        fs::set_permissions(&shared_uid, fs::Permissions::from_mode(0o700)).unwrap();
+        return;
+    }
+
+    let mut body = host_mount_body(&fixture);
+    body.push_str(&mount(&top, "8:2", "/", "ext4"));
+    let scan = Watches::new()
+        .unwrap()
+        .scan(&home, &body, &|| false)
+        .unwrap();
+    assert_eq!(scan.count(), 1, "unreadable .Trash/<uid> is skipped");
+
+    fs::set_permissions(&shared_uid, fs::Permissions::from_mode(0o700)).unwrap();
+    assert_eq!(
+        scan.watches.read().unwrap(),
+        Change::Scan,
+        "restoring permissions on .Trash/<uid> must trigger a rescan"
+    );
+
+    let after = Watches::new()
+        .unwrap()
+        .scan(&home, &body, &|| false)
+        .unwrap();
+    assert_eq!(after.count(), 2, "rescan includes restored shared item");
 }
