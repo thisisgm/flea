@@ -337,6 +337,7 @@ impl Shell {
                     }))
                     .on_mouse_down(MouseButton::Left, cx.listener(Self::network_menu_click))
                     .on_mouse_down(MouseButton::Right, cx.listener(Self::network_menu_click))
+                    .on_mouse_down(MouseButton::Middle, cx.listener(Self::network_menu_click))
                     .on_scroll(cx.listener(|shell, event: &ScrollEvent, _, cx| {
                         let network = shell.rail.as_ref().and_then(|j| j.network.as_ref());
                         let outcome =
@@ -371,7 +372,7 @@ impl Shell {
         self.nearby_touch();
         let typeface = self.active_typeface();
         let env = self.menu_env(&typeface);
-        // Only the left button chooses; a right press over Unmount or Remove closes the menu.
+        // Only the left button chooses; any other press over a row closes the menu.
         let outcome = menu.borrow_mut().press(event, None, "", &env, window);
         self.network_menu_outcome(outcome, window, cx);
         cx.stop_propagation();

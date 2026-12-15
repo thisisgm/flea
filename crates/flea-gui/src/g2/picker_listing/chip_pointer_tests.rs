@@ -90,6 +90,16 @@ fn the_chip_card_follows_the_pointer_steps_down_and_chooses_only_on_left(cx: &mu
     );
     assert!(chosen.borrow().is_empty(), "a right press never chooses");
     open(&menu, cx);
+    let third = row(&menu, cx, 2);
+    cx.simulate_mouse_down(third, MouseButton::Middle, Modifiers::none());
+    cx.simulate_mouse_up(third, MouseButton::Middle, Modifiers::none());
+    cx.run_until_parked();
+    assert!(
+        !menu.read_with(cx, |menu, _| menu.opened()),
+        "a middle press closes the card"
+    );
+    assert!(chosen.borrow().is_empty(), "a middle press never chooses");
+    open(&menu, cx);
     let first = row(&menu, cx, 0);
     cx.simulate_mouse_down(first, MouseButton::Left, Modifiers::none());
     cx.simulate_mouse_up(first, MouseButton::Left, Modifiers::none());

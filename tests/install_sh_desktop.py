@@ -1,5 +1,6 @@
 """Desktop entry, icons, metainfo, portal and D-Bus files from the Linux installer."""
 import io
+import json
 import os
 from pathlib import Path
 import tarfile
@@ -20,10 +21,10 @@ SHIPPED = {
 }
 
 
-def packaged(version):
+def packaged(version, omit=()):
     members = []
     for name in SHIPPED:
-        if name == "com.thisisgm.flea.desktop":
+        if name == "com.thisisgm.flea.desktop" or name in omit:
             continue
         payload = (PACKAGING / name).read_bytes()
         member = tarfile.TarInfo(f"flea-{version}-linux-{ARCH}/packaging/{name}")
@@ -34,9 +35,9 @@ def packaged(version):
 
 
 class DesktopFilesTest(InstallerTestCase):
-    def release(self):
+    def release(self, version=STABLE, omit=()):
         desktop = (PACKAGING / "com.thisisgm.flea.desktop").read_bytes()
-        self.server.release(STABLE, latest=True, extras=packaged(STABLE), desktop=desktop)
+        self.server.release(version, latest=True, extras=packaged(version, omit), desktop=desktop)
 
     def placed(self, share):
         return {name: share / folder / name for name, folder in SHIPPED.items()}
@@ -87,6 +88,81 @@ class DesktopFilesTest(InstallerTestCase):
         self.assertIn(f'Exec="{share}/flea/current/lib/flea/flea-portal"', service.read_text().splitlines())
         self.install("--uninstall", "--prefix", str(prefix))
         self.assertEqual(sorted(path.name for path in share.rglob("*") if path.is_file()), [])
+
+    def test_reinstall_prunes_omitted_files_and_keeps_an_edited_copy(self):
+        self.release()
+        share = Path(self.env["XDG_DATA_HOME"])
+        self.install("--stable")
+        files = self.placed(share)
+        edited = files["com.thisisgm.flea-logo.svg"]
+        edited.write_text(edited.read_text() + "<!-- edited -->\n")
+        omitted = ("flea.portal", "com.thisisgm.flea-logo.svg")
+        self.release("0.4.5", omit=omitted)
+        result = self.install("--stable")
+        self.assertIn(f"left {edited} in place", result.stderr)
+        self.assertFalse(os.path.lexists(files["flea.portal"]), "an unchanged owned file is pruned")
+        self.assertIn("<!-- edited -->", edited.read_text(), "a user-edited copy is left alone")
+        manifest = json.loads((self.data / "desktop-files.json").read_text())
+        self.assertNotIn("xdg-desktop-portal/portals/flea.portal", manifest)
+        self.assertNotIn("icons/hicolor/scalable/apps/com.thisisgm.flea-logo.svg", manifest)
+        self.assertIn("applications/com.thisisgm.flea.desktop", manifest)
+
+    def test_unquotable_install_paths_skip_exec_rewrites_and_services(self):
+        self.release()
+        bin_dir = self.temp / "bin$dir"
+        self.install("--stable", FLEA_BIN_DIR=str(bin_dir))
+        share = Path(self.env["XDG_DATA_HOME"])
+        desktop = (share / "applications/com.thisisgm.flea.desktop").read_text().splitlines()
+        self.assertIn("Exec=flea --gui %f", desktop)
+        self.assertTrue((share / "xdg-desktop-portal/portals/flea.portal").is_file())
+        self.install("--uninstall", FLEA_BIN_DIR=str(bin_dir))
+        prefix = self.temp / "a$prefix"
+        self.install("--prefix", str(prefix))
+        share = prefix / "share"
+        desktop = (share / "applications/com.thisisgm.flea.desktop").read_text().splitlines()
+        self.assertIn("Exec=flea --gui %f", desktop)
+        for name, folder in SHIPPED.items():
+            if folder.startswith(("dbus-1", "xdg-desktop-portal")):
+                self.assertFalse(os.path.lexists(share / folder / name), f"{name} is left out")
+
+    def test_service_with_arguments_is_skipped(self):
+        desktop = (PACKAGING / "com.thisisgm.flea.desktop").read_bytes()
+        omitted = "org.freedesktop.impl.portal.desktop.flea.service"
+        extras = packaged(STABLE, omit=(omitted,))
+        payload = b"[D-BUS Service]\nName=org.freedesktop.impl.portal.desktop.flea\nExec=/usr/lib/flea/flea-portal --flag\n"
+        member = tarfile.TarInfo(f"flea-{STABLE}-linux-{ARCH}/packaging/{omitted}")
+        member.size, member.mode = len(payload), 0o644
+        extras.append((member, io.BytesIO(payload)))
+        self.server.release(STABLE, latest=True, extras=extras, desktop=desktop)
+        result = self.install("--stable")
+        share = Path(self.env["XDG_DATA_HOME"])
+        self.assertIn(f"skipped {omitted}", result.stderr)
+        self.assertFalse(os.path.lexists(share / "dbus-1/services" / omitted))
+        self.assertTrue((share / "applications/com.thisisgm.flea.desktop").is_file())
+
+    def test_uninstall_only_removes_this_installs_filemanager1_override(self):
+        mark = "# Written by `flea --default`; `flea --default off` removes it."
+        self.release()
+        prefix = self.temp / "flea prefix"
+        share = prefix / "share"
+        current = share / "flea/current"
+        own_exec = f'"{current}/lib/flea/flea-filemanager1"'
+        cases = [
+            ("foreign", f"[D-BUS Service]\nName=org.freedesktop.FileManager1\nExec={current}/lib/flea/flea-filemanager1\n", False),
+            ("other-install", f"{mark}\n[D-BUS Service]\nName=org.freedesktop.FileManager1\nExec=/other/flea/current/lib/flea/flea-filemanager1\n", False),
+            ("own", f"{mark}\n[D-BUS Service]\nName=org.freedesktop.FileManager1\nExec={own_exec}\n", True),
+        ]
+        for label, text, removed in cases:
+            self.install("--prefix", str(prefix))
+            service = share / "dbus-1/services/org.freedesktop.FileManager1.service"
+            service.parent.mkdir(parents=True, exist_ok=True)
+            service.write_text(text)
+            self.install("--uninstall", "--prefix", str(prefix))
+            if removed:
+                self.assertFalse(os.path.lexists(service), label)
+                self.assertFalse(service.parent.exists(), label)
+            else:
+                self.assertEqual(service.read_text(), text, label)
 
 
 if __name__ == "__main__":

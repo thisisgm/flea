@@ -6,6 +6,7 @@ use crate::vulkan;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
 
 #[path = "open_selection.rs"]
 mod selection;
@@ -14,6 +15,10 @@ pub use selection::open_selected;
 // The exit statuses ui/Opener.qml reads. 0 is a successful handoff and needs no name.
 pub const FAILED: i32 = 2;
 pub const IS_DIRECTORY: i32 = 3;
+
+// xdg-open's generic mode runs the handler in the foreground, so a still-running child is a handoff.
+const XDG_HANDOFF_BOUND: Duration = Duration::from_secs(2);
+const XDG_HANDOFF_POLL: Duration = Duration::from_millis(25);
 
 // Canonical, so a file named --output=/etc/x cannot be read as a flag by the child.
 fn resolved(path: &str) -> Option<PathBuf> {
@@ -85,7 +90,13 @@ fn open_inner(path: &str, ask: bool, images: &[String]) -> i32 {
 }
 
 // The run decision and its answer off one snapshot; the mount table is the caller's, so a test can name a noexec volume the box does not hold.
-fn open_snapshot(target: &Path, opened: &crate::runid::Opened, ask: bool, mounts: &str, images: &[String]) -> i32 {
+fn open_snapshot(
+    target: &Path,
+    opened: &crate::runid::Opened,
+    ask: bool,
+    mounts: &str,
+    images: &[String],
+) -> i32 {
     match runfile::decide_opened(opened, target, mounts) {
         runfile::Decision::Ask(kind) => {
             if !ask {
@@ -135,14 +146,16 @@ fn open_normally(target: &Path, ask: bool, images: &[String]) -> i32 {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
             let mut fallback = Command::new("xdg-open");
             fallback.arg(target);
-            hand_off(fallback)
+            hand_off_xdg(fallback)
         }
-        other => other,
+        other => other.map(Some),
     };
     match finished {
-        Ok(status) if status.success() => 0,
+        // A still-running xdg-open handed off to the application it started.
+        Ok(None) => 0,
+        Ok(Some(status)) if status.success() => 0,
         // A launcher that refused, which a spawn nobody waited on used to report as a clean handoff.
-        Ok(_) => {
+        Ok(Some(_)) => {
             // A file no application claims opens the approved Open with dialog instead, on the window's path alone.
             if ask && crate::desktopid::unclaimed(target) {
                 println!(r#"{{"ask":"openWith"}}"#);
@@ -158,8 +171,8 @@ fn open_normally(target: &Path, ask: bool, images: &[String]) -> i32 {
     }
 }
 
-// The opener runs with Flea's own environment taken back and waits for its answer.
-fn hand_off(mut launcher: Command) -> std::io::Result<std::process::ExitStatus> {
+// The opener runs with Flea's own environment taken back, in its own process group.
+fn detached(mut launcher: Command) -> Command {
     prepare(&mut launcher);
     launcher
         // The handler outlives us, so an inherited pipe would kill it on its first write; see AGENTS.md "Opening a file".
@@ -167,8 +180,32 @@ fn hand_off(mut launcher: Command) -> std::io::Result<std::process::ExitStatus> 
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         // Its own process group, so nothing that later kills Flea's group reaches the opened program.
-        .process_group(0)
-        .status()
+        .process_group(0);
+    launcher
+}
+
+// The GIO opener is waited on for its answer.
+fn hand_off(launcher: Command) -> std::io::Result<std::process::ExitStatus> {
+    detached(launcher).status()
+}
+
+// xdg-open generic mode waits for the handler, so poll briefly for a refusal and hand off a live child.
+fn hand_off_xdg(launcher: Command) -> std::io::Result<Option<std::process::ExitStatus>> {
+    let mut child = detached(launcher).spawn()?;
+    let deadline = Instant::now() + XDG_HANDOFF_BOUND;
+    loop {
+        if let Some(status) = child.try_wait()? {
+            return Ok(Some(status));
+        }
+        if Instant::now() >= deadline {
+            // The child must outlive the opener; reap it once it finally exits.
+            let _ = std::thread::spawn(move || {
+                let _ = child.wait();
+            });
+            return Ok(None);
+        }
+        std::thread::sleep(XDG_HANDOFF_POLL);
+    }
 }
 
 // GIO types every empty file application/x-zerosize, which nothing claims, so an empty notes.md opens with its name's type's default.

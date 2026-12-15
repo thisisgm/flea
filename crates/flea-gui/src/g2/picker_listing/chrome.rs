@@ -284,6 +284,13 @@ impl Render for ChipMenu {
                     cx.stop_propagation();
                 }),
             )
+            .on_mouse_down(
+                gpui::MouseButton::Middle,
+                cx.listener(|menu, event: &gpui::MouseDownEvent, window, cx| {
+                    menu.press(event, window, cx);
+                    cx.stop_propagation();
+                }),
+            )
             .on_mouse_move(
                 cx.listener(|menu, event: &gpui::MouseMoveEvent, window, cx| {
                     menu.hover(event, window, cx);

@@ -360,6 +360,17 @@ fn network_menu_right_press_dismisses_and_wheel_steps_down(cx: &mut TestAppConte
         renaming,
         "a right press over Rename never starts a rename"
     );
+    let middle = open(cx);
+    cx.simulate_mouse_move(middle, None, gpui::Modifiers::none());
+    cx.simulate_mouse_down(middle, gpui::MouseButton::Middle, gpui::Modifiers::none());
+    cx.simulate_mouse_up(middle, gpui::MouseButton::Middle, gpui::Modifiers::none());
+    frame(cx);
+    assert_eq!(read(&shell, cx, "contextMenuVisible", &[]), "false");
+    assert_eq!(
+        read(&shell, cx, "railRenamingIndex", &[]),
+        renaming,
+        "a middle press over Rename never starts a rename"
+    );
     let at = open(cx);
     assert_eq!(read(&shell, cx, "contextMenuCursor", &[]), "0");
     cx.simulate_event(gpui::ScrollEvent {

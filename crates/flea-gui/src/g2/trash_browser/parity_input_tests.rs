@@ -281,7 +281,7 @@ fn pb_trash_sheet_has_only_borrowed_keys_and_its_live_trash_menu() {
     });
 }
 
-// A right press over a Trash menu row closes the menu and never runs the row; the left press still does.
+// A non-left press over a Trash menu row closes the menu and never runs the row; the left press still does.
 #[test]
 fn pb_trash_menu_right_press_on_a_row_closes_without_running_it() {
     let mut cx = real_cx();
@@ -289,6 +289,7 @@ fn pb_trash_menu_right_press_on_a_row_closes_without_running_it() {
     opened(&mut cx, window);
     for (button, runs) in [
         (gpui::MouseButton::Right, false),
+        (gpui::MouseButton::Middle, false),
         (gpui::MouseButton::Left, true),
     ] {
         cx.simulate_keystrokes(window.into(), "m");

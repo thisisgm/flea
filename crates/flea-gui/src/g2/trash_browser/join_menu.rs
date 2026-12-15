@@ -207,6 +207,7 @@ impl Shell {
                 }))
                 .on_mouse_down(MouseButton::Left, cx.listener(Self::trash_menu_click))
                 .on_mouse_down(MouseButton::Right, cx.listener(Self::trash_menu_click))
+                .on_mouse_down(MouseButton::Middle, cx.listener(Self::trash_menu_click))
                 .on_scroll(cx.listener(|shell, event: &ScrollEvent, _, cx| {
                     let outcome = shell.trash.as_ref().map_or(Outcome::Nothing, |host| {
                         host.menu.borrow_mut().scroll(event)
@@ -232,7 +233,7 @@ impl Shell {
         };
         let typeface = self.active_typeface();
         let env = menu_env(&self.locale.catalog, &self.launch.settings.data, &typeface);
-        // Only the left button chooses; a right press over a row closes the menu without running it.
+        // Only the left button chooses; any other press closes the menu without running it.
         let outcome = host.menu.borrow_mut().press(event, None, "", &env, window);
         self.trash_menu_outcome(outcome, window, cx);
         cx.stop_propagation();

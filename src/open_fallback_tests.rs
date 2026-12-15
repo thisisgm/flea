@@ -29,7 +29,8 @@ fn a_missing_gio_falls_back_to_xdg_open_with_a_clean_environment() {
     let log = stub_xdg_open(&dir, "only");
     // The PATH holds xdg-open and the harness's timeout alone, as on a system without the gio tool.
     let timeout = flea::runtime_program::find("timeout".as_ref()).expect("timeout is installed");
-    std::os::unix::fs::symlink(timeout, dir.path().join("only/timeout")).expect("timeout is linked");
+    std::os::unix::fs::symlink(timeout, dir.path().join("only/timeout"))
+        .expect("timeout is linked");
     let path = dir.path().join("only").into_os_string();
     let out = run_child_with("FLEA_TEST_OPEN_ASK", file.as_os_str(), path, &pinned());
     assert_eq!(
@@ -41,7 +42,10 @@ fn a_missing_gio_falls_back_to_xdg_open_with_a_clean_environment() {
     let calls = std::fs::read_to_string(&log).expect("xdg-open was asked");
     assert_eq!(
         calls.trim_end(),
-        format!("xdg-open {} pin=unset disable=unset drivers=unset", file.display()),
+        format!(
+            "xdg-open {} pin=unset disable=unset drivers=unset",
+            file.display()
+        ),
         "the fallback opens the file once, without Flea's own driver pin"
     );
 }
@@ -53,10 +57,62 @@ fn a_present_gio_keeps_the_open_and_never_asks_xdg_open() {
     let (path, gio) = stub_gio(&dir);
     let log = stub_xdg_open(&dir, "bin");
     for status in ["0", "1"] {
+        let _ = std::fs::remove_file(&gio);
         let env: [(&str, &std::ffi::OsStr); 1] = [("FLEA_STUB_OPEN", status.as_ref())];
-        run_child_with("FLEA_TEST_OPEN", file.as_os_str(), path.clone(), &env);
-        let calls = std::fs::read_to_string(&gio).expect("the stub logged");
-        assert!(calls.contains(&format!("open {}", file.display())), "gio open ran: {calls}");
-        assert!(!log.exists(), "gio answered {status}, so xdg-open was never asked");
+        let out = run_child_with("FLEA_TEST_OPEN", file.as_os_str(), path.clone(), &env);
+        let expected = if status == "0" {
+            0
+        } else {
+            super::super::FAILED
+        };
+        assert_eq!(
+            out.status.code(),
+            Some(expected),
+            "gio answered {status}: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        let calls = std::fs::read_to_string(&gio).unwrap_or_default();
+        assert!(
+            calls.contains(&format!("open {}", file.display())),
+            "gio open ran: {calls}"
+        );
+        assert!(
+            !log.exists(),
+            "gio answered {status}, so xdg-open was never asked"
+        );
     }
+}
+
+#[test]
+fn a_slow_xdg_open_hands_off_without_waiting_for_the_application() {
+    let dir = crate::backend::testdir::TestDir::new("open-xdg-slow");
+    let file = fixture(&dir, "notes.txt", b"words\n", 0o644);
+    std::fs::create_dir(dir.path().join("only")).expect("the stub dir is made");
+    let timeout = flea::runtime_program::find("timeout".as_ref()).expect("timeout is installed");
+    std::os::unix::fs::symlink(timeout, dir.path().join("only/timeout"))
+        .expect("timeout is linked");
+    let sleep = flea::runtime_program::find("sleep".as_ref()).expect("sleep is installed");
+    let pidfile = dir.path().join("xdg-open.pid");
+    let stub = format!(
+        "#!/bin/sh\necho $$ > \"{}\"\nexec \"{}\" 30\n",
+        pidfile.display(),
+        sleep.display()
+    );
+    dir.executable("only/xdg-open", stub.as_bytes(), 0o755);
+    let path = dir.path().join("only").into_os_string();
+    let started = std::time::Instant::now();
+    let out = run_child_with("FLEA_TEST_OPEN_ASK", file.as_os_str(), path, &pinned());
+    let elapsed = started.elapsed();
+    let pid = std::fs::read_to_string(&pidfile).expect("the slow stub recorded its pid");
+    let _ = std::process::Command::new("kill").arg(pid.trim()).status();
+    assert_eq!(
+        out.status.code(),
+        Some(0),
+        "a running xdg-open is a successful handoff: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(
+        elapsed < std::time::Duration::from_secs(5),
+        "flea --open returned after {elapsed:?}, not when the stub exits"
+    );
 }

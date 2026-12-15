@@ -189,6 +189,8 @@ def digest(data):
 
 # A file is the installer's only while it still holds exactly what the installer wrote.
 def ours(name):
+    if name not in owned:
+        return False
     target = parent / name
     return not target.is_symlink() and target.is_file() and owned.get(name) == digest(target.read_bytes())
 
@@ -215,25 +217,44 @@ places = {
     "com.thisisgm.flea.FileManager1.service": "dbus-1/services",
 }
 helpers, launcher = quoted(f"{current}/lib/flea"), quoted(f"{bin_dir}/flea")
+# Sample input: Exec=/usr/lib/flea/flea-portal -> Exec=<current>/lib/flea/flea-portal
 for name, folder in places.items() if mode == "install" else ():
     packaged = Path(source) / name
     # Without a helper path D-Bus can start, the portal and its service are left out together.
     if packaged.is_symlink() or not packaged.is_file() or (helpers is None and folder.startswith(("dbus", "xdg"))):
         continue
     lines = []
+    skipped = False
     for line in packaged.read_text(encoding="utf-8").splitlines(keepends=True):
         if line.startswith("Exec=flea ") and name.endswith(".desktop") and launcher:
             line = line.replace("Exec=flea ", f"Exec={launcher} ", 1)
         elif line.startswith("Exec=") and name.endswith(".service"):
-            line = f"Exec={quoted(current + '/lib/flea/' + line.strip().rsplit('/', 1)[-1])}\n"
+            value = line[len("Exec="):].rstrip("\r\n")
+            base = value.rsplit("/", 1)[-1]
+            if (not value.startswith("/") or base in ("", ".", "..")
+                    or any(c.isspace() or ord(c) < 32 or ord(c) == 127 for c in value)):
+                print(f"flea installer: skipped {name}, Exec is not one absolute path: {value!r}", file=sys.stderr)
+                skipped = True
+                break
+            rewritten = quoted(current + "/lib/flea/" + base)
+            if rewritten is None:
+                print(f"flea installer: skipped {name}, Exec cannot be quoted: {value!r}", file=sys.stderr)
+                skipped = True
+                break
+            line = f"Exec={rewritten}\n"
         # flea --default writes the user's own FileManager1 registration; until then this one answers only its own name.
         elif line.startswith("Name=") and name.endswith("FileManager1.service"):
             line = "Name=com.thisisgm.flea.FileManager1\n"
         lines.append(line)
+    if skipped:
+        continue
     wanted[f"{folder}/{name}"] = "".join(lines).encode("utf-8")
 for name in sorted(set(owned) - set(wanted)):
+    target = parent / name
     if ours(name):
-        (parent / name).unlink()
+        target.unlink()
+    elif target.exists() or target.is_symlink():
+        print(f"flea installer: left {target} in place, Flea did not write it", file=sys.stderr)
     owned.pop(name)
     save()
 for name, data in wanted.items():
@@ -247,6 +268,23 @@ for name, data in wanted.items():
     os.replace(temporary, target)
     owned[name] = digest(data)
     save()
+# A flea --default FileManager1 override that points into this install would dangle after uninstall.
+if mode == "remove":
+    service = parent / "dbus-1/services" / "org.freedesktop.FileManager1.service"
+    mark = "# Written by `flea --default`; `flea --default off` removes it."
+    if service.is_file() and not service.is_symlink():
+        text = service.read_text(encoding="utf-8", errors="replace")
+        line = next((l for l in text.splitlines() if l.startswith("Exec=")), "")
+        target = line[len("Exec="):]
+        if len(target) >= 2 and target.startswith('"') and target.endswith('"'):
+            target = target[1:-1]
+        if mark in text.splitlines() and target.startswith(f"{current}/"):
+            service.unlink()
+            for folder in (service.parent, service.parent.parent):
+                try:
+                    folder.rmdir()
+                except OSError:
+                    break
 if not owned:
     manifest.unlink(missing_ok=True)
 PY
